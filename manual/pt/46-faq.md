@@ -1,85 +1,69 @@
-# Perguntas frequentes
+# FAQ
 
-### Como alterno entre esquemas de teclado?
+### Como é que alterno entre esquemas de teclado?
 
-Edite o seu ficheiro `~/.config/hypr/input.lua` e adicione isto para alternar entre esquemas com `Left Alt + Right Alt`:
+Escolhe os esquemas que queres em _Setup > Keyboard > Keyboard Inputs_ no menu do Omarchy e depois prime `Super + I` para ires alternando entre eles, e `Super + Shift + I` para voltares atrás. A barra mostra o teu esquema atual quando tens mais do que um, e também podes clicar nela para alternar. Consulta [Teclado, Rato, Trackpad](34-keyboard-mouse-trackpad.md) para saberes mais.
 
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
+### Como é que altero o formato do relógio para 12 horas?
 
-A barra mostrará automaticamente o seu esquema de teclado atual assim que tiver vários esquemas configurados (e também pode clicar nela para alternar).
-
-### Como mudo o formato do relógio para 12 horas?
-
-Clique com o botão direito no relógio da barra para percorrer os formatos comuns, incluindo os de 12 horas. Também pode definir o formato diretamente:
+Clica com o botão direito no relógio na barra para percorreres os formatos comuns, incluindo os de 12 horas. Também podes definir o formato diretamente:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Isto mostrará Sunday 10:55 AM.
+Isto mostra domingo 10:55 AM.
 
-### Como mudo o meu fuso horário?
+### Como é que altero o meu fuso horário?
 
-Execute _Atualizar > Fuso horário_ no menu Omarchy e escolha da lista. Se o fuso horário estiver certo, mas o próprio relógio tiver derivado, _Atualizar > Hora_ reinicia a sincronização da hora por si.
+Executa _Setup > Region > Timezone_ no menu do Omarchy e escolhe na lista. Se o fuso horário estiver certo mas o próprio relógio estiver desfasado, _Update > Time_ reinicia a sincronização da hora por ti.
 
-### Como mudo o meu DNS, partilho o meu Wi-Fi ou verifico a velocidade da minha ligação?
+### Como é que altero o meu DNS, partilho o meu Wi-Fi ou verifico a velocidade da minha ligação?
 
-Isso vive tudo em [rede](35-networking.md).
+Está tudo em [rede](35-networking.md).
 
-### Como verifico quão rápido é o meu disco?
+### Como é que verifico a velocidade do meu disco?
 
-_Acionar > Teste de velocidade > Velocidade do disco_ mede a velocidade de leitura e escrita em tempo real da sua unidade, ou `omarchy disk speedtest` a partir do terminal.
+_Trigger > Speed Test > Disk Speed Test_ mede a velocidade de leitura e escrita em tempo real na tua unidade, ou `omarchy disk speedtest` a partir do terminal.
 
-### Porque é que não consigo entrar na minha conta Google no Chromium?
+### Como é que adiciono uma impressora?
 
-A versão simples de código aberto do Chromium não traz as credenciais OAuth que a Google exige para o início de sessão na conta. Execute _Instalar > Serviço > Conta Chromium_ no menu Omarchy para as adicionar, reinicie o navegador e o início de sessão passará.
+A impressão está configurada e a funcionar de imediato, e adicionas cada impressora tu mesmo a partir de _Print Settings_ no lançador de aplicações (`Super + Alt + Space`).
 
-### Como adiciono uma impressora?
+Escolhe _Add_ e dá-lhe um momento para procurar: uma impressora ligada por USB e a maioria das impressoras de rede são encontradas por ti. Se a tua não estiver na lista, escolhe _Network Printer > Internet Printing Protocol (ipp)_ e introduz o endereço dela — o próprio ecrã da impressora ou a respetiva página web dizem-te qual é, normalmente algo como `192.168.1.50` com uma fila de `ipp/print`. Em seguida, _Forward_ oferece um controlador, em que uma impressora moderna funciona melhor com o perfil sem controlador _IPP Everywhere_ e uma mais antiga prefere o controlador próprio do modelo.
 
-A impressão está configurada e a funcionar de origem, e adiciona cada impressora por si a partir de _Definições de Impressão_ no lançador de aplicações (`Super + Space`).
+Clica com o botão direito numa impressora e escolhe _Set as Default_ para escolheres qual é a primeira que as tuas aplicações utilizam, e _Properties_ para definires o tamanho do papel, o duplex e a qualidade.
 
-Escolha _Adicionar_ e dê-lhe um momento para procurar: uma impressora ligada por USB, e a maioria das impressoras de rede, são encontradas por si. Se a sua não estiver na lista, escolha _Impressora de Rede > Internet Printing Protocol (ipp)_ e introduza o seu endereço — o próprio ecrã da impressora ou a sua página web dir-lhe-ão qual é, normalmente algo como `192.168.1.50` com uma fila de `ipp/print`. _Avançar_ oferece então um driver, onde uma impressora moderna funciona melhor com o perfil sem driver _IPP Everywhere_ e uma mais antiga quer o driver do próprio modelo.
+A deteção automática, em que as impressoras na rede aparecem sem serem adicionadas, está temporariamente desativada enquanto está a ser reformulada, e é por isso que o primeiro passo acima cabe a ti e não é automático. Imprimir para um ficheiro PDF funciona sem qualquer impressora.
 
-Clique com o botão direito numa impressora e escolha _Definir como Predefinida_ para escolher aquela a que as suas aplicações recorrem primeiro, e _Propriedades_ para definir o tamanho do papel, a frente e verso e a qualidade.
+### Como é que altero onde são guardadas as capturas de ecrã ou as gravações de ecrã?
 
-A descoberta automática, em que as impressoras na rede aparecem sem serem adicionadas, está temporariamente desligada enquanto é reformulada, e é por isso que o primeiro passo acima é seu, e não automático. Imprimir para um ficheiro PDF funciona sem impressora nenhuma.
-
-### Como mudo onde as capturas de ecrã ou gravações de ecrã são guardadas?
-
-As capturas de ecrã guardadas vão para `~/Pictures/Screenshots` por predefinição. Para usar outro diretório, adicione isto a um ficheiro em `~/.config/uwsm/env.d/` (como `~/.config/uwsm/env.d/capture`):
+Por predefinição, as capturas de ecrã guardadas vão para `~/Pictures/Screenshots`. Para utilizares outra pasta, adiciona isto a um ficheiro em `~/.config/uwsm/env.d/` (como `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Pode fazer o mesmo para gravações de ecrã usando `OMARCHY_SCREENRECORD_DIR`.
+Podes fazer o mesmo para as gravações de ecrã com `OMARCHY_SCREENRECORD_DIR`.
 
-O Omasnap cria automaticamente o seu diretório de capturas de ecrã. Crie o diretório de gravação de ecrã por si e depois reinicie o Omarchy para qualquer das alterações ao ambiente produzir efeito.
+O Omasnap cria a pasta das capturas de ecrã automaticamente. Cria tu a pasta das gravações de ecrã e depois reinicia o Omarchy para qualquer uma das alterações ao ambiente entrar em vigor.
 
-### Como faço funcionar as colunas e a webcam no meu Apple Studio Display?
+### Como é que ponho as colunas + a webcam do meu Apple Studio Display a funcionar?
 
-Seria de pensar que tudo funcionaria bastando ligar o USB C, mas infelizmente não é esse o caso. A solução que encontrei para o fazer funcionar de forma fiável é usar [o cabo WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Depois as colunas e a webcam funcionam às mil maravilhas.
+Seria de esperar que bastasse ligar por USB C para tudo funcionar, mas infelizmente não é esse o caso. A solução que encontrei para pôr tudo a funcionar de forma fiável é utilizar [o cabo WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Depois, as colunas e a webcam funcionam às mil maravilhas.
 
-Lembre-se de que tem controlo de brilho integrado no Omarchy para os ecrãs da Apple (tanto o Studio como o XDR) usando os botões normais de brilho do teclado.
+Não te esqueças de que tens controlo de brilho incorporado no Omarchy para os ecrãs Apple (tanto o Studio como o XDR), com os botões normais de brilho do teclado.
 
-### Como me livro de todo o software extra?
+### Como é que me livro de todo o software extra?
 
-Se não quiser programas como o Obsidian ou o LibreOffice ou qualquer outro material pré-instalado, pode removê-lo muito facilmente.
+Se não queres programas como o Obsidian ou o LibreOffice ou qualquer outro material pré-instalado, podes removê-lo com muita facilidade.
 
-Execute _Remover > Pacote_ para ver todos os pacotes instalados. Depois pode selecionar qualquer pacote que queira remover com tab, e começar a remover tudo o que selecionou com return.
+Executa _Remove > Package_ para veres todos os pacotes instalados. Depois, podes selecionar qualquer pacote que queiras remover com tab, e começar a remover tudo o que selecionaste com return.
 
-E pode usar _Remover > App Web_ a partir do menu Omarchy para remover qualquer app web pré-instalada que não queira.
+E podes utilizar _Remove > Web App_ no menu do Omarchy para removeres qualquer uma das aplicações web pré-instaladas que não queres.
 
-Ou execute _Remover > Pré-instaladas_ para varrer todos os extras pré-instalados — apps web, TUI e aplicações opcionais — de uma só vez. Os atalhos que as lançavam desaparecem com elas, por isso fica com uma folha limpa de associações para preencher com as suas em `~/.config/hypr/bindings.lua`.
+Ou executa _Remove > Preinstalls_ para varreres todos os extras pré-instalados — aplicações web, TUIs e aplicações opcionais — de uma só vez. Os atalhos de teclado que as lançavam desaparecem com elas, pelo que ficas com um conjunto limpo de atalhos para preencheres com os teus em `~/.config/hypr/bindings.lua`.
 
 ---
 
-Para erros e coisas estragadas, veja [a secção de Resolução de problemas](45-troubleshooting.md).
+Para erros e coisas avariadas, consulta [a secção Resolução de problemas](45-troubleshooting.md).

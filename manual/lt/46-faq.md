@@ -1,85 +1,69 @@
 # DUK
 
-### Kaip persijungti tarp klaviatūros išdėstymų?
+### Kaip perjungti klaviatūros išdėstymus?
 
-Redaguok savo `~/.config/hypr/input.lua` failą ir pridėk tai, kad persijungtum tarp išdėstymų su `Left Alt + Right Alt`:
-
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
-
-Juosta automatiškai rodys tavo dabartinį klaviatūros išdėstymą, kai turėsi sukonfigūruotų kelis išdėstymus (ir gali ją spustelėti, kad persijungtum).
+Pasirinkite norimus išdėstymus Omarchy meniu skiltyje _Sąranka > Klaviatūra > Klaviatūros įvestys_, tada spauskite `Super + I`, kad juos perjungtumėte vienas po kito, o `Super + Shift + I` — kad grįžtumėte atgal. Kai turite daugiau nei vieną, juostoje rodomas dabartinis išdėstymas, ir jį taip pat galite perjungti spustelėdami. Daugiau žr. [Klaviatūra, pelė, jutiklinis kilimėlis](34-keyboard-mouse-trackpad.md).
 
 ### Kaip pakeisti laikrodžio formatą į 12 valandų?
 
-Dešiniuoju pelės klavišu spustelėk laikrodį juostoje, kad pereitum per įprastus formatus, įskaitant 12 valandų. Formatą taip pat gali nustatyti tiesiogiai:
+Dešiniuoju pelės mygtuku spustelėkite laikrodį juostoje, kad perjungtumėte įprastus formatus, įskaitant 12 valandų formatus. Formatą taip pat galite nustatyti tiesiogiai:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Tai rodys Sunday 10:55 AM.
+Bus rodoma Sekmadienis 10:55 AM.
 
 ### Kaip pakeisti laiko juostą?
 
-Omarchy meniu paleisk _Atnaujinti > Laiko juosta_ ir pasirink iš sąrašo. Jei laiko juosta teisinga, bet pats laikrodis nukrypo, _Atnaujinti > Laikas_ tau iš naujo paleidžia laiko sinchronizaciją.
+Paleiskite Omarchy meniu _Sąranka > Regionas > Laiko juosta_ ir pasirinkite iš sąrašo. Jei laiko juosta teisinga, bet pats laikrodis nuslydo, _Atnaujinimas > Laikas_ už jus iš naujo paleis laiko sinchronizavimą.
 
-### Kaip pakeisti DNS, pasidalyti Wi-Fi ar patikrinti ryšio greitį?
+### Kaip pakeisti DNS, bendrinti Wi-Fi ar patikrinti ryšio greitį?
 
-Visa tai gyvena [tinkle](35-networking.md).
+Visa tai yra skiltyje [Tinklas](35-networking.md).
 
-### Kaip patikrinti, kaip greitas mano diskas?
+### Kaip patikrinti, koks greitas mano diskas?
 
-_Veiksmai > Greitis > Disko greičio testas_ pamatuoja gyvą skaitymo ir rašymo greitį tavo diske, arba `omarchy disk speedtest` terminale.
-
-### Kodėl Chromium negaliu prisijungti prie Google paskyros?
-
-Paprastas atvirojo kodo Chromium build nepateikiamas su OAuth kredencialais, kurių Google reikalauja paskyros prisijungimui. Omarchy meniu paleisk _Įdiegti > Paslauga > Chromium paskyra_, kad juos pridėtum, perkrauk naršyklę ir prisijungimas pavyks.
+_Paleidiklis > Greičio testas > Disko greičio testas_ matuoja tiesioginį jūsų disko skaitymo ir rašymo greitį, arba terminale paleiskite `omarchy disk speedtest`.
 
 ### Kaip pridėti spausdintuvą?
 
-Spausdinimas nustatytas ir veikia iš karto, o kiekvieną spausdintuvą pats pridedi iš _Print Settings_ programų paleidyklėje (`Super + Space`).
+Spausdinimas jau nustatytas ir veikia iš karto, o kiekvieną spausdintuvą pridedate patys iš _Spausdinimo nustatymai_ programų paleidyklėje (`Super + Alt + Space`).
 
-Pasirink _Add_ ir duok jam akimirką paieškoti: per USB prijungtas spausdintuvas ir dauguma tinklo spausdintuvų randami už tave. Jei tavo sąraše nėra, pasirink _Network Printer > Internet Printing Protocol (ipp)_ ir įvesk jo adresą — paties spausdintuvo ekranas ar jo tinklalapis pasakys, koks jis, paprastai kažkas panašaus į `192.168.1.50` su eile `ipp/print`. _Forward_ tada pasiūlo tvarkyklę, kur šiuolaikinis spausdintuvas geriausiai veikia su be tvarkyklės profiliu _IPP Everywhere_, o senesnis nori modelio nuosavos tvarkyklės.
+Pasirinkite _Pridėti_ ir duokite akimirką paieškai: per USB prijungtas spausdintuvas ir dauguma tinklo spausdintuvų randami už jus. Jei jūsų nėra sąraše, pasirinkite _Tinklo spausdintuvas > Internet Printing Protocol (ipp)_ ir įveskite jo adresą — spausdintuvo ekranas arba jo tinklalapis pasakys, koks jis yra, paprastai maždaug `192.168.1.50` su eile `ipp/print`. Tada _Pirmyn_ pasiūlys tvarkyklę, kur šiuolaikiniam spausdintuvui geriausiai tinka be tvarkyklės veikiantis _IPP Everywhere_ profilis, o senesniam reikia paties modelio tvarkyklės.
 
-Dešiniuoju pelės klavišu spustelėk spausdintuvą ir pasirink _Set as Default_, kad parinktum, kurio tavo programos sieks pirmiausia, ir _Properties_, kad nustatytum popieriaus dydį, dvipusį spausdinimą ir kokybę.
+Dešiniuoju pelės mygtuku spustelėkite spausdintuvą ir pasirinkite _Nustatyti kaip numatytąjį_, kad pasirinktumėte, kurį programos pasiektų pirmiausia, ir _Ypatybės_, kad nustatytumėte popieriaus dydį, dvipusį spausdinimą ir kokybę.
 
-Automatinis aptikimas, kai tinklo spausdintuvai atsiranda jų nepridėjus, laikinai išjungtas, kol jis perdaromas, todėl pirmasis žingsnis aukščiau yra tavo, o ne automatinis. Spausdinimas į PDF failą veikia visiškai be spausdintuvo.
+Automatinis aptikimas, kai tinklo spausdintuvai atsiranda jų nepridėjus, laikinai išjungtas, kol jis pertvarkomas, todėl pirmąjį veiksmą aukščiau atliekate jūs, o ne automatiškai. Spausdinti į PDF failą galima apskritai be jokio spausdintuvo.
 
-### Kaip pakeisti, kur išsaugomos ekrano nuotraukos ar ekrano įrašai?
+### Kaip pakeisti, kur išsaugomos ekrano kopijos ar ekrano įrašai?
 
-Išsaugotos ekrano nuotraukos pagal numatytuosius eina į `~/Pictures/Screenshots`. Kad naudotum kitą katalogą, pridėk tai į failą po `~/.config/uwsm/env.d/` (pavyzdžiui, `~/.config/uwsm/env.d/capture`):
+Išsaugotos ekrano kopijos pagal numatytuosius nustatymus patenka į `~/Pictures/Screenshots`. Norėdami naudoti kitą katalogą, įtraukite tai į failą kataloge `~/.config/uwsm/env.d/` (pvz., `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Tą patį ekrano įrašams gali padaryti naudodamas `OMARCHY_SCREENRECORD_DIR`.
+Tą patį galite padaryti ekrano įrašams, naudodami `OMARCHY_SCREENRECORD_DIR`.
 
-Omasnap savo ekrano nuotraukų katalogą sukuria automatiškai. Ekrano įrašų katalogą sukurk pats, tada perkrauk Omarchy, kad bet kuris aplinkos pakeitimas įsigaliotų.
+Omasnap automatiškai sukuria savo ekrano kopijų katalogą. Ekrano įrašų katalogą sukurkite patys, tada iš naujo paleiskite Omarchy, kad bet kuris iš šių aplinkos pakeitimų įsigaliotų.
 
-### Kaip priversti veikti garsiakalbius + kamerą mano Apple Studio Display?
+### Kaip priversti veikti garsiakalbius + internetinę kamerą mano Apple Studio Display?
 
-Manytum, kad viskas turėtų veikti tiesiog prijungus USB C, bet, deja, taip nėra. Sprendimas, kurį radau, kad veiktų patikimai, yra [WJESOG DisplayPort + USB-A => USB-C kabelis](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Tada garsiakalbiai ir kamera veikia kaip iš pypkės.
+Galėtumėte pagalvoti, kad viskas turi veikti tiesiog prijungus USB C, bet, deja, tai ne tas atvejis. Sprendimas, kurį radau, kad tai veiktų patikimai, yra naudoti [WJESOG DisplayPort + USB-A => USB-C kabelį](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Tada garsiakalbiai ir internetinė kamera veikia kaip iš pypkės.
 
-Atmink, kad Omarchy turi įmontuotą Apple ekranų (tiek Studio, tiek XDR) ryškumo valdymą įprastais klaviatūros ryškumo mygtukais.
+Atminkite, kad Omarchy turite integruotą Apple ekranų (tiek Studio, tiek XDR) ryškumo valdymą įprastais klaviatūros ryškumo mygtukais.
 
 ### Kaip atsikratyti visos papildomos programinės įrangos?
 
-Jei nenori programų, tokių kaip Obsidian ar LibreOffice, ar bet kurio kito iš anksto įdiegto dalyko, gali jas labai lengvai pašalinti.
+Jei nenorite programų, tokių kaip Obsidian ar LibreOffice, ar bet kurios kitos iš anksto įdiegtos medžiagos, galite ją labai lengvai pašalinti.
 
-Paleisk _Pašalinti > Paketas_, kad pamatytum kiekvieną įdiegtą paketą. Tada su tab gali pasirinkti bet kurį paketą, kurį norėtum pašalinti, ir su return pradėti šalinti viską, ką pasirinkai.
+Paleiskite _Pašalinti > Paketas_, kad pamatytumėte kiekvieną įdiegtą paketą. Tada mygtuku tab galite pasirinkti bet kurį paketą, kurį norite pašalinti, ir mygtuku return pradėti šalinti viską, ką pasirinkote.
 
-O iš Omarchy meniu gali naudoti _Pašalinti > Žiniatinklio programa_, kad pašalintum bet kurią iš iš anksto įdiegtų žiniatinklio programų, kurių nenori.
+Ir galite naudoti Omarchy meniu _Pašalinti > Žiniatinklio programėlė_, kad pašalintumėte visas iš anksto įdiegtas žiniatinklio programėles, kurių nenorite.
 
-Arba paleisk _Pašalinti > Išankstiniai_, kad vienu kartu iššluotum visas iš anksto įdiegtas papildomas — žiniatinklio programas, TUI ir pasirinktines programas. Spartieji klavišai, kurie jas paleisdavo, išnyksta kartu su jomis, todėl tau lieka švarus surišimų lapas, kurį gali užpildyti savais `~/.config/hypr/bindings.lua`.
+Arba paleiskite _Pašalinti > Iš anksto įdiegti_, kad vienu ypu iššluotumėte visus iš anksto įdiegtus priedus — žiniatinklio programėles, TUI ir pasirenkamas programas. Jas paleidę spartieji klavišai dingsta kartu su jomis, todėl liekate su švariu susiejimų lapu, kurį galite užpildyti savaisiais faile `~/.config/hypr/bindings.lua`.
 
 ---
 
-Dėl klaidų ir sugedusių dalių žr. [Trikčių šalinimo skyrių](45-troubleshooting.md).
+Dėl klaidų ir neveikiančių dalykų žr. [Trikčių šalinimo skyrių](45-troubleshooting.md).

@@ -2,7 +2,7 @@
 
 You're able to install Omarchy to a single partition alongside Windows or other installations.
 
-This installation method still comes with LUKS encryption for the partition by default so it's effectively no different than full drive and simply requires free space to be available on the disk.
+This installation method still encrypts the partition with LUKS, so it's effectively no different than a full-drive install and simply requires free space to be available on the disk.
 
 ## Making Space on Windows
 
@@ -10,7 +10,7 @@ To install alongside Windows, type `disk management` in the start menu and selec
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Find the appropriate partition, right click, and choose **Shrink Volume**.
+If Windows uses BitLocker, [turn it off](#bitlocker) first. Then right-click the partition and choose **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -28,17 +28,24 @@ The install process for Omarchy is effectively the same as normal. After you sel
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Confirm that everything looks good and wait for the install to finish like normal. This is also where you could elect to install unencrypted (not recommended) just like on a full-drive install.
+Confirm that everything looks good and wait for the install to finish like normal.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Adding Other Installs to the Bootloader
+## Choosing your OS at boot
 
-When you finish your Omarchy install, you'll notice that the Limine bootloader is the default now. With this, you can also add options to Limine for your other installs such as Windows.
+Run `omarchy-boot-backend` to see which boot menu you have:
 
-In order to do that, run `limine-scan` and follow the prompts to add whichever items you'd like to your limine config. Then when you boot, you'll see your normal options for Omarchy, as well as Windows Boot Manager or others.
+- **`systemd-boot`:** Windows shows up in the menu by itself. If the menu doesn't appear, hold `Space` while the computer starts. If Windows isn't listed, pick Windows Boot Manager from your computer's own boot menu instead.
+- **`limine`:** Run `limine-scan` to add Windows to the menu. Press any key as soon as Limine starts to open the menu.
 
-## Bitlocker
+## BitLocker
 
-It's important to note that this install method is not compatible with Bitlocker as it encrypts the entire drive, not just the partition. If you encounter an error stating that Bitlocker is enabled, boot to Windows, go to **Settings -> Privacy & Security -> Device encryption** and toggle Bitlocker off. It may take some time to decrypt the drive.
+The installer stops if the disk still uses BitLocker. In Windows, turn off BitLocker for every drive on that disk in **Control Panel > BitLocker Drive Encryption**, or turn off **Settings > Privacy & security > Device encryption**. Wait until it's done decrypting before you shrink the volume. Suspending BitLocker isn't enough.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+If you turn BitLocker back on later, start Windows from your computer's own boot menu rather than Omarchy's. Started from Omarchy's menu, Windows asks for its BitLocker recovery key. And [suspend BitLocker](48-security.md#windows-and-bitlocker) before setting up Secure Boot.
+
+## Reinstalling Windows
+
+If this computer shipped with Windows, its product key is stored in the firmware. Run `omarchy windows key` to print it, so you can activate Windows again if you ever reinstall it on this machine.

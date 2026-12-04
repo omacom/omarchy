@@ -1,12 +1,12 @@
 # Теми
 
-Omarchy идва с двадесет и две красиви теми. Можете да избирате между тях чрез _Облик > Тема_ в Omarchy Menu (`Super + Space`) или да отидете директно до избора на тема с `Super + Ctrl + T`.
+Omarchy се предлага с двадесет и три красиви теми. Можете да избирате между тях чрез _Външен вид > Тема_ в Omarchy Menu (`Super + Space`) или да прескочите директно към избора на тема с `Super + Ctrl + T`.
 
-Всяка тема оформя работния плот, терминала, neovim, екрана за активност (btop), Chromium и цялата обвивка на Omarchy: горната лента, менюто, известията, OSD и заключения екран. (За Obsidian трябва ръчно да изберете темата Omarchy чрез _Appearance > Themes_ вътре в приложението).
+Всяка тема оформя стила на работния плот, терминала, neovim, екрана за активност (btop), браузъра ви (Chrome, Chromium, Edge или Brave) и цялата обвивка на Omarchy: горната лента, менюто, известията, OSD и заключения екран. (За Obsidian трябва ръчно да изберете темата на Omarchy чрез _Външен вид > Теми_ вътре в приложението).
 
 Темите имат набор от фонови изображения, между които можете да избирате с `Super + Ctrl + W`.
 
-Можете да намерите още повече теми на [страницата с допълнителни теми](https://omarchy.org/themes/) или дори да [създадете своя собствена тема](43-making-your-own-theme.md).
+Можете да намерите още повече теми на [страницата с допълнителни теми](https://omarchy.org/themes/) или дори да [направите своя собствена тема](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Отключвания
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Темите могат да имат и персонализиран дизайн за отключване, който се използва за процеса на дешифриране при стартиране. Можете да изберете един от тях под _Облик > Отключване_. Изглеждат така:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Икони на приложения
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Иконите в стартовия панел за приложения и в dock се рисуват в цветовете на вашата тема, така че се променят заедно с нея. Те идват от набор от икони, който избирате отделно от темата под _Външен вид > Икони_, от предварителни изгледи на всеки набор, по същия начин, по който избирате тема:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ е по подразбиране: всичко, което се инсталира, нарисувано в един стил. Приложенията, познати по логото си, като Chrome, HEY или YouTube, запазват формата си и приемат цветовете на темата.
+- _Arcade_ рисува същите приложения като 8-битово пикселно изкуство, както би го направила стара игрова конзола.
+- _Original_ показва всяко приложение с иконата, която неговият създател му е дал.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Можете да инсталирате набор от икони, направен от някой друг, с _Инсталиране > Стил > Икони_ (или `omarchy icons install <git url>`) и да го премахнете отново под _Премахване > Икони_. _Актуализиране > Допълнителни икони_ извлича най-новата версия на наборите, които сте инсталирали.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+За да направите свои собствени, поставете иконите си в `~/.config/omarchy/icons/<name>/`, по един файл за приложение, кръстен на реда `Icon=` от `.desktop` файла на приложението. Файл, завършващ на `.svg`, се показва такъв, какъвто е. Файл, завършващ на `.svg.tpl`, се рисува в цветовете на темата: напишете `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` или `{{ icon_orange }}` там, където отива цвят. Наборът по подразбиране в `/usr/share/omarchy/icons/papercraft/` е добро място, от което да започнете. Добавете `preview.png`, за да покажете набора си в инструмента за избор; без такъв Omarchy рисува предварителен изглед от вашите икони. За да промените една-единствена икона от набора по подразбиране, поставете вашата версия в `~/.config/omarchy/icons/papercraft/`.
 
- ![jade-horse](../themes/jade-horse/preview-unlock.png)
-_Jade Horse_
+### Стартиране и влизане
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
-
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Екранът, който иска паролата за диска ви, когато компютърът стартира, и екранът за влизане също следват темата. Всеки път, когато сменяте темите, те приемат нейните цветове за фон, текст, акцент и червено, така че няма отделен дизайн за отключване, който да избирате. На Apple Silicon Macs екранът за парола за диска запазва външния вид по подразбиране на Omarchy, независимо от темата.

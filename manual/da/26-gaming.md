@@ -1,85 +1,109 @@
 # Gaming
 
-Omarchy er ikke kun til _pRoDUcTiVItY_, det er også til at have det sjovt, og hvad er sjovere end gaming? Omarchy leveres med en hel suite af gamingmuligheder — Steam og RetroArch til native og retro-spil, Battle.net, Lutris og Heroic til ikke-Steam-butikker, Moonlight til PC-streaming, Xbox Cloud Gaming + NVIDIA GeForce NOW til cloud plus den evigtgrønne Minecraft.
+Omarchy er ikke kun til _pRoDUcTiVItY_, det er også til at have det sjovt, og hvad er sjovere end gaming? Omarchy leveres med en hel pakke af gaming-muligheder — Steam og RetroArch til native og retro spil, Epic Games Launcher, Battle.net, Lutris og Heroic til butikker uden for Steam, Moonlight til PC-streaming, Xbox Cloud Gaming + NVIDIA GeForce NOW til cloud, plus den eviggrønne Minecraft.
 
-Takket være Valves utrolige arbejde på [proton-kompatibilitetslaget](https://en.wikipedia.org/wiki/Proton_(software)) er der nu titusindvis af spilbare moderne spil på Linux. Åh, og vidste du, at [Steam Deck](https://store.steampowered.com/steamdeck/) faktisk kører Arch!
+Takket være Valves utrolige arbejde med [proton-kompatibilitetslaget](https://en.wikipedia.org/wiki/Proton_(software)) findes der nu titusindvis af spilbare moderne spil på Linux. Åh, og vidste du, at [Steam Deck](https://store.steampowered.com/steamdeck/) faktisk kører Arch!
 
-Alle gaminginstallationsprogrammer lever under _Installer > Gaming_ i Omarchy-menuen (`Super + Space`). Hvis du nogensinde vil fortryde et, skal du bruge _Fjern > Gaming_.
+Alle gaming-installationsprogrammer ligger under _Install > Gaming_ i Omarchy-menuen (`Super + Space`). Hvis du nogensinde vil fortryde et, så brug _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris og Heroic tilbydes kun på x86-maskiner.
+
+Mens et spil har fokus, flytter musemarkøren sig af vejen: den skjuler sig efter et par sekunders stilstand og kommer tilbage, når du bevæger musen. Praktisk, når du spiller med en controller.
 
 ## Steam
 
-Installér [Steam](https://store.steampowered.com/) ved at vælge _Installer > Gaming > Steam_ fra Omarchy-menuen (`Super + Space`).
+Installer [Steam](https://store.steampowered.com/) ved at vælge _Install > Gaming > Steam_ i Omarchy-menuen (`Super + Space`).
 
-Når du har installeret det, vil du kunne starte Steam med `Super + Space`.
+Når du har installeret det, kan du starte Steam med `Super + Space`.
 
-Bemærk, at Steam kan tage 10-20 sekunder om at starte op, og det giver ingen visuel feedback om, at det indlæses.
+Bemærk, at Steam kan tage 10-20 sekunder om at starte, og at det ikke giver nogen visuel feedback om, at det indlæses.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Installer [Epic Games Launcher](https://launcher.epicgames.com/) ved at vælge _Install > Gaming > Epic Games_ i Omarchy-menuen (`Super + Space`).
+
+### Fortnite
+
+Fortnite kører på Omarchy i Epics Linux-beta på Intel- og AMD-pc'er med Secure Boot sat op:
+
+1. Sæt [Secure Boot](48-security.md#secure-boot) op.
+2. Installer Epic Games Launcher, log ind, og installer Fortnite.
+3. Start Fortnite, og følg eventuelle Easy Anti-Cheat-anvisninger.
+
+Turneringer er endnu ikke tilgængelige i Linux-betaen. Se [Epics FAQ om Linux-betaen](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
+
 ## RetroArch
 
-Installér [RetroArch](https://www.retroarch.com/) ved at vælge _Installer > Gaming > RetroArch_ fra Omarchy-menuen (`Super + Space`). Det leveres med det fulde sæt libretro-kerner, så alle de klassiske systemer er dækket.
+Installer [RetroArch](https://www.retroarch.com/) ved at vælge _Install > Gaming > RetroArch_ i Omarchy-menuen (`Super + Space`). Det leveres med det fulde sæt af libretro-kerner, så alle de klassiske systemer er dækket.
 
-RetroArch er fuldt forudkonfigureret med den smukke CRT Royale-shader for det perfekte retro-look.
+RetroArch er fuldt forudkonfigureret med den smukke CRT Royale-shader til det perfekte retro-look. Dens menu er en pixel-art-solnedgang over et neongitter, tegnet i farverne fra dit nuværende tema, med box art ved siden af hvert spil, når du har scannet dine ROMs. Skift tema, og menuen følger med, næste gang du starter RetroArch.
 
-For at komme i gang:
+Sådan kommer du i gang:
 
-1. Smid dine BIOS-filer ind i `~/Games/bios` og dine ROM'er ind i `~/Games/roms`.
-2. Start RetroArch med `Super + Space` og skriv `retro`.
-3. Scan mappen `~/Games/roms`, og du er klar til at spille.
+1. Smid dine BIOS-filer i `~/Games/bios` og dine ROMs i `~/Games/roms`.
+2. Start RetroArch med `Super + Space`, og skriv `retro`.
+3. Scan `~/Games/roms`-mappen, og du er klar til at spille.
 
-Du kan også give et favoritspil sin egen post i app-starteren med _Installer > Gaming > RetroArch Game Launcher_, som lader dig vælge en kerne og en ROM og hoppe direkte ind i spillet fra `Super + Space`.
+Du kan også give et yndlingsspil sin egen post i app-launcheren med _Install > Gaming > RetroArch Game Launcher_, som lader dig vælge en kerne og en ROM og hoppe direkte ind i spillet fra `Super + Space`.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Installér Xbox Cloud Gaming-webappen ved at vælge _Installer > Gaming > Xbox Cloud Gaming_ fra Omarchy-menuen (`Super + Space`). Det er "bare" en webapp til tjenesten, men den er hurtig at starte og kører fantastisk ved 1080p.
+Installer Xbox Cloud Gaming-webappen ved at vælge _Install > Gaming > Xbox Cloud Gaming_ i Omarchy-menuen (`Super + Space`). Det er "bare" en webapp til tjenesten, men den starter hurtigt og kører godt i 1080p.
 
-Hvis du allerede har Xbox Game Pass, er dette en solid måde at spille Fortnite og andre titler, du ikke kan køre nativt på Linux.
+Hvor tjenesten er tilgængelig, streamer Fortnite gratis med en Microsoft-konto, og Game Pass-planer med cloud-spil åbner resten af kataloget.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Installér cloud-gamingtjenesten [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) ved at vælge _Installer > Gaming > NVIDIA GeForce NOW_ fra Omarchy-menuen (`Super + Space`). Endnu en fantastisk måde at spille titler, der ikke er tilgængelige nativt på Linux.
+Installer cloud-gaming-tjenesten [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) ved at vælge _Install > Gaming > NVIDIA GeForce NOW_ i Omarchy-menuen (`Super + Space`). Endnu en god måde at spille titler på, som ikke er tilgængelige native på Linux.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Installér Minecraft ved at vælge _Installer > Gaming > Minecraft_ fra Omarchy-menuen (`Super + Space`).
+Installer Minecraft ved at vælge _Install > Gaming > Minecraft_ i Omarchy-menuen (`Super + Space`).
 
-Ligesom Steam skal du bemærke, at det kan tage et stykke tid efter login eller opstart, før den næste skærm vises, og du får ingen feedback, mens du venter.
+Ligesom med Steam skal du bemærke, at der kan gå et stykke tid efter login eller opstart, før den næste skærm vises, og at du ikke får nogen feedback, mens du venter.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
-## Xbox-controllere
+## Xbox Controllers
 
-Installér support til Bluetooth Xbox-controllere ved at vælge _Installer > Gaming > Xbox Controllers_ fra Omarchy-menuen (`Super + Space`). Par controllerne via Bluetooth (`Super + Ctrl + B`), og de vil virke i alle dine spil. Du har ikke brug for dette, hvis du bare forbinder din controller med et USB-C-kabel.
+Xbox-controllere virker bare. Tilslut en med et USB-kabel, eller par den via Bluetooth (`Super + Ctrl + B`).
 
-## Moonlight (Spilstreaming fra en PC)
+Hvis en trådløs controller bliver ved med at blinke efter parring, så kør _Install > Gaming > Xbox Controllers_ i Omarchy-menuen (`Super + Space`), hvis den er der, glem derefter controlleren, og par den igen. Andre Bluetooth-enheder skal muligvis også parres igen.
 
-[Moonlight-klienten](https://github.com/moonlight-stream/moonlight-qt) leveres forudinstalleret med Omarchy, så du kan streame spil fra en Windows-PC, der kører [Sunshine](https://app.lizardbyte.dev/Sunshine/), med det samme. Start Moonlight via `Super + Space`.
+Hvis du har installeret en anden kerne eller holdt Omarchys kerne tilbage fra opdateringer, tilføjer _Install > Gaming > Xbox Controllers_ Bluetooth-understøttelse til brug med Secure Boot slået fra. For at skifte til den signerede driver skal du gå tilbage til kun Omarchys kerne, lade den opdatere og derefter køre `omarchy install gaming xbox-controllers`.
 
-Hvis både din Omarchy-maskine og fjern-gaming-PC'en er kablet, er oplevelsen umulig at skelne fra at spille lokalt. Skru opløsningen op til native, sæt opdateringen til 120Hz, og maks. bitraten — dette er den bedste måde at spille konkurrencedygtige skydespil som Fortnite på Linux.
+## Gaming Tools
 
-Du kan også forvandle en Omarchy-maskine til værten ved at køre `omarchy install service sunshine`, som installerer Sunshine og åbner Moonlight-streamingportene til dit LAN og Tailscale.
+Installer MangoHud, Gamescope og GameMode på én gang ved at vælge _Install > Gaming > Gaming Tools_ i Omarchy-menuen (`Super + Space`). Brug dem fra et spils startindstillinger i Steam eller en anden launcher: `MANGOHUD=1 %command%` viser et overlay med FPS og frame times, `gamemoderun %command%` giver spillet CPU-prioritet, og `gamescope -f -- %command%` kører det i sin egen micro-compositor. Log ud og ind igen efter installationen, så GameMode kan anvende sine prioritetsboosts.
+
+## Moonlight (Game streaming from a PC)
+
+Installer [Moonlight-klienten](https://github.com/moonlight-stream/moonlight-qt) ved at vælge _Install > Gaming > Moonlight_ i Omarchy-menuen (`Super + Space`), og du kan streame spil fra en Windows-PC, der kører [Sunshine](https://app.lizardbyte.dev/Sunshine/).
+
+Hvis begge maskiner er kablede, føles streamen lokal. Indstil native opløsning, 120Hz og maksimal bitrate, og du kan spille spil, der kun findes til Windows, som Valorant eller Call of Duty, fra dit Omarchy-skrivebord.
+
+Du kan også gøre en Omarchy-maskine til vært ved at køre `omarchy install service sunshine`, som installerer Sunshine og åbner Moonlights streaming-porte til dit LAN og Tailscale.
 
 ## Battle.net
 
-Installér [Battle.net](https://eu.shop.battle.net/en-us) ved at vælge _Installer > Gaming > Battle.net_ fra Omarchy-menuen (`Super + Space`). Dette giver dig titler som Diablo, Starcraft og World of Warcraft som en selvstændig installation, der kører under GE-Proton — ingen Steam, Lutris eller Heroic nødvendig.
+Installer [Battle.net](https://eu.shop.battle.net/en-us) ved at vælge _Install > Gaming > Battle.net_ i Omarchy-menuen (`Super + Space`). Det giver dig titler som Diablo, Starcraft og World of Warcraft som en selvstændig installation, der kører under GE-Proton — ingen Steam, Lutris eller Heroic nødvendig.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
-## Lutris (Windows-spil)
+## Lutris (Windows games)
 
-Installér [Lutris](https://lutris.net/) ved at vælge _Installer > Gaming > Lutris_ fra Omarchy-menuen (`Super + Space`). Lutris er måden at spille Windows-spil fra butikker som EA og Ubisoft Connect, der ikke har deres eget installationsprogram ovenfor.
+Installer [Lutris](https://lutris.net/) ved at vælge _Install > Gaming > Lutris_ i Omarchy-menuen (`Super + Space`). Lutris er måden at spille Windows-spil fra butikker som EA og Ubisoft Connect, der ikke har deres eget installationsprogram ovenfor.
 
-Installationen er lidt kluntet og ser ud som om, der ingenting sker til tider — vær bare tålmodig, den arbejder i baggrunden.
+Installationen er lidt kluntet og ser ud, som om der til tider ikke sker noget — vær bare tålmodig, den arbejder i baggrunden.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-Installér [Heroic Launcher](https://heroicgameslauncher.com/) ved at vælge _Installer > Gaming > Heroic (Epic Games)_ fra Omarchy-menuen (`Super + Space`). Heroic lader dig køre Epic Games-titler, som OddSparks, der ikke er afhængige af anti-cheat — plus spil fra GOG og Amazon Prime Gaming. Desværre betyder det ingen Fortnite og ingen Rocket League — indtil Tim Sweeney kommer til Linux, er dette så tæt, som det kommer.
+Installer [Heroic Launcher](https://heroicgameslauncher.com/) ved at vælge _Install > Gaming > Heroic Launcher_ i Omarchy-menuen (`Super + Space`). Heroic er en open source-launcher til spil fra GOG og Amazon Prime Gaming, og den kan også køre dit Epic Games-bibliotek.
 
 Ligesom Lutris kan den føles langsom og kluntet, mens den installerer spil. Giv den tid.

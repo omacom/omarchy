@@ -1,25 +1,37 @@
 # Systemsnapshots
 
-Vi opretter snapshots automatisk ved hver Omarchy-opdatering, men skulle du ønske at oprette dine egne, kan du bruge `omarchy-snapshot create`.
+Vi opretter automatisk snapshots ved hver Omarchy-opdatering, men hvis du selv vil oprette et, kan du bruge `omarchy-snapshot create`.
 
-For at boote og gendanne et snapshot vælger du det fra Limine-bootloaderen. (Hvis du aktuelt booter direkte til Omarchy-dekrypteringsskærmen, skal du først vælge Limine som en bootmulighed via BIOS.)
+Hvordan du starter og gendanner et snapshot afhænger af, hvilken bootloader din maskine starter med. Nye UEFI-installationer bruger systemd-boot; ældre installationer, BIOS-maskiner og Intel-Macs bruger Limine. `omarchy-boot-backend` fortæller dig, hvilken en du har. En ældre installation flytter til systemd-boot, når du kører _Setup > Security > Secure Boot_ (se [Secure Boot](48-security.md#secure-boot)). Det skifte kan ikke fortrydes og sletter de snapshots, der blev taget før det, så sørg for, at du ikke har brug for nogen af dem først.
 
-Fra den skærm vælger du det snapshot, du gerne vil boote ind i, baseret på dato og version. Versionen af Omarchy på snapshot-tidspunktet kan ses i nederste venstre hjørne.
+## Med systemd-boot
+
+Vælg _System > Snapshots_ i Omarchy-menuen, og vælg det snapshot, du vil starte i. Maskinen genstarter i det én gang. Eller hold Space nede, mens maskinen starter, for at se bootmenuen, hvor hvert snapshot står opført med det nyeste først sammen med dets Omarchy-version og dato.
+
+Et snapshot starter med et midlertidigt lag ovenpå, så du kan bruge det som normalt, men alt, hvad du ændrer, er væk ved næste genstart. For at beholde det skal du gøre det til dit system: klik på den notifikation, der vises, når du logger ind, vælg _System > Snapshots > Restore This Snapshot_, eller kør `omarchy-snapshot restore`. Gendannelsen sker, mens maskinen genstarter. Systemet, som det var før, forbliver i bootmenuen som _Before restore_, og `omarchy-snapshot restore backup` sætter det tilbage.
+
+Fra terminalen:
+
+- `omarchy-snapshot list` viser de snapshots, du kan starte;
+- `omarchy-snapshot boot 12` genstarter i snapshot 12 én gang;
+- `omarchy-snapshot restore 12` gør snapshot 12 til systemet ved næste genstart, og `omarchy-snapshot restore --cancel` lader dig ombestemme dig før den genstart.
+
+## Med Limine
+
+For at starte og gendanne et snapshot vælger du det fra Limine-bootloaderen. Bootmenuen er som standard skjult, så tryk på en vilkårlig tast, så snart Limine starter, for at få den frem.
+
+Fra den skærm vælger du det snapshot, du vil starte i, ud fra dato og version. Versionen af Omarchy på tidspunktet for snapshottet kan ses i nederste venstre hjørne.
 
  ![snapshots-bootloader](images/snapshots-bootloader.webp)
 
-Når du ankommer indeni, vil en notifikation dukke op og underrette dig om, at du er i et bootbart snapshot, og hvis du klikker på den, vil det starte gendannelsesprocessen. Alternativt kan du benytte `omarchy-snapshot restore`.
+Når du kommer ind, dukker der en notifikation op, der fortæller dig, at du er i et startbart snapshot, og hvis du klikker på den, starter gendannelsesprocessen. Alternativt kan du bruge `omarchy-snapshot restore`.
 
  ![snapshots-restore](images/snapshots-restore.webp)
 
-Dette vil gendanne dit rodfilsystem, men ikke dit `/home`. Så det virker til at fortryde en ødelagt systemopdatering, men ikke til at gendanne mistede personlige filer.
+## Hvad en gendannelse dækker
 
-Det betyder også, at din `~/.config`-mappe beholdes, som den er. Så hvis du ruller tilbage til en tidligere version af et bibliotek eller en app, der gemmer konfigurationsfiler i et nyt format, skal du sortere det manuelt.
+En gendannelse bringer dit root-filsystem tilbage, men ikke dit `/home`. Så det virker til at fortryde en ødelagt systemopdatering, men ikke til at genskabe mistede personlige filer.
 
-_Bemærk: Denne funktion er kun tilgængelig på installationer, der bruger Limine-bootloaderen, som har været standarden siden Omarchy 2.0. Den er ikke tilgængelig, hvis du er på GRUB eller systemd-boot._
+Det betyder også, at din `~/.config`-mappe bevares, som den er. Så hvis du ruller tilbage til en tidligere version af et bibliotek eller en applikation, der gemmer konfigurationsfiler i et nyt format, må du selv få styr på det.
 
-### Spring bootmenuen over
-
-Hvis du aldrig rører bootmenuen og bare vil have maskinen til at gå direkte til dekrypteringsskærmen, så kør _Opsætning > Direkte opstart_ i Omarchy-menuen. Det tilføjer en EFI-post, der peger direkte på Omarchy, så firmwaren booter den uden at stoppe ved Limine.
-
-Kompromiset er det, der nævnes øverst: med direkte opstart tændt betyder det at komme til et snapshot først at vælge Limine fra din BIOS-bootmenu. Kør _Opsætning > Direkte opstart_ igen for at fjerne posten og gå tilbage til at boote gennem Limine. Nogle firmware tager ikke venligt imod brugerdefinerede EFI-poster, så opsætningen nægter at køre på American Megatrends- og Apple-firmware.
+Det samme gælder for Omarchys egen oversigt over, hvilke migreringer der allerede er kørt: den ligger i din hjemmemappe, så den overlever gendannelsen. Migreringer, der kørte efter snapshottet blev taget, forbliver markeret som færdige, selvom de ændringer, de lavede i root-filsystemet, er blevet rullet tilbage, og næste `omarchy update` kører dem ikke igen. Så hvis du opdaterer igen efter en gendannelse, og noget, en tidligere opdatering havde sat op, stadig mangler, er det den sandsynlige årsag.

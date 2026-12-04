@@ -1,21 +1,23 @@
 # 系統睡眠
 
-Omarchy 預設會啟用暫停和休眠，但如果你的機器在使用這兩者時有任何問題，你可以將它們關閉。
+Omarchy 預設啟用暫停，設定好後也會啟用休眠，但如果你的機器在使用其中任何一項時遇到問題，你可以將它們關閉。
 
-在 NVIDIA GB10 機器上，例如 DGX Spark 和 ASUS Ascent GX10，暫停和休眠是關閉的，就如同在 NVIDIA 的 DGX OS 中一樣，因為睡眠功能尚未證實能在該硬體上運作。那裡不適用暫停切換和休眠設定。若要重新開啟睡眠功能，請用 `sudo rm` 移除 `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf`；Suspend 然後就會重新出現在選單中，而休眠也可以像在其他機器上一樣設定。執行 `sudo omarchy apply hardware --install-user "$USER"` 會把該檔案放回去。
+在 NVIDIA GB10 機器上，例如 DGX Spark 和 ASUS Ascent GX10，暫停和休眠都是關閉的，就像在 NVIDIA 的 DGX OS 裡一樣，因為目前尚未證實睡眠能在那種硬體上運作。暫停切換和休眠設定在那裡都不適用。若要重新開啟睡眠，請用 `sudo rm` 移除 `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf`；暫停就會重新回到選單，休眠也可以像在其他機器上一樣設定。執行 `sudo omarchy apply hardware --install-user "$USER"` 會把該檔案放回去。
 
 ### 電源設定檔
 
-在筆記型電腦上，Omarchy 會分別記住你接上電源時和以電池運行時的電源設定檔，並在你插上和拔除電源時在兩者之間切換。開箱即用地，這表示在 AC 電源時為 performance，在電池上則為 balanced。
+在筆記型電腦上，Omarchy 會分別記住你插電時和用電池運作時的電源設定檔，並在你插上和拔掉電源時在兩者之間切換。開箱即用的設定是 AC 時為效能，電池時為平衡。
 
-你可以用 `omarchy powerprofiles list` 查看你的機器提供哪些選項，並用 `omarchy powerprofiles set autodetect power-saver` 設定你想要在目前狀態下使用的那一個。若要在不拔除任何電源的情況下設定另一個狀態，請直接指定它：`omarchy powerprofiles set battery power-saver`。無論你挑選哪一個，下次你處於該狀態時，就會得到那個設定。
+最快的變更方式是頂部列中的電源面板（`Super + Ctrl + P`），它會列出你的機器所提供的設定檔。在支援的筆記型電腦上，它也會設定充電上限，並提供可在旅行時補充到 100% 的功能。
+
+你可以用 `omarchy powerprofiles list` 查看你的機器提供哪些設定檔，並用 `omarchy powerprofiles set autodetect power-saver` 為你目前所處的狀態設定你想要的那一項。若要在不拔掉任何東西的情況下設定另一個狀態，請直接指名它：`omarchy powerprofiles set battery power-saver`。不論你選哪一項，下次你進入那個狀態時，拿回來的就是那一項。
 
 ### 切換暫停
 
-你要切換暫停，請在終端機中執行 `omarchy toggle suspend`。這只是會顯示／隱藏 _System_（或 `Super + Esc`）底下的該選項，之後你就可以看看它在你的系統上是否能穩定運作。如果不能，你可以用同一個指令再把它隱藏起來。
+你在終端機執行 `omarchy toggle suspend` 來切換暫停。這只會顯示／隱藏 _系統_（或 `Super + Esc`）底下的選項，然後你就能看看它在你的系統上是否能穩定運作。如果不行，你可以用同一個指令再把它隱藏起來。
 
 ### 切換休眠
 
-你要設定休眠，請在終端機中執行 `omarchy hibernation setup`。休眠會在你的開機磁碟機上建立一個 /swap 子卷，其大小與你實體 RAM 的容量相同，所以請確定你有足夠的剩餘空間。在 32GB 的機器上，你永遠需要有 32GB 以上的可用空間給這個卷。休眠還要求使用預設的 Limine 開機引導程式。
+你在終端機執行 `omarchy hibernation setup` 來設定休眠（在 Apple Silicon Macs 上無法使用）。休眠會在你的開機磁碟上建立一個 /swap 子磁碟區，大小與你的實體 RAM 配置相同，所以請確保你有充裕的剩餘空間。在 32GB 的機器上，你永遠都需要為這個磁碟區保留 32GB+ 的可用空間。休眠同時支援 systemd-boot 和 Limine，但在 [安全開機](48-security.md#secure-boot) 開啟時無法運作。
 
-設定完成後，你會在 _System_（或 `Super + Esc`）底下看到 hibernate 選項，之後你就可以看看它在你的系統上是否能穩定運作。如果不能，你可以執行 `omarchy hibernation remove` 再將它移除。
+設定好後，你會在 _系統_（或 `Super + Esc`）底下看到休眠選項，然後你就能看看它在你的系統上是否能穩定運作。如果不行，你可以執行 `omarchy hibernation remove` 再將它移除。

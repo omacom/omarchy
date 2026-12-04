@@ -1,21 +1,23 @@
-# Spavanje sustava
+# Mirovanje sustava
 
-Omarchy prema zadanim postavkama omogućuje suspendiranje i hibernaciju, ali ako na svom računalu imate problema s bilo čime od toga, možete ih isključiti.
+Omarchy prema zadanim postavkama omogućuje obustavu, a hibernaciju nakon što je postavite, ali ako na svom računalu imate problema s bilo čime od toga, možete ih isključiti.
 
-Na računalima s NVIDIA GB10, kao što su DGX Spark i ASUS Ascent GX10, suspendiranje i hibernacija isključeni su, kao i u NVIDIA-inom DGX OS-u, jer još nije pokazano da spavanje radi na tom hardveru. Prekidač za suspendiranje i postavljanje hibernacije tamo se ne primjenjuju. Da biste ponovno uključili spavanje, uklonite `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` pomoću `sudo rm`; Suspend se zatim vraća u izbornik, a hibernacija se može postaviti kao na drugim računalima. Pokretanje `sudo omarchy apply hardware --install-user "$USER"` vraća datoteku.
+Na NVIDIA GB10 računalima, kao što su DGX Spark i ASUS Ascent GX10, obustava i hibernacija isključene su, kao i u NVIDIA DGX OS-u, jer još nije dokazano da mirovanje radi na tom hardveru. Prekidač za obustavu i postavljanje hibernacije tamo se ne primjenjuju. Da biste ponovno uključili mirovanje, uklonite `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` pomoću `sudo rm`; obustava se zatim vraća u izbornik, a hibernacija se može postaviti kao i na drugim računalima. Pokretanje `sudo omarchy apply hardware --install-user "$USER"` vraća datoteku.
 
 ### Profili napajanja
 
-Na prijenosnom računalu Omarchy pamti vaš profil napajanja odvojeno za priključeno napajanje i za rad na bateriji te se prebacuje između njih dok priključujete i isključujete napajanje. Iz kutije to znači performanse na AC i uravnoteženo na bateriji.
+Na prijenosnom računalu Omarchy zasebno pamti vaš profil napajanja za rad dok je priključeno na napajanje i za rad na bateriju te se prebacuje između njih kako ga priključujete i isključujete. Po zadanim postavkama to znači performanse na AC napajanju i uravnoteženi način na bateriji.
 
-Možete vidjeti što vaše računalo nudi pomoću `omarchy powerprofiles list`, a onaj koji želite za stanje u kojem se trenutno nalazite postaviti pomoću `omarchy powerprofiles set autodetect power-saver`. Da biste postavili drugo stanje bez isključivanja ičega, imenujte ga izravno: `omarchy powerprofiles set battery power-saver`. Što god odaberete, to ćete dobiti sljedeći put kada budete u tom stanju.
+Najbrži način da ga promijenite ploča je za napajanje u gornjoj traci (`Super + Ctrl + P`), koja navodi profile koje vaše računalo nudi. Na podržanim prijenosnim računalima ona također postavlja ograničenje punjenja, uz dopunjavanje do 100% za vrijeme putovanja.
 
-### Prebacivanje suspendiranja
+Pomoću `omarchy powerprofiles list` možete vidjeti što vaše računalo nudi, a pomoću `omarchy powerprofiles set autodetect power-saver` postaviti onaj koji želite za stanje u kojem se trenutno nalazite. Da biste postavili drugo stanje, a da ništa ne isključujete, izravno ga imenujte: `omarchy powerprofiles set battery power-saver`. Što god odaberete, to ćete ponovno dobiti sljedeći put kada budete u tom stanju.
 
-Suspendiranje prebacujete pokretanjem `omarchy toggle suspend` iz terminala. Time se samo otkriva/sakriva opcija pod _System_ (ili `Super + Esc`), a zatim možete vidjeti radi li dosljedno na vašem sustavu. Ako ne radi, možete je ponovno sakriti istom naredbom.
+### Uključivanje i isključivanje obustave
 
-### Prebacivanje hibernacije
+Obustavu uključujete i isključujete pokretanjem `omarchy toggle suspend` iz terminala. Time se samo otkriva/skriva mogućnost pod _Sustav_ (ili `Super + Esc`), a zatim možete provjeriti radi li dosljedno na vašem sustavu. Ako ne radi, možete je ponovno sakriti istom naredbom.
 
-Hibernaciju postavljate pokretanjem `omarchy hibernation setup` iz terminala. Hibernacija stvara /swap podvolumen na vašem pogonu za pokretanje veličine vaše fizičke RAM memorije, pa provjerite imate li dovoljno slobodnog prostora. Na računalu s 32GB uvijek će vam trebati 32GB+ slobodno za ovaj volumen. Hibernacija također zahtijeva zadani Limine bootloader.
+### Uključivanje i isključivanje hibernacije
 
-Kada je postavljena, vidjet ćete opciju hibernacije pod _System_ (ili `Super + Esc`), a zatim možete vidjeti radi li dosljedno na vašem sustavu. Ako ne radi, možete je ponovno ukloniti pokretanjem `omarchy hibernation remove`.
+Hibernaciju postavljate pokretanjem `omarchy hibernation setup` iz terminala (nije dostupna na Apple Silicon Macovima). Hibernacija stvara /swap podvolumen na vašem pogonu za pokretanje, veličine vaše dodjele fizičke RAM memorije, pa pripazite da imate dovoljno slobodnog prostora. Na računalu s 32GB uvijek će vam za ovaj volumen trebati 32GB+ slobodnog prostora. Hibernacija radi i sa systemd-boot i s Limine, ali ne dok je [Sigurno pokretanje](48-security.md#secure-boot) uključeno.
+
+Nakon postavljanja vidjet ćete mogućnost hibernacije pod _Sustav_ (ili `Super + Esc`), a zatim možete provjeriti radi li dosljedno na vašem sustavu. Ako ne radi, možete je ponovno ukloniti pokretanjem `omarchy hibernation remove`.

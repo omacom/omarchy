@@ -1,25 +1,37 @@
 # Süsteemi hetktõmmised
 
-Me loome hetktõmmiseid automaatselt iga Omarchy värskenduse korral, aga kui tahad oma luua, saad kasutada käsku `omarchy-snapshot create`.
+Loome hetktõmmised automaatselt iga Omarchy värskenduse korral, kuid kui tahad luua oma, saad kasutada käsku `omarchy-snapshot create`.
 
-Hetktõmmise alglaadimiseks ja taastamiseks valid selle Limine alglaadurist. (Kui alglaadid praegu otse Omarchy dekrüptimise kuvale, pead esmalt BIOS-i kaudu alglaadimisvalikuks valima Limine).
+Kuidas hetktõmmis käivitada ja taastada, sõltub alglaadurist, millega sinu masin käivitub. Uued UEFI installid kasutavad systemd-booti; vanemad installid, BIOS-iga masinad ja Inteli Macid kasutavad Limine'i. `omarchy-boot-backend` ütleb sulle, kumb sul on. Vanem install läheb systemd-bootile üle, kui käivitad _Setup > Security > Secure Boot_ (vt [Turvaline alglaadimine](48-security.md#secure-boot)). Seda üleminekut ei saa tagasi pöörata ja see kustutab enne seda tehtud hetktõmmised, seega veendu esmalt, et sul pole ühtegi neist vaja.
 
-Sellelt kuvalt vali kuupäeva ja versiooni põhjal hetktõmmis, millesse alglaadida tahad. Omarchy versiooni hetktõmmise ajal näeb vasakus allnurgas.
+## systemd-bootiga
+
+Vali Omarchy menüüst _System > Snapshots_ ja vali hetktõmmis, millesse tahad käivituda. Masin taaskäivitub sellesse üheks korraks. Või hoia masina käivitumise ajal all klahvi Space, et näha alglaadimismenüüd, kus iga hetktõmmis on loetletud uusimast alustades koos selle Omarchy versiooni ja kuupäevaga.
+
+Hetktõmmis käivitub peal oleva ajutise kihiga, nii et saad seda tavapäraselt kasutada, kuid kõik, mida muudad, on järgmisel taaskäivitamisel kadunud. Selle säilitamiseks tee see oma süsteemiks: klõpsa teavitust, mis ilmub sisselogimisel, vali _System > Snapshots > Restore This Snapshot_ või käivita `omarchy-snapshot restore`. Taastamine toimub masina taaskäivitumise ajal. Süsteem, nagu see enne oli, jääb alglaadimismenüüsse kirjena _Before restore_ ja `omarchy-snapshot restore backup` paneb selle tagasi.
+
+Terminalist:
+
+- `omarchy-snapshot list` loetleb hetktõmmised, millesse saad käivituda;
+- `omarchy-snapshot boot 12` taaskäivitub üheks korraks hetktõmmisesse 12;
+- `omarchy-snapshot restore 12` teeb hetktõmmisest 12 järgmisel taaskäivitamisel süsteemi ja `omarchy-snapshot restore --cancel` lubab sul enne seda taaskäivitust meelt muuta.
+
+## Limine'iga
+
+Hetktõmmise käivitamiseks ja taastamiseks valid selle Limine'i alglaadurist. Alglaadimismenüü jääb vaikimisi peidetuks, seega vajuta selle kuvamiseks kohe, kui Limine käivitub, ükskõik millist klahvi.
+
+Vali sellelt ekraanilt kuupäeva ja versiooni põhjal hetktõmmis, millesse tahad käivituda. Hetktõmmise tegemise ajal kehtinud Omarchy versiooni näeb vasakus alanurgas.
 
  ![snapshots-bootloader](images/snapshots-bootloader.webp)
 
-Kui sisse jõuad, ilmub teavitus, mis annab sulle teada, et oled alglaaditavas hetktõmmises, ja kui sellel klõpsad, algab taastamisprotsess. Teise võimalusena saad kasutada käsku `omarchy-snapshot restore`.
+Kui oled sisse jõudnud, ilmub teavitus, mis annab sulle teada, et oled käivitatavas hetktõmmises, ja kui sellel klõpsad, algab taastamisprotsess. Teise võimalusena saad kasutada käsku `omarchy-snapshot restore`.
 
  ![snapshots-restore](images/snapshots-restore.webp)
 
-See taastab sinu juurfailisüsteemi, aga mitte `/home`. Nii et see töötab katkise süsteemivärskenduse tagasipööramiseks, aga mitte kaotatud isiklike failide taastamiseks.
+## Mida taastamine hõlmab
 
-See tähendab ka, et sinu `~/.config` kaust säilitatakse sellisena, nagu on. Nii et kui pöörad tagasi teegi või rakenduse varasemale versioonile, mis salvestab seadistusfailid uues vormingus, pead selle käsitsi korda ajama.
+Taastamine toob tagasi sinu juurfailisüsteemi, kuid mitte sinu `/home`. Nii sobib see katkise süsteemivärskenduse tagasipööramiseks, kuid mitte kaotatud isiklike failide taastamiseks.
 
-_Märkus: see funktsioon on saadaval ainult paigaldustes, mis kasutavad Limine alglaadurit, mis on vaikimisi alates Omarchy 2.0-st. See pole saadaval, kui oled GRUB-il või systemd-bootil._
+See tähendab ka, et sinu kataloog `~/.config` jääb samaks, nagu on. Nii et kui lähed tagasi teegi või rakenduse varasemale versioonile, mis salvestab konfiguratsioonifaile uues vormingus, pead selle käsitsi korda ajama.
 
-### Alglaadimismenüü vahelejätmine
-
-Kui sa alglaadimismenüüd kunagi ei puuduta ja tahad lihtsalt, et masin läheks otse dekrüptimise kuvale, käivita Omarchy menüüs _Seaded > Otsealglaadimine_. See lisab EFI kirje, mis osutab otse Omarchyle, nii et püsivara alglaadib selle Limines peatumata.
-
-Kompromiss on see, mida ülal mainiti: kui otsealglaadimine on sees, tähendab hetktõmmiseni jõudmine esmalt Limine valimist BIOS-i alglaadimismenüüst. Käivita _Seaded > Otsealglaadimine_ uuesti, et kirje eemaldada ja minna tagasi Limine kaudu alglaadimisele. Mõni püsivara ei suhtu kohandatud EFI kirjetesse hästi, nii et seadistus keeldub töötamast American Megatrendsi ja Apple'i püsivaral.
+Sama kehtib Omarchy enda arvestuse kohta, millised migratsioonid on juba käivitatud: see asub sinu kodukataloogis, nii et see elab taastamise üle. Migratsioonid, mis käivitati pärast hetktõmmise tegemist, jäävad tehtuks märgituks, kuigi nende juurfailisüsteemis tehtud muudatused on tagasi pööratud, ja järgmine `omarchy update` ei käivita neid uuesti. Nii et kui värskendad pärast taastamist uuesti ja miski, mille varasem värskendus oli seadistanud, on endiselt puudu, on see tõenäoline põhjus.

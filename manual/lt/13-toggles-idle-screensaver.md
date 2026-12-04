@@ -1,32 +1,36 @@
-# Perjungikliai, neveikla ir ekrano užsklanda
+# Perjungikliai, tuščioji eiga ir ekrano užsklanda
 
-Daug ką kasdien keičiate iš tikrųjų ne nustatymas. Tai režimas, kurį įjungiate valandai ir vėl išjungiate: naktinė šviesa, kai dirbate vėlai, netrukdymo režimas, kai pristatote, budrumas, kai ką nors žiūrite. Omarchy tai vadina perjungikliais ir visi jie veikia vienodai — spartusis klavišas, meniu įrašas ir komanda veikia tą patį jungiklį.
+Daugelis dalykų, kuriuos keičiate kasdien, iš tikrųjų nėra nustatymai. Tai režimas, kurį įjungiate valandai ir vėl išjungiate: nakties šviesa, kai dirbate vėlai, netrukdymo režimas, kai pristatote, nemiegojimas, kai ką nors žiūrite. Omarchy juos vadina perjungikliais, ir jie visi veikia vienodai — spartusis klavišas, meniu įrašas ir komanda, visi pasiekiantys tą patį jungiklį.
 
 ### Perjungiklių meniu
 
-`Super + Ctrl + O` tiesiogiai atidaro _Paleidiklis > Perjungiklis_, arba ten galite nueiti iš Omarchy meniu (`Super + Space`). Viskas tame sąraše yra jungiklis, kurį galite perjungti negalvodami, kur saugoma būsena. Jungikliai, skirti darbalaukio išvaizdai, yra šalia, skiltyje _Išvaizda_.
+`Super + Ctrl + O` tiesiogiai atidaro _Trigger > Toggle_, arba galite ten nueiti iš Omarchy meniu (`Super + Space`). Viskas tame sąraše yra jungiklis, kurį galite perjungti negalvodami, kur saugoma būsena. Jungikliai, skirti darbalaukio išvaizdai, yra šalia, skiltyje _Appearance_.
 
 Iš terminalo tie patys jungikliai yra `omarchy toggle <thing>`. Paleiskite `omarchy toggle` atskirai, kad pamatytumėte visą grupę.
 
 | Perjungiklis | Spartusis klavišas | Komanda |
 | ------ | ------ | ------- |
-| Naktinė šviesa | — | `omarchy toggle nightlight` |
-| Nutildyti pranešimus | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
-| Būti budriam (be užrakinimo dėl neveiklos) | `Super + Ctrl + I` | `omarchy toggle idle` |
+| Nakties šviesa | — | `omarchy toggle nightlight` |
+| Pranešimų nutildymas | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
+| Nemiegojimas (be užrakinimo dėl neveiklumo) | `Super + Ctrl + I` | `omarchy toggle idle` |
 | Strigčių fiksavimas | — | `omarchy toggle crash-capture` |
 | Ekrano užsklanda | — | `omarchy toggle screensaver` |
-| [Herdr](https://herdr.dev) temos sinchronizavimas | — | `omarchy toggle theme sync` |
+| [Herdr](https://herdr.dev) temų sinchronizavimas | — | `omarchy toggle theme sync` |
 | Meniu juosta | `Super + Shift + Space` | `omarchy toggle bar` |
-| Jutiklinis kilimėlis | `XF86TouchpadToggle` | `omarchy toggle touchpad` |
-| Jutiklinis ekranas | — | `omarchy toggle touchscreen` |
-| Sustabdymas | — | `omarchy toggle suspend` |
-| Hibridinis GPU | — | `omarchy toggle hybrid gpu` |
+| Viso ekrano darbalaukis (be juostos, be tarpų) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
+| Animacijos, suliejimas ir šešėliai | — | `omarchy toggle animations` |
+| Jutiklinė aikštelė | `XF86TouchpadToggle` | `omarchy device touchpad` |
+| Jutiklinis ekranas | — | `omarchy device touchscreen` |
+| Pristabdymas | — | `omarchy toggle suspend` |
+| Hibridinė GPU | — | `omarchy device gpu hybrid` |
 
-Jutiklinio kilimėlio, jutiklinio ekrano ir hibridinio GPU jungikliai yra skiltyje _Paleidiklis > Aparatinė įranga_ (`Super + Ctrl + H`), o ne skiltyje Perjungiklis, nes jie rodomi tik tada, kai iš tikrųjų turite tą aparatinę įrangą. Jutiklinio kilimėlio ir jutiklinio ekrano jungikliai išlieka po Hyprland perkrovimo — išjungto įrenginio pavadinimas išsaugomas mažame būsenos faile, kurį Hyprland perskaito paleidžiant, kad vėl jį išjungtų.
+Jutiklinės aikštelės, jutiklinio ekrano ir hibridinės GPU jungikliai yra skiltyje _Trigger > Hardware_ (`Super + Ctrl + H`), o ne skiltyje Toggle, nes jie rodomi tik tada, kai iš tikrųjų turite tą aparatinę įrangą. Jutiklinės aikštelės ir jutiklinio ekrano jungikliai išlieka po Hyprland įkėlimo iš naujo — išjungto įrenginio pavadinimas įrašomas į mažą būsenos failą, kurį Hyprland perskaito paleidžiant, kad vėl jį išjungtų.
 
-_Išvaizda_ saugo meniu juostą ir animacijas, taip pat keletą dalykų, kurie nėra `omarchy toggle` komandos, bet elgiasi taip pat: akumuliatoriaus procentą juostoje, numatytąjį darbo sričių išdėstymą ir skiltyje _Langai_ — langų tarpus (`Super + Shift + Backspace`) ir 1 lango kvadrato formatą (`Super + Ctrl + Backspace`).
+_Appearance_ yra meniu juosta ir animacijos, taip pat keli dalykai, kurie nėra `omarchy toggle` komandos, bet elgiasi taip pat: akumuliatoriaus procentai juostoje, numatytasis darbo erdvės išdėstymas, o skiltyje _Windows_ — langų tarpai (`Super + Shift + Backspace`) ir 1 lango kvadrato proporcijos (`Super + Ctrl + Backspace`).
 
-Dauguma jų tėra žymos failas kataloge `~/.local/state/omarchy/toggles/`. Jei norite scenarijuje pagal jį šakotis, `omarchy-toggle-enabled` pateikia išėjimo kodą, užuot vertęs jus jo ieškoti:
+Kai Hyprland neturi GPU, su kuriuo galėtų piešti, ir vietoj to atvaizduoja naudodama CPU (llvmpipe), kaip Mac kompiuteriuose, kurių GPU dar nepalaikoma, daugumoje virtualių mašinų arba kai nepavyksta įkelti grafikos tvarkyklės, Omarchy tai sesijai išjungia animacijas, suliejimą ir šešėlius ir vieną kartą praneša jums apie tai pranešimu. _Appearance > Animations On_ juos sugrąžina, ir Omarchy tai prisimena ir vėlesnėms sesijoms.
+
+Dauguma jų tėra žymos failas kataloge `~/.local/state/omarchy/toggles/`. Jei scenarijuje norite pagal vieną iš jų šakotis, `omarchy-toggle-enabled` pateikia išėjimo kodą, užuot vertusi jus patiems jo ieškoti:
 
 ```bash
 omarchy-toggle-enabled screensaver-off && echo "screensaver is off"
@@ -36,15 +40,15 @@ omarchy-toggle-enabled screensaver-off && echo "screensaver is off"
 
 ### Indikatoriai juostoje
 
-Kai režimas įjungtas, viršutinės juostos viduryje šalia laikrodžio gaunate mažą glifą. Tai indikatorių valdiklis, kuriame yra diktavimas, ekrano įrašymas, laukiantys priminimai, naktinė šviesa, netrukdymo režimas ir budrumas.
+Kai režimas įjungtas, viršutinės juostos viduryje šalia laikrodžio gaunate mažą glifą. Tai indikatorių valdiklis, ir jame rodomas ekrano įrašymas, laukiantys priminimai, nakties šviesa, netrukdymo režimas ir nemiegojimas, taip pat įspėjimai, kol įjungtas sudo be slaptažodžio arba prisijungimas be slaptažodžio, arba kas nors prisijungęs prie nuotolinės sesijos.
 
-Neaktyvūs indikatoriai paslėpti. Užveskite pelę bet kurioje juostos vietoje ir jie pritemdytai pasirodys, todėl galėsite spustelėti vieną, kad jį įjungtumėte, nežinodami jo sparčiojo klavišo. Spustelėjus aktyvų, jis vėl išjungiamas. Jei verčiau norite juos visus matyti visą laiką, nustatykite `alwaysShow` į `true` įraše `omarchy.indicators` faile `~/.config/omarchy/shell.json` — žr. [viršutinę juostą](05-the-top-bar.md), kaip konfigūruojami juostos valdikliai.
+Neaktyvūs indikatoriai paslėpti. Užveskite žymeklį visai šalia aktyviųjų, ten, kur būtų paslėptieji, ir jie pritemdytai pasirodys, kad galėtumėte spustelėti vieną ir jį įjungti nežinodami jo sparčiojo klavišo. Spustelėjus aktyvųjį, jis vėl išjungiamas. Jei verčiau norėtumėte juos visus matyti visą laiką, nustatykite `alwaysShow` į `true` įraše `omarchy.indicators` faile `~/.config/omarchy/shell.json` — kaip konfigūruojami juostos valdikliai, žr. [viršutinę juostą](05-the-top-bar.md).
 
-### Naktinė šviesa
+### Nakties šviesa
 
-Naktinė šviesa sušildo ekraną iki 4000K, o perjungus ją dar kartą grąžinama 6500K. Perjunkite ją iš perjungiklių meniu (`Super + Ctrl + O`) arba su `omarchy toggle nightlight`. Ją valdo hyprsunset, kurį perjungiklis paleidžia už jus, jei jis dar neveikia.
+Nakties šviesa pašildo ekraną iki 4000K, o perjungus dar kartą grąžina į 6500K. Perjunkite ją iš perjungiklių meniu (`Super + Ctrl + O`) arba su `omarchy toggle nightlight`. Ją valdo hyprsunset, kurį perjungiklis paleidžia už jus, jei jis dar neveikia.
 
-Pagal numatytuosius nustatymus hyprsunset nieko nedaro jūsų ekranui. `~/.config/hypr/hyprsunset.conf` pateikiamas su tapatybės profiliu būtent tam, kad ekranas liktų nepaliestas, kol paprašysite šilumos. Jei verčiau norite, kad jis persijungtų pagal laikrodį, pakeiskite tai laiko profiliu:
+Pagal numatytuosius nustatymus hyprsunset jūsų ekranui iš viso nieko nedaro. `~/.config/hypr/hyprsunset.conf` pateikiamas su tapatybės profiliu būtent tam, kad ekranas liktų nepaliestas, kol nepaprašysite šilumos. Jei verčiau norėtumėte, kad jis persijungtų pagal laikrodį, pakeiskite jį laiko profiliu:
 
 ```
 profile {
@@ -53,19 +57,19 @@ profile {
 }
 ```
 
-Tada paleiskite hyprsunset prisijungiant pridėdami `o.launch_on_start("hyprsunset")` į `~/.config/hypr/autostart.lua`. Perjungiklio naudojama 4000K/6500K pora yra fiksuota, todėl konfigūracijos failas yra ta vieta, kur eiti, jei norite kitokios temperatūros.
+Tada paleiskite hyprsunset prisijungdami, pridėdami `o.launch_on_start("hyprsunset")` į `~/.config/hypr/autostart.lua`. Perjungiklio naudojama 4000K/6500K pora yra fiksuota, todėl, jei norite kitokios temperatūros, eikite į konfigūracijos failą.
 
 ### Netrukdyti
 
-`Super + Ctrl + Alt + ,` nutildo pranešimus. Kol jis įjungtas, neatsiranda jokių iškylančių pranešimų, o juostoje esantis perbraukto varpelio indikatorius primena, kodėl darbalaukis nutilo.
+`Super + Ctrl + Alt + ,` nutildo pranešimus. Kol jis įjungtas, neiškyla jokie iššokantys pranešimai, o perbraukto varpelio indikatorius juostoje primena, kodėl darbalaukis nutylo.
 
-Tačiau niekas neprarandama. Nutildyti pranešimai sulaikomi: paskutinius kelis grąžinkite į ekraną su `Super + Shift + Alt + ,`. Likusią dalį žr. [pranešimuose](10-notices.md).
+Vis dėlto niekas neprarandama. Nutildyti pranešimai sulaikomi: paskutinius kelis grąžinkite į ekraną su `Super + Shift + Alt + ,`. Visa kita žr. [pranešimuose](10-notices.md).
 
-Dviejų rūšių pranešimai vis tiek prasiskverbia: paties Omarchy patvirtinimo iškylantys pranešimai apie tai, ką ką tik padarėte („Tema pakeista“, „Ekrano kopija išsaugota“), ir kritiniai įspėjimai, siunčiami iš komandinės eilutės. Pokalbių programos, kurios viską pažymi kaip kritinius dalykus, kad priverstų jus juos matyti, tam netinka.
+Trijų rūšių pranešimai vis tiek prasiskverbia: paties Omarchy patvirtinimo iššokantys pranešimai apie tai, ką ką tik padarėte („Theme changed“, „Screenshot saved“), kritiniai įspėjimai, siunčiami iš komandinės eilutės, ir patvirtinimo kodai. Pokalbių programos, kurios viską žymi kaip kritinius, kad priverstinai prasibrautų prieš jus, netinka.
 
-### Neveikla
+### Tuščioji eiga
 
-Omarchy apvalkalas valdo neveiklos elgesį, o laikai yra aukščiausio lygio `idle` blokas faile `~/.config/omarchy/shell.json`:
+Omarchy apvalkalas valdo elgseną neveiklumo metu, o laikai yra aukščiausio lygio `idle` blokas faile `~/.config/omarchy/shell.json`:
 
 ```json
 {
@@ -77,26 +81,26 @@ Omarchy apvalkalas valdo neveiklos elgesį, o laikai yra aukščiausio lygio `id
 }
 ```
 
-Abu skaičiai yra sekundės, skaičiuojamos nuo momento, kai tapote neaktyvūs — o ne vienas nuo kito. Taigi su numatytaisiais nustatymais ekrano užsklanda pasirodo po dviejų su puse minutės, o užrakinimo ekranas perima valdymą po penkių minučių, nesvarbu, ar ekrano užsklanda veikė, ar ne. Išsaugokite failą ir apvalkalas iš karto perims naujus laikus.
+Abu skaičiai yra sekundės, skaičiuojamos nuo momento, kai tapote neaktyvūs — ne vienas nuo kito. Taigi su numatytosiomis reikšmėmis ekrano užsklanda pasirodo po dviejų su puse minutės, o užrakinimo ekranas perima po penkių minučių, nepriklausomai nuo to, ar ekrano užsklanda veikė. Įrašykite failą ir apvalkalas iš karto perims naujus laikus.
 
-Jei atmesite ekrano užsklandą prieš užrakinimo terminą, tai laikoma veikla ir laukiantis užrakinimas atšaukiamas. Nebūsite užrakinti už tai, kad žvilgtelėjote į savo kompiuterį.
+Jei atmesite ekrano užsklandą prieš užrakinimo terminą, tai skaičiuojama kaip aktyvumas ir laukiantis užrakinimas atšaukiamas. Nebūsite užrakinti už tai, kad žvilgtelėjote į savo kompiuterį.
 
-Norėdami visiškai sustabdyti užrakinimą dėl neveiklos, `Super + Ctrl + I` — arba `omarchy toggle idle` — įjungia budrumą, o juostoje atsiranda kavos puodelio indikatorius. Tai tas, kurį reikia paspausti prieš ilgą pristatymą ar kūrimą, kurį norite stebėti. Paspauskite jį dar kartą, kad grįžtumėte į normalią būseną. `omarchy toggle idle status` išspausdina dabartinę būseną kaip JSON, jei jos reikia iš scenarijaus.
+Kad visiškai nustotumėte rakinti dėl neveiklumo, `Super + Ctrl + I` — arba `omarchy toggle idle` — įjungia nemiegojimą, ir juostoje pasirodo kavos puodelio indikatorius. Jį paspauskite prieš ilgą pristatymą arba sudarymą, kurį norite stebėti. Paspauskite dar kartą, kad grįžtumėte į normalią būseną. `omarchy toggle idle status` išspausdina dabartinę būseną kaip JSON, jei jos reikia iš scenarijaus.
 
-Tai susiję su užrakinimu ir ekrano užsklanda, o ne su maitinimu. Sustabdymas ir užmigdymas turi savo sąranką skyriuje [sistemos miegas](36-system-sleep.md).
+Tai susiję su užrakinimu ir ekrano užsklanda, o ne su energija. Pristabdymas ir užmigdymas turi savo sąranką skyriuje [sistemos miegas](36-system-sleep.md).
 
 ### Ekrano užsklanda
 
-Omarchy ekrano užsklanda yra ASCII menas, veikiantis per atsitiktinius teksto efektus, po vieną egzempliorių kiekvienam monitoriui. Bet koks klavišas ar pelės judesys iš jos išeina.
+Omarchy ekrano užsklanda yra ASCII menas, pereinantis per atsitiktinius teksto efektus, po vieną egzempliorių kiekvienam monitoriui. Bet kuris klavišas ar pelės judesys ją uždaro.
 
-Galite ją paleisti pagal poreikį iš _Sistema > Ekrano užsklanda_ (`Super + Esc`), kuris priverstinai ją paleidžia, net jei išjungėte neveiklos ekrano užsklandą. Pagal numatytuosius nustatymus su ja nesusietas joks spartusis klavišas.
+Galite ją paleisti pagal poreikį iš _System > Screensaver_ (`Super + Esc`), o tai priverstinai ją parodo, net jei išjungėte neveiklumo ekrano užsklandą. Pagal numatytuosius nustatymus jai nepriskirtas joks spartusis klavišas.
 
-`omarchy toggle screensaver` išjungia neveiklos ekrano užsklandą, jei verčiau norite eiti tiesiai nuo darbo prie užrakinimo. Jai reikia terminalo, kurį ji moka konfigūruoti — Alacritty, Foot, Ghostty arba Kitty — ir ji jums tai pasakys, jei jūsų numatytasis terminalas yra kas nors kita.
+`omarchy toggle screensaver` išjungia neveiklumo užsklandą, jei verčiau norėtumėte eiti tiesiai nuo darbo prie užrakinimo. Bet kuris klavišas, spustelėjimas, slinkimas ar pelės judesys ją uždaro.
 
-Jos piešiamas logotipas yra jūsų keičiamas skiltyje _Išvaizda > Prekės ženklas > Ekrano užsklanda_. Įkelkite png arba svg ir Omarchy jį konvertuos į ASCII. Žr. [prekės ženklą](41-branding.md).
+Jos piešiamą logotipą galite keisti skiltyje _Appearance > Branding > Screensaver_. Įkelkite png arba svg ir Omarchy pavers jį į ASCII. Žr. [ženklinimą](41-branding.md).
 
 ### Užrakinimo ekranas
 
-`Super + Ctrl + L` užrakina kompiuterį. Tai paleidžia užrakinimo ekraną iš Omarchy apvalkalo, užtemdo ekraną, atstato klaviatūros išdėstymą į pirmąjį, kad nerašytumėte slaptažodžio netinkama abėcėle, ir — jei jį naudojate — išeidama užrakina 1Password.
+`Super + Ctrl + L` užrakina kompiuterį. Tai paleidžia užrakinimo ekraną iš Omarchy apvalkalo, užtamsina ekraną, atstato klaviatūros išdėstymą į pirmąjį, kad neįvedinėtumėte slaptažodžio netinkama abėcėle, ir — jei jis veikia — išeidama užrakina 1Password.
 
-Užrakinimo ekranas priima slaptažodį, o kai jį nustatysite, priims ir piršto atspaudą. Tai ir kiti tapatybės nustatymo būdai aprašyti skyriuje [aparatinės įrangos tapatybės nustatymas](37-hardware-authentication.md).
+Užrakinimo ekranas priima slaptažodį, o kai jį nustatysite, priims ir piršto atspaudą. Tai ir kiti tapatybės patvirtinimo būdai aprašyti skyriuje [aparatinės įrangos tapatybės patvirtinimas](37-hardware-authentication.md).

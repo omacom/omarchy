@@ -1,37 +1,64 @@
 # Problēmu novēršana
 
-### Es sabojāju savu sistēmu ar atjauninājumu!
+### Es salauzu savu sistēmu ar atjauninājumu!
 
-Vispirms mēģiniet [atgriezt sistēmu](47-system-snapshots.md) uz versiju pirms nesenā atjauninājuma. Ja tas nelīdz, izmantojiet `omarchy-debug`, lai dalītos ar savu problēmu Discord kanālā #omarchy-help. Un, ja tas viss nelīdz, varat pārinstalēt noklusējuma konfigurācijas un pakotnes ar `omarchy-reinstall`.
+Vispirms mēģini [atgriezt savu sistēmu](47-system-snapshots.md) uz versiju pirms nesenā atjauninājuma. Ja tas nelīdz, izmanto `omarchy-debug`, lai pastāstītu par savu problēmu #omarchy-help kanālā Discord. Un ja nekas no tā nelīdz, vari pārinstalēt noklusējuma konfigurācijas un pakotnes, izmantojot `omarchy-reinstall`.
 
 ### Kāpēc dažas lietotnes manā displejā ir tik lielas?
 
-Omarchy pieņem 2x augstas izšķirtspējas displeju, kam failā `~/.config/hypr/monitors.lua` jāiestata `GDK_SCALE` uz 2. Bet, ja esat uz 1x displeja, varat mainīt `local omarchy_gdk_scale = 2` uz 1 (un pēc tam pārstartēt jebkuru pārāk lielo lietotni). Skatiet [rokasgrāmatu par monitoriem](33-monitors.md).
+Omarchy pieņem, ka GTK un X11 lietotnēm tiek izmantots 2x augstas izšķirtspējas displejs, tāpēc tas iestata `GDK_SCALE` uz 2, līdz displeja panelī (`Super + Ctrl + D`) izvēlies mērogu. Ja tev ir 1x displejs un GTK vai X11 lietotnes izskatās pārāk lielas, displeja panelī izvēlies tam 1x vai pievieno `hl.env("GDK_SCALE", "1")` failam `~/.config/hypr/monitors.lua` (un pēc tam restartē visas lietotnes, kas ir pārāk lielas). Skati [rokasgrāmatu par monitoriem](33-monitors.md).
 
-Spotify varat izmantot `Ctrl + Minus`, lai samazinātu UI (un `Ctrl + Plus`, lai padarītu to lielāku).
+Spotify gadījumā vari izmantot `Ctrl + Minus`, lai samazinātu saskarni (un `Ctrl + Plus`, lai to palielinātu).
 
-### Mans Wi-Fi, Bluetooth, audio vai skārienpaliktnis pēkšņi pārstāja darboties
+### Kāpēc visas manas Super taustiņa kombinācijas pārstāja darboties?
 
-Pirms pārstartējat, mēģiniet atsevišķi pārstartēt vainīgo apakšsistēmu. Omarchy izvēlnē sadaļā _Atjaunināt > Aparatūra_ ir Wi-Fi, Bluetooth, Audio un Skārienpaliktnis, un viena no tiem pārlādēšana atrisina lielāko daļu situāciju „tas pirms piecām minūtēm strādāja“ — Bluetooth austiņas, kas atkal nepievienojas, skārienpaliktnis, kas pēc apturēšanas nomira, skaņa, kas pazuda, atvienojot monitoru.
+Dažos ASUS ROG un TUF klēpjdatoros `Fn + Super` ir viegli nepamanāma kombinācija, kas pārslēdz programmaparatūras Windows taustiņa bloķēšanu (paredzēta spēlēm, lai nejauši neizietu no spēles). Nekas ekrānā neliecina, ka tas ir noticis. Kamēr bloķēšana ir ieslēgta, Super vispār neko neizdod — tāpēc katra Omarchy kombinācija, kurā izmantots Super, vienkārši pārstāj darboties, un izskatās, ka salūzis ir Hyprland.
+
+Nospied `Fn + Super` vienreiz, pirms sāc rakņāties `~/.config/hypr/`, un, ja tas neatgriež Super, nospied to vēlreiz, lai neatstātu bloķēšanu ieslēgtu. Tā nav Fn-lock, kas maina tikai to, ko dara F taustiņu rinda.
+
+### Mana Wi-Fi, Bluetooth, audio vai skārienpaliktnis vienkārši pārstāja darboties
+
+Pirms restartē datoru, pamēģini restartēt traucējošo apakšsistēmu atsevišķi. Omarchy izvēlnē _Update > Hardware_ ir Wi-Fi, Bluetooth, Audio un Trackpad, un kādas no tām pārlādēšana atrisina lielāko daļu situāciju "pirms piecām minūtēm vēl darbojās" — Bluetooth austiņas, kas negrib atkal savienoties, skārienpaliktnis, kas pēc miega režīma pārstājis reaģēt, skaņa, kas pazuda, atvienojot monitoru.
 
 ### Kāpēc mani ārējie skaļruņi neskan?
 
-Iespējams, tāpēc, ka tie nav iestatīti kā galvenā izvade. Noklikšķiniet skaļruņa ikonu joslas labajā pusē, un atvērsies skaļuma uznirstošais logs, kur varat izvēlēties izvades ierīci (un arī miksēt skaļumu katrai lietotnei atsevišķi).
+Droši vien tāpēc, ka tie nav iestatīti kā galvenā izeja. Noklikšķini uz skaļruņa ikonas joslas labajā pusē, un atvērsies skaļuma uznirstošais logs, kur vari izvēlēties izvades ierīci (un arī miksēt katras lietotnes skaļumu).
 
 ### Mani klēpjdatora skaļruņi skan nepareizi
 
-Dažos klēpjdatoros Omarchy automātiski lieto skaļruņu noskaņojumu, kas koriģē iebūvēto skaļruņu frekvences raksturlīkni. `omarchy audio tuning status` pasaka, vai jūsu iekārtā kāds ir aktīvs, un `omarchy audio tuning off` to izslēdz, ja labāk vēlaties klausīties skaļruņus neapstrādātus.
+Dažos klēpjdatoros Omarchy automātiski piemēro skaļruņu regulēšanu, kas koriģē iebūvēto skaļruņu frekvences reakciju. `omarchy audio tuning status` pasaka, vai tavā datorā kāda ir aktīva, un `omarchy audio tuning off` to izslēdz, ja labāk gribi dzirdēt skaļruņus bez apstrādes.
 
-### Kāpēc nevaru pieteikties vai sudo ar savu paroli?
+### Kāpēc nevaru pieteikties vai izmantot sudo ar savu paroli?
 
-Iespējams, ievadījāt to nepareizi pārāk daudz reižu un tikāt izslēgts. Ja tas notiek bloķēšanas ekrānā, varat nospiest `CTRL + ALT + F2`, lai startētu jaunu TTY, kur varat pieteikties kā root, pēc tam palaist `faillock --reset --user [your-username]`. Tas atiestatīs bloķēšanu, un jūs varat turpināt.
+Droši vien desmit reizes ierakstīji to nepareizi un tiki bloķēts. Bloķēšana pēc divām minūtēm pati no sevis atceļas. Ja nevari gaidīt un tas notiek bloķēšanas ekrānā, vari nospiest `CTRL + ALT + F2`, lai palaistu jaunu TTY, kur vari pieteikties kā root, pēc tam palaid `faillock --reset --user [your-username]`. Tas atiestatīs bloķēšanu, un viss būs kārtībā.
 
-### Kāpēc manas 1Password autorizācijas uzvednes 1Password SSH Agent / CLI nerādās?
+### Mana parole tiek pieņemta, bet es atgriežos pieteikšanās ekrānā
+
+Salūzis sesijas vides fails var neļaut darbvirsmai palaisties pat tad, ja parole ir pareiza. To īpaši ir vērts pārbaudīt pēc `~/.config/uwsm/env.d/` rediģēšanas.
+
+Nospied `Ctrl + Alt + F2`, piesakies ar savu parasto lietotājvārdu un paroli un apskati pašreizējās sāknēšanas lietotāja žurnālu:
+
+```bash
+journalctl --user -b -t uwsm_env-preloader --no-pager
+```
+
+Meklē kļūdu, kurā nosaukts kāds no taviem vides failiem, piemēram, `bad substitution`, tieši pirms paziņojuma, ka env izvades atzīme netika atrasta. Pirms mēģini pieteikties vēlreiz, pārvieto šo failu ārā no `env.d`. Piemēram, ja kļūda nosauc `99-custom`:
+
+```bash
+mkdir -p ~/.config/uwsm/disabled
+mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
+```
+
+UWSM izlaiž failu ar sintakses kļūdu, bet fatāla kļūda, kas parādās tikai, kamēr fails tiek izpildīts, piemēram, `bad substitution`, joprojām var neļaut darbvirsmai palaisties. Sistēmas momentuzņēmuma atgriešana nelabo šos failus, jo `/home` netiek atgriezts.
+
+Kad vari pieteikties, izlabo saglabāto kopiju, pirms pārvieto to atpakaļ. `sh -n` atrod sintakses kļūdas, nepalaižot failu, bet nevar atrast visas kļūdas, kas rodas, kad tas tiek ielādēts. Kamēr testē izmaiņas, turi atvērtu darbojošos termināli.
+
+### Kāpēc neparādās mani 1Password autorizācijas pieprasījumi 1Password SSH Agent / CLI?
 
 Tas var notikt 2 iemeslu dēļ:
 
-Lai bagātīgā apstiprinājuma uzvedne parādītos, ir jāieslēdz Settings > Advanced > Use Hardware Acceleration. _Piezīme: lai tas sāktu darboties, vajadzīga pārstartēšana._
+Lai parādītos pilnā apstiprinājuma uzvedne, Settings > Advanced > Use Hardware Acceleration jābūt ieslēgtam. _Piezīme: Lai tas sāktu darboties, nepieciešama restartēšana._
 
  ![troubleshooting-1password](images/troubleshooting-1password.webp)
 
-Vai, ja kopš sāknēšanas neesat palaidis 1Password, uzvedne neparādīsies.
+Vai arī, ja kopš sāknēšanas neesi palaidis 1Password, pieprasījums neparādīsies.

@@ -1,21 +1,23 @@
 # Uspání systému
 
-Omarchy má ve výchozím nastavení povolené pozastavení i hibernaci, ale pokud s některou z těchto možností máte na svém počítači problémy, můžete je vypnout.
+Omarchy ve výchozím nastavení povoluje uspání a po nastavení i hibernaci, ale pokud máte na svém počítači s některým z nich problémy, můžete je vypnout.
 
-Na počítačích s NVIDIA GB10, jako jsou DGX Spark a ASUS Ascent GX10, jsou pozastavení a hibernace vypnuté, stejně jako v DGX OS od NVIDIA, protože u tohoto hardwaru zatím nebylo prokázáno, že uspání funguje. Přepínač pozastavení ani nastavení hibernace se tam neuplatní. Chcete-li uspání znovu zapnout, odstraňte `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` pomocí `sudo rm`; Pozastavení se pak vrátí do nabídky a hibernaci lze nastavit stejně jako na ostatních počítačích. Spuštěním `sudo omarchy apply hardware --install-user "$USER"` soubor vrátíte zpět.
+Na počítačích s NVIDIA GB10, jako jsou DGX Spark a ASUS Ascent GX10, jsou uspání a hibernace vypnuté, stejně jako v DGX OS od NVIDIA, protože se zatím neprokázalo, že uspání na tomto hardwaru funguje. Přepínač uspání ani nastavení hibernace se tam neuplatní. Chcete-li uspání znovu zapnout, odstraňte `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` pomocí `sudo rm`; Suspend se pak vrátí do nabídky a hibernaci lze nastavit stejně jako na ostatních počítačích. Spuštěním `sudo omarchy apply hardware --install-user "$USER"` soubor vrátíte zpět.
 
 ### Profily napájení
 
-Na notebooku si Omarchy pamatuje váš profil napájení zvlášť pro napájení ze sítě a pro běh na baterii a přepíná mezi nimi, jak napájení připojujete a odpojujete. Ve výchozím nastavení to znamená výkon při napájení ze sítě a vyvážený režim na baterii.
+Na notebooku si Omarchy pamatuje profil napájení zvlášť pro napájení ze sítě a pro běh na baterii a při připojení a odpojení mezi nimi přepíná. Ve výchozím nastavení to znamená výkon při napájení ze sítě a vyvážený režim na baterii.
 
-Co váš počítač nabízí, zjistíte pomocí `omarchy powerprofiles list`, a profil, který chcete pro stav, v němž se právě nacházíte, nastavíte pomocí `omarchy powerprofiles set autodetect power-saver`. Chcete-li nastavit druhý stav, aniž byste cokoli odpojovali, pojmenujte ho přímo: `omarchy powerprofiles set battery power-saver`. Ať vyberete cokoli, přesně to dostanete zpět, až se příště ocitnete v daném stavu.
+Nejrychleji to změníte v panelu napájení v horní liště (`Super + Ctrl + P`), který uvádí profily, jež váš počítač nabízí. Na podporovaných noteboocích také nastavuje limit nabíjení, s dobitím na 100% pro případy, kdy cestujete.
 
-### Přepnutí pozastavení
+Co váš počítač nabízí, zjistíte pomocí `omarchy powerprofiles list`, a profil, který chcete pro stav, ve kterém se právě nacházíte, nastavíte pomocí `omarchy powerprofiles set autodetect power-saver`. Chcete-li nastavit druhý stav, aniž byste cokoli odpojovali, pojmenujte ho přímo: `omarchy powerprofiles set battery power-saver`. Ať vyberete cokoli, přesně to dostanete zpět, až budete příště v tomto stavu.
 
-Pozastavení přepnete spuštěním `omarchy toggle suspend` z terminálu. Tím se pouze zobrazí/skryje možnost v nabídce _System_ (nebo `Super + Esc`), a pak můžete vyzkoušet, zda na vašem systému funguje spolehlivě. Pokud ne, stejným příkazem ji zase skryjete.
+### Přepnutí uspání
+
+Uspání přepnete spuštěním `omarchy toggle suspend` z terminálu. Tím se jen zobrazí/skryje možnost v nabídce _System_ (nebo `Super + Esc`) a pak můžete zjistit, zda na vašem systému funguje spolehlivě. Pokud ne, můžete ji stejným příkazem znovu skrýt.
 
 ### Přepnutí hibernace
 
-Hibernaci nastavíte spuštěním `omarchy hibernation setup` z terminálu. Hibernace vytvoří na vašem spouštěcím disku podsvazek /swap o velikosti vaší fyzické paměti RAM, takže se ujistěte, že máte dostatek volného místa nazbyt. Na počítači s 32GB pamětí budete pro tento svazek vždy potřebovat 32GB+ volného místa. Hibernace také vyžaduje výchozí zavaděč Limine.
+Hibernaci nastavíte spuštěním `omarchy hibernation setup` z terminálu (není k dispozici na počítačích Mac s Apple Silicon). Hibernace vytvoří na spouštěcím disku podsvazek /swap o velikosti vaší fyzické paměti RAM, takže se ujistěte, že máte dostatek volného místa. Na počítači s 32GB pamětí budete pro tento svazek vždy potřebovat 32GB+ volného místa. Hibernace funguje se systemd-boot i Limine, ale ne, když je zapnutý [Secure Boot](48-security.md#secure-boot).
 
-Po nastavení uvidíte možnost hibernace v nabídce _System_ (nebo `Super + Esc`), a pak můžete vyzkoušet, zda na vašem systému funguje spolehlivě. Pokud ne, můžete ji zase odstranit spuštěním `omarchy hibernation remove`.
+Po nastavení uvidíte možnost hibernace v nabídce _System_ (nebo `Super + Esc`) a pak můžete zjistit, zda na vašem systému funguje spolehlivě. Pokud ne, můžete ji znovu odstranit spuštěním `omarchy hibernation remove`.

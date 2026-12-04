@@ -1,50 +1,54 @@
-# Vigeuzi, Kutotenda & Kiokoa Skrini
+# Vigeuzi, Kutotenda na Kiokoa Skrini
 
-Mengi ya unayobadilisha siku hadi siku si mpangilio hasa. Ni hali unayoiwasha kwa saa moja kisha unaizima tena: mwanga wa usiku unapofanya kazi hadi usiku wa manane, usinisumbue unapowasilisha, kaa macho unapotazama kitu. Omarchy huziita vigeuzi, na vyote hufanya kazi kwa njia ileile — kitufe cha mkato, kipengee cha menyu, na amri, vyote vikigusa swichi ileile.
+Sehemu kubwa ya unachobadilisha siku hadi siku si mpangilio hasa. Ni hali unayoiwasha kwa saa moja na kuizima tena: mwanga wa usiku unapofanya kazi hadi usiku sana, usinisumbue unapowasilisha, kaa macho unapotazama kitu. Omarchy huziita hizo vigeuzi, na zote hufanya kazi kwa njia ileile — kitufe cha mkato, kipengee cha menyu, na amri, vyote vikigusa swichi ileile.
 
 ### Menyu ya vigeuzi
 
-`Super + Ctrl + O` hufungua _Trigger > Toggle_ moja kwa moja, au unaweza kufika hapo kupitia menyu ya Omarchy (`Super + Space`). Kila kitu katika orodha hiyo ni swichi unayoweza kuwasha au kuzima bila kufikiria mahali hali hiyo imehifadhiwa. Swichi za jinsi eneo-kazi linavyoonekana ziko karibu nayo, chini ya _Appearance_.
+`Super + Ctrl + O` hufungua _Kianzishi > Kigeuzi_ moja kwa moja, au unaweza kufika huko kupitia menyu ya Omarchy (`Super + Space`). Kila kitu kilicho kwenye orodha hiyo ni swichi unayoweza kuigeuza bila kufikiria mahali hali yake inahifadhiwa. Swichi za jinsi eneo-kazi linavyoonekana ziko karibu nayo, chini ya _Muonekano_.
 
-Kutoka kwenye terminali, swichi hizo hizo ni `omarchy toggle <thing>`. Endesha `omarchy toggle` peke yake ili kuona kundi lote.
+Kutoka kwenye terminali, swichi zilezile ni `omarchy toggle <thing>`. Endesha `omarchy toggle` peke yake ili kuona kundi lote.
 
 | Kigeuzi | Kitufe cha Mkato | Amri |
 | ------ | ------ | ------- |
 | Mwanga wa usiku | — | `omarchy toggle nightlight` |
 | Nyamazisha arifa | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
 | Kaa macho (hakuna kufunga kwa kutotenda) | `Super + Ctrl + I` | `omarchy toggle idle` |
-| Kunasa hitilafu | — | `omarchy toggle crash-capture` |
-| Kiokoa skrini | — | `omarchy toggle screensaver` |
-| Usawazishaji wa mandhari ya [Herdr](https://herdr.dev) | — | `omarchy toggle theme sync` |
+| Kukamata hitilafu | — | `omarchy toggle crash-capture` |
+| Kiokoa Skrini | — | `omarchy toggle screensaver` |
+| Usawazishaji wa mandhari wa [Herdr](https://herdr.dev) | — | `omarchy toggle theme sync` |
 | Upau wa menyu | `Super + Shift + Space` | `omarchy toggle bar` |
-| Touchpad | `XF86TouchpadToggle` | `omarchy toggle touchpad` |
-| Skrini ya mguso | — | `omarchy toggle touchscreen` |
+| Eneo-kazi la skrini nzima (hakuna upau, hakuna mapengo) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
+| Uhuishaji, ukungu na vivuli | — | `omarchy toggle animations` |
+| Padi ya mguso | `XF86TouchpadToggle` | `omarchy device touchpad` |
+| Skrini ya mguso | — | `omarchy device touchscreen` |
 | Sitisha | — | `omarchy toggle suspend` |
-| GPU mseto | — | `omarchy toggle hybrid gpu` |
+| GPU mseto | — | `omarchy device gpu hybrid` |
 
-Swichi za touchpad, skrini ya mguso, na GPU mseto ziko chini ya _Trigger > Hardware_ (`Super + Ctrl + H`) badala ya chini ya Toggle, kwa kuwa huonekana tu unapokuwa kweli na vifaa hivyo. Za touchpad na skrini ya mguso hubaki baada ya kupakia upya Hyprland — jina la kifaa kilichozimwa huhifadhiwa kwenye faili ndogo ya hali ambayo Hyprland huisoma wakati wa kuanza ili kukizima tena.
+Swichi za padi ya mguso, skrini ya mguso, na GPU mseto ziko chini ya _Kianzishi > Vifaa_ (`Super + Ctrl + H`) badala ya chini ya Kigeuzi, kwa kuwa huonekana tu unapokuwa kweli na vifaa hivyo. Za padi ya mguso na skrini ya mguso hudumu baada ya Hyprland kupakiwa upya — jina la kifaa kilichozimwa huhifadhiwa kwenye faili ndogo ya hali ambayo Hyprland huisoma wakati wa kuanza ili kukizima tena.
 
-_Appearance_ huhifadhi upau wa menyu na uhuishaji, pamoja na vitu vichache ambavyo si amri za `omarchy toggle` lakini hufanya kazi vivyo hivyo: asilimia ya betri katika upau, mpangilio chaguo-msingi wa eneo la kazi, na chini ya _Windows_, mapengo ya madirisha (`Super + Shift + Backspace`) na uwiano wa mraba wa dirisha 1 (`Super + Ctrl + Backspace`).
+_Muonekano_ hushikilia upau wa menyu na uhuishaji, pamoja na vitu vichache ambavyo si amri za `omarchy toggle` lakini hufanya kazi vivyo hivyo: asilimia ya betri kwenye upau, mpangilio chaguomsingi wa eneo la kazi, na chini ya _Madirisha_, mapengo ya madirisha (`Super + Shift + Backspace`) na uwiano wa mraba wa dirisha 1 (`Super + Ctrl + Backspace`).
 
-Nyingi kati ya hizi ni faili tu ya bendera chini ya `~/.local/state/omarchy/toggles/`. Ikiwa unataka kuamua kulingana na mojawapo katika skripti, `omarchy-toggle-enabled` hukupa msimbo wa kutoka badala ya kukulazimisha kwenda kuitafuta:
+Hyprland inapokosa GPU ya kuchora nayo na badala yake huchora kwa CPU (llvmpipe), kama kwenye Mac ambazo GPU yake haijaungwa mkono bado, kwenye mashine pepe nyingi, au kiendeshi cha michoro kinaposhindwa kupakiwa, Omarchy huzima uhuishaji, ukungu na vivuli kwa kipindi hicho na kukuambia hivyo mara moja kwa arifa. _Muonekano > Uhuishaji Umewashwa_ huvirudisha, na Omarchy hukumbuka hilo kwa vipindi vijavyo pia.
+
+Nyingi kati ya hizi ni faili tu ya bendera chini ya `~/.local/state/omarchy/toggles/`. Ukitaka kuamua kulingana na mojawapo kwenye hati, `omarchy-toggle-enabled` hukupa msimbo wa kutoka badala ya kukulazimisha kwenda kuitafuta:
 
 ```bash
 omarchy-toggle-enabled screensaver-off && echo "screensaver is off"
 ```
 
-Bendera zimepewa majina kwa ajili ya hali ya kuzimwa — `screensaver-off`, `suspend-off`, `bar-off` — kwa hiyo kuwepo kwazo kunamaanisha kipengele kimezimwa.
+Bendera hizo zimepewa majina ya hali ya kuzimwa — `screensaver-off`, `suspend-off`, `bar-off` — kwa hivyo kuwapo kwake kunamaanisha kipengele kimezimwa.
 
-### Viashiria katika upau
+### Viashiria kwenye upau
 
-Hali inapowashwa, unapata mchoro mdogo katikati ya upau wa juu karibu na saa. Hiyo ndiyo wijeti ya viashiria, na hubeba imla, kurekodi skrini, vikumbusho vinavyosubiri, mwanga wa usiku, usinisumbue, na kaa macho.
+Hali inapowashwa, unapata ishara ndogo katikati ya upau wa juu karibu na saa. Hiyo ndiyo wijeti ya viashiria, na hubeba kurekodi skrini, vikumbusho vinavyosubiri, mwanga wa usiku, usinisumbue, na kaa macho, pamoja na maonyo wakati sudo isiyo na nenosiri au kuingia bila nenosiri kumewashwa, au mtu ameunganishwa kwenye kipindi cha mbali.
 
-Viashiria visivyotumika hufichwa. Elea popote kwenye upau na huonekana vikiwa vimefifia, ili uweze kubofya kimoja ukiwashe bila kujua kitufe chake cha mkato. Kubofya kilichowashwa hukizima tena. Ikiwa ungependa kuviona vyote kila wakati, weka `alwaysShow` kuwa `true` kwenye kipengee cha `omarchy.indicators` katika `~/.config/omarchy/shell.json` — angalia [upau wa juu](05-the-top-bar.md) kwa jinsi wijeti za upau zinavyosanidiwa.
+Viashiria visivyofanya kazi vimefichwa. Elekeza kipanya karibu tu na vile vinavyofanya kazi, mahali ambapo vilivyofichwa vingekaa, na huonekana vikiwa vimefifia, ili uweze kubofya kimoja kuwasha bila kujua kitufe chake cha mkato. Kubofya kinachofanya kazi huzima tena. Ukitaka kuona vyote kila wakati, weka `alwaysShow` kuwa `true` kwenye kipengee cha `omarchy.indicators` katika `~/.config/omarchy/shell.json` — tazama [upau wa juu](05-the-top-bar.md) kwa jinsi wijeti za upau zinavyosanidiwa.
 
 ### Mwanga wa usiku
 
-Mwanga wa usiku huipa skrini joto la 4000K, na kuuwasha tena huirudisha kwenye 6500K. Uwashe kutoka kwenye menyu ya vigeuzi (`Super + Ctrl + O`) au kwa `omarchy toggle nightlight`. Unaendeshwa na hyprsunset, ambayo kigeuzi hukuanzishia ikiwa tayari haijaendeshwa.
+Mwanga wa usiku hufanya skrini kuwa na joto la 4000K, na kuugeuza tena huirudisha kwenye 6500K. Ugeuze kutoka kwenye menyu ya vigeuzi (`Super + Ctrl + O`) au kwa `omarchy toggle nightlight`. Unaendeshwa na hyprsunset, ambayo kigeuzi hukuanzishia ikiwa tayari haifanyi kazi.
 
-Kwa chaguo-msingi hyprsunset haifanyi chochote kabisa kwenye skrini yako. `~/.config/hypr/hyprsunset.conf` huja na wasifu wa utambulisho hasa ili onyesho libaki bila kuguswa hadi uombe joto. Ikiwa ungependa badala yake ibadilike kulingana na saa, badilisha hiyo na wasifu wa muda:
+Kwa chaguomsingi hyprsunset haifanyi chochote kwenye skrini yako kabisa. `~/.config/hypr/hyprsunset.conf` huja na wasifu wa utambulisho hasa ili onyesho libaki bila kuguswa hadi uombe joto. Ukitaka ibadilike kulingana na saa, badilisha hiyo na wasifu wa muda:
 
 ```
 profile {
@@ -53,19 +57,19 @@ profile {
 }
 ```
 
-Kisha anzisha hyprsunset unapoingia kwa kuongeza `o.launch_on_start("hyprsunset")` kwenye `~/.config/hypr/autostart.lua`. Jozi ya 4000K/6500K inayotumiwa na kigeuzi imewekwa thabiti, kwa hiyo faili ya usanidi ndipo unapoenda ikiwa unataka halijoto tofauti.
+Kisha anzisha hyprsunset wakati wa kuingia kwa kuongeza `o.launch_on_start("hyprsunset")` kwenye `~/.config/hypr/autostart.lua`. Jozi ya 4000K/6500K inayotumiwa na kigeuzi ni thabiti, kwa hivyo faili ya usanidi ndipo unapoenda ukitaka joto tofauti.
 
 ### Usinisumbue
 
-`Super + Ctrl + Alt + ,` hunyamazisha arifa. Hakuna vidokezo vinavyojitokeza inapowashwa, na kiashiria cha kengele iliyokatwa hukaa katika upau kukukumbusha kwa nini eneo-kazi limekuwa kimya.
+`Super + Ctrl + Alt + ,` hunyamazisha arifa. Hakuna arifa ibukizi zinazojitokeza inapowashwa, na kiashiria cha kengele iliyokatwa hukaa kwenye upau kukukumbusha kwa nini eneo-kazi limekuwa kimya.
 
-Hakuna kinachopotea, hata hivyo. Arifa zilizonyamazishwa hushikiliwa: rudisha chache za mwisho kwenye skrini kwa `Super + Shift + Alt + ,`. Angalia [notisi](10-notices.md) kwa mengine.
+Hakuna kinachopotea, hata hivyo. Arifa zilizonyamazishwa huhifadhiwa: zirudishe chache za mwisho kwenye skrini kwa `Super + Shift + Alt + ,`. Tazama [arifa](10-notices.md) kwa mengine.
 
-Aina mbili za ujumbe bado hupita: vidokezo vya uthibitisho vya Omarchy vyenyewe kwa kitu ulichokifanya hivi punde ("Theme changed", "Screenshot saved"), na arifa muhimu zinazotumwa kutoka kwenye mstari wa amri. Programu za gumzo zinazoweka kila kitu kuwa muhimu ili<|close|> kujilazimisha mbele yako hazistahili.
+Aina tatu za ujumbe bado hupenya: arifa za uthibitisho za Omarchy zenyewe kwa kitu ulichofanya hivi punde ("Mandhari yamebadilika", "Picha ya skrini imehifadhiwa"), arifa muhimu zinazotumwa kutoka kwenye mstari wa amri, na misimbo ya uthibitishaji. Programu za mazungumzo zinazoashiria kila kitu kuwa muhimu ili kujilazimisha mbele yako hazistahili.
 
 ### Kutotenda
 
-Ganda la Omarchy ndilo linalomiliki tabia ya kutotenda, na muda wake ni kizuizi cha kiwango cha juu cha `idle` katika `~/.config/omarchy/shell.json`:
+Ganda la Omarchy humiliki tabia ya kutotenda, na muda wake ni kizuizi cha kiwango cha juu cha `idle` katika `~/.config/omarchy/shell.json`:
 
 ```json
 {
@@ -77,26 +81,26 @@ Ganda la Omarchy ndilo linalomiliki tabia ya kutotenda, na muda wake ni kizuizi 
 }
 ```
 
-Nambari zote mbili ni sekunde zinazohesabiwa kuanzia wakati ulipoacha kutenda — si kutoka kwa kila moja. Kwa hiyo kwa chaguo-msingi, kiokoa skrini huja baada ya dakika mbili na nusu na skrini ya kufunga huchukua nafasi baada ya dakika tano, iwe kiokoa skrini kiliendeshwa au la. Hifadhi faili na ganda huchukua muda mpya mara moja.
+Namba zote mbili ni sekunde zinazohesabika kutoka wakati ulipoanza kutotenda — si kutoka kwa nyingine. Kwa hivyo kwa chaguomsingi, kiokoa skrini huja baada ya dakika mbili na nusu na skrini ya kufunga huchukua nafasi baada ya dakika tano, iwe kiokoa skrini kilifanya kazi au hakikufanya. Hifadhi faili na ganda huchukua muda mpya mara moja.
 
-Ikiwa utaondoa kiokoa skrini kabla ya muda wa mwisho wa kufunga, hilo huhesabika kama shughuli na kufunga kunakosubiri hubatilishwa. Hulazimiki kufungiwa nje kwa kuangalia tu mashine yako.
+Ukiondoa kiokoa skrini kabla ya muda wa mwisho wa kufunga, hiyo huhesabika kama shughuli na ufungaji unaosubiri hubatilishwa. Hufungiwi nje kwa kuangalia mashine yako kwa haraka.
 
-Ili kuacha kabisa kufunga kwa kutotenda, `Super + Ctrl + I` — au `omarchy toggle idle` — huwasha kaa macho, na kiashiria cha kikombe cha kahawa huonekana katika upau. Hicho ndicho cha kubonyeza kabla ya wasilisho refu au ujenzi unaotaka kuutazama. Kibonyeze tena ili kurudi kawaida. `omarchy toggle idle status` huchapisha hali ya sasa kama JSON ikiwa unaihitaji kutoka kwenye skripti.
+Ili kuacha kabisa kufunga wakati wa kutotenda, `Super + Ctrl + I` — au `omarchy toggle idle` — huwasha kaa macho, na kiashiria cha kikombe cha kahawa huonekana kwenye upau. Hicho ndicho cha kubonyeza kabla ya wasilisho refu au ujenzi unaotaka kutazama. Kibonyeze tena kurudi kwenye hali ya kawaida. `omarchy toggle idle status` huchapisha hali ya sasa kama JSON ukiitaji kutoka kwenye hati.
 
-Hii ni kuhusu kufunga na kiokoa skrini, si nishati. Usitishaji na usingizi mzito vina usanidi wao wenyewe katika [usingizi wa mfumo](36-system-sleep.md).
+Hii inahusu kufunga na kiokoa skrini, si nishati. Kusitisha na kulaza kabisa vina usanidi wake wenyewe katika [usingizi wa mfumo](36-system-sleep.md).
 
 ### Kiokoa skrini
 
-Kiokoa skrini cha Omarchy ni sanaa ya ASCII inayoendeshwa kupitia athari za maandishi za nasibu, nakala moja kwa kila monita. Kitufe chochote au mwendo wa kipanya huiondoa.
+Kiokoa skrini cha Omarchy ni sanaa ya ASCII inayopitia athari za maandishi nasibu, nakala moja kwa kila kioo. Kitufe chochote au mwendo wa kipanya huiondoa.
 
-Unaweza kuianzisha unapotaka kutoka _System > Screensaver_ (`Super + Esc`), ambayo huilazimisha kuja hata kama umezima kiokoa skrini cha kutotenda. Hakuna kitufe cha mkato kilichofungwa kwake kwa chaguo-msingi.
+Unaweza kuianzisha unapoitaka kutoka _Mfumo > Kiokoa Skrini_ (`Super + Esc`), ambayo huilazimisha kuja hata kama umezima kiokoa skrini cha kutotenda. Hakuna kitufe cha mkato kilichofungwa kwake kwa chaguomsingi.
 
-`omarchy toggle screensaver` ndicho kinachozima cha kutotenda, ikiwa ungependa kwenda moja kwa moja kutoka kufanya kazi hadi kufungiwa. Kinahitaji terminali ambayo kinajua jinsi ya kusanidi — Alacritty, Foot, Ghostty, au Kitty — na kitakuambia hivyo ikiwa terminali yako chaguo-msingi ni kitu kingine.
+`omarchy toggle screensaver` ndicho kinachozima cha kutotenda, ukipendelea kwenda moja kwa moja kutoka kufanya kazi hadi kufungwa. Kitufe chochote, kubofya, kusogeza au mwendo wa kipanya huifunga.
 
-Nembo inayochora ni yako kuibadilisha, chini ya _Appearance > Branding > Screensaver_. Pakia png au svg na Omarchy huibadilisha kuwa ASCII. Angalia [chapa](41-branding.md).
+Nembo inayochora ni yako kubadilisha, chini ya _Muonekano > Utambulisho wa Chapa > Kiokoa Skrini_. Pakia png au svg na Omarchy huigeuza kuwa ASCII. Tazama [utambulisho wa chapa](41-branding.md).
 
 ### Skrini ya kufunga
 
-`Super + Ctrl + L` hufunga mashine. Hiyo huendesha skrini ya kufunga kutoka kwenye ganda la Omarchy, hufanya onyesho kuwa tupu, huweka upya mpangilio wa kibodi yako kwenye wa kwanza ili usiandike nenosiri lako kwa alfabeti isiyo sahihi, na — ikiwa umeiendesha — hufunga 1Password njiani kutoka.
+`Super + Ctrl + L` hufunga mashine. Hiyo huendesha skrini ya kufunga kutoka kwenye ganda la Omarchy, huzima onyesho, huweka upya mpangilio wa kibodi yako kwenye wa kwanza ili usiandike nenosiri lako kwa alfabeti isiyo sahihi, na — ikiwa unaifanya kazi — hufunga 1Password wakati wa kutoka.
 
-Skrini ya kufunga huchukua nenosiri, na pia itachukua alama ya kidole mara tu unapokuwa umeiweka. Hilo, na njia nyingine za kujithibitisha, zimefafanuliwa katika [uthibitishaji wa vifaa](37-hardware-authentication.md).
+Skrini ya kufunga huchukua nenosiri, na itachukua alama ya kidole pia mara utakapoiweka. Hiyo, na njia nyingine za kuthibitisha, zimeelezwa katika [uthibitishaji wa vifaa](37-hardware-authentication.md).

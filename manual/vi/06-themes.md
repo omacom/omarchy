@@ -1,10 +1,10 @@
 # Chủ đề
 
-Omarchy đi kèm với hai mươi hai chủ đề tuyệt đẹp. Bạn có thể chọn giữa chúng qua _Giao diện > Chủ đề_ trong Omarchy Menu (`Super + Space`) hoặc nhảy thẳng tới trình chọn chủ đề bằng `Super + Ctrl + T`.
+Omarchy đi kèm với hai mươi ba chủ đề tuyệt đẹp. Bạn có thể chọn giữa chúng qua _Giao diện > Chủ đề_ trong Omarchy Menu (`Super + Space`) hoặc nhảy thẳng đến bộ chọn chủ đề bằng `Super + Ctrl + T`.
 
-Mỗi chủ đề tạo phong cách cho desktop, terminal, neovim, màn hình hoạt động (btop), Chromium, và toàn bộ Omarchy shell: thanh trên cùng, menu, thông báo, OSD, và màn hình khóa. (Đối với Obsidian, bạn phải tự chọn chủ đề Omarchy qua _Giao diện > Chủ đề_ bên trong ứng dụng).
+Mỗi chủ đề tạo kiểu cho desktop, terminal, neovim, màn hình hoạt động (btop), trình duyệt của bạn (Chrome, Chromium, Edge hoặc Brave), và toàn bộ Omarchy shell: thanh trên cùng, menu, thông báo, OSD và màn hình khóa. (Đối với Obsidian, bạn phải tự chọn chủ đề Omarchy qua _Giao diện > Chủ đề_ bên trong ứng dụng).
 
-Các chủ đề có một bộ hình nền mà bạn có thể chọn qua lại bằng `Super + Ctrl + W`.
+Các chủ đề có một bộ hình nền mà bạn có thể chọn giữa chúng bằng `Super + Ctrl + W`.
 
 Bạn có thể tìm thêm nhiều chủ đề nữa trên [trang chủ đề bổ sung](https://omarchy.org/themes/) hoặc thậm chí [tự tạo chủ đề của riêng bạn](43-making-your-own-theme.md).
 
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Màn hình mở khóa
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Các chủ đề cũng có thể có thiết kế mở khóa tùy chỉnh, được dùng cho quá trình giải mã khi khởi động. Bạn có thể chọn một trong số chúng trong _Giao diện > Mở khóa_. Chúng trông như thế này:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Biểu tượng ứng dụng
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Các biểu tượng trong trình khởi chạy ứng dụng và dock được vẽ bằng màu sắc của chủ đề của bạn, vì vậy chúng thay đổi theo chủ đề. Chúng đến từ một bộ biểu tượng, mà bạn chọn riêng với chủ đề trong _Giao diện > Biểu tượng_, từ các bản xem trước của mỗi bộ, theo cách tương tự như khi bạn chọn một chủ đề:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ là mặc định: mọi thứ đi kèm khi cài đặt, được vẽ theo một phong cách. Các ứng dụng được biết đến qua logo của chúng, như Chrome, HEY hoặc YouTube, giữ nguyên hình dạng và khoác lên màu sắc của chủ đề.
+- _Arcade_ vẽ các ứng dụng tương tự thành pixel art 8-bit, như một máy chơi game console cũ sẽ vẽ.
+- _Original_ hiển thị mọi ứng dụng với biểu tượng mà nhà sản xuất của nó đã tạo cho nó.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Bạn có thể cài đặt một bộ biểu tượng do người khác tạo bằng _Cài đặt > Kiểu > Biểu tượng_ (hoặc `omarchy icons install <git url>`), và gỡ bỏ nó trong _Gỡ bỏ > Biểu tượng_. _Cập nhật > Biểu tượng bổ sung_ lấy phiên bản mới nhất của các bộ bạn đã cài đặt.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Để tự tạo bộ của riêng bạn, hãy đặt các biểu tượng của bạn vào `~/.config/omarchy/icons/<name>/`, mỗi ứng dụng một tệp, được đặt tên theo dòng `Icon=` trong tệp `.desktop` của ứng dụng. Một tệp kết thúc bằng `.svg` sẽ được hiển thị như nguyên bản. Một tệp kết thúc bằng `.svg.tpl` sẽ được vẽ bằng màu sắc của chủ đề: hãy viết `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` hoặc `{{ icon_orange }}` ở vị trí cần một màu. Bộ mặc định trong `/usr/share/omarchy/icons/papercraft/` là một nơi bắt đầu tốt. Hãy thêm một `preview.png` để hiển thị bộ của bạn trong bộ chọn; nếu không có, Omarchy sẽ vẽ một bản xem trước từ các biểu tượng của bạn. Để thay đổi một biểu tượng duy nhất của bộ mặc định, hãy đặt phiên bản của bạn vào `~/.config/omarchy/icons/papercraft/`.
 
- ![jade-horse](../themes/jade-horse/preview-unlock.png)
-_Jade Horse_
+### Khởi động và đăng nhập
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
-
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Màn hình yêu cầu mật khẩu ổ đĩa của bạn khi máy tính khởi động, và màn hình đăng nhập, cũng đi theo chủ đề. Mỗi lần bạn chuyển đổi chủ đề, chúng sẽ tiếp nhận màu nền, màu chữ, màu nhấn và màu đỏ của chủ đề đó, vì vậy không có thiết kế mở khóa riêng biệt nào để chọn. Trên các máy Mac Apple Silicon, màn hình mật khẩu ổ đĩa giữ nguyên giao diện mặc định của Omarchy bất kể chủ đề nào.

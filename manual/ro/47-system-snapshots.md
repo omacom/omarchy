@@ -1,25 +1,37 @@
 # Instantanee de sistem
 
-Creăm instantanee automat la fiecare actualizare Omarchy, dar, dacă ai vrea să-ți creezi propriile instantanee, poți folosi `omarchy-snapshot create`.
+Creăm instantanee automat la fiecare actualizare Omarchy, dar dacă vrei să creezi una proprie, poți folosi `omarchy-snapshot create`.
 
-Ca să pornești și să restaurezi un instantaneu, îl selectezi din încărcătorul de pornire Limine. (Dacă în prezent pornești direct în ecranul de decriptare Omarchy, va trebui mai întâi să selectezi Limine ca opțiune de pornire prin BIOS).
+Modul în care pornești și restaurezi o instantanee depinde de bootloader-ul cu care pornește mașina ta. Instalările noi UEFI folosesc systemd-boot; instalările mai vechi, mașinile BIOS și Mac-urile Intel folosesc Limine. `omarchy-boot-backend` îți spune pe care îl ai. O instalare mai veche trece la systemd-boot atunci când rulezi _Setup > Security > Secure Boot_ (vezi [Secure Boot](48-security.md#secure-boot)). Această trecere nu poate fi anulată și șterge instantaneele realizate înaintea ei, așa că asigură-te mai întâi că nu ai nevoie de niciuna dintre ele.
 
-Din acel ecran, alege instantaneul în care ai vrea să pornești pe baza datei și a versiunii. Versiunea Omarchy la momentul instantaneului poate fi văzută în colțul din stânga jos.
+## Cu systemd-boot
+
+Alege _Sistem > Instantanee_ în meniul Omarchy și selectează instantaneea în care vrei să pornești. Mașina repornește o singură dată în ea. Sau ține apăsat Space în timp ce mașina pornește pentru a vedea meniul de pornire, unde fiecare instantanee este listată cu cea mai nouă prima, împreună cu versiunea Omarchy și data ei.
+
+O instantanee pornește cu un strat temporar deasupra, așa că o poți folosi normal, dar orice modifici dispare la următoarea repornire. Pentru a o păstra, fă-o sistemul tău: dă clic pe notificarea care apare când te autentifici, alege _Sistem > Instantanee > Restaurează această instantanee_ sau rulează `omarchy-snapshot restore`. Restaurarea are loc în timp ce mașina repornește. Sistemul așa cum era înainte rămâne în meniul de pornire ca _Înainte de restaurare_, iar `omarchy-snapshot restore backup` îl readuce.
+
+Din terminal:
+
+- `omarchy-snapshot list` enumeră instantaneele în care poți porni;
+- `omarchy-snapshot boot 12` repornește o singură dată în instantaneea 12;
+- `omarchy-snapshot restore 12` face din instantaneea 12 sistemul la următoarea repornire, iar `omarchy-snapshot restore --cancel` te răzgândește înainte de acea repornire.
+
+## Cu Limine
+
+Pentru a porni și restaura o instantanee, o selectezi din bootloader-ul Limine. Meniul de pornire rămâne ascuns implicit, așa că apasă orice tastă imediat ce pornește Limine pentru a-l afișa.
+
+Din acel ecran, alege instantaneea în care vrei să pornești în funcție de dată și versiune. Versiunea Omarchy de la momentul instantaneei poate fi văzută în colțul din stânga jos.
 
  ![snapshots-bootloader](images/snapshots-bootloader.webp)
 
-Când ajungi înăuntru, va apărea o notificare care te anunță că ești într-un instantaneu bootabil și, dacă faci clic pe ea, va porni procesul de restaurare. Alternativ, poți utiliza `omarchy-snapshot restore`.
+Când ajungi în interior, va apărea o notificare care te anunță că te afli într-o instantanee bootabilă și, dacă dai clic pe ea, va începe procesul de restaurare. Alternativ, poți utiliza `omarchy-snapshot restore`.
 
  ![snapshots-restore](images/snapshots-restore.webp)
 
-Asta îți va restaura sistemul de fișiere rădăcină, dar nu și `/home`. Așa că funcționează pentru revenirea dintr-o actualizare de sistem stricată, dar nu pentru recuperarea fișierelor personale pierdute.
+## Ce acoperă o restaurare
 
-Asta înseamnă și că directorul tău `~/.config` este păstrat ca atare. Așa că, dacă revii la o versiune anterioară a unei biblioteci sau a unei aplicații care stochează fișiere de configurare într-un format nou, va trebui să rezolvi asta manual.
+O restaurare readuce sistemul de fișiere rădăcină, dar nu și `/home`. Așa că funcționează pentru anularea unei actualizări de sistem defectuoase, dar nu pentru recuperarea fișierelor personale pierdute.
 
-_Notă: Această funcționalitate este disponibilă doar pe instalările care folosesc încărcătorul de pornire Limine, care este implicitul de la Omarchy 2.0. Nu este disponibilă dacă ești pe GRUB sau systemd-boot._
+Asta înseamnă, de asemenea, că directorul tău `~/.config` este păstrat ca atare. Așa că, dacă revii la o versiune mai veche a unei biblioteci sau a unei aplicații care stochează fișiere de configurare într-un format nou, va trebui să rezolvi manual acest lucru.
 
-### Omiterea meniului de pornire
-
-Dacă nu atingi niciodată meniul de pornire și vrei doar ca mașina să meargă direct la ecranul de decriptare, rulează _Configurare > Pornire directă_ în meniul Omarchy. Asta adaugă o intrare EFI care indică direct către Omarchy, astfel încât firmware-ul îl pornește fără să se oprească la Limine.
-
-Compromisul este cel menționat la început: cu pornirea directă activată, ajungerea la un instantaneu înseamnă mai întâi să alegi Limine din meniul de pornire BIOS. Rulează din nou _Configurare > Pornire directă_ ca să elimini intrarea și să revii la pornirea prin Limine. Unele firmware-uri nu acceptă cu plăcere intrări EFI personalizate, așa că instalarea refuză să ruleze pe firmware American Megatrends și Apple.
+Același lucru este valabil și pentru evidența proprie a Omarchy privind migrările care au rulat deja: aceasta se află în directorul tău personal, așa că supraviețuiește restaurării. Migrările care au rulat după realizarea instantaneei rămân marcate ca finalizate, chiar dacă modificările pe care le-au făcut în sistemul de fișiere rădăcină au fost anulate, iar următoarea `omarchy update` nu le va rula din nou. Așa că, dacă actualizezi din nou după o restaurare și încă lipsește ceva ce configurase o actualizare anterioară, acesta este motivul probabil.

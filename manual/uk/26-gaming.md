@@ -1,85 +1,109 @@
 # Ігри
 
-Omarchy не лише для _пРОдУкТиВнОсТі_, він і для розваг, а що веселіше за ігри? Omarchy постачається з цілим набором ігрових можливостей — Steam і RetroArch для нативної та ретро-гри, Battle.net, Lutris і Heroic для крамниць поза Steam, Moonlight для стрімінгу з ПК, Xbox Cloud Gaming + NVIDIA GeForce NOW для хмари, а також вічнозелений Minecraft.
+Omarchy не лише для _pRoDUcTiVItY_, а й для розваг, а що може бути веселішим за ігри? Omarchy постачається з цілим набором ігрових можливостей — Steam і RetroArch для нативної та ретро-гри, Epic Games Launcher, Battle.net, Lutris і Heroic для магазинів поза Steam, Moonlight для трансляції з ПК, Xbox Cloud Gaming + NVIDIA GeForce NOW для хмари, а також вічний Minecraft.
 
-Завдяки неймовірній праці Valve над [шаром сумісності proton](https://en.wikipedia.org/wiki/Proton_(software)) тепер на Linux грабельні десятки тисяч сучасних ігор. О, а чи знали ви, що [Steam Deck](https://store.steampowered.com/steamdeck/) насправді працює на Arch!
+Завдяки неймовірній роботі Valve над [шаром сумісності Proton](https://en.wikipedia.org/wiki/Proton_(software)) тепер на Linux можна грати в десятки тисяч сучасних ігор. О, а чи знали ви, що [Steam Deck](https://store.steampowered.com/steamdeck/) насправді працює на Arch!
 
-Усі інсталятори ігор живуть у розділі _Встановити > Ігри_ в меню Omarchy (`Super + Space`). Якщо колись забажаєте скасувати одне з цього, скористайтеся _Видалити > Ігри_.
+Усі встановлювачі ігор розташовані в розділі _Встановити > Ігри_ у меню Omarchy (`Super + Space`). Якщо коли-небудь захочете скасувати одне з них, скористайтеся _Видалити > Ігри_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris і Heroic пропонуються лише на машинах x86.
+
+Поки гра перебуває у фокусі, курсор миші не заважає: він ховається після кількох секунд без руху та повертається, коли ви рухаєте мишею. Зручно, коли ви граєте з контролером.
 
 ## Steam
 
-Встановлюйте [Steam](https://store.steampowered.com/), вибравши _Встановити > Ігри > Steam_ у меню Omarchy (`Super + Space`).
+Встановіть [Steam](https://store.steampowered.com/), вибравши _Встановити > Ігри > Steam_ у меню Omarchy (`Super + Space`).
 
-Після встановлення ви зможете запускати Steam натисканням `Super + Space`.
+Після встановлення ви зможете запускати Steam за допомогою `Super + Space`.
 
-Зауважте, що Steam може запускатися 10–20 секунд і не даватиме жодного візуального зворотного звʼязку про те, що завантажується.
+Зауважте, що Steam може запускатися 10-20 секунд і не надаватиме жодного візуального зворотного зв'язку про те, що він завантажується.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Встановіть [Epic Games Launcher](https://launcher.epicgames.com/), вибравши _Встановити > Ігри > Epic Games_ у меню Omarchy (`Super + Space`).
+
+### Fortnite
+
+Fortnite працює на Omarchy у бета-версії Epic для Linux на ПК з Intel та AMD з налаштованим Secure Boot:
+
+1. Налаштуйте [Secure Boot](48-security.md#secure-boot).
+2. Встановіть Epic Games Launcher, увійдіть і встановіть Fortnite.
+3. Запустіть Fortnite і виконайте всі підказки Easy Anti-Cheat.
+
+Турніри ще недоступні в бета-версії для Linux. Див. [FAQ щодо бета-версії Epic для Linux](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
+
 ## RetroArch
 
-Встановлюйте [RetroArch](https://www.retroarch.com/), вибравши _Встановити > Ігри > RetroArch_ у меню Omarchy (`Super + Space`). Він постачається з повним набором ядер libretro, тож усі класичні системи покриті.
+Встановіть [RetroArch](https://www.retroarch.com/), вибравши _Встановити > Ігри > RetroArch_ у меню Omarchy (`Super + Space`). Він постачається з повним набором ядер libretro, тож усі класичні системи охоплено.
 
-RetroArch повністю заздалегідь налаштований із гарним шейдером CRT Royale для того самого досконалого ретро-вигляду.
+RetroArch повністю попередньо налаштовано з прекрасним шейдером CRT Royale для ідеального ретро-вигляду. Його меню — це піксель-арт заходу сонця над неоновою сіткою, намальований у кольорах вашої поточної теми, з обкладинками поруч із кожною грою, щойно ви проскануєте свої ROM. Змініть тему — і меню підлаштується під час наступного запуску RetroArch.
 
 Щоб почати:
 
-1. Покладіть ваші файли BIOS у `~/Games/bios`, а ваші ROM-и — у `~/Games/roms`.
-2. Запустіть RetroArch натисканням `Super + Space` і набиранням `retro`.
-3. Проскануйте каталог `~/Games/roms` — і ви готові грати.
+1. Покладіть файли BIOS у `~/Games/bios`, а ROM — у `~/Games/roms`.
+2. Запустіть RetroArch за допомогою `Super + Space` і введіть `retro`.
+3. Проскануйте каталог `~/Games/roms` — і можна грати.
 
-Ви також можете дати улюбленій грі власний запис у запускачі застосунків через _Встановити > Ігри > RetroArch Game Launcher_, що дозволяє вибрати ядро та ROM і стрибнути просто в гру з `Super + Space`.
+Ви також можете надати улюбленій грі власний запис у засобі запуску застосунків за допомогою _Встановити > Ігри > RetroArch Game Launcher_, який дає змогу вибрати ядро та ROM і перейти просто до гри з `Super + Space`.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Встановлюйте вебзастосунок Xbox Cloud Gaming, вибравши _Встановити > Ігри > Xbox Cloud Gaming_ у меню Omarchy (`Super + Space`). Це «лише» вебзастосунок для служби, але він швидко запускається й чудово працює в 1080p.
+Встановіть вебзастосунок Xbox Cloud Gaming, вибравши _Встановити > Ігри > Xbox Cloud Gaming_ у меню Omarchy (`Super + Space`). Це «просто» вебзастосунок для сервісу, але він швидко запускається та чудово працює у 1080p.
 
-Якщо у вас уже є Xbox Game Pass, це гідний спосіб грати у Fortnite та інші ігри, які не запустити нативно на Linux.
+Там, де сервіс доступний, Fortnite транслюється безкоштовно з обліковим записом Microsoft, а плани Game Pass із хмарною грою відкривають решту каталогу.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Встановлюйте хмарно-ігрову службу [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/), вибравши _Встановити > Ігри > NVIDIA GeForce NOW_ у меню Omarchy (`Super + Space`). Ще один чудовий спосіб грати в ігри, недоступні нативно на Linux.
+Встановіть хмарний ігровий сервіс [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/), вибравши _Встановити > Ігри > NVIDIA GeForce NOW_ у меню Omarchy (`Super + Space`). Ще один чудовий спосіб грати в ігри, недоступні нативно на Linux.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Встановлюйте Minecraft, вибравши _Встановити > Ігри > Minecraft_ у меню Omarchy (`Super + Space`).
+Встановіть Minecraft, вибравши _Встановити > Ігри > Minecraft_ у меню Omarchy (`Super + Space`).
 
-Як і зі Steam, зауважте, що після входу чи запуску може минути якийсь час, перш ніж зʼявиться наступний екран, і жодного зворотного звʼязку під час очікування ви не отримаєте.
+Як і у випадку зі Steam, зауважте, що після входу або запуску може минути деякий час, перш ніж з’явиться наступний екран, і під час очікування ви не отримаєте жодного зворотного зв’язку.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
 ## Контролери Xbox
 
-Встановлюйте підтримку Bluetooth-контролерів Xbox, вибравши _Встановити > Ігри > Контролери Xbox_ у меню Omarchy (`Super + Space`). Спарюйте контролери через Bluetooth (`Super + Ctrl + B`) — і вони працюватимуть у всіх ваших іграх. Вам це не треба, якщо ви просто підʼєднуєте контролер кабелем USB-C.
+Контролери Xbox просто працюють. Підключіть один за допомогою кабелю USB або з’єднайте його через Bluetooth (`Super + Ctrl + B`).
 
-## Moonlight (стрімити ігри з ПК)
+Якщо бездротовий контролер продовжує блимати після з’єднання, запустіть _Встановити > Ігри > Контролери Xbox_ у меню Omarchy (`Super + Space`), якщо воно там є, потім забудьте контролер і з’єднайте його знову. Інші пристрої Bluetooth також може знадобитися з’єднати повторно.
 
-[Клієнт Moonlight](https://github.com/moonlight-stream/moonlight-qt) постачається встановленим разом з Omarchy, тож ви можете одразу стрімити ігри з ПК на Windows, де працює [Sunshine](https://app.lizardbyte.dev/Sunshine/). Запускайте Moonlight через `Super + Space`.
+Якщо ви встановили інше ядро або утримували ядро Omarchy від оновлень, _Встановити > Ігри > Контролери Xbox_ додає підтримку Bluetooth для використання з вимкненим Secure Boot. Щоб перейти на підписаний драйвер, поверніться лише до ядра Omarchy, дайте йому оновитися, а потім виконайте `omarchy install gaming xbox-controllers`.
 
-Якщо і ваша машина з Omarchy, і віддалений ігровий ПК підʼєднані проводами, досвід не відрізнити від локальної гри. Підкрутіть роздільну здатність до нативної, встановіть оновлення на 120Hz і викрутіть бітрейт на максимум — це найкращий спосіб грати в змагальні шутери на кшталт Fortnite на Linux.
+## Ігрові інструменти
 
-Ви також можете перетворити машину з Omarchy на хост, виконавши `omarchy install service sunshine`, що встановить Sunshine і відкриє порти стрімінгу Moonlight для вашої LAN і Tailscale.
+Встановіть MangoHud, Gamescope і GameMode одним махом, вибравши _Встановити > Ігри > Ігрові інструменти_ у меню Omarchy (`Super + Space`). Використовуйте їх із параметрів запуску гри у Steam чи іншому лаунчері: `MANGOHUD=1 %command%` показує оверлей з FPS і часом кадрів, `gamemoderun %command%` надає грі пріоритет CPU, а `gamescope -f -- %command%` запускає її у власному мікрокомпозиторі. Вийдіть і увійдіть знову після встановлення, щоб GameMode міг застосувати свої підвищення пріоритету.
+
+## Moonlight (трансляція ігор з ПК)
+
+Встановіть [клієнт Moonlight](https://github.com/moonlight-stream/moonlight-qt), вибравши _Встановити > Ігри > Moonlight_ у меню Omarchy (`Super + Space`), і ви зможете транслювати ігри з ПК з Windows, на якому працює [Sunshine](https://app.lizardbyte.dev/Sunshine/).
+
+Якщо обидві машини підключені дротом, трансляція відчувається як локальна. Встановіть нативну роздільну здатність, 120Hz і максимальний бітрейт, і ви зможете грати в ігри лише для Windows, як-от Valorant або Call of Duty, зі свого робочого столу Omarchy.
+
+Ви також можете перетворити машину з Omarchy на хост, виконавши `omarchy install service sunshine`, що встановлює Sunshine і відкриває порти трансляції Moonlight для вашої LAN і Tailscale.
 
 ## Battle.net
 
-Встановлюйте [Battle.net](https://eu.shop.battle.net/en-us), вибравши _Встановити > Ігри > Battle.net_ у меню Omarchy (`Super + Space`). Це дає вам ігри на кшталт Diablo, Starcraft і World of Warcraft як окрему інсталяцію, що працює під GE-Proton, — Steam, Lutris чи Heroic не потрібні.
+Встановіть [Battle.net](https://eu.shop.battle.net/en-us), вибравши _Встановити > Ігри > Battle.net_ у меню Omarchy (`Super + Space`). Це дає вам такі ігри, як Diablo, Starcraft і World of Warcraft, як окреме встановлення, що працює під GE-Proton — не потрібні Steam, Lutris чи Heroic.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
 ## Lutris (ігри для Windows)
 
-Встановлюйте [Lutris](https://lutris.net/), вибравши _Встановити > Ігри > Lutris_ у меню Omarchy (`Super + Space`). Lutris — це спосіб грати у Windows-ігри з крамниць на кшталт EA та Ubisoft Connect, у яких немає власного інсталятора вище.
+Встановіть [Lutris](https://lutris.net/), вибравши _Встановити > Ігри > Lutris_ у меню Omarchy (`Super + Space`). Lutris — це спосіб грати в ігри для Windows із магазинів, як-от EA та Ubisoft Connect, які не мають власного встановлювача вище.
 
-Встановлення трохи криве і часом виглядає так, ніби нічого не відбувається, — просто майте терпіння, воно працює у фоні.
+Встановлення трохи кострубате й часом виглядає так, ніби нічого не відбувається — просто майте терпіння, воно працює у фоновому режимі.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-Встановлюйте [Heroic Launcher](https://heroicgameslauncher.com/), вибравши _Встановити > Ігри > Heroic (Epic Games)_ у меню Omarchy (`Super + Space`). Heroic дозволяє запускати ігри Epic Games, на кшталт OddSparks, які не спираються на античит, — а також ігри з GOG та Amazon Prime Gaming. На жаль, це означає, що Fortnite і Rocket League не буде — доки Тім Свіні не прийде на Linux, це найближче з можливого.
+Встановіть [Heroic Launcher](https://heroicgameslauncher.com/), вибравши _Встановити > Ігри > Heroic Launcher_ у меню Omarchy (`Super + Space`). Heroic — це лаунчер з відкритим кодом для ігор із GOG та Amazon Prime Gaming, і він також може запускати вашу бібліотеку Epic Games.
 
-Як і Lutris, під час встановлення ігор він може здаватися повільним і кривим. Дайте йому час.
+Як і Lutris, він може здаватися повільним і кострубатим під час встановлення ігор. Дайте йому час.
