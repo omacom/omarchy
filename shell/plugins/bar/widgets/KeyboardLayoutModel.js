@@ -128,12 +128,21 @@ function showIndicator(layoutLabel, multipleLayouts, multipleInputs) {
   return multipleInputs || (layoutLabel !== "" && multipleLayouts)
 }
 
+// The layout to show on the OSD after a reading, or "" for none. Only a reading
+// that follows a switch announces, and only when it moved the label: the first
+// reading at login, a config reload, and a switch on a keyboard nobody types on
+// (fcitx5's virtual one) all leave it quiet.
+function announcedLayout(previous, next, switched) {
+  return switched && previous && next && previous !== next ? String(next) : ""
+}
+
 function layoutIndex(keyboard) {
   return (keyboard && keyboard.active_layout_index) || 0
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
+    announcedLayout: announcedLayout,
     eventKeyboardName: eventKeyboardName,
     isTypedKeyboard: isTypedKeyboard,
     layoutBriefs: layoutBriefs,
