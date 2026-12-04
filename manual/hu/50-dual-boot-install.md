@@ -1,51 +1,51 @@
-# Kettős rendszerindítású telepítés
+# Telepítés kettős rendszerindítással
 
 Az Omarchy egyetlen partícióra is telepíthető a Windows vagy más telepítések mellé.
 
-Ez a telepítési módszer alapértelmezés szerint továbbra is LUKS titkosítást biztosít a partícióhoz, így gyakorlatilag semmiben nem különbözik a teljes meghajtós telepítéstől, és egyszerűen csak szabad helyre van szükség a lemezen.
+Ez a telepítési módszer továbbra is LUKS használatával titkosítja a partíciót, így gyakorlatilag semmiben sem különbözik a teljes meghajtóra történő telepítéstől, és egyszerűen csak szabad helyre van szükség hozzá a lemezen.
 
-## Hely felszabadítása Windows alatt
+## Hely felszabadítása Windowsban
 
-A Windows mellé történő telepítéshez írd be a `disk management` kifejezést a Start menübe, és válaszd a **Merevlemezpartíciók létrehozása és formázása** lehetőséget.
+Ha a Windows mellé szeretné telepíteni, írja be a `disk management` kifejezést a Start menübe, és válassza a **Merevlemez-partíciók létrehozása és formázása** lehetőséget.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Ha a Windows BitLockert használ, először [kapcsold ki](#bitlocker). Ezután kattints jobb gombbal a partícióra, és válaszd a **Kötet zsugorítása** lehetőséget.
+Ha a Windows BitLockert használ, először [kapcsolja ki](#bitlocker). Ezután kattintson jobb gombbal a partícióra, és válassza a **Kötet zsugorítása** lehetőséget.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Add meg, mennyivel szeretnéd zsugorítani a kötetet. Vedd figyelembe, hogy ez lesz a jövőbeli Omarchy telepítésed mérete, beleértve a rendszerindító partíciót is.
+ Adja meg, mekkora mérettel szeretné zsugorítani a kötetet. Vegye figyelembe, hogy ez lesz a jövőbeli Omarchy-telepítés mérete, a rendszerindító partíciót is beleértve.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Amikor elkészültél, valami ehhez hasonlót kell látnod, ahol ebben a példában az 50GB-os rész az, ahová az Omarchyt telepítjük.
+Ha végzett, valami ehhez hasonlót kell látnia, ahol ebben a példában az 50GB-os részre telepítjük majd az Omarchy-t.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Az Omarchy telepítése
 
-Az Omarchy telepítési folyamata gyakorlatilag ugyanaz, mint normál esetben. Miután kiválasztottad a lemezt, megjelenik a **Telepítés szabad helyre** lehetőség. Válaszd ezt a lehetőséget, hogy elkerüld a teljes lemez törlését.
+Az Omarchy telepítési folyamata gyakorlatilag ugyanaz, mint normál esetben. Miután kiválasztotta a lemezt, megjelenik a **Telepítés szabad helyre** lehetőség. Válassza ezt a lehetőséget, hogy elkerülje a teljes lemez törlését.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Erősítsd meg, hogy minden rendben van, és várd meg, amíg a telepítés a szokásos módon befejeződik.
+Ellenőrizze, hogy minden rendben van-e, és várja meg, amíg a telepítés a szokásos módon befejeződik.
  ![dual-boot-6](images/dual-boot-6.webp)
 
 ## Az operációs rendszer kiválasztása rendszerindításkor
 
-Futtasd az `omarchy-boot-backend` parancsot, hogy megnézd, melyik rendszerindító menüd van:
+Futtassa az `omarchy-boot-backend` parancsot, hogy megnézze, melyik rendszerindító menüvel rendelkezik:
 
-- **`systemd-boot`:** A Windows magától megjelenik a menüben. Ha a menü nem jelenik meg, tartsd nyomva a `Space` billentyűt a számítógép indulása közben. Ha a Windows nem szerepel a listában, helyette válaszd a Windows Boot Manager lehetőséget a számítógép saját rendszerindító menüjéből.
-- **`limine`:** Futtasd a `limine-scan` parancsot a Windows hozzáadásához a menühöz. Nyomj meg bármilyen billentyűt, amint a Limine elindul, a menü megnyitásához.
+- **`systemd-boot`:** A Windows magától megjelenik a menüben. Ha a menü nem jelenik meg, tartsa lenyomva a `Space` billentyűt a számítógép indulása közben. Ha a Windows nem szerepel a listában, helyette válassza a Windows Boot Manager lehetőséget a számítógép saját rendszerindító menüjéből.
+- **`limine`:** Futtassa a `limine-scan` parancsot a Windows menühöz adásához. Nyomjon meg egy tetszőleges billentyűt, amint a Limine elindul, a menü megnyitásához.
 
 ## BitLocker
 
-A telepítő leáll, ha a lemez még mindig BitLockert használ. Windows alatt kapcsold ki a BitLockert az adott lemezen lévő minden meghajtónál a **Vezérlőpult > BitLocker meghajtótitkosítás** felületen, vagy kapcsold ki a **Beállítások > Adatvédelem és biztonság > Eszköztitkosítás** lehetőséget. Várd meg, amíg befejeződik a visszafejtés, mielőtt zsugorítod a kötetet. A BitLocker felfüggesztése nem elég.
+A telepítő leáll, ha a lemez továbbra is BitLockert használ. Windowsban kapcsolja ki a BitLockert az adott lemezen lévő minden meghajtón a **Vezérlőpult > BitLocker meghajtótitkosítás** alatt, vagy kapcsolja ki a **Gépház > Adatvédelem és biztonság > Eszköztitkosítás** lehetőséget. Várja meg, amíg a visszafejtés befejeződik, mielőtt zsugorítaná a kötetet. A BitLocker felfüggesztése nem elég.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-Ha később visszakapcsolod a BitLockert, [függeszd fel](48-security.md#windows-and-bitlocker) a Secure Boot beállítása előtt.
+Ha később újra bekapcsolja a BitLockert, a Windowst a számítógép saját rendszerindító menüjéből indítsa, ne az Omarchy menüjéből. Az Omarchy menüjéből indítva a Windows elkéri a BitLocker helyreállítási kulcsát. A Secure Boot beállítása előtt pedig [függessze fel a BitLockert](48-security.md#windows-and-bitlocker).
 
 ## A Windows újratelepítése
 
-Ha ez a számítógép Windowsszal érkezett, a termékkulcsa a firmware-ben van tárolva. Futtasd az `omarchy windows key` parancsot a kiírásához, így újra aktiválhatod a Windowst, ha valaha újratelepíted ezen a gépen.
+Ha ez a számítógép Windowsszal érkezett, a termékkulcsa a firmware-ben van tárolva. Futtassa az `omarchy windows key` parancsot a kiíratásához, így újra aktiválhatja a Windowst, ha valaha újratelepíti ezen a gépen.
