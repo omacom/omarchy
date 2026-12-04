@@ -74,6 +74,8 @@ config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 path="$config_home/$relative_directory/settings.ini"
 target=$(realpath -m -- "$path")
 mkdir -p "$(dirname "$target")"
+exec {lock_fd}>"$(dirname "$target")/.settings.ini.lock"
+flock -x "$lock_fd"
 tmp=$(mktemp "$(dirname "$target")/.settings.ini.XXXXXX")
 source=/dev/null
 if [[ -f $target ]]; then
