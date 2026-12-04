@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock تلقائي"
+  },
+  "setup.security.secure-boot": {
+    "label": "الإقلاع الآمن"
   }
 }

@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatski Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sigurno pokretanje"
   }
 }

@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "தானியங்கு Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "பாதுகாப்பான துவக்கம்"
   }
 }

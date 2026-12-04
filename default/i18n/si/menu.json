@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "ස්වයංක්‍රීය Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "ආරක්ෂිත ආරම්භය"
   }
 }

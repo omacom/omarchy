@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Duga Uathoibríoch"
+  },
+  "setup.security.secure-boot": {
+    "label": "Tosú Slán"
   }
 }

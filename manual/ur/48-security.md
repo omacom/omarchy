@@ -1,118 +1,136 @@
 # سیکیورٹی
 
-Omarchy سیکیورٹی کو انتہائی سنجیدگی سے لیتا ہے۔ اس کا مقصد ایک ایسا operating system ہونا ہے جسے آپ _Real World_ میں _Real Work_ کرنے کے لیے استعمال کر سکیں۔ جہاں laptop کھو جانے سے سیکیورٹی ایمرجنسی پیدا نہ ہو۔ تو ہم یہ کرتے ہیں:
+Omarchy سیکیورٹی کو انتہائی سنجیدگی سے لیتا ہے۔ یہ ایک ایسا operating system بنایا گیا ہے جسے آپ _Real World_ میں _Real Work_ کرنے کے لیے استعمال کر سکیں۔ جہاں لیپ ٹاپ گم ہو جانے سے سیکیورٹی ایمرجنسی پیدا نہ ہو۔ تو ہم یہ کرتے ہیں:
 
-1. *مکمل ڈسک انکرپشن ہمیشہ آن رہتی ہے*: یہ آپ کے ڈیٹا کے جسمانی تحفظ کو محفوظ بنانے کا سب سے اہم قدم ہے۔ اگر آپ کا کمپیوٹر گم ہو جائے یا چوری ہو جائے، تو ڈیٹا معیاری LUKS (Linux Unified Key Setup) استعمال کرکے مکمل طور پر encrypted رہتا ہے۔
-2. *Firewall بائی ڈیفالٹ فعال رہتی ہے*: تمام آنے والی ٹریفک بائی ڈیفالٹ بلاک رہتی ہے، چند استثناؤں کے ساتھ: [LocalSend](https://localsend.org/) کے لیے پورٹ 53317؛ کمپیوٹر کے اپنے resolver کو Docker bridge address (172.17.0.1) پر DNS queries، جو ان private address ranges سے قبول کی جاتی ہیں جو Docker اپنے containers کو دیتا ہے؛ اور multicast DNS (پورٹ 5353)، جو printers اور آپ کے نیٹ ورک پر موجود دیگر devices کو ایک دوسرے کو تلاش کرنے دیتا ہے اور وہاں آپ کے کمپیوٹر کا نام بھی اعلان کرتا ہے۔ ان کے اوپر، firewall ping، آپ کے router سے address حاصل کرنے (DHCP)، اور UPnP discovery کے لیے UFW کی معیاری اجازتوں کو برقرار رکھتی ہے۔ یہاں تک کہ ssh بھی اس وقت تک off رہتا ہے جب تک آپ اسے _Setup > Security > SSHD_ کے ذریعے on نہ کریں، جو آپ کی SSH key کو authorize کرتا ہے، password logins بند کرتا ہے، اور تب ہی پورٹ 22 کھولتا ہے (brute force کے خلاف rate limited)۔ ہم Docker access کو بھی [ufw-docker](https://github.com/chaifeng/ufw-docker) setup استعمال کرکے lock down کرتے ہیں تاکہ آپ کے containers غلطی سے دنیا کے سامنے exposed نہ ہو جائیں۔
-3. *Arch کے پاس ہمیشہ تازہ ترین updates ہوتی ہیں*: Arch، وہ underlying distro جس پر Omarchy بنا ہے، ایک rolling distribution ہے۔ اس کا مطلب ہے کہ کسی بھی package میں دریافت اور patch کی گئی کوئی بھی سیکیورٹی کمزوری `omarchy-update` استعمال کرکے install کے لیے جلد دستیاب ہو جاتی ہے۔ اس طرح آپ ہمیشہ ہر چیز کے تازہ ترین، سب سے محفوظ versions چلا رہے ہوتے ہیں۔
-4. *Omarchy اپنے packages اور mirror خود برقرار رکھتا ہے*: Omarchy بائی ڈیفالٹ صرف Arch کی اپنی core/extra/multilib repositories (ARM machines پر Arch Linux ARM کی) اور اپنی Omarchy Package Repository کے packages پر انحصار کرتا ہے۔ آپ software براہ راست AUR سے install کر سکتے ہیں، لیکن base install ایسا نہیں کرتا — صرف چند optional installs، جیسے third-party browsers، AUR سے لیتے ہیں۔
-5. *Cloudflare ہمیں DDoS سے بچاتا ہے*: Omarchy کی distribution infrastructure — ISOs، Omarchy packages، Arch mirror — Cloudflare کی مضبوط DDoS shield کے پیچھے محفوظ ہے اور ان کے CDN پر hosted ہے۔ یہ شاندار availability فراہم کرتا ہے۔
+1. *Full-disk encryption ہمیشہ آن رہتی ہے*: یہ آپ کے ڈیٹا کی جسمانی حفاظت کو محفوظ بنانے کا سب سے اہم قدم ہے۔ اگر آپ کا کمپیوٹر گم ہو جائے یا چوری ہو جائے تو ڈیٹا معیاری LUKS (Linux Unified Key Setup) استعمال کرتے ہوئے مکمل طور پر encrypted رہتا ہے۔
+2. *Firewall بطور ڈیفالٹ فعال رہتی ہے*: تمام آنے والی ٹریفک بطور ڈیفالٹ مسدود رہتی ہے، چند مستثنیات کے ساتھ: [LocalSend](https://localsend.org/) کے لیے port 53317؛ Docker bridge address (172.17.0.1) پر کمپیوٹر کے اپنے resolver کو DNS queries، جو ان private address ranges سے قبول کی جاتی ہیں جو Docker اپنے containers کو دیتا ہے؛ اور multicast DNS (port 5353)، جو آپ کے نیٹ ورک پر printers اور دیگر devices کو ایک دوسرے کو تلاش کرنے دیتا ہے اور وہاں آپ کے کمپیوٹر کے نام کا اعلان بھی کرتا ہے۔ ان کے علاوہ، firewall ping، آپ کے router سے address حاصل کرنے (DHCP)، اور UPnP discovery کے لیے UFW کی معیاری اجازتوں کو برقرار رکھتی ہے۔ یہاں تک کہ ssh بھی اس وقت تک بند رہتا ہے جب تک آپ اسے _Setup > Security > SSHD_ کے ذریعے آن نہ کر دیں، جو آپ کی SSH key کو مجاز بناتا ہے، password logins کو بند کرتا ہے، اور صرف اس کے بعد port 22 کھولتا ہے (brute force کے خلاف rate limited)۔ ہم [ufw-docker](https://github.com/chaifeng/ufw-docker) سیٹ اپ استعمال کرتے ہوئے Docker access کو بھی محدود کر دیتے ہیں تاکہ آپ کے containers حادثاتی طور پر دنیا کے سامنے ظاہر نہ ہو جائیں۔
+3. *Arch کے پاس ہمیشہ تازہ ترین updates ہوتی ہیں*: Arch، وہ بنیادی distro جس پر Omarchy بنایا گیا ہے، ایک rolling distribution ہے۔ اس کا مطلب ہے کہ کسی بھی package میں دریافت اور patch کی گئی کوئی بھی سیکیورٹی کمزوری `omarchy-update` استعمال کرتے ہوئے انسٹال کے لیے جلد دستیاب ہو جاتی ہے۔ اس طرح آپ ہمیشہ ہر چیز کے تازہ ترین، سب سے محفوظ versions چلا رہے ہوتے ہیں۔
+4. *Omarchy اپنے packages اور mirror خود برقرار رکھتا ہے*: Omarchy بطور ڈیفالٹ صرف Arch کی اپنی core/extra/multilib repositories (ARM machines پر Arch Linux ARM کی) اور اپنی Omarchy Package Repository کے packages پر انحصار کرتا ہے۔ آپ براہ راست AUR سے software انسٹال کر سکتے ہیں، لیکن base install ایسا نہیں کرتا — صرف چند optional installs، جیسے third-party browsers، AUR سے حاصل کیے جاتے ہیں۔
+5. *Cloudflare ہمیں DDoS سے بچاتا ہے*: Omarchy کی distribution infrastructure — ISOs، Omarchy packages، Arch mirror — Cloudflare کے مضبوط DDoS shield کے پیچھے محفوظ ہے اور ان کے CDN پر hosted ہے۔ یہ شاندار availability فراہم کرتا ہے۔
 
-## اپنے passwords تبدیل کرنا
+## اپنے پاس ورڈز تبدیل کرنا
 
-encrypted install پر آپ کے دو passwords ہوتے ہیں: ایک جو boot پر drive کو unlock کرتا ہے، اور ایک جس سے آپ log in اور `sudo` کرتے ہیں۔ Setup دونوں کو ایک جیسا بنا دیتا ہے۔ Omarchy menu میں _Update > Password_ دونوں کو ایک ساتھ تبدیل کرتا ہے، تاکہ وہ ایک جیسے رہیں: یہ موجودہ drive password مانگتا ہے، پھر نیا، drive کا password تبدیل کرتا ہے اور پھر آپ کا login password اس کے مطابق set کر دیتا ہے۔ drive encryption کے بغیر یہ صرف آپ کا login password تبدیل کرتا ہے۔ اگر تبدیلی میں رکاوٹ آ جائے، تو _Update > Password_ دوبارہ چلائیں: یہ وہ password مانگے گا جو اب drive کو unlock کرتا ہے، تبدیلی مکمل کرے گا، اور آپ کا login password اس کے مطابق set کر دے گا۔ کسی دوسری encrypted drive کا password تبدیل کرنے کے لیے، terminal میں `omarchy-drive-password` چلائیں۔
+ایک encrypted install پر آپ کے پاس دو پاس ورڈز ہوتے ہیں: ایک وہ جو boot کے وقت drive کو unlock کرتا ہے، اور ایک وہ جس سے آپ log in کرتے ہیں اور `sudo` استعمال کرتے ہیں۔ Setup ان دونوں کو یکساں بنا دیتا ہے۔ Omarchy menu میں _Update > Password_ دونوں کو ایک ساتھ تبدیل کرتا ہے، تاکہ وہ یکساں رہیں: یہ موجودہ drive password مانگتا ہے، پھر نیا password مانگتا ہے، drive کا password تبدیل کرتا ہے اور پھر آپ کے login password کو اس کے مطابق سیٹ کر دیتا ہے۔ drive encryption کے بغیر یہ صرف آپ کا login password تبدیل کرتا ہے۔ اگر کوئی تبدیلی درمیان میں رک جائے تو دوبارہ _Update > Password_ چلائیں: یہ وہ password مانگے گا جو اب drive کو unlock کرتا ہے، تبدیلی مکمل کرے گا، اور آپ کا login password اس کے مطابق سیٹ کر دے گا۔ کسی دوسری encrypted drive کا password تبدیل کرنے کے لیے terminal میں `omarchy-drive-password` چلائیں۔
 
-## ایسی machine آگے دینا جسے آپ پہلے ہی استعمال کر چکے ہیں
+## پہلے سے استعمال شدہ مشین کسی اور کے حوالے کرنا
 
-اگر آپ اپنی machine کسی اور کو دے رہے ہیں، تو آپ کو اسے reinstall کرنے کی ضرورت نہیں۔ Omarchy menu میں _Remove > Factory Reset_ چلائیں، تصدیق کے لیے `reset` type کریں، پوچھے جانے پر اپنا drive encryption password درج کریں، اور reboot کریں۔ یہ ہر user account اور `/home` میں موجود ہر چیز کو wipe کر دیتا ہے، installation کے بعد سے آپ کے شامل کردہ تمام packages اور system changes پھینک دیتا ہے، اور machine کی identity صاف کر دیتا ہے — network connections، host keys، اور سب کچھ۔ جو واپس آتا ہے وہ پہلی boot والا setup wizard ہے، جو اپنے نئے owner کے لیے اپنا نام اور password درج کرنے کے لیے تیار ہے، جو encrypted ہونے کی صورت میں drive کو بھی unlock کرتا ہے۔
+اگر آپ اپنی مشین کسی اور کے حوالے کر رہے ہیں تو آپ کو اسے دوبارہ انسٹال کرنے کی ضرورت نہیں ہے۔ Omarchy menu میں _Remove > Factory Reset_ چلائیں، تصدیق کے لیے `reset` لکھیں، پوچھے جانے پر اپنا drive encryption password درج کریں، اور reboot کریں۔ یہ ہر user account اور `/home` میں موجود ہر چیز کو مٹا دیتا ہے، installation کے بعد سے آپ کے انسٹال کیے گئے تمام packages اور system changes کو ختم کر دیتا ہے، اور مشین کی شناخت صاف کر دیتا ہے — network connections، host keys، اور سب کچھ۔ جو واپس آتا ہے وہ پہلے boot کا setup wizard ہوتا ہے، جو اپنے نئے مالک کے لیے اپنا نام اور password درج کرنے کے لیے تیار ہوتا ہے، جو encrypted ہونے کی صورت میں drive کو بھی unlock کرتا ہے۔
 
-یہ installer کے لیے گئے baseline snapshot کو restore کرکے کام کرتا ہے، اس لیے یہ صرف ان machines پر دستیاب ہے جو Omarchy ISO سے installed ہیں۔ اور encryption کے بغیر installed drive پر، جیسا کہ پرانے installers نے اجازت دی تھی، reset secure erase کے بجائے deletion ہے، اس لیے اگر ڈیٹا حساس تھا، تو اس کے بجائے fresh install کریں۔
+یہ installer کے لیے گئے baseline snapshot کو restore کر کے کام کرتا ہے، اس لیے یہ صرف ان مشینوں پر دستیاب ہے جو Omarchy ISO سے انسٹال کی گئی ہوں۔ اور encryption کے بغیر انسٹال کی گئی drive پر، جیسا کہ پرانے installers میں اجازت تھی، reset محفوظ erase کے بجائے deletion ہوتا ہے، اس لیے اگر ڈیٹا حساس تھا تو اس کے بجائے fresh install کریں۔
 
-## Passwordless sudo
+## پاس ورڈ کے بغیر sudo
 
-کبھی آپ چاہتے ہیں کہ `sudo` پوچھنا بند کر دے، اکثر اس وقت جب کوئی AI agent آپ کے لیے system work کا لمبا سلسلہ کر رہا ہو۔ _Setup > Security > Passwordless Sudo_ پوچھتا ہے کہ رسائی کتنی دیر کے لیے دی جائے: **15 منٹ**، **1 گھنٹہ**، **1 دن**، یا **مستقل طور پر**۔ رسائی فعال ہونے کے دوران دیگر menu bar indicators کے ساتھ ایک سرخ warning icon ظاہر ہوتا ہے۔ رسائی بند کرنے کے لیے اس پر click کریں یا command دوبارہ چلائیں۔ آپ `omarchy-sudo-passwordless 30` کے ساتھ اپنا minutes کا عدد (1 سے 1440 تک) بھی دے سکتے ہیں، یا `omarchy-sudo-passwordless permanent` استعمال کر سکتے ہیں۔
+کبھی کبھی آپ چاہتے ہیں کہ `sudo` پوچھنا بند کر دے، اکثر اس وقت جب کوئی AI agent آپ کے لیے system کا طویل کام کر رہا ہو۔ _Setup > Security > Passwordless Sudo_ پوچھتا ہے کہ کتنی دیر تک access کی اجازت دی جائے: **15 minutes**، **1 Hour**، **1 Day**، یا **Permanently**۔ جب access فعال ہو تو دیگر menu bar indicators کے ساتھ ایک سرخ warning icon ظاہر ہوتا ہے۔ access بند کرنے کے لیے اس پر click کریں یا command دوبارہ چلائیں۔ آپ `omarchy-sudo-passwordless 30` کے ساتھ اپنی مرضی کے minutes (1 سے 1440 تک) بھی دے سکتے ہیں، یا `omarchy-sudo-passwordless permanent` استعمال کر سکتے ہیں۔
 
-Timed رسائی خودکار طور پر expire ہو جاتی ہے، بشمول deadline پار کرنے والے suspend سے resume ہونے کے فوراً بعد۔ کمپیوٹر restart کرنے سے یہ جلد ختم ہو جاتی ہے۔ Permanent رسائی reboots کے بعد بھی برقرار رہتی ہے اور اس وقت تک فعال رہتی ہے جب تک آپ اسے disable نہ کریں۔
+Timed access خود بخود ختم ہو جاتا ہے، بشمول اس کے کہ deadline گزر جانے والے suspend سے resume ہونے کے فوراً بعد بھی۔ کمپیوٹر کو restart کرنا اسے وقت سے پہلے ختم کر دیتا ہے۔ Permanent access reboots کے بعد بھی برقرار رہتا ہے اور اس وقت تک فعال رہتا ہے جب تک آپ اسے disable نہ کر دیں۔
 
-Omarchy کے settings package کو update یا remove کرنا کسی بھی temporary grant کو اس کی expiry support تبدیل ہونے سے پہلے ختم کر دیتا ہے۔ اگر command authorization یا cleanup error کی اطلاع دے، تو دوسری grant فعال کرنے کی کوشش سے پہلے اسے حل کریں؛ error کا مطلب یہ نہیں کہ passwordless رسائی غیر فعال ہے۔
+Omarchy کے settings package کو update یا remove کرنا کسی بھی temporary grant کو اس کی expiry support تبدیل ہونے سے پہلے ختم کر دیتا ہے۔ اگر command authorization یا cleanup error رپورٹ کرے تو ایک اور grant فعال کرنے کی کوشش سے پہلے اسے حل کریں؛ error کا مطلب یہ نہیں ہے کہ passwordless access غیر فعال ہے۔
 
-اس بارے میں واضح رہیں: جب یہ آن ہوتی ہے، تو آپ کے user کے طور پر چلنے والی کوئی بھی چیز بغیر پوچھے root کے طور پر کچھ بھی کر سکتی ہے۔ یہی اس کا پورا مقصد ہے، اور یہی اس کا پورا خطرہ بھی ہے۔
+اس بارے میں واضح نظر رکھیں: جب یہ آن ہوتا ہے تو آپ کے user کے طور پر چلنے والی کوئی بھی چیز بغیر پوچھے root کے طور پر کچھ بھی کر سکتی ہے۔ یہی اس کا پورا مقصد ہے، اور یہی اس کا پورا خطرہ بھی ہے۔
 
-## Passwordless login
+## پاس ورڈ کے بغیر لاگ اِن
 
-کچھ machines کو ایسے start ہونا پڑتا ہے کہ وہاں disk password type کرنے والا کوئی نہ ہو: کوئی remote machine، home server، یا ایسی machine جو آپ نے کسی agent کے حوالے کر دی ہو۔ _Setup > Security > Passwordless Login_ disk کو unlock کرنے والی key کو boot image میں ڈال دیتا ہے، تاکہ machine سیدھا آپ کے desktop پر boot ہو جائے، **اگلی boot** کے لیے، **اگلی 3 boots** کے لیے، یا **ہمیشہ** کے لیے۔ Sleep سے جاگنے پر بھی یہ آپ کا password مانگنا بند کر دیتا ہے۔ اسے بند کرنے کے لیے اسے دوبارہ چلائیں، جس سے key disk سے ہٹ جاتی ہے۔
+کچھ مشینوں کو اس حال میں شروع ہونا پڑتا ہے کہ disk password لکھنے کے لیے وہاں کوئی موجود نہ ہو: ایک remote machine، ایک home server، یا ایک مشین جو آپ نے کسی agent کے حوالے کر دی ہو۔ _Setup > Security > Passwordless Login_ disk کو unlock کرنے والی ایک key کو boot image میں ڈال دیتا ہے، تاکہ مشین **Next boot**، **Next 3 boots**، یا **Always** کے لیے سیدھا آپ کے desktop پر boot ہو جائے۔ نیند سے جاگنے پر بھی آپ سے password پوچھنا بند ہو جاتا ہے۔ اسے بند کرنے کے لیے اسے دوبارہ چلائیں، جو disk سے key کو ہٹا دیتا ہے۔
 
-جب یہ آن ہوتی ہے، تو encryption machine کو اس شخص سے مزید محفوظ نہیں رکھتی جو اسے لے جائے: key اس کے ساتھ سفر کرتی ہے۔ اسے صرف اتنی دیر کے لیے آن کریں جتنی آپ کو ضرورت ہو۔
+جب یہ آن ہوتا ہے تو encryption مشین کو اس شخص سے مزید محفوظ نہیں رکھتی جو اسے لے جائے: key اس کے ساتھ سفر کرتی ہے۔ اسے صرف اتنی دیر کے لیے آن کریں جتنی دیر آپ کو اس کی ضرورت ہو۔
 
 ## Secure Boot
 
-Omarchy x86_64 پر Omarchy-signed bootloaders اور kernels کے ساتھ opt-in UEFI Secure Boot پیش کرتا ہے۔ آپ اپنی machine پر kernel signing keys generate، store، یا rotate نہیں کرتے: Omarchy bootloader اور kernel کو مرکزی طور پر sign کرتا ہے، اور `omarchy-boot-secure` Microsoft کی keys کے ساتھ Omarchy کی public Root CA enroll کرتا ہے۔
+Secure Boot آپ کے کمپیوٹر کو شروع کرنے سے پہلے یہ جانچنے پر مجبور کرتا ہے کہ bootloader اور kernel signed ہیں۔ کچھ games کو اس کی ضرورت ہوتی ہے، جیسے [Fortnite](26-gaming.md#fortnite)۔ یہ زیادہ تر Intel اور AMD PCs پر کام کرتا ہے۔ Macs، Steam Deck، اور HP ZBook Ultra G3a 16 مستثنیٰ ہیں۔ ZBook کو sleep کے لیے ایک workaround درکار ہے جو Secure Boot سے متصادم ہے۔
 
-Secure Boot فعال کرنے سے پہلے، تصدیق کریں کہ آپ کی machine ان requirements کو پورا کرتی ہے:
+### شروع کرنے سے پہلے
 
-- UEFI settings میں فعال **TPM 2.0** اور **hardware IOMMU** (Intel VT-d یا AMD-Vi) کے ساتھ **x86_64 UEFI firmware**۔ BIOS/legacy boot، Intel اور T2 Macs، Steam Deck، HP ZBook Ultra G3a 16، اور ARM (`aarch64`) آج supported نہیں ہیں۔
-- **`systemd-boot` فعال:** `omarchy-boot-backend` کے ساتھ check کریں۔ اگر آپ کی machine Limine استعمال کرتی ہے، تو پہلے _Update > Secure Bootloader_ (`omarchy-update-secure-bootloader`) کے ساتھ switch کریں، جسے مکمل ہونے کے لیے دو کامیاب boots درکار ہیں، اور `omarchy-boot-switch status` کے ساتھ `Switch: active` کی تصدیق کریں۔ Switching Limine snapshots ہٹا دیتا ہے اور boot menu سے دیگر OS entries گرا سکتا ہے۔
-- **کوئی فعال DKMS modules نہیں:** kernel lockdown کے تحت، مقامی طور پر بنائے گئے unsigned DKMS modules load نہیں ہو سکتے۔ کوئی بھی `*-dkms` packages اور `/var/lib/dkms` کے تحت باقی ماندہ trees ہٹا دیں، یا prebuilt Omarchy driver packages (`linux-omarchy-nvidia-open`، `linux-omarchy-nvidia-580xx`، `linux-omarchy-ipu7`، `linux-omarchy-v4l2loopback`، `linux-omarchy-openrazer`) پر switch کریں۔
-- **UEFI Setup Mode (یا موجودہ `sbctl` keys):** آپ کے firmware کو آپ کو Secure Boot keys کو Setup Mode میں clear کرنے کی اجازت دینی چاہیے تاکہ `omarchy-boot-secure` Omarchy کی Root CA enroll کر سکے۔ وہ laptops جن کا firmware Secure Boot key management چھپاتا ہے (جیسے بہت سے Razer Blade models) اس وقت تک custom CAs enroll نہیں کر سکتے جب تک Omarchy Microsoft-signed shim فراہم نہیں کرتا۔
-- **Hibernation کی قیمت:** kernel lockdown غیر تصدیق شدہ hibernation images کو resume کرنے سے روکتا ہے، اس لیے Secure Boot فعال ہونے کے دوران hibernation دستیاب نہیں ہوتی۔
+- اگر آپ BitLocker کے ساتھ Windows بھی استعمال کرتے ہیں تو اپنی UEFI settings میں کچھ بھی تبدیل کرنے سے پہلے [BitLocker کو معطل کریں](#windows-and-bitlocker)۔
+- `omarchy update` چلائیں اور اگر یہ کہے تو reboot کریں۔
+- اپنی UEFI settings میں **TPM 2.0** (جسے اکثر Intel PTT یا AMD fTPM کہا جاتا ہے) اور **IOMMU** (Intel VT-d یا AMD-Vi) آن کریں۔
+- `omarchy-boot-backend` چلائیں۔ اگر یہ `limine` کہے تو پہلے Omarchy menu (`Super + Space`) میں _Update > Secure Bootloader_ کے ساتھ systemd-boot پر switch کریں، اور کہے جانے پر دو بار reboot کریں۔ Switch کرنے سے آپ کے پرانے snapshots حذف ہو جاتے ہیں، اور Windows boot menu سے غائب ہو سکتا ہے (آپ اسے اب بھی اپنے کمپیوٹر کے اپنے boot menu سے شروع کر سکتے ہیں)۔ اگر وہ menu item وہاں نہیں ہے تو اس install پر Secure Boot دستیاب نہیں ہے۔
+- آپ کی UEFI settings کو آپ کو Secure Boot keys صاف کرنے کی اجازت دینی چاہیے۔ کچھ laptops، جیسے کئی Razer Blades، ایسا نہیں کرتے، اور ابھی Secure Boot استعمال نہیں کر سکتے۔
+- Secure Boot آن ہونے پر Hibernation کام نہیں کرتا، اور کچھ پرانے snapshots restore نہیں کیے جا سکتے۔
 
-### Secure Boot فعال کرنا
+### Secure Boot آن کریں
 
-1. `omarchy update` چلائیں اور اگر نیا kernel install ہوا ہو تو reboot کریں۔
-
-2. setup tool install کریں اور UEFI settings کو چھونے سے پہلے اپنی machine check کریں:
-
-   ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
-   ```
-
-3. اگر آپ **BitLocker** کے ساتھ Windows dual-boot کرتے ہیں، تو کوئی بھی Secure Boot keys یا settings تبدیل کرنے (بشمول User Mode key updates) سے **پہلے** elevated Windows PowerShell میں BitLocker suspend کریں، اور اپنا 48-digit BitLocker recovery key پاس رکھیں:
-
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
-
-4. **UEFI Setup Mode میں داخل ہوں (ایک بار کا BIOS step)۔** اگر آپ پہلے ہی User Mode میں `sbctl` کے ساتھ keys manage کرتے ہیں یا اگر Omarchy کی Root CA پہلے ہی enrolled ہے تو اس step کو چھوڑ دیں۔ جو custom keys آپ رکھنا چاہتے ہیں ان کا backup لیں، `systemctl reboot --firmware-setup` کے ساتھ UEFI settings میں reboot کریں، اور **تمام** Secure Boot keys صاف کریں (_Restore Factory Keys_، Dell کا _Reset All Keys_، یا _Reset BIOS Defaults_ منتخب نہ کریں):
-
-   | Firmware / Vendor | Setup Mode میں داخل ہونے کی جگہ |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (_Enforce Secure Boot_ فعال رکھیں)۔ |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_۔ _Custom Mode_ فعال چھوڑیں اور _Reset All Keys_ سے گریز کریں۔ discrete GPUs والے Dell XPS desktops (جیسے XPS 8950/8960) پر، keys delete کرنے کے بعد POST blank ہو جائے تو monitor کو integrated display output پر switch کریں۔ |
-   | **ThinkPad / Lenovo** | _Security > Secure Boot_ کے تحت وہ model-specific option استعمال کریں جو **تمام** Secure Boot keys صاف کرے۔ صرف `PK` صاف کرنے سے `KEK` اور `db` immutable رہ سکتے ہیں۔ |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, desktops)** | _Security_ یا _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (یا _Delete all Secure Boot variables_)۔ |
-
-5. Omarchy میں واپس boot کریں اور Secure Boot فعال کریں:
+1. جانچیں کہ آیا آپ کا کمپیوٹر تیار ہے۔
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure --check
    ```
 
-6. Reboot کریں۔ بہت سے boards enrollment کے بعد Secure Boot خودکار طور پر on کر دیتے ہیں؛ اگر آپ کا اسے off چھوڑ دے، تو UEFI settings کھولیں اور **Secure Boot** کو **Enabled** پر set کریں۔ Omarchy میں واپس boot کرنے کے بعد، تصدیق کریں کہ تمام 14 checks پاس ہوتے ہیں:
+   اگر یہ کچھ بھی print نہ کرے تو آپ تیار ہیں۔ اگر یہ کوئی مسئلہ رپورٹ کرے تو اسے ٹھیک کریں (دیکھیں [Troubleshooting](#troubleshooting)) اور check دوبارہ چلائیں۔
+
+2. اگر آپ نے پہلے ہی Omarchy Secure Boot سیٹ اپ کر لیا ہے اور اس کی keys برقرار رکھی ہیں، یا آپ اپنی keys کا انتظام `sbctl` کے ساتھ کرتے ہیں تو step 3 پر جائیں۔ اگر آپ دیگر custom Secure Boot keys پر انحصار کرتے ہیں تو یہیں رک جائیں اور ان keys کا انتظام کرنے والے سے تصدیق کریں۔ انہیں صاف کرنا کسی دوسرے operating system کو booting سے روک سکتا ہے۔ بصورت دیگر، `systemctl reboot --firmware-setup` کے ساتھ اپنی UEFI settings میں reboot کریں، نیچے دی گئی table کے مطابق تمام Secure Boot keys صاف کریں، پھر save کر کے exit کریں۔
+
+3. واپس Omarchy میں، Secure Boot آن کریں اور reboot کریں:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure enable
    ```
 
-7. اگر آپ Windows dual-boot کرتے ہیں، تو اس کے صاف طور پر start ہونے کی تصدیق کے لیے اپنے firmware boot menu کے ذریعے Windows boot کریں۔ اگر step 3 میں BitLocker suspended تھا، تو elevated PowerShell میں تصدیق کریں کہ `Confirm-SecureBootUEFI` `True` واپس کرتا ہے اور BitLocker resume کریں تاکہ یہ updated Secure Boot database کے مقابل reseal ہو جائے:
+4. زیادہ تر کمپیوٹرز اس کے بعد خود ہی Secure Boot آن کر دیتے ہیں۔ اگر آپ کا کمپیوٹر ایسا نہ کرے تو اسے اپنی UEFI settings میں آن کریں۔ ASUS boards پر، **OS Type** کو **Windows UEFI Mode** پر بھی سیٹ کریں۔
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
-
-Omarchy کے kernel یا `systemd-boot` پر کبھی `sbctl sign` نہ چلائیں — دونوں Omarchy کی طرف سے pre-signed آتے ہیں، اور `omarchy-boot-secure` مقامی طور پر re-signed copies کو مسترد کر دیتا ہے۔
-
-### Secure Boot غیر فعال کرنا
-
-1. اگر آپ BitLocker کے ساتھ Windows dual-boot کرتے ہیں، تو UEFI Secure Boot settings تبدیل کرنے یا factory keys restore کرنے سے پہلے BitLocker suspend کریں (`Suspend-BitLocker -MountPoint C: -RebootCount 0`)۔
-2. UEFI firmware settings میں reboot کریں اور **Secure Boot** کو **Disabled** پر set کریں۔
-3. Omarchy میں واپس boot کریں اور چلائیں:
+5. جانچیں کہ یہ کام کر رہا ہے۔ ہر line پر `PASS` لکھا ہونا چاہیے:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure status
    ```
 
-`omarchy-boot-secure disable` اس وقت انکار کر دیتا ہے جب firmware اب بھی Secure Boot فعال ہونے کی اطلاع دے تاکہ آپ غلطی سے اپنی machine کو unbootable نہ چھوڑ دیں۔ غیر فعال ہونے کے بعد، آپ اختیاری طور پر BIOS میں factory keys restore کر سکتے ہیں اور پھر BitLocker resume کرنے کے لیے Windows boot کر سکتے ہیں۔
+6. اگر آپ نے BitLocker کو معطل کیا تھا تو Windows میں boot کریں اور [اسے دوبارہ آن کریں](#windows-and-bitlocker)۔
+
+### Secure Boot keys صاف کرنا
+
+وہ option منتخب کریں جو **all** keys صاف کرے۔ **Restore Factory Keys**، **Reset All Keys**، یا **Reset BIOS Defaults** منتخب نہ کریں۔ Menu کے نام models کے درمیان مختلف ہوتے ہیں، اس لیے اگر آپ کو یہ نہ ملے تو اپنے کمپیوٹر کا manual دیکھیں۔
+
+| Brand | یہ کہاں ملے گا |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode** فعال کریں، پھر **Delete All Keys**۔ Custom Mode آن رہنے دیں۔ اگر اس کے بعد graphics card والے desktop پر startup پر screen سیاہ رہے تو monitor کو motherboard میں لگائیں۔ |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**۔ کچھ models پر، **Reset to Setup Mode** ان سب کو صاف نہیں کرتا۔ |
+| **ASUS** | _Boot > Secure Boot_: **Secure Boot Mode** کو **Custom** پر سیٹ کریں، پھر _Key Management > Clear Secure Boot Keys_۔ |
+| **MSI** | _Settings > Security > Secure Boot_: **Secure Boot Mode** کو **Custom** پر سیٹ کریں، **Provision Factory Default Keys** بند کریں، پھر _Key Management > Delete All Secure Boot Variables_۔ |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode** کو **Custom** پر سیٹ کریں، پھر _Key Management > Reset to Setup Mode_۔ اگر یہ **Reset without saving** کی پیشکش کرے تو no جواب دیں۔ |
+| **ASRock** | _Security > Secure Boot_: **Secure Boot Mode** کو **Custom** پر سیٹ کریں، پھر _Key Management > Clear Secure Boot Keys_۔ |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**، پھر reboot کرنے پر تصدیق کریں۔ |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_۔ **Enforce Secure Boot** آن رہنے دیں۔ |
+
+### Windows اور BitLocker
+
+اگر آپ BitLocker کے ساتھ Windows بھی استعمال کرتے ہیں تو اپنی 48-digit recovery key اس کمپیوٹر کے علاوہ کہیں اور محفوظ کریں۔ کوئی بھی UEFI settings تبدیل کرنے سے پہلے، Windows میں administrator کے طور پر terminal کھولیں اور چلائیں:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+جب آپ BitLocker کو دوبارہ آن کرنے کے لیے تیار ہوں تو Windows کو اپنے کمپیوٹر کے اپنے boot menu سے شروع کریں اور یہ ایک administrator terminal میں چلائیں۔
+
+```powershell
+manage-bde -protectors -enable C:
+```
+
+### Secure Boot بند کریں
+
+1. اگر آپ BitLocker کے ساتھ Windows استعمال کرتے ہیں تو پہلے [اسے معطل کریں](#windows-and-bitlocker)۔
+2. `systemctl reboot --firmware-setup` کے ساتھ اپنی UEFI settings میں reboot کریں اور **Secure Boot** کو **Disabled** پر سیٹ کریں۔
+3. واپس Omarchy میں، چلائیں:
+
+   ```bash
+   sudo omarchy boot secure disable
+   ```
+
+4. اگر آپ نے BitLocker کو معطل کیا تھا تو Windows میں boot کریں اور [اسے دوبارہ آن کریں](#windows-and-bitlocker)۔
 
 ### Troubleshooting
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** درج کردہ `*-dkms` package اور `/var/lib/dkms` کے تحت باقی ماندہ directory ہٹا دیں، یا `linux-omarchy-nvidia-open` یا `linux-omarchy-nvidia-580xx` جیسے prebuilt signed package پر switch کریں، پھر `sudo omarchy-boot-secure --check` دوبارہ چلائیں۔
-- **`File is immutable: .../KEK-...` یا `db-...`:** صرف `PK` صاف ہوا تھا۔ وہ firmware option استعمال کریں جو **تمام** Secure Boot keys صاف کرے، reboot کریں، اور `sudo omarchy-boot-secure enable` دوبارہ آزمائیں۔
-- **`Stored kernel image has an extra signature` یا `Signed systemd-boot loader has an extra signature`:** `sudo sbctl remove-file <path>` کے ساتھ اطلاع دیے گئے path کو untrack کریں، `linux-omarchy` یا `systemd-boot-omarchy-signed` reinstall کریں، `sudo omarchy-boot-rebuild` چلائیں، اور دوبارہ آزمائیں۔
-- **factory reset یا پرانے snapshot restore کے دوران `Omarchy Secure Boot is enabled`:** firmware میں Secure Boot off کریں اور پہلے `sudo omarchy-boot-secure disable` چلائیں۔
+| مسئلہ | حل |
+|---|---|
+| check میں DKMS modules کا ذکر ہے | Secure Boot ان drivers کو load نہیں کر سکتا جو آپ کے کمپیوٹر نے خود بنائے ہوں۔ یہ جس `-dkms` package کا نام لے اسے اور `/var/lib/dkms` میں اس کے بچے ہوئے folder کو ہٹا دیں، یا اسے Omarchy کے signed version سے بدل دیں، جیسے `nvidia-open-dkms` کے لیے `linux-omarchy-nvidia-open`۔ Xbox controllers کے لیے، `omarchy install gaming xbox-controllers` چلائیں۔ Signed drivers کے لیے ضروری ہے کہ `linux-omarchy` آپ کا واحد kernel ہو، اور updates سے روکا ہوا نہ ہو۔ |
+| TPM 2.0 موجود نہیں ہے | اپنی UEFI settings میں **TPM 2.0** (Intel PTT یا AMD fTPM) آن کریں۔ اگر PCR bank setting موجود ہو تو **SHA-256** منتخب کریں۔ |
+| IOMMU دستیاب نہیں ہے | اپنی UEFI settings میں **Intel VT-d** یا **AMD-Vi** آن کریں۔ |
+| `iommu.passthrough=0 missing or overridden` | `sudo omarchy-boot-rebuild` چلائیں اور reboot کریں۔ |
+| enrollment کے دوران `immutable` key error | آپ کے firmware نے شاید صرف ایک key صاف کی ہو۔ اگر آپ نئی keys کے ساتھ سیٹ اپ کر رہے ہیں تو وہ option استعمال کریں جو **all** Secure Boot keys صاف کرے۔ |
+| reboot کرنے کے بعد `SecureBoot=0` | اپنی UEFI settings میں **Secure Boot** آن کریں۔ ASUS boards پر، **OS Type** کو **Windows UEFI Mode** پر بھی سیٹ کریں۔ |
+| `extra signature` error | کسی دوسرے tool نے، جیسے `sbctl sign` نے، Omarchy کی boot files کو دوبارہ sign کر دیا ہے۔ `sudo omarchy boot secure status` چلائیں اور `sbctl tracking` line پر درج ہر path کے لیے `sudo sbctl remove-file <path>` استعمال کریں۔ اگر error kernel کا نام لے تو اسے `sudo pacman -S linux-omarchy` کے ساتھ دوبارہ انسٹال کریں۔ اگر یہ loader کا نام لے تو `sudo pacman -S systemd-boot-omarchy-signed` چلائیں۔ پھر `sudo omarchy-boot-rebuild` چلائیں۔ Omarchy کی files پر `sbctl sign` استعمال نہ کریں۔ |
+| Factory reset یا snapshot restore چلنے سے انکار کرتا ہے | پہلے [Secure Boot بند کریں](#turn-off-secure-boot)۔ |
 
 ## Signing Keys
 
-تمام ISO signatures اور Omarchy repo package کے لیے public key `40DFB630FF42BCFFB047046CF0134EE680CAC571` ہے ([openpgp.org پر تصدیق کریں](https://keys.openpgp.org/search?q=pkgs%40omarchy.org))۔ `omarchy/omarchy-keyring` package میں یہ بھی شامل ہے اور کسی بھی ممکنہ updates کو بغیر رکاوٹ rollout کرنے کے لیے استعمال ہوگا۔
+تمام ISO signatures اور Omarchy repo package کے لیے public key `40DFB630FF42BCFFB047046CF0134EE680CAC571` ہے ([openpgp.org پر تصدیق کریں](https://keys.openpgp.org/search?q=pkgs%40omarchy.org))۔ `omarchy/omarchy-keyring` package میں بھی یہ موجود ہے اور اسے کسی بھی ممکنہ updates کو بغیر کسی رکاوٹ کے rollout کرنے کے لیے استعمال کیا جائے گا۔
 
-آپ کسی بھی ISO release کے لیے اس کے URL میں `.sig` شامل کرکے signature تلاش کر سکتے ہیں، جیسے `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` یا `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`۔
+آپ کسی بھی ISO release کے signature کو اس کے URL میں `.sig` شامل کر کے تلاش کر سکتے ہیں، جیسے `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` یا `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`۔

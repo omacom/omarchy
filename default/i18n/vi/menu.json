@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock tự động"
+  },
+  "setup.security.secure-boot": {
+    "label": "Khởi động an toàn"
   }
 }

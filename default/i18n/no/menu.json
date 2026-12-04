@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatisk Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sikker oppstart"
   }
 }

@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock אוטומטי"
+  },
+  "setup.security.secure-boot": {
+    "label": "אתחול מאובטח"
   }
 }

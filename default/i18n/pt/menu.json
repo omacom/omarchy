@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Dock automática"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arranque Seguro"
   }
 }

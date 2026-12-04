@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automatinis Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

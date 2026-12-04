@@ -1505,5 +1505,8 @@
   },
   "appearance.dock.background.auto": {
     "label": "自动 Dock"
+  },
+  "setup.security.secure-boot": {
+    "label": "安全启动"
   }
 }
