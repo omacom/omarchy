@@ -43,8 +43,8 @@ Secure Boot paneb sinu arvuti enne nende käivitamist kontrollima, et alglaadur 
 - Kui kasutad ka Windowsi koos BitLockeriga, [peata BitLocker](#windows-and-bitlocker) enne, kui sa oma UEFI seadetes midagi muudad.
 - Käivita `omarchy update` ja taaskäivita, kui see seda palub.
 - Lülita oma UEFI seadetes sisse **TPM 2.0** (sageli nimetatud Intel PTT või AMD fTPM) ja **IOMMU** (Intel VT-d või AMD-Vi).
-- Käivita `omarchy-boot-backend`. Kui see ütleb `limine`, lülitu esmalt systemd-bootile Omarchy menüüs valikuga _Update > Secure Bootloader_ (`Super + Space`) ja taaskäivita küsimisel kaks korda. Ümberlülitamine kustutab sinu vanemad momendipildid ja Windows võib käivitusmenüüst ära kukkuda (saad selle siiski käivitada oma arvuti enda käivitusmenüüst). Kui seda menüüelementi seal pole, pole Secure Boot sellel installil saadaval.
 - Sinu UEFI seaded peavad võimaldama sul Secure Booti võtmed kustutada. Mõni sülearvuti, näiteks paljud Razer Blade'id, seda ei võimalda ja ei saa Secure Booti veel kasutada.
+- Käivita `omarchy-boot-backend`. Kui see ütleb `limine`, kasuta allolevate sammude asemel Omarchy menüüs valikut _Setup > Security > Secure Boot_ (`Super + Space`). See viib sinu arvuti esmalt üle systemd-bootile, alglaadurile, mida Secure Boot vajab, mis nõuab kahte taaskäivitust ja mida ei saa tagasi võtta, ning juhendab sind seejärel Secure Booti sisselülitamisel. Üleviimine kustutab sinu vanemad momendipildid ja Windows võib käivitusmenüüst ära kukkuda, seega veendu enne alustamist, et sinu arvuti enda käivitusmenüü suudab Windowsi käivitada. Kui seda menüüelementi seal pole, pole Secure Boot sellel installil saadaval.
 - Talveunerežiim ei tööta, kui Secure Boot on sees, ja mõnda vanemat momendipilti ei saa taastada.
 
 ### Secure Booti sisselülitamine

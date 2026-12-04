@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Lódálaí Tosaithe Slán",
-    "description": "Aistrigh go systemd-boot le haghaidh Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },

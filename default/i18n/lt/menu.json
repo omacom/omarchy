@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Saugus įkroviklis",
-    "description": "Pereiti prie systemd-boot dėl Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },

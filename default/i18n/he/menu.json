@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "מטען אתחול מאובטח",
-    "description": "עברו ל-systemd-boot כדי לאפשר Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },

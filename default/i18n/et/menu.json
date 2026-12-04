@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Turvaline alglaadur",
-    "description": "Mine üle systemd-bootile Secure Booti jaoks"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },

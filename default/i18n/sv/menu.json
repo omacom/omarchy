@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Säker starthanterare",
-    "description": "Byt till systemd-boot för Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
