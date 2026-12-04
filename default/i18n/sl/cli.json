@@ -81,7 +81,7 @@
   "battery.toFull": "%1 do polne",
   "battlenet.removeProton": "Odstranim tudi izvajalna okolja GE-Proton, ki jih je prenesel umu?",
   "battlenet.removeUmu": "Odstranim tudi umu-launcher? Uporablja ga samo ta ukaz.",
-  "battlenet.wipePartial": "Izbriši delni prefix in začeti znova?",
+  "battlenet.wipePartial": "Izbriši delni prefix in začni znova?",
   "boot.notice.restoreFailed.body": "Nič se ni spremenilo: %1",
   "boot.notice.restoreFailed.title": "Obnovitev posnetka ni uspela",
   "boot.notice.restored.body": "Stari sistem je na voljo pod \"Before restore\"",
