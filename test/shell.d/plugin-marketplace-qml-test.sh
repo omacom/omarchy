@@ -17,4 +17,4 @@ scratch="$QML_FIXTURE_TMP/request"
 mkdir -p "$scratch"
 
 OMARCHY_QML_TEST_SCRATCH="$scratch" \
-  run_qml_fixture marketplace-request "plugin marketplace finishes an open request before serving another" Ui Commons
+  run_qml_fixture marketplace-request "plugin marketplace releases every request it can no longer serve" Ui Commons
