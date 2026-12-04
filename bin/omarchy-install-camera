@@ -7,6 +7,28 @@ set -euo pipefail
 # Snapdragon and Intel IPU7 MIPI cameras reach apps through PipeWire, and
 # Chromium keeps PipeWire camera capture off unless WebRtcPipeWireCamera is on.
 # Other machines keep Chromium's own V4L2 capture.
-if omarchy-hw-aarch64-qualcomm || grep -q "OVTI08F4" /sys/bus/acpi/devices/*/hid 2>/dev/null; then
+# Require ACPI present (0x1) and enabled (0x2) bits on OVTI08F4 so USB-camera
+# laptops with a disabled DSDT stub (status=0) are not misidentified as IPU7.
+ov08x40_present() {
+  local acpi_dir="${OMARCHY_ACPI_DEVICES_DIR:-/sys/bus/acpi/devices}"
+  local dev hid status
+
+  for dev in "$acpi_dir"/*; do
+    [[ -r $dev/hid ]] || continue
+    read -r hid <"$dev/hid" || continue
+    [[ $hid == "OVTI08F4" ]] || continue
+
+    if [[ -r $dev/status ]]; then
+      read -r status <"$dev/status" || continue
+      [[ $status =~ ^[0-9]+$ ]] && (( (status & 3) == 3 )) && return 0
+    else
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+if omarchy-hw-aarch64-qualcomm || ov08x40_present; then
   omarchy-chromium-add-feature WebRtcPipeWireCamera
 fi

@@ -1,6 +1,30 @@
 # Install MIPI camera support for Intel IPU7 hardware
 
-if grep -q "OVTI08F4" /sys/bus/acpi/devices/*/hid 2>/dev/null; then
+# Shared laptop DSDTs (e.g. ThinkPad X1 Carbon Gen 12 USB-camera SKUs) can
+# expose an OVTI08F4 ACPI entry with status=0 (_STA=0, not present/disabled).
+# Require the ACPI present (0x1) and enabled (0x2) bits when status exists;
+# per the ACPI spec, an absent status file implies present and enabled.
+_ipu7_ov08x40_present() {
+  local acpi_dir="${OMARCHY_ACPI_DEVICES_DIR:-/sys/bus/acpi/devices}"
+  local dev hid status
+
+  for dev in "$acpi_dir"/*; do
+    [[ -r $dev/hid ]] || continue
+    read -r hid <"$dev/hid" || continue
+    [[ $hid == "OVTI08F4" ]] || continue
+
+    if [[ -r $dev/status ]]; then
+      read -r status <"$dev/status" || continue
+      [[ $status =~ ^[0-9]+$ ]] && (( (status & 3) == 3 )) && return 0
+    else
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+if _ipu7_ov08x40_present; then
   _ipu7_sole_linux_omarchy() {
     local found=0 pkgbase
     omarchy-hw-x86 && omarchy-pkg-present linux-omarchy || return 1
