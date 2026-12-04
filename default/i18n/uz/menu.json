@@ -1508,6 +1508,6 @@
   },
   "system.tiny": {
     "label": "Tiny rejimiga qayta yuklash",
-    "description": "Faqat Hyprland va terminal — xotira kam bo‘lganda yoki tizimga qaytish uchun. Uyquda ekran qulflanmaydi. omarchy system reboot tiny off buyrug‘igacha"
+    "description": "Faqat Hyprland, kam xotira uchun yoki qayta kirish yo‘li. Uyquda hech narsa qulflanmaydi. omarchy system tiny off gacha"
   }
 }
