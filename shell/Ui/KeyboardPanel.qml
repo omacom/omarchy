@@ -60,6 +60,7 @@ PanelWindow {
   property bool scrollOverflow: false
   property Item scrollCursorItem: null
   function ensureItemVisible(item) {
+    if (!open) return
     scrollCursorItem = item
     contentViewport.revealItem(item)
   }
@@ -377,6 +378,7 @@ PanelWindow {
         if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
       })
     } else {
+      scrollCursorItem = null
       focusPrimeTimer.stop()
       focusPrimed = false
     }

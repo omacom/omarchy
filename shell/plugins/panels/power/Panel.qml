@@ -330,6 +330,7 @@ Panel {
         return
       }
 
+      cursorActive = false
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
@@ -337,7 +338,6 @@ Panel {
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
       focusRow = "profile"
-      cursorActive = false
     }
   }
 

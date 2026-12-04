@@ -431,10 +431,10 @@ Panel {
       // from another monitor, or one leaked by an instance that could not
       // finish its own stop — so this close settles it either way.
       if (adapter !== null && adapter.discovering) owesDiscoveryStop = true
+      cursorActive = false
       expandedDiscoveryGroups = ({})
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
-      cursorActive = false
     }
   }
 

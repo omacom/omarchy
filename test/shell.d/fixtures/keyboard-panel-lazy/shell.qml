@@ -181,12 +181,20 @@ ShellRoot {
       test.check(point.y >= 0 && point.y + password.height <= viewport.height,
         "outer-scroll panels can reveal a selected control while the key catcher retains focus")
 
+      // Scrolling away from the old cursor before closing must be respected.
+      viewport.contentY = 0
       lazy.open = false
       test.check(lazy.loadedContent === first, "closing keeps the content")
 
       lazy.open = true
       test.check(lazy.loadedContent === first && test.builds === 1, "reopening reuses the content")
+      viewport.revealFocusedItem()
+      test.check(viewport.contentY === 0, "reopening does not reveal the previous cursor")
       lazy.open = false
+
+      viewport.contentY = 0
+      lazy.ensureItemVisible(password)
+      test.check(viewport.contentY === 0, "a deferred reveal cannot scroll a closed panel")
 
       test.check(eager.loadedContent === null && eagerChild.parent !== null, "panels with direct children still build them eagerly")
 
