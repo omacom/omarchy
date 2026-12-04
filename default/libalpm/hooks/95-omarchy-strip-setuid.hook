@@ -12,4 +12,4 @@ Target = usr/bin/ksu
 [Action]
 Description = Removing setuid from mount.cifs and ksu...
 When = PostTransaction
-Exec = /bin/sh -c 'for f in /usr/bin/mount.cifs /usr/bin/ksu; do [ -e "$f" ] && chmod ug-s "$f"; done; true'
+Exec = /bin/sh -c 'status=0; for f in /usr/bin/mount.cifs /usr/bin/ksu; do [ ! -e "$f" ] || chmod ug-s "$f" || status=1; done; exit "$status"'
