@@ -454,6 +454,17 @@ run_writer '
 ' || fail "the splash initrd is packed again"
 [[ $(bsdtar -xOf "$sboot_initrd" .extra/global_credentials/omarchy-splash.cred) == *"accent=#445566"* ]] ||
   fail "the splash initrd follows the credential" "$(bsdtar -tvf "$sboot_initrd" 2>&1)"
+
+# A theme change can land while omarchy-boot-sync packs the first archive, when
+# its writer finds none to pack again: the run that was packing picks it up.
+rm "$sboot_initrd"
+mkdir "$test_tmp/theme-change"
+printf '#!/bin/bash\n[[ $1 != .omarchy-splash.cpio.* ]] || echo "accent=#778899" >omarchy-splash.cred\n' >"$test_tmp/theme-change/sync"
+chmod +x "$test_tmp/theme-change/sync"
+PATH="$test_tmp/theme-change:$PATH" "$ROOT/bin/omarchy-boot-splash-initrd" "$test_tmp/esp-sboot" ||
+  fail "the splash initrd is packed while the theme changes"
+[[ $(bsdtar -xOf "$sboot_initrd" .extra/global_credentials/omarchy-splash.cred) == "accent=#778899" ]] ||
+  fail "the splash initrd holds a theme change that landed while it was packed" "$(bsdtar -tvf "$sboot_initrd" 2>&1)"
 rm "$sboot_initrd"
 
 : >"$test_tmp/write-count.log"

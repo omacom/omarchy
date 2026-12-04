@@ -43,13 +43,36 @@ pack() {
   } | bsdtar --format=newc -b 1 -cf - @-
 }
 
+packed=$(mktemp)
+staged=""
+trap 'rm -f "$packed" "$staged"' EXIT
+
 # Through a file beside it, as the credential is written: an entry names this
-# archive, so it must never be missing or half written.
-if [[ ! -f $INITRD ]] || ! cmp -s <(pack) "$INITRD"; then
+# archive, so it must never be missing or half written. Room is checked first
+# and the staged file is read back before it replaces the one in use.
+#
+# Repeated until the archive holds the credential as it is now: a theme change
+# can land while this is being written, and its writer leaves the packing to
+# this run for as long as there is no archive.
+while true; do
+  pack >"$packed"
+  if cmp -s "$packed" "$INITRD"; then
+    break
+  fi
+  free=$(df --output=avail -B1 . | tail -1 | tr -d " ")
+  need=$(stat -c %s "$packed")
+  if (( free <= need )); then
+    echo "omarchy-boot-splash-initrd: $1 has $free bytes free, $need needed for $INITRD" >&2
+    exit 1
+  fi
   staged=$(mktemp ".$INITRD.XXXXXXXX")
-  trap 'rm -f "$staged"' EXIT
-  pack >"$staged"
+  cat "$packed" >"$staged"
   sync "$staged"
+  if ! cmp -s "$packed" "$staged"; then
+    echo "omarchy-boot-splash-initrd: $INITRD does not read back from $1 as written" >&2
+    exit 1
+  fi
   mv -fT -- "$staged" "$INITRD"
+  staged=""
   sync .
-fi
+done
