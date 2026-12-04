@@ -14,10 +14,11 @@ hook=$(readlink -f "$0")
 unit="omarchy-lpmd-wake-boost-end"
 
 restore_lpmd() {
-  if [[ $(powerprofilesctl get 2>/dev/null || true) == "performance" ]]; then
-    return 0
-  fi
-  timeout 2 "$ctl" AUTO >/dev/null 2>&1 || true
+  case $(timeout 2 powerprofilesctl get 2>/dev/null || true) in
+    balanced | power-saver)
+      timeout 2 "$ctl" AUTO >/dev/null 2>&1 || true
+      ;;
+  esac
 }
 
 case ${1:-} in
@@ -30,6 +31,7 @@ case ${1:-} in
     timeout 2 "$ctl" OFF >/dev/null 2>&1 || true
     if ! systemd-run --quiet --no-block --collect --unit="$unit" --on-active=25 \
       --timer-property=AccuracySec=1s \
+      --property=Type=oneshot \
       --property=TimeoutStartSec=5s \
       "$hook" restore >/dev/null 2>&1; then
       restore_lpmd

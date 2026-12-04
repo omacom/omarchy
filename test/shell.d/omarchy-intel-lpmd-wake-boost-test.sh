@@ -30,7 +30,7 @@ chmod +x "$mock_bin/systemctl"
 
 cat >"$mock_bin/powerprofilesctl" <<SH
 #!/bin/bash
-echo "\${POWER_PROFILE:-balanced}"
+echo "\${POWER_PROFILE-balanced}"
 SH
 chmod +x "$mock_bin/powerprofilesctl"
 
@@ -49,7 +49,7 @@ run_hook() {
   PATH="$mock_bin:$PATH" \
     OMARCHY_LPMD_CONTROL="$1" \
     LPMD_ACTIVE="$2" \
-    POWER_PROFILE="${3:-balanced}" \
+    POWER_PROFILE="${3-balanced}" \
     FAIL_SYSTEMD_RUN="${4:-0}" \
     "$hook" "$5" suspend
 }
@@ -69,12 +69,16 @@ grep -qx 'systemctl stop omarchy-lpmd-wake-boost-end.timer omarchy-lpmd-wake-boo
 grep -qx 'ctl OFF' "$calls" || fail "pre switches intel_lpmd OFF"
 pass "omarchy-intel-lpmd-wake-boost pre stops stale units and switches OFF"
 
-# Restore hands control back to AUTO in balanced/power-saver, but keeps Performance off.
+# Restore hands control back to AUTO only in balanced/power-saver, never in Performance or on unknown profile.
 run_hook "$mock_bin/intel_lpmd_control" 1 balanced 0 restore
 grep -qx 'ctl AUTO' "$calls" || fail "restore sets AUTO in balanced profile"
+run_hook "$mock_bin/intel_lpmd_control" 1 power-saver 0 restore
+grep -qx 'ctl AUTO' "$calls" || fail "restore sets AUTO in power-saver profile"
 run_hook "$mock_bin/intel_lpmd_control" 1 performance 0 restore
 ! grep -q '^ctl AUTO$' "$calls" || fail "restore must not force AUTO in performance profile"
-pass "omarchy-intel-lpmd-wake-boost restore respects the Performance profile"
+run_hook "$mock_bin/intel_lpmd_control" 1 "" 0 restore
+! grep -q '^ctl AUTO$' "$calls" || fail "restore must not force AUTO when powerprofilesctl returns nothing"
+pass "omarchy-intel-lpmd-wake-boost restore respects active power profile"
 
 # If systemd-run fails on post, the hook restores immediately instead of stranding LPMD off.
 run_hook "$mock_bin/intel_lpmd_control" 1 balanced 1 post
