@@ -123,6 +123,11 @@ hl = setmetatable({
 })
 
 require("default.hypr.omarchy")
+assert(type(o.dictation_keys) == "table", "dictation registry is always available")
+if _G.omarchy_default_bindings == false then
+  assert(next(o.dictation_keys) == nil, "disabled defaults clear previous dictation ownership")
+  print("DICTATION_REGISTRY_CLEARED")
+end
 LUA
 }
 
@@ -174,9 +179,9 @@ pass "the region picks its web app hotkeys file"
 
 no_bindings_home="$tmpdir/no-bindings-home"
 mkdir -p "$no_bindings_home"
-no_bindings_output=$(run_omarchy_bindings "$no_bindings_home" 'omarchy_default_bindings = false') ||
-  fail "default binding variable disables all Omarchy bindings"
-[[ -z $no_bindings_output ]] || fail "default binding variable disables all Omarchy bindings" "$no_bindings_output"
+no_bindings_output=$(run_omarchy_bindings "$no_bindings_home" 'o = { dictation_keys = { ["ALT + Alt_R"] = true } }; omarchy_default_bindings = false') ||
+  fail "disabled defaults clear previous dictation ownership"
+[[ $no_bindings_output == "DICTATION_REGISTRY_CLEARED" ]] || fail "default binding variable disables all Omarchy bindings and clears dictation ownership" "$no_bindings_output"
 pass "default binding variable disables all Omarchy bindings"
 
 dictation_home="$tmpdir/dictation-home"
@@ -201,6 +206,18 @@ for binding in \
   $'ALT + Alt_R\tStop dictation (push-to-talk)'; do
   grep -Fq "$binding" <<<"$dictation_output" || fail "dictation bindings load for any selected backend" "$binding"
 done
+printf '#!/bin/bash\nexit 0\n' > "$missing_bin/omarchy-dictation-future-backend"
+chmod +x "$missing_bin/omarchy-dictation-future-backend"
+mkdir -p "$dictation_home/.config/future-backend"
+cat > "$dictation_home/.config/future-backend/shortcuts.lua" <<'LUA'
+assert(o.dictation_keys["ALT + SPACE"] == true, "backend shortcuts see ALT + SPACE in o.dictation_keys")
+assert(o.dictation_keys["ALT + Alt_R"] == true, "backend shortcuts see ALT + Alt_R in o.dictation_keys")
+print("BACKEND_SAW_DICTATION_KEYS")
+LUA
+backend_handoff_output=$(PATH="$missing_bin" run_omarchy_bindings "$dictation_home")
+grep -Fqx "BACKEND_SAW_DICTATION_KEYS" <<<"$backend_handoff_output" ||
+  fail "backend shortcuts see Omarchy's registered dictation chords"
+rm -rf "$dictation_home/.config/future-backend" "$missing_bin/omarchy-dictation-future-backend"
 pass "dictation bindings require an installed selection without hardcoding backends"
 
 # Lazydocker is optional on new installs, while existing installs keep the hotkey.

@@ -306,6 +306,7 @@ o = {
 }
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "unconfigured dictation leaves application keys available")
+assert(next(o.dictation_keys) == nil, "unconfigured dictation advertises no owned chords")
 set_selected("some-backend")
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 local function binds(keys, command)
@@ -317,10 +318,20 @@ assert(#bindings == 3, "any installed backend receives Alt + Space and Right Alt
 assert(binds("ALT + SPACE", "omarchy-dictation toggle"), "Alt + Space toggles dictation")
 assert(binds("ALT + Alt_R", "omarchy-dictation start") and binds("ALT + Alt_R", "omarchy-dictation stop"),
   "Right Alt starts dictation on press and stops it on release")
+local chords = 0
+for _, owned in pairs(o.dictation_keys) do
+  assert(owned == true)
+  chords = chords + 1
+end
+assert(chords == 2, "press and release share one registry entry")
+for _, binding in ipairs(bindings) do
+  assert(o.dictation_keys[binding[1]], "every installed dictation chord is registered")
+end
 assert(o.dictation_installed(), "personal dictation keys see the installed backend")
 bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "a selected backend that is not installed leaves application keys available")
+assert(next(o.dictation_keys) == nil, "reloading without an installed backend clears the registry")
 assert(not o.dictation_installed(), "personal dictation keys release their keys once the backend is gone")
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
@@ -335,16 +346,22 @@ push_to_talk() {
   lua - <<'LUA'
 local root = os.getenv("ROOT")
 package.path = root .. "/?.lua;" .. package.path
+local bound_keys = {}
 o = {
   tiny = function() return false end,
   cmd_missing = function() return false end,
   bind = function() end,
   bind_hold = function(keys, _, _, _, _, options)
+    table.insert(bound_keys, keys)
     local alone = options.long_press and options.non_consuming
     print(keys .. (alone and " hold" or ""))
   end,
 }
 dofile(root .. "/default/hypr/bindings/dictation.lua")
+assert(o.dictation_keys["ALT + SPACE"] == true, "Alt + Space is listed in o.dictation_keys")
+for _, keys in ipairs(bound_keys) do
+  assert(o.dictation_keys[keys] == true, "push-to-talk chord is listed in o.dictation_keys: " .. keys)
+end
 LUA
 }
 [[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
