@@ -20,17 +20,17 @@ Note that Steam can take 10-20 seconds to start up, and it's not going to provid
 
 ## Epic Games
 
-Install the [Epic Games Launcher](https://launcher.epicgames.com/) from _Install > Gaming > Epic Games_ in the Omarchy menu (`Super + Space`), or run `omarchy install gaming epic`. The native Linux launcher is in preview and sets up Proton automatically the first time a Windows game needs it. Fortnite's Linux beta works on supported x86_64 systems running Omarchy 4.6 or later with [Secure Boot](48-security.md#secure-boot) enabled.
+Install the [Epic Games Launcher](https://launcher.epicgames.com/) by selecting _Install > Gaming > Epic Games_ from the Omarchy menu (`Super + Space`). It sets up Proton by itself the first time a Windows game needs it.
 
 ### Fortnite
 
-To install and play Fortnite on Omarchy:
+Fortnite runs on Omarchy in Epic's Linux beta, on x86_64 PCs with Secure Boot turned on:
 
-1. Enable [Secure Boot](48-security.md#secure-boot) and confirm that `sudo omarchy boot secure status` passes all 14 checks.
-2. Install the Epic Games Launcher from _Install > Gaming > Epic Games_ (or run `omarchy install gaming epic`), sign in, and install Fortnite.
-3. Launch Fortnite and follow any Easy Anti-Cheat setup prompts. Easy Anti-Cheat Linux v2 uses a system service that runs only while Fortnite is open and installs no kernel module.
+1. Turn on [Secure Boot](48-security.md#secure-boot).
+2. Install the Epic Games Launcher, sign in, and install Fortnite.
+3. Start Fortnite and follow any Easy Anti-Cheat prompts.
 
-The Linux beta does not support tournaments. See [Epic's Linux beta FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
+Tournaments aren't available in the Linux beta yet. See [Epic's Linux beta FAQ](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
 
 ## RetroArch
 
@@ -52,7 +52,7 @@ You can also give a favorite game its own entry in the app launcher with _Instal
 
 Install the Xbox Cloud Gaming web app by selecting _Install > Gaming > Xbox Cloud Gaming_ from the Omarchy menu (`Super + Space`). It's "just" a web app for the service, but it's quick to start and runs great at 1080p.
 
-You can stream Fortnite with a free Microsoft account in supported regions, or stream titles from the cloud catalog with an eligible Game Pass subscription.
+Fortnite streams for free with a Microsoft account, and Game Pass opens up the rest of the cloud catalog.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
@@ -72,17 +72,17 @@ Like Steam, note that it can take a while after logging in or starting up for th
 
 ## Xbox Controllers
 
-Xbox controllers work out of the box. Plug one in with a USB cable, or pair a wireless one in Bluetooth settings (`Super + Ctrl + B`), and games will pick it up. The Bluetooth driver comes prebuilt and signed for the `linux-omarchy` kernel (`linux-omarchy-xpadneo`), so it keeps working with [Secure Boot](48-security.md#secure-boot) on.
+Xbox controllers just work. Plug one in with a USB cable, or pair it over Bluetooth (`Super + Ctrl + B`).
 
-If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`) if it's available, then forget the controller and pair it again. That turns on the Bluetooth setting these controllers need to keep their pairing. It restarts Bluetooth, so connected devices drop for a moment, and other Bluetooth LE devices may need pairing again.
+If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ from the Omarchy menu (`Super + Space`) if it's there, then forget the controller and pair it again. Other Bluetooth devices may need pairing again too.
 
-If you run another kernel instead of or beside `linux-omarchy`, or hold `linux-omarchy` back with `IgnorePkg`, _Install > Gaming > Xbox Controllers_ sets up the Bluetooth driver with DKMS instead, which Secure Boot can't load. Once `linux-omarchy` is your only kernel and nothing holds it back, run `omarchy install gaming xbox-controllers` to switch to the signed driver.
+On a kernel other than Omarchy's own, _Install > Gaming > Xbox Controllers_ adds Bluetooth support, but it won't work with Secure Boot on.
 
 ## Moonlight (Game streaming from a PC)
 
 Install the [Moonlight client](https://github.com/moonlight-stream/moonlight-qt) by selecting _Install > Gaming > Moonlight_ from the Omarchy menu (`Super + Space`), and you can stream games from a Windows PC running [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-If both your Omarchy machine and the remote gaming PC use wired Ethernet, the stream feels local. Set native resolution, 120Hz refresh, and maximum bitrate to play Windows-only anti-cheat games such as Valorant or Call of Duty from your Omarchy desktop.
+If both machines are wired, the stream feels local. Set native resolution, 120Hz, and maximum bitrate, and you can play Windows-only games like Valorant or Call of Duty from your Omarchy desktop.
 
 You can also turn an Omarchy machine into the host by running `omarchy install service sunshine`, which installs Sunshine and opens the Moonlight streaming ports for your LAN and Tailscale.
 

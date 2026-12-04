@@ -10,7 +10,7 @@ To install alongside Windows, type `disk management` in the start menu and selec
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-If the Windows volume is encrypted, follow the [BitLocker instructions](#bitlocker) first. Then right-click the partition and choose **Shrink Volume**.
+If Windows uses BitLocker, [turn it off](#bitlocker) first. Then right-click the partition and choose **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -33,20 +33,18 @@ Confirm that everything looks good and wait for the install to finish like norma
 
 ## Choosing your OS at boot
 
-Run `omarchy-boot-backend` to see which bootloader your install uses:
+Run `omarchy-boot-backend` to see which boot menu you have:
 
-- **`systemd-boot`:** Detects Windows automatically when sharing Windows' EFI System Partition. Hold `Space` during boot if the menu doesn't appear, then select Windows or Omarchy with the arrow keys and press Enter. If Windows is on a separate EFI System Partition and does not appear, choose Windows Boot Manager from your firmware's boot menu.
-- **`limine`:** Used on BIOS installs and on free-space installs where the installer keeps Limine. Run `limine-scan` and follow the prompts to add Windows or other operating systems to the Limine menu. Press any key as soon as Limine starts to open the boot menu.
-
-If the command prints `none`, Omarchy hasn't detected either loader. Use the firmware's boot menu to choose your operating system.
+- **`systemd-boot`:** Windows shows up in the menu by itself. If the menu doesn't appear, hold `Space` while the computer starts. If Windows isn't listed, pick Windows Boot Manager from your computer's own boot menu instead.
+- **`limine`:** Run `limine-scan` to add Windows to the menu. Press any key as soon as Limine starts to open the menu.
 
 ## BitLocker
 
-The free-space installer stops if any volume on the selected disk still uses BitLocker. In Windows, turn off BitLocker for each encrypted volume on that disk in **Control Panel > BitLocker Drive Encryption**, or turn off **Settings > Privacy & security > Device encryption** if you use Device Encryption. Wait for decryption to finish before shrinking the Windows volume or running the installer. Suspending BitLocker leaves the volumes encrypted.
+The installer stops if the disk still uses BitLocker. In Windows, turn off BitLocker for every drive on that disk in **Control Panel > BitLocker Drive Encryption**, or turn off **Settings > Privacy & security > Device encryption**. Wait until it's done decrypting before you shrink the volume. Suspending BitLocker isn't enough.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-If you re-enable BitLocker later and plan to enable Secure Boot in Omarchy, follow the BitLocker suspension and resealing steps in the [Secure Boot](48-security.md#secure-boot) guide before changing firmware keys.
+If you turn BitLocker back on later, read [Secure Boot](48-security.md#secure-boot) before turning that on too.
 
 ## Reinstalling Windows
 
