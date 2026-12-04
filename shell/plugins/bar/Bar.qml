@@ -118,8 +118,45 @@ Item {
   // moves.
   readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
 
-  // Alpha is mixed too, so translucent theme text stays translucent.
-  property color barForeground: useTransparentForeground ? Util.mix(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  // Pills (bar.pills) give widgets their own background, so the bar
+  // background can be switched off and the widgets still sit on something.
+  // shell.json wins; unset, a theme's [bar] pills sets the default.
+  property string pillSetting: ""
+  // The mode the bar menu's pills toggle turns back on.
+  property string lastPillMode: "section"
+  onPillModeChanged: if (pillMode !== "off") lastPillMode = pillMode
+  readonly property string pillMode: BarModel.pillMode(pillSetting !== "" ? pillSetting : Commons.Color.pick("bar.pills", ""))
+  readonly property bool pillsOn: pillMode !== "off"
+  // Widget text is picked against the pill. An opaque pill, or one over the
+  // drawn bar, is decided here; one the wallpaper shows through goes to the
+  // sampler with --blend. A theme's bar.pill-text always wins.
+  readonly property bool pillTextFixed: Commons.Color.pick("bar.pill-text", "") !== ""
+  readonly property bool pillTextSampled: pillsOn && !pillTextFixed && requestedTransparent && Commons.Color.bar.pill.a < 1
+  // On the opaque bar a pill in the bar's own colour would not show, so it is
+  // raised instead: the bar text at a low alpha over the bar, which reads in
+  // dark and light themes alike. With the background off the pill is the bar
+  // colour. On a glassy bar the pills take the glass and the strip is not
+  // drawn: the pill colour at the glassy bar's opacity, which keeps
+  // Hyprland's blur (ignore_alpha) behind the pills alone. Their text is the
+  // theme's, as on the glassy bar. A theme's bar.pill is used in every case.
+  readonly property real pillRaise: 0.1
+  readonly property bool glassPills: pillsOn && glassy && !transparent
+  readonly property bool pillRaised: !transparent && !glassPills && Commons.Color.pick("bar.pill", "") === ""
+  readonly property color pillFill: glassPills ? glassTint(Commons.Color.bar.pill) : pillRaised ? Util.alpha(themeForeground, pillRaise) : Commons.Color.bar.pill
+  readonly property color pillForeground: !pillsOn ? themeForeground : pillTextFixed ? Commons.Color.bar.pillText : glassPills ? themeForeground : BarModel.pickTextColor(
+    colorHex(Commons.Color.bar.pillText),
+    colorHex(themeContrastForeground),
+    pillRaised
+      ? BarModel.blendHex(colorHex(themeForeground), pillRaise, colorHex(background))
+      : BarModel.blendHex(colorHex(Commons.Color.bar.pill), Commons.Color.bar.pill.a, colorHex(background)))
+  // Sampled text heads for the text the filled bar would get: the pill's
+  // with pills on. Alpha is mixed too, so translucent theme text stays
+  // translucent.
+  property color barForeground: pillsOn && !(pillTextSampled && useTransparentForeground)
+    ? pillForeground
+    : (useTransparentForeground ? Util.mix(transparentForeground, pillsOn ? pillForeground : themeForeground, consoleBlend) : themeForeground)
+  // Gap between a pill and the bar's edges and ends.
+  readonly property int pillInset: Style.bar.pillInset
   property bool foregroundAnimationWanted: true
   readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
@@ -284,6 +321,9 @@ Item {
     api.barHidden = Qt.binding(function() { return root.barHidden })
     api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
     api.barSize = Qt.binding(function() { return root.barSize })
+    // A copy per widget, so a widget cannot change the bar's own margins.
+    api.barMargins = Qt.binding(function() { return Object.assign({}, root.barMargins) })
+    api.pillsOn = Qt.binding(function() { return root.pillsOn })
     api.transparent = Qt.binding(function() { return root.transparent })
     api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
     api.traySectionDragActive = Qt.binding(function() { return root.traySectionDragActive })
@@ -755,6 +795,25 @@ Item {
 
   readonly property bool vertical: position === "left" || position === "right"
   readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
+  // A detached bar floats barMargins away from every screen edge it touches
+  // and rounds its corners by radiusFor(). Every side is 0 by default, which
+  // anchors the bar flush against its edge with square corners. The keys are
+  // the position names, so barMargins[position] is the anchored edge's gap.
+  //
+  // bar.floating in shell.json switches the gap on or off; unset, the theme's
+  // margin decides. Without a theme margin a floating bar keeps Hyprland's
+  // gaps_out, and an unset radius follows Hyprland's rounding.
+  property var floatingSetting: undefined
+  readonly property bool floating: BarModel.barFloating(floatingSetting, Style.bar.margins, position)
+  readonly property var barMargins: floating ? BarModel.barMargins(true, Style.bar.margins, Style.gapsOutEdges, position) : BarModel.NO_MARGINS
+  readonly property bool floatInGap: BarModel.floatsInGap(floating, Style.bar.margins, position)
+  // The margin off the screen edge the bar hangs from.
+  readonly property int edgeMargin: barMargins[position] || 0
+  // The corner radius of a bar `thickness` thick. Each surface passes its own:
+  // one floored at a display cutout is taller than barSize and rounds further.
+  function radiusFor(thickness) {
+    return BarModel.barRadius(floating, Style.barOverrides["radius"] !== undefined ? Style.bar.radius : undefined, Style.cornerRadius, thickness)
+  }
 
   // Display cutouts (a camera notch) the platform's own package describes in
   // the fixed platform root, which no environment variable moves. Most machines
@@ -798,13 +857,23 @@ Item {
     }) : null
   }
 
+  // How far a panel's camera cutout reaches into the top bar on a screen. A
+  // theme margin sits the bar that far below the edge, so the cutout reaches
+  // that much less into it, and not at all once the margin clears it. A bar
+  // floating in the gap reserves only what a flush bar reserves, so it keeps
+  // the flush floor, or floating it would move the windows.
+  function notchReachFor(screen) {
+    if (root.vertical || !screen) return 0
+    return BarModel.notchReach(BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight), root.floatInGap ? 0 : root.barMargins.top)
+  }
+
   // How thick the bar is on a screen. A top bar shorter than a panel's camera
   // cutout leaves a sliver of every window peeking out beside the camera, so
   // the cutout is this panel's minimum sensible top-bar height. An
   // intentionally taller bar still wins.
   function thicknessFor(screen) {
     if (root.vertical || !screen) return root.barSize
-    return Math.max(root.barSize, BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight))
+    return Math.max(root.barSize, root.notchReachFor(screen))
   }
 
   // Each screen's bar thickness, by screen name: barSize, or more where a notch
@@ -835,6 +904,8 @@ Item {
     var config = Util.isPlainObject(barConfig) ? barConfig : fallbackBarConfig
 
     position = normalizePosition(config.position)
+    floatingSetting = typeof config.floating === "boolean" ? config.floating : undefined
+    pillSetting = typeof config.pills === "string" ? config.pills : ""
     // opaque, glassy or none; a config from before background says
     // transparent instead.
     var look = config.background || (config.transparent === false ? "opaque" : "none")
@@ -1046,7 +1117,12 @@ Item {
     return source ? Util.fileUrl(source) : ""
   }
 
-  Component.onCompleted: applyBarConfig()
+  Component.onCompleted: {
+    // pillMode reports no change for the value it starts with, so a theme's
+    // default mode is taken here.
+    if (pillMode !== "off") lastPillMode = pillMode
+    applyBarConfig()
+  }
 
   function run(command) {
     if (!command) return
@@ -1058,6 +1134,64 @@ Item {
   // omarchy-bar, which keeps Hyprland's blur behind a glassy bar in step.
   function cycleBackground() {
     Util.execDetached("omarchy-bar background cycle")
+  }
+
+  // The bar background as the right-click card names it.
+  readonly property string backgroundLook: requestedTransparent ? "none" : (glassy ? "glassy" : "opaque")
+
+  // Bar options behind the right-click menu on empty bar space.
+  function setBarOption(key, value) {
+    if (root.shell && typeof root.shell.mutateShellConfig === "function") {
+      root.shell.mutateShellConfig(function(config) {
+        if (!Util.isPlainObject(config.bar)) config.bar = {}
+        config.bar[key] = value
+      })
+    }
+  }
+
+  function togglePills() {
+    setBarOption("pills", pillsOn ? "off" : lastPillMode)
+  }
+
+  function toggleFloating() {
+    setBarOption("floating", !floating)
+  }
+
+  // Whether a scene point in a slot falls in the pill gap at a run's end:
+  // empty bar space between two pills, not part of either.
+  function inPillGap(slot, scenePoint) {
+    var local = slot.mapFromItem(null, scenePoint.x, scenePoint.y)
+    var along = root.vertical ? local.y : local.x
+    var length = root.vertical ? slot.height : slot.width
+    return (BarModel.pillStartsRound(slot.pillRole) && along < slot.pillGapLead)
+      || (BarModel.pillEndsRound(slot.pillRole) && along >= length - slot.pillGapTrail)
+  }
+
+  // The drawn widget slot under a scene point on one bar surface, if any.
+  // A slot in the tray's drawer counts only where the drawer shows it: while
+  // the drawer is closed its slots sit clipped past the tray.
+  function moduleSlotAtScene(scenePoint, window) {
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (!BarModel.isDrawnSlot(slot) || !sameWindow(slotWindow(slot), window)) continue
+      if (slot.region === "tray" && !traySectionShowsScene(scenePoint, window)) continue
+      var local = slot.mapFromItem(null, scenePoint.x, scenePoint.y)
+      if (local.x >= 0 && local.y >= 0 && local.x < slot.width && local.y < slot.height) return slot
+    }
+    return null
+  }
+
+  // Whether the tray's drawer shows a scene point on one bar surface.
+  function traySectionShowsScene(scenePoint, window) {
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var host = moduleSlots[i]
+      if (!host.hostsTraySection || !sameWindow(slotWindow(host), window)) continue
+      var shown = host.traySectionNow()
+      if (!shown) return false
+      var local = host.widgetRoom.mapFromItem(null, scenePoint.x, scenePoint.y)
+      return local.x >= shown.x && local.y >= shown.y && local.x < shown.x + shown.width && local.y < shown.y + shown.height
+    }
+    return false
   }
 
   function moduleDropAtScene(scenePoint, sourceSlot) {
@@ -1256,7 +1390,7 @@ Item {
     var sourceWindow = slotWindow(sourceSlot) || barDragWindow
     for (var i = 0; i < dragSpacers.length; i++) {
       var spacer = dragSpacers[i]
-      if (spacer && spacer.region === room.region && spacer.place === room.index && sameWindow(spacer.window, sourceWindow)) return spacer
+      if (spacer && spacer.region === room.region && spacer.place === room.index && sameWindow(spacer.window, sourceWindow)) return spacer.widgetRoom
     }
     return null
   }
@@ -1368,15 +1502,9 @@ Item {
   function moduleRemoveDistance(screenPoint) {
     var screen = barDragScreen
     if (!screen) return 0
-    var thickness = thicknessFor(screen)
-    var x = screenPoint.x
-    var y = screenPoint.y
-    if (vertical) {
-      if (position === "right") x -= Math.max(0, screen.width - thickness)
-      return BarModel.dragDistanceOutside({ x: x, y: y }, thickness, screen.height)
-    }
-    if (position === "bottom") y -= Math.max(0, screen.height - thickness)
-    return BarModel.dragDistanceOutside({ x: x, y: y }, screen.width, thickness)
+    // A floating strip sits inside its margins (BarModel.stripRect).
+    var strip = BarModel.stripRect(position, barMargins, thicknessFor(screen), screen.width, screen.height)
+    return BarModel.dragDistanceOutside({ x: screenPoint.x - strip.x, y: screenPoint.y - strip.y }, strip.width, strip.height)
   }
 
   // Arming closes the dragged widget's room, and disarming opens it again
@@ -1481,6 +1609,11 @@ Item {
     return true
   }
 
+  // A colour at the glassy bar's opacity, as glassBackground.
+  function glassTint(colorValue) {
+    return Qt.rgba(colorValue.r, colorValue.g, colorValue.b, Math.min(colorValue.a, 0.35))
+  }
+
   function colorHex(colorValue) {
     var c = colorValue
     if (typeof c === "string") c = Qt.color(c)
@@ -1539,7 +1672,12 @@ Item {
   // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
   property int wallpaperSerial: 0
   function sampleKey() {
-    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, sampleInset(), pillBlendArgs.join(" "), wallpaperSerial].join(" ")
+  }
+  // The strip a detached bar covers, inset from the screen edges by its
+  // margins: what --inset crops the sample to.
+  function sampleInset() {
+    return [barMargins.top, barMargins.right, barMargins.bottom, barMargins.left].join(" ")
   }
   // The key and widget stretches last asked with, and the answer once in.
   property string sampledKey: ""
@@ -1578,10 +1716,13 @@ Item {
       if (!win || win.surfaceVertical !== vertical) continue
       if (!screen) screen = win.screen
       else if (!sameScreen(win.screen, screen)) continue
-      var length = vertical ? win.height : win.width
+      // Fractions of the strip the sample is cropped to (sampleInset), which
+      // a floating bar's margins shorten at both ends.
+      var lead = vertical ? barMargins.top : barMargins.left
+      var length = (vertical ? win.height : win.width) - lead - (vertical ? barMargins.bottom : barMargins.right)
       if (length <= 0) continue
       var point = slot.mapToItem(null, 0, 0)
-      var start = (vertical ? point.y : point.x) / length
+      var start = ((vertical ? point.y : point.x) - lead) / length
       var end = start + (vertical ? slot.height : slot.width) / length
       if (end <= start || end <= 0 || start >= 1) continue
       spans.push([Math.max(0, start), Math.min(1, end)])
@@ -1638,14 +1779,24 @@ Item {
       String(root.barSize),
       colorHex(root.themeForeground),
       colorHex(root.themeContrastForeground),
+      // A detached bar no longer covers the strip at the screen edge, so the
+      // sample has to move in with it or the contrast is picked against pixels
+      // the bar does not sit on.
+      "--inset",
+      root.sampleInset(),
       "--spans",
       sampledSpans
-    ]
+    ].concat(root.pillBlendArgs)
     transparentForegroundProc.running = true
   }
 
+  readonly property var pillBlendArgs: pillTextSampled ? ["--blend", colorHex(Commons.Color.bar.pill), String(Commons.Color.bar.pill.a)] : []
+
+  onPillBlendArgsChanged: scheduleTransparentForegroundRefresh()
+
   onRequestedTransparentChanged: scheduleTransparentForegroundRefresh()
   onPositionChanged: scheduleTransparentForegroundRefresh()
+  onBarMarginsChanged: scheduleTransparentForegroundRefresh()
   onThemeForegroundChanged: scheduleTransparentForegroundRefresh()
   onThemeContrastForegroundChanged: scheduleTransparentForegroundRefresh()
 
@@ -1900,10 +2051,13 @@ Item {
   // on the bar's one color fade. It is tinted with the bar's fill color. A
   // background switch's cover sits above the mist windows and draws the mist
   // itself from these (BackgroundIntro).
-  property real mistLevel: barMist && !barHidden ? 1 : 0
+  // Opaque pills already give every widget a background of its own.
+  property real mistLevel: barMist && !barHidden && !(pillsOn && Commons.Color.bar.pill.a >= 1) ? 1 : 0
   Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  // A floating bar's strip sits its margin off the edge; the mist reaches
+  // that much further so it still fades out past the strip.
   function mistDepthFor(screen) {
-    return Math.round(thicknessFor(screen) * 1.5)
+    return Math.round(thicknessFor(screen) * 1.5) + edgeMargin
   }
 
   component BarMistPanel: PanelWindow {
@@ -1959,7 +2113,10 @@ Item {
     // An explicit zone instead of Auto, so it moves with the surface's
     // thickness in the same commit (settle below).
     exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
-    exclusiveZone: surfaceThickness
+    // The surface reaches from the screen edge to the strip's inner face. A
+    // bar floating in the gap reserves only what a flush bar does, so the
+    // windows stay put; a theme margin is reserved too (reservedMargin).
+    exclusiveZone: surfaceThickness - (root.floatInGap ? root.edgeMargin : 0)
 
     // sameWindow, not identity: the drag records the QsWindow interface of
     // the slot's window, which is not this PanelWindow object itself.
@@ -1986,7 +2143,9 @@ Item {
 
     readonly property var panelMode: root.panelModeFor(screen)
 
-    readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
+    // Only while the cutout still reaches into the bar: a top margin that
+    // clears it leaves the center section in the middle.
+    readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode) && root.notchReachFor(screen) > 0
 
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
@@ -2000,6 +2159,9 @@ Item {
 
     // The same thickness the bar publishes for its screen (screenBarSizes).
     readonly property int thickness: root.thicknessFor(screen)
+    // How deep the surface is: the strip, and a floating bar's margin off the
+    // screen edge it hangs from.
+    readonly property int depth: thickness + root.edgeMargin
 
     // The surface is the strip and nothing more: a drag that strays off it
     // keeps the pointer because the compositor holds a pressed surface's
@@ -2016,7 +2178,7 @@ Item {
     // Until its first frame is up the surface follows the bar directly, so a
     // bar that waits for its notch floor maps at it.
     property string surfaceEdge: root.position
-    property int surfaceThickness: thickness
+    property int surfaceThickness: depth
     readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
     implicitWidth: surfaceVertical ? surfaceThickness : 0
     implicitHeight: surfaceVertical ? 0 : surfaceThickness
@@ -2028,11 +2190,11 @@ Item {
     property int settleFrames: 0
     // A binding, so the strip is clear in the next frame whatever order the
     // position and thickness handlers run in.
-    readonly property bool resizeDue: presented && (root.vertical !== surfaceVertical || thickness !== surfaceThickness)
+    readonly property bool resizeDue: presented && (root.vertical !== surfaceVertical || depth !== surfaceThickness)
 
     function holdSurface() {
       surfaceEdge = root.position
-      surfaceThickness = thickness
+      surfaceThickness = depth
     }
 
     function finishSettle() {
@@ -2063,7 +2225,7 @@ Item {
     }
 
     Component.onCompleted: if (!cutoutPending) cutoutWaitOver = true
-    onThicknessChanged: followLater.restart()
+    onDepthChanged: followLater.restart()
     Connections {
       target: root
       function onPositionChanged() { followLater.restart() }
@@ -2151,40 +2313,64 @@ Item {
     // above whenever a window on any other workspace leaves fullscreen, or
     // the layer remaps. The invisible strip would then take the clicks meant
     // for the top of the fullscreen window.
-    mask: underFullscreen && !dragActive ? noInputRegion : null
+    // A floating bar's clear margin passes clicks through to what is below.
+    mask: dragActive ? null : (underFullscreen ? noInputRegion : (root.floating ? stripInputRegion : null))
 
     Region {
       id: noInputRegion
     }
 
-    // The bar itself, along its screen edge.
+    Region {
+      id: stripInputRegion
+      item: barStrip
+    }
+
+    // A detached bar sits inside every edge it touches: the one it hangs from
+    // and the two it spans. The remaining side is the bar's own far face,
+    // which no margin applies to. The strip sits in this frame as a flush bar
+    // sits in the window.
     Item {
-      id: barStrip
+      id: barFrame
       opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
+      anchors.fill: parent
+      anchors.topMargin: root.position === "bottom" ? 0 : root.barMargins.top
+      anchors.bottomMargin: root.position === "top" ? 0 : root.barMargins.bottom
+      anchors.leftMargin: root.position === "right" ? 0 : root.barMargins.left
+      anchors.rightMargin: root.position === "left" ? 0 : root.barMargins.right
 
-      x: root.position === "right" ? parent.width - barWindow.thickness : 0
-      y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
-      width: root.vertical ? barWindow.thickness : parent.width
-      height: root.vertical ? parent.height : barWindow.thickness
+      // The bar itself, along its screen edge.
+      Item {
+        id: barStrip
 
-      Rectangle {
-        anchors.fill: parent
-        color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
-      }
+        x: root.position === "right" ? parent.width - barWindow.thickness : 0
+        y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
+        width: root.vertical ? barWindow.thickness : parent.width
+        height: root.vertical ? parent.height : barWindow.thickness
 
-      // Fills a clear or glassy bar with the theme background while the Quake
-      // console is down, along the same blend as the text (consoleBlend), so
-      // the bar settles as the panel lands and clears as it retracts.
-      Rectangle {
-        anchors.fill: parent
-        color: root.background
-        visible: opacity > 0 && (root.transparent || root.glassy)
-        opacity: root.consoleBlend
-      }
+        // Carries the bar's background, which is what lets radiusFor() round
+        // the corners.
+        Rectangle {
+          anchors.fill: parent
+          color: root.transparent || root.glassPills ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+          radius: root.radiusFor(barWindow.thickness)
+        }
 
-      Loader {
-        anchors.fill: parent
-        sourceComponent: root.vertical ? verticalBar : horizontalBar
+        // Fills a clear or glassy bar with the theme background while the Quake
+        // console is down, along the same blend as the text (consoleBlend), so
+        // the bar settles as the panel lands and clears as it retracts.
+        Rectangle {
+          anchors.fill: parent
+          color: root.background
+          radius: root.radiusFor(barWindow.thickness)
+          visible: opacity > 0 && (root.transparent || root.glassy)
+          opacity: root.consoleBlend
+        }
+
+        Loader {
+          anchors.fill: parent
+          sourceComponent: root.vertical ? verticalBar : horizontalBar
+
+        }
       }
     }
 
@@ -2284,7 +2470,7 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
+          anchors.leftMargin: pillRun.startMargin
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2293,7 +2479,7 @@ Item {
           pool: horizontalPool
           id: rightModules
           anchors.right: parent.right
-          anchors.rightMargin: Style.space(8)
+          anchors.rightMargin: pillRun.endMargin
           anchors.verticalCenter: parent.verticalCenter
         }
 
@@ -2333,7 +2519,7 @@ Item {
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
-          anchors.topMargin: Style.space(8)
+          anchors.topMargin: pillRun.startMargin
           anchors.horizontalCenter: parent.horizontalCenter
         }
 
@@ -2341,7 +2527,7 @@ Item {
           window: barWindow
           pool: verticalPool
           anchors.bottom: parent.bottom
-          anchors.bottomMargin: Style.space(8)
+          anchors.bottomMargin: pillRun.endMargin
           anchors.horizontalCenter: parent.horizontalCenter
         }
       }
@@ -2392,7 +2578,15 @@ Item {
       Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
       Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
 
-      RoomOutline { opacity: root.transparent ? 0.45 : 0.94 }
+      RoomOutline {
+        // With pills the widget is drawn in the pill text colour, so the
+        // ghost sits on the pill as drawn: over the bar, or on its own on a
+        // clear bar and as glass.
+        color: root.pillsOn
+          ? (root.transparent || root.glassPills ? root.pillFill : Qt.tint(root.background, root.pillFill))
+          : (root.transparent ? "transparent" : root.background)
+        opacity: root.transparent ? 0.45 : 0.94
+      }
 
       Image {
         anchors.fill: parent
@@ -2582,11 +2776,17 @@ Item {
         required property string modelData
         readonly property bool edgeVertical: modelData === "left" || modelData === "right"
         readonly property int edgeSize: edgeVertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
+        // Where the bar would sit on that edge, floating margins included. A
+        // theme margin can float the bar on one edge and not another, so the
+        // floating state is the target edge's.
+        readonly property bool edgeFloating: BarModel.barFloating(root.floatingSetting, Style.bar.margins, modelData)
+        readonly property var edgeMargins: edgeFloating ? BarModel.barMargins(true, Style.bar.margins, Style.gapsOutEdges, modelData) : BarModel.NO_MARGINS
 
-        x: modelData === "right" ? parent.width - edgeSize : 0
-        y: modelData === "bottom" ? parent.height - edgeSize : 0
-        width: edgeVertical ? edgeSize : parent.width
-        height: edgeVertical ? parent.height : edgeSize
+        x: modelData === "right" ? parent.width - edgeSize - edgeMargins.right : edgeMargins.left
+        y: modelData === "bottom" ? parent.height - edgeSize - edgeMargins.bottom : edgeMargins.top
+        width: edgeVertical ? edgeSize : parent.width - edgeMargins.left - edgeMargins.right
+        height: edgeVertical ? parent.height - edgeMargins.top - edgeMargins.bottom : edgeSize
+        radius: BarModel.barRadius(edgeFloating, Style.barOverrides["radius"] !== undefined ? Style.bar.radius : undefined, Style.cornerRadius, edgeSize)
         color: root.transparent ? "transparent" : root.background
         borderSpec: Border.flat(root.barForeground, 1)
         visible: opacity > 0
@@ -2734,6 +2934,26 @@ Item {
 
   // The outline of a dragged widget's room, inset from its edges: on the
   // ghost, on the room it leaves, and on the room it would land in.
+  // Drawn by the first slot of a pill, or the room a drag opens there, across
+  // the members after it. Members sit at the start of their section across
+  // the bar, so the pill measures from the section: a first widget shorter
+  // than the rest would otherwise pull the whole pill off the bar's middle.
+  component PillShape: Rectangle {
+    required property Item member
+    readonly property int inset: root.pillInset
+    readonly property real across: member.parent ? (root.vertical ? member.parent.width : member.parent.height) : (root.vertical ? member.width : member.height)
+
+    visible: member.pillSpan > 0
+    x: root.vertical ? inset - member.x : member.pillGapLead
+    y: root.vertical ? member.pillGapLead : Math.round((across - height) / 2) - member.y
+    width: root.vertical ? across - inset * 2 : member.pillSpan - member.pillGapLead - member.pillGapTrail
+    height: root.vertical ? member.pillSpan - member.pillGapLead - member.pillGapTrail : root.barSize - inset * 2
+    radius: Math.min(Style.bar.pillRadius, Math.min(width, height) / 2)
+    color: root.pillFill
+    border.width: Commons.Color.bar.pillBorder.a > 0 ? 1 : 0
+    border.color: Commons.Color.bar.pillBorder
+  }
+
   component RoomOutline: BorderSurface {
     anchors.fill: parent
     anchors.margins: Style.space(1)
@@ -2762,37 +2982,68 @@ Item {
   // A section's share of the room a drag has opened at one place, with a
   // faint copy of the dragged widget in it. It lives in the section's model
   // only while the room covers its place, and its length follows the room.
+  // In its list's pills it stands for the dragged widget, with the pill
+  // padding the widget keeps once it lands there (ModuleSlot).
   component DragSpacer: Item {
     id: spacer
 
     required property var modelData
     property string region: ""
     property var window: null
+    property var pillRun: null
+    property int pillIndex: -1
     readonly property int place: modelData.place
     readonly property var dragged: root.barDragSource
     // How much of the room is open here, along the bar.
     readonly property real length: dragged ? (root.barDragLengths[region + ":" + place] || 0) : 0
 
-    clip: true
-    implicitWidth: root.vertical ? (dragged ? dragged.widgetWidth : 0) : length
-    implicitHeight: root.vertical ? length : (dragged ? dragged.widgetHeight : 0)
+    readonly property var pillState: dragged ? BarModel.pillState(dragged.entry, length > 0) : null
+    readonly property string pillRole: pillRun && pillIndex >= 0 && pillRun.roles[pillIndex] ? pillRun.roles[pillIndex] : "none"
+    readonly property int pillGapLead: BarModel.pillGapLead(Style.bar.pillGap)
+    readonly property int pillGapTrail: Style.bar.pillGap - pillGapLead
+    readonly property int pillLead: BarModel.pillStartsRound(pillRole) ? Style.bar.pillPadding + pillGapLead : 0
+    readonly property int pillTrail: BarModel.pillEndsRound(pillRole) ? Style.bar.pillPadding + pillGapTrail : 0
+    readonly property real pillSpan: pillRun && pillIndex >= 0 && pillRun.spans[pillIndex] ? pillRun.spans[pillIndex] : 0
+    // Where a widget dropped here lands: past the pill padding.
+    readonly property Item widgetRoom: room
+
+    implicitWidth: root.vertical ? (dragged ? dragged.widgetWidth : 0) : length + pillLead + pillTrail
+    implicitHeight: root.vertical ? length + pillLead + pillTrail : (dragged ? dragged.widgetHeight : 0)
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
     Layout.alignment: Qt.AlignLeft | Qt.AlignTop
 
-    Component.onCompleted: root.registerDragSpacer(spacer)
-    Component.onDestruction: root.unregisterDragSpacer(spacer)
+    Component.onCompleted: {
+      root.registerDragSpacer(spacer)
+      if (pillRun) pillRun.register(spacer)
+    }
+    Component.onDestruction: {
+      root.unregisterDragSpacer(spacer)
+      if (pillRun) pillRun.unregister(spacer)
+    }
 
-    RoomOutline {}
+    PillShape { member: spacer }
 
-    Image {
-      anchors.centerIn: parent
-      width: spacer.dragged ? spacer.dragged.widgetWidth : 0
-      height: spacer.dragged ? spacer.dragged.widgetHeight : 0
-      source: root.barDragImageUrl
-      fillMode: Image.Stretch
-      smooth: true
-      opacity: 0.22
+    Item {
+      id: room
+
+      x: root.vertical ? 0 : spacer.pillLead
+      y: root.vertical ? spacer.pillLead : 0
+      width: root.vertical ? (spacer.dragged ? spacer.dragged.widgetWidth : 0) : spacer.length
+      height: root.vertical ? spacer.length : (spacer.dragged ? spacer.dragged.widgetHeight : 0)
+      clip: true
+
+      RoomOutline {}
+
+      Image {
+        anchors.centerIn: parent
+        width: spacer.dragged ? spacer.dragged.widgetWidth : 0
+        height: spacer.dragged ? spacer.dragged.widgetHeight : 0
+        source: root.barDragImageUrl
+        fillMode: Image.Stretch
+        smooth: true
+        opacity: 0.22
+      }
     }
   }
 
@@ -2805,9 +3056,26 @@ Item {
     property real pressedY: 0
     readonly property real dragThreshold: Style.space(4)
 
-    acceptedButtons: Qt.LeftButton
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
     pressAndHoldInterval: 200
+
+    // Right-click on empty bar space: bar options.
+    property bool menuOpen: false
+    property real menuAt: 0
+
+    function close() { menuOpen = false }
+
+    // Opens only on empty bar space, the gaps between pills included, so
+    // widgets keep their own right-click actions.
+    function openMenu(x, y) {
+      var scenePoint = gestureArea.mapToItem(null, x, y)
+      var slot = root.moduleSlotAtScene(scenePoint, root.targetWindow(gestureArea))
+      if (slot && !root.inPillGap(slot, scenePoint)) return false
+      menuAt = root.vertical ? y : x
+      menuOpen = true
+      return true
+    }
 
     function startDrag(x, y) {
       if (dragging) return
@@ -2818,6 +3086,24 @@ Item {
     }
 
     onPressed: function(mouse) {
+      // The right button opens the bar options on press, not click: a right
+      // button held past pressAndHoldInterval never reports a click. A second
+      // right press closes them, and a press that does not open them goes to
+      // what is below. During a left press or drag it does nothing. If this
+      // area holds the left button the press is taken, since rejecting it
+      // would clear the left button's pressed state and strand the bar move.
+      // If something else holds it (a widget being dragged) the press is
+      // passed on, since taking it would take the grab and cancel that drag.
+      if (mouse.button === Qt.RightButton) {
+        if (dragging || (mouse.buttons & Qt.LeftButton)) {
+          if (!(gestureArea.pressedButtons & Qt.LeftButton)) mouse.accepted = false
+          return
+        }
+        if (menuOpen) menuOpen = false
+        else if (!openMenu(mouse.x, mouse.y)) mouse.accepted = false
+        return
+      }
+      menuOpen = false
       dragging = false
       suppressClick = false
       pressedX = mouse.x
@@ -2827,7 +3113,7 @@ Item {
     onPressAndHold: function(mouse) {
       // A widget above us propagates its composed press-and-hold down here without
       // ever handing over the grab, so we'd get no release or cancel to end the move.
-      if (!gestureArea.pressed) return
+      if (!gestureArea.pressed || !(gestureArea.pressedButtons & Qt.LeftButton)) return
       startDrag(mouse.x, mouse.y)
     }
 
@@ -2846,6 +3132,7 @@ Item {
     }
 
     onReleased: function(mouse) {
+      if (mouse.button === Qt.RightButton) return
       if (!dragging) return
       dragging = false
       suppressClick = true
@@ -2866,6 +3153,53 @@ Item {
       }
     }
 
+    Item {
+      id: menuAnchor
+      x: root.vertical ? 0 : gestureArea.menuAt
+      y: root.vertical ? gestureArea.menuAt : 0
+      width: root.vertical ? gestureArea.width : 1
+      height: root.vertical ? 1 : gestureArea.height
+    }
+
+    PopupCard {
+      id: barMenu
+      anchorItem: menuAnchor
+      owner: gestureArea
+      bar: root
+      open: gestureArea.menuOpen
+      padding: Style.space(6)
+      contentWidth: barMenu.fittedContentWidth(Style.space(190))
+      contentHeight: barMenu.fittedContentHeight(barMenuColumn.implicitHeight)
+
+      Column {
+        id: barMenuColumn
+        anchors.fill: parent
+        spacing: 0
+
+        BarMenuToggle {
+          width: barMenuColumn.width
+          label: Commons.I18n.t("bar.optionBackground")
+          // Opaque, glassy or clear, stepped like a double-click on the bar.
+          value: root.backgroundLook === "none" ? Commons.I18n.t("bar.backgroundClear") : (root.backgroundLook === "glassy" ? Commons.I18n.t("bar.backgroundGlassy") : Commons.I18n.t("bar.backgroundOpaque"))
+          onActivated: root.cycleBackground()
+        }
+
+        BarMenuToggle {
+          width: barMenuColumn.width
+          label: Commons.I18n.t("bar.optionFloating")
+          checked: root.floating
+          onActivated: root.toggleFloating()
+        }
+
+        BarMenuToggle {
+          width: barMenuColumn.width
+          label: Commons.I18n.t("bar.optionPills")
+          checked: root.pillsOn
+          onActivated: root.togglePills()
+        }
+      }
+    }
+
     onDoubleClicked: function(mouse) {
       if (suppressClick) {
         suppressClick = false
@@ -2876,6 +3210,129 @@ Item {
         mouse.accepted = true
       }
     }
+  }
+
+  // One row of the bar menu: a label and a switch, or a label and the value
+  // a click steps through; the whole row reacts.
+  component BarMenuToggle: Item {
+    id: menuRow
+
+    property string label: ""
+    property bool checked: false
+    property string value: ""
+    signal activated()
+
+    implicitHeight: Style.space(32)
+
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.cornerRadius
+      color: rowMouse.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.popups.text) : "transparent"
+    }
+
+    Text {
+      textFormat: Text.PlainText
+      anchors.left: parent.left
+      anchors.leftMargin: Style.space(10)
+      anchors.right: rowSwitch.left
+      anchors.verticalCenter: parent.verticalCenter
+      text: menuRow.label
+      color: Commons.Color.popups.text
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      elide: Text.ElideRight
+    }
+
+    Text {
+      textFormat: Text.PlainText
+      visible: menuRow.value !== ""
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      text: menuRow.value
+      color: Commons.Color.popups.text
+      opacity: 0.7
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+
+    ToggleSwitch {
+      id: rowSwitch
+      visible: menuRow.value === ""
+      anchors.right: parent.right
+      anchors.rightMargin: Style.space(4)
+      anchors.verticalCenter: parent.verticalCenter
+      checked: menuRow.checked
+      interactive: false
+      foreground: Commons.Color.popups.text
+    }
+
+    MouseArea {
+      id: rowMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: menuRow.activated()
+    }
+  }
+
+  // One section list's pills. Its slots register here; the roles follow the
+  // slots' own visibility, so a widget that hides drops out of its pill
+  // without a layout rebuild. The center's three sections and the tray's
+  // drawer are lists of their own, so each draws its own pills, and the
+  // drawer, inside the tray's pill, draws none. The room a drag opens
+  // (DragSpacer) registers too and takes part as the dragged widget, so a
+  // widget dropped there lands with the pill padding it keeps.
+  component PillRun: QtObject {
+    // The list's rows in order, widgets and rooms (BarModel.sectionRows).
+    property var rows: []
+    property bool active: true
+    property var slots: []
+    readonly property var entries: rows.map(function(row) {
+      if (row.kind === "spacer") return root.barDragSource ? root.barDragSource.entry : null
+      return root.layoutWidgets.entries[row.key] || null
+    })
+    readonly property var states: {
+      var result = []
+      for (var i = 0; i < slots.length; i++) {
+        var slot = slots[i]
+        if (slot && slot.pillIndex >= 0) result[slot.pillIndex] = slot.pillState
+      }
+      return result
+    }
+    readonly property var roles: root.pillsOn && active ? BarModel.pillRoles(entries, states, root.pillMode) : []
+    // Space between the bar's ends and the section's outermost widgets. An
+    // outer pill sits pillInset from the end, as from the edges; a bare
+    // widget keeps the margin of a bar without pills.
+    readonly property int startMargin: BarModel.sectionEndMargin(states, false, root.pillsOn && active, root.pillInset, Style.bar.pillGap, Style.space(8))
+    readonly property int endMargin: BarModel.sectionEndMargin(states, true, root.pillsOn && active, root.pillInset, Style.bar.pillGap, Style.space(8))
+    // Length along the bar of each pill, keyed by the slot that starts it:
+    // from that slot's start to the end of the run's last slot, room a drag
+    // opens in between included. That slot draws the whole pill: per-slot
+    // segments meet at fractional pixels on a scaled output, and a
+    // translucent pill shows the seam.
+    readonly property var spans: {
+      var result = []
+      if (roles.length === 0) return result
+      var ordered = []
+      for (var i = 0; i < slots.length; i++) {
+        if (slots[i] && slots[i].pillIndex >= 0) ordered[slots[i].pillIndex] = slots[i]
+      }
+      for (var start = 0; start < roles.length; start++) {
+        if (!BarModel.pillStartsRound(roles[start]) || !ordered[start]) continue
+        var end = start
+        while (end < roles.length && !BarModel.pillEndsRound(roles[end])) end++
+        var first = ordered[start]
+        var last = ordered[Math.min(end, roles.length - 1)] || first
+        result[start] = root.vertical
+          ? last.y + last.height - first.y
+          : last.x + last.width - first.x
+      }
+      return result
+    }
+
+    function register(slot) { slots = slots.concat([slot]) }
+    function unregister(slot) { slots = slots.filter(function(s) { return s !== slot }) }
   }
 
   // A layout rather than a Row or Column: sizes drive it, so spacers and a
@@ -2901,10 +3358,19 @@ Item {
     property var window: null
     // The bar surface's widgets, which the list's slots show (WidgetPool).
     property var pool: null
+    // Its widgets' pills.
+    readonly property var pillRun: listPills
+    PillRun {
+      id: listPills
+      rows: moduleListRoot.listRows
+      active: moduleListRoot.region !== "tray"
+    }
     // Kept between updates, so a row stays the same object for as long as it
     // is shown (BarModel.sectionRows).
     property var rowMemo: ({})
     readonly property var listRows: BarModel.sectionRows(keys, root.sectionSpacers(region, window), rowMemo)
+    // Each row's place in the list, for its pill (PillRun).
+    readonly property var rowKeys: listRows.map(function(row) { return row.key })
 
     visible: listRows.length > 0
     flow: root.vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
@@ -2931,6 +3397,8 @@ Item {
           DragSpacer {
             region: moduleListRoot.region
             window: moduleListRoot.window
+            pillRun: moduleListRoot.pillRun
+            pillIndex: moduleListRoot.rowKeys.indexOf(modelData.key)
           }
         }
 
@@ -2939,6 +3407,8 @@ Item {
             required property var modelData
             widgetKey: modelData.key
             region: moduleListRoot.region
+            pillRun: moduleListRoot.pillRun
+            pillIndex: moduleListRoot.rowKeys.indexOf(modelData.key)
             fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
             pool: moduleListRoot.pool
             window: moduleListRoot.window
@@ -3184,6 +3654,9 @@ Item {
     property string widgetKey: ""
     property string region: ""
     property string fixedEdge: "center"
+    // Its list's pills, and its row in that list.
+    property var pillRun: null
+    property int pillIndex: -1
     property var pool: null
     // The bar surface its section is drawn on.
     property var window: null
@@ -3264,6 +3737,21 @@ Item {
       ? (root.barDragLengths[root.barDragHome] || 0)
       : (root.vertical ? widgetHeight : widgetWidth)
 
+    // Pill segment for this slot. The run's outer ends add the pill padding
+    // plus half the gap to the next pill, so the widget itself keeps its size.
+    // A dragged widget's slot counts only while its room is still there, so
+    // no empty pill stays behind once the room has moved on.
+    readonly property bool contentDrawn: !removalPending && (dragSource ? alongLength > 0 : widgetWidth > 0 && widgetHeight > 0)
+    readonly property var pillState: BarModel.pillState(entry, contentDrawn)
+    readonly property string pillRole: pillRun && pillIndex >= 0 && pillRun.roles[pillIndex] ? pillRun.roles[pillIndex] : "none"
+    // Half the pill gap on each side of a pill; the halves of two neighbours
+    // add up to pill-gap exactly, odd values included.
+    readonly property int pillGapLead: BarModel.pillGapLead(Style.bar.pillGap)
+    readonly property int pillGapTrail: Style.bar.pillGap - pillGapLead
+    readonly property int pillLead: BarModel.pillStartsRound(pillRole) ? Style.bar.pillPadding + pillGapLead : 0
+    readonly property int pillTrail: BarModel.pillEndsRound(pillRole) ? Style.bar.pillPadding + pillGapTrail : 0
+    readonly property real pillSpan: pillRun && pillIndex >= 0 && pillRun.spans[pillIndex] ? pillRun.spans[pillIndex] : 0
+
     // Where the dragged widget lands when it goes back where it was.
     readonly property Item widgetRoom: widgetArea
     // Where the pool puts the widget.
@@ -3273,16 +3761,19 @@ Item {
     // Handed to it as preferred sizes, since a layout left to read a size
     // that drops from a fraction of a pixel to nothing keeps the old size,
     // leaving a hole where a widget hid itself.
-    implicitWidth: root.vertical ? widgetWidth : alongLength
-    implicitHeight: root.vertical ? alongLength : widgetHeight
+    implicitWidth: root.vertical ? widgetWidth : alongLength + pillLead + pillTrail
+    implicitHeight: root.vertical ? alongLength + pillLead + pillTrail : widgetHeight
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
     Layout.alignment: Qt.AlignLeft | Qt.AlignTop
-    z: modulePointer.dragging ? 100 : 0
+    // A dragged slot rises above its neighbours, except the first slot of a
+    // pill with more widgets: it draws the whole pill, which would cover them.
+    z: modulePointer.dragging && !(slot.pillSpan > 0 && slot.pillRole === "first") ? 100 : 0
 
     Component.onCompleted: {
       if (pool) pool.claim(slot)
       root.registerModuleSlot(slot)
+      if (pillRun) pillRun.register(slot)
     }
     Component.onDestruction: {
       // Later, since a slot goes while its section's model is being changed,
@@ -3290,15 +3781,21 @@ Item {
       if (root.barDragSource === slot) Qt.callLater(root.clearBarDrag)
       if (pool) pool.release(slot)
       root.unregisterModuleSlot(slot)
+      if (pillRun) pillRun.unregister(slot)
     }
 
     HoverHandler { id: moduleHover }
+
+    PillShape { member: slot }
 
     // The widget at its own size. Lifted out by a drag, it folds away with
     // its room.
     Item {
       id: widgetArea
 
+      // Past the pill padding at a run's start.
+      x: root.vertical ? 0 : slot.pillLead
+      y: root.vertical ? slot.pillLead : 0
       width: root.vertical ? slot.widgetWidth : slot.alongLength
       height: root.vertical ? slot.alongLength : slot.widgetHeight
       clip: slot.dragSource || slot.removalPending
@@ -3441,7 +3938,8 @@ Item {
 
         var distance = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
         if (distance >= dragThreshold) {
-          if (!dragging) root.beginBarDrag(slot, pressedX, pressedY)
+          // The ghost is the widget, which sits pillLead into the slot.
+          if (!dragging) root.beginBarDrag(slot, pressedX - (root.vertical ? 0 : slot.pillLead), pressedY - (root.vertical ? slot.pillLead : 0))
           dragging = true
           hold(null)
           root.hideTooltip(slot.activeItem)
