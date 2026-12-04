@@ -13,6 +13,8 @@ QtObject {
   property var sourcePlayers: []
   property bool active: false
   property var peers: []
+  // The power panel's hourly tallies, from omarchy.battery's usage tally.
+  property var usage: ({})
 
   property var _setIdleEnabled: null
   property var _setNightlight: null
