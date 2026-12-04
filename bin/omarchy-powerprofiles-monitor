@@ -10,9 +10,16 @@
 
 set -uo pipefail
 
-on_battery() {
-  busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
-    org.freedesktop.UPower OnBattery 2>/dev/null
+# The source this reading saw, passed on to omarchy-powerprofiles-set rather
+# than letting it read again: a brief charger change between two reads could
+# apply one source's profile while the watcher records the other.
+power_source() {
+  if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
+    echo battery
+  else
+    echo ac
+  fi
 }
 
 coproc MONITOR {
@@ -24,15 +31,15 @@ coproc MONITOR {
 # unplug during startup is never missed.
 IFS= read -r _ <&"${MONITOR[0]}" || exit 0
 
-last=$(on_battery)
-omarchy-powerprofiles-set autodetect
+last=$(power_source)
+omarchy-powerprofiles-set "$last"
 
 while IFS= read -r line <&"${MONITOR[0]}"; do
   if [[ $line == *"'OnBattery'"* ]]; then
-    current=$(on_battery)
+    current=$(power_source)
     if [[ $current != "$last" ]]; then
       last=$current
-      omarchy-powerprofiles-set autodetect
+      omarchy-powerprofiles-set "$current"
     fi
   fi
 done
