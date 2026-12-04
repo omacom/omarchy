@@ -1,10 +1,10 @@
 # Permainan
 
-Omarchy bukan hanya untuk _pRoDUkTiViTi_, ia juga untuk berseronok, dan apa yang lebih seronok daripada bermain permainan? Omarchy disertakan dengan satu set lengkap pilihan permainan — Steam dan RetroArch untuk permainan natif dan retro, Epic Games Launcher, Battle.net, Lutris, dan Heroic untuk gedung bukan Steam, Moonlight untuk penstriman PC, Xbox Cloud Gaming + NVIDIA GeForce NOW untuk awan, serta Minecraft yang sentiasa popular.
+Omarchy bukan sekadar untuk _pRoDUkTiViTi_, ia juga untuk berseronok, dan apa yang lebih menyeronokkan daripada bermain permainan? Omarchy disertakan dengan satu set lengkap pilihan permainan — Steam dan RetroArch untuk permainan natif dan retro, Epic Games Launcher, Battle.net, Lutris, dan Heroic untuk kedai bukan Steam, Moonlight untuk penstriman PC, Xbox Cloud Gaming + NVIDIA GeForce NOW untuk awan, serta Minecraft yang sentiasa popular.
 
-Terima kasih kepada kerja luar biasa Valve pada [lapisan keserasian proton](https://en.wikipedia.org/wiki/Proton_(software)), kini terdapat puluhan ribu permainan moden yang boleh dimainkan di Linux. Oh, dan tahukah anda bahawa [Steam Deck](https://store.steampowered.com/steamdeck/) sebenarnya menjalankan Arch!
+Terima kasih kepada kerja luar biasa Valve pada [lapisan keserasian Proton](https://en.wikipedia.org/wiki/Proton_(software)), kini terdapat puluhan ribu permainan moden yang boleh dimainkan di Linux. Oh, dan tahukah anda bahawa [Steam Deck](https://store.steampowered.com/steamdeck/) sebenarnya menjalankan Arch!
 
-Semua pemasang permainan terletak di bawah _Install > Gaming_ dalam menu Omarchy (`Super + Space`). Jika anda mahu membatalkan salah satunya, gunakan _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris, dan Heroic hanya ditawarkan pada mesin x86.
+Semua pemasang permainan berada di bawah _Install > Gaming_ dalam menu Omarchy (`Super + Space`). Jika anda mahu membatalkan salah satu daripadanya, gunakan _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris, dan Heroic hanya ditawarkan pada mesin x86.
 
 ## Steam
 
@@ -18,29 +18,29 @@ Ambil perhatian bahawa Steam boleh mengambil masa 10-20 saat untuk bermula, dan 
 
 ## Epic Games
 
-Pasang [Epic Games Launcher](https://launcher.epicgames.com/) dengan memilih _Install > Gaming > Epic Games_ daripada menu Omarchy (`Super + Space`). Ini ialah pelancar Linux natif Epic sendiri, masih dalam pratonton, dan ia menyediakan Proton dengan sendirinya pada kali pertama permainan Windows memerlukannya. Permainan yang bergantung pada anti-cheat, seperti Fortnite, belum dapat dijalankan di Linux lagi.
+Pasang [Epic Games Launcher](https://launcher.epicgames.com/) dengan memilih _Install > Gaming > Epic Games_ daripada menu Omarchy (`Super + Space`). Ini ialah pelancar Linux natif Epic sendiri, masih dalam pratonton, dan ia menyediakan Proton dengan sendirinya pada kali pertama permainan Windows memerlukannya. Permainan yang bergantung pada anti-cheat, seperti Fortnite, belum boleh dijalankan di Linux.
 
 ## RetroArch
 
-Pasang [RetroArch](https://www.retroarch.com/) dengan memilih _Install > Gaming > RetroArch_ daripada menu Omarchy (`Super + Space`). Ia disertakan dengan set penuh teras libretro, jadi semua sistem klasik diliputi.
+Pasang [RetroArch](https://www.retroarch.com/) dengan memilih _Install > Gaming > RetroArch_ daripada menu Omarchy (`Super + Space`). Ia disertakan dengan set lengkap teras libretro, jadi semua sistem klasik diliputi.
 
-RetroArch telah diprakonfigurasikan sepenuhnya dengan shader CRT Royale yang cantik untuk rupa retro yang sempurna itu.
+RetroArch telah diprakonfigurasi sepenuhnya dengan shader CRT Royale yang cantik untuk penampilan retro yang sempurna itu.
 
 Untuk bermula:
 
 1. Letakkan fail BIOS anda ke dalam `~/Games/bios` dan ROM anda ke dalam `~/Games/roms`.
 2. Lancarkan RetroArch dengan `Super + Space` dan menaip `retro`.
-3. Imbas direktori `~/Games/roms` dan anda sudah bersedia untuk bermain.
+3. Imbas direktori `~/Games/roms` dan anda sedia untuk bermain.
 
-Anda juga boleh memberikan permainan kegemaran anda entrinya sendiri dalam pelancar aplikasi dengan _Install > Gaming > RetroArch Game Launcher_, yang membolehkan anda memilih teras dan ROM, dan terus masuk ke dalam permainan daripada `Super + Space`.
+Anda juga boleh memberikan permainan kegemaran entri tersendiri dalam pelancar aplikasi dengan _Install > Gaming > RetroArch Game Launcher_, yang membolehkan anda memilih teras dan ROM, dan terus masuk ke permainan daripada `Super + Space`.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Pasang aplikasi web Xbox Cloud Gaming dengan memilih _Install > Gaming > Xbox Cloud Gaming_ daripada menu Omarchy (`Super + Space`). Ia "hanya" aplikasi web untuk perkhidmatan itu, tetapi ia pantas untuk bermula dan berjalan dengan hebat pada 1080p.
+Pasang aplikasi web Xbox Cloud Gaming dengan memilih _Install > Gaming > Xbox Cloud Gaming_ daripada menu Omarchy (`Super + Space`). Ia "hanya" aplikasi web untuk perkhidmatan tersebut, tetapi ia pantas untuk bermula dan berjalan dengan hebat pada 1080p.
 
-Jika anda sudah mempunyai Xbox Game Pass, ini ialah cara yang kukuh untuk bermain Fortnite dan judul lain yang tidak dapat anda jalankan secara natif di Linux.
+Jika anda sudah mempunyai Xbox Game Pass, ini ialah cara yang mantap untuk bermain Fortnite dan judul lain yang tidak boleh anda jalankan secara natif di Linux.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
@@ -66,21 +66,21 @@ Pasang sokongan untuk alat kawalan Xbox Bluetooth dengan memilih _Install > Gami
 
 Pasang [klien Moonlight](https://github.com/moonlight-stream/moonlight-qt) dengan memilih _Install > Gaming > Moonlight_ daripada menu Omarchy (`Super + Space`), dan anda boleh menstrim permainan daripada PC Windows yang menjalankan [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-Jika kedua-dua mesin Omarchy anda dan PC permainan jauh disambungkan dengan wayar, pengalamannya tidak dapat dibezakan daripada bermain secara setempat. Naikkan resolusi sehingga natif, tetapkan kadar segar semula kepada 120Hz, dan maksimumkan kadar bit — ini ialah cara terbaik untuk bermain permainan penembak kompetitif seperti Fortnite di Linux.
+Jika kedua-dua mesin Omarchy anda dan PC permainan jauh disambungkan dengan wayar, pengalamannya tidak dapat dibezakan daripada bermain secara tempatan. Naikkan resolusi kepada natif, tetapkan kadar segar semula kepada 120Hz, dan maksimumkan kadar bit — ini ialah cara terbaik untuk bermain permainan tembak-menembak kompetitif seperti Fortnite di Linux.
 
 Anda juga boleh menjadikan mesin Omarchy sebagai hos dengan menjalankan `omarchy install service sunshine`, yang memasang Sunshine dan membuka port penstriman Moonlight untuk LAN dan Tailscale anda.
 
 ## Battle.net
 
-Pasang [Battle.net](https://eu.shop.battle.net/en-us) dengan memilih _Install > Gaming > Battle.net_ daripada menu Omarchy (`Super + Space`). Ini memberikan anda judul seperti Diablo, Starcraft, dan World of Warcraft sebagai pemasangan kendiri yang berjalan di bawah GE-Proton — Steam, Lutris, atau Heroic tidak diperlukan.
+Pasang [Battle.net](https://eu.shop.battle.net/en-us) dengan memilih _Install > Gaming > Battle.net_ daripada menu Omarchy (`Super + Space`). Ini memberikan anda judul seperti Diablo, Starcraft, dan World of Warcraft sebagai pemasangan kendiri yang berjalan di bawah GE-Proton — tiada Steam, Lutris, atau Heroic diperlukan.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
 ## Lutris (Permainan Windows)
 
-Pasang [Lutris](https://lutris.net/) dengan memilih _Install > Gaming > Lutris_ daripada menu Omarchy (`Super + Space`). Lutris ialah cara untuk bermain permainan Windows daripada gedung seperti EA dan Ubisoft Connect yang tidak mempunyai pemasangnya sendiri di atas.
+Pasang [Lutris](https://lutris.net/) dengan memilih _Install > Gaming > Lutris_ daripada menu Omarchy (`Super + Space`). Lutris ialah cara untuk bermain permainan Windows daripada kedai seperti EA dan Ubisoft Connect yang tidak mempunyai pemasang tersendiri di atas.
 
-Pemasangannya agak janggal dan kelihatan seperti tiada apa-apa yang berlaku pada sesetengah masa — bersabarlah sahaja, ia berfungsi di latar belakang.
+Pemasangannya agak janggal dan kelihatan seperti tiada apa-apa yang berlaku pada sesetengah masa — bersabar sahaja, ia berfungsi di latar belakang.
 
 ## Heroic Launcher
 
