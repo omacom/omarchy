@@ -3,22 +3,36 @@
 # omarchy:summary=Overwrite the user config for the Limine bootloader and rebuild it.
 # omarchy:requires-sudo=true
 
-# After the switch to systemd-boot, Limine no longer starts this machine, and
-# omarchy-boot-sync writes systemd-boot's entries itself.
-if [[ $(omarchy-boot-backend) == systemd-boot ]]; then
-  echo "This machine boots with systemd-boot, so there is no Limine config to reset"
+set -euo pipefail
+
+backend=$(omarchy-boot-backend)
+if [[ $backend != "limine" ]]; then
+  echo "This machine does not boot with Limine ($backend), so there is no Limine config to reset"
 else
-  legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
-
-  if sudo test -f /boot/EFI/Linux/omarchy_linux.efi && sudo test -f "$legacy_uki"; then
-    echo "Cleanup extra UKI"
-    sudo rm -f "$legacy_uki"
+  limine_default="${OMARCHY_LIMINE_DEFAULT:-/etc/default/limine}"
+  esp_path=""
+  if sudo test -r "$limine_default"; then
+    esp_path=$(sudo sed -nE \
+      's/^[[:space:]]*ESP_PATH=("([^"]+)"|'\''([^'\'']+)'\''|([^[:space:]#"'\'']+)).*/\2\3\4/p' \
+      "$limine_default" | tail -n 1 || true)
   fi
+  esp_path="${esp_path:-/boot}"
+  [[ $esp_path != "/" ]] && esp_path=${esp_path%/}
+
+  machine_id_file="${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}"
+  if [[ -r $machine_id_file ]]; then
+    legacy_uki="$esp_path/EFI/Linux/$(<"$machine_id_file")_linux.efi"
+    if sudo test -f "$esp_path/EFI/Linux/omarchy_linux.efi" && sudo test -f "$legacy_uki"; then
+      echo "Cleanup extra UKI"
+      sudo rm -f "$legacy_uki"
+    fi
+  fi
+
   echo "Resetting limine config"
-
-  sudo mv /boot/limine.conf /boot/limine.conf.bak
-
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
+  if sudo test -f "$esp_path/limine.conf"; then
+    sudo mv "$esp_path/limine.conf" "$esp_path/limine.conf.bak"
+  fi
+  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" "$esp_path/limine.conf"
 
   sudo limine-update
   sudo limine-snapper-sync
