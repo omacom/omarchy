@@ -59,17 +59,24 @@ remaining_ms() {
 
 # Clamping to what is left as well as to the call's own limit is what lets the
 # loop below stay a plain "while there is time" without predicting step costs.
-lock_ipc() {
-  local limit=$1 remaining seconds
-  shift
-
+clamp_seconds() {
+  local limit=$1 remaining
   remaining=$(remaining_ms)
   (( remaining > 0 )) || return 1
   (( limit < remaining )) || limit=$remaining
-  printf -v seconds '%d.%03d' $((limit / 1000)) $((limit % 1000))
+  printf -v REPLY '%d.%03d' $((limit / 1000)) $((limit % 1000))
+}
 
-  OMARCHY_SHELL_IPC_TIMEOUT="$seconds" \
-    timeout --kill-after=0.1s "$seconds" omarchy-shell "$@"
+run_bounded() {
+  clamp_seconds "$1" || return 1
+  shift
+  timeout --kill-after=0.1s "$REPLY" "$@"
+}
+
+lock_ipc() {
+  clamp_seconds "$1" || return 1
+  shift
+  OMARCHY_SHELL_IPC_TIMEOUT="$REPLY" timeout --kill-after=0.1s "$REPLY" omarchy-shell "$@"
 }
 
 # The shell answers refusals on stdout with a zero exit, so the reply is the
@@ -113,6 +120,34 @@ report_unsecured() {
   exit 1
 }
 
+# Tiny runs without omarchy-shell, so securing the session before suspend means
+# signing out and holding logind's delay inhibitor until the Wayland compositor
+# unit is no longer active or deactivating. Any query failure fails closed and
+# keeps waiting until the deadline.
+compositor_active() {
+  local units
+  units=$(run_bounded "$status_timeout_ms" systemctl --user list-units \
+    --type=service --state=active,activating,deactivating \
+    --no-legend --plain 'wayland-wm@*.service' 2>/dev/null) || return 0
+  [[ -n $units ]]
+}
+
+sign_out_before_sleep() {
+  local logout_requested=0
+
+  while (( $(remaining_ms) > 0 )); do
+    compositor_active || exit 0
+    if (( !logout_requested )) &&
+      run_bounded "$lock_timeout_ms" omarchy-system logout >/dev/null 2>&1; then
+      logout_requested=1
+    fi
+
+    sleep "$poll_interval"
+  done
+
+  report_unsecured "the session did not sign out within ${budget_ms}ms" "$(omarchy-i18n lock.unlockedTimeout "$budget_ms")"
+}
+
 # When passwordless login is active, waking from sleep should also stay
 # passwordless: skip locking, still reconcile clamshell state, and release the
 # sleep inhibitor immediately.
@@ -121,21 +156,25 @@ if omarchy-setup-security-passwordless-login --active; then
   exit 0
 fi
 
-# Request the lock before touching monitor state, so a stuck Hyprland IPC call
-# cannot consume the window before Quickshell has begun securing the session.
-request_lock
-sync_clamshell
+if [[ ${OMARCHY_TINY:-} == "1" ]]; then
+  sign_out_before_sleep
+else
+  # Request the lock before touching monitor state, so a stuck Hyprland IPC call
+  # cannot consume the window before Quickshell has begun securing the session.
+  request_lock
+  sync_clamshell
 
-# The trailing sleep can overshoot the deadline by one interval, which is well
-# inside the reserve derive_budget_ms already held back for logind.
-while (( $(remaining_ms) > 0 )); do
-  case $(lock_state) in
-    secure) exit 0 ;;
-    locking) ;;
-    *) request_lock ;;
-  esac
+  # The trailing sleep can overshoot the deadline by one interval, which is well
+  # inside the reserve derive_budget_ms already held back for logind.
+  while (( $(remaining_ms) > 0 )); do
+    case $(lock_state) in
+      secure) exit 0 ;;
+      locking) ;;
+      *) request_lock ;;
+    esac
 
-  sleep "$poll_interval"
-done
+    sleep "$poll_interval"
+  done
 
-report_unsecured "the shell did not secure the session within ${budget_ms}ms" "$(omarchy-i18n lock.unlockedTimeout "$budget_ms")"
+  report_unsecured "the shell did not secure the session within ${budget_ms}ms" "$(omarchy-i18n lock.unlockedTimeout "$budget_ms")"
+fi

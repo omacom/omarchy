@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Sikker oppstartslaster",
-    "description": "Bytt til systemd-boot for Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Omstart til Tiny",
-    "description": "Hyprland alene med en terminal, ved lite minne eller som en vei inn igjen. Ingenting låses ved hvile. Fram til omarchy system reboot tiny off"
+    "description": "Hyprland alene, for lite minne eller som en vei tilbake. Ingenting låses ved hvilemodus. Inntil omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sikker oppstart"
   }
 }

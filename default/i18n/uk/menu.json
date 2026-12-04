@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Безпечний завантажувач",
-    "description": "Перейти на systemd-boot для Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Перезавантажити в Tiny",
-    "description": "Тільки Hyprland і термінал — при малій пам’яті або як спосіб повернутися. Під час сну нічого не блокується. До omarchy system reboot tiny off"
+    "description": "Лише Hyprland, за малої пам’яті або як спосіб повернутися. Нічого не блокується під час сну. До omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

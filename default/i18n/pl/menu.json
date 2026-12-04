@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Bezpieczny bootloader",
-    "description": "Przejdź na systemd-boot, aby używać Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Restart do Tiny",
-    "description": "Sam Hyprland z terminalem, przy małej pamięci lub jako awaryjny powrót. Bez blokady po uśpieniu. Do czasu: omarchy system reboot tiny off"
+    "description": "Sam Hyprland, przy małej pamięci lub jako droga powrotu. Brak blokady ekranu podczas uśpienia. Do wyłączenia: omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Bezpieczny rozruch"
   }
 }
