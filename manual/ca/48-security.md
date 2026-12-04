@@ -1,118 +1,136 @@
 # Seguretat
 
-Omarchy es pren la seguretat extremadament seriosament. Aquest vol ser un sistema operatiu que puguis fer servir per fer _Treball Real_ al _Món Real_. On perdre un portàtil no pot comportar una emergència de seguretat. Així que això és el que fem:
+Omarchy es pren la seguretat extremadament seriosament. Aquest vol ser un sistema operatiu que puguis fer servir per fer _Treball Real_ al _Món Real_. On perdre un portàtil no pugui derivar en una emergència de seguretat. Així que això és el que fem:
 
-1. *El xifratge complet del disc sempre està activat*: Aquest és el pas més important per garantir la protecció física de les teves dades. Si perds l'ordinador o te'l roben, les dades estan completament xifrades amb LUKS (Linux Unified Key Setup) estàndard.
-2. *El tallafoc està activat per defecte*: Tot el trànsit entrant està bloquejat per defecte, amb unes quantes excepcions: el port 53317 per a [LocalSend](https://localsend.org/); les consultes DNS al resolutor propi de l'ordinador a l'adreça del pont de Docker (172.17.0.1), acceptades des dels intervals d'adreces privades que Docker dona als seus contenidors; i DNS multicast (port 5353), que permet que les impressores i altres dispositius de la teva xarxa es trobin entre ells i també hi anuncia el nom del teu ordinador. A més d'aquestes, el tallafoc manté els permisos estàndard d'UFW per a ping, obtenir una adreça del teu encaminador (DHCP) i la descoberta UPnP. Fins i tot ssh està desactivat fins que l'actives a _Configuració > Seguretat > SSHD_, que autoritza la teva clau SSH, desactiva els inicis de sessió amb contrasenya i només llavors obre el port 22 (amb límit de velocitat contra la força bruta). Fins i tot restringim l'accés a Docker amb la configuració [ufw-docker](https://github.com/chaifeng/ufw-docker) per evitar que els teus contenidors quedin exposats accidentalment al món.
-3. *Arch sempre té les últimes actualitzacions*: Arch, la distribució subjacent sobre la qual es construeix Omarchy, és una distribució rolling. Això vol dir que qualsevol vulnerabilitat de seguretat que es descobreixi i es corregeixi en qualsevol paquet queda ràpidament disponible per instal·lar-la amb `omarchy-update`. D'aquesta manera, sempre executes les últimes versions i les més segures de tot.
-4. *Omarchy manté els seus propis paquets i mirall*: Per defecte, Omarchy només depèn de paquets dels repositoris propis d'Arch core/extra/multilib (els d'Arch Linux ARM en màquines ARM) i del seu propi Omarchy Package Repository. Pots instal·lar programari directament des de l'AUR, però la instal·lació base no ho fa: només unes quantes instal·lacions opcionals, com els navegadors de tercers, provenen de l'AUR.
-5. *Cloudflare ens protegeix de DDoS*: La infraestructura de distribució d'Omarchy —les ISO, els paquets d'Omarchy, el mirall d'Arch— està protegida darrere del formidable escut contra DDoS de Cloudflare i allotjada a la seva CDN. Això proporciona una disponibilitat excel·lent.
+1. *El xifratge de disc complet està sempre activat*: Aquest és el pas més important per garantir la protecció física de les teves dades. Si perds l'ordinador o te'l roben, les dades estan completament xifrades amb el LUKS estàndard (Linux Unified Key Setup).
+2. *El tallafoc està activat per defecte*: Tot el trànsit entrant està bloquejat per defecte, amb unes quantes excepcions: el port 53317 per a [LocalSend](https://localsend.org/); les consultes DNS al resolutor propi de l'ordinador a l'adreça del pont de Docker (172.17.0.1), acceptades des dels intervals d'adreces privades que Docker assigna als seus contenidors; i el DNS de multidifusió (port 5353), que permet que les impressores i altres dispositius de la teva xarxa es trobin entre ells i també hi anuncia el nom del teu ordinador. A més d'aquestes, el tallafoc manté els permisos estàndard d'UFW per al ping, per obtenir una adreça del teu encaminador (DHCP) i per a la descoberta UPnP. Fins i tot ssh està desactivat fins que l'actives mitjançant _Setup > Security > SSHD_, que autoritza la teva clau SSH, desactiva els inicis de sessió amb contrasenya i només llavors obre el port 22 (amb limitació de velocitat contra la força bruta). Fins i tot limitem l'accés a Docker amb la configuració d'[ufw-docker](https://github.com/chaifeng/ufw-docker) per evitar que els teus contenidors quedin exposats accidentalment al món.
+3. *Arch sempre té les actualitzacions més recents*: Arch, la distribució subjacent sobre la qual està construït Omarchy, és una distribució de llançament continu. Això significa que qualsevol vulnerabilitat de seguretat que es descobreixi i es corregeixi en qualsevol paquet està disponible ràpidament per instal·lar-la amb `omarchy-update`. D'aquesta manera sempre executes les versions més recents i segures de tot.
+4. *Omarchy manté els seus propis paquets i mirall*: Per defecte, Omarchy només depèn de paquets dels repositoris core/extra/multilib propis d'Arch (els d'Arch Linux ARM en màquines ARM) i del seu propi Repositori de Paquets d'Omarchy. Pots instal·lar programari directament des de l'AUR, però la instal·lació base no ho fa — només unes quantes instal·lacions opcionals, com els navegadors de tercers, obtenen paquets de l'AUR.
+5. *Cloudflare ens protegeix dels DDoS*: La infraestructura de distribució d'Omarchy — les ISO, els paquets d'Omarchy, el mirall d'Arch — està protegida darrere el formidable escut contra DDoS de Cloudflare i allotjada a la seva CDN. Això proporciona una disponibilitat excel·lent.
 
-## Canviar les contrasenyes
+## Canviar les teves contrasenyes
 
-En una instal·lació xifrada tens dues contrasenyes: la que desbloqueja el disc a l'arrencada i la que fas servir per iniciar sessió i per a `sudo`. La configuració fa que siguin la mateixa. _Actualització > Contrasenya_ al menú d'Omarchy canvia les dues alhora, perquè continuïn sent la mateixa: demana la contrasenya actual del disc, després la nova, canvia la del disc i després ajusta la teva contrasenya d'inici de sessió perquè hi coincideixi. Sense xifratge del disc, només canvia la teva contrasenya d'inici de sessió. Si un canvi s'interromp, torna a executar _Actualització > Contrasenya_: demana la contrasenya que desbloqueja el disc ara, acaba el canvi i hi ajusta la teva contrasenya d'inici de sessió. Per canviar la contrasenya d'un altre disc xifrat, executa `omarchy-drive-password` en un terminal.
+Tens dues contrasenyes en una instal·lació xifrada: la que desbloqueja la unitat a l'arrencada i la que fas servir per iniciar sessió i amb `sudo`. La configuració inicial fa que siguin la mateixa. _Update > Password_ al menú d'Omarchy canvia totes dues alhora, de manera que es mantenen iguals: demana la contrasenya actual de la unitat, després la nova, canvia la de la unitat i després estableix la teva contrasenya d'inici de sessió perquè coincideixi. Sense xifratge de la unitat, canvia només la teva contrasenya d'inici de sessió. Si un canvi s'interromp, torna a executar _Update > Password_: demana la contrasenya que desbloqueja la unitat ara, acaba el canvi i hi estableix la teva contrasenya d'inici de sessió. Per canviar la contrasenya d'una altra unitat xifrada, executa `omarchy-drive-password` en un terminal.
 
-## Passar a algú altre una màquina que ja has fet servir
+## Passar una màquina que ja has fet servir
 
-Si passes la teva màquina a algú altre, no cal que la reinstal·lis. Executa _Elimina > Restabliment de fàbrica_ al menú d'Omarchy, escriu `reset` per confirmar, introdueix la contrasenya de xifratge del disc si te la demana i reinicia. Això esborra tots els comptes d'usuari i tot el que hi ha a `/home`, descarta tots els paquets i canvis del sistema que hagis fet des de la instal·lació i neteja la identitat de la màquina: connexions de xarxa, claus d'amfitrió i tot. El que torna a arrencar és l'assistent de configuració de la primera arrencada, a punt perquè el seu nou propietari introdueixi el seu nom i una contrasenya, que també desbloqueja el disc si està xifrat.
+Si lliures la teva màquina a algú altre, no cal que la reinstal·lis. Executa _Remove > Factory Reset_ al menú d'Omarchy, escriu `reset` per confirmar, introdueix la contrasenya de xifratge de la unitat si te la demana i reinicia. Això esborra tots els comptes d'usuari i tot el que hi ha a `/home`, llença tots els paquets i canvis del sistema que hagis fet des de la instal·lació i neteja la identitat de la màquina — connexions de xarxa, claus d'amfitrió i tot. El que torna a arrencar és l'assistent de configuració de la primera arrencada, a punt perquè el seu nou propietari introdueixi el seu propi nom i una contrasenya, que també desbloqueja la unitat si està xifrada.
 
-Funciona restaurant la instantània de base que fa l'instal·lador, de manera que només està disponible en màquines instal·lades des de la ISO d'Omarchy. I en un disc instal·lat sense xifratge, com permetien els instal·ladors antics, un restabliment és una eliminació i no un esborrament segur, de manera que si les dades eren sensibles, fes una instal·lació de zero.
+Funciona restaurant la instantània de referència que fa l'instal·lador, de manera que només està disponible en màquines instal·lades des de la ISO d'Omarchy. I en una unitat instal·lada sense xifratge, com permetien els instal·ladors més antics, un restabliment és una supressió més que un esborrat segur, de manera que si les dades eren sensibles, fes en canvi una instal·lació nova.
 
-## sudo sense contrasenya
+## Sudo sense contrasenya
 
-De vegades vols que `sudo` deixi de demanar la contrasenya, sovint quan un agent d'IA fa una llarga estona de feina del sistema per tu. _Configuració > Seguretat > Sudo sense contrasenya_ demana durant quant de temps permetre l'accés: **15 minuts**, **1 Hora**, **1 Dia** o **Permanentment**. Apareix una icona d'avís vermella al costat dels altres indicadors de la barra de menú mentre l'accés està actiu. Fes-hi clic o torna a executar l'ordre per desactivar l'accés. També pots passar el teu propi nombre de minuts (de 1 a 1440) amb `omarchy-sudo-passwordless 30`, o fer servir `omarchy-sudo-passwordless permanent`.
+De vegades vols que `sudo` deixi de demanar-la, molt sovint quan un agent d'IA està fent una llarga tirada de treball del sistema per tu. _Setup > Security > Passwordless Sudo_ demana durant quant de temps vols permetre l'accés: **15 minuts**, **1 hora**, **1 dia** o **permanentment**. Mentre l'accés està actiu, apareix una icona d'advertiment vermella al costat dels altres indicadors de la barra de menú. Fes-hi clic o torna a executar l'ordre per desactivar l'accés. També pots passar el teu propi nombre de minuts (d'1 a 1440) amb `omarchy-sudo-passwordless 30`, o fer servir `omarchy-sudo-passwordless permanent`.
 
-L'accés temporitzat caduca automàticament, inclòs immediatament després de reprendre d'una suspensió que hagi superat el termini. Reiniciar l'ordinador hi posa fi abans. L'accés permanent sobreviu als reinicis i es manté activat fins que el desactives.
+L'accés temporitzat caduca automàticament, inclòs immediatament després de reprendre d'una suspensió que hagi superat la data límit. Reiniciar l'ordinador l'acaba abans d'hora. L'accés permanent sobreviu als reinicis i es manté activat fins que el desactivis.
 
-Actualitzar o eliminar el paquet de configuració d'Omarchy posa fi a qualsevol concessió temporal abans que canviï el seu suport de caducitat. Si l'ordre informa d'un error d'autorització o de neteja, resol-lo abans de provar d'activar una altra concessió; un error no vol dir que l'accés sense contrasenya estigui inactiu.
+Actualitzar o eliminar el paquet de configuració d'Omarchy acaba qualsevol concessió temporal abans que canviï el seu suport de caducitat. Si l'ordre informa d'un error d'autorització o de neteja, resol-lo abans de provar d'activar una altra concessió; un error no vol dir que l'accés sense contrasenya estigui inactiu.
 
-Sigues lúcid amb aquesta: mentre està activada, qualsevol cosa que s'executi com el teu usuari pot fer qualsevol cosa com a root sense que se li demani. Aquest és tot el propòsit, i també tot el risc.
+Tingues-ho clar: mentre està activat, qualsevol cosa que s'executi com el teu usuari pot fer qualsevol cosa com a root sense que li ho demanin. Aquesta és tota la intenció, i també és tot el risc.
 
 ## Inici de sessió sense contrasenya
 
-Algunes màquines han d'arrencar sense que hi hagi ningú per escriure la contrasenya del disc: una màquina remota, un servidor domèstic o una que hagis passat a un agent. _Configuració > Seguretat > Inici de sessió sense contrasenya_ posa una clau que desbloqueja el disc a la imatge d'arrencada, de manera que la màquina arrenca directament fins a l'escriptori, per a la **Propera arrencada**, les **Properes 3 arrencades** o **Sempre**. En despertar de la suspensió també deixa de demanar la teva contrasenya. Torna-ho a executar per desactivar-ho, cosa que elimina la clau del disc.
+Algunes màquines han d'arrencar sense ningú allà per escriure la contrasenya del disc: una màquina remota, un servidor domèstic o una que hagis lliurat a un agent. _Setup > Security > Passwordless Login_ posa una clau que desbloqueja el disc a la imatge d'arrencada, de manera que la màquina arrenca directament al teu escriptori, per a la **propera arrencada**, les **properes 3 arrencades** o **sempre**. En despertar del repòs també deixa de demanar-te la contrasenya. Torna a executar-lo per desactivar-lo, cosa que elimina la clau del disc.
 
-Mentre està activat, el xifratge ja no protegeix la màquina contra algú que se l'emporti: la clau viatja amb ella. Activa-ho només durant el temps que ho necessitis.
+Mentre està activat, el xifratge ja no protegeix la màquina contra algú que se l'emporti: la clau viatja amb ella. Activa'l només durant el temps que el necessitis.
 
 ## Secure Boot
 
-Omarchy ofereix UEFI Secure Boot opcional en x86_64 amb carregadors d'arrencada i nuclis signats per Omarchy. No generes, emmagatzemes ni rotes claus de signatura del nucli a la teva màquina: Omarchy signa el carregador d'arrencada i el nucli de manera centralitzada, i `omarchy-boot-secure` inscribe la Root CA pública d'Omarchy al costat de les claus de Microsoft.
+Secure Boot fa que el teu ordinador comprovi que el carregador d'arrencada i el nucli estan signats abans d'iniciar-los. Alguns jocs el necessiten, com [Fortnite](26-gaming.md#fortnite). Funciona en la majoria de PC amb Intel i AMD. Els Mac, la Steam Deck i l'HP ZBook Ultra G3a 16 en queden exclosos. El ZBook necessita una solució alternativa per a la suspensió que entra en conflicte amb Secure Boot.
 
-Abans d'activar Secure Boot, confirma que la teva màquina compleix aquests requisits:
+### Abans de començar
 
-- **Microprogramari UEFI x86_64** amb **TPM 2.0** i **IOMMU per maquinari** (Intel VT-d o AMD-Vi) activats a la configuració UEFI. L'arrencada BIOS/heretada, els Mac amb Intel i T2, Steam Deck, HP ZBook Ultra G3a 16 i ARM (`aarch64`) no són compatibles actualment.
-- **`systemd-boot` actiu:** comprova-ho amb `omarchy-boot-backend`. Si la teva màquina fa servir Limine, canvia primer amb _Actualització > Carregador d'arrencada segur_ (`omarchy-update-secure-bootloader`), que requereix dues arrencades correctes per completar-se, i confirma `Switch: active` amb `omarchy-boot-switch status`. El canvi elimina les instantànies de Limine i pot eliminar altres entrades d'OS del menú d'arrencada.
-- **Sense mòduls DKMS actius:** sota el bloqueig del nucli, els mòduls DKMS sense signar construïts localment no es poden carregar. Elimina qualsevol paquet `*-dkms` i els arbres restants a `/var/lib/dkms`, o canvia als paquets de controladors preconstruïts d'Omarchy (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (o claus `sbctl` existents):** el teu microprogramari t'ha de permetre esborrar les claus de Secure Boot fins a entrar en Setup Mode perquè `omarchy-boot-secure` pugui inscriure la Root CA d'Omarchy. Els portàtils el microprogramari dels quals amaga la gestió de claus de Secure Boot (com molts models Razer Blade) no poden inscriure CA personalitzades fins que Omarchy proporcioni un shim signat per Microsoft.
-- **Compromís de la hibernació:** el bloqueig del nucli impedeix reprendre imatges d'hibernació no verificades, de manera que la hibernació no està disponible mentre Secure Boot està activat.
+- Si també fas servir Windows amb BitLocker, [suspen BitLocker](#windows-and-bitlocker) abans de canviar res a la configuració UEFI.
+- Executa `omarchy update` i reinicia si t'ho demana.
+- A la configuració UEFI, activa **TPM 2.0** (sovint anomenat Intel PTT o AMD fTPM) i **IOMMU** (Intel VT-d o AMD-Vi).
+- La teva configuració UEFI t'ha de permetre esborrar les claus de Secure Boot. Alguns portàtils, com molts Razer Blades, no ho permeten i encara no poden fer servir Secure Boot.
+- Executa `omarchy-boot-backend`. Si diu `limine`, fes servir _Setup > Security > Secure Boot_ al menú d'Omarchy (`Super + Space`) en lloc dels passos següents. Primer trasllada el teu ordinador a systemd-boot, el carregador d'arrencada que Secure Boot necessita, cosa que requereix dos reinicis i no es pot desfer, i després et guia per activar Secure Boot. El trasllat suprimeix les teves instantànies més antigues, i Windows pot desaparèixer del menú d'arrencada, de manera que assegura't que el menú d'arrencada propi del teu ordinador pot iniciar Windows abans de començar. Si aquest element de menú no hi és, Secure Boot no està disponible en aquesta instal·lació.
+- La hibernació no funciona mentre Secure Boot està activat, i algunes instantànies més antigues no es poden restaurar.
 
 ### Activar Secure Boot
 
-1. Executa `omarchy update` i reinicia si s'ha instal·lat un nucli nou.
-
-2. Instal·la l'eina de configuració i comprova la teva màquina abans de tocar la configuració UEFI:
+1. Comprova si el teu ordinador està a punt.
 
    ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
+   sudo omarchy boot secure --check
    ```
 
-3. Si fas doble arrencada amb Windows amb **BitLocker**, suspèn BitLocker en un Windows PowerShell elevat **abans** de canviar qualsevol clau o configuració de Secure Boot (inclòs les actualitzacions de claus en User Mode), i tingues a mà la teva clau de recuperació de BitLocker de 48 dígits:
+   Si no imprimeix res, estàs a punt. Si informa d'un problema, soluciona'l (vegeu [Resolució de problemes](#troubleshooting)) i torna a executar la comprovació.
 
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
+2. Si ja has configurat Omarchy Secure Boot i has conservat les seves claus, o gestiones les teves claus amb `sbctl`, salta al pas 3. Si depens d'altres claus personalitzades de Secure Boot, atura't aquí i consulta-ho amb qui gestioni aquestes claus. Esborrar-les pot impedir que un altre sistema operatiu arrenqui. En cas contrari, reinicia a la configuració UEFI amb `systemctl reboot --firmware-setup`, esborra totes les claus de Secure Boot tal com es mostra a la taula següent, i després desa i surt.
 
-4. **Entra a UEFI Setup Mode (pas únic de la BIOS).** Salta't aquest pas si ja gestiones les claus amb `sbctl` en User Mode o si la Root CA d'Omarchy ja està inscrita. Fes una còpia de seguretat de les claus personalitzades que vulguis conservar, reinicia fins a la configuració UEFI amb `systemctl reboot --firmware-setup` i esborra **totes** les claus de Secure Boot (no triïs _Restore Factory Keys_, _Reset All Keys_ de Dell ni _Reset BIOS Defaults_):
-
-   | Microprogramari / Fabricant | On entrar a Setup Mode |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (mantingues _Enforce Secure Boot_ activat). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. Deixa _Custom Mode_ activat i evita _Reset All Keys_. En escriptoris Dell XPS amb GPU discretes (com XPS 8950/8960), canvia el monitor a la sortida de pantalla integrada si la POST queda en blanc després d'eliminar les claus. |
-   | **ThinkPad / Lenovo** | Fes servir l'opció específica del model a _Security > Secure Boot_ que esborra **totes** les claus de Secure Boot. Esborrar només `PK` pot fer que `KEK` i `db` quedin immutables. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, escriptoris)** | _Security_ o _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (o _Delete all Secure Boot variables_). |
-
-5. Torna a arrencar a Omarchy i activa Secure Boot:
+3. De tornada a Omarchy, activa Secure Boot i reinicia:
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure enable
    ```
 
-6. Reinicia. Moltes plaques activen Secure Boot automàticament després de la inscripció; si la teva el deixa desactivat, obre la configuració UEFI i ajusta **Secure Boot** a **Enabled**. Després de tornar a arrencar a Omarchy, verifica que passen les 14 comprovacions:
+4. La majoria d'ordinadors activen Secure Boot per si sols després d'això. Si el teu no ho fa, activa'l a la configuració UEFI. En plaques ASUS, estableix també **OS Type** a **Windows UEFI Mode**.
+
+5. Comprova que funciona. Totes les línies haurien de dir `PASS`:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure status
    ```
 
-7. Si fas doble arrencada amb Windows, arrenca Windows mitjançant el menú d'arrencada del microprogramari per confirmar que s'inicia sense problemes. Si BitLocker s'ha suspès al pas 3, verifica que `Confirm-SecureBootUEFI` retorna `True` en un PowerShell elevat i reprèn BitLocker perquè es torni a segellar contra la base de dades de Secure Boot actualitzada:
+6. Si has suspès BitLocker, arrenca a Windows i [torna a activar-lo](#windows-and-bitlocker).
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
+### Esborrar les claus de Secure Boot
 
-No executis mai `sbctl sign` sobre el nucli d'Omarchy ni `systemd-boot`: tots dos arriben presignats per Omarchy, i `omarchy-boot-secure` rebutja les còpies tornades a signar localment.
+Tria l'opció que esborri **totes** les claus. No triïs **Restore Factory Keys**, **Reset All Keys** ni **Reset BIOS Defaults**. Els noms dels menús varien entre models, de manera que consulta el manual del teu ordinador si no la trobes.
+
+| Marca | On trobar-ho |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: activa **Custom Mode** i després **Delete All Keys**. Deixa Custom Mode activat. Si després la pantalla es queda negra a l'inici en un ordinador de sobretaula amb una targeta gràfica, connecta el monitor a la placa base en lloc d'això. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. En alguns models, **Reset to Setup Mode** no les esborra totes. |
+| **ASUS** | _Boot > Secure Boot_: estableix **Secure Boot Mode** a **Custom**, després _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: estableix **Secure Boot Mode** a **Custom**, desactiva **Provision Factory Default Keys**, després _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: estableix **Secure Boot Mode** a **Custom**, després _Key Management > Reset to Setup Mode_. Respon no si t'ofereix **Reset without saving**. |
+| **ASRock** | _Security > Secure Boot_: estableix **Secure Boot Mode** a **Custom**, després _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, després confirma quan reiniciïs. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Deixa **Enforce Secure Boot** activat. |
+
+### Windows i BitLocker
+
+Si també fas servir Windows amb BitLocker, desa la teva clau de recuperació de 48 dígits en algun lloc que no sigui aquest ordinador. Abans de canviar cap configuració UEFI, obre un terminal com a administrador a Windows i executa:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+Quan estiguis a punt per tornar a activar BitLocker, inicia Windows des del menú d'arrencada propi del teu ordinador i executa això en un terminal d'administrador.
+
+```powershell
+manage-bde -protectors -enable C:
+```
 
 ### Desactivar Secure Boot
 
-1. Si fas doble arrencada amb Windows amb BitLocker, suspèn BitLocker (`Suspend-BitLocker -MountPoint C: -RebootCount 0`) abans de canviar la configuració UEFI de Secure Boot o restaurar les claus de fàbrica.
-2. Reinicia fins a la configuració del microprogramari UEFI i ajusta **Secure Boot** a **Disabled**.
-3. Torna a arrencar a Omarchy i executa:
+1. Si fas servir Windows amb BitLocker, [suspen-lo](#windows-and-bitlocker) primer.
+2. Reinicia a la configuració UEFI amb `systemctl reboot --firmware-setup` i estableix **Secure Boot** a **Disabled**.
+3. De tornada a Omarchy, executa:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure disable
    ```
 
-`omarchy-boot-secure disable` es nega mentre el microprogramari encara informa que Secure Boot està activat, de manera que no pots deixar accidentalment la teva màquina sense poder arrencar. Un cop desactivat, opcionalment pots restaurar les claus de fàbrica a la BIOS i després arrencar Windows per reprendre BitLocker.
+4. Si has suspès BitLocker, arrenca a Windows i [torna a activar-lo](#windows-and-bitlocker).
 
 ### Resolució de problemes
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Elimina el paquet `*-dkms` indicat i el directori restant a `/var/lib/dkms`, o canvia a un paquet signat preconstruït com `linux-omarchy-nvidia-open` o `linux-omarchy-nvidia-580xx`, i després torna a executar `sudo omarchy-boot-secure --check`.
-- **`File is immutable: .../KEK-...` o `db-...`:** Només s'ha esborrat `PK`. Fes servir l'opció del microprogramari que esborra **totes** les claus de Secure Boot, reinicia i torna a provar `sudo omarchy-boot-secure enable`.
-- **`Stored kernel image has an extra signature` o `Signed systemd-boot loader has an extra signature`:** Deixa de seguir la ruta indicada amb `sudo sbctl remove-file <path>`, reinstal·la `linux-omarchy` o `systemd-boot-omarchy-signed`, executa `sudo omarchy-boot-rebuild` i torna-ho a provar.
-- **`Omarchy Secure Boot is enabled` durant un restabliment de fàbrica o la restauració d'una instantània antiga:** Desactiva Secure Boot al microprogramari i executa primer `sudo omarchy-boot-secure disable`.
+| Problema | Solució |
+|---|---|
+| La comprovació esmenta mòduls DKMS | Secure Boot no pot carregar controladors que el teu ordinador hagi construït ell mateix. Elimina el paquet `-dkms` que nomena i la seva carpeta restant a `/var/lib/dkms`, o substitueix-lo per la versió signada d'Omarchy, com ara `linux-omarchy-nvidia-open` per a `nvidia-open-dkms`. Per a comandaments de Xbox, executa `omarchy install gaming xbox-controllers`. Els controladors signats necessiten que `linux-omarchy` sigui el teu únic nucli i que no estigui retingut de les actualitzacions. |
+| Falta TPM 2.0 | Activa **TPM 2.0** (Intel PTT o AMD fTPM) a la configuració UEFI. Si hi ha una configuració de banc PCR, tria **SHA-256**. |
+| IOMMU no està disponible | Activa **Intel VT-d** o **AMD-Vi** a la configuració UEFI. |
+| `iommu.passthrough=0 missing or overridden` | Executa `sudo omarchy-boot-rebuild` i reinicia. |
+| Un error de clau `immutable` durant la inscripció | El teu microprogramari pot haver esborrat només una clau. Si estàs configurant amb claus noves, fes servir l'opció que esborri **totes** les claus de Secure Boot. |
+| `SecureBoot=0` després de reiniciar | Activa **Secure Boot** a la configuració UEFI. En plaques ASUS, estableix també **OS Type** a **Windows UEFI Mode**. |
+| Un error d'`extra signature` | Una altra eina, com ara `sbctl sign`, ha tornat a signar els fitxers d'arrencada d'Omarchy. Executa `sudo omarchy boot secure status` i fes servir `sudo sbctl remove-file <path>` per a cada camí llistat a la línia `sbctl tracking`. Si l'error nomena el nucli, reinstal·la'l amb `sudo pacman -S linux-omarchy`. Si nomena el carregador, executa `sudo pacman -S systemd-boot-omarchy-signed`. Després executa `sudo omarchy-boot-rebuild`. No facis servir `sbctl sign` als fitxers d'Omarchy. |
+| El restabliment de fàbrica o la restauració d'una instantània es nega a executar-se | [Desactiva Secure Boot](#turn-off-secure-boot) primer. |
 
 ## Claus de signatura
 
-La clau pública per a totes les signatures ISO i el paquet del repositori d'Omarchy és `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([verifica-la a openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). El paquet `omarchy/omarchy-keyring` també la conté i s'utilitzarà per desplegar sense problemes qualsevol actualització potencial.
+La clau pública per a totes les signatures d'ISO i el paquet del repositori d'Omarchy és `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([verifica-la a openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). El paquet `omarchy/omarchy-keyring` també la conté i es farà servir per desplegar sense problemes qualsevol actualització potencial.
 
-Pots trobar la signatura de qualsevol versió ISO afegint `.sig` a la seva URL, com `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` o `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+Pots trobar la signatura de qualsevol versió d'ISO afegint `.sig` a la seva URL, com `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` o `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.

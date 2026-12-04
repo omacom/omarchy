@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Suojattu käynnistyslatain",
-    "description": "Siirry systemd-bootiin Secure Bootia varten"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1505,5 +1501,12 @@
   },
   "appearance.dock.background.auto": {
     "label": "Automaattinen Dock"
+  },
+  "system.tiny": {
+    "label": "Käynnistä Tinyyn",
+    "description": "Pelkkä Hyprland – vähälle muistille tai pelastuskäyttöön. Lepotila ei lukitse. Voimassa, kunnes ajat omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Suojattu käynnistys"
   }
 }

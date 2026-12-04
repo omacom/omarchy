@@ -138,7 +138,12 @@ ShellRoot {
     userConfigFile.setText(JSON.stringify(payload, null, 2) + "\n")
   }
 
-  readonly property var barConfig: shellConfig && Util.isPlainObject(shellConfig.bar) ? shellConfig.bar : builtinShellConfig.bar
+  function effectiveBarConfig() {
+    var config = shellConfig
+    return config && Util.isPlainObject(config.bar) ? config.bar : builtinShellConfig.bar
+  }
+
+  readonly property var barConfig: effectiveBarConfig()
   onBarConfigChanged: {
     if (bar && "barConfig" in bar)
       bar.barConfig = shell.barConfigFor(shell.activeBarManifest)
@@ -1533,6 +1538,8 @@ ShellRoot {
 
   function syncPluginWidgets() {
     var plugins = shell.pluginRegistry.installedPlugins
+    // Config changes can trigger a sync before the barConfig binding refreshes.
+    var placement = { bar: shell.effectiveBarConfig() }
     var seen = ({})
 
     for (var pluginId in plugins) {
@@ -1565,7 +1572,7 @@ ShellRoot {
         firstParty: !!manifest.__isFirstParty
       }
 
-      var placed = shell.pluginRegistry.inBar(pluginId)
+      var placed = shell.pluginRegistry.findEntryLocation(placement, pluginId).kind === "bar"
       if (!placed) {
         // Keep metadata in the registry so the bar editor and plugin listings
         // still see the widget, without compiling its QML tree until placed.

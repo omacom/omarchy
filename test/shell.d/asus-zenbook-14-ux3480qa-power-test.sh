@@ -47,13 +47,11 @@ run_udev="$test_tmp/run-udev"
 mkdir -p "$run_udev"
 
 # 1. Install chroot skips live udev reload and trigger even when /run/udev exists.
-chroot_nm="$test_tmp/chroot-nm"
 chroot_udev="$test_tmp/chroot-udev"
 chroot_log="$test_tmp/chroot-udevadm.log"
 : >"$chroot_log"
 PATH="$mock_bin:$ROOT/bin:$PATH" \
   TEST_IN_CHROOT=1 TEST_UDEVADM_LOG="$chroot_log" \
-  OMARCHY_ZENBOOK_UX3480QA_NM_CONF_DIR="$chroot_nm" \
   OMARCHY_ZENBOOK_UX3480QA_UDEV_RULES_DIR="$chroot_udev" \
   OMARCHY_ZENBOOK_UX3480QA_RUN_UDEV_DIR="$run_udev" \
   OMARCHY_ZENBOOK_UX3480QA_PLATFORM_DEVICES_DIR="$sysfs/platform/devices" \
@@ -62,13 +60,11 @@ PATH="$mock_bin:$ROOT/bin:$PATH" \
 pass "chroot install writes rules without calling udevadm"
 
 # 2. Live booted system reloads udev and triggers only a200000.usb and its xhci-hcd child.
-live_nm="$test_tmp/live-nm"
 live_udev="$test_tmp/live-udev"
 live_log="$test_tmp/live-udevadm.log"
 : >"$live_log"
 PATH="$mock_bin:$ROOT/bin:$PATH" \
   TEST_IN_CHROOT=0 TEST_UDEVADM_LOG="$live_log" \
-  OMARCHY_ZENBOOK_UX3480QA_NM_CONF_DIR="$live_nm" \
   OMARCHY_ZENBOOK_UX3480QA_UDEV_RULES_DIR="$live_udev" \
   OMARCHY_ZENBOOK_UX3480QA_RUN_UDEV_DIR="$run_udev" \
   OMARCHY_ZENBOOK_UX3480QA_PLATFORM_DEVICES_DIR="$sysfs/platform/devices" \
