@@ -62,7 +62,7 @@ CA_SHA256=${OMARCHY_BOOT_CA_SHA256:-b9b3aef73dd1b80336f2ecd768a96d7697decbc1e22e
 CA_VERIFIED=0
 EFI_ARCH=x64
 SECURE_BOOT_SWITCHES="lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
-if omarchy-hw-aarch64 2>/dev/null || { ! command -v omarchy-hw-aarch64 >/dev/null 2>&1 && [[ $(uname -m) == "aarch64" ]]; }; then
+if omarchy-hw-aarch64; then
   EFI_ARCH=aa64
   SECURE_BOOT_SWITCHES="lockdown=integrity iommu.passthrough=0 sysctl.kernel.kexec_load_disabled=1"
 fi
@@ -1274,7 +1274,7 @@ cmd_prefer() {
   if [[ $(state_get secure_boot) == "enabled" ]]; then
     local img
     img=$(current_image "$1")
-    verify_signed_efi "$(image_dir "$img")/vmlinuz" ||
+    verify_signed_efi "$(image_signed_vmlinuz "$img")" ||
       die "cannot prefer unsigned kernel $1 ($img) while Secure Boot is enabled"
   fi
   state_set preferred "$1"

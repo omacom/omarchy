@@ -827,6 +827,14 @@ run_sb_sync secure-enable >/dev/null || fail "aarch64 secure-enable switches to 
 cmp -s "$test_tmp/signed-vmlinuz" "$test_tmp/esp/omarchy-$ns/$aa_img/vmlinuz" ||
   fail "aarch64 Type 1 publishes vmlinuz.efi.signed to ESP as vmlinuz"
 run_sb_sync verify >/dev/null || fail "aarch64 verify compares ESP vmlinuz against stored vmlinuz.efi.signed"
+run_sb_sync prefer linux-omarchy >/dev/null || fail "aarch64 prefer validates vmlinuz.efi.signed under Secure Boot"
+add_image unsigned_aa64 linux-lts 6.12
+ln -s ../images/unsigned_aa64 "$test_tmp/store/current/linux-lts"
+install_kernel "$test_tmp/top/@" linux-lts 6.12
+! run_sb_sync prefer linux-lts >/dev/null 2>&1 ||
+  fail "aarch64 prefer still refuses an unsigned kernel without vmlinuz.efi.signed"
+rm -f "$test_tmp/store/current/linux-lts"
+rm -rf "$test_tmp/top/@/usr/lib/modules/6.12"
 run_sb_sync secure-disable >/dev/null || fail "aarch64 secure-disable cleanly returns to UKI mode"
 # x86_64 ignores vmlinuz.efi.signed and refuses unsigned vmlinuz.
 printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-hw-aarch64"
