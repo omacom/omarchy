@@ -265,6 +265,7 @@
   "clipboard.imageFrom": "Image from %1",
   "clipboard.screenshotFrom": "Screenshot from %1",
   "clipboard.search": "Search clipboard…",
+  "clipboard.send": "Send",
   "clock.backToToday": "Back to today",
   "clock.born": "BORN",
   "clock.dayMonthFormat": "MMMM d",
@@ -725,5 +726,9 @@
   "camera.title": "Camera",
   "camera.tooltipActive": "Camera active — click to tune image",
   "camera.warmth": "Warmth",
-  "wifiqr.showPassword": "Show password"
+  "wifiqr.showPassword": "Show password",
+  "dock.background": "Background",
+  "dock.backgroundAuto": "Auto",
+  "dock.backgroundClear": "Clear",
+  "dock.backgroundGlassy": "Glassy"
 }

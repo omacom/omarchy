@@ -92,11 +92,3 @@ if [[ $result == "unknown" ]]; then
 elif [[ $result != "ok" ]]; then
   fail "$result"
 fi
-
-if [[ $placement != "{}" ]]; then
-  echo "Enabled and moved $id"
-elif jq -e '(.kinds | index("bar")) != null' <<<"$manifest" >/dev/null; then
-  echo "Now using $id as the bar"
-else
-  echo "Enabled $id"
-fi
