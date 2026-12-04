@@ -214,4 +214,133 @@ record, http = agy({})
 expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
        ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
        ([("Weekly", 0.4, reset_week)], False), record)
+
+
+def plant_t3(hash_name="hash-1", *, token=None, summaries=(), transcripts=None):
+  acp = home() / "t3" / "userdata" / "providers" / "antigravity" / hash_name / "antigravity-acp"
+  acp.mkdir(parents=True, exist_ok=True)
+  os.environ["T3CODE_HOME"] = str(home() / "t3")
+  if token is not None:
+    write_json(acp / "antigravity-oauth-token", token)
+  if summaries:
+    db = acp / "conversation_summaries.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE conversation_summaries (conversation_id text PRIMARY KEY, last_modified_time datetime NOT NULL, parent_conversation_id text NOT NULL DEFAULT '')")
+    conn.executemany("INSERT INTO conversation_summaries VALUES (?, ?, ?)", summaries)
+    conn.commit()
+    conn.close()
+  for cid, steps in (transcripts or {}).items():
+    transcript = acp / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl"
+    transcript.parent.mkdir(parents=True, exist_ok=True)
+    transcript.write_text("".join(json.dumps(step) + "\n" for step in steps))
+  return acp
+
+
+# T3 Code's antigravity-acp sign-in is picked up ahead of a lapsed agy keyring
+# token, and a lapsed T3 token names 'T3 Code' in authHelpText.
+machine()
+write_json(home() / "keyring.json", {
+  "auth_method": "consumer",
+  "id_token_email": "me@example.com",
+  "token": {"access_token": "token-lapsed", "refresh_token": "refresh-main", "expiry": iso_in(-3600)},
+})
+plant_t3(token={
+  "auth_method": "consumer",
+  "id_token_email": "me@example.com",
+  "token": {"access_token": "token-t3", "refresh_token": "refresh-t3", "expiry": iso_in(3600)},
+})
+record, http = agy({
+  TIER: {"paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}},
+  SUMMARY: {"groups": [{"displayName": "Gemini Models", "buckets": [{"window": "5h", "remainingFraction": 0.6, "resetTime": reset_early}]}]},
+})
+expect("T3 Code token is picked up ahead of a lapsed agy keyring token",
+       (record["tierLabel"], record["accountName"], [w["percent"] for w in record["limits"]],
+        [r["headers"].get("authorization") for r in http.requests[:1]]),
+       ("Pro", "me@example.com", [0.4], ["Bearer token-t3"]), record)
+
+plant_t3(token={
+  "auth_method": "consumer",
+  "id_token_email": "me@example.com",
+  "token": {"access_token": "token-t3-lapsed", "refresh_token": "refresh-t3", "expiry": iso_in(-60)},
+})
+record, _ = agy({})
+expect("lapsed T3 Code token names 'T3 Code' in authHelpText",
+       (record["usageStatusText"], "T3 Code" in record["authHelpText"]),
+       ("Limits paused", True), record)
+
+# When only T3 Code is signed in (no standalone agy sign-in), the collector is
+# ready and reads limits from T3 Code's token without invoking the agy CLI.
+machine(agy_script="#!/bin/bash\n: > \"$HOME/agy-called\"\nexit 1\n")
+(home() / "keyring.json").unlink()
+plant_t3(token={
+  "auth_method": "consumer",
+  "id_token_email": "t3only@example.com",
+  "token": {"access_token": "token-t3-only", "refresh_token": "refresh-t3-only", "expiry": iso_in(3600)},
+})
+record, http = agy({
+  TIER: {"paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}},
+  SUMMARY: {"groups": [{"displayName": "Gemini Models", "buckets": [{"window": "5h", "remainingFraction": 0.7, "resetTime": reset_early}]}]},
+})
+expect("T3 Code-only sign-in marks Antigravity ready and skips standalone agy CLI probe",
+       (record["ready"], record["tierLabel"], record["accountName"], [round(w["percent"], 2) for w in record["limits"]],
+        (home() / "agy-called").exists(), [r["headers"].get("authorization") for r in http.requests[:1]]),
+       (True, "Pro", "t3only@example.com", [0.3], False, ["Bearer token-t3-only"]), record)
+
+# When standalone agy CLI probe fails, a fresh T3 Code sign-in still answers.
+machine(agy_script='#!/bin/bash\nprintf \'{"status":"ERROR","error":"unauthenticated"}\'\nexit 1\n', expiry=iso_in(-3600))
+plant_t3(token={
+  "auth_method": "consumer",
+  "id_token_email": "me@example.com",
+  "token": {"access_token": "token-t3-fallback", "refresh_token": "refresh-t3", "expiry": iso_in(3600)},
+})
+record, http = agy({
+  TIER: {"paidTier": {"id": "g1-ultra-tier", "name": "Google AI Ultra"}},
+  SUMMARY: {"groups": [{"displayName": "Gemini Models", "buckets": [{"window": "5h", "remainingFraction": 0.8, "resetTime": reset_early}]}]},
+})
+expect("failed agy CLI probe falls back to a fresh T3 Code sign-in",
+       (record["tierLabel"], record["limitsStale"], [round(w["percent"], 2) for w in record["limits"]],
+        [r["headers"].get("authorization") for r in http.requests[:1]]),
+       ("Ultra", False, [0.2], ["Bearer token-t3-fallback"]), record)
+
+# Without history.jsonl in antigravity-acp, USER_INPUT steps count as prompts
+# while subagent transcripts are excluded from prompt and session counts; an
+# AGY_DIR with history.jsonl still counts from history.jsonl alone.
+freeze_today()
+machine()
+(home() / "keyring.json").unlink()
+now_iso = today_stamp(10)
+write_json(home() / "agy" / "history.jsonl", {"timestamp": now_iso, "conversationId": "agy-main"})
+agy_transcript = home() / "agy" / "brain" / "agy-main" / ".system_generated/logs/transcript.jsonl"
+agy_transcript.parent.mkdir(parents=True, exist_ok=True)
+agy_transcript.write_text(
+  json.dumps({"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso}) + "\n" +
+  json.dumps({"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso}) + "\n"
+)
+t3_acp = plant_t3(
+  summaries=[("conv-main", now_iso, ""), ("conv-sub", now_iso, "conv-main")],
+  transcripts={
+    "conv-main": [
+      {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso},
+      {"type": "PLANNER_RESPONSE", "created_at": now_iso, "model": "gemini-4-hydrogen-high", "input_tokens": 300, "output_tokens": 50},
+      {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso},
+      {"type": "PLANNER_RESPONSE", "created_at": now_iso, "input_tokens": 200, "output_tokens": 10},
+    ],
+    "conv-sub": [
+      {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": now_iso},
+      {"type": "PLANNER_RESPONSE", "created_at": now_iso, "model": "gemini-4-hydrogen-high", "input_tokens": 40, "output_tokens": 10},
+    ],
+  },
+)
+record, _ = agy({})
+expect("T3 Code USER_INPUT steps count as prompts without history.jsonl, excluding subagents",
+       (record["ready"], record["hasLocalStats"], record["todayPrompts"], record["totalPrompts"],
+        record["todaySessions"], record["totalSessions"], record["todayTotalTokens"]),
+       (True, True, 3, 3, 2, 2, 610), record)
+
+# Pointing AGY_DIR directly at a T3 antigravity-acp directory does not double-count it.
+os.environ["AGY_DIR"] = str(t3_acp)
+record, _ = agy({})
+expect("pointing AGY_DIR at a T3 antigravity-acp root does not double-count usage",
+       (record["todayPrompts"], record["totalPrompts"], record["todaySessions"], record["todayTotalTokens"]),
+       (2, 2, 1, 610), record)
 PY
