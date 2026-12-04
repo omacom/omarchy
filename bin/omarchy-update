@@ -80,8 +80,6 @@ trap 'exit 143' TERM
 # Where this update's own output starts, past anything a channel switch logged first.
 update_log_start=$(stat -c %s /tmp/omarchy-update.log 2>/dev/null || echo 0)
 
-omarchy-update-requires-free-space
-
 # -y skips the start confirmation and, unless the caller set
 # OMARCHY_UPDATE_UNATTENDED itself, suppresses Omarchy confirmation prompts;
 # sudo authorization is still required. Interactive review steps report and
@@ -94,6 +92,16 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
   # after it frees nothing until that snapshot ages out.
   omarchy-update-pkg-prune
+
+  # The caches may be what put the root filesystem below the update threshold.
+  # If pacman cleanup wasn't enough, also try the AUR cache when that helper
+  # is available. It can be on another filesystem, so always check / again.
+  if ! omarchy-update-requires-free-space >/dev/null; then
+    if [[ -x $OMARCHY_PATH/bin/omarchy-update-aur-prune ]]; then
+      "$OMARCHY_PATH/bin/omarchy-update-aur-prune" || true
+    fi
+    omarchy-update-requires-free-space
+  fi
 
   # 127 means Snapper is deliberately absent. Any other failure already said
   # what went wrong, and a missing snapshot is not worth blocking an update
