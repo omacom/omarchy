@@ -6,8 +6,8 @@
 
 Local stats come from native Codex CLI session files, pi/omp sessions that
 ran through openai-codex, and opencode sessions that ran on an OpenAI
-provider; rate limits and the plan come from the Codex app-server RPC. The agents
-panel only ever reads the JSON this prints.
+provider; rate limits and the plan come from the Codex app-server RPC, with
+the sign-in's plan as a fallback. The agents panel reads the JSON this prints.
 """
 
 import argparse
@@ -46,6 +46,7 @@ from collectors import (  # noqa: E402
   obj,
   opencode_db,
   pi_session_roots,
+  read_json,
   registered_accounts,
   runtime_env,
   scan_max_age,
@@ -437,6 +438,7 @@ PLAN_NAMES = {
   "enterprise_cbp_usage_based": "Enterprise",
   "ent26": "Enterprise",
   "enterprise": "Enterprise",
+  "k12": "K12",
   "edu": "Edu",
   "edu_plus": "Edu Plus",
   "edu_pro": "Edu Pro",
@@ -550,6 +552,7 @@ def home_env(home=None, primary=True):
 def fetch_codex_rpc(home=None, primary=True):
   result = {"limits": [], "tierLabel": "", "usageStatusText": "", "authHelpText": AUTH_HELP}
   env = home_env(home, primary)
+  login_home = Path(env.get("CODEX_HOME") or (Path.home() / ".codex"))
   codex = find_codex_binary()
   if not codex:
     result["usageStatusText"] = "Codex limits unavailable"
@@ -562,12 +565,12 @@ def fetch_codex_rpc(home=None, primary=True):
   # .tmp/git-* folders behind. The home is the one being probed, so a
   # signed-out secondary account reads as signed out even while ~/.codex
   # holds a login.
-  if not has_codex_credentials(Path(env.get("CODEX_HOME") or (Path.home() / ".codex")), env):
+  if not has_codex_credentials(login_home, env):
     result["usageStatusText"] = "Waiting for auth"
     result["authHelpText"] = AUTH_HELP
     return result
   # Signed in, with no limits to read: no app-server, and nothing to sign in to.
-  if api_key_login(Path(env.get("CODEX_HOME") or (Path.home() / ".codex")), env):
+  if api_key_login(login_home, env):
     result["authHelpText"] = API_KEY_HELP
     result["ok"] = True
     return result
@@ -622,20 +625,28 @@ def fetch_codex_rpc(home=None, primary=True):
       result["authHelpText"] = "Codex's app-server answered without its rate limits."
       return result
     result["authHelpText"] = ""
-    plan = next((bucket.get("planType") for _, bucket in buckets if bucket.get("planType")), "")
-    if not plan and isinstance(rpc_result.get("rateLimits"), dict):
-      plan = rpc_result["rateLimits"].get("planType") or ""
+    rate_plans = [bucket.get("planType") for _, bucket in buckets]
+    rate_plans.append(obj(rpc_result.get("rateLimits")).get("planType"))
+    plan = next((value for value in rate_plans if value and value != "unknown"), "")
 
-    # The limits name the plan themselves. account/read is only a fallback
-    # for when they don't, and never a reason to lose them: Codex 0.158's
-    # app-server can leave it unanswered for good.
+    # App-servers can return "unknown" for plans their RPC schema cannot name.
+    # Keep the account/read fallback short because Codex 0.158 can leave it unanswered.
     if not plan:
+      account = {}
       try:
         account_msg = rpc_request(proc, 3, "account/read", timeout=2)
         account = obj(obj(account_msg.get("result")).get("account"))
-        plan = account.get("planType") or account.get("type") or ""
       except (TimeoutError, RuntimeError):
         pass
+      plan = account.get("planType")
+      if not plan or plan == "unknown":
+        claims = file_login_claims(login_home, primary)
+        claim_plan = obj(claims.get("https://api.openai.com/auth")).get("chatgpt_plan_type")
+        if isinstance(claim_plan, str) and claim_plan and claim_plan != "unknown":
+          plan = claim_plan
+        elif not plan:
+          # Preserve an explicitly unknown rate-limit plan when no source names it.
+          plan = "unknown" if "unknown" in rate_plans else account.get("type")
     result["tierLabel"] = plan_name(plan)
 
     result["limits"] = bucket_limits(buckets)
@@ -702,23 +713,26 @@ def signed_in_identity(codex_home, primary=True):
   return f"{workspace}\n{user}" if workspace and user else ""
 
 
-def signed_in_email(codex_home, primary=True):
+# Only the file-backed login matches auth.json. An injected access token or
+# an alternate store can be signed in to a different account.
+def file_login_claims(codex_home, primary):
   if primary and ENV.get("CODEX_ACCESS_TOKEN"):
-    return ""
+    return {}
   try:
     with (codex_home / "config.toml").open("rb") as handle:
       config = tomllib.load(handle)
   except FileNotFoundError:
     config = {}
   except Exception:
-    return ""
+    return {}
   if str(config.get("cli_auth_credentials_store") or "file") != "file":
-    return ""
-  try:
-    tokens = json.loads((codex_home / "auth.json").read_text(encoding="utf-8"))["tokens"]
-    return str(jwt_claims(tokens["id_token"]).get("email") or "")
-  except Exception:
-    return ""
+    return {}
+  tokens = obj(read_json(codex_home / "auth.json").get("tokens"))
+  return jwt_claims(tokens.get("id_token"))
+
+
+def signed_in_email(codex_home, primary=True):
+  return str(file_login_claims(codex_home, primary).get("email") or "")
 
 
 # Keyed by the home and the account it is signed in to, so a home signed in to
