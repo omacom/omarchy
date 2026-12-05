@@ -133,17 +133,16 @@ term_pt_for() {
     'BEGIN { printf "%d", int(s * p / b + 0.5) }'
 }
 
-# Foot has no config-reload signal, but it binds Control+equal / Control+minus
-# to 0.5pt font steps. Step every running foot window by the size delta via
-# Hyprland's send_shortcut, which delivers the keypress without focusing it.
+# Foot's keypad font shortcuts work across keyboard layouts. Step each window
+# by 0.5pt at a time via Hyprland without focusing it.
 resize_foot_windows() {
   local old_pt="$1" new_pt="$2" foot_pids="$3"
   local steps key
   steps="$(awk -v from="$old_pt" -v to="$new_pt" 'BEGIN { printf "%d", (to - from) * 2 }')"
   ((steps != 0)) || return 0
-  key="equal"
+  key="KP_Add"
   if ((steps < 0)); then
-    key="minus"
+    key="KP_Subtract"
     steps=$((-steps))
   fi
 
@@ -194,7 +193,7 @@ set_terminal_size() {
     local old_pt foot_pids
     old_pt="$(grep -oP ':size=\K[0-9.]+' ~/.config/foot/foot.ini | head -1)"
     sed --follow-symlinks -i -E "s/(:size=)[0-9.]+/\1$pt/" ~/.config/foot/foot.ini
-    foot_pids="$(pgrep -d , -x 'foot|footclient')"
+    foot_pids="$(pgrep -d , -x foot)"
     if [[ -n $foot_pids ]] && ! resize_foot_windows "${old_pt:-$pt}" "$pt" "$foot_pids"; then
       # Stepping the running windows failed (no Hyprland?), so nudge the user —
       # reusing the same notification id (freedesktop replaces_id) so dragging

@@ -50,7 +50,7 @@ cat >"$mock_bin/pgrep" <<'SH'
 #!/bin/bash
 printf 'pgrep %s\n' "$*" >>"$CALL_LOG"
 if [[ ${FOOT_RUNNING:-1} == "1" ]]; then
-  printf '%s\n' '101,102,103'
+  printf '%s\n' '101,102'
 else
   exit 1
 fi
@@ -73,7 +73,7 @@ cat >"$clients_json" <<'JSON'
 [
   {"class": "foot", "pid": 101, "address": "0xf001"},
   {"class": "footclient", "pid": 102, "address": "0xf002"},
-  {"class": "org.omarchy.yazi", "pid": 103, "address": "0xf003"},
+  {"class": "org.omarchy.yazi", "pid": 102, "address": "0xf003"},
   {"class": "Alacritty", "pid": 104, "address": "0xaaaa"}
 ]
 JSON
@@ -103,13 +103,13 @@ run_text_size 16 >/dev/null
 grep -Fq ':size=12' "$foot_ini" || fail "foot.ini is rewritten to the new point size" "$(cat "$foot_ini")"
 pass "foot.ini is rewritten to the new point size"
 
-(( $(press_count 0xf001 equal) == 6 )) || fail "the foot window is stepped up six half-points" "$(cat "$call_log")"
+(( $(press_count 0xf001 KP_Add) == 6 )) || fail "the foot window is stepped up six half-points" "$(cat "$call_log")"
 pass "the foot window is stepped up six half-points"
 
-(( $(press_count 0xf002 equal) == 6 )) || fail "footclient windows are stepped too" "$(cat "$call_log")"
+(( $(press_count 0xf002 KP_Add) == 6 )) || fail "footclient windows are stepped too" "$(cat "$call_log")"
 pass "footclient windows are stepped too"
 
-(( $(press_count 0xf003 equal) == 6 )) || fail "Foot windows with custom app IDs are stepped too" "$(cat "$call_log")"
+(( $(press_count 0xf003 KP_Add) == 6 )) || fail "Foot windows with custom app IDs are stepped too" "$(cat "$call_log")"
 pass "Foot windows with custom app IDs are stepped too"
 
 (( $(grep -Fc 'address:0xaaaa' "$call_log" || true) == 0 )) || fail "non-foot windows are left alone" "$(cat "$call_log")"
@@ -118,10 +118,10 @@ pass "non-foot windows are left alone"
 (( $(notification_count) == 0 )) || fail "no restart notification when the windows were stepped" "$(cat "$call_log")"
 pass "no restart notification when the windows were stepped"
 
-# Back down to 12px (9pt): six half-point steps with Control+minus.
+# Back down to 12px (9pt): six half-point steps with the keypad subtract key.
 run_text_size 12 >/dev/null
-(( $(press_count 0xf001 minus) == 6 )) || fail "stepping down uses Control+minus" "$(cat "$call_log")"
-pass "stepping down uses Control+minus"
+(( $(press_count 0xf001 KP_Subtract) == 6 )) || fail "stepping down uses Control+KP_Subtract" "$(cat "$call_log")"
+pass "stepping down uses Control+KP_Subtract"
 
 # The same size again is a zero delta: no keypresses at all.
 dispatches=$(dispatch_count)
