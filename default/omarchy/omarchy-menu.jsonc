@@ -45,7 +45,7 @@
   "system.snapshots.restore": {"icon":"󰦛","label":"Restore This Snapshot","when":"grep -q '/[.]snapshots/[0-9]*/snapshot' /proc/cmdline && [[ $(omarchy-boot-backend) == systemd-boot ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-snapshot restore"},
   "system.reboot": {"icon":"󰜉","label":"Reboot","alt":"system.firmware","ctrl":"system.tiny","action":"omarchy-system reboot"},
   // Stand in for Reboot while Alt or Ctrl is held.
-  "system.firmware": {"icon":"󰘚","label":"Reboot to BIOS","description":"Restart into the UEFI firmware setup","when":"[[ -d /sys/firmware/efi ]]","action":"omarchy-system firmware"},
+  "system.firmware": {"icon":"󰘚","label":"Reboot to BIOS","description":"Restart into the UEFI firmware setup","when":"[[ $(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null) == 's \"yes\"' ]]","action":"omarchy-system firmware"},
   "system.tiny": {"icon":"󰍛","label":"Reboot into Tiny","description":"Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off","action":"omarchy-system-tiny on"},
   "system.shutdown": {"icon":"󰐥","label":"Shutdown","action":"omarchy-system shutdown"},
 

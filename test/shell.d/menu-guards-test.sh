@@ -357,6 +357,33 @@ pulled=$(<"$git_calls")
   fail "omarchy-theme-update pulls each clone by its whole path" "got: $pulled"
 pass "omarchy-theme-update pulls each clone by its whole path"
 
+# Reboot to BIOS must follow logind's CanRebootToFirmwareSetup capability check
+# rather than /sys/firmware/efi alone: U-Boot on Apple Silicon exposes EFI sysfs
+# while logind reports "na" and omarchy-system firmware refuses to reboot.
+firmware_script=$(menu_js '
+  const items = menu.parseMenuJsonc(fs.readFileSync(path.join(process.env.ROOT, "default/omarchy/omarchy-menu.jsonc"), "utf8"))
+  const entry = items.find(item => item.id === "system.firmware")
+  return menu.guardScript({ "system.firmware": entry })
+')
+
+cat >"$stub_dir/busctl" <<'STUB'
+#!/bin/bash
+if [[ ${FIRMWARE_SETUP:-} == "fail" ]]; then
+  exit 1
+fi
+printf 's "%s"\n' "${FIRMWARE_SETUP:-na}"
+STUB
+chmod +x "$stub_dir/busctl"
+
+for answer in yes:1 na:0 no:0 challenge:0 fail:0; do
+  mode=${answer%:*}
+  expected=${answer#*:}
+  result=$(XDG_RUNTIME_DIR="" FIRMWARE_SETUP="$mode" PATH="$stub_dir:$PATH" bash -e -u -c "$firmware_script")
+  [[ $result == "system.firmware:w:$expected" ]] ||
+    fail "system.firmware guard follows logind CanRebootToFirmwareSetup ($mode)" "got: $result"
+done
+pass "system.firmware guard shows Reboot to BIOS only when logind reports firmware setup support"
+
 # The package set is cached across batches, keyed on the local database
 # directory. Each case gets its own runtime dir and database, and a pacman
 # that logs every query, so what is checked is when the set gets rebuilt and
