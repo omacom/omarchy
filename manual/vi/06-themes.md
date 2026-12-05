@@ -1,12 +1,12 @@
 # Chủ đề
 
-Omarchy đi kèm với hai mươi ba theme tuyệt đẹp. Bạn có thể chọn giữa chúng qua _Appearance > Theme_ trong Omarchy Menu (`Super + Space`) hoặc nhảy thẳng tới trình chọn theme bằng `Super + Ctrl + T`.
+Omarchy đi kèm với hai mươi ba chủ đề tuyệt đẹp. Bạn có thể chọn giữa chúng qua _Giao diện > Chủ đề_ trong Omarchy Menu (`Super + Space`) hoặc nhảy thẳng đến bộ chọn chủ đề bằng `Super + Ctrl + T`.
 
-Mỗi theme tạo phong cách cho desktop, terminal, neovim, màn hình hoạt động (btop), trình duyệt của bạn (Chrome, Chromium, Edge hoặc Brave), và toàn bộ shell của Omarchy: thanh trên cùng, menu, thông báo, OSD, và màn hình khóa. (Đối với Obsidian, bạn phải tự chọn theme Omarchy qua _Appearance > Themes_ bên trong ứng dụng).
+Mỗi chủ đề tạo kiểu cho desktop, terminal, neovim, màn hình hoạt động (btop), trình duyệt của bạn (Chrome, Chromium, Edge hoặc Brave), và toàn bộ Omarchy shell: thanh trên cùng, menu, thông báo, OSD và màn hình khóa. (Đối với Obsidian, bạn phải tự chọn chủ đề Omarchy qua _Giao diện > Chủ đề_ bên trong ứng dụng).
 
-Các theme có một bộ hình nền mà bạn có thể chọn qua lại bằng `Super + Ctrl + W`.
+Các chủ đề có một bộ hình nền mà bạn có thể chọn giữa chúng bằng `Super + Ctrl + W`.
 
-Bạn có thể tìm thêm nhiều theme nữa trên [trang theme bổ sung](https://omarchy.org/themes/) hoặc thậm chí [tự tạo theme của riêng bạn](43-making-your-own-theme.md).
+Bạn có thể tìm thêm nhiều chủ đề nữa trên [trang chủ đề bổ sung](https://omarchy.org/themes/) hoặc thậm chí [tự tạo chủ đề của riêng bạn](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -79,16 +79,16 @@ _Starship_
 
 ### Biểu tượng ứng dụng
 
-Các biểu tượng trong trình khởi chạy ứng dụng và dock được vẽ theo màu của theme của bạn, vì vậy chúng thay đổi cùng với theme. Chúng đến từ một bộ biểu tượng, mà bạn chọn tách biệt với theme trong _Appearance > Icons_, từ các bản xem trước của mỗi bộ, theo cùng cách bạn chọn một theme:
+Các biểu tượng trong trình khởi chạy ứng dụng và dock được vẽ bằng màu sắc của chủ đề của bạn, vì vậy chúng thay đổi theo chủ đề. Chúng đến từ một bộ biểu tượng, mà bạn chọn riêng với chủ đề trong _Giao diện > Biểu tượng_, từ các bản xem trước của mỗi bộ, theo cách tương tự như khi bạn chọn một chủ đề:
 
-- _Papercraft_ là mặc định: mọi thứ được cài sẵn, được vẽ theo một phong cách duy nhất. Các ứng dụng được nhận biết qua logo của chúng, như Chrome, HEY, hoặc YouTube, giữ nguyên hình dạng của logo và mang màu của theme.
-- _Arcade_ vẽ cùng các ứng dụng đó dưới dạng pixel art 8-bit, như một máy chơi game console cũ sẽ vẽ.
+- _Papercraft_ là mặc định: mọi thứ đi kèm khi cài đặt, được vẽ theo một phong cách. Các ứng dụng được biết đến qua logo của chúng, như Chrome, HEY hoặc YouTube, giữ nguyên hình dạng và khoác lên màu sắc của chủ đề.
+- _Arcade_ vẽ các ứng dụng tương tự thành pixel art 8-bit, như một máy chơi game console cũ sẽ vẽ.
 - _Original_ hiển thị mọi ứng dụng với biểu tượng mà nhà sản xuất của nó đã tạo cho nó.
 
-Bạn có thể cài đặt một bộ biểu tượng do người khác tạo bằng _Install > Style > Icons_ (hoặc `omarchy icons install <git url>`), và gỡ bỏ nó lại trong _Remove > Icons_. _Update > Extra Icons_ tải phiên bản mới nhất của các bộ bạn đã cài đặt.
+Bạn có thể cài đặt một bộ biểu tượng do người khác tạo bằng _Cài đặt > Kiểu > Biểu tượng_ (hoặc `omarchy icons install <git url>`), và gỡ bỏ nó trong _Gỡ bỏ > Biểu tượng_. _Cập nhật > Biểu tượng bổ sung_ lấy phiên bản mới nhất của các bộ bạn đã cài đặt.
 
-Để tự tạo bộ của riêng bạn, hãy đặt các biểu tượng của bạn vào `~/.config/omarchy/icons/<name>/`, mỗi ứng dụng một tệp, được đặt tên theo dòng `Icon=` của tệp `.desktop` của ứng dụng. Một tệp kết thúc bằng `.svg` sẽ được hiển thị nguyên như vậy. Một tệp kết thúc bằng `.svg.tpl` sẽ được vẽ theo màu của theme: viết `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` hoặc `{{ icon_shadow }}` tại nơi cần đặt màu. Bộ mặc định trong `/usr/share/omarchy/icons/papercraft/` là một nơi tốt để bắt đầu. Thêm một tệp `preview.png` để hiển thị bộ của bạn trong trình chọn; nếu không có, Omarchy sẽ vẽ một bản xem trước từ các biểu tượng của bạn. Để thay đổi một biểu tượng duy nhất của bộ mặc định, hãy đặt phiên bản của bạn vào `~/.config/omarchy/icons/papercraft/`.
+Để tự tạo bộ của riêng bạn, hãy đặt các biểu tượng của bạn vào `~/.config/omarchy/icons/<name>/`, mỗi ứng dụng một tệp, được đặt tên theo dòng `Icon=` trong tệp `.desktop` của ứng dụng. Một tệp kết thúc bằng `.svg` sẽ được hiển thị như nguyên bản. Một tệp kết thúc bằng `.svg.tpl` sẽ được vẽ bằng màu sắc của chủ đề: hãy viết `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` hoặc `{{ icon_orange }}` ở vị trí cần một màu. Bộ mặc định trong `/usr/share/omarchy/icons/papercraft/` là một nơi bắt đầu tốt. Hãy thêm một `preview.png` để hiển thị bộ của bạn trong bộ chọn; nếu không có, Omarchy sẽ vẽ một bản xem trước từ các biểu tượng của bạn. Để thay đổi một biểu tượng duy nhất của bộ mặc định, hãy đặt phiên bản của bạn vào `~/.config/omarchy/icons/papercraft/`.
 
 ### Khởi động và đăng nhập
 
-Màn hình yêu cầu mật khẩu ổ đĩa của bạn khi máy tính khởi động, và màn hình đăng nhập, cũng đi theo theme. Mỗi lần bạn chuyển theme, chúng sẽ nhận lấy màu nền, màu chữ, màu nhấn, và màu đỏ của theme đó, vì vậy không có thiết kế mở khóa riêng nào để chọn. Trên các máy Mac dùng Apple Silicon, màn hình mật khẩu ổ đĩa giữ nguyên diện mạo mặc định của Omarchy bất kể theme nào.
+Màn hình yêu cầu mật khẩu ổ đĩa của bạn khi máy tính khởi động, và màn hình đăng nhập, cũng đi theo chủ đề. Mỗi lần bạn chuyển đổi chủ đề, chúng sẽ tiếp nhận màu nền, màu chữ, màu nhấn và màu đỏ của chủ đề đó, vì vậy không có thiết kế mở khóa riêng biệt nào để chọn. Trên các máy Mac Apple Silicon, màn hình mật khẩu ổ đĩa giữ nguyên giao diện mặc định của Omarchy bất kể chủ đề nào.

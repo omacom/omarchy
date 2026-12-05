@@ -2,63 +2,63 @@
 
 ### Z posodobitvijo sem pokvaril sistem!
 
-Najprej poskusite [povrniti sistem](47-system-snapshots.md) na različico pred nedavno posodobitvijo. Če to ne deluje, uporabite `omarchy-debug`, da svojo težavo delite v #omarchy-help na Discordu. In če vse to odpove, lahko z `omarchy-reinstall` znova namestite privzete konfiguracije in pakete.
+Najprej poskusite [vrniti sistem](47-system-snapshots.md) na različico pred vašo zadnjo posodobitvijo. Če to ne deluje, z `omarchy-debug` delite svojo težavo na #omarchy-help v Discordu. In če vse to odpove, lahko z `omarchy-reinstall` znova namestite privzete konfiguracije in pakete.
 
 ### Zakaj so nekatere aplikacije na mojem zaslonu tako velike?
 
-Omarchy predpostavlja zaslon z visoko ločljivostjo 2x, zato nastavi `GDK_SCALE` na 2, dokler v plošči za monitor ne izberete merila. Če ste na zaslonu 1x in so aplikacije GTK ali X11 prevelike, v plošči za monitor zanj izberite 1x ali dodajte `hl.env("GDK_SCALE", "1")` v `~/.config/hypr/monitors.lua` (in nato znova zaženite vsako preveliko aplikacijo). Glejte [priročnik o monitorjih](33-monitors.md).
+Omarchy za aplikacije GTK in X11 predpostavlja zaslon z visoko ločljivostjo v merilu 2x, zato nastavi `GDK_SCALE` na 2, dokler v nadzorni plošči za zaslon (`Super + Ctrl + D`) ne izberete merila. Če imate zaslon 1x in so aplikacije GTK ali X11 prevelike, zanj v nadzorni plošči za zaslon izberite 1x ali dodajte `hl.env("GDK_SCALE", "1")` v `~/.config/hypr/monitors.lua` (in nato znova zaženite vsako aplikacijo, ki je prevelika). Glejte [priročnik o monitorjih](33-monitors.md).
 
-Pri Spotifyju lahko z `Ctrl + Minus` pomanjšate uporabniški vmesnik (in z `Ctrl + Plus` ga povečate).
+Pri Spotifyju lahko z `Ctrl + Minus` pomanjšate uporabniški vmesnik (z `Ctrl + Plus` pa ga povečate).
 
 ### Zakaj so vse moje bližnjice s tipko Super prenehale delovati?
 
-Na nekaterih prenosnikih ASUS ROG in TUF je `Fn + Super` zlahka spregledljiva kombinacija tipk, ki preklopi zaklep tipke Windows v vdelani programski opremi (namenjen igranju iger, da igre ne zapustite po nesreči). Nič na zaslonu vam ne pove, da se je to zgodilo. Medtem ko je zaklep vklopljen, Super ne oddaja ničesar — zato vsaka bližnjica Omarchy, ki uporablja Super, preprosto preneha delovati in zdi se, kot da se je Hyprland pokvaril.
+Na nekaterih prenosnikih ASUS ROG in TUF je `Fn + Super` kombinacija tipk, ki jo zlahka spregledate, in preklopi zaklepanje tipke Windows v vdelani programski opremi (namenjeno igranju iger, da igre po pomoti ne zapustite). Nič na zaslonu vam ne pove, da se je to zgodilo. Dokler je zaklepanje vklopljeno, Super ne oddaja prav nič — zato vsaka bližnjica v Omarchyju, ki uporablja Super, preprosto preneha delovati, in zdi se, kot da se je pokvaril Hyprland.
 
-Enkrat pritisnite `Fn + Super`, preden začnete brskati po `~/.config/hypr/`, in če to ne vrne tipke Super, jo pritisnite znova, da zaklepa ne pustite vklopljenega. To ni Fn-lock, ki spremeni le delovanje vrstice tipk F.
+Enkrat pritisnite `Fn + Super`, preden začnete brskati po `~/.config/hypr/`, in če to ne obudi Superja, pritisnite znova, da zaklepanja ne pustite vklopljenega. To ni zaklepanje Fn, ki spremeni le delovanje vrste tipk F.
 
-### Moj Wi-Fi, Bluetooth, zvok ali sledilna ploščica je kar prenehal delovati
+### Moj Wi-Fi, Bluetooth, zvok ali sledilna ploščica je kar prenehala delovati
 
-Pred ponovnim zagonom poskusite znova zagnati samo problematični podsistem. _Update > Hardware_ v meniju Omarchy ima Wi-Fi, Bluetooth, Audio in Trackpad, in ponovna naložitev enega od teh odpravi večino situacij »pred petimi minutami je delovalo« — slušalke Bluetooth, ki se nočejo znova povezati, sledilno ploščico, ki je po prebujanju iz mirovanja obmrla, zvok, ki je izginil, ko ste odklopili monitor.
+Preden znova zaženete računalnik, poskusite samostojno znova zagnati moteči podsistem. _Update > Hardware_ v meniju Omarchy vsebuje Wi-Fi, Bluetooth, Audio in Trackpad, vnovični zagon katerega od njih pa odpravi večino situacij „še pred petimi minutami je delovalo“ — slušalke Bluetooth, ki se nočejo znova povezati, sledilno ploščico, ki po spanju ne deluje več, zvok, ki je izginil, ko ste odklopili monitor.
 
 ### Zakaj moji zunanji zvočniki ne predvajajo zvoka?
 
-Verjetno zato, ker niso nastavljeni kot primarni izhod. Kliknite ikono zvočnika na desni strani vrstice in odprl se bo pojavni element za glasnost, kjer lahko izberete izhodno napravo (in mešate tudi glasnost za posamezne aplikacije).
+Verjetno zato, ker niso nastavljeni kot primarni izhod. Kliknite ikono zvočnika na desni strani vrstice in odprl se bo pojavni okvir za glasnost, kjer lahko izberete izhodno napravo (in prilagodite tudi glasnost za posamezne aplikacije).
 
 ### Zvočniki mojega prenosnika zvenijo čudno
 
-Na nekaterih prenosnikih Omarchy samodejno uporabi uglasitev zvočnikov, ki popravi frekvenčni odziv vgrajenih zvočnikov. `omarchy audio tuning status` vam pove, ali je na vašem računalniku katera aktivna, `omarchy audio tuning off` pa jo izklopi, če raje poslušate zvočnike brez obdelave.
+Na nekaterih prenosnikih Omarchy samodejno uporabi uglasitev zvočnikov, ki popravi frekvenčni odziv vgrajenih zvočnikov. `omarchy audio tuning status` vam pove, ali je katera aktivna na vašem računalniku, `omarchy audio tuning off` pa jo izklopi, če raje poslušate zvočnike brez obdelave.
 
 ### Zakaj se ne morem prijaviti ali uporabiti sudo s svojim geslom?
 
-Verjetno ste ga desetkrat vnesli narobe in ste bili zaklenjeni. Zaklep se sam počisti po dveh minutah. Če ne morete čakati in se to dogaja na zaklenjenem zaslonu, lahko pritisnete `CTRL + ALT + F2`, da zaženete nov TTY, kjer se lahko prijavite kot root, nato pa zaženete `faillock --reset --user [your-username]`. To bo ponastavilo zaklep in lahko nadaljujete.
+Verjetno ste ga desetkrat napačno vnesli in si zaklenili dostop. Zaklenitev se po dveh minutah sama izteče. Če ne morete čakati in se to dogaja na zaslonu za zaklepanje, lahko pritisnete `CTRL + ALT + F2`, da zaženete nov TTY, kjer se lahko prijavite kot root, nato pa zaženete `faillock --reset --user [your-username]`. To bo ponastavilo zaklenitev in pripravljeni boste.
 
-### Moje geslo je sprejeto, vendar se vrnem na prijavni zaslon
+### Moje geslo je sprejeto, a se vrnem na prijavni zaslon
 
-Pokvarjena datoteka okolja seje lahko prepreči zagon namizja, tudi ko je vaše geslo pravilno. To je še posebej vredno preveriti po urejanju `~/.config/uwsm/env.d/`.
+Pokvarjena datoteka z okoljem seje lahko prepreči zagon namizja, tudi če je vaše geslo pravilno. To je še posebej vredno preveriti po urejanju `~/.config/uwsm/env.d/`.
 
-Pritisnite `Ctrl + Alt + F2`, prijavite se z običajnim uporabniškim imenom in geslom ter preglejte dnevnik uporabnika za trenutni zagon:
+Pritisnite `Ctrl + Alt + F2`, prijavite se z običajnim uporabniškim imenom in geslom ter preglejte uporabniški dnevnik trenutnega zagona:
 
 ```bash
 journalctl --user -b -t uwsm_env-preloader --no-pager
 ```
 
-Poiščite napako, ki imenuje eno od vaših datotek okolja, na primer `bad substitution`, tik pred sporočilom, da oznaka izhoda okolja ni bila najdena. Preden se poskusite znova prijaviti, premaknite to datoteko iz `env.d`. Na primer, če napaka imenuje `99-custom`:
+Poiščite napako, ki poimenuje eno od vaših datotek z okoljem, kot je `bad substitution`, tik pred sporočilom, da oznaka izhoda env ni bila najdena. To datoteko premaknite iz `env.d`, preden se poskusite znova prijaviti. Če napaka na primer poimenuje `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM preskoči datoteko s sintaktično napako, vendar lahko usodna napaka, ki se pokaže šele med izvajanjem datoteke, kot je `bad substitution`, še vedno prepreči zagon namizja. Povrnitev sistemskega posnetka teh datotek ne popravi, ker `/home` ni povrnjen.
+UWSM preskoči datoteko s sintaktično napako, a usodna napaka, ki se pokaže šele med izvajanjem datoteke, kot je `bad substitution`, lahko še vedno prepreči zagon namizja. Vrnitev na posnetek sistema teh datotek ne popravi, ker se `/home` ne vrne v prejšnje stanje.
 
-Ko se lahko prijavite, popravite shranjeno kopijo, preden jo premaknete nazaj. `sh -n` ujame sintaktične napake, ne da bi datoteko zagnal, vendar ne more ujeti vsake napake, ki se pojavi, ko se datoteka naloži kot vir. Med preizkušanjem sprememb imejte odprt delujoč terminal.
+Ko se lahko prijavite, popravite shranjeno kopijo, preden jo premaknete nazaj. `sh -n` ujame sintaktične napake, ne da bi datoteko zagnal, a ne more ujeti vseh napak, ki se pojavijo, ko se datoteka naloži z ukazom source. Med preizkušanjem sprememb imejte odprt delujoč terminal.
 
-### Zakaj se mi ne prikažejo pozivi za avtorizacijo 1Password za 1Password SSH Agent / CLI?
+### Zakaj se mi pozivi za pooblastitev 1Password za 1Password SSH Agent / CLI ne prikažejo?
 
-To se lahko zgodi iz 2 razlogov:
+Do tega lahko pride iz dveh razlogov:
 
-Da se prikaže bogati poziv za odobritev, mora biti vklopljena možnost Settings > Advanced > Use Hardware Acceleration. _Opomba: Za začetek delovanja je potreben ponovni zagon._
+Da se prikaže obogateni poziv za odobritev, mora biti vklopljena možnost Settings > Advanced > Use Hardware Acceleration. _Opomba: Da bo začela delovati, je potreben vnovični zagon._
 
  ![troubleshooting-1password](images/troubleshooting-1password.webp)
 
-Ali če od zagona še niste zagnali 1Password, se poziv ne bo prikazal.
+Ali pa se poziv ne bo prikazal, če od zagona računalnika še niste zagnali 1Password.

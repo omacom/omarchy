@@ -1,6 +1,6 @@
 # Omarchy CLI
 
-Omarchyt juhitakse tavaliselt kiirklahvide ja Omarchy menüü (`Super + Space`) kaudu. Aga seda saab juhtida ka `omarchy` CLI kaudu. See on eriti abiks siis, kui lased AI agendil endaga koos kohandusi või seadistusi teha.
+Omarchy't juhitakse tavaliselt kiirklahvide ja Omarchy menüü kaudu (`Super + Space`). Kuid saad seda juhtida ka `omarchy` CLI kaudu. See on eriti abiks siis, kui AI agent töötab koos sinuga kohandamise või seadistamise kallal.
 
 CLI-l on juurdepääs kõigile sisemistele tööriistadele, mida kasutatakse nii menüü kaudu kui ka muul viisil. Kõike saadaolevat näed, kui käivitad terminalis `omarchy`.
 
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Diagnostika jaoks käivita otse `omarchy-debug --no-sudo --print`. See prindib diagnostika ja kirjutab `/tmp/omarchy-debug.log` ilma sudo parooli küsimata, ka pakettide installide puhul, kus `omarchy debug` võib nurjuda veaga "Unknown Omarchy command".
+Diagnostika jaoks käivita otse `omarchy-debug --no-sudo --print`. See prindib diagnostika ja kirjutab `/tmp/omarchy-debug.log` ilma sudo parooli küsimata, sealhulgas pakettide installimisel, kus `omarchy debug` võib ebaõnnestuda veaga "Unknown Omarchy command".
 
-Ja iga rühma saad lähemalt uurida:
+Ja saad igasse rühma ka sügavamale sukelduda:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -57,8 +58,8 @@ Capture commands — Screenshots and screen recording:
   omarchy capture webcam resize <smaller|larger|reset|small|medium|large>                                                                                                                                                  Resize the active webcam recording overlay
 ```
 
-Iga käsk võtab ka `--help`, olgu selleks terve rühm (`omarchy capture --help`) või üksikkäsk (`omarchy capture screenshot --help`).
+Iga käsk toetab ka `--help` lippu, olgu siis küsimas terve rühma (`omarchy capture --help`) või üksiku käsu (`omarchy capture screenshot --help`) kohta.
 
 ### Menüü avamine terminalist
 
-Omarchy menüü on samuti skriptitav, mis on mugav oma kiirklahvide jaoks. `omarchy menu` avab selle juurest ja sa saad hüpata otse ükskõik millisesse puu punkti, nimetades selle: `omarchy menu summon appearance.theme` läheb otse teemavalijasse, `omarchy menu toggle system` avab süsteemimenüü ja sulgeb selle uuesti, kui see on juba lahti, ning `omarchy menu close` paneb selle ära.
+Omarchy menüü on samuti skriptitav, mis on käepärane sinu enda klahviseoste jaoks. `omarchy menu` avab selle juurest ja saad nime andmisega liikuda otse mis tahes kohta puus: `omarchy menu summon appearance.theme` viib otse teemavalijasse, `omarchy menu toggle system` avab süsteemimenüü ja sulgeb selle uuesti, kui see on juba avatud, ja `omarchy menu close` paneb selle ära.

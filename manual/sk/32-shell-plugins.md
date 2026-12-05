@@ -1,20 +1,20 @@
 # Pluginy shellu
 
-Pracovná plocha Omarchy beží ako jeden dlho žijúci proces Quickshell s názvom `omarchy-shell` a takmer všetko, čo vidíš na obrazovke, je plugin vnútri neho. Lišta je plugin. Rovnako panely, ktoré z nej padajú, celoobrazovkové prekrytia ako výber emoji a správca schránky, samotné menu Omarchy, zamykacia obrazovka, dialóg polkit a bezhlavé služby, ktoré sledujú tvoju batériu a v noci zohrievajú tvoju obrazovku.
+Desktop Omarchy beží ako jeden dlho žijúci proces Quickshell s názvom `omarchy-shell` a takmer všetko, čo vidíte na obrazovke, je plugin v ňom. Panel je plugin. Rovnako aj panely, ktoré z neho vypadávajú, celoobrazovkové prekrytia ako výber emoji a správca schránky, samotné menu Omarchy, uzamykacia obrazovka, dialóg polkit a headless služby, ktoré sledujú vašu batériu a v noci vám ohrievajú obrazovku.
 
-To nie je len detail implementácie. To znamená, že môžeš vypnúť časti pracovnej plochy, vymeniť ich alebo napísať vlastné bez toho, aby si sa dotkol jediného riadka zdrojového kódu Omarchy.
+To nie je len implementačný detail. Znamená to, že môžete časti desktopu vypnúť, vymeniť ich alebo si napísať vlastné bez toho, aby ste sa dotkli jediného riadku zdrojového kódu Omarchy.
 
-Pluginy prvej strany sa dodávajú s Omarchy a žijú v `$OMARCHY_PATH/shell/plugins/`. Všetko, čo pridáš sám — vlastné experimenty alebo niečo, čo si našiel na GitHube — žije v `~/.config/omarchy/plugins/`. Oba sa zisťujú rovnakým spôsobom pri spustení, ale zabudované získavajú dôveryhodné rozhrania shellu, zatiaľ čo pluginy tretích strán získavajú obmedzené rozhranie obmedzené na ich vlastnú službu a životný cyklus. Klony zabudovaných si zachovávajú len konfiguráciu špecifickú pre zdroj a volania používateľského rozhrania potrebné pre pôvodné správanie.
+Pluginy prvej strany sa dodávajú s Omarchy a žijú v `$OMARCHY_PATH/shell/plugins/`. Čokoľvek pridáte sami — svoje vlastné experimenty alebo niečo, čo ste našli na GitHubu — žije v `~/.config/omarchy/plugins/`. Obe sa objavujú rovnakým spôsobom pri štarte, ale vstavané dostávajú dôveryhodné rozhrania shellu, zatiaľ čo pluginy tretích strán dostávajú obmedzené rozhranie vyhradené pre ich vlastnú službu a životný cyklus. Klony vstavaných si zachovávajú len konfiguráciu špecifickú pre zdroj a volania UI potrebné pre pôvodné správanie.
 
-## Zobrazenie toho, čo máš
+## Ako zistiť, čo máte
 
 ```
 omarchy plugin list
 ```
 
-Tým sa vypíše každý zistený plugin s jeho id, či je zapnutý, či je prvej alebo tretej strany, jeho druhmi a jeho zobrazovaným názvom. Pridaj `--json`, ak ho posúvaš niečomu inému.
+To vypíše každý objavený plugin s jeho id, či je povolený, či je prvej strany alebo tretej strany, jeho druhy a jeho zobrazované meno. Pridajte `--json`, ak to posielate niečomu inému.
 
-Id pluginov sú v menných priestoroch. Zabudované sa všetky začínajú reťazcom `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — a tento menný priestor je vyhradený, takže plugin tretej strany si ho nikdy nemôže nárokovať.
+ID pluginov sú v mennom priestore. Vstavané všetky začínajú s `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — a ten menný priestor je rezervovaný, takže plugin tretej strany si ho nikdy nemôže nárokovať.
 
 ## Zapínanie a vypínanie
 
@@ -23,82 +23,82 @@ omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Alebo použi menu: _Nastavenie > Pluginy_ má položky Zapnúť, Vypnúť, Pridať, Klonovať a Odstrániť, každú s výberom, ktorý ponúka len pluginy, ktoré majú pre danú akciu zmysel.
+Alebo použite menu: _Nastavenie > Pluginy_ má Povoliť, Zakázať, Pridať, Klonovať a Odstrániť, každé s výberom, ktorý ponúka len pluginy, ktoré dávajú zmysel pre danú akciu.
 
-Stav zapnutia je uložený v `~/.config/omarchy/shell.json` a pravidlo sa pre tieto dva druhy pluginov mierne líši. Plugin tretej strany je zapnutý presne vtedy, keď sa jeho id objaví niekde v tomto súbore — ako položka rozloženia lišty, ako položka v `plugins[]` alebo ako `bar.id`. Pluginy prvej strany, ktoré nie sú widgetmi lišty, fungujú opačne: predvolene sú zapnuté a vypnú sa len uvedením v `disabledPlugins[]`.
+Stav povolenia je uložený v `~/.config/omarchy/shell.json` a pravidlo sa pre dva druhy pluginov mierne líši. Plugin tretej strany je povolený presne vtedy, keď sa jeho id objaví niekde v tom súbore — ako položka rozloženia panela, ako položka v `plugins[]` alebo ako `bar.id`. Pluginy prvej strany, ktoré nie sú widgetmi panela, sú na tom opačne: predvolene sú zapnuté a vypnú sa len tým, že sú uvedené v `disabledPlugins[]`.
 
-Plný plugin lišty vôbec nemá stav vypnutia. Vždy existuje presne jedna lišta, takže ju nahradíš zapnutím inej. Umiestnenie widgetov lišty je popísané v časti [horná lišta](05-the-top-bar.md).
+Kompletný plugin panela nemá vôbec žiadny vypnutý stav. Vždy existuje presne jeden panel, takže ho nahradíte povolením iného. Umiestnenie widgetov panela je popísané v [hornom paneli](05-the-top-bar.md).
 
 ## Pridanie pluginu z gitu
 
-Plugin tretej strany je len git repozitár so súborom `manifest.json` v koreňovom adresári.
+Plugin tretej strany je len git repozitár s `manifest.json` v jeho koreňovom adresári.
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Skôr než niečo urobí, jasne ti povie, že pluginy bežia ako ľubovoľný, nesandboxovaný kód vnútri tvojho dlho žijúceho procesu shellu, ukáže ti URL a požiada ťa o potvrdenie. Ber to vážne. Rozhranie pluginov tretích strán priamo nesprístupňuje autentifikačné služby a náhradná lišta získava len obmedzené možnosti pre nakonfigurované neautentifikačné používateľské rozhranie. Vizuálne pluginy stále zdieľajú scénu QML shellu a môžu prechádzať bežnými rodičovskými objektmi, zatiaľ čo všetok kód pluginov beží so všetkým, na čo sa môže dostať tvoj používateľský účet. Stav overovania je chránený samostatne tak, že sa tieto služby uchovávajú mimo dosiahnuteľného grafu hostiteľských objektov. Pridávaj len repozitáre, ktoré si ochotný spustiť, a prečítaj si ich, skôr než ich zapneš.
+Skôr než čokoľvek urobí, vám priamo povie, že pluginy bežia ako ľubovoľný, nesandboxovaný kód vnútri vášho dlho žijúceho procesu shellu, ukáže vám URL a požiada vás o potvršenie. Berte to vážne. Rozhranie pluginov tretích strán priamo nesprístupňuje autentifikačné služby a náhradný panel dostáva len obmedzené možnosti pre nakonfigurované neautentifikačné UI. Vizuálne pluginy stále zdieľajú QML scénu shellu a môžu prechádzať bežné nadradené objekty, zatiaľ čo všetok kód pluginov beží so všetkým, na čo má dosah váš používateľský účet. Stav autentifikácie je chránený samostatne tým, že sa tieto služby držia mimo dosiahnuteľného grafu hostiteľských objektov. Pridávajte len repozitáre, ktoré ste ochotní spustiť, a prečítajte si ich, skôr než ich povolíte.
 
-Náhradná lišta môže vykresľovať nainštalované widgety, ale widgety tretích strán podporované službami tam môžu mať obmedzenú funkcionalitu, pretože lišta nesmie požadovať živý objekt služby iného pluginu. Prepni späť na zabudovanú `omarchy.bar`, ak takýto widget potrebuje svoju sprievodnú službu.
+Náhradný panel môže vykresľovať nainštalované widgety, ale widgety tretích strán založené na službách tam môžu mať zníženú funkčnosť, pretože panel nesmie žiadať živý objekt služby iného pluginu. Prepnite späť na vstavaný `omarchy.bar`, ak taký widget potrebuje svoju sprievodnú službu.
 
-Potom repozitár naklonuje do prípravného (staging) adresára, overí manifest, odmietne inštaláciu, ak si toto id už nárokuje iný plugin, a presunie ho do `~/.config/omarchy/plugins/<id>/`. Bez príznaku `--enable` sa spýta, či ho chceš zapnúť teraz, a môžeš povedať nie a najprv si prejsť kód. Nikdy z pluginu nič nespustí, nikdy nevykoná inštalačný hák a nikdy si nevyžiada sudo — klonuje súbory, skontroluje manifest a prostredníctvom IPC prepne bit.
+Potom naklonuje repozitár do prípravného adresára, overí manifest, odmietne inštaláciu, ak si to id už nárokuje iný plugin, a presunie ho do `~/.config/omarchy/plugins/<id>/`. Bez `--enable` sa spýta, či ho chcete mať teraz zapnutý, a môžete povedať nie a najprv si prečítať kód. Ak chcete povedať, kam má widget panela ísť, zadajte mu umiestnenie — `--section tray`, `--index 2` alebo `--before`/`--after` iný widget — čím ho zapnete priamo tam, bez ďalších otázok. Nikdy nespúšťa nič z pluginu, nikdy nevykonáva inštalačný hook a nikdy nežiada o sudo — klonuje súbory, kontroluje manifest a prepne bit cez IPC.
 
-Aktualizácia je „fast-forward pull“ tohto istého checkoutu:
+Aktualizácia je fast-forward pull toho istého checkoutu:
 
 ```
 omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Bez id aktualizuje každý gitom spravovaný plugin, ktorý máš. Pred použitím ti ukáže diff, odmietne aktualizovať, ak máš lokálne zmeny, cez ktoré nemôže urobiť fast-forward, a vráti zmeny späť, ak nová revízia zlyhá pri overovaní.
+Bez id aktualizuje každý gitom spravovaný plugin, ktorý máte. Ukáže vám diff pred jeho použitím, odmietne aktualizovať, ak máte lokálne zmeny, cez ktoré sa nevie fast-forwardnúť, a vráti sa späť, ak nová revízia neprejde overením.
 
 ```
 omarchy plugin remove acme.weather
 ```
 
-Odstránenie plugin najprv vypne a potom ho odstráni, ak ide o git checkout (repozitár je stále upstream), alebo ho odlinkuje, ak ide o symbolický odkaz. Ručne vytvorený priečinok pluginu bez git repozitára sa presunie do zálohy s časovou pečiatkou vnútri adresára pluginov, namiesto toho, aby sa úplne odstránil.
+Odstránenie plugin najprv zakáže, potom ho vymaže, ak je to git checkout (repozitár je stále upstream), alebo ho odpojí, ak je to symlink. Ručne vytvorený priečinok pluginu bez git repozitára sa namiesto okamžitého vymazania presunie do zálohy s časovou pečiatkou vnútri adresára pluginov.
 
-## Klonovanie zabudovaného pluginu na jeho úpravu
+## Klonovanie vstavaného pluginu, aby ste ho mohli upraviť
 
-Toto je moja obľúbená časť. Ak chceš zmeniť, ako sa správa zabudovaný widget, neupravuj súbory pod `$OMARCHY_PATH` — patria balíčku a ďalšia aktualizácia ich prepíše. Namiesto toho ho naklonuj:
+Toto je moja najobľúbenejšia časť. Ak chcete zmeniť, ako sa správa vstavaný widget, neupravujte súbory pod `$OMARCHY_PATH` — tie patria balíku a ďalšia aktualizácia ich prepíše. Namiesto toho ho naklonujte:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Tým sa celý plugin skopíruje do `~/.config/omarchy/plugins/dhh.clock` (tvoje používateľské meno, nie moje), premenuje sa na „My Clock“, zapne sa a shell sa prepne zo zabudovaného na tvoju kópiu — pričom sa zachová poloha a nastavenia existujúceho widgetu lišty. Pridaj príznak `--edit` a nový adresár sa okamžite otvorí v tvojom `$EDITOR`, čo pre teba robí položka menu _Nastavenie > Pluginy > Klonovať plugin_.
+To skopíruje celý plugin do `~/.config/omarchy/plugins/dhh.clock` (vaše používateľské meno, nie moje), premenuje ho na "Moje hodiny", povolí ho a prepne shell zo vstavaného na vašu kópiu — pričom zachová pozíciu a nastavenia existujúceho widgetu panela. Pridajte `--edit`, ak chcete nový adresár hneď otvoriť vo vašom `$EDITOR`, čo je to, čo pre vás robí menu _Nastavenie > Pluginy > Klonovať plugin_.
 
-Prefix používateľského mena udržuje id tvojho klonu tvoje, takže jeho zdieľanie nebude kolidovať s cudzím. Volania na pôvodné zabudované id sa smerujú do tvojho klonu, takže nič, čo odkazovalo na `omarchy.clock`, nepotrebuje aktualizáciu. A ak v ňom narobíš neporiadok, `omarchy plugin remove dhh.clock` vráti zabudovaný späť.
+Predpona používateľského mena drží id vášho klonu ako vaše, takže jeho zdieľanie nekoliduje s nikým iným. Volania na pôvodné vstavané id sa presmerujú na váš klon, takže nič, čo odkazovalo na `omarchy.clock`, netreba aktualizovať. A ak v tom urobíte neporiadok, `omarchy plugin remove dhh.clock` vráti späť vstavaný.
 
-Uloženie súboru kdekoľvek pod `~/.config/omarchy/plugins/` automaticky znova načíta kód pluginu, takže môžeš nechať editor otvorený a sledovať, ako tvoje zmeny pristávajú.
+Uloženie súboru kdekoľvek pod `~/.config/omarchy/plugins/` automaticky znovu načíta kód pluginu, takže môžete nechať editor otvorený a sledovať, ako sa vaše zmeny prejavujú.
 
 ## Písanie vlastného pluginu
 
-Plugin je adresár so súborom `manifest.json` a nejakým QML. Manifest deklaruje `schemaVersion: 1`, `id`, `name`, `version`, jeden alebo viacero druhov (`kinds`) a objekt `entryPoints`, ktorý ukazuje na súbor QML pre každý druh:
+Plugin je adresár s `manifest.json` a nejakým QML. Manifest deklaruje `schemaVersion: 1`, `id`, `name`, `version`, jeden alebo viac `kinds` a objekt `entryPoints` ukazujúci na QML súbor pre každý druh:
 
 | Druh | Čo to je |
 |------|------------|
-| `bar-widget` | Komponent, ktorý môže aktívna lišta vložiť do sekcie |
+| `bar-widget` | Komponent, ktorý môže aktívny panel vložiť do sekcie |
 | `panel` | Trvalé alebo vyvolávané plávajúce okno |
 | `overlay` | Celoobrazovkové prekrytie |
-| `menu` | Vyvolávaná plocha menu |
-| `service` | Bezhlavý singleton bez používateľského rozhrania |
-| `bar` | Plná lišta, ktorá nahrádza zabudovanú |
+| `menu` | Vyvolávaný povrch menu |
+| `service` | Headless singleton bez UI |
+| `bar` | Kompletný panel, ktorý nahrádza vstavaný |
 
-Plugin môže deklarovať niekoľko druhov naraz — mediálny plugin je `service` aj `bar-widget`. Widgety lišty získavajú ďalší blok `barWidget` so zobrazovaným názvom, kategóriou, voliteľným `defaultSection` a `allowMultiple`, čo hovorí, či má zmysel mať ich na lište viac než jeden. Väčšina widgetov to nastavuje na `false`; rozpery a indikátory to nastavujú na `true`.
+Plugin môže deklarovať viacero druhov naraz — mediálny plugin je zároveň `service` aj `bar-widget`. Widgety panela dostávajú extra blok `barWidget` so zobrazovaným menom, kategóriou, voliteľným `defaultSection` a `allowMultiple`, ktoré hovorí, či dáva zmysel mať ich na paneli viac než jeden. Väčšina widgetov to nastavuje na `false`; rozdeľovače a indikátory to nastavujú na `true`.
 
-Skôr než niečo zverejníš, skontroluj to:
+Skôr než čokoľvek publikujete, skontrolujte to:
 
 ```
 omarchy plugin validate ./my-plugin
 ```
 
-Tým sa spustia tie isté kontroly, ktoré shell vykonáva pri načítavaní: verzia schémy, povinné polia, id, ktoré nie je vyhradené, vstupné body, ktoré sú bezpečnými relatívnymi cestami a skutočne existujú, vstupný bod pre každý druh, ktorý si deklaroval, a žiadne symbolické odkazy kdekoľvek vnútri priečinka.
+To spustí rovnaké kontroly, aké shell robí pri načítaní: verziu schémy, povinné polia, id, ktoré nie je rezervované, vstupné body, ktoré sú bezpečnými relatívnymi cestami a skutočne existujú, vstupný bod pre každý druh, ktorý ste si nárokovali, a žiadne symlinky nikde vnútri priečinka.
 
-Informácie o vývoji pluginov nájdeš v [referencii shellu](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) a v [katalógu pluginov prvej strany](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+Pre vývoj pluginov pozrite [referenciu shellu](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) a [katalóg pluginov prvej strany](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
-## Zdieľanie svojho pluginu so svetom
+## Zdieľanie vášho pluginu so svetom
 
-Keď vytvoríš niečo, čo sa ti páči, umiestni to do verejného git repozitára. To je celý distribučný mechanizmus — ktokoľvek potom môže spustiť `omarchy plugin add` na tvoju URL a mať to spustené za pár sekúnd.
+Keď vytvoríte niečo, čo sa vám páči, dajte to do verejného git repozitára. To je celý distribučný mechanizmus — ktokoľvek potom môže spustiť `omarchy plugin add` na vašu URL a mať to spustené do niekoľkých sekúnd.
 
-Aby ľudia tvoj plugin skutočne našli, uveď ho na [plugins.omarchy.org](https://plugins.omarchy.org). To je trh s pluginmi shellu Omarchy a prvé miesto, kam sa pozrieť, keď rozmýšľaš, či už niekto vytvoril widget, ktorý sa chystáš napísať. Skôr než začneš, prezri si to!
+Aby ho ľudia skutočne našli, uveďte ho na [plugins.omarchy.org](https://plugins.omarchy.org). To je trhovisko pre pluginy shellu Omarchy a je to prvé miesto, kam sa pozrieť, keď premýšľate, či už niekto nevytvoril widget, ktorý sa chystáte napísať. Prezrite si ho, skôr než začnete!

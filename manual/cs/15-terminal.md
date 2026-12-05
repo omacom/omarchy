@@ -1,39 +1,39 @@
 # Terminál
 
-Výchozím terminálem pro Omarchy je [Foot](https://codeberg.org/dnkl/foot). Je rychlý, lehký a kompatibilní i se starými počítači. Nepodporuje však nativní záložky ani rozdělení.
+[Foot](https://codeberg.org/dnkl/foot) je výchozí terminál pro Omarchy. Je rychlý, lehký a kompatibilní i se starými počítači. Nepodporuje však nativní karty ani rozdělení.
 
-Pokud používáte Tmux, nemusí vám to vadit, ale pokud ne, plně podporujeme také _Alacritty_, _Ghostty_ a _Kitty_ jako možnosti. Svou preferenci si vyberte v _Instalovat > Terminál_ v nabídce Omarchy.
+Pokud používáte Tmux, možná vám to vadit nebude, ale pokud ne, jako možnosti plně podporujeme také _Alacritty_, _Ghostty_ a _Kitty_. Tu, kterou preferujete, si vyberte v nabídce Omarchy pod _Install > Terminal_.
 
-Nový terminál spustíte pomocí `Super + Return`. (Tato zkratka bude automaticky ukazovat na jakýkoli Terminál, který jste nainstalovali přes _Instalovat > Terminál_, a mezi nainstalovanými terminály můžete přepínat v _Nastavení > Výchozí > Terminál_.)
+Nový terminál spustíte pomocí `Super + Return`. (Tato zkratka bude automaticky odkazovat na terminál, který jste nainstalovali přes _Install > Terminal_, a mezi nainstalovanými terminály můžete přepínat pod _Setup > Defaults > Terminal_.)
 
 ## Tmux
 
-Tmux poskytuje konzistentní, programovatelné rozhraní pro panely, okna (alias záložky) a obnovitelné relace bez ohledu na váš terminál. Funguje dokonce i na vzdálených hostitelích, takže když se připojujete přes SSH na server, můžete použít stejný přístup.
+Tmux poskytuje konzistentní, programovatelné rozhraní pro panely, okna (tedy karty) a obnovitelné relace bez ohledu na váš terminál. Funguje dokonce i na vzdálených hostitelích, takže když se přes SSH připojujete na server, můžete používat stejný přístup.
 
-Novou relaci Tmux v čerstvém terminálu spustíte pomocí `Super + Alt + Return`, a protože Tmux je trvalý proces, můžete svou relaci obnovit, i když tento terminál zavřete. Stačí stisknout `Ctrl + Space` (říká se tomu prefixová klávesa) a poté `s` a uvidíte všechny své aktivní relace.
+`Super + Alt + Return` otevře Tmux v novém terminálu. Poprvé spustí relaci nazvanou Work; protože Tmux je trvalý proces, zavření tohoto terminálu ji neukončí a stejná klávesová zkratka vás do ní hned vrátí zpět. Stiskněte `Ctrl + Space` (nazývané prefix key) a poté `s`, abyste viděli všechny své aktivní relace.
 
-Omarchy se dodává s ergonomicky optimalizovanou konfigurací Tmuxu, která má mnoho klávesových zkratek k naučení, takže mějte [tahák po ruce](07-hotkeys.md#tmux).
+Omarchy se dodává s ergonomicky optimalizovanou konfigurací Tmuxu, která má spoustu klávesových zkratek k naučení, takže mějte [tahák po ruce](07-hotkeys.md#tmux).
 
-## Funkce rozložení Tmuxu
+## Funkce pro rozložení v Tmuxu
 
-Protože je Tmux programovatelný, můžeme k vytváření rozložení používat funkce. Omarchy se dodává se čtyřmi různými funkcemi pro běžná vývojářská rozložení.
+Protože je Tmux programovatelný, můžeme pomocí funkcí vytvářet rozložení. Omarchy dodává čtyři různé funkce pro běžná vývojářská rozložení.
 
-`tdl [agent]` spustí trojcestné rozdělené rozhraní podobné IDE s `$EDITOR` nalevo, vámi vybraným AI agentem napravo (například `c` pro opencode nebo `cx` pro Claude nebo `codex` pro OpenAI) a terminálem dole.
+`tdl [agent]` spustí trojdílné rozdělené rozhraní podobné IDE s editorem vlevo, vybraným AI agentem vpravo (například `c` pro opencode nebo `cx` pro Claude nebo `codex` pro OpenAI) a poté terminálem dole. Editor je to, na co ukazuje `$EDITOR`, takže si nejprve pod _Setup > Defaults > Editor_ vyberte Neovim (nebo jiný terminálový editor); Plain, výchozí na nových instalacích, se otevírá ve vlastním okně místo v panelu.
 
-Takže `tdl c` by spustilo toto (nebo prostě `ic`):
+Takže `tdl c` spustí toto (nebo stačí `ic`):
 
  ![tmux-tdl](images/tmux-tdl.webp)
 
-Můžete také spustit druhého agenta pomocí `tdl c cx` (opencode + claude) (nebo prostě `icx`):
+Druhého agenta můžete spustit také pomocí `tdl c cx` (opencode + claude) (nebo stačí `icx`):
 
  ![tmux-tdl2](images/tmux-tdl2.webp)
 
-Existuje také `tds`, který spustí čtyřcestný čtverec s editorem vlevo nahoře, živým sledovačem diffů vpravo nahoře, terminálem vlevo dole a opencode vpravo dole.
+K dispozici je také `tds`, které spustí čtvercové rozložení na čtyři části s Neovimem vlevo nahoře, živým sledováním diffu vpravo nahoře, terminálem vlevo dole a opencode vpravo dole. Vyžaduje Hunk z _Install > CLI_ a OpenCode z _Install > AI > CLI_.
 
 Tuto konfiguraci rozložení můžete spustit také pro každý podadresář v aktuálním adresáři pomocí `tdlm [agent]` a poté se pohybovat pomocí `alt + 1/2/3/4/5/...`:
 
  ![tmux-tdlm](images/tmux-tdlm.webp)
 
-Nakonec můžete spustit roj agentů pomocí `tsl [panes] [command]`. Takže `tsl 4 c` vám dá čtyřcestnou mřížku agentů opencode:
+Nakonec můžete pomocí `tsl [panes] [command]` spustit roj agentů. Takže `tsl 4 c` vám dá mřížku čtyř agentů opencode:
 
  ![tmux-tsl](images/tmux-tsl.webp)
