@@ -20,10 +20,9 @@ assert(!media.trackChanged(before, otherTab, true), 'media waits through another
 
 // Quick skips in a row: after showing one track, the OSD follows the player to the one it lands on.
 const next = { ...track, trackTitle: 'Next song', isPlaying: true }
-const shown = { before: media.trackSignature(next), wasPlaying: true, shown: media.osdMessage(next, ''), attempts: 0 }
-assert(media.skipOsdStep({ before, wasPlaying: true, attempts: 0 }, next) === 'show', 'media shows the track a skip lands on')
-assert(media.skipOsdStep(shown, otherTab) === 'wait', 'media keeps a shown track through another tab mid-skip')
-assert(media.skipOsdStep(shown, { ...next, trackArtUrl: 'file:///late.jpg' }) === 'wait', 'media does not show a track again when its art arrives')
-assert(media.skipOsdStep(shown, { ...next, trackTitle: 'Last song' }) === 'show', 'media shows the track a later skip lands on')
-assert(media.skipOsdStep({ ...shown, attempts: 10 }, next) === 'done', 'media stops following a settled player')
+const shown = { before: media.trackSignature(next), wasPlaying: true, shown: media.osdMessage(next, '') }
+assert(media.skipOsdArrived({ before, wasPlaying: true }, next), 'media shows the track a skip lands on')
+assert(!media.skipOsdArrived(shown, otherTab), 'media keeps a shown track through another tab mid-skip')
+assert(!media.skipOsdArrived(shown, { ...next, trackArtUrl: 'file:///late.jpg' }), 'media does not show a track again when its art arrives')
+assert(media.skipOsdArrived(shown, { ...next, trackTitle: 'Last song' }), 'media shows the track a later skip lands on')
 JS

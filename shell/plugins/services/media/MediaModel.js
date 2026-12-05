@@ -166,15 +166,11 @@ function osdMessage(player, fallback) {
   return label || fallback
 }
 
-// One check of a skip OSD that is waiting on its player: "show" the track, "wait" and check
-// again, or "done". Quick skips in a row land one track at a time, so after showing a track
-// it keeps following the player for a while and shows again when a later one arrives.
-function skipOsdStep(pending, player) {
-  var arrived = trackChanged(pending.before, player, pending.wasPlaying)
-  var timedOut = pending.attempts >= 10
-  if (pending.shown === undefined) return arrived || timedOut ? "show" : "wait"
-  if (arrived && osdMessage(player, "") !== pending.shown) return "show"
-  return timedOut ? "done" : "wait"
+// Whether a skip OSD waiting on its player has a track to show. Quick skips in a row land one
+// track at a time, so after showing one it keeps following the player and shows the next to
+// arrive, but not the same track again when only its art changes.
+function skipOsdArrived(pending, player) {
+  return trackChanged(pending.before, player, pending.wasPlaying) && osdMessage(player, "") !== pending.shown
 }
 
 // What a volume key does to the output, by omarchy-audio-output-volume's rules:
@@ -212,7 +208,7 @@ if (typeof module !== "undefined") {
     trackChanged: trackChanged,
     labelFor: labelFor,
     osdMessage: osdMessage,
-    skipOsdStep: skipOsdStep,
+    skipOsdArrived: skipOsdArrived,
     volumeKeyStep: volumeKeyStep,
     volumeOsdIcon: volumeOsdIcon
   }

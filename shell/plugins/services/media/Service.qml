@@ -234,35 +234,34 @@ Item {
         playerKey: key,
         before: earlier ? earlier.before : beforeTrackSignature,
         wasPlaying: earlier ? earlier.wasPlaying : wasPlaying,
-        shown: earlier ? earlier.shown : undefined,
-        attempts: 0
+        shown: earlier ? earlier.shown : undefined
       }
-      trackOsdTimer.restart()
+      trackOsdTimeout.restart()
     } else {
+      // Any other action ends the skip: a pause would leave it waiting on a player to play.
+      pendingTrackOsd = null
       Qt.callLater(function() { root.showOsd(actionLabel, iconName, player) })
     }
   }
 
-  function flushPendingTrackOsd() {
+  function showPendingTrackOsd() {
     var pending = pendingTrackOsd
-    if (!pending) return
+    root.showOsd(pending.actionLabel, pending.iconName, pending.player)
+    pending.before = trackSignature(pending.player)
+    pending.shown = osdMessage(pending.player, "")
+    trackOsdTimeout.restart()
+  }
 
-    var player = playerForKey(pending.playerKey) || pending.player
-    var step = MediaModel.skipOsdStep(pending, player)
-    if (step === "done") {
-      pendingTrackOsd = null
-      return
-    }
+  function checkPendingTrackOsd() {
+    if (pendingTrackOsd && MediaModel.skipOsdArrived(pendingTrackOsd, pendingTrackOsd.player)) showPendingTrackOsd()
+  }
 
-    if (step === "show") {
-      root.showOsd(pending.actionLabel, pending.iconName, player)
-      pending.before = trackSignature(player)
-      pending.shown = osdMessage(player, "")
-      pending.attempts = 0
-    } else {
-      pending.attempts += 1
-    }
-    trackOsdTimer.restart()
+  // A skip that changed nothing, like the last track of a queue, still gets its OSD.
+  function expirePendingTrackOsd() {
+    if (!pendingTrackOsd) return
+    if (pendingTrackOsd.shown === undefined) showPendingTrackOsd()
+    trackOsdTimeout.stop()
+    pendingTrackOsd = null
   }
 
   function selectPlayer(key) {
@@ -430,11 +429,25 @@ Item {
     }
   }
 
+  // A skip OSD waits on its player's own changes. A browser sends a track's
+  // title and artist apart, so a burst of them is read once it settles.
+  Connections {
+    target: root.pendingTrackOsd ? root.pendingTrackOsd.player : null
+    function onTrackTitleChanged() { trackOsdSettle.restart() }
+    function onTrackArtistChanged() { trackOsdSettle.restart() }
+    function onIsPlayingChanged() { trackOsdSettle.restart() }
+  }
+
   Timer {
-    id: trackOsdTimer
-    interval: 120
-    repeat: false
-    onTriggered: root.flushPendingTrackOsd()
+    id: trackOsdSettle
+    interval: 40
+    onTriggered: root.checkPendingTrackOsd()
+  }
+
+  Timer {
+    id: trackOsdTimeout
+    interval: 1200
+    onTriggered: root.expirePendingTrackOsd()
   }
 
   PwObjectTracker { objects: root.playbackStreams }
