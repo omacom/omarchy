@@ -673,6 +673,9 @@
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
   },
+  "setup.security.tpm2": {
+    "label": "TPM2"
+  },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
   },
