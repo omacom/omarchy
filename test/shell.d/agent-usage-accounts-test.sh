@@ -121,6 +121,24 @@ record = claude(ANY)
 expect("a single account record is unchanged, and limits checked just now aren't stale",
        ["accounts" in record, record["limits"][0]["percent"], record["limitsStale"], record["limitsFetchedAt"] > 0], [False, 0.3, False, True], record)
 
+# A Team seat and a personal plan under the same email share an accountUuid,
+# so the organization keeps their limits apart.
+write_json(home() / ".claude.json", {"oauthAccount": {"accountUuid": "u-me", "organizationUuid": "o-team"}})
+write_json(accounts / "claude" / "work" / ".claude.json", {"oauthAccount": {"accountUuid": "u-me", "organizationUuid": "o-personal"}})
+registry("claude", [
+  {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"},
+  {"id": "work", "label": "Work", "home": str(accounts / "claude" / "work"), "primary": False, "email": "me@example.com"},
+], active="main", threshold=95)
+USAGE["token-main"] = 97.0
+# Without --force a fresh cache is reused, which is how one account's numbers
+# would stand in for the other's.
+with FakeHttp({"api.anthropic.com": per_token}):
+  record = collect("claude")
+expect("one person's accounts in two organizations keep their own limits",
+       [account["limits"][0]["percent"] for account in record["accounts"]], [0.97, 0.12], record)
+(home() / ".claude.json").unlink()
+registry("claude", [{"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"}], active="main", threshold=95)
+
 # A failed probe falls back on hour-old numbers, and the record says so.
 hour_ago = ms_in(-3600)
 write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})

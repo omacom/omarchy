@@ -44,8 +44,8 @@ if [[ ${1:-} == "auth" && ${2:-} == "login" ]]; then
   home=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
   account_file="$home/.claude.json"
   [[ -z ${CLAUDE_CONFIG_DIR:-} ]] && account_file="$HOME/.claude.json"
-  printf '{"oauthAccount":{"accountUuid":"%s","emailAddress":"%s","organizationName":"Work"}}\n' \
-    "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" >"$account_file"
+  printf '{"oauthAccount":{"accountUuid":"%s","emailAddress":"%s","organizationName":"Work"%s}}\n' \
+    "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" "${OMARCHY_TEST_LOGIN_ORG:+,\"organizationUuid\":\"$OMARCHY_TEST_LOGIN_ORG\"}" >"$account_file"
   printf '{"claudeAiOauth":{"refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
   exit 0
 fi
@@ -257,6 +257,14 @@ if OMARCHY_TEST_LOGIN_UUID="" omarchy-agent-account-add claude Nope </dev/null >
 fi
 [[ $(omarchy-agent-account-list claude --json | jq '.[0].accounts | length') == 2 ]] || fail "an abandoned login adds nothing"
 pass "an abandoned login adds nothing"
+
+# A Team seat and a personal plan under the same email share an accountUuid
+# but not an organization, so each is an account of its own.
+OMARCHY_TEST_LOGIN_UUID=u-work OMARCHY_TEST_LOGIN_ORG=o-personal OMARCHY_TEST_LOGIN_EMAIL=work@example.com \
+  omarchy-agent-account-add claude Personal </dev/null >"$test_tmp/org-output" 2>&1 ||
+  fail "the same person in another organization is another account" "$(cat "$test_tmp/org-output")"
+omarchy-agent-account-remove claude personal </dev/null >/dev/null
+pass "the same person in another organization is another account"
 
 OMARCHY_TEST_LOGIN_UUID=u-next OMARCHY_TEST_LOGIN_EMAIL=next@example.com \
   omarchy-agent-account-add claude Next </dev/null >/dev/null
@@ -929,6 +937,29 @@ if OMARCHY_TEST_LOGIN_UUID=u-stranger OMARCHY_TEST_LOGIN_EMAIL=stranger@example.
 fi
 grep -q "That's stranger@example.com, not Events" "$test_tmp/wrong-reauth" && [[ $(claude_account) == u-events ]] ||
   fail "--reauth as another account says so and leaves ~/.claude alone" "$(cat "$test_tmp/wrong-reauth")"
+
+# A registry from before organizations holds the bare accountUuid, but the
+# profile in the account's home names its organization, so the same person
+# signing in to another organization is still someone else.
+jq '.oauthAccount.organizationUuid = "o-team"' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+jq '(.accounts[] | select(.id == "events") | .accountId) = "u-events"' "$accounts/claude.json" >"$test_tmp/legacy.json" && mv "$test_tmp/legacy.json" "$accounts/claude.json"
+if OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_ORG=o-personal OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >"$test_tmp/org-reauth" 2>&1; then
+  fail "--reauth as the same person in another organization is refused"
+fi
+[[ $(jq -r .oauthAccount.organizationUuid "$HOME/.claude.json") == o-team ]] ||
+  fail "--reauth in another organization leaves ~/.claude alone" "$(cat "$test_tmp/org-reauth")"
+jq 'del(.oauthAccount.organizationUuid)' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+
+# The home's profile only refines the saved id; a profile of someone else does
+# not make that someone the account being signed in again.
+jq '.oauthAccount.accountUuid = "u-stranger" | .oauthAccount.organizationUuid = "o-stranger"' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+if OMARCHY_TEST_LOGIN_UUID=u-stranger OMARCHY_TEST_LOGIN_ORG=o-stranger OMARCHY_TEST_LOGIN_EMAIL=stranger@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >"$test_tmp/foreign-reauth" 2>&1; then
+  fail "--reauth as the account a stray profile names is refused"
+fi
+jq '.oauthAccount.accountUuid = "u-events" | del(.oauthAccount.organizationUuid)' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+[[ $(claude_account) == u-events ]] || fail "the profile is restored after the stray-profile check"
 
 # --reauth without an account is a mistake, not a request to add one.
 : >"$OMARCHY_TEST_BROWSER_LOG"
