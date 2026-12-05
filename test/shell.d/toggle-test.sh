@@ -85,6 +85,24 @@ HOME="$test_home" omarchy-toggle-fullscreen-desktop on
 [[ -f $bar_flag && -f $gaps_flag ]] || fail "fullscreen on enters full screen"
 pass "fullscreen on enters full screen"
 
+rm -f "$gaps_flag"
+
+gaps_state=$(HOME="$test_home" omarchy-hyprland-window-gaps-toggle)
+[[ -f $gaps_flag && $gaps_state == "off" ]] ||
+  fail "window gaps toggle reports off when disabling gaps" "state=$gaps_state"
+pass "window gaps toggle reports off when disabling gaps"
+
+gaps_state=$(HOME="$test_home" omarchy-hyprland-window-gaps-toggle)
+[[ ! -f $gaps_flag && $gaps_state == "on" ]] ||
+  fail "window gaps toggle reports on when restoring gaps" "state=$gaps_state"
+pass "window gaps toggle reports on when restoring gaps"
+
+status=0
+gaps_state=$(HOME="$test_home" OMARCHY_PATH="$TMPDIR/missing" omarchy-hyprland-window-gaps-toggle 2>/dev/null) || status=$?
+(( status != 0 )) && [[ -z $gaps_state && ! -f $gaps_flag ]] ||
+  fail "window gaps toggle propagates failure without reporting a state" "status=$status state=$gaps_state"
+pass "window gaps toggle propagates failure without reporting a state"
+
 # The flag records animations being off, so on and off are the other way round.
 printf '#!/bin/bash\nexit 0\n' >"$stub_bin/omarchy-notification-send"
 chmod +x "$stub_bin/omarchy-notification-send"
