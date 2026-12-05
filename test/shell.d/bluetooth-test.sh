@@ -357,6 +357,8 @@ if cmd[:1] == ["devices"]:
         print("Device AA:BB:CC:DD:EE:03 JBL Go 3")
     if not filt:
         print("Device AA:BB:CC:DD:EE:04 AA-BB-CC-DD-EE-04")
+        print("Device AA:BB:CC:DD:EE:05 JBL Go")
+        print("Device AA:BB:CC:DD:EE:06 Lone Tracker")
     raise SystemExit(0)
 
 if cmd[:1] == ["info"] and len(cmd) >= 2:
@@ -364,7 +366,8 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
     if mac == "AA:BB:CC:DD:EE:01":
         print("Device AA:BB:CC:DD:EE:01 (public)")
         print("\tName: AirPods Pro")
-        print("\tAlias: AirPods Pro")
+        alias = read_s("airpods_alias", "AirPods Pro")
+        print(f"\tAlias: {alias}")
         print("\tIcon: audio-headset")
         print("\tPaired: yes")
         print("\tBonded: yes")
@@ -400,6 +403,26 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
         print("\tPaired: no")
         print("\tTrusted: no")
         print("\tConnected: no")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:05":
+        print("Device AA:BB:CC:DD:EE:05 (random)")
+        print("\tName: JBL Go")
+        print("\tAlias: JBL Go")
+        print("\tPaired: no")
+        print("\tBonded: no")
+        print("\tTrusted: no")
+        print("\tConnected: no")
+        print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:06":
+        print("Device AA:BB:CC:DD:EE:06 (random)")
+        print("\tName: Lone Tracker")
+        print("\tAlias: Lone Tracker")
+        print("\tPaired: no")
+        print("\tBonded: no")
+        print("\tTrusted: no")
+        print("\tConnected: no")
+        print("\tUUID: Google (0000fe2c-0000-1000-8000-00805f9b34fb)")
         raise SystemExit(0)
     print(f"Device {mac} not available")
     raise SystemExit(1)
@@ -518,13 +541,15 @@ out=$(bt_cli list --json)
 python3 - "$out" <<'PY'
 import json, sys
 devs = json.loads(sys.argv[1])
-assert [d["label"] for d in devs] == ["AirPods Pro", "MX Master 3S", "JBL Go 3"], devs
+assert [d["label"] for d in devs] == ["AirPods Pro", "MX Master 3S", "JBL Go 3", "Lone Tracker"], devs
+assert "AA:BB:CC:DD:EE:05" not in {d["address"] for d in devs}, devs
 PY
 out=$(bt_cli list --all --json)
 python3 - "$out" <<'PY'
 import json, sys
 devs = json.loads(sys.argv[1])
-assert len(devs) == 4 and any(d["address"] == "AA:BB:CC:DD:EE:04" for d in devs), devs
+addrs = {d["address"] for d in devs}
+assert len(devs) == 6 and "AA:BB:CC:DD:EE:04" in addrs and "AA:BB:CC:DD:EE:05" in addrs, devs
 PY
 out=$(bt_cli list --connected --json)
 python3 - "$out" <<'PY'
@@ -550,6 +575,87 @@ import json, sys
 assert json.loads(sys.argv[1])["label"] == "AirPods Pro"
 PY
 pass "bluetooth CLI info resolves devices by name or hyphen/colon MAC address"
+
+out=$(bt_cli info "JBL Go" --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["address"] == "AA:BB:CC:DD:EE:03"
+PY
+pass "bluetooth CLI resolves a Fast Pair beacon's shortened name to the real device"
+
+printf 'JBL Go\n' >"$BT_STATE_DIR/airpods_alias"
+status=0
+err=$(bt_cli info "JBL Go" 2>&1 >/dev/null) || status=$?
+rm "$BT_STATE_DIR/airpods_alias"
+(( status == 1 )) || fail "a different device's exact alias must not take over the beacon's name" "got $status"
+[[ $err == *"multiple Bluetooth devices match 'JBL Go'"* && $err == *"AirPods Pro"* && $err == *"JBL Go 3"* ]] || fail "alias collision reports both real devices" "$err"
+pass "bluetooth CLI keeps exact alias matches ambiguous when a beacon's real device also matches"
+
+status=0
+err=$(bt_cli info "l" 2>&1 >/dev/null) || status=$?
+(( status == 1 )) || fail "partial query matching a real device and an unrelated Fast Pair beacon should remain ambiguous" "got $status"
+[[ $err == *"ambiguous Bluetooth device 'l'; matches:"* ]] || fail "ambiguous partial query reports expected message" "$err"
+pass "bluetooth CLI keeps partial matches ambiguous across unrelated Fast Pair beacons"
+
+python3 - "$ROOT/bin/omarchy-bluetooth" <<'PY'
+import importlib.machinery
+import importlib.util
+import sys
+
+loader = importlib.machinery.SourceFileLoader("omarchy_bluetooth", sys.argv[1])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+def make_info(**overrides):
+    base = {
+        "address": "AA:BB:CC:DD:EE:99",
+        "name": "Buds",
+        "alias": "Buds",
+        "label": "Buds",
+        "icon": "",
+        "paired": False,
+        "bonded": False,
+        "trusted": False,
+        "blocked": False,
+        "connected": False,
+        "rssi": None,
+        "battery": None,
+        "profiles": [],
+    }
+    base.update(overrides)
+    return base
+
+fe2c = {mod.FAST_PAIR_UUID}
+a2dp_sink = "0000110b-0000-1000-8000-00805f9b34fb"
+
+assert mod.is_fast_pair_beacon(make_info(), fe2c) is True
+assert mod.is_fast_pair_beacon(make_info(icon="audio-headset"), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(paired=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(bonded=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(trusted=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(connected=True), fe2c) is False
+assert mod.is_fast_pair_beacon(make_info(), fe2c | {a2dp_sink}) is False
+
+def rec(label, beacon):
+    address = "AA:BB:CC:DD:EE:98" if beacon else "AA:BB:CC:DD:EE:99"
+    return mod.DeviceRecord(info=make_info(address=address, label=label, name=label, alias=label), fast_pair_beacon=beacon)
+
+# Word-boundary prefix and exact matches hide the beacon.
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds Pro", False), rec("Buds", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds Pro", False)], kept
+
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds", False), rec("Buds", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds", False)], kept
+
+# Mid-word prefix ("Buds" vs "Buds2") and empty label must not hide the beacon.
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds2", False), rec("Buds", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds2", False), ("Buds", True)], kept
+
+kept = mod._drop_duplicate_fast_pair_beacons([rec("Buds Pro", False), rec("", True)])
+assert [(r.info["label"], r.fast_pair_beacon) for r in kept] == [("Buds Pro", False), ("", True)], kept
+PY
+pass "bluetooth Fast Pair classifier guards and word-boundary prefix matching hold"
 
 for blank in "" "   "; do
   status=0
