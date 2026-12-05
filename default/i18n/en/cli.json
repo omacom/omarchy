@@ -504,6 +504,7 @@
   "update.legacyMacAurRepo": "Legacy Arch Linux ARM repository [aur] is still configured in %1; a dead mirror there can fail database sync.",
   "update.legacyMacUsage": "[omarchy] is restricted to Usage = %1; package sync, installs, or upgrades from [omarchy] may not apply.",
   "update.legacyMacGuide": "To move cleanly onto the official Apple Silicon install, follow:",
+  "update.packageDatabaseLocked": "Package database is locked (%1). If a package manager is running, wait for it to finish. If none is running, a previous update may have been interrupted. Check the package database with pacman -Dk before retrying.",
   "update.signingKeys": "Update signing keys",
   "update.keyringUnavailable": "Warning: skipping %1 in %2: no configured repository carries it",
   "update.keysCorrect": "Keys are correct",
