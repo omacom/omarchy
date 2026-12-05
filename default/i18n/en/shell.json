@@ -428,6 +428,9 @@
     "one": "%1 selected",
     "other": "%1 selected"
   },
+  "monitor.automaticBrightness": "Automatic brightness",
+  "monitor.automaticBrightnessActive": "Following ambient light",
+  "monitor.automaticBrightnessHint": "Adjust to ambient light",
   "monitor.brightness": "BRIGHTNESS",
   "monitor.builtInDisplay": "Built-in Display",
   "monitor.display": "Display",

@@ -162,6 +162,17 @@ assertDeepEqual(
 
 assertDeepEqual(monitor.parseDisplays('{'), { displays: [], enabledDisplayCount: 0 }, 'monitor handles invalid display JSON')
 
+assertDeepEqual(
+  monitor.parseAutoBrightnessStatus('{"supported":true,"enabled":true,"active":false}'),
+  { supported: true, enabled: true, active: false },
+  'monitor parses automatic brightness state'
+)
+assertDeepEqual(
+  monitor.parseAutoBrightnessStatus('{'),
+  { supported: false, enabled: false, active: false },
+  'monitor handles invalid automatic brightness state'
+)
+
 // Rapid text-size steps must queue the latest value while textScaleProc is
 // running instead of dropping it and leaving textSizePreviewIndex stuck, and
 // mouse slider release must keep the preview stop until Style catches up.
