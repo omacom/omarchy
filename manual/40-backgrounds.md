@@ -4,7 +4,7 @@ Every theme ships with its own set of backgrounds. Press `Super + Ctrl + W` to p
 
 ## Adding your own
 
-Extra backgrounds are stored per theme, in `~/.config/omarchy/backgrounds/[theme]`. So an extra background for, say, the nord theme goes in `~/.config/omarchy/backgrounds/nord`. The easy way to get it there:
+Extra backgrounds are kept per theme, so one you add shows up only with the theme you added it to. To add one:
 
 1. Go to _Install > Style > Background_ in the Omarchy menu (`Super + Space`). That brings up the folder where the backgrounds for your current theme are stored.
 2. Hit `Super + Shift + F` to start another file manager, find your background, and copy it over.

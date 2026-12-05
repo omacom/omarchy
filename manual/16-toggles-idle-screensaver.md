@@ -48,7 +48,7 @@ When a mode is on, you get a small glyph in the middle of the top bar next to th
 
 Night light warms the screen to 4000K, and toggling it again puts it back to 6500K. Flip it from the toggle menu (`Super + Ctrl + O`) or with `omarchy toggle nightlight`. It's driven by a program called hyprsunset, which the toggle starts for you if it isn't already running.
 
-By default, the screen stays untouched until you ask for warmth. If you'd rather have it switch by the clock, replace the profile in `~/.config/hypr/hyprsunset.conf` with a time profile:
+By default, the screen stays untouched until you ask for warmth. If you'd rather have it switch by the clock, open _Setup > Config > Hyprsunset_ and replace the profile with a time profile:
 
 ```
 profile {
@@ -57,7 +57,7 @@ profile {
 }
 ```
 
-Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~/.config/hypr/autostart.lua`. The 4000K/6500K pair used by the toggle is fixed, so the config file is where you go if you want a different temperature.
+Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~/.config/hypr/autostart.lua`. The 4000K/6500K pair used by the toggle is fixed, so _Setup > Config > Hyprsunset_ is also where you go if you want a different temperature.
 
 ### Do not disturb
 

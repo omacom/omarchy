@@ -74,16 +74,6 @@ New workspaces, and any you haven't given a layout of their own with `Super + L`
 
 Changing the default resets every workspace without windows to it, while one with windows on it keeps the layout it has. A window minimized to the dock still counts as a window on the workspace it left.
 
-You can also set the default in `~/.config/hypr/looknfeel.lua`:
-
-```lua
-hl.config({
-  general = {
-    layout = "scrolling",
-  },
-})
-```
-
 ### Floating workspaces
 
 A floating workspace works like a traditional desktop: windows overlap, and you move and size them yourself. Each window gets a titlebar in your theme's colors, with buttons to minimize, maximize, tile, and close.

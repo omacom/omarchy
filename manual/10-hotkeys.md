@@ -30,7 +30,7 @@ When adding a hotkey:
 
 A few hotkeys break these rules because they're convenient. `Shift` with an arrow or `Tab` moves or reverses instead of opening an app, and `Print`, the media keys, `Alt + Tab`, and `Ctrl + Alt + Del` work the way they do everywhere else. They're exceptions, not patterns to copy.
 
-If a default doesn't suit you (say you want `Super + Shift + S` for screenshots like on Windows), rebind it in `~/.config/hypr/bindings.lua`.
+If a default doesn't suit you (say you want `Super + Shift + S` for screenshots like on Windows), rebind it under _Setup > Keyboard > Keybindings_ in the Omarchy menu.
 
 ## Navigating
 
@@ -211,7 +211,7 @@ Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-
 | `Super + Shift + Alt + X`           | X (new post) |
 | `Super + Shift + Y`           | YouTube |
 
-Change or add hotkeys in `~/.config/hypr/bindings.lua`.
+Change or add hotkeys under _Setup > Keyboard > Keybindings_.
 
 On the China edition, the hotkeys for services that don't work in mainland China go to their local stand-ins: `Super + Shift + A` opens DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap, and `Super + Shift + X` Weibo. The Spotify, Signal, HEY, WhatsApp, Google Messages, and Google Photos hotkeys are left unbound there.
 
@@ -269,7 +269,7 @@ All capture options are also accessible under _Trigger > Capture_ in the Omarchy
 | `Super + Backspace` | Toggle transparency on a window |
 | `Super + Ctrl + Backspace` | Toggle single-window square aspect |
 
-Extra background images live in `~/.config/omarchy/backgrounds/<theme name>`. Also available via _Install > Style > Background_ in the Omarchy menu.
+Add your own background images with _Install > Style > Background_ in the Omarchy menu.
 
 All style options are also accessible under _Appearance_ in the Omarchy menu (`Super + Space`).
 

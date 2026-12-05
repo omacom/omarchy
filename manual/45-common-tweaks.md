@@ -27,18 +27,7 @@ hl.config({
 
 ### Remove window gaps
 
-On laptop displays, some people prefer not to waste any pixels on window gaps (or even a top bar, which you can toggle off with `Super + Shift + Space`). Toggle all gaps and borders off with `Super + Shift + Backspace`, or remove them permanently by uncommenting this section of `~/.config/hypr/looknfeel.lua`:
-
-```lua
-hl.config({
-  general = {
-    -- No gaps between windows or borders.
-    gaps_in = 0,
-    gaps_out = 0,
-    border_size = 0,
-  },
-})
-```
+On laptop displays, some people prefer not to waste any pixels on window gaps (or even a top bar, which you can toggle off with `Super + Shift + Space`). Turn all gaps and borders off with _Appearance > Windows > Window Gaps Off_ in the Omarchy menu, or `Super + Shift + Backspace`. They stay off until you turn them back on.
 
 ### Making things easier to see
 

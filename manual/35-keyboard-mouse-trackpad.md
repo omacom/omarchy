@@ -1,6 +1,6 @@
 # Keyboard, Mouse, Trackpad
 
-Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_. Everything finer, like key repeat speed, pointer sensitivity, natural scrolling, and trackpad gestures, lives in one file: `~/.config/hypr/input.lua`, which _Setup > Input_ opens for you. Anything you set there replaces Omarchy's defaults.
+Keyboard layouts and input languages are picked from the Omarchy menu (`Super + Space`), under _Setup > Keyboard_. Everything finer, like key repeat speed, pointer sensitivity, natural scrolling, and trackpad gestures, is set under _Setup > Input_, which opens your input settings in your editor. Anything you set there replaces Omarchy's defaults.
 
 ## Keyboard layouts
 
@@ -8,7 +8,7 @@ Pick the layouts you type with, such as English and French, under _Setup > Keybo
 
 ## Tuning keyboard, mouse, and trackpad
 
-Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example for `~/.config/hypr/input.lua`:
+Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example of what to put under _Setup > Input_:
 
 ```lua
 hl.config({
@@ -85,7 +85,7 @@ Swipe on the trackpad to move around the desktop:
 | Four fingers left / right | Move the active window to the previous / next workspace |
 | Four fingers down | Toggle fullscreen |
 
-To change one, unset it in `~/.config/hypr/input.lua` before adding your own [touchpad gesture](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), since Hyprland won't take two gestures on the same fingers and direction:
+To change one, unset it under _Setup > Input_ before adding your own [touchpad gesture](https://wiki.hypr.land/Configuring/Advanced-and-Cool/Gestures/), since Hyprland won't take two gestures on the same fingers and direction:
 
 ```lua
 hl.gesture({ fingers = 3, direction = "up", action = "unset" })
@@ -141,7 +141,7 @@ To pick between Japanese character choices, switch to Japanese, type a word such
 
 - Hangul, Zhuyin, and Cangjie keys stay in their standard positions even when you type Latin letters with Dvorak, Colemak, or AZERTY. If yours don't, because you added Hangul or Chewing on an older version of Omarchy, deselect and reselect it under _Setup > Keyboard > Input Methods_ to move its keys there. Omarchy leaves an engine you already type with alone.
 - `Ctrl + Space` stays available for Tmux and Herdr, and `Shift + CapsLock` stays the compose key.
-- `Super + I` works alongside any Fcitx switching keys you already use, and your custom switching keys are preserved. You can override the hotkey in `~/.config/hypr/bindings.lua`.
+- `Super + I` works alongside any Fcitx switching keys you already use, and your custom switching keys are preserved. You can override the hotkey under _Setup > Keyboard > Keybindings_.
 - Quick, Boshiamy, and Array come in the same package as Cangjie and appear in the _Input Methods_ picker.
 - Input methods and the compose key both run on the [Fcitx5](https://fcitx-im.org/) service already running in every session. For alternative engine layouts or keys, install its settings tool with `omarchy pkg add fcitx5-configtool` and launch it from a terminal.
 

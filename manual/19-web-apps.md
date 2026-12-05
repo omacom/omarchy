@@ -6,7 +6,7 @@ A web app is a website in its own frameless window, with its own entry in the Om
 
 Add a web app using _Install > Web App_ in the Omarchy menu (`Super + Space`). It'll ask you for the app name, the app URL, and the icon URL, if it can't retrieve the icon from the site itself. You can get great PNG icons for many popular web apps on [Dashboard Icons](https://dashboardicons.com).
 
-It'll then be accessible through the Omarchy menu (`Super + Space`). To give it a hotkey, or change one of the existing ones, edit `~/.config/hypr/bindings.lua`.
+It'll then be accessible through the Omarchy menu (`Super + Space`). To give it a hotkey, or change one of the existing ones, go to _Setup > Keyboard > Keybindings_.
 
 If you wish to remove a web app, just go to _Remove > Web App_ in the Omarchy menu.
 
@@ -53,4 +53,4 @@ To keep work sign-ins separate, append a browser data directory to each launcher
 Exec=omarchy-launch-webapp "https://teams.cloud.microsoft/" --user-data-dir=/absolute/path/to/work-browser-profile
 ```
 
-Replace the example directory with an absolute path of your choice and use the same path for all six launchers to share work sign-ins between them. The web apps use Omarchy's selected supported browser, falling back to Chrome when the default browser is unsupported.
+Replace the example directory with an absolute path of your choice and use the same path for all six launchers to share work sign-ins between them. The web apps use Omarchy's selected supported browser, falling back to Chrome, then Chromium, when the default browser is unsupported.

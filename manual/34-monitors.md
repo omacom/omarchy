@@ -23,25 +23,6 @@ The fix is to pick 1x for that monitor in the panel, then quit and reopen the ov
 
 Once you've chosen a scale, `GDK_SCALE` follows the monitor with the lowest scale, so with two different screens, these apps come out a little small on the denser one rather than oversized on the other.
 
-#### Setting scale in the config file
-
-To set a default for every monitor by hand, open `~/.config/hypr/monitors.lua` and switch to the recommendation for your combo, like this for a fractional scale:
-
-```lua
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
-```
-
-Or this for a 1x display, with `GDK_SCALE` to match:
-
-```lua
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
-hl.env("GDK_SCALE", "1")
-```
-
-GTK only honors whole numbers, so keep `GDK_SCALE` at the nearest integer of your monitor scale.
-
-Omarchy never edits `monitors.lua`, and choices made in the panel take precedence over any rule for the same monitor in it. If you'd rather set your monitors entirely in that file, add `omarchy_monitor_panel_settings = false` to it, and the panel's changes will last only until Hyprland reloads.
-
 ### Making text bigger or smaller
 
 Monitor scaling changes the size of everything. If all you want is bigger or smaller _text_, use the text size slider in the display panel, or the command behind it:
@@ -75,6 +56,8 @@ What closing the lid does depends on power and screens:
 The display panel draws your screens where they sit: drag one against the side of another to move it there, and the arrangement is saved with each monitor's other settings.
 
 For anything the panel doesn't cover, add `hl.monitor` entries to `~/.config/hypr/monitors.lua`. The file ships with commented examples for keeping a monitor off, modes the panel doesn't offer, 10-bit color, and variable refresh rate, and [the Hyprland monitor documentation](https://wiki.hypr.land/Configuring/Basics/Monitors/) has the rest. You can also check out [Hyprmon](https://github.com/erans/hyprmon/), if you'd like a TUI to help you with the positioning of multiple screens.
+
+Omarchy never edits `monitors.lua`, and choices made in the panel take precedence over any rule for the same monitor in it. If you'd rather set your monitors entirely in that file, add `omarchy_monitor_panel_settings = false` to it, and the panel's changes will last only until Hyprland reloads.
 
 ### Moving between screens
 

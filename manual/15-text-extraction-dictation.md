@@ -22,14 +22,14 @@ Three dictation backends (the programs that do the transcribing) are supported, 
 | [Voxtype](https://voxtype.io/) | Runs on your machine. Loads a base English model that takes up 150MB | Change the model with `voxtype setup model`, and other settings in `~/.config/voxtype/config.toml` |
 | [Hex](https://anoma.ly/hex/) | Runs on your machine. Downloads its speech model during setup and runs as the `hex.service` user service | Open its window from the tray icon in the top bar or by running `hex` to change the model and other settings |
 
-Run `omarchy default dictation` to see which one is selected. The selection is saved in `~/.config/omarchy/defaults/dictation`.
+Run `omarchy default dictation` to see which one is selected.
 
 A few things to know about the keys:
 
 - `Right Alt` also starts dictation when used together with another modifier, so use `Left Alt` for hotkeys that need Alt.
 - On keyboard layouts where `Right Alt` is AltGr, including when such a layout is one you switch to, hold it on its own for a moment to dictate. AltGr pressed together with another key still types its character.
 - Selecting Superwhisper disables its own hold hotkey and sets its own toggle to `Ctrl + Alt + Space`, keeping it separate from Omarchy's recording keys. Superwhisper requires at least one recording hotkey of its own, and its cancellation hotkey stays available. No Superwhisper configuration is needed in `~/.config/hypr/`.
-- If you set up dictation before `Alt + Space` became the default, you also keep `F9` for push-to-talk and `Super + Ctrl + X` to toggle, in `~/.config/hypr/bindings.lua`. There, `Super + Ctrl + X` takes the place of the agents panel. Remove those lines to give the keys back to apps and the panel.
+- If you set up dictation before `Alt + Space` became the default, you also keep `F9` for push-to-talk and `Super + Ctrl + X` to toggle, which takes the place of the agents panel. Remove those lines under _Setup > Keyboard > Keybindings_ to give the keys back to apps and the panel.
 
 For your own hotkeys and scripts, use `omarchy dictation start`, `omarchy dictation stop`, and `omarchy dictation toggle`. The selected backend handles the recording and transcription.
 
