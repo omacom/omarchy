@@ -39,7 +39,10 @@ stub_hyprctl() {
     echo 'BINDS'
     echo '  ;;'
     echo '  devices) echo "active keymap: English (US)" ;;'
-    echo '  -j) [[ $2 == getoption ]] && cat "'"$stub_bin"'/option-${3#input:}" 2>/dev/null ;;'
+    echo '  -j) case "$2" in'
+    echo '        getoption) cat "'"$stub_bin"'/option-${3#input:}" 2>/dev/null ;;'
+    echo '        devices) cat "'"$stub_bin"'/devices.json" 2>/dev/null ;;'
+    echo '      esac ;;'
     echo 'esac'
   } >"$stub_bin/hyprctl"
   chmod +x "$stub_bin/hyprctl"
@@ -202,6 +205,42 @@ grep -q 'SUPER + ß  *→ Expand window left' <<<"$rendered" &&
   grep -q 'SUPER + ´  *→ Shrink window left' <<<"$rendered" ||
   fail "the resize keys read as what German prints on them" "$rendered"
 pass "the resize keys read as what German prints on them"
+
+# Binds fire by the physical key, so while the second layout is active a letter
+# chord is the key that layout prints, and a key it prints no letter on keeps
+# its name. The first layout is named as before. The keyboard marked main can be
+# the virtual one fcitx5 types through, which stays on the first layout, so the
+# layout is read off the keyboard being typed on.
+echo '{"str": "us,gr"}' >"$stub_bin/option-kb_layout"
+echo '{"keyboards": [{"name": "hl-virtual-keyboard-fcitx5", "main": true, "layout": "us,gr", "variant": "", "active_layout_index": 0}, {"name": "some-keyboard", "main": false, "layout": "us,gr", "variant": "", "active_layout_index": 1}]}' >"$stub_bin/devices.json"
+stub_hyprctl <<BINDS
+$(lua_bind 64 "SUPER + K" "Keybindings")
+$(lua_bind 64 "SUPER + RETURN" "Terminal")
+$(lua_bind 0 "J" "Pseudo window")
+$(lua_bind 64 "SUPER + l" "Lock system")
+BINDS
+
+rendered=$(keybindings "$menu" "$tmpdir/cache-greek")
+grep -q 'SUPER + Κ  *→ Keybindings' <<<"$rendered" &&
+  grep -q 'SUPER + RETURN  *→ Terminal' <<<"$rendered" &&
+  grep -q '^Ξ  *→ Pseudo window' <<<"$rendered" &&
+  grep -q 'SUPER + Λ  *→ Lock system' <<<"$rendered" ||
+  fail "a letter chord is named after the active layout" "$rendered"
+echo '{"keyboards": [{"name": "some-keyboard", "main": true, "layout": "us,gr", "variant": "", "active_layout_index": 0}]}' >"$stub_bin/devices.json"
+rendered=$(keybindings "$menu" "$tmpdir/cache-first")
+rm "$stub_bin/devices.json"
+grep -q 'SUPER + K  *→ Keybindings' <<<"$rendered" ||
+  fail "the first layout still names its own keys" "$rendered"
+
+# Two keyboards on different groups: which one is typed on is unknown, so the
+# letters keep their Latin names.
+echo '{"keyboards": [{"name": "laptop-keyboard", "main": true, "layout": "us,gr", "variant": "", "active_layout_index": 0}, {"name": "usb-keyboard", "main": false, "layout": "us,gr", "variant": "", "active_layout_index": 1}]}' >"$stub_bin/devices.json"
+rendered=$(keybindings "$menu" "$tmpdir/cache-disagree")
+rm "$stub_bin/devices.json"
+grep -q 'SUPER + K  *→ Keybindings' <<<"$rendered" ||
+  fail "keyboards on different layouts leave the letters Latin" "$rendered"
+rm "$stub_bin/option-kb_layout"
+pass "a letter chord is named after the active layout"
 
 # A chord refused for width opens a row of its own, and the next chord tries
 # that row rather than reaching back past it and printing out of order.
