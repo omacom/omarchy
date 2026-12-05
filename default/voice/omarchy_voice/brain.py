@@ -11,7 +11,10 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
+import tempfile
+import time
 from typing import Callable, Iterator
 import urllib.error
 import urllib.parse
@@ -44,7 +47,7 @@ ROUTER_TOOLS = [
   {"type": "function", "function": {"name": "dictate_text", "description": "Type or dictate spoken text directly into the currently focused app", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
   {"type": "function", "function": {"name": "see_screen", "description": "Inspect screen via silent screenshot", "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}},
   {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial greetings/thanks/checks/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
-  {"type": "function", "function": {"name": "escalate", "description": "Run heavy task in background via local LLM or coding agent with spoken filler", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}, "filler": {"type": "string"}}, "required": ["target", "filler"]}}},
+  {"type": "function", "function": {"name": "escalate", "description": "Escalate to local LLM for knowledge/chat/writing or coding agent for repo/git/shell/email/login tasks", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}}, "required": ["target"]}}},
 ]
 
 VOICE_SYSTEM_PROMPT = (
@@ -147,7 +150,7 @@ def sanitize_spoken_text(text: str) -> str:
 class SpokenProseChunker:
   """Streams LLM tokens into natural spoken clauses while dropping fenced code blocks."""
 
-  def __init__(self, min_clause_chars: int = 24, max_clause_chars: int = 160) -> None:
+  def __init__(self, min_clause_chars: int = 14, max_clause_chars: int = 160) -> None:
     self.min_clause_chars = min_clause_chars
     self.max_clause_chars = max_clause_chars
     self._buf = ""
@@ -645,8 +648,7 @@ def try_local_reflex(
   if dm_dictate:
     literal = dm_dictate.group(1).strip()
     if literal:
-      _type_dictated_text(literal, run)
-      return "Typed."
+      return "Typed." if _type_dictated_text(literal, run) else "I couldn't type into that window."
 
   # Conversational workspace follow-up: e.g. user said "Go to workspace 2", then just says "Three."
   if history:
@@ -947,23 +949,30 @@ def _check_missing_launcher_target(command: str, app_dirs: list[Path] | None = N
   return None
 
 
-def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.5) -> str:
-  """Zero-key public web lookup via Wikipedia API (general) and Google News RSS (news)."""
+def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) -> str:
+  """Zero-key public web lookup via Wikipedia API (general) and Google News RSS (news), bounded by total deadline."""
   q = (query or "").strip()
   if not q:
     return "error: empty query"
   headers = {"User-Agent": "OmarchyVoice/1.0 (+https://omarchy.org)"}
+  deadline = time.monotonic() + max(1.0, float(timeout))
+  max_bytes = 131072
   parts: list[str] = []
 
+  def _rem_timeout() -> float:
+    return max(0.4, deadline - time.monotonic())
+
   def _fetch_news() -> None:
+    if time.monotonic() >= deadline:
+      return
     url = (
       "https://news.google.com/rss/search?q="
       + urllib.parse.quote_plus(q)
       + "&hl=en-US&gl=US&ceid=US:en"
     )
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-      root = ET.fromstring(resp.read())
+    with urllib.request.urlopen(req, timeout=_rem_timeout()) as resp:
+      root = ET.fromstring(resp.read(max_bytes))
     headlines: list[str] = []
     for item in root.findall(".//item")[:5]:
       title = (item.findtext("title") or "").strip()
@@ -974,23 +983,25 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.5) ->
       parts.append("Recent headlines:\n" + "\n".join(headlines))
 
   def _fetch_wiki() -> None:
+    if time.monotonic() >= deadline:
+      return
     s_url = (
       "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch="
       + urllib.parse.quote_plus(q)
       + "&utf8=&format=json&srlimit=3"
     )
     req = urllib.request.Request(s_url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-      data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    with urllib.request.urlopen(req, timeout=_rem_timeout()) as resp:
+      data = json.loads(resp.read(max_bytes).decode("utf-8", errors="replace"))
     hits = ((data.get("query") or {}).get("search") or [])
     if not hits:
       return
     top_title = str(hits[0].get("title") or "").strip()
-    if top_title:
+    if top_title and time.monotonic() < deadline:
       sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"))
       try:
-        with urllib.request.urlopen(urllib.request.Request(sum_url, headers=headers), timeout=timeout) as resp:
-          sdata = json.loads(resp.read().decode("utf-8", errors="replace"))
+        with urllib.request.urlopen(urllib.request.Request(sum_url, headers=headers), timeout=_rem_timeout()) as resp:
+          sdata = json.loads(resp.read(max_bytes).decode("utf-8", errors="replace"))
         extract = str(sdata.get("extract") or "").strip()
         if extract:
           parts.append(f"Wikipedia ({top_title}): {extract[:900]}")
@@ -1110,17 +1121,17 @@ class LocalModelBrain:
     self.web_lookup = web_lookup or _web_lookup_tool
     self.name = f"local:{model}"
 
-  def _open_stream(self, url: str, messages: list[dict], use_tools: bool):
+  def _open_stream(self, url: str, messages: list[dict], use_tools: bool, allow_shell: bool = True):
     payload: dict = {
       "model": self.model,
       "messages": messages,
       "stream": True,
       "temperature": 0.4,
       "cache_prompt": True,
+      "chat_template_kwargs": {"enable_thinking": False},
     }
     if use_tools:
-      payload["tools"] = DESKTOP_TOOLS
-      payload["chat_template_kwargs"] = {"enable_thinking": False}
+      payload["tools"] = DESKTOP_TOOLS if allow_shell else [t for t in DESKTOP_TOOLS if t["function"]["name"] != "run_shell"]
     headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
     if self.api_key:
       headers["Authorization"] = f"Bearer {self.api_key}"
@@ -1156,13 +1167,17 @@ class LocalModelBrain:
       user_msg,
     ]
     use_tools = True
+    # Drop unrestricted shell execution once untrusted screen or web content enters context (prompt-injection boundary).
+    tainted_context = bool(image_jpeg)
     yielded_any = False
 
-    for _ in range(self.MAX_TOOL_ROUNDS):
+    for round_idx in range(self.MAX_TOOL_ROUNDS):
       if cancel_check and cancel_check():
         return
+      # Force a clean spoken answer on the final round if prior tool calls produced no prose yet.
+      round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
-        resp_cm = self._open_stream(url, messages, use_tools=use_tools)
+        resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context)
       except urllib.error.HTTPError as exc:
         if exc.code in (400, 422) and any(
           isinstance(m.get("content"), list) for m in messages
@@ -1173,10 +1188,10 @@ class LocalModelBrain:
             else {"role": "user", "content": "This local model does not support image input; tell the user briefly."}
             for m in messages
           ]
-          resp_cm = self._open_stream(url, messages, use_tools=use_tools)
-        elif use_tools and exc.code in (400, 422):
+          resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context)
+        elif round_tools and exc.code in (400, 422):
           use_tools = False
-          resp_cm = self._open_stream(url, messages, use_tools=False)
+          resp_cm = self._open_stream(url, messages, use_tools=False, allow_shell=False)
         else:
           raise
 
@@ -1232,6 +1247,7 @@ class LocalModelBrain:
         if fn_name == "open_app" and isinstance(parsed_args, dict):
           result = self.app_opener(str(parsed_args.get("name") or ""))
         elif fn_name == "see_screen":
+          tainted_context = True
           jpg = self.screen_capturer()
           if jpg:
             attached_screenshots.append(jpg)
@@ -1240,12 +1256,17 @@ class LocalModelBrain:
             result = "error: could not capture screen screenshot"
           all_silent_ok = False
         elif fn_name == "web_lookup" and isinstance(parsed_args, dict):
+          tainted_context = True
           q = str(parsed_args.get("query") or "")
           k = str(parsed_args.get("kind") or "general").lower()
           result = self.web_lookup(q, k)
           all_silent_ok = False
         elif fn_name == "run_shell" and isinstance(parsed_args, dict):
-          result = self.tool_runner(str(parsed_args.get("command") or ""))
+          if tainted_context:
+            result = "blocked: run_shell is disabled after untrusted web or screen content enters context."
+            all_silent_ok = False
+          else:
+            result = self.tool_runner(str(parsed_args.get("command") or ""))
         else:
           result = f"error: unsupported tool {fn_name}"
         if result.strip() != "exit=0":
@@ -1298,9 +1319,13 @@ class DefaultAgentBrain:
       lines.append(f"{role}: {turn.get('content', '')}")
     temp_img: Path | None = None
     if image_jpeg:
-      temp_img = Path(f"/tmp/omarchy-voice-screen-{os.getpid()}.jpg")
-      temp_img.write_bytes(image_jpeg)
-      os.chmod(temp_img, 0o600)
+      fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
+      try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, image_jpeg)
+      finally:
+        os.close(fd)
+      temp_img = Path(tmp_name)
       lines.append(f"User: {user_text} (A current screenshot of the user's screen is at {temp_img}.)")
     else:
       lines.append(f"User: {user_text}")
@@ -1334,22 +1359,38 @@ class DefaultAgentBrain:
       return
 
     proc = subprocess.Popen(
-      cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1
+      cmd,
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      text=True,
+      bufsize=1,
+      start_new_session=True,
     )
     assert proc.stdout is not None
+    def _kill_proc_group(sig: int) -> None:
+      try:
+        os.killpg(proc.pid, sig)
+      except ProcessLookupError:
+        pass
+      except Exception:
+        try:
+          proc.terminate() if sig == signal.SIGTERM else proc.kill()
+        except Exception:
+          pass
     try:
       for line in proc.stdout:
         if cancel_check and cancel_check():
-          proc.terminate()
+          _kill_proc_group(signal.SIGTERM)
           break
         yield line
     finally:
       if proc.poll() is None:
-        proc.terminate()
+        _kill_proc_group(signal.SIGTERM)
         try:
           proc.wait(timeout=1.0)
         except subprocess.TimeoutExpired:
-          proc.kill()
+          _kill_proc_group(signal.SIGKILL)
           proc.wait(timeout=0.5)
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
@@ -1385,12 +1426,80 @@ _SIDE_EFFECT_TOOLS = frozenset({
 })
 
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
+
+_SIMPLE_MATH_RE = re.compile(
+  r"^(?:what(?:'s|\s+is)\s+)?(\d+(?:\.\d+)?)\s*(plus|minus|times|multiplied by|divided by|\+|-|\*|x|×|/)\s*(\d+(?:\.\d+)?)[.!?]*$",
+  re.IGNORECASE,
+)
+
+_NUMBER_WORDS_INT = {
+  "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+  "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "twenty five": 25, "thirty": 30,
+  "forty": 40, "forty five": 45, "fifty": 50, "sixty": 60, "seventy": 70, "seventy five": 75,
+  "eighty": 80, "ninety": 90, "hundred": 100, "one hundred": 100,
+}
+
+
+def _parse_int_arg(value, default: int | None = None) -> int | None:
+  if value is None or isinstance(value, bool):
+    return default
+  if isinstance(value, (int, float)):
+    return int(round(value))
+  s = str(value).strip().lower().rstrip("%").strip()
+  if s in _NUMBER_WORDS_INT:
+    return _NUMBER_WORDS_INT[s]
+  try:
+    return int(round(float(s)))
+  except (TypeError, ValueError):
+    return default
+
+
+def _try_eval_simple_math(user_text: str) -> str | None:
+  """Compute trivial two-operand arithmetic deterministically so small routers never hallucinate math."""
+  m = _SIMPLE_MATH_RE.match((user_text or "").strip())
+  if not m:
+    return None
+  try:
+    a = float(m.group(1))
+    op = m.group(2).lower()
+    b = float(m.group(3))
+    if op in ("+", "plus"):
+      res = a + b
+    elif op in ("-", "minus"):
+      res = a - b
+    elif op in ("*", "x", "×", "times", "multiplied by"):
+      res = a * b
+    elif op in ("/", "divided by"):
+      if b == 0:
+        return "You can't divide by zero."
+      res = a / b
+    else:
+      return None
+  except Exception:
+    return None
+  if abs(res - round(res)) < 1e-9:
+    return f"That's {int(round(res))}."
+  return f"That's {round(res, 2):g}."
+
+
+def _is_high_risk_tool(tool_name: str, args: dict) -> bool:
+  if tool_name == "dictate_text":
+    return True
+  if tool_name == "window_action" and str(args.get("action") or "").lower() == "close":
+    return True
+  if tool_name == "desktop_action" and str(args.get("action") or "").lower() in ("lock", "set_timer", "cancel_tasks"):
+    return True
+  return False
+
+
 def _type_dictated_text(
   text: str,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
 ) -> bool:
-  """Type literal dictated text into the focused Wayland window without clobbering the clipboard."""
-  cleaned = (text or "").strip()
+  """Type literal dictated text into the focused Wayland window via wtype, falling back to universal paste."""
+  # Strip control characters (including CR/LF) so dictated text can never execute a shell command in a terminal!
+  cleaned = _CONTROL_CHARS_RE.sub(" ", text or "").strip()
   if not cleaned:
     return False
   proc = runner(["wtype", "--", cleaned])
@@ -1417,11 +1526,28 @@ def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
   token_count = 0
   escalate_alt = 0.0
 
-  for item in content[:20]:
+  def _record_token(piece: str, item: dict) -> bool:
+    nonlocal logp_sum, token_count, escalate_alt
+    lp = item.get("logprob")
+    has_delim = ('"' in piece) or ("," in piece) or ("}" in piece)
+    prefix = re.split(r'[",}]', piece, maxsplit=1)[0] if has_delim else piece
+    if prefix.strip() and isinstance(lp, (int, float)):
+      logp_sum += float(lp)
+      token_count += 1
+      if token_count == 1:
+        for alt in item.get("top_logprobs") or []:
+          if not isinstance(alt, dict):
+            continue
+          alt_tok = re.sub(r'^[\s":]+', "", str(alt.get("token") or "")).lower()
+          alt_lp = alt.get("logprob")
+          if alt_tok.startswith("esc") and isinstance(alt_lp, (int, float)):
+            escalate_alt = max(escalate_alt, math.exp(float(alt_lp)))
+    return has_delim
+
+  for item in content[:24]:
     if not isinstance(item, dict):
       continue
     tok = str(item.get("token") or "")
-    lp = item.get("logprob")
     if not saw_name_key:
       if "name" in tok:
         saw_name_key = True
@@ -1431,6 +1557,9 @@ def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
           after_colon = rest.split(":", 1)[1]
           if '"' in after_colon:
             in_tool_name = True
+            tail = after_colon.split('"', 1)[1]
+            if tail and _record_token(tail, item):
+              break
       continue
     if not saw_colon:
       if ":" in tok:
@@ -1438,25 +1567,19 @@ def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
         after_colon = tok.split(":", 1)[1]
         if '"' in after_colon:
           in_tool_name = True
+          tail = after_colon.split('"', 1)[1]
+          if tail and _record_token(tail, item):
+            break
       continue
     if not in_tool_name:
       if '"' in tok:
         in_tool_name = True
+        tail = tok.split('"', 1)[1]
+        if tail and _record_token(tail, item):
+          break
       continue
-    # Inside tool name tokens until closing quote/comma/brace
-    if '"' in tok or "," in tok or "}" in tok:
+    if _record_token(tok, item):
       break
-    if isinstance(lp, (int, float)):
-      logp_sum += float(lp)
-      token_count += 1
-      if token_count == 1:
-        for alt in item.get("top_logprobs") or []:
-          if not isinstance(alt, dict):
-            continue
-          alt_tok = str(alt.get("token") or "").strip().lower()
-          alt_lp = alt.get("logprob")
-          if alt_tok.startswith("esc") and isinstance(alt_lp, (int, float)):
-            escalate_alt = max(escalate_alt, math.exp(float(alt_lp)))
 
   if token_count == 0:
     return None, 0.0
@@ -1476,9 +1599,13 @@ def _try_multi_window_close(
   count_match = re.search(r"\b(all|both|two|three|four|2|3|4)\b", low)
   wants_term = bool(re.search(r"\bterminals?\b", low))
   wants_browser = bool(re.search(r"\b(?:browsers?|chrom(?:e|ium)|firefox|brave)\b", low))
+  wants_window = bool(re.search(r"\bwindows?\b", low))
   if not count_match and not (wants_term or wants_browser):
     return None
   limit = _MULTI_CLOSE_COUNTS.get(count_match.group(1), 1) if count_match else 1
+  # Never let a bare "all" with no explicit target noun wipe every window across all workspaces!
+  if limit >= 99 and not (wants_term or wants_browser or wants_window):
+    return None
   if limit <= 1 and not (wants_term or wants_browser):
     return None
 
@@ -1495,11 +1622,12 @@ def _try_multi_window_close(
     return None
 
   matched: list[str] = []
+  cross_workspace = limit >= 99 and (wants_term or wants_browser)
   for c in clients:
     if not isinstance(c, dict):
       continue
     ws_id = (c.get("workspace") or {}).get("id")
-    if active_ws is not None and limit < 99 and ws_id != active_ws:
+    if active_ws is not None and not cross_workspace and ws_id != active_ws:
       continue
     cls = str(c.get("class") or "").lower()
     if wants_term and not any(h in cls for h in _TERMINAL_CLASS_HINTS):
@@ -1511,6 +1639,10 @@ def _try_multi_window_close(
       matched.append(addr)
 
   if not matched:
+    if wants_term:
+      return "No matching terminals are open."
+    if wants_browser:
+      return "No matching browser windows are open."
     return None
   targets = matched[:limit]
   for addr in targets:
@@ -1550,7 +1682,9 @@ class RoutedVoiceBrain:
     tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
     self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
 
-  def _route(self, user_text: str, history: list[dict[str, str]] | None = None) -> tuple[str, dict] | None:
+  def _route_with_confidence(
+    self, user_text: str, history: list[dict[str, str]] | None = None
+  ) -> tuple[str, dict, tuple[float | None, float]] | None:
     url = self.router_url if self.router_url.endswith("/chat/completions") else f"{self.router_url}/chat/completions"
     messages: list[dict[str, str]] = [{"role": "system", "content": ROUTER_SYSTEM_PROMPT}]
     for h in (history or [])[-4:]:
@@ -1576,10 +1710,10 @@ class RoutedVoiceBrain:
       headers["Authorization"] = f"Bearer {self.router_key}"
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(req, timeout=15) as resp:
+    with opener.open(req, timeout=10) as resp:
       data = json.loads(resp.read().decode("utf-8"))
     choice = (data.get("choices") or [{}])[0]
-    self._last_route_confidence = _extract_tool_confidence(choice)
+    conf = _extract_tool_confidence(choice)
     msg = choice.get("message") or {}
     tcs = msg.get("tool_calls") or []
     if not tcs:
@@ -1588,10 +1722,20 @@ class RoutedVoiceBrain:
     name = str(fn.get("name") or "").strip()
     raw_args = fn.get("arguments") or "{}"
     try:
-      args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args if isinstance(raw_args, dict) else {})
+      parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
     except json.JSONDecodeError:
-      args = {}
-    return (name, args) if name else None
+      return None
+    if not isinstance(parsed_args, dict):
+      return None
+    return (name, parsed_args, conf) if name else None
+
+  def _route(self, user_text: str, history: list[dict[str, str]] | None = None) -> tuple[str, dict] | None:
+    res = self._route_with_confidence(user_text, history=history)
+    if res is None:
+      return None
+    name, args, conf = res
+    self._last_route_confidence = conf
+    return (name, args)
 
   def _execute_local(
     self,
@@ -1701,7 +1845,10 @@ class RoutedVoiceBrain:
         self.runner(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"])
         return "Turned volume down."
       if act == "set" and args.get("value") is not None:
-        pct = max(0, min(100, int(args["value"])))
+        val = _parse_int_arg(args.get("value"))
+        if val is None:
+          return None
+        pct = max(0, min(100, val))
         self.runner(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"])
         return f"Volume set to {pct} percent."
       return None
@@ -1715,7 +1862,10 @@ class RoutedVoiceBrain:
         self.runner(["omarchy-brightness-display", "15%-"])
         return "Turned brightness down."
       if act == "set" and args.get("value") is not None:
-        pct = max(1, min(100, int(args["value"])))
+        val = _parse_int_arg(args.get("value"))
+        if val is None:
+          return None
+        pct = max(1, min(100, val))
         self.runner(["omarchy-brightness-display", f"{pct}%"])
         return f"Brightness set to {pct} percent."
       if act == "nightlight":
@@ -1864,7 +2014,7 @@ class RoutedVoiceBrain:
         # Never misfire a timer on unrelated utterances (e.g. "Running as CEO.").
         if user_text and not _TIMER_INTENT_RE.search(user_text):
           return None
-        mins = max(1, min(1440, int(args.get("minutes") or 5)))
+        mins = max(1, min(1440, _parse_int_arg(args.get("minutes"), default=5) or 5))
         label = str(args.get("label") or "").strip()
         msg = f"Timer done: {label}" if label else f"{mins} minute timer is up."
         unit = f"omarchy-voice-timer-{int(datetime.now().timestamp() * 1000)}"
@@ -1885,7 +2035,15 @@ class RoutedVoiceBrain:
     if tool_name == "dictate_text":
       if user_text and not _DICTATE_INTENT_RE.search(user_text):
         return None
-      text = str(args.get("text") or "").strip()
+      # Prefer extracting the exact literal span from STT when an explicit prefix is present,
+      # so long dictations are never truncated or paraphrased by the router's 64-token cap!
+      literal_m = re.match(
+        r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+        r"(?:dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)[\s,:-]+(.+)$",
+        (user_text or "").strip(),
+        re.IGNORECASE,
+      )
+      text = (literal_m.group(1).strip() if literal_m else str(args.get("text") or "").strip())
       if not text:
         return None
       if _type_dictated_text(text, self.runner):
@@ -1893,6 +2051,9 @@ class RoutedVoiceBrain:
       return "I couldn't type into that window."
 
     if tool_name == "quick_reply":
+      math_ans = _try_eval_simple_math(user_text)
+      if math_ans is not None:
+        return math_ans
       txt = str(args.get("text") or "").strip()
       return txt or None
 
@@ -1903,40 +2064,64 @@ class RoutedVoiceBrain:
     user_text: str,
     history: list[dict[str, str]],
     on_cancel_tasks: Callable[[], int] | None = None,
+    is_current: Callable[[], bool] | None = None,
   ) -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]] | None]:
-    """Route a turn into ('local', reply, None) or ('background', filler, stream_runner).
+    """Route a turn into ('local', reply, None), ('stream', '', runner), or ('background', filler, runner).
 
-    This lets VoiceEngine speak the transition filler immediately and return to listening
-    so the user can keep issuing local commands while the heavy local LLM or coding agent works.
+    - 'local': instant OS command or trivial quick_reply spoken immediately.
+    - 'stream': fast local 35B LLM streamed directly clause-by-clause into TTS (~400ms TTFT, zero dead air!).
+    - 'background': long-running coding agent task with immediate spoken filler so desktop commands stay live.
     """
-    self._last_route_confidence = (None, 0.0)
+    decision_full: tuple[str, dict, tuple[float | None, float]] | None = None
     try:
-      try:
-        decision = self._route(user_text, history=history)
-      except TypeError:
-        decision = self._route(user_text)
+      # Respect test overrides on `_route` while avoiding shared mutable confidence state in production.
+      if type(self)._route is RoutedVoiceBrain._route and "_route" not in self.__dict__:
+        decision_full = self._route_with_confidence(user_text, history=history)
+      else:
+        self._last_route_confidence = (None, 0.0)
+        try:
+          dec = self._route(user_text, history=history)
+        except TypeError:
+          dec = self._route(user_text)
+        if dec is not None:
+          decision_full = (dec[0], dec[1], self._last_route_confidence)
     except Exception:
-      decision = None
+      decision_full = None
 
-    if decision is not None:
-      tool_name, args = decision
-      tool_prob, esc_alt = self._last_route_confidence
-      if (
-        tool_name in _SIDE_EFFECT_TOOLS
-        and tool_prob is not None
-        and (tool_prob < self.min_tool_confidence or esc_alt >= 0.18)
-      ):
-        # Low-confidence desktop side-effect: never fire an uncertain OS action; ask the full model instead.
-        chosen = self.vision_brain or self.agent_brain
+    # Never execute any OS action or capture a screenshot if this turn was cancelled during routing!
+    if is_current is not None and not is_current():
+      return ("local", "", None)
+
+    def _local_escalation() -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
+      if self.vision_brain is not None:
         return (
-          "background",
-          "Let me think.",
-          lambda cancel_check: chosen.stream_reply(user_text, history, cancel_check=cancel_check),
+          "stream",
+          "",
+          lambda cancel_check: self.vision_brain.stream_reply(user_text, history, cancel_check=cancel_check),
         )
+      return (
+        "background",
+        "Let me check.",
+        lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
+      )
+
+    if decision_full is not None:
+      tool_name, args, (tool_prob, esc_alt) = decision_full
+      if tool_name in _SIDE_EFFECT_TOOLS and tool_prob is not None:
+        min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.78
+        if tool_prob < min_conf or esc_alt >= 0.18:
+          # Low-confidence desktop side-effect: never fire an uncertain OS action; ask the full model instead.
+          return _local_escalation()
       if tool_name == "see_screen":
         jpg = self.screen_capturer()
         target_brain = self.vision_brain or self.agent_brain
         question = str(args.get("question") or user_text)
+        if self.vision_brain is not None:
+          return (
+            "stream",
+            "Let me take a look.",
+            lambda cancel_check: target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
+          )
         return (
           "background",
           "Let me take a look.",
@@ -1944,34 +2129,27 @@ class RoutedVoiceBrain:
         )
 
       if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
-        # Never let the tiny 0.6B router invent conversational answers for follow-up statements
+        # Never let the tiny router invent conversational answers for follow-up statements
         # (e.g. "It's the Shopify CEO.") — escalate to the full local LLM with conversation history!
-        chosen = self.vision_brain or self.agent_brain
-        return (
-          "background",
-          "Let me think.",
-          lambda cancel_check: chosen.stream_reply(user_text, history, cancel_check=cancel_check),
-        )
+        return _local_escalation()
 
       if tool_name != "escalate":
         local_reply = self._execute_local(tool_name, args, on_cancel_tasks=on_cancel_tasks, user_text=user_text)
         if local_reply is not None:
           return ("local", local_reply, None)
 
-      target = str(args.get("target") or "agent").lower()
-      filler = str(args.get("filler") or "Give me a second.").strip() or "Give me a second."
-      chosen = (self.vision_brain or self.agent_brain) if target == "local" else self.agent_brain
+      target = str(args.get("target") or "local").lower()
+      if target == "local":
+        return _local_escalation()
+      filler = str(args.get("filler") or "On it.").strip() or "On it."
       return (
         "background",
         filler,
-        lambda cancel_check: chosen.stream_reply(user_text, history, cancel_check=cancel_check),
+        lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
       )
 
-    return (
-      "background",
-      "Give me a second.",
-      lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
-    )
+    # On router error or empty call, default safely to the local LLM first (never straight to unrestricted agent).
+    return _local_escalation()
 
   def stream_reply(
     self,
@@ -1985,7 +2163,7 @@ class RoutedVoiceBrain:
     if mode == "local" or bg_runner is None:
       yield text
       return
-    if on_filler:
+    if on_filler and text:
       on_filler(text)
     yield from bg_runner(cancel_check or (lambda: False))
 

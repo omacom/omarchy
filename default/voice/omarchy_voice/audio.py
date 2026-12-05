@@ -70,7 +70,7 @@ def has_webrtc_aec() -> bool:
 
 
 def is_headphone_output() -> bool:
-  """Return True when the default sink is headphones/headset/Bluetooth (safe for full-duplex barge-in)."""
+  """Return True when the default sink is headphones/headset/earbuds (never Bluetooth speakers!)."""
   if not shutil.which("pactl"):
     return False
   proc = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, check=False)
@@ -79,7 +79,17 @@ def is_headphone_output() -> bool:
   sink = proc.stdout.strip().lower()
   if not sink:
     return False
-  return any(tok in sink for tok in ("headphone", "headset", "bluez", "earbud", "airpod"))
+  if any(tok in sink for tok in ("headphone", "headset", "earbud", "airpod", "handsfree")):
+    return True
+  # For bluez sinks whose name doesn't state device type, inspect pactl sink properties for headphone/headset icon.
+  if "bluez" in sink:
+    info = subprocess.run(["pactl", "list", "sinks"], capture_output=True, text=True, check=False)
+    if info.returncode == 0:
+      for block in info.stdout.split("Sink #"):
+        if sink in block.lower():
+          low = block.lower()
+          return any(tok in low for tok in ("headphone", "headset", "earbud", "airpod", "handsfree"))
+  return False
 
 
 def resolve_hardware_sink(default_sink: str | None = None, pw_links: str | None = None) -> str | None:

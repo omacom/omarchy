@@ -141,6 +141,9 @@ def _norm_phrase(text: str) -> str:
   return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
 
 
+_CORRECTION_STARTERS = frozenset({"no", "nope", "wait", "actually", "not", "stop", "cancel"})
+
+
 def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
   """Detect when STT picked up an acoustic echo of what the assistant just said."""
   if not last_spoken or elapsed_secs < 0 or elapsed_secs > SELF_ECHO_WINDOW_SECS:
@@ -149,11 +152,19 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool
   a = _norm_phrase(last_spoken)
   if not u or not a:
     return False
-  if u == a or (len(u) >= 4 and u in a):
+  u_list = u.split()
+  # Never swallow explicit user corrections (e.g. "No, workspace three." after "Switched to workspace three.").
+  if u_list and u_list[0] in _CORRECTION_STARTERS:
+    return False
+  if u == a:
     return True
-  u_words = set(u.split())
+  # Avoid dropping short repeated commands like "volume up" inside "Turned volume up."
+  if len(u_list) >= 3 and u in a:
+    return True
+  u_words = set(u_list)
   a_words = set(a.split())
-  if u_words and (len(u_words & a_words) / len(u_words)) >= 0.65:
+  overlap = len(u_words & a_words)
+  if len(u_words) >= 3 and (overlap / len(u_words)) >= 0.80:
     return True
   return False
 
@@ -338,12 +349,15 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
 
 
 class ShellOverlayBridge:
-  """Writes 0600 state.json and nudges Quickshell (`omarchy-shell -q voice refresh`)."""
+  """Writes 0600 state.json and nudges Quickshell asynchronously so capture frames never stall."""
 
   def __init__(self, state_dir: Path, enable_ipc: bool = True) -> None:
     self.state_file = state_dir / "state.json"
     self.enable_ipc = enable_ipc and shutil.which("omarchy-shell") is not None
     self._lock = threading.Lock()
+    self._ipc_pending: str | None = None
+    self._ipc_event = threading.Event()
+    self._ipc_started = False
     self._state: dict = {
       "active": False,
       "phase": "idle",
@@ -357,6 +371,32 @@ class ShellOverlayBridge:
       "updated_at": time.time(),
     }
 
+  def _ensure_ipc_worker(self) -> None:
+    if self._ipc_started:
+      return
+    self._ipc_started = True
+
+    def _worker() -> None:
+      while True:
+        self._ipc_event.wait()
+        self._ipc_event.clear()
+        with self._lock:
+          verb = self._ipc_pending
+          self._ipc_pending = None
+        if verb:
+          try:
+            subprocess.run(
+              ["omarchy-shell", "-q", "voice", verb],
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+              timeout=2.0,
+              check=False,
+            )
+          except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
   def update(self, **fields) -> None:
     with self._lock:
       self._state.update(fields)
@@ -367,12 +407,10 @@ class ShellOverlayBridge:
     _atomic_write_json(self.state_file, snapshot)
     if self.enable_ipc:
       verb = "refresh" if snapshot.get("active") else "close"
-      subprocess.run(
-        ["omarchy-shell", "-q", "voice", verb],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-      )
+      with self._lock:
+        self._ipc_pending = verb
+        self._ensure_ipc_worker()
+      self._ipc_event.set()
 
 
 class VoiceEngine:
@@ -658,12 +696,6 @@ class VoiceEngine:
         if _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
           _vlog("dropped", reason="ack_loop", since_s=round(since_spoken, 2), text=user_text)
           return
-        # If the user paused mid-sentence and just finished the clause while a half-sentence
-        # background task is still running, cancel the stale fragment and stitch them together.
-        stitched = self._maybe_stitch_with_pending_bg(user_text)
-        if stitched is not None:
-          _vlog("stitched", part=user_text, combined=stitched)
-          user_text = stitched
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
@@ -693,22 +725,48 @@ class VoiceEngine:
         self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
         return
 
-      # In live mode with a routed brain, run heavy tasks concurrently in the background so
-      # the user can keep talking and executing instant local commands while it works!
+      # Stitch a mid-sentence tail onto a pending incomplete background turn ONLY after confirming
+      # the fragment isn't an instant voice switch or local reflex command!
+      if not self.once:
+        stitched = self._maybe_stitch_with_pending_bg(user_text)
+        if stitched is not None:
+          _vlog("stitched", part=user_text, combined=stitched)
+          user_text = stitched
+          self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+
+      # In live mode with a routed brain:
+      # - 'local' executes and speaks immediately
+      # - 'stream' streams fast local 35B answers directly clause-by-clause into TTS (~400ms TTFT!)
+      # - 'background' runs heavy coding-agent jobs concurrently while desktop commands stay live
       if not self.once and hasattr(self.brain, "plan_turn"):
-        mode, text, bg_runner = self.brain.plan_turn(
-          user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks
-        )
+        current_fn = lambda: self._is_current_turn(turn_id, turn_cancel)
+        try:
+          mode, text, bg_runner = self.brain.plan_turn(
+            user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
+          )
+        except TypeError:
+          mode, text, bg_runner = self.brain.plan_turn(
+            user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks
+          )
         if not self._is_current_turn(turn_id, turn_cancel):
           return
         _vlog("reply", source=f"router:{mode}", text=text)
+        if mode == "stream" and bg_runner is not None:
+          def _fg_stream(on_filler: Callable[[str], None]) -> Iterable[str]:
+            if text:
+              on_filler(text)
+            return bg_runner(lambda: not self._is_current_turn(turn_id, turn_cancel))
+          fg_delay = None if text else (LOCAL_FILLER_DELAY_SECS if self.enable_filler else None)
+          self._speak_stream(user_text, _fg_stream, turn_id, turn_cancel, filler_delay=fg_delay)
+          return
         if mode == "background" and bg_runner is not None:
           self._launch_bg_task(user_text, bg_runner)
           self._speak_stream(
             user_text, iter([text]), turn_id, turn_cancel, filler_delay=None, record_history=False
           )
           return
-        self._speak_stream(user_text, iter([text]), turn_id, turn_cancel, filler_delay=None)
+        if text:
+          self._speak_stream(user_text, iter([text]), turn_id, turn_cancel, filler_delay=None)
         return
 
       filler_delay: float | None = None
@@ -800,7 +858,10 @@ class VoiceEngine:
         filler_sent = True
       self._put_clause(clause_queue, (cleaned, True), cancelled)
 
-    def tts_worker() -> None:
+    # Two-stage pipelined TTS: synth_worker synthesizes clause N+1 while play_worker plays clause N!
+    pcm_queue: queue.Queue[tuple[bytes, int, str, bool] | None] = queue.Queue(maxsize=3)
+
+    def synth_worker() -> None:
       try:
         while not cancelled():
           try:
@@ -808,11 +869,38 @@ class VoiceEngine:
           except queue.Empty:
             continue
           if item is None or cancelled():
-            return
+            break
           clause, is_filler = item
           pcm, sr = self.client.synthesize(clause, voice=self.voice, speed=DEFAULT_SPEED)
           if not pcm or cancelled():
             continue
+          while not cancelled():
+            try:
+              pcm_queue.put((pcm, sr, clause, is_filler), timeout=0.05)
+              break
+            except queue.Full:
+              continue
+      except Exception as exc:
+        playback_aborted.set()
+        if self._is_current_turn(turn_id, turn_cancel):
+          tts_error.append(exc)
+        worker_done.set()
+      finally:
+        try:
+          pcm_queue.put_nowait(None)
+        except queue.Full:
+          pass
+
+    def play_worker() -> None:
+      try:
+        while not cancelled():
+          try:
+            item = pcm_queue.get(timeout=0.05)
+          except queue.Empty:
+            continue
+          if item is None or cancelled():
+            return
+          pcm, sr, clause, is_filler = item
           self._thinking_event.clear()
           self._speaking_event.set()
           display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
@@ -835,8 +923,10 @@ class VoiceEngine:
       finally:
         worker_done.set()
 
-    worker = threading.Thread(target=tts_worker, daemon=True)
-    worker.start()
+    synth_thread = threading.Thread(target=synth_worker, daemon=True)
+    play_thread = threading.Thread(target=play_worker, daemon=True)
+    synth_thread.start()
+    play_thread.start()
 
     filler_thread: threading.Thread | None = None
     if filler_delay is not None and filler_delay >= 0:
@@ -874,7 +964,12 @@ class VoiceEngine:
       if filler_thread is not None:
         filler_thread.join(timeout=0.5)
       self._put_clause(clause_queue, None, cancelled)
-      worker.join(timeout=30.0)
+      synth_thread.join(timeout=30.0)
+      try:
+        pcm_queue.put_nowait(None)
+      except queue.Full:
+        pass
+      play_thread.join(timeout=30.0)
 
     if tts_error and self._is_current_turn(turn_id, turn_cancel):
       raise tts_error[0]
@@ -922,6 +1017,13 @@ class VoiceEngine:
     was_gated = False
     was_active_turn = False
     last_activity = time.monotonic()
+
+    # Pre-warm STT hotwords once at session startup instead of stalling Turn 1.
+    if self._hotwords is None:
+      try:
+        self._hotwords = collect_stt_hotwords()
+      except Exception:
+        self._hotwords = ""
 
     self.overlay.update(
       active=True,

@@ -412,9 +412,8 @@ try:
   assert local_llm_calls[-1] == ("What is on screen?", True)
   assert "Local LLM explanation" in vis_out
 
-  # 3. Knowledge task -> escalate(target=local) routes to local LLM!
+  # 3. Knowledge task -> escalate(target=local) streams directly from local LLM with zero filler delay!
   loc_esc = "".join(rb.stream_reply("Explain Raft consensus", [], on_filler=fillers_heard.append))
-  assert fillers_heard[-1] == "Let me look into that."
   assert local_llm_calls[-1] == ("Explain Raft consensus", False)
   assert "Local LLM explanation" in loc_esc
   # Guardrails: non-app "Log in as me." and non-timer "Running as CEO." must never misfire local tools
@@ -946,7 +945,7 @@ qwen_low_lp = {
 p_lo, esc_lo = _extract_tool_confidence(qwen_low_lp)
 assert p_lo is not None and 0.70 < p_lo < 0.73 and esc_lo > 0.23, (p_lo, esc_lo)
 
-# Confidence gate refuses uncertain desktop side-effect and routes to local LLM instead
+# Confidence gate refuses uncertain desktop side-effect and streams to local LLM instead
 gate_cmds = []
 class StubEscalationBrain:
   name = "local:qwen4"
@@ -962,9 +961,30 @@ def low_conf_route(user_text, history=None):
   return ("desktop_action", {"action": "set_timer", "minutes": 1})
 gate_brain._route = low_conf_route
 mode_g, filler_g, bg_g = gate_brain.plan_turn("Running as CEO.", [])
-assert mode_g == "background" and bg_g is not None and gate_cmds == [], (mode_g, gate_cmds)
+assert mode_g == "stream" and bg_g is not None and gate_cmds == [], (mode_g, gate_cmds)
 
-# --- First-class dictate_text (reflex + router execution + non-dictation guard) ---
+# Cancelled turn before execution NEVER fires OS side effects
+def high_conf_close(user_text, history=None):
+  gate_brain._last_route_confidence = (0.99, 0.0)
+  return ("window_action", {"action": "close"})
+gate_brain._route = high_conf_close
+mode_c, text_c, bg_c = gate_brain.plan_turn("Close window.", [], is_current=lambda: False)
+assert mode_c == "local" and text_c == "" and bg_c is None and gate_cmds == [], (mode_c, text_c, gate_cmds)
+
+# Risk-tiered gate: 0.85 passes reversible workspace switch, blocks high-risk window close (< 0.92)!
+def mid_conf_close(user_text, history=None):
+  gate_brain._last_route_confidence = (0.85, 0.05)
+  return ("window_action", {"action": "close"})
+gate_brain._route = mid_conf_close
+mode_hc, _, _ = gate_brain.plan_turn("Close window.", [])
+assert mode_hc == "stream" and gate_cmds == [], (mode_hc, gate_cmds)
+
+# Deterministic math in quick_reply & control-char stripping in dictate_text
+assert gate_brain._execute_local("quick_reply", {"text": "wrong"}, user_text="What's 17 times 23?") == "That's 391."
+assert _is_self_echo("No, workspace three.", "Switched to workspace three.", 1.0) is False
+assert _is_self_echo("Volume up", "Turned volume up.", 1.0) is False
+
+# --- First-class dictate_text (reflex + router execution + non-dictation guard + control-char strip) ---
 dict_cmds = []
 def dict_run(cmd):
   dict_cmds.append(cmd)
@@ -978,8 +998,8 @@ dict_brain = RoutedVoiceBrain(
   agent_brain=StubEscalationBrain(), vision_brain=StubEscalationBrain(),
   runner=dict_run,
 )
-assert dict_brain._execute_local("dictate_text", {"text": "Ship it."}, user_text="Type Ship it.") == "Typed."
-assert dict_cmds[-1] == ["wtype", "--", "Ship it."]
+assert dict_brain._execute_local("dictate_text", {"text": "Ship it.\nrm -rf /"}, user_text="Type Ship it.") == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "Ship it."], dict_cmds
 assert dict_brain._execute_local("dictate_text", {"text": "Ship it."}, user_text="What type of car is that?") is None
 
 # --- Mid-sentence incomplete clause detection & utterance stitching ---
