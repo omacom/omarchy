@@ -136,6 +136,12 @@ home=$(new_home codex)
 accounts="$home/.local/state/omarchy/agents/accounts"
 mkdir -p "$home/.codex/sessions" "$accounts/codex/side"
 touch "$home/.codex/auth.json" "$accounts/codex/side/auth.json"
+python3 - "$home/.codex/auth.json" <<'PY'
+import sys
+from agent_usage_fixtures import jwt, write_json
+
+write_json(sys.argv[1], {"tokens": {"id_token": jwt({"https://api.openai.com/auth": {"chatgpt_plan_type": "k12"}})}})
+PY
 cat >"$accounts/codex.json" <<JSON
 {
   "active": "main",
@@ -150,14 +156,17 @@ JSON
 stub_cli "$home" codex >/dev/null <<PY
 #!$(command -v python3)
 import json, os, sys
-used = 91 if os.environ.get("CODEX_HOME", "").endswith("/side") else 40
+side = os.environ.get("CODEX_HOME", "").endswith("/side")
+used = 91 if side else 40
 for line in sys.stdin:
   message = json.loads(line)
   if "id" not in message:
     continue
   result = {}
   if message["method"] == "account/rateLimits/read":
-    result = {"rateLimits": {"planType": "pro", "primary": {"usedPercent": used, "windowDurationMins": 300}}}
+    result = {"rateLimits": {"planType": "Unknown" if side else "unknown", "primary": {"usedPercent": used, "windowDurationMins": 300}}}
+  elif message["method"] == "account/read":
+    result = {"account": {"type": "chatgpt", "planType": "pro" if side else "unknown"}}
   print(json.dumps({"id": message["id"], "result": result}), flush=True)
 PY
 
@@ -165,6 +174,8 @@ record=$(run_collector "$home" codex)
 expect_jq "Codex record asks each account's own app-server" '[.accounts[] | {id, active, used: .limits[0].percent}]' \
   '[{"id":"main","active":true,"used":0.4},{"id":"side","active":false,"used":0.91}]' "$record"
 expect_jq "Codex record's own limits describe the active account" '.limits[0].percent' '0.4' "$record"
+expect_jq "Unknown Codex rate-limit plans fall back to the account plan or its ID token" \
+  '[.tierLabel, [.accounts[].plan]]' '["K12",["K12","Pro 200"]]' "$record"
 
 record=$(run_collector "$home" codex CODEX_HOME="$accounts/codex/side")
 expect_jq "Main's Codex limits come from ~/.codex whatever CODEX_HOME says" '[.accounts[] | .limits[0].percent]' '[0.4,0.91]' "$record"

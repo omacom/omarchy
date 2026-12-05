@@ -6,8 +6,8 @@
 
 Local stats come from native Codex CLI session files, pi/omp sessions that
 ran through openai-codex, and opencode sessions that ran on an OpenAI
-provider; rate limits and the plan come from the Codex app-server RPC. The agents
-panel only ever reads the JSON this prints.
+provider; rate limits come from the Codex app-server RPC. The agents panel
+only ever reads the JSON this prints.
 """
 
 import argparse
@@ -440,7 +440,13 @@ PLAN_NAMES = {
   "edu": "Edu",
   "edu_plus": "Edu Plus",
   "edu_pro": "Edu Pro",
+  "k12": "K12",
 }
+
+
+def known_plan(value):
+  plan = value.strip() if isinstance(value, str) else ""
+  return "" if plan.lower() == "unknown" else plan
 
 
 def plan_name(plan):
@@ -550,6 +556,7 @@ def home_env(home=None, primary=True):
 def fetch_codex_rpc(home=None, primary=True):
   result = {"limits": [], "tierLabel": "", "usageStatusText": "", "authHelpText": AUTH_HELP}
   env = home_env(home, primary)
+  login_home = home or codex_home()
   codex = find_codex_binary()
   if not codex:
     result["usageStatusText"] = "Codex limits unavailable"
@@ -562,12 +569,12 @@ def fetch_codex_rpc(home=None, primary=True):
   # .tmp/git-* folders behind. The home is the one being probed, so a
   # signed-out secondary account reads as signed out even while ~/.codex
   # holds a login.
-  if not has_codex_credentials(Path(env.get("CODEX_HOME") or (Path.home() / ".codex")), env):
+  if not has_codex_credentials(login_home, env):
     result["usageStatusText"] = "Waiting for auth"
     result["authHelpText"] = AUTH_HELP
     return result
   # Signed in, with no limits to read: no app-server, and nothing to sign in to.
-  if api_key_login(Path(env.get("CODEX_HOME") or (Path.home() / ".codex")), env):
+  if api_key_login(login_home, env):
     result["authHelpText"] = API_KEY_HELP
     result["ok"] = True
     return result
@@ -622,20 +629,24 @@ def fetch_codex_rpc(home=None, primary=True):
       result["authHelpText"] = "Codex's app-server answered without its rate limits."
       return result
     result["authHelpText"] = ""
-    plan = next((bucket.get("planType") for _, bucket in buckets if bucket.get("planType")), "")
-    if not plan and isinstance(rpc_result.get("rateLimits"), dict):
-      plan = rpc_result["rateLimits"].get("planType") or ""
+    plan = next((plan for _, bucket in buckets if (plan := known_plan(bucket.get("planType")))), "")
+    if not plan:
+      plan = known_plan(obj(rpc_result.get("rateLimits")).get("planType"))
 
     # The limits name the plan themselves. account/read is only a fallback
     # for when they don't, and never a reason to lose them: Codex 0.158's
     # app-server can leave it unanswered for good.
     if not plan:
+      account = {}
       try:
         account_msg = rpc_request(proc, 3, "account/read", timeout=2)
         account = obj(obj(account_msg.get("result")).get("account"))
-        plan = account.get("planType") or account.get("type") or ""
       except (TimeoutError, RuntimeError):
         pass
+      plan = known_plan(account.get("planType"))
+      if not plan:
+        claims = obj(signed_in_claims(login_home, primary).get("https://api.openai.com/auth"))
+        plan = known_plan(claims.get("chatgpt_plan_type")) or known_plan(account.get("type"))
     result["tierLabel"] = plan_name(plan)
 
     result["limits"] = bucket_limits(buckets)
@@ -702,23 +713,27 @@ def signed_in_identity(codex_home, primary=True):
   return f"{workspace}\n{user}" if workspace and user else ""
 
 
-def signed_in_email(codex_home, primary=True):
+def signed_in_claims(codex_home, primary=True):
   if primary and ENV.get("CODEX_ACCESS_TOKEN"):
-    return ""
+    return {}
   try:
     with (codex_home / "config.toml").open("rb") as handle:
       config = tomllib.load(handle)
   except FileNotFoundError:
     config = {}
   except Exception:
-    return ""
+    return {}
   if str(config.get("cli_auth_credentials_store") or "file") != "file":
-    return ""
+    return {}
   try:
     tokens = json.loads((codex_home / "auth.json").read_text(encoding="utf-8"))["tokens"]
-    return str(jwt_claims(tokens["id_token"]).get("email") or "")
+    return jwt_claims(tokens["id_token"])
   except Exception:
-    return ""
+    return {}
+
+
+def signed_in_email(codex_home, primary=True):
+  return str(signed_in_claims(codex_home, primary).get("email") or "")
 
 
 # Keyed by the home and the account it is signed in to, so a home signed in to
