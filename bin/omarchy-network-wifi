@@ -234,7 +234,7 @@ def saved_wifi_profiles() -> list[dict]:
                 uid,
             ]
         ).stdout.splitlines()
-        ssid = (meta_lines[0].rstrip("\r\n") if len(meta_lines) >= 1 else "") or name
+        ssid = (meta_lines[0] if meta_lines else "") or name
         bound_iface = meta_lines[1].strip() if len(meta_lines) >= 2 else ""
         if bound_iface == "--":
             bound_iface = ""
@@ -291,12 +291,9 @@ def read_iw_link(device: str) -> dict:
     if proc.returncode != 0:
         return info
     for line in proc.stdout.splitlines():
-        s = line.lstrip()
+        s = line.strip()
         if s.startswith("SSID:"):
-            raw_ssid = s.split("SSID:", 1)[1]
-            if raw_ssid.startswith(" "):
-                raw_ssid = raw_ssid[1:]
-            info["ssid"] = decode_iw_ssid(raw_ssid.rstrip("\r\n"))
+            info["ssid"] = decode_iw_ssid(s.split("SSID:", 1)[1].strip())
         elif s.startswith("freq:"):
             m = re.match(r"freq:\s*(\d+)", s)
             if m:
