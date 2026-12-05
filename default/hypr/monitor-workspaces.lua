@@ -285,16 +285,34 @@ local function renumber(workspace, id)
   end
 end
 
+-- Whether a number belongs to a workspace still going: one with windows on it,
+-- or one whose windows are all minimized. Hyprland keeps a minimized window out
+-- of its own workspace, and remembers the number it left in a tag, so an empty
+-- workspace can still be the one those windows belong to.
+local function taken(id)
+  local there = hl.get_workspace(id)
+  if there and (there.windows or 0) > 0 then
+    return true
+  end
+
+  return #hl.get_windows({ tag = "omarchy-minimized-from-" .. tostring(id) }) > 0
+end
+
 -- A workspace that joined another block while its monitor was unplugged took
 -- its layout to the number it was given there. Closed before going home, it
--- sends the layout back to the number it came from, unless a workspace with
--- windows has that number now. An empty one is only the number Hyprland parked
--- a returning monitor on.
+-- sends the layout back to the number it came from, unless that number is taken
+-- again meanwhile -- by another workspace, or by the one its own windows are
+-- minimized from -- in which case the layout belongs nowhere, and the number it
+-- borrowed goes back to the default rather than to whoever opens a workspace
+-- under it next. An empty number is only the one Hyprland parked a returning
+-- monitor on.
 local function send_layout_home(id, origin)
-  local there = hl.get_workspace(origin.id)
-  if not there or (there.windows or 0) == 0 then
-    workspace_modes.renumber(id, origin.id)
+  if taken(origin.id) then
+    workspace_modes.forget(id)
+    return
   end
+
+  workspace_modes.renumber(id, origin.id)
 end
 
 local function owner(id, monitors, by_connector)

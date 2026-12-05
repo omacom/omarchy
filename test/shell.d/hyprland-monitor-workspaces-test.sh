@@ -153,6 +153,15 @@ hl = {
   get_active_monitor = function() return monitor_object(monitor_named(world.focused)) end,
   get_active_workspace = function() return workspace_object(workspace_numbered(monitor_named(world.focused).active)) end,
   get_workspace = function(id) return workspace_object(workspace_numbered(tonumber(id))) end,
+  get_windows = function(filter)
+    local list = {}
+    for address, window in pairs(world.windows) do
+      if not filter or not filter.tag or (window.tags or {})[filter.tag] then
+        list[#list + 1] = { address = address, workspace = { id = window.workspace }, tags = window.tags or {} }
+      end
+    end
+    return list
+  end,
   get_workspaces = function()
     local list = {}
     for _, workspace in ipairs(world.workspaces) do list[#list + 1] = workspace_object(workspace) end
@@ -271,9 +280,15 @@ function unplug(name)
   if world.focused == name then world.focused = world.monitors[1].name end
 end
 
-function window(address, id)
+function window(address, id, tags)
   if not workspace_numbered(id) then create(id, world.focused) end
-  world.windows[address] = { workspace = id }
+  world.windows[address] = { workspace = id, tags = tags }
+end
+
+-- A minimized window leaves its workspace empty but keeps belonging to it, and
+-- says which one in a tag.
+function minimized(address, id)
+  world.windows[address] = { workspace = 0, tags = { ["omarchy-minimized-from-" .. tostring(id)] = true } }
 end
 
 function on(id)
@@ -843,6 +858,83 @@ check(table.concat(renumbered, " ") == "12>4 13>5 14>6 4>12 5>13", "the layouts 
 check(world.windows["0xg"].workspace == 14 and on(14) == "DP-3", "the workspace the window rule opened went to its monitor")
 ' || fail "a workspace closed away from home sends its layout back to its old number"
 pass "a workspace closed away from home sends its layout back to its old number"
+
+# A closed visitor's layout belongs nowhere once its own number is taken again,
+# so it is dropped rather than left for whoever opens a workspace under the
+# number it borrowed.
+run_lua visitor-number-taken '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local renumbered = {}
+local forgotten = {}
+package.loaded["default.hypr.workspace-modes"] = {
+  renumber = function(from, to) renumbered[#renumbered + 1] = from .. ">" .. to end,
+  saved = function() return false end,
+  forget = function(id) forgotten[#forgotten + 1] = tostring(id) end,
+}
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 12)
+world.focused = "eDP-1"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(table.concat(renumbered, " ") == "12>2", "the workspace joined the laptop'"'"'s as " .. table.concat(renumbered, " "))
+
+-- It closes away from home, and a window rule opens its old number meanwhile.
+world.windows["0xb"] = nil
+hl.dispatch(hl.dsp.focus({ workspace = "1" }))
+window("0xc", 12)
+check(on(12) ~= nil, "its old number has a workspace again")
+
+window("0xd", 2)
+world.handlers["workspace.created"]({ id = 2 })
+check(table.concat(forgotten, " ") == "2", "the brought layout was dropped as " .. table.concat(forgotten, " "))
+check(table.concat(renumbered, " ") == "12>2", "and not given to the workspace holding its old number: " .. table.concat(renumbered, " "))
+' || fail "a closed visitor's layout is dropped when its old number is taken again"
+pass "a closed visitor's layout is dropped when its old number is taken again"
+
+# An empty workspace can still be the one minimized windows belong to, and its
+# layout is theirs, not the visiting workspace'"'"'s to take.
+run_lua visitor-minimized '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local renumbered = {}
+local forgotten = {}
+package.loaded["default.hypr.workspace-modes"] = {
+  renumber = function(from, to) renumbered[#renumbered + 1] = from .. ">" .. to end,
+  saved = function() return false end,
+  forget = function(id) forgotten[#forgotten + 1] = tostring(id) end,
+}
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 12)
+world.focused = "eDP-1"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(table.concat(renumbered, " ") == "12>2", "the workspace joined the laptop'"'"'s as " .. table.concat(renumbered, " "))
+
+-- The old number is empty on screen, but a minimized window still belongs to it.
+world.windows["0xb"] = nil
+hl.dispatch(hl.dsp.focus({ workspace = "1" }))
+minimized("0xc", 12)
+check(on(12) == nil, "the old number has no workspace while its window is minimized")
+
+window("0xd", 2)
+world.handlers["workspace.created"]({ id = 2 })
+check(table.concat(forgotten, " ") == "2", "the brought layout was dropped as " .. table.concat(forgotten, " "))
+check(table.concat(renumbered, " ") == "12>2", "and did not overwrite the minimized workspace'"'"'s layout: " .. table.concat(renumbered, " "))
+' || fail "a closed visitor's layout leaves a number whose windows are minimized alone"
+pass "a closed visitor's layout leaves a number whose windows are minimized alone"
 
 run_lua closed-lid '
 plug("eDP-1", 0, "Panel", 1)
