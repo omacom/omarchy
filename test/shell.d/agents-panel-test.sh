@@ -329,20 +329,23 @@ assertDeepEqual(short('r', 42, null), { needs: 42, free: 18 }, 'a recipe needing
 assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
 const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
-const evalOffers = (localRecipes, memoryFreeGib) => new Function(
+const evalOffers = (localRecipes, memoryFreeGib, recipeOffersReady = true) => new Function(
   'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
   fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('sortLocalOffers') + '\n' + ownOffersBody
 )(
   [],
   { localModelAdded: () => true },
   '',
-  { memoryFreeGib, localRecipes, networkModels: {}, localModel: {} },
+  { memoryFreeGib, localRecipes, recipeOffersReady, networkModels: {}, localModel: {} },
   { I18n: { t: k => k } }
 )
 const discreteOffers = evalOffers([
   { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, best: true },
-  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41 }
+  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41 },
+  { id: 'removed', kind: 'text', available: true, installed: true }
 ], 12)
+assertDeepEqual(discreteOffers.map(offer => offer.target), ['inkling-cuda', 'big-unified'], 'an installed catalog row never becomes a fresh setup offer')
+assertDeepEqual(evalOffers([{ id: 'inkling-cuda', kind: 'text', available: true }], 12, false), [], 'the picker waits for fresh setup offers')
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')

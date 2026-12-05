@@ -599,8 +599,8 @@ Panel {
     }
     var localOffers = []
     lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })
-    var recipes = (localModelsService ? localModelsService.localRecipes || [] : []).filter(function(recipe) {
-      return recipe.kind === "text" && recipe.available === true
+    var recipes = (localModelsService && localModelsService.recipeOffersReady ? localModelsService.localRecipes : []).filter(function(recipe) {
+      return recipe.kind === "text" && recipe.available === true && recipe.installed !== true
         && !localModelLines.some(function(line) { return line.localModel.target === String(recipe.id) })
     })
     for (var r = 0; r < recipes.length; r++)
@@ -1047,8 +1047,6 @@ Panel {
     addStage = "pick"
     addChecks = ({})
     if (!checkProcess.running) checkProcess.running = true
-    // A package upgrade may have brought new models to set up.
-    if (localModelsService) localModelsService.refreshLocal()
   }
 
   function chooseAddProvider(id) {
@@ -1974,12 +1972,27 @@ Panel {
     resetKeys()
   }
 
+  function refreshModelOffers() {
+    if (opened && picking && localModelsService) {
+      localModelsService.refreshRecipes()
+      localModelsService.readFreeMemory()
+    }
+  }
+
+  Connections {
+    target: root.localModelsService
+    function onRecipeOffersReadyChanged() {
+      if (root.opened && root.picking && root.localModelsService.recipeOffersReady
+          && root.keyRow >= root.keyRows.length - root.ownModelOffers.length)
+        root.resetKeys()
+    }
+  }
+
   // A first setup ends when the records land, which swaps the rows under the
-  // cursor without any stage change. Free memory is read again each time the
-  // add screen offers models.
+  // cursor without any stage change.
   onPickingChanged: {
     resetKeys()
-    if (picking && localModelsService) localModelsService.readFreeMemory()
+    Qt.callLater(refreshModelOffers)
   }
 
   // Picking an agent to add starts on the first one, ready for Enter. The
@@ -2015,6 +2028,7 @@ Panel {
       addProvider = ""
       addReauth = false
     }
+    Qt.callLater(refreshModelOffers)
     resetKeys()
     if (usage.enabledProviders.length === 0 && !checkProcess.running) checkProcess.running = true
     nowMs = Date.now()
