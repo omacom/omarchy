@@ -114,6 +114,20 @@ assertDeepEqual(nodes.parseWpctlVolume('Volume: 1.00 [MUTED]'), { volume: 1, mut
 for (const text of ['', 'Translate ID error: 404', 'Volume: loud', 'Volume: 0.50 [muted]'])
   assertEqual(nodes.parseWpctlVolume(text), null, 'audio rejects wpctl output ' + JSON.stringify(text))
 
+// The volume OSD and the audio panel badge a Bluetooth output: a BlueZ sink, not
+// its microphone or a DSP sink in front of the speakers.
+assert(nodes.isBluetoothOutput('bluez_output.AA_BB_CC_DD_EE_FF.1'), 'audio knows a bluetooth output')
+for (const name of ['bluez_input.AA_BB_CC_DD_EE_FF.0', 'alsa_output.pci-0000_00_1f.3.analog-stereo', 'omarchy_speaker_tuning', '', undefined])
+  assert(!nodes.isBluetoothOutput(name), 'audio counts ' + name + ' as no bluetooth output')
+
+// Only an output volume OSD carries the badge: the keys send a name, the panel's
+// scroll wheel the glyph itself.
+const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
+for (const icon of ['volume-high', 'volume-muted', osd.iconFor('', 20), '\u{f02cb}'])
+  assert(osd.isOutputVolume(icon), 'the OSD badges the output volume ' + icon)
+for (const icon of ['microphone-muted', 'brightness', 'media-play', '', undefined])
+  assert(!osd.isOutputVolume(icon), 'the OSD leaves ' + icon + ' unbadged')
+
 const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 // Platform quirks arrive as hints; the audio code names no platform or hardware of its own.
