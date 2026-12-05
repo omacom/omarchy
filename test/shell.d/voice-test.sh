@@ -413,6 +413,10 @@ try:
   assert fillers_heard[-1] == "Let me look into that."
   assert local_llm_calls[-1] == ("Explain Raft consensus", False)
   assert "Local LLM explanation" in loc_esc
+  # Guardrails: non-app "Log in as me." and non-timer "Running as CEO." must never misfire local tools
+  assert rb._execute_local("open_app", {"name": "login"}, user_text="Log in as me.") is None
+  assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 1, "label": "CEO"}, user_text="Running as CEO.") is None
+  assert rb._execute_local("desktop_action", {"action": "set_timer", "minutes": 5, "label": "tea"}, user_text="Set a 5 minute timer for tea") == "Timer set for 5 minutes for tea."
 
   # 4. Coding task -> escalate(target=agent) routes to default agent!
   esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))

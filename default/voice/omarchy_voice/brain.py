@@ -1211,10 +1211,13 @@ class DefaultAgentBrain:
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
-  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:\s+omarchy)?|"
+  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:[\s,]+(?:omarchy|how are you(?: doing)?|how(?:'s| is) it going|what'?s up|there))*|"
   r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
   re.IGNORECASE,
 )
+
+_OPEN_APP_INTENT_RE = re.compile(r"\b(?:open|launch|start|run|pull up|fire up|bring up|pop open)\b", re.IGNORECASE)
+_TIMER_INTENT_RE = re.compile(r"\b(?:timer|alarm|remind(?:er)?|countdown|minutes?|mins?|seconds?|secs?|hours?|hrs?)\b", re.IGNORECASE)
 
 _MULTI_CLOSE_COUNTS = {"two": 2, "both": 2, "2": 2, "three": 3, "3": 3, "four": 4, "4": 4, "all": 99}
 _TERMINAL_CLASS_HINTS = ("alacritty", "foot", "ghostty", "kitty", "wezterm", "terminal")
@@ -1348,6 +1351,10 @@ class RoutedVoiceBrain:
       res = self.app_opener(name)
       if res.strip() == "exit=0":
         return f"Opening {name}."
+      # If the user didn't actually ask to open/launch an app (e.g. "Log in as me."),
+      # don't claim "login isn't installed" — escalate cleanly to the agent/LLM instead.
+      if user_text and not _OPEN_APP_INTENT_RE.search(user_text):
+        return None
       return f"{name} isn't installed on this machine."
 
     if tool_name == "open_panel":
@@ -1600,6 +1607,9 @@ class RoutedVoiceBrain:
         self.spawn(["omarchy-shell", "-q", "notifications", "dismissAll"])
         return "Cleared notifications."
       if act == "set_timer":
+        # Never misfire a timer on unrelated utterances (e.g. "Running as CEO.").
+        if user_text and not _TIMER_INTENT_RE.search(user_text):
+          return None
         mins = max(1, min(1440, int(args.get("minutes") or 5)))
         label = str(args.get("label") or "").strip()
         msg = f"Timer done: {label}" if label else f"{mins} minute timer is up."
