@@ -116,6 +116,14 @@ assertEqual(refreshRoot.selectedIndex, -1, 'filtered refresh leaves no selection
 refreshRoot.filterText = ''
 refreshContext.loadRows(refreshRows, false)
 assertEqual(refreshRoot.selectedIndex, 0, 'unfiltered refresh retains its first-row fallback')
+// An uncommitted IME preedit populates activeFilterText while filterText is still empty.
+refreshRoot.filterText = ''
+refreshRoot.activeFilterText = 'dark'
+refreshRoot.selectedImage = '/themes/light.png'
+refreshContext.loadRows(refreshRows, false)
+assertEqual(refreshRoot.selectedIndex, 1, 'filtered refresh during IME preedit selects a visible matching theme')
+delete refreshRoot.activeFilterText
+refreshRoot.filterText = ''
 refreshContext.loadRows('', false)
 assertEqual(refreshRoot.selectedIndex, -1, 'empty refresh has no selected image')
 
@@ -269,6 +277,11 @@ retention = retentionContext(trio, 0, '')
 retention.requestDeleteSelectedTheme()
 retention.confirmDeleteTheme()
 assertEqual(retention.deleteSelectionPath, '/p/bravo.png', 'confirming the first theme remembers the one after it')
+retention = retentionContext(trio, 1, '')
+retention.activeFilterText = 'bravo'
+retention.requestDeleteSelectedTheme()
+retention.confirmDeleteTheme()
+assertEqual(retention.deleteSelectionPath, '', 'deleting the only theme matching an active IME preedit leaves no stale fallback')
 retention = retentionContext(trio, 1, '')
 retention.requestDeleteSelectedTheme()
 retention.currentPath = () => '/p/charlie.png'
