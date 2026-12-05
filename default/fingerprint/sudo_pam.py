@@ -12,17 +12,24 @@ PAM = Path("/etc/pam.d/sudo")
 GATE = b"auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
 FINGERPRINT = b"auth      sufficient pam_fprintd.so"
 PASSWORD = b"auth include system-auth".split()
+REARM_MARKER = b"# omarchy-mac: a password here re-arms Touch ID; turning Touch ID off removes this"
+REARM_MODULE = b"-auth      optional                    pam_aurora_touchid.so"
 FIDO = b"auth sufficient pam_u2f.so cue authfile=/etc/fido2/fido2".split()
 
 
 def rules(contents):
   """Locate the password fallback and the optional Omarchy fingerprint pair."""
   auth = []
-  for index, line in enumerate(contents.splitlines(keepends=True)):
+  lines = contents.splitlines()
+  for index, line in enumerate(lines):
     fields = line.split(b"#", 1)[0].split()
     if not fields:
       continue
     kind = fields[0].lower()
+    # The Mac package re-arms Touch ID immediately after a successful password.
+    if (line == REARM_MODULE and auth and auth[-1] == (index - 2, PASSWORD)
+        and lines[index - 1] == REARM_MARKER):
+      continue
     if kind.lstrip(b"-") not in (b"auth", b"password", b"account", b"session") or kind == b"-auth" or fields[-1].endswith(b"\\"):
       raise ValueError("Custom sudo PAM configuration")
     if kind == b"auth":

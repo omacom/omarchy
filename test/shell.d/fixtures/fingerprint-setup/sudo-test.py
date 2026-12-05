@@ -37,5 +37,29 @@ class SetupTest(unittest.TestCase):
         sudo_pam.configure(path, True)
       self.assertEqual(path.read_bytes(), custom)
 
+  def test_mac_password_rearm_survives_toggling_sudo(self):
+    password = b"auth include system-auth\n"
+    marker = b"# omarchy-mac: a password here re-arms Touch ID; turning Touch ID off removes this\n"
+    module = b"-auth      optional                    pam_aurora_touchid.so\n"
+    block = marker + module
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "sudo"
+      original = password + block + b"account include system-auth\n"
+      path.write_bytes(original)
+      self.assertIs(sudo_pam.enabled(path), False)
+      sudo_pam.configure(path, True)
+      self.assertIs(sudo_pam.enabled(path), True)
+      sudo_pam.configure(path, False)
+      self.assertEqual(path.read_bytes(), original)
+      for custom in (block + password, password + module, password + block * 2,
+                     password + marker + module.replace(b"optional", b"required")):
+        with self.subTest(custom=custom):
+          path.write_bytes(custom)
+          self.assertIsNone(sudo_pam.enabled(path))
+          with self.assertRaises(ValueError):
+            sudo_pam.configure(path, True)
+          self.assertEqual(path.read_bytes(), custom)
+
+
 if __name__ == "__main__":
   unittest.main()
