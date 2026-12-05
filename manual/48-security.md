@@ -47,6 +47,7 @@ Secure Boot makes your computer check that the bootloader and kernel are signed 
 - The easiest way is _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`), which walks you through everything below and reopens after each reboot. If that menu item isn't there, Secure Boot isn't available on this install.
 - Run `omarchy-boot-backend` first. If it says `limine`, you have to use the menu, because it first moves your computer to systemd-boot, the boot loader Secure Boot needs. That takes two reboots and can't be undone. The move deletes your older snapshots, and Windows may drop off the boot menu, so make sure your computer's own boot menu can start Windows before you begin.
 - Hibernation doesn't work while Secure Boot is on, and some older snapshots can't be restored.
+- On MSI boards, return to UEFI settings after setting up Secure Boot, even if it turned on automatically. If you see **Secure Boot Preset**, select **Maximum Security**. Do this before resuming BitLocker if you suspended it. The **Hardware/OS Compatibility** preset can allow boot components that fail signature checks.
 
 ### Turn on Secure Boot
 
