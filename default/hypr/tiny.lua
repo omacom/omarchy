@@ -8,11 +8,16 @@
 -- Omarchy font's logo glyph) and a status bar (omarchy-tiny-status: workspaces,
 -- clock and battery), plus queued next-boot work and the power profile for AC
 -- or battery (omarchy-powerprofiles-monitor); drive automount and user
--- start-ups stay off. Super+Space opens
--- omarchy-tiny-launcher, a bar typed into over the status bar that starts
--- apps, runs omarchy commands, reboots, shuts down, logs out and leaves Tiny.
+-- start-ups stay off. On a laptop the display turns off after ten idle minutes.
+-- Super+Space opens omarchy-tiny-launcher, a bar typed into over the status bar
+-- that starts apps, runs omarchy commands, reboots, shuts down, logs out and
+-- leaves Tiny.
+
+local paths = require("default.hypr.paths")
 
 local M = {}
+
+local screen_off_minutes = 10
 
 -- Whether this session is Tiny: OMARCHY_TINY, which omarchy-system-tiny
 -- exports at login (default/uwsm/default) while Tiny is on.
@@ -20,7 +25,64 @@ function o.tiny()
   return os.getenv("OMARCHY_TINY") == "1"
 end
 
+-- Without the shell nothing turns a laptop's display off, so a minute's tick here
+-- does, with no idle daemon. Lua sees no scroll events, so only typing or moving
+-- the pointer counts; input.lua's key_press_enables_dpms turns it back on.
+local function screen_off_when_idle()
+  local stay_awake = paths.home .. "/.local/state/omarchy/indicators/stay-awake"
+  local idle_minutes, typed, last_cursor = 0, false, hl.get_cursor_pos()
+
+  local function displays_lit()
+    for _, monitor in ipairs(hl.get_monitors()) do
+      if monitor.dpms_status then
+        return true
+      end
+    end
+    return false
+  end
+
+  local function held_awake()
+    local file = io.open(stay_awake, "r")
+    if file then
+      file:close()
+      return true
+    end
+    for _, window in ipairs(hl.get_windows()) do
+      if window.inhibiting_idle then
+        return true
+      end
+    end
+    return false
+  end
+
+  hl.on("input.keyboard.key", function()
+    typed = true
+  end)
+
+  hl.timer(function()
+    local cursor = hl.get_cursor_pos()
+    local moved = cursor and last_cursor and (cursor.x ~= last_cursor.x or cursor.y ~= last_cursor.y)
+    last_cursor = cursor
+    if typed or moved or held_awake() then
+      typed, idle_minutes = false, 0
+      return
+    end
+
+    idle_minutes = idle_minutes + 1
+    if idle_minutes == screen_off_minutes then
+      hl.dispatch(hl.dsp.dpms({ action = "disable" }))
+    elseif idle_minutes > screen_off_minutes and displays_lit() then
+      -- Lit again without input, such as by a monitor plugged in: start over.
+      idle_minutes = 0
+    end
+  end, { timeout = 60 * 1000, type = "repeat" })
+end
+
 if o.tiny() then
+  if o.shell_succeeds("omarchy-battery-present") then
+    screen_off_when_idle()
+  end
+
   -- Tiny has no shell to take global shortcuts, so bindings run their commands
   -- directly (volume and brightness keys still work, without the OSD).
   o.shell_shortcuts = false

@@ -95,7 +95,7 @@ for cmd in fakedict omarchy-dictation-fakedict; do
   printf '#!/bin/bash\n' >"$mock_bin/$cmd"
 done
 chmod +x "$mock_bin"/*
-OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
+OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/no-power" PATH="$mock_bin:$PATH" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local configs, start_fns, ran, binds = {}, {}, {}, {}
 local function proxy()
@@ -151,6 +151,97 @@ assert(not o.dictation_installed(), "Tiny has no dictation to bind keys to")
 assert(not dictation_backend_loaded, "Tiny does not load the dictation backend's Hyprland integration")
 LUA
 pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"
+
+# On a laptop, Tiny turns the display off after ten minutes without a key or a
+# pointer move, unless a window inhibits idle or Stay Awake is on. A machine
+# without a battery of its own (a wireless mouse's doesn't count) runs no timer.
+mkdir -p "$test_tmp/power/BAT0" "$test_tmp/power/hidpp_battery_0" "$test_tmp/power/AC"
+echo 1 >"$test_tmp/power/BAT0/present"
+echo Battery >"$test_tmp/power/BAT0/type"
+echo 1 >"$test_tmp/power/hidpp_battery_0/present"
+echo Battery >"$test_tmp/power/hidpp_battery_0/type"
+echo Device >"$test_tmp/power/hidpp_battery_0/scope"
+echo Mains >"$test_tmp/power/AC/type"
+
+screen_off() {
+  OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" OMARCHY_POWER_SUPPLY_PATH="$1" PATH="$ROOT/bin:$PATH" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local world = { cursor = { x = 0, y = 0 }, windows = {}, lit = true, dispatched = 0, handlers = {} }
+hl = setmetatable({
+  dsp = { dpms = function(opts) return { dpms = opts.action } end },
+  dispatch = function(d)
+    if d.dpms == "disable" then world.dispatched, world.lit = world.dispatched + 1, false end
+  end,
+  on = function(event, fn) world.handlers[event] = fn end,
+  timer = function(fn, opts) world.tick, world.timer = fn, opts end,
+  get_cursor_pos = function() return { x = world.cursor.x, y = world.cursor.y } end,
+  get_windows = function() return world.windows end,
+  get_monitors = function() return { { dpms_status = world.lit } } end,
+}, { __index = function() return function() return {} end end })
+require("default.hypr.helpers")
+require("default.hypr.tiny")
+
+if not world.tick then
+  print("no timer")
+  return
+end
+assert(world.timer.type == "repeat" and world.timer.timeout == 60000, "the idle tick runs once a minute")
+
+local function minutes(n) for _ = 1, n do world.tick() end end
+-- A key lights the display, as key_press_enables_dpms does.
+local function key() world.lit = true; world.handlers["input.keyboard.key"]() end
+
+minutes(9)
+assert(world.dispatched == 0, "the display stays on for nine idle minutes")
+minutes(1)
+assert(world.dispatched == 1, "the display turns off at ten idle minutes")
+minutes(20)
+assert(world.dispatched == 1, "the display is turned off once, not every minute after")
+
+key()
+minutes(5)
+key()
+minutes(10)
+assert(world.dispatched == 1, "a key press starts at least ten minutes over")
+minutes(1)
+assert(world.dispatched == 2, "the display turns off again once ten whole minutes pass without a key")
+
+key()
+minutes(9)
+world.cursor.x = 5
+minutes(10)
+assert(world.dispatched == 2, "moving the pointer starts the ten minutes over")
+minutes(1)
+assert(world.dispatched == 3, "the display turns off ten whole minutes after the pointer stops")
+
+world.lit = true
+minutes(10)
+assert(world.dispatched == 3, "a display lit again without input, such as a monitor plugged in, gets ten minutes")
+minutes(1)
+assert(world.dispatched == 4, "and then turns off again")
+
+key()
+world.windows = { { inhibiting_idle = true } }
+minutes(30)
+assert(world.dispatched == 4, "a window inhibiting idle keeps the display on")
+world.windows = {}
+
+local indicators = os.getenv("HOME") .. "/.local/state/omarchy/indicators"
+os.execute("mkdir -p '" .. indicators .. "' && touch '" .. indicators .. "/stay-awake'")
+minutes(30)
+assert(world.dispatched == 4, "Stay Awake keeps the display on")
+os.remove(indicators .. "/stay-awake")
+minutes(10)
+assert(world.dispatched == 5, "without Stay Awake the display turns off again")
+print("timer")
+LUA
+}
+
+[[ $(screen_off "$test_tmp/power") == "timer" ]] || fail "Tiny on a laptop turns the display off after ten idle minutes"
+pass "Tiny on a laptop turns the display off after ten idle minutes, held by input, idle inhibitors and Stay Awake"
+rm -rf "$test_tmp/power/BAT0"
+[[ $(screen_off "$test_tmp/power") == "no timer" ]] || fail "Tiny without a battery runs no idle timer"
+pass "Tiny without a battery of its own runs no idle timer"
 
 # Tiny's background: the screen takes the top-left pixel, so that is the theme's
 # background; the logo's top and bottom rows take the shutdown icon's first and

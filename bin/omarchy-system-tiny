@@ -18,9 +18,10 @@
 # The shell is also the lock screen, the idle timer, the notification server,
 # the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
 # Tiny, locking (Super+Ctrl+L, closing the lid, or suspending) signs out to the
-# login screen; nothing locks on idle. It shows no notifications, audio stays
-# off until something plays (PipeWire's sockets stay listening), Bluetooth stays
-# off until `omarchy bluetooth start`, and setup happens from the terminal:
+# login screen; nothing locks on idle, though a laptop's display turns off
+# after ten idle minutes. It shows no notifications, audio stays off until
+# something plays (PipeWire's sockets stay listening), Bluetooth stays off
+# until `omarchy bluetooth start`, and setup happens from the terminal:
 # nmcli for Wi-Fi, omarchy bluetooth / bluetoothctl, omarchy theme set, and
 # sudo where a graphical password prompt would appear.
 #
