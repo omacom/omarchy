@@ -78,6 +78,18 @@ assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
 
+vscode_home="$test_tmp/vscode-home"
+keybindings="$vscode_home/.config/Code/User/keybindings.json"
+mkdir -p "${keybindings%/*}"
+ln -s "$vscode_home/missing-keybindings.json" "$keybindings"
+: >"$OMARCHY_TEST_LOG"
+HOME="$vscode_home" bash "$ROOT/bin/omarchy-install-editor-vscode" 2>"$test_tmp/vscode.stderr"
+[[ -L $keybindings && ! -e $keybindings && ! -s $test_tmp/vscode.stderr ]] ||
+  fail "VS Code installer ignores a dangling keybindings symlink" "$(<"$test_tmp/vscode.stderr")"
+wait_for_launch "launch:uwsm-app -- gtk-launch code" ||
+  fail "VS Code installer launches with a dangling keybindings symlink"
+pass "VS Code installer preserves a dangling keybindings symlink without a copy error"
+
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
 
