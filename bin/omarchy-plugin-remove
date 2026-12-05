@@ -84,8 +84,10 @@ if [[ -n $shell_plugins ]]; then
 fi
 
 cloned_from=""
+is_bar=false
 if [[ -f $target/manifest.json ]]; then
   cloned_from=$(jq -r '.omarchy.clonedFrom // empty' "$target/manifest.json")
+  jq -e '(.kinds // []) | index("bar") != null' "$target/manifest.json" >/dev/null && is_bar=true
 fi
 
 if [[ -L $target ]]; then
@@ -120,7 +122,11 @@ fi
 
 omarchy-shell shell rescanPlugins >/dev/null
 
-if [[ -n $cloned_from && $was_enabled == "true" ]]; then
+if [[ $is_bar == true && $was_enabled == "true" ]]; then
+  # The previous bar, a clone's source or the built-in: say which one is back.
+  now_bar=$(omarchy-shell shell listPlugins | jq -r 'first(.[] | select(.active == true) | .id) // "omarchy.bar"') || now_bar=""
+  [[ -z $now_bar ]] || echo "Now using $now_bar as the bar."
+elif [[ -n $cloned_from && $was_enabled == "true" ]]; then
   echo "Restored $cloned_from."
 elif [[ $was_enabled == "true" ]]; then
   echo "Plugin was enabled and was unloaded from omarchy-shell."
