@@ -1432,7 +1432,7 @@
     "label": "Kernel"
   },
   "update.config": {
-    "label": "Config",
+    "label": "Reset to default",
     "title": "Reset to default"
   },
   "update.themes": {
@@ -1445,7 +1445,7 @@
     "label": "Game Vibes Games"
   },
   "update.process": {
-    "label": "Process",
+    "label": "Restart",
     "title": "Restart"
   },
   "update.hardware": {
