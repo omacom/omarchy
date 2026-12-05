@@ -7,9 +7,13 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 
-agent_sandbox
+projection_records=$(mktemp)
+trap 'rm -f "$projection_records"' EXIT
 
-python3 - <<'PY'
+# Isolate the collectors while leaving Node in the test runner's toolchain.
+(
+  agent_sandbox
+  python3 - "$projection_records" <<'PY'
 from agent_usage_fixtures import *
 
 PERIOD_END_SECONDS = int(time.time()) + 9 * 86400
@@ -100,7 +104,7 @@ expect("Cursor marks only the included weekly meters",
        shared(cursor_row), ["Included total", "Auto models", "Named models"], cursor_row)
 expect("Cursor on-demand still stands apart",
        cursor_row["limits"][-1]["label"], "On-demand $5.00 / $20.00", cursor_row)
-write_json(Path(os.environ["SANDBOX"]) / "shared-pool.json", [cursor_row, bot_row, grok_row])
+write_json(Path(sys.argv[1]), [cursor_row, bot_row, grok_row])
 
 marking["fail"] = True
 bot_stale = record("grokbot", "--force")
@@ -124,12 +128,13 @@ expect("an expired Grok login with no cached reading publishes no replacement",
 marking["on"] = True
 expect("dashboard keeps the reading when Grok is paused", shared(record("grokbot", "--force")), ["Weekly"])
 PY
+)
 
-run_node_test <<'JS'
+PROJECTION_RECORDS="$projection_records" run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const project = new Function(source.match(/function preferGrokPool\([^]*?\n  \}/)[0] + '\nreturn preferGrokPool')()
-const records = JSON.parse(fs.readFileSync(process.env.SANDBOX + '/shared-pool.json', 'utf8'))
+const records = JSON.parse(fs.readFileSync(process.env.PROJECTION_RECORDS, 'utf8'))
 const rows = project(records.map(record => ({ ...record, providerId: record.id })))
 assertDeepEqual(rows.map(row => [row.providerId, row.limits.map(limit => limit.label)]),
   [['cursor', ['On-demand $5.00 / $20.00']], ['grok', ['Weekly']]],
