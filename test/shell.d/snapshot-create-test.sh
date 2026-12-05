@@ -30,6 +30,13 @@ echo 4.0.0
 STUB
 chmod +x "$fake_bin/omarchy-version"
 
+# The machine in the test boots Limine until a case says otherwise. Without
+# this, omarchy-snapshot asks the machine running the test, and on one that
+# boots systemd-boot it runs that machine's real omarchy-boot-sync, which stops
+# at /run/omarchy-boot.lock without root.
+printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
+chmod +x "$fake_bin/omarchy-boot-backend"
+
 # Snapper with no configs: list-configs prints only the CSV header.
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
