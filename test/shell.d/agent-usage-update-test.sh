@@ -141,25 +141,59 @@ mkdir -p "$SHARED/bin"
 cat >"$SHARED/bin/omarchy-agent-usage-shared" <<COLLECTOR
 #!/bin/bash
 echo run >>"$SHARED/runs"
-sleep 0.3
+deadline=\$(( SECONDS + 5 ))
+until [[ -e "$SHARED/release" ]]; do
+  (( SECONDS < deadline )) || exit 1
+  sleep 0.02
+done
+[[ ! -e "$SHARED/fail" ]] || exit 1
 echo '{"id":"shared"}'
 COLLECTOR
 chmod +x "$SHARED/bin/"*
 
-rm -rf "$usage_dir"
-waiters=()
-for monitor in 1 2 3; do
-  HOME="$TEST_HOME" OMARCHY_PATH="$SHARED" XDG_STATE_HOME="" \
-    "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null &
-  waiters+=($!)
+for scenario in scheduled failed explicit; do
+  rm -f "$SHARED/runs" "$SHARED/release" "$SHARED/fail" "$usage_dir/shared.json"
+  args=(--scheduled --limits-only shared)
+  expected_runs=1 expected_status=0
+  if [[ $scenario == "failed" ]]; then
+    touch "$SHARED/fail"
+    expected_status=1
+  elif [[ $scenario == "explicit" ]]; then
+    args=(--limits-only shared)
+    expected_runs=3
+  fi
+
+  waiters=()
+  for monitor in 1 2 3; do
+    HOME="$TEST_HOME" OMARCHY_PATH="$SHARED" XDG_STATE_HOME="" \
+      "$ROOT/bin/omarchy-agent-usage-update" "${args[@]}" 2>/dev/null &
+    waiters+=($!)
+    deadline=$(( SECONDS + 5 ))
+    if (( monitor == 1 )); then
+      until [[ -s $SHARED/runs ]]; do
+        (( SECONDS < deadline )) || fail "$scenario collector started"
+        sleep 0.02
+      done
+    else
+      until ps -o args= --ppid "${waiters[-1]}" | grep -qE '^flock [0-9]+$'; do
+        (( SECONDS < deadline )) || fail "$scenario follower waited for the active refresh"
+        sleep 0.02
+      done
+    fi
+  done
+  touch "$SHARED/release"
+  for waiter in "${waiters[@]}"; do
+    status=0
+    wait "$waiter" || status=$?
+    (( status == expected_status )) || fail "$scenario caller returns the refresh outcome" "exit: $status"
+  done
+  runs=$(wc -l <"$SHARED/runs")
+  (( runs == expected_runs )) || fail "$scenario runs the expected number of collectors" "collector runs: $runs"
+  if (( expected_status == 0 )); then
+    [[ -e $usage_dir/shared.json ]] || fail "$scenario writes the usage record"
+  fi
+  pass "$scenario waits for and reports the right refresh"
 done
-for waiter in "${waiters[@]}"; do
-  wait "$waiter" || fail "update succeeds for every caller of a shared refresh"
-done
-runs=$(wc -l <"$SHARED/runs")
-(( runs == 1 )) && [[ -e $usage_dir/shared.json ]] ||
-  fail "update runs identical concurrent requests once" "collector runs: $runs"
-pass "update runs identical concurrent requests once"
 
 # A collector that leaves a daemon running must not keep the next refresh waiting.
 cat >"$SHARED/bin/omarchy-agent-usage-shared" <<COLLECTOR

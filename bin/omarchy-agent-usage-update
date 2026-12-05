@@ -12,6 +12,11 @@
 USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
 mkdir -p "$USAGE_DIR"
 
+scheduled=false
+if [[ ${1:-} == "--scheduled" ]]; then
+  scheduled=true
+  shift
+fi
 request=("$@")
 flags=()
 only=()
@@ -107,15 +112,26 @@ refresh() {
   return $status
 }
 
-# Every monitor's bar runs its own agents panel, and they all ask for the same
-# refresh at the same moment. Identical requests share a lock: the first runs
-# the collectors, and the rest wait for it and take the records it wrote. The
-# lock's descriptor is closed in every command refresh starts, so a daemon a
-# collector leaves behind can't keep holding it.
-request_id=$(printf '%s\0' "${request[@]}" | md5sum)
-exec {lock_fd}>"$USAGE_DIR/.update-${request_id%% *}.lock"
-if flock -n "$lock_fd"; then
-  refresh
+# Monitor timers can share a running refresh. Explicit requests run after
+# it, since an account switch or manual refresh can require newer records.
+request_id=$(printf '%s\0' "${#request[@]}" "${request[@]}" | md5sum)
+lock_file="$USAGE_DIR/.update-${request_id%% *}.lock"
+exec {lock_fd}<>"$lock_file" || exit 1
+lock_options=()
+if [[ $scheduled == true ]]; then
+  lock_options=(-n -E 75)
+fi
+
+if flock "${lock_options[@]}" "$lock_fd"; then
+  # If the update is interrupted, waiters must see a failure.
+  printf '1\n' >"$lock_file" || exit 1
+  status=0
+  refresh || status=$?
+  printf '%s\n' "$status" >"$lock_file" || exit 1
+  exit "$status"
+elif (( $? == 75 )); then
+  flock "$lock_fd" || exit 1
+  [[ $(<"$lock_file") == "0" ]]
 else
-  flock "$lock_fd"
+  exit 1
 fi
