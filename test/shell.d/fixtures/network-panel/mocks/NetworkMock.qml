@@ -16,6 +16,7 @@ QtObject {
     property int type: DeviceType.Wifi
     property string name: "test-wifi"
     property bool connected: true
+    property int state: ConnectionState.Connected
     property bool scannerEnabled: false
     property var networks: ({ values: [network] })
   }
