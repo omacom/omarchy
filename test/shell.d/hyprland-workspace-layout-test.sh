@@ -278,6 +278,7 @@ local function window(address, options)
     pinned = options.pinned or false,
     group = options.group,
     tags = {},
+    monitor = { x = 0, y = 0, width = 1920, height = 1080, scale = 1, reserved = {} },
     at = { x = 0, y = 0 },
     size = { x = 1280, y = 720 },
     workspace = { id = options.workspace or 3 },
