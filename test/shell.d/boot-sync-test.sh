@@ -984,3 +984,31 @@ sync_tight_esp >/dev/null || fail "sync runs once switch is active"
 ! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
   fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
 pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"
+
+# systemd-boot renders entry titles with the UEFI firmware console font, which
+# only covers ASCII; non-ASCII separators (e.g. middle dot, em dash) show as "?".
+new_sb_machine
+add_snapshot "$test_tmp/top/@" 12 live
+run_sb_sync sync >/dev/null
+grep -q '^snapshot-12	' "$test_tmp/store/entries" ||
+  fail "UKI sync publishes snapshot entry" "$(cat "$test_tmp/store/entries")"
+! LC_ALL=C grep -q '[^[:print:][:blank:]]' "$test_tmp/store/entries" ||
+  fail "UKI entry titles use ASCII only" "$(cat "$test_tmp/store/entries")"
+
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+run_sb_sync sync >/dev/null
+add_image live2 linux-omarchy 7.3
+mark_signed live2
+ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
+install_kernel "$test_tmp/top/@" linux-omarchy 7.3
+rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+run_sb_sync sync >/dev/null
+grep -q '^snapshot-12	' "$test_tmp/store/entries" ||
+  fail "Type 1 sync publishes snapshot entry" "$(cat "$test_tmp/store/entries")"
+grep -q '^omarchy-previous	' "$test_tmp/store/entries" ||
+  fail "Type 1 sync publishes previous kernel entry" "$(cat "$test_tmp/store/entries")"
+! LC_ALL=C grep -q '[^[:print:][:blank:]]' "$test_tmp/store/entries" ||
+  fail "Type 1 entry titles use ASCII only" "$(cat "$test_tmp/store/entries")"
+! LC_ALL=C grep -q '[^[:print:][:blank:]]' "$test_tmp/esp/loader/entries/omarchy-$ns-live-snapshot-12.conf" ||
+  fail "Type 1 snapshot .conf title uses ASCII only" "$(cat "$test_tmp/esp/loader/entries/omarchy-$ns-live-snapshot-12.conf")"
+pass "systemd-boot snapshot and previous entry titles use ASCII separators"

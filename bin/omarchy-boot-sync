@@ -478,8 +478,8 @@ snapshot_details() {
   local info=$1 desc date
   desc=$(info_field "$info" description)
   date=$(info_field "$info" date)
-  date=$(date -d "$date UTC" '+%b %-d %H:%M' 2>/dev/null || echo "$date")
-  echo "${desc:-no description} · $date"
+  date=$(LC_ALL=C date -d "$date UTC" '+%b %-d %H:%M' 2>/dev/null || echo "$date")
+  echo "${desc:-no description}, $date"
 }
 
 # --- building ------------------------------------------------------------------------
@@ -821,7 +821,7 @@ render_secure_boot_entries() {
     conf_name=$(type1_conf_name "$ns" "$next_prev" "previous")
     publish_type1_conf "$ns" "$next_prev" "previous" "Omarchy (previous)" "$kver" "$(cmdline_with_secure_boot "$(image_get "$next_prev" CMDLINE)")"
     wanted_conf[$conf_name]=1
-    entries+=("$(printf 'omarchy-previous	%s	Omarchy (previous — %s)' "$conf_name" "$kver")")
+    entries+=("$(printf 'omarchy-previous	%s	Omarchy (previous - %s)' "$conf_name" "$kver")")
   fi
 
   printf '%s
@@ -1605,7 +1605,7 @@ cmd_restore_commit() {
   rm -f /etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf
   state_set backup "$backup"
   state_set backup_image "$(kv_get "$journal" PREVIOUS_IMAGE)"
-  state_set backup_date "$(date '+%b %-d %H:%M')"
+  state_set backup_date "$(LC_ALL=C date '+%b %-d %H:%M')"
   rm -rf "$STORE/previous"
   local k
   for k in $(sed -n 's/^\(last_signed_[^=]*\)=.*/\1/p' "$STORE/state" 2>/dev/null); do
