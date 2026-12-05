@@ -123,11 +123,13 @@ Then check each of these:
 
 2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Clearing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit.
 
-3. Back in Omarchy, turn on Secure Boot and reboot:
+3. Back in Omarchy, enroll the Secure Boot keys:
 
    ```bash
    sudo omarchy boot secure enable
    ```
+
+   On the Snapdragon X2 HP OmniBook Ultra 14, reboot straight into UEFI settings with `systemctl reboot --firmware-setup` and set **Secure Boot** to **Enabled** before booting Omarchy. A regular reboot while Secure Boot is disabled can clear the newly enrolled keys. On other models, reboot normally.
 
 4. Most computers switch Secure Boot on by themselves after this. If yours doesn't, turn it on in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**.
 

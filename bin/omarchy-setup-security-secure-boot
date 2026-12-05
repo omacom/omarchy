@@ -119,6 +119,13 @@ is_pending_reboot() {
   [[ -n $current && $stored == "$current" ]]
 }
 
+# The Snapdragon X2 OmniBook Ultra can clear enrolled keys on a normal reboot
+# while Secure Boot is disabled. Enter UEFI setup directly to enable it.
+hp_omnibook_needs_firmware_reboot() {
+  [[ $(efivar_bool SecureBoot) == "0" ]] &&
+    omarchy-hw-match-device-tree hp,omnibook-ultra-kg0xxx
+}
+
 # Each reboot this setup asks for is a step in it, so it reopens by itself at the next login.
 queue_resume() {
   omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
@@ -260,7 +267,8 @@ handle_configured() {
     print_status "$status_out"
     echo ""
     choice=$(choose --header "" "Done" "Turn off Secure Boot")
-  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out" && is_pending_reboot; then
+  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out" && is_pending_reboot &&
+    ! hp_omnibook_needs_firmware_reboot; then
     printf '\033[1;33mReboot to activate Secure Boot\033[0m\nKeys are enrolled and boot entries are ready.\n'
     if is_asus; then
       echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
@@ -551,16 +559,24 @@ handle_setup() {
   echo ""
   enable_secure_boot
   printf '\n\033[1;32mSecure Boot is configured\033[0m\n'
-  echo "Reboot to activate Secure Boot. This setup reopens afterwards to verify."
-  if is_asus; then
-    echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
+  local reboot_action="reboot" reboot_prompt="Reboot now?"
+  if hp_omnibook_needs_firmware_reboot; then
+    echo "Reboot into UEFI settings and set Secure Boot to Enabled."
+    echo "This setup reopens afterwards to verify."
+    reboot_action="firmware"
+    reboot_prompt="Reboot into UEFI settings now?"
+  else
+    echo "Reboot to activate Secure Boot. This setup reopens afterwards to verify."
+    if is_asus; then
+      echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
+    fi
   fi
   if (( win )); then
     echo "To re-enable BitLocker, boot Windows directly and run: manage-bde -protectors -enable C:"
   fi
   echo ""
-  if confirm "Reboot now?"; then
-    restart_and_resume reboot
+  if confirm "$reboot_prompt"; then
+    restart_and_resume "$reboot_action"
   fi
 }
 

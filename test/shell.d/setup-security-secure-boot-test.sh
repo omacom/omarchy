@@ -362,9 +362,10 @@ run_case() {
   rm -f "$test_dir/$name.idx"
 
   OMARCHY_SECURE_BOOT_TEST_ROOT="$root" \
+    OMARCHY_SYS_ROOT="$root/sys" \
     CALL_LOG="$test_dir/$name.calls" \
     GUM_CONFIRM_IDX_FILE="$test_dir/$name.idx" \
-    PATH="$stub_bin:$PATH" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
     env "$@" bash "$SCRIPT"
 }
 
@@ -908,6 +909,27 @@ out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot F
 ! grep -q "omarchy-pkg-add" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed must not call omarchy-pkg-add"
 ! grep -q "omarchy-boot-rebuild" "$test_dir/arm-matching-installed.calls" || fail "already-imported signed kernel must not run redundant omarchy-boot-rebuild"
 grep -qx "omarchy-boot-secure --check" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed proceeds straight to --check"
+
+# HP OmniBook Ultra firmware drops the newly enrolled keys on a normal reboot while Secure Boot is off.
+mkdir -p "$root/sys/firmware/devicetree/base"
+printf 'hp,omnibook-ultra-kg0xxx\0' >"$root/sys/firmware/devicetree/base/compatible"
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "set Secure Boot to Enabled" <<<"$out" || fail "HP OmniBook explains how to enable Secure Boot in UEFI"
+diff <(grep -E '^omarchy-(boot-secure enable|provision-next-boot|system) ' "$test_dir/arm-matching-installed.calls") - <<'EOF' ||
+omarchy-boot-secure enable --yes
+omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+omarchy-system firmware
+EOF
+  fail "HP OmniBook goes straight to UEFI after enrolling keys"
+
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+echo "boot-id-1" >"$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+write_efivar "$root" SetupMode 0
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Reboot into UEFI settings")
+grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
+  fail "HP OmniBook sees the UEFI activation screen when setup is reopened before reboot"
+grep -qx "omarchy-system firmware" "$test_dir/arm-matching-installed.calls" ||
+  fail "HP OmniBook still goes straight to UEFI when setup is reopened before reboot"
 
 # Matching installed linux-omarchy-efi-signed missing from boot store (e.g. older 90-mkinitcpio-install.hook) rebuilds before --check
 root="$test_dir/arm-matching-unimported/root"
