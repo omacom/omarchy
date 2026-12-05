@@ -790,3 +790,27 @@ const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 JS
+
+# Render the real panel's OpenCode Go key form. This catches a browser-login
+# regression that source-only checks cannot: the event must reveal a masked key
+# field and the panel must hide it as the gateway check begins.
+require_quickshell "agents Go add view"
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/bin/omarchy-agent-account-add" <<'SH'
+#!/bin/bash
+if [[ " $* " == *" --check "* ]]; then
+  printf 'claude first\ncodex first\ngrok first\nopencode first\n'
+  exit 0
+fi
+printf '@@omarchy key It is checked with OpenCode Go, then saved in OpenCode.\n'
+printf '@@omarchy status The OpenCode Console is open. Create a personal API key and paste it here.\n'
+read -r key
+printf '@@omarchy status Checking the key with the OpenCode gateway…\n'
+sleep 30
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-agent-account-add"
+for stub in omarchy-agent-usage-update omarchy-launch-browser omarchy-notification-send; do
+  printf '#!/bin/bash\nexit 0\n' >"$QML_FIXTURE_TMP/bin/$stub"
+  chmod +x "$QML_FIXTURE_TMP/bin/$stub"
+done
+run_qml_fixture agents-add-view "agents Go add view renders its API-key form" Ui Commons
