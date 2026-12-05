@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import heapq
@@ -41,6 +42,38 @@ def command_output(command):
   except (OSError, subprocess.TimeoutExpired):
     return 1, ""
   return completed.returncode, (completed.stdout + completed.stderr).strip()
+
+
+# Bonus space (referrals, promos) leaves the plan in info.json a lie about the
+# account's real allowance, so ask the daemon: its command socket answers
+# get_quota with the server's own used_bytes and limit_bytes.
+def daemon_quota():
+  try:
+    with socket.socket(socket.AF_UNIX) as sock:
+      sock.settimeout(3)
+      sock.connect(str(Path.home() / ".dropbox" / "command_socket"))
+      sock.sendall(b"get_quota\ndone\n")
+      # The daemon replies ok, the payload, done, and then holds the socket
+      # open, so read up to done instead of waiting for an EOF that never comes.
+      reader = sock.makefile("r", encoding="utf-8", errors="replace")
+      if reader.readline().strip() != "ok":
+        return None
+      replies = {}
+      for line in reader:
+        key, _, value = line.strip().partition("\t")
+        if key == "done":
+          break
+        replies[key] = value
+      quota = json.loads(replies["quota_json"])
+      used, limit = int(quota["used_bytes"]), int(quota["limit_bytes"])
+      # Negative usage or a nonpositive allowance is no quota to show a plan
+      # against, so leave those to the fallback as well.
+      if used < 0 or limit <= 0:
+        return None
+      return used, limit
+  except (OSError, ValueError, KeyError, TypeError):
+    pass
+  return None
 
 
 # The same check `dropbox-cli running` makes, without the CLI's inverted exit code.
@@ -106,7 +139,6 @@ def main():
   account = dropbox_account(info)
   account_path = account.get("path") if isinstance(account.get("path"), str) else ""
   plan = account.get("subscription_type") if isinstance(account.get("subscription_type"), str) else ""
-  quota = PLAN_QUOTAS.get(plan.lower(), 0)
   authenticated = account_path != "" and Path(account_path).exists()
 
   running = False
@@ -124,6 +156,8 @@ def main():
 
   status_only = "--status-only" in sys.argv
   used, files = scan_dropbox(account_path, limit) if authenticated and not status_only else (0, [])
+  real_quota = daemon_quota() if authenticated and not status_only else None
+  used, quota = real_quota or (used, PLAN_QUOTAS.get(plan.lower(), 0))
   usage_percent = (used / quota * 100) if quota > 0 else 0
 
   print(json.dumps({
