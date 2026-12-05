@@ -42,14 +42,20 @@ echo systemd-boot
 SH
 cat >"$test_tmp/bin/pacman" <<'SH'
 #!/bin/bash
-[[ $1 == "-Qo" && $2 == "--" && $3 == */modules.builtin && -f ${3%modules.builtin}.owned ]]
+[[ $2 == "--" && $3 == */modules.builtin && -f ${3%modules.builtin}.owned ]] || exit 1
+case $1 in
+-Qo) exit 0 ;;
+-Qqo) cat "${3%modules.builtin}.owned" ;;
+*) exit 1 ;;
+esac
 SH
 chmod +x "$test_tmp/bin/"*
 
 for kernel in linux-omarchy:7.2.1 linux-lts:6.12.9; do
   mkdir -p "$test_tmp/modules/${kernel#*:}"
   echo "${kernel%%:*}" >"$test_tmp/modules/${kernel#*:}/pkgbase"
-  touch "$test_tmp/modules/${kernel#*:}/.owned"
+  echo "${kernel%%:*}" >"$test_tmp/modules/${kernel#*:}/.owned"
+  touch "$test_tmp/modules/${kernel#*:}/modules.builtin"
   printf 'k\n' >"$test_tmp/modules/${kernel#*:}/vmlinuz"
 done
 printf 'from the image\n' >"$test_tmp/prebuilt.img"
@@ -59,6 +65,7 @@ rebuild() {
   env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
     OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
+    OMARCHY_LIMINE_CONFIG="$test_tmp/limine.conf" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
     bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
@@ -234,3 +241,70 @@ rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" linux-omarchy ||
   fail "prebuilt import forwards vmlinuz.efi.signed as 5th argument" "$(cat "$test_tmp/calls")"
 rm -f "$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
 pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its pacman trigger"
+
+cat >"$test_tmp/bin/depmod" <<'SH'
+#!/bin/bash
+echo "depmod $1" >>"$CALLS"
+printf 'index\n' | tee "$OMARCHY_BOOT_MODULES/$1/modules.dep.bin" >"$OMARCHY_BOOT_MODULES/$1/modules.alias.bin"
+SH
+cat >"$test_tmp/bin/limine-mkinitcpio" <<'SH'
+#!/bin/bash
+echo "limine-mkinitcpio $*" >>"$CALLS"
+[[ ${TEST_LIMINE_FAIL:-0} == 0 ]] || exit 1
+cat "$OMARCHY_LIMINE_CONFIG.rebuilt" >"$OMARCHY_LIMINE_CONFIG"
+SH
+cat >"$test_tmp/bin/findmnt" <<'SH'
+#!/bin/bash
+echo btrfs
+SH
+chmod +x "$test_tmp/bin/depmod" "$test_tmp/bin/limine-mkinitcpio" "$test_tmp/bin/findmnt"
+echo 0123456789abcdef0123456789abcdef >"$test_tmp/machine-id"
+cat >"$test_tmp/limine.conf" <<'CONF'
+/+Omarchy
+comment: machine-id=0123456789abcdef0123456789abcdef order-priority=50
+  //linux-omarchy
+  comment: Kernel version: 7.2.1
+  comment: kernel-id=linux-omarchy
+  //linux-lts
+  comment: Kernel version: 6.12.9
+  comment: kernel-id=linux-lts
+  //Snapshots
+    ///linux-omarchy
+    comment: Kernel version: 7.2.2
+    comment: kernel-id=linux-omarchy
+/+Other system
+comment: machine-id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  //Other Linux
+  comment: Kernel version: 7.2.3
+  comment: kernel-id=linux-omarchy
+CONF
+cp "$test_tmp/limine.conf" "$test_tmp/limine.conf.rebuilt"
+echo different-pkgbase >"$test_tmp/modules/6.12.9/pkgbase"
+for index in modules.dep.bin modules.alias.bin; do
+  printf 'index\n' >"$test_tmp/modules/6.12.9/$index"
+done
+
+if (export TEST_LIMINE_FAIL=1; rebuild --recover-limine); then
+  fail "Limine recovery reports a failed image build"
+fi
+[[ -s $test_tmp/modules/7.2.1/modules.dep.bin && -e $test_tmp/store/limine-recovery-pending ]] ||
+  fail "Limine recovery leaves a record after indexing succeeds and the image fails"
+
+rebuild --recover-limine || fail "Limine recovery retries the image build with the indexes already present" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == "limine-mkinitcpio linux-lts linux-omarchy" && ! -e $test_tmp/store/limine-recovery-pending ]] ||
+  fail "Limine recovery rebuilds installed kernels only and clears the marker on success" "$(cat "$test_tmp/calls")"
+rebuild --recover-limine && [[ ! -s $test_tmp/calls ]] || fail "Limine recovery skips a healthy installation" "$(cat "$test_tmp/calls")"
+pass "Limine recovery retries a failed image build even after the missing module indexes are repaired"
+
+sed -i 's/Kernel version: 7.2.1/Kernel version: 7.2.0/' "$test_tmp/limine.conf"
+rebuild --recover-limine || fail "Limine recovery repairs a stale boot entry after depmod already ran" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == "limine-mkinitcpio linux-lts linux-omarchy" ]] ||
+  fail "Limine recovery rebuilds stale boot entries even when module indexes exist" "$(cat "$test_tmp/calls")"
+pass "a stale live entry triggers recovery even when all module indexes exist"
+
+# Leave matching versions in the snapshot and the other installation only.
+sed -i -e '/^  \/\/linux-omarchy$/,+2d' -e 's/Kernel version: 7\.2\.[23]/Kernel version: 7.2.1/' "$test_tmp/limine.conf"
+rebuild --recover-limine || fail "Limine recovery repairs a missing live entry" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == "limine-mkinitcpio linux-lts linux-omarchy" ]] ||
+  fail "snapshot and other installations' entries do not satisfy a missing live boot entry" "$(cat "$test_tmp/calls")"
+pass "a missing live entry triggers recovery even with matching snapshot and other installations' entries"

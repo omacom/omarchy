@@ -492,6 +492,7 @@
   "update.miseFailed": "Some mise tools could not be updated. Review the errors above and run %1 to retry.",
   "update.aurFailed": "Some AUR packages could not be updated. Review the errors above and run %1 to retry.",
   "update.bootUnverified": "The update is not finished: its boot files did not pass verification (see above). Do not reboot until %1 completes.",
+  "update.limineSnapshot": "Cannot update from a Limine snapshot. Restore the snapshot or boot into the live system first.",
   "update.cancelled": "Update cancelled",
   "update.needsFreeSpace": "You need at least %1 GiB free to safely update Omarchy.",
   "update.alreadyRunning": "An Omarchy update is already running.",
