@@ -97,6 +97,55 @@ assertEqual(monitor.displayTitle({ name: 'eDP-1', make: 'LG Display', model: '0x
 assertEqual(monitor.displayTitle({ name: 'DP-1', make: 'Apple Computer Inc', model: 'ProDisplayXDR' }), 'ProDisplayXDR', 'monitor names an external display by its model')
 assertEqual(monitor.displayTitle({ name: 'HDMI-A-1', make: 'Dell Inc.', model: '0x40F3' }), 'Dell Inc.', 'monitor falls back to the make when the model is a code')
 
+const samsung = { name: 'DP-1', description: 'Samsung LS32H71x ABC', serial: 'ABC', model: 'LS32H71x' }
+const laptop = { name: 'eDP-2', description: 'EDO EF25QBA63.C', serial: '' }
+const serialless = { name: 'DP-1', description: 'Dell U2724D', serial: '' }
+assertEqual(monitor.nicknameKey(samsung), monitor.nicknameKey({ ...samsung, name: 'DP-3' }),
+  'an identified external display keeps its nickname key after moving ports')
+assertEqual(monitor.nicknameKey(laptop), monitor.nicknameKey({ ...laptop, name: 'eDP-1' }),
+  'the built-in panel keeps its nickname key after connector renumbering')
+assert(monitor.nicknameKey(serialless) !== monitor.nicknameKey({ ...serialless, name: 'DP-2' }),
+  'identical external displays without serials get separate nickname keys')
+assert(monitor.nicknameKey(serialless) !== monitor.nicknameKey({ ...serialless, description: 'Dell P2723D' }),
+  'a different external model on the same connector does not inherit the nickname')
+assertEqual(monitor.displayTitle(samsung, '', monitor.cleanNickname('  Bigmo  ')), 'Bigmo',
+  'a saved nickname replaces the hardware title')
+assertEqual(monitor.displayTitle(samsung, '', monitor.cleanNickname('  ')), 'LS32H71x',
+  'clearing a nickname restores the hardware title')
+assertEqual(monitor.cleanNickname('Desk\nDisplay' + 'x'.repeat(60)), 'Desk Display' + 'x'.repeat(36),
+  'a saved nickname is limited to one line and 48 characters')
+assertEqual(monitor.cleanNickname('🖥'.repeat(49)), '🖥'.repeat(48),
+  'nickname normalization keeps supplementary Unicode characters whole')
+
+const samsungKey = monitor.nicknameKey(samsung)
+const oneNickname = monitor.updateNicknames({}, samsungKey, 'DP-1', false, 'Bigmo')
+assertEqual(monitor.displayNickname(oneNickname[samsungKey], 'DP-3', false), 'Bigmo',
+  'a nickname follows a uniquely identified monitor to a new connector')
+assertEqual(monitor.displayNickname(oneNickname[samsungKey], 'DP-3', true), '',
+  'a second monitor reporting the same identity does not inherit the nickname')
+const duplicate = { ...samsung, name: 'DP-3' }
+const pinnedNickname = monitor.pinSharedNicknames(oneNickname, [samsung], [samsung, duplicate])
+assertEqual(monitor.displayNickname(pinnedNickname[samsungKey], 'DP-3', false), '',
+  'an unnamed duplicate stays unnamed after the original is unplugged')
+assertEqual(monitor.displayNickname(pinnedNickname[samsungKey], 'DP-1', false), 'Bigmo',
+  'the original keeps its nickname when it returns')
+const duplicateFirst = monitor.pinSharedNicknames(oneNickname, [duplicate], [samsung, duplicate])
+assertEqual(monitor.displayNickname(duplicateFirst[samsungKey], 'DP-1', false), 'Bigmo',
+  'the saved connector takes precedence when it reconnects after the duplicate')
+const movedNickname = monitor.pinSharedNicknames(oneNickname, [duplicate], [duplicate, { ...samsung, name: 'DP-4' }])
+assertEqual(monitor.displayNickname(movedNickname[samsungKey], 'DP-3', false), 'Bigmo',
+  'a nickname that already followed a monitor to a new port stays there when a duplicate appears')
+const twoNicknames = monitor.updateNicknames(oneNickname, samsungKey, 'DP-3', true, 'Desk Display')
+assertEqual(monitor.displayNickname(twoNicknames[samsungKey], 'DP-1', true), 'Bigmo',
+  'naming the duplicate preserves the first nickname')
+assertEqual(monitor.displayNickname(twoNicknames[samsungKey], 'DP-3', false), 'Desk Display',
+  'an identified duplicate keeps its connector nickname when the other screen is unplugged')
+const clearedNickname = monitor.updateNicknames(twoNicknames, samsungKey, 'DP-3', false, '')
+assertEqual(monitor.displayNickname(clearedNickname[samsungKey], 'DP-3', true), '',
+  'clearing a duplicate nickname keeps it cleared when the other screen returns')
+assertEqual(monitor.displayNickname(clearedNickname[samsungKey], 'DP-1', true), 'Bigmo',
+  'clearing one duplicate does not clear the other')
+
 assertDeepEqual(
   monitor.logicalRect({ name: 'DP-1', x: 1280, y: 0, width: 6016, height: 3384, scale: 2, transform: 1 }),
   { name: 'DP-1', x: 1280, y: 0, w: 1692, h: 3008 },
