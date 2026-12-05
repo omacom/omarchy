@@ -48,6 +48,27 @@ for (const body of ['<img src="file:///etc/passwd">', '<svg><image href="https:/
 // A bare URL is a link even beside formatting, but never inside the sender's own anchor.
 assert.equal(M.render('<b>Standup</b> https://example.com/x'), '<b>Standup</b> <a href="https://example.com/x">https://example.com/x</a>')
 assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>'), '<a href="https://example.com/">https://example.com/</a>')
+// Anchors and bare URLs with query ampersands or single quotes keep literal '&'
+// in href (Qt Text.StyledText does not decode entities in href) and strip cleanly in previews.
+assert.equal(
+  M.render('<a href="https://example.com/search?a=1&b=2">View</a>'),
+  '<a href="https://example.com/search?a=1&b=2">View</a>',
+)
+assert.equal(M.oneLine('<a href="https://example.com/search?a=1&b=2">View</a>'), 'View')
+assert.equal(
+  M.render("<a href='https://example.com/search?a=1&b=2' title='A & B'>Link</a>"),
+  '<a href="https://example.com/search?a=1&b=2">Link</a>',
+)
+assert.equal(M.oneLine("<a href='https://example.com/'>Link</a>"), 'Link')
+assert.equal(
+  M.render('<a href="https://user@example.com/search?a=1&b=2">Blocked</a>'),
+  'Blocked',
+)
+assert.equal(
+  M.render('See https://example.com/search?a=1&b=2'),
+  'See <a href="https://example.com/search?a=1&b=2">https://example.com/search?a=1&amp;b=2</a>',
+)
+assert.equal(M.render('<https://example.com/docs>'), '&lt;https://example.com/docs&gt;')
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
   const body = 'Thread in #support: &lt;b&gt;Sam&lt;/b&gt;&lt;br/&gt;the preview is readable &amp; compact'
