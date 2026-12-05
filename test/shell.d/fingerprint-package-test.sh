@@ -408,3 +408,17 @@ OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
 [[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-setup-security-fingerprint --terminal' ]] ||
   fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
 pass "setup opens a floating terminal when it has neither the panel nor a terminal"
+
+# Existing lock PAM can outlive an unplugged reader. Keep initial platform
+# setup reachable until fprintd can offer a reader to the management panel.
+helper="$scratch/omarchy-setup-security-fingerprint-enroll"
+sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" > "$helper"
+touch "$TEST_LOCK_PAM"
+printf '#!/bin/bash\nexit 0\n' > "$scratch/bin/fprintd-list"
+chmod +x "$scratch/bin/fprintd-list"
+SCAN_TYPE="" bash "$helper" status > "$scratch/status"
+grep -qx ready "$scratch/status" && ! grep -qx configured "$scratch/status" ||
+  fail "a disconnected reader leaves initial fingerprint setup available"
+SCAN_TYPE=press bash "$helper" status > "$scratch/status"
+grep -qx configured "$scratch/status" || fail "a configured reader with no prints opens management"
+pass "fingerprint management requires a connected reader when no fingers are saved"
