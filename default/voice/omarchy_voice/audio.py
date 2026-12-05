@@ -29,13 +29,37 @@ def pcm_rms(pcm_bytes: bytes) -> float:
 
 
 def soft_preamp_pcm(pcm_bytes: bytes, gain: float = 4.0) -> bytes:
-  """Apply instant soft-limited gain (tanh) to lift quiet laptop DMICs without hard clipping."""
+  """Apply instant soft-limited gain (tanh) for VAD on quiet laptop DMICs."""
   if gain <= 1.0 or len(pcm_bytes) < 2:
     return pcm_bytes
   n = len(pcm_bytes) // 2
   samples = struct.unpack(f"<{n}h", pcm_bytes[: n * 2])
   scale = gain / 32768.0
   out = [int(math.tanh(s * scale) * 32767.0) for s in samples]
+  return struct.pack(f"<{n}h", *out)
+
+
+def normalize_utterance_pcm(
+  pcm_bytes: bytes,
+  target_rms: float = 0.08,
+  max_peak: float = 0.85,
+  max_gain: float = 6.0,
+) -> bytes:
+  """Linearly normalize a completed utterance for STT without nonlinear distortion or clipping."""
+  n = len(pcm_bytes) // 2
+  if n == 0:
+    return pcm_bytes
+  samples = struct.unpack(f"<{n}h", pcm_bytes[: n * 2])
+  peak = max(abs(s) for s in samples) / 32768.0
+  if peak < 1e-4:
+    return pcm_bytes
+  rms = (sum(s * s for s in samples) / n) ** 0.5 / 32768.0
+  if rms < 1e-4:
+    return pcm_bytes
+  gain = min(target_rms / rms, max_peak / peak, max_gain)
+  if gain <= 1.05:
+    return pcm_bytes
+  out = [max(-32768, min(32767, int(round(s * gain)))) for s in samples]
   return struct.pack(f"<{n}h", *out)
 
 

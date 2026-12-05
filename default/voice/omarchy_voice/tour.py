@@ -22,6 +22,7 @@ from .audio import (
   PipeWireAEC,
   has_webrtc_aec,
   is_headphone_output,
+  normalize_utterance_pcm,
   pcm_rms,
   soft_preamp_pcm,
 )
@@ -669,7 +670,7 @@ def run_tour_session(voice: str = "") -> int:
 
   def on_spoken_turn(pcm_bytes: bytes) -> None:
     try:
-      user_text = client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE).strip()
+      user_text = client.transcribe(normalize_utterance_pcm(pcm_bytes), sample_rate=SAMPLE_RATE).strip()
     except Exception:
       return
     if not user_text or stop_event.is_set():
@@ -750,16 +751,16 @@ def run_tour_session(voice: str = "") -> int:
             enqueue_speech(tour.current_step.hint, end_after=False, interrupt=False)
 
           raw_rms = pcm_rms(frame)
-          proc_frame = soft_preamp_pcm(frame, MIC_PREAMP_GAIN)
+          vad_frame = soft_preamp_pcm(frame, MIC_PREAMP_GAIN)
 
           if speaking_flag.is_set():
-            pre_roll.append(proc_frame)
+            pre_roll.append(frame)
             if len(pre_roll) > 12:
               pre_roll.pop(0)
             if not allow_barge:
               continue
             rms_ok = barge_rms <= 0.0 or raw_rms >= barge_rms
-            if rms_ok and client.is_speech(proc_frame, threshold=barge_vad):
+            if rms_ok and client.is_speech(vad_frame, threshold=barge_vad):
               barge_frames += 1
               if barge_frames >= barge_needed:
                 player.interrupt()
@@ -773,9 +774,9 @@ def run_tour_session(voice: str = "") -> int:
               barge_frames = 0
             continue
 
-          is_speech = client.is_speech(proc_frame, threshold=VAD_THRESHOLD)
+          is_speech = client.is_speech(vad_frame, threshold=VAD_THRESHOLD)
           if not in_speech:
-            pre_roll.append(proc_frame)
+            pre_roll.append(frame)
             if len(pre_roll) > 12:
               pre_roll.pop(0)
             if is_speech:
@@ -784,7 +785,7 @@ def run_tour_session(voice: str = "") -> int:
               pre_roll.clear()
               silence_frames = 0
           else:
-            speech_buf.extend(proc_frame)
+            speech_buf.extend(frame)
             if is_speech:
               silence_frames = 0
             else:

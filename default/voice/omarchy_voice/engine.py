@@ -23,6 +23,7 @@ from .audio import (
   PipeWireAEC,
   has_webrtc_aec,
   is_headphone_output,
+  normalize_utterance_pcm,
   pcm_rms,
   soft_preamp_pcm,
 )
@@ -51,7 +52,7 @@ BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
 SPEAKER_BARGE_IN_VAD = 0.78
 SPEAKER_BARGE_IN_RMS = 0.015
-MIC_PREAMP_GAIN = 8.0
+MIC_PREAMP_GAIN = 4.0
 POST_SPEECH_GUARD_SECS = 0.60
 SELF_ECHO_WINDOW_SECS = 3.5
 ACK_LOOP_WINDOW_SECS = 15.0
@@ -485,14 +486,16 @@ class VoiceEngine:
       self.overlay.update(active=True, phase="thinking", assistant_text="")
       if self._hotwords is None:
         self._hotwords = collect_stt_hotwords()
+      raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
+      stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
       t_stt = time.monotonic()
       try:
-        user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE, hotwords=self._hotwords).strip()
+        user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE, hotwords=self._hotwords).strip()
       except TypeError:
-        user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE).strip()
+        user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
       stt_ms = round((time.monotonic() - t_stt) * 1000.0, 1)
       dur_s = round(len(pcm_bytes) / (SAMPLE_RATE * 2), 2)
-      _vlog("stt", dur_s=dur_s, rms=round(pcm_rms(pcm_bytes), 4), ms=stt_ms, text=user_text)
+      _vlog("stt", dur_s=dur_s, raw_rms=raw_utt_rms, stt_rms=round(pcm_rms(stt_pcm), 4), ms=stt_ms, text=user_text)
       if not user_text or not self._is_current_turn(turn_id, turn_cancel):
         return
 
@@ -799,10 +802,10 @@ class VoiceEngine:
         strict_guard = speaking_now or in_tail_guard
         vad_thresh = self.barge_in_vad_threshold if strict_guard else VAD_THRESHOLD
         raw_rms = pcm_rms(frame)
-        # Apply instant soft-limited preamp so quiet laptop DMICs hit Silero VAD & STT cleanly
-        # from syllable #1, while checking unboosted raw RMS against the speaker echo floor.
-        proc_frame = soft_preamp_pcm(frame, self.mic_preamp_gain) if self.mic_preamp_gain > 1.0 else frame
-        is_speech = self.client.is_speech(proc_frame, threshold=vad_thresh)
+        # Use gentle soft preamp ONLY for VAD sensitivity on quiet DMICs; keep raw undistorted
+        # PCM in pre_roll/speech_buf and linearly normalize once for STT so loud voices never clip!
+        vad_frame = soft_preamp_pcm(frame, self.mic_preamp_gain) if self.mic_preamp_gain > 1.0 else frame
+        is_speech = self.client.is_speech(vad_frame, threshold=vad_thresh)
         if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
           if raw_rms < self.barge_in_rms_threshold:
             is_speech = False
@@ -811,7 +814,7 @@ class VoiceEngine:
         # just keep rolling pre_roll so any follow-up words aren't lost once thinking finishes.
         if thinking_now:
           was_active_turn = True
-          pre_roll.append(proc_frame)
+          pre_roll.append(frame)
           if len(pre_roll) > 12:
             pre_roll.pop(0)
           barge_in_frames = 0
@@ -821,7 +824,7 @@ class VoiceEngine:
           was_active_turn = True
           # Keep a continuous rolling pre-roll even before VAD crosses the barge-in threshold
           # so soft consonant onsets (e.g. "Switch to workspace 2") are never clipped!
-          pre_roll.append(proc_frame)
+          pre_roll.append(frame)
           if len(pre_roll) > barge_in_needed + 8:
             pre_roll.pop(0)
           if is_speech:
@@ -859,7 +862,7 @@ class VoiceEngine:
             pre_roll.clear()
             self.overlay.update(active=True, phase="listening")
           speech_frames += 1
-          speech_buf.extend(proc_frame)
+          speech_buf.extend(frame)
           silence_frames = 0
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
             utterance = bytes(speech_buf)
@@ -873,7 +876,7 @@ class VoiceEngine:
               self._wait_active_turn(timeout=120.0)
               break
         elif in_speech:
-          speech_buf.extend(proc_frame)
+          speech_buf.extend(frame)
           silence_frames += 1
           turn_complete = False
           if silence_frames >= max_silence_frames:
@@ -902,7 +905,7 @@ class VoiceEngine:
                 self._wait_active_turn(timeout=120.0)
                 break
         else:
-          pre_roll.append(proc_frame)
+          pre_roll.append(frame)
           if len(pre_roll) > 12:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
