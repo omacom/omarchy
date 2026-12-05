@@ -444,12 +444,14 @@ TEST_UNENCRYPTED=1 run_cmd --active || fail "unencrypted Next boot marks passwor
 grep -qxF '[initial_session]' "$FAKE_ROOT/etc/greetd/config.toml" || fail "unencrypted Next boot adds greetd [initial_session]"
 grep -qxF 'user = "alice"' "$FAKE_ROOT/etc/greetd/config.toml" || fail "unencrypted Next boot configures autologin user"
 grep -qxF 'service = "omarchy-login"' "$FAKE_ROOT/etc/greetd/config.toml" || fail "unencrypted Next boot preserves omarchy-login PAM service"
-grep -qxF 'Before=display-manager.service' "$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service" ||
-  fail "unencrypted expiry unit runs before display-manager.service"
-grep -qxF 'WantedBy=graphical.target' "$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service" ||
-  fail "unencrypted expiry unit targets graphical.target"
-[[ -L $FAKE_ROOT/etc/systemd/system/graphical.target.wants/omarchy-passwordless-login-expire.service ]] ||
-  fail "unencrypted Next boot enables expiry unit under graphical.target.wants"
+grep -qxF 'Before=greetd.service display-manager.service' "$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service" ||
+  fail "unencrypted expiry unit runs before greetd.service and display-manager.service"
+grep -qxF 'RemainAfterExit=yes' "$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service" ||
+  fail "unencrypted expiry unit stays active for the boot so greetd restarts do not double-tick"
+grep -qxF 'RequiredBy=greetd.service' "$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service" ||
+  fail "unencrypted expiry unit is required by greetd.service"
+[[ -L $FAKE_ROOT/etc/systemd/system/greetd.service.requires/omarchy-passwordless-login-expire.service ]] ||
+  fail "unencrypted Next boot enables expiry unit under greetd.service.requires"
 grep -qxF -- "-q omarchy.indicators refresh" "$LOG_DIR/refresh.log" || fail "unencrypted enable refreshes indicator"
 
 # Boot 1 ticks 1 -> 0 before greetd starts: Boot 1 still autologins, --active is now false.
@@ -469,7 +471,7 @@ grep -q '^command = "/usr/share/omarchy/default/splash/greeter alice"$' "$FAKE_R
   fail "Boot 2 keeps the greeter user in greetd config"
 [[ ! -e $FAKE_ROOT/var/lib/omarchy/passwordless-login ]] || fail "Boot 2 removes state file"
 [[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "Boot 2 removes expiry unit"
-[[ ! -e $FAKE_ROOT/etc/systemd/system/graphical.target.wants/omarchy-passwordless-login-expire.service ]] || fail "Boot 2 removes graphical symlink"
+[[ ! -e $FAKE_ROOT/etc/systemd/system/greetd.service.requires/omarchy-passwordless-login-expire.service ]] || fail "Boot 2 removes greetd.service.requires symlink"
 (( $(wc -l <"$LOG_DIR/rebuild.log") == 0 )) || fail "unencrypted expiry never rebuilds boot images"
 pass "unencrypted Next boot enables autologin for Boot 1 and revokes before Boot 2"
 
@@ -530,8 +532,8 @@ TEST_UNENCRYPTED=1 run_cmd __boot-tick >/dev/null
 TEST_UNENCRYPTED=1 run_cmd --active || fail "unencrypted Always survives boot ticks"
 
 TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null
-[[ -L $FAKE_ROOT/etc/systemd/system/graphical.target.wants/omarchy-passwordless-login-expire.service ]] ||
-  fail "switching unencrypted Always to 1 installs graphical expiry unit"
+[[ -L $FAKE_ROOT/etc/systemd/system/greetd.service.requires/omarchy-passwordless-login-expire.service ]] ||
+  fail "switching unencrypted Always to 1 installs greetd.service.requires expiry unit"
 TEST_UNENCRYPTED=1 run_cmd always >/dev/null
 [[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] ||
   fail "switching unencrypted 1 to Always removes expiry unit"
@@ -566,7 +568,7 @@ fi
 # expiry service cannot be installed.
 reset_unencrypted_fixture
 TEST_UNENCRYPTED=1 run_cmd always >/dev/null
-printf 'not-a-dir' >"$FAKE_ROOT/etc/systemd/system/graphical.target.wants"
+printf 'not-a-dir' >"$FAKE_ROOT/etc/systemd/system/greetd.service.requires"
 if TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null 2>&1; then
   fail "switching Always to 1 fails when expiry symlink directory cannot be created"
 fi
@@ -580,8 +582,8 @@ grep -qxF 'MODE=always' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
 reset_unencrypted_fixture
 printf 'bob:x:1001:1001::/home/bob:/bin/bash\n' >>"$FAKE_ROOT/etc/passwd"
 TEST_UNENCRYPTED=1 run_cmd 3 >/dev/null
-rm -rf "$FAKE_ROOT/etc/systemd/system/graphical.target.wants"
-printf 'not-a-dir' >"$FAKE_ROOT/etc/systemd/system/graphical.target.wants"
+rm -rf "$FAKE_ROOT/etc/systemd/system/greetd.service.requires"
+printf 'not-a-dir' >"$FAKE_ROOT/etc/systemd/system/greetd.service.requires"
 "$ROOT/bin/omarchy-system-login" --root "$FAKE_ROOT" bob
 if TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null 2>&1; then
   fail "cross-user counted switch fails when expiry symlink directory is unwritable"
@@ -622,7 +624,7 @@ if TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null 2>&1; then
   fail "re-enable fails when greetd config directory is read-only"
 fi
 chmod 755 "$FAKE_ROOT/etc/greetd"
-[[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service && -L $FAKE_ROOT/etc/systemd/system/graphical.target.wants/omarchy-passwordless-login-expire.service ]] ||
+[[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service && -L $FAKE_ROOT/etc/systemd/system/greetd.service.requires/omarchy-passwordless-login-expire.service ]] ||
   fail "failed re-enable on final boot keeps expiry service intact"
 grep -qxF 'REMAINING=0' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
   fail "failed re-enable on final boot preserves REMAINING=0"
