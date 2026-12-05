@@ -122,16 +122,24 @@ if [[ $scheduled == true ]]; then
   lock_options=(-n -E 75)
 fi
 
-if flock "${lock_options[@]}" "$lock_fd"; then
-  # If the update is interrupted, waiters must see a failure.
-  printf '1\n' >"$lock_file" || exit 1
-  status=0
+run_refresh() {
+  local status=0
+  printf 'running\n' >"$lock_file" || return 1
   refresh || status=$?
-  printf '%s\n' "$status" >"$lock_file" || exit 1
-  exit "$status"
+  printf '%s\n' "$status" >"$lock_file" || return 1
+  return "$status"
+}
+
+if flock "${lock_options[@]}" "$lock_fd"; then
+  run_refresh
 elif (( $? == 75 )); then
   flock "$lock_fd" || exit 1
-  [[ $(<"$lock_file") == "0" ]]
+  # The lock is available after any surviving collectors finish.
+  case $(<"$lock_file") in
+  0) exit 0 ;;
+  1) exit 1 ;;
+  *) run_refresh ;;
+  esac
 else
   exit 1
 fi

@@ -151,7 +151,10 @@ echo '{"id":"shared"}'
 COLLECTOR
 chmod +x "$SHARED/bin/"*
 
-for scenario in scheduled failed explicit; do
+# The account-state fixture above belongs to the priority check.
+rm -f "$TEST_HOME/.local/state/omarchy/agents/accounts/claude.json"
+rmdir "$TEST_HOME/.local/state/omarchy/agents/accounts"
+for scenario in scheduled failed explicit mixed interrupted; do
   rm -f "$SHARED/runs" "$SHARED/release" "$SHARED/fail" "$usage_dir/shared.json"
   args=(--scheduled --limits-only shared)
   expected_runs=1 expected_status=0
@@ -161,10 +164,17 @@ for scenario in scheduled failed explicit; do
   elif [[ $scenario == "explicit" ]]; then
     args=(--limits-only shared)
     expected_runs=3
+  elif [[ $scenario == "mixed" ]]; then
+    expected_runs=3
+  elif [[ $scenario == "interrupted" ]]; then
+    expected_runs=2
   fi
 
   waiters=()
   for monitor in 1 2 3; do
+    if [[ $scenario == "mixed" ]] && (( monitor == 2 )); then
+      args=(--limits-only shared)
+    fi
     HOME="$TEST_HOME" OMARCHY_PATH="$SHARED" XDG_STATE_HOME="" \
       "$ROOT/bin/omarchy-agent-usage-update" "${args[@]}" 2>/dev/null &
     waiters+=($!)
@@ -181,6 +191,11 @@ for scenario in scheduled failed explicit; do
       done
     fi
   done
+  if [[ $scenario == "interrupted" ]]; then
+    kill -KILL "${waiters[0]}"
+    wait "${waiters[0]}" 2>/dev/null || true
+    waiters=("${waiters[@]:1}")
+  fi
   touch "$SHARED/release"
   for waiter in "${waiters[@]}"; do
     status=0

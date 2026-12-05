@@ -199,9 +199,10 @@ Item {
   function runUpdate(kind, agentIds) {
     if (updateProcess.running) {
       // Keep one rerun. An explicit refresh after a sign-in needs its own run.
-      if (kind === "force" || root.pendingUpdateKind === ""
-          || (!kind.startsWith("scheduled") && root.pendingUpdateKind.startsWith("scheduled")))
+      if (kind === "force" || root.pendingUpdateKind === "")
         root.pendingUpdateKind = kind
+      else if (!kind.startsWith("scheduled") && root.pendingUpdateKind.startsWith("scheduled"))
+        root.pendingUpdateKind = root.pendingUpdateKind === "scheduled" ? "normal" : kind
       return
     }
     updateProcess.command = updateCommand(kind, agentIds)
