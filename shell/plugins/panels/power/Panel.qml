@@ -119,6 +119,8 @@ Panel {
     return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
+  // The charger's rating and how its power is shared between battery and system.
+  readonly property var chargerFlow: root.discharging ? null : Model.chargerFlow(root.batteryInfo)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
 
   // 0..1 charge level, used by the visual progress bar.
@@ -703,6 +705,141 @@ Panel {
               font.pixelSize: Style.font.caption
               elide: Text.ElideRight
               width: parent.width - s0ixWarnIcon.implicitWidth - parent.spacing
+              anchors.verticalCenter: parent.verticalCenter
+            }
+          }
+        }
+
+        // ---------- Charger: its rating, and how its power is shared ----------
+        // One bar is the charger's whole rating: the solid part flows into the
+        // battery, the softer part is what the system takes, the track is what
+        // is left. Without a sensor for the draw only the battery's part shows.
+        PanelSeparator {
+          visible: chargerSection.visible
+          foreground: root.bar.foreground
+        }
+
+        Column {
+          id: chargerSection
+          readonly property var flow: root.chargerFlow
+          readonly property bool maxed: flow !== null && flow.maxed
+          visible: flow !== null
+          width: parent.width
+          spacing: Style.space(10)
+
+          Item {
+            width: parent.width
+            implicitHeight: Math.max(chargerHeader.implicitHeight, chargerRating.implicitHeight)
+
+            PanelSectionHeader {
+              id: chargerHeader
+              text: Commons.I18n.t("power.charger")
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            InfoValue {
+              id: chargerRating
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              color: chargerSection.maxed ? Commons.Color.warning : root.bar.foreground
+              text: {
+                var flow = chargerSection.flow
+                if (!flow) return ""
+                if (flow.draw < 0) return root.reading(root.batteryInfo.charger)
+                return Commons.I18n.t("power.chargerUse").arg(root.reading(Model.wattsReading(flow.draw))).arg(root.reading(root.batteryInfo.charger))
+              }
+
+              Behavior on color { ColorAnimation { duration: Style.duration(220) } }
+            }
+          }
+
+          Item {
+            width: parent.width
+            implicitHeight: Style.space(6)
+
+            Rectangle {
+              id: chargerTrack
+              anchors.fill: parent
+              radius: height / 2
+              color: Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.12)
+            }
+
+            // The system's part spans both shares and the battery's covers its
+            // start, so the two meet without a seam.
+            Rectangle {
+              readonly property real fraction: chargerSection.flow ? Math.min(1, chargerSection.flow.batteryFraction + chargerSection.flow.systemFraction) : 0
+              visible: chargerSection.flow !== null && chargerSection.flow.systemFraction > 0
+              anchors.left: chargerTrack.left
+              anchors.verticalCenter: chargerTrack.verticalCenter
+              height: chargerTrack.height
+              radius: chargerTrack.radius
+              width: Math.max(chargerTrack.height, chargerTrack.width * fraction)
+              color: chargerSection.maxed
+                ? Qt.rgba(Commons.Color.warning.r, Commons.Color.warning.g, Commons.Color.warning.b, 0.75)
+                : Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.38)
+
+              Behavior on width { NumberAnimation { duration: Style.duration(250); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+              Behavior on color { ColorAnimation { duration: Style.duration(220) } }
+            }
+
+            Rectangle {
+              visible: chargerSection.flow !== null && chargerSection.flow.batteryFraction > 0
+              anchors.left: chargerTrack.left
+              anchors.verticalCenter: chargerTrack.verticalCenter
+              height: chargerTrack.height
+              radius: chargerTrack.radius
+              width: chargerSection.flow ? Math.max(chargerTrack.height, chargerTrack.width * chargerSection.flow.batteryFraction) : 0
+              color: root.batteryFillColor
+
+              Behavior on width { NumberAnimation { duration: Style.duration(250); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+            }
+          }
+
+          Row {
+            width: parent.width
+            spacing: Style.space(20)
+
+            InfoPair {
+              width: (parent.width - parent.spacing) / 2
+              readonly property bool draining: chargerSection.flow !== null && chargerSection.flow.drain > 0
+              label: draining ? Commons.I18n.t("power.chargerFromBattery") : Commons.I18n.t("power.chargerToBattery")
+              value: draining ? root.reading(Model.wattsReading(chargerSection.flow.drain))
+                : chargerSection.flow && chargerSection.flow.battery > 0 ? root.reading(Model.wattsReading(chargerSection.flow.battery)) : "-"
+            }
+
+            InfoPair {
+              width: (parent.width - parent.spacing) / 2
+              label: Commons.I18n.t("power.chargerToSystem")
+              value: chargerSection.flow && chargerSection.flow.system >= 0 ? root.reading(Model.wattsReading(chargerSection.flow.system)) : "—"
+            }
+          }
+
+          Row {
+            visible: chargerSection.maxed
+            width: parent.width
+            spacing: Style.space(6)
+
+            Text {
+              id: chargerWarnIcon
+              text: "󰀦"
+              textFormat: Text.PlainText
+              color: Commons.Color.warning
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+              text: chargerSection.flow && chargerSection.flow.drain > 0 ? Commons.I18n.t("power.chargerShort") : Commons.I18n.t("power.chargerMaxed")
+              textFormat: Text.PlainText
+              color: Commons.Color.warning
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+              width: parent.width - chargerWarnIcon.implicitWidth - parent.spacing
               anchors.verticalCenter: parent.verticalCenter
             }
           }
