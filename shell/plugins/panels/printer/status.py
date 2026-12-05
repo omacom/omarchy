@@ -61,7 +61,7 @@ POLL_NO_EVENTS = 60
 KNOCK_EVERY = 15
 DEVICE_EVERY = 300
 RESOLVE_EVERY = 1800
-RESOLVE_RETRY = 60      # while a network printer cannot be found at all
+RESOLVE_RETRY = 60      # while a DNS-SD printer is unresolved or unreachable
 REACH_TIMEOUT = 2       # seconds for each knock
 OFFLINE_AFTER = 2       # missed knocks in a row before a printer counts as offline
 IPPTOOL_TIMEOUT = 10    # enforced by subprocess; ipptool -T can hang on TLS
@@ -85,6 +85,8 @@ MAX_AVAHI_OUTPUT = 256 << 10   # bytes read from one avahi-browse run
 IPPTOOL = "/usr/bin/ipptool"
 AVAHI_BROWSE = "/usr/bin/avahi-browse"
 DBUS_MONITOR = "/usr/bin/dbus-monitor"
+# The Unix socket activates cupsd when it is idle. TCP localhost:631 cannot.
+CUPS_URI = "ipp://%2Frun%2Fcups%2Fcups.sock/"
 
 # What a supply is, for the word under its cartridge in the panel: by the
 # letter a printer names it with, by its marker-type where that is not a
@@ -615,11 +617,13 @@ class NetWatch(threading.Thread):
         with self.lock:
             printers = dict(self.printers)
             network = dict(self.network)
+            misses = dict(self.misses)
         net_printers = {n: u for n, u in printers.items() if is_network(u)}
         if not net_printers:
             return
 
-        unresolved = any(device_key(u) and device_key(u) not in network for u in net_printers.values())
+        unresolved = any((key := device_key(uri)) and (key not in network or misses.get(name, 0) >= OFFLINE_AFTER)
+                         for name, uri in net_printers.items())
         if now - self.resolved_at > (RESOLVE_RETRY if unresolved else RESOLVE_EVERY) or not self.resolved_at:
             fresh = resolve_network()
             self.resolved_at = now
@@ -704,6 +708,7 @@ class Events:
 
     def start(self) -> None:
         self.stop()
+        self.renew_at = time.monotonic() + POLL_NO_EVENTS
         try:
             self.proc = subprocess.Popen(
                 [DBUS_MONITOR, "--system", "type='signal',interface='org.cups.cupsd.Notifier'"],
@@ -714,7 +719,7 @@ class Events:
         self.fd = self.proc.stdout.fileno()
         fl = fcntl.fcntl(self.fd, fcntl.F_GETFL)
         fcntl.fcntl(self.fd, fcntl.F_SETFL, fl | os.O_NONBLOCK)
-        r = run_ipptool("ipp://localhost/", self.files["subscribe"])
+        r = run_ipptool(CUPS_URI, self.files["subscribe"])
         sub = r[0][0] if r and r[0] else {}
         self.sub_id = to_int(sub.get("notify-subscription-id"), 0)
         self.ok = self.sub_id > 0
@@ -740,21 +745,24 @@ class Events:
         return got
 
     def maintain(self) -> None:
-        if not self.alive():
+        now = time.monotonic()
+        if self.proc is not None and not self.alive():
+            self.stop()
+            self.renew_at = now + POLL_NO_EVENTS
+        if now < self.renew_at:
+            return
+        if not self.ok:
             self.start()
-        elif time.monotonic() > self.renew_at:
-            if not self.ok:
-                self.start()
-                return
-            self.renew_at = time.monotonic() + SUB_LEASE / 2
-            # If CUPS lost the subscription (a restart), make a new one.
-            if not ipptool_ok("ipp://localhost/", self.files["renew"], {"subid": self.sub_id}):
-                self.sub_id = 0
-                self.start()
+            return
+        self.renew_at = now + SUB_LEASE / 2
+        # If CUPS lost the subscription (a restart), make a new one.
+        if not ipptool_ok(CUPS_URI, self.files["renew"], {"subid": self.sub_id}):
+            self.sub_id = 0
+            self.start()
 
     def stop(self) -> None:
         if self.sub_id > 0:
-            ipptool_ok("ipp://localhost/", self.files["unsubscribe"], {"subid": self.sub_id})
+            ipptool_ok(CUPS_URI, self.files["unsubscribe"], {"subid": self.sub_id})
             self.sub_id = 0
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
@@ -791,9 +799,10 @@ class Monitor:
         self.waiting = False
 
     def poll_cups(self) -> None:
-        res = run_ipptool("ipp://localhost/", self.files["cups"])
+        res = run_ipptool(CUPS_URI, self.files["cups"])
         if len(res) < 3:
             self.cups_ok = False
+            self.busy = self.waiting = False
             return
         printers_raw = [p for p in res[0] if p.get("printer-name")][:MAX_PRINTERS]
         default = res[3][0].get("printer-name", "") if len(res) > 3 and res[3] else ""
@@ -891,8 +900,9 @@ class Monitor:
         self.first = False
         # Poll fast only while something is actually printing; a job waiting
         # for an offline printer does not need a 2-second loop.
-        self.busy = (any(s == "printing" for _, _, s in current.values())
-                     or any(p["state"] == "processing" for p in printers))
+        offline_names = {p["name"] for p in printers if p["status"] == "offline"}
+        self.busy = (any(s == "printing" and name not in offline_names for _, name, s in current.values())
+                     or any(p["state"] == "processing" and p["status"] != "offline" for p in printers))
         self.waiting = bool(current)
         return {"ok": True, "default": clip(default, 127), "printers": printers, "jobs": jobs}
 
@@ -986,6 +996,8 @@ def main() -> int:
         net.start()
         events = Events(mon.files)
         panel_open = False
+        command_fd = sys.stdin.fileno()
+        pending = b""
         next_poll = 0.0
         while True:
             now = time.monotonic()
@@ -999,7 +1011,7 @@ def main() -> int:
             if mon.busy:
                 next_poll = min(next_poll, time.monotonic() + POLL_ACTIVE)
 
-            watch = [wake_r, sys.stdin] + ([events.fd] if events.fd >= 0 else [])
+            watch = [wake_r, command_fd] + ([events.fd] if events.fd >= 0 else [])
             # Wake for the next poll or for the subscription's renewal,
             # whichever is first; with neither due soon this sleeps until an
             # event arrives.
@@ -1014,24 +1026,31 @@ def main() -> int:
                     os.read(wake_r, 4096)
                 except OSError:
                     pass
-            if sys.stdin in ready:
-                line = sys.stdin.readline(64)
-                if not line:
+            if command_fd in ready:
+                chunk = os.read(command_fd, 4096)
+                if not chunk:
                     return 0  # the shell went away
-                command = line.strip()
-                if command in ("refresh", "open"):
-                    panel_open = panel_open or command == "open"
-                    next_poll = 0.0
-                    net.request_device()
-                elif command == "close":
-                    panel_open = False
-                    next_poll = time.monotonic() + poll_interval(mon.busy, False, events.ok)
+                lines = (pending + chunk).split(b"\n")
+                pending = lines.pop()[-64:]
+                for line in lines:
+                    command = line.strip()
+                    if command in (b"refresh", b"open"):
+                        panel_open = panel_open or command == b"open"
+                        next_poll = 0.0
+                        net.request_device()
+                    elif command == b"close":
+                        panel_open = False
+                        if next_poll != 0.0:
+                            next_poll = time.monotonic() + poll_interval(mon.busy, False, events.ok)
             if events.fd >= 0 and events.fd in ready and events.drain():
                 # Let a burst of signals settle, then poll once.
                 time.sleep(EVENT_DEBOUNCE)
                 events.drain()
                 next_poll = 0.0
+            events_ok = events.ok
             events.maintain()
+            if events.ok != events_ok:
+                next_poll = 0.0
     finally:
         if events:
             events.stop()
