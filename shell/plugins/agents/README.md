@@ -9,15 +9,13 @@ cross-device aggregation); `Agent.qml` is the per-record file watcher.
 
 ## Panel
 
-Every agent you use on one page, as one list of lines in the order you drag
-them into: a line per subscription account, per pay-as-you-go provider, and
-per local coding model added.
+Drag the provider, account, and local model rows into the order you want.
 
 - **Hero** — the agents robot, and a line that rotates through what the
   token counts add up to across every agent: tokens this week and today, the
   most used model, the busiest day, and today's prompts and sessions. Its
   corner has + to add a subscription and >_ to start the default agent.
-- **One line per subscription** — an agent with limits, a balance, a plan,
+- **Provider rows** — an agent with limits, a balance, spending, a plan,
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
   per limit window: its meter and the time until it resets (the exact percentage
@@ -144,13 +142,9 @@ per local coding model added.
   agent that was hidden from the panel shows it again.
 - **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini's sign-in is cleared from the keyring and agy's token file, Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
 
-The icon is always in the bar. On a machine with no agent yet, the panel is
-the blank slate for setting one up: it opens on the same choice of agents,
-and the first one signed in that has a harness of its own becomes the default agent if
-none was picked. An agent appears once it is enabled in settings and has
-recorded usage, on this machine or a synced one; a CLI installed
-mid-session shows up at the next refresh. Drop the widget with
-`omarchy plugin disable omarchy.agents`.
+The icon is always in the bar. On a machine with no agent yet, the panel is the blank slate for setting one up: it opens on the same choice of agents, and the first one signed in that has a harness of its own becomes the default agent if none was picked.
+
+Usage recorded by an enabled agent on this machine or a synced one counts toward the rotating summary. For example, OpenCode Zen usage can contribute tokens there without a row when there is no Go plan. Drop the widget with `omarchy plugin disable omarchy.agents`.
 
 ## Data
 

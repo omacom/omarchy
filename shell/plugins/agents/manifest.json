@@ -13,7 +13,7 @@
   },
   "barWidget": {
     "displayName": "Agents",
-    "description": "One bar icon and one panel: rate-limit meters with pace, today, the last week, and the all-time model breakdown for every subscription.",
+    "description": "A rotating usage summary across enabled agents, with rows for providers that report limits, balances, spending, plans, or accounts, and for configured local models.",
     "category": "AI",
     "aliases": ["agents", "model-usage"],
     "allowMultiple": false,
