@@ -504,6 +504,18 @@ else
 fi
 [[ ! -e $region_env ]] && pass "an unknown region writes nothing" || fail "an unknown region writes nothing"
 
+cat >"$work/stubs/omarchy-shell" <<'STUB'
+#!/bin/bash
+payload=$4
+selection=$(jq -r '.selectionFile' <<<"$payload")
+jq -r '.options[] | select(contains("Dansk") and contains("Danish")) | split("\t")[1:] | join("\t")' <<<"$payload" >"$selection"
+touch "$(jq -r '.doneFile' <<<"$payload")"
+STUB
+chmod +x "$work/stubs/omarchy-shell"
+TEST_SUDO_GRANT=1 omarchy-menu-region-formats </dev/null
+assert_bash_equal "$(omarchy-region-formats)" "da" "the Formats picker can select Dansk by its English name Danish"
+rm -f "$work/stubs/omarchy-shell"
+
 # A cancelled polkit prompt must not persist the choice, or the interface
 # would switch with LANG left behind.
 cat >"$work/stubs/pkexec" <<'STUB'
