@@ -175,9 +175,11 @@ pass "the region picks its web app hotkeys file"
 no_bindings_home="$tmpdir/no-bindings-home"
 mkdir -p "$no_bindings_home"
 no_bindings_output=$(run_omarchy_bindings "$no_bindings_home" 'omarchy_default_bindings = false') ||
-  fail "default binding variable disables all Omarchy bindings"
-[[ -z $no_bindings_output ]] || fail "default binding variable disables all Omarchy bindings" "$no_bindings_output"
-pass "default binding variable disables all Omarchy bindings"
+  fail "default bindings off keep only the dock Shift keys"
+dock_shift=$'SHIFT + Shift_L\tShift held for the dock\nSHIFT + Shift_R\tShift held for the dock'
+[[ $no_bindings_output == "$dock_shift" ]] ||
+  fail "default bindings off keep only the dock Shift keys" "$no_bindings_output"
+pass "default bindings off keep only the dock Shift keys"
 
 dictation_home="$tmpdir/dictation-home"
 missing_bin="$tmpdir/missing-bin"
