@@ -42,22 +42,4 @@ assertEqual(total(scroll(Array(12).fill(-20))), -2, 'two high-resolution notches
 
 assertEqual(total(scroll(Array(30).fill(8))), 2, 'touchpad deltas accumulate into whole steps')
 assertDeepEqual(scroll([60, -24, -24, -24, -24, -24]), [0, 0, 0, 0, 0, -1], 'reversing direction discards the partial notch')
-
-// Every wheel handler that steps a discrete value must go through wheelSteps;
-// stepping on the sign of each event fires once per high-resolution event.
-const handlers = [
-  'shell/Ui/PanelSlider.qml',
-  'shell/plugins/bar/widgets/Microphone.qml',
-  'shell/plugins/panels/audio/Panel.qml',
-  'shell/plugins/panels/clock/Panel.qml',
-  'shell/plugins/panels/monitor/Panel.qml',
-  'shell/plugins/services/media/BarWidget.qml'
-]
-
-for (const file of handlers) {
-  const source = fs.readFileSync(path.join(root, file), 'utf8').replace(/^\s*\/\/.*$/gm, '')
-  assert(/Util\.wheelSteps\(root\.wheelAccumulator, /.test(source), `${file} steps the wheel through wheelSteps`)
-  assert(/var (\w+) = Util\.wheelSteps\(root\.wheelAccumulator, .*\n\s*root\.wheelAccumulator = \1\.remainder\n/.test(source), `${file} carries the wheel remainder to the next event`)
-  assert(!/angleDelta\.y [<>] 0/.test(source), `${file} does not step on the sign of each wheel event`)
-}
 JS

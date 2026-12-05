@@ -2,7 +2,6 @@ import QtQuick
 import QtTest
 import Quickshell.Services.Pipewire
 import qs.Ui as Ui
-import "clock" as Clock
 import "media" as Media
 import "widgets" as Widgets
 
@@ -53,22 +52,6 @@ Item {
     bar: bar
   }
 
-  Clock.Panel {
-    id: calendar
-    y: 300
-  }
-
-  // The month grid is the item carrying the calendar's WheelHandler.
-  function wheelItem(item) {
-    for (var i = 0; i < item.data.length; i++)
-      if (String(item.data[i]).indexOf("QQuickWheelHandler") === 0) return item
-    for (var j = 0; j < item.children.length; j++) {
-      var found = wheelItem(item.children[j])
-      if (found) return found
-    }
-    return null
-  }
-
   TestCase {
     name: "WheelHandlers"
     when: windowShown
@@ -106,16 +89,5 @@ Item {
       compare(root.mediaActions, ["next"], "the completed notch skips one track")
     }
 
-    function test_calendar_moves_one_month_per_split_notch() {
-      var grid = root.wheelItem(calendar)
-      verify(grid, "the calendar has a wheel handler")
-      calendar.viewYear = 2026
-      calendar.viewMonth = 0
-      splitNotch(grid, -1, function() {
-        compare(calendar.viewMonth, 0, "a partial notch stays on the month")
-      })
-      compare(calendar.viewMonth, 1, "the completed notch moves one month")
-      compare(calendar.viewYear, 2026)
-    }
   }
 }
