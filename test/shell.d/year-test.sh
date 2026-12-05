@@ -190,9 +190,73 @@ test_fits_a_narrow_terminal() {
   pass "a narrow terminal gets the whole year in fewer columns"
 }
 
+test_counts_a_boot_by_the_day_it_began() {
+  local home card
+  home=$(new_home boots)
+  : >"$home/pacman.log"
+  # A boot over New Year names a day of each year on its row; the boots after it
+  # still count by the day they began, not the day they ended.
+  cat >"$home/boots" <<'BOOTS'
+IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
+ -2 0a1b2c3d4e5f60718293a4b5c6d7e8f9 Wed 2025-12-31 22:00:00 +0330 Thu 2026-01-01 02:00:00 +0330
+ -1 1a1b2c3d4e5f60718293a4b5c6d7e8f9 Sat 2026-02-14 09:00:00 +0330 Sat 2026-02-14 18:00:00 +0330
+  0 2a1b2c3d4e5f60718293a4b5c6d7e8f9 Fri 2026-03-20 09:00:00 +0330 Sat 2026-03-21 01:00:00 +0330
+BOOTS
+
+  OMARCHY_TEST_BOOTS="$home/boots" draw "$home" 2026 >/dev/null
+  card="$home/card.svg"
+
+  grep -q 'font-size="150"[^>]*>2<' "$card" || fail "counts each boot on the day it began" "$(grep 'font-size="150"' "$card")"
+  grep -q 'font-size="72"[^>]*>1<' "$card" || fail "keeps boots on days apart out of one streak"
+  pass "a boot counts on the day it began, even after one over New Year"
+}
+
+test_counts_agent_days_the_record_no_longer_holds() {
+  local home card
+  home=$(new_home agent-days)
+  : >"$home/pacman.log"
+  # Cursor's record holds only the last week; the days every refresh saw are
+  # kept beside it.
+  mkdir -p "$home/.local/state/omarchy/agents/days"
+  printf '%s\n' 2026-03-01 2026-03-02 2026-03-03 2026-03-04 >"$home/.local/state/omarchy/agents/days/cursor"
+  printf '%s\n' '{"ready":true,"name":"Cursor","activeDates":["2026-03-04","2026-03-05"]}' \
+    >"$home/.local/state/omarchy/agents/usage/cursor.json"
+
+  draw "$home" 2026 >/dev/null
+  card="$home/card.svg"
+
+  [[ $(tile_value "$card" "days with agents") == 5 ]] || fail "counts the days refreshes kept as well as the record's" "$(tile_value "$card" "days with agents")"
+  grep -q '>mostly Cursor<' "$card" || fail "names the agent from its record"
+  pass "agent days count the whole year, not only the record's last week"
+}
+
+test_writes_counts_in_the_language_digits() {
+  local home card
+  home=$(new_home digits)
+  printf '[2026-01-05T09:00:00+0330] [ALPM] upgraded pkg%s (1 -> 2)\n' 1 2 3 >"$home/pacman.log"
+  echo fa >"$home/language"
+
+  OMARCHY_LANGUAGE_FILE="$home/language" draw "$home" 2026 >/dev/null
+  card="$home/card.svg"
+
+  grep -q 'font-size="150"[^>]*>۱<' "$card" || fail "writes the days in Persian digits" "$(grep 'font-size="150"' "$card")"
+  grep -q 'font-size="56"[^>]*>۳<' "$card" || fail "writes the counts in Persian digits" "$(grep 'font-size="56"' "$card")"
+  pass "counts are written in the language's own digits"
+}
+
+test_is_listed_with_the_command_groups() {
+  OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy" 2>/dev/null | grep -qE '^ +year +' ||
+    fail "lists year with the command groups"
+  pass "omarchy lists year with its command groups"
+}
+
 test_counts_only_the_year_asked_for
 test_heat_map_covers_every_day
 test_draws_a_card_from_an_empty_machine
 test_rejects_what_it_does_not_take
 test_draws_the_year_in_the_terminal
 test_fits_a_narrow_terminal
+test_counts_a_boot_by_the_day_it_began
+test_counts_agent_days_the_record_no_longer_holds
+test_writes_counts_in_the_language_digits
+test_is_listed_with_the_command_groups

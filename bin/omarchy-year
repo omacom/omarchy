@@ -48,18 +48,15 @@ fi
 # Asked for from a terminal on the desktop, the year opens in a floating window
 # of its own, the way an update does, sized to hold the whole of it, and the
 # terminal it was asked from is free again. --terminal draws it right here.
-if [[ $MODE == terminal && -z $FORCE_HERE && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] &&
-  omarchy-cmd-present omarchy-launch-or-focus-tui; then
-  omarchy-launch-or-focus-tui --app-id=org.omarchy.year \
-    env OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}" PATH="$PATH" "$(realpath -- "$0")" "$YEAR" --wait &&
-    exit 0
+if [[ $MODE == terminal && -z $FORCE_HERE && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  exec omarchy-launch-or-focus-tui --app-id=org.omarchy.year "$(realpath -- "$0")" "$YEAR" --wait
 fi
 
-OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
 PACMAN_LOG=${OMARCHY_YEAR_PACMAN_LOG:-/var/log/pacman.log}
 INSTALL_LOG=${OMARCHY_YEAR_INSTALL_LOG:-/var/log/omarchy-install.log}
 THEME_DIR=${OMARCHY_YEAR_THEME_DIR:-$HOME/.local/state/omarchy/current/theme}
 USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
+AGENT_DAYS_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/days"
 
 [[ -f ~/.config/user-dirs.dirs ]] && source ~/.config/user-dirs.dirs
 SCREENSHOT_DIR=${OMASNAP_SCREENSHOT_DIR:-${OMARCHY_SCREENSHOT_DIR:-${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots}}
@@ -98,26 +95,38 @@ capture_days "$SCREENSHOT_DIR" screenshot screenshot
 capture_days "$VIDEO_DIR" screenrecording recording
 capture_days "$VIDEO_DIR" timelapse recording
 
-# Boots the journal still holds, by the day each began.
-if omarchy-cmd-present journalctl; then
-  journalctl --list-boots --no-pager -q 2>/dev/null |
-    grep -oE "\b$YEAR-[0-9]{2}-[0-9]{2}\b" | awk 'NR % 2 == 1 { print $0, "boot" }' >>"$events"
-fi
+# Boots the journal still holds, by the day each began. A boot that runs past
+# midnight names two days on its row, and only the first is when it began.
+journalctl --list-boots --no-pager -q 2>/dev/null |
+  awk -v year="$YEAR" 'match($0, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) {
+    day = substr($0, RSTART, 10)
+    if (substr(day, 1, 4) == year) print day, "boot"
+  }' >>"$events"
 
-# Days an agent was used, as the agents panel counted them, and the agent used
-# on the most of them.
-top_agent=""
-if [[ -d $USAGE_DIR ]] && omarchy-cmd-present jq; then
-  agent_days="$work/agents"
-  for record in "$USAGE_DIR"/*.json; do
-    [[ -f $record ]] || continue
-    jq -r --arg year "$YEAR" 'select(.ready == true) | .name as $name |
-      (.activeDates // [])[] | select(startswith($year)) | "\(.) \($name)"' "$record" 2>/dev/null
-  done >"$agent_days"
-  top_agent=$(awk '{ $1 = ""; sub(/^ /, ""); count[$0]++ } END { for (name in count) print count[name] "\t" name }' "$agent_days" |
-    sort -rn | head -n 1 | cut -f 2)
-  awk '{ print $1, "agent" }' "$agent_days" | sort -u >>"$events"
-fi
+# Days an agent was used, and the agent used on the most of them. The agents
+# panel's record holds only the days its source still reports (a week, for
+# some), so the days every refresh saw are kept beside it, and the two together
+# tell the year.
+agent_days="$work/agents"
+: >"$agent_days"
+declare -A agent_ids=()
+for file in "$USAGE_DIR"/*.json "$AGENT_DAYS_DIR"/*; do
+  [[ -f $file ]] || continue
+  id=${file##*/}
+  agent_ids[${id%.json}]=1
+done
+for id in "${!agent_ids[@]}"; do
+  record="$USAGE_DIR/$id.json"
+  name=""
+  [[ -f $record ]] && name=$(jq -r '.name // empty' "$record" 2>/dev/null)
+  {
+    [[ -f $record ]] && jq -r 'select(.ready == true) | (.activeDates // [])[]' "$record" 2>/dev/null
+    [[ -f $AGENT_DAYS_DIR/$id ]] && cat "$AGENT_DAYS_DIR/$id"
+  } | awk -v year="$YEAR" -v name="${name:-$id}" 'substr($1, 1, 4) == year && !seen[$1]++ { print $1, name }'
+done >"$agent_days"
+top_agent=$(awk '{ $1 = ""; sub(/^ /, ""); count[$0]++ } END { for (name in count) print count[name] "\t" name }' "$agent_days" |
+  sort -rn | head -n 1 | cut -f 2)
+awk '{ print $1, "agent" }' "$agent_days" | sort -u >>"$events"
 
 count() { awk -v kind="$1" '$2 == kind' "$events" | wc -l; }
 count_days() { awk -v kind="$1" '$2 == kind { print $1 }' "$events" | sort -u | wc -l; }
@@ -215,9 +224,8 @@ esc() {
   text=${text//>/&gt;}
   printf '%s' "$text"
 }
-# Grouped the way the language writes thousands, or not at all when its locale
-# isn't generated.
-number() { (LC_NUMERIC=${LC_TIME_FORMAT:-C} printf "%'d" "$1") 2>/dev/null || printf '%d' "$1"; }
+# In the language's own digits.
+number() { omarchy-i18n --number "$1"; }
 
 since_text=""
 if [[ -n $since ]]; then
@@ -679,7 +687,7 @@ fi
 
 # The clipboard is served by wl-copy, which has to outlive the window the card
 # was asked for from.
-omarchy-cmd-present wl-copy && setsid -f wl-copy --type image/png <"$OUTPUT" >/dev/null 2>&1
+setsid -f wl-copy --type image/png <"$OUTPUT" >/dev/null 2>&1
 omarchy-notification-send "$(omarchy-i18n year.ready "$YEAR")" "$(omarchy-i18n year.readyBody)" \
   -t 10000 --image "$OUTPUT" \
   --action "$(omarchy-i18n year.open)" omaview open --with "$OUTPUT"
