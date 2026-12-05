@@ -17,6 +17,19 @@ rm "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
 for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
 done
+cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo "${TEST_BOOT_BACKEND:-none}"
+SH
+cat >"$SUDO_TEST_ROOT/bin/omarchy-boot-rebuild" <<'SH'
+#!/bin/bash
+exit "${TEST_RECOVERY_STATUS:-0}"
+SH
+cat >"$SUDO_TEST_ROOT/bin/findmnt" <<'SH'
+#!/bin/bash
+echo "${TEST_ROOT_FSTYPE:-btrfs}"
+SH
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-boot-backend" "$SUDO_TEST_ROOT/bin/omarchy-boot-rebuild" "$SUDO_TEST_ROOT/bin/findmnt"
 export OMARCHY_UPDATE_LOGGED=1
 
 tmp=$boundary_tmp/boot
@@ -61,7 +74,7 @@ reboot_offered() {
   grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"
 }
 
-# x86 and plain aarch64: the boot check is a no-op, even with a
+# x86 without Limine and plain aarch64: the boot check is a no-op, even with a
 # failing boot-package entrypoint on disk, and nothing asks for root.
 for platform in x86 aarch64; do
   run_update "$platform" "$tmp/failing"
@@ -71,7 +84,20 @@ for platform in x86 aarch64; do
   [[ ! -s $tmp/err ]] || fail "$platform: the boot check prints nothing" "$(cat "$tmp/err")"
   reboot_offered || fail "$platform: the reboot is offered" "$(cat "$SUDO_TEST_LOG")"
 done
-pass "x86 and plain aarch64 updates are unchanged: no boot check runs, nothing asks for root and the reboot is offered"
+pass "x86 without Limine and plain aarch64 need no boot check and offer the reboot"
+
+TEST_BOOT_BACKEND=limine TEST_RECOVERY_STATUS=1 run_update x86 "$tmp/failing"
+(( status == 1 )) && ! reboot_offered || fail "failed Limine recovery blocks the reboot" "$(cat "$tmp/err")"
+recovery=$(at 'sudo omarchy-boot-rebuild --recover-limine') aur=$(at 'step:omarchy-update-aur-pkgs')
+[[ -n $recovery && -n $aur ]] && (( aur < recovery )) ||
+  fail "Limine recovery follows the package steps" "$(cat "$SUDO_TEST_LOG")"
+pass "x86 Limine recovery runs after packages and must succeed before the reboot offer"
+
+TEST_BOOT_BACKEND=limine TEST_ROOT_FSTYPE=overlay run_update x86 "$tmp/failing"
+(( status == 1 )) && ! grep -q 'step:omarchy-update-\(keyring\|system-pkgs\)' "$SUDO_TEST_LOG" && ! reboot_offered ||
+  fail "an x86 Limine snapshot update stops before package steps or reboot" "$(cat "$SUDO_TEST_LOG")"
+grep -q 'Cannot update from a Limine snapshot' "$tmp/err" || fail "the snapshot guard explains how to proceed" "$(cat "$tmp/err")"
+pass "x86 Limine snapshot updates stop before touching packages and the shared ESP"
 
 # Apple: verify runs once the last package step, AUR, is done, under the
 # update's one authorization, before the reboot offer.
