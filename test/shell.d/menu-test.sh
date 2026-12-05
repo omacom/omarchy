@@ -556,3 +556,24 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Disabled rows past the last selectable one (or before the first) never take
+# the cursor, so moving it has to scroll them in whole.
+run_node_test <<'JS'
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+
+// Install: fourteen 42px rows 8px apart in a 470px list, the last one
+// (Preinstalls) disabled until the preinstalls are removed.
+assertEqual(menu.rowsPast(14, 12, 1, index => index !== 13), 'disabled', 'rowsPast sees only disabled rows past the cursor, without wrapping')
+
+const install = { originY: 0, contentHeight: 14 * 50 - 8, height: 470, rowHeight: 42, reach: 30 }
+const scroll = (row, contentY, after, before) =>
+  menu.cursorScrollY(Object.assign({}, install, { rowY: row * 50, contentY, after, before }))
+
+// Each row starts where stepping onto it parks it: flush with the edge it
+// came in from.
+assertEqual(scroll(12, 12 * 50 + 42 - 470, 'disabled', 'selectable'), install.contentHeight - install.height, 'the last selectable row scrolls a disabled last row in whole')
+assertEqual(scroll(1, 50, 'selectable', 'disabled'), 0, 'the first selectable row scrolls a disabled first row in whole')
+assertEqual(scroll(1, 0, 'disabled', 'selectable'), 50 - install.reach, 'a disabled tail taller than the list scrolls only as far as the cursor row stays in view')
+assertEqual(scroll(12, 12 * 50 + 42 - 470, 'disabled', 'disabled'), install.contentHeight - install.height, 'a sole selectable row reveals the trailing end when only that end fits')
+JS
