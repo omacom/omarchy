@@ -1,41 +1,40 @@
 echo "Namespace the webapp shortcut icons"
 
-# The webapp shortcut icons are packaged under omarchy-* names now. Their bare
-# names sat in /usr/share/icons/hicolor next to the real apps' icons, so a
-# package for the real app owns the same file: bilibili-bin owns bilibili.png,
-# and one file two packages own stops the whole upgrade. The agent, Browser and
-# Terminal launchers already carried omarchy- names; these move under the same
-# rule, and the icon-set templates that key off the Icon= name move with them.
-#
-# An existing install's launcher copies still name the old icons, so point the
-# launchers Omarchy ships at the new names. Only those launchers are touched: a
-# web app the user created keeps the icon it named.
+# Pacman now installs the bundled icons as omarchy-*. Existing copies of the
+# shipped launchers still name the old icons, as can a user-created web app.
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 
-apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+while IFS='|' read -r launcher old_id old_exec; do
+  installed="$data_home/applications/$launcher"
+  [[ -f $installed && ! -L $installed ]] || continue
+  exec_line=$(grep -m1 '^Exec=' "$installed") || continue
+  [[ $exec_line == "Exec=$old_exec" ]] || continue
+  grep -Fxq "Icon=$old_id" "$installed" || continue
 
-while IFS='|' read -r launcher old_id new_id; do
-  installed="$apps_dir/$launcher"
-  [[ -f $installed ]] || continue
-  grep -q "^Icon=$old_id\$" "$installed" || continue
-  sed -i "s/^Icon=$old_id\$/Icon=$new_id/" "$installed"
+  # The web app installer saves custom images here under the app's icon name.
+  for icon in "$HOME/.local/share/icons/hicolor/256x256/apps/$old_id".* "$data_home/icons/hicolor/256x256/apps/$old_id".*; do
+    [[ -f $icon ]] && continue 2
+  done
+
+  sed -i "s/^Icon=$old_id\$/Icon=omarchy-$old_id/" "$installed"
 done <<'MAP'
-Amap.desktop|amap|omarchy-amap
-Basecamp.desktop|basecamp|omarchy-basecamp
-battlenet.desktop|battle-net|omarchy-battle-net
-Bilibili.desktop|bilibili|omarchy-bilibili
-ChatGPT.desktop|chatgpt|omarchy-chatgpt
-Docker.desktop|docker|omarchy-docker
-Google Contacts.desktop|google-contacts|omarchy-google-contacts
-Google Maps.desktop|google-maps|omarchy-google-maps
-Google Messages.desktop|google-messages|omarchy-google-messages
-Google Photos.desktop|google-photos|omarchy-google-photos
-HEY.desktop|hey|omarchy-hey
-Netflix.desktop|netflix|omarchy-netflix
-Weibo.desktop|weibo|omarchy-weibo
-WhatsApp.desktop|whatsapp|omarchy-whatsapp
-X.desktop|x|omarchy-x
-YouTube.desktop|youtube|omarchy-youtube
-Zoom.desktop|zoom|omarchy-zoom
+Amap.desktop|amap|omarchy-launch-webapp https://www.amap.com/
+Basecamp.desktop|basecamp|omarchy-launch-webapp https://launchpad.37signals.com
+battlenet.desktop|battle-net|omarchy-launch-battlenet
+Bilibili.desktop|bilibili|omarchy-launch-webapp https://www.bilibili.com/
+ChatGPT.desktop|chatgpt|omarchy-launch-webapp https://chatgpt.com
+Docker.desktop|docker|xdg-terminal-exec --app-id=TUI.tile -e omarchy-launch-docker-tui
+Google Contacts.desktop|google-contacts|omarchy-launch-webapp https://contacts.google.com/
+Google Maps.desktop|google-maps|omarchy-launch-webapp https://maps.google.com
+Google Messages.desktop|google-messages|omarchy-launch-webapp https://messages.google.com/web/conversations
+Google Photos.desktop|google-photos|omarchy-launch-webapp https://photos.google.com/
+HEY.desktop|hey|omarchy-webapp-handler-hey %u
+Netflix.desktop|netflix|omarchy-launch-webapp https://www.netflix.com/
+Weibo.desktop|weibo|omarchy-launch-webapp https://weibo.com/
+WhatsApp.desktop|whatsapp|omarchy-launch-webapp https://web.whatsapp.com/
+X.desktop|x|omarchy-launch-webapp https://x.com/
+YouTube.desktop|youtube|omarchy-launch-webapp https://youtube.com/
+Zoom.desktop|zoom|omarchy-webapp-handler-zoom %u
 MAP
 
 # Drawing the icon set puts the renamed icons where the launchers look for them
