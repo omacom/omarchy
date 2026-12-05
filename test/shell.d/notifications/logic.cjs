@@ -113,6 +113,9 @@ for (let i = 0; i < 1000; i++) {
   // An unnamed sender's toasts each stand alone rather than stacking.
   for (const app of ['omarchy-action', 'notify-send'])
     assert.notEqual(Store.restored({ key: 'a', app }).groupKey, Store.restored({ key: 'b', app }).groupKey, app)
+  // A name outside ASCII is still a name: two such apps are two decks, not one.
+  assert.notEqual(Store.restored({ key: 'a', app: '微信' }).groupKey, Store.restored({ key: 'b', app: 'メール' }).groupKey)
+  assert.equal(Store.restored({ key: 'a', app: 'Proton Mail' }).groupKey, 'app:proton-mail')
 }
 
 { // `-i name` is an icon name, not a picture; only the strict charset is kept.
