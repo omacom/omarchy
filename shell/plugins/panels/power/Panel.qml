@@ -330,6 +330,7 @@ Panel {
         return
       }
 
+      cursorActive = false
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
@@ -337,7 +338,6 @@ Panel {
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
       focusRow = "profile"
-      cursorActive = false
     }
   }
 
@@ -475,6 +475,7 @@ Panel {
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+    scrollOverflow: true
 
     content: PanelKeyCatcher {
       id: keyCatcher
@@ -874,6 +875,7 @@ Panel {
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
+                onHasCursorChanged: if (hasCursor) Qt.callLater(panel.ensureItemVisible, limitSwitch)
                 foreground: root.bar.foreground
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -931,6 +933,7 @@ Panel {
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                   cursorPad: Style.space(3)
                   hasCursor: root.cursorActive && root.focusRow === "topup"
+                  onHasCursorChanged: if (hasCursor) Qt.callLater(panel.ensureItemVisible, topUpSwitch)
                   foreground: root.bar.foreground
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
@@ -1005,6 +1008,7 @@ Panel {
                 bordered: true
                 active: root.activeProfile === modelData
                 hasCursor: root.cursorActive && root.focusRow === "profile" && root.profileIndex === index
+                onHasCursorChanged: if (hasCursor) Qt.callLater(panel.ensureItemVisible, this)
                 onClicked: root.setProfile(modelData)
                 onHovered: function(h) {
                   if (h) {
