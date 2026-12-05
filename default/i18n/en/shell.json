@@ -444,6 +444,7 @@
   "monitor.rotateNormal": "Normal",
   "monitor.scale": "SCALE",
   "monitor.textSize": "TEXT SIZE",
+  "monitor.unavailable": "Display information unavailable",
   "mv7plus.compressorDesc": "Evens out the gap between quiet and loud speech",
   "mv7plus.compressorHeavy": "Heavy",
   "mv7plus.compressorLabel": "Compressor",
