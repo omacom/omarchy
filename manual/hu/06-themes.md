@@ -1,12 +1,12 @@
 # Témák
 
-Az Omarchy huszonkét gyönyörű témával érkezik. Közülük az Omarchy menü (`Super + Space`) _Megjelenés > Téma_ pontjában választhatsz, vagy közvetlenül a témaválasztóhoz ugorhatsz a `Super + Ctrl + T` billentyűkombinációval.
+Az Omarchy huszonhárom gyönyörű témával érkezik. Választhatsz közülük az Omarchy Menu _Appearance > Theme_ pontjában (`Super + Space`), vagy közvetlenül a témaválasztóhoz ugorhatsz a `Super + Ctrl + T` billentyűkombinációval.
 
-Minden téma formázza az asztalt, a terminált, a neovimt, a tevékenységképernyőt (btop), a Chromiumot és a teljes Omarchy felületet: a felső sávot, a menüt, az értesítéseket, az OSD-t és a zárolási képernyőt. (Az Obsidian esetében manuálisan kell kiválasztanod az Omarchy témát az alkalmazáson belül a _Megjelenés > Témák_ alatt).
+Mindegyik téma meghatározza az asztal, a terminál, a neovim, a tevékenységképernyő (btop), a böngésződ (Chrome, Chromium, Edge vagy Brave) és a teljes Omarchy felület stílusát: a felső sávét, a menüét, az értesítésekét, az OSD-ét és a zárolási képernyőét. (Az Obsidianban kézzel kell kiválasztanod az Omarchy témát az alkalmazáson belül az _Appearance > Themes_ pontban).
 
-A témákhoz háttérképek készlete tartozik, amelyek közül a `Super + Ctrl + W` billentyűkombinációval választhatsz.
+A témákhoz tartozik egy sor háttérkép, amelyek közül a `Super + Ctrl + W` billentyűkombinációval választhatsz.
 
-Még több témát találsz [a további témák oldalán](https://omarchy.org/themes/), vagy akár [saját témát is készíthetsz](43-making-your-own-theme.md).
+Még több témát találsz [az extra témák oldalán](https://omarchy.org/themes/), vagy akár [elkészítheted a saját témádat is](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Feloldóképernyők
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-A témák egyéni feloldási dizájnnal is rendelkezhetnek, amelyet a rendszerindításkori visszafejtési folyamat használ. Ezek közül a _Megjelenés > Feloldás_ alatt választhatsz egyet. Így néznek ki:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Alkalmazásikonok
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Az alkalmazásindítóban és a dockban lévő ikonok a témád színeivel jelennek meg, így vele együtt változnak. Egy ikonkészletből származnak, amelyet a témától külön választhatsz ki az _Appearance > Icons_ alatt, az egyes készletek előnézetei alapján, ugyanúgy, ahogy témát választasz:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ az alapértelmezett: minden, ami telepítve érkezik, egy stílusban megrajzolva. A logójukról ismert alkalmazások, mint a Chrome, a HEY vagy a YouTube, megtartják az alakjukat, és felveszik a téma színeit.
+- _Arcade_ ugyanazokat az alkalmazásokat 8 bites pixel artként rajzolja meg, ahogy egy régi játékkonzol tenné.
+- _Original_ minden alkalmazást azzal az ikonnal mutat, amelyet a készítője adott neki.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Telepíthetsz egy más által készített ikonkészletet az _Install > Style > Icons_ ponttal (vagy az `omarchy icons install <git url>` paranccsal), és az _Remove > Icons_ alatt távolíthatod el újra. Az _Update > Extra Icons_ letölti a telepített készleteid legújabb verzióját.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Saját készítéséhez tedd az ikonjaidat a `~/.config/omarchy/icons/<name>/` mappába, alkalmazásonként egy fájlt, az alkalmazás `.desktop` fájljának `Icon=` sora után elnevezve. A `.svg` végződésű fájl úgy jelenik meg, ahogy van. A `.svg.tpl` végződésű fájl a téma színeivel jelenik meg: írj `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` vagy `{{ icon_orange }}` értéket oda, ahová szín kerül. Az alapértelmezett készlet a `/usr/share/omarchy/icons/papercraft/` mappában jó kiindulópont. Adj hozzá egy `preview.png` fájlt, hogy a készleted megjelenjen a választóban; e nélkül az Omarchy az ikonjaidból rajzol előnézetet. Az alapértelmezett készlet egyetlen ikonjának módosításához tedd a saját verziódat a `~/.config/omarchy/icons/papercraft/` mappába.
 
- ![jade-horse](../themes/jade-horse/preview-unlock.png)
-_Jade Horse_
+### Indítás és bejelentkezés
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
-
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+A képernyő, amely a számítógép indulásakor a meghajtód jelszavát kéri, és a bejelentkezési képernyő is követi a témát. Minden témaváltáskor átveszik annak háttér-, szöveg-, hangsúly- és piros színeit, így nincs külön feloldási dizájn, amelyet ki kellene választanod. Apple Silicon Maceken a meghajtó jelszavát kérő képernyő a témától függetlenül megtartja az Omarchy alapértelmezett megjelenését.

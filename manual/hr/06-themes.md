@@ -1,10 +1,10 @@
 # Teme
 
-Omarchy dolazi s dvadeset dvije prekrasne teme. Među njima možete birati putem _Izgled > Tema_ u izborniku Omarchy Menu (`Super + Space`) ili izravno otvoriti birač tema pomoću `Super + Ctrl + T`.
+Omarchy dolazi s dvadeset tri prekrasne teme. Možete birati između njih putem _Izgled > Tema_ u Omarchy izborniku (`Super + Space`) ili izravno skočiti na birač tema pomoću `Super + Ctrl + T`.
 
-Svaka tema oblikuje radnu površinu, terminal, neovim, zaslon aktivnosti (btop), Chromium i cijelu ljusku Omarchy: gornju traku, izbornik, obavijesti, OSD i zaslon za zaključavanje. (Za Obsidian morate ručno odabrati temu Omarchy putem _Izgled > Teme_ unutar aplikacije).
+Svaka tema stilizira radnu površinu, terminal, neovim, zaslon aktivnosti (btop), vaš preglednik (Chrome, Chromium, Edge ili Brave) i cijelu Omarchy ljusku: gornju traku, izbornik, obavijesti, OSD i zaključani zaslon. (Za Obsidian morate ručno odabrati Omarchy temu putem _Izgled > Teme_ unutar aplikacije).
 
-Teme imaju skup pozadinskih slika među kojima možete birati pomoću `Super + Ctrl + W`.
+Teme imaju skup pozadinskih slika između kojih možete birati pomoću `Super + Ctrl + W`.
 
 Još više tema možete pronaći na [stranici s dodatnim temama](https://omarchy.org/themes/) ili čak [izraditi vlastitu temu](43-making-your-own-theme.md).
 
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Otključavanja
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Teme mogu imati i prilagođeni dizajn otključavanja, koji se koristi za dešifriranje pri pokretanju. Jedan od njih možete odabrati pod _Izgled > Otključavanje_. Izgledaju ovako:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Ikone aplikacija
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Ikone u pokretaču aplikacija i na docku nacrtane su u bojama vaše teme, pa se mijenjaju zajedno s njom. Dolaze iz skupa ikona, koji birate odvojeno od teme pod _Izgled > Ikone_, iz pregleda svakog skupa, na isti način na koji birate temu:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ je zadani: sve što dolazi instalirano, nacrtano u jednom stilu. Aplikacije poznate po svom logotipu, poput Chrome, HEY ili YouTube, zadržavaju svoj oblik i preuzimaju boje teme.
+- _Arcade_ iste aplikacije crta kao 8-bitnu pixel art grafiku, kao što bi to učinila stara igraća konzola.
+- _Original_ svaku aplikaciju prikazuje s ikonom koju joj je dao njezin tvorac.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Skup ikona koji je izradio netko drugi možete instalirati putem _Instaliraj > Stil > Ikone_ (ili `omarchy icons install <git url>`), a ponovno ga ukloniti pod _Ukloni > Ikone_. _Ažuriraj > Dodatne ikone_ dohvaća najnoviju verziju skupova koje ste instalirali.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Da biste izradili vlastiti, stavite svoje ikone u `~/.config/omarchy/icons/<name>/`, jednu datoteku po aplikaciji, nazvanu prema retku `Icon=` u `.desktop` datoteci aplikacije. Datoteka koja završava na `.svg` prikazuje se kakva jest. Datoteka koja završava na `.svg.tpl` crta se u bojama teme: napišite `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` ili `{{ icon_orange }}` ondje gdje ide boja. Zadani skup u `/usr/share/omarchy/icons/papercraft/` dobro je mjesto od kojeg možete krenuti. Dodajte `preview.png` da biste svoj skup prikazali u biraču; bez njega, Omarchy crta pregled iz vaših ikona. Da biste promijenili jednu ikonu zadanog skupa, stavite svoju verziju u `~/.config/omarchy/icons/papercraft/`.
 
- ![jade-horse](../themes/jade-horse/preview-unlock.png)
-_Jade Horse_
+### Pokretanje i prijava
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
-
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Zaslon koji od vas traži lozinku diska kada se računalo pokrene, kao i zaslon za prijavu, također prate temu. Svaki put kada promijenite temu, preuzimaju njezinu pozadinu, tekst, naglasnu i crvenu boju, pa ne postoji zaseban dizajn otključavanja koji biste trebali birati. Na Apple Silicon Mac računalima zaslon za lozinku diska zadržava zadani Omarchy izgled bez obzira na temu.

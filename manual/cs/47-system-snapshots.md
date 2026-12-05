@@ -1,27 +1,37 @@
-# Snímky systému
+# Systémové snapshoty
 
-Snímky vytváříme automaticky při každé aktualizaci Omarchy, ale pokud si chcete vytvořit vlastní, můžete použít `omarchy-snapshot create`.
+Snapshoty vytváříme automaticky při každé aktualizaci Omarchy, ale pokud si chcete vytvořit vlastní, můžete použít `omarchy-snapshot create`.
 
-Chcete-li snímek nabootovat a obnovit z něj systém, vyberete ho v zavaděči Limine. (Pokud se vám teď počítač spouští rovnou na obrazovku pro dešifrování Omarchy, budete muset nejdřív v BIOSu zvolit Limine jako možnost spuštění).
+Způsob, jak snapshot nabootovat a obnovit, závisí na zavaděči, se kterým se váš počítač spouští. Nové instalace s UEFI používají systemd-boot; starší instalace, počítače s BIOSem a Macy s Intelem používají Limine. `omarchy-boot-backend` vám řekne, který máte vy. Starší instalace přejde na systemd-boot, když spustíte _Setup > Security > Secure Boot_ (viz [Secure Boot](48-security.md#secure-boot)). Tento přechod nelze vrátit zpět a smaže snapshoty pořízené před ním, takže se nejprve ujistěte, že žádný z nich nepotřebujete.
 
-Na této obrazovce si podle data a verze vyberte snímek, do kterého chcete nabootovat. Verzi Omarchy v době pořízení snímku vidíte v levém dolním rohu.
+## Se systemd-boot
+
+V nabídce Omarchy vyberte _System > Snapshots_ a zvolte snapshot, do kterého chcete nabootovat. Počítač se do něj jednou restartuje. Nebo při spouštění počítače podržte Space, abyste viděli spouštěcí nabídku, kde je každý snapshot uveden od nejnovějšího s jeho verzí Omarchy a datem.
+
+Snapshot se spouští s dočasnou vrstvou navrchu, takže ho můžete používat jako obvykle, ale vše, co změníte, při příštím restartu zmizí. Chcete-li si ho ponechat, udělejte z něj svůj systém: klikněte na oznámení, které se zobrazí, když se přihlásíte, vyberte _System > Snapshots > Restore This Snapshot_, nebo spusťte `omarchy-snapshot restore`. Obnovení proběhne během restartu počítače. Systém v podobě, v jaké byl předtím, zůstává ve spouštěcí nabídce jako _Before restore_ a `omarchy-snapshot restore backup` ho vrátí zpět.
+
+Z terminálu:
+
+- `omarchy-snapshot list` vypíše snapshoty, do kterých můžete nabootovat;
+- `omarchy-snapshot boot 12` se jednou restartuje do snapshotu 12;
+- `omarchy-snapshot restore 12` udělá ze snapshotu 12 při příštím restartu systém a `omarchy-snapshot restore --cancel` vaše rozhodnutí před tímto restartem zruší.
+
+## S Limine
+
+Snapshot nabootujete a obnovíte tak, že ho vyberete ze zavaděče Limine. Spouštěcí nabídka zůstává ve výchozím nastavení skrytá, takže ji zobrazíte stisknutím libovolné klávesy hned, jak se Limine spustí.
+
+Na této obrazovce si podle data a verze vyberte snapshot, do kterého chcete nabootovat. Verzi Omarchy v době pořízení snapshotu vidíte v levém dolním rohu.
 
  ![snapshots-bootloader](images/snapshots-bootloader.webp)
 
-Jakmile se dostanete dovnitř, vyskočí na vás oznámení, že jste v bootovatelném snímku, a když na něj kliknete, spustí se proces obnovy. Případně můžete použít `omarchy-snapshot restore`.
+Když se do něj dostanete, vyskočí oznámení, které vás upozorní, že jste v bootovatelném snapshotu, a pokud na něj kliknete, spustí proces obnovení. Případně můžete použít `omarchy-snapshot restore`.
 
  ![snapshots-restore](images/snapshots-restore.webp)
 
-Tím se obnoví váš kořenový souborový systém, ale ne váš `/home`. Hodí se to tedy na vrácení pokažené aktualizace systému, ale ne na obnovu ztracených osobních souborů.
+## Co obnova pokrývá
 
-To také znamená, že váš adresář `~/.config` zůstane tak, jak je. Takže pokud se vracíte ke starší verzi knihovny nebo aplikace, která ukládá konfigurační soubory v novém formátu, budete si to muset vyřešit ručně.
+Obnova vrátí zpět váš kořenový souborový systém, ale ne váš `/home`. Hodí se tedy k vrácení rozbité aktualizace systému, ale ne k obnově ztracených osobních souborů.
 
-Totéž platí pro vlastní záznam Omarchy o tom, které migrace už proběhly: žije ve vašem domovském adresáři, takže obnovu přežije. Migrace, které proběhly po pořízení snímku, zůstanou označené jako hotové, i když změny, které provedly v kořenovém souborovém systému, byly vráceny zpět, a příští `omarchy update` je znovu nespustí. Takže pokud po obnově znovu aktualizujete a něco, co měla nastavit dřívější aktualizace, pořád chybí, je to nejspíš ten důvod.
+To také znamená, že váš adresář `~/.config` zůstává tak, jak je. Pokud se tedy vracíte ke starší verzi knihovny nebo aplikace, která ukládá konfigurační soubory v novém formátu, budete to muset vyřešit ručně.
 
-_Poznámka: Tato funkce je k dispozici pouze na instalacích používajících zavaděč Limine, který je výchozí od Omarchy 2.0. Není k dispozici, pokud používáte GRUB nebo systemd-boot._
-
-### Přeskočení bootovací nabídky
-
-Pokud se bootovací nabídky nikdy nedotknete a chcete, aby počítač šel rovnou na obrazovku pro dešifrování, spusťte v nabídce Omarchy _Nastavení > Přímé spuštění_. Tím se přidá položka EFI mířící přímo na Omarchy, takže ji firmware nabootuje, aniž by se zastavoval v Limine.
-
-Kompromis je ten zmíněný na začátku: se zapnutým přímým spuštěním znamená dostat se ke snímku nejdřív vybrat Limine z bootovací nabídky BIOSu. Položku odstraníte a k bootování přes Limine se vrátíte opětovným spuštěním _Nastavení > Přímé spuštění_. Některý firmware vlastní položky EFI zrovna nemiluje, takže se nastavení odmítne spustit na firmwaru American Megatrends a Apple.
+Totéž platí pro vlastní záznam Omarchy o tom, které migrace už proběhly: nachází se ve vašem domovském adresáři, takže obnovu přežije. Migrace, které proběhly po pořízení snapshotu, zůstanou označené jako dokončené, i když změny, které provedly v kořenovém souborovém systému, byly vráceny zpět, a příští `omarchy update` je znovu nespustí. Pokud tedy po obnově znovu aktualizujete a něco, co dřívější aktualizace nastavila, stále chybí, je to pravděpodobný důvod.

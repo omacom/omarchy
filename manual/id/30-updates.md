@@ -1,41 +1,43 @@
 # Pembaruan
 
-Omarchy dan paket-paket Anda selalu diperbarui melalui _Pembaruan > Omarchy_ di menu Omarchy (`Super + Space`).
+Omarchy dan paket-paket Anda tetap diperbarui melalui _Pembaruan > Omarchy_ di menu Omarchy (`Super + Space`).
 
-Omarchy sendiri terpasang sebagai paket pacman biasa dari [Repositori Paket Omarchy](https://github.com/omacom-io/omarchy-pkgs), jadi pembaruan akan memasang [rilis Omarchy terbaru](https://github.com/omacom/omarchy/releases), menjalankan migrasi apa pun yang tertunda agar sistem Anda selaras dengan versi terbaru, dan memperbarui semua paket sistem dari [Omarchy Arch Mirror](https://github.com/omacom-io/omarchy-mirror) dan [AUR](https://aur.archlinux.org/) (jika Anda telah memasang paket AUR apa pun).
+Omarchy itu sendiri terpasang sebagai paket pacman biasa dari [Omarchy Package Repository](https://github.com/omacom-io/omarchy-pkgs), jadi pembaruan akan memasang [rilis Omarchy terbaru](https://github.com/omacom/omarchy/releases), menjalankan migrasi yang tertunda untuk menyelaraskan sistem Anda dengan versi terbaru, dan memperbarui semua paket sistem dari [Omarchy Arch Mirror](https://github.com/omacom-io/omarchy-mirror) dan [AUR](https://aur.archlinux.org/) (jika Anda telah memasang paket AUR apa pun).
 
-Saat rilis baru tersedia, ikon panah melingkar akan muncul di sebelah kanan jam Anda. Klik ikon tersebut dan proses pembaruan akan dimulai.
+Ketika rilis baru dibuat, ikon panah melingkar akan muncul di sebelah kanan jam Anda. Klik ikon tersebut dan proses pembaruan akan dimulai.
 
 ![update-available](images/update-available.webp)
 
-### Empat kanal
+### Empat saluran
 
-Omarchy diperbarui melalui empat kanal: stable, RC, edge, dan dev. Instalasi baru dimulai di kanal stable, yang mengikuti [rilis resmi](https://github.com/omacom/omarchy/releases/), serta [mirror Arch Omarchy stable](https://github.com/omacom-io/omarchy-mirror) yang tertinggal satu bulan dari versi terbaru, agar kami dapat menemukan ketidakcocokan baru apa pun yang memerlukan perubahan konfigurasi sebelum hal itu menimbulkan masalah bagi pengguna.
+Omarchy diperbarui melalui empat saluran: stable, RC, edge, dan dev. Instalasi baru dimulai di saluran stable (edge di Apple Silicon, tempat Anda dapat memilih stable di _Pembaruan > Saluran_), yang mengikuti [rilis resmi](https://github.com/omacom/omarchy/releases/), serta [mirror Arch Omarchy stable](https://github.com/omacom-io/omarchy-mirror) yang berjalan satu bulan di belakang versi terbaru, sehingga kami dapat menangkap ketidakcocokan baru yang memerlukan perubahan konfigurasi sebelum hal itu menyebabkan masalah bagi pengguna.
 
-Namun jika Anda ingin membantu menemukan potensi masalah tersebut, Anda dapat menggunakan kanal edge. Kanal itu akan membuat paket Omarchy Anda mengikuti build pengembangan terbaru, dan memungkinkan Anda memperbarui ke paket Arch terbaru segera setelah tersedia. Anda hanya boleh melakukan ini jika Anda berpengalaman dengan Linux, dan tahu cara memulihkan sistem yang bermasalah.
+Namun jika Anda ingin membantu menemukan potensi masalah tersebut, Anda dapat menggunakan saluran edge. Saluran itu akan membuat paket Omarchy Anda mengikuti build pengembangan terbaru, dan memungkinkan Anda memperbarui ke paket Arch terbaru segera setelah tersedia. Anda hanya boleh melakukan ini jika Anda berpengalaman dengan Linux, dan tahu cara memulihkan sistem yang bermasalah.
 
-Sebelum setiap rilis besar baru, kami akan melakukan validasi akhir menggunakan kanal RC. Jika Anda tertarik membantu penyempurnaan akhir, bergabunglah di #omarchy-release-candidates di Discord.
+Sebelum rilis besar baru apa pun, kami akan melakukan validasi akhir menggunakan saluran RC. Jika Anda tertarik membantu penyempurnaan akhir, datanglah berkumpul di #omarchy-release-candidates di Discord.
 
-Terakhir, ada kanal dev, yang menghubungkan Omarchy langsung ke checkout git kode sumber di `~/omarchy`, digabungkan dengan paket edge. Anda hanya boleh menggunakan kanal ini jika Anda adalah pengguna Linux berpengalaman, bekerja langsung pada Omarchy, dan bersedia menerima kerusakan.
+Terakhir, ada saluran dev, yang menghubungkan Omarchy langsung ke checkout git dari kode sumber di `~/omarchy`, digabungkan dengan paket edge. Anda hanya boleh menggunakan saluran ini jika Anda pengguna Linux berpengalaman, bekerja langsung pada Omarchy, dan bersedia menoleransi kerusakan.
 
-Anda dapat beralih antar kanal menggunakan _Pembaruan > Kanal_ dari menu Omarchy (atau `omarchy-channel-set` di terminal).
+Anda dapat berpindah antar saluran menggunakan _Pembaruan > Saluran_ dari menu Omarchy (atau `omarchy channel set <stable|rc|edge|dev>` di terminal, dengan `omarchy channel current` untuk melihat posisi Anda saat ini).
 
-### Beralih kernel
+### Berpindah kernel
 
-Omarchy mem-boot kernel `linux-omarchy` miliknya sendiri, tetapi Anda dapat tetap memasang kernel lain di sampingnya, seperti kernel Arch bawaan `linux` atau build eksperimental yang sedang Anda uji. Saat ada lebih dari satu kernel, _Pembaruan > Kernel_ di menu Omarchy akan mencantumkannya dengan tanda centang di samping kernel yang di-boot secara default. Pilih kernel lain, masukkan kata sandi Anda sekali, dan kernel itu akan di-boot setelah restart berikutnya. Kernel lain tetap ada di menu boot, jadi Anda masih dapat memilihnya secara manual jika default baru menimbulkan masalah. Di terminal, gunakan `omarchy-kernel` untuk melihat default saat ini, `omarchy-kernel list` untuk melihat yang terpasang, dan `omarchy-kernel set <kernel>` untuk beralih.
+Omarchy mem-boot kernel `linux-omarchy` miliknya sendiri, tetapi Anda dapat mempertahankan kernel lain terpasang di sampingnya, seperti kernel Arch bawaan `linux` atau build eksperimental yang sedang Anda uji. Ketika ada lebih dari satu, _Pembaruan > Kernel_ di menu Omarchy mencantumkannya dengan tanda centang di samping kernel yang mem-boot secara default. Pilih yang lain, masukkan kata sandi Anda sekali, dan kernel itu akan mem-boot setelah restart berikutnya. Kernel lain tetap berada di menu boot, jadi Anda masih dapat memilih salah satu secara manual jika default baru memberi Anda masalah. Di terminal, gunakan `omarchy kernel` untuk melihat default saat ini, `omarchy kernel list` untuk melihat yang terpasang, dan `omarchy kernel set <kernel>` untuk berpindah.
 
 ### Pembaruan firmware
 
-Paket Anda bukan satu-satunya hal yang bisa menjadi usang. Banyak laptop dan periferal menyediakan firmware BIOS, SSD, dan dock melalui Linux Vendor Firmware Service, dan _Pembaruan > Firmware_ di menu Omarchy akan mengambil dan memasang apa pun yang menunggu untuk perangkat keras Anda. Fitur ini akan memasang `fwupd` saat pertama kali Anda menjalankannya. Banyak firmware hanya dapat ditulis saat reboot, jadi jangan terkejut jika Anda diminta untuk melakukannya.
+Paket Anda bukan satu-satunya yang menjadi usang. Banyak laptop dan periferal mengirimkan firmware BIOS, SSD, dan dock melalui Linux Vendor Firmware Service, dan _Pembaruan > Firmware_ di menu Omarchy akan mengambil dan memasang apa pun yang menunggu untuk perangkat keras Anda. Ini akan memasang `fwupd` saat pertama kali Anda menjalankannya. Banyak firmware hanya dapat ditulis saat reboot, jadi jangan terkejut jika Anda diminta untuk melakukannya.
 
-### Peringatan tentang pembaruan langsung dengan pacman/yay
+Ketika Anda perlu mengubah pengaturan di BIOS itu sendiri, tahan `Alt` di menu sistem (`Super + Escape`) dan _Reboot_ berubah menjadi _Reboot to BIOS_, yang me-restart langsung ke pengaturan firmware tanpa harus menekan tombol yang tepat saat boot. Dari terminal, gunakan `omarchy system firmware`.
 
-Jika Anda sudah familier dengan Arch, Anda mungkin tergoda untuk langsung menjalankan `pacman -Syu` atau `yay -Syu` sendiri, tetapi jika Anda melakukannya, Anda akan melewatkan snapshot, migrasi, dan pembaruan konfigurasi yang dijalankan Omarchy bersama paket baru. Itulah sebabnya Omarchy justru akan menghentikan peningkatan sistem secara langsung dan mengarahkan Anda ke `omarchy update`. (Jika Anda benar-benar tahu apa yang Anda lakukan, pelindung tersebut akan memberi tahu Anda cara melewatinya untuk satu transaksi.)
+### Peringatan tentang pembaruan langsung pacman/yay
 
-### Mengembalikan pembaruan yang bermasalah
+Jika Anda sudah familiar dengan Arch, Anda mungkin tergoda untuk langsung menjalankan `pacman -Syu` atau `yay -Syu` sendiri, tetapi jika Anda melakukannya, Anda akan melewatkan snapshot, migrasi, dan pembaruan konfigurasi yang dijalankan Omarchy bersama paket baru. Itulah mengapa Omarchy justru akan menghentikan peningkatan sistem langsung dan mengarahkan Anda ke `omarchy update` sebagai gantinya. (Jika Anda benar-benar tahu apa yang Anda lakukan, pelindung itu akan memberi tahu Anda cara melewatinya untuk satu transaksi.)
 
-Jika Anda pernah mengalami masalah setelah melakukan pembaruan, Anda dapat mengembalikan sistem Anda ke snapshot yang diambil sebelum pembaruan. Cukup restart dan pilih snapshot di menu boot loader dari sebelum Anda memulai pembaruan.
+### Mengembalikan pembaruan yang buruk
+
+Jika Anda pernah mengalami masalah setelah melakukan pembaruan, Anda dapat mengembalikan sistem Anda ke snapshot yang diambil sebelum pembaruan. Pada instalasi baru, pilih _Sistem > Snapshot_ di menu Omarchy, atau tahan `Space` saat mesin menyala, dan pilih snapshot dari sebelum pembaruan. Pada instalasi lama yang mem-boot dengan Limine, tekan tombol apa pun saat Limine dimulai dan pilih snapshot di sana. Lihat [snapshot sistem](47-system-snapshots.md) untuk menjadikan snapshot sebagai sistem Anda lagi.
 
 ![bootloader](images/bootloader.webp)
 
-Jika entah bagaimana file konfigurasi Anda rusak, Anda juga dapat melakukan pemasangan ulang Omarchy menggunakan `omarchy reinstall` di terminal. Ini akan memasang ulang semua paket default Omarchy, menempatkan Anda di stable dan menurunkan versi paket apa pun yang terlalu baru, serta mengatur ulang semua file konfigurasi. Perhatikan bahwa semua perubahan konfigurasi pengguna Anda terhadap default Omarchy akan ditimpa jika melakukan ini!
+Jika entah bagaimana file konfigurasi Anda rusak, Anda juga dapat melakukan instalasi ulang Omarchy menggunakan `omarchy reinstall` di terminal. Ini akan memasang ulang semua paket default Omarchy, menempatkan Anda di stable (edge di Apple Silicon) dan menurunkan versi paket apa pun yang terlalu baru, serta mengatur ulang semua file konfigurasi. Perhatikan bahwa semua perubahan konfigurasi pengguna Anda terhadap default Omarchy akan ditimpa saat melakukan ini!

@@ -1,0 +1,22 @@
+# Keeps GitHub Actions current. An action bump also regenerates its
+# entry in .github/workflows/actions.lock in the same pull request.
+#
+# Each release waits 7 days before Dependabot proposes it, so a
+# compromised release has time to be caught and pulled first
+# (cooldowns.dev). Security updates skip the cooldown, so fixes for
+# known vulnerabilities arrive immediately. Actions accept default-days
+# only; Dependabot rejects semver cooldown fields for github-actions.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

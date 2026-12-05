@@ -1,83 +1,84 @@
-# Kuvakaappaukset ja tallennus
+# Kuvakaappaukset & nauhoitus
 
-Kaikki, mitä näytöltä voi napata, kulkee Print Screen -näppäimen kautta. Yksi näppäin yksinään ottaa kuvan, ja muuntimet ottavat tallenteen, värin tai alueen sisällä olevan tekstin. Jos näppäimistössäsi ei ole Print Screen -näppäintä lainkaan, `Super + Ctrl + Alt + C` ottaa saman kuvakaappauksen, ja `Super + Ctrl + C` avaa koko kokonaisuuden valikkona.
+Kaikki, mitä voit napata näytöltä, kulkee Print Screen -näppäimen kautta. Näppäin yksinään ottaa kuvan, ja muuntimet ottavat tallenteen, värin tai alueen sisällä olevan tekstin. Jos näppäimistössäsi ei ole Print Screen -näppäintä ollenkaan, `Super + Ctrl + Alt + C` ottaa saman kuvakaappauksen, ja `Super + Ctrl + C` avaa koko kokonaisuuden valikkona.
 
-| Pikanäppäin | Toiminto |
+| Hotkey | Function |
 | ------ | -------- |
 | `Print Screen` | Kuvakaappaus |
 | `Super + Ctrl + Alt + C` | Kuvakaappaus |
-| `Alt + Print Screen` | Näytön tallennus (tai käynnissä olevan tallennuksen pysäyttäminen) |
+| `Alt + Print Screen` | Näyttötallennus (tai pysäytä käynnissä oleva) |
+| `Super + Shift + Ctrl + Alt + C` | Näyttötallennus ilman ääntä, valikko ohittaen (pysäytä painamalla uudelleen) |
 | `Super + Print Screen` | Värinvalitsin |
 | `Super + Ctrl + Print Screen` | Poimi teksti alueelta |
 | `Super + Ctrl + C` | Kaappausvalikko |
-| `Super + Ctrl + .` | Muunna kuva tai video |
+| `Super + Ctrl + .` | Muunna kuva tai video toiseen muotoon |
 
 ## Kuvakaappaukset
 
-Paina `Print Screen` (tai `Super + Ctrl + Alt + C`), niin Omasnap kaappaa kohdistetun näytön ennen kuin sen päällyskuva ilmestyy, joten mikään ei liiku allasi tähtäämisen aikana. Vedä vapaamuotoinen alue, napsauta ikkunaa kaapataksesi sen tai napsauta tyhjää tilaa kaapataksesi koko näytön. Paina `S` ennen piirtämistä kaapataksesi vierivän alueen. Muutitko mielesi? Paina samaa näppäintä uudelleen sulkeaksesi Omasnapin.
+Paina `Print Screen` (tai `Super + Ctrl + Alt + C`), niin Omasnap kaappaa kohdistetun näytön ennen kuin sen päällyskuva ilmestyy, joten mikään ei siirry altasi tähtäillessäsi. Vedä vapaamuotoinen alue, napsauta ikkunaa kaapataksesi sen tai napsauta tyhjää tilaa kaapataksesi koko näytön. Paina `S` ennen piirtämistä kaapataksesi vierivän alueen. Muutitko mielesi? Paina samaa näppäintä uudelleen sulkeaksesi Omasnapin.
 
-Kun olet valinnut alueen, Omasnap tallentaa kaappauksen, kopioi sen leikepöydälle ja näyttää ilmoituksen sen esikatselukuvan kanssa, aivan kuten tallennettu näyttötallenne tekee. Valitse Open katsoaksesi tallennettua kuvaa kuvankatseluohjelmassasi tai Edit lisätäksesi siihen merkintöjä.
+Kun olet valinnut alueen, Omasnap tallentaa kaappauksen, kopioi sen leikepöydälle ja näyttää ilmoituksen sen pienoiskuvalla, kuten tallennettu näyttötallennekin tekee. Valitse Open nähdäksesi tallennetun otoksen kuvankatseluohjelmassasi tai Edit lisätäksesi siihen merkintöjä.
 
-Merkintäeditorilla voi piirtää nuolia, viivoja, muotoja, korostuksia, numeroituja merkkejä ja tekstiä sekä tehdä turvallisia peittoja; rajata tai leikata pois osan kuvasta; tunnistaa sen tekstin OCR:llä; ja lisätä taustan. Paina editorissa `Enter` kopioidaksesi ja tallentaaksesi valmiin PNG:n, `Ctrl + C` kopioidaksesi sen tallentamatta tai `Ctrl + S` tallentaaksesi sen kopioimatta.
+Merkintäeditori osaa piirtää nuolia, viivoja, muotoja, korostuksia, numeroituja merkkejä, tekstiä ja turvallisia peittoja; rajata tai leikata osan kuvasta pois; poimia sen tekstin OCR:llä; ja lisätä taustan. Editorissa paina `Enter` kopioidaksesi ja tallentaaksesi valmiin PNG:n, `Ctrl + C` kopioidaksesi sen tallentamatta tai `Ctrl + S` tallentaaksesi sen kopioimatta.
 
-Tallennetut kuvakaappaukset päätyvät oletuksena kansioon `~/Pictures/Screenshots` nimellä kuten `screenshot-2026-08-13_14-22-05-firefox.png`. Aseta `OMASNAP_SCREENSHOT_DIR` käyttääksesi toista kansiota — katso [UKK](46-faq.md), niin tiedät, minne istunnon ympäristömuuttujat laitetaan. Omasnap luo kansion tallentaessaan ensimmäisen kuvan. Aseta `[output] autosave = false` tiedostossa `~/.config/omasnap/omasnap.conf` poistaaksesi automaattisen tallennuksen käytöstä; kaappaukset sitten vain kopioidaan ja näytetään 10 sekunnin esikatselussa, jonka voit pitää näytöllä sen kiinnityspainikkeella tai `Ctrl + P` -näppäimillä.
+Tallennetut kuvakaappaukset päätyvät oletuksena kansioon `~/Pictures/Screenshots` nimellä, kuten `screenshot-2026-08-13_14-22-05-firefox.png`. Aseta `OMASNAP_SCREENSHOT_DIR` käyttääksesi toista kansiota — katso [UKK](46-faq.md), minne istunnon ympäristömuuttujat laitetaan. Omasnap luo kansion tallentaessaan ensimmäisen otoksen. Aseta `[output] autosave = false` tiedostossa `~/.config/omasnap/omasnap.conf` poistaaksesi automaattisen tallennuksen käytöstä; kaappaukset sitten vain kopioidaan ja näytetään 7 sekuntia esikatselussa, jonka voit pitää näytöllä sen kiinnityspainikkeella tai näppäimillä `Ctrl + P`.
 
-Päätteestä `omarchy screenshot` avaa saman päällyskuvan, ja voit valita sen aloitustilan: `omarchy capture screenshot region`, `windows`, `fullscreen` tai `scroll`. Toinen argumentti `copy` tai `save` lähettää kuvan suoraan kyseiseen kohteeseen. Jos haluat muokata ennen tulostusta, käytä komentoa `omarchy screenshot --editor=overlay` koko näytön editoriin tai `omarchy screenshot --editor=window` erilliseen ikkunaan.
+Terminaalista `omarchy screenshot` avaa saman päällyskuvan, ja voit valita sen aloitustilan: `omarchy capture screenshot region`, `windows`, `fullscreen` tai `scroll`. Toinen argumentti `copy` tai `save` lähettää otoksen suoraan kyseiseen kohteeseen. Muokataksesi ennen tulostusta käytä komentoa `omarchy screenshot --editor=overlay` koko näytön editoriin tai `omarchy screenshot --editor=window` erilliseen ikkunaan.
 
-### Valitsimen käyttäminen näppäimistöllä
+### Valitsimen käyttö näppäimistöltä
 
-Valinnan ollessa auki sinun ei tarvitse käyttää hiirtä lainkaan:
+Valinnan ollessa näkyvissä sinun ei tarvitse käyttää hiirtä ollenkaan:
 
-| Näppäin | Toiminto |
+| Key | Function |
 | --- | -------- |
 | `S` | Vaihda vierivän alueen tilaa |
-| `Super + Arrow keys` | Siirry ikkunoiden välillä Ikkuna-tilassa |
+| `Super + Arrow keys` | Liiku ikkunoiden välillä Window-tilassa |
 | `Return` | Kaappaa korostettu ikkuna |
 | `Ctrl + A` | Kaappaa koko kohdistettu näyttö |
-| `R` | Palauta tässä istunnossa viimeksi piirretty alue |
+| `R` | Palauta viimeksi tässä istunnossa piirretty alue |
 | `Esc` | Sulje Omasnap |
 
-Nämä sidonnat ovat olemassa vain Omasnapin ollessa auki, joten ne eivät voi törmätä mihinkään omassa asetustiedostossasi.
+Nämä sidokset ovat olemassa vain Omasnapin ollessa auki, joten ne eivät voi törmätä mihinkään omassa konfiguraatiossasi.
 
-## Näytön tallennus
+## Näytön nauhoitus
 
-`Alt + Print Screen` avaa _Trigger > Capture > Screenrecord_, joka kysyy, mitä ääniraidalle haluat: ei ääntä, työpöydän äänen, työpöydän ja mikrofonin tai työpöydän, mikrofonin ja verkkokameran. Viimeinen näkyy vain, jos sinulla on oikeasti kamera kytkettynä. Valitse yksi, niin Omarchyn tallennusvalitsin antaa vetää alueen tai napsauttaa ikkunaa tai näyttöä.
+`Alt + Print Screen` avaa valikon _Trigger > Capture > Screenrecord_, joka kysyy, mitä haluat ääniraidalle: ei ääntä, työpöydän ääni, työpöytä plus mikrofoni tai työpöytä plus mikrofoni plus verkkokamera. Viimeinen näkyy vain, jos sinulla on oikeasti kamera kytkettynä. Valitse yksi, ja Omarchyn tallennusvalitsin antaa vetää alueen tai napsauttaa ikkunaa tai näyttöä. Ohita valikko ja tallenna heti ilman ääntä painamalla `Super + Shift + Ctrl + Alt + C`.
 
-Tallennus toimii gpu-screen-recorderilla, joka koodaa GPU:lla 60 fps:n nopeudella ja palaa CPU:hun, jos sen on pakko. Tuloksena on MP4 kansiossa `~/Videos` nimellä `screenrecording-2026-08-13_14-22-05.mp4`. Aseta `OMARCHY_SCREENRECORD_DIR` muuttaaksesi sitä — mutta huomaa, että toisin kuin kuvakaappauskansio, tämän on oltava jo olemassa, tai tallennus kieltäytyy käynnistymästä.
+Tallennus pyörii gpu-screen-recorderilla, joka koodaa GPU:lla 60fps nopeudella ja turvautuu CPU:hun, jos sen on pakko. Kaikki 4K:ta suurempi tallennetaan 4K:na, joten tiedosto toistuu kaikkialla. GPU:illa, joita se ei tue, kuten Apple Siliconilla, Omarchy tallentaa sen sijaan wf-recorderilla. Tuloksena on MP4 kansiossa `~/Videos` nimellä `screenrecording-2026-08-13_14-22-05.mp4`. Aseta `OMARCHY_SCREENRECORD_DIR` muuttaaksesi sitä — mutta huomaa, että toisin kuin kuvakaappauskansio, tämän on oltava jo olemassa, tai tallennus kieltäytyy käynnistymästä.
 
-Tallentaessasi palkkiin ilmestyy pieni ilmaisin. Napsauta sitä lopettaaksesi. Voit lopettaa myös painamalla `Alt + Print Screen` uudelleen tai kohdasta _Stop Screenrecording_ valikossa _Trigger > Capture > Screenrecord_, joka näkyy vain, kun jotain oikeasti tallennetaan.
+Tallentaessasi palkkiin ilmestyy pieni ilmaisin. Napsauta sitä pysäyttääksesi. Voit pysäyttää myös painamalla uudelleen `Alt + Print Screen` tai valitsemalla _Stop Screenrecording_ -kohdan valikosta _Trigger > Capture > Screenrecord_, joka näkyy vain, kun jotain todella tallennetaan.
 
-Lopettaminen tekee hieman siistimistä ennen tiedoston luovuttamista: ensimmäinen ruutu leikataan pois, ja jos ääntä on, se normalisoidaan -14 LUFS:iin ja PipeWire-kaappauksen napsahdus aivan alussa mykistetään. Sitten ilmestyy ilmoitus tallenteesta otetun esikatselukuvan kanssa. Napsauta sitä toistaaksesi tiedoston mpv:ssä.
+Pysäyttäminen tekee hieman siivousta ennen kuin se luovuttaa tiedoston: ensimmäinen ruutu trimmataan pois, ja jos ääntä on, se normalisoidaan -14 LUFS -tasoon ja PipeWire-kaappauksen poksahdus aivan alussa mykistetään. Sitten ilmestyy ilmoitus tallenteen pienoiskuvalla. Valitse _Open_ toistaaksesi tiedoston Omaviewissa tai _Cut_ trimmattaksesi sitä Omacutissa.
 
 ### Verkkokameran päällyskuva
 
-Kun tallennat verkkokameran kanssa, kamera näkyy kiinnitettynä, rajattuna muotokuvaikkunana tallentamasi kuvan oikeassa alakulmassa. Jos se on jonkin tarvitsemasi päällä, muuta sen kokoa lennossa:
+Kun tallennat verkkokameran kanssa, kamera ilmestyy kiinnitettynä, rajattuna muotokuvaikkunana tallentamasi sisällön oikeaan alakulmaan. Jos se on jonkin tarvitsemasi päällä, muuta sen kokoa lennossa:
 
-| Pikanäppäin | Toiminto |
+| Hotkey | Function |
 | ------ | -------- |
-| `Super + Alt + [` | Pienennä verkkokameran päällyskuvaa |
-| `Super + Alt + ]` | Suurenna verkkokameran päällyskuvaa |
+| `Super + Alt + [` | Tee verkkokameran päällyskuvasta pienempi |
+| `Super + Alt + ]` | Tee verkkokameran päällyskuvasta suurempi |
 
-Kokoja on kolme — pieni, keskikokoinen ja suuri — ja pikanäppäimet liikkuvat niiden välillä. Keskikokoinen on oletus. Ne ovat suhteessa tallenteeseen, joten kamera vie saman osuuden ruudusta, tallensitpa 1080p-näyttöä tai 6K-näyttöä. Ja jos tallensit alueen koko näytön sijaan, päällyskuva ankkuroituu kyseisen alueen kulmaan näytön kulman sijaan, joten se pysyy kuvan sisällä.
+Kokoja on kolme — pieni, keskikokoinen ja suuri — ja pikanäppäimet askeltavat niiden välillä. Keskikokoinen on oletus. Ne ovat suhteessa tallenteeseen, joten kamera vie saman osuuden ruudusta tallensitpa 1080p-näyttöä tai 6K-näyttöä. Ja jos tallensit alueen koko näytön sijaan, päällyskuva ankkuroituu kyseisen alueen kulmaan näytön kulman sijaan, joten se pysyy otoksen sisällä.
 
-Voit kutsua sitä myös suoraan komennolla `omarchy-capture-webcam-resize small` tai `reset` palataksesi keskikokoiseen.
+Voit myös kutsua sitä suoraan komennolla `omarchy-capture-webcam-resize small` tai `reset` palataksesi keskikokoiseen.
 
 ## Teksti, QR-koodit ja värit
 
-`Super + Ctrl + Print Screen` valitsee alueen ja tunnistaa sen tekstin OCR:llä leikepöydälle. Sitä käsitellään kunnolla kohdassa [Tekstin poiminta ja sanelu](11-text-extraction-dictation.md).
+`Super + Ctrl + Print Screen` valitsee alueen ja OCR:ää sen leikepöydälle. Se käsitellään kunnolla kohdassa [Tekstin poiminta ja sanelu](11-text-extraction-dictation.md).
 
-_Trigger > Capture > QR Code_ tekee saman tempun QR-koodeille. Valitse alue, jossa koodi on, niin purettu arvo menee leikepöydälle. Se etsii vain QR-koodeja — tiheällä näytön sisällöllä on tapana antaa muuten vääriä viivakoodiosumia. Hyvä tietää: purettu arvo menee leikepöydälle eikä minnekään muualle. Sitä ei tulosteta, se ei ole ilmoituksessa, ja se on merkitty arkaluonteiseksi, joten se ei jää roikkumaan [leikepöytähistoriaan](08-unified-clipboard-history.md). QR-koodit kantavat rutiininomaisesti salaisuuksia — esimerkiksi 2FA-määrityskoodin taustalla olevan `otpauth://`-URI:n — etkä halua sitä lokiin. Liittäminen toimii silti hyvin.
+_Trigger > Capture > QR Code_ tekee saman tempun QR-koodeille. Valitse alue, jossa koodi on, ja purettu arvo menee leikepöydälle. Se etsii vain QR-koodeja — tiheällä näytön sisällöllä on muuten tapana tuottaa vääriä viivakoodihavaintoja. Tietämisen arvoista: purettu arvo menee leikepöydälle eikä minnekään muualle. Sitä ei tulosteta, sitä ei ole ilmoituksessa, ja se on merkitty arkaluontoiseksi, joten se ei jää roikkumaan [leikepöydän historiaan](08-unified-clipboard-history.md). QR-koodit kantavat rutiininomaisesti salaisuuksia — esimerkiksi 2FA-asennuskoodin takana oleva `otpauth://`-URI — etkä halua sitä lokiin. Liittäminen toimii silti hyvin.
 
-`Super + Print Screen` (tai _Trigger > Capture > Color_) muuttaa kohdistimen pipetiksi. Napsauta mitä tahansa näytöllä, niin väri päätyy leikepöydälle. Paina pikanäppäintä uudelleen perääntyäksesi valitsematta.
+`Super + Print Screen` (tai _Trigger > Capture > Color_) muuttaa kohdistimen pipetiksi. Napsauta mitä tahansa näytöllä, ja väri päätyy leikepöydälle. Paina pikanäppäintä uudelleen perääntyäksesi valitsematta.
 
 ## Muuntaminen ennen jakamista
 
-4K-näyttötallenne tai raaka HEIC puhelimestasi on usein liian iso vain lähetettäväksi. `Super + Ctrl + .` (tai _Trigger > Transcode_) korjaa sen. Se tarjoaa sinulle sumean tiedostonvalitsimen kansioiden `~/Pictures` ja `~/Videos` yli ja kysyy sitten muotoa ja kokoa.
+4K-näyttötallenne tai raaka HEIC puhelimestasi on usein liian iso vain lähetettäväksi. `Super + Ctrl + .` (tai _Trigger > Transcode_) korjaa sen. Se tarjoaa sumean tiedostonvalitsimen kansioista `~/Pictures` ja `~/Videos` ja kysyy sitten muotoa ja kokoa.
 
-Kuvat menevät jpg:ksi tai png:ksi korkealla, keskitasoisella tai matalalla laadulla, jotka rajoittavat leveyden 3160, 2160 ja 1080 pikseliin. Videot menevät mp4:ksi tai animoiduksi gif:ksi tarkkuuksilla 4k, 1080p tai 720p. Muunnettu tiedosto kirjoitetaan alkuperäisen viereen resoluutio nimessään — `demo-1080p.mp4` — ja polku kopioidaan leikepöydälle tiedoston URI:na, joten voit liittää sen suoraan sovellukseen, joka ottaa vastaan tiedostopudotuksia.
+Kuvat menevät jpg- tai png-muotoon tasoilla high, medium tai low, jotka rajoittavat leveyden 3160, 2160 ja 1080 pikseliin. Videot menevät mp4-muotoon tai animoiduksi gif-tiedostoksi tarkkuudella 4k, 1080p tai 720p. Muunnettu tiedosto kirjoitetaan alkuperäisen viereen tarkkuus nimessä — `demo-1080p.mp4` — ja polku kopioidaan leikepöydälle tiedoston URI:na, joten voit liittää sen suoraan sovellukseen, joka ottaa vastaan tiedostopudotuksia.
 
-Se toimii myös päätteestä, jos tiedät jo, mitä haluat: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. On myös `omarchy transcode ascii`, joka muuttaa kuvan ASCII-taiteeksi — se on lähinnä [brändäystä](41-branding.md) varten.
+Se toimii myös terminaalista, jos tiedät jo, mitä haluat: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. On myös `omarchy transcode ascii`, joka muuttaa kuvan ASCII-taiteeksi — se on lähinnä [brändäykseen](41-branding.md).
 
 ## Lähettäminen jonnekin
 
-Kun sinulla on tiedosto, `Super + Ctrl + S` avaa Share-valikon ja lähettää sen toiseen laitteeseen verkossasi LocalSendin kautta. Katso sitä varten [graafiset käyttöliittymät](22-guis.md).
+Kun tiedosto on hallussasi, `Super + Ctrl + S` avaa Share-valikon ja lähettää sen toiseen laitteeseen verkossasi LocalSendin kautta. Katso siihen liittyen [Graafiset käyttöliittymät](22-guis.md).

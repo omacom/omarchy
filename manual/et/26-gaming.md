@@ -1,85 +1,109 @@
 # Mängimine
 
-Omarchy pole ainult _pRoDUcTiVItY_ jaoks, see on ka lõbutsemiseks, ja mis on lõbusam kui mängimine? Omarchy tuleb terve mängimisvalikute komplektiga — Steam ja RetroArch natiivseks ja retromänguks, Battle.net, Lutris ja Heroic Steamivälistele poodidele, Moonlight arvuti voogedastuseks, Xbox Cloud Gaming + NVIDIA GeForce NOW pilve jaoks, pluss igihaljas Minecraft.
+Omarchy pole mõeldud ainult _pRoDuKtIiVsUsEks_, see on ka lõbutsemiseks ja mis on lõbusam kui mängimine? Omarchyga tuleb kaasa terve hulk mänguvõimalusi — Steam ja RetroArch kohalikuks ja retromängimiseks, Epic Games Launcher, Battle.net, Lutris ja Heroic mitte-Steami poodide jaoks, Moonlight PC voogedastuseks, Xbox Cloud Gaming + NVIDIA GeForce NOW pilve jaoks ning lisaks igihaljas Minecraft.
 
-Tänu Valve'i uskumatusle tööle [proton ühilduvuskihiga](https://en.wikipedia.org/wiki/Proton_(software)) on Linuxis nüüd kümneid tuhandeid mängitavaid kaasaegseid mänge. Ah, ja kas teadsid, et [Steam Deck](https://store.steampowered.com/steamdeck/) töötab tegelikult Archil!
+Tänu Valve'i uskumatule tööle [Protoni ühilduvuskihi](https://en.wikipedia.org/wiki/Proton_(software)) kallal on Linuxis nüüd kümneid tuhandeid mängitavaid kaasaegseid mänge. Ja kas teadsid, et [Steam Deck](https://store.steampowered.com/steamdeck/) töötab tegelikult Archi peal!
 
-Kõik mängude paigaldajad elavad Omarchy menüüs (`Super + Space`) jaotises _Paigalda > Gaming_. Kui soovid kunagi ühe tagasi võtta, kasuta _Eemalda > Gaming_.
+Kõik mängude installerid asuvad Omarchy menüüs (`Super + Space`) jaotuses _Install > Gaming_. Kui tahad mõne neist kunagi tagasi võtta, kasuta _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris ja Heroic on saadaval ainult x86 masinatel.
+
+Kui mäng on fookuses, läheb hiirekursor eest ära: see peidab end pärast paarisekundilist paigal seismist ja tuleb tagasi, kui hiirt liigutad. Mugav, kui mängid kontrolleriga.
 
 ## Steam
 
-Paigalda [Steam](https://store.steampowered.com/), valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > Steam_.
+Installi [Steam](https://store.steampowered.com/), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Steam_.
 
-Pärast selle paigaldamist saad Steami käivitada kombinatsiooniga `Super + Space`.
+Pärast installimist saad Steami käivitada klahviga `Super + Space`.
 
-Pane tähele, et Steami käivitamine võib võtta 10-20 sekundit ja see ei anna visuaalset tagasisidet, et see laeb.
+Pane tähele, et Steami käivitumine võib võtta 10-20 sekundit ja see ei anna mingit visuaalset märku, et laadimine käib.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Installi [Epic Games Launcher](https://launcher.epicgames.com/), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Epic Games_.
+
+### Fortnite
+
+Fortnite töötab Omarchys Epicu Linuxi beetaversioonis Intel ja AMD arvutites, kus Secure Boot on seadistatud:
+
+1. Seadista [Secure Boot](48-security.md#secure-boot).
+2. Installi Epic Games Launcher, logi sisse ja installi Fortnite.
+3. Käivita Fortnite ja järgi Easy Anti-Cheati juhiseid, kui neid kuvatakse.
+
+Turniirid pole Linuxi beetaversioonis veel saadaval. Vaata [Epicu Linuxi beeta KKK-d](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
+
 ## RetroArch
 
-Paigalda [RetroArch](https://www.retroarch.com/), valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > RetroArch_. See tuleb libretro tuumade täiskomplektiga, nii et kõik klassikalised süsteemid on kaetud.
+Installi [RetroArch](https://www.retroarch.com/), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > RetroArch_. Sellega tuleb kaasa täielik libretro tuumade komplekt, nii et kõik klassikalised süsteemid on kaetud.
 
-RetroArch on täielikult eelkonfigureeritud kauni CRT Royale varjutajaga täiusliku retro välimuse jaoks.
+RetroArch on täielikult eelkonfigureeritud kauni CRT Royale varjutajaga, et saavutada täiuslik retro välimus. Selle menüü on pikselkunstis päikeseloojang neoonvõre kohal, joonistatud sinu praeguse teema värvides, koos iga mängu karbipildiga, kui oled oma ROM-id skanninud. Vaheta teemat ja menüü järgib seda järgmisel RetroArchi käivitamisel.
 
 Alustamiseks:
 
 1. Pane oma BIOS-failid kausta `~/Games/bios` ja ROM-id kausta `~/Games/roms`.
-2. Käivita RetroArch kombinatsiooniga `Super + Space` ja sisesta `retro`.
-3. Skanni kaust `~/Games/roms` ja oled mängimiseks valmis.
+2. Käivita RetroArch klahviga `Super + Space` ja tippides `retro`.
+3. Skanni kataloogi `~/Games/roms` ja oledki mängimiseks valmis.
 
-Saad anda lemmikmängule ka oma kirje rakenduste käivitajas jaotisega _Paigalda > Gaming > RetroArch Game Launcher_, mis võimaldab valida tuuma ja ROM-i ning hüpata otse mängu kombinatsioonist `Super + Space`.
+Saad lemmikmängule anda ka oma kirje rakenduste käivitajas valikuga _Install > Gaming > RetroArch Game Launcher_, mis laseb sul valida tuuma ja ROM-i ning hüpata `Super + Space` abil otse mängu.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Paigalda Xbox Cloud Gaming veebirakendus, valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > Xbox Cloud Gaming_. See on "lihtsalt" teenuse veebirakendus, kuid seda on kiire käivitada ja see töötab 1080p juures suurepäraselt.
+Installi Xbox Cloud Gamingu veebirakendus, valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Xbox Cloud Gaming_. See on „lihtsalt“ veebirakendus selle teenuse jaoks, kuid käivitub kiiresti ja töötab suurepäraselt 1080p resolutsioonis.
 
-Kui sul on juba Xbox Game Pass, on see kindel viis mängida Fortnite'i ja teisi pealkirju, mida sa Linuxis natiivselt käitada ei saa.
+Seal, kus teenus on saadaval, voogedastatakse Fortnite'i Microsofti kontoga tasuta ja pilvemängu sisaldavad Game Passi paketid avavad ülejäänud kataloogi.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Paigalda pilvemänguteenuse [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/), valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > NVIDIA GeForce NOW_. Veel üks suurepärane viis mängida pealkirju, mis pole Linuxis natiivselt saadaval.
+Installi pilvemänguteenus [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > NVIDIA GeForce NOW_. Veel üks suurepärane viis mängida mänge, mis pole Linuxis kohalikult saadaval.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Paigalda Minecraft, valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > Minecraft_.
+Installi Minecraft, valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Minecraft_.
 
-Nagu Steam, pane tähele, et pärast sisselogimist või käivitamist võib järgmise ekraani ilmumine veidi aega võtta ja sa ei saa oodates mingit tagasisidet.
+Nagu Steami puhul, pane tähele, et pärast sisselogimist või käivitamist võib järgmise ekraani ilmumine aega võtta ja ootamise ajal ei anna miski sulle sellest märku.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
-## Xbox kontrollerid
+## Xboxi kontrollerid
 
-Paigalda Bluetooth Xbox kontrollerite tugi, valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > Xbox Controllers_. Seo kontrollerid Bluetoothi kaudu (`Super + Ctrl + B`) ja need töötavad kõigis sinu mängudes. Seda pole vaja, kui ühendad kontrolleri lihtsalt USB-C kaabliga.
+Xboxi kontrollerid lihtsalt töötavad. Ühenda üks USB-kaabliga või seo see Bluetoothi kaudu (`Super + Ctrl + B`).
 
-## Moonlight (mängu voogedastus arvutist)
+Kui juhtmevaba kontroller vilgub pärast sidumist edasi, käivita Omarchy menüüst (`Super + Space`) _Install > Gaming > Xbox Controllers_, kui see seal on, seejärel unusta kontroller ja seo see uuesti. Ka teised Bluetoothi seadmed võivad vajada uuesti sidumist.
 
-[Moonlight klient](https://github.com/moonlight-stream/moonlight-qt) on Omarchysse eelpaigaldatud, nii et saad kohe voogedastada mänge Windowsi arvutist, kus töötab [Sunshine](https://app.lizardbyte.dev/Sunshine/). Käivita Moonlight kombinatsiooniga `Super + Space`.
+Kui oled installinud mõne muu kerneli või hoidnud Omarchy kerneli uuendustest tagasi, lisab _Install > Gaming > Xbox Controllers_ Bluetoothi toe kasutamiseks väljalülitatud Secure Bootiga. Allkirjastatud draiverile lülitumiseks mine tagasi ainult Omarchy kernelile, lase sellel uuenduda ja käivita seejärel `omarchy install gaming xbox-controllers`.
 
-Kui nii sinu Omarchy masin kui ka kauge mänguarvuti on juhtmega ühendatud, on kogemus kohalikult mängimisest eristamatu. Keera eraldusvõime natiivsele, määra värskendus 120Hz-le ja maksimeeri bitikiirus — see on parim viis mängida Linuxis võistluslikke tulistamismänge nagu Fortnite.
+## Mängutööriistad
 
-Saad Omarchy masina muuta ka hostiks, käivitades `omarchy install service sunshine`, mis paigaldab Sunshine'i ja avab Moonlighti voogedastuspordid sinu LAN-i ja Tailscale'i jaoks.
+Installi MangoHud, Gamescope ja GameMode ühe korraga, valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Gaming Tools_. Kasuta neid mängu käivitusvalikutest Steamis või mõnes muus käivitajas: `MANGOHUD=1 %command%` näitab FPS-i ja kaadriaegadega ülekatet, `gamemoderun %command%` annab mängule CPU prioriteedi ja `gamescope -f -- %command%` käitab seda selle enda mikrokomposiitoris. Pärast installimist logi välja ja uuesti sisse, et GameMode saaks oma prioriteeditõukeid rakendada.
+
+## Moonlight (mängude voogedastus PC-st)
+
+Installi [Moonlighti klient](https://github.com/moonlight-stream/moonlight-qt), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Moonlight_, ja saad voogedastada mänge Windowsi PC-st, kus töötab [Sunshine](https://app.lizardbyte.dev/Sunshine/).
+
+Kui mõlemad masinad on juhtmega ühendatud, tundub voog nagu kohalik. Määra kohalik resolutsioon, 120Hz ja maksimaalne bitikiirus ning saad oma Omarchy töölaualt mängida ainult Windowsi mänge nagu Valorant või Call of Duty.
+
+Saad Omarchy masina muuta ka hostiks, käivitades `omarchy install service sunshine`, mis installib Sunshine'i ja avab Moonlighti voogedastuspordid sinu LAN-i ja Tailscale'i jaoks.
 
 ## Battle.net
 
-Paigalda [Battle.net](https://eu.shop.battle.net/en-us), valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > Battle.net_. See annab sulle pealkirjad nagu Diablo, Starcraft ja World of Warcraft iseseisva paigaldusena, mis töötab GE-Protoni all — Steami, Lutrisit ega Heroicut pole vaja.
+Installi [Battle.net](https://eu.shop.battle.net/en-us), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Battle.net_. Nii saad mängud nagu Diablo, Starcraft ja World of Warcraft eraldiseisva installina, mis töötab GE-Protoni all — Steami, Lutrist ega Heroicut pole vaja.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
 ## Lutris (Windowsi mängud)
 
-Paigalda [Lutris](https://lutris.net/), valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > Lutris_. Lutris on viis mängida Windowsi mänge poodidest nagu EA ja Ubisoft Connect, millel pole ülal oma paigaldajat.
+Installi [Lutris](https://lutris.net/), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Lutris_. Lutris on viis mängida Windowsi mänge poodidest nagu EA ja Ubisoft Connect, millel pole eespool oma installerit.
 
-Paigaldamine on veidi kohmakas ja tundub kohati, et midagi ei toimu — ole lihtsalt kannatlik, see töötab taustal.
+Installimine on veidi kohmakas ja vahel tundub, et midagi ei toimu — ole lihtsalt kannatlik, see töötab taustal.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-Paigalda [Heroic Launcher](https://heroicgameslauncher.com/), valides Omarchy menüüst (`Super + Space`) _Paigalda > Gaming > Heroic (Epic Games)_. Heroic võimaldab sul käitada Epic Gamesi pealkirju, nagu OddSparks, mis ei tugine petmisvastasele — pluss mänge GOG-ist ja Amazon Prime Gamingust. Kahjuks tähendab see, et pole Fortnite'i ega Rocket League'i — kuni Tim Sweeney Linuxile tuleb, on see nii lähedal kui võimalik.
+Installi [Heroic Launcher](https://heroicgameslauncher.com/), valides Omarchy menüüst (`Super + Space`) _Install > Gaming > Heroic Launcher_. Heroic on avatud lähtekoodiga käivitaja GOG-i ja Amazon Prime Gamingu mängude jaoks ning suudab käitada ka sinu Epic Gamesi teeki.
 
-Nagu Lutris, võib see mängude paigaldamise ajal tunduda aeglane ja kohmakas. Anna sellele aega.
+Nagu Lutris, võib see mängude installimise ajal tunduda aeglane ja kohmakas. Anna sellele aega.

@@ -1,29 +1,47 @@
 # Omarchy ant...
 
-### Apple M1/M2 lustų
+### Apple Silicon Mac kompiuteriai
 
-[Asahi Alarm](https://asahi-alarm.org/) yra Arch versija Apple M1/M2 kompiuteriams, pastatyta ant [Asahi Linux](https://asahilinux.org/). Su pastangomis gali ant jos paleisti Omarchy. Žr. [vartotojų parengtą vadovą](https://github.com/omarchy-mac/omarchy-mac).
+Omarchy, skirta Apple Silicon, veikia M1, M2 ir M3 Mac kompiuteriuose bei MacBook Neo ir įdiegiama šalia macOS. Žr. [Omarchy, skirtą Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon) Mac palaikymo skyriuje.
 
-### Apple virtualios mašinos
+### Išbandykite Omarchy Mac kompiuteryje
 
-Omarchy taip pat gali įdiegti Parallels VM viduje. Gana gremėzdiškas procesas, bet ir tam yra [vartotojų parengtas vadovas](https://github.com/omacom/omarchy/discussions/452).
+[Try Omarchy](https://github.com/omacom/try-omarchy) paleidžia Omarchy virtualioje mašinoje bet kuriame Apple Silicon Mac su macOS 15 ar naujesne versija, nieko nereikia skaidyti į skaidinius ar diegti šalia macOS.
+
+### NVIDIA RTX Spark nešiojamieji kompiuteriai
+
+ASUS ProArt P14 ir Dell XPS 16 Creator Edition yra visiškai palaikomi. Diekite naudodami ARM ISO, kaip aprašyta [Darbo pradžioje](02-getting-started.md). Pirmiausia atnaujinkite nešiojamojo kompiuterio programinę aparatinę įrangą: naudojant išankstinio leidimo programinę aparatinę įrangą NVIDIA GPU negali pasileisti, o darbalaukį vietoj jo piešia procesorius.
+
+### NVIDIA DGX Spark
+
+DGX Spark paleidžia visą Omarchy darbalaukį, todėl gali būti ir jūsų kasdienis kompiuteris, ir įrenginys [vietiniams modeliams](17-ai.md#local-models). Diekite naudodami ARM ISO.
+
+### Snapdragon nešiojamieji kompiuteriai
+
+Diekite naudodami Snapdragon ISO. Geriausiai palaikomi ASUS Zenbook A14 ir Zenbook A16, o iškart už jų – Lenovo Yoga Slim 7x. Veikia ir šie: ASUS Zenbook 14, Vivobook S 15 ir S 16 bei ProArt PZ13; Lenovo IdeaPad Slim 5x ir IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8 ir Surface Pro 11; HP OmniBook X 14 ir OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; ir Anduril BlueChip. Daugiau žr. [Are We ARM Yet?](https://arewearmyet.com/).
+
+Omarchy įdiegia jūsų modeliui skirtą garso, akumuliatoriaus ir grafikos programinę aparatinę įrangą, todėl veikia net kompiuteryje, kuriame niekada nebuvo Windows.
+
+### Raspberry Pi 4
+
+Raspberry Pi 4 Model B paleidžia Omarchy iš ARM ISO, su Bluetooth ir ekranais iki 1440p.
 
 ### VirtualBox
 
-VirtualBox yra populiarus VM paleidiklis. [Omarchy rasi paleisti ir jame](https://github.com/omacom/omarchy/discussions/176). Bet našumas tikriausiai nebus didelis.
+VirtualBox yra populiari VM paleidimo programa. [Omarchy galite paleisti ir joje](https://github.com/omacom/omarchy/discussions/176). Tačiau našumas tikriausiai nebus puikus.
 
-### VMware Workstation ant Windows 11
+### VMware Workstation sistemoje Windows 11
 
-Kitas populiarus VM paleidiklis Windows. [Omarchy buvo nustatyta ir jo viduje](https://github.com/omacom/omarchy/discussions/572).
+Kita populiari VM paleidimo programa, skirta Windows. [Omarchy jau buvo įdiegta ir joje](https://github.com/omacom/omarchy/discussions/572).
 
 ### Steam Deck
 
-Steam Deck veikia ant Arch, o tai reiškia, kad Omarchy gali paleisti savo Steam Deck. Altynbek Orumbayev turi [pilną sąrankos scenarijų ir paaiškinimą, kaip tai padaryti](https://github.com/aorumbayev/deckarchy). Na, ar šaunu!
+Steam Deck veikia su Arch, o tai reiškia, kad Omarchy galite paleisti savo Steam Deck įrenginyje. Altynbek Orumbayev turi [visą diegimo scenarijų ir paaiškinimą, kaip tai padaryti](https://github.com/aorumbayev/deckarchy). Kaip tai šaunu!
 
 ### NixOS
 
-Omarchy iš esmės yra Arch + Hyprland, bet Henry Sipp [perkėlė sąrankos esmę į NixOS](https://github.com/henrysipp/omarchy-nix). Todėl jei tave pagavo nix karštinė, štai gera pradžia. Jis gali arba negali išlikti atnaujintas su naujausiais Omarchy pakeitimais, bet šiaip ar taip gana šaunus!
+Omarchy iš esmės yra Arch + Hyprland, tačiau Henry Sipp [perkėlė šios sąrankos esmę į NixOS](https://github.com/henrysipp/omarchy-nix). Taigi, jei jau esate nix-pilled, čia yra geras atspirties taškas. Ji gali atitikti naujausius Omarchy pakeitimus, o gali ir neatitikti, bet nepaisant to, tai gana šaunu!
 
-### Kažko kito!
+### Kažkas kito!
 
-Jei bandai Omarchy paleisti konfigūracijoje, kuri nėra numatytoji, turėtum prisijungti prie #omarchy-on-other kanalo [mūsų bendruomenės Discord](https://discord.gg/tXFUdasqhY).
+Jei bandote paleisti Omarchy konfigūracijoje, kuri nėra numatytoji, turėtumėte prisijungti prie #omarchy-on-other kanalo [mūsų bendruomenės Discord](https://discord.gg/tXFUdasqhY).

@@ -1,85 +1,85 @@
 # Dotfiles
 
-Omarchy määritetään ensisijaisesti niin sanotuilla dotfile-tiedostoilla, jotka sijaitsevat kansiossa `~/.config`. Niitä pidetään sinun tiedostoinasi sinun muutoksiasi varten. Tiedostot, jotka sijaitsevat kansiossa `/usr/share/omarchy`, kuuluvat Omarchylle itselleen, eikä sinun pitäisi sorkkia niitä. Jos sinun täytyy muuttaa jotain kansiossa `/usr/share/omarchy`, sinun pitäisi sen sijaan ohittaa arvo kansiossa `~/.config`.
+Omarchy määritetään ensisijaisesti niin sanotuilla dotfiles-tiedostoilla, jotka sijaitsevat kohteessa `~/.config`. Niitä pidetään omina tiedostoinasi omia muutoksiasi varten. Tiedostot, jotka sijaitsevat kohteessa `/usr/share/omarchy`, kuuluvat Omarchylle itselleen, eikä sinun pitäisi sorkkia niitä. Jos sinun täytyy muuttaa jotakin kohteessa `/usr/share/omarchy`, sinun pitäisi sen sijaan korvata arvo kohteessa `~/.config`.
 
-Tärkeimpiä asetuksia voi muokata suoraan Omarchy-valikosta (`Super + Space`), kuten _Setup > Keyboard > Keybindings_, _Setup > Input_ ja _Setup > Config > [file]_. Kun teet sen näin, kaikki prosessit, jotka täytyy käynnistää uudelleen asetusten muokkauksen jälkeen, käynnistetään automaattisesti uudelleen, kun suljet editorin (oletuksena Neovim — `:wq`, muistathan! — mutta voit vaihtaa sen kohdasta _Setup > Defaults > Editor_).
+Keskeisiä määrityksiä voi muokata suoraan Omarchy-valikosta (`Super + Space`), kuten kohdista _Setup > Keyboard > Keybindings_, _Setup > Input_ ja _Setup > Config > [file]_. Kun teet sen tällä tavalla, kaikki prosessit, jotka täytyy käynnistää uudelleen määritysmuutosten jälkeen, käynnistyvät automaattisesti, kun suljet editorin (Plain uusissa asennuksissa, Neovim koneilla, jotka on asennettu ennen versiota 4.6; vaihda se kohdasta _Setup > Defaults > Editor_).
 
-Tässä on luettelo kansiossa `~/.config` olevista tärkeimmistä tiedostoista ja siitä, mitä ne ohjaavat:
+Tässä on luettelo kohteen `~/.config` keskeisistä tiedostoista ja siitä, mitä ne hallitsevat:
 
-| Tiedosto                  | Tarkoitus              |
+| Tiedosto | Tarkoitus |
 | ----------------------- | --------------------- |
-| `~/.config/hypr/hyprland.lua` | Hyprlandin pääasetustiedosto. Lataa Omarchyn oletukset ja alla olevat ohitustiedostosi. [Lue lisää Hyprlandin asetuksista](https://wiki.hypr.land/Configuring/).  |
+| `~/.config/hypr/hyprland.lua` | Hyprlandin pää-määritystiedosto. Lataa Omarchyn oletukset sekä alla olevat omat ohitustiedostosi. [Lue lisää Hyprlandin määrityksistä](https://wiki.hypr.land/Configuring/). |
 | `~/.config/hypr/bindings.lua` | Omat näppäinsidontasi ja oletusten ohitukset. |
 | `~/.config/hypr/monitors.lua` | Näyttöasetukset, joita näyttöpaneeli ei kata, kuten kierto, ylimääräiset tilat tai näytön pitäminen pois päältä. |
-| `~/.config/hypr/input.lua` | Määrittää näppäimistöasettelusi sekä hiiren ja kosketuslevyn asetukset. |
-| `~/.config/hypr/looknfeel.lua` | Määrittää välit, reunat, animaatiot ja muun ulkoasun. |
-| `~/.config/hypr/autostart.lua` | Määrittää istunnon mukana käynnistettävät ylimääräiset prosessit. |
-| `~/.config/omarchy/shell.json` | Määrittää Omarchy-shellin: palkin sijainnin, asettelun ja widgetit sekä näytönsäästäjän, lukituksen ja joutokäynnin ajoitukset. |
-| `~/.config/foot/foot.ini` | Määrittää päätteesi (foot on oletus). |
-| `~/.XCompose` | Määrittää pikakäyttöiset emojisi ja nimi-/sähköpostiautomaattitäydennyksesi. Muista ajaa `omarchy-restart-xcompose` muutosten tekemisen jälkeen. |
+| `~/.config/hypr/input.lua` | Hallitsee näppäimistöasettelua, hiirtä ja kosketuslevyn asetuksia. |
+| `~/.config/hypr/looknfeel.lua` | Hallitsee rakoja, reunoja, animaatioita ja muuta ulkoasua. |
+| `~/.config/hypr/autostart.lua` | Hallitsee istunnon mukana käynnistettäviä lisäprosesseja. |
+| `~/.config/omarchy/shell.json` | Hallitsee Omarchy shelliä: palkin sijaintia, asettelua ja widgetejä sekä näytönsäästäjän, lukituksen ja joutilaana olon ajoituksia. |
+| `~/.config/foot/foot.ini` | Hallitsee päätettäsi (foot on oletus). |
+| `~/.XCompose` | Määrittää pikakäyttöiset emojisi ja nimen/sähköpostin automaattisen täydennyksen. Muista ajaa `omarchy-restart-xcompose` muutosten tekemisen jälkeen. |
 
-Jos päädyt tekemään paljon muutoksia oman kokoonpanosi virittämiseksi, on hyvä idea varmuuskopioida kaikki nämä dotfile-tiedostot. [Stow on erinomainen tapa tehdä se](https://www.youtube.com/watch?v=NoFiYOqnC4o).
+Jos päädyt tekemään paljon muutoksia oman kokoonpanosi viilaamiseksi, kannattaa varmuuskopioida kaikki nämä dotfiles-tiedostot. [Stow on loistava tapa tehdä se](https://www.youtube.com/watch?v=NoFiYOqnC4o).
 
 ### Omien sovellusten käynnistäminen istunnon mukana
 
-Jos haluat jonkin ajettavan joka kerta, kun kirjaudut sisään — synkronointidaemonin, keskustelusovelluksen, oman skriptisi — laita se tiedostoon `~/.config/hypr/autostart.lua`:
+Jos haluat jonkin käynnistyvän joka kerta, kun kirjaudut sisään — synkronointidaemonin, keskustelusovelluksen, oman skriptisi — laita se tiedostoon `~/.config/hypr/autostart.lua`:
 
 ```lua
 o.launch_on_start("my-service")
 ```
 
-Se käynnistää komennon osana istuntoa, joten se siivotaan kunnolla pois, kun kirjaudut taas ulos.
+Se käynnistää komennon osana istuntoa, joten se siivotaan kunnolla pois, kun kirjaudut uudelleen ulos.
 
-### Skriptien ajaminen järjestelmätapahtumissa
+### Skriptien ajaminen järjestelmätapahtumien yhteydessä
 
-Omarchy laukaisee hookeja muutamissa hetkissä, ja voit ripustaa omat skriptisi niihin. Ne sijaitsevat kansiossa `~/.config/omarchy/hooks/<event>.d/`, yksi kansio tapahtumaa kohden, ja jokainen siellä oleva suoritettava tiedosto ajetaan, kun tapahtuma sattuu:
+Omarchy laukaisee hookeja muutamissa hetkissä, ja voit ripustaa omia skriptejäsi niihin. Ne sijaitsevat kohteessa `~/.config/omarchy/hooks/<event>.d/`, yksi hakemisto tapahtumaa kohti, ja jokainen siellä oleva tiedosto, jonka nimi ei pääty päätteeseen `.sample`, ajetaan bashilla, kun tapahtuma tapahtuu:
 
 | Tapahtuma | Milloin se ajetaan |
 | ----- | ------------ |
 | `post-boot` | Heti työpöydän käynnistymisen jälkeen |
-| `post-update` | Lähellä `omarchy update` -komennon loppua, pakettien, migraatioiden ja palvelujen uudelleenkäynnistysten jälkeen, ennen kuin mise-työkalut päivitetään |
-| `pre-refresh-pacman` | Kun `omarchy refresh pacman` on synkronoinut pakettiasetukset uudelleen, ennen kuin se päivittää paketit; kanavan vaihto ajaa sen saman päivitysvaiheen aikana |
-| `theme-set` | Teeman vaihdon jälkeen (teeman nimi kohdassa `$1`) |
-| `font-set` | Fontin vaihdon jälkeen (fontin nimi kohdassa `$1`) |
-| `battery-low` | Kun akku on vähissä (prosenttiosuus kohdassa `$1`) |
+| `post-update` | Lähellä `omarchy update` -komennon loppua, pakettien, migraatioiden ja palveluiden uudelleenkäynnistysten jälkeen, ennen kuin mise-työkalut päivitetään |
+| `pre-refresh-pacman` | Sen jälkeen, kun `omarchy refresh pacman` on synkronoinut pakettimäärityksen uudelleen, ennen kuin se päivittää paketit; kanavan vaihto ajaa sen saman refresh-vaiheen aikana |
+| `theme-set` | Teeman vaihdon jälkeen (teeman nimi kohteessa `$1`) |
+| `font-set` | Fontin vaihdon jälkeen (fontin nimi kohteessa `$1`) |
+| `battery-low` | Kun akku on vähissä (prosentti kohteessa `$1`) |
 
-`pre-refresh-pacman`-hook on paikka, johon mukautetut pakettivarastot tai `IgnorePkg`-rivit kuuluvat, koska se ajetaan ennen pakettitransaktiota. Molemmat päivitykseen liittyvät hookit ajetaan sinun käyttäjänäsi sen jälkeen, kun Omarchy tyhjentää välimuistiin tallennetun sudo-valtuutuksensa, joten `sudo`-komentoa käyttävä hook tarvitsee oman valtuutuksensa ja saattaa kysyä salasanaasi.
+`pre-refresh-pacman`-hook on paikka, johon mukautetut repositoriot tai `IgnorePkg`-rivit kuuluvat, koska se ajetaan ennen pakettitransaktiota. Molemmat ajetaan sinun käyttäjänäsi. `post-update` ajetaan, kun `omarchy update` -komennon sudo-valtuutus on vielä tuore, joten `sudo`-komentoa käyttävä hook ei kysy salasanaasi uudelleen; `pre-refresh-pacman` ajetaan heti sen jälkeen, kun `omarchy refresh pacman` on itse käyttänyt sudoa.
 
-Jokaisessa näistä kansioista on jo `.sample`-tiedosto, joka näyttää hookin muodon — poista nimestä `.sample`, niin se ryhtyy töihin. Asentaaksesi muualle kirjoittamasi skriptin käytä komentoa `omarchy hook install post-boot ~/my-hook`, joka kopioi sen paikalleen ja tekee siitä suoritettavan.
+Jokaisessa näistä hakemistoista on jo `.sample`-tiedosto, joka näyttää hookin muodon — poista nimestä `.sample`, niin saat sen toimimaan. Asentaaksesi muualle kirjoittamasi skriptin käytä komentoa `omarchy hook install post-boot ~/my-hook`, joka kopioi sen paikalleen ja tekee siitä suoritettavan.
 
-### Omien valikkokohtien lisääminen
+### Omien valikkomerkintöjen lisääminen
 
-Omarchy-valikkoa (`Super + Space`) voi laajentaa omilla riveillä muokkaamalla tiedostoa `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Valikkokohtien avaimena on pisteellinen id, ja juuri id sijoittaa ne puuhun, joten `personal` näkyy päävalikossa ja `personal.notes` näkyy sen sisällä:
+Omarchy-valikkoa (`Super + Space`) voi laajentaa omilla riveillä muokkaamalla tiedostoa `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Merkinnät avaimistetaan pisteellisellä id:llä, ja id sijoittaa ne puuhun, joten `personal` näkyy päävalikossa ja `personal.notes` näkyy sen sisällä:
 
 ```jsonc
 "personal": {"icon":"","label":"Personal"},
 "personal.notes": {"icon":"󰎞","label":"Notes","action":"omarchy-launch-editor ~/notes"},
 ```
 
-Jos käytät uudelleen olemassa olevaa id:tä, ohitat kyseisen rivin sen sijaan, että lisäisit uuden. Tiedoston mukana tulevat kaikki käytettävissä olevat kentät kommentteina dokumentoituina.
+Olemassa olevan id:n uudelleenkäyttö ohittaa kyseisen rivin uuden lisäämisen sijaan. Tiedoston mukana toimitetaan kaikki käytettävissä olevat kentät dokumentoituna kommentteina.
 
-### Omien export-määrittelyjen, funktioiden ja aliasten lisääminen shelliin
+### Omien shell-vientien, -funktioiden ja -aliasten lisääminen
 
-Omarchyn mukana tulee joukko ergonomisia aliaksia ja hyödyllisiä funktioita, mutta omien lisääminen on hyvin yleistä. Sinun kannattaa lisätä aliakset, funktiot ja export-määrittelyt tiedostoon `~/.bashrc`. Tätä tiedostoa ei korvata päivityksissä. Jos haluat muuttaa jotain Omarchyn oletuksista, voit myös turvallisesti lisätä muutokset tänne.
+Omarchyn mukana tulee joukko ergonomisia aliaksia ja hyödyllisiä funktioita, mutta omien lisääminen on hyvin yleistä. Aliakset, funktiot ja viennit kannattaa lisätä tiedostoon `~/.bashrc`. Tätä tiedostoa ei korvata päivityksissä. Jos haluat muuttaa jotakin Omarchyn oletuksista, voit myös turvallisesti lisätä ne tänne.
 
 ### Ympäristömuuttujien asettaminen työpöydälle
 
-Työpöytäistunnon export-määrittelyt kuuluvat kansioon `~/.config/uwsm/env.d/`. Nämä tiedostot ajetaan ennen työpöytäsi käynnistymistä, joten shell-virhe voi lähettää sinut takaisin kirjautumisnäkymään. Pidä toimiva pääte auki, kun muokkaat niitä. Poistaaksesi ohituksen käytöstä siirrä se pois kansiosta `env.d`. Katso [kirjautumisen palautus](45-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen), jos muutos estää kirjautumisen.
+Työpöytäistunnon viennit kuuluvat kohteeseen `~/.config/uwsm/env.d/`. Nämä tiedostot ajetaan ennen työpöytäsi käynnistymistä, joten shell-virhe voi lähettää sinut takaisin kirjautumisnäyttöön. Pidä toimiva pääte auki niitä muokatessasi. Poistaaksesi ohituksen käytöstä siirrä se pois kohteesta `env.d`. Katso [kirjautumisen palautus](45-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen), jos muutos estää kirjautumisen.
 
 ### Omarchyn sisäisten tiedostojen muuttaminen
 
-Kuule, tämä on sinun tietokoneesi. Voit tehdä sillä mitä haluat, mutta neuvoisin olemaan tekemättä muutoksia suoraan kansiossa `/usr/share/omarchy` oleviin tiedostoihin. Ne kuuluvat Omarchyn pacman-pakettiin, joten muutoksesi yksinkertaisesti korvataan seuraavassa päivityksessä. Sinun kannattaa sen sijaan vain ohittaa kansiossa `~/.config/*` kaikki oletusarvot, joista et pidä.
+Kuule, tämä on sinun tietokoneesi. Voit tehdä sillä mitä haluat, mutta neuvoisin olemaan tekemättä muutoksia suoraan kohteen `/usr/share/omarchy` tiedostoihin. Ne kuuluvat Omarchyn pacman-paketille, joten muutoksesi yksinkertaisesti korvataan seuraavassa päivityksessä. Sinun kannattaa sen sijaan vain korvata kaikki oletusarvot, joista et pidä, kansiossa `~/.config/*`.
 
-Voit muuttaa sillä tavalla melkein kaiken, kuten oletusnäppäinsidonnat. Muokkaa vain tiedostoa `~/.config/hypr/bindings.lua` esimerkiksi korvataksesi [Obsidian](https://obsidian.md/) sovelluksella [Joplin](https://joplinapp.org/) (asenna komennolla `omarchy-pkg-add joplin-bin`):
+Voit muuttaa melkein kaiken sillä tavalla, kuten oletusnäppäinsidonnat. Muokkaa vain tiedostoa `~/.config/hypr/bindings.lua` vaikkapa korvataksesi sovelluksen [Obsidian](https://obsidian.md/) sovelluksella [Joplin](https://joplinapp.org/) (asenna komennolla `omarchy-pkg-add joplin-bin`):
 
 ```lua
 o.rebind("SUPER + SHIFT + O", "Joplin", "joplin-desktop")
 ```
 
-`o.rebind` poistaa olemassa olevan sidonnan ennen korvaavan lisäämistä. Se ottaa samat argumentit kuin `o.bind`, mukaan lukien käynnistysapufunktiot ja sidonta-asetukset. Käytä `o.bind`-funktiota sidonnan lisäämiseen tai `hl.unbind`-funktiota sidonnan poistamiseen korvaamatta sitä.
+`o.rebind` poistaa olemassa olevan sidonnan ennen korvaavan lisäämistä. Se ottaa samat argumentit kuin `o.bind`, mukaan lukien käynnistysapufunktiot ja sidonnan valinnat. Käytä `o.bind`-funktiota sidonnan lisäämiseen tai `hl.unbind`-funktiota sen poistamiseen ilman korvaamista.
 
-Jos välttämättä haluat hakkeroida Omarchyn sisäisiä tiedostoja, vaihda dev-kanavalle kohdasta _Update > Channel > Dev_. Se linkittää Omarchyn lähdekoodin git-checkoutiin kansiossa `~/omarchy`, jota saat muuttaa sydämesi kyllyydestä. Ei täällä kukaan ole sinua käskemässä!
+Jos unbedingt vaadit hakkeroida Omarchyn sisäisiä tiedostoja, vaihda dev-kanavalle kohdasta _Update > Channel > Dev_. Se linkittää Omarchyn lähdekoodin git-työkopioon kohteessa `~/omarchy`, jota voit vapaasti muuttaa sydämesi kyllyydestä. Täällä ei ole kukaan kertomassa sinulle, mitä tehdä!
 
-### Kaikkien muutosten nollaaminen
+### Muutosten nollaaminen
 
-Jos päädyt sotkemaan asetukset, voit aina palauttaa ne oletuksiin Omarchy-valikon kohdasta _Update > Config_. Tai ajamalla komennon `omarchy reinstall configs` nollataksesi kaiken.
+Jos päädyt sotkemaan määritykset, voit aina palauttaa ne oletuksiin Omarchy-valikon kohdasta _Update > Config_. Tai ajamalla komennon `omarchy reinstall configs` nollataksesi kaiken.

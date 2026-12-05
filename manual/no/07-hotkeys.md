@@ -1,19 +1,19 @@
 # Hurtigtaster
 
-Du kan se alle de viktigste tastebindingene med `Super + K` (Tmux-bindinger med `Super + Alt + K` og Herdr-bindinger med `Super + Ctrl + K`).
+Du kan se alle de viktigste tastaturbindingene med `Super + K` (Tmux-bindinger med `Super + Alt + K` og Herdr-bindinger med `Super + Ctrl + K`).
 
-## Slik er hurtigtastene lagt opp
+## Hvordan hurtigtastene er organisert
 
-Hver hurtigtast ligger på et plan, bestemt av modifikatortastene, og hvert plan har én jobb. Det er det som hindrer hurtigtastene i å flyte sammen, og det betyr at du som regel kan gjette hvor noe bor.
+Hver hurtigtast ligger på et plan, bestemt av modifikatorene, og hvert plan har én jobb. Det er det som hindrer hurtigtastene i å flyte sammen, og det betyr at du som regel kan gjette hvor noe hører hjemme.
 
-| Plan | Hva som bor der | Eksempler |
+| Plan | Hva som hører hjemme der | Eksempler |
 | --- | --- | --- |
 | `Super + key` | Systemet: vinduer, arbeidsområder, oppsett og kjernemenyer | `Super + Space` Omarchy-meny, `Super + W` lukk vindu, `Super + F` fullskjerm |
 | `Super + Shift + key` | Apper | `Super + Shift + B` nettleser, `Super + Shift + E` e-post, `Super + Shift + N` redigeringsprogram |
 | `Super + Ctrl + key` | Paneler og systemmenyer | `Super + Ctrl + A` lyd, `Super + Ctrl + N` nettverk, `Super + Ctrl + C` opptaksmeny |
-| `Super + Ctrl + Alt + key` | Hurtighandlinger og varsler | `Super + Ctrl + Alt + T` vis klokkeslett, `Super + Ctrl + Alt + B` batteri, `Super + Ctrl + Alt + C` skjermbilde |
+| `Super + Ctrl + Alt + key` | Hurtighandlinger og beskjeder | `Super + Ctrl + Alt + T` vis klokkeslett, `Super + Ctrl + Alt + B` batteri, `Super + Ctrl + Alt + C` skjermbilde |
 
-Å legge til `Alt` på en hurtigtast gir deg en variant av det samme, aldri noe urelatert:
+Å legge til `Alt` i en hurtigtast gir deg en variant av det samme, aldri noe urelatert:
 
 - `Super + Shift + B` åpner nettleseren; `Super + Shift + Alt + B` åpner et privat vindu
 - `Super + Shift + E` åpner e-post; `Super + Shift + Alt + E` starter en ny en
@@ -22,76 +22,83 @@ Hver hurtigtast ligger på et plan, bestemt av modifikatortastene, og hvert plan
 
 Når du legger til en hurtigtast:
 
-1. Velg planet ut fra hva den gjør, og velg deretter tasten.
+1. Velg plan ut fra hva den gjør, og velg deretter tast.
 2. Ikke flytt en eksisterende hurtigtast for å lage plass. Finn en ledig tast på riktig plan.
-3. Bruk `Alt` bare for en variant av hurtigtasten uten den.
+3. Bruk bare `Alt` til en variant av hurtigtasten uten den.
 
-Noen få hurtigtaster bryter disse reglene fordi det er praktisk. `Shift` med en pil eller `Tab` flytter eller reverserer i stedet for å åpne en app, og `Print`, medietastene, `Alt + Tab` og `Ctrl + Alt + Del` fungerer slik de gjør overalt ellers. De er unntak, ikke mønstre du skal kopiere.
+Noen få hurtigtaster bryter disse reglene fordi det er praktisk. `Shift` med en piltast eller `Tab` flytter eller reverserer i stedet for å åpne en app, og `Print`, medietastene, `Alt + Tab` og `Ctrl + Alt + Del` fungerer slik de gjør overalt ellers. De er unntak, ikke mønstre du bør kopiere.
 
-Hvis en standard ikke passer deg (si at du vil ha `Super + Shift + S` for skjermbilder som på Windows), kan du binde den på nytt i `~/.config/hypr/bindings.lua`.
+Hvis en standard ikke passer deg (for eksempel hvis du vil ha `Super + Shift + S` for skjermbilder som i Windows), kan du binde den på nytt i `~/.config/hypr/bindings.lua`.
 
 ## Navigering
 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
 | `Super + Space`           | Omarchy-meny (apper og alt annet)    |
-| `Super + Alt + Space` | App-rutenett |
+| `Super + Alt + Space` | Appoversikt |
 | `Super + Escape` | Systemmeny (hvilemodus, omstart osv.)  |
 | `Super + Ctrl + L` | Lås datamaskinen |
 | `Super + W` or `Super + Q` | Lukk vindu             |
 | `Ctrl + Alt + Del` | Lukk alle vinduer |
+| `Super + K` | Vis alle hurtigtaster |
+| `Super + Alt + K` | Vis tmux-hurtigtaster |
+| `Super + Ctrl + K` | Vis herdr-hurtigtaster |
+| `Super + M` | Minimer vindu til dokken |
 | `Super + T`               | Veksle vindu mellom flislagt/flytende             |
 | `Super + J` | Veksle vindusposisjon (vannrett/loddrett) |
-| `Super + O`               | Veksle vindu inn i sticky'n'floating |
-| `Super + L`               | Bla gjennom oppsettene dwindle, scrolling og floating |
+| `Super + O`               | Veksle vindu til klebrig og flytende             |
+| `Super + L`               | Bla gjennom oppsettene dwindle, floating og scrolling |
 | `Super + Alt + L`         | Bla gjennom oppsettene i motsatt rekkefølge |
-| `Super + P`               | Veksle pseudo-vindusstil (naturlig mot strekt) |
 | `Super + F`                 | Gå til fullskjerm              |
 | `Super + Alt + F`                 | Gå til full bredde              |
-| `Super + Ctrl + F`                 | Gå til fullskjerm inne i vinduet              |
-| `Super + 1/2/3/4`         | Hopp til et bestemt arbeidsområde på den fokuserte skjermen |
-| `Super + Tab` | Hopp til neste arbeidsområde på den fokuserte skjermen |
-| `Super + Shift + Tab` | Hopp til forrige arbeidsområde på den fokuserte skjermen |
-| `Super + Ctrl + Tab` | Hopp til tidligere arbeidsområde på den fokuserte skjermen |
-| `Super + Shift + 1/2/3/4` | Flytt vindu til arbeidsområde på den fokuserte skjermen |
-| `Super + Shift + Alt + 1/2/3/4` | Flytt vindu til arbeidsområde på den fokuserte skjermen uten å følge etter |
+| `Super + Ctrl + F`                 | Gå til fullskjerm inne i vindu              |
+| `Super + 1…9/0`         | Hopp til bestemt arbeidsområde (0 er 10) på skjermen i fokus |
+| `Super + Tab` | Hopp til neste arbeidsområde på skjermen i fokus |
+| `Super + Shift + Tab` | Hopp til forrige arbeidsområde på skjermen i fokus |
+| `Super + Ctrl + Tab` | Hopp til tidligere arbeidsområde på skjermen i fokus |
+| `Super + Shift + 1…9/0` | Flytt vindu til arbeidsområde på skjermen i fokus |
+| `Super + Shift + Alt + 1…9/0` | Flytt vindu til arbeidsområde på skjermen i fokus uten å følge etter |
 | `Super + S` | Veksle full scratchpad |
 | `Super + Alt + S` | Flytt vindu til full scratchpad |
-| `Super + Grave` | Veksle Quake-konsoll |
-| `Super + Shift + Grave` | Flytt vindu til Quake-konsoll |
+| `Super + the key above Tab` (grave on US layouts) | Veksle Quake-konsoll |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Flytt vindu til Quake-konsoll |
 | `Super + Shift + Ctrl + Arrows` | Flytt vindu til skjermen i den retningen |
 | `Super + Shift + Alt + Arrows` | Flytt arbeidsområde til skjermen i den retningen |
-| `Super + Arrow`  | Flytt fokus til vindu i pilens retning, og kryss til skjermen på den siden ved skjermkanten |
-| `Super + Shift + Arrow`  | Bytt vindu med et annet i pilens retning, inkludert ett på skjermen på den siden |
+| `Super + Arrow`  | Flytt fokus til vindu i piltastens retning, og kryss til skjermen på den siden ved skjermkanten |
+| `Super + Shift + Arrow`  | Bytt vindu med et annet i piltastens retning, inkludert et på skjermen på den siden |
 | `Super + Minus` | Utvid vindu til venstre |
 | `Super + Equal` | Krymp vindu til venstre |
 | `Super + Shift + Minus` | Krymp vindu oppover |
 | `Super + Shift + Equal` | Utvid vindu nedover |
-| `Super + Alt + Minus/Equal` | Samme endring av størrelse i mindre trinn |
-| `Super + Ctrl + Minus/Equal` | Samme endring av størrelse i større trinn |
+| `Super + Alt + Minus/Equal` | Samme størrelsesendring i mindre trinn |
+| `Super + Ctrl + Minus/Equal` | Samme størrelsesendring i større trinn |
 | `Super + Alt + Home` | Lagre vindusbredde |
 | `Super + Home` | Gjenopprett lagret vindusbredde |
 | `Super + Left Mouse` | Dra vindu rundt |
-| `Super + Right Mouse` | Endre størrelse på vindu |
-| `Super + Scroll Wheel` | Rull gjennom arbeidsområder på den fokuserte skjermen |
+| `Super + Right Mouse` | Endre vindusstørrelse |
+| `Super + Scroll Wheel` | Rull gjennom arbeidsområder på skjermen i fokus |
 | `Super + G`               | Veksle vindusgruppering      |
 | `Super + Alt + G`               | Flytt vindu ut av gruppering      |
 | `Super + Alt + Tab`               | Bla mellom vinduer i gruppering      |
 | `Super + Alt + Shift + Tab`               | Bla bakover mellom vinduer i gruppering      |
 | `Super + Alt + Scroll Wheel` | Bla mellom vinduer i gruppering |
-| `Super + Alt + 1/2/3/4/5`               | Hopp til et bestemt vindu i gruppering      |
-| `Super + Alt + Arrow`  | Flytt vindu inn i gruppering i pilens retning, inkludert ett på skjermen på den siden |
-| `Super + Ctrl + Left/Right`  | Flytt mellom vinduer inne i en flisleggingsgruppe |
+| `Super + Alt + 1/2/3/4/5`               | Hopp til bestemt vindu i gruppering      |
+| `Super + Alt + Arrow`  | Flytt vindu inn i gruppering i piltastens retning, inkludert et på skjermen på den siden |
+| `Super + Ctrl + Left/Right`  | Flytt mellom vinduer i en flisleggingsgruppe |
 | `Super + Ctrl + Z` | Zoom inn på skjermen (gjenta for mer zoom) |
 | `Super + Ctrl + Alt + Z` | Zoom helt ut fra skjermen |
-| `Super + /` | Gå fremover gjennom alternativer for skjermskalering |
+| `Super + /` | Gå fram gjennom alternativer for skjermskalering |
 | `Super + Alt + /` | Gå bakover gjennom alternativer for skjermskalering |
-| `Alt + Tab` | Bla fremover gjennom vinduer på det aktive arbeidsområdet |
+| `Alt + Tab` | Bla framover gjennom vinduer på det aktive arbeidsområdet |
 | `Alt + Shift + Tab` | Bla bakover gjennom vinduer på det aktive arbeidsområdet |
-| `Ctrl + Alt + Tab`| Bla fokus fremover gjennom skjermer |
+| `Ctrl + Alt + Tab`| Bla fokus framover gjennom skjermer |
 | `Ctrl + Alt + Shift + Tab`| Bla fokus bakover gjennom skjermer |
+| `Super + I` | Bytt inndataspråk (med mer enn ett oppsett eller én inndatametode) |
+| `Super + Shift + I` | Bytt inndataspråk tilbake |
 
-Hurtigtaster for størrelsesendring bruker de fysiske tastene `code:20` og `code:21` (XKB `<AE11>` og `<AE12>`), uavhengig av tegnene som er trykt på tastaturet. På amerikanske tastaturer er disse tastene `-` og `=`; på japanske (JIS) tastaturer er de `-` og `^`; på spanske tastaturer er de `'` og `¡`. På JIS er `Super + ^` det samme som `Super + Equal`, mens `Super + Shift + -` (som skriver `=`) er `Super + Shift + Minus`.
+På en styreflate bytter sveip med tre og fire fingre arbeidsområder, flytter vinduer og åpner menyen og Quake-konsollen; se [tastatur, mus og styreflate](34-keyboard-mouse-trackpad.md) for bevegelsene.
+
+Størrelsesendring bruker de to tastene til høyre for 0, uansett hva tastaturet ditt har trykt på dem: `-` og `=` på amerikanske tastaturer, `+` og `´` på danske og svenske, `+` og `\` på norske, `ß` og `´` på tyske, `'` og `¡` på spanske, og `-` og `^` på japanske (JIS). `Super + K` lister dem slik tastaturet ditt viser dem. På JIS er `Super + ^` det samme som `Super + Equal`, mens `Super + Shift + -` (som skriver `=`) er `Super + Shift + Minus`. Skjermskalering og passordbehandleren bruker `/`; på oppsett som bare skriver `/` med Shift, slik de fleste europeiske gjør, bruker de tasten til venstre for høyre Shift i stedet (`-` på danske og tyske).
 
 ## Systemkontroller
 
@@ -99,19 +106,22 @@ Hurtigtaster for størrelsesendring bruker de fysiske tastene `code:20` og `code
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Lydpanel    |
 | `Super + Ctrl + B`           | Bluetooth-panel    |
-| `Super + Ctrl + N`           | Wi-Fi/nettverkspanel    |
+| `Super + Ctrl + N`           | Wifi/nettverkspanel    |
 | `Super + Ctrl + D`           | Skjermpanel    |
 | `Super + Ctrl + P`           | Strømpanel    |
+| `Super + Ctrl + X`           | Agentpanel    |
 | `Super + Ctrl + Alt + D`           | Kalenderpanel    |
 | `Super + Ctrl + Alt + E`           | Verdensklokkepanel    |
 | `Super + Ctrl + 1-9`           | Veksle linjepanel etter posisjon    |
-| `Super + Ctrl + S` | Delingsmeny (via LocalSend) |
+| `Super + Ctrl + S` | Delemeny (via LocalSend) |
 | `Super + Ctrl + C` | Opptakskontroller (skjermbilde/-opptak/velger) |
 | `Super + Ctrl + O` | Vekslemeny |
 | `Super + Ctrl + H` | Maskinvaremeny |
-| `Super + Ctrl + E` | Emoji-velger |
-| `Super + Ctrl + .` | Transkod medier |
-| `Super + Shift + Ctrl + A` | Velg en AI-agent |
+| `Super + Ctrl + E` | Emojivelger |
+| `Super + Ctrl + .` | Omkod medier |
+| `Super + Shift + Ctrl + A` | Start standardagenten din |
+| `Power` key | Systemmeny |
+| `Super + Shift + Copilot` key | Omarchy-meny |
 
 ## Justeringer
 
@@ -119,10 +129,15 @@ Hurtigtaster for størrelsesendring bruker de fysiske tastene `code:20` og `code
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Maksimal skjermlysstyrke |
 | `Shift + Brightness Down` | Minimal skjermlysstyrke |
-| `Alt + Brightness Up/Down` | Presise lysstyrkeendringer på 1 % |
-| `Alt + Volume Up/Down` | Presise volumendringer på 1 % |
-| `Keyboard Brightness Up/Down` | Tastaturbaklys lysere/mørkere |
+| `Alt + Brightness Up/Down` | Presise endringer av lysstyrke på 1 % |
+| `Alt + Volume Up/Down` | Presise endringer av volum på 1 % |
+| `Keyboard Brightness Up/Down` | Tastaturbaklys lysere/dempere |
 | `Keyboard Backlight` | Bla gjennom nivåene for tastaturbaklys |
+| `Ctrl + Brightness Up/Down` | Tastaturbaklys lysere/dempere, på tastaturer uten egne taster |
+| `Mic Mute` | Demp mikrofonen |
+| `Shift + Mute` | Bytt lydutgang |
+| `Touchpad Toggle` | Slå styreflaten av eller på |
+| `Display` key | Bla gjennom arbeidsområdeoppsettet |
 | `Alt + Play` | Neste spor |
 | `Alt + Shift + Play` | Forrige spor |
 
@@ -133,33 +148,36 @@ Hurtigtaster for størrelsesendring bruker de fysiske tastene `code:20` og `code
 | `Super + Return`           | Terminal    |
 | `Super + Alt + Return` | Tmux-terminal |
 | `Super + Ctrl + Return` | Herdr (agentbehandler) |
-| `Super + Shift + Return`           | Nettleser    |
+| `Super + Shift + Return` or `Super + Shift + B`  | Nettleser    |
 | `Super + Shift + Alt + B`           | Nettleser (privat/inkognito)    |
 | `Super + Shift + F`           | Filbehandler    |
 | `Super + Shift + Alt + F`           | Filbehandler i terminalens cwd    |
 | `Super + Shift + M`           | Musikk (Spotify)    |
 | `Super + Shift + Alt + M`           | Musikk (cliamp)    |
 | `Super + Shift + /`           | Passordbehandler (1password)    |
-| `Super + Shift + Q`           | Kalkulator (Omacalc)    |
+| `Super + Shift + Q` or `Calculator` key  | Kalkulator (Omacalc)    |
+| `Super + Shift + D`           | Docker (lazydocker, når installert)    |
 | `Super + Shift + T`           | Aktivitet (btop)    |
-| `Super + Shift + N`           | Redigeringsprogram (Neovim)  |
+| `Super + Shift + N`           | Redigeringsprogram (Plain, eller valgt standard)  |
 | `Super + Shift + C`           | Kalender ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-post ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Ny e-post ([HEY](https://hey.com/))  |
 | `Super + Shift + A`           | AI (ChatGPT)  |
 | `Super + Shift + Alt + A`           | AI (Grok)  |
-| `Super + Shift + G`           | Meldingsapp (Signal)  |
+| `Super + Shift + G`           | Meldinger (Signal)  |
 | `Super + Shift + P`           | Google Photos  |
 | `Super + Shift + S`           | Google Maps  |
-| `Super + Shift + Alt + G`           | Meldingsapp (WhatsApp)  |
-| `Super + Shift + Ctrl + G`           | Meldingsapp (Google)  |
+| `Super + Shift + Alt + G`           | Meldinger (WhatsApp)  |
+| `Super + Shift + Ctrl + G`           | Meldinger (Google)  |
 | `Super + Shift + O`           | Obsidian  |
 | `Super + Shift + W`           | Skriving (Omawrite)  |
 | `Super + Shift + X`           | X |
-| `Super + Shift + Alt + X`           | X Compose |
+| `Super + Shift + Alt + X`           | X (nytt innlegg) |
 | `Super + Shift + Y`           | YouTube |
 
 Endre/legg til bindinger i `~/.config/hypr/bindings.lua`.
+
+I Kina-utgaven går hurtigtastene for tjenester som ikke fungerer i Fastlands-Kina, til lokale erstatninger: `Super + Shift + A` åpner DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap og `Super + Shift + X` Weibo. Hurtigtastene for Spotify, Signal, HEY, WhatsApp, Google Messages og Google Photos er ikke bundet der.
 
 ## Universell utklippstavle
 
@@ -171,7 +189,7 @@ Endre/legg til bindinger i `~/.config/hypr/bindings.lua`.
 | `Super + V`           | Lim inn    |
 | `Super + Ctrl + V`           | Utklippstavlebehandler    |
 
-Vanligvis på Linux må du bruke `Ctrl + Shift + C/V` for å kopiere og lime inn i terminalen og `Ctrl + C/V` for å gjøre det overalt ellers. Disse samlede hurtigtastene for utklippstavlen i Omarchy fungerer overalt.
+Vanligvis på Linux må du bruke `Ctrl + Shift + C/V` for å kopiere og lime inn i terminalen og `Ctrl + C/V` for å gjøre det overalt ellers. Disse samlede utklippstavlehurtigtastene i Omarchy fungerer overalt.
 
 ## Opptak
 
@@ -181,14 +199,15 @@ Vanligvis på Linux må du bruke `Ctrl + Shift + C/V` for å kopiere og lime inn
 | `Super + Ctrl + Alt + C`            | Skjermbilde (samme bilde, for tastaturer uten Print Screen-tast) |
 | `Super + Ctrl + C` | Opptaksmeny |
 | `Alt + Print Screen`            | Skjermopptak                     |
+| `Super + Shift + Ctrl + Alt + C` | Skjermopptak uten lyd, hopp over menyen (trykk igjen for å stoppe) |
 | `Super + Print Screen` | Fargevelger |
 | `Super + Ctrl + Print Screen` | Tekstuttrekk til utklippstavlen |
-| `Super + Alt + [` | Gjør webkamera-overlegget mindre under opptak |
-| `Super + Alt + ]` | Gjør webkamera-overlegget større under opptak |
-| `Alt + Shift + L` | Kopier gjeldende URL fra webapp eller Chromium |
+| `Super + Alt + [` | Gjør webkameraoverlegg mindre under opptak |
+| `Super + Alt + ]` | Gjør webkameraoverlegg større under opptak |
+| `Alt + Shift + L` | Kopier gjeldende URL fra webapp eller nettleser |
 | `Alt + Shift + D` | Last ned videoen på gjeldende side til `~/Videos` |
 | `Alt + Space` | Start/stopp diktering (krever _Setup > Defaults > Dictation_) |
-| `Right Alt` | Hold inne for å diktere (krever _Setup > Defaults > Dictation_) |
+| `Right Alt` | Hold for å diktere (krever _Setup > Defaults > Dictation_) |
 
 Med skjermopptak spør hurtigtasten først hvilken lyd du vil ha, og starter deretter opptaket. Trykk den igjen for å stoppe. Se [skjermbilder og opptak](12-screenshots-recording.md) for detaljene.
 
@@ -198,7 +217,7 @@ Alle opptaksalternativer er også tilgjengelige under _Trigger > Capture_ i Omar
 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Handle nyeste varsel: åpne det eller trykk på den eneste knappen, velg blant valgene, eller avvis det når det ikke har noen  |
+| `Super + ,` | Handle nyeste varsel: åpne det eller trykk på den eneste knappen, velg blant alternativene, eller avvis det når det ikke har noen  |
 | `Super + Shift + ,` | Avvis alle varsler |
 | `Super + Ctrl + ,` | Styr varsler med tastaturet  |
 | `Super + Alt + ,` | Avvis nyeste varsel  |
@@ -212,13 +231,13 @@ Alle opptaksalternativer er også tilgjengelige under _Trigger > Capture_ i Omar
 | `Super + Ctrl + T` | Velg et nytt tema (også `Super + Ctrl + Shift + Space`) |
 | `Super + Ctrl + W` | Velg temabakgrunn (også `Super + Ctrl + Space`) |
 | `Super + Backspace` | Veksle gjennomsiktighet på et vindu |
-| `Super + Ctrl + Backspace` | Veksle kvadratisk sideforhold for enkeltvindu |
+| `Super + Ctrl + Backspace` | Veksle kvadratisk format for enkeltvindu |
 
-Ekstra bakgrunnsbilder bor i `~/.config/omarchy/backgrounds/<theme name>`. Også tilgjengelig via _Install > Style > Background_ i Omarchy-menyen.
+Ekstra bakgrunnsbilder ligger i `~/.config/omarchy/backgrounds/<theme name>`. Også tilgjengelig via _Install > Style > Background_ i Omarchy-menyen.
 
-Alle stilalternativer er også tilgjengelige under _Style_ i Omarchy-menyen (`Super + Space`).
+Alle stilalternativer er også tilgjengelige under _Appearance_ i Omarchy-menyen (`Super + Space`).
 
-## Brytere
+## Vekslinger
 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
@@ -228,18 +247,18 @@ Alle stilalternativer er også tilgjengelige under _Style_ i Omarchy-menyen (`Su
 | `Super + Shift + Space` | Veksle topplinjen  |
 | `Shift + Mute` | Bytt til neste lydutgang |
 | `Shift + Play` | Bytt til neste mediekilde |
-| `Super + Shift + Backspace` | Veksle vindusgap |
-| `Super + Ctrl + Alt + F` | Veksle fullskjermsskrivebord (topplinje + vindusgap) |
+| `Super + Shift + Backspace` | Veksle vindusavstand |
+| `Super + Ctrl + Alt + F` | Veksle fullskjermsskrivebord (topplinje + vindusavstand) |
 
 ## Påminnelser
 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + R` | Sett en påminnelse  |
+| `Super + Ctrl + R` | Angi en påminnelse  |
 | `Super + Ctrl + Alt + R` | Se alle påminnelser  |
-| `Super + Ctrl + Shift + R` | Tøm alle påminnelser  |
+| `Super + Ctrl + Shift + R` | Fjern alle påminnelser  |
 
-## Notiser
+## Beskjeder
 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
@@ -257,11 +276,11 @@ Prefikstasten er `Ctrl + Space` (`Ctrl + B` fungerer også). Du kan endre disse 
 | ----------------------- | --------------------- |
 | `Prefix + v` | Del rute ved siden av (loddrett) |
 | `Prefix + h` | Del rute nedenfor (vannrett) |
-| `Prefix + x` | Drep rute |
+| `Prefix + x` | Lukk rute |
 | `Prefix + z` | Veksle rutezoom (fullskjerm) |
 | `Alt + Enter` | Del rute nedenfor (uten prefiks) |
 | `Alt + Shift + Enter` | Del rute ved siden av (uten prefiks) |
-| `Alt + Escape` | Drep rute (uten prefiks) |
+| `Alt + Escape` | Lukk rute (uten prefiks) |
 | `Ctrl + Alt + Arrows` | Flytt mellom ruter |
 | `Ctrl + Alt + Shift + Arrows` | Endre størrelse på ruter |
 
@@ -270,9 +289,9 @@ Prefikstasten er `Ctrl + Space` (`Ctrl + B` fungerer også). Du kan endre disse 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Nytt vindu |
-| `Prefix + k` | Drep vindu |
+| `Prefix + k` | Lukk vindu |
 | `Prefix + r` | Gi vindu nytt navn |
-| `Alt + 1-9` | Gå til et bestemt vindu |
+| `Alt + 1-9` | Gå til bestemt vindu |
 | `Alt + Arrow Left/Right` | Flytt mellom vinduer |
 | `Alt + Shift + Arrow Left/Right` | Flytt vindu til venstre/høyre |
 
@@ -281,12 +300,12 @@ Prefikstasten er `Ctrl + Space` (`Ctrl + B` fungerer også). Du kan endre disse 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Ny økt |
-| `Prefix + K` | Drep økt |
+| `Prefix + K` | Lukk økt |
 | `Prefix + R` | Gi økt nytt navn |
 | `Prefix + N` | Neste økt |
 | `Prefix + P` | Forrige økt |
 | `Alt + Arrow Up/Down` | Flytt mellom økter |
-| `Prefix + s` | Vis økter |
+| `Prefix + s` | List opp økter |
 | `Prefix + d` | Koble fra økt |
 
 ### Kopimodus (vi-stil)
@@ -294,7 +313,7 @@ Prefikstasten er `Ctrl + Space` (`Ctrl + B` fungerer også). Du kan endre disse 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
 | `Prefix + [` | Gå til kopimodus |
-| `v` | Begynn markering (i kopimodus) |
+| `v` | Start markering (i kopimodus) |
 | `y` | Kopier markering (i kopimodus) |
 
 ### Generelt
@@ -302,8 +321,8 @@ Prefikstasten er `Ctrl + Space` (`Ctrl + B` fungerer også). Du kan endre disse 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
 | `Prefix + q` | Last konfigurasjon på nytt |
-| `Prefix + ?` | Vis Tmux-tastebindinger |
-| `Prefix + :` | Kommandolinje |
+| `Prefix + ?` | Vis Tmux-tastaturbindinger |
+| `Prefix + :` | Kommandoprompt |
 
 ### Tmux-oppsettfunksjoner
 
@@ -311,13 +330,14 @@ Disse funksjonene må kjøres inne i en Tmux-økt.
 
 | Kommando | Funksjon |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Lag utvikleroppsett med redigeringsprogram, AI og terminal |
-| `tdlm <ai> [<second_ai>]` | Lag utvikleroppsett per undermappe |
-| `tsl <count> <command>` | Lag svermeoppsett med flere ruter |
+| `tdl <ai> [<second_ai>]` | Opprett utvikleroppsett med redigeringsprogram, AI og terminal |
+| `tdlm <ai> [<second_ai>]` | Opprett utvikleroppsett per undermappe |
+| `tds` | Opprett utviklerfirkant med redigeringsprogram, diff-overvåker, terminal og opencode |
+| `tsl <count> <command>` | Opprett svermoppsett med flere ruter |
 
 ## Ghostty Terminal
 
-Ghostty-terminalen installeres med _Install > Terminal_ via Omarchy-menyen.
+Ghostty-terminal installeres med _Install > Terminal_ via Omarchy-menyen.
 
 | Hurtigtast                  | Funksjon              |
 | ----------------------- | --------------------- |
@@ -328,8 +348,8 @@ Ghostty-terminalen installeres med _Install > Terminal_ via Omarchy-menyen.
 | `Super + Ctrl + Shift + Alt + Arrows` | Endre deling med 100 linjer |
 | `Ctrl + Shift + T` | Ny fane  |
 | `Ctrl + Shift + Arrows` | Flytt mellom faner |
-| `Alt + Numbers` | Gå til en bestemt fane |
-| `Shift + Pg Up/Down` | Rull i historikken |
+| `Alt + Numbers` | Gå til bestemt fane |
+| `Shift + Pg Up/Down` | Rull historikken |
 | `Ctrl + Left mouse` | Åpne lenke i nettleser |
 
 ## Filbehandler
@@ -337,44 +357,44 @@ Ghostty-terminalen installeres med _Install > Terminal_ via Omarchy-menyen.
 | Hurtigtast              | Funksjon                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Gå til sti                     |
-| `Space`               | Forhåndsvis fil (piler navigerer) |
+| `Space`               | Forhåndsvis fil (piltaster navigerer) |
 | `Alt + Up`       | Gå opp til overordnet mappe        |
 
 ## Neovim (med lazyvim)
 
-### Navigering
+### Navigasjon
 
 | Hurtigtast                   | Funksjon                        |
 | ------------------------ | ------------------------------- |
 | `Space`                    | Vis kommandoalternativer            |
 | `Space Space`              | Åpne fil via fuzzy-søk      |
-| `Space E`                  | Veksle sidefelt                  |
+| `Space E`                  | Veksle sidepanel                  |
 | `Space G G`                | Vis git-kontroller               |
 | `Space S G`                | Søk i filinnhold             |
-| `Ctrl + W W`               | Hopp mellom sidefelt og redigeringsprogram |
-| `Ctrl + Left/right arrow`  | Endre størrelse på sidefelt          |
+| `Ctrl + W W`               | Hopp mellom sidepanel og redigeringsprogram |
+| `Ctrl + Left/right arrow`  | Endre størrelse på sidepanel          |
 | `Shift + H`                      | Gå til venstre filfane             |
 | `Shift + L`                      | Gå til høyre filfane            |
 | `Space B D`                | Lukk filfane                  |
 
-### Mens du er i sidefeltet
+### Mens du er i sidepanelet
 
 | Hurtigtast                   | Funksjon                        |
 | ------------------------ | ------------------------------- |
 | `A`                        | Legg til ny fil i overordnet mappe      |
 | `Shift + A`                | Legg til ny undermappe i overordnet mappe    |
-| `D`                        | Slett markert fil/mappe     |
-| `M`                        | Flytt markert fil/mappe       |
-| `R`                        | Gi markert fil/mappe nytt navn     |
+| `D`                        | Slett uthevet fil/mappe     |
+| `M`                        | Flytt uthevet fil/mappe       |
+| `R`                        | Gi uthevet fil/mappe nytt navn     |
 | `?`                        | Vis hjelp for alle kommandoer      |
 
-[Se alle Neovim-hurtigtastene som er konfigurert av LazyVim](https://www.lazyvim.org/keymaps).
+[Se alle Neovim-hurtigtastene konfigurert av LazyVim](https://www.lazyvim.org/keymaps).
 
-## Hurtige emojier
+## Hurtigemojier
 
-Du kan bruke `Super + Ctrl + E` for å vise en komplett emoji-velger som legger valget på utklippstavlen, eller du kan bruke disse hurtigvalgene.
+Du kan bruke `Super + Ctrl + E` til å vise en komplett emojivelger som skriver valget ditt rett inn i appen du er i, eller du kan bruke disse hurtigalternativene.
 
-| Hurtigtast       | EM | Stikkord       |
+| Hurtigtast       | EM | Hint       |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | smil      |
 | `Shift + CapsLock M C` | 😂 | gråt        |
@@ -383,11 +403,11 @@ Du kan bruke `Super + Ctrl + E` for å vise en komplett emoji-velger som legger 
 | `Shift + CapsLock M H` | ❤️ | hjerte      |
 | `Shift + CapsLock M Y` | 👍 | ja        |
 | `Shift + CapsLock M N` | 👎 | nei         |
-| `Shift + CapsLock M F` | 🖕 | fuck       |
+| `Shift + CapsLock M F` | 🖕 | faen       |
 | `Shift + CapsLock M W` | 🤞 | ønske       |
 | `Shift + CapsLock M R` | 🤘 | rock       |
 | `Shift + CapsLock M K` | 😘 | kyss       |
-| `Shift + CapsLock M E` | 🙄 | himling med øynene    |
+| `Shift + CapsLock M E` | 🙄 | himling    |
 | `Shift + CapsLock M I` | 😉 | blunk       |
 | `Shift + CapsLock M P` | 🙏 | be |
 | `Shift + CapsLock M D` | 🤤 | sikle      |
@@ -398,14 +418,14 @@ Du kan bruke `Super + Ctrl + E` for å vise en komplett emoji-velger som legger 
 | `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | hilsen |
 | `Shift + CapsLock M A` |💪 | arm |
-| `Shift + CapsLock M B` |🤯 | eksploderer |
+| `Shift + CapsLock M B` |🤯 | sprengt |
 
 ## Hurtigfullføringer
 
 | Hurtigtast       | Fullføring       |
 | ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (mdash)   |
-| `Shift + CapsLock Space N` | Navnet ditt (som angitt under oppsett)  |
-| `Shift + CapsLock Space E` | E-postadressen din (som angitt under oppsett)  |
+| `Shift + CapsLock Space N` | Navnet ditt (som oppgitt under oppsett)  |
+| `Shift + CapsLock Space E` | E-postadressen din (som oppgitt under oppsett)  |
 
-Du kan legge til flere av dine egne ved å redigere `~/.XCompose` og deretter kjøre `omarchy-restart-xcompose` i terminalen for å få endringene plukket opp.
+Du kan legge til flere av dine egne ved å redigere `~/.XCompose`, og deretter kjøre `omarchy restart xcompose` i terminalen for å få endringene plukket opp.

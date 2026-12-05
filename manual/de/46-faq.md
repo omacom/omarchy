@@ -1,60 +1,44 @@
-# Häufige Fragen
+# FAQ
 
 ### Wie wechsle ich zwischen Tastaturlayouts?
 
-Bearbeite deine Datei `~/.config/hypr/input.lua` und füge das hinzu, um mit `Left Alt + Right Alt` zwischen Layouts zu wechseln:
+Wähle die gewünschten Layouts unter _Setup > Keyboard > Keyboard Inputs_ im Omarchy-Menü aus, drücke dann `Super + I`, um durch sie durchzuschalten, und `Super + Shift + I`, um zurückzugehen. Die Leiste zeigt dein aktuelles Layout an, sobald du mehr als eines hast, und du kannst auch darauf klicken, um zu wechseln. Siehe [Tastatur, Maus, Trackpad](34-keyboard-mouse-trackpad.md) für mehr.
 
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
+### Wie stelle ich das Uhrformat auf 12 Stunden um?
 
-Die Leiste zeigt dein aktuelles Tastaturlayout automatisch an, sobald du mehrere Layouts konfiguriert hast (und du kannst auch darauf klicken, um zu wechseln).
-
-### Wie stelle ich das Uhrformat auf 12 Stunden?
-
-Klicke mit der rechten Maustaste auf die Uhr in der Leiste, um durch die gängigen Formate zu wechseln, einschließlich der 12-Stunden-Formate. Du kannst das Format auch direkt setzen:
+Klicke mit der rechten Maustaste auf die Uhr in der Leiste, um durch die gängigen Formate durchzuschalten, einschließlich der 12-Stunden-Formate. Du kannst das Format auch direkt einstellen:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Das zeigt Sunday 10:55 AM an.
+Dies zeigt Sonntag 10:55 AM an.
 
 ### Wie ändere ich meine Zeitzone?
 
-Starte _Aktualisieren > Timezone_ im Omarchy-Menü und wähle aus der Liste. Wenn die Zeitzone stimmt, aber die Uhr selbst abgewichen ist, startet _Aktualisieren > Time_ die Zeitsynchronisierung für dich neu.
+Führe _Setup > Region > Timezone_ im Omarchy-Menü aus und wähle aus der Liste aus. Wenn die Zeitzone stimmt, aber die Uhr selbst auseinander gelaufen ist, startet _Update > Time_ die Zeitsynchronisierung für dich neu.
 
-### Wie ändere ich mein DNS, teile mein WLAN oder prüfe meine Verbindungsgeschwindigkeit?
+### Wie ändere ich meinen DNS, teile mein Wi-Fi oder prüfe meine Verbindungsgeschwindigkeit?
 
 Das alles findest du unter [Netzwerk](35-networking.md).
 
-### Wie prüfe ich, wie schnell meine Platte ist?
+### Wie prüfe ich, wie schnell meine Festplatte ist?
 
-_Auslösen > Geschwindigkeitstest > Plattentest_ misst die laufende Lese- und Schreibgeschwindigkeit deines Laufwerks, oder `omarchy disk speedtest` im Terminal.
-
-### Warum kann ich mich in Chromium nicht bei meinem Google-Konto anmelden?
-
-Die reine Open-Source-Version von Chromium bringt die OAuth-Zugangsdaten nicht mit, die Google für die Kontoanmeldung verlangt. Starte _Installieren > Service > Chromium Account_ im Omarchy-Menü, um sie hinzuzufügen, starte den Browser neu, und die Anmeldung geht durch.
+_Trigger > Speed Test > Disk Speed Test_ misst die aktuelle Lese- und Schreibgeschwindigkeit auf deinem Laufwerk, oder `omarchy disk speedtest` im Terminal.
 
 ### Wie füge ich einen Drucker hinzu?
 
-Drucken ist von Anfang an eingerichtet und läuft, und jeden Drucker fügst du selbst aus den _Print Settings_ im App-Launcher (`Super + Space`) hinzu.
+Drucken ist eingerichtet und läuft ab Werk, und du fügst jeden Drucker selbst aus _Print Settings_ im App-Launcher (`Super + Alt + Space`) hinzu.
 
-Wähle _Add_ und gib ihm einen Moment zum Suchen: Ein per USB angeschlossener Drucker und die meisten Netzwerkdrucker werden für dich gefunden. Wenn deiner nicht in der Liste ist, wähle _Network Printer > Internet Printing Protocol (ipp)_ und gib seine Adresse ein — das Display des Druckers oder seine Website sagt dir, was das ist, meist etwas wie `192.168.1.50` mit einer Warteschlange `ipp/print`. _Forward_ bietet dann einen Treiber an, wobei ein moderner Drucker am besten mit dem treiberlosen Profil _IPP Everywhere_ läuft und ein älterer den eigenen Treiber des Modells will.
+Wähle _Add_ und gib ihm einen Moment zum Suchen: Ein per USB angeschlossener Drucker und die meisten Netzwerkdrucker werden für dich gefunden. Wenn deiner nicht in der Liste ist, wähle _Network Printer > Internet Printing Protocol (ipp)_ und gib seine Adresse ein — das Display des Druckers selbst oder seine Webseite sagt dir, welche das ist, normalerweise so etwas wie `192.168.1.50` mit einer Warteschlange von `ipp/print`. _Forward_ bietet dann einen Treiber an, wobei ein moderner Drucker am besten mit dem treiberlosen _IPP Everywhere_-Profil arbeitet und ein älterer den eigenen Treiber des Modells will.
 
-Klicke mit der rechten Maustaste auf einen Drucker und wähle _Set as Default_, um zu bestimmen, welchen deine Apps zuerst nutzen, und _Properties_, um Papierformat, Duplex und Qualität zu setzen.
+Klicke mit der rechten Maustaste auf einen Drucker und wähle _Set as Default_, um festzulegen, welchen deine Apps zuerst verwenden, und _Properties_, um Papiergröße, Duplex und Qualität einzustellen.
 
-Die automatische Erkennung, bei der Drucker im Netzwerk erscheinen, ohne hinzugefügt zu werden, ist vorübergehend ausgeschaltet, solange sie überarbeitet wird. Deshalb ist der erste Schritt oben deiner statt automatisch. In eine PDF-Datei zu drucken funktioniert ganz ohne Drucker.
+Die automatische Erkennung, bei der Drucker im Netzwerk erscheinen, ohne hinzugefügt zu werden, ist vorübergehend abgeschaltet, während sie überarbeitet wird, weshalb der erste Schritt oben deiner ist und nicht automatisch geschieht. Drucken in eine PDF-Datei funktioniert ganz ohne Drucker.
 
 ### Wie ändere ich, wo Screenshots oder Bildschirmaufnahmen gespeichert werden?
 
-Gespeicherte Screenshots landen standardmäßig in `~/Pictures/Screenshots`. Um ein anderes Verzeichnis zu verwenden, füge das in eine Datei unter `~/.config/uwsm/env.d/` ein (zum Beispiel `~/.config/uwsm/env.d/capture`):
+Gespeicherte Screenshots landen standardmäßig in `~/Pictures/Screenshots`. Um ein anderes Verzeichnis zu verwenden, füge dies zu einer Datei unter `~/.config/uwsm/env.d/` (wie `~/.config/uwsm/env.d/capture`) hinzu:
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
@@ -62,24 +46,24 @@ export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 
 Dasselbe kannst du für Bildschirmaufnahmen mit `OMARCHY_SCREENRECORD_DIR` tun.
 
-Omasnap erstellt sein Screenshot-Verzeichnis automatisch. Das Verzeichnis für Bildschirmaufnahmen erstellst du selbst und startest dann Omarchy neu, damit eine der beiden Umgebungsänderungen wirkt.
+Omasnap erstellt sein Screenshot-Verzeichnis automatisch. Erstelle das Verzeichnis für Bildschirmaufnahmen selbst, starte dann Omarchy neu, damit eine der beiden Umgebungsänderungen wirksam wird.
 
-### Wie bringe ich Lautsprecher und Webcam an meinem Apple Studio Display zum Laufen?
+### Wie bekomme ich die Lautsprecher + Webcam an meinem Apple Studio Display zum Laufen?
 
-Man sollte meinen, es müsste alles einfach per USB-C funktionieren, aber leider ist das nicht der Fall. Die Lösung, die ich für zuverlässiges Funktionieren gefunden habe, ist [das WJESOG DisplayPort + USB-A => USB-C Kabel](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Dann funktionieren Lautsprecher und Webcam wie ein Zauber.
+Man sollte meinen, dass alles einfach funktionieren sollte, wenn man USB C einsteckt, aber leider ist das nicht der Fall. Die Lösung, die ich gefunden habe, damit es zuverlässig funktioniert, ist [das WJESOG DisplayPort + USB-A => USB-C-Kabel](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) zu verwenden. Dann funktionieren Lautsprecher und Webcam wie am Schnürchen.
 
-Vergiss nicht, dass du in Omarchy für die Apple Displays (sowohl Studio als auch XDR) eine eingebaute Helligkeitssteuerung über die normalen Helligkeitstasten der Tastatur hast.
+Denke daran, dass du in Omarchy eine integrierte Helligkeitssteuerung für die Apple Displays (sowohl Studio als auch XDR) mit den regulären Helligkeitstasten der Tastatur hast.
 
-### Wie werde ich die ganze zusätzliche Software los?
+### Wie werde ich all die zusätzliche Software los?
 
-Wenn du Programme wie Obsidian oder LibreOffice oder irgendetwas anderes Vorinstalliertes nicht willst, kannst du es ganz leicht entfernen.
+Wenn du Programme wie Obsidian oder LibreOffice oder irgendwelchen anderen vorinstallierten Kram nicht willst, kannst du ihn ganz einfach entfernen.
 
-Starte _Entfernen > Package_, um jedes installierte Paket zu sehen. Dann kannst du jedes Paket, das du entfernen willst, mit Tab auswählen und mit Return beginnen, alles Ausgewählte zu entfernen.
+Führe _Remove > Package_ aus, um jedes installierte Paket zu sehen. Dann kannst du jedes Paket, das du entfernen möchtest, mit tab auswählen und mit return beginnen, alles Ausgewählte zu entfernen.
 
-Und mit _Entfernen > Web App_ aus dem Omarchy-Menü entfernst du jede der vorinstallierten Web-Apps, die du nicht willst.
+Und du kannst _Remove > Web App_ aus dem Omarchy-Menü verwenden, um jede der vorinstallierten Web-Apps zu entfernen, die du nicht willst.
 
-Oder starte _Entfernen > Preinstalls_, um alle vorinstallierten Extras — Web-Apps, TUIs und optionale Anwendungen — in einem Zug hinauszuwerfen. Die Hotkeys, die sie gestartet haben, verschwinden mit ihnen, sodass du eine saubere Tafel von Tastenkürzeln hast, die du in `~/.config/hypr/bindings.lua` mit eigenen füllen kannst.
+Oder führe _Remove > Preinstalls_ aus, um alle vorinstallierten Extras — Web-Apps, TUIs und optionale Anwendungen — in einem Rutsch rauszuwerfen. Die Hotkeys, die sie gestartet haben, verschwinden mit ihnen, sodass dir eine saubere Ausgangslage von Bindings bleibt, die du in `~/.config/hypr/bindings.lua` mit deinen eigenen füllen kannst.
 
 ---
 
-Für Fehler und kaputte Teile siehe [den Abschnitt zur Fehlerbehebung](45-troubleshooting.md).
+Bei Fehlern und kaputten Stellen siehe [den Abschnitt zur Fehlerbehebung](45-troubleshooting.md).

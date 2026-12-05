@@ -1,12 +1,12 @@
-# Motīvi
+# Tēmas
 
-Omarchy komplektā ir divdesmit divi skaisti motīvi. Varat izvēlēties starp tiem Omarchy izvēlnē (`Super + Space`) sadaļā _Izskats > Motīvs_ vai pāriet tieši uz motīvu atlasītāju ar `Super + Ctrl + T`.
+Omarchy ir iekļautas divdesmit trīs skaistas tēmas. Tās varat izvēlēties Omarchy Menu, izmantojot _Appearance > Theme_ (`Super + Space`), vai pāriet tieši uz tēmu atlasītāju ar `Super + Ctrl + T`.
 
-Katrs motīvs noformē darbvirsmu, termināli, neovim, aktivitāšu ekrānu (btop), Chromium un visu Omarchy apvalku: augšējo joslu, izvēlni, paziņojumus, OSD un bloķēšanas ekrānu. (Obsidian gadījumā Omarchy motīvs lietotnē jāizvēlas manuāli sadaļā _Izskats > Motīvi_).
+Katra tēma noformē darbvirsmu, termināli, neovim, aktivitāšu ekrānu (btop), jūsu pārlūkprogrammu (Chrome, Chromium, Edge vai Brave) un visu Omarchy apvalku: augšējo joslu, izvēlni, paziņojumus, OSD un bloķēšanas ekrānu. (Obsidian gadījumā Omarchy tēma jums manuāli jāizvēlas lietotnē, izmantojot _Appearance > Themes_). 
 
-Motīviem ir fona attēlu kopa, no kuras varat izvēlēties ar `Super + Ctrl + W`.
+Tēmām ir fona attēlu kopa, no kuras varat izvēlēties ar `Super + Ctrl + W`.
 
-Vēl vairāk motīvu atradīsiet [papildu motīvu lapā](https://omarchy.org/themes/) vai pat varat [izveidot savu motīvu](43-making-your-own-theme.md).
+Vēl vairāk tēmu atradīsiet [papildu tēmu lapā](https://omarchy.org/themes/) vai pat [izveidojiet savu tēmu](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -65,63 +65,30 @@ _Catppuccin Latte_
  ![white](../themes/white/preview.png)
 _White_
 
-### Atbloķēšanas ekrāni
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
 
-Motīviem var būt arī pielāgots atbloķēšanas dizains, ko izmanto sāknēšanas atšifrēšanas procesā. Tādu varat izvēlēties sadaļā _Izskats > Atbloķēšana_. Tie izskatās šādi:
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
 
- ![catppuccin](../themes/catppuccin/preview-unlock.png)
-_Catppuccin_
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
 
- ![catppuccin-latte](../themes/catppuccin-latte/preview-unlock.png)
-_Catppuccin Latte_
+ ![starship](../themes/starship/preview.png)
+_Starship_
 
- ![ethereal](../themes/ethereal/preview-unlock.png)
-_Ethereal_
+### Lietotņu ikonas
 
- ![everforest](../themes/everforest/preview-unlock.png)
-_Everforest_
+Lietotņu palaidējā un dokā ikonas ir uzzīmētas jūsu tēmas krāsās, tāpēc tās mainās līdz ar to. Tās nāk no ikonu kopas, ko izvēlaties atsevišķi no tēmas sadaļā _Appearance > Icons_, izmantojot katras kopas priekšskatījumus, tāpat kā izvēlaties tēmu:
 
- ![flexoki-light](../themes/flexoki-light/preview-unlock.png)
-_Flexoki Light_
+- _Papercraft_ ir noklusējums: viss, kas ir instalēts, uzzīmēts vienā stilā. Lietotnes, kas pazīstamas pēc sava logotipa, piemēram, Chrome, HEY vai YouTube, saglabā tā formu un iegūst tēmas krāsas.
+- _Arcade_ tās pašas lietotnes zīmē kā 8 bitu pikseļu mākslu, kā to darītu sena spēļu konsole.
+- _Original_ katru lietotni rāda ar ikonu, ko tai piešķīris tās veidotājs.
 
- ![gruvbox](../themes/gruvbox/preview-unlock.png)
-_Gruvbox_
+Citas personas izveidotu ikonu kopu varat instalēt ar _Install > Style > Icons_ (vai `omarchy icons install <git url>`) un atkal to noņemt sadaļā _Remove > Icons_. _Update > Extra Icons_ izgūst jaunāko jūsu instalēto kopu versiju.
 
- ![hackerman](../themes/hackerman/preview-unlock.png)
-_Hackerman_
+Lai izveidotu savu, ievietojiet savas ikonas mapē `~/.config/omarchy/icons/<name>/`, vienu failu katrai lietotnei, nosauktu atbilstoši lietotnes `.desktop` faila `Icon=` rindai. Fails, kas beidzas ar `.svg`, tiek rādīts tāds, kāds tas ir. Fails, kas beidzas ar `.svg.tpl`, tiek uzzīmēts tēmas krāsās: vietā, kur jābūt krāsai, rakstiet `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` vai `{{ icon_orange }}`. Labi sākt ir no noklusējuma kopas mapē `/usr/share/omarchy/icons/papercraft/`. Pievienojiet `preview.png`, lai rādītu savu kopu atlasītājā; bez tā Omarchy uzzīmē priekšskatījumu no jūsu ikonām. Lai mainītu vienu noklusējuma kopas ikonu, ievietojiet savu versiju mapē `~/.config/omarchy/icons/papercraft/`.
 
- ![jade-horse](../themes/jade-horse/preview-unlock.png)
-_Jade Horse_
+### Sāknēšana un pieteikšanās
 
- ![kanagawa](../themes/kanagawa/preview-unlock.png)
-_Kanagawa_
-
- ![lumon](../themes/lumon/preview-unlock.png)
-_Lumon_
-
- ![matte-black](../themes/matte-black/preview-unlock.png)
-_Matte Black_
-
-![miasma](../themes/miasma/preview-unlock.png)
-_Miasma_
-
- ![nord](../themes/nord/preview-unlock.png)
-_Nord_
-
- ![retro-82](../themes/retro-82/preview-unlock.png)
-_Retro 82_
-
- ![ristretto](../themes/ristretto/preview-unlock.png)
-_Ristretto_
-
-![rose-pine](../themes/rose-pine/preview-unlock.png)
-_Rose Pine_
-
- ![tokyo-night](../themes/tokyo-night/preview-unlock.png)
-_Tokyo Night_
-
- ![vantablack](../themes/vantablack/preview-unlock.png)
-_Vantablack_
-
- ![white](../themes/white/preview-unlock.png)
-_White_
+Ekrāns, kas datora palaišanas laikā prasa jūsu diska paroli, un pieteikšanās ekrāns arī seko tēmai. Katru reizi, kad pārslēdzat tēmas, tie iegūst tās fona, teksta, akcenta un sarkanās krāsas, tāpēc nav atsevišķa atbloķēšanas noformējuma, ko izvēlēties. Apple Silicon Mac datoros diska paroles ekrāns saglabā Omarchy noklusējuma izskatu neatkarīgi no tēmas.

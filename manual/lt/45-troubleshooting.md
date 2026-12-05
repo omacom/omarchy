@@ -1,64 +1,64 @@
 # Trikčių šalinimas
 
-### Atnaujinimas sugadino mano sistemą!
+### Sulaužiau savo sistemą atnaujinimu!
 
-Pirmiausia pabandykite [atstatyti sistemą](47-system-snapshots.md) į versiją, buvusią prieš neseniai atliktą atnaujinimą. Jei tai nepadeda, naudokite `omarchy-debug`, kad pasidalintumėte problema #omarchy-help kanale Discord serveryje. O jei visa tai nepadės, galite iš naujo įdiegti numatytąsias konfigūracijas ir paketus naudodami `omarchy-reinstall`.
+Pirmiausia pabandyk [atstatyti sistemos būseną](47-system-snapshots.md) į versiją prieš paskutinį atnaujinimą. Jei tai nepadeda, naudok `omarchy-debug`, kad pasidalintum savo problema #omarchy-help kanale Discord platformoje. O jei ir tai nepavyksta, gali iš naujo įdiegti numatytąsias konfigūracijas ir paketus naudodamas `omarchy-reinstall`.
 
 ### Kodėl kai kurios programos mano ekrane tokios didelės?
 
-Omarchy pagal numatytuosius nustatymus naudoja 2x didelės raiškos ekraną, todėl `GDK_SCALE` nustato į 2, kol monitoriaus skydelyje nepasirinksite mastelio. Jei naudojate 1x ekraną ir GTK arba X11 programos rodomos per didelės, monitoriaus skydelyje jam pasirinkite 1x arba pridėkite `hl.env("GDK_SCALE", "1")` į `~/.config/hypr/monitors.lua` (o tada iš naujo paleiskite visas per dideles programas). Žr. [vadovą apie monitorius](33-monitors.md).
+Omarchy GTK ir X11 programoms daro prielaidą, kad ekranas yra 2x didelės raiškos, todėl nustato `GDK_SCALE` į 2, kol ekrano skydelyje (`Super + Ctrl + D`) pasirinksi mastelį. Jei turi 1x ekraną ir GTK ar X11 programos rodomos per didelės, ekrano skydelyje jam pasirink 1x arba pridėk `hl.env("GDK_SCALE", "1")` prie `~/.config/hypr/monitors.lua` (tada iš naujo paleisk visas programas, kurios rodomos per didelės). Žr. [vadovą apie monitorius](33-monitors.md).
 
-Spotify programoje sąsają galite sumažinti paspaudę `Ctrl + Minus` (o padidinti – `Ctrl + Plus`).
+Spotify programoje gali naudoti `Ctrl + Minus`, kad sumažintum sąsają (ir `Ctrl + Plus`, kad ją padidintum).
 
-### Kodėl nustojo veikti visi mano Super klavišo susiejimai?
+### Kodėl nustojo veikti visi mano Super klavišų susiejimai?
 
-Kai kuriuose ASUS ROG ir TUF nešiojamuosiuose kompiuteriuose `Fn + Super` yra lengvai nepastebimas derinys, kuris perjungia aparatinės įrangos Windows klavišo užraktą (skirtą žaidimams, kad netyčia neišeitumėte iš žaidimo). Ekrane apie tai niekas nepraneša. Kol užraktas įjungtas, Super nieko neišveda – todėl visi Omarchy susiejimai, kuriuose naudojamas Super, tiesiog nustoja veikti, ir atrodo, kad sugedo Hyprland.
+Kai kuriuose ASUS ROG ir TUF nešiojamuosiuose kompiuteriuose `Fn + Super` yra lengvai nepastebimas klavišų derinys, kuris perjungia programinės aparatinės įrangos Windows klavišo užraktą (skirtą žaidimams, kad netyčia neišeitum iš žaidimo). Ekrane niekas nerodo, kad tai įvyko. Kol užraktas įjungtas, Super apskritai nieko nesiunčia — todėl kiekvienas Omarchy susiejimas, naudojantis Super, tiesiog nustoja veikti, ir atrodo, kad sugedo Hyprland.
 
-Prieš lįsdami į `~/.config/hypr/`, vieną kartą paspauskite `Fn + Super`, o jei Super neatsiranda, paspauskite dar kartą, kad nepaliktumėte įjungto užrakto. Tai nėra Fn-lock, kuris keičia tik tai, kaip veikia F klavišų eilutė.
+Paspausk `Fn + Super` vieną kartą, prieš pradėdamas knistis `~/.config/hypr/`, o jei tai negrąžins Super, paspausk jį dar kartą, kad nepaliktum įjungto užrakto. Tai nėra Fn-lock, kuris keičia tik tai, ką daro F klavišų eilutė.
 
-### Nustojo veikti mano Wi-Fi, Bluetooth, garsas ar jutiklinė plokštė
+### Mano Wi-Fi, Bluetooth, garsas ar jutiklinis kilimėlis tiesiog nustojo veikti
 
-Prieš perkraudami, pabandykite iš naujo paleisti tik sugedusį posistemį atskirai. _Update > Hardware_ Omarchy meniu yra Wi-Fi, Bluetooth, Audio ir Trackpad, ir kurio nors iš jų paleidimas iš naujo išsprendžia didžiąją dalį „prieš penkias minutes viskas veikė“ situacijų – Bluetooth ausinių, kurios neprisijungia iš naujo, jutiklinės plokštės, kuri nustojo veikti po pristabdymo, garso, kuris dingo atjungus monitorių.
+Prieš paleisdamas sistemą iš naujo, pabandyk atskirai iš naujo paleisti sutrikusią posistemę. Omarchy meniu _Update > Hardware_ yra Wi-Fi, Bluetooth, Audio ir Trackpad, ir vienos iš jų perkrovimas išsprendžia daugumą „prieš penkias minutes veikė“ situacijų — Bluetooth ausines, kurios nenori prisijungti iš naujo, jutiklinį kilimėlį, kuris nustojo veikti po pristabdymo, garsą, kuris dingo atjungus monitorių.
 
-### Kodėl neveikia mano išoriniai garsiakalbiai?
+### Kodėl negroja mano išoriniai garsiakalbiai?
 
-Tikriausiai todėl, kad jie nenustatyti kaip pagrindinis išvesties įrenginys. Dešinėje juostos pusėje spustelėkite garsiakalbio piktogramą, ir atsivers garsumo iššokantis langas, kuriame galėsite pasirinkti išvesties įrenginį (ir maišyti garsumą atskiroms programoms).
+Tikriausiai todėl, kad jie nenustatyti kaip pagrindinis išvesties įrenginys. Spustelėk garsiakalbio piktogramą dešinėje juostos pusėje, ir atsidarys garso iššokantis langas, kuriame galėsi pasirinkti išvesties įrenginį (ir reguliuoti atskirų programų garsumą).
 
 ### Mano nešiojamojo kompiuterio garsiakalbiai skamba keistai
 
-Kai kuriuose nešiojamuosiuose kompiuteriuose Omarchy automatiškai pritaiko garsiakalbių derinimą, kuris pakoreguoja įmontuotų garsiakalbių dažninę charakteristiką. `omarchy audio tuning status` parodys, ar toks derinimas aktyvus jūsų kompiuteryje, o `omarchy audio tuning off` jį išjungs, jei verčiau norite klausytis neapdoroto garsiakalbių skambesio.
+Kai kuriuose nešiojamuosiuose kompiuteriuose Omarchy automatiškai pritaiko garsiakalbių derinimą, kuris pakoreguoja integruotų garsiakalbių dažnių atsaką. `omarchy audio tuning status` parodys, ar toks derinimas aktyvus tavo kompiuteryje, o `omarchy audio tuning off` jį išjungs, jei mieliau klausytumeisi neapdoroto garsiakalbių garso.
 
-### Kodėl negaliu prisijungti ar naudoti sudo su slaptažodžiu?
+### Kodėl negaliu prisijungti ar naudoti sudo su savo slaptažodžiu?
 
-Tikriausiai per daug kartų neteisingai jį įvedėte ir buvote užrakinti. Jei tai nutinka užrakinimo ekrane, galite paspausti `CTRL + ALT + F2`, kad paleistumėte naują TTY, kuriame galėsite prisijungti kaip root, o tada paleisti `faillock --reset --user [your-username]`. Tai atstatys užraktą, ir galėsite tęsti.
+Tikriausiai dešimt kartų neteisingai jį įvedei ir buvai užblokuotas. Blokavimas savaime išnyksta po dviejų minučių. Jei negali laukti ir tai vyksta užrakinimo ekrane, gali paspausti `CTRL + ALT + F2`, kad paleistum naują TTY, kuriame galėsi prisijungti kaip root, tada paleisk `faillock --reset --user [your-username]`. Tai atstatys blokavimą, ir galėsi tęsti.
 
 ### Slaptažodis priimamas, bet grįžtu į prisijungimo ekraną
 
-Sugadintas sesijos aplinkos failas gali sutrukdyti darbalaukiui paleisti net tada, kai slaptažodis teisingas. Ypač verta tai patikrinti po `~/.config/uwsm/env.d/` redagavimo.
+Sugadintas seanso aplinkos failas gali sutrukdyti darbalaukiui paleistis, net kai slaptažodis teisingas. Tai ypač verta patikrinti redagavus `~/.config/uwsm/env.d/`.
 
-Paspauskite `Ctrl + Alt + F2`, prisijunkite įprastu vartotojo vardu ir slaptažodžiu ir patikrinkite dabartinio įkrovimo vartotojo žurnalą:
+Paspausk `Ctrl + Alt + F2`, prisijunk įprastu vartotojo vardu ir slaptažodžiu ir peržiūrėk dabartinio paleidimo vartotojo žurnalą:
 
 ```bash
 journalctl --user -b -t uwsm_env-preloader --no-pager
 ```
 
-Ieškokite klaidos, kurioje minimas vienas iš jūsų aplinkos failų, pavyzdžiui, `bad substitution`, iškart prieš pranešimą, kad env išvesties žymė nerasta. Prieš bandydami prisijungti iš naujo, perkelkite tą failą iš `env.d`. Pavyzdžiui, jei klaida mini `99-custom`:
+Ieškok klaidos, kurioje minimas vienas iš tavo aplinkos failų, pavyzdžiui, `bad substitution`, iškart prieš pranešimą, kad env išvesties žymė nerasta. Perkelk tą failą iš `env.d`, prieš bandydamas prisijungti iš naujo. Pavyzdžiui, jei klaidoje minimas `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM praleidžia failą su sintaksės klaida, bet kritinė klaida, kuri pasirodo tik failui veikiant, pavyzdžiui, `bad substitution`, vis tiek gali sutrukdyti darbalaukiui paleisti. Sistemos momentinis atstatymas šių failų nesutaiso, nes `/home` negrąžinama.
+UWSM praleidžia failą su sintaksės klaida, bet lemtinga klaida, kuri pasirodo tik vykdant failą, pavyzdžiui, `bad substitution`, vis tiek gali sutrukdyti darbalaukiui paleistis. Sistemos momentinės kopijos atstatymas šių failų nepataiso, nes `/home` neatstatomas.
 
-Kai galėsite prisijungti, pataisykite išsaugotą kopiją prieš grąžindami ją atgal. `sh -n` sugauna sintaksės klaidas nepaleisdamas failo, bet negali pagauti kiekvienos klaidos, atsirandančios jį įkeliant kaip šaltinį. Bandydami pakeitimus laikykite atidarytą veikiantį terminalą.
+Kai galėsi prisijungti, pataisyk išsaugotą kopiją, prieš perkeldamas ją atgal. `sh -n` aptinka sintaksės klaidas nepaleisdamas failo, bet negali aptikti kiekvienos klaidos, kuri įvyksta jį įtraukiant. Bandydamas pakeitimus laikyk atvirą veikiantį terminalą.
 
-### Kodėl nerodomi mano 1Password autorizacijos raginimai 1Password SSH Agent / CLI?
+### Kodėl nerodomi mano 1Password autorizacijos raginimai, skirti 1Password SSH Agent / CLI?
 
-Taip gali nutikti dėl 2 priežasčių:
+Tai gali nutikti dėl 2 priežasčių:
 
-Kad būtų rodomas išsamus patvirtinimo raginimas, turi būti įjungta Settings > Advanced > Use Hardware Acceleration. _Pastaba: kad tai pradėtų veikti, reikia perkrauti kompiuterį._
+Kad būtų rodomas išsamus patvirtinimo raginimas, Settings > Advanced > Use Hardware Acceleration turi būti įjungta. _Pastaba: kad tai pradėtų veikti, reikia paleisti sistemą iš naujo._
 
  ![troubleshooting-1password](images/troubleshooting-1password.webp)
 
-Arba, jei nuo kompiuterio įkrovimo nepaleidote 1Password, raginimas taip pat nebus rodomas.
+Arba jei nepaleidai 1Password po sistemos paleidimo, raginimas nebus rodomas.

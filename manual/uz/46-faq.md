@@ -1,85 +1,69 @@
-# FAQ
+# Ko‘p so‘raladigan savollar
 
-### Men klaviatura tartiblari oʻrtasida qanday almashinaman?
+### Klaviatura tartiblari o‘rtasida qanday almashaman?
 
-`~/.config/hypr/input.lua` faylingizni tahrirlang va `Left Alt + Right Alt` dagi tartiblarni almashtirish uchun buni qoʻshing:
+Omarchy menyusida _Setup > Keyboard > Keyboard Inputs_ ostida kerakli tartiblarni tanlang, keyin ular o‘rtasida o‘tish uchun `Super + I` ni, orqaga qaytish uchun `Super + Shift + I` ni bosing. Bittadan ortiq tartib bo‘lsa, panelda joriy tartib ko‘rsatiladi va uni bosib ham almashishingiz mumkin. Qo‘shimcha ma’lumot uchun [Klaviatura, sichqoncha, trekpad](34-keyboard-mouse-trackpad.md) sahifasiga qarang.
 
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
+### Soat formatini 12 soatlik formatga qanday o‘zgartiraman?
 
-Siz bir nechta tartiblarni sozlaganingizdan keyin panel avtomatik sizning joriy klaviatura tartibingizni koʻrsatadi (va almashinish uchun uni bosishingiz ham mumkin).
-
-### Soat formatini 12 soatlikga qanday oʻzgartiraman?
-
-12 soatliklar ham ichida umumiy formatlarni aylanib chiqish uchun paneldagi soatni oʻng tugma bilan bosing. Formatni toʻgʻridan-toʻgʻri ham oʻrnatishingiz mumkin:
+Umumiy formatlar, jumladan 12 soatlik formatlar o‘rtasida o‘tish uchun paneldagi soatni o‘ng tugma bilan bosing. Formatni bevosita ham o‘rnatishingiz mumkin:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Bu Sunday 10:55 AM ni koʻrsatadi.
+Bu Yakshanba 10:55 AM ko‘rinishida aks etadi.
 
-### Vaqt mintaqamni qanday oʻzgartiraman?
+### Vaqt mintaqasini qanday o‘zgartiraman?
 
-Omarchy menyusida _Yangilash > Vaqt mintaqasi_ ni ishga tushiring va roʻyxatdan tanlang. Agar vaqt mintaqasi toʻgʻri boʻlsa-yu, lekin soatning oʻzi surilib ketgan boʻlsa, _Yangilash > Vaqt_ siz uchun vaqt sinxronlashini qayta ishga tushiradi.
+Omarchy menyusida _Setup > Region > Timezone_ ni ishga tushiring va ro‘yxatdan tanlang. Agar vaqt mintaqasi to‘g‘ri bo‘lsa-yu, soatning o‘zi siljib ketgan bo‘lsa, _Update > Time_ vaqt sinxronlashuvini siz uchun qayta ishga tushiradi.
 
-### DNS imni qanday oʻzgartiraman, Wi-Fiimni qanday ulashaman yoki ulanish tezligini qanday tekshiraman?
+### DNS ni qanday o‘zgartiraman, Wi-Fi ni qanday ulashaman yoki ulanish tezligini qanday tekshiraman?
 
-Ularning hammasi [tarmoqda](35-networking.md) yashaydi.
+Bularning barchasi [tarmoq](35-networking.md) sahifasida.
 
-### Diskim qanchalik tezligini qanday tekshiraman?
+### Diskim qanchalik tez ekanini qanday tekshiraman?
 
-_Ishga tushirish > Tezlik testi > Disk tezligi testi_ drayvingizda jonli oʻqish va yozish tezligini oʻlchaydi yoki terminaldan `omarchy disk speedtest`.
+_Trigger > Speed Test > Disk Speed Test_ diskdagi jonli o‘qish va yozish tezligini o‘lchaydi, yoki terminaldan `omarchy disk speedtest` buyrug‘ini ishga tushiring.
 
-### Nega Chromium-da Google hisobimga kira olmayman?
+### Printerni qanday qo‘shaman?
 
-Oddiy ochiq manbali Chromium qurilmasi Google hisobga kirish uchun talab qiladigan OAuth maʼlumotlari bilan kelmaydi. Ularni qoʻshish uchun Omarchy menyusida _Oʻrnatish > Xizmat > Chromium hisob_ ni ishga tushiring, brauzerni qayta ishga tushiring va kirish oʻtadi.
+Chop etish tayyor holatda sozlangan va ishlaydi, har bir printerni o‘zingiz ilovalarni ishga tushirgichdagi (`Super + Alt + Space`) _Print Settings_ dan qo‘shasiz.
 
-### Printerni qanday qoʻshaman?
+_Add_ ni tanlang va qidiruv uchun unga biroz vaqt bering: USB orqali ulangan printer hamda aksariyat tarmoq printerlari siz uchun topiladi. Agar sizniki ro‘yxatda bo‘lmasa, _Network Printer > Internet Printing Protocol (ipp)_ ni tanlang va uning manzilini kiriting — printerning o‘z displeyi yoki veb-sahifasi bu nima ekanini aytadi, odatda `ipp/print` navbatiga ega `192.168.1.50` kabi biror manzil. Keyin _Forward_ drayver taklif qiladi; zamonaviy printer drayversiz _IPP Everywhere_ profilida eng yaxshi ishlaydi, eskisi esa modelning o‘z drayverini talab qiladi.
 
-Chop etish qutidan chiqqan zahoti sozlangan va ishlayapti va siz har bir printerni ilova ishga tushiruvchisidan (`Super + Space`) _Print Settings_ dan oʻzingiz qoʻshasiz.
+Ilovalaringiz birinchi bo‘lib qaysi printerga murojaat qilishini tanlash uchun printerni o‘ng tugma bilan bosib _Set as Default_ ni, qog‘oz o‘lchami, ikki tomonlama chop etish va sifatni o‘rnatish uchun _Properties_ ni tanlang.
 
-_Add_ ni tanlang va unga qarash uchun bir daqiqa bering: USB orqali ulangan printer va aksariyat tarmoq printerlari siz uchun topiladi. Agar sizniki roʻyxatda boʻlmasa, _Network Printer > Internet Printing Protocol (ipp)_ ni tanlang va uning manzilini kiriting — printerning oʻz displeyi yoki uning veb sahifasi sizga bu nima ekanligini aytadi, odatda `192.168.1.50` ga oʻxshagan va `ipp/print` navbatiga ega narsa. Keyin _Forward_ drayverni taklif qiladi, u yerda zamonaviy printer drayversiz _IPP Everywhere_ profilida eng yaxshi ishlaydi va eskiriroqʻ modelning oʻz drayverini xohlaydi.
+Tarmoqdagi printerlar qo‘shilmasdan chiqib keladigan avtomatik aniqlash qayta ishlanayotgani sababli hozircha o‘chirilgan, shuning uchun yuqoridagi birinchi qadam avtomatik emas, siz bajarasiz. PDF faylga chop etish umuman printersiz ham ishlaydi.
 
-Printerni oʻng tugma bilan bosing va ilovalaringiz birinchisi qaysi biriga yetishini tanlash uchun _Set as Default_ ni va qogʻoz oʻlchami, duplex hamda sifatni oʻrnatish uchun _Properties_ ni tanlang.
+### Skrinshotlar yoki ekran yozuvlari saqlanadigan joyni qanday o‘zgartiraman?
 
-Tarmoqdagi printerlar qoʻshilmasdan paydo boʻladigan avtomatik kashfiyot u qayta ishlanayotganda vaqtincha oʻirilgan, shuning uchun yuqoridagi birinchi qadam avtomatik emas, sizniki. PDF faylga chop etish hech qanday printersiz ishlaydi.
-
-### Skrinshotlar yoki ekran yozuvlari qayerda saqlanishini qanday oʻzgartiraman?
-
-Saqlangan skrinshotlar standart holatda `~/Pictures/Screenshots` ga ketadi. Boshqa katalogni ishlatish uchun, buni `~/.config/uwsm/env.d/` ostidagi faylga (`~/.config/uwsm/env.d/capture` kabi) qoʻshing:
+Saqlangan skrinshotlar odatiy holatda `~/Pictures/Screenshots` ga boradi. Boshqa katalog ishlatish uchun buni `~/.config/uwsm/env.d/` ichidagi faylga (`~/.config/uwsm/env.d/capture` kabi) qo‘shing:
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Siz `OMARCHY_SCREENRECORD_DIR` yordamida ekran yozuvlari uchun ham xuddi shunday qilishingiz mumkin.
+Ekran yozuvlari uchun ham `OMARCHY_SCREENRECORD_DIR` yordamida xuddi shunday qilishingiz mumkin.
 
-Omasnap oʻzining skrinshot katalogini avtomatik yaratadi. Ekran yozish katalogini oʻzingiz yarating, keyin har qanday muhit oʻzgarishi kuchga kirishi uchun Omarchy ni qayta ishga tushiring.
+Omasnap o‘z skrinshot katalogini avtomatik yaratadi. Ekran yozuvi katalogini o‘zingiz yarating, so‘ng muhitdagi har ikkala o‘zgarish ham kuchga kirishi uchun Omarchy ni qayta ishga tushiring.
 
-### Apple Studio Display imdagi karnaylar + vebkamerani qanday ishlataman?
+### Apple Studio Display da karnaylar + veb-kamerani qanday ishlataman?
 
-Siz USB C ni shunchaki ulaganda hammasi ishlashi kerak deb oʻylasangiz ham, afsuski bunday emas. Uni ishonchli ishlatish uchun topgan yechimim [WJESOG DisplayPort + USB-A => USB-C kabelidan](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) foydalanish. Keyin karnaylar va vebkamera joduday ishlaydi.
+USB C ni ulashning o‘zi bilan hammasi ishlashi kerak deb o‘ylagan bo‘lardigiz, ammo afsuski bunday emas. Ishonchli ishlashi uchun topgan yechimim — [WJESOG DisplayPort + USB-A => USB-C kabeli](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/) dan foydalanish. Keyin karnaylar va veb-kamera ajoyib ishlaydi.
 
-Apple Displays (Studio ham, XDR ham) uchun odatdagi klaviatura yorugʻlik tugmalaridan foydalangan holda Omarchy-da ichki yorqinlik boshqaruviga ega ekanligingizni unutmang.
+Yodda tuting, Omarchy da Apple Display lar (Studio ham, XDR ham) uchun oddiy klaviatura yorug‘lik tugmalari yordamida o‘rnatilgan yorug‘lik boshqaruvi mavjud.
 
-### Ortiqcha dasturiy taʼminotni qanday yoʻqotaman?
+### Barcha qo‘shimcha dasturlardan qanday qutulsam bo‘ladi?
 
-Agar Obsidian yoki LibreOffice yoki oldindan oʻrnatilgan boshqa narsalar kabi dasturlarni istamasangiz, uni juda oson olib tashlashingiz mumkin.
+Agar Obsidian, LibreOffice yoki boshqa oldindan o‘rnatilgan narsalar kabi dasturlarni istamasangiz, ularni juda oson olib tashlashingiz mumkin.
 
-Oʻrnatilgan har bir paketni koʻrish uchun _Olib tashlash > Paket_ ni ishga tushiring. Keyin siz tab bilan olib tashlamoqchi boʻlgan har qanday paketni tanlashingiz va return bilan tanlagan hamma narsangizni olib tashlashni boshlashingiz mumkin.
+O‘rnatilgan har bir paketni ko‘rish uchun _Remove > Package_ ni ishga tushiring. Keyin tab tugmasi bilan olib tashlamoqchi bo‘lgan paketlarni tanlashingiz va return tugmasi bilan tanlagan barcha narsalaringizni olib tashlashni boshlashingiz mumkin.
 
-Va oldindan oʻrnatilgan veb-ilovalardan istamaydiganlarini olib tashlash uchun Omarchy menyusidan _Olib tashlash > Veb-ilova_ dan foydalanishingiz mumkin.
+Istalmagan oldindan o‘rnatilgan veb-ilovalardan istalganini olib tashlash uchun Omarchy menyusidagi _Remove > Web App_ dan ham foydalanishingiz mumkin.
 
-Yoki bir urinishda barcha oldindan oʻrnatilgan qoʻshimchalarni — veb-ilovalar, TUI lar va ixtiyoriy ilovalarni tozalash uchun _Olib tashlash > Oldindan oʻrnatilganlar_ ni ishga tushiring. Ularga boshlagan hotkeylar ular bilan yoʻqoladi, shuning uchun siz `~/.config/hypr/bindings.lua` da oʻzingizniki bilan toʻldirish uchun toza bindings lavhasi bilan qolasiz.
+Yoki oldindan o‘rnatilgan barcha qo‘shimchalar — veb-ilovalar, TUI lar va majburiy bo‘lmagan ilovalarni bir yo‘la supurib tashlash uchun _Remove > Preinstalls_ ni ishga tushiring. Ularni ishga tushiradigan tezkor tugmalar ham ular bilan birga yo‘qoladi, shunda sizda `~/.config/hypr/bindings.lua` da o‘zingiznikilar bilan to‘ldirish uchun toza bog‘lanishlar ro‘yxati qoladi.
 
 ---
 
-Xatolar va buzilgan bitlar uchun [Muammolarni hal qilish boʻlimini](45-troubleshooting.md) koʻring.
+Xatolar va buzilgan qismlar uchun [Muammolarni bartaraf etish bo‘limi](45-troubleshooting.md) ga qarang.

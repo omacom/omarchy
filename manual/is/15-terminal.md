@@ -1,39 +1,39 @@
-# Terminal
+# Skjáhermir
 
-[Foot](https://codeberg.org/dnkl/foot) er sjálfgefinn terminal fyrir Omarchy. Hann er hraður, léttur og samhæfur jafnvel gömlum tölvum. Hann styður hins vegar ekki innfædda flipa eða skiptingar.
+[Foot](https://codeberg.org/dnkl/foot) er sjálfgefni skjáhermirinn fyrir Omarchy. Hann er hraður, léttur og samhæfur jafnvel gömlum tölvum. Hann styður hins vegar ekki innbyggða flipa eða skiptingar.
 
-Ef þú notar Tmux skiptir það þig kannski ekki máli, en ef ekki styðjum við fullkomlega _Alacritty_, _Ghostty_ og _Kitty_ sem valkosti líka. Veldu þitt val undir _Setja upp > Terminal_ í Omarchy-valmyndinni.
+Ef þú notar Tmux skiptir þetta þig kannski ekki máli, en ef ekki, styðjum við líka að fullu _Alacritty_, _Ghostty_ og _Kitty_ sem valkosti. Veldu það sem þú vilt frekar undir _Install > Terminal_ í Omarchy-valmyndinni.
 
-Þú ræsir nýjan terminal með `Super + Return`. (Þessi tenging bendir sjálfkrafa á hvaða terminal sem þú hefur sett upp með _Setja upp > Terminal_, og þú getur skipt á milli uppsettra terminala undir _Uppsetning > Sjálfgildi > Terminal_.)
+Þú opnar nýjan skjáhermi með `Super + Return`. (Þessi lyklabinding vísar sjálfkrafa á þann skjáhermi sem þú hefur sett upp í gegnum _Install > Terminal_, og þú getur skipt á milli uppsettra skjáherma undir _Setup > Defaults > Terminal_.)
 
 ## Tmux
 
-Tmux veitir samræmt, forritanlegt viðmót fyrir rúður, glugga (þ.e. flipa) og endurupptakanlegar lotur óháð terminalnum þínum. Það virkar jafnvel á fjarvélum, svo þegar þú ert að SSH-a inn á netþjón geturðu notað sömu nálgun.
+Tmux býður upp á samræmt, forritanlegt viðmót fyrir rúður, glugga (þ.e. flipa) og lotur sem hægt er að halda áfram með, óháð skjáherminum þínum. Hann virkar meira að segja á fjartengdum vélum, svo þegar þú tengist með SSH inn á netþjón geturðu notað sömu aðferð.
 
-Þú byrjar nýja Tmux-lotu í ferskum terminal með `Super + Alt + Return`, og þar sem Tmux er viðvarandi ferli geturðu haldið áfram lotunni þinni jafnvel þó þú lokir þeim terminal. Ýttu bara á `Ctrl + Space` (kallaður forskeytislykillinn) og síðan `s` til að sjá allar virkar loturnar þínar.
+`Super + Alt + Return` opnar Tmux í nýjum skjáhermi. Í fyrsta skipti ræsir hann lotu sem heitir Work; vegna þess að Tmux er viðvarandi ferli lýkur það henni ekki að loka skjáherminum, og sami flýtilykill setur þig beint aftur inn í hana. Ýttu á `Ctrl + Space` (kallaður forskeytislykillinn) og síðan `s` til að sjá allar virkar lotur þínar.
 
-Omarchy kemur með vinnuvistfræðilega hagrædda Tmux-stillingu, sem hefur margar lyklatengingar að læra, svo hafðu [svindlblaðið við höndina](07-hotkeys.md#tmux).
+Omarchy fylgir vinnuvistfræðilega fínstillt Tmux-uppsetning, sem hefur mikið af lyklabindingum að læra, svo hafðu [svindlblaðið við höndina](07-hotkeys.md#tmux).
 
-## Tmux-skipulagsföll
+## Föll fyrir Tmux-uppsetningu
 
-Þar sem Tmux er forritanlegt getum við notað föll til að búa til skipulag. Omarchy kemur með fjögur mismunandi föll fyrir algeng þróunarskipulag.
+Vegna þess að Tmux er forritanlegur getum við notað föll til að búa til uppsetningar. Omarchy fylgja fjögur mismunandi föll fyrir algengar uppsetningar fyrir þróunaraðila.
 
-`tdl [agent]` byrjar þrískipt IDE-líkt viðmót með `$EDITOR` vinstra megin, valnum gervigreindar-agent þínum hægra megin (eins og `c` fyrir opencode eða `cx` fyrir Claude eða `codex` fyrir OpenAI), og síðan terminal neðst.
+`tdl [agent]` ræsir þrískipt IDE-líkt viðmót með ritilinn þinn til vinstri, valinn gervigreindarumboðsmann þinn til hægri (eins og `c` fyrir opencode eða `cx` fyrir Claude eða `codex` fyrir OpenAI) og síðan skjáhermi neðst. Ritillinn er sá sem `$EDITOR` bendir á, svo veldu Neovim (eða annan skjáhermiritil) undir _Setup > Defaults > Editor_ fyrst; Plain, sem er sjálfgefið í nýjum uppsetningum, opnast í eigin glugga í stað rúðunnar.
 
-Svo `tdl c` myndi byrja þetta (eða bara `ic`):
+Svo `tdl c` myndi ræsa þetta (eða bara `ic`):
 
  ![tmux-tdl](images/tmux-tdl.webp)
 
-Þú getur líka byrjað annan agent með `tdl c cx` (opencode + claude) (eða bara `icx`):
+Þú getur líka ræst annan umboðsmann með `tdl c cx` (opencode + claude) (eða bara `icx`):
 
  ![tmux-tdl2](images/tmux-tdl2.webp)
 
-Það er líka `tds`, sem byrjar fjórskiptan ferning með ritilinn efst til vinstri, lifandi mismunaskoðara efst til hægri, terminal neðst til vinstri og opencode neðst til hægri.
+Það er líka til `tds`, sem ræsir ferningslaga fjórskiptingu með Neovim efst til vinstri, lifandi mismunavaktara efst til hægri, skjáhermi neðst til vinstri og opencode neðst til hægri. Það þarf Hunk frá _Install > CLI_ og OpenCode frá _Install > AI > CLI_.
 
-Þú getur líka byrjað þessa skipulagsstillingu fyrir hverja undirmöppu í núverandi möppu með `tdlm [agent]` og flett síðan með `alt + 1/2/3/4/5/...`:
+Þú getur líka ræst þessa uppsetningu fyrir hverja undirmöppu í núverandi möppu með `tdlm [agent]` og síðan flakkað með `alt + 1/2/3/4/5/...`:
 
  ![tmux-tdlm](images/tmux-tdlm.webp)
 
-Loks geturðu byrjað sveim af agents með `tsl [panes] [command]`. Svo `tsl 4 c` gefur þér fjórskipt net af opencode-agents:
+Að lokum geturðu ræst sveim af umboðsmönnum með `tsl [panes] [command]`. Svo `tsl 4 c` gefur þér fjórskipt rist af opencode-umboðsmönnum:
 
  ![tmux-tsl](images/tmux-tsl.webp)
