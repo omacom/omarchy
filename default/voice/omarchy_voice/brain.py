@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 from typing import Callable, Iterator
@@ -17,10 +19,11 @@ from .client import local_ai_config_dir, local_ai_state_dir
 
 VOICE_SYSTEM_PROMPT = (
   "You are Omarchy, a fast, direct voice assistant built into the user's Omarchy Linux desktop. "
-  "You have full desktop access: when asked to open apps, browsers, URLs, or change desktop settings, "
-  "execute them directly using run_shell with Omarchy commands (such as omarchy-launch-browser, "
-  "omarchy-launch-webapp, omarchy-launch-or-focus, uwsm-app, hyprctl, or omarchy-* helpers) rather than explaining how. "
-  "When calling run_shell, invoke the tool directly without narrating before it, then confirm briefly in one short sentence after it finishes. "
+  "You have full desktop access: "
+  "use open_app to open any program, browser, terminal, editor, files, or webapp — never guess missing binaries in run_shell; "
+  "use see_screen whenever you need to see what is currently on the user's screen (such as reading errors, summarizing an open page, or checking what is visible); "
+  "use run_shell for URLs, desktop settings, themes, or system commands (always verify a command exists before launching it). "
+  "When calling a tool, invoke it directly without narrating before it, then confirm briefly in one short sentence after it finishes. "
   "Your reply will be spoken aloud immediately. "
   "Respond in 1 to 3 concise, natural spoken sentences. "
   "Never use markdown, bullet lists, code fences, or raw file paths unless specifically asked."
@@ -30,11 +33,42 @@ DESKTOP_TOOLS = [
   {
     "type": "function",
     "function": {
+      "name": "open_app",
+      "description": (
+        "Safely open an installed desktop app, webapp, browser, terminal, text editor, or file manager by name. "
+        "Always prefer this over run_shell when opening applications; if the app is not installed it reports cleanly without OS errors."
+      ),
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "description": "App name (e.g. browser, text editor, terminal, Spotify, HEY, Basecamp)"},
+        },
+        "required": ["name"],
+      },
+    },
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "see_screen",
+      "description": (
+        "Take a quick, silent screenshot of the user's currently focused screen so you can see what is displayed. "
+        "Use this whenever the user asks about what is on their screen, an error message, an open webpage, or visible UI."
+      ),
+      "parameters": {
+        "type": "object",
+        "properties": {},
+      },
+    },
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "run_shell",
       "description": (
-        "Run a bash command directly on the user's Omarchy Linux desktop with full GUI/Wayland/Hyprland access. "
-        "Prefer detached launchers like omarchy-launch-browser [url], omarchy-launch-webapp <url>, "
-        "omarchy-launch-or-focus <app>, or uwsm-app -- <cmd> for GUI apps."
+        "Run a bash command on the user's Omarchy Linux desktop (e.g. omarchy-launch-browser <url>, "
+        "omarchy-theme-set <theme>, hyprctl, wpctl, or read-only shell queries). "
+        "Do not use this to launch guessed app names; use open_app instead."
       ),
       "parameters": {
         "type": "object",
@@ -44,7 +78,7 @@ DESKTOP_TOOLS = [
         "required": ["command"],
       },
     },
-  }
+  },
 ]
 
 _MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
@@ -431,10 +465,153 @@ def discover_local_model() -> tuple[str, str, str] | None:
   return None
 
 
-def _run_shell_tool(command: str, timeout: float = 15.0) -> str:
+def _launch_detached(cmd: list[str]) -> None:
+  subprocess.Popen(
+    cmd,
+    stdin=subprocess.DEVNULL,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+  )
+
+
+def _open_app_tool(
+  name: str,
+  spawn: Callable[[list[str]], None] | None = None,
+  app_dirs: list[Path] | None = None,
+) -> str:
+  """Safely launch an installed app or Omarchy launcher; never spawns missing binaries."""
+  launch = spawn or _launch_detached
+  target = re.sub(r"[.!?,]+$", "", (name or "").strip()).strip().lower()
+  if not target:
+    return "error: empty app name"
+
+  builtin_map = {
+    "browser": (["omarchy-launch-browser"], "browser"),
+    "web browser": (["omarchy-launch-browser"], "browser"),
+    "internet": (["omarchy-launch-browser"], "browser"),
+    "private browser": (["omarchy-launch-browser", "--private"], "private browser"),
+    "incognito": (["omarchy-launch-browser", "--private"], "private browser"),
+    "terminal": (["omarchy-launch-terminal"], "terminal"),
+    "shell": (["omarchy-launch-terminal"], "terminal"),
+    "editor": (["omarchy-launch-editor"], "editor"),
+    "text editor": (["omarchy-launch-editor"], "text editor"),
+    "code editor": (["omarchy-launch-editor"], "code editor"),
+    "files": (["omarchy-launch-files"], "files"),
+    "file manager": (["omarchy-launch-files"], "files"),
+  }
+  if target in builtin_map:
+    cmd, label = builtin_map[target]
+    if spawn is None and not shutil.which(cmd[0]):
+      return f"not_installed: {label} launcher is not available on this system"
+    launch(cmd)
+    return "exit=0"
+
+  apps = _list_desktop_apps(app_dirs=app_dirs)
+  match = _match_desktop_app(target, apps)
+  if match:
+    _app_name, desktop_id = match
+    launch(["uwsm-app", "--", "gtk-launch", "--", desktop_id])
+    return "exit=0"
+
+  sample = ", ".join(app_name for app_name, _ in apps[:15])
+  return f"not_installed: '{name.strip()}' is not installed on this machine. Do not try guessing binaries. Available apps include: {sample}"
+
+
+def _capture_screen_jpeg() -> bytes | None:
+  """Capture a quick, silent downscaled JPEG of the focused monitor via grim."""
+  if not shutil.which("grim"):
+    return None
+  monitor = ""
+  if shutil.which("hyprctl"):
+    proc = _run_quiet(["hyprctl", "activeworkspace", "-j"], timeout=2.0)
+    if proc.returncode == 0 and proc.stdout.strip():
+      try:
+        monitor = str(json.loads(proc.stdout).get("monitor") or "").strip()
+      except json.JSONDecodeError:
+        monitor = ""
+  cmd = ["grim"]
+  if monitor:
+    cmd.extend(["-o", monitor])
+  cmd.extend(["-t", "jpeg", "-q", "80", "-s", "0.5", "-"])
+  proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5.0, check=False)
+  if proc.returncode == 0 and proc.stdout:
+    return proc.stdout
+  if monitor:
+    # Retry full desktop if monitor name changed between query and capture.
+    proc = subprocess.run(
+      ["grim", "-t", "jpeg", "-q", "80", "-s", "0.5", "-"],
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      timeout=5.0,
+      check=False,
+    )
+    if proc.returncode == 0 and proc.stdout:
+      return proc.stdout
+  return None
+
+
+def _check_missing_launcher_target(command: str, app_dirs: list[Path] | None = None) -> str | None:
+  """Prevent uwsm-app / omarchy-launch-tui / gtk-launch from popping up OS errors for missing apps."""
+  stripped = command.strip()
+  if not stripped or any(op in stripped for op in ("&&", "||", ";", "|", "\n", "`", "$(")):
+    return None
+  try:
+    parts = shlex.split(stripped)
+  except ValueError:
+    return None
+  if not parts:
+    return None
+
+  head = parts[0]
+  if head == "setsid" and len(parts) > 1:
+    parts = parts[1:]
+    head = parts[0]
+
+  if head == "uwsm-app":
+    rest = parts[1:]
+    if rest and rest[0] == "--":
+      rest = rest[1:]
+    if not rest:
+      return None
+    if rest[0] == "gtk-launch":
+      parts = rest
+      head = "gtk-launch"
+    else:
+      target_bin = rest[0]
+      if not shutil.which(target_bin):
+        return f"not_installed: '{target_bin}' is not installed on this machine"
+      return None
+
+  if head in ("omarchy-launch-tui", "omarchy-launch-or-focus", "omarchy-launch-or-focus-tui"):
+    # Find the first positional command argument after flags.
+    for tok in parts[1:]:
+      if tok.startswith("-"):
+        continue
+      if not shutil.which(tok):
+        return f"not_installed: '{tok}' is not installed on this machine"
+      break
+    return None
+
+  if head == "gtk-launch":
+    rest = [t for t in parts[1:] if t != "--" and not t.startswith("-")]
+    if rest:
+      want = rest[0]
+      want_id = want if want.endswith(".desktop") else f"{want}.desktop"
+      apps = _list_desktop_apps(app_dirs=app_dirs)
+      if not any(did == want_id for _, did in apps):
+        return f"not_installed: desktop app '{want}' is not installed on this machine"
+  return None
+
+
+def _run_shell_tool(command: str, timeout: float = 15.0, app_dirs: list[Path] | None = None) -> str:
   """Execute a desktop shell command for LocalModelBrain's run_shell tool."""
   if not command.strip():
     return "error: empty command"
+  missing = _check_missing_launcher_target(command, app_dirs=app_dirs)
+  if missing:
+    return missing
   try:
     proc = subprocess.run(
       ["bash", "-c", command],
@@ -485,7 +662,7 @@ def iter_sse_deltas(lines: Iterator[bytes]) -> Iterator[str]:
 
 
 class LocalModelBrain:
-  """Streaming SSE client with desktop tool calling for an active local omarchy-models text model."""
+  """Streaming SSE client with desktop tool calling and screen vision for a local omarchy-models text model."""
 
   MAX_TOOL_ROUNDS = 4
 
@@ -495,11 +672,15 @@ class LocalModelBrain:
     model: str,
     api_key: str,
     tool_runner: Callable[[str], str] | None = None,
+    app_opener: Callable[[str], str] | None = None,
+    screen_capturer: Callable[[], bytes | None] | None = None,
   ) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
     self.api_key = api_key
     self.tool_runner = tool_runner or _run_shell_tool
+    self.app_opener = app_opener or _open_app_tool
+    self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.name = f"local:{model}"
 
   def _open_stream(self, url: str, messages: list[dict], use_tools: bool):
@@ -527,6 +708,7 @@ class LocalModelBrain:
       {"role": "user", "content": user_text},
     ]
     use_tools = True
+    yielded_any = False
 
     for _ in range(self.MAX_TOOL_ROUNDS):
       if cancel_check and cancel_check():
@@ -534,7 +716,17 @@ class LocalModelBrain:
       try:
         resp_cm = self._open_stream(url, messages, use_tools=use_tools)
       except urllib.error.HTTPError as exc:
-        if use_tools and exc.code in (400, 422):
+        if exc.code in (400, 422) and any(
+          isinstance(m.get("content"), list) for m in messages
+        ):
+          messages = [
+            m
+            if not isinstance(m.get("content"), list)
+            else {"role": "user", "content": "This local model does not support image input; tell the user briefly."}
+            for m in messages
+          ]
+          resp_cm = self._open_stream(url, messages, use_tools=use_tools)
+        elif use_tools and exc.code in (400, 422):
           use_tools = False
           resp_cm = self._open_stream(url, messages, use_tools=False)
         else:
@@ -548,7 +740,10 @@ class LocalModelBrain:
             return
           content = delta.get("content")
           if isinstance(content, str) and content:
+            if yielded_any and not round_content and not content[0].isspace():
+              yield " "
             round_content.append(content)
+            yielded_any = True
             yield content
           raw_calls = delta.get("tool_calls")
           if isinstance(raw_calls, list):
@@ -576,6 +771,7 @@ class LocalModelBrain:
       spoken_round_text = "".join(round_content).strip()
       messages.append({"role": "assistant", "content": spoken_round_text or None, "tool_calls": ordered_calls})
       all_silent_ok = True
+      attached_screenshots: list[bytes] = []
       for call in ordered_calls:
         if cancel_check and cancel_check():
           return
@@ -585,13 +781,35 @@ class LocalModelBrain:
           parsed_args = json.loads(raw_args) if raw_args else {}
         except json.JSONDecodeError:
           parsed_args = {}
-        if fn_name == "run_shell" and isinstance(parsed_args, dict):
+        if fn_name == "open_app" and isinstance(parsed_args, dict):
+          result = self.app_opener(str(parsed_args.get("name") or ""))
+        elif fn_name == "see_screen":
+          jpg = self.screen_capturer()
+          if jpg:
+            attached_screenshots.append(jpg)
+            result = "Screenshot captured silently and attached in the next user message."
+          else:
+            result = "error: could not capture screen screenshot"
+          all_silent_ok = False
+        elif fn_name == "run_shell" and isinstance(parsed_args, dict):
           result = self.tool_runner(str(parsed_args.get("command") or ""))
         else:
           result = f"error: unsupported tool {fn_name}"
         if result.strip() != "exit=0":
           all_silent_ok = False
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+
+      for jpg in attached_screenshots:
+        b64 = base64.b64encode(jpg).decode("ascii")
+        messages.append(
+          {
+            "role": "user",
+            "content": [
+              {"type": "text", "text": "Here is the current screenshot of the user's screen. Answer their question concisely."},
+              {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+            ],
+          }
+        )
 
       # If the model already told the user what it was doing in this round and every
       # command succeeded cleanly with no output to read aloud, stop so it doesn't repeat itself.

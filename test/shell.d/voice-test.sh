@@ -58,6 +58,8 @@ from omarchy_voice.audio import pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   LocalModelBrain,
   SpokenProseChunker,
+  _open_app_tool,
+  _run_shell_tool,
   discover_local_model,
   iter_sse_deltas,
   sanitize_spoken_text,
@@ -122,6 +124,16 @@ assert try_local_reflex("Can you open Spotify?", runner=fake_run, spawn=spawned.
 assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "Spotify.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 assert try_local_reflex("open the pull request from yesterday", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
+
+# --- Safe app opener and shell launcher guard never spawn missing programs ---
+app_spawned = []
+assert _open_app_tool("Spotify", spawn=app_spawned.append, app_dirs=[fake_apps]) == "exit=0"
+assert app_spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "Spotify.desktop"]
+missing_res = _open_app_tool("NoSuchProgramXYZ", spawn=app_spawned.append, app_dirs=[fake_apps])
+assert missing_res.startswith("not_installed:") and len(app_spawned) == 1
+assert _run_shell_tool("uwsm-app -- nonexistent_binary_xyz_999").startswith("not_installed:")
+assert _run_shell_tool("omarchy-launch-tui nonexistent_binary_xyz_999").startswith("not_installed:")
+assert _run_shell_tool("gtk-launch NoSuchDesktopXYZ.desktop", app_dirs=[fake_apps]).startswith("not_installed:")
 
 assert try_local_reflex("set volume to 150 percent", runner=fake_run, spawn=spawned.append) == "Volume set to 100 percent."
 assert try_local_reflex("go to workspace 4", runner=fake_run, spawn=spawned.append) == "Switched to workspace 4."
@@ -205,6 +217,46 @@ try:
   finally:
     nsrv.shutdown()
     nsrv.server_close()
+
+  # see_screen tool captures silent JPEG and attaches multimodal image_url to follow-up round.
+  saw_image_url = []
+  class VisionLLMHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args): pass
+    def do_POST(self):
+      n = int(self.headers.get("Content-Length") or 0)
+      req = json.loads(self.rfile.read(n).decode("utf-8"))
+      msgs = req.get("messages", [])
+      for m in msgs:
+        if isinstance(m.get("content"), list):
+          for part in m["content"]:
+            if isinstance(part, dict) and part.get("type") == "image_url":
+              saw_image_url.append(part["image_url"]["url"])
+      self.send_response(200)
+      self.send_header("Content-Type", "text/event-stream")
+      self.end_headers()
+      chunks = (
+        [{"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "v1", "type": "function", "function": {"name": "see_screen", "arguments": "{}"}}]}}]}]
+        if not saw_image_url else
+        [{"choices": [{"delta": {"content": "I see your terminal."}}]}]
+      )
+      for ch in chunks:
+        self.wfile.write(f"data: {json.dumps(ch)}\n\n".encode("utf-8"))
+      self.wfile.write(b"data: [DONE]\n\n")
+  vsrv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), VisionLLMHandler)
+  threading.Thread(target=vsrv.serve_forever, daemon=True).start()
+  try:
+    vb = LocalModelBrain(
+      f"http://127.0.0.1:{vsrv.server_address[1]}/v1",
+      "test-vision",
+      "",
+      screen_capturer=lambda: b"\xff\xd8\xffFAKEJPEG",
+    )
+    vreply = "".join(vb.stream_reply("What is on my screen?", []))
+    assert saw_image_url and saw_image_url[0].startswith("data:image/jpeg;base64,"), f"missing image_url: {saw_image_url!r}"
+    assert vreply == "I see your terminal.", f"unexpected vision reply: {vreply!r}"
+  finally:
+    vsrv.shutdown()
+    vsrv.server_close()
 finally:
   llm_srv.shutdown()
   llm_srv.server_close()
