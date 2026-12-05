@@ -55,6 +55,7 @@ import threading
 import time
 
 from omarchy_voice.brain import (
+  LocalModelBrain,
   SpokenProseChunker,
   discover_local_model,
   iter_sse_deltas,
@@ -111,6 +112,48 @@ assert list(iter_sse_deltas(iter([
   b'data: {"choices":[{"delta":{"content":"world."}}]}\n',
   b'data: [DONE]\n',
 ]))) == ["Hello ", "world."]
+
+# --- LocalModelBrain executes run_shell tool calls over streaming SSE ---
+tool_ran = []
+class StubLLMHandler(http.server.BaseHTTPRequestHandler):
+  def log_message(self, fmt, *args): pass
+  def do_POST(self):
+    n = int(self.headers.get("Content-Length") or 0)
+    req = json.loads(self.rfile.read(n).decode("utf-8"))
+    msgs = req.get("messages", [])
+    has_tool_result = any(m.get("role") == "tool" for m in msgs)
+    self.send_response(200)
+    self.send_header("Content-Type", "text/event-stream")
+    self.end_headers()
+    if not has_tool_result:
+      chunks = [
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "run_shell", "arguments": "{\"command\":"}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": "\"omarchy-launch-browser\"}"}}]}}]},
+      ]
+    else:
+      chunks = [
+        {"choices": [{"delta": {"content": "Opened the browser."}}]},
+      ]
+    for ch in chunks:
+      self.wfile.write(f"data: {json.dumps(ch)}\n\n".encode("utf-8"))
+    self.wfile.write(b"data: [DONE]\n\n")
+
+llm_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StubLLMHandler)
+llm_port = llm_srv.server_address[1]
+threading.Thread(target=llm_srv.serve_forever, daemon=True).start()
+try:
+  brain = LocalModelBrain(
+    f"http://127.0.0.1:{llm_port}/v1",
+    "test-local",
+    "",
+    tool_runner=lambda cmd: (tool_ran.append(cmd) or "exit=0"),
+  )
+  reply = "".join(brain.stream_reply("Open the browser", []))
+  assert tool_ran == ["omarchy-launch-browser"], f"unexpected tool calls: {tool_ran!r}"
+  assert reply == "Opened the browser.", f"unexpected reply: {reply!r}"
+finally:
+  llm_srv.shutdown()
+  llm_srv.server_close()
 
 # --- Discovery security: exact ~/.local/state + ~/.config paths, loopback local & DNS-verified HTTPS remote ---
 fake_home = tmp / "home"

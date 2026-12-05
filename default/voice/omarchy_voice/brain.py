@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 from typing import Callable, Iterator
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -16,12 +17,34 @@ from .client import local_ai_config_dir, local_ai_state_dir
 VOICE_SYSTEM_PROMPT = (
   "You are Omarchy, a fast, direct voice assistant built into the user's Omarchy Linux desktop. "
   "You have full desktop access: when asked to open apps, browsers, URLs, or change desktop settings, "
-  "execute them directly using Omarchy commands (such as omarchy-launch-browser, omarchy-launch-webapp, "
-  "hyprctl, or omarchy-* helpers) rather than explaining how. "
+  "execute them directly using run_shell with Omarchy commands (such as omarchy-launch-browser, "
+  "omarchy-launch-webapp, omarchy-launch-or-focus, uwsm-app, hyprctl, or omarchy-* helpers) rather than explaining how. "
+  "When calling run_shell, invoke the tool directly without narrating before it, then confirm briefly in one short sentence after it finishes. "
   "Your reply will be spoken aloud immediately. "
   "Respond in 1 to 3 concise, natural spoken sentences. "
   "Never use markdown, bullet lists, code fences, or raw file paths unless specifically asked."
 )
+
+DESKTOP_TOOLS = [
+  {
+    "type": "function",
+    "function": {
+      "name": "run_shell",
+      "description": (
+        "Run a bash command directly on the user's Omarchy Linux desktop with full GUI/Wayland/Hyprland access. "
+        "Prefer detached launchers like omarchy-launch-browser [url], omarchy-launch-webapp <url>, "
+        "omarchy-launch-or-focus <app>, or uwsm-app -- <cmd> for GUI apps."
+      ),
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {"type": "string", "description": "Bash command to execute"},
+        },
+        "required": ["command"],
+      },
+    },
+  }
+]
 
 _MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
@@ -246,7 +269,34 @@ def discover_local_model() -> tuple[str, str, str] | None:
   return None
 
 
-def iter_sse_deltas(lines: Iterator[bytes]) -> Iterator[str]:
+def _run_shell_tool(command: str, timeout: float = 15.0) -> str:
+  """Execute a desktop shell command for LocalModelBrain's run_shell tool."""
+  if not command.strip():
+    return "error: empty command"
+  try:
+    proc = subprocess.run(
+      ["bash", "-c", command],
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.STDOUT,
+      text=True,
+      timeout=timeout,
+      check=False,
+    )
+  except subprocess.TimeoutExpired as exc:
+    partial = (exc.stdout or "") if isinstance(exc.stdout, str) else ""
+    out = partial.strip()[-2000:]
+    return f"timeout after {int(timeout)}s (GUI apps may still be running)\n{out}".strip()
+  except Exception as exc:
+    return f"error: {exc}"
+  out = (proc.stdout or "").strip()
+  if len(out) > 4000:
+    out = out[:4000] + "\n...[truncated]"
+  return f"exit={proc.returncode}\n{out}".strip() if out else f"exit={proc.returncode}"
+
+
+def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
+  """Yield parsed delta dicts from an OpenAI-compatible SSE stream."""
   for raw_line in lines:
     line = raw_line.decode("utf-8", errors="replace").strip()
     if not line.startswith("data:"):
@@ -261,18 +311,46 @@ def iter_sse_deltas(lines: Iterator[bytes]) -> Iterator[str]:
     choices = obj.get("choices")
     if isinstance(choices, list) and choices:
       delta = choices[0].get("delta")
-      if isinstance(delta, dict) and isinstance(delta.get("content"), str) and delta["content"]:
-        yield delta["content"]
+      if isinstance(delta, dict):
+        yield delta
+
+
+def iter_sse_deltas(lines: Iterator[bytes]) -> Iterator[str]:
+  for delta in iter_sse_chunks(lines):
+    content = delta.get("content")
+    if isinstance(content, str) and content:
+      yield content
 
 
 class LocalModelBrain:
-  """Streaming SSE client for an active local omarchy-models text model."""
+  """Streaming SSE client with desktop tool calling for an active local omarchy-models text model."""
 
-  def __init__(self, base_url: str, model: str, api_key: str) -> None:
+  MAX_TOOL_ROUNDS = 4
+
+  def __init__(
+    self,
+    base_url: str,
+    model: str,
+    api_key: str,
+    tool_runner: Callable[[str], str] | None = None,
+  ) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
     self.api_key = api_key
+    self.tool_runner = tool_runner or _run_shell_tool
     self.name = f"local:{model}"
+
+  def _open_stream(self, url: str, messages: list[dict], use_tools: bool):
+    payload: dict = {"model": self.model, "messages": messages, "stream": True, "temperature": 0.4}
+    if use_tools:
+      payload["tools"] = DESKTOP_TOOLS
+      payload["chat_template_kwargs"] = {"enable_thinking": False}
+    headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+    if self.api_key:
+      headers["Authorization"] = f"Bearer {self.api_key}"
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return opener.open(req, timeout=60)
 
   def stream_reply(
     self,
@@ -281,18 +359,73 @@ class LocalModelBrain:
     cancel_check: Callable[[], bool] | None = None,
   ) -> Iterator[str]:
     url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
-    messages = [{"role": "system", "content": VOICE_SYSTEM_PROMPT}, *history, {"role": "user", "content": user_text}]
-    body = json.dumps({"model": self.model, "messages": messages, "stream": True, "temperature": 0.4}).encode("utf-8")
-    headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
-    if self.api_key:
-      headers["Authorization"] = f"Bearer {self.api_key}"
-    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(req, timeout=60) as resp:
-      for delta in iter_sse_deltas(resp):
+    messages: list[dict] = [
+      {"role": "system", "content": VOICE_SYSTEM_PROMPT},
+      *history,
+      {"role": "user", "content": user_text},
+    ]
+    use_tools = True
+
+    for _ in range(self.MAX_TOOL_ROUNDS):
+      if cancel_check and cancel_check():
+        return
+      try:
+        resp_cm = self._open_stream(url, messages, use_tools=use_tools)
+      except urllib.error.HTTPError as exc:
+        if use_tools and exc.code in (400, 422):
+          use_tools = False
+          resp_cm = self._open_stream(url, messages, use_tools=False)
+        else:
+          raise
+
+      round_content: list[str] = []
+      tool_calls: dict[int, dict] = {}
+      with resp_cm as resp:
+        for delta in iter_sse_chunks(resp):
+          if cancel_check and cancel_check():
+            return
+          content = delta.get("content")
+          if isinstance(content, str) and content:
+            round_content.append(content)
+            yield content
+          raw_calls = delta.get("tool_calls")
+          if isinstance(raw_calls, list):
+            for tc in raw_calls:
+              if not isinstance(tc, dict):
+                continue
+              idx = int(tc.get("index", 0))
+              slot = tool_calls.setdefault(
+                idx,
+                {"id": f"call_{idx}", "type": "function", "function": {"name": "", "arguments": ""}},
+              )
+              if isinstance(tc.get("id"), str) and tc["id"]:
+                slot["id"] = tc["id"]
+              fn = tc.get("function")
+              if isinstance(fn, dict):
+                if isinstance(fn.get("name"), str) and fn["name"]:
+                  slot["function"]["name"] += fn["name"]
+                if isinstance(fn.get("arguments"), str) and fn["arguments"]:
+                  slot["function"]["arguments"] += fn["arguments"]
+
+      if not tool_calls:
+        return
+
+      ordered_calls = [tool_calls[i] for i in sorted(tool_calls)]
+      messages.append({"role": "assistant", "content": "".join(round_content) or None, "tool_calls": ordered_calls})
+      for call in ordered_calls:
         if cancel_check and cancel_check():
-          break
-        yield delta
+          return
+        fn_name = call["function"]["name"]
+        raw_args = call["function"]["arguments"]
+        try:
+          parsed_args = json.loads(raw_args) if raw_args else {}
+        except json.JSONDecodeError:
+          parsed_args = {}
+        if fn_name == "run_shell" and isinstance(parsed_args, dict):
+          result = self.tool_runner(str(parsed_args.get("command") or ""))
+        else:
+          result = f"error: unsupported tool {fn_name}"
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
 
 class DefaultAgentBrain:
