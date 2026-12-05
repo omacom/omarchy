@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
@@ -359,7 +360,9 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      refreshDisplayAudioModels()
+      Hyprland.refreshMonitors()
+      Hyprland.refreshToplevels()
+      refreshDisplayAudioModels(true)
       focusSection = "output"
       selectedIndex = -1  // first keyboard cursor reveal starts on the output slider
       cursorActive = false
@@ -372,7 +375,10 @@ Panel {
   // Clamp / repair the cursor whenever any list refreshes underneath us.
   onAudioSinksChanged: scheduleDisplayAudioModelRefresh()
   onAudioSourcesChanged: scheduleDisplayAudioModelRefresh()
-  onAudioStreamsChanged: scheduleDisplayAudioModelRefresh()
+  onAudioStreamsChanged: {
+    if (opened) reconcileStreamClientIds()
+    scheduleDisplayAudioModelRefresh()
+  }
 
   function rowSnapshot(list) {
     return Model.rowSnapshot(list)
@@ -390,11 +396,12 @@ Panel {
     return null
   }
 
-  function refreshDisplayAudioModels() {
+  function refreshDisplayAudioModels(revalidate) {
     if (!opened) return
     displayAudioSinks = rowSnapshot(audioSinks)
     displayAudioSources = rowSnapshot(audioSources)
     displayAudioStreams = rowSnapshot(audioStreams)
+    refreshProcessParents(!!revalidate)
     clampCursor()
   }
 
@@ -408,6 +415,10 @@ Panel {
     displayAudioSinks = []
     displayAudioSources = []
     displayAudioStreams = []
+    processParentsStale = false
+    clientPidsStale = false
+    attemptedClientIds = ({})
+    attemptedPids = ({})
   }
 
   // Keep the keyboard-focused row inside the visible viewport of the
@@ -635,8 +646,185 @@ Panel {
     return Model.streamRepresentsPlayer(node, player, mprisPlayers, audioStreams)
   }
 
+  // Workspace badges resolve only while open so a closed bar widget never
+  // walks windows or spawns `pw-cli`/`ps` in the background.
+  property var processParents: ({})
+  property var attemptedPids: ({})
+  property bool processParentsStale: false
+  property var clientPids: ({})
+  property var attemptedClientIds: ({})
+  property var streamClientKeys: ({})
+  property bool clientPidsStale: false
+  property int clientLookupGeneration: 0
+  property int clientLookupRequest: -1
+  property var clientLookupIds: []
+  property int windowRevision: 0
+
+  readonly property int monitorCount: Hyprland.monitors ? Hyprland.monitors.values.length : 1
+
+  readonly property var streamWindows: {
+    var _rev = windowRevision
+    if (!opened) return []
+    var toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : [], monitors = Hyprland.monitors ? Hyprland.monitors.values : [], monById = {}, out = []
+    for (var m = 0; m < monitors.length; m++) if (monitors[m]) monById[monitors[m].id] = String(monitors[m].name || "")
+    for (var i = 0; i < toplevels.length; i++) {
+      var t = toplevels[i]
+      if (!t) continue
+      var ipc = t.lastIpcObject, ws = t.workspace, addr = String((ipc && ipc.address) || t.address || "")
+      if (addr && addr.indexOf("0x") !== 0) addr = "0x" + addr
+      out.push({
+        pid: Number((ipc && ipc.pid) || 0), address: addr, title: String((ipc && ipc.title) || t.title || ""),
+        workspaceId: Number((ipc && ipc.workspace && ipc.workspace.id) || (ws ? ws.id : 0)),
+        workspaceName: String((ipc && ipc.workspace && ipc.workspace.name) || (ws ? ws.name : "") || ""),
+        monitorName: String((t.monitor && t.monitor.name) || (ws && ws.monitor && ws.monitor.name) || (ipc && ipc.monitor !== undefined ? monById[ipc.monitor] : "") || "")
+      })
+    }
+    return out
+  }
+
+  readonly property var mprisSnapshot: {
+    if (!opened) return []
+    var out = []
+    for (var i = 0; i < mprisPlayers.length; i++) {
+      var p = mprisPlayers[i]
+      if (p) out.push({ dbusName: String(p.dbusName || ""), desktopEntry: String(p.desktopEntry || ""), isPlaying: !!p.isPlaying, trackTitle: String(p.trackTitle || "") })
+    }
+    return out
+  }
+
+  readonly property int streamPropsRevision: {
+    if (!opened) return 0
+    var sig = audioStreams.length
+    for (var i = 0; i < audioStreams.length; i++) {
+      var s = audioStreams[i], p = s && s.ready ? s.properties : null
+      if (p) sig += (Model.isStreamCorked(s) ? 13 : 3) + (p["media.name"] ? String(p["media.name"]).length : 0)
+    }
+    return sig
+  }
+
+  // Track the set of stream keys per PipeWire client.id so two stable streams
+  // sharing a client keep its cached PID, while a disjoint replacement stream
+  // invalidates a recycled client.id immediately.
+  function reconcileStreamClientIds() {
+    if (!opened) return
+    var curr = {}, nextPids = null, invalidated = false
+    function drop(cid) {
+      delete attemptedClientIds[cid]
+      if (clientPids[cid] !== undefined) { nextPids = nextPids || Object.assign({}, clientPids); delete nextPids[cid] }
+    }
+    for (var i = 0; i < audioStreams.length; i++) {
+      var n = audioStreams[i], cid = n && n.ready && Model.streamPid(n) === 0 ? Model.streamClientId(n) : 0
+      if (cid > 0) (curr[cid] = curr[cid] || {})[Model.streamInstanceKey(n)] = true
+    }
+    for (var c in curr) {
+      var prev = streamClientKeys[c], overlap = false
+      if (prev) for (var k in curr[c]) if (prev[k]) { overlap = true; break }
+      streamClientKeys[c] = curr[c]
+      if (!overlap) { drop(c); invalidated = true }
+    }
+    for (var old in streamClientKeys) if (!curr[old]) { delete streamClientKeys[old]; drop(old) }
+    if (nextPids) clientPids = nextPids
+    if (invalidated) { clientLookupGeneration++; if (clientPidsProc.running) clientPidsStale = true }
+  }
+
+  function refreshClientPidsOnly(revalidate) {
+    reconcileStreamClientIds()
+    if (revalidate) attemptedClientIds = ({})
+    var missing = []
+    for (var i = 0; opened && i < audioStreams.length; i++) {
+      var n = audioStreams[i], cid = n && n.ready && Model.streamPid(n) === 0 ? Model.streamClientId(n) : 0
+      if (cid > 0 && !attemptedClientIds[cid] && missing.indexOf(cid) < 0) missing.push(cid)
+    }
+    if (!missing.length) return
+    if (clientPidsProc.running) { clientPidsStale = true; return }
+    for (var j = 0; j < missing.length; j++) attemptedClientIds[missing[j]] = true
+    clientLookupIds = missing
+    clientLookupRequest = clientLookupGeneration
+    clientPidsProc.running = true
+  }
+
+  function refreshProcessParentsOnly(revalidate) {
+    if (revalidate) attemptedPids = ({})
+    if (!opened || !audioStreams.length) return
+    var direct = {}, missing = []
+    for (var i = 0; i < streamWindows.length; i++) if (streamWindows[i].pid > 0) direct[streamWindows[i].pid] = true
+    for (var j = 0; j < audioStreams.length; j++) {
+      var pid = Model.streamPid(audioStreams[j], clientPids)
+      if (pid > 0 && !direct[pid] && !attemptedPids[pid] && missing.indexOf(pid) < 0) missing.push(pid)
+    }
+    if (!missing.length) return
+    if (processParentsProc.running) { processParentsStale = true; return }
+    for (var k = 0; k < missing.length; k++) attemptedPids[missing[k]] = true
+    processParentsProc.running = true
+  }
+
+  function refreshProcessParents(revalidate) {
+    refreshClientPidsOnly(revalidate)
+    refreshProcessParentsOnly(revalidate)
+  }
+
+  function streamWorkspace(node) {
+    var _props = streamPropsRevision
+    return Model.resolveStreamWorkspace(node, audioStreams, mprisSnapshot, streamWindows, processParents, clientPids)
+  }
+
+  function focusStreamWorkspace(target) {
+    var focused = Hyprland.focusedMonitor, raw = Hyprland.monitors ? Hyprland.monitors.values : [], monitors = []
+    for (var m = 0; m < raw.length; m++) {
+      var mon = raw[m], sp = mon && mon.lastIpcObject ? mon.lastIpcObject.specialWorkspace : null
+      if (mon) monitors.push({ name: String(mon.name || ""), activeWorkspaceId: mon.activeWorkspace ? mon.activeWorkspace.id : 0, specialWorkspaceName: sp && sp.name ? String(sp.name) : "" })
+    }
+    var cmds = Model.streamFocusCommands(target, { focusedMonitorName: focused ? String(focused.name || "") : "", monitors: monitors })
+    for (var i = 0; i < cmds.length; i++) Hyprland.dispatch(cmds[i])
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
+
+  Connections {
+    target: Hyprland
+    enabled: root.opened
+    function onRawEvent(event) {
+      var name = event ? String(event.name) : ""
+      if (name === "workspacev2" || name === "activespecial" || name === "activespecialv2" || name === "focusedmonv2") {
+        Hyprland.refreshMonitors(); return
+      }
+      if (name === "openwindow" || name === "closewindow" || name === "movewindow" || name === "movewindowv2"
+          || name === "windowtitle" || name === "windowtitlev2" || name === "moveworkspacev2" || name === "changeworkspaceid") {
+        Hyprland.refreshToplevels(); root.windowRevision++; root.refreshProcessParentsOnly(false)
+      }
+    }
+  }
+
+  Process {
+    id: clientPidsProc
+    command: ["pw-cli", "ls", "Client"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var ids = root.clientLookupIds
+        root.clientLookupIds = []
+        if (!root.opened) return
+        if (root.clientLookupRequest !== root.clientLookupGeneration) {
+          for (var i = 0; i < ids.length; i++) delete root.attemptedClientIds[ids[i]]
+          return
+        }
+        root.clientPids = Model.parsePipewireClientPids(text)
+        root.refreshProcessParentsOnly(false)
+      }
+    }
+    onExited: if (root.clientPidsStale) { root.clientPidsStale = false; Qt.callLater(function() { root.refreshClientPidsOnly(false) }) }
+  }
+
+  Process {
+    id: processParentsProc
+    command: ["ps", "-eo", "pid=,ppid="]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: if (root.opened) root.processParents = Model.parseProcessParents(text)
+    }
+    onExited: if (root.processParentsStale) { root.processParentsStale = false; Qt.callLater(function() { root.refreshProcessParentsOnly(false) }) }
+  }
 
   PwObjectTracker { objects: root.candidateSinks }
   PwObjectTracker { objects: root.candidateSources }
@@ -759,6 +947,7 @@ Panel {
       onTextKey: function(t) {
         // 'm' mutes whatever the cursor is on: focused section's slider
         // for output/input, the focused stream for streams.
+        // 'g' jumps to (or cycles through) the focused stream's workspace.
         if (t === "m" || t === "M") {
           if (!root.cursorActive) return
           if (root.focusSection === "streams" && root.selectedIndex >= 0
@@ -770,6 +959,11 @@ Panel {
           } else {
             root.toggleOutputMute()
           }
+        } else if ((t === "g" || t === "G") && root.cursorActive && root.focusSection === "streams"
+            && root.selectedIndex >= 0 && root.selectedIndex < root.displayAudioStreams.length) {
+          var targetStream = root.nodeFor(root.displayAudioStreams[root.selectedIndex])
+          var target = targetStream && targetStream.ready ? root.streamWorkspace(targetStream) : null
+          if (target) root.focusStreamWorkspace(target)
         }
       }
 
@@ -1240,6 +1434,11 @@ Panel {
     readonly property real streamVolume: node && node.audio ? node.audio.volume : 0
     readonly property bool streamMuted: node && node.audio ? node.audio.muted : false
     readonly property bool isActive: root.streamRepresentsPlayer(node, root.activeMediaPlayer)
+    readonly property bool nodeReady: !!(node && node.ready)
+    onNodeReadyChanged: if (nodeReady) Qt.callLater(function() { root.refreshProcessParents(false) })
+    readonly property var workspaceTarget: nodeReady ? root.streamWorkspace(node) : null
+    readonly property string workspaceLabel: Model.formatStreamWorkspace(workspaceTarget, root.monitorCount, 10)
+    readonly property string workspaceTooltip: Model.formatStreamWorkspaceTooltip(workspaceTarget, root.monitorCount, 10, workspaceBadgeText.truncated)
 
     hasCursor: root.cursorActive && root.focusSection === "streams" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(streamRow)
@@ -1259,6 +1458,7 @@ Panel {
       spacing: Style.space(2)
 
       Row {
+        id: streamHeaderRow
         width: parent.width
         spacing: Style.space(8)
 
@@ -1292,8 +1492,50 @@ Panel {
           font.pixelSize: Style.font.body
           font.bold: streamRow.isActive
           elide: Text.ElideRight
-          width: parent.width - streamMuteIcon.width - streamPct.width - Style.space(16)
+          width: Math.max(0, streamHeaderRow.width - streamMuteIcon.width - streamPct.width
+            - (streamWorkspaceBadge.visible ? streamWorkspaceBadge.width + streamHeaderRow.spacing : 0) - streamHeaderRow.spacing * 2)
           anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Rectangle {
+          id: streamWorkspaceBadge
+          visible: streamRow.workspaceLabel !== ""
+          width: Math.min(Math.max(Style.space(20), workspaceBadgeText.implicitWidth + Style.space(10)), Style.space(116))
+          height: Math.max(Style.space(18), workspaceBadgeText.implicitHeight + Style.space(4))
+          radius: Style.cornerRadius
+          color: workspaceBadgeMouse.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : Style.normalFillFor(root.bar.foreground, Commons.Color.accent)
+          border.width: Style.normalBorderWidth
+          border.color: workspaceBadgeMouse.containsMouse ? Style.hoverBorderFor(root.bar.foreground, Commons.Color.accent) : Util.alpha(root.bar.foreground, 0.24)
+          anchors.verticalCenter: parent.verticalCenter
+          opacity: streamRow.streamMuted ? 0.5 : 1.0
+
+          Text {
+            id: workspaceBadgeText
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width - Style.space(8))
+            textFormat: Text.PlainText
+            text: streamRow.workspaceLabel
+            color: workspaceBadgeMouse.containsMouse ? Style.hoverStateColor(root.bar.foreground, Commons.Color.accent) : Qt.darker(root.bar.foreground, 1.35)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+          }
+
+          MouseArea {
+            id: workspaceBadgeMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.focusStreamWorkspace(streamRow.workspaceTarget)
+          }
+
+          PanelToolTip {
+            visible: workspaceBadgeMouse.containsMouse && streamRow.workspaceTooltip !== ""
+            text: streamRow.workspaceTooltip
+            fontFamily: root.bar.fontFamily
+          }
         }
 
         Text {
@@ -1330,12 +1572,8 @@ Panel {
       }
     }
 
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      acceptedButtons: Qt.NoButton
-      propagateComposedEvents: true
-      onContainsMouseChanged: if (containsMouse) {
+    HoverHandler {
+      onHoveredChanged: if (hovered) {
         root.cursorActive = true
         root.focusSection = "streams"
         root.selectedIndex = streamRow.rowIndex
