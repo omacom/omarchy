@@ -8,7 +8,7 @@ In addition to the standard Linux tools, Omarchy also ships with a bunch of enha
 
 You can use `Ctrl + R` to use fzf to fuzzy find through your command history.
 
-This tool is also used by Neovim when you type `Space Space`.
+Neovim has the same kind of fuzzy file finder built in on `Space Space`.
 
 The full manual can be found via `man fzf`.
 

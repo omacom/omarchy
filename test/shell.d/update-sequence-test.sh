@@ -20,13 +20,16 @@ steps=(
   omarchy-snapshot
   omarchy-update-stay-awake
   omarchy-update-dev
+  omarchy-update-legacy-mac-check
   omarchy-update-boot
   omarchy-update-keyring
   omarchy-update-system-pkgs
+  omarchy-update-apple-graphics
   omarchy-migrate
   omarchy-restart-shell
   omarchy-hook
   omarchy-update-aur-pkgs
+  omarchy-restart-browser
   omarchy-update-mise
   omarchy-update-orphan-pkgs
   omarchy-update-analyze-logs
@@ -88,8 +91,10 @@ expected_steps() {
     omarchy-snapshot \
     omarchy-update-stay-awake \
     omarchy-update-dev \
+    omarchy-update-legacy-mac-check \
     omarchy-update-keyring \
     omarchy-update-system-pkgs \
+    omarchy-update-apple-graphics \
     omarchy-migrate:--pending \
     ${2-omarchy-restart-shell} \
     omarchy-migrate \
@@ -101,6 +106,7 @@ expected_steps() {
     omarchy-hook \
     omarchy-update-mise \
     omarchy-update-aur-pkgs \
+    omarchy-restart-browser \
     omarchy-update-boot \
     omarchy-update-stay-awake \
     omarchy-update-restart
@@ -183,6 +189,12 @@ diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
 grep -q "omarchy update mise" "$test_tmp/err" || fail "the tool update failure has no retry guidance"
 pass "a mise failure still finishes the update, offers a reboot and explains how to retry"
 
+FAILING_STEP=omarchy-update-aur-pkgs run_update -y || fail "a failed AUR update prevents system update completion"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "a failed AUR update skips later update steps" "$(cat "$test_tmp/order")"
+grep -q "omarchy update aur pkgs" "$test_tmp/err" || fail "the AUR update failure has no retry guidance"
+pass "an AUR failure still finishes the update, offers a reboot and explains how to retry"
+
 # Multiple Hyprland PIDs must not break the deleted-executable reboot check.
 restart_bin="$test_tmp/restart-bin"
 restart_home="$test_tmp/restart-home"
@@ -229,3 +241,4 @@ HOME="$restart_home" \
 grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
+

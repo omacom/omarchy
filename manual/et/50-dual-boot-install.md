@@ -1,16 +1,16 @@
-# Kahekordse käivitusega paigaldamine
+# Topeltkäivitusega paigaldus
 
 Sa saad paigaldada Omarchy ühele partitsioonile Windowsi või muude paigalduste kõrvale.
 
-Selle paigaldusmeetodiga kaasneb partitsioonile vaikimisi endiselt LUKS-krüptimine, nii et see ei erine tegelikult täisketta paigaldusest ja nõuab lihtsalt kettal vaba ruumi olemasolu.
+See paigaldusviis krüpteerib partitsiooni ikkagi LUKS-iga, seega ei erine see tegelikult kogu ketta paigaldusest ja nõuab lihtsalt, et kettal oleks vaba ruumi.
 
 ## Ruumi tegemine Windowsis
 
-Windowsi kõrvale paigaldamiseks kirjuta menüüs Start `disk management` ja vali suvand **Create and format hard disk partitions**.
+Windowsi kõrvale paigaldamiseks kirjuta Start-menüüsse `disk management` ja vali suvand **Kõvaketta partitsioonide loomine ja vormindamine**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Leia sobiv partitsioon, tee sellel paremklõps ja vali **Shrink Volume**.
+Kui Windows kasutab BitLockerit, [lülita see](#bitlocker) esmalt välja. Seejärel tee partitsioonil paremklõps ja vali **Kahanda köidet**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,31 +18,34 @@ Leia sobiv partitsioon, tee sellel paremklõps ja vali **Shrink Volume**.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Kui oled valmis, peaksid nägema midagi sellist, kus 50GB suurune osa on see, kuhu me selles näites Omarchy paigaldame.
+Kui oled lõpetanud, peaksid nägema midagi sellist, kus 50 GB suurune osa on see, kuhu me selles näites Omarchy paigaldame.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchy paigaldamine
 
-Omarchy paigaldusprotsess on tegelikult sama mis tavaliselt. Pärast ketta valimist antakse sulle suvand **Free space install**. Vali see suvand, et vältida kogu ketta tühjendamist.
+Omarchy paigaldusprotsess on tegelikult sama mis tavaliselt. Pärast ketta valimist antakse sulle suvand **Paigaldus vabale ruumile**. Vali see suvand, et vältida kogu ketta kustutamist.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Veendu, et kõik näeb hea välja, ja oota nagu tavaliselt, kuni paigaldamine lõpeb. Siin saad samuti valida krüptimata paigaldamise (ei ole soovitatav), nagu täisketta paigalduse puhulgi.
+Kinnita, et kõik näeb hea välja, ja oota, kuni paigaldus tavapäraselt lõpeb.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Muude paigalduste lisamine alglaadurisse
+## Operatsioonisüsteemi valimine käivitamisel
 
-Kui oled Omarchy paigaldamise lõpetanud, märkad, et nüüd on vaikimisi alglaaduriks Limine. Sellega saad Limine'ile lisada ka suvandeid oma muude paigalduste, näiteks Windowsi jaoks.
+Käivita `omarchy-boot-backend`, et näha, milline alglaadimismenüü sul on:
 
-Muude operatsioonisüsteemide lisamiseks käivita `limine-scan` ja järgi juhiseid, et lisada soovitud kirjed oma Limine'i konfiguratsiooni. Alglaadimismenüü jääb vaikimisi peidetuks ja käivitab Omarchy ühe sekundi pärast. Windowsi või mõne muu kirje valimiseks vajuta Limine'i käivitumisel kohe suvalist klahvi; kui menüü ilmub, kasuta kirje valimiseks nooleklahve ja vajuta Enter. Kui Omarchy käivitub enne, kui jõuad klahvi vajutada, taaskäivita arvuti ja proovi uuesti.
+- **`systemd-boot`:** Windows ilmub menüüsse iseenesest. Kui menüüd ei ilmu, hoia arvuti käivitumise ajal all klahvi `Space`. Kui Windowsit loendis pole, vali selle asemel arvuti enda alglaadimismenüüst Windows Boot Manager.
+- **`limine`:** Käivita `limine-scan`, et lisada Windows menüüsse. Vajuta Limine käivitumisel kohe suvalist klahvi, et menüü avada.
 
-## Bitlocker
+## BitLocker
 
-Oluline on märkida, et see paigaldusmeetod ei ühildu Bitlockeriga, kuna see krüptib kogu ketta, mitte ainult partitsiooni. Kui näed veateadet, et Bitlocker on lubatud, käivita Windows, mine **Settings -> Privacy & Security -> Device encryption** ja lülita Bitlocker välja. Ketta dekrüptimine võib võtta aega.
+Paigaldusprogramm peatub, kui ketas kasutab endiselt BitLockerit. Lülita Windowsis BitLocker välja kõigi selle ketta draivide puhul asukohas **Juhtpaneel > BitLocker Drive Encryption** või lülita välja **Seaded > Privaatsus ja turve > Seadme krüpteerimine**. Oota enne köite kahandamist, kuni dekrüpteerimine on lõppenud. BitLockeri peatamisest ei piisa.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
+Kui lülitad BitLockeri hiljem uuesti sisse, käivita Windows Omarchy menüü asemel arvuti enda alglaadimismenüüst. Omarchy menüüst käivitatuna küsib Windows oma BitLockeri taastevõtit. Ja [peata BitLocker](48-security.md#windows-and-bitlocker) enne Secure Boot seadistamist.
+
 ## Windowsi uuesti paigaldamine
 
-Kui see arvuti tarniti koos Windowsiga, on selle tootevõti salvestatud püsivarasse. Käivita selle väljatrükkimiseks `omarchy windows key`, et saaksid Windowsi uuesti aktiveerida, kui selle kunagi sellesse arvutisse uuesti paigaldad.
+Kui see arvuti tuli koos Windowsiga, on selle tootevõti salvestatud püsivarasse. Käivita `omarchy windows key`, et see välja trükkida, nii saad Windowsi uuesti aktiveerida, kui selle kunagi sellesse masinasse uuesti paigaldad.

@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "הסתרת Dock אוטומטית"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock תמיד מוצג"
-  },
   "appearance.dock.position": {
     "label": "מיקום Dock"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "צף"
-  },
-  "appearance.unlock": {
-    "label": "ביטול נעילה"
   },
   "trigger.toggle": {
     "label": "החלפה"
@@ -440,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -629,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -683,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "משגר משחקי RetroArch"
@@ -872,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -993,9 +984,6 @@
   },
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
-  },
-  "update.config.plymouth": {
-    "label": "Plymouth"
   },
   "update.config.tmux": {
     "label": "Tmux"
@@ -1444,5 +1432,81 @@
   },
   "setup.security.passwordless-login": {
     "label": "כניסה ללא סיסמה"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "נראות Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "הצג Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "הסתר Dock ביישום"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "הסתר Dock"
+  },
+  "install.gaming.tools": {
+    "label": "כלי משחקים",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "כלי משחקים",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "מעגן"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "השבת Dock"
+  },
+  "update.process.browser": {
+    "label": "דפדפן"
+  },
+  "setup.region.edition": {
+    "label": "מהדורה",
+    "description": "אפליקציות, מקשי קיצור ומראות מסין או גלובליות"
+  },
+  "setup.region.edition.global": {
+    "label": "גלובלי"
+  },
+  "setup.region.edition.cn": {
+    "label": "סין"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "רקע ה-Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock שקוף"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock זכוכיתי"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock אוטומטי"
+  },
+  "system.tiny": {
+    "label": "הפעלה מחדש ל-Tiny",
+    "description": "Hyprland בלבד, לזיכרון מועט או כדרך חזרה. שום דבר לא ננעל במצב שינה. עד omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "אתחול מאובטח"
   }
 }

@@ -1,6 +1,6 @@
 # Omarchy CLI
 
-Omarchy odatda tezkor tugmalar va Omarchy menyusi (`Super + Space`) orqali boshqariladi. Lekin uni `omarchy` CLI orqali ham boshqarishingiz mumkin. Bu, ayniqsa, moslashtirish yoki konfiguratsiya ustida AI agent bilan birga ishlayotganingizda juda qo'l keladi.
+Omarchy odatda tezkor tugmalar va Omarchy menyusi (`Super + Space`) orqali boshqariladi. Lekin uni `omarchy` CLI orqali ham boshqarishingiz mumkin. Bu, ayniqsa, AI agent bilan birgalikda moslashtirish yoki sozlash ustida ishlayotganingizda juda foydali.
 
 CLI menyu orqali ham, boshqa yo'llar bilan ham ishlatiladigan barcha ichki vositalarga kira oladi. Mavjud hamma narsani terminalda `omarchy` ni ishga tushirib ko'rishingiz mumkin.
 
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Diagnostika uchun to'g'ridan-to'g'ri `omarchy-debug --no-sudo --print` ni ishga tushiring. U sudo so'ramasdan diagnostikani chop etadi va `/tmp/omarchy-debug.log` ga yozadi, jumladan `omarchy debug` "Unknown Omarchy command" xatosi bilan muvaffaqiyatsiz bo'lishi mumkin bo'lgan paket o'rnatishlarida ham.
+Diagnostika uchun `omarchy-debug --no-sudo --print` ni to'g'ridan-to'g'ri ishga tushiring. U diagnostikani chop etadi va sudo so'ramasdan `/tmp/omarchy-debug.log` ga yozadi, jumladan `omarchy debug` "Unknown Omarchy command" xatosi bilan muvaffaqiyatsiz bo'lishi mumkin bo'lgan paket o'rnatishlarida ham.
 
-Va har bir guruhga chuqurroq kirishingiz ham mumkin:
+Va har bir guruhni chuqurroq o'rganishingiz ham mumkin:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -61,4 +62,4 @@ Har bir buyruq `--help` ni ham qabul qiladi, xoh butun guruhni so'rang (`omarchy
 
 ### Menyuni terminaldan ochish
 
-Omarchy menyusini skript orqali ham boshqarish mumkin, bu o'zingizning tugma birikmalaringiz uchun qulay. `omarchy menu` uni ildizdan ochadi, nomini aytish orqali esa daraxtning istalgan nuqtasiga to'g'ridan-to'g'ri sakrashingiz mumkin: `omarchy menu summon appearance.theme` to'g'ridan-to'g'ri mavzu tanlagichga o'tadi, `omarchy menu toggle system` tizim menyusini ochadi va agar u allaqachon ochiq bo'lsa, uni yana yopadi, `omarchy menu close` esa uni yopib qo'yadi.
+Omarchy menyusini skript orqali ham boshqarish mumkin, bu o'zingizning tugmalar birikmalaringiz uchun qulay. `omarchy menu` uni ildizdan ochadi va siz nomini aytib, daraxtning istalgan nuqtasiga to'g'ridan-to'g'ri o'tishingiz mumkin: `omarchy menu summon appearance.theme` to'g'ridan-to'g'ri tema tanlagichga o'tadi, `omarchy menu toggle system` tizim menyusini ochadi va agar u allaqachon ochiq bo'lsa, uni yana yopadi, `omarchy menu close` esa uni yopib qo'yadi.

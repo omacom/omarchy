@@ -1,61 +1,61 @@
-# Shell įrankiai
+# Komandinės eilutės įrankiai
 
-Be standartinių Linux įrankių, Omarchy taip pat pristatoma su daugybe patobulintų shell įrankių. Štai svarbiausi.
+Be standartinių Linux įrankių, Omarchy taip pat pateikiama su krūva patobulintų komandinės eilutės įrankių. Štai svarbiausi iš jų.
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) suteikia failų neryškią paiešką per alias `ff`. Nueik į bet kurį katalogą, įrašyk `ff` ir galėsi neryškiai rasti kelią iki bet kurio failo tame medyje, dešinėje pusėje matydamas siaurinamų failų peržiūrą.
+[fzf](https://junegunn.github.io/fzf/) suteikia jums neraiškią failų paiešką per `ff` slapyvardį. Nueikite į bet kurį katalogą, įveskite `ff` ir galėsite neraiškios paieškos būdu pasiekti bet kurį failą tame medyje, dešinėje pusėje matydami failų, iki kurių siaurinate paiešką, peržiūrą.
 
-Galite naudoti `Ctrl + R`, kad neryškiai ieškotumėte per savo komandų istoriją naudodami fzf.
+Galite naudoti `Ctrl + R`, kad per fzf neraiškiai ieškotumėte savo komandų istorijoje.
 
-Šį įrankį taip pat naudoja Neovim, kai įvedi `Space Space`.
+Neovim turi tokį patį neraiškų failų ieškiklį, įtaisytą ant `Space Space`.
 
-Visą vadovą gali rasti per `man fzf`.
+Visą vadovą rasite per `man fzf`.
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) yra cd pakaitalas. Jis įsimena katalogus, kuriuose buvai, tad kitą kartą iki jų gali lengviau nušokti. Tarkim, vieną kartą atlikai `cd ~/.config/omarchy`. Kitą kartą gali tiesiog atlikti `cd omarchy` (ar net tiesiog `cd oma`), ir Zoxide nuves tave tiesiai ten.
+[Zoxide](https://github.com/ajeetdsouza/zoxide) yra cd pakaitalas. Jis atsimena katalogus, kuriuose buvote, kad kitą kartą galėtumėte lengviau į juos peršokti. Tarkime, kartą atliekate `cd ~/.config/omarchy`. Kitą kartą galite tiesiog atlikti `cd omarchy` (arba net tik `cd oma`), ir Zoxide nuves jus tiesiai ten.
 
-Visą vadovą gali rasti per `man zoxide`.
+Visą vadovą rasite per `man zoxide`.
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) ieško failų turinyje naudojant `rg <pattern> <path>`, pavyzdžiui, `rg Controller app/`, kad rastų visus `Controller` paminėjimus kataloge app.
+[ripgrep](https://github.com/BurntSushi/ripgrep) ieško failų turinio naudodamas `rg <pattern> <path>`, pavyzdžiui, `rg Controller app/` randa visus `Controller` paminėjimus kataloge app.
 
-Šį įrankį taip pat naudoja Neovim, kai įvedi `Space S G`.
+Šį įrankį taip pat naudoja Neovim, kai įvedate `Space S G`.
 
-Visą vadovą gali rasti per `man rg`.
+Visą vadovą rasite per `man rg`.
 
 ## eza
 
-[eza](https://eza.rocks/) yra ls pakaitalas. Jis pateikia katalogų sąrašus su daugiau informacijos, spalvų ir piktogramų. Pagal nutylėjimą eza yra susieta su alias ls. Taip pat gali naudoti `lt`, kad gautum dviejų lygių gylio įdėties sąrašą. `lsa` pateikia sąrašą įskaitant paslėptus failus. O `lta` — įdėtą sąrašą su paslėptais failais.
+[eza](https://eza.rocks/) yra ls pakaitalas. Jis pateikia jums katalogų sąrašus su daugiau informacijos, spalvomis ir piktogramomis. Pagal numatytuosius nustatymus eza buvo susieta slapyvardžiu kaip ls. Taip pat galite naudoti `lt`, kad gautumėte dviejų lygių įdėjimo gylio sąrašą. `lsa` pateikia jums sąrašą su paslėptais failais. O `lta` — įdėtą sąrašą su paslėptais failais.
 
-Visą vadovą gali rasti per `man eza`.
+Visą vadovą rasite per `man eza`.
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) yra lengviau naudojamas `find` pakaitalas. Naudok `fd person.rb`, kad rastum failą pavadinimu `person.rb` dabartiniame medyje. `fd person.rb /` ieškos visoje failų sistemoje. `fd person.rb / -H` ieško visoje failų sistemoje, įskaitant paslėptus katalogus.
+[fd](https://github.com/sharkdp/fd) yra lengviau naudojamas `find` pakaitalas. Naudokite `fd person.rb`, kad rastumėte failą pavadinimu `person.rb` dabartiniame medyje. `fd person.rb /` ieškos visoje failų sistemoje. `fd person.rb / -H` ieško visoje failų sistemoje, įskaitant paslėptus katalogus.
 
-Visą vadovą gali rasti per `man fd`.
+Visą vadovą rasite per `man fd`.
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) yra `cat` su sintaksės išryškinimu, eilučių numeriais ir puslapiais. Paleisk `bat somefile.rb` ir suprasi, kodėl sunku grįžti atgal. Jis taip pat tyliai dirba tau kitur: būtent jis nuspalvina tavo man puslapius ir atvaizduoja peržiūras `ff`.
+[bat](https://github.com/sharkdp/bat) yra `cat` su sintaksės paryškinimu, eilučių numeriais ir puslapiavimu. Paleiskite `bat somefile.rb` ir pamatysite, kodėl sunku grįžti atgal. Jis taip pat tyliai dirba už jus kitur: būtent jis nuspalvina jūsų man puslapius ir atvaizduoja peržiūras `ff`.
 
-Visą vadovą gali rasti per `man bat`.
+Visą vadovą rasite per `man bat`.
 
 ## tldr
 
-[tldr](https://tldr.sh/) yra priešnuodis man puslapiams, kurie prasideda trimis ekranais istorijos prieš parodant nors vieną pavyzdį. `tldr tar` pateikia saują iškvietimų, kurių iš tikrųjų norėjai.
+[tldr](https://tldr.sh/) yra priešnuodis man puslapiams, kurie prasideda trimis ekranais istorijos, prieš parodydami jums vienintelį pavyzdį. `tldr tar` pateikia jums tą saujelę iškvietimų, kurių iš tikrųjų norėjote.
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) parsisiunčia vaizdo įrašus iš YouTube ir šimtų kitų svetainių. `yt-dlp <url>` paima geriausią prieinamą kokybę į dabartinį katalogą.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) atsisiunčia vaizdo įrašus iš YouTube ir šimtų kitų svetainių. `yt-dlp <url>` į dabartinį katalogą parsiunčia geriausios prieinamos kokybės įrašą.
 
-Visą vadovą gali rasti per `man yt-dlp`.
+Visą vadovą rasite per `man yt-dlp`.
 
 ## try
 
-[try](https://github.com/tobi/try) leidžia lengvai valdyti programavimo eksperimentus naudojant katalogus su datos antspaudais. Visi eksperimentai gyvena `~/Work/tries` ir juos gali pasiekti per `try`.
+[try](https://github.com/tobi/try) leidžia lengvai tvarkyti programavimo eksperimentus su datos žyma pažymėtais katalogais. Visi eksperimentai gyvena `~/Work/tries` ir galite juos pasiekti per `try`.
 
-Omarchy automatiškai neprideda projekto `bin/` katalogo prie `PATH`. Patikimus projektui vietinius įrankius paleisk su aiškiu santykiniu keliu, pavyzdžiui, `bin/rails` arba `./bin/dev`.
+Omarchy automatiškai neprideda projekto `bin/` katalogo į `PATH`. Paleiskite patikimus projekte esančius įrankius su aiškiu santykiniu keliu, pavyzdžiui, `bin/rails` arba `./bin/dev`.

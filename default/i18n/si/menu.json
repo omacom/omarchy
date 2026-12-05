@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "ඩොක්"
   },
-  "appearance.dock.autohide": {
-    "label": "Dock ස්වයං-සඟවන්න"
-  },
-  "appearance.dock.always-on": {
-    "label": "සැමවිට පෙනෙන Dock"
-  },
   "appearance.dock.position": {
     "label": "Dock පිහිටුම"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "පාවෙන"
-  },
-  "appearance.unlock": {
-    "label": "අගුලු හරින්න"
   },
   "trigger.toggle": {
     "label": "සක්‍රිය/අක්‍රිය"
@@ -440,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -629,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -683,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch ක්‍රීඩා දියත්කය"
@@ -872,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -993,9 +984,6 @@
   },
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
-  },
-  "update.config.plymouth": {
-    "label": "Plymouth"
   },
   "update.config.tmux": {
     "label": "Tmux"
@@ -1444,5 +1432,81 @@
   },
   "setup.security.passwordless-login": {
     "label": "මුරපද රහිත පිවිසුම"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock දෘශ්‍යතාව"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "ඩොක් එක පෙන්වන්න"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "යෙදුමේදී ඩොක් එක සඟවන්න"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "ඩොක් එක සඟවන්න"
+  },
+  "install.gaming.tools": {
+    "label": "ක්‍රීඩා මෙවලම්",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "ක්‍රීඩා මෙවලම්",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "ඩොක්"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ඩොක් එක අක්‍රිය කරන්න"
+  },
+  "update.process.browser": {
+    "label": "බ්‍රවුසරය"
+  },
+  "setup.region.edition": {
+    "label": "සංස්කරණය",
+    "description": "චීන හෝ ගෝලීය යෙදුම්, කෙටිමං යතුරු සහ දර්පණ"
+  },
+  "setup.region.edition.global": {
+    "label": "ගෝලීය"
+  },
+  "setup.region.edition.cn": {
+    "label": "චීනය"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock පසුබිම"
+  },
+  "appearance.dock.background.clear": {
+    "label": "විනිවිද Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "වීදුරුමය Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ස්වයංක්‍රීය Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny වෙත නැවත අරඹන්න",
+    "description": "Hyprland පමණක්, අඩු මතකය සඳහා හෝ නැවත ඇතුළු වීමට. Sleep හිදී අගුලු වැටෙන්නේ නැත. omarchy system tiny off කරන තුරු"
+  },
+  "setup.security.secure-boot": {
+    "label": "ආරක්ෂිත ආරම්භය"
   }
 }

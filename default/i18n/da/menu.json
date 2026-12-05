@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Skjul dock automatisk"
-  },
-  "appearance.dock.always-on": {
-    "label": "Altid synlig dock"
-  },
   "appearance.dock.position": {
     "label": "Dockplacering"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Flydende"
-  },
-  "appearance.unlock": {
-    "label": "Lås op"
   },
   "trigger.toggle": {
     "label": "Til/fra"
@@ -440,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -629,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -683,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-spilstarter"
@@ -872,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -993,9 +984,6 @@
   },
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
-  },
-  "update.config.plymouth": {
-    "label": "Plymouth"
   },
   "update.config.tmux": {
     "label": "Tmux"
@@ -1444,5 +1432,81 @@
   },
   "setup.security.passwordless-login": {
     "label": "Login uden adgangskode"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock-synlighed"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Vis Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skjul Dock ved app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skjul Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Spilværktøjer",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Spilværktøjer",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Deaktiver Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Udgave",
+    "description": "Kina- eller globale apps, genveje og spejle"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock-baggrund"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Gennemsigtig Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glasagtig Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
+  },
+  "system.tiny": {
+    "label": "Genstart i Tiny",
+    "description": "Kun Hyprland, til lav hukommelse eller som vej tilbage. Låser ikke ved dvale. Indtil omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

@@ -1,49 +1,49 @@
 # Shell funksiyalari
 
-Omarchy keng tarqalgan vazifalarni soddalashtirish va murakkab parametr chaqiruvlarini inkapsulyatsiya qilish uchun shell funksiyalari toʻplami bilan keladi.
+Omarchy umumiy vazifalarni soddalashtirish va murakkab parametrli chaqiriqlarni qamrab olish uchun bir qator shell funksiyalari bilan birga keladi.
 
 ## Siqish
 
-- `compress [file/dir]`: Fayl/katalogdan tar.gz arxivini yarating.
-- `decompress [file.tar.gz]`: tar.gz faylini kengaytiring.
+- `compress [file/dir]`: Fayl/direktoriyadan tar.gz arxivini yaratish.
+- `decompress [file.tar.gz]`: tar.gz faylini ochish.
 
 ## Disklar
 
-- `iso2sd [image.iso]`: Koʻrsatilgan iso faylidan foydalanib va diskni interaktiv tanlab, SD kartada yuklanadigan disk yarating.
-- `format-drive [device] [name]`: Butun diskni bitta exFAT boʻlimi bilan formatlang (u Windows va macOS da ham ishlaydi). Mavjud disklarni koʻrish uchun uni argumentsiz ishga tushiring. Ehtiyot boʻling!
+- `iso2sd [image.iso]`: Ko‘rsatilgan iso faylidan foydalanib va diskni interaktiv tarzda tanlab, SD kartada yuklanadigan disk yaratish.
+- `format-drive [device] [name]`: Butun diskni bitta exFAT bo‘limi bilan formatlash (bu Windows va macOS’da ham ishlaydi). Mavjud disklarni ko‘rish uchun uni argumentsiz ishga tushiring. Ehtiyot bo‘ling!
 
-## Dev tartiblar
+## Ishlab chiqish maketlari
 
-tmux uchun tezkor koʻp panelli dasturlash tartiblari:
+tmux uchun tezkor ko‘p panelli ishlab chiqish maketlari:
 
-- `tdl [ai]`: Muharriringiz, AI agent va terminal bilan Tmux Dev Layout yarating. Agent aliaslaridan foydalaning, masalan opencode uchun `tdl c` yoki Claude Code uchun `tdl cx`, yoki ikkalasini ham ishga tushirish uchun ikkinchi agentni bering, masalan `tdl c cx`.
-- `tds`: Muharrir, diff kuzatish (`hunk diff --watch` orqali), terminal va opencode bilan Tmux Dev Square yarating.
-- `tdlm [ai]`: Joriy katalogdagi har bir ichki katalog uchun `tdl` oynasini yarating.
-- `tsl [count] [command]`: Hammasi bir xil buyruqni ishga tushiruvchi panellar toʻplamini panjara shaklida joylashtirib yarating (AI agentlar uchun juda yaxshi).
+- `tdl [ai]`: Muharriringiz, AI agenti va terminal bilan Tmux Dev Layout yaratish. Agent taxalluslaridan foydalaning, masalan, opencode uchun `tdl c` yoki Claude Code uchun `tdl cx`, yoki ikkalasini ham ishga tushirish uchun ikkinchi agentni uzating, masalan, `tdl c cx`. Uni chap panelda olish uchun _Setup > Defaults > Editor_ ostida Neovim kabi terminal muharririni o‘rnating; Plain o‘zining alohida oynasida ochiladi.
+- `tds`: Neovim, diff kuzatuvi (`hunk diff --watch` orqali), terminal va opencode bilan Tmux Dev Square yaratish. Avval Hunk’ni _Install > CLI_ dan va OpenCode’ni _Install > AI > CLI_ dan o‘rnating.
+- `tdlm [ai]`: Joriy direktoriyadagi har bir quyi direktoriya uchun `tdl` oynasini yaratish.
+- `tsl [count] [command]`: Panellar to‘rini yaratib, ularning barchasida bir xil buyruqni ishga tushirish (AI agentlari uchun ajoyib).
 
-Xuddi shu tartiblar Herdr uchun `hdl`, `hds`, `hdlm` va `hsl` sifatida mavjud.
+Xuddi shu maketlar Herdr uchun `hdl`, `hds`, `hdlm` va `hsl` sifatida mavjud.
 
-## Git worktreelar
+## Git worktree’lari
 
-- `ga [branch]`: Joriy repozitoriy yonida yangi worktree va branch yarating va unga sakrab oʻting.
-- `gd`: Joriy worktree va uning branchini olib tashlang (avval tasdiqlashni soʻraydi).
+- `ga [branch]`: Joriy repozitoriy yonida yangi worktree va branch yaratish va unga o‘tish.
+- `gd`: Joriy worktree va uning branch’ini olib tashlash (avval tasdiqlashni so‘raydi).
 
-## Rsync kuzatuvchilar
+## Rsync kuzatuvchilari
 
-- `rsw [source] [destination]`: Biror narsa oʻzgarganida manbani manzilga rsync qiluvchi fon kuzatuvchisini boshlang. Manzil masofadagi host boʻlishi mumkin, masalan `rsw ~/Work/app nyc-dev:Work/app`.
-- `lsw`: Barcha faol kuzatuvchilarni roʻyxat qiling.
-- `dsw`: Barcha faol kuzatuvchilarni toʻxtating.
+- `rsw [source] [destination]`: Biror narsa o‘zgarganda manbani manzilga rsync qiladigan fon kuzatuvchisini ishga tushirish. Manzil masofadagi host bo‘lishi mumkin, masalan, `rsw ~/Work/app nyc-dev:Work/app`.
+- `lsw`: Barcha faol kuzatuvchilarni ro‘yxatlash.
+- `dsw`: Barcha faol kuzatuvchilarni to‘xtatish.
 
-## SSH port yoʻnaltirish
+## SSH portlarini yo‘naltirish
 
-Masofadagi mashinaga qarshi localhost xavfsiz kontekst imtiyozlari bilan veb dasturlash qilish uchun ideal.
+Masofadagi mashinaga qarshi localhost xavfsiz-kontekst imtiyozlari bilan veb-ishlab chiqish uchun ideal.
 
-- `fip`: SSH orqali masofadagi hostdan localhost ga bir yoki bir nechta portni yoʻnaltiring.
-- `dip`: Bir yoki bir nechta yoʻnaltirilgan portni uzing.
-- `lip`: Barcha faol SSH port yoʻnaltirishlarini roʻyxat qiling.
+- `fip`: SSH orqali masofadagi hostdan localhost’ga bir yoki bir nechta portni yo‘naltirish.
+- `dip`: Yo‘naltirilgan bir yoki bir nechta portni uzish.
+- `lip`: Barcha faol SSH port yo‘naltirishlarini ro‘yxatlash.
 
-Aytaylik, `nyc-dev` sifatida kirish mumkin boʻlgan mashinada `3000` portda dev serverni boshlaysiz, keyin oʻsha portni yoʻnaltirish uchun `fip nyc-dev 3000` ni ishga tushirishingiz mumkin, shunday qilib `localhost:3000` aslida `nyc-dev:3000` ga yetadi, lekin veb soketlar yoki shunga oʻxshash narsalarni sinash uchun kerak boʻlgan xavfsiz kontekstni oʻrnatish uchun SSL sertifikatlariga ehtiyoj boʻlmaydi.
+Masalan, siz `nyc-dev` sifatida kirish mumkin bo‘lgan mashinada `3000` portida dev serverni ishga tushirsangiz, keyin o‘sha portni yo‘naltirish uchun `fip nyc-dev 3000` ni ishga tushirishingiz mumkin, shunda `localhost:3000` aslida `nyc-dev:3000` ga yetib boradi, lekin veb-soketlar yoki shunga o‘xshash narsalarni sinash uchun zarur bo‘lgan xavfsiz kontekstni o‘rnatish uchun SSL sertifikatlariga ehtiyoj sezilmaydi.
 
-## SSH qayta ulanish
+## SSH qayta ulanishi
 
-`ssh` ning oʻzi shunday funksiyaga oʻralganki, agar masofadagi tmux, Herdr yoki muharrir terminalni egallagan paytda ulanish uzilib qolsa, u terminalni tozalaydi va keyin interaktiv sessiya uzilib qolganda avtomatik qayta ulanadi (Ctrl-C qayta urinish siklini toʻxtatadi).
+`ssh` ning o‘zi, agar masofadagi tmux, Herdr yoki muharrir terminalni egallab turgan paytda ulanish uzilib qolsa, terminalni tozalaydigan va keyin interaktiv sessiya uzilganda avtomatik ravishda qayta ulanadigan funksiyaga o‘ralgan (Ctrl-C qayta urinish siklini to‘xtatadi).

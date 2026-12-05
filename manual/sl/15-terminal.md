@@ -2,38 +2,38 @@
 
 [Foot](https://codeberg.org/dnkl/foot) je privzeti terminal za Omarchy. Je hiter, lahek in združljiv celo s starimi računalniki. Vendar ne podpira izvornih zavihkov ali razdelitev.
 
-Če uporabljate Tmux, vas to morda ne moti, če pa ne, kot možnosti v celoti podpiramo tudi _Alacritty_, _Ghostty_ in _Kitty_. Svojo nastavitev izberete pod _Install > Terminal_ v meniju Omarchy.
+Če uporabljate Tmux, vas to morda ne bo motilo, če pa ga ne, kot možnosti povsem podpiramo tudi _Alacritty_, _Ghostty_ in _Kitty_. Svojo izbiro izberite pod _Install > Terminal_ v meniju Omarchy.
 
-Nov terminal zaženete s `Super + Return`. (Ta vezava bo samodejno kazala na kateri koli terminal, ki ste ga namestili prek _Install > Terminal_, med nameščenimi terminali pa lahko preklapljate pod _Setup > Defaults > Terminal_.)
+Nov terminal zaženete z `Super + Return`. (Ta bližnjica bo samodejno kazala na tisti Terminal, ki ste ga namestili prek _Install > Terminal_, med nameščenimi terminali pa lahko preklapljate pod _Setup > Defaults > Terminal_.)
 
 ## Tmux
 
-Tmux zagotavlja dosleden, programirljiv vmesnik za podokna, okna (ali zavihke) in obnovljive seje ne glede na vaš terminal. Deluje celo na oddaljenih gostiteljih, tako da lahko, ko se prek SSH povezujete na strežnik, uporabite enak pristop.
+Tmux ponuja dosleden, programirljiv vmesnik za podokna, okna (torej zavihke) in seje, ki jih lahko nadaljujete, ne glede na vaš terminal. Deluje celo na oddaljenih gostiteljih, tako da lahko ob povezavi prek SSH na strežnik uporabite enak pristop.
 
-Novo sejo Tmux v novem terminalu zaženete s `Super + Alt + Return`, in ker je Tmux trajni proces, lahko sejo nadaljujete, tudi če ta terminal zaprete. Samo pritisnite `Ctrl + Space` (tako imenovana predpona), nato `s`, da vidite vse svoje aktivne seje.
+`Super + Alt + Return` odpre Tmux v novem terminalu. Prvič zažene sejo z imenom Work; ker je Tmux vztrajen proces, zapiranje tega terminala seje ne konča in ista bližnjica vas vrne naravnost nazaj vanjo. Pritisnite `Ctrl + Space` (imenovano predponska tipka) in nato `s`, da vidite vse svoje aktivne seje.
 
-Omarchy je dobavljen z ergonomsko optimizirano konfiguracijo Tmuxa, ki se je treba naučiti veliko vezav tipk, zato [priročnik](07-hotkeys.md#tmux) držite pri roki.
+Omarchy je opremljen z ergonomsko optimizirano konfiguracijo za Tmux, ki ima veliko bližnjic na tipkovnici, ki se jih je treba naučiti, zato imejte [preglednico bližnjic pri roki](07-hotkeys.md#tmux).
 
-## Funkcije postavitve Tmux
+## Funkcije za razporeditev v Tmuxu
 
-Ker je Tmux programirljiv, lahko funkcije uporabljamo za ustvarjanje postavitev. Omarchy je dobavljen s štirimi različnimi funkcijami za običajne razvijalske postavitve.
+Ker je Tmux programirljiv, lahko s funkcijami ustvarjamo razporeditve. Omarchy je opremljen s štirimi različnimi funkcijami za običajne razvijalske razporeditve.
 
-`tdl [agent]` zažene trojno razdelitev, podobno IDE, z `$EDITOR` na levi, vašim izbranim agentom AI na desni (kot je `c` za opencode ali `cx` za Claude ali `codex` za OpenAI), nato pa terminalom na dnu.
+`tdl [agent]` zažene trojno razdeljen vmesnik, podoben IDE, z urejevalnikom na levi, izbranim agentom AI na desni (kot je `c` za opencode ali `cx` za Claude ali `codex` za OpenAI) in nato terminalom na dnu. Urejevalnik je tisti, na katerega kaže `$EDITOR`, zato najprej pod _Setup > Defaults > Editor_ izberite Neovim (ali drug terminalski urejevalnik); Plain, ki je privzet pri novih namestitvah, se odpre v lastnem oknu namesto v podoknu.
 
-Torej bi `tdl c` zagnal tole (ali samo `ic`):
+Torej bi `tdl c` zagnal to (ali preprosto `ic`):
 
  ![tmux-tdl](images/tmux-tdl.webp)
 
-Zagnati lahko tudi drugega agenta s `tdl c cx` (opencode + claude) (ali samo `icx`):
+Z `tdl c cx` (opencode + claude) lahko zaženete tudi drugega agenta (ali preprosto `icx`):
 
  ![tmux-tdl2](images/tmux-tdl2.webp)
 
-Tu je tudi `tds`, ki zažene štiridelni kvadrat z urejevalnikom zgoraj levo, opazovalnikom razlik v živo zgoraj desno, terminalom spodaj levo in opencodeom spodaj desno.
+Obstaja tudi `tds`, ki zažene štiridelni kvadrat z Neovimom zgoraj levo, sprotnim pregledovalnikom razlik zgoraj desno, terminalom spodaj levo in opencode spodaj desno. Potrebuje Hunk iz _Install > CLI_ in OpenCode iz _Install > AI > CLI_.
 
-To konfiguracijo postavitve lahko zaženete tudi za vsak podimenik v trenutnem imeniku z `tdlm [agent]`, nato pa navigirate z `alt + 1/2/3/4/5/...`:
+To konfiguracijo razporeditve lahko zaženete tudi za vsak podimenik v trenutnem imeniku z `tdlm [agent]`, nato pa se pomikate z `alt + 1/2/3/4/5/...`:
 
  ![tmux-tdlm](images/tmux-tdlm.webp)
 
-Nazadnje lahko zaženete roj agentov z `tsl [panes] [command]`. Tako vam bo `tsl 4 c` dal štiridelno mrežo agentov opencode:
+Na koncu lahko z `tsl [panes] [command]` zaženete roj agentov. Torej vam bo `tsl 4 c` dal štiridelno mrežo agentov opencode:
 
  ![tmux-tsl](images/tmux-tsl.webp)

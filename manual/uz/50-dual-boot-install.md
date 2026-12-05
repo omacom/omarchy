@@ -1,48 +1,51 @@
-# Ikki tizimlik o‘rnatish
+# Dual Boot orqali o'rnatish
 
-Omarchy ni Windows yoki boshqa o‘rnatilgan tizimlar yoniga bitta bo‘limga o‘rnatishingiz mumkin.
+Omarchy'ni Windows yoki boshqa o'rnatilgan tizimlar bilan yonma-yon, bitta bo'limga o'rnatishingiz mumkin.
 
-Bu o‘rnatish usuli ham sukut bo‘yicha bo‘lim uchun LUKS shifrlash bilan keladi, shuning uchun u amalda to‘liq diskka o‘rnatishdan farq qilmaydi va shunchaki diskda bo‘sh joy bo‘lishini talab qiladi.
+Bu o'rnatish usuli bo'limni baribir LUKS bilan shifrlaydi, shuning uchun u amalda butun diskka o'rnatishdan farq qilmaydi va shunchaki diskda bo'sh joy mavjud bo'lishini talab qiladi.
 
-## Windows da joy bo‘shatish
+## Windows'da joy ajratish
 
-Windows yoniga o‘rnatish uchun boshlash menyusiga `disk management` deb yozing va **Create and format hard disk partitions** variantini tanlang.
+Windows bilan yonma-yon o'rnatish uchun Start menyusida `disk management` deb yozing va **Qattiq disk bo'limlarini yaratish va formatlash** variantini tanlang.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Kerakli bo‘limni toping, sichqonchaning o‘ng tugmasini bosing va **Shrink Volume** ni tanlang.
+Agar Windows BitLocker'dan foydalansa, avval [uni o'chiring](#bitlocker). Keyin bo'lim ustiga o'ng tugmani bosing va **Hajmni qisqartirish** ni tanlang.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Hajmni qancha qisqartirmoqchi bo‘lsangiz, o‘sha miqdorni kiriting. Eslatib o‘tamiz, bu yuklash bo‘limini ham o‘z ichiga olgan holda kelajakdagi Omarchy o‘rnatishingizning hajmi bo‘ladi.
+ Hajmni qancha qisqartirmoqchi ekaningizni kiriting. Eslatib o'tamiz: bu sizning kelgusi Omarchy o'rnatishingizning, yuklash bo'limini ham qo'shib hisoblagandagi, hajmi bo'ladi.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Tugatganingizda, shunga o‘xshash narsani ko‘rishingiz kerak, bunda 50GB lik bo‘lim ushbu misolda Omarchy ni o‘rnatadigan joyimiz bo‘ladi.
+Tugatganingizda, shunga o'xshash narsani ko'rishingiz kerak; bu misolda 50GB lik qismga Omarchy'ni o'rnatamiz.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
-## Omarchy ni o‘rnatish
+## Omarchy'ni o'rnatish
 
-Omarchy ni o‘rnatish jarayoni amalda odatdagidek bir xil. Diskingizni tanlaganingizdan so‘ng, sizga **Free space install** varianti taklif qilinadi. To‘liq diskni o‘chirib yubormaslik uchun o‘sha variantni tanlang.
+Omarchy'ni o'rnatish jarayoni amalda odatdagidek kechadi. Diskingizni tanlaganingizdan so'ng, sizga **Bo'sh joyga o'rnatish** varianti taklif etiladi. Butun diskni tozalab tashlamaslik uchun shu variantni tanlang.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Hammasi to‘g‘ri ekanini tasdiqlang va odatdagidek o‘rnatish tugashini kuting. To‘liq diskka o‘rnatishda bo‘lgani kabi, aynan shu yerda shifrlanmagan holda o‘rnatishni ham tanlashingiz mumkin (tavsiya etilmaydi).
+Hammasi to'g'ri ekanini tasdiqlang va o'rnatish odatdagidek tugashini kuting.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Boshqa o‘rnatilgan tizimlarni yuklagichga qo‘shish
+## Yuklash paytida operatsion tizimingizni tanlash
 
-Omarchy ni o‘rnatishni tugatganingizda, endi sukut bo‘yicha Limine yuklagichi turganini sezasiz. Uning yordamida Windows kabi boshqa o‘rnatilgan tizimlaringiz uchun ham Limine ga variantlar qo‘shishingiz mumkin.
+Qaysi yuklash menyusiga ega ekaningizni ko'rish uchun `omarchy-boot-backend` buyrug'ini ishga tushiring:
 
-Boshqa operatsion tizimlarni qo‘shish uchun `limine-scan` ni ishga tushiring va kerakli yozuvlarni Limine konfiguratsiyangizga qo‘shish bo‘yicha ko‘rsatmalarga amal qiling. Yuklash menyusi sukut bo‘yicha yashirin turadi va bir soniyadan so‘ng Omarchy ni ishga tushiradi. Windows yoki boshqa yozuvni tanlash uchun Limine ishga tushishi bilanoq istalgan tugmani bosing; menyu paydo bo‘lganda, yozuvni tanlash uchun strelka tugmalaridan foydalaning va Enter ni bosing. Agar tugmani bosishingizdan oldin Omarchy ishga tushib ketsa, qayta ishga tushiring va yana urinib ko‘ring.
+- **`systemd-boot`:** Windows menyuda o'zi paydo bo'ladi. Agar menyu chiqmasa, kompyuter ishga tushayotganda `Space` tugmasini bosib turing. Agar Windows ro'yxatda bo'lmasa, uning o'rniga kompyuteringizning o'z yuklash menyusidan Windows Boot Manager'ni tanlang.
+- **`limine`:** Windows'ni menyuga qo'shish uchun `limine-scan` buyrug'ini ishga tushiring. Menyu ochilishi uchun Limine ishga tushishi bilanoq istalgan tugmani bosing.
 
-## Bitlocker
+## BitLocker
 
-Shuni ta’kidlash kerakki, bu o‘rnatish usuli Bitlocker bilan mos kelmaydi, chunki u faqat bo‘limni emas, balki butun diskni shifrlaydi. Agar Bitlocker yoqilganligi haqidagi xatoga duch kelsangiz, Windows ni yuklang, **Settings -> Privacy & Security -> Device encryption** bo‘limiga o‘ting va Bitlocker ni o‘chiring. Disk shifrini ochish biroz vaqt olishi mumkin.
+Agar diskda hali ham BitLocker ishlatilayotgan bo'lsa, o'rnatuvchi to'xtaydi. Windows'da o'sha diskdagi har bir disk uchun **Boshqaruv paneli > BitLocker Drive Encryption** bo'limida BitLocker'ni o'chiring yoki **Sozlamalar > Maxfiylik va xavfsizlik > Qurilmani shifrlash** ni o'chiring. Hajmni qisqartirishdan oldin shifrni yechish tugashini kuting. BitLocker'ni to'xtatib turishning o'zi yetarli emas.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-## Windows ni qayta o‘rnatish
+Agar keyinroq BitLocker'ni qayta yoqsangiz, Windows'ni Omarchy menyusidan emas, kompyuteringizning o'z yuklash menyusidan ishga tushiring. Omarchy menyusidan ishga tushirilganda, Windows BitLocker tiklash kalitini so'raydi. Va Secure Boot'ni sozlashdan oldin [BitLocker'ni to'xtatib turing](48-security.md#windows-and-bitlocker).
 
-Agar bu kompyuter Windows bilan birga kelgan bo‘lsa, uning mahsulot kaliti proshivkada saqlangan. Uni chiqarish uchun `omarchy windows key` ni ishga tushiring, shunda Windows ni bu mashinaga qachon qayta o‘rnatsangiz ham, uni yana faollashtirishingiz mumkin.
+## Windows'ni qayta o'rnatish
+
+Agar bu kompyuter Windows bilan birga kelgan bo'lsa, uning mahsulot kaliti proshivkada saqlanadi. Uni chop etish uchun `omarchy windows key` buyrug'ini ishga tushiring, shunda Windows'ni shu mashinada qachonlardir qayta o'rnatsangiz, uni yana faollashtira olasiz.

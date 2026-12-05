@@ -1,36 +1,35 @@
-# Neprižiūrimas diegimas
+# Diegimas be priežiūros
 
-Omarchy ISO gali įsidiegti pats, kai nieko nėra prie klaviatūros. Jei diegimo programa randa antrą diską su žyma `cidata`, kuriame yra jos konfigūracijos failai, ji juos nukopijuoja, visiškai praleidžia sąrankos vedlį ir pati perkrauna į parengtą sistemą. Nereikia specialaus ISO kūrimo, nereikia papildomo įkrovos meniu įrašo — kai tokio disko neprijungta, niekas nesikeičia ir gaunate įprastą vedlį.
+Omarchy ISO gali įsidiegti pats, niekam nesėdint prie klaviatūros. Jei diegimo programa randa antrą diską su žyme `cidata`, kuriame yra jos konfigūracijos failai, ji juos nukopijuoja, visiškai praleidžia sąrankos vedlį ir pati persikrauna į paruoštą sistemą. Nereikia jokio specialaus ISO atvaizdo, jokio papildomo įkrovos meniu įrašo — jei tokio disko neprijungta, niekas nesikeičia ir gaunate įprastą vedlį.
 
-Dėl to Omarchy puikiai tinka kaip bazinis atvaizdas vienkartinėms kūrimo aplinkoms: sukurkite VM Proxmox arba su Packer, paleiskite ją, nueikite šalin, prisijunkite per SSH. `cidata` yra cloud-init `NoCloud` žyma, todėl visos įprastos virtualizacijos priemonės jau žino, kaip tokį diską prijungti.
+Dėl to Omarchy puikiai tinka kaip bazinis atvaizdas vienkartinėms kūrimo aplinkoms: sukuriate VM programoje Proxmox arba su Packer, paleidžiate ją, jai persikrovus vieną kartą įvedate disko slaptažodį ir prisijungiate per SSH. `cidata` yra cloud-init `NoCloud` žymė, todėl visi įprasti virtualizacijos įrankiai jau moka prijungti tokį diską.
 
 ## Konfigūracijos failai
 
-Failai yra būtent tai, ką rašo pačios diegimo programos vedlys, todėl lengviausia pradinius failus gauti atlikus vieną interaktyvų diegimą (pavyzdžiui, VM) ir nukopijavus tai, ką ji įrašė į `/root`:
+Tie failai yra tiksliai tai, ką įrašo pačios diegimo programos vedlys, todėl lengviausia pradinių rinkinį gauti atlikus vieną interaktyvų diegimą (pavyzdžiui, VM) ir nukopijavus tai, ką ji įrašė į `/root`:
 
 | Failas | Būtinas | Paskirtis |
 |------|----------|---------|
 | `user_configuration.json` | Taip | Diskas, pagrindinio kompiuterio pavadinimas, laiko juosta, klaviatūra |
-| `user_credentials.json` | Taip | Vartotojo vardas ir slaptažodžio maiša bei LUKS slaptafrazė šifruotam diegimui |
-| `user_encrypt_installation.txt` | Ne | `true`, kai konfigūracijoje yra `disk_encryption` blokas |
+| `user_credentials.json` | Taip | Naudotojo vardas ir slaptažodžio maiša bei LUKS slaptafrazė |
 | `authorized_keys` | Ne | SSH viešieji raktai, po vieną eilutėje |
-| `tailscale_authkey` | Ne | Tailscale autentifikavimo raktas, skirtas prisijungti prie jūsų tailnet pirmo paleidimo metu |
+| `tailscale_authkey` | Ne | Tailscale autentifikavimo raktas, skirtas prisijungti prie jūsų tailnet pirmojo paleidimo metu |
 
-Slaptažodžio maišą, skirtą `user_credentials.json`, sugeneruokite su `openssl passwd -6 "yourpassword"`.
+Sugeneruokite slaptažodžio maišą failui `user_credentials.json` naudodami `openssl passwd -6 "yourpassword"`.
 
-Vardas ir el. paštas, skirti git įrašams, nėra diegimo dalis. Nustatykite juos, kai kompiuteris jau veiks, pavyzdžiui, per SSH, su `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+Vardas ir el. paštas git įrašams nėra diegimo dalis. Nustatykite juos, kai kompiuteris jau veiks, pavyzdžiui, per SSH, naudodami `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-Vietoj `user_credentials.json` taip pat galite įdėti tuščią failą pavadinimu `defer-provisioning`. Tai paleidžia tą patį [diegimą paruošiant kitam savininkui](02-getting-started.md), kurį galite paleisti interaktyviai: kompiuteris įdiegiamas be jokių asmeninių duomenų, o kas pirmas jį paleidžia, pasirenka klaviatūrą ir susikuria savo vartotoją. Tai režimas atvaizdų kūrimo įrenginiams, kai diske apskritai neturėtų būti jokių prisijungimo duomenų.
+Vietoj `user_credentials.json` taip pat galite įdėti tuščią failą pavadinimu `defer-provisioning`. Tai paleidžia tą patį [diegimą paruošiant kitam savininkui](02-getting-started.md), kurį galite paleisti interaktyviai: kompiuteris įdiegiamas be jokių asmeninių duomenų, o kas jį paleidžia pirmas, tas pasirenka savo klaviatūrą ir susikuria savo naudotoją. Tai režimas atvaizdų kūrimo stendams, kuriuose diskas išvis neturėtų nešioti niekieno prisijungimo duomenų.
 
 ## SSH prieiga
 
-Kai yra `authorized_keys`, diegimas nustato raktus kaip vartotojo `~/.ssh/authorized_keys`, įjungia `sshd` ir atveria jam ugniasienę. (Įprastas Omarchy diegimas pateikiamas su openssh, kai paslauga išjungta ir prievadas uždarytas, todėl neprižiūrima mašina kitaip būtų nepasiekiama.) Diegimas tik prideda jūsų raktus — jis nesušvelnina jokių kitų SSH demono autentifikavimo nustatymų.
+Kai yra `authorized_keys`, diegimas nustato raktus kaip naudotojo `~/.ssh/authorized_keys`, įjungia `sshd` ir atveria jai užkardą. (Įprastas Omarchy diegimas pateikia openssh su išjungta paslauga ir uždarytu prievadu, todėl be priežiūros diegiamas kompiuteris kitaip būtų nepasiekiamas.) Diegimas tik prideda jūsų raktus — jis nesušvelnina jokių kitų SSH tarnybos autentifikavimo nustatymų.
 
-Kai yra `tailscale_authkey`, mašina pirmo paleidimo metu vietoj to prisijungia prie jūsų tailnet: Tailscale įdiegiama iš ISO pridėtų paketų, ugniasienė leidžia tailnet sąsają, o fone veikianti užduotis atlieka prisijungimą, kai tik mašina iš tikrųjų turi tinklą, ir bando iš naujo, kol pavyksta. Naudokite daugkartinį, iš anksto patvirtintą raktą, kad vienas disko atvaizdas galėtų aptarnauti daug mašinų.
+Kai yra `tailscale_authkey`, kompiuteris vietoj to pirmojo paleidimo metu prisijungia prie jūsų tailnet: Tailscale įdiegiama iš ISO pateikiamų paketų, užkarda leidžia tailnet sąsają, o foninė užduotis paleidžia prisijungimą, kai tik kompiuteris iš tikrųjų turi tinklą, ir kartoja, kol pavyksta. Naudokite daugkartinį, iš anksto autorizuotą raktą, kad vienas disko atvaizdas galėtų aptarnauti daug kompiuterių.
 
 ## cidata disko kūrimas
 
-Tiks bet kuri failų sistema su tinkama žyma. Paprasčiausias būdas — mažas ISO:
+Tinka bet kuri failų sistema su tinkama žyme. Mažas ISO yra lengviausias būdas:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Tada prijunkite jį prie VM kartu su Omarchy ISO. Štai išsamus Proxmox pavyzdys:
+Tada prijunkite jį prie VM kartu su Omarchy ISO. Štai visas Proxmox pavyzdys:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Įkrovos tvarkoje diskas tyčia nurodytas pirmas: per pirmą paleidimą tuščias diskas praleidžiamas ir paleidžiamas ISO, o nuo tada įdiegta sistema visada paleidžiama iš disko.
+Įkrovos tvarkoje diskas tyčia nurodytas pirmas: tuščias diskas pirmojo paleidimo metu praleidžiamas ir kraunama iš ISO, o po to įdiegta sistema visada kraunasi iš disko.
 
-## Du įspėjimai
+## Dvi išlygos
 
-Šifruoti neprižiūrimi diegimai nėra visiškai neprižiūrimi — per pirmą paleidimą vis tiek kažkas turi įvesti LUKS slaptafrazę. Ir ta slaptafrazė `user_credentials.json` faile nurodoma aukščiausiame lygyje kaip `encryption_password` — archinstall ją skaito iš ten, o ne iš `disk_encryption` bloko faile `user_configuration.json` — todėl cidata diską, sukurtą iš šifruoto diegimo, laikykite tokiu slaptu, koks jis ir yra.
+Kiekvienas diegimas yra šifruotas, todėl diegimas be priežiūros nėra visiškai be priežiūros — kažkas vis tiek turi įvesti LUKS slaptafrazę kiekvieno paleidimo metu. Kompiuteris, kuris turi paleisti, kai nieko nėra šalia, po pirmojo paleidimo gali įjungti [prisijungimą be slaptažodžio](48-security.md#passwordless-login). Naudojant `defer-provisioning`, pirmasis paleidimas atsirakina pats sąrankai, o ten pasirinktas slaptažodis nuo tada atrakina diską.
+
+Slaptafrazė rašoma aukščiausiame `user_credentials.json` lygyje kaip `encryption_password` — archinstall ją skaito ten, o ne iš `disk_encryption` bloko faile `user_configuration.json` — todėl elkitės su cidata disku kaip su paslaptimi, kuria jis ir yra. Be slaptafrazės, nebent paruošimas atidėtas, diegimas sustoja dar prieš paliesdamas diską.

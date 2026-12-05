@@ -1,39 +1,39 @@
-# Terminal
+# Terminaal
 
-[Foot](https://codeberg.org/dnkl/foot) on Omarchy vaiketerminal. See on kiire, kergekaaluline ja ühildub isegi vanade arvutitega. See ei toeta aga natiivseid vahelehti ega jagamisi.
+[Foot](https://codeberg.org/dnkl/foot) on Omarchy vaiketerminal. See on kiire, kerge ja töötab isegi vanadel arvutitel. See ei toeta aga algupäraseid vahekaarte ega jaotusi.
 
-Kui kasutad Tmuxi, ei pruugi sellest olenevalt, kuid kui mitte, toetame täielikult ka _Alacritty_, _Ghostty_ ja _Kitty_ valikutena. Vali oma eelistus Omarchy menüüs _Paigalda > Terminal_ alt.
+Kui kasutad Tmuxi, ei pruugi see sind häirida, aga kui mitte, siis on valikutena täielikult toetatud ka _Alacritty_, _Ghostty_ ja _Kitty_. Vali oma eelistus Omarchy menüüs _Install > Terminal_ alt.
 
-Käivitad uue terminali `Super + Return` abil. (See seos osutab automaatselt sellele, millise terminali oled _Paigalda > Terminal_ kaudu paigaldanud, ja saad paigaldatud terminalide vahel lülituda _Seaded > Vaikimisi > Terminal_ all.)
+Uue terminali avad klahvikombinatsiooniga `Super + Return`. (See sidumine viitab automaatselt sellele terminalile, mille oled paigaldanud _Install > Terminal_ kaudu, ning paigaldatud terminalide vahel saad vahetada _Setup > Defaults > Terminal_ alt.)
 
 ## Tmux
 
-Tmux pakub järjepidevat, programmeeritavat liidest paanide, akende (ehk vahelehtede) ja taastatavate seansside jaoks olenemata su terminalist. See töötab isegi kaughostidel, nii et kui SSH-d serverisse, saad kasutada sama lähenemist.
+Tmux pakub ühtset, programmeeritavat liidest paanide, akende (ehk vahekaartide) ja taastatavate seansside jaoks, sõltumata sinu terminalist. See töötab isegi kaughostides, nii et kui SSH-d serverisse, saad kasutada sama lähenemist.
 
-Käivitad uue Tmuxi seansi värskes terminalis `Super + Alt + Return` abil ja kuna Tmux on püsiv protsess, saad oma seansi taastada isegi siis, kui selle terminali sulged. Vajuta lihtsalt `Ctrl + Space` (nimetatakse eesliite klahviks), seejärel `s`, et näha kõiki oma aktiivseid seansse.
+`Super + Alt + Return` avab Tmuxi uues terminalis. Esimesel korral käivitab see seansi nimega Work; kuna Tmux on püsiv protsess, ei lõpeta selle terminali sulgemine seanssi ja sama kiirklahv viib su otse sinna tagasi. Kõigi aktiivsete seansside nägemiseks vajuta `Ctrl + Space` (seda nimetatakse eesliiteklahviks) ja seejärel `s`.
 
-Omarchy tarnitakse ergonoomiliselt optimeeritud Tmuxi seadistusega, millel on palju klahviseoseid õppimiseks, nii et hoia [spikker käepärast](07-hotkeys.md#tmux).
+Omarchyga on kaasas ergonoomiliselt optimeeritud Tmuxi konfiguratsioon, milles on palju klahvikombinatsioone õppida, nii et hoia [spikker käepärast](07-hotkeys.md#tmux).
 
 ## Tmuxi paigutusfunktsioonid
 
-Kuna Tmux on programmeeritav, saame kasutada funktsioone paigutuste loomiseks. Omarchy tarnib nelja erineva funktsiooniga levinud arendajapaigutuste jaoks.
+Kuna Tmux on programmeeritav, saame paigutuste loomiseks kasutada funktsioone. Omarchyga on kaasas neli erinevat funktsiooni levinud arendajapaigutuste jaoks.
 
-`tdl [agent]` käivitab kolmikjagamise IDE-laadse liidese `$EDITOR`-iga vasakul, sinu valitud AI agendiga paremal (nagu `c` opencode'i jaoks või `cx` Claude'i jaoks või `codex` OpenAI jaoks) ja seejärel terminali allosas.
+`tdl [agent]` käivitab kolmeks jaotatud IDE-laadse liidese, kus sinu redaktor on vasakul, sinu valitud AI-agent paremal (näiteks `c` opencode'i, `cx` Claude'i või `codex` OpenAI jaoks) ja seejärel terminal all. Redaktor on see, millele `$EDITOR` viitab, nii et vali esmalt _Setup > Defaults > Editor_ alt Neovim (või mõni muu terminaliredaktor); Plain, uute paigalduste vaikeseade, avaneb paani asemel oma aknas.
 
-Nii et `tdl c` käivitaks selle (või lihtsalt `ic`):
+Nii käivitab `tdl c` selle (või lihtsalt `ic`):
 
  ![tmux-tdl](images/tmux-tdl.webp)
 
-Saad käivitada ka teise agendi `tdl c cx` abil (opencode + claude) (või lihtsalt `icx`):
+Teise agendi saad käivitada ka käsuga `tdl c cx` (opencode + claude) (või lihtsalt `icx`):
 
  ![tmux-tdl2](images/tmux-tdl2.webp)
 
-Olemas on ka `tds`, mis käivitab neljapoolse ruudu koos redaktoriga vasakul üleval, reaalajas diffi jälgijaga paremal üleval, terminaliga vasakul all ja opencode'iga paremal all.
+On olemas ka `tds`, mis käivitab neljaks jaotatud ruudu, kus Neovim on üleval vasakul, reaalajas diff-jälgija üleval paremal, terminal all vasakul ja opencode all paremal. See vajab Hunki _Install > CLI_ alt ja OpenCode'i _Install > AI > CLI_ alt.
 
-Saad käivitada selle paigutusseadistuse ka iga praeguse kataloogi alamkataloogi jaoks `tdlm [agent]` abil, seejärel navigeerida `alt + 1/2/3/4/5/...` abil:
+Selle paigutuskonfiguratsiooni saad käivitada ka iga praeguses kataloogis oleva alamkataloogi jaoks käsuga `tdlm [agent]`, seejärel navigeeri klahvikombinatsiooniga `alt + 1/2/3/4/5/...`:
 
  ![tmux-tdlm](images/tmux-tdlm.webp)
 
-Lõpuks saad käivitada agentide parve `tsl [panes] [command]` abil. Nii et `tsl 4 c` annab sulle neljapoolse ruudustiku opencode'i agente:
+Lõpuks saad käivitada agentide parve käsuga `tsl [panes] [command]`. Nii annab `tsl 4 c` sulle neljaks jaotatud ruudustiku opencode'i agentidest:
 
  ![tmux-tsl](images/tmux-tsl.webp)

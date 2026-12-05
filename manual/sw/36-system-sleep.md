@@ -1,21 +1,23 @@
-# Kulala kwa mfumo
+# Usingizi wa mfumo
 
-Omarchy huwasha kusitisha kwa muda kwa chaguo-msingi, na hibernation mara tu inapokuwa imesanidiwa, lakini ukipata matatizo na mojawapo kati ya hizo kwenye mashine yako, unaweza kuizima.
+Omarchy huwezesha kusitisha kwa muda kwa chaguo-msingi, na hibernation mara tu inapowekwa, lakini kama una matatizo na mojawapo kwenye mashine yako, unaweza kuizima.
 
-Kwenye mashine za NVIDIA GB10, kama vile DGX Spark na ASUS Ascent GX10, kusitisha kwa muda na hibernation vimezimwa, kama vilivyo katika DGX OS ya NVIDIA, kwa sababu kulala bado hakijaonyeshwa kufanya kazi kwenye maunzi hayo. Kigeuzi cha kusitisha kwa muda na usanidi wa hibernation havihusiki huko. Ili kuwasha kulala tena, ondoa `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` kwa `sudo rm`; Kusitisha kwa muda kitarudi kwenye menyu, na hibernation inaweza kusanidiwa kama kwenye mashine nyingine. Kuendesha `sudo omarchy apply hardware --install-user "$USER"` kitarudisha faili hilo.
+Kwenye mashine za NVIDIA GB10, kama vile DGX Spark na ASUS Ascent GX10, kusitisha kwa muda na hibernation vimezimwa, kama ilivyo katika DGX OS ya NVIDIA, kwa sababu usingizi haujaonyeshwa bado kufanya kazi kwenye vifaa hivyo. Kigeuzi cha kusitisha kwa muda na usanidi wa hibernation havihusiki hapo. Ili kuwasha usingizi tena, ondoa `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` kwa `sudo rm`; Kusitisha kwa muda kisha kunarudi kwenye menyu, na hibernation inaweza kuwekwa kama kwenye mashine nyingine. Kuendesha `sudo omarchy apply hardware --install-user "$USER"` kunarudisha faili.
 
-### Profaili za nishati
+### Wasifu wa nishati
 
-Kwenye laptop, Omarchy hukumbuka profaili yako ya nishati tofauti ukiwa umechomekwa na ukiwa unatumia betri, na hubadilisha kati ya hizo mbili unapochomeka na kuchomoa. Kwa chaguo-msingi, hilo linamaanisha performance ukiwa kwenye AC na balanced ukiwa kwenye betri.
+Kwenye laptop, Omarchy hukumbuka wasifu wako wa nishati kando kwa ikiwa imechomekwa na ikiwa inatumia betri, na hubadilisha kati ya hizo mbili unapochomeka na kuchomoa. Kuanzia mwanzo, hiyo inamaanisha performance kwenye AC na balanced kwenye betri.
 
-Unaweza kuona kile mashine yako inachotoa kwa `omarchy powerprofiles list`, na kuweka unayoitaka kwa hali uliyonayo sasa hivi kwa `omarchy powerprofiles set autodetect power-saver`. Kuweka hali nyingine bila kuchomoa chochote, itaje moja kwa moja: `omarchy powerprofiles set battery power-saver`. Chochote utakachochagua ndicho utakachopata tena utakapokuwa katika hali hiyo.
+Njia ya haraka zaidi ya kuibadilisha ni paneli ya nishati kwenye upau wa juu (`Super + Ctrl + P`), ambayo huorodhesha wasifu ambao mashine yako inatoa. Kwenye laptop zinazotumika, pia huweka kikomo cha kuchaji, pamoja na kujaza hadi 100% kwa unaposafiri.
+
+Unaweza kuona kile ambacho mashine yako inatoa kwa `omarchy powerprofiles list`, na kuweka unayoitaka kwa hali uliyonayo sasa kwa `omarchy powerprofiles set autodetect power-saver`. Ili kuweka hali nyingine bila kuchomoa chochote, itaje moja kwa moja: `omarchy powerprofiles set battery power-saver`. Chochote utakachochagua ndicho utakachopata tena utakapokuwa katika hali hiyo wakati ujao.
 
 ### Washa/zima kusitisha kwa muda
 
-Unawasha/kuzima kusitisha kwa muda kwa kuendesha `omarchy toggle suspend` kutoka kwenye terminal. Hiyo huonyesha/kuficha tu chaguo chini ya _Mfumo_ (au `Super + Esc`), na kisha unaweza kuona kama linafanya kazi kwa uthabiti kwenye mfumo wako. La sivyo, unaweza kulificha tena kwa amri hiyo hiyo.
+Unawasha/kuzima kusitisha kwa muda kwa kuendesha `omarchy toggle suspend` kutoka kwenye terminal. Hiyo huonyesha/huficha tu chaguo chini ya _System_ (au `Super + Esc`), na kisha unaweza kuona kama inafanya kazi kwa uthabiti kwenye mfumo wako. Kama haifanyi, unaweza kuificha tena kwa amri hiyo hiyo.
 
 ### Washa/zima hibernation
 
-Unasanidi hibernation kwa kuendesha `omarchy hibernation setup` kutoka kwenye terminal (haipatikani kwenye Apple Silicon Macs). Hibernation huunda subvolume ya /swap kwenye hifadhi yako ya kuwasha yenye ukubwa wa mgao wako wa RAM halisi, kwa hivyo hakikisha una nafasi kubwa ya ziada. Kwenye mashine ya 32GB, utahitaji daima nafasi ya bure ya 32GB+ kwa volume hii. Hibernation pia inahitaji bootloader chaguo-msingi ya Limine.
+Unaweka hibernation kwa kuendesha `omarchy hibernation setup` kutoka kwenye terminal (haipatikani kwenye Mac za Apple Silicon). Hibernation huunda subvolume ya /swap kwenye diski yako ya kuwasha yenye ukubwa wa mgao wako wa RAM halisi, kwa hivyo hakikisha una nafasi nyingi iliyobaki. Kwenye mashine ya 32GB, utahitaji daima 32GB+ huru kwa volume hii. Hibernation hufanya kazi na systemd-boot na Limine, lakini si wakati [Secure Boot](48-security.md#secure-boot) imewashwa.
 
-Ikishasanidiwa, utaona chaguo la hibernate chini ya _Mfumo_ (au `Super + Esc`), na kisha unaweza kuona kama linafanya kazi kwa uthabiti kwenye mfumo wako. La sivyo, unaweza kuiondoa tena kwa kuendesha `omarchy hibernation remove`.
+Inapokuwa imewekwa, utaona chaguo la hibernate chini ya _System_ (au `Super + Esc`), na kisha unaweza kuona kama inafanya kazi kwa uthabiti kwenye mfumo wako. Kama haifanyi, unaweza kuiondoa tena kwa kuendesha `omarchy hibernation remove`.

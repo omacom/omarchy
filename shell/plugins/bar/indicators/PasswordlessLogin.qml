@@ -12,11 +12,10 @@ BarIndicator {
 
   active: granted
   activeText: ""
-  inactiveText: ""
   activeTooltipText: I18n.t("bar.disablePasswordlessLogin")
-  inactiveTooltipText: I18n.t("bar.passwordlessLogin")
   useActiveColor: true
   activeColor: Commons.Color.urgent
+  revealWhenInactive: false
 
   function refresh() {
     if (!root.bar) return
@@ -49,8 +48,7 @@ BarIndicator {
   }
 
   onPressed: function() {
-    if (!root.bar) return
-    if (root.granted) root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login --disable")
-    else root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login")
+    if (!root.bar || !root.granted) return
+    root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login --disable")
   }
 }

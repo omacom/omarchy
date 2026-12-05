@@ -144,8 +144,10 @@ function trackSignature(player) {
   ].join("\u001f")
 }
 
+// Browsers clear a track's metadata for a moment mid-skip before the next one
+// arrives, so a change to a blank title is not the new track yet.
 function trackChanged(previousSignature, player) {
-  return trackSignature(player) !== String(previousSignature || "")
+  return !!(player && player.trackTitle) && trackSignature(player) !== String(previousSignature || "")
 }
 
 function labelFor(player) {

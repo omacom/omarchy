@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "ডক"
   },
-  "appearance.dock.autohide": {
-    "label": "ডক স্বয়ংক্রিয় লুকান"
-  },
-  "appearance.dock.always-on": {
-    "label": "ডক সবসময় চালু"
-  },
   "appearance.dock.position": {
     "label": "ডকের অবস্থান"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "ভাসমান"
-  },
-  "appearance.unlock": {
-    "label": "আনলক"
   },
   "trigger.toggle": {
     "label": "টগল"
@@ -440,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -629,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -683,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch গেম লঞ্চার"
@@ -872,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -993,9 +984,6 @@
   },
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
-  },
-  "update.config.plymouth": {
-    "label": "Plymouth"
   },
   "update.config.tmux": {
     "label": "Tmux"
@@ -1444,5 +1432,81 @@
   },
   "setup.security.passwordless-login": {
     "label": "পাসওয়ার্ডবিহীন লগইন"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock দৃশ্যমানতা"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "ডক দেখান"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "অ্যাপে ডক লুকান"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "ডক লুকান"
+  },
+  "install.gaming.tools": {
+    "label": "গেমিং টুলস",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "গেমিং টুলস",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "ডক"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "ডক বন্ধ করুন"
+  },
+  "update.process.browser": {
+    "label": "ব্রাউজার"
+  },
+  "setup.region.edition": {
+    "label": "সংস্করণ",
+    "description": "চীন বা বৈশ্বিক অ্যাপ, হটকি ও মিরর"
+  },
+  "setup.region.edition.global": {
+    "label": "বৈশ্বিক"
+  },
+  "setup.region.edition.cn": {
+    "label": "চীন"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock পটভূমি"
+  },
+  "appearance.dock.background.clear": {
+    "label": "স্বচ্ছ Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "কাচের Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "স্বয়ংক্রিয় Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny-এ রিবুট",
+    "description": "শুধু Hyprland, কম মেমরির জন্য বা ফিরে আসার উপায় হিসেবে। স্লিপে কিছু লক হয় না। omarchy system tiny off না করা পর্যন্ত"
+  },
+  "setup.security.secure-boot": {
+    "label": "সিকিউর বুট"
   }
 }

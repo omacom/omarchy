@@ -1,85 +1,85 @@
 # Dotfiles
 
-Omarchy on peamiselt konfigureeritud nn dotfiles-failide kaudu, mis asuvad kaustas `~/.config`. Neid peetakse sinu failideks sinu muudatuste jaoks. Failid, mis asuvad kaustas `/usr/share/omarchy`, kuuluvad Omarchy enda juurde ja nendega ei peaks sa jamama. Kui sul on vaja midagi muuta kaustas `/usr/share/omarchy`, peaksid selle väärtuse hoopis kaustas `~/.config` alistama.
+Omarchy on peamiselt seadistatud läbi niinimetatud dotfailide, mis asuvad `~/.config` kaustas. Neid peetakse sinu failideks sinu muudatuste jaoks. Failid, mis asuvad `/usr/share/omarchy` kaustas, kuuluvad Omarchyle endale ja sa ei peaks nendega jamama. Kui sul on vaja midagi `/usr/share/omarchy` kaustas muuta, peaksid selle väärtuse hoopis `~/.config` kaustas üle kirjutama.
 
-Peamisi konfiguratsioone saab redigeerida otse Omarchy menüüst (`Super + Space`), näiteks _Setup > Keyboard > Keybindings_, _Setup > Input_ ja _Setup > Config > [file]_. Kui teed seda sel viisil, taaskäivitatakse iga protsess, mis vajab pärast konfiguratsiooni muudatusi taaskäivitamist, automaatselt pärast redaktorist väljumist (vaikimisi Neovim — `:wq`, pea meeles! — aga saad seda muuta valiku _Setup > Defaults > Editor_ kaudu).
+Põhiseadistusi saab muuta otse Omarchy menüüst (`Super + Space`), näiteks _Setup > Keyboard > Keybindings_, _Setup > Input_ ja _Setup > Config > [file]_. Kui teed seda sel viisil, käivitatakse kõik protsessid, mis tuleb pärast seadistuste muutmist taaskäivitada, automaatselt uuesti, kui oled redaktori sulgenud (uutel installidel Plain, enne 4.6 installitud masinatel Neovim; saad seda muuta valiku _Setup > Defaults > Editor_ kaudu).
 
-Siin on loend peamistest failidest kaustas `~/.config` ja sellest, mida need juhivad:
+Siin on loend `~/.config` kausta põhifailidest ja sellest, mida need juhivad:
 
-| Fail | Eesmärk |
+| File                  | Purpose              |
 | ----------------------- | --------------------- |
-| `~/.config/hypr/hyprland.lua` | Peamine Hyprlandi konfiguratsioon. Laadib Omarchy vaikesätted pluss sinu allolevad alistusfailid. [Lisateave Hyprlandi konfiguratsioonide kohta](https://wiki.hypr.land/Configuring/). |
-| `~/.config/hypr/bindings.lua` | Sinu enda klahviseosed ja vaikesätete alistused. |
-| `~/.config/hypr/monitors.lua` | Monitori sätted, mida monitori paneel ei kata, näiteks pööramine, lisarežiimid või monitori väljalülitatuna hoidmine. |
-| `~/.config/hypr/input.lua` | Juhib sinu klaviatuuripaigutust, hiire ja puuteplaadi sätteid. |
+| `~/.config/hypr/hyprland.lua` | Hyprlandi põhiseadistus. Laadib Omarchy vaikeväärtused pluss sinu alltoodud ülekirjutusfailid. [Lisateave Hyprlandi seadistuste kohta](https://wiki.hypr.land/Configuring/).  |
+| `~/.config/hypr/bindings.lua` | Sinu enda klahviseosed ja vaikeväärtuste ülekirjutused. |
+| `~/.config/hypr/monitors.lua` | Monitori seaded, mida monitori paneel ei kata, näiteks pööramine, lisarežiimid või monitori väljalülitatuna hoidmine. |
+| `~/.config/hypr/input.lua` | Juhib sinu klaviatuuripaigutust, hiirt ja puuteplaadi seadeid. |
 | `~/.config/hypr/looknfeel.lua` | Juhib vahesid, ääriseid, animatsioone ja ülejäänud välimust. |
 | `~/.config/hypr/autostart.lua` | Juhib seansiga käivitatavaid lisaprotsesse. |
 | `~/.config/omarchy/shell.json` | Juhib Omarchy shelli: riba asukohta, paigutust ja vidinaid, pluss ekraanisäästja, lukustuse ja jõudeoleku ajastusi. |
-| `~/.config/foot/foot.ini` | Juhib sinu terminali (foot on vaikimisi). |
-| `~/.XCompose` | Määrab sinu kiirpääsu emoji ja nime/e-posti automaatse täitmise. Pärast muudatuste tegemist käivita kindlasti `omarchy-restart-xcompose`. |
+| `~/.config/foot/foot.ini` | Juhib sinu terminali (foot on vaikevalik). |
+| `~/.XCompose` | Määrab sinu kiirpääsu emotikonid ning nime/e-posti automaatlõpetamise. Ära unusta pärast muudatuste tegemist käivitada `omarchy-restart-xcompose`. |
 
-Kui teed lõpuks oma seadistuse kohandamiseks palju muudatusi, on hea mõte kõik need dotfiles-failid varundada. [Stow on selleks suurepärane viis](https://www.youtube.com/watch?v=NoFiYOqnC4o).
+Kui teed lõpuks palju muudatusi, et oma seadistust kohandada, on hea mõte kõik need dotfailid varundada. [Stow on selleks suurepärane vahend](https://www.youtube.com/watch?v=NoFiYOqnC4o).
 
-### Enda rakenduste käivitamine koos seansiga
+### Oma rakenduste käivitamine koos seansiga
 
-Kui soovid, et midagi käivituks iga kord, kui sisse logid — sünkroonimisdeemon, vestlusrakendus, sinu enda skript —, pane see faili `~/.config/hypr/autostart.lua`:
+Kui soovid, et midagi käivituks iga kord, kui sisse logid — sünkroonimisdeemon, vestlusrakendus, sinu enda skript — pane see faili `~/.config/hypr/autostart.lua`:
 
 ```lua
 o.launch_on_start("my-service")
 ```
 
-See käivitab käsu seansi osana, nii et see puhastatakse korralikult ära, kui uuesti välja logid.
+See käivitab käsu seansi osana, nii et see puhastatakse korralikult, kui uuesti välja logid.
 
-### Skriptide käitamine süsteemisündmuste korral
+### Skriptide käivitamine süsteemisündmustel
 
-Omarchy käivitab mõnel hetkel hooke ja saad nende külge oma skripte riputada. Need asuvad kaustas `~/.config/omarchy/hooks/<event>.d/`, iga sündmuse jaoks üks kataloog, ja iga fail seal, mille nimi ei lõpe laiendiga `.sample`, käivitatakse sündmuse toimumisel bashiga:
+Omarchy käivitab konkreetsetel hetkedel hooke ja sa saad nende külge oma skripte riputada. Need asuvad `~/.config/omarchy/hooks/<event>.d/` kaustas, iga sündmuse jaoks üks kaust, ja iga sealne fail, mis ei lõpe `.sample` laiendiga, käivitatakse sündmuse toimumisel bashiga:
 
-| Sündmus | Millal see käivitub |
+| Event | When it runs |
 | ----- | ------------ |
 | `post-boot` | Kohe pärast töölaua käivitumist |
 | `post-update` | `omarchy update` lõpu lähedal, pärast pakette, migratsioone ja teenuste taaskäivitusi, enne mise tööriistade värskendamist |
-| `pre-refresh-pacman` | Pärast seda, kui `omarchy refresh pacman` paketi konfiguratsiooni uuesti sünkroonib, enne pakettide värskendamist; kanali vahetus käivitab selle sama värskendussammu ajal |
-| `theme-set` | Pärast teema vahetust (teema nimi asub muutujas `$1`) |
-| `font-set` | Pärast fondi vahetust (fondi nimi asub muutujas `$1`) |
-| `battery-low` | Kui aku hakkab tühjaks saama (protsent asub muutujas `$1`) |
+| `pre-refresh-pacman` | Pärast seda, kui `omarchy refresh pacman` pakettide seadistuse uuesti sünkroonib, enne pakettide värskendamist; kanalivahetus käivitab selle sama värskendussammu ajal |
+| `theme-set` | Pärast teema muutmist (teema nimi on `$1`) |
+| `font-set` | Pärast fondi muutmist (fondi nimi on `$1`) |
+| `battery-low` | Kui aku tase langeb madalale (protsent on `$1`) |
 
-Hook `pre-refresh-pacman` on koht, kuhu kuuluvad kohandatud repositooriumid või `IgnorePkg` read, kuna see käivitub enne paketi tehingut. Mõlemad käivituvad sinu kasutajana. `post-update` käivitub ajal, mil `omarchy update` sudo autoriseerimine on veel värske, nii et hook, mis kasutab käsku `sudo`, ei küsi sinu parooli uuesti; `pre-refresh-pacman` käivitub kohe pärast seda, kui `omarchy refresh pacman` on ise sudo't kasutanud.
+`pre-refresh-pacman` hook on koht, kuhu kuuluvad kohandatud repositooriumid või `IgnorePkg` read, kuna see käivitub enne pakettide tehingut. Mõlemad töötavad sinu kasutajana. `post-update` töötab ajal, mil `omarchy update` sudo autoriseerimine on veel värske, nii et hook, mis kasutab käsku `sudo`, ei küsi sinu parooli uuesti; `pre-refresh-pacman` töötab kohe pärast seda, kui `omarchy refresh pacman` on ise sudo't kasutanud.
 
-Kõigis neis kataloogides on juba `.sample` fail, mis näitab hooki kuju — eemalda nimest `.sample`, et see tööle panna. Mujal kirjutatud skripti installimiseks kasuta käsku `omarchy hook install post-boot ~/my-hook`, mis kopeerib selle sisse ja teeb käivitatavaks.
+Igas neist kaustadest on juba `.sample` fail, mis näitab hooki kuju — eemalda nimest `.sample`, et see tööle panna. Enda mujal kirjutatud skripti installimiseks kasuta käsku `omarchy hook install post-boot ~/my-hook`, mis kopeerib selle sinna ja teeb käivitatavaks.
 
-### Enda menüükirjete lisamine
+### Oma menüükirjete lisamine
 
-Omarchy menüüd (`Super + Space`) saab laiendada oma ridadega, redigeerides faili `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Kirjed on võtmestatud punktidega id-ga ja id paigutab need puusse, nii et `personal` ilmub juurmenüüsse ja `personal.notes` selle sisse:
+Omarchy menüüd (`Super + Space`) saab laiendada oma ridadega, muutes faili `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Kirjed on võtmestatud punktidega id abil ja id on see, mis paigutab need puusse, nii et `personal` ilmub juurmenüüsse ja `personal.notes` selle sisse:
 
 ```jsonc
 "personal": {"icon":"","label":"Personal"},
 "personal.notes": {"icon":"󰎞","label":"Notes","action":"omarchy-launch-editor ~/notes"},
 ```
 
-Olemasoleva id uuesti kasutamisel alistad selle rea, selle asemel et lisada uus. Failiga on kaasas kõik saadaolevad väljad, dokumenteeritud kommentaaridena.
+Kasuta olemasolevat id-d uuesti ja kirjutad selle rea üle, selle asemel et uut lisada. Failiga on kaasas kõik saadaolevad väljad, mis on dokumenteeritud kommentaaridena.
 
-### Enda shelli ekspordide, funktsioonide ja aliaste lisamine
+### Oma shelli eksportide, funktsioonide ja aliase lisamine
 
-Omarchyga on kaasas hulk ergonoomilisi aliaseid ja kasulikke funktsioone, aga väga tavaline on tahta lisada oma omi. Nii aliased, funktsioonid kui ka ekspordid peaksid lisama faili `~/.bashrc`. Seda faili värskenduste ajal üle ei kirjutata. Kui soovid mõnda Omarchy vaikesätet muuta, saad need samuti siia turvaliselt lisada.
+Omarchyga on kaasas hulk ergonoomilisi aliaseid ja kasulikke funktsioone, kuid oma lisamine on väga tavaline soov. Nii aliasid, funktsioonid kui ka ekspordid peaksid lisama faili `~/.bashrc`. Seda faili värskendustel üle ei kirjutata. Kui soovid mõnda Omarchy vaikeväärtust muuta, võid ka need siia turvaliselt lisada.
 
 ### Keskkonnamuutujate seadmine töölaua jaoks
 
-Töölauaseansi ekspordid kuuluvad kausta `~/.config/uwsm/env.d/`. Need failid käivituvad enne töölaua käivitumist, nii et shelli viga võib su sisselogimiskuvale tagasi saata. Hoia nende redigeerimise ajal töötav terminal avatuna. Alistuse keelamiseks liiguta see kaustast `env.d` välja. Vaata [sisselogimise taastamist](45-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen), kui muudatus takistab sisselogimist.
+Töölaua seansi ekspordid kuuluvad `~/.config/uwsm/env.d/` kausta. Need failid töötavad enne töölaua käivitumist, nii et shelli viga võib su tagasi sisselogimisekraanile saata. Hoia nende muutmisel töötav terminal avatuna. Ülekirjutuse keelamiseks liiguta see `env.d` kaustast välja. Vaata [sisselogimise taastamist](45-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen), kui muudatus takistab sisselogimist.
 
-### Sisemiste Omarchy failide muutmine
+### Omarchy sisemiste failide muutmine
 
-Kuule, see on sinu arvuti. Võid sellega teha, mida iganes tahad, aga soovitaksin failides kaustas `/usr/share/omarchy` otse muudatusi mitte teha. Need kuuluvad Omarchy pacmani paketi juurde, nii et sinu muudatused kirjutatakse järgmise värskendusega lihtsalt üle. Sul on parem lihtsalt alistada kõik vaikesätted, mis sulle ei meeldi, hoopis kaustas `~/.config/*`.
+Vaata, see on sinu arvuti. Sa võid sellega teha, mida iganes tahad, aga ma soovitaksin mitte muuta faile `/usr/share/omarchy` kaustas otse. Need kuuluvad Omarchy pacmani paketti, nii et sinu muudatused kirjutatakse järgmisel värskendusel lihtsalt üle. Sul on parem kirjutada kõik vaikeväärtused, mis sulle ei meeldi, hoopis `~/.config/*` kaustas üle.
 
-Sel viisil saad muuta peaaegu kõike, näiteks vaikeklahviseoseid. Lihtsalt redigeeri faili `~/.config/hypr/bindings.lua`, et näiteks asendada [Obsidian](https://obsidian.md/) rakendusega [Joplin](https://joplinapp.org/) (installi käsuga `omarchy-pkg-add joplin-bin`):
+Sa saad sel viisil muuta peaaegu kõike, näiteks vaikeklahviseoseid. Muuda lihtsalt faili `~/.config/hypr/bindings.lua`, et asendada näiteks [Obsidian](https://obsidian.md/) rakendusega [Joplin](https://joplinapp.org/) (installi käsuga `omarchy-pkg-add joplin-bin`):
 
 ```lua
 o.rebind("SUPER + SHIFT + O", "Joplin", "joplin-desktop")
 ```
 
-`o.rebind` eemaldab olemasoleva seose enne selle asenduse lisamist. See võtab samu argumente mis `o.bind`, sealhulgas käivitusabivahendeid ja sidumisvalikuid. Seose lisamiseks kasuta käsku `o.bind` või seose eemaldamiseks ilma seda asendamata käsku `hl.unbind`.
+`o.rebind` eemaldab olemasoleva seose enne selle asenduse lisamist. See võtab samu argumente nagu `o.bind`, sealhulgas käivitusabilisi ja sidumisvalikuid. Kasuta `o.bind`, et seos lisada, või `hl.unbind`, et see ilma asendamata eemaldada.
 
-Kui nõuad sisemiste Omarchy failide häkkimist, lülitu dev-kanalile valiku _Update > Channel > Dev_ kaudu. See seob Omarchy lähtekoodi git-väljatõmbega kaustas `~/omarchy`, mida võid vabalt oma südame rahuks muuta. Keegi siin ei ütle sulle, mida teha!
+Kui nõuad Omarchy sisemiste failide häkkimist, lülitu arenduskanalile valiku _Update > Channel > Dev_ kaudu. See lingib Omarchy lähtekoodi git-checkout'iga `~/omarchy` kaustas, mida võid vabalt oma südame järgi muuta. Keegi siin ei tule sulle ütlema, mida teha!
 
 ### Kõigi muudatuste lähtestamine
 
-Kui teed konfiguratsioonides lõpuks segaduse, saad need alati vaikeväärtustele tagasi pöörata Omarchy menüüs valiku _Update > Config_ kaudu. Või käivitades kõike lähtestamiseks käsu `omarchy reinstall configs`.
+Kui teed seadistustes lõpuks segaduse, saad need alati Omarchy menüüs valiku _Update > Config_ kaudu vaikeväärtustele tagasi keerata. Või käivitades käsu `omarchy reinstall configs`, et kõik lähtestada.

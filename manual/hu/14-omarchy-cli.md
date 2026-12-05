@@ -1,8 +1,8 @@
 # Omarchy CLI
 
-Az Omarchy általában gyorsbillentyűkkel és az Omarchy menüvel (`Super + Space`) vezérelhető. De az `omarchy` CLI-n keresztül is vezérelheted. Ez különösen hasznos, ha egy AI agent dolgozik veled a testreszabáson vagy a konfiguráción.
+Az Omarchy általában gyorsbillentyűkkel és az Omarchy menüvel (`Super + Space`) vezérelhető. De az `omarchy` CLI-n keresztül is vezérelheted. Ez különösen hasznos, amikor egy AI agent dolgozik veled a testreszabáson vagy a konfiguráción.
 
-A CLI hozzáfér minden belső eszközhöz, amelyet a menün keresztül és egyéb módon is használnak. Minden elérhető lehetőséget megnézhetsz, ha lefuttatod az `omarchy` parancsot a terminálban.
+A CLI hozzáfér minden belső eszközhöz, amelyet a menün keresztül és egyéb módon is használnak. Mindent megnézhetsz, ami elérhető, ha futtatod az `omarchy` parancsot a terminálban.
 
 Valahogy így néz ki:
 
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Diagnosztikához futtasd közvetlenül az `omarchy-debug --no-sudo --print` parancsot. Kiírja a diagnosztikát, és sudo kérése nélkül beírja a `/tmp/omarchy-debug.log` fájlba, olyan csomagtelepítéseknél is, ahol az `omarchy debug` az "Unknown Omarchy command" hibával meghiúsulhat.
+Diagnosztikához futtasd közvetlenül az `omarchy-debug --no-sudo --print` parancsot. Kiírja a diagnosztikát, és sudo kérése nélkül megírja a `/tmp/omarchy-debug.log` fájlt, még azokon a csomagtelepítéseken is, ahol az `omarchy debug` az "Unknown Omarchy command" hibával meghiúsulhat.
 
-És minden csoportot részletesebben is megnézhetsz:
+És minden csoportba mélyebben is belemerülhetsz:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -57,8 +58,8 @@ Capture commands — Screenshots and screen recording:
   omarchy capture webcam resize <smaller|larger|reset|small|medium|large>                                                                                                                                                  Resize the active webcam recording overlay
 ```
 
-Minden parancs elfogadja a `--help` kapcsolót is, akár egy egész csoportról (`omarchy capture --help`), akár egyetlen parancsról (`omarchy capture screenshot --help`) kérdezel.
+Minden parancs elfogadja a `--help` kapcsolót is, akár egy egész csoportnál (`omarchy capture --help`), akár egyetlen parancsnál (`omarchy capture screenshot --help`) kérdezed.
 
 ### A menü megnyitása a terminálból
 
-Az Omarchy menü szkriptelhető is, ami jól jön a saját billentyűparancsaidhoz. Az `omarchy menu` a gyökérnél nyitja meg, és a fa bármely pontjára közvetlenül odaugorhatsz, ha megnevezed: az `omarchy menu summon appearance.theme` egyenesen a témaválasztóhoz visz, az `omarchy menu toggle system` megnyitja a rendszermenüt, és újra bezárja, ha már nyitva van, az `omarchy menu close` pedig eltünteti.
+Az Omarchy menü szkriptelhető is, ami jól jön a saját billentyűparancsaidhoz. Az `omarchy menu` a gyökérnél nyitja meg, és közvetlenül a fa bármely pontjára ugorhatsz, ha megnevezed: az `omarchy menu summon appearance.theme` egyenesen a témaválasztóhoz visz, az `omarchy menu toggle system` megnyitja a rendszermenüt, és újra bezárja, ha már nyitva van, az `omarchy menu close` pedig eltünteti.

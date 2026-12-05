@@ -1,49 +1,49 @@
 # Funkcje powłoki
 
-Omarchy zawiera zestaw funkcji powłoki, które upraszczają typowe zadania i encapsulują zawiłe wywołania parametrów.
+Omarchy zawiera zestaw funkcji powłoki, które upraszczają typowe zadania i ukrywają zawiłe wywołania z parametrami.
 
 ## Kompresja
 
-- `compress [file/dir]`: Utwórz archiwum tar.gz z pliku/katalogu.
-- `decompress [file.tar.gz]`: Rozpakuj plik tar.gz.
+- `compress [file/dir]`: Tworzy archiwum tar.gz z pliku/katalogu.
+- `decompress [file.tar.gz]`: Rozpakowuje plik tar.gz.
 
 ## Dyski
 
-- `iso2sd [image.iso]`: Utwórz rozruchowy dysk na karcie SD, używając wskazanego pliku iso i wybierając dysk interaktywnie.
-- `format-drive [device] [name]`: Sformatuj cały dysk jedną partycją exFAT (która działa również w Windows i macOS). Uruchom bez argumentów, aby zobaczyć dostępne dyski. Bądź ostrożny!
+- `iso2sd [image.iso]`: Tworzy bootowalny dysk na karcie SD z podanego pliku iso, z interaktywnym wyborem dysku.
+- `format-drive [device] [name]`: Formatuje cały dysk z jedną partycją exFAT (która działa też w Windows i macOS). Uruchom to bez argumentów, aby zobaczyć dostępne dyski. Uważaj!
 
-## Układy programistyczne
+## Układy deweloperskie
 
-Natychmiastowe wielopanelowe układy programistyczne dla tmux:
+Natychmiastowe, wielopanelowe układy deweloperskie dla tmux:
 
-- `tdl [ai]`: Utwórz Tmux Dev Layout z edytorem, agentem AI i terminalem. Używaj aliasów agentów, takich jak `tdl c` dla opencode lub `tdl cx` dla Claude Code, albo podaj drugiego agenta, aby uruchomić oba, na przykład `tdl c cx`.
-- `tds`: Utwórz Tmux Dev Square z edytorem, obserwowaniem diffów (za pomocą `hunk diff --watch`), terminalem i opencode.
-- `tdlm [ai]`: Utwórz okno `tdl` dla każdego podkatalogu w bieżącym katalogu.
-- `tsl [count] [command]`: Utwórz rój paneli ułożonych w siatce, wszystkie uruchamiające to samo polecenie (świetne dla agentów AI).
+- `tdl [ai]`: Tworzy Tmux Dev Layout z twoim edytorem, agentem AI i terminalem. Używaj aliasów agentów, np. `tdl c` dla opencode lub `tdl cx` dla Claude Code, albo podaj drugiego agenta, aby uruchomić obu, np. `tdl c cx`. Ustaw edytor terminalowy, taki jak Neovim, w _Setup > Defaults > Editor_, aby mieć go w lewym panelu; Plain otwiera się we własnym oknie.
+- `tds`: Tworzy Tmux Dev Square z Neovim, obserwowaniem diffów (przez `hunk diff --watch`), terminalem i opencode. Najpierw zainstaluj Hunk z _Install > CLI_ oraz OpenCode z _Install > AI > CLI_.
+- `tdlm [ai]`: Tworzy okno `tdl` dla każdego podkatalogu w bieżącym katalogu.
+- `tsl [count] [command]`: Tworzy rój paneli ułożonych w siatkę, z których wszystkie uruchamiają to samo polecenie (świetne dla agentów AI).
 
 Te same układy są dostępne dla Herdr jako `hdl`, `hds`, `hdlm` i `hsl`.
 
-## Git worktrees
+## Drzewa robocze Git
 
-- `ga [branch]`: Utwórz nowy worktree i branch obok bieżącego repozytorium i przeskocz do niego.
-- `gd`: Usuń bieżący worktree i jego branch (najpierw prosi o potwierdzenie).
+- `ga [branch]`: Tworzy nowe drzewo robocze i gałąź obok bieżącego repozytorium i przeskakuje do niego.
+- `gd`: Usuwa bieżące drzewo robocze i jego gałąź (najpierw prosi o potwierdzenie).
 
-## Obserwatorzy Rsync
+## Watchery Rsync
 
-- `rsw [source] [destination]`: Uruchom obserwatora w tle, który rsyncuje źródło do miejsca docelowego za każdym razem, gdy coś się zmieni. Miejsce docelowe może być zdalnym hostem, na przykład `rsw ~/Work/app nyc-dev:Work/app`.
-- `lsw`: Wyświetl wszystkich aktywnych obserwatorów.
-- `dsw`: Zatrzymaj wszystkich aktywnych obserwatorów.
+- `rsw [source] [destination]`: Uruchamia w tle watchera, który rsyncuje źródło do miejsca docelowego przy każdej zmianie. Miejscem docelowym może być zdalny host, np. `rsw ~/Work/app nyc-dev:Work/app`.
+- `lsw`: Wyświetla listę wszystkich aktywnych watcherów.
+- `dsw`: Zatrzymuje wszystkie aktywne watchery.
 
-## Przekierowywanie portów SSH
+## Przekierowanie portów SSH
 
-Idealne do programowania webowego z przywilejami bezpiecznego kontekstu localhost względem zdalnej maszyny.
+Idealne do tworzenia aplikacji webowych z uprawnieniami secure context dla localhost w połączeniu ze zdalną maszyną.
 
-- `fip`: Przekieruj jeden lub więcej portów ze zdalnego hosta na localhost przez SSH.
-- `dip`: Odłącz jeden lub więcej przekierowanych portów.
-- `lip`: Wyświetl wszystkie aktywne przekierowania portów SSH.
+- `fip`: Przekierowuje jeden lub więcej portów ze zdalnego hosta na localhost przez SSH.
+- `dip`: Odłącza jeden lub więcej przekierowanych portów.
+- `lip`: Wyświetla listę wszystkich aktywnych przekierowań portów SSH.
 
-Załóżmy, że uruchamiasz serwer deweloperski na porcie `3000` na maszynie dostępnej jako `nyc-dev`, wtedy możesz uruchomić `fip nyc-dev 3000`, aby przekierować ten port, tak aby `localhost:3000` rzeczywiście sięgał `nyc-dev:3000`, ale bez potrzeby certyfikatów SSL do ustanowienia bezpiecznego kontekstu potrzebnego do testowania web socketów itp.
+Załóżmy, że uruchamiasz serwer deweloperski na porcie `3000` na maszynie dostępnej jako `nyc-dev`; wtedy możesz uruchomić `fip nyc-dev 3000`, aby przekierować ten port, dzięki czemu `localhost:3000` faktycznie dociera do `nyc-dev:3000`, ale bez potrzeby certyfikatów SSL do ustanowienia bezpiecznego kontekstu wymaganego do testowania web socketów i tym podobnych.
 
 ## Ponowne łączenie SSH
 
-Samo `ssh` jest owinięte w funkcję, która czyści terminal, jeśli połączenie umrze, gdy zdalny tmux, Herdr lub edytor go przejął, a następnie automatycznie ponownie łączy, gdy interaktywna sesja zostanie przerwana (Ctrl-C zatrzymuje pętlę ponownych prób).
+Sam `ssh` jest opakowany w funkcję, która czyści terminal, jeśli połączenie umrze, gdy przejął go zdalny tmux, Herdr lub edytor, a następnie automatycznie łączy się ponownie, gdy sesja interaktywna zostanie zerwana (Ctrl-C zatrzymuje pętlę ponownych prób).
