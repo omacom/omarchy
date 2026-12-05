@@ -229,6 +229,67 @@ ARCH_X86=1 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$
 [[ ! -e $tmp/calls ]] || fail "aarch64 installs no 32-bit driver" "$(cat "$tmp/calls")"
 pass "32-bit drivers: aarch64 adds none, even with a supported GPU"
 
+# ── Gaming Tools ─────────────────────────────────────────────────────────────
+
+tools_bin=$tmp/tools-bin
+mkdir -p "$tools_bin"
+printf '#!/bin/bash\nexit "${ARCH_X86:-0}"\n' >"$tools_bin/omarchy-hw-x86"
+printf '#!/bin/bash\necho "omarchy-pkg-add $*" >>"%s"\n' "$tmp/calls" >"$tools_bin/omarchy-pkg-add"
+printf '#!/bin/bash\n[[ ${MANGOHUD_IN_REPO:-0} == "1" ]]\n' >"$tools_bin/pacman"
+printf '#!/bin/bash\necho "users gamemode"\n' >"$tools_bin/id"
+cat >"$tools_bin/omarchy-pkg-present" <<'SH'
+#!/bin/bash
+for pkg in "$@"; do
+  case " ${INSTALLED_PKGS:-} " in
+    *" $pkg "*) ;;
+    *) exit 1 ;;
+  esac
+done
+SH
+chmod +x "$tools_bin"/*
+
+rm -f "$tmp/calls"
+ARCH_X86=0 PATH="$tools_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-tools" >"$tmp/tools-x86.out" 2>&1 ||
+  fail "gaming tools: x86 installs cleanly" "$(cat "$tmp/tools-x86.out")"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add mangohud gamescope gamemode lib32-mangohud lib32-gamemode" ]] ||
+  fail "gaming tools: x86 installs MangoHud, Gamescope, GameMode, and lib32 packages" "$(cat "$tmp/calls")"
+grep -Fq "MangoHud:" "$tmp/tools-x86.out" || fail "gaming tools: x86 prints MangoHud usage" "$(cat "$tmp/tools-x86.out")"
+
+rm -f "$tmp/calls"
+ARCH_X86=1 MANGOHUD_IN_REPO=0 PATH="$tools_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-tools" >"$tmp/tools-arm.out" 2>&1 ||
+  fail "gaming tools: aarch64 installs cleanly without mangohud in repos" "$(cat "$tmp/tools-arm.out")"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add gamescope gamemode" ]] ||
+  fail "gaming tools: aarch64 installs gamescope and gamemode when mangohud is unavailable" "$(cat "$tmp/calls")"
+! grep -Fq "MangoHud:" "$tmp/tools-arm.out" || fail "gaming tools: aarch64 omits MangoHud usage when it was not installed" "$(cat "$tmp/tools-arm.out")"
+
+rm -f "$tmp/calls"
+ARCH_X86=1 MANGOHUD_IN_REPO=1 PATH="$tools_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-tools" >"$tmp/tools-arm-mh.out" 2>&1 ||
+  fail "gaming tools: aarch64 installs mangohud when a repo provides it" "$(cat "$tmp/tools-arm-mh.out")"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add mangohud gamescope gamemode" ]] ||
+  fail "gaming tools: aarch64 includes mangohud when available in repos" "$(cat "$tmp/calls")"
+grep -Fq "MangoHud:" "$tmp/tools-arm-mh.out" || fail "gaming tools: aarch64 prints MangoHud usage when installed" "$(cat "$tmp/tools-arm-mh.out")"
+pass "gaming tools: installs the right package set on x86_64 and aarch64"
+
+tools_disabled=$(node -e '
+  const fs = require("fs")
+  const path = require("path")
+  const menu = require(path.join(process.env.ROOT, "shell/plugins/menu/MenuModel.js"))
+  const items = menu.parseMenuJsonc(fs.readFileSync(path.join(process.env.ROOT, "default/omarchy/omarchy-menu.jsonc"), "utf8"))
+  process.stdout.write(items.find(item => item.id === "install.gaming.tools").disabled)
+')
+
+ARCH_X86=1 INSTALLED_PKGS="gamescope gamemode" PATH="$tools_bin:$PATH" bash -c "$tools_disabled" ||
+  fail "gaming tools: aarch64 disables the install row once gamescope and gamemode are installed"
+if ARCH_X86=1 INSTALLED_PKGS="gamescope" PATH="$tools_bin:$PATH" bash -c "$tools_disabled"; then
+  fail "gaming tools: aarch64 keeps the install row enabled when gamemode is missing"
+fi
+if ARCH_X86=0 INSTALLED_PKGS="gamescope gamemode" PATH="$tools_bin:$PATH" bash -c "$tools_disabled"; then
+  fail "gaming tools: x86 still requires mangohud and lib32 packages before disabling the install row"
+fi
+ARCH_X86=0 INSTALLED_PKGS="mangohud gamescope gamemode lib32-mangohud lib32-gamemode" PATH="$tools_bin:$PATH" bash -c "$tools_disabled" ||
+  fail "gaming tools: x86 disables the install row once all five packages are installed"
+pass "gaming tools: menu disabled guard matches installed packages on x86_64 and aarch64"
+
 # ── Hybrid GPU Integrated-mode hints ─────────────────────────────────────────
 
 printf '{\n  "mode": "Integrated"\n}\n' >"$tmp/supergfxd-integrated.conf"

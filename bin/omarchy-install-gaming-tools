@@ -7,9 +7,15 @@ set -e
 
 echo "Installing gaming performance tools..."
 
-packages=(mangohud gamescope gamemode)
+packages=(gamescope gamemode)
+has_mangohud=0
 if omarchy-hw-x86; then
-  packages+=(lib32-mangohud lib32-gamemode)
+  packages=(mangohud gamescope gamemode lib32-mangohud lib32-gamemode)
+  has_mangohud=1
+elif pacman -Si -- mangohud &>/dev/null; then
+  # MangoHud has no Arch Linux ARM package yet; include it when a repo ships an aarch64 build.
+  packages=(mangohud gamescope gamemode)
+  has_mangohud=1
 fi
 
 omarchy-pkg-add "${packages[@]}"
@@ -20,17 +26,21 @@ if ! id -nG "$USER" | grep -qw gamemode; then
   added_gamemode_group=1
 fi
 
-cat <<'EOF'
-
-Gaming performance tools installed:
-  - MangoHud:  MANGOHUD=1 %command%  (FPS, frametime, and GPU/CPU overlay)
-  - GameMode:  gamemoderun %command% (CPU governor and process priority boosts)
-  - Gamescope: gamescope -f -- %command% (micro-compositor)
-
-Combine them in Steam or launcher options, e.g.:
-  gamemoderun mangohud %command%
-
-EOF
+echo ""
+echo "Gaming performance tools installed:"
+if (( has_mangohud )); then
+  echo "  - MangoHud:  MANGOHUD=1 %command%  (FPS, frametime, and GPU/CPU overlay)"
+fi
+echo "  - GameMode:  gamemoderun %command% (CPU governor and process priority boosts)"
+echo "  - Gamescope: gamescope -f -- %command% (micro-compositor)"
+echo ""
+echo "Combine them in Steam or launcher options, e.g.:"
+if (( has_mangohud )); then
+  echo "  gamemoderun mangohud %command%"
+else
+  echo "  gamescope -f -- gamemoderun %command%"
+fi
+echo ""
 
 if (( added_gamemode_group )); then
   echo "Added $USER to the gamemode group. Log out and back in for full GameMode priority boosts."
