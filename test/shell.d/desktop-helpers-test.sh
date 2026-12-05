@@ -78,13 +78,13 @@ chmod +x "$tmp/list-bin/fc-list"
   fail "the font list offers single and dual width monospace fonts once each" "$(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")"
 pass "the font list offers single and dual width monospace fonts once each"
 
-# Stub gsettings and treat foot as not running for omarchy-display-text-size
-# (after omarchy-font-set has run with the original pgrep=0 stub above).
-printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gsettings"
+# Treat foot as not running and provide a stable GTK fallback font for
+# omarchy-display-text-size (after omarchy-font-set's pgrep=0 stub above).
+printf '#!/bin/bash\nprintf "Noto Sans\\n"\n' >"$tmp/bin/fc-match"
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/pgrep"
-chmod +x "$tmp/bin/gsettings" "$tmp/bin/pgrep"
+chmod +x "$tmp/bin/fc-match" "$tmp/bin/pgrep"
 
-HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
+HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" && -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
   fail "omarchy-display-text-size preserves symlinked configs"
 grep -Fxq 'base-size = 16' "$tmp/dots/shell.toml" ||
@@ -95,11 +95,15 @@ grep -Fxq 'font-size = 12' "$tmp/dots/ghostty.conf" ||
   fail "omarchy-display-text-size writes through symlinked ghostty config" "$(<"$tmp/dots/ghostty.conf")"
 grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=12' "$tmp/dots/foot.ini" ||
   fail "omarchy-display-text-size writes through symlinked foot.ini" "$(<"$tmp/dots/foot.ini")"
-HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
+grep -Fxq 'gtk-font-name=Noto Sans 15' "$tmp/home/.config/gtk-3.0/settings.ini" ||
+  fail "omarchy-display-text-size scales GTK text from its baseline"
+HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" ]] ||
   fail "omarchy-display-text-size reset preserves symlinked shell.toml"
 ! grep -q 'base-size' "$tmp/dots/shell.toml" ||
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
+grep -Fxq 'gtk-font-name=Noto Sans 11' "$tmp/home/.config/gtk-3.0/settings.ini" ||
+  fail "omarchy-display-text-size reset restores the original GTK font"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.

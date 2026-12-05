@@ -1,16 +1,29 @@
 #!/bin/bash
 
-# omarchy:summary=Disable the gcr-ssh-agent SSH agent and its environment override.
+# omarchy:summary=Disable the Omarchy OpenSSH agent and its environment override.
 
-# The file goes before disable reloads the manager, or the environment generator keeps exporting it.
-rm -f "$HOME/.config/environment.d/90-gcr-ssh-agent.conf"
+# Remove the file before disabling the unit so the environment generator stops
+# exporting the socket after the user manager reloads.
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+rm -f "$config_home/environment.d/90-omarchy-ssh-agent.conf" "$config_home/environment.d/90-gcr-ssh-agent.conf"
+systemctl --user disable --now omarchy-ssh-agent.service 2>/dev/null || true
 systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
 systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 
-# The socket exported SSH_AUTH_SOCK to the user manager, which outlives the agent.
-if systemctl --user show-environment | grep -Fqx "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh"; then
+# The environment exported these values to the user manager, which outlives the agent.
+manager_environment=$(systemctl --user show-environment)
+if grep -Fqx -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy/ssh-agent" -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh" <<<"$manager_environment"; then
   systemctl --user unset-environment SSH_AUTH_SOCK
+dbus-update-activation-environment --systemd --unset=SSH_AUTH_SOCK 2>/dev/null || true
 fi
 
+if grep -Fqx "SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass" <<<"$manager_environment"; then
+  systemctl --user unset-environment SSH_ASKPASS
+  dbus-update-activation-environment --systemd --unset=SSH_ASKPASS 2>/dev/null || true
+fi
+if grep -Fqx "SSH_ASKPASS_REQUIRE=prefer" <<<"$manager_environment"; then
+  systemctl --user unset-environment SSH_ASKPASS_REQUIRE
+  dbus-update-activation-environment --systemd --unset=SSH_ASKPASS_REQUIRE 2>/dev/null || true
+fi
 echo ""
 echo "SSH agent has been disabled. Log out and back in for it to take full effect."

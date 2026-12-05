@@ -1,17 +1,53 @@
 #!/bin/bash
 
-# omarchy:summary=Enable an SSH agent (gcr-ssh-agent) that prompts for key passphrases graphically.
+# omarchy:summary=Enable the OpenSSH agent with Omarchy's graphical passphrase prompt.
 
-set -e
+set -euo pipefail
 
-ENV_FILE="$HOME/.config/environment.d/90-gcr-ssh-agent.conf"
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+ENV_FILE="$config_home/environment.d/90-omarchy-ssh-agent.conf"
+unit="$OMARCHY_PATH/default/systemd/user/omarchy-ssh-agent.service"
 
-systemctl --user enable --now gcr-ssh-agent.socket
+# Keep the setup usable with a source checkout before its package is published.
+if [[ ! -e /usr/lib/systemd/user/omarchy-ssh-agent.service ]]; then
+  install -Dm644 "$unit" "$config_home/systemd/user/omarchy-ssh-agent.service"
+fi
+systemctl --user daemon-reload
+if [[ ! -x /usr/bin/omarchy-ssh-askpass ]]; then
+  echo "Omarchy SSH askpass is not installed." >&2
+  exit 1
+fi
+systemctl --user enable --now omarchy-ssh-agent.service
+for attempt in {1..20}; do
+  [[ -S "$XDG_RUNTIME_DIR/omarchy/ssh-agent" ]] && break
+  sleep 0.1
+done
+if [[ ! -S "$XDG_RUNTIME_DIR/omarchy/ssh-agent" ]]; then
+  systemctl --user disable --now omarchy-ssh-agent.service 2>/dev/null || true
+  echo "Omarchy SSH agent did not create its socket; the existing agent remains enabled." >&2
+  exit 1
+fi
 
+export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/omarchy/ssh-agent"
+export SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
+export SSH_ASKPASS_REQUIRE=prefer
 mkdir -p "$(dirname "$ENV_FILE")"
-echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh' >"$ENV_FILE"
+cat >"$ENV_FILE" <<'EOF'
+SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy/ssh-agent
+SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
+SSH_ASKPASS_REQUIRE=prefer
+EOF
 
+dbus-update-activation-environment --systemd SSH_AUTH_SOCK SSH_ASKPASS SSH_ASKPASS_REQUIRE 2>/dev/null || true
+systemctl --user set-environment \
+  "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy/ssh-agent" \
+  SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass \
+  SSH_ASKPASS_REQUIRE=prefer
+
+systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
+systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
+rm -f "$config_home/environment.d/90-gcr-ssh-agent.conf"
 echo ""
 echo "SSH agent has been enabled. Log out and back in to make it available everywhere."
 echo "The first use of a passphrase-protected key opens a dialog, with the option to"
-echo "remember the passphrase in the keyring."
+echo "remember the passphrase in the running agent."

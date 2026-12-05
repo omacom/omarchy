@@ -13,7 +13,7 @@ Read this before changing which app opens something, adding a web app or TUI lau
 | Coding agent | chosen at first use | `omarchy default agent <claude\|codex\|opencode\|pi\|...>` |
 | Files | Folio | `xdg-mime default <app>.desktop inode/directory`, and rebind Super+Shift+F, which always opens Folio |
 | Images, video, music | Omaview | `xdg-mime default <app>.desktop <mimetype>` |
-| PDF | Papers | `xdg-mime default <app>.desktop application/pdf` |
+| PDF | Omadoc | `xdg-mime default omadoc.desktop application/pdf` |
 | Markdown | Omawrite | `xdg-mime default <app>.desktop text/markdown` |
 | Email links | HEY web app | `xdg-mime default <app>.desktop x-scheme-handler/mailto` |
 

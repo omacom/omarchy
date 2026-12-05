@@ -1,0 +1,53 @@
+echo "Replace GNOME keyring, Disks, and Papers with Omarchy's C++ apps"
+
+# Add Omasecrets before removing gnome-keyring. Its startup prompt discovers
+# configured Rosec vaults and reuses their existing primary vault and password.
+omarchy-pkg-add omadoc omadisk omasecrets
+
+# Keep an existing Omarchy portal preference on the vault-aware replacement.
+# Leave any other backend choice alone; it may be a deliberate customization.
+portal_config_changed=0
+portal_configs=(
+  "${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/hyprland-portals.conf"
+  "${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/portals.conf"
+)
+for portal_config in "${portal_configs[@]}"; do
+  if [[ -f $portal_config ]] &&
+    grep -Eq '^org\.freedesktop\.impl\.portal\.Secret=(rosec|gnome-keyring)$' "$portal_config"; then
+    sed --follow-symlinks -i \
+      's/^org\.freedesktop\.impl\.portal\.Secret=\(rosec\|gnome-keyring\)$/org.freedesktop.impl.portal.Secret=omasecrets/' \
+      "$portal_config"
+    portal_config_changed=1
+  fi
+done
+
+user_mimeapps_lists=(
+  "${XDG_CONFIG_HOME:-$HOME/.config}/hyprland-mimeapps.list"
+  "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
+  "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mimeapps.list"
+)
+for user_mimeapps in "${user_mimeapps_lists[@]}"; do
+  if [[ -f $user_mimeapps ]]; then
+    sed --follow-symlinks -i \
+      -e 's/org\.gnome\.Papers\.desktop/omadoc.desktop/g' \
+      -e 's/org\.gnome\.Evince\.desktop/omadoc.desktop/g' \
+      "$user_mimeapps"
+  fi
+done
+
+omarchy-pkg-drop gnome-disk-utility papers gnome-keyring
+
+# Older SDDM installs may still have the optional GNOME Keyring PAM hooks.
+if [[ -f /etc/pam.d/sddm ]]; then
+  sudo sed -i \
+    -e '/-auth.*pam_gnome_keyring\.so/d' \
+    -e '/-password.*pam_gnome_keyring\.so/d' \
+    /etc/pam.d/sddm
+fi
+
+if (( portal_config_changed )) &&
+  systemctl --user is-active --quiet xdg-desktop-portal.service 2>/dev/null; then
+  if ! systemctl --user restart xdg-desktop-portal.service; then
+    echo "Failed to restart xdg-desktop-portal" >&2
+  fi
+fi

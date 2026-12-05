@@ -1,0 +1,15 @@
+[Unit]
+Description=Omarchy OpenSSH agent
+Documentation=man:ssh-agent(1)
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+RuntimeDirectory=omarchy
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/ssh-agent -D -a %t/omarchy/ssh-agent
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
