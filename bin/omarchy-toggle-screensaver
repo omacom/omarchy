@@ -2,6 +2,16 @@
 
 # omarchy:summary=Toggle screensaver availability
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-screensaver"
+  exit 0
+fi
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-toggle-screensaver" >&2
+  exit 1
+fi
+
 omarchy-toggle screensaver-off
 
 if omarchy-toggle-enabled screensaver-off; then

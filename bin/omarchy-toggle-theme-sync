@@ -2,6 +2,16 @@
 
 # omarchy:summary=Toggle mirroring theme changes to and from your herdr machines
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-theme-sync"
+  exit 0
+fi
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-toggle-theme-sync" >&2
+  exit 1
+fi
+
 omarchy-toggle herdr-theme-sync
 
 if omarchy-toggle-enabled herdr-theme-sync; then
