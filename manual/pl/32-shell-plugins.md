@@ -1,91 +1,91 @@
 # Wtyczki powłoki
 
-Pulpit Omarchy działa jako pojedynczy długotrwały proces Quickshell o nazwie `omarchy-shell`, a prawie wszystko, co widzisz na ekranie, jest wtyczką wewnątrz niego. Pasek jest wtyczką. Podobnie jak panele, które opadają z niego, nakładki pełnoekranowe, takie jak selektor emoji i menedżer schowka, samo menu Omarchy, ekran blokady, dialog polkit i bezgłowe usługi, które obserwują twoją baterię i ocieplają ekran w nocy.
+Pulpit Omarchy działa jako jeden długotrwały proces Quickshell o nazwie `omarchy-shell`, a prawie wszystko, co widzisz na ekranie, jest wtyczką wewnątrz niego. Pasek jest wtyczką. Podobnie panele, które wysuwają się z niego w dół, nakładki pełnoekranowe, takie jak selektor emoji i menedżer schowka, samo menu Omarchy, ekran blokady, okno dialogowe polkit oraz usługi bez interfejsu, które pilnują baterii i ocieplają ekran nocą.
 
-To nie jest tylko szczegół implementacyjny. Oznacza to, że możesz wyłączać fragmenty pulpitu, wymieniać je lub pisać własne bez dotykania ani jednej linii kodu źródłowego Omarchy.
+To nie jest tylko szczegół implementacyjny. Oznacza to, że możesz wyłączać fragmenty pulpitu, wymieniać je na inne albo pisać własne, nie dotykając ani jednej linijki kodu źródłowego Omarchy.
 
-Wtyczki własne są dostarczane z Omarchy i żyją w `$OMARCHY_PATH/shell/plugins/`. Wszystko, co dodasz sam — własne eksperymenty lub coś, co znalazłeś na GitHub — żyje w `~/.config/omarchy/plugins/`. Oba są wykrywane w ten sam sposób przy uruchomieniu, ale wbudowane otrzymują zaufane interfejsy powłoki, podczas gdy wtyczki stron trzecich otrzymują ograniczony interfejs ograniczony do ich własnej usługi i cyklu życia. Klony wbudowanych zachowują tylko konfigurację specyficzną dla źródła i wywołania interfejsu użytkownika potrzebne do pierwotnego zachowania.
+Wtyczki oficjalne są dostarczane wraz z Omarchy i znajdują się w `$OMARCHY_PATH/shell/plugins/`. Wszystko, co dodasz samodzielnie — własne eksperymenty albo coś znalezionego na GitHubie — znajduje się w `~/.config/omarchy/plugins/`. Obie grupy są wykrywane w ten sam sposób podczas uruchamiania, ale wtyczki wbudowane otrzymują zaufane interfejsy powłoki, natomiast wtyczki zewnętrzne otrzymują ograniczony interfejs, zakresem obejmujący tylko ich własną usługę i cykl życia. Klony wtyczek wbudowanych zachowują jedynie konfigurację specyficzną dla źródła oraz wywołania interfejsu użytkownika potrzebne do pierwotnego zachowania.
 
-## Zobacz, co masz
+## Sprawdzanie, co masz
 
 ```
 omarchy plugin list
 ```
 
-To wypisuje każdą wykrytą wtyczkę z jej id, czy jest włączona, czy jest własna czy strony trzeciej, jej rodzaje i nazwę wyświetlaną. Dodaj `--json`, jeśli przekazujesz to do czegoś innego.
+To polecenie wypisuje każdą wykrytą wtyczkę wraz z jej identyfikatorem, informacją, czy jest włączona, czy jest oficjalna, czy zewnętrzna, jej rodzajami oraz nazwą wyświetlaną. Dodaj `--json`, jeśli przekazujesz wynik do czegoś innego.
 
-Id wtyczek są w przestrzeni nazw. Wszystkie wbudowane zaczynają się od `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — a ta przestrzeń nazw jest zastrzeżona, więc wtyczka strony trzeciej nigdy nie może jej zgłosić.
+Identyfikatory wtyczek mają przestrzenie nazw. Wszystkie wtyczki wbudowane zaczynają się od `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — a ta przestrzeń nazw jest zarezerwowana, więc wtyczka zewnętrzna nigdy nie może jej sobie przywłaszczyć.
 
-## Włączanie i wyłączanie ich
+## Włączanie i wyłączanie
 
 ```
 omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Lub użyj menu: _Ustawienia > Plugins_ ma Enable, Disable, Add, Clone i Remove, każde z selektorem, który oferuje tylko wtyczki, które mają sens dla tego działania.
+Możesz też użyć menu: _Setup > Plugins_ ma opcje Enable, Disable, Add, Clone i Remove, a każda z nich ma selektor oferujący tylko te wtyczki, które mają sens dla danej akcji.
 
-Stan włączony jest przechowywany w `~/.config/omarchy/shell.json`, a reguła różni się nieco dla obu rodzajów wtyczek. Wtyczka strony trzeciej jest włączona dokładnie wtedy, gdy jej id występuje gdzieś w tym pliku — jako wpis układu paska, jako wpis w `plugins[]` lub jako `bar.id`. Wtyczki własne, które nie są widżetami paska, działają na odwrót: są domyślnie włączone i wyłączają się tylko poprzez umieszczenie na liście w `disabledPlugins[]`.
+Stan włączenia jest przechowywany w `~/.config/omarchy/shell.json`, a zasada różni się nieco dla obu rodzajów wtyczek. Wtyczka zewnętrzna jest włączona dokładnie wtedy, gdy jej identyfikator pojawia się gdzieś w tym pliku — jako element układu paska, jako element w `plugins[]` albo jako `bar.id`. Oficjalne wtyczki, które nie są widżetami paska, działają odwrotnie: są domyślnie włączone i wyłączają się wyłącznie przez umieszczenie ich na liście `disabledPlugins[]`.
 
-Pełna wtyczka paska w ogóle nie ma stanu wyłączonego. Zawsze jest dokładnie jeden pasek, więc zastępujesz go, włączając inny. Rozmieszczenie widżetów paska opisano w [górnym pasku](05-the-top-bar.md).
+Pełna wtyczka paska w ogóle nie ma stanu wyłączenia. Zawsze istnieje dokładnie jeden pasek, więc zastępujesz go, włączając inny. Umiejscowienie widżetów paska jest opisane w [górnym pasku](05-the-top-bar.md).
 
-## Dodawanie wtyczki z git
+## Dodawanie wtyczki z gita
 
-Wtyczka strony trzeciej to po prostu repozytorium git z `manifest.json` w swoim katalogu głównym.
+Wtyczka zewnętrzna to po prostu repozytorium git z plikiem `manifest.json` w katalogu głównym.
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Zanim cokolwiek zrobi, mówi ci wprost, że wtyczki działają jako dowolny, niesandboxowany kod wewnątrz twojego długotrwałego procesu powłoki, pokazuje ci URL i prosi o potwierdzenie. Traktuj to poważnie. Interfejs wtyczek stron trzecich nie eksponuje bezpośrednio usług uwierzytelniania, a zamiennik paska otrzymuje jedynie ograniczone możliwości dla skonfigurowanego interfejsu użytkownika niezwiązanego z uwierzytelnianiem. Wtyczki wizualne nadal współdzielą scenę QML powłoki i mogą przechodzić zwykłe obiekty nadrzędne, podczas gdy cały kod wtyczki działa ze wszystkim, do czego może dosięgnąć twoje konto użytkownika. Stan uwierzytelniania jest chroniony osobno poprzez utrzymywanie tych usług poza osiągalnym grafem obiektów hosta. Dodawaj tylko repozytoria, które jesteś gotów uruchomić, i przeczytaj je przed włączeniem.
+Zanim cokolwiek zrobi, wprost informuje, że wtyczki działają jako dowolny kod bez piaskownicy wewnątrz długotrwałego procesu powłoki, pokazuje adres URL i prosi o potwierdzenie. Potraktuj to poważnie. Interfejs wtyczek zewnętrznych nie udostępnia bezpośrednio usług uwierzytelniania, a zastępczy pasek otrzymuje jedynie ograniczone możliwości w zakresie skonfigurowanego interfejsu użytkownika niezwiązanego z uwierzytelnianiem. Wtyczki wizualne nadal współdzielą scenę QML powłoki i mogą przechodzić przez zwykłe obiekty nadrzędne, a cały kod wtyczek działa ze wszystkimi uprawnieniami, do których ma dostęp Twoje konto użytkownika. Stan uwierzytelnienia jest chroniony oddzielnie poprzez utrzymywanie tych usług poza osiągalnym grafem obiektów hosta. Dodawaj tylko repozytoria, które jesteś gotów uruchomić, i przeczytaj je, zanim je włączysz.
 
-Zamiennik paska może renderować zainstalowane widżety, ale widżety stron trzecich oparte na usłudze mogą mieć tam ograniczoną funkcjonalność, ponieważ pasek nie może żądać żywego obiektu usługi innej wtyczki. Przełącz się z powrotem na wbudowany `omarchy.bar`, jeśli taki widżet potrzebuje swojej usługi towarzyszącej.
+Zastępczy pasek może renderować zainstalowane widżety, ale widżety zewnętrzne oparte na usługach mogą mieć tam ograniczoną funkcjonalność, ponieważ pasek nie może żądać obiektu aktywnej usługi innej wtyczki. Wróć do wbudowanego `omarchy.bar`, jeśli taki widżet potrzebuje towarzyszącej mu usługi.
 
-Następnie klonuje repozytorium do katalogu staging, waliduje manifest, odmawia instalacji, jeśli inna wtyczka już zgłosiła to id, i przenosi je do `~/.config/omarchy/plugins/<id>/`. Bez `--enable` zapytu, czy chcesz je włączyć teraz, a możesz powiedzieć nie i najpierw przeczytać kod. Nigdy nie uruchamia niczego z wtyczki, nigdy nie wykonuje hooka instalacji i nigdy nie prosi o sudo — klonuje pliki, sprawdza manifest i przełącza bit przez IPC.
+Następnie klonuje repozytorium do katalogu tymczasowego, sprawdza poprawność manifestu, odrzuca instalację, jeśli inna wtyczka używa już tego identyfikatora, i przenosi je do `~/.config/omarchy/plugins/<id>/`. Bez opcji `--enable` pyta, czy chcesz włączyć wtyczkę od razu; możesz odmówić i najpierw przeczytać kod. Aby określić, gdzie ma się znaleźć widżet paska, podaj jego umiejscowienie — `--section tray`, `--index 2` albo `--before`/`--after` względem innego widżetu — co włączy go dokładnie tam bez zadawania pytań. Nigdy nie uruchamia niczego z wtyczki, nigdy nie wykonuje hooka instalacyjnego i nigdy nie prosi o sudo — klonuje pliki, sprawdza manifest i przełącza bit przez IPC.
 
-Aktualizacja to szybkie pobranie typu fast-forward tego samego checkoutu:
+Aktualizacja to pull typu fast-forward tego samego egzemplarza roboczego:
 
 ```
 omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Bez id aktualizuje każdą zarządzaną przez git wtyczkę, jaką masz. Pokazuje ci diff przed zastosowaniem go, odmawia aktualizacji, jeśli masz lokalne zmiany, których nie może ominąć przez fast-forward, i wycofuje, jeśli nowa rewizja nie przechodzi walidacji.
+Bez identyfikatora aktualizuje każdą posiadaną wtyczkę zarządzaną przez git. Pokazuje różnicę przed jej zastosowaniem, odrzuca aktualizację, jeśli masz lokalne zmiany, których nie da się ominąć przez fast-forward, i wycofuje zmiany, jeśli nowa wersja nie przejdzie walidacji.
 
 ```
 omarchy plugin remove acme.weather
 ```
 
-Usuwanie najpierw wyłącza wtyczkę, a następnie usuwa ją, jeśli jest checkoutem git (repozytorium nadal jest upstream), lub odłącza ją, jeśli jest dowiązaniem symbolicznym. Ręcznie wykonany folder wtyczki bez repozytorium git zostaje zamiast tego przeniesiony do kopii zapasowej opatrzonej znacznikiem czasu wewnątrz katalogu wtyczek, zamiast być usuniętym od razu.
+Usuwanie najpierw wyłącza wtyczkę, a następnie usuwa ją, jeśli jest egzemplarzem roboczym git (repozytorium nadal istnieje w upstream), albo usuwa dowiązanie, jeśli jest symlinkiem. Ręcznie utworzony folder wtyczki bez repozytorium git zamiast outright usunięcia jest przenoszony do kopii zapasowej z sygnaturą czasową wewnątrz katalogu wtyczek.
 
-## Klonowanie wbudowanej, aby ją zmodyfikować
+## Klonowanie wbudowanej wtyczki, aby ją zmodyfikować
 
-To moja ulubiona część. Jeśli chcesz zmienić sposób działania wbudowanego widżetu, nie edytuj plików w `$OMARCHY_PATH` — należą do pakietu, a następna aktualizacja je nadpisze. Zamiast tego sklonuj ją:
+To moja ulubiona część. Jeśli chcesz zmienić zachowanie wbudowanego widżetu, nie edytuj plików w `$OMARCHY_PATH` — należą one do pakietu, a następna aktualizacja je nadpisze. Zamiast tego go sklonuj:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-To kopiuje całą wtyczkę do `~/.config/omarchy/plugins/dhh.clock` (twoja nazwa użytkownika, nie moja), zmienia jej nazwę na „My Clock”, włącza ją i przełącza powłokę z wbudowanej na twoją kopię — zachowując pozycję i ustawienia istniejącego widżetu paska. Dodaj `--edit`, aby otworzyć nowy katalog w swoim `$EDITOR` od razu, co robi dla ciebie menu _Ustawienia > Plugins > Clone Plugin_.
+To kopiuje całą wtyczkę do `~/.config/omarchy/plugins/dhh.clock` (Twoja nazwa użytkownika, nie moja), zmienia jej nazwę na "My Clock", włącza ją i przełącza powłokę z wersji wbudowanej na Twoją kopię — zachowując pozycję i ustawienia istniejącego widżetu paska. Dodaj `--edit`, aby od razu otworzyć nowy katalog w swoim `$EDITOR`, co menu _Setup > Plugins > Clone Plugin_ robi za Ciebie.
 
-Prefiks z nazwą użytkownika sprawia, że id twojego klonu pozostaje twoje, więc udostępnianie go nie koliduje z niczyim innym. Wywołania wykonywane na oryginalne id wbudowanej są kierowane do twojego klonu, więc nic, co odnosiło się do `omarchy.clock`, nie wymaga aktualizacji. A jeśli narobisz w niej bałaganu, `omarchy plugin remove dhh.clock` przywraca wbudowaną.
+Prefiks z nazwą użytkownika sprawia, że identyfikator klonu pozostaje Twój, więc udostępnienie go nie będzie kolidować z cudzym. Wywołania kierowane do oryginalnego identyfikatora wbudowanego są przekierowywane do Twojego klonu, więc niczego, co odwoływało się do `omarchy.clock`, nie trzeba aktualizować. A jeśli narobisz bałaganu, `omarchy plugin remove dhh.clock` przywróci wersję wbudowaną.
 
-Zapisywanie pliku w dowolnym miejscu w `~/.config/omarchy/plugins/` automatycznie ponownie ładuje kod wtyczki, więc możesz zostawić edytor otwarty i obserwować, jak twoje zmiany lądują.
+Zapisanie pliku w dowolnym miejscu w `~/.config/omarchy/plugins/` automatycznie przeładowuje kod wtyczki, więc możesz zostawić edytor otwarty i obserwować, jak zmiany zaczynają obowiązywać.
 
-## Pisanie własnych
+## Tworzenie własnej wtyczki
 
-Wtyczka to katalog z `manifest.json` i pewnym QML. Manifest deklaruje `schemaVersion: 1`, `id`, `name`, `version`, jeden lub więcej `kinds` oraz obiekt `entryPoints` wskazujący na plik QML dla każdego rodzaju:
+Wtyczka to katalog z plikiem `manifest.json` i pewną ilością kodu QML. Manifest deklaruje `schemaVersion: 1`, `id`, `name`, `version`, jeden lub więcej `kinds` oraz obiekt `entryPoints` wskazujący plik QML dla każdego rodzaju:
 
 | Kind | What it is |
 |------|------------|
-| `bar-widget` | Komponent, który aktywny pasek może wrzucić do sekcji |
-| `panel` | Trwałe lub przywołane pływające okno |
+| `bar-widget` | Komponent, który aktywny pasek może umieścić w sekcji |
+| `panel` | Trwałe lub przywoływane okno pływające |
 | `overlay` | Nakładka pełnoekranowa |
-| `menu` | Przywołana powierzchnia menu |
-| `service` | Bezgłowy singleton bez interfejsu użytkownika |
-| `bar` | Pełny pasek, który zastępuje wbudowany |
+| `menu` | Przywoływana powierzchnia menu |
+| `service` | Singleton bez interfejsu, bez UI |
+| `bar` | Pełny pasek zastępujący wbudowany |
 
-Wtyczka może zadeklarować kilka rodzajów naraz — wtyczka mediów jest zarówno `service`, jak i `bar-widget`. Widżety paska otrzymują dodatkowy blok `barWidget` z nazwą wyświetlaną, kategorią, opcjonalnym `defaultSection` i `allowMultiple`, które mówi, czy ma sens mieć więcej niż jedną na pasku. Większość widżetów ustawia je na `false`; odstępniki i wskaźniki ustawiają je na `true`.
+Wtyczka może deklarować kilka rodzajów jednocześnie — wtyczka multimedialna jest zarówno `service`, jak i `bar-widget`. Widżety paska otrzymują dodatkowy blok `barWidget` z nazwą wyświetlaną, kategorią, opcjonalnym `defaultSection` oraz `allowMultiple`, które określa, czy umieszczenie więcej niż jednego egzemplarza na pasku ma sens. Większość widżetów ustawia je na `false`; elementy dystansowe i wskaźniki ustawiają je na `true`.
 
 Zanim cokolwiek opublikujesz, sprawdź to:
 
@@ -93,12 +93,12 @@ Zanim cokolwiek opublikujesz, sprawdź to:
 omarchy plugin validate ./my-plugin
 ```
 
-To uruchamia te same kontrole, które powłoka przeprowadza podczas ładowania: wersję schematu, wymagane pola, id, które nie jest zastrzeżone, punkty wejścia, które są bezpiecznymi ścieżkami względnymi i rzeczywiście istnieją, punkt wejścia dla każdego zgłoszonego rodzaju i brak dowiązań symbolicznych w dowolnym miejscu wewnątrz folderu.
+To uruchamia te same kontrole, które powłoka wykonuje podczas ładowania: wersję schematu, wymagane pola, identyfikator, który nie jest zarezerwowany, punkty wejścia będące bezpiecznymi ścieżkami względnymi i rzeczywiście istniejące, punkt wejścia dla każdego zadeklarowanego rodzaju oraz brak symlinków wewnątrz folderu.
 
-W kwestii rozwoju wtyczek zobacz [dokumentację powłoki](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) i [katalog wtyczek własnych](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+Informacje na temat tworzenia wtyczek znajdziesz w [dokumentacji powłoki](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) oraz [katalogu oficjalnych wtyczek](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
-## Dzielenie się swoimi ze światem
+## Udostępnianie swojej wtyczki światu
 
-Gdy stworzysz coś, co ci się podoba, umieść to w publicznym repozytorium git. To cały mechanizm dystrybucji — każdy może wtedy uruchomić `omarchy plugin add` na twój URL i mieć to działające w kilka sekund.
+Gdy stworzysz coś, co Ci się podoba, umieść to w publicznym repozytorium git. To cały mechanizm dystrybucji — każdy może wtedy uruchomić `omarchy plugin add` dla Twojego adresu URL i mieć to działające w kilka sekund.
 
-Aby pomóc ludziom rzeczywiście to znaleźć, umieść to na [plugins.omarchy.org](https://plugins.omarchy.org). To marketplace dla wtyczek powłoki Omarchy i pierwsze miejsce, do którego należy zajrzeć, gdy zastanawiasz się, czy ktoś nie zbudował już widżetu, który zamierzasz napisać. Przejrzyj go przed rozpoczęciem!
+Aby pomóc ludziom rzeczywiście to znaleźć, umieść to na [plugins.omarchy.org](https://plugins.omarchy.org). To marketplace wtyczek powłoki Omarchy i pierwsze miejsce, w którym warto sprawdzić, czy ktoś nie zbudował już widżetu, który zamierzasz napisać. Przejrzyj je, zanim zaczniesz!
