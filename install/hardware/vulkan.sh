@@ -1,5 +1,6 @@
 # Install Vulkan drivers matching detected GPU hardware
-# (NVIDIA Vulkan is handled by nvidia.sh via nvidia-utils)
+# (NVIDIA Vulkan is normally handled by nvidia.sh via its driver packages;
+# pre-Maxwell GPUs without another Vulkan provider get Nouveau here)
 
 # Mesa vulkan-intel (hasvk/anv) starts at Gen7 (Ivy Bridge). The pre-Gen7 Intel
 # GPU IDs below (Gen1-Gen6, Gen2-Gen4.5 companion 0380 display functions, and
@@ -53,6 +54,14 @@ fi
 # Adreno GPUs are platform devices, so lspci never sees them.
 if omarchy-hw-aarch64-qualcomm; then
   PACKAGES+=(vulkan-freedreno)
+fi
+
+# nvidia.sh covers Turing and newer (nvidia-utils) and Maxwell through Volta
+# (580xx-utils). Without another provider, pacman can pick nvidia-580xx-utils
+# below the 0x1340 driver floor, blacklisting Nouveau and leaving simpledrm.
+if (( ${#PACKAGES[@]} == 0 )) && omarchy-hw-nvidia &&
+  ! omarchy-hw-nvidia-gsp && ! omarchy-hw-nvidia-without-gsp; then
+  PACKAGES+=(vulkan-nouveau)
 fi
 
 if (( ${#PACKAGES[@]} > 0 )); then
