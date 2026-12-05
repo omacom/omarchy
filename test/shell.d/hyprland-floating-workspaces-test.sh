@@ -870,3 +870,340 @@ assertEqual(proc.runs[proc.runs.length - 1], '2', 'the pending read follows the 
 finish('dwindle\n')
 assertEqual(widget.activeMode, 'dwindle', 'the newly focused workspace shows its own layout')
 JS
+
+# --- Window snapping ----------------------------------------------------------
+
+# A 2560x1440 monitor with a 30 px bar, Omarchy's gaps (10 out, 5 in), and the
+# titlebars plugin's 30 px titlebar and 2 px border around every window.
+snap_setup='
+display = { name = "DP-1", x = 0, y = 0, width = 2560, height = 1440, scale = 1, transform = 0,
+  reserved = { left = 0, top = 30, right = 0, bottom = 0 }, active_workspace = { id = 1 } }
+displays = { display }
+local settings = { ["general.gaps_out"] = { left = 10, top = 10, right = 10, bottom = 10 }, ["general.gaps_in"] = { left = 5 } }
+local base_config = hl.get_config
+hl.get_config = function(key) if settings[key] ~= nil then return settings[key] end return base_config(key) end
+dispatched, minimum = {}, nil
+local base_dispatch = hl.dispatch
+hl.dispatch = function(action)
+  table.insert(dispatched, action)
+  if action.kind == "event" then return end
+  if action.workspace then action.window.workspace = action.workspace return end
+  base_dispatch(action)
+end
+hl.dsp.event = function(name) return { kind = "event", name = name } end
+hl.get_monitors = function() return displays end
+hl.get_monitor = function(name)
+  for _, candidate in ipairs(displays) do if candidate.name == name then return candidate end end
+end
+hl.get_monitor_at = function(x, y)
+  for _, candidate in ipairs(displays) do
+    if x >= candidate.x and x < candidate.x + candidate.width and y >= candidate.y and y < candidate.y + candidate.height then return candidate end
+  end
+end
+hl.plugin.hyprbars = {
+  add_button = function() end,
+  extents = function() return { left = 2, top = 32, right = 2, bottom = 2 } end,
+  limits = function() return minimum and { min = minimum } or {} end,
+}
+function snap_window(address, workspace)
+  local created = window(address, workspace, { floating = true, at = { x = 500, y = 300 }, size = { x = 1100, y = 760 } })
+  created.monitor, created.mapped = display, true
+  return created
+end
+function find(kind, geometry)
+  for _, action in ipairs(dispatched) do
+    if action.kind == kind and (not geometry or action.geometry == geometry) then return action end
+  end
+end
+function previews()
+  local found = {}
+  for _, action in ipairs(dispatched) do if action.kind == "event" then table.insert(found, action.name) end end
+  return found
+end
+function emit(event, ...)
+  for _, callback in ipairs(state().subscriptions[event]) do callback(...) end
+end
+-- A whole drag: picked up at 1280,700 and let go at x,y.
+function drag_to(target, x, y)
+  emit("hyprbars.drag_start", target, 1280, 700, false, target.at.x, target.at.y)
+  emit("hyprbars.drag_move", target, x, y, false)
+  emit("hyprbars.drag_end", target, x, y, false)
+end
+function has_restore_tag(target)
+  for _, tag in ipairs(target.tags) do if tag:match("^snap%-restore:") then return tag end end
+end
+require("default.hypr.workspace-layouts")
+'
+# Window Snapping turned on, the way its toggle does.
+snap_on="$snap_setup"'
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/window-snapping.lua")
+'
+
+rm -rf "$modes_dir"
+mkdir -p "$modes_dir"
+printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
+printf 'o.workspace_mode({ workspace = "2", mode = "dwindle" })\n' >"$modes_dir/2.lua"
+
+# Tiles that meet at the inner gap, where a drag snaps, and which monitor edges
+# are shared.
+if ! run_lua '
+local G = require("default.hypr.window-snapping-geometry")
+local area = { x = 0, y = 30, w = 2560, h = 1410 }
+local gaps = { outer = { left = 10, top = 10, right = 10, bottom = 10 }, inner = 5 }
+local left, right = G.tile_box(area, "left", gaps), G.tile_box(area, "right", gaps)
+assert(left.x == 10 and left.y == 40 and left.w == 1265 and left.h == 1390, "the left half sits inside the outer gaps")
+assert(right.x - (left.x + left.w) == 10, "two halves leave twice the inner gap between them")
+local odd = G.tile_box({ x = 0, y = 26, w = 1366, h = 742 }, "top-left", gaps)
+local next_to = G.tile_box({ x = 0, y = 26, w = 1366, h = 742 }, "top-right", gaps)
+assert(next_to.x - (odd.x + odd.w) == 10, "quarters of an odd width still meet at the inner gap")
+local whole = G.tile_box({ x = 0, y = 20.8, w = 1092.8, h = 593.6 }, "max", gaps)
+assert(whole.x == 0 and whole.y == 21 and whole.w == 1093 and whole.h == 593, "a maximized window fills the usable area, in whole pixels")
+
+-- 2560x1440 at scale 1.25 is 2048x1152, and stands 1152x2048 turned a quarter.
+local turned = { x = 100, y = 0, width = 2560, height = 1440, scale = 1.25, transform = 1, reserved = { left = 0, top = 30, right = 0, bottom = 0 } }
+local box, usable = G.box(turned), G.usable(turned)
+assert(box.x == 100 and box.w == 1152 and box.h == 2048, "a scaled, turned monitor is measured as it is laid out")
+assert(usable.y == 30 and usable.w == 1152 and usable.h == 2018, "the bar comes off the usable area")
+turned.transform = 2
+assert(G.box(turned).w == 2048, "a monitor turned upside down keeps its width")
+
+local bounds = { x = 12, y = 72, w = 2536, h = 1356 }
+local function same(a, b) return a and a.x == b.x and a.y == b.y and a.w == b.w and a.h == b.h end
+assert(same(G.fit({ x = 12, y = 72, w = 1261, h = 1356 }, "left", {}, bounds), { x = 12, y = 72, w = 1261, h = 1356 }), "a window that takes the tile keeps it")
+assert(same(G.fit({ x = 12, y = 72, w = 1261, h = 1356 }, "left", { min = { x = 1400 } }, bounds), { x = 12, y = 72, w = 1400, h = 1356 }), "a window too wide for the left half stays against the left edge")
+assert(same(G.fit({ x = 1287, y = 72, w = 1261, h = 1356 }, "right", { min = { x = 1400 } }, bounds), { x = 1148, y = 72, w = 1400, h = 1356 }), "a window too wide for the right half stays against the right edge")
+assert(same(G.fit({ x = 1287, y = 772, w = 1261, h = 656 }, "bottom-right", { min = { x = 1400, y = 700 } }, bounds), { x = 1148, y = 728, w = 1400, h = 700 }), "a window too large for a bottom quarter stays in that corner")
+assert(same(G.fit({ x = 12, y = 72, w = 1261, h = 1356 }, "left", { max = { x = 900, y = 800 } }, bounds), { x = 12, y = 72, w = 900, h = 800 }), "a window that cannot grow to the tile stays in its corner")
+assert(G.fit({ x = 12, y = 72, w = 1261, h = 1356 }, "left", { min = { x = 3000 } }, bounds) == nil, "a window wider than the screen was fitted")
+assert(G.zone({ x = 5, y = 700 }, area) == "left", "the side edge snaps to a half")
+assert(G.zone({ x = 5, y = 60 }, area) == "top-left", "the top of a side edge snaps to a quarter")
+assert(G.zone({ x = 2555, y = 1400 }, area) == "bottom-right", "the bottom of a side edge snaps to a quarter")
+assert(G.zone({ x = 1280, y = 32 }, area) == "max", "the top edge maximizes")
+assert(G.zone({ x = 1280, y = 700 }, area) == nil, "the middle does not snap")
+
+local pair = { main = { x = 0, y = 0, w = 2560, h = 1440 }, side = { x = 2560, y = 0, w = 1920, h = 1080 } }
+assert(G.shared_side("right", pair, "main", { x = 2559, y = 500 }), "an edge shared with another monitor is known")
+assert(not G.shared_side("left", pair, "main", { x = 0, y = 500 }), "an outer edge is not shared")
+-- A laptop (1280x720 logical) left of a 2560x1440 monitor shares only the top of the left edge of the larger one.
+local desk = { big = { x = 1280, y = 0, w = 2560, h = 1440 }, laptop = { x = 0, y = 0, w = 1280, h = 720 } }
+assert(G.shared_side("left", desk, "big", { x = 1285, y = 360 }), "the part of an edge across from a smaller monitor is shared")
+assert(not G.shared_side("left", desk, "big", { x = 1285, y = 1000 }), "the part of an edge below a smaller monitor is not shared")
+assert(G.shared_side("right", desk, "laptop", { x = 1279, y = 360 }), "the edge of a smaller monitor next to a larger one is shared")
+
+local back = G.parse_tag(G.tag(1100, 760, 1261, 1356))
+assert(back.w == 1100 and back.h == 760 and back.snapped_w == 1261 and back.snapped_h == 1356, "a restore tag reads back what it holds")
+assert(not G.parse_tag("transparent-window") and not G.parse_tag("snap-restore:1100x760"), "another tag is no restore tag")
+'; then
+  fail "the snapping geometry: tiles that meet at the inner gap, drag zones and monitor edges"
+fi
+pass "the snapping geometry: tiles that meet at the inner gap, drag zones and monitor edges"
+
+# Snapping follows no drag until its toggle turns it on, and none with a
+# titlebars plugin too old to report drags and what it adds around a window.
+if ! run_lua "$snap_setup"'
+require("default.hypr.window-snapping")
+assert(not state().subscriptions["hyprbars.drag_move"], "drags are followed with window snapping off")
+hl.plugin.hyprbars = { add_button = function() end }
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/window-snapping.lua")
+assert(not state().subscriptions["hyprbars.drag_move"], "drags are followed with a titlebars plugin that reports none")
+'; then
+  fail "snapping is off until its toggle turns it on, and with an older titlebars plugin"
+fi
+pass "snapping is off until its toggle turns it on, and with an older titlebars plugin"
+
+# A drag to an edge shows the tile and snaps there on release, keeping the size
+# to go back to; one let go elsewhere stays where it was dropped. A floating
+# window snaps on a tiled workspace too; a tiled one, which Hyprland floats
+# while it is dragged, never does.
+if ! run_lua "$snap_on"'
+local dragged = snap_window("0x1", 1)
+emit("hyprbars.drag_start", dragged, 1280, 700, false, dragged.at.x, dragged.at.y)
+emit("hyprbars.drag_move", dragged, 4, 700, false)
+emit("hyprbars.drag_move", dragged, 3, 702, false)
+local shown = previews()
+assert(#shown == 1 and shown[1] == "snap-preview DP-1 10 40 1265 1390", "the left half is announced once: " .. table.concat(shown, ", "))
+emit("hyprbars.drag_end", dragged, 3, 702, false)
+assert(previews()[2] == "snap-preview none", "the outline is cleared at the drop")
+assert(dragged.at.x == 12 and dragged.at.y == 72 and dragged.size.x == 1261 and dragged.size.y == 1356, "the window was not snapped to the left half, inside titlebar and border")
+assert(has_restore_tag(dragged) == "snap-restore:1100x760/1261x1356", "the size to go back to was not kept")
+for _, action in ipairs(dispatched) do assert(not action.workspace, "a window dropped on its own monitor changed workspace") end
+
+-- Snapped again, to a quarter: it keeps the size from before the first snap.
+drag_to(dragged, 4, 60)
+assert(dragged.size.y == 656 and has_restore_tag(dragged) == "snap-restore:1100x760/1261x656", "a second snap lost the first size")
+-- Resized by hand since: that size is the one to go back to.
+dragged.size = { x = 900, y = 500 }
+drag_to(dragged, 4, 700)
+assert(has_restore_tag(dragged) == "snap-restore:900x500/1261x1356", "a window resized by hand went back to an older size")
+
+dispatched = {}
+drag_to(dragged, 1200, 700)
+assert(#dispatched == 0, "a window let go in the middle was snapped")
+
+local popped = snap_window("0x2", 2)
+drag_to(popped, 2555, 700)
+assert(popped.at.x == 1287 and popped.size.x == 1261, "a window floating on a tiled workspace did not snap")
+
+dispatched = {}
+local tiled = snap_window("0x3", 2)
+emit("hyprbars.drag_start", tiled, 1280, 700, true, tiled.at.x, tiled.at.y)
+emit("hyprbars.drag_move", tiled, 4, 700, true)
+emit("hyprbars.drag_end", tiled, 4, 700, true)
+assert(#dispatched == 0, "a tiled window was outlined or snapped")
+'; then
+  fail "a drag to an edge snaps a floating window there, and one let go elsewhere stays"
+fi
+pass "a drag to an edge snaps a floating window there, and one let go elsewhere stays"
+
+# A drag to the top edge maximizes the window where its drag began, so it
+# comes back there rather than against the top edge.
+if ! run_lua "$snap_on"'
+local dragged = snap_window("0x1", 1)
+dragged.at = { x = 504, y = 302 } -- Hyprland has moved it by the first motion already
+emit("hyprbars.drag_start", dragged, 1000, 320, false, 500, 300)
+dragged.at = { x = 900, y = 40 } -- and moves it along with the pointer
+emit("hyprbars.drag_move", dragged, 1400, 32, false)
+assert(previews()[1] == "snap-preview DP-1 0 30 2560 1410", "the whole usable area is not outlined: " .. tostring(previews()[1]))
+emit("hyprbars.drag_end", dragged, 1400, 32, false)
+local maximize = find("fullscreen")
+assert(maximize and maximize.mode == "maximized" and maximize.action == "set", "the top edge did not maximize")
+assert(dragged.at.x == 500 and dragged.at.y == 300, "the window was not put back where its drag began: " .. dragged.at.x .. "," .. dragged.at.y)
+'; then
+  fail "the top edge maximizes, keeping where the drag began"
+fi
+pass "the top edge maximizes, keeping where the drag began"
+
+# A drag that enters an edge where nothing is beside it, then slides along it to
+# where another monitor is, still pauses there: a laptop (1280x720) to the left
+# shares only the top of this monitor's left edge.
+if ! run_lua "$snap_on"'
+table.insert(displays, { name = "eDP-1", x = -1280, y = 0, width = 1280, height = 720, scale = 1, transform = 0,
+  reserved = { left = 0, top = 30, right = 0, bottom = 0 }, active_workspace = { id = 3 } })
+local queued = {}
+hl.timer = function(callback) table.insert(queued, callback) end
+local dragged = snap_window("0x1", 1)
+
+emit("hyprbars.drag_start", dragged, 1280, 1000, false, dragged.at.x, dragged.at.y)
+emit("hyprbars.drag_move", dragged, 4, 1000, false)
+assert(previews()[1] == "snap-preview DP-1 10 40 1265 1390", "below the laptop the edge snaps at once")
+emit("hyprbars.drag_move", dragged, 4, 500, false)
+local shown = previews()
+assert(#queued == 1 and shown[#shown] == "snap-preview none", "beside the laptop the outline waits for the pause: " .. table.concat(shown, ", "))
+queued[1]()
+shown = previews()
+assert(shown[#shown] == "snap-preview DP-1 10 40 1265 1390", "rested beside the laptop, the edge did not snap")
+
+-- Let go before the pause is over, the window stays where it was dropped.
+emit("hyprbars.drag_move", dragged, 4, 1000, false)
+emit("hyprbars.drag_move", dragged, 4, 500, false)
+dispatched = {}
+emit("hyprbars.drag_end", dragged, 4, 500, false)
+queued[2]()
+assert(#dispatched == 0, "let go beside the laptop before the pause, the window snapped or was outlined anyway")
+'; then
+  fail "sliding along an edge into the part another monitor shares still pauses"
+fi
+pass "sliding along an edge into the part another monitor shares still pauses"
+
+# Dropped on another monitor's edge, a window joins the workspace shown there,
+# a special one when that is in front, and takes that monitor's tile.
+if ! run_lua "$snap_on"'
+local side = { name = "HDMI-A-1", x = 2560, y = 0, width = 1920, height = 1080, scale = 1, transform = 0,
+  reserved = { left = 0, top = 30, right = 0, bottom = 0 }, active_workspace = { id = 11 } }
+table.insert(displays, side)
+local dragged = snap_window("0x1", 1)
+drag_to(dragged, 4475, 500)
+assert(dragged.workspace == side.active_workspace, "the window stayed on the workspace it came from")
+assert(dragged.at.x == 3527 and dragged.at.y == 72 and dragged.size.x == 941 and dragged.size.y == 996, "the window did not take the right half of the other monitor")
+
+side.active_special_workspace = { id = -98, name = "special:scratchpad" }
+local second = snap_window("0x2", 1)
+drag_to(second, 4475, 500)
+assert(second.workspace == side.active_special_workspace, "the window went under the special workspace shown there")
+'; then
+  fail "a drop on another monitor joins the workspace shown there"
+fi
+pass "a drop on another monitor joins the workspace shown there"
+
+# A window wider than a half still snaps: against that side, at the smallest
+# width its app takes, reaching past the middle, with the outline showing that.
+# One wider than the screen is left alone. So are a fullscreen or pinned
+# window, a drop that Hyprland tiled, and a window that closed while it was
+# dragged or just as it was dropped.
+if ! run_lua "$snap_on"'
+local wide = snap_window("0x1", 1)
+minimum = { x = 1400, y = 300 }
+drag_to(wide, 4, 700)
+assert(wide.at.x == 12 and wide.at.y == 72 and wide.size.x == 1400 and wide.size.y == 1356, "a window wider than half the screen did not go against the left edge at its own width")
+local shown = previews()
+assert(shown[1] == "snap-preview DP-1 10 40 1404 1390", "the outline did not show where the wide window lands: " .. tostring(shown[1]))
+assert(has_restore_tag(wide) == "snap-restore:1100x760/1400x1356", "the wide window lost the size to go back to")
+drag_to(wide, 2556, 700)
+assert(wide.at.x == 1148 and wide.size.x == 1400, "a window wider than half the screen did not go against the right edge")
+dispatched = {}
+local huge = snap_window("0x2", 1)
+minimum = { x = 3000, y = 300 }
+drag_to(huge, 4, 700)
+assert(not find("move") and not find("resize") and #previews() == 0, "a window wider than the screen was outlined or moved")
+minimum = nil
+dispatched = {}
+
+-- Fullscreen over a maximized size is 3 to Hyprland.
+local full, pinned = snap_window("0x5", 1), snap_window("0x6", 1)
+full.fullscreen, pinned.pinned = 3, true
+drag_to(full, 4, 700)
+drag_to(pinned, 4, 700)
+assert(#dispatched == 0, "a fullscreen or pinned window was outlined or moved")
+
+local landed = snap_window("0x2", 1)
+emit("hyprbars.drag_start", landed, 1280, 700, false, landed.at.x, landed.at.y)
+emit("hyprbars.drag_move", landed, 4, 700, false)
+landed.floating = false
+emit("hyprbars.drag_end", landed, 4, 700, false)
+assert(not find("place"), "a window Hyprland tiled where it was dropped was snapped")
+
+dispatched = {}
+local closing = snap_window("0x3", 1)
+emit("hyprbars.drag_start", closing, 1280, 700, false, closing.at.x, closing.at.y)
+emit("hyprbars.drag_move", closing, 4, 700, false)
+emit("hyprbars.drag_end", nil, 4, 700, false)
+local shown = previews()
+assert(shown[#shown] == "snap-preview none" and not find("place"), "a window closed in the middle of its drag left its outline, or was snapped")
+
+-- Hyprland finishes the drop before the window is placed.
+local queued = {}
+hl.timer = function(callback) table.insert(queued, callback) end
+local gone = snap_window("0x4", 1)
+dispatched = {}
+drag_to(gone, 4, 700)
+assert(#queued == 1 and not find("place"), "the window was placed in the middle of the drop")
+gone.mapped = false
+queued[1]()
+assert(not find("place"), "a window closed as it was dropped was snapped")
+'; then
+  fail "a window too wide for a half snaps against its side; one that can't fit, must not snap, or is gone is left alone"
+fi
+pass "a window too wide for a half snaps against its side; one that can't fit, must not snap, or is gone is left alone"
+
+# A config reload forgets the drag in progress: its next motion picks it up.
+if ! run_lua "$snap_on"'
+local dragged = snap_window("0x1", 1)
+emit("hyprbars.drag_move", dragged, 4, 700, false)
+emit("hyprbars.drag_end", dragged, 4, 700, false)
+assert(dragged.at.x == 12 and dragged.size.x == 1261, "a drag under way at a reload no longer snapped")
+'; then
+  fail "a drag goes on through a config reload"
+fi
+pass "a drag goes on through a config reload"
+
+# The outline reads only an exact, bounded snap-preview message: any client on
+# Hyprland's socket can send a custom event.
+ROOT="$ROOT" run_node_test <<'JS'
+const preview = requireFromRoot('shell/plugins/snap-preview/SnapPreviewModel.js')
+
+assertDeepEqual(preview.parse('snap-preview DP-1 10 40 1265 1390'), { monitor: 'DP-1', x: 10, y: 40, w: 1265, h: 1390 }, 'the outline reads a drop target')
+assertEqual(preview.parse('snap-preview none'), null, 'none clears the outline')
+assertEqual(preview.parse('something else'), undefined, 'another custom event leaves the outline alone')
+for (const bad of ['snap-preview DP-1 1 2 3', 'snap-preview DP-1 1 2 0 5', 'snap-preview DP-1 1 2 9999999 5', 'snap-preview <b>x</b> 1 2 3 4', 'snap-preview DP-1 1.5 2 3 4'])
+  assertEqual(preview.parse(bad), null, `a malformed message clears the outline: ${bad}`)
+JS
