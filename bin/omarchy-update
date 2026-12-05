@@ -20,6 +20,9 @@ notify_authorization_lost() {
     >/dev/null 2>&1 || true
 }
 
+failed_units_before=""
+snapshot_taken=0
+
 # Ask for the password once, then keep sudo's timestamp fresh so long package
 # downloads, migrations, hooks, and mise never outlast it and prompt again.
 # Authorize by running a command rather than sudo -v: under the default
@@ -93,6 +96,7 @@ cleanup_update() {
   if (( update_stay_awake_stopped == 0 )); then
     omarchy-update-stay-awake stop || status=1
   fi
+  [[ -z $failed_units_before ]] || rm -rf "$failed_units_before"
   exit "$status"
 }
 
@@ -123,6 +127,33 @@ trap 'exit 143' TERM
 # Where this update's own output starts, past anything a channel switch logged first.
 update_log_start=$(stat -c %s /tmp/omarchy-update.log 2>/dev/null || echo 0)
 
+# The units that had already failed, so the health report at the end can tell
+# them from units this update broke. A list that could not be read is left
+# out, and the report then treats every failed unit in that scope as unknown.
+# Each read gets the same limit as the report's probes.
+baseline_timeout=${OMARCHY_UPDATE_HEALTH_TIMEOUT:-5}
+if [[ ! $baseline_timeout =~ ^([0-9]+\.?[0-9]*|\.[0-9]+)$ || ! $baseline_timeout =~ [1-9] ]]; then
+  baseline_timeout=5
+fi
+
+record_failed_units() {
+  local list="$failed_units_before/$1" units
+  shift
+
+  units=$(timeout --kill-after=1 "$baseline_timeout" systemctl "$@" --failed --plain --no-legend 2>/dev/null) || return 0
+  awk 'NF { print $1 }' <<<"$units" >"$list" || rm -f "$list"
+}
+
+# The package database's problems, likewise. pacman -Dk prints them as errors
+# and exits non-zero (1 to 3, one for each kind of problem) when it finds any;
+# a list it could not finish is left out.
+record_package_problems() {
+  local list="$failed_units_before/packages" status=0
+
+  timeout --kill-after=1 "$baseline_timeout" pacman -Dkq >"$list" 2>&1 || status=$?
+  (( status <= 3 )) || rm -f "$list"
+}
+
 omarchy-update-requires-free-space
 
 # -y skips the start confirmation and, unless the caller set
@@ -134,6 +165,16 @@ omarchy-update-requires-free-space
 if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   authorize_update
 
+  # Taken once the update is confirmed, so a unit that fails while the prompt
+  # is open is not blamed on the update.
+  if failed_units_before=$(mktemp -d /tmp/omarchy-update-failed-units.XXXXXX 2>/dev/null); then
+    record_failed_units system
+    record_failed_units user --user
+    record_package_problems
+  else
+    failed_units_before=""
+  fi
+
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
   # after it frees nothing until that snapshot ages out.
   omarchy-update-pkg-prune
@@ -141,8 +182,13 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # 127 means Snapper is deliberately absent. Any other failure already said
   # what went wrong, and a missing snapshot is not worth blocking an update
   # over, but it must not pass for one either.
-  omarchy-snapshot create || (($? == 127)) ||
+  # With no boot loader Omarchy manages, no boot menu lists the snapshot and
+  # restore has nothing to boot it with, so there is none to point back to.
+  if omarchy-snapshot create; then
+    [[ $(omarchy-boot-backend 2>/dev/null) == "none" ]] || snapshot_taken=1
+  elif (( $? != 127 )); then
     echo -e "\e[33m$(omarchy-i18n update.noSnapshot)\e[0m" >&2
+  fi
 
   omarchy-update-stay-awake start
 
@@ -220,6 +266,21 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Awake marker.
   omarchy-update-stay-awake stop
   update_stay_awake_stopped=1
+
+  # Report whether the desktop and services answer before the reboot offer.
+  # The report is information only, so nothing it finds may end the update.
+  # It is told which units had failed and which package database problems were
+  # there before the update, and whether there is a snapshot to return to, so
+  # its advice fits this update. A snapshot only counts when boot verification
+  # did not fail: when it fails the update says not to reboot, and the report
+  # must not say to reboot into the snapshot.
+  # Ctrl-C during the report stops the report (it traps INT itself), not the
+  # update: the reboot offer and the hints below still follow. A handled
+  # signal, unlike an ignored one, lets the report set its own trap.
+  trap ':' INT
+  OMARCHY_UPDATE_HEALTH_BASELINE="$failed_units_before" OMARCHY_UPDATE_HEALTH_SNAPSHOT="$(( snapshot_taken && boot_verified ))" \
+    omarchy-update-health || true
+  trap 'exit 130' INT
 
   if (( mise_updated == 0 )); then
     echo -e "\e[33m\n$(omarchy-i18n update.miseFailed "'omarchy update mise'")\e[0m" >&2
