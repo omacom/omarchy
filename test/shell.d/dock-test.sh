@@ -359,7 +359,7 @@ pass "dock settings and pins are restored through omarchy-refresh-dock"
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in
-  clients) printf '[{"address":"0xabc","workspace":{"id":3}}]\n' ;;
+  clients) printf '[{"address":"0xabc","workspace":{"id":3},"pinned":true}]\n' ;;
   activewindow) printf '{"address":"0xdef","workspace":{"id":5}}\n' ;;
   dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
 esac
@@ -368,6 +368,8 @@ chmod +x "$mock_bin/hyprctl"
 minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
 
 minimize 0xabc
+[[ $(head -1 "$TMPDIR/hyprctl.log") == 'hl.dsp.window.pin({ window = "address:0xabc" })' ]] ||
+  fail "minimize unpins the targeted window before moving it" "$(cat "$TMPDIR/hyprctl.log")"
 grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-3", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize remembers the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
@@ -376,6 +378,9 @@ grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false,
   fail "minimize focuses the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 : >"$TMPDIR/hyprctl.log"
 minimize
+if grep -qF 'hl.dsp.window.pin(' "$TMPDIR/hyprctl.log"; then
+  fail "minimize leaves an unpinned window unpinned" "$(cat "$TMPDIR/hyprctl.log")"
+fi
 grep -qF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-5", window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
   grep -qF 'address:0xdef' "$TMPDIR/hyprctl.log" && [[ $(tail -1 "$TMPDIR/hyprctl.log") == 'hl.dsp.focus({ workspace = "5" })' ]] ||
   fail "minimize takes the active window when given none" "$(cat "$TMPDIR/hyprctl.log")"
