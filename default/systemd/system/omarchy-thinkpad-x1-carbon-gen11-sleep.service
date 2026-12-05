@@ -10,8 +10,19 @@ ConditionSecurity=!uefi-secureboot
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Lockdown can also be enabled on the kernel command line.
+ExecCondition=/bin/sh -c 'if [ -e /sys/kernel/security/lockdown ]; then grep -Fq "[none]" /sys/kernel/security/lockdown; fi'
 ExecStart=/usr/bin/modprobe acpi_configfs
-ExecStart=/bin/sh -c 'table=/sys/kernel/config/acpi/table/omarchy-peg0-rtd3; [ -d "$$table" ] || { mkdir "$$table" && cat /usr/share/omarchy/default/acpi/thinkpad-x1-carbon-gen11-peg0-rtd3.aml >"$$table/aml"; }'
+# configfs loads the table on close and discards load errors, so read it back.
+ExecStart=/bin/sh -ec ' \
+  table=/sys/kernel/config/acpi/table/omarchy-peg0-rtd3; \
+  if [ ! -d "$$table" ]; then \
+    mkdir "$$table"; \
+  elif cat "$$table/aml" >/dev/null 2>&1; then \
+    exit 0; \
+  fi; \
+  cat /usr/share/omarchy/default/acpi/thinkpad-x1-carbon-gen11-peg0-rtd3.aml >"$$table/aml"; \
+  cat "$$table/aml" >/dev/null'
 
 [Install]
 WantedBy=multi-user.target

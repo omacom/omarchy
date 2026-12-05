@@ -11,7 +11,7 @@
  * omarchy-thinkpad-x1-carbon-gen11-sleep.service, this sets RD3C to 2, the
  * value the same firmware uses for storage RTD3: _S0W returns D3cold and
  * PXP._OFF/_ON drive the drive's PERST# and power-enable GPIOs. It only acts
- * when those GPIOs (SD2R/SD2P) are configured.
+ * when the firmware selected storage D3 only and both GPIOs are configured.
  *
  * Build: iasl -p thinkpad-x1-carbon-gen11-peg0-rtd3 thinkpad-x1-carbon-gen11-peg0-rtd3.asl
  */
@@ -21,9 +21,9 @@ DefinitionBlock ("", "SSDT", 2, "OMRCHY", "PEG0RTD3", 0x00000001)
     External (\SD2P, FieldUnitObj)
     External (\SD2R, FieldUnitObj)
 
-    If (CondRefOf (\_SB.PC00.PEG0.RD3C))
+    If (CondRefOf (\_SB.PC00.PEG0.RD3C) && CondRefOf (\SD2P) && CondRefOf (\SD2R))
     {
-        If (((\SD2P != Zero) && (\SD2R != Zero)))
+        If ((\_SB.PC00.PEG0.RD3C == One) && (\SD2P != Zero) && (\SD2R != Zero))
         {
             \_SB.PC00.PEG0.RD3C = 0x02
         }
