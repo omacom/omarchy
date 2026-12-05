@@ -27,7 +27,7 @@ list_mounted() {
     any_device=1
   fi
 
-  lsblk -J -o PATH,SIZE,FSTYPE,LABEL,MOUNTPOINTS,RM,HOTPLUG,TRAN "${scope[@]}" | jq -r --argjson any_device "$any_device" '
+  lsblk -J --tree -o PATH,SIZE,FSTYPE,LABEL,MOUNTPOINTS,RM,HOTPLUG,TRAN "${scope[@]}" | jq -r --argjson any_device "$any_device" '
     def is_sys:
       . == "/" or . == "[SWAP]" or . == "/boot" or startswith("/boot/") or
       . == "/home" or . == "/var" or startswith("/var/") or
