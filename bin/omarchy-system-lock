@@ -40,10 +40,20 @@ if pgrep -x "1password" >/dev/null && omarchy-cmd-present 1password; then
   fi
 fi
 
-# Avoid running screensaver when locked
-screensaver='[/]usr/lib/omarchy-screensaver/omarchy-screensaver'
-if pkill -f "$screensaver" 2>/dev/null; then
-  timeout 1s pidwait -f "$screensaver" 2>/dev/null || pkill -KILL -f "$screensaver" 2>/dev/null || true
+# Avoid running screensaver when locked. foot is started with the app id and
+# does not have the library path on its command line.
+screensavers=(
+  '[o]rg.omarchy.screensaver'
+  '[/]usr/lib/omarchy-screensaver/omarchy-screensaver'
+)
+stopped_screensaver=0
+for screensaver in "${screensavers[@]}"; do
+  if pkill -f "$screensaver" 2>/dev/null; then
+    stopped_screensaver=1
+    timeout 1s pidwait -f "$screensaver" 2>/dev/null || pkill -KILL -f "$screensaver" 2>/dev/null || true
+  fi
+done
+if (( stopped_screensaver )); then
   # It hid the cursor, and a killed or failed exit leaves it hidden.
   hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
 fi
