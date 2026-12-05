@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Bezpečný zavaděč",
-    "description": "Přejít na systemd-boot pro Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Restart do Tiny",
-    "description": "Samotný Hyprland s terminálem, pro málo paměti nebo jako cesta zpět do systému. Při uspání se obrazovka nezamyká. Platí do omarchy system reboot tiny off"
+    "description": "Samotný Hyprland, při nedostatku paměti nebo jako cesta zpět. Při uspání se nic nezamyká. Až do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Drošs sāknētājs",
-    "description": "Pārejiet uz systemd-boot, lai izmantotu Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Pārstartēt Tiny",
-    "description": "Hyprland viens pats ar termināli, mazai atmiņai vai kā ceļš atpakaļ. Miega režīmā nekas nebloķējas. Līdz omarchy system reboot tiny off"
+    "description": "Tikai Hyprland — mazai atmiņai vai kā ceļš atpakaļ. Miega režīmā nekas netiek bloķēts. Līdz omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Drošā sāknēšana"
   }
 }

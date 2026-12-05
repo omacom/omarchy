@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "安全引导加载程序",
-    "description": "切换到 systemd-boot 以支持 Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "重启到 Tiny",
-    "description": "仅 Hyprland 和终端，内存占用低，也可作恢复入口。休眠不锁屏。直至 omarchy system reboot tiny off"
+    "description": "仅 Hyprland，内存占用低，也可作为恢复入口。睡眠时不上锁。直到运行 omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "安全启动"
   }
 }

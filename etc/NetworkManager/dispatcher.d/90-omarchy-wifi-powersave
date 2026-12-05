@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# Re-apply battery-only Wi-Fi power save after NetworkManager activates a
+# wireless connection (omarchy-wifi-powersave.conf starts every link off).
+iface=${1:-}
+action=${2:-}
+
+[[ $action == "up" && -n $iface && -d /sys/class/net/$iface/wireless ]] || exit 0
+[[ -x /usr/bin/omarchy-network-wifi-powersave ]] || exit 0
+
+exec /usr/bin/omarchy-network-wifi-powersave auto "$iface"

@@ -1,4 +1,38 @@
 {
+  "strictness": 2,
+  "commentTypes": [
+    "logic",
+    "syntax"
+  ],
+  "effort": "auto",
+  "autoReview": [
+    "open",
+    "push",
+    "rebase"
+  ],
+  "statusCheck": true,
+  "fixWithAI": true,
+  "ignorePatterns": "**/node_modules/**\n**/*.png\n**/*.jpg\n**/*.webp\n**/*.ttf\n**/*.otf\n**/*.woff2",
+  "summarySection": {
+    "included": true,
+    "collapsible": false,
+    "defaultOpen": true
+  },
+  "issuesTableSection": {
+    "included": true,
+    "collapsible": false,
+    "defaultOpen": true
+  },
+  "confidenceScoreSection": {
+    "included": true,
+    "collapsible": false,
+    "defaultOpen": true
+  },
+  "sequenceDiagramSection": {
+    "included": true,
+    "collapsible": true,
+    "defaultOpen": false
+  },
   "context": {
     "repos": [
       "omacom/omarchy-iso",
@@ -6,6 +40,7 @@
       "omacom/omarchy-mac-pkgs"
     ]
   },
+  "instructions": "This repository is the Omarchy Linux desktop distribution: boot and Secure Boot tooling (bin/omarchy-boot*, bin/omarchy-snapshot*, etc/initcpio/**, default/splash/**), updates and migrations (migrations/**, bin/omarchy-update*, bin/omarchy-migrate*), privilege boundaries (bin/omarchy-lifecycle-dispatch, bin/omarchy-sudo-*, etc/sudoers.d/**), Hyprland config (default/hypr/**), and the Quickshell desktop shell (shell/**). Focus on real logic, boot, security, migration, compositor, and idle-power defects. For every finding, name the exact file and line and the concrete machine state or input that triggers it. Verify cross-repo assumptions against omacom/omarchy-iso, omacom/omarchy-pkgs, and omacom/omarchy-mac-pkgs before posting. Follow AGENTS.md: do not ask for new tests on small declarative edits or frozen migrations, do not invent speculative edge cases that existing guards reject, and do not repeat checks already enforced by CI (such as omarchy commands --check, i18n-check, or formatting) unless the PR modifies that check.",
   "rules": [
     {
       "id": "verify-cross-repo-claims",
@@ -23,7 +58,7 @@
     },
     {
       "id": "migrations-always-finish",
-      "rule": "A migration that exits non-zero stays pending and holds back every later migration for that user; 75 does not skip it. Migrations are frozen once shipped, while packages keep changing, and a machine may run one months late after skipping releases. Follow every non-zero path in a changed migration and in the commands and install scripts it calls, including failures under set -euo pipefail, and name the ordinary update or login that later makes it pass. Report a path that a healthy machine can stay on for good. (1) A wait must accept every later release: wait for a file, package or config line to be present or absent, or for a minimum version of one package with vercmp. Report an exact version, and any comparison of two packages' versions, even when one PKGBUILD builds both today: a pkgrel suffix, epoch or separate rebuild of one of them breaks it. The dependency the package declares is what to read. (2) Where the state can never arrive, exit 0 before any wait: another architecture, kernel or boot loader; a package the user removed or their channel does not carry; a file or setting the user deleted or overrides; a feature turned off. (3) Installs must survive a conflicting package the user chose, such as an AUR build, because pacman --noconfirm refuses conflicts. Before reporting, read the code called and the PKGBUILD in omacom/omarchy-pkgs, and give the line, the healthy machine state and why no later update clears it. Do not report a wait that the next update or login clears, a file this repository ships today being dropped one day, packages held with IgnorePkg, network failures, damaged systems, or packages that lag a development checkout.",
+      "rule": "A migration that exits non-zero stays pending and holds back every later migration for that user; 75 does not skip it. Migrations are frozen once shipped, while packages keep changing, and a machine may run one months late after skipping releases. Follow every non-zero path in a changed migration and in the commands and install scripts it calls, including failures under set -euo pipefail, and name the ordinary update or login that later makes it pass. Report a path that a healthy machine can stay on for good. (1) A wait must accept every later release: wait for a file, package or config line to be present or absent, or for a minimum version of one package with vercmp. Report an exact version, and any comparison of two packages' versions, even when one PKGBUILD builds both today: a pkgrel suffix, epoch or separate rebuild of one of them breaks it. The dependency the package declares is what to read. (2) Where the state can never arrive, exit 0 before any wait: another architecture, kernel or boot loader; a package the user removed or their channel does not carry; a file or setting the user deleted or overrides; a feature turned off. (3) Installs must survive a conflicting package the user chose, such as an AUR build, because pacman --noconfirm refuses conflicts. Before reporting, read the code called and the PKGBUILD in omacom/omarchy-pkgs, and give the line, the healthy machine state and why no later update clears it. Do not report a wait that the next update or login clears, a file this repository ships today being dropped one day, packages held with IgnorePkg, network failures, damaged systems, or packages that lag a development checkout. Migrations must also never run sudo -v or require interactive prompts.",
       "scope": [
         "migrations/**",
         "bin/**",
@@ -42,6 +77,85 @@
         "default/themed/gum_env.lua.tpl"
       ],
       "severity": "high"
+    },
+    {
+      "id": "boot-and-secure-boot-safety",
+      "rule": "Protect bootability across Limine, systemd-boot, Secure Boot, and snapshots. Modify boot binaries, pacman hooks, and ESP state crash-safely: stage to a non-discoverable path, check space and integrity, rename atomically on the same filesystem, and remove fallback or trial guards only after the replacement succeeds. Change kernel command-line parameters and initramfs through omarchy-boot-cmdline and omarchy-boot-rebuild rather than loader-specific tools so Limine and systemd-boot stay in sync. Keep the omarchy-splash initramfs free of Mesa or NVIDIA userspace and safe on software rendering, held-key, and timeout paths. Preserve rollback compatibility with older snapshots.",
+      "scope": [
+        "bin/omarchy-boot*",
+        "bin/omarchy-snapshot*",
+        "bin/omarchy-update-boot*",
+        "etc/initcpio/**",
+        "etc/mkinitcpio.conf.d/**",
+        "default/libalpm/**",
+        "default/splash/**",
+        "install/hardware/**"
+      ],
+      "severity": "high"
+    },
+    {
+      "id": "privilege-and-lifecycle-trust",
+      "rule": "Enforce docs/lifecycle-dispatch.md and docs/passwordless-sudo.md. Root entrypoints keep #!/bin/bash -p (preserving -p regression checks), fixed PATH, empty or allowlisted environment, and root-owned non-symlink path validation. Never widen etc/sudoers.d/ grants or execute untrusted user-writable files or paths as root. Keep setup-user, post-install, and pre-remove refusing root where registered, and follow the sudo vs pkexec boundary by terminal availability.",
+      "scope": [
+        "bin/omarchy-lifecycle-dispatch",
+        "bin/omarchy-sudo-*",
+        "bin/omarchy-security-functions",
+        "bin/omarchy-provision-*",
+        "bin/omarchy-system-factory-reset",
+        "bin/omarchy-drive-password",
+        "etc/sudoers.d/**",
+        "install/provisioning/**"
+      ],
+      "severity": "high"
+    },
+    {
+      "id": "no-stored-credentials",
+      "rule": "No real API tokens, private keys, passwords, passphrases, or webhook URLs with embedded secrets appear in code, configs, workflows, docs, or logs. Agent usage collectors (bin/omarchy-agent-usage-*) must never print or log credentials. Clearly fake test fixtures are fine.",
+      "severity": "high"
+    },
+    {
+      "id": "runtime-path-and-platform-contract",
+      "rule": "Runtime code resolves Omarchy assets through $OMARCHY_PATH or Quickshell.env(\"OMARCHY_PATH\") instead of hardcoding /usr/share/omarchy or falling back to HOME or Quickshell.shellDir. Platform branches use omarchy-hw-x86, omarchy-hw-aarch64, and omarchy-hw-aarch64-* helpers with canonical platform names (x86, aarch64, aarch64-apple, aarch64-qualcomm, aarch64-n1x, aarch64-gb10), never raw uname -m or deprecated names (arm64, generic, apple-silicon) in new code. Do not add defensive omarchy-cmd-present checks around default base-package commands outside migrations and package helpers.",
+      "scope": [
+        "bin/**",
+        "shell/**",
+        "install/**",
+        "migrations/**",
+        "default/pacman/**"
+      ],
+      "severity": "medium"
+    },
+    {
+      "id": "shell-event-driven-and-idle-budget",
+      "rule": "Long-running Quickshell code reacts to events (DBus, signals, file watchers, IPC) instead of polling timers unless no change signal exists. Flag timers, bindings, or helpers that spawn subprocesses while idle or block the compositor or UI thread.",
+      "scope": [
+        "shell/**",
+        "bin/omarchy-shell*",
+        "bin/omarchy-bar*",
+        "bin/omarchy-plugin*"
+      ],
+      "severity": "medium"
+    },
+    {
+      "id": "workflow-hardening",
+      "rule": "Workflows set explicit least-privilege permissions, use persist-credentials: false on actions/checkout when not pushing, never use pull_request_target, grant id-token: write only to jobs that exchange it, never interpolate untrusted PR, issue, or branch ${{ }} expressions directly into run: scripts (pass via env:), reference every external action (including actions/*) by an exact version tag pinned by commit in .github/workflows/actions.lock updated in the same commit, and pin external reusable workflow calls (jobs.<id>.uses) to full commit SHAs.",
+      "scope": [
+        ".github/workflows/**"
+      ],
+      "severity": "high"
+    },
+    {
+      "id": "tests-prove-real-behavior",
+      "rule": "Tests must exercise real code paths and fail without the fix. Flag tests that only grep source text for newly added lines, assert a stub's own hardcoded behavior, add brittle full-output snapshots, or mask failures with || true or silent skips.",
+      "scope": [
+        "test/**"
+      ],
+      "severity": "medium"
+    },
+    {
+      "id": "docs-match-code",
+      "rule": "When a PR changes user-visible or contributor-visible behavior in a way that makes an existing doc under AGENTS.md, docs/*.md, or agents/skills/*.md inaccurate, update that doc in the same PR (do not flag routine theme or translation PRs). When a doc under docs/ or agents/skills/ is added, moved, or removed, update .greptile/files.json in the same PR.",
+      "severity": "medium"
     }
   ]
 }

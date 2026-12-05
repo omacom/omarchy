@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "安全開機載入程式",
-    "description": "改用 systemd-boot 以支援安全開機"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "重新開機進入 Tiny",
-    "description": "僅 Hyprland 加終端機，適合低記憶體或作為救援進入方式。睡眠時不會鎖定。直到 omarchy system reboot tiny off"
+    "description": "僅以 Hyprland 運行，省記憶體或作為重新進入的方式。睡眠時不會鎖定。直到 omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "安全開機"
   }
 }
