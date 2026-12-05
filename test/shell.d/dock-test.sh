@@ -294,6 +294,29 @@ assertEqual(
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
 
+const dockWindowQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
+function markHandler(name) {
+  const found = dockWindowQml.match(new RegExp(name + ': \\{([\\s\\S]*?)\\n          \\}'))
+  if (!found) fail(name + ' handler is in the dock window')
+  return '(function () {\n' + found[1] + '\n})()'
+}
+const spanAnim = { stops: 0, stop() { this.stops += 1 } }
+const opacityAnim = { stops: 0, stop() { this.stops += 1 } }
+const markPlay = { plays: 0, play() { this.plays += 1 }, playClose() {} }
+vm.runInNewContext(markHandler('onGoalChanged'), { ready: true, span: 6, goal: 6, spanAnim, mark: markPlay, Easing: {} })
+assertEqual(spanAnim.stops, 1, 'dock mark stops the span animation when focus leaves before the length moves')
+assertEqual(markPlay.plays, 0, 'dock mark does not retarget a span that is already at its goal')
+spanAnim.stops = 0
+vm.runInNewContext(markHandler('onGoalChanged'), { ready: true, span: 6, goal: 10, spanAnim, mark: markPlay, Easing: { OutCubic: 0 } })
+assertEqual(spanAnim.stops, 0, 'dock mark leaves a span that still has to change for play() to retarget')
+assertEqual(markPlay.plays, 1, 'dock mark animates a span that is not at its goal yet')
+markPlay.plays = 0
+vm.runInNewContext(markHandler('onGoalOpacityChanged'), {
+  ready: true, shown: 1, goalOpacity: 1, goal: 10, opacityAnim, mark: markPlay, Easing: {}
+})
+assertEqual(opacityAnim.stops, 1, 'dock mark stops the opacity animation when the window state returns before it moves')
+assertEqual(markPlay.plays, 0, 'dock mark does not retarget an opacity that is already at its goal')
+
 JS
 
 home="$TMPDIR/home"

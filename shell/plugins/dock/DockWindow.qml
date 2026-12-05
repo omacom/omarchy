@@ -986,15 +986,19 @@ PanelWindow {
             ready = true
           }
 
+          // The animation keeps the target it was started toward. Stop it when
+          // the value is already there, or it finishes at the old one.
           onGoalChanged: {
-            if (!ready || span === goal) return
+            if (!ready) return
+            if (span === goal) { spanAnim.stop(); return }
             if (goal === 0) { mark.playClose(); return }
             var birth = span === 0
             mark.play(spanAnim, "span", goal, birth ? 180 : 200, Easing.OutCubic)
           }
 
           onGoalOpacityChanged: {
-            if (!ready || shown === goalOpacity) return
+            if (!ready) return
+            if (shown === goalOpacity) { opacityAnim.stop(); return }
             if (goalOpacity === 0 || goal === 0) { mark.playClose(); return }
             mark.play(opacityAnim, "shown", goalOpacity, 160, Easing.OutCubic)
           }
