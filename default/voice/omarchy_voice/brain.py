@@ -1,18 +1,17 @@
-"""Two-tier voice brain: instant safe local OS reflex + streaming LLM/agent backends."""
+"""Zero-config voice brain: safe local desktop reflex, local text model / default agent, and spoken prose chunker."""
 
 from __future__ import annotations
 
 from datetime import datetime
 import json
-import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
-from typing import Callable, Iterator, Protocol
+from typing import Callable, Iterator
+import urllib.parse
 import urllib.request
 
-from .config import BrainConfig
+from .client import local_ai_config_dir, local_ai_state_dir
 
 VOICE_SYSTEM_PROMPT = (
   "You are Omarchy, a fast, direct voice assistant built into the user's Linux desktop. "
@@ -21,30 +20,105 @@ VOICE_SYSTEM_PROMPT = (
   "Never use markdown, bullet lists, code fences, or raw file paths unless specifically asked."
 )
 
-
-class VoiceBrain(Protocol):
-  name: str
-
-  def stream_reply(
-    self,
-    user_text: str,
-    history: list[dict[str, str]],
-    cancel_check: Callable[[], bool] | None = None,
-  ) -> Iterator[str]: ...
+_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_INLINE_CODE_RE = re.compile(r"`([^`]*)`")
+_URL_RE = re.compile(r"https?://\S+")
+_MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
+_BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
+_SPACE_RE = re.compile(r"\s+")
+_SENTENCE_BREAK_RE = re.compile(r"(?:(?<=[.!?])|(?<=[;:]))\s+")
 
 
-def _state_home() -> Path:
-  val = os.environ.get("XDG_STATE_HOME", "").strip()
-  if val and os.path.isabs(val):
-    return Path(val)
-  return Path.home() / ".local" / "state"
+def sanitize_spoken_text(text: str) -> str:
+  """Strip markdown, URLs, and symbols so TTS sounds natural."""
+  s = _MARKDOWN_LINK_RE.sub(r"\1", text)
+  s = _INLINE_CODE_RE.sub(r"\1", s)
+  s = _URL_RE.sub("", s)
+  s = _BULLET_RE.sub("", s)
+  s = _MARKDOWN_DECOR_RE.sub(" ", s)
+  return _SPACE_RE.sub(" ", s).strip()
 
 
-def _config_home() -> Path:
-  val = os.environ.get("XDG_CONFIG_HOME", "").strip()
-  if val and os.path.isabs(val):
-    return Path(val)
-  return Path.home() / ".config"
+class SpokenProseChunker:
+  """Streams LLM tokens into natural spoken clauses while dropping fenced code blocks."""
+
+  def __init__(self, min_clause_chars: int = 24, max_clause_chars: int = 160) -> None:
+    self.min_clause_chars = min_clause_chars
+    self.max_clause_chars = max_clause_chars
+    self._buf = ""
+    self._in_code_fence = False
+
+  def feed(self, token: str) -> list[str]:
+    if not token:
+      return []
+    self._buf += token
+    out: list[str] = []
+
+    while "```" in self._buf:
+      before, after = self._buf.split("```", 1)
+      if not self._in_code_fence:
+        out.extend(self._extract_ready(before, force=True))
+        self._in_code_fence = True
+        self._buf = after.split("\n", 1)[1] if "\n" in after else ""
+      else:
+        self._in_code_fence = False
+        self._buf = after
+
+    if self._in_code_fence:
+      if len(self._buf) > 4:
+        self._buf = self._buf[-4:]
+      return out
+
+    ready, remainder = self._split_pending(self._buf)
+    self._buf = remainder
+    out.extend(ready)
+    return out
+
+  def flush(self) -> list[str]:
+    if self._in_code_fence:
+      self._buf = ""
+      self._in_code_fence = False
+      return []
+    tail = self._buf
+    self._buf = ""
+    return self._extract_ready(tail, force=True)
+
+  def _split_pending(self, text: str) -> tuple[list[str], str]:
+    emitted: list[str] = []
+    if "\n\n" in text:
+      parts = text.split("\n\n")
+      for part in parts[:-1]:
+        emitted.extend(self._extract_ready(part, force=True))
+      text = parts[-1]
+
+    while True:
+      m = _SENTENCE_BREAK_RE.search(text)
+      if m and m.start() >= self.min_clause_chars:
+        cleaned = sanitize_spoken_text(text[: m.start()])
+        if cleaned:
+          emitted.append(cleaned)
+        text = text[m.end() :]
+        continue
+      if len(text) >= self.max_clause_chars:
+        cut = text.rfind(", ", self.min_clause_chars, self.max_clause_chars)
+        if cut < 0:
+          cut = text.rfind(" ", self.min_clause_chars, self.max_clause_chars)
+        if cut > 0:
+          cleaned = sanitize_spoken_text(text[:cut])
+          if cleaned:
+            emitted.append(cleaned)
+          text = text[cut + 1 :].lstrip()
+          continue
+      break
+    return emitted, text
+
+  def _extract_ready(self, text: str, force: bool = False) -> list[str]:
+    emitted, rem = self._split_pending(text)
+    if force:
+      cleaned = sanitize_spoken_text(rem)
+      if cleaned:
+        emitted.append(cleaned)
+    return emitted
 
 
 def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess[str]:
@@ -66,15 +140,10 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
 
 def try_local_reflex(
   user_text: str,
-  allow_agent_dispatch: bool = False,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   spawn: Callable[[list[str]], None] | None = None,
 ) -> str | None:
-  """Handle unambiguous, safe, reversible local desktop actions in <50ms.
-
-  Strictly allowlisted: never executes arbitrary shell commands from speech.
-  Returns a concise spoken confirmation if handled, or None to fall through to the LLM.
-  """
+  """Handle unambiguous, safe, reversible local desktop actions in <50ms."""
   run = runner or _run_quiet
   launch = spawn or (
     lambda cmd: subprocess.Popen(
@@ -86,31 +155,21 @@ def try_local_reflex(
     )
   )
 
-  raw = user_text.strip()
-  lower = re.sub(r"[.!?,]+$", "", raw.lower()).strip()
+  lower = re.sub(r"[.!?,]+$", "", user_text.strip().lower()).strip()
   if not lower:
     return None
 
-  # Time readout
   if lower in ("what time is it", "whats the time", "what's the time", "time"):
-    now = datetime.now()
-    spoken_time = now.strftime("%-I:%M %p")
-    return f"It's {spoken_time}."
+    return f"It's {datetime.now().strftime('%-I:%M %p')}."
 
-  # Date readout
   if lower in ("what day is it", "what's the date", "whats the date", "what is today's date"):
-    now = datetime.now()
-    return now.strftime("Today is %A, %B %-d.")
+    return datetime.now().strftime("Today is %A, %B %-d.")
 
-  # Battery readout
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
     proc = run(["omarchy-battery-remaining"])
     out = proc.stdout.strip()
-    if proc.returncode == 0 and out:
-      return f"Battery is at {out}."
-    return "I couldn't read a battery on this machine."
+    return f"Battery is at {out}." if proc.returncode == 0 and out else "I couldn't read a battery on this machine."
 
-  # Audio mute / unmute
   if lower in ("mute", "mute audio", "mute sound", "silence"):
     run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"])
     return "Muted."
@@ -118,7 +177,6 @@ def try_local_reflex(
     run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
     return "Unmuted."
 
-  # Volume set / step
   m = re.fullmatch(r"(?:set )?volume(?: to)? (\d{1,3})(?: percent|%)?", lower)
   if m:
     pct = max(0, min(100, int(m.group(1))))
@@ -131,7 +189,6 @@ def try_local_reflex(
     run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"])
     return "Turned volume down."
 
-  # Workspace jump (strictly 1..10)
   m = re.fullmatch(r"(?:go to |switch to |open )?workspace (\d{1,2})", lower)
   if m:
     ws = int(m.group(1))
@@ -139,7 +196,6 @@ def try_local_reflex(
       run(["hyprctl", "dispatch", "workspace", str(ws)])
       return f"Switched to workspace {ws}."
 
-  # Theme switch (only against existing installed themes from omarchy-theme-list)
   m = re.fullmatch(r"(?:switch|change|set)(?: the)? theme to ([a-z0-9 _-]+)", lower)
   if m:
     wanted = m.group(1).strip()
@@ -151,71 +207,43 @@ def try_local_reflex(
       return f"Switching theme to {match}."
     return f"I couldn't find a theme named {wanted}."
 
-  # Explicit agent dispatch (opt-in only: prevents room audio from launching
-  # unattended coding agents without explicit user configuration).
-  if allow_agent_dispatch:
-    m = re.match(
-      r"^(?:ask|tell|have) (?:my |the )?(agent|claude|codex|opencode|pi|agy|antigravity) to (.+)$",
-      raw,
-      flags=re.IGNORECASE,
-    )
-    if m:
-      target = m.group(1).lower()
-      task = m.group(2).strip()
-      if task:
-        if target == "agent":
-          launch(["omarchy-agent-prompt", task])
-          return "On it. I've handed that to your default agent."
-        agent_id = "agy" if target == "antigravity" else target
-        launch(["omarchy-agent", "--agent", agent_id, "--prompt", task])
-        return f"On it. I've sent that to {target}."
-
   return None
 
 
 def discover_local_model() -> tuple[str, str, str] | None:
-  """Return (endpoint_v1_url, model_recipe, api_key) for an active omarchy-models text model."""
-  status_file = _state_home() / "omarchy" / "agent-local" / "status.json"
+  """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
+  status_file = local_ai_state_dir() / "status.json"
   if not status_file.is_file():
     return None
   try:
     data = json.loads(status_file.read_text(encoding="utf-8"))
   except Exception:
     return None
-
   models = data.get("models")
   if not isinstance(models, dict):
     return None
 
-  # Prefer last-started active model, else any active model with an endpoint.
-  ordered_keys: list[str] = []
+  ordered: list[str] = []
   last = data.get("last")
   if isinstance(last, str) and last in models:
-    ordered_keys.append(last)
-  ordered_keys.extend(k for k in models if k not in ordered_keys)
+    ordered.append(last)
+  ordered.extend(k for k in models if k not in ordered)
 
-  key_file = _config_home() / "omarchy" / "agent-local" / "key"
-  api_key = ""
-  if key_file.is_file():
-    try:
-      api_key = key_file.read_text(encoding="utf-8").strip()
-    except OSError:
-      pass
+  key_file = local_ai_config_dir() / "key"
+  api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
 
-  for recipe in ordered_keys:
+  for recipe in ordered:
     entry = models.get(recipe)
-    if not isinstance(entry, dict):
+    if not isinstance(entry, dict) or entry.get("kind", "text") != "text" or entry.get("unit") != "active":
       continue
-    if entry.get("unit") != "active":
-      continue
-    endpoint = str(entry.get("endpoint") or "").strip()
-    if endpoint.startswith(("http://127.0.0.1:", "http://localhost:", "http://100.", "https://")):
-      return endpoint.rstrip("/"), recipe, api_key
+    endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+    parsed = urllib.parse.urlsplit(endpoint)
+    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
+      return endpoint, recipe, api_key
   return None
 
 
 def iter_sse_deltas(lines: Iterator[bytes]) -> Iterator[str]:
-  """Parse OpenAI-compatible Server-Sent Events lines into text delta chunks."""
   for raw_line in lines:
     line = raw_line.decode("utf-8", errors="replace").strip()
     if not line.startswith("data:"):
@@ -228,23 +256,20 @@ def iter_sse_deltas(lines: Iterator[bytes]) -> Iterator[str]:
     except json.JSONDecodeError:
       continue
     choices = obj.get("choices")
-    if not isinstance(choices, list) or not choices:
-      continue
-    delta = choices[0].get("delta")
-    if isinstance(delta, dict):
-      content = delta.get("content")
-      if isinstance(content, str) and content:
-        yield content
+    if isinstance(choices, list) and choices:
+      delta = choices[0].get("delta")
+      if isinstance(delta, dict) and isinstance(delta.get("content"), str) and delta["content"]:
+        yield delta["content"]
 
 
-class OpenAICompatBrain:
-  """Streaming SSE chat-completions client (works for omarchy-models, vLLM, Ollama, OpenRouter, OpenAI)."""
+class LocalModelBrain:
+  """Streaming SSE client for an active local omarchy-models text model."""
 
-  def __init__(self, base_url: str, model: str, api_key: str = "", label: str = "") -> None:
+  def __init__(self, base_url: str, model: str, api_key: str) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
     self.api_key = api_key
-    self.name = label or f"openai:{model}"
+    self.name = f"local:{model}"
 
   def stream_reply(
     self,
@@ -252,36 +277,14 @@ class OpenAICompatBrain:
     history: list[dict[str, str]],
     cancel_check: Callable[[], bool] | None = None,
   ) -> Iterator[str]:
-    url = self.base_url
-    if not url.endswith("/chat/completions"):
-      url = f"{url}/chat/completions"
-
-    messages = [{"role": "system", "content": VOICE_SYSTEM_PROMPT}]
-    messages.extend(history)
-    messages.append({"role": "user", "content": user_text})
-
-    body = json.dumps(
-      {
-        "model": self.model,
-        "messages": messages,
-        "stream": True,
-        "temperature": 0.4,
-      }
-    ).encode("utf-8")
-    headers = {
-      "Content-Type": "application/json",
-      "Accept": "text/event-stream",
-    }
+    url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
+    messages = [{"role": "system", "content": VOICE_SYSTEM_PROMPT}, *history, {"role": "user", "content": user_text}]
+    body = json.dumps({"model": self.model, "messages": messages, "stream": True, "temperature": 0.4}).encode("utf-8")
+    headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
     if self.api_key:
       headers["Authorization"] = f"Bearer {self.api_key}"
-
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    # Never route local loopback model traffic through external HTTP proxies.
-    if url.startswith(("http://127.0.0.1:", "http://localhost:")):
-      opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    else:
-      opener = urllib.request.build_opener()
-
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=60) as resp:
       for delta in iter_sse_deltas(resp):
         if cancel_check and cancel_check():
@@ -290,7 +293,7 @@ class OpenAICompatBrain:
 
 
 class DefaultAgentBrain:
-  """Fallback brain invoking the user's configured Omarchy default agent non-interactively."""
+  """Fallback brain invoking Omarchy's configured default agent non-interactively."""
 
   def __init__(self, agent_id: str) -> None:
     self.agent_id = agent_id
@@ -302,12 +305,12 @@ class DefaultAgentBrain:
     history: list[dict[str, str]],
     cancel_check: Callable[[], bool] | None = None,
   ) -> Iterator[str]:
-    context_lines = [VOICE_SYSTEM_PROMPT, ""]
+    lines = [VOICE_SYSTEM_PROMPT, ""]
     for turn in history[-6:]:
       role = "User" if turn.get("role") == "user" else "Assistant"
-      context_lines.append(f"{role}: {turn.get('content', '')}")
-    context_lines.append(f"User: {user_text}")
-    prompt = "\n".join(context_lines)
+      lines.append(f"{role}: {turn.get('content', '')}")
+    lines.append(f"User: {user_text}")
+    prompt = "\n".join(lines)
 
     if self.agent_id == "claude" and shutil.which("claude"):
       cmd = ["claude", "-p", prompt, "--output-format", "text"]
@@ -322,12 +325,7 @@ class DefaultAgentBrain:
       return
 
     proc = subprocess.Popen(
-      cmd,
-      stdin=subprocess.DEVNULL,
-      stdout=subprocess.PIPE,
-      stderr=subprocess.DEVNULL,
-      text=True,
-      bufsize=1,
+      cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1
     )
     assert proc.stdout is not None
     try:
@@ -346,26 +344,12 @@ class DefaultAgentBrain:
           proc.wait(timeout=0.5)
 
 
-def resolve_brain(cfg: BrainConfig) -> VoiceBrain:
-  """Select the best available streaming brain backend."""
-  if cfg.backend in ("auto", "local"):
-    local = discover_local_model()
-    if local is not None:
-      endpoint, recipe, api_key = local
-      return OpenAICompatBrain(endpoint, recipe, api_key, label=f"local:{recipe}")
-    if cfg.backend == "local":
-      raise RuntimeError(
-        "brain.backend is 'local' but no local model is running (start one with: omarchy models use best text)"
-      )
+def resolve_brain():
+  """Pick the active local omarchy-models text model, else Omarchy's default agent."""
+  local = discover_local_model()
+  if local is not None:
+    return LocalModelBrain(*local)
 
-  if cfg.backend in ("auto", "openai") and cfg.base_url and cfg.model:
-    api_key = os.environ.get(cfg.api_key_env, "").strip() if cfg.api_key_env else ""
-    return OpenAICompatBrain(cfg.base_url, cfg.model, api_key)
-
-  if cfg.backend == "openai":
-    raise RuntimeError("brain.backend is 'openai' but brain.base_url or brain.model is empty in voice.toml")
-
-  # Fall back to Omarchy's configured default agent.
   agent_id = ""
   if shutil.which("omarchy-default-agent"):
     proc = _run_quiet(["omarchy-default-agent"])
@@ -378,7 +362,6 @@ def resolve_brain(cfg: BrainConfig) -> VoiceBrain:
         break
   if not agent_id:
     raise RuntimeError(
-      "No voice brain configured: start a local model (`omarchy models use best text`), "
-      "configure [brain] in ~/.config/omarchy/voice.toml, or pick a default agent."
+      "No voice brain available: start a local text model (`omarchy models use best text`) or sign in to an agent."
     )
   return DefaultAgentBrain(agent_id)

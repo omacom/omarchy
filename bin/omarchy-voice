@@ -2,20 +2,26 @@
 
 # omarchy:group=voice
 # omarchy:summary=Talk to Omarchy and hear it talk back
-# omarchy:subcommand=toggle [--profile <auto|lite|power>] [--brain <auto|local|openai|agent>] [--no-aec] — Toggle live full-duplex voice mode on or off
-# omarchy:subcommand=start [--once] [--foreground] [--profile <auto|lite|power>] [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Start voice mode
+# omarchy:subcommand=toggle [--voice <name>] — Toggle live full-duplex voice mode on or off
+# omarchy:subcommand=start [--once] [--foreground] [--voice <name>] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
-# omarchy:subcommand=once [--profile <auto|lite|power>] [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Listen for one command/question, speak the reply, and exit
-# omarchy:subcommand=say [--profile <auto|lite|power>] [--voice <id>] <text...> — Speak text aloud using the configured TTS model
+# omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
+# omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
-# omarchy:subcommand=setup [--profile <auto|lite|power>] — Build the Podman voice runtime image and download open-weight speech models
-# omarchy:subcommand=doctor [--profile <auto|lite|power>] [--json] — Check hardware, Podman runtime, PipeWire AEC, speech models, and brain readiness
-# omarchy:examples=omarchy voice setup | omarchy voice setup --profile power | omarchy voice toggle | omarchy voice once | omarchy voice say "Tests are green"
+# omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
+# omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
+# omarchy:examples=omarchy voice setup | omarchy voice toggle | omarchy voice once | omarchy voice say "Tests are green"
 
 set -euo pipefail
 
-VOICE_DATA_DIR="${OMARCHY_VOICE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/voice}"
-VOICE_RUNTIME_DIR="${OMARCHY_VOICE_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/tmp/omarchy-voice-$(id -u)}/omarchy-voice}"
+if [[ -n ${OMARCHY_VOICE_RUNTIME_DIR:-} ]]; then
+  VOICE_RUNTIME_DIR="$OMARCHY_VOICE_RUNTIME_DIR"
+elif [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  VOICE_RUNTIME_DIR="$XDG_RUNTIME_DIR/omarchy-voice"
+else
+  VOICE_RUNTIME_DIR="/tmp/omarchy-voice-$(id -u)"
+fi
+
 VOICE_PID_FILE="$VOICE_RUNTIME_DIR/voice.pid"
 VOICE_STATE_FILE="$VOICE_RUNTIME_DIR/state.json"
 VOICE_LOG_FILE="$VOICE_RUNTIME_DIR/voice.log"
@@ -43,7 +49,7 @@ stop_session() {
   if pid=$(running_pid); then
     kill -TERM "$pid" 2>/dev/null || true
     local i
-    for (( i = 0; i < 30; i++ )); do
+    for (( i = 0; i < 60; i++ )); do
       kill -0 "$pid" 2>/dev/null || break
       sleep 0.05
     done
@@ -59,7 +65,6 @@ stop_session() {
 
 start_session() {
   local foreground=0
-  local profile_flag=""
   local run_args=()
 
   while (( $# > 0 )); do
@@ -68,17 +73,16 @@ start_session() {
       foreground=1
       shift
       ;;
-    --once | --no-aec)
+    --once)
       run_args+=("$1")
       shift
       ;;
-    --profile | --brain | --voice)
+    --voice)
       (( $# >= 2 )) || {
-        echo "omarchy-voice: $1 requires a value" >&2
+        echo "omarchy-voice: --voice requires a value" >&2
         exit 2
       }
       run_args+=("$1" "$2")
-      [[ $1 == "--profile" ]] && profile_flag="$2"
       shift 2
       ;;
     *)
@@ -96,13 +100,11 @@ start_session() {
     return 0
   fi
 
-  local doctor_args=(doctor --json)
-  [[ -n $profile_flag ]] && doctor_args+=(--profile "$profile_flag")
-  if ! run_py "${doctor_args[@]}" >/dev/null 2>&1; then
+  if ! run_py doctor --json >/dev/null 2>&1; then
     if [[ -t 0 && -t 1 ]]; then
-      echo "Omarchy Voice models are not installed yet. Run: omarchy voice setup" >&2
+      echo "No voice model is set up yet. Run: omarchy models use best voice" >&2
     else
-      omarchy-notification-send "Omarchy Voice" "Voice models are not set up yet. Run 'omarchy voice setup' in a terminal." >/dev/null 2>&1 || true
+      omarchy-notification-send "Omarchy Voice" "No voice model is set up yet. Run 'omarchy models use best voice' in a terminal." >/dev/null 2>&1 || true
     fi
     return 1
   fi
@@ -181,7 +183,7 @@ stop)
   ;;
 say)
   (( $# > 0 )) || {
-    echo "Usage: omarchy voice say [--voice <id>] <text...>" >&2
+    echo "Usage: omarchy voice say [--voice <name>] <text...>" >&2
     exit 2
   }
   run_py say "$@"
@@ -190,7 +192,11 @@ status)
   show_status "${1:-}"
   ;;
 setup)
-  exec omarchy-voice-setup "$@"
+  if (( $# > 0 )); then
+    exec omarchy-models use "$@"
+  else
+    exec omarchy-models use best voice
+  fi
   ;;
 doctor)
   run_py doctor "$@"
