@@ -114,6 +114,8 @@ Install rows should therefore carry `disabled:` with the presence check, not
 `when:`; Remove rows are the opposite, hiding via `when:` what is not there
 to remove. `menu-test.sh` enforces the Install side of this convention.
 
+Search from outside Remove skips Remove descendants so searching for an installed app does not surface Remove entries, while the Remove submenu itself stays searchable and searching inside Remove finds its items.
+
 ## Providers
 
 A submenu with `provider: "name"` gets its rows at runtime instead of from
@@ -122,7 +124,7 @@ can point a submenu at an existing provider but cannot declare a new one:
 
 - `apps` is QML-native: rows come from the shared AppLibrary (desktop
   entries), carrying image icons, launch feedback, and uninstall support like
-  the launcher. App rows are searchable by their desktop Keywords but never
+  the launcher. App rows are searchable by their desktop Keywords, Comment, and full desktop id, but never
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
 - `fonts`, `power-profiles`, `kernels`, and `languages` are bash one-liners in the `providers` map in
