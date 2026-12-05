@@ -55,6 +55,9 @@ agent_sandbox() {
       unset "$name"
     fi
   done < <(compgen -e)
+  # Without an address, gh and agy find the developer's own session bus, and
+  # its keyring, at /run/user/$UID/bus; point them at a socket nobody serves.
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
   export http_proxy=$AGENT_DEAD_PROXY https_proxy=$AGENT_DEAD_PROXY
   export HTTP_PROXY=$AGENT_DEAD_PROXY HTTPS_PROXY=$AGENT_DEAD_PROXY
@@ -141,6 +144,7 @@ run_collector() {
     XDG_STATE_HOME="$home/.local/state" \
     XDG_CACHE_HOME="$home/.cache" \
     XDG_RUNTIME_DIR="$home/.run" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$home/.run/bus" \
     http_proxy=$AGENT_DEAD_PROXY https_proxy=$AGENT_DEAD_PROXY \
     HTTP_PROXY=$AGENT_DEAD_PROXY HTTPS_PROXY=$AGENT_DEAD_PROXY ALL_PROXY=$AGENT_DEAD_PROXY \
     no_proxy=127.0.0.1,localhost NO_PROXY=127.0.0.1,localhost \

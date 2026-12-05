@@ -58,6 +58,8 @@ from collectors import (  # noqa: E402
   scan_max_age,
   scan_opencode,
   scan_pi_sessions,
+  secret_locked,
+  secret_service_locked,
 )
 
 AGENT_ID = "agy"
@@ -65,6 +67,7 @@ AGENT_ID = "agy"
 # the harness that codes on it.
 AGENT_NAME = "Gemini"
 AUTH_HELP = "Run `agy` to sign in, or sign in to Antigravity in omp, pi, or opencode."
+KEYRING_HELP = "The keyring holding agy's sign-in is locked. Retrying once it's unlocked."
 # How each source of a sign-in is named when it needs attention.
 SOURCE_NAMES = {"agy": "`agy`", "omp": "omp", "pi": "pi", "opencode": "opencode"}
 DEFAULT_CLOUD_CODE_URL = "https://daily-cloudcode-pa.googleapis.com"
@@ -113,15 +116,18 @@ def local_day(value):
 # The sign-in agy keeps in the keyring: its access token, when that lapses,
 # whether a refresh token stands behind it, and which kind of account it is.
 # Without a Secret Service, agy keeps the same sign-in in a file of its own.
-def login():
-  try:
-    raw = subprocess.check_output(
-      ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
-      text=True, stderr=subprocess.DEVNULL, timeout=3,
-    )
-    data = json.loads(raw) if raw.strip() else None
-  except Exception:
-    data = None
+# A sign-in in a locked keyring is left alone rather than prompted open.
+def login(locked):
+  data = None
+  if not locked:
+    try:
+      raw = subprocess.check_output(
+        ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
+        text=True, stderr=subprocess.DEVNULL, timeout=3,
+      )
+      data = json.loads(raw) if raw.strip() else None
+    except Exception:
+      data = None
   if not isinstance(data, dict):
     data = read_json(app_root() / "antigravity-oauth-token") or None
   if not isinstance(data, dict):
@@ -208,8 +214,8 @@ def opencode_logins():
   return [entry] if entry else []
 
 
-def logins():
-  entry = login()
+def logins(locked):
+  entry = login(locked)
   return ([entry] if entry else []) + omp_logins() + pi_logins() + opencode_logins()
 
 
@@ -455,16 +461,25 @@ def refused_help(entry):
 # The plan and limits, asked of Google with one sign-in after another until
 # one answers. Each account keeps its own last good answer, which stands in,
 # marked stale, when its check fails.
-def collect_limits(entries, force):
+def collect_limits(entries, force, locked):
   result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   now = time.time()
+  agy_bin = find_command("agy") if any(e["source"] == "agy" for e in entries) else None
+  # agy reads its sign-in from the keyring itself and, like gh, unlocks the
+  # login collection before it looks, so either lock would prompt. With agy
+  # installed, its sign-in is never asked of Google directly either, though
+  # its sign-in file still names the account whose limits were kept.
+  held = None
+  if agy_bin and (locked or secret_service_locked()):
+    locked, agy_bin = True, None
+    held = next(e for e in entries if e["source"] == "agy")
+    entries = [e for e in entries if e["source"] != "agy"]
   # Each harness refreshes its own token while it runs, so the one lapsing
   # last was refreshed most recently. A token of unknown expiry comes after
   # those, since only Google can say whether it still holds, and a lapsed
   # one last.
   ordered = sorted(entries, key=lambda e: (not token_fresh(e, now), -e["expiresAt"]))
   fresh = [e for e in ordered if token_fresh(e, now)]
-  agy_bin = find_command("agy") if any(e["source"] == "agy" for e in entries) else None
   agy_entries = [e for e in ordered if e["source"] == "agy"] if agy_bin else []
   lead = next(iter(fresh or agy_entries or [e for e in ordered if e["accessToken"]] or ordered), None)
   omp = shutil.which("omp") if any(e["source"] == "omp" for e in entries) else None
@@ -488,10 +503,21 @@ def collect_limits(entries, force):
     result.update(limits=limits, tierLabel=tier, accountName=str((entry or {}).get("email") or ""), live=True, fetchedAtMs=fetched)
     return result
 
-  keep(lead)
+  def failed(info):
+    entry, help_text, transport = info
+    keep(entry)
+    result.update(authHelpText=help_text, retryAdvised=transport)
+    if not result["limits"]:
+      result["usageStatusText"] = "Gemini limits unavailable"
+    return result
+
   if not lead or (not lead["accessToken"] and not agy_entries):
+    if locked:
+      return failed((held or lead, KEYRING_HELP, True))
+    keep(lead)
     result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
     return result
+  keep(lead)
 
   # A panel that is opened and shut repeatedly must not turn into a request
   # per flick; --force is a person asking for fresh numbers.
@@ -509,7 +535,7 @@ def collect_limits(entries, force):
     entry = agy_entries[0]
     limits, err_kind = agy_usage(agy_bin)
     if limits is not None:
-      refreshed = login() or entry
+      refreshed = login(locked) or entry
       return answered(refreshed, refreshed.get("tier") or kept_tier(refreshed), limits)
     if err_kind == "auth":
       refused.append(entry)
@@ -554,14 +580,6 @@ def collect_limits(entries, force):
       break
     return answered(entry, tier, limits)
 
-  def failed(info):
-    entry, help_text, transport = info
-    keep(entry)
-    result.update(authHelpText=help_text, retryAdvised=transport)
-    if not result["limits"]:
-      result["usageStatusText"] = "Gemini limits unavailable"
-    return result
-
   if failure:
     return failed(failure)
 
@@ -580,10 +598,16 @@ def collect_limits(entries, force):
     result.update(usageStatusText="Sign-in expired", authHelpText=refused_help(refused[0]))
     return result
 
+  # agy's own sign-in will answer once its keyring is unlocked.
+  if held:
+    return failed((held, KEYRING_HELP, True))
+
   # Every harness refreshes its token while it runs; one left to lapse can't
   # be used until that harness starts again, which needs no new sign-in
-  # while a refresh token stands behind it.
+  # while a refresh token stands behind it. agy's own sign-in may still
+  # answer once its keyring is unlocked.
   result.update(usageStatusText="Limits paused" if lead["refresh"] else "Sign-in expired", authHelpText=lapsed_help(lead, result["limits"]))
+  result["retryAdvised"] = locked
   return result
 
 
@@ -862,9 +886,11 @@ def main():
 
   # Nobody signed in to Antigravity here and no local history: no limits and
   # no plan, and the panel skips the record.
-  entries = logins()
-  ready = bool(entries) or bool(stats.get("hasLocalStats"))
-  limits = collect_limits(entries, args.force) if ready else {
+  locked = secret_locked(service="gemini", username="antigravity")
+  entries = logins(locked)
+  # A locked sign-in is still a sign-in, on a machine agy has run on.
+  ready = bool(entries) or bool(stats.get("hasLocalStats")) or (locked and app_root().is_dir())
+  limits = collect_limits(entries, args.force, locked) if ready else {
     "limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False,
   }
   tier = limits["tierLabel"]
