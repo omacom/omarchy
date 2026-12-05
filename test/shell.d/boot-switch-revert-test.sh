@@ -159,6 +159,17 @@ pass "the ESP space check counts the installed kernels"
 [[ -z $(run 'cmdline_values "$1/no-such-file"') ]] || fail "a missing Limine config has no command line"
 pass "a missing Limine config reads as no command line"
 
+run '
+  base="root=UUID=test rw quiet resume=/dev/mapper/root resume_offset=123 rtc_cmos.use_acpi_alarm=1 console=ttyS0"
+  assembled="$base quiet resume=/dev/mapper/root resume_offset=123 rtc_cmos.use_acpi_alarm=1 console=ttyS0"
+  printf -v quoted "%s custom=\047a quiet b\047" "$assembled"
+  [[ $(cmdline_base_without_managed_duplicates "$base" "$assembled") == "root=UUID=test rw console=ttyS0" ]] &&
+    [[ $(cmdline_base_without_managed_duplicates "$base" "$assembled resume_offset=456") == "root=UUID=test rw resume_offset=123 console=ttyS0" ]] &&
+    [[ $(cmdline_base_without_managed_duplicates "$base" "$assembled -- resume_offset=456") == "$base" ]] &&
+    [[ $(cmdline_base_without_managed_duplicates "$base" "$quoted") == "$base" ]]
+' || fail "conversion keeps managed resume, RTC and default duplicates out of the base without dropping other options"
+pass "conversion leaves identical single-value options owned by their drop-ins"
+
 # The boot store's fstab entry copies the root's, naming @omarchy-boot; a
 # subvolid= the root's carries would select the root instead, so it goes.
 for root_options in subvolid=256,subvol=/@ rw,subvolid=256,subvol=/@,compress=zstd subvol=@,subvolid=256 rw,subvol=/@; do
