@@ -430,6 +430,39 @@ omarchy_dock visibility off >/dev/null
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
 
+# Scope changes restore only windows whose origin no longer has a dock.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xabc","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]},{"address":"0xdef","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-4"]}]\n' ;;
+  activewindow) printf '{"address":"0x999","workspace":{"id":4}}\n' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+mkdir -p "$home/state/omarchy/workspace-layouts"
+printf 'o.workspace_mode({ workspace = "3", mode = "floating" })\n' >"$home/state/omarchy/workspace-layouts/3.lua"
+printf 'o.workspace_mode({ workspace = "4", mode = "scrolling" })\n' >"$home/state/omarchy/workspace-layouts/4.lua"
+[[ $(omarchy_dock workspaces) == "all" ]] || fail "dock scope defaults to all"
+: >"$TMPDIR/hyprctl.log"
+omarchy_dock workspaces floating >/dev/null
+[[ $(omarchy_dock workspaces) == "floating" ]] || fail "dock scope reads back"
+[[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "4", follow = false, window = "address:0xdef" })' ]] ||
+  fail "scope restores scrolling-origin windows and preserves floating-origin windows"
+: >"$TMPDIR/hyprctl.log"
+HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize
+[[ ! -s $TMPDIR/hyprctl.log ]] || fail "floating-only scope blocks minimize on scrolling workspaces"
+printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$home/state/omarchy/workspace-layouts/4.lua"
+HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize
+grep -qF 'workspace = "special:minimized"' "$TMPDIR/hyprctl.log" || fail "floating-only scope permits minimize on floating workspaces"
+printf 'o.workspace_mode({ workspace = "3", mode = "dwindle" })\n' >"$home/state/omarchy/workspace-layouts/3.lua"
+: >"$TMPDIR/hyprctl.log"
+omarchy_dock sync-minimized
+[[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
+  fail "layout refresh restores tiled-origin windows and preserves floating-origin windows"
+if omarchy_dock workspaces invalid >/dev/null 2>&1; then fail "scope rejects invalid input"; fi
+[[ $(omarchy_dock workspaces) == "floating" ]] || fail "invalid scope preserves the setting"
+pass "workspace scope guards minimize and selectively restores hidden windows"
+
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT

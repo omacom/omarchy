@@ -16,6 +16,9 @@ fi
 
 # Without a dock there is nowhere to bring a window back from.
 [[ $(omarchy-dock visibility) != "off" ]] || exit 0
+if [[ $(omarchy-dock workspaces) == "floating" && $(omarchy-hyprland-workspace-layout-current "$WORKSPACE") != "floating" ]]; then
+  exit 0
+fi
 
 remember_minimized_from() {
   local address=$1 workspace=$2 clients tag
