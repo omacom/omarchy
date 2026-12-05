@@ -1,8 +1,8 @@
 # Pradžia
 
-Omarchy įdiegiama iš ISO. Galite rinktis diegimą į visą diską, kai užimamas visas diskas, arba diegimą į laisvą vietą, kai Omarchy įdiegiama į nepaskirstytą disko vietą — taip galite turėti dvigubą įkrovą kartu su Windows ar kita OS (žr. [dvigubos įkrovos diegimas](04-dual-boot-install.md) — atkreipkite dėmesį, kad Windows sistemoje pirmiausia reikės išjungti BitLocker). Bet kuriuo atveju diegimas visada visiškai užšifruojamas, o pasirinkus viso disko variantą pasirinktas diskas bus ištrintas, todėl prieš naudodami esamą diską būtinai pasidarykite atsarginę kopiją!
+Omarchy įdiegiama iš ISO. Galite rinktis diegimą į visą diską, kai užimamas visas diskas, arba diegimą į laisvą vietą, kai Omarchy įdiegiama į nepaskirstytą disko vietą — taip galite turėti dvigubą įkrovą kartu su Windows ar kita OS (žr. [dvigubos įkrovos diegimas](50-dual-boot-install.md) — atkreipkite dėmesį, kad Windows sistemoje pirmiausia reikės išjungti BitLocker). Bet kuriuo atveju diegimas visada visiškai užšifruojamas, o pasirinkus viso disko variantą pasirinktas diskas bus ištrintas, todėl prieš naudodami esamą diską būtinai pasidarykite atsarginę kopiją!
 
-Apple Silicon Mac kompiuteryje diegiama iš macOS, be ISO ar USB atmintinės. Žr. [Omarchy, skirta Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon Mac kompiuteryje diegiama iš macOS, be ISO ar USB atmintinės. Žr. [Omarchy, skirta Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
 Pirmiausia atsisiųskite [Omarchy ISO](https://omarchy.org/), įrašykite jį į USB atmintinę (Windows sistemoje naudokite [Rufus](https://rufus.ie/), Mac — [balenaEtcher](https://etcher.balena.io/), o Linux — [caligula](https://github.com/ifd3f/caligula)) ir paleiskite kompiuterį iš atmintinės.
 
@@ -14,7 +14,7 @@ Yra trys ISO atvaizdai, todėl rinkitės tinkamą savo kompiuteriui:
 
 Žemyninėje Kinijoje vietoj to atsisiųskite Kinijos leidimo ISO atvaizdus iš [omarchy.cn](https://omarchy.cn/).
 
-Omarchy palaiko Secure Boot, ir jį [sukonfigūruosite](49-security.md#secure-boot), kai Omarchy bus įdiegta. Pati USB atmintinė su įjungta šia funkcija dar paleisti negali, todėl prieš paleisdami iš atmintinės UEFI nustatymuose išjunkite **Secure Boot**, bet **TPM 2.0** palikite įjungtą.
+Omarchy palaiko Secure Boot, ir jį [sukonfigūruosite](48-security.md#secure-boot), kai Omarchy bus įdiegta. Pati USB atmintinė su įjungta šia funkcija dar paleisti negali, todėl prieš paleisdami iš atmintinės UEFI nustatymuose išjunkite **Secure Boot**, bet **TPM 2.0** palikite įjungtą.
 
 Dar nepasiruošę diegti? Diegimo programos pasveikinimo ekrane paspauskite `Space` ir išbandykite visą Omarchy darbalaukį neliesdami savo diskų. Jūsų kompiuterio aparatinė įranga ir tvarkyklės bus paruoštos seansui, todėl galėsite iš tikrųjų išbandyti Wi-Fi, garsą, temas ir programas.
 
@@ -34,17 +34,17 @@ Viso disko šifravimas neleis paleidžiant įvesti slaptažodžio iš Bluetooth 
 
 ### Diegimas kitam savininkui
 
-Jei ruošiate kompiuterį kitam žmogui — šeimos nariui, naujam darbuotojui, pirkėjui — neturėtumėte už jį atsakinėti į asmeninius klausimus. Pačiame pirmame diegimo programos ekrane (klaviatūros pasirinkimo) paspauskite `Ctrl + C`, ir Omarchy pasiūlys vietoj to paruošti kompiuterį kitam savininkui. Sistema įdiegiama iš karto, bet visa asmeninė sąranka — klaviatūros išdėstymas, vartotojo vardas, slaptažodis — atidedama iki pirmojo kompiuterio paleidimo. Diskas vis tiek užšifruojamas, o slaptažodis, kurį naujasis savininkas pasirenka per tą pirmąjį paleidimą, tampa ir šifravimo slaptažodžiu. (Kompiuterį, kurį jau naudojote, taip pat galima perduoti neįdiegiant iš naujo — žr. [kompiuterio nustatymas iš naujo](49-security.md).)
+Jei ruošiate kompiuterį kitam žmogui — šeimos nariui, naujam darbuotojui, pirkėjui — neturėtumėte už jį atsakinėti į asmeninius klausimus. Pačiame pirmame diegimo programos ekrane (klaviatūros pasirinkimo) paspauskite `Ctrl + C`, ir Omarchy pasiūlys vietoj to paruošti kompiuterį kitam savininkui. Sistema įdiegiama iš karto, bet visa asmeninė sąranka — klaviatūros išdėstymas, vartotojo vardas, slaptažodis — atidedama iki pirmojo kompiuterio paleidimo. Diskas vis tiek užšifruojamas, o slaptažodis, kurį naujasis savininkas pasirenka per tą pirmąjį paleidimą, tampa ir šifravimo slaptažodžiu. (Kompiuterį, kurį jau naudojote, taip pat galima perduoti neįdiegiant iš naujo — žr. [kompiuterio nustatymas iš naujo](48-security.md).)
 
 ### Diegimas be priežiūros
 
-ISO taip pat gali įsidiegti visiškai savarankiškai — be klaviatūros, be vedlio — kai jo konfigūracija pateikiama antrame diske. Taip Omarchy galima naudoti kaip pagrindinį atvaizdą VM ir kompiuterių parko įrenginiams. Žr. [diegimas be priežiūros](06-unattended-installs.md).
+ISO taip pat gali įsidiegti visiškai savarankiškai — be klaviatūros, be vedlio — kai jo konfigūracija pateikiama antrame diske. Taip Omarchy galima naudoti kaip pagrindinį atvaizdą VM ir kompiuterių parko įrenginiams. Žr. [diegimas be priežiūros](51-unattended-installs.md).
 
 ### Šifravimas
 
 Omarchy visada diegiama su šifravimu. Tai saugus ir atsakingas pasirinkimas bet kuriam kompiuteriui, kuris gali būti pamestas ar pavogtas. Nenorite, kad kas nors, gavęs prieigą prie jūsų aparatinės įrangos, galėtų pasiekti jūsų duomenis!
 
-Kompiuteriui, kuris turi paleistis, kai nieko nėra šalia įvesti disko slaptažodžio, pavyzdžiui, nuotoliniam kompiuteriui ar tokiam, kurį perdavėte agentui, vietoj to įjunkite [prisijungimą be slaptažodžio](49-security.md#passwordless-login).
+Kompiuteriui, kuris turi paleistis, kai nieko nėra šalia įvesti disko slaptažodžio, pavyzdžiui, nuotoliniam kompiuteriui ar tokiam, kurį perdavėte agentui, vietoj to įjunkite [prisijungimą be slaptažodžio](48-security.md#passwordless-login).
 
 ### Kalba
 

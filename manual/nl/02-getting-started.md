@@ -1,8 +1,8 @@
 # Aan de slag
 
-Omarchy wordt geïnstalleerd met een ISO. Je kunt kiezen tussen een installatie op de volledige schijf, waarbij de hele schijf wordt overgenomen, of een installatie in vrije ruimte, waarbij Omarchy in de niet-toegewezen ruimte op een schijf wordt geplaatst — zo dualboot je naast Windows of een ander OS (zie [dual-boot-installatie](04-dual-boot-install.md) — let op dat je eerst BitLocker in Windows moet uitschakelen). Hoe dan ook is de installatie altijd volledig versleuteld, en de optie voor de volledige schijf wist de geselecteerde schijf, dus zorg dat je een back-up maakt voordat je een bestaande schijf gebruikt!
+Omarchy wordt geïnstalleerd met een ISO. Je kunt kiezen tussen een installatie op de volledige schijf, waarbij de hele schijf wordt overgenomen, of een installatie in vrije ruimte, waarbij Omarchy in de niet-toegewezen ruimte op een schijf wordt geplaatst — zo dualboot je naast Windows of een ander OS (zie [dual-boot-installatie](50-dual-boot-install.md) — let op dat je eerst BitLocker in Windows moet uitschakelen). Hoe dan ook is de installatie altijd volledig versleuteld, en de optie voor de volledige schijf wist de geselecteerde schijf, dus zorg dat je een back-up maakt voordat je een bestaande schijf gebruikt!
 
-Op een Apple Silicon Mac installeer je in plaats daarvan vanuit macOS, zonder ISO of USB-stick. Zie [Omarchy voor Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
+Op een Apple Silicon Mac installeer je in plaats daarvan vanuit macOS, zonder ISO of USB-stick. Zie [Omarchy voor Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
 [Download eerst de Omarchy-ISO](https://omarchy.org/), zet hem op een USB-stick (gebruik [Rufus](https://rufus.ie/) op Windows, [balenaEtcher](https://etcher.balena.io/) op Mac, of [caligula](https://github.com/ifd3f/caligula) op Linux), en start op vanaf de stick.
 
@@ -14,7 +14,7 @@ Er zijn drie ISO's, dus kies degene voor jouw machine:
 
 Download op het vasteland van China in plaats daarvan de ISO's van de China-editie van [omarchy.cn](https://omarchy.cn/).
 
-Omarchy ondersteunt Secure Boot, en je [stelt het in](49-security.md#secure-boot) zodra Omarchy is geïnstalleerd. De USB-stick zelf kan er nog niet mee opstarten, dus schakel **Secure Boot** uit in je UEFI-instellingen voordat je vanaf de stick opstart, maar laat **TPM 2.0** aanstaan.
+Omarchy ondersteunt Secure Boot, en je [stelt het in](48-security.md#secure-boot) zodra Omarchy is geïnstalleerd. De USB-stick zelf kan er nog niet mee opstarten, dus schakel **Secure Boot** uit in je UEFI-instellingen voordat je vanaf de stick opstart, maar laat **TPM 2.0** aanstaan.
 
 Nog niet klaar om te installeren? Druk op `Space` op het welkomstscherm van het installatieprogramma om het volledige Omarchy-bureaublad uit te proberen zonder je schijven aan te raken. De hardware en drivers van je machine worden voor de sessie ingesteld, zodat je Wi-Fi, geluid, thema's en apps echt kunt testen.
 
@@ -34,17 +34,17 @@ Met de volledige schijfversleuteling kun je het wachtwoord bij het opstarten nie
 
 ### Installeren voor een andere eigenaar
 
-Als je een machine instelt voor iemand anders — een familielid, een nieuwe medewerker, een koper — moet je de persoonlijke vragen niet namens hen beantwoorden. Druk op `Ctrl + C` op het allereerste scherm van het installatieprogramma (de toetsenbordselectie), en Omarchy zal aanbieden om de machine in plaats daarvan voor te bereiden voor een andere eigenaar. Het systeem wordt meteen geïnstalleerd, maar alle persoonlijke instellingen — toetsenbordindeling, gebruikersnaam, wachtwoord — worden uitgesteld tot de machine voor het eerst opstart. De schijf is nog steeds versleuteld, en het wachtwoord dat de nieuwe eigenaar bij die eerste start kiest, wordt ook het versleutelingswachtwoord. (Een machine die je al hebt gebruikt, kan ook zonder herinstallatie worden overgedragen — zie [de computer resetten](49-security.md).)
+Als je een machine instelt voor iemand anders — een familielid, een nieuwe medewerker, een koper — moet je de persoonlijke vragen niet namens hen beantwoorden. Druk op `Ctrl + C` op het allereerste scherm van het installatieprogramma (de toetsenbordselectie), en Omarchy zal aanbieden om de machine in plaats daarvan voor te bereiden voor een andere eigenaar. Het systeem wordt meteen geïnstalleerd, maar alle persoonlijke instellingen — toetsenbordindeling, gebruikersnaam, wachtwoord — worden uitgesteld tot de machine voor het eerst opstart. De schijf is nog steeds versleuteld, en het wachtwoord dat de nieuwe eigenaar bij die eerste start kiest, wordt ook het versleutelingswachtwoord. (Een machine die je al hebt gebruikt, kan ook zonder herinstallatie worden overgedragen — zie [de computer resetten](48-security.md).)
 
 ### Installaties zonder toezicht
 
-De ISO kan ook volledig zelfstandig installeren — geen toetsenbord, geen wizard — wanneer hij zijn configuratie krijgt aangereikt op een tweede schijf. Dat is de manier om Omarchy te behandelen als een basisimage voor VM's en machineparken. Zie [installaties zonder toezicht](06-unattended-installs.md).
+De ISO kan ook volledig zelfstandig installeren — geen toetsenbord, geen wizard — wanneer hij zijn configuratie krijgt aangereikt op een tweede schijf. Dat is de manier om Omarchy te behandelen als een basisimage voor VM's en machineparken. Zie [installaties zonder toezicht](51-unattended-installs.md).
 
 ### Versleuteling
 
 Omarchy wordt altijd met versleuteling geïnstalleerd. Dat is de veilige, verantwoorde keuze voor elke computer die mogelijk verloren kan raken of gestolen kan worden. Je wilt niet dat iemand met toegang tot je hardware bij je gegevens kan!
 
-Voor een machine die moet opstarten zonder dat er iemand is om het schijfwachtwoord te typen, zoals een machine op afstand of een machine die je aan een agent hebt overhandigd, schakel je in plaats daarvan [Inloggen zonder wachtwoord](49-security.md#passwordless-login) in.
+Voor een machine die moet opstarten zonder dat er iemand is om het schijfwachtwoord te typen, zoals een machine op afstand of een machine die je aan een agent hebt overhandigd, schakel je in plaats daarvan [Inloggen zonder wachtwoord](48-security.md#passwordless-login) in.
 
 ### Taal
 

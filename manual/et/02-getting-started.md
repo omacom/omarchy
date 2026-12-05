@@ -1,8 +1,8 @@
 # Alustamine
 
-Omarchy paigaldatakse ISO abil. Saad valida täisketta paigalduse, mis võtab üle kogu ketta, või vaba ruumi paigalduse, mis paneb Omarchy kettale jaotamata ruumi — nii saad topeltbuutida Windowsi või mõne muu OS-i kõrval (vt [topeltbuutimisega paigaldus](04-dual-boot-install.md) — pane tähele, et Windowsis tuleb esmalt BitLocker välja lülitada). Mõlemal juhul on paigaldus alati täielikult krüptitud ja täisketta valik pühib valitud ketta puhtaks, nii et tee olemasolevat ketast kasutades kindlasti enne varukoopia!
+Omarchy paigaldatakse ISO abil. Saad valida täisketta paigalduse, mis võtab üle kogu ketta, või vaba ruumi paigalduse, mis paneb Omarchy kettale jaotamata ruumi — nii saad topeltbuutida Windowsi või mõne muu OS-i kõrval (vt [topeltbuutimisega paigaldus](50-dual-boot-install.md) — pane tähele, et Windowsis tuleb esmalt BitLocker välja lülitada). Mõlemal juhul on paigaldus alati täielikult krüptitud ja täisketta valik pühib valitud ketta puhtaks, nii et tee olemasolevat ketast kasutades kindlasti enne varukoopia!
 
-Apple Silicon Macil paigaldad macOS-ist, ilma ISO või USB-mälupulgata. Vt [Omarchy Apple Siliconile](05-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon Macil paigaldad macOS-ist, ilma ISO või USB-mälupulgata. Vt [Omarchy Apple Siliconile](44-mac-support.md#omarchy-for-apple-silicon).
 
 [Laadi alla Omarchy ISO](https://omarchy.org/), pane see kõigepealt USB-mälupulgale (kasuta Windowsis [Rufus](https://rufus.ie/), Macis [balenaEtcher](https://etcher.balena.io/) või Linuxis [caligula](https://github.com/ifd3f/caligula)) ja buudi pulgalt.
 
@@ -14,7 +14,7 @@ ISO-sid on kolm, nii et vali oma masinale sobiv:
 
 Mandri-Hiinas laadi selle asemel China editioni ISO-d alla saidilt [omarchy.cn](https://omarchy.cn/).
 
-Omarchy toetab Secure Booti ja sa [seadistad selle](49-security.md#secure-boot), kui Omarchy on paigaldatud. USB-mälupulk ise sellega veel käivituda ei saa, nii et lülita UEFI seadetes enne pulgalt buutimist **Secure Boot** välja, aga jäta **TPM 2.0** sisse.
+Omarchy toetab Secure Booti ja sa [seadistad selle](48-security.md#secure-boot), kui Omarchy on paigaldatud. USB-mälupulk ise sellega veel käivituda ei saa, nii et lülita UEFI seadetes enne pulgalt buutimist **Secure Boot** välja, aga jäta **TPM 2.0** sisse.
 
 Pole veel valmis paigaldama? Vajuta paigaldaja tervituskuval `Space`, et proovida täielikku Omarchy töölauda ilma oma kettaid puutumata. Sinu masina riistvara ja draiverid seadistatakse seansi jaoks, nii et saad Wi-Fi, heli, teemasid ja rakendusi päriselt katsetada.
 
@@ -34,17 +34,17 @@ Täisketta krüptimine ei lase sul käivitamisel parooli Bluetooth-klaviatuurilt
 
 ### Teisele omanikule paigaldamine
 
-Kui seadistad masinat kellelegi teisele — pereliikmele, uuele töötajale, ostjale — ei peaks sa nende eest isiklikele küsimustele vastama. Vajuta paigaldaja kõige esimesel kuval (klaviatuuri valik) `Ctrl + C` ja Omarchy pakub selle asemel masina teisele omanikule ettevalmistamist. Süsteem paigaldatakse kohe, aga kogu isiklik seadistus — klaviatuuripaigutus, kasutajanimi, parool — lükkub edasi ajani, mil masin esimest korda käivitub. Ketas on endiselt krüptitud ja parool, mille uus omanik sellel esimesel buutimisel valib, saab ka krüptimisparooliks. (Juba kasutatud masina saab ka ilma uuesti paigaldamata üle anda — vt [arvuti lähtestamine](49-security.md).)
+Kui seadistad masinat kellelegi teisele — pereliikmele, uuele töötajale, ostjale — ei peaks sa nende eest isiklikele küsimustele vastama. Vajuta paigaldaja kõige esimesel kuval (klaviatuuri valik) `Ctrl + C` ja Omarchy pakub selle asemel masina teisele omanikule ettevalmistamist. Süsteem paigaldatakse kohe, aga kogu isiklik seadistus — klaviatuuripaigutus, kasutajanimi, parool — lükkub edasi ajani, mil masin esimest korda käivitub. Ketas on endiselt krüptitud ja parool, mille uus omanik sellel esimesel buutimisel valib, saab ka krüptimisparooliks. (Juba kasutatud masina saab ka ilma uuesti paigaldamata üle anda — vt [arvuti lähtestamine](48-security.md).)
 
 ### Järelevalveta paigaldused
 
-ISO saab paigaldada ka täiesti iseseisvalt — ilma klaviatuuri ja viisardita — kui sellele antakse konfiguratsioon teisel kettal. See on viis käsitleda Omarchyt VM-ide ja masinaparkide baaskujutisena. Vt [järelevalveta paigaldused](06-unattended-installs.md).
+ISO saab paigaldada ka täiesti iseseisvalt — ilma klaviatuuri ja viisardita — kui sellele antakse konfiguratsioon teisel kettal. See on viis käsitleda Omarchyt VM-ide ja masinaparkide baaskujutisena. Vt [järelevalveta paigaldused](51-unattended-installs.md).
 
 ### Krüptimine
 
 Omarchy paigaldatakse alati krüptimisega. See on iga arvuti puhul, mis võib üldse kaduma minna või varastatud saada, turvaline ja vastutustundlik valik. Sa ei taha, et keegi sinu riistvarale ligi pääsedes saaks sinu andmed kätte!
 
-Masina puhul, mis peab buutima ilma, et keegi ketta parooli sisestaks, näiteks kaugmasin või masin, mille oled agendile üle andnud, lülita selle asemel sisse [Paroolita sisselogimine](49-security.md#passwordless-login).
+Masina puhul, mis peab buutima ilma, et keegi ketta parooli sisestaks, näiteks kaugmasin või masin, mille oled agendile üle andnud, lülita selle asemel sisse [Paroolita sisselogimine](48-security.md#passwordless-login).
 
 ### Keel
 

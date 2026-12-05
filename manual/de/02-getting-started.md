@@ -1,8 +1,8 @@
 # Erste Schritte
 
-Omarchy wird mithilfe einer ISO installiert. Du kannst zwischen einer Installation auf dem gesamten Laufwerk, die das komplette Laufwerk übernimmt, und einer Installation im freien Speicherplatz wählen, die Omarchy im nicht zugewiesenen Speicherplatz auf einem Laufwerk unterbringt — so richtest du ein Dual-Boot-System neben Windows oder einem anderen OS ein (siehe [Dual-Boot-Installation](04-dual-boot-install.md) — beachte, dass du zuerst BitLocker in Windows deaktivieren musst). In beiden Fällen ist die Installation immer vollständig verschlüsselt, und die Option für das gesamte Laufwerk löscht das ausgewählte Laufwerk, also erstelle unbedingt ein Backup, bevor du ein bereits verwendetes Laufwerk nutzt!
+Omarchy wird mithilfe einer ISO installiert. Du kannst zwischen einer Installation auf dem gesamten Laufwerk, die das komplette Laufwerk übernimmt, und einer Installation im freien Speicherplatz wählen, die Omarchy im nicht zugewiesenen Speicherplatz auf einem Laufwerk unterbringt — so richtest du ein Dual-Boot-System neben Windows oder einem anderen OS ein (siehe [Dual-Boot-Installation](50-dual-boot-install.md) — beachte, dass du zuerst BitLocker in Windows deaktivieren musst). In beiden Fällen ist die Installation immer vollständig verschlüsselt, und die Option für das gesamte Laufwerk löscht das ausgewählte Laufwerk, also erstelle unbedingt ein Backup, bevor du ein bereits verwendetes Laufwerk nutzt!
 
-Auf einem Apple Silicon Mac installierst du stattdessen von macOS aus, ohne ISO oder USB-Stick. Siehe [Omarchy für Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
+Auf einem Apple Silicon Mac installierst du stattdessen von macOS aus, ohne ISO oder USB-Stick. Siehe [Omarchy für Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
 [Lade zuerst die Omarchy ISO herunter](https://omarchy.org/), kopiere sie auf einen USB-Stick (verwende dazu [Rufus](https://rufus.ie/) unter Windows, [balenaEtcher](https://etcher.balena.io/) auf dem Mac oder [caligula](https://github.com/ifd3f/caligula) unter Linux) und boote vom Stick.
 
@@ -14,7 +14,7 @@ Es gibt drei ISOs, also wähle die für deinen Rechner passende aus:
 
 Lade in Festlandchina stattdessen die ISOs der China-Edition von [omarchy.cn](https://omarchy.cn/) herunter.
 
-Omarchy unterstützt Secure Boot, und du [richtest es ein](49-security.md#secure-boot), sobald Omarchy installiert ist. Der USB-Stick selbst kann damit noch nicht starten, also deaktiviere **Secure Boot** in deinen UEFI-Einstellungen, bevor du vom Stick bootest, lasse **TPM 2.0** aber aktiviert.
+Omarchy unterstützt Secure Boot, und du [richtest es ein](48-security.md#secure-boot), sobald Omarchy installiert ist. Der USB-Stick selbst kann damit noch nicht starten, also deaktiviere **Secure Boot** in deinen UEFI-Einstellungen, bevor du vom Stick bootest, lasse **TPM 2.0** aber aktiviert.
 
 Noch nicht bereit zur Installation? Drücke auf dem Willkommensbildschirm des Installers `Space`, um den vollständigen Omarchy Desktop auszuprobieren, ohne deine Laufwerke anzutasten. Die Hardware und Treiber deines Rechners werden für die Sitzung eingerichtet, sodass du Wi-Fi, Sound, Themes und Apps in echt testen kannst.
 
@@ -34,17 +34,17 @@ Die Verschlüsselung des gesamten Laufwerks erlaubt es dir nicht, das Passwort b
 
 ### Für einen anderen Besitzer installieren
 
-Wenn du einen Rechner für jemand anderen einrichtest — ein Familienmitglied, einen neuen Mitarbeiter, einen Käufer — solltest du die persönlichen Fragen nicht in seinem Namen beantworten. Drücke auf dem allerersten Bildschirm des Installers (der Tastaturauswahl) `Ctrl + C`, und Omarchy wird stattdessen anbieten, den Rechner für einen anderen Besitzer vorzubereiten. Das System wird sofort installiert, aber die gesamte persönliche Einrichtung — Tastaturlayout, Benutzername, Passwort — wird aufgeschoben, bis der Rechner zum ersten Mal bootet. Das Laufwerk ist weiterhin verschlüsselt, und das Passwort, das der neue Besitzer bei diesem ersten Boot wählt, wird auch zum Verschlüsselungspasswort. (Einen Rechner, den du bereits verwendet hast, kannst du auch ohne Neuinstallation übergeben — siehe [Computer zurücksetzen](49-security.md).)
+Wenn du einen Rechner für jemand anderen einrichtest — ein Familienmitglied, einen neuen Mitarbeiter, einen Käufer — solltest du die persönlichen Fragen nicht in seinem Namen beantworten. Drücke auf dem allerersten Bildschirm des Installers (der Tastaturauswahl) `Ctrl + C`, und Omarchy wird stattdessen anbieten, den Rechner für einen anderen Besitzer vorzubereiten. Das System wird sofort installiert, aber die gesamte persönliche Einrichtung — Tastaturlayout, Benutzername, Passwort — wird aufgeschoben, bis der Rechner zum ersten Mal bootet. Das Laufwerk ist weiterhin verschlüsselt, und das Passwort, das der neue Besitzer bei diesem ersten Boot wählt, wird auch zum Verschlüsselungspasswort. (Einen Rechner, den du bereits verwendet hast, kannst du auch ohne Neuinstallation übergeben — siehe [Computer zurücksetzen](48-security.md).)
 
 ### Unbeaufsichtigte Installationen
 
-Die ISO kann auch völlig eigenständig installieren — ohne Tastatur, ohne Assistent — wenn sie ihre Konfiguration auf einem zweiten Laufwerk übergeben bekommt. So behandelst du Omarchy als Basis-Image für VMs und Flottenrechner. Siehe [unbeaufsichtigte Installationen](06-unattended-installs.md).
+Die ISO kann auch völlig eigenständig installieren — ohne Tastatur, ohne Assistent — wenn sie ihre Konfiguration auf einem zweiten Laufwerk übergeben bekommt. So behandelst du Omarchy als Basis-Image für VMs und Flottenrechner. Siehe [unbeaufsichtigte Installationen](51-unattended-installs.md).
 
 ### Verschlüsselung
 
 Omarchy wird immer mit Verschlüsselung installiert. Das ist die sichere, verantwortungsvolle Wahl für jeden Computer, der möglicherweise verloren gehen oder gestohlen werden kann. Du willst nicht, dass jemand mit Zugang zu deiner Hardware an deine Daten gelangen kann!
 
-Für einen Rechner, der booten muss, ohne dass jemand da ist, der das Festplattenpasswort eingibt, etwa einen Remote-Rechner oder einen, den du einem Agenten übergeben hast, aktiviere stattdessen die [passwortlose Anmeldung](49-security.md#passwordless-login).
+Für einen Rechner, der booten muss, ohne dass jemand da ist, der das Festplattenpasswort eingibt, etwa einen Remote-Rechner oder einen, den du einem Agenten übergeben hast, aktiviere stattdessen die [passwortlose Anmeldung](48-security.md#passwordless-login).
 
 ### Sprache
 

@@ -1,8 +1,8 @@
 # Kuanza
 
-Omarchy husakinishwa kwa kutumia ISO. Unaweza kuchagua kati ya usakinishaji wa diski nzima, unaotwaa kiendeshi kizima, au usakinishaji wa nafasi tupu, unaoweka Omarchy kwenye nafasi ambayo haijatengewa kwenye kiendeshi — hivyo ndivyo unavyoanzisha pamoja na Windows au OS nyingine (tazama [usakinishaji wa kuanzisha pamoja](04-dual-boot-install.md) — kumbuka kwamba utahitaji kuzima BitLocker kwenye Windows kwanza). Vyovyote vile, usakinishaji huwa umesimbwa kwa njia fiche kikamilifu kila wakati, na chaguo la diski nzima litafuta kiendeshi kilichochaguliwa, kwa hivyo hakikisha umehifadhi nakala rudufu kabla ya kutumia kilichopo!
+Omarchy husakinishwa kwa kutumia ISO. Unaweza kuchagua kati ya usakinishaji wa diski nzima, unaotwaa kiendeshi kizima, au usakinishaji wa nafasi tupu, unaoweka Omarchy kwenye nafasi ambayo haijatengewa kwenye kiendeshi — hivyo ndivyo unavyoanzisha pamoja na Windows au OS nyingine (tazama [usakinishaji wa kuanzisha pamoja](50-dual-boot-install.md) — kumbuka kwamba utahitaji kuzima BitLocker kwenye Windows kwanza). Vyovyote vile, usakinishaji huwa umesimbwa kwa njia fiche kikamilifu kila wakati, na chaguo la diski nzima litafuta kiendeshi kilichochaguliwa, kwa hivyo hakikisha umehifadhi nakala rudufu kabla ya kutumia kilichopo!
 
-Kwenye Apple Silicon Mac, husakinisha kutoka macOS badala yake, bila ISO wala kijiti cha USB. Tazama [Omarchy kwa Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
+Kwenye Apple Silicon Mac, husakinisha kutoka macOS badala yake, bila ISO wala kijiti cha USB. Tazama [Omarchy kwa Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
 [Pakua ISO ya Omarchy](https://omarchy.org/) kwanza, iweke kwenye kijiti cha USB (tumia [Rufus](https://rufus.ie/) kwenye Windows, [balenaEtcher](https://etcher.balena.io/) kwenye Mac, au [caligula](https://github.com/ifd3f/caligula) kwenye Linux), na uanzishe kutoka kwenye kijiti hicho.
 
@@ -14,7 +14,7 @@ Kuna ISO tatu, kwa hivyo chagua ile ya mashine yako:
 
 Katika China bara, pakua ISO za toleo la China kutoka [omarchy.cn](https://omarchy.cn/) badala yake.
 
-Omarchy inakubali Secure Boot, na [unaisanidi](49-security.md#secure-boot) mara Omarchy inaposakinishwa. Kijiti chenyewe cha USB hakiwezi kuanza kikiwa kimewashwa bado, kwa hivyo zima **Secure Boot** katika mipangilio yako ya UEFI kabla ya kuanzisha kijiti, lakini acha **TPM 2.0** ikiwa imewashwa.
+Omarchy inakubali Secure Boot, na [unaisanidi](48-security.md#secure-boot) mara Omarchy inaposakinishwa. Kijiti chenyewe cha USB hakiwezi kuanza kikiwa kimewashwa bado, kwa hivyo zima **Secure Boot** katika mipangilio yako ya UEFI kabla ya kuanzisha kijiti, lakini acha **TPM 2.0** ikiwa imewashwa.
 
 Hauko tayari kusakinisha? Bonyeza `Space` kwenye skrini ya ukaribisho ya kisakinishi ili ujaribu eneo-kazi kamili la Omarchy bila kugusa diski zako. Vifaa vya mashine yako na viendeshi vimesanidiwa kwa kipindi hicho, kwa hivyo unaweza kujaribu Wi-Fi, sauti, mandhari, na programu kihalisi.
 
@@ -34,17 +34,17 @@ Usimbaji fiche wa diski nzima hautakuruhusu kuingiza nenosiri kutoka kwenye kibo
 
 ### Kusakinisha kwa mmiliki mwingine
 
-Ikiwa unatayarisha mashine kwa ajili ya mtu mwingine — mwanafamilia, mfanyakazi mpya, mnunuzi — hupaswi kujibu maswali ya kibinafsi kwa niaba yao. Bonyeza `Ctrl + C` kwenye skrini ya kwanza kabisa ya kisakinishi (uchaguzi wa kibodi), na Omarchy itajitolea kutayarisha mashine kwa mmiliki mwingine badala yake. Mfumo husakinishwa mara moja, lakini usanidi wote wa kibinafsi — mpangilio wa kibodi, jina la mtumiaji, nenosiri — huahirishwa hadi mashine itakapowashwa kwa mara ya kwanza. Kiendeshi bado kimesimbwa kwa njia fiche, na nenosiri ambalo mmiliki mpya atalichagua kwenye uanzishaji huo wa kwanza huwa nenosiri la usimbaji fiche pia. (Mashine ambayo tayari umekuwa ukiitumia inaweza kukabidhiwa bila kusakinisha upya pia — tazama [kuweka upya kompyuta](49-security.md).)
+Ikiwa unatayarisha mashine kwa ajili ya mtu mwingine — mwanafamilia, mfanyakazi mpya, mnunuzi — hupaswi kujibu maswali ya kibinafsi kwa niaba yao. Bonyeza `Ctrl + C` kwenye skrini ya kwanza kabisa ya kisakinishi (uchaguzi wa kibodi), na Omarchy itajitolea kutayarisha mashine kwa mmiliki mwingine badala yake. Mfumo husakinishwa mara moja, lakini usanidi wote wa kibinafsi — mpangilio wa kibodi, jina la mtumiaji, nenosiri — huahirishwa hadi mashine itakapowashwa kwa mara ya kwanza. Kiendeshi bado kimesimbwa kwa njia fiche, na nenosiri ambalo mmiliki mpya atalichagua kwenye uanzishaji huo wa kwanza huwa nenosiri la usimbaji fiche pia. (Mashine ambayo tayari umekuwa ukiitumia inaweza kukabidhiwa bila kusakinisha upya pia — tazama [kuweka upya kompyuta](48-security.md).)
 
 ### Usakinishaji usiohitaji msimamizi
 
-ISO inaweza pia kusakinisha yenyewe kabisa — bila kibodi, bila mwongozo wa hatua kwa hatua — inapopewa usanidi wake kwenye kiendeshi cha pili. Hiyo ndiyo njia ya kuchukulia Omarchy kama taswira ya msingi kwa VM na mashine za kundi. Tazama [usakinishaji usiohitaji msimamizi](06-unattended-installs.md).
+ISO inaweza pia kusakinisha yenyewe kabisa — bila kibodi, bila mwongozo wa hatua kwa hatua — inapopewa usanidi wake kwenye kiendeshi cha pili. Hiyo ndiyo njia ya kuchukulia Omarchy kama taswira ya msingi kwa VM na mashine za kundi. Tazama [usakinishaji usiohitaji msimamizi](51-unattended-installs.md).
 
 ### Usimbaji fiche
 
 Omarchy husakinishwa kila wakati ikiwa na usimbaji fiche. Ni chaguo salama, lenye uwajibikaji kwa kompyuta yoyote inayoweza kupotea au kuibiwa. Hutaki mtu yeyote mwenye ufikiaji wa vifaa vyako aweze kupata data yako!
 
-Kwa mashine inayopaswa kuwashwa bila mtu yeyote wa kuchapa nenosiri la diski, kama mashine ya mbali au ile uliyomkabidhi wakala, washa [Kuingia bila nenosiri](49-security.md#passwordless-login) badala yake.
+Kwa mashine inayopaswa kuwashwa bila mtu yeyote wa kuchapa nenosiri la diski, kama mashine ya mbali au ile uliyomkabidhi wakala, washa [Kuingia bila nenosiri](48-security.md#passwordless-login) badala yake.
 
 ### Lugha
 

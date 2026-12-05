@@ -1,8 +1,8 @@
 # 開始使用
 
-Omarchy 是使用 ISO 進行安裝。你可以選擇整顆磁碟安裝，也就是接管整顆磁碟，或是可用空間安裝，也就是將 Omarchy 放入磁碟上未配置的空間 — 這就是與 Windows 或另一個作業系統並存雙重開機的方式（請參閱[雙重開機安裝](04-dual-boot-install.md) — 請注意，你需要先在 Windows 中關閉 BitLocker）。無論哪種方式，安裝一律完全加密，而且整顆磁碟選項會抹除選定的磁碟，所以在現有的磁碟上使用之前，務必先備份！
+Omarchy 是使用 ISO 進行安裝。你可以選擇整顆磁碟安裝，也就是接管整顆磁碟，或是可用空間安裝，也就是將 Omarchy 放入磁碟上未配置的空間 — 這就是與 Windows 或另一個作業系統並存雙重開機的方式（請參閱[雙重開機安裝](50-dual-boot-install.md) — 請注意，你需要先在 Windows 中關閉 BitLocker）。無論哪種方式，安裝一律完全加密，而且整顆磁碟選項會抹除選定的磁碟，所以在現有的磁碟上使用之前，務必先備份！
 
-在 Apple Silicon Mac 上，你改從 macOS 安裝，不需要 ISO 或 USB 隨身碟。請參閱[適用於 Apple Silicon 的 Omarchy](05-mac-support.md#omarchy-for-apple-silicon)。
+在 Apple Silicon Mac 上，你改從 macOS 安裝，不需要 ISO 或 USB 隨身碟。請參閱[適用於 Apple Silicon 的 Omarchy](44-mac-support.md#omarchy-for-apple-silicon)。
 
 先[下載 Omarchy ISO](https://omarchy.org/)，將它放入 USB 隨身碟（在 Windows 上使用 [Rufus](https://rufus.ie/)，在 Mac 上使用 [balenaEtcher](https://etcher.balena.io/)，在 Linux 上使用 [caligula](https://github.com/ifd3f/caligula)），然後從隨身碟開機。
 
@@ -14,7 +14,7 @@ Omarchy 是使用 ISO 進行安裝。你可以選擇整顆磁碟安裝，也就�
 
 在中國大陸，請改從 [omarchy.cn](https://omarchy.cn/) 下載中國版的 ISO。
 
-Omarchy 支援 Secure Boot，而且你要在 Omarchy 安裝完成後再[進行設定](49-security.md#secure-boot)。USB 隨身碟本身還無法在開啟它的情況下啟動，所以在從隨身碟開機之前，請先在你的 UEFI 設定中關閉 **Secure Boot**，但保持 **TPM 2.0** 開啟。
+Omarchy 支援 Secure Boot，而且你要在 Omarchy 安裝完成後再[進行設定](48-security.md#secure-boot)。USB 隨身碟本身還無法在開啟它的情況下啟動，所以在從隨身碟開機之前，請先在你的 UEFI 設定中關閉 **Secure Boot**，但保持 **TPM 2.0** 開啟。
 
 還沒準備好安裝嗎？在安裝程式的歡迎畫面上按下 `Space`，即可在不碰觸磁碟的情況下試用完整的 Omarchy 桌面。你機器的硬體與驅動程式會為該工作階段設定好，所以你可以實際測試 Wi-Fi、音效、主題與應用程式。
 
@@ -34,17 +34,17 @@ Omarchy 支援 Secure Boot，而且你要在 Omarchy 安裝完成後再[進行�
 
 ### 為另一個擁有者安裝
 
-如果你正在為別人設定一部機器 — 家人、新員工、買家 — 你不應該代替他們回答個人問題。在安裝程式的第一個畫面（鍵盤選擇）按下 `Ctrl + C`，Omarchy 就會改為提供為另一個擁有者準備機器的選項。系統會立即安裝，但所有個人設定 — 鍵盤配置、使用者名稱、密碼 — 都會延遲到機器第一次開機時才進行。磁碟仍然是加密的，而且新擁有者在第一次開機時挑選的密碼，也會成為加密密碼。（一部你已經使用過的機器也可以不重新安裝就交接出去 — 請參閱[重設電腦](49-security.md)。）
+如果你正在為別人設定一部機器 — 家人、新員工、買家 — 你不應該代替他們回答個人問題。在安裝程式的第一個畫面（鍵盤選擇）按下 `Ctrl + C`，Omarchy 就會改為提供為另一個擁有者準備機器的選項。系統會立即安裝，但所有個人設定 — 鍵盤配置、使用者名稱、密碼 — 都會延遲到機器第一次開機時才進行。磁碟仍然是加密的，而且新擁有者在第一次開機時挑選的密碼，也會成為加密密碼。（一部你已經使用過的機器也可以不重新安裝就交接出去 — 請參閱[重設電腦](48-security.md)。）
 
 ### 無人值守安裝
 
-ISO 也可以完全自行安裝 — 不需要鍵盤、不需要精靈 — 只要透過第二顆磁碟提供設定給它。這就是將 Omarchy 視為 VM 與機隊機器的基礎映像檔的方式。請參閱[無人值守安裝](06-unattended-installs.md)。
+ISO 也可以完全自行安裝 — 不需要鍵盤、不需要精靈 — 只要透過第二顆磁碟提供設定給它。這就是將 Omarchy 視為 VM 與機隊機器的基礎映像檔的方式。請參閱[無人值守安裝](51-unattended-installs.md)。
 
 ### 加密
 
 Omarchy 一律以加密方式安裝。對於任何可能遺失或被竊的電腦，這是安全、負責任的選擇。你不會希望任何能接觸到你硬體的人，都能取得你的資料！
 
-對於一部必須在沒有人在場輸入磁碟密碼的情況下開機的機器，例如遠端機器，或是你交給某個 agent 的機器，請改為開啟[免密碼登入](49-security.md#passwordless-login)。
+對於一部必須在沒有人在場輸入磁碟密碼的情況下開機的機器，例如遠端機器，或是你交給某個 agent 的機器，請改為開啟[免密碼登入](48-security.md#passwordless-login)。
 
 ### 語言
 

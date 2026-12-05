@@ -1,8 +1,8 @@
 # Ishni boshlash
 
-Omarchy ISO yordamida o'rnatiladi. Siz butun diskni egallaydigan to'liq diskka o'rnatish bilan diskdagi ajratilmagan bo'sh joyga Omarchy'ni joylashtiradigan bo'sh joyga o'rnatish orasidan birini tanlashingiz mumkin — Windows yoki boshqa OT bilan yonma-yon ikkita tizimni ishlatish shunday amalga oshiriladi (qarang: [ikkita tizimni yonma-yon o'rnatish](04-dual-boot-install.md) — e'tibor bering, avval Windows'da BitLocker'ni o'chirib qo'yishingiz kerak bo'ladi). Har qanday holatda ham o'rnatish har doim to'liq shifrlangan bo'ladi, to'liq diskka o'rnatish varianti esa tanlangan diskni butunlay tozalab tashlaydi, shuning uchun mavjud diskdan foydalanishdan oldin, albatta, zaxira nusxa yarating!
+Omarchy ISO yordamida o'rnatiladi. Siz butun diskni egallaydigan to'liq diskka o'rnatish bilan diskdagi ajratilmagan bo'sh joyga Omarchy'ni joylashtiradigan bo'sh joyga o'rnatish orasidan birini tanlashingiz mumkin — Windows yoki boshqa OT bilan yonma-yon ikkita tizimni ishlatish shunday amalga oshiriladi (qarang: [ikkita tizimni yonma-yon o'rnatish](50-dual-boot-install.md) — e'tibor bering, avval Windows'da BitLocker'ni o'chirib qo'yishingiz kerak bo'ladi). Har qanday holatda ham o'rnatish har doim to'liq shifrlangan bo'ladi, to'liq diskka o'rnatish varianti esa tanlangan diskni butunlay tozalab tashlaydi, shuning uchun mavjud diskdan foydalanishdan oldin, albatta, zaxira nusxa yarating!
 
-Apple Silicon protsessorli Mac'da siz buning o'rniga macOS'dan o'rnatasiz, ISO ham, USB fleshka ham kerak bo'lmaydi. Qarang: [Apple Silicon uchun Omarchy](05-mac-support.md#omarchy-for-apple-silicon).
+Apple Silicon protsessorli Mac'da siz buning o'rniga macOS'dan o'rnatasiz, ISO ham, USB fleshka ham kerak bo'lmaydi. Qarang: [Apple Silicon uchun Omarchy](44-mac-support.md#omarchy-for-apple-silicon).
 
 Avval [Omarchy ISO faylini yuklab oling](https://omarchy.org/), uni USB fleshkaga yozing (Windows'da [Rufus](https://rufus.ie/) dan, Mac'da [balenaEtcher](https://etcher.balena.io/) dan, Linux'da [caligula](https://github.com/ifd3f/caligula) dan foydalaning) va fleshkadan yuklaning.
 
@@ -14,7 +14,7 @@ ISO'ning uchta varianti bor, shuning uchun mashinangizga mosini tanlang:
 
 Materik Xitoyda buning o'rniga China nashrining ISO fayllarini [omarchy.cn](https://omarchy.cn/) saytidan yuklab oling.
 
-Omarchy Secure Boot'ni qo'llab-quvvatlaydi va Omarchy o'rnatilgandan keyin [uni sozlab olasiz](49-security.md#secure-boot). USB fleshkaning o'zi hali u yoqilgan holda ishga tusha olmaydi, shuning uchun fleshkadan yuklanishdan oldin UEFI sozlamalarida **Secure Boot**'ni o'chirib qo'ying, lekin **TPM 2.0**'ni yoqilgan holda qoldiring.
+Omarchy Secure Boot'ni qo'llab-quvvatlaydi va Omarchy o'rnatilgandan keyin [uni sozlab olasiz](48-security.md#secure-boot). USB fleshkaning o'zi hali u yoqilgan holda ishga tusha olmaydi, shuning uchun fleshkadan yuklanishdan oldin UEFI sozlamalarida **Secure Boot**'ni o'chirib qo'ying, lekin **TPM 2.0**'ni yoqilgan holda qoldiring.
 
 Hali o'rnatishga tayyor emasmisiz? To'liq Omarchy ish stolini disklaringizga tegmasdan sinab ko'rish uchun o'rnatuvchining xush kelibsiz ekranida `Space` tugmasini bosing. Mashinangizning uskunasi va drayverlari seans uchun sozlanadi, shuning uchun siz Wi-Fi, ovoz, mavzular va ilovalarni haqiqatan ham sinab ko'rishingiz mumkin.
 
@@ -34,17 +34,17 @@ To'liq diskni shifrlash ishga tushirish vaqtida Bluetooth klaviaturadan parolni 
 
 ### Boshqa egasi uchun o'rnatish
 
-Agar mashinani boshqa birov — oila a'zosi, yangi xodim, xaridor — uchun sozlayotgan bo'lsangiz, shaxsiy savollarga uning o'rniga javob bermasligingiz kerak. O'rnatuvchining eng birinchi ekranida (klaviatura tanlash ekranida) `Ctrl + C` ni bosing, shunda Omarchy buning o'rniga mashinani boshqa egasi uchun tayyorlashni taklif qiladi. Tizim darhol o'rnatiladi, lekin barcha shaxsiy sozlashlar — klaviatura tartibi, foydalanuvchi nomi, parol — mashina birinchi marta yuklanguncha qoldiriladi. Disk baribir shifrlangan bo'ladi va yangi egasining o'sha birinchi yuklanishda tanlagan paroli shifrlash paroliga ham aylanadi. (Siz allaqachon foydalanib kelayotgan mashinani qayta o'rnatmasdan ham topshirish mumkin — qarang: [kompyuterni tiklash](49-security.md).)
+Agar mashinani boshqa birov — oila a'zosi, yangi xodim, xaridor — uchun sozlayotgan bo'lsangiz, shaxsiy savollarga uning o'rniga javob bermasligingiz kerak. O'rnatuvchining eng birinchi ekranida (klaviatura tanlash ekranida) `Ctrl + C` ni bosing, shunda Omarchy buning o'rniga mashinani boshqa egasi uchun tayyorlashni taklif qiladi. Tizim darhol o'rnatiladi, lekin barcha shaxsiy sozlashlar — klaviatura tartibi, foydalanuvchi nomi, parol — mashina birinchi marta yuklanguncha qoldiriladi. Disk baribir shifrlangan bo'ladi va yangi egasining o'sha birinchi yuklanishda tanlagan paroli shifrlash paroliga ham aylanadi. (Siz allaqachon foydalanib kelayotgan mashinani qayta o'rnatmasdan ham topshirish mumkin — qarang: [kompyuterni tiklash](48-security.md).)
 
 ### Ishtiroksiz o'rnatishlar
 
-ISO shuningdek, konfiguratsiyasi ikkinchi diskda berilgan bo'lsa, butunlay o'z-o'zidan — klaviaturasiz ham, o'rnatish ustasisiz ham — o'rnatilishi mumkin. Omarchy'ga VM'lar va mashinalar parki uchun asosiy obraz sifatida munosabatda bo'lishning yo'li shudir. Qarang: [ishtiroksiz o'rnatishlar](06-unattended-installs.md).
+ISO shuningdek, konfiguratsiyasi ikkinchi diskda berilgan bo'lsa, butunlay o'z-o'zidan — klaviaturasiz ham, o'rnatish ustasisiz ham — o'rnatilishi mumkin. Omarchy'ga VM'lar va mashinalar parki uchun asosiy obraz sifatida munosabatda bo'lishning yo'li shudir. Qarang: [ishtiroksiz o'rnatishlar](51-unattended-installs.md).
 
 ### Shifrlash
 
 Omarchy har doim shifrlash bilan o'rnatiladi. Bu yo'qolishi yoki o'g'irlanishi mumkin bo'lgan har qanday kompyuter uchun xavfsiz, mas'uliyatli tanlovdir. Uskunangizga kira oladigan birovning ma'lumotlaringizga ham kira olishini xohlamaysiz-ku!
 
-Disk parolini yozish uchun hech kim yo'q joyda yuklanishi kerak bo'lgan mashina, masalan, masofadagi mashina yoki siz agentga topshirgan mashina uchun buning o'rniga [Parolsiz kirish](49-security.md#passwordless-login) ni yoqing.
+Disk parolini yozish uchun hech kim yo'q joyda yuklanishi kerak bo'lgan mashina, masalan, masofadagi mashina yoki siz agentga topshirgan mashina uchun buning o'rniga [Parolsiz kirish](48-security.md#passwordless-login) ni yoqing.
 
 ### Til
 

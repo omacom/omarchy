@@ -1,8 +1,8 @@
 # Per iniziare
 
-Omarchy si installa usando una ISO. Puoi scegliere tra un'installazione su disco intero, che occupa l'intero disco, o un'installazione nello spazio libero, che mette Omarchy nello spazio non allocato su un disco — è così che fai il dual boot accanto a Windows o a un altro OS (vedi [installazione in dual-boot](04-dual-boot-install.md) — nota che prima dovrai disattivare BitLocker in Windows). In entrambi i casi, l'installazione è sempre completamente crittografata, e l'opzione su disco intero cancellerà il disco selezionato, quindi assicurati di fare un backup prima di usarne uno esistente!
+Omarchy si installa usando una ISO. Puoi scegliere tra un'installazione su disco intero, che occupa l'intero disco, o un'installazione nello spazio libero, che mette Omarchy nello spazio non allocato su un disco — è così che fai il dual boot accanto a Windows o a un altro OS (vedi [installazione in dual-boot](50-dual-boot-install.md) — nota che prima dovrai disattivare BitLocker in Windows). In entrambi i casi, l'installazione è sempre completamente crittografata, e l'opzione su disco intero cancellerà il disco selezionato, quindi assicurati di fare un backup prima di usarne uno esistente!
 
-Su un Mac con Apple Silicon, installi invece da macOS, senza ISO né chiavetta USB. Vedi [Omarchy per Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
+Su un Mac con Apple Silicon, installi invece da macOS, senza ISO né chiavetta USB. Vedi [Omarchy per Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
 [Scarica l'ISO di Omarchy](https://omarchy.org/) prima, mettila su una chiavetta USB (usa [Rufus](https://rufus.ie/) su Windows, [balenaEtcher](https://etcher.balena.io/) su Mac, o [caligula](https://github.com/ifd3f/caligula) su Linux), e avvia dalla chiavetta.
 
@@ -14,7 +14,7 @@ Ci sono tre ISO, quindi scegli quella per la tua macchina:
 
 Nella Cina continentale, scarica invece le ISO dell'edizione cinese da [omarchy.cn](https://omarchy.cn/).
 
-Omarchy supporta Secure Boot, e lo [configuri](49-security.md#secure-boot) una volta installato Omarchy. La chiavetta USB stessa non può ancora avviarsi con Secure Boot attivo, quindi disattiva **Secure Boot** nelle impostazioni UEFI prima di avviare dalla chiavetta, ma lascia **TPM 2.0** attivo.
+Omarchy supporta Secure Boot, e lo [configuri](48-security.md#secure-boot) una volta installato Omarchy. La chiavetta USB stessa non può ancora avviarsi con Secure Boot attivo, quindi disattiva **Secure Boot** nelle impostazioni UEFI prima di avviare dalla chiavetta, ma lascia **TPM 2.0** attivo.
 
 Non sei pronto per installare? Premi `Space` nella schermata di benvenuto dell'installer per provare l'intero desktop Omarchy senza toccare i tuoi dischi. L'hardware e i driver della tua macchina vengono configurati per la sessione, così puoi testare davvero Wi-Fi, audio, temi e app.
 
@@ -34,17 +34,17 @@ La crittografia dell'intero disco non ti permetterà di inserire la password da 
 
 ### Installazione per un altro proprietario
 
-Se stai configurando una macchina per qualcun altro — un familiare, un nuovo dipendente, un acquirente — non dovresti rispondere alle domande personali al posto suo. Premi `Ctrl + C` nella primissima schermata dell'installer (la selezione della tastiera), e Omarchy proporrà invece di preparare la macchina per un altro proprietario. Il sistema si installa subito, ma tutta la configurazione personale — layout della tastiera, nome utente, password — viene rinviata al primo avvio della macchina. Il disco è comunque crittografato, e la password che il nuovo proprietario sceglie a quel primo avvio diventa anche la password di crittografia. (Anche una macchina che hai già usato può essere ceduta senza reinstallare — vedi [reimpostare il computer](49-security.md).)
+Se stai configurando una macchina per qualcun altro — un familiare, un nuovo dipendente, un acquirente — non dovresti rispondere alle domande personali al posto suo. Premi `Ctrl + C` nella primissima schermata dell'installer (la selezione della tastiera), e Omarchy proporrà invece di preparare la macchina per un altro proprietario. Il sistema si installa subito, ma tutta la configurazione personale — layout della tastiera, nome utente, password — viene rinviata al primo avvio della macchina. Il disco è comunque crittografato, e la password che il nuovo proprietario sceglie a quel primo avvio diventa anche la password di crittografia. (Anche una macchina che hai già usato può essere ceduta senza reinstallare — vedi [reimpostare il computer](48-security.md).)
 
 ### Installazioni senza intervento
 
-L'ISO può anche installarsi completamente da sola — senza tastiera, senza procedura guidata — quando le viene fornita la sua configurazione su un secondo disco. È il modo per trattare Omarchy come un'immagine di base per VM e macchine di un parco macchine. Vedi [installazioni senza intervento](06-unattended-installs.md).
+L'ISO può anche installarsi completamente da sola — senza tastiera, senza procedura guidata — quando le viene fornita la sua configurazione su un secondo disco. È il modo per trattare Omarchy come un'immagine di base per VM e macchine di un parco macchine. Vedi [installazioni senza intervento](51-unattended-installs.md).
 
 ### Crittografia
 
 Omarchy viene sempre installato con la crittografia. È la scelta sicura e responsabile per qualsiasi computer che possa essere perso o rubato. Non vuoi che chiunque abbia accesso al tuo hardware possa arrivare ai tuoi dati!
 
-Per una macchina che deve avviarsi senza nessuno lì a digitare la password del disco, come una macchina remota o una che hai affidato a un agent, attiva invece l'[accesso senza password](49-security.md#passwordless-login).
+Per una macchina che deve avviarsi senza nessuno lì a digitare la password del disco, come una macchina remota o una che hai affidato a un agent, attiva invece l'[accesso senza password](48-security.md#passwordless-login).
 
 ### Lingua
 

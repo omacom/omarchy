@@ -1,8 +1,8 @@
 # Primeiros passos
 
-O Omarchy é instalado através de um ISO. Pode escolher entre uma instalação em disco completo, que ocupa todo o disco, ou uma instalação em espaço livre, que coloca o Omarchy no espaço não atribuído de um disco — é assim que faz arranque duplo ao lado do Windows ou de outro sistema operativo (consulte [instalação em arranque duplo](04-dual-boot-install.md) — tenha em atenção que primeiro terá de desativar o BitLocker no Windows). De qualquer forma, a instalação é sempre totalmente encriptada, e a opção de disco completo irá apagar o disco selecionado, por isso faça uma cópia de segurança antes de utilizar um disco existente!
+O Omarchy é instalado através de um ISO. Pode escolher entre uma instalação em disco completo, que ocupa todo o disco, ou uma instalação em espaço livre, que coloca o Omarchy no espaço não atribuído de um disco — é assim que faz arranque duplo ao lado do Windows ou de outro sistema operativo (consulte [instalação em arranque duplo](50-dual-boot-install.md) — tenha em atenção que primeiro terá de desativar o BitLocker no Windows). De qualquer forma, a instalação é sempre totalmente encriptada, e a opção de disco completo irá apagar o disco selecionado, por isso faça uma cópia de segurança antes de utilizar um disco existente!
 
-Num Mac com Apple Silicon, a instalação é feita a partir do macOS, sem ISO nem pen USB. Consulte [Omarchy para Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
+Num Mac com Apple Silicon, a instalação é feita a partir do macOS, sem ISO nem pen USB. Consulte [Omarchy para Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
 Primeiro, [transfira o ISO do Omarchy](https://omarchy.org/), coloque-o numa pen USB (utilize o [Rufus](https://rufus.ie/) no Windows, o [balenaEtcher](https://etcher.balena.io/) no Mac ou o [caligula](https://github.com/ifd3f/caligula) no Linux) e arranque a partir da pen.
 
@@ -14,7 +14,7 @@ Existem três ISOs, por isso escolha o adequado para a sua máquina:
 
 Na China continental, transfira os ISOs da edição para a China a partir de [omarchy.cn](https://omarchy.cn/).
 
-O Omarchy suporta Secure Boot, e pode [configurá-lo](49-security.md#secure-boot) assim que o Omarchy estiver instalado. A própria pen USB ainda não consegue arrancar com ele ativado, por isso desative o **Secure Boot** nas definições UEFI antes de arrancar a partir da pen, mas deixe o **TPM 2.0** ativado.
+O Omarchy suporta Secure Boot, e pode [configurá-lo](48-security.md#secure-boot) assim que o Omarchy estiver instalado. A própria pen USB ainda não consegue arrancar com ele ativado, por isso desative o **Secure Boot** nas definições UEFI antes de arrancar a partir da pen, mas deixe o **TPM 2.0** ativado.
 
 Ainda não está pronto para instalar? Prima `Space` no ecrã de boas-vindas do instalador para experimentar todo o ambiente de trabalho Omarchy sem tocar nos seus discos. O hardware e os controladores da sua máquina são configurados para a sessão, para que possa testar a sério o Wi-Fi, o som, os temas e as aplicações.
 
@@ -34,17 +34,17 @@ A encriptação de disco completo não lhe permitirá introduzir a palavra-passe
 
 ### Instalar para outro proprietário
 
-Se estiver a configurar uma máquina para outra pessoa — um familiar, um novo colaborador, um comprador — não deve responder às perguntas pessoais em nome dela. Prima `Ctrl + C` no primeiro ecrã do instalador (a seleção do teclado) e o Omarchy irá propor preparar a máquina para outro proprietário. O sistema é instalado de imediato, mas toda a configuração pessoal — disposição do teclado, nome de utilizador, palavra-passe — é adiada até a máquina arrancar pela primeira vez. O disco continua encriptado, e a palavra-passe que o novo proprietário escolher nesse primeiro arranque torna-se também a palavra-passe de encriptação. (Uma máquina que já tenha estado a utilizar também pode ser entregue sem reinstalação — consulte [repor o computador](49-security.md).)
+Se estiver a configurar uma máquina para outra pessoa — um familiar, um novo colaborador, um comprador — não deve responder às perguntas pessoais em nome dela. Prima `Ctrl + C` no primeiro ecrã do instalador (a seleção do teclado) e o Omarchy irá propor preparar a máquina para outro proprietário. O sistema é instalado de imediato, mas toda a configuração pessoal — disposição do teclado, nome de utilizador, palavra-passe — é adiada até a máquina arrancar pela primeira vez. O disco continua encriptado, e a palavra-passe que o novo proprietário escolher nesse primeiro arranque torna-se também a palavra-passe de encriptação. (Uma máquina que já tenha estado a utilizar também pode ser entregue sem reinstalação — consulte [repor o computador](48-security.md).)
 
 ### Instalações não assistidas
 
-O ISO também pode instalar-se completamente sozinho — sem teclado, sem assistente — quando a configuração lhe é entregue num segundo disco. É assim que deve tratar o Omarchy como uma imagem de base para VMs e máquinas de uma frota. Consulte [instalações não assistidas](06-unattended-installs.md).
+O ISO também pode instalar-se completamente sozinho — sem teclado, sem assistente — quando a configuração lhe é entregue num segundo disco. É assim que deve tratar o Omarchy como uma imagem de base para VMs e máquinas de uma frota. Consulte [instalações não assistidas](51-unattended-installs.md).
 
 ### Encriptação
 
 O Omarchy é sempre instalado com encriptação. É a escolha segura e responsável para qualquer computador que possa ser perdido ou roubado. Não quer que qualquer pessoa com acesso ao seu hardware consiga aceder aos seus dados!
 
-Para uma máquina que tem de arrancar sem ninguém presente para escrever a palavra-passe do disco, como uma máquina remota ou uma que tenha entregue a um agente, ative antes o [início de sessão sem palavra-passe](49-security.md#passwordless-login).
+Para uma máquina que tem de arrancar sem ninguém presente para escrever a palavra-passe do disco, como uma máquina remota ou uma que tenha entregue a um agente, ative antes o [início de sessão sem palavra-passe](48-security.md#passwordless-login).
 
 ### Idioma
 
