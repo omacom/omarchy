@@ -14,10 +14,24 @@ cache_name="${monitor//[^[:alnum:]_.-]/_}"
 cache_file="$cache_dir/$cache_name.bus"
 unavailable_cache_seconds=60
 range_cache_seconds=10
+i2c_dev_dir=/dev
 
 cache_unavailable() {
   mkdir -p "$cache_dir" 2>/dev/null || true
   printf 'unavailable %s\n' "$(date +%s)" >"$cache_file" 2>/dev/null || true
+}
+
+# ddcutil retries unreadable buses for seconds and traces the failures into
+# the journal, so never start it when no I2C device node is usable by this
+# user (platform-bus SoCs leave them root-only; upstream udev rules only
+# cover PCI controllers).
+has_accessible_i2c_bus() {
+  local dev
+  for dev in "$i2c_dev_dir"/i2c-*; do
+    [[ -e $dev ]] || return 1
+    [[ -r $dev && -w $dev ]] && return 0
+  done
+  return 1
 }
 
 detect_bus() {
@@ -58,6 +72,10 @@ find_bus() {
   fi
 
   if [[ -z $bus ]]; then
+    if ! has_accessible_i2c_bus; then
+      cache_unavailable
+      return 1
+    fi
     bus="$(detect_bus)" || return 1
     if [[ ! $bus =~ ^[0-9]+$ ]]; then
       cache_unavailable
