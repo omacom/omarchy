@@ -143,7 +143,17 @@ if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent 
   # An agent you still have a sign-in for can be missing its CLI: removed, or
   # signed in to on another machine and copied over. Launching it installs the
   # CLI first and then opens as asked, in this terminal or a floating one.
-  if omarchy-install-ai-cli --package "$agent" &>/dev/null; then
+  # AFK ships from its own release rather than Omarchy's repository, so its
+  # installer is the one that brings it back; omarchy-install-ai-cli has no
+  # package for it and would leave the launch refused.
+  if [[ $agent == "afk" ]]; then
+    if [[ -t 0 ]]; then
+      omarchy-install-afk-cli --now || exit 1
+    else
+      printf -v relaunch '%q ' omarchy-agent "${launch_args[@]}"
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-afk-cli --now && ${relaunch% }"
+    fi
+  elif omarchy-install-ai-cli --package "$agent" &>/dev/null; then
     if [[ -t 0 ]]; then
       omarchy-install-ai-cli "$agent" || exit 1
     else
@@ -160,6 +170,12 @@ fi
 # with its own spelling of "don't stop to ask". Pi and Ori have none to skip.
 resume_supported=false
 case "$agent" in
+afk)
+  # AFK is browser-first: it opens the session itself, so the project and a
+  # prompt go on its command line and it runs inline rather than in a terminal.
+  command=(afk open --project "$PWD")
+  [[ -n ${prompt:-} ]] && command+=("$prompt")
+  ;;
 opencode)
   resume_supported=true
   command=(opencode --auto)
@@ -459,7 +475,9 @@ agy) title="◆ Antigravity" ;;
 *) title="" ;;
 esac
 
-if [[ $inline == "true" ]]; then
+# AFK is browser-first: it opens the session itself, so it runs directly rather
+# than in an agent terminal, whatever the caller asked for.
+if [[ $agent == "afk" || $inline == "true" ]]; then
   [[ -n $title ]] && printf '\e]2;%s\a' "$title"
   exec "${command[@]}"
 else
