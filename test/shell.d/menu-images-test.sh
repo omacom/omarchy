@@ -240,13 +240,15 @@ pass "background switcher --print-rows prints the current theme's backgrounds"
 sunset="$tmp/switcher-home/.config/omarchy/themes/sunset"
 mkdir -p "$sunset/backgrounds"
 printf 'bg' >"$sunset/backgrounds/1-dawn.png"
-touch -d '1 hour ago' "$sunset/backgrounds" "$sunset"
+# Pin both background mtimes within one second to exercise a quick rename.
+touch -d '@1700000000.100' "$sunset/backgrounds"
 switcher_rows() {
   HOME="$tmp/switcher-home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$tmp/switcher-cache" \
     "$ROOT/bin/omarchy-theme-switcher" --print-rows
 }
 grep -q '/sunset\.png' <<<"$(switcher_rows)" || fail "theme switcher lists a theme by its first background"
 mv "$sunset/backgrounds/1-dawn.png" "$sunset/backgrounds/1-morning.png"
+touch -d '@1700000000.200' "$sunset/backgrounds"
 grep -q '/sunset\.png' <<<"$(switcher_rows)" ||
   fail "theme switcher keeps a theme whose preview background was renamed"
 pass "theme switcher keeps a theme whose preview background was renamed"
