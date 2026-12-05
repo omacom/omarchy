@@ -1266,6 +1266,9 @@ class RoutedVoiceBrain:
         "local-models": "local models",
         "reminders": "reminders",
       }
+      if panel == "color_picker":
+        self.spawn(["omarchy-capture-color"])
+        return "Opening color picker."
       if panel not in panel_labels:
         return None
       if panel == "apps":
@@ -1411,6 +1414,9 @@ class RoutedVoiceBrain:
         if ws is not None:
           self.runner(["hyprctl", "dispatch", "movetoworkspace", str(ws)])
           return f"Moved window to workspace {ws}."
+      if act == "cancel_tasks":
+        n = on_cancel_tasks() if on_cancel_tasks else 0
+        return f"Cancelled {n} background {'task' if n == 1 else 'tasks'}." if n else "No background tasks are running."
       return None
 
     if tool_name == "switch_workspace":
