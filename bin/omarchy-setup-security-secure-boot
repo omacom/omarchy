@@ -84,6 +84,17 @@ ca_enrolled() {
   [[ $out == *"PASS  omarchy CA in db"* ]]
 }
 
+has_pk() {
+  [[ -e $EFIVARS_DIR/PK-$EFI_GLOBAL_GUID ]]
+}
+
+# Some Audit Mode firmware omits SetupMode.
+firmware_writable() {
+  [[ ! -e $EFIVARS_DIR/SetupMode-$EFI_GLOBAL_GUID ]] &&
+    [[ $(efivar_bool SecureBoot) == "0" ]] &&
+    ! has_pk
+}
+
 has_sbctl_keys() {
   local keys_dir="" conf="${TEST_ROOT}/etc/sbctl/sbctl.conf"
   if [[ -f $conf ]]; then
@@ -241,6 +252,16 @@ handle_disable() {
 
 handle_configured() {
   local status_out="" status_rc=0 sb choice
+  if ! has_pk; then
+    printf '\033[1;33mSecure Boot keys are missing\033[0m\nOmarchy is still configured to use Secure Boot.\n\n'
+    choice=$(choose --header "" "Re-enroll Secure Boot keys" "Turn off Secure Boot" "Done")
+    case "$choice" in
+      "Re-enroll Secure Boot keys") handle_setup ;;
+      "Turn off Secure Boot") handle_disable ;;
+    esac
+    return
+  fi
+
   status_out=$(sudo omarchy-boot-secure status 2>&1) || status_rc=$?
   if (( status_rc != 0 )) && [[ $status_out != *"PASS  "* && $status_out != *"FAIL  "* ]]; then
     printf '%s\n' "$status_out" >&2
@@ -331,9 +352,11 @@ handle_setup() {
 
   if [[ $setup_mode == "1" ]]; then
     ready_reason="UEFI Setup Mode is active."
-  elif ca_enrolled; then
+  elif firmware_writable; then
+    ready_reason="Omarchy can enroll its keys in Audit Mode."
+  elif { [[ $setup_mode == "0" ]] || has_pk; } && ca_enrolled; then
     ready_reason="Omarchy's Root CA is already enrolled in firmware."
-  elif has_sbctl_keys; then
+  elif [[ $setup_mode == "0" ]] && has_sbctl_keys; then
     ready_reason="Existing sbctl keys found — Omarchy appends its Root CA without replacing your keys."
   fi
 
