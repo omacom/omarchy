@@ -30,6 +30,11 @@ elif [[ $1 == "dispatch" ]]; then
   if [[ ${DISPATCH_FAIL:-0} == "1" ]]; then
     exit 1
   fi
+  if [[ ${DISPATCH_WARN:-0} == "1" ]]; then
+    printf '%s\n' 'warning: send_shortcut: window not found'
+  else
+    printf '%s\n' 'ok'
+  fi
 fi
 SH
 
@@ -44,11 +49,16 @@ SH
 cat >"$mock_bin/pgrep" <<'SH'
 #!/bin/bash
 printf 'pgrep %s\n' "$*" >>"$CALL_LOG"
-if [[ ${FOOT_RUNNING:-0} == "1" ]]; then
-  exit 0
+if [[ ${FOOT_RUNNING:-1} == "1" ]]; then
+  printf '%s\n' '101,102,103'
 else
   exit 1
 fi
+SH
+
+cat >"$mock_bin/pkill" <<'SH'
+#!/bin/bash
+exit 0
 SH
 
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
@@ -61,9 +71,10 @@ chmod +x "$mock_bin"/*
 
 cat >"$clients_json" <<'JSON'
 [
-  {"class": "foot", "address": "0xf001"},
-  {"class": "footclient", "address": "0xf002"},
-  {"class": "Alacritty", "address": "0xaaaa"}
+  {"class": "foot", "pid": 101, "address": "0xf001"},
+  {"class": "footclient", "pid": 102, "address": "0xf002"},
+  {"class": "org.omarchy.yazi", "pid": 103, "address": "0xf003"},
+  {"class": "Alacritty", "pid": 104, "address": "0xaaaa"}
 ]
 JSON
 
@@ -98,6 +109,9 @@ pass "the foot window is stepped up six half-points"
 (( $(press_count 0xf002 equal) == 6 )) || fail "footclient windows are stepped too" "$(cat "$call_log")"
 pass "footclient windows are stepped too"
 
+(( $(press_count 0xf003 equal) == 6 )) || fail "Foot windows with custom app IDs are stepped too" "$(cat "$call_log")"
+pass "Foot windows with custom app IDs are stepped too"
+
 (( $(grep -Fc 'address:0xaaaa' "$call_log" || true) == 0 )) || fail "non-foot windows are left alone" "$(cat "$call_log")"
 pass "non-foot windows are left alone"
 
@@ -126,6 +140,12 @@ grep -F 'omarchy-notification-send' "$call_log" | tail -1 | grep -Fq -- '-r 42' 
   fail "repeat notifications reuse the freedesktop replaces id" "$(cat "$call_log")"
 pass "repeat notifications reuse the freedesktop replaces id"
 
+# Hyprland can report a missing window and still exit successfully.
+notifications=$(notification_count)
+DISPATCH_WARN=1 FOOT_RUNNING=1 run_text_size 16 >/dev/null
+(( $(notification_count) == notifications + 1 )) || fail "a dispatch warning still nudges running foot instances" "$(cat "$call_log")"
+pass "a dispatch warning still nudges running foot instances"
+
 # With no compositor to ask, running foot instances still get the nudge.
 printf 'font=monospace:size=9\n' >"$foot_ini"
 notifications=$(notification_count)
@@ -135,6 +155,6 @@ pass "no compositor still nudges running foot instances"
 
 # No compositor and no foot running: nothing to notify about.
 notifications=$(notification_count)
-HYPRCTL_DOWN=1 run_text_size 12 >/dev/null
+HYPRCTL_DOWN=1 FOOT_RUNNING=0 run_text_size 12 >/dev/null
 (( $(notification_count) == notifications )) || fail "no notification when foot is not running" "$(cat "$call_log")"
 pass "no notification when foot is not running"

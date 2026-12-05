@@ -8,7 +8,7 @@ In addition to the standard Linux tools, Omarchy also ships with a bunch of enha
 
 You can use `Ctrl + R` to use fzf to fuzzy find through your command history.
 
-This tool is also used by Neovim when you type `Space Space`.
+Neovim has the same kind of fuzzy file finder built in on `Space Space`.
 
 The full manual can be found via `man fzf`.
 
@@ -57,3 +57,5 @@ The full manual can be found via `man yt-dlp`.
 ## try
 
 [try](https://github.com/tobi/try) makes it easy to manage programming experiments with date-stamped directories. All experiments live in `~/Work/tries` and you can access them via `try`.
+
+Omarchy does not add a project's `bin/` directory to `PATH` automatically. Run trusted project-local tools with an explicit relative path, such as `bin/rails` or `./bin/dev`.
