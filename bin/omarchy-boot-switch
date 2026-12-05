@@ -217,6 +217,40 @@ for k in {key(t) for t in a}:
 EOF
 }
 
+# Keep one source for known single-value options already supplied by a drop-in.
+# Leave conflicting values and options whose repetition might matter alone.
+cmdline_base_without_managed_duplicates() {
+  python3 -I - "$1" "$2" <<'EOF'
+import collections, sys
+
+base_line, assembled_line = sys.argv[1:]
+base, assembled = base_line.split(), assembled_line.split()
+if ("--" in assembled or any(quote in assembled_line for quote in ('"', "'"))
+        or assembled[:len(base)] != base):
+    print(base_line)
+    sys.exit(0)
+
+single_value = (
+    "quiet", "splash", "loglevel", "systemd.show_status", "rd.udev.log_level",
+    "vt.global_cursor_default", "initramfs_async", "systemd.tty.term.console",
+    "resume", "resume_offset", "rtc_cmos.use_acpi_alarm",
+)
+
+
+def key(token):
+    return token.split("=", 1)[0].replace("-", "_")
+
+
+values = collections.defaultdict(set)
+for token in assembled:
+    values[key(token)].add(token)
+managed = set(assembled[len(base):])
+kept = [token for token in base
+        if token not in managed or key(token) not in single_value or len(values[key(token)]) != 1]
+print(" ".join(kept) if kept != base else base_line)
+EOF
+}
+
 preferred_limine_kernel() {
   local pkgbase
   for pkgbase in /usr/lib/modules/*/pkgbase; do
@@ -397,7 +431,7 @@ create_store() {
 }
 
 convert_cmdline() {
-  local file stem values
+  local file stem values base
   if [[ ! -f $STORE/backup/kernel-cmdline && -f /etc/kernel/cmdline ]]; then
     cp -a /etc/kernel/cmdline "$STORE/backup/kernel-cmdline.new"
     sync "$STORE/backup/kernel-cmdline.new"
@@ -405,7 +439,8 @@ convert_cmdline() {
     sync "$STORE/backup"
   fi
 
-  cmdline_values /etc/default/limine | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//' >/etc/kernel/cmdline.new
+  base=$(cmdline_values /etc/default/limine | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//')
+  printf '%s\n' "$base" >/etc/kernel/cmdline.new
   mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
 
   mkdir -p /etc/cmdline.d
@@ -423,11 +458,16 @@ convert_cmdline() {
   done
   state_set created_cmdline "${created[*]}"
 
-  local assembled effective
+  local assembled effective cleaned
   assembled=$(omarchy-boot-sync cmdline)
   effective=$(limine-entry-tool --get-cmdline "$(preferred_limine_kernel)" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')
   if ! cmdline_equivalent "$assembled" "$effective"; then
     die "The converted command line doesn't match Limine's:\n  Limine:    $effective\n  converted: $assembled\nNothing that boots has changed; run omarchy-boot-switch revert to clean up."
+  fi
+  cleaned=$(cmdline_base_without_managed_duplicates "$base" "$assembled")
+  if [[ $cleaned != "$base" ]]; then
+    printf '%s\n' "$cleaned" >/etc/kernel/cmdline.new
+    mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
   fi
 }
 
