@@ -29,7 +29,7 @@ A few things to know about the keys:
 - `Right Alt` also starts dictation when used together with another modifier, so use `Left Alt` for hotkeys that need Alt.
 - On keyboard layouts where `Right Alt` is AltGr, including when such a layout is one you switch to, hold it on its own for a moment to dictate. AltGr pressed together with another key still types its character.
 - Selecting Superwhisper disables its own hold hotkey and sets its own toggle to `Ctrl + Alt + Space`, keeping it separate from Omarchy's recording keys. Superwhisper requires at least one recording hotkey of its own, and its cancellation hotkey stays available. No Superwhisper configuration is needed in `~/.config/hypr/`.
-- If you set up dictation before `Alt + Space` became the default, you also keep `F9` for push-to-talk and `Super + Ctrl + X` to toggle, which takes the place of the agents panel. Remove those lines under _Setup > Keyboard > Keybindings_ to give the keys back to apps and the panel.
+- If you set up dictation before `Alt + Space` became the default, you may still have `F9` for push-to-talk or `Super + Ctrl + X` to toggle dictation. The agents panel also uses `Super + Ctrl + X`. To free those keys for apps and the panel, remove any legacy dictation bindings under _Setup > Keyboard > Keybindings_.
 
 For your own hotkeys and scripts, use `omarchy dictation start`, `omarchy dictation stop`, and `omarchy dictation toggle`. The selected backend handles the recording and transcription.
 

@@ -10,7 +10,7 @@ Everything goes through the Omarchy menu (`Super + Space`):
 | Install from the AUR | _Install > AUR_ | |
 | Remove a package | _Remove > Package_ | `omarchy pkg drop [package]` |
 
-Each menu entry opens a list of packages and fuzzy filters it as you type. To remove an app you can see in the apps grid, there's a quicker way: see [uninstalling an app](#uninstalling-an-app). Removing a package also removes its system-wide config files and any dependencies nothing else needs. Your own settings for it, in your home directory, stay.
+Each menu entry opens a list of packages and fuzzy filters it as you type. To remove an app you can see in the apps grid, there's a quicker way: see [uninstalling an app](#uninstalling-an-app). Removing a package also removes the system-wide config files it installed and any automatically installed dependencies that no other package needs. Your own settings for it, in your home directory, stay.
 
 Just remember that the AUR isn't vetted by the Arch team. It's like RubyGems or npm. Anyone can upload.
 
