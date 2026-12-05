@@ -1572,7 +1572,7 @@ ShellRoot {
         firstParty: !!manifest.__isFirstParty
       }
 
-      var placed = shell.pluginRegistry.findEntryLocation(placement, pluginId).kind === "bar"
+      var placed = shell.pluginRegistry.findBarLocation(placement, pluginId, "").found
       if (!placed) {
         // Keep metadata in the registry so the bar editor and plugin listings
         // still see the widget, without compiling its QML tree until placed.
