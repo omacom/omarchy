@@ -138,3 +138,139 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
   fail "interactive webapp install refuses before fetching the URL" "$(cat "$tmpdir/curl-log")"
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
+
+# -h and --help print usage and exit cleanly across the webapp and TUI install
+# and remove commands without invoking interactive wizards, removing files, or
+# sending notifications.
+help_home="$tmpdir/help-home"
+help_stubs="$tmpdir/help-stubs"
+mkdir -p "$help_home/.local/share/applications" "$help_stubs"
+
+for stub in gum omarchy-menu-select omarchy-notification-send update-desktop-database; do
+  cat >"$help_stubs/$stub" <<'STUB'
+#!/bin/bash
+printf '%s %s\n' "${0##*/}" "$*" >>"$SIDE_EFFECT_LOG"
+exit 1
+STUB
+  chmod +x "$help_stubs/$stub"
+done
+
+check_install_help() {
+  local cmd="$1"
+  local label="$2"
+  shift 2
+  : >"$tmpdir/help-side-effect-log"
+  if SIDE_EFFECT_LOG="$tmpdir/help-side-effect-log" PATH="$help_stubs:$ROOT/bin:$PATH" HOME="$help_home" \
+    "$ROOT/bin/$cmd" "$@" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    :
+  else
+    fail "$cmd $label exits 0" "$(cat "$tmpdir/err")"
+  fi
+  grep -Fq "Usage: $cmd" "$tmpdir/out" ||
+    fail "$cmd $label prints usage on stdout" "$(cat "$tmpdir/out")"
+  [[ ! -s $tmpdir/help-side-effect-log ]] ||
+    fail "$cmd $label triggers no interactive or system side effects" "$(cat "$tmpdir/help-side-effect-log")"
+  if compgen -G "$help_home/.local/share/applications/*.desktop" >/dev/null; then
+    fail "$cmd $label does not create a desktop launcher" \
+      "$(ls -A "$help_home/.local/share/applications")"
+  fi
+}
+
+check_install_help omarchy-webapp-install "with -h" -h
+check_install_help omarchy-webapp-install "with --help" --help
+check_install_help omarchy-webapp-install "with -h and extra arguments" -h "https://example.com" "webapp"
+check_install_help omarchy-webapp-install "with --help and extra arguments" --help "https://example.com" "webapp"
+
+check_install_help omarchy-tui-install "with -h" -h
+check_install_help omarchy-tui-install "with --help" --help
+check_install_help omarchy-tui-install "with -h and extra arguments" -h "btop" "tile" "icon"
+check_install_help omarchy-tui-install "with --help and extra arguments" --help "btop" "tile" "icon"
+pass "webapp and tui install commands print usage for -h and --help without running gum or creating a launcher"
+
+remove_help_home="$tmpdir/remove-help-home"
+remove_apps="$remove_help_home/.local/share/applications"
+remove_icons="$remove_help_home/.local/share/icons/hicolor/256x256/apps"
+remove_old_icons="$remove_apps/icons"
+mkdir -p "$remove_apps" "$remove_icons" "$remove_old_icons"
+
+cat >"$remove_apps/ExampleWeb.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=ExampleWeb
+Exec=omarchy-launch-webapp "https://example.com"
+Type=Application
+DESKTOP
+
+cat >"$remove_apps/ExampleTui.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=ExampleTui
+Exec=xdg-terminal-exec --app-id=TUI.tile -e btop
+Type=Application
+DESKTOP
+
+cp "$remove_apps/ExampleWeb.desktop" "$remove_apps/--help.desktop"
+cp "$remove_apps/ExampleTui.desktop" "$remove_apps/-h.desktop"
+touch \
+  "$remove_icons/help.png" \
+  "$remove_icons/--help.png" \
+  "$remove_icons/-h.png" \
+  "$remove_icons/exampleweb.png" \
+  "$remove_icons/exampletui.png" \
+  "$remove_old_icons/--help.png" \
+  "$remove_old_icons/-h.png"
+
+remove_seeded_files=(
+  "$remove_apps/ExampleWeb.desktop"
+  "$remove_apps/ExampleTui.desktop"
+  "$remove_apps/--help.desktop"
+  "$remove_apps/-h.desktop"
+  "$remove_icons/help.png"
+  "$remove_icons/--help.png"
+  "$remove_icons/-h.png"
+  "$remove_icons/exampleweb.png"
+  "$remove_icons/exampletui.png"
+  "$remove_old_icons/--help.png"
+  "$remove_old_icons/-h.png"
+)
+
+check_remove_help() {
+  local cmd="$1"
+  local label="$2"
+  shift 2
+  local seeded
+  : >"$tmpdir/help-side-effect-log"
+  if SIDE_EFFECT_LOG="$tmpdir/help-side-effect-log" PATH="$help_stubs:$ROOT/bin:$PATH" HOME="$remove_help_home" \
+    "$ROOT/bin/$cmd" "$@" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    :
+  else
+    fail "$cmd $label exits 0" "$(cat "$tmpdir/err")"
+  fi
+  grep -Fq "Usage: $cmd" "$tmpdir/out" ||
+    fail "$cmd $label prints usage on stdout" "$(cat "$tmpdir/out")"
+  [[ ! -s $tmpdir/help-side-effect-log ]] ||
+    fail "$cmd $label triggers no menu, notification, or database side effects" "$(cat "$tmpdir/help-side-effect-log")"
+  for seeded in "${remove_seeded_files[@]}"; do
+    [[ -f $seeded ]] ||
+      fail "$cmd $label preserves existing files" "missing: $seeded"
+  done
+}
+
+check_remove_help omarchy-webapp-remove "with -h" -h
+check_remove_help omarchy-webapp-remove "with --help" --help
+check_remove_help omarchy-webapp-remove "with -h and extra arguments" -h "ExampleWeb"
+check_remove_help omarchy-webapp-remove "with --help and extra arguments" --help "ExampleWeb"
+
+check_remove_help omarchy-tui-remove "with -h" -h
+check_remove_help omarchy-tui-remove "with --help" --help
+check_remove_help omarchy-tui-remove "with -h and extra arguments" -h "ExampleTui"
+check_remove_help omarchy-tui-remove "with --help and extra arguments" --help "ExampleTui"
+
+check_remove_help omarchy-webapp-remove-all "with -h" -h
+check_remove_help omarchy-webapp-remove-all "with --help" --help
+check_remove_help omarchy-webapp-remove-all "with -h and directory argument" -h "$remove_apps"
+check_remove_help omarchy-webapp-remove-all "with --help and directory argument" --help "$remove_apps"
+
+check_remove_help omarchy-tui-remove-all "with -h" -h
+check_remove_help omarchy-tui-remove-all "with --help" --help
+check_remove_help omarchy-tui-remove-all "with -h and directory argument" -h "$remove_apps"
+check_remove_help omarchy-tui-remove-all "with --help and directory argument" --help "$remove_apps"
+pass "webapp and tui remove commands print usage for -h and --help without removing files or notifying"
