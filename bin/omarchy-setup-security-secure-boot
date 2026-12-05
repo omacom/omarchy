@@ -387,11 +387,39 @@ aarch64_dkms_items() {
   fi
 }
 
-# On aarch64, verify hardware readiness and signed-kernel availability before
-# switching off Limine (or installing linux-omarchy-efi-signed) so ineligible
-# ARM machines never lose older snapshots only to fail preflight afterward.
+aarch64_installed_kernel_ver() {
+  pacman -Q linux-omarchy 2>/dev/null | awk 'NR == 1 { print $2 }'
+}
+
+aarch64_installed_vmlinuz_path() {
+  pacman -Ql linux-omarchy 2>/dev/null | awk '$2 ~ /^\/usr\/lib\/modules\/[^\/]+\/vmlinuz$/ { print $2; exit }'
+}
+
+aarch64_signed_pkg_kernel_ver() {
+  local flag=$1 out ver
+  out=$(LC_ALL=C pacman "$flag" linux-omarchy-efi-signed 2>/dev/null) || return 0
+  ver=$(sed -nE 's/^Description[[:space:]]*:.*\(built from linux-omarchy ([^, )]+)[, )].*/\1/p' <<<"$out" | head -n 1)
+  if [[ -z $ver ]]; then
+    ver=$(sed -nE 's/^Depends On[[:space:]]*:.*(^|[[:space:]])linux-omarchy=([^[:space:]]+).*/\2/p' <<<"$out" | head -n 1)
+  fi
+  printf '%s\n' "$ver"
+}
+
+aarch64_signed_kernel_installed_matches() {
+  local installed_ver=$1 vmlinuz_path signed_ver
+  [[ -n $installed_ver ]] || return 1
+  pacman -Q linux-omarchy-efi-signed &>/dev/null || return 1
+  vmlinuz_path=$(aarch64_installed_vmlinuz_path)
+  [[ -n $vmlinuz_path && -s "${TEST_ROOT}${vmlinuz_path}.efi.signed" ]] || return 1
+  signed_ver=$(aarch64_signed_pkg_kernel_ver -Qi)
+  [[ -n $signed_ver && $signed_ver == "$installed_ver" ]]
+}
+
+# On aarch64, verify hardware readiness and matching signed-kernel availability
+# before switching off Limine (or installing linux-omarchy-efi-signed) so
+# ineligible ARM machines never lose older snapshots only to fail preflight afterward.
 aarch64_preflight() {
-  local problems=() tpm_ver="" dkms_items="" p
+  local problems=() tpm_ver="" dkms_items="" installed_ver="" repo_built="" p
 
   if [[ ! -d $SYS_DIR/firmware/efi ]]; then
     problems+=("This machine booted in BIOS mode; UEFI firmware is required.")
@@ -415,8 +443,16 @@ aarch64_preflight() {
     problems+=("Active DKMS modules ($dkms_items) cannot load under lockdown=integrity.")
   fi
 
-  if ! pacman -Q linux-omarchy-efi-signed &>/dev/null && ! pacman -Si linux-omarchy-efi-signed &>/dev/null; then
-    problems+=("Signed ARM64 kernel package (linux-omarchy-efi-signed) is not available in your configured package repositories.")
+  installed_ver=$(aarch64_installed_kernel_ver)
+  if [[ -z $installed_ver ]]; then
+    problems+=("Installed linux-omarchy kernel not found; ARM64 Secure Boot requires linux-omarchy and a matching linux-omarchy-efi-signed package.")
+  elif ! aarch64_signed_kernel_installed_matches "$installed_ver"; then
+    repo_built=$(aarch64_signed_pkg_kernel_ver -Si)
+    if [[ -z $repo_built ]]; then
+      problems+=("Signed ARM64 kernel package (linux-omarchy-efi-signed) for linux-omarchy $installed_ver is not available in your configured package repositories.")
+    elif [[ $repo_built != "$installed_ver" ]]; then
+      problems+=("Signed ARM64 kernel package (linux-omarchy-efi-signed) in your configured repositories is built for linux-omarchy $repo_built, not installed linux-omarchy $installed_ver. Run omarchy update or wait for the matching signed kernel.")
+    fi
   fi
 
   if (( ${#problems[@]} > 0 )); then
@@ -429,19 +465,27 @@ aarch64_preflight() {
 }
 
 handle_setup() {
-  if omarchy-hw-aarch64 && ! pacman -Q linux-omarchy-efi-signed &>/dev/null; then
-    if ! aarch64_preflight; then
-      exit 1
+  if omarchy-hw-aarch64; then
+    local installed_ver=""
+    installed_ver=$(aarch64_installed_kernel_ver)
+    if [[ -z $installed_ver ]] || ! aarch64_signed_kernel_installed_matches "$installed_ver"; then
+      if ! aarch64_preflight; then
+        exit 1
+      fi
+      printf '\033[1mInstall signed ARM64 kernel\033[0m\n'
+      echo "Secure Boot on ARM64 requires the matching linux-omarchy-efi-signed package for linux-omarchy $installed_ver."
+      echo ""
+      if ! confirm "Install linux-omarchy-efi-signed now?"; then
+        exit 0
+      fi
+      echo ""
+      if pacman -Q linux-omarchy-efi-signed &>/dev/null; then
+        sudo pacman -S --noconfirm -- linux-omarchy-efi-signed
+      else
+        omarchy-pkg-add linux-omarchy-efi-signed
+      fi
+      echo ""
     fi
-    printf '\033[1mInstall signed ARM64 kernel\033[0m\n'
-    echo "Secure Boot on ARM64 requires the linux-omarchy-efi-signed package."
-    echo ""
-    if ! confirm "Install linux-omarchy-efi-signed now?"; then
-      exit 0
-    fi
-    echo ""
-    omarchy-pkg-add linux-omarchy-efi-signed
-    echo ""
   fi
 
   if ! sudo omarchy-boot-secure --check; then

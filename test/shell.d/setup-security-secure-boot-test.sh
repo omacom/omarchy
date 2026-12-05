@@ -28,13 +28,51 @@ cat >"$stub_bin/pacman" <<'STUB'
 printf 'pacman %s\n' "$*" >>"${CALL_LOG:?}"
 case "${1:-}" in
   -Q)
-    [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]]
+    case "${2:-}" in
+      linux-omarchy)
+        [[ -n ${FAKE_KERNEL_VER-7.3.6-32} ]] || exit 1
+        printf 'linux-omarchy %s\n' "${FAKE_KERNEL_VER-7.3.6-32}"
+        ;;
+      linux-omarchy-efi-signed)
+        [[ ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]] || exit 1
+        printf 'linux-omarchy-efi-signed 7.3-6\n'
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  -Ql)
+    if [[ ${2:-} == "linux-omarchy" && -n ${FAKE_KERNEL_VER-7.3.6-32} ]]; then
+      kver="${FAKE_KERNEL_VER-7.3.6-32}-omarchy"
+      printf 'linux-omarchy /usr/lib/modules/%s/vmlinuz\n' "$kver"
+    else
+      exit 1
+    fi
+    ;;
+  -Qi)
+    if [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]]; then
+      built="${FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}"
+      printf 'Name            : linux-omarchy-efi-signed\n'
+      printf 'Description     : Omarchy-signed aarch64 EFI kernel image (built from linux-omarchy %s, linux-omarchy-dtbs 7.3-110)\n' "$built"
+      printf 'Depends On      : linux-omarchy>=%s\n' "$built"
+    else
+      exit 1
+    fi
     ;;
   -Si)
-    [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_AVAILABLE:-0} == "1" ]]
+    if [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_AVAILABLE:-0} == "1" ]]; then
+      built="${FAKE_EFI_SIGNED_REPO_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}"
+      printf 'Name            : linux-omarchy-efi-signed\n'
+      printf 'Description     : Omarchy-signed aarch64 EFI kernel image (built from linux-omarchy %s, linux-omarchy-dtbs 7.3-110)\n' "$built"
+      printf 'Depends On      : linux-omarchy>=%s\n' "$built"
+    else
+      exit 1
+    fi
     ;;
   -Qq)
     [[ -n ${FAKE_PACMAN_QQ:-} ]] && printf '%s\n' "$FAKE_PACMAN_QQ"
+    exit 0
+    ;;
+  -S)
     exit 0
     ;;
 esac
@@ -761,6 +799,66 @@ fi
 grep -q "linux-omarchy-efi-signed" <<<"$out" || fail "aarch64 missing repo package reports clear error" "$out"
 ! grep -q "omarchy-boot-switch" "$test_dir/arm-no-repo-pkg.calls" ||
   fail "aarch64 missing repo package must not invoke omarchy-boot-switch"
+
+# Stale repo linux-omarchy-efi-signed (built for an older kernel than installed linux-omarchy) refuses before switching
+root="$test_dir/arm-stale-repo-pkg/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-stale-repo-pkg FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER=7.3.6-33 FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 2>&1); then
+  fail "aarch64 Limine with stale repo linux-omarchy-efi-signed must exit non-zero"
+fi
+grep -q "built for linux-omarchy 7.3.6-32, not installed linux-omarchy 7.3.6-33" <<<"$out" ||
+  fail "aarch64 stale repo package reports exact version mismatch" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-stale-repo-pkg.calls" ||
+  fail "aarch64 stale repo package must not invoke omarchy-boot-switch"
+
+# Stale installed linux-omarchy-efi-signed (built for an older kernel) refuses before switching when repo also lags
+root="$test_dir/arm-stale-installed-pkg/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+if out=$(run_case arm-stale-installed-pkg FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER=7.3.6-33 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 2>&1); then
+  fail "aarch64 Limine with stale installed linux-omarchy-efi-signed must exit non-zero"
+fi
+grep -q "built for linux-omarchy 7.3.6-32, not installed linux-omarchy 7.3.6-33" <<<"$out" ||
+  fail "aarch64 stale installed package reports exact version mismatch" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-stale-installed-pkg.calls" ||
+  fail "aarch64 stale installed package must not invoke omarchy-boot-switch"
+
+# Missing linux-omarchy kernel refuses before switching
+root="$test_dir/arm-no-kernel/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-no-kernel FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER= FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without linux-omarchy installed must exit non-zero"
+fi
+grep -q "Installed linux-omarchy kernel not found" <<<"$out" || fail "aarch64 missing linux-omarchy reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-kernel.calls" ||
+  fail "aarch64 missing linux-omarchy must not invoke omarchy-boot-switch"
+
+# Matching installed linux-omarchy-efi-signed on systemd-boot skips install prompt even when repo lacks it
+root="$test_dir/arm-matching-installed/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=0 FAKE_CONFIRM_ANSWERS=yes,no)
+! grep -q "Install signed ARM64 kernel" <<<"$out" || fail "matching installed linux-omarchy-efi-signed skips install prompt"
+! grep -q "omarchy-pkg-add" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed must not call omarchy-pkg-add"
+grep -qx "omarchy-boot-secure --check" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed proceeds straight to --check"
+
+# Stale installed linux-omarchy-efi-signed on systemd-boot upgrades via pacman -S when matching repo build exists
+root="$test_dir/arm-upgrade-efi-signed/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-31-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-31-omarchy/vmlinuz.efi.signed"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-upgrade-efi-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-31 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 FAKE_CONFIRM_ANSWERS=yes,yes,no)
+grep -q "Install signed ARM64 kernel" <<<"$out" || fail "stale installed linux-omarchy-efi-signed prompts to install matching build"
+grep -qx "pacman -S --noconfirm -- linux-omarchy-efi-signed" "$test_dir/arm-upgrade-efi-signed.calls" ||
+  fail "stale installed linux-omarchy-efi-signed upgrades via pacman -S" "$(cat "$test_dir/arm-upgrade-efi-signed.calls")"
+grep -qx "omarchy-boot-secure --check" "$test_dir/arm-upgrade-efi-signed.calls" ||
+  fail "upgraded linux-omarchy-efi-signed proceeds to --check"
 
 # Eligible Limine aarch64 machine proceeds through the trial-boot switch
 root="$test_dir/arm-limine-ok/root"
