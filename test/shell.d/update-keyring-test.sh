@@ -54,6 +54,9 @@ if [[ $1 == "gpg" && " $* " == *" --export"* && " $* " != *" --export-ownertrust
       break
     fi
   done
+  if [[ ${KEYRING_TEST_EXPORT_STATUS:-0} != 0 ]]; then
+    exit "$KEYRING_TEST_EXPORT_STATUS"
+  fi
   if [[ -n $out_arg && ${KEYRING_TEST_KBX_KEYS:-0} == 1 ]]; then
     printf 'kbx-only-key\n' >"$out_arg"
   fi
@@ -61,7 +64,7 @@ if [[ $1 == "gpg" && " $* " == *" --export"* && " $* " != *" --export-ownertrust
 fi
 
 if [[ $1 == "gpg" && " $* " == *" --import "* ]]; then
-  exit 0
+  exit "${KEYRING_TEST_IMPORT_STATUS:-0}"
 fi
 
 if [[ $1 == "gpg" && " $* " == *" --export-ownertrust"* ]]; then
@@ -541,6 +544,26 @@ fi
   fail "failed staged trustdb rebuild cleans up its temporary directory"
 pass "update-keyring preserves trustdb.gpg and pubring.kbx if staged rebuild fails"
 
+# If exporting or importing keybox-only keys fails, both trustdb.gpg and
+# pubring.kbx must remain intact so custom keys in the keybox are never lost.
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+if KEYRING_TEST_OMARCHY_TRUST=- KEYRING_TEST_EXPORT_STATUS=2 run_keyring >"$test_tmp/repair-export-fail.out" 2>&1; then
+  fail "update-keyring fails when exporting stray pubring.kbx fails"
+fi
+[[ -f $gnupg_dir/pubring.kbx && $(cat "$gnupg_dir/trustdb.gpg") == "original trustdb" ]] ||
+  fail "failed keybox export leaves trustdb.gpg and pubring.kbx intact"
+pass "update-keyring preserves trustdb.gpg and pubring.kbx if keybox export fails"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+if KEYRING_TEST_OMARCHY_TRUST=- KEYRING_TEST_KBX_KEYS=1 KEYRING_TEST_IMPORT_STATUS=2 run_keyring >"$test_tmp/repair-import-fail.out" 2>&1; then
+  fail "update-keyring fails when importing exported keybox keys fails"
+fi
+[[ -f $gnupg_dir/pubring.kbx && $(cat "$gnupg_dir/trustdb.gpg") == "original trustdb" ]] ||
+  fail "failed keybox import leaves trustdb.gpg and pubring.kbx intact"
+pass "update-keyring preserves trustdb.gpg and pubring.kbx if keybox import fails"
+
 # When staging succeeds, repair checks via sudo test (for mode 0700 gnupg),
 # preserves any keybox-only public keys, atomically replaces trustdb.gpg with
 # mode 644, removes the stray keybox, and repopulates installed keyrings.
@@ -554,8 +577,10 @@ KEYRING_TEST_OMARCHY_TRUST=- KEYRING_TEST_KBX_KEYS=1 run_keyring >"$test_tmp/rep
   fail "repair installs trustdb.gpg with mode 644" "$(stat -c '%a' "$gnupg_dir/trustdb.gpg")"
 grep -Eq $'^sudo\ttest\t-f\t'"$gnupg_dir"'/pubring\.kbx$' "$log_file" ||
   fail "repair checks pubring.kbx via sudo test for mode 0700 gnupg directories" "$(cat "$log_file")"
-grep -Eq $'^sudo\tgpg\t.*--import\t.*kbx-keys\.gpg$' "$log_file" ||
-  fail "repair imports public keys found only in the stray keybox" "$(cat "$log_file")"
+import_line=$(grep -m1 -nE $'^sudo\tgpg\t.*--no-default-keyring\t--keyring\t'"$gnupg_dir"$'/pubring\.gpg\t.*--import\t.*kbx-keys\.gpg$' "$log_file" | cut -d: -f1 || true)
+rm_kbx_line=$(grep -m1 -nE $'^sudo\trm\t-f\t'"$gnupg_dir"$'/pubring\.kbx\t' "$log_file" | cut -d: -f1 || true)
+[[ -n $import_line && -n $rm_kbx_line ]] && (( import_line < rm_kbx_line )) ||
+  fail "repair imports keybox-only keys into pubring.gpg before removing pubring.kbx" "$(cat "$log_file")"
 grep -Eq $'^sudo\tgpg\t.*--import-ownertrust\t'"$keyrings_dir"'/omarchy-trusted$' "$log_file" ||
   fail "repair re-imports installed *-trusted ownertrust files" "$(cat "$log_file")"
 grep -Eq $'^sudo\tgpg\t.*--check-trustdb$' "$log_file" ||
