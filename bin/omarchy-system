@@ -1,11 +1,15 @@
 #!/bin/bash
 
-# omarchy:summary=Log out, reboot, reboot to the BIOS, or shut down after closing applications
-# omarchy:args=<logout|reboot|firmware|shutdown>
-# omarchy:examples=omarchy system logout | omarchy system reboot | omarchy system firmware | omarchy system shutdown
-# omarchy:aliases=omarchy logout | omarchy reboot | omarchy shutdown
+# omarchy:summary=Suspend, hibernate, log out, reboot, reboot to the BIOS, or shut down
+# omarchy:subcommand=suspend — Suspend the machine to RAM
+# omarchy:subcommand=hibernate — Hibernate the machine to disk
+# omarchy:subcommand=logout — Log out after closing applications
+# omarchy:subcommand=reboot — Reboot after closing applications
+# omarchy:subcommand=firmware — Reboot into UEFI firmware setup after closing applications
+# omarchy:subcommand=shutdown — Shut down after closing applications
+# omarchy:aliases=omarchy suspend | omarchy hibernate | omarchy logout | omarchy reboot | omarchy shutdown
 
-usage="Usage: omarchy-system <logout|reboot|firmware|shutdown>"
+usage="Usage: omarchy-system <suspend|hibernate|logout|reboot|firmware|shutdown>"
 for arg in "$@"; do
   case $arg in
     -h | --help) echo "$usage"; exit 0 ;;
@@ -18,6 +22,13 @@ fi
 
 action=${1:-}
 case $action in
+  suspend | hibernate)
+    if (( $# != 1 )); then
+      echo "$usage" >&2
+      exit 2
+    fi
+    exec systemctl "$action"
+    ;;
   logout) command=(uwsm stop) ;;
   reboot) command=(systemctl reboot --no-wall) ;;
   firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
