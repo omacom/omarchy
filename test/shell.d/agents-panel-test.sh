@@ -361,6 +361,14 @@ assertEqual(lineStop(true, ['share', 'toggle']), 'providerLaunch', 'a running mo
 assertEqual(lineStop(false, ['update', 'toggle']), 'localToggle', 'a stopped model lands on its play button')
 assertEqual(lineStop(false, []), 'provider', 'a line with nothing to press lands on its mark')
 
+// An agent with several accounts has a line for each, all carrying its history;
+// only the first draws the chart and takes the 7d / 30d toggle stops.
+const showsHistory = (providers, index) => new Function('providers', fn('hasHistory') + '\n' + fn('showsHistory') + '\nreturn showsHistory')(providers)(index)
+const withDays = { providerId: 'claude', history: { '2026-12-01': { opus: 5 } } }
+assertEqual(showsHistory([withDays, { ...withDays }], 0), true, 'the first line of an agent shows its history')
+assertEqual(showsHistory([withDays, { ...withDays }], 1), false, "an agent's second account line shows none, so the chart is not drawn twice")
+assertEqual(showsHistory([{ providerId: 'claude', history: {} }], 0), false, 'an agent with no history days shows no chart')
+
 // Any launchable default agent keeps its prompt launcher icon visible at rest.
 const sectionLaunchVisibleExpr = source.match(/id: sectionLaunch[\s\S]*?visible: ([^\n]+)/)[1]
 const sectionLaunchVisible = (canLaunch, engaged, starred) =>
@@ -732,7 +740,8 @@ const evalKeyNav = (opts) => {
     localLineActions: () => ['toggle'],
     desktopFor: () => null,
     needsSignIn: () => false,
-    localLogsShown: () => false
+    localLogsShown: () => false,
+    showsHistory: () => false
   }, opts)
   const navSrc = [
     'function computeKeyRows() {' + keyRowsBody + '}',
@@ -789,4 +798,27 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+JS
+
+# Synced snapshots add each day's tokens per model across devices, take the
+# widest for an account-scoped agent, and an older snapshot with no history
+# adds nothing.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+const pick = name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
+const aggregate = new Function('recentDateStrings', 'safeDeviceId',
+  ['numberValue', 'emptyTokenBucket', 'combineNumber', 'combineObjectNumbers', 'aggregateSnapshots'].map(pick).join('\n')
+  + '\nreturn aggregateSnapshots')(() => [], id => String(id))
+
+const out = aggregate([
+  { deviceId: 'a', providers: { demo: { history: { '2030-01-01': { alpha: 10, beta: 2 }, '2030-01-02': { alpha: 5 } } } } },
+  { deviceId: 'b', providers: { demo: { history: { '2030-01-01': { alpha: 7 } } } } },
+  { deviceId: 'c', providers: { demo: {} } },
+  { deviceId: 'a', providers: { shared: { scope: 'account', history: { '2030-01-01': { alpha: 9 } } } } },
+  { deviceId: 'b', providers: { shared: { scope: 'account', history: { '2030-01-01': { alpha: 9 } } } } }
+])
+assertDeepEqual(out.providers.demo.history, { '2030-01-01': { alpha: 17, beta: 2 }, '2030-01-02': { alpha: 5 } },
+  'device-scoped history adds per day and model, and a snapshot without any adds nothing')
+assertDeepEqual(out.providers.shared.history, { '2030-01-01': { alpha: 9 } }, 'account-scoped history is not counted once per device')
 JS
