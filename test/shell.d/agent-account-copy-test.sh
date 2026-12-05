@@ -75,7 +75,10 @@ codex = state.primary_home("codex")
 claims = base64.urlsafe_b64encode(json.dumps({"email": "codex@example.com"}).encode()).decode().rstrip("=")
 transfer.write_json(codex / "auth.json", {"tokens": {"account_id": "codex-main", "access_token": "fake-codex", "id_token": "h." + claims + ".s"}})
 grok = state.primary_home("grok")
-transfer.write_json(grok / "auth.json", {"issuer": {"user_id": "grok-main", "email": "grok@example.com", "access_token": "fake-grok"}})
+transfer.write_json(grok / "auth.json", {
+  "cursor::session": {"user_id": "cursor-main", "key": "fake-cursor"},
+  "https://auth.x.ai::client": {"user_id": "grok-main", "email": "grok@example.com", "key": "fake-grok"},
+})
 transfer.write_json(grok / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
 payload = transfer.export_accounts(["claude", "codex", "grok"])
 transfer.validate(payload)
@@ -83,6 +86,7 @@ encoded = json.dumps(payload)
 assert str(Path.home()) not in encoded, "source paths must not be exported"
 assert "SOURCE_SETTINGS_SENTINEL" not in encoded, "only account metadata is exported"
 assert set(payload["providers"]) == {"claude", "codex", "grok"}
+assert payload["providers"]["grok"]["accounts"][0]["accountId"] == "cursor-main", "older receivers identify the first Grok entry"
 (root / "payload.json").write_text(encoded)
 
 machine("destination")
