@@ -15,7 +15,11 @@
 # so it must not lock either: that is clamshell mode, still in use on the
 # external display. Passwordless login also skips locking so waking from sleep
 # stays passwordless.
-if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-setup-security-passwordless-login --active; then
+#
+# Tiny locks only when asked (omarchy-system-reboot-tiny), and its lock signs
+# out, so a lid close there would close every window of the job it was left
+# running with the lid shut.
+if [[ ${OMARCHY_TINY:-} != "1" ]] && omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-setup-security-passwordless-login --active; then
   omarchy-system-lock >/dev/null 2>&1 || true
 fi
 
