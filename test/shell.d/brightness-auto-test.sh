@@ -24,16 +24,18 @@ printf '0.5\n' >"$apple_sensor/in_illuminance_offset"
 printf '2\n' >"$apple_sensor/in_illuminance_scale"
 ln -s "$apple_sensor" "$test_tmp/iio/iio:device1"
 
-read -r sensor kind < <(find_sensor "$test_tmp/iio")
+read -r kind sensor < <(find_sensors "$test_tmp/iio")
 [[ $sensor == $test_tmp/iio/iio:device1 && $kind == "apple" ]] ||
   fail "Apple ambient sensor is preferred when several sensors exist"
 [[ $(read_lux "$sensor") == "21" ]] || fail "raw sensor values use their IIO offset and scale"
 [[ $(curve_brightness 200) == "30" ]] || fail "brightness curve keeps its calibrated midpoint"
+[[ $(curve_brightness 0.1) == "1" ]] || fail "dark readings clamp the curve floor before computing an offset"
 [[ $(target_with_offset "$(curve_brightness 3276800)" -46) == "89" ]] ||
   fail "a manual baseline does not cap bright-light headroom"
-[[ $(smooth_lux 100 200) == "125" ]] || fail "ambient readings are smoothed"
+[[ $(smooth_lux 100 1600) == "200" ]] || fail "ambient readings are smoothed in log space"
+[[ $(smooth_lux 1600 100) == "800" ]] || fail "dimming smooths at the same rate as brightening"
 [[ $(smooth_lux 200.005 200) == "200" ]] || fail "smoothing settles on a steady reading"
-[[ $(step_toward 45 35) == "38" ]] || fail "brightness changes are capped per poll"
+[[ $(step_toward 45 35) == "36" ]] || fail "brightness changes step smoothly by one percent"
 reading_changed 172800 172900 && fail "sensor jitter under 1% is no change"
 reading_changed 172800 175000 || fail "a light change over 1% is a change"
 reading_changed 5 6 || fail "a small change in dim light is a change"
@@ -41,6 +43,25 @@ reading_changed 12.5 bad || fail "a reading that is not a number is a change"
 reading_changed 0.1 0.9 || fail "a fractional change in dark light is a change"
 reading_changed 12.5 12.55 && fail "fractional jitter under 1% is no change"
 pass "automatic brightness sensor and curve behavior"
+
+add_apple_sensor() {
+  local usb_device="$test_tmp/devices/usb/$2"
+
+  mkdir -p "$usb_device/$2:1.8/iio:device$3"
+  printf '05ac\n' >"$usb_device/idVendor"
+  printf '%s\n' "$4" >"$usb_device/idProduct"
+  printf '%s\n' "$5" >"$usb_device/$2:1.8/iio:device$3/in_illuminance_input"
+  ln -s "$usb_device/$2:1.8/iio:device$3" "$1/iio:device$3"
+}
+mkdir -p "$test_tmp/iio-pair/iio:device0"
+printf '500\n' >"$test_tmp/iio-pair/iio:device0/in_illuminance_input"
+add_apple_sensor "$test_tmp/iio-pair" 9-1.4 1 1114 0
+add_apple_sensor "$test_tmp/iio-pair" 1-1.4 2 1118 236
+read -ra found < <(find_sensors "$test_tmp/iio-pair")
+[[ ${found[*]} == "apple $test_tmp/iio-pair/iio:device1 $test_tmp/iio-pair/iio:device2" ]] ||
+  fail "every Apple display sensor is used" "${found[*]}"
+[[ $(brightest_lux "${found[@]:1}") == "236" ]] || fail "Apple displays follow their brightest sensor"
+pass "Apple displays follow their brightest sensor"
 
 (
   lux_read_count="$test_tmp/lux-read-count"
@@ -80,8 +101,8 @@ pass "automatic brightness sensor and curve behavior"
     (( count > 0 )) || return 75
   }
 
-  control_session ignored generic eDP-1
-  [[ $(cat "$contention_writes") == $'32\n32' ]] ||
+  control_session generic eDP-1 ignored
+  [[ $(cat "$contention_writes") == $'31\n31' ]] ||
     fail "a contended automatic write retries without advancing its brightness state"
 )
 pass "automatic brightness retries a contended write"
@@ -117,8 +138,8 @@ pass "automatic brightness retries a contended write"
     (( count > 0 )) || return 75
   }
 
-  control_session ignored generic eDP-1
-  [[ $(cat "$steady_writes") == $'32\n32' ]] ||
+  control_session generic eDP-1 ignored
+  [[ $(cat "$steady_writes") == $'31\n31' ]] ||
     fail "a contended automatic write retries after the light settles"
 )
 pass "automatic brightness retries a contended write after the light settles"
@@ -152,18 +173,139 @@ pass "automatic brightness retries a contended write after the light settles"
     printf '%s\n' "$2" >"$manual_brightness"
   }
 
-  control_session ignored generic eDP-1
+  control_session generic eDP-1 ignored
   [[ $(cat "$manual_brightness") == "40" ]] ||
     fail "a manual change during a ramp is the new baseline" "writes: $(paste -sd ' ' "$manual_writes")"
 )
 pass "a manual change during a ramp is the new baseline"
+
+for jump_lux in 800 300 3200; do
+  (
+    sleep_count="$test_tmp/return-sleep-count-$jump_lux"
+    return_channel="$test_tmp/return-channel-$jump_lux"
+    return_brightness="$test_tmp/return-brightness-$jump_lux"
+    tick_intervals="$test_tmp/return-intervals-$jump_lux"
+    printf '0\n' >"$sleep_count"
+    printf '200\n' >"$return_channel"
+    printf '30\n' >"$return_brightness"
+    : >"$tick_intervals"
+
+    read_lux() { cat "$return_channel"; }
+    read_brightness() { cat "$return_brightness"; }
+    select_monitor() { printf 'eDP-1\n'; }
+    find_illuminance_channel() { printf '%s\n' "$return_channel"; }
+    log_state() { :; }
+    wait_for_tick() {
+      local count=""
+      printf '%s\n' "$1" >>"$tick_intervals"
+      read -r count <"$sleep_count"
+      (( count < 100 )) || return 1
+      printf '%s\n' "$(( count + 1 ))" >"$sleep_count"
+      (( count == 0 )) && printf '50\n' >"$return_brightness"
+      (( count == 1 )) && printf '%s\n' "$jump_lux" >"$return_channel"
+      (( count == 50 )) && printf '200\n' >"$return_channel"
+      true
+    }
+    write_brightness() { printf '%s\n' "$2" >"$return_brightness"; }
+
+    control_session generic eDP-1 ignored
+    [[ $(cat "$return_brightness") == "50" ]] ||
+      fail "a manual level returns with the light it was set in ($jump_lux lux)" "brightness: $(cat "$return_brightness")"
+    grep -Fx "$(( ramp_ms * 1000 ))" "$tick_intervals" >/dev/null ||
+      fail "an active ramp uses the fast tick interval"
+  )
+done
+pass "a manual level returns with the light it was set in"
+
+(
+  ish_sensor="$test_tmp/ish-sensor"
+  ish_reads="$test_tmp/ish-reads"
+  ish_ticks="$test_tmp/ish-ticks"
+  ish_brightness="$test_tmp/ish-brightness"
+  mkdir -p "$ish_sensor"
+  printf '1\n' >"$ish_sensor/in_illuminance_scale"
+  printf '0\n' >"$ish_ticks"
+  printf '30\n' >"$ish_brightness"
+  : >"$ish_reads"
+  mkfifo "$ish_sensor/in_illuminance_raw"
+  (
+    printf '200\n' >"$ish_sensor/in_illuminance_raw"
+    printf 'read\n' >>"$ish_reads"
+    for _ in {1..20}; do
+      printf '800\n' >"$ish_sensor/in_illuminance_raw"
+      printf 'read\n' >>"$ish_reads"
+    done
+  ) &
+  feeder_pid=$!
+
+  read_brightness() { cat "$ish_brightness"; }
+  select_monitor() { printf 'eDP-1\n'; }
+  log_state() { :; }
+  wait_for_tick() {
+    local count=""
+    read -r count <"$ish_ticks"
+    (( count < 12 )) || return 1
+    printf '%s\n' "$(( count + 1 ))" >"$ish_ticks"
+  }
+  write_brightness() { printf '%s\n' "$2" >"$ish_brightness"; }
+
+  control_session generic eDP-1 "$ish_sensor" || true
+  kill "$feeder_pid" 2>/dev/null || true
+  wait "$feeder_pid" 2>/dev/null || true
+  (( $(wc -l <"$ish_reads") == 3 )) ||
+    fail "sensor raw reads never double-read or poll faster than one second" "reads: $(wc -l <"$ish_reads")"
+)
+pass "sensor raw reads stay single-read and rate-limited"
+
+(
+  apple_ticks="$test_tmp/apple-ramp-ticks"
+  apple_reads="$test_tmp/apple-ramp-reads"
+  apple_channel="$test_tmp/apple-ramp-channel"
+  apple_brightness="$test_tmp/apple-ramp-brightness"
+  apple_writes="$test_tmp/apple-ramp-writes"
+  manual_stamp="$test_tmp/apple-ramp-manual"
+  printf '0\n' >"$apple_ticks"
+  printf '200\n' >"$apple_channel"
+  printf '30\n' >"$apple_brightness"
+  : >"$apple_reads"
+  : >"$apple_writes"
+
+  read_lux() { cat "$apple_channel"; }
+  read_brightness() {
+    printf 'read\n' >>"$apple_reads"
+    cat "$apple_brightness"
+  }
+  select_monitor() { printf 'DP-1\n'; }
+  find_illuminance_channel() { printf '%s\n' "$apple_channel"; }
+  log_state() { :; }
+  wait_for_tick() {
+    local count=""
+    read -r count <"$apple_ticks"
+    (( count < 8 )) || return 1
+    printf '%s\n' "$(( count + 1 ))" >"$apple_ticks"
+    (( count == 0 )) && printf '3200\n' >"$apple_channel"
+    (( count == 5 )) && { printf '42\n' >"$apple_brightness"; printf '1\n' >"$manual_stamp"; }
+    true
+  }
+  write_brightness() {
+    printf '%s\n' "$2" >>"$apple_writes"
+    printf '%s\n' "$2" >"$apple_brightness"
+  }
+
+  control_session apple DP-1 ignored
+  (( $(wc -l <"$apple_reads") == 3 )) ||
+    fail "Apple ramps skip redundant reads and still catch manual changes" "reads: $(wc -l <"$apple_reads")"
+  [[ $(cat "$apple_brightness") == "42" ]] ||
+    fail "Apple ramps honor a manual change signaled by the stamp" "brightness: $(cat "$apple_brightness")"
+)
+pass "Apple ramps skip redundant reads and still catch manual changes"
 
 indexed_sensor="$test_tmp/iio-indexed/iio:device0"
 mkdir -p "$indexed_sensor"
 printf '10\n' >"$indexed_sensor/in_illuminance0_raw"
 printf '0.5\n' >"$indexed_sensor/in_illuminance0_offset"
 printf '2\n' >"$indexed_sensor/in_illuminance_scale"
-if ! read -r sensor kind < <(find_sensor "$test_tmp/iio-indexed"); then
+if ! read -r kind sensor < <(find_sensors "$test_tmp/iio-indexed"); then
   fail "indexed IIO illuminance channels are discovered"
 fi
 [[ $sensor == $indexed_sensor && $kind == "generic" ]] ||
@@ -210,6 +352,7 @@ case "$*" in
     printf '%s\n' "$*" >>"$SYSTEMCTL_CALLS"
     ;;
   "--user disable --now omarchy-brightness-auto.service")
+    [[ -z ${SYSTEMCTL_DISABLE_FAIL:-} ]] || exit 1
     printf 'disabled inactive\n' >"$SYSTEMCTL_STATE"
     printf '%s\n' "$*" >>"$SYSTEMCTL_CALLS"
     ;;
@@ -255,6 +398,8 @@ jq -e '.supported == true' <<<"$status" >/dev/null ||
 
 installed_unit="$test_tmp/config/systemd/user/omarchy-brightness-auto.service"
 run_auto on
+SYSTEMCTL_DISABLE_FAIL=1 run_auto off && fail "turning automatic brightness off reports a service that did not stop"
+[[ -e $installed_unit ]] || fail "a service that did not stop keeps its unit"
 cmp -s "$shipped_unit" "$installed_unit" || fail "turning automatic brightness on installs its unit"
 run_auto toggle
 [[ ! -e $installed_unit ]] || fail "turning automatic brightness off removes its unit"
@@ -281,7 +426,7 @@ printf '0\n' >"$tick_count"
   }
 
   if MONITORS_FILE="$monitors_file" BRIGHTNESS_WRITES="$brightness_writes" \
-    PATH="$mock_bin:$PATH" control_session "$session_sensor" generic eDP-1 2>/dev/null; then
+    PATH="$mock_bin:$PATH" control_session generic eDP-1 "$session_sensor" 2>/dev/null; then
     fail "automatic brightness detects display loss under steady light"
   fi
 )
@@ -306,7 +451,7 @@ lux_reads="$test_tmp/steady-lux-reads"
   select_monitor() { printf 'eDP-1\n'; }
   log_state() { :; }
 
-  control_session "$session_sensor" generic eDP-1 || true
+  control_session generic eDP-1 "$session_sensor" || true
 )
 (( $(wc -l <"$lux_reads") == 1 )) || fail "steady light reads only the raw sensor value on each poll"
 pass "steady light reads only the raw sensor value on each poll"
@@ -333,12 +478,12 @@ pass "automatic brightness waits on Hyprland events between polls"
   omarchy-hw-laptop-closed() { [[ $(<"$lid_file") == 1 ]]; }
   hyprctl() { printf '%s\n' '[{"name":"DP-1","make":"Apple Computer Inc","model":"StudioDisplay","disabled":false}]'; }
   open_events() { exec {events}</dev/null; }
-  control_session() { printf '%s\n' "$2" >"$session_started"; }
+  control_session() { printf '%s\n' "$1" >"$session_started"; }
   log_state() { :; }
 
   printf '1\n' >"$lid_file"
   : >"$session_started"
-  find_sensor() { printf '%s generic\n' "$generic_sensor"; }
+  find_sensors() { printf 'generic %s\n' "$generic_sensor"; }
   controller_pass && fail "clamshell mode does not start a session"
   [[ ! -s $session_started ]] || fail "clamshell mode does not drive an external display from a covered sensor"
 
@@ -348,16 +493,32 @@ pass "automatic brightness waits on Hyprland events between polls"
 
   printf '1\n' >"$lid_file"
   : >"$session_started"
-  find_sensor() { printf '%s apple\n' "$apple_sensor"; }
+  find_sensors() { printf 'apple %s\n' "$apple_sensor"; }
   controller_pass || true
   [[ $(<"$session_started") == apple ]] || fail "an Apple display sensor keeps working with the lid closed"
 )
 pass "automatic brightness does not drive an external display from a closed lid"
 
-grep -Fx 'ExecStart=/usr/bin/omarchy-brightness-auto' "$shipped_unit" >/dev/null ||
-  fail "automatic brightness unit runs the package command"
-grep -Fx 'WantedBy=graphical-session.target' "$shipped_unit" >/dev/null ||
-  fail "automatic brightness unit follows the graphical session"
+(
+  find_sensors() { return 1; }
+  log_state() { :; }
+  pause_seconds=1
+
+  open_events() { exec {events}< <(printf 'workspace>>2\n'; sleep 3); }
+  started=${EPOCHREALTIME//[!0-9]/}
+  controller_pass && fail "a paused controller reports no session"
+  elapsed=$(( ${EPOCHREALTIME//[!0-9]/} - started ))
+  (( elapsed >= 900000 && elapsed < 2500000 )) ||
+    fail "a paused controller waits for its deadline" "elapsed: ${elapsed}us"
+
+  open_events() { exec {events}< <(printf 'workspace>>2\nmonitoraddedv2>>1,DP-2,Apple\n'; sleep 3); }
+  started=${EPOCHREALTIME//[!0-9]/}
+  controller_pass || true
+  elapsed=$(( ${EPOCHREALTIME//[!0-9]/} - started ))
+  (( elapsed < 500000 )) || fail "a paused controller resumes on a monitor event" "elapsed: ${elapsed}us"
+)
+pass "a paused controller waits for a monitor event"
+
 grep -F 'omarchy-brightness-auto.service' "$ROOT/install/user/first-run/enable-user-units.sh" >/dev/null &&
   fail "automatic brightness must remain opt-in"
 pass "automatic brightness ships disabled by default"

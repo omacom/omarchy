@@ -8,14 +8,18 @@ curve_percent_per_octave=7.5
 curve_center_lux=200
 smoothing_new_weight=0.25
 change_threshold=2
-max_step=3
+max_step=1
 poll_seconds=1
+ramp_ms=100
 retry_seconds=5
+pause_seconds=60
 iio_root=${OMARCHY_AUTO_BRIGHTNESS_IIO_ROOT:-/sys/bus/iio/devices}
+manual_stamp="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.manual"
 service=omarchy-brightness-auto.service
 unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$service"
 last_status=""
 events=""
+last_tick=0
 next_tick=0
 monitors_changed=0
 
@@ -29,7 +33,7 @@ is_apple_sensor() {
     if [[ -r $path/idVendor && -r $path/idProduct ]]; then
       read -r vendor <"$path/idVendor" || return 1
       read -r product <"$path/idProduct" || return 1
-      [[ ${vendor,,} == "05ac" && ${product,,} == "1114" ]] && return 0
+      [[ ${vendor,,}:${product,,} =~ ^05ac:(1114|1116|1118|9243)$ ]] && return 0
     fi
     path="${path%/*}"
     [[ -n $path ]] || path="/"
@@ -69,8 +73,9 @@ find_illuminance_channel() {
   return 1
 }
 
-find_sensor() {
+find_sensors() {
   local root="${1:-$iio_root}"
+  local apple=()
   local fallback=""
   local sensor=""
 
@@ -79,28 +84,38 @@ find_sensor() {
     find_illuminance_channel "$sensor" >/dev/null || continue
 
     if is_apple_sensor "$sensor"; then
-      printf '%s apple\n' "$sensor"
-      return 0
+      apple+=("$sensor")
+    elif [[ -z $fallback ]]; then
+      fallback="$sensor"
     fi
-    [[ -n $fallback ]] || fallback="$sensor"
   done
 
-  [[ -n $fallback ]] || return 1
-  printf '%s generic\n' "$fallback"
+  if (( ${#apple[@]} > 0 )); then
+    printf 'apple %s\n' "${apple[*]}"
+  elif [[ -n $fallback ]]; then
+    printf 'generic %s\n' "$fallback"
+  else
+    return 1
+  fi
 }
 
 read_lux() {
   local sensor="$1"
-  local channel=""
-  local input=""
+  local channel="${2:-}"
+  local raw="${3:-}"
   local offset=0
-  local raw=""
   local scale=1
 
-  channel="$(find_illuminance_channel "$sensor")" || return 1
+  [[ -n $channel ]] || channel="$(find_illuminance_channel "$sensor")" || return 1
+  if [[ -z $raw ]]; then
+    read -r raw <"$channel" || return 1
+  fi
   if [[ $channel == *_input ]]; then
-    read -r input <"$channel" || return 1
-    awk -v value="$input" '
+    if [[ $raw =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+      printf '%s\n' "$raw"
+      return 0
+    fi
+    awk -v value="$raw" '
       BEGIN {
         if (value !~ /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?$/) exit 1
         printf "%.10g\n", value + 0
@@ -109,7 +124,6 @@ read_lux() {
     return
   fi
 
-  read -r raw <"$channel" || return 1
   if [[ -r ${channel%_raw}_offset ]]; then
     read -r offset <"${channel%_raw}_offset" || return 1
   elif [[ -r $sensor/in_illuminance_offset ]]; then
@@ -132,6 +146,36 @@ read_lux() {
   '
 }
 
+max_lux() {
+  (( $# > 0 )) || return 1
+  (( $# == 1 )) && { printf '%s\n' "$1"; return 0; }
+  awk '
+    BEGIN {
+      max_value = ARGV[1] + 0
+      best = ARGV[1]
+      for (i = 2; i < ARGC; i++) {
+        if (ARGV[i] + 0 > max_value) {
+          max_value = ARGV[i] + 0
+          best = ARGV[i]
+        }
+      }
+      print best
+    }
+  ' "$@"
+}
+
+brightest_lux() {
+  local lux=""
+  local sensor=""
+  local values=()
+
+  for sensor in "$@"; do
+    lux="$(read_lux "$sensor")" || return 1
+    values+=("$lux")
+  done
+  max_lux "${values[@]}"
+}
+
 curve_brightness() {
   awk \
     -v lux="$1" \
@@ -142,21 +186,55 @@ curve_brightness() {
         if (lux !~ /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?$/) exit 1
         if (lux < 0.1) lux = 0.1
         target = int(center_percent + percent_per_octave * log(lux / center_lux) / log(2) + 0.5)
+        if (target < 1) target = 1
         print target
       }
     '
 }
 
-# Snap to the reading once the difference is too small to change the curve,
-# so steady light stops the work on each poll.
 smooth_lux() {
   awk -v old="$1" -v new="$2" -v new_weight="$smoothing_new_weight" '
     BEGIN {
-      smoothed = old * (1 - new_weight) + new * new_weight
-      if (smoothed - new < 0.01 && new - smoothed < 0.01) smoothed = new
+      old_lux = (old + 0 < 0.1) ? 0.1 : old + 0
+      new_lux = (new + 0 < 0.1) ? 0.1 : new + 0
+      smoothed = exp(log(old_lux) * (1 - new_weight) + log(new_lux) * new_weight)
+      tolerance = new_lux * 0.005
+      if (tolerance < 0.01) tolerance = 0.01
+      if (smoothed - new_lux <= tolerance && new_lux - smoothed <= tolerance) {
+        print new
+        exit
+      }
       printf "%.10g\n", smoothed
     }
   '
+}
+
+smooth_and_curve() {
+  awk \
+    -v old="$1" \
+    -v new="$2" \
+    -v new_weight="$smoothing_new_weight" \
+    -v center_percent="$curve_center_percent" \
+    -v percent_per_octave="$curve_percent_per_octave" \
+    -v center_lux="$curve_center_lux" '
+      BEGIN {
+        old_lux = (old + 0 < 0.1) ? 0.1 : old + 0
+        new_lux = (new + 0 < 0.1) ? 0.1 : new + 0
+        smoothed = exp(log(old_lux) * (1 - new_weight) + log(new_lux) * new_weight)
+        tolerance = new_lux * 0.005
+        if (tolerance < 0.01) tolerance = 0.01
+        if (smoothed - new_lux <= tolerance && new_lux - smoothed <= tolerance) {
+          out_lux = new
+          curve_lux = new_lux
+        } else {
+          out_lux = sprintf("%.10g", smoothed)
+          curve_lux = smoothed < 0.1 ? 0.1 : smoothed
+        }
+        target = int(center_percent + percent_per_octave * log(curve_lux / center_lux) / log(2) + 0.5)
+        if (target < 1) target = 1
+        printf "%s %d\n", out_lux, target
+      }
+    '
 }
 
 # Sensor readings jitter by a fraction of a percent in steady light. A change
@@ -251,19 +329,21 @@ write_brightness() {
   omarchy-brightness-display --no-osd --monitor "$monitor" "$brightness%" --nonblocking >/dev/null
 }
 
-# Wait for the next poll on the Hyprland event stream instead of with sleep,
-# so an idle poll starts no process. A monitor event sets monitors_changed.
-# Returns 1 when the stream ends, because Hyprland stopped.
 wait_for_tick() {
+  local interval_us="${1:-$(( poll_seconds * 1000000 ))}"
   local line=""
   local now=0
   local remaining=0
 
+  if (( next_tick == 0 && last_tick > 0 )); then
+    next_tick=$(( last_tick + interval_us ))
+  fi
   while true; do
     now=${EPOCHREALTIME//[!0-9]/}
     remaining=$(( next_tick - now ))
     if (( remaining <= 0 )); then
-      next_tick=$(( now + poll_seconds * 1000000 ))
+      last_tick="$now"
+      next_tick=0
       return 0
     fi
     printf -v remaining '%d.%06d' $(( remaining / 1000000 )) $(( remaining % 1000000 ))
@@ -272,6 +352,18 @@ wait_for_tick() {
     elif (( $? <= 128 )); then
       return 1
     fi
+  done
+}
+
+wait_for_monitor_change() {
+  local deadline=$(( ${EPOCHREALTIME//[!0-9]/} + pause_seconds * 1000000 ))
+  local line=""
+  local remaining=0
+
+  while (( (remaining = deadline - ${EPOCHREALTIME//[!0-9]/}) > 0 )); do
+    printf -v remaining '%d.%06d' $(( remaining / 1000000 )) $(( remaining % 1000000 ))
+    IFS= read -r -t "$remaining" -u "$events" line || return 0
+    [[ $line == monitoradded* || $line == monitorremoved* ]] && return 0
   done
 }
 
@@ -289,16 +381,19 @@ log_message() {
 log_state() {
   local status="$*"
 
-  [[ $status == $last_status ]] && return 0
+  [[ $status == "$last_status" ]] && return 0
   last_status="$status"
   log_message "$status"
 }
 
 control_session() {
-  local sensor="$1"
-  local kind="$2"
-  local monitor="$3"
+  local kind="$1"
+  local monitor="$2"
+  shift 2
+  local sensors=("$@")
   local lux=""
+  local lux_values=()
+  local anchor_lux=""
   local smoothed_lux=""
   local base_target=""
   local target=""
@@ -309,18 +404,42 @@ control_session() {
   local mapped_monitor=""
   local write_status=0
   local channel=""
+  local channels=()
   local raw=""
-  local last_raw=""
+  local raws=()
+  local last_raws=()
+  local changed=0
+  local ramping=0
+  local check_brightness=0
+  local manual_seen=""
+  local manual_now=""
+  local interval_us=0
+  local poll_us=$(( poll_seconds * 1000000 ))
+  local since_sensor_us=0
+  local i=0
 
-  channel="$(find_illuminance_channel "$sensor")" || {
-    log_state "unable to read sensor $sensor"
+  for i in "${!sensors[@]}"; do
+    channel="$(find_illuminance_channel "${sensors[i]}")" || {
+      log_state "unable to read sensor ${sensors[i]}"
+      return 1
+    }
+    channels+=("$channel")
+    read -r raw <"$channel" || {
+      log_state "unable to read sensor ${sensors[i]}"
+      return 1
+    }
+    last_raws+=("$raw")
+    lux="$(read_lux "${sensors[i]}" "$channel" "$raw")" || {
+      log_state "unable to read sensor ${sensors[i]}"
+      return 1
+    }
+    lux_values+=("$lux")
+  done
+  lux="$(max_lux "${lux_values[@]}")" || {
+    log_state "unable to read sensor ${sensors[*]}"
     return 1
   }
-  read -r last_raw <"$channel"
-  lux="$(read_lux "$sensor")" || {
-    log_state "unable to read sensor $sensor"
-    return 1
-  }
+  anchor_lux="$lux"
   smoothed_lux="$lux"
   base_target="$(curve_brightness "$smoothed_lux")" || return 1
   current="$(read_brightness "$monitor")" || {
@@ -330,63 +449,122 @@ control_session() {
   offset=$(( current - base_target ))
   last_auto="$current"
   target="$current"
-  log_state "controlling $monitor from $sensor at $current%"
+  log_state "controlling $monitor from ${sensors[*]} at $current%"
 
   monitors_changed=0
+  [[ -r $manual_stamp ]] && read -r manual_seen <"$manual_stamp" 2>/dev/null || true
+  last_tick=${EPOCHREALTIME//[!0-9]/}
   next_tick=0
-  while wait_for_tick; do
+  interval_us=$poll_us
+  while wait_for_tick "$interval_us"; do
+    (( since_sensor_us += interval_us ))
+    interval_us=$poll_us
     if (( monitors_changed )); then
       monitors_changed=0
       mapped_monitor="$(select_monitor "$kind")" || {
         log_state "lost display $monitor"
         return 1
       }
-      if [[ $mapped_monitor != $monitor ]]; then
+      if [[ $mapped_monitor != "$monitor" ]]; then
         log_state "display mapping changed from $monitor to $mapped_monitor"
         return 1
       fi
     fi
-    read -r raw <"$channel" || {
-      log_state "lost sensor $sensor"
-      return 1
-    }
-    # Steady light: the reading is about the same, the smoothing has settled,
-    # and no write is still pending.
-    if [[ $smoothed_lux == $lux ]] && ! reading_changed "$last_raw" "$raw" &&
+    changed=0
+    if (( since_sensor_us >= poll_us )); then
+      since_sensor_us=0
+      raws=()
+      for i in "${!channels[@]}"; do
+        read -r raw <"${channels[i]}" || {
+          log_state "lost sensor ${sensors[i]}"
+          return 1
+        }
+        raws+=("$raw")
+        reading_changed "${last_raws[i]}" "$raw" && changed=1
+      done
+      if (( changed )); then
+        last_raws=("${raws[@]}")
+        lux_values=()
+        for i in "${!sensors[@]}"; do
+          lux="$(read_lux "${sensors[i]}" "${channels[i]}" "${raws[i]}")" || {
+            log_state "lost sensor ${sensors[i]}"
+            return 1
+          }
+          lux_values+=("$lux")
+        done
+        lux="$(max_lux "${lux_values[@]}")" || {
+          log_state "lost sensor ${sensors[*]}"
+          return 1
+        }
+      fi
+    fi
+    if [[ $smoothed_lux == "$lux" ]] && (( ! changed && ! ramping )) &&
       ! needs_adjustment "$target" "$last_auto"; then
       continue
     fi
-    last_raw="$raw"
-    lux="$(read_lux "$sensor")" || {
-      log_state "lost sensor $sensor"
-      return 1
-    }
-    smoothed_lux="$(smooth_lux "$smoothed_lux" "$lux")" || return 1
-    base_target="$(curve_brightness "$smoothed_lux")" || return 1
-    target="$(target_with_offset "$base_target" "$offset")"
-    needs_adjustment "$target" "$last_auto" || continue
+    if [[ $smoothed_lux != "$lux" ]]; then
+      read -r smoothed_lux base_target < <(smooth_and_curve "$smoothed_lux" "$lux") || return 1
+      target="$(target_with_offset "$base_target" "$offset")"
+    fi
+    if (( ! ramping )); then
+      if needs_adjustment "$target" "$last_auto"; then
+        ramping=1
+        check_brightness=1
+      else
+        [[ $smoothed_lux == "$lux" ]] || interval_us=$(( ramp_ms * 1000 ))
+        continue
+      fi
+    fi
 
-    current="$(read_brightness "$monitor")" || {
-      log_state "lost brightness control for $monitor"
-      return 1
-    }
-    # A manual change is the new baseline for the light at this moment, so no
-    # unfinished ramp or smoothing moves the display away from it.
-    if (( current != last_auto )); then
-      smoothed_lux="$lux"
-      base_target="$(curve_brightness "$lux")" || return 1
-      offset=$(( current - base_target ))
-      last_auto="$current"
-      target="$current"
+    if (( target == last_auto )); then
+      if [[ $smoothed_lux == "$lux" ]]; then
+        ramping=0
+      else
+        interval_us=$(( ramp_ms * 1000 ))
+      fi
       continue
     fi
 
+    manual_now=""
+    [[ -r $manual_stamp ]] && read -r manual_now <"$manual_stamp" 2>/dev/null || true
+    if [[ $manual_now != "$manual_seen" ]]; then
+      manual_seen="$manual_now"
+      check_brightness=1
+    fi
+    if [[ $kind != "apple" ]] || (( check_brightness || since_sensor_us == 0 )); then
+      check_brightness=0
+      current="$(read_brightness "$monitor")" || {
+        log_state "lost brightness control for $monitor"
+        return 1
+      }
+      if (( current != last_auto )); then
+        smoothed_lux="$anchor_lux"
+        base_target="$(curve_brightness "$anchor_lux")" || return 1
+        offset=$(( current - base_target ))
+        last_auto="$current"
+        target="$current"
+        ramping=0
+        [[ $smoothed_lux == "$lux" ]] || interval_us=$(( ramp_ms * 1000 ))
+        continue
+      fi
+    fi
+
+    anchor_lux="$lux"
     next="$(step_toward "$target" "$last_auto")"
     if write_brightness "$monitor" "$next"; then
       last_auto="$next"
+      if [[ $smoothed_lux == "$lux" ]] && (( last_auto == target )); then
+        ramping=0
+      else
+        interval_us=$(( ramp_ms * 1000 ))
+      fi
     else
       write_status=$?
-      (( write_status == 75 )) && continue
+      if (( write_status == 75 )); then
+        check_brightness=1
+        interval_us=$(( ramp_ms * 1000 ))
+        continue
+      fi
       log_state "unable to set brightness for $monitor"
       return 1
     fi
@@ -394,36 +572,36 @@ control_session() {
 }
 
 controller_pass() {
-  local sensor=""
+  local found=()
   local kind=""
   local monitor=""
   local status=0
 
-  if ! read -r sensor kind < <(find_sensor); then
-    log_state "no ambient light sensor found"
-    return 1
-  fi
-  # Listen before the monitor query, so no monitor change falls between them.
   open_events || {
     log_state "no Hyprland event socket"
     return 1
   }
+  read -ra found < <(find_sensors)
+  kind="${found[0]:-}"
   # A closed lid covers a built-in sensor. In clamshell mode Omarchy disables
   # the internal panel, and the sensor would then drive the external display.
   # The lid is asked after the monitor query: the lid closes before Omarchy
   # disables the panel, so a session that starts in between still gets the
   # monitor event and ends.
-  if ! monitor="$(select_monitor "$kind")"; then
-    log_state "no unambiguous active monitor for $sensor"
-    status=1
+  if (( ${#found[@]} < 2 )); then
+    log_state "no ambient light sensor found"
+  elif ! monitor="$(select_monitor "$kind")"; then
+    log_state "no unambiguous active monitor for ${found[*]:1}"
   elif [[ $kind == generic ]] && omarchy-hw-laptop-closed; then
     log_state "paused: lid closed"
-    status=1
   else
-    control_session "$sensor" "$kind" "$monitor" || status=$?
+    control_session "$kind" "$monitor" "${found[@]:1}" || status=$?
+    exec {events}<&-
+    return "$status"
   fi
+  wait_for_monitor_change
   exec {events}<&-
-  return "$status"
+  return 1
 }
 
 run_controller() {
@@ -434,11 +612,10 @@ run_controller() {
 }
 
 automatic_brightness_supported() {
-  local sensor=""
   local kind=""
   local monitor=""
 
-  read -r sensor kind < <(find_sensor) || return 1
+  read -r kind _ < <(find_sensors) || return 1
   monitor="$(select_monitor "$kind")" || return 1
   read_brightness "$monitor" >/dev/null
 }
@@ -452,7 +629,7 @@ enable_service() {
 }
 
 disable_service() {
-  systemctl --user disable --now "$service"
+  systemctl --user disable --now "$service" || return 1
   rm -f "$unit"
   systemctl --user daemon-reload
 }
@@ -511,6 +688,6 @@ main() {
   esac
 }
 
-if [[ ${BASH_SOURCE[0]} == $0 ]]; then
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   main "$@"
 fi
