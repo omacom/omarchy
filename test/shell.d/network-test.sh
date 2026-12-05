@@ -503,6 +503,8 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         print(" :OpenNet:80:--:2412 MHz")
         print(" :SixOnly:55:WPA3:6455 MHz")
         print(" :-dash-net:40:WPA2:5180 MHz")
+        if os.environ.get("TEST_SPACE_SSID") == "1":
+            print(" : EdgeSpace :70:WPA2:2437 MHz")
     raise SystemExit(0)
 
 if stripped[:2] == ["device", "disconnect"] and len(stripped) >= 3:
@@ -536,6 +538,7 @@ if stripped[:2] == ["connection", "show"]:
                 "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
                 "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": (" EdgeSpace ", ""),
             }
             ssid_val, iface_val = mapping.get(uid, ("", ""))
             print(ssid_val)
@@ -577,6 +580,8 @@ if stripped[:2] == ["connection", "show"]:
         print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:yes")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
         print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
+    if os.environ.get("TEST_SPACE_SSID") == "1":
+        print(" EdgeSpace :aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:--:yes")
     print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
     print("Quattro:44444444-4444-4444-4444-444444444444:802-3-ethernet:--:no")
     raise SystemExit(0)
@@ -647,13 +652,23 @@ Connected to aa:bb:cc:dd:ee:01 (on wlan1)
 	tx bitrate: 144.4 MBit/s
 EOF
   else
-    cat <<'EOF'
+    if [[ $TEST_IW_SPACE_SSID == "1" ]]; then
+      cat <<'EOF'
+Connected to aa:bb:cc:dd:ee:ff (on wlan0)
+	SSID:  EdgeSpace 
+	freq: 6135
+	signal: -46 dBm
+	tx bitrate: 1441.3 MBit/s
+EOF
+    else
+      cat <<'EOF'
 Connected to aa:bb:cc:dd:ee:ff (on wlan0)
 	SSID: Caf\xc3\xa9
 	freq: 6135
 	signal: -46 dBm
 	tx bitrate: 1441.3 MBit/s
 EOF
+    fi
   fi
 fi
 SH
@@ -726,6 +741,26 @@ import json, sys
 assert {p["ssid"] for p in json.loads(sys.argv[1])} == {"Quattro", "Cafe:2\\4"}
 PY
 pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known profiles"
+
+# Leading/trailing whitespace in SSIDs must be preserved across saved profiles, scan matching, and status --json
+out=$(TEST_SPACE_SSID=1 wifi_cli list --known --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert " EdgeSpace " in {p["ssid"] for p in json.loads(sys.argv[1])}, sys.argv[1]
+PY
+out=$(TEST_SPACE_SSID=1 wifi_cli list --json)
+python3 - "$out" <<'PY'
+import json, sys
+rows = [r for r in json.loads(sys.argv[1]) if r["ssid"] == " EdgeSpace "]
+assert len(rows) == 1 and rows[0]["known"] is True, sys.argv[1]
+PY
+out=$(TEST_IW_SPACE_SSID=1 wifi_cli status --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["ssid"] == " EdgeSpace ", d
+PY
+pass "wifi CLI preserves leading/trailing whitespace in saved, listed, and active SSIDs"
 
 # 5. Wi-Fi PSK connect: secret stays off argv, WPA3 selects sae, upgrades saved wpa-psk -> sae
 : >"$NET_STATE_DIR/nmcli.log"
