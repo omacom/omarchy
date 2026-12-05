@@ -18,6 +18,9 @@ Item {
 
   property var configuredHiddenEntryIds: ({})
   property var desktopHiddenEntryIds: ({})
+  // Desktop ids whose entry in the user's data directory replaces a packaged
+  // one. launcher.hides hides packaged entries, so the user's own stays visible.
+  property var userOverrideEntryIds: ({})
   // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.
   property var dockClickModes: ({})
 
@@ -74,7 +77,8 @@ Item {
 
   function isHiddenEntry(entry) {
     var id = String((entry && entry.id) || "")
-    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+    if (root.desktopHiddenEntryIds[id] === true) return true
+    return root.configuredHiddenEntryIds[id] === true && root.userOverrideEntryIds[id] !== true
   }
 
   function sortedEntries(query) {
@@ -196,6 +200,7 @@ Item {
   function loadDesktopEntryScan(rawText) {
     var hidden = ({})
     var dockClicks = ({})
+    var overrides = ({})
     var lines = String(rawText || "").split(/\n/)
     for (var i = 0; i < lines.length; i++) {
       var fields = lines[i].split("\t")
@@ -203,9 +208,11 @@ Item {
       if (id.length === 0) continue
       if (fields[0] === "hidden") hidden[id] = true
       else if (fields[0] === "dock-click") dockClicks[id] = fields[1]
+      else if (fields[0] === "override") overrides[id] = true
     }
     root.desktopHiddenEntryIds = hidden
     root.dockClickModes = dockClicks
+    root.userOverrideEntryIds = overrides
     root.appsChanged()
   }
 
