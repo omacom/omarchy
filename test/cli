@@ -639,6 +639,65 @@ HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-the
 jq -e '.theme == "custom:omarchy" and .model == "keep-me"' "$CLAUDE_TEST_CONFIG/settings.json" >/dev/null
 pass "claude theme activation preserves configured settings"
 
+jq -e '.mode == "light" and .background == "#000000" and .foreground == "#ffffff" and .accent == "#336699"' "$NEXT_THEME/antigravity.json" >/dev/null
+pass "antigravity theme template is generated from standard themed templates"
+cp "$NEXT_THEME/antigravity.json" "$CURRENT_THEME/antigravity.json"
+
+AGY_TEST_HOME="$PI_TMPDIR/antigravity-home"
+mkdir -p "$AGY_TEST_HOME/.local/state/omarchy/current/theme"
+cp "$CURRENT_THEME/antigravity.json" "$AGY_TEST_HOME/.local/state/omarchy/current/theme/antigravity.json"
+printf 'catppuccin-latte\n' >"$AGY_TEST_HOME/.local/state/omarchy/current/theme.name"
+
+HOME="$AGY_TEST_HOME" XDG_RUNTIME_DIR="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-antigravity"
+[[ ! -e $AGY_TEST_HOME/.gemini ]] || fail "antigravity theme sync skips missing config directory"
+pass "antigravity theme sync skips missing config directory"
+
+AGY_TEST_CONFIG="$AGY_TEST_HOME/.gemini/config"
+mkdir -p "$AGY_TEST_CONFIG"
+echo '{"plugins":{"keep":true},"userSettings":{"permissionPreset":"AGENT_PERMISSION_PRESET_TURBO"}}' >"$AGY_TEST_CONFIG/config.json"
+chmod 600 "$AGY_TEST_CONFIG/config.json"
+
+HOME="$AGY_TEST_HOME" XDG_RUNTIME_DIR="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-antigravity"
+jq -e '
+  .plugins.keep == true and
+  .userSettings.permissionPreset == "AGENT_PERMISSION_PRESET_TURBO" and
+  .userSettings.themeMode == "THEME_MODE_LIGHT" and
+  .userSettings.customThemeSeedsLight.background == "#000000" and
+  .userSettings.customThemeSeedsLight.foregroundOverride == "#ffffff" and
+  .userSettings.customThemeSeedsLight.primary == "#336699" and
+  .userSettings.customThemeSeedsLight.preset == "Catppuccin"
+' "$AGY_TEST_CONFIG/config.json" >/dev/null || fail "antigravity light theme sync preserves existing config and maps preset"
+[[ $(stat -c %a "$AGY_TEST_CONFIG/config.json") == "600" ]] || fail "antigravity config.json preserves 0600 permissions"
+pass "antigravity light theme sync preserves existing config, permissions, and preset"
+
+printf '{"mode":"dark","background":"#1a1b26","foreground":"#c0caf5","accent":"#7aa2f7"}\n' >"$AGY_TEST_HOME/.local/state/omarchy/current/theme/antigravity.json"
+printf 'Tokyo Night\n' >"$AGY_TEST_HOME/.local/state/omarchy/current/theme.name"
+HOME="$AGY_TEST_HOME" XDG_RUNTIME_DIR="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-antigravity"
+jq -e '
+  .userSettings.themeMode == "THEME_MODE_DARK" and
+  .userSettings.customThemeSeedsDark.background == "#1a1b26" and
+  .userSettings.customThemeSeedsDark.preset == "Tokyo Night" and
+  .userSettings.customThemeSeedsLight.preset == "Catppuccin"
+' "$AGY_TEST_CONFIG/config.json" >/dev/null || fail "antigravity dark theme sync preserves light seeds"
+pass "antigravity dark theme sync preserves opposite mode seeds"
+
+printf '{"mode":"dark","background":"#101010","foreground":"#f0f0f0","accent":"#ff0000","preset":"Dracula"}\n' >"$AGY_TEST_HOME/.local/state/omarchy/current/theme/antigravity.json"
+printf 'custom-theme\n' >"$AGY_TEST_HOME/.local/state/omarchy/current/theme.name"
+HOME="$AGY_TEST_HOME" XDG_RUNTIME_DIR="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-antigravity"
+jq -e '.userSettings.customThemeSeedsDark.preset == "Dracula"' "$AGY_TEST_CONFIG/config.json" >/dev/null || fail "antigravity.json explicit preset overrides slug resolution"
+pass "antigravity.json explicit preset overrides slug resolution"
+
+printf '{"mode":"dark","background":"{{ background }}","foreground":"#f0f0f0","accent":"#ff0000"}\n' >"$AGY_TEST_HOME/.local/state/omarchy/current/theme/antigravity.json"
+HOME="$AGY_TEST_HOME" XDG_RUNTIME_DIR="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-antigravity" 2>/dev/null
+jq -e '.userSettings.customThemeSeedsDark.background == "#101010"' "$AGY_TEST_CONFIG/config.json" >/dev/null || fail "antigravity theme sync skips unresolved placeholders"
+pass "antigravity theme sync skips unresolved placeholders"
+
+printf '{broken json\n' >"$AGY_TEST_CONFIG/config.json"
+printf '{"mode":"dark","background":"#1a1b26","foreground":"#c0caf5","accent":"#7aa2f7"}\n' >"$AGY_TEST_HOME/.local/state/omarchy/current/theme/antigravity.json"
+HOME="$AGY_TEST_HOME" XDG_RUNTIME_DIR="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-antigravity" 2>/dev/null
+grep -qx '{broken json' "$AGY_TEST_CONFIG/config.json" || fail "antigravity theme sync leaves invalid config.json untouched"
+pass "antigravity theme sync leaves invalid config.json untouched"
+
 make_tmpdir THEME_TMPDIR
 # A dev-linked checkout has no stills: omarchy-themes-backgrounds installs them.
 PACKAGED_THEMES="$THEME_TMPDIR/packaged"
