@@ -260,15 +260,17 @@ if unshare -Ur true >/dev/null 2>&1; then
     [[ -v SUDO_UID ]] && sudo_env=("SUDO_UID=$SUDO_UID")
     TEST_LOG="$log" TEST_FPRINT="$test_tmp/fprint" TEST_EXPECTED_USER="$expected" \
       TEST_DIRECT_USER=root TEST_SUDO_USER="$sudo_user" TEST_SUDO_UID="${SUDO_UID:-}" \
-      XDG_DATA_HOME="$test_tmp/data" USER=spoofed SUDO_USER=spoofed PATH="$test_tmp/bin:/usr/bin:/bin" \
+      HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/data" USER=spoofed SUDO_USER=spoofed PATH="$test_tmp/bin:/usr/bin:/bin" \
       env -u SUDO_UID "${sudo_env[@]}" unshare -Ur bash "$copy" >"$output" 2>&1 || status=$?
     return "$status"
   }
 
   SUDO_UID=1000 sudo_user=alice expected=alice
+  touch "$lock_opt_out"
   mkdir -p "$test_tmp/fprint/alice"
   run_root || fail "root through sudo resolves numeric SUDO_UID" "$(cat "$output"; cat "$log")"
   [[ ! -e $test_tmp/fprint/alice ]] || fail "root through sudo deletes the caller's files"
+  [[ ! -e $lock_opt_out ]] || fail "root through sudo clears the caller's screen unlock choice"
   grep -Fxq 'id -nu +1000' "$log" || fail "root through sudo uses numeric UID lookup"
   pass "root through sudo ignores spoofed SUDO_USER"
 
