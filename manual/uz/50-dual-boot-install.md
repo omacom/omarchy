@@ -1,51 +1,51 @@
-# Ikkilik yuklash bilan o'rnatish
+# Dual Boot orqali o'rnatish
 
-Omarchy ni Windows yoki boshqa o'rnatmalar yoniga bitta bo'limga o'rnatishingiz mumkin.
+Omarchy'ni Windows yoki boshqa o'rnatilgan tizimlar bilan yonma-yon, bitta bo'limga o'rnatishingiz mumkin.
 
-Ushbu o'rnatish usuli ham sukut bo'yicha bo'lim uchun LUKS shifrlash bilan birga keladi, shuning uchun u amalda to'liq diskka o'rnatishdan farq qilmaydi va shunchaki diskda bo'sh joy mavjud bo'lishini talab qiladi.
+Bu o'rnatish usuli bo'limni baribir LUKS bilan shifrlaydi, shuning uchun u amalda butun diskka o'rnatishdan farq qilmaydi va shunchaki diskda bo'sh joy mavjud bo'lishini talab qiladi.
 
-## Windows da joy bo'shatish
+## Windows'da joy ajratish
 
-Windows yoniga o'rnatish uchun Start menyusida `disk management` deb yozing va **Create and format hard disk partitions** parametrini tanlang.
+Windows bilan yonma-yon o'rnatish uchun Start menyusida `disk management` deb yozing va **Qattiq disk bo'limlarini yaratish va formatlash** variantini tanlang.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Agar Windows BitLocker dan foydalansa, avval [uni o'chiring](#bitlocker). Keyin bo'limni sichqonchaning o'ng tugmasi bilan bosing va **Shrink Volume** ni tanlang.
+Agar Windows BitLocker'dan foydalansa, avval [uni o'chiring](#bitlocker). Keyin bo'lim ustiga o'ng tugmani bosing va **Hajmni qisqartirish** ni tanlang.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Hajmni qancha qisqartirmoqchi ekaningizni kiriting. E'tibor bering, bu yuklash bo'limini ham o'z ichiga olgan holda kelajakdagi Omarchy o'rnatmangizning hajmi bo'ladi.
+ Hajmni qancha qisqartirmoqchi ekaningizni kiriting. Eslatib o'tamiz: bu sizning kelgusi Omarchy o'rnatishingizning, yuklash bo'limini ham qo'shib hisoblagandagi, hajmi bo'ladi.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Tugallaganingizdan so'ng, taxminan shunday ko'rinishni ko'rishingiz kerak, bu yerda 50GB lik qism ushbu misolda Omarchy ni o'rnatadigan joyimizdir.
+Tugatganingizda, shunga o'xshash narsani ko'rishingiz kerak; bu misolda 50GB lik qismga Omarchy'ni o'rnatamiz.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
-## Omarchy ni o'rnatish
+## Omarchy'ni o'rnatish
 
-Omarchy ni o'rnatish jarayoni amalda odatdagisi bilan bir xil. Diskingizni tanlaganingizdan so'ng, sizga **Free space install** parametri beriladi. To'liq diskni tozalab tashlashning oldini olish uchun shu parametrni tanlang.
+Omarchy'ni o'rnatish jarayoni amalda odatdagidek kechadi. Diskingizni tanlaganingizdan so'ng, sizga **Bo'sh joyga o'rnatish** varianti taklif etiladi. Butun diskni tozalab tashlamaslik uchun shu variantni tanlang.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
 Hammasi to'g'ri ekanini tasdiqlang va o'rnatish odatdagidek tugashini kuting.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Yuklashda OT ni tanlash
+## Yuklash paytida operatsion tizimingizni tanlash
 
-Qaysi yuklash menyusiga ega ekaningizni ko'rish uchun `omarchy-boot-backend` ni ishga tushiring:
+Qaysi yuklash menyusiga ega ekaningizni ko'rish uchun `omarchy-boot-backend` buyrug'ini ishga tushiring:
 
-- **`systemd-boot`:** Windows menyuda o'zidan paydo bo'ladi. Agar menyu chiqmasa, kompyuter ishga tushayotganda `Space` ni bosib turing. Agar Windows ro'yxatda bo'lmasa, uning o'rniga kompyuteringizning o'z yuklash menyusidan Windows Boot Manager ni tanlang.
-- **`limine`:** Windows ni menyuga qo'shish uchun `limine-scan` ni ishga tushiring. Menyu ni ochish uchun Limine ishga tushishi bilanoq istalgan tugmani bosing.
+- **`systemd-boot`:** Windows menyuda o'zi paydo bo'ladi. Agar menyu chiqmasa, kompyuter ishga tushayotganda `Space` tugmasini bosib turing. Agar Windows ro'yxatda bo'lmasa, uning o'rniga kompyuteringizning o'z yuklash menyusidan Windows Boot Manager'ni tanlang.
+- **`limine`:** Windows'ni menyuga qo'shish uchun `limine-scan` buyrug'ini ishga tushiring. Menyu ochilishi uchun Limine ishga tushishi bilanoq istalgan tugmani bosing.
 
 ## BitLocker
 
-O'rnatuvchi disk hali ham BitLocker dan foydalansa to'xtaydi. Windows da **Control Panel > BitLocker Drive Encryption** bo'limida shu diskdagi har bir disk uchun BitLocker ni o'chiring, yoki **Settings > Privacy & security > Device encryption** ni o'chiring. Hajmni qisqartirishdan oldin shifrni yechish tugashini kuting. BitLocker ni to'xtatib turish yetarli emas.
+Agar diskda hali ham BitLocker ishlatilayotgan bo'lsa, o'rnatuvchi to'xtaydi. Windows'da o'sha diskdagi har bir disk uchun **Boshqaruv paneli > BitLocker Drive Encryption** bo'limida BitLocker'ni o'chiring yoki **Sozlamalar > Maxfiylik va xavfsizlik > Qurilmani shifrlash** ni o'chiring. Hajmni qisqartirishdan oldin shifrni yechish tugashini kuting. BitLocker'ni to'xtatib turishning o'zi yetarli emas.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-Agar keyinroq BitLocker ni yana yoqsangiz, Secure Boot ni sozlashdan oldin [uni to'xtatib turing](48-security.md#windows-and-bitlocker).
+Agar keyinroq BitLocker'ni qayta yoqsangiz, Windows'ni Omarchy menyusidan emas, kompyuteringizning o'z yuklash menyusidan ishga tushiring. Omarchy menyusidan ishga tushirilganda, Windows BitLocker tiklash kalitini so'raydi. Va Secure Boot'ni sozlashdan oldin [BitLocker'ni to'xtatib turing](48-security.md#windows-and-bitlocker).
 
-## Windows ni qayta o'rnatish
+## Windows'ni qayta o'rnatish
 
-Agar ushbu kompyuter Windows bilan birga kelgan bo'lsa, uning mahsulot kaliti proshivkada saqlanadi. Uni chop etish uchun `omarchy windows key` ni ishga tushiring, shunda Windows ni ushbu mashinaga qachon qayta o'rnatsangiz ham uni yana faollashtirishingiz mumkin.
+Agar bu kompyuter Windows bilan birga kelgan bo'lsa, uning mahsulot kaliti proshivkada saqlanadi. Uni chop etish uchun `omarchy windows key` buyrug'ini ishga tushiring, shunda Windows'ni shu mashinada qachonlardir qayta o'rnatsangiz, uni yana faollashtira olasiz.

@@ -1,8 +1,8 @@
 # デュアルブートインストール
 
-Windows や他のインストールと並べて、単一のパーティションに Omarchy をインストールできます。
+Windows や他のインストールと並べて、Omarchy を単一のパーティションにインストールできます。
 
-このインストール方法でも、デフォルトでパーティションに LUKS 暗号化が適用されるため、実質的にドライブ全体へのインストールと変わりません。必要なのは、ディスクに空き領域があることだけです。
+このインストール方法でもパーティションは LUKS で暗号化されるため、実質的にはドライブ全体へのインストールと何ら変わりはなく、ディスクに空き領域があればよいだけです。
 
 ## Windows で空き領域を作る
 
@@ -10,21 +10,21 @@ Windows と並べてインストールするには、スタートメニューで
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Windows で BitLocker を使用している場合は、先に[オフにしてください](#bitlocker)。次にパーティションを右クリックし、**Shrink Volume** を選択します。
+Windows が BitLocker を使用している場合は、まず[それをオフに](#bitlocker)してください。次にパーティションを右クリックし、**Shrink Volume** を選択します。
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- ボリュームを縮小する容量を入力します。これは、ブートパーティションを含めた、今後の Omarchy インストールのサイズになることに注意してください。
+ 縮小する量を入力します。これが、ブートパーティションを含めた将来の Omarchy インストールのサイズになることに注意してください。
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-完了すると、このような表示になるはずです。この例では、50GB のセクションが Omarchy のインストール先になります。
+完了すると、この例で Omarchy をインストールする 50GB のセクションがこのように表示されるはずです。
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchy のインストール
 
-Omarchy のインストール手順は、実質的に通常と同じです。ディスクを選択した後、**Free space install** のオプションが表示されます。ディスク全体を消去しないように、そのオプションを選択してください。
+Omarchy のインストールプロセスは、実質的には通常と同じです。ディスクを選択した後、**Free space install** のオプションが表示されます。ドライブ全体が消去されるのを防ぐため、そのオプションを選択してください。
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
@@ -33,19 +33,19 @@ Omarchy のインストール手順は、実質的に通常と同じです。デ
 
 ## 起動時に OS を選択する
 
-`omarchy-boot-backend` を実行して、どのブートメニューを使用しているか確認します。
+`omarchy-boot-backend` を実行して、使用しているブートメニューを確認してください。
 
-- **`systemd-boot`:** Windows は自動的にメニューに表示されます。メニューが表示されない場合は、コンピュータの起動中に `Space` を長押ししてください。Windows が一覧にない場合は、代わりにコンピュータ自体のブートメニューから Windows Boot Manager を選択してください。
-- **`limine`:** `limine-scan` を実行して Windows をメニューに追加します。Limine が起動したらすぐに任意のキーを押してメニューを開きます。
+- **`systemd-boot`:** Windows は自動的にメニューに表示されます。メニューが表示されない場合は、コンピューターの起動中に `Space` を長押ししてください。Windows が一覧にない場合は、代わりにコンピューター自体のブートメニューから Windows Boot Manager を選択してください。
+- **`limine`:** `limine-scan` を実行して Windows をメニューに追加してください。Limine が起動したらすぐに任意のキーを押してメニューを開いてください。
 
 ## BitLocker
 
-ディスクでまだ BitLocker が使用されている場合、インストーラーは停止します。Windows で、そのディスク上のすべてのドライブについて、**Control Panel > BitLocker Drive Encryption** で BitLocker をオフにするか、**Settings > Privacy & security > Device encryption** をオフにしてください。ボリュームを縮小する前に、復号が完了するまで待ってください。BitLocker を一時停止するだけでは不十分です。
+インストーラーは、ディスクがまだ BitLocker を使用していると停止します。Windows で、そのディスク上のすべてのドライブについて **Control Panel > BitLocker Drive Encryption** で BitLocker をオフにするか、**Settings > Privacy & security > Device encryption** をオフにしてください。復号化が完了するまで待ってからボリュームを縮小してください。BitLocker を一時停止するだけでは不十分です。
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-後で BitLocker を再びオンにする場合は、Secure Boot を設定する前に[一時停止してください](48-security.md#windows-and-bitlocker)。
+後で BitLocker を再びオンにする場合は、Omarchy のメニューではなく、コンピューター自体のブートメニューから Windows を起動してください。Omarchy のメニューから起動すると、Windows は BitLocker 回復キーを求めます。また、Secure Boot をセットアップする前に[BitLocker を一時停止](48-security.md#windows-and-bitlocker)してください。
 
 ## Windows の再インストール
 
-このコンピュータに Windows がプリインストールされていた場合、そのプロダクトキーはファームウェアに保存されています。`omarchy windows key` を実行して表示しておけば、このマシンに Windows を再インストールする際に再びアクティベーションできます。
+このコンピューターに Windows がプリインストールされていた場合、そのプロダクトキーはファームウェアに保存されています。`omarchy windows key` を実行するとそれが表示されるので、このマシンに Windows を再インストールすることがあっても、再びアクティベーションできます。

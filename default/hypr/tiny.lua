@@ -6,7 +6,8 @@
 -- background, the logo with TINY beneath it in the theme's colors
 -- (omarchy-theme-set-tiny, from tiny.pam, made with ImageMagick from the
 -- Omarchy font's logo glyph) and a status bar (omarchy-tiny-status: workspaces,
--- clock and battery), plus queued next-boot work; drive automount and user
+-- clock and battery), plus queued next-boot work and the power profile for AC
+-- or battery (omarchy-powerprofiles-monitor); drive automount and user
 -- start-ups stay off. Super+Space opens
 -- omarchy-tiny-launcher, a bar typed into over the status bar that starts
 -- apps, runs omarchy commands, reboots, shuts down, logs out and leaves Tiny.
@@ -50,6 +51,9 @@ if o.tiny() then
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("omarchy-theme-set-tiny")
     hl.exec_cmd(o.launch("omarchy-tiny-status"))
+    -- The shell switches the power profile between AC and battery; Tiny has
+    -- no shell, so a small UPower watcher does it.
+    hl.exec_cmd(o.launch("omarchy-powerprofiles-monitor"))
   end)
 end
 

@@ -145,9 +145,13 @@ function trackSignature(player) {
 }
 
 // Browsers clear a track's metadata for a moment mid-skip before the next one
-// arrives, so a change to a blank title is not the new track yet.
-function trackChanged(previousSignature, player) {
-  return !!(player && player.trackTitle) && trackSignature(player) !== String(previousSignature || "")
+// arrives, so a change to a blank title is not the new track yet. A browser
+// also has one player for all its tabs, and reports another tab's paused media
+// while the skipping tab stops, so a player that was playing must be playing again.
+function trackChanged(previousSignature, player, wasPlaying) {
+  if (!player || !player.trackTitle) return false
+  if (wasPlaying && !player.isPlaying) return false
+  return trackSignature(player) !== String(previousSignature || "")
 }
 
 function labelFor(player) {
