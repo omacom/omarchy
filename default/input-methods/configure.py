@@ -114,23 +114,19 @@ def defaults(config_home, fresh=False):
           "Hotkey/DeactivateKeys": {"0": "Hangul_Romaja"},
           "Hotkey/EnumerateGroupForwardKeys": {"0": "Super+space"},
           "Hotkey/EnumerateGroupBackwardKeys": {"0": "Super+Shift+space"},
-          "TriggerKey": {"0": "Super+grave", "1": "Super+semicolon"},
         }
-        legacy_lists = {
-          "TriggerKey": (
-            {"0": "Super+semicolon"},
-            {"0": "Super+grave", "1": "Super+semicolon"},
-          ),
-        }
-        is_stock_list = section in existing and section in stock_lists and (
+        is_stock_list = fresh and section in existing and section in stock_lists and (
           key_list(existing[section]) == key_list(stock_lists[section])
           or (not existing[section] and section in {"Hotkey/ActivateKeys", "Hotkey/DeactivateKeys"})
         )
-        is_legacy_list = section in existing and section in legacy_lists and any(
-          key_list(existing[section]) == key_list(legacy)
-          for legacy in legacy_lists[section]
+        is_legacy_quickphrase = (
+          name == "conf/quickphrase.conf" and section == "TriggerKey" and section in existing
+          and key_list(existing[section]) in (
+            key_list({"0": "Super+semicolon"}),
+            key_list({"0": "Super+grave", "1": "Super+semicolon"}),
+          )
         )
-        if (fresh and (is_stock_list or is_legacy_list)) or (not fresh and is_legacy_list):
+        if is_stock_list or is_legacy_quickphrase:
           original = re.sub(r"(?ms)^\[" + re.escape(section) + r"\]\s*\n.*?(?=^\[|\Z)", "", original)
           existing.pop(section)
         if section not in existing:
