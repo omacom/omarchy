@@ -9,7 +9,7 @@ if [[ ${1:-} == "--wayland-overrides" ]]; then
 fi
 
 # The region's list names the launchers it installs (docs/regions.md).
-applications_dir="$HOME/.local/share/applications"
+applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$applications_dir"
 
 if (( !wayland_overrides_only )); then

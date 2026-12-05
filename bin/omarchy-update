@@ -118,7 +118,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   fi
   omarchy-migrate
   omarchy-update-orphan-pkgs -y
-  omarchy-refresh-applications --wayland-overrides
+  omarchy-refresh-applications --wayland-overrides || true
 
   omarchy-update-analyze-logs "$update_log_start"
 

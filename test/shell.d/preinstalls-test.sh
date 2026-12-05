@@ -308,3 +308,16 @@ refresh_wayland --wayland-overrides
 [[ -L "$wayland_apps/org.gnome.Nautilus.desktop" && $(readlink "$wayland_apps/org.gnome.Nautilus.desktop") == "$test_tmp/missing-dotfiles-target.desktop" ]] ||
   fail "refresh leaves a dangling user symlink untouched"
 pass "generated Wayland overrides clean up on removal without touching user overrides or symlinks"
+
+custom_data_home="$test_tmp/custom-xdg-data"
+env \
+  HOME="$wayland_home" \
+  XDG_CONFIG_HOME="$wayland_config" \
+  XDG_DATA_HOME="$custom_data_home" \
+  XDG_DATA_DIRS="$test_tmp/system-share" \
+  OMARCHY_PATH="$ROOT" \
+  PATH="$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-refresh-applications" --wayland-overrides >/dev/null
+[[ -f "$custom_data_home/applications/org.gnome.Nautilus.desktop" ]] ||
+  fail "refresh writes GTK Wayland overrides into custom XDG_DATA_HOME"
+pass "refresh respects custom XDG_DATA_HOME for Wayland overrides"
