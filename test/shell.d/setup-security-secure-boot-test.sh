@@ -26,6 +26,31 @@ STUB
 cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
 printf 'pacman %s\n' "$*" >>"${CALL_LOG:?}"
+root="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}"
+state_file="$root/.fake-efi-signed-built"
+efi_installed() {
+  [[ -f $state_file || ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]]
+}
+efi_installed_built() {
+  if [[ -f $state_file ]]; then
+    cat "$state_file"
+  else
+    printf '%s\n' "${FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}"
+  fi
+}
+install_efi_signed() {
+  [[ ${FAKE_EFI_SIGNED_INSTALL_FAIL:-0} == "1" ]] && exit 1
+  local built="${FAKE_EFI_SIGNED_INSTALLED_AFTER:-${FAKE_EFI_SIGNED_REPO_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}}"
+  printf '%s\n' "$built" >"$state_file"
+  if [[ ${FAKE_EFI_SIGNED_OMIT_FILE:-0} != "1" ]]; then
+    mkdir -p "$root/usr/lib/modules/${built}-omarchy"
+    printf 'signed-%s\n' "$built" >"$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed"
+    if [[ ${FAKE_HOOK_IMPORTS_SIGNED:-1} == "1" ]]; then
+      mkdir -p "$root/var/lib/omarchy/boot/current/linux-omarchy"
+      cp "$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+    fi
+  fi
+}
 case "${1:-}" in
   -Q)
     case "${2:-}" in
@@ -34,7 +59,7 @@ case "${1:-}" in
         printf 'linux-omarchy %s\n' "${FAKE_KERNEL_VER-7.3.6-32}"
         ;;
       linux-omarchy-efi-signed)
-        [[ ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]] || exit 1
+        efi_installed || exit 1
         printf 'linux-omarchy-efi-signed 7.3-6\n'
         ;;
       *) exit 1 ;;
@@ -49,8 +74,8 @@ case "${1:-}" in
     fi
     ;;
   -Qi)
-    if [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]]; then
-      built="${FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}"
+    if [[ ${2:-} == "linux-omarchy-efi-signed" ]] && efi_installed; then
+      built=$(efi_installed_built)
       printf 'Name            : linux-omarchy-efi-signed\n'
       printf 'Description     : Omarchy-signed aarch64 EFI kernel image (built from linux-omarchy %s, linux-omarchy-dtbs 7.3-110)\n' "$built"
       printf 'Depends On      : linux-omarchy>=%s\n' "$built"
@@ -73,6 +98,7 @@ case "${1:-}" in
     exit 0
     ;;
   -S)
+    install_efi_signed
     exit 0
     ;;
 esac
@@ -81,6 +107,31 @@ STUB
 cat >"$stub_bin/omarchy-pkg-add" <<'STUB'
 #!/bin/bash
 printf 'omarchy-pkg-add %s\n' "$*" >>"${CALL_LOG:?}"
+if [[ " $* " == *" linux-omarchy-efi-signed "* ]]; then
+  [[ ${FAKE_EFI_SIGNED_INSTALL_FAIL:-0} == "1" ]] && exit 1
+  root="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}"
+  built="${FAKE_EFI_SIGNED_INSTALLED_AFTER:-${FAKE_EFI_SIGNED_REPO_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}}"
+  printf '%s\n' "$built" >"$root/.fake-efi-signed-built"
+  if [[ ${FAKE_EFI_SIGNED_OMIT_FILE:-0} != "1" ]]; then
+    mkdir -p "$root/usr/lib/modules/${built}-omarchy"
+    printf 'signed-%s\n' "$built" >"$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed"
+    if [[ ${FAKE_HOOK_IMPORTS_SIGNED:-1} == "1" ]]; then
+      mkdir -p "$root/var/lib/omarchy/boot/current/linux-omarchy"
+      cp "$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+    fi
+  fi
+fi
+STUB
+
+cat >"$stub_bin/omarchy-boot-rebuild" <<'STUB'
+#!/bin/bash
+printf 'omarchy-boot-rebuild %s\n' "$*" >>"${CALL_LOG:?}"
+root="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}"
+kver="${FAKE_KERNEL_VER-7.3.6-32}-omarchy"
+if [[ -s "$root/usr/lib/modules/$kver/vmlinuz.efi.signed" ]]; then
+  mkdir -p "$root/var/lib/omarchy/boot/current/linux-omarchy"
+  cp "$root/usr/lib/modules/$kver/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+fi
 STUB
 
 cat >"$stub_bin/omarchy-boot-switch" <<'STUB'
@@ -844,17 +895,34 @@ grep -q "Installed linux-omarchy kernel not found" <<<"$out" ||
 ! grep -q "omarchy-pkg-add" "$test_dir/arm-sdboot-no-kernel.calls" ||
   fail "aarch64 systemd-boot missing linux-omarchy must not install linux-omarchy-efi-signed"
 
-# Matching installed linux-omarchy-efi-signed on systemd-boot skips install prompt even when repo lacks it
+# Matching installed linux-omarchy-efi-signed already in boot store skips install prompt and rebuild even when repo lacks it
 root="$test_dir/arm-matching-installed/root"
 setup_aarch64_hw "$root"
-mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy" "$root/var/lib/omarchy/boot/current/linux-omarchy"
 echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+cp "$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
 out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=0 FAKE_CONFIRM_ANSWERS=yes,no)
 ! grep -q "Install signed ARM64 kernel" <<<"$out" || fail "matching installed linux-omarchy-efi-signed skips install prompt"
 ! grep -q "omarchy-pkg-add" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed must not call omarchy-pkg-add"
+! grep -q "omarchy-boot-rebuild" "$test_dir/arm-matching-installed.calls" || fail "already-imported signed kernel must not run redundant omarchy-boot-rebuild"
 grep -qx "omarchy-boot-secure --check" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed proceeds straight to --check"
+
+# Matching installed linux-omarchy-efi-signed missing from boot store (e.g. older 90-mkinitcpio-install.hook) rebuilds before --check
+root="$test_dir/arm-matching-unimported/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy" "$root/var/lib/omarchy/boot/current/linux-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-matching-unimported FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=0 FAKE_CONFIRM_ANSWERS=yes,no)
+diff <(grep -E '^(omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-matching-unimported.calls") - <<'EOF' ||
+omarchy-boot-rebuild linux-omarchy
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+EOF
+  fail "unimported signed kernel runs omarchy-boot-rebuild linux-omarchy before --check"
 
 # Stale installed linux-omarchy-efi-signed on systemd-boot upgrades via pacman -S when matching repo build exists
 root="$test_dir/arm-upgrade-efi-signed/root"
@@ -870,17 +938,47 @@ grep -qx "pacman -S --noconfirm -- linux-omarchy-efi-signed" "$test_dir/arm-upgr
 grep -qx "omarchy-boot-secure --check" "$test_dir/arm-upgrade-efi-signed.calls" ||
   fail "upgraded linux-omarchy-efi-signed proceeds to --check"
 
-# Eligible Limine aarch64 machine proceeds through the trial-boot switch
+# Eligible Limine aarch64 machine installs matching linux-omarchy-efi-signed BEFORE calling omarchy-boot-switch --yes
 root="$test_dir/arm-limine-ok/root"
 setup_aarch64_hw "$root"
 out=$(run_case arm-limine-ok FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "Step 1 of 3" <<<"$out" || fail "eligible aarch64 Limine enters step 1"
-diff <(grep -E '^omarchy-(boot-switch|system) ' "$test_dir/arm-limine-ok.calls") - <<'EOF' ||
+diff <(grep -E '^(omarchy-boot-switch|omarchy-pkg-add|omarchy-system) ' "$test_dir/arm-limine-ok.calls") - <<'EOF' ||
 omarchy-boot-switch --check
+omarchy-pkg-add linux-omarchy-efi-signed
 omarchy-boot-switch --yes
 omarchy-system reboot
 EOF
-  fail "eligible aarch64 Limine runs switch check, switch, and reboot"
+  fail "eligible aarch64 Limine installs signed kernel before omarchy-boot-switch --yes"
+
+# Eligible Limine aarch64 machine does NOT install linux-omarchy-efi-signed if user declines switch confirmation
+root="$test_dir/arm-limine-cancel/root"
+setup_aarch64_hw "$root"
+out=$(run_case arm-limine-cancel FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=no)
+! grep -q "omarchy-pkg-add" "$test_dir/arm-limine-cancel.calls" ||
+  fail "declined aarch64 Limine switch must not install linux-omarchy-efi-signed"
+! grep -q "omarchy-boot-switch --yes" "$test_dir/arm-limine-cancel.calls" ||
+  fail "declined aarch64 Limine switch must not call omarchy-boot-switch --yes"
+
+# Eligible Limine aarch64 machine aborts BEFORE omarchy-boot-switch --yes if signed kernel install fails
+root="$test_dir/arm-limine-install-fail/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-limine-install-fail FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_INSTALL_FAIL=1 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
+  fail "aarch64 Limine must fail if installing linux-omarchy-efi-signed fails"
+fi
+! grep -q "omarchy-boot-switch --yes" "$test_dir/arm-limine-install-fail.calls" ||
+  fail "failed signed kernel install must not call omarchy-boot-switch --yes"
+
+# Eligible Limine aarch64 machine aborts BEFORE omarchy-boot-switch --yes if installed build doesn't match kernel
+root="$test_dir/arm-limine-install-mismatch/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-limine-install-mismatch FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED_AFTER=7.3.6-31 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
+  fail "aarch64 Limine must fail if installed linux-omarchy-efi-signed does not match kernel"
+fi
+grep -q "does not match linux-omarchy 7.3.6-32" <<<"$out" ||
+  fail "mismatched post-install signed kernel prints clear error" "$out"
+! grep -q "omarchy-boot-switch --yes" "$test_dir/arm-limine-install-mismatch.calls" ||
+  fail "mismatched post-install signed kernel must not call omarchy-boot-switch --yes"
 
 # systemd-boot aarch64 without linux-omarchy-efi-signed installed checks hardware first, then installs it
 root="$test_dir/arm-install-efi-signed/root"
@@ -889,12 +987,26 @@ write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
 out=$(run_case arm-install-efi-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=yes,yes,no)
 grep -q "Install signed ARM64 kernel" <<<"$out" || fail "aarch64 systemd-boot prompts to install linux-omarchy-efi-signed"
-diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed.calls") - <<'EOF' ||
+diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed.calls") - <<'EOF' ||
 omarchy-pkg-add linux-omarchy-efi-signed
 omarchy-boot-secure --check
 omarchy-boot-secure enable --yes
 EOF
   fail "aarch64 installs linux-omarchy-efi-signed before running --check and enable"
+
+# systemd-boot aarch64 where older 90-mkinitcpio-install.hook didn't import vmlinuz.efi.signed rebuilds before --check
+root="$test_dir/arm-install-efi-signed-old-hook/root"
+setup_aarch64_hw "$root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-install-efi-signed-old-hook FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_HOOK_IMPORTS_SIGNED=0 FAKE_CONFIRM_ANSWERS=yes,yes,no)
+diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed-old-hook.calls") - <<'EOF' ||
+omarchy-pkg-add linux-omarchy-efi-signed
+omarchy-boot-rebuild linux-omarchy
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+EOF
+  fail "aarch64 rebuilds linux-omarchy before --check when pacman hook did not import vmlinuz.efi.signed"
 
 # systemd-boot aarch64 missing TPM 2.0 refuses BEFORE installing linux-omarchy-efi-signed
 root="$test_dir/arm-sdboot-no-tpm/root"

@@ -464,9 +464,26 @@ aarch64_preflight() {
   fi
 }
 
+aarch64_install_signed_kernel() {
+  local installed_ver=$1
+  if [[ -z $installed_ver ]]; then
+    echo "Installed linux-omarchy kernel not found." >&2
+    return 1
+  fi
+  if pacman -Q linux-omarchy-efi-signed &>/dev/null; then
+    sudo pacman -S --noconfirm -- linux-omarchy-efi-signed || return $?
+  else
+    omarchy-pkg-add linux-omarchy-efi-signed || return $?
+  fi
+  if ! aarch64_signed_kernel_installed_matches "$installed_ver"; then
+    echo "Installed linux-omarchy-efi-signed does not match linux-omarchy $installed_ver." >&2
+    return 1
+  fi
+}
+
 handle_setup() {
   if omarchy-hw-aarch64; then
-    local installed_ver=""
+    local installed_ver="" vmlinuz_path=""
     installed_ver=$(aarch64_installed_kernel_ver) || installed_ver=""
     if [[ -z $installed_ver ]] || ! aarch64_signed_kernel_installed_matches "$installed_ver"; then
       if ! aarch64_preflight; then
@@ -479,11 +496,13 @@ handle_setup() {
         exit 0
       fi
       echo ""
-      if pacman -Q linux-omarchy-efi-signed &>/dev/null; then
-        sudo pacman -S --noconfirm -- linux-omarchy-efi-signed
-      else
-        omarchy-pkg-add linux-omarchy-efi-signed
-      fi
+      aarch64_install_signed_kernel "$installed_ver" || exit $?
+      echo ""
+    fi
+    vmlinuz_path=$(aarch64_installed_vmlinuz_path) || vmlinuz_path=""
+    if [[ -n $vmlinuz_path && -s "${TEST_ROOT}${vmlinuz_path}.efi.signed" ]] &&
+      ! sudo cmp -s "${TEST_ROOT}${vmlinuz_path}.efi.signed" "$BOOT_STORE/current/linux-omarchy/vmlinuz.efi.signed" 2>/dev/null; then
+      sudo omarchy-boot-rebuild linux-omarchy
       echo ""
     fi
   fi
@@ -567,6 +586,17 @@ switch_to_systemd_boot() {
   echo ""
   if ! confirm "Make this change? It can't be undone."; then
     exit 0
+  fi
+
+  if omarchy-hw-aarch64; then
+    local installed_ver=""
+    installed_ver=$(aarch64_installed_kernel_ver) || installed_ver=""
+    if [[ -z $installed_ver ]] || ! aarch64_signed_kernel_installed_matches "$installed_ver"; then
+      echo ""
+      echo "Installing matching signed ARM64 kernel (linux-omarchy-efi-signed for linux-omarchy $installed_ver)..."
+      aarch64_install_signed_kernel "$installed_ver" || exit $?
+      echo ""
+    fi
   fi
 
   # The switch queues this setup to reopen.
