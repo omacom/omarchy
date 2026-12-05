@@ -128,6 +128,12 @@ copilot)
   fi
   ;;
 fireworks) opencode_logout fireworks-ai || exit 1 ;;
+deepseek)
+  opencode_logout deepseek || exit 1
+  # dsh reads the key the sign-in planted in its home .env; forgetting the
+  # sign-in takes it back out.
+  omarchy-agent-dsh-key remove || exit 1
+  ;;
 minimax) opencode_logout minimax minimax-cn minimax-coding-plan minimax-cn-coding-plan || exit 1 ;;
 opencode) opencode_logout opencode opencode-go || exit 1 ;;
 zai) opencode_logout zai zhipuai || exit 1 ;;

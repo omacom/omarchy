@@ -353,8 +353,9 @@ private_browser() {
 
 # Pay-as-you-go providers have no login to run: an API key is the sign-in.
 # It's saved in OpenCode, which runs on it, and travels only through the
-# environment and stdin, never a command line. A key the provider refuses is
-# not saved, and says so by returning 2.
+# environment and stdin, never a command line. DeepSeek's row launches dsh,
+# so its key is also planted where dsh reads it, below anything dsh stored
+# itself. A key the provider refuses is not saved, and says so by returning 2.
 key_login() {
   local opencode_provider=$1
   local key id
@@ -393,6 +394,16 @@ key_login() {
   KEY=$key jq -n --arg id "$id" --arg provider "$opencode_provider" --arg label "$name" \
     '[{id: $id, integrationID: $provider, label: $label, active: true, value: {type: "key", key: env.KEY}}]' |
     opencode auth import >/dev/null 2>&1 && opencode auth switch "$opencode_provider" "$id" >/dev/null 2>&1
+  saved=$?
+  if (( saved != 0 )); then
+    return "$saved"
+  fi
+  # DeepSeek's row launches dsh, which reads the key from its own home rather
+  # than OpenCode's, so the sign-in plants it there too: without this the row
+  # would ask for the same key again inside dsh.
+  if [[ $provider == "deepseek" ]] && ! omarchy-agent-dsh-key add <<<"$key"; then
+    return 1
+  fi
 }
 
 # One sign-in, where the CLI always keeps it, through your normal browser:
