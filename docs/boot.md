@@ -53,7 +53,7 @@ When Secure Boot is off, `omarchy-boot-sync` builds one UKI per image with `ukif
 
 - **Profiles.** The live system and every snapshot pinned to that image are profiles inside it. systemd-boot lists each profile as its own entry. A snapshot profile's command line points `rootflags=subvol=` at `@/.snapshots/N/snapshot` and adds `noresume`.
 - **Entry IDs.** Profile 0 is named after the file. The others are `<file>@<profile ID>`.
-- **Titles and order.** Each profile's `.osrel` carries the menu title (`PRETTY_NAME="Snapshot 12"`, `TITLE=<description> · <date>`) and its order (`IMAGE_VERSION`: the live system on top, then snapshots newest first).
+- **Titles and order.** A snapshot profile has `PRETTY_NAME="Snapshot 12"` in `.osrel` and `TITLE=<description> - <date>` in `.profile`. The ASCII separator works in firmware text consoles. The profile's `.osrel` also carries its order (`IMAGE_VERSION`: the live system on top, then snapshots newest first).
 - **Tiny Omarchy.** The preferred kernel's live image carries one more profile, "Tiny Omarchy": the same command line with `omarchy.tiny` and, as a snapshot's, `noresume`, which makes that boot Tiny (`omarchy-system-tiny`), a way back in when the desktop won't start. It comes after the kernels and before the snapshots (`IMAGE_VERSION` 500000).
 - **Published state.** `$STORE/entries` maps profile IDs to entry IDs. The sync sets `loader.conf`'s `default`, on the ESP, to the preferred kernel's live entry (`omarchy-boot-sync prefer PKGBASE`, used by `omarchy-kernel set`).
 - **Writing and cleanup.** Images are written beside the old file and renamed over it, after checking the space on `$BOOT`. The sync deletes only its own namespace's files, and never the image a pending one-shot boot points at.

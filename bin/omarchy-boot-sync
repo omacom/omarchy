@@ -479,7 +479,8 @@ snapshot_details() {
   desc=$(info_field "$info" description)
   date=$(info_field "$info" date)
   date=$(date -d "$date UTC" '+%b %-d %H:%M' 2>/dev/null || echo "$date")
-  echo "${desc:-no description} · $date"
+  # Firmware text consoles may lack Unicode punctuation glyphs.
+  echo "${desc:-no description} - $date"
 }
 
 # --- building ------------------------------------------------------------------------
