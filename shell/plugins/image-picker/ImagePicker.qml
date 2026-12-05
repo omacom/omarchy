@@ -62,12 +62,20 @@ Item {
   property color foreground: Commons.Color.imagePicker.text
   property color selectedBorder: Commons.Color.imagePicker.selectedBorder
   property color unselectedBorder: Commons.Color.imagePicker.unselectedBorder
-  property int expandedWidth: 768
-  property int expandedHeight: 475
-  property int sliceWidth: 108
-  property int sliceHeight: 432
-  property int sliceSpacing: -30
-  property int skewOffset: 28
+  // The carousel is drawn for a 768×475 preview. A screen without room for
+  // it and a margin either side gets the whole carousel scaled down in
+  // proportion, so the selected image stays whole and its neighbours peek.
+  // Height counts too: a landscape phone has the width but not the height,
+  // and the labels and filter below the preview have to stay on screen.
+  readonly property real fitScale: Math.min(1, Math.max(0.1, Math.min(
+    (panel.width - Style.space(96)) / 768,
+    (panel.height - Style.space(30) - bottomChromeHeight - Style.space(48)) / 475)))
+  property int expandedWidth: Math.round(768 * fitScale)
+  property int expandedHeight: Math.round(475 * fitScale)
+  property int sliceWidth: Math.round(108 * fitScale)
+  property int sliceHeight: Math.round(432 * fitScale)
+  property int sliceSpacing: Math.round(-30 * fitScale)
+  property int skewOffset: Math.round(28 * fitScale)
   property int bottomChromeHeight: showLabels ? (filterable ? 104 : 74) : (filterable ? 60 : 30)
   // Render only what fits on this display, plus one prefetch slice per side.
   readonly property int previewRadius: Math.max(1, Math.min(16, Math.ceil((panel.width - expandedWidth) / (2 * (sliceWidth + sliceSpacing))) + 1))
