@@ -243,16 +243,18 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
 
 { // Icon names: a site by its own names first and its browser last, never fetched.
   const same = (actual, expected, message = '') => assert.equal(JSON.stringify(actual), JSON.stringify(expected), message)
-  same(Icons.siteNames('app.slack.com'), ['app.slack.com', 'slack'])
-  same(Icons.siteNames('mail.google.com'), ['mail.google.com', 'google', 'mail'])
-  same(Icons.siteNames('www.x.com'), ['www.x.com', 'x'])
+  same(Icons.siteNames('app.slack.com'), ['app.slack.com', 'slack', 'omarchy-slack'])
+  same(Icons.siteNames('mail.google.com'), ['mail.google.com', 'google', 'mail', 'omarchy-google', 'omarchy-mail'])
+  same(Icons.siteNames('www.x.com'), ['www.x.com', 'x', 'omarchy-x'])
   for (const bad of ['', 'localhost', '127.0.0.1', '0x7f.0x1', 'a..b', 'slack', '-x.com', 'x'.repeat(300) + '.com'])
     same(Icons.siteNames(bad), [], bad)
   // Only the browser is looked up among desktop entries: a fuzzy match on a
   // domain label is how mail.google.com would wear Google Contacts.
   same(Icons.candidates(Store.restored({ key: 'w', app: 'Google Chrome', appIcon: 'google-chrome', source: 'app.slack.com' })), {
-    themed: ['app.slack.com', 'slack', 'google-chrome'],
+    themed: ['app.slack.com', 'slack', 'omarchy-slack', 'google-chrome'],
     entries: ['google-chrome', 'Google Chrome'] })
+  same(Icons.candidates({ groupKey: 'web:app.hey.com', source: 'app.hey.com', app: 'Google Chrome', appIcon: 'google-chrome' }).themed,
+    ['app.hey.com', 'hey', 'omarchy-hey', 'google-chrome'])
   // An app: its hint, then its source and name, as given and slugged; a name
   // with a space is no theme name.
   same(Icons.candidates(Store.restored({ key: 'a', app: 'Spotify', appIcon: 'spotify-client' })), {
