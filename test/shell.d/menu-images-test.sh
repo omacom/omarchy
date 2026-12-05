@@ -233,21 +233,43 @@ grep -q "$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png" <<<"$
   fail "background switcher --print-rows prints the current theme's backgrounds" "$bg_rows"
 pass "background switcher --print-rows prints the current theme's backgrounds"
 
+# The theme switcher shows a theme that has no preview file by its first
+# background. Renaming that background leaves the theme directory's own mtime
+# alone, so the preview cache has to watch backgrounds/ too, or it keeps a link
+# to a file that is gone and the theme drops out of the picker.
+sunset="$tmp/switcher-home/.config/omarchy/themes/sunset"
+switcher_root="$tmp/switcher-root"
+mkdir -p "$sunset/backgrounds" "$switcher_root/themes"
+printf 'bg' >"$sunset/backgrounds/1-dawn.png"
+# Pin both background mtimes within one second to exercise a quick rename.
+touch -d '@1700000000.100' "$sunset/backgrounds"
+switcher_rows() {
+  HOME="$tmp/switcher-home" OMARCHY_PATH="$switcher_root" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$tmp/switcher-cache" \
+    "$ROOT/bin/omarchy-theme-switcher" --print-rows
+}
+grep -q '/sunset\.png' <<<"$(switcher_rows)" || fail "theme switcher lists a theme by its first background"
+mv "$sunset/backgrounds/1-dawn.png" "$sunset/backgrounds/1-morning.png"
+touch -d '@1700000000.200' "$sunset/backgrounds"
+grep -q '/sunset\.png' <<<"$(switcher_rows)" ||
+  fail "theme switcher keeps a theme whose preview background was renamed"
+pass "theme switcher keeps a theme whose preview background was renamed"
+
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
 lazy_images="$tmp/lazy-images"
 lazy_state="$tmp/lazy-state"
-mkdir -p "$lazy_images" "$lazy_state"
+lazy_bin="$tmp/lazy-bin"
+mkdir -p "$lazy_images" "$lazy_state" "$lazy_bin"
 for (( i = 0; i < 40; i++ )); do
   printf 'image' >"$lazy_images/$i.png"
 done
 printf '0\n' >"$lazy_state/active"
 printf '0\n' >"$lazy_state/peak"
-cat >"$stub_bin/nproc" <<'EOF'
+cat >"$lazy_bin/nproc" <<'EOF'
 #!/bin/bash
 echo "${FAKE_CORES:-2}"
 EOF
-cat >"$stub_bin/vipsthumbnail" <<'EOF'
+cat >"$lazy_bin/vipsthumbnail" <<'EOF'
 #!/bin/bash
 while (( $# > 0 )); do
   if [[ $1 == "--path" ]]; then output=${2%%\[*}; break; fi
@@ -270,10 +292,10 @@ active=$(<"$LAZY_STATE/active")
 printf '%s\n' "$((active - 1))" >"$LAZY_STATE/active"
 echo done >>"$LAZY_STATE/completed"
 EOF
-chmod +x "$stub_bin/nproc" "$stub_bin/vipsthumbnail"
+chmod +x "$lazy_bin/nproc" "$lazy_bin/vipsthumbnail"
 
 lazy_rows() {
-  setsid env PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$tmp/lazy-cache-$cores" LAZY_STATE="$lazy_state" FAKE_CORES="$cores" \
+  setsid env PATH="$lazy_bin:$PATH" XDG_CACHE_HOME="$tmp/lazy-cache-$cores" LAZY_STATE="$lazy_state" FAKE_CORES="$cores" \
     timeout --foreground 10 "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$lazy_images" >"$lazy_state/rows" &
   local group=$!
   lazy_groups+=("$group")
