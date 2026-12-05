@@ -11,8 +11,9 @@ else
 fi
 
 # Callers that run mid-update (such as omarchy-theme-refresh during migrations)
-# opt in to skip reloading a compositor whose binary was replaced on disk,
-# keeping omarchy-hyprland-reload-guard's suppression intact.
+# opt in to skip reloading a compositor whose binary, or an Omarchy plugin
+# loaded into it, was replaced on disk, keeping omarchy-hyprland-reload-guard's
+# suppression intact.
 if [[ ${OMARCHY_RELOAD_SKIP_REPLACED:-} == "1" ]]; then
   proc_root="${OMARCHY_RESTART_HYPRCTL_PROC_ROOT:-/proc}"
   hypr_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr"
@@ -35,8 +36,11 @@ if [[ ${OMARCHY_RELOAD_SKIP_REPLACED:-} == "1" ]]; then
     instance=(--instance "$sig")
   fi
 
-  if [[ -n $pid && $(readlink "$proc_root/$pid/exe" 2>/dev/null) == *" (deleted)" ]]; then
-    exit 0
+  if [[ -n $pid ]]; then
+    if [[ $(readlink "$proc_root/$pid/exe" 2>/dev/null) == *" (deleted)" ]] ||
+      grep -qE ' /usr/lib/omarchy-hyprland-[^/ ]+/[^ ]+\.so \(deleted\)$' "$proc_root/$pid/maps" 2>/dev/null; then
+      exit 0
+    fi
   fi
 fi
 

@@ -291,7 +291,10 @@ sync_glass() {
     rm -f "$flag" || return 1
   fi
 
-  omarchy-restart-hyprctl
+  # The shell syncs as it starts, which an update does right after replacing
+  # Hyprland or one of its Omarchy plugins; that session picks the toggle up
+  # when it next reloads.
+  OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
 }
 
 bar_widget_default_section() {
