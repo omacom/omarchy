@@ -40,8 +40,13 @@ WidgetButton {
   labelVisible: false
   hasVisualContent: text !== "" || iconComponent !== null || labelText !== ""
   fontSize: Style.bar.iconFont
+  // Equal-width slots leave larger gaps around narrow glyphs (e.g. the
+  // battery). Preserve the normal icon's side bearings for each glyph.
+  // Labels and custom components keep their explicitly allocated slots.
   // A label widens the slot by what it adds, so the margins stay an icon's.
-  fixedWidth: vertical ? -1 : slotSize + labelExtent
+  fixedWidth: vertical ? -1 : (iconComponent === null && labelText === "" && text !== "" && slotSize === Style.bar.iconSlot
+    ? Math.max(opticalSize, glyphPaintedWidth + slotSize - visualIconSize)
+    : slotSize) + labelExtent
   fixedHeight: vertical ? slotSize : -1
 
   Item {
