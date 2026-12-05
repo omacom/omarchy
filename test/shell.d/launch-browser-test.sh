@@ -69,6 +69,9 @@ SH
 cat >"$mock_bin/systemd-run" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$OMARCHY_TEST_BROWSER_LAUNCH"
+if [[ -n ${OMARCHY_TEST_BROWSER_ARGV:-} ]]; then
+  printf '%s\n' "$@" >"$OMARCHY_TEST_BROWSER_ARGV"
+fi
 SH
 cp "$mock_bin/systemd-run" "$mock_bin/uwsm-app"
 cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
@@ -125,6 +128,17 @@ grep -Fx '^zen$' "$focus_log" >/dev/null ||
   fail "browser launcher focuses the window class the desktop entry declares"
 
 pass "browser launcher follows opened links to the browser workspace"
+
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" HYPRLAND_INSTANCE_SIGNATURE= OMARCHY_TEST_DEFAULT_BROWSER=zen.desktop \
+  OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_ARGV="$test_tmp/argv" \
+  bash "$ROOT/bin/omarchy-launch-browser" '? -sample toner'
+[[ $(tail -n 2 "$test_tmp/argv") == $'--search\n -sample toner' ]] ||
+  fail "Zen receives the search terms as one value, even when they start with a dash"
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" HYPRLAND_INSTANCE_SIGNATURE= \
+  OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_ARGV="$test_tmp/argv" \
+  bash "$ROOT/bin/omarchy-launch-browser" '? Brother toner'
+grep -Fx '? Brother toner' "$test_tmp/argv" >/dev/null || fail "Chromium keeps its native search argument"
+pass "browser launcher uses the selected browser's own search engine"
 
 rm -f "$launch_log"
 cat >"$mock_bin/omarchy-cmd-browser-handoff" <<'SH'
