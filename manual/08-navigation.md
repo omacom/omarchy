@@ -120,6 +120,8 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
 
+Appearance > Dock offers icon sizes from 24 to 66 px in 6 px steps and magnification choices from 0% to 35% in 5% steps (0% disables magnification). Defaults remain 36 px and 15%. `omarchy dock icon-size`, `magnification`, and `reset` provide the same controls; resetting preserves pins.
+
 ### Grouping windows
 
 A group is several windows sharing one tile, like tabs. You group windows using `Super + G`. Once you're in a group, every window you start while that's active will belong to the group. You can move between these grouped windows using `Super + Ctrl + Arrow Left/Right` or `Super + Alt + 1/2/3/4` to go directly to grouped windows in order.
