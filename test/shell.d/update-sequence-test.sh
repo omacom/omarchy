@@ -93,6 +93,7 @@ expected_steps() {
     omarchy-update-dev \
     omarchy-update-legacy-mac-check \
     omarchy-update-keyring \
+    omarchy-update-requires-free-space \
     omarchy-update-system-pkgs \
     omarchy-update-apple-graphics \
     omarchy-migrate:--pending \

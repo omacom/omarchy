@@ -16,6 +16,7 @@ test_home="$SUDO_TEST_HOME"
 runtime_dir="$test_tmp/runtime"
 snapshot_marker="$test_tmp/snapshot"
 gum_marker="$test_tmp/gum"
+system_pkgs_marker="$test_tmp/system-pkgs"
 mkdir -p "$runtime_dir"
 for command in omarchy-update omarchy-update-requires-free-space omarchy-update-confirm; do
   rm -f "$stub_bin/$command"
@@ -30,6 +31,9 @@ run_update() {
   OMARCHY_UPDATE_LOGGED=1 \
   TEST_AVAILABLE_BYTES=${TEST_AVAILABLE_BYTES:-$((9 * 1024 * 1024 * 1024))} \
   TEST_DF_INVALID=${TEST_DF_INVALID:-0} \
+  TEST_PENDING=${TEST_PENDING:-} \
+  OMARCHY_SNAPPER_CONFIG_PATH=${OMARCHY_SNAPPER_CONFIG_PATH:-$test_tmp/no-snapper} \
+  SYSTEM_PKGS_MARKER="$system_pkgs_marker" \
   SNAPSHOT_MARKER="$snapshot_marker" \
   GUM_MARKER="$gum_marker" \
   GUM_STATUS=${GUM_STATUS:-1} \
@@ -62,6 +66,25 @@ if [[ ${1:-} == "confirm" ]]; then
 fi
 exit 0'
 
+# TEST_PENDING is the pending upgrade, one "name download-bytes installed-GiB
+# old-installed-GiB" per line; pacman reads nothing of the machine running the suite.
+write_stub pacman '
+case $1 in
+  -Sup)
+    while read -r name download _; do
+      [[ -n $name ]] && echo "omarchy-target core/$name $download"
+    done <<<"$TEST_PENDING" ;;
+  -Si)
+    while read -r name _ size _; do
+      [[ -n $name ]] && printf "Name            : %s\nInstalled Size  : %s GiB\n\n" "$name" "$size"
+    done <<<"$TEST_PENDING" ;;
+  -Qi)
+    while read -r name _ _ size; do
+      [[ -n $name ]] && printf "Name            : %s\nInstalled Size  : %s GiB\n\n" "$name" "$size"
+    done <<<"$TEST_PENDING" ;;
+esac
+exit 0'
+
 write_stub omarchy-snapshot '
 touch "$SNAPSHOT_MARKER"
 exit 0'
@@ -75,7 +98,6 @@ for command in \
   omarchy-update-pkg-prune \
   omarchy-update-legacy-mac-check \
   omarchy-update-keyring \
-  omarchy-update-system-pkgs \
   omarchy-update-apple-graphics \
   omarchy-migrate \
   omarchy-update-aur-pkgs \
@@ -90,6 +112,7 @@ for command in \
   omarchy-update-restart; do
   write_stub "$command" 'exit 0'
 done
+write_stub omarchy-update-system-pkgs 'touch "$SYSTEM_PKGS_MARKER"'
 write_stub omarchy-update-available 'exit 1'
 write_stub omarchy-done 'exit 0'
 write_stub pkexec 'exec "$@"'
@@ -149,3 +172,28 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -z $output ]] || fail "failed disk-space detection remains silent"
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
+
+# 11 GiB clears the 10 GiB floor, but the snapshot keeps every replaced file,
+# so 6 GiB of downloads and 5 GiB of new packages need 12 GiB with the reserve.
+rm -f "$snapshot_marker" "$system_pkgs_marker"
+touch "$test_tmp/snapper-root"
+set +e
+output=$(TEST_AVAILABLE_BYTES=$((11 * 1024 * 1024 * 1024)) \
+  TEST_PENDING="cuda $((6 * 1024 * 1024 * 1024)) 5.00 4.50" \
+  OMARCHY_SNAPPER_CONFIG_PATH="$test_tmp/snapper-root" run_update -y)
+status=$?
+set -e
+(( status == 1 )) || fail "an upgrade too big for the disk does not stop the update"
+[[ $output == *"This update needs about 12 GiB free (6 GiB to download, 5 GiB to install), but only 11 GiB is free."* ]] ||
+  fail "an upgrade too big for the disk does not say how much space it needs" "$output"
+[[ $output != *"Something went wrong"* ]] || fail "an upgrade too big for the disk also reports a generic failure"
+[[ ! -f $system_pkgs_marker ]] || fail "an upgrade too big for the disk still reaches pacman"
+pass "an upgrade bigger than the free space stops before pacman downloads it"
+
+# Without a snapshot, replaced files are freed: only the 0.5 GiB of growth counts.
+rm -f "$system_pkgs_marker"
+TEST_AVAILABLE_BYTES=$((11 * 1024 * 1024 * 1024)) \
+  TEST_PENDING="cuda $((6 * 1024 * 1024 * 1024)) 5.00 4.50" run_update -y >/dev/null ||
+  fail "an upgrade that fits without a snapshot stops the update"
+[[ -f $system_pkgs_marker ]] || fail "an upgrade that fits without a snapshot does not reach pacman"
+pass "without a snapshot, only the packages' growth counts against the free space"

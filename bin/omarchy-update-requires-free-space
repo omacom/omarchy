@@ -1,15 +1,107 @@
 #!/bin/bash
 
 # omarchy:summary=Check free disk space required for an update
+# omarchy:args=[--transaction]
 # omarchy:hidden=true
 
 set -e
 
+gib=$((1024 * 1024 * 1024))
+
+available_bytes() {
+  local bytes
+  read -r bytes < <(df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1) &&
+    [[ $bytes =~ ^[0-9]+$ ]] && echo "$bytes"
+}
+
+filesystem_of() {
+  df --output=source "$1" 2>/dev/null | tail -n 1
+}
+
+# Sums the Installed Size lines of pacman -Si/-Qi output, in bytes.
+installed_bytes() {
+  awk -F' : ' '
+    /^Installed Size/ {
+      split($2, size, " ")
+      factor = 1
+      if (size[2] == "KiB") factor = 1024
+      else if (size[2] == "MiB") factor = 1024 ^ 2
+      else if (size[2] == "GiB") factor = 1024 ^ 3
+      else if (size[2] == "TiB") factor = 1024 ^ 4
+      total += size[1] * factor
+    }
+    END { printf "%.0f\n", total }
+  '
+}
+
+# Rounded up, so the message never asks for less than the check needs.
+in_gib() {
+  echo $(( ($1 + gib - 1) / gib ))
+}
+
+# Measures the pending upgrade against the space it takes, once the databases
+# are synced and before pacman downloads anything. pacman's own check assumes
+# every replaced file is freed, but the snapshot the update took just before
+# keeps them all allocated.
+check_transaction() {
+  local line target size targets=() names=() download=0 new_size old_size growth reserve=$gib
+  local cache root_free cache_free needed free
+
+  # --print needs no root and takes no lock, and --noconfirm keeps a
+  # replacement or conflict question from reaching the terminal. %s is the
+  # download size, which is 0 for a package already in the cache.
+  while read -r line; do
+    [[ $line == "omarchy-target "* ]] || continue
+    read -r _ target size <<<"$line"
+    [[ $size =~ ^[0-9]+$ ]] || continue
+    targets+=("$target")
+    names+=("${target#*/}")
+    download=$(( download + size ))
+  done < <(LC_ALL=C pacman -Sup --noconfirm --print-format 'omarchy-target %r/%n %s' 2>/dev/null || true)
+
+  (( ${#targets[@]} )) || return 0
+
+  new_size=$(LC_ALL=C pacman -Si -- "${targets[@]}" 2>/dev/null | installed_bytes)
+
+  # With a snapper root config the update has just snapshotted /, so replaced
+  # files stay on disk until that snapshot is cleaned up: count the new
+  # packages whole. Without one, only the growth over the old versions counts.
+  if [[ -f ${OMARCHY_SNAPPER_CONFIG_PATH:-/etc/snapper/configs/root} ]]; then
+    growth=$new_size
+  else
+    old_size=$(LC_ALL=C pacman -Qi -- "${names[@]}" 2>/dev/null | installed_bytes)
+    growth=$(( new_size > old_size ? new_size - old_size : 0 ))
+  fi
+
+  root_free=$(available_bytes /) || return 0
+  cache=$(LC_ALL=C pacman-conf CacheDir 2>/dev/null | head -n 1)
+  cache=${cache:-/var/cache/pacman/pkg/}
+
+  # The reserve covers what runs after extraction: boot images, initramfs
+  # and the other post-transaction hooks.
+  needed=$(( download + growth + reserve ))
+  if [[ $(filesystem_of "$cache") == "$(filesystem_of /)" ]]; then
+    (( root_free < needed )) || return 0
+    free=$root_free
+  else
+    cache_free=$(available_bytes "$cache") || cache_free=$download
+    (( cache_free < download || root_free < growth + reserve )) || return 0
+    free=$(( root_free < cache_free ? root_free : cache_free ))
+  fi
+
+  echo "$(omarchy-i18n update.needsSpaceForTransaction "$(in_gib "$needed")" "$(in_gib "$download")" "$(in_gib "$growth")" "$(( free / gib ))" "OMARCHY_UPDATE_FORCE=1")"
+  return 1
+}
+
 if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
   exit 0
-elif read -r available_bytes < <(df --output=avail --block-size=1 / 2>/dev/null | tail -n 1) &&
-  [[ $available_bytes =~ ^[0-9]+$ ]] &&
-  (( available_bytes < 10 * 1024 * 1024 * 1024 )); then
+elif [[ ${1:-} == "--transaction" ]]; then
+  if check_transaction; then
+    exit 0
+  else
+    exit 1
+  fi
+elif available=$(available_bytes /) && (( available < 10 * gib )); then
   echo "$(omarchy-i18n update.needsFreeSpace 10)"
   exit 1
 else

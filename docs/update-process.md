@@ -128,6 +128,9 @@ omarchy-update
   │  installed but unconfigured fails the snapshot loudly, pointing at
   │  install/config/snapper.sh, and the update continues without one)
   ├─ omarchy-update-stay-awake start
+  ├─ refresh the signing keyrings, which syncs the package databases
+  ├─ omarchy-update-requires-free-space --transaction
+  │    └─ stop before downloading when the pending upgrade won't fit on disk
   ├─ run system-package updates
   ├─ pair Apple Silicon graphics packages with linux-aurora 7.3 or later
   ├─ restart the shell when migrations are pending, so they reach current code
@@ -157,6 +160,7 @@ Important behavior:
 - The free-space requirement uses a 10 GiB threshold and stops the update before
   confirmation when it is not met. If free space cannot be determined, the
   check is silently skipped. Set `OMARCHY_UPDATE_FORCE=1` to bypass the check.
+- Once the keyring step has synced the databases, `omarchy-update-requires-free-space --transaction` measures the pending upgrade before pacman downloads anything: the download size pacman reports (zero for packages already cached), plus the new packages' installed size, plus a 1 GiB reserve for boot images and other post-transaction hooks. With a snapper root config the new packages count whole, because the snapshot taken moments earlier keeps every replaced file allocated; pacman's own space check assumes those are freed. Without one, only their growth over the installed versions counts. A disk that fills mid-extraction leaves the system half upgraded with no post-transaction hooks run, so the update stops instead and says how much it needs. `OMARCHY_UPDATE_FORCE=1` bypasses this check too.
 - `omarchy update` checks/runs migrations in the same visible terminal via
   `omarchy-migrate` after pacman finishes.
 - A failure should leave enough output in `/tmp/omarchy-update.log` and the
