@@ -1096,3 +1096,54 @@ done
 [[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
+
+# A CLAUDE.md that @-imports another managed instruction file (such as
+# ~/.codex/AGENTS.md) stays in place instead of being adopted into
+# ~/.agents/AGENTS.md or replaced with a symlink, whether claude is linked
+# first or all harnesses are linked together.
+run_instructions() {
+  local home=$1
+  shift
+  env -u XDG_CONFIG_HOME -u PI_CODING_AGENT_DIR -u OPENCODE_CONFIG_DIR -u COPILOT_HOME -u QWEN_HOME -u MINIMAX_DATA_DIR \
+    HOME="$home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:/usr/bin:/bin" \
+    "$ROOT/bin/omarchy-agent-instructions" "$@"
+}
+
+instr_first="$test_tmp/instr-claude-first"
+mkdir -p "$instr_first/.codex" "$instr_first/.claude"
+printf 'shared rules\n' >"$instr_first/.codex/AGENTS.md"
+printf '@../.codex/AGENTS.md shared rules\n\nclaude only\n' >"$instr_first/.claude/CLAUDE.md"
+run_instructions "$instr_first" claude >/dev/null 2>&1
+[[ ! -L $instr_first/.claude/CLAUDE.md && -f $instr_first/.claude/CLAUDE.md ]] ||
+  fail "omarchy-agent-instructions claude skips CLAUDE.md when it @-imports codex AGENTS.md"
+run_instructions "$instr_first" >/dev/null 2>&1
+[[ $(<"$instr_first/.agents/AGENTS.md") == "shared rules" ]] ||
+  fail "shared ~/.agents/AGENTS.md receives codex rules instead of CLAUDE.md wrapper"
+[[ -L $instr_first/.codex/AGENTS.md && $instr_first/.codex/AGENTS.md -ef $instr_first/.agents/AGENTS.md && ! -e $instr_first/.codex/AGENTS.md.bak ]] ||
+  fail "codex AGENTS.md links to ~/.agents/AGENTS.md without being displaced to .bak"
+[[ ! -L $instr_first/.claude/CLAUDE.md && $(<"$instr_first/.claude/CLAUDE.md") == $'@../.codex/AGENTS.md shared rules\n\nclaude only' ]] ||
+  fail "CLAUDE.md keeps its @-import and Claude-only rules after linking all harnesses"
+pass "omarchy-agent-instructions keeps CLAUDE.md intact when claude is linked before all harnesses"
+
+instr_all="$test_tmp/instr-all"
+mkdir -p "$instr_all/.codex" "$instr_all/.claude"
+printf 'shared rules\n' >"$instr_all/.codex/AGENTS.md"
+printf -v instr_wrapper '%s\n' '  ~~~~markdown' '```' '  ~~~~~' '' '@~/.codex/AGENTS.md' '' 'claude only'
+printf '%s' "$instr_wrapper" >"$instr_all/.claude/CLAUDE.md"
+run_instructions "$instr_all" >/dev/null 2>&1
+[[ $(<"$instr_all/.agents/AGENTS.md") == "shared rules" ]] ||
+  fail "unnamed run adopts codex AGENTS.md into ~/.agents/AGENTS.md"
+[[ ! -L $instr_all/.claude/CLAUDE.md && ! -e $instr_all/.claude/CLAUDE.md.bak ]] &&
+  cmp -s "$instr_all/.claude/CLAUDE.md" <(printf '%s' "$instr_wrapper") ||
+  fail "unnamed run leaves CLAUDE.md with @~/.codex/AGENTS.md intact instead of backing it up"
+pass "omarchy-agent-instructions leaves CLAUDE.md with @~/... import intact on unnamed run"
+
+instr_unrelated="$test_tmp/instr-unrelated"
+mkdir -p "$instr_unrelated/.codex" "$instr_unrelated/.claude"
+printf 'codex rules\n' >"$instr_unrelated/.codex/AGENTS.md"
+printf 'personal notes\n' >"$instr_unrelated/notes.md"
+printf '%s\n' '@~/notes.md' '' '````markdown' '```' '@../.codex/AGENTS.md' '````' '' 'claude rules' >"$instr_unrelated/.claude/CLAUDE.md"
+run_instructions "$instr_unrelated" claude >/dev/null 2>&1
+[[ -L $instr_unrelated/.claude/CLAUDE.md && $instr_unrelated/.claude/CLAUDE.md -ef $instr_unrelated/.agents/AGENTS.md ]] ||
+  fail "CLAUDE.md with only unrelated or fenced @ lines still links normally"
+pass "omarchy-agent-instructions still links CLAUDE.md when @ lines do not import managed instructions"

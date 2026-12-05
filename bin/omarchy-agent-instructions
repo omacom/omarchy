@@ -58,14 +58,69 @@ blank() {
   [[ -z $(tr -d '[:space:]' 2>/dev/null <"$canonical") || $(<"$canonical") == "$header" ]]
 }
 
+# Keep Claude-specific rules in place when CLAUDE.md imports a managed instructions file.
+imports_managed_instructions() {
+  local target=$1
+  case $target in
+    "${links[claude]}") ;;
+    *) return 1 ;;
+  esac
+
+  local dir=$(dirname -- "$target")
+  local fence_pattern='^[ ]{0,3}(`{3,}|~{3,})(.*)$'
+  local import_pattern='^@((\\ |[^[:space:]])+)'
+  local fence= line marker suffix ref resolved harness
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    if [[ $line =~ $fence_pattern ]]; then
+      marker=${BASH_REMATCH[1]}
+      suffix=${BASH_REMATCH[2]}
+      if [[ -n $fence ]]; then
+        [[ $marker == $fence* && $suffix != *[![:blank:]]* ]] && fence=
+      elif [[ $marker == '~'* || $suffix != *'`'* ]]; then
+        fence=$marker
+      fi
+      continue
+    fi
+    [[ -z $fence && $line =~ $import_pattern ]] || continue
+    ref=${BASH_REMATCH[1]//\\ / }
+
+    if [[ $ref == "~/"* ]]; then
+      resolved="$HOME/${ref#\~/}"
+    elif [[ $ref == /* ]]; then
+      resolved=$ref
+    else
+      resolved="$dir/$ref"
+    fi
+
+    if [[ $resolved -ef $canonical ]]; then
+      echo "$ref"
+      return 0
+    fi
+    for harness in "${!links[@]}"; do
+      if [[ $harness != "claude" && $resolved -ef ${links[$harness]} ]]; then
+        echo "$ref"
+        return 0
+      fi
+    done
+  done <"$target"
+
+  return 1
+}
+
 # A file already there, or a link to one such as a dotfiles checkout, holds
 # rules someone wrote. The first one found becomes the shared file when there
 # is none yet, a link staying pointed at its file; one that matches it is
 # replaced by the link; any other is kept beside it as .bak.
 link() {
-  local target=$1
+  local target=$1 imported
   [[ $target -ef $canonical ]] && return
   if [[ -f $target ]]; then
+    if imported=$(imports_managed_instructions "$target"); then
+      echo "Skipping $target: imports $imported" >&2
+      return
+    fi
     if blank; then
       if [[ -L $target ]]; then
         ln -sfn "$(readlink -f "$target")" "$canonical"
