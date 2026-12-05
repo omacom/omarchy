@@ -628,3 +628,77 @@ run 'state_set final_step packages
 [[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
   fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
 pass "finalize replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"
+
+# The firmware can drop Boot#### entries between the run that saved boot_order
+# and the one that writes it back; efibootmgr rejects a BootOrder naming a
+# missing entry (exit 8), which used to abort the retried registration, the
+# trial-failed fallback and the revert. Every write-back now keeps only the
+# entries the firmware still lists.
+efibootmgr_table_stub() {
+  mkdir -p "$test_tmp/bin"
+  cat >"$test_tmp/bin/efibootmgr" <<SH
+#!/bin/bash
+if (( \$# == 0 )); then
+  printf '%s' "\$EFI_TABLE"
+  exit 0
+fi
+echo "\$*" >>"\$EFI_LOG"
+SH
+  chmod +x "$test_tmp/bin/efibootmgr"
+}
+
+# A retried registration: staging saved 0000,0003,0001,0002,0004, the firmware
+# now lists only 0000,0003 and the new trial entry 0005.
+new_esp
+: >"$test_tmp/efi.log"
+efibootmgr_table_stub
+table=('BootCurrent: 0000' 'BootOrder: 0000,0003,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0003* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set boot_order 0000,0003,0001,0002,0004
+    loader_entry() { echo 0005; }
+    register_trial' || fail "register_trial runs when the firmware dropped saved entries"
+grep -qx -- "--quiet --bootorder 0000,0003,0005" "$test_tmp/efi.log" ||
+  fail "register_trial drops the saved entries the firmware no longer lists" "$(cat "$test_tmp/efi.log")"
+pass "register_trial writes back a boot order without the entries the firmware dropped"
+
+# The trial-failed fallback: the same dropped entries must not go back either.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0001' 'BootOrder: 0000,0003,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0003* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set phase promoted; state_set loader_entry 0004; state_set boot_order 0000,0003,0001,0002,0004
+    started_by_systemd_boot() { return 1; }; boot_current() { echo 0001; }
+    confirm' || fail "confirm runs on a Limine boot after the firmware dropped entries"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+  fail "the switch still fails back to Limine" "$(cat "$test_tmp/store/state")"
+grep -qx -- "--quiet --bootorder 0000,0003" "$test_tmp/efi.log" ||
+  fail "the trial-failed fallback drops the entries the firmware no longer lists" "$(cat "$test_tmp/efi.log")"
+pass "the trial-failed fallback writes back only the entries the firmware still lists"
+
+# The revert: the restored boot order names only entries that exist, so the
+# firmware cannot reject it and leave the machine with no fallback order.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0000' 'BootOrder: 0000,0002,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0002* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set phase trial
+    state_set loader_entry 0005; state_set loader_entry_created 1
+    state_set boot_order 0000,0002,0004
+    TOP=$1/top; mkdir -p "$TOP"
+    PACMAN_HOOKS_DIR=$1/hooks
+    systemctl() { :; }
+    sed() { if [[ $1 == -i ]]; then return 0; fi; command sed "$@"; }
+    mountpoint() { return 1; }; mount() { :; }; umount() { :; }
+    btrfs() { :; }; root_device() { echo /dev/null; }
+    revert' || fail "revert runs when the firmware dropped saved entries"
+grep -qx -- "--quiet --bootorder 0000,0002" "$test_tmp/efi.log" ||
+  fail "revert drops the saved entries the firmware no longer lists" "$(cat "$test_tmp/efi.log")"
+grep -qx -- "--quiet --delete-bootnum --bootnum 0005" "$test_tmp/efi.log" ||
+  fail "revert still deletes its own trial entry" "$(cat "$test_tmp/efi.log")"
+pass "revert restores a boot order the firmware still accepts"
