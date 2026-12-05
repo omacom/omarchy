@@ -56,7 +56,7 @@ import sys
 import threading
 import time
 
-from omarchy_voice.audio import pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   LocalModelBrain,
   RoutedVoiceBrain,
@@ -76,7 +76,14 @@ from omarchy_voice.client import (
   VoiceEndpoint,
   discover_voice_model,
 )
-from omarchy_voice.engine import ShellOverlayBridge, VoiceEngine
+from omarchy_voice.engine import (
+  ShellOverlayBridge,
+  VoiceEngine,
+  load_voice_preference,
+  normalize_voice_name,
+  save_voice_preference,
+)
+from omarchy_voice.tour import TourStateMachine
 
 tmp = Path(sys.argv[1])
 
@@ -113,9 +120,9 @@ assert spawned[-1] == ["omarchy-theme-set", "Catppuccin"]
 assert try_local_reflex("switch theme to group box", runner=fake_run, spawn=spawned.append) == "Switching theme to Gruvbox."
 assert spawned[-1] == ["omarchy-theme-set", "Gruvbox"]
 assert try_local_reflex("switch to workspace too", runner=fake_run, spawn=spawned.append) == "Switched to workspace 2."
-assert calls[-1] == ["hyprctl", "dispatch", "workspace", "2"]
+assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(2)"]
 assert try_local_reflex("go to workspace for", runner=fake_run, spawn=spawned.append) == "Switched to workspace 4."
-assert calls[-1] == ["hyprctl", "dispatch", "workspace", "4"]
+assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(4)"]
 assert try_local_reflex("Hey amarkey, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
 # Phonetic desktop app matching catches STT mishearings without false-matching non-installed apps.
@@ -374,11 +381,11 @@ try:
   assert "".join(rb.stream_reply("Pause the music", [])) == "Toggled playback."
   assert router_ran[-1] == ["playerctl", "play-pause"]
   assert "".join(rb.stream_reply("Close this window", [])) == "Closed the window."
-  assert router_ran[-1] == ["hyprctl", "dispatch", "killactive"]
+  assert router_ran[-1] == ["hyprctl", "dispatch", "hl.dsp.window.close()"]
   assert "".join(rb.stream_reply("Open Bluetooth settings", [])) == "Opening Bluetooth."
   assert router_spawned[-1] == ["omarchy-shell", "shell", "summon", "omarchy.bluetooth"]
   assert "".join(rb.stream_reply("Focus left", [])) == "Focused left."
-  assert router_ran[-1] == ["hyprctl", "dispatch", "movefocus", "l"]
+  assert router_ran[-1] == ["hyprctl", "dispatch", 'hl.dsp.focus({ direction = "l" })']
   assert agent_calls == [] and local_llm_calls == [] and fillers_heard == []
 
   # 2. Screen vision: emits filler, captures screenshot, routes to local vision LLM!
@@ -737,6 +744,93 @@ assert "Switched to workspace 3." in bg_cli.synthesized
 assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
+
+# --- AudioDucker: ducks music streams, skips DSP filter & Omarchy Voice, restores exact volume ---
+sample_si = """Sink Input #43
+\tMute: no
+\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
+\t\tmedia.name = "Laptop Speakers"
+Sink Input #999
+\tMute: no
+\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
+\t\tapplication.name = "PipeWire ALSA [cliamp]"
+\t\tmedia.name = "ALSA Playback"
+Sink Input #1001
+\tMute: no
+\tVolume: front-left: 65536 / 100% / 0.00 dB
+\t\tapplication.name = "Omarchy Voice"
+"""
+parsed_si = parse_sink_inputs(sample_si)
+assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100
+duck_cmds = []
+def fake_pactl(cmd):
+  duck_cmds.append(cmd)
+  if cmd[:2] == ["pactl", "list"]:
+    return subprocess.CompletedProcess(cmd, 0, stdout=sample_si, stderr="")
+  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+ducker = AudioDucker(state_dir=tmp / "duck", duck_pct=12, runner=fake_pactl, watch_new=False)
+assert ducker.start() == 1
+assert ["pactl", "set-sink-input-volume", "999", "12%"] in duck_cmds
+assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
+ducker.stop()
+assert ["pactl", "set-sink-input-volume", "999", "100%"] in duck_cmds
+
+# --- Voice preset persistence (woman / man / child) ---
+old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
+os.environ["XDG_CONFIG_HOME"] = str(tmp / "voice-cfg")
+try:
+  assert load_voice_preference() == "woman"
+  assert normalize_voice_name("kid") == "child"
+  assert normalize_voice_name("male") == "man"
+  save_voice_preference("child")
+  assert load_voice_preference() == "child"
+finally:
+  if old_xdg_cfg is None:
+    os.environ.pop("XDG_CONFIG_HOME", None)
+  else:
+    os.environ["XDG_CONFIG_HOME"] = old_xdg_cfg
+
+# --- Interactive Voice Tour state machine: mistake detection + 8-step completion ---
+tm = TourStateMachine()
+tm.seed_snapshot("1", "", [])
+# Wrong app on Step 1 -> gentle correction, does not advance
+r_wrong = tm.handle_hypr_event("openwindow", "aaa,1,chromium,New Tab", now=10.0)
+assert r_wrong is not None and r_wrong.mistake and not r_wrong.advance and "browser" in r_wrong.speak.lower()
+# Right app (terminal) -> advances to Step 2
+r1 = tm.handle_hypr_event("openwindow", "bbb,1,foot,fish", now=15.0)
+assert r1 is not None and r1.advance and tm.current_step.id == "tile_second_window"
+# Step 2: second window -> advances to Step 3 (focus)
+r2 = tm.handle_hypr_event("openwindow", "ccc,1,foot,fish", now=20.0)
+assert r2 is not None and r2.advance and tm.current_step.id == "focus_window"
+# Step 3: shift focus -> advances to Step 4 (fullscreen)
+r3 = tm.handle_hypr_event("activewindowv2", "bbb", now=25.0)
+assert r3 is not None and r3.advance and tm.current_step.id == "fullscreen"
+# Step 4: floating instead of fullscreen -> mistake correction
+r_flt = tm.handle_hypr_event("changefloatingmode", "bbb,1", now=30.0)
+assert r_flt is not None and r_flt.mistake and not r_flt.advance
+# Step 4: fullscreen -> advances to Step 5 (close)
+r4 = tm.handle_hypr_event("fullscreen", "1", now=35.0)
+assert r4 is not None and r4.advance and tm.current_step.id == "close_window"
+# Step 5: close window -> advances to Step 6 (move to ws 2)
+r5 = tm.handle_hypr_event("closewindow", "bbb", now=40.0)
+assert r5 is not None and r5.advance and tm.current_step.id == "move_to_workspace_2"
+# Step 6: move to wrong ws 3 -> mistake
+r_ws_wrong = tm.handle_hypr_event("movewindow", "ccc,3", now=45.0)
+assert r_ws_wrong is not None and r_ws_wrong.mistake
+# Step 6: move to ws 2 -> advances to Step 7 (jump back to ws 1)
+r6 = tm.handle_hypr_event("movewindow", "ccc,2", now=50.0)
+assert r6 is not None and r6.advance and tm.current_step.id == "switch_workspace_1"
+# Step 7: jump back to ws 1 -> advances to Step 8 (omarchy menu)
+r7 = tm.handle_hypr_event("workspace", "1", now=55.0)
+assert r7 is not None and r7.advance and tm.current_step.id == "omarchy_menu"
+# Step 8: open omarchy menu -> completes tour!
+r8 = tm.handle_hypr_event("openlayer", "omarchy-menu", now=60.0)
+assert r8 is not None and r8.done and tm.finished
+# Spoken voice commands on a fresh tour
+tm2 = TourStateMachine()
+assert tm2.handle_voice_command("hint") is not None
+assert tm2.handle_voice_command("skip").advance is True
+assert tm2.handle_voice_command("stop the tour").done is True
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)

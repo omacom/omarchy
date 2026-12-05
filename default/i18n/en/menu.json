@@ -67,6 +67,9 @@
   "system.snapshots.restore": {
     "label": "Restore This Snapshot"
   },
+  "learn.tour": {
+    "label": "Voice Tour"
+  },
   "learn.keybindings": {
     "label": "Keybindings"
   },
@@ -580,6 +583,19 @@
   },
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
+  },
+  "setup.default.voice": {
+    "label": "Voice",
+    "title": "Default Voice"
+  },
+  "setup.default.voice.woman": {
+    "label": "Woman"
+  },
+  "setup.default.voice.man": {
+    "label": "Man"
+  },
+  "setup.default.voice.child": {
+    "label": "Child"
   },
   "setup.default.terminal": {
     "label": "Terminal",

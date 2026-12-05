@@ -22,7 +22,7 @@ Item {
 
   property bool opened: false
   property string phase: "idle"
-  property string label: "Idle"
+  property string label: VoiceModel.labelForPhase("idle")
   property string icon: "\u{F036C}"
   property string mode: "live"
   property string brain: ""
