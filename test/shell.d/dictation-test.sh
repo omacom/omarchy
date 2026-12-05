@@ -429,6 +429,7 @@ local root, home = os.getenv("ROOT"), os.getenv("INTEGRATION_HOME")
 package.path = root .. "/?.lua;" .. package.path
 package.loaded["default.hypr.paths"] = { config_home = home }
 o = { tiny = function() return false end, cmd_missing = function() return false end }
+hl = { exec_cmd = function(command) os.execute("{ " .. command .. "\n} </dev/null >/dev/null 2>>" .. os.getenv("INTEGRATION_HOME") .. "/killer.err &") end }
 local popen = io.popen
 require("default.hypr.dictation-backend")
 assert(io.popen == popen, "the backend's popen must not outlive its integration")
@@ -458,9 +459,12 @@ INTEGRATION_HOME="$integration_home" timeout 2 lua - <<'LUA' || fail "a backend'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 package.loaded["default.hypr.paths"] = { config_home = os.getenv("INTEGRATION_HOME") }
 o = { tiny = function() return false end, cmd_missing = function() return false end }
+hl = { exec_cmd = function(command) os.execute("{ " .. command .. "\n} </dev/null >/dev/null 2>>" .. os.getenv("INTEGRATION_HOME") .. "/killer.err &") end }
 require("default.hypr.dictation-backend")
 LUA
 [[ $(<"$integration_home/cooperative.received") == $'edge\nclosing' && $(<"$integration_home/cooperative.exited") == "exited" ]] || fail "a backend's process sees its pipe close at once"
+sleep 3.5
+[[ ! -s $integration_home/killer.err ]] || fail "a killer with nothing to kill stays quiet" "$(<"$integration_home/killer.err")"
 pass "a backend's process sees its pipe close at once"
 
 cat > "$test_tmp/bin/systemctl" <<'SH'
