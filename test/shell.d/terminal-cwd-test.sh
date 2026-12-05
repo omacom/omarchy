@@ -144,7 +144,7 @@ EOF
 
 run_launch() {
   rm -f "$launch_out"
-  OMARCHY_TINY="${OMARCHY_TEST_TINY:-}" OMARCHY_TEST_LAUNCH_OUT="$launch_out" PATH="$launch_bin:/usr/bin" \
+  OMARCHY_TINY="${OMARCHY_TEST_TINY:-}" OMARCHY_TEST_LAUNCH_OUT="$launch_out" PATH="$launch_bin:$ROOT/bin:/usr/bin" \
     XDG_CONFIG_HOME="$launch_cfg" XDG_CONFIG_DIRS="$test_tmp/no-etc" \
     XDG_DATA_HOME="$launch_data" XDG_DATA_DIRS="$test_tmp/no-sys" \
     bash "$ROOT/bin/omarchy-launch-terminal" "$@"
