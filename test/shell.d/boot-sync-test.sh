@@ -96,10 +96,12 @@ pass "a kernel that is no longer installed leaves the default and the store"
 new_machine
 sed -i 's/^CMDLINE=.*/& resume=UUID=2 resume_offset=9/' "$test_tmp/store/images/live/manifest"
 add_snapshot "$test_tmp/top/@" 12 live
-sync_boot
+TZ=UTC sync_boot
 order=$(cut -f3 "$test_tmp/store/entries" | cut -c1-12 | tr '\n' '|')
 [[ $order == "Omarchy|Tiny Omarchy|Snapshot 12 |" ]] ||
   fail "Tiny Omarchy follows the live system and comes before its snapshots" "$(cat "$test_tmp/store/entries")"
+[[ $(awk -F '\t' '$1 == "snapshot-12" {print $3}' "$test_tmp/store/entries") == "Snapshot 12 (test - Nov 1 10:00)" ]] ||
+  fail "UKI snapshot entry uses an ASCII separator and date" "$(cat "$test_tmp/store/entries")"
 grep -qx "root=UUID=1 rootflags=subvol=@ rw resume_offset=9 noresume omarchy.tiny" "$test_tmp/ukify.log.cmdlines" ||
   fail "Tiny Omarchy boots the live command line with omarchy.tiny" "$(cat "$test_tmp/ukify.log.cmdlines")"
 pass "the live system comes with a Tiny Omarchy entry"
@@ -396,8 +398,10 @@ mark_signed snap_signed
 add_image snap_unsigned linux-omarchy 7.0
 add_snapshot "$test_tmp/top/@" 12 snap_signed
 add_snapshot "$test_tmp/top/@" 13 snap_unsigned
-run_sb_sync sync >/dev/null
-[[ -s $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] || fail "signed snapshot Type 1 entry published"
+TZ=UTC run_sb_sync sync >/dev/null
+snapshot_conf=$test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf
+grep -Fqx 'title   Snapshot 12 (test - Nov 1 10:00)' "$snapshot_conf" ||
+  fail "signed snapshot Type 1 entry uses an ASCII separator and date"
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-snap_unsigned-snapshot-13.conf ]] || fail "unsigned snapshot omitted"
 pass "signed snapshots publish as Type 1 entries and unsigned snapshots are omitted"
 

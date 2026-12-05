@@ -55,6 +55,8 @@ out=$(commit restored-uuid) || fail "the restored root commits"
 [[ $out == "restored: 8" ]] || fail "the commit reports the restore" "$out"
 [[ -f $test_tmp/store/restore/done-1 ]] || fail "the journal is done"
 [[ $(readlink "$test_tmp/store/current/linux-omarchy") == ../images/restored ]] || fail "the restored image is current"
+LC_ALL=C grep -Eq '^backup_date=[A-Z][a-z]{2} [0-9]{1,2} [0-9]{2}:[0-9]{2}$' "$test_tmp/store/state" ||
+  fail "the before-restore entry gets an ASCII date" "$(cat "$test_tmp/store/state")"
 pass "the restored root's own boot commits the restore"
 
 # Committing a restore clears previous links and last_signed_* so Secure Boot

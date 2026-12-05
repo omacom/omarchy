@@ -478,8 +478,9 @@ snapshot_details() {
   local info=$1 desc date
   desc=$(info_field "$info" description)
   date=$(info_field "$info" date)
-  date=$(date -d "$date UTC" '+%b %-d %H:%M' 2>/dev/null || echo "$date")
-  echo "${desc:-no description} · $date"
+  # Firmware text consoles may lack glyphs for localized months and punctuation.
+  date=$(LC_ALL=C date -d "$date UTC" '+%b %-d %H:%M' 2>/dev/null || echo "$date")
+  echo "${desc:-no description} - $date"
 }
 
 # --- building ------------------------------------------------------------------------
@@ -1605,7 +1606,7 @@ cmd_restore_commit() {
   rm -f /etc/systemd/sleep.conf.d/90-omarchy-restore-pending.conf
   state_set backup "$backup"
   state_set backup_image "$(kv_get "$journal" PREVIOUS_IMAGE)"
-  state_set backup_date "$(date '+%b %-d %H:%M')"
+  state_set backup_date "$(LC_ALL=C date '+%b %-d %H:%M')"
   rm -rf "$STORE/previous"
   local k
   for k in $(sed -n 's/^\(last_signed_[^=]*\)=.*/\1/p' "$STORE/state" 2>/dev/null); do

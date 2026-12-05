@@ -362,7 +362,7 @@ function leafIdFor(id) {
 function snapshotTitleParts(title) {
   var match = /^(Snapshot [0-9]+) \((.+)\)$/.exec(title)
   if (!match) return [title, ""]
-  var separator = match[2].lastIndexOf(" · ")
+  var separator = Math.max(match[2].lastIndexOf(" · "), match[2].lastIndexOf(" - "))
   if (separator < 0) return [match[1], match[2]]
   return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
 }
