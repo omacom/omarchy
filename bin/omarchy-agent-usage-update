@@ -12,6 +12,7 @@
 USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
 mkdir -p "$USAGE_DIR"
 
+request=("$@")
 flags=()
 only=()
 declare -A excluded
@@ -51,7 +52,7 @@ collect() {
   # takes only spare CPU and disk time. The alert below holds a lock, so not it.
   chrt --idle -p 0 $BASHPID 2>/dev/null
   ionice -c 3 -p $BASHPID 2>/dev/null
-  if ! record=$("$collector" "${flags[@]}") || [[ -z $record ]] || ! jq -e . >/dev/null 2>&1 <<<"$record"; then
+  if ! record=$("$collector" "${flags[@]}" {lock_fd}>&-) || [[ -z $record ]] || ! jq -e . >/dev/null 2>&1 <<<"$record"; then
     echo "omarchy-agent-usage-update: $agent collector failed" >&2
     return 1
   fi
@@ -60,46 +61,61 @@ collect() {
   mv "$tmp" "$USAGE_DIR/$agent.json"
 }
 
-# Accounts can be signed in to someone else since they were added; the
-# records name them from the registry, so bring it up to date first.
-accounts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts"
-if [[ -d $accounts_dir ]]; then
-  "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh
-fi
-
-# Collectors forced together read the Codex rollouts they share once between
-# them, whenever each gets to them, by knowing when this refresh began.
-# EPOCHREALTIME uses the locale's decimal separator, a comma in many.
-export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
-
-# Every collector re-scans local session stores, and all of them at once pin
-# every core for the whole scan, so they take turns, two at a time.
-max_jobs=2
-
-pids=()
-for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
-  [[ -x $collector ]] || continue
-  agent="${collector##*/omarchy-agent-usage-}"
-  [[ $agent == "update" ]] && continue
-  wanted "$agent" || continue
-  # wait -n only frees a slot; each status is read from its own pid below.
-  while (( $(jobs -pr | wc -l) >= max_jobs )); do
-    wait -n
-  done
-  collect "$collector" "$agent" &
-  pids+=($!)
-done
-
-status=0
-for pid in "${pids[@]}"; do
-  wait "$pid" || status=1
-done
-
-# Fresh limits are when an account near a limit gets announced.
-for agent in claude codex grok; do
-  if wanted "$agent" && [[ -f $accounts_dir/$agent.json ]]; then
-    "$OMARCHY_PATH/bin/omarchy-agent-account-state" alert "$agent"
+refresh() {
+  # Accounts can be signed in to someone else since they were added; the
+  # records name them from the registry, so bring it up to date first.
+  accounts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts"
+  if [[ -d $accounts_dir ]]; then
+    "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh {lock_fd}>&-
   fi
-done
 
-exit $status
+  # Collectors forced together read the Codex rollouts they share once between
+  # them, whenever each gets to them, by knowing when this refresh began.
+  # EPOCHREALTIME uses the locale's decimal separator, a comma in many.
+  export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
+
+  # Every collector re-scans local session stores, and all of them at once pin
+  # every core for the whole scan, so they take turns, two at a time.
+  local max_jobs=2
+
+  local pids=() collector agent pid
+  for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
+    [[ -x $collector ]] || continue
+    agent="${collector##*/omarchy-agent-usage-}"
+    [[ $agent == "update" ]] && continue
+    wanted "$agent" || continue
+    # wait -n only frees a slot; each status is read from its own pid below.
+    while (( $(jobs -pr | wc -l) >= max_jobs )); do
+      wait -n
+    done
+    collect "$collector" "$agent" &
+    pids+=($!)
+  done
+
+  local status=0
+  for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+  done
+
+  # Fresh limits are when an account near a limit gets announced.
+  for agent in claude codex grok; do
+    if wanted "$agent" && [[ -f $accounts_dir/$agent.json ]]; then
+      "$OMARCHY_PATH/bin/omarchy-agent-account-state" alert "$agent" {lock_fd}>&-
+    fi
+  done
+
+  return $status
+}
+
+# Every monitor's bar runs its own agents panel, and they all ask for the same
+# refresh at the same moment. Identical requests share a lock: the first runs
+# the collectors, and the rest wait for it and take the records it wrote. The
+# lock's descriptor is closed in every command refresh starts, so a daemon a
+# collector leaves behind can't keep holding it.
+request_id=$(printf '%s\0' "${request[@]}" | md5sum)
+exec {lock_fd}>"$USAGE_DIR/.update-${request_id%% *}.lock"
+if flock -n "$lock_fd"; then
+  refresh
+else
+  flock "$lock_fd"
+fi

@@ -134,3 +134,47 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+# Every monitor's bar asks for the same refresh at once; one run serves them all.
+SHARED="$TEST_HOME/shared"
+mkdir -p "$SHARED/bin"
+cat >"$SHARED/bin/omarchy-agent-usage-shared" <<COLLECTOR
+#!/bin/bash
+echo run >>"$SHARED/runs"
+sleep 0.3
+echo '{"id":"shared"}'
+COLLECTOR
+chmod +x "$SHARED/bin/"*
+
+rm -rf "$usage_dir"
+waiters=()
+for monitor in 1 2 3; do
+  HOME="$TEST_HOME" OMARCHY_PATH="$SHARED" XDG_STATE_HOME="" \
+    "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null &
+  waiters+=($!)
+done
+for waiter in "${waiters[@]}"; do
+  wait "$waiter" || fail "update succeeds for every caller of a shared refresh"
+done
+runs=$(wc -l <"$SHARED/runs")
+(( runs == 1 )) && [[ -e $usage_dir/shared.json ]] ||
+  fail "update runs identical concurrent requests once" "collector runs: $runs"
+pass "update runs identical concurrent requests once"
+
+# A collector that leaves a daemon running must not keep the next refresh waiting.
+cat >"$SHARED/bin/omarchy-agent-usage-shared" <<COLLECTOR
+#!/bin/bash
+sleep 5 >/dev/null 2>&1 &
+echo \$! >"$SHARED/daemon"
+echo '{"id":"shared"}'
+COLLECTOR
+
+HOME="$TEST_HOME" OMARCHY_PATH="$SHARED" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null
+HOME="$TEST_HOME" OMARCHY_PATH="$SHARED" XDG_STATE_HOME="" \
+  timeout 2 "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null
+status=$?
+kill "$(<"$SHARED/daemon")" 2>/dev/null
+(( status == 0 )) ||
+  fail "update doesn't wait on a daemon a collector left behind" "exit: $status"
+pass "update doesn't wait on a daemon a collector left behind"
