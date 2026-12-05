@@ -130,6 +130,7 @@
   "corners.followTheme": "Corners follow the theme",
   "corners.rounded": "Rounded corners for all themes",
   "corners.sharp": "Sharp corners for all themes",
+  "corners.squircle": "Squircle corners for all themes",
   "crash.captureDisabled": "Crash capture disabled",
   "crash.captureEnabled": "Crash capture enabled",
   "crash.diagnose": "Click to diagnose with AI",
