@@ -56,7 +56,7 @@ fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
   printf '#!/bin/bash\nexit 0\n' >"$stage/bin/noop"
   chmod +x "$stage/bin/noop"
-  for command in omarchy-dns omarchy-network-band; do
+  for command in omarchy-dns omarchy-network-band omarchy-network-public-ip; do
     ln -s noop "$stage/bin/$command"
   done
   # Preview uses only synthetic details, never the host's SSID or addresses.
@@ -119,3 +119,57 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel public-ip
+rm -f "$stage/bin/omarchy-network-status" "$stage/bin/omarchy-network-public-ip"
+printf 'connected1\n' >"$stage/route-mode"
+: >"$stage/pubip.log"
+cat >"$stage/bin/omarchy-network-status" <<'SH'
+#!/bin/bash
+mode=$(cat "$NETWORK_TEST_ROUTE_MODE" 2>/dev/null || true)
+case "$mode" in
+  connected1)
+    printf 'type\twifi\niface\ttest-wifi\nssid\tHome\nip\t192.0.2.10\ngateway\t192.0.2.1\n'
+    ;;
+  connected2)
+    printf 'type\tethernet\niface\tvpn0\nip\t10.10.0.2\ngateway\t\n'
+    ;;
+  offline)
+    ;;
+esac
+SH
+cat >"$stage/bin/omarchy-network-public-ip" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$NETWORK_TEST_PUBIP_LOG"
+count=$(wc -l < "$NETWORK_TEST_PUBIP_LOG")
+case $count in
+  1)
+    printf 'ip\t198.51.100.1\ncountry_code\tUS\ncountry\tUnited States\n'
+    ;;
+  2)
+    printf 'ip\t203.0.113.77\ncountry_code\tNL\ncountry\tNetherlands\n'
+    ;;
+  3)
+    sleep 0.4
+    printf 'ip\t198.51.100.99\ncountry_code\tXX\ncountry\tStaleLand\n'
+    ;;
+  4)
+    printf 'ip\t203.0.113.42\ncountry_code\tDE\ncountry\tGermany\n'
+    ;;
+  5)
+    exit 1
+    ;;
+  6)
+    printf 'ip\t198.51.100.88\ncountry_code\tJP\ncountry\tJapan\n'
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+SH
+chmod +x "$stage/bin/omarchy-network-status" "$stage/bin/omarchy-network-public-ip"
+NETWORK_TEST_ROUTE_MODE="$stage/route-mode" NETWORK_TEST_PUBIP_LOG="$stage/pubip.log" \
+  run_panel "network public IP"
+(( $(wc -l < "$stage/pubip.log") == 6 )) ||
+  fail "network public IP ran exactly 6 probes without duplicate polling" "$(cat "$stage/pubip.log")"
+pass "network panel fetches public IP and country on demand, refreshes after TTL expiry, retries transient failures, discards stale probes, and clears offline state"

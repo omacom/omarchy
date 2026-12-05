@@ -444,6 +444,54 @@ function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
   return reason === r.NoSecrets || reason === r.WifiAuthTimeout
 }
 
+function sanitizePlainText(value, maxLen) {
+  var limit = maxLen && maxLen > 0 ? maxLen : 48
+  var cleaned = String(value || "")
+    .replace(/[\x00-\x1f\x7f<>"'&]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return cleaned.length > limit ? cleaned.substring(0, limit) : cleaned
+}
+
+function parsePublicIpInfo(raw) {
+  var next = parseKeyValue(raw)
+  var ipCandidate = String(next.ip || "").trim()
+  var ip = ipCandidate.length <= 45
+    && /^[0-9a-fA-F:.]+$/.test(ipCandidate)
+    && (ipCandidate.indexOf(".") !== -1 || ipCandidate.indexOf(":") !== -1)
+    ? ipCandidate
+    : ""
+
+  var codeCandidate = String(next.country_code || "").trim().toUpperCase()
+  var countryCode = /^[A-Z]{2}$/.test(codeCandidate) ? codeCandidate : ""
+  var country = sanitizePlainText(next.country || "", 48)
+
+  return {
+    ip: ip,
+    countryCode: countryCode,
+    country: country
+  }
+}
+
+function countryFlag(code) {
+  var normalized = String(code || "").trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(normalized)) return ""
+  var first = String.fromCharCode(0xD83C, 0xDDE6 + (normalized.charCodeAt(0) - 65))
+  var second = String.fromCharCode(0xD83C, 0xDDE6 + (normalized.charCodeAt(1) - 65))
+  return first + second
+}
+
+function formatCountryDisplay(country, countryCode) {
+  var cleanCountry = sanitizePlainText(country, 48)
+  var code = String(countryCode || "").trim().toUpperCase()
+  var validCode = /^[A-Z]{2}$/.test(code) ? code : ""
+  var flag = countryFlag(validCode)
+
+  if (cleanCountry && validCode) return (flag ? flag + " " : "") + cleanCountry + " (" + validCode + ")"
+  if (validCode) return (flag ? flag + " " : "") + validCode
+  return cleanCountry
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
@@ -477,6 +525,10 @@ if (typeof module !== "undefined") {
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    sanitizePlainText: sanitizePlainText,
+    parsePublicIpInfo: parsePublicIpInfo,
+    countryFlag: countryFlag,
+    formatCountryDisplay: formatCountryDisplay
   }
 }
