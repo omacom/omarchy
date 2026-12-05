@@ -233,32 +233,31 @@ end
 -- runs off every edge. So the window shrinks if the screen is too small for
 -- it, and moves just far enough to be in view.
 --
--- Returns a function for hl.dispatch, so the keybindings menu can replay the
--- bind as `hyprctl dispatch 'o.toggle_floating()'`.
-function o.toggle_floating()
-  local function toggle()
-    hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+local function toggle_floating()
+  hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
 
-    local window = hl.get_active_window()
-    local room = window and room_for(window)
-    if not room then
-      return
-    end
-
-    if window.size.x > room.width or window.size.y > room.height then
-      hl.dispatch(hl.dsp.window.resize({
-        x = math.min(window.size.x, room.width),
-        y = math.min(window.size.y, room.height),
-        relative = false,
-        window = window,
-      }))
-    end
-    keep_in_view(window)
-    keep_in_view_once_settled(window)
+  local window = hl.get_active_window()
+  local room = window and room_for(window)
+  if not room then
+    return
   end
 
-  o.bind_expressions[toggle] = "o.toggle_floating()"
-  return toggle
+  if window.size.x > room.width or window.size.y > room.height then
+    hl.dispatch(hl.dsp.window.resize({
+      x = math.min(window.size.x, room.width),
+      y = math.min(window.size.y, room.height),
+      relative = false,
+      window = window,
+    }))
+  end
+  keep_in_view(window)
+  keep_in_view_once_settled(window)
+end
+
+-- Return the same action for the keybinding and the menu's Lua replay.
+function o.toggle_floating()
+  o.bind_expressions[toggle_floating] = "o.toggle_floating()"
+  return toggle_floating
 end
 
 -- A window already floating on its own account -- an app with a float rule of
