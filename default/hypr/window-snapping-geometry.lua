@@ -97,13 +97,78 @@ end
 local TILES = { "left", "right", "top-left", "top-right", "bottom-left", "bottom-right" }
 G.TILES = TILES
 
--- The tile a client area fills, within a pixel, or nil.
-function G.tile_of(client, e, area, gaps)
+-- The tile a client area fills, within a pixel, or nil. `slack` lets the top
+-- be that far off, for a window whose titlebar is not the one in `e`.
+function G.tile_of(client, e, area, gaps, slack)
   for _, tile in ipairs(TILES) do
     local t = G.client_box(G.tile_box(area, tile, gaps), e)
-    if math.abs(t.x - client.x) <= 1 and math.abs(t.y - client.y) <= 1 and math.abs(t.w - client.w) <= 1 and math.abs(t.h - client.h) <= 1 then
+    if math.abs(t.x - client.x) <= 1 and math.abs(t.w - client.w) <= 1 and math.abs(t.y + t.h - client.y - client.h) <= 1
+      and math.abs(t.y - client.y) <= 1 + (slack or 0) then
       return tile
     end
+  end
+end
+
+-- Whether tiles, and `extra` when given, fill the screen exactly: every
+-- quarter covered once, so no two windows are stacked.
+function G.full(tiles, extra)
+  for _, quarter in ipairs({ "top-left", "top-right", "bottom-left", "bottom-right" }) do
+    local qh, qv = parts(quarter)
+    local covering = 0
+    for i = 1, #tiles + 1 do
+      local h, v = parts(tiles[i] or extra)
+      if h == qh and (not v or v == qv) then
+        covering = covering + 1
+      end
+    end
+    if covering ~= 1 then
+      return false
+    end
+  end
+  return true
+end
+
+-- The one tile snapped windows leave free, for a new window to open into: the
+-- right half beside a left half, the last quarter beside three. Nil when what
+-- is free is no single tile.
+function G.free(tiles)
+  for _, tile in ipairs(TILES) do
+    if G.full(tiles, tile) then
+      return tile
+    end
+  end
+end
+
+-- The half a window that is not snapped goes to as another opens beside it:
+-- the left one, unless its centre is well to the right, by an eighth of the
+-- width and never less than CASCADE_REACH. A window where it opened, in the
+-- middle or cascaded a few steps to the right of it, goes left, also on a
+-- narrow screen.
+local CASCADE_REACH = 120 -- px; floating workspaces cascade up to 108 px right of the middle
+
+function G.nearer(client, area)
+  local past = math.max(area.w / 8, CASCADE_REACH)
+  return client.x + client.w / 2 > area.x + area.w / 2 + past and "right" or "left"
+end
+
+-- What a window closing on a quarter leaves to the others: the quarter that
+-- shares its half, and the half it grows back into. Nil unless exactly one
+-- window holds that quarter and nothing else is stacked on the half.
+function G.merge(closed, remaining)
+  local h, v = parts(closed)
+  if not v then
+    return nil
+  end
+  local quarter, holders = (v == "top" and "bottom" or "top") .. "-" .. h, 0
+  for _, tile in ipairs(remaining) do
+    if tile == quarter then
+      holders = holders + 1
+    elseif tile == h or tile == closed then
+      return nil
+    end
+  end
+  if holders == 1 then
+    return quarter, h
   end
 end
 

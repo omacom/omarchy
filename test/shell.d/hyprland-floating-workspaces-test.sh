@@ -931,9 +931,17 @@ hl.get_monitor_at = function(x, y)
     if x >= candidate.x and x < candidate.x + candidate.width and y >= candidate.y and y < candidate.y + candidate.height then return candidate end
   end
 end
+hl.get_workspace_windows = function(workspace)
+  local found = {}
+  for _, candidate in ipairs(hl.get_windows()) do
+    if candidate.workspace and candidate.workspace.id == workspace.id then table.insert(found, candidate) end
+  end
+  return found
+end
 hl.plugin.hyprbars = {
   add_button = function() end,
-  extents = function() return { left = 2, top = 32, right = 2, bottom = 2 } end,
+  -- A closing window has lost its titlebar, as in Hyprland.
+  extents = function(w) if w.closing then return { left = 0, top = 0, right = 0, bottom = 0 } end return { left = 2, top = 32, right = 2, bottom = 2 } end,
   limits = function() return minimum and { min = minimum } or {} end,
 }
 function snap_window(address, workspace)
@@ -969,6 +977,18 @@ function drag_to(target, x, y)
   emit("hyprbars.drag_move", target, x, y, false)
   emit("hyprbars.drag_end", target, x, y, false)
 end
+-- A window the floating mode opened, and one closing.
+function open_window(address, tags)
+  local created = snap_window(address, 1)
+  created.tags = tags or { "omarchy-floating-workspace", "omarchy-mode-opened*" }
+  emit("window.open", created)
+  return created
+end
+function close_window(target)
+  target.closing = true
+  emit("window.close", target)
+  target.workspace, target.mapped = { id = 9 }, false
+end
 function has_restore_tag(target)
   for _, tag in ipairs(target.tags) do if tag:match("^snap%-restore:") then return tag end end
 end
@@ -987,7 +1007,8 @@ printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir
 printf 'o.workspace_mode({ workspace = "2", mode = "dwindle" })\n' >"$modes_dir/2.lua"
 
 # Tiles that meet at the inner gap, where a drag snaps and an arrow takes a
-# window, and which monitor edges are shared.
+# window, what opening and closing windows leave, and which monitor edges are
+# shared.
 if ! run_lua '
 local G = require("default.hypr.window-snapping-geometry")
 local area = { x = 0, y = 30, w = 2560, h = 1410 }
@@ -1044,14 +1065,27 @@ assert(keys("max", "right") == "right" and keys("max", "up") == nil and keys(nil
 local extents = { left = 2, top = 32, right = 2, bottom = 2 }
 assert(G.tile_of({ x = 12, y = 72, w = 1261, h = 656 }, extents, area, gaps) == "top-left", "a window is known by the tile it fills")
 assert(G.tile_of({ x = 12, y = 72, w = 1261, h = 900 }, extents, area, gaps) == nil, "a window resized by hand fills no tile")
+assert(G.tile_of({ x = 12, y = 42, w = 1261, h = 686 }, extents, area, gaps) == nil, "a window without a titlebar is not known by the tile of one with")
+assert(G.tile_of({ x = 12, y = 42, w = 1261, h = 686 }, extents, area, gaps, 30) == "top-left", "a window with another titlebar is known within its height")
+
+assert(G.free({ "left" }) == "right" and G.free({ "left", "top-right" }) == "bottom-right", "a new window takes the one tile left free")
+assert(G.free({}) == nil and G.free({ "top-left" }) == nil and G.free({ "left", "left" }) == nil, "nothing snapped, no single tile free, or stacked windows leave a new one alone")
+assert(G.full({ "left", "top-right", "bottom-right" }) and not G.full({ "left", "right", "top-left" }), "a layout is full with every quarter covered once")
+local quarter, half = G.merge("bottom-right", { "left", "top-right" })
+assert(quarter == "top-right" and half == "right", "a closed quarter goes to the window sharing its half")
+assert(G.merge("right", { "left" }) == nil and G.merge("top-left", { "bottom-left", "bottom-left" }) == nil, "a closed half, or one with stacked windows, changes nothing")
+assert(G.nearer({ x = 730, y = 300, w = 1100, h = 760 }, area) == "left" and G.nearer({ x = 838, y = 408, w = 1100, h = 760 }, area) == "left", "a window in the middle, or cascaded from it, goes to the left half")
+assert(G.nearer({ x = 1400, y = 300, w = 1100, h = 760 }, area) == "right" and G.nearer({ x = 0, y = 300, w = 1100, h = 760 }, area) == "left", "a window goes to the half it is on")
+local narrow = { x = 0, y = 0, w = 720, h = 1280 }
+assert(G.nearer({ x = 238, y = 400, w = 460, h = 600 }, narrow) == "left" and G.nearer({ x = 400, y = 400, w = 300, h = 600 }, narrow) == "right", "on a narrow screen a window cascaded 108 px right of the middle still goes left, and one well to the right goes right")
 
 local back = G.parse_tag(G.tag(1100, 760, 1261, 1356))
 assert(back.w == 1100 and back.h == 760 and back.snapped_w == 1261 and back.snapped_h == 1356, "a restore tag reads back what it holds")
 assert(not G.parse_tag("transparent-window") and not G.parse_tag("snap-restore:1100x760"), "another tag is no restore tag")
 '; then
-  fail "the snapping geometry: tiles that meet at the inner gap, arrow keys, drag zones and monitor edges"
+  fail "the snapping geometry: tiles that meet at the inner gap, arrow keys, arranging, drag zones and monitor edges"
 fi
-pass "the snapping geometry: tiles that meet at the inner gap, arrow keys, drag zones and monitor edges"
+pass "the snapping geometry: tiles that meet at the inner gap, arrow keys, arranging, drag zones and monitor edges"
 
 # Snapping follows no drag until its toggle turns it on, and none with a
 # titlebars plugin too old to report drags and what it adds around a window.
@@ -1359,6 +1393,182 @@ assert(#binds == before and #left == 1 and left[1].description == "Focus on left
   fail "no arrows are bound without the default bindings, or taken over without a plugin that snaps"
 fi
 pass "no arrows are bound without the default bindings, or taken over without a plugin that snaps"
+
+# A window opening beside snapped ones takes the tile they leave free, keeping
+# its own size for later, or shares the half used last; one that can't fit, a
+# dialog, one gone again at once, and one opening onto stacked windows are left
+# where they open.
+if ! run_lua "$snap_on"'
+local first = press(snap_window("0x1", 1), "LEFT")
+local dialog = open_window("0x2", { "omarchy-floating-workspace" })
+assert(dialog.at.x == 500 and not has_restore_tag(dialog), "a dialog was moved into the free half")
+dialog.workspace = { id = 9 }
+minimum = { x = 1400, y = 300 }
+local wide = open_window("0x3")
+assert(wide.at.x == 500 and wide.size.x == 1100, "a window too wide for the free half was moved")
+wide.workspace, minimum = { id = 9 }, nil
+
+-- Omarchy places a new window first: the tile follows once that is through.
+local immediate, queued = hl.timer, {}
+hl.timer = function(callback) table.insert(queued, callback) end
+local brief = open_window("0x9")
+assert(#queued == 1 and brief.at.x == 500, "a new window was moved before Omarchy placed it")
+brief.mapped = false
+queued[1]()
+assert(brief.at.x == 500, "a window that closed as it opened was moved")
+brief.workspace, hl.timer = { id = 9 }, immediate
+
+local second = open_window("0x4")
+assert(second.at.x == 1287 and second.at.y == 72 and second.size.x == 1261 and second.size.y == 1356, "the new window did not open in the right half")
+assert(has_restore_tag(second) == "snap-restore:1100x760/1261x1356", "the new window lost its own size")
+
+first.focus_history_id, second.focus_history_id = 2, 1
+local third = open_window("0x5")
+assert(second.at.y == 72 and second.size.y == 656, "the right half, used last, did not keep its top quarter")
+assert(third.at.x == 1287 and third.at.y == 772 and third.size.y == 656, "the third window did not take the bottom-right quarter")
+assert(first.size.y == 1356, "the left half was split instead")
+
+for _, held in ipairs({ first, second, third }) do held.workspace = { id = 9 } end
+local stacked = { press(snap_window("0x6", 1), "LEFT"), press(snap_window("0x7", 1), "LEFT") }
+local another = open_window("0x8")
+assert(another.at.x == 500 and stacked[1].size.y == 1356 and stacked[2].size.y == 1356, "two windows on the same half were rearranged")
+'; then
+  fail "a new window takes the tile left free, or shares the half used last"
+fi
+pass "a new window takes the tile left free, or shares the half used last"
+
+# A window opening beside the only other one, which is not snapped, sends it to
+# the half it is on and takes the other, each keeping its own size for later.
+# Both stay as they are when either can't take a half, and when the other is
+# pinned, tiled, maximized, floating on its own, or not the only one.
+if ! run_lua "$snap_on"'
+local function free_window(address, x)
+  local created = snap_window(address, 1)
+  created.tags, created.at.x = { "omarchy-floating-workspace", "omarchy-mode-floated" }, x or 500
+  return created
+end
+local function untouched(target, x)
+  return target.at.x == (x or 500) and target.at.y == 300 and target.size.x == 1100 and target.size.y == 760 and not has_restore_tag(target)
+end
+local function away(...)
+  for _, held in ipairs({ ... }) do held.workspace = { id = 9 } end
+end
+
+local minimized = free_window("0x10")
+minimized.workspace = { id = -98, name = "special:minimized" }
+local first = free_window("0x1")
+local second = open_window("0x2")
+assert(first.at.x == 12 and first.at.y == 72 and first.size.x == 1261 and first.size.y == 1356, "the window already there did not take the left half")
+assert(second.at.x == 1287 and second.at.y == 72 and second.size.x == 1261 and second.size.y == 1356, "the new window did not take the right half")
+assert(has_restore_tag(first) == "snap-restore:1100x760/1261x1356" and has_restore_tag(second) == "snap-restore:1100x760/1261x1356", "a window lost its own size")
+assert(untouched(minimized), "a minimized window was arranged")
+away(first, second)
+
+local right = free_window("0x3", 1400)
+local beside = open_window("0x4")
+assert(right.at.x == 1287 and right.size.x == 1261 and beside.at.x == 12 and beside.size.x == 1261, "a window on the right did not stay there, with the new one on the left")
+away(right, beside)
+
+-- Either of the two too wide for a half: neither moves.
+local limits = hl.plugin.hyprbars.limits
+for _, wide in ipairs({ "0x5", "0x6" }) do
+  hl.plugin.hyprbars.limits = function(w) return w.address == wide and { min = { x = 1400, y = 300 } } or {} end
+  local old, new = free_window("0x5"), open_window("0x6")
+  assert(untouched(old) and untouched(new), "a half was given beside a window too wide for the other half")
+  away(old, new)
+end
+hl.plugin.hyprbars.limits = limits
+
+local one, two = free_window("0x7"), free_window("0x8", 900)
+local third = open_window("0x9")
+assert(untouched(one) and untouched(two, 900) and untouched(third), "two free windows were arranged")
+away(two, third)
+
+-- With `one` still there: a pinned window is on no workspace of its own.
+local pinned = free_window("0xa", 900)
+pinned.pinned = true
+local joined = open_window("0xb")
+assert(untouched(pinned, 900) and one.at.x == 12 and joined.at.x == 1287, "a pinned window kept the other two from their halves")
+away(one, joined)
+local alone = open_window("0xc")
+assert(untouched(pinned, 900) and untouched(alone), "a pinned window was arranged")
+away(pinned, alone)
+
+for name, change in pairs({
+  ["a window floating on its own"] = function(w) w.tags = { "omarchy-floating-workspace" } end,
+  ["a tiled window"] = function(w) w.floating = false end,
+  ["a maximized window"] = function(w) w.fullscreen = 1 end,
+  ["a fullscreen window"] = function(w) w.fullscreen = 2 end,
+}) do
+  local other = free_window("0xd")
+  change(other)
+  local new = open_window("0xe")
+  assert(other.at.x == 500 and other.size.x == 1100 and not has_restore_tag(other) and untouched(new), name .. " was arranged")
+  away(other, new)
+end
+'; then
+  fail "a new window and the one free window beside it take a half each"
+fi
+pass "a new window and the one free window beside it take a half each"
+
+# Closing a window on a quarter gives its space back to the window sharing its
+# half, also when only one of the two has a titlebar (a browser draws its own
+# frame); closing a half leaves the other half as it is.
+if ! run_lua "$snap_on"'
+local base_config = hl.get_config
+hl.get_config = function(key) if key == "plugin.hyprbars.bar_height" then return 30 end return base_config(key) end
+local around = hl.plugin.hyprbars.extents
+hl.plugin.hyprbars.extents = function(w)
+  if w.class == "chromium" and not w.closing then return { left = 2, top = 2, right = 2, bottom = 2 } end
+  return around(w)
+end
+local left, top, bottom, browser = snap_window("0x1", 1), snap_window("0x2", 1), snap_window("0x3", 1), snap_window("0x4", 1)
+browser.class = "chromium"
+press(left, "LEFT")
+press(top, "RIGHT", "UP")
+press(bottom, "RIGHT", "DOWN")
+close_window(bottom)
+assert(top.at.x == 1287 and top.at.y == 72 and top.size.y == 1356, "the top-right window did not grow back into the right half")
+assert(has_restore_tag(top) == "snap-restore:1100x760/1261x1356", "the window that grew back lost its own size")
+assert(left.at.x == 12 and left.size.y == 1356, "the left half moved")
+
+press(top, "UP")
+press(browser, "RIGHT", "DOWN")
+assert(browser.at.y == 742 and browser.size.y == 686, "setup: the browser is not the bottom-right quarter")
+close_window(top)
+assert(browser.at.y == 42 and browser.size.y == 1386, "closing a window with a titlebar did not give its quarter to a browser without one")
+press(browser, "DOWN")
+local term = press(snap_window("0x5", 1), "RIGHT", "UP")
+close_window(browser)
+assert(term.at.y == 72 and term.size.y == 1356, "closing a browser without a titlebar did not give its quarter back")
+
+close_window(term)
+assert(left.at.x == 12 and left.size.x == 1261 and left.fullscreen == 0, "closing a half changed the other one")
+
+-- Dragged to quarters on a tiling workspace, windows stay as they were put.
+local upper, lower = snap_window("0x7", 2), snap_window("0x8", 2)
+drag_to(upper, 2555, 60)
+drag_to(lower, 2555, 1400)
+assert(upper.size.y == 656 and lower.at.y == 772, "setup: the windows are not on the right quarters")
+close_window(lower)
+assert(upper.size.y == 656, "a window on a tiling workspace was arranged")
+
+-- A window Hyprland has taken off its workspace already.
+local orphan = press(snap_window("0x6", 1), "RIGHT", "UP")
+orphan.workspace = nil
+emit("window.close", orphan)
+
+-- Two quarters minimized to the dock keep the floating workspace tag, and
+-- quitting one from there leaves the other its size.
+local upper2, lower2 = press(snap_window("0x9", 1), "RIGHT", "UP"), press(snap_window("0xa", 1), "RIGHT", "DOWN")
+upper2.workspace = { id = -98, name = "special:minimized" }
+lower2.workspace = { id = -98, name = "special:minimized" }
+close_window(lower2)
+assert(upper2.size.y == 656, "closing a minimized quarter resized another minimized window")
+'; then
+  fail "closing a quarter gives its space back to the window sharing its half"
+fi
+pass "closing a quarter gives its space back to the window sharing its half"
 
 # The outline reads only an exact, bounded snap-preview message: any client on
 # Hyprland's socket can send a custom event.
