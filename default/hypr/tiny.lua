@@ -97,7 +97,8 @@ local function screen_off_when_idle()
 end
 
 if o.tiny() then
-  if o.shell_succeeds("omarchy-battery-present") then
+  -- default/uwsm/default sets it at login when the machine has a battery.
+  if os.getenv("OMARCHY_TINY_BATTERY") == "1" then
     screen_off_when_idle()
   end
 

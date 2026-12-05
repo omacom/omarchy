@@ -95,7 +95,7 @@ for cmd in fakedict omarchy-dictation-fakedict; do
   printf '#!/bin/bash\n' >"$mock_bin/$cmd"
 done
 chmod +x "$mock_bin"/*
-OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/no-power" PATH="$mock_bin:$PATH" lua - <<'LUA'
+OMARCHY_TINY=1 OMARCHY_TINY_BATTERY= OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local configs, start_fns, ran, binds = {}, {}, {}, {}
 local function proxy()
@@ -153,18 +153,31 @@ LUA
 pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"
 
 # On a laptop, Tiny turns the display off after ten minutes without a key or a
-# pointer move, unless a window inhibits idle or Stay Awake is on. A machine
-# without a battery of its own (a wireless mouse's doesn't count) runs no timer.
-mkdir -p "$test_tmp/power/BAT0" "$test_tmp/power/hidpp_battery_0" "$test_tmp/power/AC"
+# pointer move, unless a window inhibits idle or Stay Awake is on. Login asks
+# omarchy-battery-present, so Hyprland's config never waits on a command, and
+# a machine whose only battery is a wireless mouse's runs no timer.
+mkdir -p "$test_tmp/power/BAT0" "$test_tmp/power/hidpp_battery_0"
 echo 1 >"$test_tmp/power/BAT0/present"
 echo Battery >"$test_tmp/power/BAT0/type"
 echo 1 >"$test_tmp/power/hidpp_battery_0/present"
 echo Battery >"$test_tmp/power/hidpp_battery_0/type"
 echo Device >"$test_tmp/power/hidpp_battery_0/scope"
-echo Mains >"$test_tmp/power/AC/type"
+echo "root=/dev/mapper/root omarchy.tiny" >"$test_tmp/tiny-cmdline"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hibernation-encrypted"
+chmod +x "$mock_bin/omarchy-hibernation-encrypted"
+login_env() {
+  env -i HOME="$test_tmp/home" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
+    OMARCHY_TINY_CMDLINE="$1" OMARCHY_TINY_BATTERY="${2:-}" PATH="$mock_bin:$ROOT/bin:$PATH" LOG="$log" \
+    bash -c 'source "$1"; echo "${OMARCHY_TINY:-}:${OMARCHY_TINY_BATTERY:-}"' _ "$ROOT/default/uwsm/default"
+}
+[[ $(login_env "$test_tmp/tiny-cmdline") == "1:1" ]] || fail "a Tiny login on a laptop is marked as having a battery"
+[[ $(login_env "$test_tmp/cmdline") == ":" ]] || fail "a desktop login is neither Tiny nor marked as having a battery"
+rm -rf "$test_tmp/power/BAT0"
+[[ $(login_env "$test_tmp/tiny-cmdline" 1) == "1:" ]] || fail "a Tiny login whose only battery is a mouse's is not, even after one that was"
+pass "a Tiny login says whether the machine has a battery of its own"
 
 screen_off() {
-  OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" OMARCHY_POWER_SUPPLY_PATH="$1" PATH="$ROOT/bin:$PATH" lua - <<'LUA'
+  OMARCHY_TINY=1 OMARCHY_TINY_BATTERY=$1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local world = { cursor = { x = 0, y = 0 }, windows = {}, lit = true, dispatched = 0, handlers = {}, submap = "", submaps = {} }
 local defining
@@ -275,10 +288,9 @@ print("timer")
 LUA
 }
 
-[[ $(screen_off "$test_tmp/power") == "timer" ]] || fail "Tiny on a laptop turns the display off after ten idle minutes"
+[[ $(screen_off 1) == "timer" ]] || fail "Tiny on a laptop turns the display off after ten idle minutes"
 pass "Tiny on a laptop turns the display off after ten idle minutes, held by input, idle inhibitors and Stay Awake"
-rm -rf "$test_tmp/power/BAT0"
-[[ $(screen_off "$test_tmp/power") == "no timer" ]] || fail "Tiny without a battery runs no idle timer"
+[[ $(screen_off "") == "no timer" ]] || fail "Tiny without a battery runs no idle timer"
 pass "Tiny without a battery of its own runs no idle timer"
 
 # Tiny's background: the screen takes the top-left pixel, so that is the theme's

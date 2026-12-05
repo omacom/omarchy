@@ -31,9 +31,9 @@
 # won't come up.
 #
 # At login, default/uwsm/default runs `take`, which marks this boot as Tiny
-# and exports OMARCHY_TINY=1. The Hyprland config (default/hypr/tiny.lua)
-# reads only that, so checking a config with Hyprland --verify-config never
-# changes anything.
+# and exports OMARCHY_TINY=1, and OMARCHY_TINY_BATTERY=1 on a laptop. The
+# Hyprland config (default/hypr/tiny.lua) reads only those, so checking a
+# config with Hyprland --verify-config never changes anything.
 
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
