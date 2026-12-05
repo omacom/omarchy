@@ -1460,9 +1460,13 @@ Item {
   }
 
   function moduleClickTargetAt(slot, localX, localY) {
+    // Click targets are shared across surfaces. A slot without a window
+    // can only fall back to its own active item.
+    var window = slotWindow(slot)
     for (var i = clickTargets.length - 1; i >= 0; i--) {
       var target = clickTargets[i]
       if (!moduleTargetClickable(target)) continue
+      if (!targetBelongsToWindow(target, window)) continue
 
       if (Util.itemContainsPoint(target, slot, localX, localY)) {
         return target
