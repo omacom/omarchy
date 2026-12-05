@@ -26,6 +26,9 @@ answer = {"percent": None, "end": None}
 # format, its amounts money fields of {"val": n}.
 def credits(request):
   token = request.get_header("Authorization").split(" ", 1)[1]
+  # xAI turns away a Cursor session token stored beside the xAI login.
+  if token == "token-cursor":
+    return 401
   config = {"currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "end": answer["end"] or PERIOD_END}, "billingPeriodEnd": PERIOD_END}
   if USED.get(token):
     config["creditUsagePercent"] = USED[token]
@@ -153,6 +156,27 @@ expect("a lapsed token with nothing cached says to start Grok, with no limits to
 signed_in(grok_home(), expires=iso_in(-31 * 86400), refresh_token="r")
 record = grok()
 expect("a sign-in lapsed past Grok's 30 days asks for a sign-in", record["usageStatusText"], "Sign-in expired", record)
+
+# Grok Build writes cursor::session first. Billing still has to use the xAI
+# login in the same file: the Cursor token is refused, and picking it reads
+# as a sign-in to redo while Grok is already signed in.
+sandbox()
+write_json(Path(grok_home()) / "auth.json", {
+  "cursor::session": {
+    "key": "token-cursor", "user_id": "cursor-user", "oidc_issuer": "https://cursor.com",
+    "expires_at": iso_in(60 * 86400), "auth_mode": "oidc", "refresh_token": "cr",
+  },
+  "https://auth.x.ai::client": {
+    "key": "token-main", "user_id": "u-main", "email": "u-main@example.com",
+    "oidc_issuer": "https://auth.x.ai", "expires_at": iso_in(6 * 3600),
+    "auth_mode": "oidc", "refresh_token": "r",
+  },
+})
+write_json(Path(grok_home()) / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
+record = grok()
+expect("a Cursor session listed first still uses the xAI sign-in for billing",
+       [record["usageStatusText"], record["tierLabel"], record["limits"][0]["percent"], record.get("accountName")],
+       ["", "SuperGrok", 0.42, "u-main@example.com"], record)
 
 # ------------------------------------------------------------- the answer
 

@@ -173,12 +173,22 @@ def cached_local_stats(home, max_age):
   return cached_scan(AGENT_ID, [home], max_age, lambda: (local_stats(home), True))
 
 
-# One login per issuer in auth.json; the first is the CLI's own.
+# Grok Build can put a Cursor session ahead of the xAI login in auth.json.
+# Billing needs the xAI entry. Account copy uses its own identity selection.
 def login(home):
   auth = read_json(Path(home) / "auth.json")
   if not isinstance(auth, dict):
     return {}
-  return next((v for v in auth.values() if isinstance(v, dict)), {})
+  fallback = None
+  for key, entry in auth.items():
+    if not isinstance(entry, dict):
+      continue
+    if fallback is None:
+      fallback = entry
+    issuer = str(entry.get("oidc_issuer") or "").rstrip("/")
+    if key.startswith("https://auth.x.ai::") or issuer == "https://auth.x.ai":
+      return entry
+  return fallback or {}
 
 
 def plan(home):
