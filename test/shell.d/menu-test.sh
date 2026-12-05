@@ -575,4 +575,5 @@ const scroll = (row, contentY, after, before) =>
 assertEqual(scroll(12, 12 * 50 + 42 - 470, 'disabled', 'selectable'), install.contentHeight - install.height, 'the last selectable row scrolls a disabled last row in whole')
 assertEqual(scroll(1, 50, 'selectable', 'disabled'), 0, 'the first selectable row scrolls a disabled first row in whole')
 assertEqual(scroll(1, 0, 'disabled', 'selectable'), 50 - install.reach, 'a disabled tail taller than the list scrolls only as far as the cursor row stays in view')
+assertEqual(scroll(12, 12 * 50 + 42 - 470, 'disabled', 'disabled'), install.contentHeight - install.height, 'a sole selectable row reveals the trailing end when only that end fits')
 JS

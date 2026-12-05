@@ -390,6 +390,9 @@ function cursorScrollY(view) {
     var up = view.before === "disabled"
       ? view.rowY + view.rowHeight + view.reach - view.height
       : view.rowY - view.reach
+    // With one selectable row, keep the trailing end if it fits and the leading end cannot.
+    if (view.before === "disabled" && view.after === "disabled" && down >= maxY && up > minY)
+      return maxY
     if (up < y) y = Math.max(up, minY)
   }
 
