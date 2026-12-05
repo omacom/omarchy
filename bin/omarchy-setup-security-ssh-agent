@@ -16,21 +16,31 @@ if ! command -v "$SSH_ASKPASS" >/dev/null 2>&1; then
 fi
 
 mkdir -p "$(dirname "$ENV_FILE")"
-printf 'SSH_AUTH_SOCK=%s\nSSH_ASKPASS=%s\nSSH_ASKPASS_REQUIRE=prefer\n' \
-  "$SSH_AUTH_SOCK" "$SSH_ASKPASS" >"$ENV_FILE"
-
-# Replace the old GCR agent when upgrading an existing Omarchy installation.
-rm -f "$CONFIG_HOME/environment.d/90-gcr-ssh-agent.conf"
-systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
-systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
-
 systemctl --user daemon-reload
 systemctl --user enable --now omarchy-ssh-agent.service
+
+for attempt in {1..20}; do
+  [[ -S $SSH_AUTH_SOCK ]] && break
+  sleep 0.1
+done
+if [[ ! -S $SSH_AUTH_SOCK ]]; then
+  systemctl --user disable --now omarchy-ssh-agent.service 2>/dev/null || true
+  echo "Omarchy SSH agent did not create its socket; the existing agent remains enabled." >&2
+  exit 1
+fi
+
+printf 'SSH_AUTH_SOCK=%s\nSSH_ASKPASS=%s\nSSH_ASKPASS_REQUIRE=prefer\n' \
+  "$SSH_AUTH_SOCK" "$SSH_ASKPASS" >"$ENV_FILE"
 systemctl --user set-environment \
   "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" \
   "SSH_ASKPASS=$SSH_ASKPASS" \
   "SSH_ASKPASS_REQUIRE=prefer"
 dbus-update-activation-environment --systemd SSH_AUTH_SOCK SSH_ASKPASS SSH_ASKPASS_REQUIRE 2>/dev/null || true
+
+# Replace the old GCR agent only after the new agent is accepting connections.
+rm -f "$CONFIG_HOME/environment.d/90-gcr-ssh-agent.conf"
+systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
+systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 
 echo "Omarchy SSH agent is enabled. Log out and back in to update every application."
 echo "Add a key with ssh-add; the agent clears its keys when the user service stops."
