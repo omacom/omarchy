@@ -113,8 +113,9 @@ Panel {
   // so the panel gets out of its way first.
   function resume() {
     if (!printService || !printer) return
+    var target = printer
     close()
-    printService.resume(printer)
+    printService.resume(target)
   }
 
   property bool testSent: false
