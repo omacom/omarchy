@@ -87,6 +87,21 @@ A floating workspace works like a traditional desktop: windows overlap, and you 
 
 Chrome and other Chromium-based browsers get the same titlebar, because Omarchy sets them to use the system title bar. A browser you've switched back to its own frame skips the titlebar and uses its own header instead; `Super + Alt + F` maximizes it, and `Super + M` minimizes it.
 
+### Snapping windows
+
+Turn on _Appearance > Windows > Window Snapping_ to have floating windows snap into place, the way they do on Windows and KDE.
+
+- Drag a window to a side edge and it snaps to that half. Near a corner it takes that quarter, and at the top edge it maximizes. An outline shows where it will land before you let go.
+- On an edge shared with another monitor, rest a moment before it snaps, so you can still drag across.
+- Drag a snapped window away and it gets back the size it had before.
+- On a floating workspace, `Super + Arrow` snaps the window instead of moving focus: to that half, then to a quarter (`Super + Left`, then `Super + Up` is the top-left corner). Toward the edge the window is already against it maximizes, and `Super + Left/Right` on a maximized window gives that half again. There is no top or bottom half, so `Super + Up/Down` on a window that isn't on either side still moves focus. On tiling and scrolling workspaces, and with Window Snapping off, `Super + Arrow` moves focus as always.
+- A `Super + Arrow` you have bound to something of your own in `~/.config/hypr/bindings.lua` stays yours. To snap with other keys, bind them there: `o.bind("SUPER + Y", "Snap left", o.snap.key("left"))`, with `left`, `right`, `up` or `down`.
+- On a floating workspace, a new window opens beside the one already there: that one moves to the left half, or stays on the right when it sits well to that side, and the new window takes the other half. A maximized window comes back out first. With two or more windows there and none snapped, nothing is arranged.
+- A new window opens beside snapped ones in the half or quarter they leave free. When they fill the screen, the half you used last shares its space with it.
+- Close a window on a quarter and the window sharing that half grows back into it.
+- A window too large for a half or quarter, like Files on a small screen, goes against that side at the smallest size it takes, reaching past the middle. One too large for the screen stays as it is.
+- Arranging only moves windows into halves and quarters they fit. One too large for its tile stays where it is, and so does the window that would have made room for it.
+
 ### The dock
 
 Every workspace has a dock, with your pinned apps, everything that's running, and an apps button that opens a grid of every app. `Super + Alt + Space` and _Apps_ in the Omarchy menu open that grid too. The dock stays out while a workspace is empty, and once the workspace has a window it hides until the pointer reaches its edge. A fullscreen window hides it altogether.
