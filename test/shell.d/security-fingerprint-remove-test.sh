@@ -107,7 +107,7 @@ run_remove() {
     "TEST_PRINTS_OUTPUT=${prints_output:-}" "TEST_SUDO_CACHED=${sudo_cached:-0}" "TEST_SUDO_V_FAIL=${sudo_v_fail:-0}"
     "TEST_HOOK_FAIL=${hook_fail:-0}" "TEST_RESOLVE_FAIL=${resolve_fail:-0}"
     "TEST_DISABLE_HOOK=${disable_hook-/usr/lib/omarchy/mac/disable-fingerprint}"
-    "XDG_DATA_HOME=$test_tmp/data" "USER=spoofed" "SUDO_USER=spoofed"
+    "HOME=$test_tmp/home" "XDG_DATA_HOME=$test_tmp/data" "USER=spoofed" "SUDO_USER=spoofed"
     "PATH=$test_tmp/bin:/usr/bin:/bin"
   )
   if (( EUID == 0 )); then
@@ -121,14 +121,17 @@ run_remove() {
 }
 
 direct_user=alice sudo_user=alice expected=alice
-mkdir -p "$test_tmp/data/omarchy"
-touch "$test_tmp/data/omarchy/fingerprint-names.sqlite3"
+mkdir -p "$test_tmp/data/omarchy" "$test_tmp/home/.local/state/omarchy/toggles"
+lock_opt_out="$test_tmp/home/.local/state/omarchy/toggles/lock-fingerprint-off"
+touch "$test_tmp/data/omarchy/fingerprint-names.sqlite3" "$lock_opt_out"
 unset SUDO_UID
 mkdir -p "$test_tmp/fprint/alice" "$test_tmp/fprint/bob"
 touch "$test_tmp/fprint/alice/print" "$test_tmp/fprint/bob/print"
 run_remove || fail "direct user removal succeeds" "$(cat "$output")"
 [[ ! -e $test_tmp/fprint/alice && -f $test_tmp/fprint/bob/print ]] ||
   fail "only the invoking user's local files are deleted"
+[[ ! -e $lock_opt_out ]] ||
+  fail "a fresh fingerprint setup can use screen unlock after full removal"
 grep -Fxq 'id -un' "$log" || fail "direct user is resolved through id"
 grep -Fq "sudo rm -rf -- $test_tmp/fprint/alice" "$log" || fail "deletion precedes package drop"
 [[ $(tail -n 1 "$log") == 'package fprintd libfprint libfprint-git' ]] || fail "packages drop after deletion"

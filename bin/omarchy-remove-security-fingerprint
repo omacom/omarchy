@@ -83,14 +83,17 @@ remove_resume_hook
 
 sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"
 
-# A freshly enrolled print can reuse any of these slots. Remove the display
-# names as their owner, including when this command came through sudo.
+# Full removal clears the local names and the screen unlock choice for this account.
 if (( EUID == 0 )); then
-  sudo -H -u "#${SUDO_UID:-0}" -- /bin/sh -c 'exec /usr/bin/rm -f -- "${1:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3"' sh "${XDG_DATA_HOME:-}" ||
-    echo "Could not remove the saved fingerprint names." >&2
+  sudo -H -u "#${SUDO_UID:-0}" -- /bin/sh -c '
+    exec /usr/bin/rm -f -- "${1:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3" \
+      "$HOME/.local/state/omarchy/toggles/lock-fingerprint-off"
+  ' sh "${XDG_DATA_HOME:-}" ||
+    echo "Could not remove the local fingerprint settings." >&2
 else
-  rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3" ||
-    echo "Could not remove the saved fingerprint names." >&2
+  rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3" \
+    "$HOME/.local/state/omarchy/toggles/lock-fingerprint-off" ||
+    echo "Could not remove the local fingerprint settings." >&2
 fi
 
 # A platform that turned its reader on for setup turns it off again. Failing to
