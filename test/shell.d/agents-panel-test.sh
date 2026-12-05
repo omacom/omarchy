@@ -489,6 +489,10 @@ assertEqual(pasteState.addInstallStage, 'verifying', 'verifying stage updates th
 assertEqual(pasteState.addRateBytes, 0, 'verifying clears the download rate')
 assert(pasteState.addInstallFill > 0.75 && pasteState.addInstallFill < 0.82, 'verifying advances past downloading')
 
+pasteState.addProvider = 'opencode'
+handleAddLine('\n@@omarchy done Signed in to OpenCode.')
+assertEqual(pasteState.addStage, '', 'the panel completes sign-in when the parser retains a blank line before the marker')
+
 // On a blank-slate machine, starting a local model download keeps AddView up
 // and must not also render a duplicate ProviderSection underneath it. Already-
 // installed models stay on the index across loading, stopping, failure, and
