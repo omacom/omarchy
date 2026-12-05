@@ -291,6 +291,8 @@ Item {
       if (nextStarted) pausePlayer(current)
     }
 
+    // A skip still landing on the old source must not cover the new one's OSD.
+    pendingTrackOsd = null
     if (showFeedback !== false) Qt.callLater(function() {
       root.showOsd(I18n.t("media.source"), "media-source", next)
     })
