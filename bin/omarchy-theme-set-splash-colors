@@ -18,10 +18,14 @@ fi
 PACKAGED_PATH=/usr/bin/omarchy-theme-set-splash-colors
 
 # The login screen's copy, which the greeter user reads, and the boot splash's
-# on the ESP, which systemd-stub hands the initramfs as a credential. Both
-# paths are fixed here: the caller chooses colors, never a path.
+# on the ESP, which systemd-stub hands the initramfs as a credential. Type 1
+# entries, which on x86 boot without the stub, load the credential from an
+# initrd beside it, there for as long as omarchy-boot-sync has an entry naming
+# it. All of these paths are fixed here: the caller chooses colors, never a
+# path.
 SYSTEM_DIR=/var/lib/omarchy/login
 CREDENTIAL=loader/credentials/omarchy-splash.cred
+INITRD=loader/credentials/omarchy-colors.cpio
 
 usage() {
   echo "Usage: omarchy-theme-set-splash-colors <background> <foreground> <accent> <error>" >&2
@@ -135,10 +139,11 @@ write_esp_credentials() {
     [[ -z ${seen_esps[$esp]:-} ]] || continue
     seen_esps[$esp]=1
     if [[ $(stat -f -c %T "$esp" 2>/dev/null) == "msdos" ]]; then
-      if mkdir -p "$esp/${CREDENTIAL%/*}" && publish "$esp/$CREDENTIAL"; then
-        :
-      else
+      if ! mkdir -p "$esp/${CREDENTIAL%/*}" || ! publish "$esp/$CREDENTIAL"; then
         echo "omarchy-theme-set-splash-colors: cannot write $esp/$CREDENTIAL" >&2
+        status=1
+      elif [[ -e $esp/$INITRD ]] && ! omarchy-boot-splash-initrd "$esp"; then
+        echo "omarchy-theme-set-splash-colors: cannot write $esp/$INITRD" >&2
         status=1
       fi
     elif [[ $backend == "systemd-boot" || -f $limine_conf ]]; then
