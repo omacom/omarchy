@@ -77,7 +77,7 @@ That wipes every user account and everything in `/home`, throws away all the pac
 Three things to know first:
 
 - It works by restoring the baseline [snapshot](48-system-snapshots.md) the installer takes, so it's only available on machines installed from the Omarchy ISO.
-- On an unencrypted drive, factory reset deletes your files. If the data was sensitive, use the drive manufacturer's secure erase procedure before reinstalling and handing the machine over.
+- Factory reset is not a secure erase. On an unencrypted drive it deletes your files, and on an encrypted one it changes the password without re-encrypting what was there. If the data was sensitive, use the drive manufacturer's secure erase procedure before reinstalling and handing the machine over.
 - If you turned on Secure Boot, [turn it off](#turn-off-secure-boot) before the reset. A machine that was moved to systemd-boot for Secure Boot goes back to its original bootloader, so its next owner sets Secure Boot up from the start.
 
 ## Signing Keys
