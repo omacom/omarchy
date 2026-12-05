@@ -13,4 +13,8 @@ const before = media.trackSignature(track)
 assert(media.trackChanged(before, { ...track, trackTitle: 'Next song' }), 'media detects the next track arriving')
 assert(!media.trackChanged(before, { trackArtUrl: '' }), 'media waits through blank metadata mid-skip')
 assert(!media.trackChanged(before, { ...track }), 'media does not treat an unchanged track as arrived')
+
+// Chrome has one player for all its tabs: while Spotify stops mid-skip it reports a paused YouTube tab.
+const otherTab = { trackTitle: 'Some video', trackArtist: 'Channel', isPlaying: false }
+assert(!media.trackChanged(before, otherTab, true), 'media waits through another tab\'s paused media mid-skip')
 JS
