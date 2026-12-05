@@ -97,6 +97,7 @@ run_batched cp -t "$scratch/set" -- "${selected[@]}" || exit 1
 # it with the same theme colors as the rest of the set. A named app template
 # still takes precedence, and the Original set has no generic template.
 if [[ -n $webapp_template ]]; then
+  webapp_has_large_icon=false
   for desktop in "$WEB_APP_DIR"/*.desktop; do
     [[ -f $desktop ]] || continue
     grep -qE '^Exec=.*(omarchy-launch-webapp|omarchy-webapp-handler)' "$desktop" || continue
@@ -109,10 +110,38 @@ if [[ -n $webapp_template ]]; then
       mime_type=$(file --brief --mime-type "$source_icon" 2>/dev/null || true)
       [[ $mime_type == image/* ]] || continue
       byte_count=$(stat -c '%s' "$source_icon" 2>/dev/null) || continue
-      (( byte_count <= 1048576 )) || continue
-      icon_data=$(base64 -w0 "$source_icon") || continue
-      sed "s|data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=|data:$mime_type;base64,$icon_data|g" \
-        "$webapp_template" >"$scratch/set/$icon_name.svg.tpl"
+      if (( byte_count > 1048576 )); then
+        [[ $icon_name != "webapp" ]] || webapp_has_large_icon=true
+        continue
+      fi
+
+      icon_data_file="$scratch/webapp-icon.data"
+      rendered_template="$scratch/set/$icon_name.svg.tpl"
+      temporary_template="$rendered_template.tmp"
+      base64 -w0 "$source_icon" >"$icon_data_file" || continue
+      if awk -v data_file="$icon_data_file" -v mime_type="$mime_type" '
+        BEGIN {
+          marker = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
+          while ((getline chunk < data_file) > 0) image_data = image_data chunk
+          close(data_file)
+          replacement = "data:" mime_type ";base64," image_data
+        }
+        {
+          line = $0
+          while ((offset = index(line, marker)) > 0) {
+            line = substr(line, 1, offset - 1) replacement substr(line, offset + length(marker))
+            replaced = 1
+          }
+          print line
+        }
+        END { if (!replaced) exit 1 }
+      ' "$webapp_template" >"$temporary_template" &&
+        mv "$temporary_template" "$rendered_template"; then
+        :
+      else
+        rm -f "$temporary_template"
+        continue
+      fi
       break
     done
   done
@@ -120,7 +149,7 @@ if [[ -n $webapp_template ]]; then
   # Keep the generic template renderable even when no installed web app uses
   # a site icon with a distinct name. This also lets a literal Icon=webapp
   # entry use its bundled source image above without being shadowed here.
-  if [[ ! -e $scratch/set/webapp.svg && ! -e $scratch/set/webapp.svg.tpl ]]; then
+  if [[ $webapp_has_large_icon == false && ! -e $scratch/set/webapp.svg && ! -e $scratch/set/webapp.svg.tpl ]]; then
     cp "$webapp_template" "$scratch/set/webapp.svg.tpl"
   fi
 fi
