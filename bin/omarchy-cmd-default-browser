@@ -16,7 +16,7 @@ IFS=: read -ra desktops <<<"${XDG_CURRENT_DESKTOP:-}"
 # one found, still resolves: an entry of Omarchy's own can outlive the browser
 # it launched.
 installed() {
-  local data_dir line command
+  local data_dir line command exec_val
 
   for data_dir in "${data_dirs[@]}"; do
     [[ -r $data_dir/applications/$1 ]] || continue
@@ -24,12 +24,20 @@ installed() {
     while IFS= read -r line || [[ -n $line ]]; do
       line=${line%$'\r'}
       if [[ $line == Exec=* ]]; then
-        command=${line#Exec=}
-        command=${command%% *}
+        exec_val=${line#Exec=}
+        if [[ $exec_val == \"*\"* ]]; then
+          command=${exec_val#\"}
+          command=${command%%\"*}
+        elif [[ $exec_val == \'*\'* ]]; then
+          command=${exec_val#\'}
+          command=${command%%\'*}
+        else
+          command=${exec_val%% *}
+        fi
         break
       fi
     done <"$data_dir/applications/$1"
-    [[ -n $command ]] && command -v "$command" >/dev/null
+    [[ -n $command ]] && omarchy-cmd-present "$command"
     return
   done
 

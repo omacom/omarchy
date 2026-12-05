@@ -355,6 +355,12 @@ Item {
   // re-runs every time its submenu is entered, so a font installed since the
   // shell started shows up without restarting it.
   readonly property var providers: ({
+    "browsers": {
+      script: "current=$(omarchy-cmd-default-browser 2>/dev/null); omarchy-default-browser list 2>/dev/null | while IFS=$'\\t' read -r name id; do [[ -z $id ]] && continue; printf '%s\\t%s\\t%s\\n' \"$name\" \"$id\" \"$current\"; done",
+      icon: "\udb81\uddbf",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-default-browser " + Util.shellQuote(value) }
+    },
     "fonts": {
       script: "current=$(omarchy-font-current 2>/dev/null); omarchy-font-list 2>/dev/null | while read -r f; do [[ -z $f ]] && continue; printf '%s\\t%s\\t%s\\n' \"$f\" \"$f\" \"$current\"; done",
       icon: "",
