@@ -583,5 +583,54 @@
   "windowsVm.proceed": "Proceed with this configuration?",
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
-  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)"
+  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
+  "year.titleFor": "%1's year in",
+  "year.activeDays": {
+    "one": "day at the keyboard",
+    "other": "days at the keyboard"
+  },
+  "year.since": "on Omarchy since %1",
+  "year.busiestMonth": "Busiest month: %1",
+  "year.mostly": "mostly %1",
+  "year.updates": {
+    "one": "system update",
+    "other": "system updates"
+  },
+  "year.upgraded": {
+    "one": "package upgraded",
+    "other": "packages upgraded"
+  },
+  "year.installed": {
+    "one": "new package",
+    "other": "new packages"
+  },
+  "year.screenshots": {
+    "one": "screenshot",
+    "other": "screenshots"
+  },
+  "year.recordings": {
+    "one": "recording",
+    "other": "recordings"
+  },
+  "year.agentDays": {
+    "one": "day with agents",
+    "other": "days with agents"
+  },
+  "year.theme": "Drawn in",
+  "year.ready": "Your %1 in Omarchy",
+  "year.readyBody": "Copied to the clipboard, ready to share",
+  "year.open": "Open",
+  "year.streak": "longest streak in days",
+  "year.longestStreak": {
+    "one": "longest streak: %1 day",
+    "other": "longest streak: %1 days"
+  },
+  "year.busiest": "busiest month",
+  "year.less": "less",
+  "year.more": "more",
+  "year.shareHint": "share it as a picture",
+  "year.closeHint": "close",
+  "year.drawing": "Drawing the card…",
+  "year.saved": "Saved to %1, copied to the clipboard and opened",
+  "year.failed": "Couldn't draw the card"
 }
