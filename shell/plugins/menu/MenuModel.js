@@ -367,12 +367,20 @@ function snapshotTitleParts(title) {
   return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
 }
 
-function nameSearchText(entry) {
+function rawNameSearchText(entry) {
   if (!entry) return ""
   var aliases = []
   var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
   for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
+  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ")
+}
+
+function nameSearchText(entry) {
+  return rawNameSearchText(entry).toLowerCase()
+}
+
+function queryTerms(query) {
+  return String(query || "").toLowerCase().trim().split(/\s+/)
 }
 
 function termInSearchWords(term, text) {
@@ -393,11 +401,137 @@ function termPrefixesWord(term, text) {
 }
 
 function descriptionTextMatches(query, text) {
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var terms = queryTerms(query)
   for (var i = 0; i < terms.length; i++) {
     if (terms[i] && !termInSearchWords(terms[i], text)) return false
   }
   return true
+}
+
+// Fast zero-allocation subsequence check used by `matchesQuery` and as a
+// pre-check in `fuzzyTextScore` before allocating DP buffers.
+function fuzzyMatches(term, text) {
+  var needle = String(term || "").toLowerCase()
+  if (!needle) return true
+  var haystack = String(text || "").toLowerCase()
+  var nLen = needle.length
+  if (nLen > haystack.length) return false
+  var pos = -1
+  for (var i = 0; i < nLen; i++) {
+    pos = haystack.indexOf(needle.charAt(i), pos + 1)
+    if (pos < 0) return false
+  }
+  return true
+}
+
+// Return a lower-is-better score when every character in `term` appears in
+// order in `text`, or -1 when no subsequence exists. Finds the optimal
+// alignment via O(|term| * |text|) dynamic programming, rewarding consecutive
+// runs, word-start boundaries (start, delimiters, and camelCase transitions),
+// and tighter/earlier spans.
+function fuzzyTextScore(term, text) {
+  var needle = String(term || "").toLowerCase()
+  if (!needle) return 0
+  var raw = String(text || "")
+  var haystack = raw.toLowerCase()
+  var nLen = needle.length
+  var hLen = haystack.length
+  if (nLen > hLen || !fuzzyMatches(needle, haystack)) return -1
+
+  var wordStart = new Array(hLen)
+  for (var w = 0; w < hLen; w++) {
+    var rc = raw.charAt(w)
+    if (/[\s._:/\\-]/.test(rc)) {
+      wordStart[w] = false
+    } else if (w === 0) {
+      wordStart[w] = true
+    } else {
+      var prev = haystack.charAt(w - 1)
+      wordStart[w] = /[\s._:/\\-]/.test(prev) || (/[a-z0-9]/.test(raw.charAt(w - 1)) && /[A-Z]/.test(rc))
+    }
+  }
+
+  // Reusable double buffers track the minimum alignment score ending at each
+  // haystack index without per-character allocations.
+  var dp = new Array(hLen)
+  var nextDp = new Array(hLen)
+  var ch0 = needle.charAt(0)
+  for (var j = 0; j < hLen; j++) {
+    if (haystack.charAt(j) === ch0) {
+      dp[j] = (j === 0 ? -6 : (wordStart[j] ? -5 : 0)) + 0.5 * j
+    } else {
+      dp[j] = Infinity
+    }
+  }
+
+  for (var i = 1; i < nLen; i++) {
+    var ch = needle.charAt(i)
+    var runningGapMin = Infinity
+    var runningWordMin = Infinity
+
+    for (var k = 0; k < hLen; k++) {
+      if (k > 1 && dp[k - 2] !== Infinity) {
+        var p = k - 2
+        var gapVal = dp[p] - 2 * p
+        if (gapVal < runningGapMin) runningGapMin = gapVal
+        var wordVal = dp[p] - 0.5 * p
+        if (wordVal < runningWordMin) runningWordMin = wordVal
+      }
+
+      if (haystack.charAt(k) === ch) {
+        var best = Infinity
+        if (k > 0 && dp[k - 1] !== Infinity) {
+          best = dp[k - 1] - 5
+        }
+        if (wordStart[k] && runningWordMin !== Infinity) {
+          var wordJump = runningWordMin + 0.5 * k + 0.5 - 5
+          if (wordJump < best) best = wordJump
+        }
+        if (runningGapMin !== Infinity) {
+          var gapJump = runningGapMin + 2 * k - 2
+          if (gapJump < best) best = gapJump
+        }
+        nextDp[k] = best
+      } else {
+        nextDp[k] = Infinity
+      }
+    }
+    var tmp = dp
+    dp = nextDp
+    nextDp = tmp
+  }
+
+  var minScore = Infinity
+  for (var m = 0; m < hLen; m++) {
+    if (dp[m] !== Infinity) {
+      // Baseline 1 + 6 * nLen guarantees every valid alignment stays strictly
+      // positive (>= nLen >= 1) without clamping away ranking distinctions.
+      var candidate = 1 + 6 * nLen + dp[m] + 0.25 * Math.max(0, m - nLen + 1) + 0.05 * hLen
+      if (candidate < minScore) minScore = candidate
+    }
+  }
+
+  if (minScore === Infinity) return -1
+  return Math.max(1, minScore)
+}
+
+function fuzzyQueryScore(query, text) {
+  var terms = queryTerms(query)
+  var score = 0
+  for (var i = 0; i < terms.length; i++) {
+    if (!terms[i]) continue
+    var termScore = fuzzyTextScore(terms[i], text)
+    if (termScore < 0) return -1
+    score += termScore
+  }
+  return score
+}
+
+// Monotonically compress any non-negative fuzzy score into [0, span) so fuzzy
+// tiers never collide with neighboring tiers even after app/important boosts.
+function fuzzyOffset(raw, span) {
+  var width = span || 9
+  return raw / (1 + raw / width)
 }
 
 function matchesQuery(entry, query, visible) {
@@ -406,12 +540,12 @@ function matchesQuery(entry, query, visible) {
 
   var nameText = nameSearchText(entry)
   var descriptionText = String(entry.description || "").toLowerCase()
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var terms = queryTerms(query)
 
   for (var i = 0; i < terms.length; i++) {
     if (!terms[i]) continue
-    if (nameText.indexOf(terms[i]) >= 0) continue
-    if (termInSearchWords(terms[i], descriptionText)) continue
+    if (fuzzyMatches(terms[i], nameText)) continue
+    if (fuzzyMatches(terms[i], descriptionText)) continue
     return false
   }
 
@@ -420,10 +554,13 @@ function matchesQuery(entry, query, visible) {
 
 function searchScore(items, entry, query) {
   var needle = String(query || "").toLowerCase().trim()
-  var label = entry.label.toLowerCase()
-  var nameText = nameSearchText(entry)
-  var descriptionText = String(entry.description || "").toLowerCase()
-  var score = 80
+  var rawLabel = String(entry.label || "")
+  var label = rawLabel.toLowerCase()
+  var rawNameText = rawNameSearchText(entry)
+  var nameText = rawNameText.toLowerCase()
+  var rawDescriptionText = String(entry.description || "")
+  var descriptionText = rawDescriptionText.toLowerCase()
+  var score = 150
 
   if (label === needle) score = entry.parent === "root" ? 2 : 0
   // An installed app whose name contains the query as a whole word ("zen"
@@ -437,6 +574,45 @@ function searchScore(items, entry, query) {
   else if (label.indexOf(needle) >= 0) score = 30
   else if (nameText.indexOf(needle) >= 0) score = 40
   else if (descriptionTextMatches(needle, descriptionText)) score = 60
+  else {
+    // Fuzzy tiers sit strictly behind every exact tier (0-60) with 20-point
+    // spacing and a 9-point compressed band, so even with app (-5) and
+    // important (-1) boosts no tier can ever invert another:
+    //   70..79: pure label fuzzy match
+    //   90..99: pure name/alias/id fuzzy match
+    //  110..119: mixed name + description multi-term fuzzy match
+    //  130..139: pure description fuzzy match
+    //  150: unmatched fallback
+    var labelFuzzy = fuzzyQueryScore(needle, rawLabel)
+    if (labelFuzzy >= 0) {
+      score = 70 + fuzzyOffset(labelFuzzy, 9)
+    } else {
+      var nameFuzzy = fuzzyQueryScore(needle, rawNameText)
+      if (nameFuzzy >= 0) {
+        score = 90 + fuzzyOffset(nameFuzzy, 9)
+      } else {
+        var terms = queryTerms(needle)
+        var mixedScore = 0
+        var mixedMatches = terms.length > 0
+        var hasName = false
+        var hasDesc = false
+        for (var t = 0; t < terms.length; t++) {
+          if (!terms[t]) continue
+          var sName = fuzzyTextScore(terms[t], rawNameText)
+          var sDesc = fuzzyTextScore(terms[t], rawDescriptionText)
+          if (sName >= 0) { mixedScore += sName; hasName = true }
+          else if (sDesc >= 0) { mixedScore += sDesc + 10; hasDesc = true }
+          else { mixedMatches = false; break }
+        }
+        if (mixedMatches && hasName && hasDesc) {
+          score = 110 + fuzzyOffset(mixedScore, 9)
+        } else {
+          var descFuzzy = fuzzyQueryScore(needle, rawDescriptionText)
+          if (descFuzzy >= 0) score = 130 + fuzzyOffset(descFuzzy, 9)
+        }
+      }
+    }
+  }
 
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
@@ -449,6 +625,46 @@ function searchScore(items, entry, query) {
   // Appearance > Branding > About); at equal depth a submenu beats an action.
   var opensMenu = entry.kind === "menu" || entry.kind === "link"
   return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order
+}
+
+// Match and rank dmenu options with exact tiers ahead of fuzzy tiers.
+// Returns 0 when query is empty (preserving original order), -1 on no match.
+function dmenuMatchScore(label, detail, query) {
+  var needle = String(query || "").toLowerCase().trim()
+  if (!needle) return 0
+
+  var rawLabel = String(label || "")
+  var lowerLabel = rawLabel.toLowerCase()
+  var rawDetail = String(detail || "")
+  var lowerDetail = rawDetail.toLowerCase()
+
+  if (lowerLabel === needle) return 0
+  if (lowerLabel.indexOf(needle) === 0) return 10
+  if (lowerLabel.indexOf(needle) >= 0) return 20
+  if (lowerDetail.indexOf(needle) >= 0) return 30
+
+  var labelFuzzy = fuzzyQueryScore(needle, rawLabel)
+  if (labelFuzzy >= 0) return 40 + fuzzyOffset(labelFuzzy, 9)
+
+  var terms = queryTerms(needle)
+  var mixedScore = 0
+  var mixedMatches = terms.length > 0
+  var hasLabel = false
+  var hasDetail = false
+  for (var i = 0; i < terms.length; i++) {
+    if (!terms[i]) continue
+    var sLabel = fuzzyTextScore(terms[i], rawLabel)
+    var sDetail = fuzzyTextScore(terms[i], rawDetail)
+    if (sLabel >= 0) { mixedScore += sLabel; hasLabel = true }
+    else if (sDetail >= 0) { mixedScore += sDetail + 10; hasDetail = true }
+    else { mixedMatches = false; break }
+  }
+  if (mixedMatches && hasLabel && hasDetail) return 55 + fuzzyOffset(mixedScore, 9)
+
+  var detailFuzzy = fuzzyQueryScore(needle, rawDetail)
+  if (detailFuzzy >= 0) return 70 + fuzzyOffset(detailFuzzy, 9)
+
+  return -1
 }
 
 function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section) {
@@ -808,6 +1024,10 @@ if (typeof module !== "undefined") {
     nameSearchText: nameSearchText,
     termInSearchWords: termInSearchWords,
     descriptionTextMatches: descriptionTextMatches,
+    fuzzyMatches: fuzzyMatches,
+    fuzzyTextScore: fuzzyTextScore,
+    fuzzyQueryScore: fuzzyQueryScore,
+    dmenuMatchScore: dmenuMatchScore,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
     dmenuValue: dmenuValue,
