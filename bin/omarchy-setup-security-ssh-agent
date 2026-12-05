@@ -9,6 +9,7 @@ ENV_FILE="$CONFIG_HOME/environment.d/90-omarchy-ssh-agent.conf"
 RUNTIME_DIR="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}"
 SSH_AUTH_SOCK="$RUNTIME_DIR/omarchy/ssh-agent"
 SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
+SSH_ASKPASS_REQUIRE=prefer
 
 if ! command -v "$SSH_ASKPASS" >/dev/null 2>&1; then
   echo "Omarchy SSH askpass is not installed." >&2
@@ -31,6 +32,7 @@ fi
 
 printf 'SSH_AUTH_SOCK=%s\nSSH_ASKPASS=%s\nSSH_ASKPASS_REQUIRE=prefer\n' \
   "$SSH_AUTH_SOCK" "$SSH_ASKPASS" >"$ENV_FILE"
+export SSH_AUTH_SOCK SSH_ASKPASS SSH_ASKPASS_REQUIRE
 systemctl --user set-environment \
   "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" \
   "SSH_ASKPASS=$SSH_ASKPASS" \
