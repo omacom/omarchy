@@ -66,7 +66,7 @@ verify_services() {
   local unit
 
   for unit in \
-    avahi-daemon.service docker.socket \
+    avahi-daemon.socket docker.socket \
     NetworkManager.service power-profiles-daemon.service greetd.service \
     systemd-resolved.service ufw.service; do
     systemctl is-enabled --quiet "$unit" || fail "core system services are enabled" "$unit is not enabled"
