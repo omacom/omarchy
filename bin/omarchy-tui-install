@@ -6,18 +6,9 @@
 set -e
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DESKTOP_DIR="$HOME/.local/share/applications"
 
-safe_icon_name() {
-  local name
-  name=$(printf '%s\n' "$1" \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-  if [[ -n $name ]]; then
-    printf '%s\n' "$name"
-  else
-    printf 'tui-%s\n' "$(printf '%s' "$1" | sha256sum | cut -c1-12)"
-  fi
-}
+source "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/omarchy-user-icon-functions"
 
 require_plain_name() {
   if [[ $1 == */* || $1 == "." || $1 == ".." ]]; then
@@ -36,30 +27,6 @@ desktop_string_escape() {
   [[ $value == " "* ]] && value="\\s${value# }"
 
   printf '%s' "$value"
-}
-
-icon_name_from_ref() {
-  local ref="$1"
-  local name
-  name=$(basename -- "$ref")
-
-  if [[ $name == *.* ]]; then
-    safe_icon_name "${name%.*}"
-  else
-    printf '%s\n' "$name"
-  fi
-}
-
-install_user_icon() {
-  local source="$1"
-  local name="$2"
-  local ext="${source##*.}"
-
-  [[ $ext == "$source" ]] && ext="png"
-  mkdir -p "$ICON_DIR"
-  cp -- "$source" "$ICON_DIR/$name.$ext"
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
-  printf '%s\n' "$name"
 }
 
 download_icon() {
@@ -97,22 +64,26 @@ fi
 
 require_plain_name "$APP_NAME"
 
-DESKTOP_FILE="$HOME/.local/share/applications/$APP_NAME.desktop"
-mkdir -p "$(dirname "$DESKTOP_FILE")"
+DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
+mkdir -p "$DESKTOP_DIR"
+
+USER_ICON_FILE=""
 
 if [[ $ICON_REF =~ ^https?:// ]]; then
-  ICON_VALUE=$(safe_icon_name "$APP_NAME")
+  ICON_VALUE=$(safe_icon_name "$APP_NAME" tui)
   mkdir -p "$ICON_DIR"
   if ! download_icon "$ICON_REF" "$ICON_DIR/$ICON_VALUE.png"; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  USER_ICON_FILE="$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
-  ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
+  ICON_VALUE=$(safe_icon_name "$APP_NAME" tui)
+  USER_ICON_FILE=$(install_user_icon "$ICON_REF" "$ICON_VALUE")
 else
   # Bundled Omarchy icons are package-owned under /usr/share/icons/hicolor.
-  ICON_VALUE=$(icon_name_from_ref "$ICON_REF")
+  ICON_VALUE=$(icon_name_from_ref "$ICON_REF" tui)
 fi
 
 if [[ $WINDOW_STYLE == "float" ]]; then
@@ -138,6 +109,7 @@ StartupNotify=true
 EOF
 
 chmod +x "$DESKTOP_FILE"
+remove_replaced_user_icons "$(safe_icon_name "$APP_NAME" tui)" "$USER_ICON_FILE" "$ICON_VALUE" "$DESKTOP_FILE" "$DESKTOP_DIR"
 
 if (( $# != 4 )); then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"
