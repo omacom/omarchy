@@ -159,6 +159,16 @@ _POLITE_PREFIX_RE = re.compile(
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
 
 
+_IN_BROWSER_SUFFIX_RE = re.compile(
+  r"\s+in\s+(?:the\s+|a\s+|my\s+)?(?:(?:web\s+)?browser|(?:new\s+)?(?:tab|window))$",
+  re.IGNORECASE,
+)
+_PRIVATE_SUFFIX_RE = re.compile(
+  r"\s+in\s+(?:a\s+)?(?:private|incognito)(?:\s+(?:tab|window|browser))?$",
+  re.IGNORECASE,
+)
+
+
 def _norm_key(text: str) -> str:
   return re.sub(r"[^a-z0-9]+", "", text.lower())
 
@@ -362,10 +372,19 @@ def try_local_reflex(
       launch(["omarchy-launch-files"])
       return "Opening files."
 
-    dm = _DOMAIN_RE.fullmatch(target)
+    private = False
+    url_target = target
+    if _PRIVATE_SUFFIX_RE.search(url_target):
+      private = True
+      url_target = _PRIVATE_SUFFIX_RE.sub("", url_target).strip()
+    elif _IN_BROWSER_SUFFIX_RE.search(url_target):
+      url_target = _IN_BROWSER_SUFFIX_RE.sub("", url_target).strip()
+
+    dm = _DOMAIN_RE.fullmatch(url_target)
     if dm:
-      url = target if target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
-      launch(["omarchy-launch-browser", url])
+      url = url_target if url_target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
+      cmd = ["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url]
+      launch(cmd)
       return f"Opening {dm.group(1)}."
 
     # Only attempt app lookup on short app names (1-3 words) so prose sentences fall through to LLM.
@@ -554,7 +573,9 @@ class LocalModelBrain:
         return
 
       ordered_calls = [tool_calls[i] for i in sorted(tool_calls)]
-      messages.append({"role": "assistant", "content": "".join(round_content) or None, "tool_calls": ordered_calls})
+      spoken_round_text = "".join(round_content).strip()
+      messages.append({"role": "assistant", "content": spoken_round_text or None, "tool_calls": ordered_calls})
+      all_silent_ok = True
       for call in ordered_calls:
         if cancel_check and cancel_check():
           return
@@ -568,7 +589,14 @@ class LocalModelBrain:
           result = self.tool_runner(str(parsed_args.get("command") or ""))
         else:
           result = f"error: unsupported tool {fn_name}"
+        if result.strip() != "exit=0":
+          all_silent_ok = False
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+
+      # If the model already told the user what it was doing in this round and every
+      # command succeeded cleanly with no output to read aloud, stop so it doesn't repeat itself.
+      if spoken_round_text and all_silent_ok:
+        return
 
 
 class DefaultAgentBrain:

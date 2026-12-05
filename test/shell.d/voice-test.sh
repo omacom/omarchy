@@ -106,6 +106,10 @@ assert try_local_reflex("Hey Omarchy, please open the browser!", runner=fake_run
 assert spawned[-1] == ["omarchy-launch-browser"]
 assert try_local_reflex("open github.com", runner=fake_run, spawn=spawned.append) == "Opening github.com."
 assert spawned[-1] == ["omarchy-launch-browser", "https://github.com"]
+assert try_local_reflex("open nytimes.com in a browser", runner=fake_run, spawn=spawned.append) == "Opening nytimes.com."
+assert spawned[-1] == ["omarchy-launch-browser", "https://nytimes.com"]
+assert try_local_reflex("open nytimes.com in a private tab", runner=fake_run, spawn=spawned.append) == "Opening nytimes.com."
+assert spawned[-1] == ["omarchy-launch-browser", "--private", "https://nytimes.com"]
 assert try_local_reflex("set brightness to 75 percent", runner=fake_run, spawn=spawned.append) == "Brightness set to 75 percent."
 assert calls[-1] == ["omarchy-brightness-display", "75%"]
 
@@ -169,6 +173,37 @@ try:
   reply = "".join(brain.stream_reply("Open the browser", []))
   assert tool_ran == ["omarchy-launch-browser"], f"unexpected tool calls: {tool_ran!r}"
   assert reply == "Opened the browser.", f"unexpected reply: {reply!r}"
+
+  # If round 0 already spoke before a silent exit=0 tool call, do not repeat confirmation in round 1.
+  narrated_calls = []
+  class NarratingLLMHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args): pass
+    def do_POST(self):
+      n = int(self.headers.get("Content-Length") or 0)
+      req = json.loads(self.rfile.read(n).decode("utf-8"))
+      has_tool = any(m.get("role") == "tool" for m in req.get("messages", []))
+      self.send_response(200)
+      self.send_header("Content-Type", "text/event-stream")
+      self.end_headers()
+      chunks = (
+        [{"choices": [{"delta": {"content": "Opening it now."}}]},
+         {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "run_shell", "arguments": "{\"command\":\"omarchy-launch-browser\"}"}}]}}]}]
+        if not has_tool else
+        [{"choices": [{"delta": {"content": "I opened it again."}}]}]
+      )
+      for ch in chunks:
+        self.wfile.write(f"data: {json.dumps(ch)}\n\n".encode("utf-8"))
+      self.wfile.write(b"data: [DONE]\n\n")
+  nsrv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), NarratingLLMHandler)
+  threading.Thread(target=nsrv.serve_forever, daemon=True).start()
+  try:
+    nb = LocalModelBrain(f"http://127.0.0.1:{nsrv.server_address[1]}/v1", "test-local", "", tool_runner=lambda c: (narrated_calls.append(c) or "exit=0"))
+    nreply = "".join(nb.stream_reply("Open the browser", []))
+    assert narrated_calls == ["omarchy-launch-browser"]
+    assert nreply == "Opening it now.", f"repeated confirmation after narrated tool call: {nreply!r}"
+  finally:
+    nsrv.shutdown()
+    nsrv.server_close()
 finally:
   llm_srv.shutdown()
   llm_srv.server_close()
