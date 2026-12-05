@@ -608,6 +608,8 @@ const calls = []
 const deferred = []
 const updateState = {
   pendingUpdateKind: '',
+  updateWatchdog: { stop() { calls.push('watchdog.stop') } },
+  updateKill: { stop() { calls.push('kill.stop') } },
   rescanAgents() { calls.push('rescan') },
   reloadRecords() { calls.push('reload') },
   scheduleLimitsRetry() { calls.push('retry') },
@@ -617,17 +619,81 @@ const updateState = {
 }
 const finishUpdate = new Function('with (this) { ' + finishUpdateSrc + '\nreturn finishUpdate }').call(updateState)
 finishUpdate()
-assertDeepEqual(calls, ['rescan', 'reload'], 'finishUpdate rescans and reloads records before deferred hooks')
+assertDeepEqual(calls, ['watchdog.stop', 'kill.stop', 'rescan', 'reload'], 'finishUpdate rescans and reloads records before deferred hooks')
 assertEqual(deferred.length, 1, 'finishUpdate defers retry and sync scheduling until reloads land')
 deferred.shift()()
-assertDeepEqual(calls, ['rescan', 'reload', 'retry', 'sync'], 'updatedAt-only update still schedules sync and re-arms limits retry')
+assertDeepEqual(calls, ['watchdog.stop', 'kill.stop', 'rescan', 'reload', 'retry', 'sync'], 'updatedAt-only update still schedules sync and re-arms limits retry')
 
 calls.length = 0
 updateState.pendingUpdateKind = 'force'
 finishUpdate()
 deferred.shift()()
-assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
+assertDeepEqual(calls, ['watchdog.stop', 'kill.stop', 'rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
+
+// A usage update that outlives its own deadline is stopped with SIGTERM, then
+// SIGKILL if it is still running when the kill timer fires.
+const mainFnSrc = name => mainSourceForUpdate.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
+const watchdogState = running => {
+  const events = []
+  const timer = name => ({
+    restart() { events.push(name + '.restart') },
+    stop() { events.push(name + '.stop') }
+  })
+  const state = {
+    events,
+    pendingUpdateKind: '',
+    updateStuckAfterSec: 480,
+    updateProcess: { running, command: [], signal(n) { events.push('signal:' + n) } },
+    updateWatchdog: timer('watchdog'),
+    updateKill: timer('kill'),
+    console: { warn(...args) { events.push('warn:' + args.join(' ')) } },
+    updateCommand(kind) { return ['omarchy-agent-usage-update', kind] }
+  }
+  state.root = state
+  const fns = new Function(
+    'with (this) { ' +
+    ['runUpdate', 'stopStuckUpdate', 'killStuckUpdate'].map(mainFnSrc).join('\n') +
+    '\nreturn { runUpdate, stopStuckUpdate, killStuckUpdate } }'
+  ).call(state)
+  return Object.assign(state, fns)
+}
+
+let ws = watchdogState(false)
+ws.runUpdate('normal')
+assertDeepEqual(
+  { running: ws.updateProcess.running, events: ws.events },
+  { running: true, events: ['watchdog.restart'] },
+  'runUpdate arms the watchdog when it starts an update'
+)
+
+ws = watchdogState(true)
+ws.runUpdate('force')
+assertDeepEqual(
+  { pendingUpdateKind: ws.pendingUpdateKind, events: ws.events },
+  { pendingUpdateKind: 'force', events: [] },
+  'runUpdate leaves the watchdog alone while an update runs'
+)
+
+ws = watchdogState(true)
+ws.stopStuckUpdate()
+assertDeepEqual(
+  ws.events,
+  ['warn:agents usage update still running after 480s, stopping it', 'signal:15', 'kill.restart'],
+  'stopStuckUpdate warns, sends SIGTERM and arms the kill timer'
+)
+
+ws = watchdogState(false)
+ws.stopStuckUpdate()
+assertDeepEqual(ws.events, [], 'stopStuckUpdate does nothing once the update has exited')
+
+ws = watchdogState(true)
+ws.killStuckUpdate()
+assertDeepEqual(ws.events, ['signal:9'], 'killStuckUpdate sends SIGKILL to an update that outlived SIGTERM')
+
+ws = watchdogState(false)
+ws.killStuckUpdate()
+assertDeepEqual(ws.events, [], 'killStuckUpdate does nothing once the update has exited')
 
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.
