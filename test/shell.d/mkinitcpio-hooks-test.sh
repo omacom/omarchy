@@ -19,10 +19,9 @@ fake_platform "$test_tmp/platforms/contradiction" aarch64-apple
 printf '%s\0' apple,j416c qcom,x1e80100 >"$test_tmp/platforms/contradiction/proc/device-tree/compatible"
 
 etc="$test_tmp/etc"
-devices="$test_tmp/devices"
 
-omarchy_hooks="base udev omarchy-splash keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
-omarchy_hooks_without_kms=${omarchy_hooks/ kms / }
+omarchy_hooks="base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
+omarchy_hooks_nvidia=${omarchy_hooks/ kms / omarchy-kms }
 apple_hooks="base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
 nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
 
@@ -57,10 +56,10 @@ for fixture in "$test_tmp"/platforms/*; do
 done
 
 # mkinitcpio's stock mkinitcpio.conf, which the baseline replaces, plus every
-# drop-in Omarchy ships, on a machine with no PCI devices.
+# drop-in Omarchy ships.
 new_etc() {
-  rm -rf "$etc" "$devices"
-  mkdir -p "$etc/mkinitcpio.conf.d" "$devices"
+  rm -rf "$etc"
+  mkdir -p "$etc/mkinitcpio.conf.d"
   cat >"$etc/mkinitcpio.conf" <<'CONF'
 MODULES=()
 BINARIES=()
@@ -73,18 +72,6 @@ CONF
 # $1 names the drop-in; stdin is its content.
 drop_in() {
   cat >"$etc/mkinitcpio.conf.d/$1"
-}
-
-# Each argument is a PCI device as "vendor:class", in sysfs's own format.
-pci_devices() {
-  local index=0 spec slot
-  for spec in "$@"; do
-    slot=$(printf '0000:%02x:00.0' "$index")
-    mkdir -p "$devices/$slot"
-    printf '%s\n' "${spec%%:*}" >"$devices/$slot/vendor"
-    printf '%s\n' "${spec##*:}" >"$devices/$slot/class"
-    index=$((index + 1))
-  done
 }
 
 # mkinitcpio appends the drop-ins to mkinitcpio.conf in its own order and
@@ -109,7 +96,7 @@ compose() {
 
   local path="$fixture/bin:$ROOT/bin:$test_tmp/tools"
   [[ $1 != "no-detector" ]] || path="$fixture/bin:$test_tmp/tools"
-  KERNELVERSION=6.99.0-test OMARCHY_PROC_ROOT="$fixture/proc" OMARCHY_PCI_DEVICES_PATH="$devices" PATH="$path" "$BASH" -c '
+  KERNELVERSION=6.99.0-test OMARCHY_PROC_ROOT="$fixture/proc" PATH="$path" "$BASH" -c '
     . "$1" || exit 1
     printf "HOOKS=%s\nMODULES=%s\nFILES=%s\n" "${HOOKS[*]}" "${MODULES[*]}" "${FILES[*]}"
   ' -- "$config"
@@ -197,15 +184,14 @@ CONF
 assert_hooks "a platform fragment's hooks survive on Apple Silicon" aarch64-apple \
   "base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block platform-firmware filesystems fsck platform-late"
 assert_hooks "a platform fragment's hooks survive on plain aarch64" aarch64 \
-  "base udev omarchy-splash keyboard autodetect microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 assert_hooks "a platform fragment's hooks survive on x86" x86 \
-  "base udev omarchy-splash keyboard autodetect microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
-# The NVIDIA filter still runs after the fragment and removes only kms.
+# The NVIDIA filter still runs after the fragment and swaps only kms for omarchy-kms.
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
-pci_devices 0x10de:0x030000
 assert_hooks "the NVIDIA filter keeps a platform fragment's hooks" x86 \
-  "base udev omarchy-splash keyboard autodetect microcode modconf keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev keyboard autodetect omarchy-splash microcode modconf omarchy-kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
 # Existing x86 configurations build the image they built before the baseline
 # moved: the same HOOKS, MODULES and FILES.
@@ -215,28 +201,15 @@ assert_composed "a machine without hardware drop-ins is unchanged" x86 \
 
 new_etc
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
-pci_devices 0x10de:0x030000
-assert_composed "NVIDIA-only drops only kms" x86 \
-  "$omarchy_hooks_without_kms" "$nvidia_modules thunderbolt" ""
-
-new_etc
-drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
-pci_devices 0x8086:0x030000 0x10de:0x030200
-assert_composed "hybrid graphics keeps kms for the iGPU" x86 \
-  "$omarchy_hooks" "$nvidia_modules thunderbolt" ""
-
-new_etc
-pci_devices 0x10de:0x030000
-assert_composed "NVIDIA-only without early nvidia_drm keeps kms" x86 \
-  "$omarchy_hooks" "thunderbolt" ""
+assert_composed "early nvidia_drm swaps kms for omarchy-kms" x86 \
+  "$omarchy_hooks_nvidia" "$nvidia_modules thunderbolt" ""
 
 new_etc
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 drop_in omarchy_resume.conf <<<"HOOKS+=(resume)"
 drop_in 99-omarchy-provisioning-key.conf <<<"FILES+=(/etc/omarchy/provisioning.key)"
-pci_devices 0x10de:0x030000
-assert_composed "NVIDIA-only with hibernation and a provisioning key is unchanged" x86 \
-  "$omarchy_hooks_without_kms resume" "$nvidia_modules thunderbolt" "/etc/omarchy/provisioning.key"
+assert_composed "NVIDIA with hibernation and a provisioning key keeps omarchy-kms" x86 \
+  "$omarchy_hooks_nvidia resume" "$nvidia_modules thunderbolt" "/etc/omarchy/provisioning.key"
 
 new_etc
 drop_in apple-t2.conf <<<"MODULES+=(t2bce_vhci? usbhid hid_apple hid_generic xhci_pci xhci_hcd)"
@@ -251,9 +224,8 @@ assert_composed "an SPI keyboard MacBook is unchanged" x86 \
 new_etc
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 drop_in surface_device_modules.conf <<<"MODULES=(pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw)"
-pci_devices 0x8086:0x030000
-assert_composed "a Surface is unchanged" x86 \
-  "$omarchy_hooks" "pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw thunderbolt" ""
+assert_composed "a Surface keeps iGPU KMS via omarchy-kms even if nvidia.conf is present" x86 \
+  "$omarchy_hooks_nvidia" "pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw thunderbolt" ""
 
 
 # Snapdragon and other aarch64 machines build the same image as x86, whatever
@@ -304,16 +276,20 @@ KERNEL_MODULES="" KERNEL_BUILTINS=thunderbolt assert_composed "a kernel with thu
 
 # Apple Silicon's boot package ships mkinitcpio drop-ins 90- to 94- that sort
 # after the HOOKS baseline and add the Asahi firmware and systemd unlock hooks
-# to it. The fixtures are the drop-ins omarchy-mac-boot 20260926-1.45 installs,
-# as read from an encrypted M1 Pro, byte for byte the same as
-# omarchy-mac-boot/files/etc/mkinitcpio.conf.d in omacom/omarchy-mac-pkgs at
-# 4399105 (MIT). The encryption drop-in leaves a line carrying busybox encrypt
+# to it. The fixtures match omarchy-mac-boot/files/etc/mkinitcpio.conf.d in
+# omacom/omarchy-mac-pkgs (MIT): 91- to 94- from 4399105 and 90-omarchy-mac.conf
+# from 072fae3. The encryption drop-in leaves a line carrying busybox encrypt
 # alone, since that is a Mac unlocked through cryptdevice=, so the baseline must
 # give a Mac the systemd line. No kernel modules here: the HID drop-in adds
 # only what modinfo finds.
+mac_plymouth_hook="$test_tmp/plymouth-hook"
+touch "$mac_plymouth_hook"
+
 mac_etc() {
   new_etc
   cp "$ROOT"/test/shell.d/fixtures/omarchy-mac-boot-mkinitcpio/*.conf "$etc/mkinitcpio.conf.d/"
+  sed -i "s|/usr/lib/initcpio/install/plymouth|$mac_plymouth_hook|g" \
+    "$etc/mkinitcpio.conf.d"/*.conf
   sed -i "s/^HOOKS=.*/HOOKS=($1)/" "$etc/mkinitcpio.conf"
 }
 
@@ -344,3 +320,29 @@ pass "a non-Latin layout stays out of the Mac image"
 printf 'KEYMAP=us\nXKBLAYOUT=us\n' >"$vconsole"
 mac_etc "$legacy_encrypted"
 KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac keeps its own line with the Apple drop-ins" aarch64-apple "$legacy_encrypted"
+
+legacy_encrypted_no_asahi="${legacy_encrypted/ asahi / }"
+mac_etc "$legacy_encrypted_no_asahi"
+KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac without asahi still gains asahi and omarchy-vendorfw before filesystems" aarch64-apple \
+  "${legacy_encrypted_no_asahi/ filesystems / asahi omarchy-vendorfw filesystems }"
+
+# An Asahi Arch Linux ARM install (omacom/omarchy-mac-pkgs#65) carries early
+# asahi without busybox encrypt; 90-omarchy-mac.conf still pairs asahi with
+# omarchy-vendorfw once before encryption/filesystems, and late/existing hooks
+# normalize to the same layout. 00-omarchy-hooks.conf preserves an asahi line,
+# so 93-omarchy-mac-plymouth adds plymouth when the plymouth hook is installed.
+alarm_asahi="base asahi udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck"
+mac_etc "$alarm_asahi"
+KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac with early asahi gets asahi and omarchy-vendorfw before encryption" aarch64-apple "$mac_hooks"
+rm -f "$mac_plymouth_hook"
+mac_etc "$alarm_asahi"
+KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac without plymouth still gets asahi and omarchy-vendorfw before encryption" aarch64-apple "${mac_hooks/ plymouth / }"
+touch "$mac_plymouth_hook"
+
+late_asahi="base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems asahi fsck"
+mac_etc "$late_asahi"
+KERNEL_MODULES="" assert_hooks "a Mac with late asahi normalizes asahi and omarchy-vendorfw once before encryption" aarch64-apple "$mac_hooks"
+
+existing_sd_encrypt="base systemd asahi autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck"
+mac_etc "$existing_sd_encrypt"
+KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_hooks"

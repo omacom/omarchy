@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch játékindító"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock csempézett módban"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock csak lebegő módban"
-  },
   "appearance.dock.visibility": {
     "label": "Dock láthatósága"
   },
   "appearance.dock.visibility.always": {
-    "label": "Mindig látható"
+    "label": "Dokk megjelenítése"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Első app elrejti"
+    "label": "Elrejtés alkalmazásnál"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Mindig rejtve"
+    "label": "Dokk elrejtése"
   },
   "install.gaming.tools": {
     "label": "Játékeszközök",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Játékeszközök",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dokkoló"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dokk letiltása"
+  },
+  "update.process.browser": {
+    "label": "Böngésző"
+  },
+  "setup.region.edition": {
+    "label": "Kiadás",
+    "description": "Kínai vagy globális alkalmazások, gyorsbillentyűk és tükrök"
+  },
+  "setup.region.edition.global": {
+    "label": "Globális"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock háttere"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Átlátszó Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Üveges Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatikus Dock"
+  },
+  "system.tiny": {
+    "label": "Újraindítás Tiny módba",
+    "description": "Csak Hyprland, kevés memóriához vagy visszaútnak. Alváskor nincs zárolás. Az omarchy system tiny off parancsig marad aktív."
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

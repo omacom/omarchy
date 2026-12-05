@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Lansator jocuri RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock în modul mozaic"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock doar în modul flotant"
-  },
   "appearance.dock.visibility": {
     "label": "Vizibilitate Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Mereu vizibil"
+    "label": "Afișează Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Se ascunde la prima aplicație"
+    "label": "Ascunde Dock la aplicație"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Mereu ascuns"
+    "label": "Ascunde Dock"
   },
   "install.gaming.tools": {
     "label": "Instrumente gaming",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Instrumente gaming",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dezactivează Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Ediție",
+    "description": "Aplicații, scurtături și oglinzi pentru China sau globale"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fundal Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock sticlos"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automat"
+  },
+  "system.tiny": {
+    "label": "Repornește în Tiny",
+    "description": "Doar Hyprland, pentru memorie redusă sau ca modalitate de revenire. Fără blocare la repaus. Până la omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

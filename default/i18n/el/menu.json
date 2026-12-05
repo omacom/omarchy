@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Εκκινητής παιχνιδιών RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock στην πλακιδωτή"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock μόνο στην αιωρούμενη"
-  },
   "appearance.dock.visibility": {
     "label": "Ορατότητα Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Πάντα ορατό"
+    "label": "Εμφάνιση Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Κρύβεται με την πρώτη εφαρμογή"
+    "label": "Απόκρυψη Dock σε εφαρμογή"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Πάντα κρυφό"
+    "label": "Απόκρυψη Dock"
   },
   "install.gaming.tools": {
     "label": "Εργαλεία παιχνιδιών",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Εργαλεία παιχνιδιών",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Απενεργοποίηση Dock"
+  },
+  "update.process.browser": {
+    "label": "Πρόγραμμα περιήγησης"
+  },
+  "setup.region.edition": {
+    "label": "Έκδοση",
+    "description": "Εφαρμογές Κίνας ή παγκόσμιες, συντομεύσεις και mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Παγκόσμια"
+  },
+  "setup.region.edition.cn": {
+    "label": "Κίνα"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Φόντο Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Διαφανές Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Γυάλινο Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Αυτόματο Dock"
+  },
+  "system.tiny": {
+    "label": "Επανεκκίνηση σε Tiny",
+    "description": "Μόνο Hyprland, για λίγη μνήμη ή ως τρόπος επιστροφής. Τίποτα δεν κλειδώνει στην αναστολή. Μέχρι το omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Ασφαλής εκκίνηση"
   }
 }

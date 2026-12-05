@@ -15,6 +15,7 @@ run=/run/omarchy-splash
 # its own: the firmware's boot display, which is the likeliest to work.
 find_cards() {
   native=""
+  native_connected=""
   firmware=""
   for card in /sys/class/drm/card*; do
     name=${card##*/}
@@ -32,6 +33,9 @@ find_cards() {
         continue
         ;;
     esac
+    if [ -z "$native_connected" ] && has_connected_output "$card"; then
+      native_connected=1
+    fi
     if [ "$(cat "$card/device/boot_vga" 2>/dev/null)" = 1 ]; then
       native=/dev/dri/$name${native:+:$native}
     else
@@ -47,14 +51,25 @@ has_connectors() {
   return 1
 }
 
+has_connected_output() {
+  local status_file status
+  for status_file in "$1"-*/status; do
+    if IFS= read -r status 2>/dev/null <"$status_file" && [ "$status" = connected ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Looks for a GPU every tenth of a second, $1 times at most: there is no file
 # watcher in the initramfs. With $2=any (used when a pre-built UKI omits kms),
 # a firmware framebuffer settles immediately instead of waiting 8 seconds for a
-# native driver that is not in the initramfs.
+# native driver that is not in the initramfs. After switch_root, this script's
+# root is the emptied initramfs, where neither a GPU nor stopping shows up.
 wait_native() {
   i=0
   find_cards
-  while [ -z "$native" ] && [ ! -e "$run/stopping" ] && [ "$i" -lt "$1" ]; do
+  while [ -z "$native_connected" ] && [ -d "$run" ] && [ ! -e "$run/stopping" ] && [ "$i" -lt "$1" ]; do
     [ "${2:-}" = any ] && [ -n "$firmware" ] && break
     sleep 0.1
     i=$((i + 1))
@@ -68,7 +83,8 @@ else
   wait_native 80
 fi
 [ ! -e "$run/stopping" ] || exit 0
-devices=${native:-$firmware}
+selected=${native_connected:+$native}
+devices=${selected:-${firmware:-$native}}
 if [ -z "$devices" ]; then
   echo "omarchy-splash: no display to draw on"
   exit 1
@@ -81,8 +97,9 @@ touch "$run/starting"
 # while the splash is up; stop hands them back to the kernel.
 keep_awake() {
   local ifs=$IFS device control
+  [ "$devices" != "$firmware" ] || return 0
   IFS=:
-  for device in $native; do
+  for device in $devices; do
     control=/sys/class/drm/${device##*/}/device/power/control
     if [ "$(cat "$control" 2>/dev/null)" = auto ] && echo on >"$control"; then
       echo "$control" >>"$run/awake"
@@ -165,6 +182,58 @@ case " $(cat /proc/cmdline) " in
   *" omarchy.splash.debug "*) debug=--debug ;;
 esac
 
+# simpledrm reports no EDID, so sway defaults to scale 1 even on HiDPI panels.
+# Pick scale 2 from the framebuffer's shorter side and chassis type while on
+# firmware, and record "W H SCALE" for shell/startup-cover.qml so the handoff
+# matches only monitors at that mode. Clear both on native KMS.
+write_output_conf() {
+  local card=${devices%%:*} modes mode="" w="" h="" short=0 chassis="" scale=1
+  >"$run/output.conf"
+  rm -f /run/omarchy-splash-scale
+  [ "$devices" = "$firmware" ] || return 0
+  for modes in /sys/class/drm/"${card##*/}"-*/modes; do
+    read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break
+  done
+  case $mode in
+    *x*)
+      w=${mode%x*}
+      h=${mode#*x}
+      ;;
+    *)
+      if read -r mode 2>/dev/null </sys/class/graphics/fb0/virtual_size; then
+        case $mode in *,*)
+          w=${mode%,*}
+          h=${mode#*,}
+          ;;
+        esac
+      fi
+      ;;
+  esac
+  case $w:$h in
+    *[!0-9:]* | :* | *:) return 0 ;;
+  esac
+  if [ "$w" -le "$h" ]; then
+    short=$w
+  else
+    short=$h
+  fi
+  [ "$short" -gt 0 ] || return 0
+  if [ "$short" -ge 2560 ]; then
+    scale=2
+  elif [ "$short" -gt 1440 ]; then
+    read -r chassis 2>/dev/null </sys/class/dmi/id/chassis_type ||
+      read -r chassis 2>/dev/null </sys/firmware/devicetree/base/chassis-type || true
+    case $chassis in
+      8 | 9 | 10 | 11 | 14 | 30 | 31 | 32 | laptop | tablet | convertible | handset)
+        scale=2
+        ;;
+    esac
+  fi
+  [ "$scale" = 2 ] && echo "output * scale 2" >"$run/output.conf"
+  echo "$w $h $scale" >/run/omarchy-splash-scale
+  chmod 0644 /run/omarchy-splash-scale
+}
+
 # seatd puts the console into graphics mode and turns its keyboard off, so
 # keys typed into the prompt never reach the tty behind it.
 #
@@ -175,27 +244,29 @@ esac
 # Quickshell picks up the pending request. Escape ($run/dismissed) and stop
 # ($run/stopping) end it for good.
 while :; do
+  write_output_conf
   seatd-launch -- sway $debug --config /usr/lib/omarchy-splash/sway.conf
   status=$?
   rm -f "$run/ready"
   if [ -e "$run/stopping" ] || [ -e "$run/dismissed" ] || [ "$devices" != "$firmware" ]; then
+    [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale
     exit "$status"
   fi
   wait_native 30
-  [ -n "$native" ] || exit "$status"
+  [ -n "$native_connected" ] || { [ -z "$firmware" ] && [ -n "$native" ]; } || exit "$status"
   # seatd-launch returns before its seatd has let go of the seat, and a second
   # seatd refuses to start while the first's socket is there.
   i=0
-  while pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
+  while [ ! -e "$run/stopping" ] && pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
     sleep 0.1
     i=$((i + 1))
   done
+  # stop, if it came during those waits, found no sway to end.
+  [ ! -e "$run/stopping" ] || exit "$status"
   if pidof seatd >/dev/null; then
     killall -9 seatd
     rm -f /run/seatd.sock
   fi
-  # stop, if it came during those waits, found no sway to end.
-  [ ! -e "$run/stopping" ] || exit "$status"
   devices=$native
   export WLR_DRM_DEVICES="$devices"
   echo "omarchy-splash: the GPU's own driver took the display; drawing on $devices"

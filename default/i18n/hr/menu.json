@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock u popločanom načinu"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock samo u plutajućem načinu"
-  },
   "appearance.dock.visibility": {
     "label": "Vidljivost Docka"
   },
   "appearance.dock.visibility.always": {
-    "label": "Uvijek vidljivo"
+    "label": "Prikaži Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Skriva prva aplikacija"
+    "label": "Sakrij Dock uz aplikaciju"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Uvijek skriveno"
+    "label": "Sakrij Dock"
   },
   "install.gaming.tools": {
     "label": "Alati za igre",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Alati za igre",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Onemogući Dock"
+  },
+  "update.process.browser": {
+    "label": "Preglednik"
+  },
+  "setup.region.edition": {
+    "label": "Izdanje",
+    "description": "Kineske ili globalne aplikacije, prečaci i zrcala"
+  },
+  "setup.region.edition.global": {
+    "label": "Globalno"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Pozadina Docka"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Prozirni Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Staklasti Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatski Dock"
+  },
+  "system.tiny": {
+    "label": "Ponovno pokreni u Tiny",
+    "description": "Samo Hyprland, za malo memorije ili kao način povratka. Ništa se ne zaključava pri mirovanju. Do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sigurno pokretanje"
   }
 }
