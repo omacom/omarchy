@@ -28,7 +28,13 @@ for browser in "${browsers[@]}"; do
         break
       fi
     done <"$entry"
-    break 2
+    if [[ -n $browser_exec ]] && omarchy-cmd-present "$browser_exec"; then
+      break 2
+    fi
+
+    # A higher-priority entry still shadows system copies of the same browser.
+    browser_exec=""
+    break
   done
 done
 
