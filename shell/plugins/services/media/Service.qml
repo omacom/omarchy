@@ -221,7 +221,7 @@ Item {
     }))
   }
 
-  function scheduleOsd(actionLabel, iconName, player, waitForTrackChange, beforeTrackSignature) {
+  function scheduleOsd(actionLabel, iconName, player, waitForTrackChange, beforeTrackSignature, wasPlaying) {
     if (waitForTrackChange) {
       pendingTrackOsd = {
         actionLabel: actionLabel,
@@ -229,6 +229,7 @@ Item {
         player: player,
         playerKey: playerKey(player),
         before: beforeTrackSignature,
+        wasPlaying: wasPlaying,
         attempts: 0
       }
       trackOsdTimer.restart()
@@ -242,7 +243,7 @@ Item {
     if (!pending) return
 
     var player = playerForKey(pending.playerKey) || pending.player
-    if (force || MediaModel.trackChanged(pending.before, player) || pending.attempts >= 10) {
+    if (force || MediaModel.trackChanged(pending.before, player, pending.wasPlaying) || pending.attempts >= 10) {
       pendingTrackOsd = null
       trackOsdTimer.stop()
       root.showOsd(pending.actionLabel, pending.iconName, player)
@@ -343,6 +344,7 @@ Item {
     var actionLabel = I18n.t("media.playPause")
     var iconName = "media"
     var beforeTrackSignature = trackSignature(player)
+    var wasPlaying = !!(player && player.isPlaying)
     var handled = false
 
     if (action === "next") {
@@ -396,7 +398,7 @@ Item {
 
     if (handled && key) preferredPlayerKey = key
     if (showFeedback !== false)
-      scheduleOsd(actionLabel, iconName, player, handled && (action === "next" || action === "previous"), beforeTrackSignature)
+      scheduleOsd(actionLabel, iconName, player, handled && (action === "next" || action === "previous"), beforeTrackSignature, wasPlaying)
     return handled
   }
 

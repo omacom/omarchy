@@ -1,104 +1,104 @@
-# Shell įskiepiai
+# Apvalkalo papildiniai
 
-Omarchy darbalaukis veikia kaip vienas ilgai gyvuojantis Quickshell procesas pavadinimu `omarchy-shell`, ir beveik viskas, ką matai ekrane, yra įskiepis jame. Juosta yra įskiepis. Taip pat skydeliai, krentantys iš jos, viso ekrano perteikliai, pavyzdžiui, emoji rinkiklis ir iškarpinės tvarkyklė, pats Omarchy meniu, užrakinimo ekranas, polkit dialogas ir nematomas paslaugos, kurios stebiavo akumuliatorių ir šildo ekraną nakčiai.
+Omarchy darbalaukis veikia kaip vienas ilgai veikiantis Quickshell procesas, vadinamas `omarchy-shell`, ir beveik viskas, ką matote ekrane, yra jame esantis papildinys. Juosta yra papildinys. Taip pat ir iš jos iškrentantys skydeliai, viso ekrano perdangos, tokios kaip jaustukų parinkiklis ir mainų srities tvarkytuvė, pats Omarchy meniu, užrakinimo ekranas, polkit dialogas ir foninės paslaugos, kurios stebi jūsų akumuliatorių ir naktį sušildo jūsų ekraną.
 
-Tai ne vien įgyvendinimo detalė. Tai reiškia, kad gali išjungti darbalaukio dalis, jas pakeisti ar parašyti savo, neliesdamas nė vienos Omarchy šaltinio eilutės.
+Tai ne tik įgyvendinimo detalė. Tai reiškia, kad galite išjungti darbalaukio dalis, jas pakeisti arba parašyti savas neliesdami nė vienos Omarchy šaltinio kodo eilutės.
 
-Pirmosios šalies įskiepiai pristatomi su Omarchy ir gyvena `$OMARCHY_PATH/shell/plugins/`. Viskas, ką pridedi pats — savo eksperimentai ar kažkas rasta GitHub — gyvena `~/.config/omarchy/plugins/`. Abu atrandami tuo pačiu būdu paleidimo metu, bet įtaisyti gauna patikimas shell sąsajas, o trečiųjų šalių įskiepiai gauna ribotą sąsają, apribotą jų pačių paslauga ir gyvavimo ciklu. Įtaisytųjų klonai išlaiko tik su šaltiniu susijusią konfigūraciją ir UI iškvietimus, reikalingus originaliam veikimui.
+Su Omarchy pridedami pirmosios šalies papildiniai yra `$OMARCHY_PATH/shell/plugins/`. Viskas, ką pridedate patys — jūsų eksperimentai ar kažkas, ką radote GitHub — yra `~/.config/omarchy/plugins/`. Abu aptinkami tuo pačiu būdu paleidimo metu, tačiau integruoti papildiniai gauna patikimas apvalkalo sąsajas, o trečiųjų šalių papildiniai gauna ribotą sąsają, apribotą jų pačių paslauga ir gyvavimo ciklu. Integruotų papildinių klonai išlaiko tik konkrečiam šaltiniui būtiną konfigūraciją ir UI iškvietimus, reikalingus pradiniam elgesiui.
 
-## Pamatyti, ką turi
+## Kaip pamatyti, ką turite
 
 ```
 omarchy plugin list
 ```
 
-Tai išspausdina kiekvieną atrastą įskiepį su jo id, ar jis įjungtas, ar pirmosios, ar trečiosios šalies, jo tipus ir rodomą pavadinimą. Pridėk `--json`, jei tai perduodi kam nors kitam.
+Tai išspausdina kiekvieną aptiktą papildinį su jo id, ar jis įjungtas, ar jis yra pirmosios šalies, ar trečiosios šalies, jo rūšimis ir rodomu pavadinimu. Pridėkite `--json`, jei perduodate tai kažkam kitam.
 
-Įskiepių id yra pavadintiniai (namespaced). Įtaisyti visi prasideda `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — ir tas pavadinimų erdve yra rezervuota, tad trečiosios šalies įskiepis niekada negali jos pretenduoti.
+Papildinių id yra suskirstyti į vardų erdves. Visi integruoti prasideda `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — ir ta vardų erdvė yra rezervuota, todėl trečiosios šalies papildinys jos niekada negali užimti.
 
-## Įjungti ir išjungti
+## Jų įjungimas ir išjungimas
 
 ```
 omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Arba naudok meniu: _Nuostatos > Plugins_ turi Enable, Disable, Add, Clone ir Remove, kiekvienas su rinkikliu, kuris siūlo tik tuos įskiepius, kurie turi prasmę tam veiksmui.
+Arba naudokite meniu: _Nustatymai > Papildiniai_ turi Įjungti, Išjungti, Pridėti, Klonuoti ir Pašalinti, kiekvieną su parinkikliu, kuriame siūlomi tik tam veiksmui tinkami papildiniai.
 
-Įjungta būsena saugoma `~/.config/omarchy/shell.json`, ir taisyklė šiek tiek skiriasi dviem įskiepių tipams. Trečiosios šalies įskiepis įjungtas būtent tada, kai jo id pasirodo kur nors tame faile — kaip juostos išdėstymo įrašas, kaip įrašas `plugins[]` arba kaip `bar.id`. Pirmosios šalies įskiepiai, kurie nėra juostos valdikliai, yra atvirkščiai: jie įjungti pagal nutylėjimą ir išsijungia tik būdami išvardyti `disabledPlugins[]`.
+Įjungimo būsena saugoma `~/.config/omarchy/shell.json`, ir taisyklė šiek tiek skiriasi dviem papildinių rūšims. Trečiosios šalies papildinys yra įjungtas lygiai tada, kai jo id kažkur atsiranda tame faile — kaip juostos išdėstymo įrašas, kaip įrašas `plugins[]` arba kaip `bar.id`. Pirmosios šalies papildiniams, kurie nėra juostos valdikliai, yra atvirkščiai: jie įjungti pagal numatytuosius nustatymus ir išsijungia tik tada, kai yra išvardyti `disabledPlugins[]`.
 
-Pilnas juostos įskiepis iš viso neturi išjungtos būsenos. Visada yra būtent viena juosta, tad ją pakeiti įjungdamas kitą. Juostos valdiklių išdėstymas aptariamas [meniu juostoje](05-the-top-bar.md).
+Visos juostos papildinys išjungtos būsenos apskritai neturi. Visada yra lygiai viena juosta, todėl ją pakeičiate įjungdami kitą. Juostos valdiklių išdėstymas aprašytas [viršutinėje juostoje](05-the-top-bar.md).
 
-## Įskiepio pridėjimas iš git
+## Papildinio pridėjimas iš git
 
-Trečiosios šalies įskiepis yra tiesiog git saugykla su `manifest.json` jo šaknyje.
+Trečiosios šalies papildinys yra tiesiog git saugykla su `manifest.json` jos šaknyje.
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Prieš ką nors darant, jis paprastai tau pasako, kad įskiepiai veikia kaip savavališkas, nesmėliadėžytas kodas tavo ilgai gyvuojančiame shell procese, parodo tau URL ir paprašo patvirtinti. Priimk tai rimtai. Trečiųjų šalių įskiepių sąsaja tiesiogiai neatskleidžia autentifikavimo paslaugų, o pakaitinė juosta gauna tik ribotas galimybes sukonfigūruotiems neautentifikavimo UI. Vaizdinio įskiepiai vis dar dalijasi shell QML scena ir gali vaikščioti įprastais tėviniais objektais, o visas įskiepių kodas veikia su viskuo, ką tavo naudotojo paskyra gali pasiekti. Autentifikavimo būsena saugoma atskirai, laikant tas paslaugas už pasiekiamo šeimininko objektų grafo ribų. Pridėk tik tas saugyklas, kurias esi pasiruošęs paleisti, ir perskaityk jas prieš įjungdamas.
+Prieš ką nors darydamas, jis jums tiesiai pasako, kad papildiniai veikia kaip savavališkas, neizoliuotas kodas jūsų ilgai veikiančiame apvalkalo procese, parodo jums URL ir paprašo patvirtinti. Vertinkite tai rimtai. Trečiųjų šalių papildinių sąsaja tiesiogiai neatskleidžia autentifikavimo paslaugų, o pakaitinė juosta gauna tik ribotas galimybes sukonfigūruotai neautentifikavimo UI. Vaizdiniai papildiniai vis tiek dalijasi apvalkalo QML scena ir gali pereiti įprastus tėvinius objektus, o visas papildinių kodas veikia su viskuo, ką gali pasiekti jūsų naudotojo paskyra. Autentifikavimo būsena apsaugota atskirai, laikant tas paslaugas už pasiekiamo pagrindinio objekto grafo ribų. Pridėkite tik tas saugyklas, kurias esate pasirengę paleisti, ir perskaitykite jas prieš įjungdami.
 
-Pakaitinė juosta gali atvaizduoti įdiegtus valdiklius, bet paslaugomis paremti trečiųjų šalių valdikliai ten gali turėti sumažintą funkcionalumą, nes juostai neleidžiama prašyti kito įskiepio gyvos paslaugos objekto. Grįžk prie įtaisytos `omarchy.bar`, jei toks valdiklis reikia jo papildančios paslaugos.
+Pakaitinė juosta gali atvaizduoti įdiegtus valdiklius, tačiau su paslaugomis susietų trečiųjų šalių valdiklių funkcionalumas ten gali būti sumažintas, nes juostai neleidžiama prašyti kito papildinio gyvo paslaugos objekto. Grįžkite prie integruotos `omarchy.bar`, jei tokiam valdikliui reikia jo papildomos paslaugos.
 
-Tada jis klonuoja saugyklą į pakopos katalogą, patvirtina manifestą, atsisako diegimo, jei kitas įskiepis jau pretenduoja į tą id, ir perkelia jį į `~/.config/omarchy/plugins/<id>/`. Be `--enable` jis paklausia, ar nori jį įjungti dabar, ir gali pasakyti ne ir pirmiausia eiti perskaityti kodą. Jis niekada nieko nepaleidžia iš įskiepio, niekada nevykdo diegimo kablio ir niekada neprašo sudo — jis klonuoja failus, patikrina manifestą ir perjungia bitą per IPC.
+Tada jis klonuoja saugyklą į parengimo katalogą, patikrina manifestą, atsisako diegti, jei kitas papildinys jau naudoja tą id, ir perkelia ją į `~/.config/omarchy/plugins/<id>/`. Be `--enable` jis paklausia, ar norite jį įjungti dabar, ir galite pasakyti ne ir pirmiausia perskaityti kodą. Norėdami nurodyti, kur eis juostos valdiklis, nurodykite jo vietą — `--section tray`, `--index 2` arba `--before`/`--after` kitą valdiklį — tai įjungs jį būtent ten, be jokių klausimų. Jis niekada nepaleidžia nieko iš papildinio, niekada nevykdo diegimo kabliuko ir niekada neprašo sudo — jis klonuoja failus, patikrina manifestą ir per IPC apverčia bitą.
 
-Atnaujinimas yra tos pačios kopijos spartusis persiuntimas (fast-forward pull):
+Atnaujinimas yra tos pačios darbo kopijos greitasis pritraukimas į priekį:
 
 ```
 omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Be id jis atnaujina kiekvieną tavo turimą git valdomą įskiepį. Jis parodo tau diff prieš pritaikydamas, atsisako atnaujinti, jei turi vietinių pakeitimų, kurių jis negali greitai persiųsti, ir atšaukia, jei nauja versija nepavyksta patvirtinti.
+Be id jis atnaujina kiekvieną jūsų turimą git valdomą papildinį. Jis parodo jums skirtumus prieš juos pritaikydamas, atsisako atnaujinti, jei turite vietinių pakeitimų, pro kuriuos negali greitai judėti į priekį, ir atsuka atgal, jei nauja revizija nepraeina patikros.
 
 ```
 omarchy plugin remove acme.weather
 ```
 
-Pašalinimas pirmiausia išjungia įskiepį, tada jį ištrina, jei tai git kopija (saugykla vis dar prieš srovę), arba atsieja, jei tai simbolinė nuoroda. Rankų darbo įskiepio aplankas be git saugyklos perkeliamas į atsarginę kopiją su laiko antspaudu įskiepių kataloge, užuot ištrynęs jį visiškai.
+Pašalinimas pirmiausia išjungia papildinį, tada jį ištrina, jei tai git darbo kopija (saugykla vis tiek yra pirminėje vietoje), arba atsieja jį, jei tai simbolinė nuoroda. Rankomis sukurtas papildinio aplankas be git saugyklos perkeliamas į laiko žyma pažymėtą atsarginę kopiją papildinių kataloge, užuot buvęs ištrintas visiškai.
 
-## Įtaisyto klonavimas, kad jį pakeistum
+## Integruoto papildinio klonavimas norint jį modifikuoti
 
-Tai mano mėgstamiausia dalis. Jei nori pakeisti, kaip elgiasi įtaisytas valdiklis, neredaguok failų pagal `$OMARCHY_PATH` — jie priklauso paketui ir kitas atnaujinimas juos perrašys. Vietoj to jį klonuok:
+Tai mano mėgstamiausia dalis. Jei norite pakeisti, kaip elgiasi integruotas valdiklis, neredaguokite failų po `$OMARCHY_PATH` — jie priklauso paketui ir kitas atnaujinimas juos perrašys. Vietoj to klonuokite jį:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Tai nukopijuoją visą įskiepį į `~/.config/omarchy/plugins/dhh.clock` (tavo naudotojo vardas, ne mano), pervadina jį į "My Clock", įjungia jį ir perjungia shell nuo įtaisyto prie tavo kopijos — išlaikydamas esamo juostos valdiklio padėtį ir nuostatas. Pridėk `--edit`, kad naują katalogą iškart atvertum savo `$EDITOR`, ką meniu _Nuostatos > Plugins > Clone Plugin_ daro už tave.
+Tai nukopijuoja visą papildinį į `~/.config/omarchy/plugins/dhh.clock` (jūsų naudotojo vardą, ne mano), pervadina jį į "Mano laikrodis", įjungia jį ir perjungia apvalkalą nuo integruoto prie jūsų kopijos — išlaikydamas esamo juostos valdiklio padėtį ir nustatymus. Pridėkite `--edit`, kad naują katalogą iš karto atidarytumėte savo `$EDITOR`, ką meniu _Nustatymai > Papildiniai > Klonuoti papildinį_ padaro už jus.
 
-Naudotojo vardo priešdėlis išlaiko tavo klono id tavuoju, tad juo dalintis nesusiduria su niekieno kito. Iškvietimai originaliam įtaisytam id nukreipiami į tavo kloną, tad nieko, kas nurodžiau į `omarchy.clock`, nereikia atnaujinti. O jei jį sujauksi, `omarchy plugin remove dhh.clock` grąžina įtaisytą atgal.
+Naudotojo vardo priešdėlis išlaiko jūsų klono id kaip jūsų, todėl dalijantis juo jis nesusidurs su niekieno kito. Iškvietimai, atlikti pradiniam integruotam id, nukreipiami į jūsų kloną, todėl nieko, kas nurodė `omarchy.clock`, nereikia atnaujinti. O jei viską sugadinsite, `omarchy plugin remove dhh.clock` grąžins integruotąjį.
 
-Failo išsaugojimas bet kur `~/.config/omarchy/plugins/` automatiškai perkrauna įskiepio kodą, tad gali palikti redaktorių atvirą ir stebėti, kaip atsiunčia tavo pakeitimai.
+Išsaugojus failą bet kur po `~/.config/omarchy/plugins/`, papildinio kodas automatiškai įkeliamas iš naujo, todėl galite palikti redaktorių atidarytą ir stebėti, kaip jūsų pakeitimai įsigalioja.
 
-## Savo rašymas
+## Savo kūrimas
 
-Įskiepis yra katalogas su `manifest.json` ir šiek tiek QML. Manifestas deklaruoja `schemaVersion: 1`, `id`, `name`, `version`, vieną ar kelis `kinds` ir `entryPoints` objektą, nurodantį į QML failą kiekvienam tipui:
+Papildinys yra katalogas su `manifest.json` ir šiek tiek QML. Manifestas deklaruoja `schemaVersion: 1`, `id`, `name`, `version`, vieną ar kelias `kinds` ir `entryPoints` objektą, rodantį į QML failą kiekvienai rūšiai:
 
-| Tipas | Kas tai |
+| Kind | What it is |
 |------|------------|
-| `bar-widget` | Komponentas, kurį aktyvi juosta gali įmesti į skiltį |
-| `panel` | Nuolatinis arba iškviestas plūduriuojantis langas |
-| `overlay` | Viso ekrano perteiklis |
+| `bar-widget` | Komponentas, kurį aktyvi juosta gali įdėti į sekciją |
+| `panel` | Nuolatinis arba iškviečiamas plaukiojantis langas |
+| `overlay` | Viso ekrano perdanga |
 | `menu` | Iškviečiamas meniu paviršius |
-| `service` | Nematomas singleton be UI |
-| `bar` | Pilna juosta, pakeičianti įtaisytą |
+| `service` | Be sąsajos veikianti paslauga, veikianti kaip vienintelis egzempliorius |
+| `bar` | Visa juosta, pakeičianti integruotąją |
 
-Įskiepis gali deklaruoti kelis tipus vienu metu — media įskiepis yra ir `service`, ir `bar-widget`. Juostos valdikliai gauna papildomą `barWidget` bloką su rodomu pavadinimu, kategorija, neprivalomu `defaultSection` ir `allowMultiple`, kuris sako, ar prasminga turėti daugiau nei vieną jį juostoje. Dauguma valdiklių jį nustato į `false`; skirtukai ir indikatoriai nustato jį į `true`.
+Papildinys gali deklaruoti kelias rūšis vienu metu — medijos papildinys yra ir `service`, ir `bar-widget`. Juostos valdikliai gauna papildomą `barWidget` bloką su rodomu pavadinimu, kategorija, neprivalomu `defaultSection` ir `allowMultiple`, kuris nurodo, ar prasminga juostoje turėti daugiau nei vieną. Dauguma valdiklių nustato jį į `false`; skyrikliai ir indikatoriai nustato jį į `true`.
 
-Prieš ką nors skelbdamas, patikrink tai:
+Prieš ką nors publikuodami, patikrinkite tai:
 
 ```
 omarchy plugin validate ./my-plugin
 ```
 
-Tai paleidžia tuos pačius patikrinimus, kuriuos shell atlieka įkėlimo metu: schemos versiją, privalomus laukus, id, kuris nėra rezervuotas, įėjimo taškus, kurie yra saugūs santykiniai keliai ir iš tikrųjų egzistuoja, įėjimo tašką kiekvienam tipui, kurį pretendei, ir be simbolinių nuorodų niekur aplanko viduje.
+Tai paleidžia tuos pačius patikrinimus, kuriuos apvalkalas atlieka įkėlimo metu: schemos versiją, privalomus laukus, id, kuris nėra rezervuotas, įėjimo taškus, kurie yra saugūs santykiniai keliai ir iš tikrųjų egzistuoja, įėjimo tašką kiekvienai rūšiai, kurią deklaravote, ir jokių simbolinių nuorodų niekur aplanko viduje.
 
-Įskiepių kūrimui žiūrėk [shell nuorodą](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) ir [pirmosios šalies įskiepių katalogą](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+Papildinių kūrimui žr. [apvalkalo žinyną](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) ir [pirmosios šalies papildinių katalogą](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
-## Dalinimasis savuoju su pasauliu
+## Dalijimasis savuoju su pasauliu
 
-Kai sukūrei kažką, kas tau patinka, įdėk tai į viešą git saugyklą. Tai visas platinimo mechanizmas — tada bet kas gali paleisti `omarchy plugin add` prieš tavo URL ir turėti jį veikiantį per kelias sekundes.
+Kai sukursite kažką, kas jums patinka, įdėkite tai į viešą git saugyklą. Tai visas platinimo mechanizmas — bet kas tada gali paleisti `omarchy plugin add` prieš jūsų URL ir turėti jį veikiantį per kelias sekundes.
 
-Kad padėtum žmonėms jį iš tikrųjų rasti, išvardyk jį [plugins.omarchy.org](https://plugins.omarchy.org). Tai Omarchy shell įskiepių turgus (marketplace) ir pirmoji vieta, kurios žiūrėti, kai domiesi, ar kas nors jau sukūrę valdiklį, kurį ruošiesi rašyti. Peržiūrėk jį prieš pradedant!
+Kad padėtumėte žmonėms jį iš tikrųjų rasti, įtraukite jį į [plugins.omarchy.org](https://plugins.omarchy.org). Tai Omarchy apvalkalo papildinių prekyvietė, ir tai pirmoji vieta, į kurią reikia žiūrėti, kai svarstote, ar kas nors jau sukūrė valdiklį, kurį ruošiatės rašyti. Peržiūrėkite ją prieš pradėdami!

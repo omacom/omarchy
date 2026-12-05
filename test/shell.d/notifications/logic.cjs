@@ -65,6 +65,18 @@ assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>')
   assert.equal(M.oneLine('&#128512; &#x1F600;'), '\u{1F600} \u{1F600}')
 }
 
+{ // Clipboard previews preserve literal entities and never turn text into links.
+  const body = '<b>Text</b> &amp;\n<a href="https://example.com/">label</a>'
+  const row = snap({ appName: 'Taildrop', body, hints: { 'omarchy-plain-body': true } })
+  const rendered = '&lt;b&gt;Text&lt;/b&gt; &amp;amp;<br/>&lt;a href="https://example.com/"&gt;label&lt;/a&gt;'
+  assert.equal(row.bodyRich, rendered)
+  assert.equal(row.bodyLine, body.replace('\n', ' '))
+  assert.equal(row.link, '')
+  const restored = Store.restored(Store.persistable(row))
+  assert.equal(restored.bodyRich, rendered)
+  assert.equal(restored.link, '')
+}
+
 // Parsers stay fast on hostile input, and a generated corpus never yields a
 // non-idempotent URL or a dangerous tag.
 const start = Date.now()

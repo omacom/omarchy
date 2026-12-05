@@ -1,8 +1,8 @@
 # Omarchy CLI
 
-Обычно Omarchy управляют с помощью горячих клавиш и меню Omarchy (`Super + Space`). Но управлять им можно и через CLI `omarchy`. Это особенно полезно, когда ИИ-агент помогает вам с кастомизацией или настройкой.
+Omarchy обычно управляется с помощью горячих клавиш и меню Omarchy (`Super + Space`). Но вы также можете управлять им через CLI `omarchy`. Это особенно полезно, когда вы работаете с AI-агентом над кастомизацией или настройкой.
 
-У CLI есть доступ ко всем внутренним инструментам, которые используются как через меню, так и в других местах. Всё доступное можно посмотреть, выполнив `omarchy` в терминале.
+CLI имеет доступ ко всем внутренним инструментам, которые используются как через меню, так и иным образом. Вы можете увидеть всё доступное, выполнив `omarchy` в терминале.
 
 Выглядит это примерно так:
 
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Для диагностики запускайте `omarchy-debug --no-sudo --print` напрямую. Он выводит диагностику и записывает `/tmp/omarchy-debug.log`, не запрашивая sudo, в том числе при установке пакетов, где `omarchy debug` может завершиться ошибкой "Unknown Omarchy command".
+Для диагностики выполните напрямую `omarchy-debug --no-sudo --print`. Команда выводит диагностику и записывает `/tmp/omarchy-debug.log`, не запрашивая sudo, в том числе при установке пакетов, где `omarchy debug` может завершаться с ошибкой "Unknown Omarchy command".
 
-И можно углубиться в каждую группу:
+И вы можете глубже изучить каждую группу:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -57,8 +58,8 @@ Capture commands — Screenshots and screen recording:
   omarchy capture webcam resize <smaller|larger|reset|small|medium|large>                                                                                                                                                  Resize the active webcam recording overlay
 ```
 
-У каждой команды есть и `--help` — будь то для всей группы (`omarchy capture --help`) или для отдельной команды (`omarchy capture screenshot --help`).
+Каждая команда также принимает `--help`, независимо от того, запрашиваете ли вы целую группу (`omarchy capture --help`) или отдельную команду (`omarchy capture screenshot --help`).
 
 ### Открытие меню из терминала
 
-Меню Omarchy тоже можно скриптовать, что удобно для собственных сочетаний клавиш. `omarchy menu` открывает его в корне, а назвав нужный пункт, можно сразу перейти к любому месту в дереве: `omarchy menu summon appearance.theme` сразу открывает выбор темы, `omarchy menu toggle system` открывает системное меню и снова закрывает его, если оно уже открыто, а `omarchy menu close` его убирает.
+Меню Omarchy также можно вызывать из скриптов, что удобно для ваших собственных сочетаний клавиш. `omarchy menu` открывает его в корне, и вы можете сразу перейти к любому пункту дерева, назвав его: `omarchy menu summon appearance.theme` сразу открывает выбор темы, `omarchy menu toggle system` открывает системное меню и закрывает его снова, если оно уже открыто, а `omarchy menu close` убирает его.
