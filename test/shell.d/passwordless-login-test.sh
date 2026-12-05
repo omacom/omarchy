@@ -609,6 +609,29 @@ if grep -q '^\[initial_session\]$' "$FAKE_ROOT/etc/greetd/config.toml"; then
 fi
 pass "unencrypted user fallback, enable rollback, and duration-switch failure preservation work cleanly"
 
+# 15b. Failing re-enable on final boot (REMAINING=0) preserves expiry unit and state,
+# and expiry unit ends with a trailing newline.
+reset_unencrypted_fixture
+TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null
+[[ $(tail -c 1 "$FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service" | od -An -tx1 | tr -d " \n") == "0a" ]] ||
+  fail "expiry service file ends with a trailing newline"
+TEST_UNENCRYPTED=1 run_cmd __boot-tick >/dev/null
+chmod 555 "$FAKE_ROOT/etc/greetd"
+if TEST_UNENCRYPTED=1 run_cmd 1 >/dev/null 2>&1; then
+  chmod 755 "$FAKE_ROOT/etc/greetd"
+  fail "re-enable fails when greetd config directory is read-only"
+fi
+chmod 755 "$FAKE_ROOT/etc/greetd"
+[[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service && -L $FAKE_ROOT/etc/systemd/system/graphical.target.wants/omarchy-passwordless-login-expire.service ]] ||
+  fail "failed re-enable on final boot keeps expiry service intact"
+grep -qxF 'REMAINING=0' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" ||
+  fail "failed re-enable on final boot preserves REMAINING=0"
+TEST_UNENCRYPTED=1 run_cmd __boot-tick >/dev/null
+if grep -q '^\[initial_session\]$' "$FAKE_ROOT/etc/greetd/config.toml"; then
+  fail "Boot 2 still revokes autologin after failed final-boot re-enable"
+fi
+pass "failed re-enable on final boot keeps expiry service intact and unit ends with newline"
+
 # 16. Legacy LUKS state file without TYPE= remains active and disables cleanly
 reset_fixture
 TEST_GUM_CHOICE="Always" run_cmd >/dev/null
