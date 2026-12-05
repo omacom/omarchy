@@ -37,6 +37,11 @@ fi
 
 if [[ $1 == "-S" ]]; then
   exit 0
+elif [[ $1 == "-Qq" ]]; then
+  printf 'installed\n'
+  exit 0
+elif [[ $1 == "-Rns" ]]; then
+  exit 0
 elif [[ $1 != "-Q" ]]; then
   exit 2
 fi
@@ -72,15 +77,30 @@ package_calls="$test_tmp/package-calls"
 cat >"$mock_bin/omarchy-pkg-missing" <<'STUB'
 #!/bin/bash
 
-exit 0
+exit "${OMARCHY_TEST_PKG_MISSING_STATUS:-0}"
 STUB
 cat >"$mock_bin/sudo" <<'STUB'
 #!/bin/bash
 
-exec "$@"
+# sudo outlives a Ctrl-C at its prompt and exits 1, as it does when it refuses.
+if [[ ${OMARCHY_TEST_SUDO:-} == "cancelled" ]]; then
+  kill -INT "$PPID"
+  exit 1
+elif [[ ${OMARCHY_TEST_SUDO:-} == "refused" ]]; then
+  exit 1
+else
+  exec "$@"
+fi
 STUB
 cat >"$mock_bin/yay" <<'STUB'
 #!/bin/bash
+
+if [[ ${OMARCHY_TEST_YAY:-} == "cancelled" ]]; then
+  kill -INT "$PPID"
+  exit 1
+elif [[ ${OMARCHY_TEST_YAY:-} == "refused" ]]; then
+  exit 1
+fi
 
 : "${OMARCHY_TEST_PACKAGE_CALLS:?}"
 {
@@ -100,6 +120,152 @@ grep -Fx 'pacman <-S> <--noconfirm> <--needed> <--> <--hookdir=/tmp/hooks>' "$pa
 grep -Fx 'pacman <-Q> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null ||
   fail "pkg-add verifies an option-shaped package name literally" "$(<"$package_calls")"
 pass "pkg-add keeps option-shaped package names out of pacman option parsing"
+
+service_mock_bin="$test_tmp/service-bin"
+mkdir -p "$service_mock_bin"
+cat >"$service_mock_bin/omarchy-plugin-enable" <<'STUB'
+#!/bin/bash
+
+echo "omarchy-plugin-enable $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"
+exit "${OMARCHY_TEST_PLUGIN_ENABLE_STATUS:-0}"
+STUB
+for helper in omarchy-system omarchy-webapp-install systemctl ufw usermod uwsm-app; do
+  printf '#!/bin/bash\n\necho "%s $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"\n' "$helper" >"$service_mock_bin/$helper"
+done
+cat >"$service_mock_bin/tailscale" <<'STUB'
+#!/bin/bash
+
+echo "tailscale $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"
+# Under sudo, tailscale up rejects omitting --operator when a non-root operator is already saved.
+if [[ -n ${OMARCHY_TEST_TAILSCALE_OPERATOR:-} && ${1:-} == "up" ]]; then
+  matched=0
+  shift
+  while (( $# > 0 )); do
+    if [[ $1 == "--operator=$OMARCHY_TEST_TAILSCALE_OPERATOR" ]]; then
+      matched=1
+      break
+    elif [[ $1 == "--operator" && ${2:-} == "$OMARCHY_TEST_TAILSCALE_OPERATOR" ]]; then
+      matched=1
+      break
+    fi
+    shift
+  done
+  if (( matched == 0 )); then
+    exit 1
+  fi
+fi
+STUB
+cat >"$service_mock_bin/omarchy-i18n" <<'STUB'
+#!/bin/bash
+
+printf '%s\n' "$*"
+STUB
+cat >"$service_mock_bin/gum" <<'STUB'
+#!/bin/bash
+
+exit "${OMARCHY_TEST_GUM_STATUS:-1}"
+STUB
+chmod +x "$service_mock_bin"/*
+
+if (( EUID == 0 )); then
+  skip "a service install or pkg-drop stops at a cancelled or refused sudo prompt (root is never prompted)"
+else
+  # Only the Ctrl-C is the user bailing; the presentation wrapper shows Failed for anything but 130.
+  for outcome in cancelled:130 refused:1; do
+    : >"$package_calls"
+    status=0
+    PATH="$service_mock_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+      OMARCHY_TEST_SUDO="${outcome%:*}" \
+      env --default-signal=INT "$ROOT/bin/omarchy-install-service-dropbox" >/dev/null 2>&1 || status=$?
+    (( status == ${outcome#*:} )) || fail "a ${outcome%:*} sudo prompt ends the Dropbox install with ${outcome#*:}" "status=$status"
+    [[ ! -s $package_calls ]] || fail "a ${outcome%:*} sudo prompt must not go on to the later Dropbox steps" "$(<"$package_calls")"
+  done
+  pass "a service install stops at a cancelled sudo prompt with 130 and at a refused one with 1"
+
+  for service in 1password sunshine; do
+    : >"$package_calls"
+    status=0
+    HOME="$test_tmp/service-home" PATH="$service_mock_bin:$mock_bin:$ROOT/bin:$PATH" \
+      OMARCHY_TEST_PACKAGE_CALLS="$package_calls" OMARCHY_TEST_PKG_MISSING_STATUS=1 \
+      OMARCHY_TEST_SUDO=cancelled \
+      env --default-signal=INT "$ROOT/bin/omarchy-install-service-$service" >/dev/null 2>&1 || status=$?
+    (( status == 130 )) || fail "a cancelled sudo prompt in the $service installer exits 130" "status=$status"
+  done
+  pass "the 1Password and Sunshine installers exit 130 on a cancelled sudo prompt"
+
+  for outcome in cancelled:130 refused:1; do
+    : >"$package_calls"
+    status=0
+    PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+      OMARCHY_TEST_SUDO="${outcome%:*}" \
+      env --default-signal=INT "$ROOT/bin/omarchy-pkg-drop" installed >/dev/null 2>&1 || status=$?
+    (( status == ${outcome#*:} )) || fail "a ${outcome%:*} sudo prompt ends pkg-drop with ${outcome#*:}" "status=$status"
+    ! grep -Fq 'pacman <-Rns>' "$package_calls" || fail "a ${outcome%:*} sudo prompt must not run pacman -Rns" "$(<"$package_calls")"
+  done
+  pass "pkg-drop stops at a cancelled sudo prompt with 130 and at a refused one with 1"
+fi
+
+: >"$package_calls"
+status=0
+PATH="$service_mock_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+  OMARCHY_TEST_GUM_STATUS=1 USER=tester \
+  "$ROOT/bin/omarchy-install-service-nordvpn" >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "declining the NordVPN reboot prompt exits 0" "status=$status"
+! grep -Fq 'omarchy-system ' "$package_calls" ||
+  fail "declining the NordVPN reboot prompt must not reboot" "$(<"$package_calls")"
+pass "declining the NordVPN reboot prompt exits 0 without rebooting"
+
+dropbox_calls="$test_tmp/dropbox-calls"
+: >"$dropbox_calls"
+status=0
+dropbox_output=$(
+  PATH="$service_mock_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$dropbox_calls" \
+    OMARCHY_TEST_PLUGIN_ENABLE_STATUS=1 \
+    "$ROOT/bin/omarchy-install-service-dropbox" 2>&1
+) || status=$?
+(( status == 0 )) || fail "a headless omarchy-plugin-enable failure must not abort the Dropbox install" "status=$status"
+grep -Fx 'omarchy-plugin-enable omarchy.dropbox' "$dropbox_calls" >/dev/null ||
+  fail "the Dropbox install still attempts to enable its bar plugin" "$(<"$dropbox_calls")"
+[[ $dropbox_output == *"Starting Dropbox..."* ]] ||
+  fail "a headless omarchy-plugin-enable failure must not prevent starting Dropbox" "$dropbox_output"
+pass "a headless omarchy-plugin-enable failure does not abort the Dropbox install"
+
+: >"$package_calls"
+status=0
+PATH="$service_mock_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+  OMARCHY_TEST_PLUGIN_ENABLE_STATUS=1 USER=tester \
+  "$ROOT/bin/omarchy-install-service-tailscale" >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "a headless omarchy-plugin-enable failure must not abort the Tailscale install" "status=$status"
+grep -Fx 'omarchy-plugin-enable omarchy.tailscale' "$package_calls" >/dev/null ||
+  fail "the Tailscale install still attempts to enable its bar plugin" "$(<"$package_calls")"
+grep -F 'omarchy-webapp-install Tailscale ' "$package_calls" >/dev/null ||
+  fail "a headless omarchy-plugin-enable failure must not prevent installing the Tailscale web app" "$(<"$package_calls")"
+pass "a headless omarchy-plugin-enable failure does not abort the Tailscale install"
+
+: >"$package_calls"
+status=0
+PATH="$service_mock_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+  OMARCHY_TEST_TAILSCALE_OPERATOR=tester USER=tester \
+  "$ROOT/bin/omarchy-install-service-tailscale" >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "retrying the Tailscale install with a saved operator must succeed" "status=$status"
+grep -Fx 'tailscale up --accept-routes --operator=tester' "$package_calls" >/dev/null ||
+  fail "the Tailscale install passes the operator to tailscale up" "$(<"$package_calls")"
+grep -Fx 'systemctl --user enable --now omarchy-tailscale-receive.service' "$package_calls" >/dev/null ||
+  fail "retrying the Tailscale install with a saved operator must still enable Taildrop" "$(<"$package_calls")"
+grep -F 'omarchy-webapp-install Tailscale ' "$package_calls" >/dev/null ||
+  fail "retrying the Tailscale install with a saved operator must still install the Tailscale web app" "$(<"$package_calls")"
+pass "retrying the Tailscale install with a saved operator passes --operator and finishes setup"
+
+for outcome in cancelled:130 refused:1; do
+  : >"$package_calls"
+  status=0
+  PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+    OMARCHY_TEST_YAY="${outcome%:*}" \
+    env --default-signal=INT "$ROOT/bin/omarchy-pkg-aur-add" some-aur-pkg >/dev/null 2>&1 || status=$?
+  (( status == ${outcome#*:} )) || fail "a ${outcome%:*} yay prompt ends pkg-aur-add with ${outcome#*:}" "status=$status"
+  [[ ! -s $package_calls ]] || fail "a ${outcome%:*} yay prompt must not go on to verify packages" "$(<"$package_calls")"
+done
+pass "pkg-aur-add stops at a cancelled yay prompt with 130 and at a refused one with 1"
 
 : >"$package_calls"
 PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \

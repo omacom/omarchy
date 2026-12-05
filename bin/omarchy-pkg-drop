@@ -4,6 +4,8 @@
 # omarchy:args=<packages...>
 # omarchy:requires-sudo=true
 
+trap 'exit 130' INT
+
 installed=()
 declare -A installed_exact=()
 declare -A selected=()
