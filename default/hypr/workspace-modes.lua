@@ -33,6 +33,7 @@ local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
 local LONE_SHARE = 0.8
+local SETTLE_MS = 100
 
 local M = {}
 
@@ -125,6 +126,55 @@ local function usable_area(monitor)
   }
 end
 
+-- What a floating window's titlebar adds above it, once the plugin is in.
+local function titlebar_height()
+  return hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+end
+
+-- Where on its monitor a floating window can sit with its titlebar and borders
+-- in view. Nothing for a window that is tiled, fullscreen or maximized.
+local function room_for(window)
+  local monitor = window.monitor
+  if not window.floating or (window.fullscreen or 0) ~= 0 or not monitor or not monitor.width then
+    return nil
+  end
+
+  local area = usable_area(monitor)
+  local border = hl.get_config("general.border_size") or 0
+  local above = titlebar_height() + border
+  return {
+    x = area.x + border,
+    y = area.y + above,
+    width = area.width - border * 2,
+    height = area.height - above - border,
+  }
+end
+
+-- Moves a floating window no further than brings it into view. One too large
+-- to fit keeps its titlebar in view and runs off the bottom or the far side.
+local function keep_in_view(window)
+  local room = room_for(window)
+  if not room then
+    return
+  end
+
+  local x = math.max(room.x, math.min(window.at.x, room.x + room.width - window.size.x))
+  local y = math.max(room.y, math.min(window.at.y, room.y + room.height - window.size.y))
+  if x ~= window.at.x or y ~= window.at.y then
+    hl.dispatch(hl.dsp.window.move({ x = x, y = y, relative = false, window = window }))
+  end
+end
+
+-- An app that will not go below a size of its own answers a smaller one by
+-- growing back around its middle, which can lift its titlebar under the bar or
+-- off the screen. Its answer takes a moment, so the window is checked again
+-- once it is in.
+local function keep_in_view_once_settled(window)
+  hl.timer(function()
+    keep_in_view(window)
+  end, { type = "oneshot", timeout = SETTLE_MS })
+end
+
 -- A workspace floated with windows on it keeps its arrangement: each window
 -- comes loose where it was tiled, drawn in a little and lowered to make room
 -- for its titlebar, so nothing lands on top of anything else.
@@ -146,7 +196,7 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+    local titlebar = titlebar_height()
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -159,6 +209,7 @@ local function place(window, spot)
       relative = false,
       window = window,
     }))
+    keep_in_view_once_settled(window)
     return
   end
 
@@ -173,6 +224,40 @@ local function place(window, spot)
   local step = cascade_offset()
   hl.dispatch(hl.dsp.window.move({ x = step, y = step, relative = true, window = window }))
   cascade = (cascade + 1) % CASCADE_SLOTS
+end
+
+-- Super + T. Hyprland floats a tiled window around the middle of its tile, at
+-- the size it last floated at or a little over the tile's, with no room for the
+-- titlebar that now sits above it. Floated from a tile along the top, the
+-- titlebar ends up under the bar, and a window that had the screen to itself
+-- runs off every edge. So the window shrinks if the screen is too small for
+-- it, and moves just far enough to be in view.
+--
+local function toggle_floating()
+  hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+
+  local window = hl.get_active_window()
+  local room = window and room_for(window)
+  if not room then
+    return
+  end
+
+  if window.size.x > room.width or window.size.y > room.height then
+    hl.dispatch(hl.dsp.window.resize({
+      x = math.min(window.size.x, room.width),
+      y = math.min(window.size.y, room.height),
+      relative = false,
+      window = window,
+    }))
+  end
+  keep_in_view(window)
+  keep_in_view_once_settled(window)
+end
+
+-- Return the same action for the keybinding and the menu's Lua replay.
+function o.toggle_floating()
+  o.bind_expressions[toggle_floating] = "o.toggle_floating()"
+  return toggle_floating
 end
 
 -- A window already floating on its own account -- an app with a float rule of
