@@ -434,6 +434,7 @@
   "monitor.extend": "Extend",
   "monitor.layout": "LAYOUT",
   "monitor.layoutHint": "ctrl+arrows or drag to arrange · r to rotate",
+  "monitor.layoutsProfiles": "Layouts & profiles",
   "monitor.mirror": "Mirror",
   "monitor.refreshRate": "REFRESH RATE",
   "monitor.resolution": "RESOLUTION",
