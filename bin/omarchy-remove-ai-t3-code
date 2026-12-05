@@ -3,9 +3,61 @@
 # omarchy:summary=Remove T3 Code along with its configuration and workspaces.
 # omarchy:requires-sudo=true
 
-set -e
+set -eu
 
 echo "Removing T3 Code..."
+
+t3_home="$HOME/.t3"
+unit=t3code.service
+unit_file="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit"
+[[ -e $unit_file ]] || unit_file="$HOME/.config/systemd/user/$unit"
+fragment=$(systemctl --user show --property=FragmentPath --value "$unit" 2>/dev/null) || fragment=
+if [[ -n $fragment ]]; then
+  unit_file=$fragment
+fi
+if [[ ! -f $fragment ]] &&
+  active_state=$(systemctl --user show --property=ActiveState --value "$unit" 2>/dev/null) &&
+  [[ -n $active_state && $active_state != "inactive" && $active_state != "failed" ]]; then
+  echo "Could not verify the running T3 Code service because its unit file is missing. Check the service before removing T3 Code." >&2
+  exit 1
+fi
+owned_unit=false
+
+# T3 installs into the user manager's unit path, which can differ from this shell's XDG config.
+# Only touch a generated service whose runtime belongs to the T3 home being removed.
+if [[ -f $unit_file && -O $unit_file && ! -L $unit_file ]]; then
+  escaped_home=${t3_home//%/%%}
+  exec_start=$(grep '^ExecStart=' "$unit_file" || true)
+  if grep -Fxq 'Description=T3 Code server' "$unit_file" &&
+    grep -Fxq -e "Environment=T3CODE_HOME=$escaped_home" -e "Environment=T3CODE_HOME=\"$escaped_home\"" "$unit_file" &&
+    [[ $exec_start == "ExecStart=$escaped_home/runtime/versions/"* ||
+      $exec_start == "ExecStart=\"$escaped_home/runtime/versions/"* ]]; then
+    owned_unit=true
+    if [[ -z $fragment ]]; then
+      echo "Could not verify the loaded T3 Code service; T3 Code was not removed." >&2
+      exit 1
+    fi
+  fi
+fi
+
+# Deregister this home while the server and its credentials are still available.
+# Do not invoke an unrelated t3 from PATH or follow a symlinked data home.
+if [[ -d $t3_home/userdata ]]; then
+  if [[ -L $t3_home || -L $t3_home/userdata || ! -x $t3_home/bin/t3 ]] ||
+    ! timeout 20s "$t3_home/bin/t3" connect unlink --base-dir "$t3_home" </dev/null; then
+    echo "Could not unlink T3 Connect. If this machine was linked, deregister it from your T3 Connect account." >&2
+  fi
+fi
+
+if [[ $owned_unit == true ]]; then
+  if ! systemctl --user disable --now "$unit"; then
+    echo "Could not disable and stop $unit; T3 Code was not removed." >&2
+    exit 1
+  fi
+  rm -f "$unit_file"
+  systemctl --user daemon-reload
+  systemctl --user reset-failed "$unit" 2>/dev/null || true
+fi
 
 # Installs from before the AppImage came from these packages.
 omarchy-pkg-drop t3code-bin t3code-nightly-bin
