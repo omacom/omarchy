@@ -31,6 +31,7 @@ run_update() {
   OMARCHY_UPDATE_LOGGED=1 \
   TEST_AVAILABLE_BYTES=${TEST_AVAILABLE_BYTES:-$((9 * 1024 * 1024 * 1024))} \
   TEST_DF_INVALID=${TEST_DF_INVALID:-0} \
+  TEST_CACHE_BYTES=${TEST_CACHE_BYTES:-} \
   TEST_PENDING=${TEST_PENDING:-} \
   OMARCHY_SNAPPER_CONFIG_PATH=${OMARCHY_SNAPPER_CONFIG_PATH:-$test_tmp/no-snapper} \
   SYSTEM_PKGS_MARKER="$system_pkgs_marker" \
@@ -53,11 +54,22 @@ SH
 }
 
 write_stub df '
-if (( TEST_DF_INVALID )); then
+if [[ $1 == "--output=source" ]]; then
+  if [[ ${!#} != "/" && -n ${TEST_CACHE_BYTES:-} ]]; then
+    [[ $TEST_CACHE_BYTES != "missing" ]] || exit 1
+    printf "Filesystem\ncache-fs\n"
+  else
+    printf "Filesystem\nroot-fs\n"
+  fi
+elif (( ${TEST_DF_INVALID:-0} )); then
   printf "Avail\nunknown\n"
+elif [[ ${!#} != "/" && -n ${TEST_CACHE_BYTES:-} ]]; then
+  printf "Avail\n%s\n" "$TEST_CACHE_BYTES"
 else
   printf "Avail\n%s\n" "$TEST_AVAILABLE_BYTES"
 fi'
+
+write_stub pacman-conf 'printf "/pkg-cache\n"'
 
 write_stub gum '
 printf "%s\n" "$*" >>"$GUM_MARKER"
@@ -66,23 +78,25 @@ if [[ ${1:-} == "confirm" ]]; then
 fi
 exit 0'
 
-# TEST_PENDING is the pending upgrade, one "name download-bytes installed-GiB
-# old-installed-GiB" per line; pacman reads nothing of the machine running the suite.
+# TEST_PENDING is the pending upgrade, one "name download-bytes
+# installed-bytes old-installed-bytes" per line.
 write_stub pacman '
-case $1 in
-  -Sup)
-    while read -r name download _; do
-      [[ -n $name ]] && echo "omarchy-target core/$name $download"
-    done <<<"$TEST_PENDING" ;;
-  -Si)
-    while read -r name _ size _; do
-      [[ -n $name ]] && printf "Name            : %s\nInstalled Size  : %s GiB\n\n" "$name" "$size"
-    done <<<"$TEST_PENDING" ;;
-  -Qi)
-    while read -r name _ _ size; do
-      [[ -n $name ]] && printf "Name            : %s\nInstalled Size  : %s GiB\n\n" "$name" "$size"
-    done <<<"$TEST_PENDING" ;;
-esac
+if [[ $1 == "-Sup" ]]; then
+  while read -r name download _; do
+    [[ -n $name ]] && echo "omarchy-target core/$name $download"
+  done <<<"$TEST_PENDING"
+fi
+exit 0'
+
+write_stub expac '
+while read -r name _ new_size old_size; do
+  [[ -n $name ]] || continue
+  if [[ $1 == "-S" ]]; then
+    echo "$new_size"
+  else
+    echo "$old_size"
+  fi
+done <<<"$TEST_PENDING"
 exit 0'
 
 write_stub omarchy-snapshot '
@@ -179,7 +193,7 @@ rm -f "$snapshot_marker" "$system_pkgs_marker"
 touch "$test_tmp/snapper-root"
 set +e
 output=$(TEST_AVAILABLE_BYTES=$((11 * 1024 * 1024 * 1024)) \
-  TEST_PENDING="cuda $((6 * 1024 * 1024 * 1024)) 5.00 4.50" \
+  TEST_PENDING="cuda $((6 * 1024 * 1024 * 1024)) $((5 * 1024 ** 3)) $((9 * 1024 ** 3 / 2))" \
   OMARCHY_SNAPPER_CONFIG_PATH="$test_tmp/snapper-root" run_update -y)
 status=$?
 set -e
@@ -193,7 +207,26 @@ pass "an upgrade bigger than the free space stops before pacman downloads it"
 # Without a snapshot, replaced files are freed: only the 0.5 GiB of growth counts.
 rm -f "$system_pkgs_marker"
 TEST_AVAILABLE_BYTES=$((11 * 1024 * 1024 * 1024)) \
-  TEST_PENDING="cuda $((6 * 1024 * 1024 * 1024)) 5.00 4.50" run_update -y >/dev/null ||
+  TEST_PENDING="cuda $((6 * 1024 * 1024 * 1024)) $((5 * 1024 ** 3)) $((9 * 1024 ** 3 / 2))" run_update -y >/dev/null ||
   fail "an upgrade that fits without a snapshot stops the update"
 [[ -f $system_pkgs_marker ]] || fail "an upgrade that fits without a snapshot does not reach pacman"
 pass "without a snapshot, only the packages' growth counts against the free space"
+
+rm -f "$system_pkgs_marker"
+status=0
+output=$(TEST_AVAILABLE_BYTES=$((100 * 1024 ** 3)) TEST_CACHE_BYTES=$((5 * 1024 ** 3)) \
+  TEST_PENDING="cuda $((6 * 1024 ** 3)) $((5 * 1024 ** 3)) $((9 * 1024 ** 3 / 2))" \
+  OMARCHY_SNAPPER_CONFIG_PATH="$test_tmp/snapper-root" run_update -y) || status=$?
+(( status == 1 )) || fail "an undersized separate package cache does not stop the update"
+[[ $output == *"6 GiB free on /pkg-cache, but only 5 GiB is free"* ]] ||
+  fail "the warning does not identify the cache and its download requirement" "$output"
+[[ ! -f $system_pkgs_marker ]] || fail "the update still reaches pacman with an undersized cache"
+pass "a separate cache warning identifies the cache and its download requirement"
+
+status=0
+output=$(TEST_AVAILABLE_BYTES=$((11 * 1024 ** 3)) TEST_CACHE_BYTES=missing \
+  TEST_PENDING="cuda $((6 * 1024 ** 3)) $((5 * 1024 ** 3)) $((9 * 1024 ** 3 / 2))" \
+  OMARCHY_SNAPPER_CONFIG_PATH="$test_tmp/snapper-root" run_update -y) || status=$?
+(( status == 1 )) || fail "an upgrade with a missing cache leaves no space for downloads on root"
+[[ ! -f $system_pkgs_marker ]] || fail "an upgrade still reaches pacman without room to recreate the cache on root"
+pass "a missing cache still counts downloads against root"

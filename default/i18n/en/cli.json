@@ -495,6 +495,7 @@
   "update.cancelled": "Update cancelled",
   "update.needsFreeSpace": "You need at least %1 GiB free to safely update Omarchy.",
   "update.needsSpaceForTransaction": "This update needs about %1 GiB free (%2 GiB to download, %3 GiB to install), but only %4 GiB is free. Free up space and update again, or set %5 to update anyway.",
+  "update.needsSpaceOnFilesystem": "This update needs about %1 GiB free on %2, but only %3 GiB is free. Free up space and update again, or set %4 to update anyway.",
   "update.alreadyRunning": "An Omarchy update is already running.",
   "update.pruneCache": "Prune package cache",
   "update.pruneFailed": "Could not prune the package cache.",

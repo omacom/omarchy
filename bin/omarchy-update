@@ -118,7 +118,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
-  omarchy-update-system-pkgs
+  OMARCHY_UPDATE_DATABASES_SYNCED=1 omarchy-update-system-pkgs
   omarchy-update-apple-graphics
 
   # Migrations call the shell over IPC, so give them one running current code.

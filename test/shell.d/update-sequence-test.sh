@@ -50,6 +50,9 @@ if [[ $step == "omarchy-migrate" && ${1:-} == "--pending" ]]; then
 fi
 printf '%s unattended=%s\n' "$step" "${OMARCHY_UPDATE_UNATTENDED:-}" >>"$STEP_LOG"
 [[ $step != "omarchy-migrate:--pending" || ${NO_PENDING:-} != 1 ]] || exit 1
+if [[ $step == "omarchy-update-system-pkgs" ]]; then
+  printf '%s\n' "${OMARCHY_UPDATE_DATABASES_SYNCED:-}" >"$STEP_LOG.databases-synced"
+fi
 if [[ ${0##*/} == "omarchy-update-orphan-pkgs" ]]; then
   printf '%s\n' "$@" >"$STEP_LOG.orphan-args"
 fi
@@ -161,6 +164,9 @@ diff <(expected_steps confirmed) <(steps_run) >"$test_tmp/order" ||
 grep -q '^omarchy-update-system-pkgs unattended=$' "$test_tmp/steps" ||
   fail "an update a person confirmed is treated as unattended"
 pass "-y is what marks an update unattended, not the update itself"
+[[ $(cat "$test_tmp/steps.databases-synced") == "1" ]] ||
+  fail "the system upgrade does not use the database already synced by the keyring step"
+pass "the system upgrade uses the package plan checked for disk space"
 [[ $(cat "$test_tmp/steps.orphan-args") == "-y" ]] || fail "a confirmed update approves orphan removal"
 pass "a confirmed update approves orphan removal"
 

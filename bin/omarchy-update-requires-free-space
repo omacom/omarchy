@@ -18,20 +18,8 @@ filesystem_of() {
   df --output=source "$1" 2>/dev/null | tail -n 1
 }
 
-# Sums the Installed Size lines of pacman -Si/-Qi output, in bytes.
-installed_bytes() {
-  awk -F' : ' '
-    /^Installed Size/ {
-      split($2, size, " ")
-      factor = 1
-      if (size[2] == "KiB") factor = 1024
-      else if (size[2] == "MiB") factor = 1024 ^ 2
-      else if (size[2] == "GiB") factor = 1024 ^ 3
-      else if (size[2] == "TiB") factor = 1024 ^ 4
-      total += size[1] * factor
-    }
-    END { printf "%.0f\n", total }
-  '
+sum_bytes() {
+  awk '{ total += $1 } END { printf "%.0f\n", total }'
 }
 
 # Rounded up, so the message never asks for less than the check needs.
@@ -44,24 +32,26 @@ in_gib() {
 # every replaced file is freed, but the snapshot the update took just before
 # keeps them all allocated.
 check_transaction() {
-  local line target size targets=() names=() download=0 new_size old_size growth reserve=$gib
-  local cache root_free cache_free needed free
+  # Leave room for filesystem metadata and work done after extraction.
+  local plan line target size targets=() download=0 new_sizes new_size old_size growth reserve=$gib
+  local cache cache_fs root_free cache_free needed path free
 
   # --print needs no root and takes no lock, and --noconfirm keeps a
   # replacement or conflict question from reaching the terminal. %s is the
   # download size, which is 0 for a package already in the cache.
+  plan=$(LC_ALL=C pacman -Sup --noconfirm --print-format 'omarchy-target %r/%n %s' 2>/dev/null) || return 0
   while read -r line; do
     [[ $line == "omarchy-target "* ]] || continue
     read -r _ target size <<<"$line"
     [[ $size =~ ^[0-9]+$ ]] || continue
     targets+=("$target")
-    names+=("${target#*/}")
     download=$(( download + size ))
-  done < <(LC_ALL=C pacman -Sup --noconfirm --print-format 'omarchy-target %r/%n %s' 2>/dev/null || true)
+  done <<<"$plan"
 
   (( ${#targets[@]} )) || return 0
 
-  new_size=$(LC_ALL=C pacman -Si -- "${targets[@]}" 2>/dev/null | installed_bytes)
+  new_sizes=$(LC_ALL=C expac -S '%m' -- "${targets[@]}" 2>/dev/null) || return 0
+  new_size=$(sum_bytes <<<"$new_sizes")
 
   # With a snapper root config the update has just snapshotted /, so replaced
   # files stay on disk until that snapshot is cleaned up: count the new
@@ -69,7 +59,7 @@ check_transaction() {
   if [[ -f ${OMARCHY_SNAPPER_CONFIG_PATH:-/etc/snapper/configs/root} ]]; then
     growth=$new_size
   else
-    old_size=$(LC_ALL=C pacman -Qi -- "${names[@]}" 2>/dev/null | installed_bytes)
+    old_size=$(LC_ALL=C expac -Q '%m' -- "${targets[@]#*/}" 2>/dev/null | sum_bytes)
     growth=$(( new_size > old_size ? new_size - old_size : 0 ))
   fi
 
@@ -77,19 +67,28 @@ check_transaction() {
   cache=$(LC_ALL=C pacman-conf CacheDir 2>/dev/null | head -n 1)
   cache=${cache:-/var/cache/pacman/pkg/}
 
-  # The reserve covers what runs after extraction: boot images, initramfs
-  # and the other post-transaction hooks.
-  needed=$(( download + growth + reserve ))
-  if [[ $(filesystem_of "$cache") == "$(filesystem_of /)" ]]; then
+  # A missing cache can be recreated on root by pacman. Only exclude its
+  # downloads from the root budget when the cache is known to be elsewhere.
+  cache_fs=$(filesystem_of "$cache")
+  if [[ -z $cache_fs || $cache_fs == "$(filesystem_of /)" ]]; then
+    needed=$(( download + growth + reserve ))
     (( root_free < needed )) || return 0
-    free=$root_free
+    echo "$(omarchy-i18n update.needsSpaceForTransaction "$(in_gib "$needed")" "$(in_gib "$download")" "$(in_gib "$growth")" "$(( root_free / gib ))" "OMARCHY_UPDATE_FORCE=1")"
   else
+    needed=$(( growth + reserve ))
     cache_free=$(available_bytes "$cache") || cache_free=$download
-    (( cache_free < download || root_free < growth + reserve )) || return 0
-    free=$(( root_free < cache_free ? root_free : cache_free ))
+    if (( root_free < needed )); then
+      path=/
+      free=$root_free
+    elif (( cache_free < download )); then
+      path=$cache
+      needed=$download
+      free=$cache_free
+    else
+      return 0
+    fi
+    echo "$(omarchy-i18n update.needsSpaceOnFilesystem "$(in_gib "$needed")" "$path" "$(( free / gib ))" "OMARCHY_UPDATE_FORCE=1")"
   fi
-
-  echo "$(omarchy-i18n update.needsSpaceForTransaction "$(in_gib "$needed")" "$(in_gib "$download")" "$(in_gib "$growth")" "$(( free / gib ))" "OMARCHY_UPDATE_FORCE=1")"
   return 1
 }
 
