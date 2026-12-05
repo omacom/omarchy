@@ -64,8 +64,10 @@ Item {
   // the monitor modesets, so the wake key's release arrives late and client-side
   // key repeat floods the field with that character. A held key has no business
   // typing a password; only holding Backspace/Delete to clear stays useful.
-  function dropsAutoRepeat(key) {
-    return key !== Qt.Key_Backspace && key !== Qt.Key_Delete
+  function dropsKeyPress(key, modifiers, isAutoRepeat) {
+    // Super chords can reach the field as text when the compositor drops their bindings.
+    return (modifiers & Qt.MetaModifier) !== 0
+      || (isAutoRepeat && key !== Qt.Key_Backspace && key !== Qt.Key_Delete)
   }
 
   function syncPasswordText() {
@@ -228,7 +230,7 @@ Item {
 
         Keys.onPressed: function(event) {
           root.wakeRequested()
-          if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
+          if (root.dropsKeyPress(event.key, event.modifiers, event.isAutoRepeat)) {
             event.accepted = true
             return
           }
