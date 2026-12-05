@@ -25,6 +25,8 @@
 #                  from icon_main, else icon_on_main
 #   icon_third     the small details of a logo of three colors: icon_on_main,
 #                  or icon_mark when the accent is already icon_on_main
+#   icon_detail    a lone detail inside a logo drawn from an app's icon: the
+#                  paper where it reads on icon_main, else the contrast color
 #   icon_red, icon_orange
 #                  the theme's own, or one drawn from the accent when the
 #                  theme has none
@@ -256,6 +258,14 @@ awk -F '\t' '
     third = role["icon_on_main"]
     if (role["icon_accent"] == role["icon_on_main"]) third = role["icon_mark"]
     role["icon_third"] = "icon_third" in color && is_hex(color["icon_third"]) ? color["icon_third"] : third
+
+    # A lone detail inside a logo drawn from an app icon (omarchy-theme-icon-auto),
+    # such as a letter or a face: the paper, as the cut-outs of the set are, where it
+    # reads on the main color (a contrast of 3, as for large text), else
+    # whichever of the paper and the contrast color reads better on it.
+    p = ratio(role["icon_paper"], role["icon_main"]); q = ratio(role["icon_contrast"], role["icon_main"])
+    detail = (p >= 3 || p >= q) ? role["icon_paper"] : role["icon_contrast"]
+    role["icon_detail"] = "icon_detail" in color && is_hex(color["icon_detail"]) ? color["icon_detail"] : detail
 
     for (key in role) print key "\t" role[key]
   }

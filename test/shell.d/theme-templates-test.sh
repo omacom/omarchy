@@ -352,13 +352,22 @@ auto icons-auto
 auto toggle icons-auto on
 auto icons-auto
 [[ -f $logo && $(<"$logo") != *"{{"* && $(readlink "$apps/omarchy-test-logo.svg") == "$logo" ]] || fail "an app the set leaves out is drawn in the theme's colors and linked"
-# The logo's ring covers more than its middle, so it takes the main color, and
-# the middle the accent.
+# The logo's ring covers more than its middle, so it is its body, in the main
+# gradient, and the middle, a lone detail inside it, takes the detail color.
 main=$(icon_role "$state/theme/colors.toml" icon_main)
-accent=$(icon_role "$state/theme/colors.toml" icon_accent)
+main_end=$(icon_role "$state/theme/colors.toml" icon_main_end)
+detail=$(icon_role "$state/theme/colors.toml" icon_detail)
 rsvg-convert -w 512 -h 512 "$logo" -o "$test_tmp/logo.png"
 pixel() { magick "$test_tmp/logo.png" -format "#%[hex:p{$1,$2}]" info: | cut -c1-7 | tr 'A-F' 'a-f'; }
-[[ $(pixel 256 94) == "${main,,}" && $(pixel 256 256) == "${accent,,}" ]] || fail "a logo's largest color takes the main color and the other the accent"
+# within a few levels of the gradient between two colors
+on_ramp() {
+  awk -v c="$1" -v a="$2" -v b="$3" 'function h(s, i) { return index("0123456789abcdef", tolower(substr(s, i, 1))) - 1 }
+    function ch(s, i) { return 16 * h(s, i) + h(s, i + 1) }
+    BEGIN { for (i = 2; i <= 6; i += 2) { lo = ch(a, i) < ch(b, i) ? ch(a, i) : ch(b, i); hi = ch(a, i) + ch(b, i) - lo
+      if (ch(c, i) < lo - 6 || ch(c, i) > hi + 6) exit 1 } }'
+}
+on_ramp "$(pixel 256 94)" "$main" "$main_end" && [[ $(pixel 256 256) == "${detail,,}" ]] ||
+  fail "a logo's largest tone takes the main gradient and a lone detail inside it the detail color"
 [[ ! -e $home/.local/state/omarchy/icons-auto/omawrite.svg.tpl ]] || fail "an app the set draws keeps the set's drawing"
 
 # An app that names its icon by its file is drawn under a name made from the

@@ -29,7 +29,7 @@ AUTO="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/icons-auto"
 ORIGINALS="$AUTO/originals"
 # Raised when omarchy-theme-icon-auto draws differently, so every template is
 # made again.
-DRAWING=15
+DRAWING=16
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 DRAW=true
 [[ ${1:-} == "--no-draw" ]] && DRAW=false
