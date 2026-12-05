@@ -25,7 +25,10 @@ key_trusted() {
 # filesystem and verify it before replacing trustdb.gpg or removing pubring.kbx,
 # so an interrupted repair never leaves the keyring without ownertrust.
 repair_stray_keybox() (
-  [[ -s $gnupg_dir/pubring.gpg && -f $gnupg_dir/pubring.kbx ]] || exit 0
+  # Stock ISO installs create /etc/pacman.d/gnupg mode 0700 root:root, so the
+  # desktop user cannot stat files inside it directly.
+  sudo test -f "$gnupg_dir/pubring.kbx" || exit 0
+  sudo test -s "$gnupg_dir/pubring.gpg" || exit 0
   if [[ $(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --with-colons --list-keys 2>/dev/null) =~ (^|$'\n')pub:u: ]]; then
     exit 0
   fi
@@ -41,8 +44,12 @@ repair_stray_keybox() (
   tmp_dir=$(sudo mktemp -d "$gnupg_dir/.trustdb.XXXXXX")
   trap 'sudo rm -rf "$tmp_dir" 2>/dev/null || true' EXIT
   tmp_trustdb="$tmp_dir/trustdb.gpg"
+  kbx_keys="$tmp_dir/kbx-keys.gpg"
 
   gpg_ring=(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --no-default-keyring --keyring "$gnupg_dir/pubring.gpg" --trustdb-name "$tmp_trustdb")
+  # Export any public keys found only in the stray keybox before removing it,
+  # without mutating pubring.gpg until the staged trustdb passes verification.
+  sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --output "$kbx_keys" --export 2>/dev/null || true
   printf '%s\n' "$ownertrust" | "${gpg_ring[@]}" --import-ownertrust
   for trusted in "$keyrings_dir"/*-trusted; do
     if [[ -s $trusted ]]; then
@@ -59,6 +66,13 @@ repair_stray_keybox() (
   sudo gpgconf --homedir "$gnupg_dir" --kill all 2>/dev/null || true
   sudo mv -f "$tmp_trustdb" "$gnupg_dir/trustdb.gpg"
   sudo rm -f "$gnupg_dir/pubring.kbx" "$gnupg_dir/pubring.kbx~" "$gnupg_dir/trustdb.gpg~"
+  if sudo test -s "$kbx_keys"; then
+    sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --import "$kbx_keys"
+  fi
+  # Repopulate installed keyrings so any key added while pubring.kbx shadowed
+  # pubring.gpg gets locally signed even when --needed skips the package below.
+  sudo pacman-key --populate
+  sudo chmod 644 "$gnupg_dir/trustdb.gpg"
 )
 
 repair_stray_keybox

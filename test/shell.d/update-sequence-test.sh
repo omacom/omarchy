@@ -283,6 +283,10 @@ case "${1:-}" in
     ;;
   stop|start)
     printf 'systemctl:%s %s\n' "$1" "$2" >>"$STEP_LOG"
+    if [[ $1 == "start" && ${WKD_START_FAIL_FIRST:-0} == 1 && ! -f $WKD_STATE.started ]]; then
+      touch "$WKD_STATE.started"
+      exit 1
+    fi
     exit 0
     ;;
 esac
@@ -320,6 +324,14 @@ grep -qx 'systemctl stop archlinux-keyring-wkd-sync.service' "$wkd_log" ||
 ! grep -qx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log" ||
   fail "update never starts wkd-sync timer when it was inactive beforehand" "$(cat "$wkd_log")"
 pass "update cancels pending wkd-sync auto-restart and leaves an inactive timer stopped"
+
+: >"$wkd_log"
+rm -f "$wkd_state" "$wkd_state.started"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=1 WKD_SERVICE_MODE=inactive \
+  WKD_START_FAIL_FIRST=1 run_update -y || fail "update still finishes if first timer restart fails"
+(( $(grep -cx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log") == 2 )) ||
+  fail "cleanup retries restarting wkd-sync timer when the first restart fails" "$(cat "$wkd_log")"
+pass "update retries restarting wkd-sync timer in cleanup if the first restart fails"
 
 : >"$wkd_log"
 rm -f "$wkd_state"

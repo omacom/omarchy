@@ -69,9 +69,8 @@ pause_keyring_wkd_sync() {
 }
 
 resume_keyring_wkd_sync() {
-  if (( wkd_sync_timer_paused )); then
+  if (( wkd_sync_timer_paused )) && sudo -n systemctl start "$wkd_sync_timer"; then
     wkd_sync_timer_paused=0
-    sudo -n systemctl start "$wkd_sync_timer" || true
   fi
 }
 

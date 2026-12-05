@@ -45,6 +45,25 @@ trust_file="$KEYRING_TEST_DIR/alarm-trust"
 omarchy_trust_file="$KEYRING_TEST_DIR/omarchy-trust"
 gnupg_dir="$KEYRING_TEST_DIR/gnupg"
 
+if [[ $1 == "gpg" && " $* " == *" --export"* && " $* " != *" --export-ownertrust"* ]]; then
+  out_arg=""
+  args=("$@")
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    if [[ ${args[i]} == "--output" ]]; then
+      out_arg=${args[i + 1]}
+      break
+    fi
+  done
+  if [[ -n $out_arg && ${KEYRING_TEST_KBX_KEYS:-0} == 1 ]]; then
+    printf 'kbx-only-key\n' >"$out_arg"
+  fi
+  exit 0
+fi
+
+if [[ $1 == "gpg" && " $* " == *" --import "* ]]; then
+  exit 0
+fi
+
 if [[ $1 == "gpg" && " $* " == *" --export-ownertrust"* ]]; then
   printf 'CB2B5565F797D4ECAC1D22A6F2E4E7414F16F8EE:6:\n'
   exit 0
@@ -101,13 +120,17 @@ if [[ $1 == "gpg" && ${*: -1} == "$alarm_key" ]]; then
   exit 0
 fi
 
-if [[ $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" ]]; then
+if [[ $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" || $1 == "test" ]]; then
   "$@"
   rc=$?
   if [[ $1 == "mv" && ${*: -1} == "$gnupg_dir/trustdb.gpg" ]] && (( rc == 0 )); then
     echo "f" >"$omarchy_trust_file"
   fi
   exit "$rc"
+fi
+
+if [[ $1 == "pacman-key" && $2 == "--populate" && $# == 2 ]]; then
+  exit 0
 fi
 
 if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "archlinuxarm" ]]; then
@@ -518,20 +541,27 @@ fi
   fail "failed staged trustdb rebuild cleans up its temporary directory"
 pass "update-keyring preserves trustdb.gpg and pubring.kbx if staged rebuild fails"
 
-# When staging succeeds, repair atomically replaces trustdb.gpg with mode 644,
-# removes the stray keybox, and restores trust before pacman runs.
+# When staging succeeds, repair checks via sudo test (for mode 0700 gnupg),
+# preserves any keybox-only public keys, atomically replaces trustdb.gpg with
+# mode 644, removes the stray keybox, and repopulates installed keyrings.
 : >"$log_file"
 rm -f "$test_tmp/list-calls"
-KEYRING_TEST_OMARCHY_TRUST=- run_keyring >"$test_tmp/repair.out" 2>&1 ||
+KEYRING_TEST_OMARCHY_TRUST=- KEYRING_TEST_KBX_KEYS=1 run_keyring >"$test_tmp/repair.out" 2>&1 ||
   fail "update-keyring repairs a stray pubring.kbx shadowing pubring.gpg" "$(cat "$test_tmp/repair.out")"
 [[ ! -e $gnupg_dir/pubring.kbx ]] || fail "repair removes stray pubring.kbx"
 [[ -s $gnupg_dir/pubring.gpg ]] || fail "repair keeps pubring.gpg intact"
 [[ $(stat -c '%a' "$gnupg_dir/trustdb.gpg") == "644" ]] ||
   fail "repair installs trustdb.gpg with mode 644" "$(stat -c '%a' "$gnupg_dir/trustdb.gpg")"
+grep -Eq $'^sudo\ttest\t-f\t'"$gnupg_dir"'/pubring\.kbx$' "$log_file" ||
+  fail "repair checks pubring.kbx via sudo test for mode 0700 gnupg directories" "$(cat "$log_file")"
+grep -Eq $'^sudo\tgpg\t.*--import\t.*kbx-keys\.gpg$' "$log_file" ||
+  fail "repair imports public keys found only in the stray keybox" "$(cat "$log_file")"
 grep -Eq $'^sudo\tgpg\t.*--import-ownertrust\t'"$keyrings_dir"'/omarchy-trusted$' "$log_file" ||
   fail "repair re-imports installed *-trusted ownertrust files" "$(cat "$log_file")"
 grep -Eq $'^sudo\tgpg\t.*--check-trustdb$' "$log_file" ||
   fail "repair validates the staged trustdb before replacing trustdb.gpg" "$(cat "$log_file")"
+grep -Eq $'^sudo\tpacman-key\t--populate$' "$log_file" ||
+  fail "repair repopulates installed keyrings after removing stray pubring.kbx" "$(cat "$log_file")"
 grep -F "Keys are correct" "$test_tmp/repair.out" >/dev/null ||
   fail "update-keyring succeeds after repairing stray pubring.kbx" "$(cat "$test_tmp/repair.out")"
 pass "update-keyring atomically repairs a stray pubring.kbx shadowing pubring.gpg"
