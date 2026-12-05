@@ -1,12 +1,6 @@
 #!/bin/bash
 
-# A unified SuperGrok account bills Cursor (as Grok Build), Grok Bot and the
-# Grok CLI against one shared weekly pool. The Grok collector reports that
-# pool once, from xAI's credits endpoint; the Cursor and Grok Bot collectors
-# read the same pool from Cursor's dashboard as if it were an allowance of
-# their own. Each defers to Grok while a Grok sign-in on this machine can
-# report the pool, and keeps its reading when none can, so the panel never
-# loses the pool's only weekly meter.
+# Collectors keep and tag their readings. The panel decides what to show.
 
 set -euo pipefail
 
@@ -32,12 +26,14 @@ GROK_CREDITS = {
   }
 }
 
-marking = {"on": True}
+marking = {"on": True, "fail": False}
 
 # GetSandUsageStatus on a unified account: the pool's percent with the
 # fields naming whose bill it is. A plain account reports a Grok Bot
 # allowance of its own, with no unified marking at all.
 def sand(request):
+  if marking["fail"]:
+    return 503
   if not marking["on"]:
     return {"usagePercent": 12.0, "hasNonZeroIncludedLimit": True, "nextResetTimestampUtc": PERIOD_END}
   return {
@@ -74,67 +70,55 @@ ROUTES = {
 def cursor_signin():
   write_json(config_home() / "cursor" / "auth.json", {"accessToken": jwt({"sub": "acc-1", "email": "me@example.com"})})
 
-def grok_signin(signed_in=True):
-  grok_home = home() / ".grok"
-  grok_home.mkdir(parents=True, exist_ok=True)
-  if signed_in:
-    write_json(grok_home / "auth.json", {"https://auth.x.ai::client": {"key": "token-grok", "user_id": "u-grok", "expires_at": iso_in(6 * 3600)}})
+def grok_signin(expires_in=6 * 3600):
+  write_json(home() / ".grok" / "auth.json", {"https://auth.x.ai::client": {
+    "key": "token-grok", "user_id": "u-grok", "email": "me@example.com",
+    "expires_at": iso_in(expires_in), "refresh_token": "fixture",
+  }})
 
-def grokbot():
+def record(agent, *args):
   with FakeHttp(ROUTES):
-    return collect("grokbot", "--force")
+    return collect(agent, *args)
 
-def cursor():
-  with FakeHttp(ROUTES):
-    return collect("cursor", "--force")
-
-# ------------------------------------------------- unified pool, Grok here
+def shared(row):
+  return [limit["label"] for limit in row["limits"] if limit.get("sharedGrokPool") is True]
 
 sandbox()
 cursor_signin()
-grok_signin(True)
+grok_signin()
 
-record = grokbot()
-expect("Grok Bot defers the shared pool to Grok's own meter",
-       [record["ready"], record["limits"]], [False, []], record)
+grok_row = record("grok", "--force")
+expect("Grok marks a measured unified weekly limit", [grok_row["accountName"], shared(grok_row)],
+       ["me@example.com", ["Weekly"]], grok_row)
+expect("the Grok marker survives a cache hit", shared(record("grok")), ["Weekly"])
+bot_row = record("grokbot", "--force")
+expect("Grok Bot retains its weekly reading even with Grok signed in",
+       [bot_row["ready"], shared(bot_row)], [True, ["Weekly"]], bot_row)
+cursor_row = record("cursor", "--force")
+expect("Cursor marks only the included weekly meters",
+       shared(cursor_row), ["Included total", "Auto models", "Named models"], cursor_row)
+expect("Cursor on-demand still stands apart",
+       cursor_row["limits"][-1]["label"], "On-demand $5.00 / $20.00", cursor_row)
 
-record = cursor()
-labels = [entry["label"] for entry in record["limits"]]
-expect("Cursor keeps only the on-demand budget of the shared pool",
-       [record["ready"], labels], [True, ["On-demand $5.00 / $20.00"]], record)
-
-# ------------------------------------------------ unified pool, no Grok here
-
-sandbox()
-cursor_signin()
-grok_signin(False)
-
-record = grokbot()
-expect("with no Grok sign-in to defer to, Grok Bot keeps the pool as the only weekly reading",
-       [record["ready"], [entry["label"] for entry in record["limits"]], [entry["percent"] for entry in record["limits"]]],
-       [True, ["Weekly"], [0.43]], record)
-
-record = cursor()
-expect("with no Grok sign-in to defer to, Cursor keeps its meters",
-       [entry["label"] for entry in record["limits"]],
-       ["Included total", "Auto models", "Named models", "On-demand $5.00 / $20.00"], record)
-
-# ------------------------------------------------------------- not unified
-
-# A plain account meters Grok Bot apart from Cursor's plan: the reading has
-# no unified marking, and no sign-in anywhere changes that.
-sandbox()
-cursor_signin()
-grok_signin(True)
+marking["fail"] = True
+bot_stale = record("grokbot", "--force")
+expect("a failed check retains Grok Bot's meter and marker",
+       [bot_stale["limitsStale"], shared(bot_stale)], [True, ["Weekly"]], bot_stale)
+expect("a failed classification check preserves Cursor's last confirmed marker",
+       shared(record("cursor", "--force")), ["Included total", "Auto models", "Named models"])
+marking["fail"] = False
 marking["on"] = False
+expect("a successful non-unified answer clears Cursor's marker", shared(record("cursor", "--force")), [])
+bot_plain = record("grokbot", "--force")
+expect("a genuine Grok Bot allowance is kept and unmarked",
+       [shared(bot_plain), bot_plain["limits"][0]["percent"]], [[], 0.12], bot_plain)
 
-record = grokbot()
-expect("a Grok Bot allowance of its own is kept beside a Grok sign-in",
-       [[entry["label"] for entry in record["limits"]], [entry["percent"] for entry in record["limits"]]],
-       [["Weekly"], [0.12]], record)
-
-record = cursor()
-expect("Cursor's plan meters are kept when nothing marks a shared pool",
-       [entry["label"] for entry in record["limits"]],
-       ["Included total", "Auto models", "Named models", "On-demand $5.00 / $20.00"], record)
+sandbox()
+cursor_signin()
+grok_signin(expires_in=-3600)
+paused = record("grok", "--force")
+expect("an expired Grok login with no cached reading publishes no replacement",
+       [paused["usageStatusText"], shared(paused)], ["Limits paused", []], paused)
+marking["on"] = True
+expect("dashboard keeps the reading when Grok is paused", shared(record("grokbot", "--force")), ["Weekly"])
 PY
