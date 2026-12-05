@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
@@ -568,12 +569,18 @@ Panel {
     // popup follows wherever the widget is placed.
     centerOnBar: false
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(480))
+    contentWidth: panel.fittedContentWidth(Math.max(
+      Style.space(480),
+      panel.loadedContent
+        ? panel.loadedContent.implicitWidth + panel.padding * 2 + Border.left(panel.borderSpec) + Border.right(panel.borderSpec)
+        : 0
+    ))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias locationField: locationField
+      implicitWidth: weatherColumn.requiredWidth
       implicitHeight: weatherColumn.implicitHeight
       anchors.fill: parent
       blocked: root.editingLocation
@@ -592,32 +599,33 @@ Panel {
 
         Column {
           id: weatherColumn
+          readonly property real requiredWidth: Math.max(heroRow.implicitWidth, forecastRow.implicitWidth)
           width: weatherScroll.width
           spacing: Style.space(14)
 
       // ---- Hero row: big icon + temp on the left; location and stats stacked on the right.
-      Item {
+      RowLayout {
+        id: heroRow
         width: parent.width
-        height: Math.max(heroLeft.height, heroRight.height)
+        spacing: Style.space(20)
 
         Row {
           id: heroLeft
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(16)
-          anchors.verticalCenter: parent.verticalCenter
+          Layout.alignment: Qt.AlignVCenter
+          Layout.leftMargin: Style.space(16)
           spacing: Style.space(16)
 
           Text {
             id: heroIcon
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: 5
+            anchors.verticalCenterOffset: Style.space(5)
             text: root.label || "—"
             color: root.bar.foreground
             font.family: root.bar.fontFamily
             // Decorative condition emoji; intentionally larger than the
-            // Style.font.* scale's displayLarge (28).
-            font.pixelSize: 64
+            // Style.font.* scale's displayLarge (28), scaled with fontBaseSize.
+            font.pixelSize: Style.fontPx(64 / 12)
           }
 
           Row {
@@ -633,9 +641,9 @@ Panel {
               text: root.reportTempNum || "—"
               color: root.bar.foreground
               font.family: root.bar.fontFamily
-              // Hero temperature read-out; deliberately oversized, outside
-              // the Style.font.* scale.
-              font.pixelSize: 56
+              // Hero temperature read-out; deliberately oversized, scaled with
+              // fontBaseSize so it never crowds the stats as the card shrinks.
+              font.pixelSize: Style.fontPx(56 / 12)
               font.bold: true
             }
             Text {
@@ -650,16 +658,22 @@ Panel {
           }
         }
 
+        Item {
+          Layout.fillWidth: true
+        }
+
         Column {
           id: heroRight
-          width: Math.max(Style.space(190), weatherStats.implicitWidth)
-          anchors.right: parent.right
-          anchors.rightMargin: Style.space(20)
-          anchors.verticalCenter: parent.verticalCenter
+          readonly property real contentMinWidth: Math.max(Style.space(190), weatherStats.implicitWidth)
+          Layout.alignment: Qt.AlignVCenter
+          Layout.rightMargin: Style.space(20)
+          Layout.minimumWidth: contentMinWidth
+          Layout.preferredWidth: contentMinWidth
           spacing: Style.space(12)
 
-          Row {
+          RowLayout {
             visible: !root.editingLocation && root.reportLocation !== ""
+            width: parent.width
             spacing: Style.space(6)
 
             TapHandler {
@@ -674,7 +688,7 @@ Panel {
               color: Qt.darker(root.bar.foreground, 1.4)
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.body
-              anchors.verticalCenter: parent.verticalCenter
+              Layout.alignment: Qt.AlignVCenter
             }
             Text {
               textFormat: Text.PlainText
@@ -683,7 +697,9 @@ Panel {
               font.family: root.bar.fontFamily
               font.pixelSize: Style.font.body
               font.letterSpacing: 1
-              anchors.verticalCenter: parent.verticalCenter
+              elide: Text.ElideRight
+              Layout.fillWidth: true
+              Layout.alignment: Qt.AlignVCenter
             }
           }
 
@@ -766,7 +782,7 @@ Panel {
           Row {
             id: weatherStats
             visible: !!root.current
-            spacing: Style.space(36)
+            spacing: Style.space(24)
 
             Column {
               spacing: Style.space(5)
