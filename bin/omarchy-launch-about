@@ -152,7 +152,13 @@ about_fastfetch() {
 
 logo_dimensions() {
   [[ -f $LOGO_FILE ]] || return 1
-  printf '%s %s' "$(display_columns <"$LOGO_FILE")" "$(wc -l <"$LOGO_FILE")"
+  printf '%s %s' "$(logo_text | display_columns)" "$(wc -l <"$LOGO_FILE")"
+}
+
+# The logo as it reaches the screen. A logo drawn in colour carries escape codes
+# that take no columns, and the render it is looked for in has them stripped.
+logo_text() {
+  sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$LOGO_FILE"
 }
 
 hypr_dispatch() {
@@ -331,10 +337,10 @@ measure_layout() {
 # Tab-separated, and the offset first, because the line may hold spaces of its
 # own and splitting on them would cut the landmark short.
 logo_landmark() {
-  LC_ALL=C.UTF-8 awk '
+  logo_text 2>/dev/null | LC_ALL=C.UTF-8 awk '
     { if (length($0) > best) { best = length($0); line = $0; at = NR - 1 } }
     END { if (best > 0) printf "%d\t%s\n", at, line }
-  ' "$LOGO_FILE" 2>/dev/null
+  '
 }
 
 # The About screen's own reasons the logo might not be where these frames would
