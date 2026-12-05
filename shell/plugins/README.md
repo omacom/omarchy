@@ -86,10 +86,15 @@ The carousel renders only the slices that fit on the screen plus one prefetch sl
 
 ## Lock screen
 
-Session-lock surface using Quickshell's native `WlSessionLock` and two
-separate PAM services: `omarchy-lock-password` for password auth and,
-only when fingerprints are enrolled, `omarchy-lock-fingerprint` for
-fingerprint auth. It mirrors the previous lock screen field dimensions,
+Session-lock surface using Quickshell's native `WlSessionLock` and
+separate PAM services: `omarchy-lock-password` for password auth,
+`omarchy-lock-fingerprint` for fingerprint auth when fingerprints are
+enrolled, and `omarchy-lock-extra` for one more method (a face, a
+security key) when that file exists. The extra stack decides when to act;
+the lock keeps a conversation open with it, shows its messages in the
+password field, unlocks on success, starts it again after a failure
+(backing off to a minute when it fails at once), and starts no new attempt
+while the displays are blank. It mirrors the previous lock screen field dimensions,
 colors, blurred wallpaper, placeholder, and Hyprland-driven corners.
 The plugin sets `keepLoaded: true` so a plugin hot-reload (for example
 an installed bar widget changing on disk) does not destroy the lock
