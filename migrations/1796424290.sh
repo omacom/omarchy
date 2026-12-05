@@ -4,8 +4,7 @@ echo "Put the printer widget in the tray's drawer"
 # set up, and starts nothing before that, so adding it to every existing bar
 # is free: a machine without a printer never sees it.
 #
-# Best-effort, like the put below: an update whose shell cannot be asked still
-# finishes, and restarts the shell once the migrations are through.
+# Placement is best-effort when an update runs without a graphical session.
 omarchy-shell -q shell rescanPlugins
 
 config_file="$HOME/.config/omarchy/shell.json"
@@ -18,16 +17,29 @@ on_bar() {
 # widget in its place: the entry keeps where it stands and the settings the
 # two share, and no bar ends up with two, which would announce every print
 # twice. The plugin's own folder is the user's and stays.
-if ! on_bar omarchy.printer && on_bar navjottomer.printer; then
-  tmp=$(mktemp)
-  jq '
-    def rename:
-      if . == "navjottomer.printer" then "omarchy.printer"
-      elif type == "object" and .id == "navjottomer.printer" then .id = "omarchy.printer"
+if on_bar navjottomer.printer; then
+  already_placed=false
+  if on_bar omarchy.printer; then
+    already_placed=true
+  fi
+  target=$(realpath -e -- "$config_file")
+  tmp=$(mktemp "$(dirname "$target")/.omarchy-printer.XXXXXX")
+  jq --argjson already_placed "$already_placed" '
+    def migrate:
+      if . == "navjottomer.printer" or (type == "object" and .id == "navjottomer.printer") then
+        if $already_placed then empty
+        elif type == "object" then .id = "omarchy.printer"
+        else "omarchy.printer"
+        end
+      else .
       end;
 
-    .bar.layout |= map_values(if type == "array" then map(rename) end)
-  ' "$config_file" >"$tmp" && mv "$tmp" "$config_file" || rm -f "$tmp"
+    .bar.layout |= map_values(if type == "array" then map(migrate) else . end)
+  ' "$target" >"$tmp" && chmod --reference="$target" "$tmp" && mv -- "$tmp" "$target" || {
+    rm -f -- "$tmp"
+    exit 1
+  }
+  omarchy-shell -q shell reloadConfig
 fi
 
 if on_bar omarchy.printer; then
