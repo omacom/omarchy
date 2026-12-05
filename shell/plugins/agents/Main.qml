@@ -787,6 +787,25 @@ Item {
     return result
   }
 
+  // Local calendar date (YYYY-MM-DD) a provider's today* counters belong to.
+  // Prefer the provider's own recentDays window over the snapshot timestamp so
+  // a post-midnight write with an unrefreshed collector still reads as stale.
+  function snapshotDate(snapshot, stats) {
+    var recent = stats && Array.isArray(stats.recentDays) ? stats.recentDays : []
+    var latest = ""
+    for (var i = 0; i < recent.length; i++) {
+      var date = recent[i] ? String(recent[i].date || "") : ""
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date > latest) latest = date
+    }
+    if (latest !== "") return latest
+
+    var raw = snapshot && snapshot.updatedAt ? String(snapshot.updatedAt).trim() : ""
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+    if (raw === "") return ""
+    var parsed = new Date(raw)
+    return isNaN(parsed.getTime()) ? "" : dateString(parsed)
+  }
+
   function emptyTokenBucket() {
     return { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 }
   }
@@ -806,6 +825,7 @@ Item {
 
   function aggregateSnapshots(snapshots) {
     var dates = recentDateStrings()
+    var today = dates[dates.length - 1]
     var devices = {}
     var providers = {}
 
@@ -850,9 +870,15 @@ Item {
         // count prompts, so a missing value reads as true.
         acc.hasPromptStats = acc.hasPromptStats || stats.hasPromptStats !== false
         var additive = String(stats.scope || "device") !== "account"
-        acc.todayPrompts = combineNumber(additive, acc.todayPrompts, stats.todayPrompts)
-        acc.todaySessions = combineNumber(additive, acc.todaySessions, stats.todaySessions)
-        acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, stats.todayTotalTokens)
+        // today* counters only mean "today" on the day they were recorded; an
+        // offline machine's stale snapshot still contributes to recentDays and
+        // lifetime totals, not today's.
+        if (snapshotDate(snapshot, stats) === today) {
+          acc.todayPrompts = combineNumber(additive, acc.todayPrompts, stats.todayPrompts)
+          acc.todaySessions = combineNumber(additive, acc.todaySessions, stats.todaySessions)
+          acc.todayTotalTokens = combineNumber(additive, acc.todayTotalTokens, stats.todayTotalTokens)
+          combineObjectNumbers(additive, acc.todayTokensByModel, stats.todayTokensByModel || {})
+        }
         acc.totalPrompts = combineNumber(additive, acc.totalPrompts, stats.totalPrompts)
         acc.totalSessions = combineNumber(additive, acc.totalSessions, stats.totalSessions)
         // Active days overlap between machines, so union the dates rather than
@@ -861,7 +887,6 @@ Item {
         var activeDates = Array.isArray(stats.activeDates) ? stats.activeDates : []
         for (var ad = 0; ad < activeDates.length; ad++) acc.activeDates[String(activeDates[ad])] = true
         acc.activeDays = Math.max(acc.activeDays, numberValue(stats.activeDays))
-        combineObjectNumbers(additive, acc.todayTokensByModel, stats.todayTokensByModel || {})
 
         var recent = Array.isArray(stats.recentDays) ? stats.recentDays : []
         for (var r = 0; r < recent.length; r++) {
