@@ -49,7 +49,7 @@ ShellRoot {
     dock = library ? load("/shell/plugins/dock/Dock.qml", { shell: fakeShell }) : null
     if (!dock) { finish(); return }
 
-    library.beginLaunchFeedback("Agent")
+    library.beginLaunchFeedback("omarchy-agent", "Agent")
     dock.launches = { "omarchy-agent": { at: Date.now(), windows: 0 } }
 
     fakeBar.activePopout = null
@@ -68,7 +68,7 @@ ShellRoot {
       root.check(root.summoned.indexOf("omarchy.osd") < 0, "the launch OSD never shows once the panel has opened: " + JSON.stringify(root.summoned))
 
       // An OSD already on screen when the panel opens is taken down.
-      root.library.beginLaunchFeedback("Agent")
+      root.library.beginLaunchFeedback("omarchy-agent", "Agent")
       root.library.launchOsdOpen = true
       fakeBar.activePopout = null
       fakeBar.activePopout = { id: "omarchy.agents" }
