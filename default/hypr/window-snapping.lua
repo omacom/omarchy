@@ -1,0 +1,269 @@
+-- Window snapping, the way Windows and KDE do it. Turned on with
+-- `omarchy-hyprland-window-snapping-toggle` (Appearance > Windows), whose
+-- toggles/window-snapping.lua calls enable() here.
+--
+--   Drag to an edge  (by the titlebar, Super + drag, or an app's own titlebar):
+--                    a side edge snaps to that half, the top or bottom quarter
+--                    of a side edge to a quarter, the top edge maximizes. On an
+--                    edge shared with another monitor it snaps after a pause, so
+--                    a window can still be dragged across.
+--   Drag away        a snapped window gets back the size it had before.
+--
+-- A drag snaps a floating window on a workspace of any mode, a tiling one too,
+-- unless it is pinned or fullscreen. A tiled window, which Hyprland floats
+-- only while it is dragged, never snaps.
+--
+-- The tile maths is in window-snapping-geometry.lua. Everything else comes
+-- from the titlebars plugin (omarchy-hyprland-titlebars): its hyprbars.drag_*
+-- events, the size it gives back on pickup, and the size of a window's
+-- decorations and limits. Without a plugin that has those, nothing snaps.
+--
+-- The tile a drag would drop into is announced as a Hyprland event for the
+-- shell to draw (shell/plugins/snap-preview):
+--   custom>>snap-preview <monitor> <x> <y> <w> <h>   (layout coordinates)
+--   custom>>snap-preview none
+
+local G = require("default.hypr.window-snapping-geometry")
+
+local M = {}
+
+-- How long a drag rests on an edge shared with another monitor before it snaps.
+local SHARED_EDGE_PAUSE_MS = 250
+
+-- The titlebars plugin (hl.plugin.hyprbars), set by enable().
+local plugin
+
+-- A window snaps when it floats, not pinned above every workspace and not
+-- fullscreen (0 is none, 1 maximized, 2 and 3 fullscreen).
+local function snappable(window)
+  return window.floating and not window.pinned and window.fullscreen < 2
+end
+
+local function side(value, key)
+  if type(value) == "table" then
+    return value[key] or value.left or 0
+  end
+  return tonumber(value) or 0
+end
+
+local function gaps()
+  local outer, inner = hl.get_config("general.gaps_out"), hl.get_config("general.gaps_in")
+  return {
+    outer = { left = side(outer, "left"), top = side(outer, "top"), right = side(outer, "right"), bottom = side(outer, "bottom") },
+    inner = side(inner, "left"),
+  }
+end
+
+-- The client area a window would have in a tile on a monitor, or nil when its
+-- app does not take that size: Hyprland would clamp it to the limits the app
+-- declares, and it would overlap its neighbour.
+local function client_in(window, tile, monitor)
+  local client = G.client_box(G.tile_box(G.usable(monitor), tile, gaps()), plugin.extents(window))
+  local limits = plugin.limits(window)
+  local min, max = limits.min or {}, limits.max or {}
+  if (min.x and client.w < min.x - 1) or (min.y and client.h < min.y - 1)
+    or (max.x and client.w > max.x + 1) or (max.y and client.h > max.y + 1) then
+    return nil
+  end
+  return client
+end
+
+-- Whether a window can take a tile on a monitor; any window can maximize.
+local function takes(window, tile, monitor)
+  return tile == "max" or client_in(window, tile, monitor) ~= nil
+end
+
+-- The client area a window gets when you snap it to a tile: the tile's, or
+-- when its app won't take that size, the nearest it will, against the tile's
+-- outer edges, as Windows does. Files is 720 px wide at least, more than half
+-- of a 1280 px screen: it goes against the left edge and reaches past the
+-- middle. Nil only for a window that would not fit on the monitor at all.
+-- Arranging never uses this: it only moves windows into tiles they fill.
+local function fit_in(window, tile, monitor)
+  local e, area, g = plugin.extents(window), G.usable(monitor), gaps()
+  return G.fit(G.client_box(G.tile_box(area, tile, g), e), tile, plugin.limits(window), G.client_box(G.tile_box(area, "max", g), e))
+end
+
+-- Whether you can snap a window to a tile on a monitor.
+local function fits(window, tile, monitor)
+  return tile == "max" or fit_in(window, tile, monitor) ~= nil
+end
+
+-- A window's snap-restore tag and what it holds, when it has one.
+local function restore_of(window)
+  for _, tag in ipairs(window.tags) do
+    local restore = G.parse_tag(tag)
+    if restore then
+      return restore, tag
+    end
+  end
+end
+
+-- Put a window into a tile on a monitor, or leave it as it is when it can't
+-- take the tile. With `fit`, for a snap by hand, a window the tile is too
+-- small or too large for gets the nearest size it takes (fit_in). Its size from before the first snap is kept in a snap-restore
+-- tag, with the size it was snapped to, for the titlebars plugin to give back
+-- when it is dragged away. A maximized window comes back to `start`, where its
+-- drag began, rather than to the top edge.
+local function place(window, tile, monitor, start, fit)
+  local client = tile ~= "max" and (fit and fit_in or client_in)(window, tile, monitor)
+  if tile ~= "max" and not client then
+    return
+  end
+  -- A drop on another monitor: Hyprland gives a dropped window the workspace
+  -- under its centre, which can be the monitor it came from. A special
+  -- workspace shown on the monitor is the one in front.
+  local elsewhere = window.monitor.name ~= monitor.name
+  local workspace = monitor.active_special_workspace or monitor.active_workspace
+  if elsewhere and workspace then
+    hl.dispatch(hl.dsp.window.move({ workspace = workspace, follow = true, window = window }))
+  end
+  if tile == "max" then
+    if start and not elsewhere then
+      hl.dispatch(hl.dsp.window.move({ x = start.x, y = start.y, relative = false, window = window }))
+    end
+    hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "set", window = window }))
+    return
+  end
+
+  -- Snapped already: keep the size from before the first snap, unless it was
+  -- resized by hand since; then the size it has now is the one to go back to.
+  local restore_w, restore_h = window.size.x, window.size.y
+  local restore, tag = restore_of(window)
+  if restore and math.abs(restore_w - restore.snapped_w) <= 1 and math.abs(restore_h - restore.snapped_h) <= 1 then
+    restore_w, restore_h = restore.w, restore.h
+  end
+
+  -- Resize first: a floating resize keeps the window's center, then the move
+  -- places it.
+  hl.dispatch(hl.dsp.window.resize({ x = client.w, y = client.h, relative = false, window = window }))
+  hl.dispatch(hl.dsp.window.move({ x = client.x, y = client.y, relative = false, window = window }))
+  if tag then
+    hl.dispatch(hl.dsp.window.tag({ tag = "-" .. tag, window = window }))
+  end
+  hl.dispatch(hl.dsp.window.tag({ tag = "+" .. G.tag(restore_w, restore_h, client.w, client.h), window = window }))
+end
+
+-- Dragging.
+
+-- The drag in progress: its window's address, where it began, whether it
+-- snaps, the zone and monitor under the pointer (candidate) and the tile a
+-- drop would snap to (zone), which on a shared edge follows after the pause.
+local drag
+
+-- What the shell was last told to outline. It drops its outline on a config
+-- reload by itself, which is where this starts.
+local NO_PREVIEW = "snap-preview none"
+local announced = NO_PREVIEW
+
+-- Tell the shell where a window will land, or nothing, when that changes:
+-- the tile, or for a window fitted to it, the box it will really fill.
+local function preview(monitor, zone, window)
+  local message = NO_PREVIEW
+  if zone then
+    local box = G.tile_box(G.usable(monitor), zone, gaps())
+    local f = zone ~= "max" and window and fit_in(window, zone, monitor)
+    if f then
+      local e = plugin.extents(window)
+      box = { x = f.x - e.left, y = f.y - e.top, w = f.w + e.left + e.right, h = f.h + e.top + e.bottom }
+    end
+    message = string.format("snap-preview %s %d %d %d %d", monitor.name, box.x, box.y, box.w, box.h)
+  end
+  if message ~= announced then
+    announced = message
+    hl.dispatch(hl.dsp.event(message))
+  end
+end
+
+local function begin(window, tiled, x, y)
+  drag = { address = window.address, snaps = not tiled and snappable(window), start = { x = x, y = y }, generation = 0 }
+end
+
+local function moved(window, x, y, tiled)
+  if not drag or drag.address ~= window.address then
+    begin(window, tiled, window.at.x, window.at.y) -- a config reload in the middle of a drag
+  end
+  if not drag.snaps then
+    return
+  end
+  local monitor = hl.get_monitor_at(x, y)
+  local name = monitor and monitor.name
+  local zone = monitor and G.zone({ x = x, y = y }, G.usable(monitor)) or nil
+  local same = zone == drag.candidate and name == drag.candidate_monitor
+  if zone and not same and not fits(window, zone, monitor) then
+    zone = nil -- no outline for a window that can't go there at all
+  end
+  -- Monitors of different sizes share only part of an edge, so the pointer can
+  -- go from an outer part to a shared one without leaving the zone.
+  local shared = false
+  if zone then
+    -- The monitors stay put during a drag: read them once, not on every motion.
+    if not drag.boxes then
+      drag.boxes = {}
+      for _, other in ipairs(hl.get_monitors()) do
+        drag.boxes[other.name] = G.box(other)
+      end
+    end
+    shared = G.shared_side(zone, drag.boxes, name, { x = x, y = y })
+  end
+  if same and shared == drag.candidate_shared then
+    return
+  end
+
+  drag.candidate, drag.candidate_monitor, drag.candidate_shared = zone, name, shared
+  drag.generation = drag.generation + 1
+  drag.zone, drag.monitor = nil, name
+  if zone and shared then
+    local current, generation = drag, drag.generation
+    hl.timer(function()
+      local rested = hl.get_monitor(name)
+      if drag == current and current.generation == generation and rested then
+        current.zone = zone
+        preview(rested, zone, window)
+      end
+    end, { type = "oneshot", timeout = SHARED_EDGE_PAUSE_MS })
+  else
+    drag.zone = zone
+  end
+  preview(monitor, drag.zone, window)
+end
+
+-- The end of a drag. The plugin has no window left to name when it went away
+-- in the middle of it: nil.
+local function dropped(window)
+  local current = drag
+  drag = nil
+  preview()
+  if not window or not current or not current.zone or current.address ~= window.address then
+    return
+  end
+  -- Not from inside the event: Hyprland is still ending the drag there, and a
+  -- window maximized at that point later unmaximizes to the size of the screen
+  -- instead of its own. By the time it is done the window can have closed,
+  -- or been tiled or grouped where it was dropped.
+  hl.timer(function()
+    local monitor = hl.get_monitor(current.monitor)
+    if window.mapped and monitor and snappable(window) then
+      place(window, current.zone, monitor, current.start, true)
+    end
+  end, { type = "oneshot", timeout = 1 })
+end
+
+-- Hyprland loads the titlebars plugin after the config pass that asks for it
+-- and reloads, which gets here again. The plugin is told apart by what it
+-- offers: an older one has no drags to report, and the config is also read by
+-- tools that stub out hl.
+function M.enable()
+  local found = type(hl.plugin) == "table" and hl.plugin.hyprbars
+  if type(found) ~= "table" or type(found.extents) ~= "function" then
+    return
+  end
+  plugin = found
+  -- Hyprland has moved the window by the first motion when the drag starts:
+  -- the plugin says where it was picked up.
+  hl.on("hyprbars.drag_start", function(window, _, _, tiled, from_x, from_y) begin(window, tiled, from_x, from_y) end)
+  hl.on("hyprbars.drag_move", moved)
+  hl.on("hyprbars.drag_end", dropped)
+end
+
+return M
