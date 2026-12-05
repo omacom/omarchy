@@ -88,7 +88,7 @@ pass "env-bootstrap puts the configured checkout ahead of stale checkout command
 
 mapfile -t empty_field_result < <(run_bootstrap bash "$bootstrap" "$home" ":$tmpdir/unrelated/bin:/usr/bin")
 empty_field_path=${empty_field_result[1]}
-[[ $empty_field_path == "$home/.local/share/omarchy/agent-accounts/bin:$tmpdir/active/bin::$tmpdir/unrelated/bin:$home/.local/share/mise/shims:/usr/bin:"* ]] ||
+[[ $empty_field_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin::$tmpdir/unrelated/bin:$home/.local/share/mise/shims:/usr/bin:"* ]] ||
   fail "env-bootstrap preserves current-directory lookup from an empty PATH field" "actual PATH: $empty_field_path"
 pass "env-bootstrap preserves current-directory lookup from an empty PATH field"
 
