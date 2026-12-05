@@ -58,6 +58,7 @@ Omarchy Mac эми Apple Silicon үчүн Omarchy долбоорунун бир 
 ### Билип коюңуз
 
 - M1 жана M2 MacBook компьютерлерин уйку режиминен капкагын ачып же кубат баскычын басып ойготосуз.
+- Apple Silicon үчүн Omarchy'де башка бардык Omarchy машиналарындагыдай эле stable каналы бар. Omarchy менюсундагы _Жаңыртуу > Канал_ бөлүмүнөн которулуңуз.
 - Суроолор же көйгөйлөр болсо, биздин [Discord](https://discord.gg/tXFUdasqhY) серверинен сураңыз.
 
 [Орноткучтун README файлында](https://github.com/omacom/omarchy-mac-installer#readme) релиз каналдары, орноткучту жаңыртуу жана Omarchy тутумун алып салуу жазылган.

@@ -56,7 +56,7 @@
   },
   "system.tiny": {
     "label": "Tiny режиминде кайра жүктөө",
-    "description": "Терминалы бар жалгыз Hyprland, эс тутум аз болгондо же кайра кирүүнүн жолу катары. Уйку режиминде эч нерсе кулпуланбайт. omarchy system reboot tiny off чейин"
+    "description": "Жалгыз Hyprland, эс тутум аз болгондо же кайра кирүүнүн жолу катары. Уйку режиминде эч нерсе кулпуланбайт. omarchy system tiny off чейин"
   },
   "system.shutdown": {
     "label": "Өчүрүү"
@@ -646,6 +646,9 @@
   "setup.security.passwordless-sudo": {
     "label": "Сырсөзсүз sudo"
   },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
   "setup.git": {
     "label": "Git"
   },
@@ -1140,10 +1143,6 @@
   },
   "update.omarchy": {
     "label": "Omarchy"
-  },
-  "update.bootloader": {
-    "label": "Коопсуз жүктөгүч",
-    "description": "Secure Boot үчүн systemd-boot'ко өтүү"
   },
   "update.channel": {
     "label": "Канал"

@@ -16,7 +16,7 @@ Omarchy коопсуздукка өтө олуттуу мамиле кылат. 
 
 Машинаңызды башка бирөөгө берип жатсаңыз, аны кайра орнотуунун кереги жок. Omarchy менюсундагы _Алып салуу > Заводдук абалга кайтаруу_ иштетип, ырастоо үчүн `reset` деп териңиз, суралса дискти шифрлөө сырсөзүңүздү киргизиңиз жана кайра жүктөңүз. Бул бардык колдонуучу аккаунттарын жана `/home` ичиндеги баарын өчүрөт, орнотуудан бери сиз киргизген бардык пакеттерди жана тутумдук өзгөрүүлөрдү жок кылат жана машинанын идентификациясын тазалайт — тармак туташууларын, хост ачкычтарын жана башкаларды. Кайра ишке киргенде биринчи жүктөлүүдөгү жөндөө устасы чыгат, ал жаңы ээсинин өз атын жана сырсөзүн киргизишине даяр турат, диск шифрленген болсо, ошол сырсөз аны да ачат.
 
-Ал орнотуучу алган базалык снапшотту калыбына келтирүү аркылуу иштейт, ошондуктан ал Omarchy ISO'сунан орнотулган машиналарда гана жеткиликтүү. Ошондой эле эски орнотуучулар уруксат бергендей, шифрлөөсүз орнотулган дискте баштапкы абалга кайтаруу коопсуз тазалоо эмес, жөн гана өчүрүү болуп саналат, ошондуктан маалымат купуя болсо, анын ордуна таза орнотуу жасаңыз.
+Ал орнотуучу алган базалык снапшотту калыбына келтирүү аркылуу иштейт, ошондуктан ал Omarchy ISO'сунан орнотулган машиналарда гана жеткиликтүү. Ошондой эле эски орнотуучулар уруксат бергендей, шифрлөөсүз орнотулган дискте баштапкы абалга кайтаруу коопсуз тазалоо эмес, жөн гана өчүрүү болуп саналат, ошондуктан маалымат купуя болсо, анын ордуна таза орнотуу жасаңыз. Эгер Secure Boot'ту күйгүзгөн болсоңуз, баштапкы абалга кайтаруудан мурун [аны өчүрүңүз](#turn-off-secure-boot). Secure Boot үчүн systemd-boot'ко которулган машина өзүнүн баштапкы жүктөгүчүнө кайтат, ошондуктан анын кийинки ээси Secure Boot'ту башынан жөндөйт.
 
 ## Сырсөзсүз sudo
 
@@ -36,83 +36,102 @@ Omarchy'нин жөндөөлөр пакетин жаңыртуу же алып 
 
 ## Secure Boot
 
-Omarchy x86_64'тө Omarchy кол тамгасы коюлган жүктөгүчтөр жана өзөктөр менен каалоо боюнча UEFI Secure Boot сунуштайт. Машинаңызда өзөккө кол тамга коюучу ачкычтарды түзүп, сактап же алмаштырып турушуңуздун кереги жок: Omarchy жүктөгүчкө жана өзөккө борбордон кол тамга коёт, ал эми `omarchy-boot-secure` Omarchy'нин ачык Root CA'сын Microsoft'тун ачкычтары менен катар каттайт.
+Secure Boot компьютериңизге жүктөгүч менен өзөктү ишке киргизүүдөн мурун аларга кол тамга коюлганын текшертет. Айрым оюндарга, мисалы [Fortnite](26-gaming.md#fortnite) үчүн, ал керек. Ал көпчүлүк Intel жана AMD PC'лерде иштейт. Ал ARM машиналарында (RTX Spark ноутбуктары, DGX Spark, Snapdragon ноутбуктары, Raspberry Pi), Mac'тарда, Steam Deck'те жана HP ZBook Ultra G3a 16'да жеткиликсиз. ZBook'ка Secure Boot менен кагылышкан уйку режими үчүн айланып өтүү жолу керек.
 
-Secure Boot'ту күйгүзүүдөн мурун машинаңыз бул талаптарга жооп берерин текшериңиз:
+### Баштоодон мурун
 
-- **x86_64 UEFI микропрограммасы**, UEFI жөндөөлөрүндө **TPM 2.0** жана **аппараттык IOMMU** (Intel VT-d же AMD-Vi) күйгүзүлгөн. BIOS/legacy жүктөө, Intel жана T2 Mac'тар, Steam Deck, HP ZBook Ultra G3a 16 жана ARM (`aarch64`) азырынча колдоого алынбайт.
-- **`systemd-boot` активдүү:** `omarchy-boot-backend` менен текшериңиз. Машинаңыз Limine колдонсо, адегенде _Жаңыртуу > Коопсуз жүктөгүч_ (`omarchy-update-secure-bootloader`) аркылуу которуңуз, ал аяктаганга чейин эки ийгиликтүү жүктөлүү керек, анан `omarchy-boot-switch status` менен `Switch: active` экенин ырастаңыз. Которуу Limine көз ирмемдик көчүрмөлөрүн алып салат жана башка ОС жазууларын жүктөө менюсунан өчүрүп салышы мүмкүн.
-- **Активдүү DKMS модулдары жок:** kernel lockdown режиминде жергиликтүү курулган, кол тамгасы жок DKMS модулдары жүктөлө албайт. Бардык `*-dkms` пакеттерин жана `/var/lib/dkms` ичинде калган дарактарды алып салыңыз, же Omarchy'нин даяр курулган драйвер пакеттерине өтүңүз (`linux-omarchy-nvidia-open`, `linux-omarchy-nvidia-580xx`, `linux-omarchy-ipu7`, `linux-omarchy-v4l2loopback`, `linux-omarchy-openrazer`).
-- **UEFI Setup Mode (же мурунтан бар `sbctl` ачкычтары):** `omarchy-boot-secure` Omarchy'нин Root CA'сын каттай алышы үчүн микропрограммаңыз Secure Boot ачкычтарын тазалап, Setup Mode'го өтүүгө уруксат бериши керек. Микропрограммасы Secure Boot ачкычтарын башкарууну жашырган ноутбуктар (мисалы, көптөгөн Razer Blade моделдери) Omarchy Microsoft кол тамгасы коюлган shim чыгармайынча өз CA'ларын каттай албайт.
-- **Терең уйку менен алмашуу:** kernel lockdown текшерилбеген терең уйку образдарынан кайра ишке киришти бөгөттөйт, ошондуктан Secure Boot күйүк турганда терең уйку жеткиликсиз.
+- Эгер BitLocker менен Windows'ту да колдонсоңуз, UEFI жөндөөлөрүңүздөн бир нерсени өзгөртүүдөн мурун [BitLocker'ди убактылуу токтотуңуз](#windows-and-bitlocker).
+- `omarchy update` иштетиңиз жана ал сураса, кайра жүктөңүз.
+- UEFI жөндөөлөрүңүздө **TPM 2.0**'ду (көбүнчө Intel PTT же AMD fTPM деп аталат) жана **IOMMU**'ну (Intel VT-d же AMD-Vi) күйгүзүңүз.
+- UEFI жөндөөлөрүңүз Secure Boot ачкычтарын тазалоого уруксат бериши керек. Айрым ноутбуктар, мисалы көптөгөн Razer Blade'дер, буга уруксат бербейт жана азырынча Secure Boot'ту колдоно албайт.
+- Эң оңой жолу — Omarchy менюсундагы (`Super + Space`) _Жөндөө > Коопсуздук > Secure Boot_, ал сизди төмөндөгүлөрдүн баары аркылуу жетелейт жана ар бир кайра жүктөөдөн кийин кайра ачылат. Эгер ал меню пункту жок болсо, бул орнотууда Secure Boot жеткиликсиз.
+- Адегенде `omarchy-boot-backend` иштетиңиз. Эгер ал `limine` десе, менюну колдонушуңуз керек, анткени ал адегенде компьютериңизди Secure Boot'ко керектүү жүктөгүч — systemd-boot'ко которот. Бул эки кайра жүктөөнү талап кылат жана аны артка кайтаруу мүмкүн эмес. Которуу эски снапшотторуңузду өчүрөт, ал эми Windows жүктөө менюсунан түшүп калышы мүмкүн, ошондуктан баштоодон мурун компьютериңиздин өз жүктөө менюсу Windows'ту ишке киргизе аларына ынаныңыз.
+- Secure Boot күйүк турганда терең уйку иштебейт, ал эми айрым эски снапшотторду калыбына келтирүү мүмкүн эмес.
 
 ### Secure Boot'ту күйгүзүү
 
-1. `omarchy update` иштетиңиз жана жаңы өзөк орнотулса, кайра жүктөңүз.
-
-2. Жөндөө куралын орнотуп, UEFI жөндөөлөрүнө тийүүдөн мурун машинаңызды текшериңиз:
+1. Компьютериңиз даярбы, текшериңиз.
 
    ```bash
-   omarchy-pkg-add omarchy-boot-secure
-   sudo omarchy-boot-secure --check
+   sudo omarchy boot secure --check
    ```
 
-3. Windows менен **BitLocker** колдонуп кош жүктөсөңүз, Secure Boot ачкычтарын же жөндөөлөрүн өзгөртүүдөн **мурун** (User Mode ачкыч жаңыртууларын кошо алганда) администратор укугу менен ачылган Windows PowerShell'де BitLocker'ди убактылуу токтотуңуз жана 48 сандан турган BitLocker калыбына келтирүү ачкычын жаныңызда кармаңыз:
+   Эгер ал эч нерсе чыгарбаса, даярсыз. Эгер көйгөй билдирсе, аны оңдоп ([Көйгөйлөрдү чечүү](#troubleshooting) караңыз), текшерүүнү кайра иштетиңиз.
 
-   ```powershell
-   Suspend-BitLocker -MountPoint C: -RebootCount 0
-   ```
+2. Эгер Omarchy Secure Boot'ту мурун жөндөп, анын ачкычтарын сактап калган болсоңуз же ачкычтарыңызды `sbctl` менен башкарсаңыз, 3-кадамга өтүңүз. Эгер башка өз Secure Boot ачкычтарына таянсаңыз, ушул жерде токтоп, ал ачкычтарды башкарган адамдан сураңыз. Аларды тазалоо башка операциялык тутумдун жүктөлүшүнө тоскоол болушу мүмкүн. Болбосо, `systemctl reboot --firmware-setup` менен UEFI жөндөөлөрүңүзгө кайра жүктөлүп, төмөндөгү таблицада көрсөтүлгөндөй бардык Secure Boot ачкычтарын тазалаңыз, анан сактап, чыгыңыз.
 
-4. **UEFI Setup Mode'го өтүңүз (BIOS'то бир жолку кадам).** Ачкычтарды мурунтан эле User Mode'до `sbctl` менен башкарсаңыз же Omarchy'нин Root CA'сы мурунтан катталган болсо, бул кадамды өткөрүп жибериңиз. Сактап калгыңыз келген өз ачкычтарыңыздын камдык көчүрмөсүн алыңыз, `systemctl reboot --firmware-setup` менен UEFI жөндөөлөрүнө кайра жүктөңүз жана **бардык** Secure Boot ачкычтарын тазалаңыз (_Restore Factory Keys_, Dell'дин _Reset All Keys_ же _Reset BIOS Defaults_ тандабаңыз):
-
-   | Микропрограмма / Өндүрүүчү | Setup Mode'го кайдан өтүү керек |
-   |---|---|
-   | **Framework (InsydeH2O)** | _Security > Secure Boot > Erase all Secure Boot Settings_ (_Enforce Secure Boot_ күйүк бойдон калсын). |
-   | **Dell** | _Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys_. _Custom Mode_ күйүк бойдон калсын жана _Reset All Keys_ колдонбоңуз. Дискреттик GPU'су бар Dell XPS стационардык компьютерлеринде (мисалы, XPS 8950/8960) ачкычтарды өчүргөндөн кийин POST учурунда экран караңгы бойдон калса, мониторду интеграцияланган видео чыгышка которуңуз. |
-   | **ThinkPad / Lenovo** | _Security > Secure Boot_ ичиндеги **бардык** Secure Boot ачкычтарын тазалаган, моделге жараша болгон параметрди колдонуңуз. `PK` гана тазаланса, `KEK` жана `db` өзгөртүлгүс бойдон калышы мүмкүн. |
-   | **AMI Aptio (ASUS, MSI, Gigabyte, стационардык компьютерлер)** | _Security_ же _Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys_ (же _Delete all Secure Boot variables_). |
-
-5. Omarchy'ге кайра жүктөлүп, Secure Boot'ту күйгүзүңүз:
+3. Omarchy'ге кайтып келгенде Secure Boot'ту күйгүзүп, кайра жүктөңүз:
 
    ```bash
-   sudo omarchy-boot-secure enable
+   sudo omarchy boot secure enable
    ```
 
-6. Кайра жүктөңүз. Көптөгөн платалар каттоодон кийин Secure Boot'ту автоматтык түрдө күйгүзөт; сиздикинде ал өчүк калса, UEFI жөндөөлөрүн ачып, **Secure Boot** параметрин **Enabled** кылыңыз. Omarchy'ге кайра жүктөлгөндөн кийин бардык 14 текшерүүдөн өткөнүн ырастаңыз:
+4. Көпчүлүк компьютерлер мындан кийин Secure Boot'ту өздөрү күйгүзүшөт. Эгер сиздики күйгүзбөсө, аны UEFI жөндөөлөрүңүздөн күйгүзүңүз. ASUS платаларында **OS Type** параметрин да **Windows UEFI Mode** кылыңыз.
+
+5. Анын иштеп жатканын текшериңиз. Ар бир сапта `PASS` деп жазылышы керек:
 
    ```bash
-   sudo omarchy-boot-secure status
+   sudo omarchy boot secure status
    ```
 
-7. Windows менен кош жүктөсөңүз, Windows таза ишке кирерин ырастоо үчүн аны микропрограмманын жүктөө менюсу аркылуу жүктөңүз. Эгер 3-кадамда BitLocker убактылуу токтотулган болсо, администратор укугу менен ачылган PowerShell'де `Confirm-SecureBootUEFI` `True` кайтарарын текшериңиз жана BitLocker жаңыланган Secure Boot базасына карата кайра мөөр басышы үчүн аны улантыңыз:
+6. Эгер BitLocker'ди убактылуу токтотсоңуз, Windows'ко жүктөлүп, [аны кайра күйгүзүңүз](#windows-and-bitlocker).
 
-   ```powershell
-   Resume-BitLocker -MountPoint C:
-   ```
+### Secure Boot ачкычтарын тазалоо
 
-Omarchy'нин өзөгүнө же `systemd-boot`ко эч качан `sbctl sign` иштетпеңиз — экөө тең Omarchy тарабынан кол тамга коюлуп келет, ал эми `omarchy-boot-secure` жергиликтүү кайра кол коюлган көчүрмөлөрдү четке кагат.
+**Бардык** ачкычтарды тазалаган параметрди тандаңыз. **Restore Factory Keys**, **Reset All Keys** же **Reset BIOS Defaults** тандабаңыз. Менюлардын аталыштары моделге жараша айырмаланат, ошондуктан таба албасаңыз, компьютериңиздин колдонмосун караңыз.
+
+| Бренд | Кайдан табуу керек |
+|---|---|
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode**'ду күйгүзүп, андан кийин **Delete All Keys** тандаңыз. Custom Mode күйүк бойдон калсын. Эгер андан кийин видеокартасы бар стационардык компьютерде ишке кирүүдө экран кара бойдон калса, мониторду анын ордуна энелик платага сайыңыз. |
+| **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Айрым моделдерде **Reset to Setup Mode** алардын баарын тазалабайт. |
+| **ASUS** | _Boot > Secure Boot_: **Secure Boot Mode** параметрин **Custom** кылып, андан кийин _Key Management > Clear Secure Boot Keys_ тандаңыз. |
+| **MSI** | _Settings > Security > Secure Boot_: **Secure Boot Mode** параметрин **Custom** кылып, **Provision Factory Default Keys**'ти өчүрүп, андан кийин _Key Management > Delete All Secure Boot Variables_ тандаңыз. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode** параметрин **Custom** кылып, андан кийин _Key Management > Reset to Setup Mode_ тандаңыз. Эгер ал **Reset without saving** сунуштаса, «жок» деп жооп бериңиз. |
+| **ASRock** | _Security > Secure Boot_: **Secure Boot Mode** параметрин **Custom** кылып, андан кийин _Key Management > Clear Secure Boot Keys_ тандаңыз. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, андан кийин кайра жүктөгөндө ырастаңыз. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. **Enforce Secure Boot** күйүк бойдон калсын. |
+
+### Windows жана BitLocker
+
+Эгер BitLocker менен Windows'ту да колдонсоңуз, 48 сандан турган калыбына келтирүү ачкычыңызды бул компьютерден башка жерге сактаңыз. UEFI жөндөөлөрүнөн бир нерсени өзгөртүүдөн мурун Windows'то администратор катары терминал ачып, мына муну иштетиңиз:
+
+```powershell
+manage-bde -protectors -disable C: -RebootCount 0
+```
+
+BitLocker'ди кайра күйгүзүүгө даяр болгондо, Windows'ту компьютериңиздин өз жүктөө менюсунан ишке киргизип, администратор терминалында муну иштетиңиз.
+
+```powershell
+manage-bde -protectors -enable C:
+```
 
 ### Secure Boot'ту өчүрүү
 
-1. Windows менен BitLocker колдонуп кош жүктөсөңүз, UEFI Secure Boot жөндөөлөрүн өзгөртүүдөн же заводдук ачкычтарды калыбына келтирүүдөн мурун BitLocker'ди убактылуу токтотуңуз (`Suspend-BitLocker -MountPoint C: -RebootCount 0`).
-2. UEFI микропрограммасынын жөндөөлөрүнө кайра жүктөлүп, **Secure Boot** параметрин **Disabled** кылыңыз.
-3. Omarchy'ге кайра жүктөлүп, мына муну иштетиңиз:
+1. Эгер BitLocker менен Windows'ту колдонсоңуз, адегенде [аны убактылуу токтотуңуз](#windows-and-bitlocker).
+2. `systemctl reboot --firmware-setup` менен UEFI жөндөөлөрүңүзгө кайра жүктөлүп, **Secure Boot** параметрин **Disabled** кылыңыз.
+3. Omarchy'ге кайтып келгенде мына муну иштетиңиз:
 
    ```bash
-   sudo omarchy-boot-secure disable
+   sudo omarchy boot secure disable
    ```
 
-Микропрограмма Secure Boot күйүк деп билдирип турганда `omarchy-boot-secure disable` иштөөдөн баш тартат, ошондо машинаңызды кокусунан жүктөлбөй турган абалда калтырып койбойсуз. Өчүрүлгөндөн кийин кааласаңыз, BIOS'то заводдук ачкычтарды калыбына келтирип, андан кийин BitLocker'ди улантуу үчүн Windows'ту жүктөсөңүз болот.
+4. Эгер BitLocker'ди убактылуу токтотсоңуз, Windows'ко жүктөлүп, [аны кайра күйгүзүңүз](#windows-and-bitlocker).
 
 ### Көйгөйлөрдү чечүү
 
-- **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Аталган `*-dkms` пакетин жана `/var/lib/dkms` ичинде калган папканы алып салыңыз, же `linux-omarchy-nvidia-open` же `linux-omarchy-nvidia-580xx` сыяктуу даяр курулган, кол тамгасы коюлган пакетке өтүңүз, андан кийин `sudo omarchy-boot-secure --check` кайра иштетиңиз.
-- **`File is immutable: .../KEK-...` же `db-...`:** `PK` гана тазаланган. **Бардык** Secure Boot ачкычтарын тазалаган микропрограмма параметрин колдонуп, кайра жүктөңүз жана `sudo omarchy-boot-secure enable` кайра аракет кылыңыз.
-- **`Stored kernel image has an extra signature` же `Signed systemd-boot loader has an extra signature`:** Көрсөтүлгөн жолду `sudo sbctl remove-file <path>` менен көзөмөлдөн чыгарыңыз, `linux-omarchy` же `systemd-boot-omarchy-signed` кайра орнотуп, `sudo omarchy-boot-rebuild` иштетиңиз жана кайра аракет кылыңыз.
-- **Заводдук абалга кайтарууда же эски көз ирмемдик көчүрмөнү калыбына келтирүүдө `Omarchy Secure Boot is enabled`:** Микропрограммада Secure Boot'ту өчүрүп, адегенде `sudo omarchy-boot-secure disable` иштетиңиз.
+| Көйгөй | Оңдоо |
+|---|---|
+| Текшерүү DKMS модулдарын айтат | Secure Boot компьютериңиз өзү курган драйверлерди жүктөй албайт. Ал атаган `-dkms` пакетин жана анын `/var/lib/dkms` ичинде калган папкасын алып салыңыз, же аны Omarchy'нин кол тамга коюлган версиясы менен алмаштырыңыз, мисалы `nvidia-open-dkms` үчүн `linux-omarchy-nvidia-open`. Xbox контроллерлери үчүн `omarchy install gaming xbox-controllers` иштетиңиз. Кол тамга коюлган драйверлер үчүн `linux-omarchy` жалгыз өзөгүңүз болушу жана жаңыртуулардан кармалбашы керек. |
+| TPM 2.0 жок | UEFI жөндөөлөрүңүздө **TPM 2.0**'ду (Intel PTT же AMD fTPM) күйгүзүңүз. Эгер PCR bank жөндөөсү болсо, **SHA-256** тандаңыз. |
+| IOMMU жеткиликсиз | UEFI жөндөөлөрүңүздө **Intel VT-d** же **AMD-Vi** күйгүзүңүз. |
+| `iommu.passthrough=0 missing or overridden` | `sudo omarchy-boot-rebuild` иштетип, кайра жүктөңүз. |
+| Каттоо учурунда `immutable` ачкыч катасы | Микропрограммаңыз бир гана ачкычты тазалаган болушу мүмкүн. Жаңы ачкычтар менен жөндөп жатсаңыз, **бардык** Secure Boot ачкычтарын тазалаган параметрди колдонуңуз. |
+| Кайра жүктөгөндөн кийин `SecureBoot=0` | UEFI жөндөөлөрүңүздө **Secure Boot**'ту күйгүзүңүз. ASUS платаларында **OS Type** параметрин да **Windows UEFI Mode** кылыңыз. |
+| `extra signature` катасы | Башка курал, мисалы `sbctl sign`, Omarchy'нин жүктөө файлдарына кайра кол тамга койгон. `sudo omarchy boot secure status` иштетип, `sbctl tracking` сабында тизмеленген ар бир жол үчүн `sudo sbctl remove-file <path>` колдонуңуз. Эгер ката өзөктү атаса, аны `sudo pacman -S linux-omarchy` менен кайра орнотуңуз. Эгер жүктөгүчтү атаса, `sudo pacman -S systemd-boot-omarchy-signed` иштетиңиз. Андан кийин `sudo omarchy-boot-rebuild` иштетиңиз. Omarchy'нин файлдарына `sbctl sign` колдонбоңуз. |
+| Заводдук абалга кайтаруу же снапшотту калыбына келтирүү иштебей жатат | Адегенде [Secure Boot'ту өчүрүңүз](#turn-off-secure-boot). |
 
 ## Кол тамга ачкычтары
 
 Бардык ISO кол тамгалары жана Omarchy репозиторийинин пакеттери үчүн ачык ачкыч — `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([openpgp.org сайтынан текшериңиз](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). `omarchy/omarchy-keyring` пакети да аны камтыйт жана мүмкүн болгон жаңыртууларды байкалбай жеткирүү үчүн колдонулат.
 
-Каалаган ISO чыгарылышынын кол тамгасын анын URL дарегине `.sig` кошуу менен таба аласыз, мисалы, `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig` же `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig`.
+Каалаган ISO чыгарылышынын кол тамгасын анын URL дарегине `.sig` кошуу менен таба аласыз, мисалы, `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` же `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. Кытай чыгарылышынын ISO'лору анын ордуна `omarchy-cn` менен башталат, мисалы `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
