@@ -730,5 +730,6 @@
   "dock.background": "Background",
   "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
-  "dock.backgroundGlassy": "Glassy"
+  "dock.backgroundGlassy": "Glassy",
+  "dock.settings": "Dock Settings"
 }
