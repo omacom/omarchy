@@ -467,26 +467,38 @@ def discover_router_model() -> tuple[str, str, str] | None:
       api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
       return env_url, os.environ.get("OMARCHY_VOICE_ROUTER_MODEL", "omarchy-voice-router"), api_key
 
-  status_file = local_ai_state_dir() / "status.json"
-  if not status_file.is_file():
-    return None
-  try:
-    data = json.loads(status_file.read_text(encoding="utf-8"))
-  except Exception:
-    return None
-  models = data.get("models")
-  if not isinstance(models, dict):
-    return None
-
   key_file = local_ai_config_dir() / "key"
   api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
-  for recipe, entry in models.items():
-    if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
-      continue
-    endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-    parsed = urllib.parse.urlsplit(endpoint)
-    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
-      return endpoint, recipe, api_key
+
+  status_file = local_ai_state_dir() / "status.json"
+  if status_file.is_file():
+    try:
+      data = json.loads(status_file.read_text(encoding="utf-8"))
+      models = data.get("models")
+      if isinstance(models, dict):
+        for recipe, entry in models.items():
+          if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
+            continue
+          endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+          parsed = urllib.parse.urlsplit(endpoint)
+          if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
+            return endpoint, recipe, api_key
+    except Exception:
+      pass
+
+  # Fallback local state descriptor when running a standalone trained router container alongside omarchy-local-ai.
+  router_file = Path.home() / ".local" / "state" / "omarchy" / "voice-router.json"
+  if router_file.is_file():
+    try:
+      entry = json.loads(router_file.read_text(encoding="utf-8"))
+      if isinstance(entry, dict) and entry.get("unit", "active") == "active":
+        endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+        recipe = str(entry.get("recipe") or "omarchy-voice-router-0.6b").strip()
+        parsed = urllib.parse.urlsplit(endpoint)
+        if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
+          return endpoint, recipe, api_key
+    except Exception:
+      pass
   return None
 
 
