@@ -90,6 +90,17 @@ gemini_in_keyring() {
   fi
 }
 
+remove_auth_file() {
+  local path=${1:-} default=$2 expand_vars=${3:-false}
+  if [[ -n ${path//[[:space:]]/} ]]; then
+    path=$(/usr/bin/python3 -c 'import os, sys; p = os.path.expanduser(sys.argv[1].strip()); print(os.path.expandvars(p) if sys.argv[2] == "true" else p)' "$path" "$expand_vars") || return 1
+  else
+    path=$default
+  fi
+  [[ -n $path ]] || return 0
+  rm -f -- "$path"
+}
+
 hides=true
 case $provider in
 claude | codex | grok)
@@ -116,15 +127,29 @@ agy)
   fi
   rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
   ;;
-muse) muse logout >/dev/null || exit 1 ;;
-cursor) cursor-agent logout >/dev/null || exit 1 ;;
+muse)
+  if omarchy-cmd-present muse; then
+    muse logout >/dev/null || exit 1
+  else
+    remove_auth_file "${MUSE_AUTH_PATH:-}" "${XDG_CONFIG_HOME:-$HOME/.config}/muse/auth.json" true || exit 1
+  fi
+  ;;
+cursor)
+  if omarchy-cmd-present cursor-agent; then
+    cursor-agent logout >/dev/null || exit 1
+  else
+    remove_auth_file "${CURSOR_AUTH_PATH:-}" "${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json" || exit 1
+  fi
+  ;;
 copilot)
   # Copilot signs out only from inside a session, which needs a terminal.
-  if [[ -t 0 ]]; then
-    copilot -i /logout || exit 1
-  else
-    echo "Copilot signs out from its own session: run omarchy agent account remove copilot in a terminal." >&2
-    exit 1
+  if omarchy-cmd-present copilot; then
+    if [[ -t 0 ]]; then
+      copilot -i /logout || exit 1
+    else
+      echo "Copilot signs out from its own session: run omarchy agent account remove copilot in a terminal." >&2
+      exit 1
+    fi
   fi
   ;;
 fireworks) opencode_logout fireworks-ai || exit 1 ;;
