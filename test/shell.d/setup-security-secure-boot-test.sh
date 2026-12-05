@@ -434,29 +434,47 @@ grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-audit.calls" ||
   fail "Audit Mode enrolls keys without entering UEFI Setup Mode"
 pass "Audit Mode enrolls keys without a SetupMode variable"
 
-# 6c. A Platform Key means the Audit fallback must not trigger
+# 6c. Audit enrollment requires Secure Boot to be off and no Platform Key
 root="$test_dir/no-audit-with-pk/root"
-mkdir -p "$root/sys/firmware/efi/efivars" "$root/sys/class/dmi/id"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" AuditMode 1
-printf 'PK' >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
-out=$(run_case no-audit-with-pk FAKE_CONFIRM_ANSWERS=no)
-! grep -q "Audit Mode" <<<"$out" || fail "a PK present must not trigger the Audit Mode path"
-grep -q "Enter UEFI Setup Mode" <<<"$out" || fail "a PK present still asks the user to clear the keys"
-pass "Audit Mode fallback requires no Platform Key"
+write_pk "$root"
+mkdir -p "$root/var/lib/sbctl/keys/PK" "$root/var/lib/sbctl/keys/KEK"
+: >"$root/var/lib/sbctl/keys/PK/PK.key"
+: >"$root/var/lib/sbctl/keys/KEK/KEK.key"
+out=$(run_case no-audit-with-pk FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "a PK with local sbctl keys and no SetupMode still requires clearing firmware keys"
+! grep -qx "omarchy-boot-secure enable --yes" "$test_dir/no-audit-with-pk.calls" ||
+  fail "local sbctl keys cannot enable the User Mode path without SetupMode"
 
-# 6d. State says enabled but the firmware keys were cleared -> re-enter enrollment
+root="$test_dir/no-audit-enforcing/root"
+write_efivar "$root" SecureBoot 1
+out=$(run_case no-audit-enforcing FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "Secure Boot on with no PK or SetupMode cannot enroll even with the CA present"
+! grep -qx "omarchy-boot-secure enable --yes" "$test_dir/no-audit-enforcing.calls" ||
+  fail "Audit enrollment must not run while Secure Boot is on"
+pass "Audit fallback requires Secure Boot off and no Platform Key"
+
+# 6d. Clearing the firmware keys preserves the choice to re-enroll or turn Secure Boot off
 root="$test_dir/reenroll-audit/root"
-mkdir -p "$root/sys/firmware/efi/efivars" "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
+mkdir -p "$root/var/lib/omarchy/boot"
 printf 'secure_boot=enabled\n' >"$root/var/lib/omarchy/boot/state"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" AuditMode 1
-out=$(run_case reenroll-audit FAKE_CONFIRM_ANSWERS=yes,no)
+out=$(run_case reenroll-audit FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
 grep -q "Audit Mode" <<<"$out" ||
-  fail "enabled state with no PK must re-enter Audit Mode enrollment"
+  fail "re-enrollment with no PK must report Audit Mode when the CA is already present"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/reenroll-audit.calls" ||
-  fail "enabled state with no PK must run enrollment"
-pass "Enabled state with cleared firmware keys re-enters enrollment"
+  fail "choosing re-enrollment with no PK must run enrollment"
+
+run_case reenroll-audit FAKE_CHOOSE="Turn off Secure Boot" FAKE_CHECK_FAIL=1 FAKE_CONFIRM_ANSWERS=yes >/dev/null
+grep -qx "gum choose --header  Re-enroll Secure Boot keys Turn off Secure Boot Done" "$test_dir/reenroll-audit.calls" ||
+  fail "the missing-key menu must offer both recovery options"
+grep -qx "omarchy-boot-secure disable --yes" "$test_dir/reenroll-audit.calls" ||
+  fail "turning off Secure Boot must work with cleared keys and failed enable prerequisites"
+pass "Enabled state with cleared firmware keys offers enrollment and disable"
 
 # 7. Already-enrolled CA (without local sbctl keys) and existing sbctl keys skip UEFI Setup Mode
 root="$test_dir/enable-ca-enrolled/root"
@@ -542,7 +560,7 @@ mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
-out=$(run_case wiped-keys FAKE_STATUS_MODE=wiped FAKE_CONFIRM_ANSWERS=yes,no)
+out=$(run_case wiped-keys FAKE_STATUS_MODE=wiped FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,no)
 grep -q "UEFI Setup Mode is active" <<<"$out" ||
   fail "wiped keys must re-enter Setup Mode enrollment"
 ! grep -q "Keys are enrolled" <<<"$out" ||
@@ -599,7 +617,6 @@ grep -qx "omarchy-system reboot" "$test_dir/pending-reboot.calls" ||
 root="$test_dir/pending-setup-mode/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
-write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
 head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
