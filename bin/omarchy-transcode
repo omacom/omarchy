@@ -70,12 +70,14 @@ transcode_picture() {
     ;;
   esac
 
+  # jpg and png hold one frame. Given an animated GIF or WebP whole, magick
+  # writes a numbered file per frame and never the output the clipboard gets.
   case "$format" in
   jpg)
-    magick "$input" -resize "$resize" -quality 85 -strip "$output"
+    magick "${input}[0]" -resize "$resize" -quality 85 -strip "$output"
     ;;
   png)
-    magick "$input" -resize "$resize" -strip -define png:compression-filter=5 \
+    magick "${input}[0]" -resize "$resize" -strip -define png:compression-filter=5 \
       -define png:compression-level=9 \
       -define png:compression-strategy=1 \
       -define png:exclude-chunk=all \
