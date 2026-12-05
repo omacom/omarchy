@@ -294,7 +294,22 @@ Item {
   }
 
   function openApps() {
+    if (root.shell && typeof root.shell.hide === "function")
+      root.shell.hide("omarchy.menu")
     appGrid.open()
+  }
+
+  function closeApps() {
+    appGrid.close()
+  }
+
+  function isAppsOpen() {
+    return appGrid.opened
+  }
+
+  function toggleApps() {
+    if (appGrid.opened) appGrid.close()
+    else root.openApps()
   }
 
   readonly property var pinnedKeys: root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig)
@@ -434,7 +449,7 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { appGrid.toggle() }
+    function apps(): void { root.toggleApps() }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and

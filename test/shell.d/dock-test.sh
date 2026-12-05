@@ -232,6 +232,328 @@ assertEqual(
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
 
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const shellFn = name => {
+  const match = shellQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+  assert(match, `shell.qml defines ${name}()`)
+  return match[0]
+}
+const shellFns = [
+  'manifestHasKind',
+  'pluginHasBarCapabilities',
+  'publicBarConfig',
+  'publicIdleConfigFor',
+  'pluginCloneMaySummon',
+  'pluginCloneMayHide',
+  'pluginOwnsTarget',
+  'barEntryConfigured',
+  'barPluginMayControl',
+  'pluginShellCapabilityProfile',
+  'createScopedPluginShell',
+  'pluginShellFor',
+  'serviceFor',
+  'firstPartyServiceFor',
+  'isBarWidgetPanelPlugin',
+  'dockAppsOpen',
+  'closeDockApps',
+  'isStatusDisplayPlugin',
+  'dismissesDockApps',
+  'isRootMenuPayload',
+  'summon',
+  'hide',
+  'isPluginOpen',
+  'toggle'
+].map(shellFn).join('\n')
+
+const dockFn = name => {
+  const match = dockQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+  assert(match, `Dock.qml defines ${name}()`)
+  return match[0]
+}
+const dockLauncherFns = ['openApps', 'closeApps', 'isAppsOpen', 'toggleApps'].map(dockFn).join('\n')
+
+function makeDockLauncher(shellApi, initialOpen) {
+  const appGrid = {
+    opened: initialOpen === true,
+    open() { this.opened = true },
+    close() { this.opened = false }
+  }
+  const dockCtx = { appGrid }
+  dockCtx.root = { shell: shellApi }
+  vm.runInNewContext(dockLauncherFns, dockCtx)
+  dockCtx.root.openApps = dockCtx.openApps
+  dockCtx.root.closeApps = dockCtx.closeApps
+  dockCtx.root.isAppsOpen = dockCtx.isAppsOpen
+  dockCtx.root.toggleApps = dockCtx.toggleApps
+  return dockCtx.root
+}
+
+function makeShellHarness(opts) {
+  const clones = (opts && opts.clones) || {}
+  const disabledPlugins = (opts && opts.disabledPlugins) || []
+  const installedPlugins = Object.assign({
+    'omarchy.menu': { id: 'omarchy.menu', kinds: ['menu', 'bar-widget'], __isFirstParty: true },
+    'omarchy.osd': { id: 'omarchy.osd', kinds: ['panel'], __isFirstParty: true },
+    'omarchy.clipboard': { id: 'omarchy.clipboard', kinds: ['overlay'], __isFirstParty: true },
+    'omarchy.audio': { id: 'omarchy.audio', kinds: ['bar-widget'], __isFirstParty: true },
+    'omarchy.workspaces': { id: 'omarchy.workspaces', kinds: ['bar-widget'], __isFirstParty: true },
+    'omarchy.lock': { id: 'omarchy.lock', kinds: ['service'], __isFirstParty: true },
+    'omarchy.dock': { id: 'omarchy.dock', kinds: ['service'], __isFirstParty: true }
+  }, (opts && opts.extraPlugins) || {})
+
+  let appsOpen = opts && opts.appsOpen !== undefined ? opts.appsOpen : true
+  const delivered = []
+  const closedPanels = []
+  const barSummoned = []
+  const dockService = {
+    isAppsOpen() { return appsOpen },
+    closeApps() { appsOpen = false }
+  }
+
+  const ctx = {
+    console: { warn() {} },
+    Util: { isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v) } },
+    shellConfig: {},
+    barConfig: {},
+    _services: {},
+    _pluginShellApis: {},
+    _pluginShellApiDescriptors: {},
+    openPanelIds: {},
+    pendingPayloads: {},
+    panelLoaders: {},
+    pluginBarStateFor() { return {} },
+    pluginAppLibraryFor() { return {} },
+    revokePluginShellApi() {},
+    isAuthenticationService(manifest, id) { return id === 'omarchy.lock' },
+    pluginShellApiComponent: {
+      createObject(_parent, props) {
+        return Object.assign({}, props, {
+          hide(id) { return props._hide ? props._hide(String(id || '')) : false },
+          summon(id, payloadJson) { return props._summon ? props._summon(String(id || ''), String(payloadJson || '')) : false },
+          toggle(id, payloadJson) { return props._toggle ? props._toggle(String(id || ''), String(payloadJson || '')) : false },
+          isPluginOpen(id) { return props._isOpen ? props._isOpen(String(id || '')) : false }
+        })
+      }
+    },
+    deliverIfLoaded(id) {
+      const queue = ctx.pendingPayloads[id]
+      if (!Array.isArray(queue) || queue.length === 0) return
+      delivered.push({ id, payloads: Array.from(queue) })
+      const next = {}
+      for (const k in ctx.pendingPayloads) if (k !== id) next[k] = ctx.pendingPayloads[k]
+      ctx.pendingPayloads = next
+    },
+    invokeIfLoaded(id, method) {
+      if (method === 'close') closedPanels.push(id)
+    }
+  }
+  ctx.shell = ctx
+  ctx.pluginRegistry = {
+    installedPlugins,
+    resolveEnabledId(id) { return clones[id] || id },
+    isEnabled(id) { return !!installedPlugins[id] && !disabledPlugins.includes(id) },
+    findEntryLocation() { return { found: false } }
+  }
+  ctx.bar = {
+    summonBarWidget(id) {
+      if (id === 'omarchy.workspaces') return false
+      barSummoned.push(id)
+      return true
+    },
+    hideBarWidget() { return true },
+    isBarWidgetOpen() { return false }
+  }
+
+  vm.runInNewContext(shellFns, ctx)
+  const dockId = clones['omarchy.dock'] || 'omarchy.dock'
+  ctx._services = { [dockId]: dockService }
+  return {
+    ctx,
+    get appsOpen() { return appsOpen },
+    set appsOpen(v) { appsOpen = v },
+    delivered,
+    closedPanels,
+    barSummoned
+  }
+}
+
+// Volume/brightness OSD (and clones of it) must not close the open app grid.
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.summon('omarchy.osd', '{"icon":"volume","value":50}'), true, 'summoning omarchy.osd succeeds')
+  assertEqual(h.appsOpen, true, 'summoning omarchy.osd leaves the app grid open')
+  assertEqual(h.delivered.length, 1, 'summoning omarchy.osd still delivers the OSD payload')
+}
+{
+  const h = makeShellHarness({
+    clones: { 'omarchy.osd': 'tester.osd' },
+    extraPlugins: { 'tester.osd': { id: 'tester.osd', kinds: ['panel'], omarchy: { clonedFrom: 'omarchy.osd' } } }
+  })
+  assertEqual(h.ctx.summon('omarchy.osd', '{"icon":"brightness","value":70}'), true, 'summoning a cloned OSD succeeds')
+  assertEqual(h.appsOpen, true, 'summoning a cloned OSD leaves the app grid open')
+}
+
+// Interactive overlays and bar-widget popups close the app grid; non-popup widgets do not.
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.summon('omarchy.workspaces', '{}'), false, 'bar widget without a live popup returns false')
+  assertEqual(h.appsOpen, true, 'failed bar-widget summon leaves the app grid open')
+  assertEqual(h.ctx.summon('omarchy.audio', '{}'), true, 'bar widget with a live popup succeeds')
+  assertEqual(h.appsOpen, false, 'interactive bar-widget popup closes the app grid')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.summon('omarchy.clipboard', '{}'), true, 'interactive overlay summons cleanly')
+  assertEqual(h.appsOpen, false, 'interactive overlay closes the app grid')
+}
+
+// Toggling the root menu dismisses the app grid without opening the menu,
+// while non-root modes (keybindings/select/input) and submenus replace it and open.
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), true, 'root-menu toggle dismisses open app grid')
+  assertEqual(h.appsOpen, false, 'root-menu toggle closes the app grid')
+  assertEqual(h.delivered.length, 0, 'root-menu toggle does not stack the menu over the dismissed grid')
+}
+{
+  const h = makeShellHarness({ disabledPlugins: ['omarchy.menu'] })
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), false, 'disabled root menu cannot toggle')
+  assertEqual(h.appsOpen, true, 'disabled root-menu toggle leaves the app grid open')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"mode":"keybindings"}'), true, 'keybindings toggle opens when app grid is open')
+  assertEqual(h.appsOpen, false, 'keybindings toggle closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'omarchy.menu', payloads: ['{"mode":"keybindings"}'] }], 'keybindings mode delivers to omarchy.menu')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"mode":"select","options":["a"]}'), true, 'select mode opens when app grid is open')
+  assertEqual(h.appsOpen, false, 'select mode closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'omarchy.menu', payloads: ['{"mode":"select","options":["a"]}'] }], 'select mode delivers to omarchy.menu')
+}
+{
+  const h = makeShellHarness()
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"system"}'), true, 'submenu toggle opens when app grid is open')
+  assertEqual(h.appsOpen, false, 'submenu toggle closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'omarchy.menu', payloads: ['{"menu":"system"}'] }], 'submenu route delivers to omarchy.menu')
+}
+
+// Cloned menus get the same root-menu dismissal and keybindings/hide behavior.
+{
+  const h = makeShellHarness({
+    clones: { 'omarchy.menu': 'tester.menu' },
+    extraPlugins: { 'tester.menu': { id: 'tester.menu', kinds: ['menu', 'bar-widget'], omarchy: { clonedFrom: 'omarchy.menu' } } }
+  })
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), true, 'root-menu toggle with cloned menu dismisses open app grid')
+  assertEqual(h.appsOpen, false, 'root-menu toggle with cloned menu closes the app grid')
+  assertEqual(h.delivered.length, 0, 'root-menu toggle does not open the cloned menu over the dismissed grid')
+
+  h.appsOpen = true
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"mode":"keybindings"}'), true, 'keybindings toggle opens the cloned menu')
+  assertEqual(h.appsOpen, false, 'keybindings toggle with cloned menu closes the app grid')
+  assertDeepEqual(h.delivered, [{ id: 'tester.menu', payloads: ['{"mode":"keybindings"}'] }], 'keybindings mode delivers to the cloned menu')
+
+  assertEqual(h.ctx.hide('omarchy.menu'), true, 'hiding omarchy.menu hides the enabled menu clone')
+  assertDeepEqual(h.closedPanels, ['tester.menu'], 'shell.hide resolves omarchy.menu to the enabled clone')
+}
+
+// Enabled dock clones receive a scoped shell API that can still hide omarchy.menu
+// (and its enabled clone) when opening the app grid, and host menu summons close
+// the dock clone's app grid through firstPartyServiceFor("omarchy.dock").
+{
+  const dockCloneManifest = {
+    id: 'tester.dock',
+    kinds: ['service'],
+    omarchy: { clonedFrom: 'omarchy.dock' }
+  }
+  const unrelatedManifest = {
+    id: 'acme.service',
+    kinds: ['service']
+  }
+  const h = makeShellHarness({
+    appsOpen: false,
+    clones: { 'omarchy.dock': 'tester.dock' },
+    extraPlugins: {
+      'tester.dock': dockCloneManifest,
+      'acme.service': unrelatedManifest
+    }
+  })
+  const scopedShell = h.ctx.pluginShellFor(dockCloneManifest)
+  assert(scopedShell && scopedShell !== h.ctx, 'dock clone receives a scoped shell facade rather than the host shell')
+  const dockClone = makeDockLauncher(scopedShell, false)
+  h.ctx._services = { 'tester.dock': dockClone }
+
+  assertEqual(h.ctx.summon('omarchy.menu', '{"menu":"root"}'), true, 'summoning omarchy.menu opens the menu')
+  assertEqual(h.ctx.isPluginOpen('omarchy.menu'), true, 'omarchy.menu is open before dock clone opens apps')
+
+  dockClone.openApps()
+  assertEqual(dockClone.isAppsOpen(), true, 'dock clone opens its app grid')
+  assertEqual(h.ctx.isPluginOpen('omarchy.menu'), false, 'dock clone hides omarchy.menu when opening apps')
+  assertDeepEqual(h.closedPanels, ['omarchy.menu'], 'dock clone closes the loaded omarchy.menu panel')
+
+  assertEqual(h.ctx.summon('omarchy.menu', '{"menu":"root"}'), true, 'summoning omarchy.menu while dock clone apps are open succeeds')
+  assertEqual(dockClone.isAppsOpen(), false, 'summoning omarchy.menu closes the enabled dock clone app grid')
+
+  dockClone.openApps()
+  assertEqual(dockClone.isAppsOpen(), true, 'dock clone reopens its app grid')
+  assertEqual(h.ctx.toggle('omarchy.menu', '{"menu":"root"}'), true, 'toggling root menu while dock clone apps are open succeeds')
+  assertEqual(dockClone.isAppsOpen(), false, 'toggling root menu dismisses the enabled dock clone app grid')
+
+  // Scoped hide stays narrow: dock clones cannot hide other plugins or summon/toggle the menu,
+  // and unrelated third-party services cannot hide omarchy.menu.
+  assertEqual(scopedShell.hide('omarchy.lock'), false, 'dock clone cannot hide authentication plugins')
+  assertEqual(scopedShell.hide('omarchy.clipboard'), false, 'dock clone cannot hide unrelated overlays')
+  assertEqual(scopedShell.summon('omarchy.menu', '{}'), false, 'dock clone cannot summon omarchy.menu')
+  assertEqual(scopedShell.toggle('omarchy.menu', '{}'), false, 'dock clone cannot toggle omarchy.menu')
+
+  assertEqual(h.ctx.summon('omarchy.menu', '{"menu":"root"}'), true, 're-open omarchy.menu for capability checks')
+  const unrelatedShell = h.ctx.pluginShellFor(unrelatedManifest)
+  assertEqual(unrelatedShell.hide('omarchy.menu'), false, 'unrelated third-party service cannot hide omarchy.menu')
+  assertEqual(h.ctx.isPluginOpen('omarchy.menu'), true, 'omarchy.menu stays open after denied hide')
+
+  // Revoking clonedFrom on the current manifest immediately revokes hide permission.
+  h.ctx.pluginRegistry.installedPlugins['tester.dock'] = { id: 'tester.dock', kinds: ['service'] }
+  assertEqual(scopedShell.hide('omarchy.menu'), false, 'dock clone loses menu hide permission if clonedFrom is removed')
+  assertEqual(h.ctx.isPluginOpen('omarchy.menu'), true, 'omarchy.menu stays open after capability revocation')
+}
+
+// Dock clone opening apps also hides an enabled menu clone.
+{
+  const dockCloneManifest = {
+    id: 'tester.dock',
+    kinds: ['service'],
+    omarchy: { clonedFrom: 'omarchy.dock' }
+  }
+  const menuCloneManifest = {
+    id: 'tester.menu',
+    kinds: ['menu', 'bar-widget'],
+    omarchy: { clonedFrom: 'omarchy.menu' }
+  }
+  const h = makeShellHarness({
+    appsOpen: false,
+    clones: { 'omarchy.dock': 'tester.dock', 'omarchy.menu': 'tester.menu' },
+    extraPlugins: {
+      'tester.dock': dockCloneManifest,
+      'tester.menu': menuCloneManifest
+    }
+  })
+  const scopedShell = h.ctx.pluginShellFor(dockCloneManifest)
+  const dockClone = makeDockLauncher(scopedShell, false)
+  h.ctx._services = { 'tester.dock': dockClone }
+
+  assertEqual(h.ctx.summon('omarchy.menu', '{"menu":"root"}'), true, 'summoning omarchy.menu opens the enabled menu clone')
+  assertEqual(h.ctx.isPluginOpen('omarchy.menu'), true, 'cloned menu is open before dock clone opens apps')
+
+  dockClone.openApps()
+  assertEqual(dockClone.isAppsOpen(), true, 'dock clone opens its app grid with cloned menu active')
+  assertEqual(h.ctx.isPluginOpen('omarchy.menu'), false, 'dock clone hides the enabled menu clone when opening apps')
+  assertDeepEqual(h.closedPanels, ['tester.menu'], 'dock clone closes the loaded menu clone panel')
+
+  assertEqual(h.ctx.summon('omarchy.menu', '{"menu":"root"}'), true, 'summoning cloned menu closes the dock clone app grid')
+  assertEqual(dockClone.isAppsOpen(), false, 'dock clone app grid closes when cloned menu is summoned')
+}
+
 JS
 
 home="$TMPDIR/home"
