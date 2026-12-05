@@ -1,0 +1,4 @@
+# Clamp Intel RAPL power limits and battery turbo state on pre-T2 Intel MacBooks
+# whenever external power changes or intel-rapl:0 appears.
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", RUN+="/usr/bin/omarchy-hw-apple-intel-power-limit"
+ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", RUN+="/usr/bin/omarchy-hw-apple-intel-power-limit"

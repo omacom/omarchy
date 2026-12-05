@@ -1,0 +1,132 @@
+#!/bin/bash
+
+# omarchy:summary=Clamp Intel RAPL package power limits and battery turbo on pre-T2 Intel MacBooks.
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+# Apple's UEFI leaves Intel RAPL unlocked at 100 W PL1 / 125 W PL2 even on
+# 15 W / 28 W / 45 W pre-T2 Intel MacBooks. Because thermald's rapl_controller
+# computes its 50% cooling floor from initial PL1 (50 W), thermald stalls
+# without cooling the package, and non-HWP CPUs (Haswell/Broadwell) ignore
+# power-saver clock caps. Derive AC and battery caps from the hardware TDP
+# reported in constraint_0_max_power_uw, leaving T2 Macs to #14987.
+
+dmi_vendor_path=/sys/class/dmi/id/sys_vendor
+power_supply_path=/sys/class/power_supply
+pci_devices_path=/sys/bus/pci/devices
+rapl_path=/sys/class/powercap/intel-rapl:0
+pstate_path=/sys/devices/system/cpu/intel_pstate
+lock_file=/run/omarchy-apple-intel-power-limit.lock
+cpuinfo_path=/proc/cpuinfo
+
+if (( EUID != 0 )); then
+  dmi_vendor_path=${OMARCHY_DMI_VENDOR_PATH:-$dmi_vendor_path}
+  power_supply_path=${OMARCHY_POWER_SUPPLY_PATH:-$power_supply_path}
+  pci_devices_path=${OMARCHY_PCI_DEVICES_PATH:-$pci_devices_path}
+  rapl_path=${OMARCHY_RAPL_PATH:-$rapl_path}
+  pstate_path=${OMARCHY_INTEL_PSTATE_PATH:-$pstate_path}
+  lock_file=${OMARCHY_POWER_LIMIT_LOCK_FILE:-$lock_file}
+  cpuinfo_path=${OMARCHY_CPUINFO_PATH:-$cpuinfo_path}
+fi
+
+if omarchy-hw-aarch64-apple; then
+  exit 0
+fi
+
+if ! OMARCHY_CPUINFO_PATH="$cpuinfo_path" omarchy-hw-intel; then
+  exit 0
+fi
+
+if ! OMARCHY_POWER_SUPPLY_PATH="$power_supply_path" omarchy-battery-present; then
+  exit 0
+fi
+
+if [[ ! -r $dmi_vendor_path ]]; then
+  exit 0
+fi
+sys_vendor=$(<"$dmi_vendor_path")
+if [[ $sys_vendor != Apple* ]]; then
+  exit 0
+fi
+
+# Exclude T2 Macs (handled separately).
+if OMARCHY_PCI_DEVICES_PATH="$pci_devices_path" omarchy-hw-pci 106b:1801 106b:1802; then
+  exit 0
+fi
+
+max_power_file="$rapl_path/constraint_0_max_power_uw"
+pl1_file="$rapl_path/constraint_0_power_limit_uw"
+pl2_file="$rapl_path/constraint_1_power_limit_uw"
+enabled_file="$rapl_path/enabled"
+no_turbo_file="$pstate_path/no_turbo"
+
+if [[ ! -r $max_power_file ]]; then
+  exit 0
+fi
+max_power_uw=$(<"$max_power_file")
+if [[ ! $max_power_uw =~ ^[0-9]+$ ]] || (( max_power_uw <= 0 )); then
+  exit 0
+fi
+
+# Read the power source while holding the lock so a delayed invocation cannot
+# overwrite a newer plug or unplug event with stale limits.
+lock_dir=$(dirname "$lock_file")
+if [[ -d $lock_dir && -w $lock_dir ]]; then
+  exec 9>"$lock_file"
+  flock -w 5 9
+fi
+
+on_ac=0
+shopt -s nullglob
+for supply in "$power_supply_path"/*; do
+  [[ -r $supply/type && -r $supply/online ]] || continue
+  supply_type=$(<"$supply/type")
+  if [[ $supply_type == "Mains" || $supply_type == USB* ]]; then
+    if [[ $(<"$supply/online") == "1" ]]; then
+      on_ac=1
+      break
+    fi
+  fi
+done
+shopt -u nullglob
+
+if (( on_ac )); then
+  no_turbo=0
+  pl1_uw=$max_power_uw
+  pl2_uw=$(( max_power_uw * 115 / 100 ))
+else
+  if (( max_power_uw <= 10000000 )); then
+    no_turbo=1
+    pl1_uw=$max_power_uw
+    pl2_uw=$max_power_uw
+  else
+    no_turbo=1
+    pl1_uw=$(( max_power_uw * 55 / 100 ))
+    pl2_uw=$(( max_power_uw * 80 / 100 ))
+    if (( pl1_uw < 10000000 )); then
+      pl1_uw=10000000
+    fi
+    if (( pl2_uw < 14000000 )); then
+      pl2_uw=14000000
+    fi
+  fi
+fi
+
+apply_limits() {
+  if [[ -w $no_turbo_file ]]; then
+    printf '%s\n' "$no_turbo" >"$no_turbo_file"
+  fi
+  if [[ -w $pl1_file ]]; then
+    printf '%s\n' "$pl1_uw" >"$pl1_file"
+  fi
+  if [[ -w $pl2_file ]]; then
+    printf '%s\n' "$pl2_uw" >"$pl2_file"
+  fi
+  if [[ -w $enabled_file ]]; then
+    printf '1\n' >"$enabled_file"
+  fi
+}
+
+apply_limits
