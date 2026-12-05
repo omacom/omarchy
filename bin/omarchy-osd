@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Show the Omarchy Quickshell on-screen display
-# omarchy:args=[-i|--icon <icon>] [-m|--message <text>] [-p|--progress <0-100>] [-d|--duration <ms>]
+# omarchy:args=[-i|--icon <icon>] [-m|--message <text>] [-p|--progress <percent>] [-d|--duration <ms>]
 # omarchy:examples=omarchy osd -i brightness -p 50 | omarchy osd -m "Hello"
 
 set -euo pipefail
@@ -12,15 +12,46 @@ progress=""
 progress_text=""
 max="100"
 duration=""
+max_int32=2147483647
+
+die() {
+  printf '%s\n' "$1" >&2
+  echo "Usage: omarchy osd [-i|--icon <icon>] [-m|--message <text>] [-p|--progress <percent>] [-d|--duration <ms>]" >&2
+  exit 1
+}
+
+valid_non_negative_int() {
+  [[ $1 =~ ^(0|[1-9][0-9]*)$ ]] && (( ${#1} <= 10 && 10#$1 <= max_int32 ))
+}
 
 while (($#)); do
   case $1 in
-    -i|--icon) icon="${2:-}"; shift 2 ;;
-    -m|--message) message="${2:-}"; shift 2 ;;
-    -p|--progress) progress="${2:-}"; shift 2 ;;
-    -d|--duration) duration="${2:-}"; shift 2 ;;
+    -i|--icon)
+      (( $# >= 2 )) || die "Missing value for $1"
+      icon="$2"
+      shift 2
+      ;;
+    -m|--message)
+      (( $# >= 2 )) || die "Missing value for $1"
+      message="$2"
+      shift 2
+      ;;
+    -p|--progress)
+      (( $# >= 2 )) || die "Missing value for $1"
+      valid_non_negative_int "$2" ||
+        die "Invalid --progress value: $2 (expected a number from 0 to $max_int32)"
+      progress="$2"
+      shift 2
+      ;;
+    -d|--duration)
+      (( $# >= 2 )) || die "Missing value for $1"
+      valid_non_negative_int "$2" ||
+        die "Invalid --duration value: $2 (expected a number from 0 to $max_int32 ms)"
+      duration="$2"
+      shift 2
+      ;;
     -h|--help) omarchy osd --help; exit 0 ;;
-    *) echo "Unknown OSD option: $1" >&2; exit 1 ;;
+    *) die "Unknown OSD option: $1" ;;
   esac
 done
 
