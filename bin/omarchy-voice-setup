@@ -2,28 +2,49 @@
 
 # omarchy:group=voice
 # omarchy:name=setup
-# omarchy:summary=Build the Podman voice runtime image and download open-weight speech models
-# omarchy:args=[--skip-image] [--skip-models] [--force]
-# omarchy:examples=omarchy voice setup | omarchy voice setup --force
+# omarchy:summary=Build the Podman voice runtime image (lite or power) and download speech models
+# omarchy:args=[--profile <auto|lite|power>] [--gpu <auto|cuda|rocm>] [--with-clone-base] [--skip-image] [--skip-models] [--force]
+# omarchy:examples=omarchy voice setup | omarchy voice setup --profile lite | omarchy voice setup --profile power
 
 set -euo pipefail
 
 VOICE_DATA_DIR="${OMARCHY_VOICE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/voice}"
 VOICE_MODELS_DIR="${OMARCHY_VOICE_MODELS_DIR:-$VOICE_DATA_DIR/models}"
 VOICE_PYTHON_PKG="$OMARCHY_PATH/default/voice"
-VOICE_IMAGE="${OMARCHY_VOICE_IMAGE:-localhost/omarchy-voice-runtime:latest}"
+
+LITE_IMAGE="localhost/omarchy-voice-lite:latest"
+LEGACY_LITE_IMAGE="localhost/omarchy-voice-runtime:latest"
+POWER_CUDA_IMAGE="localhost/omarchy-voice-power-cuda:latest"
+POWER_ROCM_IMAGE="localhost/omarchy-voice-power-rocm:latest"
 
 SILERO_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 SMART_TURN_URL="https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx"
 PARAKEET_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
 KOKORO_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
 
+PROFILE="auto"
+GPU_OVERRIDE="auto"
+WITH_CLONE_BASE=0
 SKIP_IMAGE=0
 SKIP_MODELS=0
 FORCE=0
 
 while (( $# > 0 )); do
   case "$1" in
+  --profile)
+    (( $# >= 2 )) || { echo "omarchy-voice-setup: --profile requires auto|lite|power" >&2; exit 2; }
+    PROFILE="$2"
+    shift 2
+    ;;
+  --gpu)
+    (( $# >= 2 )) || { echo "omarchy-voice-setup: --gpu requires auto|cuda|rocm" >&2; exit 2; }
+    GPU_OVERRIDE="$2"
+    shift 2
+    ;;
+  --with-clone-base)
+    WITH_CLONE_BASE=1
+    shift
+    ;;
   --skip-image)
     SKIP_IMAGE=1
     shift
@@ -37,7 +58,7 @@ while (( $# > 0 )); do
     shift
     ;;
   -h | --help)
-    echo "Usage: omarchy voice setup [--skip-image] [--skip-models] [--force]"
+    echo "Usage: omarchy voice setup [--profile <auto|lite|power>] [--gpu <auto|cuda|rocm>] [--with-clone-base] [--skip-image] [--skip-models] [--force]"
     exit 0
     ;;
   *)
@@ -46,6 +67,43 @@ while (( $# > 0 )); do
     ;;
   esac
 done
+
+if [[ $PROFILE != "auto" && $PROFILE != "lite" && $PROFILE != "power" ]]; then
+  echo "omarchy-voice-setup: invalid --profile '$PROFILE' (expected auto, lite, or power)" >&2
+  exit 2
+fi
+if [[ $GPU_OVERRIDE != "auto" && $GPU_OVERRIDE != "cuda" && $GPU_OVERRIDE != "rocm" ]]; then
+  echo "omarchy-voice-setup: invalid --gpu '$GPU_OVERRIDE' (expected auto, cuda, or rocm)" >&2
+  exit 2
+fi
+
+hw_json=$(PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice detect-hw --profile "$PROFILE")
+RESOLVED_PROFILE=$(jq -r '.resolved_profile' <<<"$hw_json")
+DETECTED_GPU=$(jq -r '.gpu_backend' <<<"$hw_json")
+HW_REASON=$(jq -r '.reason' <<<"$hw_json")
+
+GPU_BACKEND="$DETECTED_GPU"
+if [[ $GPU_OVERRIDE != "auto" ]]; then
+  GPU_BACKEND="$GPU_OVERRIDE"
+fi
+
+if [[ $RESOLVED_PROFILE == "power" && $GPU_BACKEND == "cpu" ]]; then
+  echo "omarchy-voice-setup: power profile requires a CUDA or ROCm GPU (detected: $HW_REASON)." >&2
+  echo "  Pass --gpu cuda|rocm to force building a GPU image, or use --profile lite." >&2
+  exit 1
+fi
+
+if [[ $RESOLVED_PROFILE == "power" ]]; then
+  if [[ $GPU_BACKEND == "rocm" ]]; then
+    TARGET_IMAGE="${OMARCHY_VOICE_IMAGE:-$POWER_ROCM_IMAGE}"
+  else
+    TARGET_IMAGE="${OMARCHY_VOICE_IMAGE:-$POWER_CUDA_IMAGE}"
+  fi
+  TARGET_CONTAINERFILE="$VOICE_PYTHON_PKG/Containerfile.power"
+else
+  TARGET_IMAGE="${OMARCHY_VOICE_IMAGE:-$LITE_IMAGE}"
+  TARGET_CONTAINERFILE="$VOICE_PYTHON_PKG/Containerfile"
+fi
 
 mkdir -p -- "$VOICE_DATA_DIR" "$VOICE_MODELS_DIR"
 
@@ -89,43 +147,71 @@ download_tar_bz2() {
   rm -f -- "$archive"
 }
 
-echo "Setting up Omarchy Voice (Podman isolated runtime, zero host packages)..."
+echo "Setting up Omarchy Voice (profile=$RESOLVED_PROFILE, gpu=$GPU_BACKEND — $HW_REASON)..."
 
 # 1. Write default ~/.config/omarchy/voice.toml if missing (never overwriting user edits).
 cfg_file=$(PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice init-config)
 echo "  [config] $cfg_file"
 
-# 2. Build the rootless Podman speech runtime image (espeak-ng + sherpa-onnx + onnxruntime + numpy).
+# 2. Build the rootless Podman speech runtime image.
 if (( ! SKIP_IMAGE )); then
-  if omarchy-pkg-missing podman crun; then
-    omarchy-pkg-add podman crun
+  packages=(podman crun)
+  if [[ $RESOLVED_PROFILE == "power" && $GPU_BACKEND == "cuda" ]]; then
+    packages+=(nvidia-container-toolkit)
   fi
-  if [[ $FORCE == 1 ]] || ! podman image exists "$VOICE_IMAGE" 2>/dev/null; then
-    echo "  [podman] Building $VOICE_IMAGE"
-    podman build -t "$VOICE_IMAGE" -f "$VOICE_PYTHON_PKG/Containerfile" "$VOICE_PYTHON_PKG"
+  if omarchy-pkg-missing "${packages[@]}"; then
+    omarchy-pkg-add "${packages[@]}"
+  fi
+
+  if [[ $FORCE == 1 ]] || ! podman image exists "$TARGET_IMAGE" 2>/dev/null; then
+    echo "  [podman] Building $TARGET_IMAGE"
+    build_args=(build -t "$TARGET_IMAGE" -f "$TARGET_CONTAINERFILE")
+    if [[ $RESOLVED_PROFILE == "power" ]]; then
+      build_args+=(--build-arg "GPU_BACKEND=$GPU_BACKEND")
+    fi
+    build_args+=("$VOICE_PYTHON_PKG")
+    podman "${build_args[@]}"
+    if [[ $RESOLVED_PROFILE == "lite" && $TARGET_IMAGE == "$LITE_IMAGE" ]]; then
+      podman tag "$LITE_IMAGE" "$LEGACY_LITE_IMAGE"
+    fi
   else
-    echo "  [ok] $VOICE_IMAGE already built"
+    echo "  [ok] $TARGET_IMAGE already built"
   fi
 fi
 
-# 3. Download open-weight speech models (mounted read-only into the --network=none container).
+# 3. Download open-weight speech models (mounted read-only into the --network=none container at runtime).
 if (( ! SKIP_MODELS )); then
   download_file "Silero VAD (~2 MB)" "$SILERO_URL" "$VOICE_MODELS_DIR/silero_vad.onnx"
   download_file "Smart Turn v3.2 CPU (~9 MB)" "$SMART_TURN_URL" "$VOICE_MODELS_DIR/smart-turn-v3.2-cpu.onnx"
-  download_tar_bz2 \
-    "NVIDIA Parakeet TDT 0.6B v3 INT8 (~650 MB)" \
-    "$PARAKEET_URL" \
-    "$VOICE_MODELS_DIR/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" \
-    "encoder.int8.onnx"
-  download_tar_bz2 \
-    "Kokoro-82M Multi-Lang TTS (~330 MB)" \
-    "$KOKORO_URL" \
-    "$VOICE_MODELS_DIR/kokoro-multi-lang-v1_0" \
-    "model.onnx"
+
+  if [[ $RESOLVED_PROFILE == "power" ]]; then
+    dl_args=(--models /models)
+    (( WITH_CLONE_BASE )) && dl_args+=(--with-clone-base)
+    (( FORCE )) && dl_args+=(--force)
+    podman run --rm --init \
+      --cap-drop=ALL \
+      --security-opt=no-new-privileges \
+      --userns=keep-id \
+      --user "$(id -u):$(id -g)" \
+      -v "$VOICE_MODELS_DIR:/models:rw" \
+      --entrypoint python3 \
+      "$TARGET_IMAGE" -I -m omarchy_voice.download_power "${dl_args[@]}"
+  else
+    download_tar_bz2 \
+      "NVIDIA Parakeet TDT 0.6B v3 INT8 (~650 MB)" \
+      "$PARAKEET_URL" \
+      "$VOICE_MODELS_DIR/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" \
+      "encoder.int8.onnx"
+    download_tar_bz2 \
+      "Kokoro-82M Multi-Lang TTS (~330 MB)" \
+      "$KOKORO_URL" \
+      "$VOICE_MODELS_DIR/kokoro-multi-lang-v1_0" \
+      "model.onnx"
+  fi
 fi
 
 echo ""
-echo "Omarchy Voice setup complete."
-echo "  Test speech output:  omarchy voice say \"Omarchy voice is ready.\""
+echo "Omarchy Voice ($RESOLVED_PROFILE) setup complete."
+echo "  Test speech output:  omarchy voice say --profile $RESOLVED_PROFILE \"Omarchy voice is ready.\""
 echo "  Toggle voice mode:   Super + Ctrl + M  (or: omarchy voice toggle)"
 echo "  Quick one-shot ask:  Super + Ctrl + Alt + M  (or: omarchy voice once)"

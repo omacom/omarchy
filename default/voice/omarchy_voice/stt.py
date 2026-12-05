@@ -15,6 +15,7 @@ import wave
 from .config import SttConfig, models_dir
 
 PARAKEET_DIR_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+QWEN3_ASR_DIR_NAME = "qwen3-asr-0.6b"
 
 
 class SpeechToText(Protocol):
@@ -124,12 +125,85 @@ class OpenAICompatSTT:
     return str(payload.get("text", "")).strip()
 
 
-def build_stt(cfg: SttConfig, root_models: Path | None = None) -> SpeechToText:
-  if cfg.backend == "openai":
+class Qwen3ASR:
+  """GPU-accelerated Qwen3-ASR 0.6B running offline inside the power Podman container."""
+
+  name = "qwen3-asr-0.6b"
+
+  def __init__(self, model_dir: Path, language: str = "auto") -> None:
+    import torch
+
+    if not (model_dir / "config.json").is_file():
+      raise FileNotFoundError(f"Missing Qwen3-ASR model directory: {model_dir}")
+
+    self.language = language
+    self._device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    self._dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+    self._qwen_model = None
+    self._processor = None
+    self._hf_model = None
+
+    try:
+      from qwen_asr import Qwen3ASRModel
+
+      self._qwen_model = Qwen3ASRModel.from_pretrained(
+        str(model_dir),
+        dtype=self._dtype,
+        device_map=self._device,
+        local_files_only=True,
+      )
+    except ImportError:
+      from transformers import AutoModelForMultimodalLM, AutoProcessor
+
+      self._processor = AutoProcessor.from_pretrained(str(model_dir), local_files_only=True)
+      self._hf_model = AutoModelForMultimodalLM.from_pretrained(
+        str(model_dir),
+        torch_dtype=self._dtype,
+        device_map=self._device,
+        local_files_only=True,
+      )
+
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+    if not pcm_s16:
+      return ""
+    samples = pcm_s16_to_float32(pcm_s16)
+    lang = None if self.language.lower() in ("", "auto") else self.language
+
+    if self._qwen_model is not None:
+      results = self._qwen_model.transcribe(audio=(samples, sample_rate), language=lang)
+      if results:
+        first = results[0]
+        return str(getattr(first, "text", first)).strip()
+      return ""
+
+    assert self._processor is not None and self._hf_model is not None
+    import torch
+
+    req_kwargs = {"audio": samples}
+    if lang:
+      req_kwargs["language"] = lang
+    inputs = self._processor.apply_transcription_request(**req_kwargs)
+    inputs = inputs.to(self._hf_model.device, self._hf_model.dtype)
+    with torch.inference_mode():
+      out_ids = self._hf_model.generate(**inputs, max_new_tokens=256)
+    trimmed = out_ids[:, inputs["input_ids"].shape[1] :]
+    return str(self._processor.batch_decode(trimmed, skip_special_tokens=True)[0]).strip()
+
+
+def build_stt(cfg: SttConfig, root_models: Path | None = None, resolved_profile: str = "lite") -> SpeechToText:
+  backend = cfg.backend
+  if backend == "auto":
+    backend = "qwen3" if resolved_profile == "power" else "parakeet"
+
+  if backend == "openai":
     if not cfg.base_url:
       raise RuntimeError("stt.backend is 'openai' but stt.base_url is empty in voice.toml")
     api_key = os.environ.get(cfg.api_key_env, "").strip() if cfg.api_key_env else ""
     return OpenAICompatSTT(cfg.base_url, cfg.model, api_key)
+
+  if backend == "qwen3":
+    mdir = (root_models or models_dir()) / QWEN3_ASR_DIR_NAME
+    return Qwen3ASR(mdir, language=cfg.language)
 
   mdir = (root_models or models_dir()) / PARAKEET_DIR_NAME
   return ParakeetSTT(mdir, threads=cfg.threads)

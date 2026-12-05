@@ -8,7 +8,13 @@ from pathlib import Path
 import tomllib
 
 DEFAULT_CONFIG_TOML = """# Omarchy Voice configuration (~/.config/omarchy/voice.toml)
-# Every component can run 100% locally or point at a tailnet/cloud endpoint.
+# Every local model runs inside an air-gapped (--network=none) Podman container.
+
+[runtime]
+# "auto" selects "power" on capable NVIDIA/AMD GPUs and "lite" on CPU/laptops.
+#   lite:  Silero VAD + Smart Turn v3.2 + Parakeet TDT 0.6B v3 INT8 + Kokoro-82M (CPU-fast)
+#   power: Silero VAD + Smart Turn v3.2 + Qwen3-ASR 0.6B + Qwen3-TTS 0.6B (GPU, 30+ langs, voice cloning)
+profile = "auto"
 
 [audio]
 # Enable PipeWire WebRTC acoustic echo cancellation so you can interrupt
@@ -29,21 +35,29 @@ barge_in_frames = 4
 smart_turn_threshold = 0.55
 
 [stt]
-# "parakeet" (local sherpa-onnx Parakeet TDT v3 INT8) or "openai" (OpenAI-compatible /v1/audio/transcriptions)
-backend = "parakeet"
+# "auto" (parakeet on lite, qwen3 on power), "parakeet", "qwen3", or "openai"
+backend = "auto"
 threads = 4
+language = "auto"
 # Used when backend = "openai" (e.g. Qwen3-ASR / vLLM / tailnet host)
 base_url = ""
 model = "qwen3-asr"
 api_key_env = "OPENAI_API_KEY"
 
 [tts]
-# "kokoro" (local sherpa-onnx Kokoro-82M) or "openai" (OpenAI-compatible /v1/audio/speech)
-backend = "kokoro"
+# "auto" (kokoro on lite, qwen3 on power), "kokoro", "qwen3", or "openai"
+backend = "auto"
 # Kokoro speaker ID (0 = af_heart, 2 = af_bella, 3 = af_nicole, 11 = am_adam, 19 = bf_emma, etc.)
 speaker_id = 0
 speed = 1.08
 threads = 4
+# Qwen3-TTS options (used when profile = "power" or backend = "qwen3")
+qwen_speaker = "Ryan"
+qwen_language = "Auto"
+qwen_instruct = "Speak naturally, clearly, and concisely."
+# Optional 3-second zero-shot voice cloning (power profile with Qwen3-TTS Base)
+voice_clone_audio = ""
+voice_clone_text = ""
 # Used when backend = "openai" (e.g. Qwen3-TTS / Orpheus / tailnet host)
 base_url = ""
 model = "qwen3-tts"
@@ -106,6 +120,11 @@ def runtime_dir() -> Path:
 
 
 @dataclass
+class RuntimeConfig:
+  profile: str = "auto"
+
+
+@dataclass
 class AudioConfig:
   aec: bool = True
   sample_rate: int = 16000
@@ -127,8 +146,9 @@ class VadConfig:
 
 @dataclass
 class SttConfig:
-  backend: str = "parakeet"
+  backend: str = "auto"
   threads: int = 4
+  language: str = "auto"
   base_url: str = ""
   model: str = "qwen3-asr"
   api_key_env: str = "OPENAI_API_KEY"
@@ -136,10 +156,15 @@ class SttConfig:
 
 @dataclass
 class TtsConfig:
-  backend: str = "kokoro"
+  backend: str = "auto"
   speaker_id: int = 0
   speed: float = 1.08
   threads: int = 4
+  qwen_speaker: str = "Ryan"
+  qwen_language: str = "Auto"
+  qwen_instruct: str = "Speak naturally, clearly, and concisely."
+  voice_clone_audio: str = ""
+  voice_clone_text: str = ""
   base_url: str = ""
   model: str = "qwen3-tts"
   voice: str = "alloy"
@@ -160,11 +185,24 @@ class BrainConfig:
 
 @dataclass
 class VoiceConfig:
+  runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
   audio: AudioConfig = field(default_factory=AudioConfig)
   vad: VadConfig = field(default_factory=VadConfig)
   stt: SttConfig = field(default_factory=SttConfig)
   tts: TtsConfig = field(default_factory=TtsConfig)
   brain: BrainConfig = field(default_factory=BrainConfig)
+
+
+def effective_stt_backend(cfg: VoiceConfig, resolved_profile: str) -> str:
+  if cfg.stt.backend == "auto":
+    return "qwen3" if resolved_profile == "power" else "parakeet"
+  return cfg.stt.backend
+
+
+def effective_tts_backend(cfg: VoiceConfig, resolved_profile: str) -> str:
+  if cfg.tts.backend == "auto":
+    return "qwen3" if resolved_profile == "power" else "kokoro"
+  return cfg.tts.backend
 
 
 def _clamp_int(val, default: int, lo: int, hi: int) -> int:
@@ -196,6 +234,12 @@ def load_config(path: Path | None = None) -> VoiceConfig:
   if not isinstance(raw, dict):
     return cfg
 
+  r = raw.get("runtime")
+  if isinstance(r, dict):
+    prof = _str(r.get("profile"), cfg.runtime.profile).lower()
+    if prof in ("auto", "lite", "power"):
+      cfg.runtime.profile = prof
+
   a = raw.get("audio")
   if isinstance(a, dict):
     if isinstance(a.get("aec"), bool):
@@ -216,9 +260,10 @@ def load_config(path: Path | None = None) -> VoiceConfig:
   s = raw.get("stt")
   if isinstance(s, dict):
     backend = _str(s.get("backend"), cfg.stt.backend)
-    if backend in ("parakeet", "openai"):
+    if backend in ("auto", "parakeet", "qwen3", "openai"):
       cfg.stt.backend = backend
     cfg.stt.threads = _clamp_int(s.get("threads"), cfg.stt.threads, 1, 32)
+    cfg.stt.language = _str(s.get("language"), cfg.stt.language)
     cfg.stt.base_url = _str(s.get("base_url"), cfg.stt.base_url)
     cfg.stt.model = _str(s.get("model"), cfg.stt.model)
     cfg.stt.api_key_env = _str(s.get("api_key_env"), cfg.stt.api_key_env)
@@ -226,11 +271,16 @@ def load_config(path: Path | None = None) -> VoiceConfig:
   t = raw.get("tts")
   if isinstance(t, dict):
     backend = _str(t.get("backend"), cfg.tts.backend)
-    if backend in ("kokoro", "openai"):
+    if backend in ("auto", "kokoro", "qwen3", "openai"):
       cfg.tts.backend = backend
     cfg.tts.speaker_id = _clamp_int(t.get("speaker_id"), cfg.tts.speaker_id, 0, 200)
     cfg.tts.speed = _clamp_float(t.get("speed"), cfg.tts.speed, 0.5, 2.0)
     cfg.tts.threads = _clamp_int(t.get("threads"), cfg.tts.threads, 1, 32)
+    cfg.tts.qwen_speaker = _str(t.get("qwen_speaker"), cfg.tts.qwen_speaker)
+    cfg.tts.qwen_language = _str(t.get("qwen_language"), cfg.tts.qwen_language)
+    cfg.tts.qwen_instruct = _str(t.get("qwen_instruct"), cfg.tts.qwen_instruct)
+    cfg.tts.voice_clone_audio = _str(t.get("voice_clone_audio"), cfg.tts.voice_clone_audio)
+    cfg.tts.voice_clone_text = _str(t.get("voice_clone_text"), cfg.tts.voice_clone_text)
     cfg.tts.base_url = _str(t.get("base_url"), cfg.tts.base_url)
     cfg.tts.model = _str(t.get("model"), cfg.tts.model)
     cfg.tts.voice = _str(t.get("voice"), cfg.tts.voice)

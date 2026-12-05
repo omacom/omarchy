@@ -54,8 +54,15 @@ import threading
 import time
 
 from omarchy_voice.brain import discover_local_model, iter_sse_deltas, try_local_reflex
-from omarchy_voice.config import VoiceConfig, ensure_default_config, load_config
+from omarchy_voice.config import (
+  VoiceConfig,
+  effective_stt_backend,
+  effective_tts_backend,
+  ensure_default_config,
+  load_config,
+)
 from omarchy_voice.engine import ShellOverlayBridge, VoiceEngine
+from omarchy_voice.hardware import HardwareProfile, detect_hardware, resolve_profile
 from omarchy_voice.prose import SpokenProseChunker, sanitize_spoken_text
 from omarchy_voice.runtime import PodmanSpeechRuntime, SpeechSocketClient
 from omarchy_voice.server import serve_unix
@@ -69,8 +76,13 @@ ensure_default_config(cfg_file)
 assert cfg_file.is_file()
 cfg = load_config(cfg_file)
 assert cfg.audio.aec is True
-assert cfg.stt.backend == "parakeet"
-assert cfg.tts.backend == "kokoro"
+assert cfg.runtime.profile == "auto"
+assert cfg.stt.backend == "auto"
+assert cfg.tts.backend == "auto"
+assert effective_stt_backend(cfg, "lite") == "parakeet"
+assert effective_tts_backend(cfg, "lite") == "kokoro"
+assert effective_stt_backend(cfg, "power") == "qwen3"
+assert effective_tts_backend(cfg, "power") == "qwen3"
 assert cfg.brain.backend == "auto"
 
 # Existing config is never overwritten by ensure_default_config.
@@ -332,8 +344,46 @@ rev_eng.stop()
 assert "stale turn one" not in revived, f"cancelled turn 1 revived: {revived!r}"
 assert "fresh turn two" in revived, f"turn 2 did not run: {revived!r}"
 
-# --- Podman hardening flags & Unix-socket binary RPC ---
-rt = PodmanSpeechRuntime(eng_cfg, mode="full", root_models=tmp / "models", state_dir=tmp / "sock-state")
+# --- Hardware detection & lite vs power Podman hardening flags ---
+# 1) Small 2-CU AMD iGPU (like Radeon 610M) -> lite
+kfd_small = tmp / "kfd-small"
+(kfd_small / "1").mkdir(parents=True)
+(kfd_small / "1" / "properties").write_text("simd_count 8\nsimd_per_cu 4\n", encoding="utf-8")
+empty_pci = tmp / "pci-empty"
+empty_pci.mkdir()
+old_gpu_env = os.environ.pop("OMARCHY_VOICE_GPU", None)
+old_path = os.environ.get("PATH", "")
+# Strip omarchy-hw-* helpers so detect_hardware reads our fixture sysfs trees directly.
+os.environ["PATH"] = "/usr/bin:/bin"
+try:
+  hw_small = detect_hardware(pci_root=empty_pci, kfd_nodes_root=kfd_small)
+  assert hw_small.gpu_backend == "cpu" and hw_small.recommended_profile == "lite", hw_small
+
+  # 2) High-CU AMD ROCm GPU (e.g. Strix Halo 40 CUs) -> power (rocm)
+  kfd_big = tmp / "kfd-big"
+  (kfd_big / "1").mkdir(parents=True)
+  (kfd_big / "1" / "properties").write_text("simd_count 160\nsimd_per_cu 4\n", encoding="utf-8")
+  hw_rocm = detect_hardware(pci_root=empty_pci, kfd_nodes_root=kfd_big)
+  assert hw_rocm.gpu_backend == "rocm" and hw_rocm.recommended_profile == "power", hw_rocm
+
+  # 3) NVIDIA PCI GPU -> power (cuda)
+  nv_pci = tmp / "pci-nv"
+  (nv_pci / "0000:01:00.0").mkdir(parents=True)
+  (nv_pci / "0000:01:00.0" / "vendor").write_text("0x10de\n", encoding="utf-8")
+  (nv_pci / "0000:01:00.0" / "class").write_text("0x030000\n", encoding="utf-8")
+  hw_cuda = detect_hardware(pci_root=nv_pci, kfd_nodes_root=kfd_small)
+  assert hw_cuda.gpu_backend == "cuda" and hw_cuda.recommended_profile == "power", hw_cuda
+finally:
+  os.environ["PATH"] = old_path
+  if old_gpu_env is not None:
+    os.environ["OMARCHY_VOICE_GPU"] = old_gpu_env
+
+assert resolve_profile("auto", hw_small) == "lite"
+assert resolve_profile("auto", hw_cuda) == "power"
+assert resolve_profile("lite", hw_cuda) == "lite"
+assert resolve_profile("power", hw_small) == "power"
+
+rt = PodmanSpeechRuntime(eng_cfg, mode="full", profile="lite", hw=hw_small, root_models=tmp / "models", state_dir=tmp / "sock-state")
 pcmd = rt.build_podman_cmd()
 for required_flag in (
   "--rm",
@@ -346,7 +396,30 @@ for required_flag in (
 ):
   assert required_flag in pcmd, f"missing required podman hardening flag: {required_flag}"
 assert f"{tmp / 'models'}:/models:ro" in pcmd
+assert "--stt-backend" in pcmd and pcmd[pcmd.index("--stt-backend") + 1] == "parakeet"
+assert "--tts-backend" in pcmd and pcmd[pcmd.index("--tts-backend") + 1] == "kokoro"
 assert not any(f"{Path.home()}:/home" in arg for arg in pcmd), "must never mount host home"
+
+# Power CUDA command checks CDI passthrough, Qwen3 backends, and single-file voice clone mount.
+clone_wav = tmp / "myvoice.wav"
+clone_wav.write_bytes(b"RIFF0000WAVE")
+power_cfg = VoiceConfig()
+power_cfg.runtime.profile = "power"
+power_cfg.tts.voice_clone_audio = str(clone_wav)
+power_cfg.tts.voice_clone_text = "Sample voice clip."
+rt_cuda = PodmanSpeechRuntime(power_cfg, mode="full", profile="power", hw=hw_cuda, root_models=tmp / "models", state_dir=tmp / "sock-state")
+cuda_cmd = rt_cuda.build_podman_cmd()
+assert "--network=none" in cuda_cmd and "--read-only" in cuda_cmd and "--shm-size=2g" in cuda_cmd
+assert "nvidia.com/gpu=all" in cuda_cmd
+assert cuda_cmd[cuda_cmd.index("--stt-backend") + 1] == "qwen3"
+assert cuda_cmd[cuda_cmd.index("--tts-backend") + 1] == "qwen3"
+assert f"{clone_wav}:/run/voice/clone.wav:ro" in cuda_cmd
+assert "--clone-audio" in cuda_cmd
+
+# Power ROCm command checks /dev/kfd + /dev/dri + keep-groups.
+rt_rocm = PodmanSpeechRuntime(power_cfg, mode="full", profile="power", hw=hw_rocm, root_models=tmp / "models", state_dir=tmp / "sock-state")
+rocm_cmd = rt_rocm.build_podman_cmd()
+assert "/dev/kfd" in rocm_cmd and "/dev/dri" in rocm_cmd and "keep-groups" in rocm_cmd
 
 class DummySpeechService:
   def handle(self, hdr, body):
@@ -405,7 +478,7 @@ export XDG_CONFIG_HOME="$TMP_ROOT/cli-cfg"
 export XDG_DATA_HOME="$TMP_ROOT/cli-data"
 export OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/cli-run"
 
-"$ROOT/bin/omarchy-voice-setup" --skip-image --skip-models >/dev/null
+"$ROOT/bin/omarchy-voice-setup" --profile lite --skip-image --skip-models >/dev/null
 [[ -f $XDG_CONFIG_HOME/omarchy/voice.toml ]] || fail "setup did not create voice.toml"
 pass "omarchy-voice-setup writes default voice.toml without overwriting"
 
@@ -415,6 +488,6 @@ jq -e '.active == false and .phase == "idle"' >/dev/null <<<"$status_json" ||
 pass "omarchy-voice status --json reports idle cleanly"
 
 doctor_json=$("$ROOT/bin/omarchy-voice" doctor --json || true)
-jq -e '.config_exists == true and (.container | has("podman") and has("image_ready")) and (.audio | has("webrtc_aec")) and (.models | has("parakeet_tdt_v3") and has("kokoro_82m"))' >/dev/null <<<"$doctor_json" ||
+jq -e '.config_exists == true and (.hardware | has("gpu_backend") and has("recommended_profile")) and (.profile | has("active") and has("stt_backend") and has("tts_backend")) and (.container | has("podman") and has("lite_image_ready") and has("power_image_ready")) and (.models | has("parakeet_tdt_v3") and has("kokoro_82m") and has("qwen3_asr_0_6b") and has("qwen3_tts_0_6b"))' >/dev/null <<<"$doctor_json" ||
   fail "unexpected doctor json: $doctor_json"
-pass "omarchy-voice doctor --json reports container, audio, model, and brain readiness"
+pass "omarchy-voice doctor --json reports hardware, profile, lite/power images, and models"

@@ -2,15 +2,15 @@
 
 # omarchy:group=voice
 # omarchy:summary=Talk to Omarchy and hear it talk back
-# omarchy:subcommand=toggle [--brain <auto|local|openai|agent>] [--no-aec] — Toggle live full-duplex voice mode on or off
-# omarchy:subcommand=start [--once] [--foreground] [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Start voice mode
+# omarchy:subcommand=toggle [--profile <auto|lite|power>] [--brain <auto|local|openai|agent>] [--no-aec] — Toggle live full-duplex voice mode on or off
+# omarchy:subcommand=start [--once] [--foreground] [--profile <auto|lite|power>] [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
-# omarchy:subcommand=once [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Listen for one command/question, speak the reply, and exit
-# omarchy:subcommand=say [--voice <id>] <text...> — Speak text aloud using the configured TTS model
+# omarchy:subcommand=once [--profile <auto|lite|power>] [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Listen for one command/question, speak the reply, and exit
+# omarchy:subcommand=say [--profile <auto|lite|power>] [--voice <id>] <text...> — Speak text aloud using the configured TTS model
 # omarchy:subcommand=status [--json] — Show current voice session state
-# omarchy:subcommand=setup — Install the local voice runtime and open-weight speech models
-# omarchy:subcommand=doctor [--json] — Check PipeWire AEC, runtime, speech models, and brain readiness
-# omarchy:examples=omarchy voice setup | omarchy voice toggle | omarchy voice once | omarchy voice say "Tests are green"
+# omarchy:subcommand=setup [--profile <auto|lite|power>] — Build the Podman voice runtime image and download open-weight speech models
+# omarchy:subcommand=doctor [--profile <auto|lite|power>] [--json] — Check hardware, Podman runtime, PipeWire AEC, speech models, and brain readiness
+# omarchy:examples=omarchy voice setup | omarchy voice setup --profile power | omarchy voice toggle | omarchy voice once | omarchy voice say "Tests are green"
 
 set -euo pipefail
 
@@ -59,6 +59,7 @@ stop_session() {
 
 start_session() {
   local foreground=0
+  local profile_flag=""
   local run_args=()
 
   while (( $# > 0 )); do
@@ -71,12 +72,13 @@ start_session() {
       run_args+=("$1")
       shift
       ;;
-    --brain | --voice)
+    --profile | --brain | --voice)
       (( $# >= 2 )) || {
         echo "omarchy-voice: $1 requires a value" >&2
         exit 2
       }
       run_args+=("$1" "$2")
+      [[ $1 == "--profile" ]] && profile_flag="$2"
       shift 2
       ;;
     *)
@@ -94,7 +96,9 @@ start_session() {
     return 0
   fi
 
-  if ! run_py doctor --json >/dev/null 2>&1; then
+  local doctor_args=(doctor --json)
+  [[ -n $profile_flag ]] && doctor_args+=(--profile "$profile_flag")
+  if ! run_py "${doctor_args[@]}" >/dev/null 2>&1; then
     if [[ -t 0 && -t 1 ]]; then
       echo "Omarchy Voice models are not installed yet. Run: omarchy voice setup" >&2
     else

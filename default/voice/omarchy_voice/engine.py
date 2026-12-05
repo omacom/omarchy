@@ -16,9 +16,23 @@ from typing import Callable, Iterable
 
 from .audio import AudioCapture, AudioPlayer, PipeWireAEC, has_webrtc_aec
 from .brain import VoiceBrain, discover_local_model, resolve_brain, try_local_reflex
-from .config import VoiceConfig, config_path, data_dir, load_config, models_dir, runtime_dir
+from .config import (
+  VoiceConfig,
+  config_path,
+  data_dir,
+  effective_stt_backend,
+  effective_tts_backend,
+  load_config,
+  models_dir,
+  runtime_dir,
+)
+from .hardware import detect_hardware, resolve_profile
 from .prose import SpokenProseChunker
 from .runtime import (
+  LITE_IMAGE,
+  LEGACY_LITE_IMAGE,
+  POWER_CUDA_IMAGE,
+  POWER_ROCM_IMAGE,
   PodmanSpeechRuntime,
   RemoteSTT,
   RemoteSmartTurn,
@@ -27,8 +41,8 @@ from .runtime import (
   podman_image_exists,
   runtime_image_name,
 )
-from .stt import PARAKEET_DIR_NAME, SpeechToText, build_stt
-from .tts import KOKORO_DIR_NAME, TextToSpeech, build_tts
+from .stt import PARAKEET_DIR_NAME, QWEN3_ASR_DIR_NAME, SpeechToText, build_stt
+from .tts import KOKORO_DIR_NAME, QWEN3_TTS_DIR_NAME, TextToSpeech, build_tts
 from .vad import EnergyVAD, FrameVAD, SmartTurnDetector
 
 SILERO_VAD_FILE = "silero_vad.onnx"
@@ -395,13 +409,21 @@ def run_live_session(
   cfg: VoiceConfig,
   once: bool = False,
   no_aec: bool = False,
+  profile_override: str | None = None,
   brain_override: str | None = None,
   speaker_override: int | None = None,
 ) -> int:
+  if profile_override:
+    cfg.runtime.profile = profile_override
   if brain_override:
     cfg.brain.backend = brain_override
   if speaker_override is not None:
     cfg.tts.speaker_id = speaker_override
+
+  hw = detect_hardware()
+  profile = resolve_profile(cfg.runtime.profile, hw)
+  stt_backend = effective_stt_backend(cfg, profile)
+  tts_backend = effective_tts_backend(cfg, profile)
 
   rdir = runtime_dir()
   rdir.mkdir(parents=True, exist_ok=True)
@@ -411,8 +433,8 @@ def run_live_session(
   try:
     mdir = models_dir()
     need_container = (
-      cfg.stt.backend == "parakeet"
-      or cfg.tts.backend == "kokoro"
+      stt_backend in ("parakeet", "qwen3")
+      or tts_backend in ("kokoro", "qwen3")
       or (mdir / SILERO_VAD_FILE).is_file()
       or (mdir / SMART_TURN_FILE).is_file()
     )
@@ -420,7 +442,7 @@ def run_live_session(
     podman_rt: PodmanSpeechRuntime | None = None
     client = None
     if need_container:
-      podman_rt = PodmanSpeechRuntime(cfg, mode="full", root_models=mdir, state_dir=rdir)
+      podman_rt = PodmanSpeechRuntime(cfg, mode="full", profile=profile, hw=hw, root_models=mdir, state_dir=rdir)
       client = podman_rt.start()
 
     try:
@@ -434,17 +456,22 @@ def run_live_session(
       else:
         turn_detector = None
 
-      if cfg.stt.backend == "parakeet":
-        assert client is not None
-        stt: SpeechToText = RemoteSTT(client)
+      if stt_backend in ("parakeet", "qwen3"):
+        assert client is not None and podman_rt is not None
+        stt: SpeechToText = RemoteSTT(client, label=podman_rt.capabilities.get("stt_model") or stt_backend)
       else:
-        stt = build_stt(cfg.stt, root_models=mdir)
+        stt = build_stt(cfg.stt, root_models=mdir, resolved_profile=profile)
 
-      if cfg.tts.backend == "kokoro":
-        assert client is not None
-        tts: TextToSpeech = RemoteTTS(client, speaker_id=cfg.tts.speaker_id, speed=cfg.tts.speed)
+      if tts_backend in ("kokoro", "qwen3"):
+        assert client is not None and podman_rt is not None
+        tts: TextToSpeech = RemoteTTS(
+          client,
+          speaker_id=cfg.tts.speaker_id,
+          speed=cfg.tts.speed,
+          label=podman_rt.capabilities.get("tts_model") or tts_backend,
+        )
       else:
-        tts = build_tts(cfg.tts, root_models=mdir)
+        tts = build_tts(cfg.tts, root_models=mdir, resolved_profile=profile)
 
       brain = resolve_brain(cfg.brain)
       overlay = ShellOverlayBridge(rdir)
@@ -493,9 +520,20 @@ def run_live_session(
   return 0
 
 
-def run_say(cfg: VoiceConfig, text: str, speaker_override: int | None = None) -> int:
+def run_say(
+  cfg: VoiceConfig,
+  text: str,
+  speaker_override: int | None = None,
+  profile_override: str | None = None,
+) -> int:
+  if profile_override:
+    cfg.runtime.profile = profile_override
   if speaker_override is not None:
     cfg.tts.speaker_id = speaker_override
+
+  hw = detect_hardware()
+  profile = resolve_profile(cfg.runtime.profile, hw)
+  tts_backend = effective_tts_backend(cfg, profile)
 
   player = AudioPlayer()
   chunker = SpokenProseChunker()
@@ -503,15 +541,15 @@ def run_say(cfg: VoiceConfig, text: str, speaker_override: int | None = None) ->
   if not clauses:
     return 0
 
-  if cfg.tts.backend == "kokoro":
-    with PodmanSpeechRuntime(cfg, mode="tts-only") as client:
+  if tts_backend in ("kokoro", "qwen3"):
+    with PodmanSpeechRuntime(cfg, mode="tts-only", profile=profile, hw=hw) as client:
       tts: TextToSpeech = RemoteTTS(client, speaker_id=cfg.tts.speaker_id, speed=cfg.tts.speed)
       for clause in clauses:
         pcm, sr = tts.synthesize(clause)
         if pcm and not player.play_pcm_s16(pcm, sr):
           break
   else:
-    tts = build_tts(cfg.tts)
+    tts = build_tts(cfg.tts, resolved_profile=profile)
     for clause in clauses:
       pcm, sr = tts.synthesize(clause)
       if pcm and not player.play_pcm_s16(pcm, sr):
@@ -519,12 +557,21 @@ def run_say(cfg: VoiceConfig, text: str, speaker_override: int | None = None) ->
   return 0
 
 
-def collect_doctor_report(cfg: VoiceConfig) -> dict:
+def collect_doctor_report(cfg: VoiceConfig, profile_override: str | None = None) -> dict:
   mdir = models_dir()
   ddir = data_dir()
-  image = runtime_image_name()
+  hw = detect_hardware()
+  configured_profile = profile_override or cfg.runtime.profile
+  active_profile = resolve_profile(configured_profile, hw)
+  stt_backend = effective_stt_backend(cfg, active_profile)
+  tts_backend = effective_tts_backend(cfg, active_profile)
+
   podman_ok = shutil.which("podman") is not None
-  image_ok = podman_image_exists(image)
+  lite_image_ok = podman_image_exists(LITE_IMAGE) or podman_image_exists(LEGACY_LITE_IMAGE)
+  power_image = POWER_ROCM_IMAGE if hw.gpu_backend == "rocm" else POWER_CUDA_IMAGE
+  power_image_ok = podman_image_exists(power_image)
+  active_image = runtime_image_name(active_profile, hw.gpu_backend)
+  active_image_ok = podman_image_exists(active_image)
 
   local_model = discover_local_model()
   default_agent = ""
@@ -537,7 +584,20 @@ def collect_doctor_report(cfg: VoiceConfig) -> dict:
   smart_turn_ok = (mdir / SMART_TURN_FILE).is_file()
   parakeet_ok = (mdir / PARAKEET_DIR_NAME / "encoder.int8.onnx").is_file()
   kokoro_ok = (mdir / KOKORO_DIR_NAME / "model.onnx").is_file()
-  need_local_runtime = cfg.stt.backend == "parakeet" or cfg.tts.backend == "kokoro"
+  qwen3_asr_ok = (mdir / QWEN3_ASR_DIR_NAME / "config.json").is_file()
+  qwen3_tts_ok = (mdir / QWEN3_TTS_DIR_NAME / "config.json").is_file()
+
+  need_local_runtime = stt_backend in ("parakeet", "qwen3") or tts_backend in ("kokoro", "qwen3")
+  stt_ready = (
+    stt_backend == "openai"
+    or (stt_backend == "parakeet" and parakeet_ok)
+    or (stt_backend == "qwen3" and qwen3_asr_ok)
+  )
+  tts_ready = (
+    tts_backend == "openai"
+    or (tts_backend == "kokoro" and kokoro_ok)
+    or (tts_backend == "qwen3" and qwen3_tts_ok)
+  )
 
   return {
     "config_path": str(config_path()),
@@ -545,10 +605,25 @@ def collect_doctor_report(cfg: VoiceConfig) -> dict:
     "data_dir": str(ddir),
     "models_dir": str(mdir),
     "runtime_dir": str(runtime_dir()),
+    "hardware": {
+      "gpu_backend": hw.gpu_backend,
+      "ram_gib": hw.ram_gib,
+      "recommended_profile": hw.recommended_profile,
+      "reason": hw.reason,
+    },
+    "profile": {
+      "configured": configured_profile,
+      "active": active_profile,
+      "stt_backend": stt_backend,
+      "tts_backend": tts_backend,
+    },
     "container": {
       "podman": podman_ok,
-      "image": image,
-      "image_ready": image_ok,
+      "image": active_image,
+      "image_ready": active_image_ok,
+      "lite_image_ready": lite_image_ok,
+      "power_image": power_image,
+      "power_image_ready": power_image_ok,
     },
     "audio": {
       "pw_record": shutil.which("pw-record") is not None,
@@ -561,6 +636,8 @@ def collect_doctor_report(cfg: VoiceConfig) -> dict:
       "smart_turn_v3": smart_turn_ok,
       "parakeet_tdt_v3": parakeet_ok,
       "kokoro_82m": kokoro_ok,
+      "qwen3_asr_0_6b": qwen3_asr_ok,
+      "qwen3_tts_0_6b": qwen3_tts_ok,
     },
     "brain": {
       "configured": cfg.brain.backend,
@@ -571,8 +648,8 @@ def collect_doctor_report(cfg: VoiceConfig) -> dict:
     "ready": bool(
       (shutil.which("pw-record") or shutil.which("parecord"))
       and (shutil.which("pw-play") or shutil.which("paplay"))
-      and (not need_local_runtime or (podman_ok and image_ok))
-      and (cfg.stt.backend == "openai" or parakeet_ok)
-      and (cfg.tts.backend == "openai" or kokoro_ok)
+      and (not need_local_runtime or (podman_ok and active_image_ok))
+      and stt_ready
+      and tts_ready
     ),
   }

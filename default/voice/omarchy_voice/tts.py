@@ -15,6 +15,8 @@ import urllib.request
 from .config import TtsConfig, models_dir
 
 KOKORO_DIR_NAME = "kokoro-multi-lang-v1_0"
+QWEN3_TTS_DIR_NAME = "qwen3-tts-0.6b"
+QWEN3_TTS_BASE_DIR_NAME = "qwen3-tts-0.6b-base"
 _PUNCT_SPLIT_RE = re.compile(r"([;:,.!?—…]+)")
 _SPACE_RE = re.compile(r"\s+")
 
@@ -248,12 +250,95 @@ class OpenAICompatTTS:
     return pcm, 24000
 
 
-def build_tts(cfg: TtsConfig, root_models: Path | None = None) -> TextToSpeech:
-  if cfg.backend == "openai":
+class Qwen3TTS:
+  """GPU-accelerated Qwen3-TTS 12Hz 0.6B running offline inside the power Podman container.
+
+  Supports CustomVoice (preset speaker + natural-language style instruction) and
+  3-second zero-shot voice cloning when clone_audio + clone_text are provided.
+  """
+
+  name = "qwen3-tts-0.6b"
+
+  def __init__(
+    self,
+    model_dir: Path,
+    speaker: str = "Ryan",
+    language: str = "Auto",
+    instruct: str = "Speak naturally, clearly, and concisely.",
+    clone_audio: Path | None = None,
+    clone_text: str = "",
+  ) -> None:
+    import torch
+    from qwen_tts import Qwen3TTSModel
+
+    if not (model_dir / "config.json").is_file():
+      raise FileNotFoundError(f"Missing Qwen3-TTS model directory: {model_dir}")
+
+    self.speaker = speaker
+    self.language = language
+    self.instruct = instruct
+    self.clone_audio = clone_audio if (clone_audio and clone_audio.is_file()) else None
+    self.clone_text = clone_text.strip()
+
+    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+    self._model = Qwen3TTSModel.from_pretrained(
+      str(model_dir),
+      device_map=device,
+      dtype=dtype,
+      local_files_only=True,
+    )
+
+  def synthesize(self, text: str) -> tuple[bytes, int]:
+    cleaned = text.strip()
+    if not cleaned:
+      return b"", 24000
+    if self.clone_audio is not None and self.clone_text:
+      wavs, sr = self._model.generate_voice_clone(
+        text=cleaned,
+        language=self.language or "Auto",
+        ref_audio=str(self.clone_audio),
+        ref_text=self.clone_text,
+      )
+    else:
+      wavs, sr = self._model.generate_custom_voice(
+        text=cleaned,
+        language=self.language or "Auto",
+        speaker=self.speaker or "Ryan",
+        instruct=self.instruct,
+      )
+    if not wavs:
+      return b"", int(sr)
+    return float32_to_pcm_s16(wavs[0]), int(sr)
+
+
+def build_tts(cfg: TtsConfig, root_models: Path | None = None, resolved_profile: str = "lite") -> TextToSpeech:
+  backend = cfg.backend
+  if backend == "auto":
+    backend = "qwen3" if resolved_profile == "power" else "kokoro"
+
+  if backend == "openai":
     if not cfg.base_url:
       raise RuntimeError("tts.backend is 'openai' but tts.base_url is empty in voice.toml")
     api_key = os.environ.get(cfg.api_key_env, "").strip() if cfg.api_key_env else ""
     return OpenAICompatTTS(cfg.base_url, cfg.model, cfg.voice, cfg.speed, api_key)
+
+  if backend == "qwen3":
+    base_root = root_models or models_dir()
+    clone_path = Path(cfg.voice_clone_audio) if cfg.voice_clone_audio else None
+    if clone_path and clone_path.is_file() and (base_root / QWEN3_TTS_BASE_DIR_NAME / "config.json").is_file():
+      mdir = base_root / QWEN3_TTS_BASE_DIR_NAME
+    else:
+      mdir = base_root / QWEN3_TTS_DIR_NAME
+      clone_path = None
+    return Qwen3TTS(
+      mdir,
+      speaker=cfg.qwen_speaker,
+      language=cfg.qwen_language,
+      instruct=cfg.qwen_instruct,
+      clone_audio=clone_path,
+      clone_text=cfg.voice_clone_text,
+    )
 
   mdir = (root_models or models_dir()) / KOKORO_DIR_NAME
   return KokoroTTS(mdir, speaker_id=cfg.speaker_id, speed=cfg.speed, threads=cfg.threads)

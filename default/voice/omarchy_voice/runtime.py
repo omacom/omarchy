@@ -1,9 +1,10 @@
 """Host-side Podman runtime manager and pure-stdlib Unix-socket speech client.
 
-Runs all local speech models (Silero VAD, Smart Turn v3.2, Parakeet TDT v3,
-Kokoro-82M + espeak-ng) inside an air-gapped (--network=none, --read-only,
+Supports both profiles inside an air-gapped (--network=none, --read-only,
 --cap-drop=ALL, no host home mount) rootless Podman container matching
-omarchy-local-ai's trust boundary, with zero host Python packages required.
+omarchy-local-ai's trust boundary:
+- lite  (CPU): localhost/omarchy-voice-lite:latest
+- power (GPU): localhost/omarchy-voice-power-cuda:latest or localhost/omarchy-voice-power-rocm:latest
 """
 
 from __future__ import annotations
@@ -16,25 +17,34 @@ import subprocess
 import threading
 import time
 
-from .config import VoiceConfig, models_dir, runtime_dir
+from .config import VoiceConfig, effective_stt_backend, effective_tts_backend, models_dir, runtime_dir
+from .hardware import HardwareProfile, detect_hardware, resolve_profile
 from .server import read_frame, write_frame
 
-DEFAULT_RUNTIME_IMAGE = "localhost/omarchy-voice-runtime:latest"
+LITE_IMAGE = "localhost/omarchy-voice-lite:latest"
+LEGACY_LITE_IMAGE = "localhost/omarchy-voice-runtime:latest"
+POWER_CUDA_IMAGE = "localhost/omarchy-voice-power-cuda:latest"
+POWER_ROCM_IMAGE = "localhost/omarchy-voice-power-rocm:latest"
 
 
-def runtime_image_name() -> str:
+def runtime_image_name(profile: str = "lite", gpu_backend: str = "cpu") -> str:
   override = os.environ.get("OMARCHY_VOICE_IMAGE", "").strip()
   if override and not override.startswith("-"):
     return override
-  return DEFAULT_RUNTIME_IMAGE
+  if profile == "power":
+    return POWER_ROCM_IMAGE if gpu_backend == "rocm" else POWER_CUDA_IMAGE
+  if podman_image_exists(LITE_IMAGE):
+    return LITE_IMAGE
+  if podman_image_exists(LEGACY_LITE_IMAGE):
+    return LEGACY_LITE_IMAGE
+  return LITE_IMAGE
 
 
-def podman_image_exists(image: str | None = None) -> bool:
+def podman_image_exists(image: str) -> bool:
   if not shutil.which("podman"):
     return False
-  img = image or runtime_image_name()
   proc = subprocess.run(
-    ["podman", "image", "exists", img],
+    ["podman", "image", "exists", image],
     stdout=subprocess.DEVNULL,
     stderr=subprocess.DEVNULL,
     check=False,
@@ -45,7 +55,7 @@ def podman_image_exists(image: str | None = None) -> bool:
 class SpeechSocketClient:
   """Thread-safe pure-stdlib AF_UNIX client for the containerized speech server."""
 
-  def __init__(self, socket_path: Path, timeout: float = 30.0) -> None:
+  def __init__(self, socket_path: Path, timeout: float = 60.0) -> None:
     self.socket_path = socket_path
     self.timeout = timeout
     self._lock = threading.Lock()
@@ -92,22 +102,28 @@ class SpeechSocketClient:
 
 
 class PodmanSpeechRuntime:
-  """Lifecycle manager for the air-gapped Podman speech container."""
+  """Lifecycle manager for the air-gapped Podman speech container (lite or power)."""
 
   def __init__(
     self,
     cfg: VoiceConfig,
     mode: str = "full",
+    profile: str | None = None,
+    hw: HardwareProfile | None = None,
     root_models: Path | None = None,
     state_dir: Path | None = None,
     image: str | None = None,
   ) -> None:
     self.cfg = cfg
     self.mode = mode
+    self.hw = hw or detect_hardware()
+    self.profile = resolve_profile(profile or cfg.runtime.profile, self.hw)
+    self.stt_backend = effective_stt_backend(cfg, self.profile)
+    self.tts_backend = effective_tts_backend(cfg, self.profile)
     self.root_models = root_models or models_dir()
     self.state_dir = state_dir or runtime_dir()
-    self.image = image or runtime_image_name()
-    self.container_name = f"omarchy-voice-{mode}-{os.getpid()}"
+    self.image = image or runtime_image_name(self.profile, self.hw.gpu_backend)
+    self.container_name = f"omarchy-voice-{self.profile}-{mode}-{os.getpid()}"
     self.sock_dir = self.state_dir / f"sock-{os.getpid()}"
     self.socket_path = self.sock_dir / "speech.sock"
     self._proc: subprocess.Popen[str] | None = None
@@ -115,6 +131,8 @@ class PodmanSpeechRuntime:
     self.capabilities: dict = {}
 
   def build_podman_cmd(self) -> list[str]:
+    is_power = self.profile == "power" or self.stt_backend == "qwen3" or self.tts_backend == "qwen3"
+    mem_limit = "12g" if is_power else "4g"
     cmd = [
       "podman",
       "run",
@@ -128,17 +146,40 @@ class PodmanSpeechRuntime:
       "--read-only",
       "--cap-drop=ALL",
       "--security-opt=no-new-privileges",
-      "--pids-limit=128",
-      "--memory=4g",
+      "--pids-limit=256" if is_power else "--pids-limit=128",
+      f"--memory={mem_limit}",
       "--tmpfs",
-      "/tmp:rw,nosuid,nodev,size=128m",
+      "/tmp:rw,nosuid,nodev,size=512m" if is_power else "/tmp:rw,nosuid,nodev,size=128m",
       "--userns=keep-id",
       "--user",
       f"{os.getuid()}:{os.getgid()}",
+    ]
+
+    if is_power:
+      cmd.extend(["--shm-size=2g"])
+      if self.hw.gpu_backend == "cuda":
+        cmd.extend(["--device", "nvidia.com/gpu=all"])
+      elif self.hw.gpu_backend == "rocm":
+        cmd.extend(["--device", "/dev/kfd", "--device", "/dev/dri", "--group-add", "keep-groups"])
+
+    cmd.extend([
       "-v",
       f"{self.root_models}:/models:ro",
       "-v",
       f"{self.sock_dir}:/run/voice:rw",
+    ])
+
+    clone_mount_path = ""
+    if is_power and self.cfg.tts.voice_clone_audio:
+      candidate = Path(self.cfg.tts.voice_clone_audio)
+      if candidate.is_file() and not candidate.is_symlink():
+        clone_mount_path = "/run/voice/clone.wav"
+        cmd.extend(["-v", f"{candidate}:{clone_mount_path}:ro"])
+
+    container_stt = self.stt_backend if self.stt_backend in ("parakeet", "qwen3") else "none"
+    container_tts = self.tts_backend if self.tts_backend in ("kokoro", "qwen3") else "none"
+
+    cmd.extend([
       self.image,
       "--socket",
       "/run/voice/speech.sock",
@@ -146,29 +187,39 @@ class PodmanSpeechRuntime:
       "/models",
       "--mode",
       self.mode,
+      "--stt-backend",
+      container_stt,
+      "--tts-backend",
+      container_tts,
       "--vad-threshold",
       str(self.cfg.vad.threshold),
       "--smart-turn-threshold",
       str(self.cfg.vad.smart_turn_threshold),
       "--stt-threads",
       str(self.cfg.stt.threads),
+      "--stt-language",
+      self.cfg.stt.language,
       "--tts-threads",
       str(self.cfg.tts.threads),
       "--speaker-id",
       str(self.cfg.tts.speaker_id),
       "--speed",
       str(self.cfg.tts.speed),
-    ]
-    if self.cfg.stt.backend != "parakeet":
-      cmd.append("--no-stt")
-    if self.cfg.tts.backend != "kokoro":
-      cmd.append("--no-tts")
+      "--qwen-speaker",
+      self.cfg.tts.qwen_speaker,
+      "--qwen-language",
+      self.cfg.tts.qwen_language,
+      "--qwen-instruct",
+      self.cfg.tts.qwen_instruct,
+    ])
+    if clone_mount_path:
+      cmd.extend(["--clone-audio", clone_mount_path, "--clone-text", self.cfg.tts.voice_clone_text])
     return cmd
 
-  def start(self, startup_timeout: float = 45.0) -> SpeechSocketClient:
+  def start(self, startup_timeout: float = 90.0) -> SpeechSocketClient:
     if not podman_image_exists(self.image):
       raise RuntimeError(
-        f"Voice Podman image '{self.image}' is not installed. Run: omarchy voice setup"
+        f"Voice Podman image '{self.image}' is not installed. Run: omarchy voice setup --profile {self.profile}"
       )
     self.sock_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(self.sock_dir, 0o700)
@@ -275,12 +326,11 @@ class RemoteSmartTurn:
 
 
 class RemoteSTT:
-  """Host-side SpeechToText proxy forwarding utterance PCM to Parakeet in Podman."""
+  """Host-side SpeechToText proxy forwarding utterance PCM to the Podman container."""
 
-  name = "parakeet-tdt-v3 (podman)"
-
-  def __init__(self, client: SpeechSocketClient) -> None:
+  def __init__(self, client: SpeechSocketClient, label: str = "podman-stt") -> None:
     self.client = client
+    self.name = label
 
   def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
     if not pcm_s16:
@@ -292,14 +342,19 @@ class RemoteSTT:
 
 
 class RemoteTTS:
-  """Host-side TextToSpeech proxy requesting Kokoro PCM from Podman."""
+  """Host-side TextToSpeech proxy requesting synthesized PCM from the Podman container."""
 
-  name = "kokoro-82m (podman)"
-
-  def __init__(self, client: SpeechSocketClient, speaker_id: int = 0, speed: float = 1.08) -> None:
+  def __init__(
+    self,
+    client: SpeechSocketClient,
+    speaker_id: int = 0,
+    speed: float = 1.08,
+    label: str = "podman-tts",
+  ) -> None:
     self.client = client
     self.speaker_id = speaker_id
     self.speed = speed
+    self.name = label
 
   def synthesize(self, text: str) -> tuple[bytes, int]:
     cleaned = text.strip()

@@ -1,10 +1,12 @@
 """Air-gapped Unix-socket speech server running inside the Podman runtime container.
 
+Supports both profiles inside the same protocol:
+- lite (CPU):  Silero VAD + Smart Turn v3.2 + Parakeet TDT 0.6B v3 INT8 + Kokoro-82M
+- power (GPU): Silero VAD + Smart Turn v3.2 + Qwen3-ASR 0.6B + Qwen3-TTS 12Hz 0.6B
+
 Protocol (binary length-prefixed framing over AF_UNIX SOCK_STREAM):
   Request:  4-byte big-endian header_len | UTF-8 JSON header | 4-byte big-endian body_len | raw body bytes
   Response: 4-byte big-endian header_len | UTF-8 JSON header | 4-byte big-endian body_len | raw body bytes
-
-No TCP sockets, no external network access, read-only rootfs and /models mount.
 """
 
 from __future__ import annotations
@@ -19,8 +21,8 @@ import struct
 import sys
 import threading
 
-from .stt import PARAKEET_DIR_NAME, ParakeetSTT, pcm_s16_to_float32
-from .tts import KOKORO_DIR_NAME, KokoroTTS
+from .stt import PARAKEET_DIR_NAME, QWEN3_ASR_DIR_NAME, ParakeetSTT, Qwen3ASR, SpeechToText, pcm_s16_to_float32
+from .tts import KOKORO_DIR_NAME, QWEN3_TTS_BASE_DIR_NAME, QWEN3_TTS_DIR_NAME, KokoroTTS, Qwen3TTS, TextToSpeech
 from .vad import SileroVAD, SmartTurnDetector
 
 SILERO_VAD_FILE = "silero_vad.onnx"
@@ -59,20 +61,26 @@ def write_frame(conn: socket.socket, header: dict, body: bytes = b"") -> None:
 
 
 class SpeechService:
-  """Holds the loaded local speech ONNX models inside the container."""
+  """Holds the loaded local speech models inside the air-gapped container."""
 
   def __init__(
     self,
     models_root: Path,
     mode: str = "full",
+    stt_backend: str = "parakeet",
+    tts_backend: str = "kokoro",
     vad_threshold: float = 0.5,
     smart_turn_threshold: float = 0.55,
     stt_threads: int = 4,
+    stt_language: str = "auto",
     tts_threads: int = 4,
     speaker_id: int = 0,
     speed: float = 1.08,
-    load_stt: bool = True,
-    load_tts: bool = True,
+    qwen_speaker: str = "Ryan",
+    qwen_language: str = "Auto",
+    qwen_instruct: str = "Speak naturally, clearly, and concisely.",
+    clone_audio: Path | None = None,
+    clone_text: str = "",
   ) -> None:
     self.models_root = models_root
     self._vad_lock = threading.Lock()
@@ -82,8 +90,8 @@ class SpeechService:
 
     self.vad: SileroVAD | None = None
     self.smart_turn: SmartTurnDetector | None = None
-    self.stt: ParakeetSTT | None = None
-    self.tts: KokoroTTS | None = None
+    self.stt: SpeechToText | None = None
+    self.tts: TextToSpeech | None = None
 
     if mode != "tts-only":
       silero_path = models_root / SILERO_VAD_FILE
@@ -94,12 +102,36 @@ class SpeechService:
       if st_path.is_file():
         self.smart_turn = SmartTurnDetector(st_path, threshold=smart_turn_threshold)
 
-      if load_stt:
+      if stt_backend == "qwen3":
+        qdir = models_root / QWEN3_ASR_DIR_NAME
+        if (qdir / "config.json").is_file():
+          self.stt = Qwen3ASR(qdir, language=stt_language)
+      elif stt_backend == "parakeet":
         pdir = models_root / PARAKEET_DIR_NAME
         if (pdir / "encoder.int8.onnx").is_file():
           self.stt = ParakeetSTT(pdir, threads=stt_threads)
 
-    if load_tts:
+    if tts_backend == "qwen3":
+      use_clone = clone_audio is not None and clone_audio.is_file() and bool(clone_text.strip())
+      base_dir = models_root / QWEN3_TTS_BASE_DIR_NAME
+      custom_dir = models_root / QWEN3_TTS_DIR_NAME
+      if use_clone and (base_dir / "config.json").is_file():
+        self.tts = Qwen3TTS(
+          base_dir,
+          speaker=qwen_speaker,
+          language=qwen_language,
+          instruct=qwen_instruct,
+          clone_audio=clone_audio,
+          clone_text=clone_text,
+        )
+      elif (custom_dir / "config.json").is_file():
+        self.tts = Qwen3TTS(
+          custom_dir,
+          speaker=qwen_speaker,
+          language=qwen_language,
+          instruct=qwen_instruct,
+        )
+    elif tts_backend == "kokoro":
       kdir = models_root / KOKORO_DIR_NAME
       if (kdir / "model.onnx").is_file():
         self.tts = KokoroTTS(kdir, speaker_id=speaker_id, speed=speed, threads=tts_threads)
@@ -112,7 +144,9 @@ class SpeechService:
         "vad": self.vad is not None,
         "smart_turn": self.smart_turn is not None and self.smart_turn.available,
         "stt": self.stt is not None,
+        "stt_model": self.stt.name if self.stt is not None else "",
         "tts": self.tts is not None,
+        "tts_model": self.tts.name if self.tts is not None else "",
       }, b""
 
     if op == "vad":
@@ -140,7 +174,7 @@ class SpeechService:
 
     if op == "stt":
       if self.stt is None:
-        return {"ok": False, "error": "parakeet stt not loaded"}, b""
+        return {"ok": False, "error": "stt model not loaded"}, b""
       sr = int(header.get("sample_rate", 16000))
       with self._stt_lock:
         text = self.stt.transcribe(body, sample_rate=sr)
@@ -148,22 +182,25 @@ class SpeechService:
 
     if op == "tts":
       if self.tts is None:
-        return {"ok": False, "error": "kokoro tts not loaded"}, b""
+        return {"ok": False, "error": "tts model not loaded"}, b""
       text = str(header.get("text", ""))
       sid = header.get("speaker_id")
       speed = header.get("speed")
       with self._tts_lock:
-        old_sid = self.tts.speaker_id
-        old_speed = self.tts.speed
-        if isinstance(sid, int) and not isinstance(sid, bool):
-          self.tts.speaker_id = sid
-        if isinstance(speed, (int, float)) and not isinstance(speed, bool):
-          self.tts.speed = float(speed)
-        try:
+        if isinstance(self.tts, KokoroTTS):
+          old_sid = self.tts.speaker_id
+          old_speed = self.tts.speed
+          if isinstance(sid, int) and not isinstance(sid, bool):
+            self.tts.speaker_id = sid
+          if isinstance(speed, (int, float)) and not isinstance(speed, bool):
+            self.tts.speed = float(speed)
+          try:
+            pcm, sr = self.tts.synthesize(text)
+          finally:
+            self.tts.speaker_id = old_sid
+            self.tts.speed = old_speed
+        else:
           pcm, sr = self.tts.synthesize(text)
-        finally:
-          self.tts.speaker_id = old_sid
-          self.tts.speed = old_speed
       return {"ok": True, "sample_rate": sr}, pcm
 
     return {"ok": False, "error": f"unknown op: {op}"}, b""
@@ -232,27 +269,39 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument("--socket", required=True)
   parser.add_argument("--models", required=True)
   parser.add_argument("--mode", choices=["full", "tts-only"], default="full")
+  parser.add_argument("--stt-backend", choices=["parakeet", "qwen3", "none"], default="parakeet")
+  parser.add_argument("--tts-backend", choices=["kokoro", "qwen3", "none"], default="kokoro")
   parser.add_argument("--vad-threshold", type=float, default=0.5)
   parser.add_argument("--smart-turn-threshold", type=float, default=0.55)
   parser.add_argument("--stt-threads", type=int, default=4)
+  parser.add_argument("--stt-language", default="auto")
   parser.add_argument("--tts-threads", type=int, default=4)
   parser.add_argument("--speaker-id", type=int, default=0)
   parser.add_argument("--speed", type=float, default=1.08)
-  parser.add_argument("--no-stt", action="store_true")
-  parser.add_argument("--no-tts", action="store_true")
+  parser.add_argument("--qwen-speaker", default="Ryan")
+  parser.add_argument("--qwen-language", default="Auto")
+  parser.add_argument("--qwen-instruct", default="Speak naturally, clearly, and concisely.")
+  parser.add_argument("--clone-audio", default="")
+  parser.add_argument("--clone-text", default="")
   args = parser.parse_args(argv)
 
   service = SpeechService(
     models_root=Path(args.models),
     mode=args.mode,
+    stt_backend=args.stt_backend,
+    tts_backend=args.tts_backend,
     vad_threshold=args.vad_threshold,
     smart_turn_threshold=args.smart_turn_threshold,
     stt_threads=args.stt_threads,
+    stt_language=args.stt_language,
     tts_threads=args.tts_threads,
     speaker_id=args.speaker_id,
     speed=args.speed,
-    load_stt=not args.no_stt,
-    load_tts=not args.no_tts,
+    qwen_speaker=args.qwen_speaker,
+    qwen_language=args.qwen_language,
+    qwen_instruct=args.qwen_instruct,
+    clone_audio=Path(args.clone_audio) if args.clone_audio else None,
+    clone_text=args.clone_text,
   )
   return serve_unix(Path(args.socket), service)
 

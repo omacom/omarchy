@@ -1,0 +1,36 @@
+FROM docker.io/library/python:3.12-slim
+
+ARG GPU_BACKEND=cuda
+ARG TORCH_CUDA_INDEX=https://download.pytorch.org/whl/cu126
+ARG TORCH_ROCM_INDEX=https://download.pytorch.org/whl/rocm6.3
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_HUB_DISABLE_TELEMETRY=1
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends espeak-ng libsndfile1 sox && \
+    rm -rf /var/lib/apt/lists/* && \
+    if [ "$GPU_BACKEND" = "rocm" ]; then \
+      pip install --no-cache-dir --root-user-action=ignore --index-url "$TORCH_ROCM_INDEX" torch; \
+    else \
+      pip install --no-cache-dir --root-user-action=ignore --index-url "$TORCH_CUDA_INDEX" torch; \
+    fi && \
+    pip install --no-cache-dir --root-user-action=ignore \
+      "numpy>=2.0,<3" \
+      "onnxruntime>=1.20,<2" \
+      "sherpa-onnx>=2.0,<3" \
+      "transformers>=4.51" \
+      "accelerate>=1.0" \
+      "soundfile>=0.12" \
+      "huggingface_hub>=0.28" \
+      "qwen-asr" \
+      "qwen-tts" && \
+    useradd -m -u 1000 -s /usr/sbin/nologin omarchy && \
+    python3 -c 'import site, pathlib; pathlib.Path(site.getsitepackages()[0], "omarchy_voice.pth").write_text("/opt/omarchy-voice\n")'
+
+COPY omarchy_voice /opt/omarchy-voice/omarchy_voice
+
+USER 1000:1000
+ENTRYPOINT ["python3", "-I", "-m", "omarchy_voice.server"]
