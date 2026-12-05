@@ -254,6 +254,8 @@ applied floating || fail "the mode is still applied when it cannot be saved" "$(
 grep -q "could not be saved" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
 pass "a mode that applied but could not be saved says so"
+rm -f "$blocked"
+mkdir -p "$blocked"
 
 # A named workspace reports a negative id, and Hyprland reads a leading "-" as a
 # selector relative to the current workspace: acting on one reconfigures
