@@ -14,7 +14,7 @@ sudo_keepalive_dir=""
 
 notify_authorization_lost() {
   echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
-  omarchy-notification-send -u critical --sticky \
+  omarchy-notification-send -u critical --sticky --transient \
     "$(omarchy-i18n update.authExpiredTitle)" \
     "$(omarchy-i18n update.authExpiredBody)" \
     >/dev/null 2>&1 || true
@@ -33,7 +33,7 @@ authorize_update() {
   sudo true || return 1
   end_update_authorization
 
-  sudo_keepalive_dir=$(mktemp -d)
+  sudo_keepalive_dir=$(mktemp -d) || return 1
   local lost_file="$sudo_keepalive_dir/lost"
   local update_pid=$$
   (
@@ -190,10 +190,15 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # AUR packages build against the upgraded system, so they go after it, and
   # share the update's one authorization like every step before them. One
-  # broken AUR package must not skip boot verification or the reboot prompt.
-  ensure_update_authorization
+  # failure to authorize or update them must not skip boot verification.
   aur_updated=1
-  omarchy-update-aur-pkgs || aur_updated=0
+  if pacman -Qem >/dev/null; then
+    if ensure_update_authorization; then
+      omarchy-update-aur-pkgs || aur_updated=0
+    else
+      aur_updated=0
+    fi
+  fi
 
   # A hidden browser would otherwise run the version it started with until logout.
   # Optional too: a browser slow to close must not skip boot verification.

@@ -154,7 +154,8 @@ reset_boundary
 rm -f "$boundary_tmp/fail-next-auth"
 SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
 grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
-grep -q "Update needs your password" "$notify_log" || fail "keepalive loss did not send a desktop notification" "$(<"$notify_log")"
+grep -Fq -- '--sticky --transient Update needs your password' "$notify_log" ||
+  fail "keepalive loss did not send a transient password notification" "$(<"$notify_log")"
 python3 - "$SUDO_TEST_LOG" <<'PY'
 import sys
 s = open(sys.argv[1]).read().splitlines()
@@ -286,3 +287,32 @@ assert 'sudo true' not in s[aur + 1:boot], s[aur + 1:boot]
 assert 'step:omarchy-notification-dismiss Update needs your password' in s[boot + 1:], s[boot + 1:]
 PY
 pass "without a boot verifier, AUR keepalive loss does not prompt before boot and still dismisses the alert"
+
+# Authorization can expire in mise before the optional AUR phase. With no
+# foreign packages there is no work to authorize. If the user declines AUR
+# authorization, the update still verifies boot and offers a reboot on x86.
+rm "$SUDO_TEST_ROOT/bin/sleep" "$SUDO_TEST_ROOT/bin/omarchy-update-mise" "$SUDO_TEST_ROOT/bin/pacman"
+copy_boundary_file bin/omarchy-update-aur-pkgs
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-mise" <<STUB
+#!/bin/bash
+rm -f "\$SUDO_TEST_CACHE"
+: >"$boundary_tmp/fail-next-auth"
+STUB
+cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
+#!/bin/bash
+[[ $* == "-Qem" && ${SUDO_TEST_NO_FOREIGN:-0} != 1 ]]
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-mise" "$SUDO_TEST_ROOT/bin/pacman"
+
+for no_foreign in 1 0; do
+  reset_boundary
+  : >"$notify_log"
+  rm -f "$boundary_tmp/fail-next-auth"
+  SUDO_TEST_NO_FOREIGN="$no_foreign" run_update -y ||
+    fail "optional AUR authorization aborted the update" "$(<"$boundary_tmp/output")"
+  grep -Fxq 'step:omarchy-update-boot ' "$SUDO_TEST_LOG" || fail "optional AUR authorization skipped boot verification"
+  grep -Fxq 'step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG" || fail "optional AUR authorization skipped the reboot offer"
+  [[ $(grep -Fxc 'sudo true' "$SUDO_TEST_LOG") == $((2 - no_foreign)) ]] ||
+    fail "AUR authorization prompted when there was no work or skipped the prompt when there was" "$(<"$SUDO_TEST_LOG")"
+done
+pass "optional AUR authorization neither prompts without work nor blocks boot checks when declined"

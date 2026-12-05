@@ -1359,8 +1359,6 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.width, 450)
 }
 
-console.log('notification logic: passed')
-
 { // Dismissing by summary cancels held and queued cards as well as visible ones,
   // so an alert cleared while the deck is held open cannot appear after release.
   const s = newCapacityScope()
@@ -1384,3 +1382,5 @@ console.log('notification logic: passed')
   assert.equal(s.toasts.get(0).summary, 'Keep me')
   assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
+
+console.log('notification logic: passed')
