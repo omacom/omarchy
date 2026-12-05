@@ -21,8 +21,9 @@
       "format": "\u001b[90m┌──────────────────────Hardware──────────────────────┐"
     },
     {
-      "type": "host",
+      "type": "command",
       "key": " PC",
+      "text": "omarchy-branding-about-host",
       "keyColor": "green"
     },
     {
