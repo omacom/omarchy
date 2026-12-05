@@ -912,6 +912,34 @@ Item {
     return true
   }
 
+  function dismissBySummary(summary) {
+    var needle = String(summary || "")
+    if (!needle) return false
+    var seen = Object.create(null)
+    var keys = []
+    for (var i = 0; i < toasts.count; i++) {
+      var row = toasts.get(i)
+      if (String(row.summary || "").indexOf(needle) !== -1) {
+        var key = String(row.key)
+        seen[key] = true
+        keys.push(key)
+      }
+    }
+    for (var liveKey in liveKeys) {
+      if (seen[liveKey]) continue
+      var pending = liveKeys[liveKey]
+      if (pending && pending.row && String(pending.row.summary || "").indexOf(needle) !== -1) {
+        seen[liveKey] = true
+        keys.push(liveKey)
+      }
+    }
+    if (!keys.length) return false
+    for (var m = 0; m < keys.length; m++)
+      if (liveKeys[keys[m]]) liveKeys[keys[m]].row = null
+    closeToasts(keys, "dismissed")
+    return true
+  }
+
   // The newest card, by what it offers, its click counting as one: with
   // nothing it is dismissed, with one thing that is done, and with more it
   // takes the keyboard so you can pick.
@@ -1544,14 +1572,7 @@ Item {
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {
-      var needle = String(summary || "")
-      if (!needle) return "none"
-      var keys = []
-      for (var i = 0; i < toasts.count; i++)
-        if (String(toasts.get(i).summary || "").indexOf(needle) !== -1)
-          keys.push(String(toasts.get(i).key))
-      for (var k = 0; k < keys.length; k++) service.closeToast(keys[k], "dismissed")
-      return keys.length ? "ok" : "none"
+      return service.dismissBySummary(summary) ? "ok" : "none"
     }
 
     function count(): string { return String(toasts.count) }

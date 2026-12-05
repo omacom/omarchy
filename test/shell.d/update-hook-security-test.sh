@@ -12,6 +12,14 @@ rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 copy_boundary_file bin/omarchy-update-aur-pkgs
 export OMARCHY_UPDATE_LOGGED=1
 
+# Default to no registered platform boot verifier so hosts with one installed
+# (e.g. Apple Silicon) do not leak into the baseline healthy-run assertions.
+cat >"$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch"
+
 run_update() {
   "$SUDO_TEST_ROOT/bin/omarchy-update" "$@" >"$boundary_tmp/output" 2>&1
 }
