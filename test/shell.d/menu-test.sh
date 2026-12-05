@@ -540,6 +540,96 @@ jq -e '
 ' "$select_tmp/input.json" >/dev/null || fail "omarchy-menu-input builds the expected JSON payload" "$(cat "$select_tmp/input.json")"
 pass "omarchy-menu-input builds the expected JSON payload"
 
+# Non-positive or non-numeric dimension values fail immediately without summoning the menu shell.
+for bad_case in \
+  "input:--width:0" \
+  "input:--width:00" \
+  "input:--width:abc" \
+  "input:--width:-10" \
+  "input:--width:400.5" \
+  "input:--width:" \
+  "select:--width:0" \
+  "select:--width:00" \
+  "select:--maxheight:0" \
+  "select:--maxheight:00" \
+  "select:--height:0" \
+  "select:--width:abc" \
+  "select:--maxheight:abc" \
+  "select:--height:abc" \
+  "select:--width:-10" \
+  "select:--width:--multiple"; do
+  IFS=: read -r kind flag val <<<"$bad_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects invalid $flag '$val'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag requires a positive integer" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names positive integer error for $flag '$val'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "invalid $kind $flag '$val' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject non-positive and non-numeric dimensions"
+
+# Missing option values fail cleanly with exit 1 without summoning the menu shell.
+for missing_case in \
+  "input:--width:requires a value" \
+  "select:--width:requires a value" \
+  "select:--maxheight:requires a value" \
+  "select:--height:requires a value" \
+  "select:--selected:requires a value" \
+  "select:--change-key:requires a value" \
+  "select:--on-change:requires a JSON command array"; do
+  IFS=: read -r kind flag expected_msg <<<"$missing_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects missing value for $flag" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag $expected_msg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names missing value error for $flag" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "missing value for $kind $flag must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject missing option values"
+
+# Unknown options fail cleanly with exit 1 without summoning the menu shell.
+for unknown_case in \
+  "input:--widht" \
+  "input:unexpected" \
+  "select:--widht" \
+  "select:unexpected"; do
+  IFS=: read -r kind arg <<<"$unknown_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects unknown option '$arg'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: unknown option: $arg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names unknown option error for '$arg'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "unknown option $kind '$arg' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject unknown options"
+
 # The Snapshots provider lists systemd-boot's entries. On Limine its menu is
 # hidden, and a search must not run omarchy-snapshot list there: it asks sudo
 # for snapper's table, with no terminal to ask in.

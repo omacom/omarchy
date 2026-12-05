@@ -18,15 +18,22 @@ menu_width=""
 while (( $# > 0 )); do
   case "$1" in
     --width)
-      shift
-      if (( $# == 0 )); then
+      if (( $# < 2 )); then
         echo "omarchy-menu-input: --width requires a value" >&2
         exit 1
       fi
-      menu_width="$1"
+      if [[ ! $2 =~ ^[1-9][0-9]*$ ]]; then
+        echo "omarchy-menu-input: --width requires a positive integer" >&2
+        exit 1
+      fi
+      menu_width="$2"
+      shift 2
+      ;;
+    *)
+      echo "omarchy-menu-input: unknown option: $1" >&2
+      exit 1
       ;;
   esac
-  shift
 done
 
 work_dir=$(mktemp -d)
