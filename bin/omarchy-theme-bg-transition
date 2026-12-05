@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# omarchy:summary=Enable or disable the wipe between still backgrounds
+# omarchy:args=<enable|disable|toggle|status>
+# omarchy:examples=omarchy theme bg transition toggle | omarchy theme bg transition disable
+
+set -euo pipefail
+
+toggle="$HOME/.local/state/omarchy/toggles/background-transitions-off"
+case ${1:-} in
+  enable)
+    rm -f "$toggle"
+    omarchy-shell -q background syncTransitions || true
+    omarchy-notification-send "$(omarchy-i18n theme.backgroundTransitions)" "$(omarchy-i18n common.enabled)"
+    ;;
+  disable)
+    mkdir -p "$(dirname "$toggle")"
+    touch "$toggle"
+    omarchy-shell -q background syncTransitions || true
+    omarchy-notification-send "$(omarchy-i18n theme.backgroundTransitions)" "$(omarchy-i18n common.disabled)"
+    ;;
+  toggle)
+    if [[ -f $toggle ]]; then
+      omarchy-theme-bg-transition enable
+    else
+      omarchy-theme-bg-transition disable
+    fi
+    ;;
+  status)
+    [[ ! -f $toggle ]]
+    ;;
+  *)
+    echo "Usage: omarchy-theme-bg-transition <enable|disable|toggle|status>" >&2
+    exit 1
+    ;;
+esac

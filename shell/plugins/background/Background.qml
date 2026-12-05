@@ -47,6 +47,10 @@ Item {
   property string pendingColorsRaw: ""
   property string pendingShellRaw: ""
   property real revealProgress: 1
+  // `omarchy theme bg transition disable` sets this flag, which cuts from one
+  // still to the next without the wipe. The command calls syncTransitions
+  // after changing it, so nothing watches the file.
+  property bool transitionsOff: false
   readonly property bool ready: {
     if (isVideo(displayedBackground)) return true
     if (backgrounds.instances.length === 0) return false
@@ -403,6 +407,18 @@ Item {
     function prepare(path: string): void {
       root.prepareBackground(path)
     }
+
+    function syncTransitions(): void {
+      transitionsOffFlag.reload()
+    }
+  }
+
+  FileView {
+    id: transitionsOffFlag
+    path: root.stateHome + "/omarchy/toggles/background-transitions-off"
+    printErrors: false
+    onLoaded: root.transitionsOff = true
+    onLoadFailed: root.transitionsOff = false
   }
 
   // A prepared frame that no transition claims, say from a theme switch that
@@ -434,7 +450,7 @@ Item {
     property: "revealProgress"
     from: 0
     to: 1
-    duration: Style.duration(840)
+    duration: root.transitionsOff ? 0 : Style.duration(840)
     easing.type: Easing.OutCubic
     onFinished: {
       if (root.incomingBackground) {
