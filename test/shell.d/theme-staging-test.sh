@@ -26,7 +26,7 @@ stub_bin="$test_tmp/stub-bin"
 mkdir -p "$stub_bin"
 cat >"$stub_bin/omarchy-notification-send" <<'STUB'
 #!/bin/bash
-printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"
+printf '%s\n' "$@" >>"$OMARCHY_TEST_NOTIFICATIONS"
 STUB
 chmod +x "$stub_bin/omarchy-notification-send"
 
@@ -112,6 +112,8 @@ assert_not_staged vscode.json "vscode.json names an extension to install and is 
 
 grep -q 'hyprland.lua' "$notifications" ||
   fail "the refusal is announced, not left on stderr" "$(cat "$notifications")"
+grep -qx -- '--body-text' "$notifications" ||
+  fail "refused filenames are sent as literal text" "$(cat "$notifications")"
 grep -q 'not applied' "$notifications" ||
   fail "the announcement says something was not applied" "$(cat "$notifications")"
 pass "an installed theme's refused files are announced to the user"
@@ -137,6 +139,10 @@ grep -q 'hyprland.lua' "$test_tmp/stderr" || fail "omarchy-theme-set names the f
 ! grep -q 'README.md' "$test_tmp/stderr" || fail "omarchy-theme-set does not report a theme's documentation"
 
 pass "an installed theme keeps its colour and loses everything that runs code"
+
+set_theme hostile || fail "omarchy-theme-set reapplies the current theme"
+grep -q 'hyprland.lua' "$test_tmp/stderr" || fail "refreshing still reports refused files on stderr"
+[[ ! -s $notifications ]] || fail "refreshing the current theme does not announce the refusal again"
 
 # A theme's files are staged verbatim, so a symlinked one would stage a copy
 # of whatever it points at.
@@ -208,6 +214,10 @@ pass "a theme the user wrote is not held to the installed-theme list"
 
 # Nothing was refused, so nothing should be announced: the notification has to
 # report a real loss, not fire on every theme switch.
+clean="$themes/clean"
+mkdir -p "$clean/.git"
+write_colors "$clean/colors.toml"
+set_theme clean || fail "omarchy-theme-set applies an installed theme with no disallowed files"
 [[ ! -s $notifications ]] ||
   fail "a theme with nothing refused announces nothing" "$(cat "$notifications")"
 pass "a theme with nothing refused announces nothing"
