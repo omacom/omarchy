@@ -57,7 +57,7 @@ output_path() {
 }
 
 transcode_picture() {
-  local input="$1" format="$2" resolution="$3" output="$4"
+  local format="$2" resolution="$3" output="$4"
   local resize
 
   case "$resolution" in
@@ -70,12 +70,15 @@ transcode_picture() {
     ;;
   esac
 
+  # Read one frame so magick writes the file we copy. Keep percent signs literal
+  # so the frame selector does not turn the filename into a numbered pattern.
+  local -a magick_input=(-define filename:literal=true "${1}[0]")
   case "$format" in
   jpg)
-    magick "$input" -resize "$resize" -quality 85 -strip "$output"
+    magick "${magick_input[@]}" -resize "$resize" -quality 85 -strip "$output"
     ;;
   png)
-    magick "$input" -resize "$resize" -strip -define png:compression-filter=5 \
+    magick "${magick_input[@]}" -resize "$resize" -strip -define png:compression-filter=5 \
       -define png:compression-level=9 \
       -define png:compression-strategy=1 \
       -define png:exclude-chunk=all \
