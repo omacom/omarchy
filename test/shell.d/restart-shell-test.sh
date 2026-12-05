@@ -26,6 +26,10 @@ dispatch_log="$test_tmp/dispatch.log"
 ipc_log="$test_tmp/ipc.log"
 runtime_dir="$test_tmp/runtime"
 mkdir -p "$restart_root/shell" "$restart_bin" "$runtime_dir"
+# omarchy-shell derives the session display from $XDG_RUNTIME_DIR's
+# wayland-N sockets when the caller has no WAYLAND_DISPLAY (#19913); the
+# fixture's runtime dir must offer one for the IPC calls to be answerable.
+: >"$runtime_dir/wayland-1"
 touch "$restart_root/shell/shell.qml"
 ln -s "$ROOT/bin/omarchy-shell" "$restart_bin/omarchy-shell"
 ln -s "$ROOT/bin/omarchy-launch-shell" "$restart_bin/omarchy-launch-shell"
@@ -62,8 +66,13 @@ cat >"$restart_bin/quickshell" <<'SH'
 
 # The startup cover, which the launcher starts beside a session's first shell,
 # and the restart cover, which a restart holds over the desktop: this fake
-# ignores both.
-[[ $* == *"/startup-cover.qml" || $* == *"/restart-cover.qml"* ]] && exit 0
+# ignores both, but records restart-cover launches so a test can tell whether
+# one was started.
+if [[ $* == *"/restart-cover.qml"* ]]; then
+  printf '%s display=%s\n' "$*" "${WAYLAND_DISPLAY:-}" >>"${OMARCHY_TEST_COVER_LOG:-/dev/null}"
+  exit 0
+fi
+[[ $* == *"/startup-cover.qml" ]] && exit 0
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 
@@ -364,3 +373,85 @@ restart_pid_one=""
 restart_pid_three=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with a worktree shell leaves one fresh session shell"
 pass "restart stops a worktree's shell and leaves other Quickshell configs alone"
+
+# The restart cover is a Wayland layer surface. A caller over SSH has no
+# WAYLAND_DISPLAY, and quickshell then dies in qFatal (SIGABRT: a core dump and
+# a crash notification per restart) instead of quitting quietly. The restart
+# recovers the session's display socket the way omarchy-shell does, so the
+# cover still runs — and where no display exists at all it is skipped.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+rm -f "$restart_state.locked"
+cover_log="$test_tmp/restart-cover.log"
+: >"$cover_log"
+: >"$restart_log"
+
+env -u WAYLAND_DISPLAY -u DISPLAY \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart from a displayless caller succeeds"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(<"$restart_state") == 303 ]] || fail "restart without WAYLAND_DISPLAY still brings up a fresh shell"
+[[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart over SSH still holds the cover" "$(cat "$cover_log")"
+grep -F ' display=wayland-1' "$cover_log" >/dev/null || fail "the SSH cover renders on the session's recovered display" "$(cat "$cover_log")"
+pass "restart over SSH recovers the display and keeps holding the cover"
+
+# With no display socket at all — a headless caller — there is nothing to
+# cover: the launch is skipped rather than letting quickshell abort. The
+# restart then has no shell to become ready and reports that; what matters
+# here is that the cover is never started.
+runtime_dir_headless="$test_tmp/runtime-headless"
+mkdir -p "$runtime_dir_headless"
+: >"$cover_log"
+: >"$restart_log"
+
+env -u WAYLAND_DISPLAY -u DISPLAY \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir_headless" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 150 "$ROOT/bin/omarchy-restart-shell" >/dev/null 2>&1 || true
+
+[[ ! -s $cover_log ]] || fail "restart with no display does not start the restart cover" "$(cat "$cover_log")"
+pass "restart with no display skips the cover instead of aborting quickshell"
+
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+: >"$cover_log"
+: >"$restart_log"
+
+WAYLAND_DISPLAY=wayland-test \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart with a display succeeds"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart with a display still starts the restart cover"
+grep -F ' display=wayland-test' "$cover_log" >/dev/null || fail "an explicit WAYLAND_DISPLAY reaches the cover untouched" "$(cat "$cover_log")"
+pass "restart in a session keeps holding the restart cover"
