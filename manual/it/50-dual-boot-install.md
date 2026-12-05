@@ -1,16 +1,16 @@
-# Installazione in dual boot
+# Installazione in Dual Boot
 
 Puoi installare Omarchy in una singola partizione accanto a Windows o ad altre installazioni.
 
-Questo metodo di installazione include comunque la crittografia LUKS per la partizione per impostazione predefinita, quindi in pratica non è diverso dall'installazione sull'intero disco e richiede semplicemente che sul disco sia disponibile spazio libero.
+Questo metodo di installazione cifra comunque la partizione con LUKS, quindi in pratica non è diverso da un'installazione su disco completo e richiede semplicemente spazio libero disponibile sul disco.
 
-## Creare spazio su Windows
+## Liberare spazio su Windows
 
-Per installare accanto a Windows, digita `disk management` nel menu Start e seleziona l'opzione **Crea e formatta le partizioni del disco rigido**.
+Per installare accanto a Windows, digita `disk management` nel menu Start e seleziona l'opzione **Create and format hard disk partitions**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Se Windows usa BitLocker, [disattivalo](#bitlocker) prima. Poi fai clic con il pulsante destro del mouse sulla partizione e scegli **Riduci volume**.
+Se Windows usa BitLocker, [disattivalo](#bitlocker) prima. Poi fai clic con il pulsante destro del mouse sulla partizione e scegli **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,34 +18,34 @@ Se Windows usa BitLocker, [disattivalo](#bitlocker) prima. Poi fai clic con il p
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Quando hai finito, dovresti vedere qualcosa del genere, in cui la sezione da 50GB è quella in cui installeremo Omarchy in questo esempio.
+Al termine, dovresti vedere qualcosa di simile, dove la sezione da 50GB è quella in cui installeremo Omarchy in questo esempio.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
-## Installazione di Omarchy
+## Installare Omarchy
 
-Il processo di installazione di Omarchy è in pratica lo stesso del solito. Dopo aver selezionato il disco, ti verrà presentata l'opzione **Installazione nello spazio libero**. Seleziona quell'opzione per evitare di cancellare l'intero disco.
+Il processo di installazione di Omarchy è in pratica lo stesso del normale. Dopo aver selezionato il disco, ti verrà data l'opzione **Free space install**. Seleziona questa opzione per evitare di cancellare l'intero disco.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Conferma che tutto sia a posto e attendi che l'installazione finisca come al solito.
+Conferma che tutto sia corretto e attendi che l'installazione termini come al solito.
  ![dual-boot-6](images/dual-boot-6.webp)
 
 ## Scegliere il sistema operativo all'avvio
 
 Esegui `omarchy-boot-backend` per vedere quale menu di avvio hai:
 
-- **`systemd-boot`:** Windows compare nel menu da solo. Se il menu non compare, tieni premuto `Space` mentre il computer si avvia. Se Windows non è elencato, scegli invece Windows Boot Manager dal menu di avvio del computer.
-- **`limine`:** Esegui `limine-scan` per aggiungere Windows al menu. Premi un tasto qualsiasi appena Limine si avvia per aprire il menu.
+- **`systemd-boot`:** Windows appare nel menu da solo. Se il menu non appare, tieni premuto `Space` durante l'avvio del computer. Se Windows non è elencato, scegli invece Windows Boot Manager dal menu di avvio del computer.
+- **`limine`:** Esegui `limine-scan` per aggiungere Windows al menu. Premi un tasto qualsiasi non appena si avvia Limine per aprire il menu.
 
 ## BitLocker
 
-Il programma di installazione si ferma se il disco usa ancora BitLocker. In Windows, disattiva BitLocker per ogni unità su quel disco in **Pannello di controllo > Crittografia unità BitLocker**, oppure disattiva **Impostazioni > Privacy e sicurezza > Crittografia del dispositivo**. Attendi che la decrittografia sia completata prima di ridurre il volume. Sospendere BitLocker non basta.
+Il programma di installazione si ferma se il disco usa ancora BitLocker. In Windows, disattiva BitLocker per ogni unità su quel disco in **Control Panel > BitLocker Drive Encryption**, oppure disattiva **Settings > Privacy & security > Device encryption**. Attendi che la decrittazione sia completata prima di ridurre il volume. Sospendere BitLocker non è sufficiente.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-Se riattivi BitLocker in un secondo momento, [sospendilo](48-security.md#windows-and-bitlocker) prima di configurare Secure Boot.
+Se riattivi BitLocker in seguito, avvia Windows dal menu di avvio del computer anziché da quello di Omarchy. Se avviato dal menu di Omarchy, Windows chiede la sua chiave di ripristino BitLocker. E [sospendi BitLocker](48-security.md#windows-and-bitlocker) prima di configurare Secure Boot.
 
 ## Reinstallare Windows
 
-Se questo computer è stato fornito con Windows, il suo codice Product Key è memorizzato nel firmware. Esegui `omarchy windows key` per stamparlo, così potrai attivare di nuovo Windows se mai lo reinstallassi su questa macchina.
+Se questo computer è stato fornito con Windows, la sua chiave di prodotto è memorizzata nel firmware. Esegui `omarchy windows key` per stamparla, così potrai attivare nuovamente Windows se dovessi reinstallarlo su questa macchina.

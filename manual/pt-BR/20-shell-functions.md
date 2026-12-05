@@ -1,6 +1,6 @@
-# Funções de shell
+# Funções do Shell
 
-O Omarchy vem com um conjunto de funções de shell para simplificar tarefas comuns e encapsular chamadas de parâmetros complicadas.
+O Omarchy vem com um conjunto de funções do shell para simplificar tarefas comuns e encapsular chamadas de parâmetros complicadas.
 
 ## Compressão
 
@@ -10,40 +10,40 @@ O Omarchy vem com um conjunto de funções de shell para simplificar tarefas com
 ## Unidades
 
 - `iso2sd [image.iso]`: Cria uma unidade inicializável em um cartão SD usando o arquivo iso referenciado e escolhendo a unidade interativamente.
-- `format-drive [device] [name]`: Formata um disco inteiro com uma única partição exFAT (que também funciona no Windows e no macOS). Execute sem argumentos para ver as unidades disponíveis. Cuidado!
+- `format-drive [device] [name]`: Formata um disco inteiro com uma única partição exFAT (que funciona no Windows e no macOS também). Execute sem argumentos para ver as unidades disponíveis. Tenha cuidado!
 
 ## Layouts de desenvolvimento
 
-Layouts de desenvolvimento instantâneos com vários painéis para o tmux:
+Layouts de desenvolvimento multipainel instantâneos para tmux:
 
-- `tdl [ai]`: Cria um Tmux Dev Layout com seu editor, um agente de IA e um terminal. Use os aliases de agente, como `tdl c` para o opencode ou `tdl cx` para o Claude Code, ou passe um segundo agente para executar os dois, como `tdl c cx`.
-- `tds`: Cria um Tmux Dev Square com editor, monitoramento de diff (com `hunk diff --watch`), terminal e opencode.
-- `tdlm [ai]`: Cria uma janela `tdl` para cada subdiretório do diretório atual.
-- `tsl [count] [command]`: Cria um enxame de painéis lado a lado em uma.grade, todos executando o mesmo comando (ótimo para agentes de IA).
+- `tdl [ai]`: Cria um Tmux Dev Layout com seu editor, um agente de IA e um terminal. Use os aliases de agente, como `tdl c` para opencode ou `tdl cx` para Claude Code, ou passe um segundo agente para executar ambos, como `tdl c cx`. Defina um editor de terminal como o Neovim em _Setup > Defaults > Editor_ para colocá-lo no painel esquerdo; o Plain abre em sua própria janela.
+- `tds`: Cria um Tmux Dev Square com Neovim, monitoramento de diff (via `hunk diff --watch`), terminal e opencode. Instale o Hunk em _Install > CLI_ e o OpenCode em _Install > AI > CLI_ primeiro.
+- `tdlm [ai]`: Cria uma janela `tdl` para cada subdiretório no diretório atual.
+- `tsl [count] [command]`: Cria um enxame de painéis lado a lado em uma grade, todos executando o mesmo comando (ótimo para agentes de IA).
 
 Os mesmos layouts estão disponíveis para o Herdr como `hdl`, `hds`, `hdlm` e `hsl`.
 
 ## Worktrees do Git
 
-- `ga [branch]`: Cria um novo worktree e branch ao lado do repositório atual e entra nele.
-- `gd`: Remove o worktree atual e seu branch (pede confirmação primeiro).
+- `ga [branch]`: Cria uma nova worktree e branch ao lado do repositório atual e entra nela.
+- `gd`: Remove a worktree atual e sua branch (pede confirmação primeiro).
 
-## Observadores Rsync
+## Observadores do Rsync
 
-- `rsw [source] [destination]`: Inicia um observador em segundo plano que sincroniza com rsync a origem para o destino sempre que algo muda. O destino pode ser um host remoto, como `rsw ~/Work/app nyc-dev:Work/app`.
+- `rsw [source] [destination]`: Inicia um observador em segundo plano que faz rsync da origem para o destino sempre que algo muda. O destino pode ser um host remoto, como `rsw ~/Work/app nyc-dev:Work/app`.
 - `lsw`: Lista todos os observadores ativos.
-- `dsw`: Interrompe todos os observadores ativos.
+- `dsw`: Para todos os observadores ativos.
 
-## Redirecionamento de portas SSH
+## Encaminhamento de portas SSH
 
-Ideal para fazer desenvolvimento web com privilégios de contexto seguro do localhost contra uma máquina remota.
+Ideal para fazer desenvolvimento web com privilégios de contexto seguro do localhost em uma máquina remota.
 
-- `fip`: Redireciona uma ou mais portas de um host remoto para o localhost via SSH.
-- `dip`: Desconecta uma ou mais portas redirecionadas.
-- `lip`: Lista todos os redirecionamentos de porta SSH ativos.
+- `fip`: Encaminha uma ou mais portas de um host remoto para o localhost via SSH.
+- `dip`: Desconecta uma ou mais portas encaminhadas.
+- `lip`: Lista todos os encaminhamentos de portas SSH ativos.
 
-Digamos que você inicie um servidor de desenvolvimento na porta `3000` em uma máquina acessível como `nyc-dev`; então você pode executar `fip nyc-dev 3000` para redirecionar essa porta, de forma que `localhost:3000` realmente alcance `nyc-dev:3000`, mas sem a necessidade de certificados SSL para estabelecer o contexto seguro necessário para testar web sockets ou coisas do tipo.
+Digamos que você inicie um servidor de desenvolvimento na porta `3000` em uma máquina acessível como `nyc-dev`, então você pode executar `fip nyc-dev 3000` para encaminhar essa porta, de modo que `localhost:3000` realmente alcance `nyc-dev:3000`, mas sem a necessidade de certificados SSL para estabelecer o contexto seguro necessário para testar web sockets ou algo semelhante.
 
 ## Reconexão SSH
 
-O próprio `ssh` está envolvido em uma função que limpa o terminal se uma conexão cair enquanto um tmux, Herdr ou editor remoto o tiver assumido, e então se reconecta automaticamente quando uma sessão interativa cai (Ctrl-C interrompe o loop de novas tentativas).
+O próprio `ssh` é envolvido em uma função que limpa o terminal se uma conexão cair enquanto um tmux, Herdr ou editor remoto tiver assumido o controle dele, e então reconecta automaticamente quando uma sessão interativa cai (Ctrl-C interrompe o loop de tentativas).

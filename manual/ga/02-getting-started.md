@@ -1,49 +1,59 @@
-# Ag Tosú
+# Tosú
 
-Suiteáiltear Omarchy le ISO. Is féidir leat roghnú idir suiteáil lán-diosca, a ghlacann seilbh ar an tiomántán ar fad, nó suiteáil spáis shaor, a chuireann Omarchy sa spás neamhleithdháilte ar thiomántán — sin é an chaoi a ndéanann tú dé-bhútáil taobh le Windows nó córas oibriúcháin eile (féach [suiteáil dé-bhútála](50-dual-boot-install.md) — tabhair faoi deara go mbeidh ort BitLocker a mhúchadh in Windows ar dtús). Cibé bealach, is é criptiú iomlán an réamhshocrú don tsuiteáil, agus glanfaidh an rogha lán-diosca an tiomántán roghnaithe, mar sin déan cinnte cúltaca a dhéanamh sula n-úsáideann tú ceann atá ann cheana!
+Suiteáiltear Omarchy le ISO. Is féidir leat roghnú idir suiteáil lándiosca, a ghlacann an tiomántán ar fad, nó suiteáil spás-saor, a chuireann Omarchy sa spás neamhdháilte ar thiomántán — sin é an bealach chun tosú déach le Windows nó córas oibriúcháin eile taobh leis (féach [suiteáil tosú déach](50-dual-boot-install.md) — tabhair faoi deara go mbeidh ort BitLocker a mhúchadh i Windows ar dtús). Ar aon nós, bíonn an tsuiteáil criptithe go hiomlán i gcónaí, agus glanfaidh an rogha lándiosca an tiomántán roghnaithe, mar sin déan cúltaca sula n-úsáidfidh tú ceann atá ann cheana!
 
-Ar Mac Apple Silicon, suiteálann tú ó macOS ina ionad sin, gan ISO ná bata USB. Féach [Omarchy le haghaidh Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Ar Mac Apple Silicon, suiteálann tú ó macOS ina ionad sin, gan ISO ná maide USB. Féach [Omarchy do Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
 
-[Íoslódáil ISO Omarchy](https://omarchy.org/) ar dtús, cuir ar bhata USB é (bain úsáid as [Rufus](https://rufus.ie/) ar Windows, [balenaEtcher](https://etcher.balena.io/) ar Mac, nó [caligula](https://github.com/ifd3f/caligula) ar Linux), agus bútáil ón mbata.
+[Íoslódáil ISO Omarchy](https://omarchy.org/) ar dtús, cuir ar mhaide USB é (úsáid [Rufus](https://rufus.ie/) ar Windows, [balenaEtcher](https://etcher.balena.io/) ar Mac, nó [caligula](https://github.com/ifd3f/caligula) ar Linux), agus tosú ón maide.
 
-Múch **Secure Boot** i do shocruithe UEFI sula mbútálann tú an bata USB, ach fág **TPM 2.0** ar siúl. Is féidir leat [Secure Boot a shocrú](48-security.md#secure-boot) nuair a bheidh Omarchy suiteáilte.
+Tá trí ISO ann, mar sin roghnaigh an ceann do do mheaisín:
+
+- **x86** do ríomhairí pearsanta le próiseálaí Intel nó AMD.
+- **ARM** do NVIDIA DGX Spark, ríomhairí glúine RTX Spark ó ASUS agus Dell, agus an Raspberry Pi 4.
+- **Snapdragon** do ríomhairí glúine le próiseálaí Qualcomm Snapdragon.
+
+Ar mhórthír na Síne, íoslódáil ISOanna eagrán na Síne ó [omarchy.cn](https://omarchy.cn/) ina ionad sin.
+
+Tacaíonn Omarchy le Secure Boot, agus [socraíonn tú é](48-security.md#secure-boot) nuair atá Omarchy suiteáilte. Ní féidir leis an maide USB féin tosú leis ar siúl fós, mar sin múch **Secure Boot** i do shocruithe UEFI sula dtosóidh tú an maide, ach fág **TPM 2.0** ar siúl.
+
+Nach bhfuil tú réidh le suiteáil? Brúigh `Space` ar scáileán fáilte an tsuiteálaí chun an deasc iomlán Omarchy a thriail gan teagmháil a dhéanamh le do dhioscaí. Socraítear crua-earraí agus tiománaithe do mheaisín don seisiún, ionas gur féidir leat Wi-Fi, fuaim, téamaí agus aipeanna a thástáil i ndáiríre.
 
 Ansin freagair na ceisteanna cumraíochta, agus deimhnigh iad mar seo:
 
  ![install-config](images/install-config.webp)
 
-Ansin roghnaigh tiomántán do do shuiteáil, agus suigh siar agus féach ar sheó na suiteála. Is féidir é a dhéanamh i níos lú ná nóiméad ar na meaisíní nua-aimseartha is tapúla, ach níor cheart go dtógfadh sé níos mó ná 5 nóiméad fiú ar ríomhaire níos sine.
+Ansin roghnaigh tiomántán do do shuiteáil, agus suigh siar agus féach ar sheó na suiteála ag dul ar aghaidh. Is féidir é a dhéanamh i níos lú ná nóiméad ar na meaisíní nua-aimseartha is tapúla, ach níor chóir go dtógfadh sé níos mó ná 5 nóiméad fiú ar ríomhaire níos sine.
 
  ![install-done](images/install-done.webp)
 
-Anois tá tú réidh le haghaidh Omarchy!
+Tá tú réidh anois le Omarchy!
 
-### Bain úsáid as méarchlár sreangaithe nó 2.4ghz!
+### Úsáid méarchlár sreangaithe nó 2.4ghz!
 
-Ní ligfidh criptiú lán-diosca duit an focal faire a iontráil ó mhéarchlár Bluetooth ag an am tosaithe. Díreach mar nach féidir leat méarchlár Bluetooth a úsáid chun dul isteach sa BIOS ar PC. Beidh méarchlár uait a úsáideann dongle 2.4ghz nó cábla (atá i bhfad níos deise ó thaobh moille de ar aon nós!). Is breá liom féin an [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Ní ligfidh an criptiú lándiosca duit an pasfhocal a chur isteach ó mhéarchlár Bluetooth ag an am tosaithe. Díreach mar nach féidir leat méarchlár Bluetooth a úsáid chun an BIOS a oscailt ar ríomhaire pearsanta. Beidh méarchlár uait a úsáideann dongle 2.4ghz nó cábla (atá i bhfad níos deise maidir le moill ar aon nós!). Is breá liom féin an [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Suiteáil d'úinéir eile
 
-Má tá meaisín á shocrú agat do dhuine eile — ball teaghlaigh, fostaí nua, ceannaitheoir — níor cheart duit na ceisteanna pearsanta a fhreagairt ar a son. Buail `Ctrl + C` ar an gcéad scáileán den suiteálaí (roghnú an mhéarchláir), agus tairgfidh Omarchy an meaisín a ullmhú d'úinéir eile ina ionad sin. Suiteálann an córas láithreach, ach cuirtear an socrú pearsanta ar fad — leagan amach an mhéarchláir, ainm úsáideora, focal faire — ar athlá go dtí go mbútálann an meaisín den chéad uair. Tá an tiomántán criptithe fós, agus déantar focal faire criptithe freisin den fhocal faire a roghnaíonn an t-úinéir nua ag an gcéad bútáil sin. (Is féidir meaisín a bhí in úsáid agat cheana a thabhairt ar aghaidh gan athshuiteáil freisin — féach [an ríomhaire a athshocrú](48-security.md).)
+Má tá tú ag socrú meaisín do dhuine eile — ball teaghlaigh, fostaí nua, ceannaitheoir — níor chóir duit na ceisteanna pearsanta a fhreagairt ar a son. Buail `Ctrl + C` ar an gcéad scáileán den tsuiteálaí (roghnú an mhéarchláir), agus tairgfidh Omarchy an meaisín a ullmhú d'úinéir eile ina ionad sin. Suiteálann an córas láithreach, ach cuirtear an socrú pearsanta ar fad — leagan amach an mhéarchláir, ainm úsáideora, pasfhocal — siar go dtí go dtosaíonn an meaisín den chéad uair. Tá an tiomántán criptithe fós, agus déantar an pasfhocal a roghnaíonn an t-úinéir nua ar an gcéad tosú sin ina phasfhocal criptithe freisin. (Is féidir meaisín a bhí á úsáid agat cheana a thabhairt ar aghaidh gan athshuiteáil freisin — féach [athshocrú an ríomhaire](48-security.md).)
 
 ### Suiteálacha gan duine i láthair
 
-Is féidir leis an ISO suiteáil go hiomlán leis féin freisin — gan méarchlár, gan treoraí — nuair a thugtar a chumraíocht dó ar dhara tiomántán. Sin é an chaoi le caitheamh le Omarchy mar bhuníomhá le haghaidh VMs agus meaisíní flít. Féach [suiteálacha gan duine i láthair](51-unattended-installs.md).
+Is féidir leis an ISO suiteáil go hiomlán dá bhféin freisin — gan méarchlár, gan draoi — nuair a thugtar a chumraíocht dó ar an dara tiomántán. Sin é an bealach chun Omarchy a láimhseáil mar bhuníomhá do VMs agus meaisíní flít. Féach [suiteálacha gan duine i láthair](51-unattended-installs.md).
 
 ### Criptiú
 
-Suiteáiltear Omarchy le criptiú i gcónaí. Is é an rogha shábháilte, fhreagrach é d'aon ríomhaire a d'fhéadfaí a chailleadh nó a ghoid. Níl tú ag iarraidh go mbeadh duine ar bith a bhfuil rochtain aige ar do chrua-earraí in ann do shonraí a fháil!
+Suiteáiltear Omarchy le criptiú i gcónaí. Is é an rogha shábháilte, fhreagrach é d'aon ríomhaire a d'fhéadfaí a chailleadh nó a ghoid. Ní mian leat go bhféadfadh aon duine a bhfuil rochtain aige ar do chrua-earraí do chuid sonraí a fháil!
 
-Do mheaisín a chaithfidh bútáil gan aon duine ann chun focal faire an diosca a chlóscríobh, cosúil le meaisín cianda nó ceann a thug tú do ghníomhaire, cuir [Logáil isteach gan focal faire](48-security.md#passwordless-login) ar siúl ina ionad sin.
+Do mheaisín a chaithfidh tosú gan aon duine ann chun pasfhocal an diosca a chlóscríobh, cosúil le meaisín cianda nó ceann a thug tú d'agent, cas [Logáil isteach gan pasfhocal](48-security.md#passwordless-login) air ina ionad sin.
 
 ### Teanga
 
-Labhraíonn Omarchy 50 teanga — an tacar céanna le omarchy.org — agus is é an Béarla an réamhshocrú. Chun athrú, oscail roghchlár Omarchy agus téigh go _Setup > Region > Language_, nó rith `omarchy language <code>` i teirminéal (taispeánann `omarchy language list` na cóid). Athraíonn an roghchlár, an deasc, agus fógraí Omarchy féin teanga láithreach, agus leanann gach feidhmchlár a osclaíonn tú ina dhiaidh sin freisin. Athraíonn aipeanna a bhí oscailte cheana nuair a atosaíonn tú iad.
+Labhraíonn Omarchy 50 teanga — an tsraith chéanna le omarchy.org — agus is é Béarla an réamhshocrú. Chun athrú, oscail roghchlár Omarchy agus téigh go _Socrú > Réigiún > Teanga_, nó rith `omarchy language <code>` i teirméinal (taispeánann `omarchy language list` na cóid). Athraíonn an roghchlár, an deasc, agus fógraí Omarchy féin teanga láithreach, agus leanann gach feidhmchlár a osclóidh tú ina dhiaidh sin astu freisin. Athraíonn aipeanna a bhí oscailte cheana nuair a atosaíonn tú iad.
 
-Chun an teanga a choinneáil ach dátaí, amanna, uimhreacha, airgead, aonaid agus méideanna páipéir a scríobh mar a dhéanann réigiún eile (Béarla le dátaí Eorpacha agus clog 24 uair an chloig, abair), roghnaigh réigiún faoi _Setup > Region > Formats_, áit a dtaispeánann gach rogha sampla, nó rith `omarchy region formats <code>` (taispeánann `omarchy region formats list` na cóid). Téann _Same as language_ ar ais go formáidí na teanga féin. Cosúil le hathrú teanga, sroicheann sé na haipeanna a osclaíonn tú ina dhiaidh sin.
+Chun an teanga a choinneáil ach dátaí, amanna, uimhreacha, airgead, aonaid agus méideanna páipéir a scríobh mar a dhéanann réigiún eile (Béarla le dátaí Eorpacha agus clog 24 uair an chloig, abair), roghnaigh réigiún faoi _Socrú > Réigiún > Formáidí_, áit a dtaispeánann gach rogha sampla, nó rith `omarchy region formats <code>` (taispeánann `omarchy region formats list` na cóid). Téann _Mar an gcéanna leis an teanga_ ar ais go formáidí na teanga féin. Cosúil le hathrú teanga, sroicheann sé na haipeanna a osclóidh tú ina dhiaidh sin.
 
-Tagann Omarchy in dhá eagrán. Tá scátháin na Síne de chuid Omarchy ag eagrán na Síne, agus aipeanna a oibríonn ar mhórthír na Síne in ionad na cinn atá bactha, lena n-aicearraí méarchláir; is é an t-eagrán domhanda gach rud eile. Roghnaíonn an suiteálaí eagrán na Síne ó chrios ama ar mhórthír na Síne. Chun athrú, roghnaigh _China_ nó _Global_ faoi _Setup > Region > Edition_, nó rith `omarchy region set cn` nó `omarchy region set global`. Cuireann sé aipeanna agus aicearraí méarchláir an eagráin leis agus nuashonraíonn sé an córas óna scátháin láithreach; leanann uirlisí forbróra ar nós npm, pip agus Go tar éis d'atosaigh eile.
+Tagann Omarchy in dhá eagrán. Tá scátháin Síne Omarchy ag eagrán na Síne, agus aipeanna a oibríonn ar mhórthír na Síne in ionad na cinn atá bactha, lena aicearraí méarchláir; is é an t-eagrán domhanda gach rud eile. Roghnaíonn an tsuiteálaí eagrán na Síne ó chrios ama mhórthír na Síne. Chun athrú, roghnaigh _An tSín_ nó _Domhanda_ faoi _Socrú > Réigiún > Eagrán_, nó rith `omarchy region set cn` nó `omarchy region set global`. Cuireann sé aipeanna agus aicearraí méarchláir an eagráin leis agus nuashonraíonn sé an córas óna scátháin láithreach; leanann uirlisí forbróra ar nós npm, pip agus Go ar aghaidh tar éis duit atosaú an chéad uair eile.
 
 ### Cabhair má tá tú sáinnithe
 
-Má bhíonn tú sáinnithe, is gnách go bhfaighidh tú duine éigin atá sásta cabhrú sa chainéal _#omarchy-help_ ar [Discord an phobail](https://omarchy.org/discord).
+Má théann tú i bhfostú, is gnách go bhfaighidh tú duine éigin toilteanach cabhrú sa chainéal _#omarchy-help_ ar [Discord an phobail](https://omarchy.org/discord).
