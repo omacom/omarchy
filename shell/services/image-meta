@@ -1,0 +1,137 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# Fast image header dimension + stat signature probe for wallpaper sizing.
+# Supports WebP (VP8/VP8L/VP8X), PNG, JPEG, GIF, and BMP in pure Perl (~3ms),
+# falling back to `magick identify -ping` for any other format.
+#
+# Output:
+#   default:      "<width> <height>\n<stat-sig>\n"
+#   --single-line: "<width> <height>\t<stat-sig>\n"
+
+my $single_line = 0;
+if (@ARGV && $ARGV[0] eq '--single-line') {
+  $single_line = 1;
+  shift @ARGV;
+}
+
+my $path = shift @ARGV;
+exit 1 unless defined $path && length $path && -f $path;
+
+sub probe_dims {
+  my ($file) = @_;
+  open my $fh, '<:raw', $file or return (0, 0);
+  my $buf = '';
+  my $n = read($fh, $buf, 65536);
+  return (0, 0) unless defined $n && $n >= 10;
+
+  # PNG: 8-byte signature + IHDR chunk (width, height big-endian uint32 at offset 16)
+  if ($n >= 24 && substr($buf, 0, 8) eq "\x89PNG\r\n\x1a\n") {
+    return unpack('NN', substr($buf, 16, 8));
+  }
+
+  # WebP: RIFF....WEBP followed by VP8X, VP8 , or VP8L chunk
+  if ($n >= 30 && substr($buf, 0, 4) eq 'RIFF' && substr($buf, 8, 4) eq 'WEBP') {
+    my $chunk = substr($buf, 12, 4);
+    if ($chunk eq 'VP8X') {
+      my $w = 1 + unpack('V', substr($buf, 24, 3) . "\0");
+      my $h = 1 + unpack('V', substr($buf, 27, 3) . "\0");
+      return ($w, $h);
+    } elsif ($chunk eq 'VP8 ') {
+      return map { $_ & 0x3fff } unpack('vv', substr($buf, 26, 4));
+    } elsif ($chunk eq 'VP8L') {
+      my $bits = unpack('V', substr($buf, 21, 4));
+      return (1 + ($bits & 0x3fff), 1 + (($bits >> 14) & 0x3fff));
+    }
+  }
+
+  # GIF: GIF87a / GIF89a, width and height little-endian uint16 at offset 6
+  if ($n >= 10 && (substr($buf, 0, 6) eq 'GIF87a' || substr($buf, 0, 6) eq 'GIF89a')) {
+    return unpack('vv', substr($buf, 6, 4));
+  }
+
+  # BMP: BM header + DIB header (BITMAPINFOHEADER/V4/V5: signed int32 at offset 18)
+  if ($n >= 26 && substr($buf, 0, 2) eq 'BM') {
+    my $dib = unpack('V', substr($buf, 14, 4));
+    if ($dib >= 40) {
+      my ($w, $h) = unpack('l<l<', substr($buf, 18, 8));
+      return (abs($w), abs($h));
+    }
+  }
+
+  # JPEG: walk markers until SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
+  if (substr($buf, 0, 2) eq "\xff\xd8") {
+    my $pos = 2;
+    while (1) {
+      if ($pos + 9 > length($buf)) {
+        my $more = '';
+        my $got = read($fh, $more, 65536);
+        last unless $got;
+        $buf .= $more;
+      }
+      last if $pos + 2 > length($buf);
+      if (ord(substr($buf, $pos, 1)) != 0xff) {
+        $pos++;
+        next;
+      }
+      while ($pos < length($buf) && ord(substr($buf, $pos, 1)) == 0xff) {
+        $pos++;
+      }
+      last if $pos >= length($buf);
+      my $marker = ord(substr($buf, $pos++, 1));
+      last if $marker == 0xd9 || $marker == 0xda; # EOI or SOS
+      next if $marker == 0x01 || ($marker >= 0xd0 && $marker <= 0xd8);
+      last if $pos + 2 > length($buf);
+      my $len = unpack('n', substr($buf, $pos, 2));
+      last if $len < 2;
+      if (($marker >= 0xc0 && $marker <= 0xc3) || ($marker >= 0xc5 && $marker <= 0xc7)
+          || ($marker >= 0xc9 && $marker <= 0xcb) || ($marker >= 0xcd && $marker <= 0xcf)) {
+        if ($pos + 7 > length($buf)) {
+          my $more = '';
+          my $got = read($fh, $more, $pos + 7 - length($buf));
+          last unless $got;
+          $buf .= $more;
+        }
+        my ($h, $w) = unpack('nn', substr($buf, $pos + 3, 4));
+        return ($w, $h);
+      }
+      $pos += $len;
+      while ($pos > length($buf)) {
+        my $skip = $pos - length($buf);
+        seek($fh, $skip, 1) or return (0, 0);
+        $buf = '';
+        $pos = 0;
+        my $got = read($fh, $buf, 65536);
+        return (0, 0) unless $got;
+      }
+    }
+  }
+
+  return (0, 0);
+}
+
+my ($w, $h) = probe_dims($path);
+if (!($w > 0 && $h > 0)) {
+  if (open my $mp, '-|', 'magick', 'identify', '-ping', '-format', '%w %h', '--', $path) {
+    my $line = <$mp>;
+    close $mp;
+    if (defined $line && $line =~ /^\s*(\d+)\s+(\d+)/) {
+      ($w, $h) = ($1 + 0, $2 + 0);
+    }
+  }
+}
+
+my $sig = '';
+if (open my $sp, '-|', 'stat', '-Lc', '%y:%s:%i', '--', $path) {
+  $sig = <$sp> // '';
+  close $sp;
+  chomp $sig;
+}
+
+my $dims = ($w > 0 && $h > 0) ? "$w $h" : '';
+if ($single_line) {
+  print "$dims\t$sig\n";
+} else {
+  print "$dims\n$sig\n";
+}
