@@ -134,7 +134,7 @@ From a terminal, `omarchy device gpu hybrid` does the same. On a machine with on
 
 Xbox controllers just work. Plug one in with a USB cable, or pair it over Bluetooth (`Super + Ctrl + B`).
 
-Note that installing _Install > Gaming > Xbox Controllers_ turns on Bluetooth device privacy and restarts the Bluetooth service. Any Bluetooth devices you've already paired — a mouse, headphones, a keyboard — may stop connecting until you forget and pair them again.
+Running _Install > Gaming > Xbox Controllers_ can turn on Bluetooth device privacy and restart Bluetooth if it's running. If a previously paired Bluetooth Low Energy (LE) device stops connecting after privacy is turned on, forget it and pair it again.
 
 If a wireless controller keeps flashing after pairing, run _Install > Gaming > Xbox Controllers_ if it's there, then forget the controller and pair it again.
 
