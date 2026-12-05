@@ -1,13 +1,14 @@
 # Write iso file to sd card
 iso2sd() {
-  if (( $# < 1 )); then
+  if (( $# < 1 || $# > 2 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
     echo "Usage: iso2sd <input_file> [output_device]"
     echo "Example: iso2sd ~/Downloads/ubuntu-25.04-desktop-amd64.iso /dev/sda"
+    (( $# == 1 )) && return 0
     return 1
   fi
 
   local iso="$1"
-  local drive="$2"
+  local drive="${2:-}"
 
   if [[ -z $drive ]]; then
     local available_sds=$(lsblk -dpno NAME | grep -E '/dev/sd')
@@ -31,11 +32,18 @@ iso2sd() {
 
 # Format an entire drive for a single partition using exFAT
 format-drive() {
-  if (( $# != 2 )); then
+  if (( $# != 2 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
     echo "Usage: format-drive <device> <name>"
     echo "Example: format-drive /dev/sda 'My Stuff'"
+
+    if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+      (( $# == 1 )) && return 0
+      return 1
+    fi
+
     echo -e "\nAvailable drives:"
     lsblk -d -o NAME -n | awk '{print "/dev/"$1}'
+    return 1
   elif ! [[ -b $1 ]]; then
     echo "Error: $1 is not a block device."
     return 1
