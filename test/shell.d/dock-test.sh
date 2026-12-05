@@ -58,6 +58,56 @@ assert(
   dock.isDockWindow(app('xeyes', 7, { hasEntry: false, workspaceId: -99, minimized: true })),
   'dock keeps a minimized window without a desktop entry, so it can come back'
 )
+assertDeepEqual(dock.indicatorMarks([]), { focused: false, marks: [] }, 'dock draws no mark when an app has no window')
+assertDeepEqual(
+  dock.indicatorMarks([{ minimized: true, activated: false }]),
+  { focused: false, marks: [{ minimized: true }] },
+  'dock draws one dim mark when the only window is minimized'
+)
+assertDeepEqual(
+  dock.indicatorMarks([
+    { minimized: true, activated: false },
+    { minimized: false, activated: false }
+  ]),
+  { focused: false, marks: [{ minimized: false }, { minimized: true }] },
+  'dock draws a minimized window after an open one'
+)
+assertDeepEqual(
+  dock.indicatorMarks([
+    { minimized: true, activated: false },
+    { minimized: false, activated: true },
+    { minimized: false, activated: false },
+    { minimized: true, activated: false }
+  ]),
+  { focused: true, marks: [{ minimized: false }, { minimized: false }, { minimized: true }] },
+  'dock orders marks focused, then open, then minimized, and keeps three'
+)
+assertDeepEqual(
+  dock.indicatorMarks([{ minimized: true, activated: true }]),
+  { focused: true, marks: [{ minimized: true }] },
+  'dock keeps a focused minimized window first and dim'
+)
+assertDeepEqual(
+  dock.indicatorMarks([
+    { minimized: true, activated: false },
+    { minimized: false, activated: false },
+    { minimized: false, activated: false },
+    { minimized: false, activated: false },
+    { minimized: false, activated: false }
+  ]),
+  { focused: false, marks: [{ minimized: false }, { minimized: false }, { minimized: false }] },
+  'dock keeps the first three marks in order when four or more windows are open and none is focused'
+)
+assertDeepEqual(
+  dock.markMetrics(36),
+  { thickness: 2, radius: 1, short: 5, long: 11, gap: 3, fromIcon: 3, fromShelf: 4 },
+  'dock mark sizes are whole pixels on a 36px icon'
+)
+assertDeepEqual(
+  dock.markMetrics(48),
+  { thickness: 3, radius: 1.5, short: 6, long: 14, gap: 3, fromIcon: 4, fromShelf: 5 },
+  'dock mark sizes on a 48px icon are the rounded reference'
+)
 assertEqual(dock.dropIndex(2, 0, 40, 6), 2, 'dock keeps a barely dragged app in its slot')
 assertEqual(dock.dropIndex(2, 85, 40, 6), 4, 'dock lands a dragged app as many slots on as the pointer went')
 assertEqual(dock.dropIndex(2, -500, 40, 6), 0, 'dock lands an app dragged past the start in the first slot')
