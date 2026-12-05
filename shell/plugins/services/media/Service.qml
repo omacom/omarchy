@@ -417,6 +417,7 @@ Item {
   // and playing state apart, title first, so a burst of them is read once it settles.
   Connections {
     target: root.pendingTrackOsd ? root.pendingTrackOsd.player : null
+    enabled: trackOsdTimeout.running
     function onTrackTitleChanged() { trackOsdSettle.restart() }
     function onTrackArtistChanged() { trackOsdSettle.restart() }
     function onIsPlayingChanged() { trackOsdSettle.restart() }
@@ -425,13 +426,14 @@ Item {
   Timer {
     id: trackOsdSettle
     interval: 40
-    onTriggered: root.checkPendingTrackOsd(false)
+    onTriggered: root.checkPendingTrackOsd(!trackOsdTimeout.running)
   }
 
   Timer {
     id: trackOsdTimeout
     interval: 1200
-    onTriggered: root.checkPendingTrackOsd(true)
+    // Let a metadata burst that started before expiry settle first.
+    onTriggered: if (!trackOsdSettle.running) root.checkPendingTrackOsd(true)
   }
 
   PwObjectTracker { objects: root.playbackStreams }
