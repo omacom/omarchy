@@ -107,7 +107,7 @@ if (( ${#platform[@]} )); then
     fi
   done
 fi
-echo -e "\e[32m\n$(omarchy-i18n update.signingKeys)\e[0m"
+omarchy-show-step "$(omarchy-i18n update.signingKeys)"
 sudo pacman "$sync_flag" --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
 
 if omarchy-hw-aarch64 && ! alarm_key_trusted; then

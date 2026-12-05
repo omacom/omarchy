@@ -102,7 +102,7 @@ for target in "${targets[@]}"; do
   fi
 done
 
-echo -e "\e[32m\n$(omarchy-i18n update.appleGraphics "${stock_gpu[*]}" "${targets[*]}")\e[0m"
+omarchy-show-step "$(omarchy-i18n update.appleGraphics "${stock_gpu[*]}" "${targets[*]}")"
 # Under --noconfirm, --ask=4 flips ALPM_QUESTION_CONFLICT_PKG from No to Yes for
 # this targeted swap so mesa-aurora can replace stock mesa without affecting
 # other aarch64 machines.

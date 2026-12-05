@@ -11,7 +11,7 @@ unset GOROOT GOBIN
 
 if pacman -Qem >/dev/null; then
   if omarchy-pkg-aur-accessible; then
-    echo -e "\e[32m\n$(omarchy-i18n update.aur)\e[0m"
+    omarchy-show-step "$(omarchy-i18n update.aur)"
     yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs || exit 1
     echo
   else
