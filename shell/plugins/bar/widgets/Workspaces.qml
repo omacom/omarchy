@@ -16,10 +16,13 @@ BarWidget {
   // numbered 1-10, and the one that monitor shows, whichever monitor has focus.
   readonly property int slots: 10
 
+  // The bar's assigned output, not the effective Qt screen of its surface.
+  property var barScreen: null
+
   readonly property var monitor: {
     var window = root.QsWindow.window
-    var screen = window ? window.screen : null
-    return screen ? Hyprland.monitorFor(screen) : Hyprland.focusedMonitor
+    var screen = root.barScreen || (window ? window.screen : null)
+    return screen ? Hyprland.monitorFor(screen) : null
   }
   readonly property string monitorName: root.monitor ? root.monitor.name : ""
 
@@ -104,6 +107,7 @@ BarWidget {
   }
 
   function focusWorkspace(id) {
+    if (!root.monitorName) return
     if (root.blockOf(id) === root.block) {
       root.dispatch("o.workspaces.focus(" + root.slotOf(id) + ", \"" + root.monitorName + "\")")
     } else {
@@ -177,9 +181,9 @@ BarWidget {
   // The layout commands act on the focused workspace, so a click on another
   // monitor's bar focuses that monitor first.
   function cycleLayout() {
-    if (!root.bar) return
+    if (!root.bar || !root.monitor) return
     var command = "omarchy-hyprland-workspace-layout-toggle"
-    if (root.monitor && !root.monitor.focused) {
+    if (!root.monitor.focused) {
       command = "hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ monitor = \"" + root.monitorName + "\" })") + " >/dev/null && " + command
     }
     root.bar.run(command)

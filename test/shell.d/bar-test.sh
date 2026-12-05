@@ -52,6 +52,34 @@ const internal = { moduleName: 'omarchy.audio', visible: true, width: 28, height
 const external = { moduleName: 'omarchy.audio', visible: true, width: 28, height: 81 }
 const row = (slot, screenName, opened) => ({ slot, screenName, opened: opened === true })
 const copies = [row(internal, 'eDP-1'), row(external, 'DP-1')]
+
+// A panel's requested output can differ from the effective QsWindow screen.
+// Slot 3 on the laptop must dispatch to the laptop, even if both Qt's screen
+// and compositor focus point to the external display.
+const barQml = fs.readFileSync(root + '/shell/plugins/bar/Bar.qml', 'utf8')
+const workspacesQml = fs.readFileSync(root + '/shell/plugins/bar/widgets/Workspaces.qml', 'utf8')
+const laptopScreen = { name: 'eDP-1' }
+const externalScreen = { name: 'DP-1' }
+const workspaceWidget = { barScreen: null, QsWindow: { window: { screen: externalScreen } } }
+const injectProps = new Function('activeItem', 'firstParty', 'host', 'Qt', barQml.match(/function injectProps\(\) \{([\s\S]*?)\n    \}/)[1])
+injectProps(workspaceWidget, true, { owner: { window: { outputScreen: laptopScreen } } }, { binding: callback => callback() })
+const hyprland = {
+  focusedMonitor: externalScreen,
+  monitorFor: screen => screen
+}
+const resolveMonitor = new Function('root', 'Hyprland', workspacesQml.match(/readonly property var monitor: \{([\s\S]*?)\n  \}/)[1])
+const resolveMonitorName = new Function('root', 'return ' + workspacesQml.match(/readonly property string monitorName: (.*)/)[1])
+const focusWorkspace = new Function('root', 'id', workspacesQml.match(/function focusWorkspace\(id\) \{([\s\S]*?)\n  \}/)[1])
+const dispatches = []
+workspaceWidget.monitor = resolveMonitor(workspaceWidget, hyprland)
+workspaceWidget.monitorName = resolveMonitorName(workspaceWidget)
+workspaceWidget.block = workspaceWidget.monitorName === 'eDP-1' ? 0 : 1
+workspaceWidget.blockOf = id => Math.floor((id - 1) / 10)
+workspaceWidget.slotOf = id => (id - 1) % 10 + 1
+workspaceWidget.dispatch = expression => dispatches.push(expression)
+focusWorkspace(workspaceWidget, workspaceWidget.block * 10 + 3)
+assertDeepEqual(dispatches, ['o.workspaces.focus(3, "eDP-1")'], 'slot 3 uses the bar output rather than the effective window screen or focus')
+
 assertEqual(
   bar.pickPanelSlot(copies, 'DP-1'),
   external,
