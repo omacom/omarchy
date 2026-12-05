@@ -914,3 +914,40 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+# Point the real read-only DNS command at temporary resolver configs.
+dns_fixture="$cli_tmp/dns"
+mkdir -p "$dns_fixture"
+sed -e "s|/etc/NetworkManager/conf.d/20-omarchy-dns.conf|$dns_fixture/networkmanager.conf|g" \
+  -e "s|/etc/systemd/resolved.conf|$dns_fixture/resolved.conf|g" \
+  "$ROOT/bin/omarchy-dns" >"$dns_fixture/omarchy-dns"
+
+while IFS='|' read -r expected nm_servers resolved_servers; do
+  printf '[global-dns-domain-*]\nservers=%s\n' "$nm_servers" >"$dns_fixture/networkmanager.conf"
+  printf '[Resolve]\nDNS=%s\n' "$resolved_servers" >"$dns_fixture/resolved.conf"
+  actual=$(bash "$dns_fixture/omarchy-dns")
+  [[ $actual == "$expected" ]] ||
+    fail "DNS labels only complete presets" "NM: $nm_servers; resolved: $resolved_servers; expected: $expected; got: $actual"
+done <<'DNS'
+Custom|20.20.20.3,1.1.1.1|
+Custom||20.20.20.3 1.1.1.1
+Custom|192.168.1.1,8.8.8.8|
+Custom|192.168.1.1,223.5.5.5|
+Custom|11.1.1.1,18.8.8.8|
+Custom|1.1.1.1|
+Custom|1.1.1.1,1.1.1.1|
+Custom|1.0.0.1,1.1.1.1,2606:4700:4700::1111,2606:4700:4700::1001|
+Custom||192.0.2.53#dns.google.example
+Custom||192.0.2.53#dns.google
+Custom||8.8.8.8#cloudflare-dns.com
+Custom||1.1.1.1:53
+Cloudflare| 1.1.1.1, 1.0.0.1   2606:4700:4700::1111,2606:4700:4700::1001 |
+Google|8.8.8.8,8.8.4.4,2001:4860:4860::8888,2001:4860:4860::8844|
+AliDNS|223.5.5.5,223.6.6.6,2400:3200::1,2400:3200:baba::1|
+Cloudflare||1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com 2606:4700:4700::1001#cloudflare-dns.com
+Google| , |8.8.8.8#dns.google 8.8.4.4#dns.google 2001:4860:4860::8888#dns.google 2001:4860:4860::8844#dns.google
+AliDNS||223.5.5.5#dns.alidns.com 223.6.6.6#dns.alidns.com 2400:3200::1#dns.alidns.com 2400:3200:baba::1#dns.alidns.com
+Custom|20.20.20.3,1.1.1.1|8.8.8.8#dns.google 8.8.4.4#dns.google 2001:4860:4860::8888#dns.google 2001:4860:4860::8844#dns.google
+DHCP||
+DNS
+pass "DNS distinguishes exact presets from custom lists and keeps resolved fallback"
