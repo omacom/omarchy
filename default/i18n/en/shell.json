@@ -408,6 +408,8 @@
   "imagePicker.deleteTheme": "Do you want to delete %1?",
   "lock.authenticationFailed": "Authentication failed (%1)",
   "lock.checking": "Checking…",
+  "lock.faceUnlockFailed": "Face unlock failed",
+  "lock.scanning": "Scanning…",
   "lock.enterPassword": "Enter Password",
   "lock.fingerprintUnavailable": "Fingerprint reader unavailable",
   "media.mediaSource": "Media source",

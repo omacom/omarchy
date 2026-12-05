@@ -70,6 +70,163 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+
+// Exercise the actual face handlers with an isolated PAM stand-in. A match
+// must not run when the compositor first secures a manual or pre-sleep lock.
+const faceHandlers = ['runBlank', 'refreshFaceStatus', 'invalidateFaceStatus', 'reloadFaceConfig', 'queueFaceWake', 'handleFaceSleepSignal', 'cancelFace', 'startFace', 'handleFaceFinished', 'noteSleepRequested']
+  .map(name => serviceQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0])
+const secureHandler = serviceQml.match(/onSecureStateChanged: \{([\s\S]*?)\n    \}/)[1]
+const idleMonitorBlock = serviceQml.match(/IdleMonitor \{\s*id: lockIdleMonitor[\s\S]*?\n  \}/)[0]
+const lockIdleChanged = idleMonitorBlock.match(/onIsIdleChanged: \{([\s\S]*?)\n    \}/)[1]
+const faceProbeBlock = serviceQml.match(/Process \{\s*id: faceCheckProc[\s\S]*?\n  \}/)[0]
+const faceProbeExited = faceProbeBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+
+function faceTimer() {
+  return { running: false, start() { this.running = true }, stop() { this.running = false } }
+}
+
+function faceContext() {
+  const ctx = {
+    secure: true,
+    lockRequested: true,
+    sessionLock: { secure: true },
+    faceConfigured: true,
+    faceWakeArmed: false,
+    faceWakeConsumed: false,
+    faceSuspending: false,
+    faceAuthenticating: false,
+    faceExplicit: false,
+    authenticatingPassword: false,
+    enteredPassword: '',
+    failureMessage: '',
+    fingerprintPaused: false,
+    blankProcess: { running: false },
+    faceWakeTimer: faceTimer(),
+    faceTimeout: faceTimer(),
+    faceConfig: { loaded: true, reloads: 0, reload() { this.reloads++ } },
+    faceCheckProc: { running: false, refreshPending: false },
+    idleBlankTimer: { resumeMs: 15000 },
+    later: [],
+    pendingSessionLockTimer: faceTimer(),
+    sessionLockStabilizeTimer: faceTimer(),
+    facePam: {
+      active: false,
+      attempts: 0,
+      start() { this.active = true; this.attempts++; return true },
+      abort() { this.active = false }
+    },
+    PamResult: { Success: 0, Failed: 1, Error: 2 },
+    I18n: { t: key => key },
+    logEvent() {},
+    startFingerprint() {},
+    pauseFingerprint() {},
+    runWake() {},
+    finishUnlock() { ctx.lockRequested = false }
+  }
+  ctx.root = ctx
+  ctx.Qt = { callLater: callback => ctx.later.push(callback) }
+  require('vm').runInNewContext(`${faceHandlers.join('\n')}\nfunction secureLock() {${secureHandler}}
+    function lockInputChanged(isIdle) { ${lockIdleChanged} }
+    function faceProbeFinished(exitCode) { ${faceProbeExited} }`, ctx)
+  return ctx
+}
+
+let face = faceContext()
+face.secureLock()
+face.queueFaceWake(false)
+assert(!face.faceWakeTimer.running && face.facePam.attempts === 0, 'securing a lock and movement on an already-lit display do not start face auth')
+face.runBlank()
+face.noteSleepRequested()
+face.queueFaceWake(false)
+assert(face.faceWakeTimer.running, 'a repeated lock request while blanked preserves the next input wake scan')
+face.startFace(false)
+face.facePam.active = false
+face.handleFaceFinished(face.PamResult.Failed)
+face.queueFaceWake(false)
+assert(!face.faceWakeTimer.running && face.facePam.attempts === 1 && face.lockRequested, 'a failed scan leaves the lock secure without retriggering on movement')
+face.queueFaceWake(true)
+assert(!face.faceWakeTimer.running, 'a duplicate lid wake after a failed scan cannot retry before the display blanks')
+face.blankProcess.running = false
+face.runBlank()
+face.queueFaceWake(true)
+assert(face.faceWakeTimer.running, 'a lid wake after the display blanks can queue a fresh scan')
+face.enteredPassword = 'typing'
+face.startFace(false)
+assertEqual(face.facePam.attempts, 1, 'a wake scan does not start while a password is being entered')
+face.enteredPassword = ''
+face.startFace(true)
+assert(face.faceAuthenticating && face.faceTimeout.running, 'empty Enter starts a manually requested scan with a timeout')
+face.handleFaceFinished(face.PamResult.Error)
+face.handleFaceFinished(face.PamResult.Failed)
+assertEqual(face.failureMessage, 'lock.faceUnlockFailed', 'duplicate PAM terminal signals preserve explicit failure feedback')
+
+face = faceContext()
+face.lockInputChanged(false)
+assert(!face.faceWakeTimer.running, 'compositor activity while the display is still lit does not queue a scan')
+face.lockInputChanged(true)
+face.lockInputChanged(false)
+assert(face.faceWakeTimer.running, 'compositor activity alone queues a scan after the display blanks')
+face.startFace(false)
+face.facePam.active = false
+face.handleFaceFinished(face.PamResult.Failed)
+face.lockInputChanged(false)
+assert(!face.faceWakeTimer.running && face.facePam.attempts === 1, 'repeated compositor activity cannot retry the same wake scan')
+
+face = faceContext()
+face.startFace(true)
+face.noteSleepRequested()
+assert(face.facePam.active && face.faceTimeout.running, 'a repeated lock request leaves an active scan alone')
+face.handleFaceFinished(face.PamResult.Success)
+assert(!face.lockRequested, 'a successful active face conversation unlocks the session')
+
+const sleepSignal = preparing => `/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (${preparing},)`
+face = faceContext()
+face.handleFaceSleepSignal(sleepSignal(false))
+assert(!face.faceWakeTimer.running, 'a resume without a preceding sleep request does not turn on face auth')
+face.startFace(true)
+face.handleFaceSleepSignal(sleepSignal(true))
+face.queueFaceWake(true)
+face.startFace(true)
+face.handleFaceFinished(face.PamResult.Success)
+assert(face.faceSuspending && !face.facePam.active && !face.faceWakeTimer.running && face.facePam.attempts === 1,
+  'preparing to sleep cancels the active scan and blocks manual or lid-triggered scans')
+assert(face.lockRequested, 'a late successful PAM result after suspend preparation cannot unlock')
+face.handleFaceSleepSignal(sleepSignal(false))
+assert(!face.faceSuspending && face.faceWakeTimer.running, 'a confirmed resume schedules a scan even if the display was never blanked')
+face.startFace(false)
+face.facePam.active = false
+face.handleFaceFinished(face.PamResult.Failed)
+face.queueFaceWake(true)
+face.handleFaceSleepSignal(sleepSignal(false))
+assert(!face.faceWakeTimer.running && face.facePam.attempts === 2, 'duplicate resume and lid events cannot restart the scan')
+
+face = faceContext()
+face.faceConfigured = false
+face.faceConfig.loaded = false
+face.refreshFaceStatus()
+assert(face.faceConfig.reloads === 1 && !face.faceCheckProc.running,
+  'a readiness check reloads a missing PAM file without starting a probe before it loads')
+face.faceConfig.loaded = true
+face.refreshFaceStatus()
+face.faceCheckProc.running = false
+face.faceProbeFinished(0)
+assert(face.faceConfigured, 'loading the new PAM file and completing its probe enables face unlock')
+
+face = faceContext()
+face.startFace(true)
+face.refreshFaceStatus()
+face.reloadFaceConfig()
+assert(face.faceConfig.reloads === 1 && !face.faceConfigured && !face.facePam.active,
+  'reloading the face PAM service immediately withdraws the control and cancels a scan')
+face.faceCheckProc.running = false
+face.faceProbeFinished(0)
+assert(!face.faceConfigured && face.later.length === 1, 'the old successful probe cannot restore the control after a service change')
+face.later.shift()()
+assert(face.faceCheckProc.running, 'a replacement probe reads the current service')
+face.faceCheckProc.running = false
+face.faceProbeFinished(0)
+assert(face.faceConfigured, 'a successful probe of the current service enables the control again')
+
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')

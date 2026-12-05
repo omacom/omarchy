@@ -23,8 +23,14 @@ Item {
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
+  property bool faceAuthenticating: false
+  property bool faceExplicit: false
+  property bool faceWakeArmed: false
+  property bool faceWakeConsumed: false
+  property bool faceSuspending: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
+  property bool faceConfigured: false
   property int fingerprintUnreachedStreak: 0
   property bool fingerprintAttemptReachedDevice: false
   property bool fingerprintAttemptFastError: false
@@ -78,7 +84,7 @@ Item {
   function currentlyLocked() {
     return lockRequested || sessionLock.locked || sessionLock.secure
   }
-  readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
+  readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating || faceAuthenticating
   // A prompt clears the unavailable notice before the attempt finishes.
   readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
 
@@ -214,6 +220,9 @@ Item {
     fingerprintProbeStreak = 0
     fingerprintPaused = false
     fingerprintSleptWhilePaused = false
+    faceWakeArmed = false
+    faceWakeConsumed = false
+    cancelFace()
     fingerprintRecheckTimer.stop()
     fingerprintRetryTimer.stop()
     fingerprintReachTimer.stop()
@@ -237,6 +246,7 @@ Item {
     Qt.callLater(function() {
       root.refreshBackground()
       root.refreshFingerprintStatus()
+      root.refreshFaceStatus()
     })
 
     return true
@@ -372,13 +382,18 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
-    if (!blankProcess.running) blankProcess.running = true
+    if (!blankProcess.running) {
+      faceWakeArmed = true
+      faceWakeConsumed = false
+      blankProcess.running = true
+    }
   }
 
   function submitPassword(value) {
     var password = String(value || "")
     if (!lockRequested || authenticatingPassword || password.length === 0) return
 
+    cancelFace()
     runWake()
     pendingPassword = password
     failureMessage = ""
@@ -410,6 +425,92 @@ Item {
     failedAttempts += 1
     failureMessage = I18n.t("lock.authenticationFailed").arg(I18n.formatNumber(failedAttempts))
     runWake()
+  }
+
+  function refreshFaceStatus() {
+    if (!faceConfig.loaded) {
+      faceConfig.reload()
+      return
+    }
+    if (faceCheckProc.running) faceCheckProc.refreshPending = true
+    else faceCheckProc.running = true
+  }
+
+  function invalidateFaceStatus() {
+    faceConfigured = false
+    if (faceCheckProc.running) faceCheckProc.refreshPending = true
+    cancelFace()
+  }
+
+  function reloadFaceConfig() {
+    invalidateFaceStatus()
+    faceConfig.reload()
+  }
+
+  // Only a display wake or a trusted lid/resume event starts an automatic scan.
+  // Delay briefly so a wake key that is part of a password can reach the field.
+  function queueFaceWake(fromLidOrResume) {
+    if (faceSuspending || faceWakeConsumed || (!faceWakeArmed && !fromLidOrResume)) return
+    if (!lockRequested || !sessionLock.secure || !faceConfigured) return
+    faceWakeArmed = false
+    faceWakeConsumed = true
+    if (!faceWakeTimer.running && !faceAuthenticating && !authenticatingPassword && enteredPassword.length === 0) {
+      faceWakeTimer.start()
+    }
+  }
+
+  function handleFaceSleepSignal(line) {
+    var signal = "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep ("
+    if (line === signal + "true,)") {
+      faceSuspending = true
+      faceWakeArmed = false
+      faceWakeConsumed = false
+      cancelFace()
+    } else if (faceSuspending && line === signal + "false,)") {
+      faceSuspending = false
+      if (lockRequested && sessionLock.secure && faceConfigured) {
+        runWake(idleBlankTimer.resumeMs)
+        queueFaceWake(true)
+      }
+    }
+  }
+
+  function cancelFace() {
+    faceWakeTimer.stop()
+    faceTimeout.stop()
+    faceAuthenticating = false
+    faceExplicit = false
+    if (facePam.active) facePam.abort()
+  }
+
+  function startFace(explicit) {
+    if (faceSuspending || !lockRequested || !sessionLock.secure || !faceConfigured) return
+    if (facePam.active || faceAuthenticating || authenticatingPassword || enteredPassword.length !== 0) return
+
+    faceWakeTimer.stop()
+    faceExplicit = explicit
+    faceAuthenticating = true
+    failureMessage = ""
+    if (!facePam.start()) {
+      handleFaceFinished(PamResult.Error)
+      return
+    }
+    faceTimeout.start()
+  }
+
+  function handleFaceFinished(result) {
+    if (!faceAuthenticating) return
+    var wasExplicit = faceExplicit
+    faceAuthenticating = false
+    faceExplicit = false
+    faceTimeout.stop()
+
+    if (!lockRequested || !sessionLock.secure) return
+    if (result === PamResult.Success) {
+      finishUnlock()
+    } else if (wasExplicit) {
+      failureMessage = I18n.t("lock.faceUnlockFailed")
+    }
   }
 
   function startFingerprint() {
@@ -542,16 +643,26 @@ Item {
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
+        faceConfigured: root.faceConfigured
         authenticatingPassword: root.authenticatingPassword
+        faceAuthenticating: root.faceAuthenticating
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
         passwordText: root.enteredPassword
-        onPasswordTextEdited: function(password) { root.enteredPassword = password }
+        onPasswordTextEdited: function(password) {
+          root.enteredPassword = password
+          if (password.length !== 0) root.cancelFace()
+        }
         onSubmitPassword: function(password) { root.submitPassword(password) }
+        onSubmitFace: root.startFace(true)
+        onCancelFace: root.cancelFace()
         onClearFailureRequested: root.failureMessage = ""
-        onWakeRequested: root.runWake()
+        onWakeRequested: {
+          root.runWake()
+          root.queueFaceWake(false)
+        }
       }
 
     }
@@ -581,7 +692,9 @@ Item {
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
+      faceConfigured: root.faceConfigured
       authenticatingPassword: false
+      faceAuthenticating: false
       failureMessage: ""
       failedAttempts: 0
       inputEnabled: false
@@ -716,6 +829,18 @@ Item {
     }
   }
 
+  PamContext {
+    id: facePam
+    config: "omarchy-lock-face"
+    user: root.userName
+
+    onCompleted: function(result) {
+      root.handleFaceFinished(result)
+    }
+
+    onError: root.handleFaceFinished(PamResult.Error)
+  }
+
   Timer {
     id: fingerprintRetryTimer
     interval: FingerprintModel.MATCH_RETRY_MS
@@ -769,6 +894,22 @@ Item {
     interval: FingerprintModel.REACH_TIMEOUT_MS
     repeat: false
     onTriggered: root.timeoutFingerprintReach()
+  }
+
+  Timer {
+    id: faceWakeTimer
+    interval: 500
+    repeat: false
+    onTriggered: root.startFace(false)
+  }
+
+  Timer {
+    id: faceTimeout
+    interval: 12000
+    onTriggered: {
+      root.handleFaceFinished(PamResult.Error)
+      if (facePam.active) facePam.abort()
+    }
   }
 
   Process {
@@ -826,6 +967,32 @@ Item {
   }
 
   Process {
+    id: faceCheckProc
+    property bool refreshPending: false
+    command: ["bash", "-c", "facelock pam status --service omarchy-lock-face --quiet && exec facelock is-enrolled --quiet"]
+    onExited: function(exitCode) {
+      if (faceCheckProc.refreshPending) {
+        faceCheckProc.refreshPending = false
+        Qt.callLater(root.refreshFaceStatus)
+        return
+      }
+      root.faceConfigured = faceConfig.loaded && exitCode === 0
+      if (!root.faceConfigured) root.cancelFace()
+    }
+  }
+
+  // The sleep-lock inhibitor exits before suspend and the clamshell watcher
+  // only tracks logind while docked. Resume also needs to reach a locked
+  // desktop whose display was still lit before sleep.
+  Process {
+    running: root.faceConfigured || root.faceSuspending
+    command: ["env", "LC_ALL=C", "gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"]
+    stdout: SplitParser {
+      onRead: function(line) { root.handleFaceSleepSignal(line) }
+    }
+  }
+
+  Process {
     id: strandedLockCheckProc
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
     command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
@@ -869,10 +1036,10 @@ Item {
         root.armBlankTimer(resumeMs)
         return
       }
-      // Only a password check in flight should hold the display up. The
-      // fingerprint PAM stays armed for the whole lock, so gating on
-      // `authenticating` here would keep the panel lit until unlock.
-      if (root.lockRequested && !root.authenticatingPassword) root.runBlank()
+      // Only a password check or a face scan in flight should hold the
+      // display up. The fingerprint PAM stays armed for the whole lock, so
+      // gating on `authenticating` here would keep the panel lit until unlock.
+      if (root.lockRequested && !root.authenticatingPassword && !root.faceAuthenticating) root.runBlank()
     }
   }
 
@@ -886,7 +1053,12 @@ Item {
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
     onIsIdleChanged: {
-      if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
+      if (!isIdle) {
+        // Global bindings such as volume can wake the display without reaching LockView.
+        root.queueFaceWake(false)
+      } else if (root.lockRequested && !root.authenticatingPassword && !root.faceAuthenticating && !idleBlankTimer.running) {
+        root.runBlank()
+      }
     }
   }
 
@@ -946,6 +1118,12 @@ Item {
     else armBlankTimer()
   }
 
+  onFaceAuthenticatingChanged: {
+    if (!lockRequested) return
+    if (faceAuthenticating) idleBlankTimer.stop()
+    else armBlankTimer()
+  }
+
   FileView {
     path: "/etc/pam.d/omarchy-lock-password"
     watchChanges: true
@@ -953,6 +1131,16 @@ Item {
     onLoaded: root.passwordPamConfigured = true
     onLoadFailed: root.passwordPamConfigured = false
     onFileChanged: reload()
+  }
+
+  FileView {
+    id: faceConfig
+    path: "/etc/pam.d/omarchy-lock-face"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.refreshFaceStatus()
+    onLoadFailed: root.invalidateFaceStatus()
+    onFileChanged: root.reloadFaceConfig()
   }
 
   // No lock before PAM is known good. An answer from before then may be stale --
@@ -991,6 +1179,12 @@ Item {
     function wake(): string {
       if (!root.currentlyLocked()) return "unlocked"
       root.runWake()
+      root.queueFaceWake(true)
+      return "ok"
+    }
+
+    function refreshFace(): string {
+      root.reloadFaceConfig()
       return "ok"
     }
 
@@ -1005,6 +1199,9 @@ Item {
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,
         fingerprintUnavailable: root.fingerprintUnavailable,
+        face: root.faceConfigured,
+        faceAuthenticating: root.faceAuthenticating,
+        faceSuspending: root.faceSuspending,
         authenticating: root.authenticating,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt
@@ -1014,6 +1211,7 @@ Item {
     function preview(): string {
       root.refreshBackground()
       root.refreshFingerprintStatus()
+      root.refreshFaceStatus()
       root.previewVisible = true
       return "ok"
     }
