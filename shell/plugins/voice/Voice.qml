@@ -23,11 +23,16 @@ Item {
 
   readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
   readonly property string stateFilePath: runtimeDir !== "" ? (runtimeDir + "/omarchy-voice/state.json") : ""
-  readonly property bool pulsing: root.opened && (root.phase === "listening" || root.phase === "speaking") && !Style.reduceMotion
+  readonly property bool animate: root.opened && !Style.reduceMotion
+  readonly property bool activeBars: root.animate && (root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking")
+
+  readonly property color phaseColor: root.phase === "error"
+    ? Commons.Color.urgent
+    : Commons.Color.accent
+
   readonly property int pad: Style.space(14)
   readonly property int gap: Style.space(12)
-  readonly property int minWidth: Style.space(220)
-  readonly property int maxWidth: Style.space(460)
+  readonly property int cardWidth: Style.space(300)
 
   function applyState(payloadJson) {
     var next = VoiceModel.stateFromPayload(payloadJson)
@@ -111,7 +116,7 @@ Item {
     shown: root.opened
     shownKeyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
-    // Only the floating voice card receives pointer input (for its stop button);
+    // Only the corner voice card receives pointer input (for its stop button);
     // the rest of the monitor passes clicks straight through to the desktop.
     mask: Region {
       item: card
@@ -119,15 +124,60 @@ Item {
 
     BorderSurface {
       id: card
-      width: Math.max(root.minWidth, Math.min(root.maxWidth, card.borderLeft + root.pad + contentColumn.implicitWidth + root.pad + card.borderRight))
+      width: root.cardWidth
       height: card.borderTop + root.pad + contentColumn.implicitHeight + root.pad + card.borderBottom
-      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.right: parent.right
       anchors.bottom: parent.bottom
-      anchors.bottomMargin: Style.space(67)
-      color: Util.alpha(Commons.Color.background, 0.97)
-      borderSpec: Border.surfaceSpec("popups", "border", root.phase === "error" ? Commons.Color.urgent : Commons.Color.popups.border, Math.max(1, Style.space(2)))
+      anchors.rightMargin: Style.space(22)
+      anchors.bottomMargin: Style.space(22)
+      color: Util.alpha(Commons.Color.background, 0.94)
+      borderSpec: Border.surfaceSpec(
+        "popups",
+        "border",
+        Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.85 : 0.45),
+        Math.max(1, Style.space(2))
+      )
       radius: Style.cornerRadius
+      clip: true
       opacity: root.opened ? 1 : 0
+      scale: root.opened ? 1.0 : 0.96
+      transformOrigin: Item.BottomRight
+
+      Behavior on height {
+        enabled: root.opened
+        NumberAnimation {
+          duration: Style.duration(200)
+          easing.type: Easing.Bezier
+          easing.bezierCurve: Style.easeOut
+        }
+      }
+
+      Behavior on opacity {
+        NumberAnimation {
+          duration: root.opened ? Style.duration(180) : Style.duration(120)
+          easing.type: Easing.OutCubic
+        }
+      }
+
+      Behavior on scale {
+        NumberAnimation {
+          duration: root.opened ? Style.duration(200) : Style.duration(130)
+          easing.type: Easing.Bezier
+          easing.bezierCurve: Style.easeOut
+        }
+      }
+
+      // Soft corner ambient wash tinted by the active theme's accent color.
+      Rectangle {
+        anchors.fill: parent
+        radius: card.radius
+        gradient: Gradient {
+          orientation: Gradient.Horizontal
+          GradientStop { position: 0.0; color: Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.16 : 0.09) }
+          GradientStop { position: 0.48; color: Util.alpha(root.phaseColor, 0.03) }
+          GradientStop { position: 1.0; color: "transparent" }
+        }
+      }
 
       Column {
         id: contentColumn
@@ -137,87 +187,158 @@ Item {
         anchors.leftMargin: card.borderLeft + root.pad
         anchors.rightMargin: card.borderRight + root.pad
         anchors.topMargin: card.borderTop + root.pad
-        spacing: root.caption !== "" ? Style.space(6) : 0
+        spacing: root.caption !== "" ? Style.space(10) : 0
 
-        Row {
+        Item {
           id: headerRow
           width: parent.width
-          spacing: root.gap
+          height: Style.space(38)
 
-          Text {
-            textFormat: Text.PlainText
+          // Living luminous voice orb on the left.
+          Item {
+            id: orbBox
+            width: Style.space(38)
+            height: Style.space(38)
+            anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: root.icon
-            font.family: Style.font.family
-            font.pixelSize: Style.font.title
-            color: root.phase === "error" ? Commons.Color.urgent : Commons.Color.accent
-          }
 
-          Row {
-            id: barsRow
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(3)
-            height: Style.space(16)
+            // Outer breathing aura ring
+            Rectangle {
+              id: auraRing
+              property real pulse: 0.0
+              anchors.centerIn: parent
+              width: Math.round(parent.width * (0.86 + pulse * 0.22))
+              height: width
+              radius: width / 2
+              color: Util.alpha(root.phaseColor, root.phase === "speaking" ? (0.24 - pulse * 0.14) : (0.14 - pulse * 0.08))
+              border.width: 1
+              border.color: Util.alpha(root.phaseColor, 0.35 - pulse * 0.22)
 
-            Repeater {
-              model: 3
-              delegate: Rectangle {
-                required property int index
-                property real level: 0.45
-                width: Style.space(3)
-                height: Math.max(Style.space(4), Math.round(barsRow.height * level))
-                radius: Math.min(2, Style.cornerRadius)
-                anchors.verticalCenter: parent.verticalCenter
-                color: root.phase === "error" ? Commons.Color.urgent : Commons.Color.accent
+              SequentialAnimation on pulse {
+                running: root.activeBars
+                loops: Animation.Infinite
+                NumberAnimation {
+                  to: 1.0
+                  duration: root.phase === "speaking" ? Style.duration(520) : Style.duration(1200)
+                  easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                  to: 0.0
+                  duration: root.phase === "speaking" ? Style.duration(460) : Style.duration(1100)
+                  easing.type: Easing.OutCubic
+                }
+              }
+            }
 
-                SequentialAnimation on level {
-                  running: root.pulsing
-                  loops: Animation.Infinite
-                  NumberAnimation {
-                    to: index === 1 ? 1.0 : 0.78
-                    duration: Style.duration(220 + index * 40)
-                    easing.type: Easing.OutCubic
-                  }
-                  NumberAnimation {
-                    to: index === 1 ? 0.35 : 0.25
-                    duration: Style.duration(220 + index * 40)
-                    easing.type: Easing.OutCubic
+            // Inner glowing core circle
+            Rectangle {
+              id: orbCore
+              anchors.centerIn: parent
+              width: Style.space(30)
+              height: Style.space(30)
+              radius: width / 2
+              color: Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.26 : 0.16)
+              border.width: 1
+              border.color: Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.9 : 0.6)
+
+              // 5-bar symmetric equalizer inside the orb
+              Row {
+                id: orbBars
+                anchors.centerIn: parent
+                spacing: Style.space(2)
+                height: Style.space(16)
+
+                Repeater {
+                  model: 5
+                  delegate: Rectangle {
+                    required property int index
+                    readonly property real centerWeight: 1.0 - Math.abs(index - 2) * 0.22
+                    readonly property real minLvl: root.phase === "thinking" ? 0.22 : 0.24 * centerWeight
+                    readonly property real maxLvl: root.phase === "speaking"
+                      ? Math.min(1.0, 0.98 * centerWeight + 0.1)
+                      : (root.phase === "thinking" ? 0.85 : 0.66 * centerWeight + 0.12)
+                    property real level: minLvl + (maxLvl - minLvl) * 0.35
+                    width: Math.max(2, Style.space(2))
+                    height: Math.max(Style.space(3), Math.round(orbBars.height * level))
+                    radius: width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: root.phaseColor
+
+                    SequentialAnimation on level {
+                      running: root.activeBars
+                      loops: Animation.Infinite
+                      PauseAnimation {
+                        duration: Style.duration(index * (root.phase === "thinking" ? 75 : 55))
+                      }
+                      NumberAnimation {
+                        to: maxLvl
+                        duration: Style.duration(root.phase === "speaking" ? (150 + (index % 3) * 35) : (root.phase === "thinking" ? 210 : (280 + (index % 3) * 55)))
+                        easing.type: Easing.OutCubic
+                      }
+                      NumberAnimation {
+                        to: minLvl
+                        duration: Style.duration(root.phase === "speaking" ? (140 + ((4 - index) % 3) * 35) : (root.phase === "thinking" ? 210 : (260 + ((4 - index) % 3) * 55)))
+                        easing.type: Easing.OutCubic
+                      }
+                    }
                   }
                 }
               }
             }
           }
 
-          Text {
-            textFormat: Text.PlainText
+          // Phase label + subtle status subtitle
+          Column {
+            anchors.left: orbBox.right
+            anchors.leftMargin: root.gap
+            anchors.right: stopButton.left
+            anchors.rightMargin: Style.space(8)
             anchors.verticalCenter: parent.verticalCenter
-            text: root.label
-            font.family: Style.font.family
-            font.pixelSize: Style.font.body
-            font.bold: true
-            color: Commons.Color.popups.text
+            spacing: Style.space(2)
+
+            Row {
+              spacing: Style.space(6)
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.label
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                font.bold: true
+                color: Commons.Color.popups.text
+              }
+
+              Rectangle {
+                width: Style.space(5)
+                height: Style.space(5)
+                radius: width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                color: root.phaseColor
+                opacity: root.phase === "thinking" ? 0.9 : 0.75
+              }
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              text: root.phase === "listening"
+                ? "Speak anytime"
+                : (root.phase === "thinking" ? "Working on it…" : (root.phase === "speaking" ? "Omarchy" : "Check voice model"))
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              color: Util.alpha(Commons.Color.popups.text, 0.56)
+              elide: Text.ElideRight
+              width: parent.width
+            }
           }
 
-          Text {
-            textFormat: Text.PlainText
-            visible: root.aec
-            anchors.verticalCenter: parent.verticalCenter
-            text: "AEC"
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            color: Util.alpha(Commons.Color.popups.text, 0.6)
-          }
-
-          Item {
-            width: Math.max(Style.space(8), headerRow.width - Style.space(190))
-            height: 1
-          }
-
+          // Minimal stop button
           Rectangle {
             id: stopButton
-            width: Style.space(22)
-            height: Style.space(22)
-            radius: Math.min(4, Style.cornerRadius)
+            width: Style.space(24)
+            height: Style.space(24)
+            radius: width / 2
+            anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             color: stopMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.14) : "transparent"
 
@@ -227,7 +348,7 @@ Item {
               text: "×"
               font.family: Style.font.family
               font.pixelSize: Style.font.title
-              color: Util.alpha(Commons.Color.popups.text, 0.75)
+              color: stopMouse.containsMouse ? Commons.Color.popups.text : Util.alpha(Commons.Color.popups.text, 0.58)
             }
 
             MouseArea {
@@ -240,17 +361,27 @@ Item {
           }
         }
 
+        // Subtle divider + live transcript/reply
+        Rectangle {
+          visible: root.caption !== ""
+          width: parent.width
+          height: 1
+          color: Util.alpha(Commons.Color.popups.text, 0.1)
+        }
+
         Text {
           textFormat: Text.PlainText
           visible: root.caption !== ""
-          width: Math.min(root.maxWidth - root.pad * 2 - card.borderLeft - card.borderRight, implicitWidth)
+          width: parent.width
           wrapMode: Text.Wrap
-          maximumLineCount: 2
+          maximumLineCount: 3
           elide: Text.ElideRight
           text: root.caption
           font.family: Style.font.family
           font.pixelSize: Style.font.body
-          color: Util.alpha(Commons.Color.popups.text, 0.85)
+          color: root.phase === "speaking"
+            ? Commons.Color.popups.text
+            : Util.alpha(Commons.Color.popups.text, 0.82)
         }
       }
     }
