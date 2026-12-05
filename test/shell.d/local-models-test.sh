@@ -104,6 +104,15 @@ pass "a detached setup with its packages starts without a terminal"
 calls=$(run_wrapper 1 use nemotron-3.5-bolt-tensorfold)
 [[ $calls == $'omarchy-pkg-add podman crun\nomarchy-local-ai use nemotron-3.5-bolt-tensorfold\nomarchy-models-launchers ' ]] || fail "a setup in a terminal installs its packages there" "$calls"
 pass "a setup in a terminal installs its packages there"
+calls=$(run_wrapper 0 use --help)
+[[ $calls == "omarchy-local-ai use --help" ]] || fail "asking for use --help skips package installation and launcher sync" "$calls"
+pass "asking for use --help skips package installation and launcher sync"
+calls=$(run_wrapper 0 use -h)
+[[ $calls == "omarchy-local-ai use -h" ]] || fail "asking for use -h skips package installation and launcher sync" "$calls"
+pass "asking for use -h skips package installation and launcher sync"
+calls=$(run_wrapper 0 use --detach --help)
+[[ $calls == "omarchy-local-ai use --detach --help" ]] || fail "asking for use --detach --help skips package installation and launcher sync" "$calls"
+pass "asking for use --detach --help skips package installation and launcher sync"
 
 # A model set up gets a launcher of its own and one removed loses it, so the
 # launchers are brought up to date after either; the other commands leave them.
@@ -121,9 +130,26 @@ pass "setting up or removing a model brings its launcher up to date"
 # sets it up in a terminal first, until it runs.
 printf '#!/bin/bash\nexit %s\n' 3 >"$wrapper_dir/systemctl"
 chmod +x "$wrapper_dir/systemctl"
+printf '#!/bin/bash\nif [[ "$*" == "status --json" ]]; then printf "%%s\\n" '\''{"models":{"nemotron-3.5-bolt-tensorfold":{"unit":"inactive"},"downloading-model":{"unit":"installing"},"removing-model":{"unit":"removing"}}}'\''; exit 0; fi\nprintf "%%s\\n" "omarchy-local-ai $*" >>"%s/calls"\n' "$wrapper_dir" >"$wrapper_dir/omarchy-local-ai"
+chmod +x "$wrapper_dir/omarchy-local-ai"
 calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold </dev/null)
 [[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold'" ]] || fail "sharing without an SSH server sets one up in a terminal first" "$calls"
 pass "sharing without an SSH server sets one up in a terminal first"
+calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold -- </dev/null)
+[[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold' '--'" ]] || fail "sharing with a trailing -- still sets up SSH" "$calls"
+pass "sharing with a trailing -- still sets up SSH"
+calls=$(run_wrapper 1 share nosuchrecipe </dev/null)
+[[ $calls == "omarchy-local-ai share nosuchrecipe" ]] || fail "sharing a recipe that isn't set up never asks for an SSH server" "$calls"
+pass "sharing a recipe that isn't set up never asks for an SSH server"
+calls=$(run_wrapper 1 share downloading-model </dev/null)
+[[ $calls == "omarchy-local-ai share downloading-model" ]] || fail "sharing a model still installing never asks for an SSH server" "$calls"
+pass "sharing a model still installing never asks for an SSH server"
+calls=$(run_wrapper 1 share removing-model </dev/null)
+[[ $calls == "omarchy-local-ai share removing-model" ]] || fail "sharing a model being removed never asks for an SSH server" "$calls"
+pass "sharing a model being removed never asks for an SSH server"
+calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold --help </dev/null)
+[[ $calls == "omarchy-local-ai share nemotron-3.5-bolt-tensorfold --help" ]] || fail "sharing with extra flags never asks for an SSH server" "$calls"
+pass "sharing with extra flags never asks for an SSH server"
 calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold --off </dev/null)
 [[ $calls == "omarchy-local-ai share nemotron-3.5-bolt-tensorfold --off" ]] || fail "stopping a share never asks for an SSH server" "$calls"
 pass "stopping a share never asks for an SSH server"
