@@ -121,7 +121,7 @@ Then check each of these:
 
    If it prints nothing, you're ready. If it reports a problem, fix it (see [Troubleshooting](#troubleshooting)) and run the check again.
 
-2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Clearing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit.
+2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Changing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup` and follow the steps for your firmware below to enter Setup Mode. Save your final changes and boot Omarchy.
 
 3. Back in Omarchy, enroll the Secure Boot keys:
 
@@ -143,7 +143,7 @@ Then check each of these:
 
 ### Clearing Secure Boot keys
 
-Choose the option that clears **all** keys. Don't choose **Restore Factory Keys**, **Reset All Keys**, or **Reset BIOS Defaults**. Menu names vary between models, so check your computer's manual if you can't find it.
+Use the steps for your firmware to enter Setup Mode. Choose **Restore Factory Keys** only when those steps call for it. Avoid **Reset All Keys** and **Reset BIOS Defaults**. Menu names vary between models, so check your computer's manual if you can't find the option.
 
 | Brand | Where to find it |
 |---|---|
@@ -154,7 +154,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
 | **HP / OMEN** | _Security > Secure Boot Configuration_ (or _Boot Options_ on OmniBook): **Clear All Secure Boot Keys**, then confirm when you reboot. |
-| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Leave **Enforce Secure Boot** on. |
+| **Framework** | _Security > Secure Boot > PK Options_: delete only the **Platform Key (PK)**. Leave **Enforce Secure Boot** as it is while deleting the PK. Avoid **Erase all Secure Boot Settings**, which can hide the Secure Boot state from Linux on affected firmware. If you already erased the keys, turn **Enforce Secure Boot** off, choose **Restore Secure Boot to Factory Settings**, then save and boot Omarchy once. Return to firmware to delete the PK and leave **Enforce Secure Boot** off until Omarchy enrolls its keys. |
 
 ### Windows and BitLocker
 
@@ -192,7 +192,7 @@ manage-bde -protectors -enable C:
 | TPM 2.0 is missing | Turn on **TPM 2.0** (Intel PTT or AMD fTPM) in your UEFI settings. If there's a PCR bank setting, choose **SHA-256**. |
 | IOMMU is unavailable | Turn on **Intel VT-d** or **AMD-Vi** in your UEFI settings. |
 | `iommu.passthrough=0 missing or overridden` | Run `sudo omarchy boot rebuild` and reboot. |
-| An `immutable` key error during enrollment | Your firmware may have cleared only one key. If you're setting up with new keys, use the option that clears **all** Secure Boot keys. |
+| An `immutable` key error during enrollment | An existing firmware key may be blocking enrollment. If you're setting up with new keys, follow the [instructions for your firmware](#clearing-secure-boot-keys) to enter Setup Mode. |
 | `SecureBoot=0` after rebooting | Turn on **Secure Boot** in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**. |
 | An `extra signature` error | Another tool, such as `sbctl sign`, re-signed Omarchy's boot files. Run `sudo omarchy boot secure status` and use `sudo sbctl remove-file <path>` for each path listed on the `sbctl tracking` line. If the error names the kernel, reinstall it with `sudo pacman -S linux-omarchy`. If it names the loader, run `sudo pacman -S systemd-boot-omarchy-signed`. Then run `sudo omarchy boot rebuild`. Don't use `sbctl sign` on Omarchy's files. |
 | Factory reset or snapshot restore refuses to run | [Turn off Secure Boot](#turn-off-secure-boot) first. |
