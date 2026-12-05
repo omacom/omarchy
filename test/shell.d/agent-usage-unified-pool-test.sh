@@ -12,7 +12,8 @@ agent_sandbox
 python3 - <<'PY'
 from agent_usage_fixtures import *
 
-PERIOD_END = iso_in(9 * 86400)
+PERIOD_END_SECONDS = int(time.time()) + 9 * 86400
+PERIOD_END = datetime.fromtimestamp(PERIOD_END_SECONDS + 0.4, timezone.utc).isoformat()
 CYCLE_END = ms_in(20 * 86400)
 
 # xAI's credits answer: the shared pool, 43% gone, resetting ahead — the
@@ -52,7 +53,7 @@ def period(request):
   }
 
 def plan(request):
-  return {"planInfo": {"planName": "Premium", "includedUsagePeriod": "WEEKLY", "includedUsageResetsAt": ms_in(9 * 86400)}}
+  return {"planInfo": {"planName": "Premium", "includedUsagePeriod": "WEEKLY", "includedUsageResetsAt": PERIOD_END_SECONDS}}
 
 def aggregations(request):
   return {"aggregations": []}
@@ -99,6 +100,7 @@ expect("Cursor marks only the included weekly meters",
        shared(cursor_row), ["Included total", "Auto models", "Named models"], cursor_row)
 expect("Cursor on-demand still stands apart",
        cursor_row["limits"][-1]["label"], "On-demand $5.00 / $20.00", cursor_row)
+write_json(Path(os.environ["SANDBOX"]) / "shared-pool.json", [cursor_row, bot_row, grok_row])
 
 marking["fail"] = True
 bot_stale = record("grokbot", "--force")
@@ -122,3 +124,14 @@ expect("an expired Grok login with no cached reading publishes no replacement",
 marking["on"] = True
 expect("dashboard keeps the reading when Grok is paused", shared(record("grokbot", "--force")), ["Weekly"])
 PY
+
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+const project = new Function(source.match(/function preferGrokPool\([^]*?\n  \}/)[0] + '\nreturn preferGrokPool')()
+const records = JSON.parse(fs.readFileSync(process.env.SANDBOX + '/shared-pool.json', 'utf8'))
+const rows = project(records.map(record => ({ ...record, providerId: record.id })))
+assertDeepEqual(rows.map(row => [row.providerId, row.limits.map(limit => limit.label)]),
+  [['cursor', ['On-demand $5.00 / $20.00']], ['grok', ['Weekly']]],
+  'whole and fractional reset seconds for the same pool render once')
+JS

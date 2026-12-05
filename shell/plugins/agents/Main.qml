@@ -274,7 +274,8 @@ Item {
   // hidden Grok row cannot take a dashboard account's allowance with it.
   function preferGrokPool(lines) {
     var email = function(line) { return String(line.accountName || "").trim().toLowerCase() }
-    var reset = function(limit) { return Date.parse(limit.resetsAt || "") }
+    // Cursor can report whole seconds while Grok includes fractional seconds.
+    var reset = function(limit) { return Math.floor(Date.parse(limit.resetsAt || "") / 1000) }
     var grok = lines.filter(function(line) {
       return line.providerId === "grok" && line.ready === true && email(line) !== ""
     })
