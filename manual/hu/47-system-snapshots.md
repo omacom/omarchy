@@ -1,27 +1,37 @@
-# Rendszer-pillanatképek
+# Rendszerpillanatképek
 
-Minden Omarchy-frissítéskor automatikusan létrehozunk pillanatképeket, de ha sajátot szeretnél készíteni, használhatod az `omarchy-snapshot create` parancsot.
+Minden Omarchy-frissítéskor automatikusan pillanatképeket készítünk, de ha sajátot szeretne készíteni, használhatja az `omarchy-snapshot create` parancsot.
 
-Pillanatkép indításához és visszaállításához a Limine boot loaderből kell kiválasztanod. (Ha jelenleg közvetlenül az Omarchy visszafejtési képernyőjére bootolsz, először a BIOS-on keresztül kell kiválasztanod a Limine-t bootolási lehetőségként).
+Az, hogy hogyan indít el és állít vissza egy pillanatképet, attól függ, milyen rendszerindítóval indul a gépe. Az új UEFI-telepítések systemd-bootot használnak; a régebbi telepítések, a BIOS-os gépek és az Intel Mac-ek Limine-t használnak. Az `omarchy-boot-backend` megmondja, melyik van Önnél. Egy régebbi telepítés akkor vált systemd-bootra, amikor lefuttatja a _Setup > Security > Secure Boot_ lehetőséget (lásd: [Biztonságos rendszerindítás](48-security.md#secure-boot)). Ez a váltás nem vonható vissza, és törli az előtte készült pillanatképeket, ezért előbb győződjön meg róla, hogy egyikre sincs szüksége.
 
-Ezen a képernyőn a dátum és a verzió alapján válaszd ki azt a pillanatképet, amelyikbe bootolni szeretnél. Az Omarchy pillanatkép készítésekor aktuális verziója a bal alsó sarokban látható.
+## systemd-boottal
+
+Válassza a _System > Snapshots_ lehetőséget az Omarchy menüben, és válassza ki azt a pillanatképet, amelyikbe be szeretne indulni. A gép egyszer abba indul újra. Vagy tartsa lenyomva a Space billentyűt a gép indulása közben, hogy megjelenjen a rendszerindító menü, ahol minden pillanatkép a legújabb elöl szerepel, az Omarchy-verziójával és a dátumával.
+
+A pillanatkép egy ideiglenes réteggel a tetején indul, így normálisan használhatja, de minden változtatása elvész a következő újraindításkor. Ha meg szeretné tartani, tegye a rendszerévé: kattintson a bejelentkezéskor megjelenő értesítésre, válassza a _System > Snapshots > Restore This Snapshot_ lehetőséget, vagy futtassa az `omarchy-snapshot restore` parancsot. A visszaállítás a gép újraindulása közben történik. A korábbi állapotú rendszer _Before restore_ néven a rendszerindító menüben marad, és az `omarchy-snapshot restore backup` parancs állítja azt vissza.
+
+Terminálból:
+
+- az `omarchy-snapshot list` felsorolja az elindítható pillanatképeket;
+- az `omarchy-snapshot boot 12` egyszer a 12-es pillanatképbe indul újra;
+- az `omarchy-snapshot restore 12` a 12-es pillanatképet teszi a rendszerré a következő újraindításkor, az `omarchy-snapshot restore --cancel` pedig visszavonja ezt az újraindítás előtt.
+
+## Limine-nel
+
+Pillanatkép indításához és visszaállításához a Limine rendszerindítóból kell kiválasztania azt. A rendszerindító menü alapértelmezetten rejtve marad, ezért nyomjon meg bármilyen billentyűt, amint a Limine elindul, hogy előhozza.
+
+Ezen a képernyőn a dátum és a verzió alapján válassza ki azt a pillanatképet, amelyikbe be szeretne indulni. A pillanatkép készítésének idején érvényes Omarchy-verzió a bal alsó sarokban látható.
 
  ![snapshots-bootloader](images/snapshots-bootloader.webp)
 
-Amikor beérsz, megjelenik egy értesítés, amely tájékoztat arról, hogy bootolható pillanatképben vagy, és ha rákattintasz, elindul a visszaállítási folyamat. Alternatívaként használhatod az `omarchy-snapshot restore` parancsot is.
+Amikor beérkezik, egy értesítés ugrik fel, amely jelzi, hogy indítható pillanatképben van, és ha rákattint, elindítja a visszaállítási folyamatot. Alternatívaként használhatja az `omarchy-snapshot restore` parancsot.
 
  ![snapshots-restore](images/snapshots-restore.webp)
 
-Ez visszaállítja a root fájlrendszeredet, de a `/home` könyvtáradat nem. Tehát egy elromlott rendszerfrissítés visszavonására alkalmas, elveszett személyes fájlok visszaállítására viszont nem.
+## Mire terjed ki a visszaállítás
 
-Ez azt is jelenti, hogy a `~/.config` könyvtárad változatlan marad. Tehát ha egy olyan könyvtár vagy alkalmazás korábbi verziójára állsz vissza, amely új formátumban tárolja a konfigurációs fájlokat, azt kézzel kell majd rendbe tenned.
+A visszaállítás a gyökér fájlrendszert hozza vissza, de a `/home` könyvtárat nem. Így egy elromlott rendszerfrissítés visszavonására alkalmas, de elveszett személyes fájlok helyreállítására nem.
 
-Ugyanez vonatkozik az Omarchy saját nyilvántartására is arról, hogy mely migrációk futottak már le: ez a home könyvtáradban található, így túléli a visszaállítást. Azok a migrációk, amelyek a pillanatkép készítése után futottak le, továbbra is késznek jelöltek maradnak, hiába lettek visszavonva a root fájlrendszeren végrehajtott változtatásaik, és a következő `omarchy update` nem fogja őket újra lefuttatni. Tehát ha egy visszaállítás után újra frissítesz, és valami, amit egy korábbi frissítés beállított, továbbra is hiányzik, valószínűleg ez az oka.
+Ez azt is jelenti, hogy a `~/.config` könyvtár változatlan marad. Ha tehát egy olyan könyvtár vagy alkalmazás korábbi verziójára áll vissza, amely új formátumban tárolja a konfigurációs fájlokat, azt manuálisan kell rendeznie.
 
-_Megjegyzés: Ez a funkció csak azokon a telepítéseken érhető el, amelyek a Limine boot loadert használják, amely az Omarchy 2.0 óta az alapértelmezett. Nem érhető el, ha GRUB-ot vagy systemd-bootot használsz._
-
-### A boot menü kihagyása
-
-Ha soha nem nyúlsz a boot menühöz, és csak azt szeretnéd, hogy a gép egyenesen a visszafejtési képernyőre menjen, futtasd a _Setup > Direct Boot_ lehetőséget az Omarchy menüben. Ez hozzáad egy EFI bejegyzést, amely közvetlenül az Omarchyra mutat, így a firmware anélkül bootolja, hogy megállna a Limine-nél.
-
-A kompromisszum az, amit felül említettünk: ha a közvetlen bootolás be van kapcsolva, egy pillanatkép eléréséhez először a BIOS boot menüjéből kell kiválasztanod a Limine-t. Futtasd újra a _Setup > Direct Boot_ lehetőséget a bejegyzés eltávolításához és a Limine-n keresztüli bootoláshoz való visszatéréshez. Egyes firmware-ek nem viselik jól az egyéni EFI bejegyzéseket, ezért a beállítás nem hajlandó futni American Megatrends és Apple firmware-en.
+Ugyanez vonatkozik az Omarchy saját feljegyzésére arról, hogy mely migrációk futottak már le: ez a saját könyvtárban található, így túléli a visszaállítást. Azok a migrációk, amelyek a pillanatkép elkészítése után futottak, továbbra is elvégzettként maradnak megjelölve, még akkor is, ha a gyökér fájlrendszeren végrehajtott változtatásaikat visszavonták, és a következő `omarchy update` nem futtatja őket újra. Ha tehát egy visszaállítás után újra frissít, és valami, amit egy korábbi frissítés állított be, továbbra is hiányzik, valószínűleg ez az oka.

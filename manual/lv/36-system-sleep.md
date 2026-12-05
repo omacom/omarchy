@@ -1,21 +1,23 @@
 # Sistēmas miegs
 
-Omarchy pēc noklusējuma iespējo apturēšanu un hibernāciju, bet, ja jūsu datorā rodas problēmas ar kādu no tām, varat tās izslēgt.
+Omarchy pēc noklusējuma iespējo apturēšanu un hibernāciju, tiklīdz tā ir iestatīta, bet, ja ar kādu no tām tavā datorā rodas problēmas, vari tās izslēgt.
 
-NVIDIA GB10 datoros, piemēram, DGX Spark un ASUS Ascent GX10, apturēšana un hibernācija ir izslēgtas, tāpat kā NVIDIA DGX OS, jo vēl nav pierādīts, ka miegs uz šīs aparatūras darbojas. Tas pats attiecas uz ASUS Zenbook A16 (UX3607OA), kur apturēšana vēl pilnībā neiemidzina mikroshēmu un dators pa nakti var uzkārties. Apturēšanas pārslēgšana un hibernācijas iestatīšana tur neattiecas. Lai miegu atkal ieslēgtu, izdzēsiet `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` ar `sudo rm`; pēc tam Suspend atgriezīsies izvēlnē, un hibernāciju varēs iestatīt tāpat kā citos datoros. Palaižot `sudo omarchy apply hardware --install-user "$USER"`, fails tiks atjaunots.
+NVIDIA GB10 datoros, piemēram, DGX Spark un ASUS Ascent GX10, apturēšana un hibernācija ir izslēgtas, tāpat kā NVIDIA DGX OS, jo vēl nav pierādīts, ka miegs uz šīs aparatūras darbojas. Apturēšanas pārslēgs un hibernācijas iestatīšana tur neattiecas. Lai miegu ieslēgtu atpakaļ, noņem `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` ar `sudo rm`; tad apturēšana atgriezīsies izvēlnē, un hibernāciju varēs iestatīt tāpat kā citos datoros. Palaižot `sudo omarchy apply hardware --install-user "$USER"`, fails tiks ielikts atpakaļ.
 
-### Jaudas profili
+### Enerģijas profili
 
-Klēpjdatorā Omarchy atceras jūsu jaudas profilu atsevišķi stāvoklim, kad dators ir pieslēgts pie strāvas, un stāvoklim, kad tas darbojas ar akumulatoru, un pārslēdzas starp abiem, kad pieslēdzat vai atvienojat strāvu. Pēc noklusējuma tas nozīmē veiktspēju pie maiņstrāvas un līdzsvarotu režīmu ar akumulatoru.
+Klēpjdatorā Omarchy atceras tavu enerģijas profilu atsevišķi pieslēgtam strāvai un darbam no akumulatora, un pārslēdzas starp abiem, kad pievieno un atvieno strāvu. Uzreiz pēc uzstādīšanas tas nozīmē veiktspēju uz maiņstrāvas un sabalansētu režīmu uz akumulatora.
 
-Ar `omarchy powerprofiles list` varat redzēt, ko piedāvā jūsu dators, un ar `omarchy powerprofiles set autodetect power-saver` iestatīt vajadzīgo profilu stāvoklim, kurā pašlaik atrodaties. Lai iestatītu otru stāvokli, neko neatvienojot, nosauciet to tieši: `omarchy powerprofiles set battery power-saver`. Lai ko jūs izvēlētos, to pašu saņemsiet nākamreiz, kad būsiet šajā stāvoklī.
+Ātrākais veids, kā to mainīt, ir enerģijas panelis augšējā joslā (`Super + Ctrl + P`), kurā uzskaitīti profili, ko piedāvā tavs dators. Atbalstītos klēpjdatoros tas arī iestata uzlādes limitu, ar uzlādi līdz 100%, kad dodies ceļā.
 
-### Apturēšanas pārslēgšana
+Vari redzēt, ko tavs dators piedāvā, ar `omarchy powerprofiles list`, un iestatīt vēlamo profilu stāvoklim, kurā pašlaik esi, ar `omarchy powerprofiles set autodetect power-saver`. Lai iestatītu otru stāvokli, neko neatvienojot, nosauc to tieši: `omarchy powerprofiles set battery power-saver`. Lai ko tu izvēlētos, to pašu saņemsi atpakaļ nākamreiz, kad būsi šajā stāvoklī.
 
-Apturēšanu pārslēdzat, terminālī palaižot `omarchy toggle suspend`. Tas tikai parāda/paslēpj opciju sadaļā _Sistēma_ (vai ar `Super + Esc`), un pēc tam varat pārbaudīt, vai tā jūsu sistēmā darbojas konsekventi. Ja nedarbojas, ar to pašu komandu varat to atkal paslēpt.
+### Pārslēgt apturēšanu
 
-### Hibernācijas pārslēgšana
+Apturēšanu pārslēdz, terminālī palaižot `omarchy toggle suspend`. Tas tikai parāda/paslēpj opciju sadaļā _System_ (vai ar `Super + Esc`), un tad vari redzēt, vai tā tavā sistēmā darbojas konsekventi. Ja ne, ar to pašu komandu vari to atkal paslēpt.
 
-Hibernāciju iestatāt, terminālī palaižot `omarchy hibernation setup`. Hibernācija izveido /swap apakšsējumu jūsu sāknēšanas diskā fiziskās RAM atmiņas apjomā, tāpēc pārliecinieties, ka jums ir pietiekami daudz brīvas vietas. Datorā ar 32GB atmiņu šim sējumam vienmēr būs nepieciešami 32GB+ brīvas vietas. Hibernācijai nepieciešams arī noklusējuma Limine sāknēšanas ielādētājs.
+### Pārslēgt hibernāciju
 
-Kad tā ir iestatīta, hibernācijas opciju redzēsiet sadaļā _Sistēma_ (vai ar `Super + Esc`), un pēc tam varat pārbaudīt, vai tā jūsu sistēmā darbojas konsekventi. Ja nedarbojas, varat to atkal noņemt, palaižot `omarchy hibernation remove`.
+Hibernāciju iestata, terminālī palaižot `omarchy hibernation setup` (tas nav pieejams Apple Silicon Mac datoros). Hibernācija izveido /swap apakšsējumu tavā sāknēšanas diskā tavas fiziskās RAM apjoma lielumā, tāpēc pārliecinies, ka tev ir pietiekami daudz brīvas vietas. 32GB datorā šim sējumam vienmēr vajadzēs 32GB+ brīvas vietas. Hibernācija darbojas gan ar systemd-boot, gan Limine, bet ne tad, kad ir ieslēgts [Secure Boot](48-security.md#secure-boot).
+
+Kad tā ir iestatīta, sadaļā _System_ (vai ar `Super + Esc`) redzēsi hibernācijas opciju, un tad vari redzēt, vai tā tavā sistēmā darbojas konsekventi. Ja ne, vari to atkal noņemt, palaižot `omarchy hibernation remove`.

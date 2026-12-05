@@ -1,61 +1,61 @@
-# Ferramentas de shell
+# Ferramentas da Shell
 
-Além das ferramentas Linux habituais, o Omarchy também traz uma série de ferramentas de shell melhoradas. Eis as principais.
+Além das ferramentas padrão do Linux, o Omarchy também inclui uma série de ferramentas da shell melhoradas. Eis as principais.
 
 ## fzf
 
-O [fzf](https://junegunn.github.io/fzf/) dá-te pesquisa difusa de ficheiros através do alias `ff`. Vai a qualquer diretório, escreve `ff` e poderás encontrar, por pesquisa difusa, qualquer ficheiro nessa árvore, enquanto vês uma pré-visualização dos ficheiros que vais filtrando no lado direito.
+O [fzf](https://junegunn.github.io/fzf/) oferece-lhe pesquisa difusa de ficheiros através do alias `ff`. Vá a qualquer diretório, escreva `ff` e poderá encontrar qualquer ficheiro nessa árvore através de pesquisa difusa, enquanto vê uma pré-visualização dos ficheiros que está a filtrar no lado direito.
 
-Podes usar `Ctrl + R` para usar o fzf para pesquisar, de forma difusa, no teu histórico de comandos.
+Pode usar `Ctrl + R` para usar o fzf para pesquisar de forma difusa no seu histórico de comandos.
 
-Esta ferramenta também é usada pelo Neovim quando escreves `Space Space`.
+O Neovim tem o mesmo tipo de localizador difuso de ficheiros incorporado em `Space Space`.
 
-O manual completo pode ser consultado com `man fzf`.
+Pode consultar o manual completo através de `man fzf`.
 
 ## Zoxide
 
-O [Zoxide](https://github.com/ajeetdsouza/zoxide) é um substituto do cd. Lembra-se dos diretórios onde já estiveste, para poderes saltar para eles mais facilmente da próxima vez. Imagina que fazes `cd ~/.config/omarchy` uma vez. Da próxima vez, podes simplesmente fazer `cd omarchy` (ou até apenas `cd oma`), e o Zoxide leva-te diretamente para lá.
+O [Zoxide](https://github.com/ajeetdsouza/zoxide) é um substituto do cd. Memoriza os diretórios onde já esteve, para poder saltar mais facilmente para eles da próxima vez. Imagine que faz `cd ~/.config/omarchy` uma vez. Da próxima vez, pode simplesmente fazer `cd omarchy` (ou mesmo apenas `cd oma`) e o Zoxide leva-o diretamente até lá.
 
-O manual completo pode ser consultado com `man zoxide`.
+Pode consultar o manual completo através de `man zoxide`.
 
 ## ripgrep
 
-O [ripgrep](https://github.com/BurntSushi/ripgrep) pesquisa o conteúdo dos ficheiros com `rg <pattern> <path>`, como `rg Controller app/` para encontrar todas as menções a `Controller` no diretório app.
+O [ripgrep](https://github.com/BurntSushi/ripgrep) pesquisa o conteúdo dos ficheiros através de `rg <pattern> <path>`, como `rg Controller app/` para encontrar todas as menções a `Controller` no diretório app.
 
-Esta ferramenta também é usada pelo Neovim quando escreves `Space S G`.
+Esta ferramenta também é usada pelo Neovim quando escreve `Space S G`.
 
-O manual completo pode ser consultado com `man rg`.
+Pode consultar o manual completo através de `man rg`.
 
 ## eza
 
-O [eza](https://eza.rocks/) é um substituto do ls. Dá-te listagens de diretórios com mais informação, cor e ícones. Por predefinição, o eza tem o alias ls. Também podes usar `lt` para obter uma listagem com dois níveis de aninhamento. O `lsa` dá-te uma listagem que inclui os ficheiros ocultos. E o `lta` uma listagem aninhada com ficheiros ocultos.
+O [eza](https://eza.rocks/) é um substituto do ls. Oferece-lhe listagens de diretórios com mais informação, cor e ícones. Por predefinição, o eza tem ls como alias. Também pode usar `lt` para obter uma listagem com dois níveis de profundidade. `lsa` oferece-lhe uma listagem que inclui ficheiros ocultos. E `lta` uma listagem aninhada com ficheiros ocultos.
 
-O manual completo pode ser consultado com `man eza`.
+Pode consultar o manual completo através de `man eza`.
 
 ## fd
 
-O [fd](https://github.com/sharkdp/fd) é um substituto mais fácil de usar do `find`. Usa `fd person.rb` para encontrar um ficheiro chamado `person.rb` na árvore atual. `fd person.rb /` pesquisa em todo o sistema de ficheiros. `fd person.rb / -H` pesquisa em todo o sistema de ficheiros, incluindo os diretórios ocultos.
+O [fd](https://github.com/sharkdp/fd) é um substituto do `find` mais fácil de usar. Use `fd person.rb` para encontrar um ficheiro chamado `person.rb` na árvore atual. `fd person.rb /` pesquisará todo o sistema de ficheiros. `fd person.rb / -H` pesquisa todo o sistema de ficheiros, incluindo diretórios ocultos.
 
-O manual completo pode ser consultado com `man fd`.
+Pode consultar o manual completo através de `man fd`.
 
 ## bat
 
-O [bat](https://github.com/sharkdp/bat) é o `cat` com realce de sintaxe, números de linha e paginação. Executa `bat somefile.rb` e vais perceber por que é difícil voltar atrás. Também está discretamente a trabalhar por ti noutros sítios: é ele que coloca cor nas tuas páginas man e que renderiza as pré-visualizações no `ff`.
+O [bat](https://github.com/sharkdp/bat) é o `cat` com realce de sintaxe, números de linha e paginação. Execute `bat somefile.rb` e perceberá por que razão é difícil voltar atrás. Também está discretamente a trabalhar para si noutros locais: é o que dá cor às suas páginas man e o que apresenta as pré-visualizações em `ff`.
 
-O manual completo pode ser consultado com `man bat`.
+Pode consultar o manual completo através de `man bat`.
 
 ## tldr
 
-O [tldr](https://tldr.sh/) é o antídoto para as páginas man que abrem com três ecrãs de história antes de te mostrarem um único exemplo. `tldr tar` dá-te o punhado de invocações que realmente querias.
+O [tldr](https://tldr.sh/) é o antídoto para páginas man que abrem com três ecrãs de história antes de lhe mostrarem um único exemplo. `tldr tar` dá-lhe o punhado de invocações que realmente queria.
 
 ## yt-dlp
 
-O [yt-dlp](https://github.com/yt-dlp/yt-dlp) transfere vídeo do YouTube e de centenas de outros sites. `yt-dlp <url>` obtém a melhor qualidade disponível para o diretório atual.
+O [yt-dlp](https://github.com/yt-dlp/yt-dlp) descarrega vídeo do YouTube e de centenas de outros sites. `yt-dlp <url>` obtém a melhor qualidade disponível para o diretório atual.
 
-O manual completo pode ser consultado com `man yt-dlp`.
+Pode consultar o manual completo através de `man yt-dlp`.
 
 ## try
 
-O [try](https://github.com/tobi/try) facilita a gestão de experiências de programação com diretórios com carimbo de data. Todas as experiências vivem em `~/Work/tries` e podes aceder-lhes com `try`.
+O [try](https://github.com/tobi/try) facilita a gestão de experiências de programação com diretórios marcados com a data. Todas as experiências vivem em `~/Work/tries` e pode aceder-lhes através de `try`.
 
-O Omarchy não adiciona automaticamente o diretório `bin/` de um projeto ao `PATH`. Executa ferramentas locais do projeto em que confies com um caminho relativo explícito, como `bin/rails` ou `./bin/dev`.
+O Omarchy não adiciona automaticamente o diretório `bin/` de um projeto a `PATH`. Execute ferramentas locais de um projeto em que confia com um caminho relativo explícito, como `bin/rails` ou `./bin/dev`.

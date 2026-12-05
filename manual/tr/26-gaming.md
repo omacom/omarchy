@@ -1,85 +1,109 @@
-# Gaming
+# Oyun
 
-Omarchy sadece _üReTkEnLiK_ için değil, eğlenmek için de var, oyun oynamaktan daha eğlenceli ne olabilir ki? Omarchy, eksiksiz bir oyun seçenekleri paketiyle gelir — yerel ve retro oyunlar için Steam ve RetroArch, Steam dışı mağazalar için Battle.net, Lutris ve Heroic, PC'den yayın için Moonlight, bulut için Xbox Cloud Gaming + NVIDIA GeForce NOW ve bir de eskimeyen Minecraft.
+Omarchy yalnızca _üReTkEnLiK_ için değil, eğlenmek için de var ve oyun oynamaktan daha eğlenceli ne olabilir? Omarchy, eksiksiz bir oyun seçenekleri paketiyle gelir — yerel ve retro oyunlar için Steam ve RetroArch, Steam dışı mağazalar için Epic Games Launcher, Battle.net, Lutris ve Heroic, PC akışı için Moonlight, bulut için Xbox Cloud Gaming + NVIDIA GeForce NOW ve bir de eskimeyen Minecraft.
 
-Valve'ın [proton uyumluluk katmanı](https://en.wikipedia.org/wiki/Proton_(software)) üzerindeki inanılmaz çalışması sayesinde, artık Linux'ta oynanabilen on binlerce modern oyun var. Ha, bir de [Steam Deck](https://store.steampowered.com/steamdeck/)'in aslında Arch çalıştırdığını biliyor muydun!
+Valve'ın [proton uyumluluk katmanı](https://en.wikipedia.org/wiki/Proton_(software)) üzerindeki inanılmaz çalışması sayesinde, artık Linux'ta oynanabilir on binlerce modern oyun var. Ha, bir de [Steam Deck](https://store.steampowered.com/steamdeck/)'in aslında Arch çalıştırdığını biliyor muydunuz!
 
-Tüm oyun kurulumları Omarchy menüsünde (`Super + Space`) _Install > Gaming_ altında yer alır. Bir gün birini geri almak istersen, _Remove > Gaming_ kullan.
+Tüm oyun kurulum araçları, Omarchy menüsünde (`Super + Space`) _Kur > Oyun_ altında yer alır. Birini geri almak isterseniz _Kaldır > Oyun_ yolunu kullanın. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris ve Heroic yalnızca x86 makinelerde sunulur.
+
+Bir oyun odaktayken fare imleci aradan çekilir: birkaç saniye hareketsiz kaldıktan sonra gizlenir ve fareyi hareket ettirdiğinizde geri gelir. Kontrol cihazıyla oynarken çok kullanışlıdır.
 
 ## Steam
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Steam_ seçerek [Steam](https://store.steampowered.com/)'i kur.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Steam_ öğesini seçerek [Steam](https://store.steampowered.com/)'i kurun.
 
-Kurduktan sonra, Steam'i `Super + Space` ile başlatabileceksin.
+Kurduktan sonra Steam'i `Super + Space` ile başlatabileceksiniz.
 
-Steam'in başlamasının 10-20 saniye sürebileceğini ve yüklenirken hiçbir görsel geri bildirim vermeyeceğini unutma.
+Steam'in başlamasının 10-20 saniye sürebileceğini ve yüklenirken hiçbir görsel geri bildirim vermeyeceğini unutmayın.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Epic Games_ öğesini seçerek [Epic Games Launcher](https://launcher.epicgames.com/)'ı kurun.
+
+### Fortnite
+
+Fortnite, Secure Boot kurulmuş Intel ve AMD PC'lerde Epic'in Linux betasında Omarchy üzerinde çalışır:
+
+1. [Secure Boot](48-security.md#secure-boot) kurulumunu yapın.
+2. Epic Games Launcher'ı kurun, oturum açın ve Fortnite'ı kurun.
+3. Fortnite'ı başlatın ve Easy Anti-Cheat istemlerini izleyin.
+
+Turnuvalar Linux betasında henüz mevcut değil. [Epic'in Linux betası SSS](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta)'sine bakın.
+
 ## RetroArch
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > RetroArch_ seçerek [RetroArch](https://www.retroarch.com/)'ı kur. Tüm libretro çekirdekleriyle birlikte gelir, yani tüm klasik sistemler kapsanır.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > RetroArch_ öğesini seçerek [RetroArch](https://www.retroarch.com/)'ı kurun. Eksiksiz libretro çekirdek setiyle birlikte gelir, böylece tüm klasik sistemler kapsanır.
 
-RetroArch, o mükemmel retro görünüm için güzel CRT Royale shader'ı ile tamamen önceden yapılandırılmış olarak gelir.
+RetroArch, o kusursuz retro görünüm için güzel CRT Royale gölgelendiricisiyle tamamen önceden yapılandırılmış olarak gelir. Menüsü, neon bir ızgara üzerinde piksel sanatı tarzında bir gün batımıdır; mevcut temanızın renkleriyle çizilir ve ROM'larınızı taradıktan sonra her oyunun yanında kapak görseli yer alır. Temayı değiştirin, RetroArch'ı bir sonraki başlatışınızda menü de onu izler.
 
 Başlamak için:
 
-1. BIOS dosyalarını `~/Games/bios` içine ve ROM'larını `~/Games/roms` içine bırak.
-2. `Super + Space` ile RetroArch'ı başlat ve `retro` yaz.
-3. `~/Games/roms` dizinini tara ve oynamaya hazırsın.
+1. BIOS dosyalarınızı `~/Games/bios` içine, ROM'larınızı da `~/Games/roms` içine bırakın.
+2. `Super + Space` ile RetroArch'ı başlatın ve `retro` yazın.
+3. `~/Games/roms` dizinini tarayın ve oynamaya hazırsınız.
 
-Ayrıca _Install > Gaming > RetroArch Game Launcher_ ile favori bir oyuna uygulama başlatıcıda kendi girişini verebilirsin; bu, bir çekirdek ve bir ROM seçmene ve `Super + Space`'ten doğrudan oyuna atlamana olanak tanır.
+_Kur > Oyun > RetroArch Game Launcher_ ile favori bir oyuna uygulama başlatıcısında kendi girişini de verebilirsiniz; bu, bir çekirdek ve bir ROM seçmenize ve `Super + Space` üzerinden doğrudan oyuna atlamanıza olanak tanır.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Xbox Cloud Gaming_ seçerek Xbox Cloud Gaming web uygulamasını kur. Bu hizmet için "sadece" bir web uygulaması, ama hızlı başlıyor ve 1080p'de harika çalışıyor.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Xbox Cloud Gaming_ öğesini seçerek Xbox Cloud Gaming web uygulamasını kurun. Bu, hizmet için "sadece" bir web uygulamasıdır ama hızlı başlar ve 1080p'de harika çalışır.
 
-Zaten Xbox Game Pass'in varsa, bu Fortnite ve Linux'ta yerel olarak çalıştıramadığın diğer oyunları oynamanın sağlam bir yolu.
+Hizmetin kullanılabildiği yerlerde Fortnite, bir Microsoft hesabıyla ücretsiz olarak yayınlanır ve bulut oyununu içeren Game Pass planları kataloğun geri kalanının kapısını açar.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > NVIDIA GeForce NOW_ seçerek bulut oyun hizmeti [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/)'ı kur. Linux'ta yerel olarak bulunmayan oyunları oynamanın bir başka harika yolu.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > NVIDIA GeForce NOW_ öğesini seçerek bulut oyunu hizmeti [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/)'ı kurun. Linux'ta yerel olarak bulunmayan oyunları oynamanın bir başka harika yolu.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Minecraft_ seçerek Minecraft'ı kur.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Minecraft_ öğesini seçerek Minecraft'ı kurun.
 
-Steam gibi, giriş yaptıktan veya başlattıktan sonra bir sonraki ekranın görünmesinin biraz zaman alabileceğini ve beklerken hiçbir geri bildirim almayacağını unutma.
+Steam gibi, oturum açtıktan veya başlattıktan sonra bir sonraki ekranın görünmesinin biraz zaman alabileceğini ve beklerken hiçbir geri bildirim almayacağınızı unutmayın.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
-## Xbox Controllers
+## Xbox Kontrol Cihazları
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Xbox Controllers_ seçerek Bluetooth Xbox kontrolcüleri için desteği kur. Kontrolcüleri Bluetooth (`Super + Ctrl + B`) üzerinden eşleştir, tüm oyunlarında çalışacaklar. Kontrolcünü bir USB-C kablosuyla kablolu bağlıyorsan buna ihtiyacın yok.
+Xbox kontrol cihazları sorunsuz çalışır. Birini USB kablosuyla takın veya Bluetooth üzerinden eşleştirin (`Super + Ctrl + B`).
 
-## Moonlight (Game streaming from a PC)
+Kablosuz bir kontrol cihazı eşleştirmeden sonra yanıp sönmeye devam ederse, varsa Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Xbox Kontrol Cihazları_ öğesini çalıştırın, ardından kontrol cihazını unutun ve yeniden eşleştirin. Diğer Bluetooth cihazlarının da yeniden eşleştirilmesi gerekebilir.
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Moonlight_ seçerek [Moonlight client](https://github.com/moonlight-stream/moonlight-qt)'ı kur ve [Sunshine](https://app.lizardbyte.dev/Sunshine/) çalıştıran bir Windows PC'den oyun yayını yapabilirsin.
+Başka bir çekirdek kurduysanız veya Omarchy çekirdeğini güncellemelerden geri tuttuysanız, _Kur > Oyun > Xbox Kontrol Cihazları_, Secure Boot kapalıyken kullanım için Bluetooth desteği ekler. İmzalı sürücüye geçmek için yalnızca Omarchy çekirdeğine geri dönün, güncellenmesine izin verin, ardından `omarchy install gaming xbox-controllers` komutunu çalıştırın.
 
-Hem Omarchy makinen hem de uzak oyun PC'si kablolu bağlıysa, deneyim yerel olarak oynamaktan ayırt edilemez. Çözünürlüğü yerel çözünürlüğe çıkar, yenilemeyi 120Hz olarak ayarla ve bitrate'i en yükseğe getir — Fortnite gibi rekabetçi shooter'ları Linux'ta oynamanın en iyi yolu bu.
+## Oyun Araçları
 
-Ayrıca `omarchy install service sunshine` çalıştırarak bir Omarchy makinesini ana makineye dönüştürebilirsin; bu Sunshine'ı kurar ve LAN ve Tailscale için Moonlight yayın bağlantı noktalarını açar.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Oyun Araçları_ öğesini seçerek MangoHud, Gamescope ve GameMode'u tek seferde kurun. Bunları Steam'de veya başka bir başlatıcıda bir oyunun başlatma seçeneklerinden kullanın: `MANGOHUD=1 %command%` FPS ve kare süreleriyle bir katman gösterir, `gamemoderun %command%` oyuna CPU önceliği verir ve `gamescope -f -- %command%` oyunu kendi mikro dizgicisinde çalıştırır. GameMode'un öncelik yükseltmelerini uygulayabilmesi için kurulumdan sonra oturumu kapatıp yeniden açın.
+
+## Moonlight (PC'den oyun akışı)
+
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Moonlight_ öğesini seçerek [Moonlight istemcisi](https://github.com/moonlight-stream/moonlight-qt)'ni kurun; böylece [Sunshine](https://app.lizardbyte.dev/Sunshine/) çalıştıran bir Windows PC'den oyun akışı yapabilirsiniz.
+
+Her iki makine de kablolu bağlıysa akış yerel gibi hissettirir. Yerel çözünürlüğü, 120Hz'i ve maksimum bit hızını ayarlayın; Valorant veya Call of Duty gibi yalnızca Windows'ta bulunan oyunları Omarchy masaüstünüzden oynayabilirsiniz.
+
+Ayrıca `omarchy install service sunshine` komutunu çalıştırarak bir Omarchy makinesini ana makineye dönüştürebilirsiniz; bu, Sunshine'ı kurar ve LAN ve Tailscale için Moonlight akış bağlantı noktalarını açar.
 
 ## Battle.net
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Battle.net_ seçerek [Battle.net](https://eu.shop.battle.net/en-us)'i kur. Bu sana Diablo, Starcraft ve World of Warcraft gibi oyunları GE-Proton altında çalışan bağımsız bir kurulum olarak verir — Steam, Lutris veya Heroic gerekmez.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Battle.net_ öğesini seçerek [Battle.net](https://eu.shop.battle.net/en-us)'i kurun. Bu, Diablo, Starcraft ve World of Warcraft gibi oyunları GE-Proton altında çalışan bağımsız bir kurulum olarak sunar — Steam, Lutris veya Heroic gerekmez.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
-## Lutris (Windows games)
+## Lutris (Windows oyunları)
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Lutris_ seçerek [Lutris](https://lutris.net/)'i kur. Lutris, yukarıda kendi kurucusu olmayan EA ve Ubisoft Connect gibi mağazalardaki Windows oyunlarını oynamanın yolu.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Lutris_ öğesini seçerek [Lutris](https://lutris.net/)'i kurun. Lutris, yukarıda kendi kurulum aracı bulunmayan EA ve Ubisoft Connect gibi mağazalardaki Windows oyunlarını oynamanın yoludur.
 
-Kurulum biraz aksak ilerliyor ve bazen hiçbir şey olmuyormuş gibi görünüyor — sadece sabırlı ol, arka planda çalışıyor.
+Kurulum biraz hantaldır ve zaman zaman hiçbir şey olmuyormuş gibi görünür — sabırlı olun, arka planda çalışıyor.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-Omarchy menüsünden (`Super + Space`) _Install > Gaming > Heroic (Epic Games)_ seçerek [Heroic Launcher](https://heroicgameslauncher.com/)'ı kur. Heroic, anti-cheat'e dayanmayan OddSparks gibi Epic Games oyunlarını — ayrıca GOG ve Amazon Prime Gaming oyunlarını — çalıştırmanı sağlar. Ne yazık ki bu, Fortnite yok ve Rocket League yok demek — Tim Sweeney Linux'a gelene kadar, olabilecek en yakını bu.
+Omarchy menüsünden (`Super + Space`) _Kur > Oyun > Heroic Launcher_ öğesini seçerek [Heroic Launcher](https://heroicgameslauncher.com/)'ı kurun. Heroic, GOG ve Amazon Prime Gaming oyunları için açık kaynaklı bir başlatıcıdır ve Epic Games kütüphanenizi de çalıştırabilir.
 
-Lutris gibi, oyunları kurarken yavaş ve aksak hissettirebilir. Ona zaman ver.
+Lutris gibi, oyunları kurarken yavaş ve hantal hissettirebilir. Ona zaman tanıyın.

@@ -1,54 +1,42 @@
 # Česta pitanja
 
-### Kako prebacivati između rasporeda tipkovnice?
+### Kako se prebacujem između rasporeda tipkovnice?
 
-Uredite datoteku `~/.config/hypr/input.lua` i dodajte ovo za prebacivanje između rasporeda pomoću `Left Alt + Right Alt`:
+Odaberite rasporede koje želite pod _Postavljanje > Keyboard > Keyboard Inputs_ u izborniku Omarchy, zatim pritisnite `Super + I` za kruženje kroz njih, a `Super + Shift + I` za povratak. Traka prikazuje vaš trenutni raspored kad ih imate više od jednog, a možete i kliknuti na nju za prebacivanje. Više pogledajte u [Tipkovnica, miš, trackpad](34-keyboard-mouse-trackpad.md).
 
-```
-hl.config({
-  input = {
-    -- Use multiple keyboard layouts and switch between them with Left Alt + Right Alt
-    kb_layout = "us,fr",
-    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
-  },
-})
-```
+### Kako mogu promijeniti format sata na 12-satni?
 
-Traka će automatski prikazati vaš trenutni raspored tipkovnice nakon što konfigurirate više rasporeda (a možete i kliknuti na nju za prebacivanje).
-
-### Kako promijeniti format sata na 12-satni?
-
-Desnim klikom na sat u traci kružite kroz uobičajene formate, uključujući 12-satne. Format možete postaviti i izravno:
+Kliknite desnom tipkom na sat na traci za kruženje kroz uobičajene formate, uključujući i one 12-satne. Format možete postaviti i izravno:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-To će prikazati Nedjelja 10:55 AM.
+Prikazat će se nedjelja 10:55 AM.
 
-### Kako promijeniti vremensku zonu?
+### Kako mogu promijeniti vremensku zonu?
 
-Pokrenite _Update > Timezone_ u izborniku Omarchy i odaberite s popisa. Ako je vremenska zona točna, ali je sam sat odlutao, _Update > Time_ ponovno pokreće sinkronizaciju vremena umjesto vas.
+Pokrenite _Postavljanje > Regija > Vremenska zona_ u izborniku Omarchy i odaberite s popisa. Ako je vremenska zona točna, ali je sam sat odlutao, _Ažuriranje > Vrijeme_ ponovno pokreće sinkronizaciju vremena umjesto vas.
 
-### Kako promijeniti DNS, dijeliti Wi-Fi ili provjeriti brzinu veze?
+### Kako mogu promijeniti DNS, podijeliti Wi-Fi ili provjeriti brzinu veze?
 
-Sve to nalazi se u [umrežavanju](35-networking.md).
+Sve se to nalazi u [umrežavanju](35-networking.md).
 
-### Kako provjeriti koliko je brz moj disk?
+### Kako mogu provjeriti koliko je brz moj disk?
 
-_Trigger > Speed Test > Disk Speed Test_ mjeri trenutnu brzinu čitanja i pisanja na vašem disku, ili `omarchy disk speedtest` iz terminala.
+_Pokretanje > Test brzine > Test brzine diska_ mjeri brzinu čitanja i pisanja na vašem disku uživo, ili `omarchy disk speedtest` iz terminala.
 
-### Kako dodati pisač?
+### Kako mogu dodati pisač?
 
-Ispis je postavljen i radi odmah po instalaciji, a svaki pisač dodajete sami iz _Print Settings_ u pokretaču aplikacija (`Super + Space`).
+Ispis je postavljen i radi odmah po instalaciji, a svaki pisač dodajete sami iz _Postavke ispisa_ u pokretaču aplikacija (`Super + Alt + Space`).
 
-Odaberite _Add_ i pričekajte trenutak dok pretražuje: pisač priključen putem USB-a i većina mrežnih pisača pronađu se automatski. Ako vaš nije na popisu, odaberite _Network Printer > Internet Printing Protocol (ipp)_ i unesite njegovu adresu — zaslon samog pisača ili njegova web-stranica reći će vam koja je to adresa, obično nešto poput `192.168.1.50` s redom `ipp/print`. _Forward_ zatim nudi upravljački program, pri čemu moderni pisač najbolje radi na profilu _IPP Everywhere_ bez upravljačkog programa, a stariji želi vlastiti upravljački program modela.
+Odaberite _Dodaj_ i pričekajte trenutak da potraži: pisač priključen putem USB-a i većina mrežnih pisača pronađu se umjesto vas. Ako vaš nije na popisu, odaberite _Mrežni pisač > Internet Printing Protocol (ipp)_ i unesite njegovu adresu — zaslon samog pisača ili njegova web-stranica reći će vam koja je to adresa, obično nešto poput `192.168.1.50` s redom `ipp/print`. _Dalje_ zatim nudi upravljački program, pri čemu moderni pisač najbolje radi na profilu _IPP Everywhere_ bez upravljačkog programa, a stariji želi vlastiti upravljački program modela.
 
-Desnim klikom na pisač odaberite _Set as Default_ kako biste odredili koji će vaše aplikacije prvo koristiti, te _Properties_ za postavljanje veličine papira, obostranog ispisa i kvalitete.
+Kliknite pisač desnom tipkom i odaberite _Postavi kao zadano_ kako biste odabrali onaj kojem vaše aplikacije prvo pristupaju, a _Svojstva_ za postavljanje veličine papira, obostranog ispisa i kvalitete.
 
-Automatsko otkrivanje, pri kojem se pisači na mreži pojavljuju bez dodavanja, privremeno je isključeno dok se prerađuje, zbog čega je prvi korak gore vaš, a ne automatski. Ispis u PDF datoteku radi i bez ikakvog pisača.
+Automatsko otkrivanje, pri kojem se pisači na mreži pojavljuju bez dodavanja, privremeno je isključeno dok se prerađuje, zbog čega je prvi korak gore na vama, a ne automatski. Ispis u PDF datoteku radi uopće bez ikakvog pisača.
 
-### Kako promijeniti gdje se spremaju snimke zaslona ili snimanja zaslona?
+### Kako mogu promijeniti gdje se spremaju snimke zaslona ili snimanja zaslona?
 
 Spremljene snimke zaslona prema zadanim postavkama idu u `~/Pictures/Screenshots`. Za korištenje drugog direktorija dodajte ovo u datoteku pod `~/.config/uwsm/env.d/` (poput `~/.config/uwsm/env.d/capture`):
 
@@ -56,26 +44,26 @@ Spremljene snimke zaslona prema zadanim postavkama idu u `~/Pictures/Screenshots
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Isto možete učiniti za snimanja zaslona koristeći `OMARCHY_SCREENRECORD_DIR`.
+Isto možete učiniti i za snimanja zaslona korištenjem `OMARCHY_SCREENRECORD_DIR`.
 
-Omasnap automatski stvara svoj direktorij za snimke zaslona. Direktorij za snimanja zaslona stvorite sami, zatim ponovno pokrenite Omarchy kako bi bilo koja od promjena okruženja stupila na snagu.
+Omasnap automatski stvara svoj direktorij za snimke zaslona. Direktorij za snimanje zaslona stvorite sami, zatim ponovno pokrenite Omarchy kako bi bilo koja promjena okruženja stupila na snagu.
 
-### Kako natjerati zvučnike + web-kameru da rade na mom Apple Studio Displayu?
+### Kako mogu natjerati zvučnike + web-kameru da rade na mom Apple Studio Display?
 
-Pomislili biste da bi sve trebalo raditi samo priključivanjem USB C, ali nažalost to nije slučaj. Rješenje za koje sam utvrdio da pouzdano radi je korištenje [WJESOG DisplayPort + USB-A => USB-C kabela](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Tada zvučnici i web-kamera rade kao podmazano.
+Pomislili biste da bi sve trebalo raditi samo priključivanjem USB C, ali nažalost to nije slučaj. Rješenje za koje sam utvrdio da pouzdano radi jest korištenje [WJESOG DisplayPort + USB-A => USB-C kabela](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Tada zvučnici i web-kamera rade bez greške.
 
-Imajte na umu da u Omarchyju imate ugrađenu kontrolu svjetline za Apple zaslone (i Studio i XDR) pomoću uobičajenih tipki za svjetlinu na tipkovnici.
+Ne zaboravite da u Omarchy imate ugrađenu kontrolu svjetline za Apple zaslone (i Studio i XDR) pomoću uobičajenih tipki za svjetlinu na tipkovnici.
 
-### Kako se riješiti svog dodatnog softvera?
+### Kako se mogu riješiti svog tog dodatnog softvera?
 
-Ako ne želite programe poput Obsidiana ili LibreOfficea ili bilo koji drugi predinstalirani materijal, možete ga vrlo jednostavno ukloniti.
+Ako ne želite programe poput Obsidian ili LibreOffice ili bilo što drugo predinstalirano, možete ih vrlo jednostavno ukloniti.
 
-Pokrenite _Remove > Package_ kako biste vidjeli svaki instalirani paket. Zatim tipkom tab možete odabrati bilo koji paket koji želite ukloniti, a tipkom return započeti uklanjanje svega što ste odabrali.
+Pokrenite _Uklanjanje > Paket_ kako biste vidjeli svaki instalirani paket. Zatim tipkom tab možete odabrati svaki paket koji želite ukloniti, a tipkom return započeti uklanjanje svega što ste odabrali.
 
-A iz izbornika Omarchy možete koristiti _Remove > Web App_ za uklanjanje bilo koje predinstalirane web-aplikacije koju ne želite.
+A iz izbornika Omarchy možete koristiti _Uklanjanje > Web aplikacija_ za uklanjanje svih predinstaliranih web aplikacija koje ne želite.
 
-Ili pokrenite _Remove > Preinstalls_ kako biste odjednom počistili sve predinstalirane dodatke — web-aplikacije, TUI-je i opcionalne aplikacije. Prečaci koji su ih pokretali nestaju zajedno s njima, pa vam ostaje čista ploča poveznica koje možete ispuniti vlastitima u `~/.config/hypr/bindings.lua`.
+Ili pokrenite _Uklanjanje > Predinstalirano_ kako biste jednim potezom počistili sve predinstalirane dodatke — web aplikacije, TUIs i opcionalne aplikacije. Prečaci koji su ih pokretali nestaju zajedno s njima, pa vam ostaje čist list tipkovnih prečaca koji možete popuniti vlastitima u `~/.config/hypr/bindings.lua`.
 
 ---
 
-Za pogreške i pokvarene dijelove pogledajte [odjeljak za rješavanje problema](45-troubleshooting.md).
+Za pogreške i pokvarene dijelove pogledajte [odjeljak Rješavanje problema](45-troubleshooting.md).

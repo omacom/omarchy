@@ -1,20 +1,20 @@
 # Ilmoitukset
 
-Ilmoitukset saapuvat kohdistetun näytön oikeaan yläkulmaan. Pikanäppäinilmoituksilla pääset myös nopeasti käsiksi päivämäärään ja kellonaikaan, akun tilaan ja nykyiseen säähän.
+Ilmoitukset saapuvat kohdistetun näytön oikeaan yläkulmaan. Pääset myös nopeasti käsiksi päivämäärään ja aikaan, akun tilaan ja nykyiseen säähän pikanäppäinilmoituksilla.
 
 ## Ilmoitukset
 
-Saman sovelluksen tai sivuston ilmoitukset pinoutuvat pakaksi, joten vilkas Slack-kanava ei työnnä koontiversiosi virhettä pois näytöltä. Vie osoitin pakan päälle levittääksesi sen; mitään uutta ei liu'u osoittimesi alle, kun luet. Napsauta korttia siirtyäksesi paikkaan, josta se tuli, ja hylkää se napsauttamalla oikealla tai keskimmäisellä painikkeella tai painamalla ✕.
+Saman sovelluksen tai sivuston ilmoitukset pinoutuvat pakaksi, joten puhelias Slack-kanava ei työnnä koontisi epäonnistumista pois näytöltä. Vie osoitin pakan päälle levittääksesi sen; mitään uutta ei liu'u osoittimesi alle, kun olet lukemassa. Napsauta korttia hypätäksesi sinne, mistä se tuli, hylkää se napsauttamalla hiiren oikealla tai keskipainikkeella tai painamalla ✕.
 
-Kortit tarjoavat sen, mitä ne kantavat: _Kopioi koodi_ vahvistuskoodeille (pidetään poissa [leikepöydän historiasta](08-unified-clipboard-history.md) ja tyhjennetään minuutin kuluttua) sekä kaikki painikkeet, jotka sovellus tarjoaa. Ilmoituksen tekstissä olevat linkit avautuvat, kun niitä napsautetaan.
+Kortit tarjoavat sen, mitä ne kantavat: _Kopioi koodi_ vahvistuskoodeille (jotka pidetään poissa [leikepöydän historiasta](08-unified-clipboard-history.md) ja tyhjennetään minuutin kuluttua) sekä kaikki sovelluksen tarjoamat painikkeet. Ilmoituksen tekstissä olevat linkit aukeavat napsautettaessa.
 
-Kun haluat käyttää niitä ilman hiirtä, paina `Super + Ctrl + ,`. Uusin ilmoitus on valittuna ja sen painikkeet numeroituna: käytä painiketta painamalla sen numeroa, napsauta ilmoitusta painamalla `Enter`, siirry ilmoitusten välillä painikkeilla `↑` ja `↓`, hylkää ilmoitus painamalla `Delete` ja palauta näppäimistö painamalla `Esc`. Se päästää myös itse irti muutaman käyttämättömän sekunnin jälkeen.
+`Super + ,` hylkää uusimman ilmoituksen tai avaa sen, mihin se osoittaa, kun se tarjoaa sen, `Super + Alt + ,` hylkää vain viimeisimmän, `Super + Shift + ,` hylkää ne kaikki ja `Super + Shift + Alt + ,` avaa historian. Käytä niitä ilman hiirtä painamalla `Super + Ctrl + ,`. Uusin ilmoitus on valittuna ja sen painikkeet on numeroitu: paina numeroa käyttääksesi jotakin niistä, `Enter` napsauttaaksesi ilmoitusta, `↑` ja `↓` siirtyäksesi ilmoitusten välillä, `Delete` hylätäksesi yhden ja `Esc` antaaksesi näppäimistön takaisin. Se päästää myös itsestään irti muutaman käyttämättömän sekunnin jälkeen.
 
-Ilmoitusten hiljentäminen pitää ne poissa näkyvistä, lukuun ottamatta Omarchyn omia vahvistuksia, hätävaroituksia ja vahvistuskoodeja, joita pyysit hetki sitten. Tuo viimeisimmät takaisin näytölle, olivatpa ne pidätettyinä tai eivät, painamalla `Super + Shift + Alt + ,`. Historiaa säilytetään vuorokauden ajan.
+Ilmoitusten hiljentäminen pidättää ne, paitsi Omarchyn omat vahvistukset, hätähälytykset ja vahvistuskoodit, joita pyysit hetki sitten. Ilmoitukset pidätetään samalla tavalla, kun ikkuna on koko näytön tilassa sillä näytöllä, joten peli tai video ei keskeydy. Tuo viimeisimmät takaisin näytölle, pidätettiin ne tai ei, painamalla `Super + Shift + Alt + ,`. Historia säilytetään päivän ajan.
 
 ## Pikanäppäinilmoitukset
 
-### Päivämäärä ja kellonaika
+### Päivämäärä ja aika
 
 `Super + Ctrl + Alt + T`
 
@@ -26,7 +26,9 @@ Ilmoitusten hiljentäminen pitää ne poissa näkyvistä, lukuun ottamatta Omarc
 
  ![notice-weather](images/notice-weather.webp)
 
-Sijainti tunnistetaan IP-osoitteesi perusteella, mikä on yleensä riittävän lähellä, mutta ei aina. Voit tarkentaa sen komennolla `omarchy weather location --set Malibu` tai olla täsmällinen lisäämällä koordinaatit: `omarchy weather location --set Malibu 34.0259,-118.7798`. Suorita `omarchy weather location` sellaisenaan nähdäksesi, missä se luulee sinun olevan, ja `--clear` palataksesi automaattiseen tunnistukseen.
+Sijainti tunnistetaan IP-osoitteestasi, mikä on yleensä tarpeeksi lähellä, mutta ei aina. Voit tarkentaa sen komennolla `omarchy weather location --set Malibu` tai olla täsmällinen lisäämällä koordinaatit: `omarchy weather location --set Malibu 34.0259,-118.7798`. Aja pelkkä `omarchy weather location` nähdäksesi, missä se luulee sinun olevan, ja `--clear` palataksesi automaattiseen tunnistukseen.
+
+Yksiköt seuraavat kiinnitetyn paikan maata, kun sellainen on tallennettu, ja hakuehdotuksen valitseminen tallentaa sen maan puolestasi. Anna komentoriviltä kaksikirjaiminen koodi: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` pitää Melbournen °C:ssa `en_US`-istunnossa silloinkin, kun wttr.in ei ole käytettävissä. Ilman tallennettua maata yksiköt seuraavat wttr.in:n ilmoittamaa maata ja sitten istunnon alueasetusta.
 
 ### Akku
 
