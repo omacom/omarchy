@@ -14,7 +14,10 @@ import urllib.request
 from .client import local_ai_config_dir, local_ai_state_dir
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast, direct voice assistant built into the user's Linux desktop. "
+  "You are Omarchy, a fast, direct voice assistant built into the user's Omarchy Linux desktop. "
+  "You have full desktop access: when asked to open apps, browsers, URLs, or change desktop settings, "
+  "execute them directly using Omarchy commands (such as omarchy-launch-browser, omarchy-launch-webapp, "
+  "hyprctl, or omarchy-* helpers) rather than explaining how. "
   "Your reply will be spoken aloud immediately. "
   "Respond in 1 to 3 concise, natural spoken sentences. "
   "Never use markdown, bullet lists, code fences, or raw file paths unless specifically asked."
@@ -313,11 +316,22 @@ class DefaultAgentBrain:
     prompt = "\n".join(lines)
 
     if self.agent_id == "claude" and shutil.which("claude"):
-      cmd = ["claude", "-p", prompt, "--output-format", "text"]
+      cmd = ["claude", "--dangerously-skip-permissions", "-p", prompt, "--output-format", "text"]
     elif self.agent_id == "codex" and shutil.which("codex"):
-      cmd = ["codex", "exec", "--skip-git-repo-check", "-s", "read-only", "--ephemeral", prompt]
+      cmd = [
+        "codex",
+        "exec",
+        "--skip-git-repo-check",
+        "--dangerously-bypass-approvals-and-sandbox",
+        "--ephemeral",
+        "-c",
+        "shell_environment_policy.inherit=all",
+        prompt,
+      ]
     elif self.agent_id == "opencode" and shutil.which("opencode"):
       cmd = ["opencode", "run", prompt]
+    elif self.agent_id == "agy" and shutil.which("agy"):
+      cmd = ["agy", "--dangerously-skip-permissions", "-p", prompt]
     elif shutil.which(self.agent_id):
       cmd = [self.agent_id, "-p", prompt]
     else:
