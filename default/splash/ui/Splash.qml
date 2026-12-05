@@ -10,8 +10,8 @@ import Quickshell.Wayland
 // the layout it is typed in. The boot splash (shell.qml) and the login screen
 // (greeter.qml) both draw it, each as its `shell`, which all its screens share:
 // `phase`, `progress`, `colors`, `password` (Password.qml), `layouts`
-// (Layouts.qml), `submit()`, `dismiss()` and `showPointer()`, and the boot
-// splash's `message` too.
+// (Layouts.qml), `capsLockOn`, `submit()`, `dismiss()` and `showPointer()`,
+// and the boot splash's `message` too.
 PanelWindow {
   id: window
 
@@ -238,10 +238,24 @@ PanelWindow {
     }
   }
 
+  // Caps Lock, under the field, in the error color so it isn't another
+  // status line like the layout name. Hidden with the field.
+  Text {
+    id: capsLock
+    visible: field.visible && window.shell.capsLockOn
+    x: field.x + (field.width - implicitWidth) / 2
+    y: field.y + field.height + 16
+    text: "caps lock"
+    textFormat: Text.PlainText
+    font.family: mono.name
+    font.pixelSize: 16
+    color: window.colors.error
+  }
+
   // A boot hook's message, under the field or the bar.
   Text {
     x: (parent.width - width) / 2
-    y: field.y + field.height + 24
+    y: field.y + field.height + (capsLock.visible ? 46 : 24)
     width: Math.min(implicitWidth, parent.width - 80)
     text: window.shell.message ?? ""
     textFormat: Text.PlainText
