@@ -6,6 +6,6 @@ echo "Let SUPER+C/V copy and paste in VS Code's terminal"
 # already has untouched.
 keybindings="$HOME/.config/Code/User/keybindings.json"
 
-if [[ -d $HOME/.config/Code/User && ! -e $keybindings ]]; then
+if [[ -d $HOME/.config/Code/User && ! -e $keybindings && ! -L $keybindings ]]; then
   cp "$OMARCHY_PATH/default/vscode/keybindings.json" "$keybindings"
 fi
