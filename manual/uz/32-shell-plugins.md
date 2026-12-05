@@ -1,104 +1,104 @@
 # Shell plaginlari
 
-Omarchy ish stoli `omarchy-shell` deb ataluvchi bitta uzoq yashovchi Quickshell jarayoni sifatida ishlaydi va ekranda koʻrgan deyarli hamma narsa uning ichidagi plagindir. Panel plagindir. Undan tushadigan panellar, emoji tanlagich va almashish buferi boshqaruvchisi kabi toʻliq ekran ustqoplamalari, Omarchy menyusining oʻzi, qulflash ekrani, polkit dialogi va batareyangizni kuzatuvchi hamda kechasi ekraningizni isituvchi boshsiz xizmatlar ham shunday.
+Omarchy ish stoli `omarchy-shell` deb ataladigan yagona uzoq yashovchi Quickshell jarayoni sifatida ishlaydi, va ekranda ko'radigan deyarli hamma narsangiz uning ichidagi plagindir. Panel — plagin. Undan tushadigan panellar ham, emoji tanlagich va bufer menejeri kabi to'liq ekranli qoplamalar ham, Omarchy menyusining o'zi ham, qulflash ekrani ham, polkit dialogi ham, va batareyangizni kuzatadigan hamda tunda ekraningizni ilitadigan interfeyssiz xizmatlar ham shunday.
 
-Bu shunchaki amalga oshirish tafsiloti emas. Bu siz ish stolining qismlarini oʻchirishingiz, ularni almashtirishingiz yoki Omarchy manbasining bir qatoriga tegmasdan oʻzingiznikini yozishingiz mumkinligini anglatadi.
+Bu shunchaki amalga oshirish tafsiloti emas. Bu ish stolining qismlarini Omarchy manba kodining bironta satriga tegmasdan o'chirishingiz, almashtirishingiz yoki o'zingiznikini yozishingiz mumkinligini anglatadi.
 
-Birinchi tomon plaginlari Omarchy bilan keladi va `$OMARCHY_PATH/shell/plugins/` da yashaydi. Oʻzingiz qoʻshgan har qanday narsa — oʻz tajribalaringiz yoki GitHub da topgan biror narsangiz — `~/.config/omarchy/plugins/` da yashaydi. Ikkalasi ham boshlangʻichda bir xil tarzda topiladi, lekin oʻrnatilganlar ishonchli shell interfeyslarini oladi, uchinchi tomon plaginlari esa oʻz xizmati va hayot aylanishi bilan cheklangan interfeys oladi. Oʻrnatilganlarning klonlari faqat asl xulq-atvor uchun kerak boʻlgan manbaga xos konfiguratsiya va UI chaqiruvlarini saqlaydi.
+Birinchi tomon plaginlari Omarchy bilan birga keladi va `$OMARCHY_PATH/shell/plugins/` ichida joylashadi. O'zingiz qo'shadigan har qanday narsa — o'z tajribalaringiz yoki GitHub'da topgan narsangiz — `~/.config/omarchy/plugins/` ichida joylashadi. Ikkalasi ham ishga tushishda bir xil tarzda aniqlanadi, lekin o'rnatilganlari ishonchli shell interfeyslarini oladi, uchinchi tomon plaginlari esa o'z xizmati va hayot sikliga cheklangan, cheklangan interfeysni oladi. O'rnatilganlarning klonlari faqat asl xatti-harakat uchun kerak bo'lgan manbaga xos konfiguratsiya va UI chaqiruvlarini saqlaydi.
 
-## Sizda nima borligini koʻrish
+## Nimalaringiz borligini ko'rish
 
 ```
 omarchy plugin list
 ```
 
-Bu har bir topilgan plaginni uning id si, yoqilganligi, birinchi tomon yoki uchinchi tomon ekanligi, uning turlari va koʻrinish nomi bilan chop etadi. Agar uni boshqa narsaga berayotgan boʻlsangiz, `--json` ni qoʻshing.
+Bu har bir aniqlangan plaginni uning id'si, yoqilgan-yoqilmaganligi, birinchi tomon yoki uchinchi tomon ekanligi, uning turlari va ko'rsatiladigan nomi bilan chop etadi. Agar uni boshqa narsaga uzatayotgan bo'lsangiz, `--json` qo'shing.
 
-Plagin id lari nom maydoniga ega. Oʻrnatilganlarning hammasi `omarchy.` bilan boshlanadi — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — va oʻsha nom maydoni zaxiralangan, shuning uchun uchinchi tomon plagini hech qachon uni daʼvo qila olmaydi.
+Plagin id'lari nomlar fazosiga ajratilgan. O'rnatilganlarning barchasi `omarchy.` bilan boshlanadi — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — va bu nomlar fazosi band qilingan, shuning uchun uchinchi tomon plagni uni hech qachon da'vo qila olmaydi.
 
-## Ularni yoqish va oʻchirish
+## Ularni yoqish va o'chirish
 
 ```
 omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Yoki menyudan foydalaning: _Sozlash > Plugins_ da Enable, Disable, Add, Clone va Remove bor, har biri faqat oʻsha amal uchun mantiqiy boʻlgan plaginlarni taklif qiluvchi tanlagich bilan.
+Yoki menyudan foydalaning: _Sozlash > Plaginlar_ da Yoqish, O'chirish, Qo'shish, Klonlash va Olib tashlash bor, ularning har birida faqat shu amal uchun mantiqiy bo'lgan plaginlarni taklif qiladigan tanlagich mavjud.
 
-Yoqilgan holat `~/.config/omarchy/shell.json` da saqlanadi va qoida ikki turdagi plagin uchun biroz farq qiladi. Uchinchi tomon plagini uning id si oʻsha faylning qayeridadir paydo boʻlganda aynan yoqilgan boʻladi — panel tartibi yozuvi sifatida, `plugins[]` dagi yozuv sifatida yoki `bar.id` sifatida. Panel vidjetlari boʻlmagan birinchi tomon plaginlari teskari ravishda: ular standart tarzda yoniq va faqat `disabledPlugins[]` da roʻyxatga olinishi orqali oʻchadi.
+Yoqilgan holat `~/.config/omarchy/shell.json` da saqlanadi, va qoida ikki turdagi plagin uchun biroz farq qiladi. Uchinchi tomon plagni uning id'si shu faylning biror joyida — panel tartibi yozuvi sifatida, `plugins[]` dagi yozuv sifatida yoki `bar.id` sifatida — paydo bo'lgandagina aniq yoqilgan bo'ladi. Panel vidjetlari bo'lmagan birinchi tomon plaginlari buning aksicha: ular sukut bo'yicha yoqilgan bo'ladi va faqat `disabledPlugins[]` da ro'yxatga olingandagina o'chadi.
 
-Toʻliq panel plagini umuman oʻchirilgan holatga ega emas. Har doim aynan bitta panel bor, shuning uchun uni boshqasini yoqish orqali almashtirasiz. Panel vidjeti joylashuvi [yuqori panel](05-the-top-bar.md) da qoplangan.
+To'liq panel plaginida umuman o'chirilgan holat yo'q. Har doim aynan bitta panel bo'ladi, shuning uchun uni boshqasini yoqish orqali almashtirasiz. Panel vidjetlarini joylashtirish [yuqori panel](05-the-top-bar.md) da yoritilgan.
 
-## Git dan plagin qoʻshish
+## Git'dan plagin qo'shish
 
-Uchinchi tomon plagini shunchaki ildizida `manifest.json` ga ega git repo dir.
+Uchinchi tomon plagni shunchaki ildizida `manifest.json` bo'lgan git repo.
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-U biror narsa qilishidan oldin, u sizga ochiq aytadiki, plaginlar uzoq yashovchi shell jarayoningiz ichida ixtiyoriy, sandboxsiz kod sifatida ishlaydi, sizga URL ni koʻrsatadi va tasdiqlashni soʻraydi. Buni jiddiy qabul qiling. Uchinchi tomon plagin interfeysi autentifikatsiya xizmatlarini toʻgʻridan-toʻgʻri ochmaydi va almashtirish paneli sozlangan autentifikatsiya boʻlmagan UI uchun faqat cheklangan imkoniyatlar oladi. Vizual plaginlar baribir shellning QML sahnasini ulashadi va oddiy ona obʼektlarni aylanib oʻtishi mumkin, barcha plagin kodi esa foydalanuvchi hisobingiz yeta oladigan hamma narsa bilan ishlaydi. Autentifikatsiya holati oʻsha xizmatlarni yetib boʻlmaydigan host obʼekt grafidan tashqarida saqlash orqali alohida himoyalanadi. Faqat ishlatishga tayyor boʻlgan repolarni qoʻshing va ularni yoqishdan oldin oʻqing.
+Hech narsa qilishdan oldin, u sizga plaginlar uzoq yashovchi shell jarayoningiz ichida ixtiyoriy, izolyatsiya qilinmagan kod sifatida ishlashini ochiq aytadi, sizga URL'ni ko'rsatadi va tasdiqlashingizni so'raydi. Buni jiddiy qabul qiling. Uchinchi tomon plagin interfeysi autentifikatsiya xizmatlarini bevosita ochmaydi, va almashtiruvchi panel sozlangan autentifikatsiyasiz UI uchun faqat cheklangan imkoniyatlarni oladi. Vizual plaginlar hali ham shell'ning QML sahnasini baham ko'radi va oddiy ota obyektlarni aylanib chiqishi mumkin, shu bilan birga barcha plagin kodi foydalanuvchi hisobingiz yeta oladigan hamma narsa bilan ishlaydi. Autentifikatsiya holati ushbu xizmatlarni yetish mumkin bo'lgan host obyektlar grafidan tashqarida ushlab turish orqali alohida himoyalanadi. Faqat ishga tushirishga tayyor bo'lgan repolarni qo'shing, va ularni yoqishdan oldin o'qib chiqing.
 
-Almashtirish paneli oʻrnatilgan vidjetlarni chizishi mumkin, lekin xizmatga tayangan uchinchi tomon vidjetlari u yerda kamaygan funksionallikka ega boʻlishi mumkin, chunki panel boshqa plaginning jonli xizmat obʼektini soʻray olmaydi. Agar bunday vidjetga sherik xizmati kerak boʻlsa, oʻrnatilgan `omarchy.bar` ga qayting.
+Almashtiruvchi panel o'rnatilgan vidjetlarni ko'rsatishi mumkin, lekin xizmatga tayanadigan uchinchi tomon vidjetlari u yerda qisqartirilgan funksionallikka ega bo'lishi mumkin, chunki panelga boshqa plaginning jonli xizmat obyektini so'rashga ruxsat berilmaydi. Agar bunday vidjetga uning hamroh xizmati kerak bo'lsa, o'rnatilgan `omarchy.bar` ga qayting.
 
-Keyin u reponi oraliq katalogga klonlaydi, manifestni tekshiradi, agar boshqa plagin allaqachon oʻsha id ni daʼvo qilsa oʻrnatishni rad etadi va uni `~/.config/omarchy/plugins/<id>/` ga koʻchiradi. `--enable` siz u hozir uni yoqishni xohlaysizmi deb soʻraydi va siz yoʻq deyib avval kodni oʻqib chiqishingiz mumkin. U hech qachon plagindan biror narsani ishga tushirmaydi, hech qachon oʻrnatish hookini bajarmaydi va hech qachon sudo soʻramaydi — u fayllarni klonlaydi, manifestni tekshiradi va IPC orqali bitni aylantiradi.
+Keyin u reponi oraliq katalogga klonlaydi, manifestni tekshiradi, agar boshqa plagin allaqachon shu id'ni da'vo qilgan bo'lsa o'rnatishni rad etadi, va uni `~/.config/omarchy/plugins/<id>/` ga ko'chiradi. `--enable` siz u sizdan uni hozir yoqishni xohlaysizmi, deb so'raydi, va siz yo'q deyishingiz va avval kodni o'qib chiqishingiz mumkin. Panel vidjeti qayerga borishini aytish uchun unga joylashuv bering — `--section tray`, `--index 2`, yoki boshqa vidjetdan `--before`/`--after` — bu uni to'g'ridan-to'g'ri o'sha yerda yoqadi, hech qanday savollarsiz. U plagindan hech qachon hech narsa ishga tushirmaydi, hech qachon o'rnatish hukini bajarmaydi va hech qachon sudo so'ramaydi — u fayllarni klonlaydi, manifestni tekshiradi va IPC orqali bir bitni o'zgartiradi.
 
-Yangilash oʻsha bir xil checkoutning fast-forward tortilishidir:
+Yangilash — shu checkout'ning fast-forward pull'i:
 
 ```
 omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Id siz u sizda bor har bir git tomonidan boshqariladigan plaginni yangilaydi. U fargini qoʻllashdan oldin koʻrsatadi, agar u fast-forward qilib oʻta olmaydigan mahalliy oʻzgarishlaringiz boʻlsa yangilashni rad etadi va yangi reviziya tekshirishdan oʻtmasa qaytarib beradi.
+Id'siz u sizdagi git tomonidan boshqariladigan har bir plaginni yangilaydi. U qo'llashdan oldin sizga diff'ni ko'rsatadi, agar fast-forward bilan o'tib bo'lmaydigan mahalliy o'zgarishlaringiz bo'lsa yangilashni rad etadi, va agar yangi tahrir tekshiruvdan o'ta olmasa orqaga qaytaradi.
 
 ```
 omarchy plugin remove acme.weather
 ```
 
-Olib tashlash avval plaginni oʻchiradi, keyin agar u git checkout boʻlsa uni oʻchiradi (repo baribir yuqori oqimda) yoki agar u symlink boʻlsa uni uzadi. Git repori yoʻq qoʻlda yasalgan plagin jildi toʻgʻridan-toʻgʻri oʻchirish oʻrniga plaginlar katalogi ichidagi vaqt tamgʻalangan zaxiraga koʻchiriladi.
+Olib tashlash avval plaginni o'chiradi, keyin agar u git checkout bo'lsa uni o'chiradi (repo hali ham upstream'da) yoki agar u symlink bo'lsa uni uzadi. Git reposi bo'lmagan qo'lda yasalgan plagin papkasi to'g'ridan-to'g'ri o'chirilish o'rniga plaginlar katalogi ichidagi vaqt belgisi qo'yilgan zaxiraga ko'chiriladi.
 
-## Uni oʻzgartirish uchun oʻrnatilganni klonlash
+## O'rnatilganni o'zgartirish uchun klonlash
 
-Bu mening sevimli qismim. Agar oʻrnatilgan vidjetning qanday ishlashini oʻzgartirmoqchi boʻlsangiz, `$OMARCHY_PATH` ostidagi fayllarni tahrirlamang — ular paketga tegishli va keyingi yangilanish ularni ustiga yozadi. Uning oʻrniga uni klonlang:
+Bu mening eng sevimli qismim. Agar o'rnatilgan vidjet qanday ishlashini o'zgartirmoqchi bo'lsangiz, `$OMARCHY_PATH` ostidagi fayllarni tahrirlamang — ular paketga tegishli va keyingi yangilanish ularni ustiga yozib yuboradi. Buning o'rniga uni klonlang:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Bu butun plaginni `~/.config/omarchy/plugins/dhh.clock` ga nusxalaydi (sizning foydalanuvchi nomingiz, menikimas), uni "My Clock" deb qayta nomlaydi, yoqadi va shellni oʻrnatilgandan sizning nusxangizga oʻtkazadi — mavjud panel vidjetining joyi va sozlamalarini saqlab qoladi. Yangi katalogni darhol `$EDITOR` ingizda ochish uchun `--edit` ni qoʻshing, menyuning _Sozlash > Plugins > Clone Plugin_ i siz uchun shuni qiladi.
+Bu butun plaginni `~/.config/omarchy/plugins/dhh.clock` ga ko'chiradi (sizning foydalanuvchi nomingiz, menikimas), uni "Mening Soatim" deb qayta nomlaydi, yoqadi va shell'ni o'rnatilgandan sizning nusxangizga o'tkazadi — mavjud panel vidjetining o'rni va sozlamalarini saqlab qolgan holda. Yangi katalogni darhol `$EDITOR` ingizda ochish uchun `--edit` qo'shing, menyuning _Sozlash > Plaginlar > Plaginni Klonlash_ bandi siz uchun aynan shuni qiladi.
 
-Foydalanuvchi nomi prefiksi kloningiz id sini sizniki qilib saqlaydi, shuning uchun uni ulashish boshqalarniki bilan toʻqnashmaydi. Asl oʻrnatilgan id ga qilingan chaqiruvlar kloningizga yoʻnaltiriladi, shuning uchun `omarchy.clock` ga ishora qilgan hech narsani yangilash kerak emas. Va agar uni tartibsiz qilib qoʻysangiz, `omarchy plugin remove dhh.clock` oʻrnatilganni qaytarib qoʻyadi.
+Foydalanuvchi nomi prefiksi kloningiz id'sini sizniki qilib saqlaydi, shuning uchun uni ulashish boshqa hech kimnikiga to'qnashmaydi. Asl o'rnatilgan id'ga qilingan chaqiruvlar kloningizga yo'naltiriladi, shuning uchun `omarchy.clock` ga murojaat qilgan hech narsani yangilash shart emas. Va agar uni buzib qo'ysangiz, `omarchy plugin remove dhh.clock` o'rnatilganni qaytaradi.
 
-`~/.config/omarchy/plugins/` ostidagi istalgan joydagi faylni saqlash plagin kodini avtomatik qayta yuklaydi, shuning uchun muharrirni ochiq qoldirib, oʻzgarishlaringiz tushishini kuzatishingiz mumkin.
+`~/.config/omarchy/plugins/` ostidagi istalgan joyda faylni saqlash plagin kodini avtomatik qayta yuklaydi, shuning uchun muharrirni ochiq qoldirib, o'zgarishlaringiz qo'llanishini kuzatishingiz mumkin.
 
-## Oʻzingiznikini yozish
+## O'zingiznikini yozish
 
-Plagin `manifest.json` va biroz QML ga ega katalogdir. Manifest `schemaVersion: 1`, `id`, `name`, `version`, bir yoki bir nechta `kinds` va har bir tur uchun QML fayliga ishora qiluvchi `entryPoints` obʼektini eʼlon qiladi:
+Plagin — `manifest.json` va biroz QML'ga ega katalog. Manifest `schemaVersion: 1`, `id`, `name`, `version`, bir yoki bir nechta `kinds` va har bir tur uchun QML faylga ishora qiladigan `entryPoints` obyektini e'lon qiladi:
 
 | Tur | U nima |
 |------|------------|
-| `bar-widget` | Faol panel boʻlimga tushira oladigan komponent |
-| `panel` | Doimiy yoki chaqirilgan suzuvchi oyna |
-| `overlay` | Toʻliq ekran ustqoplama |
-| `menu` | Chaqirilgan menyu yuzasi |
-| `service` | UI si yoʻq boshsiz singleton |
-| `bar` | Oʻrnatilganni almashtiruvchi toʻliq panel |
+| `bar-widget` | Faol panel bo'limga tashlashi mumkin bo'lgan komponent |
+| `panel` | Doimiy yoki chaqiriladigan suzuvchi oyna |
+| `overlay` | To'liq ekranli qoplama |
+| `menu` | Chaqiriladigan menyu yuzasi |
+| `service` | UI'siz interfeyssiz yagona obyekt |
+| `bar` | O'rnatilganni almashtiradigan to'liq panel |
 
-Plagin bir vaqtning oʻzida bir nechta turni eʼlon qilishi mumkin — media plagini ham `service`, ham `bar-widget` dir. Panel vidjetlari koʻrinish nomi, kategoriyasi, ixtiyoriy `defaultSection` va panelda bittadan koʻp boʻlish mantiqiymi yoki yoʻqligini aytuvchi `allowMultiple` bilan qoʻshimcha `barWidget` blokini oladi. Koʻpchilik vidjetlar uni `false` ga belgilaydi; kengaytiruvchilar va koʻrsatkichlar uni `true` ga belgilaydi.
+Plagin bir vaqtning o'zida bir nechta turni e'lon qilishi mumkin — media plagni ham `service`, ham `bar-widget` dir. Panel vidjetlari ko'rsatiladigan nom, toifa, ixtiyoriy `defaultSection` va panelda bittadan ko'p bo'lishi mantiqiy yoki yo'qligini aytadigan `allowMultiple` ga ega qo'shimcha `barWidget` blokini oladi. Ko'pchilik vidjetlar uni `false` ga o'rnatadi; oraliq ajratuvchilar va indikatorlar uni `true` ga o'rnatadi.
 
-Biror narsani chop etishdan oldin uni tekshiring:
+Hech narsani e'lon qilishdan oldin, uni tekshiring:
 
 ```
 omarchy plugin validate ./my-plugin
 ```
 
-Bu shell yuklash vaqtida bajaradigan bir xil tekshiruvlarni ishga tushiradi: sxema versiyasi, talab qilinadigan maydonlar, zaxiralanmagan id, xavfsiz nisbiy yoʻllar boʻlgan va haqiqatan ham mavjud boʻlgan kirish nuqtalari, daʼvo qilgan har bir turingiz uchun kirish nuqtasi va jild ichida hech qanday symlinklar yoʻqligi.
+Bu shell yuklash vaqtida qiladigan tekshiruvlarning aynan o'zini ishga tushiradi: sxema versiyasi, majburiy maydonlar, band qilinmagan id, xavfsiz nisbiy yo'llar bo'lgan va haqiqatan mavjud kirish nuqtalari, da'vo qilgan har bir turingiz uchun kirish nuqtasi, va papka ichidagi hech qayerda symlink'lar yo'qligi.
 
-Plagin dasturlash uchun [shell maʼlumotnoma](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) va [birinchi tomon plagin katalogi](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md) ga qarang.
+Plagin ishlab chiqish uchun [shell ma'lumotnomasi](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) va [birinchi tomon plaginlari katalogi](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md) ga qarang.
 
-## Oʻzingiznikini dunyo bilan ulashish
+## O'zingiznikini dunyo bilan ulashish
 
-Oʻzingizga yoqqan narsani yasaganingizdan soʻng, uni ommaviy git reporiga qoʻying. Bu butun tarqatish mexanizmidir — har kim keyin URL ingizga qarshi `omarchy plugin add` ni ishga tushirib, uni soniyalar ichida ishlatishi mumkin.
+Yoqtirgan narsangizni yasaganingizdan so'ng, uni ommaviy git repoga joylashtiring. Butun tarqatish mexanizmi aynan shu — keyin har kim sizning URL'ingizga qarshi `omarchy plugin add` ni ishga tushirib, uni soniyalar ichida ishlatishi mumkin.
 
-Odamlar uni haqiqatan ham topishiga yordam berish uchun uni [plugins.omarchy.org](https://plugins.omarchy.org) da roʻyxat qiling. Bu Omarchy shell plaginlari uchun bozor va siz yozmoqchi boʻlgan vidjetni kimdir allaqachon yasagan-yasamagani haqida hayron boʻlganingizda qarash kerak boʻlgan birinchi joy. Boshlashdan oldin uni koʻrib chiqing!
+Odamlarga uni haqiqatan topishga yordam berish uchun uni [plugins.omarchy.org](https://plugins.omarchy.org) da ro'yxatga oling. Bu Omarchy shell plaginlari uchun bozor, va siz yozmoqchi bo'lgan vidjetni kimdir allaqachon yasaganmi, deb o'ylayotganingizda qarash kerak bo'lgan birinchi joy. Boshlashdan oldin uni ko'rib chiqing!
