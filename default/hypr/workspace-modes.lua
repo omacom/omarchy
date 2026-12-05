@@ -38,6 +38,8 @@ local M = {}
 
 -- What window snapping looks for (window-snapping.lua).
 M.WORKSPACE_TAG = WORKSPACE_TAG
+M.OPENED_TAG = OPENED_TAG
+M.FLOATED_TAG = FLOATED_TAG
 
 local modes = {}
 local default_mode = nil

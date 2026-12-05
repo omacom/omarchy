@@ -13,17 +13,22 @@
 --                    against already, maximize. Anywhere else, on a tiled
 --                    window, and where an arrow names no tile, the arrows
 --                    move focus as ever.
+--   Open a window    on a floating workspace, beside snapped ones: it takes the
+--                    tile they leave free (the right half next to a left half).
+--                    With none free, the half used last shares with it. Beside
+--                    one window that is not snapped, the two take a half each.
+--   Close a window   on a quarter: the window sharing its half grows back.
 --
 -- A drag snaps a floating window on a workspace of any mode, a tiling one too,
 -- unless it is pinned or fullscreen. A tiled window, which Hyprland floats
--- only while it is dragged, never snaps. The arrows snap only on a floating
--- workspace, where they have no tiled neighbours to move focus between.
+-- only while it is dragged, never snaps. The arrows snap, and windows are
+-- arranged, only on a floating workspace.
 --
 -- The tile maths is in window-snapping-geometry.lua. Everything else comes
 -- from the titlebars plugin (omarchy-hyprland-titlebars): its hyprbars.drag_*
 -- events, the size it gives back on pickup, and the size of a window's
--- decorations and limits. Without a plugin that has those, nothing snaps and
--- the arrows stay as they are.
+-- decorations and limits. Without a plugin that has those, nothing snaps or
+-- is arranged, and the arrows stay as they are.
 --
 -- This module is loaded with the defaults, ahead of the bindings, so that
 -- bindings.lua can put snapping on keys of its own:
@@ -163,13 +168,16 @@ local function place(window, tile, monitor, start, fit)
   hl.dispatch(hl.dsp.window.tag({ tag = "+" .. G.tag(restore_w, restore_h, client.w, client.h), window = window }))
 end
 
+local function client_of(window)
+  return { x = window.at.x, y = window.at.y, w = window.size.x, h = window.size.y }
+end
+
 -- The tile a window fills now, "max", or nil.
 local function tile_of(window)
   if window.fullscreen == 1 then
     return "max"
   end
-  local client = { x = window.at.x, y = window.at.y, w = window.size.x, h = window.size.y }
-  return G.tile_of(client, plugin.extents(window), G.usable(window.monitor), gaps())
+  return G.tile_of(client_of(window), plugin.extents(window), G.usable(window.monitor), gaps())
 end
 
 -- The tile a window was snapped to: the one it fills, or the one it was
@@ -247,6 +255,101 @@ function M.key(direction)
   local action = function() press(direction) end
   o.bind_expressions[action] = string.format("o.snap.key(%q)", direction)
   return action
+end
+
+-- Arranging, only on a floating workspace. Snapped windows are moved, and a
+-- window that has the workspace to itself when the next one opens.
+
+-- The other windows snapped on a window's workspace, and their tiles.
+local function beside(window)
+  local others, tiles = {}, {}
+  for _, other in ipairs(hl.get_workspace_windows(window.workspace)) do
+    local tile = other.address ~= window.address and snappable(other) and tile_of(other)
+    if tile then
+      table.insert(others, { window = other, tile = tile })
+      table.insert(tiles, tile)
+    end
+  end
+  return others, tiles
+end
+
+-- The only other window on a window's workspace, when the floating mode
+-- floated it. A pinned window is on every workspace and a minimized one on
+-- none, so neither counts; with any other window there, tiled, fullscreen or
+-- floating on its own, there is none.
+local function alone_beside(window)
+  local found
+  for _, other in ipairs(hl.get_workspace_windows(window.workspace)) do
+    if other.address ~= window.address and not other.pinned then
+      local floated = snappable(other) and o.has_tag(other, require("default.hypr.workspace-modes").FLOATED_TAG)
+      if found or not floated then
+        return nil
+      end
+      found = other
+    end
+  end
+  return found
+end
+
+-- A new window takes the one tile the snapped windows leave free. When they
+-- fill the screen, the half used last makes room, keeping its top quarter.
+-- With nothing snapped or maximized and one window there, that one takes the
+-- half it is on and the new window the other, when both can. Only a window the floating mode
+-- opened (its open rule tags it): a dialog, or an app that floats on its own,
+-- opens where it would anyway.
+local function opened(window)
+  if not snappable(window) or window.fullscreen == 1 or not o.has_tag(window, require("default.hypr.workspace-modes").OPENED_TAG) then
+    return
+  end
+  local monitor = window.monitor
+  local others, tiles = beside(window)
+  local free = G.free(tiles)
+  local alone = #others == 0 and alone_beside(window)
+  if alone then
+    local half = G.nearer(client_of(alone), G.usable(monitor))
+    local other = half == "left" and "right" or "left"
+    if takes(alone, half, monitor) and takes(window, other, monitor) then
+      place(alone, half, monitor)
+      place(window, other, monitor)
+    end
+  elseif free then
+    place(window, free, monitor)
+  elseif G.full(tiles) then
+    local half
+    for _, other in ipairs(others) do
+      local is_half = other.tile == "left" or other.tile == "right"
+      if is_half and (not half or other.window.focus_history_id < half.window.focus_history_id) then
+        half = other
+      end
+    end
+    if half and takes(half.window, "top-" .. half.tile, monitor) and takes(window, "bottom-" .. half.tile, monitor) then
+      place(half.window, "top-" .. half.tile, monitor)
+      place(window, "bottom-" .. half.tile, monitor)
+    end
+  end
+end
+
+-- A window closing on a quarter gives its space back: the window on the other
+-- quarter of that half grows into the half.
+local function closed(window)
+  if not window.monitor or not snappable(window) or not on_floating_workspace(window) then
+    return
+  end
+  local others, tiles = beside(window)
+  if #others == 0 then
+    return
+  end
+  -- It has lost its titlebar already, so it is measured with a neighbour's
+  -- decorations, and its top to within a titlebar: a browser that draws its
+  -- own frame has none.
+  local bar = tonumber(hl.get_config("plugin.hyprbars.bar_height")) or 0
+  local tile = G.tile_of(client_of(window), plugin.extents(others[1].window), G.usable(window.monitor), gaps(), bar)
+  local quarter, half = G.merge(tile, tiles)
+  for _, other in ipairs(others) do
+    if other.tile == quarter then
+      place(other.window, half, window.monitor)
+    end
+  end
 end
 
 -- Dragging.
@@ -373,6 +476,17 @@ function M.enable()
   hl.on("hyprbars.drag_end", dropped)
   hl.on("window.close", function(window)
     placed[window.address] = nil
+  end)
+
+  hl.on("window.close", closed)
+  -- Once Omarchy's own handling of the new window is through, which puts it
+  -- where a floating workspace opens windows (workspace-modes.lua).
+  hl.on("window.open", function(window)
+    hl.timer(function()
+      if window.mapped then
+        opened(window)
+      end
+    end, { type = "oneshot", timeout = 1 })
   end)
 
   -- The arrows that are still Omarchy's focus binds snap from here on. One
