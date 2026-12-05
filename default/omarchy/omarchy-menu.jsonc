@@ -109,6 +109,8 @@
   "appearance.windows": {"icon":"󰖲","label":"Windows"},
   "appearance.windows.gaps-on": {"icon":"","label":"Window Gaps On","when":"omarchy-hyprland-toggle-enabled window-no-gaps","action":"omarchy-hyprland-window-gaps-toggle"},
   "appearance.windows.gaps-off": {"icon":"","label":"Window Gaps Off","when":"! omarchy-hyprland-toggle-enabled window-no-gaps","action":"omarchy-hyprland-window-gaps-toggle"},
+  "appearance.windows.dim-borders-on": {"icon":"󰃟","label":"Dim Borders On","when":"! omarchy-hyprland-toggle-enabled window-dim-borders","action":"omarchy-hyprland-window-borders-dim-toggle"},
+  "appearance.windows.dim-borders-off": {"icon":"󰃟","label":"Dim Borders Off","when":"omarchy-hyprland-toggle-enabled window-dim-borders","action":"omarchy-hyprland-window-borders-dim-toggle"},
   "appearance.windows.corners": {"icon":"󰘇","label":"Window Corners"},
   "appearance.windows.corners.theme": {"icon":"󰏘","label":"Theme Corners","checked":"[[ $(omarchy-hyprland-corners) == \"theme\" ]]","action":"omarchy-hyprland-corners theme"},
   "appearance.windows.corners.sharp": {"icon":"󰝣","label":"Sharp Corners","checked":"[[ $(omarchy-hyprland-corners) == \"sharp\" ]]","action":"omarchy-hyprland-corners sharp"},

@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=Toggles the focused window's border between a dimmed color and the theme's.
+
+omarchy-hyprland-toggle window-dim-borders
