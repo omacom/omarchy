@@ -1,0 +1,149 @@
+#!/bin/bash
+
+# omarchy:summary=Switch between Tiny (Hyprland alone) and the full desktop
+# omarchy:args=[on | off | status]
+# omarchy:subcommand=on — Enable Tiny and reboot into it, lasting until off
+# omarchy:subcommand=off — Back to the desktop: disable Tiny and reboot
+# omarchy:subcommand=status — Say whether this session is Tiny, and whether the next one will be
+
+# Tiny is Hyprland alone, for a machine with little memory (a 2 GB laptop, a
+# Raspberry Pi) or one that gives its memory to one job (a local model, a
+# build box, a kiosk). Hyprland keeps hyprctl, keybindings, real windows and
+# screenshots; the shell, autostarts, Xwayland and animations stay off, a
+# tiny background shows the logo and TINY, a tiny status bar shows the
+# workspaces, clock and battery, and a tiny launcher on Super+Space opens apps
+# and reboots or shuts down.
+# It lasts until `omarchy system tiny off`.
+#
+# The shell is also the lock screen, the idle timer, the notification server,
+# the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
+# Tiny, locking (Super+Ctrl+L, closing the lid, or suspending) signs out to the
+# login screen; nothing locks on idle. It shows no notifications, audio stays
+# off until something plays (PipeWire's sockets stay listening), Bluetooth stays
+# off until `omarchy bluetooth start`, and setup happens from the terminal:
+# nmcli for Wi-Fi, omarchy bluetooth / bluetoothctl, omarchy theme set, and
+# sudo where a graphical password prompt would appear.
+#
+# A boot with omarchy.tiny on its kernel command line is Tiny for that boot
+# alone, which makes Tiny a recovery mode: Tiny Omarchy in systemd-boot's menu
+# (hold Space at boot), or add it to the entry at Limine's (e) when the desktop
+# won't come up.
+#
+# At login, default/uwsm/default runs `take`, which marks this boot as Tiny
+# and exports OMARCHY_TINY=1. The Hyprland config (default/hypr/tiny.lua)
+# reads only that, so checking a config with Hyprland --verify-config never
+# changes anything.
+
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+state=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy
+armed=$state/tiny
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+runtime=$runtime_dir/omarchy-tiny
+# Tests point this at a file of their own.
+cmdline=${OMARCHY_TINY_CMDLINE:-/proc/cmdline}
+
+usage() {
+  echo "Usage: omarchy-system-tiny [on | off | status]" >&2
+  exit 2
+}
+
+# The session's start jobs are already queued when `take` runs at login, so
+# the services that stay off get a condition, checked as each job runs, rather
+# than a mask: this boot's Tiny marker. Off: apps that start themselves at
+# login (1Password, Dropbox), the input method, owe's theme intro,
+# Superwhisper, the shell's Bluetooth pairing agent, the bar clock resync
+# timer, the migration notifier and the crash watcher (which only notifies and
+# Tiny shows no notifications; systemd-coredump still keeps the dumps). The
+# drop-ins live in the runtime unit directory and go with the reboot.
+# omarchy-sleep-lock.service stays on so suspending signs out before sleep.
+skip_services() {
+  local unit dir
+  for unit in \
+    app-@autostart.service \
+    bt-agent.service \
+    omarchy-clock-resync.timer \
+    omarchy-crash-watch.service \
+    omarchy-fcitx5.service \
+    omarchy-migrate-notify.service \
+    owed.service \
+    superwhisper.service; do
+    dir=$runtime_dir/systemd/user/$unit.d
+    mkdir -p "$dir"
+    printf '[Unit]\nConditionPathExists=!%%t/omarchy-tiny\n' >"$dir/omarchy-tiny.conf"
+  done
+
+  # On laptops with speaker tuning enabled, omarchy-speaker-tuning.service is
+  # wanted by graphical-session.target and Requires=pipewire.service, which
+  # would wake PipeWire right back up after stop_services. Replace its pull
+  # with Requisite=pipewire.service and have pipewire.service want it instead,
+  # so tuning stays parked at login and still starts when audio is first used.
+  local tuning_want=$config_home/systemd/user/graphical-session.target.wants/omarchy-speaker-tuning.service
+  if [[ -L $tuning_want || -e $tuning_want ]]; then
+    dir=$runtime_dir/systemd/user/omarchy-speaker-tuning.service.d
+    mkdir -p "$dir"
+    printf '[Unit]\nRequires=\nWants=\nRequisite=pipewire.service\n' >"$dir/omarchy-tiny.conf"
+
+    dir=$runtime_dir/systemd/user/pipewire.service.d
+    mkdir -p "$dir"
+    printf '[Unit]\nWants=omarchy-speaker-tuning.service\n' >"$dir/omarchy-tiny-speaker-tuning.conf"
+  fi
+
+  systemctl --user daemon-reload
+}
+
+# Services that already started before login (default.target for user audio,
+# bluetooth.target at boot for bluetoothd). Stopping PipeWire's services while
+# leaving pipewire.socket and pipewire-pulse.socket active keeps audio at zero
+# memory until something actually plays. Bluetooth stays off until started
+# manually with `omarchy bluetooth start`.
+stop_services() {
+  systemctl --user stop pipewire-pulse.service wireplumber.service pipewire.service 2>/dev/null || true
+  sudo -n /usr/bin/systemctl stop bluetooth.service 2>/dev/null || true
+}
+
+if (( $# > 1 )); then
+  usage
+fi
+
+case ${1:-status} in
+on)
+  if ! { mkdir -p "$state" && touch "$armed"; }; then
+    echo "Couldn't turn Tiny on, so not rebooting" >&2
+    exit 1
+  fi
+  exec omarchy-system reboot
+  ;;
+off)
+  rm -f "$armed"
+  # Run in Tiny, it reboots into the desktop; from the desktop it only takes
+  # back a Tiny that hasn't started yet.
+  if [[ -f $runtime ]]; then
+    rm -f "$runtime"
+    exec omarchy-system reboot
+  fi
+  ;;
+status)
+  if [[ -f $runtime ]]; then
+    echo "This session is Tiny"
+  else
+    echo "This session is the desktop"
+  fi
+  if [[ -f $armed ]]; then
+    echo "Every login is Tiny until: omarchy system tiny off"
+  fi
+  ;;
+take)
+  # From default/uwsm/default at login: succeeds when this session is Tiny.
+  if [[ ! -f $armed && " $(cat "$cmdline" 2>/dev/null) " != *" omarchy.tiny "* ]]; then
+    exit 1
+  fi
+  if [[ ! -f $runtime ]]; then
+    touch "$runtime"
+    skip_services
+    stop_services
+  fi
+  ;;
+*)
+  usage
+  ;;
+esac

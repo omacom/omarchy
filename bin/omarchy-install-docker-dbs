@@ -416,7 +416,7 @@ main() {
     choice=$1
   else
     choice=$(printf '%s\n' "${DATABASE_OPTIONS[@]}" |
-      /usr/bin/gum choose --header "Select database (return to install, esc to cancel)") || return 0
+      /usr/bin/gum choose --header "$(omarchy-i18n docker.selectDatabase)") || return 130
   fi
 
   if [[ -z $choice ]]; then
