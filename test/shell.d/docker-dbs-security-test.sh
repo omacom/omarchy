@@ -193,6 +193,8 @@ for db in "${DATABASE_OPTIONS[@]}"; do
   ! printf '%s\n' "${argv[@]}" | grep -qxF -- '--mount' || fail "$db gives root Docker a caller-owned bind path"
   ! printf '%s\n' "${argv[@]}" | grep -qxF -- "$credential" || fail "$db exposes its credential pathname to Docker"
   if [[ $db == Redis ]]; then
+    printf '%s\n' "${argv[@]}" | rg -Uq -- '^--user\nredis$' ||
+      fail "Redis credential setup and server run as the redis user"
     grep -qxF "REDIS_PASSWORD=$password" "$DOCKER_CAPTURE_DIR/$container.credentials" ||
       fail "Redis does not inherit its exact password through the opaque descriptor"
     printf '%s\n' "${argv[@]}" | grep -Fq -- 'exec redis-server /tmp/omarchy-redis.conf' ||
