@@ -244,4 +244,64 @@ proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
+
+const stateBlock = panelSource.match(/Process\s*\{\s*id:\s*stateProc[\s\S]*?\n  \}/)[0]
+const stateExited = stateBlock.match(/onExited:\s*function\(([^)]*)\)\s*\{([\s\S]*?)\n    \}/)
+const stateStreamFinished = stateBlock.match(/onStreamFinished:\s*\{([\s\S]*?)\n      \}/)
+const state = {
+  Model: monitor,
+  stateOutput: { text: '' },
+  displays: [],
+  displaysJson: '',
+  brightnessPercent: 0,
+  stateUnavailable: false,
+  pendingMirror: '',
+  readAfterActions: 0,
+  actionsDone: 0,
+  awaitingFreshState: true,
+  placeQueuedLayout: () => { state.layoutReads += 1 },
+  layoutReads: 0,
+}
+state.root = state
+vm.createContext(state)
+vm.runInContext([
+  extractFn('normalizeScale'),
+  extractFn('updateDisplays'),
+  `function finishRead(${stateExited ? stateExited[1] : 'exitCode'}) {
+    var text = stateOutput.text
+    ${stateExited ? stateExited[2] : stateStreamFinished[1]}
+  }`,
+].join('\n'), state)
+const finishRead = (exitCode, text, exitStatus = 0) => {
+  state.stateOutput.text = text
+  state.finishRead(exitCode, exitStatus)
+}
+const output = (brightness, displays) =>
+  [brightness, 'eDP-1', '', 'eDP-1', '', 'eDP-1', '1', displays, '', ''].join('\n')
+const singleDisplay = output(42, '[{"name":"eDP-1","enabled":true,"brightness":42}]')
+
+finishRead(5, '73\n\n')
+assertEqual(state.stateUnavailable, true, 'failed initial display read is marked unavailable')
+assertEqual(state.brightnessPercent, 0, 'failed initial display read does not apply partial brightness')
+assertEqual(state.layoutReads, 0, 'failed read does not release a queued layout')
+
+finishRead(0, singleDisplay)
+assertEqual(state.stateUnavailable, false, 'valid single-display read clears the warning')
+assertEqual(state.displays[0].name, 'eDP-1', 'valid read applies the display state')
+assertEqual(state.layoutReads, 1, 'valid read releases a queued layout')
+
+for (const [description, code, text, status] of [
+  ['nonzero exit with complete output', 5, output(73, '[]')],
+  ['crash with complete output', 0, output(73, '[]'), 1],
+  ['empty output', 0, ''],
+  ['truncated output', 0, '73\n\n'],
+  ['invalid display JSON', 0, output(73, '{')],
+  ['non-array display JSON', 0, output(73, '{}')],
+]) {
+  finishRead(code, text, status)
+  assert(state.stateUnavailable && state.displays[0]?.name === 'eDP-1' && state.brightnessPercent === 42,
+    `${description} marks the last valid state stale without replacing it`)
+}
+finishRead(0, output('', '[]'))
+assert(!state.stateUnavailable && state.displays.length === 0, 'valid empty display list clears stale state')
 JS
