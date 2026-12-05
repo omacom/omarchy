@@ -33,8 +33,24 @@ local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
 local LONE_SHARE = 0.8
+local TITLEBARS_OFF = "omarchy/toggles/hypr/window-no-titlebars.lua"
 
 local M = {}
+
+local function file_present(path)
+  local file = io.open(path, "r")
+  if not file then
+    return false
+  end
+  file:close()
+  return true
+end
+
+-- The titlebars are on unless the flag that turns them off is there, and
+-- `omarchy hyprland window titlebars` sets that flag.
+local function titlebars_off()
+  return file_present(paths.state_home .. "/" .. TITLEBARS_OFF)
+end
 
 local modes = {}
 local default_mode = nil
@@ -146,7 +162,12 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+    local titlebar = 0
+    -- The plugin stays loaded with the titlebars turned off, so its presence is
+    -- not enough: a window must not be sized for a bar nobody draws.
+    if hl.plugin and hl.plugin.hyprbars and not titlebars_off() then
+      titlebar = TITLEBAR_HEIGHT
+    end
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -483,12 +504,7 @@ end
 -- window carries the tag, so tiling a window takes its titlebar away and
 -- floating it brings it back.
 local function titlebars_installed()
-  local file = io.open(TITLEBARS, "r")
-  if not file then
-    return false
-  end
-  file:close()
-  return true
+  return file_present(TITLEBARS)
 end
 
 local function titlebars()
@@ -497,6 +513,13 @@ local function titlebars()
   end
 
   hl.plugin.load(TITLEBARS)
+
+  -- With titlebars off the plugin is still loaded, so nothing has to bring it
+  -- in later, but it gets none of the options below and its own default leaves
+  -- it drawing nothing. `omarchy hyprland window titlebars` sets the flag.
+  if titlebars_off() then
+    return
+  end
 
   if not hl.plugin.hyprbars then
     return
