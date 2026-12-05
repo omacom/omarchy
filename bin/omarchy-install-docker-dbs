@@ -262,7 +262,7 @@ run_redis_with_credentials() {
   # drops the secret from Redis's environment before exec. Neither Docker nor
   # the daemon receives a caller-controlled host bind path.
   printf 'REDIS_PASSWORD=%s\n' "$password" |
-    run_docker run --env-file /dev/stdin "$@" redis:7 /bin/sh -euc '
+    run_docker run --user redis --env-file /dev/stdin "$@" redis:7 /bin/sh -euc '
       umask 077
       printf "protected-mode yes\nbind 0.0.0.0\nrequirepass %s\n" "$REDIS_PASSWORD" >/tmp/omarchy-redis.conf
       unset REDIS_PASSWORD
