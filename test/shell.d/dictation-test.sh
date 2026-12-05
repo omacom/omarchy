@@ -410,6 +410,59 @@ io.open, dofile = real_open, real_dofile
 LUA
 pass "desktop integration follows the selected backend without personal Hyprland config"
 
+# Hyprland closes its Lua state on every reload, and closing a popen pipe waits for the process behind it.
+# A backend process that ignores its pipe closing and SIGTERM, as Superwhisper 1.4.0's bridge did, must not hold that up.
+# Like Superwhisper's own guard, a finalizer made after the pipe writes to it and closes it before Hyprland's state does.
+integration_home="$test_tmp/integration"
+mkdir -p "$integration_home/omarchy/defaults" "$integration_home/stubborn"
+printf 'stubborn\n' > "$integration_home/omarchy/defaults/dictation"
+cat > "$integration_home/stubborn/shortcuts.lua" <<LUA
+local bridge = assert(io.popen([[exec sh -c 'echo \$\$ > "$integration_home/pid"; trap "" TERM; cat > "$integration_home/received"; exec sleep 60']], "w"))
+bridge:setvbuf("no")
+bridge:write("edge\n")
+close_guard = setmetatable({}, { __gc = function() bridge:write("closing\n"); bridge:close() end })
+integration_ran = true
+LUA
+closed=0
+INTEGRATION_HOME="$integration_home" timeout 15 lua - <<'LUA' || closed=1
+local root, home = os.getenv("ROOT"), os.getenv("INTEGRATION_HOME")
+package.path = root .. "/?.lua;" .. package.path
+package.loaded["default.hypr.paths"] = { config_home = home }
+o = { tiny = function() return false end, cmd_missing = function() return false end }
+local popen = io.popen
+require("default.hypr.dictation-backend")
+assert(io.popen == popen, "the backend's popen must not outlive its integration")
+assert(integration_ran, "the integration must have run")
+collectgarbage()
+collectgarbage()
+os.execute("sleep 4")
+assert(os.execute("kill -0 $(cat " .. home .. "/pid)"), "a backend's process must be left alone while Hyprland's Lua state lives")
+LUA
+pid=$(<"$integration_home/pid")
+kill -0 "$pid" 2>/dev/null && alive=1 || alive=0
+kill -KILL "$pid" 2>/dev/null || true
+(( closed == 0 && alive == 0 )) || fail "a backend's process can't hold up closing Hyprland's Lua state"
+[[ $(<"$integration_home/received") == $'edge\nclosing' ]] || fail "a backend's process still reads what Hyprland writes to it"
+pass "a backend's process can't hold up closing Hyprland's Lua state"
+
+# A process that exits once its pipe closes must see it close at once, and not be killed.
+mkdir -p "$integration_home/cooperative"
+printf 'cooperative\n' > "$integration_home/omarchy/defaults/dictation"
+cat > "$integration_home/cooperative/shortcuts.lua" <<LUA
+local bridge = assert(io.popen([[cat > "$integration_home/cooperative.received"; echo 'exited' > "$integration_home/cooperative.exited"]], "w"))
+bridge:setvbuf("no")
+bridge:write("edge\n")
+close_guard = setmetatable({}, { __gc = function() bridge:write("closing\n") end })
+LUA
+INTEGRATION_HOME="$integration_home" timeout 2 lua - <<'LUA' || fail "a backend's process sees its pipe close at once"
+package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
+package.loaded["default.hypr.paths"] = { config_home = os.getenv("INTEGRATION_HOME") }
+o = { tiny = function() return false end, cmd_missing = function() return false end }
+require("default.hypr.dictation-backend")
+LUA
+[[ $(<"$integration_home/cooperative.received") == $'edge\nclosing' && $(<"$integration_home/cooperative.exited") == "exited" ]] || fail "a backend's process sees its pipe close at once"
+pass "a backend's process sees its pipe close at once"
+
 cat > "$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
 exit 0
