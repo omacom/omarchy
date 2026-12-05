@@ -6,19 +6,23 @@
 
 # Runs once, early on the first boot after omarchy-system-factory-reset, via
 # omarchy-system-factory-reset-finish.service (armed by /var/lib/omarchy/provisioning/wipe-pending).
-# Ordered before home.mount/var-log.mount so @home and @log can be dropped and
-# recreated as empty subvolumes instead of rm -rf'd file by file.
+# Ordered before home.mount/var-log.mount/var-cache-pacman-pkg.mount so @home,
+# @log, and @pkg can be dropped and recreated as empty subvolumes instead of
+# rm -rf'd file by file.
 #
 # The root is already a fresh clone of @factory (staged by
 # omarchy-system-factory-reset); this deletes the previous root (@omarchy-old-*),
-# recreates @home/@log, and repairs /.snapshots. A reset staged by an older
-# Omarchy on a machine without @factory (wipe-degraded) kept its root instead,
-# and is scrubbed in place here.
+# recreates @home/@log/@pkg, removes any extra top-level subvolumes outside the
+# factory layout, and repairs /.snapshots. A reset staged by an older Omarchy on
+# a machine without @factory (wipe-degraded) kept its root instead, and is
+# scrubbed in place here.
 
 set -uo pipefail
 
 PROVISIONING_DIR=/var/lib/omarchy/provisioning
 TOP_MNT=/run/omarchy-system-factory-reset-finish-top
+FSTAB_PATH="${FSTAB_PATH:-/etc/fstab}"
+SYSTEMD_UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 
 [[ -f $PROVISIONING_DIR/wipe-pending ]] || exit 0
 
@@ -54,14 +58,18 @@ delete_subvolume() {
   [[ -d $path ]] || return 0
 
   if ! btrfs subvolume delete --recursive "$path" 2>/dev/null; then
-    # Older btrfs-progs without --recursive: delete nested subvolumes deepest
-    # first, then the subvolume itself.
+    # Older btrfs-progs without --recursive, or a read-only parent containing
+    # nested subvolumes: clear ro, delete nested subvolumes deepest first, then
+    # the subvolume itself.
+    btrfs property set -ts "$path" ro false 2>/dev/null || true
     local nested
     nested=$(btrfs subvolume list -o "$path" 2>/dev/null | awk '{print $NF}')
     if [[ -n $nested ]]; then
-      local sub
+      local sub child
       while IFS= read -r sub; do
-        delete_subvolume "$TOP_MNT/${sub#<FS_TREE>/}"
+        child="$TOP_MNT/${sub#<FS_TREE>/}"
+        [[ $child == "$path" ]] && continue
+        delete_subvolume "$child"
       done <<<"$nested"
     fi
     btrfs subvolume delete "$path"
@@ -70,8 +78,150 @@ delete_subvolume() {
 
 recreate_subvolume() {
   local name="$1"
-  delete_subvolume "$TOP_MNT/$name"
+  delete_subvolume "$TOP_MNT/$name" || return 1
   btrfs subvolume create "$TOP_MNT/$name"
+}
+
+canonical_fstab_source() {
+  local src="$1" val uuid resolved
+  case $src in
+    UUID=*) val=${src#UUID=}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    /dev/disk/by-uuid/*) val=${src#/dev/disk/by-uuid/}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    PARTUUID=*) val=${src#PARTUUID=}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
+    /dev/disk/by-partuuid/*) val=${src#/dev/disk/by-partuuid/}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
+    LABEL=*) printf 'label:%s\n' "${src#LABEL=}"; return 0 ;;
+    /dev/disk/by-label/*) printf 'label:%s\n' "${src#/dev/disk/by-label/}"; return 0 ;;
+    PARTLABEL=*) printf 'partlabel:%s\n' "${src#PARTLABEL=}"; return 0 ;;
+    /dev/disk/by-partlabel/*) printf 'partlabel:%s\n' "${src#/dev/disk/by-partlabel/}"; return 0 ;;
+  esac
+
+  if [[ $src == /dev/* && -e $src ]]; then
+    uuid=$(blkid -o value -s UUID "$src" 2>/dev/null || true)
+    if [[ -n $uuid ]]; then
+      printf 'uuid:%s\n' "${uuid,,}"
+      return 0
+    fi
+    resolved=$(readlink -f "$src" 2>/dev/null || true)
+    if [[ -n $resolved ]]; then
+      printf '%s\n' "$resolved"
+      return 0
+    fi
+  fi
+
+  printf '%s\n' "$src"
+}
+
+fstab_top_subvolumes() {
+  local fstab="${1:-$FSTAB_PATH}" top="${2:-$TOP_MNT}"
+  [[ -r $fstab ]] || return 0
+
+  local top_uuid=""
+  top_uuid=$(findmnt -M "$top" -no UUID 2>/dev/null || true)
+  [[ -z $top_uuid ]] || top_uuid="uuid:${top_uuid,,}"
+
+  local -a entries=() subvol_ids=()
+  local root_id="" line src mnt kind val canon_src
+  mapfile -t entries < <(awk '
+    function unescape(s,    out, i, c, oct) {
+      out = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" && substr(s, i + 1, 3) ~ /^[0-7][0-7][0-7]$/) {
+          oct = substr(s, i + 1, 3)
+          out = out sprintf("%c", substr(oct, 1, 1) * 64 + substr(oct, 2, 1) * 8 + substr(oct, 3, 1))
+          i += 3
+        } else {
+          out = out c
+        }
+      }
+      return out
+    }
+    /^[[:space:]]*#/ || NF < 4 { next }
+    $3 == "btrfs" {
+      if ($2 == "/") printf "%s\t/\troot\t\n", $1
+      n = split($4, opts, ",")
+      for (i = 1; i <= n; i++) {
+        if (opts[i] ~ /^subvol=/) {
+          val = unescape(substr(opts[i], 8))
+          sub(/^\//, "", val)
+          sub(/\/.*$/, "", val)
+          if (val != "") printf "%s\t%s\tname\t%s\n", $1, $2, val
+        } else if (opts[i] ~ /^subvolid=[0-9]+$/) {
+          printf "%s\t%s\tid\t%s\n", $1, $2, substr(opts[i], 10)
+        }
+      }
+    }
+  ' "$fstab")
+
+  for line in "${entries[@]}"; do
+    IFS=$'\t' read -r src mnt kind val <<<"$line"
+    if [[ $kind == "root" ]]; then
+      root_id=$(canonical_fstab_source "$src")
+    fi
+  done
+  [[ -n $root_id || -n $top_uuid ]] || return 0
+
+  for line in "${entries[@]}"; do
+    IFS=$'\t' read -r src mnt kind val <<<"$line"
+    [[ $kind == "root" ]] && continue
+    canon_src=$(canonical_fstab_source "$src")
+    if [[ -n $root_id && $canon_src == "$root_id" ]] || [[ -n $top_uuid && $canon_src == "$top_uuid" ]]; then
+      if [[ $kind == "name" ]]; then
+        printf '%s\n' "$val"
+      elif [[ $kind == "id" && $val != "0" && $val != "5" ]]; then
+        subvol_ids+=("$val")
+      fi
+    fi
+  done
+
+  if (( ${#subvol_ids[@]} > 0 )); then
+    local list id_regex
+    list=$(btrfs subvolume list "$top" 2>/dev/null) || return 1
+    id_regex=$(printf '%s|' "${subvol_ids[@]}")
+    id_regex="^(${id_regex%|})$"
+    awk -v ids="$id_regex" '
+      $1 == "ID" && $2 ~ ids && index($0, " path ") > 0 {
+        p = substr($0, index($0, " path ") + 6)
+        sub(/^<FS_TREE>\//, "", p)
+        sub(/^\//, "", p)
+        sub(/\/.*$/, "", p)
+        if (p != "") print p
+      }
+    ' <<<"$list"
+  fi
+}
+
+delete_extra_subvolumes() {
+  local fstab_preserved preserved entry name
+  fstab_preserved=$(fstab_top_subvolumes "$FSTAB_PATH" "$TOP_MNT") ||
+    abort "could not resolve fstab subvolumes"
+  preserved=$(
+    printf '%s\n' @ @factory @home @log @pkg
+    [[ -z $fstab_preserved ]] || printf '%s\n' "$fstab_preserved"
+  )
+
+  local old_nullglob old_dotglob
+  old_nullglob=$(shopt -p nullglob || true)
+  old_dotglob=$(shopt -p dotglob || true)
+  shopt -s nullglob dotglob
+
+  for entry in "$TOP_MNT"/*; do
+    [[ -d $entry ]] || continue
+    name=$(basename "$entry")
+    if grep -qxF -- "$name" <<<"$preserved"; then
+      continue
+    fi
+    btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
+    log "deleting extra top-level subvolume $name"
+    if ! delete_subvolume "$entry"; then
+      eval "$old_nullglob"
+      eval "$old_dotglob"
+      abort "could not delete extra subvolume $name"
+    fi
+  done
+
+  eval "$old_nullglob"
+  eval "$old_dotglob"
 }
 
 # Only for a reset staged by an Omarchy that still had the degraded path: the
@@ -153,6 +303,13 @@ main() {
   recreate_subvolume @home || abort "could not recreate @home"
   recreate_subvolume @log || abort "could not recreate @log"
 
+  if [[ -d $TOP_MNT/@pkg ]] || fstab_top_subvolumes | grep -qxF "@pkg"; then
+    log "recreating @pkg"
+    recreate_subvolume @pkg || abort "could not recreate @pkg"
+  fi
+
+  delete_extra_subvolumes
+
   repair_snapshots_dir
 
   umount "$TOP_MNT"
@@ -162,8 +319,8 @@ main() {
   fstrim -a 2>/dev/null || true
 
   rm -f "$PROVISIONING_DIR/wipe-pending" "$PROVISIONING_DIR/wipe-degraded"
-  rm -f /etc/systemd/system/sysinit.target.wants/omarchy-system-factory-reset-finish.service
-  rm -f /etc/systemd/system/omarchy-system-factory-reset-finish.service
+  rm -f "$SYSTEMD_UNIT_DIR/sysinit.target.wants/omarchy-system-factory-reset-finish.service"
+  rm -f "$SYSTEMD_UNIT_DIR/omarchy-system-factory-reset-finish.service"
 
   log "factory wipe complete"
 }
