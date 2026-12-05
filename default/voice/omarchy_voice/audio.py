@@ -194,9 +194,9 @@ context.modules = [
       audio.channels = 1
       audio.position = [ MONO ]
       aec.args = {{
-        webrtc.gain_control = false
+        webrtc.gain_control = true
         webrtc.high_pass_filter = true
-        webrtc.noise_suppression = true
+        webrtc.noise_suppression = false
         webrtc.voice_detection = false
       }}
       capture.props = {{

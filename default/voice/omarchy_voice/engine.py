@@ -41,9 +41,10 @@ from .client import (
 SAMPLE_RATE = 16000
 FRAME_MS = 32
 FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000
-VAD_THRESHOLD = 0.5
-MIN_SILENCE_SECS = 0.25
-MAX_SILENCE_SECS = 1.15
+VAD_THRESHOLD = 0.35
+MIN_SPEECH_FRAMES = 3
+MIN_SILENCE_SECS = 0.40
+MAX_SILENCE_SECS = 1.20
 BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
 SPEAKER_BARGE_IN_VAD = 0.78
@@ -51,7 +52,7 @@ SPEAKER_BARGE_IN_RMS = 0.020
 POST_SPEECH_GUARD_SECS = 0.60
 SELF_ECHO_WINDOW_SECS = 3.5
 ACK_LOOP_WINDOW_SECS = 15.0
-SMART_TURN_THRESHOLD = 0.55
+SMART_TURN_THRESHOLD = 0.65
 VOICE_PRESETS = ("woman", "man")
 VOICE_ALIASES = {
   "woman": "woman", "female": "woman", "lady": "woman", "her": "woman", "she": "woman",
@@ -716,6 +717,7 @@ class VoiceEngine:
     barge_in_needed = max(1, self.barge_in_frames)
 
     in_speech = False
+    speech_frames = 0
     speech_buf = bytearray()
     pre_roll: list[bytes] = []
     silence_frames = 0
@@ -758,9 +760,12 @@ class VoiceEngine:
           was_gated = False
           self.client.reset_vad()
 
-        active_turn = self._speaking_event.is_set() or self._thinking_event.is_set()
-        in_tail_guard = (not active_turn) and (now < self._speech_cooldown_until) and (self.barge_in_rms_threshold > 0.0)
-        strict_guard = active_turn or in_tail_guard
+        speaking_now = self._speaking_event.is_set()
+        active_turn = speaking_now or self._thinking_event.is_set()
+        in_tail_guard = (not speaking_now) and (now < self._speech_cooldown_until) and (self.barge_in_rms_threshold > 0.0)
+        # Only enforce the strict speaker-echo guard while speakers are actually emitting audio
+        # (or during the short acoustic reverb tail), never during silent 'thinking'.
+        strict_guard = speaking_now or in_tail_guard
         vad_thresh = self.barge_in_vad_threshold if strict_guard else VAD_THRESHOLD
         is_speech = self.client.is_speech(frame, threshold=vad_thresh)
         if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
@@ -783,6 +788,7 @@ class VoiceEngine:
               self._thinking_event.clear()
               self.overlay.update(active=True, phase="listening", assistant_text="")
               in_speech = True
+              speech_frames = barge_in_needed
               speech_buf = bytearray(b"".join(pre_roll))
               pre_roll.clear()
               silence_frames = 0
@@ -796,15 +802,18 @@ class VoiceEngine:
           last_activity = time.monotonic()
           if not in_speech:
             in_speech = True
+            speech_frames = 0
             speech_buf = bytearray(b"".join(pre_roll))
             pre_roll.clear()
             self.overlay.update(active=True, phase="listening")
+          speech_frames += 1
           speech_buf.extend(frame)
           silence_frames = 0
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
             utterance = bytes(speech_buf)
             speech_buf.clear()
             in_speech = False
+            speech_frames = 0
             silence_frames = 0
             self.client.reset_vad()
             self._start_turn(utterance)
@@ -819,25 +828,30 @@ class VoiceEngine:
             turn_complete = True
           elif silence_frames >= min_silence_frames:
             if getattr(self.client, "has_turn", False):
-              if self.client.turn_complete(bytes(speech_buf), threshold=SMART_TURN_THRESHOLD) is True:
-                turn_complete = True
+              # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
+              if (silence_frames - min_silence_frames) % 4 == 0:
+                if self.client.turn_complete(bytes(speech_buf), threshold=SMART_TURN_THRESHOLD) is True:
+                  turn_complete = True
             elif silence_frames >= max(min_silence_frames + 4, int(0.45 / frame_secs)):
               turn_complete = True
 
           if turn_complete:
             utterance = bytes(speech_buf)
+            had_enough_speech = speech_frames >= MIN_SPEECH_FRAMES
             speech_buf.clear()
             in_speech = False
+            speech_frames = 0
             silence_frames = 0
             self.client.reset_vad()
             last_activity = time.monotonic()
-            self._start_turn(utterance)
-            if self.once:
-              self._wait_active_turn(timeout=120.0)
-              break
+            if had_enough_speech:
+              self._start_turn(utterance)
+              if self.once:
+                self._wait_active_turn(timeout=120.0)
+                break
         else:
           pre_roll.append(frame)
-          if len(pre_roll) > 6:
+          if len(pre_roll) > 12:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
             last_activity = now
