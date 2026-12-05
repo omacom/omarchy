@@ -425,6 +425,30 @@ omarchy-remove-dictation-voxtype
 if omarchy-default-dictation 2> "$test_tmp/error"; then fail "removal must not auto-select another backend"; fi
 pass "removal clears selection without automatic fallback"
 
+export XDG_DATA_HOME="$test_tmp/data" XDG_STATE_HOME="$test_tmp/state"
+mkdir -p "$XDG_CONFIG_HOME/systemd/user" "$XDG_CONFIG_HOME/voxtype" "$XDG_CONFIG_HOME/omarchy/plugins" "$XDG_DATA_HOME/voxtype/models" "$XDG_STATE_HOME/voxtype"
+touch "$XDG_CONFIG_HOME/systemd/user/voxtype.service" "$XDG_DATA_HOME/voxtype/models/model" "$XDG_STATE_HOME/voxtype/model_upgrade.json"
+voxtype_plugin="$XDG_CONFIG_HOME/omarchy/plugins/io.voxtype.settings"
+ln -s /usr/share/voxtype/omarchy-plugin/io.voxtype.settings "$voxtype_plugin"
+ln -s /custom/plugin "$XDG_CONFIG_HOME/omarchy/plugins/custom"
+if REMOVE_EXIT=1 omarchy-remove-dictation-voxtype > "$test_tmp/output" 2>&1; then
+  fail "failed Voxtype package removal must fail"
+fi
+[[ -f $XDG_CONFIG_HOME/systemd/user/voxtype.service ]] || fail "failed package removal must preserve the Voxtype user unit"
+pass "failed Voxtype package removal preserves its user unit"
+DICTATION_INSTALLED="" omarchy-remove-dictation-voxtype > "$test_tmp/output" 2>&1 || fail "removal must not fail when Voxtype is already gone"
+for leftover in "$XDG_CONFIG_HOME/systemd/user/voxtype.service" "$XDG_CONFIG_HOME/voxtype" "$XDG_DATA_HOME/voxtype" "$XDG_STATE_HOME/voxtype" "$voxtype_plugin"; do
+  [[ ! -e $leftover && ! -L $leftover ]] || fail "removal must clean up $leftover"
+done
+[[ -L $XDG_CONFIG_HOME/omarchy/plugins/custom ]] || fail "removal must preserve unrelated plugins"
+DICTATION_INSTALLED="" omarchy-remove-dictation-voxtype > "$test_tmp/output" 2>&1 || fail "removal must be safe to repeat with nothing left"
+pass "removal cleans up Voxtype leftovers and tolerates missing pieces"
+
+ln -s /custom/plugin "$voxtype_plugin"
+DICTATION_INSTALLED="" omarchy-remove-dictation-voxtype
+[[ $(readlink "$voxtype_plugin") == "/custom/plugin" ]] || fail "removal must preserve a custom Voxtype settings link"
+pass "removal preserves a custom Voxtype settings link"
+
 cat > "$test_tmp/bin/omarchy-shell" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >> "$DICTATION_LOG"
