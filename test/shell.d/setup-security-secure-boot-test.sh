@@ -189,8 +189,23 @@ STUB
 cat >"$stub_bin/sudo" <<'STUB'
 #!/bin/bash
 if [[ ${1:-} == "-v" ]]; then
+  printf 'sudo -v\n' >>"${CALL_LOG:?}"
   [[ ${FAKE_SUDO_FAIL:-0} == "1" ]] && exit 1
   exit 0
+fi
+if [[ ${1:-} == "-n" && ${2:-} == "true" ]]; then
+  exit 1
+fi
+if [[ ${1:-} == "od" || ( ${1:-} == "test" && ${2:-} == "-s" ) ]]; then
+  printf 'sudo %s\n' "$*" >>"${CALL_LOG:?}"
+  target="${!#}"
+  if [[ ${FAKE_SUDO_UNREADABLE:-0} == "1" && -e $target && ! -r $target ]]; then
+    chmod u+r "$target"
+    "$@"
+    rc=$?
+    chmod a-r "$target"
+    exit "$rc"
+  fi
 fi
 exec "$@"
 STUB
@@ -712,14 +727,20 @@ grep -q "Hardware IOMMU" <<<"$out" || fail "aarch64 missing IOMMU reports clear 
 ! grep -q "omarchy-boot-switch" "$test_dir/arm-no-iommu.calls" ||
   fail "aarch64 missing IOMMU must not invoke omarchy-boot-switch"
 
-# ACPI IORT with an SMMUv3 node (type 4) satisfies the IOMMU check without iommu_groups
+# Root-only ACPI IORT with an SMMUv3 node (type 4) satisfies the IOMMU check via sudo without iommu_groups
 root="$test_dir/arm-iort-smmu/root"
 mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
 : >"$root/dev/tpmrm0"
 echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
 write_iort_node "$root/sys/firmware/acpi/tables/IORT" 4
-out=$(run_case arm-iort-smmu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=no)
-grep -q "Step 1 of 3" <<<"$out" || fail "aarch64 ACPI IORT with SMMUv3 node passes IOMMU preflight" "$out"
+chmod 000 "$root/sys/firmware/acpi/tables/IORT"
+out=$(run_case arm-iort-smmu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_SUDO_UNREADABLE=1 FAKE_CONFIRM_ANSWERS=no)
+chmod 644 "$root/sys/firmware/acpi/tables/IORT"
+grep -q "Step 1 of 3" <<<"$out" || fail "aarch64 root-only ACPI IORT with SMMUv3 node passes IOMMU preflight" "$out"
+grep -qx "sudo -v" "$test_dir/arm-iort-smmu.calls" ||
+  fail "aarch64 root-only ACPI IORT authenticates sudo before reading" "$(cat "$test_dir/arm-iort-smmu.calls")"
+grep -q "sudo od -An -v -tu1 .*/sys/firmware/acpi/tables/IORT" "$test_dir/arm-iort-smmu.calls" ||
+  fail "aarch64 ACPI IORT table must be read via sudo" "$(cat "$test_dir/arm-iort-smmu.calls")"
 
 # Active DKMS module refuses before switching
 root="$test_dir/arm-dkms/root"

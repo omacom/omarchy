@@ -133,7 +133,7 @@ restart_and_resume() {
 authenticate() {
   if ! sudo -n true 2>/dev/null; then
     printf '\033[1mSecure Boot\033[0m\nChecking firmware keys and boot files needs administrator rights.\n\n'
-    sudo -v
+    sudo -v || return $?
     echo ""
   fi
 }
@@ -327,9 +327,11 @@ enable_secure_boot() {
 
 aarch64_iort_has_smmu() {
   local path=$1
-  [[ -r $path && -s $path ]] || return 1
+  [[ -e $path ]] || return 1
+  authenticate || exit $?
+  sudo test -s "$path" 2>/dev/null || return 1
   local -a b=()
-  read -r -a b < <(od -An -v -tu1 "$path" 2>/dev/null | tr '\n' ' '; printf '\n')
+  read -r -a b < <(sudo od -An -v -tu1 "$path" 2>/dev/null | tr '\n' ' '; printf '\n')
   local len=${#b[@]}
   (( len >= 48 )) || return 1
   # Magic "IORT" (0x49 0x4f 0x52 0x54)

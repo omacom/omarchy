@@ -50,14 +50,12 @@ names() {
 if [[ $platform == "x86" ]]; then
   names "${files[@]}" | awk '!seen[$0]++'
 else
-  apple=0
-  [[ $platform == "aarch64-apple" ]] && apple=1
   names "${files[@]}" | awk \
     -v skips=<(names "$OMARCHY_PATH/install/omarchy-x86_64-only.packages") \
-    -v apple="$apple" '
+    -v platform="$platform" '
     BEGIN {
       while ((getline name < skips) > 0) skip[name] = 1
-      if (apple) skip["omarchy-boot-secure"] = 1
+      if (platform == "aarch64-apple") skip["omarchy-boot-secure"] = 1
     }
     !skip[$0] && !seen[$0]++'
 fi
