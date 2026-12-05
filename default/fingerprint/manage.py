@@ -23,11 +23,13 @@ def report(data):
 
 
 class Readers:
-  def __init__(self):
+  def __init__(self, owner=None):
     self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    manager = Gio.DBusProxy.new_sync(self.bus, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
-                                     None, SERVICE, MANAGER, SERVICE + ".Manager", None)
-    self.owner = manager.get_name_owner()
+    if owner is None:
+      manager = Gio.DBusProxy.new_sync(self.bus, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
+                                       None, SERVICE, MANAGER, SERVICE + ".Manager", None)
+      owner = manager.get_name_owner()
+    self.owner = owner
     if not self.owner:
       raise ValueError("unavailable")
     self.prefix = self.bus.get_guid() + "|" + self.owner
@@ -160,12 +162,16 @@ def capacity(props):
   return 3 if props["name"] == APPLE else len(FINGERS)
 
 
-def snapshot(token):
-  data = {"readers": [], "reader": "", "prints": [], "capacity": 0,
+def empty_snapshot():
+  return {"readers": [], "reader": "", "prints": [], "capacity": 0,
           "lockPam": LOCK_PAM.exists(), "lock": LOCK_PAM.exists() and not LOCK_OFF.exists(),
           "sudo": {True: "on", False: "off", None: "custom"}[sudo_pam.enabled()]}
+
+
+def snapshot(token, owner=None):
+  data = empty_snapshot()
   try:
-    readers = Readers()
+    readers = Readers(owner)
     data["readers"] = [{"token": readers.prefix + path, "name": props["name"]}
                        for path, props in readers.devices]
     if not token:
@@ -187,10 +193,47 @@ def snapshot(token):
   report(data)
 
 
+def watch(initial):
+  # ListEnrolledFingers registers this connection as a client until it closes.
+  # The daemon stays available without claiming a reader or polling it.
+  bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+  loop = GLib.MainLoop()
+  owner = ""
+
+  def appeared(connection, name, new_owner):
+    nonlocal owner, initial
+    owner = new_owner
+    snapshot(initial, owner)
+    initial = ""
+
+  def vanished(connection, name):
+    nonlocal owner
+    owner = ""
+    report(dict(empty_snapshot(), error="unavailable"))
+
+  def request(channel, condition):
+    status, token, _, _ = channel.read_line()
+    if status != GLib.IOStatus.NORMAL:
+      loop.quit()
+      return False
+    if owner:
+      snapshot(token.rstrip("\n"), owner)
+    else:
+      report(dict(empty_snapshot(), error="unavailable"))
+    return True
+
+  Gio.bus_watch_name_on_connection(bus, SERVICE, Gio.BusNameWatcherFlags.AUTO_START, appeared, vanished)
+  channel = GLib.IOChannel.unix_new(0)
+  GLib.io_add_watch(channel, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, request)
+  loop.run()
+
+
 if __name__ == "__main__":
   args = sys.argv[1:]
   try:
-    if args[:1] == ["list"] and len(args) in (1, 2):
+    if args[:1] == ["watch"] and len(args) == 2:
+      watch(args[1])
+    elif args[:1] == ["list"] and len(args) in (1, 2):
       snapshot(args[1] if len(args) == 2 else "")
     elif ((len(args) == 3 and args[0] in ("add", "remove", "verify"))
           or (len(args) == 4 and args[0] == "rename")):
@@ -207,5 +250,6 @@ if __name__ == "__main__":
       if remote in (SERVICE + ".Error.PermissionDenied", "org.freedesktop.DBus.Error.AccessDenied",
                     "org.freedesktop.PolicyKit1.Error.NotAuthorized"):
         reason = "denied"
-    print("fail", reason, flush=True)
+    if args[:1] != ["watch"]:
+      print("fail", reason, flush=True)
     sys.exit(3 if reason == "no-match" else 1)

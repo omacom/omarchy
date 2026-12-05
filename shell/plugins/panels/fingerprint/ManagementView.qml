@@ -151,13 +151,13 @@ FocusScope {
     id: ctl
     reader: view.initialReader
     onRenamed: { view.renaming = false; view.forceActiveFocus() }
-    onRefreshed: {
-      if (!view.entry) {
+    onRefreshed: function(readerChanged) {
+      if (readerChanged || !view.entry) {
         view.selected = ""
         view.confirming = false
         editor.text = ""
       }
-      if (!view.entry || !state.canRename) view.renaming = false
+      if (readerChanged || !view.entry || !state.canRename) view.renaming = false
     }
   }
 

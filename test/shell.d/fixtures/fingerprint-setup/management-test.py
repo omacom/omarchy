@@ -1,6 +1,7 @@
 """Exercise the panel helper on a private system bus with one three-slot reader."""
 import json
 import os
+import select
 from pathlib import Path
 import subprocess
 import sys
@@ -29,6 +30,7 @@ def serve(ready):
       result = GLib.Variant("(o)", (DEVICE_PATH,))
     elif name == "ListEnrolledFingers":
       assert values == ("",)
+      Path(ready).with_suffix(".client").write_text(sender)
       result = GLib.Variant("(as)", (fingers,))
     elif name == "Claim":
       assert claimed is None and values == ("",)
@@ -124,6 +126,42 @@ def exercise():
       assert "matched" in run("verify", reader, finger)
       run("remove", reader, finger)
       assert [row["slot"] for row in snapshot()["prints"]] == ["left-thumb"]
+
+      labels.unlink()
+
+      # fprintd keeps ListEnrolledFingers clients until their bus connection
+      # closes. The panel holds one without claiming or polling the reader.
+      watch = subprocess.Popen([HELPER, "watch", reader], env=env, text=True,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+      def update():
+        assert select.select([watch.stdout], [], [], 5)[0], "missing reader update"
+        return json.loads(watch.stdout.readline())
+      try:
+        assert update()["reader"] == reader
+        client = ready.with_suffix(".client").read_text()
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        def client_connected():
+          return bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                               "NameHasOwner", GLib.Variant("(s)", (client,)), None,
+                               Gio.DBusCallFlags.NONE, 2000, None).unpack()[0]
+        assert client_connected()
+        service.terminate()
+        service.wait(timeout=3)
+        assert not update()["reader"]
+        service = subprocess.Popen([sys.executable, __file__, "serve", str(ready)], env=env)
+        current = update()
+        assert current["reader"] and current["reader"] != reader
+        run("remove", reader, finger, ok=False)
+        watch.stdin.write(current["reader"] + "\n")
+        watch.stdin.flush()
+        assert update()["prints"][0]["slot"] == finger
+        watch.stdin.close()
+        assert watch.wait(timeout=3) == 0
+        assert not client_connected()
+      finally:
+        if watch.poll() is None:
+          watch.terminate()
+          watch.wait(timeout=3)
     finally:
       service.terminate()
       service.wait(timeout=3)

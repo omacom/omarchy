@@ -15,17 +15,22 @@ Item {
   property bool mismatch: false
   property bool matched: false
   property string notice: ""
-  readonly property bool busy: list.running || action !== ""
+  property bool listing: true
+  readonly property bool busy: listing || action !== ""
   property bool scanning: false
   property string verifyFinger: ""
   readonly property bool authorizing: (action === "verify" && !scanning) || action === "remove" || action === "sudo-on" || action === "sudo-off" || action === "prepare-lock"
-  signal refreshed()
+  signal refreshed(bool readerChanged)
   signal renamed()
 
   function refresh(token) {
-    reader = token || ""
-    list.command = [helper, "list", reader]
-    list.running = true
+    listing = true
+    if (list.running) {
+      list.write((token || "") + "\n")
+    } else {
+      list.command = [helper, "watch", token || ""]
+      list.running = true
+    }
   }
   Component.onCompleted: refresh(reader)
 
@@ -79,26 +84,34 @@ Item {
     runAuthorized(on ? "sudo-on" : "sudo-off", ["/usr/share/omarchy/default/fingerprint/sudo_pam.py", on ? "enable" : "disable"], reason)
   }
 
+  function updateState(data) {
+    const previous = state.reader
+    state = data
+    reader = data.reader
+    listing = false
+    if (previous !== reader) {
+      matched = false
+      clearMismatch()
+      if (action === "verify" || action === "remove" || action === "rename") {
+        action = "cancel"
+        worker.running = false
+      }
+    } else if (mismatch && !data.prints.some(p => verification.slot === "any" || p.slot === verification.slot)) {
+      clearMismatch()
+    }
+    if (data.error) notice = Commons.I18n.t("fingerprint.failNoReader")
+    refreshed(previous !== reader)
+  }
+
   Process {
     id: list
-    stdout: StdioCollector { id: result; waitForEnd: true }
-    onExited: function(code) {
-      try {
-        if (code !== 0) throw new Error()
-        root.state = JSON.parse(result.text)
-        root.reader = root.state.reader
-        if (root.state.error) root.notice = Commons.I18n.t("fingerprint.failNoReader")
-      } catch (e) {
-        root.state = { readers: [], reader: "", prints: [], capacity: 0, lock: false, sudo: "custom" }
-        root.notice = Commons.I18n.t("fingerprint.manageFailed")
-      }
-      // A retry belongs to one reader and one slot, even after a hot unplug.
-      if (root.mismatch && (root.state.reader !== root.verification.reader ||
-            !root.state.prints.some(p => root.verification.slot === "any" || p.slot === root.verification.slot))) {
-        root.clearMismatch()
-        root.notice = Commons.I18n.t("fingerprint.manageFailed")
-      }
-      root.refreshed()
+    stdinEnabled: true
+    stdout: SplitParser {
+      onRead: function(line) { root.updateState(JSON.parse(line)) }
+    }
+    onExited: {
+      root.updateState({ readers: [], reader: "", prints: [], capacity: 0, lock: false, sudo: "custom" })
+      root.notice = Commons.I18n.t("fingerprint.manageFailed")
     }
   }
 
