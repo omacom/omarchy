@@ -245,6 +245,23 @@ def save_stt_preference(stt: str) -> str:
   return chosen
 
 
+def load_record_preference() -> bool:
+  return bool(_load_voice_config().get("record", False))
+
+
+def save_record_preference(enabled: bool) -> bool:
+  data = _load_voice_config()
+  data["record"] = bool(enabled)
+  _save_voice_config(data)
+  return bool(enabled)
+
+
+def voice_samples_dir() -> Path:
+  xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+  base = Path(xdg) if (xdg and os.path.isabs(xdg)) else (Path.home() / ".local" / "state")
+  return base / "omarchy" / "voice-samples"
+
+
 def runtime_dir() -> Path:
   override = os.environ.get("OMARCHY_VOICE_RUNTIME_DIR", "").strip()
   if override and os.path.isabs(override):
@@ -533,9 +550,12 @@ class VoiceEngine:
         try:
           self.record_dir.mkdir(parents=True, exist_ok=True)
           os.chmod(self.record_dir, 0o700)
-          wav_file = self.record_dir / f"turn-{int(time.time() * 1000)}-{turn_id}.wav"
-          write_pcm_wav(wav_file, stt_pcm, sample_rate=SAMPLE_RATE)
-          saved_wav = wav_file.name
+          stamp = f"{int(time.time() * 1000)}-{turn_id}"
+          raw_file = self.record_dir / f"turn-{stamp}-raw.wav"
+          stt_file = self.record_dir / f"turn-{stamp}-stt.wav"
+          write_pcm_wav(raw_file, pcm_bytes, sample_rate=SAMPLE_RATE)
+          write_pcm_wav(stt_file, stt_pcm, sample_rate=SAMPLE_RATE)
+          saved_wav = raw_file.name
         except OSError:
           saved_wav = ""
       t_stt = time.monotonic()
@@ -828,10 +848,31 @@ class VoiceEngine:
       aec=self.aec_active,
     )
 
+    session_wav = None
+    if self.record_dir is not None:
+      try:
+        import wave
+        self.record_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.record_dir, 0o700)
+        spath = self.record_dir / f"session-{int(time.time())}.wav"
+        session_wav = wave.open(str(spath), "wb")
+        session_wav.setnchannels(1)
+        session_wav.setsampwidth(2)
+        session_wav.setframerate(SAMPLE_RATE)
+        os.chmod(spath, 0o600)
+        _vlog("recording_session", path=str(spath))
+      except OSError:
+        session_wav = None
+
     try:
       for frame in frame_iter:
         if self._stop_event.is_set():
           break
+        if session_wav is not None and frame:
+          try:
+            session_wav.writeframes(frame)
+          except OSError:
+            pass
 
         now = time.monotonic()
 
@@ -980,6 +1021,11 @@ class VoiceEngine:
           if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
             break
     finally:
+      if session_wav is not None:
+        try:
+          session_wav.close()
+        except Exception:
+          pass
       self._cancel_active_turn()
       self._wait_active_turn(timeout=0.8)
       self.overlay.update(active=False, phase="idle")
@@ -991,8 +1037,12 @@ def run_live_session(once: bool = False, voice: str = "", stt: str = "", record:
   rdir = runtime_dir()
   rdir.mkdir(parents=True, exist_ok=True)
   os.chmod(rdir, 0o700)
-  record_enabled = record or os.environ.get("OMARCHY_VOICE_RECORD", "").strip().lower() in ("1", "true", "yes")
-  rec_dir = (rdir / "recordings") if record_enabled else None
+  record_enabled = (
+    record
+    or load_record_preference()
+    or os.environ.get("OMARCHY_VOICE_RECORD", "").strip().lower() in ("1", "true", "yes")
+  )
+  rec_dir = voice_samples_dir() if record_enabled else None
 
   # Single-instance session lock prevents concurrent starts from overwriting PID/AEC state.
   lock_fp = open(rdir / "session.lock", "a+", encoding="utf-8")

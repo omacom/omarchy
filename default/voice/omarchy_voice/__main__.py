@@ -9,12 +9,15 @@ import sys
 from .engine import (
   VOICE_PRESETS,
   collect_doctor_report,
+  load_record_preference,
   load_stt_preference,
   load_voice_preference,
   run_live_session,
   run_say,
+  save_record_preference,
   save_stt_preference,
   save_voice_preference,
+  voice_samples_dir,
 )
 from .stt import STT_ENGINES, SuperwhisperSTT
 from .tour import run_tour_session
@@ -39,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
 
   p_stt = sub.add_parser("stt", help="Show or set the preferred STT engine (local, superwhisper, auto)")
   p_stt.add_argument("name", nargs="?", default="", help="STT engine: local, superwhisper, or auto")
+
+  p_rec = sub.add_parser("record", help="Enable or disable saving debug audio samples for tuning")
+  p_rec.add_argument("mode", nargs="?", default="", help="on, off, or omit to show status")
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
@@ -97,6 +103,23 @@ def main(argv: list[str] | None = None) -> int:
     chosen = save_stt_preference(args.name)
     print(f"STT engine set to: {chosen}")
     return 0
+
+  if args.cmd == "record":
+    if not args.mode:
+      enabled = load_record_preference()
+      print(f"Debug recording: {'on' if enabled else 'off'} (dir: {voice_samples_dir()})")
+      return 0
+    low = args.mode.strip().lower()
+    if low in ("on", "true", "1", "yes"):
+      save_record_preference(True)
+      print(f"Debug recording enabled -> {voice_samples_dir()}")
+      return 0
+    if low in ("off", "false", "0", "no"):
+      save_record_preference(False)
+      print("Debug recording disabled")
+      return 0
+    print("Usage: omarchy voice record [on|off]", file=sys.stderr)
+    return 2
 
   if args.cmd == "say":
     return run_say(" ".join(args.text), voice=args.voice)

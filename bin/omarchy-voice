@@ -9,6 +9,7 @@
 # omarchy:subcommand=tour [--foreground] [--voice <name>] — Take an interactive voice-led tour of Omarchy
 # omarchy:subcommand=voice [woman|man|<name>] — Show or set the preferred voice (with sample preview)
 # omarchy:subcommand=stt [local|superwhisper|auto] — Show or set the pluggable speech-to-text engine
+# omarchy:subcommand=record [on|off] — Enable or disable saving captured voice samples for tuning
 # omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
@@ -248,6 +249,9 @@ voice)
 stt)
   run_py stt "$@"
   ;;
+record)
+  run_py record "$@"
+  ;;
 stop)
   stop_session
   ;;
@@ -275,7 +279,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|tour|voice|stt|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|tour|voice|stt|record|say|status|setup|doctor>" >&2
   exit 2
   ;;
 esac
