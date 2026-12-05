@@ -100,7 +100,7 @@ Item {
     id: limitsRetry
     interval: 30000
     repeat: false
-    onTriggered: root.runUpdate("limits", root.retryAgentIds)
+    onTriggered: root.runUpdate("scheduled-limits", root.retryAgentIds)
   }
 
   function scheduleLimitsRetry() {
@@ -150,7 +150,7 @@ Item {
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
+    onTriggered: root.runUpdate(root.nearLimit ? "scheduled-limits" : "scheduled")
   }
 
   Process {
@@ -183,8 +183,9 @@ Item {
 
   function updateCommand(kind, agentIds) {
     var command = ["omarchy-agent-usage-update"]
+    if (kind === "scheduled" || kind === "scheduled-limits") command.push("--scheduled")
     if (kind === "force") command.push("--force")
-    if (kind === "limits") command.push("--limits-only")
+    if (kind === "limits" || kind === "scheduled-limits") command.push("--limits-only")
     var providers = settings && settings.providers ? settings.providers : {}
     for (var id in providers) {
       if (providers[id] && providers[id].enabled === false) command.push("--except", id)
@@ -197,9 +198,11 @@ Item {
 
   function runUpdate(kind, agentIds) {
     if (updateProcess.running) {
-      // Collapse queued requests to one full rerun; a forced refresh outranks
-      // the cheaper kinds it might have been queued behind.
-      if (kind === "force" || root.pendingUpdateKind === "") root.pendingUpdateKind = kind
+      // Keep one rerun. An explicit refresh after a sign-in needs its own run.
+      if (kind === "force" || root.pendingUpdateKind === "")
+        root.pendingUpdateKind = kind
+      else if (!kind.startsWith("scheduled") && root.pendingUpdateKind.startsWith("scheduled"))
+        root.pendingUpdateKind = root.pendingUpdateKind === "scheduled" ? "normal" : kind
       return
     }
     updateProcess.command = updateCommand(kind, agentIds)
