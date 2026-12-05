@@ -10,6 +10,7 @@ hl.on("hyprland.start", function()
   -- out of the way of the first frame.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all; omarchy-provision-next-boot; sleep 2; systemctl --user start omarchy-browser-prewarm.service")
   hl.exec_cmd("omarchy-powerprofiles-init")
+  hl.exec_cmd("omarchy-realtime-repair --after-login")
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
