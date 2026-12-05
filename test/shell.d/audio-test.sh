@@ -118,16 +118,17 @@ const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 // Platform quirks arrive as hints; the audio code names no platform or hardware of its own.
 const sources = ['shell/plugins/panels/audio/Panel.qml', 'shell/plugins/panels/audio/Model.js', 'shell/Commons/AudioNodes.qml',
+  'shell/Commons/VolumeSink.qml',
   'shell/Commons/AudioNodesModel.js', 'shell/Commons/UntypedInput.qml', 'shell/plugins/bar/widgets/Microphone.qml',
   'bin/omarchy-audio-input-set-default', 'bin/omarchy-audio-sink-availability']
 for (const file of sources)
   assert(!/apple|asahi|macbook|j[0-9]{3}|omarchy-hw-|platform-sound/i.test(read(file)), file + ' names no platform')
 
-const panel = read('shell/plugins/panels/audio/Panel.qml')
+const volumeSink = read('shell/Commons/VolumeSink.qml')
 {
-  const body = panel.match(/function resolveVolumeSink\(\) \{([\s\S]*?)\n  \}/)[1]
+  const body = volumeSink.match(/function resolveVolumeSink\(\) \{([\s\S]*?)\n  \}/)[1]
   const resolve = new Function('sink', 'volumeSinkProc', 'state', body.replace(/\b(volumeSinkName|volumeSinkStale|volumeSinkGeneration|volumeSinkRequest)\b/g, 'state.$1'))
-  const finished = new Function('root', 'text', panel.match(/onStreamFinished: \{\s*(if \(root\.volumeSinkRequest[^\n]*)/)[1])
+  const finished = new Function('root', 'text', volumeSink.match(/onStreamFinished: \{\s*(if \(root\.volumeSinkRequest[^\n]*)/)[1])
   const proc = { running: false }
   const state = { volumeSinkName: '', volumeSinkStale: false, volumeSinkGeneration: 0, volumeSinkRequest: -1 }
   resolve({ name: 'alsa_output.pci-0000_00_1f.3.analog-stereo' }, proc, state)
@@ -140,7 +141,7 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   assert(state.volumeSinkStale, 'a change during a resolve is marked for a rerun')
   {
     // Quickshell still reports the process running while it signals exit.
-    const exited = new Function('root', 'Qt', panel.match(/id: volumeSinkProc[\s\S]*?onExited: \{([\s\S]*?)\n    \}/)[1])
+    const exited = new Function('root', 'Qt', volumeSink.match(/id: volumeSinkProc[\s\S]*?onExited: \{([\s\S]*?)\n    \}/)[1])
     const deferred = []
     const sink = { name: 'omarchy_speaker_tuning' }
     state.resolveVolumeSink = () => resolve(sink, proc, state)
