@@ -63,7 +63,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + F` | Go full screen |
 | `Super + Alt + F` | Go full width |
 | `Super + Ctrl + F` | Go full screen inside window |
-| `Super + Arrow` | Move focus to window in direction of arrow, crossing to the monitor on that side at the screen's edge |
+| `Super + Arrow` | Move focus to window in direction of arrow, crossing to the monitor on that side at the screen's edge. With [Window Snapping](08-navigation.md#snapping-windows) on, snap a window on a floating workspace instead |
 | `Super + Shift + Arrow` | Swap window with another in direction of arrow, including one on the monitor on that side |
 | `Super + Left Mouse` | Drag window around |
 | `Super + Right Mouse` | Resize window |
