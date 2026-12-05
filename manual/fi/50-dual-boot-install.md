@@ -1,16 +1,16 @@
-# Kaksoiskäynnistyksen asennus
+# Kaksoiskäynnistysasennus
 
-Voit asentaa Omarchyn yksittäiselle osiolle Windowsin tai muiden asennusten rinnalle.
+Voit asentaa Omarchyn yhdelle osiolle Windowsin tai muiden asennusten rinnalle.
 
-Tässä asennustavassa osio suojataan silti oletuksena LUKS-salauksella, joten se ei käytännössä eroa koko levyn asennuksesta ja vaatii vain vapaata tilaa levyllä.
+Tämä asennustapa salaa osion silti LUKSilla, joten se ei käytännössä eroa koko levyn asennuksesta ja vaatii vain, että levyllä on vapaata tilaa.
 
 ## Tilan tekeminen Windowsissa
 
-Asentaaksesi Windowsin rinnalle kirjoita Käynnistä-valikkoon `disk management` ja valitse vaihtoehto **Create and format hard disk partitions**.
+Asentaaksesi Omarchyn Windowsin rinnalle kirjoita aloitusvalikkoon `disk management` ja valitse vaihtoehto **Create and format hard disk partitions**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Jos Windows käyttää BitLockeria, [poista se käytöstä](#bitlocker) ensin. Napsauta sitten osiota hiiren oikealla painikkeella ja valitse **Shrink Volume**.
+Jos Windows käyttää BitLockeria, [sammuta se](#bitlocker) ensin. Napsauta sitten osiota hiiren oikealla painikkeella ja valitse **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -18,33 +18,33 @@ Jos Windows käyttää BitLockeria, [poista se käytöstä](#bitlocker) ensin. N
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Kun olet valmis, sinun pitäisi nähdä jotakin tämänkaltaista, jossa 50GB:n osio on tässä esimerkissä paikka, johon asennamme Omarchyn.
+Kun olet valmis, sinun pitäisi nähdä jotain tämänkaltaista, jossa 50 Gt:n osio on tässä esimerkissä paikka, johon asennamme Omarchyn.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Omarchyn asentaminen
 
-Omarchyn asennusprosessi on käytännössä sama kuin normaalisti. Kun olet valinnut levysi, saat vaihtoehdon **Free space install**. Valitse kyseinen vaihtoehto, jotta koko levyä ei pyyhitä.
+Omarchyn asennusprosessi on käytännössä samanlainen kuin normaalisti. Kun olet valinnut levysi, saat vaihtoehdon **Free space install**. Valitse se vaihtoehto, jotta et tyhjennä koko levyä.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Vahvista, että kaikki näyttää hyvältä, ja odota asennuksen valmistumista normaalisti.
+Vahvista, että kaikki näyttää hyvältä, ja odota asennuksen valmistumista kuten normaalisti.
  ![dual-boot-6](images/dual-boot-6.webp)
 
 ## Käyttöjärjestelmän valitseminen käynnistyksessä
 
 Suorita `omarchy-boot-backend` nähdäksesi, mikä käynnistysvalikko sinulla on:
 
-- **`systemd-boot`:** Windows näkyy valikossa itsestään. Jos valikko ei tule näkyviin, pidä `Space` pohjassa tietokoneen käynnistyessä. Jos Windowsia ei ole listattu, valitse sen sijaan Windows Boot Manager tietokoneesi omasta käynnistysvalikosta.
+- **`systemd-boot`:** Windows näkyy valikossa itsestään. Jos valikko ei tule näkyviin, pidä `Space` painettuna tietokoneen käynnistyessä. Jos Windowsia ei ole luettelossa, valitse sen sijaan Windows Boot Manager tietokoneesi omasta käynnistysvalikosta.
 - **`limine`:** Suorita `limine-scan` lisätäksesi Windowsin valikkoon. Paina mitä tahansa näppäintä heti, kun Limine käynnistyy, avataksesi valikon.
 
 ## BitLocker
 
-Asennusohjelma pysähtyy, jos levy käyttää yhä BitLockeria. Poista Windowsissa BitLocker käytöstä jokaiselta kyseisen levyn asemalta kohdassa **Control Panel > BitLocker Drive Encryption** tai poista käytöstä **Settings > Privacy & security > Device encryption**. Odota, kunnes salauksen purkaminen on valmis, ennen kuin pienennät osiota. BitLockerin keskeyttäminen ei riitä.
+Asennusohjelma pysähtyy, jos levy käyttää yhä BitLockeria. Sammuta Windowsissa BitLocker jokaiselta kyseisellä levyllä olevalta asemalta kohdassa **Control Panel > BitLocker Drive Encryption** tai sammuta **Settings > Privacy & security > Device encryption**. Odota, kunnes salauksen purkaminen on valmis, ennen kuin pienennät osiota. BitLockerin keskeyttäminen ei riitä.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-Jos otat BitLockerin myöhemmin takaisin käyttöön, [keskeytä se](48-security.md#windows-and-bitlocker) ennen Secure Bootin käyttöönottoa.
+Jos otat BitLockerin myöhemmin takaisin käyttöön, käynnistä Windows tietokoneesi omasta käynnistysvalikosta Omarchyn valikon sijaan. Omarchyn valikosta käynnistettynä Windows pyytää BitLocker-palautusavaintaan. Ja [keskeytä BitLocker](48-security.md#windows-and-bitlocker) ennen Secure Bootin käyttöönottoa.
 
 ## Windowsin uudelleenasentaminen
 

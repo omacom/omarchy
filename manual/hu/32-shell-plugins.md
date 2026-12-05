@@ -1,20 +1,20 @@
 # Shell-bővítmények
 
-Az Omarchy asztal egyetlen hosszú életű Quickshell-folyamatként fut, az `omarchy-shell` néven, és szinte minden, amit a képernyőn látsz, annak egy bővítménye. A sáv bővítmény. Ugyanúgy a róla lenyíló panelek, a teljes képernyős rátakarások, mint az emoji-választó és a vágólapkezelő, az Omarchy menü maga, a zárolási képernyő, a polkit párbeszédablaka és a fejnélküli szolgáltatások, amelyek figyelik az akkumulátorod, és éjszaka felmelegítik a képernyődet.
+Az Omarchy asztal egyetlen, hosszú életű Quickshell folyamatként fut, amelynek neve `omarchy-shell`, és szinte minden, amit a képernyőn látsz, egy bővítmény ezen belül. A sáv egy bővítmény. Ugyanígy a róla lenyíló panelek, a teljes képernyős fedőrétegek, például az emoji-választó és a vágólapkezelő, maga az Omarchy menü, a zárolási képernyő, a polkit párbeszédablak, valamint a felhasználói felület nélküli szolgáltatások is, amelyek figyelik az akkumulátorodat, és éjszaka melegebbé teszik a képernyődet.
 
-Ez nem csak egy implementációs részlet. Ez azt jelenti, hogy az asztal egyes részeit kikapcsolhatod, kicserélheted, vagy írhatsz sajátokat, anélkül, hogy az Omarchy forráskódjának egyetlen sorát is megérintenéd.
+Ez nem csupán implementációs részlet. Ez azt jelenti, hogy az asztal egyes részeit kikapcsolhatod, lecserélheted, vagy sajátot írhatsz helyettük anélkül, hogy az Omarchy forráskódjának egyetlen sorához is hozzá kellene nyúlnod.
 
-Az első fél bővítményei az Omarchyval érkeznek, és a `$OMARCHY_PATH/shell/plugins/` helyen élnek. Bármi, amit magad adsz hozzá — saját kísérleteid, vagy valami, amit a GitHubon találtál — a `~/.config/omarchy/plugins/` helyen él. Mindkettő ugyanazon a módon fedeződik fel induláskor, de a beépítettek megbízható shell-felületeket kapnak, míg a harmadik felek korlátozott felületet kapnak, saját szolgáltatásuk és életciklusuk megkötve. A beépítettek klónjai csak az eredeti viselkedéshez szükséges forrásspecifikus konfigurációt és felületi hívásokat őrzik meg.
+Az első féltől származó bővítmények az Omarchy részeként érkeznek, és a `$OMARCHY_PATH/shell/plugins/` könyvtárban találhatók. Minden, amit te magad adsz hozzá — a saját kísérleteid, vagy valami, amit a GitHubon találtál — a `~/.config/omarchy/plugins/` könyvtárban él. A rendszer indításkor mindkettőt ugyanúgy fedezi fel, de a beépítettek megbízható shell-felületeket kapnak, míg a harmadik féltől származó bővítmények korlátozott felületet kapnak, amely csak a saját szolgáltatásukra és életciklusukra terjed ki. A beépítettek klónjai csak az eredeti viselkedéshez szükséges, forrásspecifikus konfigurációs és UI-hívásokat tartják meg.
 
-## Megnézni, hogy mi van
+## A meglévő bővítmények megtekintése
 
 ```
 omarchy plugin list
 ```
 
-Ez kiír minden felismert bővítményt azonosítójával, azzal együtt, hogy engedélyezett-e, első vagy harmadik fél, típusaival és megjelenítési nevével. Add hozzá a `--json` lehetőséget, ha valami másnak eteted.
+Ez kiír minden felfedezett bővítményt az azonosítójával, azzal, hogy engedélyezve van-e, hogy első vagy harmadik féltől származik-e, a típusaival és a megjelenített nevével együtt. Add hozzá a `--json` kapcsolót, ha valami másnak akarod továbbadni.
 
-A bővítmény-azonosítók névtérbe tartoznak. A beépítettek mindegyike `omarchy.` előtaggal kezdődik — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` —, és ez a névtér fenntartott, így harmadik fél bővítménye soha nem követelheti magának.
+A bővítményazonosítók névtérbe vannak szervezve. A beépítettek mind `omarchy.` előtaggal kezdődnek — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — és ez a névtér fenntartott, így egy harmadik féltől származó bővítmény soha nem igényelheti magának.
 
 ## Be- és kikapcsolásuk
 
@@ -23,82 +23,82 @@ omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Vagy használd a menüt: a _Setup > Plugins_ menüpontban van Enable, Disable, Add, Clone és Remove, mindegyik olyan választóval, amely csak az akcióhoz értelmes bővítményeket kínálja.
+Vagy használd a menüt: a _Setup > Plugins_ menüpontban Enable, Disable, Add, Clone és Remove műveletek találhatók, mindegyikhez egy választóval, amely csak azokat a bővítményeket kínálja fel, amelyeknek az adott műveletnél értelmük van.
 
-Az engedélyezési állapot a `~/.config/omarchy/shell.json` fájlban tárolódik, és a szabály egyaránt különbözik a kétféle bővítményre. Egy harmadik fél bővítménye éppen akkor engedélyezett, ha az azonosítója valahol megjelenik abban a fájlban — sáv-kialakítási bejegyzésként, a `plugins[]` listában bejegyzésként, vagy `bar.id`-ként. Azok az első fél bővítmények, amelyek nem sáv-widgetek, ellentétes irányúak: alapértelmezetten be vannak kapcsolva, és csak akkor kapcsolnak ki, ha a `disabledPlugins[]` listában vannak.
+Az engedélyezett állapot a `~/.config/omarchy/shell.json` fájlban tárolódik, és a szabály kissé eltér a kétféle bővítménynél. Egy harmadik féltől származó bővítmény pontosan akkor van engedélyezve, ha az azonosítója valahol szerepel abban a fájlban — egy sávelrendezési bejegyzésként, a `plugins[]` egyik elemeként, vagy `bar.id` értékként. Azok az első féltől származó bővítmények, amelyek nem sávwidgetek, fordítva működnek: alapértelmezés szerint be vannak kapcsolva, és csak akkor kapcsolnak ki, ha szerepelnek a `disabledPlugins[]` listában.
 
-Egy teljes sáv-bővítménynek egyáltalán nincs kikapcsolt állapota. Mindig pontosan egy sáv van, így egy másik engedélyezésével tudod az eredetit helyettesíteni. A sávwidget-elhelyezésről [a felső sáv](05-the-top-bar.md) rész szól.
+A teljes sávbővítménynek egyáltalán nincs kikapcsolt állapota. Mindig pontosan egy sáv van, így egy másikat engedélyezve cserélheted le. A sávwidgetek elhelyezését [a felső sáv](05-the-top-bar.md) ismerteti.
 
 ## Bővítmény hozzáadása gitből
 
-Egy harmadik fél bővítménye éppen egy git-repo, amelynek gyökerében van egy `manifest.json` fájl.
+Egy harmadik féltől származó bővítmény egyszerűen egy git-tárház, amelynek gyökerében egy `manifest.json` található.
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Mielőtt bármit tenne, őszintén megmondja, hogy a bővítmények tetszőleges, nem szandált kódként futnak a hosszú élettartamú shell-folyamatodban, megmutatja a címcím URL-jét, és megerősítést kér. Ezt vedd komolyan. A harmadik felek bővítmény-felülete közvetlenül nem fed fel hitelesítési szolgáltatásokat, és egy helyettesítő sáv is csak korlátozott képességeket kap a konfigurált nem-hitelesítési felülethez. A vizuális bővítmények továbbra is ugyanabban a shell-QML jelenetben élnek, és mindennapi szülő objektumokat járhatnak be, miközben minden bővítménykód a felhasználói fiókoddal elérhető mindennél fut. A hitelesítési állapotot külön védjük azáltal, hogy ezeket a szolgáltatásokat kívül tartjuk az elérhető gazdaobjektum-gráfon. Csak olyan repókat adj hozzá, amelyeket hajlandó vagy futni, és előtte először olvass utána.
+Mielőtt bármit tenne, egyértelműen közli veled, hogy a bővítmények tetszőleges, sandbox nélküli kódként futnak a hosszú életű shell-folyamatodon belül, megmutatja az URL-t, és megerősítést kér tőled. Vedd ezt komolyan. A harmadik féltől származó bővítmények felülete nem teszi közvetlenül elérhetővé a hitelesítési szolgáltatásokat, és egy csere-sáv csak korlátozott képességeket kap a beállított, nem hitelesítési UI-hoz. A vizuális bővítmények továbbra is megosztják a shell QML-jelenetét, és végigjárhatják a szokásos szülőobjektumokat, miközben minden bővítménykód mindazzal a hozzáféréssel fut, amit a felhasználói fiókod elérhet. A hitelesítési állapotot külön védi az, hogy ezeket a szolgáltatásokat az elérhető gazdaobjektum-gráfon kívül tartja. Csak olyan tárházakat adj hozzá, amelyeket hajlandó vagy futtatni, és olvasd el őket, mielőtt engedélyezed őket.
 
-Egy helyettesítő sáv megjelenítheti a telepített widgeteket, de ott a szolgáltatási támogatású harmadik fél widgetek csökkentett funkcionalitással rendelkezhetnek, mert a sávnak nem szabad másik bővítmény élő szolgáltatás-objektumát kérni. Válts vissza a beépített `omarchy.bar` sávra, ha az adott widget a kísérő szolgáltatást igényli.
+Egy csere-sáv képes megjeleníteni a telepített widgeteket, de a szolgáltatáshoz kötött, harmadik féltől származó widgetek ott csökkentett funkcionalitással működhetnek, mert a sáv nem kérheti el egy másik bővítmény élő szolgáltatásobjektumát. Válts vissza a beépített `omarchy.bar` bővítményre, ha egy ilyen widgetnek szüksége van a hozzá tartozó szolgáltatásra.
 
-Ezután klónozza a repót egy előkészítési könyvtárba, érvényesíti a manifest tényét, megtagadja a telepítést, ha másik bővítmény már követeli az azonosítót, és átmásolja a `~/.config/omarchy/plugins/<id>/` helyre. A `--enable` nélkül megkérdezi, szeretnéd-e most bekapcsolni, és nemmel válaszolhatsz, és először elolvashatod a kódot. A bővítményből semmit sem futtat, soha nem futtat telepítési hookot, és soha nem kér sudo felhatalmazást — fájlokat klónoz, ellenőrzi a manifestet, és egy bitet billent az IPC-n keresztül.
+Ezután a tárházat egy átmeneti könyvtárba klónozza, érvényesíti a manifestet, elutasítja a telepítést, ha egy másik bővítmény már magának igényelte azt az azonosítót, majd áthelyezi a `~/.config/omarchy/plugins/<id>/` könyvtárba. `--enable` nélkül megkérdezi, be akarod-e kapcsolni most, és mondhatsz nemet, hogy előbb elolvasd a kódot. Ha meg akarod mondani, hová kerüljön egy sávwidget, adj meg neki egy elhelyezést — `--section tray`, `--index 2`, vagy `--before`/`--after` egy másik widgethez viszonyítva —, ami azonnal bekapcsolja ott, minden további kérdés nélkül. Soha nem futtat semmit a bővítményből, nem hajt végre telepítési hookot, és soha nem kér sudo jogosultságot — fájlokat klónoz, ellenőrzi a manifestet, és IPC-n keresztül átbillent egy bitet.
 
-A frissítés ugyanannak a checkoutnak egy gyorsítómásolás (fast-forward) levonása:
+A frissítés ugyanennek a checkoutnak a fast-forward pull művelete:
 
 ```
 omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Azonosító nélkül frissíti minden git által kezelt bővítményedet. Megmutatja a különbséget az alkalmazás előtt, megtagadja a frissítést, ha olyan helyi módosításokat tartalmaz, amelyeket nem tud gyorsítómásolni, és visszavonja, ha az új revízió hibásan érvényesül.
+Azonosító nélkül minden git által kezelt bővítményedet frissíti. Alkalmazás előtt megmutatja a diffet, elutasítja a frissítést, ha olyan helyi módosításaid vannak, amelyeken nem tud fast-forwarddal túllépni, és visszaállítja az előző állapotot, ha az új revízió nem megy át az érvényesítésen.
 
 ```
 omarchy plugin remove acme.weather
 ```
 
-Az eltávolítás először letiltja a bővítményt, majd törli, ha git-checkout (a repo még mindig upstream), vagy leválasztja, ha szimbolikus hivatkozás. Egy kézzel készült bővítmény-mappa git-repo nélkül egy időbélyegzővel ellátott biztonsági másolatba kerül a bővítmények könyvtárán belül, anélkül, hogy egyenesen törölnék.
+Az eltávolítás először letiltja a bővítményt, majd törli, ha git checkoutról van szó (a tárház továbbra is megvan upstream oldalon), vagy leválasztja, ha szimbolikus linkről van szó. Egy kézzel készített bővítménymappa git-tárház nélkül a végleges törlés helyett a bővítmények könyvtárán belüli, időbélyeges biztonsági mentésbe kerül áthelyezésre.
 
-## Beépített klónozása módosításhoz
+## Beépített bővítmény klónozása módosításhoz
 
-Ez a kedvenc részem. Ha meg akarod változtatni egy beépített widget viselkedését, ne szerkeszd a `$OMARCHY_PATH` alatti fájlokat — azok a csomaghoz tartoznak, és a következő frissítés felülírja őket. Klónozd őket helyette:
+Ez a kedvenc részem. Ha meg akarod változtatni, hogyan viselkedik egy beépített widget, ne a `$OMARCHY_PATH` alatti fájlokat szerkeszd — azok a csomaghoz tartoznak, és a következő frissítés felülírja őket. Klónozd inkább:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Ez az egész bővítményt átmásolja a `~/.config/omarchy/plugins/dhh.clock` helyre (a te felhasználóneved, nem az enyém), átnevezi „My Clock"-ra, engedélyezi, és átkapcsolja a shellt a beépítettől a saját példányodra — megtartva egy meglévő sávwidget helyét és beállításait. Add hozzá a `--edit` lehetőséget, ha rögtön meg akarod nyitni az új könyvtárat a `$EDITOR`-ban, és ehhez a menü _Setup > Plugins > Clone Plugin_ pontja is hasonlóképpen tesz.
+Ez az egész bővítményt átmásolja a `~/.config/omarchy/plugins/dhh.clock` könyvtárba (a te felhasználóneveddel, nem az enyémmel), átnevezi „My Clock” névre, engedélyezi, és átállítja a shellt a beépítettről a te másolatodra — megőrizve egy meglévő sávwidget pozícióját és beállításait. Add hozzá a `--edit` kapcsolót, hogy az új könyvtár azonnal megnyíljon a `$EDITOR` szerkesztődben, amit a menü _Setup > Plugins > Clone Plugin_ pontja is megtesz helyetted.
 
-A felhasználónévi előtag megtartja a klón azonosítódat a tiédként, így a megosztás nem ütközik senki máséval. Az eredeti beépített azonosítóhoz intézett hívások az Ön klónjaihoz kerülnek irányításra, így semmi, ami az `omarchy.clock` azonosítóra hivatkozott, nem igényel frissítést. És ha nem jössz belőle össze, az `omarchy plugin remove dhh.clock` parancs visszaállítja a beépítettet.
+A felhasználónév-előtag miatt a klónod azonosítója a tiéd marad, így a megosztása nem ütközik senki máséval. Az eredeti beépített azonosítóra érkező hívások a klónodhoz lesznek átirányítva, így semmit sem kell frissíteni, ami az `omarchy.clock` azonosítóra hivatkozott. És ha elrontod, az `omarchy plugin remove dhh.clock` visszaállítja a beépítettet.
 
-Ha ment egy fájlt bárhol a `~/.config/omarchy/plugins/` helyen, akkor a bővítménykód automatikusan újratöltődik, így nyitva hagyhatod a szerkesztőt, és figyelheted a változások beérkezését.
+Ha bárhol fájlt mentesz a `~/.config/omarchy/plugins/` alatt, a bővítmény kódja automatikusan újratöltődik, így nyitva hagyhatod a szerkesztőt, és nézheted, ahogy a módosításaid életbe lépnek.
 
 ## Saját bővítmény írása
 
-Egy bővítmény egyetlen könyvtár, benne egy `manifest.json` fájllal és némi QML-lel. A manifest kinyilvánítja a `schemaVersion: 1` értékét, egy `id`, `name`, `version`, egy vagy több `kinds` és egy `entryPoints` objektumot, amely minden típus QML-fájljára mutat:
+Egy bővítmény egy könyvtár egy `manifest.json` fájllal és némi QML-lel. A manifest deklarálja a `schemaVersion: 1` értéket, egy `id`, `name`, `version` mezőt, egy vagy több `kinds` értéket, valamint egy `entryPoints` objektumot, amely minden típushoz a megfelelő QML-fájlra mutat:
 
-| Típus | Micsoda |
+| Típus | Mi ez |
 |------|------------|
-| `bar-widget` | Egy komponens, amelyet az aktív sáv egy szakaszba ejthet |
-| `panel` | Egy tartós vagy meginvitált úszó ablak |
-| `overlay` | Egy teljes képernyős rátakarás |
-| `menu` | Egy meginvitált menüfelület |
-| `service` | Fejnélküli singleton felület nélkül |
-| `bar` | Egy teljes sáv, ami a beépítettet váltja |
+| `bar-widget` | Egy komponens, amelyet az aktív sáv elhelyezhet egy szakaszban |
+| `panel` | Egy állandó vagy előhívható lebegő ablak |
+| `overlay` | Egy teljes képernyős fedőréteg |
+| `menu` | Egy előhívható menüfelület |
+| `service` | Egy felhasználói felület nélküli, háttérben futó singleton |
+| `bar` | Egy teljes sáv, amely lecseréli a beépítettet |
 
-Egy bővítmény egyszerre több típust is kijelenthet — a média-bővítmény egyszerre `service` és `bar-widget`. A sávwidgetek egy extra `barWidget` blokkot kapnak megjelenítési névvel, kategóriával, egy opcionális `defaultSection` lehetőséggel, és az `allowMultiple` beállítással, ami megmondja, van-e értelme többet tenni a sávra. A legtöbb widget `false`-ra állítja; a térköz-változtatók és a jelzők `true`-ra állítják.
+A bővítmény egyszerre több típust is deklarálhat — a média bővítmény egyszerre `service` és `bar-widget` is. A sávwidgetek egy további `barWidget` blokkot kapnak egy megjelenített névvel, egy kategóriával, egy opcionális `defaultSection` értékkel és az `allowMultiple` beállítással, amely azt mondja meg, van-e értelme egynél több példánynak a sávon. A legtöbb widget `false` értékre állítja; a távtartók és jelzők `true` értékre állítják.
 
-Mielőtt bármit közzétennél, ellenőrizd őt:
+Mielőtt bármit közzétennél, ellenőrizd:
 
 ```
 omarchy plugin validate ./my-plugin
 ```
 
-Ez ugyanazokat az ellenőrzéseket futtatja, mint a shell betöltés közben: a séma-verziót, a szükséges mezőket, egy olyan azonosítót, ami nincs fenntartva, belépési pontokat, amelyek biztonságos, relatív utak, és ténylegesen léteznek, belépési pontot minden deklarált típushoz, és az abszolút szimbolikus hivatkozások hiányát a mappán belül bárhol.
+Ez ugyanazokat az ellenőrzéseket futtatja, amelyeket a shell betöltéskor végez: a séma verzióját, a kötelező mezőket, azt, hogy az azonosító nem fenntartott-e, hogy a belépési pontok biztonságos relatív útvonalak, és ténylegesen léteznek-e, hogy minden igényelt típushoz van belépési pont, és hogy nincsenek szimbolikus linkek sehol a mappán belül.
 
-Bővítményfejlesztéshez lásd a [shell-hivatkozást](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) és az [első fél bővítmény-katalógust](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+A bővítményfejlesztéshez lásd a [shell-referenciát](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) és az [első féltől származó bővítmények katalógusát](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
-## A sajátodd megosztása a világgal
+## A saját bővítményed megosztása a világgal
 
-Ha egyszer készítettél valamit, amit szeretsz, tedd egy nyilvános git-repóba. Ez az egész terjesztési mechanizmus — bárki futtathat egy `omarchy plugin add` parancsot az URL-jénél, és másodperceken belül működik.
+Ha készítettél valamit, ami tetszik, tedd egy nyilvános git-tárházba. Ez az egész terjesztési mechanizmus — ezután bárki futtathatja az `omarchy plugin add` parancsot az URL-eddel, és másodpercek alatt futni fog nála.
 
-Hogy az emberek megtalálják, tedd fel a [plugins.omarchy.org](https://plugins.omarchy.org) oldalra. Ez az Omarchy-shellbővítmények piaca, és ez az első hely, amelyet nézni érdemes, amikor azon töprengsz, vajon valaki már megépítette-e azt a widgetet, amelyet éppen írni készülsz. Böngéssz rajta, mielőtt elindulnál!
+Hogy az emberek tényleg meg is találják, tüntesd fel a [plugins.omarchy.org](https://plugins.omarchy.org) oldalon. Ez az Omarchy shell-bővítmények piactere, és ez az első hely, ahol érdemes megnézni, amikor azon gondolkodsz, vajon valaki megépítette-e már azt a widgetet, amelyet épp meg akarsz írni. Nézz körül ott, mielőtt nekilátsz!

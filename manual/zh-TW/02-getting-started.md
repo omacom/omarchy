@@ -1,49 +1,59 @@
 # 開始使用
 
-Omarchy 使用 ISO 進行安裝。你可以選擇全磁碟安裝，也就是接管整顆硬碟；或是可用空間安裝，也就是將 Omarchy 安裝到硬碟上未配置的空間——這就是與 Windows 或其他作業系統雙重開機的做法（請參閱[雙重開機安裝](50-dual-boot-install.md)——請注意，你需要先在 Windows 中關閉 BitLocker）。無論哪一種方式，安裝預設都會進行完整加密，而且全磁碟選項會清除所選硬碟的內容，所以如果你使用的是既有的硬碟，請務必先做好備份！
+Omarchy 是使用 ISO 進行安裝。你可以選擇整顆磁碟安裝，也就是接管整顆磁碟，或是可用空間安裝，也就是將 Omarchy 放入磁碟上未配置的空間 — 這就是與 Windows 或另一個作業系統並存雙重開機的方式（請參閱[雙重開機安裝](50-dual-boot-install.md) — 請注意，你需要先在 Windows 中關閉 BitLocker）。無論哪種方式，安裝一律完全加密，而且整顆磁碟選項會抹除選定的磁碟，所以在現有的磁碟上使用之前，務必先備份！
 
-在 Apple Silicon Mac 上，你改為從 macOS 進行安裝，不需要 ISO 或 USB 隨身碟。請參閱[適用於 Apple Silicon 的 Omarchy](44-mac-support.md#omarchy-for-apple-silicon)。
+在 Apple Silicon Mac 上，你改從 macOS 安裝，不需要 ISO 或 USB 隨身碟。請參閱[適用於 Apple Silicon 的 Omarchy](44-mac-support.md#omarchy-for-apple-silicon)。
 
-先[下載 Omarchy ISO](https://omarchy.org/)，將它寫入 USB 隨身碟（在 Windows 上使用 [Rufus](https://rufus.ie/)、在 Mac 上使用 [balenaEtcher](https://etcher.balena.io/)，或在 Linux 上使用 [caligula](https://github.com/ifd3f/caligula)），然後從隨身碟開機。
+先[下載 Omarchy ISO](https://omarchy.org/)，將它放入 USB 隨身碟（在 Windows 上使用 [Rufus](https://rufus.ie/)，在 Mac 上使用 [balenaEtcher](https://etcher.balena.io/)，在 Linux 上使用 [caligula](https://github.com/ifd3f/caligula)），然後從隨身碟開機。
 
-在從 USB 隨身碟開機之前，請先在 UEFI 設定中關閉 **Secure Boot**，但保持 **TPM 2.0** 開啟。Omarchy 安裝完成後，你可以再[設定 Secure Boot](48-security.md#secure-boot)。
+共有三種 ISO，所以請為你的機器挑選合適的一種：
+
+- **x86** 適用於搭載 Intel 或 AMD 處理器的 PC。
+- **ARM** 適用於 NVIDIA DGX Spark、ASUS 與 Dell 的 RTX Spark 筆電，以及 Raspberry Pi 4。
+- **Snapdragon** 適用於搭載 Qualcomm Snapdragon 處理器的筆電。
+
+在中國大陸，請改從 [omarchy.cn](https://omarchy.cn/) 下載中國版的 ISO。
+
+Omarchy 支援 Secure Boot，而且你要在 Omarchy 安裝完成後再[進行設定](48-security.md#secure-boot)。USB 隨身碟本身還無法在開啟它的情況下啟動，所以在從隨身碟開機之前，請先在你的 UEFI 設定中關閉 **Secure Boot**，但保持 **TPM 2.0** 開啟。
+
+還沒準備好安裝嗎？在安裝程式的歡迎畫面上按下 `Space`，即可在不碰觸磁碟的情況下試用完整的 Omarchy 桌面。你機器的硬體與驅動程式會為該工作階段設定好，所以你可以實際測試 Wi-Fi、音效、主題與應用程式。
 
 接著回答設定問題，並像這樣確認：
 
  ![install-config](images/install-config.webp)
 
-然後選擇一顆要安裝的硬碟，坐下來欣賞安裝秀吧。在最快的現代機器上，不到一分鐘即可完成；即使是較舊的電腦，也不應該花超過 5 分鐘。
+然後選擇一顆用於安裝的磁碟，然後坐下來欣賞安裝秀。它在最快的現代機器上不到一分鐘就能完成，而且即使在較舊的電腦上，也不應該花超過 5 分鐘。
 
  ![install-done](images/install-done.webp)
 
-現在你已經準備好開始使用 Omarchy 了！
+現在你已經準備好迎接 Omarchy 了！
 
 ### 使用有線或 2.4ghz 鍵盤！
 
-全磁碟加密不允許你在開機時從 Bluetooth 鍵盤輸入密碼。就像你無法使用 Bluetooth 鍵盤進入 PC 的 BIOS 一樣。你需要一把使用 2.4ghz 接收器或有線連接的鍵盤（而且有線連接在延遲方面也好得多！）。我個人很愛 [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)！
+整顆磁碟加密不允許你在啟動時從 Bluetooth 鍵盤輸入密碼。就像你無法使用 Bluetooth 鍵盤在 PC 上進入 BIOS 一樣。你需要一部使用 2.4ghz 接收器或纜線的鍵盤（無論如何，纜線在延遲方面也好得多！）。我個人很愛 [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)！
 
-### 為另一位擁有者安裝
+### 為另一個擁有者安裝
 
-如果你是在為別人設定機器——家人、新員工、買家——你不應該代替他們回答個人問題。在安裝程式的第一個畫面（鍵盤選擇）按下 `Ctrl + C`，Omarchy 就會提議改為將機器準備給另一位擁有者。系統會立即安裝，但所有個人設定——鍵盤配置、使用者名稱、密碼——都會延後到機器第一次開機時才進行。硬碟仍然會加密，新擁有者在第一次開機時選定的密碼也會同時成為加密密碼。（你已經在使用中的機器也可以不重新安裝就交給別人——請參閱[重設電腦](48-security.md)。）
+如果你正在為別人設定一部機器 — 家人、新員工、買家 — 你不應該代替他們回答個人問題。在安裝程式的第一個畫面（鍵盤選擇）按下 `Ctrl + C`，Omarchy 就會改為提供為另一個擁有者準備機器的選項。系統會立即安裝，但所有個人設定 — 鍵盤配置、使用者名稱、密碼 — 都會延遲到機器第一次開機時才進行。磁碟仍然是加密的，而且新擁有者在第一次開機時挑選的密碼，也會成為加密密碼。（一部你已經使用過的機器也可以不重新安裝就交接出去 — 請參閱[重設電腦](48-security.md)。）
 
 ### 無人值守安裝
 
-只要在第二顆硬碟上提供設定，ISO 也可以完全自行安裝——不需要鍵盤、不需要精靈。這就是將 Omarchy 作為 VM 和機隊機器基礎映像檔的做法。請參閱[無人值守安裝](51-unattended-installs.md)。
+ISO 也可以完全自行安裝 — 不需要鍵盤、不需要精靈 — 只要透過第二顆磁碟提供設定給它。這就是將 Omarchy 視為 VM 與機隊機器的基礎映像檔的方式。請參閱[無人值守安裝](51-unattended-installs.md)。
 
 ### 加密
 
-Omarchy 一律會在安裝時進行加密。對於任何可能會遺失或被偷的電腦來說，這是安全又負責任的選擇。你不會希望任何能拿到你硬體的人都能取得你的資料！
+Omarchy 一律以加密方式安裝。對於任何可能遺失或被竊的電腦，這是安全、負責任的選擇。你不會希望任何能接觸到你硬體的人，都能取得你的資料！
 
-對於必須在無人輸入磁碟密碼的情況下開機的機器，例如遠端機器或你交給 agent 的機器，請改為開啟[無密碼登入](48-security.md#passwordless-login)。
+對於一部必須在沒有人在場輸入磁碟密碼的情況下開機的機器，例如遠端機器，或是你交給某個 agent 的機器，請改為開啟[免密碼登入](48-security.md#passwordless-login)。
 
 ### 語言
 
-Omarchy 支援 50 種語言——與 omarchy.org 相同的語言集合——預設為 English。若要切換，請開啟 Omarchy 選單並前往 _設定 > 區域 > 語言_，或在終端機中執行 `omarchy language <code>`（`omarchy language list` 會顯示各語言代碼）。選單、桌面和 Omarchy 自己的通知會立即切換語言，之後開啟的每個應用程式也會跟著切換。已經開啟的應用程式則會在你重新啟動它們後切換。
+Omarchy 支援 50 種語言 — 與 omarchy.org 相同的一組 — 而且英文是預設語言。若要切換，請開啟 Omarchy 選單並前往 _設定 > 地區 > 語言_，或在終端機中執行 `omarchy language <code>`（`omarchy language list` 會顯示代碼）。選單、桌面與 Omarchy 自己的通知會立即變更語言，而且你之後開啟的每個應用程式也會跟著變更。已經開啟的應用程式則會在你重新啟動它們之後切換。
 
-如果要保留語言，但以另一個區域的方式寫日期、時間、數字、貨幣、單位和紙張大小（例如使用歐洲日期格式和 24 小時制的 English），請在 _設定 > 區域 > 格式_ 下挑選一個區域，那裡的每個選項都會顯示範例；或執行 `omarchy region formats <code>`（`omarchy region formats list` 會顯示各區域代碼）。_與語言相同_ 會回到該語言自己的格式。與切換語言一樣，它會套用到你之後開啟的應用程式。
+若要保留語言，但以另一個地區的方式書寫日期、時間、數字、貨幣、單位與紙張大小（例如英文搭配歐洲日期與 24 小時制），請在 _設定 > 地區 > 格式_ 下挑選一個地區，那裡的每個選項都會顯示一個範例，或執行 `omarchy region formats <code>`（`omarchy region formats list` 會顯示代碼）。_與語言相同_ 會回到該語言本身的格式。就像切換語言一樣，它會套用到你之後開啟的應用程式。
 
-Omarchy 提供兩個版本。中國版包含 Omarchy 的中國鏡像站，以及在中國大陸可以使用的應用程式（連同它們的快速鍵）來取代被封鎖的應用程式；全球版則是其他所有內容。安裝程式會根據中國大陸時區挑選中國版。若要切換，請在 _設定 > 區域 > 版本_ 下選擇 _中國_ 或 _全球_，或執行 `omarchy region set cn` 或 `omarchy region set global`。它會立即加入該版本的應用程式和快速鍵，並從其鏡像站更新系統；npm、pip 和 Go 等開發工具則會在你下次重新開機後跟著切換。
+Omarchy 有兩個版本。中國版具有 Omarchy 的中國鏡像站，以及可在中國大陸取代被封鎖應用程式的應用程式與其快速鍵；全球版則是其他所有內容。安裝程式會根據中國大陸的時區來挑選中國版。若要切換，請在 _設定 > 地區 > 版本_ 下挑選 _中國版_ 或 _全球版_，或執行 `omarchy region set cn` 或 `omarchy region set global`。它會立即加入該版本的應用程式與快速鍵，並從其鏡像站更新系統；npm、pip 與 Go 等開發者工具，則會在你下次重新啟動後跟著切換。
 
-### 卡住時的求助
+### 如果卡住，可以尋求協助
 
-如果你卡住了，通常可以在[社群 Discord](https://omarchy.org/discord) 的 _#omarchy-help_ 頻道找到願意幫忙的人。
+如果你卡住了，通常可以在[社群 Discord](https://omarchy.org/discord) 的 _#omarchy-help_ 頻道中找到願意協助的人。
