@@ -435,28 +435,72 @@ Item {
     return true
   }
 
-  // Fed target sizes, never mid-animation ones, so layout moves on events.
-  function noteSize(key, w, h) {
-    var dw = Math.abs((widths[key] || 0) - w) >= 0.5
-    var dh = Math.abs((heights[key] || 0) - h) >= 0.5
-    if (!dw && !dh) return
-    // Measured while it is being inserted: the arrival's own move follows.
-    if (key === arriving) {
-      if (dw) widths[key] = w
-      if (dh) heights[key] = h
-      return
+  // Card sizes can change while placements or its inputs (toasts, expanded,
+  // sole, hovered) are notifying: a new front card shows its buttons, a sole
+  // card opens its body, or a single-line card expands for the close mark.
+  // Applying sizes synchronously there reads placements in snapshot() and
+  // bumps layoutRevision inside an active update (a binding loop). Defer
+  // non-arriving updates to the next tick, preserving keyboard dismissal jumps.
+  property var pendingSizes: ({})
+  property bool jumpedSinceMove: false
+
+  function queueSize(key, w, h) {
+    if (key === arriving) { noteSize(key, w, h); return }
+    pendingSizes[key] = { width: w, height: h }
+    Qt.callLater(flushSizes)
+  }
+
+  function flushSizes() {
+    var queued = pendingSizes, instant = jumpedSinceMove
+    pendingSizes = {}
+    var entries = []
+    for (var key in queued) {
+      if (!liveKeys[key]) continue
+      // A sender can revive a leaving card without changing its size again.
+      if (leaving[key]) pendingSizes[key] = queued[key]
+      else entries.push({ key: key, w: queued[key].width, h: queued[key].height })
     }
-    if (fresh[key] && !expanded && !sceneRun.running) {
-      if (dw) widths[key] = w
-      if (dh) heights[key] = h
+    applySizes(entries, instant)
+    jumpedSinceMove = false
+  }
+
+  function applySizes(entries, instant) {
+    var updates = [], allFresh = true, checkKeyboard = false
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i], key = e.key
+      var dw = Math.abs((widths[key] || 0) - e.w) >= 0.5
+      var dh = Math.abs((heights[key] || 0) - e.h) >= 0.5
+      if (!dw && !dh) continue
+      updates.push({ key: key, w: e.w, h: e.h, dw: dw, dh: dh })
+      if (!fresh[key]) allFresh = false
+      if (dh && key === keyboardKey) checkKeyboard = true
+    }
+    if (!updates.length) return
+    if (instant || (!expanded && !sceneRun.running && allFresh)) {
+      for (var j = 0; j < updates.length; j++) {
+        if (updates[j].dw) widths[updates[j].key] = updates[j].w
+        if (updates[j].dh) heights[updates[j].key] = updates[j].h
+      }
       land()
     } else {
       commit(function() {
-        if (dw) service.widths[key] = w
-        if (dh) service.heights[key] = h
+        for (var k = 0; k < updates.length; k++) {
+          if (updates[k].dw) service.widths[updates[k].key] = updates[k].w
+          if (updates[k].dh) service.heights[updates[k].key] = updates[k].h
+        }
       })
     }
-    if (dh && key === keyboardKey) keepSelectionInReach()
+    if (checkKeyboard) keepSelectionInReach()
+  }
+
+  // Fed target sizes, never mid-animation ones, so layout moves on events.
+  function noteSize(key, w, h, instant) {
+    if (key === arriving) {
+      if (Math.abs((widths[key] || 0) - w) >= 0.5) widths[key] = w
+      if (Math.abs((heights[key] || 0) - h) >= 0.5) heights[key] = h
+      return
+    }
+    applySizes([{ key: key, w: w, h: h }], instant)
   }
 
   // ------------------------------------------------------- the scene clock
@@ -527,6 +571,7 @@ Item {
     deckWas = deckNow
     was = snap
     sceneDuration = duration || arriveDuration
+    jumpedSinceMove = false
     layoutRevision += 1
     t = 0
     sceneRun.restart()
@@ -535,6 +580,7 @@ Item {
   // Keyboard dismissals skip the clock: everything jumps to its place.
   function land() {
     sceneRun.stop()
+    jumpedSinceMove = true
     jumping = true
     layoutRevision += 1
     t = 1
@@ -544,8 +590,12 @@ Item {
 
   // Cards come to rest when the clock finishes or a jump has been drawn.
   signal settled()
-  // A move started after the jump settles on its own finish instead.
-  function landed() { if (t >= 1) settled() }
+  // A move started after the jump settles on its own finish instead. Queued
+  // sizes flush here too so a jump with no pending sizes clears the flag.
+  function landed() {
+    flushSizes()
+    if (t >= 1) settled()
+  }
 
   readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck) }
 
@@ -749,7 +799,10 @@ Item {
       if (at >= 0) {
         // A sender replacing a card on its way out gives it a fresh life:
         // it comes back, rather than leaving with the new words on it.
-        if (service.leaving[key]) service.unmarkLeaving(key)
+        if (service.leaving[key]) {
+          service.unmarkLeaving(key)
+          if (service.pendingSizes[key]) Qt.callLater(service.flushSizes)
+        }
         Store.applyTo(toasts, at, row)      // an update, in place
         service.retarget(snap, deckNow)
       } else {
@@ -760,8 +813,9 @@ Item {
         toasts.insert(0, row)
         service.arriving = ""
         // It drops in from just above where it lands, from under the bar for
-        // the top card, and fades in on the way.
-        var landing = service.layout.placements[key]
+        // the top card, and fades in on the way. Compute against current
+        // measured sizes in case layout evaluated before Component.onCompleted.
+        var landing = service.layoutWith(service.expanded, service.openDeck).placements[key]
         snap[key] = { y: (landing ? landing.y : 0) - service.travel,
                       scale: landing ? landing.scale : 1, opacity: 0,
                       height: landing ? landing.height : 0,
@@ -874,12 +928,15 @@ Item {
   }
 
   function finishClose(key, reason) {
-    unmarkLeaving(key)
     var at = rowIndexFor(key)
-    if (!liveKeys[key]) return
+    delete pendingSizes[key]
+    if (!liveKeys[key]) { unmarkLeaving(key); return }
+    // Remove the row before unmarking leaving so layout never briefly sees
+    // the closing card as live and front again.
+    if (at >= 0) toasts.remove(at)
+    unmarkLeaving(key)
     releaseLive(key)
     release(key, reason)
-    if (at >= 0) toasts.remove(at)
     delete heights[key]
     delete widths[key]
     delete fresh[key]
@@ -1759,9 +1816,9 @@ Item {
               drawnHeight: service.at(model.key, "height")
               // A hidden output collapses child visibility; its measurements
               // must not overwrite the visible deck's sizes.
-              onTargetWidthChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
-              onTargetHeightChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
-              Component.onCompleted: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+              onTargetWidthChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
+              onTargetHeightChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
+              Component.onCompleted: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
 
               // Re-report this display's clamped size when the deck moves here
               // (e.g. after unplugging a wider display).
@@ -1769,7 +1826,7 @@ Item {
                 target: surface
                 function onShowingNotificationsChanged() {
                   if (surface.showingNotifications)
-                    service.noteSize(toastCard.model.key, toastCard.targetWidth, toastCard.targetHeight)
+                    service.queueSize(toastCard.model.key, toastCard.targetWidth, toastCard.targetHeight)
                 }
               }
 
