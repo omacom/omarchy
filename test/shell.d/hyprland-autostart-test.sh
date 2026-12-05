@@ -126,7 +126,13 @@ pass "a repeated Hyprland autostart claim is rejected across processes"
 
 legacy_runtime_dir="$tmpdir/legacy-runtime"
 mkdir -p "$legacy_runtime_dir/hypr/legacy-instance"
-printf 'HYPRLAND_INSTANCE_SIGNATURE=legacy-instance\0' >"$proc_root/123/environ"
+# A running shell can have an environment larger than a pipe buffer.
+{
+  printf 'HYPRLAND_INSTANCE_SIGNATURE=legacy-instance\0'
+  for index in {1..8}; do
+    printf 'LARGE_ENV_%s=%65536s\0' "$index" ''
+  done
+} >"$proc_root/123/environ"
 if PATH="$mock_bin:$PATH" OMARCHY_PROC_ROOT="$proc_root" OMARCHY_PATH="$ROOT" OMARCHY_TEST_QUICKSHELL_RUNNING=true \
   XDG_RUNTIME_DIR="$legacy_runtime_dir" HYPRLAND_INSTANCE_SIGNATURE=legacy-instance \
   "$ROOT/bin/omarchy-hyprland-autostart-claim"; then

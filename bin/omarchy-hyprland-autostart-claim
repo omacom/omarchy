@@ -22,8 +22,8 @@ if [[ ! -e $claim ]]; then
   for pid in $(pgrep -u "$UID" -x quickshell 2>/dev/null); do
     process_dir="$proc_root/$pid"
     if [[ -r $process_dir/environ && -r $process_dir/cmdline ]] &&
-      tr '\0' '\n' <"$process_dir/environ" | grep -Fxq "HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE" &&
-      tr '\0' '\n' <"$process_dir/cmdline" | grep -Fxq "$OMARCHY_PATH/shell"; then
+      grep -zFxq -- "HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE" "$process_dir/environ" &&
+      grep -zFxq -- "$OMARCHY_PATH/shell" "$process_dir/cmdline"; then
       mkdir -- "$claim" 2>/dev/null || true
       exit 1
     fi
