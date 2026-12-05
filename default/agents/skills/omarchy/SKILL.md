@@ -8,8 +8,8 @@ description: >
   environment variables, keyboard layouts, language, power profiles, night light, idle, lock screen,
   screenshots, screen recording, reminders, and user-facing omarchy commands. Not for Omarchy source
   development (`omarchy dev link`). Making a new theme, shell plugin, app, or game follows
-  omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, or omarchy-make-game instead, and
-  reporting a bug or contributing upstream follows omarchy-contribute, and enabling Secure Boot or
+  omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, or omarchy-make-game instead.
+  Reporting a bug or contributing upstream follows omarchy-contribute. Enabling Secure Boot or
   setting up Fortnite (Easy Anti-Cheat) follows omarchy-secure-boot.
 ---
 
