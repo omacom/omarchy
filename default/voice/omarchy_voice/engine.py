@@ -589,11 +589,13 @@ class VoiceEngine:
             is_speech = False
 
         if active_turn:
+          # Keep a continuous rolling pre-roll even before VAD crosses the barge-in threshold
+          # so soft consonant onsets (e.g. "Switch to workspace 2") are never clipped!
+          pre_roll.append(frame)
+          if len(pre_roll) > barge_in_needed + 8:
+            pre_roll.pop(0)
           if is_speech:
             barge_in_frames += 1
-            pre_roll.append(frame)
-            if len(pre_roll) > barge_in_needed + 6:
-              pre_roll.pop(0)
             if barge_in_frames >= barge_in_needed:
               self._cancel_active_turn()
               # Immediately transition to listening so subsequent frames accumulate cleanly

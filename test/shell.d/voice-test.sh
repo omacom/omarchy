@@ -123,9 +123,12 @@ assert calls[-1] == ["omarchy-brightness-display", "75%"]
 fake_apps = tmp / "apps"
 fake_apps.mkdir()
 (fake_apps / "Spotify.desktop").write_text("[Desktop Entry]\nName=Spotify\nExec=spotify\n", encoding="utf-8")
+(fake_apps / "HEY.desktop").write_text("[Desktop Entry]\nName=HEY\nExec=hey\n", encoding="utf-8")
 (fake_apps / "hidden.desktop").write_text("[Desktop Entry]\nName=HiddenApp\nNoDisplay=true\n", encoding="utf-8")
 assert try_local_reflex("Can you open Spotify?", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) == "Opening Spotify."
 assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "Spotify.desktop"]
+assert _open_app_tool("HEY mail", spawn=spawned.append, app_dirs=[fake_apps]) == "exit=0"
+assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "HEY.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 assert try_local_reflex("open the pull request from yesterday", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 
@@ -278,6 +281,10 @@ class StubRouterHandler(http.server.BaseHTTPRequestHandler):
       tc = {"id": "r4", "type": "function", "function": {"name": "web_search", "arguments": json.dumps({"query": "PipeWire tutorial", "engine": "youtube"})}}
     elif "pause" in user_msg:
       tc = {"id": "r5", "type": "function", "function": {"name": "media_control", "arguments": json.dumps({"action": "play_pause"})}}
+    elif "bluetooth" in user_msg:
+      tc = {"id": "r8", "type": "function", "function": {"name": "open_panel", "arguments": json.dumps({"panel": "bluetooth"})}}
+    elif "focus left" in user_msg:
+      tc = {"id": "r9", "type": "function", "function": {"name": "window_action", "arguments": json.dumps({"action": "focus_left"})}}
     elif "close this window" in user_msg:
       tc = {"id": "r6", "type": "function", "function": {"name": "window_action", "arguments": json.dumps({"action": "close"})}}
     elif "screen" in user_msg:
@@ -335,6 +342,10 @@ try:
   assert router_ran[-1] == ["playerctl", "play-pause"]
   assert "".join(rb.stream_reply("Close this window", [])) == "Closed the window."
   assert router_ran[-1] == ["hyprctl", "dispatch", "killactive"]
+  assert "".join(rb.stream_reply("Open Bluetooth settings", [])) == "Opening Bluetooth."
+  assert router_spawned[-1] == ["omarchy-shell", "shell", "summon", "omarchy.bluetooth"]
+  assert "".join(rb.stream_reply("Focus left", [])) == "Focused left."
+  assert router_ran[-1] == ["hyprctl", "dispatch", "movefocus", "l"]
   assert agent_calls == [] and local_llm_calls == [] and fillers_heard == []
 
   # 2. Screen vision: emits filler, captures screenshot, routes to local vision LLM!

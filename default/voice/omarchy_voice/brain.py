@@ -20,25 +20,26 @@ from .client import local_ai_config_dir, local_ai_state_dir
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
-  "Use local desktop tools for immediate OS/app/media/window/theme/search/timer actions, "
-  "see_screen for visual screen inspection, quick_reply only for trivial greetings/thanks/tiny math, "
+  "Use local desktop tools for immediate OS/app/panel/media/window/workspace/theme/search/timer controls, "
+  "see_screen for visual screen inspection, quick_reply only for trivial greetings/thanks/checks/tiny math, "
   "escalate(target='local') for explanations/summaries/writing/general knowledge, "
-  "and escalate(target='agent') for coding/git/PRs/CI/files/emails/todos/debugging."
+  "and escalate(target='agent') for coding/repo-search/git/PRs/CI/deployments/files/emails/todos/debugging."
 )
 
 ROUTER_TOOLS = [
   {"type": "function", "function": {"name": "open_app", "description": "Open app/webapp/browser/terminal/editor/files", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
-  {"type": "function", "function": {"name": "open_url", "description": "Open URL in browser (optional private)", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "private": {"type": "boolean"}}, "required": ["url"]}}},
-  {"type": "function", "function": {"name": "web_search", "description": "Search Google, YouTube, or GitHub in browser", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "engine": {"type": "string", "enum": ["google", "youtube", "github"]}}, "required": ["query"]}}},
+  {"type": "function", "function": {"name": "open_panel", "description": "Open Omarchy desktop panel", "parameters": {"type": "object", "properties": {"panel": {"type": "string", "enum": ["audio", "bluetooth", "network", "monitor", "clipboard", "emojis", "menu", "apps", "weather", "speedtest", "power", "agents", "local-models", "reminders"]}}, "required": ["panel"]}}},
+  {"type": "function", "function": {"name": "open_url", "description": "Open website URL in browser (optional private)", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "private": {"type": "boolean"}}, "required": ["url"]}}},
+  {"type": "function", "function": {"name": "web_search", "description": "Search Google, YouTube, or public GitHub in browser", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "engine": {"type": "string", "enum": ["google", "youtube", "github"]}}, "required": ["query"]}}},
   {"type": "function", "function": {"name": "set_theme", "description": "Switch theme by name or next_background for wallpaper", "parameters": {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}}},
   {"type": "function", "function": {"name": "adjust_audio", "description": "Audio mute/unmute/up/down/set (0-100)", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["mute", "unmute", "up", "down", "set"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "adjust_display", "description": "Display brightness up/down/set (1-100) or nightlight", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["up", "down", "set", "nightlight"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "media_control", "description": "Media play_pause/next/previous/stop/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["play_pause", "next", "previous", "stop", "status"]}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "window_action", "description": "Active window close/fullscreen/float/move_workspace", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["close", "fullscreen", "float", "move_workspace"]}, "workspace": {"type": "integer"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "window_action", "description": "Active window close/fullscreen/float/toggle_split/center/focus/swap/move_workspace", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["close", "fullscreen", "float", "toggle_split", "center", "focus_left", "focus_right", "focus_up", "focus_down", "swap_left", "swap_right", "move_workspace"]}, "workspace": {"type": "integer"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "switch_workspace", "description": "Switch workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
-  {"type": "function", "function": {"name": "desktop_action", "description": "OS action/status/timer/cancel_tasks", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "lock", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd", "clear_notifications", "set_timer", "cancel_tasks"]}, "minutes": {"type": "integer"}, "label": {"type": "string"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "desktop_action", "description": "OS capture/toggle/status/timer/cancel_tasks", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "screenrecord", "color_picker", "lock", "screensaver", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd", "toggle_bar", "toggle_animations", "clear_notifications", "set_timer", "cancel_tasks"]}, "minutes": {"type": "integer"}, "label": {"type": "string"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "see_screen", "description": "Inspect screen via silent screenshot", "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}},
-  {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial chat/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
+  {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial greetings/thanks/checks/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
   {"type": "function", "function": {"name": "escalate", "description": "Run heavy task in background via local LLM or coding agent with spoken filler", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}, "filler": {"type": "string"}}, "required": ["target", "filler"]}}},
 ]
 
@@ -289,25 +290,31 @@ def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, st
 
 
 def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, str] | None:
-  wanted = _norm_key(spoken)
-  if not wanted:
-    return None
-  # Exact Name= match first (handles single-letter apps like "X" cleanly).
-  for name, desktop_id in apps:
-    if _norm_key(name) == wanted:
-      return name, desktop_id
-  # Exact .desktop stem match next.
-  for name, desktop_id in apps:
-    if _norm_key(desktop_id.removesuffix(".desktop")) == wanted:
-      return name, desktop_id
-  # Prefix/substring match only for >=3 chars to avoid accidental matches on short words.
-  if len(wanted) >= 3:
+  candidates = [spoken.strip()]
+  trimmed = re.sub(r"\s+(?:app|application|mail|email|client|music|chat)$", "", spoken.strip(), flags=re.IGNORECASE).strip()
+  if trimmed and trimmed != candidates[0]:
+    candidates.append(trimmed)
+
+  for cand in candidates:
+    wanted = _norm_key(cand)
+    if not wanted:
+      continue
+    # Exact Name= match first (handles single-letter apps like "X" cleanly).
     for name, desktop_id in apps:
-      if _norm_key(name).startswith(wanted):
+      if _norm_key(name) == wanted:
         return name, desktop_id
+    # Exact .desktop stem match next.
     for name, desktop_id in apps:
-      if wanted in _norm_key(name):
+      if _norm_key(desktop_id.removesuffix(".desktop")) == wanted:
         return name, desktop_id
+    # Prefix/substring match only for >=3 chars to avoid accidental matches on short words.
+    if len(wanted) >= 3:
+      for name, desktop_id in apps:
+        if _norm_key(name).startswith(wanted):
+          return name, desktop_id
+      for name, desktop_id in apps:
+        if wanted in _norm_key(name):
+          return name, desktop_id
   return None
 
 
@@ -1065,6 +1072,32 @@ class RoutedVoiceBrain:
         return f"Opening {name}."
       return f"{name} isn't installed on this machine."
 
+    if tool_name == "open_panel":
+      panel = str(args.get("panel") or "").strip().lower()
+      panel_labels = {
+        "audio": "audio settings",
+        "bluetooth": "Bluetooth",
+        "network": "Wi-Fi settings",
+        "monitor": "display settings",
+        "clipboard": "clipboard history",
+        "emojis": "emoji picker",
+        "menu": "Omarchy menu",
+        "apps": "app launcher",
+        "weather": "weather",
+        "speedtest": "network speed test",
+        "power": "power settings",
+        "agents": "agents panel",
+        "local-models": "local models",
+        "reminders": "reminders",
+      }
+      if panel not in panel_labels:
+        return None
+      if panel == "apps":
+        self.spawn(["omarchy-shell", "omarchy.dock", "apps"])
+      else:
+        self.spawn(["omarchy-shell", "shell", "summon", f"omarchy.{panel}"])
+      return f"Opening {panel_labels[panel]}."
+
     if tool_name == "open_url":
       raw_url = str(args.get("url") or "").strip()
       if not raw_url:
@@ -1181,6 +1214,22 @@ class RoutedVoiceBrain:
       if act == "float":
         self.runner(["hyprctl", "dispatch", "togglefloating"])
         return "Toggled floating mode."
+      if act == "toggle_split":
+        self.runner(["hyprctl", "dispatch", "togglesplit"])
+        return "Flipped the window split."
+      if act == "center":
+        self.runner(["hyprctl", "dispatch", "centerwindow"])
+        return "Centered the window."
+      focus_dirs = {"focus_left": ("l", "left"), "focus_right": ("r", "right"), "focus_up": ("u", "up"), "focus_down": ("d", "down")}
+      if act in focus_dirs:
+        code, word = focus_dirs[act]
+        self.runner(["hyprctl", "dispatch", "movefocus", code])
+        return f"Focused {word}."
+      swap_dirs = {"swap_left": ("l", "left"), "swap_right": ("r", "right")}
+      if act in swap_dirs:
+        code, word = swap_dirs[act]
+        self.runner(["hyprctl", "dispatch", "swapwindow", code])
+        return f"Swapped window {word}."
       if act == "move_workspace" and args.get("workspace") is not None:
         ws = max(1, min(10, int(args["workspace"])))
         self.runner(["hyprctl", "dispatch", "movetoworkspace", str(ws)])
@@ -1205,9 +1254,24 @@ class RoutedVoiceBrain:
       if act == "screenshot":
         self.spawn(["omarchy-capture-screenshot"])
         return "Taking a screenshot."
+      if act == "screenrecord":
+        self.spawn(["omarchy-capture-screenrecording"])
+        return "Toggled screen recording."
+      if act == "color_picker":
+        self.spawn(["omarchy-capture-color"])
+        return "Opening color picker."
       if act == "lock":
         self.spawn(["omarchy-system-lock"])
         return "Locking the screen."
+      if act == "screensaver":
+        self.spawn(["omarchy-launch-screensaver"])
+        return "Starting screensaver."
+      if act == "toggle_bar":
+        self.spawn(["omarchy-toggle-bar"])
+        return "Toggled the top bar."
+      if act == "toggle_animations":
+        self.spawn(["omarchy-toggle-animations"])
+        return "Toggled animations."
       if act == "battery":
         proc = self.runner(["omarchy-battery-remaining"])
         out = proc.stdout.strip()
