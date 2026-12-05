@@ -168,6 +168,19 @@ assert_output_contains "a family under a flags-only command renders its help" "$
 output=$("$CLI" agent --help)
 assert_output_contains "the flags-only command keeps its own help" "$output" "omarchy agent [--inline] [--pick]"
 
+make_tmpdir VIDEO_THEME
+mkdir "$VIDEO_THEME/backgrounds"
+# Give Vantablack's dark foreground enough contrast to pass the preview checks.
+sed 's/^dark_foreground = .*/dark_foreground = "#606060"/' "$ROOT/themes/vantablack/colors.toml" >"$VIDEO_THEME/colors.toml"
+ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=1920x1080:rate=2 -frames:v 3 \
+  -c:v libx264 -preset ultrafast "$VIDEO_THEME/backgrounds/0-loop.MP4"
+output=$("$CLI" agent look theme "$VIDEO_THEME" --out "$VIDEO_THEME/preview.png") || {
+  printf '%s\n' "$output" >&2
+  fail "agent look theme accepts a video background"
+}
+[[ -s $VIDEO_THEME/preview.png ]] || fail "agent look theme writes the video preview at the requested path"
+pass "agent look theme writes the video preview at the requested path"
+
 output=$("$CLI" menu --help)
 assert_output_contains "menu group includes share fallback route" "$output" "omarchy menu share"
 
