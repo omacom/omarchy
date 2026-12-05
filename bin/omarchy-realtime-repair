@@ -28,9 +28,8 @@
 # meanwhile, and restarts the caller's audio units if the PipeWire server is
 # not realtime yet, since PipeWire only asks rtkit for priority at startup.
 #
-# This never prompts: without cached sudo the machine-wide repair stops, and
-# the caller stays pending until a run that has it, such as omarchy update.
-# Anything it cannot inspect is a failure, never "nothing to do".
+# This never prompts: missing sudo authorization exits 75 to defer the migration.
+# An unsuccessful inspection or repair is a hard failure.
 
 proc_root=${OMARCHY_PROC_ROOT:-/proc}
 pending=${OMARCHY_REALTIME_REPAIR_PENDING:-/var/lib/omarchy/realtime-repair-pending}
@@ -42,8 +41,10 @@ fail() {
 }
 
 need_sudo() {
-  sudo -n true 2>/dev/null ||
-    fail "Repairing realtime budgets needs sudo without a prompt; the next omarchy update finishes it."
+  if ! sudo -n true; then
+    echo "$(omarchy-i18n update.realtimeRepairSudoUnavailable)" >&2
+    exit 75
+  fi
 }
 
 hard_rttime() {

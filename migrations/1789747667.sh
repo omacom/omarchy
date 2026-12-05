@@ -9,8 +9,6 @@ echo "Install rtkit so PipeWire gets realtime priority"
 # Processes started while rtkit was missing can carry a hard RLIMIT_RTTIME of
 # 0, which the kernel enforces with SIGKILL once rtkit makes a thread
 # realtime, so omarchy-realtime-repair raises those limits around the install.
-# An unfinished repair is a deferral, not a failure: omarchy-realtime-repair
-# exits non-zero when anything is left it could not repair or inspect, and this
-# turns that into EX_TEMPFAIL (75) so omarchy-migrate keeps this migration
-# pending and lets the update continue; the next update retries it.
-omarchy-realtime-repair || exit 75
+# It fails, and keeps this migration pending, while anything is left that it
+# could not repair or inspect.
+omarchy-realtime-repair

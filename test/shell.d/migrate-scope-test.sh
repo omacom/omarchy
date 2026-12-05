@@ -112,6 +112,38 @@ grep -qx waiting "$deferred_calls" || fail "migration runner started the waiting
 [[ ! -s $dismissals ]] || fail "a waiting migration keeps the pending-migrations reminder"
 pass "migration runner defers a migration that exits 75"
 
+(
+  repair_root="$test_tmp/repair-omarchy"
+  repair_home="$test_tmp/repair-home"
+  repair_bin="$test_tmp/repair-bin"
+  mkdir -p "$repair_root/migrations" "$repair_home/proc" "$repair_bin"
+  export OMARCHY_PROC_ROOT="$repair_home/proc"
+  export OMARCHY_REALTIME_REPAIR_PENDING="$repair_home/pending"
+  export OMARCHY_REALTIME_REPAIR_LOCK="$repair_home/lock"
+  export XDG_RUNTIME_DIR="$repair_home"
+  stub_bin="$repair_bin:$stub_bin"
+  printf '%s\n' 'omarchy-realtime-repair' >"$repair_root/migrations/100-repair.sh"
+  printf '#!/bin/bash\nexit 0\n' >"$repair_bin/omarchy-pkg-missing"
+  cat >"$repair_bin/sudo" <<'SH'
+#!/bin/bash
+[[ $* == "-n true" && ${TEST_SUDO_AUTHORIZED:-0} == "1" ]]
+SH
+  chmod +x "$repair_bin/omarchy-pkg-missing" "$repair_bin/sudo"
+
+  TEST_SUDO_AUTHORIZED=0 run_migrate "$repair_home" "$repair_root" >"$test_tmp/repair.out" 2>&1 ||
+    fail "unavailable sudo authorization defers realtime repair" "$(cat "$test_tmp/repair.out")"
+  [[ ! -e $repair_home/.local/state/omarchy/migrations/100-repair.sh ]] ||
+    fail "a deferred realtime repair stays pending"
+  pass "migration runner defers realtime repair when sudo cannot authorize it"
+
+  if TEST_SUDO_AUTHORIZED=1 run_migrate "$repair_home" "$repair_root" >"$test_tmp/repair.out" 2>&1; then
+    fail "realtime repair lock creation failure stops the migration runner"
+  fi
+  grep -q 'Could not create the realtime repair lock' "$test_tmp/repair.out" ||
+    fail "realtime repair fails at the lock after sudo authorizes it" "$(cat "$test_tmp/repair.out")"
+  pass "migration runner stops on a realtime repair lock creation failure"
+)
+
 stdin_root="$test_tmp/stdin-omarchy"
 stdin_home="$test_tmp/stdin-home"
 stdin_calls="$test_tmp/stdin-calls"
