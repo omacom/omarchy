@@ -10,6 +10,8 @@ MOCK_PID=""
 NO_MENU_PID=""
 TWIN_PID=""
 SILENT_PID=""
+TRAY_CLOSE_QS_PID=""
+TRAY_CLOSE_TMP=""
 
 cleanup() {
   local pid
@@ -23,7 +25,12 @@ cleanup() {
     kill "$QS_PID" 2>/dev/null || true
     wait "$QS_PID" 2>/dev/null || true
   fi
+  if [[ -n $TRAY_CLOSE_QS_PID ]] && kill -0 "$TRAY_CLOSE_QS_PID" 2>/dev/null; then
+    kill "$TRAY_CLOSE_QS_PID" 2>/dev/null || true
+    wait "$TRAY_CLOSE_QS_PID" 2>/dev/null || true
+  fi
   [[ -n $TMPDIR && -d $TMPDIR ]] && rm -rf "$TMPDIR"
+  [[ -n $TRAY_CLOSE_TMP && -d $TRAY_CLOSE_TMP ]] && rm -rf "$TRAY_CLOSE_TMP"
   return 0
 }
 trap cleanup EXIT
@@ -213,3 +220,60 @@ if PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-tray-context-menu" wine-omarchy-tes
   fail "tray context menu helper opens no menu while a Wine app doesn't answer"
 fi
 pass "tray context menu helper opens no menu while a Wine app doesn't answer"
+
+# A closed tray menu must not keep the item's DBus menu loaded: resetTrayMenu()
+# (called when the popup has fully closed, after its fade) clears activeTrayItem,
+# so no LayoutUpdated on a hidden menu triggers a full recursive GetLayout.
+# See https://github.com/omacom/omarchy/issues/20814
+TRAY_CLOSE_TMP=$(mktemp -d)
+tray_close_config="$TRAY_CLOSE_TMP/config"
+tray_close_result="$TRAY_CLOSE_TMP/result.json"
+tray_close_log="$TRAY_CLOSE_TMP/quickshell.log"
+mkdir -p "$tray_close_config" "$TRAY_CLOSE_TMP/home"
+ln -s "$ROOT/shell/Commons" "$tray_close_config/Commons"
+ln -s "$ROOT/shell/Ui" "$tray_close_config/Ui"
+ln -s "$ROOT/shell/services" "$tray_close_config/services"
+cp "$SHELL_TEST_DIR/fixtures/tray-close/shell.qml" "$tray_close_config/shell.qml"
+cp "$ROOT/shell/plugins/bar/widgets/Tray.qml" "$tray_close_config/Tray.qml"
+cp "$ROOT/shell/plugins/bar/widgets/TrayModel.js" "$tray_close_config/TrayModel.js"
+
+OMARCHY_PATH="$ROOT" \
+OMARCHY_QML_TEST_RESULT="$tray_close_result" \
+HOME="$TRAY_CLOSE_TMP/home" \
+XDG_CONFIG_HOME="$TRAY_CLOSE_TMP/home/.config" \
+XDG_CACHE_HOME="$TRAY_CLOSE_TMP/home/.cache" \
+XDG_STATE_HOME="$TRAY_CLOSE_TMP/home/.local/state" \
+QML2_IMPORT_PATH="$ROOT/shell" \
+QML_IMPORT_PATH="$ROOT/shell" \
+PATH="$ROOT/bin:$PATH" \
+  quickshell -p "$tray_close_config" --no-color >"$tray_close_log" 2>&1 &
+TRAY_CLOSE_QS_PID=$!
+
+# Keep Quickshell alive until it has read out the result; cleanup on EXIT kills
+# it and removes the scratch dir. fail() exits, so never rely on reaching a
+# manual kill before a failure.
+for _ in {1..150}; do
+  [[ -s $tray_close_result ]] && break
+  if ! kill -0 "$TRAY_CLOSE_QS_PID" 2>/dev/null; then
+    sed -n '1,160p' "$tray_close_log" >&2
+    fail "tray close quickshell exited before reporting"
+  fi
+  sleep 0.1
+done
+
+kill "$TRAY_CLOSE_QS_PID" 2>/dev/null || true
+wait "$TRAY_CLOSE_QS_PID" 2>/dev/null || true
+TRAY_CLOSE_QS_PID=""
+
+if [[ ! -s $tray_close_result ]]; then
+  printf 'Quickshell log:\n' >&2
+  sed -n '1,160p' "$tray_close_log" >&2
+  fail "tray menu releases the tray item once closed"
+fi
+
+if [[ $(jq -r .ok <"$tray_close_result") != "true" ]]; then
+  jq . "$tray_close_result" >&2
+  fail "tray menu releases the tray item once closed"
+fi
+
+pass "tray menu releases the tray item once closed"
