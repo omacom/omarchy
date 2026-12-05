@@ -147,7 +147,7 @@ status() {
       sleep 0.5
     done
   fi
-  [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && emit "configured"
+  [[ -n $device && -f /etc/pam.d/omarchy-lock-fingerprint ]] && emit "configured"
   emit "ready"
 }
 
