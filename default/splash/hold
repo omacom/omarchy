@@ -59,18 +59,18 @@ splash_devices() {
 # its master, and logind could then not make the compositor master. sway is the
 # master while the splash is up, but it may just have gone.
 drop_master() {
-  python3 -I - "$@" <<'EOF'
-import errno, fcntl, sys
-
-for arg in sys.argv[1:]:
-    fd, device = arg.split(":", 1)
-    try:
-        fcntl.ioctl(int(fd), 0x641F)  # DRM_IOCTL_DROP_MASTER
-        print(f"{device} had no DRM master, so its opening made one; dropped it")
-    except OSError as error:
-        if error.errno != errno.EINVAL:  # EINVAL: not the master
-            sys.exit(f"cannot drop DRM master of {device}: {error.strerror}")
-EOF
+  perl -e '
+    use Errno qw(EINVAL);
+    for my $arg (@ARGV) {
+      my ($fd, $device) = split(/:/, $arg, 2);
+      open(my $fh, "<&=", int($fd)) or die "cannot access fd $fd for $device: $!\n";
+      if (ioctl($fh, 0x641F, 0)) {
+        print "$device had no DRM master, so its opening made one; dropped it\n";
+      } elsif ($! != EINVAL) {
+        die "cannot drop DRM master of $device: $!\n";
+      }
+    }
+  ' -- "$@"
 }
 
 # Waits until logind holds every device in nodes for a session, whose

@@ -451,7 +451,15 @@ Item {
     }
   }
 
-  Component.onCompleted: refreshBackground()
+  Component.onCompleted: {
+    var startupPath = String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND") || "").trim()
+    if (startupPath && root.shell && ("startupBackgroundConsumed" in root.shell) && !root.shell.startupBackgroundConsumed) {
+      root.shell.startupBackgroundConsumed = true
+      setBackground(startupPath, false)
+    } else {
+      refreshBackground()
+    }
+  }
 
   Variants {
     id: backgrounds
@@ -496,9 +504,11 @@ Item {
       // the window's size and the wallpaper's native size so nothing is ever
       // decoded at native size first, and a wallpaper smaller than the screen
       // is decoded at its own size rather than scaled up to cover the screen.
-      readonly property bool sized: width > 0 && height > 0
-      readonly property int decodeWidth: sized ? Math.ceil(width * screen.devicePixelRatio) : 0
-      readonly property int decodeHeight: sized ? Math.ceil(height * screen.devicePixelRatio) : 0
+      readonly property int targetWidth: width > 0 ? width : (modelData ? modelData.width : 0)
+      readonly property int targetHeight: height > 0 ? height : (modelData ? modelData.height : 0)
+      readonly property bool sized: targetWidth > 0 && targetHeight > 0
+      readonly property int decodeWidth: sized ? Math.ceil(targetWidth * screen.devicePixelRatio) : 0
+      readonly property int decodeHeight: sized ? Math.ceil(targetHeight * screen.devicePixelRatio) : 0
 
       function decodeSize(path) {
         if (!sized || !path) return Qt.size(0, 0)

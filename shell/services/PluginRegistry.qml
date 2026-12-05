@@ -25,6 +25,7 @@ QtObject {
   property int registryRevision: 0
   property bool scanning: false
   property bool rescanQueued: false
+  property bool hasScanned: false
   property bool destroying: false
   property string lastEnableError: ""
 
@@ -676,6 +677,7 @@ QtObject {
     installedPlugins = merged
     registryRevision++
     scanning = false
+    hasScanned = true
     pluginsChanged()
     scanFinished()
   }
@@ -731,6 +733,7 @@ QtObject {
   // stops that never run this (a killed or crashed shell).
   Component.onDestruction: {
     destroying = true
+    userWatcherStartupDelay.stop()
     localPluginWatcherRestart.stop()
     localPluginWatcher.running = false
   }
@@ -763,6 +766,8 @@ QtObject {
     onTriggered: localPluginWatcher.running = true
   }
 
+  readonly property string scanScript: Quickshell.env("OMARCHY_PATH") + "/shell/services/scan-plugins"
+
   function rescan() {
     if (scanning) {
       registry.rescanQueued = true
@@ -770,47 +775,26 @@ QtObject {
     }
     scanning = true
     registry.rescanQueued = false
-    // $0 = first-party dir, $1 = third-party dir. Some bash versions need the explicit -- separator.
-    // First-party plugins may be grouped one level deeper, e.g. panels/audio
-    // or services/battery.
-    // First-party bar widgets can also carry sibling manifests such as
-    // widgets/Clock.manifest.json so multiple widgets can live in one source
-    // directory without wrapper folders.
-    // Third-party plugins stay at the top level of ~/.config/omarchy/plugins.
-    // Each manifest is framed by its exact line count so untrusted third-party
-    // manifest contents can never inject a synthetic header (such as
-    // `===firstparty::...===`) or truncate parsing early.
-    var script = ""
-      + "emit_manifest() { local kind=\"$1\"; local manifest=\"$2\"; local sub; local -a lines=(); "
-      + "  [[ -r $manifest ]] || return 0; "
-      + "  if [[ ${manifest##*/} == \"manifest.json\" ]]; then sub=\"${manifest%/manifest.json}\"; else sub=\"${manifest%/*}\"; fi; "
-      + "  sub=\"${sub%/}\"; "
-      + "  [[ $sub == *$'\\n'* ]] && return 0; "
-      + "  mapfile -t lines < \"$manifest\"; "
-      + "  printf '===%s::%d::%s===\\n' \"$kind\" \"${#lines[@]}\" \"$sub\"; "
-      + "  if (( ${#lines[@]} > 0 )); then printf '%s\\n' \"${lines[@]}\"; fi; "
-      + "  printf '=== EOM ===\\n'; "
-      + "}; "
-      + "scan_firstparty() { local dir=\"$1\"; "
-      + "  [[ -d $dir ]] || return 0; "
-      + "  while IFS= read -r -d '' manifest; do emit_manifest firstparty \"$manifest\"; done < <(find \"$dir\" -mindepth 2 -maxdepth 3 -type f \\( -name manifest.json -o -name '*.manifest.json' \\) -print0 | sort -z); "
-      + "}; "
-      + "scan_thirdparty() { local dir=\"$1\"; "
-      + "  [[ -d $dir ]] || return 0; "
-      + "  for sub in \"$dir\"/*/; do "
-      + "    [[ -f ${sub}manifest.json ]] || continue; "
-      + "    emit_manifest thirdparty \"${sub}manifest.json\"; "
-      + "  done; "
-      + "}; "
-      + "scan_firstparty \"$0\"; "
-      + "scan_thirdparty \"$1\""
-    scanProcess.command = ["bash", "-c", script, registry.firstPartyDir, registry.pluginsDir]
+    // First-party plugins may be grouped one level deeper (e.g. panels/audio)
+    // and bar widgets can carry sibling *.manifest.json files; third-party
+    // plugins stay at the top level of ~/.config/omarchy/plugins.
+    scanProcess.command = [
+      registry.scanScript,
+      registry.firstPartyDir,
+      registry.pluginsDir
+    ]
     scanProcess.running = true
   }
 
   function ensureUserDir() {
     initProcess.command = ["mkdir", "-p", registry.pluginsDir]
     initProcess.running = true
+  }
+
+  property Timer userWatcherStartupDelay: Timer {
+    interval: 800
+    repeat: false
+    onTriggered: if (!registry.destroying) registry.ensureUserDir()
   }
 
   function localPluginIdForPath(filePath) {
@@ -831,6 +815,6 @@ QtObject {
 
   Component.onCompleted: {
     if (firstPartyDir) rescan()
-    ensureUserDir()
+    userWatcherStartupDelay.start()
   }
 }

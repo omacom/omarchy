@@ -1,0 +1,62 @@
+#!/usr/bin/perl
+
+use strict;
+use warnings;
+use feature 'current_sub';
+
+# Scans first-party and third-party Omarchy plugin directories and prints each
+# manifest framed by its exact line count so untrusted third-party contents can
+# never inject a synthetic header or truncate parsing early.
+my ($first_party_dir, $third_party_dir) = @ARGV;
+
+sub emit {
+  my ($kind, $manifest) = @_;
+  return unless -f $manifest && -r $manifest;
+
+  my $dir = $manifest;
+  $dir =~ s{/[^/]+$}{};
+  $dir =~ s{/+$}{};
+  return if $dir =~ /\n/;
+
+  open(my $fh, '<', $manifest) or return;
+  my @lines = <$fh>;
+  close($fh);
+
+  s/\r?\n\z// for @lines;
+  print "===${kind}::" . scalar(@lines) . "::${dir}===\n";
+  print "$_\n" for @lines;
+  print "=== EOM ===\n";
+}
+
+if (defined $first_party_dir && -d $first_party_dir) {
+  my @found;
+  my $scan_dir = sub {
+    my ($dir, $depth) = @_;
+    opendir(my $dh, $dir) or return;
+    my @entries = readdir($dh);
+    closedir($dh);
+
+    for my $entry (@entries) {
+      next if $entry =~ /^\./;
+      my $path = "$dir/$entry";
+      if (-d $path && !-l $path) {
+        __SUB__->($path, $depth + 1) if $depth < 2;
+      } elsif (-f $path && !-l $path && $depth >= 1 && ($entry eq 'manifest.json' || $entry =~ /\.manifest\.json\z/)) {
+        push @found, $path;
+      }
+    }
+  };
+  $scan_dir->($first_party_dir, 0);
+  emit('firstparty', $_) for sort @found;
+}
+
+if (defined $third_party_dir && -d $third_party_dir) {
+  opendir(my $dh, $third_party_dir) or exit 0;
+  my @subdirs = sort grep { !/^\./ } readdir($dh);
+  closedir($dh);
+
+  for my $sub (@subdirs) {
+    my $manifest = "$third_party_dir/$sub/manifest.json";
+    emit('thirdparty', $manifest) if -d "$third_party_dir/$sub" && -f $manifest;
+  }
+}

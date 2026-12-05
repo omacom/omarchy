@@ -92,19 +92,28 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
+  function _childEnvPrefix() {
+    var args = ["env", "-u", "MALLOC_CONF", "-u", "QT_NO_XDG_DESKTOP_PORTAL", "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME"]
+    var qtTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")
+    if (qtTheme) args.push("QT_QPA_PLATFORMTHEME=" + qtTheme)
+    else args.push("-u", "QT_QPA_PLATFORMTHEME")
+    return args
+  }
+
   function execDetached(command) {
-    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", command])
+    Quickshell.execDetached(_childEnvPrefix().concat(["bash", "-lc", command]))
   }
 
   // Run an argv vector without a shell interpreting it: the constant `exec "$@"`
   // means the args only ever land in positional parameters, which bash expands
   // without re-tokenizing — so untrusted data ($(id), a filename) stays literal.
   // The login shell (-l) keeps the PATH/session env GUI targets (omasnap, omaview,
-  // xdg-open) need. Scrub MALLOC_CONF so Quickshell's jemalloc arena/THP cap
-  // does not propagate into launched apps. Prefer this over execDetached for
-  // anything built from input.
+  // xdg-open) need. Scrub MALLOC_CONF and QT_NO_XDG_DESKTOP_PORTAL (and restore
+  // QT_QPA_PLATFORMTHEME) so Quickshell's startup and allocator tuning do not
+  // propagate into launched apps. Prefer this over execDetached for anything
+  // built from input.
   function execArgv(argv) {
-    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", 'exec "$@"', "bash"].concat(argv))
+    Quickshell.execDetached(_childEnvPrefix().concat(["bash", "-lc", 'exec "$@"', "bash"]).concat(argv))
   }
 
   function isPlainObject(value) {

@@ -28,6 +28,10 @@ run_shell() {
   local startup_background
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
+    OMARCHY_STARTUP_COVER="$startup_cover_launched" \
+    OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-}" \
+    QT_NO_XDG_DESKTOP_PORTAL=1 \
+    QT_QPA_PLATFORMTHEME="" \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
@@ -86,6 +90,7 @@ trap stop HUP INT TERM
 # on screen in place of the boot logo (omarchy-provision-owner), in the boot
 # that ran setup, as only then is it what was on screen. It is taken here
 # whether or not a cover starts, so no later login shows or adopts it.
+startup_cover_launched=0
 session_marker=$HOME/.local/state/omarchy/background-intro.session-id
 setup_cover=$HOME/.local/state/omarchy/setup-cover.png
 setup_picture=""
@@ -94,7 +99,9 @@ if [[ -f $setup_cover && -d /run/omarchy-provision-owner ]]; then
 fi
 rm -f "$setup_cover"
 if [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
+  startup_cover_launched=1
   OMARCHY_STARTUP_COVER_IMAGE="$setup_picture" \
+    QT_NO_XDG_DESKTOP_PORTAL=1 QT_QPA_PLATFORMTHEME="" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-startup-cover -- quickshell -n -p "$OMARCHY_PATH/shell/startup-cover.qml" &
 fi

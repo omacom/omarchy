@@ -25,13 +25,17 @@ fi
 # DRM device, so the probe can't tell yet at first. Keep asking for up to 10s.
 # Mesa's complaints about devices it can't open are expected on exactly these
 # machines, so they stay out of the journal.
-for (( attempt = 1; attempt <= 20; attempt++ )); do
+for (( attempt = 1; attempt <= 38; attempt++ )); do
   renderer=$(omarchy-hw-software-rendering --print 2>/dev/null)
   status=$?
   if (( status != 2 )); then
     break
   fi
-  sleep 0.5
+  if (( attempt <= 20 )); then
+    sleep 0.05
+  else
+    sleep 0.5
+  fi
 done
 
 if (( status == 0 )); then

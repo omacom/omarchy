@@ -38,6 +38,10 @@ omarchy_restore_booted_entry() {
   local vars=/sys/firmware/efi/efivars
   mountpoint -q "$vars" 2>/dev/null || mount -t efivarfs efivarfs "$vars" 2>/dev/null
   [ -e "$vars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" ] || return 1
+  case $(tail -c +5 "$vars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" 2>/dev/null | tr -d '\000') in
+    systemd-boot*) ;;
+    *) return 1 ;;
+  esac
   tail -c +5 "$vars/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" 2>/dev/null | tr -d '\000'
   return 0
 }
