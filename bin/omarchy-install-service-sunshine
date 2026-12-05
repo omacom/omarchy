@@ -13,6 +13,7 @@ SUNSHINE_ADMIN_APP="Sunshine Admin"
 SUNSHINE_ADMIN_URL="https://localhost:47990"
 SUNSHINE_ADMIN_EXEC="omarchy-launch-webapp $SUNSHINE_ADMIN_URL --ignore-certificate-errors"
 SUNSHINE_ICON_SOURCE="/usr/share/sunshine/web/images/logo-sunshine-45.png"
+SUNSHINE_CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/sunshine/sunshine.conf"
 HYPR_AUTOSTART_FILE="$HOME/.config/hypr/autostart.lua"
 HYPR_AUTOSTART_ENTRY='o.launch_on_start("sunshine")'
 
@@ -69,8 +70,25 @@ enable_hyprland_autostart() {
   fi
 }
 
+# Default to wlroots capture so Sunshine does not probe the XDG portal and
+# block startup on the Hyprland screen-share picker before binding its ports.
+configure_sunshine_capture() {
+  mkdir -p "$(dirname "$SUNSHINE_CONFIG_FILE")"
+
+  if [[ -f $SUNSHINE_CONFIG_FILE ]] && grep -Eq '^[[:space:]]*capture[[:space:]]*=' "$SUNSHINE_CONFIG_FILE"; then
+    return
+  fi
+
+  if [[ -s $SUNSHINE_CONFIG_FILE ]] && [[ -n $(tail -c 1 "$SUNSHINE_CONFIG_FILE") ]]; then
+    printf '\n' >>"$SUNSHINE_CONFIG_FILE"
+  fi
+
+  printf 'capture = wlr\n' >>"$SUNSHINE_CONFIG_FILE"
+}
+
 echo "Installing Sunshine..."
 omarchy-pkg-add sunshine
+configure_sunshine_capture
 systemctl --user enable --now sunshine
 
 echo "Opening Sunshine firewall ports..."
