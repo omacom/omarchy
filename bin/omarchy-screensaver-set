@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Pick the screensaver and show it
+# omarchy:args=<screensaver>
+# omarchy:examples=omarchy screensaver list | omarchy screensaver set plasma | omarchy screensaver set terminal-effects
+
+if [[ -z $1 ]]; then
+  echo "Usage: omarchy-screensaver-set <screensaver>"
+  exit 1
+fi
+
+# A screensaver is named as its folder is, or as the menu shows it.
+name=$(tr '[:upper:] ' '[:lower:]-' <<<"$1")
+
+if ! omarchy-screensaver-list | grep -qxF -- "$name"; then
+  echo "Screensaver '$1' does not exist"
+  exit 1
+fi
+
+# Through a file of this run's own, so the name is never read half written.
+mkdir -p ~/.local/state/omarchy/current
+next=$(mktemp ~/.local/state/omarchy/current/.screensaver.name.XXXXXX)
+echo "$name" >"$next"
+mv -f "$next" ~/.local/state/omarchy/current/screensaver.name
+
+# Shown at once, and left running: it stays up until it is dismissed.
+setsid omarchy-launch-screensaver force >/dev/null 2>&1 &

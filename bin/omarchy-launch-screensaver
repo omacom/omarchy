@@ -3,4 +3,31 @@
 # omarchy:summary=Launch the Omarchy screensaver on every display.
 # omarchy:args=[force] [options]
 
-exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
+native=/usr/lib/omarchy-screensaver/omarchy-screensaver
+screensaver=$(omarchy-screensaver-current)
+
+held_off() {
+  [[ $1 != "force" ]] && { omarchy-toggle-enabled screensaver-off || [[ $(omarchy-shell lock isLocked 2>/dev/null) == "true" ]]; }
+}
+
+# Terminal Effects draws itself, and decides for itself whether it may start.
+# It also stands in on a machine with no GPU to draw the others with: drawn on
+# the CPU, they would cost what a screensaver is not allowed to.
+if [[ $screensaver == "terminal-effects" ]] || omarchy-hw-software-rendering; then
+  exec "$native" "$@"
+elif ! held_off "$1"; then
+  # The lock Terminal Effects takes, so only one screensaver of either kind
+  # runs. It is held here alone, so it is free the moment it is let go.
+  exec 9>>"$XDG_RUNTIME_DIR/omarchy-screensaver.lock"
+
+  if flock -n 9; then
+    omarchy-screensaver-run "$screensaver" 9>&-
+
+    # One that cannot be shown, because it is broken, gives way to Terminal
+    # Effects. One that was dismissed or stopped does not.
+    if (( $? == 1 )); then
+      exec 9>&-
+      exec "$native" "$@"
+    fi
+  fi
+fi

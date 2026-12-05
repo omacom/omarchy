@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Update the screensavers installed from git repositories
+
+# Only the screensavers that came from a clone. A symlinked one is someone's
+# working copy, and one made here has no repository to pull from.
+status=0
+
+for screensaver in ~/.config/omarchy/screensavers/*; do
+  [[ ! -L $screensaver && -d $screensaver/.git ]] || continue
+  echo "Updating: $(basename "$screensaver")"
+  git -C "$screensaver" pull || status=1
+done
+
+exit $status
