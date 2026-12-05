@@ -286,16 +286,29 @@ local function renumber(workspace, id)
 end
 
 -- Whether a number belongs to a workspace still going: one with windows on it,
--- or one whose windows are all minimized. Hyprland keeps a minimized window out
--- of its own workspace, and remembers the number it left in a tag, so an empty
--- workspace can still be the one those windows belong to.
+-- or one whose windows are all waiting in the dock. Hyprland keeps a minimized
+-- window out of its own workspace, and remembers the number it left in a tag;
+-- one brought back from the dock keeps that tag, so only a window still waiting
+-- counts.
+local function minimized_from(id)
+  local tag = "omarchy-minimized-from-" .. tostring(id)
+
+  for _, window in ipairs(hl.get_windows({ tag = tag })) do
+    if window.workspace and window.workspace.name == "special:minimized" then
+      return true
+    end
+  end
+
+  return false
+end
+
 local function taken(id)
   local there = hl.get_workspace(id)
   if there and (there.windows or 0) > 0 then
     return true
   end
 
-  return #hl.get_windows({ tag = "omarchy-minimized-from-" .. tostring(id) }) > 0
+  return minimized_from(id)
 end
 
 -- A workspace that joined another block while its monitor was unplugged took

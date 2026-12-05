@@ -157,7 +157,9 @@ hl = {
     local list = {}
     for address, window in pairs(world.windows) do
       if not filter or not filter.tag or (window.tags or {})[filter.tag] then
-        list[#list + 1] = { address = address, workspace = { id = window.workspace }, tags = window.tags or {} }
+        local workspace = window.workspace
+        if type(workspace) ~= "table" then workspace = { id = workspace, name = tostring(workspace) } end
+        list[#list + 1] = { address = address, workspace = workspace, tags = window.tags or {} }
       end
     end
     return list
@@ -288,7 +290,14 @@ end
 -- A minimized window leaves its workspace empty but keeps belonging to it, and
 -- says which one in a tag.
 function minimized(address, id)
-  world.windows[address] = { workspace = 0, tags = { ["omarchy-minimized-from-" .. tostring(id)] = true } }
+  world.windows[address] = { workspace = { name = "special:minimized" }, tags = { ["omarchy-minimized-from-" .. tostring(id)] = true } }
+end
+
+-- A window brought back from the dock keeps the tag it was minimized with, so
+-- the number it came from is free again even though the tag still names it.
+function unminimized(address, id, from)
+  if not workspace_numbered(id) then create(id, world.focused) end
+  world.windows[address] = { workspace = id, tags = { ["omarchy-minimized-from-" .. tostring(from)] = true } }
 end
 
 function on(id)
@@ -935,6 +944,45 @@ check(table.concat(forgotten, " ") == "2", "the brought layout was dropped as " 
 check(table.concat(renumbered, " ") == "12>2", "and did not overwrite the minimized workspace'"'"'s layout: " .. table.concat(renumbered, " "))
 ' || fail "a closed visitor's layout leaves a number whose windows are minimized alone"
 pass "a closed visitor's layout leaves a number whose windows are minimized alone"
+
+# The minimize tag outlives the minimizing, so a window already back from the
+# dock leaves the number it was minimized from free.
+run_lua visitor-unminimized '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local renumbered = {}
+local forgotten = {}
+package.loaded["default.hypr.workspace-modes"] = {
+  renumber = function(from, to) renumbered[#renumbered + 1] = from .. ">" .. to end,
+  saved = function() return false end,
+  forget = function(id) forgotten[#forgotten + 1] = tostring(id) end,
+}
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 12)
+world.focused = "eDP-1"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(table.concat(renumbered, " ") == "12>2", "the workspace joined the laptop'"'"'s as " .. table.concat(renumbered, " "))
+
+-- It closes away from home, and the window that was minimized from its number
+-- comes back to the dock and out of it, tag and all.
+world.windows["0xb"] = nil
+hl.dispatch(hl.dsp.focus({ workspace = "1" }))
+unminimized("0xc", 1, 12)
+check(on(12) == nil, "the old number is free again")
+
+window("0xd", 2)
+world.handlers["workspace.created"]({ id = 2 })
+check(table.concat(renumbered, " ") == "12>2 2>12", "the layout went home past the tag as " .. table.concat(renumbered, " "))
+check(#forgotten == 0, "and was not dropped for it as " .. table.concat(forgotten, " "))
+' || fail "a window brought back from the dock frees the number it was minimized from"
+pass "a window brought back from the dock frees the number it was minimized from"
 
 run_lua closed-lid '
 plug("eDP-1", 0, "Panel", 1)
