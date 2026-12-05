@@ -8,15 +8,26 @@
 --                    edge shared with another monitor it snaps after a pause, so
 --                    a window can still be dragged across.
 --   Drag away        a snapped window gets back the size it had before.
+--   Super + Arrow    on a floating workspace: a half, then a quarter (Left,
+--                    then Up = top-left); towards an edge the window is
+--                    against already, maximize. Anywhere else, on a tiled
+--                    window, and where an arrow names no tile, the arrows
+--                    move focus as ever.
 --
 -- A drag snaps a floating window on a workspace of any mode, a tiling one too,
 -- unless it is pinned or fullscreen. A tiled window, which Hyprland floats
--- only while it is dragged, never snaps.
+-- only while it is dragged, never snaps. The arrows snap only on a floating
+-- workspace, where they have no tiled neighbours to move focus between.
 --
 -- The tile maths is in window-snapping-geometry.lua. Everything else comes
 -- from the titlebars plugin (omarchy-hyprland-titlebars): its hyprbars.drag_*
 -- events, the size it gives back on pickup, and the size of a window's
--- decorations and limits. Without a plugin that has those, nothing snaps.
+-- decorations and limits. Without a plugin that has those, nothing snaps and
+-- the arrows stay as they are.
+--
+-- This module is loaded with the defaults, ahead of the bindings, so that
+-- bindings.lua can put snapping on keys of its own:
+--   o.bind("SUPER + Y", "Snap left", o.snap.key("left"))
 --
 -- The tile a drag would drop into is announced as a Hyprland event for the
 -- shell to draw (shell/plugins/snap-preview):
@@ -144,6 +155,82 @@ local function place(window, tile, monitor, start, fit)
   hl.dispatch(hl.dsp.window.tag({ tag = "+" .. G.tag(restore_w, restore_h, client.w, client.h), window = window }))
 end
 
+-- The tile a window fills now, "max", or nil.
+local function tile_of(window)
+  if window.fullscreen == 1 then
+    return "max"
+  end
+  local client = { x = window.at.x, y = window.at.y, w = window.size.x, h = window.size.y }
+  return G.tile_of(client, plugin.extents(window), G.usable(window.monitor), gaps())
+end
+
+-- The tile a window was snapped to: the one it fills, or the one it was
+-- fitted to by hand (fit_in), so the next arrow goes on from there.
+local function snapped_to(window)
+  local tile = tile_of(window)
+  if tile then
+    return tile
+  end
+  local client = { x = window.at.x, y = window.at.y, w = window.size.x, h = window.size.y }
+  for _, candidate in ipairs(G.TILES) do
+    local f = fit_in(window, candidate, window.monitor)
+    if f and math.abs(f.x - client.x) <= 1 and math.abs(f.y - client.y) <= 1
+      and math.abs(f.w - client.w) <= 1 and math.abs(f.h - client.h) <= 1 then
+      return candidate
+    end
+  end
+end
+
+-- Super + Arrow, by direction: where Hyprland moves focus, and what the bind
+-- is called while it also snaps.
+local ARROWS = {
+  left = { focus = "l", description = "Focus on left window, or snap left when floating" },
+  right = { focus = "r", description = "Focus on right window, or snap right when floating" },
+  up = { focus = "u", description = "Focus on above window, or snap up when floating" },
+  down = { focus = "d", description = "Focus on below window, or snap down when floating" },
+}
+
+-- Whether a window is on a floating workspace. Omarchy tags it there
+-- (workspace-modes.lua, loaded after this module), and leaves the tag on a
+-- window carried off to a special workspace, such as the scratchpad or the
+-- dock's minimized windows, so the workspace must be a regular one too.
+local function on_floating_workspace(window)
+  local id = window.workspace and tonumber(window.workspace.id)
+  return id ~= nil and id >= 1 and o.has_tag(window, require("default.hypr.workspace-modes").WORKSPACE_TAG)
+end
+
+-- An arrow snaps a floating window on a floating workspace. For any other
+-- window, with snapping off, and where the arrow names no tile (Up or Down on
+-- a window on neither side), it moves focus, so the key loses nothing it did
+-- before.
+local function press(direction)
+  local window = plugin and hl.get_active_window()
+  local tile
+  if window and snappable(window) and on_floating_workspace(window) then
+    tile = G.press(snapped_to(window), direction)
+  end
+  if not tile then
+    hl.dispatch(hl.dsp.focus({ direction = ARROWS[direction].focus }))
+  elseif fits(window, tile, window.monitor) then
+    if window.fullscreen == 1 then
+      -- Hyprland gives a window its own size back as it leaves maximized, so
+      -- the tile can follow at once.
+      hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = window }))
+    end
+    place(window, tile, window.monitor, nil, true)
+  end
+end
+
+-- A bind's action for an arrow: "left", "right", "up" or "down". The
+-- keybindings menu replays a bind as `hyprctl dispatch 'o.snap.key("left")'`,
+-- which needs the function back.
+function M.key(direction)
+  assert(ARROWS[direction], "o.snap.key: left, right, up or down")
+  local action = function() press(direction) end
+  o.bind_expressions[action] = string.format("o.snap.key(%q)", direction)
+  return action
+end
+
 -- Dragging.
 
 -- The drag in progress: its window's address, where it began, whether it
@@ -251,11 +338,12 @@ end
 
 -- Hyprland loads the titlebars plugin after the config pass that asks for it
 -- and reloads, which gets here again. The plugin is told apart by what it
--- offers: an older one has no drags to report, and the config is also read by
--- tools that stub out hl.
+-- offers: an older one has no drags to report. The keybindings menu reads the
+-- config with a stand-in hl that answers everything with a table, and goes on
+-- from here too, so it sees the arrows bound below and can run them.
 function M.enable()
   local found = type(hl.plugin) == "table" and hl.plugin.hyprbars
-  if type(found) ~= "table" or type(found.extents) ~= "function" then
+  if type(found) ~= "table" or not found.extents then
     return
   end
   plugin = found
@@ -264,6 +352,18 @@ function M.enable()
   hl.on("hyprbars.drag_start", function(window, _, _, tiled, from_x, from_y) begin(window, tiled, from_x, from_y) end)
   hl.on("hyprbars.drag_move", moved)
   hl.on("hyprbars.drag_end", dropped)
+
+  -- The arrows that are still Omarchy's focus binds snap from here on. One
+  -- that bindings.lua unbound or rebound is no longer among them and stays
+  -- the way the user has it, and omarchy_default_bindings = false leaves none.
+  for direction, bind in pairs(o.focus_binds or {}) do
+    if bind.enabled then
+      bind:remove()
+      o.bind("SUPER + " .. direction:upper(), ARROWS[direction].description, M.key(direction))
+    end
+  end
 end
+
+o.snap = M
 
 return M
