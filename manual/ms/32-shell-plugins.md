@@ -1,10 +1,10 @@
-# Plugin Shell
+# Pemalam Shell
 
-Desktop Omarchy berjalan sebagai satu proses Quickshell jangka panjang yang dipanggil `omarchy-shell`, dan hampir semua yang anda lihat pada skrin ialah plugin di dalamnya. Bar ialah plugin. Begitu juga panel yang jatuh daripadanya, tindihan skrin penuh seperti pemilih emoji dan pengurus papan keratan, menu Omarchy itu sendiri, skrin kunci, dialog polkit, dan perkhidmatan tanpa kepala yang memerhatikan bateri anda dan memanaskan skrin anda pada waktu malam.
+Desktop Omarchy berjalan sebagai satu proses Quickshell yang berhayat panjang dipanggil `omarchy-shell`, dan hampir semua yang anda lihat pada skrin ialah pemalam di dalamnya. Bar ialah pemalam. Begitu juga panel yang menurun daripadanya, tindanan skrin penuh seperti pemilih emoji dan pengurus papan keratan, menu Omarchy itu sendiri, skrin kunci, dialog polkit, dan perkhidmatan tanpa antara muka yang memerhati bateri anda dan menghangatkan skrin anda pada waktu malam.
 
-Itu bukan hanya perincian pelaksanaan. Ia bermakna anda boleh mematikan bahagian desktop, menukarnya, atau menulis sendiri tanpa menyentuh sebaris pun kod sumber Omarchy.
+Itu bukan sekadar butiran pelaksanaan. Ini bermakna anda boleh mematikan bahagian desktop, menukarnya, atau menulis pemalam anda sendiri tanpa menyentuh sebaris pun kod sumber Omarchy.
 
-Plugin pihak pertama dihantar bersama Omarchy dan berada dalam `$OMARCHY_PATH/shell/plugins/`. Apa-apa yang anda tambah sendiri — eksperimen anda sendiri, atau sesuatu yang anda jumpa di GitHub — berada dalam `~/.config/omarchy/plugins/`. Kedua-dua ditemui dengan cara yang sama semasa permulaan, tetapi terbina dalam menerima antara muka shell yang dipercayai manakala plugin pihak ketiga menerima antara muka terhad yang discopkan kepada perkhidmatan dan kitaran hayatnya sendiri. Klon terbina dalam hanya menyimpan konfigurasi khusus sumber dan panggilan UI yang diperlukan untuk tingkah laku asal.
+Pemalam pihak pertama dibekalkan bersama Omarchy dan berada di `$OMARCHY_PATH/shell/plugins/`. Apa-apa yang anda tambah sendiri — eksperimen anda sendiri, atau sesuatu yang anda temui di GitHub — berada di `~/.config/omarchy/plugins/`. Kedua-duanya ditemui dengan cara yang sama semasa permulaan, tetapi pemalam terbina dalam menerima antara muka shell yang dipercayai manakala pemalam pihak ketiga menerima antara muka terhad yang diskopkan kepada perkhidmatan dan kitar hayatnya sendiri. Klon pemalam terbina dalam hanya mengekalkan konfigurasi khusus sumber dan panggilan UI yang diperlukan untuk tingkah laku asal.
 
 ## Melihat apa yang anda ada
 
@@ -12,80 +12,80 @@ Plugin pihak pertama dihantar bersama Omarchy dan berada dalam `$OMARCHY_PATH/sh
 omarchy plugin list
 ```
 
-Itu mencetak setiap plugin yang ditemui dengan id-nya, sama ada didayakan, sama ada pihak pertama atau pihak ketiga, jenisnya, dan nama paparannya. Tambah `--json` jika anda mahu menyerahkannya kepada sesuatu yang lain.
+Arahan itu mencetak setiap pemalam yang ditemui bersama idnya, sama ada ia diaktifkan, sama ada ia pihak pertama atau pihak ketiga, jenisnya, dan nama paparannya. Tambah `--json` jika anda menyalurkannya kepada sesuatu yang lain.
 
-Id plugin ber-ruang nama. Terbina dalam semuanya bermula dengan `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — dan ruang nama itu dikhaskan, jadi plugin pihak ketiga tidak boleh menuntutnya.
+Id pemalam mempunyai ruang nama. Semua pemalam terbina dalam bermula dengan `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — dan ruang nama itu dikhaskan, jadi pemalam pihak ketiga tidak akan sesekali boleh menuntutnya.
 
-## Mendayakan dan melumpuhkannya
+## Menghidupkan dan mematikannya
 
 ```
 omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Atau gunakan menu: _Persediaan > Plugin_ ada Dayakan, Lumpuhkan, Tambah, Klon, dan Buang, masing-masing dengan pemilih yang hanya menawarkan plugin yang masuk akal untuk tindakan itu.
+Atau gunakan menu: _Setup > Plugins_ mempunyai Enable, Disable, Add, Clone, dan Remove, setiap satu dengan pemilih yang hanya menawarkan pemalam yang masuk akal untuk tindakan itu.
 
-Keadaan didayakan disimpan dalam `~/.config/omarchy/shell.json`, dan peraturannya berbeza sedikit untuk kedua-dua jenis plugin. Plugin pihak ketiga didayakan tepat apabila id-nya muncul di suatu tempat dalam fail itu — sebagai entri susun atur bar, sebagai entri dalam `plugins[]`, atau sebagai `bar.id`. Plugin pihak pertama yang bukan widget bar adalah sebaliknya: ia didayakan secara lalai dan hanya dimatikan dengan disenaraikan dalam `disabledPlugins[]`.
+Keadaan diaktifkan disimpan dalam `~/.config/omarchy/shell.json`, dan peraturannya berbeza sedikit untuk kedua-dua jenis pemalam. Pemalam pihak ketiga diaktifkan tepat apabila idnya muncul di suatu tempat dalam fail itu — sebagai entri susun atur bar, sebagai entri dalam `plugins[]`, atau sebagai `bar.id`. Pemalam pihak pertama yang bukan widget bar adalah sebaliknya: ia hidup secara lalai dan hanya mati apabila disenaraikan dalam `disabledPlugins[]`.
 
-Plugin bar penuh langsung tiada keadaan mati. Sentiasa ada tepat satu bar, jadi anda menggantikannya dengan mendayakan yang lain. Penempatan widget bar diliputi dalam [bar atas](05-the-top-bar.md).
+Pemalam bar penuh tidak mempunyai keadaan mati langsung. Sentiasa ada tepat satu bar, jadi anda menggantikannya dengan mengaktifkan bar yang lain. Peletakan widget bar diliputi dalam [bar atas](05-the-top-bar.md).
 
-## Menambah plugin daripada git
+## Menambah pemalam daripada git
 
-Plugin pihak ketiga hanyalah repo git dengan `manifest.json` pada akarnya.
+Pemalam pihak ketiga hanyalah repo git dengan `manifest.json` di akarnya.
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Sebelum ia melakukan apa-apa, ia memberitahu anda secara terang bahawa plugin berjalan sebagai kod arbitari tanpa kotak pasir di dalam proses shell jangka panjang anda, menunjukkan URL kepada anda, dan meminta anda mengesahkan. Ambil ini dengan serius. Antara muka plugin pihak ketiga tidak mendedahkan perkhidmatan pengesahan secara langsung, dan bar pengganti hanya menerima keupayaan terhad untuk UI bukan pengesahan yang dikonfigurasikan. Plugin visual masih berkongsi scene QML shell dan boleh berjalan merentasi objek induk biasa, manakala semua kod plugin berjalan dengan semua yang boleh dicapai oleh akaun pengguna anda. Keadaan pengesahan dilindungi secara berasingan dengan mengekalkan perkhidmatan itu di luar graf objek hos yang boleh dicapai. Tambah hanya repo yang anda sanggup jalankan, dan bacanya sebelum anda mendayakannya.
+Sebelum ia melakukan apa-apa, ia memberitahu anda dengan jelas bahawa pemalam berjalan sebagai kod sewenang-wenangnya dan tanpa kotak pasir di dalam proses shell anda yang berhayat panjang, menunjukkan URL kepada anda, dan meminta anda mengesahkannya. Ambil itu dengan serius. Antara muka pemalam pihak ketiga tidak mendedahkan perkhidmatan pengesahan secara langsung, dan bar gantian hanya menerima keupayaan terhad untuk UI bukan pengesahan yang dikonfigurasikan. Pemalam visual masih berkongsi adegan QML shell dan boleh menyusuri objek induk biasa, manakala semua kod pemalam berjalan dengan segala-galanya yang boleh dicapai oleh akaun pengguna anda. Keadaan pengesahan dilindungi secara berasingan dengan mengekalkan perkhidmatan tersebut di luar graf objek hos yang boleh dicapai. Hanya tambah repo yang anda sanggup jalankan, dan bacanya sebelum anda mengaktifkannya.
 
-Bar pengganti boleh memaparkan widget yang dipasang, tetapi widget pihak ketiga yang disandarkan perkhidmatan mungkin mempunyai fungsi yang dikurangkan di sana kerana bar tidak dibenarkan meminta objek perkhidmatan sebenar plugin lain. Tukar semula kepada `omarchy.bar` terbina dalam jika widget sedemikian memerlukan perkhidmatan pasangannya.
+Bar gantian boleh memaparkan widget yang dipasang, tetapi widget pihak ketiga yang disokong perkhidmatan mungkin mempunyai fungsi yang berkurangan di sana kerana bar tidak dibenarkan meminta objek perkhidmatan langsung pemalam lain. Tukar kembali kepada `omarchy.bar` terbina dalam jika widget seperti itu memerlukan perkhidmatan pendampingnya.
 
-Kemudian ia mengklon repo ke dalam direktori staging, mengesahkan manifes, menolak pemasangan jika plugin lain sudah menuntut id itu, dan mengalihkannya ke dalam `~/.config/omarchy/plugins/<id>/`. Tanpa `--enable` ia bertanya sama ada anda mahukannya dihidupkan sekarang, dan anda boleh berkata tidak dan pergi membaca kod dahulu. Ia tidak pernah menjalankan apa-apa daripada plugin, tidak pernah melaksanakan hook pasang, dan tidak pernah meminta sudo — ia mengklon fail, menyemak manifes, dan menogol satu bit melalui IPC.
+Kemudian ia mengklon repo ke dalam direktori pementasan, mengesahkan manifest, menolak pemasangan jika pemalam lain sudah menuntut id itu, dan memindahkannya ke dalam `~/.config/omarchy/plugins/<id>/`. Tanpa `--enable` ia bertanya sama ada anda mahu menghidupkannya sekarang, dan anda boleh berkata tidak dan pergi membaca kodnya dahulu. Untuk menyatakan di mana widget bar diletakkan, berikannya peletakan — `--section tray`, `--index 2`, atau `--before`/`--after` widget lain — yang menghidupkannya di situ juga, tanpa sebarang soalan. Ia tidak pernah menjalankan apa-apa daripada pemalam, tidak pernah melaksanakan cangkuk pemasangan, dan tidak pernah meminta sudo — ia mengklon fail, menyemak manifest, dan menterbalikkan satu bit melalui IPC.
 
-Kemas kini ialah tarikan fast-forward checkout yang sama:
+Pengemaskinian ialah tarikan fast-forward pada checkout yang sama itu:
 
 ```
 omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Tanpa id ia mengemas kini setiap plugin yang diurus git yang anda ada. Ia menunjukkan diff kepada anda sebelum menerapkannya, menolak untuk mengemas kini jika anda ada perubahan tempatan yang tidak dapat di-fast-forward melampauinya, dan menggulung semula jika semakan baharu gagal pengesahan.
+Tanpa id ia mengemas kini setiap pemalam terurus git yang anda ada. Ia menunjukkan diff kepada anda sebelum menggunakannya, menolak untuk mengemas kini jika anda mempunyai perubahan setempat yang tidak boleh dilaluinya dengan fast-forward, dan membuat gulung balik jika semakan baharu gagal pengesahan.
 
 ```
 omarchy plugin remove acme.weather
 ```
 
-Pembuangan melumpuhkan plugin dahulu, kemudian memadamnya jika ia checkout git (repo masih di upstream) atau menyahpautnya jika ia symlink. Folder plugin buatan tangan tanpa repo git dialihkan ke sandaran bercop masa di dalam direktori plugin dan bukannya dipadam terus.
+Pembuangan menyahaktifkan pemalam dahulu, kemudian memadamnya jika ia checkout git (repo masih berada di huluan) atau menyahpautnya jika ia pautan simbolik. Folder pemalam buatan tangan tanpa repo git akan dipindahkan ke sandaran bertanda masa di dalam direktori pemalam dan bukannya dipadam terus.
 
-## Mengklon terbina dalam untuk diubah suai
+## Mengklon pemalam terbina dalam untuk mengubahnya
 
-Ini bahagian kegemaran saya. Jika anda mahu mengubah cara widget terbina dalam berfungsi, jangan sunting fail di bawah `$OMARCHY_PATH` — itu milik pakej dan kemas kini seterusnya akan menimpanya. Klonkannya sebaliknya:
+Ini bahagian kegemaran saya. Jika anda mahu menukar cara widget terbina dalam berkelakuan, jangan edit fail di bawah `$OMARCHY_PATH` — fail itu milik pakej dan kemas kini seterusnya akan menulis gantinya. Klonnya sebaliknya:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Itu menyalin keseluruhan plugin ke dalam `~/.config/omarchy/plugins/dhh.clock` (nama pengguna anda, bukan saya), menamakannya semula kepada "My Clock", mendayakannya, dan menukar shell daripada terbina dalam kepada salinan anda — mengekalkan kedudukan dan tetapan widget bar sedia ada. Tambah `--edit` untuk membuka direktori baharu dalam `$EDITOR` anda serta-merta, yang dilakukan oleh menu _Persediaan > Plugin > Klon Plugin_ untuk anda.
+Arahan itu menyalin keseluruhan pemalam ke dalam `~/.config/omarchy/plugins/dhh.clock` (nama pengguna anda, bukan nama saya), menamakan semulanya kepada "My Clock", mengaktifkannya, dan menukar shell daripada pemalam terbina dalam kepada salinan anda — mengekalkan kedudukan dan tetapan widget bar sedia ada. Tambah `--edit` untuk membuka direktori baharu dalam `$EDITOR` anda dengan segera, seperti yang dilakukan oleh _Setup > Plugins > Clone Plugin_ dalam menu untuk anda.
 
-Awalan nama pengguna memastikan id klon anda menjadi milik anda, jadi perkongsiannya tidak bertembung dengan orang lain. Panggilan yang dibuat kepada id terbina dalam asal dihalakan ke klon anda, jadi apa-apa yang merujuk `omarchy.clock` tidak perlu dikemas kini. Dan jika anda membuat kekacauan, `omarchy plugin remove dhh.clock` meletakkan semula terbina dalam.
+Awalan nama pengguna memastikan id klon anda kekal milik anda, jadi perkongsiannya tidak bercanggah dengan klon orang lain. Panggilan yang dibuat kepada id terbina dalam asal dihalakan kepada klon anda, jadi tiada apa-apa yang merujuk kepada `omarchy.clock` perlu dikemas kini. Dan jika anda mengacaukannya, `omarchy plugin remove dhh.clock` akan mengembalikan pemalam terbina dalam.
 
-Menyimpan fail di mana-mana di bawah `~/.config/omarchy/plugins/` memuat semula kod plugin secara automatik, jadi anda boleh membiarkan penyunting terbuka dan menyaksikan perubahan anda dilaksanakan.
+Menyimpan fail di mana-mana di bawah `~/.config/omarchy/plugins/` memuat semula kod pemalam secara automatik, jadi anda boleh membiarkan penyunting terbuka dan melihat perubahan anda berkuat kuasa.
 
-## Menulis sendiri
+## Menulis pemalam anda sendiri
 
-Plugin ialah direktori dengan `manifest.json` dan beberapa QML. Manifes mengisytiharkan `schemaVersion: 1`, `id`, `name`, `version`, satu atau lebih `kinds`, dan objek `entryPoints` yang menunjuk pada fail QML untuk setiap jenis:
+Pemalam ialah direktori dengan `manifest.json` dan sedikit QML. Manifest mengisytiharkan `schemaVersion: 1`, satu `id`, `name`, `version`, satu atau lebih `kinds`, dan objek `entryPoints` yang menunjuk kepada fail QML bagi setiap jenis:
 
-| Jenis | Apakah ia |
+| Kind | What it is |
 |------|------------|
-| `bar-widget` | Komponen yang boleh dimasukkan oleh bar aktif ke dalam seksyen |
-| `panel` | Tetingkap terapung berterusan atau diseru |
-| `overlay` | Tindihan skrin penuh |
-| `menu` | Permukaan menu yang diseru |
-| `service` | Singleton tanpa kepala dengan tiada UI |
-| `bar` | Bar penuh yang menggantikan terbina dalam |
+| `bar-widget` | Komponen yang boleh diselitkan oleh bar aktif ke dalam satu bahagian |
+| `panel` | Tetingkap terapung yang berterusan atau dipanggil |
+| `overlay` | Tindanan skrin penuh |
+| `menu` | Permukaan menu yang dipanggil |
+| `service` | Singleton tanpa antara muka tanpa UI |
+| `bar` | Bar penuh yang menggantikan bar terbina dalam |
 
-Plugin boleh mengisytiharkan beberapa jenis sekaligus — plugin media adalah kedua-dua `service` dan `bar-widget`. Widget bar mendapat blok tambahan `barWidget` dengan nama paparan, kategori, `defaultSection` pilihan, dan `allowMultiple`, yang menyatakan sama ada masuk akal untuk mempunyai lebih daripada satu pada bar. Kebanyakan widget menetapkannya kepada `false`; spacer dan penunjuk menetapkannya kepada `true`.
+Pemalam boleh mengisytiharkan beberapa jenis sekaligus — pemalam media ialah kedua-dua `service` dan `bar-widget`. Widget bar mendapat blok `barWidget` tambahan dengan nama paparan, kategori, `defaultSection` pilihan, dan `allowMultiple`, yang menyatakan sama ada masuk akal untuk mempunyai lebih daripada satu pada bar. Kebanyakan widget menetapkannya kepada `false`; penjarak dan penunjuk menetapkannya kepada `true`.
 
 Sebelum anda menerbitkan apa-apa, semaknya:
 
@@ -93,12 +93,12 @@ Sebelum anda menerbitkan apa-apa, semaknya:
 omarchy plugin validate ./my-plugin
 ```
 
-Itu menjalankan semakan yang sama yang dilakukan oleh shell semasa muat: versi skema, medan yang diperlukan, id yang tidak dikhaskan, titik masuk yang merupakan laluan relatif selamat dan sebenarnya wujud, titik masuk untuk setiap jenis yang anda tuntut, dan tiada symlink di mana-mana dalam folder.
+Arahan itu menjalankan semakan yang sama yang dijalankan oleh shell semasa waktu muat: versi skema, medan yang diperlukan, id yang tidak dikhaskan, titik masuk yang merupakan laluan relatif yang selamat dan benar-benar wujud, titik masuk bagi setiap jenis yang anda tuntut, dan tiada pautan simbolik di mana-mana di dalam folder.
 
-Untuk pembangunan plugin, lihat [rujukan shell](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) dan [katalog plugin pihak pertama](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+Untuk pembangunan pemalam, lihat [rujukan shell](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) dan [katalog pemalam pihak pertama](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
-## Berkongsi milik anda dengan dunia
+## Berkongsi pemalam anda dengan dunia
 
-Setelah anda membuat sesuatu yang anda suka, letakkannya dalam repo git awam. Itulah keseluruhan mekanisme pengedaran — sesiapa sahaja boleh menjalankan `omarchy plugin add` terhadap URL anda dan menjalankannya dalam beberapa saat.
+Sebaik sahaja anda menghasilkan sesuatu yang anda sukai, letakkannya dalam repo git awam. Itulah keseluruhan mekanisme pengedaran — sesiapa sahaja kemudian boleh menjalankan `omarchy plugin add` terhadap URL anda dan menjalankannya dalam beberapa saat.
 
-Untuk membantu orang benar-benar mencarinya, senaraikannya di [plugins.omarchy.org](https://plugins.omarchy.org). Itulah pasaran untuk plugin shell Omarchy, dan ia adalah tempat pertama untuk dilihat apabila anda tertanya-tanya sama ada seseorang telah membina widget yang hendak anda tulis. Semaknya sebelum anda bermula!
+Untuk membantu orang benar-benar menemuinya, senaraikannya di [plugins.omarchy.org](https://plugins.omarchy.org). Itulah pasar untuk pemalam shell Omarchy, dan itulah tempat pertama untuk melihat apabila anda tertanya-tanya sama ada seseorang telah membina widget yang hendak anda tulis. Layarinya sebelum anda bermula!

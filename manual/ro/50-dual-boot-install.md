@@ -1,48 +1,51 @@
-# Instalare în Dual Boot
+# Instalare Dual Boot
 
-Puteți instala Omarchy pe o singură partiție, alături de Windows sau de alte instalări.
+Poți instala Omarchy pe o singură partiție alături de Windows sau de alte instalări.
 
-Această metodă de instalare vine în continuare cu criptare LUKS pentru partiție în mod implicit, așa că, efectiv, nu este cu nimic diferită de instalarea pe întreg discul și necesită pur și simplu spațiu liber disponibil pe disc.
+Această metodă de instalare criptează totuși partiția cu LUKS, așa că, practic, nu diferă cu nimic de o instalare pe întregul disc și necesită pur și simplu spațiu liber disponibil pe disc.
 
-## Eliberarea spațiului pe Windows
+## Crearea de spațiu în Windows
 
-Pentru a instala alături de Windows, tastați `disk management` în meniul Start și selectați opțiunea **Create and format hard disk partitions**.
+Pentru a instala alături de Windows, tastează `disk management` în meniul Start și selectează opțiunea **Creare și formatare partiții de hard disk**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Găsiți partiția corespunzătoare, faceți clic dreapta și alegeți **Shrink Volume**.
+Dacă Windows folosește BitLocker, [dezactivează-l](#bitlocker) mai întâi. Apoi fă clic dreapta pe partiție și alege **Micșorare volum**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Introduceți dimensiunea cu care doriți să micșorați volumul. Rețineți că aceasta va fi dimensiunea viitoarei instalări Omarchy, inclusiv partiția de boot.
+ Introdu cantitatea cu care vrei să micșorezi volumul. Reține că aceasta va fi dimensiunea viitoarei tale instalări Omarchy, inclusiv partiția de boot.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Când ați terminat, ar trebui să vedeți ceva de genul acesta, unde secțiunea de 50GB este cea în care vom instala Omarchy în acest exemplu.
+Când ai terminat, ar trebui să vezi ceva de genul acesta, unde secțiunea de 50GB este locul în care vom instala Omarchy în acest exemplu.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Instalarea Omarchy
 
-Procesul de instalare pentru Omarchy este, efectiv, același ca în mod normal. După ce selectați discul, vi se va oferi opțiunea **Free space install**. Selectați acea opțiune pentru a împiedica ștergerea întregului disc.
+Procesul de instalare pentru Omarchy este, practic, la fel ca cel normal. După ce îți selectezi discul, ți se va oferi opțiunea **Instalare în spațiul liber**. Selectează acea opțiune pentru a preveni ștergerea întregului disc.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Confirmați că totul arată bine și așteptați finalizarea instalării ca în mod normal. Tot aici puteți alege să instalați fără criptare (nerecomandat), la fel ca la o instalare pe întreg discul.
+Confirmă că totul arată bine și așteaptă să se termine instalarea ca de obicei.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Adăugarea altor instalări în bootloader
+## Alegerea sistemului de operare la pornire
 
-Când terminați instalarea Omarchy, veți observa că bootloaderul Limine este acum cel implicit. Cu acesta, puteți adăuga și opțiuni în Limine pentru celelalte instalări ale dumneavoastră, cum ar fi Windows.
+Rulează `omarchy-boot-backend` pentru a vedea ce meniu de boot ai:
 
-Pentru a adăuga alte sisteme de operare, rulați `limine-scan` și urmați instrucțiunile pentru a adăuga intrările dorite în configurația Limine. Meniul de boot rămâne ascuns în mod implicit și pornește Omarchy după o secundă. Pentru a alege Windows sau altă intrare, apăsați orice tastă imediat ce pornește Limine; când apare meniul, folosiți tastele săgeată pentru a selecta o intrare și apăsați Enter. Dacă Omarchy pornește înainte să apăsați o tastă, reporniți și încercați din nou.
+- **`systemd-boot`:** Windows apare singur în meniu. Dacă meniul nu apare, ține apăsat `Space` în timp ce pornește computerul. Dacă Windows nu este listat, alege în schimb Windows Boot Manager din meniul de boot propriu al computerului.
+- **`limine`:** Rulează `limine-scan` pentru a adăuga Windows în meniu. Apasă orice tastă imediat ce pornește Limine pentru a deschide meniul.
 
-## Bitlocker
+## BitLocker
 
-Este important de reținut că această metodă de instalare nu este compatibilă cu Bitlocker, deoarece acesta criptează întregul disc, nu doar partiția. Dacă întâlniți o eroare care indică faptul că Bitlocker este activat, porniți în Windows, accesați **Settings -> Privacy & Security -> Device encryption** și dezactivați Bitlocker. Decriptarea discului poate dura ceva timp.
+Programul de instalare se oprește dacă discul folosește încă BitLocker. În Windows, dezactivează BitLocker pentru fiecare unitate de pe acel disc din **Panou de control > Criptare unitate BitLocker** sau dezactivează **Setări > Confidențialitate și securitate > Criptare dispozitiv**. Așteaptă până se termină decriptarea înainte să micșorezi volumul. Suspendarea BitLocker nu este suficientă.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
+Dacă reactivezi BitLocker mai târziu, pornește Windows din meniul de boot propriu al computerului, nu din cel al Omarchy. Pornit din meniul Omarchy, Windows îți cere cheia sa de recuperare BitLocker. Și [suspendă BitLocker](48-security.md#windows-and-bitlocker) înainte să configurezi Secure Boot.
+
 ## Reinstalarea Windows
 
-Dacă acest computer a fost livrat cu Windows, cheia sa de produs este stocată în firmware. Rulați `omarchy windows key` pentru a o afișa, astfel încât să puteți activa Windows din nou dacă îl reinstalați vreodată pe această mașină.
+Dacă acest computer a fost livrat cu Windows, cheia lui de produs este stocată în firmware. Rulează `omarchy windows key` ca s-o afișezi, astfel încât să poți activa Windows din nou dacă îl reinstalezi vreodată pe această mașină.

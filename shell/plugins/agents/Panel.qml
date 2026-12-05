@@ -118,7 +118,7 @@ Panel {
       return
     }
     if (args.length > 0) {
-      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical "$1" "$out"',
+      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical -g 󰚩 --image "$(omarchy-agent-logo "$2")" "$1" "$out"',
                      "remove-account", Commons.I18n.t("agents.removeFailed").arg(lineName(target))].concat(args))
       return
     }
@@ -173,9 +173,12 @@ Panel {
     } else if (addStage === "") {
       for (var p = 0; p < providers.length; p++) {
         // Every line is a stop, so Ctrl+Up/Down can move it: its terminal
-        // button when it has a harness of its own, else its mark. One that
-        // doesn't hold the star offers it, and a lapsed sign-in follows.
+        // button when it has a harness of its own, else its mark. A removable
+        // line offers its delete button first (when makes aren't open), one
+        // that doesn't hold the star offers it, and a lapsed sign-in follows.
         var line = []
+        if (removable(providers[p]) && makesOpenIndex !== p)
+          line.push({ kind: "providerRemove", index: p })
         if (defaultIdFor(providers[p]) !== "" && !starred(providers[p], providers[p].account || null))
           line.push({ kind: "providerStar", index: p })
         var stop = lineStop(p)
@@ -244,7 +247,7 @@ Panel {
     if (keyRows.length === 0) return
     if (!cursorActive) {
       keyRow = clamp(keyRow, 0, keyRows.length - 1)
-      keyColumn = 0
+      keyColumn = clamp(keyColumn, 0, keyRows[keyRow].length - 1)
       cursorActive = true
       return
     }
@@ -272,7 +275,7 @@ Panel {
   // The agent a cursor stop belongs to, or -1.
   function lineOf(target) {
     if (!target) return -1
-    if (["provider", "providerSignin", "providerLaunch", "providerStar", "makeToggle", "providerDesktop",
+    if (["provider", "providerSignin", "providerLaunch", "providerStar", "providerRemove", "makeToggle", "providerDesktop",
          "localUpdate", "localShare", "localToggle", "localLogs"].indexOf(target.kind) >= 0 || target.kind.indexOf("make:") === 0) return target.index
     return -1
   }
@@ -534,6 +537,7 @@ Panel {
           decode_tok_s: model.decode_tok_s != null ? model.decode_tok_s : recipe.decode_tok_s,
           context: model.ctx != null ? model.ctx : recipe.context,
           memory_gib: recipe.memory_gib,
+          ram_gib: recipe.ram_gib,
           best: recipe.best === true
         }
       })
@@ -583,7 +587,7 @@ Panel {
       targetList.push({ target: line.localModel.target, name: line.providerName, vendor: line.iconId,
                         host: line.localModel.host, facts: line.localModel,
                         best: line.localModel.host === "" && line.localModel.best === true,
-                        shortfall: memoryShort(line.localModel.target, line.localModel.memory_gib, model) })
+                        shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model) })
     }
     lines.filter(function(line) { return line.localModel.host !== "" }).forEach(function(line) { offerLine(offers, line) })
     var network = localModelsService ? localModelsService.networkModels || {} : {}
@@ -602,7 +606,7 @@ Panel {
     for (var r = 0; r < recipes.length; r++)
       localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
                          host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
-                         shortfall: memoryShort(String(recipes[r].id), recipes[r].memory_gib, null) })
+                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null) })
     offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
@@ -1357,6 +1361,7 @@ Panel {
     else if (target.kind === "reopenSignIn") reopenSignIn()
     else if (target.kind === "providerLaunch") runLine(providers[target.index])
     else if (target.kind === "providerStar") makeDefault(providers[target.index], providers[target.index].account || null)
+    else if (target.kind === "providerRemove") deleteSelected()
     else if (target.kind === "makeToggle") openMakes(target.index)
     else if (target.kind === "providerDesktop") launchDesktop(providers[target.index])
     else if (target.kind.indexOf("make:") === 0) runLine(providers[target.index], target.kind.slice(5))
@@ -1645,10 +1650,11 @@ Panel {
     return out
   }
 
-  // The window that decides how much room is left — the fullest one, since
-  // that is what stops the next prompt.
+  // The window that decides how much room is left: the fullest of the rows,
+  // since that stops the next prompt. A model-scoped allowance only stops that
+  // model, so it rides its row without deciding.
   function bindingWindow(p) {
-    var windows = limitWindows(p)
+    var windows = displayWindows(p)
     var best = null
     for (var i = 0; i < windows.length; i++) {
       if (!best || windows[i].percent > best.percent) best = windows[i]
@@ -2797,17 +2803,24 @@ Panel {
       TextField {
         id: addNameField
         width: parent.width
+        rightPadding: addNameSubmit.width + addNameSubmit.inset * 2
         placeholderText: Commons.I18n.t("agents.placeholderWork")
         foreground: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
         function claimFocus() { if (visible) { text = ""; forceActiveFocus() } }
+        function submit() { root.startAdd(text.trim()) }
         onVisibleChanged: claimFocus()
         Component.onCompleted: claimFocus()
         // Enter stops here, or the panel would press its cursor too.
-        Keys.onReturnPressed: function(event) { root.startAdd(text.trim()); event.accepted = true }
-        Keys.onEnterPressed: function(event) { root.startAdd(text.trim()); event.accepted = true }
+        Keys.onReturnPressed: function(event) { submit(); event.accepted = true }
+        Keys.onEnterPressed: function(event) { submit(); event.accepted = true }
         Keys.onEscapePressed: function(event) { root.cancelAdd(); event.accepted = true }
+
+        FieldConfirm {
+          id: addNameSubmit
+          onClicked: addNameField.submit()
+        }
       }
     }
 
@@ -2940,6 +2953,7 @@ Panel {
           TextField {
             id: pasteField
             width: parent.width
+            rightPadding: pasteSubmit.width + pasteSubmit.inset * 2
             placeholderText: root.addKeyEntry ? Commons.I18n.t("agents.placeholderApiKey") : Commons.I18n.t("agents.placeholderCode")
             password: true
             foreground: root.foreground
@@ -2962,6 +2976,12 @@ Panel {
             }
             Component.onDestruction: if (root.pasteFieldItem === pasteField) root.pasteFieldItem = null
             Keys.onEscapePressed: function(event) { root.cancelAdd(); event.accepted = true }
+
+            FieldConfirm {
+              id: pasteSubmit
+              enabled: pasteField.text.trim() !== ""
+              onClicked: pasteField.submit()
+            }
           }
         }
 
@@ -3054,6 +3074,7 @@ Panel {
     onEditingNameChanged: root.renaming = editingName
 
     function startRename() {
+      root.focusKeys()
       editingName = true
       nameField.text = accountLabel
       nameField.forceActiveFocus()
@@ -3064,7 +3085,7 @@ Panel {
       if (!editingName) return
       var value = nameField.text.trim()
       editingName = false
-      root.focusKeys()
+      if (nameField.activeFocus) root.focusKeys()
       if (save && value !== "" && value !== accountLabel) {
         renamedTo = value
         root.renameAccount(provider, account, value)
@@ -3204,6 +3225,7 @@ Panel {
         anchors.right: sectionActions.left
         anchors.rightMargin: Style.space(8)
         anchors.verticalCenter: sectionName.verticalCenter
+        rightPadding: renameSave.width + renameSave.inset * 2
         foreground: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -3216,6 +3238,15 @@ Panel {
         Keys.onEscapePressed: function(event) {
           section.finishRename(false)
           event.accepted = true
+        }
+
+        FieldConfirm {
+          id: renameSave
+          inset: Style.space(2)
+          size: Math.max(1, Math.round(nameField.height - Style.space(4)))
+          fontSize: Style.font.iconSmall
+          enabled: nameField.text.trim() !== ""
+          onClicked: section.finishRename(true)
         }
       }
 
@@ -3254,8 +3285,8 @@ Panel {
       }
 
       // The line's buttons, from the right: its terminal, its desktop app,
-      // its makes, and its star. Hidden ones take no room, but an unlit star
-      // keeps its place so the others don't move.
+      // its makes, its star, and remove. Hidden ones take no room, but an unlit
+      // star keeps its place so the others don't move.
       Row {
         id: sectionActions
         anchors.right: parent.right
@@ -3264,13 +3295,12 @@ Panel {
         spacing: Style.space(6)
 
         // Opens the coding agent made for this subscription: Codex for OpenAI,
-        // Claude Code for Anthropic. The default's line shows its star here
-        // instead until it's engaged.
+        // Claude Code for Anthropic.
         PanelActionButton {
           outlined: true
           id: sectionLaunch
           anchors.verticalCenter: parent.verticalCenter
-          visible: root.launches(section.provider) && (section.engaged || !sectionStar.on)
+          visible: root.launches(section.provider)
           iconText: "󰞷"
           tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
           foreground: root.foreground
@@ -3414,9 +3444,9 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           visible: root.defaultIdFor(section.provider) !== "" && !(on && section.engaged)
           readonly property bool on: root.starred(section.provider, section.account)
-          // The default's star shows only at rest, in place of its buttons;
-          // another shows when it's engaged, and keeps its place either way so
-          // the terminal button doesn't move.
+          // The default's star shows only at rest; another shows when it's
+          // engaged, and keeps its place either way so the terminal button
+          // doesn't move.
           readonly property bool shown: on || section.engaged
           opacity: shown ? 1 : 0
           enabled: shown
@@ -3429,6 +3459,23 @@ Panel {
           hasCursor: root.hasKey("providerStar", section.providerIndex)
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerStar", section.providerIndex) }
           onClicked: root.makeDefault(section.provider, section.account)
+        }
+
+        // Opens the same confirmation as Delete / x.
+        PanelActionButton {
+          id: sectionRemove
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: section.engaged && !section.makesOpen && root.removable(section.provider)
+          iconText: "󰅚"
+          tooltipText: section.local && section.local.host !== ""
+            ? Commons.I18n.t("agents.unlink")
+            : Commons.I18n.t("common.delete")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("providerRemove", section.providerIndex)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerRemove", section.providerIndex) }
+          onClicked: root.deleteTarget = section.provider
         }
       }
     }
@@ -4020,5 +4067,17 @@ Panel {
         color: meter.alarming ? root.urgent : root.foreground
       }
     }
+  }
+
+  // Confirm button seated inside the right edge of an inline TextField.
+  component FieldConfirm: PanelActionButton {
+    property real inset: Style.space(4)
+    anchors.right: parent ? parent.right : undefined
+    anchors.rightMargin: inset
+    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+    iconText: "󰄬"
+    tooltipText: Commons.I18n.t("common.confirm")
+    foreground: root.foreground
+    fontFamily: root.fontFamily
   }
 }

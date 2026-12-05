@@ -42,9 +42,14 @@ function matchesProgram(shown, want) {
   var clean = want.replace(/^\.\//, "")
   var bare = "/" + clean
   if (shown.slice(-bare.length) === bare && shown.slice(0, shown.length - bare.length).indexOf(" ") === -1) return true
+  if (shown.length !== 80 || shown.indexOf(" ... ") !== 38) return false
+  var head = shown.slice(0, 38)
+  var tail = shown.slice(-37)
+  if (bare.length < 37 || tail !== bare.slice(-37)) return false
   var wantExe = "/" + clean.split(" ")[0]
-  var shownExe = shown.split(" ")[0]
-  return shown.length === 80 && shown.indexOf(" ... ") === 38 && shownExe.slice(-wantExe.length) === wantExe && shown.slice(-37) === bare.slice(-37)
+  if (head.indexOf(" ") !== -1) return head.split(" ")[0].slice(-wantExe.length) === wantExe
+  var lastSlash = head.lastIndexOf("/")
+  return lastSlash !== -1 && wantExe.indexOf(head.slice(lastSlash)) === 0
 }
 
 // A label a command asked for its next prompt (omarchy.polkit expect), when
@@ -88,6 +93,9 @@ function authorizationLabel(message, tr, agentName) {
   // udisks formatting a drive, named as udisks names it.
   match = clean.match(/^Authentication is required to format (.+)$/i)
   if (match) return t("polkit.authorizeFormatting", "Authorize formatting of %1").replace("%1", function() { return match[1] })
+  // Fingerprint setup policy message, translated through the shell catalog.
+  if (clean === "Set up fingerprint authentication")
+    return t("fingerprint.authorize", "Set up fingerprint authentication")
   return clean
 }
 
