@@ -1,12 +1,22 @@
 # Rsync-on-change watchers: rsw starts one in the background, lsw lists, dsw stops
 rsw() {
-  (( $# != 2 )) && echo "Usage: rsw <source> <destination>" && return 1
-  local src="${1%/}" dest="$2"
+  if (( $# != 2 )) || [[ -z $1 || -z $2 ]]; then
+    echo "Usage: rsw <source> <destination>"
+    return 1
+  fi
+  if [[ ! -d $1 ]]; then
+    echo "Error: $1 is not a directory."
+    return 1
+  fi
+  local src="$1" dest="$2"
+  while [[ $src == */ && $src != / ]]; do
+    src="${src%/}"
+  done
   # Reuse one SSH connection per login, so 1Password only prompts once.
   local sockets="${XDG_RUNTIME_DIR:-$HOME/.ssh/sockets}"
   mkdir -p "$sockets"
   local rsh="ssh -o ControlMaster=auto -o ControlPath=$sockets/rsw-%r@%h:%p -o ControlPersist=yes"
-  setsid --fork env RSYNC_RSH="$rsh" bash -c 'rsync -a "$1/" "$2"; while inotifywait -r -q -e modify,create,delete,move "$1"; do rsync -a "$1/" "$2"; done' rsw-watch "$src" "$dest" >/dev/null 2>&1
+  setsid --fork env RSYNC_RSH="$rsh" bash -c 'rsync -a "${1%/}/" "$2"; while inotifywait -r -q -e modify,create,delete,move "$1"; do rsync -a "${1%/}/" "$2"; done' rsw-watch "$src" "$dest" >/dev/null 2>&1
   echo "Watching $src -> $dest"
 }
 
