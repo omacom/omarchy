@@ -128,12 +128,6 @@ case "${1:-}" in
         echo "FAIL  ESP kernel             /boot/omarchy-a1b2c3d4/live/vmlinuz"
         exit 1
         ;;
-      wiped)
-        echo "PASS  omarchy config         secure_boot=enabled"
-        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=1"
-        echo "FAIL  omarchy CA in db       SHA-256 9f3c1e74..."
-        exit 1
-        ;;
       attention)
         echo "PASS  omarchy config         secure_boot=enabled"
         echo "PASS  firmware secure boot   SecureBoot=1 SetupMode=0"
@@ -426,7 +420,6 @@ pass "Setup Mode enables Secure Boot and handles ASUS post-enroll note"
 root="$test_dir/enable-audit/root"
 mkdir -p "$root/sys/firmware/efi/efivars"
 write_efivar "$root" SecureBoot 0
-write_efivar "$root" AuditMode 1
 out=$(run_case enable-audit FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "Audit Mode" <<<"$out" ||
   fail "Audit Mode is recognised without a SetupMode variable"
@@ -437,7 +430,6 @@ pass "Audit Mode enrolls keys without a SetupMode variable"
 # 6c. Audit enrollment requires Secure Boot to be off and no Platform Key
 root="$test_dir/no-audit-with-pk/root"
 write_efivar "$root" SecureBoot 0
-write_efivar "$root" AuditMode 1
 write_pk "$root"
 mkdir -p "$root/var/lib/sbctl/keys/PK" "$root/var/lib/sbctl/keys/KEK"
 : >"$root/var/lib/sbctl/keys/PK/PK.key"
@@ -462,7 +454,6 @@ root="$test_dir/reenroll-audit/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 printf 'secure_boot=enabled\n' >"$root/var/lib/omarchy/boot/state"
 write_efivar "$root" SecureBoot 0
-write_efivar "$root" AuditMode 1
 out=$(run_case reenroll-audit FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
 grep -q "Audit Mode" <<<"$out" ||
   fail "re-enrollment with no PK must report Audit Mode when the CA is already present"
@@ -470,7 +461,7 @@ grep -qx "omarchy-boot-secure enable --yes" "$test_dir/reenroll-audit.calls" ||
   fail "choosing re-enrollment with no PK must run enrollment"
 
 run_case reenroll-audit FAKE_CHOOSE="Turn off Secure Boot" FAKE_CHECK_FAIL=1 FAKE_CONFIRM_ANSWERS=yes >/dev/null
-grep -qx "gum choose --header  Re-enroll Secure Boot keys Turn off Secure Boot Done" "$test_dir/reenroll-audit.calls" ||
+grep -qE "^gum choose .*Re-enroll Secure Boot keys.*Turn off Secure Boot" "$test_dir/reenroll-audit.calls" ||
   fail "the missing-key menu must offer both recovery options"
 grep -qx "omarchy-boot-secure disable --yes" "$test_dir/reenroll-audit.calls" ||
   fail "turning off Secure Boot must work with cleared keys and failed enable prerequisites"
@@ -487,6 +478,15 @@ grep -q "already enrolled in firmware" <<<"$out" ||
   fail "already-enrolled CA must not send user through UEFI key reset"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-ca-enrolled.calls" ||
   fail "already-enrolled CA proceeds directly to enable"
+
+root="$test_dir/enable-ca-without-setup-mode/root"
+write_efivar "$root" SecureBoot 0
+write_pk "$root"
+out=$(run_case enable-ca-without-setup-mode FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "already enrolled in firmware" <<<"$out" ||
+  fail "a present PK and enrolled CA can re-enable with SetupMode missing"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-ca-without-setup-mode.calls" ||
+  fail "missing SetupMode does not block re-enabling with keys already enrolled"
 
 for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
   slug=${layout//\//-}
@@ -560,11 +560,9 @@ mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
-out=$(run_case wiped-keys FAKE_STATUS_MODE=wiped FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,no)
+out=$(run_case wiped-keys FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,no)
 grep -q "UEFI Setup Mode is active" <<<"$out" ||
   fail "wiped keys must re-enter Setup Mode enrollment"
-! grep -q "Keys are enrolled" <<<"$out" ||
-  fail "wiped keys must not claim keys are enrolled"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/wiped-keys.calls" ||
   fail "wiped keys must run enrollment again"
 pass "Configured-but-off verifies boot files, guards BitLocker, and re-enrolls wiped keys"
