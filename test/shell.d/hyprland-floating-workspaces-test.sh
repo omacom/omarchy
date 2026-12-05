@@ -245,6 +245,7 @@ function window(address, workspace, options)
     monitor = monitor,
     at = options.at or { x = 0, y = 30 },
     size = options.size or { x = 2560, y = 1410 },
+    float_size = options.float_size,
   }
   table.insert(all, created)
   return created
@@ -315,6 +316,9 @@ hl = {
       end
     else
       target.floating = action.action == "on"
+      if target.floating and target.float_size then
+        target.size = target.float_size
+      end
     end
   end,
   dsp = {
@@ -491,6 +495,51 @@ assert(video.floating and has_tag(video, "omarchy-mode-floated"), "a window leav
   fail "a window leaving fullscreen on a floating workspace floats"
 fi
 pass "a window leaving fullscreen on a floating workspace floats"
+
+# Keep the restored size of an already floated window if it still fits.
+printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
+if ! run_lua '
+local prefloated = window("0x1", 1, {
+  fullscreen = 2, tags = { "omarchy-mode-floated" }, at = { x = 100, y = 160 },
+  size = { x = 1000, y = 700 }, float_size = { x = 700, y = 500 },
+})
+local oversized = window("0x2", 1, {
+  fullscreen = 2, tags = { "omarchy-mode-floated" }, float_size = { x = 3000, y = 1800 },
+})
+require("default.hypr.workspace-layouts")
+local s = state()
+prefloated.fullscreen = 0
+s.subscriptions["window.fullscreen"][1](prefloated)
+assert(prefloated.floating, "a previously floated window leaving fullscreen stayed tiled")
+assert(not s.placed["0x1"], "a window leaving fullscreen that was already floated was re-placed")
+oversized.fullscreen = 0
+s.subscriptions["window.fullscreen"][1](oversized)
+assert(oversized.floating and s.placed["0x2"], "a window leaving fullscreen kept a size larger than its monitor")
+'; then
+  fail "a window leaving fullscreen keeps its restored size when it fits"
+fi
+pass "a window leaving fullscreen keeps its restored size when it fits"
+
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+o.workspace_mode({ workspace = "2", mode = "floating" })
+local moving = window("0x1", 1, { tags = { "omarchy-mode-floated" } })
+state().subscriptions["window.move_to_workspace"][1](moving, { id = 2 })
+assert(moving.floating and state().placed["0x1"], "a tagged tiled window skipped placement on the destination")
+'; then
+  fail "a tagged tiled window is placed when moved to a floating workspace"
+fi
+pass "a tagged tiled window is placed when moved to a floating workspace"
+
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local opened = window("0x1", 1, { tags = { "omarchy-mode-opened*" } })
+state().subscriptions["window.open"][1](opened)
+assert(opened.floating and state().placed["0x1"], "a freshly claimed tiled window skipped placement")
+'; then
+  fail "a freshly claimed tiled window is placed on open"
+fi
+pass "a freshly claimed tiled window is placed on open"
 
 # A window opening on a floating workspace floats from its first frame through
 # a window rule, which tags it the way rules do, with a trailing "*". The mode
