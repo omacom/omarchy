@@ -149,8 +149,8 @@ repair_portal() {
 
   [[ $(portal_budget "$user") =~ ^[1-9][0-9]*$ ]] && return 0
 
-  # A failed restart leaves the zero in place, which the check below catches.
-  as_user "$user" systemctl restart xdg-desktop-portal.service
+  as_user "$user" systemctl restart xdg-desktop-portal.service ||
+    fail "Could not restart $user's portal"
   [[ $(portal_budget "$user") =~ ^[1-9][0-9]*$ ]] ||
     fail "$user's portal still reports a zero realtime budget"
 }
