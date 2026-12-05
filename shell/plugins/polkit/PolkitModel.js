@@ -76,6 +76,13 @@ function singleLine(text) {
   return String(text || "").replace(/\s+/g, " ").trim()
 }
 
+function responseHint(prompt, supplementary) {
+  var message = singleLine(supplementary)
+  if (message) return message
+  var input = singleLine(prompt)
+  return /^password\s*:?$/i.test(input) ? "" : input
+}
+
 // A pkexec prompt names the agent it comes from, when that's known, while
 // the command itself sits on the second line under it. The parts go in
 // through functions, so a $ in a name stays as it is.
@@ -104,6 +111,7 @@ if (typeof module !== "undefined") {
     promptLooksFingerprint: promptLooksFingerprint,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
     singleLine: singleLine,
+    responseHint: responseHint,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,

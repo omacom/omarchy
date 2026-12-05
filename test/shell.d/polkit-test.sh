@@ -11,6 +11,11 @@ assert(polkit.promptLooksFingerprint('Swipe your finger'), 'polkit detects finge
 assert(polkit.promptLooksFingerprint('fprintd verification'), 'polkit detects fprint prompts')
 assert(!polkit.promptLooksFingerprint('Password:'), 'polkit ignores password prompts')
 
+assertEqual(polkit.responseHint('Password:', 'Face Verified. Press Enter to confirm.'),
+  'Face Verified. Press Enter to confirm.', 'polkit shows the confirmation instruction instead of the pending password prompt')
+assertEqual(polkit.responseHint('Password:', '  '), '', 'polkit keeps its localized label for a standard password prompt')
+assertEqual(polkit.responseHint('Verification code:', ''), 'Verification code:', 'polkit shows a non-password input prompt')
+
 assertEqual(
   polkit.authorizationLabel("Authentication is needed to run `/usr/bin/true' as the super user"),
   'Authorize running command',
