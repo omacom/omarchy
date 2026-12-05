@@ -30,6 +30,9 @@ Item {
   property bool dismissed: false
   property bool submitted: false
   property bool cancelRevealed: false
+  // User-initiated password reveal (eye icon / Ctrl+R). Re-masked on submit,
+  // cancel, failure, and on every new request.
+  property bool passwordRevealed: false
   property string currentMessage: ""
   // What a command asked its next prompt to say, as it knows what it's for
   // and pkexec names only the program: one prompt, for that program, within
@@ -138,6 +141,7 @@ Item {
     currentSupplementary = ""
     responseRequired = false
     responseVisible = false
+    passwordRevealed = false
     failed = false
     errorFlash = false
     submitted = false
@@ -204,6 +208,7 @@ Item {
     // A new request starts fresh even if the previous flow is still tearing down.
     dismissed = false
     submitted = false
+    passwordRevealed = false
     hideCancel()
     passwordInput.text = ""
     refreshLidState()
@@ -254,6 +259,11 @@ Item {
     else passwordInput.forceActiveFocus()
   }
 
+  function togglePasswordReveal() {
+    if (!root.responseRequired || root.responseVisible || root.submitted || root.errorFlash) return
+    root.passwordRevealed = !root.passwordRevealed
+  }
+
   function submitResponse() {
     if (driveDevice !== "") {
       if (submitted) return
@@ -264,6 +274,7 @@ Item {
       driveUnlock.command = ["udisksctl", "unlock", "--no-user-interaction", "--block-device", driveDevice, "--key-file", "/dev/stdin"]
       driveUnlock.stdinEnabled = true
       driveUnlock.running = true
+      passwordRevealed = false
       passwordInput.text = ""
       keyCatcher.forceActiveFocus()
       return
@@ -271,6 +282,7 @@ Item {
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = true
+    passwordRevealed = false
     errorFlash = false
     flow.submit(passwordInput.text)
     passwordInput.text = ""
@@ -289,6 +301,7 @@ Item {
 
   function triggerFailureFeedback() {
     submitted = false
+    passwordRevealed = false
     errorFlash = true
     passwordInput.text = ""
     errorTimer.restart()
@@ -535,7 +548,11 @@ Item {
 
           TextInput {
             id: passwordInput
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: revealIcon.visible ? revealIcon.left : parent.right
+            anchors.rightMargin: revealIcon.visible ? Style.space(6) : 0
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
             selectByMouse: true
@@ -544,7 +561,8 @@ Item {
             selectedTextColor: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
-            echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
+            // responseVisible (the PAM hint) stays authoritative; the local toggle only widens.
+            echoMode: (root.responseVisible || root.passwordRevealed) ? TextInput.Normal : TextInput.Password
             passwordCharacter: "\u2022"
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             cursorVisible: activeFocus && !root.submitted && !root.errorFlash
@@ -555,6 +573,9 @@ Item {
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
+                event.accepted = true
+              } else if (event.key === Qt.Key_R && event.modifiers === Qt.ControlModifier && !event.isAutoRepeat) {
+                root.togglePasswordReveal()
                 event.accepted = true
               }
             }
@@ -568,7 +589,7 @@ Item {
           Text {
             textFormat: Text.PlainText
             anchors.left: parent.left
-            anchors.right: parent.right
+            anchors.right: passwordInput.right
             anchors.verticalCenter: parent.verticalCenter
             text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
@@ -586,6 +607,28 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             visible: passwordInput.visible && passwordInput.activeFocus && passwordInput.text.length === 0 && !root.submitted && !root.errorFlash
+          }
+
+          Text {
+            id: revealIcon
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.passwordRevealed ? "󰈉" : "󰈈"
+            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
+            opacity: revealMouse.containsMouse ? 1.0 : 0.5
+            Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
+            visible: !root.fingerprintMode && root.responseRequired && !root.responseVisible
+            MouseArea {
+              id: revealMouse
+              anchors.fill: parent
+              anchors.margins: -Style.space(6)
+              enabled: !root.submitted && !root.errorFlash
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.togglePasswordReveal()
+            }
           }
         }
       }
