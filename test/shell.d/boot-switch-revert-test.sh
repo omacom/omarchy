@@ -147,10 +147,20 @@ run 'state_set phase trial; state_set loader_entry 0001
   boot_current() { echo 0001; }
   live_root() { :; }
   omarchy-boot-sync() { :; }
-  efibootmgr() { if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"; else echo "BootOrder: 0001"; fi; }
+  efibootmgr() { if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"; else printf "BootOrder: 0001\nBoot0001* Omarchy Boot\n"; fi; }
   confirm' || fail "the trial is confirmed"
 [[ $(<"$test_tmp/store/order") == 0001 ]] || fail "the boot order has no empty entry" "$(cat "$test_tmp/store/order")"
 pass "promoting the trial sets a boot order without a trailing comma"
+
+# Some firmwares keep numbers in BootOrder that have no Boot#### entry, and
+# efibootmgr refuses an order naming one: setting the order drops them.
+run 'efibootmgr() {
+    if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"
+    else printf "BootOrder: 0002,2002,0001\nBoot0001* EFI Hard Drive\nBoot0002* Limine\n"; fi
+  }
+  set_boot_order 0002,0001,2001,3002,2002,2004,0000' || fail "a boot order with dangling entries is set"
+[[ $(<"$test_tmp/store/order") == 0002,0001 ]] || fail "dangling boot entries are dropped" "$(cat "$test_tmp/store/order")"
+pass "a boot order leaves out entries the firmware no longer has"
 
 [[ $(run 'esp_space_needed 1 100') == $((3 * 100 + 32 * 1024 * 1024)) ]] || fail "one kernel needs room for three images"
 [[ $(run 'esp_space_needed 3 100') == $((4 * 100 + 32 * 1024 * 1024)) ]] || fail "each kernel past two needs room for another image"
@@ -196,7 +206,7 @@ pass "backup_esp flushes loader backups before recording esp_backed_up"
 # A Limine boot while promoted fails the switch back to Limine, unless the
 # finish has begun removing Limine: then systemd-boot goes first again.
 mkdir -p "$test_tmp/bin"
-printf '#!/bin/bash\necho "$*" >>"$EFI_LOG"\n' >"$test_tmp/bin/efibootmgr"
+printf '#!/bin/bash\nif [[ $# == 0 ]]; then printf "Boot0001* A\\nBoot0002* B\\nBoot0004* Omarchy Boot\\n"; else echo "$*" >>"$EFI_LOG"; fi\n' >"$test_tmp/bin/efibootmgr"
 chmod +x "$test_tmp/bin/efibootmgr"
 for final_step in "" packages; do
   new_esp
@@ -233,6 +243,7 @@ if [[ -n ${EFI_FAIL:-} ]]; then
   exit 1
 fi
 printf 'BootCurrent: %s\nBootOrder: %s\n' "${EFI_CURRENT:-0000}" "${EFI_ORDER:-0001,0002}"
+for n in ${EFI_ENTRIES:-0000 0001 0002 0003 0004}; do printf 'Boot%s* Entry\n' "$n"; done
 SH
 chmod +x "$test_tmp/bin/efibootmgr"
 
@@ -432,7 +443,7 @@ for order_case in \
   ORIG_ORDER="$orig_order" EFI_LOG="$test_tmp/efi.log" \
     run 'state_set boot_order "$ORIG_ORDER"
       loader_entry() { echo 0003; }
-      efibootmgr() { echo "$*" >>"$EFI_LOG"; }
+      efibootmgr() { if (($#)); then echo "$*" >>"$EFI_LOG"; else printf "Boot%s* Entry\n" 0001 0002 0003 3E00; fi; }
       register_trial' || fail "register_trial runs ($order_label)"
   grep -qx -- "--quiet --bootorder $expected_order" "$test_tmp/efi.log" ||
     fail "register_trial $order_label" "$(cat "$test_tmp/efi.log")"
