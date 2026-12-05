@@ -30,6 +30,14 @@ echo 4.0.0
 STUB
 chmod +x "$fake_bin/omarchy-version"
 
+printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
+cat >"$fake_bin/limine-snapper-sync" <<'STUB'
+#!/bin/bash
+echo limine-snapper-sync >>"$TEST_LOG"
+[[ -z ${FAKE_SYNC_FAILS:-} ]]
+STUB
+chmod +x "$fake_bin/omarchy-boot-backend" "$fake_bin/limine-snapper-sync"
+
 # Snapper with no configs: list-configs prints only the CSV header.
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
@@ -69,8 +77,8 @@ STUB
 chmod +x "$fake_bin/snapper"
 
 : >"$test_tmp/calls.log"
-TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
-  bash "$snapshot" create >/dev/null
+stdout=$(TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create)
 
 grep -qFx 'snapper -c root create -c number -d 4.0.0 -p' "$test_tmp/calls.log" ||
   fail "snapshot create snapshots each configured subvolume" "$(cat "$test_tmp/calls.log")"
@@ -78,17 +86,31 @@ grep -qFx 'snapper -c root cleanup number' "$test_tmp/calls.log" ||
   fail "snapshot create prunes older snapshots"
 pass "snapshot create snapshots every configured Snapper config"
 
+grep -qFx 'limine-snapper-sync' "$test_tmp/calls.log" || fail "snapshot create syncs the Limine boot menu"
+grep -qF 'Snapshots can be selected during boot.' <<<"$stdout" ||
+  fail "snapshot create reports the boot entry after a successful Limine sync" "$stdout"
+
+output=$(FAKE_SYNC_FAILS=1 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1) || fail "a failed Limine sync does not fail snapshot create"
+! grep -qF 'Snapshots can be selected during boot.' <<<"$output" ||
+  fail "snapshot create suppresses the bootable message when the sync fails" "$output"
+grep -qF 'journalctl -t limine-snapper-sync' <<<"$output" ||
+  fail "snapshot create points at the sync journal when the sync fails" "$output"
+pass "snapshot create warns when Limine rejects the sync"
+
 # On systemd-boot an update only goes ahead once its rollback point boots: the
 # new root snapshot must have an entry after the sync.
-printf '#!/bin/bash\necho systemd-boot\n' >"$fake_bin/omarchy-boot-backend"
+printf '#!/bin/bash\n[[ ${1:-} == --managed ]] && echo limine\necho systemd-boot\n' >"$fake_bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$fake_bin/omarchy-boot-sync"
 chmod +x "$fake_bin/omarchy-boot-backend" "$fake_bin/omarchy-boot-sync"
 mkdir -p "$test_tmp/store"
 touch "$test_tmp/snapper-plugin"
 export OMARCHY_BOOT_SYSTEMD_MARKER="$test_tmp/snapper-plugin"
 printf 'omarchy\tOmarchy\nsnapshot-9\tSnapshot 9\n' >"$test_tmp/store/entries"
+: >"$test_tmp/calls.log"
 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
   bash "$snapshot" create >/dev/null 2>&1 || fail "a snapshot with its boot entry succeeds"
+! grep -qFx 'limine-snapper-sync' "$test_tmp/calls.log" || fail "a systemd-boot snapshot does not sync Limine"
 printf 'omarchy\tOmarchy\nsnapshot-8\tSnapshot 8\n' >"$test_tmp/store/entries"
 if TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
   bash "$snapshot" create >/dev/null 2>&1; then
@@ -100,8 +122,10 @@ pass "on systemd-boot, snapshot create fails unless the new snapshot has a boot 
 # nothing pins snapshots to its boot images yet: the update goes ahead on the
 # snapshot Limine lists.
 rm "$test_tmp/snapper-plugin"
+: >"$test_tmp/calls.log"
 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
   bash "$snapshot" create >/dev/null 2>&1 || fail "a snapshot while the switch finishes succeeds without a systemd-boot entry"
+grep -qFx 'limine-snapper-sync' "$test_tmp/calls.log" || fail "while the switch finishes, the snapshot syncs its Limine fallback"
 unset OMARCHY_BOOT_SYSTEMD_MARKER
 rm "$fake_bin/omarchy-boot-backend" "$fake_bin/omarchy-boot-sync"
 pass "until the switch finishes, snapshot create needs no systemd-boot entry"

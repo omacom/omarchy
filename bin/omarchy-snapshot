@@ -79,6 +79,12 @@ create)
       echo -e "\e[33m$(omarchy-i18n snapshot.bootEntryFailed)\e[0m" >&2
       exit 1
     fi
+  elif [[ $backend == "limine" ]] || { [[ $backend == "systemd-boot" ]] && omarchy-boot-backend --managed | grep -qx limine; }; then
+    # Check the Limine sync result before reporting a boot entry.
+    if ! sudo limine-snapper-sync; then
+      printf '\e[33m%s\e[0m\n%s\n' "$(omarchy-i18n snapshot.bootEntryFailed)" "journalctl -t limine-snapper-sync" >&2
+      exit 0
+    fi
   fi
 
   echo "$(omarchy-i18n snapshot.bootSelectable)"
