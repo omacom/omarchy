@@ -219,6 +219,22 @@ function resolveRoute(items, itemOrder, input) {
   return raw
 }
 
+// A direct summon (`omarchy menu summon <alias>`) reaches openRoute before the
+// menu is rendered, so the row list's visibility filter never applies to it.
+// Resolve the route through the same visibility rules: an entry the `when`
+// guards hid must not run or open from a summon. An unknown id still falls
+// through (openRoute's misspelling behavior), and before the guards have
+// evaluated (no result for the entry) nothing is hidden.
+function routeTarget(items, itemOrder, whenResults, input) {
+  var id = resolveRoute(items, itemOrder, input)
+  var entry = item(items, id)
+  if (!entry) return id
+  // Before the default rows load, root has no children; only its own guard
+  // may refuse it, never an empty child list.
+  if (id === "root") return entry.when && whenResults && whenResults.root === false ? null : id
+  return isVisible(items, itemOrder, whenResults, entry) ? id : null
+}
+
 function slugify(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "item"
 }
@@ -321,10 +337,17 @@ function isVisible(items, itemOrder, whenResults, entry, depth) {
   if (entry.kind !== "menu" && entry.kind !== "link") return true
   if (entry.provider) return true
 
+  var target = entry.kind === "link" ? entry.target : entry.id
+  // A link stands in for the menu it opens, and a provider-backed menu only
+  // loads its rows once it opens, so its child list is empty until then.
+  if (entry.kind === "link") {
+    var linked = item(items, target)
+    if (linked && linked.provider && isVisible(items, itemOrder, whenResults, linked)) return true
+  }
+
   var guard = depth || 0
   if (guard >= 32) return false
 
-  var target = entry.kind === "link" ? entry.target : entry.id
   var order = Array.isArray(itemOrder) ? itemOrder : []
   for (var i = 0; i < order.length; i++) {
     var child = item(items, order[i])
@@ -791,6 +814,7 @@ if (typeof module !== "undefined") {
     swapProviderRows: swapProviderRows,
     item: item,
     resolveRoute: resolveRoute,
+    routeTarget: routeTarget,
     slugify: slugify,
     depthFor: depthFor,
     pathFor: pathFor,
