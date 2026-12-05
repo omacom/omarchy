@@ -23,6 +23,24 @@ install_node() {
   mise use --global node
 }
 
+install_laravel_cli() {
+  # The upstream installer prepends ~/.laravel/bin to shell rc files unless
+  # this is set. The variable has to reach the shell that runs the script.
+  # ~/.local/bin is already on PATH.
+  curl -fsSL https://laravel.com/install.sh | LARAVEL_CLI_NO_MODIFY_PATH=1 sh
+  [[ -x $HOME/.laravel/bin/laravel ]] || return 1
+
+  # The Composer installer and the CLI both provide `laravel`. Remove the
+  # package only after the CLI is on disk, so a failed download leaves the
+  # old proxy in place. Removal deletes ~/.local/bin/laravel.
+  # `mise where` does not install PHP. `mise x` on a missing tool would.
+  if mise where php >/dev/null 2>&1 && mise x php -- composer global show laravel/installer >/dev/null 2>&1; then
+    mise x php -- composer global remove laravel/installer --no-interaction >/dev/null 2>&1 || true
+  fi
+
+  ln -sfn "$HOME/.laravel/bin/laravel" "$HOME/.local/bin/laravel"
+}
+
 case "$1" in
 ruby)
   echo -e "Installing Ruby on Rails...\n"
@@ -59,8 +77,12 @@ laravel)
   echo -e "Installing PHP and Laravel...\n"
   install_php
   install_node
-  mise x php -- composer global require laravel/installer
+  install_laravel_cli || exit 1
   echo -e "\nYou can now run: laravel new myproject"
+  ;;
+laravel-cli)
+  # Update path. Does not change the selected PHP or Node version.
+  install_laravel_cli || exit 1
   ;;
 symfony)
   echo -e "Installing PHP and Symfony...\n"
