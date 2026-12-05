@@ -152,4 +152,13 @@ HOME="$days_home" OMARCHY_PATH="$DAYS" XDG_STATE_HOME="" OMARCHY_TEST_DATES="$DA
 [[ $(cat "$days_home/.local/state/omarchy/agents/days/weekly" 2>/dev/null) == $'2026-03-01\n2026-03-02\n2026-03-09' ]] ||
   fail "update keeps every day a refresh saw, after the record drops it" "$(cat "$days_home/.local/state/omarchy/agents/days/weekly" 2>&1)"
 pass "update keeps every day a refresh saw, after the record drops it"
+
+cat >"$DAYS/bin/omarchy-agent-usage-weekly" <<'SH'
+#!/bin/bash
+echo '{"ready":true,"name":"Weekly","scope":"account","activeDates":["2026-04-01"]}'
+SH
+HOME="$days_home" OMARCHY_PATH="$DAYS" XDG_STATE_HOME="" "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null
+! grep -q 2026-04-01 "$days_home/.local/state/omarchy/agents/days/weekly" ||
+  fail "update keeps an account's days, which include other computers, out of this machine's"
+pass "update keeps an account's days out of this machine's"
 rm -rf "$DAYS" "$days_home"

@@ -221,12 +221,17 @@ test_counts_agent_days_the_record_no_longer_holds() {
   printf '%s\n' 2026-03-01 2026-03-02 2026-03-03 2026-03-04 >"$home/.local/state/omarchy/agents/days/cursor"
   printf '%s\n' '{"ready":true,"name":"Cursor","activeDates":["2026-03-04","2026-03-05"]}' \
     >"$home/.local/state/omarchy/agents/usage/cursor.json"
+  # An account's days include other computers, so they aren't this machine's.
+  printf '%s\n' '{"ready":true,"name":"Fireworks","scope":"account","activeDates":["2026-06-01","2026-06-02"]}' \
+    >"$home/.local/state/omarchy/agents/usage/fireworks.json"
 
   draw "$home" 2026 >/dev/null
   card="$home/card.svg"
 
   [[ $(tile_value "$card" "days with agents") == 5 ]] || fail "counts the days refreshes kept as well as the record's" "$(tile_value "$card" "days with agents")"
   grep -q '>mostly Cursor<' "$card" || fail "names the agent from its record"
+  [[ $(grep -o 'font-size="150"[^>]*>[0-9]*<' "$card" | grep -o '>[0-9]*<') == '>5<' ]] ||
+    fail "leaves an account's days, which include other computers, out" "$(grep 'font-size="150"' "$card")"
   pass "agent days count the whole year, not only the record's last week"
 }
 

@@ -106,7 +106,7 @@ journalctl --list-boots --no-pager -q 2>/dev/null |
 # Days an agent was used, and the agent used on the most of them. The agents
 # panel's record holds only the days its source still reports (a week, for
 # some), so the days every refresh saw are kept beside it, and the two together
-# tell the year.
+# tell the year. An account's days (scope "account") include other computers.
 agent_days="$work/agents"
 : >"$agent_days"
 declare -A agent_ids=()
@@ -120,7 +120,7 @@ for id in "${!agent_ids[@]}"; do
   name=""
   [[ -f $record ]] && name=$(jq -r '.name // empty' "$record" 2>/dev/null)
   {
-    [[ -f $record ]] && jq -r 'select(.ready == true) | (.activeDates // [])[]' "$record" 2>/dev/null
+    [[ -f $record ]] && jq -r 'select(.ready == true and .scope != "account") | (.activeDates // [])[]' "$record" 2>/dev/null
     [[ -f $AGENT_DAYS_DIR/$id ]] && cat "$AGENT_DAYS_DIR/$id"
   } | awk -v year="$YEAR" -v name="${name:-$id}" 'substr($1, 1, 4) == year && !seen[$1]++ { print $1, name }'
 done >"$agent_days"

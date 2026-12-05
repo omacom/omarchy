@@ -62,8 +62,9 @@ collect() {
 
   # A record holds only the days its source still reports, a week for some, so
   # every day a refresh saw is kept in days/<agent> for omarchy year to count.
+  # An account's days (scope "account") include other computers, so they stay out.
   local days="$DAYS_DIR/$agent" seen
-  seen=$({ [[ -f $days ]] && cat "$days"; jq -r 'select(.ready == true) | (.activeDates // [])[]' <<<"$record"; } | sort -u)
+  seen=$({ [[ -f $days ]] && cat "$days"; jq -r 'select(.ready == true and .scope != "account") | (.activeDates // [])[]' <<<"$record"; } | sort -u)
   if [[ -n $seen ]]; then
     tmp=$(mktemp "$DAYS_DIR/.$agent.XXXXXX")
     printf '%s\n' "$seen" >"$tmp"
