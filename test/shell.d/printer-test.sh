@@ -191,7 +191,7 @@ check(status.poll_interval(False, False, False) == status.POLL_NO_EVENTS, "witho
 check(status.poll_interval(True, False, True) == status.POLL_ACTIVE, "a printing job is followed closely")
 
 with patch.object(status.subprocess, "Popen", side_effect=OSError) as launch, \
-     patch.object(status.time, "monotonic", return_value=10.0) as clock:
+     patch.object(status.time, "clock_gettime", return_value=10.0) as clock:
     events = status.Events({})
     events.maintain()
     check(not events.ok and launch.call_count == 1, "a failed D-Bus monitor waits before restarting")
@@ -249,6 +249,7 @@ try:
         events.return_value.fd = event_fd
         events.return_value.drain.side_effect = lambda: drain(SimpleNamespace(fd=event_fd))
         events.return_value.renew_at = float("inf")
+        events.return_value.clock.return_value = 0.0
         events.return_value.maintain.return_value = False
         try:
             status.main()
