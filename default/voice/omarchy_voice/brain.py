@@ -95,8 +95,9 @@ DESKTOP_TOOLS = [
     "function": {
       "name": "web_lookup",
       "description": (
-        "Fetch concise encyclopedic summaries (Wikipedia) or fresh news headlines for current events, "
-        "recent releases, people, or facts you are uncertain about. Do not call for everyday general knowledge."
+        "Fetch concise encyclopedic summaries (Wikipedia, kind='general') or fresh news headlines (Google News RSS, kind='news'). "
+        "Always pass kind='news' for latest/recent/today's news, breaking updates, or current events; "
+        "use kind='general' for people/companies/facts you are unsure about. Do not call for everyday general knowledge."
       ),
       "parameters": {
         "type": "object",
@@ -2113,6 +2114,8 @@ class RoutedVoiceBrain:
           # Low-confidence desktop side-effect: never fire an uncertain OS action; ask the full model instead.
           return _local_escalation()
       if tool_name == "see_screen":
+        if tool_prob is not None and (tool_prob < 0.78 or esc_alt >= 0.22):
+          return _local_escalation()
         jpg = self.screen_capturer()
         target_brain = self.vision_brain or self.agent_brain
         question = str(args.get("question") or user_text)
