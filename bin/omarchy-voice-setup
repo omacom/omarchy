@@ -1,0 +1,135 @@
+#!/bin/bash
+
+# omarchy:group=voice
+# omarchy:name=setup
+# omarchy:summary=Install the local voice runtime and open-weight speech models
+# omarchy:args=[--skip-venv] [--skip-models] [--force]
+# omarchy:examples=omarchy voice setup | omarchy voice setup --force
+
+set -euo pipefail
+
+VOICE_DATA_DIR="${OMARCHY_VOICE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/voice}"
+VOICE_MODELS_DIR="${OMARCHY_VOICE_MODELS_DIR:-$VOICE_DATA_DIR/models}"
+VOICE_VENV_DIR="$VOICE_DATA_DIR/venv"
+VOICE_PYTHON_PKG="$OMARCHY_PATH/default/voice"
+
+SILERO_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+SMART_TURN_URL="https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx"
+PARAKEET_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+KOKORO_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
+
+SKIP_VENV=0
+SKIP_MODELS=0
+FORCE=0
+
+while (( $# > 0 )); do
+  case "$1" in
+  --skip-venv)
+    SKIP_VENV=1
+    shift
+    ;;
+  --skip-models)
+    SKIP_MODELS=1
+    shift
+    ;;
+  --force)
+    FORCE=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy voice setup [--skip-venv] [--skip-models] [--force]"
+    exit 0
+    ;;
+  *)
+    echo "omarchy-voice-setup: unknown option: $1" >&2
+    exit 2
+    ;;
+  esac
+done
+
+mkdir -p -- "$VOICE_DATA_DIR" "$VOICE_MODELS_DIR"
+
+stage_dir=$(mktemp -d "$VOICE_DATA_DIR/.setup-stage.XXXXXX")
+cleanup() {
+  rm -rf -- "$stage_dir"
+}
+trap cleanup EXIT
+
+download_file() {
+  local label="$1" url="$2" dest="$3"
+  if [[ -f $dest && $FORCE == 0 ]]; then
+    echo "  [ok] $label already installed"
+    return 0
+  fi
+  echo "  [download] $label"
+  local tmp="$stage_dir/$(basename -- "$dest").part"
+  curl -fL --retry 3 --retry-delay 2 --progress-bar -o "$tmp" "$url"
+  mv -fT -- "$tmp" "$dest"
+}
+
+download_tar_bz2() {
+  local label="$1" url="$2" target_dir="$3" sentinel="$4"
+  if [[ -f $target_dir/$sentinel && $FORCE == 0 ]]; then
+    echo "  [ok] $label already installed"
+    return 0
+  fi
+  echo "  [download] $label"
+  local archive="$stage_dir/$(basename -- "$target_dir").tar.bz2"
+  local extract_dir="$stage_dir/extract-$(basename -- "$target_dir")"
+  mkdir -p -- "$extract_dir"
+  curl -fL --retry 3 --retry-delay 2 --progress-bar -o "$archive" "$url"
+  tar -xjf "$archive" -C "$extract_dir"
+  local extracted="$extract_dir/$(basename -- "$target_dir")"
+  if [[ ! -f $extracted/$sentinel ]]; then
+    echo "omarchy-voice-setup: expected $sentinel inside $label archive" >&2
+    exit 1
+  fi
+  rm -rf -- "$target_dir"
+  mv -T -- "$extracted" "$target_dir"
+  rm -f -- "$archive"
+}
+
+echo "Setting up Omarchy Voice..."
+
+# 1. Write default ~/.config/omarchy/voice.toml if missing (never overwriting user edits).
+cfg_file=$(PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice init-config)
+echo "  [config] $cfg_file"
+
+# 2. Create isolated Python venv using uv (or fallback to python3 -m venv).
+if (( ! SKIP_VENV )); then
+  if [[ ! -x $VOICE_VENV_DIR/bin/python || $FORCE == 1 ]]; then
+    echo "  [venv] Creating $VOICE_VENV_DIR"
+    if omarchy-cmd-present uv; then
+      uv venv --clear "$VOICE_VENV_DIR"
+    else
+      python3 -m venv --clear "$VOICE_VENV_DIR"
+    fi
+  fi
+  echo "  [venv] Installing sherpa-onnx, onnxruntime, numpy"
+  if omarchy-cmd-present uv; then
+    uv pip install --python "$VOICE_VENV_DIR/bin/python" --upgrade sherpa-onnx onnxruntime numpy
+  else
+    "$VOICE_VENV_DIR/bin/pip" install --upgrade sherpa-onnx onnxruntime numpy
+  fi
+fi
+
+# 3. Download open-weight speech models (all Apache 2.0 / MIT / BSD-2-Clause, CPU-fast ONNX).
+if (( ! SKIP_MODELS )); then
+  download_file "Silero VAD (~2 MB)" "$SILERO_URL" "$VOICE_MODELS_DIR/silero_vad.onnx"
+  download_file "Smart Turn v3.2 CPU (~9 MB)" "$SMART_TURN_URL" "$VOICE_MODELS_DIR/smart-turn-v3.2-cpu.onnx"
+  download_tar_bz2 \
+    "NVIDIA Parakeet TDT 0.6B v3 INT8 (~650 MB)" \
+    "$PARAKEET_URL" \
+    "$VOICE_MODELS_DIR/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8" \
+    "encoder.int8.onnx"
+  download_tar_bz2 \
+    "Kokoro-82M Multi-Lang TTS (~330 MB)" \
+    "$KOKORO_URL" \
+    "$VOICE_MODELS_DIR/kokoro-multi-lang-v1_0" \
+    "model.onnx"
+fi
+
+echo ""
+echo "Omarchy Voice setup complete."
+echo "  Test speech output:  omarchy voice say \"Omarchy voice is ready.\""
+echo "  Toggle voice mode:   Super + Ctrl + Alt + X  (or: omarchy voice toggle)"

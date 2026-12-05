@@ -1,0 +1,209 @@
+#!/bin/bash
+
+# omarchy:group=voice
+# omarchy:summary=Talk to Omarchy and hear it talk back
+# omarchy:subcommand=toggle [--brain <auto|local|openai|agent>] [--no-aec] — Toggle live full-duplex voice mode on or off
+# omarchy:subcommand=start [--once] [--foreground] [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Start voice mode
+# omarchy:subcommand=stop — Stop an active voice session
+# omarchy:subcommand=once [--brain <auto|local|openai|agent>] [--voice <id>] [--no-aec] — Listen for one command/question, speak the reply, and exit
+# omarchy:subcommand=say [--voice <id>] <text...> — Speak text aloud using the configured TTS model
+# omarchy:subcommand=status [--json] — Show current voice session state
+# omarchy:subcommand=setup — Install the local voice runtime and open-weight speech models
+# omarchy:subcommand=doctor [--json] — Check PipeWire AEC, runtime, speech models, and brain readiness
+# omarchy:examples=omarchy voice setup | omarchy voice toggle | omarchy voice once | omarchy voice say "Tests are green"
+
+set -euo pipefail
+
+VOICE_DATA_DIR="${OMARCHY_VOICE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/voice}"
+VOICE_RUNTIME_DIR="${OMARCHY_VOICE_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/tmp/omarchy-voice-$(id -u)}/omarchy-voice}"
+VOICE_PID_FILE="$VOICE_RUNTIME_DIR/voice.pid"
+VOICE_STATE_FILE="$VOICE_RUNTIME_DIR/state.json"
+VOICE_LOG_FILE="$VOICE_RUNTIME_DIR/voice.log"
+VOICE_LOCK_FILE="$VOICE_RUNTIME_DIR/voice.lock"
+VOICE_PYTHON_PKG="$OMARCHY_PATH/default/voice"
+
+voice_python() {
+  local venv_py="$VOICE_DATA_DIR/venv/bin/python"
+  if [[ -x $venv_py ]]; then
+    printf '%s\n' "$venv_py"
+  else
+    printf 'python3\n'
+  fi
+}
+
+run_py() {
+  local py
+  py=$(voice_python)
+  PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" "$py" -m omarchy_voice "$@"
+}
+
+running_pid() {
+  [[ -f $VOICE_PID_FILE ]] || return 1
+  local pid
+  pid=$(<"$VOICE_PID_FILE")
+  [[ $pid =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  printf '%s\n' "$pid"
+}
+
+stop_session() {
+  local pid=""
+  if pid=$(running_pid); then
+    kill -TERM "$pid" 2>/dev/null || true
+    local i
+    for (( i = 0; i < 30; i++ )); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.05
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f -- "$VOICE_PID_FILE"
+  if omarchy-cmd-present omarchy-shell; then
+    omarchy-shell -q voice close >/dev/null 2>&1 || true
+  fi
+}
+
+start_session() {
+  local foreground=0
+  local run_args=()
+
+  while (( $# > 0 )); do
+    case "$1" in
+    --foreground | -f)
+      foreground=1
+      shift
+      ;;
+    --once | --no-aec)
+      run_args+=("$1")
+      shift
+      ;;
+    --brain | --voice)
+      (( $# >= 2 )) || {
+        echo "omarchy-voice: $1 requires a value" >&2
+        exit 2
+      }
+      run_args+=("$1" "$2")
+      shift 2
+      ;;
+    *)
+      echo "omarchy-voice: unknown start option: $1" >&2
+      exit 2
+      ;;
+    esac
+  done
+
+  mkdir -p -- "$VOICE_RUNTIME_DIR"
+  chmod 0700 "$VOICE_RUNTIME_DIR"
+
+  if running_pid >/dev/null; then
+    echo "Voice mode is already running." >&2
+    return 0
+  fi
+
+  if ! run_py doctor --json >/dev/null 2>&1; then
+    if [[ -t 0 && -t 1 ]]; then
+      echo "Omarchy Voice models are not installed yet. Run: omarchy voice setup" >&2
+    else
+      omarchy-notification-send "Omarchy Voice" "Voice models are not set up yet. Run 'omarchy voice setup' in a terminal." >/dev/null 2>&1 || true
+    fi
+    return 1
+  fi
+
+  if (( foreground )); then
+    exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" "$(voice_python)" -m omarchy_voice run "${run_args[@]}"
+  else
+    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" "$(voice_python)" -m omarchy_voice run "${run_args[@]}" \
+      </dev/null >"$VOICE_LOG_FILE" 2>&1 &
+    disown || true
+  fi
+}
+
+show_status() {
+  local as_json=0
+  if [[ ${1:-} == "--json" ]]; then
+    as_json=1
+  fi
+
+  local pid="" active="false"
+  if pid=$(running_pid); then
+    active="true"
+  fi
+
+  if [[ -f $VOICE_STATE_FILE ]]; then
+    local state_json
+    state_json=$(jq --argjson active "$active" --arg pid "$pid" \
+      '.active = $active | .phase = (if $active then .phase else "idle" end) | .pid = (if $pid != "" then ($pid | tonumber) else null end)' \
+      "$VOICE_STATE_FILE" 2>/dev/null || printf '{"active":%s,"phase":"idle","pid":null}\n' "$active")
+  else
+    state_json=$(printf '{"active":%s,"phase":"idle","mode":"live","user_text":"","assistant_text":"","brain":"","aec":false,"pid":%s}\n' \
+      "$active" "${pid:-null}")
+  fi
+
+  if (( as_json )); then
+    printf '%s\n' "$state_json"
+  else
+    local phase mode brain aec
+    phase=$(jq -r '.phase // "idle"' <<<"$state_json")
+    mode=$(jq -r '.mode // "live"' <<<"$state_json")
+    brain=$(jq -r '.brain // ""' <<<"$state_json")
+    aec=$(jq -r '.aec // false' <<<"$state_json")
+    if [[ $active == "true" ]]; then
+      echo "Omarchy Voice: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
+    else
+      echo "Omarchy Voice: idle"
+    fi
+  fi
+}
+
+cmd="${1:-toggle}"
+if (( $# > 0 )); then
+  shift
+fi
+
+case "$cmd" in
+toggle)
+  mkdir -p -- "$VOICE_RUNTIME_DIR"
+  chmod 0700 "$VOICE_RUNTIME_DIR"
+  exec 9>>"$VOICE_LOCK_FILE"
+  flock -w 5 9 || exit 1
+  if running_pid >/dev/null; then
+    stop_session
+  else
+    start_session "$@"
+  fi
+  ;;
+start)
+  start_session "$@"
+  ;;
+once)
+  start_session --once "$@"
+  ;;
+stop)
+  stop_session
+  ;;
+say)
+  (( $# > 0 )) || {
+    echo "Usage: omarchy voice say [--voice <id>] <text...>" >&2
+    exit 2
+  }
+  run_py say "$@"
+  ;;
+status)
+  show_status "${1:-}"
+  ;;
+setup)
+  exec omarchy-voice-setup "$@"
+  ;;
+doctor)
+  run_py doctor "$@"
+  ;;
+-h | --help)
+  exec omarchy voice --help
+  ;;
+*)
+  echo "Usage: omarchy voice <toggle|start|stop|once|say|status|setup|doctor>" >&2
+  exit 2
+  ;;
+esac
