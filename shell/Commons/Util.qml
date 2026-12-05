@@ -92,19 +92,26 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
+  // The variables bin/omarchy-launch-shell sets for the shell's own process
+  // only: Quickshell's jemalloc cap, and the Qt Quick depth/stencil buffers and
+  // Wayland decorations context it goes without. Launched apps start without them.
+  readonly property var withoutShellEnv: ({ MALLOC_CONF: null, QSG_NO_DEPTH_BUFFER: null,
+    QSG_NO_STENCIL_BUFFER: null, QT_WAYLAND_DISABLE_WINDOWDECORATION: null })
+
   function execDetached(command) {
-    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", command])
+    Quickshell.execDetached({ command: ["bash", "-lc", command], environment: withoutShellEnv })
   }
 
   // Run an argv vector without a shell interpreting it: the constant `exec "$@"`
   // means the args only ever land in positional parameters, which bash expands
   // without re-tokenizing — so untrusted data ($(id), a filename) stays literal.
   // The login shell (-l) keeps the PATH/session env GUI targets (omasnap, omaview,
-  // xdg-open) need. Scrub MALLOC_CONF so Quickshell's jemalloc arena/THP cap
-  // does not propagate into launched apps. Prefer this over execDetached for
-  // anything built from input.
+  // xdg-open) need. Prefer this over execDetached for anything built from input.
   function execArgv(argv) {
-    Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", 'exec "$@"', "bash"].concat(argv))
+    Quickshell.execDetached({
+      command: ["bash", "-lc", 'exec "$@"', "bash"].concat(argv),
+      environment: withoutShellEnv
+    })
   }
 
   function isPlainObject(value) {
