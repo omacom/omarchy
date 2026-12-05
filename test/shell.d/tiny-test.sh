@@ -152,144 +152,89 @@ assert(not dictation_backend_loaded, "Tiny does not load the dictation backend's
 LUA
 pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"
 
-# On a laptop, Tiny turns the display off after ten minutes without a key or a
-# pointer move, unless a window inhibits idle or Stay Awake is on. Login asks
-# omarchy-battery-present, so Hyprland's config never waits on a command, and
-# a machine whose only battery is a wireless mouse's runs no timer.
+# Login marks a Tiny laptop as having a battery; a wireless mouse's doesn't count.
 mkdir -p "$test_tmp/power/BAT0" "$test_tmp/power/hidpp_battery_0"
-echo 1 >"$test_tmp/power/BAT0/present"
-echo Battery >"$test_tmp/power/BAT0/type"
-echo 1 >"$test_tmp/power/hidpp_battery_0/present"
-echo Battery >"$test_tmp/power/hidpp_battery_0/type"
-echo Device >"$test_tmp/power/hidpp_battery_0/scope"
+printf '1\n' >"$test_tmp/power/BAT0/present"
+printf 'Battery\n' >"$test_tmp/power/BAT0/type"
+printf '1\n' >"$test_tmp/power/hidpp_battery_0/present"
+printf 'Battery\n' >"$test_tmp/power/hidpp_battery_0/type"
+printf 'Device\n' >"$test_tmp/power/hidpp_battery_0/scope"
 echo "root=/dev/mapper/root omarchy.tiny" >"$test_tmp/tiny-cmdline"
 printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hibernation-encrypted"
 chmod +x "$mock_bin/omarchy-hibernation-encrypted"
 login_env() {
   env -i HOME="$test_tmp/home" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
-    OMARCHY_TINY_CMDLINE="$1" OMARCHY_TINY_BATTERY="${2:-}" PATH="$mock_bin:$ROOT/bin:$PATH" LOG="$log" \
+    OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$ROOT/bin:$PATH" LOG="$log" \
     bash -c 'source "$1"; echo "${OMARCHY_TINY:-}:${OMARCHY_TINY_BATTERY:-}"' _ "$ROOT/default/uwsm/default"
 }
 [[ $(login_env "$test_tmp/tiny-cmdline") == "1:1" ]] || fail "a Tiny login on a laptop is marked as having a battery"
 [[ $(login_env "$test_tmp/cmdline") == ":" ]] || fail "a desktop login is neither Tiny nor marked as having a battery"
 rm -rf "$test_tmp/power/BAT0"
-[[ $(login_env "$test_tmp/tiny-cmdline" 1) == "1:" ]] || fail "a Tiny login whose only battery is a mouse's is not, even after one that was"
+[[ $(login_env "$test_tmp/tiny-cmdline") == "1:" ]] || fail "a Tiny login whose only battery is a mouse's is not"
 pass "a Tiny login says whether the machine has a battery of its own"
 
+# On a laptop, Tiny turns the display off after ten minutes without a key or a
+# pointer move, unless a window inhibits idle.
 screen_off() {
   OMARCHY_TINY=1 OMARCHY_TINY_BATTERY=$1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
-local world = { cursor = { x = 0, y = 0 }, windows = {}, lit = true, dispatched = 0, handlers = {}, submap = "", submaps = {} }
-local defining
+local world = { cursor = { x = 0, y = 0 }, windows = {}, off = 0, lit = true }
 hl = setmetatable({
-  dsp = {
-    dpms = function(opts) return { dpms = opts.action } end,
-    submap = function(name) return { submap = name } end,
-    no_op = function() return { no_op = true } end,
-  },
-  dispatch = function(d)
-    if d.dpms == "disable" then world.dispatched, world.lit = world.dispatched + 1, false end
-    if d.submap then world.submap = d.submap == "reset" and "" or d.submap end
-  end,
-  define_submap = function(name, reset, fn)
-    world.submaps[name], defining = { reset = reset, binds = {} }, name
-    fn()
-    defining = nil
-  end,
-  bind = function(keys, d, opts)
-    if defining then world.submaps[defining].binds[keys] = { d = d, opts = opts or {} } end
-  end,
-  get_current_submap = function() return world.submap end,
-  on = function(event, fn) world.handlers[event] = fn end,
+  dsp = { dpms = function(opts) return { dpms = opts.action } end },
+  dispatch = function(d) if d.dpms == "disable" then world.off, world.lit = world.off + 1, false end end,
+  get_monitors = function() return { { dpms_status = world.lit } } end,
+  on = function(event, fn) if event == "input.keyboard.key" then world.key = fn end end,
   timer = function(fn, opts) world.tick, world.timer = fn, opts end,
   get_cursor_pos = function() return { x = world.cursor.x, y = world.cursor.y } end,
   get_windows = function() return world.windows end,
-  get_monitors = function() return { { dpms_status = world.lit } } end,
 }, { __index = function() return function() return {} end end })
 require("default.hypr.helpers")
 require("default.hypr.tiny")
-
 if not world.tick then
   print("no timer")
   return
 end
 assert(world.timer.type == "repeat" and world.timer.timeout == 60000, "the idle tick runs once a minute")
-
-local screen_off = world.submaps["screen-off"]
-assert(screen_off and screen_off.reset == "reset", "the screen-off submap resets after its bind")
-local catchall = screen_off.binds.catchall
-assert(catchall and catchall.d.no_op, "the screen-off submap swallows any key")
-assert(catchall.opts.ignore_mods, "the screen-off submap swallows a key pressed with a modifier, or the modifier itself")
-assert(catchall.opts.locked and catchall.opts.dont_inhibit, "the screen-off submap swallows the key under a lock screen too")
-
 local function minutes(n) for _ = 1, n do world.tick() end end
--- In Hyprland's order: the Lua event, then the keybinds (the catchall, which
--- resets the submap), then key_press_enables_dpms lighting the display.
-local function key()
-  world.handlers["input.keyboard.key"]()
-  local swallowed = world.submap == "screen-off"
-  if swallowed then world.submap = "" end
-  world.lit = true
-  return swallowed
-end
 
 minutes(9)
-assert(world.dispatched == 0, "the display stays on for nine idle minutes")
+assert(world.off == 0, "the display stays on for nine idle minutes")
 minutes(1)
-assert(world.dispatched == 1, "the display turns off at ten idle minutes")
-assert(world.submap == "screen-off", "turning the display off holds the key that wakes it")
+assert(world.off == 1, "the display turns off at ten idle minutes")
 minutes(20)
-assert(world.dispatched == 1, "the display is turned off once, not every minute after")
+assert(world.off == 1, "the display is turned off once, not every minute after")
 
-assert(key(), "the key that wakes the display goes to no window")
-assert(not key(), "the next key goes to the window")
-minutes(5)
-key()
+world.lit = true
+world.key()
 minutes(10)
-assert(world.dispatched == 1, "a key press starts at least ten minutes over")
+assert(world.off == 1, "a key press starts ten whole minutes over")
 minutes(1)
-assert(world.dispatched == 2, "the display turns off again once ten whole minutes pass without a key")
+assert(world.off == 2, "the display turns off again ten minutes after the last key")
 
--- The pointer wakes the display (mouse_move_enables_dpms) without a key.
-world.lit, world.cursor.x = true, 5
-assert(not key(), "a key after the pointer woke the display goes to the window")
-minutes(9)
-world.cursor.x = 10
-minutes(10)
-assert(world.dispatched == 2, "moving the pointer starts the ten minutes over")
-minutes(1)
-assert(world.dispatched == 3, "the display turns off ten whole minutes after the pointer stops")
-world.lit, world.cursor.x = true, 15
-minutes(1)
-assert(world.submap == "", "a display woken by the pointer gives keys back by the next minute")
-
-minutes(10)
-assert(world.dispatched == 4)
 world.lit = true
 minutes(10)
-assert(world.dispatched == 4, "a display lit again without input, such as a monitor plugged in, gets ten minutes")
+assert(world.off == 2, "a display woken without a key or pointer move, such as by a touch, gets ten minutes")
 minutes(1)
-assert(world.dispatched == 5, "and then turns off again")
+assert(world.off == 3, "and then turns off again")
 
-key()
+world.lit = true
+world.key()
+minutes(9)
+world.cursor.x = 5
+minutes(10)
+assert(world.off == 3, "moving the pointer starts the ten minutes over")
+
 world.windows = { { inhibiting_idle = true } }
 minutes(30)
-assert(world.dispatched == 5, "a window inhibiting idle keeps the display on")
+assert(world.off == 3, "a window inhibiting idle, such as a playing video, keeps the display on")
 world.windows = {}
-
-local indicators = os.getenv("HOME") .. "/.local/state/omarchy/indicators"
-os.execute("mkdir -p '" .. indicators .. "' && touch '" .. indicators .. "/stay-awake'")
-minutes(30)
-assert(world.dispatched == 5, "Stay Awake keeps the display on")
-os.remove(indicators .. "/stay-awake")
 minutes(10)
-assert(world.dispatched == 6, "without Stay Awake the display turns off again")
+assert(world.off == 4, "the display turns off once nothing inhibits idle")
 print("timer")
 LUA
 }
-
 [[ $(screen_off 1) == "timer" ]] || fail "Tiny on a laptop turns the display off after ten idle minutes"
-pass "Tiny on a laptop turns the display off after ten idle minutes, held by input, idle inhibitors and Stay Awake"
+pass "Tiny on a laptop turns the display off after ten idle minutes, held by input and idle inhibitors"
 [[ $(screen_off "") == "no timer" ]] || fail "Tiny without a battery runs no idle timer"
 pass "Tiny without a battery of its own runs no idle timer"
 

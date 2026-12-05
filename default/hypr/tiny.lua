@@ -13,11 +13,7 @@
 -- that starts apps, runs omarchy commands, reboots, shuts down, logs out and
 -- leaves Tiny.
 
-local paths = require("default.hypr.paths")
-
 local M = {}
-
-local screen_off_minutes = 10
 
 -- Whether this session is Tiny: OMARCHY_TINY, which omarchy-system-tiny
 -- exports at login (default/uwsm/default) while Tiny is on.
@@ -25,74 +21,26 @@ function o.tiny()
   return os.getenv("OMARCHY_TINY") == "1"
 end
 
--- Without the shell nothing turns a laptop's display off, so a minute's tick here
--- does, with no idle daemon. Lua sees no scroll events, so only typing or moving
--- the pointer counts; input.lua's *_enables_dpms turn it back on.
+-- Without the shell nothing turns a laptop's display off, so a minute's tick
+-- counts idle minutes; input.lua's *_enables_dpms turn it back on.
 local function screen_off_when_idle()
-  local stay_awake = paths.home .. "/.local/state/omarchy/indicators/stay-awake"
-  local idle_minutes, typed, last_cursor = 0, false, hl.get_cursor_pos()
-
-  local function displays_lit()
-    for _, monitor in ipairs(hl.get_monitors()) do
-      if monitor.dpms_status then
-        return true
-      end
-    end
-    return false
-  end
-
-  local function held_awake()
-    local file = io.open(stay_awake, "r")
-    if file then
-      file:close()
-      return true
-    end
-    for _, window in ipairs(hl.get_windows()) do
-      if window.inhibiting_idle then
-        return true
-      end
-    end
-    return false
-  end
-
-  -- The key that wakes the display only wakes it: this submap's catchall keeps it
-  -- from the focused window (Enter would reach a terminal), then resets.
-  hl.define_submap("screen-off", "reset", function()
-    hl.bind("catchall", hl.dsp.no_op(), { ignore_mods = true, locked = true, dont_inhibit = true })
-  end)
-
-  -- Before keybinds and the wake: lit already means the pointer woke it, so the
-  -- key is the app's. A click after a pointer wake is still swallowed, once.
-  local function give_keys_back()
-    if hl.get_current_submap() == "screen-off" and displays_lit() then
-      hl.dispatch(hl.dsp.submap("reset"))
-    end
-  end
-
-  hl.on("input.keyboard.key", function()
-    typed = true
-    give_keys_back()
-  end)
-
+  local idle, last_cursor = 0, hl.get_cursor_pos()
+  hl.on("input.keyboard.key", function() idle = -1 end)
   hl.timer(function()
-    give_keys_back()
-
     local cursor = hl.get_cursor_pos()
-    local moved = cursor and last_cursor and (cursor.x ~= last_cursor.x or cursor.y ~= last_cursor.y)
+    if cursor and last_cursor and (cursor.x ~= last_cursor.x or cursor.y ~= last_cursor.y) then idle = -1 end
     last_cursor = cursor
-    if typed or moved or held_awake() then
-      typed, idle_minutes = false, 0
-      return
+    for _, window in ipairs(hl.get_windows()) do
+      if window.inhibiting_idle then idle = -1 end
     end
-
-    idle_minutes = idle_minutes + 1
-    if idle_minutes == screen_off_minutes then
-      hl.dispatch(hl.dsp.dpms({ action = "disable" }))
-      hl.dispatch(hl.dsp.submap("screen-off"))
-    elseif idle_minutes > screen_off_minutes and displays_lit() then
-      -- Lit again without input, such as by a monitor plugged in: start over.
-      idle_minutes = 0
+    -- Lit again by something else, such as a touch or a swipe.
+    if idle >= 10 then
+      for _, monitor in ipairs(hl.get_monitors()) do
+        if monitor.dpms_status then idle = -1 end
+      end
     end
+    idle = idle + 1
+    if idle == 10 then hl.dispatch(hl.dsp.dpms({ action = "disable" })) end
   end, { timeout = 60 * 1000, type = "repeat" })
 end
 
