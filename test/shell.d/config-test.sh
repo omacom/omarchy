@@ -75,7 +75,7 @@ if missing or bad:
 PY
 pass "default bar widget ids resolve to manifests and entry points"
 
-ROOT="$ROOT" python3 <<'PY'
+FC_LANG=en ROOT="$ROOT" python3 <<'PY'
 import ctypes
 import ctypes.util
 import os
@@ -145,6 +145,15 @@ for primary, expected in [("ja", "JP"), ("zh-TW", "TC"), ("zh-HK", "HK"), ("zh-C
 for non_cjk in ("fr", "jav", "jam", "kok", "koi", "lzh", "xzh"):
   fams = families_for_strings("sans-serif", ["en", non_cjk])
   assert strong_cjk(fams) == [], f"false CJK match for ['en', {non_cjk!r}]: {fams}"
+
+# A bare language set can match more than one territory. Keep the default
+# variants for bare tags and still respect explicit regional tags.
+for tag, expected in [("zh", "SC"), ("zh-Hant", "TC"), ("yue", "HK"), ("zh-Hant-HK", "HK"), ("yue-CN", "SC")]:
+  pattern = fc.FcNameParse(f":lang=en,{tag}".encode())
+  fc.FcPatternAddString(pattern, b"family", b"sans-serif")
+  fc.FcConfigSubstitute(cfg, pattern, 0)
+  fams = fc.FcPatternFormat(pattern, b"%{family}").decode().split(",")
+  assert strong_cjk(fams) == [f"Noto Sans CJK {expected}"], f"en,{tag} -> {fams}"
 
 # LangSet patterns keep non-CJK languages intact while folding bare zh.
 pattern = fc.FcNameParse(b":lang=zh|ur")
