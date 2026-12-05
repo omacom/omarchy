@@ -1,12 +1,12 @@
 # Geçişler, Boşta Kalma ve Ekran Koruyucu
 
-Gün içinde değiştirdiğiniz şeylerin çoğu aslında bir ayar değildir. Bir saatliğine açıp sonra tekrar kapattığınız bir moddur: gece geç saatlere kadar çalışırken gece ışığı, sunum yaparken rahatsız etme, bir şey izlerken uyanık kalma. Omarchy bunlara geçişler diyor ve hepsi aynı şekilde çalışıyor — bir kısayol tuşu, bir menü girdisi ve bir komut, hepsi aynı anahtara basıyor.
+Günden güne değiştirdiğiniz şeylerin çoğu aslında bir ayar değildir. Bir saatliğine açıp sonra tekrar kapattığınız bir moddur: gece geç saatlere kadar çalışırken gece ışığı, sunum yaparken rahatsız etme, bir şey izlerken uyanık kalma. Omarchy bunlara geçişler diyor ve hepsi aynı şekilde çalışır — bir kısayol tuşu, bir menü girişi ve bir komut, hepsi aynı anahtara basar.
 
 ### Geçiş menüsü
 
-`Super + Ctrl + O`, _Tetikleyici > Geçiş_ bölümünü doğrudan açar ya da Omarchy menüsünden (`Super + Space`) oraya gidebilirsiniz. O listedeki her şey, durumun nerede yaşandığını düşünmeden çevirebileceğiniz bir anahtardır. Masaüstünün nasıl göründüğüne dair anahtarlar, yanındaki _Görünüm_ bölümünün altında durur.
+`Super + Ctrl + O` doğrudan _Trigger > Toggle_ menüsünü açar ya da Omarchy menüsünden (`Super + Space`) oraya yürüyebilirsiniz. O listedeki her şey, durumun nerede tutulduğunu düşünmeden çevirebileceğiniz bir anahtardır. Masaüstünün nasıl göründüğüne dair anahtarlar hemen yanında, _Appearance_ altında durur.
 
-Terminalden aynı anahtarlar `omarchy toggle <thing>` şeklindedir. Grubun tamamını görmek için tek başına `omarchy toggle` çalıştırın.
+Terminalden, aynı anahtarlar `omarchy toggle <thing>` şeklindedir. Bütün grubu görmek için tek başına `omarchy toggle` çalıştırın.
 
 | Geçiş | Kısayol Tuşu | Komut |
 | ------ | ------ | ------- |
@@ -17,36 +17,38 @@ Terminalden aynı anahtarlar `omarchy toggle <thing>` şeklindedir. Grubun tamam
 | Ekran koruyucu | — | `omarchy toggle screensaver` |
 | [Herdr](https://herdr.dev) tema senkronizasyonu | — | `omarchy toggle theme sync` |
 | Menü çubuğu | `Super + Shift + Space` | `omarchy toggle bar` |
-| Dokunmatik yüzey | `XF86TouchpadToggle` | `omarchy toggle touchpad` |
-| Dokunmatik ekran | — | `omarchy toggle touchscreen` |
+| Tam ekran masaüstü (çubuk yok, boşluk yok) | `Super + Ctrl + Alt + F` | `omarchy toggle fullscreen desktop` |
+| Animasyonlar, bulanıklık ve gölgeler | — | `omarchy toggle animations` |
+| Dokunmatik yüzey | `XF86TouchpadToggle` | `omarchy device touchpad` |
+| Dokunmatik ekran | — | `omarchy device touchscreen` |
 | Askıya al | — | `omarchy toggle suspend` |
-| Hibrit GPU | — | `omarchy toggle hybrid gpu` |
+| Hibrit GPU | — | `omarchy device gpu hybrid` |
 
-Dokunmatik yüzey, dokunmatik ekran ve hibrit GPU anahtarları, Geçiş altında değil _Tetikleyici > Donanım_ (`Super + Ctrl + H`) altında durur, çünkü yalnızca o donanıma gerçekten sahipseniz görünürler. Dokunmatik yüzey ve dokunmatik ekran anahtarları bir Hyprland yeniden yüklemesinden sonra da kalır — devre dışı bırakılan cihazın adı, Hyprland'ın başlangıçta okuyup cihazı yeniden devre dışı bıraktığı küçük bir durum dosyasına kaydedilir.
+Dokunmatik yüzey, dokunmatik ekran ve hibrit GPU anahtarları Toggle altında değil, _Trigger > Hardware_ (`Super + Ctrl + H`) altında yaşar, çünkü yalnızca o donanıma gerçekten sahipseniz görünürler. Dokunmatik yüzey ve dokunmatik ekran olanlar bir Hyprland yeniden yüklemesinden sağ çıkar — devre dışı bırakılan aygıtın adı, Hyprland'ın başlangıçta tekrar devre dışı bırakmak için okuduğu küçük bir durum dosyasına kaydedilir.
 
-_Görünüm_, menü çubuğunu ve animasyonları barındırır; ayrıca `omarchy toggle` komutu olmayan ama aynı şekilde davranan birkaç şeyi de: çubuktaki pil yüzdesi, varsayılan çalışma alanı düzeni ve _Pencereler_ altında pencere boşlukları (`Super + Shift + Backspace`) ile 1 pencerelik kare en-boy oranı (`Super + Ctrl + Backspace`).
+_Appearance_, menü çubuğunu ve animasyonları barındırır, ayrıca `omarchy toggle` komutları olmayan ama aynı şekilde davranan birkaç şeyi de barındırır: çubuktaki pil yüzdesi, varsayılan çalışma alanı düzeni ve _Windows_ altında, pencere boşlukları (`Super + Shift + Backspace`) ve 1 pencereli kare en boy oranı (`Super + Ctrl + Backspace`).
 
-Hyprland'ın çizecek bir GPU'su olmadığında ve bunun yerine CPU üzerinde render yaptığında (llvmpipe), GPU'su henüz desteklenmeyen Mac'lerde, çoğu sanal makinede veya bir grafik sürücüsü yüklenemediğinde olduğu gibi, Omarchy o oturum için animasyonları, bulanıklığı ve gölgeleri kapatır ve bunu size bir kez bir bildirimle söyler. _Görünüm > Animasyonlar Açık_ bunları geri getirir ve Omarchy bunu sonraki oturumlar için de hatırlar.
+Hyprland'ın çizecek bir GPU'su olmadığında ve bunun yerine CPU üzerinde render yaptığında (llvmpipe), GPU'su henüz desteklenmeyen Mac'lerde olduğu gibi, çoğu sanal makinede veya bir grafik sürücüsü yüklenemediğinde, Omarchy o oturum için animasyonları, bulanıklığı ve gölgeleri kapatır ve bunu size bir kez bir bildirimle söyler. _Appearance > Animations On_ onları geri getirir ve Omarchy bunu sonraki oturumlar için de hatırlar.
 
-Bunların çoğu yalnızca `~/.local/state/omarchy/toggles/` altında bir bayrak dosyasıdır. Bir betikte birine göre dallanmak isterseniz, `omarchy-toggle-enabled` size gidip aramak zorunda kalmadan bir çıkış kodu verir:
+Bunların çoğu yalnızca `~/.local/state/omarchy/toggles/` altında bir bayrak dosyasıdır. Bir script'te birine göre dallanmak isterseniz, `omarchy-toggle-enabled` sizi aramaya göndermek yerine size bir çıkış kodu verir:
 
 ```bash
 omarchy-toggle-enabled screensaver-off && echo "screensaver is off"
 ```
 
-Bayraklar kapalı durum için adlandırılır — `screensaver-off`, `suspend-off`, `bar-off` — bu yüzden varlıkları, özelliğin devre dışı olduğu anlamına gelir.
+Bayraklar kapalı durum için adlandırılır — `screensaver-off`, `suspend-off`, `bar-off` — bu yüzden varlıkları özelliğin devre dışı olduğu anlamına gelir.
 
 ### Çubuktaki göstergeler
 
-Bir mod açıkken, üst çubuğun ortasında saatin yanında küçük bir simge görürsünüz. Bu, göstergeler widget'ıdır ve dikte, ekran kaydı, bekleyen hatırlatıcılar, gece ışığı, rahatsız etme ve uyanık kalmayı taşır.
+Bir mod açıkken, üst çubuğun ortasında saatin yanında küçük bir glif alırsınız. Bu, göstergeler widget'ıdır ve ekran kaydını, bekleyen hatırlatıcıları, gece ışığını, rahatsız etme modunu ve uyanık kalmayı taşır, ayrıca parolasız sudo veya parolasız giriş açıkken ya da birisi uzak bir oturuma bağlıyken uyarılar da taşır.
 
-Etkin olmayan göstergeler gizlenir. Çubuğun herhangi bir yerinde üzerine gelin, soluk bir şekilde belirirler; böylece kısayol tuşunu bilmeden birine tıklayıp açabilirsiniz. Etkin birine tıklamak onu tekrar kapatır. Hepsini her zaman görmek isterseniz, `~/.config/omarchy/shell.json` içindeki `omarchy.indicators` girdisinde `alwaysShow` değerini `true` olarak ayarlayın — çubuk widget'larının nasıl yapılandırıldığını görmek için [üst çubuğa](05-the-top-bar.md) bakın.
+Etkin olmayan göstergeler gizlidir. Etkin olanların hemen yanında, gizli olanların oturacağı yerde üzerine gelin, soluk bir şekilde belirirler, böylece kısayol tuşunu bilmeden birine tıklayıp açabilirsiniz. Etkin birine tıklamak onu tekrar kapatır. Hepsini her zaman görmek isterseniz, `~/.config/omarchy/shell.json` içindeki `omarchy.indicators` girişinde `alwaysShow` değerini `true` olarak ayarlayın — çubuk widget'larının nasıl yapılandırıldığı için bkz. [üst çubuk](05-the-top-bar.md).
 
 ### Gece ışığı
 
-Gece ışığı ekranı 4000K'ye ısıtır ve tekrar açıp kapatmak onu 6500K'ye geri getirir. Geçiş menüsünden (`Super + Ctrl + O`) ya da `omarchy toggle nightlight` ile çevirin. Zaten çalışmıyorsa geçişin sizin için başlattığı hyprsunset tarafından yürütülür.
+Gece ışığı ekranı 4000K'ye ısıtır ve tekrar çevirmek onu 6500K'ye geri getirir. Geçiş menüsünden (`Super + Ctrl + O`) veya `omarchy toggle nightlight` ile çevirin. hyprsunset tarafından sürülür ve zaten çalışmıyorsa geçiş onu sizin için başlatır.
 
-Varsayılan olarak hyprsunset ekranınıza hiçbir şey yapmaz. `~/.config/hypr/hyprsunset.conf`, siz sıcaklık isteyene kadar ekranın dokunulmadan kalması için tam olarak bir kimlik profiliyle gelir. Bunun yerine saate göre geçiş yapmasını isterseniz, onu bir zaman profiliyle değiştirin:
+Varsayılan olarak hyprsunset ekranınıza hiçbir şey yapmaz. `~/.config/hypr/hyprsunset.conf`, siz sıcaklık isteyene kadar ekranın dokunulmamış kalması için tam olarak bir kimlik profiliyle gelir. Saate göre geçiş yapmasını tercih ederseniz, bunu bir zaman profiliyle değiştirin:
 
 ```
 profile {
@@ -55,19 +57,19 @@ profile {
 }
 ```
 
-Ardından `~/.config/hypr/autostart.lua` dosyasına `o.launch_on_start("hyprsunset")` ekleyerek hyprsunset'i oturum açarken başlatın. Geçişin kullandığı 4000K/6500K çifti sabittir, bu yüzden farklı bir sıcaklık isterseniz gideceğiniz yer yapılandırma dosyasıdır.
+Ardından `~/.config/hypr/autostart.lua` dosyasına `o.launch_on_start("hyprsunset")` ekleyerek hyprsunset'i girişte başlatın. Geçiş tarafından kullanılan 4000K/6500K çifti sabittir, bu yüzden farklı bir sıcaklık isterseniz gideceğiniz yer yapılandırma dosyasıdır.
 
 ### Rahatsız etme
 
-`Super + Ctrl + Alt + ,` bildirimleri sessize alır. Açıkken hiçbir bildirim penceresi açılmaz ve üzeri çizili zil göstergesi, masaüstünün neden sessizleştiğini hatırlatmak için çubukta durur.
+`Super + Ctrl + Alt + ,` bildirimleri sessize alır. Açıkken hiçbir toast açılmaz ve üstü çizili zil göstergesi, masaüstünün neden sessizleştiğini hatırlatmak için çubukta oturur.
 
-Yine de hiçbir şey kaybolmaz. Sessize alınan bildirimler geri tutulur: son birkaçını `Super + Shift + Alt + ,` ile tekrar ekrana getirin. Geri kalanı için [bildirimlere](10-notices.md) bakın.
+Ancak hiçbir şey kaybolmaz. Sessize alınan bildirimler geri tutulur: son birkaçını `Super + Shift + Alt + ,` ile tekrar ekrana getirin. Geri kalanı için bkz. [bildirimler](10-notices.md).
 
-İki tür mesaj hâlâ geçer: Omarchy'nin az önce yaptığınız bir şey için kendi onay bildirimleri ("Tema değiştirildi", "Ekran görüntüsü kaydedildi") ve komut satırından gönderilen kritik uyarılar. Her şeyi önünüze çıkmak için kritik olarak işaretleyen sohbet uygulamaları buna hak kazanmaz.
+Üç tür mesaj yine de geçer: az önce yaptığınız bir şey için Omarchy'nin kendi onay toast'ları ("Theme changed", "Screenshot saved"), komut satırından gönderilen kritik uyarılar ve doğrulama kodları. Önünüze çıkmak için her şeyi kritik olarak işaretleyen sohbet uygulamaları buna hak kazanmaz.
 
-### Boşta kalma
+### Boşta Kalma
 
-Boşta kalma davranışının sahibi Omarchy kabuğudur ve zamanlamalar, `~/.config/omarchy/shell.json` içinde üst düzey bir `idle` bloğudur:
+Omarchy kabuğu boşta kalma davranışının sahibidir ve zamanlamalar `~/.config/omarchy/shell.json` içinde üst düzey bir `idle` bloğudur:
 
 ```json
 {
@@ -79,26 +81,26 @@ Boşta kalma davranışının sahibi Omarchy kabuğudur ve zamanlamalar, `~/.con
 }
 ```
 
-Her iki sayı da boşta kaldığınız andan itibaren sayılan saniyelerdir — birbirlerinden itibaren değil. Yani varsayılanlarla ekran koruyucu iki buçuk dakika sonra gelir ve ekran koruyucu çalışmış olsun ya da olmasın kilit ekranı beş dakikada devralır. Dosyayı kaydedin, kabuk yeni zamanlamaları hemen alır.
+Her iki sayı da boşta kaldığınız andan itibaren sayılan saniyelerdir — birbirinden değil. Yani varsayılanlarla, ekran koruyucu iki buçuk dakika sonra gelir ve kilit ekranı, ekran koruyucu çalışmış olsun ya da olmasın, beş dakikada devralır. Dosyayı kaydedin ve kabuk yeni zamanlamaları hemen alır.
 
-Kilit son tarihinden önce ekran koruyucuyu kapatırsanız, bu etkinlik sayılır ve bekleyen kilit iptal edilir. Makinenize bir göz attığınız için kilitlenmezsiniz.
+Kilit son tarihinden önce ekran koruyucuyu kapatırsanız, bu etkinlik sayılır ve bekleyen kilit iptal edilir. Makinenize göz attığınız için kilitlenmezsiniz.
 
-Boşta kilitlemeyi tamamen durdurmak için `Super + Ctrl + I` — ya da `omarchy toggle idle` — uyanık kalmayı açar ve kahve fincanı göstergesi çubukta belirir. Uzun bir sunumdan veya izlemek istediğiniz bir derlemeden önce basmanız gereken budur. Normale dönmek için tekrar basın. Bir betikten ihtiyacınız olursa `omarchy toggle idle status`, geçerli durumu JSON olarak yazdırır.
+Boşta kilitlemeyi tamamen durdurmak için, `Super + Ctrl + I` — veya `omarchy toggle idle` — uyanık kalmayı açar ve kahve fincanı göstergesi çubukta görünür. Uzun bir sunumdan veya izlemek istediğiniz bir derlemeden önce basılacak olan budur. Normale dönmek için tekrar basın. `omarchy toggle idle status`, bir script'ten ihtiyacınız olursa mevcut durumu JSON olarak yazdırır.
 
-Bu, güçle değil kilitleme ve ekran koruyucuyla ilgilidir. Askıya alma ve hazırda bekletmenin kendi kurulumu [sistem uykusunda](36-system-sleep.md) vardır.
+Bu, güçle değil, kilitleme ve ekran koruyucuyla ilgilidir. Askıya alma ve hazırda bekletmenin [sistem uykusu](36-system-sleep.md) içinde kendi kurulumu vardır.
 
 ### Ekran koruyucu
 
-Omarchy'nin ekran koruyucusu, rastgele metin efektlerinden geçen ASCII sanatıdır, monitör başına bir örnek çalışır. Herhangi bir tuş veya fare hareketi ondan çıkar.
+Omarchy'nin ekran koruyucusu, monitör başına bir örnek olmak üzere rastgele metin efektleriyle çalışan ASCII sanatıdır. Herhangi bir tuş veya fare hareketi ondan çıkar.
 
-Onu _Sistem > Ekran Koruyucu_ (`Super + Esc`) bölümünden isteğe bağlı başlatabilirsiniz; bu, boşta ekran koruyucuyu kapatmış olsanız bile onu zorla açar. Varsayılan olarak ona bağlı bir kısayol tuşu yoktur.
+İsteğe bağlı olarak _System > Screensaver_ (`Super + Esc`) üzerinden başlatabilirsiniz; bu, boşta ekran koruyucuyu kapattıysanız bile onu zorla açar. Varsayılan olarak ona bağlı bir kısayol tuşu yoktur.
 
-Çalışmaktan doğrudan kilitli duruma geçmeyi tercih ederseniz, boşta olanı kapatan şey `omarchy toggle screensaver` komutudur. Herhangi bir tuş, tıklama, kaydırma veya fare hareketi onu kapatır.
+Doğrudan çalışmaktan kilitli duruma geçmeyi tercih ederseniz, boşta olanı kapatan şey `omarchy toggle screensaver` komutudur. Herhangi bir tuş, tıklama, kaydırma veya fare hareketi onu kapatır.
 
-Çizdiği logo, _Görünüm > Markalama > Ekran Koruyucu_ altında değiştirmeniz için sizindir. Bir png veya svg yükleyin, Omarchy onu ASCII'ye dönüştürür. [markalamaya](41-branding.md) bakın.
+Çizdiği logo, _Appearance > Branding > Screensaver_ altında değiştirebileceğiniz sizindir. Bir png veya svg yükleyin ve Omarchy onu ASCII'ye dönüştürür. Bkz. [markalama](41-branding.md).
 
 ### Kilit ekranı
 
 `Super + Ctrl + L` makineyi kilitler. Bu, Omarchy kabuğundan kilit ekranını çalıştırır, ekranı karartır, parolanızı yanlış alfabede yazmamanız için klavye düzeninizi ilkine sıfırlar ve — çalıştırıyorsanız — çıkış yolunda 1Password'ü kilitler.
 
-Kilit ekranı bir parola kabul eder ve bir parmak izi ayarladıktan sonra onu da kabul eder. Bu ve kimlik doğrulamanın diğer yolları, [donanım kimlik doğrulamasında](37-hardware-authentication.md) ele alınır.
+Kilit ekranı bir parola alır ve bir parmak izi ayarladıktan sonra onu da alır. Bu ve kimlik doğrulamanın diğer yolları [donanım kimlik doğrulaması](37-hardware-authentication.md) içinde ele alınır.

@@ -1,8 +1,8 @@
 # Omarchy CLI
 
-Omarchy sa zvyčajne ovláda pomocou klávesových skratiek a menu Omarchy (`Super + Space`). Môžete ho však ovládať aj cez `omarchy` CLI. Toto je obzvlášť užitočné, keď s vami na prispôsobení alebo konfigurácii pracuje AI agent.
+Omarchy sa zvyčajne ovláda pomocou klávesových skratiek a ponuky Omarchy (`Super + Space`). Ale môžete ho ovládať aj prostredníctvom `omarchy` CLI. Toto je obzvlášť užitočné, keď s vami na prispôsobení alebo konfigurácii pracuje AI agent.
 
-CLI má prístup ku všetkým interným nástrojom, ktoré sa používajú cez menu aj inak. Všetko, čo je k dispozícii, uvidíte spustením `omarchy` v termináli.
+CLI má prístup ku všetkým interným nástrojom, ktoré sa používajú prostredníctvom ponuky aj inak. Všetko, čo je k dispozícii, si môžete pozrieť spustením `omarchy` v termináli.
 
 Vyzerá to približne takto:
 
@@ -26,30 +26,32 @@ Common commands:
 
 Groups:
   agent          AI coding agents, their usage, and subscription accounts
+  ascii          Text drawn as ASCII art
   audio          Audio input and output controls
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Na diagnostiku spustite priamo `omarchy-debug --no-sudo --print`. Vypíše diagnostiku a zapíše `/tmp/omarchy-debug.log` bez vyžiadania sudo, a to aj pri inštaláciách balíčkov, kde `omarchy debug` môže zlyhať s hlásením "Unknown Omarchy command".
+Pri diagnostike spustite priamo `omarchy-debug --no-sudo --print`. Vypíše diagnostiku a zapíše `/tmp/omarchy-debug.log` bez výzvy na sudo, vrátane inštalácií balíkov, pri ktorých `omarchy debug` môže zlyhať s hlásením "Unknown Omarchy command".
 
 A do každej skupiny sa môžete ponoriť hlbšie:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
-  omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording]  Start or stop screen recording
+  omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
   omarchy capture screenshot [smart|region|windows|fullscreen|scroll] [copy|save]                                                                                                                                          Take a screenshot
   omarchy capture text                                                                                                                                                                                                     Extract text from a screenshot region with OCR
@@ -58,6 +60,6 @@ Capture commands — Screenshots and screen recording:
 
 Každý príkaz podporuje aj `--help`, či už sa pýtate na celú skupinu (`omarchy capture --help`), alebo na jeden príkaz (`omarchy capture screenshot --help`).
 
-### Otvorenie menu z terminálu
+### Otvorenie ponuky z terminálu
 
-Menu Omarchy sa dá ovládať aj skriptami, čo sa hodí pre vaše vlastné klávesové skratky. `omarchy menu` ho otvorí v koreňovom menu a pomenovaním môžete preskočiť priamo na ľubovoľné miesto v strome: `omarchy menu summon appearance.theme` prejde priamo na výber témy, `omarchy menu toggle system` otvorí systémové menu a znova ho zatvorí, ak už je otvorené, a `omarchy menu close` ho skryje.
+Ponuku Omarchy môžete ovládať aj skriptami, čo sa hodí pre vaše vlastné klávesové skratky. `omarchy menu` ju otvorí v koreni a pomenovaním môžete preskočiť priamo na ľubovoľné miesto v strome: `omarchy menu summon appearance.theme` prejde priamo na výber motívu, `omarchy menu toggle system` otvorí systémovú ponuku a znova ju zatvorí, ak už je otvorená, a `omarchy menu close` ju zatvorí.

@@ -1,10 +1,10 @@
 # Omarchy CLI
 
-Omarchy সাধারণত hotkey এবং Omarchy মেনু (`Super + Space`) দিয়ে নিয়ন্ত্রণ করা হয়। তবে তুমি এটাকে `omarchy` CLI দিয়েও নিয়ন্ত্রণ করতে পারো। এটা বিশেষভাবে কাজে লাগে যখন তুমি কোনো AI agent-কে দিয়ে নিজের পছন্দমতো সাজানো বা configuration-এর কাজ করাচ্ছ।
+সাধারণত হটকি আর Omarchy মেনু (`Super + Space`) দিয়েই Omarchy নিয়ন্ত্রণ করা হয়। কিন্তু আপনি `omarchy` CLI দিয়েও এটি নিয়ন্ত্রণ করতে পারেন। কাস্টমাইজেশন বা কনফিগারেশনে কোনো AI এজেন্টকে সঙ্গে নিয়ে কাজ করার সময় এটি বিশেষভাবে কাজে লাগে।
 
-এই CLI-তে সেই সব internal tooling-এর access আছে, যেগুলো মেনু এবং অন্য সব জায়গায় ব্যবহার করা হয়। টার্মিনালে `omarchy` চালালেই তুমি দেখতে পাবে কী কী পাওয়া যায়।
+মেনু দিয়ে এবং অন্যান্যভাবে ব্যবহৃত সব অভ্যন্তরীণ টুলিংয়েই CLI-র অ্যাক্সেস আছে। টার্মিনালে `omarchy` চালিয়ে আপনি কী কী পাওয়া যাচ্ছে তার সবই দেখতে পারেন।
 
-এটা দেখতে অনেকটা এরকম:
+এটি দেখতে অনেকটা এরকম:
 
 ```
 ~ ❯ omarchy
@@ -26,38 +26,40 @@ Common commands:
 
 Groups:
   agent          AI coding agents, their usage, and subscription accounts
+  ascii          Text drawn as ASCII art
   audio          Audio input and output controls
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Diagnostics-এর জন্য, সরাসরি `omarchy-debug --no-sudo --print` চালাও। এটা diagnostics print করে এবং sudo-র জন্য prompt না করেই `/tmp/omarchy-debug.log`-এ লিখে রাখে, এমনকি package install-এর ক্ষেত্রেও, যেখানে `omarchy debug` "Unknown Omarchy command" দিয়ে ব্যর্থ হতে পারে।
+ডায়াগনস্টিকের জন্য, সরাসরি `omarchy-debug --no-sudo --print` চালান। এটি sudo চাওয়া ছাড়াই ডায়াগনস্টিক প্রিন্ট করে এবং `/tmp/omarchy-debug.log` লেখে, প্যাকেজ ইনস্টলের ক্ষেত্রেও, যেখানে `omarchy debug` "Unknown Omarchy command" দিয়ে ব্যর্থ হতে পারে।
 
-আর তুমি প্রতিটা group-এর ভেতরে আরও গভীরে যেতে পারো:
+আর প্রতিটি গ্রুপে আপনি আরও গভীরে যেতে পারেন:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
-  omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording]  Start or stop screen recording
+  omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
   omarchy capture screenshot [smart|region|windows|fullscreen|scroll] [copy|save]                                                                                                                                          Take a screenshot
   omarchy capture text                                                                                                                                                                                                     Extract text from a screenshot region with OCR
   omarchy capture webcam resize <smaller|larger|reset|small|medium|large>                                                                                                                                                  Resize the active webcam recording overlay
 ```
 
-প্রতিটা command-ই `--help` নেয়, তুমি পুরো group (`omarchy capture --help`) জানতে চাও বা একটা নির্দিষ্ট command (`omarchy capture screenshot --help`) জানতে চাও।
+প্রতিটি কমান্ড `--help`-ও নেয়, আপনি পুরো একটি গ্রুপকে জিজ্ঞাসা করুন (`omarchy capture --help`) কিংবা একটি মাত্র কমান্ডকে (`omarchy capture screenshot --help`)।
 
 ### টার্মিনাল থেকে মেনু খোলা
 
-Omarchy মেনুটাও scriptable, যা তোমার নিজস্ব keybinding-এর জন্য বেশ কাজের। `omarchy menu` এটাকে root-এ খোলে, আর তুমি নাম ধরে tree-র যেকোনো জায়গায় সরাসরি চলে যেতে পারো: `omarchy menu summon appearance.theme` সোজা theme picker-এ নিয়ে যায়, `omarchy menu toggle system` system মেনু খোলে এবং ইতিমধ্যে খোলা থাকলে আবার বন্ধ করে দেয়, আর `omarchy menu close` এটাকে সরিয়ে ফেলে।
+Omarchy মেনুটাও স্ক্রিপ্ট করা যায়, যা আপনার নিজের কিবাইন্ডিংয়ের জন্য কাজে লাগে। `omarchy menu` এটিকে রুটে খোলে, আর আপনি নাম ধরে গাছের যেকোনো জায়গায় সরাসরি চলে যেতে পারেন: `omarchy menu summon appearance.theme` সরাসরি থিম পিকারে যায়, `omarchy menu toggle system` সিস্টেম মেনু খোলে এবং ইতিমধ্যে খোলা থাকলে আবার বন্ধ করে দেয়, আর `omarchy menu close` এটিকে সরিয়ে দেয়।

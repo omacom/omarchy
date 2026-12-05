@@ -1,21 +1,23 @@
 # সিস্টেম স্লিপ
 
-Omarchy ডিফল্টভাবে suspend এবং hibernation সক্রিয় রাখে, কিন্তু আপনার মেশিনে এগুলোর যেকোনো একটিতে সমস্যা হলে আপনি সেগুলো বন্ধ করে দিতে পারেন।
+Omarchy ডিফল্টভাবে suspend চালু রাখে, আর সেট আপ করা হলে hibernation-ও, কিন্তু আপনার মেশিনে যেকোনো একটিতে সমস্যা হলে আপনি সেগুলো বন্ধ করে দিতে পারেন।
 
-NVIDIA GB10 মেশিনগুলোতে, যেমন DGX Spark এবং ASUS Ascent GX10, NVIDIA-র DGX OS-এর মতোই suspend এবং hibernation বন্ধ রাখা হয়, কারণ ওই hardware-এ sleep এখনো কাজ করে বলে দেখানো যায়নি। ASUS Zenbook A16 (UX3607OA)-এর ক্ষেত্রেও একই কথা প্রযোজ্য, যেখানে suspend এখনো chip-কে পুরোপুরি sleep-এ পাঠায় না এবং রাতভর hang করতে পারে। সেখানে suspend toggle এবং hibernation setup প্রযোজ্য নয়। sleep আবার চালু করতে, `sudo rm` দিয়ে `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` সরিয়ে ফেলুন; তাহলে Suspend মেনুতে ফিরে আসবে, এবং অন্যান্য মেশিনের মতোই hibernation সেট আপ করা যাবে। `sudo omarchy apply hardware --install-user "$USER"` চালালে ফাইলটি আবার ফিরে আসে।
+DGX Spark এবং ASUS Ascent GX10-এর মতো NVIDIA GB10 মেশিনগুলোতে suspend ও hibernation বন্ধ থাকে, যেমনটা NVIDIA-র DGX OS-এও থাকে, কারণ ওই হার্ডওয়্যারে sleep এখনও কাজ করে বলে দেখানো হয়নি। সেখানে suspend টগল ও hibernation সেটআপ প্রযোজ্য নয়। sleep আবার চালু করতে `sudo rm` দিয়ে `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` সরিয়ে দিন; তাহলে Suspend মেনুতে ফিরে আসবে, আর অন্যান্য মেশিনের মতোই hibernation সেট আপ করা যাবে। `sudo omarchy apply hardware --install-user "$USER"` চালালে ফাইলটি আবার ফিরে আসে।
 
 ### পাওয়ার প্রোফাইল
 
-ল্যাপটপে, Omarchy আপনার power profile আলাদাভাবে মনে রাখে plug লাগানো অবস্থার জন্য এবং battery-তে চালানোর জন্য, এবং আপনি plug লাগানো বা খোলার সাথে সাথে দুটির মধ্যে switch করে। Out of the box এর মানে হলো AC-তে performance এবং battery-তে balanced।
+ল্যাপটপে Omarchy আপনার পাওয়ার প্রোফাইল প্লাগ ইন করা অবস্থা ও ব্যাটারিতে চলা অবস্থার জন্য আলাদাভাবে মনে রাখে, আর আপনি প্লাগ ইন ও আনপ্লাগ করার সাথে সাথে দুটির মধ্যে সুইচ করে। বক্স থেকে বের করেই এর মানে হলো AC-তে performance আর ব্যাটারিতে balanced।
 
-`omarchy powerprofiles list` দিয়ে আপনি দেখতে পারেন আপনার মেশিন কী কী অফার করে, এবং `omarchy powerprofiles set autodetect power-saver` দিয়ে বর্তমানে আপনি যে অবস্থায় আছেন তার জন্য পছন্দেরটি সেট করতে পারেন। কিছু unplug না করেই অন্য অবস্থাটি সেট করতে, সরাসরি তার নাম দিন: `omarchy powerprofiles set battery power-saver`। আপনি যেটাই বেছে নেবেন, পরের বার ওই অবস্থায় গেলে সেটাই ফিরে পাবেন।
+এটি বদলানোর সবচেয়ে দ্রুত উপায় হলো উপরের বারের পাওয়ার প্যানেল (`Super + Ctrl + P`), যেখানে আপনার মেশিনে থাকা প্রোফাইলগুলোর তালিকা দেখায়। সমর্থিত ল্যাপটপগুলোতে এটি একটি charge limit-ও সেট করে, ভ্রমণের সময়ের জন্য 100% পর্যন্ত টপ-আপসহ।
 
-### Suspend toggle করুন
+আপনার মেশিনে কী কী আছে তা `omarchy powerprofiles list` দিয়ে দেখতে পারেন, আর বর্তমানে আপনি যে অবস্থায় আছেন তার জন্য যেটি চান তা `omarchy powerprofiles set autodetect power-saver` দিয়ে সেট করতে পারেন। কিছু আনপ্লাগ না করে অন্য অবস্থাটি সেট করতে সরাসরি তার নাম দিন: `omarchy powerprofiles set battery power-saver`। আপনি যা বেছে নেবেন, পরের বার ওই অবস্থায় গেলে সেটাই ফিরে পাবেন।
 
-terminal থেকে `omarchy toggle suspend` চালিয়ে আপনি suspend toggle করতে পারেন। এটি শুধু _System_-এর অধীনে (বা `Super + Esc`) optionটি দেখায়/লুকায়, এবং তারপর আপনি দেখতে পারেন এটি আপনার system-এ ধারাবাহিকভাবে কাজ করে কিনা। যদি না করে, একই command দিয়ে আবার লুকিয়ে ফেলতে পারেন।
+### suspend টগল করা
 
-### Hibernation toggle করুন
+টার্মিনাল থেকে `omarchy toggle suspend` চালিয়ে আপনি suspend টগল করেন। এটি শুধু _System_-এর অধীনে (অথবা `Super + Esc`) অপশনটি দেখায়/লুকায়, তারপর আপনি দেখতে পারেন এটি আপনার সিস্টেমে ধারাবাহিকভাবে কাজ করে কিনা। যদি না করে, একই কমান্ড দিয়ে আবার লুকিয়ে ফেলতে পারেন।
 
-terminal থেকে `omarchy hibernation setup` চালিয়ে আপনি hibernation সেট আপ করতে পারেন। Hibernation আপনার boot drive-এ আপনার physical RAM allocation-এর সমান আকারের একটি /swap subvolume তৈরি করে, তাই আপনার পর্যাপ্ত খালি জায়গা আছে কিনা নিশ্চিত করুন। 32GB মেশিনে, এই volume-এর জন্য আপনার সবসময় 32GB+ খালি জায়গা লাগবে। Hibernation-এর জন্য default Limine bootloader-ও প্রয়োজন।
+### hibernation টগল করা
 
-সেট আপ হয়ে গেলে, আপনি _System_-এর অধীনে (বা `Super + Esc`) hibernate optionটি দেখতে পাবেন, এবং তারপর দেখতে পারেন এটি আপনার system-এ ধারাবাহিকভাবে কাজ করে কিনা। যদি না করে, `omarchy hibernation remove` চালিয়ে আবার সরিয়ে ফেলতে পারেন।
+টার্মিনাল থেকে `omarchy hibernation setup` চালিয়ে আপনি hibernation সেট আপ করেন (এটি Apple Silicon Mac-গুলোতে উপলভ্য নয়)। Hibernation আপনার boot ড্রাইভে আপনার ফিজিক্যাল RAM বরাদ্দের আকারের একটি /swap subvolume তৈরি করে, তাই নিশ্চিত করুন আপনার যথেষ্ট খালি জায়গা আছে। একটি 32GB মেশিনে এই ভলিউমের জন্য আপনার সবসময় 32GB+ খালি জায়গা লাগবে। Hibernation systemd-boot ও Limine উভয়ের সাথেই কাজ করে, কিন্তু [Secure Boot](48-security.md#secure-boot) চালু থাকা অবস্থায় নয়।
+
+সেট আপ হয়ে গেলে আপনি _System_-এর অধীনে (অথবা `Super + Esc`) hibernate অপশনটি দেখতে পাবেন, তারপর দেখতে পারেন এটি আপনার সিস্টেমে ধারাবাহিকভাবে কাজ করে কিনা। যদি না করে, `omarchy hibernation remove` চালিয়ে আবার সরিয়ে ফেলতে পারেন।

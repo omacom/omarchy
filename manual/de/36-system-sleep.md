@@ -1,21 +1,23 @@
-# Schlafmodus des Systems
+# System-Schlaf
 
-Omarchy aktiviert Bereitschaft und Ruhezustand standardmäßig, aber wenn du mit einem von beiden Probleme auf deiner Maschine hast, kannst du sie ausschalten.
+Omarchy aktiviert den Bereitschaftsmodus standardmäßig und den Ruhezustand, sobald er eingerichtet ist, aber wenn du mit einem von beiden Probleme auf deinem Rechner hast, kannst du sie abschalten.
 
-Auf NVIDIA GB10-Maschinen wie dem DGX Spark und dem ASUS Ascent GX10 sind Bereitschaft und Ruhezustand ausgeschaltet, wie auch in NVIDIAs DGX OS, weil noch nicht gezeigt wurde, dass Schlaf auf dieser Hardware funktioniert. Dasselbe gilt für das ASUS Zenbook A16 (UX3607OA), wo die Bereitschaft den Chip noch nicht vollständig in den Schlaf versetzt und über Nacht hängen bleiben kann. Der Bereitschafts-Schalter und die Ruhezustands-Einrichtung gelten dort nicht. Um den Schlaf wieder einzuschalten, entferne `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` mit `sudo rm`; Bereitschaft kehrt dann ins Menü zurück, und der Ruhezustand kann wie auf anderen Maschinen eingerichtet werden. Das Ausführen von `sudo omarchy apply hardware --install-user "$USER"` stellt die Datei wieder her.
+Auf NVIDIA GB10-Rechnern, wie dem DGX Spark und dem ASUS Ascent GX10, sind Bereitschaftsmodus und Ruhezustand abgeschaltet, wie auch in NVIDIAs DGX OS, weil Schlaf auf dieser Hardware bisher nachweislich nicht funktioniert. Der Schalter für den Bereitschaftsmodus und die Einrichtung des Ruhezustands gelten dort nicht. Um den Schlaf wieder einzuschalten, entferne `/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf` mit `sudo rm`; der Bereitschaftsmodus kehrt dann ins Menü zurück, und der Ruhezustand kann wie auf anderen Rechnern eingerichtet werden. Mit `sudo omarchy apply hardware --install-user "$USER"` stellst du die Datei wieder her.
 
-### Leistungsprofile
+### Energieprofile
 
-Auf einem Laptop merkt sich Omarchy dein Leistungsprofil getrennt für Netzbetrieb und Akkubetrieb und wechselt zwischen beiden, wenn du das Netzteil ein- oder aussteckst. Standardmäßig bedeutet das Leistung am Netz und ausgewogen im Akkubetrieb.
+Auf einem Laptop merkt sich Omarchy dein Energieprofil getrennt für Netzbetrieb und Akkubetrieb und wechselt zwischen den beiden, wenn du das Netzteil einsteckst und aussteckst. Von Haus aus bedeutet das Performance am Netz und Balanced im Akkubetrieb.
 
-Was deine Maschine anbietet, siehst du mit `omarchy powerprofiles list`, und das gewünschte Profil für den Zustand, in dem du dich gerade befindest, stellst du mit `omarchy powerprofiles set autodetect power-saver` ein. Um den anderen Zustand einzustellen, ohne irgendetwas auszustecken, nenne ihn direkt: `omarchy powerprofiles set battery power-saver`. Was auch immer du auswählst, bekommst du beim nächsten Mal in diesem Zustand wieder.
+Am schnellsten änderst du es über das Energie-Panel in der oberen Leiste (`Super + Ctrl + P`), das die Profile auflistet, die dein Rechner anbietet. Auf unterstützten Laptops legt es auch ein Ladelimit fest, mit einer Auffüllung auf 100% für die Zeit, wenn du reist.
 
-### Bereitschaft umschalten
+Du siehst, was dein Rechner anbietet, mit `omarchy powerprofiles list`, und stellst das gewünschte Profil für den Zustand, in dem du dich gerade befindest, mit `omarchy powerprofiles set autodetect power-saver` ein. Um den anderen Zustand einzustellen, ohne irgendetwas auszustecken, benenne ihn direkt: `omarchy powerprofiles set battery power-saver`. Was auch immer du auswählst, bekommst du beim nächsten Mal, wenn du dich in diesem Zustand befindest, wieder zurück.
 
-Du schaltest die Bereitschaft um, indem du `omarchy toggle suspend` im Terminal ausführst. Das zeigt/verbirgt nur die Option unter _System_ (oder `Super + Esc`), und dann kannst du sehen, ob sie auf deinem System zuverlässig funktioniert. Wenn nicht, kannst du sie mit demselben Befehl wieder verbergen.
+### Bereitschaftsmodus umschalten
+
+Du schaltest den Bereitschaftsmodus um, indem du `omarchy toggle suspend` im Terminal ausführst. Das zeigt/verbirgt nur die Option unter _System_ (oder `Super + Esc`), und dann kannst du sehen, ob er auf deinem System zuverlässig funktioniert. Wenn nicht, kannst du ihn mit demselben Befehl wieder verbergen.
 
 ### Ruhezustand umschalten
 
-Du richtest den Ruhezustand ein, indem du `omarchy hibernation setup` im Terminal ausführst. Der Ruhezustand erstellt ein /swap-Subvolume auf deinem Boot-Laufwerk in der Größe deiner physischen RAM-Zuteilung, also stelle sicher, dass du reichlich Platz übrig hast. Auf einer 32GB-Maschine brauchst du für dieses Volume immer 32GB+ frei. Der Ruhezustand erfordert außerdem den Standard-Bootloader Limine.
+Du richtest den Ruhezustand ein, indem du `omarchy hibernation setup` im Terminal ausführst (er ist auf Apple Silicon Macs nicht verfügbar). Der Ruhezustand erstellt ein /swap-Subvolume auf deinem Boot-Laufwerk in der Größe deiner physischen RAM-Zuteilung, also stell sicher, dass du reichlich Platz übrig hast. Auf einem 32GB-Rechner brauchst du für dieses Volume immer 32GB+ frei. Der Ruhezustand funktioniert sowohl mit systemd-boot als auch mit Limine, aber nicht, solange [Secure Boot](48-security.md#secure-boot) eingeschaltet ist.
 
-Nach der Einrichtung siehst du die Ruhezustandsoption unter _System_ (oder `Super + Esc`), und dann kannst du sehen, ob sie auf deinem System zuverlässig funktioniert. Wenn nicht, kannst du sie wieder entfernen, indem du `omarchy hibernation remove` ausführst.
+Nach der Einrichtung siehst du die Ruhezustand-Option unter _System_ (oder `Super + Esc`), und dann kannst du sehen, ob er auf deinem System zuverlässig funktioniert. Wenn nicht, kannst du ihn wieder entfernen, indem du `omarchy hibernation remove` ausführst.

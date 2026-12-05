@@ -1,10 +1,10 @@
 # Omarchy CLI
 
-Обично се Omarchy контролише помоћу пречица на тастатури и Omarchy менија (`Super + Space`). Али њиме такође можете управљати и преко `omarchy` CLI-ја. Ово је посебно корисно када са вама на прилагођавању или конфигурисању ради AI агент.
+Обично се Omarchy-јем управља преко пречица и Omarchy менија (`Super + Space`). Али њиме можете управљати и преко `omarchy` CLI-ја. Ово је нарочито корисно када вам AI агент помаже око прилагођавања или подешавања.
 
-CLI има приступ свим интерним алатима који се користе и преко менија и на други начин. Све што је доступно можете видети покретањем `omarchy` у терминалу.
+CLI има приступ свим интерним алатима који се користе и преко менија и на други начин. Све што је доступно можете видети покретањем команде `omarchy` у терминалу.
 
-То изгледа отприлике овако:
+Изгледа отприлике овако:
 
 ```
 ~ ❯ omarchy
@@ -26,38 +26,40 @@ Common commands:
 
 Groups:
   agent          AI coding agents, their usage, and subscription accounts
+  ascii          Text drawn as ASCII art
   audio          Audio input and output controls
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-За дијагностику, директно покрените `omarchy-debug --no-sudo --print`. Исписује дијагностику и записује `/tmp/omarchy-debug.log` без тражења sudo, укључујући и код инсталација пакета где `omarchy debug` може да не успе са "Unknown Omarchy command".
+За дијагностику, покрените директно `omarchy-debug --no-sudo --print`. Исписује дијагностику и уписује `/tmp/omarchy-debug.log` без тражења sudo лозинке, укључујући и на инсталацијама пакета где `omarchy debug` може да откаже са "Unknown Omarchy command".
 
-А можете заронити дубље у сваку групу:
+А можете и детаљније да истражите сваку групу:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
-  omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording]  Start or stop screen recording
+  omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
   omarchy capture screenshot [smart|region|windows|fullscreen|scroll] [copy|save]                                                                                                                                          Take a screenshot
   omarchy capture text                                                                                                                                                                                                     Extract text from a screenshot region with OCR
   omarchy capture webcam resize <smaller|larger|reset|small|medium|large>                                                                                                                                                  Resize the active webcam recording overlay
 ```
 
-Свака команда прихвата и `--help`, било да питате целу групу (`omarchy capture --help`) или једну команду (`omarchy capture screenshot --help`).
+Свака команда прихвата и `--help`, било да питате целу групу (`omarchy capture --help`) или појединачну команду (`omarchy capture screenshot --help`).
 
 ### Отварање менија из терминала
 
-Omarchy мени такође може да се покреће из скрипти, што је згодно за ваше сопствене пречице на тастатури. `omarchy menu` га отвара у корену, а можете скочити право у било коју тачку у стаблу тако што је именујете: `omarchy menu summon appearance.theme` иде право у бирач тема, `omarchy menu toggle system` отвара системски мени и поново га затвара ако је већ отворен, а `omarchy menu close` га склања.
+Omarchy мени се такође може скриптовати, што је згодно за ваше сопствене пречице на тастатури. `omarchy menu` га отвара на корену, а можете скочити директно на било коју тачку у стаблу тако што је именујете: `omarchy menu summon appearance.theme` иде право на бирач тема, `omarchy menu toggle system` отвара системски мени и поново га затвара ако је већ отворен, а `omarchy menu close` га склања.

@@ -1,24 +1,24 @@
 # Uppsetning með tvöfaldri ræsingu
 
-Þú getur sett upp Omarchy á eina disksneið við hliðina á Windows eða öðrum uppsetningum.
+Þú getur sett Omarchy upp á eina disksneið við hliðina á Windows eða öðrum uppsetningum.
 
-Þessi uppsetningaraðferð fylgir samt LUKS-dulkóðun fyrir disksneiðina sjálfgefið, svo hún er í raun ekkert öðruvísi en uppsetning á allan diskinn og krefst einfaldlega þess að laust pláss sé tiltækt á diskinum.
+Þessi uppsetningaraðferð dulritar disksneiðina samt með LUKS, svo hún er í raun ekkert öðruvísi en uppsetning á öllum diskinum og krefst einfaldlega þess að laust pláss sé tiltækt á diskinum.
 
 ## Að gera pláss á Windows
 
-Til að setja upp við hliðina á Windows skaltu slá inn `disk management` í upphafsvalmyndinni og velja valkostinn **Búa til og forsníða harðdisksneiðar**.
+Til að setja upp við hliðina á Windows skaltu slá inn `disk management` í upphafsvalmyndinni og velja valkostinn **Búa til og forsníða disksneiðar á harða diski**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Finndu viðeigandi disksneið, hægrismelltu og veldu **Draga saman drif**.
+Ef Windows notar BitLocker skaltu [slökkva á því](#bitlocker) fyrst. Hægri-smelltu síðan á disksneiðina og veldu **Minnka bindi**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Sláðu inn hversu mikið þú vilt draga drifið saman um. Athugaðu að þetta verður stærð framtíðaruppsetningarinnar þinnar á Omarchy, að ræsidisksneiðinni meðtalinni.
+ Sláðu inn hversu mikið þú vilt minnka bindið. Athugaðu að þetta verður stærð framtíðaruppsetningar þinnar á Omarchy, að ræsdisksneiðinni meðtalinni.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Þegar þú ert búinn ættir þú að sjá eitthvað á þessa leið, þar sem 50GB hlutinn er þar sem við munum setja upp Omarchy í þessu dæmi.
+Þegar þú ert búinn ættirðu að sjá eitthvað á þessa leið, þar sem 50GB hlutinn er þar sem við setjum Omarchy upp í þessu dæmi.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
@@ -28,17 +28,24 @@ Uppsetningarferlið fyrir Omarchy er í raun það sama og venjulega. Eftir að 
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Staðfestu að allt líti vel út og bíddu eftir að uppsetningin klárist eins og venjulega. Þetta er líka þar sem þú getur valið að setja upp ódulkóðað (ekki mælt með því), rétt eins og við uppsetningu á allan diskinn.
+Staðfestu að allt líti vel út og bíddu eftir að uppsetningunni ljúki eins og venjulega.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Að bæta öðrum uppsetningum við ræsiforritið
+## Að velja stýrikerfi við ræsingu
 
-Þegar þú lýkur uppsetningunni á Omarchy munt þú taka eftir því að Limine-ræsiforritið er núna sjálfgefið. Með því getur þú líka bætt valkostum við Limine fyrir aðrar uppsetningar þínar, svo sem Windows.
+Keyrðu `omarchy-boot-backend` til að sjá hvaða ræsivalmynd þú ert með:
 
-Til að bæta við öðrum stýrikerfum skaltu keyra `limine-scan` og fylgja leiðbeiningunum til að bæta þeim færslum sem þú vilt við Limine-stillingarnar þínar. Ræsivalmyndin helst falin sjálfgefið og ræsir Omarchy eftir eina sekúndu. Til að velja Windows eða aðra færslu skaltu ýta á einhvern lykil um leið og Limine ræsist; þegar valmyndin birtist skaltu nota örvalyklana til að velja færslu og ýta á Enter. Ef Omarchy ræsist áður en þú ýtir á lykil skaltu endurræsa og reyna aftur. Ef þú kveiktir á _Setup > Direct Boot_ sleppir fastbúnaðurinn Limine alveg, svo veldu Limine í BIOS-ræsivalmyndinni þinni eða keyrðu _Setup > Direct Boot_ aftur til að fjarlægja færsluna.
+- **`systemd-boot`:** Windows birtist sjálfkrafa í valmyndinni. Ef valmyndin birtist ekki skaltu halda `Space` inni á meðan tölvan ræsist. Ef Windows er ekki á listanum skaltu í staðinn velja Windows Boot Manager í ræsivalmynd tölvunnar sjálfrar.
+- **`limine`:** Keyrðu `limine-scan` til að bæta Windows við valmyndina. Ýttu á einhvern lykil um leið og Limine ræsist til að opna valmyndina.
 
-## Bitlocker
+## BitLocker
 
-Það er mikilvægt að athuga að þessi uppsetningaraðferð er ekki samhæf við Bitlocker, þar sem það dulkóðar allan diskinn, ekki bara disksneiðina. Ef þú færð villu þar sem tekið er fram að Bitlocker sé virkt skaltu ræsa í Windows, fara í **Stillingar -> Persónuvernd og öryggi -> Dulkóðun tækis** og slökkva á Bitlocker. Það getur tekið nokkurn tíma að afkóða diskinn.
+Uppsetningarforritið stöðvast ef diskurinn notar enn BitLocker. Í Windows skaltu slökkva á BitLocker fyrir hvert drif á þeim diski í **Stjórnborð > BitLocker Drive Encryption**, eða slökkva á **Stillingar > Friðhelgi og öryggi > Dulritun tækis**. Bíddu þangað til afkóðun er lokið áður en þú minnkar bindið. Það er ekki nóg að setja BitLocker í bið.
 
  ![dual-boot-7](images/dual-boot-7.webp)
+
+Ef þú kveikir á BitLocker aftur síðar skaltu ræsa Windows úr ræsivalmynd tölvunnar sjálfrar frekar en Omarchy. Ef Windows er ræst úr valmynd Omarchy biður það um endurheimtarlykil BitLocker. Og [settu BitLocker í bið](48-security.md#windows-and-bitlocker) áður en þú setur upp Secure Boot.
+
+## Að setja Windows upp aftur
+
+Ef þessi tölva var afhent með Windows er vörulykillinn geymdur í fastbúnaðinum. Keyrðu `omarchy windows key` til að prenta hann út, svo þú getir virkjað Windows aftur ef þú setur það einhvern tímann upp aftur á þessari vél.

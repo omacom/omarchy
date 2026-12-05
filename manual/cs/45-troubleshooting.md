@@ -2,39 +2,39 @@
 
 ### Rozbil jsem si systém aktualizací!
 
-Nejprve zkuste [vrátit systém zpět](47-system-snapshots.md) na verzi před poslední aktualizací. Pokud to nepomůže, použijte `omarchy-debug` a podělte se o svůj problém v kanálu #omarchy-help na Discordu. A pokud selže i to, můžete výchozí konfigurace a balíčky znovu nainstalovat pomocí `omarchy-reinstall`.
+Nejprve zkuste [vrátit systém zpět](47-system-snapshots.md) na verzi před poslední aktualizací. Pokud to nepomůže, použijte `omarchy-debug` a podělte se o svůj problém na #omarchy-help na Discordu. A pokud selže i to, můžete přeinstalovat výchozí konfigurace a balíčky pomocí `omarchy-reinstall`.
 
 ### Proč jsou některé aplikace na mém displeji tak velké?
 
-Omarchy předpokládá displej s vysokým rozlišením a měřítkem 2x, takže nastavuje `GDK_SCALE` na 2, dokud si v panelu monitoru nezvolíte vlastní měřítko. Pokud máte displej s měřítkem 1x a aplikace GTK nebo X11 vycházejí příliš velké, zvolte pro něj v panelu monitoru 1x, nebo přidejte `hl.env("GDK_SCALE", "1")` do `~/.config/hypr/monitors.lua` (a pak restartujte všechny aplikace, které jsou příliš velké). Viz [manuál k monitorům](33-monitors.md).
+Omarchy u aplikací GTK a X11 předpokládá displej s vysokým rozlišením a měřítkem 2x, takže nastavuje `GDK_SCALE` na 2, dokud si v panelu displeje (`Super + Ctrl + D`) nezvolíte měřítko sami. Pokud máte displej s měřítkem 1x a aplikace GTK nebo X11 vycházejí příliš velké, vyberte pro něj v panelu displeje 1x, nebo přidejte `hl.env("GDK_SCALE", "1")` do `~/.config/hypr/monitors.lua` (a pak restartujte každou aplikaci, která je příliš velká). Viz [manuál k monitorům](33-monitors.md).
 
 U Spotify můžete uživatelské rozhraní zmenšit pomocí `Ctrl + Minus` (a zvětšit pomocí `Ctrl + Plus`).
 
-### Proč mi přestaly fungovat všechny klávesové zkratky s klávesou Super?
+### Proč mi přestaly fungovat všechny klávesové zkratky se Super?
 
-Na některých noteboocích ASUS ROG a TUF je `Fn + Super` snadno přehlédnutelná kombinace, která přepíná firmwarový zámek klávesy Windows (určený pro hraní her, abyste omylem neopustili hru). Na obrazovce se vám o tom nic neukáže. Když je zámek zapnutý, Super nevysílá vůbec nic — takže každá zkratka Omarchy, která Super používá, prostě přestane fungovat a vypadá to, jako by se rozbil Hyprland.
+Na některých noteboocích ASUS ROG a TUF je `Fn + Super` snadno přehlédnutelná kombinace, která přepíná zámek klávesy Windows ve firmwaru (určený pro hraní, abyste omylem neopustili hru). Na obrazovce se nijak nedozvíte, že se to stalo. Dokud je zámek zapnutý, Super nevysílá vůbec nic — takže každá zkratka Omarchy, která Super používá, prostě přestane fungovat a vypadá to, jako by se rozbil Hyprland.
 
-Než se začnete hrabat v `~/.config/hypr/`, stiskněte jednou `Fn + Super`, a pokud to Super nevrátí, stiskněte to znovu, abyste zámek nenechali zapnutý. Nejde o Fn-lock, který mění pouze to, co dělá řada kláves F.
+Než se začnete hrabat v `~/.config/hypr/`, stiskněte jednou `Fn + Super`, a pokud to Super nevrátí zpět, stiskněte to znovu, abyste zámek nenechali zapnutý. Nejde o Fn-lock, který mění jen to, co dělá řada kláves F.
 
-### Právě mi přestala fungovat Wi-Fi, Bluetooth, zvuk nebo trackpad
+### Prostě mi přestaly fungovat Wi-Fi, Bluetooth, zvuk nebo trackpad
 
-Než budete restartovat počítač, zkuste restartovat samostatně jen daný nefunkční subsystém. _Update > Hardware_ v nabídce Omarchy obsahuje Wi-Fi, Bluetooth, Audio a Trackpad a opětovné načtení některého z nich vyřeší většinu situací typu „před pěti minutami to fungovalo“ — Bluetooth sluchátka, která se nechtějí znovu připojit, trackpad, který přestal reagovat po uspání, nebo zvuk, který zmizel po odpojení monitoru.
+Než budete restartovat počítač, zkuste restartovat samostatně jen daný nefunkční subsystém. _Update > Hardware_ v nabídce Omarchy obsahuje Wi-Fi, Bluetooth, Audio a Trackpad a opětovné načtení jednoho z nich vyřeší většinu situací typu „před pěti minutami to ještě fungovalo“ — Bluetooth sluchátka, která se nechtějí znovu připojit, trackpad, který přestal fungovat po uspání, nebo zvuk, který zmizel, když jste odpojili monitor.
 
 ### Proč mi nehrají externí reproduktory?
 
-Pravděpodobně proto, že nejsou nastavené jako primární výstup. Klikněte na ikonu reproduktoru na pravé straně lišty a otevře se vyskakovací okno hlasitosti, kde si můžete vybrat výstupní zařízení (a také míchat hlasitost jednotlivých aplikací).
+Pravděpodobně proto, že nejsou nastavené jako primární výstup. Klikněte na ikonu reproduktoru na pravé straně lišty a otevře se vám vyskakovací okno hlasitosti, kde si můžete vybrat výstupní zařízení (a taky míchat hlasitosti jednotlivých aplikací).
 
 ### Reproduktory mého notebooku znějí divně
 
-Na některých noteboocích Omarchy automaticky používá ladění reproduktorů, které koriguje frekvenční odezvu vestavěných reproduktorů. `omarchy audio tuning status` vám řekne, zda je na vašem počítači nějaké aktivní, a `omarchy audio tuning off` ho vypne, pokud chcete reproduktory raději slyšet bez úprav.
+Na některých noteboocích Omarchy automaticky používá vyladění reproduktorů, které koriguje frekvenční odezvu vestavěných reproduktorů. `omarchy audio tuning status` vám řekne, jestli je nějaké na vašem počítači aktivní, a `omarchy audio tuning off` ho vypne, pokud chcete reproduktory raději slyšet bez úprav.
 
-### Proč se nemůžu přihlásit nebo použít sudo se svým heslem?
+### Proč se nemůžu přihlásit ani použít sudo svým heslem?
 
-Pravděpodobně jste ho příliš mnohokrát zadali špatně a byli jste uzamčeni. Pokud se to děje na zamykací obrazovce, můžete stisknout `CTRL + ALT + F2` a spustit nové TTY, kde se můžete přihlásit jako root, a pak spustit `faillock --reset --user [your-username]`. Tím se uzamčení resetuje a můžete pokračovat.
+Pravděpodobně jste ho desetkrát zadali špatně a systém vás zablokoval. Zablokování samo po dvou minutách vyprší. Pokud se vám nechce čekat a děje se to na zamykací obrazovce, můžete stisknout `CTRL + ALT + F2`, čímž spustíte novou TTY, kde se můžete přihlásit jako root, a pak spustit `faillock --reset --user [your-username]`. Tím zablokování resetujete a můžete pokračovat.
 
-### Heslo je přijato, ale vrátím se na přihlašovací obrazovku
+### Heslo mi to přijme, ale vrátím se na přihlašovací obrazovku
 
-Poškozený soubor prostředí relace může zabránit spuštění pracovní plochy, i když je vaše heslo správné. To stojí za kontrolu zejména po úpravách `~/.config/uwsm/env.d/`.
+Rozbitý soubor prostředí relace může zabránit spuštění plochy, i když je vaše heslo správné. Tohle se zvlášť vyplatí zkontrolovat po úpravách `~/.config/uwsm/env.d/`.
 
 Stiskněte `Ctrl + Alt + F2`, přihlaste se svým běžným uživatelským jménem a heslem a prohlédněte si uživatelský žurnál aktuálního spuštění:
 
@@ -42,22 +42,22 @@ Stiskněte `Ctrl + Alt + F2`, přihlaste se svým běžným uživatelským jmén
 journalctl --user -b -t uwsm_env-preloader --no-pager
 ```
 
-Hledejte chybu, která jmenuje některý z vašich souborů prostředí, například `bad substitution`, těsně před zprávou, že značka výstupu prostředí nebyla nalezena. Než se zkusíte znovu přihlásit, přesuňte tento soubor z `env.d` pryč. Například pokud chyba jmenuje `99-custom`:
+Hledejte chybu, která jmenuje jeden z vašich souborů prostředí, například `bad substitution`, těsně před zprávou, že značka výstupu env nebyla nalezena. Než se zkusíte znovu přihlásit, přesuňte ten soubor z `env.d` pryč. Pokud například chyba jmenuje `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM přeskočí soubor s chybou syntaxe, ale fatální chyba, která se projeví až při běhu souboru, jako je `bad substitution`, může spuštění pracovní plochy stále zabránit. Vrácení systémového snímku tyto soubory neopraví, protože `/home` se nevrací.
+UWSM soubor s chybou syntaxe přeskočí, ale závažná chyba, která se projeví až za běhu souboru, jako třeba `bad substitution`, může spuštění plochy stále zabránit. Vrácení systému ze snímku tyto soubory neopraví, protože `/home` se nevrací zpět.
 
-Jakmile se budete moct přihlásit, opravte uloženou kopii, než ji přesunete zpět. `sh -n` zachytí chyby syntaxe, aniž by soubor spustil, ale nedokáže zachytit každou chybu, která nastane při jeho načítání. Při testování změn mějte otevřený funkční terminál.
+Až se budete moct přihlásit, opravte uloženou kopii, než ji přesunete zpět. `sh -n` zachytí chyby syntaxe, aniž by soubor spustilo, ale nedokáže zachytit každou chybu, která nastane při jeho načítání. Při testování změn mějte otevřený funkční terminál.
 
 ### Proč se mi nezobrazují výzvy k autorizaci 1Password pro 1Password SSH Agent / CLI?
 
-K tomu může dojít ze 2 důvodů:
+To se může stát ze 2 důvodů:
 
-Aby se zobrazila bohatá výzva ke schválení, musí být zapnuté Settings > Advanced > Use Hardware Acceleration. _Poznámka: Aby to začalo fungovat, je nutný restart._
+Aby se zobrazila plnohodnotná výzva ke schválení, musí být zapnuté Settings > Advanced > Use Hardware Acceleration. _Poznámka: Aby to začalo fungovat, je potřeba restart._
 
  ![troubleshooting-1password](images/troubleshooting-1password.webp)
 
