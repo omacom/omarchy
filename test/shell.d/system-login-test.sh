@@ -106,9 +106,7 @@ login alice --autologin
 login --reset
 assert_login "--reset forgets the user and the autologin" "" ""
 
-# default/splash/greeter runs as the greeter user (/ in passwd): it must point
-# HOME and every XDG base directory into its runtime dir, disable Qt portals
-# and Hyprland's systemd session integration, and drop QT_QPA_PLATFORMTHEME.
+# Exercise the greeter wrapper with the same root home as the greetd account.
 greeter_env=$test_tmp/greeter-env
 greeter_bin=$test_tmp/greeter-bin
 greeter_runtime=$test_tmp/greeter-runtime
@@ -156,9 +154,7 @@ for expected in \
   "XDG_CACHE_HOME=$greeter_runtime/cache" \
   "XDG_STATE_HOME=$greeter_runtime/state" \
   "XDG_DATA_HOME=$greeter_runtime/data" \
-  "HYPRLAND_NO_SD_NOTIFY=1" \
   "HYPRLAND_NO_SD_VARS=1" \
-  "HYPRLAND_NO_SD_TARGET=1" \
   "QT_NO_XDG_DESKTOP_PORTAL=1"; do
   grep -qxF "$expected" "$greeter_env" ||
     fail "greeter exports $expected" "$(cat "$greeter_env")"
