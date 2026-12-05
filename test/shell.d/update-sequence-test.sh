@@ -512,5 +512,6 @@ PLUGIN_UPDATES=1 FAILING_STEP=omarchy-plugin-update run_update -y ||
   fail "a failed plugin update fails the system update"
 diff <(expected_steps "" omarchy-restart-shell plugins) <(steps_run) >"$test_tmp/order" ||
   fail "a failed plugin update skips later update steps" "$(cat "$test_tmp/order")"
-grep -q "omarchy plugin update" "$test_tmp/err" || fail "the plugin update failure has no retry guidance"
+plugins_failed=$(jq -r '."update.pluginsFailed"' "$ROOT/default/i18n/en/cli.json" | sed "s/%1/'omarchy plugin update'/")
+grep -Fq "$plugins_failed" "$test_tmp/err" || fail "the plugin update failure has no retry guidance" "$(cat "$test_tmp/err")"
 pass "a plugin failure still finishes the update and explains how to retry"

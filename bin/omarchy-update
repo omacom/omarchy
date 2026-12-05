@@ -200,7 +200,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
       plugin_update_args=()
     fi
     if ! omarchy-plugin-update "${plugin_update_args[@]}"; then
-      echo -e "\e[33m\nSome plugins could not be updated. Review the errors above and run 'omarchy plugin update' to retry.\e[0m" >&2
+      echo -e "\e[33m\n$(omarchy-i18n update.pluginsFailed "'omarchy plugin update'")\e[0m" >&2
     fi
   fi
 
