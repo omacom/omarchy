@@ -127,12 +127,14 @@ if [[ -n $webapp_template ]]; then
           replacement = "data:" mime_type ";base64," image_data
         }
         {
-          line = $0
-          while ((offset = index(line, marker)) > 0) {
-            line = substr(line, 1, offset - 1) replacement substr(line, offset + length(marker))
+          remaining = $0
+          output = ""
+          while ((offset = index(remaining, marker)) > 0) {
+            output = output substr(remaining, 1, offset - 1) replacement
+            remaining = substr(remaining, offset + length(marker))
             replaced = 1
           }
-          print line
+          print output remaining
         }
         END { if (!replaced) exit 1 }
       ' "$webapp_template" >"$temporary_template" &&
