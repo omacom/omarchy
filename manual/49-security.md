@@ -129,7 +129,7 @@ Then check each of these:
    sudo omarchy boot secure enable
    ```
 
-   On the Snapdragon X2 HP OmniBook Ultra 14, reboot straight into UEFI settings with `systemctl reboot --firmware-setup` and set **Secure Boot** to **Enabled** before booting Omarchy. A regular reboot while Secure Boot is disabled can clear the newly enrolled keys. On other models, reboot normally.
+   On the Snapdragon X2 HP OmniBook Ultra 14, reboot straight into UEFI settings with `systemctl reboot --firmware-setup` and set **Secure Boot** to **Enabled** before booting Omarchy. On the first boot immediately after **Clear All Secure Boot Keys**, HP firmware can wipe newly enrolled keys once (even when entering UEFI directly); if UEFI still shows **Platform Key: Not Enrolled**, exit without saving, re-enroll once more, then enable **Secure Boot** in UEFI. On other models, reboot normally.
 
 4. Most computers switch Secure Boot on by themselves after this. If yours doesn't, turn it on in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**.
 
@@ -153,7 +153,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 | **MSI** | _Settings > Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, turn off **Provision Factory Default Keys**, then _Key Management > Delete All Secure Boot Variables_. |
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
-| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, then confirm when you reboot. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (or _Boot Options_ on OmniBook): **Clear All Secure Boot Keys**, then confirm when you reboot. |
 | **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Leave **Enforce Secure Boot** on. |
 
 ### Windows and BitLocker

@@ -119,8 +119,10 @@ is_pending_reboot() {
   [[ -n $current && $stored == "$current" ]]
 }
 
-# The Snapdragon X2 OmniBook Ultra can clear enrolled keys on a normal reboot
-# while Secure Boot is disabled. Enter UEFI setup directly to enable it.
+# The Snapdragon X2 OmniBook Ultra keeps Secure Boot disabled after key
+# enrollment until it is enabled in UEFI setup (and the first boot after
+# clearing keys can wipe newly enrolled keys once before a second enrollment
+# sticks). Enter UEFI setup directly so the user can check and enable it.
 hp_omnibook_needs_firmware_reboot() {
   [[ $(efivar_bool SecureBoot) == "0" ]] &&
     omarchy-hw-match-device-tree hp,omnibook-ultra-kg0xxx
@@ -289,6 +291,11 @@ handle_configured() {
     print_status "$status_out"
     echo ""
     choice=$(choose --header "" "Reboot into UEFI settings" "Turn off Secure Boot" "Done")
+  elif omarchy-hw-aarch64 && hp_omnibook_needs_firmware_reboot && [[ $(efivar_bool SetupMode) == "1" ]]; then
+    printf '\033[1;33mSecure Boot needs attention\033[0m\nHP OmniBook firmware can clear keys once on the first boot after resetting to Setup Mode. Re-enroll keys to finish setup.\n\n'
+    print_status "$status_out"
+    echo ""
+    choice=$(choose --header "" "Re-enroll Secure Boot keys" "Turn off Secure Boot" "Done")
   else
     printf '\033[1;33mSecure Boot needs attention\033[0m\nFix the failing checks below before playing.\n\n'
     print_status "$status_out"
@@ -297,6 +304,10 @@ handle_configured() {
   fi
 
   case "$choice" in
+    "Re-enroll Secure Boot keys")
+      echo ""
+      handle_setup
+      ;;
     "Reboot into UEFI settings")
       local win=0
       if has_windows; then
@@ -562,6 +573,7 @@ handle_setup() {
   local reboot_action="reboot" reboot_prompt="Reboot now?"
   if hp_omnibook_needs_firmware_reboot; then
     echo "Reboot into UEFI settings and set Secure Boot to Enabled."
+    echo "If UEFI still shows Platform Key as Not Enrolled on the first boot after clearing keys, exit without saving and re-enroll once more."
     echo "This setup reopens afterwards to verify."
     reboot_action="firmware"
     reboot_prompt="Reboot into UEFI settings now?"

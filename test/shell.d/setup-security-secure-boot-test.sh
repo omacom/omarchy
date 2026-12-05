@@ -931,6 +931,20 @@ grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
 grep -qx "omarchy-system firmware" "$test_dir/arm-matching-installed.calls" ||
   fail "HP OmniBook still goes straight to UEFI when setup is reopened before reboot"
 
+# HP OmniBook returning in SetupMode=1 after its first post-clear wipe offers direct re-enrollment into UEFI
+rm -f "$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_STATUS_MODE=wiped FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "Re-enroll keys to finish setup" <<<"$out" ||
+  fail "HP OmniBook in SetupMode=1 explains post-clear re-enrollment" "$out"
+diff <(grep -E '^omarchy-(boot-secure (--check|enable)|provision-next-boot|system)' "$test_dir/arm-matching-installed.calls") - <<'EOF' ||
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+omarchy-system firmware
+EOF
+  fail "HP OmniBook re-enrolls keys and reboots straight to UEFI from SetupMode=1"
+
 # Matching installed linux-omarchy-efi-signed missing from boot store (e.g. older 90-mkinitcpio-install.hook) rebuilds before --check
 root="$test_dir/arm-matching-unimported/root"
 setup_aarch64_hw "$root"
