@@ -111,7 +111,7 @@ if [[ -n $webapp_template ]]; then
       byte_count=$(stat -c '%s' "$source_icon" 2>/dev/null) || continue
       (( byte_count <= 1048576 )) || continue
       icon_data=$(base64 -w0 "$source_icon") || continue
-      sed "s|{{ webapp_image }}|data:$mime_type;base64,$icon_data|g" \
+      sed "s|data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=|data:$mime_type;base64,$icon_data|g" \
         "$webapp_template" >"$scratch/set/$icon_name.svg.tpl"
       break
     done
