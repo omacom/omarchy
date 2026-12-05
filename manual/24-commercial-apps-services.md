@@ -45,3 +45,11 @@ It gets a panel in the bar, a web app for the admin console, and Taildrop for se
 ## NordVPN
 
 [NordVPN](https://nordvpn.com/) is a standard VPN service that lets you exit your traffic from most regions around the world. To set it up, select _Install > Service > NordVPN_ from the Omarchy menu. After the reboot it asks for, run `nordvpn login` to authenticate.
+
+## Proton
+
+[Proton](https://proton.me/) is the privacy-first suite from Switzerland, with end-to-end encryption across the board. Select _Install > Service > Proton_ from the Omarchy menu to add Proton Mail, Calendar, Drive, Docs, Pass, Lumo, and Meet as web apps. Remove them again with _Remove > Services > Proton_.
+
+## Proton VPN
+
+[Proton VPN](https://protonvpn.com/) is Proton's VPN, with a free plan and servers around the world. Install its official app with _Install > Service > Proton VPN_ from the Omarchy menu, and it'll open as soon as it's ready for you to sign in.
