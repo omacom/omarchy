@@ -11,6 +11,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from typing import Callable, Iterable
@@ -42,7 +43,7 @@ from .client import (
 SAMPLE_RATE = 16000
 FRAME_MS = 32
 FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000
-VAD_THRESHOLD = 0.35
+VAD_THRESHOLD = 0.50
 MIN_SPEECH_FRAMES = 3
 MIN_SILENCE_SECS = 0.40
 MAX_SILENCE_SECS = 1.20
@@ -215,6 +216,16 @@ def runtime_dir() -> Path:
   if xdg and os.path.isabs(xdg):
     return Path(xdg) / "omarchy-voice"
   return Path(f"/tmp/omarchy-voice-{os.getuid()}")
+
+
+def _vlog(event: str, **fields) -> None:
+  ts = time.strftime("%H:%M:%S")
+  ms = int((time.time() % 1.0) * 1000)
+  kv = " ".join(f"{k}={v!r}" for k, v in fields.items())
+  try:
+    print(f"[{ts}.{ms:03d}] {event} {kv}", file=sys.stderr, flush=True)
+  except OSError:
+    pass
 
 
 def _atomic_write_json(path: Path, payload: dict) -> None:
@@ -474,19 +485,25 @@ class VoiceEngine:
       self.overlay.update(active=True, phase="thinking", assistant_text="")
       if self._hotwords is None:
         self._hotwords = collect_stt_hotwords()
+      t_stt = time.monotonic()
       try:
         user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE, hotwords=self._hotwords).strip()
       except TypeError:
         user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE).strip()
+      stt_ms = round((time.monotonic() - t_stt) * 1000.0, 1)
+      dur_s = round(len(pcm_bytes) / (SAMPLE_RATE * 2), 2)
+      _vlog("stt", dur_s=dur_s, rms=round(pcm_rms(pcm_bytes), 4), ms=stt_ms, text=user_text)
       if not user_text or not self._is_current_turn(turn_id, turn_cancel):
         return
 
       since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
-      if not self.once and (
-        _is_self_echo(user_text, self._last_spoken_text, since_spoken)
-        or _is_ack_loop(user_text, self._last_spoken_text, since_spoken)
-      ):
-        return
+      if not self.once:
+        if _is_self_echo(user_text, self._last_spoken_text, since_spoken):
+          _vlog("dropped", reason="self_echo", since_s=round(since_spoken, 2), text=user_text)
+          return
+        if _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
+          _vlog("dropped", reason="ack_loop", since_s=round(since_spoken, 2), text=user_text)
+          return
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
@@ -507,6 +524,7 @@ class VoiceEngine:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
+        _vlog("reply", source="reflex", text=reflex_reply)
         self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
         return
 
@@ -518,6 +536,7 @@ class VoiceEngine:
         )
         if not self._is_current_turn(turn_id, turn_cancel):
           return
+        _vlog("reply", source=f"router:{mode}", text=text)
         if mode == "background" and bg_runner is not None:
           self._launch_bg_task(user_text, bg_runner)
           self._speak_stream(
@@ -774,10 +793,8 @@ class VoiceEngine:
           self.client.reset_vad()
 
         speaking_now = self._speaking_event.is_set()
-        active_turn = speaking_now or self._thinking_event.is_set()
+        thinking_now = self._thinking_event.is_set() and not speaking_now
         in_tail_guard = (not speaking_now) and (now < self._speech_cooldown_until) and (self.barge_in_rms_threshold > 0.0)
-        # Only enforce the strict speaker-echo guard while speakers are actually emitting audio
-        # (or during the short acoustic reverb tail), never during silent 'thinking'.
         strict_guard = speaking_now or in_tail_guard
         vad_thresh = self.barge_in_vad_threshold if strict_guard else VAD_THRESHOLD
         raw_rms = pcm_rms(frame)
@@ -789,7 +806,16 @@ class VoiceEngine:
           if raw_rms < self.barge_in_rms_threshold:
             is_speech = False
 
-        if active_turn:
+        # Never cancel a brand-new turn during its brief silent 'thinking' (STT/router) window:
+        # just keep rolling pre_roll so any follow-up words aren't lost once thinking finishes.
+        if thinking_now:
+          pre_roll.append(proc_frame)
+          if len(pre_roll) > 12:
+            pre_roll.pop(0)
+          barge_in_frames = 0
+          continue
+
+        if speaking_now:
           # Keep a continuous rolling pre-roll even before VAD crosses the barge-in threshold
           # so soft consonant onsets (e.g. "Switch to workspace 2") are never clipped!
           pre_roll.append(proc_frame)
@@ -798,6 +824,7 @@ class VoiceEngine:
           if is_speech:
             barge_in_frames += 1
             if barge_in_frames >= barge_in_needed:
+              _vlog("barge_in", raw_rms=round(raw_rms, 4), frames=barge_in_frames)
               self._cancel_active_turn()
               # Immediately transition to listening so subsequent frames accumulate cleanly
               # even while the cancelled turn thread finishes unwinding.
