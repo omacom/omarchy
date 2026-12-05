@@ -4,41 +4,134 @@
 # omarchy:group=network
 # omarchy:args=[--verbose]
 
-verbose=false
-internet_probe=1.1.1.1
+# Same seam as omarchy-network-wifi-connected and omarchy-network-ethernet.
+net_sysfs() {
+  printf '%s/%s' "${OMARCHY_NET_CLASS_PATH:-/sys/class/net}" "$1"
+}
 
-case "${1:-}" in
-  "")
-    ;;
-  --verbose)
-    verbose=true
-    ;;
-  *)
-    echo "Usage: omarchy-network-status [--verbose]" >&2
-    exit 2
-    ;;
-esac
+internet_probe=1.1.1.1
+# A tab is IFS whitespace, so `read` would collapse an empty gateway and
+# take the source address as the gateway. Unit separator is not whitespace.
+route_sep=$'\x1f'
+
+# TUN and TAP expose tun_flags. WireGuard shares ARPHRD_NONE with raw-IP
+# cellular modems, so use the kernel link kind to distinguish them.
+tunnel_device() {
+  local dev=$1 type_file type kind
+
+  [[ -n $dev ]] || return 1
+  [[ -e $(net_sysfs "$dev")/tun_flags ]] && return 0
+
+  type_file=$(net_sysfs "$dev")/type
+  [[ -r $type_file ]] || return 1
+  type=$(<"$type_file") || return 1
+
+  case $type in
+    768|769|776|778|823) return 0 ;;
+    65534)
+      kind=$(ip -j -d link show dev "$dev" 2>/dev/null | jq -r '.[0].linkinfo.info_kind // ""')
+      [[ $kind == "wireguard" ]]
+      return
+      ;;
+  esac
+
+  return 1
+}
+
+route_probe_device() {
+  local line
+
+  line=$(ip route get "$internet_probe" 2>/dev/null || true)
+  awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }' <<<"$line" || true
+}
+
+# Prefer a live default in main. Metrics order routes within one table,
+# so a lower metric in a separate policy table cannot outrank main.
+physical_default() {
+  local json dev gw src
+
+  json=$(ip -4 -j route show table all 2>/dev/null || true)
+  [[ -n $json ]] || return 0
+
+  while IFS=$route_sep read -r dev gw src; do
+    [[ -n $dev ]] || continue
+    tunnel_device "$dev" && continue
+    printf '%s%s%s%s%s\n' "$dev" "$route_sep" "$gw" "$route_sep" "$src"
+    return 0
+  done < <(jq -r --arg sep "$route_sep" '
+    def usable: ((.flags // []) | any(. == "dead" or . == "linkdown") | not);
+    [ .[]
+      | select(.dst == "default" and (.type // "unicast") == "unicast" and usable) ]
+    | sort_by([(.table // "main" | IN("main", "254", 254) | not), (.metric // 0)])
+    | .[]
+    | . as $route
+    | (.nexthops // [$route])[]
+    | select(.dev != null and .dev != "lo" and usable)
+    | [ .dev, (.gateway // ""), ($route.prefsrc // "") ]
+    | join($sep)
+  ' <<<"$json" 2>/dev/null || true)
+
+  return 0
+}
+
+# Used when a tunnel has replaced every physical default route and only a
+# connected device remains. Ethernet first, matching the panel.
+nm_connected_device() {
+  local type dev
+
+  while IFS=$'\t' read -r type dev; do
+    [[ -n $dev ]] || continue
+    tunnel_device "$dev" && continue
+    printf '%s\n' "$dev"
+    return 0
+  done < <(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null | awk -F: '
+    ($2 == "ethernet" || $2 == "wifi") && $3 ~ /^connected/ { print $2 "\t" $1 }
+  ' | sort || true)
+
+  return 0
+}
+
+link_device() {
+  local probe=$1 physical
+
+  [[ -n $probe ]] || return 0
+
+  if ! tunnel_device "$probe"; then
+    printf '%s\n' "$probe"
+    return 0
+  fi
+
+  physical=$(physical_default | awk -F"$route_sep" '{ print $1; exit }') || true
+  if [[ -n $physical ]]; then
+    printf '%s\n' "$physical"
+    return 0
+  fi
+
+  physical=$(nm_connected_device) || true
+  printf '%s\n' "${physical:-$probe}"
+}
 
 print_status() {
-  local device nm state ssid signal freq
+  local probe device nm state ssid signal freq
 
-  device=$(ip route get "$internet_probe" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  probe=$(route_probe_device)
+  device=$(link_device "$probe")
 
   if [[ -z $device ]]; then
     printf 'disconnected\t\t\t\n'
     return
   fi
 
-  if [[ ! -d /sys/class/net/$device/wireless ]]; then
+  if [[ ! -d $(net_sysfs "$device")/wireless ]]; then
     printf 'ethernet\t%s\t\t\n' "$device"
     return
   fi
 
-  nm=$(nmcli -t -f GENERAL.STATE,GENERAL.CONNECTION dev show "$device" 2>/dev/null)
+  nm=$(nmcli -t -f GENERAL.STATE,GENERAL.CONNECTION dev show "$device" 2>/dev/null) || true
   state=$(awk -F: '$1 == "GENERAL.STATE" { print $2; exit }' <<<"$nm")
   ssid=$(awk -F: '$1 == "GENERAL.CONNECTION" { print $2; exit }' <<<"$nm")
-  signal=$(nmcli -t -f IN-USE,SIGNAL dev wifi list ifname "$device" --rescan no 2>/dev/null | awk -F: '$1 == "*" { print $2; exit }')
-  freq=$(iw dev "$device" link 2>/dev/null | awk '/freq:/ { print $2; exit }')
+  signal=$(nmcli -t -f IN-USE,SIGNAL dev wifi list ifname "$device" --rescan no 2>/dev/null | awk -F: '$1 == "*" { print $2; exit }') || true
+  freq=$(iw dev "$device" link 2>/dev/null | awk '/freq:/ { print $2; exit }') || true
 
   if [[ $state != 100* ]]; then
     printf 'disconnected\t\t\t\n'
@@ -59,8 +152,8 @@ print_ping_samples() {
   local tmpdir router_file internet_file
   local router_pid="" internet_pid=""
 
-  omarchy-cmd-present ping || return
-  tmpdir=$(mktemp -d) || return
+  omarchy-cmd-present ping || return 0
+  tmpdir=$(mktemp -d) || return 0
   router_file="$tmpdir/router"
   internet_file="$tmpdir/internet"
 
@@ -82,37 +175,71 @@ print_ping_samples() {
   rm -rf "$tmpdir"
 }
 
+inet_field() {
+  local addr_json=$1 field=$2 address=${3:-}
+
+  jq -r --arg field "$field" --arg address "$address" '
+    [ .[0].addr_info[]?
+      | select(.family == "inet" and ($address == "" or .local == $address))
+      | .[$field] // empty ] | first // ""
+  ' <<<"${addr_json:-[]}" 2>/dev/null || true
+}
+
 print_verbose() {
-  local route_json iface gw src prefix link
+  local probe_json probe iface gw src physical addr_json prefix link
 
-  route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
-  [[ -z $route_json ]] && return
+  probe_json=$(ip -j route get "$internet_probe" 2>/dev/null || true)
+  [[ -n $probe_json ]] || return 0
 
-  iface=$(jq -r '.[0].dev // ""' <<<"$route_json" 2>/dev/null)
-  gw=$(jq -r '.[0].gateway // ""' <<<"$route_json" 2>/dev/null)
-  src=$(jq -r '.[0].prefsrc // ""' <<<"$route_json" 2>/dev/null)
+  probe=$(jq -r '.[0].dev // ""' <<<"$probe_json" 2>/dev/null || true)
+  [[ -n $probe ]] || return 0
 
-  [[ -z $iface ]] && return
+  if ! tunnel_device "$probe"; then
+    iface=$probe
+    gw=$(jq -r '.[0].gateway // ""' <<<"$probe_json" 2>/dev/null || true)
+    src=$(jq -r '.[0].prefsrc // ""' <<<"$probe_json" 2>/dev/null || true)
+  else
+    iface=""
+    gw=""
+    src=""
+    IFS=$route_sep read -r iface gw src < <(physical_default) || true
 
-  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' 2>/dev/null | head -n 1)
+    if [[ -z $iface ]]; then
+      iface=$(nm_connected_device) || true
+      gw=""
+      src=""
+    fi
+
+    if [[ -z $iface ]]; then
+      iface=$probe
+      gw=$(jq -r '.[0].gateway // ""' <<<"$probe_json" 2>/dev/null || true)
+      src=$(jq -r '.[0].prefsrc // ""' <<<"$probe_json" 2>/dev/null || true)
+    fi
+  fi
+
+  [[ -n $iface ]] || return 0
+
+  addr_json=$(ip -j addr show "$iface" 2>/dev/null || true)
+  [[ -n $src ]] || src=$(inet_field "$addr_json" local)
+  prefix=$(inet_field "$addr_json" prefixlen "$src")
 
   printf 'iface\t%s\n' "$iface"
   printf 'ip\t%s\n' "$src"
   printf 'prefix\t%s\n' "$prefix"
   printf 'gateway\t%s\n' "$gw"
 
-  if [[ -r /sys/class/net/$iface/statistics/rx_bytes ]]; then
-    printf 'rx_bytes\t%s\n' "$(cat /sys/class/net/$iface/statistics/rx_bytes)"
+  if [[ -r $(net_sysfs "$iface")/statistics/rx_bytes ]]; then
+    printf 'rx_bytes\t%s\n' "$(cat "$(net_sysfs "$iface")/statistics/rx_bytes")"
   fi
-  if [[ -r /sys/class/net/$iface/statistics/tx_bytes ]]; then
-    printf 'tx_bytes\t%s\n' "$(cat /sys/class/net/$iface/statistics/tx_bytes)"
+  if [[ -r $(net_sysfs "$iface")/statistics/tx_bytes ]]; then
+    printf 'tx_bytes\t%s\n' "$(cat "$(net_sysfs "$iface")/statistics/tx_bytes")"
   fi
 
-  if [[ -d /sys/class/net/$iface/wireless ]]; then
+  if [[ -d $(net_sysfs "$iface")/wireless ]]; then
     printf 'type\twifi\n'
 
     if omarchy-cmd-present iw; then
-      link=$(iw dev "$iface" link 2>/dev/null)
+      link=$(iw dev "$iface" link 2>/dev/null) || true
 
       if [[ -n $link ]]; then
         printf 'ssid\t%s\n' "$(awk '/SSID:/ { sub(/.*SSID: /, ""); print; exit }' <<<"$link")"
@@ -123,15 +250,39 @@ print_verbose() {
     fi
   else
     printf 'type\tethernet\n'
-    [[ -r /sys/class/net/$iface/speed ]] && printf 'speed\t%s\n' "$(cat /sys/class/net/$iface/speed)"
-    [[ -r /sys/class/net/$iface/duplex ]] && printf 'duplex\t%s\n' "$(cat /sys/class/net/$iface/duplex)"
+    # A tunnel's speed is a placeholder (tun reports 10000). It is not a
+    # negotiated link rate, so leave it out rather than render "10gbit".
+    if ! tunnel_device "$iface"; then
+      [[ -r $(net_sysfs "$iface")/speed ]] && printf 'speed\t%s\n' "$(cat "$(net_sysfs "$iface")/speed")"
+      [[ -r $(net_sysfs "$iface")/duplex ]] && printf 'duplex\t%s\n' "$(cat "$(net_sysfs "$iface")/duplex")"
+    fi
   fi
 
   print_ping_samples "$gw"
 }
 
-if [[ $verbose == "true" ]]; then
-  print_verbose
-else
-  print_status
+main() {
+  local verbose=false
+
+  case "${1:-}" in
+    "")
+      ;;
+    --verbose)
+      verbose=true
+      ;;
+    *)
+      echo "Usage: omarchy-network-status [--verbose]" >&2
+      return 2
+      ;;
+  esac
+
+  if [[ $verbose == "true" ]]; then
+    print_verbose
+  else
+    print_status
+  fi
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  main "$@"
 fi
