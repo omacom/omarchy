@@ -27,7 +27,7 @@ end
 
 -- Without the shell nothing turns a laptop's display off, so a minute's tick here
 -- does, with no idle daemon. Lua sees no scroll events, so only typing or moving
--- the pointer counts; input.lua's key_press_enables_dpms turns it back on.
+-- the pointer counts; input.lua's *_enables_dpms turn it back on.
 local function screen_off_when_idle()
   local stay_awake = paths.home .. "/.local/state/omarchy/indicators/stay-awake"
   local idle_minutes, typed, last_cursor = 0, false, hl.get_cursor_pos()
@@ -55,11 +55,28 @@ local function screen_off_when_idle()
     return false
   end
 
+  -- The key that wakes the display only wakes it: this submap's catchall keeps it
+  -- from the focused window (Enter would reach a terminal), then resets.
+  hl.define_submap("screen-off", "reset", function()
+    hl.bind("catchall", hl.dsp.no_op(), { ignore_mods = true, locked = true, dont_inhibit = true })
+  end)
+
+  -- Before keybinds and the wake: lit already means the pointer woke it, so the
+  -- key is the app's. A click after a pointer wake is still swallowed, once.
+  local function give_keys_back()
+    if hl.get_current_submap() == "screen-off" and displays_lit() then
+      hl.dispatch(hl.dsp.submap("reset"))
+    end
+  end
+
   hl.on("input.keyboard.key", function()
     typed = true
+    give_keys_back()
   end)
 
   hl.timer(function()
+    give_keys_back()
+
     local cursor = hl.get_cursor_pos()
     local moved = cursor and last_cursor and (cursor.x ~= last_cursor.x or cursor.y ~= last_cursor.y)
     last_cursor = cursor
@@ -71,6 +88,7 @@ local function screen_off_when_idle()
     idle_minutes = idle_minutes + 1
     if idle_minutes == screen_off_minutes then
       hl.dispatch(hl.dsp.dpms({ action = "disable" }))
+      hl.dispatch(hl.dsp.submap("screen-off"))
     elseif idle_minutes > screen_off_minutes and displays_lit() then
       -- Lit again without input, such as by a monitor plugged in: start over.
       idle_minutes = 0
