@@ -389,8 +389,10 @@ Panel {
         if (!profilesProc.running) profilesProc.running = true
       } else {
         if (deferred !== "") root.syncActiveProfile(deferred, true)
-        if (root.batteryService) root.batteryService.refreshPowerProfile()
-        else if (!profilesProc.running) profilesProc.running = true
+        var service = root.batteryService
+        var refreshed = service && typeof service.refreshPowerProfile === "function"
+          && service.refreshPowerProfile() !== false
+        if (!refreshed && !profilesProc.running) profilesProc.running = true
       }
     }
   }
