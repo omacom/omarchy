@@ -2,12 +2,12 @@
 # Read by omarchy-iso on aarch64 builds so x86_64 builds never see them.
 
 # Surface Pro 11 (Snapdragon) support packages
-iptsd
 microsoft-surface-pro-11-sensors
 microsoft-surface-pro-11-support
 
-# Surface Laptop 7 (Snapdragon) support packages; 15" also uses iptsd above,
-# and 13.8" installs microsoft-surface-laptop-7-support for its front camera relay
+# Surface Laptop 7 (Snapdragon) support packages; 15" also uses iptsd (from
+# omarchy-other.packages), and 13.8" installs microsoft-surface-laptop-7-support
+# for its front camera relay
 microsoft-surface-snapdragon-addresses
 microsoft-surface-laptop-7-support
 

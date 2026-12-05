@@ -227,6 +227,12 @@ drop_in surface_device_modules.conf <<<"MODULES=(pinctrl_tigerlake surface_aggre
 assert_composed "a Surface keeps iGPU KMS via omarchy-kms even if nvidia.conf is present" x86 \
   "$omarchy_hooks_nvidia" "pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw thunderbolt" ""
 
+new_etc
+drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
+drop_in surface_device_modules.conf <<<"MODULES+=(pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw)"
+assert_composed "a Surface appending its modules preserves earlier nvidia modules" x86 \
+  "$omarchy_hooks_nvidia" "$nvidia_modules pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw thunderbolt" ""
+
 
 # Snapdragon and other aarch64 machines build the same image as x86, whatever
 # systemd line their mkinitcpio.conf starts from.
