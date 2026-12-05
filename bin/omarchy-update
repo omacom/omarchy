@@ -10,6 +10,69 @@ set -e
 
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
+wkd_sync_timer=archlinux-keyring-wkd-sync.timer
+wkd_sync_service=archlinux-keyring-wkd-sync.service
+wkd_sync_timer_paused=0
+
+# archlinux-keyring-wkd-sync runs gpg --locate-external-keys against
+# /etc/pacman.d/gnupg in a loop. GnuPG replaces pubring.gpg by renaming it to
+# pubring.gpg~ before moving the new file into place; a concurrent pacman or
+# pacman-key startup during that gap creates a stray pubring.kbx that shadows
+# pubring.gpg and drops the local master key. Pause the timer around package
+# operations and let any in-flight oneshot run finish (never kill gpg mid-write).
+pause_keyring_wkd_sync() {
+  [[ -d /run/systemd/system && ! -L /run/systemd/system ]] || return 0
+
+  if systemctl is-active --quiet "$wkd_sync_timer" 2>/dev/null; then
+    wkd_sync_timer_paused=1
+    sudo systemctl stop "$wkd_sync_timer"
+  fi
+
+  local show_out key val state sub_state job waited=0 announced=0
+  while :; do
+    show_out=$(systemctl show --property=ActiveState,SubState,Job "$wkd_sync_service")
+    state=""
+    sub_state=""
+    job=""
+    while IFS='=' read -r key val; do
+      case "$key" in
+        ActiveState) state=$val ;;
+        SubState) sub_state=$val ;;
+        Job) job=$val ;;
+      esac
+    done <<<"$show_out"
+
+    # Restart=on-failure holds the unit in auto-restart for 5 minutes with no
+    # gpg process running; stop it so it cannot fire mid-update.
+    if [[ $sub_state == "auto-restart" ]]; then
+      sudo systemctl stop "$wkd_sync_service"
+      break
+    fi
+
+    if [[ -z $job && $state != "activating" && $state != "active" && $state != "deactivating" ]]; then
+      break
+    fi
+
+    if (( announced == 0 )); then
+      printf '%s\n' "$(omarchy-i18n update.waitingKeyringSync "$wkd_sync_service")" >&2
+      announced=1
+    fi
+
+    if (( waited >= 180 )); then
+      printf '%s\n' "$(omarchy-i18n update.keyringSyncTimeout "$wkd_sync_service")" >&2
+      return 1
+    fi
+
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+resume_keyring_wkd_sync() {
+  if (( wkd_sync_timer_paused )) && sudo -n systemctl start "$wkd_sync_timer"; then
+    wkd_sync_timer_paused=0
+  fi
+}
 
 # Ask for the password once, then keep sudo's timestamp fresh so long package
 # downloads, migrations, hooks, and mise never outlast it and prompt again.
@@ -46,6 +109,7 @@ end_update_authorization() {
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
+  resume_keyring_wkd_sync
   end_update_authorization
   if (( update_stay_awake_stopped == 0 )); then
     omarchy-update-stay-awake stop || status=1
@@ -106,6 +170,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Preserve the established development-checkout update ordering.
   omarchy-update-dev
   omarchy-update-legacy-mac-check
+  pause_keyring_wkd_sync
   omarchy-update-keyring
 
   # Migrations ship with the packages installed here and are written against
@@ -154,6 +219,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # system. Until it passes, the update neither finishes nor offers a reboot.
   boot_verified=1
   omarchy-update-boot || boot_verified=0
+  resume_keyring_wkd_sync
   end_update_authorization
 
   # The sleep inhibitor covers AUR builds, hooks and mise as well. Release it

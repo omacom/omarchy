@@ -134,6 +134,18 @@ for step in omarchy-update-lock omarchy-update-requires-free-space omarchy-updat
 done
 ln -s ../bin/test-step "$SUDO_TEST_ROOT/mock/pacman"
 
+# Default systemctl stub so tests that run bin/omarchy-update never touch the
+# host's real archlinux-keyring-wkd-sync units. Tests that exercise the timer
+# pause/resume behavior replace this stub.
+cat >"$SUDO_TEST_ROOT/bin/systemctl" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "is-active" ]]; then
+  exit 3
+fi
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
+
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
