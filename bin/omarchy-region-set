@@ -45,6 +45,12 @@ else
   sudo rm -f /etc/environment.d/60-omarchy-region.conf
 fi
 
+# Its browser defaults, such as China's search engine. They are recommended
+# policies, so a search engine the user picked stays, and a region without them
+# takes the previous edition's away.
+source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+browser_policy_setup_region_recommended "$region"
+
 # The registries only a config file points elsewhere: another edition's copies
 # go while they match what it shipped, then this edition's fill in what is
 # missing. Neither reaches through a symlink, as into a dotfiles repo.
