@@ -82,6 +82,10 @@ Item {
   property string keybindingsRaw: ""
   property var keybindingsEntries: []
   property var keybindingsOptions: []
+  property var keybindingsStackedOptions: []
+  // The keybindings card asks for 800; on a screen that can't give it, the
+  // padded chord column alone fills the row and every action elides away.
+  readonly property bool keybindingsStacked: panel.width - Style.gapsOut * 2 < Style.space(800)
   property bool keybindingsLoaded: false
   property bool keybindingsRefreshPending: false
   property var displayRows: []
@@ -1106,11 +1110,21 @@ Item {
     keybindingsProc.running = true
   }
 
+  function keybindingsDisplayOptions() {
+    return root.keybindingsStacked ? root.keybindingsStackedOptions : root.keybindingsOptions
+  }
+
+  onKeybindingsStackedChanged: {
+    if (!root.opened || root.mode !== "keybindings") return
+    root.dmenuOptions = root.keybindingsDisplayOptions()
+    root.rebuildDisplay()
+  }
+
   function openKeybindings() {
     requestSerial += 1
     mode = "keybindings"
     dmenuPrompt = root.keybindingsTitle()
-    dmenuOptions = root.keybindingsOptions
+    dmenuOptions = root.keybindingsDisplayOptions()
     dmenuMultiple = false
     dmenuOnChange = []
     dmenuChangeKey = ""
@@ -1290,13 +1304,14 @@ Item {
           root.keybindingsRaw = keybindingsProc.collected
           root.keybindingsEntries = parsed.entries
           root.keybindingsOptions = parsed.options
+          root.keybindingsStackedOptions = parsed.stackedOptions
           root.keybindingsLoaded = true
           if (root.opened && root.mode === "keybindings") {
             if (firstLoad) {
               panel.cardTop = -1
               panel.maxRowsHeight = -1
             }
-            root.dmenuOptions = root.keybindingsOptions
+            root.dmenuOptions = root.keybindingsDisplayOptions()
             root.rebuildDisplay()
           }
         } else if (firstLoad) {
