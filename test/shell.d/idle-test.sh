@@ -18,6 +18,16 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+assertEqual(idle.parsePresenceState('present\n'), 'present', 'presence parses present state')
+assertEqual(idle.parsePresenceState(' absent '), 'absent', 'presence parses absent state')
+assertEqual(idle.parsePresenceState('inactive'), '', 'presence treats inactive as unset')
+assertEqual(idle.presenceDimDelay(10, 15), 10, 'presence dims before walk-away lock')
+assertEqual(idle.presenceDimDelay(15, 15), 0, 'presence skips dim when equal to lock timeout')
+assertEqual(idle.presenceDimDelay(0, 15), 0, 'presence skips dim when disabled')
+assertEqual(idle.shouldPresenceLock('absent', true, true, true, true, true), true, 'presence locks when absent and uninhibited')
+assertEqual(idle.shouldPresenceLock('absent', true, true, true, true, false), false, 'presence suppresses lock when Wayland inhibitor or input is active')
+assertEqual(idle.shouldPresenceLock('absent', false, true, true, true, true), false, 'presence does not lock before seeing user present')
+assertEqual(idle.shouldPresenceLock('present', true, true, true, true, true), false, 'presence does not lock while present')
 JS
 
 test_tmp=$(mktemp -d)

@@ -1,0 +1,18 @@
+[Unit]
+Description=Omarchy HID human presence sensor
+StartLimitIntervalSec=0
+
+[Service]
+ExecCondition=/usr/bin/omarchy-hw-presence
+ExecStart=/usr/bin/omarchy-presence-sensor
+RuntimeDirectory=omarchy-presence
+RuntimeDirectoryPreserve=yes
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateNetwork=yes
+
+[Install]
+WantedBy=multi-user.target

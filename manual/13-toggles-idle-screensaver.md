@@ -104,3 +104,23 @@ The logo it draws is yours to change, under _Appearance > Branding > Screensaver
 `Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display, resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and — if you have it running — locks 1Password on the way out.
 
 The lock screen takes a password, and it'll take a fingerprint too once you've set one up. That, and the other ways to authenticate, are covered in [hardware authentication](37-hardware-authentication.md).
+
+### Walk-away locking and return wake
+
+On laptops with a HID human presence sensor, you can enable the presence service so Omarchy dims and locks automatically when you step away, and wakes the display when you return:
+
+```sh
+sudo install -m644 /usr/share/omarchy/default/systemd/system/omarchy-presence.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now omarchy-presence.service
+```
+
+After the sensor sees you, 10 seconds of continuous absence dims the built-in display as a warning and 15 seconds locks the session. Stay Awake, desktop and Wayland idle inhibitors (such as video playback or calls), active keyboard or mouse input, and a closed lid all suppress walk-away locking. Returning wakes the display and restores brightness.
+
+You can adjust the detection range in `/etc/omarchy/presence.conf` with `DETECTION_DISTANCE_MM=1200` (in millimeters), or customize `idle.presenceDim`, `idle.presenceLock`, and `idle.presenceWake` in `~/.config/omarchy/shell.json`.
+
+To disable the feature and restore the sensor's default threshold:
+
+```sh
+sudo systemctl disable --now omarchy-presence.service
+```
