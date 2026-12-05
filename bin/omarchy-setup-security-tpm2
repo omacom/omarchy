@@ -148,16 +148,18 @@ detect_initramfs_hook() {
 # a UUID-specific rd.luks.options= parameter as replacing prior options).
 sd_encrypt_luks_options() {
   local uuid=$1
-  local -a opts=()
-  local existing="" tok val opt seen
+  local -a uuid_opts=() crypttab_opts=() global_opts=() opts=()
+  local had_uuid_opt=0 had_crypttab_entry=0
+  local existing="" tok val opt
 
-  append_opt() {
-    local candidate=$1 item
+  append_opt_to() {
+    local -n target=$1
+    local candidate=$2 item
     [[ -n $candidate && $candidate != "-" && $candidate != "none" ]] || return 0
-    for item in "${opts[@]}"; do
+    for item in "${target[@]}"; do
       [[ $item == "$candidate" ]] && return 0
     done
-    opts+=("$candidate")
+    target+=("$candidate")
   }
 
   local own_cmdline=""
@@ -175,14 +177,18 @@ sd_encrypt_luks_options() {
       if [[ $val == *=* && $prefix =~ ^(luks-)?[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$ ]]; then
         local tok_uuid=${prefix#luks-}
         [[ ${tok_uuid,,} == "${uuid,,}" || ${tok_uuid//-/} == "${uuid//-/}" ]] || continue
+        had_uuid_opt=1
         existing=${val#*=}
+        IFS=',' read -ra _parts <<<"$existing"
+        for opt in "${_parts[@]}"; do
+          append_opt_to uuid_opts "$opt"
+        done
       else
-        existing=$val
+        IFS=',' read -ra _parts <<<"$val"
+        for opt in "${_parts[@]}"; do
+          append_opt_to global_opts "$opt"
+        done
       fi
-      IFS=',' read -ra _parts <<<"$existing"
-      for opt in "${_parts[@]}"; do
-        append_opt "$opt"
-      done
     done
   fi
 
@@ -192,15 +198,27 @@ sd_encrypt_luks_options() {
     while read -r name devspec keyfile c_opts _; do
       [[ -n $name && $name != \#* ]] || continue
       if [[ $devspec == "UUID=$uuid" || $devspec == "/dev/disk/by-uuid/$uuid" ]]; then
+        had_crypttab_entry=1
         IFS=',' read -ra _parts <<<"${c_opts:-}"
         for opt in "${_parts[@]}"; do
-          append_opt "$opt"
+          append_opt_to crypttab_opts "$opt"
         done
       fi
     done <"$crypttab"
+    (( had_crypttab_entry )) && break
   done
 
-  append_opt "tpm2-device=auto"
+  # Follow systemd-cryptsetup-generator(8) precedence:
+  # UUID-scoped rd.luks.options > crypttab entry > global rd.luks.options.
+  if (( had_uuid_opt )); then
+    opts=("${uuid_opts[@]}")
+  elif (( had_crypttab_entry )); then
+    opts=("${crypttab_opts[@]}")
+  else
+    opts=("${global_opts[@]}")
+  fi
+
+  append_opt_to opts "tpm2-device=auto"
   local IFS=','
   printf 'rd.luks.options=%s=%s\n' "$uuid" "${opts[*]}"
 }
@@ -529,12 +547,8 @@ enroll_locked() (
   while read -r _slot; do
     [[ -n $_slot && " ${owned_before[*]:-} " != *" $_slot "* ]] && owned_before+=("$_slot")
   done < <(luks_omarchy_tpm2_slots "$meta_before")
-  if (( ${#owned_before[@]} == 0 )) && read_state && [[ $STATE_UUID == "$uuid" ]] &&
-    [[ " ${existing_pin_slots[*]:-} " == *" $STATE_SLOT "* ]]; then
-    owned_before+=("$STATE_SLOT")
-  fi
 
-  local cred_dir="" new_slot="" dropin_written=0 cmdline_written=0 state_written=0
+  local cred_dir="" new_slot="" enroll_started=0 dropin_written=0 cmdline_written=0 state_written=0
   local had_dropin=0 had_state=0 prev_dropin="" prev_state="" prev_cmdline=""
   if [[ -f $MKINITCPIO_DROPIN ]]; then
     had_dropin=1
@@ -556,6 +570,18 @@ enroll_locked() (
     fi
     if (( rc != 0 )); then
       echo "Rolling back TPM2 changes..." >&2
+      if [[ -z $new_slot ]] && (( enroll_started )); then
+        local meta_rb="" _rb_tid _rb_slot _rb_pcrs
+        if meta_rb=$(luks_json_metadata "$dev" 2>/dev/null); then
+          while read -r _rb_tid _rb_slot _rb_pcrs; do
+            [[ -n $_rb_slot ]] || continue
+            if [[ " ${existing_pin_slots[*]:-} " != *" $_rb_slot "* ]]; then
+              new_slot=$_rb_slot
+              break
+            fi
+          done < <(luks_tpm2_pin_tokens "$meta_rb")
+        fi
+      fi
       if [[ -n $new_slot ]]; then
         systemd-cryptenroll --wipe-slot="$new_slot" "$dev" >/dev/null 2>&1 || true
         luks_prune_omarchy_tpm2_tokens "$dev"
@@ -621,7 +647,15 @@ enroll_locked() (
     enroll_args+=(--tpm2-seal-key-handle="$srk_handle")
   fi
 
-  CREDENTIALS_DIRECTORY="$cred_dir" systemd-cryptenroll "${enroll_args[@]}" "$dev" || return 1
+  enroll_started=1
+  local enroll_out=""
+  if ! enroll_out=$(CREDENTIALS_DIRECTORY="$cred_dir" systemd-cryptenroll "${enroll_args[@]}" "$dev" 2>&1); then
+    [[ -n $enroll_out ]] && printf '%s\n' "$enroll_out" >&2
+    return 1
+  fi
+  if [[ $enroll_out =~ [Kk]ey[[:space:]]+slot[[:space:]]+([0-9]+) ]]; then
+    new_slot=${BASH_REMATCH[1]}
+  fi
 
   rm -rf -- "$cred_dir"
   cred_dir=""
@@ -633,7 +667,12 @@ enroll_locked() (
   }
   while read -r _tid _slot _pcrs; do
     [[ -n $_slot ]] || continue
-    if [[ " ${existing_pin_slots[*]:-} " != *" $_slot "* ]]; then
+    if [[ -n $new_slot ]]; then
+      if [[ $_slot == "$new_slot" ]]; then
+        enrolled_pcrs=$_pcrs
+        break
+      fi
+    elif [[ " ${existing_pin_slots[*]:-} " != *" $_slot "* ]]; then
       new_slot=$_slot
       enrolled_pcrs=$_pcrs
       break
@@ -722,27 +761,18 @@ remove_locked() {
 
   # Reconcile directly against Omarchy-owned marker tokens in the LUKS2 header
   # so snapshot rollbacks never leave stale Omarchy PIN slots behind while
-  # preserving independently enrolled user TPM2 PIN and non-PIN slots.
+  # never wiping independently enrolled user TPM2 PIN or non-PIN slots.
   local -a slots_to_wipe=()
   local _slot
   while read -r _slot; do
     [[ -n $_slot && " ${slots_to_wipe[*]:-} " != *" $_slot "* ]] && slots_to_wipe+=("$_slot")
   done < <(luks_omarchy_tpm2_slots "$meta")
 
-  if (( ${#slots_to_wipe[@]} == 0 && had_state )); then
-    local dev_uuid="" _tid _pcrs
-    dev_uuid=$(lsblk -dno UUID "$dev" 2>/dev/null || true)
-    if [[ -n $dev_uuid && $STATE_UUID == "$dev_uuid" ]]; then
-      while read -r _tid _slot _pcrs; do
-        if [[ $_slot == "$STATE_SLOT" ]]; then
-          slots_to_wipe+=("$STATE_SLOT")
-          break
-        fi
-      done < <(luks_tpm2_pin_tokens "$meta")
-    fi
-  fi
+  local existing_cmdline=""
+  existing_cmdline=$(omarchy-boot-cmdline get "$CMDLINE_GROUP" 2>/dev/null || true)
 
-  if (( had_state == 0 && ${#slots_to_wipe[@]} == 0 )) && [[ ! -e $MKINITCPIO_DROPIN ]]; then
+  if (( had_state == 0 && ${#slots_to_wipe[@]} == 0 )) && [[ ! -e $MKINITCPIO_DROPIN && -z $existing_cmdline ]]; then
+    luks_prune_omarchy_tpm2_tokens "$dev"
     return 0
   fi
 
@@ -794,9 +824,7 @@ is_enrolled_local() {
 }
 
 run_privileged() {
-  if [[ -n $TEST_ROOT ]]; then
-    sudo "$SCRIPT_SELF" "$@"
-  elif (( EUID == 0 )); then
+  if [[ -n $TEST_ROOT ]] || (( EUID == 0 )); then
     "$SCRIPT_SELF" "$@"
   else
     sudo omarchy-setup-security-tpm2 "$@"
@@ -929,11 +957,6 @@ do_enable_flow() {
 
 do_disable_flow() {
   local skip_confirm=${1:-0}
-  if (( skip_confirm == 0 )) && ! is_enrolled_local && [[ ! -e $MKINITCPIO_DROPIN && ! -e $STATE_FILE ]]; then
-    echo "TPM2 disk unlock is already off."
-    return 0
-  fi
-
   if (( skip_confirm == 0 )); then
     echo ""
     echo "Turning off TPM2 removes the TPM2 key slot from your drive so it unlocks"

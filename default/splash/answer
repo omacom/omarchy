@@ -53,9 +53,12 @@ cryptsetup_device() {
   return 1
 }
 
-# Whether the LUKS2 device carries a systemd-tpm2 token requiring a PIN and
-# both the TPM2 device and cryptsetup token plugin are present.
-has_tpm2_pin_token() {
+# Print the token ID of the Omarchy-owned systemd-tpm2 PIN token on the LUKS2
+# device (matched via the omarchy-tpm2 ownership marker token on the same key
+# slot), provided both the TPM2 device and cryptsetup token plugin are present.
+# Targeting the exact token ID avoids trying unrelated user-enrolled TPM2 tokens
+# with different PINs (which would burn TPM dictionary-attack lockout attempts).
+omarchy_tpm2_pin_token_id() {
   local device=$1
   [ -n "$device" ] || return 1
   [ -f "$tpm_token_plugin" ] || return 1
@@ -65,14 +68,58 @@ has_tpm2_pin_token() {
   cryptsetup luksDump --dump-json-metadata "$device" 2>/dev/null | awk '
     /^  "tokens":[ \t]*\{[ \t]*$/ { in_tokens = 1; next }
     in_tokens && /^  \}/ { in_tokens = 0; next }
-    in_tokens && /^    "[0-9]+":[ \t]*\{/ { is_tpm2 = 0; is_pin = 0; next }
-    in_tokens && /"type":[ \t]*"systemd-tpm2"/ { is_tpm2 = 1 }
-    in_tokens && /"tpm2-pin":[ \t]*true/ { is_pin = 1 }
-    in_tokens && /^    \}/ {
-      if (is_tpm2 && is_pin) { found = 1; exit }
-      is_tpm2 = 0; is_pin = 0
+    in_tokens && /^    "[0-9]+":[ \t]*\{/ {
+      tid = $0
+      sub(/^    "/, "", tid)
+      sub(/".*$/, "", tid)
+      ttype = ""; is_pin = 0; tslot = ""; in_ks = 0
+      if ($0 !~ /\}[,]?[ \t]*$/) next
     }
-    END { exit !found }
+    in_tokens && /"type":[ \t]*"/ {
+      s = $0
+      sub(/.*"type":[ \t]*"/, "", s)
+      sub(/".*$/, "", s)
+      ttype = s
+    }
+    in_tokens && /"tpm2-pin":[ \t]*true/ { is_pin = 1 }
+    in_tokens && /"keyslots":[ \t]*\[/ {
+      if ($0 ~ /"keyslots":[ \t]*\[[ \t]*"[0-9]+"/) {
+        s = $0
+        sub(/.*"keyslots":[ \t]*\[[ \t]*"/, "", s)
+        sub(/".*$/, "", s)
+        tslot = s
+      } else {
+        in_ks = 1
+      }
+      if ($0 !~ /\}[,]?[ \t]*$/) next
+    }
+    in_tokens && in_ks && /\]/ { in_ks = 0; next }
+    in_tokens && in_ks && /"[0-9]+"/ {
+      if (tslot == "") {
+        s = $0
+        sub(/^[^"]*"/, "", s)
+        sub(/".*$/, "", s)
+        tslot = s
+      }
+      next
+    }
+    in_tokens && (/^    \}/ || ($0 ~ /^    "[0-9]+":[ \t]*\{/ && $0 ~ /\}[,]?[ \t]*$/)) {
+      if (ttype == "omarchy-tpm2" && tslot != "") {
+        owned[tslot] = 1
+      } else if (ttype == "systemd-tpm2" && is_pin && tslot != "") {
+        pin_tid[tslot] = tid
+      }
+      tid = ""; ttype = ""; is_pin = 0; tslot = ""; in_ks = 0
+    }
+    END {
+      for (slot in owned) {
+        if (slot in pin_tid) {
+          print pin_tid[slot]
+          exit 0
+        }
+      }
+      exit 1
+    }
   '
 }
 
@@ -97,11 +144,11 @@ run_tpm2_direct() {
   fi
 }
 
-# Run the cryptsetup open command via the systemd-tpm2 token using the
-# passphrase stored in $1, dropping --key-file=- (which bypasses PIN tokens).
+# Run the cryptsetup open command via the specific Omarchy systemd-tpm2 token ID
+# using the passphrase stored in $1, dropping --key-file=- (which bypasses PIN tokens).
 run_tpm2_attempt() {
-  local pwfile=$1 n injected=0 skip=0 arg
-  shift
+  local pwfile=$1 token_id=$2 n injected=0 skip=0 arg
+  shift 2
   n=$#
   while [ "$n" -gt 0 ]; do
     arg=$1
@@ -117,7 +164,7 @@ run_tpm2_attempt() {
       open | luksOpen)
         set -- "$@" "$arg"
         if [ "$injected" = 0 ]; then
-          set -- "$@" --token-only --token-type=systemd-tpm2
+          set -- "$@" --token-only --token-id="$token_id"
           injected=1
         fi
         continue
@@ -134,12 +181,19 @@ run_tpm2_attempt() {
 exec 3<&0
 (
   device=$(cryptsetup_device "$@" 2>/dev/null || true)
-  if [ -n "$device" ] && has_tpm2_pin_token "$device"; then
+  token_id=""
+  if [ -n "$device" ] && [ ! -e "$run/tpm2-tried" ]; then
+    token_id=$(omarchy_tpm2_pin_token_id "$device" 2>/dev/null || true)
+  fi
+  if [ -n "$token_id" ]; then
+    # Try TPM2 at most once per boot so repeated passphrase typos or a changed
+    # PCR never burn multiple TPM dictionary-attack lockout attempts.
+    : >"$run/tpm2-tried"
     pwfile="$run/pw.$$"
     trap 'rm -f "$pwfile"' EXIT
     ( umask 077; cat >"$pwfile" ) <&3
     exec 3<&-
-    if run_tpm2_attempt "$pwfile" "$@" >/dev/null 2>&1; then
+    if run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
       status=0
     else
       "$@" <"$pwfile"

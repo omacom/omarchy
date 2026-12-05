@@ -105,6 +105,14 @@ case "$action" in
   luksDump)
     if [[ ${1:-} == "--dump-json-metadata" ]]; then
       [[ ${TEST_LUKS_DUMP_FAIL:-0} == "1" ]] && exit 1
+      if [[ -n ${TEST_LUKS_DUMP_FAIL_AFTER:-} ]]; then
+        count_file="$LOG_DIR/luks-dump-count"
+        n=0
+        [[ -f $count_file ]] && n=$(<"$count_file")
+        n=$((n + 1))
+        echo "$n" >"$count_file"
+        (( n > TEST_LUKS_DUMP_FAIL_AFTER )) && exit 1
+      fi
       echo '{'
       echo '  "keyslots":{'
       first=1
@@ -258,6 +266,7 @@ if (( enroll )); then
       "tpm2-pin":true
     }
 EOF
+  echo "New TPM2 token enrolled as key slot $next."
   exit 0
 fi
 
@@ -452,8 +461,8 @@ fi
 (( $(wc -l <"$LOG_DIR/rebuild.log") == 2 )) || fail "--off rebuilds boot images"
 pass "--off verifies revocation, wipes only Omarchy's TPM2 slot, and rebuilds boot images"
 
-# 2e. sd-encrypt preserves existing global & UUID-scoped rd.luks.options; dual
-# cryptdevice + rd.luks.name with busybox encrypt HOOKS selects encrypt.
+# 2e. sd-encrypt preserves systemd rd.luks.options precedence (UUID > crypttab > global);
+# dual cryptdevice + rd.luks.name with busybox encrypt HOOKS selects encrypt.
 reset_fixture
 printf 'rd.luks.name=11111111-2222-3333-4444-555555555555=root rd.luks.options=discard,tries=3 root=/dev/mapper/root\n' >"$FAKE_ROOT/proc/cmdline"
 run_cmd >/dev/null
@@ -461,6 +470,13 @@ run_cmd --active || fail "sd-encrypt --active returns true after enroll"
 grep -qx 'set omarchy-security-tpm2 rd.luks.options=11111111-2222-3333-4444-555555555555=discard,tries=3,tpm2-device=auto' "$LOG_DIR/cmdline.log" ||
   fail "sd-encrypt preserves global rd.luks.options containing = alongside tpm2-device=auto" "$(<"$LOG_DIR/cmdline.log")"
 [[ ! -e $FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-security-tpm2.conf ]] || fail "sd-encrypt does not write encrypt drop-in"
+
+# UUID-scoped rd.luks.options overrides global rd.luks.options (does not union global discard).
+reset_fixture
+printf 'rd.luks.name=11111111-2222-3333-4444-555555555555=root rd.luks.options=discard rd.luks.options=11111111-2222-3333-4444-555555555555=tries=3 root=/dev/mapper/root\n' >"$FAKE_ROOT/proc/cmdline"
+run_cmd >/dev/null
+grep -qx 'set omarchy-security-tpm2 rd.luks.options=11111111-2222-3333-4444-555555555555=tries=3,tpm2-device=auto' "$LOG_DIR/cmdline.log" ||
+  fail "UUID-scoped rd.luks.options takes precedence over global rd.luks.options" "$(<"$LOG_DIR/cmdline.log")"
 # Simulated root snapshot rollback: state file rolled back to KEY_SLOT=1 while
 # the live LUKS2 header now holds Omarchy-owned slot 2 (marked with omarchy-tpm2)
 # plus unrelated non-PIN slot 5 and user-created PIN slot 6.
@@ -587,6 +603,46 @@ if TEST_REBUILD_FAIL=1 run_cmd >/dev/null 2>&1; then fail "returns error when bo
 [[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 && ! -e $LUKS_DIR/tokens/0 ]] ||
   fail "rebuild failure rolls back enrolled TPM2 slot"
 
+# Post-enrollment luksDump failure still rolls back the newly enrolled slot via
+# the slot ID printed by systemd-cryptenroll.
+reset_fixture
+if TEST_LUKS_DUMP_FAIL_AFTER=1 run_cmd >/dev/null 2>&1; then
+  fail "returns error when post-enrollment luksDump fails"
+fi
+[[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 && ! -e $LUKS_DIR/tokens/0 ]] ||
+  fail "post-enrollment luksDump failure rolls back newly enrolled slot"
+
+# Restored snapshot with stale STATE_SLOT pointing at an unmarked user TPM2 PIN
+# slot must NEVER wipe that user slot.
+reset_fixture
+printf 'user-reused-pin-slot\n' >"$LUKS_DIR/slots/1"
+cat >"$LUKS_DIR/tokens/0" <<'EOF'
+    "0":{
+      "type":"systemd-tpm2",
+      "keyslots":["1"],
+      "tpm2-pcrs":[7],
+      "tpm2-pin":true
+    }
+EOF
+cat >"$FAKE_ROOT/var/lib/omarchy/tpm2" <<'EOF'
+DEVICE_UUID=11111111-2222-3333-4444-555555555555
+KEY_SLOT=1
+PCRS=7
+INITRAMFS_HOOK=encrypt
+EOF
+run_cmd --disable >/dev/null
+[[ -f $LUKS_DIR/slots/1 && -f $LUKS_DIR/tokens/0 && ! -e $FAKE_ROOT/var/lib/omarchy/tpm2 ]] ||
+  fail "--disable never wipes an unmarked user TPM2 PIN slot on slot-number reuse"
+
+# Explicit --off without local state/drop-in still checks the live LUKS2 header
+# and revokes an Omarchy-owned slot left behind after a snapshot restore.
+reset_fixture
+run_cmd >/dev/null
+rm -f "$FAKE_ROOT/var/lib/omarchy/tpm2" "$FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-security-tpm2.conf"
+run_cmd --off >/dev/null
+[[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 ]] ||
+  fail "explicit --off revokes live Omarchy-marked slot even without state file or drop-in"
+
 reset_fixture
 run_cmd >/dev/null
 rm -f "$LUKS_DIR/slots/0"
@@ -616,23 +672,56 @@ chmod +x "$ans_tmp/answer"
 cat >"$ans_tmp/bin/cryptsetup" <<'STUB'
 #!/bin/bash
 if [[ $1 == "luksDump" && ${2:-} == "--dump-json-metadata" ]]; then
-  cat <<'DUMP'
+  if [[ ${TEST_UNMARKED_ONLY:-0} == "1" ]]; then
+    cat <<'DUMP'
 {
   "tokens":{
     "0":{
       "type":"systemd-tpm2",
-      "keyslots":["1"],
+      "keyslots":[
+        "6"
+      ],
       "tpm2-pcrs":[7],
       "tpm2-pin":true
     }
   }
 }
 DUMP
+  else
+    cat <<'DUMP'
+{
+  "tokens":{
+    "0":{
+      "type":"systemd-tpm2",
+      "keyslots":[
+        "6"
+      ],
+      "tpm2-pcrs":[7],
+      "tpm2-pin":true
+    },
+    "1":{
+      "type":"systemd-tpm2",
+      "keyslots":[
+        "1"
+      ],
+      "tpm2-pcrs":[7],
+      "tpm2-pin":true
+    },
+    "2":{
+      "type":"omarchy-tpm2",
+      "keyslots":[
+        "1"
+      ]
+    }
+  }
+}
+DUMP
+  fi
   exit 0
 fi
 pw=$(cat)
 echo "$*|$pw" >>"$ANS_LOG"
-if [[ " $* " == *" --token-type=systemd-tpm2 "* ]]; then
+if [[ " $* " == *" --token-id=1 "* ]]; then
   [[ ${TEST_TPM2_FAIL:-0} == "1" ]] && exit 1
   [[ $pw == "my-disk-passphrase" ]] && exit 0
   exit 1
@@ -642,7 +731,8 @@ exit 2
 STUB
 chmod +x "$ans_tmp/bin/cryptsetup"
 
-# 3a. TPM2 fast-path succeeds -> Keyslot 0 Argon2id is never called.
+# 3a. Mixed tokens (user PIN token 0 on slot 6, Omarchy PIN token 1 on slot 1):
+# TPM2 fast-path targets ONLY --token-id=1 and skips Keyslot 0 Argon2id.
 ANS_LOG="$ans_tmp/calls-fast.log"
 : >"$ANS_LOG"
 mkfifo -m 0600 "$ans_tmp/run/result"
@@ -653,10 +743,24 @@ printf 'my-disk-passphrase' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGI
 wait "$rpid"
 [[ $(<"$ans_tmp/res1") == ".1 0" ]] || fail "TPM2 fast-path reports success" "$(<"$ans_tmp/res1")"
 (( $(wc -l <"$ANS_LOG") == 1 )) || fail "TPM2 fast-path skips Argon2id fallback when TPM2 succeeds" "$(<"$ANS_LOG")"
-grep -q -- '--token-only --token-type=systemd-tpm2' "$ANS_LOG" || fail "fast-path passes --token-only --token-type=systemd-tpm2"
+grep -q -- '--token-only --token-id=1' "$ANS_LOG" || fail "fast-path targets Omarchy token ID 1 specifically" "$(<"$ANS_LOG")"
 [[ -z $(find "$ans_tmp/run" -name 'pw.*') ]] || fail "temporary passphrase file is removed"
 
-# 3b. TPM2 fails (e.g. PCR changed / drive moved) -> transparently retries same passphrase on Keyslot 0.
+# 3b. Unmarked user TPM2 PIN token alone skips TPM2 fast-path (goes straight to Keyslot 0).
+rm -f "$ans_tmp/run/tpm2-tried"
+ANS_LOG="$ans_tmp/calls-unmarked.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res-unmarked" ) &
+rpid=$!
+printf 'my-disk-passphrase' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" TEST_UNMARKED_ONLY=1 \
+  sh "$ans_tmp/answer" 3 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root
+wait "$rpid"
+[[ $(<"$ans_tmp/res-unmarked") == ".3 0" ]] || fail "unmarked token goes straight to Keyslot 0"
+(( $(wc -l <"$ANS_LOG") == 1 )) || fail "unmarked token makes only one Keyslot 0 attempt" "$(<"$ANS_LOG")"
+grep -q -- '--key-file=-' "$ANS_LOG" || fail "unmarked token invokes original --key-file=- command"
+
+# 3c. TPM2 fails (e.g. PCR changed / drive moved) -> transparently retries same passphrase on Keyslot 0.
+rm -f "$ans_tmp/run/tpm2-tried"
 ANS_LOG="$ans_tmp/calls-fallback.log"
 : >"$ANS_LOG"
 ( cat "$ans_tmp/run/result" >"$ans_tmp/res2" ) &
@@ -668,4 +772,17 @@ wait "$rpid"
 (( $(wc -l <"$ANS_LOG") == 2 )) || fail "fallback runs TPM2 then original Keyslot 0 command" "$(<"$ANS_LOG")"
 grep -q -- '--key-file=-' "$ANS_LOG" || fail "fallback invokes original --key-file=- command"
 [[ -z $(find "$ans_tmp/run" -name 'pw.*') ]] || fail "temporary passphrase file is removed after fallback"
-pass "boot splash answer uses TPM2 fast-path and transparently falls back to Keyslot 0 with the same passphrase"
+
+# 3d. A second attempt in the same boot skips TPM2 and goes straight to Keyslot 0
+# so repeated typos never burn multiple TPM dictionary-attack lockout counters.
+ANS_LOG="$ans_tmp/calls-second.log"
+: >"$ANS_LOG"
+( cat "$ans_tmp/run/result" >"$ans_tmp/res4" ) &
+rpid=$!
+printf 'my-disk-passphrase' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/plugin.so" ANS_LOG="$ANS_LOG" \
+  sh "$ans_tmp/answer" 4 cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root
+wait "$rpid"
+[[ $(<"$ans_tmp/res4") == ".4 0" ]] || fail "second attempt in same boot succeeds via Keyslot 0"
+(( $(wc -l <"$ANS_LOG") == 1 )) || fail "second attempt skips TPM2 after first try" "$(<"$ANS_LOG")"
+grep -q -- '--key-file=-' "$ANS_LOG" || fail "second attempt goes straight to Keyslot 0"
+pass "boot splash answer targets only Omarchy-owned TPM2 PIN token (once per boot) and falls back to Keyslot 0"
