@@ -3,12 +3,21 @@
 # omarchy:summary=Lock the computer and turn off the display
 # omarchy:group=system
 # omarchy:name=lock
-# omarchy:examples=omarchy system lock
+# omarchy:args=[--screensaver]
+# omarchy:examples=omarchy system lock | omarchy system lock --screensaver
 
 # Tiny has no lock screen (it's the shell's), so locking signs out: boot signs
 # in by itself only once, so the login screen then asks for the password.
 if [[ ${OMARCHY_TINY:-} == "1" ]]; then
   omarchy-system logout
+elif [[ $1 == "--screensaver" ]]; then
+  # Keep the displays on and show the screensaver behind the lock. Stop on a
+  # failed lock, so the caller never takes the screensaver for locked.
+  result=$(omarchy-shell lock screensaver)
+  if [[ $result != "ok" ]]; then
+    echo "Could not lock the session: ${result:-no shell}" >&2
+    exit 1
+  fi
 else
   omarchy-shell lock lock >/dev/null
 fi

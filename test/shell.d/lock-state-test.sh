@@ -307,4 +307,96 @@ lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
 
+
+// Screensaver mode: run its functions and the blank timer's handler from the
+// source against a stand-in for the rest of the service.
+const vm = require('vm')
+
+function block(from) {
+  const brace = serviceQml.indexOf('{', from)
+  let depth = 1, end = brace + 1
+  while (depth) {
+    if (serviceQml[end] === '{') depth++
+    if (serviceQml[end] === '}') depth--
+    end++
+  }
+  return serviceQml.slice(brace + 1, end - 1)
+}
+
+function session() {
+  const state = {
+    lockRequested: false, screensaverMode: false, showingScreensaver: false,
+    enteredPassword: '', failureMessage: '', authenticatingPassword: false,
+    passwordPamConfigured: true, blanked: false,
+    idleBlankTimer: { running: false, idleMs: 5000, stop() { this.running = false }, restart() { this.running = true } },
+    logEvent() {}, startFingerprint() {}, noteSleepRequested() {},
+  }
+  // The service calls these bare, so they name the state rather than `this`.
+  state.root = state
+  state.currentlyLocked = () => state.lockRequested
+  state.beginLock = () => { state.screensaverMode = false; state.showingScreensaver = false; state.lockRequested = true; return true }
+  state.runWake = () => { if (state.lockRequested) state.armBlankTimer() }
+  state.runBlank = () => { state.blanked = true }
+  const ctx = vm.createContext(state)
+  for (const [name, args] of [['requestScreensaver', ''], ['revealPassword', ''], ['leaveScreensaver', ''], ['armBlankTimer', 'delayMs'], ['lock', '']]) {
+    const at = serviceQml.search(new RegExp('function ' + name + '\\('))
+    state[name] = vm.runInContext('(function (' + args + ') {' + block(at) + '})', ctx)
+  }
+  const timeout = block(serviceQml.indexOf('onTriggered: {', serviceQml.indexOf('id: idleBlankTimer')))
+  state.blankTimeout = () => vm.runInContext('(function (armedAt, interval, resumeMs) {' + timeout + '})', ctx)(Date.now() - 5000, 5000, 15000)
+  return state
+}
+
+let s = session()
+assertEqual(s.requestScreensaver(), 'ok', 'the screensaver takes the session lock')
+assert(s.showingScreensaver && !s.idleBlankTimer.running, 'the screensaver shows behind the lock and never arms blanking')
+s.revealPassword()
+assert(s.lockRequested && s.idleBlankTimer.running, 'dismissing the screensaver keeps the lock and gives the prompt a deadline')
+s.enteredPassword = 'partial'
+s.blankTimeout()
+assert(!s.blanked && s.showingScreensaver && s.enteredPassword === '', 'an idle prompt returns to the screensaver, clearing the field, without blanking')
+assertEqual(s.lock(), 'ok', 'a lock request succeeds during the screensaver')
+assert(!s.screensaverMode && s.idleBlankTimer.running, 'a lock request switches to the normal lock')
+s.blankTimeout()
+assert(s.blanked, 'the normal lock then blanks the displays')
+
+s = session()
+s.lockRequested = true
+assertEqual(s.requestScreensaver(), 'already-locked', 'a screensaver request leaves an existing normal lock alone')
+s = session()
+s.beginLock = () => false
+assert(s.requestScreensaver() === 'failed' && !s.showingScreensaver, 'the screensaver never shows without the session lock')
+
+// The idle monitor blanks a lock whose input stays quiet with no countdown
+// running. Run its enabled binding and idle handler against the same session.
+const monitorAt = serviceQml.lastIndexOf('IdleMonitor {', serviceQml.indexOf('id: lockIdleMonitor'))
+const monitorEnabled = block(monitorAt).match(/^\s*enabled: (.*)$/m)[1]
+const monitorIdle = block(serviceQml.indexOf('onIsIdleChanged: {', monitorAt))
+function goIdle(state) {
+  const ctx = vm.createContext(state)
+  if (vm.runInContext('(' + monitorEnabled + ')', ctx)) vm.runInContext('(function (isIdle) {' + monitorIdle + '})', ctx)(true)
+}
+
+s = session()
+s.requestScreensaver()
+goIdle(s)
+assert(!s.blanked, 'quiet input never blanks the displays behind the screensaver')
+s.lock()
+s.idleBlankTimer.stop()
+goIdle(s)
+assert(s.blanked, 'quiet input still blanks a normal lock')
+
+// Opening the lid wakes the lock through its wake IPC, which runs the real
+// runWake. The screensaver lights up and still never arms the blank.
+s = session()
+s.requestScreensaver()
+Object.assign(s, {
+  wakeProcess: { running: false }, fingerprintPaused: false,
+  fingerprintResumeTimer: { running: false }, resumeFingerprint() {}, nudgeFingerprint() {},
+})
+const wakeCtx = vm.createContext(s)
+s.runWake = vm.runInContext('(function (delayMs) {' + block(serviceQml.search(/function runWake\(/)) + '})', wakeCtx)
+const lidWake = vm.runInContext('(function () {' + block(serviceQml.search(/function wake\(\)/)) + '})', wakeCtx)
+assertEqual(lidWake(), 'ok', 'the lock answers a lid-open wake during the screensaver')
+assert(s.wakeProcess.running && s.showingScreensaver && !s.idleBlankTimer.running, 'opening the lid lights the screensaver without arming the blank')
 JS

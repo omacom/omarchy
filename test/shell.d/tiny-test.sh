@@ -81,6 +81,9 @@ pass "omarchy.tiny at the boot menu makes one boot Tiny"
 : >"$log"
 LOG=$log OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-lock"
 grep -qx "omarchy-system logout" "$log" || fail "locking in Tiny signs out" "$(cat "$log")"
+: >"$log"
+LOG=$log OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-lock" --screensaver
+grep -qx "omarchy-system logout" "$log" || fail "a screensaver lock in Tiny signs out too" "$(cat "$log")"
 pass "locking in Tiny signs out to the login screen"
 
 # Tiny's Hyprland config disables animations, Xwayland, startup_hold_layer,
