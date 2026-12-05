@@ -137,10 +137,14 @@ class InputMethodTest(unittest.TestCase):
   def test_generated_stock_shortcuts_are_repaired(self):
     path = self.config / "fcitx5/config"
     setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Control+space\n1=Zenkaku_Hankaku\n2=Hangul\n\n[Hotkey/EnumerateGroupForwardKeys]\n0=Super+space\n")
+    quickphrase = self.config / "fcitx5/conf/quickphrase.conf"
+    setup.atomic_write(quickphrase, "[TriggerKey]\n0=Super+semicolon\n")
     setup.defaults(self.config, fresh=True)
     config = setup.sections(path.read_text())
     self.assertEqual(config["Hotkey/EnumerateGroupForwardKeys"], {})
     self.assertNotIn("Control+space", config["Hotkey/TriggerKeys"].values())
+    qp_config = setup.sections(quickphrase.read_text())
+    self.assertEqual(qp_config["TriggerKey"], {"0": "Super+period"})
 
   def test_inherited_hotkeys_keep_fcitx_defaults_except_the_ctrl_space_toggle(self):
     path = self.config / "fcitx5/config"
