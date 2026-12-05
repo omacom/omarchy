@@ -267,6 +267,7 @@ ShellRoot {
       required property var modelData
       screen: modelData
       shell: root
+      bootTouchKeyboard: true
     }
   }
 
