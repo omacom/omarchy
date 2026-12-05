@@ -17,29 +17,11 @@ import qs.Commons as Commons
 ShellRoot {
   id: root
 
-  // Where the boot splash's bar was as it was stopped (default/splash/stop), or
-  // "none" where it showed no bar, and then this shows none. Without either, as
-  // after the login screen, the bar starts empty, as the splash's does after
-  // Enter.
-  readonly property string splashBar: String(splashProgress.text() || "").trim()
-  readonly property bool barShown: !setupPicture && splashBar !== "none"
-
   // The first login after first-boot setup comes from setup's last frame, not
   // from the splash: the picture setup painted as it finished, which this shows
-  // in place of the logo and bar (omarchy-provision-owner, omarchy-launch-shell).
+  // in place of the logo (omarchy-provision-owner, omarchy-launch-shell).
   readonly property string setupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
-  readonly property real startProgress: Math.min(Math.max(Number(splashBar) || 0, 0), 0.95)
-  // Fake progress, as nothing reports how far startup has got: from rest at
-  // startProgress it picks up within half a second, then slows as it nears
-  // 95%, which only the reveal passes. The shell is often ready a second or
-  // so after this shows, by when the bar is near 90%.
-  readonly property real fakeProgress: {
-    const t = clock.elapsedTime / 0.5
-    return startProgress + (0.95 - startProgress) * (1 - (1 + t) * Math.exp(-t))
-  }
-  // How far the reveal has filled the rest of the bar.
-  property real finish: 0
-  readonly property real progress: fakeProgress + (1 - fakeProgress) * finish
+  property real logoOpacity: 1
   property real coverOpacity: 1
 
   // The mode and scale ("W H SCALE") the boot splash used while drawing on a
@@ -81,14 +63,6 @@ ShellRoot {
   }
 
   FileView {
-    id: splashProgress
-    path: "/run/omarchy-splash-progress"
-    blockLoading: true
-    watchChanges: false
-    printErrors: false
-  }
-
-  FileView {
     id: splashScaleFile
     path: "/run/omarchy-splash-scale"
     blockLoading: true
@@ -96,9 +70,16 @@ ShellRoot {
     printErrors: false
   }
 
-  FrameAnimation {
-    id: clock
-    running: !Style.reduceMotion
+  Socket {
+    id: oweIntroPlaySocket
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "") + "/owe/owed.sock"
+    onConnectedChanged: {
+      if (connected) {
+        write("{\"cmd\":\"intro-play\"}\n")
+        flush()
+        connected = false
+      }
+    }
   }
 
   SequentialAnimation {
@@ -106,17 +87,25 @@ ShellRoot {
 
     NumberAnimation {
       target: root
-      property: "finish"
-      to: 1
-      duration: root.barShown ? Style.duration(200) : 0
-      easing.type: Easing.OutQuad
+      property: "logoOpacity"
+      to: 0
+      duration: root.setupPicture ? 0 : Style.duration(160)
+      easing.type: Easing.OutCubic
+    }
+
+    PauseAnimation {
+      duration: root.setupPicture ? 0 : Style.duration(40)
+    }
+
+    ScriptAction {
+      script: oweIntroPlaySocket.connected = true
     }
 
     NumberAnimation {
       target: root
       property: "coverOpacity"
       to: 0
-      duration: Style.duration(420)
+      duration: Style.duration(280)
       easing.type: Easing.OutCubic
     }
 
@@ -170,7 +159,7 @@ ShellRoot {
 
       Rectangle {
         anchors.fill: parent
-        color: Commons.Color.splashBackground
+        color: "#000000"
         opacity: root.coverOpacity
 
         // The console's size, which is this monitor's mode wherever setup
@@ -188,24 +177,13 @@ ShellRoot {
           id: logo
           active: !root.setupPicture
           anchors.centerIn: parent
+          opacity: root.logoOpacity
+          layer.enabled: true
           width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
           height: width * 19 / 81
           source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
-          onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
-        }
-
-        Rectangle {
-          visible: root.barShown
-          width: 300 * cover.splashUnit
-          height: 10 * cover.splashUnit
-          x: (parent.width - width) / 2
-          y: logo.y + logo.height + (40 + (48 - 10) / 2) * cover.splashUnit
-          color: Qt.tint(Commons.Color.splashBackground, Qt.alpha(Commons.Color.splashForeground, 0.1))
-
-          Rectangle {
-            width: Math.max(1, Math.round(300 * root.progress)) * cover.splashUnit
-            height: parent.height
-            color: Commons.Color.splashForeground
+          onLoaded: {
+            item.color = Qt.binding(() => Commons.Color.splashAccent)
           }
         }
       }

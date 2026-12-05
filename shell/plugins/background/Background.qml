@@ -12,7 +12,11 @@ Item {
   id: root
 
   property var shell: null
-  property bool suspended: false
+  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  // Start suspended when a boot intro video is going to play on a fresh login
+  // so the shell never decodes/draws the still behind the intro or blocks owed.
+  // BackgroundIntro unsuspends this if the boot intro fails or is skipped.
+  property bool suspended: Quickshell.env("OMARCHY_STARTUP_HAS_INTRO") === "1"
   readonly property string home: Quickshell.env("HOME")
   readonly property string stateHome: home + "/.local/state"
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
@@ -55,6 +59,10 @@ Item {
     }
     return true
   }
+  // An unreadable wallpaper must not hold the boot cover after recovery fails.
+  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
+    && backgrounds.instances.length > 0
+    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -125,6 +133,7 @@ Item {
   // in turn once the running lookup is done.
   property string failedBackground: ""
   property int recoverVersion: -1
+  property int unreadableBackgroundVersion: -1
 
   function recoverBackground(failedPath) {
     if (!failedPath || failedPath !== displayedBackground) return
@@ -142,8 +151,11 @@ Item {
       recoverBackground(failedPath)
       return
     }
-    if (!path || path === failedPath) return
-    setBackground(path, true)
+    if (!path || path === failedPath) {
+      unreadableBackgroundVersion = recoverVersion
+    } else {
+      setBackground(path, true)
+    }
   }
 
   function setBackground(path, instant) {
@@ -284,11 +296,15 @@ Item {
   function probeNextSize() {
     if (sizeProbe.running || sizeQueue.length === 0) return
     sizeProbe.path = sizeQueue[0]
-    sizeProbe.command = [
-      "bash", "-c",
-      "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
-      "_", sizeProbe.path
-    ]
+    if (root.omarchyPath) {
+      sizeProbe.command = [root.omarchyPath + "/shell/services/image-meta", sizeProbe.path]
+    } else {
+      sizeProbe.command = [
+        "bash", "-c",
+        "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
+        "_", sizeProbe.path
+      ]
+    }
     sizeProbe.running = true
   }
 
@@ -451,7 +467,31 @@ Item {
     }
   }
 
-  Component.onCompleted: refreshBackground()
+  Component.onCompleted: {
+    var startupPath = (!root.shell || !("ownerPluginId" in root.shell))
+      ? String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND") || "").trim() : ""
+    if (startupPath) {
+      var rawMeta = String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND_META") || "").trim()
+      if (rawMeta && !isVideo(startupPath)) {
+        var tab = rawMeta.indexOf("\t")
+        if (tab >= 0) {
+          var dims = rawMeta.slice(0, tab).trim().split(/\s+/)
+          var sig = rawMeta.slice(tab + 1).trim()
+          var w = parseInt(dims[0], 10)
+          var h = parseInt(dims[1], 10)
+          if (sig && w > 0 && h > 0) {
+            var known = Object.assign({}, root.nativeSizes)
+            known[startupPath] = { width: w, height: h, signature: sig }
+            root.nativeSizes = known
+            root.seenPathSignatures[startupPath] = sig
+          }
+        }
+      }
+      setBackground(startupPath, false)
+    } else {
+      refreshBackground()
+    }
+  }
 
   Variants {
     id: backgrounds
@@ -496,9 +536,12 @@ Item {
       // the window's size and the wallpaper's native size so nothing is ever
       // decoded at native size first, and a wallpaper smaller than the screen
       // is decoded at its own size rather than scaled up to cover the screen.
-      readonly property bool sized: width > 0 && height > 0
-      readonly property int decodeWidth: sized ? Math.ceil(width * screen.devicePixelRatio) : 0
-      readonly property int decodeHeight: sized ? Math.ceil(height * screen.devicePixelRatio) : 0
+      readonly property real effectiveWidth: width > 0 ? width : (modelData && modelData.width > 0 ? modelData.width : 0)
+      readonly property real effectiveHeight: height > 0 ? height : (modelData && modelData.height > 0 ? modelData.height : 0)
+      readonly property real effectiveDpr: (screen && screen.devicePixelRatio > 0) ? screen.devicePixelRatio : (modelData && modelData.devicePixelRatio > 0 ? modelData.devicePixelRatio : 1)
+      readonly property bool sized: effectiveWidth > 0 && effectiveHeight > 0
+      readonly property int decodeWidth: sized ? Math.ceil(effectiveWidth * effectiveDpr) : 0
+      readonly property int decodeHeight: sized ? Math.ceil(effectiveHeight * effectiveDpr) : 0
 
       function decodeSize(path) {
         if (!sized || !path) return Qt.size(0, 0)
