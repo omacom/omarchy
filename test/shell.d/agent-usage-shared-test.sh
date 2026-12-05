@@ -764,6 +764,70 @@ if os.geteuid() != 0:
     json.dumps([row._asdict() for row in rows]),
   )
 
+# ---------------------------------------------------------- dsh sessions
+
+# A log of N frames must decode in time linear in N: the old loop copied the
+# whole remaining log once per frame. Sixteen times the frames take about 16
+# times the CPU time when that holds and about 250 times when it doesn't, so
+# the check compares the two in one run, on any machine. CPU time leaves out
+# waits for a busy processor, and the fastest of five runs most other noise.
+def dsh_fastest_cpu_time(log, expected):
+  fastest = None
+  for _ in range(5):
+    started = time.process_time()
+    inflated = collectors.dsh_decompress(log)
+    took = time.process_time() - started
+    if inflated != expected:
+      return None
+    fastest = took if fastest is None else min(fastest, took)
+  return fastest
+
+
+if collectors.zstd is not None:
+  zstd = collectors.zstd
+  dsh_records = [b'{"type":"assistant/message","i":%d,"text":"%s"}\n' % (i, b"x" * 60) for i in range(40_000)]
+  dsh_frames = [zstd.compress(record) for record in dsh_records]
+
+  # The byte count catches redundant decoder input even below the timing limit.
+  fed = []
+
+  class CountingDecompressor:
+    def __init__(self):
+      self.real = zstd.ZstdDecompressor()
+
+    def decompress(self, data, max_length=-1):
+      fed.append(len(data))
+      return self.real.decompress(data, max_length=max_length)
+
+    def __getattr__(self, name):
+      return getattr(self.real, name)
+
+  class CountingZstd:
+    ZstdError = zstd.ZstdError
+    ZstdDecompressor = CountingDecompressor
+    get_frame_size = staticmethod(zstd.get_frame_size)
+
+  dsh_log = b"".join(dsh_frames[:200])
+  collectors.zstd = CountingZstd
+  try:
+    inflated = collectors.dsh_decompress(dsh_log)
+  finally:
+    collectors.zstd = zstd
+  check(
+    "dsh_decompress feeds each compressed byte to the decoder once",
+    inflated == b"".join(dsh_records[:200]) and sum(fed) == len(dsh_log),
+    f"fed {sum(fed)} bytes for a {len(dsh_log)}-byte log",
+  )
+
+  dsh_small = dsh_fastest_cpu_time(b"".join(dsh_frames[:2_500]), b"".join(dsh_records[:2_500]))
+  dsh_large = dsh_fastest_cpu_time(b"".join(dsh_frames), b"".join(dsh_records))
+  check(
+    "dsh_decompress takes time linear in the number of frames in a log",
+    bool(dsh_small) and dsh_large is not None and dsh_large < 48 * dsh_small,
+    f"16x the frames took {dsh_large / dsh_small:.1f}x the CPU time" if dsh_small and dsh_large is not None else "wrong output",
+  )
+  del dsh_records, dsh_frames
+
 # --------------------------------------------------------------- opencode
 
 db = home / ".local" / "share" / "opencode" / "opencode.db"
