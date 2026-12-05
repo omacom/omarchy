@@ -64,7 +64,10 @@ SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/systemd-bo
 SECURE_BOOT_SWITCHES="lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
 # The boot splash's colors, on $BOOT, as an initrd for Type 1 entries: no
 # systemd-stub hands them the credential beside it (omarchy-boot-splash-initrd).
-SPLASH_INITRD=loader/credentials/omarchy-splash.cpio
+# Not named after the splash: systemd-boot heads the kernel command line with
+# each initrd's path, and Plymouth takes the first "splash" it finds there for
+# the switch, so that word in a path turns the shutdown splash into text.
+SPLASH_INITRD=loader/credentials/omarchy-colors.cpio
 MODE_OVERRIDE=""
 
 BUILD_WORK=""

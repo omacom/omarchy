@@ -25,7 +25,9 @@ if (( $# != 1 )) || [[ ! -d $1 ]]; then
 fi
 
 CREDENTIAL=omarchy-splash.cred
-INITRD=omarchy-splash.cpio
+# Without "splash" in its name, which Plymouth would take for the switch
+# (SPLASH_INITRD in omarchy-boot-sync).
+INITRD=omarchy-colors.cpio
 
 mkdir -p "$1/loader/credentials"
 cd "$1/loader/credentials"

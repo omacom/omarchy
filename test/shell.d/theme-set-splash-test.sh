@@ -421,7 +421,7 @@ run_writer() {
   bash -c '
     set -euo pipefail
     source "$1"
-    SYSTEM_DIR=$2/system CREDENTIAL=loader/credentials/omarchy-splash.cred INITRD=loader/credentials/omarchy-splash.cpio
+    SYSTEM_DIR=$2/system CREDENTIAL=loader/credentials/omarchy-splash.cred INITRD=loader/credentials/omarchy-colors.cpio
     colors=$(printf "background=#112233\nforeground=#aabbcc\naccent=#445566\nerror=#ff0011")
     staged=""
     eval "$3"
@@ -443,7 +443,7 @@ grep -qx 'background=#112233' "$test_tmp/esp-sboot/loader/credentials/omarchy-sp
 
 # Type 1 entries load the credential from an initrd beside it, which is packed
 # again where omarchy-boot-sync keeps one, and nowhere else.
-sboot_initrd=$test_tmp/esp-sboot/loader/credentials/omarchy-splash.cpio
+sboot_initrd=$test_tmp/esp-sboot/loader/credentials/omarchy-colors.cpio
 [[ ! -e $sboot_initrd ]] || fail "an ESP whose entries name no splash initrd gets none"
 : >"$sboot_initrd"
 run_writer '
@@ -459,7 +459,7 @@ run_writer '
 # its writer finds none to pack again: the run that was packing picks it up.
 rm "$sboot_initrd"
 mkdir "$test_tmp/theme-change"
-printf '#!/bin/bash\n[[ $1 != .omarchy-splash.cpio.* ]] || echo "accent=#778899" >omarchy-splash.cred\n' >"$test_tmp/theme-change/sync"
+printf '#!/bin/bash\n[[ $1 != .omarchy-colors.cpio.* ]] || echo "accent=#778899" >omarchy-splash.cred\n' >"$test_tmp/theme-change/sync"
 chmod +x "$test_tmp/theme-change/sync"
 PATH="$test_tmp/theme-change:$PATH" "$ROOT/bin/omarchy-boot-splash-initrd" "$test_tmp/esp-sboot" ||
   fail "the splash initrd is packed while the theme changes"

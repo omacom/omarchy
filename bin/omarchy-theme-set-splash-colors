@@ -24,7 +24,7 @@ PACKAGED_PATH=/usr/bin/omarchy-theme-set-splash-colors
 # these paths are fixed here: the caller chooses colors, never a path.
 SYSTEM_DIR=/var/lib/omarchy/login
 CREDENTIAL=loader/credentials/omarchy-splash.cred
-INITRD=loader/credentials/omarchy-splash.cpio
+INITRD=loader/credentials/omarchy-colors.cpio
 
 usage() {
   echo "Usage: omarchy-theme-set-splash-colors <background> <foreground> <accent> <error>" >&2
