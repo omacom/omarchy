@@ -358,8 +358,9 @@ grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" |
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "signed fallback loader updated"
 pass "opt-in omarchy-boot-sync publishes Type 1 signed kernel, hardening switches, and signed loader"
 
-# A Type 1 entry starts the kernel without systemd-stub, so the boot splash's
-# colors reach the initramfs as a second initrd, laid out as the stub would.
+# On x86 a Type 1 entry starts the kernel without systemd-stub, so the boot
+# splash's colors reach the initramfs as a second initrd, laid out as the stub
+# would.
 splash_initrd=$test_tmp/esp/loader/credentials/omarchy-colors.cpio
 mkdir -p "$test_tmp/esp/loader/credentials"
 printf 'accent=#445566\n' >"$test_tmp/esp/loader/credentials/omarchy-splash.cred"

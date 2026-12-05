@@ -8,9 +8,9 @@
 # The boot splash reads its colors from
 # /.extra/global_credentials/omarchy-splash.cred, where systemd-stub puts
 # $BOOT/loader/credentials/omarchy-splash.cred for a UKI's initramfs. Under
-# Secure Boot the kernel starts from a Type 1 entry, without the stub, so
-# omarchy-boot-sync names this archive in every entry as a second initrd: the
-# same file at the same path, with the modes the stub gives it.
+# Secure Boot the kernel starts from a Type 1 entry, on x86 without the stub,
+# so omarchy-boot-sync names this archive in every entry as a second initrd:
+# the same file at the same path, with the modes the stub gives it.
 #
 # Without a credential the archive holds the directory alone. An entry then
 # still names a file that is there (systemd-boot refuses one whose initrd is

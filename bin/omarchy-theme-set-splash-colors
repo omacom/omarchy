@@ -19,9 +19,10 @@ PACKAGED_PATH=/usr/bin/omarchy-theme-set-splash-colors
 
 # The login screen's copy, which the greeter user reads, and the boot splash's
 # on the ESP, which systemd-stub hands the initramfs as a credential. Type 1
-# entries boot without the stub and load the credential from an initrd beside
-# it, there for as long as omarchy-boot-sync has an entry naming it. All of
-# these paths are fixed here: the caller chooses colors, never a path.
+# entries, which on x86 boot without the stub, load the credential from an
+# initrd beside it, there for as long as omarchy-boot-sync has an entry naming
+# it. All of these paths are fixed here: the caller chooses colors, never a
+# path.
 SYSTEM_DIR=/var/lib/omarchy/login
 CREDENTIAL=loader/credentials/omarchy-splash.cred
 INITRD=loader/credentials/omarchy-colors.cpio

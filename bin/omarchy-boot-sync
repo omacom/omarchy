@@ -69,8 +69,9 @@ fi
 LOADER_NAME=systemd-boot$EFI_ARCH.efi
 FALLBACK_NAME=BOOT${EFI_ARCH^^}.EFI
 SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/$LOADER_NAME.signed}
-# The boot splash's colors, on $BOOT, as an initrd for Type 1 entries: no
-# systemd-stub hands them the credential beside it (omarchy-boot-splash-initrd).
+# The boot splash's colors, on $BOOT, as an initrd for Type 1 entries: on x86
+# no systemd-stub hands them the credential beside it
+# (omarchy-boot-splash-initrd).
 # Not named after the splash: systemd-boot heads the kernel command line with
 # each initrd's path, and Plymouth takes the first "splash" it finds there for
 # the switch, so that word in a path turns the shutdown splash into text.
