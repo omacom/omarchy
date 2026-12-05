@@ -57,6 +57,7 @@ MIC_PREAMP_GAIN = 4.0
 POST_SPEECH_GUARD_SECS = 0.60
 SELF_ECHO_WINDOW_SECS = 3.5
 ACK_LOOP_WINDOW_SECS = 15.0
+STITCH_WINDOW_SECS = 4.5
 SMART_TURN_THRESHOLD = 0.72
 VOICE_PRESETS = ("woman", "man")
 VOICE_ALIASES = {
@@ -155,6 +156,52 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool
   if u_words and (len(u_words & a_words) / len(u_words)) >= 0.65:
     return True
   return False
+
+
+_DANGLING_END_WORDS = frozenset({
+  "um", "uh", "er", "and", "or", "but", "that", "which", "who", "whose",
+  "where", "when", "with", "about", "of", "to", "for", "from", "in", "on",
+  "at", "by", "as", "the", "a", "an", "my", "your", "his", "her", "their",
+  "is", "are", "was", "were", "has", "have", "had", "does", "did", "will",
+  "would", "could", "should", "can",
+})
+
+_NON_CONTINUATION_STARTERS = frozenset({
+  "open", "close", "go", "switch", "move", "set", "turn", "mute", "unmute",
+  "pause", "resume", "play", "next", "previous", "stop", "cancel", "lock",
+  "take", "dictate", "type", "what", "who", "where", "when", "why", "how",
+  "can", "could", "please", "hey", "hi", "hello", "thanks", "thank", "yes",
+  "no", "ok", "okay", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+})
+
+_CLAUSE_STARTERS = frozenset({"that", "which", "who", "what", "how", "why", "where", "when"})
+
+
+def _looks_like_incomplete_clause(text: str) -> bool:
+  """Detect when end-of-turn fired during a mid-sentence thinking pause."""
+  raw = (text or "").strip()
+  if not raw or raw.endswith(("?", "!")):
+    return False
+  words = _NORM_WORDS_RE.findall(raw.lower())
+  if not words:
+    return False
+  if words[-1] in _DANGLING_END_WORDS:
+    return True
+  # STT omits terminal punctuation when prosody cuts off mid-clause (e.g. "...companies that Elon Musk").
+  if not raw.endswith(".") and len(words) >= 5 and any(w in _CLAUSE_STARTERS for w in words):
+    return True
+  return False
+
+
+def _is_stitchable_continuation(text: str) -> bool:
+  """Return True if a short follow-up looks like the tail half of an interrupted sentence."""
+  words = _NORM_WORDS_RE.findall((text or "").lower())
+  if not (1 <= len(words) <= 8):
+    return False
+  if words[0] in _NON_CONTINUATION_STARTERS:
+    return False
+  return True
 
 
 def _is_ack_loop(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
@@ -396,6 +443,7 @@ class VoiceEngine:
     self._bg_seq = 0
     self._bg_cancels: dict[int, threading.Event] = {}
     self._bg_completed: queue.Queue[tuple[str, str]] = queue.Queue()
+    self._last_bg_pending: tuple[int, float, str, threading.Event] | None = None
 
   def stop(self) -> None:
     self._stop_event.set()
@@ -410,6 +458,7 @@ class VoiceEngine:
     with self._bg_lock:
       cancels = list(self._bg_cancels.values())
       self._bg_cancels.clear()
+      self._last_bg_pending = None
     for ev in cancels:
       ev.set()
     drained = 0
@@ -424,12 +473,37 @@ class VoiceEngine:
       self.overlay.update(bg_tasks=0)
     return total
 
+  def _maybe_stitch_with_pending_bg(self, user_text: str) -> str | None:
+    if not _is_stitchable_continuation(user_text):
+      return None
+    cancel_ev: threading.Event | None = None
+    prev_text = ""
+    with self._bg_lock:
+      pending = self._last_bg_pending
+      if pending is None:
+        return None
+      tid, started_at, prev_text, ev = pending
+      if tid not in self._bg_cancels or ev.is_set() or (time.monotonic() - started_at) > STITCH_WINDOW_SECS:
+        return None
+      if not _looks_like_incomplete_clause(prev_text):
+        return None
+      self._bg_cancels.pop(tid, None)
+      self._last_bg_pending = None
+      cancel_ev = ev
+      rem = len(self._bg_cancels)
+    if cancel_ev is not None:
+      cancel_ev.set()
+      self.overlay.update(bg_tasks=rem)
+      return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
+    return None
+
   def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str]]) -> None:
     task_cancel = threading.Event()
     with self._bg_lock:
       self._bg_seq += 1
       tid = self._bg_seq
       self._bg_cancels[tid] = task_cancel
+      self._last_bg_pending = (tid, time.monotonic(), user_text, task_cancel)
       count = len(self._bg_cancels)
     self.overlay.update(bg_tasks=count)
 
@@ -584,6 +658,12 @@ class VoiceEngine:
         if _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
           _vlog("dropped", reason="ack_loop", since_s=round(since_spoken, 2), text=user_text)
           return
+        # If the user paused mid-sentence and just finished the clause while a half-sentence
+        # background task is still running, cancel the stale fragment and stitch them together.
+        stitched = self._maybe_stitch_with_pending_bg(user_text)
+        if stitched is not None:
+          _vlog("stitched", part=user_text, combined=stitched)
+          user_text = stitched
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 

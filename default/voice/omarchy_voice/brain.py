@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -15,15 +16,17 @@ from typing import Callable, Iterator
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 
 from .client import local_ai_config_dir, local_ai_state_dir
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
-  "Use local desktop tools for immediate OS/app/panel/media/window/workspace/theme/search/timer controls, "
-  "see_screen for visual screen inspection, quick_reply only for trivial greetings/thanks/checks/tiny math, "
-  "escalate(target='local') for explanations/summaries/writing/general knowledge, "
-  "and escalate(target='agent') for coding/repo-search/git/PRs/CI/deployments/files/emails/todos/debugging."
+  "Use local desktop tools ONLY for explicit OS/app/panel/media/window/workspace/theme/search/timer commands, "
+  "dictate_text ONLY when explicitly asked to dictate or type literal text into the focused window, "
+  "see_screen for visual screen inspection, quick_reply ONLY for trivial greetings/thanks/checks/tiny math, "
+  "escalate(target='local') for all questions/explanations/writing/opinions/conversational statements/follow-ups, "
+  "and escalate(target='agent') for coding/repo-search/git/PRs/CI/deployments/files/browser-login/emails/todos/debugging."
 )
 
 ROUTER_TOOLS = [
@@ -38,15 +41,17 @@ ROUTER_TOOLS = [
   {"type": "function", "function": {"name": "window_action", "description": "Active window close/fullscreen/float/toggle_split/center/focus/swap/move_workspace", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["close", "fullscreen", "float", "toggle_split", "center", "focus_left", "focus_right", "focus_up", "focus_down", "swap_left", "swap_right", "move_workspace"]}, "workspace": {"type": "integer"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "switch_workspace", "description": "Switch workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
   {"type": "function", "function": {"name": "desktop_action", "description": "OS capture/toggle/status/timer/cancel_tasks", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "screenrecord", "color_picker", "lock", "screensaver", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd", "toggle_bar", "toggle_animations", "clear_notifications", "set_timer", "cancel_tasks"]}, "minutes": {"type": "integer"}, "label": {"type": "string"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "dictate_text", "description": "Type or dictate spoken text directly into the currently focused app", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
   {"type": "function", "function": {"name": "see_screen", "description": "Inspect screen via silent screenshot", "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}},
   {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial greetings/thanks/checks/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
   {"type": "function", "function": {"name": "escalate", "description": "Run heavy task in background via local LLM or coding agent with spoken filler", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}, "filler": {"type": "string"}}, "required": ["target", "filler"]}}},
 ]
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, see_screen, run_shell. "
+  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, see_screen, web_lookup, run_shell. "
   "You CANNOT open apps, see the screen, or change settings by text alone — you MUST emit a tool call first. "
   "Always use open_app for programs (never guess binaries in run_shell), and if it returns not_installed say so briefly. "
+  "Use web_lookup only when the user asks for current events, recent news, or factual details you are unsure about; answer general knowledge directly without tools. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 
@@ -79,6 +84,24 @@ DESKTOP_TOOLS = [
       "parameters": {
         "type": "object",
         "properties": {},
+      },
+    },
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "web_lookup",
+      "description": (
+        "Fetch concise encyclopedic summaries (Wikipedia) or fresh news headlines for current events, "
+        "recent releases, people, or facts you are uncertain about. Do not call for everyday general knowledge."
+      ),
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {"type": "string", "description": "Concise search query"},
+          "kind": {"type": "string", "enum": ["general", "news"], "description": "'general' for encyclopedia/facts, 'news' for recent headlines"},
+        },
+        "required": ["query"],
       },
     },
   },
@@ -310,6 +333,7 @@ def _phonetic_key(text: str) -> str:
   k = k.replace("tch", "k").replace("ch", "k").replace("ck", "k").replace("cc", "k")
   k = k.replace("c", "k").replace("q", "k")
   k = k.replace("th", "t").replace("gh", "")
+  k = re.sub(r"([aeiou])h(?![aeiou])", r"\1", k)
   k = k.replace("ae", "e").replace("oe", "e")
   k = k.replace("ee", "i").replace("ea", "i").replace("ie", "i").replace("ei", "i").replace("y", "i")
   k = k.replace("oo", "u").replace("ou", "u")
@@ -593,12 +617,36 @@ def try_local_reflex(
     _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
     return "Previous workspace."
 
-  m = re.fullmatch(r"(?:go to |switch to |open |move to |jump to |go back to |back to )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower)
+  m = re.fullmatch(r"(?:go to |switch to |open |move to |jump to |go back to |back to )?(?:the )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower)
   if m:
     ws = _parse_workspace_num(m.group(1))
     if ws is not None:
       _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
       return f"Switched to workspace {ws}."
+
+  if lower in ("pause music", "pause playback", "resume music", "start playing", "play music"):
+    run(["playerctl", "play-pause"])
+    return "Toggled playback."
+  if lower in ("next track", "next song", "skip track", "skip song"):
+    run(["playerctl", "next"])
+    return "Skipped to the next track."
+  if lower in ("previous track", "previous song", "prev track", "last song"):
+    run(["playerctl", "previous"])
+    return "Back to the previous track."
+  if lower in ("take a screenshot", "screenshot"):
+    launch(["omarchy-capture-screenshot"])
+    return "Taking a screenshot."
+  if lower in ("lock screen", "lock the screen", "lock my screen"):
+    launch(["omarchy-system-lock"])
+    return "Locking the screen."
+
+  # Direct explicit dictation fast-path ("Dictate, hello, how's it going?") preserves exact punctuation.
+  dm_dictate = re.match(r"^(?:(?:please|can you|could you)\s+)?dictate[\s,:-]+(.+)$", user_text.strip(), re.IGNORECASE)
+  if dm_dictate:
+    literal = dm_dictate.group(1).strip()
+    if literal:
+      _type_dictated_text(literal, run)
+      return "Typed."
 
   # Conversational workspace follow-up: e.g. user said "Go to workspace 2", then just says "Three."
   if history:
@@ -899,6 +947,89 @@ def _check_missing_launcher_target(command: str, app_dirs: list[Path] | None = N
   return None
 
 
+def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.5) -> str:
+  """Zero-key public web lookup via Wikipedia API (general) and Google News RSS (news)."""
+  q = (query or "").strip()
+  if not q:
+    return "error: empty query"
+  headers = {"User-Agent": "OmarchyVoice/1.0 (+https://omarchy.org)"}
+  parts: list[str] = []
+
+  def _fetch_news() -> None:
+    url = (
+      "https://news.google.com/rss/search?q="
+      + urllib.parse.quote_plus(q)
+      + "&hl=en-US&gl=US&ceid=US:en"
+    )
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+      root = ET.fromstring(resp.read())
+    headlines: list[str] = []
+    for item in root.findall(".//item")[:5]:
+      title = (item.findtext("title") or "").strip()
+      pub = (item.findtext("pubDate") or "").strip()
+      if title:
+        headlines.append(f"- {title}" + (f" ({pub[:16]})" if pub else ""))
+    if headlines:
+      parts.append("Recent headlines:\n" + "\n".join(headlines))
+
+  def _fetch_wiki() -> None:
+    s_url = (
+      "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch="
+      + urllib.parse.quote_plus(q)
+      + "&utf8=&format=json&srlimit=3"
+    )
+    req = urllib.request.Request(s_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+      data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    hits = ((data.get("query") or {}).get("search") or [])
+    if not hits:
+      return
+    top_title = str(hits[0].get("title") or "").strip()
+    if top_title:
+      sum_url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(top_title.replace(" ", "_"))
+      try:
+        with urllib.request.urlopen(urllib.request.Request(sum_url, headers=headers), timeout=timeout) as resp:
+          sdata = json.loads(resp.read().decode("utf-8", errors="replace"))
+        extract = str(sdata.get("extract") or "").strip()
+        if extract:
+          parts.append(f"Wikipedia ({top_title}): {extract[:900]}")
+          return
+      except Exception:
+        pass
+    snips = []
+    for h in hits[:3]:
+      title = str(h.get("title") or "").strip()
+      snip = re.sub(r"<[^>]+>", "", str(h.get("snippet") or "")).strip()
+      if title and snip:
+        snips.append(f"{title}: {snip}")
+    if snips:
+      parts.append("Wikipedia search:\n" + "\n".join(snips))
+
+  if kind == "news":
+    try:
+      _fetch_news()
+    except Exception:
+      pass
+    if not parts:
+      try:
+        _fetch_wiki()
+      except Exception:
+        pass
+  else:
+    try:
+      _fetch_wiki()
+    except Exception:
+      pass
+    if not parts:
+      try:
+        _fetch_news()
+      except Exception:
+        pass
+
+  return "\n\n".join(parts)[:1800] if parts else "No web results found."
+
+
 def _run_shell_tool(command: str, timeout: float = 15.0, app_dirs: list[Path] | None = None) -> str:
   """Execute a desktop shell command for LocalModelBrain's run_shell tool."""
   if not command.strip():
@@ -968,6 +1099,7 @@ class LocalModelBrain:
     tool_runner: Callable[[str], str] | None = None,
     app_opener: Callable[[str], str] | None = None,
     screen_capturer: Callable[[], bytes | None] | None = None,
+    web_lookup: Callable[[str, str], str] | None = None,
   ) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
@@ -975,10 +1107,17 @@ class LocalModelBrain:
     self.tool_runner = tool_runner or _run_shell_tool
     self.app_opener = app_opener or _open_app_tool
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
+    self.web_lookup = web_lookup or _web_lookup_tool
     self.name = f"local:{model}"
 
   def _open_stream(self, url: str, messages: list[dict], use_tools: bool):
-    payload: dict = {"model": self.model, "messages": messages, "stream": True, "temperature": 0.4}
+    payload: dict = {
+      "model": self.model,
+      "messages": messages,
+      "stream": True,
+      "temperature": 0.4,
+      "cache_prompt": True,
+    }
     if use_tools:
       payload["tools"] = DESKTOP_TOOLS
       payload["chat_template_kwargs"] = {"enable_thinking": False}
@@ -1010,8 +1149,9 @@ class LocalModelBrain:
       }
     else:
       user_msg = {"role": "user", "content": user_text}
+    today = datetime.now().strftime("%A, %B %-d, %Y")
     messages: list[dict] = [
-      {"role": "system", "content": VOICE_SYSTEM_PROMPT},
+      {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT} Today is {today}."},
       *history,
       user_msg,
     ]
@@ -1098,6 +1238,11 @@ class LocalModelBrain:
             result = "Screenshot captured silently and attached in the next user message."
           else:
             result = "error: could not capture screen screenshot"
+          all_silent_ok = False
+        elif fn_name == "web_lookup" and isinstance(parsed_args, dict):
+          q = str(parsed_args.get("query") or "")
+          k = str(parsed_args.get("kind") or "general").lower()
+          result = self.web_lookup(q, k)
           all_silent_ok = False
         elif fn_name == "run_shell" and isinstance(parsed_args, dict):
           result = self.tool_runner(str(parsed_args.get("command") or ""))
@@ -1218,6 +1363,104 @@ _TRIVIAL_QUICK_REPLY_RE = re.compile(
 
 _OPEN_APP_INTENT_RE = re.compile(r"\b(?:open|launch|start|run|pull up|fire up|bring up|pop open)\b", re.IGNORECASE)
 _TIMER_INTENT_RE = re.compile(r"\b(?:timer|alarm|remind(?:er)?|countdown|minutes?|mins?|seconds?|secs?|hours?|hrs?)\b", re.IGNORECASE)
+_DICTATE_INTENT_RE = re.compile(
+  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+  r"(?:dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)\b",
+  re.IGNORECASE,
+)
+
+_SIDE_EFFECT_TOOLS = frozenset({
+  "open_app",
+  "open_panel",
+  "open_url",
+  "web_search",
+  "set_theme",
+  "adjust_audio",
+  "adjust_display",
+  "media_control",
+  "window_action",
+  "switch_workspace",
+  "desktop_action",
+  "dictate_text",
+})
+
+
+def _type_dictated_text(
+  text: str,
+  runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
+) -> bool:
+  """Type literal dictated text into the focused Wayland window without clobbering the clipboard."""
+  cleaned = (text or "").strip()
+  if not cleaned:
+    return False
+  proc = runner(["wtype", "--", cleaned])
+  if proc.returncode == 0:
+    return True
+  fallback = runner(["omarchy-clipboard-paste-text", "--universal", cleaned])
+  return fallback.returncode == 0
+
+
+def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
+  """Return (tool_name_probability, escalate_alt_probability) from llama-server logprobs."""
+  lp_obj = choice.get("logprobs")
+  if not isinstance(lp_obj, dict):
+    return None, 0.0
+  content = lp_obj.get("content")
+  if not isinstance(content, list) or not content:
+    return None, 0.0
+
+  # Find the value tokens right after `"name": "` in Qwen's `<tool_call>\n{"name": "<tool>"...}`
+  saw_name_key = False
+  saw_colon = False
+  in_tool_name = False
+  logp_sum = 0.0
+  token_count = 0
+  escalate_alt = 0.0
+
+  for item in content[:20]:
+    if not isinstance(item, dict):
+      continue
+    tok = str(item.get("token") or "")
+    lp = item.get("logprob")
+    if not saw_name_key:
+      if "name" in tok:
+        saw_name_key = True
+        rest = tok.split("name", 1)[1]
+        if ":" in rest:
+          saw_colon = True
+          after_colon = rest.split(":", 1)[1]
+          if '"' in after_colon:
+            in_tool_name = True
+      continue
+    if not saw_colon:
+      if ":" in tok:
+        saw_colon = True
+        after_colon = tok.split(":", 1)[1]
+        if '"' in after_colon:
+          in_tool_name = True
+      continue
+    if not in_tool_name:
+      if '"' in tok:
+        in_tool_name = True
+      continue
+    # Inside tool name tokens until closing quote/comma/brace
+    if '"' in tok or "," in tok or "}" in tok:
+      break
+    if isinstance(lp, (int, float)):
+      logp_sum += float(lp)
+      token_count += 1
+      if token_count == 1:
+        for alt in item.get("top_logprobs") or []:
+          if not isinstance(alt, dict):
+            continue
+          alt_tok = str(alt.get("token") or "").strip().lower()
+          alt_lp = alt.get("logprob")
+          if alt_tok.startswith("esc") and isinstance(alt_lp, (int, float)):
+            escalate_alt = max(escalate_alt, math.exp(float(alt_lp)))
+
+  if token_count == 0:
+    return None, 0.0
+  return min(1.0, math.exp(logp_sum)), escalate_alt
 
 _MULTI_CLOSE_COUNTS = {"two": 2, "both": 2, "2": 2, "three": 3, "3": 3, "four": 4, "4": 4, "all": 99}
 _TERMINAL_CLASS_HINTS = ("alacritty", "foot", "ghostty", "kitty", "wezterm", "terminal")
@@ -1302,21 +1545,30 @@ class RoutedVoiceBrain:
     self.spawn = spawn or _launch_detached
     self.app_opener = app_opener or (lambda name: _open_app_tool(name, spawn=self.spawn))
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
+    self.min_tool_confidence = 0.85
+    self._last_route_confidence: tuple[float | None, float] = (None, 0.0)
     tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
     self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
 
-  def _route(self, user_text: str) -> tuple[str, dict] | None:
+  def _route(self, user_text: str, history: list[dict[str, str]] | None = None) -> tuple[str, dict] | None:
     url = self.router_url if self.router_url.endswith("/chat/completions") else f"{self.router_url}/chat/completions"
+    messages: list[dict[str, str]] = [{"role": "system", "content": ROUTER_SYSTEM_PROMPT}]
+    for h in (history or [])[-4:]:
+      role = h.get("role")
+      content = str(h.get("content") or "").strip()
+      if role in ("user", "assistant") and content:
+        messages.append({"role": role, "content": content[:220]})
+    messages.append({"role": "user", "content": user_text})
     payload = {
       "model": self.router_model,
-      "messages": [
-        {"role": "system", "content": ROUTER_SYSTEM_PROMPT},
-        {"role": "user", "content": user_text},
-      ],
+      "messages": messages,
       "tools": ROUTER_TOOLS,
       "tool_choice": "required",
       "temperature": 0.0,
       "max_tokens": 64,
+      "cache_prompt": True,
+      "logprobs": True,
+      "top_logprobs": 3,
       "chat_template_kwargs": {"enable_thinking": False},
     }
     headers = {"Content-Type": "application/json"}
@@ -1326,7 +1578,9 @@ class RoutedVoiceBrain:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=15) as resp:
       data = json.loads(resp.read().decode("utf-8"))
-    msg = (data.get("choices") or [{}])[0].get("message") or {}
+    choice = (data.get("choices") or [{}])[0]
+    self._last_route_confidence = _extract_tool_confidence(choice)
+    msg = choice.get("message") or {}
     tcs = msg.get("tool_calls") or []
     if not tcs:
       return None
@@ -1628,6 +1882,16 @@ class RoutedVoiceBrain:
         return "There are no background tasks running."
       return None
 
+    if tool_name == "dictate_text":
+      if user_text and not _DICTATE_INTENT_RE.search(user_text):
+        return None
+      text = str(args.get("text") or "").strip()
+      if not text:
+        return None
+      if _type_dictated_text(text, self.runner):
+        return "Typed."
+      return "I couldn't type into that window."
+
     if tool_name == "quick_reply":
       txt = str(args.get("text") or "").strip()
       return txt or None
@@ -1645,13 +1909,30 @@ class RoutedVoiceBrain:
     This lets VoiceEngine speak the transition filler immediately and return to listening
     so the user can keep issuing local commands while the heavy local LLM or coding agent works.
     """
+    self._last_route_confidence = (None, 0.0)
     try:
-      decision = self._route(user_text)
+      try:
+        decision = self._route(user_text, history=history)
+      except TypeError:
+        decision = self._route(user_text)
     except Exception:
       decision = None
 
     if decision is not None:
       tool_name, args = decision
+      tool_prob, esc_alt = self._last_route_confidence
+      if (
+        tool_name in _SIDE_EFFECT_TOOLS
+        and tool_prob is not None
+        and (tool_prob < self.min_tool_confidence or esc_alt >= 0.18)
+      ):
+        # Low-confidence desktop side-effect: never fire an uncertain OS action; ask the full model instead.
+        chosen = self.vision_brain or self.agent_brain
+        return (
+          "background",
+          "Let me think.",
+          lambda cancel_check: chosen.stream_reply(user_text, history, cancel_check=cancel_check),
+        )
       if tool_name == "see_screen":
         jpg = self.screen_capturer()
         target_brain = self.vision_brain or self.agent_brain

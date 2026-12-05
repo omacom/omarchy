@@ -61,7 +61,9 @@ from omarchy_voice.brain import (
   LocalModelBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
+  _extract_tool_confidence,
   _open_app_tool,
+  _phonetic_similarity,
   _run_shell_tool,
   collect_stt_hotwords,
   discover_local_model,
@@ -81,6 +83,8 @@ from omarchy_voice.engine import (
   VoiceEngine,
   _is_ack_loop,
   _is_self_echo,
+  _is_stitchable_continuation,
+  _looks_like_incomplete_clause,
   load_stt_preference,
   load_voice_preference,
   normalize_voice_name,
@@ -906,6 +910,104 @@ err_eng = VoiceEngine(
 )
 err_eng.run_frames([loud] * 4 + [quiet] * 8)
 assert err_eng.history == [], f"unsaid reply leaked into history: {err_eng.history!r}"
+
+# --- Logprob confidence extraction + confidence gating refusing uncertain side-effects ---
+import math as _math
+qwen_high_lp = {
+  "logprobs": {
+    "content": [
+      {"token": "<tool_call>", "logprob": 0.0},
+      {"token": "\n", "logprob": 0.0},
+      {"token": '{"', "logprob": 0.0},
+      {"token": "name", "logprob": 0.0},
+      {"token": '":', "logprob": 0.0},
+      {"token": ' "', "logprob": 0.0},
+      {"token": "switch", "logprob": _math.log(0.99), "top_logprobs": [{"token": "switch", "logprob": _math.log(0.99)}]},
+      {"token": "_workspace", "logprob": _math.log(0.999)},
+      {"token": '",', "logprob": 0.0},
+    ]
+  }
+}
+p_hi, esc_hi = _extract_tool_confidence(qwen_high_lp)
+assert p_hi is not None and p_hi > 0.98 and esc_hi == 0.0, (p_hi, esc_hi)
+
+qwen_low_lp = {
+  "logprobs": {
+    "content": [
+      {"token": "name", "logprob": 0.0},
+      {"token": '":', "logprob": 0.0},
+      {"token": ' "', "logprob": 0.0},
+      {"token": "desktop", "logprob": _math.log(0.72), "top_logprobs": [{"token": "desktop", "logprob": _math.log(0.72)}, {"token": "escal", "logprob": _math.log(0.24)}]},
+      {"token": "_action", "logprob": _math.log(0.99)},
+      {"token": '",', "logprob": 0.0},
+    ]
+  }
+}
+p_lo, esc_lo = _extract_tool_confidence(qwen_low_lp)
+assert p_lo is not None and 0.70 < p_lo < 0.73 and esc_lo > 0.23, (p_lo, esc_lo)
+
+# Confidence gate refuses uncertain desktop side-effect and routes to local LLM instead
+gate_cmds = []
+class StubEscalationBrain:
+  name = "local:qwen4"
+  def stream_reply(self, user_text, history, cancel_check=None, image_jpeg=None):
+    yield f"Escalated: {user_text}"
+gate_brain = RoutedVoiceBrain(
+  router_url="http://127.0.0.1:11438/v1", router_model="test-v4", router_key="",
+  agent_brain=StubEscalationBrain(), vision_brain=StubEscalationBrain(),
+  runner=lambda cmd: (gate_cmds.append(cmd), subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))[1],
+)
+def low_conf_route(user_text, history=None):
+  gate_brain._last_route_confidence = (0.71, 0.22)
+  return ("desktop_action", {"action": "set_timer", "minutes": 1})
+gate_brain._route = low_conf_route
+mode_g, filler_g, bg_g = gate_brain.plan_turn("Running as CEO.", [])
+assert mode_g == "background" and bg_g is not None and gate_cmds == [], (mode_g, gate_cmds)
+
+# --- First-class dictate_text (reflex + router execution + non-dictation guard) ---
+dict_cmds = []
+def dict_run(cmd):
+  dict_cmds.append(cmd)
+  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+assert try_local_reflex("Dictate, hello, how's it going?", runner=dict_run, spawn=lambda _: None) == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "hello, how's it going?"], dict_cmds
+assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."
+assert _phonetic_similarity("oh my right", "Omawrite") >= 0.90
+dict_brain = RoutedVoiceBrain(
+  router_url="http://127.0.0.1:11438/v1", router_model="test-v4", router_key="",
+  agent_brain=StubEscalationBrain(), vision_brain=StubEscalationBrain(),
+  runner=dict_run,
+)
+assert dict_brain._execute_local("dictate_text", {"text": "Ship it."}, user_text="Type Ship it.") == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "Ship it."]
+assert dict_brain._execute_local("dictate_text", {"text": "Ship it."}, user_text="What type of car is that?") is None
+
+# --- Mid-sentence incomplete clause detection & utterance stitching ---
+assert _looks_like_incomplete_clause("I'm doing great. Um what are all the companies that Elon Musk") is True
+assert _looks_like_incomplete_clause("Tell me about") is True
+assert _looks_like_incomplete_clause("Who is the CEO of Shopify?") is False
+assert _looks_like_incomplete_clause("Explain how PipeWire works.") is False
+assert _is_stitchable_continuation("Running as CEO.") is True
+assert _is_stitchable_continuation("Go to workspace 2.") is False
+assert _is_stitchable_continuation("Open browser.") is False
+
+stitch_eng = VoiceEngine(
+  client=FakeClient(), brain=FakeBrain(), player=FastPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-stitch", enable_ipc=False),
+  once=False, idle_timeout_secs=0,
+)
+stitch_hold = threading.Event()
+stitch_cancelled = threading.Event()
+def fake_half_bg(cancel_check):
+  if stitch_hold.wait(timeout=2.0):
+    return
+  if cancel_check():
+    stitch_cancelled.set()
+stitch_eng._launch_bg_task("I'm doing great. Um what are all the companies that Elon Musk", fake_half_bg)
+combined = stitch_eng._maybe_stitch_with_pending_bg("Running as CEO.")
+assert combined == "I'm doing great. Um what are all the companies that Elon Musk Running as CEO.", combined
+assert stitch_eng._bg_task_count() == 0
+stitch_hold.set()
 PY
 pass "Zero-config voice client, security checks, barge-in frame preservation, and TTS error handling work"
 
