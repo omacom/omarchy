@@ -21,38 +21,50 @@ def set_feature(fd, report):
   fcntl.ioctl(fd, (3 << 30) | (len(buf) << 16) | (ord("H") << 8) | 0x06, buf)  # HIDIOCSFEATURE
 
 
-def keyboard():
-  for node in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+def keyboard(sys_root="/sys"):
+  for node in sorted(glob.glob(sys_root + "/class/hidraw/hidraw*")):
     device = os.path.basename(os.path.realpath(node + "/device"))
     if device.upper().startswith("0018:0B05:19B6."):
       return "/dev/" + os.path.basename(node)
   return None
 
 
+def reports(color):
+  """The feature reports that set the keyboard to a theme color, or None for one that is not #RRGGBB."""
+  color = color.strip().lstrip("#")
+  if not re.fullmatch(r"[0-9A-Fa-f]{6}", color):
+    return None
+  red, green, blue = (int(color[i:i + 2], 16) for i in (0, 2, 4))
+  return [
+    [0x0B, 0x00],  # LampArrayControl: host controls the lamps
+    [0x05, 0x01, 0, 0, 0, 0, red, green, blue, 0xFF],  # LampRangeUpdate: lamps 0..0, update complete
+  ]
+
+
 def main():
   try:
-    color = open(THEME).read().strip().lstrip("#")
+    updates = reports(open(THEME).read())
   except OSError:
     return
-  if not re.fullmatch(r"[0-9A-Fa-f]{6}", color):
+  if not updates:
     return
 
   path = keyboard()
   if not path:
     return
 
-  red, green, blue = (int(color[i:i + 2], 16) for i in (0, 2, 4))
   try:
     fd = os.open(path, os.O_RDWR)
   except OSError:
     return
   try:
-    set_feature(fd, [0x0B, 0x00])  # LampArrayControl: host controls the lamps
-    set_feature(fd, [0x05, 0x01, 0, 0, 0, 0, red, green, blue, 0xFF])  # LampRangeUpdate: lamps 0..0, update complete
+    for report in updates:
+      set_feature(fd, report)
   except OSError:
     pass
   finally:
     os.close(fd)
 
 
-main()
+if __name__ == "__main__":
+  main()
