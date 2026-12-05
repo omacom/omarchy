@@ -52,6 +52,7 @@ from collectors import (  # noqa: E402
   open_json,
   opencode_db,
   pi_session_roots,
+  primary_home,
   read_json,
   recent_dates,
   registered_accounts,
@@ -709,10 +710,10 @@ def accounts_locked():
 
 
 def account_login(account: dict[str, Any]) -> dict[str, Any]:
-  # `login` is where the account's login is now: ~/.claude while it's the one
-  # sessions use, its own home while another is.
+  # `login` is where the account's login is now: the primary home while it's
+  # the one sessions use, its own home while another is.
   where = account.get("login") or account.get("home")
-  home = expand_path(where) if where else expand_path("~/.claude")
+  home = expand_path(where) if where else primary_home(AGENT_ID).resolve()
   access_token, expires_at_ms, refresh_expires_at_ms, plan = oauth_login(home)
   # Who the home is signed in as now, not when it was added: a `claude auth
   # login` run in it by hand makes it a different subscription.

@@ -36,10 +36,11 @@ while [[ ${1:-} == --* ]]; do
   shift
 done
 
-# Whether a provider's own home (~/.claude, ~/.codex, ~/.grok) is signed in.
+# Whether a provider's own home (~/.claude, ~/.codex, ~/.grok, or the one
+# CLAUDE_CONFIG_DIR / CODEX_HOME / GROK_HOME moves it to) is signed in.
 # For Claude that's whichever account sessions use, not always the primary.
 primary_signed_in() {
-  omarchy-agent-account-state list "$1" | jq -e --arg home "$HOME/.$1" '.[0].accounts | any(.home == $home and .signedIn)' >/dev/null
+  omarchy-agent-account-state list "$1" | jq -e --arg home "$(omarchy-agent-account-state primary "$1")" '.[0].accounts | any(.home == $home and .signedIn)' >/dev/null
 }
 
 if [[ $check == "true" ]]; then
@@ -433,7 +434,10 @@ esac
 
 # The CLI's own home, whatever this shell has pointed it at.
 login() {
-  interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${login_command[@]}" 2>&1
+  local primary where=()
+  primary=$(omarchy-agent-account-state primary "$provider") || return
+  [[ $primary != "$HOME/.$provider" ]] && where+=("$home_env=$primary")
+  interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${where[@]}" "${login_command[@]}" 2>&1
 }
 
 # Signing an account that's already here in again: the primary through the
@@ -452,6 +456,8 @@ if [[ -n $reauth ]]; then
   else
     target="$account_home"
   fi
+  # The variables are cleared, so only a home other than the CLI's default
+  # (a moved primary included) has to be named again.
   where=(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=")
   [[ $target != "$HOME/.$provider" ]] && where+=("$home_env=$target")
 

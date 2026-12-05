@@ -46,6 +46,7 @@ from collectors import (  # noqa: E402
   obj,
   opencode_db,
   pi_session_roots,
+  primary_home,
   registered_accounts,
   runtime_env,
   scan_max_age,
@@ -801,9 +802,9 @@ def collect_limits(home=None, force=False, primary=True):
 # Each account's app-server runs in that account's home, so it answers for that
 # login and refreshes that login's tokens there.
 def account_limits(account, force):
-  # The primary is ~/.codex by definition, not whatever CODEX_HOME this run
-  # happened to inherit — that would report another account's limits as Main's.
-  home = Path(account.get("home") or (Path.home() / ".codex"))
+  # The primary is its own home by definition, not whatever CODEX_HOME this
+  # run happened to inherit — that would report another account's limits as Main's.
+  home = Path(account.get("home") or primary_home(AGENT_ID))
   primary = bool(account.get("primary"))
   rpc = collect_limits(home, force, primary=primary)
   email = signed_in_email(home, primary=primary)
