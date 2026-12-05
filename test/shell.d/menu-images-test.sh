@@ -233,6 +233,24 @@ grep -q "$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png" <<<"$
   fail "background switcher --print-rows prints the current theme's backgrounds" "$bg_rows"
 pass "background switcher --print-rows prints the current theme's backgrounds"
 
+# The theme switcher shows a theme that has no preview file by its first
+# background. Renaming that background leaves the theme directory's own mtime
+# alone, so the preview cache has to watch backgrounds/ too, or it keeps a link
+# to a file that is gone and the theme drops out of the picker.
+sunset="$tmp/switcher-home/.config/omarchy/themes/sunset"
+mkdir -p "$sunset/backgrounds"
+printf 'bg' >"$sunset/backgrounds/1-dawn.png"
+touch -d '1 hour ago' "$sunset/backgrounds" "$sunset"
+switcher_rows() {
+  HOME="$tmp/switcher-home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$tmp/switcher-cache" \
+    "$ROOT/bin/omarchy-theme-switcher" --print-rows
+}
+grep -q '/sunset\.png' <<<"$(switcher_rows)" || fail "theme switcher lists a theme by its first background"
+mv "$sunset/backgrounds/1-dawn.png" "$sunset/backgrounds/1-morning.png"
+grep -q '/sunset\.png' <<<"$(switcher_rows)" ||
+  fail "theme switcher keeps a theme whose preview background was renamed"
+pass "theme switcher keeps a theme whose preview background was renamed"
+
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
 lazy_images="$tmp/lazy-images"
