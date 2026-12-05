@@ -471,6 +471,55 @@ function M.move_window(slot, follow)
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end
 
+-- Move all windows on the active workspace to a slot on the active monitor.
+function M.move_all_windows(slot, follow)
+  return action(function()
+    local monitor = hl.get_active_monitor()
+    local current = hl.get_active_workspace()
+    if not monitor or not current then
+      return
+    end
+
+    local id = M.workspace_id(monitor, slot)
+    if current.id == id then
+      return
+    end
+
+    local focused = hl.get_active_window()
+    local addresses = {}
+    local focus_moved = false
+    for _, window in ipairs(hl.get_workspace_windows(tostring(current.id))) do
+      if window.address and not window.pinned then
+        addresses[#addresses + 1] = window.address
+        if focused and focused.address == window.address then
+          focus_moved = true
+        end
+      end
+    end
+
+    if #addresses == 0 then
+      return
+    end
+
+    reclaim(monitor, id)
+    for _, address in ipairs(addresses) do
+      hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = false, window = "address:" .. address }))
+    end
+
+    if follow ~= false then
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+      if focus_moved and hl.get_window("address:" .. focused.address) then
+        hl.dispatch(hl.dsp.focus({ window = "address:" .. focused.address }))
+      end
+    else
+      local origin = hl.get_monitor(monitor.name)
+      if origin and not origin.focused then
+        hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+      end
+    end
+  end, "o.workspaces.move_all_windows(" .. slot .. (follow == false and ", false" or "") .. ")")
+end
+
 -- Move the active workspace to the monitor in a direction, where it joins that
 -- monitor's block, under the same number when it is free. With all ten taken it
 -- keeps its number and stays a guest until its own monitor wants it back.

@@ -58,6 +58,7 @@ If a default doesn't suit you (say you want `Super + Shift + S` for screenshots 
 | `Super + Ctrl + Tab` | Jump to former workspace on the focused monitor |
 | `Super + Shift + 1…9/0` | Move window to workspace on the focused monitor |
 | `Super + Shift + Alt + 1…9/0` | Move window to workspace on the focused monitor without following |
+| `Super + Ctrl + Shift + 1…9/0` | Move all windows to workspace on the focused monitor |
 | `Super + S` | Toggle full scratchpad |
 | `Super + Alt + S` | Move window to full scratchpad |
 | `Super + the key above Tab` (grave on US layouts) | Toggle Quake console |
