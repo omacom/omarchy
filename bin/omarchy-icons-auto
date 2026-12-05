@@ -86,6 +86,14 @@ mkdir -p "$AUTO"
 exec 8>"$AUTO/.lock"
 flock 8
 
+# Whether the set draws its hard shadow goes in every stamp, so a set switch
+# that adds or removes it draws the templates again.
+if omarchy-theme-icon-auto --shadow; then
+  STYLE=shadow
+else
+  STYLE=flat
+fi
+
 # The Icon= of every desktop entry a launcher lists, as a name, or as a path
 # to an SVG or PNG for an app that names its icon by its file.
 icon_entries() {
@@ -174,7 +182,7 @@ while read -r name; do
     path=$name
     name=$(path_name "$path")
     [[ -f $path && $path != "$HOME/.local/state/omarchy/"* ]] || continue
-    stamp="$DRAWING $path $(stat -Lc '%s %Y' -- "$path" 2>/dev/null)"
+    stamp="$DRAWING $STYLE $path $(stat -Lc '%s %Y' -- "$path" 2>/dev/null)"
     if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
       wanted[$name]=1
       continue
@@ -195,7 +203,7 @@ while read -r name; do
     # set's drawing of it, which keeps its shape in few colors; and the app's
     # own logo again when there is no drawing to read.
     own=$(omarchy-theme-icon-auto --find "$name") || own=""
-    stamp="$DRAWING $own $icon $(stat -Lc '%s %Y' -- $own "$icon" 2>/dev/null | tr '\n' ' ')"
+    stamp="$DRAWING $STYLE $own $icon $(stat -Lc '%s %Y' -- $own "$icon" 2>/dev/null | tr '\n' ' ')"
     if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
       wanted[$name]=1
       continue
@@ -236,7 +244,7 @@ while read -r name; do
   fi
 
   # Made again only when the app's icon is another file or has changed.
-  stamp="$DRAWING $src $(stat -Lc '%s %Y' -- "$src" 2>/dev/null)"
+  stamp="$DRAWING $STYLE $src $(stat -Lc '%s %Y' -- "$src" 2>/dev/null)"
   if [[ -f $AUTO/$name.svg.tpl && $(cat "$AUTO/$name.source" 2>/dev/null) == "$stamp" ]]; then
     wanted[$name]=1
     [[ $moved == "true" ]] && changed=true

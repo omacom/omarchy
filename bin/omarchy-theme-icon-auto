@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Draw an app's own icon as an icon set template in the theme's colors
-# omarchy:args=[--source <file> [--drop <color>]] [--max-colors <n>] <icon-name> <out.svg.tpl> | --find <icon-name>
+# omarchy:args=[--source <file> [--drop <color>]] [--max-colors <n>] <icon-name> <out.svg.tpl> | --find <icon-name> | --shadow
 # omarchy:hidden=true
 
 # An app the icon set has no drawing for still gets one in the theme's colors,
@@ -32,7 +32,9 @@
 # own drawing linked in over it. With --find, only its path is printed. With
 # --source, the drawing is read from that file instead, as omarchy-icons-auto
 # does for an icon of the set itself, and --drop takes one color out of it
-# (the set's own hard shadow, drawn in a color nothing else uses).
+# (the set's own hard shadow, drawn in a color nothing else uses). With
+# --shadow, it only says whether the current set draws its hard shadow, so
+# omarchy-icons-auto can draw again when a set switch adds or removes it.
 
 set -o pipefail
 
@@ -218,8 +220,22 @@ find_icon() {
   return 1
 }
 
+# Whether the current set draws a hard shadow under its logos: its own stand-in
+# icon uses icon_shadow (Papercraft does, Arcade doesn't).
+set_shadow() {
+  local set
+  set=$(omarchy-icons-current --id 2>/dev/null)
+  grep -qs 'icon_shadow' "$HOME/.config/omarchy/icons/$set/application-x-executable.svg.tpl" \
+    "$OMARCHY_PATH/icons/$set/application-x-executable.svg.tpl"
+}
+
 if [[ ${1:-} == "--find" ]]; then
   find_icon "${2:-}"
+  exit
+fi
+
+if [[ ${1:-} == "--shadow" ]]; then
+  set_shadow
   exit
 fi
 
@@ -391,9 +407,7 @@ layer() { # layer <mask png> <fill> [extra attributes]
 
 # The set's hard shadow, where the set draws one (its own stand-in says): the
 # logo's silhouette, a little lower.
-SET=$(omarchy-icons-current --id 2>/dev/null)
-if grep -qs 'icon_shadow' "$HOME/.config/omarchy/icons/$SET/application-x-executable.svg.tpl" \
-  "${OMARCHY_PATH:-$HOME/.local/share/omarchy}/icons/$SET/application-x-executable.svg.tpl"; then
+if set_shadow; then
   layer "$work/alpha.png" "{{ icon_shadow }}" 'transform="translate(0 10)"'
 fi
 
