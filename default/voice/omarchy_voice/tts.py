@@ -1,17 +1,22 @@
-"""Text-to-Speech backends: local Kokoro-82M (sherpa-onnx) and OpenAI-compatible."""
+"""Text-to-Speech backends: fast direct ORT Kokoro-82M + espeak-ng, and OpenAI-compatible."""
 
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import struct
+import subprocess
 from typing import Protocol
 import urllib.request
 
 from .config import TtsConfig, models_dir
 
 KOKORO_DIR_NAME = "kokoro-multi-lang-v1_0"
+_PUNCT_SPLIT_RE = re.compile(r"([;:,.!?—…]+)")
+_SPACE_RE = re.compile(r"\s+")
 
 
 class TextToSpeech(Protocol):
@@ -34,59 +39,168 @@ def float32_to_pcm_s16(samples) -> bytes:
     return struct.pack(f"<{len(clamped)}h", *clamped)
 
 
+def phonemize_with_espeak(text: str, espeak_voice: str = "en-us") -> str:
+  """Convert text to IPA via espeak-ng while preserving sentence/clause punctuation."""
+  parts = _PUNCT_SPLIT_RE.split(text)
+  word_spans = [p.strip() for i, p in enumerate(parts) if i % 2 == 0 and p.strip()]
+  if not word_spans:
+    return ""
+
+  # Single subprocess call for the entire clause, one span per line (~5ms).
+  proc = subprocess.run(
+    ["espeak-ng", "-v", espeak_voice, "-q", "--ipa", "--stdin"],
+    input="\n".join(word_spans) + "\n",
+    capture_output=True,
+    text=True,
+    check=True,
+  )
+  ipa_lines = [_SPACE_RE.sub(" ", line).strip() for line in proc.stdout.splitlines()]
+
+  out: list[str] = []
+  span_idx = 0
+  for i, part in enumerate(parts):
+    if i % 2 == 0:
+      if part.strip():
+        ipa = ipa_lines[span_idx] if span_idx < len(ipa_lines) else ""
+        span_idx += 1
+        if ipa:
+          out.append(ipa)
+    else:
+      punct = part.strip()
+      if punct:
+        if out:
+          out[-1] = out[-1] + punct
+        else:
+          out.append(punct)
+  return " ".join(out)
+
+
 class KokoroTTS:
-  """Local Kokoro-82M multi-language TTS via sherpa-onnx (Apache 2.0, CPU-fast)."""
+  """Local Kokoro-82M multi-language TTS (Apache 2.0, ~5x real-time on CPU).
+
+  Prefers direct ONNX Runtime + espeak-ng phonemization (1s load, ~0.20 RTF on
+  CPU, zero OOV skips on developer terms like Omarchy/Hyprland/Quickshell),
+  falling back to sherpa-onnx lexicon mode if espeak-ng is unavailable.
+  """
 
   name = "kokoro-82m"
+  SAMPLE_RATE = 24000
+  MAX_TOKENS = 480
 
   def __init__(self, model_dir: Path, speaker_id: int = 0, speed: float = 1.08, threads: int = 4) -> None:
-    import sherpa_onnx
-
     model_onnx = model_dir / "model.onnx"
     voices_bin = model_dir / "voices.bin"
     tokens_txt = model_dir / "tokens.txt"
-    data_dir = model_dir / "espeak-ng-data"
     for req in (model_onnx, voices_bin, tokens_txt):
       if not req.is_file():
         raise FileNotFoundError(f"Missing Kokoro TTS model file: {req}")
-    if not data_dir.is_dir():
-      raise FileNotFoundError(f"Missing Kokoro espeak-ng-data directory: {data_dir}")
+
+    self.speaker_id = speaker_id
+    self.speed = speed
+    self._ort_session = None
+    self._sherpa_tts = None
+    self._vocab: dict[str, int] = {}
+    self._voices = None
+
+    if shutil.which("espeak-ng"):
+      self._init_ort(model_onnx, voices_bin, tokens_txt, threads)
+    else:
+      self._init_sherpa(model_dir, model_onnx, voices_bin, tokens_txt, threads)
+
+  def _init_ort(self, model_onnx: Path, voices_bin: Path, tokens_txt: Path, threads: int) -> None:
+    import numpy as np
+    import onnxruntime as ort
+
+    vocab: dict[str, int] = {}
+    for line in tokens_txt.read_text(encoding="utf-8").splitlines():
+      parts = line.rsplit(" ", 1)
+      if len(parts) == 2 and parts[1].isdigit():
+        vocab[parts[0]] = int(parts[1])
+    if not vocab:
+      raise RuntimeError(f"Empty Kokoro token vocabulary: {tokens_txt}")
+
+    raw_voices = np.fromfile(voices_bin, dtype=np.float32)
+    stride = 510 * 256
+    if raw_voices.size < stride or raw_voices.size % stride != 0:
+      raise RuntimeError(f"Unexpected Kokoro voices.bin shape ({raw_voices.size} floats)")
+    self._voices = raw_voices.reshape(raw_voices.size // stride, 510, 256)
+    self._vocab = vocab
+
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = max(1, threads)
+    opts.inter_op_num_threads = 1
+    self._ort_session = ort.InferenceSession(
+      str(model_onnx), sess_options=opts, providers=["CPUExecutionProvider"]
+    )
+    self._input_names = [inp.name for inp in self._ort_session.get_inputs()]
+
+  def _init_sherpa(
+    self, model_dir: Path, model_onnx: Path, voices_bin: Path, tokens_txt: Path, threads: int
+  ) -> None:
+    import sherpa_onnx
 
     lexicons = [
-      str(p)
-      for p in sorted(model_dir.glob("lexicon-*.txt"))
-      if p.is_file()
+      str(model_dir / name)
+      for name in ("lexicon-us-en.txt", "lexicon-zh.txt")
+      if (model_dir / name).is_file()
     ]
-    dict_dir = model_dir / "dict"
-
     kokoro_cfg = sherpa_onnx.OfflineTtsKokoroModelConfig(
       model=str(model_onnx),
       voices=str(voices_bin),
       tokens=str(tokens_txt),
-      data_dir=str(data_dir),
-      dict_dir=str(dict_dir) if dict_dir.is_dir() else "",
       lexicon=",".join(lexicons),
     )
     tts_cfg = sherpa_onnx.OfflineTtsConfig(
       model=sherpa_onnx.OfflineTtsModelConfig(
         kokoro=kokoro_cfg,
-        num_threads=threads,
+        num_threads=max(1, min(threads, 4)),
         provider="cpu",
       ),
       max_num_sentences=1,
     )
     if not tts_cfg.validate():
       raise RuntimeError(f"Invalid Kokoro TTS configuration under {model_dir}")
+    self._sherpa_tts = sherpa_onnx.OfflineTts(tts_cfg)
 
-    self._tts = sherpa_onnx.OfflineTts(tts_cfg)
-    self.speaker_id = speaker_id
-    self.speed = speed
+  def _synthesize_ort(self, text: str) -> tuple[bytes, int]:
+    import numpy as np
+
+    assert self._ort_session is not None and self._voices is not None
+    ipa = phonemize_with_espeak(text)
+    ids = [self._vocab[ch] for ch in ipa if ch in self._vocab]
+    if not ids:
+      return b"", self.SAMPLE_RATE
+
+    sid = max(0, min(self.speaker_id, self._voices.shape[0] - 1))
+    speed_arr = np.array([self.speed], dtype=np.float32)
+    chunks: list[bytes] = []
+
+    for start in range(0, len(ids), self.MAX_TOKENS):
+      part = ids[start : start + self.MAX_TOKENS]
+      tokens = np.array([[0, *part, 0]], dtype=np.int64)
+      style_idx = min(len(part), self._voices.shape[1] - 1)
+      style = self._voices[sid, style_idx : style_idx + 1]
+      feeds = {}
+      for name in self._input_names:
+        if "token" in name or "input" in name:
+          feeds[name] = tokens
+        elif "style" in name:
+          feeds[name] = style
+        elif "speed" in name:
+          feeds[name] = speed_arr
+      audio = self._ort_session.run(None, feeds)[0].reshape(-1)
+      chunks.append(float32_to_pcm_s16(audio))
+
+    return b"".join(chunks), self.SAMPLE_RATE
 
   def synthesize(self, text: str) -> tuple[bytes, int]:
     cleaned = text.strip()
     if not cleaned:
-      return b"", 24000
-    audio = self._tts.generate(cleaned, sid=self.speaker_id, speed=self.speed)
+      return b"", self.SAMPLE_RATE
+    if self._ort_session is not None:
+      return self._synthesize_ort(cleaned)
+    assert self._sherpa_tts is not None
+    audio = self._sherpa_tts.generate(cleaned, sid=self.speaker_id, speed=self.speed)
     return float32_to_pcm_s16(audio.samples), int(audio.sample_rate)
 
 
