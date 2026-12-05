@@ -146,7 +146,8 @@ Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-
 | `Super + Ctrl + D`           | Display panel    |
 | `Super + Ctrl + P`           | Power panel    |
 | `Super + Ctrl + X`           | Agents panel    |
-| `Super + Ctrl + Alt + X`     | Toggle voice mode    |
+| `Super + Ctrl + M`           | Toggle voice mode    |
+| `Super + Ctrl + Alt + M`     | Voice quick ask (single turn)    |
 | `Super + Ctrl + Alt + D`           | Calendar panel    |
 | `Super + Ctrl + Alt + E`           | World clock panel    |
 | `Super + Ctrl + 1-9`           | Toggle bar panel by position    |

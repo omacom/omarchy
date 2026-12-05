@@ -53,8 +53,10 @@ api_key_env = "OPENAI_API_KEY"
 [brain]
 # "auto" tries: 1) running local omarchy-models text model, 2) configured openai endpoint, 3) default coding agent
 backend = "auto"
-# Enable instant local OS actions (theme, volume, mute, workspace, time, battery, agent dispatch)
+# Enable instant local OS actions (theme, volume, mute, workspace, time, battery)
 local_reflex = true
+# Opt-in: allow spoken "tell claude/codex/agent to ..." to launch unattended coding agents
+agent_dispatch = false
 # Optional OpenAI-compatible chat completions endpoint (vLLM, Ollama, OpenRouter, Fireworks, tailnet)
 base_url = ""
 model = ""
@@ -148,6 +150,7 @@ class TtsConfig:
 class BrainConfig:
   backend: str = "auto"
   local_reflex: bool = True
+  agent_dispatch: bool = False
   base_url: str = ""
   model: str = ""
   api_key_env: str = "OPENAI_API_KEY"
@@ -240,6 +243,8 @@ def load_config(path: Path | None = None) -> VoiceConfig:
       cfg.brain.backend = backend
     if isinstance(b.get("local_reflex"), bool):
       cfg.brain.local_reflex = b["local_reflex"]
+    if isinstance(b.get("agent_dispatch"), bool):
+      cfg.brain.agent_dispatch = b["agent_dispatch"]
     cfg.brain.base_url = _str(b.get("base_url"), cfg.brain.base_url)
     cfg.brain.model = _str(b.get("model"), cfg.brain.model)
     cfg.brain.api_key_env = _str(b.get("api_key_env"), cfg.brain.api_key_env)

@@ -132,4 +132,5 @@ fi
 echo ""
 echo "Omarchy Voice setup complete."
 echo "  Test speech output:  omarchy voice say \"Omarchy voice is ready.\""
-echo "  Toggle voice mode:   Super + Ctrl + Alt + X  (or: omarchy voice toggle)"
+echo "  Toggle voice mode:   Super + Ctrl + M  (or: omarchy voice toggle)"
+echo "  Quick one-shot ask:  Super + Ctrl + Alt + M  (or: omarchy voice once)"

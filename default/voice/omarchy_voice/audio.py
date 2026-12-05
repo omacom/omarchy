@@ -43,6 +43,20 @@ class PipeWireAEC:
   def _module_file(self) -> Path | None:
     return (self.state_dir / "aec.module") if self.state_dir else None
 
+  @staticmethod
+  def _is_our_aec_module(mod_id: str) -> bool:
+    """Verify a PipeWire Pulse module ID still belongs to our AEC instance before unloading."""
+    if not mod_id.isdigit() or not shutil.which("pactl"):
+      return False
+    proc = subprocess.run(["pactl", "list", "short", "modules"], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+      return False
+    for line in proc.stdout.splitlines():
+      parts = line.split("\t")
+      if len(parts) >= 3 and parts[0].strip() == mod_id:
+        return parts[1].strip() == "module-echo-cancel" and AEC_SOURCE_NAME in parts[2]
+    return False
+
   def cleanup_stale(self) -> None:
     mf = self._module_file()
     if not mf or not mf.is_file():
@@ -51,7 +65,7 @@ class PipeWireAEC:
       stale_id = mf.read_text(encoding="utf-8").strip()
     except OSError:
       stale_id = ""
-    if stale_id.isdigit() and shutil.which("pactl"):
+    if stale_id and self._is_our_aec_module(stale_id):
       subprocess.run(
         ["pactl", "unload-module", stale_id],
         stdout=subprocess.DEVNULL,
@@ -90,7 +104,7 @@ class PipeWireAEC:
     return False
 
   def stop(self) -> None:
-    if self.module_id and shutil.which("pactl"):
+    if self.module_id and self._is_our_aec_module(self.module_id):
       subprocess.run(
         ["pactl", "unload-module", self.module_id],
         stdout=subprocess.DEVNULL,

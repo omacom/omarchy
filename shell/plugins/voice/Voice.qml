@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -8,6 +9,8 @@ import "VoiceModel.js" as VoiceModel
 
 Item {
   id: root
+
+  property var shell: null
 
   property bool opened: false
   property string phase: "idle"
@@ -18,6 +21,8 @@ Item {
   property bool aec: false
   property string caption: ""
 
+  readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
+  readonly property string stateFilePath: runtimeDir !== "" ? (runtimeDir + "/omarchy-voice/state.json") : ""
   readonly property bool pulsing: root.opened && (root.phase === "listening" || root.phase === "speaking") && !Style.reduceMotion
   readonly property int pad: Style.space(14)
   readonly property int gap: Style.space(12)
@@ -36,8 +41,17 @@ Item {
     opened = next.opened
   }
 
+  function refreshFromFile() {
+    if (stateFilePath === "") return
+    stateFile.reload()
+  }
+
   function open(payloadJson) {
-    applyState(payloadJson)
+    if (payloadJson && String(payloadJson).trim() !== "") {
+      applyState(payloadJson)
+    } else {
+      refreshFromFile()
+    }
   }
 
   function close() {
@@ -47,8 +61,33 @@ Item {
     caption = ""
   }
 
+  // Stop active voice capture immediately when the desktop locks so room audio
+  // can never trigger voice commands on a locked machine.
+  Connections {
+    target: root.shell
+    ignoreUnknownSignals: true
+    function onSessionLockedChanged() {
+      if (root.shell && root.shell.sessionLocked && root.opened) {
+        root.close()
+        Quickshell.execDetached(["omarchy-voice", "stop"])
+      }
+    }
+  }
+
+  FileView {
+    id: stateFile
+    path: root.stateFilePath
+    preload: false
+    onLoaded: root.applyState(stateFile.text())
+    onLoadFailed: root.close()
+  }
+
   ShellIpc {
     target: "voice"
+    function refresh(): string {
+      root.refreshFromFile()
+      return "ok"
+    }
     function update(payloadJson: string): string {
       root.applyState(payloadJson)
       return "ok"
@@ -70,6 +109,11 @@ Item {
     shown: root.opened
     shownKeyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
+    // Only the floating voice card receives pointer input (for its stop button);
+    // the rest of the monitor passes clicks straight through to the desktop.
+    mask: Region {
+      item: card
+    }
 
     BorderSurface {
       id: card

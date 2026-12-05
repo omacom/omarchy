@@ -119,10 +119,11 @@ assert try_local_reflex("set volume to 150 percent", runner=fake_run, spawn=fake
 assert calls[-1] == ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "100%"]
 assert try_local_reflex("go to workspace 4", runner=fake_run, spawn=fake_spawn) == "Switched to workspace 4."
 assert calls[-1] == ["hyprctl", "dispatch", "workspace", "4"]
-# Out-of-range workspace and arbitrary commands must fall through (None).
+# Out-of-range workspace, arbitrary commands, and opt-in agent dispatch must fall through by default.
 assert try_local_reflex("go to workspace 99", runner=fake_run, spawn=fake_spawn) is None
 assert try_local_reflex("run rm -rf /", runner=fake_run, spawn=fake_spawn) is None
-assert try_local_reflex("tell codex to audit the tests", runner=fake_run, spawn=fake_spawn) == "On it. I've sent that to codex."
+assert try_local_reflex("tell codex to audit the tests", runner=fake_run, spawn=fake_spawn) is None
+assert try_local_reflex("tell codex to audit the tests", allow_agent_dispatch=True, runner=fake_run, spawn=fake_spawn) == "On it. I've sent that to codex."
 assert spawned[-1] == ["omarchy-agent", "--agent", "codex", "--prompt", "audit the tests"]
 
 # --- SSE delta parsing ---
@@ -253,8 +254,95 @@ assert stt.calls == 2, f"expected 2 STT calls (turn 1 + barge-in turn 2), got {s
 assert player.interrupt_count >= 1, "expected barge-in to interrupt active playback"
 final_state = json.loads((tmp / "runtime" / "state.json").read_text(encoding="utf-8"))
 assert final_state["active"] is False and final_state["phase"] == "idle"
+
+# --- Regression: playback failure on long (>queue size) reply must not hang ---
+class FailingPlayer:
+  def clear_interrupt(self): pass
+  def interrupt(self): pass
+  def play_pcm_s16(self, pcm_bytes: bytes, sample_rate: int) -> bool:
+    return False
+
+class LongBrain:
+  name = "long-brain"
+  def stream_reply(self, user_text, history, cancel_check=None):
+    for i in range(25):
+      if cancel_check and cancel_check():
+        break
+      yield f"Sentence number {i} is here. "
+
+fail_eng = VoiceEngine(
+  cfg=eng_cfg,
+  vad=EnergyVAD(threshold=0.05),
+  turn_detector=None,
+  stt=FakeSTT(),
+  tts=FakeTTS(),
+  brain=LongBrain(),
+  player=FailingPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-fail", enable_ipc=False),
+  once=True,
+  reflex_fn=lambda _t: None,
+)
+t0 = time.monotonic()
+fail_eng.run_frames([loud] * 4 + [quiet] * 8)
+assert (time.monotonic() - t0) < 3.0, "playback failure hung turn producer"
+
+# --- Regression: delayed cancelled turn must NEVER revive when turn 2 starts ---
+revived = []
+turn1_in_stt = threading.Event()
+turn1_release = threading.Event()
+
+class SlowTurn1STT:
+  name = "slow-stt"
+  def __init__(self):
+    self.n = 0
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+    self.n += 1
+    if self.n == 1:
+      turn1_in_stt.set()
+      turn1_release.wait(timeout=2.0)
+      return "stale turn one"
+    return "fresh turn two"
+
+class RecordingBrain:
+  name = "rec-brain"
+  def stream_reply(self, user_text, history, cancel_check=None):
+    revived.append(user_text)
+    yield "Okay."
+
+rev_eng = VoiceEngine(
+  cfg=eng_cfg,
+  vad=EnergyVAD(threshold=0.05),
+  turn_detector=None,
+  stt=SlowTurn1STT(),
+  tts=FakeTTS(),
+  brain=RecordingBrain(),
+  player=FailingPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-rev", enable_ipc=False),
+  once=False,
+  reflex_fn=lambda _t: None,
+)
+rev_eng._start_turn(loud)
+assert turn1_in_stt.wait(timeout=1.0)
+rev_eng._start_turn(loud)
+turn1_release.set()
+time.sleep(0.2)
+rev_eng.stop()
+assert "stale turn one" not in revived, f"cancelled turn 1 revived: {revived!r}"
+assert "fresh turn two" in revived, f"turn 2 did not run: {revived!r}"
 PY
-pass "Voice Python engine (prose, reflex, SSE, local model discovery, barge-in) works"
+pass "Voice Python engine (prose, reflex, SSE, local model discovery, barge-in, non-revival, no-hang) works"
+
+# 3. Verify omarchy-voice stop refuses to kill an unrelated recycled PID
+export OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/pid-guard"
+mkdir -p "$OMARCHY_VOICE_RUNTIME_DIR"
+sleep 30 &
+unrelated_pid=$!
+printf '%s\n' "$unrelated_pid" >"$OMARCHY_VOICE_RUNTIME_DIR/voice.pid"
+"$ROOT/bin/omarchy-voice" stop
+kill -0 "$unrelated_pid" 2>/dev/null || fail "omarchy-voice stop killed an unrelated process"
+kill "$unrelated_pid" 2>/dev/null || true
+wait "$unrelated_pid" 2>/dev/null || true
+pass "omarchy-voice stop never kills an unrelated recycled PID"
 
 # 3. Verify omarchy-voice status, doctor --json, and setup --skip-venv --skip-models
 export XDG_CONFIG_HOME="$TMP_ROOT/cli-cfg"

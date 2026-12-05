@@ -66,6 +66,7 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
 
 def try_local_reflex(
   user_text: str,
+  allow_agent_dispatch: bool = False,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   spawn: Callable[[list[str]], None] | None = None,
 ) -> str | None:
@@ -150,22 +151,24 @@ def try_local_reflex(
       return f"Switching theme to {match}."
     return f"I couldn't find a theme named {wanted}."
 
-  # Explicit agent dispatch ("ask my agent to ...", "tell claude to ...", "tell codex to ...")
-  m = re.match(
-    r"^(?:ask|tell|have) (?:my |the )?(agent|claude|codex|opencode|pi|agy|antigravity) to (.+)$",
-    raw,
-    flags=re.IGNORECASE,
-  )
-  if m:
-    target = m.group(1).lower()
-    task = m.group(2).strip()
-    if task:
-      if target == "agent":
-        launch(["omarchy-agent-prompt", task])
-        return "On it. I've handed that to your default agent."
-      agent_id = "agy" if target == "antigravity" else target
-      launch(["omarchy-agent", "--agent", agent_id, "--prompt", task])
-      return f"On it. I've sent that to {target}."
+  # Explicit agent dispatch (opt-in only: prevents room audio from launching
+  # unattended coding agents without explicit user configuration).
+  if allow_agent_dispatch:
+    m = re.match(
+      r"^(?:ask|tell|have) (?:my |the )?(agent|claude|codex|opencode|pi|agy|antigravity) to (.+)$",
+      raw,
+      flags=re.IGNORECASE,
+    )
+    if m:
+      target = m.group(1).lower()
+      task = m.group(2).strip()
+      if task:
+        if target == "agent":
+          launch(["omarchy-agent-prompt", task])
+          return "On it. I've handed that to your default agent."
+        agent_id = "agy" if target == "antigravity" else target
+        launch(["omarchy-agent", "--agent", agent_id, "--prompt", task])
+        return f"On it. I've sent that to {target}."
 
   return None
 

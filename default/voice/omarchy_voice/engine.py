@@ -63,11 +63,10 @@ class ShellOverlayBridge:
 
     _atomic_write_json(self.state_file, snapshot)
     if self.enable_ipc:
-      verb = "update" if snapshot.get("active") else "close"
-      args = ["omarchy-shell", "-q", "voice", verb]
-      if verb == "update":
-        args.append(json.dumps(snapshot, separators=(",", ":")))
-      subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+      # Never pass transcripts or replies in CLI argv (readable via /proc/<pid>/cmdline);
+      # Voice.qml reads the 0600 state.json file directly on refresh.
+      verb = "refresh" if snapshot.get("active") else "close"
+      subprocess.run(["omarchy-shell", "-q", "voice", verb], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 class VoiceEngine:
@@ -97,14 +96,21 @@ class VoiceEngine:
     self.overlay = overlay
     self.once = once
     self.aec_active = aec_active
-    self.reflex_fn = reflex_fn if reflex_fn is not None else (try_local_reflex if cfg.brain.local_reflex else None)
+    if reflex_fn is not None:
+      self.reflex_fn = reflex_fn
+    elif cfg.brain.local_reflex:
+      allow_dispatch = cfg.brain.agent_dispatch
+      self.reflex_fn = lambda text: try_local_reflex(text, allow_agent_dispatch=allow_dispatch)
+    else:
+      self.reflex_fn = None
 
     self.history: list[dict[str, str]] = []
     self._stop_event = threading.Event()
-    self._turn_cancel = threading.Event()
+    self._turn_lock = threading.Lock()
+    self._active_turn_id = 0
+    self._active_turn_cancel: threading.Event | None = None
     self._speaking_event = threading.Event()
     self._thinking_event = threading.Event()
-    self._turn_lock = threading.Lock()
     self._turn_thread: threading.Thread | None = None
     self._turn_done = threading.Event()
 
@@ -113,7 +119,9 @@ class VoiceEngine:
     self._cancel_active_turn()
 
   def _cancel_active_turn(self) -> None:
-    self._turn_cancel.set()
+    with self._turn_lock:
+      if self._active_turn_cancel is not None:
+        self._active_turn_cancel.set()
     self.player.interrupt()
 
   def _wait_active_turn(self, timeout: float = 2.0) -> None:
@@ -125,74 +133,107 @@ class VoiceEngine:
   def _start_turn(self, pcm_bytes: bytes) -> None:
     self._cancel_active_turn()
     self._wait_active_turn(timeout=1.0)
-    self._turn_cancel.clear()
     self._turn_done.clear()
-    self.player.clear_interrupt()
 
-    t = threading.Thread(target=self._run_turn, args=(pcm_bytes,), daemon=True)
+    # Each turn gets its own immutable cancellation event so a delayed prior turn
+    # can NEVER be revived when a new turn starts.
+    turn_cancel = threading.Event()
     with self._turn_lock:
+      self._active_turn_id += 1
+      turn_id = self._active_turn_id
+      self._active_turn_cancel = turn_cancel
+      self.player.clear_interrupt()
+      t = threading.Thread(target=self._run_turn, args=(pcm_bytes, turn_id, turn_cancel), daemon=True)
       self._turn_thread = t
     t.start()
 
-  def _run_turn(self, pcm_bytes: bytes) -> None:
+  def _is_current_turn(self, turn_id: int, turn_cancel: threading.Event) -> bool:
+    if turn_cancel.is_set() or self._stop_event.is_set():
+      return False
+    with self._turn_lock:
+      return self._active_turn_id == turn_id
+
+  def _run_turn(self, pcm_bytes: bytes, turn_id: int, turn_cancel: threading.Event) -> None:
     self._thinking_event.set()
     try:
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
       self.overlay.update(active=True, phase="thinking", assistant_text="")
       user_text = self.stt.transcribe(pcm_bytes, sample_rate=self.cfg.audio.sample_rate).strip()
-      if not user_text or self._turn_cancel.is_set() or self._stop_event.is_set():
+      if not user_text or not self._is_current_turn(turn_id, turn_cancel):
         return
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
       # Fast local OS reflex (<50ms) before hitting LLM.
       reflex_reply = self.reflex_fn(user_text) if self.reflex_fn else None
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
       if reflex_reply is not None:
-        self._speak_stream(user_text, iter([reflex_reply]))
+        self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel)
         return
 
       tokens = self.brain.stream_reply(
         user_text,
         list(self.history),
-        cancel_check=lambda: self._turn_cancel.is_set() or self._stop_event.is_set(),
+        cancel_check=lambda: not self._is_current_turn(turn_id, turn_cancel),
       )
-      self._speak_stream(user_text, tokens)
+      self._speak_stream(user_text, tokens, turn_id, turn_cancel)
     except Exception as exc:
-      if not self._turn_cancel.is_set() and not self._stop_event.is_set():
+      if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
     finally:
-      self._thinking_event.clear()
-      self._speaking_event.clear()
-      self._turn_done.set()
-      if not self._stop_event.is_set() and not self.once and not self._turn_cancel.is_set():
-        self.overlay.update(active=True, phase="listening")
+      with self._turn_lock:
+        is_latest = self._active_turn_id == turn_id
+      if is_latest:
+        self._thinking_event.clear()
+        self._speaking_event.clear()
+        self._turn_done.set()
+        if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
+          self.overlay.update(active=True, phase="listening")
 
-  def _speak_stream(self, user_text: str, token_stream: Iterable[str]) -> None:
+  def _speak_stream(
+    self,
+    user_text: str,
+    token_stream: Iterable[str],
+    turn_id: int,
+    turn_cancel: threading.Event,
+  ) -> None:
     clause_queue: queue.Queue[str | None] = queue.Queue(maxsize=8)
     spoken_parts: list[str] = []
+    worker_done = threading.Event()
+    playback_aborted = threading.Event()
+
+    def cancelled() -> bool:
+      return worker_done.is_set() or not self._is_current_turn(turn_id, turn_cancel)
 
     def tts_worker() -> None:
-      while not self._turn_cancel.is_set() and not self._stop_event.is_set():
-        try:
-          clause = clause_queue.get(timeout=0.05)
-        except queue.Empty:
-          continue
-        if clause is None:
-          return
-        if self._turn_cancel.is_set() or self._stop_event.is_set():
-          return
-        pcm, sr = self.tts.synthesize(clause)
-        if not pcm or self._turn_cancel.is_set() or self._stop_event.is_set():
-          continue
-        self._thinking_event.clear()
-        self._speaking_event.set()
-        self.overlay.update(
-          active=True,
-          phase="speaking",
-          assistant_text=" ".join(spoken_parts),
-        )
-        completed = self.player.play_pcm_s16(pcm, sr)
-        if not completed:
-          return
+      try:
+        while not cancelled():
+          try:
+            clause = clause_queue.get(timeout=0.05)
+          except queue.Empty:
+            continue
+          if clause is None:
+            return
+          if cancelled():
+            return
+          pcm, sr = self.tts.synthesize(clause)
+          if not pcm or cancelled():
+            continue
+          self._thinking_event.clear()
+          self._speaking_event.set()
+          self.overlay.update(
+            active=True,
+            phase="speaking",
+            assistant_text=" ".join(spoken_parts),
+          )
+          completed = self.player.play_pcm_s16(pcm, sr)
+          if not completed:
+            playback_aborted.set()
+            return
+      finally:
+        worker_done.set()
 
     worker = threading.Thread(target=tts_worker, daemon=True)
     worker.start()
@@ -200,32 +241,39 @@ class VoiceEngine:
     chunker = SpokenProseChunker()
     try:
       for token in token_stream:
-        if self._turn_cancel.is_set() or self._stop_event.is_set():
+        if cancelled():
           break
         for clause in chunker.feed(token):
           spoken_parts.append(clause)
-          self._put_clause(clause_queue, clause)
-      if not self._turn_cancel.is_set() and not self._stop_event.is_set():
+          if not self._put_clause(clause_queue, clause, cancelled):
+            break
+      if not cancelled():
         for clause in chunker.flush():
           spoken_parts.append(clause)
-          self._put_clause(clause_queue, clause)
+          if not self._put_clause(clause_queue, clause, cancelled):
+            break
     finally:
-      self._put_clause(clause_queue, None)
+      self._put_clause(clause_queue, None, cancelled)
       worker.join(timeout=60.0)
 
     full_reply = " ".join(spoken_parts).strip()
-    if full_reply and not self._turn_cancel.is_set():
+    if full_reply and self._is_current_turn(turn_id, turn_cancel) and not playback_aborted.is_set():
       self.history.append({"role": "user", "content": user_text})
       self.history.append({"role": "assistant", "content": full_reply})
       max_msgs = self.cfg.brain.max_history_turns * 2
       if max_msgs > 0 and len(self.history) > max_msgs:
         self.history = self.history[-max_msgs:]
 
-  def _put_clause(self, q: queue.Queue[str | None], item: str | None) -> None:
-    while not self._turn_cancel.is_set() and not self._stop_event.is_set():
+  def _put_clause(
+    self,
+    q: queue.Queue[str | None],
+    item: str | None,
+    cancelled: Callable[[], bool],
+  ) -> bool:
+    while not cancelled():
       try:
         q.put(item, timeout=0.05)
-        return
+        return True
       except queue.Full:
         continue
     if item is None:
@@ -233,6 +281,7 @@ class VoiceEngine:
         q.put_nowait(None)
       except queue.Full:
         pass
+    return False
 
   def run_frames(self, frame_iter: Iterable[bytes]) -> None:
     """Process 32ms mono s16le PCM frames in full-duplex mode with instant barge-in."""
@@ -351,60 +400,63 @@ def run_live_session(
   pid_file = rdir / "voice.pid"
   pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
 
-  mdir = models_dir()
-  silero_path = mdir / SILERO_VAD_FILE
-  if silero_path.is_file():
-    vad: FrameVAD = SileroVAD(silero_path, threshold=cfg.vad.threshold, sample_rate=cfg.audio.sample_rate)
-  else:
-    vad = EnergyVAD()
+  try:
+    mdir = models_dir()
+    silero_path = mdir / SILERO_VAD_FILE
+    if silero_path.is_file():
+      vad: FrameVAD = SileroVAD(silero_path, threshold=cfg.vad.threshold, sample_rate=cfg.audio.sample_rate)
+    else:
+      vad = EnergyVAD()
 
-  smart_turn_path = mdir / SMART_TURN_FILE
-  turn_detector = SmartTurnDetector(
-    smart_turn_path if smart_turn_path.is_file() else None,
-    threshold=cfg.vad.smart_turn_threshold,
-  )
-
-  stt = build_stt(cfg.stt, root_models=mdir)
-  tts = build_tts(cfg.tts, root_models=mdir)
-  brain = resolve_brain(cfg.brain)
-  overlay = ShellOverlayBridge(rdir)
-
-  aec = PipeWireAEC(enabled=(cfg.audio.aec and not no_aec), state_dir=rdir)
-  with aec:
-    capture = AudioCapture(
-      sample_rate=cfg.audio.sample_rate,
-      frame_samples=cfg.audio.frame_samples,
-      target=aec.capture_target,
-    )
-    player = AudioPlayer(target=aec.playback_target)
-    engine = VoiceEngine(
-      cfg=cfg,
-      vad=vad,
-      turn_detector=turn_detector,
-      stt=stt,
-      tts=tts,
-      brain=brain,
-      player=player,
-      overlay=overlay,
-      once=once,
-      aec_active=aec.active,
+    smart_turn_path = mdir / SMART_TURN_FILE
+    turn_detector = SmartTurnDetector(
+      smart_turn_path if smart_turn_path.is_file() else None,
+      threshold=cfg.vad.smart_turn_threshold,
     )
 
-    def _handle_sig(_signum, _frame) -> None:
-      engine.stop()
-      capture.stop()
+    stt = build_stt(cfg.stt, root_models=mdir)
+    tts = build_tts(cfg.tts, root_models=mdir)
+    brain = resolve_brain(cfg.brain)
+    overlay = ShellOverlayBridge(rdir)
 
-    signal.signal(signal.SIGTERM, _handle_sig)
-    signal.signal(signal.SIGINT, _handle_sig)
+    aec = PipeWireAEC(enabled=(cfg.audio.aec and not no_aec), state_dir=rdir)
+    with aec:
+      capture = AudioCapture(
+        sample_rate=cfg.audio.sample_rate,
+        frame_samples=cfg.audio.frame_samples,
+        target=aec.capture_target,
+      )
+      player = AudioPlayer(target=aec.playback_target)
+      engine = VoiceEngine(
+        cfg=cfg,
+        vad=vad,
+        turn_detector=turn_detector,
+        stt=stt,
+        tts=tts,
+        brain=brain,
+        player=player,
+        overlay=overlay,
+        once=once,
+        aec_active=aec.active,
+      )
 
-    try:
-      engine.run_frames(capture.frames())
-    finally:
-      capture.stop()
+      def _handle_sig(_signum, _frame) -> None:
+        engine.stop()
+        capture.stop()
+
+      signal.signal(signal.SIGTERM, _handle_sig)
+      signal.signal(signal.SIGINT, _handle_sig)
+
       try:
+        engine.run_frames(capture.frames())
+      finally:
+        capture.stop()
+  finally:
+    try:
+      if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
         pid_file.unlink()
-      except OSError:
-        pass
+    except OSError:
+      pass
   return 0
 
 
