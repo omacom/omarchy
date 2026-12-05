@@ -2,17 +2,18 @@
 
 # omarchy:group=voice
 # omarchy:summary=Talk to Omarchy and hear it talk back
-# omarchy:subcommand=toggle [--voice <name>] — Toggle live full-duplex voice mode on or off
-# omarchy:subcommand=start [--once] [--foreground] [--voice <name>] — Start voice mode
+# omarchy:subcommand=toggle [--voice <name>] [--stt <engine>] [--record] — Toggle live full-duplex voice mode on or off
+# omarchy:subcommand=start [--once] [--foreground] [--voice <name>] [--stt <engine>] [--record] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
-# omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
+# omarchy:subcommand=once [--voice <name>] [--stt <engine>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=tour [--foreground] [--voice <name>] — Take an interactive voice-led tour of Omarchy
 # omarchy:subcommand=voice [woman|man|<name>] — Show or set the preferred voice (with sample preview)
+# omarchy:subcommand=stt [local|superwhisper|auto] — Show or set the pluggable speech-to-text engine
 # omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
 # omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
-# omarchy:examples=omarchy voice setup | omarchy voice toggle | omarchy voice voice man | omarchy voice tour | omarchy voice say "Tests are green"
+# omarchy:examples=omarchy voice setup | omarchy voice toggle | omarchy voice stt superwhisper | omarchy voice voice man | omarchy voice tour
 
 set -euo pipefail
 
@@ -75,13 +76,13 @@ start_session() {
       foreground=1
       shift
       ;;
-    --once)
+    --once | --record)
       run_args+=("$1")
       shift
       ;;
-    --voice)
+    --voice | --stt)
       (( $# >= 2 )) || {
-        echo "omarchy-voice: --voice requires a value" >&2
+        echo "omarchy-voice: $1 requires a value" >&2
         exit 2
       }
       run_args+=("$1" "$2")
@@ -244,6 +245,9 @@ voice)
     run_py voice --preview "$@"
   fi
   ;;
+stt)
+  run_py stt "$@"
+  ;;
 stop)
   stop_session
   ;;
@@ -271,7 +275,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|tour|voice|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|tour|voice|stt|say|status|setup|doctor>" >&2
   exit 2
   ;;
 esac

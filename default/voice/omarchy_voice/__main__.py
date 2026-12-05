@@ -9,11 +9,14 @@ import sys
 from .engine import (
   VOICE_PRESETS,
   collect_doctor_report,
+  load_stt_preference,
   load_voice_preference,
   run_live_session,
   run_say,
+  save_stt_preference,
   save_voice_preference,
 )
+from .stt import STT_ENGINES, SuperwhisperSTT
 from .tour import run_tour_session
 
 
@@ -24,6 +27,8 @@ def main(argv: list[str] | None = None) -> int:
   p_run = sub.add_parser("run", help="Run voice session")
   p_run.add_argument("--once", action="store_true", help="Listen for one turn, reply, and exit")
   p_run.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
+  p_run.add_argument("--stt", default="", help="STT engine (local, superwhisper, auto)")
+  p_run.add_argument("--record", action="store_true", help="Save captured turn WAVs in runtime dir for debugging")
 
   p_tour = sub.add_parser("tour", help="Run the interactive voice-led Omarchy tour")
   p_tour.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
@@ -31,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
   p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man)")
   p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man) or Kokoro ID")
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
+
+  p_stt = sub.add_parser("stt", help="Show or set the preferred STT engine (local, superwhisper, auto)")
+  p_stt.add_argument("name", nargs="?", default="", help="STT engine: local, superwhisper, or auto")
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
@@ -77,11 +85,24 @@ def main(argv: list[str] | None = None) -> int:
         pass
     return 0
 
+  if args.cmd == "stt":
+    if not args.name:
+      current = load_stt_preference()
+      sw = "available" if SuperwhisperSTT.is_available() else "not running"
+      print(f"Current STT engine: {current} (options: {', '.join(STT_ENGINES)}; superwhisper={sw})")
+      return 0
+    if args.name.strip().lower() not in STT_ENGINES:
+      print(f"Unknown STT engine {args.name!r}. Choose one of: {', '.join(STT_ENGINES)}", file=sys.stderr)
+      return 2
+    chosen = save_stt_preference(args.name)
+    print(f"STT engine set to: {chosen}")
+    return 0
+
   if args.cmd == "say":
     return run_say(" ".join(args.text), voice=args.voice)
 
   if args.cmd == "run":
-    return run_live_session(once=args.once, voice=args.voice)
+    return run_live_session(once=args.once, voice=args.voice, stt=args.stt, record=args.record)
 
   if args.cmd == "tour":
     return run_tour_session(voice=args.voice)

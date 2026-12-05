@@ -56,7 +56,7 @@ import sys
 import threading
 import time
 
-from omarchy_voice.audio import AudioDucker, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   LocalModelBrain,
   RoutedVoiceBrain,
@@ -81,10 +81,13 @@ from omarchy_voice.engine import (
   VoiceEngine,
   _is_ack_loop,
   _is_self_echo,
+  load_stt_preference,
   load_voice_preference,
   normalize_voice_name,
+  save_stt_preference,
   save_voice_preference,
 )
+from omarchy_voice.stt import LocalServerSTT, SuperwhisperSTT
 from omarchy_voice.tour import TourStateMachine
 
 tmp = Path(sys.argv[1])
@@ -786,11 +789,42 @@ try:
   assert normalize_voice_name("male") == "man"
   save_voice_preference("man")
   assert load_voice_preference() == "man"
+  assert load_stt_preference() == "local"
+  save_stt_preference("superwhisper")
+  assert load_stt_preference() == "superwhisper"
+  assert load_voice_preference() == "man"
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)
   else:
     os.environ["XDG_CONFIG_HOME"] = old_xdg_cfg
+
+# --- Linear utterance normalization + pluggable SuperwhisperSTT ---
+quiet_tone = struct.pack("<512h", *([200] * 512))
+norm_tone = normalize_utterance_pcm(quiet_tone)
+assert pcm_rms(norm_tone) > pcm_rms(quiet_tone) * 4.0 and pcm_rms(norm_tone) <= 0.12
+fake_sw_bin = tmp / "fake-superwhisper"
+fake_sw_bin.write_text(
+  "#!/bin/bash\n"
+  "if [[ $1 == transcribe ]]; then\n"
+  "  [[ -f $2 ]] || exit 1\n"
+  "  echo '{\"ok\":true,\"session_id\":42}'\n"
+  "elif [[ $1 == read ]]; then\n"
+  "  echo '{\"session_id\":42,\"text\":\"Open Cliamp.\"}'\n"
+  "fi\n",
+  encoding="utf-8",
+)
+fake_sw_bin.chmod(0o755)
+sw_work = tmp / "sw-work"
+sw_work.mkdir()
+sw = SuperwhisperSTT(work_dir=sw_work, binary=str(fake_sw_bin), poll_interval_secs=0.01)
+assert sw.transcribe(quiet_tone) == "Open Cliamp."
+assert list(sw_work.glob("*.wav")) == [], "SuperwhisperSTT must clean up temp WAV files"
+# Fallback to local STT when superwhisper fails
+class StubLocal:
+  def transcribe(self, pcm, sample_rate=16000, hotwords=""): return "local fallback"
+sw_bad = SuperwhisperSTT(fallback=LocalServerSTT(StubLocal()), work_dir=sw_work, binary="/nonexistent-sw")
+assert sw_bad.transcribe(quiet_tone) == "local fallback"
 
 # --- Self-echo and 'Glad to help / Got it / Standing by' ack-loop breaker ---
 assert _is_self_echo("Got it.", "Got it.", 0.8) is True

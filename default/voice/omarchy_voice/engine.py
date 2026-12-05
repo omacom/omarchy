@@ -40,6 +40,7 @@ from .client import (
   discover_voice_model,
   ensure_voice_model_running,
 )
+from .stt import STT_ENGINES, LocalServerSTT, resolve_stt_engine, write_pcm_wav
 
 SAMPLE_RATE = 16000
 FRAME_MS = 32
@@ -186,26 +187,61 @@ def normalize_voice_name(raw: str) -> str:
   return VOICE_ALIASES.get(cleaned.lower(), cleaned)
 
 
-def load_voice_preference() -> str:
+def _load_voice_config() -> dict:
   path = voice_config_path()
   try:
     if path.is_file():
       data = json.loads(path.read_text(encoding="utf-8"))
-      if isinstance(data, dict) and data.get("voice"):
-        return normalize_voice_name(str(data["voice"]))
+      if isinstance(data, dict):
+        return data
   except Exception:
     pass
+  return {}
+
+
+def _save_voice_config(data: dict) -> None:
+  path = voice_config_path()
+  path.parent.mkdir(parents=True, exist_ok=True)
+  tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+  tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+  os.chmod(tmp, 0o600)
+  os.replace(tmp, path)
+
+
+def load_voice_preference() -> str:
+  data = _load_voice_config()
+  if data.get("voice"):
+    return normalize_voice_name(str(data["voice"]))
   return DEFAULT_VOICE
 
 
 def save_voice_preference(voice: str) -> str:
   chosen = normalize_voice_name(voice)
-  path = voice_config_path()
-  path.parent.mkdir(parents=True, exist_ok=True)
-  tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-  tmp.write_text(json.dumps({"voice": chosen}, indent=2) + "\n", encoding="utf-8")
-  os.chmod(tmp, 0o600)
-  os.replace(tmp, path)
+  data = _load_voice_config()
+  data["voice"] = chosen
+  _save_voice_config(data)
+  return chosen
+
+
+def normalize_stt_name(raw: str) -> str:
+  cleaned = (raw or "").strip().lower()
+  if cleaned in STT_ENGINES:
+    return cleaned
+  return "local"
+
+
+def load_stt_preference() -> str:
+  data = _load_voice_config()
+  if data.get("stt"):
+    return normalize_stt_name(str(data["stt"]))
+  return "local"
+
+
+def save_stt_preference(stt: str) -> str:
+  chosen = normalize_stt_name(stt)
+  data = _load_voice_config()
+  data["stt"] = chosen
+  _save_voice_config(data)
   return chosen
 
 
@@ -301,6 +337,8 @@ class VoiceEngine:
     enable_filler: bool = True,
     hotwords: str | None = None,
     mic_preamp_gain: float = 1.0,
+    stt_engine=None,
+    record_dir: Path | None = None,
   ) -> None:
     self.client = client
     self.brain = brain
@@ -322,6 +360,8 @@ class VoiceEngine:
     self.enable_filler = enable_filler
     self._hotwords = hotwords
     self.mic_preamp_gain = max(1.0, float(mic_preamp_gain))
+    self.stt_engine = stt_engine if stt_engine is not None else LocalServerSTT(client)
+    self.record_dir = record_dir
     self._filler_idx = 0
 
     self.history: list[dict[str, str]] = []
@@ -488,14 +528,31 @@ class VoiceEngine:
         self._hotwords = collect_stt_hotwords()
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
       stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
+      saved_wav = ""
+      if self.record_dir is not None:
+        try:
+          self.record_dir.mkdir(parents=True, exist_ok=True)
+          os.chmod(self.record_dir, 0o700)
+          wav_file = self.record_dir / f"turn-{int(time.time() * 1000)}-{turn_id}.wav"
+          write_pcm_wav(wav_file, stt_pcm, sample_rate=SAMPLE_RATE)
+          saved_wav = wav_file.name
+        except OSError:
+          saved_wav = ""
       t_stt = time.monotonic()
-      try:
-        user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE, hotwords=self._hotwords).strip()
-      except TypeError:
-        user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
+      user_text = self.stt_engine.transcribe(stt_pcm, sample_rate=SAMPLE_RATE, hotwords=self._hotwords).strip()
       stt_ms = round((time.monotonic() - t_stt) * 1000.0, 1)
       dur_s = round(len(pcm_bytes) / (SAMPLE_RATE * 2), 2)
-      _vlog("stt", dur_s=dur_s, raw_rms=raw_utt_rms, stt_rms=round(pcm_rms(stt_pcm), 4), ms=stt_ms, text=user_text)
+      log_fields = dict(
+        engine=getattr(self.stt_engine, "name", "local"),
+        dur_s=dur_s,
+        raw_rms=raw_utt_rms,
+        stt_rms=round(pcm_rms(stt_pcm), 4),
+        ms=stt_ms,
+        text=user_text,
+      )
+      if saved_wav:
+        log_fields["wav"] = saved_wav
+      _vlog("stt", **log_fields)
       if not user_text or not self._is_current_turn(turn_id, turn_cancel):
         return
 
@@ -928,11 +985,14 @@ class VoiceEngine:
       self.overlay.update(active=False, phase="idle")
 
 
-def run_live_session(once: bool = False, voice: str = "") -> int:
+def run_live_session(once: bool = False, voice: str = "", stt: str = "", record: bool = False) -> int:
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
+  chosen_stt = normalize_stt_name(stt) if stt else load_stt_preference()
   rdir = runtime_dir()
   rdir.mkdir(parents=True, exist_ok=True)
   os.chmod(rdir, 0o700)
+  record_enabled = record or os.environ.get("OMARCHY_VOICE_RECORD", "").strip().lower() in ("1", "true", "yes")
+  rec_dir = (rdir / "recordings") if record_enabled else None
 
   # Single-instance session lock prevents concurrent starts from overwriting PID/AEC state.
   lock_fp = open(rdir / "session.lock", "a+", encoding="utf-8")
@@ -959,6 +1019,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           capture = AudioCapture(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES, target=aec.capture_target)
           player = AudioPlayer(target=aec.playback_target)
           speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
+          stt_backend = resolve_stt_engine(chosen_stt, client, work_dir=rdir)
+          _vlog("session_start", voice=chosen_voice, stt=getattr(stt_backend, "name", chosen_stt), aec=aec.active, record=bool(rec_dir))
           engine = VoiceEngine(
             client=client,
             brain=brain,
@@ -974,6 +1036,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             barge_in_vad_threshold=SPEAKER_BARGE_IN_VAD if speaker_aec_barge_in else VAD_THRESHOLD,
             barge_in_rms_threshold=SPEAKER_BARGE_IN_RMS if speaker_aec_barge_in else 0.0,
             mic_preamp_gain=MIC_PREAMP_GAIN,
+            stt_engine=stt_backend,
+            record_dir=rec_dir,
             # Never execute local desktop actions from a remote server's transcript.
             allow_local_reflex=not endpoint.remote,
           )
