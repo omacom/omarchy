@@ -229,6 +229,7 @@ local config = { ["decoration.shadow.enabled"] = false }
 local rules = {}
 local placed = {}
 local active = { id = 1 }
+local focused = nil
 local titlebars_installed = os.getenv("TITLEBARS_INSTALLED") == "1"
 
 local monitor = { width = 2560, height = 1440, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 30, bottom = 0 } }
@@ -248,6 +249,10 @@ function window(address, workspace, options)
   }
   table.insert(all, created)
   return created
+end
+
+function focus(target)
+  focused = target
 end
 
 function has_tag(target, tag)
@@ -313,6 +318,8 @@ hl = {
           end
         end
       end
+    elseif action.action == "toggle" then
+      focused.floating = not focused.floating
     else
       target.floating = action.action == "on"
     end
@@ -333,6 +340,7 @@ hl = {
   end,
   timer = function(callback) callback() end,
   get_active_workspace = function() return active end,
+  get_active_window = function() return focused end,
   get_config = function(key) return config[key] end,
   config = function(values)
     if values.plugin then
@@ -545,6 +553,43 @@ assert(alone.size.x == 1100, "a window alone on its workspace floated at the siz
   fail "a workspace floated all at once keeps its windows where they were tiled"
 fi
 pass "a workspace floated all at once keeps its windows where they were tiled"
+
+# Hyprland floats a tile around its middle, a little larger than it was, and
+# the titlebar goes above that: under the bar for a tile along the top. Super +
+# T moves the window down just far enough, and shrinks one too large for the
+# screen. An app that will not shrink to its spot grows back around its middle
+# once asked, and is brought back into view after that.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local bar, titlebar = 30, 30
+
+local top = window("0x1", 1, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(top)
+o.toggle_floating()()
+assert(top.floating, "Super + T did not float the window")
+assert(top.at.y == bar + titlebar, "a window floated from the top row has its titlebar under the bar, or was moved further than that takes")
+assert(top.at.x == 1280 and top.size.x == 1275 and top.size.y == 700, "a floated window that fits was resized or moved sideways")
+
+local whole = window("0x2", 2, { at = { x = 5, y = 35 }, size = { x = 2550, y = 1400 } })
+focus(whole)
+o.toggle_floating()()
+assert(whole.at.y == bar + titlebar and whole.at.y + whole.size.y <= 1440, "a floated window too tall for the screen was not fitted to it")
+assert(whole.at.x == 5 and whole.size.x == 2550, "a floated window was narrowed with room to spare")
+
+local stubborn = window("0x3", 3, { at = { x = 10, y = 40 }, size = { x = 1265, y = 400 } })
+window("0x4", 3, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 400 } })
+local answered = hl.timer
+hl.timer = function(callback)
+  stubborn.at.y = stubborn.at.y - (900 - stubborn.size.y) / 2
+  stubborn.size.y = 900
+  answered(callback)
+end
+o.workspace_mode({ workspace = "3", mode = "floating" })
+assert(stubborn.size.y == 900 and stubborn.at.y == bar + titlebar, "an app that would not shrink to its spot has its titlebar out of view")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a window floated where it was tiled keeps its titlebar in view"
+fi
+pass "a window floated where it was tiled keeps its titlebar in view"
 
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
