@@ -245,6 +245,7 @@ pass "a mode that failed to apply is neither saved nor announced as set"
 # the workspace-mode directory itself a regular file while keeping the enabled
 # layout selection readable.
 blocked="$home_dir/.local/state/omarchy/workspace-layouts"
+rm -rf "$blocked"
 printf 'not a directory\n' >"$blocked"
 : >"$log_file"
 : >"$notification_log"
