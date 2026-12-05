@@ -328,32 +328,63 @@ pass "omarchy-sleep-stats tracks battery drain, clamps wrapped S0ix, and ignores
 
 # omarchy-battery-limit CLI transitions (on/off/once/toggle/status) via stubbed busctl.
 printf 'false\n' >"$hwdb_dir/upower-enabled"
-cat >"$hwdb_dir/bin/busctl" <<STUB
+cat >"$hwdb_dir/bin/busctl" <<'STUB'
 #!/bin/bash
-if [[ \$* == *"tree --list org.freedesktop.UPower"* ]]; then
-  echo "/org/freedesktop/UPower/devices/battery_BAT1"
-  exit 0
-fi
-if [[ \$1 == "get-property" ]]; then
-  case "\$5" in
-    PowerSupply|ChargeThresholdSupported) echo "b true" ;;
-    ChargeThresholdEnabled) echo "b \$(cat "$hwdb_dir/upower-enabled")" ;;
-    ChargeThresholdSettingsSupported) echo "u 3" ;;
-    ChargeEndThreshold) echo "u 80" ;;
-    ChargeStartThreshold) echo "u 75" ;;
-    NativePath) echo 's "BAT1"' ;;
-  esac
-  exit 0
-fi
-if [[ \$1 == "call" && \$5 == "EnableChargeThreshold" ]]; then
-  printf '%s\n' "\$7" >"$hwdb_dir/upower-enabled"
-  exit 0
-fi
-exit 1
-STUB
-chmod +x "$hwdb_dir/bin/busctl"
+set -euo pipefail
 
-limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/limit-state" PATH="$hwdb_dir/bin:$PATH")
+battery_path=/org/freedesktop/UPower/devices/battery_
+case "${6:-}" in
+  EnumerateDevices)
+    [[ ${LIMIT_TEST_READ_FAILURE:-} != "enumerate" ]] || exit 1
+    batteries=("${battery_path}BAT1")
+    if [[ -f $LIMIT_TEST_DIR/upower-BAT2 ]]; then
+      batteries+=("${battery_path}BAT2" "${battery_path}absent" "${battery_path}mouse")
+    fi
+    jq -cn --args '$ARGS.positional | {data: [.]}' "${batteries[@]}"
+    exit 0
+    ;;
+  GetAll)
+    name=${4#"$battery_path"}
+    [[ ${LIMIT_TEST_READ_FAILURE:-} != "$name" ]] || exit 1
+    present=true supply=true start=75 end=80 enabled=true
+    case "$name" in
+      BAT1) enabled=$(<"$LIMIT_TEST_DIR/upower-enabled") ;;
+      BAT2) enabled=$(<"$LIMIT_TEST_DIR/upower-BAT2"); start=55; end=60 ;;
+      absent) present=false ;;
+      mouse) supply=false ;;
+    esac
+    jq -cn --arg name "$name" --argjson start "$start" --argjson end "$end" \
+      --argjson present "$present" --argjson supply "$supply" --argjson enabled "$enabled" '
+      {data: [{
+        NativePath: {data: $name}, Type: {data: 2},
+        IsPresent: {data: $present}, PowerSupply: {data: $supply},
+        ChargeThresholdEnabled: {data: $enabled}, ChargeThresholdSupported: {data: true},
+        ChargeThresholdSettingsSupported: {data: 3},
+        ChargeStartThreshold: {data: $start}, ChargeEndThreshold: {data: $end}
+      }]}'
+    exit 0
+    ;;
+esac
+case "${3#"$battery_path"}" in
+  BAT1) enabled_file="$LIMIT_TEST_DIR/upower-enabled" ;;
+  BAT2) enabled_file="$LIMIT_TEST_DIR/upower-BAT2" ;;
+  *) exit 1 ;;
+esac
+if [[ $1 == "get-property" && $5 == "ChargeThresholdEnabled" ]]; then
+  echo "b $(<"$enabled_file")"
+elif [[ $1 == "call" && $5 == "EnableChargeThreshold" ]]; then
+  printf '%s\n' "$7" >"$enabled_file"
+else
+  exit 1
+fi
+STUB
+cat >"$hwdb_dir/bin/omarchy-shell" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$hwdb_dir/bin/busctl" "$hwdb_dir/bin/omarchy-shell"
+
+limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/limit-state" LIMIT_TEST_DIR="$hwdb_dir" PATH="$hwdb_dir/bin:$PATH")
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports initial off state"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "battery-limit enables charge limit"
@@ -366,3 +397,21 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
+
+printf 'true\n' >"$hwdb_dir/upower-BAT2"
+mixed_out=$(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status --shell)
+grep -Fxq $'state\tmixed' <<<"$mixed_out" || fail "battery limit reports mixed settings" "$mixed_out"
+grep -Fxq $'mode\tdifferent' <<<"$mixed_out" || fail "battery limit reports separate policies" "$mixed_out"
+! grep -q '^end' <<<"$mixed_out" || fail "battery limit does not advertise one battery's cap for both" "$mixed_out"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "toggling mixed settings enables all present system batteries"
+pass "battery limit handles mixed policies and excludes absent and peripheral batteries"
+
+for failure in enumerate BAT2; do
+  if result=$(env "${limit_env[@]}" LIMIT_TEST_READ_FAILURE="$failure" "$ROOT/bin/omarchy-battery-limit" status --shell); then
+    fail "a failed UPower read exits unsuccessfully" "$result"
+  fi
+  [[ -z $result ]] || fail "a failed UPower read emits no partial state" "$result"
+done
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "battery limit recovers after a failed read"
+pass "battery limit distinguishes UPower read failures and recovers"
