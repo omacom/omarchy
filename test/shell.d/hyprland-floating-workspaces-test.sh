@@ -584,6 +584,27 @@ assert(rule.match.title == "negative:(?:^Picker$)", "the open rule does not pass
 fi
 pass "apps with float rules of their own are left to them on a floating workspace"
 
+# Rules that float a specific window of an app via initial_class and
+# initial_title (like Little Zen) pass over only the matching initial_title so
+# the rest of the app still floats with the workspace, while a bare
+# initial_class rule excludes the app as a whole.
+printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
+if ! run_lua '
+o.window({ initial_class = "^zen$", initial_title = "^(.*(—|-) )?Little Zen$" }, { float = true })
+o.window({ initial_class = "^only-initial$" }, { float = true })
+require("default.hypr.workspace-layouts")
+local rule = latest_open_rule()
+assert(rule.match.initial_title == "negative:(?:^(.*(—|-) )?Little Zen$)", "the open rule does not pass over an initial_title float rule: " .. tostring(rule.match.initial_title))
+assert(rule.match.initial_class == "negative:(?:^only-initial$)", "a scoped initial_title rule must not exclude the whole initial_class: " .. tostring(rule.match.initial_class))
+local little_zen = window("0x1", 1, { floating = true })
+state().subscriptions["window.open"][1](little_zen)
+o.workspace_mode({ workspace = "1", mode = "dwindle" })
+assert(little_zen.floating, "a popup floated by its own rule was tiled when the workspace returned to tiled mode")
+'; then
+  fail "initial_class and initial_title float rules keep their floating without excluding the rest of the app"
+fi
+pass "initial_class and initial_title float rules keep their floating without excluding the rest of the app"
+
 # Apps floated through a tag keep their floating too: one tagged into a tag a
 # float rule matches is passed over, while a rule floating a tag together with
 # a title passes over only that title, not everything with the tag.

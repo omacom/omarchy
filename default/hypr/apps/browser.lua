@@ -8,3 +8,11 @@ o.window("(^.+-youtube\\.com__.*$|^.+-www\\.bilibili\\.com__.*$|^.+-www\\.netfli
 
 -- Hide screen sharing notification windows.
 o.window({ title = ".*is sharing.*" }, { workspace = "special silent" })
+
+-- Float Little Zen (Zen Browser's quick-peek popup window) instead of tiling it
+-- like the main browser.
+o.window({ initial_class = "^zen$", initial_title = "^(.*(—|-) )?Little Zen$" }, {
+  float = true,
+  center = true,
+  size = { "(min(1280,monitor_w*0.85))", "(min(920,monitor_h*0.85))" },
+})
