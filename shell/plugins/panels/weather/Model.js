@@ -82,9 +82,14 @@ function parseGeocodingResults(raw) {
   }
 }
 
-function locationCommit(text, suggestions, selectedIndex) {
+function locationCommit(text, suggestions, selectedIndex, suggestionsQuery) {
   var name = String(text || "").replace(/^\s+|\s+$/g, "")
   if (name === "") return { name: "", latitude: null, longitude: null, country: "" }
+
+  if (suggestionsQuery !== undefined) {
+    var query = String(suggestionsQuery || "").replace(/^\s+|\s+$/g, "")
+    if (query !== name) return { name: name, latitude: null, longitude: null }
+  }
 
   var choices = suggestions || []
   var index = Math.max(0, Math.min(parseInt(selectedIndex, 10) || 0, choices.length - 1))

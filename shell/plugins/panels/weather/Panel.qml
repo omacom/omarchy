@@ -123,6 +123,7 @@ Panel {
   property bool savingLocationQueryStarted: false
   property var locationSuggestions: []
   property int suggestionIndex: 0
+  property string suggestionsQuery: ""
   property string geocodePendingQuery: ""
   property string geocodeActiveQuery: ""
 
@@ -224,12 +225,16 @@ Panel {
     savingLocationQueryStarted = false
     locationSuggestions = []
     suggestionIndex = 0
+    suggestionsQuery = ""
+    geocodePendingQuery = ""
+    geocodeDebounce.stop()
     Qt.callLater(function() {
       var locationField = root.locationInput()
-      if (!locationField) return
+      if (!locationField || !root.editingLocation) return
       locationField.text = root.configuredLocation
       locationField.selectAll()
       locationField.forceActiveFocus()
+      if (locationField.text.trim().length >= 2) geocodeDebounce.restart()
     })
   }
 
@@ -238,6 +243,9 @@ Panel {
     savingLocation = false
     savingLocationQueryStarted = false
     locationSuggestions = []
+    suggestionIndex = 0
+    suggestionsQuery = ""
+    geocodePendingQuery = ""
     geocodeDebounce.stop()
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
   }
@@ -245,11 +253,13 @@ Panel {
   function commitLocation() {
     var locationField = root.locationInput()
     if (!locationField) return
-    var location = Model.locationCommit(locationField.text, locationSuggestions, suggestionIndex)
+    var location = Model.locationCommit(locationField.text, locationSuggestions, suggestionIndex, suggestionsQuery)
     if (location.name === "") {
       clearLocation()
       return
     }
+    geocodeDebounce.stop()
+    geocodePendingQuery = ""
     savingLocation = true
     savingLocationQueryStarted = false
     configuredLocationState = {
@@ -268,6 +278,8 @@ Panel {
 
   function pickSuggestion(suggestion) {
     if (!suggestion) return
+    geocodeDebounce.stop()
+    geocodePendingQuery = ""
     savingLocation = true
     savingLocationQueryStarted = false
     configuredLocationState = {
@@ -306,6 +318,9 @@ Panel {
     var query = locationField ? locationField.text.trim() : ""
     if (query.length < 2) {
       locationSuggestions = []
+      suggestionsQuery = ""
+      suggestionIndex = 0
+      geocodePendingQuery = ""
       return
     }
     geocodePendingQuery = query
@@ -313,6 +328,7 @@ Panel {
   }
 
   function startGeocode() {
+    if (!editingLocation || savingLocation || geocodePendingQuery.length < 2) return
     geocodeActiveQuery = geocodePendingQuery
     geocodeProc.command = ["curl", "-fsS", "--max-time", "5", "-A", root.openMeteoUserAgent,
       "https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(geocodeActiveQuery) + "&count=5&language=en&format=json"]
@@ -474,9 +490,20 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        root.locationSuggestions = root.editingLocation ? Model.parseGeocodingResults(text) : []
+        var locationField = root.locationInput()
+        var currentQuery = locationField ? locationField.text.trim() : ""
+        if (root.editingLocation && !root.savingLocation && currentQuery.length >= 2 && root.geocodeActiveQuery === currentQuery) {
+          root.locationSuggestions = Model.parseGeocodingResults(text)
+          root.suggestionsQuery = root.geocodeActiveQuery
+        } else {
+          root.locationSuggestions = []
+          root.suggestionsQuery = ""
+        }
         root.suggestionIndex = 0
-        if (root.geocodePendingQuery !== root.geocodeActiveQuery) Qt.callLater(root.startGeocode)
+        if (root.editingLocation && !root.savingLocation && root.geocodePendingQuery.length >= 2
+            && root.geocodePendingQuery === currentQuery && root.geocodePendingQuery !== root.geocodeActiveQuery) {
+          Qt.callLater(root.startGeocode)
+        }
       }
     }
   }
@@ -697,7 +724,21 @@ Panel {
             foreground: root.bar.foreground
             font.family: root.bar.fontFamily
 
-            onTextChanged: if (root.editingLocation && !root.savingLocation) geocodeDebounce.restart()
+            onTextChanged: {
+              if (!root.editingLocation || root.savingLocation) return
+              var trimmed = text.trim()
+              if (trimmed !== root.suggestionsQuery) {
+                root.locationSuggestions = []
+                root.suggestionsQuery = ""
+                root.suggestionIndex = 0
+              }
+              if (trimmed !== root.geocodePendingQuery)
+                root.geocodePendingQuery = ""
+              if (trimmed.length < 2)
+                geocodeDebounce.stop()
+              else
+                geocodeDebounce.restart()
+            }
 
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
