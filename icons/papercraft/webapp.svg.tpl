@@ -4,5 +4,5 @@
   <rect x="72" y="64" width="368" height="368" rx="64" fill="{{ icon_shadow }}"/>
   <rect x="56" y="40" width="368" height="368" rx="64" fill="{{ icon_main }}"/>
   <rect x="88" y="72" width="304" height="304" rx="40" fill="{{ icon_paper }}"/>
-  <image href="{{ webapp_image }}" x="112" y="96" width="256" height="256" preserveAspectRatio="xMidYMid meet"/>
+  <image href="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" x="112" y="96" width="256" height="256" preserveAspectRatio="xMidYMid meet"/>
 </svg>
