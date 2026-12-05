@@ -95,7 +95,11 @@ PanelWindow {
     syncRevealFallback()
   }
   onStrictReadyChanged: {
-    if (strictReady) focusConfirmed = true
+    // Latch on the next turn: scaleReady reads focusConfirmed, and writing it
+    // from inside the notification of scaleReady's own change makes Qt report a
+    // binding loop on every open. Recheck so a late latch never outlives the
+    // mapping that earned it.
+    if (strictReady) Qt.callLater(function() { if (window.strictReady) window.focusConfirmed = true })
     syncRevealFallback()
   }
 
