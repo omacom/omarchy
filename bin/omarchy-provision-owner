@@ -1164,7 +1164,7 @@ rekey_luks() {
     return 1
   fi
 
-  luks_rekey "$device"
+  luks_rekey "$device" || return 1
 }
 
 # The re-key's fingerprint of the console keyboard layout the boot files ask for
@@ -1310,10 +1310,12 @@ run_provisioning() {
     touch "$FINALIZE_WARNING_FLAG"
   fi
 
+  local rekeyed_luks=0
   if luks_rekey_pending; then
     log_step "re-keying LUKS to the user's password"
     echo rekey >"$STATE_FILE"
     rekey_luks
+    rekeyed_luks=1
     log_step "LUKS re-key complete"
   fi
 
@@ -1334,6 +1336,13 @@ run_provisioning() {
 
   log_step "cleaning up provisioning state"
   cleanup_oem_state
+
+  if (( rekeyed_luks )) && "$OMARCHY_PATH/bin/omarchy-hw-tpm2" && [[ -n ${password:-} ]]; then
+    if ! printf '%s\0' "$password" | "$OMARCHY_PATH/bin/omarchy-setup-security-tpm2" --sync >>"$LOG_FILE" 2>&1; then
+      log_step "TPM2 enrollment skipped or failed; continuing with passphrase unlock"
+    fi
+  fi
+
   log_step "first-boot setup complete"
 }
 
