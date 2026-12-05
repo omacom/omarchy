@@ -105,3 +105,75 @@ assert_login "nothing from SDDM leaves the login screen to nobody in particular"
 login alice --autologin
 login --reset
 assert_login "--reset forgets the user and the autologin" "" ""
+
+# Exercise the greeter wrapper with the same root home as the greetd account.
+greeter_env=$test_tmp/greeter-env
+greeter_bin=$test_tmp/greeter-bin
+greeter_runtime=$test_tmp/greeter-runtime
+greeter_share=$test_tmp/share/omarchy
+mkdir -p "$greeter_bin" "$greeter_runtime" "$greeter_share/default/splash"
+cp "$ROOT/default/splash/layouts" "$greeter_share/default/splash/layouts"
+printf 'XKBLAYOUT=us\n' >"$test_tmp/vconsole.conf"
+
+sed -e "s|/usr/share/omarchy|$greeter_share|g" \
+    -e "s|/etc/vconsole.conf|$test_tmp/vconsole.conf|g" \
+    -e "s|/run/omarchy-splash-hold/adopt|$test_tmp/no-adopt|g" \
+    "$ROOT/default/splash/greeter" >"$test_tmp/greeter"
+chmod +x "$test_tmp/greeter"
+
+cat >"$greeter_bin/systemd-cat" <<'SH'
+#!/bin/bash
+while (( $# )); do
+  case $1 in
+    --identifier=*) shift ;;
+    --identifier) shift 2 ;;
+    *) break ;;
+  esac
+done
+exec "$@"
+SH
+cat >"$greeter_bin/Hyprland" <<'SH'
+#!/bin/bash
+env >"$TEST_GREETER_ENV"
+SH
+chmod +x "$greeter_bin/systemd-cat" "$greeter_bin/Hyprland"
+
+env -i \
+  PATH="$greeter_bin:/usr/bin:/bin" \
+  HOME=/ \
+  XDG_RUNTIME_DIR="$greeter_runtime" \
+  QT_QPA_PLATFORMTHEME=qtengine \
+  TEST_GREETER_ENV="$greeter_env" \
+  "$test_tmp/greeter" root
+
+[[ -d $greeter_runtime/home && $(stat -c '%a' "$greeter_runtime/home") == "700" ]] ||
+  fail "greeter creates a private runtime home directory" "$(ls -ld "$greeter_runtime/home" 2>&1 || true)"
+for expected in \
+  "HOME=$greeter_runtime/home" \
+  "XDG_CONFIG_HOME=$greeter_runtime/config" \
+  "XDG_CACHE_HOME=$greeter_runtime/cache" \
+  "XDG_STATE_HOME=$greeter_runtime/state" \
+  "XDG_DATA_HOME=$greeter_runtime/data" \
+  "HYPRLAND_NO_SD_VARS=1" \
+  "QT_NO_XDG_DESKTOP_PORTAL=1"; do
+  grep -qxF "$expected" "$greeter_env" ||
+    fail "greeter exports $expected" "$(cat "$greeter_env")"
+done
+if grep -q '^QT_QPA_PLATFORMTHEME=' "$greeter_env"; then
+  fail "greeter unsets QT_QPA_PLATFORMTHEME" "$(cat "$greeter_env")"
+fi
+pass "greeter isolates HOME, all XDG base dirs, Hyprland systemd integration, and Qt portals"
+
+: >"$greeter_env"
+env -i \
+  PATH="$greeter_bin:/usr/bin:/bin" \
+  HOME=/ \
+  QT_QPA_PLATFORMTHEME=qtengine \
+  TEST_GREETER_ENV="$greeter_env" \
+  "$test_tmp/greeter" root
+for forbidden in "HOME=/home" "XDG_CONFIG_HOME=/config" "XDG_CACHE_HOME=/cache" "XDG_STATE_HOME=/state" "XDG_DATA_HOME=/data"; do
+  if grep -qxF "$forbidden" "$greeter_env"; then
+    fail "greeter does not point $forbidden at / when XDG_RUNTIME_DIR is unset" "$(cat "$greeter_env")"
+  fi
+done
+pass "greeter skips runtime directory paths when XDG_RUNTIME_DIR is unset"
