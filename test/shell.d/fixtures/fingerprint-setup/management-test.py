@@ -21,13 +21,27 @@ def serve(ready):
   loop = GLib.MainLoop()
   fingers = ["right-index-finger"]
   claimed = None
+  devices = {}
   def method(connection, sender, path, interface, name, args, reply):
     nonlocal claimed
     values = args.unpack()
-    if name == "GetDevices":
-      result = GLib.Variant("(ao)", ([DEVICE_PATH],))
+    if name == "SetConnected":
+      device, connected = values
+      if connected:
+        devices[device] = register(device, DEVICE, device_xml)
+        signal, change = "InterfacesAdded", GLib.Variant("(oa{sa{sv}})", (device, {DEVICE: {}}))
+      else:
+        bus.unregister_object(devices.pop(device))
+        signal, change = "InterfacesRemoved", GLib.Variant("(oas)", (device, [DEVICE]))
+      bus.emit_signal(None, "/net/reactivated/Fprint", "org.freedesktop.DBus.ObjectManager", signal, change)
+      result = None
+    elif name == "GetDevices":
+      result = GLib.Variant("(ao)", (list(devices),))
     elif name == "GetDefaultDevice":
-      result = GLib.Variant("(o)", (DEVICE_PATH,))
+      if not devices:
+        reply.return_dbus_error(SERVICE + ".Error.NoSuchDevice", "No reader")
+        return
+      result = GLib.Variant("(o)", (next(iter(devices)),))
     elif name == "ListEnrolledFingers":
       assert values == ("",)
       Path(ready).with_suffix(".client").write_text(sender)
@@ -65,19 +79,21 @@ def serve(ready):
     info = Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0]
     props = {"name": GLib.Variant("s", "Apple secure enclave fingerprint sensor"),
              "scan-type": GLib.Variant("s", "press"), "num-enroll-stages": GLib.Variant("i", 37)}
-    bus.register_object(path, info, method, lambda *args: props[args[4]], None)
+    return bus.register_object(path, info, method, lambda *args: props[args[4]], None)
 
   register("/net/reactivated/Fprint/Manager", SERVICE + ".Manager", """
     <method name="GetDevices"><arg type="ao" direction="out"/></method>
     <method name="GetDefaultDevice"><arg type="o" direction="out"/></method>""")
-  register(DEVICE_PATH, DEVICE, """
+  register("/test", "org.example.Fixture", '<method name="SetConnected"><arg type="o"/><arg type="b"/></method>')
+  device_xml = """
     <property name="name" type="s" access="read"/><property name="scan-type" type="s" access="read"/>
     <property name="num-enroll-stages" type="i" access="read"/>
     <method name="ListEnrolledFingers"><arg type="s"/><arg type="as" direction="out"/></method>
     <method name="Claim"><arg type="s"/></method><method name="Release"/>
     <method name="VerifyStart"><arg type="s"/></method><method name="VerifyStop"/>
     <method name="EnrollStart"><arg type="s"/></method><method name="EnrollStop"/>
-    <method name="DeleteEnrolledFinger"><arg type="s"/></method>""")
+    <method name="DeleteEnrolledFinger"><arg type="s"/></method>"""
+  devices[DEVICE_PATH] = register(DEVICE_PATH, DEVICE, device_xml)
   Gio.bus_own_name_on_connection(bus, SERVICE, Gio.BusNameOwnerFlags.NONE,
                                  lambda *_: Path(ready).touch(), None)
   loop.run()
@@ -145,6 +161,18 @@ def exercise():
                                "NameHasOwner", GLib.Variant("(s)", (client,)), None,
                                Gio.DBusCallFlags.NONE, 2000, None).unpack()[0]
         assert client_connected()
+        def connect_device(path, connected):
+          bus.call_sync(SERVICE, "/test", "org.example.Fixture", "SetConnected", GLib.Variant("(ob)", (path, connected)),
+                        None, Gio.DBusCallFlags.NONE, 2000, None)
+          return update()
+        second = DEVICE_PATH[:-1] + "1"
+        together = connect_device(second, True)
+        assert len(together["readers"]) == 2 and together["reader"] == reader
+        removed = connect_device(DEVICE_PATH, False)
+        assert len(removed["readers"]) == 1 and not removed["reader"] and not removed["prints"]
+        run("remove", reader, finger, ok=False)
+        assert not connect_device(second, False)["readers"]
+        assert connect_device(second, True)["reader"].endswith(second)
         service.terminate()
         service.wait(timeout=3)
         assert not update()["reader"]

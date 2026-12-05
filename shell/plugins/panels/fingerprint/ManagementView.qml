@@ -419,11 +419,14 @@ FocusScope {
         id: retryActions
         Layout.alignment: Qt.AlignHCenter
         Action {
-          visible: ctl.mismatch
+          visible: ctl.mismatch || (!ctl.listing && !ctl.state.readers.length)
           bordered: true
           text: Commons.I18n.t("fingerprint.tryAgain")
           enabled: !ctl.busy
-          onClicked: ctl.verify(ctl.verification.slot, ctl.verification.next)
+          onClicked: {
+            if (ctl.mismatch) ctl.verify(ctl.verification.slot, ctl.verification.next)
+            else ctl.refresh("")
+          }
         }
         Action {
           bordered: true

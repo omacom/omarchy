@@ -191,37 +191,58 @@ def snapshot(token, owner=None):
   except (ValueError, GLib.Error):
     data["error"] = "unavailable"
   report(data)
+  return data["reader"]
 
 
-def watch(initial):
+def watch(selected):
   # ListEnrolledFingers registers this connection as a client until it closes.
   # The daemon stays available without claiming a reader or polling it.
   bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
   loop = GLib.MainLoop()
   owner = ""
 
+  def refresh():
+    nonlocal selected
+    selected = snapshot(selected, owner)
+
   def appeared(connection, name, new_owner):
-    nonlocal owner, initial
+    nonlocal owner
     owner = new_owner
-    snapshot(initial, owner)
-    initial = ""
+    refresh()
 
   def vanished(connection, name):
-    nonlocal owner
-    owner = ""
+    nonlocal owner, selected
+    owner = selected = ""
     report(dict(empty_snapshot(), error="unavailable"))
 
+  def devices_changed(connection, sender, path, interface, signal, params):
+    _, interfaces = params.unpack()
+    if sender == owner and DEVICE in interfaces:
+      refresh()
+
   def request(channel, condition):
+    nonlocal selected
     status, token, _, _ = channel.read_line()
     if status != GLib.IOStatus.NORMAL:
       loop.quit()
       return False
+    selected = token.rstrip("\n")
     if owner:
-      snapshot(token.rstrip("\n"), owner)
+      refresh()
     else:
-      report(dict(empty_snapshot(), error="unavailable"))
+      # An explicit retry can wake fprintd after its last reader disappeared.
+      # The name watcher publishes the recovered reader when the daemon starts.
+      try:
+        bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                      "StartServiceByName", GLib.Variant("(su)", (SERVICE, 0)), None,
+                      Gio.DBusCallFlags.NONE, 5000, None)
+      except GLib.Error:
+        report(dict(empty_snapshot(), error="unavailable"))
     return True
 
+  for signal in ("InterfacesAdded", "InterfacesRemoved"):
+    bus.signal_subscribe(SERVICE, "org.freedesktop.DBus.ObjectManager", signal, "/net/reactivated/Fprint",
+                         None, Gio.DBusSignalFlags.NONE, devices_changed)
   Gio.bus_watch_name_on_connection(bus, SERVICE, Gio.BusNameWatcherFlags.AUTO_START, appeared, vanished)
   channel = GLib.IOChannel.unix_new(0)
   GLib.io_add_watch(channel, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, request)
