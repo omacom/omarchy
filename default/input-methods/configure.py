@@ -114,9 +114,19 @@ def defaults(config_home, fresh=False):
           "Hotkey/DeactivateKeys": {"0": "Hangul_Romaja"},
           "Hotkey/EnumerateGroupForwardKeys": {"0": "Super+space"},
           "Hotkey/EnumerateGroupBackwardKeys": {"0": "Super+Shift+space"},
-          "TriggerKey": {"0": "Super+grave", "1": "Super+semicolon"},
         }
-        if fresh and section in existing and section in stock_lists and (key_list(existing[section]) == key_list(stock_lists[section]) or (not existing[section] and section in {"Hotkey/ActivateKeys", "Hotkey/DeactivateKeys"})):
+        is_stock_list = fresh and section in existing and section in stock_lists and (
+          key_list(existing[section]) == key_list(stock_lists[section])
+          or (not existing[section] and section in {"Hotkey/ActivateKeys", "Hotkey/DeactivateKeys"})
+        )
+        is_legacy_quickphrase = (
+          name == "conf/quickphrase.conf" and section == "TriggerKey" and section in existing
+          and key_list(existing[section]) in (
+            key_list({"0": "Super+semicolon"}),
+            key_list({"0": "Super+grave", "1": "Super+semicolon"}),
+          )
+        )
+        if is_stock_list or is_legacy_quickphrase:
           original = re.sub(r"(?ms)^\[" + re.escape(section) + r"\]\s*\n.*?(?=^\[|\Z)", "", original)
           existing.pop(section)
         if section not in existing:
@@ -335,6 +345,7 @@ def configure_inner(args, config_home, running):
   if running and changed:
     try:
       run(CONTROLLER + ["ReloadConfig"])
+      run(CONTROLLER + ["ReloadAddonConfig", "s", "quickphrase"])
     except (OSError, subprocess.CalledProcessError) as error:
       print(f"Input defaults reload deferred until login: {error}", file=sys.stderr)
 
