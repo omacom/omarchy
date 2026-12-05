@@ -101,6 +101,52 @@ grep -Fx 'pacman <-Q> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null |
   fail "pkg-add verifies an option-shaped package name literally" "$(<"$package_calls")"
 pass "pkg-add keeps option-shaped package names out of pacman option parsing"
 
+dropbox_bin="$test_tmp/dropbox-bin"
+mkdir -p "$dropbox_bin"
+cat >"$dropbox_bin/omarchy-plugin-enable" <<'STUB'
+#!/bin/bash
+
+printf 'plugin <%s>\n' "$*" >&3
+exit 1
+STUB
+cat >"$dropbox_bin/uwsm-app" <<'STUB'
+#!/bin/bash
+
+printf 'launch <%s>\n' "$*" >&3
+STUB
+chmod +x "$dropbox_bin/omarchy-plugin-enable" "$dropbox_bin/uwsm-app"
+
+# The background launch keeps the capture pipe open on fd 3.
+dropbox_calls=$(
+  PATH="$dropbox_bin:$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+    "$ROOT/bin/omarchy-install-service-dropbox" 3>&1 >/dev/null
+) || fail "Dropbox setup succeeds when its optional bar plugin cannot be enabled"
+[[ $dropbox_calls == $'plugin <omarchy.dropbox>\nlaunch <-- dropbox-cli start>' ]] ||
+  fail "Dropbox attempts bar setup and still starts the client" "$dropbox_calls"
+pass "Dropbox starts when its optional bar plugin cannot be enabled"
+
+cat >"$dropbox_bin/omarchy-pkg-add" <<'STUB'
+#!/bin/bash
+
+if [[ $OMARCHY_TEST_DROPBOX_INSTALL == "cancelled" ]]; then
+  kill -INT "$PPID"
+fi
+exit 1
+STUB
+chmod +x "$dropbox_bin/omarchy-pkg-add"
+
+for outcome in cancelled:130 refused:1; do
+  status=0
+  dropbox_calls=$(
+    PATH="$dropbox_bin:$ROOT/bin:$PATH" OMARCHY_TEST_DROPBOX_INSTALL="${outcome%:*}" \
+      env --default-signal=INT "$ROOT/bin/omarchy-install-service-dropbox" 3>&1 >/dev/null
+  ) || status=$?
+  (( status == ${outcome#*:} )) ||
+    fail "Dropbox install ${outcome%:*} exits ${outcome#*:}" "status=$status"
+  [[ -z $dropbox_calls ]] || fail "Dropbox skips bar setup and launch after a ${outcome%:*} install" "$dropbox_calls"
+done
+pass "Dropbox distinguishes cancelling from refusing the install and stops in either case"
+
 : >"$package_calls"
 PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
   "$ROOT/bin/omarchy-pkg-aur-add" --hookdir=/tmp/hooks
