@@ -154,7 +154,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
 | **HP / OMEN** | _Security > Secure Boot Configuration_ (or _Boot Options_ on OmniBook): **Clear All Secure Boot Keys**, then confirm when you reboot. |
-| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Leave **Enforce Secure Boot** on. |
+| **Framework** | _Security > Secure Boot > PK Options_: delete the **PK** only. Leave **Enforce Secure Boot** on. Don't use **Erase all Secure Boot Settings**: on BIOS 3.0x it hides the Secure Boot state from Linux, and the setup can't continue. If the keys were already erased, first turn **Enforce Secure Boot** off, choose **Restore Secure Boot to Factory Settings**, save, and start Omarchy once; then delete the PK. This is the one brand where restoring the factory keys is a step. |
 
 ### Windows and BitLocker
 
