@@ -939,7 +939,7 @@ class DefaultAgentBrain:
       ]
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
-      cmd.append(prompt)
+      cmd.extend(["--", prompt])
     elif self.agent_id == "opencode" and shutil.which("opencode"):
       cmd = ["opencode", "run", prompt]
     elif self.agent_id == "agy" and shutil.which("agy"):
