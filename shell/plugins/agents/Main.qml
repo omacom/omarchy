@@ -198,9 +198,10 @@ Item {
 
   function runUpdate(kind, agentIds) {
     if (updateProcess.running) {
-      // Collapse queued requests to one full rerun; a forced refresh outranks
-      // the cheaper kinds it might have been queued behind.
-      if (kind === "force" || root.pendingUpdateKind === "") root.pendingUpdateKind = kind
+      // Keep one rerun. An explicit refresh after a sign-in needs its own run.
+      if (kind === "force" || root.pendingUpdateKind === ""
+          || (!kind.startsWith("scheduled") && root.pendingUpdateKind.startsWith("scheduled")))
+        root.pendingUpdateKind = kind
       return
     }
     updateProcess.command = updateCommand(kind, agentIds)
