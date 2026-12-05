@@ -269,26 +269,33 @@ launch_webapp() {
   rm -f "$launch_log"
   HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
     OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_NOTIFY="$notify_log" \
-    bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" 2>/dev/null || true
+    bash "$ROOT/bin/omarchy-launch-webapp" "https://example.test/app" 2>/dev/null
 }
 
 # A machine whose only Chromium-based browser is Helium still opens its web
 # apps there; Chrome and Chromium come first when present.
-cat >"$XDG_DATA_DIRS/applications/helium.desktop" <<'EOF'
+helium_exec="$test_tmp/helium-browser"
+cat >"$XDG_DATA_DIRS/applications/helium.desktop" <<EOF
 [Desktop Entry]
-Exec=helium %U
+Exec=$helium_exec %U
 EOF
-cp "$mock_bin/firefox" "$mock_bin/helium"
-launch_webapp
-grep -F -- '-- helium --app=https://example.test/app' "$launch_log" >/dev/null ||
+rm -f "$notify_log"
+status=0
+launch_webapp || status=$?
+[[ ! -e $launch_log ]] || fail "web app launcher skips a stale Helium desktop entry"
+(( status == 1 )) || fail "web app launcher exits 1 with no usable fallback" "status: $status"
+grep -F "Web apps need a Chromium-based browser" "$notify_log" >/dev/null ||
+  fail "a stale Helium desktop entry leaves the missing-browser notification intact"
+
+cp "$mock_bin/firefox" "$helium_exec"
+launch_webapp && grep -F -- "-- $helium_exec --app=https://example.test/app" "$launch_log" >/dev/null ||
   fail "a web app falls back to Helium without Chrome or Chromium" "$(cat "$launch_log" 2>/dev/null)"
 
 cat >"$XDG_DATA_DIRS/applications/chromium.desktop" <<'EOF'
 [Desktop Entry]
 Exec=chromium %U
 EOF
-launch_webapp
-grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
+launch_webapp && grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "a web app falls back to Chromium without Chrome" "$(cat "$launch_log" 2>/dev/null)"
 
 cat >"$XDG_DATA_DIRS/applications/google-chrome.desktop" <<'EOF'
@@ -296,8 +303,7 @@ cat >"$XDG_DATA_DIRS/applications/google-chrome.desktop" <<'EOF'
 Exec=google-chrome-stable %U
 EOF
 cp "$mock_bin/chromium" "$mock_bin/google-chrome-stable"
-launch_webapp
-grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log" >/dev/null ||
+launch_webapp && grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log" >/dev/null ||
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, then Helium, when the default is not Chromium-based"
 
