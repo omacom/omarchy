@@ -2126,9 +2126,16 @@ Item {
     WlrLayershell.layer: WlrLayer.Top
 
     // Only drop input while fullscreen covers the screen. A special workspace
-    // exposes the bar above the normal workspace beneath it.
+    // exposes the bar above the normal workspace beneath it. The monitor comes
+    // from the monitor list, not monitorFor(): an output that is removed and
+    // added back, as un-mirroring does, is a new monitor object, and only the
+    // list's binding sees it.
     readonly property bool underFullscreen: {
-      var monitor = Hyprland.monitorFor(screen)
+      var monitors = Hyprland.monitors.values
+      var monitor = null
+      for (var i = 0; i < monitors.length; i++) {
+        if (screen && monitors[i].name === screen.name) monitor = monitors[i]
+      }
       var workspace = monitor ? monitor.activeWorkspace : null
       var ipc = monitor ? monitor.lastIpcObject : null
       var special = ipc ? ipc.specialWorkspace : null
