@@ -1919,9 +1919,11 @@ Panel {
   // Marks resolve by convention, so a new agent's data file needs nothing
   // from this panel: assets/<id>.svg if it ships one, the module's bar glyph
   // if it doesn't. Agents that ship a white mark carry an `assets/<id>-light.svg`
-  // twin for light surfaces.
+  // twin for light surfaces. Synthetic More tiles (`more: ...`) are not
+  // providers and ship no mark — skip the asset probe so Image never logs a
+  // failed open before the glyph fallback.
   function iconCandidatesForProvider(p, surfaceColor) {
-    if (!p) return []
+    if (!p || p.more) return []
     var id = p.iconId || p.providerId
     var candidates = []
     if (Util.luminance(surfaceColor || Commons.Color.background) >= 0.5)
