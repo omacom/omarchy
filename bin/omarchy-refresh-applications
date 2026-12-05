@@ -9,10 +9,10 @@ if [[ ${1:-} == "--wayland-overrides" ]]; then
 fi
 
 # The region's list names the launchers it installs (docs/regions.md).
-applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-mkdir -p "$applications_dir"
+applications_dir="$HOME/.local/share/applications"
 
 if (( !wayland_overrides_only )); then
+  mkdir -p "$applications_dir"
   launchers=()
   while read -r name; do
     launchers+=("$OMARCHY_PATH/applications/$name.desktop")
@@ -85,8 +85,11 @@ write_wayland_override() {
   }
 }
 
+wayland_applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$wayland_applications_dir"
+
 for desktop_id in "${wayland_gtk_apps[@]}"; do
-  target="$applications_dir/$desktop_id"
+  target="$wayland_applications_dir/$desktop_id"
   if source=$(find_system_desktop "$desktop_id"); then
     if [[ ! -e $target && ! -L $target ]] || is_generated_override "$target"; then
       write_wayland_override "$source" "$target"
@@ -96,4 +99,7 @@ for desktop_id in "${wayland_gtk_apps[@]}"; do
   fi
 done
 
-update-desktop-database "$applications_dir"
+update-desktop-database "$wayland_applications_dir"
+if (( !wayland_overrides_only )) && [[ $applications_dir != "$wayland_applications_dir" ]]; then
+  update-desktop-database "$applications_dir"
+fi
