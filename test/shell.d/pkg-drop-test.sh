@@ -54,6 +54,40 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
+# omarchy-pkg-remove deletes the launchers Omarchy copied for removed terminals,
+# and only once pacman removed the packages.
+remove_bin="$test_tmp/pkg-remove-bin"
+remove_apps="$test_tmp/pkg-remove-home/.local/share/applications"
+mkdir -p "$remove_bin" "$remove_apps"
+printf '#!/bin/bash\nprintf "%%s\\n" alacritty foot\n' >"$remove_bin/yay"
+printf '#!/bin/bash\ncat >/dev/null\necho "${TEST_SELECTED_PACKAGE:-alacritty}"\n' >"$remove_bin/fzf"
+printf '#!/bin/bash\nexit "${TEST_REMOVE_STATUS:-0}"\n' >"$remove_bin/sudo"
+printf '#!/bin/bash\n' >"$remove_bin/update-desktop-database"
+printf '#!/bin/bash\n' >"$remove_bin/omarchy-show-done"
+chmod +x "$remove_bin"/*
+cp "$ROOT/default/alacritty/Alacritty.desktop" "$remove_apps/"
+sed '/^X-Omarchy-Titlebar-Icon=omarchy-terminal-logo$/d' "$ROOT/applications/foot.desktop" >"$remove_apps/foot.desktop"
+if cmp -s "$ROOT/applications/foot.desktop" "$remove_apps/foot.desktop"; then
+  fail "the older Foot launcher fixture must differ from the current template"
+fi
+
+PATH="$remove_bin:$PATH" HOME="$test_tmp/pkg-remove-home" OMARCHY_PATH="$ROOT" TEST_REMOVE_STATUS=1 "$ROOT/bin/omarchy-pkg-remove"
+[[ -e $remove_apps/Alacritty.desktop ]] || fail "failed package removal must keep the launcher"
+
+PATH="$remove_bin:$PATH" HOME="$test_tmp/pkg-remove-home" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-pkg-remove"
+[[ ! -e $remove_apps/Alacritty.desktop ]] || fail "removing alacritty must delete its copied launcher"
+[[ -e $remove_apps/foot.desktop ]] || fail "removing alacritty must keep launchers of packages still installed"
+pass "package removal deletes copied terminal launchers only after a successful removal"
+
+PATH="$remove_bin:$PATH" HOME="$test_tmp/pkg-remove-home" OMARCHY_PATH="$ROOT" TEST_SELECTED_PACKAGE=foot "$ROOT/bin/omarchy-pkg-remove"
+[[ ! -e $remove_apps/foot.desktop ]] || fail "removing foot must delete its older stock launcher"
+pass "package removal deletes older stock Foot launchers"
+
+sed 's/^Exec=alacritty$/Exec=foot/' "$ROOT/default/alacritty/Alacritty.desktop" >"$remove_apps/Alacritty.desktop"
+PATH="$remove_bin:$PATH" HOME="$test_tmp/pkg-remove-home" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-pkg-remove"
+[[ -f $remove_apps/Alacritty.desktop ]] || fail "package removal must preserve a custom launcher with the same filename"
+pass "package removal preserves custom terminal launchers"
+
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
 # into the next immediate install.
