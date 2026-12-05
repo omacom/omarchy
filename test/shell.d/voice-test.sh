@@ -54,6 +54,7 @@ import sys
 import threading
 import time
 
+from omarchy_voice.audio import pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   LocalModelBrain,
   SpokenProseChunker,
@@ -337,6 +338,15 @@ finally:
   srv.shutdown()
   srv.server_close()
 
+# --- Hardware sink resolution behind virtual DSP filter chains (omarchy_speaker_tuning) ---
+sample_links = """omarchy_speaker_tuning:playback_FL
+  |<- pw-play:output_FL
+omarchy_speaker_tuning_output:output_FL
+  |-> alsa_output.platform-mtk_sdw_mc.HiFi__Speaker__sink:playback_FL
+"""
+assert resolve_hardware_sink("omarchy_speaker_tuning", pw_links=sample_links) == "alsa_output.platform-mtk_sdw_mc.HiFi__Speaker__sink"
+assert resolve_hardware_sink("alsa_output.usb.headphones", pw_links=sample_links) == "alsa_output.usb.headphones"
+
 # --- Full-duplex engine: barge-in preserves full spoken utterance + cancels cleanly ---
 loud = struct.pack("<512h", *([8000] * 512))
 quiet = struct.pack("<512h", *([0] * 512))
@@ -422,6 +432,36 @@ def spk_frames():
 
 spk_eng.run_frames(spk_frames())
 assert len(spk_cli.stt_payloads) == 1, f"speaker echo triggered self-STT: {len(spk_cli.stt_payloads)}"
+
+# --- Regression: post-DSP AEC speaker barge-in ignores quiet residual echo, interrupts on loud speech ---
+soft_echo = struct.pack("<512h", *([400] * 512))  # ~0.012 RMS (< 0.025)
+assert pcm_rms(soft_echo) < 0.025 and pcm_rms(loud) > 0.15
+aec_cli = FakeClient()
+aec_cli.vad = EnergyVAD(threshold=0.005)
+aec_player = FakePlayer()
+aec_eng = VoiceEngine(
+  client=aec_cli, brain=FakeBrain(), player=aec_player,
+  overlay=ShellOverlayBridge(tmp / "runtime-aec-barge", enable_ipc=False),
+  once=False, aec_active=True, allow_barge_in=True, allow_local_reflex=False,
+  min_silence_secs=0.06, max_silence_secs=0.16, barge_in_frames=2,
+  barge_in_rms_threshold=0.025, idle_timeout_secs=0,
+)
+def aec_barge_frames():
+  for _ in range(4): yield loud
+  for _ in range(6): yield quiet
+  assert aec_player.started.wait(timeout=2.0)
+  aec_player.interrupt_count = 0
+  # Quiet residual echo must NOT trigger barge-in
+  for _ in range(4): yield soft_echo
+  assert aec_player.interrupt_count == 0, f"quiet echo falsely triggered barge-in: {aec_player.interrupt_count}"
+  # Louder human voice MUST interrupt cleanly
+  for _ in range(5): yield loud
+  for _ in range(6): yield quiet
+  time.sleep(0.25)
+
+aec_eng.run_frames(aec_barge_frames())
+assert aec_player.interrupt_count >= 1, "loud speech failed to interrupt during speaker AEC barge-in"
+assert len(aec_cli.stt_payloads) == 2, f"expected 2 turns after barge-in, got {len(aec_cli.stt_payloads)}"
 
 # --- Regression: slow brain triggers spoken filler without leaking filler into history ---
 class SlowBrain:

@@ -14,7 +14,14 @@ import threading
 import time
 from typing import Callable, Iterable
 
-from .audio import AudioCapture, AudioPlayer, PipeWireAEC, has_webrtc_aec, is_headphone_output
+from .audio import (
+  AudioCapture,
+  AudioPlayer,
+  PipeWireAEC,
+  has_webrtc_aec,
+  is_headphone_output,
+  pcm_rms,
+)
 from .brain import SpokenProseChunker, discover_local_model, resolve_brain, try_local_reflex
 from .client import (
   ModelHold,
@@ -29,7 +36,10 @@ FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000
 VAD_THRESHOLD = 0.5
 MIN_SILENCE_SECS = 0.25
 MAX_SILENCE_SECS = 1.15
-BARGE_IN_FRAMES = 5
+BARGE_IN_FRAMES = 4
+SPEAKER_BARGE_IN_FRAMES = 6
+SPEAKER_BARGE_IN_VAD = 0.78
+SPEAKER_BARGE_IN_RMS = 0.02
 POST_SPEECH_GUARD_SECS = 0.60
 SMART_TURN_THRESHOLD = 0.55
 DEFAULT_VOICE = "af_heart"
@@ -114,6 +124,8 @@ class VoiceEngine:
     min_silence_secs: float = MIN_SILENCE_SECS,
     max_silence_secs: float = MAX_SILENCE_SECS,
     barge_in_frames: int = BARGE_IN_FRAMES,
+    barge_in_vad_threshold: float = VAD_THRESHOLD,
+    barge_in_rms_threshold: float = 0.0,
     post_speech_guard_secs: float = POST_SPEECH_GUARD_SECS,
     idle_timeout_secs: int = IDLE_TIMEOUT_SECS,
     filler_delay_secs: float | None = None,
@@ -131,6 +143,8 @@ class VoiceEngine:
     self.min_silence_secs = min_silence_secs
     self.max_silence_secs = max_silence_secs
     self.barge_in_frames = barge_in_frames
+    self.barge_in_vad_threshold = barge_in_vad_threshold
+    self.barge_in_rms_threshold = barge_in_rms_threshold
     self.post_speech_guard_secs = post_speech_guard_secs
     self.idle_timeout_secs = idle_timeout_secs
     self.filler_delay_secs = filler_delay_secs
@@ -416,9 +430,14 @@ class VoiceEngine:
           was_gated = False
           self.client.reset_vad()
 
-        is_speech = self.client.is_speech(frame, threshold=VAD_THRESHOLD)
+        active_turn = self._speaking_event.is_set() or self._thinking_event.is_set()
+        vad_thresh = self.barge_in_vad_threshold if active_turn else VAD_THRESHOLD
+        is_speech = self.client.is_speech(frame, threshold=vad_thresh)
+        if active_turn and is_speech and self.barge_in_rms_threshold > 0.0:
+          if pcm_rms(frame) < self.barge_in_rms_threshold:
+            is_speech = False
 
-        if self._speaking_event.is_set() or self._thinking_event.is_set():
+        if active_turn:
           if is_speech:
             barge_in_frames += 1
             pre_roll.append(frame)
@@ -513,6 +532,8 @@ def run_live_session(once: bool = False, voice: str = DEFAULT_VOICE) -> int:
         with aec:
           capture = AudioCapture(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES, target=aec.capture_target)
           player = AudioPlayer(target=aec.playback_target)
+          headphones = is_headphone_output()
+          speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
           engine = VoiceEngine(
             client=client,
             brain=brain,
@@ -521,9 +542,12 @@ def run_live_session(once: bool = False, voice: str = DEFAULT_VOICE) -> int:
             voice=voice or DEFAULT_VOICE,
             once=once,
             aec_active=aec.active,
-            # Full-duplex barge-in on headphones/Bluetooth; acoustic gate on speakers so
-            # DSP-tuned laptop speakers never leak back into STT.
-            allow_barge_in=is_headphone_output(),
+            # Full-duplex barge-in on headphones AND on speakers when post-DSP monitor-mode
+            # WebRTC AEC is active; fall back to mic gating only when AEC is unavailable.
+            allow_barge_in=headphones or speaker_aec_barge_in,
+            barge_in_frames=SPEAKER_BARGE_IN_FRAMES if speaker_aec_barge_in else BARGE_IN_FRAMES,
+            barge_in_vad_threshold=SPEAKER_BARGE_IN_VAD if speaker_aec_barge_in else VAD_THRESHOLD,
+            barge_in_rms_threshold=SPEAKER_BARGE_IN_RMS if speaker_aec_barge_in else 0.0,
             # Never execute local desktop actions from a remote server's transcript.
             allow_local_reflex=not endpoint.remote,
           )
