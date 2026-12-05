@@ -37,6 +37,15 @@ Item {
   readonly property real localHoverX: hoverX - x
   readonly property real localHoverY: hoverY - y
 
+  // Whether a point, in the card's coordinates, is on the close mark, with
+  // some slack around it. The deck asks: it takes those presses itself.
+  function closeMarkAt(point) {
+    var pad = Style.space(6)
+    var origin = shut.mapToItem(card, 0, 0)
+    return point.x >= origin.x - pad && point.x <= origin.x + shut.width + pad
+        && point.y >= origin.y - pad && point.y <= origin.y + shut.height + pad
+  }
+
   function pointerOver(item) {
     if (!hovered) return false
     var origin = item.mapToItem(card, 0, 0)
@@ -512,7 +521,6 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 implicitWidth: closeMark.implicitWidth + Style.space(6)
                 implicitHeight: closeMark.implicitHeight
-                enabled: card.hovered
                 opacity: card.hovered ? 1 : 0
                 visible: opacity > 0.01
                 readonly property bool hot: card.pointerOver(shut)
@@ -525,13 +533,11 @@ Item {
                   text: "✕"
                   color: shut.hot ? Commons.Color.notifications.text : card.dimColor
                   font.pixelSize: Math.round(Style.font.caption * 1.44)
-                }
-
-                MouseArea {
-                  anchors.fill: parent
-                  anchors.margins: -Style.space(3)
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: card.dismissed()
+                  // Grows under the pointer, so it is an easy target.
+                  scale: shut.hot ? 1.8 : 1
+                  Behavior on scale {
+                    NumberAnimation { duration: Style.duration(120); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+                  }
                 }
               }
             }
