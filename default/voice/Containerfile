@@ -1,0 +1,20 @@
+FROM docker.io/library/python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends espeak-ng && \
+    rm -rf /var/lib/apt/lists/* && \
+    pip install --no-cache-dir --root-user-action=ignore \
+      "numpy>=2.0,<3" \
+      "onnxruntime>=1.20,<2" \
+      "sherpa-onnx>=2.0,<3" && \
+    useradd -m -u 1000 -s /usr/sbin/nologin omarchy && \
+    python3 -c 'import site, pathlib; pathlib.Path(site.getsitepackages()[0], "omarchy_voice.pth").write_text("/opt/omarchy-voice\n")'
+
+COPY omarchy_voice /opt/omarchy-voice/omarchy_voice
+
+USER 1000:1000
+ENTRYPOINT ["python3", "-I", "-m", "omarchy_voice.server"]

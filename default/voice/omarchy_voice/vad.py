@@ -28,13 +28,22 @@ class EnergyVAD:
   def __init__(self, threshold: float = 0.015) -> None:
     self.threshold = threshold
 
-  def is_speech(self, samples_f32) -> bool:
-    if len(samples_f32) == 0:
+  def is_speech(self, samples) -> bool:
+    if len(samples) == 0:
       return False
-    if np is not None and isinstance(samples_f32, np.ndarray):
-      rms = float(np.sqrt(np.mean(samples_f32 * samples_f32)))
+    if isinstance(samples, (bytes, bytearray, memoryview)):
+      import struct
+
+      count = len(samples) // 2
+      if count == 0:
+        return False
+      ints = struct.unpack(f"<{count}h", samples)
+      rms = math.sqrt(sum((x / 32768.0) ** 2 for x in ints) / count)
+      return rms >= self.threshold
+    if np is not None and isinstance(samples, np.ndarray):
+      rms = float(np.sqrt(np.mean(samples * samples)))
     else:
-      rms = math.sqrt(sum(x * x for x in samples_f32) / len(samples_f32))
+      rms = math.sqrt(sum(x * x for x in samples) / len(samples))
     return rms >= self.threshold
 
   def reset(self) -> None:

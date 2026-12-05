@@ -22,19 +22,8 @@ VOICE_LOG_FILE="$VOICE_RUNTIME_DIR/voice.log"
 VOICE_LOCK_FILE="$VOICE_RUNTIME_DIR/voice.lock"
 VOICE_PYTHON_PKG="$OMARCHY_PATH/default/voice"
 
-voice_python() {
-  local venv_py="$VOICE_DATA_DIR/venv/bin/python"
-  if [[ -x $venv_py ]]; then
-    printf '%s\n' "$venv_py"
-  else
-    printf 'python3\n'
-  fi
-}
-
 run_py() {
-  local py
-  py=$(voice_python)
-  PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" "$py" -m omarchy_voice "$@"
+  PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice "$@"
 }
 
 running_pid() {
@@ -115,9 +104,9 @@ start_session() {
   fi
 
   if (( foreground )); then
-    exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" "$(voice_python)" -m omarchy_voice run "${run_args[@]}" 9>&-
+    exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" 9>&-
   else
-    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" "$(voice_python)" -m omarchy_voice run "${run_args[@]}" \
+    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" \
       </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
     disown || true
   fi

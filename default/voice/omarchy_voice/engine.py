@@ -18,9 +18,18 @@ from .audio import AudioCapture, AudioPlayer, PipeWireAEC, has_webrtc_aec
 from .brain import VoiceBrain, discover_local_model, resolve_brain, try_local_reflex
 from .config import VoiceConfig, config_path, data_dir, load_config, models_dir, runtime_dir
 from .prose import SpokenProseChunker
-from .stt import PARAKEET_DIR_NAME, SpeechToText, build_stt, pcm_s16_to_float32
+from .runtime import (
+  PodmanSpeechRuntime,
+  RemoteSTT,
+  RemoteSmartTurn,
+  RemoteTTS,
+  RemoteVAD,
+  podman_image_exists,
+  runtime_image_name,
+)
+from .stt import PARAKEET_DIR_NAME, SpeechToText, build_stt
 from .tts import KOKORO_DIR_NAME, TextToSpeech, build_tts
-from .vad import EnergyVAD, FrameVAD, SileroVAD, SmartTurnDetector
+from .vad import EnergyVAD, FrameVAD, SmartTurnDetector
 
 SILERO_VAD_FILE = "silero_vad.onnx"
 SMART_TURN_FILE = "smart-turn-v3.2-cpu.onnx"
@@ -313,8 +322,7 @@ class VoiceEngine:
         if self._stop_event.is_set():
           break
 
-        samples = pcm_s16_to_float32(frame)
-        is_speech = self.vad.is_speech(samples)
+        is_speech = self.vad.is_speech(frame)
 
         # Barge-in detection while assistant is speaking or thinking.
         if self._speaking_event.is_set() or self._thinking_event.is_set():
@@ -354,7 +362,7 @@ class VoiceEngine:
             turn_complete = True
           elif silence_frames >= min_silence_frames:
             if self.turn_detector is not None and self.turn_detector.available:
-              prob_done = self.turn_detector.is_complete(pcm_s16_to_float32(bytes(speech_buf)))
+              prob_done = self.turn_detector.is_complete(bytes(speech_buf))
               if prob_done is True:
                 turn_complete = True
             elif silence_frames >= max(min_silence_frames + 4, int(0.45 / frame_secs)):
@@ -402,55 +410,80 @@ def run_live_session(
 
   try:
     mdir = models_dir()
-    silero_path = mdir / SILERO_VAD_FILE
-    if silero_path.is_file():
-      vad: FrameVAD = SileroVAD(silero_path, threshold=cfg.vad.threshold, sample_rate=cfg.audio.sample_rate)
-    else:
-      vad = EnergyVAD()
-
-    smart_turn_path = mdir / SMART_TURN_FILE
-    turn_detector = SmartTurnDetector(
-      smart_turn_path if smart_turn_path.is_file() else None,
-      threshold=cfg.vad.smart_turn_threshold,
+    need_container = (
+      cfg.stt.backend == "parakeet"
+      or cfg.tts.backend == "kokoro"
+      or (mdir / SILERO_VAD_FILE).is_file()
+      or (mdir / SMART_TURN_FILE).is_file()
     )
 
-    stt = build_stt(cfg.stt, root_models=mdir)
-    tts = build_tts(cfg.tts, root_models=mdir)
-    brain = resolve_brain(cfg.brain)
-    overlay = ShellOverlayBridge(rdir)
+    podman_rt: PodmanSpeechRuntime | None = None
+    client = None
+    if need_container:
+      podman_rt = PodmanSpeechRuntime(cfg, mode="full", root_models=mdir, state_dir=rdir)
+      client = podman_rt.start()
 
-    aec = PipeWireAEC(enabled=(cfg.audio.aec and not no_aec), state_dir=rdir)
-    with aec:
-      capture = AudioCapture(
-        sample_rate=cfg.audio.sample_rate,
-        frame_samples=cfg.audio.frame_samples,
-        target=aec.capture_target,
-      )
-      player = AudioPlayer(target=aec.playback_target)
-      engine = VoiceEngine(
-        cfg=cfg,
-        vad=vad,
-        turn_detector=turn_detector,
-        stt=stt,
-        tts=tts,
-        brain=brain,
-        player=player,
-        overlay=overlay,
-        once=once,
-        aec_active=aec.active,
-      )
+    try:
+      if client is not None and podman_rt is not None and podman_rt.capabilities.get("vad"):
+        vad: FrameVAD = RemoteVAD(client)
+      else:
+        vad = EnergyVAD()
 
-      def _handle_sig(_signum, _frame) -> None:
-        engine.stop()
-        capture.stop()
+      if client is not None and podman_rt is not None and podman_rt.capabilities.get("smart_turn"):
+        turn_detector = RemoteSmartTurn(client, available=True)
+      else:
+        turn_detector = None
 
-      signal.signal(signal.SIGTERM, _handle_sig)
-      signal.signal(signal.SIGINT, _handle_sig)
+      if cfg.stt.backend == "parakeet":
+        assert client is not None
+        stt: SpeechToText = RemoteSTT(client)
+      else:
+        stt = build_stt(cfg.stt, root_models=mdir)
 
-      try:
-        engine.run_frames(capture.frames())
-      finally:
-        capture.stop()
+      if cfg.tts.backend == "kokoro":
+        assert client is not None
+        tts: TextToSpeech = RemoteTTS(client, speaker_id=cfg.tts.speaker_id, speed=cfg.tts.speed)
+      else:
+        tts = build_tts(cfg.tts, root_models=mdir)
+
+      brain = resolve_brain(cfg.brain)
+      overlay = ShellOverlayBridge(rdir)
+
+      aec = PipeWireAEC(enabled=(cfg.audio.aec and not no_aec), state_dir=rdir)
+      with aec:
+        capture = AudioCapture(
+          sample_rate=cfg.audio.sample_rate,
+          frame_samples=cfg.audio.frame_samples,
+          target=aec.capture_target,
+        )
+        player = AudioPlayer(target=aec.playback_target)
+        engine = VoiceEngine(
+          cfg=cfg,
+          vad=vad,
+          turn_detector=turn_detector,
+          stt=stt,
+          tts=tts,
+          brain=brain,
+          player=player,
+          overlay=overlay,
+          once=once,
+          aec_active=aec.active,
+        )
+
+        def _handle_sig(_signum, _frame) -> None:
+          engine.stop()
+          capture.stop()
+
+        signal.signal(signal.SIGTERM, _handle_sig)
+        signal.signal(signal.SIGINT, _handle_sig)
+
+        try:
+          engine.run_frames(capture.frames())
+        finally:
+          capture.stop()
+    finally:
+      if podman_rt is not None:
+        podman_rt.stop()
   finally:
     try:
       if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
@@ -463,14 +496,25 @@ def run_live_session(
 def run_say(cfg: VoiceConfig, text: str, speaker_override: int | None = None) -> int:
   if speaker_override is not None:
     cfg.tts.speaker_id = speaker_override
-  tts = build_tts(cfg.tts)
+
   player = AudioPlayer()
   chunker = SpokenProseChunker()
   clauses = chunker.feed(text) + chunker.flush()
-  for clause in clauses:
-    pcm, sr = tts.synthesize(clause)
-    if pcm:
-      if not player.play_pcm_s16(pcm, sr):
+  if not clauses:
+    return 0
+
+  if cfg.tts.backend == "kokoro":
+    with PodmanSpeechRuntime(cfg, mode="tts-only") as client:
+      tts: TextToSpeech = RemoteTTS(client, speaker_id=cfg.tts.speaker_id, speed=cfg.tts.speed)
+      for clause in clauses:
+        pcm, sr = tts.synthesize(clause)
+        if pcm and not player.play_pcm_s16(pcm, sr):
+          break
+  else:
+    tts = build_tts(cfg.tts)
+    for clause in clauses:
+      pcm, sr = tts.synthesize(clause)
+      if pcm and not player.play_pcm_s16(pcm, sr):
         break
   return 0
 
@@ -478,14 +522,9 @@ def run_say(cfg: VoiceConfig, text: str, speaker_override: int | None = None) ->
 def collect_doctor_report(cfg: VoiceConfig) -> dict:
   mdir = models_dir()
   ddir = data_dir()
-  venv_python = ddir / "venv" / "bin" / "python"
-
-  def has_module(mod: str) -> bool:
-    try:
-      __import__(mod)
-      return True
-    except ImportError:
-      return False
+  image = runtime_image_name()
+  podman_ok = shutil.which("podman") is not None
+  image_ok = podman_image_exists(image)
 
   local_model = discover_local_model()
   default_agent = ""
@@ -498,6 +537,7 @@ def collect_doctor_report(cfg: VoiceConfig) -> dict:
   smart_turn_ok = (mdir / SMART_TURN_FILE).is_file()
   parakeet_ok = (mdir / PARAKEET_DIR_NAME / "encoder.int8.onnx").is_file()
   kokoro_ok = (mdir / KOKORO_DIR_NAME / "model.onnx").is_file()
+  need_local_runtime = cfg.stt.backend == "parakeet" or cfg.tts.backend == "kokoro"
 
   return {
     "config_path": str(config_path()),
@@ -505,11 +545,10 @@ def collect_doctor_report(cfg: VoiceConfig) -> dict:
     "data_dir": str(ddir),
     "models_dir": str(mdir),
     "runtime_dir": str(runtime_dir()),
-    "venv_ready": venv_python.is_file(),
-    "python_modules": {
-      "sherpa_onnx": has_module("sherpa_onnx"),
-      "onnxruntime": has_module("onnxruntime"),
-      "numpy": has_module("numpy"),
+    "container": {
+      "podman": podman_ok,
+      "image": image,
+      "image_ready": image_ok,
     },
     "audio": {
       "pw_record": shutil.which("pw-record") is not None,
@@ -532,6 +571,7 @@ def collect_doctor_report(cfg: VoiceConfig) -> dict:
     "ready": bool(
       (shutil.which("pw-record") or shutil.which("parecord"))
       and (shutil.which("pw-play") or shutil.which("paplay"))
+      and (not need_local_runtime or (podman_ok and image_ok))
       and (cfg.stt.backend == "openai" or parakeet_ok)
       and (cfg.tts.backend == "openai" or kokoro_ok)
     ),

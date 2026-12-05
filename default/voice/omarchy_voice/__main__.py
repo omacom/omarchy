@@ -44,7 +44,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
       print(f"Omarchy Voice Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
       print(f"  Config:        {report['config_path']} ({'present' if report['config_exists'] else 'default'})")
-      print(f"  Venv:          {'ok' if report['venv_ready'] else 'missing'} ({report['data_dir']}/venv)")
+      c = report["container"]
+      print(
+        f"  Container:     podman={'ok' if c['podman'] else 'missing'} "
+        f"image={'ok' if c['image_ready'] else 'missing'} ({c['image']})"
+      )
       a = report["audio"]
       print(
         f"  Audio:         pw-record={'ok' if a['pw_record'] else 'missing'} "

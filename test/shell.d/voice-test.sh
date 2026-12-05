@@ -57,6 +57,8 @@ from omarchy_voice.brain import discover_local_model, iter_sse_deltas, try_local
 from omarchy_voice.config import VoiceConfig, ensure_default_config, load_config
 from omarchy_voice.engine import ShellOverlayBridge, VoiceEngine
 from omarchy_voice.prose import SpokenProseChunker, sanitize_spoken_text
+from omarchy_voice.runtime import PodmanSpeechRuntime, SpeechSocketClient
+from omarchy_voice.server import serve_unix
 from omarchy_voice.vad import EnergyVAD
 
 tmp = Path(sys.argv[1])
@@ -329,8 +331,62 @@ time.sleep(0.2)
 rev_eng.stop()
 assert "stale turn one" not in revived, f"cancelled turn 1 revived: {revived!r}"
 assert "fresh turn two" in revived, f"turn 2 did not run: {revived!r}"
+
+# --- Podman hardening flags & Unix-socket binary RPC ---
+rt = PodmanSpeechRuntime(eng_cfg, mode="full", root_models=tmp / "models", state_dir=tmp / "sock-state")
+pcmd = rt.build_podman_cmd()
+for required_flag in (
+  "--rm",
+  "--pull=never",
+  "--http-proxy=false",
+  "--network=none",
+  "--read-only",
+  "--cap-drop=ALL",
+  "--security-opt=no-new-privileges",
+):
+  assert required_flag in pcmd, f"missing required podman hardening flag: {required_flag}"
+assert f"{tmp / 'models'}:/models:ro" in pcmd
+assert not any(f"{Path.home()}:/home" in arg for arg in pcmd), "must never mount host home"
+
+class DummySpeechService:
+  def handle(self, hdr, body):
+    op = hdr.get("op")
+    if op == "health":
+      return {"ok": True, "vad": True, "smart_turn": True, "stt": True, "tts": True}, b""
+    if op == "stt":
+      return {"ok": True, "text": f"len={len(body)}"}, b""
+    if op == "tts":
+      return {"ok": True, "sample_rate": 24000}, b"\x01\x02" * 16
+    return {"ok": False, "error": "unknown"}, b""
+
+sock_path = tmp / "rpc.sock"
+import socket as _sock
+srv = _sock.socket(_sock.AF_UNIX, _sock.SOCK_STREAM)
+srv.bind(str(sock_path))
+srv.listen(2)
+from omarchy_voice.server import read_frame, write_frame
+def _serve_three():
+  conn, _ = srv.accept()
+  try:
+    for _ in range(3):
+      h, b = read_frame(conn)
+      rh, rb = DummySpeechService().handle(h, b)
+      write_frame(conn, rh, rb)
+  finally:
+    conn.close()
+    srv.close()
+t_srv = threading.Thread(target=_serve_three, daemon=True)
+t_srv.start()
+cli = SpeechSocketClient(sock_path)
+assert cli.health()["ok"] is True
+h_stt, _ = cli.call({"op": "stt"}, b"\x00" * 64)
+assert h_stt["text"] == "len=64"
+h_tts, b_tts = cli.call({"op": "tts", "text": "hi"})
+assert h_tts["sample_rate"] == 24000 and len(b_tts) == 32
+cli.close()
+t_srv.join(timeout=2.0)
 PY
-pass "Voice Python engine (prose, reflex, SSE, local model discovery, barge-in, non-revival, no-hang) works"
+pass "Voice Python engine (prose, reflex, SSE, barge-in, Podman flags, Unix-socket RPC) works"
 
 # 3. Verify omarchy-voice stop refuses to kill an unrelated recycled PID
 export OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/pid-guard"
@@ -344,12 +400,12 @@ kill "$unrelated_pid" 2>/dev/null || true
 wait "$unrelated_pid" 2>/dev/null || true
 pass "omarchy-voice stop never kills an unrelated recycled PID"
 
-# 3. Verify omarchy-voice status, doctor --json, and setup --skip-venv --skip-models
+# 4. Verify omarchy-voice status, doctor --json, and setup --skip-image --skip-models
 export XDG_CONFIG_HOME="$TMP_ROOT/cli-cfg"
 export XDG_DATA_HOME="$TMP_ROOT/cli-data"
 export OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/cli-run"
 
-"$ROOT/bin/omarchy-voice-setup" --skip-venv --skip-models >/dev/null
+"$ROOT/bin/omarchy-voice-setup" --skip-image --skip-models >/dev/null
 [[ -f $XDG_CONFIG_HOME/omarchy/voice.toml ]] || fail "setup did not create voice.toml"
 pass "omarchy-voice-setup writes default voice.toml without overwriting"
 
@@ -359,6 +415,6 @@ jq -e '.active == false and .phase == "idle"' >/dev/null <<<"$status_json" ||
 pass "omarchy-voice status --json reports idle cleanly"
 
 doctor_json=$("$ROOT/bin/omarchy-voice" doctor --json || true)
-jq -e '.config_exists == true and (.audio | has("webrtc_aec")) and (.models | has("parakeet_tdt_v3") and has("kokoro_82m"))' >/dev/null <<<"$doctor_json" ||
+jq -e '.config_exists == true and (.container | has("podman") and has("image_ready")) and (.audio | has("webrtc_aec")) and (.models | has("parakeet_tdt_v3") and has("kokoro_82m"))' >/dev/null <<<"$doctor_json" ||
   fail "unexpected doctor json: $doctor_json"
-pass "omarchy-voice doctor --json reports audio, model, and brain readiness"
+pass "omarchy-voice doctor --json reports container, audio, model, and brain readiness"

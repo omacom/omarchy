@@ -2,30 +2,30 @@
 
 # omarchy:group=voice
 # omarchy:name=setup
-# omarchy:summary=Install the local voice runtime and open-weight speech models
-# omarchy:args=[--skip-venv] [--skip-models] [--force]
+# omarchy:summary=Build the Podman voice runtime image and download open-weight speech models
+# omarchy:args=[--skip-image] [--skip-models] [--force]
 # omarchy:examples=omarchy voice setup | omarchy voice setup --force
 
 set -euo pipefail
 
 VOICE_DATA_DIR="${OMARCHY_VOICE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/voice}"
 VOICE_MODELS_DIR="${OMARCHY_VOICE_MODELS_DIR:-$VOICE_DATA_DIR/models}"
-VOICE_VENV_DIR="$VOICE_DATA_DIR/venv"
 VOICE_PYTHON_PKG="$OMARCHY_PATH/default/voice"
+VOICE_IMAGE="${OMARCHY_VOICE_IMAGE:-localhost/omarchy-voice-runtime:latest}"
 
 SILERO_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 SMART_TURN_URL="https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx"
 PARAKEET_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
 KOKORO_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"
 
-SKIP_VENV=0
+SKIP_IMAGE=0
 SKIP_MODELS=0
 FORCE=0
 
 while (( $# > 0 )); do
   case "$1" in
-  --skip-venv)
-    SKIP_VENV=1
+  --skip-image)
+    SKIP_IMAGE=1
     shift
     ;;
   --skip-models)
@@ -37,7 +37,7 @@ while (( $# > 0 )); do
     shift
     ;;
   -h | --help)
-    echo "Usage: omarchy voice setup [--skip-venv] [--skip-models] [--force]"
+    echo "Usage: omarchy voice setup [--skip-image] [--skip-models] [--force]"
     exit 0
     ;;
   *)
@@ -89,31 +89,26 @@ download_tar_bz2() {
   rm -f -- "$archive"
 }
 
-echo "Setting up Omarchy Voice..."
+echo "Setting up Omarchy Voice (Podman isolated runtime, zero host packages)..."
 
 # 1. Write default ~/.config/omarchy/voice.toml if missing (never overwriting user edits).
 cfg_file=$(PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice init-config)
 echo "  [config] $cfg_file"
 
-# 2. Create isolated Python venv using uv (or fallback to python3 -m venv).
-if (( ! SKIP_VENV )); then
-  if [[ ! -x $VOICE_VENV_DIR/bin/python || $FORCE == 1 ]]; then
-    echo "  [venv] Creating $VOICE_VENV_DIR"
-    if omarchy-cmd-present uv; then
-      uv venv --clear "$VOICE_VENV_DIR"
-    else
-      python3 -m venv --clear "$VOICE_VENV_DIR"
-    fi
+# 2. Build the rootless Podman speech runtime image (espeak-ng + sherpa-onnx + onnxruntime + numpy).
+if (( ! SKIP_IMAGE )); then
+  if omarchy-pkg-missing podman crun; then
+    omarchy-pkg-add podman crun
   fi
-  echo "  [venv] Installing sherpa-onnx, onnxruntime, numpy"
-  if omarchy-cmd-present uv; then
-    uv pip install --python "$VOICE_VENV_DIR/bin/python" --upgrade sherpa-onnx onnxruntime numpy
+  if [[ $FORCE == 1 ]] || ! podman image exists "$VOICE_IMAGE" 2>/dev/null; then
+    echo "  [podman] Building $VOICE_IMAGE"
+    podman build -t "$VOICE_IMAGE" -f "$VOICE_PYTHON_PKG/Containerfile" "$VOICE_PYTHON_PKG"
   else
-    "$VOICE_VENV_DIR/bin/pip" install --upgrade sherpa-onnx onnxruntime numpy
+    echo "  [ok] $VOICE_IMAGE already built"
   fi
 fi
 
-# 3. Download open-weight speech models (all Apache 2.0 / MIT / BSD-2-Clause, CPU-fast ONNX).
+# 3. Download open-weight speech models (mounted read-only into the --network=none container).
 if (( ! SKIP_MODELS )); then
   download_file "Silero VAD (~2 MB)" "$SILERO_URL" "$VOICE_MODELS_DIR/silero_vad.onnx"
   download_file "Smart Turn v3.2 CPU (~9 MB)" "$SMART_TURN_URL" "$VOICE_MODELS_DIR/smart-turn-v3.2-cpu.onnx"
