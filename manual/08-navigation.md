@@ -98,7 +98,7 @@ Every workspace has a dock, with your pinned apps, everything that's running, an
 | Do this | To |
 | --- | --- |
 | Click an app | Open it, or bring its window forward. Click again to cycle through its windows |
-| Middle-click an app | Open a new window |
+| Middle-click or Shift + click an app | Open a new window |
 | Right-click an app | Keep it in the dock, take it out, or quit it |
 | Drag an icon along the dock | Move it. Dragging a running app in among the others keeps it there |
 | Drag the apps button toward another edge of the screen | Move the dock there |
