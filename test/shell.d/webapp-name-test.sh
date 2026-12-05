@@ -212,3 +212,144 @@ hey_ok=$(PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-handler-hey" "MAILT
 [[ $hey_ok == "https://app.hey.com/messages/new?to=user%2Btag%40example.com" ]] ||
   fail "hey handler strips mailto case-insensitively and preserves percent escapes without query injection" "$hey_ok"
 pass "zoom and hey protocol handlers validate and encode URL parameters"
+
+# Removing a web app prunes stale references to its desktop entry from user
+# mimeapps.list files while preserving fallback handlers, unrelated entries,
+# similarly named entries, and symlinks.
+config_dir="$tmp_dir/home/.config"
+mkdir -p "$config_dir" "$apps_dir" "$tmp_dir/dotfiles"
+cp "$ROOT/applications/HEY.desktop" "$apps_dir/HEY.desktop"
+
+cat >"$tmp_dir/dotfiles/mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/mailto=HEY.desktop
+x-scheme-handler/http=google-chrome.desktop
+x-scheme-handler/custom=HEY.desktop;thunderbird.desktop;
+x-scheme-handler/similar=NotHEY.desktop
+
+[Added Associations]
+x-scheme-handler/mailto=HEY.desktop;thunderbird.desktop;
+
+[Removed Associations]
+x-scheme-handler/mailto=HEY.desktop;
+MIME
+ln -s "$tmp_dir/dotfiles/mimeapps.list" "$config_dir/mimeapps.list"
+
+cat >"$config_dir/hyprland-mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/mailto=HEY.desktop
+x-scheme-handler/http=omarchy-browser.desktop
+MIME
+
+cat >"$apps_dir/mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/mailto=HEY.desktop
+MIME
+
+cat >"$apps_dir/hyprland-mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/mailto=HEY.desktop
+x-scheme-handler/http=omarchy-browser.desktop
+MIME
+
+XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  run_remove "HEY" >/dev/null
+
+[[ -L "$config_dir/mimeapps.list" ]] ||
+  fail "webapp remove preserves symlinked mimeapps.list"
+! grep -q '^x-scheme-handler/mailto=HEY\.desktop$' "$config_dir/mimeapps.list" ||
+  fail "webapp remove drops sole removed handler from Default Applications" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/http=google-chrome.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove keeps unrelated mimeapps.list defaults" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/custom=thunderbird.desktop;' "$config_dir/mimeapps.list" ||
+  fail "webapp remove keeps fallback handler when pruning multi-entry default" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/similar=NotHEY.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove matches desktop IDs exactly without touching similar names" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/mailto=thunderbird.desktop;' "$config_dir/mimeapps.list" ||
+  fail "webapp remove prunes removed handler from Added Associations" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/mailto=HEY.desktop;' "$config_dir/mimeapps.list" ||
+  fail "webapp remove leaves Removed Associations untouched" "$(cat "$config_dir/mimeapps.list")"
+! grep -q 'HEY\.desktop' "$config_dir/hyprland-mimeapps.list" ||
+  fail "webapp remove prunes desktop-specific mimeapps.list" "$(cat "$config_dir/hyprland-mimeapps.list")"
+grep -qxF 'x-scheme-handler/http=omarchy-browser.desktop' "$config_dir/hyprland-mimeapps.list" ||
+  fail "webapp remove keeps unrelated desktop-specific mimeapps.list entries" "$(cat "$config_dir/hyprland-mimeapps.list")"
+! grep -q 'HEY\.desktop' "$apps_dir/mimeapps.list" ||
+  fail "webapp remove prunes legacy applications/mimeapps.list" "$(cat "$apps_dir/mimeapps.list")"
+! grep -q 'HEY\.desktop' "$apps_dir/hyprland-mimeapps.list" ||
+  fail "webapp remove prunes desktop-specific applications/hyprland-mimeapps.list" "$(cat "$apps_dir/hyprland-mimeapps.list")"
+grep -qxF 'x-scheme-handler/http=omarchy-browser.desktop' "$apps_dir/hyprland-mimeapps.list" ||
+  fail "webapp remove keeps unrelated applications/hyprland-mimeapps.list entries" "$(cat "$apps_dir/hyprland-mimeapps.list")"
+
+# Nested legacy launchers have XDG desktop IDs with '/' replaced by '-'
+# (foo/Bar.desktop -> foo-Bar.desktop); pruning must target foo-Bar.desktop
+# without erasing an unrelated root Bar.desktop entry.
+mkdir -p "$apps_dir/foo"
+cat >"$apps_dir/foo/Bar.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Bar
+Exec=omarchy-launch-webapp https://bar.example
+Type=Application
+DESKTOP
+cat >"$tmp_dir/dotfiles/mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/nested=foo-Bar.desktop
+x-scheme-handler/root=Bar.desktop
+MIME
+
+XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  run_remove "Bar" >/dev/null
+[[ ! -e "$apps_dir/foo/Bar.desktop" ]] ||
+  fail "webapp remove deletes nested foo/Bar.desktop"
+! grep -q 'foo-Bar\.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove prunes nested XDG desktop ID foo-Bar.desktop" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/root=Bar.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove preserves unrelated root Bar.desktop when removing foo/Bar.desktop" "$(cat "$config_dir/mimeapps.list")"
+
+# Removing all web apps deletes both root and nested launchers with the same
+# basename and prunes all of their stale MIME defaults in one pass.
+mkdir -p "$apps_dir/old"
+cat >"$apps_dir/Foo.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Foo
+Exec=omarchy-launch-webapp https://foo.example
+Type=Application
+DESKTOP
+cat >"$apps_dir/old/Foo.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Foo
+Exec=omarchy-launch-webapp https://old.foo.example
+Type=Application
+DESKTOP
+cat >"$tmp_dir/dotfiles/mimeapps.list" <<'MIME'
+[Default Applications]
+x-scheme-handler/root-foo=Foo.desktop
+x-scheme-handler/nested-foo=old-Foo.desktop
+x-scheme-handler/http=google-chrome.desktop
+MIME
+
+HOME="$tmp_dir/home" XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  PATH="$tmp_dir/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-remove-all" >/dev/null
+[[ ! -e "$apps_dir/Foo.desktop" && ! -e "$apps_dir/old/Foo.desktop" ]] ||
+  fail "webapp remove-all deletes both root and nested launchers with the same basename"
+! grep -q 'Foo\.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove-all prunes both root and nested MIME defaults" "$(cat "$config_dir/mimeapps.list")"
+grep -qxF 'x-scheme-handler/http=google-chrome.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove-all keeps unrelated MIME defaults" "$(cat "$config_dir/mimeapps.list")"
+
+# A newline in an app name must not split into extra desktop IDs to prune, and
+# flag-like names (such as --prune-mimeapps) remain literal app names.
+newline_name=$(printf 'Notes\nHEY')
+run_install "$newline_name" "https://notes.example" hey >/dev/null
+run_install "--prune-mimeapps" "https://flag.example" hey >/dev/null
+printf '[Default Applications]\nx-scheme-handler/mailto=HEY.desktop\n' >"$tmp_dir/dotfiles/mimeapps.list"
+
+XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  run_remove "$newline_name" >/dev/null
+grep -qxF 'x-scheme-handler/mailto=HEY.desktop' "$config_dir/mimeapps.list" ||
+  fail "webapp remove does not split newline-containing app names when pruning mimeapps" "$(cat "$config_dir/mimeapps.list")"
+
+XDG_CONFIG_HOME="$config_dir" XDG_DATA_HOME="$tmp_dir/home/.local/share" \
+  run_remove "--prune-mimeapps" >/dev/null
+[[ ! -e "$apps_dir/--prune-mimeapps.desktop" ]] ||
+  fail "webapp remove removes an app literally named --prune-mimeapps"
+pass "webapp remove prunes stale MIME associations across user mimeapps.list files"
