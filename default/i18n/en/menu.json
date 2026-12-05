@@ -94,6 +94,12 @@
   "appearance.icons": {
     "label": "Icons"
   },
+  "appearance.icons-auto": {
+    "label": "Theme Every App Icon"
+  },
+  "appearance.icons-auto-all": {
+    "label": "Redraw Set Icons Too"
+  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },

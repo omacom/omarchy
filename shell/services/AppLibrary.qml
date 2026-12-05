@@ -82,6 +82,16 @@ Item {
     return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
   }
 
+  // An app that names its icon by its file has it drawn in the theme's colors
+  // under this name (omarchy-icons-auto), found here like any other icon.
+  // The name omarchy-icons-auto draws an icon given as a path under: the path
+  // with every run of other characters a dash, and its MD5's first 8 digits
+  // so two paths that differ only in punctuation don't share a drawing.
+  function pathIconName(path) {
+    const value = String(path)
+    return ("omarchy-path" + value.replace(/[^A-Za-z0-9]+/g, "-")).replace(/-$/, "") + "-" + Qt.md5(value).slice(0, 8)
+  }
+
   function iconSource(icon) {
     var revision = root.themeRevision
     function indexedUrl(name) {
@@ -92,7 +102,7 @@ Item {
       var value = String(name || "")
       if (value.length === 0) return ""
       if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
-      if (value.charAt(0) === "/") return Util.fileUrl(value)
+      if (value.charAt(0) === "/") return indexedUrl(root.pathIconName(value)) || Util.fileUrl(value)
       // Prefer the context-limited app/device index. An unconstrained themed
       // lookup can resolve an app name such as "zoom" to an action icon instead.
       var found = indexedUrl(value)
@@ -436,11 +446,38 @@ Item {
     onTriggered: root.closeLaunchFeedback(root.launchSerial)
   }
 
+  // With `omarchy toggle icons-auto` on, an app installed or made by any
+  // route gets its icon drawn in the theme's colors: omarchy-icons-auto makes
+  // what's missing and redraws the set only when something changed. Off, it
+  // returns at once, and it only ever runs when the app list changes.
+  property bool iconsAutoQueued: false
+
+  Timer {
+    id: iconsAutoDebounce
+    interval: 2000
+    onTriggered: {
+      if (iconsAutoSync.running) root.iconsAutoQueued = true
+      else iconsAutoSync.running = true
+    }
+  }
+
+  Process {
+    id: iconsAutoSync
+    command: [root.omarchyPath + "/bin/omarchy-icons-auto"]
+    onExited: {
+      if (root.iconsAutoQueued) {
+        root.iconsAutoQueued = false
+        running = true
+      }
+    }
+  }
+
   Connections {
     target: DesktopEntries.applications
     function onValuesChanged() {
       root.refreshDesktopEntries()
       iconIndexDebounce.restart()
+      iconsAutoDebounce.restart()
       root.appsChanged()
     }
   }
