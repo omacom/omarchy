@@ -1,12 +1,12 @@
 # Mavzular
 
-Omarchy yigirma uchta go'zal mavzu bilan birga keladi. Ular orasidan Omarchy Menu (`Super + Space`) ichidagi _Tashqi ko'rinish > Mavzu_ orqali tanlashingiz yoki `Super + Ctrl + T` yordamida to'g'ridan-to'g'ri mavzu tanlagichga o'tishingiz mumkin.
+Omarchy yigirma uchta go'zal mavzu bilan birga keladi. Siz ular orasidan Omarchy Menu dagi _Tashqi ko'rinish > Mavzu_ orqali tanlashingiz (`Super + Space`) yoki `Super + Ctrl + T` yordamida to'g'ridan-to'g'ri mavzu tanlagichga o'tishingiz mumkin.
 
-Har bir mavzu ish stolini, terminalni, neovim'ni, faollik ekranini (btop), brauzeringizni (Chrome, Chromium, Edge yoki Brave) va butun Omarchy qobig'ini: yuqori panelni, menyuni, bildirishnomalarni, OSD'ni va qulf ekranini bezaydi. (Obsidian uchun Omarchy mavzusini ilova ichidagi _Tashqi ko'rinish > Mavzular_ orqali qo'lda tanlashingiz kerak).
+Har bir mavzu ish stolini, terminalni, neovim, faollik ekranini (btop), brauzeringizni (Chrome, Chromium, Edge yoki Brave) va butun Omarchy qobig'ini: yuqori panelni, menyuni, bildirishnomalarni, OSD ni va qulflash ekranini bezaydi. (Obsidian uchun Omarchy mavzusini ilova ichidagi _Tashqi ko'rinish > Mavzular_ orqali qo'lda tanlashingiz kerak).
 
-Mavzularda fon rasmlari to'plami bor, ular orasidan `Super + Ctrl + W` yordamida tanlashingiz mumkin.
+Mavzularda `Super + Ctrl + W` yordamida orasidan tanlashingiz mumkin bo'lgan fon rasmlari to'plami bor.
 
-Yanada ko'proq mavzularni [qo'shimcha mavzular sahifasida](https://omarchy.org/themes/) topishingiz yoki hatto [o'z mavzuingizni yaratishingiz](43-making-your-own-theme.md) mumkin.
+Yana ko'proq mavzularni [qo'shimcha mavzular sahifasida](https://omarchy.org/themes/) topishingiz yoki hatto [o'z mavzuingizni yaratishingiz](43-making-your-own-theme.md) mumkin.
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -79,16 +79,16 @@ _Starship_
 
 ### Ilova piktogrammalari
 
-Ilova ishga tushirgichi va dokdagi piktogrammalar mavzuingiz ranglarida chiziladi, shuning uchun ular u bilan birga o'zgaradi. Ular piktogrammalar to'plamidan olinadi, uni mavzudan alohida _Tashqi ko'rinish > Piktogrammalar_ ostida, har bir to'plamning oldindan ko'rishlaridan, xuddi mavzu tanlagandek tanlaysiz:
+Ilovalarni ishga tushirgich va dock dagi piktogrammalar mavzuingiz ranglarida chiziladi, shuning uchun ular u bilan birga o'zgaradi. Ular piktogrammalar to'plamidan olinadi, uni siz mavzudan alohida _Tashqi ko'rinish > Piktogrammalar_ bo'limida, har bir to'plamning oldindan ko'rinishlari orqali, xuddi mavzuni tanlaganingizdek tanlaysiz:
 
-- _Papercraft_ birlamchi hisoblanadi: o'rnatilgan barcha narsalar bitta uslubda chizilgan. Chrome, HEY yoki YouTube kabi logotipi bilan tanilgan ilovalar o'z shaklini saqlab qoladi va mavzu ranglarini oladi.
-- _Arcade_ xuddi shu ilovalarni eski o'yin konsoli chizgandek 8-bitli piksel art ko'rinishida chizadi.
+- _Papercraft_ standart hisoblanadi: o'rnatilgan holda keladigan hamma narsa bitta uslubda chizilgan. Chrome, HEY yoki YouTube kabi logotipi bilan tanilgan ilovalar uning shaklini saqlab qoladi va mavzu ranglarini oladi.
+- _Arcade_ o'sha ilovalarni eski o'yin konsoli chizganidek 8-bitli piksel art sifatida chizadi.
 - _Original_ har bir ilovani uning yaratuvchisi bergan piktogramma bilan ko'rsatadi.
 
-Birov yaratgan piktogrammalar to'plamini _O'rnatish > Uslub > Piktogrammalar_ (yoki `omarchy icons install <git url>`) bilan o'rnatishingiz va uni _Olib tashlash > Piktogrammalar_ ostida yana olib tashlashingiz mumkin. _Yangilash > Qo'shimcha piktogrammalar_ siz o'rnatgan to'plamlarning eng so'nggi versiyasini olib keladi.
+Boshqa birov yaratgan piktogrammalar to'plamini _O'rnatish > Uslub > Piktogrammalar_ bilan (yoki `omarchy icons install <git url>`) o'rnatishingiz va uni _O'chirish > Piktogrammalar_ bo'limida yana o'chirib tashlashingiz mumkin. _Yangilash > Qo'shimcha piktogrammalar_ siz o'rnatgan to'plamlarning eng so'nggi versiyasini olib keladi.
 
-O'zingiznikini yaratish uchun piktogrammalaringizni `~/.config/omarchy/icons/<name>/` ichiga qo'ying, har bir ilova uchun bitta fayl, ilovaning `.desktop` faylidagi `Icon=` qatori nomi bilan atalgan. `.svg` bilan tugaydigan fayl qanday bo'lsa, shunday ko'rsatiladi. `.svg.tpl` bilan tugaydigan fayl mavzu ranglarida chiziladi: rang qo'yiladigan joyga `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` yoki `{{ icon_shadow }}` deb yozing. `/usr/share/omarchy/icons/papercraft/` ichidagi birlamchi to'plam boshlash uchun yaxshi joy. To'plamingizni tanlagichda ko'rsatish uchun `preview.png` qo'shing; usiz Omarchy piktogrammalaringizdan oldindan ko'rish chizadi. Birlamchi to'plamning bitta piktogrammasini o'zgartirish uchun o'z versiyangizni `~/.config/omarchy/icons/papercraft/` ichiga qo'ying.
+O'z to'plamingizni yaratish uchun piktogrammalaringizni `~/.config/omarchy/icons/<name>/` ga qo'ying, har bir ilova uchun bitta fayldan, ilovaning `.desktop` faylidagi `Icon=` qatori nomi bilan atalgan holda. `.svg` bilan tugaydigan fayl qanday bo'lsa, shunday ko'rsatiladi. `.svg.tpl` bilan tugaydigan fayl mavzu ranglarida chiziladi: rang bo'lishi kerak bo'lgan joyga `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` yoki `{{ icon_orange }}` deb yozing. `/usr/share/omarchy/icons/papercraft/` dagi standart to'plam boshlash uchun yaxshi joy. To'plamingizni tanlagichda ko'rsatish uchun `preview.png` qo'shing; usiz Omarchy piktogrammalaringizdan oldindan ko'rinish chizadi. Standart to'plamning bitta piktogrammasini o'zgartirish uchun o'z versiyangizni `~/.config/omarchy/icons/papercraft/` ga qo'ying.
 
-### Yuklanish va kirish
+### Yuklanish va tizimga kirish
 
-Kompyuter ishga tushganda disk parolingizni so'raydigan ekran va kirish ekrani ham mavzuga ergashadi. Har safar mavzuni almashtirganingizda, ular uning fonini, matnini, urg'u va qizil ranglarini oladi, shuning uchun tanlash uchun alohida qulfdan chiqarish dizayni yo'q. Apple Silicon Mac'larda disk paroli ekrani mavzu qanday bo'lishidan qat'i nazar Omarchy'ning birlamchi ko'rinishini saqlab qoladi.
+Kompyuter ishga tushganda disk parolingizni so'raydigan ekran va tizimga kirish ekrani ham mavzuga ergashadi. Har safar mavzularni almashtirganingizda, ular uning fon, matn, urg'u va qizil ranglarini oladi, shuning uchun tanlash uchun alohida qulfni ochish dizayni yo'q. Apple Silicon Mac larda disk paroli ekrani mavzu qanday bo'lishidan qat'i nazar Omarchy ning standart ko'rinishini saqlaydi.

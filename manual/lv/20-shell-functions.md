@@ -1,49 +1,49 @@
-# Čaulas funkcijas
+# Apvalka funkcijas
 
-Omarchy nāk kopā ar čaulas funkciju kopumu, kas vienkāršo ierastus uzdevumus un iekapsulē sarežģītus parametru izsaukumus.
+Omarchy komplektā ir apvalka funkciju kopa, kas atvieglo bieži veicamus uzdevumus un iekapsulē sarežģītus parametru izsaukumus.
 
 ## Saspiešana
 
-- `compress [file/dir]`: Izveidot tar.gz arhīvu no faila/direktorijas.
-- `decompress [file.tar.gz]`: Izvērst tar.gz failu.
+- `compress [file/dir]`: Izveido tar.gz arhīvu no faila/direktorija.
+- `decompress [file.tar.gz]`: Izpleš tar.gz failu.
 
 ## Diski
 
-- `iso2sd [image.iso]`: Izveidot sāknējamu disku SD kartē, izmantojot norādīto iso failu un interaktīvi izvēloties disku.
-- `format-drive [device] [name]`: Formatēt veselu disku ar vienu exFAT nodalījumu (kas darbojas arī Windows un macOS vidē). Palaidiet bez argumentiem, lai redzētu pieejamos diskus. Esiet uzmanīgi!
+- `iso2sd [image.iso]`: Izveido sāknējamu disku SD kartē, izmantojot norādīto iso failu un interaktīvi izvēloties disku.
+- `format-drive [device] [name]`: Formatē visu disku ar vienu exFAT nodalījumu (kas darbojas arī Windows un macOS). Palaid to bez argumentiem, lai redzētu pieejamos diskus. Esi uzmanīgs!
 
 ## Izstrādes izkārtojumi
 
-Tūlītēji vairāku rūšu izstrādes izkārtojumi tmux vidē:
+Tūlītēji vairākrūšu izstrādes izkārtojumi tmux:
 
-- `tdl [ai]`: Izveidot Tmux Dev Layout ar jūsu redaktoru, mākslīgā intelekta aģentu un termināli. Izmantojiet aģentu aizstājvārdus, piemēram, `tdl c` priekš opencode vai `tdl cx` priekš Claude Code, vai nododiet otru aģentu, lai palaistu abus, piemēram, `tdl c cx`.
-- `tds`: Izveidot Tmux Dev Square ar redaktoru, starpību novērošanu (ar `hunk diff --watch`), termināli un opencode.
-- `tdlm [ai]`: Izveidot `tdl` logu katrai pašreizējās direktorijas apakšdirektorijai.
-- `tsl [count] [command]`: Izveidot rūšu baru, kas izklāts režģī un kurās visas darbina vienu un to pašu komandu (lieliski mākslīgā intelekta aģentiem).
+- `tdl [ai]`: Izveido Tmux Dev Layout ar tavu redaktoru, AI aģentu un termināli. Izmanto aģentu aizstājvārdus, piemēram, `tdl c` priekš opencode vai `tdl cx` priekš Claude Code, vai norādi otru aģentu, lai palaistu abus, piemēram, `tdl c cx`. Iestati termināļa redaktoru, piemēram, Neovim, sadaļā _Setup > Defaults > Editor_, lai tas būtu kreisajā rūtī; Plain atveras savā logā.
+- `tds`: Izveido Tmux Dev Square ar Neovim, diff novērošanu (ar `hunk diff --watch`), termināli un opencode. Vispirms instalē Hunk no _Install > CLI_ un OpenCode no _Install > AI > CLI_.
+- `tdlm [ai]`: Izveido `tdl` logu katrai apakšdirektorijai pašreizējā direktorijā.
+- `tsl [count] [command]`: Izveido rūšu baru, kas izkārtotas režģī un visas palaiž vienu un to pašu komandu (lieliski piemērots AI aģentiem).
 
-Tie paši izkārtojumi Herdr vidē ir pieejami kā `hdl`, `hds`, `hdlm` un `hsl`.
+Tie paši izkārtojumi ir pieejami Herdr kā `hdl`, `hds`, `hdlm` un `hsl`.
 
-## Git darba kopijas (worktrees)
+## Git darba koki
 
-- `ga [branch]`: Izveidot jaunu darba kopiju un zaru blakus pašreizējai repozitorijai un pārlēkt tajā.
-- `gd`: Noņemt pašreizējo darba kopiju un tās zaru (vispirms prasa apstiprinājumu).
+- `ga [branch]`: Izveido jaunu worktree un zaru blakus pašreizējam repozitorijam un pāriet tajā.
+- `gd`: Noņem pašreizējo worktree un tā zaru (vispirms prasa apstiprinājumu).
 
 ## Rsync novērotāji
 
-- `rsw [source] [destination]`: Palaist fona novērotāju, kas ar rsync sinhronizē avotu uz mērķi ikreiz, kad kaut kas mainās. Mērķis var būt attālināts resursdators, piemēram, `rsw ~/Work/app nyc-dev:Work/app`.
-- `lsw`: Uzskaitīt visus aktīvos novērotājus.
-- `dsw`: Apturēt visus aktīvos novērotājus.
+- `rsw [source] [destination]`: Startē fona novērotāju, kas ar rsync sinhronizē avotu uz galamērķi ikreiz, kad kaut kas mainās. Galamērķis var būt attāls resursdators, piemēram, `rsw ~/Work/app nyc-dev:Work/app`.
+- `lsw`: Parāda visus aktīvos novērotājus.
+- `dsw`: Aptur visus aktīvos novērotājus.
 
 ## SSH portu pārsūtīšana
 
-Ideāli tīmekļa izstrādei ar localhost drošā konteksta privilēģijām pret attālinātu datoru.
+Ideāli piemērots tīmekļa izstrādei ar localhost drošā konteksta privilēģijām pret attālu iekārtu.
 
-- `fip`: Pārsūtīt vienu vai vairākus portus no attālināta resursdatora uz localhost, izmantojot SSH.
-- `dip`: Atvienot vienu vai vairākus pārsūtītos portus.
-- `lip`: Uzskaitīt visus aktīvos SSH portu pārsūtījumus.
+- `fip`: Pārsūta vienu vai vairākus portus no attāla resursdatora uz localhost, izmantojot SSH.
+- `dip`: Atvieno vienu vai vairākus pārsūtītos portus.
+- `lip`: Parāda visas aktīvās SSH portu pārsūtīšanas.
 
-Pieņemsim, ka jūs palaižat izstrādes serveri portā `3000` datorā, kuram var piekļūt kā `nyc-dev`, tad varat palaist `fip nyc-dev 3000`, lai pārsūtītu šo portu, tā ka `localhost:3000` patiesībā sasniedz `nyc-dev:3000`, bet bez nepieciešamības pēc SSL sertifikātiem, lai izveidotu drošo kontekstu, kas vajadzīgs tīmekļa ligzdu vai tām līdzīgu lietu testēšanai.
+Pieņemsim, ka tu startē izstrādes serveri portā `3000` iekārtā, kas pieejama kā `nyc-dev`, tad tu vari palaist `fip nyc-dev 3000`, lai pārsūtītu šo portu, tāpēc `localhost:3000` faktiski sasniedz `nyc-dev:3000`, bet bez nepieciešamības pēc SSL sertifikātiem, lai izveidotu drošo kontekstu, kas nepieciešams tīmekļa ligzdu vai tamlīdzīgu lietu testēšanai.
 
-## SSH atjaunošana
+## SSH atkārtota savienojuma izveide
 
-Pats `ssh` ir ietverts funkcijā, kas sakārto termināli, ja savienojums izmirst, kamēr to ir aizņēmis attālināts tmux, Herdr vai redaktors, un pēc tam automātiski atjauno savienojumu, kad interaktīva sesija pārtrūkst (Ctrl-C aptur mēģinājumu ciklu).
+Pats `ssh` ir ietverts funkcijā, kas sakārto termināli, ja savienojums pārtrūkst, kamēr attāls tmux, Herdr vai redaktors to ir pārņēmis, un pēc tam automātiski atjauno savienojumu, kad interaktīva sesija pārtrūkst (Ctrl-C aptur atkārtoto mēģinājumu ciklu).

@@ -276,16 +276,20 @@ KERNEL_MODULES="" KERNEL_BUILTINS=thunderbolt assert_composed "a kernel with thu
 
 # Apple Silicon's boot package ships mkinitcpio drop-ins 90- to 94- that sort
 # after the HOOKS baseline and add the Asahi firmware and systemd unlock hooks
-# to it. The fixtures are the drop-ins omarchy-mac-boot 20260926-1.45 installs,
-# as read from an encrypted M1 Pro, byte for byte the same as
-# omarchy-mac-boot/files/etc/mkinitcpio.conf.d in omacom/omarchy-mac-pkgs at
-# 4399105 (MIT). The encryption drop-in leaves a line carrying busybox encrypt
+# to it. The fixtures match omarchy-mac-boot/files/etc/mkinitcpio.conf.d in
+# omacom/omarchy-mac-pkgs (MIT): 91- to 94- from 4399105 and 90-omarchy-mac.conf
+# from 072fae3. The encryption drop-in leaves a line carrying busybox encrypt
 # alone, since that is a Mac unlocked through cryptdevice=, so the baseline must
 # give a Mac the systemd line. No kernel modules here: the HID drop-in adds
 # only what modinfo finds.
+mac_plymouth_hook="$test_tmp/plymouth-hook"
+touch "$mac_plymouth_hook"
+
 mac_etc() {
   new_etc
   cp "$ROOT"/test/shell.d/fixtures/omarchy-mac-boot-mkinitcpio/*.conf "$etc/mkinitcpio.conf.d/"
+  sed -i "s|/usr/lib/initcpio/install/plymouth|$mac_plymouth_hook|g" \
+    "$etc/mkinitcpio.conf.d"/*.conf
   sed -i "s/^HOOKS=.*/HOOKS=($1)/" "$etc/mkinitcpio.conf"
 }
 
@@ -316,3 +320,29 @@ pass "a non-Latin layout stays out of the Mac image"
 printf 'KEYMAP=us\nXKBLAYOUT=us\n' >"$vconsole"
 mac_etc "$legacy_encrypted"
 KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac keeps its own line with the Apple drop-ins" aarch64-apple "$legacy_encrypted"
+
+legacy_encrypted_no_asahi="${legacy_encrypted/ asahi / }"
+mac_etc "$legacy_encrypted_no_asahi"
+KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac without asahi still gains asahi and omarchy-vendorfw before filesystems" aarch64-apple \
+  "${legacy_encrypted_no_asahi/ filesystems / asahi omarchy-vendorfw filesystems }"
+
+# An Asahi Arch Linux ARM install (omacom/omarchy-mac-pkgs#65) carries early
+# asahi without busybox encrypt; 90-omarchy-mac.conf still pairs asahi with
+# omarchy-vendorfw once before encryption/filesystems, and late/existing hooks
+# normalize to the same layout. 00-omarchy-hooks.conf preserves an asahi line,
+# so 93-omarchy-mac-plymouth adds plymouth when the plymouth hook is installed.
+alarm_asahi="base asahi udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck"
+mac_etc "$alarm_asahi"
+KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac with early asahi gets asahi and omarchy-vendorfw before encryption" aarch64-apple "$mac_hooks"
+rm -f "$mac_plymouth_hook"
+mac_etc "$alarm_asahi"
+KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac without plymouth still gets asahi and omarchy-vendorfw before encryption" aarch64-apple "${mac_hooks/ plymouth / }"
+touch "$mac_plymouth_hook"
+
+late_asahi="base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems asahi fsck"
+mac_etc "$late_asahi"
+KERNEL_MODULES="" assert_hooks "a Mac with late asahi normalizes asahi and omarchy-vendorfw once before encryption" aarch64-apple "$mac_hooks"
+
+existing_sd_encrypt="base systemd asahi autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck"
+mac_etc "$existing_sd_encrypt"
+KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_hooks"

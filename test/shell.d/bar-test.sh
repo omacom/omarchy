@@ -738,3 +738,24 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
 fi
+
+require_quickshell "fallback bar widgets"
+(
+  setup_scratch_shell
+  mkdir -p "$SCRATCH_HOME/.config/omarchy"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["omarchy-terminal"]}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
+  start_scratch_shell
+  wait_scratch_shell
+
+  geometry=""
+  for _ in {1..80}; do
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null ||
+    fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
+  pass "the fallback bar draws its clock when shell.json has no bar section"
+)

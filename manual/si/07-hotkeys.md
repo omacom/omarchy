@@ -1,304 +1,306 @@
-# උණුසුම් යතුරු
+# කෙටිමං යතුරු
 
-ඔබට ප්‍රධාන යතුරු පුවරු බන්ධන සියල්ල `Super + K` සමඟින් දැක ගත හැකිය (Tmux බන්ධන `Super + Alt + K` සමඟින්ද Herdr බන්ධන `Super + Ctrl + K` සමඟින්ද).
+ඔබට ප්‍රධාන යතුරුපුවරු බන්ධන සියල්ල `Super + K` සමඟින් දැකිය හැකිය (Tmux බන්ධන `Super + Alt + K` සමඟින් සහ Herdr බන්ධන `Super + Ctrl + K` සමඟින්).
 
-## උණුසුම් යතුරු සකසා ඇති ආකාරය
+## කෙටිමං යතුරු සකසා ඇති ආකාරය
 
-සෑම උණුසුම් යතුරක්ම එහි modifiers මගින් සකසනු ලබන තලයක පිහිටා ඇති අතර, සෑම තලයකටම එක කාර්යයක් ඇත. උණුසුම් යතුරු එකිනෙක මිශ්‍ර නොවීමට එය හේතු වන අතර, සාමාන්‍යයෙන් යමක් පිහිටා ඇත්තේ කොතැනදැයි ඔබට අනුමාන කළ හැකි බව ද එයින් අදහස් වේ.
+සෑම කෙටිමං යතුරක්ම එහි modifiers මගින් නියම වන තලයක පිහිටා ඇති අතර, සෑම තලයකටම එක් කාර්යයක් ඇත. කෙටිමං යතුරු එකිනෙක අතර නොපැටලී පවතින්නේ ඒ නිසා වන අතර, එයින් අදහස් වන්නේ යමක් සාමාන්‍යයෙන් කොතැන තිබේදැයි ඔබට අනුමාන කළ හැකි බවයි.
 
-| තලය | එහි ඇති දේ | උදාහරණ |
+| තලය | එහි තිබෙන්නේ කුමක්ද | උදාහරණ |
 | --- | --- | --- |
-| `Super + key` | පද්ධතිය: කවුළු, වැඩබිම්, පිරිසැලසුම්, සහ මූලික මෙනු | `Super + Space` Omarchy මෙනුව, `Super + W` කවුළුව වසන්න, `Super + F` සම්පූර්ණ තිරය |
-| `Super + Shift + key` | යෙදුම් | `Super + Shift + B` බ්‍රවුසරය, `Super + Shift + E` විද්‍යුත් තැපෑල, `Super + Shift + N` සංස්කාරකය |
-| `Super + Ctrl + key` | පැනල සහ පද්ධති මෙනු | `Super + Ctrl + A` ශ්‍රව්‍ය, `Super + Ctrl + N` ජාලය, `Super + Ctrl + C` ග්‍රහණ මෙනුව |
-| `Super + Ctrl + Alt + key` | ඉක්මන් ක්‍රියා සහ නිවේදන | `Super + Ctrl + Alt + T` වේලාව පෙන්වන්න, `Super + Ctrl + Alt + B` බැටරිය, `Super + Ctrl + Alt + C` තිර රුව |
+| `Super + key` | පද්ධතිය: කවුළු, workspaces, layouts, සහ මූලික මෙනු | `Super + Space` Omarchy මෙනුව, `Super + W` කවුළුව වසන්න, `Super + F` පූර්ණ තිරය |
+| `Super + Shift + key` | යෙදුම් | `Super + Shift + B` browser, `Super + Shift + E` email, `Super + Shift + N` editor |
+| `Super + Ctrl + key` | පැනල සහ පද්ධති මෙනු | `Super + Ctrl + A` audio, `Super + Ctrl + N` network, `Super + Ctrl + C` capture මෙනුව |
+| `Super + Ctrl + Alt + key` | ඉක්මන් ක්‍රියා සහ නිවේදන | `Super + Ctrl + Alt + T` වේලාව පෙන්වන්න, `Super + Ctrl + Alt + B` battery, `Super + Ctrl + Alt + C` screenshot |
 
-උණුසුම් යතුරකට `Alt` එක් කිරීමෙන් ඔබට ලැබෙන්නේ එම දෙයෙහිම ප්‍රභේදයක් මිස, කිසිසේත් සම්බන්ධ නොවූ දෙයක් නොවේ:
+කෙටිමං යතුරකට `Alt` එකතු කිරීමෙන් ඔබට ලැබෙන්නේ එම දෙයෙහිම ප්‍රභේදයක් මිස, සම්බන්ධයක් නැති දෙයක් නොවේ:
 
-- `Super + Shift + B` බ්‍රවුසරය විවෘත කරයි; `Super + Shift + Alt + B` පෞද්ගලික කවුළුවක් විවෘත කරයි
-- `Super + Shift + E` විද්‍යුත් තැපෑල විවෘත කරයි; `Super + Shift + Alt + E` අලුත් එකක් ආරම්භ කරයි
-- `Super + F` සම්පූර්ණ තිරයට යයි; `Super + Alt + F` සම්පූර්ණ පළලට යයි
-- `Super + Ctrl + C` ග්‍රහණ මෙනුව විවෘත කරයි; `Super + Ctrl + Alt + C` මෙනුව මඟ හරින අතර තිර රුවක් ගනියි
+- `Super + Shift + B` browser එක විවෘත කරයි; `Super + Shift + Alt + B` පුද්ගලික කවුළුවක් විවෘත කරයි
+- `Super + Shift + E` email විවෘත කරයි; `Super + Shift + Alt + E` අලුත් එකක් ආරම්භ කරයි
+- `Super + F` පූර්ණ තිරයට යයි; `Super + Alt + F` පූර්ණ පළලට යයි
+- `Super + Ctrl + C` capture මෙනුව විවෘත කරයි; `Super + Ctrl + Alt + C` මෙනුව මඟ හැර screenshot එකක් ගනියි
 
-උණුසුම් යතුරක් එක් කරන විට:
+කෙටිමං යතුරක් එක් කරන විට:
 
 1. එය කරන දෙය අනුව තලය තෝරන්න, ඉන්පසු යතුර තෝරන්න.
-2. ඉඩ ලබා ගැනීම සඳහා පවතින උණුසුම් යතුරක් ගෙන යාම නොකරන්න. නිවැරදි තලය මත නිදහස් යතුරක් සොයන්න.
-3. `Alt` භාවිත කරන්න එය නොමැති උණුසුම් යතුරෙහි ප්‍රභේදයක් සඳහා පමණි.
+2. ඉඩ ලබා ගැනීම සඳහා පවතින කෙටිමං යතුරක් මාරු නොකරන්න. නිවැරදි තලයේ නිදහස් යතුරක් සොයන්න.
+3. `Alt` භාවිතා කරන්න එය නොමැති කෙටිමං යතුරෙහිම ප්‍රභේදයක් සඳහා පමණි.
 
-උණුසුම් යතුරු කිහිපයක් පහසු බැවින් මෙම නීති කඩ කරයි. ඊතලයක් හෝ `Tab` සමඟ `Shift` යතුර යෙදුමක් විවෘත කරනවා වෙනුවට ගෙන යයි හෝ ප්‍රතිලෝම කරයි, තවද `Print`, මාධ්‍ය යතුරු, `Alt + Tab`, සහ `Ctrl + Alt + Del` සෑම තැනකම මෙන්ම ක්‍රියා කරයි. ඒවා ව්‍යතිරේක මිස, පිටපත් කිරීමට රටා නොවේ.
+කෙටිමං යතුරු කිහිපයක් පහසු නිසා මෙම නීති කඩ කරයි. ඊතලයක් හෝ `Tab` සමඟ `Shift` යනු යෙදුමක් විවෘත කිරීම වෙනුවට මාරු කිරීම හෝ ආපසු හැරවීම වන අතර, `Print`, media යතුරු, `Alt + Tab`, සහ `Ctrl + Alt + Del` අනෙක් සෑම තැනකම මෙන්ම ක්‍රියා කරයි. ඒවා ව්‍යතිරේක මිස, පිටපත් කළ යුතු රටා නොවේ.
 
-පෙරනිමියක් ඔබට නොගැලපේ නම් (ඔබට Windows මත මෙන් තිර රූ සඳහා `Super + Shift + S` අවශ්‍ය යැයි සිතමු), එය `~/.config/hypr/bindings.lua` තුළ නැවත බඳින්න.
+පෙරනිමියක් ඔබට නොගැලපේ නම් (ඔබට Windows වල මෙන් screenshots සඳහා `Super + Shift + S` අවශ්‍ය යැයි සිතමු), එය `~/.config/hypr/bindings.lua` හි නැවත බඳින්න.
 
-## සැරිසැරීම
+## සංචාලනය
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + Space`           | Omarchy මෙනුව (යෙදුම් සහ අනෙක් සියල්ල)    |
-| `Super + Alt + Space` | යෙදුම් ජාලකය |
-| `Super + Escape` | පද්ධති මෙනුව (අත්හිටුවීම, නැවත ආරම්භ කිරීම, ආදිය)  |
+| `Super + Space` | Omarchy මෙනුව (යෙදුම් සහ අනෙක් සියල්ල) |
+| `Super + Alt + Space` | යෙදුම් grid එක |
+| `Super + Escape` | පද්ධති මෙනුව (අත්හිටුවීම, නැවත ආරම්භ කිරීම, ආදිය) |
 | `Super + Ctrl + L` | පරිගණකය අගුළු දමන්න |
-| `Super + W` or `Super + Q` | කවුළුව වසන්න             |
+| `Super + W` or `Super + Q` | කවුළුව වසන්න |
 | `Ctrl + Alt + Del` | සියලුම කවුළු වසන්න |
-| `Super + K` | සියලුම උණුසුම් යතුරු පෙන්වන්න |
-| `Super + Alt + K` | tmux උණුසුම් යතුරු පෙන්වන්න |
-| `Super + Ctrl + K` | herdr උණුසුම් යතුරු පෙන්වන්න |
-| `Super + M` | කවුළුව dock එකට හකුළන්න |
-| `Super + T`               | කවුළුව tiling/floating අතර මාරු කරන්න             |
-| `Super + J` | කවුළු පිහිටීම මාරු කරන්න (තිරස්/සිරස්) |
-| `Super + O`               | කවුළුව sticky'n'floating වෙත පිපිරවීම මාරු කරන්න |
-| `Super + L`               | dwindle, floating, සහ scrolling පිරිසැලසුම් හරහා චක්‍රීයව යන්න |
-| `Super + Alt + L`         | පිරිසැලසුම් හරහා ප්‍රතිලෝමව චක්‍රීයව යන්න |
-| `Super + F`                 | සම්පූර්ණ තිරයට යන්න              |
-| `Super + Alt + F`                 | සම්පූර්ණ පළලට යන්න              |
-| `Super + Ctrl + F`                 | කවුළුව තුළ සම්පූර්ණ තිරයට යන්න              |
-| `Super + 1…9/0`         | නාභිගත මොනිටරය මත විශේෂිත වැඩබිමට පනින්න (0 යනු 10 වේ) |
-| `Super + Tab` | නාභිගත මොනිටරය මත ඊළඟ වැඩබිමට පනින්න |
-| `Super + Shift + Tab` | නාභිගත මොනිටරය මත පෙර වැඩබිමට පනින්න |
-| `Super + Ctrl + Tab` | නාභිගත මොනිටරය මත පෙර පැවති වැඩබිමට පනින්න |
-| `Super + Shift + 1…9/0` | නාභිගත මොනිටරය මත කවුළුව වැඩබිමට ගෙන යන්න |
-| `Super + Shift + Alt + 1…9/0` | අනුගමනය නොකර නාභිගත මොනිටරය මත කවුළුව වැඩබිමට ගෙන යන්න |
-| `Super + S` | සම්පූර්ණ scratchpad එක මාරු කරන්න |
-| `Super + Alt + S` | කවුළුව සම්පූර්ණ scratchpad එකට ගෙන යන්න |
-| `Super + the key above Tab` (grave on US layouts) | Quake කොන්සෝලය මාරු කරන්න |
-| `Super + Shift + the key above Tab` (grave on US layouts) | කවුළුව Quake කොන්සෝලයට ගෙන යන්න |
-| `Super + Shift + Ctrl + Arrows` | කවුළුව එම දිශාවේ ඇති මොනිටරයට ගෙන යන්න |
-| `Super + Shift + Alt + Arrows` | වැඩබිම එම දිශාවේ ඇති මොනිටරයට ගෙන යන්න |
-| `Super + Arrow`  | ඊතලයේ දිශාවේ ඇති කවුළුව වෙත නාභිය ගෙන යන්න, තිරයේ කෙළවරේදී එම පැත්තේ ඇති මොනිටරය වෙත හරහා යමින් |
-| `Super + Shift + Arrow`  | ඊතලයේ දිශාවේ ඇති තවත් කවුළුවක් සමඟ කවුළුව මාරු කරන්න, එම පැත්තේ ඇති මොනිටරයේ ඇති එකක් ද ඇතුළුව |
-| `Super + Minus` | කවුළුව වමට පුළුල් කරන්න |
-| `Super + Equal` | කවුළුව වමට හකුළන්න |
-| `Super + Shift + Minus` | කවුළුව ඉහළට හකුළන්න |
+| `Super + K` | සියලුම කෙටිමං යතුරු පෙන්වන්න |
+| `Super + Alt + K` | tmux කෙටිමං යතුරු පෙන්වන්න |
+| `Super + Ctrl + K` | herdr කෙටිමං යතුරු පෙන්වන්න |
+| `Super + M` | කවුළුව dock එකට අවම කරන්න |
+| `Super + T` | කවුළුව tiling/floating අතර ටොගල් කරන්න |
+| `Super + J` | කවුළුවේ පිහිටීම ටොගල් කරන්න (තිරස්/සිරස්) |
+| `Super + O` | කවුළුව sticky'n'floating වෙත පොප් කිරීම ටොගල් කරන්න |
+| `Super + L` | dwindle, floating, සහ scrolling layouts හරහා චක්‍රීයව යන්න |
+| `Super + Alt + L` | layouts හරහා ආපසු චක්‍රීයව යන්න |
+| `Super + F` | පූර්ණ තිරයට යන්න |
+| `Super + Alt + F` | පූර්ණ පළලට යන්න |
+| `Super + Ctrl + F` | කවුළුව තුළ පූර්ණ තිරයට යන්න |
+| `Super + 1…9/0` | අවධානය යොමු වූ monitor එකේ නිශ්චිත workspace එකට පනින්න (0 යනු 10 වේ) |
+| `Super + Tab` | අවධානය යොමු වූ monitor එකේ ඊළඟ workspace එකට පනින්න |
+| `Super + Shift + Tab` | අවධානය යොමු වූ monitor එකේ පෙර workspace එකට පනින්න |
+| `Super + Ctrl + Tab` | අවධානය යොමු වූ monitor එකේ කලින් workspace එකට පනින්න |
+| `Super + Shift + 1…9/0` | අවධානය යොමු වූ monitor එකේ workspace එකට කවුළුව ගෙන යන්න |
+| `Super + Shift + Alt + 1…9/0` | පසුපස නොයා අවධානය යොමු වූ monitor එකේ workspace එකට කවුළුව ගෙන යන්න |
+| `Super + S` | පූර්ණ scratchpad ටොගල් කරන්න |
+| `Super + Alt + S` | කවුළුව පූර්ණ scratchpad එකට ගෙන යන්න |
+| `Super + the key above Tab` (grave on US layouts) | Quake console ටොගල් කරන්න |
+| `Super + Shift + the key above Tab` (grave on US layouts) | කවුළුව Quake console එකට ගෙන යන්න |
+| `Super + Shift + Ctrl + Arrows` | එම දිශාවේ ඇති monitor එකට කවුළුව ගෙන යන්න |
+| `Super + Shift + Alt + Arrows` | එම දිශාවේ ඇති monitor එකට workspace එක ගෙන යන්න |
+| `Super + Arrow` | ඊතලයේ දිශාවේ ඇති කවුළුවට අවධානය ගෙන යන්න, තිරයේ කෙළවරේදී එම පැත්තේ ඇති monitor එකට මාරු වෙමින් |
+| `Super + Shift + Arrow` | ඊතලයේ දිශාවේ ඇති තවත් කවුළුවක් සමඟ කවුළුව මාරු කරන්න, එම පැත්තේ ඇති monitor එකේ එකක් ද ඇතුළුව |
+| `Super + Minus` | කවුළුව වම්පසට පුළුල් කරන්න |
+| `Super + Equal` | කවුළුව වම්පසින් හකුලන්න |
+| `Super + Shift + Minus` | කවුළුව ඉහළට හකුලන්න |
 | `Super + Shift + Equal` | කවුළුව පහළට පුළුල් කරන්න |
-| `Super + Alt + Minus/Equal` | කුඩා පියවරවලින් එම ප්‍රමාණය වෙනස් කිරීමම |
-| `Super + Ctrl + Minus/Equal` | විශාල පියවරවලින් එම ප්‍රමාණය වෙනස් කිරීමම |
-| `Super + Alt + Home` | කවුළු පළල සුරකින්න |
-| `Super + Home` | සුරකින ලද කවුළු පළල ප්‍රතිස්ථාපනය කරන්න |
-| `Super + Left Mouse` | කවුළුව වටා ඇදගෙන යන්න |
-| `Super + Right Mouse` | කවුළුව ප්‍රමාණය වෙනස් කරන්න |
-| `Super + Scroll Wheel` | නාභිගත මොනිටරය මත වැඩබිම් හරහා අනුචලනය කරන්න |
-| `Super + G`               | කවුළු කාණ්ඩගත කිරීම මාරු කරන්න      |
-| `Super + Alt + G`               | කවුළුව කාණ්ඩගත කිරීමෙන් පිටතට ගෙන යන්න      |
-| `Super + Alt + Tab`               | කාණ්ඩගත කිරීම තුළ කවුළු අතර චක්‍රීයව යන්න      |
-| `Super + Alt + Shift + Tab`               | කාණ්ඩගත කිරීම තුළ කවුළු අතර පසුපසට චක්‍රීයව යන්න      |
-| `Super + Alt + Scroll Wheel` | කාණ්ඩගත කිරීම තුළ කවුළු අතර චක්‍රීයව යන්න |
-| `Super + Alt + 1/2/3/4/5`               | කාණ්ඩගත කිරීම තුළ විශේෂිත කවුළුවට පනින්න      |
-| `Super + Alt + Arrow`  | ඊතලයේ දිශාවට කවුළුව කාණ්ඩගත කිරීම තුළට ගෙන යන්න, එම පැත්තේ ඇති මොනිටරයේ ඇති එකක් ද ඇතුළුව |
-| `Super + Ctrl + Left/Right`  | tiling කාණ්ඩයක් තුළ කවුළු අතර ගමන් කරන්න |
-| `Super + Ctrl + Z` | තිරය විශාලනය කරන්න (වැඩි විශාලනයක් සඳහා නැවත කරන්න) |
-| `Super + Ctrl + Alt + Z` | තිරයෙන් සම්පූර්ණයෙන්ම කුඩා කරන්න |
-| `Super + /` | මොනිටර පරිමාණ විකල්ප හරහා ඉදිරියට පියවර තබන්න |
-| `Super + Alt + /` | මොනිටර පරිමාණ විකල්ප හරහා පසුපසට පියවර තබන්න |
-| `Alt + Tab` | සක්‍රිය වැඩබිම මත කවුළු හරහා ඉදිරියට චක්‍රීයව යන්න |
-| `Alt + Shift + Tab` | සක්‍රිය වැඩබිම මත කවුළු හරහා පසුපසට චක්‍රීයව යන්න |
-| `Ctrl + Alt + Tab`| මොනිටර හරහා නාභිය ඉදිරියට චක්‍රීයව යන්න |
-| `Ctrl + Alt + Shift + Tab`| මොනිටර හරහා නාභිය පසුපසට චක්‍රීයව යන්න |
-| `Super + I` | ආදාන භාෂාව මාරු කරන්න (පිරිසැලසුම් හෝ ආදාන ක්‍රම එකකට වඩා ඇති විට) |
+| `Super + Alt + Minus/Equal` | කුඩා පියවර වලින් එම ප්‍රමාණය වෙනස් කිරීමම |
+| `Super + Ctrl + Minus/Equal` | විශාල පියවර වලින් එම ප්‍රමාණය වෙනස් කිරීමම |
+| `Super + Alt + Home` | කවුළුවේ පළල සුරකින්න |
+| `Super + Home` | සුරකින ලද කවුළුවේ පළල ප්‍රතිසාධනය කරන්න |
+| `Super + Left Mouse` | කවුළුව එහා මෙහා ඇදගෙන යන්න |
+| `Super + Right Mouse` | කවුළුවේ ප්‍රමාණය වෙනස් කරන්න |
+| `Super + Scroll Wheel` | අවධානය යොමු වූ monitor එකේ workspaces හරහා scroll කරන්න |
+| `Super + G` | කවුළු grouping ටොගල් කරන්න |
+| `Super + Alt + G` | කවුළුව grouping වලින් පිටතට ගෙන යන්න |
+| `Super + Alt + Tab` | grouping එකේ කවුළු අතර චක්‍රීයව යන්න |
+| `Super + Alt + Shift + Tab` | grouping එකේ කවුළු අතර ආපසු චක්‍රීයව යන්න |
+| `Super + Alt + Scroll Wheel` | grouping එකේ කවුළු අතර චක්‍රීයව යන්න |
+| `Super + Alt + 1/2/3/4/5` | grouping එකේ නිශ්චිත කවුළුවට පනින්න |
+| `Super + Alt + Arrow` | ඊතලයේ දිශාවට කවුළුව grouping එකට ගෙන යන්න, එම පැත්තේ ඇති monitor එකේ එකක් ද ඇතුළුව |
+| `Super + Ctrl + Left/Right` | tiling group එකක් තුළ කවුළු අතර ගමන් කරන්න |
+| `Super + Ctrl + Z` | තිරය විශාලනය කරන්න (වැඩි zoom සඳහා නැවත කරන්න) |
+| `Super + Ctrl + Alt + Z` | තිරයෙන් සම්පූර්ණයෙන්ම විශාලනය අඩු කරන්න |
+| `Super + /` | monitor scaling විකල්ප හරහා ඉදිරියට යන්න |
+| `Super + Alt + /` | monitor scaling විකල්ප හරහා ආපසු යන්න |
+| `Alt + Tab` | සක්‍රිය workspace එකේ කවුළු හරහා ඉදිරියට චක්‍රීයව යන්න |
+| `Alt + Shift + Tab` | සක්‍රිය workspace එකේ කවුළු හරහා ආපසු චක්‍රීයව යන්න |
+| `Ctrl + Alt + Tab` | monitors හරහා අවධානය ඉදිරියට චක්‍රීයව යන්න |
+| `Ctrl + Alt + Shift + Tab` | monitors හරහා අවධානය ආපසු චක්‍රීයව යන්න |
+| `Super + I` | ආදාන භාෂාව මාරු කරන්න (layouts එකකට වඩා හෝ ආදාන ක්‍රම ඇති විට) |
 | `Super + Shift + I` | ආදාන භාෂාව ආපසු මාරු කරන්න |
 
-ස්පර්ශක පෑඩය මත, ඇඟිලි තුනේ සහ හතරේ ස්වයිප් මගින් වැඩබිම් මාරු කරයි, කවුළු ගෙන යයි, සහ මෙනුව සහ Quake කොන්සෝලය විවෘත කරයි; අභිනයන් සඳහා [යතුරු පුවරුව, මූසිකය, සහ ස්පර්ශක පෑඩය](34-keyboard-mouse-trackpad.md) බලන්න.
+touchpad එකක, ඇඟිලි තුනේ සහ හතරේ swipes මගින් workspaces මාරු කරයි, කවුළු ගෙන යයි, සහ මෙනුව සහ Quake console එක විවෘත කරයි; gestures සඳහා [යතුරුපුවරුව, මූසිකය, සහ trackpad](34-keyboard-mouse-trackpad.md) බලන්න.
 
-ප්‍රමාණය වෙනස් කිරීමේදී 0 ට දකුණින් ඇති යතුරු දෙක භාවිත කරයි, ඔබේ යතුරු පුවරුව ඒවා මත කුමක් මුද්‍රණය කර තිබුණත්: US යතුරු පුවරු මත `-` සහ `=`, ඩෙන්මාර්ක සහ ස්වීඩන් මත `+` සහ `´`, නෝර්වේජියානු මත `+` සහ `\`, ජර්මානු මත `ß` සහ `´`, ස්පාඤ්ඤ මත `'` සහ `¡`, සහ ජපන් (JIS) මත `-` සහ `^`. `Super + K` ඒවා ඔබේ යතුරු පුවරුව මුද්‍රණය කරන ආකාරයටම ලැයිස්තුගත කරයි. JIS මත, `Super + ^` යනු `Super + Equal` වන අතර, `Super + Shift + -` (එය `=` ටයිප් කරයි) යනු `Super + Shift + Minus` වේ. මොනිටර පරිමාණය සහ මුරපද කළමනාකරු `/` භාවිත කරයි; බොහෝ යුරෝපීය පිරිසැලසුම් මෙන් Shift සමඟ පමණක් `/` ටයිප් කරන පිරිසැලසුම් මත, ඒවා දකුණු Shift යතුරට වමින් ඇති යතුර භාවිත කරයි (ඩෙන්මාර්ක සහ ජර්මානු මත `-`).
+ප්‍රමාණය වෙනස් කිරීමේදී 0 ට දකුණින් ඇති යතුරු දෙක භාවිතා වේ, ඔබේ යතුරුපුවරුව ඒවා මත කුමක් මුද්‍රණය කර තිබුණත්: US යතුරුපුවරු වල `-` සහ `=`, Danish සහ Swedish වල `+` සහ `´`, Norwegian වල `+` සහ `\`, German වල `ß` සහ `´`, Spanish වල `'` සහ `¡`, සහ Japanese (JIS) වල `-` සහ `^`. `Super + K` මඟින් ඒවා ඔබේ යතුරුපුවරුව මුද්‍රණය කරන ආකාරයෙන් ලැයිස්තුගත කරයි. JIS වල, `Super + ^` යනු `Super + Equal` වන අතර, `Super + Shift + -` (මගින් `=` ටයිප් වේ) යනු `Super + Shift + Minus` වේ. Monitor scaling සහ password manager `/` භාවිතා කරයි; බොහෝ European ඒවා මෙන්, `/` Shift සමඟ පමණක් ටයිප් වන layouts වල, ඒවා දකුණු Shift එකට වම්පසින් ඇති යතුර භාවිතා කරයි (Danish සහ German වල `-`).
 
 ## පද්ධති පාලන
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + A`           | ශ්‍රව්‍ය පැනලය    |
-| `Super + Ctrl + B`           | Bluetooth පැනලය    |
-| `Super + Ctrl + N`           | Wifi/ජාල පැනලය    |
-| `Super + Ctrl + D`           | සංදර්ශක පැනලය    |
-| `Super + Ctrl + P`           | බල පැනලය    |
-| `Super + Ctrl + X`           | Agents පැනලය    |
-| `Super + Ctrl + Alt + D`           | දින දර්ශන පැනලය    |
-| `Super + Ctrl + Alt + E`           | ලෝක ඔරලෝසු පැනලය    |
-| `Super + Ctrl + 1-9`           | පිහිටීම අනුව තීරු පැනලය මාරු කරන්න    |
+| `Super + Ctrl + A` | Audio පැනලය |
+| `Super + Ctrl + B` | Bluetooth පැනලය |
+| `Super + Ctrl + N` | Wifi/network පැනලය |
+| `Super + Ctrl + D` | Display පැනලය |
+| `Super + Ctrl + P` | Power පැනලය |
+| `Super + Ctrl + X` | Agents පැනලය |
+| `Super + Ctrl + Alt + D` | Calendar පැනලය |
+| `Super + Ctrl + Alt + E` | World clock පැනලය |
+| `Super + Ctrl + 1-9` | පිහිටීම අනුව bar පැනලය ටොගල් කරන්න |
 | `Super + Ctrl + S` | බෙදාගැනීමේ මෙනුව (LocalSend හරහා) |
-| `Super + Ctrl + C` | ග්‍රහණ පාලන (තිර රුව/-පටිගත කිරීම/තෝරනය) |
-| `Super + Ctrl + O` | මෙනුව මාරු කරන්න |
-| `Super + Ctrl + H` | දෘඩාංග මෙනුව |
-| `Super + Ctrl + E` | Emoji තෝරනය |
-| `Super + Ctrl + .` | මාධ්‍ය පරිවර්තනය කරන්න |
+| `Super + Ctrl + C` | Capture පාලන (screenshot/-recording/picker) |
+| `Super + Ctrl + O` | Toggle මෙනුව |
+| `Super + Ctrl + H` | Hardware මෙනුව |
+| `Super + Ctrl + E` | Emoji picker |
+| `Super + Ctrl + .` | මාධ්‍ය transcode කරන්න |
 | `Super + Shift + Ctrl + A` | ඔබේ පෙරනිමි agent ආරම්භ කරන්න |
 | `Power` key | පද්ධති මෙනුව |
 | `Super + Shift + Copilot` key | Omarchy මෙනුව |
 
-## ගැලපුම්
+## සීරුමාරු
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | උපරිම තිර දීප්තිය |
 | `Shift + Brightness Down` | අවම තිර දීප්තිය |
 | `Alt + Brightness Up/Down` | නිවැරදි 1% දීප්ති වෙනස්කම් |
-| `Alt + Volume Up/Down` | නිවැරදි 1% ශබ්ද ප්‍රමාණ වෙනස්කම් |
-| `Keyboard Brightness Up/Down` | යතුරු පුවරු පසුබිම් ආලෝකය දීප්තිමත්/අඳුරු කරන්න |
-| `Keyboard Backlight` | යතුරු පුවරු පසුබිම් ආලෝක මට්ටම් චක්‍රීයව යන්න |
-| `Ctrl + Brightness Up/Down` | තමන්ගේම යතුරු නොමැති යතුරු පුවරු මත, යතුරු පුවරු පසුබිම් ආලෝකය දීප්තිමත්/අඳුරු කරන්න |
-| `Mic Mute` | මයික්‍රෆෝනය නිශ්ශබ්ද කරන්න |
+| `Alt + Volume Up/Down` | නිවැරදි 1% ශබ්ද වෙනස්කම් |
+| `Keyboard Brightness Up/Down` | යතුරුපුවරු backlight දීප්තිමත්/අඳුරු |
+| `Keyboard Backlight` | යතුරුපුවරු backlight මට්ටම් චක්‍රීයව යන්න |
+| `Ctrl + Brightness Up/Down` | තමන්ගේම යතුරු නොමැති යතුරුපුවරු වල, යතුරුපුවරු backlight දීප්තිමත්/අඳුරු |
+| `Mic Mute` | microphone එක නිහඬ කරන්න |
 | `Shift + Mute` | ශ්‍රව්‍ය ප්‍රතිදානය මාරු කරන්න |
-| `Touchpad Toggle` | ස්පර්ශක පෑඩය සක්‍රිය හෝ අක්‍රිය කරන්න |
-| `Display` key | වැඩබිම් පිරිසැලසුම චක්‍රීයව යන්න |
-| `Alt + Play` | ඊළඟ ධාවන පථය |
-| `Alt + Shift + Play` | පෙර ධාවන පථය |
+| `Touchpad Toggle` | touchpad එක සක්‍රිය හෝ අක්‍රිය කරන්න |
+| `Display` key | workspace layout එක චක්‍රීයව යන්න |
+| `Alt + Play` | ඊළඟ track එක |
+| `Alt + Shift + Play` | පෙර track එක |
 
 ## යෙදුම් දියත් කිරීම
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + Return`           | ටර්මිනලය    |
-| `Super + Alt + Return` | Tmux ටර්මිනලය |
-| `Super + Ctrl + Return` | Herdr (agent කළමනාකරු) |
-| `Super + Shift + Return` or `Super + Shift + B`  | බ්‍රවුසරය    |
-| `Super + Shift + Alt + B`           | බ්‍රවුසරය (පෞද්ගලික/incognito)    |
-| `Super + Shift + F`           | ගොනු කළමනාකරු    |
-| `Super + Shift + Alt + F`           | ටර්මිනලයේ cwd තුළ ගොනු කළමනාකරු    |
-| `Super + Shift + M`           | සංගීතය (Spotify)    |
-| `Super + Shift + Alt + M`           | සංගීතය (cliamp)    |
-| `Super + Shift + /`           | මුරපද කළමනාකරු (1password)    |
-| `Super + Shift + Q` or `Calculator` key  | ගණක යන්ත්‍රය (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, ස්ථාපනය කළ පසු)    |
-| `Super + Shift + T`           | ක්‍රියාකාරකම (btop)    |
-| `Super + Shift + N`           | සංස්කාරකය (Plain, හෝ ඔබ තෝරාගත් පෙරනිමිය)  |
-| `Super + Shift + C`           | දින දර්ශනය ([HEY](https://hey.com/))  |
-| `Super + Shift + E`           | විද්‍යුත් තැපෑල ([HEY](https://hey.com/))  |
-| `Super + Shift + Alt + E`           | නව විද්‍යුත් තැපෑල ([HEY](https://hey.com/))  |
-| `Super + Shift + A`           | AI (ChatGPT)  |
-| `Super + Shift + Alt + A`           | AI (Grok)  |
-| `Super + Shift + G`           | පණිවිඩකරු (Signal)  |
-| `Super + Shift + P`           | Google Photos  |
-| `Super + Shift + S`           | Google Maps  |
-| `Super + Shift + Alt + G`           | පණිවිඩකරු (WhatsApp)  |
-| `Super + Shift + Ctrl + G`           | පණිවිඩකරු (Google)  |
-| `Super + Shift + O`           | Obsidian  |
-| `Super + Shift + W`           | ලිවීම (Omawrite)  |
-| `Super + Shift + X`           | X |
-| `Super + Shift + Alt + X`           | X (නව පළ කිරීම) |
-| `Super + Shift + Y`           | YouTube |
+| `Super + Return` | Terminal |
+| `Super + Alt + Return` | Tmux terminal |
+| `Super + Ctrl + Return` | Herdr (agent manager) |
+| `Super + Shift + Return` or `Super + Shift + B` | Browser |
+| `Super + Shift + Alt + B` | Browser (private/incognito) |
+| `Super + Shift + F` | File manager |
+| `Super + Shift + Alt + F` | terminal එකේ cwd එකේ File manager |
+| `Super + Shift + M` | Music (Spotify) |
+| `Super + Shift + Alt + M` | Music (cliamp) |
+| `Super + Shift + /` | Password manager (1password) |
+| `Super + Shift + Q` or `Calculator` key | Calculator (Omacalc) |
+| `Super + Shift + D` | Docker (lazydocker, once installed) |
+| `Super + Shift + T` | Activity (btop) |
+| `Super + Shift + N` | Editor (Plain, or your chosen default) |
+| `Super + Shift + C` | Calendar ([HEY](https://hey.com/)) |
+| `Super + Shift + E` | Email ([HEY](https://hey.com/)) |
+| `Super + Shift + Alt + E` | New email ([HEY](https://hey.com/)) |
+| `Super + Shift + A` | AI (ChatGPT) |
+| `Super + Shift + Alt + A` | AI (Grok) |
+| `Super + Shift + G` | Messenger (Signal) |
+| `Super + Shift + P` | Google Photos |
+| `Super + Shift + S` | Google Maps |
+| `Super + Shift + Alt + G` | Messenger (WhatsApp) |
+| `Super + Shift + Ctrl + G` | Messenger (Google) |
+| `Super + Shift + O` | Obsidian |
+| `Super + Shift + W` | Writing (Omawrite) |
+| `Super + Shift + X` | X |
+| `Super + Shift + Alt + X` | X (new post) |
+| `Super + Shift + Y` | YouTube |
 
-`~/.config/hypr/bindings.lua` තුළ බන්ධන වෙනස් කරන්න/එක් කරන්න.
+බන්ධන `~/.config/hypr/bindings.lua` හි වෙනස් කරන්න/එක් කරන්න.
 
-## විශ්වීය පසුරු පුවරුව
+China edition එකේ, mainland China හි ක්‍රියා නොකරන සේවාවන් සඳහා වන hotkeys ඒවායේ දේශීය ආදේශක වෙත යයි: `Super + Shift + A` DeepSeek විවෘත කරයි, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap, සහ `Super + Shift + X` Weibo. Spotify, Signal, HEY, WhatsApp, Google Messages, සහ Google Photos hotkeys එහි බන්ධනය නොකර තබා ඇත.
 
-| උණුසුම් යතුර                  | කාර්යය              |
+## සාර්වත්‍රික clipboard
+
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + A`           | `Ctrl + A` සඳහා සහය දක්වන යෙදුම්වල සියල්ල තෝරන්න    |
-| `Super + C`           | පිටපත් කරන්න    |
-| `Super + X`           | කපන්න (ටර්මිනලයේ නොවේ)    |
-| `Super + V`           | අලවන්න    |
-| `Super + Ctrl + V`           | පසුරු පුවරු කළමනාකරු    |
+| `Super + A` | `Ctrl + A` සහාය දක්වන යෙදුම් වල සියල්ල තෝරන්න |
+| `Super + C` | පිටපත් කරන්න |
+| `Super + X` | කපන්න (terminal එකේ නොවේ) |
+| `Super + V` | අලවන්න |
+| `Super + Ctrl + V` | Clipboard manager |
 
-සාමාන්‍යයෙන් Linux මත, ටර්මිනලයේ පිටපත් කර ඇලවීමට `Ctrl + Shift + C/V` ද අනෙක් සෑම තැනකම එය කිරීමට `Ctrl + C/V` ද අවශ්‍ය වේ. මෙම Omarchy ඒකාබද්ධ පසුරු පුවරු උණුසුම් යතුරු සෑම තැනකම ක්‍රියා කරයි.
+සාමාන්‍යයෙන් Linux වල, terminal එකේ copy'n'paste කිරීමට ඔබට `Ctrl + Shift + C/V` අවශ්‍ය වන අතර අනෙක් සෑම තැනකම එය කිරීමට `Ctrl + C/V` අවශ්‍ය වේ. මෙම Omarchy ඒකාබද්ධ clipboard hotkeys සෑම තැනකම ක්‍රියා කරයි.
 
-## ග්‍රහණය
+## Capture
 
-| උණුසුම් යතුර              | කාර්යය                       |
+| කෙටිමං යතුර | කාර්යය |
 | ------------------- | ------------------------------ |
-| `Print Screen`            | තිර රුව                      |
-| `Super + Ctrl + Alt + C`            | තිර රුව (එම රුවම, Print Screen යතුරක් නොමැති යතුරු පුවරු සඳහා) |
-| `Super + Ctrl + C` | ග්‍රහණ මෙනුව |
-| `Alt + Print Screen`            | තිර පටිගත කිරීම                     |
-| `Super + Shift + Ctrl + Alt + C` | ශ්‍රව්‍ය නොමැතිව, මෙනුව මඟ හරිමින් තිර පටිගත කිරීම (නැවැත්වීමට නැවත ඔබන්න) |
-| `Super + Print Screen` | වර්ණ තෝරනය |
-| `Super + Ctrl + Print Screen` | පසුරු පුවරුවට පෙළ උපුටා ගැනීම |
-| `Super + Alt + [` | පටිගත කරන අතරතුර webcam උඩැතිරිය කුඩා කරන්න |
-| `Super + Alt + ]` | පටිගත කරන අතරතුර webcam උඩැතිරිය විශාල කරන්න |
-| `Alt + Shift + L` | webapp හෝ බ්‍රවුසරයෙන් වත්මන් URL එක පිටපත් කරන්න |
-| `Alt + Shift + D` | වත්මන් පිටුවේ ඇති වීඩියෝව `~/Videos` වෙත බාගන්න |
-| `Alt + Space` | කථනය ලිවීම ආරම්භ කරන්න/නවත්වන්න (අවශ්‍ය වේ _Setup > Defaults > Dictation_) |
-| `Right Alt` | කථනය ලිවීමට අල්ලාගෙන සිටින්න (අවශ්‍ය වේ _Setup > Defaults > Dictation_) |
+| `Print Screen` | Screenshot |
+| `Super + Ctrl + Alt + C` | Screenshot (එම රූපයම, Print Screen යතුරක් නොමැති යතුරුපුවරු සඳහා) |
+| `Super + Ctrl + C` | Capture මෙනුව |
+| `Alt + Print Screen` | Screenrecord |
+| `Super + Shift + Ctrl + Alt + C` | ශ්‍රව්‍ය නොමැතිව Screenrecord, මෙනුව මඟ හරිමින් (නැවැත්වීමට නැවත ඔබන්න) |
+| `Super + Print Screen` | Color picker |
+| `Super + Ctrl + Print Screen` | clipboard එකට පෙළ උපුටා ගැනීම |
+| `Super + Alt + [` | පටිගත කරන අතරතුර webcam overlay එක කුඩා කරන්න |
+| `Super + Alt + ]` | පටිගත කරන අතරතුර webcam overlay එක විශාල කරන්න |
+| `Alt + Shift + L` | webapp හෝ browser එකෙන් වත්මන් URL එක පිටපත් කරන්න |
+| `Alt + Shift + D` | වත්මන් පිටුවේ වීඩියෝව `~/Videos` වෙත බාගන්න |
+| `Alt + Space` | dictation ආරම්භ කරන්න/නවත්වන්න (අවශ්‍යයි _Setup > Defaults > Dictation_) |
+| `Right Alt` | dictate කිරීමට අල්ලාගෙන සිටින්න (අවශ්‍යයි _Setup > Defaults > Dictation_) |
 
-තිර පටිගත කිරීම් සමඟ, උණුසුම් යතුර පළමුව ඔබට අවශ්‍ය ශ්‍රව්‍ය කුමක්දැයි අසයි, ඉන්පසු පටිගත කිරීම ආරම්භ කරයි. නැවැත්වීමට එය නැවත ඔබන්න. විස්තර සඳහා [තිර රූ සහ පටිගත කිරීම](12-screenshots-recording.md) බලන්න.
+screenrecordings සමඟ, hotkey එක මුලින්ම ඔබට අවශ්‍ය ශ්‍රව්‍යය කුමක්දැයි අසයි, ඉන්පසු පටිගත කිරීම ආරම්භ කරයි. එය නැවැත්වීමට නැවත ඔබන්න. විස්තර සඳහා [screenshots සහ recording](12-screenshots-recording.md) බලන්න.
 
-සියලුම ග්‍රහණ විකල්ප Omarchy මෙනුවේ (`Super + Space`) _Trigger > Capture_ යටතේ ද ලබා ගත හැකිය.
+සියලුම capture විකල්ප Omarchy මෙනුවේ (`Super + Space`) _Trigger > Capture_ යටතේද ලබාගත හැකිය.
 
 ## දැනුම්දීම්
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + ,` | නවතම දැනුම්දීම මත ක්‍රියා කරන්න: එය විවෘත කරන්න හෝ එහි ඇති එකම බොත්තම ඔබන්න, එහි තේරීම්වලින් තෝරන්න, හෝ කිසිවක් නොමැති විට එය ඉවත දමන්න  |
-| `Super + Shift + ,` | සියලුම දැනුම්දීම් ඉවත දමන්න |
-| `Super + Ctrl + ,` | යතුරු පුවරුවෙන් දැනුම්දීම් පාලනය කරන්න  |
-| `Super + Alt + ,` | නවතම දැනුම්දීම ඉවත දමන්න  |
-| `Super + Shift + Alt + ,` | දැනුම්දීම් ඉතිහාසය විවෘත කරන්න  |
-| `Super + Ctrl + Alt + ,` | දැනුම්දීම් නිශ්ශබ්ද කිරීම මාරු කරන්න  |
+| `Super + ,` | නවතම දැනුම්දීමට ක්‍රියා කරන්න: එය විවෘත කරන්න හෝ එහි ඇති එකම බොත්තම ඔබන්න, එහි තේරීම් වලින් තෝරන්න, හෝ කිසිවක් නොමැති විට එය ඉවත් කරන්න |
+| `Super + Shift + ,` | සියලුම දැනුම්දීම් ඉවත් කරන්න |
+| `Super + Ctrl + ,` | යතුරුපුවරුවෙන් දැනුම්දීම් පාලනය කරන්න |
+| `Super + Alt + ,` | නවතම දැනුම්දීම ඉවත් කරන්න |
+| `Super + Shift + Alt + ,` | දැනුම්දීම් ඉතිහාසය විවෘත කරන්න |
+| `Super + Ctrl + Alt + ,` | දැනුම්දීම් නිහඬ කිරීම ටොගල් කරන්න |
 
-## මෝස්තරය
+## Style
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | නව තේමාවක් තෝරන්න (ද `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | තේමා පසුබිම තෝරන්න (ද `Super + Ctrl + Space`) |
-| `Super + Backspace` | කවුළුවක් මත පාරදෘශ්‍යතාව මාරු කරන්න |
-| `Super + Ctrl + Backspace` | තනි-කවුළු චතුරස්‍රාකාර පැති අනුපාතය මාරු කරන්න |
+| `Super + Ctrl + T` | නව theme එකක් තෝරන්න (එසේම `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | theme background තෝරන්න (එසේම `Super + Ctrl + Space`) |
+| `Super + Backspace` | කවුළුවක විනිවිදභාවය ටොගල් කරන්න |
+| `Super + Ctrl + Backspace` | තනි-කවුළු square aspect ටොගල් කරන්න |
 
-අමතර පසුබිම් රූප `~/.config/omarchy/backgrounds/<theme name>` තුළ ඇත. Omarchy මෙනුවේ _Install > Style > Background_ හරහා ද ලබා ගත හැකිය.
+අමතර background රූප `~/.config/omarchy/backgrounds/<theme name>` හි තිබේ. Omarchy මෙනුවේ _Install > Style > Background_ හරහාද ලබාගත හැකිය.
 
-සියලුම මෝස්තර විකල්ප Omarchy මෙනුවේ (`Super + Space`) _Appearance_ යටතේ ද ලබා ගත හැකිය.
+සියලුම style විකල්ප Omarchy මෙනුවේ (`Super + Space`) _Appearance_ යටතේද ලබාගත හැකිය.
 
-## මාරු කිරීම්
+## Toggles
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | අක්‍රිය විට අගුළු දැමීම මාරු කරන්න |
-| `Super + Ctrl + Delete` | ලැප්ටොප් සංදර්ශකය සක්‍රිය/අක්‍රිය කිරීම මාරු කරන්න |
-| `Super + Ctrl + Alt + Delete` | ලැප්ටොප් සංදර්ශකය දර්පණය කිරීම මාරු කරන්න |
-| `Super + Shift + Space` | ඉහළ තීරුව මාරු කරන්න  |
+| `Super + Ctrl + I` | idle විට අගුළු දැමීම ටොගල් කරන්න |
+| `Super + Ctrl + Delete` | laptop display සක්‍රිය/අක්‍රිය ටොගල් කරන්න |
+| `Super + Ctrl + Alt + Delete` | laptop display mirroring ටොගල් කරන්න |
+| `Super + Shift + Space` | ඉහළ bar එක ටොගල් කරන්න |
 | `Shift + Mute` | ඊළඟ ශ්‍රව්‍ය ප්‍රතිදානයට මාරු වන්න |
-| `Shift + Play` | ඊළඟ මාධ්‍ය මූලාශ්‍රයට මාරු වන්න |
-| `Super + Shift + Backspace` | කවුළු හිඩැස් මාරු කරන්න |
-| `Super + Ctrl + Alt + F` | සම්පූර්ණ තිර ඩෙස්ක්ටොප් එක මාරු කරන්න (ඉහළ තීරුව + කවුළු හිඩැස්) |
+| `Shift + Play` | ඊළඟ media ප්‍රභවයට මාරු වන්න |
+| `Super + Shift + Backspace` | කවුළු හිඩැස් ටොගල් කරන්න |
+| `Super + Ctrl + Alt + F` | පූර්ණ තිර desktop ටොගල් කරන්න (ඉහළ bar එක + කවුළු හිඩැස්) |
 
 ## මතක් කිරීම්
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + R` | මතක් කිරීමක් සකසන්න  |
-| `Super + Ctrl + Alt + R` | සියලුම මතක් කිරීම් බලන්න  |
-| `Super + Ctrl + Shift + R` | සියලුම මතක් කිරීම් ඉවත් කරන්න  |
+| `Super + Ctrl + R` | මතක් කිරීමක් සකසන්න |
+| `Super + Ctrl + Alt + R` | සියලුම මතක් කිරීම් බලන්න |
+| `Super + Ctrl + Shift + R` | සියලුම මතක් කිරීම් ඉවත් කරන්න |
 
 ## නිවේදන
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + Alt + T` | වේලාව දැනුම්දීමක් ලෙස පෙන්වන්න  |
-| `Super + Ctrl + Alt + B` | බැටරිය දැනුම්දීමක් ලෙස පෙන්වන්න  |
-| `Super + Ctrl + Alt + W` | කාලගුණය දැනුම්දීමක් ලෙස මාරු කරන්න  |
+| `Super + Ctrl + Alt + T` | වේලාව දැනුම්දීමක් ලෙස පෙන්වන්න |
+| `Super + Ctrl + Alt + B` | battery දැනුම්දීමක් ලෙස පෙන්වන්න |
+| `Super + Ctrl + Alt + W` | කාලගුණය දැනුම්දීමක් ලෙස ටොගල් කරන්න |
 
 ## Tmux
 
-උපසර්ග යතුර `Ctrl + Space` වේ (`Ctrl + B` ද ක්‍රියා කරයි). ඔබට මෙම බන්ධන `~/.config/tmux/tmux.conf` තුළ වෙනස් කළ හැකිය.
+Prefix යතුර `Ctrl + Space` වේ (`Ctrl + B` ද ක්‍රියා කරයි). ඔබට මෙම බන්ධන `~/.config/tmux/tmux.conf` හි වෙනස් කළ හැකිය.
 
-### කොටස්
+### Panes
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Prefix + v` | පැත්තෙන් කොටස බෙදන්න (සිරස්) |
-| `Prefix + h` | පහළින් කොටස බෙදන්න (තිරස්) |
-| `Prefix + x` | කොටස අවසන් කරන්න |
-| `Prefix + z` | කොටසේ විශාලනය මාරු කරන්න (සම්පූර්ණ තිරය) |
-| `Alt + Enter` | පහළින් කොටස බෙදන්න (උපසර්ගයක් නැත) |
-| `Alt + Shift + Enter` | පැත්තෙන් කොටස බෙදන්න (උපසර්ගයක් නැත) |
-| `Alt + Escape` | කොටස අවසන් කරන්න (උපසර්ගයක් නැත) |
-| `Ctrl + Alt + Arrows` | කොටස් අතර ගමන් කරන්න |
-| `Ctrl + Alt + Shift + Arrows` | කොටස් ප්‍රමාණය වෙනස් කරන්න |
+| `Prefix + v` | පැත්තෙන් pane එක බෙදන්න (සිරස්) |
+| `Prefix + h` | පහළින් pane එක බෙදන්න (තිරස්) |
+| `Prefix + x` | pane එක විනාශ කරන්න |
+| `Prefix + z` | pane zoom ටොගල් කරන්න (fullscreen) |
+| `Alt + Enter` | පහළින් pane එක බෙදන්න (prefix නැත) |
+| `Alt + Shift + Enter` | පැත්තෙන් pane එක බෙදන්න (prefix නැත) |
+| `Alt + Escape` | pane එක විනාශ කරන්න (prefix නැත) |
+| `Ctrl + Alt + Arrows` | panes අතර ගමන් කරන්න |
+| `Ctrl + Alt + Shift + Arrows` | panes වල ප්‍රමාණය වෙනස් කරන්න |
 
-### කවුළු
+### Windows
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Prefix + c` | නව කවුළුව |
-| `Prefix + k` | කවුළුව අවසන් කරන්න |
+| `Prefix + c` | නව කවුළුවක් |
+| `Prefix + k` | කවුළුව විනාශ කරන්න |
 | `Prefix + r` | කවුළුව නැවත නම් කරන්න |
-| `Alt + 1-9` | විශේෂිත කවුළුවට යන්න |
+| `Alt + 1-9` | නිශ්චිත කවුළුවට යන්න |
 | `Alt + Arrow Left/Right` | කවුළු අතර ගමන් කරන්න |
 | `Alt + Shift + Arrow Left/Right` | කවුළුව වමට/දකුණට ගෙන යන්න |
 
-### සැසි
+### Sessions
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Prefix + C` | නව සැසිය |
-| `Prefix + K` | සැසිය අවසන් කරන්න |
+| `Prefix + C` | නව සැසියක් |
+| `Prefix + K` | සැසිය විනාශ කරන්න |
 | `Prefix + R` | සැසිය නැවත නම් කරන්න |
 | `Prefix + N` | ඊළඟ සැසිය |
 | `Prefix + P` | පෙර සැසිය |
@@ -306,123 +308,124 @@
 | `Prefix + s` | සැසි ලැයිස්තුගත කරන්න |
 | `Prefix + d` | සැසියෙන් වෙන් වන්න |
 
-### පිටපත් ආකාරය (vi-style)
+### Copy mode (vi-style)
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Prefix + [` | පිටපත් ආකාරයට ඇතුළු වන්න |
-| `v` | තේරීම ආරම්භ කරන්න (පිටපත් ආකාරයේදී) |
-| `y` | තේරීම පිටපත් කරන්න (පිටපත් ආකාරයේදී) |
+| `Prefix + [` | copy mode එකට ඇතුළු වන්න |
+| `v` | තේරීම ආරම්භ කරන්න (copy mode එකේ) |
+| `y` | තේරීම පිටපත් කරන්න (copy mode එකේ) |
 
-### සාමාන්‍ය
+### General
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Prefix + q` | වින්‍යාසය නැවත පූරණය කරන්න |
-| `Prefix + ?` | Tmux යතුරු බන්ධන පෙන්වන්න |
-| `Prefix + :` | විධාන ආරාධනය |
+| `Prefix + q` | config නැවත පූරණය කරන්න |
+| `Prefix + ?` | Tmux keybindings පෙන්වන්න |
+| `Prefix + :` | Command prompt |
 
-### Tmux පිරිසැලසුම් ශ්‍රිත
+### Tmux layout functions
 
-මෙම ශ්‍රිත Tmux සැසියක් තුළ ධාවනය කළ යුතුය.
+මෙම functions Tmux සැසියක් තුළ ධාවනය කළ යුතුය.
 
-| විධානය | ශ්‍රිතය |
+| Command | Function |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | සංස්කාරකය, AI, සහ ටර්මිනලය සමඟ dev පිරිසැලසුමක් සාදන්න |
-| `tdlm <ai> [<second_ai>]` | උප නාමාවලියකට එකක් බැගින් dev පිරිසැලසුමක් සාදන්න |
-| `tsl <count> <command>` | බහු-කොටස් swarm පිරිසැලසුමක් සාදන්න |
+| `tdl <ai> [<second_ai>]` | editor, AI, සහ terminal සමඟ dev layout එකක් සාදන්න |
+| `tdlm <ai> [<second_ai>]` | උප නාමාවලියකට dev layout එකක් සාදන්න |
+| `tds` | editor, diff watcher, terminal, සහ opencode සමඟ dev square එකක් සාදන්න |
+| `tsl <count> <command>` | multi-pane swarm layout එකක් සාදන්න |
 
-## Ghostty ටර්මිනලය
+## Ghostty Terminal
 
-Ghostty ටර්මිනලය Omarchy මෙනුව හරහා _Install > Terminal_ භාවිතයෙන් ස්ථාපනය කෙරේ.
+Ghostty terminal Omarchy මෙනුව හරහා _Install > Terminal_ භාවිතයෙන් ස්ථාපනය කෙරේ.
 
-| උණුසුම් යතුර                  | කාර්යය              |
+| කෙටිමං යතුර | කාර්යය |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | පහළින් නව බෙදීමක් |
-| `Ctrl + Shift + O` | පැත්තෙන් නව බෙදීමක් |
-| `Ctrl + Alt + Arrows` | බෙදීම් අතර ගමන් කරන්න |
-| `Super + Ctrl + Shift + Arrows` | පේළි 10කින් බෙදීම ප්‍රමාණය වෙනස් කරන්න |
-| `Super + Ctrl + Shift + Alt + Arrows` | පේළි 100කින් බෙදීම ප්‍රමාණය වෙනස් කරන්න |
-| `Ctrl + Shift + T` | නව ටැබ් එකක්  |
-| `Ctrl + Shift + Arrows` | ටැබ් අතර ගමන් කරන්න |
-| `Alt + Numbers` | විශේෂිත ටැබ් එකට යන්න |
-| `Shift + Pg Up/Down` | ඉතිහාසය අනුචලනය කරන්න |
-| `Ctrl + Left mouse` | බ්‍රවුසරයේ සබැඳිය විවෘත කරන්න |
+| `Ctrl + Shift + E` | පහළින් නව split එකක් |
+| `Ctrl + Shift + O` | පැත්තෙන් නව split එකක් |
+| `Ctrl + Alt + Arrows` | splits අතර ගමන් කරන්න |
+| `Super + Ctrl + Shift + Arrows` | split එක පේළි 10කින් ප්‍රමාණය වෙනස් කරන්න |
+| `Super + Ctrl + Shift + Alt + Arrows` | split එක පේළි 100කින් ප්‍රමාණය වෙනස් කරන්න |
+| `Ctrl + Shift + T` | නව tab එකක් |
+| `Ctrl + Shift + Arrows` | tabs අතර ගමන් කරන්න |
+| `Alt + Numbers` | නිශ්චිත tab එකට යන්න |
+| `Shift + Pg Up/Down` | ඉතිහාසය scroll කරන්න |
+| `Ctrl + Left mouse` | සබැඳිය browser එකේ විවෘත කරන්න |
 
-## ගොනු කළමනාකරු
+## File Manager
 
-| උණුසුම් යතුර              | කාර්යය                       |
+| කෙටිමං යතුර | කාර්යය |
 | ------------------- | ------------------------------ |
-| `Ctrl + L`            | මාර්ගයට යන්න                     |
-| `Space`               | ගොනුව පෙරදක්වන්න (ඊතල මගින් සැරිසරයි) |
-| `Alt + Up`       | මව් ෆෝල්ඩරයට ඉහළට යන්න        |
+| `Ctrl + L` | path එකට යන්න |
+| `Space` | ගොනුව පෙරදක්වන්න (ඊතල මඟින් සංචාලනය කරන්න) |
+| `Alt + Up` | මව් folder එකට ඉහළට යන්න |
 
 ## Neovim (w/ lazyvim)
 
-### සැරිසැරීම
+### Navigation
 
-| උණුසුම් යතුර                   | කාර්යය                        |
+| කෙටිමං යතුර | කාර්යය |
 | ------------------------ | ------------------------------- |
-| `Space`                    | විධාන විකල්ප පෙන්වන්න            |
-| `Space Space`              | fuzzy සෙවුම හරහා ගොනුව විවෘත කරන්න      |
-| `Space E`                  | පැති තීරුව මාරු කරන්න                  |
-| `Space G G`                | git පාලන පෙන්වන්න               |
-| `Space S G`                | ගොනු අන්තර්ගතය සොයන්න             |
-| `Ctrl + W W`               | පැති තීරුව සහ සංස්කාරකය අතර පනින්න |
-| `Ctrl + Left/right arrow`  | පැති තීරුවේ ප්‍රමාණය වෙනස් කරන්න          |
-| `Shift + H`                      | වම් ගොනු ටැබ් එකට යන්න             |
-| `Shift + L`                      | දකුණු ගොනු ටැබ් එකට යන්න            |
-| `Space B D`                | ගොනු ටැබ් එක වසන්න                  |
+| `Space` | විධාන විකල්ප පෙන්වන්න |
+| `Space Space` | fuzzy සෙවුම හරහා ගොනුව විවෘත කරන්න |
+| `Space E` | sidebar ටොගල් කරන්න |
+| `Space G G` | git පාලන පෙන්වන්න |
+| `Space S G` | ගොනු අන්තර්ගතය සොයන්න |
+| `Ctrl + W W` | sidebar සහ editor අතර පනින්න |
+| `Ctrl + Left/right arrow` | sidebar එකේ ප්‍රමාණය වෙනස් කරන්න |
+| `Shift + H` | වම් ගොනු tab එකට යන්න |
+| `Shift + L` | දකුණු ගොනු tab එකට යන්න |
+| `Space B D` | ගොනු tab එක වසන්න |
 
-### පැති තීරුවේ සිටින අතරතුර
+### While in sidebar
 
-| උණුසුම් යතුර                   | කාර්යය                        |
+| කෙටිමං යතුර | කාර්යය |
 | ------------------------ | ------------------------------- |
-| `A`                        | මව් නාමාවලියේ නව ගොනුවක් එක් කරන්න      |
-| `Shift + A`                | මව් නාමාවලියේ නව උප නාමාවලියක් එක් කරන්න    |
-| `D`                        | උද්දීපනය කළ ගොනුව/නාමාවලිය මකන්න     |
-| `M`                        | උද්දීපනය කළ ගොනුව/නාමාවලිය ගෙන යන්න       |
-| `R`                        | උද්දීපනය කළ ගොනුව/නාමාවලිය නැවත නම් කරන්න     |
-| `?`                        | සියලුම විධාන සඳහා උදව් පෙන්වන්න      |
+| `A` | මව් dir එකේ නව ගොනුවක් එක් කරන්න |
+| `Shift + A` | මව් dir එකේ නව subdir එකක් එක් කරන්න |
+| `D` | උද්දීපනය කළ ගොනුව/dir මකන්න |
+| `M` | උද්දීපනය කළ ගොනුව/dir ගෙන යන්න |
+| `R` | උද්දීපනය කළ ගොනුව/dir නැවත නම් කරන්න |
+| `?` | සියලුම විධාන සඳහා උදව් පෙන්වන්න |
 
-[LazyVim මගින් වින්‍යාස කරන ලද සියලුම Neovim උණුසුම් යතුරු බලන්න](https://www.lazyvim.org/keymaps).
+[LazyVim මගින් වින්‍යාස කර ඇති සියලුම Neovim hotkeys බලන්න](https://www.lazyvim.org/keymaps).
 
 ## ඉක්මන් Emojis
 
-තේරීම පසුරු පුවරුවට දමන සම්පූර්ණ emoji තෝරනයක් පෙන්වීමට ඔබට `Super + Ctrl + E` භාවිත කළ හැකිය, නැතහොත් ඔබට මෙම ඉක්මන් ප්‍රවේශ විකල්ප භාවිත කළ හැකිය.
+ඔබට `Super + Ctrl + E` භාවිතා කළ හැකිය සම්පූර්ණ emoji picker එකක් පෙන්වීමට, එය ඔබේ තේරීම ඔබ සිටින app එකට කෙලින්ම ටයිප් කරයි, හෝ ඔබට මෙම ඉක්මන් ප්‍රවේශ විකල්ප භාවිතා කළ හැකිය.
 
-| උණුසුම් යතුර       | EM | Clue       |
+| කෙටිමං යතුර | EM | ඉඟිය |
 | ------------ | -- | ---------- |
-| `Shift + CapsLock M S` | 😄 | smile      |
-| `Shift + CapsLock M C` | 😂 | cry        |
-| `Shift + CapsLock M L` | 😍 | love       |
-| `Shift + CapsLock M V` | ✌️ | victory    |
-| `Shift + CapsLock M H` | ❤️ | heart      |
-| `Shift + CapsLock M Y` | 👍 | yes        |
-| `Shift + CapsLock M N` | 👎 | no         |
-| `Shift + CapsLock M F` | 🖕 | fuck       |
-| `Shift + CapsLock M W` | 🤞 | wish       |
-| `Shift + CapsLock M R` | 🤘 | rock       |
-| `Shift + CapsLock M K` | 😘 | kiss       |
-| `Shift + CapsLock M E` | 🙄 | eyeroll    |
-| `Shift + CapsLock M I` | 😉 | wink       |
-| `Shift + CapsLock M P` | 🙏 | pray |
-| `Shift + CapsLock M D` | 🤤 | drool      |
-| `Shift + CapsLock M M` | 💰 | money      |
+| `Shift + CapsLock M S` | 😄 | සිනහව |
+| `Shift + CapsLock M C` | 😂 | හැඬීම |
+| `Shift + CapsLock M L` | 😍 | ආදරය |
+| `Shift + CapsLock M V` | ✌️ | ජයග්‍රහණය |
+| `Shift + CapsLock M H` | ❤️ | හදවත |
+| `Shift + CapsLock M Y` | 👍 | ඔව් |
+| `Shift + CapsLock M N` | 👎 | නැත |
+| `Shift + CapsLock M F` | 🖕 | fuck |
+| `Shift + CapsLock M W` | 🤞 | ප්‍රාර්ථනාව |
+| `Shift + CapsLock M R` | 🤘 | rock |
+| `Shift + CapsLock M K` | 😘 | හාදුව |
+| `Shift + CapsLock M E` | 🙄 | eyeroll |
+| `Shift + CapsLock M I` | 😉 | wink |
+| `Shift + CapsLock M P` | 🙏 | යාච්ඤාව |
+| `Shift + CapsLock M D` | 🤤 | drool |
+| `Shift + CapsLock M M` | 💰 | මුදල් |
 | `Shift + CapsLock M X` | 🎉 | xellebrate |
-| `Shift + CapsLock M 1` | 💯 | 100%       |
-| `Shift + CapsLock M T` | 🥂 | toast      |
+| `Shift + CapsLock M 1` | 💯 | 100% |
+| `Shift + CapsLock M T` | 🥂 | toast |
 | `Shift + CapsLock M O` |👌 | ok |
-| `Shift + CapsLock M G` |👋 | greeting |
-| `Shift + CapsLock M A` |💪 | arm |
+| `Shift + CapsLock M G` |👋 | ආචාරය |
+| `Shift + CapsLock M A` |💪 | අත |
 | `Shift + CapsLock M B` |🤯 | blowing |
 
 ## ඉක්මන් සම්පූර්ණ කිරීම්
 
-| උණුසුම් යතුර       | සම්පූර්ණ කිරීම       |
+| කෙටිමං යතුර | සම්පූර්ණ කිරීම |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (mdash)   |
-| `Shift + CapsLock Space N` | ඔබේ නම (සැකසුමේදී ඇතුළත් කළ පරිදි)  |
-| `Shift + CapsLock Space E` | ඔබේ විද්‍යුත් තැපෑල (සැකසුමේදී ඇතුළත් කළ පරිදි)  |
+| `Shift + CapsLock Space Space` | — (mdash) |
+| `Shift + CapsLock Space N` | ඔබේ නම (setup එකේදී ඇතුළත් කළ පරිදි) |
+| `Shift + CapsLock Space E` | ඔබේ email (setup එකේදී ඇතුළත් කළ පරිදි) |
 
-ඔබට `~/.XCompose` සංස්කරණය කිරීමෙන් තවත් ඔබේම ඒවා එක් කළ හැකිය, ඉන්පසු වෙනස්කම් ලබා ගැනීමට ටර්මිනලයේ `omarchy restart xcompose` ධාවනය කරන්න.
+ඔබට `~/.XCompose` සංස්කරණය කිරීමෙන් ඔබේම තවත් එක් කළ හැකිය, ඉන්පසු වෙනස්කම් ලබා ගැනීමට terminal එකේ `omarchy restart xcompose` ධාවනය කරන්න.

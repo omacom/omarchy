@@ -1,10 +1,10 @@
 # Omarchy CLI
 
-Omarchy di solito si controlla tramite le scorciatoie da tastiera e il menu Omarchy (`Super + Space`). Ma puoi controllarlo anche tramite la CLI `omarchy`. Questo è particolarmente utile quando un agente IA lavora con te sulla personalizzazione o sulla configurazione.
+Omarchy viene solitamente controllato tramite le scorciatoie da tastiera e il menu Omarchy (`Super + Space`). Ma puoi controllarlo anche tramite la CLI `omarchy`. Questo è particolarmente utile quando hai un agente AI che lavora con te sulla personalizzazione o sulla configurazione.
 
-La CLI ha accesso a tutti gli strumenti interni usati sia tramite il menu sia in altri modi. Puoi vedere tutto ciò che è disponibile eseguendo `omarchy` nel terminale.
+La CLI ha accesso a tutta la strumentazione interna che viene utilizzata sia tramite il menu sia in altro modo. Puoi vedere tutto ciò che è disponibile eseguendo `omarchy` nel terminale.
 
-Ha un aspetto simile a questo:
+Ha più o meno questo aspetto:
 
 ```
 ~ ❯ omarchy
@@ -31,14 +31,14 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
@@ -49,6 +49,7 @@ E puoi approfondire ogni gruppo:
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -61,4 +62,4 @@ Anche ogni comando accetta `--help`, sia che tu lo chieda a un intero gruppo (`o
 
 ### Aprire il menu dal terminale
 
-Anche il menu Omarchy è scriptabile, il che è comodo per le tue scorciatoie da tastiera personalizzate. `omarchy menu` lo apre alla radice, e puoi saltare direttamente a qualsiasi punto dell'albero indicandolo per nome: `omarchy menu summon appearance.theme` va dritto al selettore del tema, `omarchy menu toggle system` apre il menu di sistema e lo richiude se è già aperto, e `omarchy menu close` lo chiude.
+Anche il menu Omarchy è scriptabile, il che è comodo per le tue scorciatoie da tastiera personalizzate. `omarchy menu` lo apre alla radice, e puoi saltare direttamente a qualsiasi punto dell'albero nominandolo: `omarchy menu summon appearance.theme` va dritto al selettore dei temi, `omarchy menu toggle system` apre il menu di sistema e lo richiude se è già aperto, e `omarchy menu close` lo chiude.

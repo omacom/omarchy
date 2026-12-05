@@ -1,61 +1,61 @@
 # Shell-työkalut
 
-Tavallisten Linux-työkalujen lisäksi Omarchyssa on mukana myös joukko paranneltuja shell-työkaluja. Tässä tärkeimmät.
+Tavallisten Linux-työkalujen lisäksi Omarchy toimitetaan myös joukon paranneltuja shell-työkaluja. Tässä tärkeimmät.
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) antaa sinulle sumean tiedostojen haun aliaksella `ff`. Siirry mihin tahansa hakemistoon, kirjoita `ff`, ja voit sumeasti hakea tiesi mihin tahansa tiedostoon kyseisessä puussa ja samalla nähdä oikealla puolella esikatselun tiedostoista, joihin olet rajaamassa valikoimaa.
+[fzf](https://junegunn.github.io/fzf/) antaa käyttöösi tiedostojen sumean haun `ff`-aliaksen kautta. Siirry mihin tahansa hakemistoon, kirjoita `ff`, niin voit hakea sumeasti minkä tahansa tiedoston kyseisestä hakemistopuusta samalla, kun näet oikealla puolella esikatselun tiedostoista, joihin hakua rajaat.
 
-Voit käyttää yhdistelmää `Ctrl + R` hakeaksesi fzf:llä sumeasti komentohistoriastasi.
+Voit käyttää näppäinyhdistelmää `Ctrl + R` etsiäksesi fzf:n avulla sumeasti komentohistoriastasi.
 
-Neovim käyttää tätä työkalua myös, kun kirjoitat `Space Space`.
+Neovimissa on samanlainen sumea tiedostohaku sisäänrakennettuna näppäinyhdistelmällä `Space Space`.
 
-Koko ohjeen löydät komennolla `man fzf`.
+Koko manuaalin löydät komennolla `man fzf`.
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) on korvaaja cd:lle. Se muistaa hakemistot, joissa olet käynyt, joten voit seuraavalla kerralla hypätä niihin helpommin. Sanotaan, että teet kerran `cd ~/.config/omarchy`. Seuraavalla kerralla voit vain tehdä `cd omarchy` (tai jopa vain `cd oma`), ja Zoxide vie sinut suoraan sinne.
+[Zoxide](https://github.com/ajeetdsouza/zoxide) korvaa cd:n. Se muistaa hakemistot, joissa olet käynyt, joten pääset niihin seuraavalla kerralla helpommin. Oletetaan, että teet kerran `cd ~/.config/omarchy`. Seuraavalla kerralla voit tehdä pelkästään `cd omarchy` (tai jopa vain `cd oma`), ja Zoxide vie sinut suoraan sinne.
 
-Koko ohjeen löydät komennolla `man zoxide`.
+Koko manuaalin löydät komennolla `man zoxide`.
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) hakee tiedostojen sisällöstä komennolla `rg <pattern> <path>`, kuten `rg Controller app/` löytääksesi kaikki maininnat sanasta `Controller` hakemistossa app.
+[ripgrep](https://github.com/BurntSushi/ripgrep) etsii tiedostojen sisällöstä käyttämällä komentoa `rg <pattern> <path>`, kuten `rg Controller app/` löytääkseen kaikki `Controller`-maininnat hakemistosta app.
 
 Neovim käyttää tätä työkalua myös, kun kirjoitat `Space S G`.
 
-Koko ohjeen löydät komennolla `man rg`.
+Koko manuaalin löydät komennolla `man rg`.
 
 ## eza
 
-[eza](https://eza.rocks/) on korvaaja ls:lle. Se antaa hakemistoluettelot, joissa on enemmän tietoa, värejä ja kuvakkeita. Oletuksena eza on aliaksena ls:lle. Voit myös käyttää komentoa `lt` saadaksesi luettelon kahden tason syvyydeltä. `lsa` antaa luettelon piilotiedostot mukaan lukien. Ja `lta` sisäkkäisen luettelon piilotiedostot mukaan lukien.
+[eza](https://eza.rocks/) korvaa ls:n. Se antaa hakemistolistaukset, joissa on enemmän tietoa, värejä ja kuvakkeita. Oletuksena eza on aliaksena ls:lle. Voit myös käyttää komentoa `lt` saadaksesi listauksen kahden tason syvyydellä olevasta sisäkkäisyydestä. `lsa` antaa listauksen piilotiedostot mukaan lukien. Ja `lta` sisäkkäisen listauksen piilotiedostoineen.
 
-Koko ohjeen löydät komennolla `man eza`.
+Koko manuaalin löydät komennolla `man eza`.
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) on helpommin käytettävä korvaaja komennolle `find`. Käytä `fd person.rb` löytääksesi tiedoston nimeltä `person.rb` nykyisestä puusta. `fd person.rb /` hakee koko tiedostojärjestelmästä. `fd person.rb / -H` hakee koko tiedostojärjestelmästä, piilotetut hakemistot mukaan lukien.
+[fd](https://github.com/sharkdp/fd) on helpommin käytettävä korvaaja komennolle `find`. Käytä komentoa `fd person.rb` löytääksesi tiedoston nimeltä `person.rb` nykyisestä hakemistopuusta. `fd person.rb /` etsii koko tiedostojärjestelmästä. `fd person.rb / -H` etsii koko tiedostojärjestelmästä, mukaan lukien piilohakemistot.
 
-Koko ohjeen löydät komennolla `man fd`.
+Koko manuaalin löydät komennolla `man fd`.
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) on `cat` syntaksikorostuksella, rivinumeroilla ja sivutuksella. Aja `bat somefile.rb`, niin näet, miksi takaisin on vaikea palata. Se tekee hiljaisesti töitä puolestasi muuallakin: se värjää man-sivusi ja hahmontaa esikatselut komennossa `ff`.
+[bat](https://github.com/sharkdp/bat) on `cat` syntaksikorostuksella, rivinumeroilla ja sivutuksella. Aja `bat somefile.rb`, niin näet, miksi paluu vanhaan on vaikeaa. Se tekee myös hiljaisesti työtä puolestasi muualla: se värjää man-sivusi ja renderöi esikatselut komennossa `ff`.
 
-Koko ohjeen löydät komennolla `man bat`.
+Koko manuaalin löydät komennolla `man bat`.
 
 ## tldr
 
-[tldr](https://tldr.sh/) on vastalääke man-sivuille, jotka avautuvat kolmella näytöllisellä historiaa ennen kuin näyttävät yhtään esimerkkiä. `tldr tar` antaa sinulle ne muutamat kutsut, joita oikeasti halusit.
+[tldr](https://tldr.sh/) on vastalääke man-sivuille, jotka alkavat kolmella ruudullisella historiaa ennen kuin näyttävät sinulle yhtäkään esimerkkiä. `tldr tar` antaa sinulle ne muutamat käyttötavat, jotka oikeasti halusit.
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) lataa videoita YouTubesta ja sadoilta muilta sivustoilta. `yt-dlp <url>` nappaa parhaan saatavilla olevan laadun nykyiseen hakemistoon.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) lataa videon YouTubesta ja sadoilta muilta sivustoilta. `yt-dlp <url>` hakee parhaan saatavilla olevan laadun nykyiseen hakemistoon.
 
-Koko ohjeen löydät komennolla `man yt-dlp`.
+Koko manuaalin löydät komennolla `man yt-dlp`.
 
 ## try
 
-[try](https://github.com/tobi/try) tekee ohjelmointikokeilujen hallinnasta helppoa päivämääräleimatuilla hakemistoilla. Kaikki kokeilut sijaitsevat hakemistossa `~/Work/tries`, ja pääset niihin käsiksi komennolla `try`.
+[try](https://github.com/tobi/try) helpottaa ohjelmointikokeilujen hallintaa päivämäärällä leimattujen hakemistojen avulla. Kaikki kokeilut sijaitsevat hakemistossa `~/Work/tries`, ja pääset niihin käsiksi komennolla `try`.
 
-Omarchy ei lisää projektin hakemistoa `bin/` muuttujaan `PATH` automaattisesti. Aja luotettavia projektin paikallisia työkaluja eksplisiittisellä suhteellisella polulla, kuten `bin/rails` tai `./bin/dev`.
+Omarchy ei lisää projektin `bin/`-hakemistoa automaattisesti `PATH`-muuttujaan. Aja luotettavia projektikohtaisia työkaluja eksplisiittisellä suhteellisella polulla, kuten `bin/rails` tai `./bin/dev`.

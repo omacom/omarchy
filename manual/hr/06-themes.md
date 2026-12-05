@@ -1,8 +1,8 @@
 # Teme
 
-Omarchy dolazi s dvadeset tri prekrasne teme. Možete birati između njih putem _Izgled > Tema_ u izborniku Omarchy Menu (`Super + Space`) ili izravno otići na birač tema pomoću `Super + Ctrl + T`.
+Omarchy dolazi s dvadeset tri prekrasne teme. Možete birati između njih putem _Izgled > Tema_ u Omarchy izborniku (`Super + Space`) ili izravno skočiti na birač tema pomoću `Super + Ctrl + T`.
 
-Svaka tema oblikuje radnu površinu, terminal, neovim, zaslon aktivnosti (btop), vaš preglednik (Chrome, Chromium, Edge ili Brave) i cijelu ljusku sustava Omarchy: gornju traku, izbornik, obavijesti, OSD i zaključani zaslon. (Za Obsidian morate ručno odabrati temu Omarchy putem _Izgled > Teme_ unutar aplikacije).
+Svaka tema stilizira radnu površinu, terminal, neovim, zaslon aktivnosti (btop), vaš preglednik (Chrome, Chromium, Edge ili Brave) i cijelu Omarchy ljusku: gornju traku, izbornik, obavijesti, OSD i zaključani zaslon. (Za Obsidian morate ručno odabrati Omarchy temu putem _Izgled > Teme_ unutar aplikacije).
 
 Teme imaju skup pozadinskih slika između kojih možete birati pomoću `Super + Ctrl + W`.
 
@@ -81,14 +81,14 @@ _Starship_
 
 Ikone u pokretaču aplikacija i na docku nacrtane su u bojama vaše teme, pa se mijenjaju zajedno s njom. Dolaze iz skupa ikona, koji birate odvojeno od teme pod _Izgled > Ikone_, iz pregleda svakog skupa, na isti način na koji birate temu:
 
-- _Papercraft_ je zadani: sve što dolazi instalirano, nacrtano u jednom stilu. Aplikacije prepoznatljive po svom logotipu, poput Chrome, HEY ili YouTube, zadržavaju njegov oblik i preuzimaju boje teme.
-- _Arcade_ crta iste aplikacije kao 8-bitnu pixel art umjetnost, kao što bi to učinila stara igraća konzola.
-- _Original_ prikazuje svaku aplikaciju s ikonom koju joj je dao njezin tvorac.
+- _Papercraft_ je zadani: sve što dolazi instalirano, nacrtano u jednom stilu. Aplikacije poznate po svom logotipu, poput Chrome, HEY ili YouTube, zadržavaju svoj oblik i preuzimaju boje teme.
+- _Arcade_ iste aplikacije crta kao 8-bitnu pixel art grafiku, kao što bi to učinila stara igraća konzola.
+- _Original_ svaku aplikaciju prikazuje s ikonom koju joj je dao njezin tvorac.
 
-Skup ikona koji je izradio netko drugi možete instalirati pomoću _Instaliraj > Stil > Ikone_ (ili `omarchy icons install <git url>`), a ponovno ga ukloniti pod _Ukloni > Ikone_. _Ažuriraj > Dodatne ikone_ dohvaća najnoviju verziju skupova koje ste instalirali.
+Skup ikona koji je izradio netko drugi možete instalirati putem _Instaliraj > Stil > Ikone_ (ili `omarchy icons install <git url>`), a ponovno ga ukloniti pod _Ukloni > Ikone_. _Ažuriraj > Dodatne ikone_ dohvaća najnoviju verziju skupova koje ste instalirali.
 
-Da biste izradili vlastiti, stavite svoje ikone u `~/.config/omarchy/icons/<name>/`, jednu datoteku po aplikaciji, nazvanu prema retku `Icon=` u `.desktop` datoteci aplikacije. Datoteka koja završava na `.svg` prikazuje se kakva jest. Datoteka koja završava na `.svg.tpl` crta se u bojama teme: napišite `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` ili `{{ icon_shadow }}` tamo gdje ide boja. Zadani skup u `/usr/share/omarchy/icons/papercraft/` dobro je mjesto za početak. Dodajte `preview.png` da biste svoj skup prikazali u biraču; bez njega Omarchy crta pregled iz vaših ikona. Da biste promijenili jednu ikonu zadanog skupa, stavite svoju verziju u `~/.config/omarchy/icons/papercraft/`.
+Da biste izradili vlastiti, stavite svoje ikone u `~/.config/omarchy/icons/<name>/`, jednu datoteku po aplikaciji, nazvanu prema retku `Icon=` u `.desktop` datoteci aplikacije. Datoteka koja završava na `.svg` prikazuje se kakva jest. Datoteka koja završava na `.svg.tpl` crta se u bojama teme: napišite `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` ili `{{ icon_orange }}` ondje gdje ide boja. Zadani skup u `/usr/share/omarchy/icons/papercraft/` dobro je mjesto od kojeg možete krenuti. Dodajte `preview.png` da biste svoj skup prikazali u biraču; bez njega, Omarchy crta pregled iz vaših ikona. Da biste promijenili jednu ikonu zadanog skupa, stavite svoju verziju u `~/.config/omarchy/icons/papercraft/`.
 
 ### Pokretanje i prijava
 
-Zaslon koji traži lozinku vašeg diska kada se računalo pokrene i zaslon za prijavu također slijede temu. Svaki put kada promijenite temu, oni preuzimaju njezinu pozadinu, tekst, naglasnu i crvenu boju, pa ne postoji zaseban dizajn otključavanja koji treba birati. Na Apple Silicon Mac računalima zaslon za lozinku diska zadržava zadani izgled sustava Omarchy bez obzira na temu.
+Zaslon koji od vas traži lozinku diska kada se računalo pokrene, kao i zaslon za prijavu, također prate temu. Svaki put kada promijenite temu, preuzimaju njezinu pozadinu, tekst, naglasnu i crvenu boju, pa ne postoji zaseban dizajn otključavanja koji biste trebali birati. Na Apple Silicon Mac računalima zaslon za lozinku diska zadržava zadani Omarchy izgled bez obzira na temu.

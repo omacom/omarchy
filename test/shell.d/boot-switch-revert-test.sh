@@ -20,6 +20,7 @@ awk '
 ' "$ROOT/bin/omarchy-boot-switch" >"$test_tmp/functions"
 
 echo 0123456789abcdef0123456789abcdef >"$test_tmp/machine-id"
+echo 11111111-1111-1111-1111-111111111111 >"$test_tmp/boot-id"
 machine=01234567
 
 run() {
@@ -27,7 +28,7 @@ run() {
     set -euo pipefail
     source "$1/functions"
     STORE=$1/store ESP=$1/esp LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
-    SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
+    SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
     mkdir -p "$STORE"
     eval "$2"
   ' _ "$test_tmp" "$1"
@@ -220,7 +221,8 @@ pass "a Limine boot while promoted fails the switch only before the finish began
 # Some firmware (Dell XPS 16 BIOS 1.12.0) honours BootNext into systemd-boot
 # but reports BootCurrent: 0000. Matching LoaderDevicePartUUID and
 # LoaderImageIdentifier against this ESP and loader path confirms the trial
-# boot, while promoted still requires BootCurrent to match before Limine goes.
+# boot, while a promoted state without a recorded trial_boot_id still requires
+# BootCurrent to match before Limine goes.
 cat >"$test_tmp/bin/efibootmgr" <<'SH'
 #!/bin/bash
 if [[ ${2:-} == --bootorder ]]; then
@@ -273,8 +275,8 @@ PATH="$test_tmp/bin:$PATH" EFI_CURRENT=0000 \
     finalize() { touch "$STORE/finalized"; }
     confirm' || fail "confirm runs on a promoted boot with stale BootCurrent"
 [[ ! -e $test_tmp/store/finalized && $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted ]] ||
-  fail "a promoted boot with stale BootCurrent must not finalize before BootOrder is proved"
-pass "a promoted boot still requires BootCurrent to match before removing Limine"
+  fail "a promoted boot without trial_boot_id and with stale BootCurrent must not finalize"
+pass "a promoted boot without trial_boot_id still requires BootCurrent to match before removing Limine"
 
 new_esp
 : >"$test_tmp/efi.log"
@@ -325,3 +327,304 @@ for bad_case in \
     fail "stale BootCurrent with $bad_label must not promote" "$(cat "$test_tmp/store/state") $(cat "$test_tmp/efi.log")"
 done
 pass "stale BootCurrent does not promote another ESP, the fallback loader, or missing loader variables"
+
+# An install beside an XBOOTLDR partition puts systemd-boot on Windows' ESP and
+# never takes the firmware's fallback path there, even where it is empty.
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr"
+printf 'systemd-boot\n' >"$test_tmp/systemd-bootx64.efi"
+run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+  create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"; }
+  omarchy-boot-rebuild() { :; }
+  omarchy-boot-sync() { echo "$*" >>"$STORE/sync"; }
+  install_fresh --no-efi-register' || fail "the install runs beside an XBOOTLDR partition"
+[[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "the fallback path on Windows' ESP stays untouched" "$(find "$test_tmp/esp")"
+grep -qx windows "$test_tmp/store/sync" || fail "the install shows Windows in the menu from the first boot" "$(cat "$test_tmp/store/sync")"
+pass "an install beside an XBOOTLDR partition leaves Windows' fallback loader path alone"
+
+# Another system's systemd-boot already on Windows' ESP is kept before the
+# install's loader and loader.conf replace it, once per installation.
+install_split() {
+  run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+    eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+    LOADER_SOURCE=$1/systemd-bootx64.efi
+    findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+    omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+    create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+    install_loader() {
+      install -Dm644 "$LOADER_SOURCE" "$ESP/EFI/systemd/systemd-bootx64.efi"
+      printf "# omarchy-boot-switch\ntimeout 0\n" >"$ESP/loader/loader.conf"
+    }
+    omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+    install_fresh --no-efi-register' >/dev/null
+}
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr" "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/loader"
+printf 'theirs\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'default theirs\n' >"$test_tmp/esp/loader/loader.conf"
+install_split || fail "the install runs over another system's systemd-boot"
+[[ $(<"$test_tmp/store/backup/esp/systemd/systemd-bootx64.efi") == theirs && $(<"$test_tmp/store/backup/esp/loader.conf") == "default theirs" ]] ||
+  fail "another system's loader and loader.conf are kept" "$(find "$test_tmp/store")"
+# The same installation running again keeps the first backup, not its own files.
+install_split || fail "the install runs again in the same store"
+[[ $(<"$test_tmp/store/backup/esp/loader.conf") == "default theirs" ]] || fail "a second run doesn't back up the install's own loader.conf over the other system's"
+# Another Omarchy's loader.conf carries the same comment as this one's, but a
+# fresh store still keeps it: it's another installation's.
+rm -rf "$test_tmp/store"
+printf '# Written by omarchy-boot-switch\ndefault omarchy-89abcdef-linux.efi\n' >"$test_tmp/esp/loader/loader.conf"
+install_split || fail "the install runs over another Omarchy's systemd-boot"
+grep -qx 'default omarchy-89abcdef-linux.efi' "$test_tmp/store/backup/esp/loader.conf" ||
+  fail "another Omarchy installation's loader.conf is kept" "$(find "$test_tmp/store")"
+pass "an install over another system's systemd-boot on the ESP keeps it in the store, even another Omarchy's"
+
+# Windows' fallback is safe even where the layout reads as one ESP: an ESP with
+# Windows' boot manager on it never gets the firmware's fallback loader.
+new_esp
+mkdir -p "$test_tmp/esp/EFI/Microsoft/Boot"
+printf 'windows\n' >"$test_tmp/esp/EFI/Microsoft/Boot/bootmgfw.efi"
+run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }; omarchy-boot-partitions() { [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+  create_store() { :; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { :; }; omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+  install_fresh --no-efi-register' >/dev/null || fail "the install runs on an ESP with Windows on it"
+[[ ! -e $test_tmp/esp/EFI/BOOT ]] || fail "no fallback loader goes onto an ESP with Windows' boot manager" "$(find "$test_tmp/esp")"
+pass "an install never writes the fallback loader onto an ESP with Windows' boot manager, however the layout read"
+
+# The install writes nothing until omarchy-boot-partitions agrees the named
+# partitions are the ESP and the XBOOTLDR partition beside it.
+new_esp
+rm -rf "$test_tmp/xbootldr"
+mkdir -p "$test_tmp/xbootldr"
+status=0
+PARTITIONS_REFUSE=1 run 'OMARCHY_BOOT_ESP=$1/esp OMARCHY_BOOT_XBOOTLDR=$1/xbootldr OMARCHY_BOOT_STORE=$STORE
+  eval "$(sed -n "/^set -euo pipefail\$/,/^die() {\$/p" "$ROOT/bin/omarchy-boot-switch" | sed "\$d")"
+  LOADER_SOURCE=$1/systemd-bootx64.efi
+  findmnt() { [[ $* == *FSTYPE* ]] && echo vfat || echo "dev${*: -1}"; }; stat() { echo btrfs; }; mountpoint() { return 1; }
+  omarchy-boot-backend() { echo systemd-boot; }
+  omarchy-boot-partitions() { echo "$*" >"$STORE/asked"; [[ -z ${PARTITIONS_REFUSE:-} ]]; }
+  create_store() { mkdir -p "$STORE"; }; adopt_cmdline() { :; }; systemctl() { :; }; systemd-detect-virt() { return 1; }
+  install_loader() { touch "$ESP/written"; }; omarchy-boot-rebuild() { :; }; omarchy-boot-sync() { :; }
+  install_fresh --no-efi-register' >/dev/null 2>&1 || status=$?
+((status != 0)) && [[ ! -e $test_tmp/esp/written ]] || fail "the install refuses before writing"
+[[ $(<"$test_tmp/store/asked") == "--expect $test_tmp/esp $test_tmp/xbootldr" ]] || fail "it asks about the partitions it was named" "$(cat "$test_tmp/store/asked")"
+pass "an install beside an XBOOTLDR partition writes nothing until the partitions named are the ones there"
+
+# register_trial keeps the original BootOrder first (Limine #1), appends the
+# trial entry once at the end so firmwares that ignore BootNext entries absent
+# from BootOrder still honour it, and leaves BootOrder untouched when empty.
+for order_case in \
+  '0001,0002|0001,0002,0003|appends trial entry after original order' \
+  '0001,0003,0002|0001,0002,0003|moves existing trial entry to end without duplicating' \
+  '3E00,0002|3E00,0002,0003|preserves hex entries like 3E00 that compare numerically equal to 0003'; do
+  IFS="|" read -r orig_order expected_order order_label <<<"$order_case"
+  new_esp
+  : >"$test_tmp/efi.log"
+  ORIG_ORDER="$orig_order" EFI_LOG="$test_tmp/efi.log" \
+    run 'state_set boot_order "$ORIG_ORDER"
+      loader_entry() { echo 0003; }
+      efibootmgr() { echo "$*" >>"$EFI_LOG"; }
+      register_trial' || fail "register_trial runs ($order_label)"
+  grep -qx -- "--quiet --bootorder $expected_order" "$test_tmp/efi.log" ||
+    fail "register_trial $order_label" "$(cat "$test_tmp/efi.log")"
+  grep -qx -- "--quiet --bootnext 0003" "$test_tmp/efi.log" ||
+    fail "register_trial sets BootNext ($order_label)" "$(cat "$test_tmp/efi.log")"
+done
+new_esp
+: >"$test_tmp/efi.log"
+EFI_LOG="$test_tmp/efi.log" \
+  run 'loader_entry() { echo 0003; }
+    efibootmgr() { echo "$*" >>"$EFI_LOG"; }
+    register_trial' || fail "register_trial runs with empty original BootOrder"
+! grep -q -- "--bootorder" "$test_tmp/efi.log" && grep -qx -- "--quiet --bootnext 0003" "$test_tmp/efi.log" ||
+  fail "register_trial leaves BootOrder untouched when original order is empty" "$(cat "$test_tmp/efi.log")"
+pass "register_trial appends the trial entry once at the end of BootOrder while keeping Limine first"
+
+# Repeating confirm on the trial boot itself must never finalize before a reboot,
+# even when BootCurrent matches. An unreadable boot_id also refuses stale-BootCurrent
+# finalization. Once a new boot starts (boot_id changed), promoted finalizes even
+# if firmware still reports stale BootCurrent: 0000.
+echo 22222222-2222-2222-2222-222222222222 >"$test_tmp/boot-id-2"
+new_esp
+: >"$test_tmp/efi.log"
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0003 EFI_ORDER=0001,0002 \
+  run 'state_set phase trial; state_set loader_entry 0003
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm
+    # Same boot: repeat confirm must stay promoted even with exact BootCurrent.
+    confirm' || fail "repeat confirm runs on the trial boot"
+[[ ! -e $test_tmp/store/finalized &&
+  $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted &&
+  $(sed -n "s/^trial_boot_id=//p" "$test_tmp/store/state" | tail -1) == 11111111-1111-1111-1111-111111111111 ]] ||
+  fail "repeat confirm on the same boot must not finalize" "$(cat "$test_tmp/store/state")"
+pass "repeat confirm on the trial boot records trial_boot_id and never finalizes early"
+
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 BOOT_ID_FILE="$test_tmp/no-such-boot-id" \
+  run 'efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' || fail "confirm runs when boot_id file is unreadable"
+[[ ! -e $test_tmp/store/finalized ]] ||
+  fail "an unreadable boot_id must not finalize via stale BootCurrent fallback"
+pass "an unreadable boot_id refuses stale-BootCurrent finalization"
+
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 BOOT_ID_FILE="$test_tmp/boot-id-2" \
+  run 'efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' || fail "confirm runs on the second boot with stale BootCurrent"
+[[ -e $test_tmp/store/finalized ]] ||
+  fail "a new promoted boot from our ESP and loader finalizes despite stale BootCurrent 0000" "$(cat "$test_tmp/store/state")"
+pass "a new promoted boot from our ESP and loader finalizes even when firmware reports stale BootCurrent 0000"
+
+# finalize keeps the trial pacman hook on disk until pacman -U finishes
+# installing omarchy-boot-systemd's replacement hook, so killing pacman or
+# losing power mid-transaction never leaves a Limine fallback without it.
+new_esp
+rm -rf "$test_tmp/snapshots"
+mkdir -p "$test_tmp/hooks" "$test_tmp/store/packages" "$test_tmp/snapshots"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+printf 'pkg\n' >"$test_tmp/store/packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"
+status=0
+run 'PACMAN_HOOKS_DIR=$1/hooks
+  pacman() {
+    kill -9 $$
+  }
+  finalize' 2>/dev/null || status=$?
+((status != 0)) && [[ -f $test_tmp/hooks/95-omarchy-boot-trial.hook ]] ||
+  fail "interrupting pacman -U keeps 95-omarchy-boot-trial.hook on disk" "exit=$status"
+pass "finalize keeps 95-omarchy-boot-trial.hook on disk if pacman -U is killed"
+
+new_esp
+rm -rf "$test_tmp/snapshots"
+mkdir -p "$test_tmp/hooks" "$test_tmp/store/packages" "$test_tmp/snapshots"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+printf 'pkg\n' >"$test_tmp/store/packages/omarchy-boot-systemd-4.6.0-1-any.pkg.tar.zst"
+run 'PACMAN_HOOKS_DIR=$1/hooks
+  pacman() {
+    if [[ $1 == -U ]]; then
+      [[ -f $PACMAN_HOOKS_DIR/95-omarchy-boot-trial.hook ]] || { echo "trial hook missing during pacman -U" >&2; return 1; }
+    fi
+  }
+  omarchy-pkg-present() { return 1; }
+  snapper() {
+    if [[ ${3:-} == create ]]; then
+      mkdir -p "$SNAPSHOTS/42/snapshot"
+      echo 42
+    fi
+  }
+  omarchy-boot-sync() {
+    case $1 in
+    pin) printf "img\n" >"$SNAPSHOTS/$2/omarchy-boot-image" ;;
+    sync) printf "snapshot-42\tomarchy.efi@snapshot-42\tSnapshot 42\n" >"$STORE/entries" ;;
+    esac
+  }
+  boot_entry_for() { :; }
+  notice() { :; }
+  finalize' || fail "finalize keeps the trial hook through pacman -U and completes"
+[[ ! -e $test_tmp/hooks/95-omarchy-boot-trial.hook ]] || fail "the trial hook is removed once pacman -U succeeds"
+pass "finalize keeps 95-omarchy-boot-trial.hook during pacman -U and removes it after"
+
+# Retrying finalize at step=packages after a failed sync reuses the recorded
+# recovery snapshot instead of creating duplicate snapshots.
+new_esp
+rm -rf "$test_tmp/snapshots"
+mkdir -p "$test_tmp/snapshots" "$test_tmp/store/images/img"
+status=0
+run 'state_set final_step packages
+  snapper() {
+    echo "$*" >>"$STORE/snapper.log"
+    mkdir -p "$SNAPSHOTS/24/snapshot"
+    echo 24
+  }
+  omarchy-boot-sync() {
+    case $1 in
+    pin) printf "img\n" >"$SNAPSHOTS/$2/omarchy-boot-image" ;;
+    sync) return 1 ;;
+    esac
+  }
+  finalize' 2>/dev/null || status=$?
+((status != 0)) || fail "first finalize attempt stops when omarchy-boot-sync sync fails"
+run 'snapper() {
+    echo "$*" >>"$STORE/snapper.log"
+    mkdir -p "$SNAPSHOTS/25/snapshot"
+    echo 25
+  }
+  omarchy-boot-sync() {
+    case $1 in
+    pin) echo "unexpected pin" >>"$STORE/snapper.log" ;;
+    sync) printf "snapshot-24\tomarchy.efi@snapshot-24\tSnapshot 24\n" >"$STORE/entries" ;;
+    esac
+  }
+  boot_entry_for() { :; }
+  notice() { :; }
+  finalize' || fail "second finalize attempt succeeds using the recorded recovery snapshot"
+[[ $(wc -l <"$test_tmp/store/snapper.log") == 1 && $(<"$test_tmp/store/snapper.log") == "-c root create -c number -p -d Switched to systemd-boot" ]] ||
+  fail "retrying finalize at step=packages reuses the existing recovery snapshot without re-creating or re-pinning" "$(cat "$test_tmp/store/snapper.log")"
+pass "retrying finalize at step=packages reuses its recorded recovery snapshot"
+
+# If a recorded recovery snapshot's pinned image is gone and re-pinning fails,
+# finalize creates a fresh recovery snapshot instead of getting stuck.
+new_esp
+rm -rf "$test_tmp/snapshots"
+mkdir -p "$test_tmp/snapshots/24/snapshot" "$test_tmp/store/images/fresh"
+printf 'gone-img\n' >"$test_tmp/snapshots/24/omarchy-boot-image"
+run 'state_set final_step packages
+  state_set recovery_snapshot 24
+  snapper() {
+    if [[ ${3:-} == create ]]; then
+      mkdir -p "$SNAPSHOTS/26/snapshot"
+      echo 26
+    fi
+  }
+  omarchy-boot-sync() {
+    case $1 in
+    pin)
+      if [[ $2 == 24 ]]; then return 1; fi
+      printf "fresh\n" >"$SNAPSHOTS/$2/omarchy-boot-image"
+      ;;
+    sync) printf "snapshot-26\tomarchy.efi@snapshot-26\tSnapshot 26\n" >"$STORE/entries" ;;
+    esac
+  }
+  boot_entry_for() { :; }
+  notice() { :; }
+  finalize' || fail "finalize replaces an unpinnable recovery snapshot with a fresh one"
+[[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
+  fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
+pass "finalize replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"

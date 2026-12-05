@@ -105,12 +105,14 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # Preserve the established development-checkout update ordering.
   omarchy-update-dev
+  omarchy-update-legacy-mac-check
   omarchy-update-keyring
 
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
   omarchy-update-system-pkgs
+  omarchy-update-apple-graphics
 
   # Migrations call the shell over IPC, so give them one running current code.
   if omarchy-migrate --pending >/dev/null; then

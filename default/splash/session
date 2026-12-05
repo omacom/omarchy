@@ -15,6 +15,7 @@ run=/run/omarchy-splash
 # its own: the firmware's boot display, which is the likeliest to work.
 find_cards() {
   native=""
+  native_connected=""
   firmware=""
   for card in /sys/class/drm/card*; do
     name=${card##*/}
@@ -32,6 +33,9 @@ find_cards() {
         continue
         ;;
     esac
+    if [ -z "$native_connected" ] && has_connected_output "$card"; then
+      native_connected=1
+    fi
     if [ "$(cat "$card/device/boot_vga" 2>/dev/null)" = 1 ]; then
       native=/dev/dri/$name${native:+:$native}
     else
@@ -47,6 +51,16 @@ has_connectors() {
   return 1
 }
 
+has_connected_output() {
+  local status_file status
+  for status_file in "$1"-*/status; do
+    if IFS= read -r status 2>/dev/null <"$status_file" && [ "$status" = connected ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Looks for a GPU every tenth of a second, $1 times at most: there is no file
 # watcher in the initramfs. With $2=any (used when a pre-built UKI omits kms),
 # a firmware framebuffer settles immediately instead of waiting 8 seconds for a
@@ -55,7 +69,7 @@ has_connectors() {
 wait_native() {
   i=0
   find_cards
-  while [ -z "$native" ] && [ -d "$run" ] && [ ! -e "$run/stopping" ] && [ "$i" -lt "$1" ]; do
+  while [ -z "$native_connected" ] && [ -d "$run" ] && [ ! -e "$run/stopping" ] && [ "$i" -lt "$1" ]; do
     [ "${2:-}" = any ] && [ -n "$firmware" ] && break
     sleep 0.1
     i=$((i + 1))
@@ -69,7 +83,8 @@ else
   wait_native 80
 fi
 [ ! -e "$run/stopping" ] || exit 0
-devices=${native:-$firmware}
+selected=${native_connected:+$native}
+devices=${selected:-${firmware:-$native}}
 if [ -z "$devices" ]; then
   echo "omarchy-splash: no display to draw on"
   exit 1
@@ -82,8 +97,9 @@ touch "$run/starting"
 # while the splash is up; stop hands them back to the kernel.
 keep_awake() {
   local ifs=$IFS device control
+  [ "$devices" != "$firmware" ] || return 0
   IFS=:
-  for device in $native; do
+  for device in $devices; do
     control=/sys/class/drm/${device##*/}/device/power/control
     if [ "$(cat "$control" 2>/dev/null)" = auto ] && echo on >"$control"; then
       echo "$control" >>"$run/awake"
@@ -237,7 +253,7 @@ while :; do
     exit "$status"
   fi
   wait_native 30
-  [ -n "$native" ] || exit "$status"
+  [ -n "$native_connected" ] || { [ -z "$firmware" ] && [ -n "$native" ]; } || exit "$status"
   # seatd-launch returns before its seatd has let go of the seat, and a second
   # seatd refuses to start while the first's socket is there.
   i=0

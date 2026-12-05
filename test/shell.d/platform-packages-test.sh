@@ -104,7 +104,7 @@ done
 pass "the old platform names compose the same sets"
 
 # Base packages that only x86_64 builds stay out of every aarch64 set.
-for platform in aarch64-apple aarch64 x86; do
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$platform")
   while read -r name; do
     [[ -n $name && $name != \#* ]] || continue

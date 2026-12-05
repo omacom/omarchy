@@ -78,6 +78,7 @@ case "$action" in
     done
     ;;
   luksAddKey)
+    : >"$LOG_DIR/luks-add-key-called"
     stdin_key=0
     while (($# > 2)); do
       case "$1" in
@@ -149,6 +150,11 @@ case "$action" in
     exit 1
     ;;
 esac
+STUB
+
+cat >"$STUBS/omarchy-boot-backend" <<'STUB'
+#!/bin/bash
+printf '%s\n' "${TEST_BOOT_BACKEND:-limine}"
 STUB
 
 cat >"$STUBS/omarchy-boot-rebuild" <<'STUB'
@@ -276,8 +282,8 @@ run_cmd --active || fail "Always activates passwordless login"
 run_cmd __boot-tick >/dev/null
 run_cmd --active || fail "Always survives boot ticks"
 
-# Switching Always -> 1 adds the expiry unit without adding a second LUKS slot or rebuilding
-run_cmd 1 >/dev/null
+# Switching Always -> 1 adds the expiry unit even if the loader is now unmanaged.
+TEST_BOOT_BACKEND=none run_cmd 1 >/dev/null
 [[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "switching Always to 1 installs expiry unit"
 [[ ! -e $SLOTS_DIR/2 ]] || fail "switching duration reuses existing LUKS key slot"
 (( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "switching duration does not rebuild initramfs unnecessarily"
@@ -286,8 +292,8 @@ run_cmd 1 >/dev/null
 run_cmd always >/dev/null
 [[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "switching 1 to Always removes expiry unit"
 
-# Re-running with no args disables it
-run_cmd >/dev/null
+# Re-running with no args disables it even if the loader is now unmanaged.
+TEST_BOOT_BACKEND=none run_cmd >/dev/null
 if run_cmd --active; then
   fail "re-running while active disables passwordless login"
 fi
@@ -316,6 +322,16 @@ fi
 [[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "rollback removes expiry unit"
 [[ ! -e $SLOTS_DIR/1 && -f $SLOTS_DIR/0 ]] || fail "rollback revokes enrolled key slot and preserves slot 0"
 pass "failed boot-image rebuild rolls back LUKS slot and all files"
+
+reset_fixture
+if TEST_BOOT_BACKEND=none run_cmd 1 >"$LOG_DIR/unsupported-backend.log" 2>&1; then
+  fail "enable refuses a machine without a managed boot loader"
+fi
+grep -q 'requires a boot loader' "$LOG_DIR/unsupported-backend.log" ||
+  fail "enable explains why the boot loader is unsupported"
+[[ ! -e $FAKE_ROOT/crypto_keyfile.bin && ! -e $LOG_DIR/luks-add-key-called && ! -s $LOG_DIR/rebuild.log ]] ||
+  fail "enable rejects an unmanaged boot loader before enrolling a key or rebuilding"
+pass "enable rejects an unmanaged boot loader before changing the disk"
 
 # 6. Refuses to revoke the last remaining LUKS key slot
 reset_fixture

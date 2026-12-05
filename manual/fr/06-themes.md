@@ -1,8 +1,8 @@
 # Thèmes
 
-Omarchy est livré avec vingt-trois magnifiques thèmes. Vous pouvez choisir entre eux via _Apparence > Thème_ dans le menu Omarchy (`Super + Space`) ou accéder directement au sélecteur de thème avec `Super + Ctrl + T`.
+Omarchy est livré avec vingt-trois magnifiques thèmes. Vous pouvez choisir entre eux via _Apparence > Thème_ dans le Menu Omarchy (`Super + Space`) ou accéder directement au sélecteur de thème avec `Super + Ctrl + T`.
 
-Chaque thème stylise le bureau, le terminal, neovim, l'écran d'activité (btop), votre navigateur (Chrome, Chromium, Edge ou Brave), et l'ensemble de l'interface Omarchy : barre supérieure, menu, notifications, OSD et écran de verrouillage. (Pour Obsidian, vous devez sélectionner manuellement le thème Omarchy via _Apparence > Thèmes_ dans l'application).
+Chaque thème stylise le bureau, le terminal, neovim, l'écran d'activité (btop), votre navigateur (Chrome, Chromium, Edge ou Brave), et l'ensemble du shell Omarchy : barre supérieure, menu, notifications, OSD et écran de verrouillage. (Pour Obsidian, vous devez sélectionner manuellement le thème Omarchy via _Apparence > Thèmes_ dans l'application).
 
 Les thèmes disposent d'un ensemble d'images d'arrière-plan parmi lesquelles vous pouvez choisir avec `Super + Ctrl + W`.
 
@@ -79,16 +79,16 @@ _Starship_
 
 ### Icônes des applications
 
-Les icônes du lanceur d'applications et du dock sont dessinées aux couleurs de votre thème, elles changent donc avec lui. Elles proviennent d'un jeu d'icônes, que vous choisissez séparément du thème sous _Apparence > Icônes_, à partir d'aperçus de chaque jeu, de la même façon que vous choisissez un thème :
+Les icônes du lanceur d'applications et du dock sont dessinées aux couleurs de votre thème, elles changent donc en même temps que lui. Elles proviennent d'un jeu d'icônes, que vous choisissez séparément du thème sous _Apparence > Icônes_, à partir d'aperçus de chaque jeu, de la même manière que vous choisissez un thème :
 
 - _Papercraft_ est le jeu par défaut : tout ce qui est installé, dessiné dans un seul style. Les applications connues par leur logo, comme Chrome, HEY ou YouTube, conservent leur forme et adoptent les couleurs du thème.
 - _Arcade_ dessine les mêmes applications en pixel art 8-bit, comme le ferait une vieille console de jeu.
 - _Original_ affiche chaque application avec l'icône que lui a donnée son créateur.
 
-Vous pouvez installer un jeu d'icônes créé par quelqu'un d'autre avec _Installer > Style > Icônes_ (ou `omarchy icons install <git url>`), et le supprimer à nouveau sous _Supprimer > Icônes_. _Mise à jour > Icônes supplémentaires_ récupère la dernière version des jeux que vous avez installés.
+Vous pouvez installer un jeu d'icônes créé par quelqu'un d'autre avec _Installer > Style > Icônes_ (ou `omarchy icons install <git url>`), et le supprimer à nouveau sous _Supprimer > Icônes_. _Mettre à jour > Icônes supplémentaires_ récupère la dernière version des jeux que vous avez installés.
 
-Pour créer le vôtre, placez vos icônes dans `~/.config/omarchy/icons/<name>/`, un fichier par application, nommé d'après la ligne `Icon=` du fichier `.desktop` de l'application. Un fichier se terminant par `.svg` est affiché tel quel. Un fichier se terminant par `.svg.tpl` est dessiné aux couleurs du thème : écrivez `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` ou `{{ icon_shadow }}` là où va une couleur. Le jeu par défaut dans `/usr/share/omarchy/icons/papercraft/` est un bon point de départ. Ajoutez un `preview.png` pour afficher votre jeu dans le sélecteur ; sans, Omarchy dessine un aperçu à partir de vos icônes. Pour modifier une seule icône du jeu par défaut, placez votre version dans `~/.config/omarchy/icons/papercraft/`.
+Pour créer le vôtre, placez vos icônes dans `~/.config/omarchy/icons/<name>/`, un fichier par application, nommé d'après la ligne `Icon=` du fichier `.desktop` de l'application. Un fichier se terminant par `.svg` est affiché tel quel. Un fichier se terminant par `.svg.tpl` est dessiné aux couleurs du thème : écrivez `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` ou `{{ icon_orange }}` à l'endroit où va une couleur. Le jeu par défaut dans `/usr/share/omarchy/icons/papercraft/` est un bon point de départ. Ajoutez un `preview.png` pour afficher votre jeu dans le sélecteur ; sans cela, Omarchy génère un aperçu à partir de vos icônes. Pour modifier une seule icône du jeu par défaut, placez votre version dans `~/.config/omarchy/icons/papercraft/`.
 
 ### Démarrage et connexion
 
-L'écran qui demande le mot de passe de votre disque au démarrage de l'ordinateur, et l'écran de connexion, suivent eux aussi le thème. Chaque fois que vous changez de thème, ils récupèrent son arrière-plan, son texte, sa couleur d'accentuation et ses couleurs rouges, il n'y a donc pas de design de déverrouillage séparé à choisir. Sur les Mac Apple Silicon, l'écran du mot de passe du disque conserve l'apparence par défaut d'Omarchy quel que soit le thème.
+L'écran qui vous demande le mot de passe de votre disque au démarrage de l'ordinateur, et l'écran de connexion, suivent également le thème. À chaque changement de thème, ils adoptent ses couleurs d'arrière-plan, de texte, d'accent et de rouge, il n'y a donc pas de design de déverrouillage séparé à choisir. Sur les Mac Apple Silicon, l'écran du mot de passe du disque conserve l'apparence par défaut d'Omarchy quel que soit le thème.

@@ -1,12 +1,12 @@
-# Themes
+# Themen
 
-Omarchy wird mit dreiundzwanzig wunderschönen Themes ausgeliefert. Du kannst über _Erscheinungsbild > Theme_ im Omarchy-Menü (`Super + Space`) zwischen ihnen wählen oder mit `Super + Ctrl + T` direkt zur Theme-Auswahl springen.
+Omarchy wird mit dreiundzwanzig wunderschönen Themen ausgeliefert. Du kannst über _Appearance > Theme_ im Omarchy Menu (`Super + Space`) zwischen ihnen wählen oder mit `Super + Ctrl + T` direkt zur Themenauswahl springen.
 
-Jedes Theme gestaltet den Desktop, das Terminal, Neovim, den Aktivitätsbildschirm (btop), deinen Browser (Chrome, Chromium, Edge oder Brave) und die gesamte Omarchy-Shell: obere Leiste, Menü, Benachrichtigungen, OSD und den Sperrbildschirm. (Für Obsidian musst du das Omarchy-Theme manuell über _Erscheinungsbild > Themes_ in der App auswählen).
+Jedes Thema gestaltet den Desktop, das Terminal, neovim, den Aktivitätsbildschirm (btop), deinen Browser (Chrome, Chromium, Edge oder Brave) und die gesamte Omarchy-Shell: obere Leiste, Menü, Benachrichtigungen, OSD und den Sperrbildschirm. (Für Obsidian musst du das Omarchy-Thema manuell über _Appearance > Themes_ in der App auswählen).
 
-Themes haben einen Satz Hintergrundbilder, zwischen denen du mit `Super + Ctrl + W` wählen kannst.
+Zu den Themen gehört eine Reihe von Hintergrundbildern, zwischen denen du mit `Super + Ctrl + W` wählen kannst.
 
-Noch mehr Themes findest du auf [der Seite mit zusätzlichen Themes](https://omarchy.org/themes/) oder du kannst sogar [dein eigenes Theme erstellen](43-making-your-own-theme.md).
+Noch mehr Themen findest du auf [der Seite mit zusätzlichen Themen](https://omarchy.org/themes/) oder du kannst sogar [dein eigenes Thema erstellen](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -77,18 +77,18 @@ _Solitude_
  ![starship](../themes/starship/preview.png)
 _Starship_
 
-### App-Symbole
+### App-Icons
 
-Die Symbole im App-Launcher und im Dock werden in den Farben deines Themes gezeichnet, sie ändern sich also mit ihm. Sie stammen aus einem Symbolsatz, den du getrennt vom Theme unter _Erscheinungsbild > Symbole_ auswählst, anhand von Vorschauen jedes Satzes, auf dieselbe Weise, wie du ein Theme auswählst:
+Die Icons im App-Launcher und Dock werden in den Farben deines Themas gezeichnet, sie ändern sich also mit ihm. Sie stammen aus einem Icon-Set, das du getrennt vom Thema unter _Appearance > Icons_ auswählst, anhand von Vorschauen jedes Sets, genau wie bei der Auswahl eines Themas:
 
-- _Papercraft_ ist der Standard: alles, was installiert mitgeliefert wird, in einem Stil gezeichnet. Apps, die man an ihrem Logo erkennt, wie Chrome, HEY oder YouTube, behalten ihre Form und übernehmen die Farben des Themes.
-- _Arcade_ zeichnet dieselben Apps als 8-Bit-Pixelkunst, wie es eine alte Spielekonsole tun würde.
-- _Original_ zeigt jede App mit dem Symbol, das ihr Hersteller ihr gegeben hat.
+- _Papercraft_ ist der Standard: alles, was installiert mitkommt, in einem einheitlichen Stil gezeichnet. Apps, die man an ihrem Logo erkennt, wie Chrome, HEY oder YouTube, behalten ihre Form und übernehmen die Farben des Themas.
+- _Arcade_ zeichnet dieselben Apps als 8-bit-Pixel-Art, wie eine alte Spielekonsole es tun würde.
+- _Original_ zeigt jede App mit dem Icon, das ihr Schöpfer ihr gegeben hat.
 
-Du kannst einen Symbolsatz, den jemand anderes erstellt hat, mit _Installieren > Stil > Symbole_ (oder `omarchy icons install <git url>`) installieren und ihn unter _Entfernen > Symbole_ wieder entfernen. _Aktualisieren > Zusätzliche Symbole_ holt die neueste Version der Sätze, die du installiert hast.
+Du kannst ein von jemand anderem erstelltes Icon-Set mit _Install > Style > Icons_ (oder `omarchy icons install <git url>`) installieren und es unter _Remove > Icons_ wieder entfernen. _Update > Extra Icons_ lädt die neueste Version der von dir installierten Sets.
 
-Um deinen eigenen zu erstellen, lege deine Symbole in `~/.config/omarchy/icons/<name>/` ab, eine Datei pro App, benannt nach der `Icon=`-Zeile der `.desktop`-Datei der App. Eine Datei mit der Endung `.svg` wird so gezeigt, wie sie ist. Eine Datei mit der Endung `.svg.tpl` wird in den Farben des Themes gezeichnet: Schreibe `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` oder `{{ icon_shadow }}` dorthin, wo eine Farbe hingehört. Der Standardsatz in `/usr/share/omarchy/icons/papercraft/` ist ein guter Ausgangspunkt. Füge eine `preview.png` hinzu, um deinen Satz in der Auswahl anzuzeigen; ohne eine solche Datei zeichnet Omarchy eine Vorschau aus deinen Symbolen. Um ein einzelnes Symbol des Standardsatzes zu ändern, lege deine Version in `~/.config/omarchy/icons/papercraft/` ab.
+Um dein eigenes zu erstellen, lege deine Icons in `~/.config/omarchy/icons/<name>/`, eine Datei pro App, benannt nach der `Icon=`-Zeile der `.desktop`-Datei der App. Eine Datei, die auf `.svg` endet, wird so angezeigt, wie sie ist. Eine Datei, die auf `.svg.tpl` endet, wird in den Farben des Themas gezeichnet: Schreibe `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` oder `{{ icon_orange }}` dorthin, wo eine Farbe hingehört. Das Standard-Set in `/usr/share/omarchy/icons/papercraft/` ist ein guter Ausgangspunkt. Füge eine `preview.png` hinzu, um dein Set in der Auswahl anzuzeigen; ohne eine solche Datei zeichnet Omarchy eine Vorschau aus deinen Icons. Um ein einzelnes Icon des Standard-Sets zu ändern, lege deine Version in `~/.config/omarchy/icons/papercraft/` ab.
 
 ### Start und Anmeldung
 
-Der Bildschirm, der beim Start des Computers nach deinem Laufwerkspasswort fragt, und der Anmeldebildschirm folgen ebenfalls dem Theme. Jedes Mal, wenn du das Theme wechselst, übernehmen sie dessen Hintergrund-, Text-, Akzent- und Rotfarben, sodass es kein separates Entsperrdesign auszuwählen gibt. Auf Apple Silicon Macs behält der Bildschirm für das Laufwerkspasswort unabhängig vom Theme das Standardaussehen von Omarchy.
+Der Bildschirm, der beim Start des Computers nach deinem Laufwerkspasswort fragt, und der Anmeldebildschirm folgen ebenfalls dem Thema. Jedes Mal, wenn du das Thema wechselst, übernehmen sie dessen Hintergrund-, Text-, Akzent- und Rotfarben, sodass es kein separates Entsperr-Design zur Auswahl gibt. Auf Apple Silicon Macs behält der Bildschirm für das Laufwerkspasswort unabhängig vom Thema das Standardaussehen von Omarchy.

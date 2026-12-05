@@ -1,48 +1,51 @@
 # Cài đặt Dual Boot
 
-Bạn có thể cài Omarchy vào một phân vùng duy nhất cùng với Windows hoặc các bản cài đặt khác.
+Bạn có thể cài đặt Omarchy vào một phân vùng duy nhất cùng với Windows hoặc các bản cài đặt khác.
 
-Phương pháp cài đặt này vẫn đi kèm mã hóa LUKS cho phân vùng theo mặc định, nên về cơ bản không khác gì cài đặt trên toàn bộ ổ đĩa và chỉ đơn giản yêu cầu có dung lượng trống trên đĩa.
+Phương pháp cài đặt này vẫn mã hóa phân vùng bằng LUKS, vì vậy về cơ bản nó không khác gì cài đặt lên toàn bộ ổ đĩa và chỉ đơn giản là yêu cầu có dung lượng trống trên đĩa.
 
-## Tạo Dung Lượng Trống trên Windows
+## Tạo dung lượng trống trên Windows
 
-Để cài đặt cùng với Windows, nhập `disk management` trong menu Start và chọn tùy chọn **Create and format hard disk partitions**.
+Để cài đặt cùng với Windows, hãy nhập `disk management` trong menu start và chọn tùy chọn **Create and format hard disk partitions**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Tìm phân vùng phù hợp, nhấp chuột phải và chọn **Shrink Volume**.
+Nếu Windows sử dụng BitLocker, hãy [tắt nó](#bitlocker) trước. Sau đó nhấp chuột phải vào phân vùng và chọn **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Nhập dung lượng bạn muốn thu nhỏ ổ đĩa. Lưu ý rằng đây sẽ là kích thước của bản cài đặt Omarchy trong tương lai của bạn, bao gồm cả phân vùng khởi động.
+ Nhập dung lượng bạn muốn thu nhỏ phân vùng. Lưu ý rằng đây sẽ là kích thước của bản cài đặt Omarchy sắp tới của bạn, bao gồm cả phân vùng boot.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Khi hoàn tất, bạn sẽ thấy gì đó tương tự như thế này, trong đó phần 50GB là nơi chúng ta sẽ cài Omarchy trong ví dụ này.
+Khi hoàn tất, bạn sẽ thấy một giao diện tương tự như thế này, trong đó phần 50GB là nơi chúng ta sẽ cài đặt Omarchy trong ví dụ này.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Cài đặt Omarchy
 
-Quy trình cài đặt Omarchy về cơ bản giống như bình thường. Sau khi bạn chọn đĩa, bạn sẽ được cung cấp tùy chọn **Free space install**. Chọn tùy chọn đó để tránh xóa toàn bộ đĩa.
+Quy trình cài đặt Omarchy về cơ bản vẫn giống như bình thường. Sau khi bạn chọn ổ đĩa, bạn sẽ được cung cấp tùy chọn **Free space install**. Hãy chọn tùy chọn đó để tránh xóa toàn bộ ổ đĩa.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Xác nhận mọi thứ trông ổn và chờ cài đặt hoàn tất như bình thường.
+Hãy xác nhận mọi thứ trông ổn thỏa và chờ quá trình cài đặt hoàn tất như bình thường.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Thêm Các Bản Cài Đặt Khác vào Bootloader
+## Chọn hệ điều hành khi khởi động
 
-Khi hoàn tất cài đặt Omarchy, bạn sẽ thấy bootloader Limine giờ là mặc định. Với bootloader này, bạn cũng có thể thêm các tùy chọn vào Limine cho các bản cài đặt khác của mình, chẳng hạn như Windows.
+Chạy `omarchy-boot-backend` để xem bạn đang dùng menu boot nào:
 
-Để thêm các hệ điều hành khác, chạy `limine-scan` và làm theo các hướng dẫn để thêm các mục bạn muốn vào cấu hình Limine của bạn. Menu khởi động vẫn ẩn theo mặc định và khởi động Omarchy sau một giây. Để chọn Windows hoặc một mục khác, nhấn phím bất kỳ ngay khi Limine khởi động; khi menu xuất hiện, dùng các phím mũi tên để chọn một mục và nhấn Enter. Nếu Omarchy khởi động trước khi bạn nhấn phím, hãy khởi động lại và thử lại.
+- **`systemd-boot`:** Windows tự xuất hiện trong menu. Nếu menu không xuất hiện, hãy giữ `Space` trong khi máy tính khởi động. Nếu Windows không được liệt kê, thay vào đó hãy chọn Windows Boot Manager từ menu boot riêng của máy tính.
+- **`limine`:** Chạy `limine-scan` để thêm Windows vào menu. Nhấn bất kỳ phím nào ngay khi Limine khởi động để mở menu.
 
-## Bitlocker
+## BitLocker
 
-Điều quan trọng cần lưu ý là phương pháp cài đặt này không tương thích với Bitlocker vì nó mã hóa toàn bộ ổ đĩa, không chỉ phân vùng. Nếu bạn gặp lỗi cho biết Bitlocker đang bật, hãy khởi động vào Windows, vào **Settings -> Privacy & Security -> Device encryption** và tắt Bitlocker. Có thể mất một thời gian để giải mã ổ đĩa.
+Trình cài đặt sẽ dừng lại nếu ổ đĩa vẫn sử dụng BitLocker. Trong Windows, hãy tắt BitLocker cho mọi ổ đĩa trên đĩa đó trong **Control Panel > BitLocker Drive Encryption**, hoặc tắt **Settings > Privacy & security > Device encryption**. Hãy chờ cho đến khi quá trình giải mã hoàn tất trước khi thu nhỏ phân vùng. Chỉ tạm dừng BitLocker là không đủ.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-## Cài lại Windows
+Nếu sau này bạn bật lại BitLocker, hãy khởi động Windows từ menu boot riêng của máy tính thay vì từ menu boot của Omarchy. Khi khởi động từ menu của Omarchy, Windows sẽ yêu cầu khóa khôi phục BitLocker của nó. Và hãy [tạm dừng BitLocker](48-security.md#windows-and-bitlocker) trước khi thiết lập Secure Boot.
 
-Nếu máy tính này được bán kèm Windows, khóa sản phẩm của nó được lưu trữ trong firmware. Chạy `omarchy windows key` để in ra, để bạn có thể kích hoạt lại Windows nếu bạn từng cài lại nó trên máy này.
+## Cài đặt lại Windows
+
+Nếu máy tính này được bán kèm Windows, khóa sản phẩm của nó được lưu trong firmware. Chạy `omarchy windows key` để in khóa đó ra, để bạn có thể kích hoạt lại Windows nếu sau này bạn cài đặt lại nó trên máy này.

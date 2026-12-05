@@ -1,10 +1,10 @@
 # Omarchy CLI
 
-Omarchy se običajno upravlja z bližnjičnimi tipkami in menijem Omarchy (`Super + Space`). Upravljate pa ga lahko tudi prek CLI `omarchy`. To je še posebej priročno, kadar pri prilagajanju ali konfiguriranju sodelujete z agentom umetne inteligence.
+Omarchy se običajno upravlja z bližnjicami in menijem Omarchy (`Super + Space`). Lahko pa ga upravljate tudi prek CLI-ja `omarchy`. To je še posebej priročno, ko z vami pri prilagajanju ali konfiguraciji sodeluje agent AI.
 
-CLI ima dostop do vseh notranjih orodij, ki se uporabljajo tako prek menija kot tudi drugače. Vse, kar je na voljo, si lahko ogledate tako, da v terminalu zaženete `omarchy`.
+CLI ima dostop do vseh notranjih orodij, ki se uporabljajo prek menija in tudi sicer. Vse, kar je na voljo, si lahko ogledate tako, da v terminalu zaženete `omarchy`.
 
-Videti je približno takole:
+Videti je nekako takole:
 
 ```
 ~ ❯ omarchy
@@ -31,24 +31,25 @@ Groups:
   bar            Omarchy shell bar layout and settings
   battery        Battery status helpers
   bluetooth      Bluetooth device controls
-  branch         Omarchy git branch management
+  boot           Boot loader, boot images and snapshot boot entries
   branding       About and screensaver branding
   brightness     Display and keyboard brightness
+  camera         Webcam relay and image tuning
   capture        Screenshots and screen recording
   channel        Omarchy release channel management
-  clipboard      Clipboard helpers
   cmd            Command and shortcut helpers
-  config         System configuration helpers
+  crash          Crash notification controls
   ...
 ```
 
-Za diagnostiko neposredno zaženite `omarchy-debug --no-sudo --print`. Izpiše diagnostiko in zapiše `/tmp/omarchy-debug.log`, ne da bi zahteval sudo, tudi pri namestitvah paketov, pri katerih lahko `omarchy debug` odpove s sporočilom "Unknown Omarchy command".
+Za diagnostiko neposredno zaženite `omarchy-debug --no-sudo --print`. Izpiše diagnostiko in zapiše `/tmp/omarchy-debug.log`, ne da bi zahteval sudo, tudi pri namestitvah paketov, kjer lahko `omarchy debug` odpove s sporočilom "Unknown Omarchy command".
 
 V vsako skupino pa se lahko poglobite še bolj:
 
 ```
 ~ ❯ omarchy capture
 Capture commands — Screenshots and screen recording:
+  omarchy capture color                                                                                                                                                                                                    Pick a color from the screen and copy it to the clipboard
   omarchy capture qr                                                                                                                                                                                                       Decode a QR code from a screenshot region
   omarchy capture screenrecording [--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]  Start or stop screen recording
   omarchy capture screenrecording with webcam                                                                                                                                                                              Pick a webcam and start a screen recording with it
@@ -61,4 +62,4 @@ Vsak ukaz sprejme tudi `--help`, ne glede na to, ali vprašate celotno skupino (
 
 ### Odpiranje menija iz terminala
 
-Meni Omarchy je mogoče upravljati tudi s skriptami, kar pride prav pri vaših lastnih vezavah tipk. `omarchy menu` ga odpre v korenu, neposredno na katero koli točko v drevesu pa lahko skočite tako, da jo poimenujete: `omarchy menu summon appearance.theme` vas pripelje naravnost do izbirnika tem, `omarchy menu toggle system` odpre sistemski meni in ga znova zapre, če je že odprt, `omarchy menu close` pa ga pospravi.
+Meni Omarchy je mogoče upravljati tudi s skripti, kar je priročno za vaše lastne vezave tipk. `omarchy menu` ga odpre v korenu, na katero koli točko v drevesu pa lahko skočite neposredno tako, da jo poimenujete: `omarchy menu summon appearance.theme` gre naravnost v izbirnik tem, `omarchy menu toggle system` odpre sistemski meni in ga znova zapre, če je že odprt, `omarchy menu close` pa ga pospravi.

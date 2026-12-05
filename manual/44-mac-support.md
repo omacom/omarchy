@@ -58,6 +58,7 @@ Omarchy Mac is now part of Omarchy for Apple Silicon, and every Mac that ran it 
 ### Good to know
 
 - On M1 and M2 MacBooks, wake from sleep by opening the lid or pressing the power button.
+- Omarchy for Apple Silicon has a stable channel like every other Omarchy machine. Switch under _Update > Channel_ in the Omarchy menu.
 - Questions or problems: ask in our [Discord](https://discord.gg/tXFUdasqhY).
 
 The [installer's README](https://github.com/omacom/omarchy-mac-installer#readme) covers release channels, updating the installer and removing Omarchy.

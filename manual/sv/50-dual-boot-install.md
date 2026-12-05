@@ -1,48 +1,51 @@
-# Installation med dual boot
+# Installation med dubbelstart
 
 Du kan installera Omarchy på en enda partition bredvid Windows eller andra installationer.
 
-Den här installationsmetoden har fortfarande LUKS-kryptering för partitionen som standard, så den skiljer sig i praktiken inte från en installation på hela disken och kräver helt enkelt att det finns ledigt utrymme på disken.
+Den här installationsmetoden krypterar fortfarande partitionen med LUKS, så den skiljer sig i praktiken inte från en installation på hela disken och kräver helt enkelt att det finns ledigt utrymme på disken.
 
-## Skapa utrymme i Windows
+## Göra plats i Windows
 
-För att installera bredvid Windows skriver du `disk management` i startmenyn och väljer alternativet **Create and format hard disk partitions**.
+För att installera bredvid Windows skriver du `disk management` i startmenyn och väljer alternativet **Skapa och formatera hårddiskpartitioner**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Hitta rätt partition, högerklicka och välj **Shrink Volume**.
+Om Windows använder BitLocker ska du [stänga av det](#bitlocker) först. Högerklicka sedan på partitionen och välj **Krymp volym**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Ange hur mycket du vill krympa volymen med. Observera att detta blir storleken på din framtida Omarchy-installation inklusive boot-partitionen.
+ Ange hur mycket du vill krympa volymen med. Observera att detta blir storleken på din framtida Omarchy-installation inklusive startpartitionen.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-När du är klar bör du se något i stil med detta, där avsnittet på 50GB är där vi installerar Omarchy i det här exemplet.
+När du är klar bör du se något liknande detta, där avsnittet på 50GB är där vi kommer att installera Omarchy i det här exemplet.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Installera Omarchy
 
-Installationsprocessen för Omarchy är i praktiken densamma som vanligt. När du har valt din disk får du alternativet **Free space install**. Välj det alternativet för att undvika att hela disken rensas.
+Installationsprocessen för Omarchy är i praktiken densamma som vanligt. När du har valt din disk får du alternativet **Installation på ledigt utrymme**. Välj det alternativet för att undvika att hela disken raderas.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
 Bekräfta att allt ser bra ut och vänta tills installationen är klar som vanligt.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Lägga till andra installationer i bootloadern
+## Välja operativsystem vid start
 
-När du är klar med Omarchy-installationen kommer du att märka att bootloadern Limine nu är standard. Med den kan du också lägga till alternativ i Limine för dina andra installationer, till exempel Windows.
+Kör `omarchy-boot-backend` för att se vilken startmeny du har:
 
-För att lägga till andra operativsystem kör du `limine-scan` och följer anvisningarna för att lägga till de poster du vill ha i din Limine-konfiguration. Boot-menyn är dold som standard och startar Omarchy efter en sekund. För att välja Windows eller en annan post trycker du på valfri tangent så snart Limine startar; när menyn visas använder du piltangenterna för att välja en post och trycker på Enter. Om Omarchy startar innan du hinner trycka på en tangent startar du om och försöker igen.
+- **`systemd-boot`:** Windows visas i menyn av sig själv. Om menyn inte visas håller du ned `Space` medan datorn startar. Om Windows inte finns med i listan väljer du i stället Windows Boot Manager från datorns egen startmeny.
+- **`limine`:** Kör `limine-scan` för att lägga till Windows i menyn. Tryck på valfri tangent så snart Limine startar för att öppna menyn.
 
-## Bitlocker
+## BitLocker
 
-Det är viktigt att notera att den här installationsmetoden inte är kompatibel med Bitlocker, eftersom den krypterar hela disken, inte bara partitionen. Om du får ett felmeddelande om att Bitlocker är aktiverat startar du Windows, går till **Settings -> Privacy & Security -> Device encryption** och stänger av Bitlocker. Det kan ta en stund att dekryptera disken.
+Installationsprogrammet stoppar om disken fortfarande använder BitLocker. I Windows stänger du av BitLocker för varje enhet på den disken i **Kontrollpanelen > BitLocker Drive Encryption**, eller stänger av **Inställningar > Sekretess och säkerhet > Enhetskryptering**. Vänta tills dekrypteringen är klar innan du krymper volymen. Att pausa BitLocker räcker inte.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
+Om du slår på BitLocker igen senare ska du starta Windows från datorns egen startmeny i stället för Omarchys. Om det startas från Omarchys meny ber Windows om sin återställningsnyckel för BitLocker. Och [pausa BitLocker](48-security.md#windows-and-bitlocker) innan du konfigurerar Secure Boot.
+
 ## Installera om Windows
 
-Om den här datorn levererades med Windows finns dess produktnyckel lagrad i firmwaren. Kör `omarchy windows key` för att skriva ut den, så att du kan aktivera Windows igen om du någonsin installerar om det på den här datorn.
+Om den här datorn levererades med Windows lagras dess produktnyckel i den fasta programvaran. Kör `omarchy windows key` för att skriva ut den, så att du kan aktivera Windows igen om du någonsin installerar om det på den här datorn.

@@ -1,8 +1,8 @@
 # Temi
 
-Omarchy include ventitré splendidi temi. Puoi scegliere tra di essi tramite _Appearance > Theme_ nel Menu Omarchy (`Super + Space`) o passare direttamente al selettore dei temi usando `Super + Ctrl + T`.
+Omarchy include ventitré bellissimi temi. Puoi scegliere tra di essi tramite _Aspetto > Tema_ nel Menu Omarchy (`Super + Space`) oppure passare direttamente al selettore dei temi usando `Super + Ctrl + T`.
 
-Ogni tema definisce lo stile del desktop, del terminale, di neovim, della schermata delle attività (btop), del tuo browser (Chrome, Chromium, Edge o Brave) e dell'intera shell di Omarchy: barra superiore, menu, notifiche, OSD e schermata di blocco. (Per Obsidian, devi selezionare manualmente il tema Omarchy tramite _Appearance > Themes_ all'interno dell'app).
+Ogni tema definisce lo stile del desktop, del terminale, di neovim, della schermata attività (btop), del tuo browser (Chrome, Chromium, Edge o Brave) e dell'intera shell Omarchy: barra superiore, menu, notifiche, OSD e schermata di blocco. (Per Obsidian, devi selezionare manualmente il tema Omarchy tramite _Aspetto > Temi_ all'interno dell'app).
 
 I temi hanno una serie di immagini di sfondo tra cui puoi scegliere usando `Super + Ctrl + W`.
 
@@ -79,16 +79,16 @@ _Starship_
 
 ### Icone delle app
 
-Le icone nel launcher delle app e nella dock sono disegnate con i colori del tuo tema, quindi cambiano insieme a esso. Provengono da un set di icone, che scegli separatamente dal tema in _Appearance > Icons_, dalle anteprime di ciascun set, nello stesso modo in cui scegli un tema:
+Le icone nel launcher delle app e nella dock sono disegnate nei colori del tuo tema, quindi cambiano insieme a esso. Provengono da un set di icone, che scegli separatamente dal tema in _Aspetto > Icone_, dalle anteprime di ciascun set, nello stesso modo in cui scegli un tema:
 
-- _Papercraft_ è il set predefinito: tutto ciò che viene installato, disegnato in un unico stile. Le app riconoscibili dal loro logo, come Chrome, HEY o YouTube, mantengono la propria forma e assumono i colori del tema.
-- _Arcade_ disegna le stesse app in pixel art a 8 bit, come farebbe una vecchia console per videogiochi.
+- _Papercraft_ è il set predefinito: tutto ciò che viene installato, disegnato in un unico stile. Le app conosciute per il loro logo, come Chrome, HEY o YouTube, ne mantengono la forma e assumono i colori del tema.
+- _Arcade_ disegna le stesse app in pixel art a 8-bit, come farebbe una vecchia console da gioco.
 - _Original_ mostra ogni app con l'icona che le ha dato il suo creatore.
 
-Puoi installare un set di icone realizzato da qualcun altro con _Install > Style > Icons_ (oppure `omarchy icons install <git url>`), e rimuoverlo di nuovo in _Remove > Icons_. _Update > Extra Icons_ scarica la versione più recente dei set che hai installato.
+Puoi installare un set di icone creato da qualcun altro con _Installa > Stile > Icone_ (oppure `omarchy icons install <git url>`), e rimuoverlo nuovamente in _Rimuovi > Icone_. _Aggiorna > Icone extra_ scarica la versione più recente dei set che hai installato.
 
-Per crearne uno tuo, inserisci le tue icone in `~/.config/omarchy/icons/<name>/`, un file per app, con il nome tratto dalla riga `Icon=` del file `.desktop` dell'app. Un file che termina in `.svg` viene mostrato così com'è. Un file che termina in `.svg.tpl` viene disegnato con i colori del tema: scrivi `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` o `{{ icon_shadow }}` nel punto in cui va un colore. Il set predefinito in `/usr/share/omarchy/icons/papercraft/` è un buon punto di partenza. Aggiungi un `preview.png` per mostrare il tuo set nel selettore; senza, Omarchy disegna un'anteprima a partire dalle tue icone. Per modificare una singola icona del set predefinito, inserisci la tua versione in `~/.config/omarchy/icons/papercraft/`.
+Per crearne uno tuo, inserisci le tue icone in `~/.config/omarchy/icons/<name>/`, un file per app, con il nome tratto dalla riga `Icon=` del file `.desktop` dell'app. Un file che termina con `.svg` viene mostrato così com'è. Un file che termina con `.svg.tpl` viene disegnato nei colori del tema: scrivi `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` o `{{ icon_orange }}` dove va un colore. Il set predefinito in `/usr/share/omarchy/icons/papercraft/` è un buon punto di partenza. Aggiungi un `preview.png` per mostrare il tuo set nel selettore; senza di esso, Omarchy disegna un'anteprima a partire dalle tue icone. Per cambiare una singola icona del set predefinito, inserisci la tua versione in `~/.config/omarchy/icons/papercraft/`.
 
 ### Avvio e accesso
 
-Anche la schermata che chiede la password del disco all'avvio del computer e la schermata di accesso seguono il tema. Ogni volta che cambi tema, adottano i suoi colori di sfondo, testo, accento e rosso, quindi non c'è un design di sblocco separato da scegliere. Sui Mac Apple Silicon, la schermata della password del disco mantiene l'aspetto predefinito di Omarchy qualunque sia il tema.
+Anche la schermata che chiede la password del disco all'avvio del computer e la schermata di accesso seguono il tema. Ogni volta che cambi tema, esse ne adottano i colori di sfondo, del testo, dell'accento e del rosso, quindi non c'è un design di sblocco separato da scegliere. Sui Mac con Apple Silicon, la schermata della password del disco mantiene l'aspetto predefinito di Omarchy qualunque sia il tema.

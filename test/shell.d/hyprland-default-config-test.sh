@@ -316,16 +316,23 @@ assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
-# games.lua keeps the touchpad live while typing only while a game window has
-# focus, and puts back the configured value, including a user's own false.
-OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "touchpad stays live while typing only in games"
+# games.lua keeps the touchpad live while typing and hides an idle cursor only
+# while a game window has focus, and puts back the configured values, including
+# a user's own disable_while_typing = false and their own cursor timeout.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "touchpad and cursor settings follow game focus"
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
-local handlers, typing = {}, true
+local handlers, typing, cursor_timeout = {}, true, 0
 hl = {
   window_rule = function() end,
   on = function(event, fn) handlers[event] = fn end,
-  get_config = function() return typing end,
-  config = function(c) typing = c.input.touchpad.disable_while_typing end,
+  get_config = function(name)
+    if name == "cursor.inactive_timeout" then return cursor_timeout end
+    return typing
+  end,
+  config = function(c)
+    if c.input then typing = c.input.touchpad.disable_while_typing end
+    if c.cursor then cursor_timeout = c.cursor.inactive_timeout end
+  end,
 }
 require("default.hypr.helpers")
 require("default.hypr.apps.games")
@@ -334,9 +341,11 @@ local game, other = { tags = { "game*" } }, { tags = {} }
 
 focus(game)
 assert(typing == false, "touchpad should stay live while typing in a game")
+assert(cursor_timeout > 0, "an idle cursor should hide in a game")
 focus(game)
 focus(other)
 assert(typing == true, "leaving a game should restore the configured value")
+assert(cursor_timeout == 0, "leaving a game should stop hiding the idle cursor")
 focus(nil)
 assert(typing == true, "an empty workspace is not a game")
 
@@ -344,5 +353,11 @@ typing = false
 focus(game)
 focus(other)
 assert(typing == false, "a user's own disable_while_typing = false should survive leaving a game")
+
+cursor_timeout = 5
+focus(game)
+assert(cursor_timeout == 5, "a user's own cursor timeout should be kept in a game")
+focus(other)
+assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
-pass "touchpad stays live while typing only while a game has focus"
+pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"

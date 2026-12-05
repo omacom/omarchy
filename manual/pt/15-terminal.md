@@ -1,39 +1,39 @@
 # Terminal
 
-O [Foot](https://codeberg.org/dnkl/foot) é o terminal predefinido do Omarchy. É rápido, leve e compatível até com computadores antigos. No entanto, não suporta separadores nem divisões nativos.
+[Foot](https://codeberg.org/dnkl/foot) é o terminal predefinido do Omarchy. É rápido, leve e compatível até com computadores antigos. Não suporta, no entanto, separadores nem divisões nativos.
 
-Se usares o Tmux, se calhar não te importas, mas se não usares, também suportamos totalmente o _Alacritty_, o _Ghostty_ e o _Kitty_ como opções. Escolhe a tua preferência em _Instalar > Terminal_ no menu do Omarchy.
+Se usas o Tmux, talvez não te importes, mas se não usares, também suportamos totalmente o _Alacritty_, o _Ghostty_ e o _Kitty_ como opções. Escolhe a tua preferência em _Install > Terminal_ no menu do Omarchy.
 
-Arrancas um novo terminal com `Super + Return`. (Esta associação aponta automaticamente para qualquer Terminal que tenhas instalado através de _Instalar > Terminal_, e podes mudar entre terminais instalados em _Configurar > Predefinições > Terminal_.)
+Abres um novo terminal com `Super + Return`. (Esta combinação aponta automaticamente para o Terminal que tiveres instalado através de _Install > Terminal_, e podes alternar entre os terminais instalados em _Setup > Defaults > Terminal_.)
 
 ## Tmux
 
-O Tmux fornece uma interface consistente e programável para painéis, janelas (também conhecidos por separadores) e sessões que podem ser retomadas, independentemente do teu terminal. Funciona até em máquinas remotas, por isso quando estás a aceder a um servidor por SSH, podes usar a mesma abordagem.
+O Tmux oferece uma interface consistente e programável para painéis, janelas (também conhecidas como separadores) e sessões que podes retomar, independentemente do teu terminal. Funciona até em máquinas remotas, por isso, quando estás a aceder a um servidor por SSH, podes usar a mesma abordagem.
 
-Arrancas uma nova sessão do Tmux num terminal novo com `Super + Alt + Return`, e como o Tmux é um processo persistente, consegues retomar a tua sessão mesmo que feches esse terminal. Prime `Ctrl + Space` (chamada a tecla de prefixo) e depois `s` para veres todas as tuas sessões ativas.
+`Super + Alt + Return` abre o Tmux num terminal novo. Na primeira vez, inicia uma sessão chamada Work; como o Tmux é um processo persistente, fechar esse terminal não a termina, e a mesma tecla de atalho leva-te diretamente de volta para lá. Carrega em `Ctrl + Space` (a chamada tecla de prefixo) e depois em `s` para veres todas as tuas sessões ativas.
 
-O Omarchy vem com uma configuração do Tmux otimizada ergonomicamente, que tem muitos atalhos para aprender, por isso mantém [a folha de consulta à mão](07-hotkeys.md#tmux).
+O Omarchy inclui uma configuração do Tmux otimizada em termos de ergonomia, com muitas combinações de teclas para aprender, por isso mantém [a folha de consulta à mão](07-hotkeys.md#tmux).
 
 ## Funções de disposição do Tmux
 
-Como o Tmux é programável, podemos usar funções para criar disposições. O Omarchy vem com quatro funções diferentes para disposições comuns de programador.
+Como o Tmux é programável, podemos usar funções para criar disposições. O Omarchy inclui quatro funções diferentes para disposições comuns de desenvolvimento.
 
-`tdl [agente]` arranca uma interface dividida em três, ao estilo de um IDE, com o `$EDITOR` à esquerda, o agente de IA à tua escolha à direita (como `c` para o opencode, `cx` para o Claude ou `codex` para a OpenAI) e depois um terminal em baixo.
+`tdl [agent]` inicia uma interface dividida em três, ao estilo de um IDE, com o teu editor à esquerda, o agente de IA que escolheres à direita (como `c` para o opencode ou `cx` para o Claude ou `codex` para o OpenAI) e depois um terminal em baixo. O editor é aquele para que `$EDITOR` aponta, por isso escolhe primeiro o Neovim (ou outro editor de terminal) em _Setup > Defaults > Editor_; o Plain, a predefinição nas instalações novas, abre na sua própria janela em vez de no painel.
 
-Por isso `tdl c` arranca isto (ou simplesmente `ic`):
+Portanto, `tdl c` iniciaria isto (ou apenas `ic`):
 
  ![tmux-tdl](images/tmux-tdl.webp)
 
-Também podes arrancar um segundo agente com `tdl c cx` (opencode + claude) (ou simplesmente `icx`):
+Também podes iniciar um segundo agente com `tdl c cx` (opencode + claude) (ou apenas `icx`):
 
  ![tmux-tdl2](images/tmux-tdl2.webp)
 
-Também há o `tds`, que arranca um quadrado de quatro vias com o editor em cima à esquerda, um observador de diffs ao vivo em cima à direita, um terminal em baixo à esquerda e o opencode em baixo à direita.
+Também existe o `tds`, que inicia uma grelha de quatro painéis com o Neovim no canto superior esquerdo, um observador de diff em direto no canto superior direito, um terminal no canto inferior esquerdo e o opencode no canto inferior direito. Precisa do Hunk de _Install > CLI_ e do OpenCode de _Install > AI > CLI_.
 
-Também podes arrancar esta configuração de disposição para cada subdiretório no diretório atual com `tdlm [agente]`, e depois navegar com `alt + 1/2/3/4/5/...`:
+Também podes iniciar esta configuração de disposição para cada subdiretório no diretório atual com `tdlm [agent]` e depois navegar com `alt + 1/2/3/4/5/...`:
 
  ![tmux-tdlm](images/tmux-tdlm.webp)
 
-Por fim, podes arrancar um enxame de agentes com `tsl [painéis] [comando]`. Por isso `tsl 4 c` dá-te uma grelha de quatro vias de agentes opencode:
+Por fim, podes iniciar um enxame de agentes com `tsl [panes] [command]`. Assim, `tsl 4 c` dá-te uma grelha de quatro painéis de agentes opencode:
 
  ![tmux-tsl](images/tmux-tsl.webp)

@@ -74,7 +74,7 @@ run_sleep_lock() {
   read_monotonic_ms
   start_ms=$REPLY
   set +e
-  CALL_LOG="$call_log" STATE_DIR="$state_dir" PATH="$mock_bin:$PATH" \
+  OMARCHY_TINY="${OMARCHY_TEST_TINY:-}" CALL_LOG="$call_log" STATE_DIR="$state_dir" PATH="$mock_bin:$PATH" \
     "$sleep_lock" "${args[@]}" 2>"$journal_log"
   exit_status=$?
   set -e
@@ -451,3 +451,78 @@ pass "sleep lock skips locking and still reconciles clamshell when passwordless 
   fail "sleep lock emits no warning when passwordless login skips locking" \
     "notifications: $(<"$notify_log") journal: $(<"$journal_log")"
 pass "sleep lock emits no warning when passwordless login skips locking"
+
+# In Tiny there is no lock screen, so sleep lock signs out and keeps holding the
+# inhibitor until the Wayland compositor is neither active nor deactivating.
+setup_scenario tiny_sign_out
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+
+printf 'shell %s\n' "$*" >>"$CALL_LOG"
+exit 1
+SH
+cat >"$mock_bin/omarchy-system" <<'SH'
+#!/bin/bash
+
+printf 'system %s\n' "$*" >>"$CALL_LOG"
+touch "$STATE_DIR/logout_requested"
+SH
+cat >"$mock_bin/systemctl" <<'SH'
+#!/bin/bash
+
+printf 'systemctl %s\n' "$*" >>"$CALL_LOG"
+if [[ ! -f $STATE_DIR/logout_requested ]]; then
+  printf 'wayland-wm@hyprland.desktop.service loaded active running Main service\n'
+elif [[ ! -f $STATE_DIR/deactivating_seen ]]; then
+  touch "$STATE_DIR/deactivating_seen"
+  printf 'wayland-wm@hyprland.desktop.service loaded deactivating stop-sigterm Main service\n'
+fi
+SH
+chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-system" "$mock_bin/systemctl"
+
+OMARCHY_TEST_TINY=1 run_sleep_lock 4000
+
+(( exit_status == 0 )) ||
+  fail "Tiny sleep lock succeeds once the compositor exits" "exit: $exit_status"
+pass "Tiny sleep lock succeeds once the compositor exits"
+
+[[ ${calls[*]} != *"shell "* ]] ||
+  fail "Tiny sleep lock never calls omarchy-shell" "calls: ${calls[*]}"
+pass "Tiny sleep lock never calls omarchy-shell"
+
+logouts=0
+polls=0
+for call in "${calls[@]}"; do
+  [[ $call == "system logout" ]] && (( ++logouts ))
+  [[ $call == systemctl\ --user\ list-units* ]] && (( ++polls ))
+done
+(( logouts == 1 )) ||
+  fail "Tiny sleep lock requests logout once" "logouts: $logouts calls: ${calls[*]}"
+(( polls >= 3 )) ||
+  fail "Tiny sleep lock waits past deactivating until the compositor is gone" "polls: $polls calls: ${calls[*]}"
+pass "Tiny sleep lock requests logout once and waits until the compositor exits"
+
+# A stalled compositor in Tiny must still give up inside the inhibitor budget
+# and record the unsecured suspend in the journal.
+setup_scenario tiny_timeout
+cat >"$mock_bin/omarchy-system" <<'SH'
+#!/bin/bash
+
+printf 'system %s\n' "$*" >>"$CALL_LOG"
+SH
+cat >"$mock_bin/systemctl" <<'SH'
+#!/bin/bash
+
+printf 'systemctl %s\n' "$*" >>"$CALL_LOG"
+printf 'wayland-wm@hyprland.desktop.service loaded deactivating stop-sigterm Main service\n'
+SH
+chmod +x "$mock_bin/omarchy-system" "$mock_bin/systemctl"
+
+OMARCHY_TEST_TINY=1 run_sleep_lock 400
+
+(( exit_status != 0 )) ||
+  fail "Tiny sleep lock fails when the compositor never exits"
+grep -qF "suspending without a secure lock" "$journal_log" ||
+  fail "Tiny sleep lock records an incomplete sign-out in the journal" \
+    "journal: $(<"$journal_log")"
+pass "Tiny sleep lock gives up within budget when the compositor never exits"

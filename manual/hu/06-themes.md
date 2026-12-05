@@ -1,12 +1,12 @@
 # Témák
 
-Az Omarchy huszonhárom gyönyörű témával érkezik. Az Omarchy Menu _Megjelenés > Téma_ pontjában választhatsz közülük (`Super + Space`), vagy a `Super + Ctrl + T` billentyűkombinációval közvetlenül a témaválasztóhoz ugorhatsz.
+Az Omarchy huszonhárom gyönyörű témával érkezik. Választhatsz közülük az Omarchy Menu _Appearance > Theme_ pontjában (`Super + Space`), vagy közvetlenül a témaválasztóhoz ugorhatsz a `Super + Ctrl + T` billentyűkombinációval.
 
-Minden téma az asztal, a terminál, a neovim, a tevékenységképernyő (btop), a böngésződ (Chrome, Chromium, Edge vagy Brave) és a teljes Omarchy felület megjelenését is meghatározza: a felső sávét, a menüét, az értesítésekét, az OSD-ét és a zárolási képernyőét. (Obsidian esetén az alkalmazáson belül, a _Megjelenés > Témák_ pontban kell kézzel kiválasztanod az Omarchy témát.)
+Mindegyik téma meghatározza az asztal, a terminál, a neovim, a tevékenységképernyő (btop), a böngésződ (Chrome, Chromium, Edge vagy Brave) és a teljes Omarchy felület stílusát: a felső sávét, a menüét, az értesítésekét, az OSD-ét és a zárolási képernyőét. (Az Obsidianban kézzel kell kiválasztanod az Omarchy témát az alkalmazáson belül az _Appearance > Themes_ pontban).
 
 A témákhoz tartozik egy sor háttérkép, amelyek közül a `Super + Ctrl + W` billentyűkombinációval választhatsz.
 
-Még több témát találsz [a további témák oldalán](https://omarchy.org/themes/), vagy akár [saját témát is készíthetsz](43-making-your-own-theme.md).
+Még több témát találsz [az extra témák oldalán](https://omarchy.org/themes/), vagy akár [elkészítheted a saját témádat is](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -79,16 +79,16 @@ _Starship_
 
 ### Alkalmazásikonok
 
-Az alkalmazásindítóban és a dokkban az ikonok a témád színeivel vannak megrajzolva, így azzal együtt változnak. Egy ikonkészletből származnak, amelyet a témától külön választhatsz ki a _Megjelenés > Ikonok_ pontban, az egyes készletek előnézete alapján, ugyanúgy, ahogy a témát is kiválasztod:
+Az alkalmazásindítóban és a dockban lévő ikonok a témád színeivel jelennek meg, így vele együtt változnak. Egy ikonkészletből származnak, amelyet a témától külön választhatsz ki az _Appearance > Icons_ alatt, az egyes készletek előnézetei alapján, ugyanúgy, ahogy témát választasz:
 
-- A _Papercraft_ az alapértelmezett: minden telepített alkalmazás egységes stílusban megrajzolva. A logójukról ismert alkalmazások, mint a Chrome, a HEY vagy a YouTube, megtartják az alakjukat, és felveszik a téma színeit.
-- Az _Arcade_ ugyanazokat az alkalmazásokat 8 bites pixelgrafikával rajzolja meg, ahogy egy régi játékkonzol tenné.
-- Az _Original_ minden alkalmazást azzal az ikonnal jelenít meg, amelyet a készítője adott neki.
+- _Papercraft_ az alapértelmezett: minden, ami telepítve érkezik, egy stílusban megrajzolva. A logójukról ismert alkalmazások, mint a Chrome, a HEY vagy a YouTube, megtartják az alakjukat, és felveszik a téma színeit.
+- _Arcade_ ugyanazokat az alkalmazásokat 8 bites pixel artként rajzolja meg, ahogy egy régi játékkonzol tenné.
+- _Original_ minden alkalmazást azzal az ikonnal mutat, amelyet a készítője adott neki.
 
-Mások által készített ikonkészletet a _Telepítés > Stílus > Ikonok_ pontban (vagy az `omarchy icons install <git url>` paranccsal) telepíthetsz, és az _Eltávolítás > Ikonok_ pontban távolíthatod el újra. A _Frissítés > Extra ikonok_ lekéri a telepített készleteid legújabb verzióját.
+Telepíthetsz egy más által készített ikonkészletet az _Install > Style > Icons_ ponttal (vagy az `omarchy icons install <git url>` paranccsal), és az _Remove > Icons_ alatt távolíthatod el újra. Az _Update > Extra Icons_ letölti a telepített készleteid legújabb verzióját.
 
-Saját készlethez helyezd az ikonjaidat a `~/.config/omarchy/icons/<name>/` könyvtárba, alkalmazásonként egy fájlt, az alkalmazás `.desktop` fájljának `Icon=` sora szerint elnevezve. Az `.svg` végződésű fájlok úgy jelennek meg, ahogy vannak. Az `.svg.tpl` végződésű fájlok a téma színeivel rajzolódnak ki: írj `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` vagy `{{ icon_shadow }}` helyőrzőt oda, ahová szín kerül. Az alapértelmezett készlet a `/usr/share/omarchy/icons/papercraft/` könyvtárban jó kiindulópont. Adj hozzá egy `preview.png` fájlt, hogy a készleted megjelenjen a választóban; enélkül az Omarchy az ikonjaidból készít előnézetet. Az alapértelmezett készlet egyetlen ikonjának megváltoztatásához helyezd a saját verziódat a `~/.config/omarchy/icons/papercraft/` könyvtárba.
+Saját készítéséhez tedd az ikonjaidat a `~/.config/omarchy/icons/<name>/` mappába, alkalmazásonként egy fájlt, az alkalmazás `.desktop` fájljának `Icon=` sora után elnevezve. A `.svg` végződésű fájl úgy jelenik meg, ahogy van. A `.svg.tpl` végződésű fájl a téma színeivel jelenik meg: írj `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` vagy `{{ icon_orange }}` értéket oda, ahová szín kerül. Az alapértelmezett készlet a `/usr/share/omarchy/icons/papercraft/` mappában jó kiindulópont. Adj hozzá egy `preview.png` fájlt, hogy a készleted megjelenjen a választóban; e nélkül az Omarchy az ikonjaidból rajzol előnézetet. Az alapértelmezett készlet egyetlen ikonjának módosításához tedd a saját verziódat a `~/.config/omarchy/icons/papercraft/` mappába.
 
-### Rendszerindítás és bejelentkezés
+### Indítás és bejelentkezés
 
-A számítógép indulásakor a meghajtó jelszavát kérő képernyő és a bejelentkezési képernyő is követi a témát. Minden témaváltáskor átveszik annak háttér-, szöveg-, kiemelő és piros színeit, így nincs külön kiválasztandó feloldási megjelenés. Apple Silicon Mac gépeken a meghajtó jelszavát kérő képernyő a témától függetlenül megtartja az Omarchy alapértelmezett megjelenését.
+A képernyő, amely a számítógép indulásakor a meghajtód jelszavát kéri, és a bejelentkezési képernyő is követi a témát. Minden témaváltáskor átveszik annak háttér-, szöveg-, hangsúly- és piros színeit, így nincs külön feloldási dizájn, amelyet ki kellene választanod. Apple Silicon Maceken a meghajtó jelszavát kérő képernyő a témától függetlenül megtartja az Omarchy alapértelmezett megjelenését.

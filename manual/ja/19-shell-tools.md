@@ -1,61 +1,61 @@
 # シェルツール
 
-標準の Linux ツールに加え、Omarchy には強化されたシェルツールも多数同梱されています。主なものを紹介します。
+標準の Linux ツールに加えて、Omarchy には強化されたシェルツールも多数同梱されている。ここでは主なものを紹介する。
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) は `ff` エイリアスでファイルのあいまい検索を提供します。任意のディレクトリへ移動して `ff` と入力すれば、そのツリー内の任意のファイルまであいまい検索でたどり着け、右側には絞り込んでいるファイルのプレビューが表示されます。
+[fzf](https://junegunn.github.io/fzf/) では、`ff` エイリアスでファイルのあいまい検索ができる。任意のディレクトリに移動して `ff` と入力すれば、そのツリー内の任意のファイルまであいまい検索でたどり着くことができ、右側には絞り込み中のファイルのプレビューが表示される。
 
-`Ctrl + R` を使えば、fzf でコマンド履歴をあいまい検索できます。
+`Ctrl + R` を使えば、fzf でコマンド履歴をあいまい検索できる。
 
-このツールは Neovim で `Space Space` と入力したときにも使われます。
+Neovim には `Space Space` で同じようなファイルのあいまい検索が組み込まれている。
 
-完全なマニュアルは `man fzf` で確認できます。
+完全なマニュアルは `man fzf` で読める。
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) は cd の置き換えです。過去にいたディレクトリを記憶しているので、次回はより簡単にジャンプできます。たとえば一度 `cd ~/.config/omarchy` を実行したとします。次回は `cd omarchy`（あるいは `cd oma` だけでも）とすれば、Zoxide が直接そこへ連れて行ってくれます。
+[Zoxide](https://github.com/ajeetdsouza/zoxide) は cd の置き換えだ。過去に訪れたディレクトリを覚えているので、次回はより簡単にそこへジャンプできる。たとえば一度 `cd ~/.config/omarchy` を実行したとする。次回は `cd omarchy`（あるいは `cd oma` だけでも）と入力すれば、Zoxide が直接そこへ連れて行ってくれる。
 
-完全なマニュアルは `man zoxide` で確認できます。
+完全なマニュアルは `man zoxide` で読める。
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) は `rg <pattern> <path>` を使ってファイルの内容を検索します。たとえば `rg Controller app/` とすれば、ディレクトリ app 内の `Controller` の言及をすべて見つけられます。
+[ripgrep](https://github.com/BurntSushi/ripgrep) は `rg <pattern> <path>` を使ってファイルの内容を検索する。たとえば `rg Controller app/` とすれば、ディレクトリ app 内で `Controller` への言及をすべて見つけることができる。
 
-このツールは Neovim で `Space S G` と入力したときにも使われます。
+このツールは、Neovim で `Space S G` と入力したときにも使われる。
 
-完全なマニュアルは `man rg` で確認できます。
+完全なマニュアルは `man rg` で読める。
 
 ## eza
 
-[eza](https://eza.rocks/) は ls の置き換えです。より多くの情報、色、アイコン付きのディレクトリ一覧を表示します。デフォルトでは eza は ls としてエイリアスされています。`lt` を使えば2階層のネスト一覧が得られます。`lsa` は隠しファイルを含む一覧を表示します。そして `lta` は隠しファイルを含むネスト一覧です。
+[eza](https://eza.rocks/) は ls の置き換えだ。より多くの情報、色、アイコンを備えたディレクトリ一覧を表示してくれる。デフォルトでは、eza は ls としてエイリアスされている。`lt` を使えば、2階層の深さまでの入れ子の一覧を取得できる。`lsa` は隠しファイルを含む一覧を表示する。そして `lta` は隠しファイルを含む入れ子の一覧を表示する。
 
-完全なマニュアルは `man eza` で確認できます。
+完全なマニュアルは `man eza` で読める。
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) は使いやすい `find` の置き換えです。`fd person.rb` で現在のツリー内にある `person.rb` というファイルを見つけます。`fd person.rb /` はファイルシステム全体を検索します。`fd person.rb / -H` は隠しディレクトリを含めてファイルシステム全体を検索します。
+[fd](https://github.com/sharkdp/fd) は、より使いやすい `find` の置き換えだ。`fd person.rb` を使えば、現在のツリー内で `person.rb` というファイルを検索できる。`fd person.rb /` はファイルシステム全体を検索する。`fd person.rb / -H` は隠しディレクトリを含め、ファイルシステム全体を検索する。
 
-完全なマニュアルは `man fd` で確認できます。
+完全なマニュアルは `man fd` で読める。
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) はシンタックスハイライト、行番号、ページャ機能付きの `cat` です。`bat somefile.rb` を実行すれば、なぜ戻れなくなるか分かるでしょう。それは他の場所でも静かに働いています。man ページに色を付けているのも、`ff` のプレビューを描画しているのも bat です。
+[bat](https://github.com/sharkdp/bat) は、構文ハイライト、行番号、ページング機能を備えた `cat` だ。`bat somefile.rb` を実行すれば、なぜもう元には戻れなくなるのか分かるだろう。ほかの場所でも静かに仕事をしてくれている。man ページに色を付けているのも、`ff` でプレビューを描画しているのもこれだ。
 
-完全なマニュアルは `man bat` で確認できます。
+完全なマニュアルは `man bat` で読める。
 
 ## tldr
 
-[tldr](https://tldr.sh/) は、例を1つ示す前に3画面分も歴史から始まる man ページへの解毒剤です。`tldr tar` とすれば、本当に欲しかった数少ない呼び出し例が得られます。
+[tldr](https://tldr.sh/) は、たった1つの例を示す前に3画面分もの歴史から始まる man ページへの解毒剤だ。`tldr tar` を実行すれば、本当に欲しかった数少ない呼び出し例が手に入る。
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) は YouTube や他の何百ものサイトから動画をダウンロードします。`yt-dlp <url>` は利用可能な最高画質を現在のディレクトリに取得します。
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) は YouTube やその他数百のサイトから動画をダウンロードする。`yt-dlp <url>` を実行すれば、現在のディレクトリに利用可能な最高画質で取得できる。
 
-完全なマニュアルは `man yt-dlp` で確認できます。
+完全なマニュアルは `man yt-dlp` で読める。
 
 ## try
 
-[try](https://github.com/tobi/try) は、日付スタンプ付きディレクトリでプログラミング実験を簡単に管理できるようにします。すべての実験は `~/Work/tries` に存在し、`try` でアクセスできます。
+[try](https://github.com/tobi/try) は、日付スタンプ付きのディレクトリでプログラミングの実験を簡単に管理できるようにする。すべての実験は `~/Work/tries` に置かれ、`try` でアクセスできる。
 
-Omarchy はプロジェクトの `bin/` ディレクトリを自動で `PATH` に追加しません。信頼できるプロジェクトローカルのツールは、`bin/rails` や `./bin/dev` のような明示的な相対パスで実行してください。
+Omarchy はプロジェクトの `bin/` ディレクトリを自動的に `PATH` に追加しない。信頼できるプロジェクトローカルのツールは、`bin/rails` や `./bin/dev` のように、明示的な相対パスで実行すること。

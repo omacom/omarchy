@@ -2,6 +2,7 @@
 
 # omarchy:summary=Apply an Omarchy theme
 # omarchy:args=<theme-name>
+# omarchy:complete=omarchy-theme-list --folders
 # omarchy:examples=omarchy theme list | omarchy theme set "Tokyo Night"
 
 if [[ -z $1 ]]; then
@@ -546,7 +547,7 @@ fi
 flock -u 9
 
 # What the user is looking at: the terminals and the programs drawn inside
-# them, Omarchy's app icons in the dock, plus the window borders when no intro
+# them, Omarchy's app icons in the dock, Tiny's background, plus the window borders when no intro
 # is playing. These run as soon as the theme is in place, alongside the
 # wallpaper and bar transition, so the dock's icons fade with the palette.
 visible_theme_commands=(
@@ -558,6 +559,7 @@ visible_theme_commands=(
   omarchy-restart-opencode
   omarchy-restart-helix
   omarchy-theme-set-hunk
+  omarchy-theme-set-tiny
 )
 
 # Configs other apps read on their next refresh or launch: GTK, the browser
@@ -575,6 +577,7 @@ other_theme_commands=(
   omarchy-theme-set-splash
   omarchy-theme-set-vscode
   omarchy-theme-set-obsidian
+  omarchy-theme-set-retroarch
   omarchy-theme-set-keyboard
   omarchy-theme-set-fcitx5
 )

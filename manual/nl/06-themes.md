@@ -1,6 +1,6 @@
 # Thema's
 
-Omarchy wordt geleverd met drieëntwintig prachtige thema's. Je kunt ertussen kiezen via _Uiterlijk > Thema_ in het Omarchy Menu (`Super + Space`) of rechtstreeks naar de themakiezer springen met `Super + Ctrl + T`.
+Omarchy wordt geleverd met drieëntwintig prachtige thema's. Je kunt ertussen kiezen via _Uiterlijk > Thema_ in het Omarchy Menu (`Super + Space`) of direct naar de themakiezer springen met `Super + Ctrl + T`.
 
 Elk thema stijlt de desktop, terminal, neovim, het activiteitenscherm (btop), je browser (Chrome, Chromium, Edge of Brave) en de volledige Omarchy-shell: bovenbalk, menu, meldingen, OSD en het vergrendelscherm. (Voor Obsidian moet je het Omarchy-thema handmatig selecteren via _Uiterlijk > Thema's_ in de app).
 
@@ -79,16 +79,16 @@ _Starship_
 
 ### App-pictogrammen
 
-De pictogrammen in de app-launcher en het dock worden getekend in de kleuren van je thema, dus ze veranderen mee. Ze komen uit een pictogrammenset, die je los van het thema kiest onder _Uiterlijk > Pictogrammen_, aan de hand van voorbeelden van elke set, op dezelfde manier als je een thema kiest:
+De pictogrammen in de app-launcher en het dock worden getekend in de kleuren van je thema, dus ze veranderen mee. Ze komen uit een pictogrammenset, die je los van het thema kiest onder _Uiterlijk > Pictogrammen_, uit voorbeelden van elke set, op dezelfde manier als je een thema kiest:
 
-- _Papercraft_ is de standaard: alles wat geïnstalleerd wordt meegeleverd, getekend in één stijl. Apps die bekend zijn om hun logo, zoals Chrome, HEY of YouTube, behouden hun vorm en nemen de kleuren van het thema aan.
-- _Arcade_ tekent dezelfde apps als 8-bit pixelart, zoals een oude spelconsole dat zou doen.
-- _Original_ toont elke app met het pictogram dat de maker ervan heeft meegegeven.
+- _Papercraft_ is de standaard: alles wat standaard is geïnstalleerd, getekend in één stijl. Apps die bekend zijn om hun logo, zoals Chrome, HEY of YouTube, behouden hun vorm en nemen de kleuren van het thema over.
+- _Arcade_ tekent dezelfde apps als 8-bit pixelart, zoals een oude gameconsole dat zou doen.
+- _Original_ toont elke app met het pictogram dat de maker eraan heeft gegeven.
 
-Je kunt een pictogrammenset die iemand anders heeft gemaakt installeren met _Installeren > Stijl > Pictogrammen_ (of `omarchy icons install <git url>`), en die weer verwijderen onder _Verwijderen > Pictogrammen_. _Bijwerken > Extra pictogrammen_ haalt de nieuwste versie op van de sets die je hebt geïnstalleerd.
+Je kunt een pictogrammenset installeren die iemand anders heeft gemaakt met _Installeren > Stijl > Pictogrammen_ (of `omarchy icons install <git url>`), en hem weer verwijderen onder _Verwijderen > Pictogrammen_. _Bijwerken > Extra pictogrammen_ haalt de nieuwste versie op van de sets die je hebt geïnstalleerd.
 
-Om je eigen set te maken, zet je je pictogrammen in `~/.config/omarchy/icons/<name>/`, één bestand per app, genoemd naar de `Icon=`-regel van het `.desktop`-bestand van de app. Een bestand dat eindigt op `.svg` wordt weergegeven zoals het is. Een bestand dat eindigt op `.svg.tpl` wordt getekend in de kleuren van het thema: schrijf `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` of `{{ icon_shadow }}` waar een kleur hoort. De standaardset in `/usr/share/omarchy/icons/papercraft/` is een goed startpunt. Voeg een `preview.png` toe om je set in de kiezer te tonen; zonder zo'n bestand tekent Omarchy een voorbeeld op basis van je pictogrammen. Om één enkel pictogram van de standaardset te wijzigen, zet je jouw versie in `~/.config/omarchy/icons/papercraft/`.
+Om je eigen set te maken, plaats je je pictogrammen in `~/.config/omarchy/icons/<name>/`, één bestand per app, vernoemd naar de `Icon=`-regel van het `.desktop`-bestand van de app. Een bestand dat eindigt op `.svg` wordt weergegeven zoals het is. Een bestand dat eindigt op `.svg.tpl` wordt getekend in de kleuren van het thema: schrijf `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` of `{{ icon_orange }}` waar een kleur moet komen. De standaardset in `/usr/share/omarchy/icons/papercraft/` is een goed startpunt. Voeg een `preview.png` toe om je set in de kiezer te tonen; zonder zo'n bestand tekent Omarchy een voorbeeld uit je pictogrammen. Om een enkel pictogram van de standaardset te wijzigen, plaats je je versie in `~/.config/omarchy/icons/papercraft/`.
 
 ### Opstarten en inloggen
 
-Het scherm dat om je schijfwachtwoord vraagt wanneer de computer opstart, en het inlogscherm, volgen het thema ook. Elke keer dat je van thema wisselt, nemen ze daarvan de achtergrond, tekst, accentkleur en rode kleuren over, dus er is geen apart ontgrendelingsontwerp om te kiezen. Op Apple Silicon Macs behoudt het scherm voor het schijfwachtwoord de standaardweergave van Omarchy, wat het thema ook is.
+Het scherm dat bij het opstarten van de computer om je schijfwachtwoord vraagt, en het inlogscherm, volgen het thema ook. Elke keer dat je van thema wisselt, nemen ze de achtergrond-, tekst-, accent- en rode kleuren ervan over, dus er is geen apart ontgrendelontwerp om te kiezen. Op Apple Silicon Macs behoudt het scherm voor het schijfwachtwoord de standaardweergave van Omarchy, wat het thema ook is.

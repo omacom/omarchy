@@ -1,61 +1,61 @@
 # Orodja lupine
 
-Poleg standardnih orodij Linuxa Omarchy dobavlja tudi kup izboljšanih orodij lupine. Tu so ključna.
+Poleg standardnih orodij za Linux Omarchy prinaša tudi kopico izboljšanih orodij lupine. Tukaj so ključna.
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) omogoča mehko iskanje datotek prek vzdevka `ff`. Pojdite v katero koli mapo, vpišite `ff` in se boste lahko z mehkim iskanjem prebili do katere koli datoteke v tem drevesu, pri čemer boste na desni strani videli predogled datotek, ki jih zožujete.
+[fzf](https://junegunn.github.io/fzf/) ti omogoča mehko iskanje datotek prek vzdevka `ff`. Pojdi v katerikoli imenik, vtipkaj `ff` in lahko boš z mehkim iskanjem prišel do katerekoli datoteke v tem drevesu, medtem ko boš na desni strani videl predogled datotek, na katere zožuješ izbor.
 
-S `Ctrl + R` lahko fzf uporabite za mehko iskanje po zgodovini ukazov.
+Z uporabo `Ctrl + R` lahko z fzf mehko iščeš po zgodovini ukazov.
 
-To orodje uporablja tudi Neovim, ko pritisnete `Space Space`.
+Neovim ima enako vrsto mehkega iskalnika datotek vgrajeno na `Space Space`.
 
-Celoten priročnik najdete prek `man fzf`.
+Celoten priročnik najdeš prek `man fzf`.
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) je zamenjava za cd. Zapomni si mape, v katerih ste bili, da lahko naslednjič lažje skočite vanje. Recimo, da enkrat izvedete `cd ~/.config/omarchy`. Naslednjič lahko preprosto izvedete `cd omarchy` (ali celo samo `cd oma`) in Zoxide vas bo odpeljal neposredno tja.
+[Zoxide](https://github.com/ajeetdsouza/zoxide) je zamenjava za cd. Zapomni si imenike, v katerih si bil, da lahko naslednjič lažje skočiš vanje. Recimo, da enkrat izvedeš `cd ~/.config/omarchy`. Naslednjič lahko narediš samo `cd omarchy` (ali celo samo `cd oma`) in Zoxide te bo popeljal neposredno tja.
 
-Celoten priročnik najdete prek `man zoxide`.
+Celoten priročnik najdeš prek `man zoxide`.
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) preiskuje vsebino datotek z `rg <pattern> <path>`, na primer `rg Controller app/` najde vse omembe `Controller` v mapi app.
+[ripgrep](https://github.com/BurntSushi/ripgrep) išče po vsebini datotek z uporabo `rg <pattern> <path>`, na primer `rg Controller app/` za iskanje vseh omemb `Controller` v imeniku app.
 
-To orodje uporablja tudi Neovim, ko pritisnete `Space S G`.
+To orodje uporablja tudi Neovim, ko vtipkaš `Space S G`.
 
-Celoten priročnik najdete prek `man rg`.
+Celoten priročnik najdeš prek `man rg`.
 
 ## eza
 
-[eza](https://eza.rocks/) je zamenjava za ls. Ponuja sezname map z več informacijami, barvami in ikonami. Privzeto je eza nastavljen kot vzdevek za ls. Uporabite lahko tudi `lt`, da dobite seznam z dvema nivojema gnezdenja. `lsa` poda seznam vključno s skritimi datotekami. `lta` pa gnezdeni seznam s skritimi datotekami.
+[eza](https://eza.rocks/) je zamenjava za ls. Omogoča izpise imenikov z več informacijami, barvami in ikonami. Privzeto je eza nastavljen kot vzdevek za ls. Uporabiš lahko tudi `lt` za izpis dveh ravni gnezdenja. `lsa` ti da izpis, ki vključuje skrite datoteke. In `lta` gnezden izpis s skritimi datotekami.
 
-Celoten priročnik najdete prek `man eza`.
+Celoten priročnik najdeš prek `man eza`.
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) je lažje uporabna zamenjava za `find`. Z `fd person.rb` poiščete datoteko z imenom `person.rb` znotraj trenutnega drevesa. `fd person.rb /` preišče celoten datotečni sistem. `fd person.rb / -H` preišče celoten datotečni sistem, vključno s skritimi mapami.
+[fd](https://github.com/sharkdp/fd) je lažje uporabna zamenjava za `find`. Uporabi `fd person.rb` za iskanje datoteke z imenom `person.rb` v trenutnem drevesu. `fd person.rb /` bo preiskal celoten datotečni sistem. `fd person.rb / -H` preišče celoten datotečni sistem, vključno s skritimi imeniki.
 
-Celoten priročnik najdete prek `man fd`.
+Celoten priročnik najdeš prek `man fd`.
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) je `cat` s poudarjanjem sintakse, številkami vrstic in straniškim prikazom. Zaženite `bat somefile.rb` in videli boste, zakaj se je težko vrniti. Tiho opravlja delo tudi drugje: on barva vaše man strani in upodablja predoglede v `ff`.
+[bat](https://github.com/sharkdp/bat) je `cat` z osvetljevanjem sintakse, številkami vrstic in paginacijo. Poženi `bat somefile.rb` in videl boš, zakaj se je težko vrniti nazaj. Tiho opravlja delo zate tudi drugje: on barva tvoje strani man in upodablja predoglede v `ff`.
 
-Celoten priročnik najdete prek `man bat`.
+Celoten priročnik najdeš prek `man bat`.
 
 ## tldr
 
-[tldr](https://tldr.sh/) je protistrup za man strani, ki se odprejo s tremi zasloni zgodovine, preden pokažejo en sam primer. `tldr tar` vam poda peščico klicev, ki ste jih dejansko želeli.
+[tldr](https://tldr.sh/) je protistrup za strani man, ki se odprejo s tremi zasloni zgodovine, preden ti pokažejo en sam primer. `tldr tar` ti da peščico klicev, ki si jih dejansko želel.
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) prenaša videoposnetke z YouTuba in stotin drugih spletnih mest. `yt-dlp <url>` zgrabi najboljšo razpoložljivo kakovost v trenutno mapo.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) prenese video z YouTube in na stotine drugih spletnih mest. `yt-dlp <url>` prenese najboljšo razpoložljivo kakovost v trenutni imenik.
 
-Celoten priročnik najdete prek `man yt-dlp`.
+Celoten priročnik najdeš prek `man yt-dlp`.
 
 ## try
 
-[try](https://github.com/tobi/try) olajša upravljanje programskih poskusov z mapami z datumskimi žigi. Vsi poskusi živijo v `~/Work/tries` in do njih dostopate prek `try`.
+[try](https://github.com/tobi/try) olajša upravljanje programerskih poskusov z imeniki, označenimi z datumom. Vsi poskusi živijo v `~/Work/tries` in do njih lahko dostopaš prek `try`.
 
-Omarchy ne doda mape `bin/` projekta v `PATH` samodejno. Zaupanja vredna projektno lokalna orodja zaganjajte z eksplicitno relativno potjo, na primer `bin/rails` ali `./bin/dev`.
+Omarchy imenika `bin/` projekta ne doda samodejno v `PATH`. Zaupanja vredna lokalna orodja projekta poženi z izrecno relativno potjo, kot je `bin/rails` ali `./bin/dev`.

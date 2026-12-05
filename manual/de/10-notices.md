@@ -1,18 +1,18 @@
 # Hinweise
 
-Benachrichtigungen landen in der oberen rechten Ecke des fokussierten Displays. Mit den Hotkey-Hinweisen greifst du außerdem schnell auf Datum und Uhrzeit, Akkustand und das aktuelle Wetter zu.
+Benachrichtigungen landen in der oberen rechten Ecke des fokussierten Displays. Mit den Tastenkürzel-Hinweisen greifst du außerdem schnell auf Datum und Uhrzeit, Akkustatus und das aktuelle Wetter zu.
 
 ## Benachrichtigungen
 
-Benachrichtigungen derselben App oder Website stapeln sich zu einem Deck, damit ein gesprächiger Slack-Kanal deine Build-Fehlermeldung nicht vom Bildschirm schiebt. Fahre mit der Maus über ein Deck, um es aufzufächern; während du liest, rutscht nichts Neues unter deinen Zeiger. Klicke auf eine Karte, um zu ihrer Quelle zu springen, klicke mit der rechten oder mittleren Maustaste oder tippe auf das ✕, um sie zu schließen.
+Benachrichtigungen derselben App oder Website stapeln sich zu einem Stapel, damit ein geschwätziger Slack-Kanal deine Build-Fehlermeldung nicht vom Bildschirm schiebt. Fahre mit der Maus über einen Stapel, um ihn aufzufächern; während du liest, rutscht nichts Neues unter deinen Zeiger. Klicke auf eine Karte, um zu ihrer Quelle zu springen, klicke mit der rechten oder mittleren Maustaste oder klicke auf das ✕, um sie zu schließen.
 
-Karten bieten das an, was sie mitbringen: _Code kopieren_ für Bestätigungscodes (bleiben aus dem [Verlauf der Zwischenablage](08-unified-clipboard-history.md) heraus und werden nach einer Minute gelöscht), plus alle Buttons, die die App bereitstellt. Links im Text einer Benachrichtigung öffnen sich beim Anklicken.
+Karten bieten an, was sie mitbringen: _Code kopieren_ für Bestätigungscodes (die nicht in den [Verlauf der Zwischenablage](08-unified-clipboard-history.md) aufgenommen und nach einer Minute gelöscht werden), plus alle Schaltflächen, die die App bereitstellt. Links im Text einer Benachrichtigung öffnen sich beim Anklicken.
 
-`Super + ,` schließt die neueste Benachrichtigung oder öffnet das, worauf sie zeigt, wenn sie das anbietet, `Super + Alt + ,` schließt nur die letzte, `Super + Shift + ,` schließt sie alle, und `Super + Shift + Alt + ,` öffnet den Verlauf. Um sie ohne Maus zu nutzen, drücke `Super + Ctrl + ,`. Die neueste Benachrichtigung ist ausgewählt und ihre Buttons sind nummeriert: Drücke eine Zahl, um einen zu nutzen, `Enter`, um auf die Benachrichtigung zu klicken, `↑` und `↓`, um zwischen Benachrichtigungen zu wechseln, `Delete`, um eine zu schließen, und `Esc`, um die Tastatur zurückzugeben. Nach ein paar Sekunden ohne Eingabe lässt sie auch von selbst wieder los.
+`Super + ,` schließt die neueste Benachrichtigung oder öffnet das, worauf sie verweist, wenn sie das anbietet, `Super + Alt + ,` schließt nur die letzte, `Super + Shift + ,` schließt alle, und `Super + Shift + Alt + ,` öffnet den Verlauf. Um sie ohne Maus zu bedienen, drücke `Super + Ctrl + ,`. Die neueste Benachrichtigung ist ausgewählt und ihre Schaltflächen sind nummeriert: Drücke eine Zahl, um eine zu benutzen, `Enter`, um die Benachrichtigung anzuklicken, `↑` und `↓`, um zwischen Benachrichtigungen zu wechseln, `Delete`, um eine zu schließen, und `Esc`, um die Tastatur zurückzugeben. Nach ein paar Sekunden ohne Eingabe gibt sie auch von selbst wieder frei.
 
-Stummgeschaltete Benachrichtigungen werden zurückgehalten, außer Omarchys eigenen Bestätigungen, Notfallwarnungen und Bestätigungscodes, um die du gerade eben gebeten hast. Hole die letzten paar wieder auf den Bildschirm, zurückgehalten oder nicht, mit `Super + Shift + Alt + ,`. Der Verlauf wird einen Tag lang aufbewahrt.
+Das Stummschalten von Benachrichtigungen hält sie zurück, außer Omarchys eigenen Bestätigungen, Notfallwarnungen und Bestätigungscodes, um die du gerade erst gebeten hast. Genauso werden Benachrichtigungen zurückgehalten, solange ein Fenster auf diesem Display im Vollbildmodus ist, damit ein Spiel oder ein Video nicht unterbrochen wird. Hole die letzten paar mit `Super + Shift + Alt + ,` wieder auf den Bildschirm, zurückgehalten oder nicht. Der Verlauf wird einen Tag lang aufbewahrt.
 
-## Hotkey-Hinweise
+## Hinweise per Tastenkürzel
 
 ### Datum & Uhrzeit
 
@@ -26,7 +26,9 @@ Stummgeschaltete Benachrichtigungen werden zurückgehalten, außer Omarchys eige
 
  ![notice-weather](images/notice-weather.webp)
 
-Der Standort wird anhand deiner IP-Adresse ermittelt, was meist nah genug dran ist, aber nicht immer. Du kannst ihn mit `omarchy weather location --set Malibu` festlegen oder mit Koordinaten exakt angeben: `omarchy weather location --set Malibu 34.0259,-118.7798`. Führe `omarchy weather location` allein aus, um zu sehen, wo es dich vermutet, und `--clear`, um zur automatischen Erkennung zurückzukehren.
+Der Standort wird anhand deiner IP-Adresse erkannt, was meist nah genug dran ist, aber nicht immer. Du kannst ihn mit `omarchy weather location --set Malibu` festlegen oder es durch Hinzufügen von Koordinaten exakt machen: `omarchy weather location --set Malibu 34.0259,-118.7798`. Führe `omarchy weather location` für sich allein aus, um zu sehen, wo es dich vermutet, und `--clear`, um zur automatischen Erkennung zurückzukehren.
+
+Einheiten richten sich nach dem Land des festgelegten Orts, wenn eines gespeichert ist, und die Auswahl eines Suchvorschlags speichert dessen Land für dich. Über die CLI übergibst du einen zweibuchstabigen Code: `omarchy weather location --set Melbourne -37.8136,144.9631 --country AU` behält Melbourne in °C in einer `en_US`-Sitzung, selbst wenn wttr.in nicht verfügbar ist. Ohne gespeichertes Land richten sich die Einheiten nach dem von wttr.in gemeldeten Land, dann nach dem Gebietsschema der Sitzung.
 
 ### Akku
 

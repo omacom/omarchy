@@ -1,42 +1,42 @@
-# Üst Bar
+# Üst Çubuk
 
-Ekranınızın üstü boyunca uzanan şerit Omarchy barıdır. Bu, sonradan eklenmiş bir durum çubuğu değil, Omarchy kabuğunun bir parçasıdır; menüyü, bildirimleri, OSD açılır pencerelerini ve kilit ekranını da çizen, uzun ömürlü tek Quickshell sürecidir. Bu yüzden her şeyle kusursuz biçimde temalanır ve bir panel, yeni bir uygulama başlatmak yerine anında açılır.
+Ekranınızın üst kısmındaki şerit, Omarchy çubuğudur. Bu, sonradan eklenmiş bir durum çubuğu değil, Omarchy kabuğunun bir parçasıdır; menüyü, bildirimleri, OSD açılır pencerelerini ve kilit ekranını da çizen, uzun süre çalışan tek Quickshell sürecidir. Bu yüzden her şeyle mükemmel şekilde uyumlu bir temaya sahiptir ve bir panel yeni bir uygulama başlatmak yerine anında açılır.
 
-Aynı zamanda masaüstünün her zaman ekranda olan tek parçasıdır, bu yüzden bütün o küçük simgelerin ne işe yaradığını bilmeye değer.
+Aynı zamanda masaüstünün her zaman ekranda olan tek parçasıdır, bu yüzden o küçük simgelerin ne işe yaradığını bilmeye değer.
 
-## Varsayılan olarak üzerinde neler var
+## Varsayılan olarak üzerinde ne var
 
-Barın üç bölümü vardır. Sol tarafta Omarchy logosu (menü başlatıcısı) ve çalışma alanı göstergeleri bulunur. Merkezde durum göstergelerini, saati, Elsewhen'i (bir dünya saati), hava durumunu ve bir Omarchy güncelleme rozetini alırsınız. Sağda: sistem tepsisi, klavye düzeni (birden fazla düzen veya giriş yöntemi yapılandırıldığında), ajanlar, bluetooth, ağ, ses, ekran ve güç.
+Çubuğun üç bölümü vardır. Solda Omarchy logosu (menü başlatıcısı) ve çalışma alanı göstergeleri yer alır. Ortada durum göstergelerini, saati, Elsewhen'i (bir dünya saati), hava durumunu ve bir Omarchy güncelleme rozetini görürsünüz. Sağda: sistem tepsisi, klavye düzeni (birden fazla düzen veya giriş yöntemi yapılandırıldığında), ajanlar, bluetooth, ses, ağ, ekran ve güç.
 
-Bunlardan birkaçı yalnızca söyleyecek bir şeyi olduğunda görünür. Klavye düzeni yalnızca birden fazla düzen veya giriş yöntemi yapılandırdıysanız görünür. Güncelleme rozeti yalnızca bekleyen bir Omarchy güncellemesi olduğunda görünür.
+Bunlardan birkaçı yalnızca söyleyecek bir şeyleri olduğunda görünür. Klavye düzeni yalnızca birden fazla düzen veya giriş yöntemi yapılandırdıysanız görünür. Güncelleme rozeti yalnızca bekleyen bir Omarchy güncellemesi olduğunda görünür. Sağda iki widget daha bulunur ve bunlar yalnızca geçerli olduklarında görünür: web kameranız kullanılırken resmine ait gama, kontrast ve doygunluk ayarlarıyla bir kamera widget'ı ve o mikrofon takılıyken bir Shure MV7+ widget'ı.
 
 ## Etrafta tıklamak
 
-Neredeyse her widget sol, sağ ve orta tıklamada bir şey yapar ve birkaçı kaydırmaya yanıt verir. İnsanların kaçırdığı kısım burasıdır — iyi şeylerin çoğu sağ ve orta düğmelerde saklanır.
+Neredeyse her widget sol, sağ ve orta tıklamada bir şey yapar ve birkaçı kaydırmaya yanıt verir. İnsanların kaçırdığı kısım burasıdır — iyi şeylerin çoğu sağ ve orta düğmelerde gizlidir.
 
 | Widget | Sol | Sağ | Orta / kaydırma |
 | --- | --- | --- | --- |
 | Menü | Omarchy menüsü | Yeni terminal | — |
-| Çalışma Alanları | Bu monitörde o çalışma alanına odaklan | — | Kaydırma: sonraki/önceki çalışma alanı |
+| Çalışma Alanları | O çalışma alanına bu monitörde odaklan | — | Kaydırma: sonraki/önceki çalışma alanı |
 | Saat | Takvim açılır penceresi | Etiket biçimini döngüyle değiştir | Orta: saat dilimi seçici |
 | Dünya saati | Dünya saati paneli | Yenile | Orta: yenile |
-| Hava Durumu | Hava tahmini açılır penceresi | Tam hava durumunu bildirim olarak göster | Orta: yenile |
-| Ses | Ses paneli | Sessize al | Orta: panel · kaydırma: ses düzeyi |
-| Mikrofon | Mikrofonu sessize al | — | Orta: ses paneli · kaydırma: giriş ses düzeyi |
+| Hava Durumu | Tahmin açılır penceresi | Tam hava durumunu bildirim olarak göster | Orta: yenile |
+| Ses | Ses paneli | Sessize al | Orta: panel · kaydırma: ses seviyesi |
+| Mikrofon | Mikrofonu sessize al | — | Orta: ses paneli · kaydırma: giriş ses seviyesi |
 | Ağ | Ağ paneli | — | — |
 | Bluetooth | Bluetooth paneli | Radyoyu aç/kapat | — |
 | Ekran | Ekran paneli | — | Kaydırma: parlaklık |
 | Güç | Güç paneli | Pil yüzdesini aç/kapat | — |
 | Medya | Oynat/duraklat | Kapak resmi açılır penceresi | Orta: sonraki · kaydırma: önceki/sonraki |
-| Ajanlar | Ajanlar paneli | Ajanınızı başlatın | Orta: kullanımı yenile |
-| Tepsi | Çekmeceyi göstermek için üzerine gelin | Yönetmek için chevron simgesine sağ tıklayın | — |
-| Omarchy güncellemesi | Güncellemeyi çalıştırın | — | — |
+| Ajanlar | Ajanlar paneli | Ajanınızı başlat | Orta: kullanımı yenile |
+| Tepsi | Çekmeceyi göstermek için üzerine gel | Yönetmek için köşe işaretine sağ tıkla | — |
+| Omarchy güncellemesi | Güncellemeyi çalıştır | — | — |
 
-Bu tablodaki her şey kutudan çıktığı haliyle barınızda değildir. Medya widget'ı (kayan bir parça ve sanatçı bilgisiyle MPRIS şimdi çalıyor) ve mikrofon widget'ı, ikisi de yerleşiktir ama varsayılan olarak kapalıdır — isterseniz aşağıda anlatıldığı gibi ekleyin.
+O tablodaki her şey kutudan çıktığı haliyle çubuğunuzda değildir. Medya widget'ı (MPRIS şimdi çalıyor, kayan bir parça ve sanatçı bilgisiyle) ve mikrofon widget'ı, ikisi de yerleşik olmalarına rağmen varsayılan olarak kapalıdır — isterseniz aşağıda anlatıldığı gibi ekleyin.
 
 ## Paneller
 
-Bir bar simgesine tıklamak bir panel açar; bu, bir araç ipucu değil, kaydırıcıları, listeleri ve klavye gezintisi olan düzgün bir açılır penceredir. Her birinin bir kısayolu da vardır, böylece 16 piksellik bir simgeyi hedeflemek zorunda hiç kalmazsınız:
+Bir çubuk simgesine tıklamak, bir ipucu yerine kaydırıcılara, listelere ve klavye gezinmesine sahip düzgün bir açılır pencere olan bir panel açar. Her birinin bir kısayol tuşu da vardır, böylece 16 piksellik bir simgeye hiç nişan almak zorunda kalmazsınız:
 
 | Hotkey | Panel |
 | --- | --- |
@@ -50,49 +50,49 @@ Bir bar simgesine tıklamak bir panel açar; bu, bir araç ipucu değil, kaydır
 | `Super + Ctrl + X` | Ajanlar |
 | `Super + Ctrl + 1-9` | Sağ bölümdeki n'inci paneli aç/kapat |
 
-Paneller salt gösterge değildir. İşi gerçekten yaptığınız yer onlardır:
+Paneller salt gösterim amaçlı değildir. İşleri gerçekten yaptığınız yer onlardır:
 
-- **Ses** bir ana ses düzeyi kaydırıcısına, bir çıkış cihazı seçicisine ve uygulama başına bir karıştırıcıya sahiptir, böylece diğer her şeyi ellemeden o tek tarayıcı sekmesinin sesini kısabilirsiniz.
-- **Ağ** Wi-Fi taraması yapar, sinyal gücünü gösterir, bağlanır ve bir DNS sağlayıcısı seçmenize izin verir.
-- **Bluetooth** cihazlarınızı bağlanma/bağlantı kesme ve pil düzeyleriyle listeler.
-- **Güç** pil istatistiklerini gösterir, son 24 saatteki pil düzeyini ve güçte geçen süreyi ekran açık sürenizle birlikte grafikler (bir saatin üzerine gelerek ne kullandığını görün), pili korumak için şarjı sınırlar, güç profillerini değiştirir (pil ve AC için ayrı bir seçimi hatırlar) ve bazı sistem bilgilerini yazdırır.
-- **Ekran** bir parlaklık kaydırıcısı, metin boyutu, monitör ölçekleme ön ayarları ve — birden fazla ekranınız olduğunda — monitör başına kontroller taşır. Daha derin hikâye için [monitörler](33-monitors.md) bölümüne bakın.
-- **Saat** ISO hafta numaraları ve ay adımıyla bir aylık ızgara açar.
-- **Dünya saati** şehir başına, hava durumuyla ve gününün nasıl geçtiğiyle birlikte bir satır tutar. Arama saat dilimlerinin yanı sıra kasabaları da bulur, bu yüzden Fort Lauderdale New York değil, Fort Lauderdale'dir. Üstteki satır yanlış şehri adlandırıyorsa ona tıklayın ve nerede olduğunuzu söyleyin; başka bir saat diliminde bir yer seçerseniz sistem saati de oraya taşınır, bu da seyahat ederken kullanışlıdır. Bir şehrin üzerine gelin ve orada kimin yaşadığını söylemek için kişi düğmesine tıklayın — düz isimler, ya da yüzlerini de beraber getirmek için `@` GitHub tanıtıcıları.
+- **Ses** bir ana ses seviyesi kaydırıcısına, bir çıkış aygıtı seçicisine ve uygulama başına bir karıştırıcıya sahiptir, böylece diğer her şeyi etkilemeden o tek tarayıcı sekmesinin sesini kısabilirsiniz.
+- **Ağ** Wi-Fi ağlarını tarar, sinyal gücünü gösterir, bağlanır ve bir DNS sağlayıcısı seçmenize olanak tanır.
+- **Bluetooth** aygıtlarınızı bağlanma/bağlantıyı kesme ve pil seviyeleriyle birlikte listeler.
+- **Güç** pilinizin şarjını, boyutunu ve sağlığını gösterir, ekranın açık kaldığı sürenin yanında son 24 saatteki pil seviyesini ve prize takılı geçen süreyi grafik halinde gösterir (bir saatin üzerine gelerek o saatte ne kullanıldığını görün), son uykunun ne kadar pil kullandığını gösterir, pili korumak için şarjı sınırlar (seyahat edeceğiniz zamanlar için tek seferlik %100'e tam doldurma seçeneğiyle) ve güç profillerini değiştirir (pil ve AC için ayrı bir seçimi hatırlar).
+- **Ekran** her seferinde tek bir ekranı, parlaklığı, metin boyutu, ölçeği, çözünürlüğü ve yenileme hızıyla birlikte gösterir. Birden fazla ekran varken aşağıdaki harita hepsini göreli boyutlarıyla gösterir: düzenlemek için birini diğerinin yanına sürükleyin, döndürmek için birine sağ tıklayın veya tüm kurulumu Uzat ile Yansıt arasında değiştirin. Daha derin hikâye için [monitörler](33-monitors.md) sayfasına bakın.
+- **Saat** ISO hafta numaraları ve aylar arasında geçişle birlikte aylık bir ızgara açar.
+- **Dünya saati** her şehir için, hava durumu ve gününün nasıl geçtiğiyle birlikte bir satır tutar. Arama yalnızca saat dilimlerini değil kasabaları da bulur, böylece Fort Lauderdale, New York değil Fort Lauderdale'dir. Üstteki satır yanlış şehri adlandırıyorsa ona tıklayın ve nerede olduğunuzu söyleyin; başka bir saat dilimindeki bir yeri seçerseniz sistem saati de oraya taşınır, bu da seyahat ederken kullanışlıdır. Bir şehrin üzerine gelin ve orada kimin yaşadığını söylemek için kişi düğmesine tıklayın — düz isimler veya yüzlerini de getirmek için `@` GitHub kullanıcı adları.
 
-Her panel fare kadar klavyeyi de kabul eder: oklar hareket eder, Return etkinleştirir, Tab komşu panele adım atar ve Escape kapatır.
+Her panel fare kadar klavyeyi de kabul eder: ok tuşları hareket ettirir, Return etkinleştirir, Tab komşu panele geçer ve Escape kapatır.
 
-`Super + Ctrl + 1-9` sağ bölümdeki panelleri soldan sağa sayar, tepsinin kendi paneli olmadığı için onu atlar. Böylece sayı işaret edeceğiniz simgeyle eşleşir.
+`Super + Ctrl + 1-9`, kendi paneli olmadığı için tepsiyi atlayarak sağ bölümdeki panelleri soldan sağa doğru sayar. Böylece sayı, işaret edeceğiniz simgeyle eşleşir.
 
 ### Tailscale ve Dropbox
 
-İki widget daha, eşleşen servisi **Yükle → Servis** bölümünden yükledikten sonra barda görünür ve ikisini de bilmeye değer çünkü durum bildirmekten fazlasını yaparlar.
+İki widget daha, eşleşen hizmeti **Install → Service** bölümünden kurduktan sonra çubukta görünür ve ikisi de yalnızca durum bildirmekten fazlasını yaptığı için bilinmeye değerdir.
 
-**Tailscale** paneli tailnet'e bağlanır ve bağlantısını keser, hesaplar arasında geçiş yapar ve bir çıkış düğümü seçer (kendi makineleriniz ve Mullvad bölgeleri de o listede görünür). Makinelerinize de göz atar — ve biri seçiliyken `s` ona Taildrop üzerinden dosya gönderir, bu da bir dosyayı telefonunuza veya başka bir dizüstü bilgisayara taşımanın en hızlı yoludur. `c` makinenin IP'sini, `n` adını ve `d` tam DNS adını kopyalar. Her makine satırında bir gönder düğmesi de vardır, tıklamayı tercih ederseniz diye. Terminalden aynı şey `omarchy tailscale send <machine> [file...]` komutudur.
+**Tailscale** paneli tailnet'e bağlanır ve bağlantıyı keser, hesaplar arasında geçiş yapar ve bir çıkış düğümü seçer (kendi makineleriniz ve Mullvad bölgeleriniz o listede görünür). Ayrıca makinelerinize göz atar — ve bir makine seçiliyken `s`, dosyaları Taildrop üzerinden ona gönderir; bu, telefonunuza veya başka bir dizüstü bilgisayara dosya taşımanın en hızlı yoludur. `c` makinenin IP'sini, `n` adını ve `d` tam DNS adını kopyalar. İsterseniz tıklamak için her makine satırında bir gönder düğmesi de vardır. Terminalden aynı işlem `omarchy tailscale send <machine> [file...]` şeklindedir.
 
-**Dropbox** paneli girişi halleder, ne kadar depolama kullandığınızı gösterir ve yakın zamanda eşitlenen dosyaları listeler.
+**Dropbox** paneli oturum açmayı yönetir, ne kadar depolama alanı kullandığınızı gösterir ve yakın zamanda eşitlenen dosyaları listeler.
 
-Servislerden birini kaldırmak widget'ını da bardan geri kaldırır.
+Hizmetlerden herhangi birini kaldırmak, widget'ını çubuktan geri alır.
 
 ## Göstergeler
 
-Merkezdeki küçük küme göstergeler widget'ıdır. Bunlar açtığınız modlar için durum simgeleridir: rahatsız etme, gece ışığı, kuyruğa alınmış bir [hatırlatıcı](09-reminders.md), aktif bir ekran kaydı ve uyanık kal, ayrıca parolasız sudo açıkken veya birisi uzak bir oturuma bağlıyken uyarılar. Mod aktifken yanarlar ve aksi halde yoldan çekilirler — onlara göz atmak için pasif olanların oturacağı yere, hemen yanlarına gelin. Bir göstergeye tıklamak o modu açıp kapatır. Bir tane daha yalnızca durum içindir: birisi bu makineye gliff üzerinden bağlıyken uzak bir oturum kırmızı yanar.
+Ortadaki küçük küme, göstergeler widget'ıdır. Bunlar açtığınız modlara ait durum simgeleridir: rahatsız etme, gece ışığı, sıraya alınmış bir [hatırlatıcı](09-reminders.md), etkin bir ekran kaydı ve uyanık kal, ayrıca parolasız sudo veya [parolasız oturum açma](48-security.md#passwordless-login) açıkken kırmızı uyarılar. Mod etkin olduğunda yanarlar ve aksi halde gözden uzak dururlar — etkin olmayanların oturacağı yere, hemen yanlarına gelerek onlara göz atın. Bir göstergeye tıklamak o modu açar veya kapatır. Bir tanesi yalnızca durum içindir: birisi gliff üzerinden bu makineye bağlanırken bir uzak oturum kırmızı yanar.
 
-Her zaman görünür olmalarını tercih ederseniz widget üzerinde `alwaysShow` değerini `true` olarak ayarlayın. Ve yalnızca bazılarını önemsiyorsanız istediklerinizi `items` içinde listeleyin: `["Dnd", "Reminder", "NightLight"]`. Birden fazla gösterge widget'ınız olabilir, böylece farklı bölümler farklı alt kümeler gösterebilir.
+Bunların her zaman görünür olmasını tercih ederseniz widget üzerinde `alwaysShow` değerini `true` olarak ayarlayın. Yalnızca bazılarını önemsiyorsanız istediklerinizi `items` içinde listeleyin: `["Dnd", "Reminder", "NightLight"]`. Birden fazla göstergeler widget'ınız olabilir, böylece farklı bölümler farklı alt kümeleri gösterebilir.
 
-## Barı yeniden düzenlemek
+## Çubuğu yeniden düzenlemek
 
-Bar kendini yapılandırır. Bir şeyleri taşımak için bir yapılandırma dosyası açmanız gerekmez.
+Çubuk kendini yapılandırır. Öğeleri taşımak için bir yapılandırma dosyası açmanız gerekmez.
 
-Merkez civarındaki boş bir bar parçasını yakalayın ve başka bir ekran kenarına doğru sürükleyin, bar oraya taşınır — sol, sağ, üst veya alt, hepsi çalışır ve her widget uyum sağlar (dikey barlar kompakt, yalnızca simgeden oluşan biçimlere geri döner). Tıklayıp basılı tutmak aynı sürüklemeyi başlatır. Aynı boş alana çift sol tıklamak bar arka planını şeffaftan camsıya, oradan opağa döngüyle geçirir. Ve herhangi bir widget'ı yeniden sıralamak veya başka bir bölüme atmak için sürükleyin; diğer widget'lar ineceği yerde yer açmak için kayarak ayrılır.
+Çubuğun ortası civarındaki boş bir alanı tutup başka bir ekran kenarına doğru sürükleyin; çubuk oraya taşınır — sol, sağ, üst veya alt, hepsi çalışır ve her widget uyum sağlar (dikey çubuklar kompakt, yalnızca simgeli biçimlere döner). Aynı sürüklemeyi tıklayıp basılı tutmak da başlatır. Çubuğun arka planını şeffaftan camsıya ve opağa döngüyle değiştirmek için aynı boş alana çift sol tıklayın. Herhangi bir widget'ı yeniden sıralamak veya başka bir bölüme atmak için sürükleyin; diğer widget'lar, ineceği yerde yer açmak için kayarak birbirinden ayrılır.
 
-Barın ortası bir kutudur: içinde ne varsa tek grup olarak ortalanmış kalır ve iki yanındaki widget'lar kenarlarından sarkar. Bir widget'ı sürüklerken kutu bir dış çizgi olarak, boşken bar boyunca bir çizgi olarak görünür ve içine veya yanına bırakabilirsiniz. Bir bırakma kutuya inecek olduğunda kutu widget'ı içine almak için büyür.
+Çubuğun ortası bir kutudur: içindeki her şey tek bir grup olarak ortalı kalır ve iki yanındaki widget'lar kenarlarından sarkar. Bir widget'ı sürüklerken kutu bir ana hat olarak veya boşken çubuk boyunca bir çizgi olarak görünür ve içine veya yanına bırakabilirsiniz. Bir bırakma kutuya inecekse kutu, widget'ı içine alacak şekilde büyür.
 
-Etrafta olmasını ama her zaman görünür olmasını istemediğiniz bir widget tepsinin çekmecesine girebilir: onu tepsinin üzerine sürükleyin, çekmece onu almak için açılır. Orada uygulama simgelerinden sonra oturur, çekmece her göründüğünde ortaya çıkar ve paneli açıkken çekmecesini açık tutar. Geri koymak için barın üzerine geri sürükleyin.
+Etrafta olmasını istediğiniz ama her zaman görünürde olmasını istemediğiniz bir widget tepsinin çekmecesine gidebilir: onu tepsinin üzerine sürükleyin, çekmece onu almak için açılır. Uygulama simgelerinden sonra orada durur, çekmece her göründüğünde görünür ve paneli açıkken çekmecesini açık tutar. Geri koymak için onu çubuğa geri sürükleyin.
 
-Bir menüden seçmeyi tercih ederseniz **Görünüm → Menü Çubuğu** konumu içerir ve **Bar Arka Planı** barın nasıl çizileceğini seçer: **Opak Bar**, **Camsı Bar** (arkasındakiler bulanıklaştırılmış, saydam) veya **Şeffaf Bar**.
+Bir menüden seçmeyi tercih ederseniz **Appearance → Menu Bar** konum seçeneğini barındırır ve **Bar Background** çubuğun nasıl çizileceğini seçer: **Opaque Bar**, **Glassy Bar** (saydam, arkası bulanıklaştırılmış) veya **Clear Bar**.
 
-Aynı şeylerin komutları da vardır, bir [dotfiles](31-dotfiles.md) kurulumu için istediğiniz de budur:
+Aynı şeylerin komutları da vardır; [dotfiles](31-dotfiles.md) kurulumu için istediğiniz şey budur:
 
 ```bash
 omarchy bar position bottom
@@ -103,20 +103,20 @@ omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
 ```
 
-Bir widget'ı tamamen eklemek veya kaldırmak için eklenti komutlarını kullanın. `omarchy plugin list` kabuğun bildiği her widget'ı kimliğiyle yazdırır ve ardından:
+Bir widget'ı tamamen eklemek veya kaldırmak için eklenti komutlarını kullanın. `omarchy plugin list`, kabuğun bildiği her widget'ı kimliğiyle birlikte yazdırır ve ardından:
 
 ```bash
 omarchy plugin enable omarchy.media --section centerEnd
 omarchy plugin disable omarchy.weather
 ```
 
-## Barı gizlemek
+## Çubuğu gizlemek
 
-`Super + Shift + Space` kabuğu öldürmeden barı kapatır ve geri açar — paneller ve kısayollar çalışmaya devam eder, yalnızca pikselleri geri alırsınız. Menüde **Görünüm → Menü Çubuğu → Barı Gizle** altında da vardır.
+`Super + Shift + Space`, kabuğu öldürmeden çubuğu kapatır ve geri açar — paneller ve kısayol tuşları çalışmaya devam eder, yalnızca pikselleri geri alırsınız. Menüde **Appearance → Menu Bar → Hide Bar** altında da bulunur.
 
 ## Yapılandırma dosyası
 
-Tamamı `~/.config/omarchy/shell.json` içinde, `bar` anahtarı altında saklanır. İşte kırpılmış bir sürümü:
+Bunların hepsi `~/.config/omarchy/shell.json` içinde, `bar` anahtarının altında saklanır. İşte kırpılmış bir sürümü:
 
 ```json
 {
@@ -135,10 +135,10 @@ Tamamı `~/.config/omarchy/shell.json` içinde, `bar` anahtarı altında saklan�
 }
 ```
 
-Her widget beş düzen dizisinden birindeki bir girdidir ve ayarları o girdinin üzerinde satır içinde bulunur — ayrı bir ayar dosyası ve `config` alt nesnesi yoktur. Saatin `format`, `formatAlt` (sağ tıklamanın döngüyle geçtiği) ve `verticalFormat` değerlerinin hepsi tam orada, `{ "id": "omarchy.clock" }` üzerinde yaşar.
+Her widget beş düzen dizisinden birindeki tek bir girdidir ve ayarları o girdinin üzerinde satır içinde bulunur — ayrı bir ayar dosyası ve `config` alt nesnesi yoktur. Saatin `format`, `formatAlt` (sağ tıklamanın döngüyle geçtiği değer) ve `verticalFormat` değerlerinin hepsi tam orada, `{ "id": "omarchy.clock" }` üzerinde bulunur.
 
-`center` barın ortasındaki kutudur: içindeki her şey ekran üzerinde tek grup olarak ortalanır. `centerBegin` ve `centerEnd` kutunun iki yanından sarkar, saat hava durumu ve güncelleme rozeti gelip giderken bile böylece tam merkezde kalır. `center` içine birden fazla widget koyarsanız birlikte ortalanırlar; boş bırakırsanız `centerBegin` ve `centerEnd` barın ortasında buluşur.
+`center`, çubuğun ortasındaki kutudur: içindeki her şey ekranda tek bir grup olarak ortalanır. `centerBegin` ve `centerEnd` kutunun iki yanından sarkar; böylece hava durumu ve güncelleme rozeti gelip giderken saat tam ortada kalır. `center` içine birden fazla widget koyarsanız birlikte ortalanırlar; boş bırakırsanız `centerBegin` ve `centerEnd` çubuğun ortasında buluşur.
 
-İçselleştirmeye değer bir kural: **kendi `shell.json` dosyanız olduğunda artık ölçüt odur**. Herhangi bir şeyi özelleştirene kadar kabuk Omarchy'nin varsayılan dosyasını okur. Bir widget'ı sürüklediğiniz, `omarchy bar` çalıştırdığınız veya dosyayı kendiniz düzenlediğiniz anda sahibi siz olursunuz — derin birleştirme yoktur, bu yüzden gelecek Omarchy sürümlerindeki yeni varsayılan widget'lar barınızda otomatik olarak görünmez. Temiz bir sayfa istediğinizde `omarchy bar defaults` gönderilen düzeni geri koyar.
+İçselleştirmeye değer bir kural: **kendi `shell.json` dosyanız olduktan sonra, esas olan odur**. Hiçbir şeyi özelleştirinceye kadar kabuk Omarchy'nin varsayılan dosyasını okur. Bir widget'ı sürüklediğiniz, `omarchy bar` çalıştırdığınız veya dosyayı kendiniz düzenlediğiniz anda o artık sizindir — derin birleştirme yoktur, bu yüzden gelecekteki Omarchy sürümlerindeki yeni varsayılan widget'lar çubuğunuzda otomatik olarak görünmez. Ne zaman temiz bir sayfa isterseniz `omarchy bar defaults`, ürünle gelen düzeni geri koyar.
 
-Aynı dosya `bar` anahtarının dışında, üst düzeyde boşta kalma zamanlamalarınızı da tutar: `idle.screensaver` ve `idle.lock`, ikisi de boşta kaldığınızdan bu yana saniye cinsindendir. Böylece varsayılan ekran koruyucu 150 saniyede ve kilit 300 saniyede devreye girer.
+Aynı dosya, `bar` anahtarının dışında, üst seviyede boşta kalma zamanlamalarınızı da barındırır: boşta kalmanızın üzerinden geçen saniye cinsinden `idle.screensaver` ve `idle.lock`. Böylece varsayılan ekran koruyucu 150 saniyede devreye girer ve kilit 300 saniyede devreye girer.
