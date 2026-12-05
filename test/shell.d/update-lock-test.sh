@@ -60,6 +60,7 @@ for command in \
   omarchy-toggle-idle \
   pkexec \
   systemd-inhibit \
+  omarchy-update-pacman-preflight \
   omarchy-update-pkg-prune \
   omarchy-update-dev \
   omarchy-update-legacy-mac-check \
