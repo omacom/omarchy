@@ -529,6 +529,7 @@ local function titlebars()
         button_rounding = 0,
         icon_on_hover = false,
         on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'",
+        on_minimize = "omarchy-hyprland-window-minimize %WINDOW%",
       },
     },
   })
