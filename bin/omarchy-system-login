@@ -78,7 +78,6 @@ sddm_ini_value() {
 # The user SDDM would autologin, reading its drop-in directories and main
 # config in SDDM's own precedence order (lowest to highest).
 sddm_autologin_user() (
-  export LC_ALL=C
   shopt -s nullglob
   sddm_ini_value Autologin User \
     "$root/usr/lib/sddm/sddm.conf.d"/* \
