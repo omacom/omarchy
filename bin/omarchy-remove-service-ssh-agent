@@ -1,16 +1,28 @@
 #!/bin/bash
 
-# omarchy:summary=Disable the gcr-ssh-agent SSH agent and its environment override.
+# omarchy:summary=Disable Omarchy's SSH agent and its environment override.
 
-# The file goes before disable reloads the manager, or the environment generator keeps exporting it.
-rm -f "$HOME/.config/environment.d/90-gcr-ssh-agent.conf"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+ENV_FILE="$CONFIG_HOME/environment.d/90-omarchy-ssh-agent.conf"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
+SSH_AUTH_SOCK="$RUNTIME_DIR/omarchy/ssh-agent"
+
+rm -f "$ENV_FILE" "$CONFIG_HOME/environment.d/90-gcr-ssh-agent.conf"
+systemctl --user disable --now omarchy-ssh-agent.service 2>/dev/null || true
 systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
 systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 
-# The socket exported SSH_AUTH_SOCK to the user manager, which outlives the agent.
-if systemctl --user show-environment | grep -Fqx "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh"; then
+manager_environment=$(systemctl --user show-environment)
+if [[ -n $SSH_AUTH_SOCK ]] && grep -Fqx "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" <<<"$manager_environment"; then
   systemctl --user unset-environment SSH_AUTH_SOCK
 fi
+if grep -Fqx 'SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass' <<<"$manager_environment"; then
+  systemctl --user unset-environment SSH_ASKPASS
+fi
+if grep -Fqx 'SSH_ASKPASS_REQUIRE=prefer' <<<"$manager_environment"; then
+  systemctl --user unset-environment SSH_ASKPASS_REQUIRE
+fi
 
-echo ""
-echo "SSH agent has been disabled. Log out and back in for it to take full effect."
+dbus-update-activation-environment --systemd --unset=SSH_AUTH_SOCK --unset=SSH_ASKPASS --unset=SSH_ASKPASS_REQUIRE 2>/dev/null || true
+
+echo "SSH agent disabled. Log out and back in to remove its environment from every application."
