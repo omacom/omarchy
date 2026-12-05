@@ -8,6 +8,13 @@
 # signature errors in the middle of the main transaction.
 set -euo pipefail
 
+db_path=$(pacman-conf DBPath)
+lock_file="${db_path%/}/db.lck"
+if [[ -e $lock_file ]]; then
+  omarchy-i18n update.packageDatabaseLocked "$lock_file" >&2
+  exit 1
+fi
+
 # Omarchy's packaging key comes from Omarchy's own Web Key Directory for
 # pkgs@omarchy.org, never a public keyserver, so it is always the current key
 # with its current subkeys. Only the pinned fingerprint is added: a different
