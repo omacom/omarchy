@@ -62,8 +62,12 @@ cat >"$restart_bin/quickshell" <<'SH'
 
 # The startup cover, which the launcher starts beside a session's first shell,
 # and the restart cover, which a restart holds over the desktop: this fake
-# ignores both.
-[[ $* == *"/startup-cover.qml" || $* == *"/restart-cover.qml"* ]] && exit 0
+# ignores the startup cover and optionally records restart-cover launches.
+[[ $* == *"/startup-cover.qml" ]] && exit 0
+if [[ $* == *"/restart-cover.qml"* ]]; then
+  [[ -n ${OMARCHY_TEST_COVER_LOG:-} ]] && printf '%s\n' "${QS_DISABLE_CRASH_HANDLER-unset} $*" >>"$OMARCHY_TEST_COVER_LOG"
+  exit 0
+fi
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 
@@ -364,3 +368,62 @@ restart_pid_one=""
 restart_pid_three=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with a worktree shell leaves one fresh session shell"
 pass "restart stops a worktree's shell and leaves other Quickshell configs alone"
+
+# A caller with no live Wayland display (e.g. SSH or a stale WAYLAND_DISPLAY)
+# must skip the restart cover so Qt does not abort with SIGABRT on startup.
+# The compositor's socket is still present in XDG_RUNTIME_DIR, as in an SSH
+# session into a running desktop, so omarchy-shell can still reach the shell.
+cover_log="$test_tmp/cover.log"
+: >"$cover_log"
+printf '303\n' >"$restart_state"
+
+python3 - "$runtime_dir/wayland-1" <<'PY'
+import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.bind(sys.argv[1])
+s.close()
+PY
+
+env -u WAYLAND_DISPLAY \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart without WAYLAND_DISPLAY succeeds"
+[[ ! -s $cover_log ]] || fail "restart skips the cover when WAYLAND_DISPLAY is unset" "$(cat "$cover_log")"
+
+WAYLAND_DISPLAY=wayland-missing \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart with a missing Wayland socket succeeds"
+[[ ! -s $cover_log ]] || fail "restart skips the cover when the Wayland socket is missing" "$(cat "$cover_log")"
+
+env -u QS_DISABLE_CRASH_HANDLER \
+  WAYLAND_DISPLAY=wayland-1 \
+  PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_COVER_LOG="$cover_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart with a live Wayland socket succeeds"
+grep -q "^1 -n -p $restart_root/shell/restart-cover.qml$" "$cover_log" || fail "restart launches the cover with crash handler disabled when a live Wayland socket exists" "$(cat "$cover_log")"
+pass "restart only launches the cover when a live Wayland socket exists"
