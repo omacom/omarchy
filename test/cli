@@ -1019,6 +1019,44 @@ for locale in C "$(locale -a 2>/dev/null | grep -iE '^en_US\.utf-?8$' | head -1)
 done
 pass "a colliding alias runs the command help names"
 
+make_tmpdir VERSIONS_HOME
+mkdir -p "$VERSIONS_HOME/.local/share/applications"
+cat >"$VERSIONS_HOME/.local/share/applications/omarchy-test-appimage.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Test AppImage
+Exec=/tmp/test.AppImage
+X-AppImage-Version=9.8.7
+DESKTOP
+
+output=$(HOME="$VERSIONS_HOME" "$ROOT/bin/omarchy-launch-versions")
+assert_output_contains "unowned AppImage entries report X-AppImage-Version" "$output" $'omarchy-test-appimage\t9.8.7'
+
+make_tmpdir VERSIONS_SHADOW_HOME
+make_tmpdir VERSIONS_SHADOW_LOW
+mkdir -p "$VERSIONS_SHADOW_HOME/.local/share/applications" "$VERSIONS_SHADOW_LOW/applications"
+
+cat >"$VERSIONS_SHADOW_HOME/.local/share/applications/omarchy-test-shadowed.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Shadowed override
+Exec=/tmp/shadowed.AppImage
+DESKTOP
+
+cat >"$VERSIONS_SHADOW_LOW/applications/omarchy-test-shadowed.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Shadowed lower copy
+Exec=/tmp/shadowed-lower.AppImage
+X-AppImage-Version=1.0.0
+DESKTOP
+
+output=$(HOME="$VERSIONS_SHADOW_HOME" XDG_DATA_DIRS="$VERSIONS_SHADOW_LOW" "$ROOT/bin/omarchy-launch-versions")
+if [[ $output == *"omarchy-test-shadowed"* ]]; then
+  fail "a lower-priority copy cannot lend its version to an unowned override"
+fi
+pass "a lower-priority copy cannot lend its version to an unowned override"
+
 # The fast path only reads candidate headers: an unrelated command that can't
 # be read goes unnoticed by an alias dispatch, while help, which loads the
 # whole table, trips over it.
