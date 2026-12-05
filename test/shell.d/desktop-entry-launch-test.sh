@@ -14,12 +14,26 @@ mkdir -p "$mock_bin" "$test_home"
 cat >"$mock_bin/omarchy-pkg-add" <<'SH'
 #!/bin/bash
 printf 'pkg:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+if [[ ${OMARCHY_TEST_PKG_STATUS:-0} == 0 && " $* " == *" vulkan-swrast "* ]]; then
+  mkdir -p "$OMARCHY_VULKAN_ICD_DIR"
+  touch "$OMARCHY_VULKAN_ICD_DIR/lvp_icd.x86_64.json"
+fi
 exit "${OMARCHY_TEST_PKG_STATUS:-0}"
 SH
 
 cat >"$mock_bin/omarchy-font-set" <<'SH'
 #!/bin/bash
 printf 'font:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+SH
+
+cat >"$mock_bin/omarchy-hw-vm" <<'SH'
+#!/bin/bash
+exit "${OMARCHY_TEST_VM_STATUS:-1}"
+SH
+
+cat >"$mock_bin/omarchy-hw-pci" <<'SH'
+#!/bin/bash
+exit "${OMARCHY_TEST_GPU_STATUS:-1}"
 SH
 
 for command in omarchy-pkg-aur-add omarchy-install-emacs omazed omarchy-theme-set-vscode omarchy-install-gaming-gpu-lib32 omarchy-lifecycle-dispatch; do
@@ -74,9 +88,44 @@ assert_detached_installer_launch() {
 assert_detached_installer_launch omarchy-install-editor-emacs emacsclient
 assert_detached_installer_launch omarchy-install-editor-vscode code
 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
+grep -Fxq 'pkg:zed omazed' "$OMARCHY_TEST_LOG" ||
+  fail "Zed leaves Vulkan package selection unchanged on bare metal"
 assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
+
+(
+  export XDG_DATA_HOME="$test_tmp/user data" XDG_DATA_DIRS="$test_tmp/system data"
+  export OMARCHY_VULKAN_ICD_DIR="$test_tmp/icd.d"
+  mkdir -p "$XDG_DATA_DIRS/applications"
+  cat >"$XDG_DATA_DIRS/applications/dev.zed.Zed.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Zed
+Exec=zeditor %U
+Actions=NewWorkspace;
+
+[Desktop Action NewWorkspace]
+Name=Open a new workspace
+Exec=zeditor --new %U
+DESKTOP
+
+  zed_entry="$XDG_DATA_HOME/applications/dev.zed.Zed.desktop"
+  OMARCHY_TEST_VM_STATUS=0 OMARCHY_TEST_GPU_STATUS=0 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
+  grep -Fxq 'pkg:zed omazed' "$OMARCHY_TEST_LOG" && [[ ! -e $zed_entry ]] ||
+    fail "Zed leaves GPU-equipped VMs unchanged"
+
+  OMARCHY_TEST_VM_STATUS=0 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
+  grep -Fxq 'pkg:vulkan-swrast zed omazed' "$OMARCHY_TEST_LOG" ||
+    fail "Zed installs lavapipe with Zed on GPU-less VMs"
+  zed_exec="Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$OMARCHY_VULKAN_ICD_DIR/lvp_icd.x86_64.json zeditor"
+  grep -Fxq "$zed_exec %U" "$zed_entry" &&
+    grep -Fxq "$zed_exec --new %U" "$zed_entry" ||
+    fail "Zed's VM desktop entry uses lavapipe for both its main launch and new workspace action"
+  grep -Fxq 'X-Omarchy-Package-Override=true' "$zed_entry" ||
+    fail "Zed marks the generated VM desktop entry for package removal"
+  pass "Zed installs and launches with software Vulkan on GPU-less VMs only"
+)
 
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
