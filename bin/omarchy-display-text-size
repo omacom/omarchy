@@ -23,7 +23,11 @@ GKEY_NAME="text-scaling-factor"
 TERM_DEFAULT_PT=9
 SHELL_DEFAULT_PX=12
 
-shell_config="$HOME/.config/omarchy/shell.toml"
+config_home="$HOME/.config"
+if [[ ${XDG_CONFIG_HOME:-} == /* ]]; then
+  config_home="$XDG_CONFIG_HOME"
+fi
+shell_config="$config_home/omarchy/shell.toml"
 
 usage() {
   echo "Usage: omarchy-display-text-size [size|reset]"
@@ -215,6 +219,7 @@ case "${1:-}" in
     reset_base_size
     gsettings reset "$GKEY_SCHEMA" "$GKEY_NAME" 2>/dev/null || true
     set_terminal_size "$TERM_DEFAULT_PT"
+    omarchy-theme-write-ui-state || true
     exit 0
     ;;
 esac
@@ -238,3 +243,6 @@ set_factor "$factor"
 
 # Terminal side: point size anchored so 12px == 9pt.
 set_terminal_size "$(term_pt_for "$size")"
+
+# Publish text_size for sandboxed native apps reading current/theme/ui.toml.
+omarchy-theme-write-ui-state --text-size "$size" || true

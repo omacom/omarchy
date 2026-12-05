@@ -1,0 +1,820 @@
+#!/bin/bash
+
+# omarchy:group=app
+# omarchy:name=run
+# omarchy:summary=Run an installed community app inside its sandbox
+# omarchy:args=<app-id> [args...]
+
+set -euo pipefail
+
+fail() {
+  printf 'omarchy-app-run: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-app-run [--dry-run|--print-bwrap] <app-id> [args...]
+
+Run an installed community app inside its deny-by-default bubblewrap sandbox.
+Options must appear before <app-id>; everything after <app-id> is passed to the app.
+EOF
+}
+
+DRY_RUN=0
+
+while (( $# > 0 )); do
+  case "$1" in
+  --dry-run | --print-bwrap)
+    DRY_RUN=1
+    shift
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --)
+    shift
+    break
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    break
+    ;;
+  esac
+done
+
+if (( $# < 1 )); then
+  usage >&2
+  exit 1
+fi
+
+APP_ID="$1"
+shift
+APP_ARGS=("$@")
+
+if [[ ! $APP_ID =~ ^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$ ]]; then
+  fail "invalid app id: $APP_ID"
+fi
+
+APPS_DIR="${OMARCHY_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/apps}"
+APPS_STATE_DIR="${OMARCHY_APPS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/apps}"
+APP_DIR="$APPS_DIR/$APP_ID"
+APP_STATE_DIR="$APPS_STATE_DIR/$APP_ID"
+LOCK_FILE="$APP_STATE_DIR/lock.json"
+MANIFEST_FILE="$APP_DIR/omarchy-app.toml"
+APPS_LOCK_FILE="$APPS_DIR/.apps.lock"
+APPS_LOCK_FD=""
+
+release_apps_lock() {
+  if [[ -n $APPS_LOCK_FD ]]; then
+    { exec {APPS_LOCK_FD}<&-; } 2>/dev/null || true
+    APPS_LOCK_FD=""
+  fi
+}
+
+# Coordinate with concurrent install/update/rebuild via a brief shared flock on
+# .apps.lock held across metadata validation and opening bin/share FDs, then
+# released before exec'ing bwrap (so updates are never blocked by running apps).
+if [[ -e $APPS_LOCK_FILE || -L $APPS_LOCK_FILE ]]; then
+  [[ ! -L $APPS_LOCK_FILE && -f $APPS_LOCK_FILE ]] || fail "refusing to use invalid lockfile: $APPS_LOCK_FILE"
+  exec {APPS_LOCK_FD}<"$APPS_LOCK_FILE"
+  flock -s "$APPS_LOCK_FD"
+fi
+
+[[ ! -L $APP_DIR && -d $APP_DIR ]] || fail "app is not installed: $APP_ID"
+[[ ! -L $APP_STATE_DIR && -d $APP_STATE_DIR ]] || fail "app state directory missing: $APP_ID"
+[[ ! -L $LOCK_FILE && -f $LOCK_FILE ]] || fail "app lockfile missing: $LOCK_FILE"
+[[ ! -L $MANIFEST_FILE && -f $MANIFEST_FILE ]] || fail "app manifest missing: $MANIFEST_FILE"
+[[ ! -L $APP_DIR/bin && -d $APP_DIR/bin ]] || fail "app bin directory invalid: $APP_DIR/bin"
+
+if [[ -e $APP_DIR/share || -L $APP_DIR/share ]]; then
+  [[ ! -L $APP_DIR/share && -d $APP_DIR/share ]] || fail "app share directory invalid: $APP_DIR/share"
+fi
+
+# Validate lock.json and omarchy-app.toml strictly in isolated Python (-I) so
+# caller CWD cannot hijack stdlib imports. Effective permissions are the
+# intersection of approved_permissions (lock.json) and manifest permissions
+# (omarchy-app.toml); any unapproved permission in omarchy-app.toml is rejected.
+parsed_output=""
+if ! parsed_output=$(
+  python3 -I - "$APP_ID" "$LOCK_FILE" "$MANIFEST_FILE" <<'PY'
+import json
+import os
+import re
+import stat
+import sys
+import tomllib
+
+ALLOWED_PERMS = {"network", "audio", "camera", "gpu", "notifications"}
+ID_RE = re.compile(r"\A[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
+NAME_RE = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
+
+app_id, lock_path, manifest_path = sys.argv[1:4]
+
+
+def die(msg: str) -> None:
+    print(f"omarchy-app-run: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def read_regular_nofollow(path: str, label: str) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        die(f"cannot open {label}: {exc}")
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
+        os.close(fd)
+        die(f"{label} is not a regular file")
+    with os.fdopen(fd, "rb") as fh:
+        return fh.read()
+
+
+def validate_perm_list(value, label: str) -> set[str]:
+    if not isinstance(value, list):
+        die(f"{label} must be a list")
+    result: set[str] = set()
+    for item in value:
+        if not isinstance(item, str) or item not in ALLOWED_PERMS:
+            die(f"invalid permission in {label}: {item!r}")
+        result.add(item)
+    return result
+
+
+try:
+    lock = json.loads(read_regular_nofollow(lock_path, "lock.json").decode("utf-8"))
+except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    die(f"invalid lock.json: {exc}")
+
+if not isinstance(lock, dict):
+    die("lock.json must be a JSON object")
+
+lock_id = lock.get("id")
+if not isinstance(lock_id, str) or lock_id != app_id or not ID_RE.fullmatch(lock_id):
+    die("lock.json id mismatch")
+
+lock_name = lock.get("name")
+if not isinstance(lock_name, str) or not NAME_RE.fullmatch(lock_name):
+    die("lock.json has invalid app name")
+
+if "approved_permissions" not in lock:
+    die("lock.json missing approved_permissions")
+approved_perms = validate_perm_list(lock["approved_permissions"], "lock.json approved_permissions")
+
+try:
+    manifest = tomllib.loads(read_regular_nofollow(manifest_path, "omarchy-app.toml").decode("utf-8"))
+except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+    die(f"invalid omarchy-app.toml: {exc}")
+
+if not isinstance(manifest, dict):
+    die("omarchy-app.toml must be a TOML table")
+
+manifest_id = manifest.get("id")
+if manifest_id is not None:
+    if not isinstance(manifest_id, str) or manifest_id != app_id or not ID_RE.fullmatch(manifest_id):
+        die("omarchy-app.toml id mismatch")
+
+manifest_name = manifest.get("name")
+if not isinstance(manifest_name, str) or not NAME_RE.fullmatch(manifest_name):
+    die("omarchy-app.toml has invalid app name")
+
+if manifest_name != lock_name:
+    die("omarchy-app.toml name does not match lock.json")
+
+manifest_perms = validate_perm_list(manifest.get("permissions", []), "omarchy-app.toml permissions")
+
+unapproved = sorted(manifest_perms - approved_perms)
+if unapproved:
+    die(f"unapproved permission(s) in omarchy-app.toml not in lock.json: {', '.join(unapproved)}")
+
+effective_perms = sorted(approved_perms & manifest_perms)
+
+print(lock_name)
+for perm in effective_perms:
+    print(perm)
+PY
+); then
+  exit 1
+fi
+
+mapfile -t parsed_meta <<<"$parsed_output"
+
+if (( ${#parsed_meta[@]} < 1 )) || [[ -z ${parsed_meta[0]} ]]; then
+  fail "failed to parse app metadata"
+fi
+
+APP_NAME="${parsed_meta[0]}"
+declare -A EFFECTIVE_PERMS=()
+for (( i = 1; i < ${#parsed_meta[@]}; i++ )); do
+  EFFECTIVE_PERMS["${parsed_meta[i]}"]=1
+done
+
+has_permission() {
+  [[ -n ${EFFECTIVE_PERMS[$1]:-} ]]
+}
+
+APP_BIN="$APP_DIR/bin/$APP_NAME"
+[[ ! -L $APP_BIN && -f $APP_BIN ]] || fail "app binary missing or invalid: $APP_BIN"
+[[ -x $APP_BIN ]] || fail "app binary is not executable: $APP_BIN"
+[[ ! -u $APP_BIN && ! -g $APP_BIN ]] || fail "refusing to execute setuid/setgid binary: $APP_BIN"
+
+for subdir in data config cache; do
+  subpath="$APP_DIR/$subdir"
+  if [[ -L $subpath ]]; then
+    fail "app $subdir directory must not be a symlink: $subpath"
+  fi
+  if [[ -e $subpath && ! -d $subpath ]]; then
+    fail "app $subdir path is not a directory: $subpath"
+  fi
+  if [[ ! -d $subpath ]] && (( DRY_RUN == 0 )); then
+    mkdir -m 0700 -p "$subpath"
+  fi
+done
+
+if [[ -L $APP_DIR/config/omarchy ]]; then
+  fail "app config/omarchy must not be a symlink"
+fi
+if [[ -e $APP_DIR/config/omarchy && ! -d $APP_DIR/config/omarchy ]]; then
+  fail "app config/omarchy must not be a non-directory"
+fi
+
+UID_NUM=$(id -u)
+HOST_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_NUM}"
+HOST_RUNTIME_DIR="${HOST_RUNTIME_DIR%/}"
+SANDBOX_RUNTIME_DIR="/run/user/$UID_NUM"
+HOST_CURRENT_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current"
+HOST_LANGUAGE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language"
+
+HOST_DBUS_ADDRESS=""
+if [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+  HOST_DBUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+  if [[ $HOST_DBUS_ADDRESS != unix:* || $HOST_DBUS_ADDRESS == *";"* || $HOST_DBUS_ADDRESS == *$'\n'* || $HOST_DBUS_ADDRESS == *$'\r'* ]]; then
+    fail "invalid DBUS_SESSION_BUS_ADDRESS: must be a single unix: address"
+  fi
+elif [[ ! -L $HOST_RUNTIME_DIR && ! -L $HOST_RUNTIME_DIR/bus && -S $HOST_RUNTIME_DIR/bus ]]; then
+  HOST_DBUS_ADDRESS="unix:path=$HOST_RUNTIME_DIR/bus"
+fi
+
+WAYLAND_SRC=""
+WAYLAND_NAME=""
+if [[ -n ${WAYLAND_DISPLAY:-} && ! -L $HOST_RUNTIME_DIR && -d $HOST_RUNTIME_DIR ]]; then
+  wayland_candidate="$WAYLAND_DISPLAY"
+  if [[ $wayland_candidate == "$HOST_RUNTIME_DIR/"* ]]; then
+    wayland_candidate="${wayland_candidate#"$HOST_RUNTIME_DIR/"}"
+  fi
+  if [[ $wayland_candidate =~ ^wayland-[A-Za-z0-9._-]+$ && ! -L $HOST_RUNTIME_DIR/$wayland_candidate && -S $HOST_RUNTIME_DIR/$wayland_candidate ]]; then
+    WAYLAND_SRC="$HOST_RUNTIME_DIR/$wayland_candidate"
+    WAYLAND_NAME="$wayland_candidate"
+  fi
+fi
+
+PULSE_SOCK=""
+if has_permission "audio" && [[ ! -L $HOST_RUNTIME_DIR && -d $HOST_RUNTIME_DIR ]]; then
+  # Expose only PulseAudio's audio socket (pulse/native), never native
+  # pipewire-0, because Omarchy installs pipewire-libcamera which exposes
+  # camera video nodes over pipewire-0.
+  if [[ ! -L $HOST_RUNTIME_DIR/pulse && -d $HOST_RUNTIME_DIR/pulse && ! -L $HOST_RUNTIME_DIR/pulse/native && -S $HOST_RUNTIME_DIR/pulse/native ]]; then
+    PULSE_SOCK="$HOST_RUNTIME_DIR/pulse/native"
+  fi
+fi
+
+DBUS_PROXY_PID=""
+DBUS_PROXY_DIR=""
+DBUS_PROXY_SOCK=""
+DBUS_PROXY_READ_FD=""
+BWRAP_PID=""
+
+close_extra_fds() {
+  local keep_fd="${1:-}" fd_path fd
+  for fd_path in /proc/self/fd/*; do
+    fd="${fd_path##*/}"
+    [[ $fd =~ ^[0-9]+$ ]] || continue
+    if (( fd <= 2 )); then
+      continue
+    fi
+    if [[ -n $keep_fd ]] && (( fd == keep_fd )); then
+      continue
+    fi
+    exec {fd}<&- 2>/dev/null || true
+  done
+}
+
+proxy_is_running() {
+  local pid="$1" stat_line state
+  kill -0 "$pid" 2>/dev/null || return 1
+  if [[ -r /proc/$pid/stat ]]; then
+    read -r stat_line <"/proc/$pid/stat" 2>/dev/null || return 1
+    state=${stat_line##*) }
+    state=${state%% *}
+    [[ $state != "Z" ]] || return 1
+  fi
+  return 0
+}
+
+cleanup() {
+  local exit_code=$?
+
+  if [[ -n $BWRAP_PID ]] && kill -0 "$BWRAP_PID" 2>/dev/null; then
+    kill -TERM "$BWRAP_PID" 2>/dev/null || true
+    wait "$BWRAP_PID" 2>/dev/null || true
+  fi
+  BWRAP_PID=""
+
+  if [[ -n $DBUS_PROXY_READ_FD ]]; then
+    { exec {DBUS_PROXY_READ_FD}<&-; } 2>/dev/null || true
+    DBUS_PROXY_READ_FD=""
+  fi
+
+  release_apps_lock
+
+  if [[ -n $DBUS_PROXY_PID ]]; then
+    if proxy_is_running "$DBUS_PROXY_PID"; then
+      local attempt
+      for attempt in {1..20}; do
+        proxy_is_running "$DBUS_PROXY_PID" || break
+        sleep 0.05
+      done
+      if proxy_is_running "$DBUS_PROXY_PID"; then
+        kill -TERM "$DBUS_PROXY_PID" 2>/dev/null || true
+        for attempt in {1..10}; do
+          proxy_is_running "$DBUS_PROXY_PID" || break
+          sleep 0.05
+        done
+      fi
+      if proxy_is_running "$DBUS_PROXY_PID"; then
+        kill -KILL "$DBUS_PROXY_PID" 2>/dev/null || true
+      fi
+    fi
+    wait "$DBUS_PROXY_PID" 2>/dev/null || true
+    DBUS_PROXY_PID=""
+  fi
+
+  if [[ -n $DBUS_PROXY_DIR && -d $DBUS_PROXY_DIR ]]; then
+    rm -rf "$DBUS_PROXY_DIR"
+    DBUS_PROXY_DIR=""
+  fi
+
+  return "$exit_code"
+}
+
+handle_signal() {
+  local signum="$1"
+  trap - INT TERM HUP
+  exit $(( 128 + signum ))
+}
+
+trap cleanup EXIT
+trap 'handle_signal 2' INT
+trap 'handle_signal 15' TERM
+trap 'handle_signal 1' HUP
+
+# Restrict portal access to safe baseline interfaces only (never granting
+# blanket --talk=org.freedesktop.portal.Desktop, which would expose
+# Notification, ScreenCast, Screenshot, Camera, Location, and Background).
+dbus_proxy_policy=(
+  --filter
+  --see=org.freedesktop.portal.Desktop
+  --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.FileChooser.*@/org/freedesktop/portal/desktop
+  --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.*@/org/freedesktop/portal/desktop
+  --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.Read@/org/freedesktop/portal/desktop
+  --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadOne@/org/freedesktop/portal/desktop
+  --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.ReadAll@/org/freedesktop/portal/desktop
+  --broadcast=org.freedesktop.portal.Desktop=org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop
+  --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.*@/org/freedesktop/portal/desktop/request/*
+  --broadcast=org.freedesktop.portal.Desktop=org.freedesktop.portal.Request.*@/org/freedesktop/portal/desktop/request/*
+  --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Session.*@/org/freedesktop/portal/desktop/session/*
+  --broadcast=org.freedesktop.portal.Desktop=org.freedesktop.portal.Session.*@/org/freedesktop/portal/desktop/session/*
+)
+if has_permission "notifications"; then
+  dbus_proxy_policy+=(
+    --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop
+    --broadcast=org.freedesktop.portal.Desktop=org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop
+    --see=org.freedesktop.Notifications
+    --call=org.freedesktop.Notifications=org.freedesktop.Notifications.*@/org/freedesktop/Notifications
+    --broadcast=org.freedesktop.Notifications=org.freedesktop.Notifications.*@/org/freedesktop/Notifications
+  )
+fi
+
+start_dbus_proxy() {
+  local proxy_base="/tmp"
+  if [[ ! -L $HOST_RUNTIME_DIR && -d $HOST_RUNTIME_DIR && -w $HOST_RUNTIME_DIR ]]; then
+    proxy_base="$HOST_RUNTIME_DIR"
+  fi
+
+  DBUS_PROXY_DIR=$(mktemp -d "$proxy_base/omarchy-app-dbus-XXXXXX")
+  chmod 0700 "$DBUS_PROXY_DIR"
+  DBUS_PROXY_SOCK="$DBUS_PROXY_DIR/bus"
+
+  local fifo="$DBUS_PROXY_DIR/ready.fifo"
+  mkfifo -m 0600 "$fifo"
+
+  # Create a true unidirectional pipe from the FIFO so closing DBUS_PROXY_READ_FD
+  # delivers POLLHUP to xdg-dbus-proxy's --fd without extra helper processes.
+  local hold_fd write_fd
+  exec {hold_fd}<>"$fifo"
+  exec {DBUS_PROXY_READ_FD}<"$fifo"
+  exec {write_fd}>"$fifo"
+  exec {hold_fd}>&-
+  rm -f "$fifo"
+
+  (
+    close_extra_fds "$write_fd"
+    exec xdg-dbus-proxy \
+      "$HOST_DBUS_ADDRESS" \
+      "$DBUS_PROXY_SOCK" \
+      "${dbus_proxy_policy[@]}" \
+      "--fd=$write_fd"
+  ) &
+  DBUS_PROXY_PID=$!
+  exec {write_fd}>&-
+
+  local ready=""
+  IFS= read -r -t 5 -n 1 -u "$DBUS_PROXY_READ_FD" ready || true
+  if [[ $ready != "x" || ! -S $DBUS_PROXY_SOCK ]]; then
+    fail "xdg-dbus-proxy failed to start"
+  fi
+}
+
+if [[ -n $HOST_DBUS_ADDRESS ]]; then
+  if (( DRY_RUN == 1 )); then
+    DBUS_PROXY_SOCK="<dbus-proxy-socket>"
+  else
+    start_dbus_proxy
+  fi
+fi
+
+# Build the static bwrap prefix (before FD-bound app/state mounts) and suffix
+# (env allowlist). App and Omarchy state mounts are bound via O_NOFOLLOW FDs
+# inside the exec trampoline below to eliminate check-then-mount symlink TOCTOU
+# and close all inherited caller FDs > 2.
+bwrap_pre_args=(
+  --unshare-all
+  --unshare-user
+  --disable-userns
+  --die-with-parent
+  --new-session
+  --hostname omarchy-app
+  --clearenv
+  --unsetenv DISPLAY
+  --unsetenv HYPRLAND_INSTANCE_SIGNATURE
+  --unsetenv XAUTHORITY
+  --unsetenv SSH_AUTH_SOCK
+  --unsetenv DBUS_SESSION_BUS_ADDRESS
+)
+
+if has_permission "network"; then
+  bwrap_pre_args+=(--share-net)
+fi
+
+for sys_path in /usr /lib /lib64 /bin /sbin; do
+  if [[ -L $sys_path ]]; then
+    bwrap_pre_args+=(--symlink "$(readlink "$sys_path")" "$sys_path")
+  elif [[ -d $sys_path ]]; then
+    bwrap_pre_args+=(--ro-bind "$sys_path" "$sys_path")
+  fi
+done
+
+# Always-needed minimal /etc mounts (deliberately omitting /etc/machine-id).
+for etc_path in /etc/fonts /etc/ld.so.cache /etc/ld.so.conf /etc/ld.so.conf.d /etc/localtime; do
+  if [[ -e $etc_path ]]; then
+    bwrap_pre_args+=(--ro-bind "$etc_path" "$etc_path")
+  fi
+done
+
+if has_permission "network"; then
+  for net_etc_path in /etc/resolv.conf /etc/hosts /etc/ssl /etc/ca-certificates /etc/nsswitch.conf; do
+    if [[ -e $net_etc_path ]]; then
+      bwrap_pre_args+=(--ro-bind "$net_etc_path" "$net_etc_path")
+    fi
+  done
+fi
+
+bwrap_pre_args+=(
+  --dev /dev
+  --proc /proc
+  --tmpfs /tmp
+  --tmpfs /run
+  --perms 0700 --dir "$SANDBOX_RUNTIME_DIR"
+)
+
+# GPU rendering: expose /dev/dri only when the gpu permission is approved.
+# Without gpu, force Mesa and Qt Quick onto software rendering so Wayland apps
+# still launch cleanly without direct DRM device access.
+if has_permission "gpu"; then
+  bwrap_pre_args+=(--dev-bind-try /dev/dri /dev/dri)
+fi
+
+# Camera devices are never exposed unless camera is approved.
+# Use --dev-bind-try so a camera hot-unplug race does not abort launch.
+if has_permission "camera"; then
+  shopt -s nullglob
+  for video_dev in /dev/video*; do
+    if [[ -c $video_dev ]]; then
+      bwrap_pre_args+=(--dev-bind-try "$video_dev" "$video_dev")
+    fi
+  done
+  shopt -u nullglob
+fi
+
+# Wayland socket ONLY (never X11, never Hyprland IPC, never omarchy-shell IPC).
+if [[ -n $WAYLAND_SRC ]]; then
+  bwrap_pre_args+=(--bind "$WAYLAND_SRC" "$SANDBOX_RUNTIME_DIR/$WAYLAND_NAME")
+fi
+
+# PulseAudio socket ONLY when audio is approved (never native pipewire-0).
+if [[ -n $PULSE_SOCK ]]; then
+  bwrap_pre_args+=(
+    --perms 0700 --dir "$SANDBOX_RUNTIME_DIR/pulse"
+    --bind "$PULSE_SOCK" "$SANDBOX_RUNTIME_DIR/pulse/native"
+  )
+fi
+
+# Filtered D-Bus proxy socket ONLY (blocks systemd1, secrets, Flatpak, etc.).
+if [[ -n $DBUS_PROXY_SOCK ]]; then
+  bwrap_pre_args+=(--bind "$DBUS_PROXY_SOCK" "$SANDBOX_RUNTIME_DIR/bus")
+fi
+
+# Explicit safe environment allowlist appended after FD-bound mounts.
+bwrap_post_args=(
+  --remount-ro /
+  --chdir /home/app
+  --setenv PATH /app/bin:/usr/bin:/bin
+  --setenv HOME /home/app
+  --setenv USER app
+  --setenv LOGNAME app
+  --setenv XDG_DATA_HOME /home/app/.local/share
+  --setenv XDG_CONFIG_HOME /home/app/.config
+  --setenv XDG_CACHE_HOME /home/app/.cache
+  --setenv XDG_STATE_HOME /home/app/.local/state
+  --setenv XDG_RUNTIME_DIR "$SANDBOX_RUNTIME_DIR"
+  --setenv QT_QPA_PLATFORM wayland
+  --setenv GDK_BACKEND wayland
+  --setenv SDL_VIDEODRIVER wayland
+)
+
+if ! has_permission "gpu"; then
+  bwrap_post_args+=(
+    --setenv LIBGL_ALWAYS_SOFTWARE 1
+    --setenv QT_QUICK_BACKEND software
+  )
+fi
+
+if [[ -n $WAYLAND_NAME ]]; then
+  bwrap_post_args+=(--setenv WAYLAND_DISPLAY "$WAYLAND_NAME")
+fi
+
+if [[ -n $PULSE_SOCK ]]; then
+  bwrap_post_args+=(--setenv PULSE_SERVER "unix:$SANDBOX_RUNTIME_DIR/pulse/native")
+fi
+
+if [[ -n $DBUS_PROXY_SOCK ]]; then
+  bwrap_post_args+=(--setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$SANDBOX_RUNTIME_DIR/bus")
+fi
+
+for safe_var in \
+  LANG LANGUAGE TZ \
+  LC_ALL LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY \
+  LC_MESSAGES LC_PAPER LC_NAME LC_ADDRESS LC_TELEPHONE \
+  LC_MEASUREMENT LC_IDENTIFICATION \
+  XCURSOR_THEME XCURSOR_SIZE \
+  QT_SCALE_FACTOR QT_AUTO_SCREEN_SCALE_FACTOR QT_FONT_DPI \
+  QT_WAYLAND_DISABLE_WINDOWDECORATION; do
+  if [[ -n ${!safe_var:-} ]]; then
+    bwrap_post_args+=(--setenv "$safe_var" "${!safe_var}")
+  fi
+done
+
+if (( DRY_RUN == 1 )); then
+  dry_mount_args=(
+    --tmpfs /app
+    --ro-bind "$APP_DIR/bin" /app/bin
+  )
+  if [[ -d $APP_DIR/share ]]; then
+    dry_mount_args+=(--ro-bind "$APP_DIR/share" /app/share)
+  fi
+  dry_mount_args+=(
+    --remount-ro /app
+    --perms 0700 --tmpfs /home/app
+    --bind "$APP_DIR/data" /home/app/.local/share
+    --bind "$APP_DIR/config" /home/app/.config
+    --bind "$APP_DIR/cache" /home/app/.cache
+    --tmpfs /home/app/.config/omarchy
+  )
+  if [[ ! -L $HOST_LANGUAGE_FILE && -f $HOST_LANGUAGE_FILE ]]; then
+    dry_mount_args+=(--ro-bind "$HOST_LANGUAGE_FILE" /home/app/.config/omarchy/language)
+  fi
+  dry_mount_args+=(
+    --remount-ro /home/app/.config/omarchy
+    --tmpfs /home/app/.local/state/omarchy
+  )
+  if [[ ! -L $HOST_CURRENT_STATE_DIR && -d $HOST_CURRENT_STATE_DIR ]]; then
+    dry_mount_args+=(--ro-bind "$HOST_CURRENT_STATE_DIR" /home/app/.local/state/omarchy/current)
+  else
+    dry_mount_args+=(--dir /home/app/.local/state/omarchy/current)
+  fi
+  dry_mount_args+=(--remount-ro /home/app/.local/state/omarchy)
+
+  if [[ -n $HOST_DBUS_ADDRESS ]]; then
+    printf 'xdg-dbus-proxy'
+    printf ' %q' "$HOST_DBUS_ADDRESS" "$DBUS_PROXY_SOCK" "${dbus_proxy_policy[@]}"
+    printf '\n'
+  fi
+  printf 'bwrap'
+  printf ' %q' "${bwrap_pre_args[@]}" "${dry_mount_args[@]}" "${bwrap_post_args[@]}" -- "/app/bin/$APP_NAME" ${APP_ARGS[@]+"${APP_ARGS[@]}"}
+  printf '\n'
+  exit 0
+fi
+
+# Open app/state mount sources with O_NOFOLLOW dirfds, verify the target
+# executable relative to bin_fd, close every inherited FD > 2, and exec bwrap.
+# Passing the script via -c preserves FD 0 (caller stdin) for the sandboxed app.
+# Binding omarchy/current (instead of current/theme) keeps live theme swaps
+# visible inside running sandboxes after omarchy-theme-set replaces current/theme.
+LAUNCH_BWRAP_PY='
+import os
+import stat
+import sys
+
+
+def die(msg: str) -> None:
+    print(f"omarchy-app-run: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def open_dir_nofollow(path: str, label: str, dir_fd: int | None = None) -> int:
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        if dir_fd is None:
+            return os.open(path, flags)
+        return os.open(path, flags, dir_fd=dir_fd)
+    except OSError as exc:
+        die(f"{label} invalid: {exc}")
+
+
+argv = sys.argv[1:]
+app_dir = argv[0]
+app_name = argv[1]
+host_current_state_dir = argv[2]
+host_language_file = argv[3]
+idx = 4
+
+pre_count = int(argv[idx])
+idx += 1
+pre_args = argv[idx : idx + pre_count]
+idx += pre_count
+
+post_count = int(argv[idx])
+idx += 1
+post_args = argv[idx : idx + post_count]
+idx += post_count
+
+if idx >= len(argv) or argv[idx] != "--":
+    die("internal launcher argument error")
+app_args = argv[idx + 1 :]
+
+keep_fds: set[int] = set()
+
+app_dir_fd = open_dir_nofollow(app_dir, "app directory")
+bin_fd = open_dir_nofollow("bin", "app bin directory", dir_fd=app_dir_fd)
+keep_fds.add(bin_fd)
+
+# Re-verify app binary relative to bin_fd with O_NOFOLLOW to close TOCTOU gaps.
+try:
+    exe_fd = os.open(app_name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=bin_fd)
+except OSError as exc:
+    die(f"app binary missing or invalid: {exc}")
+exe_st = os.fstat(exe_fd)
+is_exec = os.access(f"/proc/self/fd/{exe_fd}", os.X_OK)
+os.close(exe_fd)
+if not stat.S_ISREG(exe_st.st_mode):
+    die("app binary is not a regular file")
+if exe_st.st_mode & (stat.S_ISUID | stat.S_ISGID):
+    die("refusing to execute setuid/setgid binary")
+if not is_exec:
+    die("app binary is not executable")
+
+share_fd: int | None = None
+try:
+    os.lstat("share", dir_fd=app_dir_fd)
+except FileNotFoundError:
+    share_fd = None
+else:
+    share_fd = open_dir_nofollow("share", "app share directory", dir_fd=app_dir_fd)
+    keep_fds.add(share_fd)
+
+data_fd = open_dir_nofollow("data", "app data directory", dir_fd=app_dir_fd)
+config_fd = open_dir_nofollow("config", "app config directory", dir_fd=app_dir_fd)
+cache_fd = open_dir_nofollow("cache", "app cache directory", dir_fd=app_dir_fd)
+keep_fds.update((data_fd, config_fd, cache_fd))
+
+try:
+    omarchy_cfg_st = os.lstat("omarchy", dir_fd=config_fd)
+except FileNotFoundError:
+    pass
+else:
+    if stat.S_ISLNK(omarchy_cfg_st.st_mode) or not stat.S_ISDIR(omarchy_cfg_st.st_mode):
+        die("app config/omarchy must be a real directory")
+
+os.close(app_dir_fd)
+
+lang_fd: int | None = None
+try:
+    lang_fd = os.open(host_language_file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+except OSError:
+    lang_fd = None
+else:
+    if not stat.S_ISREG(os.fstat(lang_fd).st_mode):
+        os.close(lang_fd)
+        lang_fd = None
+    else:
+        keep_fds.add(lang_fd)
+
+current_state_fd: int | None = None
+try:
+    current_state_fd = os.open(
+        host_current_state_dir,
+        os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0),
+    )
+except OSError:
+    current_state_fd = None
+else:
+    keep_fds.add(current_state_fd)
+
+mount_args: list[str] = [
+    "--tmpfs", "/app",
+    "--ro-bind-fd", str(bin_fd), "/app/bin",
+]
+if share_fd is not None:
+    mount_args.extend(["--ro-bind-fd", str(share_fd), "/app/share"])
+mount_args.extend([
+    "--remount-ro", "/app",
+    "--perms", "0700", "--tmpfs", "/home/app",
+    "--bind-fd", str(data_fd), "/home/app/.local/share",
+    "--bind-fd", str(config_fd), "/home/app/.config",
+    "--bind-fd", str(cache_fd), "/home/app/.cache",
+    "--tmpfs", "/home/app/.config/omarchy",
+])
+if lang_fd is not None:
+    mount_args.extend(["--ro-bind-fd", str(lang_fd), "/home/app/.config/omarchy/language"])
+mount_args.extend([
+    "--remount-ro", "/home/app/.config/omarchy",
+    "--tmpfs", "/home/app/.local/state/omarchy",
+])
+if current_state_fd is not None:
+    mount_args.extend(["--ro-bind-fd", str(current_state_fd), "/home/app/.local/state/omarchy/current"])
+else:
+    mount_args.extend(["--dir", "/home/app/.local/state/omarchy/current"])
+mount_args.extend(["--remount-ro", "/home/app/.local/state/omarchy"])
+
+for fd in keep_fds:
+    os.set_inheritable(fd, True)
+
+# Close every inherited caller FD > 2 (including DBUS_PROXY_READ_FD and any
+# host file descriptors inherited from the parent process).
+open_fds = []
+for entry in os.listdir("/proc/self/fd"):
+    try:
+        fd_num = int(entry)
+    except ValueError:
+        continue
+    if fd_num > 2 and fd_num not in keep_fds:
+        open_fds.append(fd_num)
+for fd_num in open_fds:
+    try:
+        os.close(fd_num)
+    except OSError:
+        pass
+
+final_argv = ["bwrap", *pre_args, *mount_args, *post_args, "--", f"/app/bin/{app_name}", *app_args]
+os.execvp("bwrap", final_argv)
+'
+
+launch_bwrap() {
+  exec python3 -I -c "$LAUNCH_BWRAP_PY" \
+    "$APP_DIR" "$APP_NAME" "$HOST_CURRENT_STATE_DIR" "$HOST_LANGUAGE_FILE" \
+    "${#bwrap_pre_args[@]}" "${bwrap_pre_args[@]}" \
+    "${#bwrap_post_args[@]}" "${bwrap_post_args[@]}" \
+    -- ${APP_ARGS[@]+"${APP_ARGS[@]}"}
+}
+
+status=0
+if [[ -e /dev/fd/0 ]]; then
+  launch_bwrap <&0 &
+else
+  launch_bwrap &
+fi
+BWRAP_PID=$!
+
+# The child inherited APPS_LOCK_FD and keeps the shared flock active until it
+# closes all extra FDs immediately before exec'ing bwrap; drop the parent copy
+# now so the lock is released as soon as bin/share FDs are opened.
+release_apps_lock
+
+wait "$BWRAP_PID" || status=$?
+BWRAP_PID=""
+
+exit "$status"

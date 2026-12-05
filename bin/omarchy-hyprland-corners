@@ -38,6 +38,7 @@ for mode in sharp rounded; do
 done
 
 omarchy-restart-hyprctl
-# T3 Code reads the new rounding from Hyprland, so it follows after the reload.
+# T3 Code and sandboxed native apps read rounding after the reload.
 omarchy-theme-set-t3code || true
+omarchy-theme-write-ui-state || true
 omarchy-notification-send -g 󰘇 "$LABEL"
