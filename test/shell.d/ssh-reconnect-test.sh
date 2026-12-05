@@ -119,7 +119,7 @@ EOF
 }
 
 disarm=$(printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?25h')
-leave_alt_screen=$(printf '\e[?1049l')
+leave_alt_screen=$(printf '\e7\e[?1049l')
 
 # Launch all independent pty cases in parallel so the 2s thresholds overlap.
 run_case_dir "$fake_dir/c1" "0 255" host & worker_pids+=("$!")
@@ -217,6 +217,10 @@ out=$(cat "$fake_dir/c4/out")
 [[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c4/count") == 1 )) ||
   fail "remote command exiting 255 is not replayed" "$out"
 pass "remote command exiting 255 is not replayed"
+
+[[ $out == *"$disarm$leave_alt_screen"* ]] ||
+  fail "a dropped remote command leaves the alternate screen" "$out"
+pass "a dropped remote command leaves the alternate screen"
 
 out=$(cat "$fake_dir/c5/out")
 [[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c5/count") == 1 )) ||
