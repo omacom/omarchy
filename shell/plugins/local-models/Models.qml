@@ -32,10 +32,10 @@ Item {
     onLoaded: root.parseLocalModel(text())
   }
 
-  // The catalog's recipes as this machine sees them (fits, best, installed),
-  // which the agents panel's + offers from.
+  // The catalog's recipe metadata, watched for package and model changes.
   property var localRecipes: []
-  property var recipeOffers: []
+  property bool recipeOffersReady: false
+  property bool recipeRefreshPending: false
 
   FileView {
     id: localRecipesFile
@@ -58,8 +58,12 @@ Item {
   }
 
   function refreshRecipes() {
-    if (recipeRefresh.running) return
-    recipeOffers = []
+    recipeOffersReady = false
+    if (recipeRefresh.running) {
+      recipeRefreshPending = true
+      return
+    }
+    recipeRefreshPending = false
     recipeRefresh.running = true
   }
 
@@ -68,9 +72,19 @@ Item {
     command: ["omarchy-models", "list", "--json"]
     stdout: StdioCollector { id: recipeOutput; waitForEnd: true }
     onExited: function(exitCode) {
+      if (root.recipeRefreshPending) {
+        Qt.callLater(function() {
+          if (root.recipeRefreshPending) root.refreshRecipes()
+        })
+        return
+      }
       if (exitCode !== 0) return
       var recipes = root.parseRecipes(recipeOutput.text)
-      if (recipes) root.recipeOffers = recipes
+      if (recipes) {
+        root.localRecipes = recipes
+        root.recipeOffersReady = true
+        if (!root.localModel.models) root.refreshLocal()
+      }
     }
   }
 
