@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Claim Hyprland session startup
+# omarchy:summary=Start the Omarchy services for a Hyprland session once
 # omarchy:hidden=true
 
 set -euo pipefail
@@ -30,4 +30,10 @@ if [[ ! -e $claim ]]; then
   done
 fi
 
-mkdir -- "$claim" 2>/dev/null
+mkdir -- "$claim" 2>/dev/null || exit 1
+
+# Keep the compositor's own launch behavior for each service.
+if ! result=$(hyprctl dispatch 'o.run_default_autostart') || [[ $result != "ok" ]]; then
+  rmdir -- "$claim"
+  exit 1
+fi
