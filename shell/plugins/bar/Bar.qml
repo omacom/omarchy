@@ -284,6 +284,7 @@ Item {
     api.barHidden = Qt.binding(function() { return root.barHidden })
     api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
     api.barSize = Qt.binding(function() { return root.barSize })
+    api.barSizes = Qt.binding(function() { return BarSizes.detached(root.screenBarSizes) })
     api.transparent = Qt.binding(function() { return root.transparent })
     api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
     api.traySectionDragActive = Qt.binding(function() { return root.traySectionDragActive })
@@ -818,7 +819,7 @@ Item {
   }
 
   function barSizeFor(screenName) {
-    return BarModel.barSizeFor(root.screenBarSizes, screenName, root.barSize)
+    return BarSizes.sizeFor(root.screenBarSizes, screenName, root.barSize)
   }
 
   function normalizePosition(value) {

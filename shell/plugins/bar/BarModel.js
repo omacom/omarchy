@@ -644,15 +644,6 @@ function cutoutPending(cutouts, position, screenName, logicalWidth, logicalHeigh
   return described && !(cutoutTop(cutouts, screenName, logicalWidth, logicalHeight, devicePixelRatio, mode) > 0)
 }
 
-// The bar's thickness on the screen with this name, from the sizes a bar
-// publishes by screen name, or `fallback` (its configured size) for a screen
-// it has none for.
-function barSizeFor(sizes, screenName, fallback) {
-  var name = String(screenName || "")
-  var size = sizes && Object.prototype.hasOwnProperty.call(sizes, name) ? Number(sizes[name]) : 0
-  return size > 0 ? size : fallback
-}
-
 // Only a real fullscreen window covering the output takes the bar's clicks.
 // Scrolling keeps fullscreen flags on columns outside the viewport.
 function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceName, screen) {
@@ -676,7 +667,6 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
 
 if (typeof module !== "undefined") {
   module.exports = {
-    barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
     cutoutPending: cutoutPending,
