@@ -57,10 +57,12 @@ import time
 from omarchy_voice.audio import pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   LocalModelBrain,
+  RoutedVoiceBrain,
   SpokenProseChunker,
   _open_app_tool,
   _run_shell_tool,
   discover_local_model,
+  discover_router_model,
   iter_sse_deltas,
   sanitize_spoken_text,
   try_local_reflex,
@@ -260,6 +262,68 @@ try:
 finally:
   llm_srv.shutdown()
   llm_srv.server_close()
+
+# --- RoutedVoiceBrain: fast local tool execution + seamless default-agent escalation with spoken filler ---
+class StubRouterHandler(http.server.BaseHTTPRequestHandler):
+  def log_message(self, fmt, *args): pass
+  def do_POST(self):
+    n = int(self.headers.get("Content-Length") or 0)
+    req = json.loads(self.rfile.read(n).decode("utf-8"))
+    user_msg = req["messages"][-1]["content"].lower()
+    if "hacker news" in user_msg:
+      tc = {"id": "r1", "type": "function", "function": {"name": "open_url", "arguments": json.dumps({"url": "https://news.ycombinator.com", "private": True})}}
+    elif "screen" in user_msg:
+      tc = {"id": "r2", "type": "function", "function": {"name": "see_screen", "arguments": json.dumps({"question": "What is on screen?"})}}
+    else:
+      tc = {"id": "r3", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"filler": "Give me a second to check the code."})}}
+    body = json.dumps({"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [tc]}}]}).encode()
+    self.send_response(200)
+    self.send_header("Content-Type", "application/json")
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
+
+rsrv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StubRouterHandler)
+threading.Thread(target=rsrv.serve_forever, daemon=True).start()
+try:
+  router_spawned = []
+  agent_calls = []
+  fillers_heard = []
+
+  class FakeAgentBrain:
+    name = "agent:codex"
+    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
+      agent_calls.append((user_text, image_jpeg is not None))
+      yield "Found two race conditions in auth."
+
+  rb = RoutedVoiceBrain(
+    f"http://127.0.0.1:{rsrv.server_address[1]}/v1",
+    "omarchy-voice-router-0.6b",
+    "",
+    agent_brain=FakeAgentBrain(),
+    spawn=router_spawned.append,
+    screen_capturer=lambda: b"\xff\xd8\xffJPG",
+  )
+  # 1. Easy local task: handled locally without touching agent_brain or emitting filler!
+  local_out = "".join(rb.stream_reply("Pop open Hacker News in a private tab", [], on_filler=fillers_heard.append))
+  assert local_out == "Opening news.ycombinator.com in a private window."
+  assert router_spawned[-1] == ["omarchy-launch-browser", "--private", "https://news.ycombinator.com"]
+  assert agent_calls == [] and fillers_heard == []
+
+  # 2. Screen vision: emits filler, captures screenshot, hands image_jpeg to agent/vision brain!
+  vis_out = "".join(rb.stream_reply("What is on my screen?", [], on_filler=fillers_heard.append))
+  assert fillers_heard[-1] == "Let me take a look."
+  assert agent_calls[-1] == ("What is on screen?", True)
+  assert "race conditions" in vis_out
+
+  # 3. Complex task: emits router's tailored filler and seamlessly streams default agent!
+  esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))
+  assert fillers_heard[-1] == "Give me a second to check the code."
+  assert agent_calls[-1] == ("Audit the auth middleware", False)
+  assert esc_out == "Found two race conditions in auth."
+finally:
+  rsrv.shutdown()
+  rsrv.server_close()
 
 # --- Discovery security: exact ~/.local/state + ~/.config paths, loopback local & DNS-verified HTTPS remote ---
 fake_home = tmp / "home"

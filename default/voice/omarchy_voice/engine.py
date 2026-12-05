@@ -222,17 +222,15 @@ class VoiceEngine:
       if self.enable_filler:
         if self.filler_delay_secs is not None:
           filler_delay = self.filler_delay_secs
+        elif getattr(self.brain, "name", "").startswith("router:"):
+          # RoutedVoiceBrain supplies its own tailored filler via on_filler when escalating.
+          filler_delay = None
         elif getattr(self.brain, "name", "").startswith("agent:"):
           filler_delay = AGENT_FILLER_DELAY_SECS
         else:
           filler_delay = LOCAL_FILLER_DELAY_SECS
 
-      tokens = self.brain.stream_reply(
-        user_text,
-        list(self.history),
-        cancel_check=lambda: not self._is_current_turn(turn_id, turn_cancel),
-      )
-      self._speak_stream(user_text, tokens, turn_id, turn_cancel, filler_delay=filler_delay)
+      self._speak_brain_turn(user_text, turn_id, turn_cancel, filler_delay=filler_delay)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
@@ -253,10 +251,33 @@ class VoiceEngine:
     self._filler_idx += 1
     return phrase
 
+  def _speak_brain_turn(
+    self,
+    user_text: str,
+    turn_id: int,
+    turn_cancel: threading.Event,
+    filler_delay: float | None = None,
+  ) -> None:
+    filler_cb_holder: list[Callable[[str], None]] = []
+
+    def dispatch_filler(phrase: str) -> None:
+      if filler_cb_holder:
+        filler_cb_holder[0](phrase)
+
+    def _stream_factory(on_filler: Callable[[str], None]) -> Iterable[str]:
+      filler_cb_holder.append(on_filler)
+      cancel_fn = lambda: not self._is_current_turn(turn_id, turn_cancel)
+      try:
+        return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler)
+      except TypeError:
+        return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn)
+
+    self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay)
+
   def _speak_stream(
     self,
     user_text: str,
-    token_stream: Iterable[str],
+    token_stream: Iterable[str] | Callable[[Callable[[str], None]], Iterable[str]],
     turn_id: int,
     turn_cancel: threading.Event,
     filler_delay: float | None = None,
@@ -268,10 +289,22 @@ class VoiceEngine:
     first_clause_arrived = threading.Event()
     filler_lock = threading.Lock()
     real_clause_started = False
+    filler_sent = False
     tts_error: list[Exception] = []
 
     def cancelled() -> bool:
       return worker_done.is_set() or not self._is_current_turn(turn_id, turn_cancel)
+
+    def emit_filler(phrase: str) -> None:
+      nonlocal filler_sent
+      cleaned = phrase.strip()
+      if not cleaned or cancelled():
+        return
+      with filler_lock:
+        if real_clause_started or filler_sent or cancelled():
+          return
+        filler_sent = True
+      self._put_clause(clause_queue, (cleaned, True), cancelled)
 
     def tts_worker() -> None:
       try:
@@ -312,20 +345,15 @@ class VoiceEngine:
       def _maybe_speak_filler() -> None:
         if first_clause_arrived.wait(timeout=filler_delay):
           return
-        if cancelled():
-          return
-        with filler_lock:
-          if real_clause_started or cancelled():
-            return
-          phrase = self._next_filler()
-        self._put_clause(clause_queue, (phrase, True), cancelled)
+        emit_filler(self._next_filler())
 
       filler_thread = threading.Thread(target=_maybe_speak_filler, daemon=True)
       filler_thread.start()
 
+    resolved_stream = token_stream(emit_filler) if callable(token_stream) else token_stream
     chunker = SpokenProseChunker()
     try:
-      for token in token_stream:
+      for token in resolved_stream:
         if cancelled():
           break
         for clause in chunker.feed(token):

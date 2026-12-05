@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -16,6 +17,25 @@ import urllib.parse
 import urllib.request
 
 from .client import local_ai_config_dir, local_ai_state_dir
+
+ROUTER_SYSTEM_PROMPT = (
+  "Omarchy Voice Router. Call one tool: local desktop tools for quick OS actions, "
+  "see_screen for visual screen inspection, quick_reply for trivial greetings/thanks/mental math, "
+  "or escalate with a brief spoken filler for coding, research, writing, emails, todos, git, or complex tasks."
+)
+
+ROUTER_TOOLS = [
+  {"type": "function", "function": {"name": "open_app", "description": "Open app/webapp/browser/terminal/editor/files", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
+  {"type": "function", "function": {"name": "open_url", "description": "Open URL in browser (optional private)", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "private": {"type": "boolean"}}, "required": ["url"]}}},
+  {"type": "function", "function": {"name": "set_theme", "description": "Switch theme or next_background", "parameters": {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}}},
+  {"type": "function", "function": {"name": "adjust_audio", "description": "Audio mute/unmute/up/down/set", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["mute", "unmute", "up", "down", "set"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "adjust_display", "description": "Brightness up/down/set or nightlight", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["up", "down", "set", "nightlight"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "switch_workspace", "description": "Workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
+  {"type": "function", "function": {"name": "desktop_action", "description": "Quick OS action/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "lock", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd"]}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "see_screen", "description": "Inspect screen via silent screenshot", "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}},
+  {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial chat/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
+  {"type": "function", "function": {"name": "escalate", "description": "Hand off complex task to default agent with spoken filler", "parameters": {"type": "object", "properties": {"filler": {"type": "string"}}, "required": ["filler"]}}},
+]
 
 VOICE_SYSTEM_PROMPT = (
   "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, see_screen, run_shell. "
@@ -427,6 +447,44 @@ def try_local_reflex(
   return None
 
 
+def _is_router_recipe(recipe: str, entry: dict) -> bool:
+  kind = str(entry.get("kind") or "")
+  return kind == "voice-router" or "voice-router" in recipe.lower()
+
+
+def discover_router_model() -> tuple[str, str, str] | None:
+  """Return (endpoint_v1_url, model_recipe, api_key) for an active local voice router model."""
+  env_url = os.environ.get("OMARCHY_VOICE_ROUTER_URL", "").strip().rstrip("/")
+  if env_url:
+    parsed = urllib.parse.urlsplit(env_url)
+    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
+      key_file = local_ai_config_dir() / "key"
+      api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
+      return env_url, os.environ.get("OMARCHY_VOICE_ROUTER_MODEL", "omarchy-voice-router"), api_key
+
+  status_file = local_ai_state_dir() / "status.json"
+  if not status_file.is_file():
+    return None
+  try:
+    data = json.loads(status_file.read_text(encoding="utf-8"))
+  except Exception:
+    return None
+  models = data.get("models")
+  if not isinstance(models, dict):
+    return None
+
+  key_file = local_ai_config_dir() / "key"
+  api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
+  for recipe, entry in models.items():
+    if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
+      continue
+    endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+    parsed = urllib.parse.urlsplit(endpoint)
+    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
+      return endpoint, recipe, api_key
+  return None
+
+
 def discover_local_model() -> tuple[str, str, str] | None:
   """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
   status_file = local_ai_state_dir() / "status.json"
@@ -451,7 +509,12 @@ def discover_local_model() -> tuple[str, str, str] | None:
 
   for recipe in ordered:
     entry = models.get(recipe)
-    if not isinstance(entry, dict) or entry.get("kind", "text") != "text" or entry.get("unit") != "active":
+    if (
+      not isinstance(entry, dict)
+      or entry.get("kind", "text") != "text"
+      or entry.get("unit") != "active"
+      or _is_router_recipe(recipe, entry)
+    ):
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
     parsed = urllib.parse.urlsplit(endpoint)
@@ -695,12 +758,26 @@ class LocalModelBrain:
     user_text: str,
     history: list[dict[str, str]],
     cancel_check: Callable[[], bool] | None = None,
+    on_filler: Callable[[str], None] | None = None,
+    image_jpeg: bytes | None = None,
   ) -> Iterator[str]:
     url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
+    user_msg: dict
+    if image_jpeg:
+      b64 = base64.b64encode(image_jpeg).decode("ascii")
+      user_msg = {
+        "role": "user",
+        "content": [
+          {"type": "text", "text": user_text},
+          {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+        ],
+      }
+    else:
+      user_msg = {"role": "user", "content": user_text}
     messages: list[dict] = [
       {"role": "system", "content": VOICE_SYSTEM_PROMPT},
       *history,
-      {"role": "user", "content": user_text},
+      user_msg,
     ]
     use_tools = True
     yielded_any = False
@@ -831,12 +908,21 @@ class DefaultAgentBrain:
     user_text: str,
     history: list[dict[str, str]],
     cancel_check: Callable[[], bool] | None = None,
+    on_filler: Callable[[str], None] | None = None,
+    image_jpeg: bytes | None = None,
   ) -> Iterator[str]:
     lines = [AGENT_SYSTEM_PROMPT, ""]
     for turn in history[-6:]:
       role = "User" if turn.get("role") == "user" else "Assistant"
       lines.append(f"{role}: {turn.get('content', '')}")
-    lines.append(f"User: {user_text}")
+    temp_img: Path | None = None
+    if image_jpeg:
+      temp_img = Path(f"/tmp/omarchy-voice-screen-{os.getpid()}.jpg")
+      temp_img.write_bytes(image_jpeg)
+      os.chmod(temp_img, 0o600)
+      lines.append(f"User: {user_text} (A current screenshot of the user's screen is at {temp_img}.)")
+    else:
+      lines.append(f"User: {user_text}")
     prompt = "\n".join(lines)
 
     if self.agent_id == "claude" and shutil.which("claude"):
@@ -850,8 +936,10 @@ class DefaultAgentBrain:
         "--ephemeral",
         "-c",
         "shell_environment_policy.inherit=all",
-        prompt,
       ]
+      if temp_img is not None:
+        cmd.extend(["-i", str(temp_img)])
+      cmd.append(prompt)
     elif self.agent_id == "opencode" and shutil.which("opencode"):
       cmd = ["opencode", "run", prompt]
     elif self.agent_id == "agy" and shutil.which("agy"):
@@ -859,6 +947,8 @@ class DefaultAgentBrain:
     elif shutil.which(self.agent_id):
       cmd = [self.agent_id, "-p", prompt]
     else:
+      if temp_img is not None:
+        temp_img.unlink(missing_ok=True)
       yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
       return
 
@@ -880,14 +970,237 @@ class DefaultAgentBrain:
         except subprocess.TimeoutExpired:
           proc.kill()
           proc.wait(timeout=0.5)
+      if temp_img is not None:
+        temp_img.unlink(missing_ok=True)
 
 
-def resolve_brain():
-  """Pick the active local omarchy-models text model, else Omarchy's default agent."""
-  local = discover_local_model()
-  if local is not None:
-    return LocalModelBrain(*local)
+class RoutedVoiceBrain:
+  """Two-tier voice brain: ultra-fast local router (~80ms GPU / ~220ms CPU) + seamless default-agent handoff."""
 
+  def __init__(
+    self,
+    router_url: str,
+    router_model: str,
+    router_key: str,
+    agent_brain,
+    vision_brain=None,
+    runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+    spawn: Callable[[list[str]], None] | None = None,
+    app_opener: Callable[[str], str] | None = None,
+    screen_capturer: Callable[[], bytes | None] | None = None,
+  ) -> None:
+    self.router_url = router_url.rstrip("/")
+    self.router_model = router_model
+    self.router_key = router_key
+    self.agent_brain = agent_brain
+    self.vision_brain = vision_brain
+    self.runner = runner or _run_quiet
+    self.spawn = spawn or _launch_detached
+    self.app_opener = app_opener or (lambda name: _open_app_tool(name, spawn=self.spawn))
+    self.screen_capturer = screen_capturer or _capture_screen_jpeg
+    self.name = f"router:{router_model}->{agent_brain.name}"
+
+  def _route(self, user_text: str) -> tuple[str, dict] | None:
+    url = self.router_url if self.router_url.endswith("/chat/completions") else f"{self.router_url}/chat/completions"
+    payload = {
+      "model": self.router_model,
+      "messages": [
+        {"role": "system", "content": ROUTER_SYSTEM_PROMPT},
+        {"role": "user", "content": user_text},
+      ],
+      "tools": ROUTER_TOOLS,
+      "tool_choice": "required",
+      "temperature": 0.0,
+      "max_tokens": 64,
+      "chat_template_kwargs": {"enable_thinking": False},
+    }
+    headers = {"Content-Type": "application/json"}
+    if self.router_key:
+      headers["Authorization"] = f"Bearer {self.router_key}"
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=15) as resp:
+      data = json.loads(resp.read().decode("utf-8"))
+    msg = (data.get("choices") or [{}])[0].get("message") or {}
+    tcs = msg.get("tool_calls") or []
+    if not tcs:
+      return None
+    fn = tcs[0].get("function") or {}
+    name = str(fn.get("name") or "").strip()
+    raw_args = fn.get("arguments") or "{}"
+    try:
+      args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args if isinstance(raw_args, dict) else {})
+    except json.JSONDecodeError:
+      args = {}
+    return (name, args) if name else None
+
+  def _execute_local(self, tool_name: str, args: dict) -> str | None:
+    if tool_name == "open_app":
+      name = str(args.get("name") or "").strip()
+      res = self.app_opener(name)
+      if res.strip() == "exit=0":
+        return f"Opening {name}."
+      return f"{name} isn't installed on this machine."
+
+    if tool_name == "open_url":
+      raw_url = str(args.get("url") or "").strip()
+      if not raw_url:
+        return None
+      url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
+      parsed = urllib.parse.urlsplit(url)
+      if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+      cmd = ["omarchy-launch-browser", "--private", url] if args.get("private") else ["omarchy-launch-browser", url]
+      self.spawn(cmd)
+      host = parsed.netloc.removeprefix("www.")
+      return f"Opening {host} in a private window." if args.get("private") else f"Opening {host}."
+
+    if tool_name == "set_theme":
+      theme = str(args.get("theme") or "").strip()
+      if not theme:
+        return None
+      if _norm_key(theme) in ("nextbackground", "nextwallpaper"):
+        self.spawn(["omarchy-theme-bg-next"])
+        return "Switching background."
+      proc = self.runner(["omarchy-theme-list"])
+      themes = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+      match = _match_theme(theme, themes)
+      if match:
+        self.spawn(["omarchy-theme-set", match])
+        return f"Switching theme to {match}."
+      return f"I couldn't find a theme named {theme}."
+
+    if tool_name == "adjust_audio":
+      act = str(args.get("action") or "").lower()
+      if act == "mute":
+        self.runner(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"])
+        return "Muted."
+      if act == "unmute":
+        self.runner(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
+        return "Unmuted."
+      if act == "up":
+        self.runner(["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+"])
+        return "Turned volume up."
+      if act == "down":
+        self.runner(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"])
+        return "Turned volume down."
+      if act == "set" and args.get("value") is not None:
+        pct = max(0, min(100, int(args["value"])))
+        self.runner(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"])
+        return f"Volume set to {pct} percent."
+      return None
+
+    if tool_name == "adjust_display":
+      act = str(args.get("action") or "").lower()
+      if act == "up":
+        self.runner(["omarchy-brightness-display", "+15%"])
+        return "Turned brightness up."
+      if act == "down":
+        self.runner(["omarchy-brightness-display", "15%-"])
+        return "Turned brightness down."
+      if act == "set" and args.get("value") is not None:
+        pct = max(1, min(100, int(args["value"])))
+        self.runner(["omarchy-brightness-display", f"{pct}%"])
+        return f"Brightness set to {pct} percent."
+      if act == "nightlight":
+        self.spawn(["omarchy-toggle-nightlight"])
+        return "Toggled night light."
+      return None
+
+    if tool_name == "switch_workspace":
+      target = str(args.get("target") or "").strip().lower()
+      if target == "next":
+        self.runner(["hyprctl", "dispatch", "workspace", "+1"])
+        return "Next workspace."
+      if target in ("previous", "prev"):
+        self.runner(["hyprctl", "dispatch", "workspace", "-1"])
+        return "Previous workspace."
+      if target.isdigit() and 1 <= int(target) <= 10:
+        self.runner(["hyprctl", "dispatch", "workspace", target])
+        return f"Switched to workspace {target}."
+      return None
+
+    if tool_name == "desktop_action":
+      act = str(args.get("action") or "").lower()
+      if act == "screenshot":
+        self.spawn(["omarchy-capture-screenshot"])
+        return "Taking a screenshot."
+      if act == "lock":
+        self.spawn(["omarchy-system-lock"])
+        return "Locking the screen."
+      if act == "battery":
+        proc = self.runner(["omarchy-battery-remaining"])
+        out = proc.stdout.strip()
+        return f"Battery is at {out}." if proc.returncode == 0 and out else "I couldn't read a battery on this machine."
+      if act == "time":
+        return f"It's {datetime.now().strftime('%-I:%M %p')}."
+      if act == "date":
+        return datetime.now().strftime("Today is %A, %B %-d.")
+      if act == "power_performance":
+        self.runner(["powerprofilesctl", "set", "performance"])
+        return "Switched to performance mode."
+      if act == "power_balanced":
+        self.runner(["powerprofilesctl", "set", "balanced"])
+        return "Switched to balanced power mode."
+      if act == "power_saver":
+        self.runner(["powerprofilesctl", "set", "power-saver"])
+        return "Switched to power saver mode."
+      if act == "toggle_idle":
+        self.spawn(["omarchy-toggle-idle"])
+        return "Toggled idle lock."
+      if act == "toggle_dnd":
+        self.spawn(["omarchy-toggle-notification-silencing"])
+        return "Toggled do not disturb."
+      return None
+
+    if tool_name == "quick_reply":
+      txt = str(args.get("text") or "").strip()
+      return txt or None
+
+    return None
+
+  def stream_reply(
+    self,
+    user_text: str,
+    history: list[dict[str, str]],
+    cancel_check: Callable[[], bool] | None = None,
+    on_filler: Callable[[str], None] | None = None,
+  ) -> Iterator[str]:
+    try:
+      decision = self._route(user_text)
+    except Exception:
+      decision = None
+
+    if decision is not None:
+      tool_name, args = decision
+      if tool_name == "see_screen":
+        if on_filler:
+          on_filler("Let me take a look.")
+        jpg = self.screen_capturer()
+        target_brain = self.vision_brain or self.agent_brain
+        question = str(args.get("question") or user_text)
+        yield from target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg)
+        return
+
+      if tool_name != "escalate":
+        local_reply = self._execute_local(tool_name, args)
+        if local_reply is not None:
+          yield local_reply
+          return
+
+      filler = str(args.get("filler") or "Give me a second.").strip() or "Give me a second."
+      if on_filler:
+        on_filler(filler)
+      yield from self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check)
+      return
+
+    # Fallback if router returned no tool call or was unreachable.
+    if on_filler:
+      on_filler("Give me a second.")
+    yield from self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check)
+
+
+def _resolve_default_agent_id() -> str:
   agent_id = ""
   if shutil.which("omarchy-default-agent"):
     proc = _run_quiet(["omarchy-default-agent"])
@@ -898,6 +1211,28 @@ def resolve_brain():
       if shutil.which(candidate):
         agent_id = candidate
         break
+  return agent_id
+
+
+def resolve_brain():
+  """Pick fast local router -> default agent when available; else local text model or default agent."""
+  local = discover_local_model()
+  router = discover_router_model()
+  agent_id = _resolve_default_agent_id()
+
+  if router is not None:
+    vision_brain = LocalModelBrain(*local) if local is not None else None
+    if agent_id:
+      agent_brain = DefaultAgentBrain(agent_id)
+    elif vision_brain is not None:
+      agent_brain = vision_brain
+    else:
+      raise RuntimeError("No escalation brain available: sign in to an agent or start a local text model.")
+    return RoutedVoiceBrain(*router, agent_brain=agent_brain, vision_brain=vision_brain)
+
+  if local is not None:
+    return LocalModelBrain(*local)
+
   if not agent_id:
     raise RuntimeError(
       "No voice brain available: start a local text model (`omarchy models use best text`) or sign in to an agent."
