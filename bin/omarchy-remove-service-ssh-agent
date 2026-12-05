@@ -15,14 +15,15 @@ systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 manager_environment=$(systemctl --user show-environment)
 if [[ -n $SSH_AUTH_SOCK ]] && grep -Fqx "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" <<<"$manager_environment"; then
   systemctl --user unset-environment SSH_AUTH_SOCK
+  dbus-update-activation-environment --systemd --unset=SSH_AUTH_SOCK 2>/dev/null || true
 fi
 if grep -Fqx 'SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass' <<<"$manager_environment"; then
   systemctl --user unset-environment SSH_ASKPASS
+  dbus-update-activation-environment --systemd --unset=SSH_ASKPASS 2>/dev/null || true
 fi
 if grep -Fqx 'SSH_ASKPASS_REQUIRE=prefer' <<<"$manager_environment"; then
   systemctl --user unset-environment SSH_ASKPASS_REQUIRE
+  dbus-update-activation-environment --systemd --unset=SSH_ASKPASS_REQUIRE 2>/dev/null || true
 fi
-
-dbus-update-activation-environment --systemd --unset=SSH_AUTH_SOCK --unset=SSH_ASKPASS --unset=SSH_ASKPASS_REQUIRE 2>/dev/null || true
 
 echo "SSH agent disabled. Log out and back in to remove its environment from every application."
