@@ -409,10 +409,12 @@ function o.window(match, rules)
   end
 end
 
+o.transparent_opacity = "0.985 0.96"
+
 -- Opt a window in to Omarchy's standard active/inactive transparency. The tag
 -- lets Appearance > Windows > Window Opacity turn these windows opaque or glassy.
 function o.transparent_window(match, opacity)
-  o.window(match, { opacity = opacity or "0.985 0.96", tag = "+transparent-window" })
+  o.window(match, { opacity = opacity or o.transparent_opacity, tag = "+transparent-window" })
 end
 
 -- Dynamic tags carry their name; rule-applied tags carry a trailing "*".
