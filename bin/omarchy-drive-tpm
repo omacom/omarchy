@@ -1,0 +1,847 @@
+#!/bin/bash
+
+# omarchy:summary=Manage TPM 2.0 unlocking for encrypted drives
+# omarchy:args=[status|enroll|reseal|wipe] [--allow-unsafe] [--keep-autologin] [--yes] [drive]
+# omarchy:examples=omarchy drive tpm status | omarchy drive tpm enroll | omarchy drive tpm reseal | omarchy drive tpm enroll --allow-unsafe --keep-autologin
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+ACTION="${1:-status}"
+shift || true
+
+MKINITCPIO_CONF="${OMARCHY_MKINITCPIO_CONF:-/etc/mkinitcpio.conf}"
+MKINITCPIO_DIR="${OMARCHY_MKINITCPIO_DIR:-/etc/mkinitcpio.conf.d}"
+TPM_HOOKS_DROP_IN="$MKINITCPIO_DIR/omarchy_tpm_unlock.conf"
+# status and wipe also run from a plain ssh command, where OMARCHY_PATH is unset.
+TPM_HOOKS_SOURCE="${OMARCHY_PATH:-}/default/mkinitcpio/omarchy_tpm_unlock.conf"
+LIMINE_DROP_INS="${OMARCHY_LIMINE_DROP_INS:-/etc/limine-entry-tool.d}"
+TPM_CMDLINE_DROP_IN="$LIMINE_DROP_INS/99-omarchy-tpm-unlock.conf"
+LIMINE_USR_DROP_INS="${OMARCHY_LIMINE_USR_DROP_INS:-/usr/share/limine-entry-tool.d}"
+LIMINE_ENTRY_CONF="${OMARCHY_LIMINE_ENTRY_CONF:-/etc/limine-entry-tool.conf}"
+LIMINE_DEFAULT_CONF="${OMARCHY_LIMINE_DEFAULT_CONF:-/etc/default/limine}"
+CRYPTTAB_INITRAMFS="${OMARCHY_CRYPTTAB_INITRAMFS:-/etc/crypttab.initramfs}"
+SDDM_AUTOLOGIN="${OMARCHY_SDDM_AUTOLOGIN:-/etc/sddm.conf.d/autologin.conf}"
+TPM_STATE_DIR="${OMARCHY_TPM_STATE_DIR:-/var/lib/omarchy/drive-tpm}"
+AUTOLOGIN_BACKUP="$TPM_STATE_DIR/sddm-autologin.conf"
+BOOT_SWITCHED="$TPM_STATE_DIR/boot-switched"
+INITCPIO_INSTALL_DIRS="${OMARCHY_INITCPIO_INSTALL_DIRS:-/etc/initcpio/install /usr/lib/initcpio/install}"
+PROC_CMDLINE="${OMARCHY_PROC_CMDLINE:-/proc/cmdline}"
+
+# The hooks Omarchy's drop-ins compose for an encrypted Limine install. The TPM
+# drop-in maps the busybox ones among them to systemd hooks, and the rest work
+# unchanged in a systemd initramfs. Any other hook may carry a busybox runtime
+# script that would silently stop running, so enrollment refuses to switch it.
+KNOWN_HOOKS="base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs resume"
+BUSYBOX_ONLY_HOOKS="udev keymap consolefont encrypt btrfs-overlayfs resume"
+
+root_luks_device() {
+  local root_source ancestry device
+  root_source=$(findmnt -no SOURCE / 2>/dev/null) && [[ -n $root_source ]] || return 1
+  ancestry=$(lsblk -nsrpo NAME,TYPE,FSTYPE "${root_source%%[*}" 2>/dev/null) || return 1
+  device=$(awk '$3 == "crypto_LUKS" { print $1; exit }' <<<"$ancestry")
+  if [[ -n $device ]]; then
+    readlink -f "$device"
+  elif awk '$2 == "crypt" { found = 1 } END { exit !found }' <<<"$ancestry"; then
+    return 1
+  fi
+}
+
+tpm2_device_present() {
+  local list status=0
+  list=$(systemd-cryptenroll --tpm2-device=list 2>&1) || status=$?
+  if (( status != 0 )) || [[ $list == *"No suitable TPM2 devices"* || $list == *"not installed"* || -z $list ]]; then
+    return 1
+  fi
+  grep -qE '/dev/tpm' <<<"$list"
+}
+
+luks_tpm2_slots() {
+  local drive=$1 json
+  # Read the keyslots from the JSON header, not the text dump. The text dump
+  # prints systemd-tpm2 token details (including "Keyslot:") through the token
+  # plugin, which on cryptsetup 2.8 / systemd 261 writes them to stderr, so a
+  # stdout-only parse never sees the keyslot of a token that is really there.
+  json=$(sudo cryptsetup luksDump --dump-json-metadata "$drive" 2>/dev/null) || return 1
+  jq -r '[.tokens[]? | select(.type == "systemd-tpm2") | .keyslots[]?] | join(",")' <<<"$json"
+}
+
+# The PCRs the drive's TPM key is sealed to, as systemd-cryptenroll takes them
+# ("0+7"). Empty when there is no token or it records no PCRs.
+luks_tpm2_pcrs() {
+  local drive=$1 json
+  json=$(sudo cryptsetup luksDump --dump-json-metadata "$drive" 2>/dev/null) || return 1
+  jq -r '[.tokens[]? | select(.type == "systemd-tpm2") | .["tpm2-pcrs"][]?] | unique | map(tostring) | join("+")' <<<"$json"
+}
+
+# True when this boot's systemd-cryptsetup unit for the root logged that the TPM
+# would not unseal the key, so the boot fell back to the passphrase. That
+# happens when the PCR values differ from the ones the key was sealed to.
+tpm_refused_this_boot() {
+  local -a params=()
+  local param name="" log
+  [[ -r $PROC_CMDLINE ]] || return 1
+  read -ra params <"$PROC_CMDLINE" || true
+  for param in "${params[@]}"; do
+    if [[ $param == rd.luks.name=*=* ]]; then
+      name=${param##*=}
+    fi
+  done
+  [[ -n $name ]] || return 1
+  log=$(sudo journalctl -b -o cat -u "systemd-cryptsetup@$name.service" 2>/dev/null) || return 1
+  grep -qE "policy does not match|Failed to unseal" <<<"$log"
+}
+
+# The HOOKS line mkinitcpio builds from: mkinitcpio.conf, then every drop-in in
+# the order mkinitcpio sorts them. "installed" reads the drop-ins as they are;
+# "without-tpm" leaves this command's drop-in out, for the line enrollment
+# starts from; "with-tpm" puts the shipped copy in its place, for the line
+# enrollment produces. A drop-in that fails to source fails the whole read
+# rather than give a line mkinitcpio would not build.
+composed_hooks() {
+  local mode="${1:-installed}" ours="${TPM_HOOKS_DROP_IN##*/}"
+  local -a names=()
+
+  if [[ ! -f $MKINITCPIO_CONF && ! -d $MKINITCPIO_DIR ]]; then
+    return 1
+  fi
+
+  if [[ -d $MKINITCPIO_DIR ]]; then
+    mapfile -t names < <(
+      {
+        find "$MKINITCPIO_DIR" -maxdepth 1 -xtype f -name '*.conf' -printf '%f\n'
+        [[ $mode != "with-tpm" ]] || echo "$ours"
+      } | LC_ALL=C.UTF-8 sort -Vu
+    )
+  fi
+
+  bash -c '
+    HOOKS=()
+    conf_file=$1 conf_dir=$2 mode=$3 ours=$4 shipped=$5
+    shift 5
+    if [[ -f $conf_file ]]; then
+      source "$conf_file" >/dev/null 2>&1 || exit 1
+    fi
+    for name in "$@"; do
+      dropin=$conf_dir/$name
+      if [[ $name == "$ours" ]]; then
+        [[ $mode != "without-tpm" ]] || continue
+        [[ $mode != "with-tpm" ]] || dropin=$shipped
+      fi
+      source "$dropin" >/dev/null 2>&1 || exit 1
+    done
+    echo "${HOOKS[*]}"
+  ' bash "$MKINITCPIO_CONF" "$MKINITCPIO_DIR" "$mode" "$ours" "$TPM_HOOKS_SOURCE" "${names[@]}"
+}
+
+hook_listed() {
+  [[ " $2 " == *" $1 "* ]]
+}
+
+initramfs_has_sd_encrypt() {
+  local hooks
+  hooks=$(composed_hooks 2>/dev/null) || return 1
+  hook_listed sd-encrypt "$hooks"
+}
+
+# Only Omarchy's busybox line, unlocking root through encrypt, is switched.
+check_busybox_hooks() {
+  local hooks=$1 hook
+
+  if ! hook_listed udev "$hooks" || ! hook_listed encrypt "$hooks"; then
+    echo "Refusing: the initramfs does not unlock root through Omarchy's busybox encrypt hook (HOOKS: $hooks)." >&2
+    return 1
+  fi
+  for hook in $hooks; do
+    if ! hook_listed "$hook" "$KNOWN_HOOKS"; then
+      echo "Refusing: the mkinitcpio hook '$hook' is not known to work in a systemd initramfs (HOOKS: $hooks)." >&2
+      return 1
+    fi
+  done
+}
+
+check_systemd_hooks() {
+  local hooks=$1 hook
+
+  if ! hook_listed systemd "$hooks" || ! hook_listed sd-encrypt "$hooks"; then
+    echo "Refusing: the TPM drop-in did not produce a systemd initramfs with sd-encrypt (HOOKS: $hooks)." >&2
+    return 1
+  fi
+  for hook in $BUSYBOX_ONLY_HOOKS; do
+    if hook_listed "$hook" "$hooks"; then
+      echo "Refusing: the busybox hook '$hook' would remain in the systemd initramfs (HOOKS: $hooks)." >&2
+      return 1
+    fi
+  done
+}
+
+# Reads how the booted kernel unlocks root: exactly one
+# cryptdevice=<device>:<name>[:allow-discards] with root=/dev/mapper/<name>, and
+# no unlock parameter this command does not manage (its own rd.luks.* once the
+# cmdline drop-in is in place). Prints the device, the mapper name and the
+# extra rd.luks.options, one per line.
+booted_root_unlock() {
+  local -a params=()
+  local param spec="" root="" count=0 device name options="" extra=""
+
+  if [[ ! -r $PROC_CMDLINE ]]; then
+    echo "Refusing: cannot read the boot command line from $PROC_CMDLINE." >&2
+    return 1
+  fi
+  read -ra params <"$PROC_CMDLINE" || true
+
+  for param in "${params[@]}"; do
+    case $param in
+      cryptdevice=*)
+        spec=${param#cryptdevice=}
+        count=$((count + 1))
+        ;;
+      root=*)
+        root=${param#root=}
+        ;;
+      rd.luks.name=* | rd.luks.options=*)
+        if [[ ! -f $TPM_CMDLINE_DROP_IN ]]; then
+          echo "Refusing: the boot command line carries '$param', an unlock setup this command does not manage." >&2
+          return 1
+        fi
+        ;;
+      rd.luks.* | luks.* | cryptkey=* | crypto=*)
+        echo "Refusing: the boot command line carries '$param', an unlock setup this command does not manage." >&2
+        return 1
+        ;;
+    esac
+  done
+
+  if (( count != 1 )) || [[ $spec != *:* ]]; then
+    echo "Refusing: expected one cryptdevice=<device>:<name> on the boot command line, found $count." >&2
+    return 1
+  fi
+
+  device=${spec%%:*}
+  name=${spec#*:}
+  if [[ $name == *:* ]]; then
+    extra=${name#*:}
+    name=${name%%:*}
+  fi
+
+  case $extra in
+    "") ;;
+    allow-discards) options=",discard" ;;
+    *)
+      echo "Refusing: unknown cryptdevice option '$extra' on the boot command line." >&2
+      return 1
+      ;;
+  esac
+
+  if [[ -z $device || ! $name =~ ^[A-Za-z0-9_-]+$ || $root != "/dev/mapper/$name" ]]; then
+    echo "Refusing: the boot command line does not mount root=/dev/mapper/<name> from cryptdevice=$spec." >&2
+    return 1
+  fi
+
+  printf '%s\n%s\n%s\n' "$device" "$name" "$options"
+}
+
+# Whether the cryptdevice= device names the drive being enrolled.
+cryptdevice_is_drive() {
+  local device=$1 drive=$2 luks_uuid=$3 partuuid
+
+  case $device in
+    PARTUUID=*)
+      partuuid=$(lsblk -dno PARTUUID "$drive" 2>/dev/null) || return 1
+      device=${device#PARTUUID=}
+      [[ -n $partuuid && ${partuuid,,} == "${device,,}" ]]
+      ;;
+    UUID=*)
+      device=${device#UUID=}
+      [[ ${luks_uuid,,} == "${device,,}" ]]
+      ;;
+    /dev/*)
+      [[ $(readlink -f "$device") == "$(readlink -f "$drive")" ]]
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+tpm_boot_installed() {
+  [[ -f $TPM_HOOKS_DROP_IN || -f $TPM_CMDLINE_DROP_IN ]]
+}
+
+# Both drop-ins, and a rebuild that finished with them.
+tpm_boot_complete() {
+  [[ -f $TPM_HOOKS_DROP_IN && -f $TPM_CMDLINE_DROP_IN ]] && sudo test -f "$BOOT_SWITCHED"
+}
+
+hook_installable() {
+  local dir
+  for dir in $INITCPIO_INSTALL_DIRS; do
+    [[ -f $dir/$1 ]] && return 0
+  done
+  return 1
+}
+
+secure_boot_active() {
+  if bootctl is-secure-boot 2>/dev/null | grep -qi "yes"; then
+    return 0
+  fi
+  local sb_var="${OMARCHY_SECURE_BOOT_VAR:-/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c}"
+  if [[ -f $sb_var ]]; then
+    local val
+    val=$(od -An -t u1 "$sb_var" 2>/dev/null | awk '{print $NF}')
+    (( val == 1 )) && return 0
+  fi
+  return 1
+}
+
+resolve_drive() {
+  local target="${1:-}"
+  if [[ -n $target ]]; then
+    echo "$target"
+    return 0
+  fi
+  local root_drive
+  root_drive=$(root_luks_device) || true
+  if [[ -n $root_drive ]]; then
+    echo "$root_drive"
+    return 0
+  fi
+  return 1
+}
+
+is_root_drive() {
+  local root_drive
+  root_drive=$(root_luks_device 2>/dev/null) || return 1
+  [[ -n $root_drive && $root_drive == "$(readlink -f "$1")" ]]
+}
+
+# limine-mkinitcpio reports a kernel it could not rebuild and still exits 0.
+rebuild_boot_images() {
+  local log
+  log=$(mktemp)
+  if sudo limine-mkinitcpio 2>&1 | tee "$log" && ! grep -q 'mkinitcpio failed for kernel' "$log"; then
+    rm -f "$log"
+    return 0
+  fi
+  rm -f "$log"
+  return 1
+}
+
+# cryptdevice= stays on the command line: a busybox image, from before the
+# switch or after a drop-in went missing, still finds root and asks for the
+# passphrase, and the tools that read cryptdevice= from /proc/cmdline keep
+# working. The systemd image ignores it.
+tpm_cmdline_drop_in() {
+  printf '# Written by omarchy-drive-tpm enroll; omarchy-drive-tpm wipe removes it.\nKERNEL_CMDLINE[default]+=" %s"\n' "$1"
+}
+
+install_tpm_boot() {
+  local cmdline=$1 staged
+  sudo rm -f "$BOOT_SWITCHED"
+  staged=$(mktemp)
+  tpm_cmdline_drop_in "$cmdline" >"$staged"
+  sudo install -Dm644 "$staged" "$TPM_CMDLINE_DROP_IN"
+  rm -f "$staged"
+  sudo install -Dm644 "$TPM_HOOKS_SOURCE" "$TPM_HOOKS_DROP_IN"
+}
+
+# limine-entry-tool reads its settings in this order, a later file winning:
+# /usr/share/limine-entry-tool.d/*.conf, /etc/limine-entry-tool.conf,
+# /etc/limine-entry-tool.d/*.conf, then /etc/default/limine. A plain
+# KERNEL_CMDLINE[key]= (not +=) after the drop-in replaces what it appended, and
+# a fallback or kernel-specific key never gets it; either would leave a systemd
+# image with no rd.luks.* to open root. Replay that order with the drop-in in
+# place and print each key whose command line lacks $1.
+limine_cmdlines_missing() {
+  local wanted=$1 drop_in_line=$2 file line key op value content
+  local re='^[[:space:]]*KERNEL_CMDLINE\[([^]]*)\][[:space:]]*(\+?=)[[:space:]]*(.*)$'
+  local -A cmdlines=()
+  local -a etc_d=() files=()
+
+  shopt -s nullglob
+  etc_d=("$LIMINE_DROP_INS"/*.conf)
+  files=("$LIMINE_USR_DROP_INS"/*.conf)
+  shopt -u nullglob
+  files+=("$LIMINE_ENTRY_CONF")
+  mapfile -t etc_d < <(printf '%s\n' "${etc_d[@]}" "$TPM_CMDLINE_DROP_IN" | sort -u)
+  files+=("${etc_d[@]}" "$LIMINE_DEFAULT_CONF")
+
+  for file in "${files[@]}"; do
+    if [[ $file == "$TPM_CMDLINE_DROP_IN" ]]; then
+      content=$drop_in_line
+    else
+      sudo test -f "$file" || continue
+      content=$(sudo cat "$file")
+    fi
+    while IFS= read -r line; do
+      [[ $line =~ $re ]] || continue
+      key=${BASH_REMATCH[1]} op=${BASH_REMATCH[2]} value=${BASH_REMATCH[3]}
+      key=${key//\"/} key=${key//\'/}
+      value=${value%\"} value=${value#\"}
+      if [[ $op == "+=" ]]; then
+        cmdlines[$key]+=" $value"
+      else
+        cmdlines[$key]=$value
+      fi
+    done <<<"$content"
+  done
+
+  for key in "${!cmdlines[@]}"; do
+    [[ " ${cmdlines[$key]} " == *" $wanted "* ]] || echo "$key"
+  done
+}
+
+# Two rebuilds, so that no boot image is ever a systemd one without rd.luks.*
+# on its command line, which would find no root and ask for no passphrase:
+# first busybox hooks with rd.luks.* still there (busybox ignores it), then
+# without it.
+revert_tpm_boot() {
+  sudo rm -f "$BOOT_SWITCHED" "$TPM_HOOKS_DROP_IN"
+  rebuild_boot_images || return 1
+  if [[ -f $TPM_CMDLINE_DROP_IN ]]; then
+    sudo rm -f "$TPM_CMDLINE_DROP_IN"
+    rebuild_boot_images || return 1
+  fi
+}
+
+autologin_disable() {
+  sudo test -f "$SDDM_AUTOLOGIN" || return 0
+  sudo mkdir -p "$TPM_STATE_DIR"
+  sudo cp -a "$SDDM_AUTOLOGIN" "$AUTOLOGIN_BACKUP"
+  sudo rm -f "$SDDM_AUTOLOGIN"
+}
+
+autologin_restore() {
+  sudo test -f "$AUTOLOGIN_BACKUP" || return 0
+  if sudo test -e "$SDDM_AUTOLOGIN"; then
+    echo "Autologin was set up again since enrollment; leaving $SDDM_AUTOLOGIN as it is."
+    sudo rm -f "$AUTOLOGIN_BACKUP"
+    return 0
+  fi
+  sudo mkdir -p "$(dirname "$SDDM_AUTOLOGIN")"
+  sudo cp -a "$AUTOLOGIN_BACKUP" "$SDDM_AUTOLOGIN"
+  sudo rm -f "$AUTOLOGIN_BACKUP"
+  echo "Restored SDDM autologin ($SDDM_AUTOLOGIN)."
+}
+
+confirm_changes() {
+  local assume_yes=$1
+  if [[ $assume_yes == "1" ]]; then
+    return 0
+  elif [[ -t 0 ]]; then
+    gum confirm "Apply these changes?"
+  else
+    echo "No terminal to confirm in. Re-run with --yes to apply these changes." >&2
+    return 1
+  fi
+}
+
+cmd_status() {
+  local drive
+  drive=$(resolve_drive "${1:-}" || true)
+
+  echo "TPM 2.0 Drive Encryption Status:"
+  if tpm2_device_present; then
+    echo "  TPM 2.0 Device: Available"
+  else
+    echo "  TPM 2.0 Device: Not detected"
+  fi
+
+  if [[ -z $drive ]]; then
+    echo "  Drive: No LUKS root drive detected"
+    return 0
+  fi
+
+  echo "  Drive: $drive"
+  if ! sudo cryptsetup isLuks "$drive" 2>/dev/null; then
+    echo "  Drive Format: Not a LUKS drive"
+    return 1
+  fi
+
+  local slots
+  slots=$(luks_tpm2_slots "$drive")
+  if [[ -n $slots ]]; then
+    echo "  TPM 2.0 Unlock: Enrolled (keyslot: $slots)"
+  else
+    echo "  TPM 2.0 Unlock: Not enrolled"
+  fi
+
+  if initramfs_has_sd_encrypt; then
+    echo "  Boot Configuration: Ready (sd-encrypt hook active)"
+  else
+    echo "  Boot Configuration: Notice (requires 'sd-encrypt' hook in mkinitcpio for boot-time unlock)"
+  fi
+
+  if tpm_boot_installed; then
+    echo "  Unattended Boot: Set up by omarchy drive tpm ($TPM_HOOKS_DROP_IN, $TPM_CMDLINE_DROP_IN)"
+    if [[ -n $slots ]] && tpm_refused_this_boot; then
+      echo "  This Boot: The TPM refused to unseal the key, so it asked for the passphrase."
+      echo "    Run 'omarchy drive tpm reseal' to seal the key to this boot's PCR values."
+    fi
+  fi
+  if sudo test -f "$AUTOLOGIN_BACKUP"; then
+    echo "  Autologin: Off while TPM unlock is on (saved in $AUTOLOGIN_BACKUP)"
+  elif [[ -n $slots ]] && sudo test -f "$SDDM_AUTOLOGIN"; then
+    echo "  Autologin: On; an unattended boot opens a logged-in desktop"
+  fi
+}
+
+cmd_enroll() {
+  local allow_unsafe="${OMARCHY_TPM_ALLOW_UNSAFE:-0}"
+  local keep_autologin="${OMARCHY_TPM_KEEP_AUTOLOGIN:-0}"
+  local assume_yes=0
+  local drive_arg=""
+
+  while (( $# > 0 )); do
+    case "$1" in
+      --allow-unsafe)
+        allow_unsafe=1
+        shift
+        ;;
+      --keep-autologin)
+        keep_autologin=1
+        shift
+        ;;
+      --yes)
+        assume_yes=1
+        shift
+        ;;
+      *)
+        drive_arg="$1"
+        shift
+        ;;
+    esac
+  done
+
+  local drive pcrs
+  drive=$(resolve_drive "$drive_arg") || {
+    echo "Could not identify LUKS drive to enroll. Specify the drive explicitly: omarchy drive tpm enroll /dev/..." >&2
+    return 1
+  }
+  pcrs="${OMARCHY_TPM_PCRS:-0+7}"
+
+  if ! tpm2_device_present; then
+    echo "No suitable TPM 2.0 device found. Enrollment aborted." >&2
+    return 1
+  fi
+
+  if ! sudo cryptsetup isLuks --type luks2 "$drive" 2>/dev/null; then
+    echo "$drive is not a LUKS2 volume. TPM 2.0 enrollment requires LUKS2." >&2
+    return 1
+  fi
+
+  local existing
+  existing=$(luks_tpm2_slots "$drive") || {
+    echo "Could not read the LUKS header of $drive." >&2
+    return 1
+  }
+
+  # Enrolling a drive other than the root only adds the token; its unlock at
+  # boot is the business of whatever opens it.
+  if ! is_root_drive "$drive"; then
+    if [[ -n $existing ]]; then
+      echo "TPM 2.0 is already enrolled in keyslot $existing for $drive."
+      echo "To re-enroll, first run: omarchy drive tpm wipe $drive"
+      return 0
+    fi
+    check_secure_boot "$pcrs" "$allow_unsafe" || return 1
+    enroll_token "$drive" "$pcrs" || return 1
+    if ! initramfs_has_sd_encrypt; then
+      echo "Notice: Ensure mkinitcpio is configured with 'sd-encrypt' hook to unlock automatically at boot."
+    fi
+    return 0
+  fi
+
+  if [[ -n $existing ]]; then
+    echo "TPM 2.0 is already enrolled in keyslot $existing for $drive."
+    if tpm_boot_complete && { [[ $keep_autologin == "1" ]] || ! sudo test -f "$SDDM_AUTOLOGIN"; }; then
+      echo "TPM 2.0 unattended boot is already set up. To start over, first run: omarchy drive tpm wipe"
+      return 0
+    fi
+  else
+    check_secure_boot "$pcrs" "$allow_unsafe" || return 1
+  fi
+
+  # Everything the boot switch depends on is checked before anything changes.
+  local hooks_before hooks_after switch_boot=1 cmdline=""
+  hooks_before=$(composed_hooks without-tpm) || {
+    echo "Refusing: could not read the mkinitcpio HOOKS from $MKINITCPIO_CONF and $MKINITCPIO_DIR." >&2
+    return 1
+  }
+
+  if hook_listed sd-encrypt "$hooks_before"; then
+    # A systemd initramfs set up by hand or by the platform already reads the token.
+    switch_boot=0
+  else
+    check_busybox_hooks "$hooks_before" || return 1
+    if [[ -z ${OMARCHY_PATH:-} || ! -f $TPM_HOOKS_SOURCE ]]; then
+      echo "Refusing: cannot find the TPM drop-in under OMARCHY_PATH (${OMARCHY_PATH:-unset}). Run from a login shell." >&2
+      return 1
+    fi
+    hooks_after=$(composed_hooks with-tpm) || {
+      echo "Refusing: could not compose the mkinitcpio HOOKS with the TPM drop-in." >&2
+      return 1
+    }
+    check_systemd_hooks "$hooks_after" || return 1
+    local hook
+    for hook in $hooks_after; do
+      if ! hook_installable "$hook"; then
+        echo "Refusing: mkinitcpio has no install script for the '$hook' hook." >&2
+        return 1
+      fi
+    done
+
+    if omarchy-cmd-missing limine-mkinitcpio; then
+      echo "Refusing: rebuilding the boot images needs limine-mkinitcpio (Omarchy's Limine boot)." >&2
+      return 1
+    fi
+
+    # rd.luks.* on the command line and a crypttab in the image would compete.
+    if [[ -e $CRYPTTAB_INITRAMFS ]]; then
+      echo "Refusing: $CRYPTTAB_INITRAMFS already sets up volumes for the initramfs." >&2
+      return 1
+    fi
+
+    local unlock device name options luks_uuid
+    unlock=$(booted_root_unlock) || return 1
+    # The options line is empty when there are none, and $(...) drops it.
+    { read -r device; read -r name; read -r options || true; } <<<"$unlock"
+
+    luks_uuid=$(sudo cryptsetup luksUUID "$drive" 2>/dev/null) || true
+    if [[ ! $luks_uuid =~ ^[0-9A-Fa-f-]{36}$ ]]; then
+      echo "Refusing: could not read the LUKS UUID of $drive." >&2
+      return 1
+    fi
+
+    if ! cryptdevice_is_drive "$device" "$drive" "$luks_uuid"; then
+      echo "Refusing: the booted cryptdevice=$device does not name $drive." >&2
+      return 1
+    fi
+
+    cmdline="rd.luks.name=$luks_uuid=$name rd.luks.options=$luks_uuid=tpm2-device=auto$options"
+
+    local dropped
+    dropped=$(limine_cmdlines_missing "rd.luks.name=$luks_uuid=$name" "$(tpm_cmdline_drop_in "$cmdline")")
+    if [[ -n $dropped ]]; then
+      echo "Refusing: the Limine settings would leave rd.luks.* off the kernel command line for: $(echo $dropped)." >&2
+      echo "A KERNEL_CMDLINE[...]= (not +=) in $LIMINE_DEFAULT_CONF or a later drop-in replaces it, or a fallback or kernel-specific entry never gets it." >&2
+      return 1
+    fi
+  fi
+
+  local autologin_on=0
+  if sudo test -f "$SDDM_AUTOLOGIN"; then
+    autologin_on=1
+  fi
+
+  echo "Setting up TPM 2.0 unattended boot for $drive. This will:"
+  if [[ -n $existing ]]; then
+    echo "  - Keep the TPM 2.0 key already enrolled in keyslot $existing."
+  else
+    echo "  - Enroll a TPM 2.0 key in a new LUKS keyslot, sealed to PCRs $pcrs. The passphrase keyslot stays as the fallback."
+  fi
+  if (( switch_boot )); then
+    echo "  - Install $TPM_HOOKS_DROP_IN, switching the initramfs to systemd:"
+    echo "      before: $hooks_before"
+    echo "      after:  $hooks_after"
+    echo "  - Install $TPM_CMDLINE_DROP_IN, adding to the kernel command line:"
+    echo "      $cmdline"
+    echo "    cryptdevice= stays, for images that still use the busybox hook."
+    echo "  - Rebuild the boot images and Limine entries with limine-mkinitcpio."
+  else
+    echo "  - Leave the boot configuration alone: the initramfs already uses sd-encrypt."
+  fi
+  if (( autologin_on )); then
+    if [[ $keep_autologin == "1" ]]; then
+      echo "  - Keep SDDM autologin ($SDDM_AUTOLOGIN)."
+      echo "    WARNING: anyone who powers this machine on reaches your logged-in desktop without a password."
+    else
+      echo "  - Turn off SDDM autologin, so the unlocked machine stops at the login screen."
+      echo "    $SDDM_AUTOLOGIN moves to $AUTOLOGIN_BACKUP. Keep it with --keep-autologin."
+    fi
+  fi
+  echo "'omarchy drive tpm wipe' undoes all of it."
+
+  if ! confirm_changes "$assume_yes"; then
+    echo "Nothing was changed."
+    return 1
+  fi
+
+  # Autologin goes first: with an sd-encrypt image already in place, the token
+  # unlocks the next boot as soon as it exists.
+  if (( autologin_on )) && [[ $keep_autologin != "1" ]]; then
+    autologin_disable
+    echo "Turned off SDDM autologin."
+  fi
+
+  if [[ -z $existing ]] && ! enroll_token "$drive" "$pcrs"; then
+    # A busybox image ignores the token, so autologin can safely come back.
+    if (( switch_boot )); then
+      autologin_restore
+    elif (( autologin_on )) && [[ $keep_autologin != "1" ]]; then
+      echo "Autologin stays off: a TPM key may have been enrolled. 'omarchy drive tpm wipe' restores it." >&2
+    fi
+    return 1
+  fi
+
+  if (( switch_boot )); then
+    install_tpm_boot "$cmdline"
+    echo "Rebuilding boot images..."
+    if ! rebuild_boot_images; then
+      echo "Rebuilding the boot images failed. Restoring the previous boot configuration." >&2
+      # Autologin comes back only once no image can unlock from the TPM.
+      if revert_tpm_boot; then
+        autologin_restore
+      else
+        echo "Rebuilding the restored boot images failed too, so autologin stays off. Run 'sudo limine-mkinitcpio' and fix what it reports before rebooting, then 'omarchy drive tpm wipe'." >&2
+      fi
+      return 1
+    fi
+    sudo install -Dm644 /dev/null "$BOOT_SWITCHED"
+  fi
+
+  echo "TPM 2.0 unattended boot is set up for $drive."
+  echo "If the TPM refuses to unseal (firmware or Secure Boot changes), boot asks for the passphrase as before."
+  if (( switch_boot )); then
+    # The key was sealed while this busybox image was booted. Some firmware
+    # measures the first boot of the systemd image differently.
+    echo "Reboot once to check. If that boot asks for the passphrase, run 'omarchy drive tpm reseal' from it."
+  fi
+}
+
+cmd_reseal() {
+  local drive existing pcrs new_slots
+  drive=$(resolve_drive "${1:-}") || {
+    echo "Could not identify LUKS drive to reseal. Specify the drive explicitly: omarchy drive tpm reseal /dev/..." >&2
+    return 1
+  }
+
+  existing=$(luks_tpm2_slots "$drive") || {
+    echo "Could not read the LUKS header of $drive." >&2
+    return 1
+  }
+  if [[ -z $existing ]]; then
+    echo "No TPM 2.0 token found on $drive. Enroll one with: omarchy drive tpm enroll" >&2
+    return 1
+  fi
+
+  if ! tpm2_device_present; then
+    echo "No suitable TPM 2.0 device found. Nothing was changed." >&2
+    return 1
+  fi
+
+  # Keep the PCRs the key was sealed to, so resealing never changes what the
+  # key is bound to (or skips the Secure Boot check enroll made for it).
+  pcrs=$(luks_tpm2_pcrs "$drive") || true
+  if [[ ! $pcrs =~ ^[0-9]+(\+[0-9]+)*$ ]]; then
+    echo "Could not read which PCRs the TPM 2.0 key of $drive is sealed to. Nothing was changed." >&2
+    echo "To start over: omarchy drive tpm wipe, then omarchy drive tpm enroll." >&2
+    return 1
+  fi
+
+  # The new key is enrolled first and the old one wiped after it, so the drive
+  # never lacks a TPM key. systemd-cryptenroll asks for the passphrase, since
+  # the old key may no longer unseal.
+  echo "Resealing the TPM 2.0 key of $drive to the current values of PCRs $pcrs (keyslot $existing)."
+  echo "Enter the drive passphrase when asked."
+  sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs="$pcrs" --wipe-slot=tpm2 "$drive"
+
+  new_slots=$(luks_tpm2_slots "$drive")
+  if [[ -z $new_slots ]]; then
+    echo "Failed to verify the resealed TPM 2.0 key on $drive." >&2
+    return 1
+  fi
+  echo "TPM 2.0 key resealed in keyslot $new_slots. The next boot unlocks from the TPM if the PCR values stay the same."
+}
+
+check_secure_boot() {
+  local pcrs=$1 allow_unsafe=$2
+  if [[ $pcrs == "0+7" && $allow_unsafe != "1" ]] && ! secure_boot_active; then
+    echo "Refusing TPM enrollment: Secure Boot is disabled or unavailable." >&2
+    echo "Binding PCRs 0+7 without Secure Boot allows an attacker with physical access to boot a modified image and extract the disk key." >&2
+    echo "To proceed without Secure Boot, re-run with --allow-unsafe or set OMARCHY_TPM_ALLOW_UNSAFE=1." >&2
+    return 1
+  fi
+}
+
+enroll_token() {
+  local drive=$1 pcrs=$2 new_slots
+
+  echo "Enrolling TPM 2.0 unlock for $drive (PCRs: $pcrs)..."
+  sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs="$pcrs" "$drive"
+
+  new_slots=$(luks_tpm2_slots "$drive")
+  if [[ -n $new_slots ]]; then
+    echo "TPM 2.0 successfully enrolled in keyslot $new_slots."
+  else
+    echo "Failed to verify TPM 2.0 enrollment on $drive." >&2
+    return 1
+  fi
+}
+
+cmd_wipe() {
+  local drive
+  drive=$(resolve_drive "${1:-}") || {
+    echo "Could not identify LUKS drive to wipe. Specify the drive explicitly: omarchy drive tpm wipe /dev/..." >&2
+    return 1
+  }
+
+  local existing revert_boot=0 restore_autologin=0 status=0
+  existing=$(luks_tpm2_slots "$drive") || {
+    echo "Could not read the LUKS header of $drive." >&2
+    return 1
+  }
+  if is_root_drive "$drive"; then
+    tpm_boot_installed && revert_boot=1
+    sudo test -f "$AUTOLOGIN_BACKUP" && restore_autologin=1
+  fi
+
+  if [[ -z $existing ]] && (( !revert_boot && !restore_autologin )); then
+    echo "No TPM 2.0 token found on $drive."
+    return 0
+  fi
+
+  # The token goes first and autologin comes back last, so no step leaves an
+  # unattended unlock that opens a logged-in desktop. The passphrase unlocks
+  # every boot image along the way.
+  if [[ -n $existing ]]; then
+    echo "Wiping TPM 2.0 token from $drive (keyslot: $existing)..."
+    sudo systemd-cryptenroll --wipe-slot=tpm2 "$drive"
+    echo "TPM 2.0 token removed from $drive."
+  else
+    echo "No TPM 2.0 token found on $drive."
+  fi
+
+  if (( revert_boot )); then
+    echo "Removing $TPM_HOOKS_DROP_IN and $TPM_CMDLINE_DROP_IN, and rebuilding boot images..."
+    if ! revert_tpm_boot; then
+      echo "Rebuilding the boot images failed. Run 'sudo limine-mkinitcpio' and fix what it reports before rebooting." >&2
+      status=1
+    fi
+  fi
+
+  if (( restore_autologin )); then
+    autologin_restore
+  fi
+
+  return $status
+}
+
+case "$ACTION" in
+  status)
+    cmd_status "$@"
+    ;;
+  enroll)
+    cmd_enroll "$@"
+    ;;
+  reseal)
+    cmd_reseal "$@"
+    ;;
+  wipe)
+    cmd_wipe "$@"
+    ;;
+  *)
+    echo "Usage: omarchy drive tpm [status|enroll|reseal|wipe] [--allow-unsafe] [--keep-autologin] [--yes] [drive]" >&2
+    exit 1
+    ;;
+esac
