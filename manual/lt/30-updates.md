@@ -2,42 +2,42 @@
 
 Omarchy ir jūsų paketai atnaujinami per _Atnaujinti > Omarchy_ Omarchy meniu (`Super + Space`).
 
-Omarchy pati įdiegiama kaip įprasti pacman paketai iš [Omarchy paketų saugyklos](https://github.com/omacom-io/omarchy-pkgs), todėl atnaujinimas įdiegia [naujausią Omarchy leidimą](https://github.com/omacom/omarchy/releases), paleidžia visas laukiančias migracijas, kad jūsų sistema atitiktų naujausią versiją, ir atnaujina visus sistemos paketus iš [Omarchy Arch Mirror](https://github.com/omacom-io/omarchy-mirror) ir [AUR](https://aur.archlinux.org/) (jei esate įdiegę kokių nors AUR paketų).
+Omarchy pati įdiegiama kaip įprasti pacman paketai iš [Omarchy Package Repository](https://github.com/omacom-io/omarchy-pkgs), todėl atnaujinimas įdiegia [naujausią Omarchy leidimą](https://github.com/omacom/omarchy/releases), paleidžia visas laukiančias migracijas, kad jūsų sistema atitiktų naujausią versiją, ir atnaujina visus sistemos paketus iš [Omarchy Arch Mirror](https://github.com/omacom-io/omarchy-mirror) bei [AUR](https://aur.archlinux.org/) (jei esate įdiegę kokių nors AUR paketų).
 
-Kai pasirodo nauji leidimai, laikrodžio dešinėje atsiras apskritos rodyklės piktograma. Spustelėkite ją ir atnaujinimo procesas prasidės.
+Kai išleidžiami nauji leidimai, laikrodžio dešinėje atsiras apskritos rodyklės piktograma. Spustelėkite ją ir atnaujinimo procesas prasidės.
 
 ![update-available](images/update-available.webp)
 
 ### Keturi kanalai
 
-Omarchy atnaujinama keturiais kanalais: stable, RC, edge ir dev. Nauji diegimai prasideda stable kanale, kuris seka [oficialius leidimus](https://github.com/omacom/omarchy/releases/), taip pat stabilų [Omarchy Arch Mirror](https://github.com/omacom-io/omarchy-mirror), kuris veikia vienu mėnesiu atsilikęs nuo naujausios versijos, kad galėtume pastebėti visus naujus nesuderinamumus, kuriems reikia konfigūracijos pakeitimų, kol jie dar nesukėlė problemų žmonėms.
+Omarchy atnaujinama keturiais kanalais: stable, RC, edge ir dev. Nauji diegimai prasideda stable kanale (edge – Apple Silicon įrenginiuose, kur stable galite pasirinkti skiltyje _Atnaujinti > Kanalas_), kuris seka [oficialius leidimus](https://github.com/omacom/omarchy/releases/), taip pat [stabilų Omarchy Arch veidrodį](https://github.com/omacom-io/omarchy-mirror), kuris atsilieka nuo naujausio mėnesiu, kad galėtume pastebėti visus naujus nesuderinamumus, kuriems reikia konfigūracijos pakeitimų, kol jie nesukėlė problemų žmonėms.
 
-Bet jei norite padėti pastebėti tas galimas problemas, galite naudoti edge kanalą. Tada jūsų Omarchy paketai seks naujausias kūrimo versijas ir galėsite atnaujinti į naujausius Arch paketus, vos tik jie pasirodys. Tai darykite tik jei esate patyrę su Linux ir mokate atkurti problemų turinčią sistemą.
+Bet jei norite padėti pastebėti tas galimas problemas, galite naudoti edge kanalą. Tada jūsų Omarchy paketai seks naujausias kūrimo versijas ir galėsite atnaujinti į naujausius Arch paketus, kai tik jie taps prieinami. Tai darykite tik jei turite Linux patirties ir žinote, kaip atkurti problemų turinčią sistemą.
 
-Prieš kiekvieną naują stambų leidimą atliksime galutinį patikrinimą naudodami RC kanalą. Jei norite padėti su galutiniu šlifavimu, užsukite į #omarchy-release-candidates Discord platformoje.
+Prieš kiekvieną naują pagrindinį leidimą galutinį patikrinimą atliksime naudodami RC kanalą. Jei norite padėti su galutiniu šlifavimu, užsukite į #omarchy-release-candidates kanalą Discord platformoje.
 
-Galiausiai yra dev kanalas, kuris susieja Omarchy tiesiogiai su šaltinio kodo git kopija `~/omarchy`, kartu su edge paketais. Šį kanalą naudokite tik jei esate patyręs Linux naudotojas, tiesiogiai dirbate su Omarchy ir esate pasirengęs taikstytis su gedimais.
+Galiausiai yra dev kanalas, kuris susieja Omarchy tiesiogiai su git išeities kodo kopija kataloge `~/omarchy`, kartu su edge paketais. Šį kanalą naudokite tik jei esate patyręs Linux naudotojas, dirbate tiesiogiai su Omarchy ir esate pasirengęs toleruoti gedimus.
 
-Kanalus galite perjungti Omarchy meniu pasirinkę _Atnaujinti > Kanalas_ (arba terminale `omarchy channel set <stable|rc|edge|dev>`, o `omarchy channel current` parodys, kuriame esate).
+Kanalus galite perjungti naudodami _Atnaujinti > Kanalas_ Omarchy meniu (arba `omarchy channel set <stable|rc|edge|dev>` terminale, o `omarchy channel current` parodys, kuriame esate).
 
-### Branduolio keitimas
+### Branduolių perjungimas
 
-Omarchy paleidžia savo `linux-omarchy` branduolį, bet šalia jo galite laikyti įdiegtus kitus, pavyzdžiui, standartinį Arch `linux` branduolį arba eksperimentinę versiją, kurią testuojate. Kai jų yra daugiau nei vienas, _Atnaujinti > Branduolys_ Omarchy meniu išvardija juos su varnele prie to, kuris paleidžiamas pagal numatytuosius nustatymus. Pasirinkite kitą, vieną kartą įveskite slaptažodį ir jis bus paleistas po kito perkrovimo. Kiti branduoliai liks įkrovos meniu, todėl vis tiek galėsite pasirinkti vieną rankiniu būdu, jei naujasis numatytasis sukels problemų. Terminale `omarchy kernel` parodo dabartinį numatytąjį, `omarchy kernel list` – kas įdiegta, o `omarchy kernel set <kernel>` – perjungia.
+Omarchy paleidžia savo `linux-omarchy` branduolį, bet šalia galite laikyti įdiegtus ir kitus, pavyzdžiui, standartinį Arch `linux` branduolį arba eksperimentinę versiją, kurią testuojate. Kai jų yra daugiau nei vienas, _Atnaujinti > Branduolys_ Omarchy meniu išvardija juos su varnele prie to, kuris paleidžiamas pagal numatytuosius nustatymus. Pasirinkite kitą, vieną kartą įveskite slaptažodį ir jis bus paleistas po kito perkrovimo. Kiti branduoliai lieka įkrovos meniu, todėl vis tiek galėsite pasirinkti vieną rankiniu būdu, jei naujasis numatytasis sukels problemų. Terminale `omarchy kernel` parodo dabartinį numatytąjį, `omarchy kernel list` – kas įdiegta, o `omarchy kernel set <kernel>` – perjungia.
 
 ### Programinės aparatinės įrangos atnaujinimai
 
-Jūsų paketai nėra vienintelis dalykas, kuris pasensta. Daugelis nešiojamųjų kompiuterių ir išorinių įrenginių gauna BIOS, SSD ir doko programinę aparatinę įrangą per Linux Vendor Firmware Service, o _Atnaujinti > Programinė aparatinė įranga_ Omarchy meniu atsisiųs ir įdiegs viską, kas laukia jūsų aparatinei įrangai. Pirmą kartą paleidus, bus įdiegtas `fwupd`. Daug programinės aparatinės įrangos galima įrašyti tik perkraunant, todėl nenustebkite, jei jūsų paprašys tai padaryti.
+Ne tik jūsų paketai pasensta. Daugelis nešiojamųjų kompiuterių ir periferinių įrenginių BIOS, SSD ir doko programinę aparatinę įrangą pateikia per Linux Vendor Firmware Service, o _Atnaujinti > Programinė aparatinė įranga_ Omarchy meniu atsisiųs ir įdiegs viską, kas laukia jūsų aparatinės įrangos. Pirmą kartą paleidus įdiegiama `fwupd`. Daug programinės aparatinės įrangos galima įrašyti tik perkrovimo metu, todėl nenustebkite, jei jūsų paprašys perkrauti.
 
-Kai reikia pakeisti nustatymą pačiame BIOS, sistemos meniu (`Super + Escape`) laikykite `Alt` ir _Paleisti iš naujo_ virs _Paleisti iš naujo į BIOS_ – taip sistema perkraus tiesiai į programinės aparatinės įrangos sąranką, nereikės įkrovos metu gaudyti reikiamo klavišo. Iš terminalo tai yra `omarchy system firmware`.
+Kai reikia pakeisti nustatymą pačioje BIOS, laikykite nuspaudę `Alt` sistemos meniu (`Super + Escape`) ir _Perkrauti_ pavirs į _Perkrauti į BIOS_, kas perkraus tiesiai į programinės aparatinės įrangos sąranką, nereikalaujant gaudyti tinkamo klavišo įkrovos metu. Terminale tai yra `omarchy system firmware`.
 
-### Įspėjimas dėl tiesioginių pacman/yay atnaujinimų
+### Įspėjimas apie tiesioginius pacman/yay atnaujinimus
 
-Jei jau pažįstate Arch, gali kilti pagunda tiesiog pačiam paleisti `pacman -Syu` arba `yay -Syu`, bet jei taip padarysite, praleisite momentinę kopiją, migracijas ir konfigūracijos atnaujinimus, kuriuos Omarchy paleidžia kartu su naujais paketais. Todėl Omarchy iš tikrųjų sustabdys tiesioginį sistemos atnaujinimą ir vietoj to nukreips jus į `omarchy update`. (Jei tikrai žinote, ką darote, apsauga pasakys, kaip ją apeiti vienai operacijai.)
+Jei jau esate susipažinę su Arch, gali kilti pagunda tiesiog patiems paleisti `pacman -Syu` arba `yay -Syu`, bet jei tai padarysite, praleisite momentinę kopiją, migracijas ir konfigūracijos atnaujinimus, kuriuos Omarchy paleidžia kartu su naujais paketais. Todėl Omarchy iš tikrųjų sustabdys tiesioginį sistemos atnaujinimą ir nukreips jus į `omarchy update`. (Jei tikrai žinote, ką darote, apsauga pasakys, kaip ją apeiti vienai operacijai.)
 
 ### Blogų atnaujinimų atšaukimas
 
-Jei po atnaujinimo kada nors kils problemų, galite grąžinti sistemą į momentinę kopiją, padarytą prieš atnaujinimą. Tiesiog perkraukite ir įkrovos meniu pasirinkite momentinę kopiją iš laikotarpio prieš pradedant atnaujinimą.
+Jei po atnaujinimo kada nors kils problemų, galite atkurti sistemą į momentinę kopiją, padarytą prieš atnaujinimą. Naujuose diegimuose pasirinkite _Sistema > Momentinės kopijos_ Omarchy meniu arba laikykite nuspaudę `Space`, kol kompiuteris paleidžiamas, ir pasirinkite momentinę kopiją iš laikotarpio prieš atnaujinimą. Senesniuose diegimuose, kurie paleidžiami su Limine, Limine paleidimo metu paspauskite bet kurį klavišą ir ten pasirinkite momentinę kopiją. Žr. [sistemos momentinės kopijos](47-system-snapshots.md), kaip vėl padaryti momentinę kopiją savo sistema.
 
 ![bootloader](images/bootloader.webp)
 
-Jei jūsų konfigūracijos failai kaip nors buvo sugadinti, taip pat galite iš naujo įdiegti Omarchy terminale naudodami `omarchy reinstall`. Tai iš naujo įdiegs visus numatytuosius Omarchy paketus, perjungs jus į stable (Apple Silicon atveju – edge), pažemins visus per naujus paketus ir atkirs visus konfigūracijos failus į pradinę būseną. Atkreipkite dėmesį, kad tai atlikus visi jūsų padaryti Omarchy numatytųjų nustatymų pakeitimai bus perrašyti!
+Jei kažkaip jūsų konfigūracijos failai buvo sugadinti, taip pat galite atlikti Omarchy diegimą iš naujo naudodami `omarchy reinstall` terminale. Tai iš naujo įdiegs visus numatytuosius Omarchy paketus, perjungs jus į stable (edge – Apple Silicon įrenginiuose) ir pažemins visus per naujus paketus bei atkurs visus konfigūracijos failus. Atkreipkite dėmesį, kad visi jūsų naudotojo konfigūracijos pakeitimai Omarchy numatytiesiems nustatymams tai darant bus perrašyti!

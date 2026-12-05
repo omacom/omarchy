@@ -406,8 +406,8 @@ switch_to_systemd_boot() {
     exit 0
   fi
 
+  # The switch queues this setup to reopen.
   omarchy-boot-switch --yes
-  queue_resume
   echo "This setup reopens after the reboot to continue."
   echo ""
   if confirm "Reboot now?"; then
@@ -415,20 +415,104 @@ switch_to_systemd_boot() {
   fi
 }
 
-boot_phase=$(state_get phase)
-if [[ $boot_phase == "trial" || $boot_phase == "promoted" ]]; then
-  printf '\033[1mBootloader switch in progress\033[0m\n\n'
-  if [[ $boot_phase == "trial" ]]; then
-    echo "Reboot to start the systemd-boot trial. This setup reopens afterwards."
-  else
-    echo "Reboot once more to finish switching to systemd-boot. This setup reopens afterwards."
-  fi
+# omarchy-boot-confirm moves the switch along once each boot is up, and its
+# last step installs packages and rebuilds the boot images. A reboot offered
+# before it is done would cut that short.
+boot_confirm_pending() {
+  [[ $(systemctl show -p ActiveState --value omarchy-boot-confirm.service 2>/dev/null) == "activating" ]] ||
+    [[ -n $(systemctl list-jobs --no-legend omarchy-boot-confirm.service 2>/dev/null) ]]
+}
+
+offer_reboot() {
+  echo "This setup reopens afterwards."
   echo ""
+  queue_resume
   if confirm "Reboot now?"; then
-    restart_and_resume reboot
+    omarchy-system reboot
   fi
   exit 0
+}
+
+# The switch reports here, in the terminal that reopens after each of its
+# reboots, from what omarchy-boot-switch confirm left in the boot store.
+if boot_confirm_pending; then
+  echo "Finishing the boot loader switch. Don't restart until it's done..."
+  while boot_confirm_pending; do sleep 1; done
+  echo ""
 fi
+
+case $(state_get phase) in
+trial)
+  printf '\033[1mBootloader switch in progress\033[0m\n\n'
+  echo "Reboot to start the systemd-boot trial."
+  offer_reboot
+  ;;
+trial-failed)
+  printf '\033[1mThe switch to systemd-boot did not take\033[0m\n\n'
+  if [[ $(state_get notice_key) == "firmwareKeptLimine" ]]; then
+    echo "This machine's firmware ignored the new boot order, so Omarchy stays on Limine."
+    echo "Run omarchy-boot-switch revert to clean up."
+    exit 1
+  fi
+  echo "The systemd-boot trial didn't come up. This boot came from Limine, which keeps working."
+  echo "Try again below, or run omarchy-boot-switch revert to clean up."
+  echo ""
+  ;;
+promoted)
+  if [[ $(state_get trial_boot_id) == "$(cat "$PROC_BOOT_ID" 2>/dev/null)" ]]; then
+    printf '\033[1mOmarchy started with systemd-boot\033[0m\n\n'
+    echo "Reboot once more to finish the switch. Limine stays as the fallback until then."
+    offer_reboot
+  fi
+
+  # Only what this boot's finish said: an earlier boot's reason, or its call
+  # for a reboot, no longer holds.
+  finish_notice=""
+  if [[ $(state_get notice_boot) == "$(cat "$PROC_BOOT_ID" 2>/dev/null)" ]]; then
+    finish_notice=$(state_get notice_key)
+  fi
+
+  printf '\033[1mFinishing the switch to systemd-boot failed\033[0m\n\n'
+  case $finish_notice in
+  finishInterrupted)
+    echo "This boot came from Limine, which the switch had begun removing."
+    echo "systemd-boot is first again: reboot to finish."
+    offer_reboot
+    ;;
+  finishNoPackage) echo "The omarchy-boot-systemd package wasn't in the boot store." ;;
+  finishInstallFailed)
+    echo "Installing omarchy-boot-systemd failed. See journalctl -u omarchy-boot-confirm."
+    if [[ -e $TEST_ROOT/var/lib/pacman/db.lck ]]; then
+      echo "pacman's lock is in the way, as a finish cut short by a power loss leaves it."
+      echo "If no package manager is running, remove it first: sudo rm /var/lib/pacman/db.lck"
+    fi
+    ;;
+  finishNoRecoveryEntry) echo "The recovery snapshot $(state_get notice_arg) has no boot entry." ;;
+  *) echo "This boot didn't finish it. See journalctl -u omarchy-boot-confirm." ;;
+  esac
+  echo "systemd-boot keeps starting this machine. There is no need to reboot."
+  echo ""
+  if confirm "Try finishing again now?"; then
+    # --apply fetches the package again if it went missing.
+    sudo omarchy-boot-switch --apply
+    sudo systemctl restart omarchy-boot-confirm.service || true
+    exec "$0"
+  fi
+  # Until the finish is through, every login says where it stands.
+  queue_resume
+  exit 1
+  ;;
+active)
+  # Said once, at the login after the boot that finished the switch.
+  notice_seen=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-switch-seen
+  if [[ $(state_get notice_key) == "switched" && ! -e $notice_seen ]]; then
+    printf '\033[1mOmarchy now boots with systemd-boot\033[0m\n'
+    printf 'Snapshots are in the boot menu (hold Space while starting) and under System > Snapshots.\n\n'
+    mkdir -p "$(dirname "$notice_seen")"
+    touch "$notice_seen"
+  fi
+  ;;
+esac
 
 # Razer firmware can't clear the Secure Boot keys, so stop before the boot loader switch, which can't be undone.
 # One that set Secure Boot up before keeps Omarchy's key in its firmware, and still needs this setup.

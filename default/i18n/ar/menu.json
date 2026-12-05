@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "مُحمّل الإقلاع الآمن",
-    "description": "الانتقال إلى systemd-boot للإقلاع الآمن"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
