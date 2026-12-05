@@ -36,7 +36,7 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## Secure Boot
 
-Secure Boot makes your computer check that the bootloader and kernel are signed before it starts them. Some games need it, like [Fortnite](26-gaming.md#fortnite). It works on most Intel and AMD PCs. It isn't available on ARM machines (RTX Spark laptops, the DGX Spark, Snapdragon laptops, the Raspberry Pi), Macs, the Steam Deck, or the HP ZBook Ultra G3a 16. The ZBook needs a sleep workaround that conflicts with Secure Boot.
+Secure Boot makes your computer check that the bootloader and kernel are signed before it starts them. Some games need it, like [Fortnite](26-gaming.md#fortnite) on Intel and AMD PCs. It works on most Intel and AMD PCs, and on UEFI ARM64 machines with TPM 2.0, ARM SMMU, and the signed ARM64 kernel (`linux-omarchy-efi-signed`, such as supported Snapdragon laptops). It isn't available on Macs, the Raspberry Pi, the Steam Deck, the HP ZBook Ultra G3a 16, or ARM machines without TPM 2.0 or UEFI Secure Boot key management. The ZBook needs a sleep workaround that conflicts with Secure Boot.
 
 ### Before you start
 

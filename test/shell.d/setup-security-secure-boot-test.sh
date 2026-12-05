@@ -18,6 +18,33 @@ cat >"$stub_bin/omarchy-boot-backend" <<'STUB'
 printf '%s\n' "${FAKE_BACKEND:-systemd-boot}"
 STUB
 
+cat >"$stub_bin/omarchy-hw-aarch64" <<'STUB'
+#!/bin/bash
+[[ ${FAKE_AARCH64:-0} == "1" ]]
+STUB
+
+cat >"$stub_bin/pacman" <<'STUB'
+#!/bin/bash
+printf 'pacman %s\n' "$*" >>"${CALL_LOG:?}"
+case "${1:-}" in
+  -Q)
+    [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]]
+    ;;
+  -Si)
+    [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_AVAILABLE:-0} == "1" ]]
+    ;;
+  -Qq)
+    [[ -n ${FAKE_PACMAN_QQ:-} ]] && printf '%s\n' "$FAKE_PACMAN_QQ"
+    exit 0
+    ;;
+esac
+STUB
+
+cat >"$stub_bin/omarchy-pkg-add" <<'STUB'
+#!/bin/bash
+printf 'omarchy-pkg-add %s\n' "$*" >>"${CALL_LOG:?}"
+STUB
+
 cat >"$stub_bin/omarchy-boot-switch" <<'STUB'
 #!/bin/bash
 printf 'omarchy-boot-switch %s\n' "$*" >>"${CALL_LOG:?}"
@@ -628,3 +655,135 @@ rc=0
 run_case confirm-cancel FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=cancel >/dev/null || rc=$?
 (( rc == 130 )) || fail "cancelling confirm must exit 130 (got $rc)"
 pass "Cancel propagates 130 and choose errors stay non-130"
+
+# 14. ARM64 (aarch64) pre-switch guards, opt-in signed kernel install, and active subtitle
+setup_aarch64_hw() {
+  local root=$1
+  mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/kernel/iommu_groups/0"
+  : >"$root/dev/tpmrm0"
+  echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+}
+
+# Missing TPM 2.0 on Limine aarch64 refuses BEFORE switching off Limine or deleting snapshots
+root="$test_dir/arm-no-tpm/root"
+mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0"
+if out=$(run_case arm-no-tpm FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without TPM 2.0 must exit non-zero"
+fi
+grep -q "No TPM 2.0 device found" <<<"$out" || fail "aarch64 missing TPM reports clear error" "$out"
+! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/arm-no-tpm.calls" ||
+  fail "aarch64 missing TPM must stop before switching off Limine"
+
+# TPM 2.0 without SHA-256 PCR bank refuses before switching
+root="$test_dir/arm-no-pcr/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0" "$root/sys/kernel/iommu_groups/0"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+if out=$(run_case arm-no-pcr FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without SHA-256 PCR bank must exit non-zero"
+fi
+grep -q "pcr-sha256 missing" <<<"$out" || fail "aarch64 missing PCR bank reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-pcr.calls" ||
+  fail "aarch64 missing PCR bank must not invoke omarchy-boot-switch"
+
+write_iort_node() {
+  local path=$1 node_type=$2 hex
+  printf -v hex '\\x%02x\\x10\\x00' "$node_type"
+  # 64-byte IORT: magic="IORT", len=64, num_nodes=1, node_off=48, node_len=16
+  {
+    printf 'IORT\x40\x00\x00\x00'
+    head -c 28 /dev/zero
+    printf '\x01\x00\x00\x00\x30\x00\x00\x00\x00\x00\x00\x00'
+    printf '%b' "$hex"
+    head -c 13 /dev/zero
+  } >"$path"
+}
+
+# Missing IOMMU/SMMU refuses before switching (including ACPI IORT with no SMMU node)
+root="$test_dir/arm-no-iommu/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+write_iort_node "$root/sys/firmware/acpi/tables/IORT" 0
+if out=$(run_case arm-no-iommu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without SMMU in iommu_groups or IORT must exit non-zero"
+fi
+grep -q "Hardware IOMMU" <<<"$out" || fail "aarch64 missing IOMMU reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-iommu.calls" ||
+  fail "aarch64 missing IOMMU must not invoke omarchy-boot-switch"
+
+# ACPI IORT with an SMMUv3 node (type 4) satisfies the IOMMU check without iommu_groups
+root="$test_dir/arm-iort-smmu/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+write_iort_node "$root/sys/firmware/acpi/tables/IORT" 4
+out=$(run_case arm-iort-smmu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=no)
+grep -q "Step 1 of 3" <<<"$out" || fail "aarch64 ACPI IORT with SMMUv3 node passes IOMMU preflight" "$out"
+
+# Active DKMS module refuses before switching
+root="$test_dir/arm-dkms/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-dkms FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_PACMAN_QQ="foo-dkms" 2>&1); then
+  fail "aarch64 Limine with active DKMS package must exit non-zero"
+fi
+grep -q "foo-dkms" <<<"$out" || fail "aarch64 DKMS failure names the module" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-dkms.calls" ||
+  fail "aarch64 DKMS failure must not invoke omarchy-boot-switch"
+
+# Missing linux-omarchy-efi-signed in configured repos (e.g. rc/stable before promotion) refuses before switching
+root="$test_dir/arm-no-repo-pkg/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-no-repo-pkg FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=0 2>&1); then
+  fail "aarch64 Limine without linux-omarchy-efi-signed in repos must exit non-zero"
+fi
+grep -q "linux-omarchy-efi-signed" <<<"$out" || fail "aarch64 missing repo package reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-repo-pkg.calls" ||
+  fail "aarch64 missing repo package must not invoke omarchy-boot-switch"
+
+# Eligible Limine aarch64 machine proceeds through the trial-boot switch
+root="$test_dir/arm-limine-ok/root"
+setup_aarch64_hw "$root"
+out=$(run_case arm-limine-ok FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "Step 1 of 3" <<<"$out" || fail "eligible aarch64 Limine enters step 1"
+diff <(grep -E '^omarchy-(boot-switch|system) ' "$test_dir/arm-limine-ok.calls") - <<'EOF' ||
+omarchy-boot-switch --check
+omarchy-boot-switch --yes
+omarchy-system reboot
+EOF
+  fail "eligible aarch64 Limine runs switch check, switch, and reboot"
+
+# systemd-boot aarch64 without linux-omarchy-efi-signed installed checks hardware first, then installs it
+root="$test_dir/arm-install-efi-signed/root"
+setup_aarch64_hw "$root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-install-efi-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=yes,yes,no)
+grep -q "Install signed ARM64 kernel" <<<"$out" || fail "aarch64 systemd-boot prompts to install linux-omarchy-efi-signed"
+diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed.calls") - <<'EOF' ||
+omarchy-pkg-add linux-omarchy-efi-signed
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+EOF
+  fail "aarch64 installs linux-omarchy-efi-signed before running --check and enable"
+
+# systemd-boot aarch64 missing TPM 2.0 refuses BEFORE installing linux-omarchy-efi-signed
+root="$test_dir/arm-sdboot-no-tpm/root"
+mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0"
+if out=$(run_case arm-sdboot-no-tpm FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 systemd-boot without TPM 2.0 must exit non-zero"
+fi
+! grep -q "omarchy-pkg-add" "$test_dir/arm-sdboot-no-tpm.calls" ||
+  fail "aarch64 systemd-boot without TPM 2.0 must not install linux-omarchy-efi-signed"
+
+# Active Secure Boot on aarch64 does not promise x86-only EAC/Fortnite yet
+root="$test_dir/arm-active/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case arm-active FAKE_AARCH64=1 FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
+grep -q "Secure Boot is active" <<<"$out" || fail "aarch64 active state shows active headline"
+grep -q "Bootloader and kernel signatures are verified." <<<"$out" || fail "aarch64 active state shows neutral subtitle"
+! grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "aarch64 active state must not claim EAC/Fortnite ready"
+pass "ARM64 pre-switch guards, opt-in signed kernel install, and active subtitle work cleanly"

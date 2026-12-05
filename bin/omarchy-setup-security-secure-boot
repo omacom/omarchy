@@ -11,6 +11,9 @@ if (( EUID != 0 )) && [[ -n ${OMARCHY_SECURE_BOOT_TEST_ROOT:-} ]]; then
 fi
 
 readonly BOOT_STORE="${TEST_ROOT}/var/lib/omarchy/boot"
+readonly DEV_DIR="${TEST_ROOT}/dev"
+readonly SYS_DIR="${TEST_ROOT}/sys"
+readonly DKMS_DIR="${TEST_ROOT}/var/lib/dkms"
 readonly EFIVARS_DIR="${TEST_ROOT}/sys/firmware/efi/efivars"
 readonly DMI_DIR="${TEST_ROOT}/sys/class/dmi/id"
 readonly PARTUUID_DIR="${TEST_ROOT}/dev/disk/by-partuuid"
@@ -249,7 +252,11 @@ handle_configured() {
 
   sb=$(efivar_bool SecureBoot)
   if (( status_rc == 0 )); then
-    printf '\033[1;32mSecure Boot is active\033[0m\nReady for Easy Anti-Cheat and Fortnite.\n\n'
+    if omarchy-hw-aarch64; then
+      printf '\033[1;32mSecure Boot is active\033[0m\nBootloader and kernel signatures are verified.\n\n'
+    else
+      printf '\033[1;32mSecure Boot is active\033[0m\nReady for Easy Anti-Cheat and Fortnite.\n\n'
+    fi
     print_status "$status_out"
     echo ""
     choice=$(choose --header "" "Done" "Turn off Secure Boot")
@@ -318,7 +325,123 @@ enable_secure_boot() {
   fi
 }
 
+aarch64_iort_has_smmu() {
+  local path=$1
+  [[ -r $path && -s $path ]] || return 1
+  local -a b=()
+  read -r -a b < <(od -An -v -tu1 "$path" 2>/dev/null | tr '\n' ' '; printf '\n')
+  local len=${#b[@]}
+  (( len >= 48 )) || return 1
+  # Magic "IORT" (0x49 0x4f 0x52 0x54)
+  (( b[0] == 73 && b[1] == 79 && b[2] == 82 && b[3] == 84 )) || return 1
+  local table_len=$(( b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24) ))
+  local num_nodes=$(( b[36] | (b[37] << 8) | (b[38] << 16) | (b[39] << 24) ))
+  local off=$(( b[40] | (b[41] << 8) | (b[42] << 16) | (b[43] << 24) ))
+  (( table_len >= 48 && table_len <= len && off >= 48 && off <= table_len )) || return 1
+  local found=0 i node_type node_len
+  for (( i = 0; i < num_nodes; i++ )); do
+    (( table_len - off >= 16 )) || return 1
+    node_type=${b[$off]}
+    node_len=$(( b[off + 1] | (b[off + 2] << 8) ))
+    (( node_len >= 16 && node_len <= table_len - off )) || return 1
+    if (( node_type == 3 || node_type == 4 )); then
+      found=1
+    fi
+    (( off += node_len ))
+  done
+  (( found == 1 ))
+}
+
+aarch64_has_iommu() {
+  local d
+  if [[ -d $SYS_DIR/kernel/iommu_groups ]]; then
+    for d in "$SYS_DIR/kernel/iommu_groups"/*; do
+      [[ -d $d ]] && return 0
+    done
+  fi
+  aarch64_iort_has_smmu "$SYS_DIR/firmware/acpi/tables/IORT"
+}
+
+aarch64_dkms_items() {
+  local pkg mod sub base out=()
+  if command -v pacman &>/dev/null; then
+    while IFS= read -r pkg; do
+      [[ $pkg == *-dkms ]] && out+=("$pkg")
+    done < <(pacman -Qq 2>/dev/null || true)
+  fi
+  if [[ -d $DKMS_DIR ]]; then
+    for mod in "$DKMS_DIR"/*; do
+      [[ -d $mod ]] || continue
+      for sub in "$mod"/*; do
+        [[ -d $sub ]] || continue
+        base=${sub##*/}
+        [[ $base == kernel-* || $base == original_module ]] && continue
+        out+=("${mod##*/}/$base")
+      done
+    done
+  fi
+  if (( ${#out[@]} > 0 )); then
+    printf '%s\n' "${out[@]}" | sort -u | paste -sd, -
+  fi
+}
+
+# On aarch64, verify hardware readiness and signed-kernel availability before
+# switching off Limine (or installing linux-omarchy-efi-signed) so ineligible
+# ARM machines never lose older snapshots only to fail preflight afterward.
+aarch64_preflight() {
+  local problems=() tpm_ver="" dkms_items="" p
+
+  if [[ ! -d $SYS_DIR/firmware/efi ]]; then
+    problems+=("This machine booted in BIOS mode; UEFI firmware is required.")
+  fi
+
+  if [[ -r $SYS_DIR/class/tpm/tpm0/tpm_version_major ]]; then
+    tpm_ver=$(tr -d '[:space:]' <"$SYS_DIR/class/tpm/tpm0/tpm_version_major" 2>/dev/null || true)
+  fi
+  if [[ ! -e $DEV_DIR/tpmrm0 || $tpm_ver != "2" ]]; then
+    problems+=("No TPM 2.0 device found (/dev/tpmrm0).")
+  elif [[ ! -d $SYS_DIR/class/tpm/tpm0/pcr-sha256 ]]; then
+    problems+=("TPM 2.0 device has no active SHA-256 PCR bank (/sys/class/tpm/tpm0/pcr-sha256 missing).")
+  fi
+
+  if ! aarch64_has_iommu; then
+    problems+=("Hardware IOMMU (ARM SMMU) is not enabled in firmware.")
+  fi
+
+  dkms_items=$(aarch64_dkms_items)
+  if [[ -n $dkms_items ]]; then
+    problems+=("Active DKMS modules ($dkms_items) cannot load under lockdown=integrity.")
+  fi
+
+  if ! pacman -Q linux-omarchy-efi-signed &>/dev/null && ! pacman -Si linux-omarchy-efi-signed &>/dev/null; then
+    problems+=("Signed ARM64 kernel package (linux-omarchy-efi-signed) is not available in your configured package repositories.")
+  fi
+
+  if (( ${#problems[@]} > 0 )); then
+    echo "Omarchy Secure Boot cannot be enabled on this machine:" >&2
+    for p in "${problems[@]}"; do
+      printf '  - %s\n' "$p" >&2
+    done
+    return 1
+  fi
+}
+
 handle_setup() {
+  if omarchy-hw-aarch64 && ! pacman -Q linux-omarchy-efi-signed &>/dev/null; then
+    if ! aarch64_preflight; then
+      exit 1
+    fi
+    printf '\033[1mInstall signed ARM64 kernel\033[0m\n'
+    echo "Secure Boot on ARM64 requires the linux-omarchy-efi-signed package."
+    echo ""
+    if ! confirm "Install linux-omarchy-efi-signed now?"; then
+      exit 0
+    fi
+    echo ""
+    omarchy-pkg-add linux-omarchy-efi-signed
+    echo ""
+  fi
+
   if ! sudo omarchy-boot-secure --check; then
     exit 1
   fi
@@ -377,6 +500,10 @@ handle_setup() {
 
 # Secure Boot needs systemd-boot, so a Limine machine moves to it first. The move can't be undone.
 switch_to_systemd_boot() {
+  if omarchy-hw-aarch64 && ! aarch64_preflight; then
+    exit 1
+  fi
+
   printf '\033[1mStep 1 of 3 — Prepare the boot loader\033[0m\n'
   echo "Secure Boot needs systemd-boot in place of Limine. This change can't be undone."
   echo ""
