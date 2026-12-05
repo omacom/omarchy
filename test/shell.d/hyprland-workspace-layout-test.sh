@@ -241,14 +241,14 @@ fi
 pass "a mode that failed to apply is neither saved nor announced as set"
 
 # The mode is on screen but nothing will bring it back, and the next press reads
-# the mode from the file that was not written, so it cannot count as set. A
-# regular file where the state directory belongs fails mkdir for any user,
-# including root.
-blocked="$tmpdir/blocked"
+# the mode from the file that was not written, so it cannot count as set. Make
+# the workspace-mode directory itself a regular file while keeping the enabled
+# layout selection readable.
+blocked="$home_dir/.local/state/omarchy/workspace-layouts"
 printf 'not a directory\n' >"$blocked"
 : >"$log_file"
 : >"$notification_log"
-toggle XDG_STATE_HOME="$blocked" 2>/dev/null
+toggle 2>/dev/null
 applied floating || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
 grep -q "could not be saved" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
