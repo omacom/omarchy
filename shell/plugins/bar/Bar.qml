@@ -42,6 +42,7 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
+  property bool barVisibilityKnown: false
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
@@ -1782,6 +1783,18 @@ Item {
     onTriggered: if (!root.targetTooltipHovered(root.tooltipTarget)) root.hideTooltip(root.tooltipTarget)
   }
 
+  function updateBarHidden(hidden) {
+    var justHidden = root.barVisibilityKnown && !root.barHidden && hidden
+    root.barHidden = hidden
+    root.barVisibilityKnown = true
+    if (justHidden) {
+      Commons.Util.execArgv([
+        "omarchy-notification-send", "-g", "󰈉",
+        Commons.I18n.t("bar.hidden"), Commons.I18n.t("bar.hiddenBody")
+      ])
+    }
+  }
+
   // Presence of the `bar-off` flag = bar hidden. Watching the parent toggles
   // directory because FileView can't observe a file that doesn't exist yet,
   // and the flag is created/removed by `omarchy-toggle-bar`.
@@ -1789,7 +1802,7 @@ Item {
     id: barHiddenProbe
     running: true
     command: ["bash", "-c", "[[ -f $HOME/.local/state/omarchy/toggles/bar-off ]] && echo yes || echo no"]
-    stdout: SplitParser { onRead: function(line) { root.barHidden = String(line).trim() === "yes" } }
+    stdout: SplitParser { onRead: function(line) { root.updateBarHidden(String(line).trim() === "yes") } }
   }
   FileView {
     path: root.home + "/.local/state/omarchy/toggles"
