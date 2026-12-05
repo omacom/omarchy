@@ -1,61 +1,61 @@
 # Skallverktøy
 
-I tillegg til standard Linux-verktøyene leveres Omarchy også med en gjeng forbedrede skallverktøy. Her er de viktigste.
+I tillegg til standardverktøyene i Linux leveres Omarchy også med en haug forbedrede skallverktøy. Her er de viktigste.
 
 ## fzf
 
-[fzf](https://junegunn.github.io/fzf/) gir deg fuzzy-søk etter filer via `ff`-aliaset. Gå til en hvilken som helst mappe, skriv `ff`, så kan du fuzzy-finne deg frem til enhver fil i det treet, mens du ser en forhåndsvisning av filene du snevrer inn på høyre side.
+[fzf](https://junegunn.github.io/fzf/) gir deg fuzzy-søk etter filer via aliaset `ff`. Gå til en hvilken som helst mappe, skriv `ff`, så kan du fuzzy-søke deg fram til en hvilken som helst fil i det treet, samtidig som du ser en forhåndsvisning av filene du snevrer inn til på høyre side.
 
-Du kan bruke `Ctrl + R` for å bruke fzf til å fuzzy-søke gjennom kommandohistorikken din.
+Du kan bruke `Ctrl + R` til å bruke fzf til å fuzzy-søke gjennom kommandohistorikken din.
 
-Dette verktøyet brukes også av Neovim når du skriver `Space Space`.
+Neovim har den samme typen fuzzy-filsøker innebygd på `Space Space`.
 
-Hele manualen finner du via `man fzf`.
+Den fullstendige manualen finner du via `man fzf`.
 
 ## Zoxide
 
-[Zoxide](https://github.com/ajeetdsouza/zoxide) er en erstatning for cd. Den husker mappene du har vært i, så du lettere kan hoppe til dem neste gang. Si du kjører `cd ~/.config/omarchy` én gang. Neste gang kan du bare kjøre `cd omarchy` (eller til og med bare `cd oma`), så tar Zoxide deg rett dit.
+[Zoxide](https://github.com/ajeetdsouza/zoxide) er en erstatning for cd. Den husker mappene du har vært i, slik at du lettere kan hoppe til dem neste gang. Si at du gjør `cd ~/.config/omarchy` én gang. Neste gang kan du bare gjøre `cd omarchy` (eller til og med bare `cd oma`), så tar Zoxide deg rett dit.
 
-Hele manualen finner du via `man zoxide`.
+Den fullstendige manualen finner du via `man zoxide`.
 
 ## ripgrep
 
-[ripgrep](https://github.com/BurntSushi/ripgrep) søker i innholdet i filer med `rg <pattern> <path>`, som `rg Controller app/` for å finne alle omtaler av `Controller` i mappen app.
+[ripgrep](https://github.com/BurntSushi/ripgrep) søker i innholdet i filer ved hjelp av `rg <pattern> <path>`, som `rg Controller app/` for å finne alle forekomster av `Controller` i mappen app.
 
 Dette verktøyet brukes også av Neovim når du skriver `Space S G`.
 
-Hele manualen finner du via `man rg`.
+Den fullstendige manualen finner du via `man rg`.
 
 ## eza
 
-[eza](https://eza.rocks/) er en erstatning for ls. Den gir deg mappeoppføringer med mer informasjon, farge og ikoner. Som standard er eza aliasset som ls. Du kan også bruke `lt` for å få en oppføring med to dype nestenivåer. `lsa` gir deg en oppføring inkludert skjulte filer. Og `lta` en nestet oppføring med skjulte filer.
+[eza](https://eza.rocks/) er en erstatning for ls. Det gir deg mappeoppføringer med mer informasjon, farger og ikoner. Som standard har eza fått aliaset ls. Du kan også bruke `lt` for å få en oppføring med to nivåer dyp innnesting. `lsa` gir deg en oppføring som inkluderer skjulte filer. Og `lta` en innnestet oppføring med skjulte filer.
 
-Hele manualen finner du via `man eza`.
+Den fullstendige manualen finner du via `man eza`.
 
 ## fd
 
-[fd](https://github.com/sharkdp/fd) er en enklere erstatning for `find`. Bruk `fd person.rb` for å finne en fil kalt `person.rb` i gjeldende tre. `fd person.rb /` søker i hele filsystemet. `fd person.rb / -H` søker i hele filsystemet, inkludert skjulte mapper.
+[fd](https://github.com/sharkdp/fd) er en erstatning for `find` som er enklere å bruke. Bruk `fd person.rb` for å finne en fil som heter `person.rb` i det gjeldende treet. `fd person.rb /` søker i hele filsystemet. `fd person.rb / -H` søker i hele filsystemet, inkludert skjulte mapper.
 
-Hele manualen finner du via `man fd`.
+Den fullstendige manualen finner du via `man fd`.
 
 ## bat
 
-[bat](https://github.com/sharkdp/bat) er `cat` med syntaksfremhevning, linjenumre og sidevisning. Kjør `bat somefile.rb`, så skjønner du hvorfor det er vanskelig å gå tilbake. Den gjør også arbeid for deg i stillhet andre steder: den fargelegger man-sidene dine, og den gjengir forhåndsvisningene i `ff`.
+[bat](https://github.com/sharkdp/bat) er `cat` med syntaksutheving, linjenumre og sidevisning. Kjør `bat somefile.rb`, så ser du hvorfor det er vanskelig å gå tilbake. Det gjør også stille jobb for deg andre steder: det er det som fargelegger man-sidene dine, og det som gjengir forhåndsvisningene i `ff`.
 
-Hele manualen finner du via `man bat`.
+Den fullstendige manualen finner du via `man bat`.
 
 ## tldr
 
-[tldr](https://tldr.sh/) er motgiften mot man-sider som åpner med tre skjermer historikk før de viser deg ett eneste eksempel. `tldr tar` gir deg den håndfullen kall du faktisk ville ha.
+[tldr](https://tldr.sh/) er motgiften mot man-sider som åpner med tre skjermer med historie før de viser deg et eneste eksempel. `tldr tar` gir deg det lille knippet med kall du faktisk var ute etter.
 
 ## yt-dlp
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) laster ned video fra YouTube og hundrevis av andre nettsteder. `yt-dlp <url>` henter den beste kvaliteten som er tilgjengelig til gjeldende mappe.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) laster ned video fra YouTube og hundrevis av andre nettsteder. `yt-dlp <url>` henter den beste kvaliteten som er tilgjengelig, til den gjeldende mappen.
 
-Hele manualen finner du via `man yt-dlp`.
+Den fullstendige manualen finner du via `man yt-dlp`.
 
 ## try
 
-[try](https://github.com/tobi/try) gjør det enkelt å håndtere programmeringseksperimenter med datostemplede mapper. Alle eksperimenter bor i `~/Work/tries`, og du får tilgang til dem via `try`.
+[try](https://github.com/tobi/try) gjør det enkelt å håndtere programmeringseksperimenter med datostemplede mapper. Alle eksperimenter ligger i `~/Work/tries`, og du får tilgang til dem via `try`.
 
-Omarchy legger ikke til et prosjekts `bin/`-mappe i `PATH` automatisk. Kjør klarerte prosjektlokale verktøy med en eksplisitt relativ sti, som `bin/rails` eller `./bin/dev`.
+Omarchy legger ikke et prosjekts `bin/`-mappe automatisk til i `PATH`. Kjør pålitelige prosjektlokale verktøy med en eksplisitt relativ sti, som `bin/rails` eller `./bin/dev`.

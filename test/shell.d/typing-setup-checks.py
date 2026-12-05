@@ -20,6 +20,10 @@ class TypingSetupTest(unittest.TestCase):
     self.assertEqual(typing.keyboard_values(["us:intl", "fr"]), ("us,fr", "intl,"))
     self.assertEqual(typing.keyboard_values(["ru:phonetic"]), ("us,ru", ",phonetic"))
     self.assertEqual(typing.keyboard_values(["ru:phonetic", "us"]), ("us,ru", ",phonetic"))
+    self.assertEqual(typing.keyboard_values(["rs:latin"]), ("rs", "latin"))
+    self.assertEqual(typing.keyboard_values(["rs:latin", "us"]), ("rs,us", "latin,"))
+    self.assertEqual(typing.keyboard_values(["rs"]), ("us,rs", ","))
+    self.assertEqual(typing.keyboard_values(["rs:latinunicode"]), ("us,rs", ",latinunicode"))
     with self.assertRaises(ValueError):
       typing.keyboard_values([])
 

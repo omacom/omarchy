@@ -1,6 +1,7 @@
 # Omarchy core package list pacstrapped by the ISO.
 # The ISO builder also reads this file when constructing the offline mirror.
 
+adwaita-cursors
 aether
 alsa-utils
 asdcontrol
@@ -55,6 +56,7 @@ gliff
 gnome-keyring
 gnome-themes-extra
 google-chrome
+greetd
 grim
 gpu-screen-recorder
 gum
@@ -86,6 +88,7 @@ localsend
 lua51
 luarocks
 man-db
+maplemono-nf-cn-basic
 mariadb-libs
 mise-bin
 monologue
@@ -101,6 +104,7 @@ omacalc
 omacut
 omaview
 omawrite
+omarchy-boot-secure
 omarchy-nvim
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
@@ -111,6 +115,9 @@ omarchy-power-profiles-daemon
 omarchy-screensaver
 omarchy-themes-intros
 omarchy-themes-loops
+omarchy-tiny-background
+omarchy-tiny-launcher
+omarchy-tiny-status
 omasnap
 # OWE owns desktop video backgrounds and feeds the lock screen its frames.
 owe
@@ -122,6 +129,8 @@ pinta
 plain
 playwright-cli
 plocate
+# Draws the shutdown splash, and the unlock prompt in a systemd initramfs (Apple
+# Silicon's); omarchy-splash draws it in the busybox one.
 plymouth
 podman
 postgresql-libs
@@ -141,12 +150,13 @@ quickshell
 ripgrep
 rtkit
 ruby
-sddm
+seatd
 signed
 slurp
 socat
 starship
 superwhisper-bin
+sway
 system-config-printer
 terminus-font
 tesseract
@@ -169,6 +179,7 @@ whois
 wireless-regdb
 wireplumber
 wl-clipboard
+wlroots0.20
 wtype
 woff2-font-awesome
 xdg-desktop-portal-gtk
