@@ -2,50 +2,50 @@
 
 Unaweza kusakinisha Omarchy kwenye kizigeu kimoja pamoja na Windows au usakinishaji mwingine.
 
-Mbinu hii ya usakinishaji bado huja na usimbaji fiche wa LUKS kwa kizigeu kwa chaguo-msingi, kwa hivyo kwa vitendo haina tofauti na diski nzima na inahitaji tu nafasi tupu ipatikane kwenye diski.
+Njia hii ya usakinishaji bado husimba kizigeu kwa LUKS, kwa hivyo kwa vitendo haina tofauti na usakinishaji wa diski nzima na inahitaji tu nafasi tupu ipatikane kwenye diski.
 
 ## Kutengeneza Nafasi kwenye Windows
 
-Ili kusakinisha pamoja na Windows, andika `disk management` kwenye menyu ya kuanza na uchague chaguo la **Unda na uumbize vizigeu vya diski kuu**.
+Ili kusakinisha pamoja na Windows, andika `disk management` kwenye menyu ya mwanzo na uchague chaguo la **Create and format hard disk partitions**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Ikiwa Windows inatumia BitLocker, [izime](#bitlocker) kwanza. Kisha bofya kulia kwenye kizigeu na uchague **Punguza Ukubwa**.
+Ikiwa Windows inatumia BitLocker, [izime](#bitlocker) kwanza. Kisha bofya kulia kizigeu na uchague **Shrink Volume**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
- Ingiza kiasi ambacho ungependa kupunguza ukubwa huo. Kumbuka kuwa hii ndiyo itakuwa saizi ya usakinishaji wako wa baadaye wa Omarchy ikijumuisha kizigeu cha kuwasha.
+ Weka kiasi unachotaka kupunguza ujazo. Kumbuka kwamba hii itakuwa saizi ya usakinishaji wako wa Omarchy wa baadaye ikijumuisha kizigeu cha kuwasha.
 
  ![dual-boot-3](images/dual-boot-3.webp)
 
-Ukimaliza, unapaswa kuona kitu kama hiki ambapo sehemu ya 50GB ndipo tutakaposakinisha Omarchy katika mfano huu.
+Ukimaliza, unapaswa kuona kitu kama hiki ambapo sehemu ya 50GB ndipo tutasakinisha Omarchy katika mfano huu.
 
  ![dual-boot-4](images/dual-boot-4.webp)
 
 ## Kusakinisha Omarchy
 
-Mchakato wa kusakinisha Omarchy kwa vitendo ni sawa na wa kawaida. Baada ya kuchagua diski yako, utapewa chaguo la **Usakinishaji kwenye nafasi tupu**. Chagua chaguo hilo ili kuzuia kufutwa kwa diski nzima.
+Mchakato wa kusakinisha Omarchy kwa vitendo ni sawa na wa kawaida. Baada ya kuchagua diski yako, utapewa chaguo la **Free space install**. Chagua chaguo hilo ili kuzuia kufuta diski nzima.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
-Thibitisha kuwa kila kitu kinaonekana sawa na subiri usakinishaji umalizike kama kawaida.
+Thibitisha kwamba kila kitu kinaonekana sawa na usubiri usakinishaji umalizike kama kawaida.
  ![dual-boot-6](images/dual-boot-6.webp)
 
 ## Kuchagua OS yako wakati wa kuwasha
 
-Endesha `omarchy-boot-backend` ili kuona ni menyu gani ya kuwasha uliyo nayo:
+Endesha `omarchy-boot-backend` ili kuona menyu gani ya kuwasha unayo:
 
-- **`systemd-boot`:** Windows hujitokeza kwenye menyu yenyewe. Ikiwa menyu haionekani, shikilia `Space` wakati kompyuta inaanza. Ikiwa Windows haijaorodheshwa, chagua Windows Boot Manager kutoka kwenye menyu ya kuwasha ya kompyuta yako badala yake.
+- **`systemd-boot`:** Windows huonekana kwenye menyu yenyewe. Ikiwa menyu haionekani, shikilia `Space` wakati kompyuta inawasha. Ikiwa Windows haijaorodheshwa, chagua Windows Boot Manager kutoka kwenye menyu ya kuwasha ya kompyuta yako badala yake.
 - **`limine`:** Endesha `limine-scan` ili kuongeza Windows kwenye menyu. Bonyeza kitufe chochote mara tu Limine inapoanza ili kufungua menyu.
 
 ## BitLocker
 
-Kisakinishi husimama ikiwa diski bado inatumia BitLocker. Kwenye Windows, zima BitLocker kwa kila hifadhi iliyo kwenye diski hiyo katika **Paneli ya Kudhibiti > Usimbaji Fiche wa Hifadhi wa BitLocker**, au zima **Mipangilio > Faragha na usalama > Usimbaji fiche wa kifaa**. Subiri hadi imalize kubatilisha usimbaji fiche kabla ya kupunguza ukubwa huo. Kusitisha BitLocker kwa muda hakutoshi.
+Kisakinishaji husimama ikiwa diski bado inatumia BitLocker. Katika Windows, zima BitLocker kwa kila kiendeshi kwenye diski hiyo katika **Control Panel > BitLocker Drive Encryption**, au zima **Settings > Privacy & security > Device encryption**. Subiri hadi imalize kusimbua kabla ya kupunguza ujazo. Kusitisha BitLocker hakutoshi.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
-Ukiwasha BitLocker tena baadaye, [isitisha kwa muda](48-security.md#windows-and-bitlocker) kabla ya kusanidi Secure Boot.
+Ukiwasha BitLocker tena baadaye, washa Windows kutoka kwenye menyu ya kuwasha ya kompyuta yako badala ya ya Omarchy. Ikiwashwa kutoka kwenye menyu ya Omarchy, Windows huomba ufunguo wake wa kurejesha wa BitLocker. Na [sitisha BitLocker](48-security.md#windows-and-bitlocker) kabla ya kusanidi Secure Boot.
 
-## Kusakinisha Windows Upya
+## Kusakinisha Upya Windows
 
-Ikiwa kompyuta hii ilikuja na Windows, ufunguo wake wa bidhaa umehifadhiwa kwenye firmware. Endesha `omarchy windows key` ili kuuchapisha, ili uweze kuamilisha Windows tena ikiwa utawahi kuisakinisha upya kwenye mashine hii.
+Ikiwa kompyuta hii ilikuja na Windows, ufunguo wake wa bidhaa umehifadhiwa kwenye firmware. Endesha `omarchy windows key` ili kuuchapisha, ili uweze kuamilisha Windows tena ukiisakinisha upya kwenye mashine hii.
