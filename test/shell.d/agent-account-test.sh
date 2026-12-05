@@ -909,15 +909,15 @@ grep "ready again" "$notifications" | grep -qv -- "--exec" || fail "--reauth of 
 [[ $(omarchy-agent-account-list claude --json | jq '.[0].accounts | length') == "$before" ]] || fail "--reauth adds no account"
 grep -qx -- "--private https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" || fail "--reauth of an added account uses a private window"
 
-# The account sessions use signs in again in ~/.claude, where its login is,
-# and still in a private window: the normal browser is the primary's.
+# An account in use signs in again in ~/.claude even if its old credentials
+# are malformed. Its login still uses a private window.
 omarchy-agent-account-use claude events >/dev/null
 : >"$OMARCHY_TEST_BROWSER_LOG"
-rm -f "$HOME/.claude/.credentials.json"
+printf '%s\n' '["invalid"]' >"$HOME/.claude/.credentials.json"
 OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
   omarchy-agent-account-add --reauth events claude </dev/null >/dev/null
 [[ -s $HOME/.claude/.credentials.json && $(claude_account) == u-events && $(jq -c .mcpServers "$HOME/.claude.json") != null && ! -e $HOME/.claude/.claude.json && ! -e $accounts/claude/events/.credentials.json ]] ||
-  fail "--reauth of the seated account signs in to ~/.claude itself"
+  fail "--reauth replaces malformed credentials for the seated account in ~/.claude"
 grep -qx -- "--private https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" || fail "--reauth of a seated added account still uses a private window"
 [[ -z $(ls -A "$accounts/claude/.pending") ]] || fail "--reauth leaves no scratch home behind"
 
