@@ -80,22 +80,22 @@ run_layout() {
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 run_scaling up
-grep -F 'scale = 3' "$eval_out" >/dev/null || fail "monitor scaling up reaches 3x"
-[[ $(setting eDP-1) == "||3" ]] || fail "monitor scaling up saves 3x" "actual: $(setting eDP-1)"
-grep -F $'requested=up\tcurrent=2\tnew=3\tmonitor=eDP-1' "$scale_log" >/dev/null || fail "monitor scaling up writes audit log"
-pass "monitor scaling up reaches 3x"
+grep -F 'scale = 2.66667' "$eval_out" >/dev/null || fail "monitor scaling up reaches next generated preset 2.66667x"
+[[ $(setting eDP-1) == "||2.66667" ]] || fail "monitor scaling up saves 2.66667x" "actual: $(setting eDP-1)"
+grep -F $'requested=up\tcurrent=2\tnew=2.66667\tmonitor=eDP-1' "$scale_log" >/dev/null || fail "monitor scaling up writes audit log"
+pass "monitor scaling up reaches next generated preset"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=3 run_scaling down
-grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down recovers 3x to 2x"
-[[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x from 3x"
-pass "monitor scaling down recovers 3x to 2x"
+grep -F 'scale = 2.4' "$eval_out" >/dev/null || fail "monitor scaling down steps from anchored 3x to 2.4x"
+[[ $(setting eDP-1) == "||2.4" ]] || fail "monitor scaling down saves 2.4x from 3x"
+pass "monitor scaling down steps from anchored 3x"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=3.0000000000000004 run_scaling down
-grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down snaps floating point 3x to 2x"
-[[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x from floating point 3x"
-pass "monitor scaling down snaps floating point 3x to 2x"
+grep -F 'scale = 2.4' "$eval_out" >/dev/null || fail "monitor scaling down snaps floating point 3x to 2.4x"
+[[ $(setting eDP-1) == "||2.4" ]] || fail "monitor scaling down saves 2.4x from floating point 3x"
+pass "monitor scaling down snaps floating point 3x"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 run_scaling 3
@@ -125,14 +125,14 @@ grep -F 'scale = 3.2' "$eval_out" >/dev/null || fail "monitor scaling approximat
 pass "monitor scaling approximates explicit 3x as 3.2x"
 
 fresh
-OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling up
-grep -F 'scale = 3.2' "$eval_out" >/dev/null || fail "monitor scaling up reaches approximated 3.2x"
-pass "monitor scaling up reaches approximated 3.2x"
+OMARCHY_TEST_MONITOR_SCALE=1.66667 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling up
+grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling up on 1280x800 reaches 2x cap"
+pass "monitor scaling up on 1280x800 reaches 2x cap"
 
 fresh
-OMARCHY_TEST_MONITOR_SCALE=4 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling down
-grep -F 'scale = 3.2' "$eval_out" >/dev/null || fail "monitor scaling down reaches approximated 3.2x"
-pass "monitor scaling down reaches approximated 3.2x"
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling down
+grep -F 'scale = 1.66667' "$eval_out" >/dev/null || fail "monitor scaling down on 1280x800 reaches 1.66667x"
+pass "monitor scaling down on 1280x800 reaches 1.66667x"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=6016 OMARCHY_TEST_MONITOR_HEIGHT=3384 run_scaling 1.25
@@ -144,12 +144,47 @@ OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITO
 grep -F 'scale = 3.2' "$eval_out" >/dev/null || fail "monitor scaling accepts displayed approximate values"
 pass "monitor scaling accepts displayed approximate values"
 
-# On a mode where both 3x and 4x resolve to 4x, the duplicate is one step.
+# On 1280x804, only 1x, 1.3333x, and 2x are clean within the 2x cap.
+# Stepping down from a manually set 4x lands on the highest clean preset (2x).
 fresh
 OMARCHY_TEST_MONITOR_SCALE=4 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=804 run_scaling down
-grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down skips duplicate 4x approximation"
-[[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x after skipping duplicate approximation"
-pass "monitor scaling down skips duplicate approximation"
+grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down from 4x on 1280x804 lands on 2x cap"
+[[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down from 4x on 1280x804 saves 2x"
+pass "monitor scaling down from manual scale above cap steps to max preset"
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=804 run_scaling down
+grep -F 'scale = 1.33333' "$eval_out" >/dev/null || fail "monitor scaling down on 1280x804 reaches 1.33333x"
+[[ $(setting eDP-1) == "||1.33333" ]] || fail "monitor scaling down on 1280x804 saves 1.33333x"
+pass "monitor scaling down on 1280x804 reaches 1.33333x"
+
+# On 1920x1080, stepping up from a manual 3x above the 2x cap does not shrink.
+fresh
+OMARCHY_TEST_MONITOR_SCALE=3 OMARCHY_TEST_MONITOR_WIDTH=1920 OMARCHY_TEST_MONITOR_HEIGHT=1080 run_scaling up
+grep -F 'scale = 3' "$eval_out" >/dev/null || fail "monitor scaling up from manual 3x on 1080p does not shrink to 2x"
+pass "monitor scaling up above preset cap keeps current scale"
+
+# On 1920x1080, stepping up/down preserves custom clean scales like 1.33x.
+fresh
+OMARCHY_TEST_MONITOR_SCALE=1.33333 OMARCHY_TEST_MONITOR_WIDTH=1920 OMARCHY_TEST_MONITOR_HEIGHT=1080 run_scaling up
+grep -F 'scale = 1.6' "$eval_out" >/dev/null || fail "monitor scaling up from 1.33x on 1080p reaches 1.6x"
+pass "monitor scaling up from 1.33x on 1080p reaches 1.6x"
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=1.6 OMARCHY_TEST_MONITOR_WIDTH=1920 OMARCHY_TEST_MONITOR_HEIGHT=1080 run_scaling down
+grep -F 'scale = 1.33333' "$eval_out" >/dev/null || fail "monitor scaling down from 1.6x on 1080p recovers 1.33333x"
+pass "monitor scaling down from 1.6x on 1080p recovers 1.33333x"
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=1.33333 OMARCHY_TEST_MONITOR_WIDTH=1920 OMARCHY_TEST_MONITOR_HEIGHT=1080 run_scaling down
+grep -F 'scale = 1.2' "$eval_out" >/dev/null || fail "monitor scaling down from 1.33x on 1080p reaches 1.2x"
+pass "monitor scaling down from 1.33x on 1080p reaches 1.2x"
+
+# On 3840x2160, 1.5x is the first step above 1x.
+fresh
+OMARCHY_TEST_MONITOR_SCALE=1 OMARCHY_TEST_MONITOR_WIDTH=3840 OMARCHY_TEST_MONITOR_HEIGHT=2160 run_scaling up
+grep -F 'scale = 1.5' "$eval_out" >/dev/null || fail "monitor scaling up from 1x on 4K reaches 1.5x"
+pass "monitor scaling up from 1x on 4K reaches 1.5x"
 
 # A second change updates the monitor's line rather than adding another, and
 # the user's monitors.lua is never written.

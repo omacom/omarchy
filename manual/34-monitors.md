@@ -9,7 +9,7 @@ Almost everything about your screens is set in one place: the display panel in t
 Scale is how big everything is drawn. Omarchy lets Hyprland pick a scale for each monitor, so a lower-density display isn't forced to 2x. If the pick isn't to your taste, say on a 27" or 32" 4K, change it:
 
 - Pick a scale in the display panel (`Super + Ctrl + D`), or
-- Step through the major ones (1x, 1.25x, 1.6x, 2x, 3x, 4x) with `Super + /` to go higher and `Super + Alt + /` to go lower.
+- Step through the display's scaling presets with `Super + /` to go higher and `Super + Alt + /` to go lower.
 
 Either way, the change applies only to the monitor you're focused on, so a laptop screen and an external display can each have their own scale.
 
