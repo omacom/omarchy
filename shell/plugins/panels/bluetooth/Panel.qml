@@ -625,14 +625,17 @@ Panel {
     Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
   }
 
+  // Direct IPC lands on whichever monitor's copy claimed the target first;
+  // route lifecycle calls through the shell's monitor-aware router so open
+  // targets the focused monitor and close/toggle reach an already-open copy.
   ShellIpc {
     target: "omarchy.bluetooth"
 
-    function open() { root.open() }
-    function close() { root.close() }
-    function show() { root.open() }
-    function hide() { root.close() }
-    function toggle() { root.toggle() }
+    function open() { if (!root.bar || !root.bar.shell || typeof root.bar.shell.summon !== "function" || !root.bar.shell.summon(root.moduleName, "{}")) root.open() }
+    function close() { if (!root.bar || !root.bar.shell || typeof root.bar.shell.hide !== "function" || !root.bar.shell.hide(root.moduleName)) root.close() }
+    function show() { if (!root.bar || !root.bar.shell || typeof root.bar.shell.summon !== "function" || !root.bar.shell.summon(root.moduleName, "{}")) root.open() }
+    function hide() { if (!root.bar || !root.bar.shell || typeof root.bar.shell.hide !== "function" || !root.bar.shell.hide(root.moduleName)) root.close() }
+    function toggle() { if (!root.bar || !root.bar.shell || typeof root.bar.shell.toggle !== "function" || !root.bar.shell.toggle(root.moduleName, "{}")) root.toggle() }
     function toggleBluetooth() { root.toggleBluetooth() }
   }
 
