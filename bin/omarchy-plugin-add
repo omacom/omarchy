@@ -111,6 +111,7 @@ done
 if [[ -z $url ]]; then
   interactive ||
     fail "a git URL is required (e.g. omarchy plugin add https://github.com/acme/omarchy-weather.git)"
+  echo -e "\e[32mSee https://plugins.omarchy.org/\n\e[0m"
   url=$(gum input --prompt "$(omarchy-i18n plugin.gitUrlPrompt)") || fail "cancelled"
   [[ -n $url ]] || fail "a git URL is required"
 fi
