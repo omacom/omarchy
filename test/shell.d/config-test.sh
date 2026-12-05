@@ -79,14 +79,10 @@ ROOT="$ROOT" python3 <<'PY'
 import ctypes
 import ctypes.util
 import os
-import sys
 from pathlib import Path
 
 lib = ctypes.util.find_library("fontconfig") or "libfontconfig.so.1"
-try:
-  fc = ctypes.CDLL(lib)
-except OSError:
-  sys.exit(0)
+fc = ctypes.CDLL(lib)
 
 fc.FcConfigCreate.restype = ctypes.c_void_p
 fc.FcConfigParseAndLoadFromMemory.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
