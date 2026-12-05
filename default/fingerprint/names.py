@@ -51,7 +51,7 @@ class Names:
       PRIMARY KEY (reader, slot), UNIQUE (reader, number))""")
     return db
 
-  def sync(self, slots, prune=True):
+  def sync(self, slots):
     # Reconcile only after a successful fprintd listing. Keep each number
     # stable when a different print is removed or a device lists in a new order.
     slots = set(slots)
@@ -59,10 +59,9 @@ class Names:
       db.execute("BEGIN IMMEDIATE")
       saved = {slot: (number, name) for slot, number, name in
                db.execute("SELECT slot, number, name FROM names WHERE reader=?", (self.reader,))}
-      if prune:
-        for slot in saved.keys() - slots:
-          db.execute("DELETE FROM names WHERE reader=? AND slot=?", (self.reader, slot))
-          del saved[slot]
+      for slot in saved.keys() - slots:
+        db.execute("DELETE FROM names WHERE reader=? AND slot=?", (self.reader, slot))
+        del saved[slot]
       for slot in sorted(slots - saved.keys(), key=lambda s: FINGERS.index(s) if s in FINGERS else len(FINGERS)):
         used = {number for number, _ in saved.values()}
         number = next(n for n in range(1, len(used) + 2) if n not in used)
