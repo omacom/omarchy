@@ -14,7 +14,7 @@ import threading
 import time
 from typing import Callable, Iterable
 
-from .audio import AudioCapture, AudioPlayer, PipeWireAEC, has_webrtc_aec
+from .audio import AudioCapture, AudioPlayer, PipeWireAEC, has_webrtc_aec, is_headphone_output
 from .brain import SpokenProseChunker, discover_local_model, resolve_brain, try_local_reflex
 from .client import (
   ModelHold,
@@ -29,7 +29,8 @@ FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000
 VAD_THRESHOLD = 0.5
 MIN_SILENCE_SECS = 0.25
 MAX_SILENCE_SECS = 1.15
-BARGE_IN_FRAMES = 4
+BARGE_IN_FRAMES = 5
+POST_SPEECH_GUARD_SECS = 0.35
 SMART_TURN_THRESHOLD = 0.55
 DEFAULT_VOICE = "af_heart"
 DEFAULT_SPEED = 1.08
@@ -104,11 +105,13 @@ class VoiceEngine:
     voice: str = DEFAULT_VOICE,
     once: bool = False,
     aec_active: bool = False,
+    allow_barge_in: bool = True,
     allow_local_reflex: bool = True,
     reflex_fn: Callable[[str], str | None] | None = None,
     min_silence_secs: float = MIN_SILENCE_SECS,
     max_silence_secs: float = MAX_SILENCE_SECS,
     barge_in_frames: int = BARGE_IN_FRAMES,
+    post_speech_guard_secs: float = POST_SPEECH_GUARD_SECS,
     idle_timeout_secs: int = IDLE_TIMEOUT_SECS,
   ) -> None:
     self.client = client
@@ -118,10 +121,12 @@ class VoiceEngine:
     self.voice = voice
     self.once = once
     self.aec_active = aec_active
+    self.allow_barge_in = allow_barge_in
     self.reflex_fn = reflex_fn if reflex_fn is not None else (try_local_reflex if allow_local_reflex else None)
     self.min_silence_secs = min_silence_secs
     self.max_silence_secs = max_silence_secs
     self.barge_in_frames = barge_in_frames
+    self.post_speech_guard_secs = post_speech_guard_secs
     self.idle_timeout_secs = idle_timeout_secs
 
     self.history: list[dict[str, str]] = []
@@ -131,6 +136,7 @@ class VoiceEngine:
     self._active_turn_cancel: threading.Event | None = None
     self._speaking_event = threading.Event()
     self._thinking_event = threading.Event()
+    self._speech_cooldown_until = 0.0
     self._turn_thread: threading.Thread | None = None
 
   def stop(self) -> None:
@@ -203,8 +209,11 @@ class VoiceEngine:
       with self._turn_lock:
         is_latest = self._active_turn_id == turn_id
       if is_latest:
+        was_speaking = self._speaking_event.is_set()
         self._thinking_event.clear()
         self._speaking_event.clear()
+        if was_speaking and not self.allow_barge_in:
+          self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
         if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
           self.overlay.update(active=True, phase="listening")
 
@@ -312,6 +321,7 @@ class VoiceEngine:
     pre_roll: list[bytes] = []
     silence_frames = 0
     barge_in_frames = 0
+    was_gated = False
     last_activity = time.monotonic()
 
     self.overlay.update(
@@ -328,6 +338,26 @@ class VoiceEngine:
       for frame in frame_iter:
         if self._stop_event.is_set():
           break
+
+        now = time.monotonic()
+
+        # On laptop speakers (especially behind DSP speaker tuning), mute capture while
+        # speaking plus a short acoustic tail so the assistant never hears its own voice.
+        if not self.allow_barge_in and (
+          self._speaking_event.is_set() or self._thinking_event.is_set() or now < self._speech_cooldown_until
+        ):
+          if not was_gated:
+            was_gated = True
+            in_speech = False
+            speech_buf.clear()
+            pre_roll.clear()
+            silence_frames = 0
+            self.client.reset_vad()
+          last_activity = now
+          continue
+        if was_gated:
+          was_gated = False
+          self.client.reset_vad()
 
         is_speech = self.client.is_speech(frame, threshold=VAD_THRESHOLD)
 
@@ -349,7 +379,7 @@ class VoiceEngine:
               pre_roll.clear()
               silence_frames = 0
               barge_in_frames = 0
-              last_activity = time.monotonic()
+              last_activity = now
           else:
             barge_in_frames = 0
           continue
@@ -434,6 +464,9 @@ def run_live_session(once: bool = False, voice: str = DEFAULT_VOICE) -> int:
             voice=voice or DEFAULT_VOICE,
             once=once,
             aec_active=aec.active,
+            # Full-duplex barge-in on headphones/Bluetooth; acoustic gate on speakers so
+            # DSP-tuned laptop speakers never leak back into STT.
+            allow_barge_in=is_headphone_output(),
             # Never execute local desktop actions from a remote server's transcript.
             allow_local_reflex=not endpoint.remote,
           )

@@ -201,6 +201,7 @@ class _KeepAliveChannel:
     self._timeout = timeout
     self._conn: http.client.HTTPConnection | None = None
     self._active_sock: socket.socket | None = None
+    self._aborted = False
     self._lock = threading.Lock()
 
   def _connect(self) -> http.client.HTTPConnection:
@@ -220,6 +221,7 @@ class _KeepAliveChannel:
 
   def abort_inflight(self) -> None:
     """Interrupt any blocking in-flight read without waiting on the channel lock."""
+    self._aborted = True
     sock = self._active_sock
     if sock is not None:
       try:
@@ -257,6 +259,15 @@ class _KeepAliveChannel:
 
     attempts = 2 if retry else 1
     with self._lock:
+      if self._aborted:
+        self._aborted = False
+        if self._conn is not None:
+          try:
+            self._conn.close()
+          except Exception:
+            pass
+          self._conn = None
+        self._active_sock = None
       last_err: Exception | None = None
       for _ in range(attempts):
         try:

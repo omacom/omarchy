@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import threading
+import time
 from typing import Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
@@ -17,6 +18,19 @@ def has_webrtc_aec() -> bool:
   return Path("/usr/lib/pipewire-0.3/libpipewire-module-echo-cancel.so").exists() and (
     Path("/usr/lib/spa-0.2/aec/libspa-aec-webrtc.so").exists()
   )
+
+
+def is_headphone_output() -> bool:
+  """Return True when the default sink is headphones/headset/Bluetooth (safe for full-duplex barge-in)."""
+  if not shutil.which("pactl"):
+    return False
+  proc = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, check=False)
+  if proc.returncode != 0:
+    return False
+  sink = proc.stdout.strip().lower()
+  if not sink:
+    return False
+  return any(tok in sink for tok in ("headphone", "headset", "bluez", "earbud", "airpod"))
 
 
 class PipeWireAEC:
@@ -100,6 +114,14 @@ class PipeWireAEC:
       if mf:
         mf.parent.mkdir(parents=True, exist_ok=True)
         mf.write_text(f"{mod_id}\n", encoding="utf-8")
+      # Wait briefly for PipeWire/WirePlumber to publish the AEC source node
+      # so pw-record doesn't race and fall back to the raw mic.
+      deadline = time.monotonic() + 1.0
+      while time.monotonic() < deadline:
+        check = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, text=True, check=False)
+        if AEC_SOURCE_NAME in check.stdout:
+          break
+        time.sleep(0.05)
       return True
     return False
 
@@ -293,7 +315,7 @@ class AudioPlayer:
           return False
       try:
         proc.stdin.close()
-      except OSError:
+      except (BrokenPipeError, OSError):
         pass
       proc.wait()
       return not self._interrupted.is_set() and proc.returncode == 0
@@ -301,6 +323,11 @@ class AudioPlayer:
       with self._lock:
         if self._proc is proc:
           self._proc = None
+      if proc.stdin is not None:
+        try:
+          proc.stdin.close()
+        except (BrokenPipeError, OSError):
+          pass
       if proc.poll() is None:
         try:
           proc.kill()

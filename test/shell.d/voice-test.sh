@@ -305,6 +305,28 @@ assert len(fc.stt_payloads) == 2, f"expected 2 turns, got {len(fc.stt_payloads)}
 assert len(fc.stt_payloads[1]) >= 6 * len(loud), f"barge-in dropped frames: {len(fc.stt_payloads[1])}"
 assert player.interrupt_count >= 1 and fc.cancel_calls >= 1
 
+# --- Regression: speaker mode (allow_barge_in=False) ignores speaker echo during playback ---
+spk_cli = FakeClient()
+spk_player = FakePlayer()
+spk_eng = VoiceEngine(
+  client=spk_cli, brain=FakeBrain(), player=spk_player,
+  overlay=ShellOverlayBridge(tmp / "runtime-spk", enable_ipc=False),
+  once=False, aec_active=True, allow_barge_in=False, allow_local_reflex=False,
+  min_silence_secs=0.06, max_silence_secs=0.16, post_speech_guard_secs=0.05, idle_timeout_secs=0,
+)
+def spk_frames():
+  for _ in range(4): yield loud
+  for _ in range(6): yield quiet
+  assert spk_player.started.wait(timeout=2.0)
+  spk_player.interrupt_count = 0
+  # Loud echo frames during speaker playback must be ignored (no self-interruption or self-STT)
+  for _ in range(8): yield loud
+  assert spk_player.interrupt_count == 0, f"speaker echo interrupted playback: {spk_player.interrupt_count}"
+  time.sleep(0.45)
+
+spk_eng.run_frames(spk_frames())
+assert len(spk_cli.stt_payloads) == 1, f"speaker echo triggered self-STT: {len(spk_cli.stt_payloads)}"
+
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)
 err_eng = VoiceEngine(
