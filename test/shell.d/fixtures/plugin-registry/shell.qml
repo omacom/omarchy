@@ -114,6 +114,7 @@ ShellRoot {
     localBar.omarchy = { clonedFrom: "omarchy.bar" }
     scan += block("thirdparty", "/third/local-bar", localBar)
     scan += block("thirdparty", "/third/bar", manifest("third.bar", ["bar"], { bar: "Bar.qml" }))
+    scan += block("thirdparty", "/third/bar-with-widget", manifest("third.bar-with-widget", ["bar", "bar-widget"], { bar: "Bar.qml", barWidget: "Widget.qml" }, { defaultSection: "left" }))
     var localFutureAuth = manifest("local.future-auth", ["service"], { service: "Service.qml" })
     localFutureAuth.omarchy = { clonedFrom: "omarchy.future-auth" }
     scan += block("thirdparty", "/third/local-future-auth", localFutureAuth)
@@ -154,6 +155,7 @@ ShellRoot {
       "omarchy.grouped-panel",
       "omarchy.hybrid",
       "third.bar",
+      "third.bar-with-widget",
       "third.begin-widget",
       "third.center-widget",
       "third.hybrid-widget",
@@ -363,6 +365,20 @@ ShellRoot {
     )
     root.assertDeepEqual(root.config.bar.layout.right, [], "put adds no second entry for a widget already on the bar")
     root.assertEqual(registry.putBarWidget("third.absent", {}), "unknown", "put reports a widget it does not know")
+
+    root.config = { version: 1, bar: { id: "third.bar", layout: { left: [], right: [] } }, plugins: [] }
+    root.assertEqual(registry.putBarWidget("third.bar-with-widget", {}), "", "put accepts a bar option's widget")
+    root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.bar-with-widget" }], "put uses the widget's default section")
+    root.assertEqual(root.config.bar.id, "third.bar", "put leaves the selected bar alone")
+    root.assertEqual(registry.putBarWidget("local.bar", {}), "local.bar does not declare a bar widget", "put refuses a bar without a widget")
+    root.assertEqual(root.config.bar.id, "third.bar", "put cannot select a different bar option")
+
+    root.config = { version: 1, bar: { id: "third.bar-with-widget", layout: { left: [], right: [] } }, plugins: [] }
+    root.assertEqual(registry.putBarWidget("third.bar-with-widget", { section: "right" }), "", "put accepts the selected bar's widget")
+    root.assertDeepEqual(root.config.bar.layout.right, [{ id: "third.bar-with-widget" }], "put places the selected bar's widget in the requested section")
+    root.assertEqual(registry.putBarWidget("third.bar-with-widget", { section: "left" }), "", "put accepts the selected bar's already placed widget")
+    root.assertDeepEqual(root.config.bar.layout.right, [{ id: "third.bar-with-widget" }], "put leaves the selected bar's widget where it is")
+    root.assertDeepEqual(root.config.bar.layout.left, [], "put adds no second entry for the selected bar's widget")
 
     root.config = {
       version: 1,

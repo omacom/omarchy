@@ -357,7 +357,7 @@ QtObject {
         delete target.after
       }
     }
-    if (setEnabled(id, true, target)) return ""
+    if (setEnabled(id, true, target, true)) return ""
     return lastEnableError || "unknown"
   }
 
@@ -498,7 +498,7 @@ QtObject {
     setCloneShouldRestoreSource(config, cloneId, false)
   }
 
-  function setEnabled(id, value, placement) {
+  function setEnabled(id, value, placement, widgetOnly) {
     var key = Util.canonicalWidgetId(String(id))
     lastEnableError = ""
     if (!shellConfigMutator) {
@@ -512,10 +512,15 @@ QtObject {
     }
     var isBarOption = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar") !== -1
     var isBarWidget = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar-widget") !== -1
+    if (widgetOnly && !isBarWidget) {
+      lastEnableError = key + " does not declare a bar widget"
+      return false
+    }
+    var placeBarOptionWidget = widgetOnly && isBarOption
     var hasNonWidgetKind = manifest && Array.isArray(manifest.kinds)
       && manifest.kinds.some(function(kind) { return kind !== "bar-widget" })
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
-    var clonedFrom = metadata ? Util.canonicalWidgetId(String(metadata.clonedFrom || "")) : ""
+    var clonedFrom = metadata && !placeBarOptionWidget ? Util.canonicalWidgetId(String(metadata.clonedFrom || "")) : ""
     shellConfigMutator(function(config) {
       ensureConfigShape(config)
 
@@ -529,7 +534,7 @@ QtObject {
         }
       }
 
-      if (value && manifest && manifest.__isFirstParty) {
+      if (value && manifest && manifest.__isFirstParty && !placeBarOptionWidget) {
         var activeClone = activeCloneFor(config, key)
         if (activeClone) {
           restoreCloneSource(config, activeClone, key)
@@ -537,7 +542,7 @@ QtObject {
         }
       }
 
-      if (isBarOption) {
+      if (isBarOption && !widgetOnly) {
         if (value) {
           config.bar.id = key
         } else if (Util.canonicalWidgetId(String(config.bar.id || "")) === key) {
