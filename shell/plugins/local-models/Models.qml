@@ -35,6 +35,7 @@ Item {
   // The catalog's recipes as this machine sees them (fits, best, installed),
   // which the agents panel's + offers from.
   property var localRecipes: []
+  property var recipeOffers: []
 
   FileView {
     id: localRecipesFile
@@ -43,12 +44,33 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: {
-      try {
-        var parsed = JSON.parse(text())
-        if (Array.isArray(parsed)) root.localRecipes = parsed
-      } catch (e) {
-        // A half-written listing keeps the last good one.
-      }
+      var recipes = root.parseRecipes(text())
+      if (recipes) root.localRecipes = recipes
+    }
+  }
+
+  function parseRecipes(content) {
+    try {
+      var parsed = JSON.parse(content)
+      if (Array.isArray(parsed)) return parsed
+    } catch (e) {}
+    return null
+  }
+
+  function refreshRecipes() {
+    if (recipeRefresh.running) return
+    recipeOffers = []
+    recipeRefresh.running = true
+  }
+
+  Process {
+    id: recipeRefresh
+    command: ["omarchy-models", "list", "--json"]
+    stdout: StdioCollector { id: recipeOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) return
+      var recipes = root.parseRecipes(recipeOutput.text)
+      if (recipes) root.recipeOffers = recipes
     }
   }
 
