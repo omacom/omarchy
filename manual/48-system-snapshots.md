@@ -35,11 +35,11 @@ From the terminal:
 1. **Open the boot menu.** It stays hidden by default, so press any key as soon as Limine starts to bring it up.
 2. **Boot the snapshot.** Choose the snapshot you'd like to boot into based on the date and version. The version of Omarchy at the time of the snapshot is shown in the bottom left corner.
 
-![The Limine boot menu with a list of dated snapshots under Omarchy](images/snapshots-bootloader.webp)
+   ![The Limine boot menu with a list of dated snapshots under Omarchy](images/snapshots-bootloader.webp)
 
 3. **Make it your system.** Once you're logged in, a notification pops up telling you that you're in a bootable snapshot. Click it to start the restore, or run `omarchy snapshot restore`.
 
-![A notification saying you are in a snapshot and should restore it before rebooting](images/snapshots-restore.webp)
+   ![A notification saying you are in a snapshot and should restore it before rebooting](images/snapshots-restore.webp)
 
 A Limine install moves to systemd-boot when you run _Setup > Security > Secure Boot_ (see [Secure Boot](49-security.md#secure-boot)). That move can't be undone and deletes the snapshots taken before it, so make sure you don't need any of them first.
 
