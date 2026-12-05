@@ -728,37 +728,43 @@ class Events:
     def alive(self) -> bool:
         return bool(self.proc) and self.proc.poll() is None
 
-    def drain(self) -> bool:
-        """Read what dbus-monitor printed; True if it held a CUPS signal."""
+    def drain(self) -> tuple[bool, bool]:
+        """Read pending CUPS signals and whether any report a printer change."""
         got = False
+        printer_changed = False
         try:
             for _ in range(64):  # bounded: at most 256 KiB per wake-up
                 chunk = os.read(self.fd, 4096)
                 if not chunk:
                     break
-                if b"member=Job" in chunk or b"member=Printer" in chunk:
-                    got = True
+                printer_changed = printer_changed or b"member=Printer" in chunk
+                got = got or printer_changed or b"member=Job" in chunk
         except BlockingIOError:
             pass
         except OSError:
             pass
-        return got
+        return got, printer_changed
 
-    def maintain(self) -> None:
+    def maintain(self) -> bool:
+        """Return whether the subscription was lost or re-established."""
         now = time.monotonic()
         if self.proc is not None and not self.alive():
+            was_ok = self.ok
             self.stop()
             self.renew_at = now + POLL_NO_EVENTS
+            return was_ok
         if now < self.renew_at:
-            return
+            return False
         if not self.ok:
             self.start()
-            return
+            return self.ok
         self.renew_at = now + SUB_LEASE / 2
         # If CUPS lost the subscription (a restart), make a new one.
         if not ipptool_ok(CUPS_URI, self.files["renew"], {"subid": self.sub_id}):
             self.sub_id = 0
             self.start()
+            return True
+        return False
 
     def stop(self) -> None:
         if self.sub_id > 0:
@@ -1042,14 +1048,16 @@ def main() -> int:
                         panel_open = False
                         if next_poll != 0.0:
                             next_poll = time.monotonic() + poll_interval(mon.busy, False, events.ok)
-            if events.fd >= 0 and events.fd in ready and events.drain():
-                # Let a burst of signals settle, then poll once.
-                time.sleep(EVENT_DEBOUNCE)
-                events.drain()
-                next_poll = 0.0
-            events_ok = events.ok
-            events.maintain()
-            if events.ok != events_ok:
+            if events.fd >= 0 and events.fd in ready:
+                changed, printer_changed = events.drain()
+                if changed:
+                    # Let a burst of signals settle, then poll once.
+                    time.sleep(EVENT_DEBOUNCE)
+                    _, more_printer_changes = events.drain()
+                    if printer_changed or more_printer_changes:
+                        net.request_device()
+                    next_poll = 0.0
+            if events.maintain():
                 next_poll = 0.0
     finally:
         if events:

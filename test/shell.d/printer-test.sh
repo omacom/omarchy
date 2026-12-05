@@ -125,6 +125,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+from types import SimpleNamespace
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("printer_status", sys.argv[1])
@@ -214,6 +215,7 @@ class ProbeFinished(Exception):
 
 
 select_ready = status.select.select
+drain = status.Events.drain
 
 
 def check_commands(watch, *args):
@@ -224,23 +226,30 @@ def check_commands(watch, *args):
 
 
 read_fd, write_fd = os.pipe()
+event_fd, event_out = os.pipe()
 try:
     os.write(write_fd, b"open\nrefresh\nclose\n")
+    os.write(event_out, b"interface=org.cups.cupsd.Notifier; member=PrinterStateChanged\n")
+    os.set_blocking(event_fd, False)
     with os.fdopen(read_fd) as commands, patch.object(status.sys, "stdin", commands), \
          patch.object(status, "Monitor") as monitor, patch.object(status, "NetWatch") as net, \
          patch.object(status, "Events") as events, patch.object(status.select, "select", side_effect=check_commands):
         monitor.return_value.busy = monitor.return_value.waiting = False
-        events.return_value.fd = -1
+        events.return_value.fd = event_fd
+        events.return_value.drain.side_effect = lambda: drain(SimpleNamespace(fd=event_fd))
         events.return_value.renew_at = float("inf")
+        events.return_value.maintain.return_value = False
         try:
             status.main()
         except ProbeFinished:
             pass
         check(net.return_value.set_watching.call_args.args == (False,), "the last command in a single pipe read closes the panel")
-        check(net.return_value.request_device.call_count == 2, "each command in a single pipe read is handled")
+        check(net.return_value.request_device.call_count == 3, "each refresh command and the printer event request a device reading")
         check(monitor.return_value.poll_cups.call_count == 3, "closing the panel leaves the requested refresh pending")
 finally:
     os.close(write_fd)
+    os.close(event_fd)
+    os.close(event_out)
 
 # Each change is announced once, and what was already so at start is not.
 monitor = status.Monitor.__new__(status.Monitor)
