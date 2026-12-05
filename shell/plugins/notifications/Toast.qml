@@ -159,13 +159,18 @@ Item {
   property bool reloading: false
   onArrivalChanged: {
     remaining = Number(row.duration || 0)
+    // Refill here, not only through aim: an update inside the first tick
+    // leaves remaining, and so aim, where it was.
+    drawnTimeLeft = timeLeft
+    aimTimeLeft()
     thumb.failed = 0
     reloading = true
     Qt.callLater(function() { card.reloading = false })
   }
 
-  // Coarse: nothing draws the time left, only the expiry needs it.
+  // Coarse: the border's countdown glides between ticks.
   Timer {
+    id: countdown
     interval: 500
     repeat: true
     running: card.ticking && card.remaining > 0
@@ -173,6 +178,56 @@ Item {
       card.remaining -= interval
       if (card.remaining <= 0) card.expired()
     }
+  }
+
+  // The time left, drawn as a line on the border that drains clockwise from
+  // the top-left corner. A critical card has no timer and draws none.
+  readonly property bool showsTimeLeft: Number(row.duration || 0) > 0
+  readonly property real timeLeft: showsTimeLeft
+      ? Math.max(0, Math.min(1, remaining / Number(row.duration))) : 0
+  // Each tick glides toward where the next tick will be, at the countdown's own
+  // constant rate, so it may be linear and lasts a tick rather than the UI
+  // limit. The line reaches zero as the card expires instead of a tick later.
+  // A pause holds it where it is; a refill (an update with a fresh period)
+  // jumps up.
+  readonly property real tickShare: showsTimeLeft ? countdown.interval / Number(row.duration) : 0
+  readonly property real aim: showsTimeLeft
+      ? Math.max(0, Math.min(1, (remaining - (ticking ? countdown.interval : 0)) / Number(row.duration))) : 0
+  property real drawnTimeLeft: 0
+  NumberAnimation {
+    id: timeLeftGlide
+    target: card
+    property: "drawnTimeLeft"
+    duration: Style.duration(countdown.interval)
+    easing.type: Easing.Linear
+  }
+  function aimTimeLeft() {
+    timeLeftGlide.stop()
+    if (timeLeftGlide.duration === 0) {
+      drawnTimeLeft = timeLeft
+      return
+    }
+    if (timeLeft > drawnTimeLeft + tickShare + 0.0001) drawnTimeLeft = timeLeft
+    if (!ticking || aim >= drawnTimeLeft) return
+    timeLeftGlide.from = drawnTimeLeft
+    timeLeftGlide.to = aim
+    timeLeftGlide.start()
+  }
+  onAimChanged: aimTimeLeft()
+  Component.onCompleted: {
+    drawnTimeLeft = timeLeft
+    aimTimeLeft()
+  }
+
+  // Under the countdown the plate's own border fades back, so the drain reads.
+  function quietBorder(spec) {
+    if (!showsTimeLeft) return spec
+    var gradient = spec.gradient
+    if (gradient && gradient.enabled) {
+      gradient = { colors: gradient.colors.map(function(c) { return Border.cssColor(c, 0.3) }),
+                   angle: gradient.angle, enabled: true }
+    }
+    return { color: Border.cssColor(spec.color, 0.3), widths: spec.widths, gradient: gradient }
   }
 
   // Single-line toasts without action buttons hug their text (within
@@ -247,8 +302,90 @@ Item {
     height: body.height
     radius: Style.cornerRadius
     color: Commons.Color.notifications.background
-    borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
-                                   Math.max(1, Style.space(2)))
+    borderSpec: card.quietBorder(Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
+                                                    Math.max(1, Style.space(2))))
+  }
+
+  Canvas {
+    id: timeLeftLine
+    anchors.fill: plate
+    // Each side keeps the theme's own width, so a side the theme leaves
+    // without a border gets no line either.
+    readonly property var sides: [plate.borderTop, plate.borderRight, plate.borderBottom, plate.borderLeft]
+    readonly property bool drawable: Math.max.apply(null, sides) > 0
+    visible: card.showsTimeLeft && card.drawnTimeLeft > 0 && drawable
+    readonly property real corner: plate.radius
+    readonly property color tint: card.accentColor
+    readonly property bool mirrored: card.LayoutMirroring.enabled
+
+    onPaint: {
+      var ctx = getContext("2d")
+      ctx.reset()
+      var share = card.drawnTimeLeft
+      var wt = sides[0], wr = sides[mirrored ? 3 : 1], wb = sides[2], wl = sides[mirrored ? 1 : 3]
+      var x0 = wl / 2, x1 = width - wr / 2, y0 = wt / 2, y1 = height - wb / 2
+      var w = x1 - x0, h = y1 - y0
+      if (share <= 0 || w <= 0 || h <= 0) return
+      var r = Math.max(0, Math.min(corner - Math.max(wt, wr, wb, wl) / 2, w / 2, h / 2))
+      var sw = w - 2 * r, sh = h - 2 * r, arc = Math.PI * r / 2
+
+      // The frame clockwise from the end of the top-left corner, as lines and
+      // quarter arcs; the line keeps the stretch from (1 - share) to the end.
+      // A corner is as wide as the thinner of its two sides.
+      var parts = [
+        { len: sw, x: x0 + r, y: y0, dx: 1, dy: 0, lw: wt },
+        { len: arc, cx: x1 - r, cy: y0 + r, a: -Math.PI / 2, lw: Math.min(wt, wr) },
+        { len: sh, x: x1, y: y0 + r, dx: 0, dy: 1, lw: wr },
+        { len: arc, cx: x1 - r, cy: y1 - r, a: 0, lw: Math.min(wr, wb) },
+        { len: sw, x: x1 - r, y: y1, dx: -1, dy: 0, lw: wb },
+        { len: arc, cx: x0 + r, cy: y1 - r, a: Math.PI / 2, lw: Math.min(wb, wl) },
+        { len: sh, x: x0, y: y1 - r, dx: 0, dy: -1, lw: wl },
+        { len: arc, cx: x0 + r, cy: y0 + r, a: Math.PI, lw: Math.min(wl, wt) }
+      ]
+      var total = 0
+      for (var i = 0; i < parts.length; i++) total += parts[i].len
+      var skip = (1 - share) * total
+
+      if (mirrored) {
+        ctx.translate(width, 0)
+        ctx.scale(-1, 1)
+      }
+      ctx.strokeStyle = tint
+      ctx.lineCap = "butt"
+      ctx.lineJoin = "miter"
+      // One path while the width holds, so square corners join cleanly; a
+      // change of width, or a side with none, starts the next path.
+      var open = 0
+      for (var j = 0; j < parts.length; j++) {
+        var part = parts[j]
+        if (part.len <= 0) continue
+        if (skip >= part.len) { skip -= part.len; continue }
+        var from = skip / part.len
+        skip = 0
+        if (open > 0 && part.lw !== open) { ctx.stroke(); open = 0 }
+        if (part.lw <= 0) continue
+        if (open === 0) {
+          ctx.lineWidth = part.lw
+          ctx.beginPath()
+          open = part.lw
+          if (part.dx !== undefined) ctx.moveTo(part.x + part.dx * part.len * from, part.y + part.dy * part.len * from)
+        }
+        if (part.dx !== undefined) ctx.lineTo(part.x + part.dx * part.len, part.y + part.dy * part.len)
+        else ctx.arc(part.cx, part.cy, r, part.a + (Math.PI / 2) * from, part.a + Math.PI / 2, false)
+      }
+      if (open > 0) ctx.stroke()
+    }
+
+    Connections {
+      target: card
+      function onDrawnTimeLeftChanged() { timeLeftLine.requestPaint() }
+    }
+    onWidthChanged: requestPaint()
+    onHeightChanged: requestPaint()
+    onSidesChanged: requestPaint()
+    onCornerChanged: requestPaint()
+    onTintChanged: requestPaint()
+    onMirroredChanged: requestPaint()
   }
 
   // The keyboard's card is tinted with the theme's hover fill, buttons and all.
