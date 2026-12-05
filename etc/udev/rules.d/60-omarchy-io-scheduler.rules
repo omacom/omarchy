@@ -1,8 +1,12 @@
 # Kyber keeps reads in their own queue and throttles the depth it submits to
-# hold a 2ms read latency target, so interactive reads keep flowing while a
-# large build, copy, or package upgrade floods the disk with writes. The
-# kernel's own pick (none or mq-deadline, depending on the device) does not
-# regulate latency once the queue fills. Whole disks only: partitions have no
-# scheduler of their own, and zram is memory with nothing to schedule. Zoned
-# btrfs disks are moved back to mq-deadline by 64-btrfs-zoned.rules.
-ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*|sd*|mmcblk*|vd*", ATTR{queue/scheduler}="kyber"
+# hold a 2ms read latency target, so interactive reads keep flowing on flash
+# and virtual disks while a large build, copy, or package upgrade floods the
+# disk with writes. Spinning disks lack random-I/O parallelism and rely on
+# seek ordering and per-process fairness instead, so rotational sd* disks use
+# bfq. The kernel's own pick (none or mq-deadline, depending on the device)
+# does not regulate interactive latency once the queue fills. Whole disks
+# only: partitions have no scheduler of their own, and zram is memory with
+# nothing to schedule. Zoned btrfs disks are moved back to mq-deadline by
+# 64-btrfs-zoned.rules.
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*|sd*|mmcblk*|vd*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="kyber"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
