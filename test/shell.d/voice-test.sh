@@ -800,6 +800,8 @@ assert _is_ack_loop("Glad to help.", "Got it.", 2.0) is True
 assert _is_ack_loop("Standing by.", "Glad to help.", 1.5) is True
 assert _is_ack_loop("Got it.", "Standing by.", 4.0) is True
 assert _is_ack_loop("Okay.", "Switched to workspace 2.", 1.0) is True
+assert _is_ack_loop("Mm.", "", 999.0) is True
+assert _is_ack_loop("Uh.", "", 999.0) is True
 # Real user saying 'Thanks' after a real action (not an ack) still works once, then stops looping.
 assert _is_ack_loop("Thanks.", "Switched to workspace 2.", 1.5) is False
 assert _is_ack_loop("Thanks.", "Glad to help.", 2.0) is True

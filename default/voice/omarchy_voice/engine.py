@@ -23,6 +23,7 @@ from .audio import (
   has_webrtc_aec,
   is_headphone_output,
   pcm_rms,
+  soft_preamp_pcm,
 )
 from .brain import (
   SpokenProseChunker,
@@ -48,7 +49,8 @@ MAX_SILENCE_SECS = 1.20
 BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
 SPEAKER_BARGE_IN_VAD = 0.78
-SPEAKER_BARGE_IN_RMS = 0.020
+SPEAKER_BARGE_IN_RMS = 0.015
+MIC_PREAMP_GAIN = 4.0
 POST_SPEECH_GUARD_SECS = 0.60
 SELF_ECHO_WINDOW_SECS = 3.5
 ACK_LOOP_WINDOW_SECS = 15.0
@@ -94,7 +96,22 @@ _ASSISTANT_ONLY_ECHO_ACKS = frozenset({
   "all set",
 })
 
-_PASSIVE_ACK_PHRASES = _ASSISTANT_ONLY_ECHO_ACKS | frozenset({
+_NOISE_INTERJECTIONS = frozenset({
+  "mm",
+  "mmm",
+  "uh",
+  "um",
+  "hmm",
+  "hm",
+  "ah",
+  "eh",
+  "oh",
+  "mhm",
+  "mm hmm",
+  "uh huh",
+})
+
+_PASSIVE_ACK_PHRASES = _ASSISTANT_ONLY_ECHO_ACKS | _NOISE_INTERJECTIONS | frozenset({
   "got it",
   "ok",
   "okay",
@@ -105,12 +122,6 @@ _PASSIVE_ACK_PHRASES = _ASSISTANT_ONLY_ECHO_ACKS | frozenset({
   "yeah",
   "yep",
   "yup",
-  "uh",
-  "um",
-  "hmm",
-  "mm",
-  "mm hmm",
-  "uh huh",
   "cool",
   "nice",
   "great",
@@ -144,18 +155,18 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool
 
 
 def _is_ack_loop(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
-  """Prevent infinite 'Glad to help' / 'Got it' / 'Standing by' acknowledgement loops."""
+  """Prevent infinite 'Glad to help' / 'Got it' / 'Standing by' acknowledgement loops and noise grunts."""
   u = _norm_phrase(user_text)
   if not u:
     return True
-  if u in _ASSISTANT_ONLY_ECHO_ACKS:
+  if u in _ASSISTANT_ONLY_ECHO_ACKS or u in _NOISE_INTERJECTIONS:
     return True
   if u not in _PASSIVE_ACK_PHRASES:
     return False
   a = _norm_phrase(last_spoken)
   if a and elapsed_secs <= ACK_LOOP_WINDOW_SECS and (a in _PASSIVE_ACK_PHRASES or any(p in a for p in _ASSISTANT_ONLY_ECHO_ACKS)):
     return True
-  if elapsed_secs <= 5.0 and u in ("got it", "ok", "okay", "yeah", "yep", "yup", "uh", "um", "hmm", "mm", "mm hmm", "right", "alright", "all right"):
+  if elapsed_secs <= 5.0 and u in ("got it", "ok", "okay", "yeah", "yep", "yup", "right", "alright", "all right"):
     return True
   return False
 
@@ -277,6 +288,7 @@ class VoiceEngine:
     filler_delay_secs: float | None = None,
     enable_filler: bool = True,
     hotwords: str | None = None,
+    mic_preamp_gain: float = 1.0,
   ) -> None:
     self.client = client
     self.brain = brain
@@ -297,6 +309,7 @@ class VoiceEngine:
     self.filler_delay_secs = filler_delay_secs
     self.enable_filler = enable_filler
     self._hotwords = hotwords
+    self.mic_preamp_gain = max(1.0, float(mic_preamp_gain))
     self._filler_idx = 0
 
     self.history: list[dict[str, str]] = []
@@ -767,15 +780,19 @@ class VoiceEngine:
         # (or during the short acoustic reverb tail), never during silent 'thinking'.
         strict_guard = speaking_now or in_tail_guard
         vad_thresh = self.barge_in_vad_threshold if strict_guard else VAD_THRESHOLD
-        is_speech = self.client.is_speech(frame, threshold=vad_thresh)
+        raw_rms = pcm_rms(frame)
+        # Apply instant soft-limited preamp so quiet laptop DMICs hit Silero VAD & STT cleanly
+        # from syllable #1, while checking unboosted raw RMS against the speaker echo floor.
+        proc_frame = soft_preamp_pcm(frame, self.mic_preamp_gain) if self.mic_preamp_gain > 1.0 else frame
+        is_speech = self.client.is_speech(proc_frame, threshold=vad_thresh)
         if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
-          if pcm_rms(frame) < self.barge_in_rms_threshold:
+          if raw_rms < self.barge_in_rms_threshold:
             is_speech = False
 
         if active_turn:
           # Keep a continuous rolling pre-roll even before VAD crosses the barge-in threshold
           # so soft consonant onsets (e.g. "Switch to workspace 2") are never clipped!
-          pre_roll.append(frame)
+          pre_roll.append(proc_frame)
           if len(pre_roll) > barge_in_needed + 8:
             pre_roll.pop(0)
           if is_speech:
@@ -807,7 +824,7 @@ class VoiceEngine:
             pre_roll.clear()
             self.overlay.update(active=True, phase="listening")
           speech_frames += 1
-          speech_buf.extend(frame)
+          speech_buf.extend(proc_frame)
           silence_frames = 0
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
             utterance = bytes(speech_buf)
@@ -821,7 +838,7 @@ class VoiceEngine:
               self._wait_active_turn(timeout=120.0)
               break
         elif in_speech:
-          speech_buf.extend(frame)
+          speech_buf.extend(proc_frame)
           silence_frames += 1
           turn_complete = False
           if silence_frames >= max_silence_frames:
@@ -850,7 +867,7 @@ class VoiceEngine:
                 self._wait_active_turn(timeout=120.0)
                 break
         else:
-          pre_roll.append(frame)
+          pre_roll.append(proc_frame)
           if len(pre_roll) > 12:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
@@ -918,6 +935,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             barge_in_frames=SPEAKER_BARGE_IN_FRAMES if speaker_aec_barge_in else BARGE_IN_FRAMES,
             barge_in_vad_threshold=SPEAKER_BARGE_IN_VAD if speaker_aec_barge_in else VAD_THRESHOLD,
             barge_in_rms_threshold=SPEAKER_BARGE_IN_RMS if speaker_aec_barge_in else 0.0,
+            mic_preamp_gain=MIC_PREAMP_GAIN,
             # Never execute local desktop actions from a remote server's transcript.
             allow_local_reflex=not endpoint.remote,
           )

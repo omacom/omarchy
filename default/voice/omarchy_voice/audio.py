@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -25,6 +26,17 @@ def pcm_rms(pcm_bytes: bytes) -> float:
   samples = struct.unpack(f"<{n}h", pcm_bytes[: n * 2])
   mean_sq = sum(s * s for s in samples) / n
   return (mean_sq ** 0.5) / 32768.0
+
+
+def soft_preamp_pcm(pcm_bytes: bytes, gain: float = 4.0) -> bytes:
+  """Apply instant soft-limited gain (tanh) to lift quiet laptop DMICs without hard clipping."""
+  if gain <= 1.0 or len(pcm_bytes) < 2:
+    return pcm_bytes
+  n = len(pcm_bytes) // 2
+  samples = struct.unpack(f"<{n}h", pcm_bytes[: n * 2])
+  scale = gain / 32768.0
+  out = [int(math.tanh(s * scale) * 32767.0) for s in samples]
+  return struct.pack(f"<{n}h", *out)
 
 
 def has_webrtc_aec() -> bool:
@@ -194,7 +206,7 @@ context.modules = [
       audio.channels = 1
       audio.position = [ MONO ]
       aec.args = {{
-        webrtc.gain_control = true
+        webrtc.gain_control = false
         webrtc.high_pass_filter = true
         webrtc.noise_suppression = false
         webrtc.voice_detection = false
