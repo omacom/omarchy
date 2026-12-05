@@ -122,6 +122,8 @@ add_power_supply "$case_dir" AC0 Mains 0
 add_wifi_iface "$case_dir" wlp_mtl iwlwifi 0x8086 0x7e40 phy0
 add_wifi_iface "$case_dir" wlp_arl_ax211 iwlwifi 0x8086 0x7740 phy1
 add_wifi_iface "$case_dir" wlp_arl_be201 iwlwifi 0x8086 0x7740 phy2
+add_wifi_iface "$case_dir" wlp_lnl_ax211 iwlwifi 0x8086 0xa840 phy11
+add_wifi_iface "$case_dir" wlp_lnl_be201 iwlwifi 0x8086 0xa840 phy12
 add_wifi_iface "$case_dir" wlp_ax210 iwlwifi 0x8086 0x2725 phy3
 add_wifi_iface "$case_dir" wlp_be200 iwlwifi 0x8086 0x272b phy4
 add_wifi_iface "$case_dir" wlp_be211 iwlwifi 0x8086 0xe440 phy5
@@ -132,29 +134,35 @@ add_wifi_iface "$case_dir" wlp_rtw rtw89_pci 0x10ec 0xb852 phy9
 add_wifi_iface "$case_dir" wlp_mtk mt7925e 0x14c3 0x7925 phy10
 printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy1"
 printf 'HE Iftypes: managed\nEHT Iftypes: managed\n' >"$case_dir/phy/phy2"
+printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy11"
+printf 'HE Iftypes: managed\nEHT Iftypes: managed\n' >"$case_dir/phy/phy12"
 
 run_wifi_ps "$case_dir" auto
-for expected_iface in wlp_mtl wlp_arl_ax211 wlp_ax210 wlp_wcn6855 wlp_qcc2072; do
+for expected_iface in wlp_mtl wlp_arl_ax211 wlp_lnl_ax211 wlp_ax210 wlp_wcn6855 wlp_qcc2072; do
   grep -qxF "dev $expected_iface set power_save on" "$iw_log" ||
     fail "verified radio $expected_iface enables power save on battery" "$(<"$iw_log")"
 done
-for blocked_iface in wlp_arl_be201 wlp_be200 wlp_be211 wlp_wcn7850 wlp_rtw wlp_mtk; do
+for blocked_iface in wlp_arl_be201 wlp_lnl_be201 wlp_be200 wlp_be211 wlp_wcn7850 wlp_rtw wlp_mtk; do
   grep -qxF "dev $blocked_iface set power_save off" "$iw_log" ||
     fail "unverified/Wi-Fi 7 radio $blocked_iface must be forced off in auto mode" "$(<"$iw_log")"
 done
 pass "battery mode enables power save only on verified low-latency radios and forces others off"
 
-# 5. Arrow Lake CNVi (8086:7740) with iwlmld loaded stays off even when
-# EHT is hidden (e.g. disable_11be=Y on BE201).
-case_dir="$test_tmp/arl-iwlmld"
+# 5. Arrow Lake (8086:7740) and Lunar Lake (8086:a840) CNVi with iwlmld loaded
+# stay off even when EHT is hidden (e.g. disable_11be=Y on BE201).
+case_dir="$test_tmp/arl-lnl-iwlmld"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules/iwlmld"
 add_power_supply "$case_dir" BAT0 Battery
-add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7740 phy0
+add_wifi_iface "$case_dir" wlp_arl iwlwifi 0x8086 0x7740 phy0
+add_wifi_iface "$case_dir" wlp_lnl iwlwifi 0x8086 0xa840 phy1
 printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy0"
+printf 'HE Iftypes: managed\n' >"$case_dir/phy/phy1"
 run_wifi_ps "$case_dir" auto
-[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
-  fail "Arrow Lake CNVi with iwlmld loaded must stay off" "$(<"$iw_log")"
-pass "Arrow Lake CNVi with iwlmld loaded stays off even without EHT"
+for blocked_iface in wlp_arl wlp_lnl; do
+  grep -qxF "dev $blocked_iface set power_save off" "$iw_log" ||
+    fail "CNVi $blocked_iface with iwlmld loaded must stay off" "$(<"$iw_log")"
+done
+pass "Arrow Lake and Lunar Lake CNVi with iwlmld loaded stay off even without EHT"
 
 # 6. Explicit per-connection NetworkManager powersave overrides (and lookup errors)
 # are left untouched by auto mode.
