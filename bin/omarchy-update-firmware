@@ -4,7 +4,7 @@
 # omarchy:requires-sudo=true
 
 set -e
-echo -e "\e[32mUpdate Firmware\e[0m"
+omarchy-show-step "$(omarchy-i18n update.firmware)"
 
 if omarchy-cmd-missing fwupdmgr; then
   omarchy-pkg-add fwupd

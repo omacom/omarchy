@@ -90,7 +90,7 @@ while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue
 
   if [[ ! -f $marker ]]; then
-    echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
+    omarchy-show-step "$(omarchy-i18n update.migration "${name%.sh}")"
     status=0
     OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
 

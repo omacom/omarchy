@@ -10,7 +10,7 @@ set -e
 mapfile -t orphans < <(pacman -Qtdq 2>/dev/null || true)
 (( ${#orphans[@]} )) || exit 0
 
-echo -e "\e[32m\n$(omarchy-i18n update.orphans)\e[0m"
+omarchy-show-step "$(omarchy-i18n update.orphans)"
 printf '  %s\n' "${orphans[@]}"
 echo
 
@@ -26,6 +26,6 @@ if [[ ${1:-} != "-y" ]] && ! gum confirm --default=false --affirmative "$(omarch
   exit 0
 fi
 
-echo -e "\e[32m\n$(omarchy-i18n update.removingOrphans)\e[0m"
+omarchy-show-step "$(omarchy-i18n update.removingOrphans)"
 omarchy-pkg-drop "${orphans[@]}"
 echo
