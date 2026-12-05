@@ -7,7 +7,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const monitor = requireFromRoot('shell/plugins/panels/monitor/Model.js')
 
-assertEqual(monitor.clampBrightness(0), 1, 'monitor clamps minimum brightness')
+assertEqual(monitor.clampBrightness(0), 0, 'monitor accepts zero brightness')
+assertEqual(monitor.clampBrightness(-5), 0, 'monitor clamps below zero')
 assertEqual(monitor.clampBrightness(101), 100, 'monitor clamps maximum brightness')
 assertEqual(monitor.clampBrightness(42.4), 42, 'monitor rounds brightness')
 assertEqual(monitor.clampBrightness('nope'), 1, 'monitor rejects invalid brightness')
