@@ -824,7 +824,7 @@ grep -q "built for linux-omarchy 7.3.6-32, not installed linux-omarchy 7.3.6-33"
 ! grep -q "omarchy-boot-switch" "$test_dir/arm-stale-installed-pkg.calls" ||
   fail "aarch64 stale installed package must not invoke omarchy-boot-switch"
 
-# Missing linux-omarchy kernel refuses before switching
+# Missing linux-omarchy kernel refuses before switching (Limine) AND prints error cleanly on systemd-boot
 root="$test_dir/arm-no-kernel/root"
 setup_aarch64_hw "$root"
 if out=$(run_case arm-no-kernel FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER= FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
@@ -833,6 +833,16 @@ fi
 grep -q "Installed linux-omarchy kernel not found" <<<"$out" || fail "aarch64 missing linux-omarchy reports clear error" "$out"
 ! grep -q "omarchy-boot-switch" "$test_dir/arm-no-kernel.calls" ||
   fail "aarch64 missing linux-omarchy must not invoke omarchy-boot-switch"
+
+root="$test_dir/arm-sdboot-no-kernel/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-sdboot-no-kernel FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER= FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 systemd-boot without linux-omarchy installed must exit non-zero"
+fi
+grep -q "Installed linux-omarchy kernel not found" <<<"$out" ||
+  fail "aarch64 systemd-boot missing linux-omarchy prints clear error instead of silent set -e exit" "$out"
+! grep -q "omarchy-pkg-add" "$test_dir/arm-sdboot-no-kernel.calls" ||
+  fail "aarch64 systemd-boot missing linux-omarchy must not install linux-omarchy-efi-signed"
 
 # Matching installed linux-omarchy-efi-signed on systemd-boot skips install prompt even when repo lacks it
 root="$test_dir/arm-matching-installed/root"

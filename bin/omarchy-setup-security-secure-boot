@@ -388,11 +388,11 @@ aarch64_dkms_items() {
 }
 
 aarch64_installed_kernel_ver() {
-  pacman -Q linux-omarchy 2>/dev/null | awk 'NR == 1 { print $2 }'
+  { pacman -Q linux-omarchy 2>/dev/null || true; } | awk 'NR == 1 { print $2 }'
 }
 
 aarch64_installed_vmlinuz_path() {
-  pacman -Ql linux-omarchy 2>/dev/null | awk '$2 ~ /^\/usr\/lib\/modules\/[^\/]+\/vmlinuz$/ { print $2; exit }'
+  { pacman -Ql linux-omarchy 2>/dev/null || true; } | awk '$2 ~ /^\/usr\/lib\/modules\/[^\/]+\/vmlinuz$/ { print $2; exit }'
 }
 
 aarch64_signed_pkg_kernel_ver() {
@@ -467,7 +467,7 @@ aarch64_preflight() {
 handle_setup() {
   if omarchy-hw-aarch64; then
     local installed_ver=""
-    installed_ver=$(aarch64_installed_kernel_ver)
+    installed_ver=$(aarch64_installed_kernel_ver) || installed_ver=""
     if [[ -z $installed_ver ]] || ! aarch64_signed_kernel_installed_matches "$installed_ver"; then
       if ! aarch64_preflight; then
         exit 1
