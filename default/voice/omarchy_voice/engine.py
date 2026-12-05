@@ -37,9 +37,9 @@ VAD_THRESHOLD = 0.5
 MIN_SILENCE_SECS = 0.25
 MAX_SILENCE_SECS = 1.15
 BARGE_IN_FRAMES = 4
-SPEAKER_BARGE_IN_FRAMES = 6
-SPEAKER_BARGE_IN_VAD = 0.78
-SPEAKER_BARGE_IN_RMS = 0.02
+SPEAKER_BARGE_IN_FRAMES = 4
+SPEAKER_BARGE_IN_VAD = 0.65
+SPEAKER_BARGE_IN_RMS = 0.012
 POST_SPEECH_GUARD_SECS = 0.60
 SMART_TURN_THRESHOLD = 0.55
 DEFAULT_VOICE = "af_heart"
@@ -469,7 +469,7 @@ class VoiceEngine:
           if is_speech:
             barge_in_frames += 1
             pre_roll.append(frame)
-            if len(pre_roll) > barge_in_needed + 4:
+            if len(pre_roll) > barge_in_needed + 6:
               pre_roll.pop(0)
             if barge_in_frames >= barge_in_needed:
               self._cancel_active_turn()
