@@ -22,8 +22,10 @@ if on_bar navjottomer.printer; then
   if on_bar omarchy.printer; then
     already_placed=true
   fi
-  target=$(realpath -e -- "$config_file")
-  tmp=$(mktemp "$(dirname "$target")/.omarchy-printer.XXXXXX")
+  if ! target=$(realpath -e -- "$config_file") || ! tmp=$(mktemp "$(dirname "$target")/.omarchy-printer.XXXXXX"); then
+    echo "Could not update the printer widget in $config_file" >&2
+    exit 0
+  fi
   jq --argjson already_placed "$already_placed" '
     def migrate:
       if . == "navjottomer.printer" or (type == "object" and .id == "navjottomer.printer") then
@@ -37,7 +39,8 @@ if on_bar navjottomer.printer; then
     .bar.layout |= map_values(if type == "array" then map(migrate) else . end)
   ' "$target" >"$tmp" && chmod --reference="$target" "$tmp" && mv -- "$tmp" "$target" || {
     rm -f -- "$tmp"
-    exit 1
+    echo "Could not update the printer widget in $config_file" >&2
+    exit 0
   }
   omarchy-shell -q shell reloadConfig
 fi
