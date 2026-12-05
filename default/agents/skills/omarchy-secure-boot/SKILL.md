@@ -78,7 +78,11 @@ Stop before changing the bootloader or UEFI settings if the system booted in BIO
   1. Install Epic Games Launcher: `omarchy install gaming epic`.
   2. Sign in, install Fortnite, and launch it.
   3. On first launch, follow the Easy Anti-Cheat prompts.
-- If any check reports `FAIL`, fix it using **Troubleshooting** below instead of re-enrolling.
+- If firmware still reports Secure Boot off after enrollment on aarch64, reopen the wizard in **ARM setup** below. For other failed checks, use **Troubleshooting**.
+
+### ARM setup
+
+On aarch64, complete the BitLocker check and have the user open **Setup > Security > Secure Boot** in the Omarchy menu for first-time setup or to resume firmware activation. Use the wizard for the steps in Branches 2, 4 and 5. Use Branch 3 and **Troubleshooting** to resolve any blockers the wizard reports. If the menu entry is still missing with `omarchy-boot-secure` installed, stop and check whether the installed release supports the machine.
 
 ### 2. Bootloader is Limine or switch is not `active`
 
@@ -96,7 +100,7 @@ Fix every reported blocker before enrolling keys. Complete the BitLocker check b
 - **Missing TPM 2.0, SHA-256 PCR bank, or IOMMU:** enable TPM 2.0 (fTPM / PTT, SHA-256 PCR bank) and hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) in UEFI settings.
 - **Missing packages:** install what `--check` prints (`omarchy-pkg-add ...` / `sudo pacman -S ...`).
 - **Pending snapshot restore:** finish or cancel the restore before enabling Secure Boot.
-- Re-run `sudo omarchy-boot-secure --check` until it exits 0.
+- On aarch64, return to the setup wizard after addressing its reported blockers. On x86_64, re-run `sudo omarchy-boot-secure --check` until it exits 0.
 
 ### 4. Firmware is in User Mode (Setup Mode off) and Secure Boot is not yet enabled
 
@@ -132,7 +136,7 @@ After entering Setup Mode, repeat the diagnostics and continue with Branch 5.
 ## Troubleshooting
 
 - **`Active DKMS modules (...) cannot load under lockdown=integrity`:** Follow the driver replacement and confirmation steps in Branch 3, then run `sudo omarchy-boot-secure --check` again.
-- **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Re-enter UEFI, clear **all** Secure Boot keys, reboot, and retry `sudo omarchy-boot-secure enable`.
+- **`File is immutable: .../KEK-...` or `db-...`:** Only `PK` was cleared. Re-enter UEFI, clear **all** Secure Boot keys, and reboot. On aarch64 reopen the setup wizard. On x86_64 retry `sudo omarchy-boot-secure enable`.
 - **`Stored kernel image has an extra signature` or `Signed systemd-boot loader has an extra signature`:** Untrack with `sudo sbctl remove-file <path>`, reinstall `linux-omarchy` or `systemd-boot-omarchy-signed`, run `sudo omarchy-boot-rebuild`, and retry.
 - **`firmware secure boot` FAIL after `enable` + reboot:** Firmware left Secure Boot off after enrollment. Open UEFI and set **Secure Boot** to **Enabled** (ASUS: **OS Type** = **Windows UEFI Mode**).
 - **`IOMMU` FAIL (`iommu.passthrough=0 missing or overridden` or 0 DMA groups):** Enable hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) in UEFI and check `/etc/cmdline.d/*.conf` for `iommu=pt`. With user confirmation, read the affected group with `sudo omarchy-boot-cmdline get <name>` and use `sudo omarchy-boot-cmdline set <name> <remaining parameters>` to keep its other parameters. Use `sudo omarchy-boot-cmdline unset <name>` if none remain. Run `sudo omarchy-boot-rebuild` and reboot.
