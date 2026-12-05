@@ -104,9 +104,12 @@ def wire_id(provider: str, account_id: str) -> str:
   return account_id.split(":", 1)[0] if provider == "claude" else account_id
 
 
+# The receiver may run beside an older destination backend, whose ids are the
+# bare accountUuid. Compare in the form that backend writes.
 def entry_id(provider: str, entry: dict[str, Any]) -> str:
-  if provider == "claude":
-    return accounts.claude_account_id(entry["files"][".claude.json"]["oauthAccount"]) or entry["accountId"]
+  full = getattr(accounts, "claude_account_id", None)
+  if provider == "claude" and full:
+    return full(entry["files"][".claude.json"]["oauthAccount"]) or entry["accountId"]
   return entry["accountId"]
 
 

@@ -951,6 +951,16 @@ fi
   fail "--reauth in another organization leaves ~/.claude alone" "$(cat "$test_tmp/org-reauth")"
 jq 'del(.oauthAccount.organizationUuid)' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
 
+# The home's profile only refines the saved id; a profile of someone else does
+# not make that someone the account being signed in again.
+jq '.oauthAccount.accountUuid = "u-stranger" | .oauthAccount.organizationUuid = "o-stranger"' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+if OMARCHY_TEST_LOGIN_UUID=u-stranger OMARCHY_TEST_LOGIN_ORG=o-stranger OMARCHY_TEST_LOGIN_EMAIL=stranger@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >"$test_tmp/foreign-reauth" 2>&1; then
+  fail "--reauth as the account a stray profile names is refused"
+fi
+jq '.oauthAccount.accountUuid = "u-events" | del(.oauthAccount.organizationUuid)' "$HOME/.claude.json" >"$test_tmp/team.json" && mv "$test_tmp/team.json" "$HOME/.claude.json"
+[[ $(claude_account) == u-events ]] || fail "the profile is restored after the stray-profile check"
+
 # --reauth without an account is a mistake, not a request to add one.
 : >"$OMARCHY_TEST_BROWSER_LOG"
 before=$(omarchy-agent-account-list claude --json | jq '.[0].accounts | length')

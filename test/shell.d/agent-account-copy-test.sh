@@ -296,11 +296,13 @@ assert state.read_json(state.registry_path("claude"))["futureSetting"] == "keep"
 
 # An older destination's installed receiver can't take source names, so the
 # sent receiver runs beside that destination's own backend, which has no
-# seating.
+# seating and names a Claude login by its bare accountUuid.
 machine("older-backend")
 backend_root = root / "older-omarchy"
 (backend_root / "bin").mkdir(parents=True)
-older_source = (Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-agent-account-state").read_text().replace("\nif __name__ ==", "\nSEATED = set()\ndel settle, login_home, prepare_store\nif __name__ ==")
+older_source = (Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-agent-account-state").read_text().replace("\nif __name__ ==", "\nSEATED = set()\ndel settle, login_home, prepare_store, claude_account_id, same_account\nif __name__ ==")
+assert older_source.count('"accountId": claude_account_id(account)') == 1
+older_source = older_source.replace('"accountId": claude_account_id(account)', '"accountId": str(account.get("accountUuid") or "")')
 (backend_root / "bin/omarchy-agent-account-state").write_text(older_source)
 child_env = dict(os.environ, OMARCHY_PATH=str(backend_root), PATH=str(old_receiver) + ":" + str(root / "bin"))
 result = subprocess.run(["/usr/bin/python3", "-I", "-c", transfer.RECEIVER_BOOTSTRAP], input=json.dumps(bundle), text=True, capture_output=True, env=child_env)

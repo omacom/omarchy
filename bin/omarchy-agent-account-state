@@ -856,9 +856,12 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       if not account:
         raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
       home = login_home(provider, registry, account)
-      # The profile in the account's own home says which organization it is,
-      # even when the registry still holds a bare accountUuid from before.
-      expected = identity(provider, home)["accountId"] or account.get("accountId") or ""
+      # A registry entry from before organizations holds the bare accountUuid;
+      # the profile in the account's own home tells which organization it is.
+      expected = account.get("accountId") or ""
+      profile_id = identity(provider, home)["accountId"]
+      if profile_id and (not expected or same_account(expected, profile_id)):
+        expected = profile_id
       if expected and not same_account(expected, found["accountId"]):
         raise AccountError(tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", found["email"] or found["accountId"], label_of(account)))
       if home != primary_home(provider):
