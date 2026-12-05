@@ -253,6 +253,27 @@ function streamLabel(node, players, streams, tr) {
     || label) || t("audio.stream", "Stream")
 }
 
+// Browser tabs share one application name. their title in media.name tells them apart.
+var genericMediaNames = {
+  "playback": true,
+  "playback stream": true,
+  "audio stream": true,
+  "audiostream": true,
+  "audio-src": true,
+  "output": true,
+  "alsa playback": true
+}
+
+function streamDetail(node, label) {
+  if (!node) return ""
+  var p = nodeProps(node)
+  var detail = String(p["media.title"] || p["media.name"] || "").trim()
+  var key = streamLabelKey(detail)
+  if (!key || Object.prototype.hasOwnProperty.call(genericMediaNames, key)) return ""
+  if (key === streamLabelKey(label) || key === streamLabelKey(rawStreamLabel(node))) return ""
+  return detail
+}
+
 function streamRepresentsPlayer(node, player, players, streams) {
   if (!node || !player) return false
   var playerLabel = mprisPlayerLabel(player)
@@ -310,6 +331,7 @@ if (typeof module !== "undefined") {
     matchingMprisStreamLabel: matchingMprisStreamLabel,
     unmatchedMprisStreamLabel: unmatchedMprisStreamLabel,
     streamLabel: streamLabel,
+    streamDetail: streamDetail,
     streamRepresentsPlayer: streamRepresentsPlayer,
     isUntypedSource: isUntypedSource,
     availableDevices: availableDevices
