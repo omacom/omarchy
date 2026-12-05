@@ -736,15 +736,28 @@ publish_type1_image() {
   install_esp_file "$src_dir/initramfs.img" "$dst_dir/initramfs.img"
 }
 
+# The menu order is the profile's order, as a UKI's IMAGE_VERSION is.
+# systemd-boot lists entries by sort-key, lowest first, so the key ends in
+# the order counted down from 9999999. Without a sort-key it lists them by
+# file name, highest first, and an image's name ends in a hash, so each new
+# image would land anywhere among the others.
 publish_type1_conf() {
-  local ns=$1 image=$2 pid=$3 title=$4 kver=$5 cmdline=$6
-  local name conf tmp content
+  local ns=$1 image=$2 pid=$3 title=$4 kver=$5 order=$6 cmdline=$7
+  local name conf tmp content rank=9999999
+  # The order only places the entry: one that isn't a plain number goes last
+  # rather than stopping the sync, and 10# keeps a leading zero from reading
+  # as octal.
+  if [[ $order =~ ^[0-9]{1,7}$ ]]; then
+    rank=$((9999999 - 10#$order))
+  fi
   name=$(type1_conf_name "$ns" "$image" "$pid")
   conf=$BOOT/loader/entries/$name
   mkdir -p "$BOOT/loader/entries"
   content=$(
     printf 'title   %s
 ' "$title"
+    printf 'sort-key omarchy-%07d
+' "$rank"
     printf 'version %s
 ' "$kver"
     printf 'linux   /omarchy-%s/%s/vmlinuz
@@ -769,7 +782,7 @@ publish_type1_conf() {
 
 render_secure_boot_entries() {
   local ns=$1 preferred=$2 restoring=$3
-  local live next_prev last_pub image sorted pid pretty ptitle cmdline kver conf_name file id
+  local live next_prev last_pub image sorted pid pretty ptitle order cmdline kver conf_name file id
   local -A wanted_img=() wanted_conf=()
   local entries=()
 
@@ -798,10 +811,10 @@ render_secure_boot_entries() {
     wanted_img[$image]=1
     kver=$(image_get "$image" KVER)
     sorted=$(printf '%s' "${profiles[$image]}" | sort -t$'' -k4,4nr)
-    while IFS=$'' read -r pid pretty ptitle _ cmdline; do
+    while IFS=$'' read -r pid pretty ptitle order cmdline; do
       [[ -n $pid ]] || continue
       conf_name=$(type1_conf_name "$ns" "$image" "$pid")
-      publish_type1_conf "$ns" "$image" "$pid" "${pretty}${ptitle:+ ($ptitle)}" "$kver" "$(cmdline_with_secure_boot "$cmdline")"
+      publish_type1_conf "$ns" "$image" "$pid" "${pretty}${ptitle:+ ($ptitle)}" "$kver" "$order" "$(cmdline_with_secure_boot "$cmdline")"
       wanted_conf[$conf_name]=1
       entries+=("$(printf '%s	%s	%s%s' "$pid" "$conf_name" "$pretty" "${ptitle:+ ($ptitle)}")")
     done <<<"$sorted"
@@ -819,7 +832,8 @@ render_secure_boot_entries() {
     wanted_img[$next_prev]=1
     kver=$(image_get "$next_prev" KVER)
     conf_name=$(type1_conf_name "$ns" "$next_prev" "previous")
-    publish_type1_conf "$ns" "$next_prev" "previous" "Omarchy (previous)" "$kver" "$(cmdline_with_secure_boot "$(image_get "$next_prev" CMDLINE)")"
+    # After the installed kernels, before Tiny Omarchy and the snapshots.
+    publish_type1_conf "$ns" "$next_prev" "previous" "Omarchy (previous)" "$kver" 900000 "$(cmdline_with_secure_boot "$(image_get "$next_prev" CMDLINE)")"
     wanted_conf[$conf_name]=1
     entries+=("$(printf 'omarchy-previous	%s	Omarchy (previous — %s)' "$conf_name" "$kver")")
   fi
