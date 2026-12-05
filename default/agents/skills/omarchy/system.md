@@ -70,6 +70,8 @@ omarchy drive password                 # Change the disk encryption password
 
 These are interactive: run them in a terminal the user can see.
 
+Opt-in UEFI Secure Boot on supported UEFI machines (and Fortnite / Easy Anti-Cheat on x86_64) is managed with `omarchy-boot-secure` — follow the `omarchy-secure-boot` skill.
+
 ## Updates, Snapshots, and Recovery
 
 Always update with `omarchy update`, never `pacman -Syu` or `yay -Syu`: Omarchy's update takes a snapshot first and runs its migrations and config updates with the new packages, and Omarchy blocks a direct system upgrade.
@@ -78,7 +80,7 @@ Always update with `omarchy update`, never `pacman -Syu` or `yay -Syu`: Omarchy'
 omarchy update                        # Snapshot, packages, migrations, config updates
 omarchy snapshot create               # Or: omarchy snapshot restore
 omarchy channel set <stable|rc|edge>  # Which Omarchy release stream to follow
-omarchy kernel [list|set <kernel>]    # Kernel Limine boots by default
+omarchy kernel [list|set <kernel>]    # Kernel Omarchy boots by default
 omarchy update firmware
 omarchy setup factory reset           # Back to a fresh install (destructive; confirm with the user first)
 ```
