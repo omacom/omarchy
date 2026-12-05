@@ -48,15 +48,15 @@ current_region() {
 }
 
 list_regions() {
-  # One tab-delimited row per choice: code, name, sample. The regions come
-  # first, then each language's own region, sorted by English name and
-  # skipping a locale a region already offers (en is en-US).
+  # One tab-delimited row per choice: code, name, English name, sample.
+  # The regions come first, then each language's own region, sorted by
+  # English name and skipping a locale a region already offers (en is en-US).
   jq -nr --slurpfile languages "$locales_json" --slurpfile regions "$regions_json" --slurpfile samples "$samples_json" '
     ($regions[0] | to_entries) as $regions
     | ($regions | map(.value.locale)) as $offered
     | ($languages[0] | to_entries | map(select(.value.locale as $locale | $offered | index($locale) | not)) | sort_by(.value.englishName)) as $languages
     | ($regions + $languages)[]
-    | [.key, .value.name, ($samples[0][.value.locale] // "")] | @tsv
+    | [.key, .value.name, (.value.englishName // .value.name), ($samples[0][.value.locale] // "")] | @tsv
   '
 }
 

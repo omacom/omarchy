@@ -23,7 +23,10 @@ same_sample=$(jq -r --arg locale "$(omarchy-language locale)" '.[$locale] // emp
 
 rows=("$(mark default)"$'\t'"$same_label"$'\t'"$same_sample")
 declare -A codes
-while IFS=$'\t' read -r code name sample; do
+while IFS=$'\t' read -r code name english_name sample; do
+  if [[ $english_name != "$name" ]]; then
+    name+=" ($english_name)"
+  fi
   rows+=("$(mark "$code")"$'\t'"$name"$'\t'"$sample")
   codes["$name"$'\t'"$sample"]=$code
 done < <(omarchy-region-formats list)
