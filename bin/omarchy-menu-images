@@ -116,7 +116,8 @@ index_file="$cache_dir/index.tsv"
 rows=""
 mkdir -p "$cache_dir"
 
-cache_key=$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
+# A pool left running across an update must never consume color-managed jobs.
+cache_key=$(printf 'srgb\n%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
 rows_cache_file="$cache_dir/$cache_key.rows"
 rows_signature_file="$cache_dir/$cache_key.signature"
 rows_fast_signature_file="$cache_dir/$cache_key.fast-signature"
@@ -192,7 +193,7 @@ generate_thumbnail() {
     # stalled file must not hold it shut. A failed run drops the row.
     thumbnail_command=(timeout -k 5 10 ffmpegthumbnailer -i "$image" -o "$tmp" -s 1536 -q 8)
   else
-    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" --size 1536x864 --smartcrop=centre --path "$tmp[Q=82,strip]")
+    thumbnail_command=(env VIPS_CONCURRENCY=1 vipsthumbnail "$image" --size 1536x864 --smartcrop=centre --output-profile srgb --path "$tmp[Q=82,strip]")
   fi
 
   # Close the lock fd for the converter: an orphaned or hung child must not
@@ -238,7 +239,12 @@ thumbnail_for() {
     printf '%s\t%s\t%s\n' "$image" "$signature" "$hash" >>"$index_file"
   fi
 
-  thumbnail="$cache_dir/$hash.jpg"
+  if is_video_path "$image"; then
+    thumbnail="$cache_dir/$hash.jpg"
+  else
+    # Older still thumbnails discarded the ICC profile before converting the pixels.
+    thumbnail="$cache_dir/$hash-srgb.jpg"
+  fi
 
   if [[ ! -f $thumbnail ]]; then
     # A video that already failed to convert has no row to offer. Hand the
