@@ -1,0 +1,17 @@
+[Unit]
+Description=Let the ThinkPad X1 Carbon Gen 11 NVMe root port power off in s2idle
+Documentation=file:///usr/share/omarchy/default/acpi/thinkpad-x1-carbon-gen11-peg0-rtd3.asl
+Requires=sys-kernel-config.mount
+After=sys-kernel-config.mount
+Before=sleep.target
+# Kernel lockdown under Secure Boot refuses ACPI tables from userspace
+ConditionSecurity=!uefi-secureboot
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/modprobe acpi_configfs
+ExecStart=/bin/sh -c 'table=/sys/kernel/config/acpi/table/omarchy-peg0-rtd3; [ -d "$$table" ] || { mkdir "$$table" && cat /usr/share/omarchy/default/acpi/thinkpad-x1-carbon-gen11-peg0-rtd3.aml >"$$table/aml"; }'
+
+[Install]
+WantedBy=multi-user.target
