@@ -64,6 +64,10 @@ launch_args=()
 for argument in "$@"; do
   if [[ $argument == "--private" ]]; then
     launch_args+=("$private_flag")
+  elif [[ $argument == "? "* && ( $default_browser == "firefox.desktop" || $default_browser == "zen.desktop" ) ]]; then
+    query=${argument:2}
+    [[ $query != -* ]] || query=" $query"
+    launch_args+=(--search "$query")
   else
     launch_args+=("$argument")
   fi
