@@ -1,3 +1,11 @@
+// Omarchy Voice HUD · Variant 4 · FLOATING PILL
+//
+// The least HUD that still feels alive: a glass capsule holding one orb and
+// one word. The orb pings like sonar while it listens, grows a satellite in
+// orbit while it thinks, and beats while it speaks; a glint of rim light runs
+// along the capsule's top edge in time with it. When a background task starts
+// a chip appears and the capsule widens to hold it; when there are words, it
+// grows up and out of the corner into a card and settles back afterwards.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -24,16 +32,22 @@ Item {
 
   readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
   readonly property string stateFilePath: runtimeDir !== "" ? (runtimeDir + "/omarchy-voice/state.json") : ""
-  readonly property bool animate: root.opened && !Style.reduceMotion
-  readonly property bool activeBars: root.animate && (root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking")
+
+  // Every looping animation below runs only while the HUD is open and motion
+  // is allowed, so a hidden or reduced-motion HUD costs nothing.
+  readonly property bool animate: !Style.reduceMotion && root.opened
+  readonly property bool live: root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking"
 
   readonly property color phaseColor: root.phase === "error"
     ? Commons.Color.urgent
     : Commons.Color.accent
-
-  readonly property int pad: Style.space(14)
-  readonly property int gap: Style.space(12)
-  readonly property int cardWidth: Style.space(300)
+  readonly property color ink: Commons.Color.popups.text
+  readonly property string taskTag: root.bgTasks > 0
+    ? (root.bgTasks === 1 ? "1 task" : root.bgTasks + " tasks")
+    : ""
+  // The caption is the assistant's words while it speaks (or fails), and the
+  // user's own words otherwise.
+  readonly property bool captionIsReply: root.phase === "speaking" || root.phase === "error"
 
   function applyState(payloadJson) {
     var next = VoiceModel.stateFromPayload(payloadJson)
@@ -113,42 +127,73 @@ Item {
     }
   }
 
+  readonly property int pad: Style.space(8)
+  readonly property int gap: Style.space(10)
+  readonly property int orbSize: Style.space(30)
+  readonly property int stopSize: Style.space(22)
+  readonly property int wideWidth: Style.space(320)
+  readonly property bool hasCaption: root.caption !== ""
+  readonly property int rimMs: root.phase === "speaking" ? 1100 : (root.phase === "thinking" ? 800 : 2000)
+
   OverlayWindow {
     id: panel
     shown: root.opened
     shownKeyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
-    // Only the corner voice card receives pointer input (for its stop button);
-    // the rest of the monitor passes clicks straight through to the desktop.
+    // Only the capsule takes pointer input (for its stop button); the rest of
+    // the monitor passes clicks straight through to the desktop.
     mask: Region {
       item: card
     }
 
     BorderSurface {
       id: card
-      width: root.cardWidth
-      height: card.borderTop + root.pad + contentColumn.implicitHeight + root.pad + card.borderBottom
+
+      readonly property real innerLeft: card.borderLeft + root.pad
+      readonly property real innerTop: card.borderTop + root.pad
+      // Sized from final values, never from anything mid-animation, so the
+      // capsule eases to its new shape once and its content never reflows.
+      readonly property real compactWidth: innerLeft + root.orbSize + root.gap + phaseLabel.implicitWidth
+        + (root.bgTasks > 0 ? Style.space(8) + taskChip.width : 0)
+        + root.gap + root.stopSize + root.pad + card.borderRight
+      readonly property real captionWidth: root.wideWidth - card.borderLeft - card.borderRight - 2 * root.pad - Style.space(16)
+
+      width: Math.round(root.hasCaption ? Math.max(root.wideWidth, compactWidth) : compactWidth)
+      height: Math.round(innerTop + root.orbSize
+        + (root.hasCaption ? Style.space(8) + captionText.implicitHeight + Style.space(5) : 0)
+        + root.pad + card.borderBottom)
       anchors.right: parent.right
       anchors.bottom: parent.bottom
       anchors.rightMargin: Style.space(22)
       anchors.bottomMargin: Style.space(22)
-      color: Util.alpha(Commons.Color.background, 0.94)
+      // Glass: more of the desktop shows through than a normal popup.
+      color: Util.alpha(Commons.Color.background, 0.82)
       borderSpec: Border.surfaceSpec(
         "popups",
         "border",
-        Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.85 : 0.45),
-        Math.max(1, Style.space(2))
+        Util.alpha(root.phaseColor, 0.38),
+        Math.max(1, Style.space(1))
       )
-      radius: Style.cornerRadius
+      // A true capsule when compact, a soft card once it has grown.
+      radius: Math.min(height / 2, Style.space(24))
       clip: true
       opacity: root.opened ? 1 : 0
       scale: root.opened ? 1.0 : 0.96
       transformOrigin: Item.BottomRight
 
+      Behavior on width {
+        enabled: root.opened
+        NumberAnimation {
+          duration: Style.duration(220)
+          easing.type: Easing.Bezier
+          easing.bezierCurve: Style.easeOut
+        }
+      }
+
       Behavior on height {
         enabled: root.opened
         NumberAnimation {
-          duration: Style.duration(200)
+          duration: Style.duration(220)
           easing.type: Easing.Bezier
           easing.bezierCurve: Style.easeOut
         }
@@ -169,233 +214,328 @@ Item {
         }
       }
 
-      // Soft corner ambient wash tinted by the active theme's accent color.
+      // Glass sheen: light from above, falling off down the capsule.
+      Rectangle {
+        anchors.fill: parent
+        radius: card.radius
+        gradient: Gradient {
+          GradientStop { position: 0.0; color: Util.alpha(root.ink, 0.10) }
+          GradientStop { position: 0.5; color: Util.alpha(root.ink, 0.02) }
+          GradientStop { position: 1.0; color: "transparent" }
+        }
+      }
+
+      // The orb's colour spilling into the glass around it.
       Rectangle {
         anchors.fill: parent
         radius: card.radius
         gradient: Gradient {
           orientation: Gradient.Horizontal
-          GradientStop { position: 0.0; color: Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.16 : 0.09) }
-          GradientStop { position: 0.48; color: Util.alpha(root.phaseColor, 0.03) }
+          GradientStop { position: 0.0; color: Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.22 : 0.13) }
+          GradientStop { position: 0.55; color: Util.alpha(root.phaseColor, 0.03) }
           GradientStop { position: 1.0; color: "transparent" }
         }
       }
 
-      Column {
-        id: contentColumn
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.leftMargin: card.borderLeft + root.pad
-        anchors.rightMargin: card.borderRight + root.pad
-        anchors.topMargin: card.borderTop + root.pad
-        spacing: root.caption !== "" ? Style.space(10) : 0
+      // Rim light: a glint that runs the top edge, and a steady glow below.
+      Rectangle {
+        id: rim
+        // Where the glint is along the edge, 0..1; off either end is dark.
+        property real sweep: 0.22
+        function stop(at) { return Math.max(0.0, Math.min(1.0, at)) }
+        x: Math.round(card.radius * 0.7)
+        y: card.borderTop
+        width: Math.max(0, card.width - 2 * x)
+        height: Math.max(1, Style.space(1))
+        gradient: Gradient {
+          orientation: Gradient.Horizontal
+          GradientStop { position: 0.0; color: "transparent" }
+          GradientStop { position: rim.stop(rim.sweep - 0.2); color: "transparent" }
+          GradientStop { position: rim.stop(rim.sweep); color: Util.alpha(Qt.lighter(root.phaseColor, 1.4), 0.95) }
+          GradientStop { position: rim.stop(rim.sweep + 0.2); color: "transparent" }
+          GradientStop { position: 1.0; color: "transparent" }
+        }
+
+        SequentialAnimation on sweep {
+          running: root.animate && root.live
+          loops: Animation.Infinite
+          NumberAnimation {
+            from: -0.2
+            to: 1.2
+            duration: Style.duration(root.rimMs)
+            easing.type: Easing.OutCubic
+          }
+          PauseAnimation { duration: Style.duration(root.rimMs * 0.6) }
+        }
+      }
+
+      Rectangle {
+        x: rim.x
+        y: card.height - card.borderBottom - height
+        width: rim.width
+        height: rim.height
+        gradient: Gradient {
+          orientation: Gradient.Horizontal
+          GradientStop { position: 0.0; color: "transparent" }
+          GradientStop { position: 0.3; color: Util.alpha(root.phaseColor, 0.45) }
+          GradientStop { position: 1.0; color: "transparent" }
+        }
+      }
+
+      // ── The orb ──────────────────────────────────────────────────────────
+      Item {
+        id: orb
+        property real beat: 0.0
+        property real coreScale: root.phase === "thinking" ? 0.78 : (root.phase === "listening" ? 1.06 : 1.0)
+        x: card.innerLeft
+        y: card.innerTop
+        width: root.orbSize
+        height: root.orbSize
+
+        Behavior on coreScale {
+          NumberAnimation {
+            duration: Style.duration(220)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Style.easeOut
+          }
+        }
+
+        // Halo.
+        Rectangle {
+          anchors.fill: parent
+          radius: width / 2
+          color: Util.alpha(root.phaseColor, 0.14 + orb.beat * 0.12)
+        }
+
+        // Listening: two sonar rings leaving the core in turn.
+        Repeater {
+          model: 2
+          delegate: Rectangle {
+            required property int index
+            property real ping: 0.0
+            visible: root.phase === "listening" && root.animate
+            anchors.centerIn: parent
+            width: orb.width
+            height: width
+            radius: width / 2
+            color: "transparent"
+            border.width: Math.max(1, Style.space(1))
+            border.color: root.phaseColor
+            scale: 0.7 + ping * 0.72
+            opacity: (1.0 - ping) * 0.7
+
+            SequentialAnimation on ping {
+              running: root.animate && root.phase === "listening"
+              loops: Animation.Infinite
+              PauseAnimation { duration: Style.duration(index * 800) }
+              NumberAnimation { from: 0.0; to: 1.0; duration: Style.duration(1700); easing.type: Easing.OutCubic }
+              PauseAnimation { duration: Style.duration((1 - index) * 800) }
+            }
+          }
+        }
+
+        // Thinking: a satellite on a faint orbit.
+        Rectangle {
+          visible: root.phase === "thinking"
+          anchors.fill: parent
+          anchors.margins: Style.space(2)
+          radius: width / 2
+          color: "transparent"
+          border.width: 1
+          border.color: Util.alpha(root.phaseColor, 0.28)
+        }
 
         Item {
-          id: headerRow
-          width: parent.width
-          height: Style.space(38)
+          visible: root.phase === "thinking"
+          anchors.fill: parent
 
-          // Living luminous voice orb on the left.
-          Item {
-            id: orbBox
-            width: Style.space(38)
-            height: Style.space(38)
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-
-            // Outer breathing aura ring
-            Rectangle {
-              id: auraRing
-              property real pulse: 0.0
-              anchors.centerIn: parent
-              width: Math.round(parent.width * (0.86 + pulse * 0.22))
-              height: width
-              radius: width / 2
-              color: Util.alpha(root.phaseColor, root.phase === "speaking" ? (0.24 - pulse * 0.14) : (0.14 - pulse * 0.08))
-              border.width: 1
-              border.color: Util.alpha(root.phaseColor, 0.35 - pulse * 0.22)
-
-              SequentialAnimation on pulse {
-                running: root.activeBars
-                loops: Animation.Infinite
-                NumberAnimation {
-                  to: 1.0
-                  duration: root.phase === "speaking" ? Style.duration(520) : Style.duration(1200)
-                  easing.type: Easing.OutCubic
-                }
-                NumberAnimation {
-                  to: 0.0
-                  duration: root.phase === "speaking" ? Style.duration(460) : Style.duration(1100)
-                  easing.type: Easing.OutCubic
-                }
-              }
-            }
-
-            // Inner glowing core circle
-            Rectangle {
-              id: orbCore
-              anchors.centerIn: parent
-              width: Style.space(30)
-              height: Style.space(30)
-              radius: width / 2
-              color: Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.26 : 0.16)
-              border.width: 1
-              border.color: Util.alpha(root.phaseColor, root.phase === "speaking" ? 0.9 : 0.6)
-
-              // 5-bar symmetric equalizer inside the orb
-              Row {
-                id: orbBars
-                anchors.centerIn: parent
-                spacing: Style.space(2)
-                height: Style.space(16)
-
-                Repeater {
-                  model: 5
-                  delegate: Rectangle {
-                    required property int index
-                    readonly property real centerWeight: 1.0 - Math.abs(index - 2) * 0.22
-                    readonly property real minLvl: root.phase === "thinking" ? 0.22 : 0.24 * centerWeight
-                    readonly property real maxLvl: root.phase === "speaking"
-                      ? Math.min(1.0, 0.98 * centerWeight + 0.1)
-                      : (root.phase === "thinking" ? 0.85 : 0.66 * centerWeight + 0.12)
-                    property real level: minLvl + (maxLvl - minLvl) * 0.35
-                    width: Math.max(2, Style.space(2))
-                    height: Math.max(Style.space(3), Math.round(orbBars.height * level))
-                    radius: width / 2
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: root.phaseColor
-
-                    SequentialAnimation on level {
-                      running: root.activeBars
-                      loops: Animation.Infinite
-                      PauseAnimation {
-                        duration: Style.duration(index * (root.phase === "thinking" ? 75 : 55))
-                      }
-                      NumberAnimation {
-                        to: maxLvl
-                        duration: Style.duration(root.phase === "speaking" ? (150 + (index % 3) * 35) : (root.phase === "thinking" ? 210 : (280 + (index % 3) * 55)))
-                        easing.type: Easing.OutCubic
-                      }
-                      NumberAnimation {
-                        to: minLvl
-                        duration: Style.duration(root.phase === "speaking" ? (140 + ((4 - index) % 3) * 35) : (root.phase === "thinking" ? 210 : (260 + ((4 - index) % 3) * 55)))
-                        easing.type: Easing.OutCubic
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-
-          // Phase label + subtle status subtitle
-          Column {
-            anchors.left: orbBox.right
-            anchors.leftMargin: root.gap
-            anchors.right: stopButton.left
-            anchors.rightMargin: Style.space(8)
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(2)
-
-            Row {
-              spacing: Style.space(6)
-
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.label
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                font.bold: true
-                color: Commons.Color.popups.text
-              }
-
-              Rectangle {
-                width: Style.space(5)
-                height: Style.space(5)
-                radius: width / 2
-                anchors.verticalCenter: parent.verticalCenter
-                color: root.phaseColor
-                opacity: root.phase === "thinking" ? 0.9 : 0.75
-              }
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              text: {
-                var taskTag = root.bgTasks > 0
-                  ? (root.bgTasks === 1 ? "1 task running" : root.bgTasks + " tasks running")
-                  : ""
-                if (root.phase === "listening") {
-                  return taskTag !== "" ? (taskTag + " · Speak anytime") : "Speak anytime"
-                }
-                if (root.phase === "thinking") {
-                  return taskTag !== "" ? (taskTag + " · Working…") : "Working on it…"
-                }
-                if (root.phase === "speaking") {
-                  return taskTag !== "" ? ("Omarchy · " + taskTag) : "Omarchy"
-                }
-                return "Check voice model"
-              }
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-              color: root.bgTasks > 0 ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.56)
-              elide: Text.ElideRight
-              width: parent.width
-            }
-          }
-
-          // Minimal stop button
           Rectangle {
-            id: stopButton
-            width: Style.space(24)
-            height: Style.space(24)
+            width: Style.space(6)
+            height: width
             radius: width / 2
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            color: stopMouse.containsMouse ? Util.alpha(Commons.Color.popups.text, 0.14) : "transparent"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Style.space(2) - height / 2
+            color: Qt.lighter(root.phaseColor, 1.3)
+          }
 
-            Text {
-              textFormat: Text.PlainText
-              anchors.centerIn: parent
-              text: "×"
-              font.family: Style.font.family
-              font.pixelSize: Style.font.title
-              color: stopMouse.containsMouse ? Commons.Color.popups.text : Util.alpha(Commons.Color.popups.text, 0.58)
-            }
-
-            MouseArea {
-              id: stopMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: Quickshell.execDetached(["omarchy-voice", "stop"])
-            }
+          RotationAnimation on rotation {
+            running: root.animate && root.phase === "thinking"
+            loops: Animation.Infinite
+            from: 0
+            to: 360
+            direction: RotationAnimation.Clockwise
+            duration: Style.duration(1300)
+            easing.type: Easing.Linear
           }
         }
 
-        // Subtle divider + live transcript/reply
+        // Core: lit from above, with a specular fleck.
         Rectangle {
-          visible: root.caption !== ""
-          width: parent.width
-          height: 1
-          color: Util.alpha(Commons.Color.popups.text, 0.1)
+          id: core
+          anchors.centerIn: parent
+          width: Math.round(orb.width * 0.62)
+          height: width
+          radius: width / 2
+          scale: orb.coreScale * (1.0 + orb.beat * 0.2)
+          gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.lighter(root.phaseColor, 1.45) }
+            GradientStop { position: 1.0; color: root.phaseColor }
+          }
+
+          Rectangle {
+            x: Math.round(parent.width * 0.24)
+            y: Math.round(parent.height * 0.16)
+            width: Math.max(2, Math.round(parent.width * 0.26))
+            height: width
+            radius: width / 2
+            color: Util.alpha(Qt.lighter(root.phaseColor, 1.9), 0.75)
+          }
         }
+
+        // Speaking: an uneven beat, like stressed and unstressed syllables.
+        SequentialAnimation {
+          id: beating
+          running: root.animate && root.phase === "speaking"
+          loops: Animation.Infinite
+          onRunningChanged: if (!running) orb.beat = 0.0
+          NumberAnimation { target: orb; property: "beat"; to: 1.0; duration: Style.duration(130); easing.type: Easing.OutCubic }
+          NumberAnimation { target: orb; property: "beat"; to: 0.3; duration: Style.duration(170); easing.type: Easing.OutCubic }
+          NumberAnimation { target: orb; property: "beat"; to: 0.75; duration: Style.duration(120); easing.type: Easing.OutCubic }
+          NumberAnimation { target: orb; property: "beat"; to: 0.0; duration: Style.duration(240); easing.type: Easing.OutCubic }
+          NumberAnimation { target: orb; property: "beat"; to: 0.55; duration: Style.duration(140); easing.type: Easing.OutCubic }
+          NumberAnimation { target: orb; property: "beat"; to: 0.1; duration: Style.duration(200); easing.type: Easing.OutCubic }
+        }
+      }
+
+      // ── One word ─────────────────────────────────────────────────────────
+      Text {
+        id: phaseLabel
+        textFormat: Text.PlainText
+        x: orb.x + orb.width + root.gap
+        y: Math.round(orb.y + (orb.height - height) / 2)
+        text: root.label
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        font.bold: true
+        color: root.ink
+      }
+
+      // ── Background tasks ─────────────────────────────────────────────────
+      Rectangle {
+        id: taskChip
+        x: phaseLabel.x + phaseLabel.implicitWidth + Style.space(8)
+        y: Math.round(orb.y + (orb.height - height) / 2)
+        width: chipRow.implicitWidth + Style.space(14)
+        height: Style.space(20)
+        radius: height / 2
+        color: Util.alpha(Commons.Color.accent, 0.16)
+        border.width: 1
+        border.color: Util.alpha(Commons.Color.accent, 0.42)
+        opacity: root.bgTasks > 0 ? 1 : 0
+        scale: root.bgTasks > 0 ? 1.0 : 0.96
+
+        Behavior on opacity {
+          NumberAnimation {
+            duration: root.bgTasks > 0 ? Style.duration(180) : Style.duration(90)
+            easing.type: Easing.OutCubic
+          }
+        }
+
+        Behavior on scale {
+          NumberAnimation {
+            duration: Style.duration(180)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Style.easeOut
+          }
+        }
+
+        Row {
+          id: chipRow
+          anchors.centerIn: parent
+          spacing: Style.space(5)
+
+          Rectangle {
+            width: Style.space(5)
+            height: width
+            radius: width / 2
+            anchors.verticalCenter: parent.verticalCenter
+            color: Commons.Color.accent
+
+            SequentialAnimation on opacity {
+              running: root.animate && root.bgTasks > 0
+              loops: Animation.Infinite
+              NumberAnimation { to: 0.3; duration: Style.duration(600); easing.type: Easing.InOutSine }
+              NumberAnimation { to: 1.0; duration: Style.duration(600); easing.type: Easing.InOutSine }
+            }
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            anchors.verticalCenter: parent.verticalCenter
+            // Keeps its last wording while the chip fades out.
+            property string shown: ""
+            readonly property string wanted: root.taskTag
+            onWantedChanged: if (wanted !== "") shown = wanted
+            Component.onCompleted: shown = wanted
+            text: shown
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            color: Commons.Color.accent
+          }
+        }
+      }
+
+      Rectangle {
+        id: stopButton
+        x: card.width - card.borderRight - root.pad - width
+        y: Math.round(orb.y + (orb.height - height) / 2)
+        width: root.stopSize
+        height: root.stopSize
+        radius: width / 2
+        color: stopMouse.containsMouse ? Util.alpha(root.ink, 0.16) : Util.alpha(root.ink, 0.05)
 
         Text {
           textFormat: Text.PlainText
-          visible: root.caption !== ""
-          width: parent.width
-          wrapMode: Text.Wrap
-          maximumLineCount: 3
-          elide: Text.ElideRight
-          text: root.caption
+          anchors.centerIn: parent
+          text: "×"
           font.family: Style.font.family
-          font.pixelSize: Style.font.body
-          color: root.phase === "speaking"
-            ? Commons.Color.popups.text
-            : Util.alpha(Commons.Color.popups.text, 0.82)
+          font.pixelSize: Style.font.title
+          color: stopMouse.containsMouse ? root.ink : Util.alpha(root.ink, 0.55)
+        }
+
+        MouseArea {
+          id: stopMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: Quickshell.execDetached(["omarchy-voice", "stop"])
+        }
+      }
+
+      // ── Words ────────────────────────────────────────────────────────────
+      // Laid out at its final width from the start; the capsule's clip
+      // reveals it as the glass grows.
+      Text {
+        id: captionText
+        textFormat: Text.PlainText
+        x: card.innerLeft + Style.space(8)
+        y: orb.y + orb.height + Style.space(8)
+        width: card.captionWidth
+        wrapMode: Text.Wrap
+        maximumLineCount: 3
+        elide: Text.ElideRight
+        text: root.caption
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+        color: root.captionIsReply ? root.ink : Util.alpha(root.ink, 0.74)
+        opacity: root.hasCaption ? 1 : 0
+
+        Behavior on opacity {
+          NumberAnimation {
+            duration: root.hasCaption ? Style.duration(200) : Style.duration(90)
+            easing.type: Easing.OutCubic
+          }
         }
       }
     }
