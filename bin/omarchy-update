@@ -25,8 +25,13 @@ notify_authorization_lost() {
 # Authorize by running a command rather than sudo -v: under the default
 # verifypw=all, -v prompts even when passwordless sudo is enabled.
 authorize_update() {
-  end_update_authorization
+  if [[ -n $sudo_keepalive_pid ]]; then
+    kill "$sudo_keepalive_pid" 2>/dev/null || true
+    wait "$sudo_keepalive_pid" 2>/dev/null || true
+    sudo_keepalive_pid=""
+  fi
   sudo true || return 1
+  end_update_authorization
 
   sudo_keepalive_dir=$(mktemp -d)
   local lost_file="$sudo_keepalive_dir/lost"
@@ -53,12 +58,14 @@ authorize_update() {
 }
 
 # Re-authenticate at a safe step boundary if the keepalive lost sudo (for
-# example after an NTP clock step invalidated sudo's timestamp) or if the
-# cached credential already expired before the next keepalive tick.
+# example after an NTP clock step or revoked passwordless grant invalidated
+# sudo's timestamp) or if the cached credential already expired before the next
+# keepalive tick.
 ensure_update_authorization() {
   if [[ -n $sudo_keepalive_dir && -e $sudo_keepalive_dir/lost ]]; then
     authorize_update
   elif ! sudo -n true 2>/dev/null; then
+    [[ -z $sudo_keepalive_dir ]] || : >"$sudo_keepalive_dir/lost" 2>/dev/null || true
     notify_authorization_lost
     authorize_update
   fi
@@ -71,6 +78,9 @@ end_update_authorization() {
     sudo_keepalive_pid=""
   fi
   if [[ -n $sudo_keepalive_dir ]]; then
+    if [[ -e $sudo_keepalive_dir/lost ]]; then
+      omarchy-notification-dismiss "$(omarchy-i18n update.authExpiredTitle)" >/dev/null 2>&1 || true
+    fi
     rm -rf "$sudo_keepalive_dir"
     sudo_keepalive_dir=""
   fi
@@ -147,6 +157,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # takes the update with it rather than migrating against what is still on disk.
   ensure_update_authorization
   omarchy-update-system-pkgs
+  ensure_update_authorization
   omarchy-update-apple-graphics
 
   # Migrations call the shell over IPC, so give them one running current code.
@@ -191,9 +202,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
-  if [[ -n $sudo_keepalive_dir && -e $sudo_keepalive_dir/lost ]]; then
-    authorize_update
-  elif [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
     ensure_update_authorization
   fi
   boot_verified=1
