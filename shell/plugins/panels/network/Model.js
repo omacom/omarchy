@@ -395,6 +395,23 @@ function sortWifiRows(rows, held) {
   return nets
 }
 
+// The panel opens with the cursor hidden. The first vertical key should land in
+// the network list: Down on the first network you aren't already on, Up on the
+// last. That is also where the first key belongs when the panel opened before
+// the scan, with the cursor parked on the DNS row. Returns the row index, or
+// null when this key should not jump into the list.
+function initialWifiIndex(networks, dy, focusSection) {
+  if (dy === 0) return null
+  if (focusSection !== "wifi" && focusSection !== "dns") return null
+  var list = Array.isArray(networks) ? networks : []
+  if (list.length === 0) return null
+  if (dy < 0) return list.length - 1
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && !list[i].connected) return i
+  }
+  return 0
+}
+
 function wifiSectionTitle(wifiNetworks, index, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var networks = Array.isArray(wifiNetworks) ? wifiNetworks : []
@@ -473,6 +490,7 @@ if (typeof module !== "undefined") {
     wifiRow: wifiRow,
     wifiStateKey: wifiStateKey,
     sortWifiRows: sortWifiRows,
+    initialWifiIndex: initialWifiIndex,
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,

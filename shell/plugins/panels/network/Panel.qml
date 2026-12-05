@@ -1334,6 +1334,18 @@ Panel {
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) {
           root.cursorActive = true
+          // With nothing selected yet, Down lands on the first network you
+          // aren't connected to and Up on the last one, rather than only
+          // revealing the cursor on the connected network. The panel can open
+          // before the first scan, with the cursor parked on the DNS row; the
+          // list is still where the first key belongs.
+          var landing = Model.initialWifiIndex(root.wifiNetworks, dy, root.focusSection)
+          if (landing !== null) {
+            root.focusSection = "wifi"
+            root.selectedIndex = landing
+            root.wifiActionFocused = false
+            return
+          }
           if (dy >= 0) return
         }
         if (dy !== 0) {

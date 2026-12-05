@@ -236,6 +236,20 @@ assertDeepEqual(
 assertEqual(network.wifiSectionTitle(rows, 0), 'KNOWN NETWORKS', 'network labels known wifi section')
 assertEqual(network.wifiSectionTitle(rows, 2), 'OTHER NETWORKS', 'network labels other wifi section')
 
+const scanned = [
+  { ssid: 'Home', connected: true },
+  { ssid: 'Cafe', connected: false },
+  { ssid: 'Guest', connected: false }
+]
+assertEqual(network.initialWifiIndex(scanned, 1, 'dns'), 1, 'first down from DNS skips the network you are already on')
+assertEqual(network.initialWifiIndex([
+  { ssid: 'Cafe', connected: false },
+  { ssid: 'Guest', connected: false }
+], 1, 'dns'), 0, 'first down with nothing connected lands on the first network')
+assertEqual(network.initialWifiIndex(scanned, -1, 'wifi'), 2, 'first up lands on the last network')
+assertEqual(network.initialWifiIndex([], 1, 'dns'), null, 'first down stays put until a scan has landed')
+assertEqual(network.initialWifiIndex(scanned, 1, 'header'), null, 'first down from the header does not jump into the list')
+
 const wifiRow = network.wifiRow({ connected: true, known: true, name: 'Home', signalStrength: 0.8, security: 1 })
 assertDeepEqual(
   wifiRow,
