@@ -31,6 +31,12 @@ omarchy menu timezone              # Pick the timezone
 omarchy weather location --set <place>
 ```
 
+## Your Year
+
+```bash
+omarchy year [year] [--image|--save <file.png>]   # The year in its own floating terminal window, or as a card to share (System > Your Year); --terminal draws it in place
+```
+
 ## Power and Sleep
 
 ```bash

@@ -36,6 +36,7 @@
 
   // System
   "system.about": {"icon":"","label":"About","aliases":["about"],"action":"omarchy-launch-about"},
+  "system.year": {"icon":"󰃭","label":"Your Year","action":"omarchy-launch-or-focus-tui --app-id=org.omarchy.year omarchy-year --wait"},
   "system.screensaver": {"icon":"󱄄","label":"Screensaver","action":"omarchy-launch-screensaver force"},
   "system.lock": {"icon":"","label":"Lock","action":"omarchy-system-lock"},
   "system.suspend": {"icon":"󰒲","label":"Suspend","when":"! omarchy-toggle-enabled suspend-off && ! omarchy-sleep-disabled","action":"omarchy-system suspend"},

@@ -27,6 +27,13 @@ o.window("org.omarchy.about", { float = true })
 o.window("org.omarchy.about", { center = true })
 o.window("org.omarchy.about", { size = { 920, 480 } })
 
+-- Your Year draws a wide card in the terminal: a column for every week of the
+-- year beside the logo. It fits itself to a smaller window, but this is the
+-- size that holds all of it.
+o.window("org.omarchy.year", { float = true })
+o.window("org.omarchy.year", { center = true })
+o.window("org.omarchy.year", { size = { 1180, 860 } })
+
 -- Files' Space preview floats over the file manager, at the size it picks
 -- to fit the screen.
 o.window("folio-preview", { float = true })
