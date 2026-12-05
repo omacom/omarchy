@@ -128,6 +128,8 @@ if [[ ! -w $mimeapps_target ]]; then
   cmp "$mimeapps_target" "$tmp_dir/read-only-mimeapps.list" ||
     fail "Read-only MIME lists are left untouched"
   pass "Read-only MIME lists are left untouched"
+else
+  skip "Read-only MIME lists are left untouched (test user can still write to the fixture)"
 fi
 
 # A launcher not installed by Omarchy is left untouched.
