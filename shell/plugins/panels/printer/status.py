@@ -708,7 +708,7 @@ class Events:
 
     def start(self) -> None:
         self.stop()
-        self.renew_at = time.monotonic() + POLL_NO_EVENTS
+        self.renew_at = self.clock() + POLL_NO_EVENTS
         try:
             self.proc = subprocess.Popen(
                 [DBUS_MONITOR, "--system", "type='signal',interface='org.cups.cupsd.Notifier'"],
@@ -723,7 +723,11 @@ class Events:
         sub = r[0][0] if r and r[0] else {}
         self.sub_id = to_int(sub.get("notify-subscription-id"), 0)
         self.ok = self.sub_id > 0
-        self.renew_at = time.monotonic() + (SUB_LEASE / 2 if self.ok else POLL_NO_EVENTS)
+        self.renew_at = self.clock() + (SUB_LEASE / 2 if self.ok else POLL_NO_EVENTS)
+
+    @staticmethod
+    def clock() -> float:
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
 
     def alive(self) -> bool:
         return bool(self.proc) and self.proc.poll() is None
@@ -747,7 +751,7 @@ class Events:
 
     def maintain(self) -> bool:
         """Return whether the subscription was lost or re-established."""
-        now = time.monotonic()
+        now = self.clock()
         if self.proc is not None and not self.alive():
             was_ok = self.ok
             self.stop()
@@ -1012,7 +1016,7 @@ def main() -> int:
             now = time.monotonic()
             if now >= next_poll:
                 mon.poll_cups()
-                next_poll = now + poll_interval(mon.busy, panel_open, events.ok)
+                next_poll = now + poll_interval(mon.busy, panel_open, events.ok and mon.cups_ok)
             mon.emit(mon.build())
             mon.emit_events()
             net.set_watching(panel_open or mon.waiting)
@@ -1021,12 +1025,11 @@ def main() -> int:
                 next_poll = min(next_poll, time.monotonic() + POLL_ACTIVE)
 
             watch = [wake_r, command_fd] + ([events.fd] if events.fd >= 0 else [])
-            # Wake for the next poll or for the subscription's renewal,
-            # whichever is first; with neither due soon this sleeps until an
-            # event arrives.
-            wake_at = min(next_poll, events.renew_at)
+            # Lease time includes suspend, while select's timeout does not.
+            # Check it within a minute of resume without polling CUPS early.
+            wait = min(next_poll - time.monotonic(), events.renew_at - events.clock(), POLL_NO_EVENTS)
             try:
-                ready, _, _ = select.select(watch, [], [], max(0.05, wake_at - time.monotonic()))
+                ready, _, _ = select.select(watch, [], [], max(0.05, wait))
             except (OSError, ValueError):
                 ready = []
                 time.sleep(1)
@@ -1050,7 +1053,7 @@ def main() -> int:
                     elif command == b"close":
                         panel_open = False
                         if next_poll != 0.0:
-                            next_poll = time.monotonic() + poll_interval(mon.busy, False, events.ok)
+                            next_poll = time.monotonic() + poll_interval(mon.busy, False, events.ok and mon.cups_ok)
             if events.fd >= 0 and events.fd in ready:
                 changed, printer_changed = events.drain()
                 if changed:
