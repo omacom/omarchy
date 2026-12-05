@@ -201,6 +201,18 @@ assertEqual(dock.pickClickWindow('new', [foot[0], foot[2]], 4), -1, 'a click on 
 assertEqual(dock.pickClickWindow('workspace', foot, 4), 2, 'a click on a workspace app brings forward the one on this workspace')
 assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspace app restores a minimized one rather than leaving for another workspace')
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
+const leftButton = 1
+const rightButton = 2
+const middleButton = 4
+const shiftModifier = 0x02000000
+const controlModifier = 0x04000000
+assert(!dock.clickLaunches(leftButton, 0, leftButton, middleButton, shiftModifier), 'a left click without Shift focuses or minimizes')
+assert(dock.clickLaunches(leftButton, 0, leftButton, middleButton, shiftModifier, true), 'a left click opens another window when the dock was told Shift is held')
+assert(!dock.clickLaunches(leftButton, 0, leftButton, middleButton, shiftModifier, false), 'a left click focuses or minimizes when the dock was told Shift is up')
+assert(dock.clickLaunches(leftButton, shiftModifier, leftButton, middleButton, shiftModifier), 'Shift+left click opens another window')
+assert(dock.clickLaunches(leftButton, shiftModifier | controlModifier, leftButton, middleButton, shiftModifier), 'Shift+left click still opens another window when another modifier is held')
+assert(dock.clickLaunches(middleButton, 0, leftButton, middleButton, shiftModifier), 'middle click opens another window')
+assert(!dock.clickLaunches(rightButton, shiftModifier, leftButton, middleButton, shiftModifier), 'Shift+right click is not a new window')
 
 const fs = require('fs')
 const vm = require('vm')

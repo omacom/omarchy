@@ -806,7 +806,10 @@ PanelWindow {
         return
       }
       window.closeMenu()
-      if (event.button === Qt.MiddleButton) window.dock.launch(appSlot.modelData)
+      // Shift+left click opens another window, the same as the middle button.
+      // event.modifiers stays empty: the layer has no keyboard focus.
+      if (DockModel.clickLaunches(event.button, event.modifiers, Qt.LeftButton, Qt.MiddleButton, Qt.ShiftModifier, window.dock && window.dock.shiftHeld))
+        window.dock.launch(appSlot.modelData)
       else window.dock.activate(appSlot.modelData)
     }
 

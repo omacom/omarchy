@@ -330,6 +330,16 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+// Shift held with the left button opens another window, as the middle button
+// does. A left click without it focuses or minimizes. The button and modifier
+// values are Qt's, passed in by the slot. The dock's layer has no keyboard
+// focus, so the click's modifiers are empty; shiftHeld is the key the
+// compositor reported on its own.
+function clickLaunches(button, modifiers, leftButton, middleButton, shiftModifier, shiftHeld) {
+  var shift = (Number(modifiers) & Number(shiftModifier)) !== 0 || shiftHeld === true
+  return button === middleButton || (button === leftButton && shift)
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -353,6 +363,7 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    clickLaunches: clickLaunches
   }
 }

@@ -22,6 +22,11 @@ if _G.omarchy_default_bindings ~= false then
   require("default.hypr.bindings.dictation")
   require_optional.module("default.hypr.bindings.applications")
 end
+-- Not one of the default bindings: turning those off still leaves the dock
+-- able to see Shift. Tiny has no shell, so it binds nothing here.
+if not o.tiny() then
+  require("default.hypr.bindings.dock")
+end
 if _G.omarchy_default_gestures ~= false then
   require("default.hypr.gestures")
 end
