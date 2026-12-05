@@ -5,5 +5,5 @@ Exec=omarchy-launch-webapp https://contacts.google.com/
 StartupWMClass=chrome-contacts.google.com__-Default
 Terminal=false
 Type=Application
-Icon=google-contacts
+Icon=omarchy-google-contacts
 StartupNotify=true
