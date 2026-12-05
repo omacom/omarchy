@@ -248,6 +248,12 @@ _CORE_STT_HOTWORDS = (
 )
 
 
+_GENERIC_HOTWORDS_SKIP = frozenset({
+  "agent", "browser", "calculator", "disks", "document viewer", "files", "foot",
+  "foot client", "foot server", "media viewer", "print settings", "screenshot",
+  "signed", "terminal", "text editor", "white", "write",
+})
+
 _IN_BROWSER_SUFFIX_RE = re.compile(
   r"\s+in\s+(?:the\s+|a\s+|my\s+)?(?:(?:web\s+)?browser|(?:new\s+)?(?:tab|window))$",
   re.IGNORECASE,
@@ -371,7 +377,7 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
     if score > best_score:
       best_score = score
       best_theme = theme
-  return best_theme if best_score >= 0.78 else None
+  return best_theme if best_score >= 0.68 else None
 
 
 def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str]]:
@@ -480,7 +486,7 @@ def collect_stt_hotwords(
     if len(cleaned) < 2 or len(cleaned) > 32 or not any(ch.isalpha() for ch in cleaned):
       return
     key = cleaned.lower()
-    if key in seen or len(phrases) >= limit:
+    if key in seen or key in _GENERIC_HOTWORDS_SKIP or len(phrases) >= limit:
       return
     seen.add(key)
     phrases.append(cleaned)
