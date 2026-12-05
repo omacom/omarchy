@@ -7,6 +7,11 @@
 # overlaps with storage and input enumeration instead of serializing after it.
 run_earlyhook() {
   local dev class modalias
+  # Let explicitly configured earlymodules/MODULES (e.g. vfio-pci) or kernel
+  # cmdline stub bindings claim GPUs first before probing KMS drivers early.
+  case " ${earlymodules:-} ${MODULES:-} $(cat /proc/cmdline 2>/dev/null) " in
+    *vfio-pci*|*vfio_pci*|*pci-stub*|*pci_stub*) return 0 ;;
+  esac
   [ -d /sys/bus/pci/devices ] || return 0
   for dev in /sys/bus/pci/devices/*; do
     [ ! -e "$dev/driver" ] && [ -r "$dev/class" ] && [ -r "$dev/modalias" ] || continue

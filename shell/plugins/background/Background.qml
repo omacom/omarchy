@@ -13,10 +13,10 @@ Item {
 
   property var shell: null
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
-  // Start suspended when a boot intro video is going to play on a fresh login
-  // so the shell never decodes/draws the still behind the intro or blocks owed.
-  // BackgroundIntro unsuspends this if the boot intro fails or is skipped.
-  property bool suspended: Quickshell.env("OMARCHY_STARTUP_HAS_INTRO") === "1"
+  // Set true during fresh startup in Component.onCompleted when a boot intro
+  // video is about to play, so the shell never decodes/draws the still behind
+  // the intro or blocks owed. Reloads after startup start unsuspended.
+  property bool suspended: false
   readonly property string home: Quickshell.env("HOME")
   readonly property string stateHome: home + "/.local/state"
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
@@ -468,7 +468,11 @@ Item {
   }
 
   Component.onCompleted: {
-    var startupPath = (!root.shell || !("ownerPluginId" in root.shell))
+    var startupFresh = !!(root.shell && !("ownerPluginId" in root.shell) &&
+      root.shell.bootIntro && root.shell.bootIntro.startupPending)
+    if (startupFresh && root.shell.bootIntro.startupHasIntro)
+      root.suspended = true
+    var startupPath = startupFresh
       ? String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND") || "").trim() : ""
     if (startupPath) {
       var rawMeta = String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND_META") || "").trim()
