@@ -24,6 +24,10 @@ If you're making a light mode theme, set `mode = "light"` at the top of your `co
 
 The screen that asks for the drive password at boot, and the login screen, draw the Omarchy logo in your theme's `accent` color on its `background`, with the password field in its `foreground` and `red` for a wrong password. There's nothing extra to ship for them: Omarchy no longer uses a theme's `unlock.png` or `preview-unlock.png`. On Apple Silicon Macs, the drive password screen keeps Omarchy's default look whatever the theme.
 
+### Screensaver art
+
+A theme can ship a UTF-8 `screensaver.txt` file. The screensaver shows it when the user has no art of their own. Aim for at most 81 columns and 26 rows. Make the file with `omarchy transcode ascii` or `omarchy ascii`. This file also works in a theme that you install with `omarchy theme install`.
+
 ### Theming apps Omarchy doesn't cover
 
 If you use an app that isn't in that list, you can teach Omarchy to theme it yourself with a template. Drop a file in `~/.config/omarchy/themed/` named after the config it generates plus a `.tpl` extension, and write the config with `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` through `{{ color15 }}`, and the rest of the palette as placeholders. Every time you switch themes, the file is regenerated with that theme's colors.

@@ -1221,3 +1221,37 @@ output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_B
 jq -e 'all(.commands[]; .binary != "omarchy-retired-probe" and .binary != "omarchy-boot-old-probe")' <<<"$output" >/dev/null ||
   fail "command listings omit installed runtime copies"
 pass "command listings omit installed runtime copies"
+
+# The screensaver launcher picks its art: caller -i, customized user file, theme art, bundled art.
+make_tmpdir SAVER_DIR
+mkdir -p "$SAVER_DIR/home/.config/omarchy/branding" "$SAVER_DIR/home/.local/state/omarchy/current/theme" "$SAVER_DIR/omarchy"
+printf 'logo\n' >"$SAVER_DIR/omarchy/logo.txt"
+printf '#!/bin/bash\necho "$*"\n' >"$SAVER_DIR/stub"
+chmod +x "$SAVER_DIR/stub"
+sed "s#/usr/lib/omarchy-screensaver/omarchy-screensaver#$SAVER_DIR/stub#" "$ROOT/bin/omarchy-launch-screensaver" >"$SAVER_DIR/launch"
+chmod +x "$SAVER_DIR/launch"
+saver() { HOME="$SAVER_DIR/home" OMARCHY_PATH="$SAVER_DIR/omarchy" "$SAVER_DIR/launch" "$@"; }
+theme_art="$SAVER_DIR/home/.local/state/omarchy/current/theme/screensaver.txt"
+user_art="$SAVER_DIR/home/.config/omarchy/branding/screensaver.txt"
+
+[[ $(saver force) == "force" ]] || fail "the launcher adds no art when none exists"
+printf 'theme\n' >"$theme_art"
+[[ $(saver force) == "-i $theme_art force" ]] || fail "the launcher uses the theme art when the user has no art"
+cp "$SAVER_DIR/omarchy/logo.txt" "$user_art"
+[[ $(saver force) == "-i $theme_art force" ]] || fail "a user file identical to logo.txt does not count as customized"
+printf 'mine\n' >"$user_art"
+[[ $(saver force) == "force" ]] || fail "a customized user file wins over the theme art"
+cp "$SAVER_DIR/omarchy/logo.txt" "$user_art"
+[[ $(saver force -i /x) == "-i $theme_art force -i /x" ]] || fail "the caller's input follows the theme default"
+: >"$user_art"
+[[ $(saver force) == "-i $theme_art force" ]] || fail "an empty user file does not override theme art"
+printf '\377' >"$user_art"
+[[ $(saver force) == "-i $theme_art force" ]] || fail "user art that is not UTF-8 does not override theme art"
+: >"$theme_art"
+[[ $(saver force) == "force" ]] || fail "an empty theme art file falls back to the bundled art"
+printf '\377' >"$theme_art"
+[[ $(saver force) == "force" ]] || fail "theme art that is not UTF-8 falls back to the bundled art"
+rm "$theme_art"
+mkdir "$theme_art"
+[[ $(saver force) == "force" ]] || fail "a directory at the theme art path falls back to the bundled art"
+pass "the screensaver launcher picks the art in order"

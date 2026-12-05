@@ -3,4 +3,16 @@
 # omarchy:summary=Launch the Omarchy screensaver on every display.
 # omarchy:args=[force] [options]
 
+user_art="$HOME/.config/omarchy/branding/screensaver.txt"
+theme_art="$HOME/.local/state/omarchy/current/theme/screensaver.txt"
+
+usable_art() {
+  [[ -f $1 && -s $1 ]] && iconv -f UTF-8 -t UTF-8 "$1" >/dev/null 2>&1
+}
+
+# Reset copies the stock logo to branding. The renderer uses the last input flag.
+if usable_art "$theme_art" && { ! usable_art "$user_art" || cmp -s "$user_art" "$OMARCHY_PATH/logo.txt"; }; then
+  set -- -i "$theme_art" "$@"
+fi
+
 exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
