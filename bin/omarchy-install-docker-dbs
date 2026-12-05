@@ -388,7 +388,7 @@ install_database_locked() {
 }
 
 install_database() {
-  local db="$1" credential
+  local db="$1" credential container
   resolve_caller_identity || {
     echo "Could not establish the exact desktop-user credential location." >&2
     return 1
@@ -401,7 +401,9 @@ install_database() {
     echo "Installed $db on loopback. Credentials are stored privately in $credential."
   else
     if [[ $CREDENTIAL_READY == "true" ]] && credential_file_safe "$credential"; then
-      echo "The container was not confirmed started. Its private credentials remain in $credential for a safe retry." >&2
+      container=$(container_name_for "$db")
+      echo "The container was not confirmed started. Its private credentials remain in $credential." >&2
+      echo "If Docker created '$container', fix the startup error and start that container. Otherwise rerun the installer." >&2
     fi
     return 1
   fi

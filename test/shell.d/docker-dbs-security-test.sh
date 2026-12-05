@@ -284,8 +284,8 @@ fi
 pass "unavailable Docker state fails before credential generation"
 
 # If docker run fails after the atomic credential publication, keep that exact
-# credential: Docker may have created the container before returning failure,
-# and a retry must never invent a mismatched password.
+# credential. When Docker fails without creating a container, a retry must
+# reuse the original password.
 TEST_ACCOUNT_HOME="$test_dir/retry-home"
 mkdir -m 0700 "$TEST_ACCOUNT_HOME"
 rm -f "$DOCKER_STATE_DIR"/container-*
