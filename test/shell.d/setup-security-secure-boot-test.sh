@@ -1017,6 +1017,17 @@ fi
 ! grep -q "omarchy-pkg-add" "$test_dir/arm-sdboot-no-tpm.calls" ||
   fail "aarch64 systemd-boot without TPM 2.0 must not install linux-omarchy-efi-signed"
 
+# A signed image missing from the store still requires eligible hardware before rebuilding.
+root="$test_dir/arm-sdboot-no-tpm-signed/root"
+mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0" "$root/usr/lib/modules/7.3.6-32-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+if out=$(run_case arm-sdboot-no-tpm-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=1 FAKE_CHECK_FAIL=1 2>&1); then
+  fail "aarch64 systemd-boot without TPM 2.0 must exit non-zero"
+fi
+grep -q "No TPM 2.0 device found" <<<"$out" || fail "aarch64 systemd-boot explains missing TPM 2.0"
+! grep -q "^omarchy-boot-rebuild " "$test_dir/arm-sdboot-no-tpm-signed.calls" ||
+  fail "aarch64 systemd-boot without TPM 2.0 must leave the boot store alone"
+
 # Active Secure Boot on aarch64 does not promise x86-only EAC/Fortnite yet
 root="$test_dir/arm-active/root"
 mkdir -p "$root/var/lib/omarchy/boot"

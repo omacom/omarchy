@@ -502,6 +502,7 @@ handle_setup() {
     vmlinuz_path=$(aarch64_installed_vmlinuz_path) || vmlinuz_path=""
     if [[ -n $vmlinuz_path && -s "${TEST_ROOT}${vmlinuz_path}.efi.signed" ]] &&
       ! sudo cmp -s "${TEST_ROOT}${vmlinuz_path}.efi.signed" "$BOOT_STORE/current/linux-omarchy/vmlinuz.efi.signed" 2>/dev/null; then
+      aarch64_preflight || exit 1
       sudo omarchy-boot-rebuild linux-omarchy
       echo ""
     fi
