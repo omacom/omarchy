@@ -134,26 +134,6 @@ function playerKey(player) {
   return String(player.dbusName || player.desktopEntry || player.identity || "")
 }
 
-function trackSignature(player) {
-  if (!player) return ""
-  return [
-    player.trackTitle || "",
-    player.trackArtist || "",
-    player.trackAlbum || "",
-    player.trackArtUrl || ""
-  ].join("\u001f")
-}
-
-// Browsers clear a track's metadata for a moment mid-skip before the next one
-// arrives, so a change to a blank title is not the new track yet. A browser
-// also has one player for all its tabs, and reports another tab's paused media
-// while the skipping tab stops, so a player that was playing must be playing again.
-function trackChanged(previousSignature, player, wasPlaying) {
-  if (!player || !player.trackTitle) return false
-  if (wasPlaying && !player.isPlaying) return false
-  return trackSignature(player) !== String(previousSignature || "")
-}
-
 function labelFor(player) {
   if (!player) return ""
   return player.trackTitle || player.identity || player.desktopEntry || ""
@@ -166,11 +146,14 @@ function osdMessage(player, fallback) {
   return label || fallback
 }
 
-// Whether a skip OSD waiting on its player has a track to show. Quick skips in a row land one
-// track at a time, so after showing one it keeps following the player and shows the next to
-// arrive, but not the same track again when only its art changes.
-function skipOsdArrived(pending, player) {
-  return trackChanged(pending.before, player, pending.wasPlaying) && osdMessage(player, "") !== pending.shown
+// Whether a skip has landed its player on a track other than the one in skip.message.
+// Browsers clear a track's metadata for a moment mid-skip, so a blank title is not it yet.
+// A browser also has one player for all its tabs, and reports another tab's paused media
+// while the skipping tab stops, so a player that was playing must be playing again.
+function skipLanded(skip, player) {
+  if (!player || !player.trackTitle) return false
+  if (skip.wasPlaying && !player.isPlaying) return false
+  return osdMessage(player, "") !== skip.message
 }
 
 // What a volume key does to the output, by omarchy-audio-output-volume's rules:
@@ -204,11 +187,9 @@ if (typeof module !== "undefined") {
     playerAppLabel: playerAppLabel,
     playerHasPlaybackStream: playerHasPlaybackStream,
     playerKey: playerKey,
-    trackSignature: trackSignature,
-    trackChanged: trackChanged,
     labelFor: labelFor,
     osdMessage: osdMessage,
-    skipOsdArrived: skipOsdArrived,
+    skipLanded: skipLanded,
     volumeKeyStep: volumeKeyStep,
     volumeOsdIcon: volumeOsdIcon
   }

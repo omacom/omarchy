@@ -209,10 +209,6 @@ Item {
     return MediaModel.osdMessage(player, fallback)
   }
 
-  function trackSignature(player) {
-    return MediaModel.trackSignature(player)
-  }
-
   function showOsd(actionLabel, iconName, player) {
     if (!shell) return
     shell.summon("omarchy.osd", JSON.stringify({
@@ -221,47 +217,21 @@ Item {
     }))
   }
 
-  function scheduleOsd(actionLabel, iconName, player, waitForTrackChange, beforeTrackSignature, wasPlaying) {
-    if (waitForTrackChange) {
-      // A skip pressed while an earlier one is still landing reads the player
-      // mid-skip, so it keeps what the earlier one knew.
-      var key = playerKey(player)
-      var earlier = pendingTrackOsd && pendingTrackOsd.playerKey === key ? pendingTrackOsd : null
-      pendingTrackOsd = {
-        actionLabel: actionLabel,
-        iconName: iconName,
-        player: player,
-        playerKey: key,
-        before: earlier ? earlier.before : beforeTrackSignature,
-        wasPlaying: earlier ? earlier.wasPlaying : wasPlaying,
-        shown: earlier ? earlier.shown : undefined
-      }
+  // Shows the track a skip lands on, then keeps following the player for a while: quick skips
+  // in a row land one track at a time. A skip that changed nothing by the time it expires,
+  // like the last track of a queue, still gets its OSD.
+  function checkPendingTrackOsd(expired) {
+    var skip = pendingTrackOsd
+    if (!skip) return
+
+    if (MediaModel.skipLanded(skip, skip.player) || (expired && !skip.shown)) {
+      showOsd(skip.actionLabel, skip.iconName, skip.player)
+      skip.message = osdMessage(skip.player, "")
+      skip.shown = true
       trackOsdTimeout.restart()
-    } else {
-      // Any other action ends the skip: a pause would leave it waiting on a player to play.
+    } else if (expired) {
       pendingTrackOsd = null
-      Qt.callLater(function() { root.showOsd(actionLabel, iconName, player) })
     }
-  }
-
-  function showPendingTrackOsd() {
-    var pending = pendingTrackOsd
-    root.showOsd(pending.actionLabel, pending.iconName, pending.player)
-    pending.before = trackSignature(pending.player)
-    pending.shown = osdMessage(pending.player, "")
-    trackOsdTimeout.restart()
-  }
-
-  function checkPendingTrackOsd() {
-    if (pendingTrackOsd && MediaModel.skipOsdArrived(pendingTrackOsd, pendingTrackOsd.player)) showPendingTrackOsd()
-  }
-
-  // A skip that changed nothing, like the last track of a queue, still gets its OSD.
-  function expirePendingTrackOsd() {
-    if (!pendingTrackOsd) return
-    if (pendingTrackOsd.shown === undefined) showPendingTrackOsd()
-    trackOsdTimeout.stop()
-    pendingTrackOsd = null
   }
 
   function selectPlayer(key) {
@@ -352,8 +322,7 @@ Item {
     var key = playerKey(player)
     var actionLabel = I18n.t("media.playPause")
     var iconName = "media"
-    var beforeTrackSignature = trackSignature(player)
-    var wasPlaying = !!(player && player.isPlaying)
+    var before = { player: player, message: osdMessage(player, ""), wasPlaying: !!(player && player.isPlaying), shown: false }
     var handled = false
 
     if (action === "next") {
@@ -406,10 +375,23 @@ Item {
     }
 
     if (handled && key) preferredPlayerKey = key
-    // A player still landing a skip can refuse the next one: that press joins the OSD already waiting.
-    var landing = pendingTrackOsd !== null && pendingTrackOsd.playerKey === key
-    if (showFeedback !== false)
-      scheduleOsd(actionLabel, iconName, player, (handled || landing) && (action === "next" || action === "previous"), beforeTrackSignature, wasPlaying)
+    if (showFeedback === false) return handled
+
+    // A skip pressed while an earlier one is still landing reads the player mid-skip, and the
+    // player can refuse it, so it joins the earlier one and keeps what that one knew.
+    var skip = action === "next" || action === "previous"
+    var earlier = pendingTrackOsd && pendingTrackOsd.player === player ? pendingTrackOsd : null
+    if (skip && (handled || earlier)) {
+      var pending = earlier || before
+      pending.actionLabel = actionLabel
+      pending.iconName = iconName
+      pendingTrackOsd = pending
+      trackOsdTimeout.restart()
+    } else {
+      // Any other action ends the skip: a pause would leave it waiting on a player to play.
+      pendingTrackOsd = null
+      Qt.callLater(function() { root.showOsd(actionLabel, iconName, player) })
+    }
     return handled
   }
 
@@ -429,8 +411,8 @@ Item {
     }
   }
 
-  // A skip OSD waits on its player's own changes. A browser sends a track's
-  // title and artist apart, so a burst of them is read once it settles.
+  // A skip OSD waits on its player's own changes. A browser sends a track's title, artist
+  // and playing state apart, title first, so a burst of them is read once it settles.
   Connections {
     target: root.pendingTrackOsd ? root.pendingTrackOsd.player : null
     function onTrackTitleChanged() { trackOsdSettle.restart() }
@@ -441,13 +423,13 @@ Item {
   Timer {
     id: trackOsdSettle
     interval: 40
-    onTriggered: root.checkPendingTrackOsd()
+    onTriggered: root.checkPendingTrackOsd(false)
   }
 
   Timer {
     id: trackOsdTimeout
     interval: 1200
-    onTriggered: root.expirePendingTrackOsd()
+    onTriggered: root.checkPendingTrackOsd(true)
   }
 
   PwObjectTracker { objects: root.playbackStreams }
