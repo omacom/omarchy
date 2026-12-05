@@ -223,13 +223,18 @@ Item {
 
   function scheduleOsd(actionLabel, iconName, player, waitForTrackChange, beforeTrackSignature, wasPlaying) {
     if (waitForTrackChange) {
+      // A skip pressed while an earlier one is still landing reads the player
+      // mid-skip, so it keeps what the earlier one knew.
+      var key = playerKey(player)
+      var earlier = pendingTrackOsd && pendingTrackOsd.playerKey === key ? pendingTrackOsd : null
       pendingTrackOsd = {
         actionLabel: actionLabel,
         iconName: iconName,
         player: player,
-        playerKey: playerKey(player),
-        before: beforeTrackSignature,
-        wasPlaying: wasPlaying,
+        playerKey: key,
+        before: earlier ? earlier.before : beforeTrackSignature,
+        wasPlaying: earlier ? earlier.wasPlaying : wasPlaying,
+        shown: earlier ? earlier.shown : undefined,
         attempts: 0
       }
       trackOsdTimer.restart()
@@ -238,20 +243,25 @@ Item {
     }
   }
 
-  function flushPendingTrackOsd(force) {
+  function flushPendingTrackOsd() {
     var pending = pendingTrackOsd
     if (!pending) return
 
     var player = playerForKey(pending.playerKey) || pending.player
-    if (force || MediaModel.trackChanged(pending.before, player, pending.wasPlaying) || pending.attempts >= 10) {
+    var step = MediaModel.skipOsdStep(pending, player)
+    if (step === "done") {
       pendingTrackOsd = null
-      trackOsdTimer.stop()
-      root.showOsd(pending.actionLabel, pending.iconName, player)
       return
     }
 
-    pending.attempts = pending.attempts + 1
-    pendingTrackOsd = pending
+    if (step === "show") {
+      root.showOsd(pending.actionLabel, pending.iconName, player)
+      pending.before = trackSignature(player)
+      pending.shown = osdMessage(player, "")
+      pending.attempts = 0
+    } else {
+      pending.attempts += 1
+    }
     trackOsdTimer.restart()
   }
 
@@ -397,8 +407,10 @@ Item {
     }
 
     if (handled && key) preferredPlayerKey = key
+    // A player still landing a skip can refuse the next one: that press joins the OSD already waiting.
+    var landing = pendingTrackOsd !== null && pendingTrackOsd.playerKey === key
     if (showFeedback !== false)
-      scheduleOsd(actionLabel, iconName, player, handled && (action === "next" || action === "previous"), beforeTrackSignature, wasPlaying)
+      scheduleOsd(actionLabel, iconName, player, (handled || landing) && (action === "next" || action === "previous"), beforeTrackSignature, wasPlaying)
     return handled
   }
 
@@ -422,7 +434,7 @@ Item {
     id: trackOsdTimer
     interval: 120
     repeat: false
-    onTriggered: root.flushPendingTrackOsd(false)
+    onTriggered: root.flushPendingTrackOsd()
   }
 
   PwObjectTracker { objects: root.playbackStreams }
