@@ -108,10 +108,17 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-legacy-mac-check
   omarchy-update-keyring
 
+  # The keyring step has just synced the package databases, so the pending
+  # transaction is known: make sure it fits before pacman downloads anything.
+  # A disk that fills mid-extraction leaves the system half upgraded, with no
+  # post-transaction hooks run. It has said what it needs, so it stops the
+  # update without the generic failure message.
+  omarchy-update-requires-free-space --transaction || exit 1
+
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
-  omarchy-update-system-pkgs
+  OMARCHY_UPDATE_DATABASES_SYNCED=1 omarchy-update-system-pkgs
   omarchy-update-apple-graphics
 
   # Migrations call the shell over IPC, so give them one running current code.

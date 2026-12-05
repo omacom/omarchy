@@ -25,7 +25,7 @@ while [[ $1 == -* ]]; do shift; done
 exec "$@"
 STUB
 
-# Fails the first -Syu with the report under test, then succeeds. Every call
+# Fails the first upgrade with the report under test, then succeeds. Every call
 # records its arguments and which of its streams reached a terminal: pacman puts
 # its questions on stderr once it is not running --noconfirm, so a retry meant
 # for a person has to keep that stream.
@@ -71,6 +71,7 @@ update_env() {
     "OWNED_PATHS=" \
     "OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-}" \
     "OMARCHY_UPDATE_INTERACTIVE=${OMARCHY_UPDATE_INTERACTIVE:-}" \
+    "OMARCHY_UPDATE_DATABASES_SYNCED=${OMARCHY_UPDATE_DATABASES_SYNCED:-}" \
     "PATH=$stub_bin:$ROOT/bin:$PATH"
 }
 
@@ -111,6 +112,12 @@ pass "a package conflict is put back to the person running the update"
 [[ $(call_line 2 tty0) == "yes" && $(call_line 2 tty2) == "yes" ]] ||
   fail "the interactive retry cannot be answered: pacman has no terminal left"
 pass "the interactive retry keeps the streams pacman asks and listens on"
+
+write_conflict_report
+OMARCHY_UPDATE_DATABASES_SYNCED=1 run_on_terminal || fail "a synced upgrade cannot retry a conflict"
+[[ $(call_line 1 args) == "-Su "* && $(call_line 2 args) == "-Su "* ]] ||
+  fail "a checked upgrade refreshes the package plan again"
+pass "a checked upgrade and its retry use the already synced package plan"
 
 # Which streams have to be a terminal follows from where pacman asks: stderr
 # carries the question once --noconfirm is gone, stdin carries the answer, and
