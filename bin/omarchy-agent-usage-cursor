@@ -9,7 +9,9 @@ dashboard RPCs the Cursor CLI itself calls: the plan and the period meters
 from GetCurrentPeriodUsage and GetPlanInfo, tokens per model and per day from
 GetAggregatedUsageEvents. They are asked with the sign-in the Cursor CLI
 stores, or failing that the one the Cursor editor keeps in its state.vscdb.
-The agents panel only ever reads the JSON this prints.
+On a unified SuperGrok account the period meters read the shared weekly pool
+the Grok collector reports, and they are dropped while a Grok sign-in here
+can report it. The agents panel only ever reads the JSON this prints.
 """
 
 from __future__ import annotations
@@ -41,6 +43,8 @@ from collectors import (  # noqa: E402
   empty_bucket,
   empty_stats,
   finite,
+  grok_pool_reported_here,
+  is_shared_grok_pool,
   number,
   open_json,
   read_json,
@@ -138,6 +142,11 @@ class CursorClient:
 
   def period(self) -> dict[str, Any]:
     return self.call("GetCurrentPeriodUsage", {})
+
+  # What GetSandUsageStatus says about whose bill the period usage is: on a
+  # unified SuperGrok account it carries the shared pool's marking.
+  def sand_status(self) -> dict[str, Any]:
+    return self.call("GetSandUsageStatus", {})
 
   # None when the plan couldn't be asked, so the last known one stands.
   def plan_info(self) -> dict[str, Any] | None:
@@ -349,6 +358,16 @@ def on_demand_names(used_cents: float, limit_cents: float) -> dict[str, str]:
   return {"label": label, "title": f"{label} Monthly"}
 
 
+# The planUsage meters of a unified SuperGrok account are the shared weekly
+# pool the Grok collector reports, not a Cursor allowance of its own. The
+# verdict kept with the limits drops them wherever a Grok sign-in can report
+# the pool, leaving the on-demand budget Cursor spends itself.
+def drop_shared_pool_meters(cache: LimitsCache, limits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+  if cache.data.get("unifiedPool") is True and grok_pool_reported_here():
+    return [entry for entry in limits if entry.get("onDemandLimitCents")]
+  return limits
+
+
 def limits_cache(key: str) -> LimitsCache:
   return LimitsCache(AGENT_ID, key)
 
@@ -382,7 +401,7 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
   account_name = cursor_account_name(token, state_db)
   key = account_key(token)
   cache = limits_cache(key)
-  kept = kept_limits(cache)
+  kept = drop_shared_pool_meters(cache, kept_limits(cache))
   fetched_at = cache.fetched_at
   kept_tier = str(cache.data.get("tierLabel") or "")
   today = datetime.now().astimezone().date()
@@ -437,6 +456,16 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
     # rather than reading them as Monthly on the billing cycle.
     if plan is None and cache.data.get("weekly") is True:
       raise CursorError("Cursor's plan couldn't be checked.")
+    # A unified SuperGrok account reads the shared weekly pool here as if it
+    # were Cursor's own plan. The verdict is kept with the limits, so later
+    # runs drop the pool's meters from the kept ones without asking again;
+    # a dashboard that won't answer this RPC leaves the verdict unset and
+    # every meter standing.
+    try:
+      sand = client.sand_status()
+    except CursorError:
+      sand = {}
+    unified_pool = is_shared_grok_pool(sand.get("isUnified"), sand.get("billingBrand"))
     limits = summarize_limits(period, plan)
   except CursorError as error:
     if error.auth:
@@ -450,7 +479,12 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
   weekly = cache.data.get("weekly") is True if plan is None else weekly_included(plan)
   # The cache only backs later runs; failing to keep it never costs this
   # run's live answer.
-  record = base_record(ready=True, tierLabel=tier, limits=limits, limitsFetchedAt=cache.save(limits, tierLabel=tier, weekly=weekly))
+  fetched_at = cache.save(limits, tierLabel=tier, weekly=weekly, unifiedPool=unified_pool)
+  # The pool itself stays on Grok's row when a Grok sign-in here can report
+  # it; only the on-demand budget is Cursor's own to spend.
+  if unified_pool and grok_pool_reported_here():
+    limits = [entry for entry in limits if entry.get("onDemandLimitCents")]
+  record = base_record(ready=True, tierLabel=tier, limits=limits, limitsFetchedAt=fetched_at)
   if account_name:
     record["accountName"] = account_name
   record.update(week_stats(client, today, key, scan_age))

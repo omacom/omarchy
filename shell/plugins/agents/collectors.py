@@ -3899,3 +3899,59 @@ def account_entry(account: dict[str, Any], limits: dict[str, Any], plan: str, **
     "retryAdvised": bool(limits.get("retryAdvised")),
     **extra,
   }
+
+
+# ------------------------------------------------- shared SuperGrok pool
+
+
+# A unified SuperGrok account bills Cursor (as Grok Build), Grok Bot and the
+# Grok CLI against one shared weekly pool. xAI marks its own answers
+# isUnifiedBillingUser; Cursor's dashboard marks the same pool isUnified with
+# a billingBrand naming the brand the bill belongs to.
+def is_shared_grok_pool(unified: Any, billing_brand: Any) -> bool:
+  """Whether a Cursor-dashboard answer marks its usage as the shared
+  SuperGrok pool, which the Grok collector reports. Protobuf JSON leaves a
+  false isUnified and an unset brand out, so a plain account marks nothing."""
+  return unified is True and str(billing_brand or "") == "SAND_BILLING_BRAND_GROK"
+
+
+# The Grok collector reads the pool from xAI's credits endpoint with each
+# saved sign-in, so the pool stays on the panel only where such a sign-in
+# exists. A collector holding a shared-pool reading defers to Grok when one
+# can, and keeps its own reading when none can, so the pool never vanishes.
+GROK_REFRESH_LIFETIME_SECONDS = 30 * 24 * 3600
+
+
+def _grok_login(home: Path) -> dict[str, Any]:
+  """The first sign-in a Grok home's auth.json holds, {} when it has none."""
+  auth = read_json(Path(home) / "auth.json")
+  if not isinstance(auth, dict):
+    return {}
+  return next((v for v in auth.values() if isinstance(v, dict)), {})
+
+
+def _grok_login_counts(entry: dict[str, Any]) -> bool:
+  """Whether a Grok sign-in still counts: an access token current, or a
+  refresh token inside the 30 days the CLI renews it in on its next start —
+  the lifetime rules the Grok collector itself keeps."""
+  if not str(entry.get("key") or ""):
+    return False
+  try:
+    moment = datetime.fromisoformat(str(entry.get("expires_at") or "").replace("Z", "+00:00"))
+  except ValueError:
+    return True
+  if moment.tzinfo is None:
+    moment = moment.replace(tzinfo=timezone.utc)
+  lapsed_for = datetime.now(timezone.utc).timestamp() - moment.timestamp()
+  return lapsed_for <= 0 or (bool(entry.get("refresh_token")) and lapsed_for < GROK_REFRESH_LIFETIME_SECONDS)
+
+
+def grok_pool_reported_here() -> bool:
+  """Whether the Grok collector can report the shared pool on this machine:
+  any registered Grok account, or the primary Grok home when none is
+  registered, holds a sign-in that still counts."""
+  homes = [Path(str(account.get("home") or "")) if account.get("home") else Path.home() / ".grok"
+           for account in registered_accounts("grok")]
+  if not homes:
+    homes = [Path(os.environ.get("GROK_HOME") or (Path.home() / ".grok"))]
+  return any(_grok_login_counts(_grok_login(home)) for home in homes)
