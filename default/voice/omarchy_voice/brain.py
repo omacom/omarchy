@@ -226,7 +226,7 @@ _POLITE_PREFIX_RE = re.compile(
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
 
 _SPOKEN_WORKSPACE_NUMBERS = {
-  "1": 1, "one": 1, "won": 1, "first": 1,
+  "1": 1, "one": 1, "won": 1, "want": 1, "first": 1,
   "2": 2, "two": 2, "to": 2, "too": 2, "second": 2,
   "3": 3, "three": 3, "tree": 3, "third": 3,
   "4": 4, "four": 4, "for": 4, "fourth": 4,
@@ -239,7 +239,7 @@ _SPOKEN_WORKSPACE_NUMBERS = {
 }
 
 _CORE_STT_HOTWORDS = (
-  "Omarchy", "Hyprland", "Wayland", "PipeWire", "Codex", "Claude",
+  "Omarchy", "Hyprland", "Wayland", "PipeWire", "workspace", "Codex", "Claude",
   "Alacritty", "Ghostty", "Chromium", "Neovim", "Obsidian", "Basecamp",
   "HEY", "btop", "cliamp", "Aether", "Gliff", "Herdr", "Omacut",
   "Monologue", "Flowtunes", "Fantasi", "disktree", "LocalSend",
@@ -585,7 +585,7 @@ def try_local_reflex(
     _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
     return "Previous workspace."
 
-  m = re.fullmatch(r"(?:go to |switch to |open |move to )?workspace ([a-z0-9]+)", lower)
+  m = re.fullmatch(r"(?:go to |switch to |open |move to |jump to )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower)
   if m:
     ws = _parse_workspace_num(m.group(1))
     if ws is not None:

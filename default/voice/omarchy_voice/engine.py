@@ -51,7 +51,7 @@ BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
 SPEAKER_BARGE_IN_VAD = 0.78
 SPEAKER_BARGE_IN_RMS = 0.015
-MIC_PREAMP_GAIN = 4.0
+MIC_PREAMP_GAIN = 8.0
 POST_SPEECH_GUARD_SECS = 0.60
 SELF_ECHO_WINDOW_SECS = 3.5
 ACK_LOOP_WINDOW_SECS = 15.0
@@ -755,6 +755,7 @@ class VoiceEngine:
     silence_frames = 0
     barge_in_frames = 0
     was_gated = False
+    was_active_turn = False
     last_activity = time.monotonic()
 
     self.overlay.update(
@@ -809,6 +810,7 @@ class VoiceEngine:
         # Never cancel a brand-new turn during its brief silent 'thinking' (STT/router) window:
         # just keep rolling pre_roll so any follow-up words aren't lost once thinking finishes.
         if thinking_now:
+          was_active_turn = True
           pre_roll.append(proc_frame)
           if len(pre_roll) > 12:
             pre_roll.pop(0)
@@ -816,6 +818,7 @@ class VoiceEngine:
           continue
 
         if speaking_now:
+          was_active_turn = True
           # Keep a continuous rolling pre-roll even before VAD crosses the barge-in threshold
           # so soft consonant onsets (e.g. "Switch to workspace 2") are never clipped!
           pre_roll.append(proc_frame)
@@ -831,6 +834,7 @@ class VoiceEngine:
               self._speaking_event.clear()
               self._thinking_event.clear()
               self.overlay.update(active=True, phase="listening", assistant_text="")
+              was_active_turn = False
               in_speech = True
               speech_frames = barge_in_needed
               speech_buf = bytearray(b"".join(pre_roll))
@@ -841,6 +845,10 @@ class VoiceEngine:
           else:
             barge_in_frames = 0
           continue
+
+        if was_active_turn:
+          was_active_turn = False
+          self.client.reset_vad()
 
         if is_speech:
           last_activity = time.monotonic()
