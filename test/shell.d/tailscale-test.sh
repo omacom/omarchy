@@ -317,6 +317,7 @@ function makeServiceCtx(overrides) {
     _accountsOutput: '', _accountsError: '', _lastAccountsRefreshMs: 0,
     _operatorOutput: '', _operatorError: '', actionStatus: '',
     _prefsStale: false, _prefsFailed: false, _prefsOutput: '',
+    selectedAccountId: '', _prefsAccountId: '',
     userName: 'dhh',
     I18n: { t: k => k },
     statusProcess: { running: false, command: [] },
@@ -341,6 +342,22 @@ openCtx.refreshStatusAndAccounts(false, false)
 assert(openCtx.statusProcess.running && !openCtx.statusProcess.command.includes('--peers=false'), 'open tailscale panel polls full peers')
 assert(openCtx.mullvadExitNodesProcess.running, 'open tailscale panel fetches Mullvad exit nodes')
 assert(openCtx.accountsProcess.running, 'open tailscale panel fetches account list')
+
+// The startup control-URL read runs before any account id is known, so the
+// first id to arrive must read again: the CLI may have switched accounts first.
+const accountChangedBody = serviceQml.match(/onSelectedAccountIdChanged: (.*)/)[1]
+const prefsCtx = makeServiceCtx({ _prefsStale: true })
+vm.runInNewContext(`function accountChanged() { ${accountChangedBody} }`, prefsCtx)
+prefsCtx.refreshStatusAndAccounts(false, false)
+assert(prefsCtx.prefsProcess.running && !prefsCtx._prefsStale, 'tailscale reads the control URL at startup')
+prefsCtx.prefsProcess.running = false
+prefsCtx.selectedAccountId = 'switched-by-cli'
+prefsCtx.accountChanged()
+assert(prefsCtx._prefsStale, 'first account id rereads a control URL read before it was known')
+prefsCtx.refreshStatusAndAccounts(false, false)
+prefsCtx.prefsProcess.running = false
+prefsCtx.accountChanged()
+assert(!prefsCtx._prefsStale, 'a read made for the current account is not repeated')
 
 const badUserCtx = makeServiceCtx({ userName: '--evil=1' })
 badUserCtx.authorizeTailscaleOperator()

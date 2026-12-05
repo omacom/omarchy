@@ -204,13 +204,10 @@ Item {
 
   // Another account can sit on another control server. This catches a switch
   // from the panel (which sets the id as soon as it succeeds) and one made with
-  // the CLI (seen by the accounts poll); the first id to arrive belongs to the
-  // read already made at startup.
-  onSelectedAccountIdChanged: {
-    if (selectedAccountId === "") return
-    if (_prefsAccountId !== "" && _prefsAccountId !== selectedAccountId) _prefsStale = true
-    _prefsAccountId = selectedAccountId
-  }
+  // the CLI (seen by the accounts poll). The startup read runs before the
+  // account list is known, so it belongs to no id, and the first id to arrive
+  // reads again: the CLI may have switched accounts before the panel opened.
+  onSelectedAccountIdChanged: if (selectedAccountId !== "" && selectedAccountId !== _prefsAccountId) _prefsStale = true
 
   onRunningChanged: if (running && _prefsFailed) _prefsStale = true
 
@@ -271,6 +268,7 @@ Item {
       _prefsStale = false
       _prefsFailed = false
       _prefsOutput = ""
+      _prefsAccountId = selectedAccountId
       prefsProcess.command = ["tailscale", "debug", "prefs"]
       prefsProcess.running = true
       launched = true
