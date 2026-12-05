@@ -41,7 +41,7 @@ hl.on("window.open", function(window)
 
   -- Leave dialogs and windows that floated on their own alone, while still
   -- catching normal windows that a floating workspace rule floated.
-  if window.floating and not o.has_tag(window, "omarchy-mode-opened") then
+  if window.floating and not o.has_tag(window, "omarchy-mode-floated") then
     return
   end
 
