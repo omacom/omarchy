@@ -1,0 +1,258 @@
+#!/bin/bash
+
+# omarchy:summary=Open a project directory in the default agentic work surface
+# omarchy:args=[--prompt <text>] [dir]
+# omarchy:examples=omarchy launch work-surface | omarchy launch work-surface ~/Work/omarchy | omarchy launch work-surface --prompt "Fix the tests" ~/Work/omarchy
+
+# For callers: this returns once the project is open, or has failed to open,
+# and never waits for a window to close. Exit 0 opened, 1 failed, 2 usage.
+# An outside launcher owes the same: return once its surface has the folder.
+# Nothing is printed on stdout; reasons go to stderr. A prompt reaches the
+# terminal and outside surfaces; Herdr and T3 Code open the folder without it.
+# Waits at most: about 2 s for a terminal, 12 s for Herdr's server to answer,
+# 60 s for T3 Code to start and take the folder.
+
+target=""
+target_given=false
+prompt=""
+
+needs_value() {
+  if (($# < 2)); then
+    echo "$1 needs a value" >&2
+    exit 2
+  fi
+}
+
+while (($#)); do
+  case "$1" in
+  --prompt)
+    needs_value "$@"
+    prompt=$2
+    shift 2
+    ;;
+  --prompt=*)
+    prompt=${1#--prompt=}
+    shift
+    ;;
+  --dir)
+    needs_value "$@"
+    set -- "$2" "${@:3}"
+    ;;
+  --dir=*)
+    set -- "${1#--dir=}" "${@:2}"
+    ;;
+  --)
+    shift
+    if (($# > 1)) || { (($# == 1)) && [[ $target_given == "true" ]]; }; then
+      echo "Give one directory." >&2
+      exit 2
+    fi
+    if (($# == 1)); then
+      target=$1
+      target_given=true
+    fi
+    break
+    ;;
+  -*)
+    echo "Unexpected argument: $1" >&2
+    exit 2
+    ;;
+  *)
+    if [[ $target_given == "true" ]]; then
+      echo "Give one directory." >&2
+      exit 2
+    fi
+    target=$1
+    target_given=true
+    shift
+    ;;
+  esac
+done
+
+if ! dir=$(realpath -e -- "${target:-$PWD}") || [[ ! -d $dir ]]; then
+  echo "Not a directory: ${target:-$PWD}" >&2
+  exit 1
+fi
+
+# The name the person used, so a linked project keeps its own name.
+label=$(basename -- "${target:-$dir}")
+if [[ $label == "." || $label == ".." || $label == "/" ]]; then
+  label=$(basename -- "$dir")
+fi
+
+surface=$(omarchy-default-work-surface)
+
+# A window is started in the background, because uwsm-app runs an app in the
+# foreground for as long as it is open. Its launcher is kept, so a launch that
+# fails is reported instead of waited out.
+start_window() {
+  "$@" >/dev/null 2>&1 &
+  window_launcher=$!
+  window_status=""
+}
+
+window_failed() {
+  if [[ -z $window_status ]] && ! kill -0 "$window_launcher" 2>/dev/null; then
+    wait "$window_launcher"
+    window_status=$?
+  fi
+  [[ -n $window_status ]] && ((window_status != 0))
+}
+
+# Gives a window a moment to fail, then counts it as open.
+window_opened() {
+  local attempt
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    if window_failed; then
+      return 1
+    elif [[ -n $window_status ]]; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 0
+}
+
+# Waits for herdr's server, which starts with its first window. `herdr status
+# server` exits 0 even when nothing is running, so the workspace list, which
+# fails until the server answers, is the probe.
+herdr_ready() {
+  local attempt deadline=$((SECONDS + 12))
+  for ((attempt = 0; attempt < 100 && SECONDS < deadline; attempt++)); do
+    if timeout 1 herdr workspace list >/dev/null 2>&1; then
+      return 0
+    elif window_failed; then
+      echo "Herdr didn't start." >&2
+      return 1
+    fi
+    sleep 0.1
+  done
+  echo "Herdr's server didn't start." >&2
+  return 1
+}
+
+# Opens the project in herdr's running server. Herdr records no project for a
+# workspace, only each pane's live directory, so the project's workspace is the
+# one with the most panes in its folder or below it, and on a tie the one named
+# after it, which is the one this made. A workspace whose shells have all left
+# the folder isn't found, and the project opens again: a second workspace is
+# the cheap mistake, focusing another project the costly one.
+open_in_herdr() {
+  local panes workspaces workspace open opened
+
+  herdr_ready || exit 1
+  # The persistent server can answer even if its window launcher fails.
+  if ! window_opened; then
+    echo "Herdr didn't start." >&2
+    exit 1
+  fi
+
+  # A lookup that fails says nothing about whether the project is open, so it
+  # stops here rather than risk a second workspace for it.
+  if ! panes=$(timeout 5 herdr pane list 2>&1) ||
+    ! workspaces=$(timeout 5 herdr workspace list 2>&1) ||
+    ! workspace=$(jq -er --arg dir "$dir" --arg label "$label" --argjson listed "$workspaces" '
+      ([$listed.result.workspaces[]? | {(.workspace_id): .label}] | add // {}) as $labels
+      | [.result.panes[] | select(.cwd | type == "string")
+        | select(.cwd == $dir or (.cwd | startswith($dir + "/"))) | .workspace_id]
+      | group_by(.) | sort_by([-length, ($labels[.[0]] != $label)]) | first | first // ""' <<<"$panes" 2>/dev/null); then
+    echo "Couldn't read Herdr's open projects: $panes" >&2
+    exit 1
+  fi
+
+  if [[ -n $workspace ]]; then
+    open=(herdr workspace focus "$workspace")
+  else
+    open=(herdr workspace create --cwd "$dir" --label "$label" --focus)
+  fi
+
+  if opened=$("${open[@]}" 2>&1); then
+    exit 0
+  else
+    echo "Herdr didn't open $dir: $opened" >&2
+    exit 1
+  fi
+}
+
+# `t3 app` opens a folder in the running desktop app but never starts it, and
+# the app writes that CLI only on its first launch. T3 prints its errors on
+# stdout, so both streams are kept for the reason.
+t3_open() {
+  [[ -x $t3 ]] && t3_error=$(timeout 10 "$t3" app "$dir" 2>&1)
+}
+
+open_in_t3code() {
+  local attempt deadline
+
+  t3="${T3CODE_HOME:-$HOME/.t3}/bin/t3"
+  t3_error=""
+
+  if t3_open; then
+    exit 0
+  else
+    start_window setsid uwsm-app -- gtk-launch t3code
+    deadline=$((SECONDS + 45))
+    for ((attempt = 0; attempt < 30 && SECONDS < deadline; attempt++)); do
+      sleep 1
+      if t3_open; then
+        exit 0
+      elif window_failed; then
+        echo "T3 Code didn't start." >&2
+        exit 1
+      fi
+    done
+    echo "T3 Code didn't open $dir. ${t3_error:-Its t3 command never appeared.}" | head -n 1 >&2
+    exit 1
+  fi
+}
+
+if [[ -n $prompt && $surface =~ ^(herdr|t3code)$ ]]; then
+  echo "$surface opens the project without the prompt; it wasn't sent." >&2
+fi
+
+case "$surface" in
+"" | terminal)
+  # No choice yet opens what Omarchy already opens, the default agent in a
+  # terminal, started in the project rather than in ~/Work.
+  cd -- "$dir" || exit 1
+  if [[ -z $(omarchy-default-agent) ]]; then
+    start_window omarchy-agent --pick
+    echo "No default agent yet. Choose one, then open the project again." >&2
+    exit 1
+  elif [[ -n $prompt ]]; then
+    start_window omarchy-agent --pick --here --prompt "$prompt"
+  else
+    start_window omarchy-agent --pick --here
+  fi
+
+  if window_opened; then
+    exit 0
+  else
+    echo "The agent's terminal didn't start." >&2
+    exit 1
+  fi
+  ;;
+herdr)
+  # Focuses the herdr terminal, or starts one, which starts the server too.
+  start_window omarchy-launch-terminal-herdr
+  open_in_herdr
+  ;;
+t3code)
+  open_in_t3code
+  ;;
+*)
+  # Outside launchers get the folder as $1 and any prompt in the environment.
+  # Whatever it prints goes to stderr, and any failure is a failure to open.
+  if omarchy-cmd-present "omarchy-launch-work-surface-$surface"; then
+    if OMARCHY_WORK_SURFACE_PROMPT=$prompt "omarchy-launch-work-surface-$surface" "$dir" >&2; then
+      exit 0
+    else
+      echo "The work surface '$surface' didn't open $dir." >&2
+      exit 1
+    fi
+  else
+    echo "The work surface '$surface' has no launcher. Choose one in Setup > Defaults." >&2
+    exit 1
+  fi
+  ;;
+esac

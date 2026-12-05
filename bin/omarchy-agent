@@ -1,11 +1,12 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent in a terminal
-# omarchy:args=[--inline] [--pick] [--local-model <recipe>] [--agent <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--app-id=<app-id>]
+# omarchy:args=[--inline] [--pick] [--here] [--local-model <recipe>] [--agent <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--app-id=<app-id>]
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
 pick=false
+here=false
 check_only=false
 use_local=false
 local_model=""
@@ -28,6 +29,10 @@ while (($#)); do
       ;;
     --pick)
       pick=true
+      shift
+      ;;
+    --here)
+      here=true
       shift
       ;;
     --check)
@@ -85,7 +90,10 @@ fi
 
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
 # menu start in the work directory instead of re-asking on every session.
-[[ $PWD == "$HOME" && -d $HOME/Work ]] && cd "$HOME/Work"
+# --here keeps a directory chosen on purpose, as opening a project chooses one.
+if [[ $here == "false" && $PWD == "$HOME" && -d $HOME/Work ]]; then
+  cd "$HOME/Work"
+fi
 
 # --agent launches a given agent instead of the default: the panel's terminal
 # button on each subscription opens the harness made for it, Codex for OpenAI.
