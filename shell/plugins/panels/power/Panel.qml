@@ -1021,17 +1021,33 @@ Panel {
     }
   }
 
-  component InfoPair: Row {
+  // A label and its value on one line. The value always shows in full, flush
+  // right; a label too long for what is left (German, for one) is cut with an
+  // ellipsis instead of pushing the value over its neighbour or the edge.
+  component InfoPair: Item {
+    id: pair
     property string label: ""
     property string value: ""
     property color valueColor: root.bar.foreground
 
     width: parent.width
-    spacing: Style.space(8)
+    implicitHeight: Math.max(pairLabel.implicitHeight, pairValue.implicitHeight)
 
-    InfoLabel { text: label }
-    Item { width: Math.max(0, parent.width - parent.children[0].implicitWidth - parent.children[2].implicitWidth - parent.spacing * 2); height: 1 }
-    InfoValue { text: value; color: valueColor }
+    InfoLabel {
+      id: pairLabel
+      anchors.left: parent.left
+      anchors.verticalCenter: parent.verticalCenter
+      width: Math.min(implicitWidth, Math.max(0, pair.width - pairValue.implicitWidth - Style.space(8)))
+      text: pair.label
+      elide: Text.ElideRight
+    }
+    InfoValue {
+      id: pairValue
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      text: pair.value
+      color: pair.valueColor
+    }
   }
 
   component InfoLabel: Text {
