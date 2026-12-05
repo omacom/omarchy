@@ -372,6 +372,8 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-3", window = "addr
   fail "minimize remembers the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize moves the window to the dock's hidden workspace" "$(cat "$TMPDIR/hyprctl.log")"
+grep -A1 -xF 'hl.dsp.window.pin({ action = "disable", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" | grep -qF 'special:minimized' ||
+  fail "minimize unpins the window right before moving it, as Hyprland won't move a pinned one" "$(cat "$TMPDIR/hyprctl.log")"
 [[ $(tail -1 "$TMPDIR/hyprctl.log") == 'hl.dsp.focus({ workspace = "3" })' ]] ||
   fail "minimize focuses the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 : >"$TMPDIR/hyprctl.log"
