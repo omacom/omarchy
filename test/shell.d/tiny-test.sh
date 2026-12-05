@@ -40,10 +40,12 @@ grep -qx "omarchy-system reboot" "$log" || fail "Tiny reboots into itself"
 mkdir -p "$test_tmp/config/systemd/user/graphical-session.target.wants"
 touch "$test_tmp/config/systemd/user/graphical-session.target.wants/omarchy-speaker-tuning.service"
 tiny take || fail "take succeeds while Tiny is on"
-for unit in app-@autostart.service bt-agent.service omarchy-clock-resync.timer omarchy-crash-watch.service omarchy-fcitx5.service omarchy-migrate-notify.service omarchy-sleep-lock.service; do
+for unit in app-@autostart.service bt-agent.service omarchy-clock-resync.timer omarchy-crash-watch.service omarchy-fcitx5.service omarchy-migrate-notify.service; do
   grep -qx 'ConditionPathExists=!%t/omarchy-tiny' "$test_tmp/run/systemd/user/$unit.d/omarchy-tiny.conf" ||
     fail "Tiny keeps $unit off"
 done
+[[ ! -e $test_tmp/run/systemd/user/omarchy-sleep-lock.service.d/omarchy-tiny.conf ]] ||
+  fail "Tiny keeps omarchy-sleep-lock.service enabled so suspend signs out before sleep"
 grep -qx 'Requisite=pipewire.service' "$test_tmp/run/systemd/user/omarchy-speaker-tuning.service.d/omarchy-tiny.conf" ||
   fail "Tiny defers speaker tuning so graphical-session.target does not wake PipeWire"
 grep -qx 'Wants=omarchy-speaker-tuning.service' "$test_tmp/run/systemd/user/pipewire.service.d/omarchy-tiny-speaker-tuning.conf" ||

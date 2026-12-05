@@ -597,8 +597,6 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")
         if as_json:
             print(json.dumps(updated))
-        else:
-            print(f"Paired and connected {updated['label']} ({addr})")
         return 0
 
     if action == "connect":
@@ -611,8 +609,6 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
             raise RuntimeError(f"timed out connecting to {label} ({addr})")
         if as_json:
             print(json.dumps(updated))
-        else:
-            print(f"Connected {updated['label']} ({addr})")
         return 0
 
     if action == "disconnect":
@@ -620,11 +616,8 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         updated = read_device_info(addr)
         if updated and updated["connected"]:
             raise RuntimeError(f"timed out disconnecting {label} ({addr})")
-        result = updated or {**dev, "connected": False}
         if as_json:
-            print(json.dumps(result))
-        else:
-            print(f"Disconnected {result['label']} ({addr})")
+            print(json.dumps(updated or {**dev, "connected": False}))
         return 0
 
     if action == "forget":
@@ -634,18 +627,12 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
         bt_cmd(["--timeout", "10", "remove", addr], timeout=15, check=True)
         if as_json:
             print(json.dumps({"forgotten": {"address": addr, "label": label}}))
-        else:
-            print(f"Forgot {label} ({addr})")
         return 0
 
     if action in ("trust", "untrust"):
         bt_cmd([action, addr], timeout=10, check=True)
-        updated = read_device_info(addr) or dev
         if as_json:
-            print(json.dumps(updated))
-        else:
-            verb = "Trusted" if action == "trust" else "Untrusted"
-            print(f"{verb} {updated['label']} ({addr})")
+            print(json.dumps(read_device_info(addr) or dev))
         return 0
 
     raise UsageError(f"unknown command '{action}'")
@@ -698,8 +685,6 @@ def main(argv: list[str]) -> int:
         systemctl_bluetooth(cmd)
         if as_json:
             print(json.dumps(read_status()))
-        else:
-            print(f"Bluetooth {'started' if cmd == 'start' else 'stopped'}")
         return 0
 
     if cmd in ("on", "off", "toggle"):
@@ -711,8 +696,6 @@ def main(argv: list[str]) -> int:
             wait_powered_off()
         if as_json:
             print(json.dumps(read_status()))
-        else:
-            print(f"Bluetooth {target}")
         return 0
 
     if cmd == "list":

@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "பாதுகாப்பான Bootloader",
-    "description": "Secure Boot-க்காக systemd-boot-க்கு மாறவும்"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Tiny மறுதொடக்கம்",
     "description": "Hyprland மட்டும், குறைந்த நினைவகத்திற்காக அல்லது மீட்பு வழியாக. உறக்கத்தில் எதுவும் பூட்டாது. omarchy system tiny off வரை"
+  },
+  "setup.security.secure-boot": {
+    "label": "பாதுகாப்பான துவக்கம்"
   }
 }

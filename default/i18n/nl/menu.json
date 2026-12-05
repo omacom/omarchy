@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Beveiligde bootloader",
-    "description": "Stap over naar systemd-boot voor Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Herstart in Tiny",
     "description": "Alleen Hyprland, voor weinig geheugen of als noodtoegang. Niets vergrendelt in slaapstand. Tot omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Beveiligd opstarten"
   }
 }

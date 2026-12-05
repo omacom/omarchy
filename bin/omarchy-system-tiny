@@ -17,8 +17,8 @@
 #
 # The shell is also the lock screen, the idle timer, the notification server,
 # the polkit agent and the panels (Wi-Fi, Bluetooth, the theme picker). So in
-# Tiny, locking (Super+Ctrl+L) signs out to the login screen, and only when
-# asked: nothing locks on idle or sleep. It shows no notifications, audio stays
+# Tiny, locking (Super+Ctrl+L, closing the lid, or suspending) signs out to the
+# login screen; nothing locks on idle. It shows no notifications, audio stays
 # off until something plays (PipeWire's sockets stay listening), Bluetooth stays
 # off until `omarchy bluetooth start`, and setup happens from the terminal:
 # nmcli for Wi-Fi, omarchy bluetooth / bluetoothctl, omarchy theme set, and
@@ -54,9 +54,8 @@ usage() {
 # Superwhisper, the shell's Bluetooth pairing agent, the bar clock resync
 # timer, the migration notifier and the crash watcher (which only notifies and
 # Tiny shows no notifications; systemd-coredump still keeps the dumps). The
-# drop-ins live in the runtime unit directory and go with the reboot. Locking
-# on sleep stays off too: Tiny locks only when asked, by signing out
-# (omarchy-system-lock).
+# drop-ins live in the runtime unit directory and go with the reboot.
+# omarchy-sleep-lock.service stays on so suspending signs out before sleep.
 skip_services() {
   local unit dir
   for unit in \
@@ -66,7 +65,6 @@ skip_services() {
     omarchy-crash-watch.service \
     omarchy-fcitx5.service \
     omarchy-migrate-notify.service \
-    omarchy-sleep-lock.service \
     owed.service \
     superwhisper.service; do
     dir=$runtime_dir/systemd/user/$unit.d

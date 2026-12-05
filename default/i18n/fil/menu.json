@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Ligtas na Bootloader",
-    "description": "Lumipat sa systemd-boot para sa Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Reboot sa Tiny",
     "description": "Hyprland lang, para sa kakaunting memory o bilang paraan pabalik. Walang lock sa sleep. Hanggang omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }
