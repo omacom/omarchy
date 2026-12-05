@@ -1,0 +1,11 @@
+[Unit]
+Description=Unstick Apple gmux backlight PCI bridge (MacBookPro11,3)
+After=systemd-udevd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/setpci -v -H1 -s 00:01.0 BRIDGE_CONTROL=0
+
+[Install]
+WantedBy=multi-user.target
+Also=omarchy-gmux-bridge.timer
