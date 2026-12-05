@@ -45,16 +45,18 @@ VAD_THRESHOLD = 0.5
 MIN_SILENCE_SECS = 0.25
 MAX_SILENCE_SECS = 1.15
 BARGE_IN_FRAMES = 4
-SPEAKER_BARGE_IN_FRAMES = 4
-SPEAKER_BARGE_IN_VAD = 0.75
-SPEAKER_BARGE_IN_RMS = 0.016
+SPEAKER_BARGE_IN_FRAMES = 5
+SPEAKER_BARGE_IN_VAD = 0.78
+SPEAKER_BARGE_IN_RMS = 0.020
 POST_SPEECH_GUARD_SECS = 0.60
+SELF_ECHO_WINDOW_SECS = 3.5
+ACK_LOOP_WINDOW_SECS = 15.0
 SMART_TURN_THRESHOLD = 0.55
-VOICE_PRESETS = ("woman", "man", "child")
+VOICE_PRESETS = ("woman", "man")
 VOICE_ALIASES = {
   "woman": "woman", "female": "woman", "lady": "woman", "her": "woman", "she": "woman",
   "man": "man", "male": "man", "guy": "man", "him": "man", "he": "man",
-  "child": "child", "kid": "child", "boy": "child", "girl": "child", "young": "child",
+  "child": "woman",
 }
 DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
@@ -70,9 +72,91 @@ _VOICE_SWITCH_RE = re.compile(
   r"(?:switch|change|set|use|pick|choose)(?:\s+(?:your|the|my))?\s+"
   r"(?:voice\s+(?:to\s+)?(?:the\s+|a\s+)?|"
   r"(?:the\s+|a\s+)?)"
-  r"(woman|female|lady|man|male|guy|child|kid|boy|girl)(?:\s+voice)?[.!?]*$",
+  r"(woman|female|lady|man|male|guy)(?:\s+voice)?[.!?]*$",
   re.IGNORECASE,
 )
+
+_NORM_WORDS_RE = re.compile(r"[a-z0-9']+")
+
+_ASSISTANT_ONLY_ECHO_ACKS = frozenset({
+  "glad to help",
+  "happy to help",
+  "standing by",
+  "here if you need me",
+  "ready when you are",
+  "you're welcome",
+  "youre welcome",
+  "anytime",
+  "no problem",
+  "of course",
+  "my pleasure",
+  "all set",
+})
+
+_PASSIVE_ACK_PHRASES = _ASSISTANT_ONLY_ECHO_ACKS | frozenset({
+  "got it",
+  "ok",
+  "okay",
+  "alright",
+  "all right",
+  "right",
+  "sure",
+  "yeah",
+  "yep",
+  "yup",
+  "uh",
+  "um",
+  "hmm",
+  "mm",
+  "mm hmm",
+  "uh huh",
+  "cool",
+  "nice",
+  "great",
+  "good",
+  "thanks",
+  "thank you",
+  "cheers",
+  "sounds good",
+})
+
+
+def _norm_phrase(text: str) -> str:
+  return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
+
+
+def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
+  """Detect when STT picked up an acoustic echo of what the assistant just said."""
+  if not last_spoken or elapsed_secs < 0 or elapsed_secs > SELF_ECHO_WINDOW_SECS:
+    return False
+  u = _norm_phrase(user_text)
+  a = _norm_phrase(last_spoken)
+  if not u or not a:
+    return False
+  if u == a or (len(u) >= 4 and u in a):
+    return True
+  u_words = set(u.split())
+  a_words = set(a.split())
+  if u_words and (len(u_words & a_words) / len(u_words)) >= 0.65:
+    return True
+  return False
+
+
+def _is_ack_loop(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
+  """Prevent infinite 'Glad to help' / 'Got it' / 'Standing by' acknowledgement loops."""
+  u = _norm_phrase(user_text)
+  if not u:
+    return True
+  if u in _ASSISTANT_ONLY_ECHO_ACKS:
+    return True
+  if u not in _PASSIVE_ACK_PHRASES:
+    return False
+  a = _norm_phrase(last_spoken)
+  if a and elapsed_secs <= ACK_LOOP_WINDOW_SECS and (a in _PASSIVE_ACK_PHRASES or any(p in a for p in _ASSISTANT_ONLY_ECHO_ACKS)):
+    return True
+  if elapsed_secs <= 5.0 and u in ("got it", "ok", "okay", "yeah", "yep", "yup", "uh", "um", "hmm", "mm", "mm hmm", "right", "alright", "all right"):
+    return True
+  return False
 
 
 def voice_config_path() -> Path:
@@ -222,6 +306,8 @@ class VoiceEngine:
     self._speaking_event = threading.Event()
     self._thinking_event = threading.Event()
     self._speech_cooldown_until = 0.0
+    self._last_spoken_text = ""
+    self._last_spoken_at = 0.0
     self._turn_thread: threading.Thread | None = None
     self._bg_lock = threading.Lock()
     self._bg_seq = 0
@@ -327,7 +413,7 @@ class VoiceEngine:
         was_speaking = self._speaking_event.is_set()
         self._thinking_event.clear()
         self._speaking_event.clear()
-        if was_speaking and not self.allow_barge_in:
+        if was_speaking:
           self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
         if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
           self.overlay.update(active=True, phase="listening")
@@ -379,6 +465,13 @@ class VoiceEngine:
       except TypeError:
         user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE).strip()
       if not user_text or not self._is_current_turn(turn_id, turn_cancel):
+        return
+
+      since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
+      if not self.once and (
+        _is_self_echo(user_text, self._last_spoken_text, since_spoken)
+        or _is_ack_loop(user_text, self._last_spoken_text, since_spoken)
+      ):
         return
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
@@ -443,7 +536,7 @@ class VoiceEngine:
         was_speaking = self._speaking_event.is_set()
         self._thinking_event.clear()
         self._speaking_event.clear()
-        if was_speaking and not self.allow_barge_in:
+        if was_speaking:
           self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
         if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
           self.overlay.update(active=True, phase="listening")
@@ -525,8 +618,12 @@ class VoiceEngine:
           self._thinking_event.clear()
           self._speaking_event.set()
           display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
+          self._last_spoken_text = display_text
+          self._last_spoken_at = time.monotonic()
           self.overlay.update(active=True, phase="speaking", assistant_text=display_text)
-          if not self.player.play_pcm_s16(pcm, sr):
+          played = self.player.play_pcm_s16(pcm, sr)
+          self._last_spoken_at = time.monotonic()
+          if not played:
             playback_aborted.set()
             return
           if is_filler and not first_clause_arrived.is_set() and not cancelled():
@@ -662,9 +759,11 @@ class VoiceEngine:
           self.client.reset_vad()
 
         active_turn = self._speaking_event.is_set() or self._thinking_event.is_set()
-        vad_thresh = self.barge_in_vad_threshold if active_turn else VAD_THRESHOLD
+        in_tail_guard = (not active_turn) and (now < self._speech_cooldown_until) and (self.barge_in_rms_threshold > 0.0)
+        strict_guard = active_turn or in_tail_guard
+        vad_thresh = self.barge_in_vad_threshold if strict_guard else VAD_THRESHOLD
         is_speech = self.client.is_speech(frame, threshold=vad_thresh)
-        if active_turn and is_speech and self.barge_in_rms_threshold > 0.0:
+        if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
           if pcm_rms(frame) < self.barge_in_rms_threshold:
             is_speech = False
 

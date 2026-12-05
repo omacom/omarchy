@@ -208,7 +208,6 @@
   "setup.default.voice": {"icon":"󰍬","label":"Voice","title":"Default Voice"},
   "setup.default.voice.woman": {"icon":"󰍬","label":"Woman","checked":"[[ \"$(omarchy-voice voice --current)\" == \"woman\" ]]","action":"omarchy-voice voice woman"},
   "setup.default.voice.man": {"icon":"󰍬","label":"Man","checked":"[[ \"$(omarchy-voice voice --current)\" == \"man\" ]]","action":"omarchy-voice voice man"},
-  "setup.default.voice.child": {"icon":"󰍬","label":"Child","checked":"[[ \"$(omarchy-voice voice --current)\" == \"child\" ]]","action":"omarchy-voice voice child"},
   "setup.default.terminal": {"icon":"","label":"Terminal","title":"Default Terminal"},
   "setup.default.terminal.alacritty": {"icon":"","label":"Alacritty","checked":"[[ \"$(omarchy-default-terminal)\" == \"alacritty\" ]]","action":"omarchy-default-terminal alacritty"},
   "setup.default.terminal.foot": {"icon":"","label":"Foot","checked":"[[ \"$(omarchy-default-terminal)\" == \"foot\" ]]","action":"omarchy-default-terminal foot"},

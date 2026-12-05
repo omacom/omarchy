@@ -79,6 +79,8 @@ from omarchy_voice.client import (
 from omarchy_voice.engine import (
   ShellOverlayBridge,
   VoiceEngine,
+  _is_ack_loop,
+  _is_self_echo,
   load_voice_preference,
   normalize_voice_name,
   save_voice_preference,
@@ -775,20 +777,33 @@ assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%"] in duck_cmds
 
-# --- Voice preset persistence (woman / man / child) ---
+# --- Voice preset persistence (woman / man; legacy 'child' falls back to 'woman') ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
 os.environ["XDG_CONFIG_HOME"] = str(tmp / "voice-cfg")
 try:
   assert load_voice_preference() == "woman"
-  assert normalize_voice_name("kid") == "child"
+  assert normalize_voice_name("child") == "woman"
   assert normalize_voice_name("male") == "man"
-  save_voice_preference("child")
-  assert load_voice_preference() == "child"
+  save_voice_preference("man")
+  assert load_voice_preference() == "man"
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)
   else:
     os.environ["XDG_CONFIG_HOME"] = old_xdg_cfg
+
+# --- Self-echo and 'Glad to help / Got it / Standing by' ack-loop breaker ---
+assert _is_self_echo("Got it.", "Got it.", 0.8) is True
+assert _is_self_echo("Switched to workspace 2.", "Switched to workspace 2.", 1.2) is True
+assert _is_self_echo("Open Cliamp", "Switched to workspace 2.", 1.2) is False
+assert _is_ack_loop("Glad to help.", "Got it.", 2.0) is True
+assert _is_ack_loop("Standing by.", "Glad to help.", 1.5) is True
+assert _is_ack_loop("Got it.", "Standing by.", 4.0) is True
+assert _is_ack_loop("Okay.", "Switched to workspace 2.", 1.0) is True
+# Real user saying 'Thanks' after a real action (not an ack) still works once, then stops looping.
+assert _is_ack_loop("Thanks.", "Switched to workspace 2.", 1.5) is False
+assert _is_ack_loop("Thanks.", "Glad to help.", 2.0) is True
+assert _is_ack_loop("Open browser", "Standing by.", 1.0) is False
 
 # --- Interactive Voice Tour state machine: mistake detection + 8-step completion ---
 tm = TourStateMachine()

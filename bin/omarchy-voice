@@ -7,7 +7,7 @@
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=tour [--foreground] [--voice <name>] — Take an interactive voice-led tour of Omarchy
-# omarchy:subcommand=voice [woman|man|child|<name>] — Show or set the preferred voice (with sample preview)
+# omarchy:subcommand=voice [woman|man|<name>] — Show or set the preferred voice (with sample preview)
 # omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
