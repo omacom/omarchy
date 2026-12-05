@@ -138,6 +138,7 @@ for fname, dname in [
   ("herdr.desktop", "Herdr"),
   ("gliff.desktop", "Gliff"),
   ("aether.desktop", "Aether"),
+  ("omawrite.desktop", "Write"),
   ("footclient.desktop", "Foot Client"),
   ("signed.desktop", "Signed"),
 ]:
@@ -148,6 +149,14 @@ assert try_local_reflex("open client", runner=fake_run, spawn=spawned.append, ap
 assert try_local_reflex("open herder", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Herdr."
 assert try_local_reflex("open glyph", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Gliff."
 assert try_local_reflex("open ether", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Aether."
+assert try_local_reflex("Open on my right.", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Write."
+assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "omawrite.desktop"]
+assert try_local_reflex("No, open the application on my right.", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Write."
+assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "omawrite.desktop"]
+# Follow-up workspace number after previous workspace switch
+ws_hist = [{"role": "user", "content": "Go to workspace 2."}, {"role": "assistant", "content": "Switched to workspace 2."}]
+assert try_local_reflex("Three.", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."
+assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(3)"]
 assert try_local_reflex("open Blender", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("open Signal", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 hw_str = collect_stt_hotwords(app_dirs=[phonetic_apps], runner=fake_run)

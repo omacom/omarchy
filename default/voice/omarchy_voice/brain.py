@@ -220,7 +220,7 @@ def _hypr_dispatch(
 
 
 _POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:no|actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
@@ -241,7 +241,7 @@ _SPOKEN_WORKSPACE_NUMBERS = {
 _CORE_STT_HOTWORDS = (
   "Omarchy", "Hyprland", "Wayland", "PipeWire", "workspace", "Codex", "Claude",
   "Alacritty", "Ghostty", "Chromium", "Neovim", "Obsidian", "Basecamp",
-  "HEY", "btop", "cliamp", "Aether", "Gliff", "Herdr", "Omacut",
+  "HEY", "btop", "cliamp", "Aether", "Gliff", "Herdr", "Omacut", "Omawrite", "Omacalc",
   "Monologue", "Flowtunes", "Fantasi", "disktree", "LocalSend",
   "Gruvbox", "Catppuccin", "Tokyo Night", "Kanagawa", "Everforest",
   "Rose Pine", "Flexoki Light", "Vantablack", "Ristretto", "Miasma",
@@ -305,7 +305,7 @@ def _phonetic_key(text: str) -> str:
   if not k:
     return ""
   k = re.sub(r"^kn", "n", k)
-  k = re.sub(r"^wr", "r", k)
+  k = k.replace("wr", "r")
   k = k.replace("ph", "f").replace("wh", "w").replace("qu", "kw")
   k = k.replace("tch", "k").replace("ch", "k").replace("ck", "k").replace("cc", "k")
   k = k.replace("c", "k").replace("q", "k")
@@ -314,11 +314,15 @@ def _phonetic_key(text: str) -> str:
   k = k.replace("ee", "i").replace("ea", "i").replace("ie", "i").replace("ei", "i").replace("y", "i")
   k = k.replace("oo", "u").replace("ou", "u")
   k = k.replace("z", "s").replace("x", "ks")
-  return re.sub(r"(.)\1+", r"\1", k)
+  k = re.sub(r"(.)\1+", r"\1", k)
+  if len(k) >= 4 and k.endswith("e"):
+    k = k[:-1]
+  return k
 
 
 def _nasal_fold(pk: str) -> str:
-  return re.sub(r"[mn][ptdk]+$", "n", pk).replace("m", "n")
+  folded = re.sub(r"[mn][ptdk]+$", "n", pk).replace("m", "n")
+  return re.sub(r"(.)\1+", r"\1", folded)
 
 
 def _consonant_skeleton(pk: str) -> str:
@@ -494,8 +498,11 @@ def collect_stt_hotwords(
   for term in _CORE_STT_HOTWORDS:
     add(term)
 
-  for name, _desktop_id in _list_desktop_apps(app_dirs):
+  for name, desktop_id in _list_desktop_apps(app_dirs):
     add(name)
+    stem = desktop_id.removesuffix(".desktop")
+    if stem and "." not in stem and "-" not in stem:
+      add(stem)
 
   run = runner or _run_quiet
   try:
@@ -517,6 +524,7 @@ def try_local_reflex(
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   spawn: Callable[[list[str]], None] | None = None,
   app_dirs: list[Path] | None = None,
+  history: list[dict[str, str]] | None = None,
 ) -> str | None:
   """Handle unambiguous, safe, reversible local desktop actions in <10ms."""
   run = runner or _run_quiet
@@ -585,12 +593,22 @@ def try_local_reflex(
     _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
     return "Previous workspace."
 
-  m = re.fullmatch(r"(?:go to |switch to |open |move to |jump to )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower)
+  m = re.fullmatch(r"(?:go to |switch to |open |move to |jump to |go back to |back to )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower)
   if m:
     ws = _parse_workspace_num(m.group(1))
     if ws is not None:
       _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
       return f"Switched to workspace {ws}."
+
+  # Conversational workspace follow-up: e.g. user said "Go to workspace 2", then just says "Three."
+  if history:
+    last_assistant = next((h.get("content", "") for h in reversed(history) if h.get("role") == "assistant"), "")
+    if last_assistant.startswith(("Switched to workspace ", "Next workspace", "Previous workspace")):
+      follow = re.sub(r"^(?:go back to |back to |go to |switch to |now )", "", lower).strip()
+      ws = _parse_workspace_num(follow)
+      if ws is not None:
+        _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
+        return f"Switched to workspace {ws}."
 
   if lower in ("next background", "next wallpaper", "change wallpaper", "change background"):
     launch(["omarchy-theme-bg-next"])
@@ -608,7 +626,7 @@ def try_local_reflex(
     return f"I couldn't find a theme named {wanted}."
 
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
-  m = re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+|a\s+|my\s+)?(.+)", lower)
+  m = re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower)
   if m:
     target = m.group(1).strip()
     if target in ("browser", "web browser", "browser window", "internet"):
@@ -1192,6 +1210,71 @@ class DefaultAgentBrain:
         temp_img.unlink(missing_ok=True)
 
 
+_TRIVIAL_QUICK_REPLY_RE = re.compile(
+  r"^(?:(?:hi|hello|hey|yo|good morning|good afternoon|good evening|good night|morning|bye|goodbye|see you|thanks|thank you|cheers|appreciate it|how are you|what'?s up|are you there|can you hear me|you there|who are you|what can you do|test|testing)(?:\s+omarchy)?|"
+  r"(?:what(?:'s| is)\s+)?\d+\s*(?:\+|-|\*|x|×|/|plus|minus|times|multiplied by|divided by)\s*\d+)[.!?]*$",
+  re.IGNORECASE,
+)
+
+_MULTI_CLOSE_COUNTS = {"two": 2, "both": 2, "2": 2, "three": 3, "3": 3, "four": 4, "4": 4, "all": 99}
+_TERMINAL_CLASS_HINTS = ("alacritty", "foot", "ghostty", "kitty", "wezterm", "terminal")
+_BROWSER_CLASS_HINTS = ("chromium", "chrome", "brave", "firefox", "zen", "vivaldi", "helium")
+
+
+def _try_multi_window_close(
+  user_text: str,
+  runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
+) -> str | None:
+  """Handle 'close the two open terminals' / 'close all browsers' by targeting matching Hyprland clients."""
+  low = re.sub(r"[.!?,]+$", "", (user_text or "").strip().lower())
+  count_match = re.search(r"\b(all|both|two|three|four|2|3|4)\b", low)
+  wants_term = bool(re.search(r"\bterminals?\b", low))
+  wants_browser = bool(re.search(r"\b(?:browsers?|chrom(?:e|ium)|firefox|brave)\b", low))
+  if not count_match and not (wants_term or wants_browser):
+    return None
+  limit = _MULTI_CLOSE_COUNTS.get(count_match.group(1), 1) if count_match else 1
+  if limit <= 1 and not (wants_term or wants_browser):
+    return None
+
+  ws_proc = runner(["hyprctl", "activeworkspace", "-j"])
+  cl_proc = runner(["hyprctl", "clients", "-j"])
+  if cl_proc.returncode != 0:
+    return None
+  try:
+    clients = json.loads(cl_proc.stdout)
+    active_ws = json.loads(ws_proc.stdout).get("id") if ws_proc.returncode == 0 else None
+  except Exception:
+    return None
+  if not isinstance(clients, list):
+    return None
+
+  matched: list[str] = []
+  for c in clients:
+    if not isinstance(c, dict):
+      continue
+    ws_id = (c.get("workspace") or {}).get("id")
+    if active_ws is not None and limit < 99 and ws_id != active_ws:
+      continue
+    cls = str(c.get("class") or "").lower()
+    if wants_term and not any(h in cls for h in _TERMINAL_CLASS_HINTS):
+      continue
+    if wants_browser and not any(h in cls for h in _BROWSER_CLASS_HINTS):
+      continue
+    addr = str(c.get("address") or "").strip()
+    if addr:
+      matched.append(addr)
+
+  if not matched:
+    return None
+  targets = matched[:limit]
+  for addr in targets:
+    _hypr_dispatch(runner, f'hl.dsp.window.close({{ window = "address:{addr}" }})', ["closewindow", f"address:{addr}"])
+  noun = "terminal" if wants_term else ("browser" if wants_browser else "window")
+  if len(targets) == 1:
+    return f"Closed the {noun}."
+  return f"Closed {len(targets)} {noun}s."
+
+
 class RoutedVoiceBrain:
   """Three-tier voice brain: ultra-fast local router (~100ms) + concurrent background local LLM & default agent."""
 
@@ -1258,6 +1341,7 @@ class RoutedVoiceBrain:
     tool_name: str,
     args: dict,
     on_cancel_tasks: Callable[[], int] | None = None,
+    user_text: str = "",
   ) -> str | None:
     if tool_name == "open_app":
       name = str(args.get("name") or "").strip()
@@ -1403,6 +1487,9 @@ class RoutedVoiceBrain:
     if tool_name == "window_action":
       act = str(args.get("action") or "").lower()
       if act == "close":
+        multi = _try_multi_window_close(user_text, self.runner)
+        if multi is not None:
+          return multi
         _hypr_dispatch(self.runner, "hl.dsp.window.close()", ["killactive"])
         return "Closed the window."
       if act == "fullscreen":
@@ -1419,6 +1506,18 @@ class RoutedVoiceBrain:
         return "Centered the window."
       focus_dirs = {"focus_left": ("l", "left"), "focus_right": ("r", "right"), "focus_up": ("u", "up"), "focus_down": ("d", "down")}
       if act in focus_dirs:
+        # Guard against "Open Omawrite" misheard as "Open on my right" being hijacked into focus_right.
+        open_m = re.match(
+          r"^(?:(?:no|actually|wait|please)[\s,]+)*(?:open|launch|start)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+?)[.!?]*$",
+          user_text.strip(),
+          re.IGNORECASE,
+        )
+        if open_m:
+          app_name = open_m.group(1).strip()
+          res = self.app_opener(app_name)
+          if res.strip() == "exit=0":
+            return f"Opening {app_name}."
+          return f"{app_name} isn't installed on this machine."
         code, word = focus_dirs[act]
         _hypr_dispatch(self.runner, f'hl.dsp.focus({{ direction = "{code}" }})', ["movefocus", code])
         return f"Focused {word}."
@@ -1553,8 +1652,18 @@ class RoutedVoiceBrain:
           lambda cancel_check: target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
+      if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
+        # Never let the tiny 0.6B router invent conversational answers for follow-up statements
+        # (e.g. "It's the Shopify CEO.") — escalate to the full local LLM with conversation history!
+        chosen = self.vision_brain or self.agent_brain
+        return (
+          "background",
+          "Let me think.",
+          lambda cancel_check: chosen.stream_reply(user_text, history, cancel_check=cancel_check),
+        )
+
       if tool_name != "escalate":
-        local_reply = self._execute_local(tool_name, args, on_cancel_tasks=on_cancel_tasks)
+        local_reply = self._execute_local(tool_name, args, on_cancel_tasks=on_cancel_tasks, user_text=user_text)
         if local_reply is not None:
           return ("local", local_reply, None)
 
