@@ -5,7 +5,8 @@
 
 set -e
 
-ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
 
 safe_icon_name() {
   printf '%s\n' "$1" \
@@ -45,7 +46,7 @@ install_user_icon() {
   [[ $ext == "$source" ]] && ext="png"
   mkdir -p "$ICON_DIR"
   cp "$source" "$ICON_DIR/$name.$ext"
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  gtk-update-icon-cache "$DATA_HOME/icons/hicolor" &>/dev/null || true
   printf '%s\n' "$name"
 }
 
@@ -148,7 +149,7 @@ if (( $# < 3 )); then
   mkdir -p "$ICON_DIR"
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
   if fetch_site_icon "$APP_URL" "$ICON_DIR/$ICON_VALUE.png"; then
-    gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+    gtk-update-icon-cache "$DATA_HOME/icons/hicolor" &>/dev/null || true
     ICON_REF="$ICON_VALUE"
   else
     ICON_REF=$(gum input --prompt "$(omarchy-i18n tui.iconPrompt)" --placeholder "$(omarchy-i18n webapp.iconPlaceholder)")
@@ -182,7 +183,7 @@ if [[ -z $ICON_REF ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  gtk-update-icon-cache "$DATA_HOME/icons/hicolor" &>/dev/null || true
 elif [[ $ICON_REF =~ ^https?:// ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
   mkdir -p "$ICON_DIR"
@@ -190,7 +191,7 @@ elif [[ $ICON_REF =~ ^https?:// ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  gtk-update-icon-cache "$DATA_HOME/icons/hicolor" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
   ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
 else
@@ -209,7 +210,7 @@ else
 fi
 
 # Create application .desktop file
-DESKTOP_DIR="$HOME/.local/share/applications"
+DESKTOP_DIR="$DATA_HOME/applications"
 DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
 mkdir -p "$DESKTOP_DIR"
 
@@ -242,6 +243,12 @@ if [[ -n $APP_URL ]]; then
 fi
 
 chmod +x "$DESKTOP_FILE"
+
+# The icon-set renderer runs on theme changes; an icon installed afterward
+# would keep the site's raw icon until the next theme change. Draw the active
+# set now so any matching themed app icon takes effect immediately.
+omarchy-theme-set-icons || true
+gtk-update-icon-cache "$DATA_HOME/icons/hicolor" &>/dev/null || true
 
 if [[ $INTERACTIVE_MODE == "true" ]]; then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"

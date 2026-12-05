@@ -34,6 +34,9 @@ THEME="$CURRENT/theme"
 ICONS="$CURRENT/icons"
 MODEL_FALLBACKS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local/icons"
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+WEB_APP_DIR="$DATA_HOME/applications"
+WEB_APP_ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
 
 shopt -s nullglob
 
@@ -71,17 +74,49 @@ run_batched() {
 # the other way around. A set cloned from a git repo holds whatever its author
 # pushed, so its symlinks, which point wherever they chose, are left out.
 declare -A selected=()
+webapp_template=""
 for dir in "$BUILT_IN_SET" "$USER_SET"; do
   for icon in "$dir"/*.svg "$dir"/*.svg.tpl; do
     [[ -f $icon ]] || continue
     [[ -L $icon && -e $dir/.git ]] && continue
     name=${icon##*/}
     name=${name%.tpl}
+    if [[ $name == "webapp.svg" ]]; then
+      webapp_template="$icon"
+      continue
+    fi
     selected[$name]=$icon
   done
 done
 
 run_batched cp -t "$scratch/set" -- "${selected[@]}" || exit 1
+
+# Web apps commonly use an arbitrary name for their downloaded site icon, so
+# their icon name has no matching hand-drawn template. Sets can provide a
+# generic webapp.svg.tpl frame; embed the site's icon in that frame and render
+# it with the same theme colors as the rest of the set. A named app template
+# still takes precedence, and the Original set has no generic template.
+if [[ -n $webapp_template ]]; then
+  for desktop in "$WEB_APP_DIR"/*.desktop; do
+    [[ -f $desktop ]] || continue
+    grep -qE '^Exec=.*(omarchy-launch-webapp|omarchy-webapp-handler)' "$desktop" || continue
+    icon_name=$(sed -n 's/^Icon=//p' "$desktop" | head -n 1)
+    [[ $icon_name =~ ^[[:alnum:]_.+-]+$ ]] || continue
+    [[ -e $scratch/set/$icon_name.svg || -e $scratch/set/$icon_name.svg.tpl ]] && continue
+
+    for source_icon in "$WEB_APP_ICON_DIR/$icon_name".*; do
+      [[ -f $source_icon ]] || continue
+      mime_type=$(file --brief --mime-type "$source_icon" 2>/dev/null || true)
+      [[ $mime_type == image/* ]] || continue
+      byte_count=$(stat -c '%s' "$source_icon" 2>/dev/null) || continue
+      (( byte_count <= 1048576 )) || continue
+      icon_data=$(base64 -w0 "$source_icon") || continue
+      sed "s|{{ webapp_image }}|data:$mime_type;base64,$icon_data|g" \
+        "$webapp_template" >"$scratch/set/$icon_name.svg.tpl"
+      break
+    done
+  done
+fi
 
 static_svgs=("$scratch/set"/*.svg)
 run_batched mv -t "$scratch/out" -- "${static_svgs[@]}" || exit 1
