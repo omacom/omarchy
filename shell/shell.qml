@@ -1950,6 +1950,11 @@ ShellRoot {
       shell.bootIntro.prepareTheme(fromPath, token, colorsB64, shellB64)
     }
 
+    function cancelThemeIntro(token: string): string {
+      if (shell.bootIntro.themeToken === token) shell.bootIntro.cancelTheme()
+      return "ok"
+    }
+
     // A theme switch whose cover is up hands the rest over: the still, the
     // intro if there is one, the reveal and Hyprland's reload.
     function playThemeIntro(token: string, stillPath: string, introPath: string, prepared: string): string {
