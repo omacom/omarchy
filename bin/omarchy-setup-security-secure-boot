@@ -84,6 +84,17 @@ ca_enrolled() {
   [[ $out == *"PASS  omarchy CA in db"* ]]
 }
 
+has_pk() {
+  [[ -e $EFIVARS_DIR/PK-$EFI_GLOBAL_GUID ]]
+}
+
+# Firmware that hides SetupMode but has no PK is writable in Audit Mode.
+firmware_writable() {
+  [[ ! -e $EFIVARS_DIR/SetupMode-$EFI_GLOBAL_GUID ]] &&
+    [[ $(efivar_bool SecureBoot) == "0" ]] &&
+    ! has_pk
+}
+
 has_sbctl_keys() {
   local keys_dir="" conf="${TEST_ROOT}/etc/sbctl/sbctl.conf"
   if [[ -f $conf ]]; then
@@ -333,6 +344,8 @@ handle_setup() {
     ready_reason="UEFI Setup Mode is active."
   elif ca_enrolled; then
     ready_reason="Omarchy's Root CA is already enrolled in firmware."
+  elif firmware_writable; then
+    ready_reason="No Platform Key is enrolled; Omarchy can enroll its keys, including in Audit Mode."
   elif has_sbctl_keys; then
     ready_reason="Existing sbctl keys found — Omarchy appends its Root CA without replacing your keys."
   fi
@@ -511,7 +524,7 @@ fi
 
 authenticate
 
-if [[ $(state_get secure_boot) == "enabled" ]]; then
+if [[ $(state_get secure_boot) == "enabled" ]] && has_pk; then
   handle_configured
 else
   handle_setup

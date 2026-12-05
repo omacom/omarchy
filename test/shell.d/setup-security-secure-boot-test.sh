@@ -220,6 +220,13 @@ write_efivar() {
   fi
 }
 
+write_pk() {
+  local root=$1
+  local dir="$root/sys/firmware/efi/efivars"
+  mkdir -p "$dir"
+  printf 'PK' >"$dir/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+}
+
 run_case() {
   local name=$1
   shift
@@ -415,6 +422,42 @@ grep -qx "omarchy-system reboot" "$test_dir/enable-setup.calls" ||
   fail "post-enroll confirm reboots"
 pass "Setup Mode enables Secure Boot and handles ASUS post-enroll note"
 
+# 6b. Audit Mode (SetupMode absent, no Platform Key) enrolls without sending the user to UEFI Setup Mode
+root="$test_dir/enable-audit/root"
+mkdir -p "$root/sys/firmware/efi/efivars"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" AuditMode 1
+out=$(run_case enable-audit FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "Audit Mode" <<<"$out" ||
+  fail "Audit Mode is recognised without a SetupMode variable"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-audit.calls" ||
+  fail "Audit Mode enrolls keys without entering UEFI Setup Mode"
+pass "Audit Mode enrolls keys without a SetupMode variable"
+
+# 6c. A Platform Key means the Audit fallback must not trigger
+root="$test_dir/no-audit-with-pk/root"
+mkdir -p "$root/sys/firmware/efi/efivars" "$root/sys/class/dmi/id"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" AuditMode 1
+printf 'PK' >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case no-audit-with-pk FAKE_CONFIRM_ANSWERS=no)
+! grep -q "Audit Mode" <<<"$out" || fail "a PK present must not trigger the Audit Mode path"
+grep -q "Enter UEFI Setup Mode" <<<"$out" || fail "a PK present still asks the user to clear the keys"
+pass "Audit Mode fallback requires no Platform Key"
+
+# 6d. State says enabled but the firmware keys were cleared -> re-enter enrollment
+root="$test_dir/reenroll-audit/root"
+mkdir -p "$root/sys/firmware/efi/efivars" "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
+printf 'secure_boot=enabled\n' >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" AuditMode 1
+out=$(run_case reenroll-audit FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "Audit Mode" <<<"$out" ||
+  fail "enabled state with no PK must re-enter Audit Mode enrollment"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/reenroll-audit.calls" ||
+  fail "enabled state with no PK must run enrollment"
+pass "Enabled state with cleared firmware keys re-enters enrollment"
+
 # 7. Already-enrolled CA (without local sbctl keys) and existing sbctl keys skip UEFI Setup Mode
 root="$test_dir/enable-ca-enrolled/root"
 write_efivar "$root" SecureBoot 0
@@ -447,6 +490,7 @@ pass "Already-enrolled CA and existing sbctl keys proceed directly to enable"
 root="$test_dir/active/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 out=$(run_case active FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
@@ -458,6 +502,7 @@ pass "Active Secure Boot status renders cleanly"
 root="$test_dir/enrolled-off/root"
 mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 echo "ASUSTeK COMPUTER INC." >"$root/sys/class/dmi/id/board_vendor"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
@@ -471,6 +516,7 @@ grep -qx "omarchy-system firmware" "$test_dir/enrolled-off.calls" ||
 root="$test_dir/enrolled-off-win/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 out=$(run_case enrolled-off-win FAKE_STATUS_MODE=sb-off FAKE_WINDOWS_EFIBOOT=1 FAKE_CHOOSE="Reboot into UEFI settings" FAKE_CONFIRM_ANSWERS=no)
@@ -482,6 +528,7 @@ grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
 root="$test_dir/enrolled-off-unsigned/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 out=$(run_case enrolled-off-unsigned FAKE_STATUS_MODE=sb-off-unsigned FAKE_CHOOSE=Done)
@@ -495,19 +542,20 @@ mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
-out=$(run_case wiped-keys FAKE_STATUS_MODE=wiped FAKE_CHOOSE=Done)
-grep -q "Secure Boot needs attention" <<<"$out" ||
-  fail "wiped keys must show needs attention instead of Keys are enrolled"
+out=$(run_case wiped-keys FAKE_STATUS_MODE=wiped FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "UEFI Setup Mode is active" <<<"$out" ||
+  fail "wiped keys must re-enter Setup Mode enrollment"
 ! grep -q "Keys are enrolled" <<<"$out" ||
   fail "wiped keys must not claim keys are enrolled"
-grep -q "1 of 3 checks passed" <<<"$out" ||
-  fail "wiped keys prints pass count"
-pass "Configured-but-off verifies boot files, guards BitLocker, and rejects wiped/unsigned states"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/wiped-keys.calls" ||
+  fail "wiped keys must run enrollment again"
+pass "Configured-but-off verifies boot files, guards BitLocker, and re-enrolls wiped keys"
 
 # 10. Attention branch (SecureBoot=1 with failing check) and fatal status error propagation
 root="$test_dir/attention/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 out=$(run_case attention FAKE_STATUS_MODE=attention FAKE_CHOOSE=Done)
@@ -518,6 +566,7 @@ grep -q "2 of 3 checks passed" <<<"$out" || fail "attention state prints pass co
 root="$test_dir/status-err/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 rc=0
 out=$(run_case status-err FAKE_STATUS_MODE=error 2>&1) || rc=$?
 (( rc == 2 )) || fail "status command failure must propagate exit code (got $rc)"
@@ -526,6 +575,7 @@ grep -q "failed to read store" <<<"$out" || fail "status error output is preserv
 root="$test_dir/sudo-err/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 if run_case sudo-err FAKE_SUDO_FAIL=1 >/dev/null 2>&1; then
   fail "sudo -v failure must exit non-zero"
 fi
@@ -535,6 +585,7 @@ pass "Attention diagnostics and fatal status/sudo errors propagate cleanly"
 root="$test_dir/pending-reboot/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 echo "boot-id-1" >"$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
@@ -548,6 +599,7 @@ grep -qx "omarchy-system reboot" "$test_dir/pending-reboot.calls" ||
 root="$test_dir/pending-setup-mode/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
 head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
@@ -583,6 +635,7 @@ pass "Same-boot pending reboot guides user to reboot"
 root="$test_dir/disable-sbon/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 out=$(run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes)
@@ -596,6 +649,7 @@ grep -qx "omarchy-system firmware" "$test_dir/disable-sbon.calls" ||
 root="$test_dir/disable-sboff/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 out=$(run_case disable-sboff FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes FAKE_WINDOWS_EFIBOOT=1)
@@ -609,6 +663,7 @@ pass "Disable respects firmware SecureBoot state"
 root="$test_dir/cancel/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 rc=0
@@ -618,6 +673,7 @@ run_case cancel FAKE_STATUS_MODE=pass FAKE_CHOOSE=__CANCEL__ >/dev/null || rc=$?
 root="$test_dir/choose-err/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 rc=0
