@@ -128,7 +128,7 @@ TESTS = {
         'ATTR keyword requested-attributes printer-name,printer-info,printer-state,'
         'printer-state-reasons,printer-state-message,printer-is-accepting-jobs,'
         'queued-job-count,device-uri,marker-names,marker-levels,marker-low-levels,'
-        'marker-colors,marker-types,printer-is-temporary '
+        'marker-colors,marker-types,printer-make-and-model,printer-is-temporary '
         'STATUS successful-ok STATUS client-error-not-found }\n'
         '{ NAME "jobs" OPERATION Get-Jobs ' + HEADER +
         'ATTR uri printer-uri ipp://localhost/ ATTR name requesting-user-name $user '
@@ -149,7 +149,7 @@ TESTS = {
         '{ NAME "device" OPERATION Get-Printer-Attributes ' + HEADER +
         'ATTR uri printer-uri $uri ATTR keyword requested-attributes marker-names,'
         'marker-levels,marker-low-levels,marker-colors,marker-types,'
-        'printer-alert-description,printer-state-reasons '
+        'printer-alert-description,printer-state-reasons,printer-make-and-model '
         'STATUS successful-ok STATUS successful-ok-ignored-or-substituted-attributes }\n'
     ),
     "subscribe": (
