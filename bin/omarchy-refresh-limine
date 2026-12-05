@@ -3,21 +3,49 @@
 # omarchy:summary=Overwrite the user config for the Limine bootloader and rebuild it.
 # omarchy:requires-sudo=true
 
+set -euo pipefail
+
 # A Mac that has yet to activate Limine can still have its tools installed.
 if [[ $(omarchy-boot-backend) != "limine" ]]; then
   echo "There is no active Limine config to reset"
 else
-  legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
-
-  if sudo test -f /boot/EFI/Linux/omarchy_linux.efi && sudo test -f "$legacy_uki"; then
-    echo "Cleanup extra UKI"
-    sudo rm -f "$legacy_uki"
+  template="$OMARCHY_PATH/default/limine/limine.conf"
+  if [[ ! -r $template ]]; then
+    echo "Cannot read Limine config template at $template" >&2
+    exit 1
   fi
+
+  # Use the same ESP as limine-mkinitcpio, including its drop-ins and autodetection.
+  # shellcheck disable=SC2016
+  esp_path=$(sudo /usr/bin/bash -c '
+    source /usr/lib/limine/limine-common-functions &&
+      load_config >&2 &&
+      check_boot_partition "$ESP_PATH" &&
+      printf "%s\n" "${ESP_PATH%/}"
+  ')
+
   echo "Resetting limine config"
+  config="$esp_path/limine.conf"
+  # Stage both copies on the ESP so a failed write leaves the old files in place.
+  staging_dir=$(sudo mktemp -d "$esp_path/.limine-refresh.XXXXXX")
+  trap 'sudo rm -f -- "$staging_dir/limine.conf" "$staging_dir/limine.conf.bak"; sudo rmdir -- "$staging_dir" || true' EXIT
+  sudo cp -- "$template" "$staging_dir/limine.conf"
+  if sudo test -f "$config"; then
+    sudo cp -- "$config" "$staging_dir/limine.conf.bak"
+    sudo mv -fT -- "$staging_dir/limine.conf.bak" "$config.bak"
+  fi
+  sudo mv -fT -- "$staging_dir/limine.conf" "$config"
+  trap - EXIT
+  sudo rmdir -- "$staging_dir" || true
 
-  sudo mv /boot/limine.conf /boot/limine.conf.bak
-
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
+  machine_id_file="${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}"
+  if [[ -r $machine_id_file ]]; then
+    legacy_uki="$esp_path/EFI/Linux/$(<"$machine_id_file")_linux.efi"
+    if sudo test -f "$esp_path/EFI/Linux/omarchy_linux.efi" && sudo test -f "$legacy_uki"; then
+      echo "Cleanup extra UKI"
+      sudo rm -f -- "$legacy_uki" || echo "Could not remove extra UKI at $legacy_uki" >&2
+    fi
+  fi
 
   sudo limine-update
   sudo limine-snapper-sync
