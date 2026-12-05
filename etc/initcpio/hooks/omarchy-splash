@@ -23,6 +23,9 @@ run_hook() {
   if [ -r /.extra/global_credentials/omarchy-splash.cred ]; then
     head -c 4096 /.extra/global_credentials/omarchy-splash.cred >"$run/colors"
   fi
+  if [ -r /.extra/global_credentials/omarchy-backlight.cred ]; then
+    head -c 512 /.extra/global_credentials/omarchy-backlight.cred >"$run/backlight"
+  fi
 
   /usr/lib/omarchy-splash/session </dev/null >"$run/session.log" 2>&1 &
   echo $! >"$run/session.pid"

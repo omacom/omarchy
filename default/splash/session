@@ -109,6 +109,43 @@ keep_awake() {
 }
 keep_awake
 
+# Restore the display backlight level saved to the ESP before drawing the splash
+# so dark-room boots and hibernation resumes do not flash at firmware 100%.
+restore_backlight() {
+  local cred=$run/backlight device="" brightness="" saved_max="" percent=""
+  local key val dir max target
+  [ -r "$cred" ] || return 0
+  while IFS='=' read -r key val || [ -n "$key" ]; do
+    case "$key" in
+      device) device=$val ;;
+      brightness) brightness=$val ;;
+      max) saved_max=$val ;;
+      percent) percent=$val ;;
+    esac
+  done <"$cred"
+  for dir in /sys/class/backlight/*; do
+    [ -w "$dir/brightness" ] && [ -r "$dir/max_brightness" ] || continue
+    if [ -n "$device" ] && [ "${dir##*/}" != "$device" ]; then
+      continue
+    fi
+    max=$(cat "$dir/max_brightness" 2>/dev/null) || continue
+    case "$max" in ''|*[!0-9]*) continue ;; esac
+    [ "$max" -gt 0 ] || continue
+    target=""
+    if [ -n "$brightness" ] && [ "$saved_max" = "$max" ]; then
+      case "$brightness" in ''|*[!0-9]*) ;; *) target=$brightness ;; esac
+    fi
+    if [ -z "$target" ] && [ -n "$percent" ]; then
+      case "$percent" in ''|*[!0-9]*) ;; *) target=$(( (max * percent + 50) / 100 )) ;; esac
+    fi
+    [ -n "$target" ] || continue
+    [ "$target" -lt 1 ] && target=1
+    [ "$target" -gt "$max" ] && target=$max
+    printf '%s' "$target" >"$dir/brightness" 2>/dev/null || true
+  done
+}
+restore_backlight
+
 # The keyboard the image was built with (layouts): the XKB settings of
 # vconsole.conf, all of them left to libxkbcommon's defaults when it names no
 # XKBLAYOUT.
@@ -271,4 +308,5 @@ while :; do
   export WLR_DRM_DEVICES="$devices"
   echo "omarchy-splash: the GPU's own driver took the display; drawing on $devices"
   keep_awake
+  restore_backlight
 done
