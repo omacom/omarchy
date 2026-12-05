@@ -132,6 +132,50 @@ Panel {
 
   // Index into `wifiNetworks` for keyboard navigation. -1 = no selection.
   property int selectedIndex: -1
+  // Search box: `wifiNetworks` is `allWifiNetworks` narrowed to the SSIDs that
+  // contain `searchText`, so navigation and the list only see the matches.
+  property var allWifiNetworks: []
+  property string searchText: ""
+  // Set once the arrows move the cursor, so Enter straight after typing can't
+  // disconnect the network in use.
+  property bool searchArrowed: false
+
+  function applyWifiSearch() {
+    var nets = Model.filterWifiRows(allWifiNetworks, searchText, passwordSsid)
+    if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
+    var selected = wifiNetworks[selectedIndex]
+    cursorSsid = selected ? selected.ssid : null
+    wifiNetworks = nets
+  }
+
+  // A new search puts the cursor on the best match.
+  onSearchTextChanged: {
+    applyWifiSearch()
+    searchArrowed = false
+    wifiActionFocused = false
+    selectedIndex = wifiNetworks.length > 0 ? 0 : -1
+    if (searchText !== "" && wifiNetworks.length > 0) {
+      focusSection = "wifi"
+      cursorActive = true
+    }
+  }
+
+  function moveSearchCursor(delta) {
+    searchArrowed = true
+    focusSection = "wifi"
+    if (cursorActive) selectByDelta(delta)
+    else {
+      cursorActive = true
+      selectedIndex = wifiNetworks.length > 0 ? 0 : -1
+    }
+  }
+
+  function activateSearchResult() {
+    if (!cursorActive || focusSection !== "wifi") return
+    var net = wifiNetworks[selectedIndex]
+    if (!net || (net.connected && !searchArrowed)) return
+    activateSelected()
+  }
   // The network under the cursor when the rows were last rebuilt, so the
   // cursor follows it when a state change re-sorts the list.
   // null rather than "", which is a hidden network's SSID.
@@ -361,6 +405,9 @@ Panel {
   onOpenedChanged: {
     if (opened) {
       refresh(!(wifiDevice && wifiDevice.scannerEnabled))
+      if (panel.loadedContent) panel.loadedContent.searchField.text = ""
+      searchText = ""
+      searchArrowed = false
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
       focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
@@ -399,7 +446,7 @@ Panel {
   onPasswordSsidChanged: {
     if (passwordSsid === "" && opened) {
       passwordText = ""
-      Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+      Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.preferredFocus.forceActiveFocus() })
     }
   }
 
@@ -769,13 +816,11 @@ Panel {
       var row = Model.wifiRow(network)
       if (row) nets.push(row)
     }
-    nets = Model.sortWifiRows(nets, passwordSsid !== "" ? wifiNetworks : null)
+    nets = Model.sortWifiRows(nets, passwordSsid !== "" ? allWifiNetworks : null)
     // A new model rebuilds every delegate, which takes focus from a passphrase
     // being typed, so identical rows are left in place.
-    if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
-    var selected = wifiNetworks[selectedIndex]
-    cursorSsid = selected ? selected.ssid : null
-    wifiNetworks = nets
+    allWifiNetworks = nets
+    applyWifiSearch()
   }
 
   function wifiSectionTitle(index) {
@@ -1315,7 +1360,7 @@ Panel {
     bar: root.bar
     open: root.opened
     onVisibleChanged: if (!visible && !root.opened) root.releaseScanner()
-    focusTarget: panel.loadedContent
+    focusTarget: panel.loadedContent ? panel.loadedContent.preferredFocus : null
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
@@ -1325,11 +1370,13 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroMeta: heroMeta
+      property alias searchField: wifiSearch
+      readonly property Item preferredFocus: root.wifiStationAvailable && !root.hasCaptivePortal ? wifiSearch : keyCatcher
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       // Freeze the cursor model while the inline password prompt is open;
       // the TextField inside owns input until Esc/Enter/Cancel.
-      blocked: root.passwordSsid !== ""
+      blocked: root.passwordSsid !== "" || wifiSearch.activeFocus
 
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) {
@@ -1421,7 +1468,8 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
-        if (t === "r" || t === "R") root.refresh()
+        if (t === "/") wifiSearch.forceActiveFocus()
+        else if (t === "r" || t === "R") root.refresh()
         else if (t === "w" || t === "W") root.toggleNetwork()
       }
 
@@ -1829,6 +1877,52 @@ Panel {
         text: Commons.I18n.t("network.scanningWifi")
         foreground: root.bar.foreground
         fontFamily: root.bar.fontFamily
+      }
+
+      TextField {
+        id: wifiSearch
+        visible: root.wifiStationAvailable
+        width: parent.width
+        placeholderText: Commons.I18n.t("network.search")
+        foreground: root.bar.foreground
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+
+        onTextChanged: root.searchText = text
+
+        Keys.onPressed: function(event) {
+          if (event.key === Qt.Key_Down) {
+            root.moveSearchCursor(1)
+          } else if (event.key === Qt.Key_Up) {
+            // Up from the top match leaves the box for the rows above.
+            if (root.selectedIndex <= 0) {
+              keyCatcher.forceActiveFocus()
+              root.focusSection = "dns"
+              root.cursorActive = true
+              root.wifiActionFocused = false
+            } else root.moveSearchCursor(-1)
+          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.activateSearchResult()
+          } else if (event.key === Qt.Key_Escape) {
+            if (text !== "") text = ""
+            else root.close()
+          } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            root.switchPanel(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1)
+          } else if (text === "" && root.cursorActive && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+            // Nothing typed, so these pick a row's forget button as before.
+            root.selectWifiActionByDelta((event.key === Qt.Key_Right) !== LayoutMirroring.enabled ? 1 : -1)
+          } else return
+          event.accepted = true
+        }
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        visible: root.wifiStationAvailable && root.searchText !== "" && root.wifiNetworks.length === 0
+        text: Commons.I18n.t("common.noMatches")
+        color: Qt.darker(root.bar.foreground, 1.6)
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.body
       }
 
       // Scrollable network list — cap the height so a busy neighbourhood
