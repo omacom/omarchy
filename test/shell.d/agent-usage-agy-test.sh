@@ -214,4 +214,15 @@ record, http = agy({})
 expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
        ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
        ([("Weekly", 0.4, reset_week)], False), record)
+
+# Plan tier labels normalize paidTier before currentTier, mapping g1-plus-tier
+# to Plus while keeping free-tier on Free even when both share the Starter Quota name.
+extract_tier = load_collector("agy").extract_tier
+expect("Antigravity collector extracts the plan from paidTier, else currentTier", [
+  extract_tier({"currentTier": {"id": "free-tier", "name": "Antigravity"}, "paidTier": {"id": "g1-ultra-tier", "name": "Google AI Ultra"}}),
+  extract_tier({"currentTier": {"id": "free-tier", "name": "Antigravity"}, "paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}}),
+  extract_tier({"currentTier": {"id": "free-tier", "name": "Antigravity"}, "paidTier": {"id": "g1-plus-tier", "name": "Antigravity Starter Quota"}}),
+  extract_tier({"currentTier": {"id": "free-tier", "name": "Antigravity Starter Quota"}}),
+  extract_tier({"currentTier": {"id": "free-tier", "name": "Antigravity"}}),
+], ["Ultra", "Pro", "Plus", "Free", "Free"])
 PY
