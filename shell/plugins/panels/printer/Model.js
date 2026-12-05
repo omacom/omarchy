@@ -4,7 +4,7 @@
 
 var MAX_LINE = 65536
 // A queue name as an argument: never one a command would read as an option.
-var NAME_RE = /^[A-Za-z0-9_.@][A-Za-z0-9_.@-]{0,126}$/
+var NAME_RE = /^(?!-)[^\x00-\x20\x7f/#]{1,127}$/
 var JOB_ID_RE = /^[0-9]{1,9}$/
 var TEST_PAGE = "/usr/share/cups/data/default-testpage.pdf"
 
@@ -349,10 +349,13 @@ function cancelCommand(ids) {
   return valid.length ? ["cancel"].concat(valid) : null
 }
 
-// Resuming a paused printer is an admin action in CUPS; pkexec shows the
-// shell's password prompt and runs exactly this program as root.
+function canResume(printer) {
+  return !!printer && printer.status === "paused" && printer.state === "stopped"
+}
+
+// Resuming a stopped printer requires CUPS administration privileges.
 function resumeCommand(printer) {
-  if (!printer || !NAME_RE.test(String(printer.name))) return null
+  if (!canResume(printer) || !NAME_RE.test(String(printer.name))) return null
   return ["pkexec", "/usr/bin/cupsenable", printer.name]
 }
 
@@ -425,7 +428,7 @@ function focusItems(printers, open, jobs, defaultName, switcherOpen) {
   var mine = myJobIds(jobsOf(jobs, open))
   for (var j = 0; j < mine.length; j++) out.push("job:" + mine[j])
   if (mine.length > 1) out.push("cancelAll")
-  if (open.status === "paused") out.push("resume")
+  if (canResume(open)) out.push("resume")
   if (list.length > 1 && open.name !== defaultName) out.push("default")
   if (canTestPage(open)) out.push("test")
   return out
@@ -487,6 +490,7 @@ if (typeof module !== "undefined") {
     jobStateText: jobStateText,
     myJobIds: myJobIds,
     cancelCommand: cancelCommand,
+    canResume: canResume,
     resumeCommand: resumeCommand,
     defaultCommand: defaultCommand,
     canTestPage: canTestPage,

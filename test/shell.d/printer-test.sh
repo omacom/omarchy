@@ -49,9 +49,11 @@ assertEqual(printer.label(twins[1], twins), 'Twin (b)', 'two queues with one des
 // Commands take only what CUPS itself would accept as a name or a job id.
 assertEqual(printer.cancelCommand(['12', '7; rm -rf ~', '-a']).join(' '), 'cancel 12', 'only job numbers reach cancel')
 assertEqual(printer.cancelCommand(['x']), null, 'nothing to cancel runs nothing')
-assertEqual(printer.resumeCommand(make({ name: 'Office_1' })).join(' '), 'pkexec /usr/bin/cupsenable Office_1', 'resume runs cupsenable through pkexec')
-assertEqual(printer.resumeCommand(make({ name: 'a b' })), null, 'a queue name with a space is refused')
-assertEqual(printer.resumeCommand(make({ name: '-E' })), null, 'a queue name that would read as an option is refused')
+const stopped = (fields) => make(Object.assign({ status: 'paused', state: 'stopped' }, fields))
+assertEqual(printer.resumeCommand(stopped({ name: 'Büro(2)' })).join(' '), 'pkexec /usr/bin/cupsenable Büro(2)', 'resume keeps a valid CUPS queue name intact')
+assertEqual(printer.resumeCommand(stopped({ name: 'a b' })), null, 'a queue name with a space is refused')
+assertEqual(printer.resumeCommand(stopped({ name: '-E' })), null, 'a queue name that would read as an option is refused')
+assertEqual(printer.resumeCommand(make({ status: 'paused', state: 'idle' })), null, 'accepting jobs is a separate setting from resuming a stopped queue')
 
 // Notifications name the document only when asked.
 assertEqual(printer.notification({ event: 'printed', printer: 'Office', job: 'Payslip' }, false).body, 'Office', 'a job is not named by default')
@@ -69,7 +71,7 @@ assertEqual(printer.summary(make({ status: 'offline' }), 0, true), 'Offline · D
 
 // The keyboard cursor: hero row (switcher + settings), optional expanded
 // switcher rows, own jobs, then the action buttons.
-const paused = make({ name: 'attic', status: 'paused' })
+const paused = stopped({ name: 'attic' })
 const items = printer.focusItems([office, paused], paused, [{ printer: 'attic', id: 4, mine: true }, { printer: 'attic', id: 5, mine: false }], 'attic', false)
 assertEqual(items.join(' '), 'switcher settings job:4 resume test', 'the cursor visits hero, own jobs, resume and test')
 const step = (list, from, dx, dy) => list[printer.moveCursor(list, list.indexOf(from), dx, dy)]
@@ -198,16 +200,25 @@ with patch.object(status.subprocess, "Popen", side_effect=OSError) as launch, \
     check(launch.call_count == 2, "the D-Bus monitor retries at the fallback polling interval")
 
 with tempfile.TemporaryDirectory() as directory:
-    monitor = status.Monitor(directory)
+    net = status.NetWatch({}, -1)
+    monitor = status.Monitor(directory, net)
     monitor.cups_ok = True
-    office = {"printer-name": "office", "printer-state": "processing", "printer-state-reasons": "offline-report"}
-    job = {"job-id": "7", "job-printer-uri": "ipp://localhost/printers/office", "job-state": "processing"}
-    monitor.cups = ([office], [job], [], "office")
-    monitor.build()
+    office = {"printer-name": "Büro(2)", "printer-state": "processing", "printer-state-reasons": "offline-report"}
+    job = {"job-id": "7", "job-printer-uri": "ipp://localhost/printers/B%C3%BCro(2)", "job-state": "processing"}
+    monitor.cups = ([office], [job], [], "Büro(2)")
+    payload = monitor.build()
+    check(payload["printers"][0]["name"] == payload["jobs"][0]["printer"] == "Büro(2)", "CUPS names match their jobs' encoded URIs")
     check(monitor.waiting and not monitor.busy, "an offline printer with a job does not cause fast polling")
     office["printer-state-reasons"] = "none"
     monitor.build()
     check(monitor.busy, "fast polling resumes when the printer is reachable")
+    net.device["Büro(2)"] = {"printer-state-reasons": "media-jam-warning"}
+    payload = monitor.build()
+    check(payload["printers"][0]["problems"] == ["paperJam"] and not monitor.events,
+          "the first direct reading shows an existing problem without announcing it")
+    net.device["Büro(2)"]["printer-state-reasons"] = "cover-open-warning"
+    monitor.build()
+    check([event["code"] for event in monitor.events] == ["coverOpen"], "subsequent direct readings announce new problems")
 
 
 class ProbeFinished(Exception):
