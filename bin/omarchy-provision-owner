@@ -59,6 +59,7 @@ source "$OMARCHY_PATH/install/provisioning/console-font.sh"
 source "$OMARCHY_PATH/install/provisioning/kmscon.sh"
 KMSCON_STATE=/run/omarchy-provision-owner
 KMSCON_RESUME=$KMSCON_STATE/resume
+KMSCON_STARTED=$KMSCON_STATE/started
 KMSCON_RELAUNCH=75
 # Where the finished icon was drawn, for setup to paint it again as kmscon
 # goes (show_finished_icon), and there once kmscon has, for the painter not to
@@ -744,7 +745,7 @@ record_eula() {
 apply_keyboard() {
   local keymap=$1 keymaps saved
 
-  if [[ $(tty 2>/dev/null) == /dev/tty* ]] && ! loadkeys "$keymap" >>"$LOG_FILE" 2>&1; then
+  if [[ $(tty 2>/dev/null) == /dev/tty[0-9]* ]] && ! loadkeys "$keymap" >>"$LOG_FILE" 2>&1; then
     log_step "loadkeys could not load keymap $keymap"
     return 1
   fi
@@ -1368,6 +1369,12 @@ run_setup() {
     source "$KMSCON_RESUME"
     rm -f "$KMSCON_RESUME"
     omarchy_form_use_language "$language"
+    # When resuming on the parent VT after a kmscon crash on relaunch, kmscon's
+    # PTY skipped loadkeys, so load the chosen layout on this VT before asking
+    # for the password.
+    if [[ ${OMARCHY_KMSCON:-} != 1 ]]; then
+      [[ -n ${keyboard:-} ]] && apply_keyboard "$keyboard" || return 1
+    fi
   else
     initial_language
     language_form
@@ -1469,6 +1476,7 @@ run_setup() {
 # until the desktop is ready (omarchy-launch-shell, shell/startup-cover.qml).
 # Only a nicety: nothing here may fail setup.
 record_finished_icon() {
+  [[ -d $KMSCON_STATE ]] || return 0
   local width height cell="" pixels mode=""
   # The console's visible size: its mode, as "U:1280x800p-0", else its whole
   # framebuffer, which can be allocated taller.
@@ -1597,31 +1605,57 @@ if [[ ${1:-} == "--attempt" ]]; then
   exit 0
 fi
 
-main() {
-  local status keymap painter
+# kmscon attaches only to a numbered Linux VT (/dev/tty1, /dev/tty2, ...).
+# On a serial console (/dev/ttyAMA0, /dev/ttyS0, ...) or when kmscon is absent,
+# run directly on the console instead of looping on a failing kmscon launch.
+use_kmscon() {
+  local tty
+  [[ ${OMARCHY_KMSCON:-} != 1 ]] || return 1
+  omarchy-cmd-present kmscon || return 1
+  tty=$(tty 2>/dev/null) || return 1
+  [[ $tty =~ ^/dev/tty[1-9][0-9]*$ ]]
+}
 
-  # The whole of setup runs in kmscon on this VT, started again for as long as
-  # setup is not done: an attempt asks for that with KMSCON_RESUME, and the
-  # login screen must not start on a machine that still has no owner. Leaving for the root
-  # shell or a reboot ends it.
-  if [[ ${OMARCHY_KMSCON:-} != 1 ]]; then
+main() {
+  local status keymap painter fell_back=false
+
+  # The whole of setup runs in kmscon on a Linux VT, started again for as long
+  # as setup is not done: an attempt asks for that with KMSCON_RESUME, and the
+  # login screen must not start on a machine that still has no owner. Leaving
+  # for the root shell or a reboot ends it. On a serial console, without kmscon,
+  # or when kmscon exits before starting setup, fall back to this console
+  # directly rather than looping silently.
+  if use_kmscon; then
     # A dark, empty console behind kmscon, for the moments it is not drawing.
     set_tokyo_night_colors
     mkdir -p "$KMSCON_STATE"
+    rm -f "$KMSCON_STATE/shell"
     while [[ -f $PROVISIONING_DIR/pending && ! -e $KMSCON_STATE/shell ]] &&
       [[ $(systemctl is-system-running 2>/dev/null) != stopping ]]; do
       initial_language
       # The keymap the console is in: the image's, or the one setup just set.
       keymap=$(. /etc/vconsole.conf 2>/dev/null; printf '%s' "${KEYMAP:-us}")
-      rm -f "$FINISHED_ICON" "$FINISHED_ICON_GO"
+      rm -f "$FINISHED_ICON" "$FINISHED_ICON_GO" "$KMSCON_STARTED"
       # In the background its input is not the console, so it is told which.
       show_finished_icon "$(tty)" &
       painter=$!
       omarchy_kmscon "$KMSCON_STATE/kmscon.log" "$keymap" "$language" "$OMARCHY_OEM_COLOR" "$0"
       touch "$FINISHED_ICON_GO"
       wait "$painter" || true
+      if [[ ! -e $KMSCON_STARTED ]]; then
+        [[ $(systemctl is-system-running 2>/dev/null) == stopping ]] && break
+        log_step "kmscon exited before starting setup (see $KMSCON_STATE/kmscon.log); falling back to console"
+        fell_back=true
+        break
+      fi
     done
-    exit 0
+    if ! $fell_back; then
+      exit 0
+    fi
+  fi
+
+  if [[ ${OMARCHY_KMSCON:-} == 1 && -d $KMSCON_STATE ]]; then
+    touch "$KMSCON_STARTED"
   fi
 
   # Font sizing waits for the console to settle, so it lives inside
@@ -1647,7 +1681,7 @@ main() {
       # is locked — so exiting would strand the machine with no way in. Exec a
       # root shell on tty1; greetd starts once it exits.
       say "Dropping to a root shell. Run 'omarchy-provision-owner' to retry setup."
-      touch "$KMSCON_STATE/shell"
+      [[ ${OMARCHY_KMSCON:-} != 1 || ! -d $KMSCON_STATE ]] || touch "$KMSCON_STATE/shell"
       exec /bin/bash
     fi
   done
