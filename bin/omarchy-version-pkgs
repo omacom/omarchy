@@ -3,8 +3,13 @@
 # omarchy:summary=Print when system packages were last upgraded
 
 upgraded=$(grep upgraded /var/log/pacman.log | tail -1 | sed -E 's/\[([^]]+)\].*/\1/')
-locale=$(omarchy-language locale)
 
-omarchy-i18n about.updatedAt \
-  "$(LC_TIME=$locale date -d "$upgraded" +"%A %d %B %Y")" \
-  "$(date -d "$upgraded" +"%H:%M")"
+# A fresh install has upgraded nothing yet, and date reads an empty string as
+# today at midnight. Print nothing then, so About leaves the row out.
+if [[ -n $upgraded ]]; then
+  locale=$(omarchy-language locale)
+
+  omarchy-i18n about.updatedAt \
+    "$(LC_TIME=$locale date -d "$upgraded" +"%A %d %B %Y")" \
+    "$(date -d "$upgraded" +"%H:%M")"
+fi
