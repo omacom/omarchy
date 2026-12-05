@@ -253,7 +253,12 @@ Item {
   }
 
   function checkPendingTrackOsd() {
-    if (pendingTrackOsd && MediaModel.skipOsdArrived(pendingTrackOsd, pendingTrackOsd.player)) showPendingTrackOsd()
+    if (!pendingTrackOsd) return
+    if (MediaModel.skipOsdArrived(pendingTrackOsd, pendingTrackOsd.player)) {
+      showPendingTrackOsd()
+    } else if (!trackOsdTimeout.running) {
+      expirePendingTrackOsd()
+    }
   }
 
   // A skip that changed nothing, like the last track of a queue, still gets its OSD.
@@ -321,9 +326,7 @@ Item {
       if (nextStarted) pausePlayer(current)
     }
 
-    if (showFeedback !== false) Qt.callLater(function() {
-      root.showOsd(I18n.t("media.source"), "media-source", next)
-    })
+    if (showFeedback !== false) scheduleOsd(I18n.t("media.source"), "media-source", next, false)
 
     return true
   }
@@ -433,6 +436,7 @@ Item {
   // title and artist apart, so a burst of them is read once it settles.
   Connections {
     target: root.pendingTrackOsd ? root.pendingTrackOsd.player : null
+    enabled: trackOsdTimeout.running
     function onTrackTitleChanged() { trackOsdSettle.restart() }
     function onTrackArtistChanged() { trackOsdSettle.restart() }
     function onIsPlayingChanged() { trackOsdSettle.restart() }
@@ -447,7 +451,8 @@ Item {
   Timer {
     id: trackOsdTimeout
     interval: 1200
-    onTriggered: root.expirePendingTrackOsd()
+    // A track that reported in time still gets its metadata settle interval.
+    onTriggered: if (!trackOsdSettle.running) root.expirePendingTrackOsd()
   }
 
   PwObjectTracker { objects: root.playbackStreams }
