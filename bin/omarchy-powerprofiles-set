@@ -15,10 +15,18 @@ usage() {
 
 case "$action" in
   autodetect)
-    # Use the same signal as the shell (UPower.onBattery) so every entry point
-    # saves and restores the profile under the same ac/battery key.
-    if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
+    # Follow the battery's own state, like the shell's power panel, so every
+    # entry point saves and restores the profile under the same ac/battery key.
+    state=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device State 2>/dev/null)
+    if [[ $state == "u 2" ]]; then
       action=battery
+    elif [[ -z $state || $state == "u 0" ]]; then
+      # Unknown state: fall back to OnBattery, as the shell's power panel does.
+      if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
+        action=battery
+      else
+        action=ac
+      fi
     else
       action=ac
     fi
