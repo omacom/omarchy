@@ -698,7 +698,8 @@ Item {
         action: "", provider: "", score: -1, section: ""
       })
     }
-    var query = root.filterText.trim().toLowerCase()
+    var query = root.filterText.trim()
+    var matchedOptions = []
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
       // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
@@ -708,27 +709,38 @@ Item {
       var icon = parts.length > 1 ? parts.shift() : ""
       var label = parts.shift() || ""
       var detail = parts.join("\t")
-      if (query && label.toLowerCase().indexOf(query) < 0
-          && detail.toLowerCase().indexOf(query) < 0) continue
-      rows.push({
-        itemId: "dmenu." + i,
-        disabled: false,
-        kind: "dmenu",
-        icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
-        iconFont: "",
-        appIcon: "",
-        appId: "",
-        label: label,
-        target: "",
-        detail: detail,
-        path: "",
-        childCount: 0,
-        action: "",
-        provider: "",
-        score: i,
-        section: ""
+      var matchScore = MenuModel.dmenuMatchScore(label, detail, query)
+      if (matchScore < 0) continue
+      matchedOptions.push({
+        origIndex: i,
+        matchScore: matchScore,
+        row: {
+          itemId: "dmenu." + i,
+          disabled: false,
+          kind: "dmenu",
+          icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
+          iconFont: "",
+          appIcon: "",
+          appId: "",
+          label: label,
+          target: "",
+          detail: detail,
+          path: "",
+          childCount: 0,
+          action: "",
+          provider: "",
+          score: query ? matchScore : i,
+          section: ""
+        }
       })
     }
+    if (query) {
+      matchedOptions.sort(function(a, b) {
+        if (a.matchScore !== b.matchScore) return a.matchScore - b.matchScore
+        return a.origIndex - b.origIndex
+      })
+    }
+    for (var m = 0; m < matchedOptions.length; m++) rows.push(matchedOptions[m].row)
 
     root.displayRows = rows
     if (rows.length > 0) displayModel.append(rows)

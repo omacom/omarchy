@@ -170,6 +170,70 @@ assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
 assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
 
+assertEqual(menu.fuzzyMatches('', 'Anything'), true, 'empty fuzzyMatches returns true')
+assertEqual(menu.fuzzyMatches('stm', 'System'), true, 'fuzzyMatches finds in-order characters')
+assertEqual(menu.fuzzyMatches('xyz', 'abc'), false, 'fuzzyMatches rejects missing characters')
+assertEqual(menu.fuzzyTextScore('', 'Anything'), 0, 'empty fuzzy search term matches with zero score')
+assertEqual(menu.fuzzyTextScore('xyz', 'abc'), -1, 'non-matching fuzzy search term returns -1')
+assert(menu.fuzzyTextScore('stm', 'System') >= 1, 'fuzzy text score matches in-order characters')
+assert(menu.fuzzyTextScore('stm', 'Steam') >= 1, 'fuzzy text score matches word-start and consecutive characters')
+assert(menu.fuzzyTextScore('sys', 'System') < menu.fuzzyTextScore('stm', 'System'), 'contiguous prefix matches rank higher than scattered characters')
+assert(menu.fuzzyTextScore('sys', 'System') < menu.fuzzyTextScore('sys', 's-y-s'), 'contiguous word prefix ranks higher than delimiter-separated match')
+assert(menu.fuzzyTextScore('st', 'start') < menu.fuzzyTextScore('st', 's-t'), 'contiguous start ranks higher than delimiter-separated initials')
+assert(
+  menu.fuzzyTextScore('st', 'sxxxxxt s-t') < menu.fuzzyTextScore('st', 'sxxxxxt'),
+  'fuzzy text score prefers later word-start alignment over greedy first occurrence'
+)
+assert(menu.fuzzyTextScore('tp', 'Theme picker') < menu.fuzzyTextScore('tp', 'setup'), 'word-start acronym ranks ahead of scattered mid-word match')
+assert(menu.fuzzyTextScore('lo', 'LibreOffice') < menu.fuzzyTextScore('lo', 'Clock'), 'camelCase boundary ranks ahead of mid-word match')
+assert(menu.fuzzyTextScore('øp', 'Økonomi Plan') < menu.fuzzyTextScore('øp', 'xøxxxxpx'), 'Unicode word starts receive word-boundary bonuses')
+assert(menu.fuzzyQueryScore('thm pick', 'Theme picker') >= 1, 'fuzzy query score matches multiple terms')
+assertEqual(menu.fuzzyQueryScore('thm zzz', 'Theme picker'), -1, 'fuzzy query score rejects queries with missing terms')
+assert(menu.matchesQuery(entry, 'thm', true), 'menu matches fuzzy queries')
+assert(menu.matchesQuery(entry, 'thm pck', true), 'menu matches multi-term fuzzy queries')
+assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'thm'), 'exact matches score higher than fuzzy matches')
+assert(menu.fuzzyTextScore('a.b.c', 'a.b.c') >= 1, 'verbatim delimiter self-matches stay strictly positive')
+assert(menu.fuzzyTextScore('a.b.c', 'a.b.c') < menu.fuzzyTextScore('a.b.c', 'a.b.c.d'), 'delimiter self-matches retain distinction without clamping')
+assert(menu.fuzzyTextScore('....', '....') >= 1, 'delimiter-only verbatim matches stay strictly positive')
+assert(menu.matchesQuery({ id: 'test.row', label: 'a.b.c' }, 'a.b.c', true), 'menu keeps rows findable by their exact delimiter text')
+const mixedEntry = { id: 'test.mixed', parent: 'root', label: 'Theme picker', description: 'Appearance and colors', kind: 'action', order: 0 }
+const aliasFuzzyEntry = { id: 'test.alias', parent: 'root', label: 'Palette', aliases: ['Theme picker'], description: 'Colors', kind: 'action', order: 1 }
+const appMixedEntry = { id: 'apps.mixed', parent: 'apps', label: 'Theme Tool', description: 'Appearance and colors', kind: 'app', important: true, order: 2 }
+const appDescEntry = { id: 'apps.desc', parent: 'apps', label: 'Unrelated', description: 'Appearance and colors', kind: 'app', important: true, order: 3 }
+const mixedItems = {
+  'test.mixed': mixedEntry,
+  'test.alias': aliasFuzzyEntry,
+  'apps.mixed': appMixedEntry,
+  'apps.desc': appDescEntry
+}
+assert(menu.searchScore(mixedItems, mixedEntry, 'appearance') < menu.searchScore(mixedItems, mixedEntry, 'thm'), 'exact description matches score higher than fuzzy label matches')
+assert(menu.matchesQuery(mixedEntry, 'thm colors', true), 'menu matches multi-term queries across name and description')
+assert(menu.searchScore(mixedItems, mixedEntry, 'thm pick') < menu.searchScore(mixedItems, aliasFuzzyEntry, 'thm pick'), 'pure label fuzzy matches score ahead of alias-only fuzzy matches')
+assert(menu.searchScore(mixedItems, mixedEntry, 'thm pick') < menu.searchScore(mixedItems, appMixedEntry, 'thm colors'), 'pure label fuzzy matches stay ahead of mixed app+important fuzzy matches')
+assert(menu.searchScore(mixedItems, aliasFuzzyEntry, 'thm pick') < menu.searchScore(mixedItems, appMixedEntry, 'thm colors'), 'pure alias fuzzy matches stay ahead of mixed app+important fuzzy matches')
+assert(menu.searchScore(mixedItems, mixedEntry, 'thm colors') < menu.searchScore(mixedItems, appDescEntry, 'appr'), 'mixed fuzzy matches stay ahead of pure description app+important fuzzy matches')
+assert(menu.searchScore(mixedItems, mixedEntry, 'appr') < menu.searchScore(mixedItems, appDescEntry, 'zzz'), 'pure description fuzzy matches score ahead of unmatched fallback')
+const worseMixedEntry = { id: 'test.worse_mixed', parent: 'root', label: 'Theme picker', description: 'Appearance and extra miscellaneous words with colors', kind: 'action', order: 0 }
+const comparisonMixedItems = { 'test.mixed': mixedEntry, 'test.worse_mixed': worseMixedEntry }
+assert(
+  menu.searchScore(comparisonMixedItems, mixedEntry, 'thm colors') < menu.searchScore(comparisonMixedItems, worseMixedEntry, 'thm colors'),
+  'mixed name-and-description fuzzy matches retain ranking distinctions without flattening to equal scores'
+)
+const betterNameEntry = { id: 'test.better_name', parent: 'root', label: 'alpha bravo charlie', kind: 'action', order: 0 }
+const worseNameEntry = { id: 'test.worse_name', parent: 'root', label: 'alpha xxxxx bravo xxxxx charlie', kind: 'action', order: 0 }
+const comparisonNameItems = { 'test.better_name': betterNameEntry, 'test.worse_name': worseNameEntry }
+assert(
+  menu.searchScore(comparisonNameItems, betterNameEntry, 'alp brv chr') < menu.searchScore(comparisonNameItems, worseNameEntry, 'alp brv chr'),
+  'multi-term name fuzzy matches retain ranking distinctions without flattening to equal scores'
+)
+
+assertEqual(menu.dmenuMatchScore('Foo', 'Bar', ''), 0, 'dmenu empty query returns 0')
+assertEqual(menu.dmenuMatchScore('Foo', 'Bar', 'zzz'), -1, 'dmenu non-match returns -1')
+assert(menu.dmenuMatchScore('Theme', '', 'theme') < menu.dmenuMatchScore('Theme Picker', '', 'theme'), 'dmenu exact match beats prefix')
+assert(menu.dmenuMatchScore('Theme Picker', '', 'thm pck') >= 40, 'dmenu matches fuzzy label queries')
+assert(menu.dmenuMatchScore('Theme Picker', '', 'thm') < menu.dmenuMatchScore('Other', 'Theme Picker', 'thm'), 'dmenu label fuzzy beats detail fuzzy')
+assert(menu.dmenuMatchScore('Theme Picker', 'Dark Mode', 'thm dark') >= 55 && menu.dmenuMatchScore('Theme Picker', 'Dark Mode', 'thm dark') < 70, 'dmenu supports mixed label and detail fuzzy queries')
+
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
   {
