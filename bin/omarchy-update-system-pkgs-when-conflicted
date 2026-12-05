@@ -98,11 +98,28 @@ mapfile -t leftovers < <(
   grep -oP '^(omarchy(-dev|-settings|-settings-dev)?|linux-omarchy-dtbs): \K.+(?= exists in filesystem$)' "$errors" |
     while IFS= read -r path; do pacman -Qo "$path" &>/dev/null || echo "$path"; done
 )
-((${#leftovers[@]})) || exit 1
+# A file another package owns is a fight between two packages, and which side
+# keeps it is a decision: remove the file and the upgrade's package takes its
+# place, or remove the package that owns it. Pacman has no question to ask for
+# these -- unlike a corrupted package, a file conflict is a plain error -- so
+# say which files stopped the upgrade and how to clear them rather than leave
+# the person to read pacman's report under a generic error. A report with no
+# file conflicts keeps its own message instead.
+blocked_on() {
+  grep -q ' exists in filesystem' "$errors" || exit 1
+  mapfile -t blocked < <(grep -oP '^[^:]+: \K.+(?= exists in filesystem(?: \(owned by .+\))?$)' "$errors" | sort -u)
+  echo -e "\e[33m\nThe upgrade stopped on files pacman would not take:\e[0m" >&2
+  printf '  %s\n' "${blocked[@]}" >&2
+  echo -e "\nRemove them so the upgrade's packages take their place, or remove the\npackages that own them, then run omarchy update again:\n" >&2
+  printf "  sudo rm '%s'\n" "${blocked[@]}" >&2
+  exit 1
+}
+
+((${#leftovers[@]})) || blocked_on
 
 # All of them or none: moving a subset leaves the retry blocked by the rest, and
 # the moved files inactive for nothing.
-((${#leftovers[@]} == $(grep -c ' exists in filesystem' "$errors"))) || exit 1
+((${#leftovers[@]} == $(grep -c ' exists in filesystem' "$errors"))) || blocked_on
 
 # A platform whose boot package owns the boot chain may also have files no
 # package owns that it can't do without (written by its image or installer).
