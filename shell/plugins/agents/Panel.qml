@@ -3145,6 +3145,17 @@ Panel {
         foreground: root.foreground
       }
 
+      // Double-clicking a launchable line's header opens it; the drag mark,
+      // inline account rename, and action buttons sit above and keep their own
+      // clicks.
+      MouseArea {
+        id: sectionHeadMouse
+        anchors.fill: parent
+        enabled: !section.editingName && root.launches(section.provider)
+        hoverEnabled: false
+        onDoubleClicked: root.runLine(section.provider)
+      }
+
       ProviderIcon {
         id: sectionMark
         anchors.left: parent.left
