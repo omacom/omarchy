@@ -6,14 +6,40 @@ source "$SHELL_TEST_DIR/fixtures/passwordless-sudo-test.sh"
 
 # systemd-tmpfiles operates on an explicit disposable root, never the host.
 reset_grant
+: >"$test_tmp/etc/sudoers.d/zz-omarchy-nopasswd-1000"
 : >"$test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000"
 : >"$test_tmp/etc/sudoers.d/unrelated"
-rule='r! /etc/sudoers.d/99-omarchy-nopasswd-*'
-/usr/bin/systemd-tmpfiles --root="$test_tmp" --remove --inline "$rule"
-[[ -f $test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000 ]] || fail "routine tmpfiles shortened a live grant"
-/usr/bin/systemd-tmpfiles --root="$test_tmp" --remove --boot --inline "$rule"
-[[ ! -e $test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000 && -f $test_tmp/etc/sudoers.d/unrelated ]] || fail "boot cleanup boundary"
+rule_zz='r! /etc/sudoers.d/zz-omarchy-nopasswd-*'
+rule_legacy='r! /etc/sudoers.d/99-omarchy-nopasswd-*'
+/usr/bin/systemd-tmpfiles --root="$test_tmp" --remove --inline "$rule_zz" --inline "$rule_legacy"
+[[ -f $test_tmp/etc/sudoers.d/zz-omarchy-nopasswd-1000 && -f $test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000 ]] || fail "routine tmpfiles shortened a live grant"
+/usr/bin/systemd-tmpfiles --root="$test_tmp" --remove --boot --inline "$rule_zz" --inline "$rule_legacy"
+[[ ! -e $test_tmp/etc/sudoers.d/zz-omarchy-nopasswd-1000 && ! -e $test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000 && -f $test_tmp/etc/sudoers.d/unrelated ]] || fail "boot cleanup boundary"
 pass "native boot cleanup removes grants while routine tmpfiles preserves them"
+
+# Regression: sudo reads /etc/sudoers.d/ in ASCII order where last match wins,
+# so our drop-in must sort after letter-prefixed files like allow-users-in-wheel.
+(
+  source "$library"
+  rule_path=$(rule_file 1000)
+  rule_name=${rule_path##*/}
+  [[ $(LC_ALL=C printf '%s\n' "allow-users-in-wheel" "$rule_name" | LC_ALL=C sort | tail -n 1) == "$rule_name" ]] || fail "rule file $rule_name does not sort after letter-prefixed drop-ins"
+)
+pass "managed sudoers drop-in sorts after letter-prefixed files in ASCII order"
+
+# Regression: existing legacy 99- permanent and timed grants remain inspectable
+# and revocable after upgrading to the zz- prefix.
+(
+  source "$library"
+  reset_grant
+  printf 'audituser ALL=(ALL) NOPASSWD: ALL\n' >"$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000"
+  chmod 0440 "$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000"
+  read_grant 1000 || fail "read_grant missed legacy 99- permanent grant"
+  [[ $GRANT_NAME == "audituser" && -z $GRANT_DEADLINE ]] || fail "unexpected legacy permanent grant state"
+  cleanup_uid_locked 1000 || fail "cleanup_uid_locked failed to remove legacy 99- permanent grant"
+  [[ ! -e $test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000 ]] || fail "legacy 99- permanent grant stayed behind"
+)
+pass "legacy 99- permanent grants remain inspectable and revocable"
 
 # Keep real package scripts in the contract: source and packaging share the
 # same lock and blocker, including the legacy scriptlet fallback.
@@ -148,6 +174,6 @@ touch "$test_tmp/release"
 if wait "$publisher"; then fail "publisher was allowed to publish after removal announced itself" "$(cat "$test_tmp/publisher.log")"; fi
 wait "$removal" || fail "removal failed" "$(cat "$test_tmp/removal.log")"
 children=()
-[[ ! -e $test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000 ]]
+[[ ! -e $test_tmp/etc/sudoers.d/zz-omarchy-nopasswd-1000 && ! -e $test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000 ]]
 [[ -f $test_tmp/run/omarchy-sudo-passwordless-package-removing ]]
 pass "an announced package removal refuses a waiting publisher and clears the namespace"

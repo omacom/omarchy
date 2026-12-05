@@ -178,7 +178,7 @@ reset_grant
   TEST_EXPIRED=1 status_locked 1000
   TEST_EXPIRED=1 expire_locked 1000
   cleanup_all_locked
-  /usr/bin/systemd-tmpfiles --root="$test_tmp" --remove --boot --inline 'r! /etc/sudoers.d/99-omarchy-nopasswd-*'
+  /usr/bin/systemd-tmpfiles --root="$test_tmp" --remove --boot --inline 'r! /etc/sudoers.d/zz-omarchy-nopasswd-*' --inline 'r! /etc/sudoers.d/99-omarchy-nopasswd-*'
   [[ -f $(rule_file 1000 permanent) ]]
   cleanup_uid_locked 1000
   assert_status 3 status_locked 1000
@@ -265,7 +265,7 @@ reset_grant
   enable_locked 01000 permanent
   status_locked 1000
   [[ -e $(rule_file 1000 permanent) ]]
-  [[ ! -e $test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-01000 ]]
+  [[ ! -e $test_tmp/etc/sudoers.d/zz-omarchy-permanent-nopasswd-01000 ]]
   cleanup_uid_locked 1000
   assert_status 3 status_locked 01000
 )
