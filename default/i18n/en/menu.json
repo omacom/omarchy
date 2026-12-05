@@ -961,6 +961,9 @@
   "install.ai.cli.oh-my-pi": {
     "label": "Oh My Pi"
   },
+  "install.ai.cli.omo": {
+    "label": "OmO"
+  },
   "install.ai.cli.ori": {
     "label": "Ori"
   },
@@ -1297,6 +1300,9 @@
   },
   "remove.ai.cli.oh-my-pi": {
     "label": "Oh My Pi"
+  },
+  "remove.ai.cli.omo": {
+    "label": "OmO"
   },
   "remove.ai.cli.ori": {
     "label": "Ori"
