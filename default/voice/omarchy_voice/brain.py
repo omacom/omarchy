@@ -315,7 +315,7 @@ class DefaultAgentBrain:
     if self.agent_id == "claude" and shutil.which("claude"):
       cmd = ["claude", "-p", prompt, "--output-format", "text"]
     elif self.agent_id == "codex" and shutil.which("codex"):
-      cmd = ["codex", "exec", "-s", "read-only", "--ephemeral", prompt]
+      cmd = ["codex", "exec", "--skip-git-repo-check", "-s", "read-only", "--ephemeral", prompt]
     elif self.agent_id == "opencode" and shutil.which("opencode"):
       cmd = ["opencode", "run", prompt]
     elif shutil.which(self.agent_id):

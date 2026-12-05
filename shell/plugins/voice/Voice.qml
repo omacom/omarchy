@@ -77,8 +77,10 @@ Item {
   FileView {
     id: stateFile
     path: root.stateFilePath
-    preload: false
-    onLoaded: root.applyState(stateFile.text())
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.applyState(text())
     onLoadFailed: root.close()
   }
 
@@ -202,7 +204,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: "AEC"
             font.family: Style.font.family
-            font.pixelSize: Style.font.small
+            font.pixelSize: Style.font.caption
             color: Util.alpha(Commons.Color.popups.text, 0.6)
           }
 
