@@ -6,25 +6,37 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import "FingerprintModel.js" as FingerprintModel
+import "LockPolicy.js" as LockPolicy
 
 Item {
   id: root
 
   property var shell: null
+  property var pluginRegistry: null
   property var publishSessionLocked: null
   property string omarchyPath: ""
 
   readonly property string home: Quickshell.env("HOME")
+  readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR")
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  property string lockPolicyPath: "/etc/omarchy/lock-policy.json"
+  property var lockPolicy: LockPolicy.defaultPolicy()
+  readonly property bool hasReadinessPolicy: lockPolicy.readinessHelper !== ""
+  readonly property bool hasBiometricPolicy: lockPolicy.biometricPolicyHelper !== ""
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
+  property bool readinessConfigured: true
   property bool fingerprintConfigured: false
+  property bool fingerprintPolicyAllowed: true
+  property string fingerprintPolicyReason: "allowed"
+  property int fingerprintPolicyRemainingSeconds: 0
+  property var activeLockView: null
   property int fingerprintUnreachedStreak: 0
   property bool fingerprintAttemptReachedDevice: false
   property bool fingerprintAttemptFastError: false
@@ -81,6 +93,64 @@ Item {
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
   // A prompt clears the unavailable notice before the attempt finishes.
   readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
+
+  // Only root-owned first-party plugins may supply an alternate lock-view.
+  // Third-party and cloned plugins are rejected inside PluginRegistry.
+  readonly property string customLockViewUrl: {
+    var revision = pluginRegistry ? pluginRegistry.registryRevision : 0
+    if (!pluginRegistry || typeof pluginRegistry.firstPartyViewUrl !== "function") return ""
+    return pluginRegistry.firstPartyViewUrl("lock-view", lockPolicy.lockViewPlugin)
+  }
+
+  function applyLockPolicy(raw) {
+    var next = LockPolicy.parsePolicy(raw)
+    lockPolicy = next
+    if (next.readinessHelper !== "") {
+      readinessConfigured = false
+      refreshReadinessStatus()
+    } else {
+      readinessConfigured = true
+    }
+    if (next.biometricPolicyHelper !== "") {
+      fingerprintPolicyAllowed = false
+      fingerprintPolicyReason = "checking"
+      fingerprintPolicyRemainingSeconds = 0
+      if (lockRequested && fingerprintConfigured) refreshFingerprintPolicy()
+    } else {
+      fingerprintPolicyExpiryTimer.stop()
+      fingerprintPolicyAllowed = true
+      fingerprintPolicyReason = "allowed"
+      fingerprintPolicyRemainingSeconds = 0
+    }
+  }
+
+  function refreshReadinessStatus() {
+    if (!hasReadinessPolicy || readinessCheckProc.running) return
+    var argv = LockPolicy.helperArgv(lockPolicy.readinessHelper, false, "")
+    if (argv.length === 0) return
+    readinessCheckProc.command = argv
+    readinessCheckProc.running = true
+  }
+
+  function refreshFingerprintPolicy() {
+    if (!hasBiometricPolicy || fingerprintPolicyStatus.running) return
+    var argv = LockPolicy.helperArgv(lockPolicy.biometricPolicyHelper, false, "status")
+    if (argv.length === 0) return
+    fingerprintPolicyStatus.command = argv
+    fingerprintPolicyStatus.running = true
+  }
+
+  // Advisory session lock state for user-session consumers (e.g. status UI).
+  // Not a security trust boundary — ext-session-lock and PAM are authoritative.
+  function writeSessionLockState(state) {
+    if (!runtimeDir) return
+    var token = state === "locked" ? "locked" : "unlocked"
+    Quickshell.execDetached([
+      "bash", "-c",
+      "umask 077 && tmp=$(mktemp \"$1/.omarchy-session-lock-state.XXXXXX\") && printf '%s\\n' \"$2\" >\"$tmp\" && mv -f \"$tmp\" \"$1/omarchy-session-lock-state\"",
+      "--", runtimeDir, token
+    ])
+  }
 
   function realScreenCount() {
     var screens = Quickshell.screens || []
@@ -181,8 +251,9 @@ Item {
     fingerprintRecheckTimer.stop()
     fingerprintConfigured = status === "yes"
     if (lockRequested && fingerprintConfigured) {
+      if (hasBiometricPolicy) refreshFingerprintPolicy()
       // A pending retry already owns the next attempt.
-      if (!fingerprintRetryTimer.running) startFingerprint()
+      else if (!fingerprintRetryTimer.running) startFingerprint()
     } else if (!fingerprintConfigured) {
       // abort() delivers no completion signal, so close the attempt here
       // too; settle returns before arming a retry while unconfigured.
@@ -218,6 +289,9 @@ Item {
     fingerprintRetryTimer.stop()
     fingerprintReachTimer.stop()
     fingerprintResumeTimer.stop()
+    fingerprintPolicyExpiryTimer.stop()
+    unlockTransitionTimer.stop()
+    policyPrimaryRecord.credential = ""
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
   }
@@ -227,8 +301,18 @@ Item {
       logEvent("lock-denied: missing-pam")
       return false
     }
+    if (hasReadinessPolicy && !readinessConfigured) {
+      logEvent("lock-denied: readiness-not-met")
+      return false
+    }
 
     resetAuthenticationState()
+    if (hasBiometricPolicy) {
+      fingerprintPolicyAllowed = false
+      fingerprintPolicyReason = "checking"
+      fingerprintPolicyRemainingSeconds = 0
+      fingerprintPolicyExpiryTimer.stop()
+    }
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
@@ -237,12 +321,14 @@ Item {
     Qt.callLater(function() {
       root.refreshBackground()
       root.refreshFingerprintStatus()
+      if (root.hasBiometricPolicy) root.refreshFingerprintPolicy()
     })
 
     return true
   }
 
   function finishUnlock() {
+    unlockTransitionTimer.stop()
     if (!root.currentlyLocked()) return
 
     lockRequested = false
@@ -253,8 +339,27 @@ Item {
     idleBlankTimer.stop()
     sessionLock.locked = false
     syncSessionLocked()
+    writeSessionLockState("unlocked")
     logEvent("unlocked")
     runWake()
+  }
+
+  // Let a first-party lock view play a short unlock transition before
+  // releasing ext-session-lock. Authentication has already succeeded; the
+  // 500ms failsafe ensures a stalled or failing view can never strand the lock.
+  function beginUnlockTransition() {
+    if (!root.currentlyLocked()) return
+    if (root.activeLockView
+        && typeof root.activeLockView.beginUnlockTransition === "function") {
+      unlockTransitionTimer.restart()
+      try {
+        root.activeLockView.beginUnlockTransition()
+        return
+      } catch (e) {
+        console.warn("omarchy lock: custom unlock transition threw:", e)
+      }
+    }
+    finishUnlock()
   }
 
   function armBlankTimer(delayMs) {
@@ -305,7 +410,7 @@ Item {
     } else {
       fingerprintRetryTimer.interval = Math.max(FingerprintModel.MATCH_RETRY_MS, fingerprintRetryDueMs - Date.now())
     }
-    if (lockRequested && fingerprintConfigured && !fingerprintAuthenticating) fingerprintRetryTimer.restart()
+    if (lockRequested && fingerprintConfigured && fingerprintPolicyAllowed && !fingerprintAuthenticating) fingerprintRetryTimer.restart()
   }
 
   // A resume brings no input to wake the lock, so after a lock request the
@@ -413,7 +518,8 @@ Item {
   }
 
   function startFingerprint() {
-    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused) return
+    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured
+        || !fingerprintPolicyAllowed || fingerprintPaused) return
     if (fingerprintPam.active || fingerprintAuthenticating) return
 
     fingerprintAuthenticating = true
@@ -479,13 +585,22 @@ Item {
   }
 
   function handleFingerprintFinished(result) {
-    if (result === PamResult.Success && lockRequested) {
+    if (result === PamResult.Success && lockRequested && fingerprintPolicyAllowed) {
       // A match after a run of misses is the recovery too; the unlock resets
       // the streak without settling, so log it here or it leaves no trace.
       if (fingerprintUnreachedStreak > 0) logEvent("fingerprint-recovered: streak=" + fingerprintUnreachedStreak)
-      finishUnlock()
+      beginUnlockTransition()
     } else {
       settleFingerprintAttempt(result === PamResult.Error)
+      if (lockRequested && fingerprintConfigured && fingerprintPolicyAllowed && hasBiometricPolicy) {
+        if (!fingerprintFailureRecord.running) {
+          var argv = LockPolicy.helperArgv(lockPolicy.biometricPolicyHelper, lockPolicy.biometricPolicyUseSudo, "biometric-failure")
+          if (argv.length > 0) {
+            fingerprintFailureRecord.command = argv
+            fingerprintFailureRecord.running = true
+          }
+        }
+      }
     }
   }
 
@@ -511,6 +626,7 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
+        root.writeSessionLockState("locked")
       }
 
       if (!locked && root.lockRequested) {
@@ -519,6 +635,7 @@ Item {
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.resetAuthenticationState()
+        root.writeSessionLockState("unlocked")
         root.runWake()
       }
     }
@@ -531,27 +648,83 @@ Item {
 
       color: Commons.Color.background
 
-      LockView {
-        id: lockView
+      readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
+
+      Component {
+        id: builtinLockViewComponent
+
+        LockView {
+          anchors.fill: parent
+          backgroundPath: root.backgroundPath
+          videoPosterPath: root.videoPosterPath
+          backgroundVersion: lockSurface.wallpaperRequest.version
+          backgroundVersionPrefix: lockSurface.wallpaperRequest.versionPrefix
+          wallpaperDecodeSize: Qt.size(lockSurface.wallpaperRequest.width, lockSurface.wallpaperRequest.height)
+          fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
+          fingerprintUnavailable: root.fingerprintUnavailable
+          authenticatingPassword: root.authenticatingPassword
+          failureMessage: root.failureMessage
+          failedAttempts: root.failedAttempts
+          inputEnabled: root.lockRequested
+          loadBackground: root.locked
+          passwordText: root.enteredPassword
+          onPasswordTextEdited: function(password) { root.enteredPassword = password }
+          onSubmitPassword: function(password) { root.submitPassword(password) }
+          onClearFailureRequested: root.failureMessage = ""
+          onWakeRequested: root.runWake()
+        }
+      }
+
+      Loader {
+        id: customLockViewLoader
         anchors.fill: parent
-        readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
-        backgroundPath: root.backgroundPath
-        videoPosterPath: root.videoPosterPath
-        backgroundVersion: wallpaperRequest.version
-        backgroundVersionPrefix: wallpaperRequest.versionPrefix
-        wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-        fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
-        fingerprintUnavailable: root.fingerprintUnavailable
-        authenticatingPassword: root.authenticatingPassword
-        failureMessage: root.failureMessage
-        failedAttempts: root.failedAttempts
-        inputEnabled: root.lockRequested
-        loadBackground: root.locked
-        passwordText: root.enteredPassword
-        onPasswordTextEdited: function(password) { root.enteredPassword = password }
-        onSubmitPassword: function(password) { root.submitPassword(password) }
-        onClearFailureRequested: root.failureMessage = ""
-        onWakeRequested: root.runWake()
+        asynchronous: false
+        active: root.customLockViewUrl !== ""
+        source: active ? root.customLockViewUrl : ""
+        onStatusChanged: {
+          if (status === Loader.Error) {
+            console.warn("omarchy lock: first-party lock-view failed to load, falling back to built-in LockView:", source)
+          }
+        }
+
+        readonly property bool ready: active && status === Loader.Ready && !!item
+        onItemChanged: root.activeLockView = ready ? item : builtinLockViewLoader.item
+
+        Binding { target: customLockViewLoader.item; property: "shell"; value: root.shell; when: customLockViewLoader.ready && ("shell" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "backgroundPath"; value: root.backgroundPath; when: customLockViewLoader.ready && ("backgroundPath" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "videoPosterPath"; value: root.videoPosterPath; when: customLockViewLoader.ready && ("videoPosterPath" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "backgroundVersion"; value: lockSurface.wallpaperRequest.version; when: customLockViewLoader.ready && ("backgroundVersion" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "backgroundVersionPrefix"; value: lockSurface.wallpaperRequest.versionPrefix; when: customLockViewLoader.ready && ("backgroundVersionPrefix" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "wallpaperDecodeSize"; value: Qt.size(lockSurface.wallpaperRequest.width, lockSurface.wallpaperRequest.height); when: customLockViewLoader.ready && ("wallpaperDecodeSize" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "fingerprintConfigured"; value: root.fingerprintConfigured || root.fingerprintUnavailable; when: customLockViewLoader.ready && ("fingerprintConfigured" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "fingerprintUnavailable"; value: root.fingerprintUnavailable; when: customLockViewLoader.ready && ("fingerprintUnavailable" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "fingerprintAllowed"; value: root.fingerprintPolicyAllowed; when: customLockViewLoader.ready && ("fingerprintAllowed" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "fingerprintPolicyReason"; value: root.fingerprintPolicyReason; when: customLockViewLoader.ready && ("fingerprintPolicyReason" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "authenticatingPassword"; value: root.authenticatingPassword; when: customLockViewLoader.ready && ("authenticatingPassword" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "failureMessage"; value: root.failureMessage; when: customLockViewLoader.ready && ("failureMessage" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "failedAttempts"; value: root.failedAttempts; when: customLockViewLoader.ready && ("failedAttempts" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "inputEnabled"; value: root.lockRequested; when: customLockViewLoader.ready && ("inputEnabled" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "loadBackground"; value: root.locked; when: customLockViewLoader.ready && ("loadBackground" in customLockViewLoader.item) }
+        Binding { target: customLockViewLoader.item; property: "passwordText"; value: root.enteredPassword; when: customLockViewLoader.ready && ("passwordText" in customLockViewLoader.item) }
+
+        Connections {
+          target: customLockViewLoader.ready ? customLockViewLoader.item : null
+          ignoreUnknownSignals: true
+          function onPasswordTextEdited(password) { root.enteredPassword = password }
+          function onSubmitPassword(password) { root.submitPassword(password) }
+          function onClearFailureRequested() { root.failureMessage = "" }
+          function onWakeRequested() { root.runWake() }
+          function onUnlockTransitionFinished() { root.finishUnlock() }
+        }
+      }
+
+      Loader {
+        id: builtinLockViewLoader
+        anchors.fill: parent
+        asynchronous: false
+        active: !customLockViewLoader.ready
+        sourceComponent: builtinLockViewComponent
+        onItemChanged: if (!customLockViewLoader.ready) root.activeLockView = item
       }
 
     }
@@ -571,26 +744,84 @@ Item {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
-    LockView {
+    readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
+
+    Component {
+      id: builtinPreviewLockViewComponent
+
+      LockView {
+        anchors.fill: parent
+        backgroundPath: root.backgroundPath
+        videoPosterPath: root.videoPosterPath
+        backgroundVersion: previewWindow.wallpaperRequest.version
+        backgroundVersionPrefix: previewWindow.wallpaperRequest.versionPrefix
+        wallpaperDecodeSize: Qt.size(previewWindow.wallpaperRequest.width, previewWindow.wallpaperRequest.height)
+        fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
+        fingerprintUnavailable: root.fingerprintUnavailable
+        authenticatingPassword: false
+        failureMessage: ""
+        failedAttempts: 0
+        inputEnabled: false
+        loadBackground: root.previewVisible
+        passwordText: ""
+      }
+    }
+
+    Loader {
+      id: customPreviewLockViewLoader
       anchors.fill: parent
-      readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
-      backgroundPath: root.backgroundPath
-      videoPosterPath: root.videoPosterPath
-      backgroundVersion: wallpaperRequest.version
-      backgroundVersionPrefix: wallpaperRequest.versionPrefix
-      wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-      fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
-      fingerprintUnavailable: root.fingerprintUnavailable
-      authenticatingPassword: false
-      failureMessage: ""
-      failedAttempts: 0
-      inputEnabled: false
-      loadBackground: root.previewVisible
-      passwordText: ""
+      asynchronous: false
+      active: root.customLockViewUrl !== ""
+      source: active ? root.customLockViewUrl : ""
+      readonly property bool ready: active && status === Loader.Ready && !!item
+      onStatusChanged: {
+        if (status === Loader.Error) {
+          console.warn("omarchy lock: first-party preview lock-view failed to load, falling back to built-in LockView:", source)
+        }
+      }
+
+      Binding { target: customPreviewLockViewLoader.item; property: "shell"; value: root.shell; when: customPreviewLockViewLoader.ready && ("shell" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "backgroundPath"; value: root.backgroundPath; when: customPreviewLockViewLoader.ready && ("backgroundPath" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "videoPosterPath"; value: root.videoPosterPath; when: customPreviewLockViewLoader.ready && ("videoPosterPath" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "backgroundVersion"; value: previewWindow.wallpaperRequest.version; when: customPreviewLockViewLoader.ready && ("backgroundVersion" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "backgroundVersionPrefix"; value: previewWindow.wallpaperRequest.versionPrefix; when: customPreviewLockViewLoader.ready && ("backgroundVersionPrefix" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "wallpaperDecodeSize"; value: Qt.size(previewWindow.wallpaperRequest.width, previewWindow.wallpaperRequest.height); when: customPreviewLockViewLoader.ready && ("wallpaperDecodeSize" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "fingerprintConfigured"; value: true; when: customPreviewLockViewLoader.ready && ("fingerprintConfigured" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "fingerprintUnavailable"; value: false; when: customPreviewLockViewLoader.ready && ("fingerprintUnavailable" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "fingerprintAllowed"; value: true; when: customPreviewLockViewLoader.ready && ("fingerprintAllowed" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "fingerprintPolicyReason"; value: "allowed"; when: customPreviewLockViewLoader.ready && ("fingerprintPolicyReason" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "authenticatingPassword"; value: false; when: customPreviewLockViewLoader.ready && ("authenticatingPassword" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "failureMessage"; value: ""; when: customPreviewLockViewLoader.ready && ("failureMessage" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "failedAttempts"; value: 0; when: customPreviewLockViewLoader.ready && ("failedAttempts" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "inputEnabled"; value: true; when: customPreviewLockViewLoader.ready && ("inputEnabled" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "loadBackground"; value: root.previewVisible; when: customPreviewLockViewLoader.ready && ("loadBackground" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "passwordText"; value: ""; when: customPreviewLockViewLoader.ready && ("passwordText" in customPreviewLockViewLoader.item) }
+      Binding { target: customPreviewLockViewLoader.item; property: "previewMode"; value: true; when: customPreviewLockViewLoader.ready && ("previewMode" in customPreviewLockViewLoader.item) }
+
+      Connections {
+        target: customPreviewLockViewLoader.ready ? customPreviewLockViewLoader.item : null
+        ignoreUnknownSignals: true
+        function onSubmitPassword() {
+          if (customPreviewLockViewLoader.item && typeof customPreviewLockViewLoader.item.beginUnlockTransition === "function")
+            customPreviewLockViewLoader.item.beginUnlockTransition()
+          else
+            root.previewVisible = false
+        }
+        function onUnlockTransitionFinished() { root.previewVisible = false }
+      }
+    }
+
+    Loader {
+      id: builtinPreviewLockViewLoader
+      anchors.fill: parent
+      asynchronous: false
+      active: !customPreviewLockViewLoader.ready
+      sourceComponent: builtinPreviewLockViewComponent
     }
 
     MouseArea {
       anchors.fill: parent
+      enabled: !customPreviewLockViewLoader.ready
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: root.previewVisible = false
     }
@@ -612,9 +843,25 @@ Item {
         return
       }
       if (result === PamResult.Success) {
-        root.authenticatingPassword = false
-        root.pendingPassword = ""
-        root.finishUnlock()
+        if (root.hasBiometricPolicy) {
+          root.fingerprintPolicyAllowed = false
+          if (fingerprintPam.active) fingerprintPam.abort()
+          root.fingerprintAuthenticating = false
+          var argv = LockPolicy.helperArgv(root.lockPolicy.biometricPolicyHelper, root.lockPolicy.biometricPolicyUseSudo, "primary-success")
+          if (argv.length > 0) {
+            policyPrimaryRecord.credential = root.pendingPassword
+            policyPrimaryRecord.command = argv
+            policyPrimaryRecord.running = true
+          } else {
+            root.authenticatingPassword = false
+            root.pendingPassword = ""
+            root.beginUnlockTransition()
+          }
+        } else {
+          root.authenticatingPassword = false
+          root.pendingPassword = ""
+          root.beginUnlockTransition()
+        }
       } else {
         root.handlePasswordFailure()
       }
@@ -640,6 +887,25 @@ Item {
 
     onError: function(error) {
       root.settleFingerprintAttempt(true)
+      if (root.lockRequested && root.fingerprintConfigured && root.fingerprintPolicyAllowed && root.hasBiometricPolicy) {
+        if (!fingerprintFailureRecord.running) {
+          var argv = LockPolicy.helperArgv(root.lockPolicy.biometricPolicyHelper, root.lockPolicy.biometricPolicyUseSudo, "biometric-failure")
+          if (argv.length > 0) {
+            fingerprintFailureRecord.command = argv
+            fingerprintFailureRecord.running = true
+          }
+        }
+      }
+    }
+  }
+
+  Timer {
+    id: unlockTransitionTimer
+    interval: 500
+    repeat: false
+    onTriggered: {
+      root.logEvent("unlock-transition-timeout")
+      root.finishUnlock()
     }
   }
 
@@ -826,6 +1092,105 @@ Item {
   }
 
   Process {
+    id: fingerprintPolicyStatus
+    stdout: StdioCollector { id: fingerprintPolicyOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      var result = LockPolicy.parseBiometricPolicyOutput(fingerprintPolicyOutput.text, exitCode)
+      root.fingerprintPolicyAllowed = result.allowed
+      root.fingerprintPolicyReason = result.reason
+      root.fingerprintPolicyRemainingSeconds = result.remainingSeconds
+      fingerprintPolicyExpiryTimer.stop()
+      if (!root.fingerprintPolicyAllowed && fingerprintPam.active) {
+        fingerprintPam.abort()
+      } else if (root.fingerprintPolicyAllowed && root.lockRequested) {
+        if (root.fingerprintPolicyRemainingSeconds > 0) {
+          fingerprintPolicyExpiryTimer.interval = Math.max(1000, root.fingerprintPolicyRemainingSeconds * 1000)
+          fingerprintPolicyExpiryTimer.restart()
+        }
+        if (!fingerprintRetryTimer.running) root.startFingerprint()
+      }
+    }
+  }
+
+  Timer {
+    id: fingerprintPolicyExpiryTimer
+    interval: 60000
+    repeat: false
+    onTriggered: {
+      root.fingerprintPolicyAllowed = false
+      root.fingerprintPolicyReason = "checking"
+      if (fingerprintPam.active) fingerprintPam.abort()
+      root.refreshFingerprintPolicy()
+    }
+  }
+
+  Process {
+    id: fingerprintFailureRecord
+    onExited: function(exitCode) {
+      if (exitCode === 0) {
+        root.refreshFingerprintPolicy()
+      } else {
+        root.fingerprintPolicyAllowed = false
+        root.fingerprintPolicyReason = "record-failed"
+        if (fingerprintPam.active) fingerprintPam.abort()
+        root.logEvent("auth-policy: biometric failure record failed")
+      }
+    }
+  }
+
+  Process {
+    id: policyPrimaryRecord
+    property string credential: ""
+    stdinEnabled: true
+    stdout: SplitParser {
+      onRead: function(line) {
+        var result = {}
+        try { result = JSON.parse(String(line || "{}")) } catch (e) { return }
+        if (result.ready === true) {
+          policyPrimaryRecord.write(policyPrimaryRecord.credential + "\n")
+          policyPrimaryRecord.credential = ""
+          root.pendingPassword = ""
+        }
+      }
+    }
+    onExited: function(exitCode) {
+      policyPrimaryRecord.credential = ""
+      root.pendingPassword = ""
+      root.authenticatingPassword = false
+      if (!root.lockRequested) return
+      root.fingerprintPolicyAllowed = false
+      if (exitCode === 0) {
+        root.beginUnlockTransition()
+      } else {
+        root.failureMessage = "Security policy unavailable. Try again."
+        root.logEvent("auth-policy: primary record failed")
+        root.runWake()
+      }
+    }
+  }
+
+  Process {
+    id: readinessCheckProc
+    stdout: StdioCollector { id: readinessCheckOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      root.readinessConfigured = LockPolicy.parseReadinessOutput(
+        readinessCheckOutput.text,
+        exitCode,
+        root.lockPolicy.readinessMinLength,
+        root.lockPolicy.readinessMaxLength
+      )
+    }
+  }
+
+  Timer {
+    id: readinessRetryTimer
+    interval: 1000
+    repeat: true
+    running: root.hasReadinessPolicy && !root.readinessConfigured
+    onTriggered: root.refreshReadinessStatus()
+  }
+
+  Process {
     id: strandedLockCheckProc
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
     command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
@@ -955,6 +1320,16 @@ Item {
     onFileChanged: reload()
   }
 
+  FileView {
+    id: lockPolicyFile
+    path: root.lockPolicyPath
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.applyLockPolicy(text())
+    onLoadFailed: root.applyLockPolicy("")
+    onFileChanged: reload()
+  }
+
   // No lock before PAM is known good. An answer from before then may be stale --
   // the failsafe can be cleared from a TTY -- so re-ask rather than act on it.
   onPasswordPamConfiguredChanged: {
@@ -978,6 +1353,7 @@ Item {
 
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
+      if (root.hasReadinessPolicy && !root.readinessConfigured) return "readiness-not-met"
       // omarchy-system-sleep-lock asks for the lock before every suspend.
       if (root.currentlyLocked()) root.noteSleepRequested()
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
@@ -1003,6 +1379,8 @@ Item {
         secure: sessionLock.secure,
         realScreens: root.realScreenCount(),
         passwordPam: root.passwordPamConfigured,
+        readinessConfigured: root.readinessConfigured,
+        customLockView: root.customLockViewUrl !== "",
         fingerprint: root.fingerprintConfigured,
         fingerprintUnavailable: root.fingerprintUnavailable,
         authenticating: root.authenticating,
