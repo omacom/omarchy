@@ -26,7 +26,7 @@ The screen that asks for the drive password at boot, and the login screen, draw 
 
 ### Screensaver art
 
-A theme can ship a `screensaver.txt` file. The screensaver shows it when the user has no art of their own. Keep the art to 81 columns wide and 26 rows tall, so it fits on the displays where the Omarchy logo fits. Make the file with `omarchy transcode ascii` or `omarchy ascii`. This file also works in a theme that you install with `omarchy theme install`.
+A theme can ship a UTF-8 `screensaver.txt` file. The screensaver shows it when the user has no art of their own. Aim for at most 81 columns and 26 rows. Make the file with `omarchy transcode ascii` or `omarchy ascii`. This file also works in a theme that you install with `omarchy theme install`.
 
 ### Theming apps Omarchy doesn't cover
 

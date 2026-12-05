@@ -3,24 +3,16 @@
 # omarchy:summary=Launch the Omarchy screensaver on every display.
 # omarchy:args=[force] [options]
 
-# Art order: the caller's -i option, the customized user branding file, the theme art, the bundled art.
-# A user branding file that is byte-identical to logo.txt is the default copy, so it does not count as customized.
-USER_ART="$HOME/.config/omarchy/branding/screensaver.txt"
-THEME_ART="$HOME/.local/state/omarchy/current/theme/screensaver.txt"
+user_art="$HOME/.config/omarchy/branding/screensaver.txt"
+theme_art="$HOME/.local/state/omarchy/current/theme/screensaver.txt"
 
-caller_gave_input=false
-for arg in "$@"; do
-  case $arg in
-  -i* | --input | --input-file | --input=* | --input-file=*) caller_gave_input=true ;;
-  esac
-done
+usable_art() {
+  [[ -f $1 && -s $1 ]] && iconv -f UTF-8 -t UTF-8 "$1" >/dev/null 2>&1
+}
 
-if [[ $caller_gave_input == "true" ]]; then
-  exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
-elif [[ -f $USER_ART ]] && ! cmp -s "$USER_ART" "$OMARCHY_PATH/logo.txt"; then
-  exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
-elif [[ -s $THEME_ART ]]; then
-  exec /usr/lib/omarchy-screensaver/omarchy-screensaver -i "$THEME_ART" "$@"
-else
-  exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
+# Reset copies the stock logo to branding. The renderer uses the last input flag.
+if usable_art "$theme_art" && { ! usable_art "$user_art" || cmp -s "$user_art" "$OMARCHY_PATH/logo.txt"; }; then
+  set -- -i "$theme_art" "$@"
 fi
+
+exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
