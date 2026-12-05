@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
 import threading
 import time
-from typing import Iterator
+from typing import Callable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
 AEC_SINK_NAME = "omarchy_voice_aec_sink"
@@ -301,6 +303,202 @@ context.modules = [
     self.stop()
 
 
+_SINK_INPUT_HDR_RE = re.compile(r"^Sink Input #(\d+)\s*$")
+_SINK_INPUT_VOL_RE = re.compile(r"(\d+)%")
+_SINK_INPUT_PROP_RE = re.compile(r'^\s*([a-zA-Z0-9_.-]+)\s*=\s*"([^"]*)"\s*$')
+_PACTL_NEW_SI_RE = re.compile(r"Event 'new' on sink-input #(\d+)")
+
+
+def parse_sink_inputs(text: str) -> list[dict]:
+  """Parse `pactl list sink-inputs` text into lightweight stream descriptors."""
+  streams: list[dict] = []
+  cur: dict | None = None
+  for raw in text.splitlines():
+    m = _SINK_INPUT_HDR_RE.match(raw)
+    if m:
+      if cur is not None:
+        streams.append(cur)
+      cur = {"id": m.group(1), "volume_pct": None, "props": {}}
+      continue
+    if cur is None:
+      continue
+    stripped = raw.strip()
+    if stripped.startswith("Volume:") and cur["volume_pct"] is None:
+      vm = _SINK_INPUT_VOL_RE.search(stripped)
+      if vm:
+        cur["volume_pct"] = int(vm.group(1))
+    else:
+      pm = _SINK_INPUT_PROP_RE.match(raw)
+      if pm:
+        cur["props"][pm.group(1)] = pm.group(2)
+  if cur is not None:
+    streams.append(cur)
+  return streams
+
+
+def _is_duckable_stream(stream: dict) -> bool:
+  props = stream.get("props") or {}
+  app = str(props.get("application.name") or "").strip()
+  node = str(props.get("node.name") or "").strip().lower()
+  media = str(props.get("media.name") or "").strip().lower()
+  # Skip internal PipeWire DSP filter chains (e.g. omarchy_speaker_tuning -> Laptop Speakers)
+  # which have no application.name, and never duck our own voice playback.
+  if not app:
+    return False
+  low_app = app.lower()
+  if any(tok in low_app for tok in ("omarchy voice", "pw-play", "paplay")):
+    return False
+  if node.startswith(("omarchy_speaker_tuning", "omarchy_voice_")):
+    return False
+  if media == "laptop speakers":
+    return False
+  return True
+
+
+class AudioDucker:
+  """Temporarily ducks background music/media streams while Voice is active so speech is clear over music."""
+
+  def __init__(
+    self,
+    state_dir: Path | None = None,
+    duck_pct: int = 12,
+    enabled: bool = True,
+    runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+    watch_new: bool = True,
+  ) -> None:
+    self.state_dir = state_dir
+    self.duck_pct = max(5, min(50, int(duck_pct)))
+    self.enabled = enabled
+    self._run = runner or (
+      lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
+    )
+    self._watch_new = watch_new
+    self._lock = threading.Lock()
+    self._saved: dict[str, int] = {}
+    self._sub_proc: subprocess.Popen[str] | None = None
+    self._stop_ev = threading.Event()
+
+  def _state_file(self) -> Path | None:
+    return (self.state_dir / "ducked.json") if self.state_dir else None
+
+  def _persist(self) -> None:
+    sf = self._state_file()
+    if sf is None:
+      return
+    try:
+      sf.parent.mkdir(parents=True, exist_ok=True)
+      if self._saved:
+        sf.write_text(json.dumps(self._saved) + "\n", encoding="utf-8")
+        os.chmod(sf, 0o600)
+      elif sf.exists():
+        sf.unlink()
+    except OSError:
+      pass
+
+  def restore_stale(self) -> None:
+    sf = self._state_file()
+    if sf is None or not sf.is_file():
+      return
+    try:
+      data = json.loads(sf.read_text(encoding="utf-8"))
+      if isinstance(data, dict):
+        for sid, pct in data.items():
+          if str(sid).isdigit() and isinstance(pct, int) and 0 <= pct <= 150:
+            self._run(["pactl", "set-sink-input-volume", str(sid), f"{pct}%"])
+    except Exception:
+      pass
+    try:
+      sf.unlink(missing_ok=True)
+    except OSError:
+      pass
+
+  def duck_all(self) -> int:
+    if not self.enabled or not shutil.which("pactl"):
+      return 0
+    proc = self._run(["pactl", "list", "sink-inputs"])
+    if proc.returncode != 0:
+      return 0
+    ducked = 0
+    with self._lock:
+      for stream in parse_sink_inputs(proc.stdout):
+        sid = str(stream.get("id") or "")
+        vol = stream.get("volume_pct")
+        if not sid or vol is None or not _is_duckable_stream(stream):
+          continue
+        if sid in self._saved or vol <= self.duck_pct:
+          continue
+        res = self._run(["pactl", "set-sink-input-volume", sid, f"{self.duck_pct}%"])
+        if res.returncode == 0:
+          self._saved[sid] = vol
+          ducked += 1
+      if ducked:
+        self._persist()
+    return ducked
+
+  def _watch_loop(self) -> None:
+    try:
+      proc = subprocess.Popen(
+        ["pactl", "subscribe"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        bufsize=1,
+      )
+      self._sub_proc = proc
+      assert proc.stdout is not None
+      for line in proc.stdout:
+        if self._stop_ev.is_set():
+          break
+        if _PACTL_NEW_SI_RE.search(line):
+          self.duck_all()
+    except OSError:
+      pass
+
+  def start(self) -> int:
+    self.restore_stale()
+    count = self.duck_all()
+    if self.enabled and self._watch_new and shutil.which("pactl"):
+      self._stop_ev.clear()
+      threading.Thread(target=self._watch_loop, daemon=True).start()
+    return count
+
+  def stop(self) -> None:
+    self._stop_ev.set()
+    proc = self._sub_proc
+    self._sub_proc = None
+    if proc is not None and proc.poll() is None:
+      try:
+        proc.terminate()
+        proc.wait(timeout=0.3)
+      except Exception:
+        try:
+          proc.kill()
+        except Exception:
+          pass
+    with self._lock:
+      saved = dict(self._saved)
+      self._saved.clear()
+    for sid, orig_pct in saved.items():
+      try:
+        self._run(["pactl", "set-sink-input-volume", sid, f"{orig_pct}%"])
+      except Exception:
+        pass
+    sf = self._state_file()
+    if sf is not None:
+      try:
+        sf.unlink(missing_ok=True)
+      except OSError:
+        pass
+
+  def __enter__(self) -> "AudioDucker":
+    self.start()
+    return self
+
+  def __exit__(self, *_exc) -> None:
+    self.stop()
+
+
 class AudioCapture:
   """Streams fixed-size 16-bit signed mono PCM frames from PipeWire."""
 
@@ -443,11 +641,14 @@ class AudioPlayer:
     with self._lock:
       if self._interrupted.is_set():
         return False
+      env = os.environ.copy()
+      env["PIPEWIRE_PROPS"] = 'application.name="Omarchy Voice"'
       proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        env=env,
       )
       self._proc = proc
 

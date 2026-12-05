@@ -207,6 +207,18 @@ def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProc
   return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
 
 
+def _hypr_dispatch(
+  runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
+  lua_expr: str,
+  fallback: list[str],
+) -> subprocess.CompletedProcess[str]:
+  """Dispatch a Hyprland Lua expression, falling back to classic hyprctl syntax if needed."""
+  proc = runner(["hyprctl", "dispatch", lua_expr])
+  if proc.returncode == 0 and not (proc.stdout or "").lstrip().startswith("error:"):
+    return proc
+  return runner(["hyprctl", "dispatch", *fallback])
+
+
 _POLITE_PREFIX_RE = re.compile(
   r"^(?:(?:hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
@@ -561,17 +573,17 @@ def try_local_reflex(
     return "Turned brightness down."
 
   if lower in ("next workspace", "workspace right"):
-    run(["hyprctl", "dispatch", "workspace", "+1"])
+    _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m+1" })', ["workspace", "+1"])
     return "Next workspace."
   if lower in ("previous workspace", "prev workspace", "workspace left"):
-    run(["hyprctl", "dispatch", "workspace", "-1"])
+    _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
     return "Previous workspace."
 
   m = re.fullmatch(r"(?:go to |switch to |open |move to )?workspace ([a-z0-9]+)", lower)
   if m:
     ws = _parse_workspace_num(m.group(1))
     if ws is not None:
-      run(["hyprctl", "dispatch", "workspace", str(ws)])
+      _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
       return f"Switched to workspace {ws}."
 
   if lower in ("next background", "next wallpaper", "change wallpaper", "change background"):
@@ -1385,34 +1397,34 @@ class RoutedVoiceBrain:
     if tool_name == "window_action":
       act = str(args.get("action") or "").lower()
       if act == "close":
-        self.runner(["hyprctl", "dispatch", "killactive"])
+        _hypr_dispatch(self.runner, "hl.dsp.window.close()", ["killactive"])
         return "Closed the window."
       if act == "fullscreen":
-        self.runner(["hyprctl", "dispatch", "fullscreen", "0"])
+        _hypr_dispatch(self.runner, 'hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"])
         return "Toggled fullscreen."
       if act == "float":
-        self.runner(["hyprctl", "dispatch", "togglefloating"])
+        _hypr_dispatch(self.runner, 'hl.dsp.window.float({ action = "toggle" })', ["togglefloating"])
         return "Toggled floating mode."
       if act == "toggle_split":
-        self.runner(["hyprctl", "dispatch", "togglesplit"])
+        _hypr_dispatch(self.runner, 'hl.dsp.layout("togglesplit")', ["togglesplit"])
         return "Flipped the window split."
       if act == "center":
-        self.runner(["hyprctl", "dispatch", "centerwindow"])
+        _hypr_dispatch(self.runner, "hl.dsp.window.center()", ["centerwindow"])
         return "Centered the window."
       focus_dirs = {"focus_left": ("l", "left"), "focus_right": ("r", "right"), "focus_up": ("u", "up"), "focus_down": ("d", "down")}
       if act in focus_dirs:
         code, word = focus_dirs[act]
-        self.runner(["hyprctl", "dispatch", "movefocus", code])
+        _hypr_dispatch(self.runner, f'hl.dsp.focus({{ direction = "{code}" }})', ["movefocus", code])
         return f"Focused {word}."
       swap_dirs = {"swap_left": ("l", "left"), "swap_right": ("r", "right")}
       if act in swap_dirs:
         code, word = swap_dirs[act]
-        self.runner(["hyprctl", "dispatch", "swapwindow", code])
+        _hypr_dispatch(self.runner, f'hl.dsp.window.swap({{ direction = "{code}" }})', ["swapwindow", code])
         return f"Swapped window {word}."
       if act == "move_workspace" and args.get("workspace") is not None:
         ws = _parse_workspace_num(args.get("workspace"))
         if ws is not None:
-          self.runner(["hyprctl", "dispatch", "movetoworkspace", str(ws)])
+          _hypr_dispatch(self.runner, f"o.workspaces.move_window({ws})", ["movetoworkspace", str(ws)])
           return f"Moved window to workspace {ws}."
       if act == "cancel_tasks":
         n = on_cancel_tasks() if on_cancel_tasks else 0
@@ -1422,14 +1434,14 @@ class RoutedVoiceBrain:
     if tool_name == "switch_workspace":
       target = str(args.get("target") or "").strip().lower()
       if target == "next":
-        self.runner(["hyprctl", "dispatch", "workspace", "+1"])
+        _hypr_dispatch(self.runner, 'hl.dsp.focus({ workspace = "m+1" })', ["workspace", "+1"])
         return "Next workspace."
       if target in ("previous", "prev"):
-        self.runner(["hyprctl", "dispatch", "workspace", "-1"])
+        _hypr_dispatch(self.runner, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
         return "Previous workspace."
       ws = _parse_workspace_num(target)
       if ws is not None:
-        self.runner(["hyprctl", "dispatch", "workspace", str(ws)])
+        _hypr_dispatch(self.runner, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
         return f"Switched to workspace {ws}."
       return None
 

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -16,6 +17,7 @@ from typing import Callable, Iterable
 
 from .audio import (
   AudioCapture,
+  AudioDucker,
   AudioPlayer,
   PipeWireAEC,
   has_webrtc_aec,
@@ -48,13 +50,65 @@ SPEAKER_BARGE_IN_VAD = 0.78
 SPEAKER_BARGE_IN_RMS = 0.022
 POST_SPEECH_GUARD_SECS = 0.60
 SMART_TURN_THRESHOLD = 0.55
-DEFAULT_VOICE = "af_heart"
+VOICE_PRESETS = ("woman", "man", "child")
+VOICE_ALIASES = {
+  "woman": "woman", "female": "woman", "lady": "woman", "her": "woman", "she": "woman",
+  "man": "man", "male": "man", "guy": "man", "him": "man", "he": "man",
+  "child": "child", "kid": "child", "boy": "child", "girl": "child", "young": "child",
+}
+DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
+MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
 MAX_HISTORY_TURNS = 8
 AGENT_FILLER_DELAY_SECS = 0.25
 LOCAL_FILLER_DELAY_SECS = 1.15
 FILLER_PHRASES = ("Give me a second.", "On it.", "Let me check.")
+
+_VOICE_SWITCH_RE = re.compile(
+  r"^(?:(?:hey|hi|ok|okay|omarchy|please|can you|could you)\s+)*"
+  r"(?:switch|change|set|use|pick|choose)(?:\s+(?:your|the|my))?\s+"
+  r"(?:voice\s+(?:to\s+)?(?:the\s+|a\s+)?|"
+  r"(?:the\s+|a\s+)?)"
+  r"(woman|female|lady|man|male|guy|child|kid|boy|girl)(?:\s+voice)?[.!?]*$",
+  re.IGNORECASE,
+)
+
+
+def voice_config_path() -> Path:
+  xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+  base = Path(xdg) if (xdg and os.path.isabs(xdg)) else (Path.home() / ".config")
+  return base / "omarchy" / "voice.json"
+
+
+def normalize_voice_name(raw: str) -> str:
+  cleaned = (raw or "").strip()
+  if not cleaned:
+    return DEFAULT_VOICE
+  return VOICE_ALIASES.get(cleaned.lower(), cleaned)
+
+
+def load_voice_preference() -> str:
+  path = voice_config_path()
+  try:
+    if path.is_file():
+      data = json.loads(path.read_text(encoding="utf-8"))
+      if isinstance(data, dict) and data.get("voice"):
+        return normalize_voice_name(str(data["voice"]))
+  except Exception:
+    pass
+  return DEFAULT_VOICE
+
+
+def save_voice_preference(voice: str) -> str:
+  chosen = normalize_voice_name(voice)
+  path = voice_config_path()
+  path.parent.mkdir(parents=True, exist_ok=True)
+  tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+  tmp.write_text(json.dumps({"voice": chosen}, indent=2) + "\n", encoding="utf-8")
+  os.chmod(tmp, 0o600)
+  os.replace(tmp, path)
+  return chosen
 
 
 def runtime_dir() -> Path:
@@ -328,6 +382,19 @@ class VoiceEngine:
         return
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+
+      vm = _VOICE_SWITCH_RE.match(user_text.strip())
+      if vm:
+        chosen = save_voice_preference(vm.group(1))
+        self.voice = chosen
+        self._speak_stream(
+          user_text,
+          iter([f"Switched to the {chosen} voice."]),
+          turn_id,
+          turn_cancel,
+          filler_delay=None,
+        )
+        return
 
       reflex_reply = self.reflex_fn(user_text) if self.reflex_fn else None
       if not self._is_current_turn(turn_id, turn_cancel):
@@ -635,6 +702,16 @@ class VoiceEngine:
             self.overlay.update(active=True, phase="listening")
           speech_buf.extend(frame)
           silence_frames = 0
+          if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
+            utterance = bytes(speech_buf)
+            speech_buf.clear()
+            in_speech = False
+            silence_frames = 0
+            self.client.reset_vad()
+            self._start_turn(utterance)
+            if self.once:
+              self._wait_active_turn(timeout=120.0)
+              break
         elif in_speech:
           speech_buf.extend(frame)
           silence_frames += 1
@@ -683,7 +760,8 @@ class VoiceEngine:
       self.overlay.update(active=False, phase="idle")
 
 
-def run_live_session(once: bool = False, voice: str = DEFAULT_VOICE) -> int:
+def run_live_session(once: bool = False, voice: str = "") -> int:
+  chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
   rdir = runtime_dir()
   rdir.mkdir(parents=True, exist_ok=True)
   os.chmod(rdir, 0o700)
@@ -706,18 +784,19 @@ def run_live_session(once: bool = False, voice: str = DEFAULT_VOICE) -> int:
         client.connect()
         brain = resolve_brain()
         overlay = ShellOverlayBridge(rdir)
+        headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
-        with aec:
+        ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)
+        with ducker, aec:
           capture = AudioCapture(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES, target=aec.capture_target)
           player = AudioPlayer(target=aec.playback_target)
-          headphones = is_headphone_output()
           speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
           engine = VoiceEngine(
             client=client,
             brain=brain,
             player=player,
             overlay=overlay,
-            voice=voice or DEFAULT_VOICE,
+            voice=chosen_voice,
             once=once,
             aec_active=aec.active,
             # Full-duplex barge-in on headphones AND on speakers when post-DSP monitor-mode
@@ -753,7 +832,8 @@ def run_live_session(once: bool = False, voice: str = DEFAULT_VOICE) -> int:
   return 0
 
 
-def run_say(text: str, voice: str = DEFAULT_VOICE) -> int:
+def run_say(text: str, voice: str = "") -> int:
+  chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
   chunker = SpokenProseChunker()
   clauses = chunker.feed(text) + chunker.flush()
   if not clauses:
@@ -766,7 +846,7 @@ def run_say(text: str, voice: str = DEFAULT_VOICE) -> int:
     try:
       client.connect()
       for clause in clauses:
-        pcm, sr = client.synthesize(clause, voice=voice or DEFAULT_VOICE, speed=DEFAULT_SPEED)
+        pcm, sr = client.synthesize(clause, voice=chosen_voice, speed=DEFAULT_SPEED)
         if pcm and not player.play_pcm_s16(pcm, sr):
           break
     finally:
