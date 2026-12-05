@@ -694,6 +694,18 @@ function summonAction(action) {
 }
 
 
+function foldDmenuSearch(value) {
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+}
+
+function dmenuMatches(query, label, detail, alias) {
+  if (!query || label.toLowerCase().indexOf(query) >= 0 || detail.toLowerCase().indexOf(query) >= 0)
+    return true
+  if (typeof alias !== "string" || !alias) return false
+  var folded = foldDmenuSearch(query)
+  return folded !== "" && (foldDmenuSearch(label).indexOf(folded) >= 0 || foldDmenuSearch(alias).indexOf(folded) >= 0)
+}
+
 // Multi-select requests return stable values, without icons, in option order.
 function dmenuValue(option) {
   var parts = String(option || "").split("\t")
@@ -810,6 +822,7 @@ if (typeof module !== "undefined") {
     descriptionTextMatches: descriptionTextMatches,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
+    dmenuMatches: dmenuMatches,
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,

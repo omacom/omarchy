@@ -79,6 +79,7 @@ Item {
   readonly property bool dmenuActive: mode === "select" || mode === "input" || mode === "keybindings"
   property string dmenuPrompt: ""
   property var dmenuOptions: []
+  property var dmenuSearchAliases: []
   property string keybindingsRaw: ""
   property var keybindingsEntries: []
   property var keybindingsOptions: []
@@ -708,8 +709,7 @@ Item {
       var icon = parts.length > 1 ? parts.shift() : ""
       var label = parts.shift() || ""
       var detail = parts.join("\t")
-      if (query && label.toLowerCase().indexOf(query) < 0
-          && detail.toLowerCase().indexOf(query) < 0) continue
+      if (!MenuModel.dmenuMatches(query, label, detail, root.dmenuSearchAliases[i])) continue
       rows.push({
         itemId: "dmenu." + i,
         disabled: false,
@@ -1065,6 +1065,7 @@ Item {
     mode = payload.mode === "input" ? "input" : "select"
     dmenuPrompt = String(payload.prompt || (mode === "input" ? Commons.I18n.t("menu.inputPrompt") : Commons.I18n.t("menu.selectPrompt")))
     dmenuOptions = Array.isArray(payload.options) ? payload.options : []
+    dmenuSearchAliases = Array.isArray(payload.searchAliases) ? payload.searchAliases : []
     dmenuMultiple = mode === "select" && payload.multiple === true
     dmenuOnChange = dmenuMultiple && Array.isArray(payload.onChange)
       && payload.onChange.every(function(arg) { return typeof arg === "string" }) ? payload.onChange : []
@@ -1111,6 +1112,7 @@ Item {
     mode = "keybindings"
     dmenuPrompt = root.keybindingsTitle()
     dmenuOptions = root.keybindingsOptions
+    dmenuSearchAliases = []
     dmenuMultiple = false
     dmenuOnChange = []
     dmenuChangeKey = ""
