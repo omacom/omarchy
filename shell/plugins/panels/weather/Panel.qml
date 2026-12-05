@@ -659,6 +659,7 @@ Panel {
           spacing: Style.space(12)
 
           Row {
+            id: locationRow
             visible: !root.editingLocation && root.reportLocation !== ""
             spacing: Style.space(6)
 
@@ -666,10 +667,12 @@ Panel {
               onTapped: root.startEditingLocation()
             }
             HoverHandler {
+              id: locationHover
               cursorShape: Qt.PointingHandCursor
             }
 
             Text {
+              id: locationMarker
               text: ""  // nf-fa-map_marker
               color: Qt.darker(root.bar.foreground, 1.4)
               font.family: root.bar.fontFamily
@@ -677,6 +680,7 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
             }
             Text {
+              id: locationText
               textFormat: Text.PlainText
               text: (root.reportLocation || "").toUpperCase()
               color: Qt.darker(root.bar.foreground, 1.4)
@@ -684,6 +688,13 @@ Panel {
               font.pixelSize: Style.font.body
               font.letterSpacing: 1
               anchors.verticalCenter: parent.verticalCenter
+              elide: Text.ElideRight
+              width: Math.min(implicitWidth, Math.max(0, heroRight.width - locationMarker.implicitWidth - locationRow.spacing))
+            }
+            PanelToolTip {
+              visible: locationHover.hovered && locationText.truncated
+              text: root.reportLocation
+              fontFamily: root.bar.fontFamily
             }
           }
 
