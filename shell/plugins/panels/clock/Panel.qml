@@ -285,6 +285,12 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height || contentWidth > width
+        // Day columns narrow to the width the popup was given, so all seven
+        // stay in view on a narrow screen. A row is the week number, the
+        // gutter and seven days, with a spacing between each. Below the
+        // floor the grid keeps that width and the Flickable pans it.
+        readonly property int dayWidth: Math.max(Style.space(32), Math.min(root.cellWidth,
+          Math.floor((width - root.weekColumnWidth - root.gutterWidth - 8 * root.cellSpacing) / 7)))
 
         Column {
           id: calendarColumn
@@ -299,12 +305,16 @@ Panel {
           //      looking for beats hunting for a reset button.
           Item {
             width: parent.width
-            height: heroRow.height
+            height: Math.round(heroRow.height * heroRow.scale)
 
             Row {
               id: heroRow
               anchors.horizontalCenter: parent.horizontalCenter
+              anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(22)
+              // Shrunk as a whole when a long date outgrows a narrow popup,
+              // so the icon and the date stay one figure and both in view.
+              scale: Math.min(1, parent.width / Math.max(1, width))
 
               Text {
                 // Baseline-aligned, not center-aligned: "July 26" carries a
@@ -338,10 +348,9 @@ Panel {
 
             MouseArea {
               id: heroMouse
-              x: heroRow.x
-              y: heroRow.y
-              width: heroRow.width
-              height: heroRow.height
+              width: Math.round(heroRow.width * heroRow.scale)
+              height: parent.height
+              anchors.horizontalCenter: parent.horizontalCenter
               enabled: !root.viewingCurrentMonth
               hoverEnabled: enabled
               cursorShape: Qt.PointingHandCursor
@@ -379,6 +388,9 @@ Panel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(10)
+                // Shrunk as a whole when long labels outgrow a narrow
+                // popup, like the hero, so both fields stay in view.
+                scale: Math.min(1, parent.width / Math.max(1, width))
 
                 Text {
                   anchors.verticalCenter: parent.verticalCenter
@@ -630,7 +642,7 @@ Panel {
                   Text {
                     textFormat: Text.PlainText
                     required property var modelData
-                    width: root.cellWidth
+                    width: calendarScroll.dayWidth
                     height: Style.space(16)
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -674,7 +686,7 @@ Panel {
                     Rectangle {
                       required property var modelData
 
-                      width: root.cellWidth
+                      width: calendarScroll.dayWidth
                       height: root.cellHeight
                       radius: Style.cornerRadius
                       // Today is outlined, not filled: a lit-up block shouts
@@ -731,6 +743,11 @@ Panel {
               anchors.horizontalCenter: parent.horizontalCenter
               width: gridColumn.width
               height: monthLabel.implicitHeight + Style.space(10)
+              // How far the chevrons reach past the grid: their own padding
+              // when the popup has room, only what is free beside the grid
+              // when it does not, so neither button is clipped at the edge.
+              readonly property real chevronOverhang: Math.min(Style.space(8),
+                Math.max(0, Math.floor((parent.width - width) / 2)))
 
               Text {
                 id: monthLabel
@@ -752,7 +769,7 @@ Panel {
                 // Pulled out by the button's own padding so the glyph, not
                 // its hit box, lines up with the "2026" on the year rail.
                 anchors.left: parent.left
-                anchors.leftMargin: -Style.space(8)
+                anchors.leftMargin: -monthNav.chevronOverhang
                 anchors.verticalCenter: parent.verticalCenter
                 // Previous points back along the reading direction.
                 iconText: Commons.I18n.rightToLeft ? "󰅂" : "󰅁"
@@ -764,7 +781,7 @@ Panel {
 
               PanelActionButton {
                 anchors.right: parent.right
-                anchors.rightMargin: -Style.space(8)
+                anchors.rightMargin: -monthNav.chevronOverhang
                 anchors.verticalCenter: parent.verticalCenter
                 iconText: Commons.I18n.rightToLeft ? "󰅁" : "󰅂"
                 tooltipText: Commons.I18n.t("clock.nextMonth")
