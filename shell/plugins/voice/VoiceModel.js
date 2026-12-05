@@ -69,6 +69,7 @@ function stateFromPayload(payloadJson) {
     mode: String(parsed.mode || "live"),
     brain: String(parsed.brain || ""),
     aec: parsed.aec === true,
+    bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
     userText: userText,
     assistantText: assistantText,
     caption: captionForState(phase, userText, assistantText)

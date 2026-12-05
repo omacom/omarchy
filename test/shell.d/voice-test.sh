@@ -24,12 +24,14 @@ const active = m.stateFromPayload(JSON.stringify({
   phase: "speaking",
   mode: "live",
   aec: true,
+  bg_tasks: 2,
   user_text: "Switch theme to gruvbox",
   assistant_text: "Switching theme to gruvbox."
 }));
 assert.strictEqual(active.opened, true);
 assert.strictEqual(active.phase, "speaking");
 assert.strictEqual(active.aec, true);
+assert.strictEqual(active.bgTasks, 2);
 assert.strictEqual(active.caption, "Switching theme to gruvbox.");
 
 const closed = m.stateFromPayload(JSON.stringify({ active: false, phase: "speaking" }));
@@ -272,10 +274,18 @@ class StubRouterHandler(http.server.BaseHTTPRequestHandler):
     user_msg = req["messages"][-1]["content"].lower()
     if "hacker news" in user_msg:
       tc = {"id": "r1", "type": "function", "function": {"name": "open_url", "arguments": json.dumps({"url": "https://news.ycombinator.com", "private": True})}}
+    elif "youtube" in user_msg:
+      tc = {"id": "r4", "type": "function", "function": {"name": "web_search", "arguments": json.dumps({"query": "PipeWire tutorial", "engine": "youtube"})}}
+    elif "pause" in user_msg:
+      tc = {"id": "r5", "type": "function", "function": {"name": "media_control", "arguments": json.dumps({"action": "play_pause"})}}
+    elif "close this window" in user_msg:
+      tc = {"id": "r6", "type": "function", "function": {"name": "window_action", "arguments": json.dumps({"action": "close"})}}
     elif "screen" in user_msg:
       tc = {"id": "r2", "type": "function", "function": {"name": "see_screen", "arguments": json.dumps({"question": "What is on screen?"})}}
+    elif "explain" in user_msg:
+      tc = {"id": "r7", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "local", "filler": "Let me look into that."})}}
     else:
-      tc = {"id": "r3", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"filler": "Give me a second to check the code."})}}
+      tc = {"id": "r3", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "agent", "filler": "Give me a second to check the code."})}}
     body = json.dumps({"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [tc]}}]}).encode()
     self.send_response(200)
     self.send_header("Content-Type", "application/json")
@@ -290,33 +300,56 @@ try:
   agent_calls = []
   fillers_heard = []
 
+  local_llm_calls = []
+
+  class FakeLocalLLM:
+    name = "local:qwen4"
+    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
+      local_llm_calls.append((user_text, image_jpeg is not None))
+      yield "Local LLM explanation ready."
+
   class FakeAgentBrain:
     name = "agent:codex"
     def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
       agent_calls.append((user_text, image_jpeg is not None))
       yield "Found two race conditions in auth."
 
+  router_ran = []
   rb = RoutedVoiceBrain(
     f"http://127.0.0.1:{rsrv.server_address[1]}/v1",
     "omarchy-voice-router-0.6b",
     "",
     agent_brain=FakeAgentBrain(),
+    vision_brain=FakeLocalLLM(),
+    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")),
     spawn=router_spawned.append,
     screen_capturer=lambda: b"\xff\xd8\xffJPG",
   )
-  # 1. Easy local task: handled locally without touching agent_brain or emitting filler!
+  # 1. Easy local tasks (open_url, web_search, media_control, window_action): zero agent/LLM calls!
   local_out = "".join(rb.stream_reply("Pop open Hacker News in a private tab", [], on_filler=fillers_heard.append))
   assert local_out == "Opening news.ycombinator.com in a private window."
   assert router_spawned[-1] == ["omarchy-launch-browser", "--private", "https://news.ycombinator.com"]
-  assert agent_calls == [] and fillers_heard == []
+  assert "".join(rb.stream_reply("Search YouTube for PipeWire tutorial", [])) == "Searching YouTube for PipeWire tutorial."
+  assert "youtube.com/results?search_query=PipeWire+tutorial" in router_spawned[-1][1]
+  assert "".join(rb.stream_reply("Pause the music", [])) == "Toggled playback."
+  assert router_ran[-1] == ["playerctl", "play-pause"]
+  assert "".join(rb.stream_reply("Close this window", [])) == "Closed the window."
+  assert router_ran[-1] == ["hyprctl", "dispatch", "killactive"]
+  assert agent_calls == [] and local_llm_calls == [] and fillers_heard == []
 
-  # 2. Screen vision: emits filler, captures screenshot, hands image_jpeg to agent/vision brain!
+  # 2. Screen vision: emits filler, captures screenshot, routes to local vision LLM!
   vis_out = "".join(rb.stream_reply("What is on my screen?", [], on_filler=fillers_heard.append))
   assert fillers_heard[-1] == "Let me take a look."
-  assert agent_calls[-1] == ("What is on screen?", True)
-  assert "race conditions" in vis_out
+  assert local_llm_calls[-1] == ("What is on screen?", True)
+  assert "Local LLM explanation" in vis_out
 
-  # 3. Complex task: emits router's tailored filler and seamlessly streams default agent!
+  # 3. Knowledge task -> escalate(target=local) routes to local LLM!
+  loc_esc = "".join(rb.stream_reply("Explain Raft consensus", [], on_filler=fillers_heard.append))
+  assert fillers_heard[-1] == "Let me look into that."
+  assert local_llm_calls[-1] == ("Explain Raft consensus", False)
+  assert "Local LLM explanation" in loc_esc
+
+  # 4. Coding task -> escalate(target=agent) routes to default agent!
   esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))
   assert fillers_heard[-1] == "Give me a second to check the code."
   assert agent_calls[-1] == ("Audit the auth middleware", False)
@@ -611,6 +644,53 @@ assert len(fill_cli.synthesized) >= 2, f"expected filler + answer, got {fill_cli
 assert fill_cli.synthesized[0] == "Give me a second."
 assert fill_cli.synthesized[-1] == "The tests are all passing."
 assert len(fill_eng.history) == 2 and fill_eng.history[1]["content"] == "The tests are all passing."
+
+# --- Concurrent background LLM task while user keeps issuing local commands ---
+class ConcurrentBrain:
+  name = "router:test->local:qwen4+agent:codex"
+  def __init__(self):
+    self.bg_release = threading.Event()
+    self.turn_num = 0
+  def plan_turn(self, user_text, history, on_cancel_tasks=None):
+    self.turn_num += 1
+    if self.turn_num == 1:
+      def _bg(cancel_check):
+        self.bg_release.wait(timeout=2.0)
+        yield "Background analysis finished."
+      return ("background", "Working on that in the background.", _bg)
+    return ("local", "Switched to workspace 3.", None)
+
+bg_cli = RecordingClient()
+bg_brain = ConcurrentBrain()
+bg_eng = VoiceEngine(
+  client=bg_cli, brain=bg_brain, player=FastPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-bg", enable_ipc=False),
+  once=False, allow_local_reflex=False,
+  min_silence_secs=0.06, max_silence_secs=0.16, idle_timeout_secs=0,
+)
+def bg_frames():
+  # Turn 1: heavy task starts in background & speaks transition filler
+  for _ in range(4): yield loud
+  for _ in range(6): yield quiet
+  time.sleep(0.25)
+  # Turn 2: while Turn 1 is STILL running in background, user fires instant local command!
+  assert bg_eng._bg_task_count() == 1, "background task should still be running"
+  for _ in range(4): yield loud
+  for _ in range(6): yield quiet
+  time.sleep(0.25)
+  # Now release background task and yield quiet frames so engine announces result!
+  bg_brain.bg_release.set()
+  for _ in range(12):
+    time.sleep(0.03)
+    yield quiet
+  time.sleep(0.25)
+
+bg_eng.run_frames(bg_frames())
+assert "Working on that in the background." in bg_cli.synthesized
+assert "Switched to workspace 3." in bg_cli.synthesized
+assert "Background analysis finished." in bg_cli.synthesized
+# Local reply happened BEFORE the background task even finished!
+assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)

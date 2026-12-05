@@ -19,22 +19,27 @@ import urllib.request
 from .client import local_ai_config_dir, local_ai_state_dir
 
 ROUTER_SYSTEM_PROMPT = (
-  "Omarchy Voice Router. Call one tool: local desktop tools for quick OS actions, "
-  "see_screen for visual screen inspection, quick_reply for trivial greetings/thanks/mental math, "
-  "or escalate with a brief spoken filler for coding, research, writing, emails, todos, git, or complex tasks."
+  "Omarchy Voice Router. Call exactly one tool. "
+  "Use local desktop tools for immediate OS/app/media/window/theme/search/timer actions, "
+  "see_screen for visual screen inspection, quick_reply only for trivial greetings/thanks/tiny math, "
+  "escalate(target='local') for explanations/summaries/writing/general knowledge, "
+  "and escalate(target='agent') for coding/git/PRs/CI/files/emails/todos/debugging."
 )
 
 ROUTER_TOOLS = [
   {"type": "function", "function": {"name": "open_app", "description": "Open app/webapp/browser/terminal/editor/files", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
   {"type": "function", "function": {"name": "open_url", "description": "Open URL in browser (optional private)", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "private": {"type": "boolean"}}, "required": ["url"]}}},
-  {"type": "function", "function": {"name": "set_theme", "description": "Switch theme or next_background", "parameters": {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}}},
-  {"type": "function", "function": {"name": "adjust_audio", "description": "Audio mute/unmute/up/down/set", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["mute", "unmute", "up", "down", "set"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "adjust_display", "description": "Brightness up/down/set or nightlight", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["up", "down", "set", "nightlight"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
-  {"type": "function", "function": {"name": "switch_workspace", "description": "Workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
-  {"type": "function", "function": {"name": "desktop_action", "description": "Quick OS action/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "lock", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd"]}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "web_search", "description": "Search Google, YouTube, or GitHub in browser", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "engine": {"type": "string", "enum": ["google", "youtube", "github"]}}, "required": ["query"]}}},
+  {"type": "function", "function": {"name": "set_theme", "description": "Switch theme by name or next_background for wallpaper", "parameters": {"type": "object", "properties": {"theme": {"type": "string"}}, "required": ["theme"]}}},
+  {"type": "function", "function": {"name": "adjust_audio", "description": "Audio mute/unmute/up/down/set (0-100)", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["mute", "unmute", "up", "down", "set"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "adjust_display", "description": "Display brightness up/down/set (1-100) or nightlight", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["up", "down", "set", "nightlight"]}, "value": {"type": "integer"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "media_control", "description": "Media play_pause/next/previous/stop/status", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["play_pause", "next", "previous", "stop", "status"]}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "window_action", "description": "Active window close/fullscreen/float/move_workspace", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["close", "fullscreen", "float", "move_workspace"]}, "workspace": {"type": "integer"}}, "required": ["action"]}}},
+  {"type": "function", "function": {"name": "switch_workspace", "description": "Switch workspace 1-10, next, or previous", "parameters": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}},
+  {"type": "function", "function": {"name": "desktop_action", "description": "OS action/status/timer/cancel_tasks", "parameters": {"type": "object", "properties": {"action": {"type": "string", "enum": ["screenshot", "lock", "battery", "time", "date", "power_performance", "power_balanced", "power_saver", "toggle_idle", "toggle_dnd", "clear_notifications", "set_timer", "cancel_tasks"]}, "minutes": {"type": "integer"}, "label": {"type": "string"}}, "required": ["action"]}}},
   {"type": "function", "function": {"name": "see_screen", "description": "Inspect screen via silent screenshot", "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}},
   {"type": "function", "function": {"name": "quick_reply", "description": "1-sentence reply for trivial chat/math", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
-  {"type": "function", "function": {"name": "escalate", "description": "Hand off complex task to default agent with spoken filler", "parameters": {"type": "object", "properties": {"filler": {"type": "string"}}, "required": ["filler"]}}},
+  {"type": "function", "function": {"name": "escalate", "description": "Run heavy task in background via local LLM or coding agent with spoken filler", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}, "filler": {"type": "string"}}, "required": ["target", "filler"]}}},
 ]
 
 VOICE_SYSTEM_PROMPT = (
@@ -975,7 +980,7 @@ class DefaultAgentBrain:
 
 
 class RoutedVoiceBrain:
-  """Two-tier voice brain: ultra-fast local router (~80ms GPU / ~220ms CPU) + seamless default-agent handoff."""
+  """Three-tier voice brain: ultra-fast local router (~100ms) + concurrent background local LLM & default agent."""
 
   def __init__(
     self,
@@ -998,7 +1003,8 @@ class RoutedVoiceBrain:
     self.spawn = spawn or _launch_detached
     self.app_opener = app_opener or (lambda name: _open_app_tool(name, spawn=self.spawn))
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
-    self.name = f"router:{router_model}->{agent_brain.name}"
+    tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
+    self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
 
   def _route(self, user_text: str) -> tuple[str, dict] | None:
     url = self.router_url if self.router_url.endswith("/chat/completions") else f"{self.router_url}/chat/completions"
@@ -1034,7 +1040,12 @@ class RoutedVoiceBrain:
       args = {}
     return (name, args) if name else None
 
-  def _execute_local(self, tool_name: str, args: dict) -> str | None:
+  def _execute_local(
+    self,
+    tool_name: str,
+    args: dict,
+    on_cancel_tasks: Callable[[], int] | None = None,
+  ) -> str | None:
     if tool_name == "open_app":
       name = str(args.get("name") or "").strip()
       res = self.app_opener(name)
@@ -1054,6 +1065,24 @@ class RoutedVoiceBrain:
       self.spawn(cmd)
       host = parsed.netloc.removeprefix("www.")
       return f"Opening {host} in a private window." if args.get("private") else f"Opening {host}."
+
+    if tool_name == "web_search":
+      query = str(args.get("query") or "").strip()
+      if not query:
+        return None
+      engine = str(args.get("engine") or "google").lower()
+      enc = urllib.parse.quote_plus(query)
+      if engine == "youtube":
+        url = f"https://www.youtube.com/results?search_query={enc}"
+        label = "YouTube"
+      elif engine == "github":
+        url = f"https://github.com/search?q={enc}"
+        label = "GitHub"
+      else:
+        url = f"https://www.google.com/search?q={enc}"
+        label = "Google"
+      self.spawn(["omarchy-launch-browser", url])
+      return f"Searching {label} for {query}."
 
     if tool_name == "set_theme":
       theme = str(args.get("theme") or "").strip()
@@ -1107,6 +1136,45 @@ class RoutedVoiceBrain:
         return "Toggled night light."
       return None
 
+    if tool_name == "media_control":
+      act = str(args.get("action") or "").lower()
+      if act == "play_pause":
+        self.runner(["playerctl", "play-pause"])
+        return "Toggled playback."
+      if act == "next":
+        self.runner(["playerctl", "next"])
+        return "Skipped to the next track."
+      if act == "previous":
+        self.runner(["playerctl", "previous"])
+        return "Back to the previous track."
+      if act == "stop":
+        self.runner(["playerctl", "stop"])
+        return "Stopped playback."
+      if act == "status":
+        proc = self.runner(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
+        out = proc.stdout.strip()
+        if proc.returncode == 0 and out and out != "by":
+          return f"Now playing {out}."
+        return "Nothing is playing right now."
+      return None
+
+    if tool_name == "window_action":
+      act = str(args.get("action") or "").lower()
+      if act == "close":
+        self.runner(["hyprctl", "dispatch", "killactive"])
+        return "Closed the window."
+      if act == "fullscreen":
+        self.runner(["hyprctl", "dispatch", "fullscreen", "0"])
+        return "Toggled fullscreen."
+      if act == "float":
+        self.runner(["hyprctl", "dispatch", "togglefloating"])
+        return "Toggled floating mode."
+      if act == "move_workspace" and args.get("workspace") is not None:
+        ws = max(1, min(10, int(args["workspace"])))
+        self.runner(["hyprctl", "dispatch", "movetoworkspace", str(ws)])
+        return f"Moved window to workspace {ws}."
+      return None
+
     if tool_name == "switch_workspace":
       target = str(args.get("target") or "").strip().lower()
       if target == "next":
@@ -1151,6 +1219,26 @@ class RoutedVoiceBrain:
       if act == "toggle_dnd":
         self.spawn(["omarchy-toggle-notification-silencing"])
         return "Toggled do not disturb."
+      if act == "clear_notifications":
+        self.spawn(["omarchy-shell", "-q", "notifications", "dismissAll"])
+        return "Cleared notifications."
+      if act == "set_timer":
+        mins = max(1, min(1440, int(args.get("minutes") or 5)))
+        label = str(args.get("label") or "").strip()
+        msg = f"Timer done: {label}" if label else f"{mins} minute timer is up."
+        unit = f"omarchy-voice-timer-{int(datetime.now().timestamp() * 1000)}"
+        self.spawn([
+          "systemd-run", "--user", "--quiet", "--collect",
+          f"--on-active={mins}m", f"--unit={unit}",
+          "omarchy-notification-send", "Omarchy Timer", msg,
+        ])
+        unit_word = "minute" if mins == 1 else "minutes"
+        return f"Timer set for {mins} {unit_word} for {label}." if label else f"Timer set for {mins} {unit_word}."
+      if act == "cancel_tasks":
+        n = on_cancel_tasks() if on_cancel_tasks else 0
+        if n > 0:
+          return "Cancelled the background task." if n == 1 else f"Cancelled {n} background tasks."
+        return "There are no background tasks running."
       return None
 
     if tool_name == "quick_reply":
@@ -1159,13 +1247,17 @@ class RoutedVoiceBrain:
 
     return None
 
-  def stream_reply(
+  def plan_turn(
     self,
     user_text: str,
     history: list[dict[str, str]],
-    cancel_check: Callable[[], bool] | None = None,
-    on_filler: Callable[[str], None] | None = None,
-  ) -> Iterator[str]:
+    on_cancel_tasks: Callable[[], int] | None = None,
+  ) -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]] | None]:
+    """Route a turn into ('local', reply, None) or ('background', filler, stream_runner).
+
+    This lets VoiceEngine speak the transition filler immediately and return to listening
+    so the user can keep issuing local commands while the heavy local LLM or coding agent works.
+    """
     try:
       decision = self._route(user_text)
     except Exception:
@@ -1174,30 +1266,50 @@ class RoutedVoiceBrain:
     if decision is not None:
       tool_name, args = decision
       if tool_name == "see_screen":
-        if on_filler:
-          on_filler("Let me take a look.")
         jpg = self.screen_capturer()
         target_brain = self.vision_brain or self.agent_brain
         question = str(args.get("question") or user_text)
-        yield from target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg)
-        return
+        return (
+          "background",
+          "Let me take a look.",
+          lambda cancel_check: target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
+        )
 
       if tool_name != "escalate":
-        local_reply = self._execute_local(tool_name, args)
+        local_reply = self._execute_local(tool_name, args, on_cancel_tasks=on_cancel_tasks)
         if local_reply is not None:
-          yield local_reply
-          return
+          return ("local", local_reply, None)
 
+      target = str(args.get("target") or "agent").lower()
       filler = str(args.get("filler") or "Give me a second.").strip() or "Give me a second."
-      if on_filler:
-        on_filler(filler)
-      yield from self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check)
-      return
+      chosen = (self.vision_brain or self.agent_brain) if target == "local" else self.agent_brain
+      return (
+        "background",
+        filler,
+        lambda cancel_check: chosen.stream_reply(user_text, history, cancel_check=cancel_check),
+      )
 
-    # Fallback if router returned no tool call or was unreachable.
+    return (
+      "background",
+      "Give me a second.",
+      lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
+    )
+
+  def stream_reply(
+    self,
+    user_text: str,
+    history: list[dict[str, str]],
+    cancel_check: Callable[[], bool] | None = None,
+    on_filler: Callable[[str], None] | None = None,
+    on_cancel_tasks: Callable[[], int] | None = None,
+  ) -> Iterator[str]:
+    mode, text, bg_runner = self.plan_turn(user_text, history, on_cancel_tasks=on_cancel_tasks)
+    if mode == "local" or bg_runner is None:
+      yield text
+      return
     if on_filler:
-      on_filler("Give me a second.")
-    yield from self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check)
+      on_filler(text)
+    yield from bg_runner(cancel_check or (lambda: False))
 
 
 def _resolve_default_agent_id() -> str:

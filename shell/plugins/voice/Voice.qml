@@ -19,6 +19,7 @@ Item {
   property string mode: "live"
   property string brain: ""
   property bool aec: false
+  property int bgTasks: 0
   property string caption: ""
 
   readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
@@ -42,6 +43,7 @@ Item {
     mode = next.mode
     brain = next.brain
     aec = next.aec
+    bgTasks = next.bgTasks
     caption = next.caption
     opened = next.opened
   }
@@ -321,12 +323,24 @@ Item {
 
             Text {
               textFormat: Text.PlainText
-              text: root.phase === "listening"
-                ? "Speak anytime"
-                : (root.phase === "thinking" ? "Working on it…" : (root.phase === "speaking" ? "Omarchy" : "Check voice model"))
+              text: {
+                var taskTag = root.bgTasks > 0
+                  ? (root.bgTasks === 1 ? "1 task running" : root.bgTasks + " tasks running")
+                  : ""
+                if (root.phase === "listening") {
+                  return taskTag !== "" ? (taskTag + " · Speak anytime") : "Speak anytime"
+                }
+                if (root.phase === "thinking") {
+                  return taskTag !== "" ? (taskTag + " · Working…") : "Working on it…"
+                }
+                if (root.phase === "speaking") {
+                  return taskTag !== "" ? ("Omarchy · " + taskTag) : "Omarchy"
+                }
+                return "Check voice model"
+              }
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
-              color: Util.alpha(Commons.Color.popups.text, 0.56)
+              color: root.bgTasks > 0 ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.56)
               elide: Text.ElideRight
               width: parent.width
             }

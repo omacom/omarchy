@@ -84,6 +84,7 @@ class ShellOverlayBridge:
       "assistant_text": "",
       "brain": "",
       "aec": False,
+      "bg_tasks": 0,
       "pid": os.getpid(),
       "updated_at": time.time(),
     }
@@ -160,10 +161,114 @@ class VoiceEngine:
     self._thinking_event = threading.Event()
     self._speech_cooldown_until = 0.0
     self._turn_thread: threading.Thread | None = None
+    self._bg_lock = threading.Lock()
+    self._bg_seq = 0
+    self._bg_cancels: dict[int, threading.Event] = {}
+    self._bg_completed: queue.Queue[tuple[str, str]] = queue.Queue()
 
   def stop(self) -> None:
     self._stop_event.set()
+    self.cancel_bg_tasks()
     self._cancel_active_turn()
+
+  def _bg_task_count(self) -> int:
+    with self._bg_lock:
+      return len(self._bg_cancels)
+
+  def cancel_bg_tasks(self) -> int:
+    with self._bg_lock:
+      cancels = list(self._bg_cancels.values())
+      self._bg_cancels.clear()
+    for ev in cancels:
+      ev.set()
+    drained = 0
+    while True:
+      try:
+        self._bg_completed.get_nowait()
+        drained += 1
+      except queue.Empty:
+        break
+    total = len(cancels) + drained
+    if total > 0:
+      self.overlay.update(bg_tasks=0)
+    return total
+
+  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str]]) -> None:
+    task_cancel = threading.Event()
+    with self._bg_lock:
+      self._bg_seq += 1
+      tid = self._bg_seq
+      self._bg_cancels[tid] = task_cancel
+      count = len(self._bg_cancels)
+    self.overlay.update(bg_tasks=count)
+
+    def _worker() -> None:
+      chunks: list[str] = []
+      try:
+        for tok in runner(lambda: task_cancel.is_set() or self._stop_event.is_set()):
+          if task_cancel.is_set() or self._stop_event.is_set():
+            return
+          if tok:
+            chunks.append(tok)
+        reply = "".join(chunks).strip()
+        if reply and not task_cancel.is_set() and not self._stop_event.is_set():
+          self._bg_completed.put((user_text, reply))
+      except Exception as exc:
+        if not task_cancel.is_set() and not self._stop_event.is_set():
+          self._bg_completed.put((user_text, f"Sorry, that background task failed: {exc}"))
+      finally:
+        with self._bg_lock:
+          self._bg_cancels.pop(tid, None)
+          rem = len(self._bg_cancels)
+        if not self._stop_event.is_set():
+          self.overlay.update(bg_tasks=rem)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+  def _start_announce_turn(self, user_text: str, reply_text: str) -> None:
+    self._cancel_active_turn()
+    self._wait_active_turn(timeout=0.5)
+    turn_cancel = threading.Event()
+    with self._turn_lock:
+      self._active_turn_id += 1
+      turn_id = self._active_turn_id
+      self._active_turn_cancel = turn_cancel
+      self.player.clear_interrupt()
+      t = threading.Thread(
+        target=self._run_announce_turn,
+        args=(user_text, reply_text, turn_id, turn_cancel),
+        daemon=True,
+      )
+      self._turn_thread = t
+    t.start()
+
+  def _run_announce_turn(
+    self,
+    user_text: str,
+    reply_text: str,
+    turn_id: int,
+    turn_cancel: threading.Event,
+  ) -> None:
+    self._thinking_event.set()
+    try:
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
+      self.overlay.update(active=True, phase="speaking", user_text=user_text, assistant_text="")
+      self._speak_stream(user_text, iter([reply_text]), turn_id, turn_cancel, filler_delay=None)
+    except Exception as exc:
+      if self._is_current_turn(turn_id, turn_cancel):
+        self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
+    finally:
+      with self._turn_lock:
+        is_latest = self._active_turn_id == turn_id
+      if is_latest:
+        was_speaking = self._speaking_event.is_set()
+        self._thinking_event.clear()
+        self._speaking_event.clear()
+        if was_speaking and not self.allow_barge_in:
+          self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
+        if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
+          self.overlay.update(active=True, phase="listening")
 
   def _cancel_active_turn(self) -> None:
     with self._turn_lock:
@@ -216,6 +321,23 @@ class VoiceEngine:
         return
       if reflex_reply is not None:
         self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
+        return
+
+      # In live mode with a routed brain, run heavy tasks concurrently in the background so
+      # the user can keep talking and executing instant local commands while it works!
+      if not self.once and hasattr(self.brain, "plan_turn"):
+        mode, text, bg_runner = self.brain.plan_turn(
+          user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks
+        )
+        if not self._is_current_turn(turn_id, turn_cancel):
+          return
+        if mode == "background" and bg_runner is not None:
+          self._launch_bg_task(user_text, bg_runner)
+          self._speak_stream(
+            user_text, iter([text]), turn_id, turn_cancel, filler_delay=None, record_history=False
+          )
+          return
+        self._speak_stream(user_text, iter([text]), turn_id, turn_cancel, filler_delay=None)
         return
 
       filler_delay: float | None = None
@@ -281,6 +403,7 @@ class VoiceEngine:
     turn_id: int,
     turn_cancel: threading.Event,
     filler_delay: float | None = None,
+    record_history: bool = True,
   ) -> None:
     clause_queue: queue.Queue[tuple[str, bool] | None] = queue.Queue(maxsize=8)
     spoken_parts: list[str] = []
@@ -382,7 +505,7 @@ class VoiceEngine:
       raise tts_error[0]
 
     full_reply = " ".join(spoken_parts).strip()
-    if full_reply and self._is_current_turn(turn_id, turn_cancel) and not playback_aborted.is_set():
+    if record_history and full_reply and self._is_current_turn(turn_id, turn_cancel) and not playback_aborted.is_set():
       self.history.append({"role": "user", "content": user_text})
       self.history.append({"role": "assistant", "content": full_reply})
       max_msgs = MAX_HISTORY_TURNS * 2
@@ -525,6 +648,18 @@ class VoiceEngine:
           pre_roll.append(frame)
           if len(pre_roll) > 6:
             pre_roll.pop(0)
+          if self._bg_task_count() > 0:
+            last_activity = now
+          # Announce finished background tasks smoothly whenever the user isn't speaking.
+          if not self._bg_completed.empty() and now >= self._speech_cooldown_until:
+            try:
+              bg_user, bg_reply = self._bg_completed.get_nowait()
+            except queue.Empty:
+              bg_user = bg_reply = ""
+            if bg_reply:
+              last_activity = now
+              self._start_announce_turn(bg_user, bg_reply)
+              continue
           if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
             break
     finally:
