@@ -28,7 +28,7 @@ for platform in aarch64-apple aarch64 x86; do
   grep -Fxq superwhisper-bin "$work/$platform.packages" || fail "$platform: Superwhisper is a default package"
   [[ -z $(sort "$work/$platform.packages" | uniq -d) ]] || fail "$platform: each package is listed once"
   # aarch64 platforms leave out the base packages only x86_64 builds, and
-  # Apple Silicon also leaves out omarchy-boot-secure (which pulls linux-omarchy).
+  # Apple Silicon also leaves out omarchy-boot-secure (Macs boot via m1n1).
   expected_base=$base
   if [[ $platform != "x86" ]]; then
     skips=$(names "$ROOT/install/omarchy-x86_64-only.packages")
