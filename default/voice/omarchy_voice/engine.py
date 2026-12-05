@@ -482,6 +482,7 @@ class VoiceEngine:
     self._bg_cancels: dict[int, threading.Event] = {}
     self._bg_completed: queue.Queue[tuple[str, str]] = queue.Queue()
     self._last_bg_pending: tuple[int, float, str, threading.Event] | None = None
+    self._last_incomplete_stream: tuple[float, str] | None = None
 
   def stop(self) -> None:
     self._stop_event.set()
@@ -534,6 +535,20 @@ class VoiceEngine:
       self.overlay.update(bg_tasks=rem)
       return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
     return None
+
+  def _maybe_stitch_with_incomplete_stream(self, user_text: str) -> str | None:
+    if not _is_stitchable_continuation(user_text):
+      return None
+    with self._turn_lock:
+      pending = self._last_incomplete_stream
+      if pending is None:
+        return None
+      started_at, prev_text = pending
+      if (time.monotonic() - started_at) > STITCH_WINDOW_SECS:
+        self._last_incomplete_stream = None
+        return None
+      self._last_incomplete_stream = None
+    return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
 
   def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str]]) -> None:
     task_cancel = threading.Event()
@@ -725,10 +740,10 @@ class VoiceEngine:
         self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
         return
 
-      # Stitch a mid-sentence tail onto a pending incomplete background turn ONLY after confirming
-      # the fragment isn't an instant voice switch or local reflex command!
+      # Stitch a mid-sentence tail onto a pending incomplete background OR interrupted foreground stream turn
+      # ONLY after confirming the fragment isn't an instant voice switch or local reflex command!
       if not self.once:
-        stitched = self._maybe_stitch_with_pending_bg(user_text)
+        stitched = self._maybe_stitch_with_pending_bg(user_text) or self._maybe_stitch_with_incomplete_stream(user_text)
         if stitched is not None:
           _vlog("stitched", part=user_text, combined=stitched)
           user_text = stitched
@@ -752,12 +767,21 @@ class VoiceEngine:
           return
         _vlog("reply", source=f"router:{mode}", text=text)
         if mode == "stream" and bg_runner is not None:
+          if _looks_like_incomplete_clause(user_text):
+            with self._turn_lock:
+              self._last_incomplete_stream = (time.monotonic(), user_text)
+          else:
+            with self._turn_lock:
+              self._last_incomplete_stream = None
           def _fg_stream(on_filler: Callable[[str], None]) -> Iterable[str]:
             if text:
               on_filler(text)
             return bg_runner(lambda: not self._is_current_turn(turn_id, turn_cancel))
           fg_delay = None if text else (LOCAL_FILLER_DELAY_SECS if self.enable_filler else None)
           self._speak_stream(user_text, _fg_stream, turn_id, turn_cancel, filler_delay=fg_delay)
+          if self._is_current_turn(turn_id, turn_cancel):
+            with self._turn_lock:
+              self._last_incomplete_stream = None
           return
         if mode == "background" and bg_runner is not None:
           self._launch_bg_task(user_text, bg_runner)
