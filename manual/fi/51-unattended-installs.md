@@ -1,36 +1,35 @@
 # Valvomattomat asennukset
 
-Omarchy-ISO voi asentaa itsensä ilman ketään näppäimistön ääressä. Jos asennusohjelma löytää toisen aseman, jonka nimiö on `cidata` ja jolla on sen määritystiedostot, se kopioi ne talteen, ohittaa ohjatun asennuksen kokonaan ja käynnistyy uudelleen valmiiseen järjestelmään omatoimisesti. Ei erityistä ISO-koontiversiota, ei ylimääräistä käynnistysvalikon kohtaa — jos sellaista asemaa ei ole liitetty, mikään ei muutu ja saat normaalin ohjatun asennuksen.
+Omarchy ISO voi asentaa itsensä niin, ettei kukaan ole näppäimistön ääressä. Jos asennusohjelma löytää toisen aseman, jonka nimiö on `cidata` ja jolla on sen määritystiedostot, se kopioi ne talteen, ohittaa ohjatun asennuksen kokonaan ja käynnistyy uudestaan valmiiseen järjestelmään omatoimisesti. Ei erityistä ISO-koontiversiota, ei ylimääräistä kohtaa käynnistysvalikossa — ilman tällaista asemaa mikään ei muutu ja saat normaalin ohjatun asennuksen.
 
-Siksi Omarchy sopii erinomaisesti pohjakuvaksi kertakäyttöisiin kehitysympäristöihin: luo VM Proxmoxissa tai Packerilla, käynnistä se, kävele pois ja ota SSH-yhteys sisään. `cidata` on cloud-initin `NoCloud`-nimiö, joten kaikki yleiset virtualisointityökalut osaavat jo liittää sellaisen aseman.
+Tämän ansiosta Omarchy sopii erinomaisesti pohjalevykuvaksi kertakäyttöisiin kehitysympäristöihin: luo VM Proxmoxissa tai Packerilla, käynnistä se, kirjoita levyn salasana kerran sen käynnistyttyä uudelleen ja kirjaudu sisään SSH:lla. `cidata` on cloud-initin `NoCloud`-nimiö, joten kaikki yleiset virtualisointityökalut osaavat jo liittää tällaisen aseman.
 
 ## Määritystiedostot
 
-Tiedostot ovat täsmälleen niitä, jotka asennusohjelman oma ohjattu asennus kirjoittaa, joten helpoin tapa saada aloitusjoukko on tehdä yksi interaktiivinen asennus (vaikkapa VM:ään) ja kopioida, mitä se kirjoitti hakemistoon `/root`:
+Tiedostot ovat täsmälleen samoja, jotka asennusohjelman oma ohjattu toiminto kirjoittaa, joten helpoin tapa saada aloitusjoukko on tehdä yksi vuorovaikutteinen asennus (vaikkapa VM:ssä) ja kopioida, mitä se kirjoitti `/root`-hakemistoon:
 
 | Tiedosto | Pakollinen | Tarkoitus |
 |------|----------|---------|
 | `user_configuration.json` | Kyllä | Levy, isäntänimi, aikavyöhyke, näppäimistö |
-| `user_credentials.json` | Kyllä | Käyttäjänimi ja salasanan tiiviste sekä LUKS-salasana salattua asennusta varten |
-| `user_encrypt_installation.txt` | Ei | `true`, kun määritys sisältää `disk_encryption`-lohkon |
-| `authorized_keys` | Ei | SSH-julkiset avaimet, yksi riville |
-| `tailscale_authkey` | Ei | Tailscale-todennusavain tailnetiisi liittymiseen ensimmäisellä käynnistyksellä |
+| `user_credentials.json` | Kyllä | Käyttäjätunnus ja salasanan tiiviste sekä LUKS-salasana |
+| `authorized_keys` | Ei | SSH-julkiset avaimet, yksi per rivi |
+| `tailscale_authkey` | Ei | Tailscale-todennusavain tailnetiin liittymiseen ensimmäisellä käynnistyksellä |
 
-Luo `user_credentials.json`-tiedoston salasanan tiiviste komennolla `openssl passwd -6 "yourpassword"`.
+Luo salasanan tiiviste tiedostoa `user_credentials.json` varten komennolla `openssl passwd -6 "yourpassword"`.
 
-Git-commitien nimi ja sähköpostiosoite eivät kuulu asennukseen. Aseta ne, kun kone on käynnissä, esimerkiksi SSH:n kautta komennolla `omarchy setup git --name "Jane Doe" --email jane@example.com`.
+Git-commiteissa käytettävät nimi ja sähköpostiosoite eivät kuulu asennukseen. Aseta ne, kun kone on käynnissä, esimerkiksi SSH:n kautta komennolla `omarchy setup git --name "Jane Doe" --email jane@example.com`.
 
-Voit myös pudottaa paikalle tyhjän tiedoston nimeltä `defer-provisioning` tiedoston `user_credentials.json` sijasta. Se ajaa saman [valmistele toiselle omistajalle -asennuksen](02-getting-started.md), jonka voit käynnistää interaktiivisesti: kone asentuu ilman henkilötietoja, ja ensimmäinen käynnistäjä valitsee näppäimistönsä ja luo käyttäjänsä. Se on levykuva-asennuksiin tarkoitettu tila, jossa asemalla ei kuulu olla kenenkään kirjautumistietoja lainkaan.
+Voit myös laittaa tiedoston `user_credentials.json` tilalle tyhjän tiedoston nimeltä `defer-provisioning`. Se ajaa saman [toiselle omistajalle valmisteltavan asennuksen](02-getting-started.md), jonka voit käynnistää vuorovaikutteisesti: kone asennetaan ilman henkilökohtaisia tietoja, ja se, joka käynnistää sen ensimmäisenä, valitsee näppäimistönsä ja luo käyttäjänsä. Tämä on tila levykuvia tekeville koneille, joissa asemalla ei pidä olla kenenkään tunnistetietoja lainkaan.
 
-## SSH-pääsy
+## SSH-käyttö
 
-Kun `authorized_keys` on läsnä, asennus määrittää avaimet käyttäjän `~/.ssh/authorized_keys`-tiedostoksi, ottaa `sshd`:n käyttöön ja avaa palomuurin sitä varten. (Vakio-Omarchy-asennuksessa openssh toimitetaan palvelu poistettuna käytöstä ja portti suljettuna, joten valvomaton kone olisi muuten tavoittamattomissa.) Asennus lisää vain avaimesi — se ei löysää mitään SSH-taustapalvelun muita todennusasetuksia.
+Kun `authorized_keys` on mukana, asennus määrittää avaimet käyttäjän tiedostoksi `~/.ssh/authorized_keys`, ottaa `sshd`:n käyttöön ja avaa sille palomuurin. (Tavallisessa Omarchy-asennuksessa openssh tulee mukana, mutta palvelu on pois käytöstä ja portti suljettu, joten valvomaton kone olisi muuten tavoittamattomissa.) Asennus lisää vain avaimesi — se ei löysennä mitään muuta SSH-daemonin todennusasetuksista.
 
-Kun `tailscale_authkey` on läsnä, kone liittyy sen sijaan tailnetiisi ensimmäisellä käynnistyksellä: Tailscale asennetaan ISO:n mukana toimitetuista paketeista, palomuuri sallii tailnet-liitännän, ja taustatyö suorittaa liittymisen heti, kun koneella on oikeasti verkko, ja yrittää uudelleen, kunnes se onnistuu. Käytä uudelleenkäytettävää, etukäteen valtuutettua avainta, jotta yksi aseman levykuva voi palvella monia koneita.
+Kun `tailscale_authkey` on mukana, kone liittyy sen sijaan tailnetiisi ensimmäisellä käynnistyksellä: Tailscale asennetaan ISOn mukana tulevista paketeista, palomuuri sallii tailnet-liitännän, ja taustatyö suorittaa liittymisen heti, kun koneella todella on verkkoyhteys, ja yrittää uudelleen, kunnes se onnistuu. Käytä uudelleenkäytettävää, valmiiksi valtuutettua avainta, jotta yksi asemakuva voi palvella monia koneita.
 
-## `cidata`-aseman rakentaminen
+## cidata-aseman luominen
 
-Mikä tahansa oikealla nimiöllä varustettu tiedostojärjestelmä toimii. Pieni ISO on helppo tapa:
+Mikä tahansa tiedostojärjestelmä, jolla on oikea nimiö, toimii. Pieni ISO on helppo tapa:
 
 ```bash
 mkdir cidata
@@ -38,7 +37,7 @@ cp user_configuration.json user_credentials.json authorized_keys cidata/
 genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
 ```
 
-Liitä se sitten VM:ään Omarchy-ISO:n rinnalle. Tässä on täydellinen Proxmox-esimerkki:
+Liitä se sitten VM:ään Omarchy ISOn rinnalle. Tässä on täydellinen Proxmox-esimerkki:
 
 ```bash
 qm create 101 --name my-omarchy \
@@ -54,8 +53,10 @@ qm create 101 --name my-omarchy \
 qm start 101
 ```
 
-Käynnistysjärjestys listaa levyn ensimmäisenä tarkoituksella: tyhjä levy jatkaa ISO:hon ensimmäisellä käynnistyksellä, ja asennettu järjestelmä käynnistyy levyltä siitä lähtien aina.
+Käynnistysjärjestyksessä levy on tarkoituksella ensimmäisenä: tyhjä levy putoaa ISOn kautta ensimmäisellä käynnistyksellä, ja asennettu järjestelmä käynnistyy levyltä siitä lähtien aina.
 
 ## Kaksi varausta
 
-Salatut valvomattomat asennukset eivät ole täysin valvomattomia — jonkun on silti kirjoitettava LUKS-salasana ensimmäisellä käynnistyksellä. Ja tuo salasana sijoitetaan `user_credentials.json`-tiedoston ylätasolle nimellä `encryption_password` — archinstall lukee sen sieltä, ei `user_configuration.json`-tiedoston `disk_encryption`-lohkosta — joten kohtele salatusta asennuksesta rakennettua cidata-asemaa sellaisena salaisuutena kuin se on.
+Jokainen asennus on salattu, joten valvomattomat asennukset eivät ole täysin valvomattomia — jonkun on silti kirjoitettava LUKS-salasana jokaisella käynnistyksellä. Kone, jonka on käynnistyttävä kenenkään olematta paikalla, voi ottaa käyttöön [salasanattoman kirjautumisen](48-security.md#passwordless-login) ensimmäisen käynnistyksensä jälkeen. Kun käytössä on `defer-provisioning`, ensimmäinen käynnistys avaa lukituksen itse asennusta varten, ja siellä valittu salasana avaa aseman lukituksen siitä lähtien.
+
+Salasana sijoitetaan tiedoston `user_credentials.json` ylätasolle nimellä `encryption_password` — archinstall lukee sen sieltä, ei tiedoston `user_configuration.json` lohkosta `disk_encryption` — joten kohtele cidata-asemaa sellaisena salaisuutena kuin se on. Ilman salasanaa asennus pysähtyy, ennen kuin se koskee levyyn, ellei käyttöönottoa ole lykätty.
