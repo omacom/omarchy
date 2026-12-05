@@ -68,7 +68,7 @@ The panels aren't read-outs. They're where you actually do the thing:
 
 - **Audio** has a master volume slider, an output-device picker, and a per-app mixer, so you can turn down that one browser tab without touching everything else.
 - **Network** scans for Wi-Fi, shows signal strength, connects, and lets you pick a DNS provider.
-- **Bluetooth** lists your devices with connect/disconnect and battery levels. Pairing a new one is covered under [sound and Bluetooth](#sound-and-bluetooth).
+- **Bluetooth** lists your devices with connect/disconnect and battery levels. A connected headset shows whether it is in music mode (high quality playback, no microphone) or headset mode (microphone on, mono audio); click the icon beside it, or press `m` on its row, to switch. Pairing a new one is covered under [sound and Bluetooth](#sound-and-bluetooth).
 - **Power** shows your battery's charge, size, and health, and how much battery the last sleep used. It charts the last 24 hours of battery level and time on power (hover an hour to see what it used) alongside your screen-on time. It also limits charging to spare the battery (with a one-time top-up to 100% for when you travel), and switches power profiles (it remembers a separate choice for battery and AC).
 - **Display** shows one display at a time, with its brightness, text size, scale, resolution, and refresh rate. With more than one screen, a map below shows them all at their relative sizes: drag one next to another to arrange them, right-click one to rotate it, or switch the whole setup between Extend and Mirror. See [monitors](34-monitors.md) for more.
 - **Clock** opens a month grid with ISO week numbers and month stepping.
