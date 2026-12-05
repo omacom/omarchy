@@ -1,85 +1,109 @@
 # Hraní her
 
-Omarchy není jen na _pRoDUkTiViTu_, je taky na zábavu, a co je zábavnější než hraní her? Omarchy se dodává s celou sadou herních možností — Steam a RetroArch pro nativní a retro hraní, Battle.net, Lutris a Heroic pro obchody mimo Steam, Moonlight pro streamování z PC, Xbox Cloud Gaming + NVIDIA GeForce NOW pro cloud a k tomu nestárnoucí Minecraft.
+Omarchy není jen na _pRoDUcTiVItU_, je i na zábavu, a co je zábavnější než hraní her? Omarchy se dodává s celou sadou herních možností — Steam a RetroArch pro nativní a retro hraní, Epic Games Launcher, Battle.net, Lutris a Heroic pro obchody mimo Steam, Moonlight pro streamování z PC, Xbox Cloud Gaming + NVIDIA GeForce NOW pro cloud a navíc nestárnoucí Minecraft.
 
-Díky neuvěřitelné práci Valve na [vrstvě kompatibility Proton](https://en.wikipedia.org/wiki/Proton_(software)) jsou dnes na Linuxu hratelné desítky tisíc moderních her. Jo, a věděli jste, že [Steam Deck](https://store.steampowered.com/steamdeck/) ve skutečnosti běží na Archu!
+Díky neuvěřitelné práci Valve na [vrstvě kompatibility Proton](https://en.wikipedia.org/wiki/Proton_(software)) jsou teď na Linuxu hratelné desítky tisíc moderních her. Jo, a věděli jste, že [Steam Deck](https://store.steampowered.com/steamdeck/) ve skutečnosti běží na Archu!
 
-Všechny herní instalátory najdete v menu Omarchy pod _Install > Gaming_ (`Super + Space`). Pokud budete chtít některý někdy zrušit, použijte _Remove > Gaming_. Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris a Heroic jsou nabízeny pouze na počítačích s x86.
+Všechny instalátory her najdete v nabídce Omarchy pod _Install > Gaming_ (`Super + Space`). Pokud budete chtít některý někdy odebrat, použijte _Remove > Gaming_. Epic Games, Minecraft, NVIDIA GeForce NOW, Battle.net, Lutris a Heroic jsou nabízeny pouze na strojích x86.
+
+Když je hra aktivní, kurzor myši nepřekáží: po pár sekundách nečinnosti se skryje a vrátí se, když myší pohnete. Hodí se, když hrajete s ovladačem.
 
 ## Steam
 
-[Steam](https://store.steampowered.com/) nainstalujete výběrem _Install > Gaming > Steam_ v menu Omarchy (`Super + Space`).
+Nainstalujte [Steam](https://store.steampowered.com/) výběrem _Install > Gaming > Steam_ z nabídky Omarchy (`Super + Space`).
 
-Po instalaci budete moct Steam spouštět pomocí `Super + Space`.
+Po instalaci budete moci Steam spouštět pomocí `Super + Space`.
 
-Mějte na paměti, že spuštění Steamu může trvat 10-20 sekund a během načítání vám neposkytne žádnou vizuální odezvu.
+Mějte na paměti, že spuštění Steamu může trvat 10-20 sekund a nedá vám žádnou vizuální zpětnou vazbu, že se načítá.
 
  ![gaming-steam](images/gaming-steam.webp)
 
+## Epic Games
+
+Nainstalujte [Epic Games Launcher](https://launcher.epicgames.com/) výběrem _Install > Gaming > Epic Games_ z nabídky Omarchy (`Super + Space`).
+
+### Fortnite
+
+Fortnite běží na Omarchy v linuxové betě od Epicu na PC s procesory Intel a AMD a s nastaveným Secure Bootem:
+
+1. Nastavte [Secure Boot](48-security.md#secure-boot).
+2. Nainstalujte Epic Games Launcher, přihlaste se a nainstalujte Fortnite.
+3. Spusťte Fortnite a řiďte se případnými výzvami Easy Anti-Cheat.
+
+Turnaje v linuxové betě zatím nejsou dostupné. Viz [FAQ linuxové bety od Epicu](https://onlineservices.epicgames.com/news/eac-linux-v2-brings-fortnite-to-linux-in-beta).
+
 ## RetroArch
 
-[RetroArch](https://www.retroarch.com/) nainstalujete výběrem _Install > Gaming > RetroArch_ v menu Omarchy (`Super + Space`). Dodává se s kompletní sadou jader libretro, takže jsou pokryté všechny klasické systémy.
+Nainstalujte [RetroArch](https://www.retroarch.com/) výběrem _Install > Gaming > RetroArch_ z nabídky Omarchy (`Super + Space`). Dodává se s kompletní sadou jader libretro, takže jsou pokryty všechny klasické systémy.
 
-RetroArch je plně přednastavený s krásným shaderem CRT Royale pro dokonalý retro vzhled.
+RetroArch je plně přednastavený s krásným shaderem CRT Royale pro dokonalý retro vzhled. Jeho nabídka je pixel-artový západ slunce nad neonovou mřížkou, kreslený v barvách vašeho aktuálního tématu, s obrázky krabic vedle každé hry, jakmile naskenujete své ROM. Přepnete téma a nabídka se při příštím spuštění RetroArch přizpůsobí.
 
 Jak začít:
 
-1. Vložte soubory BIOS do `~/Games/bios` a ROMky do `~/Games/roms`.
-2. Spusťte RetroArch pomocí `Super + Space` a napsání `retro`.
-3. Prohledejte adresář `~/Games/roms` a jste připraveni hrát.
+1. Vložte své soubory BIOS do `~/Games/bios` a ROM do `~/Games/roms`.
+2. Spusťte RetroArch pomocí `Super + Space` a napsáním `retro`.
+3. Naskenujte adresář `~/Games/roms` a můžete hrát.
 
-Své oblíbené hře můžete také dát vlastní položku ve spouštěči aplikací pomocí _Install > Gaming > RetroArch Game Launcher_, který vám umožní vybrat jádro a ROM a skočit rovnou do hry z `Super + Space`.
+Oblíbené hře můžete také dát vlastní položku ve spouštěči aplikací pomocí _Install > Gaming > RetroArch Game Launcher_, kde si vyberete jádro a ROM a skočíte rovnou do hry z `Super + Space`.
 
  ![gaming-retroarch](images/gaming-retroarch.webp)
 
 ## Xbox Cloud Gaming
 
-Webovou aplikaci Xbox Cloud Gaming nainstalujete výběrem _Install > Gaming > Xbox Cloud Gaming_ v menu Omarchy (`Super + Space`). Je to „jen“ webová aplikace pro danou službu, ale spouští se rychle a skvěle běží v 1080p.
+Nainstalujte webovou aplikaci Xbox Cloud Gaming výběrem _Install > Gaming > Xbox Cloud Gaming_ z nabídky Omarchy (`Super + Space`). Je to „jen“ webová aplikace pro tuto službu, ale rychle se spouští a skvěle běží v 1080p.
 
-Pokud už máte Xbox Game Pass, je to solidní způsob, jak hrát Fortnite a další tituly, které na Linuxu nativně nespustíte.
+Kde je služba dostupná, Fortnite se streamuje zdarma s účtem Microsoft a tarify Game Pass s cloudovým hraním zpřístupňují zbytek katalogu.
 
  ![gaming-xbox-cloud](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce Now
 
-Cloudovou herní službu [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) nainstalujete výběrem _Install > Gaming > NVIDIA GeForce NOW_ v menu Omarchy (`Super + Space`). Další skvělý způsob, jak hrát tituly, které nejsou na Linuxu dostupné nativně.
+Nainstalujte cloudovou herní službu [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) výběrem _Install > Gaming > NVIDIA GeForce NOW_ z nabídky Omarchy (`Super + Space`). Další skvělý způsob, jak hrát tituly, které nejsou nativně dostupné na Linuxu.
 
  ![gaming-geforce-now](images/gaming-geforce-now.webp)
 
 ## Minecraft
 
-Minecraft nainstalujete výběrem _Install > Gaming > Minecraft_ v menu Omarchy (`Super + Space`).
+Nainstalujte Minecraft výběrem _Install > Gaming > Minecraft_ z nabídky Omarchy (`Super + Space`).
 
-Stejně jako u Steamu mějte na paměti, že po přihlášení nebo spuštění může chvíli trvat, než se objeví další obrazovka, a během čekání nedostanete žádnou odezvu.
+Stejně jako u Steamu mějte na paměti, že po přihlášení nebo spuštění může chvíli trvat, než se objeví další obrazovka, a během čekání nedostanete žádnou zpětnou vazbu.
 
  ![gaming-minecraft](images/gaming-minecraft.webp)
 
 ## Ovladače Xbox
 
-Podporu pro Bluetooth ovladače Xbox nainstalujete výběrem _Install > Gaming > Xbox Controllers_ v menu Omarchy (`Super + Space`). Ovladače spárujte přes Bluetooth (`Super + Ctrl + B`) a budou fungovat ve všech vašich hrách. Tohle nepotřebujete, pokud ovladač připojujete natvrdo kabelem USB-C.
+Ovladače Xbox prostě fungují. Připojte jeden kabelem USB, nebo ho spárujte přes Bluetooth (`Super + Ctrl + B`).
+
+Pokud bezdrátový ovladač po spárování dál bliká, spusťte z nabídky Omarchy _Install > Gaming > Xbox Controllers_, pokud tam je, pak ovladač zapomeňte a spárujte ho znovu. Ostatní zařízení Bluetooth možná bude potřeba spárovat znovu taky.
+
+Pokud jste nainstalovali jiné jádro nebo jste jádro Omarchy vynechali z aktualizací, _Install > Gaming > Xbox Controllers_ přidá podporu Bluetooth pro použití s vypnutým Secure Bootem. Chcete-li přejít na podepsaný ovladač, vraťte se jen k jádru Omarchy, nechte ho aktualizovat a pak spusťte `omarchy install gaming xbox-controllers`.
+
+## Herní nástroje
+
+Nainstalujte MangoHud, Gamescope a GameMode najednou výběrem _Install > Gaming > Gaming Tools_ z nabídky Omarchy (`Super + Space`). Používejte je z možností spuštění hry ve Steamu nebo jiném launcheru: `MANGOHUD=1 %command%` zobrazí překryvnou vrstvu s FPS a časy snímků, `gamemoderun %command%` dá hře prioritu CPU a `gamescope -f -- %command%` ji spustí ve vlastním mikrokompozitoru. Po instalaci se odhlaste a znovu přihlaste, aby GameMode mohl uplatnit svá zvýšení priority.
 
 ## Moonlight (streamování her z PC)
 
-[Klienta Moonlight](https://github.com/moonlight-stream/moonlight-qt) nainstalujete výběrem _Install > Gaming > Moonlight_ v menu Omarchy (`Super + Space`) a můžete streamovat hry z PC s Windows, na kterém běží [Sunshine](https://app.lizardbyte.dev/Sunshine/).
+Nainstalujte [klienta Moonlight](https://github.com/moonlight-stream/moonlight-qt) výběrem _Install > Gaming > Moonlight_ z nabídky Omarchy (`Super + Space`) a můžete streamovat hry z PC s Windows, na kterém běží [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-Pokud jsou jak váš počítač s Omarchy, tak vzdálené herní PC připojené kabelem, zážitek je k nerozeznání od hraní lokálně. Vyžeňte rozlišení na nativní, nastavte obnovovací frekvenci na 120Hz a bitrate na maximum — tohle je nejlepší způsob, jak na Linuxu hrát kompetitivní střílečky jako Fortnite.
+Pokud jsou oba stroje připojené kabelem, stream působí jako lokální hraní. Nastavte nativní rozlišení, 120Hz a maximální datový tok a ze svého desktopu Omarchy můžete hrát hry jen pro Windows jako Valorant nebo Call of Duty.
 
-Počítač s Omarchy můžete také proměnit v hostitele spuštěním `omarchy install service sunshine`, což nainstaluje Sunshine a otevře porty pro streamování přes Moonlight pro vaši LAN a Tailscale.
+Ze stroje s Omarchy můžete také udělat hostitele spuštěním `omarchy install service sunshine`, což nainstaluje Sunshine a otevře porty pro streamování Moonlight pro vaši LAN a Tailscale.
 
 ## Battle.net
 
-[Battle.net](https://eu.shop.battle.net/en-us) nainstalujete výběrem _Install > Gaming > Battle.net_ v menu Omarchy (`Super + Space`). Získáte tak tituly jako Diablo, Starcraft a World of Warcraft jako samostatnou instalaci běžící pod GE-Proton — žádný Steam, Lutris ani Heroic nejsou potřeba.
+Nainstalujte [Battle.net](https://eu.shop.battle.net/en-us) výběrem _Install > Gaming > Battle.net_ z nabídky Omarchy (`Super + Space`). Díky tomu získáte tituly jako Diablo, Starcraft a World of Warcraft jako samostatnou instalaci běžící pod GE-Proton — bez potřeby Steamu, Lutrisu nebo Heroicu.
 
  ![gaming-starcraft](images/gaming-starcraft.webp)
 
 ## Lutris (hry pro Windows)
 
-[Lutris](https://lutris.net/) nainstalujete výběrem _Install > Gaming > Lutris_ v menu Omarchy (`Super + Space`). Lutris je způsob, jak hrát hry pro Windows z obchodů jako EA a Ubisoft Connect, které výše nemají vlastní instalátor.
+Nainstalujte [Lutris](https://lutris.net/) výběrem _Install > Gaming > Lutris_ z nabídky Omarchy (`Super + Space`). Lutris je způsob, jak hrát hry pro Windows z obchodů jako EA a Ubisoft Connect, které výše nemají vlastní instalátor.
 
-Instalace je trochu krkolomná a občas to vypadá, že se nic neděje — buďte prostě trpěliví, na pozadí to pracuje.
+Instalace je trochu kostrbatá a občas to vypadá, že se nic neděje — buďte prostě trpěliví, pracuje to na pozadí.
 
-## Heroic Launcher (Epic Games)
+## Heroic Launcher
 
-[Heroic Launcher](https://heroicgameslauncher.com/) nainstalujete výběrem _Install > Gaming > Heroic (Epic Games)_ v menu Omarchy (`Super + Space`). Heroic vám umožní hrát tituly z Epic Games, jako je OddSparks, které nezávisí na anti-cheatu — plus hry z GOG a Amazon Prime Gaming. Bohužel to znamená žádný Fortnite a žádné Rocket League — dokud Tim Sweeney nepřijde na Linux, blíž se k tomu nedostanete.
+Nainstalujte [Heroic Launcher](https://heroicgameslauncher.com/) výběrem _Install > Gaming > Heroic Launcher_ z nabídky Omarchy (`Super + Space`). Heroic je open-source launcher pro hry z GOG a Amazon Prime Gaming a dokáže spustit i vaši knihovnu Epic Games.
 
-Stejně jako Lutris může při instalaci her působit pomale a krkolomně. Dejte mu čas.
+Stejně jako Lutris může při instalaci her působit pomale a kostrbatě. Dejte mu čas.

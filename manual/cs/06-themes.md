@@ -1,12 +1,12 @@
-# Témata
+# Motivy
 
-Omarchy přichází s dvaceti třemi krásnými tématy. Můžete mezi nimi vybírat přes _Vzhled > Téma_ v nabídce Omarchy Menu (`Super + Space`), nebo skočit rovnou do výběru témat pomocí `Super + Ctrl + T`.
+Omarchy přichází s dvaceti třemi krásnými motivy. Můžete mezi nimi vybírat přes _Vzhled > Motiv_ v Omarchy Menu (`Super + Space`), nebo skočit rovnou do výběru motivu pomocí `Super + Ctrl + T`.
 
-Každé téma upravuje vzhled plochy, terminálu, neovim, obrazovky aktivity (btop), vašeho prohlížeče (Chrome, Chromium, Edge nebo Brave) a celého shellu Omarchy: horní lišty, nabídky, oznámení, OSD a zamykací obrazovky. (U Obsidianu musíte téma Omarchy vybrat ručně přes _Vzhled > Témata_ přímo v aplikaci).
+Každý motiv nastyluje plochu, terminál, neovim, obrazovku aktivity (btop), váš prohlížeč (Chrome, Chromium, Edge nebo Brave) i celé prostředí Omarchy: horní lištu, menu, oznámení, OSD a zamykací obrazovku. (U Obsidianu musíte motiv Omarchy vybrat ručně přes _Vzhled > Motivy_ přímo v aplikaci).
 
-Témata mají sadu obrázků na pozadí, mezi kterými můžete vybírat pomocí `Super + Ctrl + W`.
+Motivy mají sadu obrázků na pozadí, mezi kterými můžete vybírat pomocí `Super + Ctrl + W`.
 
-Další témata najdete na [stránce s dalšími tématy](https://omarchy.org/themes/), nebo si dokonce můžete [vytvořit vlastní téma](43-making-your-own-theme.md).
+Ještě více motivů najdete na [stránce s dalšími motivy](https://omarchy.org/themes/), nebo si dokonce [vytvořte vlastní motiv](43-making-your-own-theme.md).
 
  ![tokyo-night](../themes/tokyo-night/preview.png)
 _Tokyo Night_
@@ -79,16 +79,16 @@ _Starship_
 
 ### Ikony aplikací
 
-Ikony ve spouštěči aplikací a v doku jsou vykreslené v barvách vašeho tématu, takže se mění spolu s ním. Pocházejí ze sady ikon, kterou vybíráte nezávisle na tématu pod _Vzhled > Ikony_ z náhledů jednotlivých sad, stejně jako vybíráte téma:
+Ikony ve spouštěči aplikací a v doku jsou vykreslené v barvách vašeho motivu, takže se mění spolu s ním. Pocházejí ze sady ikon, kterou si vybíráte odděleně od motivu pod _Vzhled > Ikony_, z náhledů jednotlivých sad, stejně jako si vybíráte motiv:
 
-- _Papercraft_ je výchozí: vše, co je nainstalované, nakreslené v jednom stylu. Aplikace známé svým logem, jako Chrome, HEY nebo YouTube, si zachovávají svůj tvar a přebírají barvy tématu.
-- _Arcade_ kreslí tytéž aplikace jako 8bitový pixel art, jako by je kreslila stará herní konzole.
+- _Papercraft_ je výchozí: vše, co je nainstalované, vykreslené v jednom stylu. Aplikace známé svým logem, jako Chrome, HEY nebo YouTube, si zachovají svůj tvar a převezmou barvy motivu.
+- _Arcade_ vykresluje stejné aplikace jako 8bitové pixelové umění, jako by to udělala stará herní konzole.
 - _Original_ zobrazuje každou aplikaci s ikonou, kterou jí dal její tvůrce.
 
-Sadu ikon, kterou vytvořil někdo jiný, můžete nainstalovat přes _Instalace > Styl > Ikony_ (nebo příkazem `omarchy icons install <git url>`) a opět ji odebrat pod _Odebrat > Ikony_. _Aktualizace > Další ikony_ stáhne nejnovější verzi sad, které máte nainstalované.
+Sadu ikon, kterou vytvořil někdo jiný, můžete nainstalovat přes _Instalace > Styl > Ikony_ (nebo příkazem `omarchy icons install <git url>`) a znovu ji odebrat pod _Odebrat > Ikony_. _Aktualizace > Další ikony_ stáhne nejnovější verzi sad, které máte nainstalované.
 
-Chcete-li vytvořit vlastní, umístěte své ikony do `~/.config/omarchy/icons/<name>/`, jeden soubor pro každou aplikaci, pojmenovaný podle řádku `Icon=` v souboru `.desktop` dané aplikace. Soubor končící na `.svg` se zobrazí tak, jak je. Soubor končící na `.svg.tpl` se vykreslí v barvách tématu: tam, kam patří barva, napište `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}` nebo `{{ icon_shadow }}`. Výchozí sada v `/usr/share/omarchy/icons/papercraft/` je dobrým výchozím místem. Přidejte `preview.png`, aby se vaše sada zobrazovala ve výběru; bez něj Omarchy nakreslí náhled z vašich ikon. Chcete-li změnit jedinou ikonu výchozí sady, umístěte svou verzi do `~/.config/omarchy/icons/papercraft/`.
+Chcete-li vytvořit vlastní, umístěte své ikony do `~/.config/omarchy/icons/<name>/`, jeden soubor pro každou aplikaci, pojmenovaný podle řádku `Icon=` v souboru `.desktop` dané aplikace. Soubor končící na `.svg` se zobrazí tak, jak je. Soubor končící na `.svg.tpl` se vykreslí v barvách motivu: tam, kam patří barva, napište `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` nebo `{{ icon_orange }}`. Výchozí sada v `/usr/share/omarchy/icons/papercraft/` je dobrým výchozím místem. Přidejte `preview.png`, aby se vaše sada zobrazovala ve výběru; bez něj Omarchy nakreslí náhled z vašich ikon. Chcete-li změnit jednu ikonu výchozí sady, umístěte svou verzi do `~/.config/omarchy/icons/papercraft/`.
 
-### Spouštění a přihlašování
+### Spuštění a přihlášení
 
-Obrazovka, která při spuštění počítače žádá heslo k disku, i přihlašovací obrazovka se rovněž řídí tématem. Pokaždé, když téma přepnete, převezmou jeho barvy pozadí, textu, zvýraznění i červenou, takže není třeba vybírat samostatný vzhled odemykání. Na počítačích Mac s Apple Silicon si obrazovka pro heslo k disku zachovává výchozí vzhled Omarchy bez ohledu na téma.
+Obrazovka, která při spuštění počítače žádá heslo k vašemu disku, i přihlašovací obrazovka se rovněž řídí motivem. Pokaždé, když motiv změníte, převezmou jeho pozadí, text, akcentní a červené barvy, takže není třeba vybírat žádné samostatné provedení odemykání. Na počítačích Mac s Apple Silicon si obrazovka s heslem k disku zachovává výchozí vzhled Omarchy bez ohledu na motiv.
