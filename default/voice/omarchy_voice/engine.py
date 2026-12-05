@@ -36,6 +36,9 @@ DEFAULT_VOICE = "af_heart"
 DEFAULT_SPEED = 1.08
 IDLE_TIMEOUT_SECS = 45
 MAX_HISTORY_TURNS = 8
+AGENT_FILLER_DELAY_SECS = 0.25
+LOCAL_FILLER_DELAY_SECS = 1.15
+FILLER_PHRASES = ("Give me a second.", "On it.", "Let me check.")
 
 
 def runtime_dir() -> Path:
@@ -113,6 +116,8 @@ class VoiceEngine:
     barge_in_frames: int = BARGE_IN_FRAMES,
     post_speech_guard_secs: float = POST_SPEECH_GUARD_SECS,
     idle_timeout_secs: int = IDLE_TIMEOUT_SECS,
+    filler_delay_secs: float | None = None,
+    enable_filler: bool = True,
   ) -> None:
     self.client = client
     self.brain = brain
@@ -128,6 +133,9 @@ class VoiceEngine:
     self.barge_in_frames = barge_in_frames
     self.post_speech_guard_secs = post_speech_guard_secs
     self.idle_timeout_secs = idle_timeout_secs
+    self.filler_delay_secs = filler_delay_secs
+    self.enable_filler = enable_filler
+    self._filler_idx = 0
 
     self.history: list[dict[str, str]] = []
     self._stop_event = threading.Event()
@@ -193,15 +201,24 @@ class VoiceEngine:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
-        self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel)
+        self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
         return
+
+      filler_delay: float | None = None
+      if self.enable_filler:
+        if self.filler_delay_secs is not None:
+          filler_delay = self.filler_delay_secs
+        elif getattr(self.brain, "name", "").startswith("agent:"):
+          filler_delay = AGENT_FILLER_DELAY_SECS
+        else:
+          filler_delay = LOCAL_FILLER_DELAY_SECS
 
       tokens = self.brain.stream_reply(
         user_text,
         list(self.history),
         cancel_check=lambda: not self._is_current_turn(turn_id, turn_cancel),
       )
-      self._speak_stream(user_text, tokens, turn_id, turn_cancel)
+      self._speak_stream(user_text, tokens, turn_id, turn_cancel, filler_delay=filler_delay)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
@@ -217,17 +234,26 @@ class VoiceEngine:
         if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
           self.overlay.update(active=True, phase="listening")
 
+  def _next_filler(self) -> str:
+    phrase = FILLER_PHRASES[self._filler_idx % len(FILLER_PHRASES)]
+    self._filler_idx += 1
+    return phrase
+
   def _speak_stream(
     self,
     user_text: str,
     token_stream: Iterable[str],
     turn_id: int,
     turn_cancel: threading.Event,
+    filler_delay: float | None = None,
   ) -> None:
-    clause_queue: queue.Queue[str | None] = queue.Queue(maxsize=8)
+    clause_queue: queue.Queue[tuple[str, bool] | None] = queue.Queue(maxsize=8)
     spoken_parts: list[str] = []
     worker_done = threading.Event()
     playback_aborted = threading.Event()
+    first_clause_arrived = threading.Event()
+    filler_lock = threading.Lock()
+    real_clause_started = False
     tts_error: list[Exception] = []
 
     def cancelled() -> bool:
@@ -237,20 +263,26 @@ class VoiceEngine:
       try:
         while not cancelled():
           try:
-            clause = clause_queue.get(timeout=0.05)
+            item = clause_queue.get(timeout=0.05)
           except queue.Empty:
             continue
-          if clause is None or cancelled():
+          if item is None or cancelled():
             return
+          clause, is_filler = item
           pcm, sr = self.client.synthesize(clause, voice=self.voice, speed=DEFAULT_SPEED)
           if not pcm or cancelled():
             continue
           self._thinking_event.clear()
           self._speaking_event.set()
-          self.overlay.update(active=True, phase="speaking", assistant_text=" ".join(spoken_parts))
+          display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
+          self.overlay.update(active=True, phase="speaking", assistant_text=display_text)
           if not self.player.play_pcm_s16(pcm, sr):
             playback_aborted.set()
             return
+          if is_filler and not first_clause_arrived.is_set() and not cancelled():
+            self._speaking_event.clear()
+            self._thinking_event.set()
+            self.overlay.update(active=True, phase="thinking", assistant_text=clause)
       except Exception as exc:
         playback_aborted.set()
         if self._is_current_turn(turn_id, turn_cancel):
@@ -261,21 +293,46 @@ class VoiceEngine:
     worker = threading.Thread(target=tts_worker, daemon=True)
     worker.start()
 
+    filler_thread: threading.Thread | None = None
+    if filler_delay is not None and filler_delay >= 0:
+      def _maybe_speak_filler() -> None:
+        if first_clause_arrived.wait(timeout=filler_delay):
+          return
+        if cancelled():
+          return
+        with filler_lock:
+          if real_clause_started or cancelled():
+            return
+          phrase = self._next_filler()
+        self._put_clause(clause_queue, (phrase, True), cancelled)
+
+      filler_thread = threading.Thread(target=_maybe_speak_filler, daemon=True)
+      filler_thread.start()
+
     chunker = SpokenProseChunker()
     try:
       for token in token_stream:
         if cancelled():
           break
         for clause in chunker.feed(token):
+          with filler_lock:
+            real_clause_started = True
+          first_clause_arrived.set()
           spoken_parts.append(clause)
-          if not self._put_clause(clause_queue, clause, cancelled):
+          if not self._put_clause(clause_queue, (clause, False), cancelled):
             break
       if not cancelled():
         for clause in chunker.flush():
+          with filler_lock:
+            real_clause_started = True
+          first_clause_arrived.set()
           spoken_parts.append(clause)
-          if not self._put_clause(clause_queue, clause, cancelled):
+          if not self._put_clause(clause_queue, (clause, False), cancelled):
             break
     finally:
+      first_clause_arrived.set()
+      if filler_thread is not None:
+        filler_thread.join(timeout=0.5)
       self._put_clause(clause_queue, None, cancelled)
       worker.join(timeout=30.0)
 
@@ -292,8 +349,8 @@ class VoiceEngine:
 
   def _put_clause(
     self,
-    q: queue.Queue[str | None],
-    item: str | None,
+    q: queue.Queue[tuple[str, bool] | None],
+    item: tuple[str, bool] | None,
     cancelled: Callable[[], bool],
   ) -> bool:
     while not cancelled():

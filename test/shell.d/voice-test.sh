@@ -100,6 +100,22 @@ def fake_run(cmd):
 assert "It's " in (try_local_reflex("What time is it?", runner=fake_run, spawn=spawned.append) or "")
 assert try_local_reflex("switch theme to tokyo night", runner=fake_run, spawn=spawned.append) == "Switching theme to Tokyo Night."
 assert spawned[-1] == ["omarchy-theme-set", "Tokyo Night"]
+assert try_local_reflex("Hey Omarchy, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
+assert spawned[-1] == ["omarchy-launch-browser"]
+assert try_local_reflex("open github.com", runner=fake_run, spawn=spawned.append) == "Opening github.com."
+assert spawned[-1] == ["omarchy-launch-browser", "https://github.com"]
+assert try_local_reflex("set brightness to 75 percent", runner=fake_run, spawn=spawned.append) == "Brightness set to 75 percent."
+assert calls[-1] == ["omarchy-brightness-display", "75%"]
+
+fake_apps = tmp / "apps"
+fake_apps.mkdir()
+(fake_apps / "Spotify.desktop").write_text("[Desktop Entry]\nName=Spotify\nExec=spotify\n", encoding="utf-8")
+(fake_apps / "hidden.desktop").write_text("[Desktop Entry]\nName=HiddenApp\nNoDisplay=true\n", encoding="utf-8")
+assert try_local_reflex("Can you open Spotify?", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) == "Opening Spotify."
+assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "Spotify.desktop"]
+assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
+assert try_local_reflex("open the pull request from yesterday", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
+
 assert try_local_reflex("set volume to 150 percent", runner=fake_run, spawn=spawned.append) == "Volume set to 100 percent."
 assert try_local_reflex("go to workspace 4", runner=fake_run, spawn=spawned.append) == "Switched to workspace 4."
 assert try_local_reflex("go to workspace 99", runner=fake_run, spawn=spawned.append) is None
@@ -369,6 +385,39 @@ def spk_frames():
 
 spk_eng.run_frames(spk_frames())
 assert len(spk_cli.stt_payloads) == 1, f"speaker echo triggered self-STT: {len(spk_cli.stt_payloads)}"
+
+# --- Regression: slow brain triggers spoken filler without leaking filler into history ---
+class SlowBrain:
+  name = "agent:codex"
+  def stream_reply(self, user_text, history, cancel_check=None):
+    time.sleep(0.18)
+    yield "The tests are all passing."
+
+class RecordingClient(FakeClient):
+  def __init__(self):
+    super().__init__()
+    self.synthesized: list[str] = []
+  def synthesize(self, text, voice="af_heart", speed=1.08):
+    self.synthesized.append(text)
+    return (b"\x00\x01" * 16), 24000
+
+class FastPlayer(FakePlayer):
+  def play_pcm_s16(self, pcm_bytes, sample_rate):
+    self.started.set()
+    return not self.interrupted.is_set()
+
+fill_cli = RecordingClient()
+fill_eng = VoiceEngine(
+  client=fill_cli, brain=SlowBrain(), player=FastPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-fill", enable_ipc=False),
+  once=True, allow_local_reflex=False,
+  min_silence_secs=0.06, max_silence_secs=0.16, filler_delay_secs=0.04, idle_timeout_secs=0,
+)
+fill_eng.run_frames([loud] * 4 + [quiet] * 8)
+assert len(fill_cli.synthesized) >= 2, f"expected filler + answer, got {fill_cli.synthesized!r}"
+assert fill_cli.synthesized[0] == "Give me a second."
+assert fill_cli.synthesized[-1] == "The tests are all passing."
+assert len(fill_eng.history) == 2 and fill_eng.history[1]["content"] == "The tests are all passing."
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)

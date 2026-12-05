@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -151,16 +152,98 @@ def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProc
   return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
 
 
+_POLITE_PREFIX_RE = re.compile(
+  r"^(?:(?:hey|hi|ok|okay)\s+)?(?:omarchy[\s,]+)?(?:(?:please|can you|could you|would you|just)\s+)+",
+  re.IGNORECASE,
+)
+_DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
+
+
+def _norm_key(text: str) -> str:
+  return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
 def _match_theme(spoken: str, themes: list[str]) -> str | None:
-  norm_spoken = re.sub(r"[^a-z0-9]+", "", spoken.lower())
+  norm_spoken = _norm_key(spoken)
   if not norm_spoken:
     return None
   for theme in themes:
-    if re.sub(r"[^a-z0-9]+", "", theme.lower()) == norm_spoken:
+    if _norm_key(theme) == norm_spoken:
       return theme
   for theme in themes:
-    if norm_spoken in re.sub(r"[^a-z0-9]+", "", theme.lower()):
+    if norm_spoken in _norm_key(theme):
       return theme
+  return None
+
+
+def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str]]:
+  """Return [(display_name, desktop_id)] from standard XDG application directories."""
+  dirs = app_dirs or [
+    Path.home() / ".local" / "share" / "applications",
+    Path("/usr/local/share/applications"),
+    Path("/usr/share/applications"),
+  ]
+  seen: set[str] = set()
+  apps: list[tuple[str, str]] = []
+  for directory in dirs:
+    if not directory.is_dir():
+      continue
+    try:
+      entries = sorted(directory.glob("*.desktop"))
+    except OSError:
+      continue
+    for path in entries:
+      desktop_id = path.name
+      if desktop_id in seen:
+        continue
+      seen.add(desktop_id)
+      name = ""
+      hidden = False
+      in_entry = False
+      try:
+        for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+          line = raw_line.strip()
+          if not line or line.startswith("#"):
+            continue
+          if line.startswith("["):
+            if in_entry:
+              break
+            in_entry = line == "[Desktop Entry]"
+            continue
+          if not in_entry:
+            continue
+          if line.startswith("Name=") and not name:
+            name = line[5:].strip()
+          elif line in ("NoDisplay=true", "Hidden=true"):
+            hidden = True
+            break
+      except OSError:
+        continue
+      if not hidden and name:
+        apps.append((name, desktop_id))
+  return apps
+
+
+def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, str] | None:
+  wanted = _norm_key(spoken)
+  if not wanted:
+    return None
+  # Exact Name= match first (handles single-letter apps like "X" cleanly).
+  for name, desktop_id in apps:
+    if _norm_key(name) == wanted:
+      return name, desktop_id
+  # Exact .desktop stem match next.
+  for name, desktop_id in apps:
+    if _norm_key(desktop_id.removesuffix(".desktop")) == wanted:
+      return name, desktop_id
+  # Prefix/substring match only for >=3 chars to avoid accidental matches on short words.
+  if len(wanted) >= 3:
+    for name, desktop_id in apps:
+      if _norm_key(name).startswith(wanted):
+        return name, desktop_id
+    for name, desktop_id in apps:
+      if wanted in _norm_key(name):
+        return name, desktop_id
   return None
 
 
@@ -168,8 +251,9 @@ def try_local_reflex(
   user_text: str,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   spawn: Callable[[list[str]], None] | None = None,
+  app_dirs: list[Path] | None = None,
 ) -> str | None:
-  """Handle unambiguous, safe, reversible local desktop actions in <50ms."""
+  """Handle unambiguous, safe, reversible local desktop actions in <10ms."""
   run = runner or _run_quiet
   launch = spawn or (
     lambda cmd: subprocess.Popen(
@@ -181,7 +265,9 @@ def try_local_reflex(
     )
   )
 
-  lower = re.sub(r"[.!?,]+$", "", user_text.strip().lower()).strip()
+  cleaned = re.sub(r"[.!?,]+$", "", user_text.strip()).strip()
+  cleaned = _POLITE_PREFIX_RE.sub("", cleaned).strip()
+  lower = cleaned.lower()
   if not lower:
     return None
 
@@ -215,12 +301,35 @@ def try_local_reflex(
     run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"])
     return "Turned volume down."
 
+  m = re.fullmatch(r"(?:set )?(?:screen |display )?brightness(?: to)? (\d{1,3})(?: percent|%)?", lower)
+  if m:
+    pct = max(1, min(100, int(m.group(1))))
+    run(["omarchy-brightness-display", f"{pct}%"])
+    return f"Brightness set to {pct} percent."
+  if lower in ("brightness up", "brighter", "turn brightness up", "increase brightness"):
+    run(["omarchy-brightness-display", "+15%"])
+    return "Turned brightness up."
+  if lower in ("brightness down", "dimmer", "turn brightness down", "decrease brightness"):
+    run(["omarchy-brightness-display", "15%-"])
+    return "Turned brightness down."
+
+  if lower in ("next workspace", "workspace right"):
+    run(["hyprctl", "dispatch", "workspace", "+1"])
+    return "Next workspace."
+  if lower in ("previous workspace", "prev workspace", "workspace left"):
+    run(["hyprctl", "dispatch", "workspace", "-1"])
+    return "Previous workspace."
+
   m = re.fullmatch(r"(?:go to |switch to |open )?workspace (\d{1,2})", lower)
   if m:
     ws = int(m.group(1))
     if 1 <= ws <= 10:
       run(["hyprctl", "dispatch", "workspace", str(ws)])
       return f"Switched to workspace {ws}."
+
+  if lower in ("next background", "next wallpaper", "change wallpaper", "change background"):
+    launch(["omarchy-theme-bg-next"])
+    return "Switching background."
 
   m = re.fullmatch(r"(?:switch|change|set)(?: the)? theme to ([a-z0-9 _-]+)", lower)
   if m:
@@ -232,6 +341,40 @@ def try_local_reflex(
       launch(["omarchy-theme-set", match])
       return f"Switching theme to {match}."
     return f"I couldn't find a theme named {wanted}."
+
+  # Instant browser / terminal / editor / files / URL / installed desktop app launch.
+  m = re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+|a\s+|my\s+)?(.+)", lower)
+  if m:
+    target = m.group(1).strip()
+    if target in ("browser", "web browser", "browser window", "internet"):
+      launch(["omarchy-launch-browser"])
+      return "Opening browser."
+    if target in ("private browser", "incognito", "incognito browser", "private window", "incognito window"):
+      launch(["omarchy-launch-browser", "--private"])
+      return "Opening private browser."
+    if target in ("terminal", "terminal window", "shell"):
+      launch(["omarchy-launch-terminal"])
+      return "Opening terminal."
+    if target in ("editor", "code editor", "text editor"):
+      launch(["omarchy-launch-editor"])
+      return "Opening editor."
+    if target in ("files", "file manager", "finder"):
+      launch(["omarchy-launch-files"])
+      return "Opening files."
+
+    dm = _DOMAIN_RE.fullmatch(target)
+    if dm:
+      url = target if target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
+      launch(["omarchy-launch-browser", url])
+      return f"Opening {dm.group(1)}."
+
+    # Only attempt app lookup on short app names (1-3 words) so prose sentences fall through to LLM.
+    if len(target.split()) <= 3:
+      match = _match_desktop_app(target, _list_desktop_apps(app_dirs=app_dirs))
+      if match:
+        app_name, desktop_id = match
+        launch(["uwsm-app", "--", "gtk-launch", "--", desktop_id])
+        return f"Opening {app_name}."
 
   return None
 
