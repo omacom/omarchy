@@ -309,6 +309,7 @@ hl = {
   get_windows = function()
     return {}
   end,
+  window_rule = function() end,
   dispatch = function() end,
   dsp = { window = { float = function(spec) return spec end, tag = function(spec) return spec end } },
   on = function() end,
