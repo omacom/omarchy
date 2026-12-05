@@ -87,6 +87,8 @@ A floating workspace works like a traditional desktop: windows overlap, and you 
 
 Chrome and other Chromium-based browsers get the same titlebar, because Omarchy sets them to use the system title bar. A browser you've switched back to its own frame skips the titlebar and uses its own header instead; `Super + Alt + F` maximizes it, and `Super + M` minimizes it.
 
+On floating workspaces, swipe up with four fingers to see a grid of live window previews. Select a preview with the pointer, or use the arrow keys and Enter; Escape dismisses it. _Setup > Input > Workspace Overview_ can also enable middle-click, which is off by default and remains available to apps on tiled workspaces. Three-finger swipe up still opens the AI console. The four-finger gesture follows the other default gestures and is disabled with them. `omarchy hyprland window-overview` opens the overview directly.
+
 ### The dock
 
 Every workspace has a dock, with your pinned apps, everything that's running, and an apps button that opens a grid of every app. `Super + Alt + Space` and _Apps_ in the Omarchy menu open that grid too. The dock stays out while a workspace is empty, and once the workspace has a window it hides until the pointer reaches its edge. A fullscreen window hides it altogether.
