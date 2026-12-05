@@ -235,6 +235,13 @@ PanelWindow {
     return Math.round(Math.min(desired, maxHeight))
   }
 
+  // A window coordinate laid on a whole device pixel. At a fractional scale a
+  // whole logical pixel can fall halfway across one: every fourth at 1.25x.
+  function devicePixel(value) {
+    var ratio = root.devicePixelRatio > 0 ? root.devicePixelRatio : 1
+    return Math.round(value * ratio) / ratio
+  }
+
   // Desired top-left of the card in screen coordinates. For the
   // perpendicular axis (away-from-bar) we anchor to the bar strip's edge
   // directly — not the anchor item's y/x — because mapToItem(barContent)
@@ -566,16 +573,22 @@ PanelWindow {
 
     Item {
       id: contentHolder
-      anchors.top: parent.top
-      anchors.left: parent.left
-      width: root.contentWidth - card.contentLeftInset - card.contentRightInset
-      height: root.contentHeight - card.contentTopInset - card.contentBottomInset
-      // Right-to-left languages read the card mirrored; the card itself
-      // stays where the bar puts it.
+      // The content's edges sit on whole device pixels. On an edge halfway
+      // across a pixel, a clipping view inside (a panel's ScrollView) rounds
+      // its clip one way while Qt draws a 1px border flush with it into the
+      // pixel on the other side, so the first pill in a row lost its left
+      // border at 1.25x.
+      readonly property real leftGap: Commons.I18n.rightToLeft ? card.contentRightInset : card.contentLeftInset
+      readonly property real windowLeft: root.devicePixel(card.x + leftGap)
+      readonly property real windowTop: root.devicePixel(card.y + card.contentTopInset)
+      x: windowLeft - card.x
+      y: windowTop - card.y
+      width: root.devicePixel(card.x + leftGap + root.contentWidth - card.contentLeftInset - card.contentRightInset) - windowLeft
+      height: root.devicePixel(card.y + root.contentHeight - card.contentBottomInset) - windowTop
+      // Right-to-left languages read the card mirrored, so the left and right
+      // insets trade sides; the card itself stays where the bar puts it.
       LayoutMirroring.enabled: Commons.I18n.rightToLeft
       LayoutMirroring.childrenInherit: true
-      anchors.topMargin: card.contentTopInset
-      anchors.leftMargin: card.contentLeftInset
       // Fades in with the morph, done by the time the card has mostly landed.
       opacity: Math.min(1, root.morph * 1.6)
 
