@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Cycle the current active workspace through the dwindle, floating, and scrolling layouts, or set one
+# omarchy:summary=Cycle the current active workspace through enabled layouts, or set one
 # omarchy:args=[back|dwindle|floating|scrolling]
 
 # Layout changes replace one notification instead of stacking a new one for
@@ -30,26 +30,36 @@ MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
 
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
-if [[ $TARGET == "back" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=scrolling ;;
-    scrolling) NEW_MODE=floating ;;
-    *) NEW_MODE=dwindle ;;
-  esac
-elif [[ $TARGET == "next" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=floating ;;
-    floating) NEW_MODE=scrolling ;;
-    *) NEW_MODE=dwindle ;;
-  esac
-else
+if [[ $TARGET == "dwindle" || $TARGET == "floating" || $TARGET == "scrolling" ]]; then
+  if ! omarchy-hyprland-workspace-layout-cycle --allows "$TARGET"; then
+    omarchy-notification-send "$(omarchy-i18n layout.disabled)"
+    exit 1
+  fi
   NEW_MODE=$TARGET
+else
+  mapfile -t CYCLE < <(omarchy-hyprland-workspace-layout-cycle)
+  COUNT=${#CYCLE[@]}
+  (( COUNT > 0 )) || exit 1
+
+  if [[ $TARGET == "back" ]]; then
+    STEP=-1
+    INDEX=$((COUNT - 1))
+  else
+    STEP=1
+    INDEX=0
+  fi
+
+  for i in "${!CYCLE[@]}"; do
+    if [[ ${CYCLE[i]} == "$CURRENT_MODE" ]]; then
+      INDEX=$(((i + STEP + COUNT) % COUNT))
+      break
+    fi
+  done
+
+  NEW_MODE=${CYCLE[INDEX]}
 fi
 
-# A workspace asked for the layout it has is left alone.
-if [[ $NEW_MODE == "$CURRENT_MODE" ]]; then
-  exit 0
-fi
+[[ $NEW_MODE != "$CURRENT_MODE" ]] || exit 0
 
 APPLY="o.workspace_mode({ workspace = \"$ACTIVE_WORKSPACE\", mode = \"$NEW_MODE\" })"
 
