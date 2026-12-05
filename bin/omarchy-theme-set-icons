@@ -116,6 +116,13 @@ if [[ -n $webapp_template ]]; then
       break
     done
   done
+
+  # Keep the generic template renderable even when no installed web app uses
+  # a site icon with a distinct name. This also lets a literal Icon=webapp
+  # entry use its bundled source image above without being shadowed here.
+  if [[ ! -e $scratch/set/webapp.svg && ! -e $scratch/set/webapp.svg.tpl ]]; then
+    cp "$webapp_template" "$scratch/set/webapp.svg.tpl"
+  fi
 fi
 
 static_svgs=("$scratch/set"/*.svg)
