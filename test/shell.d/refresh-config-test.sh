@@ -53,7 +53,7 @@ refuses() {
     fail "refresh-config rejects $config_file"
   fi
 
-  grep -Fq "Invalid config path: $config_file" "$tmpdir/err" ||
+  [[ $(cat "$tmpdir/err") == "Invalid config path: $config_file" ]] ||
     fail "refresh-config reports $config_file as an invalid config path" "$(cat "$tmpdir/err")"
 
   [[ $(cat "$escape") == "do not touch" ]] ||
@@ -65,5 +65,11 @@ refuses hypr/../../escape
 refuses ..
 refuses hypr/..
 refuses /etc/passwd
+refuses $'hypr\n/../../escape'
+newline_path=$'hypr/a\nb.lua'
+printf 'shipped newline config\n' >"$omarchy_path/config/$newline_path"
+refuses "$newline_path"
+[[ ! -e $home/.config/$newline_path ]] || fail "newline path must not be copied"
+refuses $'hypr/a\rb.lua'
 
 pass "refresh-config rejects paths escaping .config"
