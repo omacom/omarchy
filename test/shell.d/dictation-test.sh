@@ -431,11 +431,16 @@ printf '%s\n' "$*" >> "$DICTATION_LOG"
 SH
 chmod +x "$test_tmp/bin/omarchy-shell"
 export XDG_DATA_HOME="$test_tmp/data"
-mkdir -p "$HOME/.local/bin" "$XDG_DATA_HOME/superwhisper/app" "$XDG_DATA_HOME/superwhisper/models" "$XDG_CONFIG_HOME/omarchy/plugins" "$HOME/.agents/skills" "$HOME/.claude/skills"
+unset CLAUDE_CONFIG_DIR CODEX_HOME
+export PI_CODING_AGENT_DIR=""
+skill_target=/opt/superwhisper/assets/agent-skill/superwhisper
+mkdir -p "$HOME/.local/bin" "$XDG_DATA_HOME/superwhisper/app" "$XDG_DATA_HOME/superwhisper/models" "$XDG_CONFIG_HOME/omarchy/plugins" "$HOME"/{.agents,.claude,.codex,.pi/agent}/skills
 ln -s /usr/bin/superwhisper "$HOME/.local/bin/superwhisper"
 ln -s /opt/superwhisper "$XDG_DATA_HOME/superwhisper/app/current"
 ln -s /opt/superwhisper/assets/omarchy-plugin/superwhisper-panel "$XDG_CONFIG_HOME/omarchy/plugins/superwhisper-panel"
-ln -s /opt/superwhisper/assets/agent-skill/superwhisper "$HOME/.agents/skills/superwhisper"
+ln -s "$skill_target" "$HOME/.agents/skills/superwhisper"
+ln -s "$skill_target" "$HOME/.codex/skills/superwhisper"
+ln -s "$skill_target" "$HOME/.pi/agent/skills/superwhisper"
 ln -s /custom/skill "$HOME/.claude/skills/superwhisper"
 printf '%s\n' retained > "$XDG_DATA_HOME/superwhisper/models/model"
 printf '%s\n' superwhisper > "$config"
@@ -445,7 +450,7 @@ fi
 [[ -L $HOME/.local/bin/superwhisper && $(cat "$config") == "superwhisper" ]] || fail "failed removal preserves selection and links"
 omarchy-remove-dictation-superwhisper
 [[ ! -e $config ]] || fail "Superwhisper removal clears its selection"
-for link in "$HOME/.local/bin/superwhisper" "$XDG_DATA_HOME/superwhisper/app/current" "$XDG_CONFIG_HOME/omarchy/plugins/superwhisper-panel" "$HOME/.agents/skills/superwhisper"; do
+for link in "$HOME/.local/bin/superwhisper" "$XDG_DATA_HOME/superwhisper/app/current" "$XDG_CONFIG_HOME/omarchy/plugins/superwhisper-panel" "$HOME"/{.agents,.codex,.pi/agent}/skills/superwhisper; do
   [[ ! -L $link ]] || fail "Superwhisper removal unlinks packaged integration"
 done
 [[ $(readlink "$HOME/.claude/skills/superwhisper") == "/custom/skill" ]] || fail "custom skills are preserved"
@@ -454,6 +459,41 @@ printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-superwhisper
 [[ $(cat "$config") == "voxtype" ]] || fail "removing Superwhisper preserves another selected backend"
 pass "Superwhisper removal clears its selection and owned links while preserving user data and other backends"
+
+export CLAUDE_CONFIG_DIR="$XDG_CONFIG_HOME/claude home"
+export CODEX_HOME="$XDG_CONFIG_HOME/codex home"
+export PI_CODING_AGENT_DIR="$XDG_CONFIG_HOME/pi home"
+legacy_claude="$HOME/.claude/skills/superwhisper"
+legacy_pi="$HOME/.pi/agent/skills/superwhisper"
+agent_roots=("$CLAUDE_CONFIG_DIR" "$CODEX_HOME" "$PI_CODING_AGENT_DIR" "$HOME/.claude" "$HOME/.codex" "$HOME/.pi/agent")
+# The preceding fixture checked that this foreign link was preserved.
+rm -- "$legacy_claude"
+for agent_root in "${agent_roots[@]}"; do
+  mkdir -p "$agent_root/skills"
+  ln -s "$skill_target" "$agent_root/skills/superwhisper"
+  printf '%s\n' retained > "$agent_root/skills/another-skill"
+done
+omarchy-remove-dictation-superwhisper
+for agent_root in "${agent_roots[@]}"; do
+  [[ ! -L $agent_root/skills/superwhisper && -f $agent_root/skills/another-skill &&
+    $(< "$agent_root/skills/another-skill") == "retained" ]] ||
+    fail "Superwhisper removes only its skill symlink from configured and legacy roots" "$agent_root"
+done
+pass "Superwhisper removal clears configured and legacy skill links"
+
+printf '%s\n' kept > "$CLAUDE_CONFIG_DIR/skills/superwhisper"
+mkdir "$CODEX_HOME/skills/superwhisper"
+ln -s "$skill_target"$'\n' "$PI_CODING_AGENT_DIR/skills/superwhisper"
+ln -s /custom/skill "$legacy_claude"
+ln -s /custom/pi-skill "$legacy_pi"
+for _ in 1 2; do
+  omarchy-remove-dictation-superwhisper
+  [[ $(< "$CLAUDE_CONFIG_DIR/skills/superwhisper") == "kept" && -d $CODEX_HOME/skills/superwhisper &&
+    -L $PI_CODING_AGENT_DIR/skills/superwhisper && $(readlink "$legacy_claude") == "/custom/skill" &&
+    $(readlink "$legacy_pi") == "/custom/pi-skill" ]] ||
+    fail "repeated removal preserves user files, directories and unrelated links"
+done
+pass "Superwhisper removal preserves foreign entries on repeated runs"
 
 printf '%s\n' voxtype > "$config"
 if HEX_MODEL_EXIT=1 omarchy-install-dictation-hex > "$test_tmp/output" 2>&1; then fail "failed Hex model download must fail"; fi
