@@ -498,7 +498,7 @@
   "update.stalePacmanLock": "The previous update was interrupted and left the package database locked. Removed that stale lock.",
   "update.pacmanLockHeld": "Pacman is using the package database (process %1), so the update stops until it finishes.",
   "update.pacmanLockUnchecked": "Could not check whether the package database lock is in use, so it was left in place.",
-  "update.pacmanDbBroken": "The package database entry for %1 is incomplete: desc or files is missing or empty. Reinstall each package from the pacman cache before updating again, for example: %2",
+  "update.pacmanDbBroken": "The package database entry for %1 is incomplete: desc is missing or empty, or files is missing. Reinstall each package from the pacman cache before updating again, for example: %2",
   "update.pruneCache": "Prune package cache",
   "update.pruneFailed": "Could not prune the package cache.",
   "update.devCheckout": "Update Omarchy dev checkout",

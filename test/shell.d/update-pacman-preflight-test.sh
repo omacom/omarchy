@@ -14,7 +14,7 @@ mkdir -p "$stub_bin"
 cat >"$stub_bin/sudo" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$SUDO_LOG"
-if [[ ${1:-} == "lslocks" && ${FAIL_LSLOCKS:-0} == "1" ]]; then
+if [[ ${1:-} == "lsfd" && ${FAIL_LSFD:-0} == "1" ]]; then
   exit 1
 fi
 exec "$@"
@@ -31,12 +31,12 @@ seed_ok() {
 }
 
 run_preflight() {
-  local db=$1 fail_lslocks=${2:-0}
+  local db=$1 fail_lsfd=${2:-0}
   : >"$sudo_log"
   : >"$test_tmp/out"
   : >"$test_tmp/err"
   OMARCHY_PACMAN_DB=$db \
-    FAIL_LSLOCKS=$fail_lslocks \
+    FAIL_LSFD=$fail_lsfd \
     SUDO_LOG=$sudo_log \
     PATH="$stub_bin:$ROOT/bin:$PATH" \
     bash "$script" >"$test_tmp/out" 2>"$test_tmp/err"
@@ -47,6 +47,16 @@ seed_ok "$db" "glibc-2.44-1"
 run_preflight "$db" || fail "a readable database with no lock fails" "$(cat "$test_tmp/err")"
 [[ ! -s $sudo_log ]] || fail "a database with no lock asks for root" "$(cat "$sudo_log")"
 pass "a readable database with no lock continues"
+
+db="$test_tmp/empty-files"
+seed_ok "$db" "glibc-2.44-1"
+mkdir -p "$db/local/base-3-3"
+printf 'name\n' >"$db/local/base-3-3/desc"
+: >"$db/local/base-3-3/files"
+run_preflight "$db" || fail "a package that installs no files fails the update" "$(cat "$test_tmp/err")"
+grep -Fq 'base-3-3' "$test_tmp/err" &&
+  fail "a package that installs no files is reported as incomplete" "$(cat "$test_tmp/err")"
+pass "an empty files entry is a package with nothing to install"
 
 db="$test_tmp/stale"
 seed_ok "$db" "glibc-2.44-1"
@@ -60,14 +70,15 @@ pass "a lock nobody holds is removed and the update continues"
 
 db="$test_tmp/held"
 seed_ok "$db" "glibc-2.44-1"
+# Pacman keeps the exclusive-create descriptor open and does not flock it.
+# Mode 000 is what that descriptor is created as.
 exec {lock_fd}>"$db/db.lck"
-flock -n "$lock_fd" || fail "the test could not hold its own database lock"
+chmod 000 "$db/db.lck"
 status=0
 run_preflight "$db" || status=$?
-flock -u "$lock_fd"
 exec {lock_fd}>&-
-(( status != 0 )) || fail "a lock held by a running process is removed"
-[[ -e $db/db.lck ]] || fail "a held lock was deleted"
+(( status != 0 )) || fail "a lock a running process has open is removed"
+[[ -e $db/db.lck ]] || fail "an open lock was deleted"
 grep -Fq 'until it finishes' "$test_tmp/err" ||
   fail "a held lock does not say pacman is using the database" "$(cat "$test_tmp/err")"
 grep -Fq 'rm -f --' "$sudo_log" && fail "a held lock was handed to rm" "$(cat "$sudo_log")"
