@@ -36,6 +36,7 @@ run_migrate() {
   shift 2
   HOME="$home" \
   OMARCHY_PATH="$root" \
+  OMARCHY_SYSTEM_ROOT="${OMARCHY_TEST_SYSTEM_ROOT:-$test_tmp/no-system-root}" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
   TEST_EXPECTED_OMARCHY_PATH="$root" \
   TEST_CALLS="${TEST_CALLS:-$calls}" \
@@ -136,3 +137,55 @@ grep -q '^after-reader$' "$stdin_calls" ||
   -f $stdin_home/.local/state/omarchy/migrations/200-after.sh ]] ||
   fail "migration runner marks both stdin-isolated migrations complete"
 pass "migration queue uses a private file descriptor instead of migration stdin"
+
+return_root="$test_tmp/return-omarchy"
+return_home="$test_tmp/return-home"
+return_sys="$test_tmp/return-sys"
+return_calls="$test_tmp/return-calls"
+mkdir -p "$return_root/migrations" "$return_root/default/splash" "$return_home/.local/state/omarchy/migrations" "$return_sys/etc/pam.d"
+printf '#!/bin/sh\n' >"$return_root/default/splash/greeter"
+chmod +x "$return_root/default/splash/greeter"
+touch "$return_sys/etc/pam.d/omarchy-login" "$return_home/.local/state/omarchy/migrations/1795834060.sh"
+
+cat >"$return_root/migrations/1795834060.sh" <<'SH'
+echo greetd-migration >>"$TEST_CALLS"
+rm -f "$OMARCHY_SYSTEM_ROOT/var/lib/omarchy/restore-greetd"
+SH
+
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+[[ $1 == "is-enabled" && ${!#} == "sddm.service" && ${OMARCHY_TEST_SDDM_ENABLED:-0} == 1 ]]
+SH
+chmod +x "$stub_bin/systemctl"
+
+if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-intentional.out"; then
+  fail "migration runner does not disturb an intentional SDDM setup without restore-greetd" "$(cat "$test_tmp/return-intentional.out")"
+fi
+pass "migration runner preserves an intentional SDDM setup without restore-greetd"
+
+mkdir -p "$return_sys/var/lib/omarchy" "$return_sys/usr/share/omarchy/default/splash"
+touch "$return_sys/var/lib/omarchy/restore-greetd"
+if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-dev-only.out"; then
+  fail "migration runner waits for packaged greeter rather than dev checkout greeter" "$(cat "$test_tmp/return-dev-only.out")"
+fi
+pass "migration runner checks the packaged greeter before rerunning 1795834060.sh"
+
+printf '#!/bin/sh\n' >"$return_sys/usr/share/omarchy/default/splash/greeter"
+chmod +x "$return_sys/usr/share/omarchy/default/splash/greeter"
+if ! OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-pending.out"; then
+  fail "migration runner reports 1795834060.sh pending when returning with restore-greetd and SDDM enabled"
+fi
+grep -qx '1795834060\.sh' "$test_tmp/return-pending.out" ||
+  fail "migration runner lists 1795834060.sh when restore-greetd is present and SDDM is active" "$(cat "$test_tmp/return-pending.out")"
+
+OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=1 TEST_CALLS="$return_calls" run_migrate "$return_home" "$return_root" >"$test_tmp/return-run.out"
+grep -qx 'greetd-migration' "$return_calls" ||
+  fail "migration runner re-runs 1795834060.sh even if a different user downgraded earlier"
+[[ ! -e $return_sys/var/lib/omarchy/restore-greetd ]] ||
+  fail "migration clears restore-greetd once greetd migration finishes"
+pass "migration runner re-runs 1795834060.sh on a greetd channel after SDDM fallback"
+
+if OMARCHY_TEST_SYSTEM_ROOT="$return_sys" OMARCHY_TEST_SDDM_ENABLED=0 run_migrate "$return_home" "$return_root" --pending >"$test_tmp/return-done.out"; then
+  fail "migration runner skips 1795834060.sh once greetd replaced SDDM" "$(cat "$test_tmp/return-done.out")"
+fi
+pass "migration runner skips 1795834060.sh when SDDM is no longer enabled"

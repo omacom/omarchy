@@ -4,7 +4,7 @@
 # omarchy:args=<stable|rc|edge|dev>
 # omarchy:requires-sudo=true
 
-set -euo pipefail
+set -Eeuo pipefail
 
 # Exit on a signal even while a child survives it, so the switch never runs on.
 trap 'exit 129' HUP
@@ -103,6 +103,118 @@ link_dev_checkout() {
   omarchy-dev-link "$checkout" --no-reboot
 }
 
+valid_system_user() {
+  local candidate=$1 system_root=$2
+
+  [[ $candidate =~ ^[a-z_][a-z0-9_-]*[$]?$ ]] || return 1
+  if [[ -n $system_root ]]; then
+    [[ -r $system_root/etc/passwd ]] &&
+      awk -F: -v user="$candidate" '$1 == user { found=1; exit } END { exit !found }' "$system_root/etc/passwd"
+  else
+    getent passwd "$candidate" >/dev/null 2>&1
+  fi
+}
+
+# Older channels (such as stable 4.5.x) still boot through SDDM and lack
+# /etc/pam.d/omarchy-login and default/splash/greeter. Restore SDDM before
+# handing off to the target channel's update so the next boot does not end at a
+# failing greetd TTY, and clear the caller's greetd migration marker.
+restore_sddm_if_needed() {
+  local system_root=${OMARCHY_SYSTEM_ROOT:-}
+  local greetd_config="$system_root/etc/greetd/config.toml"
+  local sddm_conf_dir="$system_root/etc/sddm.conf.d"
+  local sddm_state_dir="$system_root/var/lib/sddm"
+  local migration_state="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
+  local once_cleanup="$system_root/etc/systemd/system/graphical.target.wants/omarchy-provision-autologin-once.service"
+  local once_unit="$system_root/etc/systemd/system/omarchy-provision-autologin-once.service"
+  local restore_greetd_marker="$system_root/var/lib/omarchy/restore-greetd"
+  local packaged_greeter="/usr/share/omarchy/default/splash/greeter"
+  local greeter_user="" autologin_user="" state_user=""
+
+  if [[ -f $system_root/etc/pam.d/omarchy-login && -x $packaged_greeter ]]; then
+    return 0
+  fi
+  grep -qE '^[[:space:]]*(service[[:space:]]*=[[:space:]]*"omarchy-login"|command[[:space:]]*=.*default/splash/(greeter|login-session))' "$greetd_config" 2>/dev/null || return 0
+  systemctl is-enabled --quiet greetd.service 2>/dev/null || return 0
+
+  greeter_user=$(awk '
+    /^[[:space:]]*\[default_session\][[:space:]]*$/ { in_sec=1; next }
+    /^[[:space:]]*\[/ { in_sec=0 }
+    in_sec && /^[[:space:]]*command[[:space:]]*=[[:space:]]*".*\/default\/splash\/greeter[[:space:]]+[^"[:space:]]+"/ {
+      sub(/^.*\/default\/splash\/greeter[[:space:]]+/, ""); sub(/".*$/, ""); print; exit
+    }
+  ' "$greetd_config")
+  valid_system_user "$greeter_user" "$system_root" || greeter_user=""
+
+  autologin_user=$(awk '
+    /^[[:space:]]*\[initial_session\][[:space:]]*$/ { in_sec=1; next }
+    /^[[:space:]]*\[/ { in_sec=0 }
+    in_sec && /^[[:space:]]*user[[:space:]]*=/ {
+      sub(/^[^=]*=[[:space:]]*"/, ""); sub(/".*$/, ""); print; exit
+    }
+  ' "$greetd_config")
+  valid_system_user "$autologin_user" "$system_root" || autologin_user=""
+  # A pending first-boot autologin cleanup only clears greetd's initial_session;
+  # importing it into SDDM's autologin drop-in would make temporary autologin permanent.
+  if [[ -e $once_cleanup || -L $once_cleanup ]]; then
+    autologin_user=""
+  fi
+  state_user=${greeter_user:-$autologin_user}
+
+  echo "Restoring SDDM as the login screen for $channel..."
+  if ! systemctl cat sddm.service >/dev/null 2>&1; then
+    sudo env OMARCHY_UPDATE_PACMAN=1 pacman -S --needed --noconfirm sddm
+  fi
+
+  sudo install -d -m 0755 "$sddm_conf_dir"
+  printf '[Users]\nRememberLastUser=true\nRememberLastSession=true\n' |
+    sudo tee "$sddm_conf_dir/99-omarchy-login.conf" >/dev/null
+
+  if [[ -n $autologin_user ]]; then
+    printf '[Autologin]\nUser=%s\nSession=omarchy.desktop\n' "$autologin_user" |
+      sudo tee "$sddm_conf_dir/autologin.conf" >/dev/null
+  else
+    sudo rm -f "$sddm_conf_dir/autologin.conf"
+  fi
+
+  sudo install -d -m 0755 "$sddm_state_dir"
+  sudo chown sddm:sddm "$sddm_state_dir" 2>/dev/null || true
+  if [[ -n $state_user ]]; then
+    printf '[Last]\nSession=omarchy.desktop\nUser=%s\n' "$state_user" |
+      sudo tee "$sddm_state_dir/state.conf" >/dev/null
+    sudo chown sddm:sddm "$sddm_state_dir/state.conf" 2>/dev/null || true
+  else
+    sudo rm -f "$sddm_state_dir/state.conf"
+  fi
+
+  if [[ -f $system_root/etc/pam.d/sddm ]]; then
+    sudo sed -i '/-auth.*pam_gnome_keyring\.so/d' "$system_root/etc/pam.d/sddm"
+    sudo sed -i '/-password.*pam_gnome_keyring\.so/d' "$system_root/etc/pam.d/sddm"
+  fi
+  if [[ -f $system_root/etc/pam.d/sddm-autologin ]]; then
+    sudo sed -i '/pam_faillock\.so preauth/d' "$system_root/etc/pam.d/sddm-autologin"
+    sudo sed -i '/pam_faillock\.so authsucc/d' "$system_root/etc/pam.d/sddm-autologin"
+    sudo sed -i '/auth.*pam_permit\.so/a auth        required    pam_faillock.so authsucc' "$system_root/etc/pam.d/sddm-autologin"
+  fi
+
+  # Write restore-greetd before enabling SDDM so an interruption after enabling
+  # SDDM cannot leave a later return to edge without its fallback marker; clean
+  # it back up if enabling SDDM fails cleanly so deliberate SDDM is preserved.
+  sudo install -Dm644 /dev/null "$restore_greetd_marker"
+  if ! sudo systemctl enable --force sddm.service; then
+    systemctl is-enabled --quiet sddm.service 2>/dev/null || sudo rm -f "$restore_greetd_marker"
+    return 1
+  fi
+  omarchy-state set reboot-required
+  sudo systemctl disable greetd.service
+  # Remove the first-boot greetd cleanup unit once its autologin was dropped so
+  # stable does not boot with a unit referencing a missing omarchy-system-login.
+  if [[ -e $once_cleanup || -L $once_cleanup || -e $once_unit || -L $once_unit ]]; then
+    sudo rm -f "$once_cleanup" "$once_unit"
+  fi
+  rm -f "$migration_state/1795834060.sh"
+}
+
 (( $# > 0 )) || { usage; exit 1; }
 
 dev_checkout=""
@@ -196,6 +308,8 @@ if [[ -z $dev_checkout ]]; then
   fi
   export OMARCHY_PATH=/usr/share/omarchy
 fi
+
+restore_sddm_if_needed
 
 # The switch was already confirmed, but the user is still here: keep the
 # reboot prompt interactive.

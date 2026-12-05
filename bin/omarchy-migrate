@@ -44,12 +44,25 @@ migration_entries() {
   done
 }
 
+# Returning to a greetd channel after an Omarchy-initiated SDDM fallback must
+# rerun 1795834060.sh even if another user downgraded, without touching an
+# intentional SDDM setup that lacks the fallback marker.
+migration_needed() {
+  local name=$1 marker=$2 system_root=${OMARCHY_SYSTEM_ROOT:-}
+  local packaged_greeter="${system_root}/usr/share/omarchy/default/splash/greeter"
+
+  [[ ! -f $marker ]] && return 0
+  [[ $name == "1795834060.sh" && -e $system_root/var/lib/omarchy/restore-greetd ]] &&
+    [[ -f $system_root/etc/pam.d/omarchy-login && -x $packaged_greeter ]] &&
+    systemctl is-enabled --quiet sddm.service 2>/dev/null
+}
+
 pending_migrations() {
   local name file marker
 
   while IFS=$'\t' read -r name file marker; do
     [[ -n $name ]] || continue
-    if [[ ! -f $marker ]]; then
+    if migration_needed "$name" "$marker"; then
       printf '%s\n' "$name"
     fi
   done < <(migration_entries)
@@ -89,7 +102,7 @@ deferred=0
 while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue
 
-  if [[ ! -f $marker ]]; then
+  if migration_needed "$name" "$marker"; then
     echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
     status=0
     OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?

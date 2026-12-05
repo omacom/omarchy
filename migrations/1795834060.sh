@@ -21,6 +21,7 @@ if systemctl is-enabled --quiet sddm.service 2>/dev/null; then
   sudo systemctl disable sddm.service
   omarchy-state set reboot-required
 fi
+sudo rm -f "${OMARCHY_SYSTEM_ROOT:-}/var/lib/omarchy/restore-greetd"
 
 # The login screen and the boot splash take their colors from the theme. A
 # failure shouldn't stop the update: the next theme change tries again.
