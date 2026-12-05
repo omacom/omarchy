@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Cycle to the previous background for the current theme
+# omarchy:examples=omarchy theme bg prev
+
+omarchy-theme-bg-next --previous
