@@ -797,6 +797,7 @@ class Monitor:
         self.active_jobs: dict = {}     # job id -> (name, printer, state)
         self.problems: set = set()      # (printer, code) already announced
         self.low: set = set()           # (printer, marker) already announced
+        self.seen_device: set = set()   # printers with an initial direct reading
         self.offline_told: set = set()  # printers already announced as offline
         self.events: list = []          # announcements not printed yet
         self.first = True
@@ -836,7 +837,7 @@ class Monitor:
         printers = []
         for p in printers_raw:
             name = p.get("printer-name", "")
-            if not re.fullmatch(r"[A-Za-z0-9_.@-]{1,127}", name):
+            if not re.fullmatch(r"[^\x00-\x20\x7f/#]{1,127}", name):
                 continue
             if p.get("printer-is-temporary") == "true" and saved.get(same_device(p)):
                 alias[name] = saved[same_device(p)]
@@ -879,7 +880,7 @@ class Monitor:
             if jid <= 0:
                 continue
             state = job_state(j.get("job-state")) or "pending"
-            printer = j.get("job-printer-uri", "").rsplit("/", 1)[-1]
+            printer = urllib.parse.unquote(j.get("job-printer-uri", "").rsplit("/", 1)[-1])
             printer = alias.get(printer, printer)
             jname = j.get("job-name", "")
             current[jid] = (jname, printer, state)
@@ -895,9 +896,11 @@ class Monitor:
                 })
 
         finished = {to_int(j.get("job-id"), 0): j for j in done_raw if to_int(j.get("job-id"), 0) > 0}
-        if self.first:
-            self.seed(printers)
-        else:
+        direct = {p["name"] for p in printers if p["name"] in device}
+        first_direct = direct - self.seen_device
+        self.seed([p for p in printers if self.first or p["name"] in first_direct])
+        self.seen_device = direct
+        if not self.first:
             self.events += self.changes(printers, current, finished)
         # A job just left the queue: read fresh toner soon.
         if self.net and any(jid not in current for jid in self.active_jobs):

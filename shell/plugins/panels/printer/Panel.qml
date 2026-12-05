@@ -547,7 +547,7 @@ Panel {
         spacing: Style.space(8)
 
         ActionButton {
-          visible: !!root.printer && root.printer.status === "paused"
+          visible: Model.canResume(root.printer)
           width: parent.width
           cursorKey: "resume"
           iconText: root.glyphPlay
