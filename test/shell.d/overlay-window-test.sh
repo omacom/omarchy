@@ -108,7 +108,7 @@ assert(!ready(true, true, 1200, 750, null, monitor, 1.6) &&
 
 // Equal-logical-size, mixed-scale outputs (e.g. 1080p@1 primary + 4K@2 focused):
 // hold initial reveal while Qt still reports the primary screen before
-// wl_surface.enter, then latch focusConfirmed once strictReady is true so
+// wl_surface.enter, then latch focusConfirmed once geometry, focus, and scale match so
 // moving focus elsewhere does not blank an already-visible overlay.
 const primary1080 = { name: 'eDP-1', width: 1920, height: 1080 }
 const primaryMon = { name: 'eDP-1', scale: 1 }
@@ -174,63 +174,26 @@ runGeomChanged(fallbackState)
 assertEqual(fallbackState.revealFallbackReady, false, 'losing fullscreen geometry resets the reveal fallback latch')
 assertEqual(timerStarts, 2, 'losing fullscreen geometry starts a fresh reveal fallback wait')
 fallbackState.geometryReady = true
+fallbackState.strictFocusMatch = strictFocusMatchFn(true, false, focused4k, { focusedMonitor: focused4k })
+runStrictFocusChanged(fallbackState)
+assert(!fallbackState.focusConfirmed, 'focusConfirmed stays false while the focused monitor scale is mismatched')
+fallbackState.strictReady = true
+runStrictChanged(fallbackState)
+assert(!fallbackState.focusConfirmed, 'strict readiness changes leave focus confirmation to the focus match handler')
+assert(timerStops > stopsBeforeGeometryLoss, 'matching geometry and scale stops the reveal fallback timer')
+assertEqual(timerStarts, 2, 'matching geometry and scale does not start the reveal fallback timer')
 fallbackState.strictFocusMatch = strictFocusMatchFn(true, true, focused4k, { focusedMonitor: focused4k })
 runStrictFocusChanged(fallbackState)
 assert(fallbackState.focusConfirmed, 'reaching strictFocusMatch latches focusConfirmed for this mapping')
 fallbackState.strictFocusMatch = strictFocusMatchFn(true, true, primaryMon, { focusedMonitor: focused4k })
 runStrictFocusChanged(fallbackState)
 assert(fallbackState.focusConfirmed, 'losing focus after confirmation preserves focusConfirmed for this mapping')
-fallbackState.strictReady = true
-runStrictChanged(fallbackState)
-assert(timerStops > stopsBeforeGeometryLoss, 'matching geometry and scale stops the reveal fallback timer')
-assertEqual(timerStarts, 2, 'matching geometry and scale does not start the reveal fallback timer')
 const stopsBeforeHide = timerStops
 fallbackState.surfaceReady = false
 fallbackState.revealFallbackReady = true
 syncFallback(fallbackState)
 assertEqual(fallbackState.revealFallbackReady, false, 'hiding or remapping clears the reveal fallback latch')
 assert(timerStops > stopsBeforeHide, 'hiding or remapping stops the reveal fallback timer')
-
-// Evaluating scaleReady -> strictReady -> onStrictReadyChanged must not mutate
-// focusConfirmed synchronously during scaleReady's own evaluation chain.
-let scaleReadyEvaluating = false
-let focusConfirmedReentered = false
-let focusConfirmedValue = false
-let strictReadyValue = false
-const reactiveState = {
-  targetMonitor: focused4k,
-  Hyprland: { focusedMonitor: focused4k },
-  devicePixelRatio: 2,
-  geometryReady: true,
-  surfaceReady: true,
-  revealFallbackReady: false,
-  revealFallbackTimer: { running: false, start() {}, stop() {} },
-  syncRevealFallback() { syncFallback(reactiveState) },
-  get focusConfirmed() { return focusConfirmedValue },
-  set focusConfirmed(val) {
-    if (scaleReadyEvaluating) focusConfirmedReentered = true
-    focusConfirmedValue = val
-  },
-  get strictReady() { return strictReadyValue },
-  evaluateScaleReady() {
-    scaleReadyEvaluating = true
-    try {
-      const sm = scaleMatchesFn(this.targetMonitor, this.devicePixelRatio)
-      const sr = scaleReadyFn(sm, this.focusConfirmed, this.targetMonitor, this.Hyprland)
-      const nextStrict = strictReadyFn(this.geometryReady, sr)
-      if (nextStrict !== strictReadyValue) {
-        strictReadyValue = nextStrict
-        runStrictChanged(reactiveState)
-      }
-      return sr
-    } finally {
-      scaleReadyEvaluating = false
-    }
-  },
-}
-assert(reactiveState.evaluateScaleReady(), 'scaleReady becomes true when scale and focused monitor match')
-assert(reactiveState.strictReady, 'strictReady becomes true when geometry and scale match')
-assert(!focusConfirmedReentered, 'onStrictReadyChanged does not write focusConfirmed synchronously during scaleReady evaluation')
 
 const revealBody = /onContentReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const reveal = new Function('window', 'Qt', `with (window) { ${revealBody} }`)
@@ -410,6 +373,10 @@ for (const file of overlayFiles) {
 JS
 
 require_quickshell "OverlayWindow QML binding test"
+if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  skip "no Hyprland session; skipping OverlayWindow QML binding test"
+  exit 0
+fi
 
 run_qml_fixture overlay-window "OverlayWindow reveals and closes cleanly across reopen" Ui Commons
 

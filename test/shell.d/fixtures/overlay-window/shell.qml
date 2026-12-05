@@ -1,18 +1,18 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Ui
 
-// Exercises OverlayWindow through open, close, and reopen in a real
-// compositor so any QML binding loop (such as scaleReady <-> focusConfirmed)
-// is logged and caught by overlay-window-test.sh.
+// Exercises OverlayWindow through open, close, and reopen in Quickshell.
 ShellRoot {
   id: root
 
   property var failures: []
-  property int phase: 0
+  property int phase: -1
   property int ticks: 0
+  readonly property bool strictlyRevealed: overlay.contentRevealed && overlay.strictReady && overlay.focusConfirmed
 
   function check(condition, message) {
     if (!condition) failures.push(String(message))
@@ -39,7 +39,7 @@ ShellRoot {
   }
 
   Component.onCompleted: {
-    overlay.shown = true
+    Hyprland.refreshMonitors()
     poll.start()
   }
 
@@ -49,18 +49,26 @@ ShellRoot {
     repeat: true
     onTriggered: {
       root.ticks += 1
-      if (root.phase === 0) {
-        if (overlay.contentRevealed) {
-          root.check(overlay.geometryReady, "first open reaches geometryReady")
-          root.check(overlay.scaleReady, "first open reaches scaleReady")
-          root.check(overlay.strictReady, "first open reaches strictReady")
-          root.check(overlay.focusConfirmed, "first open latches focusConfirmed")
+      if (root.phase === -1) {
+        if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.scale > 0) {
+          overlay.shown = true
+          root.phase = 0
+          root.ticks = 0
+        } else if (root.ticks >= 120) {
+          root.check(false, "timed out waiting for Hyprland monitor data")
+          root.finish()
+        } else if (root.ticks % 10 === 0) {
+          // The initial monitor request can race Hyprland IPC startup.
+          Hyprland.refreshMonitors()
+        }
+      } else if (root.phase === 0) {
+        if (root.strictlyRevealed) {
           root.check(overlay.hasRevealed, "first open latches hasRevealed")
           overlay.shown = false
           root.phase = 1
           root.ticks = 0
         } else if (root.ticks >= 120) {
-          root.check(false, "first open timed out before reveal")
+          root.check(false, "first open timed out before strict reveal")
           root.finish()
         }
       } else if (root.phase === 1) {
@@ -75,12 +83,11 @@ ShellRoot {
           root.finish()
         }
       } else if (root.phase === 2) {
-        if (overlay.contentRevealed) {
-          root.check(overlay.scaleReady && overlay.strictReady && overlay.focusConfirmed,
-            "reopen reaches strict readiness and latches focusConfirmed")
+        if (root.strictlyRevealed) {
+          root.check(overlay.hasRevealed, "reopen latches hasRevealed")
           root.finish()
         } else if (root.ticks >= 120) {
-          root.check(false, "reopen timed out before reveal")
+          root.check(false, "reopen timed out before strict reveal")
           root.finish()
         }
       }
