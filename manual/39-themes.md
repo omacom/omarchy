@@ -3,6 +3,7 @@
 A theme sets the colors and background of the whole system at once. Omarchy comes with twenty-three beautiful themes. You can select between them via _Appearance > Theme_ in the Omarchy menu (`Super + Space`) or hop directly to the theme selector using `Super + Ctrl + T`.
 
 Each theme styles the desktop, terminal, Neovim, Activity Monitor (btop), your browser (Chrome, Chromium, Edge or Brave), and the entire Omarchy shell: top bar, menu, notifications, volume and brightness popups, and the lock screen. For Obsidian, you must manually select the Omarchy theme via _Appearance > Themes_ inside the app.
+Press `Delete` in the theme picker or choose _Remove > Theme_ to remove a theme from your choices. Bundled themes can be brought back from _Appearance > Restore Theme_.
 
 Themes have a set of background images that you can pick between using `Super + Ctrl + W`. See [backgrounds](40-backgrounds.md) for adding your own.
 
