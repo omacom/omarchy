@@ -16,6 +16,7 @@
 #
 # Theme mode precedence: `mode` key, legacy `theme_type` key, a light.mode
 # file beside the colors.toml, background luminance auto-detect, dark.
+# Explicit mode values are case-insensitive and must be light or dark.
 
 COLORS_FILE="$HOME/.local/state/omarchy/current/theme/colors.toml"
 OUTPUT=""
@@ -133,10 +134,18 @@ alias_theme_color() {
 }
 
 resolve_theme_mode() {
-  local bg_hex lum
+  local declared bg_hex lum
 
-  [[ ${THEME_COLORS[mode]} ]] || THEME_COLORS[mode]="${THEME_COLORS[theme_type]}"
-  [[ ${THEME_COLORS[mode]} ]] && return
+  # Spelled out per letter because ${declared,,} follows the locale: Turkish lowercases I to a dotless i.
+  for declared in "${THEME_COLORS[mode]}" "${THEME_COLORS[theme_type]}"; do
+    if [[ $declared == [Ll][Ii][Gg][Hh][Tt] ]]; then
+      THEME_COLORS[mode]="light"
+      return
+    elif [[ $declared == [Dd][Aa][Rr][Kk] ]]; then
+      THEME_COLORS[mode]="dark"
+      return
+    fi
+  done
 
   if [[ -f $COLORS_DIR/light.mode ]]; then
     THEME_COLORS[mode]="light"
