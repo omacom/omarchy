@@ -278,9 +278,7 @@ their own `selected-*` tokens and do **not** inherit from `[controls]`.
 | Qt activeFocus | `focus-color` | `focus-fill-alpha` | `focus-border` | `focus-border-width` | `focus-border-alpha` |
 | Persistent selected/current | `selected-color` | `selected-fill-alpha` | `selected-border` | `selected-border-width` | `selected-border-alpha` |
 
-The template ships `focus-*` adjacent to `hover-cursor-*` with the same
-values so mouse hover, keyboard cursor, and tab focus read identically.
-Themes that want focus to stand out override the `focus-*` keys.
+The template ships `focus-*` with stronger defaults (`focus-fill-alpha = 0.12`, `focus-border-alpha = 0.75`) so keyboard focus reads distinctly from pointer hover and idle borders and meets WCAG 3:1 non-text contrast across stock themes. Themes can override the `focus-*` keys to customize focus styling.
 
 Border widths are the theme-level on/off switches for state borders; set
 a width to `0` to keep the fill while removing that state border. The

@@ -44,14 +44,14 @@ hover-cursor-border       = "{{ foreground }}"
 hover-cursor-border-width = 1
 hover-cursor-border-alpha = 0.25
 
-# Focus: Qt activeFocus. Mirror the hover-cursor values by default so
-# mouse hover, keyboard cursor, and tab focus all read as the same state
-# — themes that want focus to stand out override these four lines.
+# Focus: Qt activeFocus. Stronger than normal and hover-cursor so keyboard
+# focus stands out from pointer hover and meets WCAG 3:1 non-text contrast
+# across stock themes — themes can still override these keys.
 focus-color        = "{{ foreground }}"
-focus-fill-alpha   = 0.08
+focus-fill-alpha   = 0.12
 focus-border       = "{{ foreground }}"
 focus-border-width = 1
-focus-border-alpha = 0.25
+focus-border-alpha = 0.75
 
 # Selected: persistent chosen/current state.
 selected-color        = "{{ foreground }}"

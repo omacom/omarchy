@@ -77,6 +77,76 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+# Focus borders from shell.toml.tpl must stand out above normal and hover-cursor
+# borders and meet WCAG 1.4.11 (>= 3:1) against background and focus fill across
+# every stock theme.
+python3 - "$ROOT" "$next/shell.toml" <<'PY' || fail "stock theme focus borders meet 3:1 WCAG contrast and exceed idle/hover"
+import glob, os, re, sys
+
+root, rendered_shell = sys.argv[1], sys.argv[2]
+
+def parse_controls(path):
+  section = ""
+  out = {}
+  for raw in open(path):
+    line = raw.strip()
+    if not line or line.startswith("#"):
+      continue
+    m = re.match(r"^\[([A-Za-z0-9_-]+)\]", line)
+    if m:
+      section = m.group(1)
+      continue
+    if section != "controls":
+      continue
+    kv = re.match(r'^([A-Za-z0-9_-]+)\s*=\s*["\']?([^"\'#]+?)["\']?\s*(?:#.*)?$', line)
+    if kv:
+      out[kv.group(1)] = kv.group(2).strip()
+  return out
+
+controls = parse_controls(rendered_shell)
+normal_a = float(controls["normal-border-alpha"])
+hover_a = float(controls["hover-cursor-border-alpha"])
+focus_a = float(controls["focus-border-alpha"])
+hover_fill_a = float(controls["hover-cursor-fill-alpha"])
+focus_fill_a = float(controls["focus-fill-alpha"])
+
+assert focus_a > normal_a, f"focus-border-alpha ({focus_a}) must exceed normal-border-alpha ({normal_a})"
+assert focus_a > hover_a, f"focus-border-alpha ({focus_a}) must exceed hover-cursor-border-alpha ({hover_a})"
+assert focus_fill_a > hover_fill_a, f"focus-fill-alpha ({focus_fill_a}) must exceed hover-cursor-fill-alpha ({hover_fill_a})"
+
+def hex_to_rgb(h):
+  h = h.lstrip("#")
+  return tuple(int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4))
+
+def rel_lum(rgb):
+  return sum(
+    w * (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+    for w, c in zip((0.2126, 0.7152, 0.0722), rgb)
+  )
+
+def contrast(a, b):
+  la, lb = rel_lum(a), rel_lum(b)
+  return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+def blend(fg, bg, alpha):
+  return tuple(fg[i] * alpha + bg[i] * (1.0 - alpha) for i in range(3))
+
+themes = sorted(glob.glob(os.path.join(root, "themes/*/colors.toml")))
+assert themes, "expected stock themes under themes/*/colors.toml"
+for path in themes:
+  name = os.path.basename(os.path.dirname(path))
+  vals = dict(re.findall(r'^\s*([A-Za-z0-9_-]+)\s*=\s*["\'](#[0-9A-Fa-f]{6})["\']', open(path).read(), re.M))
+  bg = hex_to_rgb(vals["background"])
+  fg = hex_to_rgb(vals["foreground"])
+  border = blend(fg, bg, focus_a)
+  fill = blend(fg, bg, focus_fill_a)
+  c_bg = contrast(border, bg)
+  c_fill = contrast(border, fill)
+  assert c_bg >= 3.0, f"{name}: focus border vs background contrast {c_bg:.2f}:1 < 3.0:1"
+  assert c_fill >= 3.0, f"{name}: focus border vs focus fill contrast {c_fill:.2f}:1 < 3.0:1"
+PY
+pass "stock theme focus borders meet 3:1 WCAG contrast and exceed idle/hover"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 
