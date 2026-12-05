@@ -314,7 +314,9 @@ def weekly_reset(value: Any) -> str:
   return iso(stamp * 1000 if 0 < stamp < 100_000_000_000 else stamp)
 
 
-def summarize_limits(period: dict[str, Any], plan_info: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def summarize_limits(
+  period: dict[str, Any], plan_info: dict[str, Any] | None = None, *, unified_pool: bool = False
+) -> list[dict[str, Any]]:
   """Cursor's own percentages, never a percentage derived from spend.
 
   The dollar figures do not divide into the allowance: bonus usage the
@@ -331,7 +333,8 @@ def summarize_limits(period: dict[str, Any], plan_info: dict[str, Any] | None = 
   spend = usage_section(period, "spendLimitUsage")
   resets_at = iso(period.get("billingCycleEnd"))
   window, included_resets_at = "Monthly", resets_at
-  if weekly_included(plan_info):
+  weekly = weekly_included(plan_info)
+  if weekly:
     window, included_resets_at = "Weekly", weekly_reset((plan_info or {}).get("includedUsageResetsAt"))
   limits = []
 
@@ -341,7 +344,10 @@ def summarize_limits(period: dict[str, Any], plan_info: dict[str, Any] | None = 
     ("Named models", f"Named models {window}", "apiPercentUsed"),
   ):
     if key in plan:
-      limits.append({"label": label, "title": title, "percent": fraction(plan.get(key)), "resetsAt": included_resets_at})
+      limit = {"label": label, "title": title, "percent": fraction(plan.get(key)), "resetsAt": included_resets_at}
+      if weekly and unified_pool:
+        limit["sharedGrokPool"] = True
+      limits.append(limit)
 
   limit_cents = number(spend.get("individualLimit"))
   if limit_cents > 0:
@@ -355,15 +361,6 @@ def summarize_limits(period: dict[str, Any], plan_info: dict[str, Any] | None = 
 def on_demand_names(used_cents: float, limit_cents: float) -> dict[str, str]:
   label = f"On-demand ${used_cents / 100:.2f} / ${limit_cents / 100:.2f}"
   return {"label": label, "title": f"{label} Monthly"}
-
-
-# Mark only weekly included meters. The monthly on-demand budget is
-# independent, and a plan whose period is unknown should not be hidden.
-def mark_shared_pool_meters(limits: list[dict[str, Any]]) -> list[dict[str, Any]]:
-  return [
-    dict(entry, sharedGrokPool=True) if str(entry.get("title", "")).endswith("Weekly") else entry
-    for entry in limits
-  ]
 
 
 def limits_cache(key: str) -> LimitsCache:
@@ -461,7 +458,7 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
       unified_pool = is_shared_grok_pool(sand.get("isUnified"), sand.get("billingBrand"))
     except CursorError:
       unified_pool = cache.data.get("unifiedPool") is True
-    limits = summarize_limits(period, plan)
+    limits = summarize_limits(period, plan, unified_pool=unified_pool)
   except CursorError as error:
     if error.auth:
       return failed("Sign-in expired", "Cursor refused the saved sign-in. " + AUTH_HELP)
@@ -474,8 +471,6 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
   weekly = cache.data.get("weekly") is True if plan is None else weekly_included(plan)
   # The cache only backs later runs; failing to keep it never costs this
   # run's live answer.
-  if unified_pool:
-    limits = mark_shared_pool_meters(limits)
   fetched_at = cache.save(limits, tierLabel=tier, weekly=weekly, unifiedPool=unified_pool)
   record = base_record(ready=True, tierLabel=tier, limits=limits, limitsFetchedAt=fetched_at)
   if account_name:
