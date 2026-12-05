@@ -15,12 +15,7 @@ fi
 
 source "$OMARCHY_PATH/install/hardware/dell-g15-touchpad.sh"
 
-rebuild_log=$(mktemp)
-trap 'rm -f "$rebuild_log"' EXIT
-sudo limine-mkinitcpio 2>&1 | tee "$rebuild_log"
-
-# limine-mkinitcpio reports a kernel it could not rebuild and still exits 0.
-if grep -q 'mkinitcpio failed for kernel' "$rebuild_log"; then
+if ! sudo omarchy-boot-rebuild; then
   echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
   exit 1
 fi

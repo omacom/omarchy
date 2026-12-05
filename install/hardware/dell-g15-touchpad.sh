@@ -8,8 +8,8 @@
 # up. Load those two in the initramfs, and order i2c_hid_acpi after them for
 # when it loads from the root filesystem instead.
 #
-# Only writes boot settings: the installer's final limine-update builds the
-# image, and the migration rebuilds it on existing installs.
+# The installer and deferred hardware setup rebuild the boot image after
+# writing the drop-ins. On existing installs the migration rebuilds it.
 # See https://github.com/omacom/omarchy/issues/17322
 
 if omarchy-hw-x86 && omarchy-hw-match "G15 5530"; then
