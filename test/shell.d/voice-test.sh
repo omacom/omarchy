@@ -100,6 +100,8 @@ def fake_run(cmd):
 assert "It's " in (try_local_reflex("What time is it?", runner=fake_run, spawn=spawned.append) or "")
 assert try_local_reflex("switch theme to tokyo night", runner=fake_run, spawn=spawned.append) == "Switching theme to Tokyo Night."
 assert spawned[-1] == ["omarchy-theme-set", "Tokyo Night"]
+assert try_local_reflex("Hey Omarchy, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
+assert spawned[-1] == ["omarchy-launch-browser"]
 assert try_local_reflex("Hey Omarchy, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
 assert try_local_reflex("open github.com", runner=fake_run, spawn=spawned.append) == "Opening github.com."

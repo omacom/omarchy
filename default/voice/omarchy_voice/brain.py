@@ -153,7 +153,7 @@ def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProc
 
 
 _POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:hey|hi|ok|okay)\s+)?(?:omarchy[\s,]+)?(?:(?:please|can you|could you|would you|just)\s+)+",
+  r"^(?:(?:hey|hi|ok|okay)(?:[\s,]+|$)|omarchy(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
