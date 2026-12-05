@@ -171,6 +171,7 @@ pass "a step with a leading zero is a decimal step"
 APPLE_MONITOR=1 ASD_BRIGHTNESS_5=1800 ASD_BRIGHTNESS_10=1800 run_brightness --no-osd --monitor DP-1 +5%
 grep -F "asdcontrol $test_tmp/dev/usb/hiddev5 -- 4%" "$call_log" >/dev/null ||
   fail "Apple low brightness uses a one-percent step" "$(grep -- ' -- ' "$call_log")"
+: >"$call_log"
 APPLE_MONITOR=1 ASD_BRIGHTNESS_5=3000 ASD_BRIGHTNESS_10=3000 run_brightness --no-osd --monitor DP-1 5%-
 grep -F "asdcontrol $test_tmp/dev/usb/hiddev5 -- 4%" "$call_log" >/dev/null ||
   fail "Apple low brightness steps down by one percent" "$(grep -- ' -- ' "$call_log")"
