@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/PluginLoad.js" as PluginLoad
 
 ShellRoot {
   id: shell
@@ -66,6 +67,9 @@ ShellRoot {
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
+  // Bumped on every plugin reload. Qt keeps the previous component for an
+  // unchanged file URL, and Qt.clearComponentCache is not reachable from QML.
+  property int pluginComponentGeneration: 0
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
@@ -1686,6 +1690,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
+    shell.pluginComponentGeneration += 1
     if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
     shell.pluginRegistry.rescan()
   }
@@ -1737,7 +1742,7 @@ ShellRoot {
     var token = { url: url, component: null }
     setPluginWidgetComponent(registryKey, token)
 
-    var comp = Qt.createComponent(url, Component.Asynchronous)
+    var comp = Qt.createComponent(PluginLoad.componentUrl(url, shell.pluginComponentGeneration), Component.Asynchronous)
     function finalize() {
       if (comp.status === Component.Loading) return
       var currentManifest = shell.pluginRegistry.installedPlugins[registryKey]
