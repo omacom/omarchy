@@ -1,0 +1,146 @@
+#!/usr/bin/ash
+# Lets a hibernated session come back on machines that load the NVIDIA driver
+# in the initramfs (install/hardware/nvidia.sh), which they do so the unlock
+# prompt shows on displays wired to the NVIDIA GPU.
+#
+# Restoring an image takes two kernels. The one booting now reads the image,
+# then freezes its own devices before it jumps into it. Its NVIDIA driver was
+# never told a restore is coming: the driver's PM notifier handles
+# PM_HIBERNATION_PREPARE but not PM_RESTORE_PREPARE
+# (NVIDIA/open-gpu-kernel-modules#1343), so with PreserveVideoMemoryAllocations
+# on, nv_pmops_freeze returns -EIO and the kernel boots fresh, dropping the
+# hibernated session (#8352).
+#
+# So when the swap holds an image, this unloads the driver right before the
+# resume hook (omarchy_resume_nvidia.conf puts it there): with no NVIDIA device
+# bound there is nothing to refuse the freeze, and the restored kernel brings
+# its own driver, prepared when it hibernated. A boot without an image is left
+# alone. Unloading after resume instead leaves the restored GPU faulting
+# (Xid 31).
+#
+# /init runs resume whatever this returns, and msg is silent under quiet, so
+# every step goes to /dev/kmsg. Those lines reach the journal only when the
+# image was not restored, which is when they are needed. Each phase sources
+# this file afresh, so what run_latehook needs to know is kept in /run.
+
+omarchy_nvidia_resume_pending=/run/omarchy-nvidia-resume
+omarchy_nvidia_resume_fbcon=/run/omarchy-nvidia-resume.fbcon
+
+omarchy_nvidia_resume_log() {
+  echo "<6>omarchy-nvidia-resume: $*" >/dev/kmsg 2>/dev/null
+}
+
+# The swap signature sits in the last 10 bytes of the swap's first page, and
+# resume_offset counts pages, so both need the kernel's page size.
+omarchy_nvidia_resume_page_size() {
+  local kb
+  kb=$(awk '/^KernelPageSize:/ { print $2; exit }' /proc/self/smaps 2>/dev/null)
+  echo $((${kb:-4} * 1024))
+}
+
+# "SWAPSPACE2" on plain swap; "S1SUSPEND" once the kernel wrote an image there
+# ("ULSUSPEND" for uswsusp).
+omarchy_nvidia_resume_signature() {
+  local size
+  size=$(omarchy_nvidia_resume_page_size)
+  dd if="$1" bs="$size" skip="$2" count=1 2>/dev/null | dd bs=1 skip=$((size - 10)) count=9 2>/dev/null
+}
+
+# Who still holds a DRM, framebuffer or NVIDIA node, for the log.
+omarchy_nvidia_resume_holders() {
+  local pid
+  for pid in /proc/[0-9]*; do
+    ls -l "$pid/fd" 2>/dev/null | grep -qE '/dev/(dri/|fb|nvidia)' &&
+      printf '%s(%s) ' "${pid#/proc/}" "$(cat "$pid/comm" 2>/dev/null)"
+  done
+}
+
+# A framebuffer console on nvidia-drm's fbdev keeps nvidia_drm busy. Unbind
+# such consoles, noting which, so a boot that goes on can bind them again.
+omarchy_nvidia_resume_unbind_fbcon() {
+  local console
+  for console in /sys/class/vtconsole/vtcon*; do
+    grep -q 'frame buffer' "$console/name" 2>/dev/null || continue
+    [ "$(cat "$console/bind" 2>/dev/null)" = 1 ] || continue
+    echo 0 >"$console/bind" 2>/dev/null && echo "$console" >>"$omarchy_nvidia_resume_fbcon"
+  done
+}
+
+# DRM clients let go asynchronously, so retry for about five seconds.
+omarchy_nvidia_resume_unload() {
+  local i=0
+  [ -d "/sys/module/$1" ] || return 0
+  while ! rmmod "$1" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -eq 5 ] && [ "$1" = nvidia_drm ] && omarchy_nvidia_resume_unbind_fbcon
+    if [ "$i" -ge 25 ]; then
+      omarchy_nvidia_resume_log "could not unload $1: refcnt=$(cat "/sys/module/$1/refcnt" 2>/dev/null) holders=[$(omarchy_nvidia_resume_holders)]"
+      return 1
+    fi
+    sleep 0.2
+  done
+}
+
+omarchy_nvidia_resume_reload() {
+  local console
+  modprobe -a nvidia nvidia_modeset nvidia_uvm nvidia_drm 2>/dev/null || omarchy_nvidia_resume_log "reloading the NVIDIA driver failed"
+  if [ -e "$omarchy_nvidia_resume_fbcon" ]; then
+    while read -r console; do
+      echo 1 >"$console/bind" 2>/dev/null
+    done <"$omarchy_nvidia_resume_fbcon"
+    rm -f "$omarchy_nvidia_resume_fbcon"
+  fi
+}
+
+run_hook() {
+  local resume offset device found module
+
+  [ -n "$(getarg noresume)" ] && return 0
+  [ -d /sys/module/nvidia ] || return 0
+
+  # The resume hook can also find the image through the HibernateLocation EFI
+  # variable alone; this follows only resume=, which Omarchy's hibernation
+  # setup writes.
+  resume=$(getarg resume)
+  [ -n "$resume" ] || return 0
+  offset=$(getarg resume_offset 0)
+  device=$(resolve_device "$resume") || return 0
+
+  found=$(omarchy_nvidia_resume_signature "$device" "$offset")
+  case $found in
+    *SUSPEND) ;;
+    *) return 0 ;;
+  esac
+  omarchy_nvidia_resume_log "an image ($found) waits on $device at page $offset; unloading the NVIDIA driver for the restore"
+
+  # The splash holds the NVIDIA DRM device. Omarchy's splash stands in for
+  # Plymouth's client but only answers a bare quit, so stop it directly.
+  if [ -x /usr/lib/omarchy-splash/stop ]; then
+    /usr/lib/omarchy-splash/stop
+  elif command -v plymouth >/dev/null 2>&1 && plymouth --ping 2>/dev/null; then
+    plymouth --wait quit
+  fi
+
+  : >"$omarchy_nvidia_resume_pending"
+  for module in nvidia_uvm nvidia_drm nvidia_modeset nvidia; do
+    if ! omarchy_nvidia_resume_unload "$module"; then
+      omarchy_nvidia_resume_log "giving up: the restore will fail as before, and this boot keeps the driver"
+      rm -f "$omarchy_nvidia_resume_pending"
+      omarchy_nvidia_resume_reload
+      return 0
+    fi
+  done
+  omarchy_nvidia_resume_log "NVIDIA driver unloaded; handing over to resume"
+}
+
+# Reached only when the image was not restored: give the boot its driver back.
+run_latehook() {
+  [ -e "$omarchy_nvidia_resume_pending" ] || return 0
+  rm -f "$omarchy_nvidia_resume_pending"
+  omarchy_nvidia_resume_log "the image was not restored; reloading the NVIDIA driver"
+  omarchy_nvidia_resume_reload
+}
+
+run_emergencyhook() {
+  run_latehook
+}
