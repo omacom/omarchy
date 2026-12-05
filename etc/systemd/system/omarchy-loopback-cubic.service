@@ -1,0 +1,14 @@
+[Unit]
+Description=Use CUBIC TCP congestion control on loopback
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=systemd-sysctl.service
+Before=network-pre.target sysinit.target shutdown.target
+ConditionPathIsReadWrite=/proc/sys/net/
+ConditionCapability=CAP_NET_ADMIN
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ip route replace table local local 127.0.0.1 dev lo proto kernel scope host src 127.0.0.1 congctl cubic
+ExecStart=/usr/bin/ip route replace table local local 127.0.0.0/8 dev lo proto kernel scope host src 127.0.0.1 congctl cubic
+ExecStart=:/usr/bin/bash -ec '[[ -r /proc/sys/net/ipv6/conf/lo/disable_ipv6 && $(</proc/sys/net/ipv6/conf/lo/disable_ipv6) == 0 ]] || exit 0; /usr/bin/ip -6 route replace table local local ::1 dev lo proto kernel metric 1 congctl cubic; m0=$(/usr/bin/ip -6 route show table local type local ::1 dev lo proto kernel metric 0); [[ -z $m0 ]] || /usr/bin/ip -6 route del table local local ::1 dev lo proto kernel metric 0'
