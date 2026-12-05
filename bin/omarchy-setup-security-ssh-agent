@@ -21,6 +21,7 @@ SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
 SSH_ASKPASS_REQUIRE=prefer
 EOF
 
+dbus-update-activation-environment SSH_AUTH_SOCK SSH_ASKPASS SSH_ASKPASS_REQUIRE
 systemctl --user set-environment \
   "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent.socket" \
   SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass \
