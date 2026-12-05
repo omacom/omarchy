@@ -99,6 +99,10 @@ Item {
   property bool rowsLoaded: false
   property string activeMenu: "root"
   property string filterText: ""
+  // layout_keys.py output; null until a search needs it and after the
+  // Hyprland config (and with it the layouts) reloads.
+  property var layoutKeys: null
+  property int layoutKeysRevision: 0
   // Resets of filterText reach the search line; its edits come back through setFilter.
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   property int selectedIndex: 0
@@ -698,7 +702,25 @@ Item {
         action: "", provider: "", score: -1, section: ""
       })
     }
-    var query = root.filterText.trim().toLowerCase()
+    var typed = root.filterText.trim()
+    rows = rows.concat(typed ? root.searchAcrossLayouts(typed, root.dmenuOptionRows) : root.dmenuOptionRows(""))
+
+    root.displayRows = rows
+    if (rows.length > 0) displayModel.append(rows)
+    layoutSerial += 1
+
+    if (displayModel.count === 0) selectedIndex = 0
+    else if (selectedIndex >= displayModel.count) selectedIndex = displayModel.count - 1
+    else if (selectedIndex < 0) selectedIndex = 0
+
+    Qt.callLater(function() {
+      if (displayModel.count > 0) root.revealCursor()
+    })
+  }
+
+  function dmenuOptionRows(filter) {
+    var rows = []
+    var query = String(filter || "").toLowerCase()
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
       // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
@@ -729,18 +751,7 @@ Item {
         section: ""
       })
     }
-
-    root.displayRows = rows
-    if (rows.length > 0) displayModel.append(rows)
-    layoutSerial += 1
-
-    if (displayModel.count === 0) selectedIndex = 0
-    else if (selectedIndex >= displayModel.count) selectedIndex = displayModel.count - 1
-    else if (selectedIndex < 0) selectedIndex = 0
-
-    Qt.callLater(function() {
-      if (displayModel.count > 0) root.revealCursor()
-    })
+    return rows
   }
 
   function updateDmenuChecks() {
@@ -753,6 +764,67 @@ Item {
         displayModel.setProperty(i, "icon", root.dmenuSelected.indexOf(value) !== -1 ? "✓" : "○")
       }
     }
+  }
+
+  function searchRows(query, active) {
+    var currentRows = []
+    var drilldownRows = []
+
+    for (var i = 0; i < root.itemOrder.length; i++) {
+      var entry = root.item(root.itemOrder[i])
+      if (!entry || entry.id === "root") continue
+      if (!root.isDescendantOf(entry.id, active)) continue
+      if (!root.matchesQuery(entry, query)) continue
+
+      var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
+      var row = root.displayRow(entry, detail, root.searchScore(entry, query))
+      if (entry.parent === active) currentRows.push(row)
+      else drilldownRows.push(row)
+    }
+
+    var searchSort = function(a, b) {
+      if (a.score !== b.score) return a.score - b.score
+      return a.path.localeCompare(b.path)
+    }
+
+    currentRows.sort(searchSort)
+    drilldownRows.sort(searchSort)
+    root.searchDivider = currentRows.length > 0 && drilldownRows.length > 0
+    if (root.searchDivider) {
+      for (var d = 0; d < drilldownRows.length; d++) drilldownRows[d].section = "drilldown"
+    }
+    return currentRows.concat(drilldownRows)
+  }
+
+  // What each key types on every configured layout, read the first time a
+  // search finds nothing rather than at startup. One layout reads as an empty
+  // list, which is kept too, so its searches never start the reader again.
+  function loadLayoutKeys() {
+    if (layoutKeysProc.running) return
+    layoutKeysProc.revision = root.layoutKeysRevision
+    layoutKeysProc.collected = ""
+    layoutKeysProc.running = true
+  }
+
+  // Rows for the query as typed. When it finds nothing, rows for the same key
+  // presses on another layout, so "ашкуаўч" typed on us,by finds Firefox and
+  // "vbycr" finds a row labeled Мінск. Only as a fallback, or a row
+  // that does match what was typed would have to compete with the retypings.
+  function searchAcrossLayouts(query, search) {
+    var rows = search(query)
+    if (rows.length > 0) return rows
+
+    if (!root.layoutKeys) {
+      root.loadLayoutKeys()
+      return rows
+    }
+
+    var retypings = MenuModel.layoutRetypings(query, root.layoutKeys)
+    for (var i = 0; i < retypings.length; i++) {
+      var retyped = search(retypings[i])
+      if (retyped.length > 0) return retyped
+    }
+    return rows
   }
 
   function rebuildDisplay() {
@@ -772,33 +844,7 @@ Item {
     root.searchDivider = false
 
     if (query) {
-      var currentRows = []
-      var drilldownRows = []
-
-      for (var i = 0; i < root.itemOrder.length; i++) {
-        var entry = root.item(root.itemOrder[i])
-        if (!entry || entry.id === "root") continue
-        if (!root.isDescendantOf(entry.id, active)) continue
-        if (!root.matchesQuery(entry, query)) continue
-
-        var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
-        var row = root.displayRow(entry, detail, root.searchScore(entry, query))
-        if (entry.parent === active) currentRows.push(row)
-        else drilldownRows.push(row)
-      }
-
-      var searchSort = function(a, b) {
-        if (a.score !== b.score) return a.score - b.score
-        return a.path.localeCompare(b.path)
-      }
-
-      currentRows.sort(searchSort)
-      drilldownRows.sort(searchSort)
-      root.searchDivider = currentRows.length > 0 && drilldownRows.length > 0
-      if (root.searchDivider) {
-        for (var d = 0; d < drilldownRows.length; d++) drilldownRows[d].section = "drilldown"
-      }
-      rows = currentRows.concat(drilldownRows)
+      rows = root.searchAcrossLayouts(query, function(text) { return root.searchRows(text, active) })
     } else {
       // A Alt stand-in shows in place of its row, never beside it.
       var altVariants = MenuModel.altVariantIds(root.items, root.itemOrder)
@@ -1265,6 +1311,29 @@ Item {
   }
 
   Process {
+    id: layoutKeysProc
+    property string collected: ""
+    property int revision: 0
+    command: ["/usr/bin/python3", root.omarchyPath + "/shell/plugins/menu/layout_keys.py"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: layoutKeysProc.collected = text
+    }
+    onExited: function(exitCode) {
+      // The config reloaded while this was reading: these are the layouts of
+      // before, so leave the list empty for the next search to read again.
+      if (layoutKeysProc.revision === root.layoutKeysRevision) {
+        var layouts = []
+        if (exitCode === 0) {
+          try { layouts = JSON.parse(layoutKeysProc.collected) } catch (e) { layouts = [] }
+        }
+        root.layoutKeys = Array.isArray(layouts) ? layouts : []
+      }
+      if (root.opened && root.filterText.trim()) root.rebuildDisplay()
+    }
+  }
+
+  Process {
     id: resultProc
     onExited: {
       if (root.applySerial === root.requestSerial)
@@ -1329,6 +1398,10 @@ Item {
       var name = String(event.name)
       if (name === "configreloaded" || name.indexOf("activelayout") !== -1)
         keybindingsRefreshTimer.restart()
+      if (name === "configreloaded") {
+        root.layoutKeys = null
+        root.layoutKeysRevision += 1
+      }
     }
   }
 

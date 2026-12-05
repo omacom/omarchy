@@ -400,6 +400,61 @@ function descriptionTextMatches(query, text) {
   return true
 }
 
+function queryCharacters(text) {
+  var characters = []
+  for (var i = 0; i < text.length; i++) {
+    var code = text.charCodeAt(i)
+    var paired = code >= 0xd800 && code <= 0xdbff && i + 1 < text.length
+    characters.push(paired ? text.substr(i, 2) : text[i])
+    if (paired) i++
+  }
+  return characters
+}
+
+// What a query typed on the wrong keyboard layout would have read on the
+// others: the same key presses, in configured layout order. `layouts` is the
+// output of layout_keys.py, one row of characters per layout with a position
+// per key. A layout counts as the one typed on only when it types every
+// character of the query: on us,by, "ашкуаўч" can only have come from the
+// Belarusian keys, so it reads as "firefox" and never the other way around.
+function layoutRetypings(query, layouts) {
+  var text = String(query || "")
+  var retypings = []
+  if (!text.trim() || !Array.isArray(layouts)) return retypings
+
+  var characters = queryCharacters(text)
+  for (var typed = 0; typed < layouts.length; typed++) {
+    // A character on several keys (digits, on the keypad too) belongs to the
+    // first, and the rows list the letter keys first.
+    var keyOf = {}
+    var row = layouts[typed]
+    if (!Array.isArray(row)) continue
+    for (var key = 0; key < row.length; key++) {
+      if (row[key] && !Object.prototype.hasOwnProperty.call(keyOf, row[key])) keyOf[row[key]] = key
+    }
+
+    var keys = []
+    for (var i = 0; i < characters.length; i++) {
+      if (Object.prototype.hasOwnProperty.call(keyOf, characters[i])) keys.push(keyOf[characters[i]])
+      else if (/\s/.test(characters[i])) keys.push(-1)
+      else break
+    }
+    if (keys.length < characters.length) continue
+
+    for (var meant = 0; meant < layouts.length; meant++) {
+      if (meant === typed || !Array.isArray(layouts[meant])) continue
+      var retyped = ""
+      for (var j = 0; j < keys.length; j++) {
+        var other = keys[j] >= 0 ? layouts[meant][keys[j]] : ""
+        retyped += typeof other === "string" && other ? other : characters[j]
+      }
+      if (retyped !== text && retypings.indexOf(retyped) < 0) retypings.push(retyped)
+    }
+  }
+
+  return retypings
+}
+
 function matchesQuery(entry, query, visible) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
@@ -808,6 +863,7 @@ if (typeof module !== "undefined") {
     nameSearchText: nameSearchText,
     termInSearchWords: termInSearchWords,
     descriptionTextMatches: descriptionTextMatches,
+    layoutRetypings: layoutRetypings,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
     dmenuValue: dmenuValue,
