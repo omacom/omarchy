@@ -104,6 +104,7 @@ omacalc
 omacut
 omaview
 omawrite
+omarchy-boot-secure
 omarchy-nvim
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
@@ -115,6 +116,8 @@ omarchy-screensaver
 omarchy-themes-intros
 omarchy-themes-loops
 omarchy-tiny-background
+omarchy-tiny-launcher
+omarchy-tiny-status
 omasnap
 # OWE owns desktop video backgrounds and feeds the lock screen its frames.
 owe
