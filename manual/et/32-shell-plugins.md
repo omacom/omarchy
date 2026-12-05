@@ -1,20 +1,20 @@
-# Kesta pistikprogrammid
+# Kesta pluginad
 
-Omarchy töölaud töötab ühe pikaealise Quickshelli protsessina nimega `omarchy-shell` ja peaaegu kõik, mida ekraanil näed, on selle sees olev pistikprogramm. Riba on pistikprogramm. Nagu ka paneelid, mis sellelt alla langevad, täisekraani ülekatteid nagu emoji valija ja lõikelaua haldur, Omarchy menüü ise, lukkuekraan, polkit dialoog ja peata teenused, mis jälgivad sinu akut ja soojendavad öösel ekraani.
+Omarchy töölaud töötab ühe pikaealise Quickshell protsessina nimega `omarchy-shell` ja peaaegu kõik, mida sa ekraanil näed, on selle sees olev plugin. Riba on plugin. Samuti on pluginad ribalt alla avanevad paneelid, täisekraani ülekatted nagu emotikonivalija ja lõikelauahaldur, Omarchy menüü ise, lukustuskuva, polkit dialoog ja peadeta teenused, mis jälgivad sinu akut ja soojendavad öösel sinu ekraani.
 
-See pole lihtsalt rakendusdetail. See tähendab, et saad töölaua osi välja lülitada, välja vahetada või kirjutada oma, puudutamata rida ka Omarchy lähtekoodi.
+See ei ole lihtsalt teostuse detail. See tähendab, et saad töölaua osi välja lülitada, neid välja vahetada või kirjutada oma pluginaid, ilma Omarchy lähtekoodi ühtki rida puudutamata.
 
-Esmase osapoole pistikprogrammid tulevad Omarchyga ja elavad kaustas `$OMARCHY_PATH/shell/plugins/`. Kõik, mida ise lisad — oma katsetused või midagi, mille GitHubist leidsid — elab kaustas `~/.config/omarchy/plugins/`. Mõlemad avastatakse käivitamisel samal viisil, kuid sisseehitatud saavad usaldusväärsed kesta liidesed, samas kui kolmanda osapoole pistikprogrammid saavad piiratud liidese, mis on piiratud nende oma teenuse ja elutsükliga. Sisseehitatute kloonid säilitavad ainult allikaspetsiifilise konfiguratsiooni ja UI kõned, mida on vaja algse käitumise jaoks.
+Esimese osapoole pluginad tulevad Omarchyga kaasa ja asuvad kaustas `$OMARCHY_PATH/shell/plugins/`. Kõik, mida sa ise lisad — sinu enda katsetused või midagi, mille leidsid GitHubist — asub kaustas `~/.config/omarchy/plugins/`. Mõlemad avastatakse käivitamisel samamoodi, kuid sisseehitatud pluginad saavad usaldusväärsed kesta liidesed, samas kui kolmanda osapoole pluginad saavad piiratud liidese, mis on piiratud nende enda teenuse ja elutsükliga. Sisseehitatud pluginate kloonid säilitavad ainult algupärase käitumise jaoks vajalikud lähtekohapõhised konfiguratsiooni- ja kasutajaliidese kutsed.
 
-## Selle nägemine, mis sul on
+## Kuidas näha, mis sul on
 
 ```
 omarchy plugin list
 ```
 
-See prindib iga avastatud pistikprogrammi koos selle ID-ga, kas see on lubatud, kas see on esmase või kolmanda osapoole, selle liigid ja kuvanimi. Lisa `--json`, kui söödad seda millelegi muule.
+See väljastab iga avastatud plugina koos selle id-ga, kas see on lubatud, kas see on esimese või kolmanda osapoole oma, selle liikidega ja kuvatava nimega. Lisa `--json`, kui annad väljundi edasi millelegi muule.
 
-Pistikprogrammide ID-del on nimeruumi. Sisseehitatud algavad kõik `omarchy.`-ga — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — ja see nimeruum on reserveeritud, nii et kolmanda osapoole pistikprogramm ei saa seda kunagi nõuda.
+Plugina id-d on nimeruumidega. Kõik sisseehitatud pluginad algavad prefiksiga `omarchy.` — `omarchy.clock`, `omarchy.network`, `omarchy.notifications` — ja see nimeruum on reserveeritud, nii et kolmanda osapoole plugin ei saa seda kunagi endale nõuda.
 
 ## Nende sisse- ja väljalülitamine
 
@@ -23,82 +23,82 @@ omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Või kasuta menüüd: jaotis _Seaded > Plugins_ on Enable, Disable, Add, Clone ja Remove, igaühel valija, mis pakub ainult pistikprogramme, mis selle toimingu puhul mõttekas on.
+Või kasuta menüüd: _Setup > Plugins_ all on Enable, Disable, Add, Clone ja Remove, igaühel valija, mis pakub ainult neid pluginaid, mis selle toimingu puhul mõistlikud on.
 
-Lubatud olek salvestatakse faili `~/.config/omarchy/shell.json` ja reegel on kahe pistikprogrammi liigi puhul veidi erinev. Kolmanda osapoole pistikprogramm on lubatud täpselt siis, kui selle ID ilmub kuskil selles failis — riba paigutuse kirjena, kirjeks `plugins[]`-s või `bar.id`-na. Esmase osapoole pistikprogrammid, mis pole riba vidinad, on vastupidi: need on vaikimisi sisse lülitatud ja lülituvad välja ainult siis, kui need on loetletud `disabledPlugins[]`-is.
+Lubatud olek salvestatakse faili `~/.config/omarchy/shell.json` ja reegel erineb kahe pluginaliigi puhul veidi. Kolmanda osapoole plugin on lubatud täpselt siis, kui selle id esineb kuskil selles failis — riba paigutuse kirjena, kirjena loendis `plugins[]` või väärtusena `bar.id`. Esimese osapoole pluginad, mis ei ole riba vidinad, töötavad vastupidi: need on vaikimisi sees ja lülituvad välja ainult siis, kui need on loetletud loendis `disabledPlugins[]`.
 
-Täielikul ribapistikprogrammil pole üldse väljalülitatud olekut. Riba on alati täpselt üks, nii et asendad selle teise lubamisega. Riba vidinate paigutust käsitletakse jaotises [menüüriba](05-the-top-bar.md).
+Täielikul ribapluginal ei ole üldse väljalülitatud olekut. Riba on alati täpselt üks, nii et vahetad selle välja teise lubamisega. Riba vidinate paigutust käsitletakse peatükis [ülemine riba](05-the-top-bar.md).
 
-## Pistikprogrammi lisamine gitist
+## Plugina lisamine gitist
 
-Kolmanda osapoole pistikprogramm on lihtsalt giti repo, mille juures on `manifest.json`.
+Kolmanda osapoole plugin on lihtsalt git repo, mille juurkaustas on `manifest.json`.
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Enne, kui see midagi teeb, ütleb see sulle selgelt, et pistikprogrammid töötavad suvalise, liivakastita koodina sinu pikaealise kestaprotsessi sees, näitab URL-i ja palub sul kinnitada. Võta seda tõsiselt. Kolmanda osapoole pistikprogrammi liides ei paljasta otse autentimisteenuseid ja asendusriba saab ainult piiratud võimalused konfigureeritud mitteautentiva UI jaoks. Visuaalsed pistikprogrammid jagavad endiselt kesta QML stseeni ja saavad liikuda tavaliste vanemobjektide kohal, samas kui kogu pistikprogrammi kood töötab kõigega, millele sinu kasutajakonto ligi pääseb. Autentimisolekut kaitstakse eraldi, hoides need teenused kättesaadavast hosti objektgraafist väljas. Lisa ainult reposid, mida oled valmis käitama, ja loe neid enne lubamist.
+Enne kui see midagi teeb, ütleb see sulle otse, et pluginad töötavad suvalise, liivakastita koodina sinu pikaealise kestaprotsessi sees, näitab sulle URL-i ja palub sul kinnitada. Võta seda tõsiselt. Kolmanda osapoole plugina liides ei paljasta autentimisteenuseid otse ja asendusriba saab ainult piiratud võimalused konfigureeritud mitteautentimise kasutajaliidese jaoks. Visuaalsed pluginad jagavad endiselt kesta QML stseeni ja saavad läbida tavalisi vanemobjekte, samas kui kogu plugina kood töötab juurdepääsuga kõigele, millele sinu kasutajakonto ligi pääseb. Autentimisolekut kaitstakse eraldi, hoides need teenused väljaspool ligipääsetavat hostobjektide graafi. Lisa ainult reposid, mida oled valmis käitama, ja loe need läbi enne, kui need lubad.
 
-Asendusriba saab renderdada paigaldatud vidinaid, kuid teenusega toetatud kolmanda osapoole vidinatel võib seal olla vähenenud funktsionaalsus, kuna ribal pole lubatud küsida teise pistikprogrammi elava teenuse objekti. Lülitu tagasi sisseehitatud ribale `omarchy.bar`, kui selline vidin vajab oma kaasteenust.
+Asendusriba saab renderdada installitud vidinaid, kuid teenusepõhistel kolmanda osapoole vidinatel võib seal olla vähendatud funktsionaalsus, sest ribal ei ole lubatud taotleda teise plugina elavat teenuseobjekti. Lülitu tagasi sisseehitatud pluginale `omarchy.bar`, kui selline vidin vajab oma kaaslasteenust.
 
-Seejärel kloonib see repo lavastuskausta, valideerib manifesti, keeldub paigaldusest, kui teine pistikprogramm juba seda ID-d nõuab, ja teisaldab selle kausta `~/.config/omarchy/plugins/<id>/`. Ilma `--enable`-ta küsib see, kas soovid selle nüüd sisse lülitada, ja saad ei öelda ja kõigepealt koodi lugeda. See ei käivita kunagi midagi pistikprogrammist, ei käivita kunagi paigalduskonksu ega küsi kunagi sudo — see kloonib faile, kontrollib manifesti ja lülitab biti IPC kaudu.
+Seejärel kloonib see repo lavastuskausta, valideerib manifesti, keeldub installimisest, kui teine plugin juba nõuab seda id-d, ja liigutab selle kausta `~/.config/omarchy/plugins/<id>/`. Ilma liputa `--enable` küsib see, kas soovid selle kohe sisse lülitada, ja sa võid öelda ei ning minna kõigepealt koodi lugema. Et öelda, kuhu riba vidin läheb, anna sellele paigutus — `--section tray`, `--index 2` või `--before`/`--after` teise vidina suhtes — mis lülitab selle kohe seal sisse, küsimusi esitamata. See ei käita pluginast kunagi midagi, ei täida kunagi installikonksu ega küsi kunagi sudo õigusi — see kloonib failid, kontrollib manifesti ja lülitab IPC kaudu ühe biti ümber.
 
-Uuendamine on sama checkouti kiire edasitõmme:
+Uuendamine on sama väljaklooni kiire edasikerimisega tõmbamine:
 
 ```
 omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Ilma ID-ta uuendab see kõiki sinu giti hallatavaid pistikprogramme. See näitab sulle diffi enne selle rakendamist, keeldub uuendamast, kui sul on kohalikke muudatusi, millest see ei saa kiiresti edasi minna, ja võtab tagasi, kui uus revisjon valideerimisel ebaõnnestub.
+Ilma id-ta uuendab see iga gitiga hallatava plugina, mis sul on. See näitab sulle enne rakendamist erinevust, keeldub uuendamast, kui sul on kohalikke muudatusi, millest see ei saa kiirelt edasi kerida, ja kerib tagasi, kui uus versioon valideerimisel läbi kukub.
 
 ```
 omarchy plugin remove acme.weather
 ```
 
-Eemaldamine keelab pistikprogrammi kõigepealt, seejärel kustutab selle, kui see on giti checkout (repo on endiselt ülesvoolus), või unlingib selle, kui see on sümbolviit. Käsitsi tehtud pistikprogrammi kaust ilma giti repota teisaldatakse selle otse kustutamise asemel ajatempliga varukoopiasse pistikprogrammide kausta sees.
+Eemaldamine keelab plugina kõigepealt, seejärel kustutab selle, kui tegemist on giti väljaklooniga (repo on endiselt ülesvoolu olemas), või eemaldab selle lingi, kui tegemist on sümboolse lingiga. Käsitsi tehtud plugina kaust, millel pole giti repot, liigutatakse otse kustutamise asemel pluginate kausta sisse ajatempliga varukoopiasse.
 
-## Sisseehitatud kloonimine selle muutmiseks
+## Sisseehitatud plugina kloonimine selle muutmiseks
 
-See on minu lemmikosa. Kui soovid muuta sisseehitatud vidina käitumist, ära redigeeri faile kausta `$OMARCHY_PATH` all — need kuuluvad paketile ja järgmine uuendus kirjutab need üle. Klooni see hoopis:
+See on minu lemmikosa. Kui soovid muuta, kuidas sisseehitatud vidin käitub, ära muuda faile kaustas `$OMARCHY_PATH` — need kuuluvad paketile ja järgmine uuendus kirjutab need üle. Klooni see selle asemel:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-See kopeerib kogu pistikprogrammi kausta `~/.config/omarchy/plugins/dhh.clock` (sinu kasutajanimi, mitte minu oma), nimetab selle ümber "My Clock", lubab selle ja lülitab kesta sisseehitatult sinu koopiale — säilitades olemasoleva riba vidina asendi ja seaded. Lisa `--edit`, et avada uus kaust kohe oma `$EDITOR`-is, mida menüü jaotis _Seaded > Plugins > Clone Plugin_ sinu eest teeb.
+See kopeerib kogu plugina kausta `~/.config/omarchy/plugins/dhh.clock` (sinu kasutajanimi, mitte minu oma), nimetab selle ümber nimeks "My Clock", lubab selle ja lülitab kesta sisseehitatud pluginalt sinu koopiale ümber — säilitades olemasoleva riba vidina asukoha ja seaded. Lisa `--edit`, et avada uus kaust kohe oma `$EDITOR`-is, mida menüü _Setup > Plugins > Clone Plugin_ sinu eest teebki.
 
-Kasutajanime eesliide hoiab sinu klooni ID-d sinu oma, nii et selle jagamine ei põrka kellegi teisega. Algsele sisseehitatud ID-le tehtud kõned suunatakse sinu kloonile, nii et miski, mis viitas `omarchy.clock`-le, ei vaja uuendamist. Ja kui teed sellest segaduse, paneb `omarchy plugin remove dhh.clock` sisseehitatud tagasi.
+Kasutajanime prefiks hoiab sinu klooni id sinu omana, nii et selle jagamine ei lähe kellegi teise omaga vastuollu. Algupärasele sisseehitatud id-le tehtud kutsed suunatakse sinu kloonile, nii et midagi, mis viitas nimele `omarchy.clock`, ei pea uuendama. Ja kui sa selle sassi ajad, paneb `omarchy plugin remove dhh.clock` sisseehitatud plugina tagasi.
 
-Faili salvestamine kuskil kausta `~/.config/omarchy/plugins/` all laadib pistikprogrammi koodi automaatselt uuesti, nii et saad redaktori avatuks jätta ja vaadata, kuidas sinu muudatused jõuavad.
+Faili salvestamine kuskil kaustas `~/.config/omarchy/plugins/` laadib plugina koodi automaatselt uuesti, nii et saad toimetaja lahti jätta ja vaadata, kuidas sinu muudatused jõustuvad.
 
-## Oma kirjutamine
+## Oma plugina kirjutamine
 
-Pistikprogramm on kaust koos `manifest.json`-i ja mõne QML-iga. Manifest deklareerib `schemaVersion: 1`, `id`, `name`, `version`, ühe või mitu `kinds` ja `entryPoints` objekti, mis osutab iga liigi QML-failile:
+Plugin on kaust koos failiga `manifest.json` ja mõne QML-iga. Manifest deklareerib `schemaVersion: 1`, `id`, `name`, `version`, ühe või mitu `kinds` väärtust ja `entryPoints` objekti, mis osutab iga liigi QML-failile:
 
-| Kind | What it is |
+| Liik | Mis see on |
 |------|------------|
 | `bar-widget` | Komponent, mille aktiivne riba saab sektsiooni paigutada |
-| `panel` | Püsiv või esilekutsutud ujuv aken |
-| `overlay` | Täisekraani ülekate |
-| `menu` | Esilekutsutud menüü pind |
-| `service` | Peata singleton ilma UI-ta |
-| `bar` | Täielik riba, mis asendab sisseehitatud |
+| `panel` | Püsiv või esilekutsutav hõljuv aken |
+| `overlay` | Täisekraani ülekatte |
+| `menu` | Esilekutsutav menüüpind |
+| `service` | Peadeta üksikobjekt ilma kasutajaliideseta |
+| `bar` | Täielik riba, mis asendab sisseehitatud riba |
 
-Pistikprogramm saab deklareerida mitu liiki korraga — meediapistikprogramm on nii `service` kui ka `bar-widget`. Riba vidinad saavad täiendava `barWidget` ploki kuvanime, kategooria, valikulise `defaultSection`-i ja `allowMultiple`-ga, mis ütleb, kas on mõttekas, et ribal on rohkem kui üks. Enamik vidinaid määrab selle `false`; vahed ja näidikud määravad selle `true`.
+Plugin võib deklareerida korraga mitu liiki — meediaplugin on nii `service` kui ka `bar-widget`. Riba vidinad saavad täiendava `barWidget` ploki kuvatava nime, kategooria, valikulise `defaultSection` ja `allowMultiple` väärtusega, mis ütleb, kas ribal on mõistlik omada neist rohkem kui ühte. Enamik vidinaid seab selle väärtuseks `false`; vahetäitjad ja indikaatorid seavad selle väärtuseks `true`.
 
-Enne millegi avaldamist kontrolli seda:
+Enne kui midagi avaldad, kontrolli seda:
 
 ```
 omarchy plugin validate ./my-plugin
 ```
 
-See käivitab samad kontrollid, mida kest teeb laadimisajal: skeemi versioon, nõutavad väljad, ID, mis pole reserveeritud, sisestuspunktid, mis on turvalised suhtelised teed ja tegelikult olemas, sisestuspunkt iga nõutud liigi jaoks ja sümbolviidade puudumine kuskil kaustas.
+See käitab samu kontrolle, mida kest laadimisel teeb: skeemi versioon, nõutavad väljad, id, mis ei ole reserveeritud, sisestuspunktid, mis on turvalised suhtelised teed ja tegelikult olemas, sisestuspunkt iga liigi jaoks, mille sa deklareerisid, ja et kausta sees ei oleks kuskil sümboolseid linke.
 
-Pistikprogrammide arendamiseks vaata [kesta viidet](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) ja [esmase osapoole pistikprogrammide kataloogi](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+Plugina arendamiseks vaata [kesta viidet](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) ja [esimese osapoole pluginate kataloogi](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
-## Oma jagamine maailmaga
+## Oma plugina jagamine maailmaga
 
-Kui oled teinud midagi, mis sulle meeldib, pane see avalikku giti reposse. See on kogu levitamismehhanism — igaüks saab seejärel käivitada `omarchy plugin add` sinu URL-i vastu ja see töötab sekunditega.
+Kui oled teinud midagi, mis sulle meeldib, pane see avalikku giti reposse. See on kogu levitamise mehhanism — igaüks saab seejärel käitada sinu URL-i vastu käsku `omarchy plugin add` ja omada seda sekunditega töötamas.
 
-Et aidata inimestel seda tegelikult leida, loetle see aadressil [plugins.omarchy.org](https://plugins.omarchy.org). See on Omarchy kesta pistikprogrammide turg ja see on esimene koht, kust vaadata, kui mõtled, kas keegi on juba ehitanud vidina, mida sa hakkad kirjutama. Sirvi seda enne alustamist!
+Et aidata inimestel see tegelikult üles leida, lisa see saidile [plugins.omarchy.org](https://plugins.omarchy.org). See on Omarchy kesta pluginate turg ja see on esimene koht, kust vaadata, kui mõtled, kas keegi on juba ehitanud vidina, mida sa kohe kirjutama hakkad. Sirvi seda enne alustamist!

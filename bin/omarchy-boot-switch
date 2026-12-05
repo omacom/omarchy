@@ -96,11 +96,13 @@ state_get() { kv_get "$STORE/state" "$1"; }
 state_set() { kv_set "$STORE/state" "$1" "$2"; }
 phase() { state_get phase; }
 
-# Shown at the next login by omarchy-boot-notify.
-# A notice for the next login, as a cli.json key under boot.notice and an
-# argument: omarchy-boot-notify shows it in the user's language.
+# What the next login is told, and the boot that said it. The switch's own
+# notices are shown by the terminal omarchy-setup-security-secure-boot reopens
+# in; a snapshot restore's by omarchy-boot-notify, as the cli.json key under
+# boot.notice.
 notice() {
   state_set notice_id "$(date +%s)"
+  state_set notice_boot "$(boot_id)"
   state_set notice_key "$1"
   state_set notice_arg "${2:-}"
 }
@@ -929,6 +931,14 @@ run_preflight() {
   fi
 }
 
+# The Secure Boot setup opens at the next login to say how the switch is
+# going: in the queue of the user who asked for it, through sudo too.
+queue_report() {
+  local as_user=()
+  [[ -z ${SUDO_USER:-} ]] || as_user=(runuser -u "$SUDO_USER" --)
+  "${as_user[@]}" omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+}
+
 case ${1:-} in
 confirm | revert | install | --apply) [[ -z $PARTITIONS_ERROR ]] || die "$PARTITIONS_ERROR" ;;
 esac
@@ -976,6 +986,7 @@ status)
 "" | --yes)
   if [[ $(phase) == "promoted" ]]; then
     as_root "$0" --apply
+    queue_report
     say "systemd-boot finishes taking over at the next boot."
     exit 0
   fi
@@ -1000,6 +1011,7 @@ EOF
   fi
   as_root "$0" --apply
   say "\nsystemd-boot is ready for its trial boot. Reboot to start it; if it doesn't come up, a reset brings back Limine."
+  queue_report
   if [[ ${1:-} != "--yes" ]] && gum confirm "Reboot now?"; then
     omarchy-system reboot
   fi
