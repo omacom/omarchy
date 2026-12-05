@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Varni zagonski nalagalnik",
-    "description": "Preklopite na systemd-boot za Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Znova zaženi v Tiny",
     "description": "Samo Hyprland, za malo pomnilnika ali kot pot nazaj. Ob spanju se nič ne zaklene. Do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Varni zagon"
   }
 }

@@ -2,15 +2,15 @@
 
 Możesz zainstalować Omarchy na jednej partycji obok systemu Windows lub innych instalacji.
 
-Ta metoda instalacji domyślnie nadal obejmuje szyfrowanie LUKS dla partycji, więc w praktyce nie różni się od instalacji na całym dysku i po prostu wymaga dostępnego wolnego miejsca na dysku.
+Ten sposób instalacji nadal szyfruje partycję przy użyciu LUKS, więc w praktyce nie różni się od instalacji na całym dysku i wymaga jedynie dostępnego wolnego miejsca na dysku.
 
-## Zwolnienie miejsca w systemie Windows
+## Tworzenie miejsca w systemie Windows
 
 Aby zainstalować system obok systemu Windows, wpisz `disk management` w menu Start i wybierz opcję **Utwórz i sformatuj partycje dysku twardego**.
 
  ![dual-boot-1](images/dual-boot-1.webp)
 
-Znajdź odpowiednią partycję, kliknij ją prawym przyciskiem myszy i wybierz **Zmniejsz wolumin**.
+Jeśli system Windows używa funkcji BitLocker, [najpierw ją wyłącz](#bitlocker). Następnie kliknij partycję prawym przyciskiem myszy i wybierz **Zmniejsz wolumin**.
 
 ![dual-boot-2](images/dual-boot-2.webp)
 
@@ -24,25 +24,28 @@ Po zakończeniu powinieneś zobaczyć coś takiego, gdzie sekcja o rozmiarze 50G
 
 ## Instalacja Omarchy
 
-Proces instalacji Omarchy jest w praktyce taki sam jak zwykle. Po wybraniu dysku otrzymasz opcję **Instalacja w wolnym miejscu**. Wybierz tę opcję, aby zapobiec wyczyszczeniu całego dysku.
+Proces instalacji Omarchy jest w praktyce taki sam jak zwykle. Po wybraniu dysku otrzymasz opcję **Instalacja na wolnym miejscu**. Wybierz tę opcję, aby zapobiec wyczyszczeniu całego dysku.
 
  ![dual-boot-5](images/dual-boot-5.webp)
 
 Potwierdź, że wszystko wygląda dobrze, i poczekaj na zakończenie instalacji jak zwykle.
  ![dual-boot-6](images/dual-boot-6.webp)
 
-## Dodawanie innych instalacji do bootloadera
+## Wybór systemu operacyjnego przy uruchomieniu
 
-Po zakończeniu instalacji Omarchy zauważysz, że domyślnym bootloaderem jest teraz Limine. Dzięki temu możesz też dodać do Limine opcje dla innych instalacji, takich jak Windows.
+Uruchom `omarchy-boot-backend`, aby sprawdzić, które menu rozruchowe masz:
 
-Aby dodać inne systemy operacyjne, uruchom `limine-scan` i postępuj zgodnie z monitami, aby dodać żądane wpisy do konfiguracji Limine. Menu rozruchowe domyślnie pozostaje ukryte i uruchamia Omarchy po jednej sekundzie. Aby wybrać Windows lub inny wpis, naciśnij dowolny klawisz, gdy tylko uruchomi się Limine; gdy pojawi się menu, użyj klawiszy strzałek, aby wybrać wpis, i naciśnij Enter. Jeśli Omarchy uruchomi się, zanim naciśniesz klawisz, uruchom komputer ponownie i spróbuj jeszcze raz.
+- **`systemd-boot`:** System Windows sam pojawia się w menu. Jeśli menu się nie pojawi, przytrzymaj `Space` podczas uruchamiania komputera. Jeśli systemu Windows nie ma na liście, zamiast tego wybierz Windows Boot Manager z własnego menu rozruchowego komputera.
+- **`limine`:** Uruchom `limine-scan`, aby dodać system Windows do menu. Naciśnij dowolny klawisz, gdy tylko Limine się uruchomi, aby otworzyć menu.
 
-## Bitlocker
+## BitLocker
 
-Należy pamiętać, że ta metoda instalacji nie jest zgodna z funkcją Bitlocker, ponieważ szyfruje ona cały dysk, a nie tylko partycję. Jeśli napotkasz błąd informujący, że funkcja Bitlocker jest włączona, uruchom system Windows, przejdź do **Ustawienia -> Prywatność i bezpieczeństwo -> Szyfrowanie urządzenia** i wyłącz funkcję Bitlocker. Odszyfrowanie dysku może potrwać pewien czas.
+Instalator zatrzyma się, jeśli dysk nadal używa funkcji BitLocker. W systemie Windows wyłącz funkcję BitLocker dla wszystkich napędów na tym dysku w **Panel sterowania > Szyfrowanie dysków funkcją BitLocker** lub wyłącz **Ustawienia > Prywatność i zabezpieczenia > Szyfrowanie urządzenia**. Poczekaj, aż odszyfrowywanie się zakończy, zanim zmniejszysz wolumin. Zawieszenie funkcji BitLocker nie wystarczy.
 
  ![dual-boot-7](images/dual-boot-7.webp)
 
+Jeśli później ponownie włączysz funkcję BitLocker, uruchamiaj system Windows z własnego menu rozruchowego komputera, a nie z menu Omarchy. Po uruchomieniu z menu Omarchy system Windows poprosi o klucz odzyskiwania funkcji BitLocker. I [zawieś funkcję BitLocker](48-security.md#windows-and-bitlocker), zanim skonfigurujesz Secure Boot.
+
 ## Ponowna instalacja systemu Windows
 
-Jeśli ten komputer był dostarczony z systemem Windows, jego klucz produktu jest zapisany w oprogramowaniu układowym. Uruchom `omarchy windows key`, aby go wyświetlić, dzięki czemu będziesz mógł ponownie aktywować system Windows, jeśli kiedykolwiek zainstalujesz go ponownie na tym komputerze.
+Jeśli ten komputer był dostarczony z systemem Windows, jego klucz produktu jest przechowywany w oprogramowaniu układowym. Uruchom `omarchy windows key`, aby go wyświetlić, dzięki czemu będziesz mógł ponownie aktywować system Windows, jeśli kiedykolwiek zainstalujesz go ponownie na tym komputerze.

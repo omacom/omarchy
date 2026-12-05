@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "নিরাপদ বুটলোডার",
-    "description": "Secure Boot-এর জন্য systemd-boot-এ যান"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Tiny-এ রিবুট",
     "description": "শুধু Hyprland, কম মেমরির জন্য বা ফিরে আসার উপায় হিসেবে। স্লিপে কিছু লক হয় না। omarchy system tiny off না করা পর্যন্ত"
+  },
+  "setup.security.secure-boot": {
+    "label": "সিকিউর বুট"
   }
 }
