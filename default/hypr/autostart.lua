@@ -24,12 +24,13 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
-  -- Defer background daemons and non-first-frame helpers so omarchy-shell
-  -- brings up the desktop without competing for CPU and I/O. The hidden
-  -- browser keeps the environment it starts with all session, and a queued
-  -- command may need the browser closed, so it starts after next-boot.
+  -- Queued next-boot repairs (such as browser settings migrations) must land
+  -- before the user opens affected apps; with nothing queued this returns
+  -- immediately. Defer background daemons and browser prewarm so omarchy-shell
+  -- brings up the desktop without competing for CPU and I/O, and prewarm still
+  -- starts after next-boot.
   hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
-  hl.exec_cmd("sleep 1.5 && omarchy-provision-next-boot; sleep 0.5; systemctl --user start omarchy-browser-prewarm.service")
+  hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
