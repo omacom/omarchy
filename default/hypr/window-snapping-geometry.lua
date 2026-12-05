@@ -99,6 +99,40 @@ function G.fit(client, tile, limits, bounds)
   return { x = x, y = y, w = w, h = h }
 end
 
+local TILES = { "left", "right", "top-left", "top-right", "bottom-left", "bottom-right" }
+G.TILES = TILES
+
+-- The tile a client area fills, within a pixel, or nil.
+function G.tile_of(client, e, area, gaps)
+  for _, tile in ipairs(TILES) do
+    local t = G.client_box(G.tile_box(area, tile, gaps), e)
+    if math.abs(t.x - client.x) <= 1 and math.abs(t.y - client.y) <= 1 and math.abs(t.w - client.w) <= 1 and math.abs(t.h - client.h) <= 1 then
+      return tile
+    end
+  end
+end
+
+-- The tile an arrow key ("left", "right", "up", "down") takes a window to,
+-- from the tile it fills (nil for none). Close to KWin's quick tiling, but with
+-- no top or bottom half, and an edge already reached maximizes:
+--   towards an edge it is against already   maximize (left + Left, top-left + Up)
+--   sideways                                that side, keeping top or bottom
+--   up or down on a half                    that quarter (left + Up = top-left)
+--   back out of a quarter                   its half (top-left + Down = left)
+-- There is no top or bottom half, so Up and Down take a window that is on
+-- neither side nowhere: nil.
+function G.press(tile, direction)
+  local h, v = parts(tile)
+  if direction == "left" or direction == "right" then
+    if h == direction then return "max" end
+    return v and v .. "-" .. direction or direction
+  end
+  local towards = direction == "up" and "top" or "bottom"
+  if v == towards then return "max" end
+  if not h then return nil end
+  return v and h or towards .. "-" .. h
+end
+
 -- The drag zone under the pointer: a tile, "max", or nil.
 function G.zone(cursor, area)
   local h

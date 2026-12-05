@@ -94,6 +94,8 @@ Turn on _Appearance > Windows > Window Snapping_ to have floating windows snap i
 - Drag a window to a side edge and it snaps to that half. Near a corner it takes that quarter, and at the top edge it maximizes. An outline shows where it will land before you let go.
 - On an edge shared with another monitor, rest a moment before it snaps, so you can still drag across.
 - Drag a snapped window away and it gets back the size it had before.
+- On a floating workspace, `Super + Arrow` snaps the window instead of moving focus: to that half, then to a quarter (`Super + Left`, then `Super + Up` is the top-left corner). Toward the edge the window is already against it maximizes, and `Super + Left/Right` on a maximized window gives that half again. There is no top or bottom half, so `Super + Up/Down` on a window that isn't on either side still moves focus. On tiling and scrolling workspaces, and with Window Snapping off, `Super + Arrow` moves focus as always.
+- A `Super + Arrow` you have bound to something of your own in `~/.config/hypr/bindings.lua` stays yours. To snap with other keys, bind them there: `o.bind("SUPER + Y", "Snap left", o.snap.key("left"))`, with `left`, `right`, `up` or `down`.
 - A window too large for a half or quarter, like Files on a small screen, goes against that side at the smallest size it takes, reaching past the middle. One too large for the screen stays as it is.
 
 ### The dock

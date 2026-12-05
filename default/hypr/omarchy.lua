@@ -12,6 +12,8 @@ end
 require("default.hypr.wide-gamut")
 require("default.hypr.monitors")
 require("default.hypr.monitor-workspaces")
+-- Before any binding: o.snap.key is one a binding can use.
+require("default.hypr.window-snapping")
 if _G.omarchy_default_bindings ~= false then
   require("default.hypr.bindings.media")
   require("default.hypr.bindings.clipboard")

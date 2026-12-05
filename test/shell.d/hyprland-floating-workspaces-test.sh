@@ -886,11 +886,42 @@ dispatched, minimum = {}, nil
 local base_dispatch = hl.dispatch
 hl.dispatch = function(action)
   table.insert(dispatched, action)
-  if action.kind == "event" then return end
+  if action.kind == "event" or action.kind == "focus" then return end
   if action.workspace then action.window.workspace = action.workspace return end
   base_dispatch(action)
 end
 hl.dsp.event = function(name) return { kind = "event", name = name } end
+hl.dsp.focus = function(spec) spec.kind = "focus" return spec end
+hl.dsp.exec_cmd = function(command) return { kind = "exec", command = command } end
+hl.get_active_window = function() return focused end
+-- Binds as Hyprland hands them out: one that was unbound answers nil.
+binds = {}
+hl.bind = function(keys, action, options)
+  local bind = { keys = keys, action = action, description = options.description, enabled = true }
+  function bind:remove()
+    for index, held in ipairs(binds) do if held == self then table.remove(binds, index) end end
+    self.enabled = nil
+  end
+  table.insert(binds, bind)
+  return bind
+end
+hl.unbind = function(keys)
+  for index = #binds, 1, -1 do if binds[index].keys == keys then binds[index]:remove() end end
+end
+function bound(keys)
+  local found = {}
+  for _, bind in ipairs(binds) do if bind.keys == keys then table.insert(found, bind) end end
+  return found
+end
+-- The default bindings for windows, every dispatcher but focus standing in for itself.
+function default_bindings()
+  local dsp = hl.dsp
+  local function stub() return setmetatable({}, { __index = function() return stub() end, __call = function() return {} end }) end
+  hl.dsp = setmetatable({ focus = dsp.focus }, { __index = function() return stub() end })
+  o.workspaces = stub()
+  dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bindings/tiling.lua")
+  hl.dsp = dsp
+end
 hl.get_monitors = function() return displays end
 hl.get_monitor = function(name)
   for _, candidate in ipairs(displays) do if candidate.name == name then return candidate end end
@@ -907,8 +938,17 @@ hl.plugin.hyprbars = {
 }
 function snap_window(address, workspace)
   local created = window(address, workspace, { floating = true, at = { x = 500, y = 300 }, size = { x = 1100, y = 760 } })
-  created.monitor, created.mapped = display, true
+  created.monitor, created.mapped, created.tags = display, true, { workspace == 1 and "omarchy-floating-workspace" or nil }
   return created
+end
+-- Super + each arrow in turn, on a window.
+function press(target, ...)
+  focused = target
+  for _, arrow in ipairs({ ... }) do
+    local held = bound("SUPER + " .. arrow)
+    held[#held].action()
+  end
+  return target
 end
 function find(kind, geometry)
   for _, action in ipairs(dispatched) do
@@ -933,9 +973,11 @@ function has_restore_tag(target)
   for _, tag in ipairs(target.tags) do if tag:match("^snap%-restore:") then return tag end end
 end
 require("default.hypr.workspace-layouts")
+require("default.hypr.window-snapping")
 '
-# Window Snapping turned on, the way its toggle does.
+# Window Snapping turned on, the way its toggle does, over the default bindings.
 snap_on="$snap_setup"'
+default_bindings()
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/window-snapping.lua")
 '
 
@@ -944,8 +986,8 @@ mkdir -p "$modes_dir"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 printf 'o.workspace_mode({ workspace = "2", mode = "dwindle" })\n' >"$modes_dir/2.lua"
 
-# Tiles that meet at the inner gap, where a drag snaps, and which monitor edges
-# are shared.
+# Tiles that meet at the inner gap, where a drag snaps and an arrow takes a
+# window, and which monitor edges are shared.
 if ! run_lua '
 local G = require("default.hypr.window-snapping-geometry")
 local area = { x = 0, y = 30, w = 2560, h = 1410 }
@@ -997,18 +1039,30 @@ assert(G.shared_side("left", desk, "big", { x = 1285, y = 360 }), "the part of a
 assert(not G.shared_side("left", desk, "big", { x = 1285, y = 1000 }), "the part of an edge below a smaller monitor is not shared")
 assert(G.shared_side("right", desk, "laptop", { x = 1279, y = 360 }), "the edge of a smaller monitor next to a larger one is shared")
 
+local function keys(tile, ...)
+  for _, direction in ipairs({ ... }) do tile = G.press(tile, direction) end
+  return tile
+end
+assert(keys(nil, "left") == "left" and keys(nil, "left", "up") == "top-left", "an arrow is a half, and a second one across it a quarter")
+assert(keys("left", "left") == "max" and keys("top-left", "up") == "max" and keys("top-left", "left") == "max", "towards an edge the window is against, an arrow maximizes")
+assert(keys("left", "right") == "right" and keys("top-left", "right") == "top-right", "an arrow to the other side moves there, keeping top or bottom")
+assert(keys("top-left", "down") == "left" and keys("bottom-right", "up") == "right", "an arrow back out of a quarter is its half again")
+assert(keys("max", "right") == "right" and keys("max", "up") == nil and keys(nil, "down") == nil, "from maximized an arrow is that half, and there is no top or bottom half")
+local extents = { left = 2, top = 32, right = 2, bottom = 2 }
+assert(G.tile_of({ x = 12, y = 72, w = 1261, h = 656 }, extents, area, gaps) == "top-left", "a window is known by the tile it fills")
+assert(G.tile_of({ x = 12, y = 72, w = 1261, h = 900 }, extents, area, gaps) == nil, "a window resized by hand fills no tile")
+
 local back = G.parse_tag(G.tag(1100, 760, 1261, 1356))
 assert(back.w == 1100 and back.h == 760 and back.snapped_w == 1261 and back.snapped_h == 1356, "a restore tag reads back what it holds")
 assert(not G.parse_tag("transparent-window") and not G.parse_tag("snap-restore:1100x760"), "another tag is no restore tag")
 '; then
-  fail "the snapping geometry: tiles that meet at the inner gap, drag zones and monitor edges"
+  fail "the snapping geometry: tiles that meet at the inner gap, arrow keys, drag zones and monitor edges"
 fi
-pass "the snapping geometry: tiles that meet at the inner gap, drag zones and monitor edges"
+pass "the snapping geometry: tiles that meet at the inner gap, arrow keys, drag zones and monitor edges"
 
 # Snapping follows no drag until its toggle turns it on, and none with a
 # titlebars plugin too old to report drags and what it adds around a window.
 if ! run_lua "$snap_setup"'
-require("default.hypr.window-snapping")
 assert(not state().subscriptions["hyprbars.drag_move"], "drags are followed with window snapping off")
 hl.plugin.hyprbars = { add_button = function() end }
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/window-snapping.lua")
@@ -1164,10 +1218,10 @@ fi
 pass "a drop on another monitor joins the workspace shown there"
 
 # A window wider than a half still snaps: against that side, at the smallest
-# width its app takes, reaching past the middle, with the outline showing that.
-# One wider than the screen is left alone. So are a fullscreen or pinned
-# window, a drop that Hyprland tiled, and a window that closed while it was
-# dragged or just as it was dropped.
+# width its app takes, reaching past the middle, with the outline showing that,
+# and the keys go on from there. One wider than the screen is left alone. So
+# are a fullscreen or pinned window, a drop that Hyprland tiled, and a window
+# that closed while it was dragged or just as it was dropped.
 if ! run_lua "$snap_on"'
 local wide = snap_window("0x1", 1)
 minimum = { x = 1400, y = 300 }
@@ -1178,11 +1232,19 @@ assert(shown[1] == "snap-preview DP-1 10 40 1404 1390", "the outline did not sho
 assert(has_restore_tag(wide) == "snap-restore:1100x760/1400x1356", "the wide window lost the size to go back to")
 drag_to(wide, 2556, 700)
 assert(wide.at.x == 1148 and wide.size.x == 1400, "a window wider than half the screen did not go against the right edge")
+press(wide, "UP")
+assert(wide.at.x == 1148 and wide.at.y == 72 and wide.size.x == 1400 and wide.size.y == 656, "Up on a fitted half did not give the top quarter")
+press(wide, "DOWN")
+assert(wide.size.y == 1356 and wide.at.x == 1148, "Down out of a fitted quarter did not give the half back")
+press(wide, "RIGHT")
+assert(find("fullscreen"), "Right on a fitted right half did not maximize")
 dispatched = {}
 local huge = snap_window("0x2", 1)
 minimum = { x = 3000, y = 300 }
 drag_to(huge, 4, 700)
 assert(not find("place") and huge.at.x == 500 and huge.at.y == 300 and huge.size.x == 1100 and huge.size.y == 760 and #previews() == 0, "a window wider than the screen was outlined or moved")
+press(huge, "LEFT")
+assert(not find("place") and huge.at.x == 500 and huge.at.y == 300 and huge.size.x == 1100 and huge.size.y == 760, "Left moved or resized a window wider than the screen")
 minimum = nil
 dispatched = {}
 
@@ -1233,6 +1295,126 @@ assert(dragged.at.x == 12 and dragged.size.x == 1261, "a drag under way at a rel
   fail "a drag goes on through a config reload"
 fi
 pass "a drag goes on through a config reload"
+
+# Super + Arrow snaps a floating window on a floating workspace, from maximized
+# too, and moves focus for any other: a tiled one, or one floated on a tiled
+# workspace.
+if ! run_lua "$snap_on"'
+hl.timer = function() error("an arrow waited to place its window") end
+local left = bound("SUPER + LEFT")[1]
+assert(o.bind_expressions[left.action] == [[o.snap.key("left")]], "the keybindings menu cannot replay the bind")
+local snapped = press(snap_window("0x1", 1), "LEFT")
+assert(snapped.at.x == 12 and snapped.at.y == 72 and snapped.size.x == 1261 and snapped.size.y == 1356, "Left did not snap to the left half")
+press(snapped, "UP")
+assert(snapped.size.y == 656 and has_restore_tag(snapped) == "snap-restore:1100x760/1261x656", "Left then Up is the top-left quarter, keeping the first size")
+press(snapped, "UP")
+assert(snapped.fullscreen == 1, "Up on a top quarter did not maximize")
+press(snapped, "RIGHT", "DOWN")
+assert(snapped.fullscreen == 0 and snapped.at.x == 1287 and snapped.at.y == 772 and snapped.size.y == 656, "Right then Down on a maximized window did not end bottom-right")
+assert(not find("focus"), "focus moved from a window that snapped")
+
+minimum = { x = 1400, y = 300 }
+local wide = snap_window("0x4", 1)
+wide.fullscreen = 1
+dispatched = {}
+press(wide, "LEFT")
+assert(wide.fullscreen == 0 and wide.at.x == 12 and wide.size.x == 1400 and not find("focus"), "Left on a maximized window too wide for a half did not put it against the left edge at its own width")
+minimum = nil
+
+-- An app that cannot be taller than 600: its left half and its top-left quarter
+-- come out as the same box, and the arrows still go by the one it was put in.
+local limits = hl.plugin.hyprbars.limits
+hl.plugin.hyprbars.limits = function() return { max = { y = 600 } } end
+local short = press(snap_window("0x6", 1), "LEFT", "UP")
+assert(short.fullscreen == 0 and short.at.x == 12 and short.at.y == 72 and short.size.y == 600, "setup: Left then Up did not give the short window its corner")
+press(short, "UP")
+assert(short.fullscreen == 1, "Up on the top-left quarter of a window that fills it as it fills its half did not maximize")
+press(short, "LEFT", "DOWN")
+assert(short.fullscreen == 0 and short.at.y == 828 and short.size.y == 600, "Down after Left on the short window did not give the bottom-left quarter")
+-- Moved and resized by hand, it is in no tile any more, whatever it was put in.
+short.at, short.size = { x = 300, y = 300 }, { x = 800, y = 500 }
+dispatched = {}
+press(short, "UP")
+assert(find("focus") and not find("place"), "Up on a window moved out of the tile it was put in did not just move focus")
+hl.plugin.hyprbars.limits = limits
+
+-- A window carried to the scratchpad from a floating workspace keeps the tag.
+local scratch = snap_window("0x5", 1)
+scratch.workspace = { id = -98, name = "special:scratchpad" }
+for _, other in ipairs({ snap_window("0x2", 2), window("0x3", 1, { tags = { "omarchy-floating-workspace" } }), scratch }) do
+  dispatched = {}
+  press(other, "LEFT")
+  local focus = find("focus")
+  assert(focus and focus.direction == "l" and not find("place"), "Left did not just move focus from " .. other.address)
+end
+'; then
+  fail "Super + Arrow snaps on a floating workspace and moves focus anywhere else"
+fi
+pass "Super + Arrow snaps on a floating workspace and moves focus anywhere else"
+
+# There is no top or bottom half: Up and Down on a window that is on neither
+# side, or maximized, move focus as they always did.
+if ! run_lua "$snap_on"'
+local free = snap_window("0x1", 1)
+for arrow, direction in pairs({ UP = "u", DOWN = "d" }) do
+  dispatched = {}
+  press(free, arrow)
+  local focus = find("focus")
+  assert(focus and focus.direction == direction and #dispatched == 1, arrow .. " on a window on neither side did not just move focus")
+end
+free.fullscreen = 1
+dispatched = {}
+press(free, "DOWN")
+assert(find("focus") and free.fullscreen == 1, "Down on a maximized window did not just move focus")
+'; then
+  fail "Up and Down move focus where they name no tile"
+fi
+pass "Up and Down move focus where they name no tile"
+
+# Turned on, snapping takes the arrows that are still Omarchy's focus binds:
+# one that bindings.lua rebound or unbound stays as the user has it, a bind
+# added beside one stays too, and bindings.lua can put snapping on its own keys.
+if ! run_lua "$snap_setup"'
+default_bindings()
+local focus_right = bound("SUPER + RIGHT")[1]
+assert(#bound("SUPER + LEFT") == 1 and focus_right.description == "Focus on right window" and focus_right.action.direction == "r", "setup: the default arrows do not move focus")
+-- As hypr/bindings.lua would, between the defaults and the toggles.
+o.rebind("SUPER + UP", "Mine", "true")
+hl.unbind("SUPER + DOWN")
+o.bind("SUPER + LEFT", "Mine too", "true")
+o.bind("SUPER + Y", "Snap left", o.snap.key("left"))
+local own = press(snap_window("0x1", 1), "Y")
+assert(own.at.x == 500 and find("focus").direction == "l", "with snapping off, a snap key did not move focus")
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/window-snapping.lua")
+local right, up, left = bound("SUPER + RIGHT"), bound("SUPER + UP"), bound("SUPER + LEFT")
+assert(#right == 1 and right[1].description == "Focus on right window, or snap right when floating", "the default Right bind was not taken over")
+assert(#up == 1 and up[1].description == "Mine", "a rebound arrow was taken over")
+assert(#bound("SUPER + DOWN") == 0, "an unbound arrow was bound again")
+assert(#left == 2 and left[1].description == "Mine too" and left[2].description == "Focus on left window, or snap left when floating", "a bind added beside an arrow was lost")
+press(own, "Y")
+assert(own.at.x == 12 and own.size.x == 1261, "a snap key bound in bindings.lua did not snap")
+'; then
+  fail "snapping takes over only the arrows that are still the default binds"
+fi
+pass "snapping takes over only the arrows that are still the default binds"
+
+# Without the default bindings no arrow is bound, and with a titlebars plugin
+# too old for snapping the arrows stay the focus binds they were.
+if ! run_lua "$snap_setup"'
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/window-snapping.lua")
+assert(#binds == 0, "omarchy_default_bindings = false still got " .. #binds .. " binds")
+
+default_bindings()
+hl.plugin.hyprbars = { add_button = function() end }
+local before = #binds
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/window-snapping.lua")
+local left = bound("SUPER + LEFT")
+assert(#binds == before and #left == 1 and left[1].description == "Focus on left window", "the arrows were taken over for a plugin that cannot snap")
+'; then
+  fail "no arrows are bound without the default bindings, or taken over without a plugin that snaps"
+fi
+pass "no arrows are bound without the default bindings, or taken over without a plugin that snaps"
 
 # The outline reads only an exact, bounded snap-preview message: any client on
 # Hyprland's socket can send a custom event.
