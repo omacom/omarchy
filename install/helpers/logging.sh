@@ -115,7 +115,8 @@ omarchy_leaf_platform() {
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
       hardware/samsung/galaxy-book4-edge-14.sh | \
-      user/hardware/qualcomm/video-decode.sh)
+      user/hardware/qualcomm/video-decode.sh | \
+      user/hardware/qualcomm/webgpu.sh)
       _platform_out=aarch64-qualcomm
       return 0
       ;;

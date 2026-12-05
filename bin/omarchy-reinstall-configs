@@ -26,7 +26,8 @@ elif omarchy-cmd-present omarchy-nvim-setup; then
   omarchy-nvim-setup --force
 fi
 
-# /etc/skel holds the shared defaults, so put the Snapdragon camera and video
-# decoding settings back.
+# /etc/skel holds the shared defaults, so put the Snapdragon camera, video
+# decoding, and WebGPU settings back.
 omarchy-install-camera
 omarchy-install-video-decode
+omarchy-install-webgpu
