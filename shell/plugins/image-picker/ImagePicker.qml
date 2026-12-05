@@ -71,6 +71,7 @@ Item {
 
   function toggleSelectedFavourite() {
     if (!opened || !themeMode || !favouritesLoaded || !layoutSettled || !currentPath()) return
+    disarmPointer()
     favouriteThemes = Favourites.toggle(favouriteThemes, selectedThemeName())
     saveFavourites()
     focusPicker()
@@ -78,6 +79,7 @@ Item {
 
   function toggleFavouritesFilter() {
     if (!opened || !themeMode || !favouritesLoaded || !layoutSettled) return
+    disarmPointer()
     favouritesOnly = !favouritesOnly
     saveFavourites()
     focusPicker()

@@ -429,9 +429,11 @@ assertEqual(favouriteRefresh.selectedIndex, 0, 'turning the favourites filter of
 
 const favouriteActions = { opened: true, themeMode: false, favouritesLoaded: true, layoutSettled: true,
   favouriteThemes: ['nord'], favouritesOnly: false, saves: 0,
+  scrubAnchor: picker.createScrubAnchor(20, 9, 720, 1440),
+  pointerGate: { reset() {} },
   currentPath() { return '/p/nord.png' }, selectedThemeName() { return 'nord' },
   saveFavourites() { favouriteActions.saves++ }, focusPicker() {}, Favourites: favourites }
-for (const name of ['toggleSelectedFavourite', 'toggleFavouritesFilter']) {
+for (const name of ['toggleSelectedFavourite', 'toggleFavouritesFilter', 'disarmPointer']) {
   require('vm').runInNewContext(imagePickerQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0], favouriteActions)
 }
 favouriteActions.toggleSelectedFavourite()
@@ -446,8 +448,11 @@ assertEqual(favouriteActions.saves, 0, 'hidden opening controls cannot save favo
 assertDeepEqual(favouriteActions.favouriteThemes, ['nord'], 'opening clicks cannot toggle an unseen theme')
 assertEqual(favouriteActions.favouritesOnly, false, 'opening clicks cannot toggle the saved filter')
 favouriteActions.layoutSettled = true
-favouriteActions.toggleSelectedFavourite()
 favouriteActions.toggleFavouritesFilter()
+assertEqual(favouriteActions.scrubAnchor, null, 'switching the favourites filter discards the old carousel scrub anchor')
+favouriteActions.scrubAnchor = picker.createScrubAnchor(1, 0, 720, 1440)
+favouriteActions.toggleSelectedFavourite()
+assertEqual(favouriteActions.scrubAnchor, null, 'removing a visible favourite discards the old carousel scrub anchor')
 assertEqual(favouriteActions.saves, 2, 'favourites controls resume saving once the picker is visible')
 assertDeepEqual(favouriteActions.favouriteThemes, [], 'visible favourite control removes the selected favourite')
 assertEqual(favouriteActions.favouritesOnly, true, 'visible filter control toggles favourites mode')
