@@ -1,5 +1,6 @@
 [Default Applications]
 inode/directory=folio.desktop
+application/zip=folio.desktop
 
 image/png=omaview.desktop
 image/jpeg=omaview.desktop
