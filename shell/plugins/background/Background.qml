@@ -38,6 +38,11 @@ Item {
   // screen's worth of pixels instead of its own.
   property var nativeSizes: ({})
   property var seenPathSignatures: ({})
+  // Paths whose on-disk signature changed while another wallpaper was still on
+  // screen. Deferring reloadVersion until that path becomes displayedBackground
+  // prevents base from reloading a deleted outgoing theme path mid-transition.
+  property var pendingReloadPaths: ({})
+  property var queuedTransition: null
   property var sizeQueue: []
   property bool finishingTransition: false
   property int backgroundVersion: 0
@@ -62,6 +67,12 @@ Item {
 
   function imageUrl(path) {
     return Util.fileUrl(path)
+  }
+
+  function consumePendingReload(path) {
+    if (!path || !pendingReloadPaths[path]) return
+    delete pendingReloadPaths[path]
+    reloadVersion += 1
   }
 
   function panelForScreen(screen) {
@@ -128,6 +139,9 @@ Item {
 
   function recoverBackground(failedPath) {
     if (!failedPath || failedPath !== displayedBackground) return
+    // During a reveal base still holds the outgoing path, which the reveal is
+    // about to replace. Once it ends, a failure is the new background's.
+    if (incomingBackground !== "" && !finishingTransition) return
     failedBackground = failedPath
     if (recoverProc.running) return
     recoverVersion = backgroundVersion
@@ -147,7 +161,10 @@ Item {
   }
 
   function setBackground(path, instant) {
-    if (instant) reloadVersion += 1
+    if (instant) {
+      delete pendingReloadPaths[path]
+      reloadVersion += 1
+    }
     transitionBackground("", path, path, instant, instant)
   }
 
@@ -167,12 +184,27 @@ Item {
     backgroundVersion += 1
     failedBackground = ""
     revealStartedVersion = -1
+    // A newer choice replaces one still waiting on base.
+    queuedTransition = null
 
     // OWE draws a video background and fades the last still into it. That
     // still stays on screen until OWE has the first frame and suspends this
     // layer, so the desktop does not show an empty background meanwhile. A
     // running reveal finishes on its incoming still, which OWE fades from.
     if (!instant && !root.suspended && displayedBackground && isVideo(path) && !isVideo(displayedBackground)) return
+
+    // After a reveal the incoming frame covers base until base has drawn the
+    // new still. Another reveal now would empty every layer, so it waits.
+    if (finishingTransition && !ready && !isVideo(path)) {
+      if (anyBackgroundFailed()) {
+        replaceFailedBase(finalPath)
+        return
+      }
+      if (!instant) {
+        queuedTransition = { fromPath: fromPath, path: path, finalPath: finalPath }
+        return
+      }
+    }
 
     revealAnimation.stop()
     revealGraceTimer.stop()
@@ -184,14 +216,21 @@ Item {
       oldBackground = ""
       incomingBackground = ""
       preparedBackground = ""
+      consumePendingReload(finalPath)
       displayedBackground = finalPath
       revealProgress = 1
       return
     }
 
+    for (var panel of backgrounds.instances) {
+      panel.maskReady = false
+      panel.layerWarmed = false
+    }
+    // Reset revealProgress before naming incomingBackground so handlers and
+    // mask bindings never see incomingBackground set while revealProgress is 1.
+    revealProgress = 0
     oldBackground = fromPath || displayedBackground
     incomingBackground = path
-    revealProgress = 0
   }
 
   function setPendingTheme(colorsB64, shellB64) {
@@ -219,7 +258,7 @@ Item {
   function transitionBackgroundWithTheme(fromPath, path, finalPath, colorsB64, shellB64) {
     transitionBackground(fromPath, path, finalPath, false, true)
     setPendingTheme(colorsB64, shellB64)
-    if (!incomingBackground || revealProgress >= 1) applyPendingTheme()
+    if (!queuedTransition && (!incomingBackground || revealProgress >= 1)) applyPendingTheme()
   }
 
   // Every screen slides together, so the reveal waits until each one has
@@ -233,7 +272,7 @@ Item {
       return
     }
     for (var other of backgrounds.instances) {
-      if (!other.incomingReady()) {
+      if (!other.incomingReady() || !other.layerWarmed) {
         revealGraceTimer.start()
         return
       }
@@ -252,6 +291,13 @@ Item {
     revealAnimation.restart()
   }
 
+  function anyBackgroundFailed() {
+    for (var panel of backgrounds.instances) {
+      if (panel.backgroundFailed) return true
+    }
+    return false
+  }
+
   // The incoming frame stays over the base until the base has drawn the new
   // background on every screen. Ending it when the first screen is ready
   // left a larger screen, still decoding, black for a moment.
@@ -262,6 +308,24 @@ Item {
     preparedBackground = ""
     finishingTransition = false
     pruneNativeSizes()
+    var next = queuedTransition
+    queuedTransition = null
+    if (next) transitionBackground(next.fromPath, next.path, next.finalPath, false, true)
+  }
+
+  // A base that cannot load the still its reveal ended on takes the next one
+  // under the incoming frame, which stays as the cover until base has drawn.
+  function replaceFailedBase(path) {
+    if (path === displayedBackground) reloadVersion += 1
+    else consumePendingReload(path)
+    displayedBackground = path
+  }
+
+  function baseFailed(path) {
+    var next = queuedTransition
+    queuedTransition = null
+    if (next) replaceFailedBase(next.finalPath)
+    else recoverBackground(path)
   }
 
   onReadyChanged: maybeFinishTransition()
@@ -336,7 +400,13 @@ Item {
       var probedSig = exitCode === 0 ? signature : ""
       if (probedSig && path.indexOf("/background-transitions/") === -1) {
         var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
+        if (prevSig !== undefined && prevSig !== probedSig) {
+          if (root.displayedBackground && path !== root.displayedBackground) {
+            root.pendingReloadPaths[path] = true
+          } else {
+            root.reloadVersion += 1
+          }
+        }
         root.seenPathSignatures[path] = probedSig
       }
       known[path] = {
@@ -440,8 +510,13 @@ Item {
       if (root.incomingBackground) {
         // After a video was chosen during the reveal, the incoming still
         // stays until OWE takes the background.
-        root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
+        var nextDisplayed = root.currentBackground && !root.isVideo(root.currentBackground)
           ? root.currentBackground : root.incomingBackground
+        // Dropped first, so the hidden outgoing frame does not decode again
+        // once it stops sharing base's cache entry.
+        root.oldBackground = ""
+        root.consumePendingReload(nextDisplayed)
+        root.displayedBackground = nextDisplayed
         root.finishingTransition = true
       }
       root.revealProgress = 1
@@ -466,6 +541,7 @@ Item {
       anchors { top: true; bottom: true; left: true; right: true }
 
       color: "transparent"
+      surfaceFormat.opaque: false
       // Keep render updates enabled. The background layer has been observed to
       // lose its committed buffer while parked with updatesEnabled=false,
       // leaving a black desktop until omarchy-shell is restarted. A still
@@ -473,6 +549,7 @@ Item {
       updatesEnabled: true
 
       property bool maskReady: false
+      property bool layerWarmed: false
       // A function, not a binding: onStatusChanged can run before a binding
       // on the same status has caught up.
       function incomingReady() {
@@ -485,6 +562,17 @@ Item {
       FrameAnimation {
         running: base.ready && panel.readyFrames < 2
         onTriggered: panel.readyFrames += 1
+      }
+
+      // Let incomingLayer and revealMask present one masked frame at
+      // revealProgress == 0 before advancing the reveal, so MultiEffect and
+      // both FBOs are allocated and bound before any pixels appear.
+      FrameAnimation {
+        running: root.incomingBackground !== "" && incomingFrame.status === Image.Ready && root.revealProgress < 1 && !panel.maskReady && !panel.layerWarmed
+        onTriggered: {
+          panel.layerWarmed = true
+          panel.maybeStartReveal()
+        }
       }
 
       // Decode the wallpaper at the size this screen can show, not the size
@@ -509,9 +597,9 @@ Item {
       }
 
       function maybeStartReveal() {
-        if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
+        if (!incomingReady() || !layerWarmed || root.revealProgress >= 1 || maskReady) return
         Qt.callLater(function() {
-          if (!incomingReady() || root.revealProgress >= 1 || maskReady) return
+          if (!incomingReady() || !layerWarmed || root.revealProgress >= 1 || maskReady) return
           root.startReveal(panel)
         })
       }
@@ -531,22 +619,26 @@ Item {
         cached: true
         constrainDecode: true
         decodeSize: panel.decodeSize(root.displayedBackground)
-        onFailedChanged: if (failed) root.recoverBackground(path)
+        onFailedChanged: if (failed) root.baseFailed(path)
         onReadyChanged: panel.readyFrames = 0
+        onPathChanged: panel.readyFrames = 0
+        onVersionChanged: panel.readyFrames = 0
       }
 
       Image {
         id: oldFrame
         anchors.fill: parent
+        // The outgoing still is usually the one base already decoded, so it
+        // takes base's cache entry rather than decoding the file again.
+        readonly property bool shareBaseCache: root.oldBackground !== "" && root.oldBackground === root.displayedBackground
         readonly property size decode: panel.decodeSize(root.oldBackground)
-        source: decode.width > 0 ? root.imageUrl(root.oldBackground) : ""
+        source: decode.width > 0 ? root.imageUrl(root.oldBackground) + (shareBaseCache && root.reloadVersion ? "?v=" + root.reloadVersion : "") : ""
         sourceSize.width: decode.width
         sourceSize.height: decode.height
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        cache: false
+        cache: shareBaseCache
         smooth: true
-        mipmap: true
         visible: root.oldBackground !== "" && root.revealProgress < 1
         onStatusChanged: panel.maybeStartReveal()
       }
@@ -554,10 +646,10 @@ Item {
       Item {
         id: incomingLayer
         anchors.fill: parent
-        visible: root.incomingBackground !== "" && incomingFrame.status === Image.Ready && (root.revealProgress >= 1 || panel.maskReady)
-        // The mask stays on until the base takes over: turning the layer off
-        // as the reveal ends redraws the frame unmasked mid-transition.
-        layer.enabled: root.incomingBackground !== "" && panel.maskReady
+        visible: root.incomingBackground !== "" && incomingFrame.status === Image.Ready
+        // Pre-arm the layer as soon as a transition begins so MultiEffect and
+        // both FBOs warm at revealProgress == 0 instead of cold on frame 1.
+        layer.enabled: root.incomingBackground !== ""
         layer.smooth: true
         layer.effect: MultiEffect {
           maskEnabled: true
@@ -580,7 +672,6 @@ Item {
           asynchronous: true
           cache: false
           smooth: true
-          mipmap: true
           onStatusChanged: panel.maybeStartReveal()
         }
       }
@@ -618,6 +709,7 @@ Item {
         target: root
         function onIncomingBackgroundChanged() {
           panel.maskReady = false
+          panel.layerWarmed = false
           panel.maybeStartReveal()
         }
       }
@@ -638,6 +730,7 @@ Item {
       screen: modelData
       visible: root.suspended
       color: "transparent"
+      surfaceFormat.opaque: false
       anchors { top: true; bottom: true; left: true; right: true }
       exclusionMode: ExclusionMode.Ignore
       WlrLayershell.namespace: "omarchy-background"
