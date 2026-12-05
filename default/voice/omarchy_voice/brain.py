@@ -208,10 +208,32 @@ def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProc
 
 
 _POLITE_PREFIX_RE = re.compile(
-  r"^(?:(?:hey|hi|ok|okay)(?:[\s,]+|$)|omarchy(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  r"^(?:(?:hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
   re.IGNORECASE,
 )
 _DOMAIN_RE = re.compile(r"^(?:https?://)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)$", re.IGNORECASE)
+
+_SPOKEN_WORKSPACE_NUMBERS = {
+  "1": 1, "one": 1, "won": 1, "first": 1,
+  "2": 2, "two": 2, "to": 2, "too": 2, "second": 2,
+  "3": 3, "three": 3, "tree": 3, "third": 3,
+  "4": 4, "four": 4, "for": 4, "fourth": 4,
+  "5": 5, "five": 5, "fifth": 5,
+  "6": 6, "six": 6, "sixth": 6,
+  "7": 7, "seven": 7, "seventh": 7,
+  "8": 8, "eight": 8, "ate": 8, "eighth": 8,
+  "9": 9, "nine": 9, "ninth": 9,
+  "10": 10, "ten": 10, "tenth": 10,
+}
+
+_CORE_STT_HOTWORDS = (
+  "Omarchy", "Hyprland", "Wayland", "PipeWire", "Codex", "Claude",
+  "Alacritty", "Ghostty", "Chromium", "Neovim", "Obsidian", "Basecamp",
+  "HEY", "btop", "cliamp", "Aether", "Gliff", "Herdr", "Omacut",
+  "Monologue", "Flowtunes", "Fantasi", "disktree", "LocalSend",
+  "Gruvbox", "Catppuccin", "Tokyo Night", "Kanagawa", "Everforest",
+  "Rose Pine", "Flexoki Light", "Vantablack", "Ristretto", "Miasma",
+)
 
 
 _IN_BROWSER_SUFFIX_RE = re.compile(
@@ -228,6 +250,98 @@ def _norm_key(text: str) -> str:
   return re.sub(r"[^a-z0-9]+", "", text.lower())
 
 
+def _parse_workspace_num(value) -> int | None:
+  if value is None:
+    return None
+  if isinstance(value, int) and not isinstance(value, bool):
+    return value if 1 <= value <= 10 else None
+  key = re.sub(r"[^a-z0-9]+", "", str(value).strip().lower())
+  if key in _SPOKEN_WORKSPACE_NUMBERS:
+    return _SPOKEN_WORKSPACE_NUMBERS[key]
+  if key.isdigit():
+    num = int(key)
+    return num if 1 <= num <= 10 else None
+  return None
+
+
+def _levenshtein(a: str, b: str) -> int:
+  if a == b:
+    return 0
+  if not a:
+    return len(b)
+  if not b:
+    return len(a)
+  prev = list(range(len(b) + 1))
+  for i, ca in enumerate(a, 1):
+    curr = [i]
+    for j, cb in enumerate(b, 1):
+      cost = 0 if ca == cb else 1
+      curr.append(min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost))
+    prev = curr
+  return prev[-1]
+
+
+def _phonetic_key(text: str) -> str:
+  """Fold English & common accented STT spellings into a canonical phonetic key."""
+  k = _norm_key(text)
+  if not k:
+    return ""
+  k = re.sub(r"^kn", "n", k)
+  k = re.sub(r"^wr", "r", k)
+  k = k.replace("ph", "f").replace("wh", "w").replace("qu", "kw")
+  k = k.replace("tch", "k").replace("ch", "k").replace("ck", "k").replace("cc", "k")
+  k = k.replace("c", "k").replace("q", "k")
+  k = k.replace("th", "t").replace("gh", "")
+  k = k.replace("ae", "e").replace("oe", "e")
+  k = k.replace("ee", "i").replace("ea", "i").replace("ie", "i").replace("ei", "i").replace("y", "i")
+  k = k.replace("oo", "u").replace("ou", "u")
+  k = k.replace("z", "s").replace("x", "ks")
+  return re.sub(r"(.)\1+", r"\1", k)
+
+
+def _nasal_fold(pk: str) -> str:
+  return re.sub(r"[mn][ptdk]+$", "n", pk).replace("m", "n")
+
+
+def _consonant_skeleton(pk: str) -> str:
+  if not pk:
+    return ""
+  return pk[0] + re.sub(r"[aeiou]", "", pk[1:])
+
+
+def _phonetic_similarity(spoken: str, target: str) -> float:
+  """Return [0, 1] phonetic similarity, guarded against short-word & cross-app false positives."""
+  ns, nt = _norm_key(spoken), _norm_key(target)
+  if not ns or not nt:
+    return 0.0
+  if ns == nt:
+    return 1.0
+  ps, pt = _phonetic_key(spoken), _phonetic_key(target)
+  if not ps or not pt:
+    return 0.0
+  if ps == pt:
+    return 0.96
+  if min(len(ns), len(nt)) < 4:
+    if len(ps) == len(pt) and _consonant_skeleton(ps) == _consonant_skeleton(pt) and _levenshtein(ps, pt) <= 1:
+      return 0.85
+    return 0.0
+  if abs(len(ps) - len(pt)) > max(2, int(max(len(ps), len(pt)) * 0.4)):
+    return 0.0
+  p_sim = 1.0 - _levenshtein(ps, pt) / max(len(ps), len(pt))
+  fs, ft = _nasal_fold(ps), _nasal_fold(pt)
+  f_sim = 0.92 if fs == ft else (1.0 - _levenshtein(fs, ft) / max(len(fs), len(ft)))
+  cs, ct = _consonant_skeleton(fs), _consonant_skeleton(ft)
+  skel_bonus = 0.0
+  if cs == ct and len(cs) >= 3:
+    skel_bonus = 0.14
+  elif len(cs) >= 3 and len(ct) >= 3 and cs[0] == ct[0] and _levenshtein(cs, ct) == 1:
+    skel_bonus = 0.06
+  best = max(p_sim, f_sim * 0.96)
+  if ps[0] != pt[0] and best < 0.78:
+    return 0.0
+  return min(0.95, best + skel_bonus)
+
+
 def _match_theme(spoken: str, themes: list[str]) -> str | None:
   norm_spoken = _norm_key(spoken)
   if not norm_spoken:
@@ -238,7 +352,14 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
   for theme in themes:
     if norm_spoken in _norm_key(theme):
       return theme
-  return None
+  best_theme: str | None = None
+  best_score = 0.0
+  for theme in themes:
+    score = _phonetic_similarity(spoken, theme)
+    if score > best_score:
+      best_score = score
+      best_theme = theme
+  return best_theme if best_score >= 0.78 else None
 
 
 def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str]]:
@@ -307,15 +428,70 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, s
     for name, desktop_id in apps:
       if _norm_key(desktop_id.removesuffix(".desktop")) == wanted:
         return name, desktop_id
-    # Prefix/substring match only for >=3 chars to avoid accidental matches on short words.
+    # Prefix match for >=3 chars (e.g. "libre" -> "LibreOffice").
     if len(wanted) >= 3:
       for name, desktop_id in apps:
         if _norm_key(name).startswith(wanted):
           return name, desktop_id
+    # High-confidence phonetic/edit-distance match (catches accented/STT mishearings like
+    # "clean"/"client" -> "cliamp", "herder" -> "Herdr", "ether" -> "Aether", "glyph" -> "Gliff")
+    # checked before loose substring matching so "client" resolves to "cliamp", not "Foot Client".
+    best_app: tuple[str, str] | None = None
+    best_score = 0.0
+    for name, desktop_id in apps:
+      stem = desktop_id.removesuffix(".desktop")
+      score = max(_phonetic_similarity(cand, name), _phonetic_similarity(cand, stem))
+      if score > best_score:
+        best_score = score
+        best_app = (name, desktop_id)
+    if best_app is not None and best_score >= 0.78:
+      return best_app
+    # Substring match for >=4 chars (e.g. "maps" -> "Google Maps").
+    if len(wanted) >= 4:
       for name, desktop_id in apps:
         if wanted in _norm_key(name):
           return name, desktop_id
   return None
+
+
+def collect_stt_hotwords(
+  app_dirs: list[Path] | None = None,
+  runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+  limit: int = 120,
+) -> str:
+  """Collect dynamic Omarchy app, theme, and domain vocabulary for STT beam biasing."""
+  seen: set[str] = set()
+  phrases: list[str] = []
+
+  def add(item: str) -> None:
+    cleaned = _SPACE_RE.sub(" ", item.replace("/", " ")).strip()
+    if len(cleaned) < 2 or len(cleaned) > 32 or not any(ch.isalpha() for ch in cleaned):
+      return
+    key = cleaned.lower()
+    if key in seen or len(phrases) >= limit:
+      return
+    seen.add(key)
+    phrases.append(cleaned)
+
+  for term in _CORE_STT_HOTWORDS:
+    add(term)
+
+  for name, _desktop_id in _list_desktop_apps(app_dirs):
+    add(name)
+
+  run = runner or _run_quiet
+  try:
+    if shutil.which("omarchy-theme-list") or runner is not None:
+      proc = run(["omarchy-theme-list"])
+      if proc.returncode == 0:
+        for line in proc.stdout.splitlines():
+          theme = line.strip()
+          if theme and theme != "*":
+            add(theme)
+  except Exception:
+    pass
+
+  return "/".join(phrases)
 
 
 def try_local_reflex(
@@ -391,10 +567,10 @@ def try_local_reflex(
     run(["hyprctl", "dispatch", "workspace", "-1"])
     return "Previous workspace."
 
-  m = re.fullmatch(r"(?:go to |switch to |open )?workspace (\d{1,2})", lower)
+  m = re.fullmatch(r"(?:go to |switch to |open |move to )?workspace ([a-z0-9]+)", lower)
   if m:
-    ws = int(m.group(1))
-    if 1 <= ws <= 10:
+    ws = _parse_workspace_num(m.group(1))
+    if ws is not None:
       run(["hyprctl", "dispatch", "workspace", str(ws)])
       return f"Switched to workspace {ws}."
 
@@ -1231,9 +1407,10 @@ class RoutedVoiceBrain:
         self.runner(["hyprctl", "dispatch", "swapwindow", code])
         return f"Swapped window {word}."
       if act == "move_workspace" and args.get("workspace") is not None:
-        ws = max(1, min(10, int(args["workspace"])))
-        self.runner(["hyprctl", "dispatch", "movetoworkspace", str(ws)])
-        return f"Moved window to workspace {ws}."
+        ws = _parse_workspace_num(args.get("workspace"))
+        if ws is not None:
+          self.runner(["hyprctl", "dispatch", "movetoworkspace", str(ws)])
+          return f"Moved window to workspace {ws}."
       return None
 
     if tool_name == "switch_workspace":
@@ -1244,9 +1421,10 @@ class RoutedVoiceBrain:
       if target in ("previous", "prev"):
         self.runner(["hyprctl", "dispatch", "workspace", "-1"])
         return "Previous workspace."
-      if target.isdigit() and 1 <= int(target) <= 10:
-        self.runner(["hyprctl", "dispatch", "workspace", target])
-        return f"Switched to workspace {target}."
+      ws = _parse_workspace_num(target)
+      if ws is not None:
+        self.runner(["hyprctl", "dispatch", "workspace", str(ws)])
+        return f"Switched to workspace {ws}."
       return None
 
     if tool_name == "desktop_action":

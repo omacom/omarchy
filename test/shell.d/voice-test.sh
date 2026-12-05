@@ -63,6 +63,7 @@ from omarchy_voice.brain import (
   SpokenProseChunker,
   _open_app_tool,
   _run_shell_tool,
+  collect_stt_hotwords,
   discover_local_model,
   discover_router_model,
   iter_sse_deltas,
@@ -101,12 +102,44 @@ spawned = []
 def fake_run(cmd):
   calls.append(cmd)
   if cmd == ["omarchy-theme-list"]:
-    return subprocess.CompletedProcess(cmd, 0, stdout="Tokyo Night\nGruvbox\n", stderr="")
+    return subprocess.CompletedProcess(cmd, 0, stdout="Tokyo Night\nGruvbox\nCatppuccin\n", stderr="")
   return subprocess.CompletedProcess(cmd, 0, stdout="84%", stderr="")
 
 assert "It's " in (try_local_reflex("What time is it?", runner=fake_run, spawn=spawned.append) or "")
 assert try_local_reflex("switch theme to tokyo night", runner=fake_run, spawn=spawned.append) == "Switching theme to Tokyo Night."
 assert spawned[-1] == ["omarchy-theme-set", "Tokyo Night"]
+assert try_local_reflex("switch theme to cappuccino", runner=fake_run, spawn=spawned.append) == "Switching theme to Catppuccin."
+assert spawned[-1] == ["omarchy-theme-set", "Catppuccin"]
+assert try_local_reflex("switch theme to group box", runner=fake_run, spawn=spawned.append) == "Switching theme to Gruvbox."
+assert spawned[-1] == ["omarchy-theme-set", "Gruvbox"]
+assert try_local_reflex("switch to workspace too", runner=fake_run, spawn=spawned.append) == "Switched to workspace 2."
+assert calls[-1] == ["hyprctl", "dispatch", "workspace", "2"]
+assert try_local_reflex("go to workspace for", runner=fake_run, spawn=spawned.append) == "Switched to workspace 4."
+assert calls[-1] == ["hyprctl", "dispatch", "workspace", "4"]
+assert try_local_reflex("Hey amarkey, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
+assert spawned[-1] == ["omarchy-launch-browser"]
+# Phonetic desktop app matching catches STT mishearings without false-matching non-installed apps.
+phonetic_apps = tmp / "phonetic-apps"
+phonetic_apps.mkdir()
+for fname, dname in [
+  ("cliamp.desktop", "cliamp"),
+  ("herdr.desktop", "Herdr"),
+  ("gliff.desktop", "Gliff"),
+  ("aether.desktop", "Aether"),
+  ("footclient.desktop", "Foot Client"),
+  ("signed.desktop", "Signed"),
+]:
+  (phonetic_apps / fname).write_text(f"[Desktop Entry]\nName={dname}\nExec=true\n", encoding="utf-8")
+assert try_local_reflex("open clean", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening cliamp."
+assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "cliamp.desktop"]
+assert try_local_reflex("open client", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening cliamp."
+assert try_local_reflex("open herder", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Herdr."
+assert try_local_reflex("open glyph", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Gliff."
+assert try_local_reflex("open ether", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Aether."
+assert try_local_reflex("open Blender", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
+assert try_local_reflex("open Signal", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
+hw_str = collect_stt_hotwords(app_dirs=[phonetic_apps], runner=fake_run)
+assert "cliamp" in hw_str and "Catppuccin" in hw_str and "Herdr" in hw_str
 assert try_local_reflex("Hey Omarchy, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
 assert try_local_reflex("Hey Omarchy, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
@@ -454,7 +487,8 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     elif self.path.startswith("/v1/audio/turn"):
       body = b'{"complete": true, "probability": 0.97}'
     elif self.path.startswith("/v1/audio/transcriptions"):
-      body = json.dumps({"text": f"heard {len(raw)} bytes"}).encode()
+      hw = self.headers.get("X-Hotwords") or ""
+      body = json.dumps({"text": f"heard {len(raw)} bytes hw={hw}" if hw else f"heard {len(raw)} bytes"}).encode()
     elif self.path.startswith("/v1/audio/speech"):
       pcm = b"\x01\x02" * 16
       self.send_response(200)
@@ -491,6 +525,7 @@ try:
   assert cli.is_speech(b"\x00\x00" * 512) is False
   assert cli.turn_complete(b"\x10\x20" * 512) is True
   assert cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
+  assert cli.transcribe(b"\x01\x02" * 32, hotwords="cliamp/Gruvbox") == "heard 64 bytes hw=cliamp/Gruvbox"
   pcm_out, sr_out = cli.synthesize("Hello world")
   assert sr_out == 24000 and len(pcm_out) == 32
   cli.close()

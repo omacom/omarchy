@@ -395,14 +395,17 @@ class VoiceAPIClient:
     except Exception:
       return None
 
-  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000, hotwords: str = "") -> str:
     if not pcm_s16:
       return ""
+    headers = {"Content-Type": "application/octet-stream"}
+    if hotwords:
+      headers["X-Hotwords"] = urllib.parse.quote(hotwords, safe="/, ")
     status, _, data = self._stt_chan.request(
       "POST",
       f"/v1/audio/transcriptions?sample_rate={int(sample_rate)}",
       body=pcm_s16,
-      headers={"Content-Type": "application/octet-stream"},
+      headers=headers,
     )
     if status != 200:
       raise RuntimeError(f"STT failed ({status}): {data.decode('utf-8', errors='replace')}")

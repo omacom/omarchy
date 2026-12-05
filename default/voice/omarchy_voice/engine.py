@@ -22,7 +22,13 @@ from .audio import (
   is_headphone_output,
   pcm_rms,
 )
-from .brain import SpokenProseChunker, discover_local_model, resolve_brain, try_local_reflex
+from .brain import (
+  SpokenProseChunker,
+  collect_stt_hotwords,
+  discover_local_model,
+  resolve_brain,
+  try_local_reflex,
+)
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -131,6 +137,7 @@ class VoiceEngine:
     idle_timeout_secs: int = IDLE_TIMEOUT_SECS,
     filler_delay_secs: float | None = None,
     enable_filler: bool = True,
+    hotwords: str | None = None,
   ) -> None:
     self.client = client
     self.brain = brain
@@ -150,6 +157,7 @@ class VoiceEngine:
     self.idle_timeout_secs = idle_timeout_secs
     self.filler_delay_secs = filler_delay_secs
     self.enable_filler = enable_filler
+    self._hotwords = hotwords
     self._filler_idx = 0
 
     self.history: list[dict[str, str]] = []
@@ -310,7 +318,12 @@ class VoiceEngine:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       self.overlay.update(active=True, phase="thinking", assistant_text="")
-      user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE).strip()
+      if self._hotwords is None:
+        self._hotwords = collect_stt_hotwords()
+      try:
+        user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE, hotwords=self._hotwords).strip()
+      except TypeError:
+        user_text = self.client.transcribe(pcm_bytes, sample_rate=SAMPLE_RATE).strip()
       if not user_text or not self._is_current_turn(turn_id, turn_cancel):
         return
 
