@@ -136,6 +136,12 @@ fi
   fail "a file owned by another package is silently taken"
 pass "a conflict owned by another package stops the upgrade instead of being taken"
 
+grep -Fq "$stray" "$test_tmp/err" ||
+  fail "the person is not told which files stopped the upgrade" "$(cat "$test_tmp/err")"
+grep -Fq "sudo rm" "$test_tmp/err" ||
+  fail "the person is not told how to clear the files out of the way" "$(cat "$test_tmp/err")"
+pass "a conflict owned by another package names the files and how to clear them"
+
 # Report reads unowned, database disagrees: the parse is never the only thing
 # between a retry and another package's file.
 fresh_work

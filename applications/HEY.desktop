@@ -5,6 +5,6 @@ Exec=omarchy-webapp-handler-hey %u
 StartupWMClass=chrome-app.hey.com__-Default
 Terminal=false
 Type=Application
-Icon=hey
+Icon=omarchy-hey
 StartupNotify=true
 MimeType=x-scheme-handler/mailto

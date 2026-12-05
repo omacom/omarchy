@@ -5,5 +5,5 @@ Exec=omarchy-launch-webapp https://maps.google.com
 StartupWMClass=chrome-maps.google.com__-Default
 Terminal=false
 Type=Application
-Icon=google-maps
+Icon=omarchy-google-maps
 StartupNotify=true
