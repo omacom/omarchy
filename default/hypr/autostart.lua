@@ -1,10 +1,4 @@
-local started = false
-
-local function start_once()
-  if started then return end
-  if not o.shell_succeeds("omarchy-hyprland-autostart-claim") then return end
-  started = true
-
+function o.run_default_autostart()
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
@@ -38,6 +32,10 @@ local function start_once()
 
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && omarchy-hook post-boot")
+end
+
+local function start_once()
+  hl.exec_cmd("omarchy-hyprland-autostart")
 end
 
 hl.on("hyprland.start", start_once)
