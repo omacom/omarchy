@@ -699,3 +699,29 @@ rc=0
 run_case confirm-cancel FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=cancel >/dev/null || rc=$?
 (( rc == 130 )) || fail "cancelling confirm must exit 130 (got $rc)"
 pass "Cancel propagates 130 and choose errors stay non-130"
+
+# 14. Configured install with hidden EFI variables (e.g. Insyde #21798: PK,
+# SecureBoot and SetupMode all absent) falls through to status diagnostics
+# instead of claiming keys are missing or bypassing the SecureBoot disable guard.
+root="$test_dir/hidden-efivars-configured/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+out=$(run_case hidden-efivars-configured FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Done")
+! grep -q "Secure Boot keys are missing" <<<"$out" ||
+  fail "hidden EFI variables must not be reported as missing keys" "$out"
+grep -q "Secure Boot needs attention" <<<"$out" ||
+  fail "hidden EFI variables fall through to status diagnostics" "$out"
+pass "Configured install with hidden EFI variables falls through to status"
+
+# 15. Explicit AuditMode=1 with SetupMode=0, SecureBoot=0 and no PK is writable.
+root="$test_dir/audit-explicit/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+write_efivar "$root" SetupMode 0
+write_efivar "$root" AuditMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case audit-explicit FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "Ready to enable Secure Boot" <<<"$out" ||
+  fail "explicit AuditMode=1 without PK reaches enrollment" "$out"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/audit-explicit.calls" ||
+  fail "explicit AuditMode=1 runs omarchy-boot-secure enable --yes" "$(cat "$test_dir/audit-explicit.calls")"
+pass "Explicit AuditMode=1 with SetupMode=0 and no PK reaches enrollment"

@@ -88,9 +88,9 @@ has_pk() {
   [[ -e $EFIVARS_DIR/PK-$EFI_GLOBAL_GUID ]]
 }
 
-# Some Audit Mode firmware omits SetupMode.
+# Some Audit Mode firmware omits SetupMode or exposes AuditMode=1 with SetupMode=0.
 firmware_writable() {
-  [[ ! -e $EFIVARS_DIR/SetupMode-$EFI_GLOBAL_GUID ]] &&
+  { [[ ! -e $EFIVARS_DIR/SetupMode-$EFI_GLOBAL_GUID ]] || [[ $(efivar_bool AuditMode) == "1" ]]; } &&
     [[ $(efivar_bool SecureBoot) == "0" ]] &&
     ! has_pk
 }
@@ -252,7 +252,7 @@ handle_disable() {
 
 handle_configured() {
   local status_out="" status_rc=0 sb choice
-  if ! has_pk; then
+  if ! has_pk && { [[ $(efivar_bool SetupMode) == "1" ]] || firmware_writable; }; then
     printf '\033[1;33mSecure Boot keys are missing\033[0m\nOmarchy is still configured to use Secure Boot.\n\n'
     choice=$(choose --header "" "Re-enroll Secure Boot keys" "Turn off Secure Boot" "Done")
     case "$choice" in
