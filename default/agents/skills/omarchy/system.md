@@ -67,6 +67,7 @@ omarchy security sudoless docker
 omarchy security passwordless sudo [MINUTES|permanent]
 omarchy security passwordless login [1|3|always]
 omarchy security password              # Change the login password, and the system disk's with it
+omarchy security secure boot           # Guide through enabling, checking, or disabling UEFI Secure Boot
 omarchy drive password                 # Change another encrypted drive's password
 ```
 
