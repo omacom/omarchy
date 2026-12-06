@@ -296,11 +296,19 @@ Item {
       return root.stayAwake ? "disabled" : "enabled"
 
     logEvent("stay-awake", "end time " + end + " reached")
+    endStayAwakeAt(end)
+    return "pending"
+  }
+
+  // Ends Stay Awake only if the saved end time is still `end`, checked under
+  // the writers' lock, so a choice made since then is left alone. The state
+  // is read again once it's done.
+  function endStayAwakeAt(end) {
+    if (stayAwakeExpirer.running) return
     stayAwakeExpirer.command = ["bash", "-c",
       "dir=\"$HOME/.local/state/omarchy/indicators\"; mkdir -p \"$dir\" && exec 9>\"$dir/.stay-awake.lock\" && flock 9"
         + " && [[ $(cat \"$dir/stay-awake-until\" 2>/dev/null) == " + end + " ]] && rm -f \"$dir/stay-awake-until\" \"$dir/stay-awake\"; true"]
     stayAwakeExpirer.running = true
-    return "pending"
   }
 
   // A transient timer doesn't survive a reboot, so the first read of a
@@ -313,9 +321,14 @@ Item {
     root.stayAwakeTimerChecked = true
 
     var action = IdleModel.stayAwakeStateAction(enabled, end, Date.now())
-    if (action === "end") applyStayAwake(false, true, "ended")
-    else if (action === "clear") applyStayAwake(false, true, "state-file")
-    else applyStayAwake(enabled, firstRead && end > 0, "state-file", end)
+    if (action === "end") {
+      logEvent("stay-awake", "end time " + end + " passed")
+      endStayAwakeAt(end)
+    } else if (action === "clear") {
+      endStayAwakeAt(end)
+    } else {
+      applyStayAwake(enabled, firstRead && end > 0, "state-file", end)
+    }
   }
 
   function applyAppInhibitors(line) {
@@ -431,7 +444,9 @@ Item {
 
   Process {
     id: stayAwakeStateProbe
-    command: ["bash", "-c", "dir=\"$HOME/.local/state/omarchy/indicators\"; mkdir -p \"$dir\"; if [[ -f $dir/stay-awake ]]; then state=yes; else state=no; fi; echo \"$state $(cat \"$dir/stay-awake-until\" 2>/dev/null)\""]
+    // Read under the writers' lock so the flag and end time come from the
+    // same choice. Opened without truncating, so a read changes nothing.
+    command: ["bash", "-c", "dir=\"$HOME/.local/state/omarchy/indicators\"; mkdir -p \"$dir\"; exec 9<>\"$dir/.stay-awake.lock\" && flock -s 9; if [[ -f $dir/stay-awake ]]; then state=yes; else state=no; fi; echo \"$state $(cat \"$dir/stay-awake-until\" 2>/dev/null)\""]
     stdout: SplitParser {
       onRead: function(line) { root.applyStayAwakeState(line) }
     }

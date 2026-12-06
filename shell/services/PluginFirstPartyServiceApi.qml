@@ -7,6 +7,7 @@ QtObject {
   required property string serviceId
 
   property bool stayAwake: false
+  property real stayAwakeUntil: 0
   property bool enabled: false
   property bool doNotDisturb: false
   property var activePlayer: null
@@ -15,6 +16,8 @@ QtObject {
   property var peers: []
 
   property var _setIdleEnabled: null
+  property var _stayAwakeFor: null
+  property var _stayAwakeUntilTime: null
   property var _setNightlight: null
   property var _setDoNotDisturb: null
   property var _runAction: null
@@ -24,6 +27,14 @@ QtObject {
 
   function setIdleEnabled(value) {
     if (serviceId === "omarchy.idle" && _setIdleEnabled) _setIdleEnabled(!!value)
+  }
+
+  function stayAwakeFor(minutes) {
+    if (serviceId === "omarchy.idle" && _stayAwakeFor) _stayAwakeFor(Number(minutes) || 0)
+  }
+
+  function stayAwakeUntilTime(untilSeconds) {
+    if (serviceId === "omarchy.idle" && _stayAwakeUntilTime) _stayAwakeUntilTime(String(untilSeconds || ""))
   }
 
   function setNightlight(value) {
