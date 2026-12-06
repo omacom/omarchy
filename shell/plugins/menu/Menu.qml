@@ -1185,25 +1185,30 @@ Item {
   property bool queryCursorAuto: true
 
   function loadQueryPluginPrefs(raw) {
-    var prefs = ({})
+    var parsed
     try {
-      prefs = MenuModel.queryPluginPrefs(JSON.parse(root.stripJsonc(raw)))
-    } catch (e) { }
-    root.queryPluginPrefs = prefs
+      parsed = JSON.parse(root.stripJsonc(raw))
+    } catch (e) {
+      return
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return
+    root.queryPluginPrefs = MenuModel.queryPluginPrefs(parsed)
     root.rebuildQueryPluginMap()
   }
 
   function loadUserQueryPlugins(raw) {
-    var list = []
+    var arr
     try {
-      var arr = JSON.parse(root.stripJsonc(raw))
-      if (Array.isArray(arr)) {
-        for (var i = 0; i < arr.length; i++) {
-          var p = arr[i]
-          if (p && p.id && p.kind && p.command) list.push(p)
-        }
-      }
-    } catch (e) { }
+      arr = JSON.parse(root.stripJsonc(raw))
+    } catch (e) {
+      return
+    }
+    if (!Array.isArray(arr)) return
+    var list = []
+    for (var i = 0; i < arr.length; i++) {
+      var p = arr[i]
+      if (p && p.id && p.kind && p.command) list.push(p)
+    }
     root.userQueryPlugins = list
     root.rebuildQueryPluginMap()
   }
@@ -1342,6 +1347,7 @@ Item {
     }
     root.queryRows = rows
 
+    var nextDisplayRows = root.displayRows.slice()
     for (var j = 0; j < displayModel.count; j++) {
       var shown = displayModel.get(j)
       if (shown.kind !== "query" || shown.itemId !== itemId) continue
@@ -1351,13 +1357,19 @@ Item {
         var display = Object.assign({}, filled)
         display.section = shown.section
         displayModel.set(j, display)
+        if (j < nextDisplayRows.length) nextDisplayRows[j] = display
       } else {
         displayModel.remove(j)
+        if (j < nextDisplayRows.length) nextDisplayRows.splice(j, 1)
         if (j < root.selectedIndex) root.selectedIndex -= 1
-        if (displayModel.count > 0 && displayModel.get(0).section === "fallback") displayModel.setProperty(0, "section", "")
+        if (displayModel.count > 0 && displayModel.get(0).section === "fallback") {
+          displayModel.setProperty(0, "section", "")
+          if (nextDisplayRows.length > 0) nextDisplayRows[0] = Object.assign({}, nextDisplayRows[0], { section: "" })
+        }
       }
       break
     }
+    root.displayRows = nextDisplayRows
     root.layoutSerial += 1
 
     if (root.queryCursorAuto) root.selectedIndex = 0

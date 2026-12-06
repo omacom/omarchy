@@ -112,10 +112,12 @@ try:
     tree = ast.parse(sys.argv[1], mode="eval")
     result = ev(tree)
     if isinstance(result, float):
-        if result == int(result):
+        if not math.isfinite(result):
+            raise ValueError("non-finite result")
+        if result.is_integer():
             result = int(result)
         else:
-            result = round(result, 10)
+            result = f"{result:.12g}"
     print(result)
 except Exception:
     print("Error")
