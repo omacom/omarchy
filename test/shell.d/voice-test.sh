@@ -1059,6 +1059,11 @@ assert dict_cmds[-1] == ["wtype", "--", "See you at five."], dict_cmds
 # Composition requests and noun phrases must NOT trigger literal reflex typing
 assert try_local_reflex("Can you write out a short birthday message for Sam?", runner=dict_run, spawn=lambda _: None) is None
 assert try_local_reflex("Type a short email to Sam", runner=dict_run, spawn=lambda _: None) is None
+assert try_local_reflex("Type something nice for Jason", runner=dict_run, spawn=lambda _: None) is None
+assert try_local_reflex("Type me an apology", runner=dict_run, spawn=lambda _: None) is None
+assert try_local_reflex("Can you type birthday wishes for Sam?", runner=dict_run, spawn=lambda _: None) is None
+assert try_local_reflex("Type: a short literal note", runner=dict_run, spawn=lambda _: None) == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "a short literal note"], dict_cmds
 assert try_local_reflex("Type of coffee", runner=dict_run, spawn=lambda _: None) is None
 assert try_local_reflex("Type error in Python", runner=dict_run, spawn=lambda _: None) is None
 assert _extract_dictation_text("TypeScript is great") is None
@@ -1134,6 +1139,20 @@ focus_ok[0] = False
 lm_rounds[:] = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"text": "Hey man"})]), _sse_text("Timed out.")]
 "".join(lm_brain.stream_reply("Open Omawrite and type Hey man", []))
 assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111")], lm_events
+# If the turn is canceled while focus_waiter is waiting, text_typer must NOT run
+lm_events.clear()
+open_res[0] = "exit=0"
+focus_ok[0] = True
+canceled_mid_wait = [False]
+def _canceling_waiter(app, prev):
+  lm_events.append(("wait_focus", app, prev))
+  canceled_mid_wait[0] = True
+  return True
+lm_brain.focus_waiter = _canceling_waiter
+lm_rounds[:] = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"text": "abandoned"})]), _sse_text("Done.")]
+"".join(lm_brain.stream_reply("Open Omawrite and type abandoned", [], cancel_check=lambda: canceled_mid_wait[0]))
+assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111")], lm_events
+lm_brain.focus_waiter = lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0]
 # Without dictate intent, dictate_text is neither offered nor allowed even if the model emits it
 lm_events.clear()
 lm_payloads.clear()

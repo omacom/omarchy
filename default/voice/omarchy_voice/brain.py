@@ -914,14 +914,21 @@ def _wait_for_app_focus(
   prev_address: str,
   timeout: float = 2.5,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+  cancel_check: Callable[[], bool] | None = None,
 ) -> bool:
   """Wait until Hyprland focuses a new window (or an already-focused matching window) after open_app."""
   deadline = time.monotonic() + max(0.05, timeout)
   while True:
+    if cancel_check and cancel_check():
+      return False
     addr, cls, title = _active_window_info(runner=runner)
     if addr and (addr != prev_address or _window_matches_app(app_name, cls, title)):
-      time.sleep(0.1)
-      return True
+      settle_until = time.monotonic() + 0.1
+      while time.monotonic() < settle_until:
+        if cancel_check and cancel_check():
+          return False
+        time.sleep(0.02)
+      return not (cancel_check and cancel_check())
     if time.monotonic() >= deadline:
       return False
     time.sleep(0.05)
@@ -942,7 +949,7 @@ class LocalModelBrain:
     web_lookup: Callable[[str, str], str] | None = None,
     text_typer: Callable[[str], bool] | None = None,
     active_window_fn: Callable[[], tuple[str, str, str]] | None = None,
-    focus_waiter: Callable[[str, str], bool] | None = None,
+    focus_waiter: Callable[..., bool] | None = None,
     allow_desktop_actions: bool = True,
   ) -> None:
     self.base_url = base_url.rstrip("/")
@@ -1134,12 +1141,24 @@ class LocalModelBrain:
             if not text_to_type:
               result = "error: empty text"
               all_silent_ok = False
-            elif pending_focus is not None and not self.focus_waiter(pending_focus[0], pending_focus[1]):
-              result = f"error: timed out waiting for {pending_focus[0]} to take focus before typing"
+            elif pending_focus is not None:
+              waited_app, prev_addr = pending_focus
               pending_focus = None
-              all_silent_ok = False
+              focused = (
+                self.focus_waiter(waited_app, prev_addr, cancel_check=cancel_check)
+                if self.focus_waiter is _wait_for_app_focus
+                else self.focus_waiter(waited_app, prev_addr)
+              )
+              if cancel_check and cancel_check():
+                return
+              if not focused:
+                result = f"error: timed out waiting for {waited_app} to take focus before typing"
+                all_silent_ok = False
+              else:
+                result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
             else:
-              pending_focus = None
+              if cancel_check and cancel_check():
+                return
               result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
         elif fn_name == "see_screen":
           if not self.allow_desktop_actions:
@@ -1317,9 +1336,9 @@ _DICTATE_INTENT_RE = re.compile(
   re.IGNORECASE,
 )
 _DICTATE_LITERAL_RE = re.compile(
-  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+  r"^(?P<prefix>(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*)"
   r"(?P<verb>dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)"
-  r"[\s,:-]+(?P<body>.+)$",
+  r"(?P<sep>[\s,:-]+)(?P<body>.+)$",
   re.IGNORECASE,
 )
 # Noun phrases after bare "type " that are questions/statements, never dictation commands.
@@ -1329,10 +1348,10 @@ _TYPE_NOUN_FOLLOW_RE = re.compile(
   r"in\s+(?:python|rust|go|ruby|js|javascript|typescript|c\+\+))\b",
   re.IGNORECASE,
 )
-# Requests to compose/draft content ("type a short email to Sam") belong to the LLM, not literal reflex typing.
+# Unquoted requests to compose/draft content ("type a short email", "type something nice", "type me an apology")
+# belong to the LLM rather than literal reflex typing.
 _COMPOSE_REQUEST_RE = re.compile(
-  r"^(?:(?:me\s+)?(?:a|an|some)\s+)?(?:(?:short|quick|brief|long|nice|polite|formal|casual|birthday|thank[- ]you|welcome|follow[- ]up)\s+)*"
-  r"(?:email|message|letter|note|reply|response|draft|paragraph|summary|essay|poem|story|list|caption|tweet|post)\b",
+  r"^(?:(?:me|us|him|her|them)\s+)?(?:a|an|some|something|anything)\b",
   re.IGNORECASE,
 )
 _LOCAL_DICTATE_INTENT_RE = re.compile(
@@ -1347,7 +1366,9 @@ def _extract_dictation_text(user_text: str) -> str | None:
   m = _DICTATE_LITERAL_RE.match((user_text or "").strip())
   if not m:
     return None
+  prefix = m.group("prefix").strip().lower()
   verb = m.group("verb").strip().lower()
+  sep = m.group("sep")
   body = m.group("body").strip()
   if verb == "type" and _TYPE_NOUN_FOLLOW_RE.match(body):
     return None
@@ -1355,8 +1376,12 @@ def _extract_dictation_text(user_text: str) -> str | None:
     (body[0] == body[-1] and body[0] in ('"', "'"))
     or (body[0] == "\u201c" and body[-1] == "\u201d")
   )
-  if not quoted and _COMPOSE_REQUEST_RE.match(body):
-    return None
+  explicit_delim = ":" in sep or "," in sep or quoted
+  if not explicit_delim:
+    if _COMPOSE_REQUEST_RE.match(body):
+      return None
+    if re.search(r"\b(?:can|could)\s+you\b", prefix) and body.endswith("?"):
+      return None
   if quoted:
     body = body[1:-1].strip()
   return body or None
