@@ -9,7 +9,6 @@ import math
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -58,9 +57,9 @@ ROUTER_TOOLS = [
 ]
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, see_screen, web_lookup, run_shell. "
-  "You CANNOT open apps, see the screen, or change settings by text alone — you MUST emit a tool call first. "
-  "Always use open_app for programs (never guess binaries in run_shell), and if it returns not_installed say so briefly. "
+  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, see_screen, web_lookup. "
+  "You CANNOT open apps or see the screen by text alone — you MUST emit a tool call first. "
+  "Always use open_app for programs, and if it returns not_installed say so briefly. "
   "Use web_lookup only when the user asks for current events, recent news, or factual details you are unsure about; answer general knowledge directly without tools. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
@@ -72,7 +71,7 @@ DESKTOP_TOOLS = [
       "name": "open_app",
       "description": (
         "Safely open an installed desktop app, webapp, browser, terminal, text editor, or file manager by name. "
-        "Always prefer this over run_shell when opening applications; if the app is not installed it reports cleanly without OS errors."
+        "If the app is not installed it reports cleanly without OS errors."
       ),
       "parameters": {
         "type": "object",
@@ -113,24 +112,6 @@ DESKTOP_TOOLS = [
           "kind": {"type": "string", "enum": ["general", "news"], "description": "'general' for encyclopedia/facts, 'news' for recent headlines"},
         },
         "required": ["query"],
-      },
-    },
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "run_shell",
-      "description": (
-        "Run a bash command on the user's Omarchy Linux desktop (e.g. omarchy-launch-browser <url>, "
-        "omarchy-theme-set <theme>, hyprctl, wpctl, or read-only shell queries). "
-        "Do not use this to launch guessed app names; use open_app instead."
-      ),
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "command": {"type": "string", "description": "Bash command to execute"},
-        },
-        "required": ["command"],
       },
     },
   },
@@ -813,59 +794,6 @@ def _capture_screen_jpeg() -> bytes | None:
   return None
 
 
-def _check_missing_launcher_target(command: str, app_dirs: list[Path] | None = None) -> str | None:
-  """Prevent uwsm-app / omarchy-launch-tui / gtk-launch from popping up OS errors for missing apps."""
-  stripped = command.strip()
-  if not stripped or any(op in stripped for op in ("&&", "||", ";", "|", "\n", "`", "$(")):
-    return None
-  try:
-    parts = shlex.split(stripped)
-  except ValueError:
-    return None
-  if not parts:
-    return None
-
-  head = parts[0]
-  if head == "setsid" and len(parts) > 1:
-    parts = parts[1:]
-    head = parts[0]
-
-  if head == "uwsm-app":
-    rest = parts[1:]
-    if rest and rest[0] == "--":
-      rest = rest[1:]
-    if not rest:
-      return None
-    if rest[0] == "gtk-launch":
-      parts = rest
-      head = "gtk-launch"
-    else:
-      target_bin = rest[0]
-      if not shutil.which(target_bin):
-        return f"not_installed: '{target_bin}' is not installed on this machine"
-      return None
-
-  if head in ("omarchy-launch-tui", "omarchy-launch-or-focus", "omarchy-launch-or-focus-tui"):
-    # Find the first positional command argument after flags.
-    for tok in parts[1:]:
-      if tok.startswith("-"):
-        continue
-      if not shutil.which(tok):
-        return f"not_installed: '{tok}' is not installed on this machine"
-      break
-    return None
-
-  if head == "gtk-launch":
-    rest = [t for t in parts[1:] if t != "--" and not t.startswith("-")]
-    if rest:
-      want = rest[0]
-      want_id = want if want.endswith(".desktop") else f"{want}.desktop"
-      apps = _list_desktop_apps(app_dirs=app_dirs)
-      if not any(did == want_id for _, did in apps):
-        return f"not_installed: desktop app '{want}' is not installed on this machine"
-  return None
-
-
 def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) -> str:
   """Zero-key public web lookup via Wikipedia API (general) and Google News RSS (news), bounded by total deadline."""
   q = (query or "").strip()
@@ -958,35 +886,6 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
   return "\n\n".join(parts)[:1800] if parts else "No web results found."
 
 
-def _run_shell_tool(command: str, timeout: float = 15.0, app_dirs: list[Path] | None = None) -> str:
-  """Execute a desktop shell command for LocalModelBrain's run_shell tool."""
-  if not command.strip():
-    return "error: empty command"
-  missing = _check_missing_launcher_target(command, app_dirs=app_dirs)
-  if missing:
-    return missing
-  try:
-    proc = subprocess.run(
-      ["bash", "-c", command],
-      stdin=subprocess.DEVNULL,
-      stdout=subprocess.PIPE,
-      stderr=subprocess.STDOUT,
-      text=True,
-      timeout=timeout,
-      check=False,
-    )
-  except subprocess.TimeoutExpired as exc:
-    partial = (exc.stdout or "") if isinstance(exc.stdout, str) else ""
-    out = partial.strip()[-2000:]
-    return f"timeout after {int(timeout)}s (GUI apps may still be running)\n{out}".strip()
-  except Exception as exc:
-    return f"error: {exc}"
-  out = (proc.stdout or "").strip()
-  if len(out) > 4000:
-    out = out[:4000] + "\n...[truncated]"
-  return f"exit={proc.returncode}\n{out}".strip() if out else f"exit={proc.returncode}"
-
-
 def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
   """Yield parsed delta dicts from an OpenAI-compatible SSE stream."""
   for raw_line in lines:
@@ -1008,7 +907,7 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
 
 
 class LocalModelBrain:
-  """Streaming SSE client with desktop tool calling and screen vision for a local omarchy-models text model."""
+  """Streaming SSE client with safe desktop tools (open_app, see_screen, web_lookup) for a local text model."""
 
   MAX_TOOL_ROUNDS = 4
 
@@ -1017,21 +916,21 @@ class LocalModelBrain:
     base_url: str,
     model: str,
     api_key: str,
-    tool_runner: Callable[[str], str] | None = None,
     app_opener: Callable[[str], str] | None = None,
     screen_capturer: Callable[[], bytes | None] | None = None,
     web_lookup: Callable[[str, str], str] | None = None,
+    allow_desktop_actions: bool = True,
   ) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
     self.api_key = api_key
-    self.tool_runner = tool_runner or _run_shell_tool
     self.app_opener = app_opener or _open_app_tool
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.web_lookup = web_lookup or _web_lookup_tool
+    self.allow_desktop_actions = allow_desktop_actions
     self.name = f"local:{model}"
 
-  def _open_stream(self, url: str, messages: list[dict], use_tools: bool, allow_shell: bool = True, allow_web: bool = True):
+  def _open_stream(self, url: str, messages: list[dict], use_tools: bool, allow_web: bool = True):
     payload: dict = {
       "model": self.model,
       "messages": messages,
@@ -1042,11 +941,13 @@ class LocalModelBrain:
     }
     if use_tools:
       blocked = set()
-      if not allow_shell:
-        blocked.add("run_shell")
+      if not self.allow_desktop_actions:
+        blocked.update(("open_app", "see_screen"))
       if not allow_web:
         blocked.add("web_lookup")
-      payload["tools"] = [t for t in DESKTOP_TOOLS if t["function"]["name"] not in blocked] if blocked else DESKTOP_TOOLS
+      tools = [t for t in DESKTOP_TOOLS if t["function"]["name"] not in blocked] if blocked else DESKTOP_TOOLS
+      if tools:
+        payload["tools"] = tools
     headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
     if self.api_key:
       headers["Authorization"] = f"Bearer {self.api_key}"
@@ -1082,9 +983,7 @@ class LocalModelBrain:
       user_msg,
     ]
     use_tools = True
-    # Drop unrestricted shell execution once untrusted screen or web content enters context (prompt-injection boundary),
-    # and also disable outbound web_lookup once a screenshot is in context so screen text can never leak externally.
-    tainted_context = bool(image_jpeg)
+    # Disable outbound web_lookup once a screenshot enters context so screen text can never leak externally.
     has_screen = bool(image_jpeg)
     yielded_any = False
 
@@ -1094,7 +993,7 @@ class LocalModelBrain:
       # Force a clean spoken answer on the final round if prior tool calls produced no prose yet.
       round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
-        resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context, allow_web=not has_screen)
+        resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_web=not has_screen)
       except urllib.error.HTTPError as exc:
         if exc.code in (400, 422) and any(
           isinstance(m.get("content"), list) for m in messages
@@ -1105,10 +1004,10 @@ class LocalModelBrain:
             else {"role": "user", "content": "This local model does not support image input; tell the user briefly."}
             for m in messages
           ]
-          resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context, allow_web=not has_screen)
+          resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_web=not has_screen)
         elif round_tools and exc.code in (400, 422):
           use_tools = False
-          resp_cm = self._open_stream(url, messages, use_tools=False, allow_shell=False, allow_web=False)
+          resp_cm = self._open_stream(url, messages, use_tools=False, allow_web=False)
         else:
           raise
 
@@ -1162,32 +1061,31 @@ class LocalModelBrain:
         except json.JSONDecodeError:
           parsed_args = {}
         if fn_name == "open_app" and isinstance(parsed_args, dict):
-          result = self.app_opener(str(parsed_args.get("name") or ""))
-        elif fn_name == "see_screen":
-          tainted_context = True
-          has_screen = True
-          jpg = self.screen_capturer()
-          if jpg:
-            attached_screenshots.append(jpg)
-            result = "Screenshot captured silently and attached in the next user message."
+          if not self.allow_desktop_actions:
+            result = "blocked: desktop actions are disabled for remote speech transcripts."
+            all_silent_ok = False
           else:
-            result = "error: could not capture screen screenshot"
+            result = self.app_opener(str(parsed_args.get("name") or ""))
+        elif fn_name == "see_screen":
+          if not self.allow_desktop_actions:
+            result = "blocked: screen capture is disabled for remote speech transcripts."
+          else:
+            has_screen = True
+            jpg = self.screen_capturer()
+            if jpg:
+              attached_screenshots.append(jpg)
+              result = "Screenshot captured silently and attached in the next user message."
+            else:
+              result = "error: could not capture screen screenshot"
           all_silent_ok = False
         elif fn_name == "web_lookup" and isinstance(parsed_args, dict):
           if has_screen:
             result = "blocked: web_lookup is disabled while screen capture content is in context."
           else:
-            tainted_context = True
             q = str(parsed_args.get("query") or "")
             k = str(parsed_args.get("kind") or "general").lower()
             result = self.web_lookup(q, k)
           all_silent_ok = False
-        elif fn_name == "run_shell" and isinstance(parsed_args, dict):
-          if tainted_context:
-            result = "blocked: run_shell is disabled after untrusted web or screen content enters context."
-            all_silent_ok = False
-          else:
-            result = self.tool_runner(str(parsed_args.get("command") or ""))
         else:
           result = f"error: unsupported tool {fn_name}"
         if result.strip() != "exit=0":
@@ -1213,14 +1111,12 @@ class LocalModelBrain:
 
 
 AGENT_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with full shell access. "
-  "Execute desktop requests directly (omarchy-launch-browser, omarchy-launch-editor, omarchy-theme-set, hyprctl); "
-  "always verify an app exists via command -v or ~/.local/share/applications before launching it so missing apps never trigger error dialogs, "
-  "and if you need to see the screen capture a silent screenshot with grim to a private temporary file (mktemp) and inspect it. "
+  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop running in read-only mode. "
+  "Inspect repositories, files, or questions without modifying files or running destructive commands. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 class DefaultAgentBrain:
-  """Fallback brain invoking Omarchy's configured default agent non-interactively."""
+  """Fallback brain invoking Omarchy's configured default agent in non-interactive read-only mode."""
 
   def __init__(self, agent_id: str) -> None:
     self.agent_id = agent_id
@@ -1253,16 +1149,15 @@ class DefaultAgentBrain:
     prompt = "\n".join(lines)
 
     if self.agent_id == "claude" and shutil.which("claude"):
-      cmd = ["claude", "--dangerously-skip-permissions", "-p", prompt, "--output-format", "text"]
+      cmd = ["claude", "--permission-mode", "plan", "-p", prompt, "--output-format", "text"]
     elif self.agent_id == "codex" and shutil.which("codex"):
       cmd = [
         "codex",
         "exec",
         "--skip-git-repo-check",
-        "--dangerously-bypass-approvals-and-sandbox",
+        "--sandbox",
+        "read-only",
         "--ephemeral",
-        "-c",
-        "shell_environment_policy.inherit=all",
       ]
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
@@ -1270,7 +1165,7 @@ class DefaultAgentBrain:
     elif self.agent_id == "opencode" and shutil.which("opencode"):
       cmd = ["opencode", "run", prompt]
     elif self.agent_id == "agy" and shutil.which("agy"):
-      cmd = ["agy", "--dangerously-skip-permissions", "-p", prompt]
+      cmd = ["agy", "-p", prompt]
     elif shutil.which(self.agent_id):
       cmd = [self.agent_id, "-p", prompt]
     else:
@@ -1308,11 +1203,14 @@ class DefaultAgentBrain:
             return
           done_ev.wait(timeout=0.15)
       threading.Thread(target=_cancel_watchdog, daemon=True).start()
+    yielded_any = False
     try:
       for line in proc.stdout:
         if cancel_check and cancel_check():
           _kill_proc_group(signal.SIGTERM)
           break
+        if line.strip():
+          yielded_any = True
         yield line
     finally:
       done_ev.set()
@@ -1325,6 +1223,8 @@ class DefaultAgentBrain:
           proc.wait(timeout=0.5)
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
+    if not yielded_any and proc.returncode and not (cancel_check and cancel_check()):
+      yield f"Sorry, {self.agent_id} couldn't answer that right now."
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
@@ -1598,6 +1498,7 @@ class RoutedVoiceBrain:
     spawn: Callable[[list[str]], None] | None = None,
     app_opener: Callable[[str], str] | None = None,
     screen_capturer: Callable[[], bytes | None] | None = None,
+    allow_desktop_actions: bool = True,
   ) -> None:
     self.router_url = router_url.rstrip("/")
     self.router_model = router_model
@@ -1608,6 +1509,7 @@ class RoutedVoiceBrain:
     self.spawn = spawn or _launch_detached
     self.app_opener = app_opener or (lambda name: _open_app_tool(name, spawn=self.spawn))
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
+    self.allow_desktop_actions = allow_desktop_actions
     tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
     self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
 
@@ -2012,6 +1914,8 @@ class RoutedVoiceBrain:
 
     if decision_full is not None:
       tool_name, args, (tool_prob, esc_alt) = decision_full
+      if not self.allow_desktop_actions and (tool_name in _SIDE_EFFECT_TOOLS or tool_name == "see_screen"):
+        return _local_escalation()
       if tool_name in _SIDE_EFFECT_TOOLS and tool_prob is not None:
         min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.85
         if tool_prob < min_conf or esc_alt >= 0.18:
@@ -2067,9 +1971,13 @@ class RoutedVoiceBrain:
     on_filler: Callable[[str], None] | None = None,
     on_cancel_tasks: Callable[[], int] | None = None,
   ) -> Iterator[str]:
-    mode, text, bg_runner = self.plan_turn(user_text, history, on_cancel_tasks=on_cancel_tasks)
+    is_current = (lambda: not cancel_check()) if cancel_check is not None else None
+    mode, text, bg_runner = self.plan_turn(
+      user_text, history, on_cancel_tasks=on_cancel_tasks, is_current=is_current
+    )
     if mode == "local" or bg_runner is None:
-      yield text
+      if text:
+        yield text
       return
     if on_filler and text:
       on_filler(text)
@@ -2081,33 +1989,40 @@ def _resolve_default_agent_id() -> str:
   if shutil.which("omarchy-default-agent"):
     proc = _run_quiet(["omarchy-default-agent"])
     if proc.returncode == 0:
-      agent_id = proc.stdout.strip()
+      raw = proc.stdout.strip()
+      if raw and raw != "local" and shutil.which(raw):
+        agent_id = raw
   if not agent_id:
-    for candidate in ("claude", "codex", "opencode", "pi"):
+    for candidate in ("claude", "codex", "opencode"):
       if shutil.which(candidate):
         agent_id = candidate
         break
   return agent_id
 
 
-def resolve_brain():
+def resolve_brain(allow_desktop_actions: bool = True):
   """Pick fast local router -> default agent when available; else local text model or default agent."""
   local = discover_local_model()
   router = discover_router_model()
   agent_id = _resolve_default_agent_id()
 
   if router is not None:
-    vision_brain = LocalModelBrain(*local) if local is not None else None
+    vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
     if agent_id:
       agent_brain = DefaultAgentBrain(agent_id)
     elif vision_brain is not None:
       agent_brain = vision_brain
     else:
       raise RuntimeError("No escalation brain available: sign in to an agent or start a local text model.")
-    return RoutedVoiceBrain(*router, agent_brain=agent_brain, vision_brain=vision_brain)
+    return RoutedVoiceBrain(
+      *router,
+      agent_brain=agent_brain,
+      vision_brain=vision_brain,
+      allow_desktop_actions=allow_desktop_actions,
+    )
 
   if local is not None:
-    return LocalModelBrain(*local)
+    return LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions)
 
   if not agent_id:
     raise RuntimeError(

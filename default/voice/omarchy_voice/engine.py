@@ -29,6 +29,7 @@ from .audio import (
 )
 from .brain import (
   SpokenProseChunker,
+  _resolve_default_agent_id,
   discover_local_model,
   resolve_brain,
   try_local_reflex,
@@ -315,6 +316,69 @@ def runtime_dir() -> Path:
   return Path(f"/tmp/omarchy-voice-{os.getuid()}")
 
 
+def is_session_locked() -> bool:
+  """Return True when the Omarchy lock screen or hyprlock is active."""
+  if shutil.which("omarchy-shell"):
+    try:
+      proc = subprocess.run(
+        ["omarchy-shell", "-q", "lock", "isLocked"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=1.0,
+        check=False,
+      )
+      if proc.returncode == 0 and proc.stdout.strip().lower() == "true":
+        return True
+    except Exception:
+      pass
+  if shutil.which("pgrep"):
+    try:
+      proc = subprocess.run(
+        ["pgrep", "-u", str(os.getuid()), "-x", "hyprlock"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=1.0,
+        check=False,
+      )
+      if proc.returncode == 0:
+        return True
+    except Exception:
+      pass
+  return False
+
+
+def acquire_session_lock(rdir: Path):
+  """Acquire exclusive non-blocking session.lock and publish voice.pid, or return None if busy."""
+  rdir.mkdir(parents=True, exist_ok=True)
+  os.chmod(rdir, 0o700)
+  lock_fp = open(rdir / "session.lock", "a+", encoding="utf-8")
+  try:
+    fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+  except BlockingIOError:
+    lock_fp.close()
+    return None
+  pid_file = rdir / "voice.pid"
+  pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+  os.chmod(pid_file, 0o600)
+  return lock_fp
+
+
+def release_session_lock(rdir: Path, lock_fp) -> None:
+  """Remove our PID file if we still own it and release session.lock."""
+  pid_file = rdir / "voice.pid"
+  try:
+    if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
+      pid_file.unlink()
+  except OSError:
+    pass
+  try:
+    lock_fp.close()
+  except OSError:
+    pass
+
+
 def _vlog(event: str, **fields) -> None:
   ts = time.strftime("%H:%M:%S")
   ms = int((time.time() % 1.0) * 1000)
@@ -452,6 +516,7 @@ class VoiceEngine:
     self._turn_lock = threading.Lock()
     self._active_turn_id = 0
     self._active_turn_cancel: threading.Event | None = None
+    self._turn_active = threading.Event()
     self._speaking_event = threading.Event()
     self._thinking_event = threading.Event()
     self._speech_cooldown_until = 0.0
@@ -464,6 +529,10 @@ class VoiceEngine:
     self._bg_completed: queue.Queue[tuple[str, str]] = queue.Queue()
     self._last_bg_pending: tuple[int, float, str, threading.Event] | None = None
     self._last_incomplete_stream: tuple[float, str] | None = None
+
+  def request_stop(self) -> None:
+    """Signal-safe stop trigger: sets only the stop event without acquiring locks."""
+    self._stop_event.set()
 
   def stop(self) -> None:
     self._stop_event.set()
@@ -572,6 +641,7 @@ class VoiceEngine:
       self._active_turn_id += 1
       turn_id = self._active_turn_id
       self._active_turn_cancel = turn_cancel
+      self._turn_active.set()
       self.player.clear_interrupt()
       t = threading.Thread(
         target=self._run_announce_turn,
@@ -600,6 +670,8 @@ class VoiceEngine:
     finally:
       with self._turn_lock:
         is_latest = self._active_turn_id == turn_id
+        if is_latest:
+          self._turn_active.clear()
       if is_latest:
         was_speaking = self._speaking_event.is_set()
         self._thinking_event.clear()
@@ -632,6 +704,7 @@ class VoiceEngine:
       self._active_turn_id += 1
       turn_id = self._active_turn_id
       self._active_turn_cancel = turn_cancel
+      self._turn_active.set()
       self.player.clear_interrupt()
       t = threading.Thread(target=self._run_turn, args=(pcm_bytes, turn_id, turn_cancel), daemon=True)
       self._turn_thread = t
@@ -647,6 +720,9 @@ class VoiceEngine:
     self._thinking_event.set()
     try:
       if not self._is_current_turn(turn_id, turn_cancel):
+        return
+      if is_session_locked():
+        self._stop_event.set()
         return
       self.overlay.update(active=True, phase="thinking", assistant_text="")
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
@@ -793,6 +869,8 @@ class VoiceEngine:
     finally:
       with self._turn_lock:
         is_latest = self._active_turn_id == turn_id
+        if is_latest:
+          self._turn_active.clear()
       if is_latest:
         was_speaking = self._speaking_event.is_set()
         self._thinking_event.clear()
@@ -1198,8 +1276,14 @@ class VoiceEngine:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
             last_activity = now
-          # Announce finished background tasks smoothly whenever the user isn't speaking.
-          if not self._bg_completed.empty() and now >= self._speech_cooldown_until:
+          # Announce finished background tasks smoothly only when the session is genuinely idle.
+          if (
+            not self._bg_completed.empty()
+            and not self._turn_active.is_set()
+            and not self._speaking_event.is_set()
+            and not self._thinking_event.is_set()
+            and now >= self._speech_cooldown_until
+          ):
             try:
               bg_user, bg_reply = self._bg_completed.get_nowait()
             except queue.Empty:
@@ -1216,17 +1300,18 @@ class VoiceEngine:
           session_wav.close()
         except Exception:
           pass
+      self.cancel_bg_tasks()
       self._cancel_active_turn()
       self._wait_active_turn(timeout=0.8)
       self.overlay.update(active=False, phase="idle")
 
 
 def run_live_session(once: bool = False, voice: str = "", stt: str = "", record: bool = False) -> int:
+  if is_session_locked():
+    return 0
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
   chosen_stt = normalize_stt_name(stt) if stt else load_stt_preference()
   rdir = runtime_dir()
-  rdir.mkdir(parents=True, exist_ok=True)
-  os.chmod(rdir, 0o700)
   record_enabled = (
     record
     or load_record_preference()
@@ -1234,23 +1319,19 @@ def run_live_session(once: bool = False, voice: str = "", stt: str = "", record:
   )
   rec_dir = voice_samples_dir() if record_enabled else None
 
-  # Single-instance session lock prevents concurrent starts from overwriting PID/AEC state.
-  lock_fp = open(rdir / "session.lock", "a+", encoding="utf-8")
-  try:
-    fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-  except BlockingIOError:
-    lock_fp.close()
+  lock_fp = acquire_session_lock(rdir)
+  if lock_fp is None:
     return 0
 
-  pid_file = rdir / "voice.pid"
-  pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
   try:
     endpoint = ensure_voice_model_running()
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
       try:
         client.connect()
-        brain = resolve_brain()
+        if is_session_locked():
+          return 0
+        brain = resolve_brain(allow_desktop_actions=not endpoint.remote)
         overlay = ShellOverlayBridge(rdir)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
@@ -1283,7 +1364,8 @@ def run_live_session(once: bool = False, voice: str = "", stt: str = "", record:
           )
 
           def _handle_sig(_signum, _frame) -> None:
-            engine.stop()
+            # Keep signal handler lock-free so SIGTERM can never deadlock on _turn_lock/_bg_lock.
+            engine.request_stop()
             capture.stop()
 
           signal.signal(signal.SIGTERM, _handle_sig)
@@ -1296,12 +1378,7 @@ def run_live_session(once: bool = False, voice: str = "", stt: str = "", record:
       finally:
         client.close()
   finally:
-    try:
-      if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
-        pid_file.unlink()
-    except OSError:
-      pass
-    lock_fp.close()
+    release_session_lock(rdir, lock_fp)
   return 0
 
 
@@ -1330,14 +1407,12 @@ def run_say(text: str, voice: str = "") -> int:
 def collect_doctor_report() -> dict:
   voice_model = discover_voice_model()
   local_text = discover_local_model()
-  default_agent = ""
-  if shutil.which("omarchy-default-agent"):
-    proc = subprocess.run(["omarchy-default-agent"], capture_output=True, text=True, check=False)
-    if proc.returncode == 0:
-      default_agent = proc.stdout.strip()
+  default_agent = _resolve_default_agent_id()
 
   capture_ok = shutil.which("pw-record") is not None or shutil.which("parecord") is not None
   play_ok = shutil.which("pw-play") is not None or shutil.which("paplay") is not None
+  speech_ready = bool(capture_ok and play_ok and voice_model is not None)
+  brain_ready = bool(local_text is not None or default_agent)
 
   return {
     "runtime_dir": str(runtime_dir()),
@@ -1362,5 +1437,7 @@ def collect_doctor_report() -> dict:
       "local_model_active": local_text[1] if local_text else None,
       "default_agent": default_agent or None,
     },
-    "ready": bool(capture_ok and play_ok and voice_model is not None),
+    "speech_ready": speech_ready,
+    "brain_ready": brain_ready,
+    "ready": bool(speech_ready and brain_ready),
   }

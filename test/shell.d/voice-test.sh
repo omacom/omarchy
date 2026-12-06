@@ -40,6 +40,10 @@ assert.strictEqual(closed.phase, "idle");
 const malformed = m.stateFromPayload("{not valid json");
 assert.strictEqual(malformed.opened, false);
 assert.strictEqual(malformed.phase, "idle");
+
+const nullPayload = m.stateFromPayload("null");
+assert.strictEqual(nullPayload.opened, false);
+assert.strictEqual(nullPayload.phase, "idle");
 ' "$ROOT/shell/plugins/voice/VoiceModel.js"
 pass "VoiceModel.js parses payloads and handles invalid input safely"
 
@@ -63,7 +67,6 @@ from omarchy_voice.brain import (
   _extract_tool_confidence,
   _open_app_tool,
   _phonetic_similarity,
-  _run_shell_tool,
   discover_local_model,
   discover_router_model,
   iter_sse_chunks,
@@ -186,15 +189,12 @@ assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "HEY.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 assert try_local_reflex("open the pull request from yesterday", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 
-# --- Safe app opener and shell launcher guard never spawn missing programs ---
+# --- Safe app opener never spawns missing programs ---
 app_spawned = []
 assert _open_app_tool("Spotify", spawn=app_spawned.append, app_dirs=[fake_apps]) == "exit=0"
 assert app_spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "Spotify.desktop"]
 missing_res = _open_app_tool("NoSuchProgramXYZ", spawn=app_spawned.append, app_dirs=[fake_apps])
 assert missing_res.startswith("not_installed:") and len(app_spawned) == 1
-assert _run_shell_tool("uwsm-app -- nonexistent_binary_xyz_999").startswith("not_installed:")
-assert _run_shell_tool("omarchy-launch-tui nonexistent_binary_xyz_999").startswith("not_installed:")
-assert _run_shell_tool("gtk-launch NoSuchDesktopXYZ.desktop", app_dirs=[fake_apps]).startswith("not_installed:")
 
 assert try_local_reflex("set volume to 150 percent", runner=fake_run, spawn=spawned.append) == "Volume set to 100 percent."
 assert try_local_reflex("go to workspace 4", runner=fake_run, spawn=spawned.append) == "Switched to workspace 4."
@@ -209,7 +209,7 @@ assert [d.get("content") for d in iter_sse_chunks(iter([
   b'data: [DONE]\n',
 ]))] == ["Hello ", "world."]
 
-# --- LocalModelBrain executes run_shell tool calls over streaming SSE ---
+# --- LocalModelBrain executes open_app tool calls over streaming SSE (no arbitrary run_shell) ---
 tool_ran = []
 class StubLLMHandler(http.server.BaseHTTPRequestHandler):
   def log_message(self, fmt, *args): pass
@@ -223,8 +223,8 @@ class StubLLMHandler(http.server.BaseHTTPRequestHandler):
     self.end_headers()
     if not has_tool_result:
       chunks = [
-        {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "run_shell", "arguments": "{\"command\":"}}]}}]},
-        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": "\"omarchy-launch-browser\"}"}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "open_app", "arguments": "{\"name\":"}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": "\"browser\"}"}}]}}]},
       ]
     else:
       chunks = [
@@ -242,11 +242,23 @@ try:
     f"http://127.0.0.1:{llm_port}/v1",
     "test-local",
     "",
-    tool_runner=lambda cmd: (tool_ran.append(cmd) or "exit=0"),
+    app_opener=lambda name: (tool_ran.append(name) or "exit=0"),
   )
   reply = "".join(brain.stream_reply("Open the browser", []))
-  assert tool_ran == ["omarchy-launch-browser"], f"unexpected tool calls: {tool_ran!r}"
+  assert tool_ran == ["browser"], f"unexpected tool calls: {tool_ran!r}"
   assert reply == "Opened the browser.", f"unexpected reply: {reply!r}"
+
+  # Remote speech mode disables desktop actions (open_app/see_screen) cleanly
+  remote_ran = []
+  rbrain = LocalModelBrain(
+    f"http://127.0.0.1:{llm_port}/v1",
+    "test-local",
+    "",
+    app_opener=lambda name: (remote_ran.append(name) or "exit=0"),
+    allow_desktop_actions=False,
+  )
+  _ = "".join(rbrain.stream_reply("Open the browser", []))
+  assert remote_ran == [], f"remote speech triggered desktop action: {remote_ran!r}"
 
   # If round 0 already spoke before a silent exit=0 tool call, do not repeat confirmation in round 1.
   narrated_calls = []
@@ -261,7 +273,7 @@ try:
       self.end_headers()
       chunks = (
         [{"choices": [{"delta": {"content": "Opening it now."}}]},
-         {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "run_shell", "arguments": "{\"command\":\"omarchy-launch-browser\"}"}}]}}]}]
+         {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "open_app", "arguments": "{\"name\":\"browser\"}"}}]}}]}]
         if not has_tool else
         [{"choices": [{"delta": {"content": "I opened it again."}}]}]
       )
@@ -271,9 +283,9 @@ try:
   nsrv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), NarratingLLMHandler)
   threading.Thread(target=nsrv.serve_forever, daemon=True).start()
   try:
-    nb = LocalModelBrain(f"http://127.0.0.1:{nsrv.server_address[1]}/v1", "test-local", "", tool_runner=lambda c: (narrated_calls.append(c) or "exit=0"))
+    nb = LocalModelBrain(f"http://127.0.0.1:{nsrv.server_address[1]}/v1", "test-local", "", app_opener=lambda c: (narrated_calls.append(c) or "exit=0"))
     nreply = "".join(nb.stream_reply("Open the browser", []))
-    assert narrated_calls == ["omarchy-launch-browser"]
+    assert narrated_calls == ["browser"]
     assert nreply == "Opening it now.", f"repeated confirmation after narrated tool call: {nreply!r}"
   finally:
     nsrv.shutdown()
@@ -767,7 +779,7 @@ sample_si = """Sink Input #43
 \t\tmedia.name = "Laptop Speakers"
 Sink Input #999
 \tMute: no
-\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
+\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 52428 / 80% / -1.94 dB
 \t\tapplication.name = "PipeWire ALSA [cliamp]"
 \t\tmedia.name = "ALSA Playback"
 Sink Input #1001
@@ -776,7 +788,7 @@ Sink Input #1001
 \t\tapplication.name = "Omarchy Voice"
 """
 parsed_si = parse_sink_inputs(sample_si)
-assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100
+assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
 duck_cmds = []
 def fake_pactl(cmd):
   duck_cmds.append(cmd)
@@ -788,7 +800,7 @@ assert ducker.start() == 1
 assert ["pactl", "set-sink-input-volume", "999", "12%"] in duck_cmds
 assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
-assert ["pactl", "set-sink-input-volume", "999", "100%"] in duck_cmds
+assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
@@ -1127,9 +1139,9 @@ jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") a
 pass "omarchy-voice doctor --json reports missing voice model with zero config"
 
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
-printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"}}}\n' \
+printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"},"qwen4-35b":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
 doctor_ready=$("$ROOT/bin/omarchy-voice" doctor --json)
-jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "active"' >/dev/null <<<"$doctor_ready" ||
+jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "active" and .speech_ready == true and .brain_ready == true' >/dev/null <<<"$doctor_ready" ||
   fail "unexpected doctor json with active voice model: $doctor_ready"
-pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice model"
+pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice and brain models"

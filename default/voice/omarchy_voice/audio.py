@@ -283,15 +283,16 @@ def parse_sink_inputs(text: str) -> list[dict]:
     if m:
       if cur is not None:
         streams.append(cur)
-      cur = {"id": m.group(1), "volume_pct": None, "props": {}}
+      cur = {"id": m.group(1), "volume_pct": None, "volumes": [], "props": {}}
       continue
     if cur is None:
       continue
     stripped = raw.strip()
     if stripped.startswith("Volume:") and cur["volume_pct"] is None:
-      vm = _SINK_INPUT_VOL_RE.search(stripped)
-      if vm:
-        cur["volume_pct"] = int(vm.group(1))
+      vols = [int(x) for x in _SINK_INPUT_VOL_RE.findall(stripped)]
+      if vols:
+        cur["volumes"] = vols
+        cur["volume_pct"] = max(vols)
     else:
       pm = _SINK_INPUT_PROP_RE.match(raw)
       if pm:
@@ -339,8 +340,9 @@ class AudioDucker:
     )
     self._watch_new = watch_new
     self._lock = threading.Lock()
-    self._saved: dict[str, int] = {}
+    self._saved: dict[str, list[int]] = {}
     self._sub_proc: subprocess.Popen[str] | None = None
+    self._sub_thread: threading.Thread | None = None
     self._stop_ev = threading.Event()
 
   def _state_file(self) -> Path | None:
@@ -360,6 +362,17 @@ class AudioDucker:
     except OSError:
       pass
 
+  def _restore_entry(self, sid: str, saved_vol) -> None:
+    if not str(sid).isdigit():
+      return
+    if isinstance(saved_vol, int) and 0 <= saved_vol <= 150:
+      args = [f"{saved_vol}%"]
+    elif isinstance(saved_vol, list) and saved_vol and all(isinstance(v, int) and 0 <= v <= 150 for v in saved_vol):
+      args = [f"{v}%" for v in saved_vol]
+    else:
+      return
+    self._run(["pactl", "set-sink-input-volume", str(sid), *args])
+
   def restore_stale(self) -> None:
     sf = self._state_file()
     if sf is None or not sf.is_file():
@@ -368,8 +381,7 @@ class AudioDucker:
       data = json.loads(sf.read_text(encoding="utf-8"))
       if isinstance(data, dict):
         for sid, pct in data.items():
-          if str(sid).isdigit() and isinstance(pct, int) and 0 <= pct <= 150:
-            self._run(["pactl", "set-sink-input-volume", str(sid), f"{pct}%"])
+          self._restore_entry(str(sid), pct)
     except Exception:
       pass
     try:
@@ -378,23 +390,26 @@ class AudioDucker:
       pass
 
   def duck_all(self) -> int:
-    if not self.enabled or not shutil.which("pactl"):
+    if not self.enabled or self._stop_ev.is_set() or not shutil.which("pactl"):
       return 0
     proc = self._run(["pactl", "list", "sink-inputs"])
     if proc.returncode != 0:
       return 0
     ducked = 0
     with self._lock:
+      if self._stop_ev.is_set():
+        return 0
       for stream in parse_sink_inputs(proc.stdout):
         sid = str(stream.get("id") or "")
         vol = stream.get("volume_pct")
-        if not sid or vol is None or not _is_duckable_stream(stream):
+        vols = stream.get("volumes") or ([vol] if vol is not None else [])
+        if not sid or vol is None or not vols or not _is_duckable_stream(stream):
           continue
         if sid in self._saved or vol <= self.duck_pct:
           continue
         res = self._run(["pactl", "set-sink-input-volume", sid, f"{self.duck_pct}%"])
         if res.returncode == 0:
-          self._saved[sid] = vol
+          self._saved[sid] = list(vols)
           ducked += 1
       if ducked:
         self._persist()
@@ -421,11 +436,13 @@ class AudioDucker:
       pass
 
   def start(self) -> int:
+    self._stop_ev.clear()
     self.restore_stale()
     count = self.duck_all()
     if self.enabled and self._watch_new and shutil.which("pactl"):
-      self._stop_ev.clear()
-      threading.Thread(target=self._watch_loop, daemon=True).start()
+      t = threading.Thread(target=self._watch_loop, daemon=True)
+      self._sub_thread = t
+      t.start()
     return count
 
   def stop(self) -> None:
@@ -441,12 +458,16 @@ class AudioDucker:
           proc.kill()
         except Exception:
           pass
+    sub_t = self._sub_thread
+    self._sub_thread = None
+    if sub_t is not None and sub_t.is_alive():
+      sub_t.join(timeout=0.5)
     with self._lock:
       saved = dict(self._saved)
       self._saved.clear()
-    for sid, orig_pct in saved.items():
+    for sid, orig_vols in saved.items():
       try:
-        self._run(["pactl", "set-sink-input-volume", sid, f"{orig_pct}%"])
+        self._restore_entry(sid, orig_vols)
       except Exception:
         pass
     sf = self._state_file()

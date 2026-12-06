@@ -36,11 +36,14 @@ function stateFromPayload(payloadJson) {
   var parsed = {}
   if (typeof payloadJson === "string" && payloadJson.trim() !== "") {
     try {
-      parsed = JSON.parse(payloadJson)
+      var decoded = JSON.parse(payloadJson)
+      if (decoded && typeof decoded === "object" && !Array.isArray(decoded)) {
+        parsed = decoded
+      }
     } catch (e) {
       parsed = {}
     }
-  } else if (payloadJson && typeof payloadJson === "object") {
+  } else if (payloadJson && typeof payloadJson === "object" && !Array.isArray(payloadJson)) {
     parsed = payloadJson
   }
 

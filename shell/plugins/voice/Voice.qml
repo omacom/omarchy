@@ -74,13 +74,13 @@ Item {
     caption = ""
   }
 
-  // Stop active voice capture immediately when the desktop locks so room audio
-  // can never trigger voice commands on a locked machine.
+  // Stop active or starting voice capture immediately when the desktop locks so
+  // room audio can never trigger voice commands on a locked machine.
   Connections {
     target: root.shell
     ignoreUnknownSignals: true
     function onSessionLockedChanged() {
-      if (root.shell && root.shell.sessionLocked && root.opened) {
+      if (root.shell && root.shell.sessionLocked) {
         root.close()
         Quickshell.execDetached(["omarchy-voice", "stop"])
       }

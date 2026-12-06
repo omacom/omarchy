@@ -36,16 +36,28 @@ run_py() {
   PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice "$@"
 }
 
-running_pid() {
-  [[ -f $VOICE_PID_FILE ]] || return 1
-  local pid cmdline
-  pid=$(<"$VOICE_PID_FILE")
+is_voice_pid() {
+  local pid="$1" cmdline
   [[ $pid =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   [[ -r /proc/$pid/cmdline ]] || return 1
   cmdline=$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)
-  [[ $cmdline == *"omarchy_voice"* ]] || return 1
+  [[ $cmdline == *"omarchy_voice"* ]]
+}
+
+running_pid() {
+  [[ -f $VOICE_PID_FILE ]] || return 1
+  local pid
+  pid=$(<"$VOICE_PID_FILE")
+  is_voice_pid "$pid" || return 1
   printf '%s\n' "$pid"
+}
+
+acquire_cli_lock() {
+  mkdir -p -- "$VOICE_RUNTIME_DIR"
+  chmod 0700 "$VOICE_RUNTIME_DIR"
+  exec 9>>"$VOICE_LOCK_FILE"
+  flock -w 5 9 || exit 1
 }
 
 stop_session() {
@@ -54,14 +66,17 @@ stop_session() {
     kill -TERM "$pid" 2>/dev/null || true
     local i
     for (( i = 0; i < 60; i++ )); do
-      kill -0 "$pid" 2>/dev/null || break
+      is_voice_pid "$pid" || break
       sleep 0.05
     done
-    if kill -0 "$pid" 2>/dev/null; then
+    if is_voice_pid "$pid"; then
       kill -KILL "$pid" 2>/dev/null || true
     fi
   fi
   rm -f -- "$VOICE_PID_FILE"
+  if [[ -d $VOICE_RUNTIME_DIR ]]; then
+    printf '{"active":false,"phase":"idle"}\n' >"$VOICE_STATE_FILE" 2>/dev/null || true
+  fi
   if omarchy-cmd-present omarchy-shell; then
     omarchy-shell -q voice close >/dev/null 2>&1 || true
   fi
@@ -118,7 +133,10 @@ start_session() {
   else
     nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" \
       </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
-    disown || true
+    local child=$!
+    printf '%s\n' "$child" >"$VOICE_PID_FILE"
+    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
+    disown "$child" 2>/dev/null || true
   fi
 }
 
@@ -165,7 +183,10 @@ start_tour() {
   else
     nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice tour "${tour_args[@]}" \
       </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
-    disown || true
+    local child=$!
+    printf '%s\n' "$child" >"$VOICE_PID_FILE"
+    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
+    disown "$child" 2>/dev/null || true
   fi
 }
 
@@ -213,10 +234,7 @@ fi
 
 case "$cmd" in
 toggle)
-  mkdir -p -- "$VOICE_RUNTIME_DIR"
-  chmod 0700 "$VOICE_RUNTIME_DIR"
-  exec 9>>"$VOICE_LOCK_FILE"
-  flock -w 5 9 || exit 1
+  acquire_cli_lock
   if running_pid >/dev/null; then
     stop_session
   else
@@ -224,12 +242,15 @@ toggle)
   fi
   ;;
 start)
+  acquire_cli_lock
   start_session "$@"
   ;;
 once)
+  acquire_cli_lock
   start_session --once "$@"
   ;;
 tour)
+  acquire_cli_lock
   start_tour "$@"
   ;;
 voice)
@@ -253,6 +274,7 @@ record)
   run_py record "$@"
   ;;
 stop)
+  acquire_cli_lock
   stop_session
   ;;
 say)

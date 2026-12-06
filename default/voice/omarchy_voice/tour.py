@@ -34,6 +34,7 @@ from .engine import (
   DEFAULT_VOICE,
   FRAME_MS,
   FRAME_SAMPLES,
+  MAX_UTTERANCE_SECS,
   MIC_PREAMP_GAIN,
   SAMPLE_RATE,
   SPEAKER_BARGE_IN_FRAMES,
@@ -41,8 +42,11 @@ from .engine import (
   SPEAKER_BARGE_IN_VAD,
   ShellOverlayBridge,
   VAD_THRESHOLD,
+  acquire_session_lock,
+  is_session_locked,
   load_voice_preference,
   normalize_voice_name,
+  release_session_lock,
   runtime_dir,
 )
 
@@ -572,6 +576,8 @@ class HyprlandEventWatcher:
 
 def run_tour_session(voice: str = "") -> int:
   """Run the interactive voice-led Omarchy first-run tour."""
+  if is_session_locked():
+    return 0
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
   sock_path = _hypr_socket2_path()
   if sock_path is None:
@@ -579,12 +585,9 @@ def run_tour_session(voice: str = "") -> int:
     return 1
 
   state_dir = runtime_dir()
-  state_dir.mkdir(parents=True, exist_ok=True)
-  os.chmod(state_dir, 0o700)
-
-  pid_file = state_dir / "voice.pid"
-  pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
-  os.chmod(pid_file, 0o600)
+  lock_fp = acquire_session_lock(state_dir)
+  if lock_fp is None:
+    return 0
 
   overlay = ShellOverlayBridge(state_dir, enable_ipc=True)
   endpoint = ensure_voice_model_running()
@@ -598,6 +601,8 @@ def run_tour_session(voice: str = "") -> int:
   stop_event = threading.Event()
   speak_queue: queue.Queue[tuple[str, bool] | None] = queue.Queue()
   speaking_flag = threading.Event()
+  stt_busy = threading.Event()
+  spk_thread: threading.Thread | None = None
   headphones = is_headphone_output()
   aec_enabled = has_webrtc_aec() and not headphones
   player = AudioPlayer()
@@ -670,20 +675,25 @@ def run_tour_session(voice: str = "") -> int:
 
   def on_spoken_turn(pcm_bytes: bytes) -> None:
     try:
+      if is_session_locked():
+        stop_event.set()
+        return
       user_text = client.transcribe(normalize_utterance_pcm(pcm_bytes), sample_rate=SAMPLE_RATE).strip()
+      if not user_text or stop_event.is_set():
+        return
+      overlay.update(active=True, phase="thinking", mode="tour", user_text=user_text, assistant_text="")
+      with event_lock:
+        cmd_reaction = tour.handle_voice_command(user_text)
+        step_now = tour.current_step
+      if cmd_reaction is not None:
+        enqueue_speech(cmd_reaction.speak, end_after=cmd_reaction.done, interrupt=True)
+        return
+      reply = _ask_tour_coach(user_text, step_now)
+      enqueue_speech(reply, end_after=False, interrupt=True)
     except Exception:
-      return
-    if not user_text or stop_event.is_set():
-      return
-    overlay.update(active=True, phase="thinking", mode="tour", user_text=user_text, assistant_text="")
-    with event_lock:
-      cmd_reaction = tour.handle_voice_command(user_text)
-      step_now = tour.current_step
-    if cmd_reaction is not None:
-      enqueue_speech(cmd_reaction.speak, end_after=cmd_reaction.done, interrupt=True)
-      return
-    reply = _ask_tour_coach(user_text, step_now)
-    enqueue_speech(reply, end_after=False, interrupt=True)
+      pass
+    finally:
+      stt_busy.clear()
 
   watcher = HyprlandEventWatcher(sock_path, on_hypr_event)
 
@@ -691,7 +701,6 @@ def run_tour_session(voice: str = "") -> int:
   def handle_sig(*_):
     stop_event.set()
     player.interrupt()
-    client.cancel_speech()
 
   signal.signal(signal.SIGTERM, handle_sig)
   signal.signal(signal.SIGINT, handle_sig)
@@ -725,6 +734,7 @@ def run_tour_session(voice: str = "") -> int:
       barge_needed = BARGE_IN_FRAMES if headphones else SPEAKER_BARGE_IN_FRAMES
       barge_vad = VAD_THRESHOLD if headphones else SPEAKER_BARGE_IN_VAD
       barge_rms = 0.0 if headphones else SPEAKER_BARGE_IN_RMS
+      max_utt_bytes = int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2)
 
       in_speech = False
       speech_buf = bytearray()
@@ -733,10 +743,18 @@ def run_tour_session(voice: str = "") -> int:
       barge_frames = 0
       hint_sent_for_step = -1
 
+      def _dispatch_utterance(utterance: bytes) -> None:
+        if len(utterance) >= FRAME_SAMPLES * 2 * 6 and not stt_busy.is_set():
+          stt_busy.set()
+          threading.Thread(target=on_spoken_turn, args=(utterance,), daemon=True).start()
+
       with capture:
         for frame in capture.frames():
-          if stop_event.is_set() or tour.finished:
+          if stop_event.is_set():
             break
+          # Let the final completion message finish playing before teardown.
+          if tour.finished:
+            continue
           if not frame:
             continue
 
@@ -786,7 +804,14 @@ def run_tour_session(voice: str = "") -> int:
               silence_frames = 0
           else:
             speech_buf.extend(frame)
-            if is_speech:
+            if len(speech_buf) >= max_utt_bytes:
+              utterance = bytes(speech_buf)
+              in_speech = False
+              speech_buf.clear()
+              silence_frames = 0
+              client.reset_vad()
+              _dispatch_utterance(utterance)
+            elif is_speech:
               silence_frames = 0
             else:
               silence_frames += 1
@@ -796,12 +821,14 @@ def run_tour_session(voice: str = "") -> int:
                 speech_buf.clear()
                 silence_frames = 0
                 client.reset_vad()
-                if len(utterance) >= FRAME_SAMPLES * 2 * 6:
-                  threading.Thread(target=on_spoken_turn, args=(utterance,), daemon=True).start()
+                _dispatch_utterance(utterance)
   finally:
     stop_event.set()
     watcher.stop()
+    player.interrupt()
     speak_queue.put(None)
+    if spk_thread is not None and spk_thread.is_alive():
+      spk_thread.join(timeout=1.5)
     if aec is not None:
       try:
         aec.__exit__(None, None, None)
@@ -809,9 +836,6 @@ def run_tour_session(voice: str = "") -> int:
         pass
     client.close()
     overlay.update(active=False, phase="idle", mode="live", user_text="", assistant_text="", bg_tasks=0)
-    try:
-      pid_file.unlink(missing_ok=True)
-    except OSError:
-      pass
+    release_session_lock(state_dir, lock_fp)
 
   return 0
