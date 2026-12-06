@@ -1275,10 +1275,16 @@ Panel {
   }
 
   // A line's name: the agent's, and its account's when it's one of several.
+  // Two agents of one name, like Gemini's subscription and its API key, add
+  // the label beside the name, as accounts do, so Remove and Start say which.
   function lineName(line) {
     if (!line) return ""
     if (line.localModel) return line.localModel.host ? line.providerName + " " + line.localModel.host : line.providerName
-    return line.account ? line.providerName + " " + String(line.account.label || line.account.id || "") : line.providerName
+    if (line.account) return line.providerName + " " + String(line.account.label || line.account.id || "")
+    var shared = line.tierLabel && providers.some(function(p) {
+      return p.providerId !== line.providerId && p.providerName === line.providerName
+    })
+    return shared ? line.providerName + " " + line.tierLabel : line.providerName
   }
 
   // The line whose sparkles were opened into its four make icons; folded
@@ -1504,7 +1510,7 @@ Panel {
 
   // The providers whose key or plan the panel saves in OpenCode open there,
   // on the model they've used most.
-  readonly property var keyProviders: ["fireworks", "openrouter", "deepseek", "minimax", "synthetic", "zai"]
+  readonly property var keyProviders: ["fireworks", "openrouter", "deepseek", "gemini-api", "minimax", "synthetic", "zai"]
 
   function opensInAgent(provider) {
     return !!provider && keyProviders.indexOf(provider.providerId) >= 0
