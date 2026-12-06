@@ -4,16 +4,23 @@
 # omarchy:args=[--list|<display-name> <packages>]
 # omarchy:examples=omarchy install app --list | omarchy install app 'LM Studio' lmstudio-bin
 
-omarchy_path="${OMARCHY_PATH:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+omarchy_path="$OMARCHY_PATH"
 app_catalog="${OMARCHY_APP_CATALOG:-$omarchy_path/default/omarchy/app-catalog}"
 
 list_apps() {
-  local installed package current disabled
+  local installed available package current disabled
   installed="|$(pacman -Qq 2>/dev/null || true)|"
   installed="${installed//$'\n'/|}"
+  # What the machine's sync databases carry, so a catalog entry built only
+  # for another architecture (wps-office-cn is x86_64-only, say) isn't listed
+  # on ARM and ends in a package-not-found error when picked. With no sync
+  # databases to check against, the catalog is listed as it stands.
+  available="|$(pacman -Sl 2>/dev/null | awk '{print $2}' | LC_ALL=C sort -u | paste -sd'|' || true)|"
+  [[ $available == "||" ]] && available=""
   [[ -r $app_catalog ]] || return 0
   while read -r package; do
     [[ $package =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || continue
+    [[ -z $available || $available == *"|$package|"* ]] || continue
     current=""
     disabled=""
     case $installed in
