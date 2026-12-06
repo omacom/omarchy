@@ -78,7 +78,10 @@ if OMARCHY_TEST_PENDING="" OMARCHY_TEST_DOWNLOAD_STATUS=1 run; then
   fail "a download that failed fails the run"
 fi
 [[ -e $ready/claude-code ]] || fail "a download that failed leaves what was ready alone"
-OMARCHY_TEST_PENDING="" OMARCHY_TEST_DOWNLOAD_STATUS=127 run || fail "a session polkit refuses has nothing to report"
+for status in 75 127; do
+  OMARCHY_TEST_PENDING="" OMARCHY_TEST_DOWNLOAD_STATUS=$status run || fail "a busy or refused download has nothing to report"
+  [[ -e $ready/claude-code ]] || fail "a busy or refused download leaves what was ready alone"
+done
 OMARCHY_TEST_PENDING="chromium" OMARCHY_TEST_BROWSER_OPEN=1 run
 [[ ! -e $ready/claude-code && -e $ready/chromium ]] || fail "what is no longer pending stops being ready" "$(ls "$ready")"
 rm "$ready/chromium"
@@ -132,6 +135,9 @@ for agent in $(sed -n 's/^\([a-z-]*\)) package=.*/\1/p' "$ROOT/bin/omarchy-insta
   touch "$ready/$package"
   run ready "$agent"
   [[ $(<"$calls") == "pkexec install $package" ]] || fail "$agent installs $package as it starts" "$(<"$calls")"
+done
+for agent in $(omarchy-update-apps agents); do
+  [[ $agent == "pi" ]] || omarchy-install-ai-cli --package "$agent" >/dev/null || fail "$agent is kept current but Install > AI > CLI does not offer it"
 done
 pass "every agent Install > AI > CLI offers installs its update as it starts"
 

@@ -102,8 +102,8 @@ if (( EUID == 0 )); then
     # One download at a time, so a lock a killed run left behind is stale, and
     # out of the way of an update that is running.
     exec {lock}>"$db/.lock"
-    /usr/bin/flock -n "$lock" || exit 0
-    [[ ! -e ${system_db}db.lck ]] || exit 0
+    /usr/bin/flock -n "$lock" || exit "$in_use_status"
+    [[ ! -e ${system_db}db.lck ]] || exit "$in_use_status"
     /usr/bin/rm -f "$db/db.lck"
 
     # pacman keeps a database its server says is no newer, so one from
@@ -125,16 +125,25 @@ if (( EUID == 0 )); then
     for package in "${packages[@]}"; do
       "$pacman" -Qq -- "$package" &>/dev/null || continue
       candidate "$package" || continue
-      cached "$package" || "$pacman" -Sw --noconfirm --dbpath "$db" -- "$package" >/dev/null
-      cached "$package" && echo "$package"
+      if ! cached "$package"; then
+        "$pacman" -Sw --noconfirm --dbpath "$db" -- "$package" >/dev/null
+        if ! cached "$package"; then
+          failed=1
+          continue
+        fi
+        # A browser left open for weeks would collect a download a day. One
+        # made here and replaced before it was ever installed goes; the
+        # installed version's file stays, as omarchy update leaves it.
+        previous=$(/usr/bin/cat "$db/downloaded/$package" 2>/dev/null)
+        if [[ -n $previous && $previous != "$file" && $("$pacman" -Qp -- "$previous" 2>/dev/null) != "$("$pacman" -Q -- "$package")" ]]; then
+          /usr/bin/rm -f "$previous" "$previous.sig"
+        fi
+        /usr/bin/mkdir -p "$db/downloaded"
+        echo "$file" >"$db/downloaded/$package"
+      fi
+      echo "$package"
     done
-
-    # omarchy update prunes the cache, but a browser left open for weeks would
-    # collect a download a day until then. The newest two are the pending
-    # version and the one before it.
-    if [[ -x /usr/bin/paccache ]]; then
-      /usr/bin/paccache -rqk2 -- "${packages[@]}" >/dev/null
-    fi
+    exit "${failed:-0}"
     ;;
   install)
     # Only from the cache, where the download put it with its signature
@@ -211,18 +220,24 @@ fi
 
 # What went wrong is for the journal, and fails the unit. A session polkit
 # refuses has nothing to report.
-downloaded=$(as_root download "${groups[@]}")
-case $? in
-0) ;;
-126 | 127) exit 0 ;;
-*) exit 1 ;;
-esac
+errors=$(mktemp)
+downloaded=$(as_root download "${groups[@]}" 2>"$errors")
+status=$?
+# Busy behind another run or an update, or refused by polkit: nothing is
+# known, so nothing changes and there is nothing to report.
+if (( status == in_use_status || status == 126 || status == 127 )); then
+  rm -f "$errors"
+  exit 0
+fi
+cat "$errors" >&2
+rm -f "$errors"
+(( status == 0 )) || exit 1
 
 # Markers change only where the answer did, so an agent being installed right
 # now, still pending until pacman is done, keeps the one later starts wait on.
 mkdir -p "$ready"
 for marker in "$ready"/*; do
-  [[ $'\n'$downloaded$'\n' == *$'\n'${marker##*/}$'\n'* ]] || rm -f "$marker"
+  [[ $'\n'$downloaded$'\n' == *$'\n'"${marker##*/}"$'\n'* ]] || rm -f "$marker"
 done
 for package in $downloaded; do
   touch "$ready/$package"
