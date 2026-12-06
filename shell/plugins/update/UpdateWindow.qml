@@ -883,7 +883,7 @@ Item {
             foreground: root.accent
             text: I18n.t("update.open").arg(root.st.subject || I18n.t("update.openApp"))
             onClicked: {
-              Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", root.openable])
+              Util.execArgv(["uwsm-app", "--", "gtk-launch", root.openable])
               root.close()
             }
           }

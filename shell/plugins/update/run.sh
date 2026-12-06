@@ -19,6 +19,15 @@ printf '%s\n' "$$" >"$dir/active"
 # Held open for both ends so script never reads EOF between answers.
 exec 3<>"$dir/in"
 
+# The shell runs with jemalloc, Qt theme and portal settings of its own
+# (omarchy-launch-shell) and keeps the session's theme aside; what runs here
+# gets the session's back, as Util.execArgv gives what the shell launches.
+unset MALLOC_CONF QT_NO_XDG_DESKTOP_PORTAL
+if [[ -v OMARCHY_CHILD_QT_QPA_PLATFORMTHEME ]]; then
+  export QT_QPA_PLATFORMTHEME=$OMARCHY_CHILD_QT_QPA_PLATFORMTHEME
+  unset OMARCHY_CHILD_QT_QPA_PLATFORMTHEME
+fi
+
 # sudo and gum announce their questions as OSC sequences the window turns into
 # dialogs, and sudo, pacman and yay speak English for the window to read (see
 # shims/english); everything else runs untouched. An app the installer launches
