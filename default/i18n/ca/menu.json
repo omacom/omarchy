@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Llançador RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,30 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fons del Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock vidriós"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automàtic"
+  },
+  "system.tiny": {
+    "label": "Reinicia en Tiny",
+    "description": "Hyprland sol, per a poca memòria o com a via de tornada. Res no es bloqueja en suspendre. Fins que s'executi omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arrancada segura"
   }
 }
