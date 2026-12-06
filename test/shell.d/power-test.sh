@@ -38,6 +38,14 @@ assertEqual(power.modeLabel({ isPresent: true, percentage: 1, state: states.Full
 assertEqual(power.localizeReading('13.1W'), '13.1W', 'power keeps battery readings in English digits by default')
 assertEqual(power.localizeReading('75-80%', function(v, d) { return '<' + v + '>' }), '<75>-<80>%', 'power localizes every number in a battery reading')
 assertEqual(power.localizeReading('13.10W', function(v, d) { return v.toFixed(d).replace('.', ',') }), '13,10W', 'power keeps a reading\'s decimals when localizing')
+assertDeepEqual(
+  power.parseBatteries({ percentage: '25%', 'battery.BAT1': '5%;pending-charge;0W', 'battery.BAT0': '89%;discharging;14W' }),
+  [{ name: 'BAT0', percentage: '89%', state: 'discharging', rate: '14W' }, { name: 'BAT1', percentage: '5%', state: 'pending-charge', rate: '0W' }],
+  'power lists each battery of a laptop with more than one'
+)
+assertDeepEqual(power.parseBatteries({ percentage: '51%' }), [], 'power lists no batteries for a laptop with one')
+assertEqual(power.batteryReading({ percentage: '89%', state: 'discharging', rate: '14W' }), '89% ↓ 14W', 'power shows a discharging battery with its draw')
+assertEqual(power.batteryReading({ percentage: '5%', state: 'pending-charge', rate: '0W' }), '5%', 'power shows an idle battery with its charge alone')
 assertEqual(power.localizeReading(undefined), '', 'power reads a missing battery field as empty')
 assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, true, states), 'On battery', 'power labels battery mode')
 assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'Charging', 'power treats external power as newer than stale discharging state')
