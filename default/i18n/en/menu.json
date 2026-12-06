@@ -295,6 +295,15 @@
   "appearance.dock.visibility.off": {
     "label": "Disable Dock"
   },
+  "appearance.dock.exclusive": {
+    "label": "Reserve Dock Space"
+  },
+  "appearance.dock.exclusive.on": {
+    "label": "Reserve Space"
+  },
+  "appearance.dock.exclusive.off": {
+    "label": "Float Over Windows"
+  },
   "appearance.workspace-layout": {
     "label": "Workspace Layout",
     "title": "Default Workspace Layout"

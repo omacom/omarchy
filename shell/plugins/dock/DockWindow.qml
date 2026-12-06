@@ -954,6 +954,18 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        id: reserveSpaceRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.reserveSpace")
+        checked: !!window.dock && window.dock.exclusive
+        onHoveredChanged: if (hovered) window.openSubmenu = ""
+        onTriggered: {
+          Util.execDetached("omarchy-dock exclusive " + (window.dock && window.dock.exclusive ? "off" : "on"))
+          window.closeMenu()
+        }
+      }
+
+      PopupMenuRow {
         visible: menu.hasEntry && menu.running
         text: Commons.I18n.t("dock.newWindow")
         onTriggered: {
