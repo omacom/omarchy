@@ -351,16 +351,28 @@ done
 printf '2880,1920\n' >"$scale_root/sys/class/graphics/fb0/virtual_size"
 [[ $(run_output_conf /dev/dri/card0 "" 10) == "output * scale 2|2880 1920 2" ]] ||
   fail "write_output_conf falls back to fb0 virtual_size"
-# Clears output.conf and removes omarchy-splash-scale on native KMS when no connector is connected.
+# Skips disconnected native KMS connectors even when they advertise modes, leaving output.conf and omarchy-splash-scale cleared.
+mkdir -p "$scale_root/sys/class/drm/card1-DP-1"
+printf 'disconnected\n' >"$scale_root/sys/class/drm/card1-DP-1/status"
+printf '1920x1080\n' >"$scale_root/sys/class/drm/card1-DP-1/modes"
 [[ $(run_output_conf /dev/dri/card1 2880x1920 10) == "|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
-  fail "write_output_conf clears output.conf and scale file on native KMS without connected outputs"
-# Scales connected HiDPI panels on native KMS while leaving omarchy-splash-scale absent.
-mkdir -p "$scale_root/sys/class/drm/card1-eDP-1"
+  fail "write_output_conf ignores disconnected native KMS ports and clears scale file"
+# Scales only connected HiDPI internal panels on native KMS, skipping disconnected DP-1 and leaving external 1080p/4K outputs to EDID.
+mkdir -p "$scale_root/sys/class/drm/card1-DP-2" "$scale_root/sys/class/drm/card1-HDMI-A-1" "$scale_root/sys/class/drm/card1-eDP-1"
+printf 'connected\n' >"$scale_root/sys/class/drm/card1-DP-2/status"
+printf '3840x2160\n' >"$scale_root/sys/class/drm/card1-DP-2/modes"
+printf 'connected\n' >"$scale_root/sys/class/drm/card1-HDMI-A-1/status"
+printf '1920x1080\n' >"$scale_root/sys/class/drm/card1-HDMI-A-1/modes"
 printf 'connected\n' >"$scale_root/sys/class/drm/card1-eDP-1/status"
 printf '3072x1920\n' >"$scale_root/sys/class/drm/card1-eDP-1/modes"
-[[ $(run_output_conf /dev/dri/card1 3072x1920 10) == "output * scale 2|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
-  fail "write_output_conf scales connected HiDPI panels on native KMS without writing scale file"
-pass "write_output_conf scales HiDPI displays on simpledrm and connected native KMS while keeping scale file firmware-only"
+[[ $(run_output_conf /dev/dri/card1 3072x1920 10) == "output eDP-1 scale 2|eDP-1 3072 1920 2" ]] ||
+  fail "write_output_conf scopes native KMS HiDPI scaling to eDP-1 and records NAME W H 2"
+# Scales a connected 5K external display on native KMS without forcing a 1080p internal panel to 2x.
+printf '5120x2880\n' >"$scale_root/sys/class/drm/card1-DP-2/modes"
+printf '1920x1080\n' >"$scale_root/sys/class/drm/card1-eDP-1/modes"
+[[ $(run_output_conf /dev/dri/card1 1920x1080 10) == "output DP-2 scale 2|DP-2 5120 2880 2" ]] ||
+  fail "write_output_conf scales 5K external output without scaling 1080p internal panel"
+pass "write_output_conf scales HiDPI displays on simpledrm and scopes native KMS overrides per connected output"
 
 # If stop writes $run/stopping while session is waiting for seatd to exit
 # after simpledrm is unbound, session exits immediately instead of stalling

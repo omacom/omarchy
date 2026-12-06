@@ -183,62 +183,120 @@ case " $(cat /proc/cmdline) " in
 esac
 
 # simpledrm reports no EDID, so sway defaults to scale 1 even on HiDPI panels.
-# Sway also defaults to scale 1 on native KMS unless output.conf sets scale 2,
-# so compute HiDPI scaling for both firmware and early native KMS while only
-# recording /run/omarchy-splash-scale for firmware handoff.
+# Pick scale 2 from the framebuffer's shorter side and chassis type while on
+# firmware, and record "W H SCALE" for shell/startup-cover.qml so the handoff
+# matches only monitors at that mode. On native KMS, scope scale 2 rules per
+# connected output ("output <name> scale 2" and "NAME W H 2") for HiDPI
+# internal laptop/tablet panels and 5K/6K displays, leaving all other outputs
+# to sway's and the cover's EDID calculation.
 write_output_conf() {
-  local card=${devices%%:*} modes mode="" status="" w="" h="" short=0 chassis="" scale=1
+  local card=${devices%%:*} ifs=$IFS dev modes conn out status mode w h short chassis="" scale
   >"$run/output.conf"
   rm -f /run/omarchy-splash-scale
   [ -n "$card" ] || return 0
-  for modes in /sys/class/drm/"${card##*/}"-*/modes; do
-    [ -r "$modes" ] || continue
-    if [ "$devices" != "$firmware" ] && [ -r "${modes%/modes}/status" ]; then
-      read -r status 2>/dev/null <"${modes%/modes}/status" || status=""
-      [ "$status" = "connected" ] || continue
-    fi
-    read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break
-  done
-  case $mode in
-    *x*)
-      w=${mode%x*}
-      h=${mode#*x}
-      ;;
-    *)
-      if [ "$devices" = "$firmware" ] && read -r mode 2>/dev/null </sys/class/graphics/fb0/virtual_size; then
-        case $mode in *,*)
-          w=${mode%,*}
-          h=${mode#*,}
-          ;;
-        esac
-      fi
-      ;;
-  esac
-  case $w:$h in
-    *[!0-9:]* | :* | *:) return 0 ;;
-  esac
-  if [ "$w" -le "$h" ]; then
-    short=$w
-  else
-    short=$h
-  fi
-  [ "$short" -gt 0 ] || return 0
-  if [ "$short" -ge 2560 ]; then
-    scale=2
-  elif [ "$short" -gt 1440 ]; then
-    read -r chassis 2>/dev/null </sys/class/dmi/id/chassis_type ||
-      read -r chassis 2>/dev/null </sys/firmware/devicetree/base/chassis-type || true
-    case $chassis in
-      8 | 9 | 10 | 11 | 14 | 30 | 31 | 32 | laptop | tablet | convertible | handset)
-        scale=2
+  read -r chassis 2>/dev/null </sys/class/dmi/id/chassis_type ||
+    read -r chassis 2>/dev/null </sys/firmware/devicetree/base/chassis-type || true
+
+  if [ "$devices" = "$firmware" ]; then
+    mode="" w="" h="" short=0 scale=1
+    for modes in /sys/class/drm/"${card##*/}"-*/modes; do
+      read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break
+    done
+    case $mode in
+      *x*)
+        w=${mode%x*}
+        h=${mode#*x}
+        ;;
+      *)
+        if read -r mode 2>/dev/null </sys/class/graphics/fb0/virtual_size; then
+          case $mode in *,*)
+            w=${mode%,*}
+            h=${mode#*,}
+            ;;
+          esac
+        fi
         ;;
     esac
-  fi
-  [ "$scale" = 2 ] && echo "output * scale 2" >"$run/output.conf"
-  if [ "$devices" = "$firmware" ]; then
+    case $w:$h in
+      *[!0-9:]* | :* | *:) return 0 ;;
+    esac
+    if [ "$w" -le "$h" ]; then
+      short=$w
+    else
+      short=$h
+    fi
+    [ "$short" -gt 0 ] || return 0
+    if [ "$short" -ge 2560 ]; then
+      scale=2
+    elif [ "$short" -gt 1440 ]; then
+      case $chassis in
+        8 | 9 | 10 | 11 | 14 | 30 | 31 | 32 | laptop | tablet | convertible | handset)
+          scale=2
+          ;;
+      esac
+    fi
+    [ "$scale" = 2 ] && echo "output * scale 2" >"$run/output.conf"
     echo "$w $h $scale" >/run/omarchy-splash-scale
     chmod 0644 /run/omarchy-splash-scale
+    return 0
   fi
+
+  IFS=:
+  for dev in $devices; do
+    IFS=$ifs
+    [ -n "$dev" ] || continue
+    for modes in /sys/class/drm/"${dev##*/}"-*/modes; do
+      [ -r "$modes" ] || continue
+      [ -r "${modes%/modes}/status" ] || continue
+      read -r status 2>/dev/null <"${modes%/modes}/status" || status=""
+      [ "$status" = "connected" ] || continue
+      conn=${modes%/modes}
+      conn=${conn##*/}
+      out=${conn#"${dev##*/}"-}
+      case $out in
+        "" | *[!A-Za-z0-9._-]*) continue ;;
+      esac
+      mode=""
+      read -r mode 2>/dev/null <"$modes" || continue
+      case $mode in
+        *x*)
+          w=${mode%x*}
+          h=${mode#*x}
+          ;;
+        *) continue ;;
+      esac
+      case $w:$h in
+        *[!0-9:]* | :* | *:) continue ;;
+      esac
+      if [ "$w" -le "$h" ]; then
+        short=$w
+      else
+        short=$h
+      fi
+      [ "$short" -gt 0 ] || continue
+      scale=1
+      if [ "$short" -ge 2560 ]; then
+        scale=2
+      elif [ "$short" -gt 1440 ]; then
+        case $out in
+          eDP-* | LVDS-* | DSI-*)
+            case $chassis in
+              8 | 9 | 10 | 11 | 14 | 30 | 31 | 32 | laptop | tablet | convertible | handset)
+                scale=2
+                ;;
+            esac
+            ;;
+        esac
+      fi
+      if [ "$scale" = 2 ]; then
+        echo "output $out scale 2" >>"$run/output.conf"
+        echo "$out $w $h 2" >>/run/omarchy-splash-scale
+      fi
+    done
+  done
+  IFS=$ifs
+  [ -e /run/omarchy-splash-scale ] && chmod 0644 /run/omarchy-splash-scale
+  return 0
 }
 
 # seatd puts the console into graphics mode and turns its keyboard off, so
