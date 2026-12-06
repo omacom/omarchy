@@ -202,10 +202,25 @@ omarchy_skip_leaf() {
   local vendor=""
   if omarchy_leaf_vendor "$rel" vendor; then
     if [[ ! -v _omarchy_hw_vendor ]]; then
-      local LC_ALL=C dmi="${OMARCHY_DMI_DIR:-/sys/class/dmi/id}" sys_v="" board_v=""
+      local LC_ALL=C IFS=' ' dmi=/sys/class/dmi/id sys_v="" board_v="" dt_src="" dt_compat=""
+      local -a dt_entries=()
+      if (( EUID != 0 )); then
+        [[ -n ${OMARCHY_DMI_DIR:-} ]] && dmi="$OMARCHY_DMI_DIR"
+      fi
       [[ -r $dmi/sys_vendor ]] && { read -r sys_v <"$dmi/sys_vendor" || true; }
       [[ -r $dmi/board_vendor ]] && { read -r board_v <"$dmi/board_vendor" || true; }
-      _omarchy_hw_vendor="${sys_v,,} ${board_v,,}"
+      if (( EUID != 0 )) && [[ -n ${OMARCHY_PROC_ROOT:-}${OMARCHY_SYS_ROOT:-}${OMARCHY_IMAGE_ROOT:-} ]]; then
+        [[ -n ${OMARCHY_PROC_ROOT:-} && -r $OMARCHY_PROC_ROOT/device-tree/compatible ]] && dt_src="$OMARCHY_PROC_ROOT/device-tree/compatible"
+        [[ -z $dt_src && -n ${OMARCHY_SYS_ROOT:-} && -r $OMARCHY_SYS_ROOT/firmware/devicetree/base/compatible ]] && dt_src="$OMARCHY_SYS_ROOT/firmware/devicetree/base/compatible"
+      else
+        [[ -r /proc/device-tree/compatible ]] && dt_src=/proc/device-tree/compatible
+        [[ -z $dt_src && -r /sys/firmware/devicetree/base/compatible ]] && dt_src=/sys/firmware/devicetree/base/compatible
+      fi
+      if [[ -n $dt_src ]]; then
+        mapfile -d '' -t dt_entries <"$dt_src"
+        dt_compat="${dt_entries[*]}"
+      fi
+      _omarchy_hw_vendor="${sys_v,,} ${board_v,,} ${dt_compat,,}"
     fi
 
     [[ -n ${_omarchy_hw_vendor// /} ]] || return 1
