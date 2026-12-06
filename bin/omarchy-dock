@@ -5,11 +5,12 @@
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=border [none|sharp|surface] — Choose no dock border, sharp corners, or the theme-matched app surface border
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
 # omarchy:subcommand=defaults — Restore the default dock settings and pinned apps
-# omarchy:examples=omarchy dock position left | omarchy dock visibility always | omarchy dock pin folio
+# omarchy:examples=omarchy dock position left | omarchy dock visibility always | omarchy dock pin folio | omarchy dock border surface
 
 set -euo pipefail
 
@@ -31,6 +32,10 @@ Usage: omarchy dock <command> [args...]
                                        behind the dock, none leaves them
                                        clear, and auto is clear until the
                                        workspace has a window; prints the
+                                       setting when given none
+  border [none|sharp|surface]       Dock border; none keeps the shelf plain,
+                                       sharp uses square corners, and surface
+                                       follows the app border tokens; prints the
                                        setting when given none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
@@ -159,6 +164,18 @@ cmd_background() {
   sync_glass
 }
 
+cmd_border() {
+  if (( $# == 0 )); then
+    jq -r ".dock.border // \"surface\"" "$(source_file)"
+    return
+  fi
+
+  local border="$1"
+  (( $# == 1 )) || fail "border takes a single value"
+  [[ $border =~ ^(none|sharp|surface)$ ]] || fail "border must be none, sharp, or surface"
+  commit "$NORMALIZE | .dock.border = \$border" --arg border "$border"
+}
+
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
   commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
@@ -172,6 +189,7 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
+  border) cmd_border "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
