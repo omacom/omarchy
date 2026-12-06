@@ -377,11 +377,13 @@ done
 pass "NVIDIA generation predicates route without arguments"
 pass "NVIDIA generation predicates ignore other classifier copies on PATH"
 
+! omarchy-hw-nvidia-without-gsp || fail "a Turing-only GPU does not match the legacy predicate"
 mkdir -p "$nvidia_pci/0000:02:00.0"
 cp "$nvidia_pci/0000:01:00.0/"{vendor,class} "$nvidia_pci/0000:02:00.0/"
 for ids in 0x13c2:0x1e00 0x1e00:0x13c2; do
   echo "${ids%:*}" > "$nvidia_pci/0000:01:00.0/device"
   echo "${ids#*:}" > "$nvidia_pci/0000:02:00.0/device"
   [[ $(omarchy-hw-nvidia-arch) == "modern" ]] || fail "mixed GPUs keep the existing modern-first selection"
+  omarchy-hw-nvidia-without-gsp || fail "mixed GPUs still have an NVIDIA GPU without GSP"
 done
-pass "NVIDIA stack selection is independent of PCI address order"
+pass "Mixed NVIDIA GPUs keep both predicates and prefer the modern stack in either PCI order"

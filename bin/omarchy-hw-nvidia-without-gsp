@@ -6,4 +6,4 @@
 # See that helper for why 0x1340 <= ID < 0x1e00 is the legacy span.
 dir=${BASH_SOURCE[0]%/*}
 [[ $dir != "${BASH_SOURCE[0]}" ]] || dir=.
-[[ $("$dir/omarchy-hw-nvidia-arch") == "legacy" ]]
+[[ $("$dir/omarchy-hw-nvidia-arch" --legacy) == "legacy" ]]
