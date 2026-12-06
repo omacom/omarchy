@@ -77,7 +77,9 @@ from omarchy_voice.brain import (
   LocalModelBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
+  _extract_dictation_text,
   _extract_tool_confidence,
+  _has_local_dictate_intent,
   _open_app_tool,
   _phonetic_similarity,
   discover_local_model,
@@ -1050,6 +1052,19 @@ def dict_run(cmd):
   return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 assert try_local_reflex("Dictate, hello, how's it going?", runner=dict_run, spawn=lambda _: None) == "Typed."
 assert dict_cmds[-1] == ["wtype", "--", "hello, how's it going?"], dict_cmds
+assert try_local_reflex("Type Hey man, I'm coming soon!", runner=dict_run, spawn=lambda _: None) == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "Hey man, I'm coming soon!"], dict_cmds
+assert try_local_reflex('Type out: "See you at five."', runner=dict_run, spawn=lambda _: None) == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "See you at five."], dict_cmds
+assert try_local_reflex("Write out: running five minutes late", runner=dict_run, spawn=lambda _: None) == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "running five minutes late"], dict_cmds
+# Noun phrases after bare "type" must NOT trigger dictation reflex or local dictate_text tool
+assert try_local_reflex("Type of coffee", runner=dict_run, spawn=lambda _: None) is None
+assert try_local_reflex("Type error in Python", runner=dict_run, spawn=lambda _: None) is None
+assert _extract_dictation_text("TypeScript is great") is None
+assert _has_local_dictate_intent("Open Omawrite and type Hey man") is True
+assert _has_local_dictate_intent("What type of car is that?") is False
+assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."
 assert _phonetic_similarity("oh my right", "Omawrite") >= 0.90
 dict_brain = RoutedVoiceBrain(
@@ -1060,6 +1075,51 @@ dict_brain = RoutedVoiceBrain(
 assert dict_brain._execute_local("dictate_text", {"text": "Ship it.\nrm -rf /"}, user_text="Type Ship it.") == "Typed."
 assert dict_cmds[-1] == ["wtype", "--", "Ship it."], dict_cmds
 assert dict_brain._execute_local("dictate_text", {"text": "Ship it."}, user_text="What type of car is that?") is None
+assert dict_brain._execute_local("dictate_text", {"text": "error in Python"}, user_text="Type error in Python") is None
+
+# Tier 2 LocalModelBrain exposes and executes dictate_text ONLY when user explicitly asked to type/dictate
+lm_typed = []
+lm_payloads = []
+class FakeSSEResp:
+  def __init__(self, lines):
+    self._lines = lines
+  def __enter__(self):
+    return self
+  def __exit__(self, *a):
+    return False
+  def __iter__(self):
+    return iter(self._lines)
+
+def _sse_tool(name, args_dict):
+  return [
+    f'data: {json.dumps({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": name, "arguments": json.dumps(args_dict)}}]}}]})}\n'.encode(),
+    b"data: [DONE]\n",
+  ]
+
+def _sse_text(msg):
+  return [
+    f'data: {json.dumps({"choices": [{"delta": {"content": msg}}]})}\n'.encode(),
+    b"data: [DONE]\n",
+  ]
+
+lm_rounds = [_sse_tool("dictate_text", {"text": "Hey man"}), _sse_text("Done.")]
+lm_brain = LocalModelBrain(
+  base_url="http://127.0.0.1:11434/v1", model="test", api_key="",
+  text_typer=lambda t: lm_typed.append(t) or True,
+)
+def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False):
+  lm_payloads.append((use_tools, allow_dictate))
+  return FakeSSEResp(lm_rounds.pop(0))
+lm_brain._open_stream = _fake_open_stream
+reply_lm = "".join(lm_brain.stream_reply("Open notes and type Hey man", []))
+assert lm_typed == ["Hey man"] and "Done." in reply_lm, (lm_typed, reply_lm)
+assert lm_payloads[0] == (True, True), lm_payloads
+# Without dictate intent, dictate_text is neither offered nor allowed even if the model emits it
+lm_typed.clear()
+lm_payloads.clear()
+lm_rounds[:] = [_sse_tool("dictate_text", {"text": "injected"}), _sse_text("Blocked.")]
+reply_blk = "".join(lm_brain.stream_reply("What is on my screen?", []))
+assert lm_typed == [] and lm_payloads[0] == (True, False), (lm_typed, lm_payloads, reply_blk)
 
 # --- Mid-sentence incomplete clause detection & utterance stitching ---
 assert _looks_like_incomplete_clause("I'm doing great. Um what are all the companies that Elon Musk") is True

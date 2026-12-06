@@ -58,9 +58,10 @@ ROUTER_TOOLS = [
 ]
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, see_screen, web_lookup. "
-  "You CANNOT open apps or see the screen by text alone — you MUST emit a tool call first. "
+  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
+  "You CANNOT open apps, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
   "Always use open_app for programs, and if it returns not_installed say so briefly. "
+  "Use dictate_text ONLY when the user explicitly asks to type, dictate, or write text into the focused window. "
   "Use web_lookup only when the user asks for current events, recent news, or factual details you are unsure about; answer general knowledge directly without tools. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
@@ -80,6 +81,23 @@ DESKTOP_TOOLS = [
           "name": {"type": "string", "description": "App name (e.g. browser, text editor, terminal, Spotify, HEY, Basecamp)"},
         },
         "required": ["name"],
+      },
+    },
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "dictate_text",
+      "description": (
+        "Type literal spoken text directly into the currently focused application window. "
+        "Use ONLY when the user explicitly asks to type, dictate, write out, or enter text into a focused app."
+      ),
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string", "description": "Exact text to type into the focused window"},
+        },
+        "required": ["text"],
       },
     },
   },
@@ -549,10 +567,9 @@ def try_local_reflex(
     if (ws := _parse_workspace_num(m.group(1))) is not None:
       return _dispatch("switch_workspace", {"target": str(ws)})
 
-  # Direct explicit dictation fast-path ("Dictate, hello, how's it going?") preserves exact punctuation.
-  if dm_dictate := re.match(r"^(?:(?:please|can you|could you)\s+)?dictate[\s,:-]+(.+)$", user_text.strip(), re.IGNORECASE):
-    if dm_dictate.group(1).strip():
-      return _dispatch("dictate_text", {"text": dm_dictate.group(1).strip()})
+  # Direct explicit dictation fast-path ("Dictate, ..." / "Type ..." / "Write out ...") preserves exact punctuation.
+  if (dictated := _extract_dictation_text(user_text)) is not None:
+    return _dispatch("dictate_text", {"text": dictated})
 
   # Conversational workspace follow-up: e.g. user said "Go to workspace 2", then just says "Three."
   if history:
@@ -866,7 +883,7 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
 
 
 class LocalModelBrain:
-  """Streaming SSE client with safe desktop tools (open_app, see_screen, web_lookup) for a local text model."""
+  """Streaming SSE client with safe desktop tools (open_app, dictate_text, see_screen, web_lookup) for a local text model."""
 
   MAX_TOOL_ROUNDS = 4
 
@@ -878,6 +895,7 @@ class LocalModelBrain:
     app_opener: Callable[[str], str] | None = None,
     screen_capturer: Callable[[], bytes | None] | None = None,
     web_lookup: Callable[[str, str], str] | None = None,
+    text_typer: Callable[[str], bool] | None = None,
     allow_desktop_actions: bool = True,
   ) -> None:
     self.base_url = base_url.rstrip("/")
@@ -886,11 +904,19 @@ class LocalModelBrain:
     self.app_opener = app_opener or _open_app_tool
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.web_lookup = web_lookup or _web_lookup_tool
+    self.text_typer = text_typer or (lambda text: _type_dictated_text(text, _run_quiet))
     self.allow_desktop_actions = allow_desktop_actions
     self._screen_in_history = False
     self.name = f"local:{model}"
 
-  def _open_stream(self, url: str, messages: list[dict], use_tools: bool, allow_web: bool = True):
+  def _open_stream(
+    self,
+    url: str,
+    messages: list[dict],
+    use_tools: bool,
+    allow_web: bool = True,
+    allow_dictate: bool = False,
+  ):
     payload: dict = {
       "model": self.model,
       "messages": messages,
@@ -902,7 +928,9 @@ class LocalModelBrain:
     if use_tools:
       blocked = set()
       if not self.allow_desktop_actions:
-        blocked.update(("open_app", "see_screen"))
+        blocked.update(("open_app", "see_screen", "dictate_text"))
+      if not allow_dictate:
+        blocked.add("dictate_text")
       if not allow_web:
         blocked.add("web_lookup")
       tools = [t for t in DESKTOP_TOOLS if t["function"]["name"] not in blocked] if blocked else DESKTOP_TOOLS
@@ -948,6 +976,7 @@ class LocalModelBrain:
     if image_jpeg:
       self._screen_in_history = True
     has_screen = bool(image_jpeg) or self._screen_in_history
+    allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
     yielded_any = False
 
     for round_idx in range(self.MAX_TOOL_ROUNDS):
@@ -956,7 +985,9 @@ class LocalModelBrain:
       # Force a clean spoken answer on the final round if prior tool calls produced no prose yet.
       round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
-        resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_web=not has_screen)
+        resp_cm = self._open_stream(
+          url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
+        )
       except urllib.error.HTTPError as exc:
         if exc.code in (400, 422) and any(
           isinstance(m.get("content"), list) for m in messages
@@ -967,10 +998,12 @@ class LocalModelBrain:
             else {"role": "user", "content": "This local model does not support image input; tell the user briefly."}
             for m in messages
           ]
-          resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_web=not has_screen)
+          resp_cm = self._open_stream(
+            url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
+          )
         elif round_tools and exc.code in (400, 422):
           use_tools = False
-          resp_cm = self._open_stream(url, messages, use_tools=False, allow_web=False)
+          resp_cm = self._open_stream(url, messages, use_tools=False, allow_web=False, allow_dictate=False)
         else:
           raise
 
@@ -1029,6 +1062,17 @@ class LocalModelBrain:
             all_silent_ok = False
           else:
             result = self.app_opener(str(parsed_args.get("name") or ""))
+        elif fn_name == "dictate_text" and isinstance(parsed_args, dict):
+          if not allow_dictate:
+            result = "blocked: dictate_text requires an explicit user request to type or dictate text."
+            all_silent_ok = False
+          else:
+            text_to_type = str(parsed_args.get("text") or "").strip()
+            if not text_to_type:
+              result = "error: empty text"
+              all_silent_ok = False
+            else:
+              result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
         elif fn_name == "see_screen":
           if not self.allow_desktop_actions:
             result = "blocked: screen capture is disabled for remote speech transcripts."
@@ -1204,6 +1248,52 @@ _DICTATE_INTENT_RE = re.compile(
   r"(?:dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)\b",
   re.IGNORECASE,
 )
+_DICTATE_LITERAL_RE = re.compile(
+  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+  r"(?P<verb>dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)"
+  r"[\s,:-]+(?P<body>.+)$",
+  re.IGNORECASE,
+)
+# Noun phrases after bare "type " that are questions/statements, never dictation commands.
+_TYPE_NOUN_FOLLOW_RE = re.compile(
+  r"^(?:of|error|errors|system|systems|safety|check|checking|checker|hint|hints|"
+  r"annotation|annotations|face|faces|setting|script|is|are|was|were|"
+  r"in\s+(?:python|rust|go|ruby|js|javascript|typescript|c\+\+))\b",
+  re.IGNORECASE,
+)
+_LOCAL_DICTATE_INTENT_RE = re.compile(
+  r"\b(?P<verb>dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)\b"
+  r"(?:[\s,:-]+(?P<after>\S+(?:\s+\S+)?))?",
+  re.IGNORECASE,
+)
+
+
+def _extract_dictation_text(user_text: str) -> str | None:
+  """Extract literal text from explicit dictation/typing commands while rejecting 'type of ...' nouns."""
+  m = _DICTATE_LITERAL_RE.match((user_text or "").strip())
+  if not m:
+    return None
+  verb = m.group("verb").strip().lower()
+  body = m.group("body").strip()
+  if verb == "type" and _TYPE_NOUN_FOLLOW_RE.match(body):
+    return None
+  if len(body) >= 2 and (
+    (body[0] == body[-1] and body[0] in ('"', "'"))
+    or (body[0] == "\u201c" and body[-1] == "\u201d")
+  ):
+    body = body[1:-1].strip()
+  return body or None
+
+
+def _has_local_dictate_intent(user_text: str) -> bool:
+  """Return True when the user asked to dictate/type text (including multi-step 'open X and type Y')."""
+  for m in _LOCAL_DICTATE_INTENT_RE.finditer(user_text or ""):
+    verb = m.group("verb").strip().lower()
+    after = (m.group("after") or "").strip()
+    if verb == "type" and _TYPE_NOUN_FOLLOW_RE.match(after):
+      continue
+    return True
+  return False
 
 _SIDE_EFFECT_TOOLS = frozenset({
   "open_app",
@@ -1683,15 +1773,16 @@ def execute_desktop_tool(
     return None
 
   if tool_name == "dictate_text":
-    if user_text and not _DICTATE_INTENT_RE.search(user_text):
-      return None
-    literal_m = re.match(
-      r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
-      r"(?:dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)[\s,:-]+(.+)$",
-      (user_text or "").strip(),
-      re.IGNORECASE,
-    )
-    text = literal_m.group(1).strip() if literal_m else str(args.get("text") or "").strip()
+    if user_text:
+      if not _DICTATE_INTENT_RE.search(user_text):
+        return None
+      extracted = _extract_dictation_text(user_text)
+      # Reject bare "type of ..." / "type error ..." noun phrases that matched _DICTATE_INTENT_RE.
+      if extracted is None and _DICTATE_LITERAL_RE.match(user_text.strip()):
+        return None
+      text = extracted if extracted is not None else str(args.get("text") or "").strip()
+    else:
+      text = str(args.get("text") or "").strip()
     if not text:
       return None
     return "Typed." if _type_dictated_text(text, run) else "I couldn't type into that window."
