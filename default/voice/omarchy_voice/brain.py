@@ -882,6 +882,51 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
         yield delta
 
 
+def _active_window_info(runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None) -> tuple[str, str, str]:
+  """Return (address, class_lower, title_lower) for the currently focused Hyprland window."""
+  run = runner or _run_quiet
+  proc = run(["hyprctl", "-j", "activewindow"])
+  if proc.returncode != 0 or not proc.stdout.strip():
+    return "", "", ""
+  try:
+    data = json.loads(proc.stdout)
+  except ValueError:
+    return "", "", ""
+  if not isinstance(data, dict):
+    return "", "", ""
+  return (
+    str(data.get("address") or ""),
+    str(data.get("class") or "").lower(),
+    str(data.get("title") or "").lower(),
+  )
+
+
+def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
+  tokens = [t for t in re.findall(r"[a-z0-9]+", (app_name or "").lower()) if len(t) >= 2]
+  if not tokens:
+    return False
+  hay = f"{win_class} {win_title}"
+  return any(t in hay for t in tokens)
+
+
+def _wait_for_app_focus(
+  app_name: str,
+  prev_address: str,
+  timeout: float = 2.5,
+  runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+) -> bool:
+  """Wait until Hyprland focuses a new window (or an already-focused matching window) after open_app."""
+  deadline = time.monotonic() + max(0.05, timeout)
+  while True:
+    addr, cls, title = _active_window_info(runner=runner)
+    if addr and (addr != prev_address or _window_matches_app(app_name, cls, title)):
+      time.sleep(0.1)
+      return True
+    if time.monotonic() >= deadline:
+      return False
+    time.sleep(0.05)
+
+
 class LocalModelBrain:
   """Streaming SSE client with safe desktop tools (open_app, dictate_text, see_screen, web_lookup) for a local text model."""
 
@@ -896,6 +941,8 @@ class LocalModelBrain:
     screen_capturer: Callable[[], bytes | None] | None = None,
     web_lookup: Callable[[str, str], str] | None = None,
     text_typer: Callable[[str], bool] | None = None,
+    active_window_fn: Callable[[], tuple[str, str, str]] | None = None,
+    focus_waiter: Callable[[str, str], bool] | None = None,
     allow_desktop_actions: bool = True,
   ) -> None:
     self.base_url = base_url.rstrip("/")
@@ -905,6 +952,8 @@ class LocalModelBrain:
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.web_lookup = web_lookup or _web_lookup_tool
     self.text_typer = text_typer or (lambda text: _type_dictated_text(text, _run_quiet))
+    self.active_window_fn = active_window_fn or _active_window_info
+    self.focus_waiter = focus_waiter or _wait_for_app_focus
     self.allow_desktop_actions = allow_desktop_actions
     self._screen_in_history = False
     self.name = f"local:{model}"
@@ -977,6 +1026,8 @@ class LocalModelBrain:
       self._screen_in_history = True
     has_screen = bool(image_jpeg) or self._screen_in_history
     allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
+    pending_focus: tuple[str, str] | None = None
+    open_app_failed = False
     yielded_any = False
 
     for round_idx in range(self.MAX_TOOL_ROUNDS):
@@ -1060,18 +1111,35 @@ class LocalModelBrain:
           if not self.allow_desktop_actions:
             result = "blocked: desktop actions are disabled for remote speech transcripts."
             all_silent_ok = False
+            open_app_failed = True
           else:
-            result = self.app_opener(str(parsed_args.get("name") or ""))
+            target_app = str(parsed_args.get("name") or "")
+            prev_addr = self.active_window_fn()[0] if allow_dictate else ""
+            result = self.app_opener(target_app)
+            if result.strip() == "exit=0":
+              pending_focus = (target_app, prev_addr)
+              open_app_failed = False
+            else:
+              pending_focus = None
+              open_app_failed = True
         elif fn_name == "dictate_text" and isinstance(parsed_args, dict):
           if not allow_dictate:
             result = "blocked: dictate_text requires an explicit user request to type or dictate text."
+            all_silent_ok = False
+          elif open_app_failed:
+            result = "error: skipped typing because opening the requested app failed"
             all_silent_ok = False
           else:
             text_to_type = str(parsed_args.get("text") or "").strip()
             if not text_to_type:
               result = "error: empty text"
               all_silent_ok = False
+            elif pending_focus is not None and not self.focus_waiter(pending_focus[0], pending_focus[1]):
+              result = f"error: timed out waiting for {pending_focus[0]} to take focus before typing"
+              pending_focus = None
+              all_silent_ok = False
             else:
+              pending_focus = None
               result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
         elif fn_name == "see_screen":
           if not self.allow_desktop_actions:
@@ -1245,12 +1313,12 @@ _OPEN_APP_INTENT_RE = re.compile(r"\b(?:open|launch|start|run|pull up|fire up|br
 _TIMER_INTENT_RE = re.compile(r"\b(?:timer|alarm|remind(?:er)?|countdown|minutes?|mins?|seconds?|secs?|hours?|hrs?)\b", re.IGNORECASE)
 _DICTATE_INTENT_RE = re.compile(
   r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
-  r"(?:dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)\b",
+  r"(?:dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)\b",
   re.IGNORECASE,
 )
 _DICTATE_LITERAL_RE = re.compile(
   r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
-  r"(?P<verb>dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)"
+  r"(?P<verb>dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)"
   r"[\s,:-]+(?P<body>.+)$",
   re.IGNORECASE,
 )
@@ -1261,6 +1329,12 @@ _TYPE_NOUN_FOLLOW_RE = re.compile(
   r"in\s+(?:python|rust|go|ruby|js|javascript|typescript|c\+\+))\b",
   re.IGNORECASE,
 )
+# Requests to compose/draft content ("type a short email to Sam") belong to the LLM, not literal reflex typing.
+_COMPOSE_REQUEST_RE = re.compile(
+  r"^(?:(?:me\s+)?(?:a|an|some)\s+)?(?:(?:short|quick|brief|long|nice|polite|formal|casual|birthday|thank[- ]you|welcome|follow[- ]up)\s+)*"
+  r"(?:email|message|letter|note|reply|response|draft|paragraph|summary|essay|poem|story|list|caption|tweet|post)\b",
+  re.IGNORECASE,
+)
 _LOCAL_DICTATE_INTENT_RE = re.compile(
   r"\b(?P<verb>dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)\b"
   r"(?:[\s,:-]+(?P<after>\S+(?:\s+\S+)?))?",
@@ -1269,7 +1343,7 @@ _LOCAL_DICTATE_INTENT_RE = re.compile(
 
 
 def _extract_dictation_text(user_text: str) -> str | None:
-  """Extract literal text from explicit dictation/typing commands while rejecting 'type of ...' nouns."""
+  """Extract literal text from explicit dictation/typing commands while rejecting noun/compose phrases."""
   m = _DICTATE_LITERAL_RE.match((user_text or "").strip())
   if not m:
     return None
@@ -1277,10 +1351,13 @@ def _extract_dictation_text(user_text: str) -> str | None:
   body = m.group("body").strip()
   if verb == "type" and _TYPE_NOUN_FOLLOW_RE.match(body):
     return None
-  if len(body) >= 2 and (
+  quoted = len(body) >= 2 and (
     (body[0] == body[-1] and body[0] in ('"', "'"))
     or (body[0] == "\u201c" and body[-1] == "\u201d")
-  ):
+  )
+  if not quoted and _COMPOSE_REQUEST_RE.match(body):
+    return None
+  if quoted:
     body = body[1:-1].strip()
   return body or None
 
