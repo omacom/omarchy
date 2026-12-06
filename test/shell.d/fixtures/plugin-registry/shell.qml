@@ -695,6 +695,14 @@ ShellRoot {
     root.assertEqual(registry.resolveEnabledId("omarchy.grouped-panel"), "local.grouped-panel", "safe mode off again: resolveEnabledId returns clone")
     root.assertDeepEqual(root.config, case4Snapshot, "safe mode case 4 leaves config untouched after exit")
 
+    // 4b. Disabling the restored source in safe mode turns it off, and it stays off once the clone goes.
+    registry.safeMode = true
+    registry.setEnabled("omarchy.grouped-panel", false)
+    root.assertTrue(!registry.isEnabled("omarchy.grouped-panel"), "safe mode: disabling a clone-restored source turns it off")
+    registry.safeMode = false
+    registry.setEnabled("local.grouped-panel", false)
+    root.assertTrue(!registry.isEnabled("omarchy.grouped-panel"), "an explicitly disabled source stays off after its clone is disabled")
+
     // 5a. A first-party plugin disabled directly by the user (no clone) stays disabled in safe mode.
     root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
     registry.setEnabled("omarchy.uncloned-panel", false)
