@@ -95,6 +95,7 @@ case_dir="$test_tmp/desktop"
 mkdir -p "$case_dir/phy" "$case_dir/nm" "$case_dir/modules"
 add_wifi_iface "$case_dir" wlp0s20f3 iwlwifi 0x8086 0x7e40
 add_power_supply "$case_dir" hidpp_battery_0 Battery "" Device
+printf 'Discharging\n' >"$case_dir/ps/hidpp_battery_0/status"
 run_wifi_ps "$case_dir" auto
 [[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
   fail "desktop without a system battery keeps Wi-Fi power save off" "$(<"$iw_log")"
