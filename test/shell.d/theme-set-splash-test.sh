@@ -445,7 +445,9 @@ grep -qx 'background=#112233' "$test_tmp/esp-sboot/loader/credentials/omarchy-sp
 # again where omarchy-boot-sync keeps one, and nowhere else.
 sboot_initrd=$test_tmp/esp-sboot/loader/credentials/omarchy-colors.cpio
 [[ ! -e $sboot_initrd ]] || fail "an ESP whose entries name no splash initrd gets none"
-: >"$sboot_initrd"
+printf 'accent=#778899\n' >"$test_tmp/esp-sboot/loader/credentials/omarchy-splash.cred"
+"$ROOT/bin/omarchy-boot-splash-initrd" "$test_tmp/esp-sboot" ||
+  fail "prepare a splash initrd with the old theme color"
 run_writer '
   PATH="'"$ROOT"'/bin:$PATH"
   resolve_esp() { echo "'"$test_tmp"'/esp-sboot"; }

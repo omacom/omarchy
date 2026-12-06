@@ -486,6 +486,13 @@ OMARCHY_BOOT_DEFER_DEFAULT=1 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live.conf ]] || fail "Type 1 entry preserved while default deferred"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "Type 1 kernel preserved while default deferred"
 [[ -f $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "splash initrd preserved while a Type 1 entry names it"
+oneshot "omarchy-$ns-snap_signed-snapshot-12.conf"
+run_sb_sync sync >/dev/null
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] ||
+  fail "the one-shot Type 1 entry survives disabling secure_boot"
+[[ -f $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] ||
+  fail "splash initrd preserved for the one-shot Type 1 entry"
+oneshot ""
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "UKI restored after disabling secure_boot"
 [[ -z $(ls -A "$test_tmp/esp/loader/entries") ]] || fail "Type 1 entries removed after disabling secure_boot"
