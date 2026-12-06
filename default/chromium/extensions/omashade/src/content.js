@@ -49,26 +49,33 @@
     }
   })();
 
-  const youtube = ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(location.hostname);
-  const gmail = location.hostname === 'mail.google.com';
+  const host = location.hostname;
+  const youtube = ['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(host);
+  const gmail = host === 'mail.google.com';
+  const googleHost = host === 'google.com' || host.endsWith('.google.com');
+  const googleDocsSuite = host === 'docs.google.com';
+  const googleSlides = googleDocsSuite && /^\/(?:a\/[^/]+\/)?presentation\//.test(location.pathname);
+  const googleMaps = host === 'maps.google.com' || (googleHost && /^\/maps(\/|$)/.test(location.pathname));
+  const googleFonts = host === 'fonts.google.com';
+  const googleDevelopers = host === 'developers.google.com';
   // Apps that draw the document itself (cells, fills, gridlines, text) as pixels, out of
   // reach of CSS colors: Excel for the web in its *-excel.officeapps.live.com frame or as
   // excel.cloud.microsoft, the Google Sheets grid, Google Docs page tiles and Word viewer
   // page images. `surface` is the swatch white paper becomes: document pages sit one step
-  // above the app around them.
+  // above the app around them (lighter than bg on both dark and light themes).
   const canvasApp = (() => {
-    const host = location.hostname;
     if (host === 'excel.cloud.microsoft' || (host.endsWith('.officeapps.live.com') && host.includes('excel'))) {
       return { sel: 'canvas', surface: 'bg' };
     }
     // The read-only Word viewer (Office Online view.aspx) ships each page as an image.
-    if (host.endsWith('-word-view.officeapps.live.com')) return { sel: 'img.WACPageImg', surface: 'field' };
-    if (host !== 'docs.google.com') return null;
-    if (/^\/spreadsheets\//.test(location.pathname)) return { sel: '#waffle-grid-container canvas', surface: 'bg' };
-    if (/^\/document\//.test(location.pathname)) return { sel: 'canvas.kix-canvas-tile-content', surface: 'field' };
+    if (host.endsWith('-word-view.officeapps.live.com')) return { sel: 'img.WACPageImg', surface: 'paper' };
+    if (!googleDocsSuite) return null;
+    if (/^\/(?:a\/[^/]+\/)?spreadsheets\//.test(location.pathname)) return { sel: '#waffle-grid-container canvas', surface: 'bg' };
+    if (/^\/(?:a\/[^/]+\/)?document\//.test(location.pathname)) return { sel: 'canvas.kix-canvas-tile-content', surface: 'paper' };
     return null;
   })();
   const RAMP_ID = 'omashade-ramp';
+  const ICON_ID = 'omashade-icon';
   const YOUTUBE_CANVAS = 'html,body,ytd-app,#page-manager,ytd-watch-flexy,ytd-watch-grid,#full-bleed-container';
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -107,6 +114,7 @@
   let printing = false;
   let mapper = null;
   let siteL = 1;
+  let siteLMeasured = false;
   let version = 0;
   let ctx = null;
   let baseEl = null;
@@ -885,6 +893,8 @@
   function mapStyle(style, slot, canvasBackground = null, ownVars = true) {
     const decls = [];
     const vars = new Map();
+    const masked = X.hasUrlMask(style);
+    const propRole = (p) => (masked && (p === 'background-color' || p === 'background') ? 'text' : X.roleOf(p));
     let pending = false;
     for (let i = 0; i < style.length; i++) {
       const prop = style[i];
@@ -916,7 +926,7 @@
         rec.prio = prio;
         continue;
       }
-      const mapped = canvasBackground && prop === 'background-color' ? canvasBackground : X.transformValue(v, X.roleOf(prop), ctx);
+      const mapped = canvasBackground && prop === 'background-color' ? canvasBackground : X.transformValue(v, propRole(prop), ctx);
       if (mapped === v) {
         state.delete(prop);
         continue;
@@ -966,6 +976,11 @@
   // restored on disable, palette change, print and copy. Editable content is never touched.
   const editable = (el) =>
     doc.designMode === 'on' || el.isContentEditable || (el.parentElement && el.parentElement.isContentEditable);
+  // Google Slides composes photos, background images, shapes and SVG text into one
+  // WYSIWYG slide canvas; recoloring SVG text independently of slide images makes
+  // dark text on light slide backgrounds unreadable.
+  const slideArtwork = (el) =>
+    googleSlides && !!el.closest && !!el.closest('#pages svg, .punch-filmstrip-thumbnails svg');
 
   function processTree(node) {
     if (node.nodeType === 1) {
@@ -986,7 +1001,7 @@
     }
     const style = el.style;
     if (!style) return false;
-    if (editable(el)) {
+    if (editable(el) || slideArtwork(el)) {
       restoreInline(el);
       return false;
     }
@@ -1212,7 +1227,7 @@
   // bgcolor="#fff", <font color>, <body text/link>, SVG fill="#000": one rule per distinct
   // value in the lowest layer, so any page CSS (hover fills, highlight classes) still wins.
   function collectPres(el) {
-    if (!running || el.nodeType !== 1) return;
+    if (!running || el.nodeType !== 1 || slideArtwork(el)) return;
     const map = (c, role) => C.format(mapper.map(c, role));
     const legacy = (attr, sel, prop, role) => {
       const v = el.getAttribute(attr);
@@ -1230,10 +1245,11 @@
       legacy('alink', 'body$ :link:active,body$ :visited:active', 'color', 'text');
     }
     if (el.namespaceURI === SVG_NS) {
+      const scope = googleSlides ? ':not(#pages svg *,.punch-filmstrip-thumbnails svg *)' : '';
       for (const attr of ['fill', 'stroke', 'stop-color', 'flood-color']) {
         const v = el.getAttribute(attr);
         const c = v && C.parse(v);
-        if (c) addPres(`svg|${attr}|${v}`, `[${attr}=${quote(v)}]`, `${attr}:${map(c, 'text')}`);
+        if (c) addPres(`svg|${attr}|${v}`, `[${attr}=${quote(v)}]${scope}`, `${attr}:${map(c, 'text')}`);
       }
     }
   }
@@ -1304,6 +1320,7 @@
   }
 
   function checkScrim(el) {
+    if (el.closest('.html5-video-player, [class*="video-player"]')) return setScrim(el, false);
     const r = el.getBoundingClientRect();
     if (r.width < 64 || r.height < 24) return setScrim(el, false);
     const cs = getComputedStyle(el);
@@ -1321,12 +1338,22 @@
 
   const containerOf = (el) => el.parentElement || (el.parentNode && el.parentNode.host) || null;
 
+  function hasOverlappingVideo(container, box) {
+    for (const v of container.querySelectorAll('video')) {
+      const vr = v.getBoundingClientRect();
+      if (vr.width >= box.width * 0.5 && vr.height >= box.height * 0.5 &&
+        vr.right > box.left && vr.left < box.right && vr.bottom > box.top && vr.top < box.bottom) return true;
+    }
+    return false;
+  }
+
   // A picture layer is often a few levels away from the copy it sits behind (Sleeknote:
   // form > … > .column-bg, copy under form > ul > li > …). Look in nearby containers,
-  // but stop once one is much larger than the picture.
+  // but stop once one is much larger than the picture or hosts a video player.
   function textBeside(el, r) {
     let c = containerOf(el);
     for (let k = 0; c && k < 5; k++, c = containerOf(c)) {
+      if (hasOverlappingVideo(c, r)) return false;
       if (textOver(c, el, r)) return true;
       const cr = c.getBoundingClientRect();
       if (cr.width * cr.height > r.width * r.height * 4) return false;
@@ -1462,69 +1489,121 @@
   // inversion a hue rotation would turn blue cells orange, so H is the identity there.
   const HUE_180 = [[-0.574, 1.43, 0.144], [0.426, 0.43, 0.144], [0.426, 1.43, -0.856]];
   const SAME_HUE = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  function placeRamp(surface) {
+  function matrixValues(surface, fgHex, scale = 1) {
     const bg = C.parse(surface);
-    const fg = C.parse(mapper.swatch.fg);
-    if (!bg || !fg) return;
+    const fg = C.parse(fgHex);
+    if (!bg || !fg) return null;
     const H = C.toOklab(fg).L > C.toOklab(bg).L ? HUE_180 : SAME_HUE;
-    const values = ['r', 'g', 'b'].map((k, i) => {
-      const d = (fg[k] - bg[k]) / 255;
+    return ['r', 'g', 'b'].map((k, i) => {
+      const d = ((fg[k] - bg[k]) / 255) * scale;
       return [...H[i].map((h) => +(-d * h).toFixed(4)), 0, +(fg[k] / 255).toFixed(4)].join(' ');
     }).join(' ') + ' 0 0 0 1 0';
+  }
+
+  function placeFilter(id, values) {
+    if (!values) return;
     if (!rampEl) {
       // Built node by node: Trusted Types pages (Google Docs) refuse innerHTML strings.
       rampEl = doc.createElementNS(SVG_NS, 'svg');
       rampEl.setAttribute('data-omashade', 'ramp');
       rampEl.setAttribute('aria-hidden', 'true');
       rampEl.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden');
-      const filter = doc.createElementNS(SVG_NS, 'filter');
-      filter.setAttribute('id', RAMP_ID);
+    }
+    let filter = rampEl.querySelector(`#${id}`);
+    if (!filter) {
+      filter = doc.createElementNS(SVG_NS, 'filter');
+      filter.setAttribute('id', id);
       filter.setAttribute('color-interpolation-filters', 'sRGB');
       filter.appendChild(doc.createElementNS(SVG_NS, 'feColorMatrix')).setAttribute('type', 'matrix');
       rampEl.appendChild(filter);
     }
-    rampEl.querySelector('feColorMatrix').setAttribute('values', values);
+    filter.querySelector('feColorMatrix').setAttribute('values', values);
     if (!rampEl.isConnected && doc.documentElement) doc.documentElement.appendChild(rampEl);
   }
 
   function siteCss() {
+    let css = '';
+    const s = mapper.swatch;
     if (canvasApp) {
-      placeRamp(mapper.swatch[canvasApp.surface] || mapper.swatch.bg);
-      return `${canvasApp.sel}{filter:url(#${RAMP_ID}) !important;}`;
+      placeFilter(RAMP_ID, matrixValues(s[canvasApp.surface] || s.bg, s.fg));
+      css += `${canvasApp.sel}{filter:url(#${RAMP_ID}) !important;}`;
+    }
+    if (googleHost && mapper.mode === 'dark') {
+      // Slightly compressed slope so #444746 / #5f6368 Material icons land crisp near fg.
+      placeFilter(ICON_ID, matrixValues(s.bg, s.fg, 0.78));
+      css += `:root{--omashade-icon-filter:url(#${ICON_ID});}`;
+    }
+    if (googleDocsSuite) {
+      // Share button and masked toolbar icons paint their glyph via background-color
+      // behind a CSS mask-image; match them to their container's foreground color.
+      css += '.apps-share-sprite,.docs-icon-masked-image{background-color:currentColor !important;}';
+      if (mapper.mode === 'dark') {
+        // Toolbar/menu sprites ship as monochrome grey-medium SVGs in ::before content;
+        // tint them to the palette foreground while keeping colored app brand marks intact.
+        css += '.docs-icon-img:not(.docs-branding-icon-img):not(.docs-icon-masked-image)' +
+          ':not([class*="docs-icon-docs-"]):not([class*="docs-icon-sheets-"])' +
+          ':not([class*="docs-icon-slides-"]):not([class*="docs-icon-forms-"])' +
+          ':not([class*="docs-icon-drawing-"]):not([class*="docs-icon-drive-"])' +
+          `{filter:url(#${ICON_ID}) !important;}`;
+      }
+      if (googleSlides) css += '#pages svg:not([fill]),.punch-filmstrip-thumbnails svg:not([fill]){fill:#000;}';
+    }
+    if (googleMaps && mapper.mode === 'dark') {
+      // The Google Apps grid button floats over bright unthemed map tiles; give it a subtle backing.
+      css += `#gbwa .gb_C{background-color:color-mix(in srgb,${s.bg} 84%,transparent) !important;border-radius:50%;}`;
+    }
+    if (googleFonts && mapper.mode === 'dark') {
+      css += `.star-button{color:${s.button} !important;}`;
+    }
+    if (googleDevelopers && mapper.mode === 'dark') {
+      css += 'img.devsite-site-logo{filter:brightness(1.45) contrast(1.05) !important;}';
     }
     if (gmail) {
-      const s = mapper.swatch;
       // Gmail has nested scroll containers and its own WebKit scrollbar rules.
       // Mapping a thumb's background as a surface makes it almost as dark as
       // the track. Cover both scrollbar APIs without changing their geometry.
       // Inbox rows need explicit text/surface pairs: Gmail's subdued text and
       // native theme colors can otherwise collapse onto the same palette step.
-      return `*{scrollbar-color:${s.thumb} ${s.bg} !important;}` +
+      const unread = mapper.mode === 'light' ? s.paper : s.button;
+      const selBg = C.contrast(C.parse(s.fg), C.parse(s.selection)) >= 4.5 ? s.selection : s.field;
+      css += `*{scrollbar-color:${s.thumb} ${s.bg} !important;}` +
         `::-webkit-scrollbar-thumb{background-color:${s.thumb} !important;}` +
         `::-webkit-scrollbar-thumb:hover{background-color:${s.fg} !important;}` +
         `::-webkit-scrollbar-track{background-color:${s.bg} !important;}` +
         `.zA{background-color:${s.bg} !important;color:${s.fg} !important;}` +
-        `.zA.zE{background-color:${s.button} !important;}` +
-        `.zA:is(:hover,.x7){background-color:${s.field} !important;}` +
+        `.zA.zE{background-color:${unread} !important;}` +
+        `.zA:hover{background-color:${s.field} !important;}` +
+        `.zA.x7{background-color:${selBg} !important;}` +
         `.zA :is(.yW,.y6,.y2,.xW,.zF,.bog,.bqe){color:${s.fg} !important;}` +
         `.a3s{color:${s.fg} !important;}`;
     }
-    if (!youtube) return '';
-    // Keep the watch-page canvas in the palette even when YouTube supplies its native
-    // background on a different wrapper or swaps its color-token stylesheet. The first
-    // layer's important declaration wins over important page rules; inline backgrounds
-    // are mapped to the same swatch by processInline with the usual restoration tracking.
-    // This lives in the screen-only adopted sheet, independently of page style-src CSP.
-    // Ambient mode paints blurred video frames on canvases far around the player (over
-    // the masthead too); hidden, the surround is the palette background.
-    // Fullscreen's top-layer player and its video surfaces must keep letterboxing
-    // black with every palette. CSS handles entry/exit and YouTube's player class.
-    const fullscreen = ':fullscreen,.html5-video-player.ytp-fullscreen';
-    const videoSurfaces = '#movie_player,.html5-video-container,video';
-    return `${YOUTUBE_CANVAS}{background-color:var(--omashade-youtube-fullscreen-bg, ${mapper.swatch.bg}) !important;}` +
-      `:is(${fullscreen}){--omashade-youtube-fullscreen-bg:#000 !important;background-color:#000 !important;}` +
-      `:is(${fullscreen}) :is(${videoSurfaces}){background-color:#000 !important;}` +
-      ':fullscreen::backdrop{background-color:#000 !important;}#cinematics{display:none !important;}';
+    if (youtube) {
+      // Keep the watch-page canvas in the palette even when YouTube supplies its native
+      // background on a different wrapper or swaps its color-token stylesheet. The first
+      // layer's important declaration wins over important page rules; inline backgrounds
+      // are mapped to the same swatch by processInline with the usual restoration tracking.
+      // This lives in the screen-only adopted sheet, independently of page style-src CSP.
+      // Ambient mode paints blurred video frames on canvases far around the player (over
+      // the masthead too); hidden, the surround is the palette background.
+      // Fullscreen's top-layer player and its video surfaces must keep letterboxing
+      // black with every palette, and player controls over video pixels keep dark scrims
+      // and white icons regardless of theme polarity.
+      const fullscreen = ':fullscreen,.html5-video-player.ytp-fullscreen';
+      const videoSurfaces = '#movie_player,.html5-video-container,video';
+      css += `${YOUTUBE_CANVAS}{background-color:var(--omashade-youtube-fullscreen-bg, ${s.bg}) !important;}` +
+        `:is(${fullscreen}){--omashade-youtube-fullscreen-bg:#000 !important;background-color:#000 !important;}` +
+        `:is(${fullscreen}) :is(${videoSurfaces}){background-color:#000 !important;}` +
+        ':fullscreen::backdrop{background-color:#000 !important;}#cinematics{display:none !important;}' +
+        '.html5-video-player .ytp-large-play-button-bg{fill:rgba(24,24,24,0.82) !important;}' +
+        '.html5-video-player .ytp-large-play-button:is(:hover,:focus-visible) .ytp-large-play-button-bg{fill:#f03 !important;}' +
+        '.html5-video-player .ytp-large-play-button path:not(.ytp-large-play-button-bg){fill:#fff !important;}' +
+        '.html5-video-player :is(.ytp-chrome-top,.ytp-chrome-bottom){color:#eee !important;fill:#fff !important;}' +
+        '.html5-video-player :is(.ytp-chrome-top,.ytp-chrome-bottom) svg{fill:#fff !important;}' +
+        '.html5-video-player .ytp-play-progress,.html5-video-player .ytp-scrubber-button{background-color:#f03 !important;}' +
+        '.html5-video-player .ytp-gradient-bottom{background-image:linear-gradient(to top,rgba(0,0,0,0.65),transparent) !important;}' +
+        '.html5-video-player .ytp-gradient-top{background-image:linear-gradient(to bottom,rgba(0,0,0,0.55),transparent) !important;}';
+    }
+    return css;
   }
 
   // First node in the document: declares the lowest cascade layer. Its normal declarations
@@ -1696,9 +1775,12 @@ mark{background-color:${s.mark};color:${s.fg}}
 
   function updateSiteBackground(col) {
     const L = Math.round(C.toOklab(col).L * 100) / 100;
-    if ((L < 0.5) !== (siteL < 0.5) || Math.abs(L - siteL) >= 0.04) {
-      siteL = L;
-      rebuild();
+    if (!siteLMeasured || (L < 0.5) !== (siteL < 0.5) || Math.abs(L - siteL) >= 0.03) {
+      siteLMeasured = true;
+      if (L !== siteL) {
+        siteL = L;
+        rebuild();
+      }
     }
   }
 
@@ -1864,6 +1946,7 @@ mark{background-color:${s.mark};color:${s.fg}}
   function stop() {
     if (!running) return;
     running = false;
+    siteLMeasured = false;
     clearTimeout(detectTimer);
     detectTimer = 0;
     clearTimeout(tidyTimer);
