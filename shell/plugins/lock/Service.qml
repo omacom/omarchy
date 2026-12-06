@@ -253,7 +253,6 @@ Item {
     pendingSessionLockTimer.stop()
     resetAuthenticationState()
     idleBlankTimer.stop()
-    idleBlankTimer.blanked = false
     sessionLock.locked = false
     syncSessionLocked()
     logEvent("unlocked")
@@ -864,7 +863,7 @@ Item {
   Timer {
     id: idleBlankTimer
     readonly property int idleMs: 5000
-    // The first lock can start while a display is still waking from the greeter.
+    // A fresh lock may be requested while its display is still waking.
     readonly property int initialMs: 15000
     // DPMS enables the output before a slow display finishes link training.
     readonly property int wakeMs: 30000

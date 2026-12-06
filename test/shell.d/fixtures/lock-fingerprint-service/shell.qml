@@ -225,6 +225,9 @@ ShellRoot {
       // Likewise the wake, stood in for by a command that touches nothing.
       var wake = displayProcess(service, "omarchy-system-wake")
       wake.command = ["true"]
+      var blank = displayProcess(service, "omarchy-brightness-display off")
+      blank.command = ["true"]
+      service.runBlank()
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
@@ -239,7 +242,7 @@ ShellRoot {
       // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
       retry.stop()
       wake.running = false
-      service.pauseFingerprint()
+      service.runBlank()
       service.fingerprintRetryDueMs = Date.now() - 1000
       service.runWake()
       var lidBlankRunning = blankTimer.running
@@ -247,7 +250,7 @@ ShellRoot {
       blankTimer.stop()
       check(wake.running, "lid wake lights a panel blanked without sleeping")
       check(!service.fingerprintPaused && retry.running && retry.interval === 250, "lid wake resumes fingerprint authentication")
-      check(lidBlankRunning && lidBlankInterval === 5000, "lid wake re-arms the lock blank timer")
+      check(lidBlankRunning && lidBlankInterval === 30000, "lid wake without suspend gives the blanked display time to light")
 
       // Lid open arriving right after resume before fingerprintResumeTimer ticks
       // still applies the resume grace and longer resume blank window.
@@ -255,7 +258,7 @@ ShellRoot {
       wake.running = false
       service.fingerprintUnreachedStreak = 4
       service.fingerprintResumedAtMs = 0
-      service.pauseFingerprint()
+      service.runBlank()
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       service.runWake()
@@ -312,8 +315,6 @@ ShellRoot {
       service.authenticatingPassword = false
       check(blankTimer.armedAt + blankTimer.interval === initialDeadline, "a password check preserves the remaining initial grace")
 
-      var blank = displayProcess(service, "omarchy-brightness-display off")
-      blank.command = ["true"]
       blankTimer.stop()
       service.runBlank()
       service.runWake()
@@ -335,8 +336,12 @@ ShellRoot {
       service.runBlank()
       service.runWake()
       check(blankTimer.interval === 30000, "a second display blank earns a fresh wake grace")
+      blankTimer.stop()
+      service.runBlank()
       service.finishUnlock()
-      check(service.beginLock() && blankTimer.interval === 15000, "the next lock does not inherit the wake grace")
+      check(service.beginLock(), "a new lock starts after unlocking a blanked display")
+      service.runWake()
+      check(blankTimer.interval === 15000, "the new lock does not inherit the previous display blank")
     } finally {
       service.lockRequested = false
       service.resetAuthenticationState()
