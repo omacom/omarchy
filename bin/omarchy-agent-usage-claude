@@ -374,10 +374,16 @@ def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
   # The profile's tier is asked first, but only one that names a multiplier
   # outranks the credentials'. The subscription still leads the label, so a
   # Team seat keeps reading Team.
-  tier = profile_tier(claude_dir)
+  account = obj(read_json(profile_path(claude_dir)).get("oauthAccount"))
+  profile_tier = str(account.get("userRateLimitTier") or account.get("organizationRateLimitTier") or "")
+  tier = profile_tier
   if not re.search(r"max_(\d+x)", tier, re.IGNORECASE):
     tier = str(login.get("rateLimitTier") or "")
   subscription = str(login.get("subscriptionType") or "")
+  # A saved Pro login can belong to Ultra after an upgrade. Require the
+  # Max organization as well as the 20x tier, which a Team seat can share.
+  if subscription.lower() == "pro" and account.get("organizationType") == "claude_max" and profile_tier == "default_claude_max_20x":
+    subscription = "max"
   plan = plan_label(tier, subscription)
   # Anthropic renamed Max 20x to Ultra without changing the raw fields: the
   # tier still reads max_20x and the subscription max. The profile's display
@@ -385,7 +391,7 @@ def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
   # subscription it was made with. So an individual plan reads the profile's
   # name when it has one.
   if subscription.lower() in ("pro", "max"):
-    plan = profile_plan_name(claude_dir) or plan
+    plan = profile_plan_name(account) or plan
   return (
     str(login.get("accessToken") or ""),
     number(login.get("expiresAt")),
@@ -394,29 +400,9 @@ def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
   )
 
 
-# The credentials carry the tier their token was minted with, and an upgrade
-# does not restamp it: a refresh rewrites the file and keeps the old value, so
-# an account moved to Max 20x keeps reading Max 5x. The CLI's own profile is
-# refreshed against the account, so the tier it states there is asked first.
-def profile_tier(claude_dir: Path) -> str:
-  account = read_json(profile_path(claude_dir)).get("oauthAccount")
-  if not isinstance(account, dict):
-    return ""
-  # A seat with no tier of its own is limited by its organization, which is
-  # the shape a personal Max subscription takes.
-  for key in ("userRateLimitTier", "organizationRateLimitTier"):
-    tier = str(account.get(key) or "")
-    if tier:
-      return tier
-  return ""
-
-
 # The plan's name as Claude Code itself shows it, kept short and printable
 # since it travels into the record.
-def profile_plan_name(claude_dir: Path) -> str:
-  account = read_json(profile_path(claude_dir)).get("oauthAccount")
-  if not isinstance(account, dict):
-    return ""
+def profile_plan_name(account: dict[str, Any]) -> str:
   name = account.get("planDisplayName")
   if not isinstance(name, str):
     return ""
@@ -449,7 +435,7 @@ def plan_label(tier: str, subscription: str) -> str:
   match = re.search(r"max_(\d+x)", tier, re.IGNORECASE) if tier else None
   if not match:
     return plan
-  if (plan or "Max") == "Max" and match.group(1).lower() == "20x":
+  if subscription.lower() in ("max", "") and match.group(1).lower() == "20x":
     return "Ultra"
   return (plan or "Max") + " " + match.group(1)
 

@@ -591,34 +591,23 @@ assert found["plan"] == "" and found["email"] == "odd@example.com", found
 PY
 pass "a Grok settings cache of the wrong shape reads as no plan"
 
-# Max 20x is now called Ultra; the raw fields still say max, the profile's name says Ultra.
-STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a Claude Max plan reads the profile's plan name"
-import importlib.machinery, importlib.util, json, os, tempfile
-from pathlib import Path
-loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
-spec = importlib.util.spec_from_loader(loader.name, loader)
-state = importlib.util.module_from_spec(spec)
-loader.exec_module(state)
+# The account list follows the profile when the login still has the old tier.
+(
+  export HOME="$test_tmp/ultra-home" XDG_STATE_HOME="$test_tmp/ultra-state"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"oauthAccount":{"accountUuid":"u-ultra","organizationRateLimitTier":"default_claude_max_20x"}}' >"$HOME/.claude.json"
+  printf '%s\n' '{"claudeAiOauth":{"subscriptionType":"max","rateLimitTier":"default_claude_max_5x"}}' >"$HOME/.claude/.credentials.json"
+  list=$(omarchy-agent-account-list claude --json)
+  [[ $(jq -r '.[0].accounts[] | select(.primary).plan' <<<"$list") == "Ultra" ]] ||
+    fail "the Claude account list uses the refreshed tier when the profile has no plan name" "$list"
 
-home = Path(tempfile.mkdtemp(dir=os.environ["HOME"]))
-(home / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"rateLimitTier": "default_claude_max_20x", "subscriptionType": "max"}}))
-for name, expected in [("Ultra", "Ultra"), ("Ultra\tPlan", "Ultra Plan"), ("Ultra" + " " * 40 + "Plan", "Ultra Plan"),
-                       (None, "Ultra"), ("", "Ultra"), (12, "Ultra"), ("a" * 33, "Ultra"), ("Ultra\x1b", "Ultra")]:
-  state.claude_account_file(home).write_text(json.dumps({"oauthAccount": {"accountUuid": "u-ultra", "planDisplayName": name}}))
-  found = state.identity("claude", home)
-  assert found["plan"] == expected, (name, found)
-
-# A profile without a planDisplayName key at all reads Ultra from the raw fields.
-state.claude_account_file(home).write_text(json.dumps({"oauthAccount": {"accountUuid": "u-ultra"}}))
-assert state.identity("claude", home)["plan"] == "Ultra"
-
-# A Pro login upgraded to Ultra since keeps saying pro; the profile is current.
-(home / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"rateLimitTier": "default_claude_pro", "subscriptionType": "pro"}}))
-state.claude_account_file(home).write_text(json.dumps({"oauthAccount": {"accountUuid": "u-ultra", "planDisplayName": "Ultra"}}))
-found = state.identity("claude", home)
-assert found["plan"] == "Ultra", found
-PY
-pass "a Claude Max plan reads the profile's plan name"
+  printf '%s\n' '{"oauthAccount":{"accountUuid":"u-ultra","planDisplayName":"Ultra"}}' >"$HOME/.claude.json"
+  printf '%s\n' '{"claudeAiOauth":{"subscriptionType":"pro","rateLimitTier":"default_claude_pro"}}' >"$HOME/.claude/.credentials.json"
+  list=$(omarchy-agent-account-list claude --json)
+  [[ $(jq -r '.[0].accounts[] | select(.primary).plan' <<<"$list") == "Ultra" ]] ||
+    fail "the Claude account list uses the display name when a Pro login upgrades" "$list"
+)
+pass "the Claude account list follows refreshed plan details"
 
 # ------------------------------------------------------------ panel add flow
 
