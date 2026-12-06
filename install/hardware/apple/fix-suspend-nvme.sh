@@ -27,11 +27,8 @@ EOF
   # MacBookPro14,2 has this same SSD and should stay on deep sleep. The 15-inch
   # models do not have 106b:2003. Widen this only after the same suspend test.
   if omarchy-hw-match '^MacBookPro14,1$'; then
-    sudo mkdir -p /etc/limine-entry-tool.d
-    sudo tee /etc/limine-entry-tool.d/apple-s3x-suspend.conf >/dev/null <<'EOF'
-# Tested on MacBookPro14,1 only. intel_idle.max_cstate=1 raises idle power use.
-KERNEL_CMDLINE[default]+=" mem_sleep_default=s2idle nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1"
-EOF
+    omarchy-boot-cmdline set apple-s3x-suspend mem_sleep_default=s2idle \
+      nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1
   fi
 
   if [[ $(cat "$NVME_PCI/vendor" 2>/dev/null || true) == "0x106b" ]]; then

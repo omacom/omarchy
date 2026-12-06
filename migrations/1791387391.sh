@@ -5,7 +5,7 @@ if ! omarchy-hw-match "$s3x_models"; then
   exit 0
 fi
 
-# Install only the udev rule and, on the MacBookPro14,1, the boot drop-in.
+# Install the udev rule and the MacBookPro14,1 boot parameters.
 # Sourcing the leaf would also rewrite and re-enable the older D3cold service.
 # A file that already holds the setting is left alone, so a second user's run
 # changes nothing, while one an interrupted run left empty or cut short is rewritten.
@@ -24,17 +24,11 @@ if ! omarchy-hw-match '^MacBookPro14,1$'; then
   exit 0
 fi
 
-drop_in=/etc/limine-entry-tool.d/apple-s3x-suspend.conf
-if ! grep -qsF ' mem_sleep_default=s2idle nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1"' "$drop_in"; then
-  sudo mkdir -p /etc/limine-entry-tool.d
-  sudo tee "$drop_in" >/dev/null <<'EOF'
-# Tested on MacBookPro14,1 only. intel_idle.max_cstate=1 raises idle power use.
-KERNEL_CMDLINE[default]+=" mem_sleep_default=s2idle nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1"
-EOF
+params=(mem_sleep_default=s2idle nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1)
+if [[ $(omarchy-boot-cmdline get apple-s3x-suspend) != "${params[*]}" ]]; then
+  sudo omarchy-boot-cmdline set apple-s3x-suspend "${params[@]}"
 fi
 
-# Drop-ins are merged into the UKI command line by limine-mkinitcpio. Skip the
-# rebuild when this boot already has the parameters.
 if [[ -r /proc/cmdline ]]; then
   booted=$(</proc/cmdline)
 else
@@ -42,7 +36,7 @@ else
 fi
 
 needs_rebuild=0
-for param in mem_sleep_default=s2idle nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1; do
+for param in "${params[@]}"; do
   [[ " $booted " == *" $param "* ]] || needs_rebuild=1
 done
 
@@ -50,15 +44,9 @@ done
 # not repeat it, while a missing marker still retries a failed rebuild.
 rebuild_marker=/var/lib/omarchy/migrations/1791387391
 
-if (( needs_rebuild )) && omarchy-cmd-present limine-mkinitcpio; then
+if (( needs_rebuild )) && [[ $(omarchy-boot-backend) != "none" ]]; then
   if [[ ! -e $rebuild_marker ]]; then
-    rebuild_log=$(mktemp)
-    trap 'rm -f "$rebuild_log"' EXIT
-    sudo limine-mkinitcpio 2>&1 | tee "$rebuild_log"
-
-    # limine-mkinitcpio reports a kernel it could not rebuild and still exits 0.
-    # That image lacks the suspend parameters, so the migration stays pending.
-    if grep -q 'mkinitcpio failed for kernel' "$rebuild_log"; then
+    if ! sudo omarchy-boot-rebuild; then
       echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
       exit 1
     fi
