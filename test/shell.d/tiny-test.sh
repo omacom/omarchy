@@ -163,7 +163,7 @@ echo "root=/dev/mapper/root omarchy.tiny" >"$test_tmp/tiny-cmdline"
 printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hibernation-encrypted"
 chmod +x "$mock_bin/omarchy-hibernation-encrypted"
 login_env() {
-  env -i HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
+  timeout 30 env -i HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
     OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$ROOT/bin:$PATH" LOG="$log" \
     bash -c 'source "$1"; echo "${OMARCHY_TINY:-}:${OMARCHY_TINY_BATTERY:-}"' _ "$ROOT/default/uwsm/default"
 }
@@ -181,6 +181,12 @@ login_env "$test_tmp/tiny-cmdline" >/dev/null
 [[ -f $state/dock-off ]] || fail "a Tiny login publishes dock-off before Hyprland loads"
 ! grep -qx reload "$log" || fail "login prepares dock state without reloading a compositor"
 pass "a Tiny login prepares titlebar state before the compositor starts"
+
+exec {dock_lock}>"$state/.dock.lock"
+flock "$dock_lock"
+[[ $(login_env "$test_tmp/tiny-cmdline" 2>/dev/null) == "1:" ]] || fail "a Tiny login continues when the dock lock is busy"
+exec {dock_lock}>&-
+pass "a Tiny login continues when the dock lock is busy"
 
 # On a laptop, Tiny turns the display off after ten minutes without a key or a
 # pointer move, unless a window inhibits idle.

@@ -24,7 +24,7 @@ if omarchy-hibernation-encrypted; then
 fi
 
 # Set the dock state before Hyprland builds titlebars, even without the shell.
-omarchy-dock sync-glass --no-reload || :
+omarchy-dock sync-glass --startup || :
 
 # Use a custom directory for screenshots
 # export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Screenshots"

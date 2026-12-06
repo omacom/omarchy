@@ -131,10 +131,15 @@ sync_hyprland() {
   local dir="$state/toggles/hypr"
   local flag="$dir/dock-glassy.lua" dock_off="$state/dock-off"
   local background visibility lock_fd reload=false
+  local -a lock_options=()
+
+  if [[ ${1:-} == "--startup" ]]; then
+    lock_options=(--nonblock)
+  fi
 
   mkdir -p "$state" || return 1
   exec {lock_fd}>"$state/.dock.lock" || return 1
-  flock "$lock_fd" || return 1
+  flock "${lock_options[@]}" "$lock_fd" || return 1
 
   background=$(cmd_background) && visibility=$(cmd_visibility) || return 1
   [[ -n $background && -n $visibility ]] || return 1
@@ -159,7 +164,7 @@ sync_hyprland() {
 
   # The shell syncs as it starts, which an update does right after replacing
   # Hyprland's binary; that session picks the toggle up when it next reloads.
-  if [[ $reload == "true" && ${1:-} != "--no-reload" ]]; then
+  if [[ $reload == "true" && ${1:-} != "--startup" ]]; then
     OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
   fi
 }
