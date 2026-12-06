@@ -65,6 +65,7 @@ grep -qF "$test_tmp/drm/card" "$brightness_display" || fail "omarchy-brightness-
 
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    OMARCHY_BACKLIGHT_PATH="${OMARCHY_BACKLIGHT_PATH:-$test_tmp/backlight}" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
@@ -220,3 +221,251 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# Perceptual brightness scaling for high-range internal backlights
+# (max_brightness >= 1000) while leaving standard low-max panels linear.
+perceptual_bin="$test_tmp/perceptual-bin"
+osd_log="$test_tmp/osd.log"
+mkdir -p "$perceptual_bin" "$test_tmp/backlight/mock_backlight"
+cp "$mock_bin/omarchy-hyprland-monitor-focused-apple" \
+   "$mock_bin/omarchy-hyprland-monitor-focused" \
+   "$mock_bin/omarchy-hw-display" "$perceptual_bin/"
+
+cat >"$perceptual_bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OSD_LOG"
+SH
+
+cat >"$perceptual_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf 'omarchy-shell %s\n' "$*" >>"$CALL_LOG"
+SH
+
+cat >"$perceptual_bin/hyprctl" <<'SH'
+#!/bin/bash
+printf 'hyprctl %s\n' "$*" >>"$CALL_LOG"
+if [[ $1 == "monitors" ]]; then
+  printf '[{"name":"eDP-1","disabled":false,"dpmsStatus":false}]\n'
+fi
+SH
+
+# Stateful brightnessctl simulator matching brightnessctl's -e/-n/-m math.
+cat >"$perceptual_bin/brightnessctl" <<'PY'
+#!/usr/bin/env python3
+import math, os, sys
+
+with open(os.environ["CALL_LOG"], "a") as f:
+    f.write("brightnessctl " + " ".join(sys.argv[1:]) + "\n")
+
+args = sys.argv[1:]
+dev = None
+exp = 1.0
+min_val = 0
+machine = False
+cmd = None
+val_arg = None
+
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == "-d":
+        dev = args[i + 1]
+        i += 2
+    elif a.startswith("-e"):
+        exp = float(a[2:]) if len(a) > 2 else 4.0
+        i += 1
+    elif a == "-n":
+        min_val = int(args[i + 1])
+        i += 2
+    elif a == "-m":
+        machine = True
+        i += 1
+    elif a == "set":
+        cmd = "set"
+        val_arg = args[i + 1]
+        i += 2
+    else:
+        i += 1
+
+bl_dir = os.path.join(os.environ["OMARCHY_BACKLIGHT_PATH"], dev)
+with open(os.path.join(bl_dir, "max_brightness")) as f:
+    mx = int(f.read().strip())
+with open(os.path.join(bl_dir, "brightness")) as f:
+    cur = int(f.read().strip())
+
+def val_to_pct_float(v):
+    if v <= 0:
+        return 0.0
+    if exp == 1.0:
+        return 100.0 * v / mx
+    return ((v / mx) ** (1.0 / exp)) * 100.0
+
+def pct_to_val(p):
+    p = max(0.0, min(100.0, p))
+    if exp == 1.0:
+        v = round(mx * p / 100.0)
+    else:
+        v = round(mx * ((p / 100.0) ** exp))
+    return max(min_val, min(mx, v))
+
+if cmd == "set":
+    if val_arg.startswith("+") and val_arg.endswith("%"):
+        delta = float(val_arg[1:-1])
+        cur = pct_to_val(val_to_pct_float(cur) + delta)
+    elif val_arg.endswith("%-"):
+        delta = float(val_arg[:-2])
+        cur = pct_to_val(val_to_pct_float(cur) - delta)
+    elif val_arg.endswith("%"):
+        cur = pct_to_val(float(val_arg[:-1]))
+    else:
+        cur = max(min_val, min(mx, int(val_arg)))
+    with open(os.path.join(bl_dir, "brightness"), "w") as f:
+        f.write(f"{cur}\n")
+
+pct = round(val_to_pct_float(cur))
+if machine:
+    print(f"{dev},backlight,{cur},{pct}%,{mx}")
+PY
+
+chmod +x "$perceptual_bin"/*
+
+run_perceptual() {
+  CALL_LOG="$call_log" OSD_LOG="$osd_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    OMARCHY_BACKLIGHT_PATH="$test_tmp/backlight" \
+    PATH="$perceptual_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
+}
+
+read_raw() {
+  cat "$test_tmp/backlight/mock_backlight/brightness"
+}
+
+set_panel() {
+  printf '%s\n' "$1" >"$test_tmp/backlight/mock_backlight/max_brightness"
+  printf '%s\n' "$2" >"$test_tmp/backlight/mock_backlight/brightness"
+  : >"$call_log"
+  : >"$osd_log"
+}
+
+# Standard low-max panel (max < 1000) stays linear with no -e2.5 / -n 1 flags.
+set_panel 255 128
+brightness=$(run_perceptual --monitor eDP-1)
+(( brightness == 50 )) || fail "low-max panel reads linear percentage" "actual: $brightness"
+if grep -q -- '-e2\.5' "$call_log"; then
+  fail "low-max panel must not use perceptual exponent" "$(<"$call_log")"
+fi
+run_perceptual --monitor eDP-1 50%
+(( $(read_raw) == 128 )) || fail "low-max panel sets linear brightness" "actual raw: $(read_raw)"
+if grep -q -- '-e2\.5\|-n 1' "$call_log"; then
+  fail "low-max panel write must stay linear" "$(<"$call_log")"
+fi
+pass "standard low-max panels stay linear"
+
+# High-range 1000-nit panel uses -e2.5 -n 1 perceptual scaling across the curve.
+set_panel 1000 177
+brightness=$(run_perceptual --monitor eDP-1)
+(( brightness == 50 )) || fail "high-max panel reads perceptual percentage" "actual: $brightness"
+grep -qF 'brightnessctl -d mock_backlight -e2.5 -m' "$call_log" || \
+  fail "high-max panel queries brightnessctl with -e2.5" "$(<"$call_log")"
+
+for pair in "100%:1000:100" "50%:177:50" "30%:49:30" "15%:9:15" "10%:3:10" "5%:1:6" "1%:1:6"; do
+  IFS=: read -r req expected_raw expected_osd <<<"$pair"
+  : >"$osd_log"
+  run_perceptual --monitor eDP-1 "$req"
+  actual_raw=$(read_raw)
+  (( actual_raw == expected_raw )) || fail "high-max $req maps to expected raw level" "expected: $expected_raw, actual: $actual_raw"
+  grep -qxF -- "-i brightness -p $expected_osd" "$osd_log" || \
+    fail "high-max $req reports perceptual OSD percentage" "expected: $expected_osd, actual: $(<"$osd_log")"
+done
+pass "high-max panel maps absolute percentages along the -e2.5 perceptual curve"
+
+# Explicit 0% omits -n 1 so the backlight can still turn completely off.
+: >"$call_log"
+: >"$osd_log"
+run_perceptual --monitor eDP-1 0%
+(( $(read_raw) == 0 )) || fail "explicit 0% sets raw brightness to 0" "actual raw: $(read_raw)"
+grep -qxF -- "-i brightness -p 0" "$osd_log" || fail "explicit 0% reports 0 in OSD" "$(<"$osd_log")"
+if grep -q -- '-n 1' "$call_log"; then
+  fail "explicit 0% must not clamp with -n 1" "$(<"$call_log")"
+fi
+pass "explicit 0% turns off the backlight without clamping"
+
+# +5% from 0 lights up to raw=1 and climbs monotonically; 5%- never blanks to 0.
+set_panel 1000 0
+run_perceptual --monitor eDP-1 +5%
+(( $(read_raw) == 1 )) || fail "+5% from 0 lights to raw=1" "actual raw: $(read_raw)"
+run_perceptual --monitor eDP-1 +5%
+(( $(read_raw) == 4 )) || fail "+5% from raw=1 climbs to raw=4" "actual raw: $(read_raw)"
+run_perceptual --monitor eDP-1 5%-
+(( $(read_raw) == 1 )) || fail "5%- from raw=4 drops to raw=1" "actual raw: $(read_raw)"
+run_perceptual --monitor eDP-1 5%-
+(( $(read_raw) == 1 )) || fail "5%- at raw=1 never blanks to 0" "actual raw: $(read_raw)"
+pass "high-max +5% and 5%- step cleanly and never blank to 0"
+
+# +1% and 1%- never stall on dark-end rounding plateaus and never blank to 0.
+set_panel 1000 1
+run_perceptual --monitor eDP-1 +1%
+(( $(read_raw) == 2 )) || fail "+1% at raw=1 unsticks to raw=2" "actual raw: $(read_raw)"
+run_perceptual --monitor eDP-1 +1%
+(( $(read_raw) == 3 )) || fail "+1% at raw=2 advances to raw=3" "actual raw: $(read_raw)"
+run_perceptual --monitor eDP-1 1%-
+(( $(read_raw) == 2 )) || fail "1%- at raw=3 drops to raw=2" "actual raw: $(read_raw)"
+run_perceptual --monitor eDP-1 1%-
+(( $(read_raw) == 1 )) || fail "1%- at raw=2 drops to raw=1" "actual raw: $(read_raw)"
+run_perceptual --monitor eDP-1 1%-
+(( $(read_raw) == 1 )) || fail "1%- at raw=1 never blanks to 0" "actual raw: $(read_raw)"
+pass "high-max +1% and 1%- never stick or blank to 0"
+
+# Panels like max=2500 where raw=1 reads 4% and +5% targets 5% (which rounds back to 1)
+# must still advance by at least 1 raw step.
+set_panel 2500 1
+run_perceptual --monitor eDP-1 +5%
+(( $(read_raw) == 2 )) || fail "+5% on max=2500 at raw=1 unsticks to raw=2" "actual raw: $(read_raw)"
+pass "high-max +5% unsticks rounding plateaus on panels above 1000"
+
+# off and on keep using DPMS without touching brightnessctl.
+set_panel 1000 177
+run_perceptual --monitor eDP-1 off
+run_perceptual --monitor eDP-1 on
+if grep -q '^brightnessctl ' "$call_log"; then
+  fail "off/on must not invoke brightnessctl" "$(<"$call_log")"
+fi
+pass "off and on remain untouched on high-max panels"
+
+# Verify Quickshell's BrightnessModel.js matches omarchy-brightness-display.
+require_command node
+node - "$ROOT/shell/services/BrightnessModel.js" <<'JS'
+const assert = require("assert")
+const m = require(process.argv[2])
+
+assert.strictEqual(m.usePerceptualScale(255), false)
+assert.strictEqual(m.usePerceptualScale(999), false)
+assert.strictEqual(m.usePerceptualScale(1000), true)
+
+assert.strictEqual(m.levelToPercent(128, 255), 50)
+assert.deepStrictEqual(
+  m.brightnessKeyCommand("intel_backlight", "raise", 128, 255),
+  ["brightnessctl", "-q", "-d", "intel_backlight", "set", "55%"]
+)
+
+assert.strictEqual(m.levelToPercent(0, 1000), 0)
+assert.strictEqual(m.levelToPercent(1, 1000), 6)
+assert.strictEqual(m.levelToPercent(3, 1000), 10)
+assert.strictEqual(m.levelToPercent(9, 1000), 15)
+assert.strictEqual(m.levelToPercent(49, 1000), 30)
+assert.strictEqual(m.levelToPercent(177, 1000), 50)
+assert.strictEqual(m.levelToPercent(1000, 1000), 100)
+
+assert.deepStrictEqual(
+  m.brightnessKeyCommand("apple-panel-bl", "raise", 177, 1000),
+  ["brightnessctl", "-q", "-d", "apple-panel-bl", "-e2.5", "-n", "1", "set", "55%"]
+)
+assert.deepStrictEqual(
+  m.brightnessKeyCommand("apple-panel-bl", "lower", 1, 1000),
+  ["brightnessctl", "-q", "-d", "apple-panel-bl", "-e2.5", "-n", "1", "set", "1%"]
+)
+assert.deepStrictEqual(
+  m.brightnessKeyCommand("panel_2500", "raise", 1, 2500),
+  ["brightnessctl", "-q", "-d", "panel_2500", "set", "2"]
+)
+JS
+pass "BrightnessModel.js matches perceptual scaling and unstick behavior"
