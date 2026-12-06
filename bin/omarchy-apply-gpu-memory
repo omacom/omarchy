@@ -5,6 +5,7 @@
 # omarchy:hidden=true
 
 set -euo pipefail
+shopt -s nullglob
 
 # The kernel lets a GPU map at most half of RAM (ttm.pages_limit). An AMD APU
 # like Strix Halo, or Intel graphics on the xe driver like the Arc B390, has
@@ -13,6 +14,12 @@ set -euo pipefail
 # the desktop, the reserve omarchy-local-ai keeps too. It is a limit, not a
 # reservation: the RAM stays the desktop's while the GPU doesn't hold it. On
 # 16 GB or less the default is already as high, so nothing is set.
+#
+# The cap is one setting for every GPU, and a discrete AMD card, which has VRAM
+# of its own, runs slower under it: four R9700s lost 25-30% at multi-GPU
+# inference (#21730). So a machine with one gets no raise, even beside an
+# integrated GPU, and a raise already there is taken back; omarchy-local-ai
+# still raises it when a model needs the integrated GPU.
 #
 # amdgpu sizes its GTT from the cap when it loads, and xe sizes its own share
 # at all of RAM, leaving the cap as the only limit, so this writes a boot
@@ -27,27 +34,59 @@ pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 meminfo="${OMARCHY_MEMINFO:-/proc/meminfo}"
 reserve_kib=$(( 8 * 1024 * 1024 ))
 
-# An AMD display controller, or Intel's integrated graphics, which is always
-# the device at 00:02.0, on xe. The older i915 driver's GPUs are left alone:
-# omarchy-local-ai runs no model on them.
-unified_gpu() {
+# amdgpu reports on each GPU it drives through hwmon, and gives only an APU a
+# northbridge voltage sensor, labelled vddnb, from the driver's own APU flag
+# rather than from what the firmware carved out as VRAM. A GPU no driver has
+# reported on yet is unknown.
+amd_gpu() {
+  local hwmon kind=unknown
+
+  for hwmon in "$1"/hwmon/hwmon*; do
+    if [[ -r $hwmon/in1_label && $(< "$hwmon/in1_label") == "vddnb" ]]; then
+      echo integrated
+      return
+    fi
+    kind=discrete
+  done
+  echo "$kind"
+}
+
+# Each display controller that decides the cap: an AMD GPU, or Intel's
+# integrated graphics, which is always the device at 00:02.0, on xe. The older
+# i915 driver's GPUs are left out: omarchy-local-ai runs no model on them.
+gpus() {
   local device vendor
 
-  shopt -s nullglob
   for device in "$pci_devices_path"/*; do
     [[ -r $device/class && -r $device/vendor ]] || continue
     [[ $(< "$device/class") == 0x03* ]] || continue
     vendor=$(< "$device/vendor")
     if [[ $vendor == "0x1002" ]]; then
-      return 0
+      amd_gpu "$device"
     elif [[ $vendor == "0x8086" && ${device##*/} == "0000:00:02.0" && $(basename "$(readlink -f "$device/driver")") == "xe" ]]; then
-      return 0
+      echo integrated
     fi
   done
-  return 1
 }
 
-unified_gpu || exit 0
+cmdline() {
+  OMARCHY_BOOT_LIMINE_DROPINS=$(dirname "$drop_in") omarchy-boot-cmdline "$1" "$(basename "$drop_in" .conf)" "${@:2}"
+}
+
+kinds=$(gpus)
+
+if [[ $kinds == *unknown* ]]; then
+  echo "An AMD GPU has no driver loaded yet, so the GPU memory limit is left as it is"
+  exit 0
+fi
+
+if [[ $kinds != *integrated* || $kinds == *discrete* ]]; then
+  if [[ -n $(cmdline get) ]]; then
+    cmdline unset
+    echo "The GPU memory limit goes back to the kernel's default from the next boot"
+  fi
+  exit 0
+fi
 
 total_kib=$(awk '$1 == "MemTotal:" { print $2 }' "$meminfo")
 page_kib=$(( $(getconf PAGESIZE) / 1024 ))
@@ -56,10 +95,6 @@ pages=$(( (total_kib - reserve_kib) / page_kib ))
 if (( pages <= total_kib / 2 / page_kib )); then
   exit 0
 fi
-
-cmdline() {
-  OMARCHY_BOOT_LIMINE_DROPINS=$(dirname "$drop_in") omarchy-boot-cmdline "$1" "$(basename "$drop_in" .conf)" "${@:2}"
-}
 
 if [[ $(cmdline get) == "ttm.pages_limit=$pages" ]]; then
   echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
