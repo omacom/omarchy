@@ -9,9 +9,11 @@ step="${2:-}"
 
 [[ -n $monitor ]] || exit 1
 
+i2c_dev_dir=/dev
+
 has_accessible_i2c_bus() {
   local device
-  for device in /dev/i2c-*; do
+  for device in "$i2c_dev_dir"/i2c-*; do
     [[ -c $device && -r $device && -w $device ]] && return 0
   done
   return 1
