@@ -149,6 +149,7 @@ if [[ -n $user ]] && { [[ ! $user =~ $username_pattern ]] || ! user_exists "$use
   if $carried; then
     # A name carried over from an older configuration whose account is gone:
     # show the login screen for nobody in particular instead.
+    echo "omarchy-system-login: no such user: $user; the login screen signs in nobody in particular" >&2
     user="" autologin=false
   else
     echo "omarchy-system-login: no such user: $user" >&2

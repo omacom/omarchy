@@ -95,7 +95,7 @@ login --from-sddm
 assert_login "SDDM's last user carries over without autologin" alice ""
 
 printf '[Autologin]\nUser=carol\n' >"$tree/etc/sddm.conf.d/autologin.conf"
-login --from-sddm
+login --from-sddm 2>/dev/null
 assert_login "an SDDM user whose account is gone leaves the login screen to nobody in particular" "" ""
 
 new_tree
@@ -156,3 +156,8 @@ for name in 'a b' 'a"b' '$(id)' 'a;b' '-x' '.hidden'; do
   fi
 done
 assert_login "names greetd's command line can't carry are refused" first.last@example.com ""
+
+printf '[Autologin]\nUser=carol\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+warning=$(login --from-sddm 2>&1 >/dev/null)
+[[ $warning == *"no such user: carol"* ]] || fail "dropping a carried user that is gone says so" "$warning"
+pass "dropping a carried user that is gone says so"
