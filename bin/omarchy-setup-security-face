@@ -5,8 +5,6 @@
 
 set -eo pipefail
 
-OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
-
 # The face is offered only after a press of the Copilot key, read by root from
 # the keyboard itself (omarchy-face-key): a camera sees a face whether or not
 # its owner meant to approve anything, and no program can fake that press.

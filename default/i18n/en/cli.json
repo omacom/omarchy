@@ -171,6 +171,7 @@
   "face.conflict.title": "Face scan refused",
   "face.lockHint": "Copilot key or password",
   "face.lockHolds": "The lock screen had the Copilot key moments ago",
+  "face.lockSpent": "Face tries used up, type your password",
   "face.promptHint": "Press the Copilot key to use your face, or type your password.",
   "face.refused": "Another prompt is waiting for the Copilot key",
   "face.scanning": "Scanning face…",

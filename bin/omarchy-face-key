@@ -83,6 +83,7 @@ DEFAULT_ATTEMPTS = 3
 #   omarchy-i18n face.lockHint
 #   omarchy-i18n face.refused
 #   omarchy-i18n face.lockHolds
+#   omarchy-i18n face.lockSpent
 #   omarchy-i18n face.scanning
 #   omarchy-i18n face.promptHint
 #   omarchy-i18n face.conflict.title
@@ -90,6 +91,7 @@ DEFAULT_ATTEMPTS = 3
 ARMED = ("face.lockHint", "Copilot key or password")
 REFUSED = ("face.refused", "Another prompt is waiting for the Copilot key")
 LOCKED = ("face.lockHolds", "The lock screen had the Copilot key moments ago")
+SPENT = ("face.lockSpent", "Face tries used up, type your password")
 
 
 def log(message):
@@ -146,6 +148,12 @@ class Server:
     self.lock_attempts = 0
     self.lock_scans = {}
     self.lock_unexplained = False
+    # A lock's budget lasts until the lock is seen to end: a face match that
+    # opened it, or its check going away unanswered, which is what a password
+    # unlock does. Nothing a person at the locked screen can do, like letting
+    # it blank and waking it, or the lock asking again, renews it.
+    self.lock_released = False
+    self.spent = set()
     self.last_activity = time.monotonic()
 
   def run(self):
@@ -163,7 +171,8 @@ class Server:
       now = time.monotonic()
       self.pressed = {pid: at for pid, at in self.pressed.items() if now - at <= PRESS_VALID_S}
       self.lock_scans = {pid: at for pid, at in self.lock_scans.items() if self.scan_holds(at)}
-      if self.buffers or self.waiters or self.pressed or self.lock_holds_key():
+      self.expire_lock_waiters()
+      if self.buffers or self.waiters or self.pressed or self.lock_holds_key() or self.lock_active():
         self.last_activity = now
       elif now - self.last_activity > IDLE_EXIT_S:
         return
@@ -194,6 +203,7 @@ class Server:
       # lock unlocked with a password, or a program ended the check.
       if self.waiters.get(conn, (None, None, None))[2] == "lock":
         self.lock_unexplained = True
+        self.lock_released = True
       self.close(conn)
       return
     if conn in self.waiters:
@@ -214,16 +224,18 @@ class Server:
       self.drop_waiters(fields[1])
       reply = "WAITING"
       if fields[3] == "lock":
-        if not self.lock_holds_key():
+        if self.lock_since is None or (self.lock_released and not self.lock_holds_key()):
           self.lock_since = boottime()
           self.lock_unexplained = False
+          self.lock_released = False
           self.lock_attempts = 0
-        left = self.lock_window_left()
-        if left <= 0 or self.lock_attempts >= setting("LOCK_ATTEMPTS", DEFAULT_ATTEMPTS):
-          self.send(conn, "EXPIRED")
-          self.close(conn)
-          return
-        reply = f"WAITING\t{left:.3f}"
+        if self.lock_spent():
+          # Held open, never answered: the lock stops asking, and the check
+          # going away later is how the unlock is seen.
+          self.spent.add(conn)
+          reply = "SPENT"
+        else:
+          reply = f"WAITING\t{self.lock_window_left():.3f}"
       self.waiters[conn] = (fields[1], fields[2], fields[3], fields[4])
       log(f"{fields[4]} waits for the key")
       self.open_keyboards()
@@ -246,6 +258,7 @@ class Server:
       if self.lock_scans.pop(fields[1], None) is not None:
         if fields[2] == "matched" and not self.lock_unexplained:
           self.lock_left = None
+          self.lock_released = True
         else:
           self.lock_left = boottime()
       self.send(conn, "OK")
@@ -297,6 +310,22 @@ class Server:
       return True
     return self.lock_left is not None and boottime() - self.lock_left <= LOCK_GRACE_S
 
+  def lock_spent(self):
+    return self.lock_window_left() <= 0 or self.lock_attempts >= setting("LOCK_ATTEMPTS", DEFAULT_ATTEMPTS)
+
+  def lock_active(self):
+    return self.lock_since is not None and not self.lock_released
+
+  # A check waiting when the window closes is answered, so the lock asks
+  # again and hears that its tries are spent.
+  def expire_lock_waiters(self):
+    if self.lock_since is None or self.lock_window_left() > 0:
+      return
+    for conn, _ in self.lock_waiting():
+      if conn not in self.spent:
+        self.send(conn, "EXPIRED")
+        self.close(conn)
+
   def lock_window_left(self):
     return self.lock_since + setting("LOCK_WINDOW_MINUTES", DEFAULT_WINDOW_MINUTES) * 60 - boottime()
 
@@ -311,6 +340,7 @@ class Server:
     for pam_id, (parked, _) in list(self.takes.items()):
       if parked is conn:
         del self.takes[pam_id]
+    self.spent.discard(conn)
     waiter = self.waiters.pop(conn, None)
     if waiter is not None and waiter[2] == "lock" and not self.lock_waiting():
       self.lock_left = boottime()
@@ -373,6 +403,9 @@ class Server:
         for conn, _ in prompts:
           self.send(conn, "LOCKED")
       waiting = self.lock_waiting()
+      if len(waiting) == 1 and waiting[0][0] in self.spent:
+        log(f"key ignored, the lock's face tries are spent for {waiting[0][1][3]}")
+        return
       if len(waiting) == 1 and self.lock_window_left() <= 0:
         conn, (_, _, _, description) = waiting[0]
         log(f"key refused, the lock's window has closed for {description}")
@@ -432,6 +465,8 @@ class Server:
         log(f"could not notify {user}: {error}")
 
 
+# The service runs from systemd as root, outside the session that sets
+# OMARCHY_PATH, so it falls back to the installed copy.
 def omarchy_path():
   return os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"
 
@@ -617,14 +652,14 @@ def wait(args):
   fields = lines.next().split("\t")
   if fields[0] == "EXPIRED":
     return 2
-  if fields[0] != "WAITING":
+  spent = args.lock and fields[0] == "SPENT"
+  if fields[0] != "WAITING" and not spent:
     return 1
-  deadline = None
   if args.lock:
-    # The service bounds the lock's window, from its first check; the lock
-    # offers the face only once it reads that this check waits.
-    deadline = boottime() + float(fields[1])
-    if not tell_lock(translate(args.user, *ARMED)):
+    # The service bounds the lock's window and tries, and answers EXPIRED
+    # when the window closes; the lock offers the face only once it reads
+    # that this check waits. A spent check stays until the lock lets it go.
+    if not tell_lock(translate(args.user, *(SPENT if spent else ARMED))):
       return 1
   conn.settimeout(None)
 
@@ -645,11 +680,6 @@ def wait(args):
   while True:
     if not lines.pending():
       timeout = 1.0
-      if deadline is not None:
-        left = deadline - boottime()
-        if left <= 0:
-          return 2
-        timeout = min(timeout, left)
       if watched is None and not os.path.exists(f"/proc/{pam_pid}"):
         return 1
       ready = [fd for fd, _ in poller.poll(timeout * 1000)]
@@ -658,9 +688,7 @@ def wait(args):
       if not ready:
         continue
     fields = lines.next().split("\t")
-    if fields[0] == "KEY":
-      if deadline is not None and boottime() >= deadline:
-        return 2
+    if fields[0] == "KEY" and not spent:
       if tty is not None:
         clear_and_submit(tty)
       return 0
