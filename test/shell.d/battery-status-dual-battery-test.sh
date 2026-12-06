@@ -60,6 +60,7 @@ fi
 if [[ $1 == "-i" ]]; then
   cat <<'INFO'
   native-path:          BAT0
+  power supply:         yes
   state:                pending-charge
   energy:               0 Wh
   energy-full:          0 Wh
@@ -149,6 +150,7 @@ fi
 if [[ $1 == "-i" ]]; then
   cat <<'INFO'
   native-path:          BAT0
+  power supply:         yes
   state:                pending-charge
   percentage:           0%
 INFO
