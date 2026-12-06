@@ -629,6 +629,14 @@ step()
 assert(late.at.y == bar + titlebar and late.size.y == 900, "an app that answered 400ms on has its titlebar out of view")
 assert(#queued == 0, "the window was still looked at after its app answered")
 
+local rounded = window("0x8", 8, { at = { x = 1280, y = 100 }, size = { x = 1275, y = 500 } })
+focus(rounded)
+o.toggle_floating()()
+rounded.at.y, rounded.size.y = -4, 712
+step()
+assert(rounded.at.y == bar + titlebar, "rounded geometry kept a late minimum-size reply out of view")
+assert(#queued == 0, "the rounded reply left a placement check pending")
+
 local silent = window("0x2", 2, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
 focus(silent)
 o.toggle_floating()()
@@ -639,11 +647,21 @@ assert(looks == 10, "a window whose app never answered was looked at " .. looks 
 local moved = window("0x3", 3, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
 focus(moved)
 o.toggle_floating()()
-step()
 moved.at = { x = 900, y = 0 }
 moves = 0
 while #queued > 0 do step() end
-assert(moves == 0 and moved.at.y == 0, "a window moved by hand after the first look was moved back")
+assert(moves == 0 and moved.at.y == 0, "a window moved by hand before the first look was moved back")
+
+local resized = window("0x7", 7, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(resized)
+o.toggle_floating()()
+step()
+resized.at.y = resized.at.y - 80
+resized.size.y = resized.size.y + 80
+moves = 0
+step()
+assert(moves == 0 and resized.at.y == bar + titlebar - 80, "a corner resize was overridden by the placement check")
+assert(#queued == 0, "a manual resize left a placement check pending")
 
 local closed = window("0x4", 4, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
 focus(closed)

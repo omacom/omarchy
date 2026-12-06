@@ -166,29 +166,30 @@ local function keep_in_view(window)
   end
 end
 
--- An app that will not go below a size of its own answers a smaller one by
--- growing back around its middle, which can lift its titlebar under the bar or
--- off the screen. The answer comes when the app gets to it, and Hyprland has no
--- Lua event for a window changing size. So the window is checked again after
--- 100ms, as most apps have answered by then, and after that every 100ms for up
--- to a second until its size changes: a busy app's late answer. The window
--- already reports the size it was asked for, so a change can only be the app's.
--- A window moved by hand in that time keeps its size, and is not moved back.
-local function keep_in_view_once_settled(window)
-  local asked = { x = window.size.x, y = window.size.y }
+-- A late minimum-size reply grows around the window's center. A move or a
+-- corner resize shifts the center and ends the placement check.
+local function keep_in_view_while_settling(window)
+  keep_in_view(window)
+  local size, at = window.size, window.at
+  local asked_x, asked_y = size.x, size.y
+  local center_x, center_y = at.x + asked_x / 2, at.y + asked_y / 2
   local waited = 0
 
   local function check()
     waited = waited + SETTLE_STEP_MS
-    if not window.mapped then
+    if not window.mapped or not window.floating or (window.fullscreen or 0) ~= 0 then
       return
     end
 
-    local answered = window.size.x ~= asked.x or window.size.y ~= asked.y
-    if answered or waited == SETTLE_STEP_MS then
-      keep_in_view(window)
+    local size, at = window.size, window.at
+    -- Allow for rounding in the integer geometry Hyprland reports.
+    if math.abs(at.x + size.x / 2 - center_x) > 2 or math.abs(at.y + size.y / 2 - center_y) > 2 then
+      return
     end
-    if not answered and waited < SETTLE_LIMIT_MS then
+
+    if size.x ~= asked_x or size.y ~= asked_y then
+      keep_in_view(window)
+    elseif waited < SETTLE_LIMIT_MS then
       hl.timer(check, { type = "oneshot", timeout = SETTLE_STEP_MS })
     end
   end
@@ -230,7 +231,7 @@ local function place(window, spot)
       relative = false,
       window = window,
     }))
-    keep_in_view_once_settled(window)
+    keep_in_view_while_settling(window)
     return
   end
 
@@ -271,8 +272,7 @@ local function toggle_floating()
       window = window,
     }))
   end
-  keep_in_view(window)
-  keep_in_view_once_settled(window)
+  keep_in_view_while_settling(window)
 end
 
 -- Return the same action for the keybinding and the menu's Lua replay.
