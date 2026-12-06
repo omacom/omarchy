@@ -606,6 +606,12 @@ pass "a Grok settings cache of the wrong shape reads as no plan"
   list=$(omarchy-agent-account-list claude --json)
   [[ $(jq -r '.[0].accounts[] | select(.primary).plan' <<<"$list") == "Ultra" ]] ||
     fail "the Claude account list uses the display name when a Pro login upgrades" "$list"
+
+  printf '%s\n' '{"oauthAccount":{"organizationRateLimitTier":"default_claude_max_20x"}}' >"$HOME/.claude.json"
+  printf '%s\n' '{}' >"$HOME/.claude/.credentials.json"
+  list=$(omarchy-agent-account-list claude --json)
+  [[ -z $(jq -r '.[0].accounts[] | select(.primary).plan' <<<"$list") ]] ||
+    fail "a signed-out profile does not show an Ultra plan" "$list"
 )
 pass "the Claude account list follows refreshed plan details"
 

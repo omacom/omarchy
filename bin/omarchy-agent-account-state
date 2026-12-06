@@ -180,7 +180,7 @@ def identity(provider: str, home: Path) -> dict[str, str]:
     tier = str(login.get("rateLimitTier") or "")
     profile_tier = str(account.get("userRateLimitTier") or account.get("organizationRateLimitTier") or "")
     # The refreshed profile can know the Ultra tier before the saved login does.
-    if subscription.lower() in ("max", "") and re.search(r"max_(\d+x)", profile_tier, re.IGNORECASE):
+    if subscription.lower() == "max" and re.search(r"max_(\d+x)", profile_tier, re.IGNORECASE):
       tier = profile_tier
     if subscription.lower() == "pro" and account.get("organizationType") == "claude_max" and profile_tier == "default_claude_max_20x":
       tier, subscription = profile_tier, "max"
