@@ -73,7 +73,7 @@ if [[ ${1:-} == "-n" && ! -e $SUDO_TEST_CACHE ]]; then
 fi
 [[ ${SUDO_TEST_SUDO_FAIL:-0} != "1" ]] || exit 1
 # A password given once stays good for the rest of the timeout.
-touch "$SUDO_TEST_CACHE"
+[[ ${1:-} == "-n" ]] || touch "$SUDO_TEST_CACHE"
 background=0
 while (( $# )); do
   case "$1" in
