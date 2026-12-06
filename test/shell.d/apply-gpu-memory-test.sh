@@ -127,12 +127,13 @@ apply nomodeset-intel 32
 [[ $(group nomodeset-intel get) == "ttm.pages_limit=63839946" ]] || fail "Intel graphics with no driver keeps a raise" "$(group nomodeset-intel get)"
 pass "an AMD GPU or Intel graphics with no driver yet leaves the cap as it is"
 
-# One card on vfio-pci doesn't hide its siblings: they settle it.
-discrete vfio 0000:03:00.0
-add_gpu vfio 0000:23:00.0 0x1002 0x030000 vfio-pci
-raised vfio
-apply vfio 251
-[[ -z $(group vfio get) ]] || fail "a discrete card beside an unknown one loses the raise" "$(group vfio get)"
+# One card amdgpu hasn't reported on, unprobed or on vfio-pci for now, doesn't
+# hide its siblings: they settle it.
+discrete unprobed 0000:03:00.0
+add_gpu unprobed 0000:23:00.0 0x1002 0x030000
+raised unprobed
+apply unprobed 251
+[[ -z $(group unprobed get) ]] || fail "a discrete card beside an unknown one loses the raise" "$(group unprobed get)"
 pass "a discrete AMD card settles the cap whatever the other GPUs are"
 
 add_gpu nvidia 0000:01:00.0 0x10de 0x030000 nvidia

@@ -36,8 +36,9 @@ reserve_kib=$(( 8 * 1024 * 1024 ))
 
 # amdgpu gives only an APU a northbridge voltage sensor, labelled vddnb, from
 # the driver's own APU flag rather than from what the firmware carved out as
-# VRAM, so a GPU with hwmon and no vddnb is discrete. One no driver has
-# reported on yet is unknown.
+# VRAM, so a GPU with hwmon and no vddnb counts as discrete. That includes the
+# old APUs radeon drives and MI300A, which the raise never helped. One with no
+# hwmon, as with no driver, vfio-pci or amdgpu.dpm=0, is unknown.
 amd_gpu() {
   local hwmon kind=unknown
 
@@ -106,7 +107,7 @@ kinds=$(gpus)
 if [[ $kinds == *discrete* ]]; then
   unset_cap
 elif [[ $kinds == *unknown* ]]; then
-  echo "A GPU has no driver loaded yet, so the GPU memory limit is left as it is"
+  echo "A GPU hasn't said whether it is integrated or discrete, so the GPU memory limit is left as it is"
 elif [[ $kinds == *integrated* ]]; then
   raise_cap
 else
