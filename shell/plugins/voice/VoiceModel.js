@@ -12,8 +12,12 @@ function normalizePhase(raw) {
 }
 
 function normalizeEffectName(raw) {
-  var name = String(raw || "ribbons").toLowerCase().trim()
-  if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(name)) {
+  var name = String(raw || "ribbons").trim()
+  if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name)) {
+    var lower = name.toLowerCase()
+    if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
+      return lower
+    }
     return name
   }
   return "ribbons"

@@ -53,6 +53,7 @@ assert.strictEqual(m.effectFromConfig("{bad"), "ribbons");
 assert.strictEqual(m.effectSource("ribbons", "/tmp/effects"), "effects/RibbonsEffect.qml");
 assert.strictEqual(m.effectSource("halo", "/tmp/effects"), "effects/HaloEffect.qml");
 assert.strictEqual(m.effectSource("aurora", "/tmp/effects"), "file:///tmp/effects/aurora.qml");
+assert.strictEqual(m.effectSource("AuroraGlow", "/tmp/effects"), "file:///tmp/effects/AuroraGlow.qml");
 assert.strictEqual(m.effectSource("../escape", "/tmp/effects"), "effects/RibbonsEffect.qml");
 ' "$ROOT/shell/plugins/voice/VoiceModel.js"
 pass "VoiceModel.js parses payloads and handles invalid input safely"
@@ -863,9 +864,10 @@ try:
   assert load_voice_preference() == "man"
   user_eff_dir = voice_effects_dir()
   user_eff_dir.mkdir(parents=True, exist_ok=True)
-  (user_eff_dir / "aurora.qml").write_text("import QtQuick\nItem {}\n", encoding="utf-8")
-  assert "aurora" in list_available_effects()
-  assert save_effect_preference("aurora") == "aurora"
+  (user_eff_dir / "AuroraGlow.qml").write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+  assert "AuroraGlow" in list_available_effects()
+  assert save_effect_preference("AuroraGlow") == "AuroraGlow"
+  assert load_effect_preference() == "AuroraGlow"
   for bad_eff in ("../escape", "nonexistent"):
     try:
       save_effect_preference(bad_eff)
