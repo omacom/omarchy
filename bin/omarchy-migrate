@@ -128,41 +128,36 @@ deferred=0
 while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue
 
-  again=0
-  if [[ -f $marker ]] && rolled_back "$name"; then
-    again=1
+  if [[ ! -f $marker ]]; then
+    echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
+  elif rolled_back "$name"; then
+    echo -e "\e[32m\n$(omarchy-i18n update.migrationAgain "${name%.sh}")\e[0m"
+  else
+    continue
+  fi
+  status=0
+  OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
+
+  # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
+  # landed yet, such as a dev checkout ahead of its settings package. It stays
+  # pending and holds back the rest of the queue, but the update goes on.
+  if (( status == 75 )); then
+    echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
+    deferred=1
+    break
+  elif (( status != 0 )); then
+    exit $status
   fi
 
-  if [[ ! -f $marker ]] || (( again )); then
-    if (( again )); then
-      echo -e "\e[32m\n$(omarchy-i18n update.migrationAgain "${name%.sh}")\e[0m"
-    else
-      echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
-    fi
-    status=0
-    OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
-
-    # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
-    # landed yet, such as a dev checkout ahead of its settings package. It stays
-    # pending and holds back the rest of the queue, but the update goes on.
-    if (( status == 75 )); then
-      echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
-      deferred=1
-      break
-    elif (( status != 0 )); then
-      exit $status
-    fi
-
-    mkdir -p "$(dirname "$marker")"
-    # Receipts are best effort: one that cannot be written only loses the
-    # rerun after a restore, and must not fail a migration that succeeded.
-    if record_on_root "$name"; then
-      { mkdir -p "$RECEIPTS_DIR" && touch "$RECEIPTS_DIR/$name"; } 2>/dev/null || true
-    elif [[ -n $machine_id ]]; then
-      rm -f "$RECEIPTS_DIR/$name" 2>/dev/null || true
-    fi
-    touch "$marker"
+  mkdir -p "$(dirname "$marker")"
+  # Receipts are best effort: one that cannot be written only loses the
+  # rerun after a restore, and must not fail a migration that succeeded.
+  if record_on_root "$name"; then
+    { mkdir -p "$RECEIPTS_DIR" && touch "$RECEIPTS_DIR/$name"; } 2>/dev/null || true
+  elif [[ -n $machine_id ]]; then
+    rm -f "$RECEIPTS_DIR/$name" 2>/dev/null || true
   fi
+  touch "$marker"
 done 3< <(migration_entries)
 
 # Clear a login-time notification the user left sitting there and then resolved
