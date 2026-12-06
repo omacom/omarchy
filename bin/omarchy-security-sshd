@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# omarchy:summary=Set up the OpenSSH server, open the firewall, and authorize an SSH key
-# omarchy:args=[--key=<public-key>] [--gh-keys <github-username>]
-# omarchy:examples=omarchy-setup-security-sshd | omarchy-setup-security-sshd --gh-keys dhh | omarchy-setup-security-sshd --key="ssh-ed25519 AAAA... user@host"
+# omarchy:summary=Set up the OpenSSH server with an authorized SSH key, or disable it
+# omarchy:args=[--key=<public-key>] [--gh-keys <github-username>] [--active|--disable]
+# omarchy:examples=omarchy-security-sshd | omarchy-security-sshd --gh-keys dhh | omarchy-security-sshd --key="ssh-ed25519 AAAA... user@host" | omarchy-security-sshd --disable
 # omarchy:requires-sudo=true
 
 set -e
@@ -10,6 +10,7 @@ set -e
 AUTHORIZED_KEYS="$HOME/.ssh/authorized_keys"
 KEY=""
 GITHUB_USER=""
+ACTION="setup"
 
 # Checked while parsing, before anything is installed or opened: an empty or
 # option-shaped username otherwise falls through to the interactive menu having
@@ -22,11 +23,11 @@ valid_github_user() {
 
 require_github_user() {
   if [[ -z $1 || $1 == -* ]]; then
-    echo "omarchy-setup-security-sshd: --gh-keys needs a GitHub username." >&2
+    echo "omarchy-security-sshd: --gh-keys needs a GitHub username." >&2
     exit 2
   fi
   if ! valid_github_user "$1"; then
-    echo "omarchy-setup-security-sshd: invalid GitHub username '$1'." >&2
+    echo "omarchy-security-sshd: invalid GitHub username '$1'." >&2
     exit 2
   fi
 }
@@ -43,18 +44,30 @@ while (( $# > 0 )); do
     GITHUB_USER="${1:-}"
     require_github_user "$GITHUB_USER"
     ;;
+  --active | --disable)
+    if [[ $ACTION != "setup" ]]; then
+      echo "omarchy-security-sshd: pass only one of --active or --disable." >&2
+      exit 2
+    fi
+    ACTION=${1#--}
+    ;;
   -h | --help)
-    echo "Usage: omarchy-setup-security-sshd [--key=<public-key>] [--gh-keys <github-username>]"
+    echo "Usage: omarchy-security-sshd [--key=<public-key>] [--gh-keys <github-username>] [--active|--disable]"
     echo
     echo "Sets up the OpenSSH server, opens the SSH port in the UFW firewall,"
     echo "and authorizes an SSH key (from GitHub, pasted, or passed via --key)."
+    echo "Running it again authorizes another key."
     echo
     echo "Passing --key or --gh-keys skips the prompts, so the command can run"
     echo "unattended from a script or a fresh machine's first login."
+    echo
+    echo "--active succeeds when the server is enabled. --disable stops it,"
+    echo "removes the standard SSH firewall rules, and offers to remove the"
+    echo "authorized keys."
     exit 0
     ;;
   *)
-    echo "omarchy-setup-security-sshd: unknown option '$1'. Try --help." >&2
+    echo "omarchy-security-sshd: unknown option '$1'. Try --help." >&2
     exit 2
     ;;
   esac
@@ -62,7 +75,12 @@ while (( $# > 0 )); do
 done
 
 if [[ -n $KEY && -n $GITHUB_USER ]]; then
-  echo "omarchy-setup-security-sshd: pass either --key or --gh-keys, not both." >&2
+  echo "omarchy-security-sshd: pass either --key or --gh-keys, not both." >&2
+  exit 2
+fi
+
+if [[ $ACTION != "setup" && ( -n $KEY || -n $GITHUB_USER ) ]]; then
+  echo "omarchy-security-sshd: key options are only available during setup." >&2
   exit 2
 fi
 
@@ -183,7 +201,7 @@ disable_password_auth() {
 
   echo "Disabling SSH password authentication, now that a key is authorized..."
   sudo install -Dm644 /dev/stdin "$config" <<'CONF'
-# Written by omarchy-setup-security-sshd once an SSH key was authorized.
+# Written by omarchy-security-sshd once an SSH key was authorized.
 # Delete this file and reload sshd to allow password logins again.
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -210,31 +228,71 @@ CONF
   fi
 }
 
-echo -e "\e[32mSetting up SSH server access with key-based authentication.\n\e[0m"
+setup_sshd() {
+  echo -e "\e[32mSetting up SSH server access with key-based authentication.\n\e[0m"
 
-# Nothing listens and no port opens until a key is authorized and passwords are
-# off, so a cancelled prompt or a rejected key leaves the machine as it was.
-install_openssh
+  # Nothing listens and no port opens until a key is authorized and passwords are
+  # off, so a cancelled prompt or a rejected key leaves the machine as it was.
+  install_openssh
 
-echo
-if [[ -n $KEY ]]; then
-  authorize_key "$KEY" || exit 1
-elif [[ -n $GITHUB_USER ]]; then
-  authorize_keys_from_github "$GITHUB_USER"
-else
-  from_github=$(omarchy-i18n sshd.keyFromGithub)
-  paste_key=$(omarchy-i18n sshd.keyPaste)
-  case $(gum choose "$from_github" "$paste_key" --header "$(omarchy-i18n sshd.howToAddKey)") in
-  "$from_github") prompt_for_github_user ;;
-  "$paste_key") authorize_pasted_key ;;
-  *) exit 1 ;;
-  esac
-fi
+  echo
+  if [[ -n $KEY ]]; then
+    authorize_key "$KEY" || exit 1
+  elif [[ -n $GITHUB_USER ]]; then
+    authorize_keys_from_github "$GITHUB_USER"
+  else
+    from_github=$(omarchy-i18n sshd.keyFromGithub)
+    paste_key=$(omarchy-i18n sshd.keyPaste)
+    case $(gum choose "$from_github" "$paste_key" --header "$(omarchy-i18n sshd.howToAddKey)") in
+    "$from_github") prompt_for_github_user ;;
+    "$paste_key") authorize_pasted_key ;;
+    *) exit 1 ;;
+    esac
+  fi
 
-disable_password_auth
-start_sshd
-open_firewall
+  disable_password_auth
+  start_sshd
+  open_firewall
 
-echo -e "\e[32m\nPerfect! The SSH server is running and your key is authorized.\e[0m"
-echo "Password logins are off; this machine now accepts authorized keys only."
-echo "You can now connect with: ssh $USER@$(hostname)"
+  echo -e "\e[32m\nPerfect! The SSH server is running and your key is authorized.\e[0m"
+  echo "Password logins are off; this machine now accepts authorized keys only."
+  echo "You can now connect with: ssh $USER@$(hostname)"
+}
+
+disable_sshd() {
+  echo -e "\e[32mRemoving SSH server access.\n\e[0m"
+
+  echo "Stopping and disabling the OpenSSH server..."
+  sudo systemctl disable --now sshd.service 2>/dev/null || true
+
+  if omarchy-cmd-present ufw; then
+    echo "Removing standard SSH firewall rules..."
+    sudo ufw --force delete limit 22/tcp >/dev/null
+    sudo ufw --force delete allow 22/tcp >/dev/null
+    sudo ufw --force delete allow ssh >/dev/null
+    sudo ufw --force delete limit ssh >/dev/null
+    sudo ufw --force delete allow to any app SSH >/dev/null
+    sudo ufw --force delete limit to any app SSH >/dev/null
+    sudo ufw reload >/dev/null
+    echo "Standard SSH firewall rules removed. Review custom firewall rules separately."
+  fi
+
+  if [[ -s $AUTHORIZED_KEYS ]]; then
+    echo
+    if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n sshd.removeAuthorizedKeys "$AUTHORIZED_KEYS")"; then
+      rm -f "$AUTHORIZED_KEYS"
+      echo "Authorized keys removed."
+    else
+      echo "Keeping authorized keys."
+    fi
+  fi
+
+  echo -e "\e[32m\nThe SSH server has been disabled.\e[0m"
+  echo "The openssh package remains installed since it also provides the ssh client."
+}
+
+case "$ACTION" in
+active) systemctl is-enabled --quiet sshd.service ;;
+disable) disable_sshd ;;
+*) setup_sshd ;;
+esac

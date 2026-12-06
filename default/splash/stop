@@ -31,39 +31,74 @@ session=$(cat "$run/session.pid" 2>/dev/null)
 rm -f "$run/session.pid"
 if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]; then
   # Where the progress bar is, for the startup cover's bar to start there
-  # (shell/startup-cover.qml): its value, or "none" while it shows none. Only
-  # the splash's Quickshell is in $run's runtime directory to answer. In the
-  # initramfs, whose busybox has no timeout, nothing answers, and no cover
-  # follows there.
-  for ui in $(pidof quickshell); do
-    progress=$(XDG_RUNTIME_DIR=$run/runtime timeout 1 quickshell ipc --pid "$ui" call splash progress 2>/dev/null) && break
-  done
-  case $progress in
-    none | [0-9]*) echo "$progress" >/run/omarchy-splash-progress ;;
-  esac
   # Tells the session not to start the splash again (see session).
   touch "$run/stopping"
-  signal_splash TERM sway
-  i=0
-  while kill -0 "$session" 2>/dev/null && [ "$i" -lt 30 ]; do
-    sleep 0.1
-    i=$((i + 1))
-  done
-  if kill -0 "$session" 2>/dev/null; then
-    signal_splash KILL quickshell sway seatd seatd-launch
-    kill -9 "$session" 2>/dev/null
-    # A killed seatd leaves the console keyboard off. Turn it back on in the
-    # mode the keymap hook chose, so a prompt there can be typed into, even
-    # though the screen can stay dark.
-    if [ -e /keymap.bin ] && [ ! -e /keymap.utf8 ]; then
-      kbd_mode -a -C /dev/console
+  splashd=$(cat "$run/splashd.pid" 2>/dev/null)
+  fast_handoff=0
+  if [ -n "$splashd" ] && [ "$(cat "/proc/$splashd/comm" 2>/dev/null)" = omarchy-splashd ]; then
+    rm -f "$run/released"
+    kill -TERM "$splashd" 2>/dev/null
+    if [ -e /run/omarchy-splash-hold/adopt ]; then
+      fast_handoff=1
+    fi
+  else
+    # Fall back to Quickshell IPC + pidof only when stopping an older sway/quickshell image.
+    if ! pidof omarchy-splashd >/dev/null 2>&1; then
+      if [ -e "$run/request" ]; then
+        for ui in $(pidof quickshell); do
+          progress=$(XDG_RUNTIME_DIR=$run/runtime timeout 1 quickshell ipc --pid "$ui" call splash progress 2>/dev/null) && break
+        done
+      else
+        progress=none
+      fi
+      case $progress in
+        none | [0-9]*) echo "$progress" >/run/omarchy-splash-progress ;;
+      esac
+    fi
+    signal_splash TERM omarchy-splashd sway
+  fi
+  if [ "$fast_handoff" = 1 ]; then
+    # Wait only until omarchy-splashd writes $run/released right after CLOSEFB
+    # and drmDropMaster (~1ms), instead of blocking on kernel DRM fd teardown.
+    i=0
+    while [ ! -e "$run/released" ] && kill -0 "$session" 2>/dev/null && [ "$i" -lt 250 ]; do
+      sleep 0.002
+      i=$((i + 1))
+    done
+  fi
+  if [ "$fast_handoff" = 1 ] && [ -e "$run/released" ]; then
+    :
+  else
+    if command -v waitpid >/dev/null 2>&1; then
+      waitpid -t 3 "$session" 2>/dev/null || true
     else
-      kbd_mode -u -C /dev/console
+      i=0
+      while kill -0 "$session" 2>/dev/null && [ "$i" -lt 300 ]; do
+        sleep 0.01
+        i=$((i + 1))
+      done
+    fi
+    if kill -0 "$session" 2>/dev/null; then
+      signal_splash KILL omarchy-splashd quickshell sway seatd seatd-launch
+      kill -9 "$session" 2>/dev/null
+      # A killed splash leaves the console keyboard off. Turn it back on in the
+      # mode the keymap hook chose, so a prompt there can be typed into, even
+      # though the screen can stay dark.
+      if [ -e /keymap.bin ] && [ ! -e /keymap.utf8 ]; then
+        kbd_mode -a -C /dev/console
+      else
+        kbd_mode -u -C /dev/console
+      fi
+    elif [ "$fast_handoff" != 1 ]; then
+      # On a legacy sway/seatd initramfs, seatd can still be releasing the seat
+      # after session exits; sweep any surviving splash helper processes.
+      signal_splash KILL omarchy-splashd quickshell sway seatd seatd-launch
     fi
   fi
+else
+  # Whatever of the splash outlived its session.
+  signal_splash KILL omarchy-splashd quickshell sway seatd seatd-launch
 fi
-# Whatever of the splash outlived its session.
-signal_splash KILL quickshell sway seatd seatd-launch
 if [ -e "$run/shm" ]; then
   umount /dev/shm && rmdir /dev/shm
   rm -f "$run/shm"

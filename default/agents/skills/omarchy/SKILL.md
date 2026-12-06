@@ -158,7 +158,8 @@ Run `omarchy --help` for the full list. The most common groups:
 | `omarchy capture` | Screenshots, recordings, OCR, QR | `omarchy capture screenshot` |
 | `omarchy language` / `region` | Display language, date and number formats | `omarchy language da` |
 | `omarchy powerprofiles` | Power profile per power source | `omarchy powerprofiles set battery power-saver` |
-| `omarchy setup` | Interactive setup wizards | `omarchy setup security fingerprint` |
+| `omarchy setup` | Interactive setup wizards | `omarchy setup hostname` |
+| `omarchy security` | Passwords, login, sudo, remote access, and Secure Boot | `omarchy security fingerprint` |
 | `omarchy agent` | Coding agents, accounts, local models | `omarchy agent account list` |
 | `omarchy reminder` | Desktop notification reminders | `omarchy reminder 15 "Pickup Jack"` |
 | `omarchy update` / `snapshot` | System updates and snapshots | `omarchy update` |

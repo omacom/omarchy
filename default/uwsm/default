@@ -33,4 +33,8 @@ fi
 # Hyprland without the shell, autostarts or Xwayland (omarchy-system-tiny).
 if omarchy-system-tiny take; then
   export OMARCHY_TINY=1
+  # Asked here, not from Hyprland's config, which mustn't wait on a command.
+  if omarchy-battery-present; then
+    export OMARCHY_TINY_BATTERY=1
+  fi
 fi
