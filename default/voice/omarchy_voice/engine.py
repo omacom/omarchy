@@ -288,7 +288,7 @@ def is_session_locked() -> bool:
   if shutil.which("omarchy-shell"):
     try:
       proc = subprocess.run(
-        ["omarchy-shell", "-q", "lock", "isLocked"],
+        ["omarchy-shell", "lock", "isLocked"],
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
@@ -1057,31 +1057,28 @@ class VoiceEngine:
         # PCM in pre_roll/speech_buf and linearly normalize once for STT so loud voices never clip!
         vad_frame = soft_preamp_pcm(frame, self.mic_preamp_gain) if self.mic_preamp_gain > 1.0 else frame
         is_speech = self.client.is_speech(vad_frame, threshold=vad_thresh)
+        if self._stop_event.is_set():
+          break
         if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
           if raw_rms < self.barge_in_rms_threshold:
             is_speech = False
 
-        # Never cancel a brand-new turn during its brief silent 'thinking' (STT/router) window:
-        # just keep rolling pre_roll so any follow-up words aren't lost once thinking finishes.
-        if thinking_now:
+        # While speaking or thinking, keep a continuous rolling pre-roll so soft onsets
+        # aren't clipped, and let sustained user speech interrupt or correct the pending turn.
+        if speaking_now or thinking_now:
           was_active_turn = True
-          pre_roll.append(frame)
-          if len(pre_roll) > 12:
-            pre_roll.pop(0)
-          barge_in_frames = 0
-          continue
-
-        if speaking_now:
-          was_active_turn = True
-          # Keep a continuous rolling pre-roll even before VAD crosses the barge-in threshold
-          # so soft consonant onsets (e.g. "Switch to workspace 2") are never clipped!
           pre_roll.append(frame)
           if len(pre_roll) > barge_in_needed + 8:
             pre_roll.pop(0)
           if is_speech:
             barge_in_frames += 1
             if barge_in_frames >= barge_in_needed:
-              _vlog("barge_in", raw_rms=round(raw_rms, 4), frames=barge_in_frames)
+              _vlog(
+                "barge_in",
+                phase="speaking" if speaking_now else "thinking",
+                raw_rms=round(raw_rms, 4),
+                frames=barge_in_frames,
+              )
               self._cancel_active_turn()
               # Immediately transition to listening so subsequent frames accumulate cleanly
               # even while the cancelled turn thread finishes unwinding.
@@ -1136,6 +1133,8 @@ class VoiceEngine:
             # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
             if (silence_frames - min_silence_frames) % 4 == 0:
               tc = self.client.turn_complete(bytes(speech_buf), threshold=SMART_TURN_THRESHOLD)
+              if self._stop_event.is_set():
+                break
               if tc is True:
                 turn_complete = True
               else:
@@ -1189,6 +1188,8 @@ class VoiceEngine:
     finally:
       self.cancel_bg_tasks()
       self._cancel_active_turn()
+      if self._stop_event.is_set() and hasattr(self.client, "abort_all"):
+        self.client.abort_all()
       self._wait_active_turn(timeout=0.8)
       self.overlay.update(active=False, phase="idle")
 
@@ -1241,8 +1242,10 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           )
 
           def _handle_sig(_signum, _frame) -> None:
-            # Keep signal handler lock-free so SIGTERM can never deadlock on _turn_lock/_bg_lock.
+            # Keep signal handler lock-free so SIGTERM can never deadlock on _turn_lock/_bg_lock,
+            # and abort active HTTP calls so ducker/AEC context managers always clean up before SIGKILL.
             engine.request_stop()
+            client.abort_all()
             capture.stop()
 
           signal.signal(signal.SIGTERM, _handle_sig)

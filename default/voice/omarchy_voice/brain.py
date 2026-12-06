@@ -220,7 +220,10 @@ class SpokenProseChunker:
 
 
 def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess[str]:
-  return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+  try:
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+  except (OSError, subprocess.SubprocessError) as exc:
+    return subprocess.CompletedProcess(cmd, 127, stdout="", stderr=str(exc))
 
 
 def _hypr_dispatch(
@@ -878,6 +881,7 @@ class LocalModelBrain:
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.web_lookup = web_lookup or _web_lookup_tool
     self.allow_desktop_actions = allow_desktop_actions
+    self._screen_in_history = False
     self.name = f"local:{model}"
 
   def _open_stream(self, url: str, messages: list[dict], use_tools: bool, allow_web: bool = True):
@@ -933,8 +937,13 @@ class LocalModelBrain:
       user_msg,
     ]
     use_tools = True
-    # Disable outbound web_lookup once a screenshot enters context so screen text can never leak externally.
-    has_screen = bool(image_jpeg)
+    # Keep outbound web_lookup disabled for the rest of the conversation once any screenshot
+    # enters context so screen-derived answers in history can never leak to external searches.
+    if not history:
+      self._screen_in_history = False
+    if image_jpeg:
+      self._screen_in_history = True
+    has_screen = bool(image_jpeg) or self._screen_in_history
     yielded_any = False
 
     for round_idx in range(self.MAX_TOOL_ROUNDS):
@@ -1021,6 +1030,7 @@ class LocalModelBrain:
             result = "blocked: screen capture is disabled for remote speech transcripts."
           else:
             has_screen = True
+            self._screen_in_history = True
             jpg = self.screen_capturer()
             if jpg:
               attached_screenshots.append(jpg)
@@ -1065,6 +1075,9 @@ AGENT_SYSTEM_PROMPT = (
   "Inspect repositories, files, or questions without modifying files or running destructive commands. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
+READ_ONLY_AGENTS = ("claude", "codex")
+
+
 class DefaultAgentBrain:
   """Fallback brain invoking Omarchy's configured default agent in non-interactive read-only mode."""
 
@@ -1112,16 +1125,13 @@ class DefaultAgentBrain:
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
       cmd.extend(["--", prompt])
-    elif self.agent_id == "opencode" and shutil.which("opencode"):
-      cmd = ["opencode", "run", prompt]
-    elif self.agent_id == "agy" and shutil.which("agy"):
-      cmd = ["agy", "-p", prompt]
-    elif shutil.which(self.agent_id):
-      cmd = [self.agent_id, "-p", prompt]
     else:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
-      yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
+      if self.agent_id not in READ_ONLY_AGENTS:
+        yield f"Your default agent {self.agent_id} doesn't support read-only voice mode yet."
+      else:
+        yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
       return
 
     proc = subprocess.Popen(
@@ -1493,7 +1503,11 @@ def execute_desktop_tool(
     panel = str(args.get("panel") or "").strip().lower()
     if panel not in _PANEL_LABELS:
       return None
-    launch(["omarchy-shell", "omarchy.dock", "apps"] if panel == "apps" else ["omarchy-shell", "shell", "summon", f"omarchy.{panel}"])
+    if panel == "apps":
+      launch(["omarchy-shell", "omarchy.dock", "apps"])
+    else:
+      target = "omarchy.agents" if panel == "local-models" else f"omarchy.{panel}"
+      launch(["omarchy-shell", "shell", "summon", target])
     return f"Opening {_PANEL_LABELS[panel]}."
 
   if tool_name == "open_url":
@@ -1629,9 +1643,27 @@ def execute_desktop_tool(
       run(["powerprofilesctl", "set", prof])
       return msg
     if act == "battery":
-      proc = run(["omarchy-battery-remaining"])
+      proc = run(["omarchy-battery-status", "--shell"])
       out = proc.stdout.strip()
-      return f"Battery is at {out}." if proc.returncode == 0 and out else "I couldn't read a battery on this machine."
+      if proc.returncode != 0 or not out:
+        return "I couldn't read a battery on this machine."
+      fields: dict[str, str] = {}
+      for line in out.splitlines():
+        if "\t" in line:
+          k, v = line.split("\t", 1)
+          fields[k.strip()] = v.strip()
+      pct = fields.get("percentage", "")
+      if pct:
+        state = fields.get("state", "")
+        rem = fields.get("time", "")
+        if state == "fully-charged":
+          return f"Battery is at {pct}, fully charged."
+        if state == "charging":
+          return f"Battery is at {pct}, charging, {rem} to full." if rem else f"Battery is at {pct}, charging."
+        if state == "holding":
+          return f"Battery is holding at {pct}."
+        return f"Battery is at {pct}, {rem} remaining." if rem else f"Battery is at {pct}."
+      return f"Battery is at {out}."
     if act == "time":
       return f"It's {datetime.now().strftime('%-I:%M %p')}."
     if act == "date":
@@ -1884,10 +1916,10 @@ def _resolve_default_agent_id() -> str:
     proc = _run_quiet(["omarchy-default-agent"])
     if proc.returncode == 0:
       raw = proc.stdout.strip()
-      if raw and raw != "local" and shutil.which(raw):
+      if raw in READ_ONLY_AGENTS and shutil.which(raw):
         agent_id = raw
   if not agent_id:
-    for candidate in ("claude", "codex", "opencode"):
+    for candidate in READ_ONLY_AGENTS:
       if shutil.which(candidate):
         agent_id = candidate
         break

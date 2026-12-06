@@ -199,6 +199,7 @@ class _KeepAliveChannel:
     self._conn: http.client.HTTPConnection | None = None
     self._active_sock: socket.socket | None = None
     self._aborted = False
+    self._closed = False
     self._lock = threading.Lock()
 
   def _connect(self) -> http.client.HTTPConnection:
@@ -216,8 +217,10 @@ class _KeepAliveChannel:
     self._active_sock = conn.sock
     return conn
 
-  def abort_inflight(self) -> None:
+  def abort_inflight(self, permanent: bool = False) -> None:
     """Interrupt any blocking in-flight read without waiting on the channel lock."""
+    if permanent:
+      self._closed = True
     self._aborted = True
     sock = self._active_sock
     if sock is not None:
@@ -240,7 +243,7 @@ class _KeepAliveChannel:
     self._active_sock = None
 
   def close(self) -> None:
-    self.abort_inflight()
+    self.abort_inflight(permanent=True)
     with self._lock:
       self._reset_conn_locked()
 
@@ -252,6 +255,8 @@ class _KeepAliveChannel:
     headers: dict[str, str] | None = None,
     retry: bool = True,
   ) -> tuple[int, dict[str, str], bytes]:
+    if self._closed:
+      raise RuntimeError(f"voice client closed before {method} {path}")
     full_path = f"{self._prefix}{path}"
     req_headers = dict(headers or {})
     if self._api_key:
@@ -264,6 +269,8 @@ class _KeepAliveChannel:
         self._reset_conn_locked()
       last_err: Exception | None = None
       for _ in range(attempts):
+        if self._closed:
+          raise RuntimeError(f"voice client closed during {method} {path}")
         try:
           if self._conn is None:
             self._conn = self._connect()
@@ -278,6 +285,8 @@ class _KeepAliveChannel:
         except (http.client.HTTPException, OSError) as exc:
           last_err = exc
           self._reset_conn_locked()
+          if self._aborted:
+            break
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 
 
@@ -308,6 +317,12 @@ class VoiceAPIClient:
   def cancel_speech(self) -> None:
     """Abort an in-flight TTS request immediately on barge-in or shutdown."""
     self._tts_chan.abort_inflight()
+
+  def abort_all(self) -> None:
+    """Abort all in-flight VAD/turn, STT, and TTS requests without locking."""
+    self._vad_chan.abort_inflight(permanent=True)
+    self._stt_chan.abort_inflight(permanent=True)
+    self._tts_chan.abort_inflight(permanent=True)
 
   def close(self) -> None:
     self._vad_chan.close()

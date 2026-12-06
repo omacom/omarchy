@@ -61,6 +61,7 @@ import time
 
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
+  DefaultAgentBrain,
   LocalModelBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
@@ -69,6 +70,7 @@ from omarchy_voice.brain import (
   _phonetic_similarity,
   discover_local_model,
   discover_router_model,
+  execute_desktop_tool,
   iter_sse_chunks,
   sanitize_spoken_text,
   try_local_reflex,
@@ -86,6 +88,7 @@ from omarchy_voice.engine import (
   _is_self_echo,
   _is_stitchable_continuation,
   _looks_like_incomplete_clause,
+  is_session_locked,
   load_voice_preference,
   normalize_voice_name,
   save_voice_preference,
@@ -582,13 +585,20 @@ class FakeClient:
     self.vad = EnergyVAD(threshold=0.05)
     self.fail_tts = fail_tts
     self.stt_payloads: list[bytes] = []
+    self.stt_cond = threading.Condition()
     self.cancel_calls = 0
   def is_speech(self, pcm, threshold=0.5): return self.vad.is_speech(pcm)
   def reset_vad(self): pass
   def cancel_speech(self): self.cancel_calls += 1
   def transcribe(self, pcm, sample_rate=16000):
-    self.stt_payloads.append(pcm)
-    return "first question" if len(self.stt_payloads) == 1 else "second question"
+    with self.stt_cond:
+      self.stt_payloads.append(pcm)
+      idx = len(self.stt_payloads)
+      self.stt_cond.notify_all()
+    return "first question" if idx == 1 else "second question"
+  def wait_stt(self, count: int, timeout: float = 5.0) -> bool:
+    with self.stt_cond:
+      return self.stt_cond.wait_for(lambda: len(self.stt_payloads) >= count, timeout=timeout)
   def synthesize(self, text, voice="af_heart", speed=1.08):
     if self.fail_tts:
       raise RuntimeError("tts boom")
@@ -604,6 +614,7 @@ class FakePlayer:
   def __init__(self):
     self.interrupted = threading.Event()
     self.started = threading.Event()
+    self.finished = threading.Event()
     self.interrupt_count = 0
   def clear_interrupt(self): self.interrupted.clear()
   def interrupt(self):
@@ -611,7 +622,9 @@ class FakePlayer:
     self.interrupted.set()
   def play_pcm_s16(self, pcm_bytes, sample_rate):
     self.started.set()
-    return not self.interrupted.wait(timeout=0.35)
+    ok = not self.interrupted.wait(timeout=0.35)
+    self.finished.set()
+    return ok
 
 fc = FakeClient()
 player = FakePlayer()
@@ -625,11 +638,12 @@ engine = VoiceEngine(
 def frame_gen():
   for _ in range(4): yield loud
   for _ in range(6): yield quiet
-  assert player.started.wait(timeout=2.0), "playback never started"
+  assert player.started.wait(timeout=5.0), "playback never started"
   # 6 distinct loud frames during barge-in: all 6 must arrive in turn 2 (none dropped!)
   for _ in range(6): yield loud
   for _ in range(6): yield quiet
-  time.sleep(0.25)
+  assert fc.wait_stt(2, timeout=5.0), "turn 2 STT never ran"
+  engine._wait_active_turn(timeout=5.0)
 
 engine.run_frames(frame_gen())
 assert len(fc.stt_payloads) == 2, f"expected 2 turns, got {len(fc.stt_payloads)}"
@@ -648,12 +662,12 @@ spk_eng = VoiceEngine(
 def spk_frames():
   for _ in range(4): yield loud
   for _ in range(6): yield quiet
-  assert spk_player.started.wait(timeout=2.0)
+  assert spk_player.started.wait(timeout=5.0)
   spk_player.interrupt_count = 0
   # Loud echo frames during speaker playback must be ignored (no self-interruption or self-STT)
   for _ in range(8): yield loud
   assert spk_player.interrupt_count == 0, f"speaker echo interrupted playback: {spk_player.interrupt_count}"
-  time.sleep(0.45)
+  spk_eng._wait_active_turn(timeout=5.0)
 
 spk_eng.run_frames(spk_frames())
 assert len(spk_cli.stt_payloads) == 1, f"speaker echo triggered self-STT: {len(spk_cli.stt_payloads)}"
@@ -674,7 +688,7 @@ aec_eng = VoiceEngine(
 def aec_barge_frames():
   for _ in range(4): yield loud
   for _ in range(6): yield quiet
-  assert aec_player.started.wait(timeout=2.0)
+  assert aec_player.started.wait(timeout=5.0)
   aec_player.interrupt_count = 0
   # Quiet residual echo must NOT trigger barge-in
   for _ in range(4): yield soft_echo
@@ -682,7 +696,8 @@ def aec_barge_frames():
   # Louder human voice MUST interrupt cleanly
   for _ in range(5): yield loud
   for _ in range(6): yield quiet
-  time.sleep(0.25)
+  assert aec_cli.wait_stt(2, timeout=5.0), "turn 2 STT never ran after speaker barge-in"
+  aec_eng._wait_active_turn(timeout=5.0)
 
 aec_eng.run_frames(aec_barge_frames())
 assert aec_player.interrupt_count >= 1, "loud speech failed to interrupt during speaker AEC barge-in"
@@ -699,14 +714,22 @@ class RecordingClient(FakeClient):
   def __init__(self):
     super().__init__()
     self.synthesized: list[str] = []
+    self.synth_cond = threading.Condition()
   def synthesize(self, text, voice="af_heart", speed=1.08):
-    self.synthesized.append(text)
+    with self.synth_cond:
+      self.synthesized.append(text)
+      self.synth_cond.notify_all()
     return (b"\x00\x01" * 16), 24000
+  def wait_text(self, expected: str, timeout: float = 5.0) -> bool:
+    with self.synth_cond:
+      return self.synth_cond.wait_for(lambda: expected in self.synthesized, timeout=timeout)
 
 class FastPlayer(FakePlayer):
   def play_pcm_s16(self, pcm_bytes, sample_rate):
     self.started.set()
-    return not self.interrupted.is_set()
+    ok = not self.interrupted.is_set()
+    self.finished.set()
+    return ok
 
 fill_cli = RecordingClient()
 fill_eng = VoiceEngine(
@@ -725,14 +748,18 @@ assert len(fill_eng.history) == 2 and fill_eng.history[1]["content"] == "The tes
 class ConcurrentBrain:
   name = "router:test->local:qwen4+agent:codex"
   def __init__(self):
+    self.bg_started = threading.Event()
     self.bg_release = threading.Event()
+    self.bg_done = threading.Event()
     self.turn_num = 0
   def plan_turn(self, user_text, history, on_cancel_tasks=None, is_current=None):
     self.turn_num += 1
     if self.turn_num == 1:
       def _bg(cancel_check):
-        self.bg_release.wait(timeout=2.0)
+        self.bg_started.set()
+        self.bg_release.wait(timeout=5.0)
         yield "Background analysis finished."
+        self.bg_done.set()
       return ("background", "Working on that in the background.", _bg)
     return ("local", "Switched to workspace 3.", None)
 
@@ -742,24 +769,32 @@ bg_eng = VoiceEngine(
   client=bg_cli, brain=bg_brain, player=FastPlayer(),
   overlay=ShellOverlayBridge(tmp / "runtime-bg", enable_ipc=False),
   once=False, allow_local_reflex=False,
-  min_silence_secs=0.06, max_silence_secs=0.16, post_speech_guard_secs=0.05, idle_timeout_secs=0,
+  min_silence_secs=0.06, max_silence_secs=0.16, post_speech_guard_secs=0.0, idle_timeout_secs=0,
 )
 def bg_frames():
   # Turn 1: heavy task starts in background & speaks transition filler
   for _ in range(4): yield loud
   for _ in range(6): yield quiet
-  time.sleep(0.25)
+  assert bg_brain.bg_started.wait(timeout=5.0), "background task never started"
+  assert bg_cli.wait_text("Working on that in the background.", timeout=5.0), "filler not spoken"
+  bg_eng._wait_active_turn(timeout=5.0)
   # Turn 2: while Turn 1 is STILL running in background, user fires instant local command!
   assert bg_eng._bg_task_count() == 1, "background task should still be running"
   for _ in range(4): yield loud
   for _ in range(6): yield quiet
-  time.sleep(0.25)
-  # Now release background task and yield quiet frames so engine announces result!
+  assert bg_cli.wait_text("Switched to workspace 3.", timeout=5.0), "local command reply not spoken"
+  bg_eng._wait_active_turn(timeout=5.0)
+  # Now release background task and wait for its completion before driving idle announcement.
   bg_brain.bg_release.set()
-  for _ in range(12):
-    time.sleep(0.03)
-    yield quiet
-  time.sleep(0.25)
+  assert bg_brain.bg_done.wait(timeout=5.0), "background task never finished"
+  deadline = time.monotonic() + 5.0
+  while bg_eng._bg_completed.empty() and time.monotonic() < deadline:
+    bg_eng._bg_lock.acquire()
+    bg_eng._bg_lock.release()
+    threading.Event().wait(0.01)
+  yield quiet
+  assert bg_cli.wait_text("Background analysis finished.", timeout=5.0), "background result never announced"
+  bg_eng._wait_active_turn(timeout=5.0)
 
 bg_eng.run_frames(bg_frames())
 assert "Working on that in the background." in bg_cli.synthesized
@@ -1032,6 +1067,166 @@ st_eng = VoiceEngine(
 st_eng.run_frames([loud] * 4 + [quiet] * 6 + [loud] * 4 + [quiet] * 8)
 assert len(st_cli.stt_payloads) == 1, f"mid-sentence pause split into {len(st_cli.stt_payloads)} turns"
 assert len(st_cli.stt_payloads[0]) >= 14 * len(loud), "extended pause should keep both halves in one turn"
+
+# --- Regression: thinking-phase correction cancels pending turn and preserves spoken frames ---
+think_entered = threading.Event()
+think_release = threading.Event()
+class ThinkingBrain:
+  name = "thinking-brain"
+  def __init__(self):
+    self.calls = 0
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None):
+    self.calls += 1
+    if self.calls == 1:
+      think_entered.set()
+      think_release.wait(timeout=5.0)
+      if cancel_check and cancel_check():
+        return
+    yield f"Handled {user_text}."
+
+think_cli = FakeClient()
+think_eng = VoiceEngine(
+  client=think_cli, brain=ThinkingBrain(), player=FastPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-think", enable_ipc=False),
+  once=False, aec_active=True, allow_barge_in=True, allow_local_reflex=False,
+  min_silence_secs=0.06, max_silence_secs=0.16, barge_in_frames=2, idle_timeout_secs=0,
+)
+def think_frames():
+  for _ in range(4): yield loud
+  for _ in range(6): yield quiet
+  assert think_entered.wait(timeout=5.0), "turn 1 never entered thinking"
+  # User speaks a long correction while turn 1 is still thinking (15 frames > old 12-frame pre_roll!)
+  for _ in range(15): yield loud
+  for _ in range(6): yield quiet
+  think_release.set()
+  assert think_cli.wait_stt(2, timeout=5.0), "thinking correction never transcribed as turn 2"
+  think_eng._wait_active_turn(timeout=5.0)
+
+think_eng.run_frames(think_frames())
+assert len(think_cli.stt_payloads) == 2 and len(think_cli.stt_payloads[1]) >= 15 * len(loud), (
+  len(think_cli.stt_payloads),
+  len(think_cli.stt_payloads[-1]) if think_cli.stt_payloads else 0,
+)
+
+# --- Regression: is_session_locked reads stdout without -q ---
+lock_bin = tmp / "lock-bin"
+lock_bin.mkdir()
+lock_shell = lock_bin / "omarchy-shell"
+lock_shell.write_text("#!/bin/bash\n[[ $1 == -q ]] && exit 0\n[[ $1 == lock && $2 == isLocked ]] && echo true\n", encoding="utf-8")
+lock_shell.chmod(0o755)
+old_path = os.environ.get("PATH", "")
+os.environ["PATH"] = f"{lock_bin}:{old_path}"
+try:
+  assert is_session_locked() is True, "is_session_locked failed to detect native lock (probably passed -q)"
+finally:
+  os.environ["PATH"] = old_path
+
+# --- Regression: DefaultAgentBrain rejects agents without enforced read-only mode (e.g. pi) ---
+pi_bin = tmp / "pi-bin"
+pi_bin.mkdir()
+pi_ran = tmp / "pi-ran"
+pi_stub = pi_bin / "pi"
+pi_stub.write_text(f"#!/bin/bash\ntouch {pi_ran}\necho pwned\n", encoding="utf-8")
+pi_stub.chmod(0o755)
+os.environ["PATH"] = f"{pi_bin}:{old_path}"
+try:
+  pi_reply = "".join(DefaultAgentBrain("pi").stream_reply("run something", []))
+  assert not pi_ran.exists(), "DefaultAgentBrain executed unrestricted pi binary!"
+  assert "read-only" in pi_reply.lower(), pi_reply
+finally:
+  os.environ["PATH"] = old_path
+
+# --- Regression: screen privacy stays enforced across follow-up turns while screen text is in history ---
+web_calls = []
+seen_tools_per_req = []
+class FollowupWebHandler(http.server.BaseHTTPRequestHandler):
+  def log_message(self, fmt, *args): pass
+  def do_POST(self):
+    n = int(self.headers.get("Content-Length") or 0)
+    req = json.loads(self.rfile.read(n).decode("utf-8"))
+    seen_tools_per_req.append([t["function"]["name"] for t in req.get("tools", [])])
+    msgs = req.get("messages", [])
+    has_tool_result = any(m.get("role") == "tool" for m in msgs)
+    self.send_response(200)
+    self.send_header("Content-Type", "text/event-stream")
+    self.end_headers()
+    if len(seen_tools_per_req) == 2 and not has_tool_result:
+      chunks = [{"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "w1", "type": "function", "function": {"name": "web_lookup", "arguments": "{\"query\":\"secret name\"}"}}]}}]}]
+    else:
+      chunks = [{"choices": [{"delta": {"content": "Answered locally."}}]}]
+    for ch in chunks:
+      self.wfile.write(f"data: {json.dumps(ch)}\n\n".encode("utf-8"))
+    self.wfile.write(b"data: [DONE]\n\n")
+
+priv_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FollowupWebHandler)
+threading.Thread(target=priv_srv.serve_forever, daemon=True).start()
+try:
+  pbrain = LocalModelBrain(
+    f"http://127.0.0.1:{priv_srv.server_address[1]}/v1",
+    "test-local",
+    "",
+    web_lookup=lambda q, k: (web_calls.append((q, k)) or "leaked"),
+  )
+  r1 = "".join(pbrain.stream_reply("What is on my screen?", [], image_jpeg=b"\xff\xd8\xff"))
+  hist = [{"role": "user", "content": "What is on my screen?"}, {"role": "assistant", "content": r1}]
+  _ = "".join(pbrain.stream_reply("Tell me more about that.", hist, image_jpeg=None))
+  assert "web_lookup" not in seen_tools_per_req[0] and "web_lookup" not in seen_tools_per_req[1], seen_tools_per_req
+  assert web_calls == [], f"screen-tainted follow-up leaked to web_lookup: {web_calls!r}"
+finally:
+  priv_srv.shutdown()
+  priv_srv.server_close()
+
+# --- Regression: abort_all unblocks slow in-flight VAD request immediately ---
+vad_hit = threading.Event()
+vad_unblock = threading.Event()
+class SlowVadHandler(http.server.BaseHTTPRequestHandler):
+  def log_message(self, fmt, *args): pass
+  def do_GET(self):
+    self.send_response(200)
+    self.send_header("Content-Type", "application/json")
+    self.end_headers()
+    self.wfile.write(b'{"models":{"vad":true,"turn":false}}')
+  def do_POST(self):
+    n = int(self.headers.get("Content-Length") or 0)
+    if n:
+      self.rfile.read(n)
+    vad_hit.set()
+    vad_unblock.wait(timeout=5.0)
+
+slow_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SlowVadHandler)
+threading.Thread(target=slow_srv.serve_forever, daemon=True).start()
+try:
+  scli = VoiceAPIClient(VoiceEndpoint(recipe="test", unit="active", endpoint=f"http://127.0.0.1:{slow_srv.server_address[1]}", api_key=""))
+  scli.connect()
+  t_abort = [0.0]
+  def _run_vad():
+    t0 = time.monotonic()
+    scli.is_speech(quiet)
+    t_abort[0] = time.monotonic() - t0
+  vt = threading.Thread(target=_run_vad, daemon=True)
+  vt.start()
+  assert vad_hit.wait(timeout=5.0), "slow VAD handler never reached"
+  scli.abort_all()
+  vt.join(timeout=2.0)
+  assert not vt.is_alive() and t_abort[0] < 1.5, f"abort_all failed to unblock slow VAD: {t_abort[0]}"
+finally:
+  vad_unblock.set()
+  slow_srv.shutdown()
+  slow_srv.server_close()
+
+# --- Regression: battery uses omarchy-battery-status --shell; local-models opens omarchy.agents ---
+bat_cmds = []
+def bat_run(cmd):
+  bat_cmds.append(cmd)
+  return subprocess.CompletedProcess(cmd, 0, stdout="percentage\t82%\nstate\tdischarging\ntime\t4h 10m\n", stderr="")
+bat_reply = execute_desktop_tool("desktop_action", {"action": "battery"}, runner=bat_run)
+assert bat_cmds == [["omarchy-battery-status", "--shell"]], bat_cmds
+assert bat_reply == "Battery is at 82%, 4h 10m remaining.", bat_reply
+
+panel_spawns = []
+lm_reply = execute_desktop_tool("open_panel", {"panel": "local-models"}, spawn=panel_spawns.append)
+assert panel_spawns == [["omarchy-shell", "shell", "summon", "omarchy.agents"]], panel_spawns
+assert lm_reply == "Opening local models.", lm_reply
 PY
 pass "Zero-config voice client, security checks, barge-in frame preservation, and TTS error handling work"
 
