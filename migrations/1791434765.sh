@@ -1,82 +1,64 @@
-echo "Remove stale ACPI RTC alarm drop-in that forced use_acpi_alarm on all systems"
+echo "Remove stale ACPI RTC alarm drop-ins left by s2idle hibernation setup"
 
-# Commit ecf48a3 (and later PR #19667's systemd-boot cmdline support) wrote
-# rtc-alarm.conf drop-ins that unconditionally set rtc_cmos.use_acpi_alarm=1.
-# PR #14113 stops writing that parameter (deferring to the kernel's
-# use_acpi_alarm_quirks()), but nothing removes drop-ins already written on
-# existing installs.
-#
-# This migration cleans up stock drop-ins for both Limine and systemd-boot
-# with exact content hashes so anyone who edited a file keeps their version.
-# Removing the drop-in(s) already makes this migration a no-op on later runs.
-
+# Match only the exact contents written by the original Limine setup and the
+# boot command-line helper, so administrator-edited drop-ins stay in place.
 limine_drop_in="${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}/rtc-alarm.conf"
 cmdline_drop_in="${OMARCHY_BOOT_CMDLINE_DIR:-/etc/cmdline.d}/rtc-alarm.conf"
+rebuild_pending=/var/lib/omarchy/rtc-alarm-rebuild
 
-limine_stock_line='KERNEL_CMDLINE[default]+=" rtc_cmos.use_acpi_alarm=1"'
-limine_legacy_line='KERNEL_CMDLINE[default]+="rtc_cmos.use_acpi_alarm=1"'
-cmdline_stock_line='rtc_cmos.use_acpi_alarm=1'
+drop_in_hash() {
+  local directory=${1%/*}
 
-limine_stock_hash="c9469cd9ba4c0f74f8ce6fe4afeac4414741a3536ce8693838047f15487fd1c8"
-limine_legacy_hash="c993ec82ac4b1345b488f118f48b6f7dd3710b879fbc7d486260d46dcf206839"
-cmdline_stock_hash="56a1329472699d3dd709ed475c7e3cfd2d832ee298fe704a56cf9aa38cc57be3"
-
-removed_limine_line=""
-removed_cmdline_line=""
-
-if [[ -f $limine_drop_in && ! -L $limine_drop_in && -r $limine_drop_in ]]; then
-  limine_hash=$(sha256sum "$limine_drop_in" | awk '{print $1}')
-  if [[ $limine_hash == "$limine_stock_hash" ]]; then
-    removed_limine_line=$limine_stock_line
-  elif [[ $limine_hash == "$limine_legacy_hash" ]]; then
-    removed_limine_line=$limine_legacy_line
+  if [[ -f $1 && ! -L $1 && -r $1 ]]; then
+    sha256sum <"$1"
+  elif [[ -f $1 && ! -L $1 ]] || [[ -d $directory && ! -x $directory ]]; then
+    sudo bash -c 'if [[ -f $1 && ! -L $1 ]]; then sha256sum <"$1"; fi' bash "$1"
   fi
-fi
+}
 
-if [[ -f $cmdline_drop_in && ! -L $cmdline_drop_in && -r $cmdline_drop_in ]]; then
-  cmdline_hash=$(sha256sum "$cmdline_drop_in" | awk '{print $1}')
-  if [[ $cmdline_hash == "$cmdline_stock_hash" ]]; then
-    removed_cmdline_line=$cmdline_stock_line
-  fi
-fi
-
-if [[ -z $removed_limine_line && -z $removed_cmdline_line ]]; then
-  exit 0
-fi
-
+remove_limine=false
+remove_systemd_boot=false
 to_remove=()
-if [[ -n $removed_limine_line ]]; then
-  echo "Removing stale ACPI RTC alarm drop-in ($limine_drop_in)"
-  to_remove+=("$limine_drop_in")
-fi
-if [[ -n $removed_cmdline_line ]]; then
-  echo "Removing stale ACPI RTC alarm drop-in ($cmdline_drop_in)"
+
+limine_hash=$(drop_in_hash "$limine_drop_in")
+case ${limine_hash%% *} in
+  c9469cd9ba4c0f74f8ce6fe4afeac4414741a3536ce8693838047f15487fd1c8 | c993ec82ac4b1345b488f118f48b6f7dd3710b879fbc7d486260d46dcf206839)
+    remove_limine=true
+    to_remove+=("$limine_drop_in")
+    ;;
+esac
+
+cmdline_hash=$(drop_in_hash "$cmdline_drop_in")
+if [[ ${cmdline_hash%% *} == "56a1329472699d3dd709ed475c7e3cfd2d832ee298fe704a56cf9aa38cc57be3" ]]; then
+  remove_systemd_boot=true
   to_remove+=("$cmdline_drop_in")
 fi
 
-sudo rm -f -- "${to_remove[@]}"
+if ((${#to_remove[@]})); then
+  backends=$(sudo omarchy-boot-backend --managed)
+  if { $remove_limine && grep -qx 'limine' <<<"$backends"; } ||
+    { $remove_systemd_boot && grep -qx 'systemd-boot' <<<"$backends"; }; then
+    # A failed or interrupted rebuild must stay pending after the drop-ins are gone.
+    sudo install -Dm644 /dev/null "$rebuild_pending"
+  fi
 
-backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
-needs_rebuild=false
-if [[ -n $removed_limine_line ]] && grep -qx 'limine' <<<"$backends"; then
-  needs_rebuild=true
-fi
-if [[ -n $removed_cmdline_line ]] && grep -qx 'systemd-boot' <<<"$backends"; then
-  needs_rebuild=true
+  printf 'Removing stale ACPI RTC alarm drop-in (%s)\n' "${to_remove[@]}"
+  sudo rm -f -- "${to_remove[@]}"
 fi
 
-if [[ $needs_rebuild == "true" ]]; then
+pending=""
+marker_directory=${rebuild_pending%/*}
+if [[ -f $rebuild_pending ]]; then
+  pending=yes
+elif [[ -d $marker_directory && ! -x $marker_directory ]]; then
+  pending=$(sudo bash -c 'if [[ -f $1 ]]; then echo yes; fi' bash "$rebuild_pending")
+fi
+
+if [[ $pending == "yes" ]]; then
   if ! sudo omarchy-boot-rebuild; then
-    # Put the removed stock drop-in(s) back so a retry rebuilds rather than
-    # finding nothing to remove and marking the migration complete.
-    if [[ -n $removed_limine_line ]]; then
-      printf '%s\n' "$removed_limine_line" | sudo tee "$limine_drop_in" >/dev/null || true
-    fi
-    if [[ -n $removed_cmdline_line ]]; then
-      printf '%s\n' "$removed_cmdline_line" | sudo tee "$cmdline_drop_in" >/dev/null || true
-    fi
-    echo "Error: Failed to rebuild boot entries after removing stale RTC drop-in" >&2
+    echo "Could not rebuild boot images after removing the RTC override. Fix the error above and run omarchy-migrate again before rebooting." >&2
     exit 1
   fi
   omarchy-state set reboot-required
+  sudo rm -f -- "$rebuild_pending"
 fi
