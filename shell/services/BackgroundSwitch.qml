@@ -55,6 +55,9 @@ Item {
   // The link's next target while an earlier ln still runs, so the link always
   // ends on the latest selection.
   property string pendingLink: ""
+  // An older ln running across prepareThemeIntro may overwrite the theme
+  // command's own link before play() checks linkProc.running.
+  property bool linkSuperseded: false
 
   // A theme switch waits while this is set, so it cannot capture a frame from
   // under a cover or take over from a change still being set up.
@@ -122,6 +125,7 @@ Item {
     clip = clipPath
     prepared = false
     linked = false
+    linkSuperseded = false
     started = false
     nextPath = ""
     nextClip = ""
@@ -157,8 +161,11 @@ Item {
     nextClip = ""
     hold(stillPath, clipPath)
     // The theme switch has linked the still itself; a held frame replaces it,
-    // and an older link write still running must be followed by this target.
-    linked = !holding && !linkProc.running
+    // and an older link write that ran or raced across prepareThemeIntro must
+    // be repaired by this target.
+    var racedLink = linkProc.running || linkSuperseded
+    linkSuperseded = false
+    linked = !holding && !racedLink
     own(intro.themeBackground)
     advance()
     return "ok"
@@ -260,6 +267,7 @@ Item {
     function onThemeTokenChanged() {
       // A theme switch taking the cover brings its own background.
       if (root.intro.themeToken && root.intro.themeToken !== root.token) {
+        if (linkProc.running) root.linkSuperseded = true
         root.token = ""
         root.holding = ""
         root.pendingLink = ""
@@ -343,7 +351,9 @@ Item {
       if (root.intro) root.intro.finishTheme(forToken)
       // The clip has faded into the video's first frame, where the video
       // itself now starts.
-      if (forToken === root.token && root.holding && (!root.intro || !root.intro.themeToken || root.intro.themeToken === forToken)) {
+      if (forToken === root.token && root.holding &&
+          (!root.intro || ((!root.intro.themeToken || root.intro.themeToken === forToken) &&
+                           (!root.intro.transitionToken || root.intro.transitionToken === forToken)))) {
         root.holding = ""
         root.link(root.still)
         if (root.backgroundService) root.backgroundService.setBackground(root.still, false)

@@ -295,3 +295,53 @@ OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"
 pass "BackgroundIntro stops polling owe after 5 consecutive failures"
+
+# An asynchronous video handoff link that completes across prepareThemeIntro
+# and the theme command's own link write must be repaired when the incoming
+# theme selects a still.
+race_dir="$QML_FIXTURE_TMP/race"
+mkdir -p "$race_dir" "$QML_FIXTURE_TMP/home/.local/state/omarchy/current"
+cp "$ROOT/default/omarchy/black.png" "$race_dir/initial.png"
+cp "$ROOT/default/omarchy/black.png" "$race_dir/handoff.png"
+cp "$ROOT/default/omarchy/black.png" "$race_dir/new.png"
+printf 'old video\n' >"$race_dir/old.mp4"
+printf 'old intro\n' >"$race_dir/old-intro.mp4"
+ln -nsf -- "$race_dir/initial.png" "$QML_FIXTURE_TMP/home/.local/state/omarchy/current/background"
+
+cat >"$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "--handoff" ]]; then
+  printf '%s\n' "$OMARCHY_QML_RACE_HANDOFF"
+fi
+exit 0
+SH
+cat >"$QML_FIXTURE_TMP/bin/owe" <<'SH'
+#!/bin/bash
+exit 0
+SH
+real_ln=$(command -v ln)
+cat >"$QML_FIXTURE_TMP/bin/ln" <<SH
+#!/bin/bash
+if [[ \${1:-} == "-nsf" && \${2:-} == "--" && \${3:-} == "\${OMARCHY_QML_RACE_OLD_VIDEO:-}" && -n \${OMARCHY_QML_RACE_GATE:-} ]]; then
+  : >"\$OMARCHY_QML_RACE_GATE.started"
+  for _ in {1..150}; do
+    [[ -f "\$OMARCHY_QML_RACE_GATE.release" ]] && break
+    sleep 0.02
+  done
+  "$real_ln" "\$@"
+  rc=\$?
+  : >"\$OMARCHY_QML_RACE_GATE.done"
+  exit "\$rc"
+fi
+exec "$real_ln" "\$@"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" "$QML_FIXTURE_TMP/bin/owe" "$QML_FIXTURE_TMP/bin/ln"
+
+OMARCHY_SESSION_ID=framepoll-test-session \
+OMARCHY_QML_RACE_INITIAL="$race_dir/initial.png" \
+OMARCHY_QML_RACE_HANDOFF="$race_dir/handoff.png" \
+OMARCHY_QML_RACE_OLD_VIDEO="$race_dir/old.mp4" \
+OMARCHY_QML_RACE_OLD_INTRO="$race_dir/old-intro.mp4" \
+OMARCHY_QML_RACE_NEW_STILL="$race_dir/new.png" \
+OMARCHY_QML_RACE_GATE="$race_dir/gate" \
+  run_qml_fixture background-switch-race "BackgroundSwitch repairs a stale video link that raced with an incoming theme still" services Commons Ui
