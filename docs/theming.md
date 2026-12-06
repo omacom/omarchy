@@ -38,7 +38,11 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 Template rendering only happens when the staged theme has `colors.toml`.
 Existing files are never overwritten by a template, so a hand-written
 `themes/<name>/shell.toml` or `hyprland.lua` wins over
-`default/themed/shell.toml.tpl` or `hyprland.lua.tpl`.
+`default/themed/shell.toml.tpl` or `hyprland.lua.tpl`, with two exceptions:
+`theme.json` and `theme.css` are always generated from `colors.toml` via
+`omarchy-theme-material-palette` so themes cannot ship stale or invalid
+Material Protocol v1 contracts. If template rendering fails, `omarchy-theme-set`
+aborts and leaves the currently active theme untouched.
 
 User templates in `~/.config/omarchy/themed/*.tpl` are processed before the
 built-in templates. If a user template has the same output filename as a
@@ -448,7 +452,10 @@ A theme picks any role itself by setting it in `colors.toml` (for example `icon_
 ## Adding or overriding theme files
 
 - Add palette values to `themes/<name>/colors.toml`.
-- Hand-written overrides work everywhere except a `.lua`, a terminal config or a `vscode.json` in a theme cloned from a git repo; see [What an installed theme may not ship](#what-an-installed-theme-may-not-ship).
+- Hand-written overrides work everywhere except `theme.json` and `theme.css`
+  (always generated from `colors.toml` as the Material Protocol v1 runtime
+  contract), and a `.lua`, a terminal config or a `vscode.json` in a theme
+  cloned from a git repo; see [What an installed theme may not ship](#what-an-installed-theme-may-not-ship).
 - Prefer generated files when the theme can be expressed with templates.
 - Add a hand-written file in `themes/<name>/` only when that theme needs to
   override the generated output entirely.

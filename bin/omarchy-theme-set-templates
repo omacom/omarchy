@@ -333,11 +333,12 @@ render_templates() {
   local -a pairs=()
 
   # Process user templates first, then built-in templates (user overrides
-  # built-in). Don't overwrite configs the theme already ships.
+  # built-in). Always generate the Material Protocol contract files (theme.json
+  # and theme.css) so theme packages cannot publish stale or invalid contracts.
   for tpl in "${template_files[@]}"; do
     filename=${tpl##*/}
     filename=${filename%.tpl}
-    if [[ ! -f $NEXT_THEME_DIR/$filename && -z ${rendered[$filename]:-} ]]; then
+    if [[ -z ${rendered[$filename]:-} && ($filename == theme.json || $filename == theme.css || ! -f $NEXT_THEME_DIR/$filename) ]]; then
       rendered[$filename]=1
       pairs+=("$tpl" "$NEXT_THEME_DIR/$filename")
     fi
@@ -472,6 +473,28 @@ if [[ -f $COLORS_FILE ]]; then
     if (( icon_roles > 0 )); then
       template_files=("$ICON_SET_DIR"/*.svg.tpl)
     fi
+  else
+    material_name="${OMARCHY_THEME_NAME:-}"
+    if [[ -z $material_name && -f ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme.name ]]; then
+      material_name=$(<"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/theme.name")
+    fi
+    material_args=("--name=${material_name:-omarchy}")
+    if [[ -f ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/no-animations.lua ]]; then
+      material_args+=(--reduced-motion)
+    fi
+    if [[ -f $NEXT_THEME_DIR/backdrop.frag ]]; then
+      material_args+=(--backdrop)
+    fi
+    if ! material_out=$(
+      for key in "${!THEME_COLORS[@]}"; do printf '%s\t%s\n' "$key" "${THEME_COLORS[$key]}"; done |
+        omarchy-theme-material-palette "${material_args[@]}"
+    ); then
+      rm -f "$value_table" "$mix_table"
+      exit 1
+    fi
+    while IFS=$'\t' read -r key value; do
+      [[ -n $key ]] && THEME_COLORS[$key]="$value"
+    done <<<"$material_out"
   fi
 
   for key in "${!THEME_COLORS[@]}"; do
