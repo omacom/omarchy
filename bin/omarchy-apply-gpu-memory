@@ -34,9 +34,9 @@ pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 meminfo="${OMARCHY_MEMINFO:-/proc/meminfo}"
 reserve_kib=$(( 8 * 1024 * 1024 ))
 
-# amdgpu reports on each GPU it drives through hwmon, and gives only an APU a
-# northbridge voltage sensor, labelled vddnb, from the driver's own APU flag
-# rather than from what the firmware carved out as VRAM. A GPU no driver has
+# amdgpu gives only an APU a northbridge voltage sensor, labelled vddnb, from
+# the driver's own APU flag rather than from what the firmware carved out as
+# VRAM, so a GPU with hwmon and no vddnb is discrete. One no driver has
 # reported on yet is unknown.
 amd_gpu() {
   local hwmon kind=unknown
@@ -63,8 +63,12 @@ gpus() {
     vendor=$(< "$device/vendor")
     if [[ $vendor == "0x1002" ]]; then
       amd_gpu "$device"
-    elif [[ $vendor == "0x8086" && ${device##*/} == "0000:00:02.0" && $(basename "$(readlink -f "$device/driver")") == "xe" ]]; then
-      echo integrated
+    elif [[ $vendor == "0x8086" && ${device##*/} == "0000:00:02.0" ]]; then
+      if [[ ! -e $device/driver ]]; then
+        echo unknown
+      elif [[ $(basename "$(readlink -f "$device/driver")") == "xe" ]]; then
+        echo integrated
+      fi
     fi
   done
 }
@@ -73,32 +77,38 @@ cmdline() {
   OMARCHY_BOOT_LIMINE_DROPINS=$(dirname "$drop_in") omarchy-boot-cmdline "$1" "$(basename "$drop_in" .conf)" "${@:2}"
 }
 
-kinds=$(gpus)
-
-if [[ $kinds == *unknown* ]]; then
-  echo "An AMD GPU has no driver loaded yet, so the GPU memory limit is left as it is"
-  exit 0
-fi
-
-if [[ $kinds != *integrated* || $kinds == *discrete* ]]; then
+unset_cap() {
   if [[ -n $(cmdline get) ]]; then
     cmdline unset
     echo "The GPU memory limit goes back to the kernel's default from the next boot"
   fi
-  exit 0
-fi
+}
 
-total_kib=$(awk '$1 == "MemTotal:" { print $2 }' "$meminfo")
-page_kib=$(( $(getconf PAGESIZE) / 1024 ))
-pages=$(( (total_kib - reserve_kib) / page_kib ))
+raise_cap() {
+  local total_kib page_kib pages
 
-if (( pages <= total_kib / 2 / page_kib )); then
-  exit 0
-fi
+  total_kib=$(awk '$1 == "MemTotal:" { print $2 }' "$meminfo")
+  page_kib=$(( $(getconf PAGESIZE) / 1024 ))
+  pages=$(( (total_kib - reserve_kib) / page_kib ))
 
-if [[ $(cmdline get) == "ttm.pages_limit=$pages" ]]; then
-  echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
+  if (( pages <= total_kib / 2 / page_kib )); then
+    return
+  elif [[ $(cmdline get) == "ttm.pages_limit=$pages" ]]; then
+    echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
+  else
+    cmdline set "ttm.pages_limit=$pages"
+    echo "Letting the GPU map $(( pages * page_kib / 1024 / 1024 )) GiB from the next boot"
+  fi
+}
+
+kinds=$(gpus)
+
+if [[ $kinds == *discrete* ]]; then
+  unset_cap
+elif [[ $kinds == *unknown* ]]; then
+  echo "A GPU has no driver loaded yet, so the GPU memory limit is left as it is"
+elif [[ $kinds == *integrated* ]]; then
+  raise_cap
 else
-  cmdline set "ttm.pages_limit=$pages"
-  echo "Letting the GPU map $(( pages * page_kib / 1024 / 1024 )) GiB from the next boot"
+  unset_cap
 fi

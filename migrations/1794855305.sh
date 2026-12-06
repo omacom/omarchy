@@ -10,10 +10,12 @@ if [[ -e $done_marker ]]; then
   exit 0
 fi
 
+before=$(omarchy-boot-cmdline get amd-gpu-memory)
 sudo env PATH="$PATH" omarchy-apply-gpu-memory || exit 1
 
-# No AMD GPU, or 16 GB or less where the kernel's default is as high.
-if [[ -z $(omarchy-boot-cmdline get amd-gpu-memory) ]]; then
+# No GPU it raises the cap for, or 16 GB or less where the kernel's default is
+# as high. A raise the helper took back still needs the rebuild (#21730).
+if [[ -z $before && -z $(omarchy-boot-cmdline get amd-gpu-memory) ]]; then
   exit 0
 fi
 

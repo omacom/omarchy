@@ -116,7 +116,30 @@ apply unbound 64
 add_gpu unbound-fresh 0000:c3:00.0 0x1002 0x038000
 apply unbound-fresh 64
 [[ -z $(group unbound-fresh get) ]] || fail "an unknown AMD GPU gets no raise" "$(group unbound-fresh get)"
-pass "an AMD GPU with no driver yet leaves the cap as it is"
+add_gpu unbound-apu 0000:03:00.0 0x1002 0x030000
+apu unbound-apu 0000:c3:00.0
+raised unbound-apu
+apply unbound-apu 64
+[[ $(group unbound-apu get) == "ttm.pages_limit=63839946" ]] || fail "an unknown GPU beside an APU keeps a raise" "$(group unbound-apu get)"
+add_gpu nomodeset-intel 0000:00:02.0 0x8086 0x030000
+raised nomodeset-intel
+apply nomodeset-intel 32
+[[ $(group nomodeset-intel get) == "ttm.pages_limit=63839946" ]] || fail "Intel graphics with no driver keeps a raise" "$(group nomodeset-intel get)"
+pass "an AMD GPU or Intel graphics with no driver yet leaves the cap as it is"
+
+# One card on vfio-pci doesn't hide its siblings: they settle it.
+discrete vfio 0000:03:00.0
+add_gpu vfio 0000:23:00.0 0x1002 0x030000 vfio-pci
+raised vfio
+apply vfio 251
+[[ -z $(group vfio get) ]] || fail "a discrete card beside an unknown one loses the raise" "$(group vfio get)"
+pass "a discrete AMD card settles the cap whatever the other GPUs are"
+
+add_gpu nvidia 0000:01:00.0 0x10de 0x030000 nvidia
+raised nvidia
+apply nvidia 64
+[[ -z $(group nvidia get) ]] || fail "a machine with no GPU the raise is for loses it" "$(group nvidia get)"
+pass "a machine with no GPU the raise is for gets it taken back"
 
 apu small-apu 0000:c3:00.0
 apply small-apu 16
