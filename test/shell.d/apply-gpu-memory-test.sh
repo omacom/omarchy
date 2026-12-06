@@ -12,25 +12,35 @@ mkdir -p "$tmp/bin"
 printf '#!/bin/bash\necho limine\n' >"$tmp/bin/omarchy-boot-backend"
 chmod +x "$tmp/bin/omarchy-boot-backend"
 
-# amdgpu's hwmon labels in0 vddgfx on every GPU it drives and in1 vddnb only
-# on an APU.
 add_gpu() {
-  local machine=$1 bdf=$2 vendor=$3 driver=$4 label
+  local machine=$1 bdf=$2 vendor=$3 driver=$4
   local device=$tmp/$machine/pci/$bdf
   mkdir -p "$device" "$tmp/drivers/$driver"
   printf '%s\n' "$vendor" >"$device/vendor"
   printf '0x030000\n' >"$device/class"
   ln -s "$tmp/drivers/$driver" "$device/driver"
-  if (( $# > 4 )); then
-    mkdir -p "$device/hwmon/hwmon1"
-    for label in in0_label:vddgfx "${@:5}"; do
-      printf '%s\n' "${label#*:}" >"$device/hwmon/hwmon1/${label%%:*}"
-    done
+}
+
+# amdgpu's hwmon labels in0 vddgfx on every GPU it drives and in1 vddnb only
+# on an APU.
+add_hwmon() {
+  local hwmon=$tmp/$1/pci/$2/hwmon/hwmon1
+  mkdir -p "$hwmon"
+  printf 'vddgfx\n' >"$hwmon/in0_label"
+  if [[ -n ${3:-} ]]; then
+    printf '%s\n' "$3" >"$hwmon/in1_label"
   fi
 }
 
-apu() { add_gpu "$1" "$2" 0x1002 amdgpu in1_label:vddnb; }
-discrete() { add_gpu "$1" "$2" 0x1002 amdgpu in0_label:vddgfx; }
+apu() {
+  add_gpu "$1" "$2" 0x1002 amdgpu
+  add_hwmon "$1" "$2" vddnb
+}
+
+discrete() {
+  add_gpu "$1" "$2" 0x1002 amdgpu
+  add_hwmon "$1" "$2"
+}
 
 # Prints the ttm.pages_limit the helper sets, or nothing.
 cap() {

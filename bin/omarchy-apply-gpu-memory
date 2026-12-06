@@ -29,6 +29,7 @@ reserve_kib=$(( 8 * 1024 * 1024 ))
 
 # amdgpu gives only an APU a northbridge voltage sensor, labelled vddnb, from
 # the driver's own APU flag rather than what the firmware carved out as VRAM.
+# MI300A, which hides it, counts as discrete.
 amd_apu() {
   local label
 
