@@ -455,6 +455,9 @@ ShellRoot {
       _sortedEntries: function(query) { return shell.appLibrary.sortedEntries(query) },
       _iconSource: function(icon) { return shell.appLibrary.iconSource(icon) },
       _refreshIcons: function() { shell.appLibrary.refreshIcons() },
+      _refreshVersions: function() { shell.appLibrary.refreshVersions() },
+      _version: function(entry) { return shell.appLibrary.version(entry) },
+      _dockClickMode: function(desktopId) { return shell.appLibrary.dockClickMode(desktopId) },
       _launch: function(desktopId, name) { shell.appLibrary.launch(desktopId, name) },
       _remove: function(desktopId, name) { shell.appLibrary.remove(desktopId, name) }
     })

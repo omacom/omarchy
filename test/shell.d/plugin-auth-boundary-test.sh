@@ -7,6 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 shell_qml="$ROOT/shell/shell.qml"
 bar_qml="$ROOT/shell/plugins/bar/Bar.qml"
 plugin_shell_api="$ROOT/shell/services/PluginShellApi.qml"
+plugin_app_library_api="$ROOT/shell/services/PluginAppLibraryApi.qml"
 idle_service="$ROOT/shell/plugins/services/idle/Service.qml"
 
 # Normalize horizontal and vertical whitespace so the wiring assertions survive
@@ -138,6 +139,22 @@ qml_matches "$shell_qml" 'return serviceFor\( *shell\.pluginRegistry\.resolveEna
 qml_matches "$shell_qml" 'allowOwnService *&& *shell\.pluginOwnsTarget\( *key, *requestedId *\)[^}]*return shell\.pluginServiceFor\( *key, *requestedId *\)' ||
   fail "cloned widgets cannot use a source id to reach their own service"
 pass "service facades resolve enabled clones without widening replacement-bar access"
+
+qml_matches "$shell_qml" 'String\( *metadata\.clonedFrom *\|\| *"" *\) *=== *"omarchy\.dock"' ||
+  fail "cloned docks do not receive app-library access"
+qml_matches "$shell_qml" '_refreshVersions: *function\( *\) *\{ *shell\.appLibrary\.refreshVersions\( *\)' ||
+  fail "app-library facade does not forward refreshVersions"
+qml_matches "$shell_qml" '_version: *function\( *entry *\) *\{ *return shell\.appLibrary\.version\( *entry *\)' ||
+  fail "app-library facade does not forward version"
+qml_matches "$shell_qml" '_dockClickMode: *function\( *desktopId *\) *\{ *return shell\.appLibrary\.dockClickMode\( *desktopId *\)' ||
+  fail "app-library facade does not forward dockClickMode"
+qml_matches "$plugin_app_library_api" 'function refreshVersions\( *\)' ||
+  fail "PluginAppLibraryApi does not expose refreshVersions"
+qml_matches "$plugin_app_library_api" 'function version\( *entry *\)' ||
+  fail "PluginAppLibraryApi does not expose version"
+qml_matches "$plugin_app_library_api" 'function dockClickMode\( *desktopId *\)' ||
+  fail "PluginAppLibraryApi does not expose dockClickMode"
+pass "cloned docks receive the full app-library facade methods they call"
 
 require_quickshell "plugin authentication boundary runtime test"
 
