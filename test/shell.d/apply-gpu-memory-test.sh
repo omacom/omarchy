@@ -42,26 +42,30 @@ discrete() {
   add_hwmon "$1" "$2"
 }
 
-# Prints the ttm.pages_limit the helper sets, or nothing.
-cap() {
-  local machine=$1 ram_gib=$2
+check_cap() {
+  local machine=$1 ram_gib=$2 expected=$3 actual
+  local limine=$tmp/$machine/limine cmdline=$tmp/$machine/cmdline
+
   printf 'MemTotal:       %d kB\n' $((ram_gib * 1024 * 1024)) >"$tmp/$machine/meminfo"
   PATH="$tmp/bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$tmp/$machine/pci" OMARCHY_MEMINFO="$tmp/$machine/meminfo" \
-    OMARCHY_AMD_GPU_MEMORY_CONF="$tmp/$machine/limine/amd-gpu-memory.conf" OMARCHY_BOOT_CMDLINE_DIR="$tmp/$machine/cmdline" \
-    omarchy-apply-gpu-memory >/dev/null
-  sed -n 's/.*ttm\.pages_limit=\([0-9]*\).*/\1/p' "$tmp/$machine/limine/amd-gpu-memory.conf" 2>/dev/null || true
+    OMARCHY_AMD_GPU_MEMORY_CONF="$limine/amd-gpu-memory.conf" OMARCHY_BOOT_CMDLINE_DIR="$cmdline" \
+    omarchy-apply-gpu-memory >/dev/null || fail "the GPU memory helper succeeds for $machine"
+
+  actual=$(PATH="$tmp/bin:$ROOT/bin:$PATH" OMARCHY_BOOT_LIMINE_DROPINS="$limine" OMARCHY_BOOT_CMDLINE_DIR="$cmdline" \
+    omarchy-boot-cmdline get amd-gpu-memory)
+  [[ $actual == "$expected" ]] || fail "the GPU memory cap matches for $machine" "expected '$expected', got '$actual'"
 }
 
-pages_for() {
-  echo $(( ($1 - 8) * 1024 * 1024 / ($(getconf PAGESIZE) / 1024) ))
+cap_for() {
+  echo "ttm.pages_limit=$(( ($1 - 8) * 1024 * 1024 / ($(getconf PAGESIZE) / 1024) ))"
 }
 
 apu strix-halo 0000:c3:00.0
-[[ $(cap strix-halo 64) == "$(pages_for 64)" ]] || fail "an AMD APU gets the cap raised"
+check_cap strix-halo 64 "$(cap_for 64)"
 pass "an AMD APU may map all of RAM but 8 GiB"
 
 add_gpu arc 0000:00:02.0 0x8086 xe
-[[ $(cap arc 32) == "$(pages_for 32)" ]] || fail "Intel graphics on xe gets the cap raised"
+check_cap arc 32 "$(cap_for 32)"
 pass "Intel graphics on xe may map all of RAM but 8 GiB"
 
 # The reporter's workstation: four R9700s and the board's ASPEED controller.
@@ -69,7 +73,7 @@ for bdf in 0000:03:00.0 0000:23:00.0 0000:43:00.0 0000:63:00.0; do
   discrete r9700s "$bdf"
 done
 add_gpu r9700s 0000:c2:00.0 0x1a03 ast
-[[ -z $(cap r9700s 251) ]] || fail "discrete AMD cards get no cap"
+check_cap r9700s 251 ""
 pass "discrete AMD cards keep the kernel's default"
 
 # The cap is shared, so an integrated GPU beside a Radeon gets no raise either.
@@ -77,15 +81,16 @@ apu ryzen-desktop 0000:7c:00.0
 discrete ryzen-desktop 0000:03:00.0
 add_gpu intel-desktop 0000:00:02.0 0x8086 xe
 discrete intel-desktop 0000:03:00.0
-[[ -z $(cap ryzen-desktop 64) && -z $(cap intel-desktop 64) ]] || fail "an integrated GPU beside a discrete AMD card gets no cap"
+check_cap ryzen-desktop 64 ""
+check_cap intel-desktop 64 ""
 pass "an integrated GPU beside a discrete AMD card gets no raise"
 
 # An AMD GPU amdgpu hasn't reported on, as on vfio-pci, could be either.
 apu vm-host 0000:c3:00.0
 add_gpu vm-host 0000:03:00.0 0x1002 vfio-pci
-[[ -z $(cap vm-host 64) ]] || fail "an AMD GPU of unknown kind blocks the raise"
+check_cap vm-host 64 ""
 pass "an AMD GPU amdgpu hasn't reported on blocks the raise"
 
 apu small-apu 0000:c3:00.0
-[[ -z $(cap small-apu 16) ]] || fail "16 GB needs no raise"
+check_cap small-apu 16 ""
 pass "on 16 GB the kernel's default is already as high"
