@@ -59,8 +59,17 @@ elif [[ $direction == "restore" ]]; then
 fi
 
 # Get current and max brightness to determine step size.
-max_brightness="$(brightnessctl -d "$device" max)"
-current_brightness="$(brightnessctl -d "$device" get)"
+max_brightness="$(brightnessctl -d "$device" max)" || exit 1
+current_brightness="$(brightnessctl -d "$device" get)" || exit 1
+
+# A key and a wake can run in either order. Step from the level the wake
+# would restore, unless the keyboard has already been relit.
+if (( current_brightness == 0 )) && [[ -s $saved ]]; then
+  level="$(<"$saved")"
+  if [[ $level =~ ^[0-9]+$ ]]; then
+    current_brightness=$level
+  fi
+fi
 
 # Calculate step as 10% of max brightness. Keyboards with many levels (e.g. 512)
 # need larger steps; keyboards with few levels (e.g. 3) fall back to step=1.
@@ -80,8 +89,7 @@ fi
 
 brightnessctl -d "$device" set "$new_brightness" >/dev/null || exit 1
 
-# A level chosen by hand, even 0, replaces the one a blank saved for restore; a
-# key that changes nothing, like down while blanked, leaves it.
+# A level chosen by hand, even 0, replaces the one a blank saved for restore.
 (( new_brightness != current_brightness )) && rm -f "$saved"
 
 # The OSD can stall, and held keys, blank and wake should not queue behind it.
