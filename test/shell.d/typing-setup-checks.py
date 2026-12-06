@@ -192,11 +192,14 @@ class TypingSetupTest(unittest.TestCase):
   def test_keyboard_save_aligns_fcitx_and_preserves_language_overrides(self):
     with tempfile.TemporaryDirectory() as temporary:
       before = ("Default", "us", [["keyboard-us", ""], ["mozc", "jp"]])
-      after = ("Default", "fr", [["keyboard-fr", ""], ["mozc", "jp"]])
-      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["fr", "us:intl"]), patch.object(typing.setup, "live_set") as setter:
-        typing.save_keyboard(["fr", "us:intl"])
+      after = ("Default", "ca", [["keyboard-ca", ""], ["mozc", "jp"]])
+      symbols = Path(temporary) / "symbols"
+      symbols.mkdir()
+      (symbols / "ca").write_text('default partial\nxkb_symbols "fr" {};\n')
+      with patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}), patch.object(typing.setup, "XKB_SYMBOLS", symbols), patch.object(typing.setup, "live_group", side_effect=[before, after]), patch.object(typing.setup, "run", return_value=""), patch.object(typing, "keyboard_selection", return_value=["ca:fr", "us:intl"]), patch.object(typing.setup, "live_set") as setter:
+        typing.save_keyboard(["ca:fr", "us:intl"])
       self.assertEqual(setter.call_args.args, after)
-      self.assertEqual((Path(temporary) / "omarchy/keyboard-layouts").read_text(), "XKBLAYOUT=fr,us\nXKBVARIANT=,intl\n")
+      self.assertEqual((Path(temporary) / "omarchy/keyboard-layouts").read_text(), "XKBLAYOUT=ca,us\nXKBVARIANT=fr,intl\n")
 
 
 if __name__ == "__main__":
