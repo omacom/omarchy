@@ -264,7 +264,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
       if ! omarchy-update-aur-pkgs; then
         aur_updated=0
         # A failed AUR transaction can leave its build dependencies installed.
-        omarchy-update-orphan-pkgs -y || true
+        OMARCHY_ORPHAN_CLEANUP_NO_PROMPT=1 omarchy-update-orphan-pkgs -y || true
       fi
     else
       aur_updated=0
