@@ -1863,33 +1863,45 @@ Panel {
     }
 
     var phrases = []
-    if (week > 0) phrases.push(Commons.I18n.tn("agents.tokensThisWeek", week).arg(usage.formatTokenCount(week)))
-    if (today > 0) phrases.push(Commons.I18n.tn("agents.tokensToday", today).arg(usage.formatTokenCount(today)))
+    if (week > 0) phrases.push({ key: "week", text: Commons.I18n.tn("agents.tokensThisWeek", week).arg(usage.formatTokenCount(week)) })
+    if (today > 0) phrases.push({ key: "today", text: Commons.I18n.tn("agents.tokensToday", today).arg(usage.formatTokenCount(today)) })
     var topModel = ""
     for (var model in byModel) if (topModel === "" || byModel[model] > byModel[topModel]) topModel = model
-    if (topModel !== "" && byModel[topModel] > 0) phrases.push(Commons.I18n.t("agents.mostlyModel").arg(topModel))
+    if (topModel !== "" && byModel[topModel] > 0) phrases.push({ key: "model", text: Commons.I18n.t("agents.mostlyModel").arg(topModel) })
     var busiest = ""
     for (var date in byDay) if (busiest === "" || byDay[date] > byDay[busiest]) busiest = date
-    if (busiest !== "" && byDay[busiest] > 0) phrases.push(Commons.I18n.t("agents.busiestDay").arg(dayName(busiest)))
-    if (prompts > 0) phrases.push(Commons.I18n.tn("agents.promptsToday", prompts).arg(Commons.I18n.formatNumber(prompts)))
-    if (sessions > 0) phrases.push(Commons.I18n.tn("agents.sessionsToday", sessions).arg(Commons.I18n.formatNumber(sessions)))
+    if (busiest !== "" && byDay[busiest] > 0) phrases.push({ key: "busiest", text: Commons.I18n.t("agents.busiestDay").arg(dayName(busiest)) })
+    if (prompts > 0) phrases.push({ key: "prompts", text: Commons.I18n.tn("agents.promptsToday", prompts).arg(Commons.I18n.formatNumber(prompts)) })
+    if (sessions > 0) phrases.push({ key: "sessions", text: Commons.I18n.tn("agents.sessionsToday", sessions).arg(Commons.I18n.formatNumber(sessions)) })
     return phrases
   }
   property int phraseIndex: 0
   // Every record that lands rebuilds the phrases, and opening the panel
   // refreshes each agent in turn. Indexing the live list would swap the line
-  // on each of those, so the hero holds what it shows until the next fade.
+  // on each of those, so the hero holds which line it shows until the next
+  // fade, but refreshes that line's numbers as later records add to them.
   property string shownPhrase: ""
+  property string shownKey: ""
   readonly property string heroPhrase: !indexShown
     ? addHeading
     : (shownPhrase !== "" ? shownPhrase : Commons.I18n.t("agents.letsMakeSomethingCool"))
 
   function showPhrase() {
     var n = summaryPhrases.length
-    shownPhrase = n > 0 ? summaryPhrases[phraseIndex % n] : ""
+    var phrase = n > 0 ? summaryPhrases[phraseIndex % n] : null
+    shownKey = phrase ? phrase.key : ""
+    shownPhrase = phrase ? phrase.text : ""
   }
 
-  onSummaryPhrasesChanged: if (shownPhrase === "" || summaryPhrases.length <= 1) showPhrase()
+  onSummaryPhrasesChanged: {
+    if (shownPhrase === "" || summaryPhrases.length <= 1) return showPhrase()
+    for (var i = 0; i < summaryPhrases.length; i++) {
+      if (summaryPhrases[i].key === shownKey) {
+        shownPhrase = summaryPhrases[i].text
+        return
+      }
+    }
+  }
 
   // The held line was written in the language it was shown in; once a new
   // language's strings arrive and the phrases rebuild, show it again.
