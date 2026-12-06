@@ -411,7 +411,7 @@ printf 'phase=promoted\ntrial_boot_id=boot-id-1\n' >"$root/var/lib/omarchy/boot/
 out=$(run_case promoted FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=yes)
 grep -q "Reboot once more to finish the switch" <<<"$out" ||
   fail "the trial boot instructs user to reboot once more"
-grep -qx "omarchy-provision-next-boot add omarchy-security-secure-boot-resume" "$test_dir/promoted.calls" ||
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/promoted.calls" ||
   fail "the trial boot queues the setup to reopen"
 grep -qx "omarchy-system reboot" "$test_dir/promoted.calls" ||
   fail "the trial boot triggers reboot on confirm"
@@ -462,7 +462,7 @@ printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages\nnotice_key
 out=$(run_case stale-notice FAKE_CONFIRM_ANSWERS=no 2>&1) || true
 grep -q "This boot didn't finish it" <<<"$out" || fail "an earlier boot's notice is not given as this boot's reason" "$out"
 ! grep -q "Reboot now" "$test_dir/stale-notice.calls" || fail "an earlier boot's interrupted finish must not offer a reboot"
-grep -qx "omarchy-provision-next-boot add omarchy-security-secure-boot-resume" "$test_dir/stale-notice.calls" ||
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/stale-notice.calls" ||
   fail "a declined retry keeps the setup queued for the next login"
 
 # A trial that fell back to Limine says so, then offers the switch again.
@@ -541,7 +541,7 @@ grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-setup.calls" ||
   fail "Setup Mode runs omarchy-boot-secure enable --yes"
 grep -q "Windows UEFI Mode" <<<"$out" ||
   fail "ASUS board receives post-enroll Windows UEFI Mode note"
-grep -qx "omarchy-provision-next-boot add omarchy-security-secure-boot-resume" "$test_dir/enable-setup.calls" ||
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/enable-setup.calls" ||
   fail "Setup Mode enable queues the setup to reopen after the reboot"
 grep -qx "omarchy-system reboot" "$test_dir/enable-setup.calls" ||
   fail "post-enroll confirm reboots"
@@ -917,7 +917,7 @@ out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1
 grep -q "set Secure Boot to Enabled" <<<"$out" || fail "HP OmniBook explains how to enable Secure Boot in UEFI"
 diff <(grep -E '^omarchy-(boot-secure enable|provision-next-boot|system) ' "$test_dir/arm-matching-installed.calls") - <<'EOF' ||
 omarchy-boot-secure enable --yes
-omarchy-provision-next-boot add omarchy-security-secure-boot-resume
+omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
 omarchy-system firmware
 EOF
   fail "HP OmniBook goes straight to UEFI after enrolling keys"
@@ -940,7 +940,7 @@ grep -q "Re-enroll keys to finish setup" <<<"$out" ||
 diff <(grep -E '^omarchy-(boot-secure (--check|enable)|provision-next-boot|system)' "$test_dir/arm-matching-installed.calls") - <<'EOF' ||
 omarchy-boot-secure --check
 omarchy-boot-secure enable --yes
-omarchy-provision-next-boot add omarchy-security-secure-boot-resume
+omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
 omarchy-system firmware
 EOF
   fail "HP OmniBook re-enrolls keys and reboots straight to UEFI from SetupMode=1"

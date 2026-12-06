@@ -936,7 +936,7 @@ run_preflight() {
 queue_report() {
   local as_user=()
   [[ -z ${SUDO_USER:-} ]] || as_user=(runuser -u "$SUDO_USER" --)
-  "${as_user[@]}" omarchy-provision-next-boot add omarchy-security-secure-boot-resume
+  "${as_user[@]}" omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
 }
 
 case ${1:-} in

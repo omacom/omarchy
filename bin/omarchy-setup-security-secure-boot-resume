@@ -3,6 +3,7 @@
 # omarchy:summary=Reopen the Secure Boot setup at the login after a reboot it asked for
 # omarchy:hidden=true
 
+# Keep this name for resume entries queued before an update.
 # omarchy-security-secure-boot queues this with omarchy-provision-next-boot
 # before each reboot it asks for, so the next step opens by itself, and says
 # how the boot loader switch went: that is the only place the switch reports.

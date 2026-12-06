@@ -130,7 +130,7 @@ hp_omnibook_needs_firmware_reboot() {
 
 # Each reboot this setup asks for is a step in it, so it reopens by itself at the next login.
 queue_resume() {
-  omarchy-provision-next-boot add omarchy-security-secure-boot-resume
+  omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
 }
 
 restart_and_resume() {
