@@ -1253,6 +1253,25 @@ rows, complete_again = collectors.scan_opencode(["demo"], indexed_accept)
 collectors._opencode_session_versions = real_opencode_session_versions
 check("OpenCode source changes with no session changes advance the fingerprint", complete and complete_again and version_reads == 1 and parsed_rows == 0 and opencode_signature(rows) == expected_after_unrelated_change)
 
+# A message row whose session marker is gone — the foreign key isn't enforced,
+# so a deleted session row can leave its messages behind — must take the index
+# back to the full scan: a session-filtered refresh would drop those rows while
+# the full reader still counts them.
+conn = sqlite3.connect(indexed_db)
+conn.execute("INSERT INTO session_message VALUES ('msg_orphan', 'ses_gone', 'assistant', 9, ?, ?, ?)", (now_ms + 2, now_ms + 2, v2("demo", {"input": 11})))
+conn.commit()
+conn.close()
+rows, complete = collectors.scan_opencode(["demo"], indexed_accept)
+check(
+  "OpenCode rows whose session marker is gone fall back to the full scan",
+  complete and ("opencode:ses_gone", 11) in [(row.session, row.input_tokens) for row in rows]
+  and opencode_signature(rows) == opencode_signature(collectors._scan_opencode_db(["demo"], indexed_accept)[0]),
+)
+conn = sqlite3.connect(indexed_db)
+conn.execute("DELETE FROM session_message WHERE id = 'msg_orphan'")
+conn.commit()
+conn.close()
+
 # Rows without either JSON or database timestamps mean "today" to the live
 # reader; cached results must follow the day as it advances.
 untimed_db = work / "untimed-opencode.db"
