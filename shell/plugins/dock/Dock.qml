@@ -421,9 +421,10 @@ Item {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (name === "configreloaded") root.refresh()
-      // Hyprland's window and workspace lists do not follow fullscreen on
-      // their own.
-      else if (name === "fullscreen") {
+      // Hyprland's window and workspace lists do not follow fullscreen or
+      // special workspace visibility on their own.
+      else if (name === "fullscreen" || name === "activespecial" || name === "activespecialv2") {
+        Hyprland.refreshMonitors()
         Hyprland.refreshWorkspaces()
         Hyprland.refreshToplevels()
       }

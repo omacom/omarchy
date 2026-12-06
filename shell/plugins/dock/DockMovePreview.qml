@@ -21,9 +21,23 @@ PanelWindow {
   readonly property string edge: dock ? dock.moveEdge : ""
   readonly property bool vertical: edge === "left" || edge === "right"
   readonly property var monitor: Hyprland.monitorFor(screen)
+  readonly property var dockWindow: dock ? dock.dockOn(showOn) : null
   // The space other surfaces, such as the bar, reserve: left, top, right,
-  // bottom. The dock keeps clear of it, and so does its outline.
-  readonly property var reserved: monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+  // bottom. A hidden dock ignores reserved space; otherwise the outline clears
+  // other surfaces without counting the dock's own exclusive zone.
+  readonly property var reserved: {
+    if (dock && dock.visibility === "hidden") return [0, 0, 0, 0]
+    var raw = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    var left = raw[0] || 0, top = raw[1] || 0, right = raw[2] || 0, bottom = raw[3] || 0
+    var own = dockWindow ? dockWindow.exclusiveZone : 0
+    if (own > 0 && dock) {
+      if (dock.position === "left") left = Math.max(0, left - own)
+      else if (dock.position === "top") top = Math.max(0, top - own)
+      else if (dock.position === "right") right = Math.max(0, right - own)
+      else bottom = Math.max(0, bottom - own)
+    }
+    return [left, top, right, bottom]
+  }
 
   visible: !!dock && dock.moveScreen === showOn && edge !== ""
   color: "transparent"

@@ -28,16 +28,21 @@ PanelWindow {
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
-  // The most fullscreen window on the workspace, as Hyprland counts it: 1 is
+  readonly property int specialWorkspaceId: monitor && monitor.lastIpcObject && monitor.lastIpcObject.specialWorkspace ? (monitor.lastIpcObject.specialWorkspace.id || 0) : 0
+  // The most fullscreen window on the workspace or its visible special
+  // workspace (such as the scratchpad), as Hyprland counts it: 1 is
   // maximized, and 2 or 3 fullscreen.
   readonly property int fullscreenMode: currentFullscreenMode()
 
   function currentFullscreenMode() {
     var mode = 0
+    var specialId = specialWorkspaceId
     var toplevels = Hyprland.toplevels.values
     for (var i = 0; i < toplevels.length; i++) {
       var toplevel = toplevels[i]
-      if (!toplevel.workspace || toplevel.workspace.id !== workspaceId) continue
+      if (!toplevel.workspace) continue
+      var id = toplevel.workspace.id
+      if (id !== workspaceId && !(specialId !== 0 && id === specialId)) continue
       var ipc = toplevel.lastIpcObject
       mode = Math.max(mode, ipc && ipc.fullscreen ? ipc.fullscreen : 0)
     }
