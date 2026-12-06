@@ -988,6 +988,12 @@ let full = []
 for (let i = 0; i < 10; i++) full = clipboard.pinEntry(full, 'pin ' + i, 500).history
 assertEqual(clipboard.pinnedCount(full), 10, 'ten entries can be pinned')
 assertEqual(clipboard.pinEntry(full, 'pin 0', 500).status, 'already-pinned', 'repinning an existing entry succeeds even at the limit')
+const pinnedShot = { type: 'image', path: '/state/clipboard-images/shot.png', mime: 'image/png', inode: '10', gen: 1, pinned: true }
+const repinned = clipboard.pinEntry([pinnedShot], { ...pinnedShot, inode: '20', gen: 2, pinned: false }, 500)
+assertDeepEqual(repinned.history, [{ ...pinnedShot, inode: '20', gen: 2 }], 'repinning a recaptured image keeps the pin and its new inode')
+assertDeepEqual(clipboard.removedImageEntries(repinned.history, [], '/state/clipboard-images'), [{ path: pinnedShot.path, inode: '20' }],
+  'deleting a repinned image removes the recaptured file')
+assertDeepEqual(clipboard.pinEntry([pinnedShot], { ...pinnedShot, inode: '5', gen: 0 }, 500).history, [pinnedShot], 'an older capture does not replace a pinned image inode')
 const rejected = clipboard.pinEntry(full, 'eleventh', 500)
 assertEqual(rejected.status, 'limit', 'the eleventh pin is rejected')
 assertDeepEqual(rejected.history, full, 'limit rejection leaves existing pins untouched')

@@ -111,8 +111,18 @@ function pinEntry(history, entry, limit) {
   if (!normalized) return { status: "invalid", history: values.slice() }
   var key = entryKey(normalized)
   for (var i = 0; i < values.length; i++) {
-    if (entryKey(values[i]) === key && values[i].pinned)
-      return { status: "already-pinned", history: values.slice() }
+    if (entryKey(values[i]) === key && values[i].pinned) {
+      var next = values.slice()
+      // A recapture replaces the image file, so keep its newer inode or the
+      // file would survive deleting the pin.
+      if (normalized.type === "image" && normalized.gen && (!values[i].gen || normalized.gen > values[i].gen)) {
+        var updated = normalizeEntry(values[i])
+        updated.gen = normalized.gen
+        if (normalized.inode) updated.inode = normalized.inode
+        next[i] = updated
+      }
+      return { status: "already-pinned", history: next }
+    }
   }
   if (pinnedCount(values) >= pinLimit) return { status: "limit", history: values.slice() }
   normalized.pinned = true
