@@ -18,6 +18,7 @@ const m = require(process.argv[1]);
 assert.strictEqual(m.normalizePhase("SPEAKING"), "speaking");
 assert.strictEqual(m.normalizePhase("bogus"), "idle");
 assert.strictEqual(m.labelForPhase("thinking"), "Thinking");
+assert.strictEqual(m.labelForPhase("listening", (key) => "TR:" + key), "TR:voice.listening");
 
 const active = m.stateFromPayload(JSON.stringify({
   active: true,

@@ -6,13 +6,18 @@ function normalizePhase(raw) {
   return "idle"
 }
 
-function labelForPhase(phase) {
+function translator(tr) {
+  return typeof tr === "function" ? tr : function(key, english) { return english }
+}
+
+function labelForPhase(phase, tr) {
+  var t = translator(tr)
   var p = normalizePhase(phase)
-  if (p === "listening") return "Listening"
-  if (p === "thinking") return "Thinking"
-  if (p === "speaking") return "Speaking"
-  if (p === "error") return "Voice Error"
-  return "Idle"
+  if (p === "listening") return t("voice.listening", "Listening")
+  if (p === "thinking") return t("voice.thinking", "Thinking")
+  if (p === "speaking") return t("voice.speaking", "Speaking")
+  if (p === "error") return t("voice.error", "Voice Error")
+  return t("voice.idle", "Idle")
 }
 
 function truncateCaption(raw, maxLen) {
@@ -32,7 +37,7 @@ function captionForState(phase, userText, assistantText) {
   return user || assistant
 }
 
-function stateFromPayload(payloadJson) {
+function stateFromPayload(payloadJson, tr) {
   var parsed = {}
   if (typeof payloadJson === "string" && payloadJson.trim() !== "") {
     try {
@@ -53,7 +58,7 @@ function stateFromPayload(payloadJson) {
   return {
     opened: active,
     phase: phase,
-    label: labelForPhase(phase),
+    label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
     caption: captionForState(phase, userText, assistantText)
   }

@@ -22,7 +22,7 @@ Item {
 
   property bool opened: false
   property string phase: "idle"
-  property string label: VoiceModel.labelForPhase("idle")
+  readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
   property string caption: ""
 
@@ -39,7 +39,7 @@ Item {
     : Commons.Color.accent
   readonly property color ink: Commons.Color.popups.text
   readonly property string taskTag: root.bgTasks > 0
-    ? (root.bgTasks === 1 ? "1 task" : root.bgTasks + " tasks")
+    ? Commons.I18n.tn("voice.tasks", root.bgTasks).arg(Commons.I18n.formatNumber(root.bgTasks))
     : ""
   // The caption is the assistant's words while it speaks (or fails), and the
   // user's own words otherwise.
@@ -48,7 +48,6 @@ Item {
   function applyState(payloadJson) {
     var next = VoiceModel.stateFromPayload(payloadJson)
     phase = next.phase
-    label = next.label
     bgTasks = next.bgTasks
     caption = next.caption
     opened = next.opened
