@@ -111,6 +111,8 @@ set_scale() {
   audit_scale_change "$requested" "$active_monitor" "$current_scale" "$new_scale"
 }
 
+# The preset one step up ("next") or down ("previous") from the scale read on
+# stdin, or nothing when no preset is left that way.
 scale_from_current() {
   local direction="${1:-}"
   local width="${2:-}"
@@ -152,22 +154,37 @@ scale_from_current() {
         }
       }
 
-      # Snap to the nearest effective scale first. Hyprland reports floating
-      # point values, so exact comparisons can otherwise get stuck.
-      best = 1; best_diff = 1e9
-      for (i = 1; i <= n; i++) {
-        diff = scale - effective_scales[i]; if (diff < 0) diff = -diff
-        if (diff < best_diff) { best_diff = diff; best = i }
-      }
-
+      # Step to the first effective scale beyond the current one, so a step
+      # never moves the other way, whatever the current scale is. Hyprland
+      # reports floating point values, so an effective scale within half a
+      # 1/120 step of the current one is the current one, not a step away.
+      slack = 1 / 240
+      step = 0
       if (direction == "next") {
-        print scales[(best < n ? best + 1 : n)]
+        for (i = 1; i <= n && !step; i++) if (effective_scales[i] > scale + slack) step = i
       } else if (direction == "previous") {
-        print scales[(best > 1 ? best - 1 : 1)]
-      } else {
-        print scales[best]
+        for (i = n; i >= 1 && !step; i--) if (effective_scales[i] < scale - slack) step = i
       }
+      if (step) print scales[step]
     }'
+}
+
+# One step for the hotkeys. With no preset left that way the monitor stays as
+# it is: from a scale set by hand above every clean one, up would otherwise
+# land on a lower scale.
+step_scale() {
+  local requested="$1"
+  local direction="$2"
+  local monitor_info="$(target_monitor_info)"
+  local current_scale="$(echo "$monitor_info" | jq -r '.scale')"
+  local new_scale="$(echo "$current_scale" | scale_from_current "$direction" \
+    "$(echo "$monitor_info" | jq -r '.width')" "$(echo "$monitor_info" | jq -r '.height')")"
+
+  if [[ -n $new_scale ]]; then
+    set_scale "$new_scale" "$requested"
+  else
+    audit_scale_change "$requested" "$(echo "$monitor_info" | jq -r '.name')" "$current_scale" "$current_scale"
+  fi
 }
 
 MONITOR_NAME=""
@@ -193,14 +210,10 @@ case "${1:-}" in
   usage
   ;;
 up)
-  monitor_info=$(target_monitor_info)
-  set_scale "$(echo "$monitor_info" | jq -r '.scale' | scale_from_current next \
-    "$(echo "$monitor_info" | jq -r '.width')" "$(echo "$monitor_info" | jq -r '.height')")" "up"
+  step_scale up next
   ;;
 down)
-  monitor_info=$(target_monitor_info)
-  set_scale "$(echo "$monitor_info" | jq -r '.scale' | scale_from_current previous \
-    "$(echo "$monitor_info" | jq -r '.width')" "$(echo "$monitor_info" | jq -r '.height')")" "down"
+  step_scale down previous
   ;;
 1 | 1.25 | 1.6 | 2 | 3 | 4)
   set_scale "$1" "$1"
