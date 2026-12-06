@@ -8,10 +8,9 @@
 # not come back, and on s2idle the 106b:2003 controller is left in a power
 # state it cannot leave. The kernel parameters below resumed that machine from
 # a short sleep and from a lid close. They are installed only on MacBookPro14,1,
-# the one machine where that combo was tested. intel_idle.max_cstate=1 was part
-# of the combo and was not tested alone; it uses more power while the machine
-# is awake. The udev rule matches 106b:2003, so it does not write D3cold onto
-# the GPU at 0000:01:00.0.
+# the one machine where that combo was tested. intel_idle.max_cstate=1 limits
+# idle power saving and was not tested alone. The udev rule matches 106b:2003,
+# so it does not write D3cold onto the GPU at 0000:01:00.0.
 NVME_PCI="${OMARCHY_PCI_DEVICES:-/sys/bus/pci/devices}/0000:01:00.0"
 s3x_models='^MacBook9,1$\|^MacBook10,1$\|^MacBookPro13,[12]$\|^MacBookPro14,[12]$'
 

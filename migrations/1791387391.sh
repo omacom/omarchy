@@ -24,8 +24,11 @@ if ! omarchy-hw-match '^MacBookPro14,1$'; then
   exit 0
 fi
 
+# A completed rebuild lets later users keep any changes the owner made.
+rebuild_marker=/var/lib/omarchy/migrations/1791387391
 params=(mem_sleep_default=s2idle nvme_core.default_ps_max_latency_us=0 intel_idle.max_cstate=1)
-if [[ $(omarchy-boot-cmdline get apple-s3x-suspend) != "${params[*]}" ]]; then
+if [[ " $(omarchy-boot-cmdline get apple-s3x-suspend)" != *" ${params[*]}" ]]; then
+  [[ ! -e $rebuild_marker ]] || exit 0
   sudo omarchy-boot-cmdline set apple-s3x-suspend "${params[@]}"
 fi
 
@@ -40,11 +43,7 @@ for param in "${params[@]}"; do
   [[ " $booted " == *" $param "* ]] || needs_rebuild=1
 done
 
-# Records the machine-wide rebuild, so another user's run before the reboot does
-# not repeat it, while a missing marker still retries a failed rebuild.
-rebuild_marker=/var/lib/omarchy/migrations/1791387391
-
-if (( needs_rebuild )) && [[ $(omarchy-boot-backend) != "none" ]]; then
+if (( needs_rebuild )) && [[ $(omarchy-boot-backend --managed) != "none" ]]; then
   if [[ ! -e $rebuild_marker ]]; then
     if ! sudo omarchy-boot-rebuild; then
       echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
