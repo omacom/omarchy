@@ -79,7 +79,15 @@ function summaryStartsWithGlyph(summary) {
 function barThickness(bar, screenName, defaultBarSize) {
   if (!bar) return Number(defaultBarSize) || 0
   if (bar.barHidden) return 0
-  var size = Number(typeof bar.barSizeFor === "function" ? bar.barSizeFor(screenName) : bar.barSize)
+  var raw
+  if (typeof bar.barSizeFor === "function") {
+    raw = bar.barSizeFor(screenName)
+  } else if (bar.barSizes && screenName && bar.barSizes[screenName] != null) {
+    raw = bar.barSizes[screenName]
+  } else {
+    raw = bar.barSize
+  }
+  var size = Number(raw)
   if (!isFinite(size) || size <= 0) size = Number(defaultBarSize) || 0
   return Math.max(0, size)
 }
