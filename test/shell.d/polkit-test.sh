@@ -121,6 +121,39 @@ auth required pam_unix.so
   'polkit detects fingerprint even behind a clamshell gate'
 )
 assert(
+  polkit.fingerprintConfiguredFromPamConfig(`
+# Touch ID (aurora-sep): a fingerprint, or else the password.
+-auth      sufficient   pam_fprintd.so
+auth       include      system-auth
+`),
+  'polkit detects fingerprint with optional -auth PAM prefix'
+)
+assert(
+  polkit.fingerprintConfiguredFromPamConfig(
+    '-auth [success=done default=ignore] /usr/lib/security/pam_fprintd.so timeout=10 # Touch ID\r\n'
+  ),
+  'polkit detects fingerprint with bracketed control, module path, and inline comment'
+)
+assert(
+  polkit.fingerprintConfiguredFromPamConfig(`
+-auth sufficient \\
+  pam_fprintd.so
+auth include system-auth
+`),
+  'polkit detects fingerprint across PAM backslash line continuations'
+)
+assert(
+  !polkit.fingerprintConfiguredFromPamConfig(`
+# -auth sufficient pam_fprintd.so
+-account sufficient pam_fprintd.so
+auth include system-auth # pam_fprintd.so
+auth optional pam_exec.so /usr/bin/check pam_fprintd.so
+auth sufficient custom_pam_fprintd.so
+auth sufficient pam_fprintd.so.bak
+`),
+  'polkit ignores comments, non-auth lines, module arguments, and partial module names'
+)
+assert(
   !polkit.fingerprintConfiguredFromPamConfig(`
 account include system-auth
 auth include system-auth
