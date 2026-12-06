@@ -133,6 +133,7 @@ for (const module of ['pam_fprintd.so', '/usr/lib/security/pam_fprintd_polkit_sw
   assertEqual(polkit.fingerprintPamMode(`auth sufficient ${module} polkit-password-switch-extra # polkit-password-switch`), 'fingerprint', 'a similar option or comment does not opt in')
 }
 assertEqual(polkit.fingerprintPamMode('auth optional pam_exec.so pam_fprintd.so polkit-password-switch'), '', 'a module named in arguments is not a fingerprint rule')
+assertEqual(polkit.fingerprintPamMode('auth sufficient pam_fprintd.so\nauth sufficient pam_fprintd_polkit_switch.so polkit-password-switch'), 'fingerprint', 'a stock scan before the opted-in module cannot offer an immediate switch')
 
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.

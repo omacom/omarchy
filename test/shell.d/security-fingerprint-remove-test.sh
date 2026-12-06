@@ -15,6 +15,8 @@ output="$test_tmp/output"
 (( $(grep -Fxc 'sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"' "$remove") == 1 )) ||
   fail "fingerprint removal has one fixed deletion path"
 sed -e "s|/etc/pam.d/|$test_tmp/etc/pam.d/|g" \
+  -e "s|/usr/lib/systemd/|$test_tmp/usr/lib/systemd/|g" \
+  -e "s|/etc/systemd/|$test_tmp/etc/systemd/|g" \
   -e "s|/var/lib/fprint/|$test_tmp/fprint/|g" \
   -e "s|/usr/bin/id|$test_tmp/trusted-id|g" "$remove" >"$copy"
 
@@ -43,6 +45,9 @@ case $1 in
   -v) printf 'sudo -v\n' >>"$TEST_LOG"; exit "${TEST_SUDO_V_FAIL:-0}" ;;
 esac
 printf 'sudo %s\n' "$*" >>"$TEST_LOG"
+if [[ $1 == sed && ${!#} == "${TEST_FPRINT%/*}"/etc/pam.d/@(sudo|polkit-1) ]]; then
+  exec /usr/bin/sed "${@:2}"
+fi
 if [[ $* == "fprintd-delete $TEST_EXPECTED_USER" ]]; then
   (( ${TEST_PRINTS_FAIL:-0} == 0 )) || echo "${TEST_PRINTS_OUTPUT:-delete failed}"
   exit "${TEST_PRINTS_FAIL:-0}"
@@ -112,11 +117,30 @@ run_remove() {
   return "$status"
 }
 
+# Run both commands against the scratch stacks, never the host PAM configuration.
+sed "s|/etc/pam.d/|$test_tmp/etc/pam.d/|g" "$ROOT/bin/omarchy-apply-fingerprint-pam" >"$test_tmp/apply.sh"
+polkit_pam="$test_tmp/etc/pam.d/polkit-1"
+unrelated=$'# auth sufficient pam_fprintd.so omarchy-hw-laptop-closed\naccount optional pam_fprintd.so\nauth optional pam_exec.so quiet /usr/bin/logger pam_fprintd.so\nauth include system-auth'
+provider='auth [success=done default=ignore] /usr/lib/security/pam_fprintd_polkit_switch.so timeout=10 polkit-password-switch'
+gate='auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed'
+printf '%s\n' 'auth include system-auth' >"$test_tmp/etc/pam.d/sudo"
+printf '%s\n' "$unrelated" "$provider" >"$polkit_pam"
+for attempt in 1 2; do
+  TEST_LOG="$log" TEST_FPRINT="$test_tmp/fprint" PATH="$test_tmp/bin:$PATH" bash "$test_tmp/apply.sh" >"$output" ||
+    fail "fingerprint setup accepts the alternate module" "$(cat "$output")"
+  [[ $(<"$polkit_pam") == "$unrelated"$'\n'"$gate"$'\n'"$provider" ]] ||
+    fail "setup preserves the provider and its arguments behind exactly one clamshell gate"
+done
+pass "reapplying fingerprint setup does not prepend a stock scan to an opted-in stack"
+
 direct_user=alice sudo_user=alice expected=alice
 unset SUDO_UID
 mkdir -p "$test_tmp/fprint/alice" "$test_tmp/fprint/bob"
 touch "$test_tmp/fprint/alice/print" "$test_tmp/fprint/bob/print"
 run_remove || fail "direct user removal succeeds" "$(cat "$output")"
+[[ $(<"$polkit_pam") == "$unrelated" && $(<"$test_tmp/etc/pam.d/sudo") == 'auth include system-auth' ]] ||
+  fail "removal drops both providers and their gates without matching comments or other module fields"
+pass "removal handles alternate and stock fingerprint modules without changing unrelated PAM"
 [[ ! -e $test_tmp/fprint/alice && -f $test_tmp/fprint/bob/print ]] ||
   fail "only the invoking user's local files are deleted"
 grep -Fxq 'id -un' "$log" || fail "direct user is resolved through id"

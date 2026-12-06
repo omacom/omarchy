@@ -6,17 +6,16 @@ function promptLooksFingerprint(text) {
 // Read the module field, not a comment or an argument to another module.
 // Aurora's patched pam_fprintd may also be installed alongside the stock one.
 function fingerprintPamMode(raw) {
-  var mode = ""
   var lines = String(raw || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].split("#", 1)[0]
-    var match = /^\s*-?auth\s+(?:\[[^\]]+\]|\S+)\s+(?:\S+\/)?pam_fprintd(?:_polkit_switch)?\.so(?=\s|$)/.exec(line)
+    var match = /^\s*-?auth\s+(?:\[[^\]]+\]|\S+)\s+(?:\/(?:[^/\s]+\/)*)?pam_fprintd(?:_polkit_switch)?\.so(?=\s|$)/.exec(line)
     if (!match) continue
-    mode = "fingerprint"
     var args = line.slice(match[0].length).match(/\[[^\]]*\]|\S+/g)
-    if (args && args.indexOf("polkit-password-switch") !== -1) return "password-switch"
+    // A stock scan earlier in this stack would block before the switchable one.
+    return args && args.indexOf("polkit-password-switch") !== -1 ? "password-switch" : "fingerprint"
   }
-  return mode
+  return ""
 }
 
 // pkexec's prompt, with its command line between a backtick and a quote. The

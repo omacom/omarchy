@@ -23,17 +23,16 @@ fi
 
 
 remove_pam_config() {
-  # Remove from sudo (both the fingerprint module and its clamshell gate)
-  if grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
-    echo "Removing fingerprint authentication from sudo..."
-    sudo sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' /etc/pam.d/sudo
-  fi
-
-  # Remove from polkit (both the fingerprint module and its clamshell gate)
-  if [[ -f /etc/pam.d/polkit-1 ]] && grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed' /etc/pam.d/polkit-1; then
-    echo "Removing fingerprint authentication from polkit..."
-    sudo sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' /etc/pam.d/polkit-1
-  fi
+  local pam
+  local auth_module='^[[:blank:]]*-?auth[[:blank:]]+(\[[^]#]+\]|[^[:blank:]#]+)[[:blank:]]+(/([^/[:blank:]#]+/)*)?'
+  local fingerprint_rule="${auth_module}"'pam_fprintd(_polkit_switch)?\.so([[:blank:]#]|$)'
+  local gate_rule="${auth_module}"'pam_exec\.so[[:blank:]]+quiet[[:blank:]]+/usr/bin/omarchy-hw-laptop-closed[[:blank:]]*(#.*)?$'
+  for pam in /etc/pam.d/sudo /etc/pam.d/polkit-1; do
+    if [[ -f $pam ]] && grep -Eq "$fingerprint_rule|$gate_rule" "$pam"; then
+      echo "Removing fingerprint authentication from ${pam##*/}..."
+      sudo sed -Ei "\\@${fingerprint_rule}|${gate_rule}@d" "$pam"
+    fi
+  done
 }
 
 remove_lock_fingerprint_pam() {
