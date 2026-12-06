@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Zabezpečený zavádzač",
-    "description": "Prejsť na systemd-boot pre Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Reštart do Tiny",
     "description": "Len Hyprland, pre málo pamäte alebo ako cesta späť. Pri uspaní sa nič nezamyká. Až do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

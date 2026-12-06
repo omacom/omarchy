@@ -5,7 +5,7 @@
 # omarchy:subcommand=off — Stop and remove the userland camera relay
 # omarchy:subcommand=status — Show whether camera tuning is active and its current values
 # omarchy:subcommand=match — Print the camera tuning that matches this laptop, if any
-# omarchy:subcommand=set [key=value ...] — Override tuning values in ~/.config/omarchy/camera.conf and apply
+# omarchy:subcommand=set <key=value>... — Override tuning values in ~/.config/omarchy/camera.conf and apply
 # omarchy:subcommand=reset — Remove user overrides in ~/.config/omarchy/camera.conf and restore defaults
 # omarchy:group=camera
 # omarchy:examples=omarchy camera tuning status | omarchy camera tuning set gamma=1.5 contrast=1.05 saturation=1.4 | omarchy camera tuning reset

@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "محفوظ بوٹ لوڈر",
-    "description": "Secure Boot کے لیے systemd-boot پر منتقل ہوں"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Tiny میں ری بوٹ کریں",
     "description": "صرف Hyprland، کم میموری کے لیے یا واپسی کے راستے کے طور پر۔ سلیپ پر کچھ بھی لاک نہیں ہوتا۔ جب تک omarchy system tiny off نہ چلائیں"
+  },
+  "setup.security.secure-boot": {
+    "label": "محفوظ بوٹ"
   }
 }

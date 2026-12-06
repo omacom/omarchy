@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Защитен буутлоудър",
-    "description": "Преминаване към systemd-boot за Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Рестартиране в Tiny",
     "description": "Само Hyprland, при малко памет или като път за връщане. Нищо не се заключва при заспиване. До omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

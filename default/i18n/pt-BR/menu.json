@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Bootloader seguro",
-    "description": "Migrar para o systemd-boot para Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Reiniciar no Tiny",
     "description": "Hyprland sozinho, para pouca memória ou como caminho de volta. Sem bloqueio ao suspender. Até omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }
