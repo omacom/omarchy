@@ -129,6 +129,33 @@ boot_order() {
   efibootmgr | sed -n 's/^BootOrder: //p'
 }
 
+# The entries the firmware currently lists, comma-separated, e.g. 0000,0003.
+live_entries() {
+  efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} .*/\1/p' | paste -sd, -
+}
+
+# The firmware can drop Boot#### entries between the run that saved boot_order
+# and the one that writes it back (ASUS firmware removed three of the five
+# entries across a failed trial's reboots). efibootmgr rejects a BootOrder
+# naming an entry that no longer exists (exit 8), which would abort the retry,
+# the trial-failed fallback and the revert, so every write-back first drops
+# the entries the firmware no longer lists. A read that lists no entries at
+# all gives nothing to filter by: the saved order stands.
+live_boot_order() {
+  local order=$1 live entry out=""
+  [[ -n $order ]] || { printf '%s\n' "$order"; return 0; }
+  live=$(live_entries) || live=""
+  [[ -n $live ]] || { printf '%s\n' "$order"; return 0; }
+  live=",$live,"
+  while IFS= read -r entry; do
+    [[ -n $entry ]] || continue
+    if [[ $live == *",$entry,"* ]]; then
+      out=${out:+$out,}$entry
+    fi
+  done < <(tr ',' '\n' <<<"$order")
+  printf '%s\n' "$out"
+}
+
 esp_partuuid() {
   local source partuuid
   source=$(findmnt -n -o SOURCE --mountpoint "$ESP") || return 1
@@ -528,7 +555,7 @@ register_trial() {
   # efibootmgr puts a new entry first. Keep the machine's original boot order
   # with Limine first, and append the trial entry at the end so firmwares that
   # ignore BootNext entries absent from BootOrder still honour it.
-  order=$(state_get boot_order)
+  order=$(live_boot_order "$(state_get boot_order)")
   if [[ -n $order ]]; then
     order=$(tr ',' '\n' <<<"$order" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
     efibootmgr --quiet --bootorder "${order:+$order,}$num"
@@ -620,7 +647,7 @@ confirm() {
     fi
     ;;
   promoted)
-    local trial_boot_id current_boot_id
+    local trial_boot_id current_boot_id order
     trial_boot_id=$(state_get trial_boot_id)
     current_boot_id=$(boot_id)
     # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; boot IDs are UUIDs
@@ -637,7 +664,10 @@ confirm() {
       loader_first "$loader_entry"
       notice finishInterrupted
     elif ! started_by_systemd_boot; then
-      efibootmgr --quiet --bootorder "$(state_get boot_order)"
+      order=$(live_boot_order "$(state_get boot_order)")
+      if [[ -n $order ]]; then
+        efibootmgr --quiet --bootorder "$order"
+      fi
       state_set phase trial-failed
       notice firmwareKeptLimine
     fi
@@ -877,7 +907,7 @@ revert() {
 
   local entry order
   entry=$(state_get loader_entry)
-  order=$(state_get boot_order)
+  order=$(live_boot_order "$(state_get boot_order)")
   efibootmgr --quiet --delete-bootnext 2>/dev/null || true
   # An entry that was there before the switch belongs to another installation.
   if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
