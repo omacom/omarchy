@@ -10,4 +10,4 @@ o.rebind("SUPER + SHIFT + code:201", "Confirm with your face", { ipc = "polkit.f
 -- the menu never waits behind the lock screen.
 o.bind("SUPER + SHIFT + code:201", "Omarchy menu",
   '[ -e /run/omarchy-face-key/pressed ] || hyprctl layers | grep -q "namespace: omarchy-polkit" || omarchy-menu toggle root',
-  { release = true, transparent = true, ignore_mods = true, non_consuming = true })
+  { release = true, ignore_mods = true, non_consuming = true })
