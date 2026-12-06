@@ -54,6 +54,10 @@ Item {
   property bool failed: false
   property bool errorFlash: false
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
+  property bool faceKeyConfigured: false
+  // omarchy-face-confirm armed the Copilot key for this very prompt.
+  readonly property bool faceKeyArmed: faceKeyConfigured && driveDevice === "" && !laptopClosed
+    && currentSupplementary === "omarchy-face-key: armed"
   property bool fingerprintConfigured: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
@@ -65,8 +69,21 @@ Item {
   property string driveLabel: ""
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
+  // A sudo with no terminal, asking through omarchy-sudo-askpass, which
+  // waits on sudoFifo for the answer: { fifo, command, armed, agent }.
+  property var sudoRequest: null
+  property var sudoQueue: []
+  // Answered, and held on screen as "Checking..." for a moment, as a polkit
+  // card stays during its scan: the answer is visible, and the Copilot key's
+  // release lands on the card rather than on whatever is behind it.
+  property bool sudoAnswered: false
+  // The last sudo answered, so the same command asking again soon (a missed
+  // face, a wrong password) shakes like a failed polkit attempt.
+  property string lastSudoCommand: ""
+  property double lastSudoAt: 0
+  readonly property bool sudoArmed: sudoRequest !== null && sudoRequest.armed && !sudoAnswered && !laptopClosed
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== "" || sudoRequest !== null
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -92,6 +109,7 @@ Item {
   // A pkexec prompt always shows what it runs on a dimmer second line under
   // either the caller's reason or the default authorization heading.
   function authorizationLabel(message) {
+    if (sudoRequest) return currentAgent ? I18n.t("polkit.sudoAgent").replace("%1", currentAgent.name) : I18n.t("polkit.sudo")
     var label = PolkitModel.singleLine(currentLabel)
     if (label !== "") return label
     var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
@@ -99,7 +117,7 @@ Item {
   }
 
   // The command a pkexec prompt runs, shown on the second line under the heading.
-  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+  readonly property string labelProgram: PolkitModel.singleLine(sudoRequest ? sudoRequest.command : PolkitModel.promptProgram(currentMessage))
 
   ShellIpc {
     target: "omarchy.polkit"
@@ -111,9 +129,18 @@ Item {
       root.queueDrive(device, label)
       return "ok"
     }
+    function askSudo(fifo: string, command: string, armed: string, agent: string): string {
+      root.queueSudo({ fifo: fifo, command: command, armed: armed === "1", agent: agent })
+      return "ok"
+    }
+    function dropSudo(fifo: string): string {
+      root.dropSudo(fifo)
+      return "ok"
+    }
   }
 
   function loadPamConfig(raw) {
+    faceKeyConfigured = raw.includes("/omarchy-face-confirm offer")
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
   }
 
@@ -165,8 +192,13 @@ Item {
     nextDrive()
   }
 
+  // One card at a time: polkit first, then drives, then sudo.
   function nextDrive() {
-    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    if (driveDevice !== "" || sudoRequest !== null || (polkitAgent.isActive && !dismissed)) return
+    if (driveQueue.length === 0) {
+      nextSudo()
+      return
+    }
     var next = driveQueue[0]
     driveQueue = driveQueue.slice(1)
     beginDrive(next.device, next.label)
@@ -195,11 +227,74 @@ Item {
     nextDrive()
   }
 
+  function queueSudo(request) {
+    sudoQueue = sudoQueue.concat([request])
+    if (sudoAnswered) finishSudo()
+    else nextDrive()
+  }
+
+  function finishSudo() {
+    sudoLinger.stop()
+    sudoAnswered = false
+    sudoRequest = null
+    resetSnapshot()
+    nextDrive()
+  }
+
+  function nextSudo() {
+    if (sudoQueue.length === 0) return
+    var next = sudoQueue[0]
+    sudoQueue = sudoQueue.slice(1)
+    resetSnapshot()
+    sudoRequest = next
+    currentAgent = PolkitModel.parseRequester(next.agent)
+    responseRequired = true
+    refreshLidState()
+    if (next.command === lastSudoCommand && Date.now() - lastSudoAt < 30000) triggerFailureFeedback()
+    Qt.callLater(refocus)
+  }
+
+  function dropSudo(fifo) {
+    sudoQueue = sudoQueue.filter(function(r) { return r.fifo !== fifo })
+    if (!sudoRequest || sudoRequest.fifo !== fifo) return
+    sudoRequest = null
+    resetSnapshot()
+    nextDrive()
+  }
+
+  // The answer goes to the askpass over its FIFO's stdin, never argv: "ok"
+  // and the password, or "cancel", which ends the sudo.
+  function answerSudo(reply) {
+    var request = sudoRequest
+    var writer = sudoAnswer.createObject(root, { secret: reply })
+    writer.command = ["sh", "-c", "cat > \"$1\"", "_", request.fifo]
+    writer.running = true
+    var ok = reply.indexOf("ok\n") === 0
+    if (ok) {
+      lastSudoCommand = request.command
+      lastSudoAt = Date.now()
+    }
+    if (!ok || sudoQueue.length > 0) {
+      finishSudo()
+      return
+    }
+    sudoAnswered = true
+    submitted = true
+    keyCatcher.forceActiveFocus()
+    sudoLinger.restart()
+  }
+
   function beginFlow() {
-    // Polkit's own request takes the card; a drive being asked for waits first in line.
+    // Polkit's own request takes the card; a drive or sudo being asked for waits first in line.
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
       driveDevice = ""
+    }
+    if (sudoRequest !== null) {
+      if (!sudoAnswered) sudoQueue = [sudoRequest].concat(sudoQueue)
+      sudoLinger.stop()
+      sudoAnswered = false
+      sudoRequest = null
     }
     // A new request starts fresh even if the previous flow is still tearing down.
     dismissed = false
@@ -239,8 +334,8 @@ Item {
 
   function dismissPolkit() {
     dismissed = true
-    // A queued drive may already have taken the card if cancelRequest() ran first.
-    if (driveDevice === "") {
+    // A queued drive or sudo may already have taken the card if cancelRequest() ran first.
+    if (driveDevice === "" && sudoRequest === null) {
       resetSnapshot()
       nextDrive()
     }
@@ -255,6 +350,12 @@ Item {
   }
 
   function submitResponse() {
+    if (sudoRequest !== null) {
+      if (sudoAnswered) return
+      answerSudo("ok\n" + passwordInput.text)
+      passwordInput.text = ""
+      return
+    }
     if (driveDevice !== "") {
       if (submitted) return
       submitted = true
@@ -277,7 +378,34 @@ Item {
     keyCatcher.forceActiveFocus()
   }
 
+  ShellIpc {
+    target: "polkit"
+    function faceKey(): string {
+      var flow = polkitAgent.flow
+      if (root.sudoRequest !== null) {
+        if (!root.sudoArmed) return "ignored"
+        passwordInput.text = ""
+        root.submitResponse()
+        return "submitted"
+      }
+      // Only once omarchy-face-confirm armed the key for this request: an
+      // empty answer anywhere else would be a wrong password to faillock.
+      if (!root.dialogVisible || !flow || !flow.isResponseRequired || !root.faceKeyArmed) return "ignored"
+      passwordInput.text = ""
+      root.submitResponse()
+      return "submitted"
+    }
+  }
+
   function cancelRequest() {
+    if (sudoAnswered) {
+      finishSudo()
+      return
+    }
+    if (sudoRequest !== null) {
+      answerSudo("cancel\n")
+      return
+    }
     var flow = polkitAgent.flow
     var hadDrive = driveDevice !== ""
     driveDevice = ""
@@ -314,7 +442,7 @@ Item {
     watchChanges: true
     printErrors: false
     onLoaded: root.loadPamConfig(text())
-    onLoadFailed: root.fingerprintConfigured = false
+    onLoadFailed: { root.fingerprintConfigured = false; root.faceKeyConfigured = false }
     onFileChanged: reload()
   }
 
@@ -364,6 +492,28 @@ Item {
     onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
+  Timer {
+    id: sudoLinger
+    interval: 1500
+    repeat: false
+    onTriggered: root.finishSudo()
+  }
+
+  // One per answer, so a sudo answered while the last write still runs keeps its own.
+  Component {
+    id: sudoAnswer
+    Process {
+      property string secret: ""
+      stdinEnabled: true
+      onStarted: {
+        write(secret)
+        secret = ""
+        stdinEnabled = false
+      }
+      onExited: destroy()
+    }
+  }
+
   PolkitAgent {
     id: polkitAgent
     path: "/org/omarchy/PolkitAgent"
@@ -373,7 +523,7 @@ Item {
       if (isActive) root.syncFromFlow()
       else {
         root.dismissed = false
-        if (root.driveDevice === "") {
+        if (root.driveDevice === "" && root.sudoRequest === null) {
           root.resetSnapshot()
           root.nextDrive()
         }
@@ -570,7 +720,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
+            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : (root.faceKeyArmed || root.sudoArmed ? I18n.t("polkit.copilotOrPassword") : I18n.t("polkit.enterPassword")))
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             opacity: root.errorFlash ? 1 : 0.36
             font.family: root.fontFamily

@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# omarchy:summary=Remove face authentication from the lock screen, sudo and polkit
+# omarchy:requires-sudo=true
+
+set -e
+
+echo -e "\e[32mRemoving face authentication.\n\e[0m"
+
+for service in sudo polkit-1; do
+  if [[ -f /etc/pam.d/$service ]] && grep -q omarchy-face-confirm /etc/pam.d/$service; then
+    echo "Removing face authentication from $service..."
+    sudo omarchy-face-pam remove /etc/pam.d/$service
+  fi
+done
+
+if [[ -f /etc/pam.d/omarchy-lock-extra ]] && grep -q omarchy-face-lock-key /etc/pam.d/omarchy-lock-extra; then
+  sudo rm -f /etc/pam.d/omarchy-lock-extra
+fi
+sudo rm -f /etc/sudoers.d/omarchy-face-lock-key
+if grep -qs '^Path askpass /usr/bin/omarchy-sudo-askpass$' /etc/sudo.conf; then
+  sudo sed -i '\|^Path askpass /usr/bin/omarchy-sudo-askpass$|d' /etc/sudo.conf
+fi
+
+if [[ -f /etc/systemd/system/omarchy-face-key.socket ]]; then
+  sudo systemctl disable --now omarchy-face-key.socket omarchy-face-key.service 2>/dev/null || true
+  sudo rm -f /etc/systemd/system/omarchy-face-key.socket /etc/systemd/system/omarchy-face-key.service
+  sudo systemctl daemon-reload
+fi
+
+omarchy-hyprland-toggle face-key off
+omarchy-restart-shell >/dev/null 2>&1 || true
+
+if command -v facelock >/dev/null; then
+  echo "Removing your face models..."
+  sudo facelock clear --yes --user "$USER" || true
+fi
+
+echo "Removing Facelock..."
+omarchy-pkg-drop facelock-bin
+
+echo -e "\e[32mFace authentication has been completely removed.\e[0m"

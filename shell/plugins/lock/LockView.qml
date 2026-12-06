@@ -14,6 +14,8 @@ Item {
   property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
+  // What the extra unlock method last said, e.g. how to start it.
+  property string extraHint: ""
   property bool authenticatingPassword: false
   property string failureMessage: ""
   property int failedAttempts: 0
@@ -23,7 +25,7 @@ Item {
   property bool syncingPasswordText: false
   property bool viewReady: false
 
-  readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
+  readonly property string placeholderText: extraHint.length > 0 ? extraHint : Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
   readonly property int fieldHeight: 67
   readonly property int outlineThickness: 3

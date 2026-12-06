@@ -1,0 +1,199 @@
+#!/usr/bin/python3 -I
+# omarchy:summary=Gate Facelock PAM elevation on a Copilot keypress
+# omarchy:hidden=true
+"""Gate pam_facelock on a new physical keypress for this PAM conversation."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+KEY = os.environ.get("OMARCHY_FACE_KEY", "/usr/bin/omarchy-face-key")
+FACELOCK_PAM_SO = os.environ.get("OMARCHY_FACELOCK_PAM_SO", "/usr/lib/security/pam_facelock.so")
+ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8"}
+# The polkit dialog shows no PAM info lines, so the offer tells it in a line
+# of its own that the next empty answer goes to the face, not to the password
+# (shell/plugins/polkit/PolkitAgent.qml). sudo prints the hint for a person.
+POLKIT_ARMED = "omarchy-face-key: armed"
+REMOTE_ANCESTORS = {"sshd", "sshd-session", "mosh-server", "dropbear", "telnetd"}
+
+
+def parse_kv(output):
+  props = {}
+  for line in output.splitlines():
+    if "=" in line:
+      key, value = line.split("=", 1)
+      props[key.strip()] = value.strip()
+  return props
+
+
+def session_props(session_id):
+  res = subprocess.run(
+    ["/usr/bin/loginctl", "show-session", session_id, "-p", "Id", "-p", "Name", "-p", "LockedHint", "-p", "Remote"],
+    env=ENV,
+    capture_output=True,
+    text=True,
+  )
+  if res.returncode != 0:
+    return None
+  return parse_kv(res.stdout)
+
+
+def caller_session_id(pid):
+  res = subprocess.run(
+    [
+      "/usr/bin/busctl",
+      "--timeout=2",
+      "call",
+      "org.freedesktop.login1",
+      "/org/freedesktop/login1",
+      "org.freedesktop.login1.Manager",
+      "GetSessionByPID",
+      "u",
+      str(pid),
+    ],
+    env=ENV,
+    capture_output=True,
+    text=True,
+  )
+  if res.returncode == 0:
+    match = re.search(r'"(/org/freedesktop/login1/session/[^"]+)"', res.stdout)
+    if match:
+      id_res = subprocess.run(
+        [
+          "/usr/bin/busctl",
+          "--timeout=2",
+          "get-property",
+          "org.freedesktop.login1",
+          match.group(1),
+          "org.freedesktop.login1.Session",
+          "Id",
+        ],
+        env=ENV,
+        capture_output=True,
+        text=True,
+      )
+      id_match = re.search(r'"([^"]+)"', id_res.stdout)
+      if id_res.returncode == 0 and id_match:
+        return id_match.group(1)
+
+  # Fallback: extract session-<id>.scope from cgroup if busctl did not resolve one.
+  try:
+    cgroup = Path(f"/proc/{pid}/cgroup").read_text()
+  except OSError:
+    return None
+  match = re.search(r"session-([^/.]+)\.scope", cgroup)
+  return match.group(1) if match else None
+
+
+def has_remote_ancestor(pid):
+  seen = set()
+  cur = pid
+  while cur > 1 and cur not in seen:
+    seen.add(cur)
+    try:
+      comm = Path(f"/proc/{cur}/comm").read_text().strip()
+      if comm in REMOTE_ANCESTORS:
+        return True
+      stat_fields = Path(f"/proc/{cur}/stat").read_text().rsplit(")", 1)[1].split()
+      cur = int(stat_fields[1])
+    except (OSError, IndexError, ValueError):
+      return True
+  return False
+
+
+def has_ssh_environ(pid):
+  try:
+    entries = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+  except OSError:
+    return True
+  return any(entry.startswith((b"SSH_CONNECTION=", b"SSH_CLIENT=", b"SSH_TTY=")) for entry in entries)
+
+
+def process_exe_name(pid):
+  try:
+    return os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+  except OSError:
+    return ""
+
+
+def session_available(pid, user=None):
+  if os.environ.get("PAM_RHOST", "").strip():
+    return False
+  user = user if user is not None else os.environ.get("PAM_USER", "")
+  if not user:
+    return False
+
+  seat = subprocess.run(
+    ["/usr/bin/loginctl", "show-seat", "seat0", "-p", "ActiveSession", "--value"],
+    env=ENV,
+    capture_output=True,
+    text=True,
+  ).stdout.strip()
+  if not seat:
+    return False
+  seat_props = session_props(seat)
+  if not seat_props:
+    return False
+  if seat_props.get("Remote") != "no" or seat_props.get("LockedHint") != "no" or seat_props.get("Name") != user:
+    return False
+
+  caller_session = caller_session_id(pid)
+  if caller_session is not None:
+    caller_props = session_props(caller_session)
+    if not caller_props:
+      return False
+    return (
+      caller_props.get("Remote") == "no"
+      and caller_props.get("LockedHint") == "no"
+      and caller_props.get("Name") == user
+      and caller_props.get("Id") == seat
+    )
+
+  # Processes launched under user@<uid>.service (e.g. Hyprland terminals and
+  # setuid polkit-agent-helper-1) or socket-activated polkit-agent-helper@.service
+  # (polkit >= 125) carry no session scope; reject any SSH environment or remote
+  # daemon ancestor.
+  if has_ssh_environ(pid) or has_remote_ancestor(pid):
+    return False
+  try:
+    cgroup = Path(f"/proc/{pid}/cgroup").read_text()
+  except OSError:
+    return False
+  if os.environ.get("PAM_SERVICE") == "polkit-1":
+    if process_exe_name(pid) == "polkit-agent-helper-1" and "polkit-agent-helper@" in cgroup:
+      return True
+  return "user@" in cgroup and "sshd" not in cgroup
+
+
+def main():
+  if os.geteuid() or os.environ.get("PAM_SERVICE") not in ("sudo", "polkit-1"):
+    return 1
+  if not Path(FACELOCK_PAM_SO).is_file():
+    return 1
+  pid = os.getppid()
+  identity = ["--pam-pid", str(pid)]
+  if sys.argv[1:] == ["offer"]:
+    if not session_available(pid):
+      return 1
+    if subprocess.run(["/usr/bin/omarchy-hw-laptop-closed"], env=ENV).returncode == 0:
+      return 1
+    args = [KEY, "wait", *identity, "--user", os.environ["PAM_USER"], "--detach"]
+    if os.environ["PAM_SERVICE"] == "sudo":
+      args.append("--tty")
+    if subprocess.run(args, env=ENV).returncode:
+      return 1
+    if os.environ["PAM_SERVICE"] == "polkit-1":
+      print(POLKIT_ARMED, flush=True)
+      return 0
+    return subprocess.run([KEY, "say", "--user", os.environ["PAM_USER"], "face.promptHint"], env=ENV).returncode
+  if sys.argv[1:] != ["consume"]:
+    return 1
+  if sys.stdin.buffer.read(1) not in (b"", b"\0"):
+    subprocess.run([KEY, "drop", *identity], env=ENV)
+    return 1
+  return 0 if session_available(pid) and subprocess.run([KEY, "take", *identity], env=ENV).returncode == 0 else 1
+
+
+if __name__ == "__main__":
+  sys.exit(main())

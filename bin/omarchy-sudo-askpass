@@ -1,0 +1,104 @@
+#!/usr/bin/python3 -I
+# omarchy:summary=Ask for sudo's password in the shell's dialog when sudo has no terminal
+# omarchy:hidden=true
+"""sudo runs this (Path askpass in /etc/sudo.conf) when it has no terminal to
+read a password from, as for a coding agent or a script. The shell shows the
+command in its polkit-style dialog; the answer comes back through a FIFO only
+this user can open, never through argv, and goes to sudo on stdout. Cancel
+exits non-zero, which ends the sudo.
+"""
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+ARMED_DIR = "/run/omarchy-face-key"
+
+
+def proc_stat(pid):
+  return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+
+
+def command_of(pid):
+  try:
+    argv = [a.decode(errors="replace") for a in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") if a]
+  except OSError:
+    return "sudo"
+  return " ".join(argv) or "sudo"
+
+
+def agent_of(pid):
+  """The coding agent behind this sudo, as the polkit dialog shows one."""
+  path = Path(os.environ.get("OMARCHY_PATH", ""), "shell/plugins/polkit/requester.py")
+  try:
+    spec = importlib.util.spec_from_file_location("omarchy_polkit_requester", path)
+    requester = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(requester)
+    agent = requester.agent_of(Path("/proc"), pid)
+  except (OSError, ImportError, AttributeError, SyntaxError):
+    return ""
+  if agent is None:
+    return ""
+  mark, name = agent
+  light = 1 if (requester.ASSETS_DIR / f"{mark}-light.svg").is_file() else 0
+  return f"{mark}\t{name}\t{light}"
+
+
+def shell(*args):
+  return subprocess.run(["omarchy-shell", "omarchy.polkit", *args], capture_output=True, text=True)
+
+
+def main():
+  sudo = os.getppid()
+  try:
+    # omarchy-face-confirm offered the key to this very conversation.
+    armed = os.path.exists(os.path.join(ARMED_DIR, f"{sudo}:{proc_stat(sudo)[19]}"))
+  except (OSError, IndexError):
+    armed = False
+
+  runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+  directory = tempfile.mkdtemp(prefix="omarchy-sudo-", dir=runtime)
+  fifo = os.path.join(directory, "answer")
+  answered = False
+
+  def give_up(*_):
+    if not answered:
+      shell("dropSudo", fifo)
+    shutil.rmtree(directory, ignore_errors=True)
+    os._exit(1)
+
+  # sudo gone (killed, timed out) leaves nothing to answer: take the card down.
+  def watch_sudo():
+    while True:
+      threading.Event().wait(1)
+      if os.getppid() != sudo:
+        give_up()
+
+  for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    signal.signal(signum, give_up)
+  try:
+    os.mkfifo(fifo, 0o600)
+    asked = shell("askSudo", fifo, command_of(sudo), "1" if armed else "0", agent_of(sudo))
+    if asked.returncode != 0 or asked.stdout.strip() != "ok":
+      return 1
+    threading.Thread(target=watch_sudo, daemon=True).start()
+    with open(fifo) as answer:
+      reply = answer.read()
+    answered = True
+  finally:
+    shutil.rmtree(directory, ignore_errors=True)
+
+  status, _, password = reply.partition("\n")
+  if status != "ok":
+    return 1
+  sys.stdout.write(password + "\n")
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())

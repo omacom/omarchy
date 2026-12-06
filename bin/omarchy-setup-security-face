@@ -1,0 +1,90 @@
+#!/bin/bash
+
+# omarchy:summary=Set up face authentication for the lock screen, sudo and polkit, approved with the Copilot key
+# omarchy:requires-sudo=true
+
+set -eo pipefail
+
+# The face is offered only after a press of the Copilot key, read by root from
+# the keyboard itself (omarchy-face-key): a camera sees a face whether or not
+# its owner meant to approve anything, and no program can fake that press.
+if ! omarchy-face-key keyboard; then
+  echo -e "\e[31mFace authentication needs a keyboard with a Copilot key, and none was found.\e[0m"
+  exit 1
+fi
+
+echo -e "\e[32mSetting up face authentication.\n\e[0m"
+
+echo "Installing Facelock..."
+omarchy-pkg-aur-add facelock-bin
+if (( $(vercmp "$(facelock --version | awk '{print $2}')" 0.3.0) < 0 )); then
+  echo -e "\e[31mFacelock 0.3.0 or newer is needed.\e[0m"
+  exit 1
+fi
+
+echo "Downloading models and starting the Facelock daemon..."
+sudo facelock setup --non-interactive --yes --no-pam --systemd --no-enroll
+
+if facelock is-enrolled --quiet; then
+  echo "A face is already enrolled."
+else
+  echo -e "\n\e[32mLook at the camera to enroll your face.\e[0m"
+  sudo facelock enroll --user "$USER"
+fi
+
+echo "Starting the Copilot key service..."
+for unit in omarchy-face-key.socket omarchy-face-key.service; do
+  sudo install -m 644 "$OMARCHY_PATH/default/systemd/system/$unit" /etc/systemd/system/
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now omarchy-face-key.socket
+
+# The lock screen asks the key service through sudo, for these three answers only.
+sudoers=$OMARCHY_PATH/default/sudoers.d/omarchy-face-lock-key
+sudo visudo -cqf "$sudoers"
+sudo install -m 440 "$sudoers" /etc/sudoers.d/omarchy-face-lock-key
+
+# The lock screen keeps this stack open beside the password; its lines on
+# stdout ("Copilot key or password", "Scanning face…") show in the field.
+lock_pam=/etc/pam.d/omarchy-lock-extra
+if [[ -f $lock_pam ]] && ! grep -q omarchy-face-lock-key "$lock_pam"; then
+  echo -e "\e[31m$lock_pam already holds another unlock method; leaving the lock screen alone.\e[0m"
+else
+  sudo tee "$lock_pam" >/dev/null <<'EOF'
+#%PAM-1.0
+auth requisite pam_exec.so quiet stdout /usr/bin/sudo -n /usr/bin/omarchy-face-lock-key wait
+auth [success=2 default=ignore] pam_facelock.so
+auth optional pam_exec.so quiet /usr/bin/sudo -n /usr/bin/omarchy-face-lock-key failed
+auth requisite pam_deny.so
+auth optional pam_exec.so quiet /usr/bin/sudo -n /usr/bin/omarchy-face-lock-key matched
+auth required pam_permit.so
+account include system-local-login
+EOF
+fi
+
+for service in sudo polkit-1; do
+  if [[ ! -f /etc/pam.d/$service && -f /usr/lib/pam.d/$service ]]; then
+    sudo cp /usr/lib/pam.d/$service /etc/pam.d/$service
+  fi
+  echo "Configuring $service for face authentication..."
+  sudo omarchy-face-pam add /etc/pam.d/$service
+done
+
+# A sudo with no terminal (a coding agent, a script) asks in the shell's
+# dialog, which shows the command and takes the Copilot key or a password.
+if ! grep -qs '^Path askpass' /etc/sudo.conf; then
+  echo "Path askpass /usr/bin/omarchy-sudo-askpass" | sudo tee -a /etc/sudo.conf >/dev/null
+fi
+
+omarchy-hyprland-toggle face-key on
+omarchy-restart-shell >/dev/null 2>&1 || true
+
+echo -e "\nTesting face authentication with sudo..."
+echo -e "Press the Copilot key and look at the camera.\n"
+sudo -k
+if sudo echo "Face authentication test successful"; then
+  echo -e "\e[32m\nFace authentication is set up.\e[0m"
+  echo "Press the Copilot key on the lock screen, in a terminal sudo prompt, or in a polkit dialog."
+else
+  echo -e "\e[31m\nVerification failed. You can still type your password everywhere.\e[0m"
+fi

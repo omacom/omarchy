@@ -1,0 +1,51 @@
+#!/bin/bash
+
+# omarchy:summary=Add or remove the Copilot-key face block in a sudo or polkit PAM file
+# omarchy:args=<add|remove> <pam file>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Above `auth include system-auth`, below any fingerprint or FIDO2 line. Without
+# a press, the offer jumps straight to the password stack; with one, a typed
+# password ends the consume and goes there too. A missed face fails without
+# counting against faillock, but a locked-out account stays locked.
+block='auth [success=ignore default=4] pam_exec.so seteuid quiet stdout /usr/bin/omarchy-face-confirm offer
+auth [success=ignore default=3] pam_exec.so seteuid quiet expose_authtok /usr/bin/omarchy-face-confirm consume
+auth [success=ignore default=die] pam_faillock.so preauth silent deny=10 unlock_time=120
+auth [success=done default=ignore] pam_facelock.so
+auth requisite pam_deny.so'
+
+action=${1:-}
+pam=${2:-}
+if [[ ! $action =~ ^(add|remove)$ || ! -f $pam ]]; then
+  echo "Usage: omarchy-face-pam <add|remove> <pam file>" >&2
+  exit 1
+fi
+
+next=$(mktemp "$pam.XXXXXX")
+trap 'rm -f "$next"' EXIT
+
+if [[ $action == add ]]; then
+  grep -qF omarchy-face-confirm "$pam" && exit 0
+  awk -v block="$block" '
+    !done && $1 == "auth" && $2 == "include" && $3 == "system-auth" { print block; done = 1 }
+    { print }
+    END { exit !done }
+  ' "$pam" >"$next" || { echo "$pam has no 'auth include system-auth' line" >&2; exit 1; }
+else
+  grep -qF omarchy-face-confirm "$pam" || exit 0
+  # Every block line, older versions' too; the closing deny only right after
+  # the face line, so a deny of the file's own stays.
+  awk -v block="$block" '
+    BEGIN { n = split(block, lines, "\n"); for (i = 1; i <= n; i++) if (lines[i] !~ /pam_deny/) mine[lines[i]] = 1 }
+    { face = after_face; after_face = /pam_facelock\.so/ }
+    /omarchy-face-confirm|pam_facelock\.so/ || $0 in mine { next }
+    face && $0 == "auth requisite pam_deny.so" { next }
+    { print }
+  ' "$pam" >"$next"
+fi
+
+chmod --reference="$pam" "$next"
+mv -f "$next" "$pam"
+trap - EXIT

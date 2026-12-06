@@ -1,0 +1,1 @@
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-face-lock-key wait, /usr/bin/omarchy-face-lock-key matched, /usr/bin/omarchy-face-lock-key failed
