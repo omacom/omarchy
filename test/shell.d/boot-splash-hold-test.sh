@@ -45,6 +45,19 @@ pidof() {
   return 1
 }
 
+# logind's "(sd-close)" helpers share its name, so pidof can print one beside
+# logind's own PID. The holder asks systemd for logind's main PID instead.
+systemctl() {
+  [[ $* == "show --value --property MainPID systemd-logind.service" ]] || return 1
+  echo "$logind_main_pid"
+}
+logind_main_pid=300
+[[ $(logind_pid) == 300 ]] || fail "the holder finds logind's own PID" "$(logind_pid)"
+logind_main_pid=0
+[[ -z $(logind_pid) ]] || fail "the holder finds no logind before it starts" "$(logind_pid)"
+unset -f systemctl
+pass "the holder finds logind's own PID, not its helpers'"
+
 # The splash's omarchy-splashd (or legacy sway fallback), started by the
 # initramfs in the root cgroup, which systemd moves into init.scope as it
 # starts, has both GPUs open (one twice) and a render node; a process some unit
