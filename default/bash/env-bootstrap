@@ -26,7 +26,7 @@ if [ -n "$omarchy_remaining_path" ]; then
   while :; do
     omarchy_path_entry=${omarchy_remaining_path%%:*}
     if [ "$omarchy_path_entry" != "$omarchy_bin_dir" ]; then
-      if (( omarchy_have_path_entry )); then
+      if [ "$omarchy_have_path_entry" = 1 ]; then
         omarchy_command_path="$omarchy_command_path:$omarchy_path_entry"
       else
         omarchy_command_path=$omarchy_path_entry
@@ -39,7 +39,7 @@ if [ -n "$omarchy_remaining_path" ]; then
     esac
   done
 fi
-if (( omarchy_have_path_entry )); then
+if [ "$omarchy_have_path_entry" = 1 ]; then
   PATH=$omarchy_bin_dir:$omarchy_command_path
 else
   PATH=$omarchy_bin_dir

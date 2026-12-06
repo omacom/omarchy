@@ -81,9 +81,12 @@ linked_duplicate_path=${linked_duplicate_result[1]}
 [[ $linked_duplicate_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:/usr/bin:$home/.local/bin" ]] || fail "env-bootstrap does not duplicate PATH entries" "actual PATH: $linked_duplicate_path"
 pass "env-bootstrap does not duplicate PATH entries"
 
-mapfile -t stale_checkout_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/unrelated/bin:$tmpdir/other-checkout/bin:/usr/bin")
+# Both checkouts on PATH, the stale one first: the configured one must still
+# win, which is the case the old bootstrap got wrong.
+mapfile -t stale_checkout_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/unrelated/bin:$tmpdir/other-checkout/bin:$tmpdir/active/bin:/usr/bin")
 stale_checkout_path=${stale_checkout_result[1]}
 [[ ${stale_checkout_path#*:} == "$tmpdir/active/bin:"* ]] || fail "env-bootstrap puts the configured checkout ahead of stale checkout commands" "actual PATH: $stale_checkout_path"
+[[ ":$stale_checkout_path:" == *":$tmpdir/other-checkout/bin:"* ]] || fail "env-bootstrap keeps the stale checkout on PATH" "actual PATH: $stale_checkout_path"
 pass "env-bootstrap puts the configured checkout ahead of stale checkout commands"
 
 mapfile -t empty_field_result < <(run_bootstrap bash "$bootstrap" "$home" ":$tmpdir/unrelated/bin:/usr/bin")
