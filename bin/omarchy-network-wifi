@@ -651,20 +651,42 @@ def detect_psk_key_mgmt(ssid: str, iface: str, pinned_band: str = "auto") -> str
     return "wpa-psk"
 
 
-def preferred_band_setting(ssid: str, iface: str, hidden: bool = False) -> list[str]:
-    """Prefer 5 GHz for a new profile when this SSID is visible there."""
+def preferred_band(ssid: str, iface: str, hidden: bool = False) -> str:
+    """Pick the fastest visible band for a new profile's first activation."""
     if hidden:
-        return []
+        return "auto"
     proc = run_cmd(
         ["nmcli", "-t", "-f", "SSID,SECURITY,FREQ", "device", "wifi", "list", "ifname", iface, "--rescan", "no"]
     )
     if proc.returncode != 0:
-        return []
+        return "auto"
+    bands: set[str] = set()
     for line in proc.stdout.splitlines():
         parts = nm_split_escaped(line)
-        if len(parts) >= 3 and parts[0] == ssid and band_for_freq(parts[2]) == "5":
-            return ["802-11-wireless.band", "a"]
+        if len(parts) >= 3 and parts[0] == ssid:
+            bands.add(band_for_freq(parts[2]))
+    for band in ("6", "5", "2.4"):
+        if band in bands:
+            return band
+    return "auto"
+
+
+def temporary_band_setting(band: str) -> list[str]:
+    if band == "6":
+        return ["802-11-wireless.band", "6GHz"]
+    if band == "5":
+        return ["802-11-wireless.band", "a"]
+    if band == "2.4":
+        return ["802-11-wireless.band", "bg"]
     return []
+
+
+def clear_temporary_band(con_uuid: str, band: str) -> None:
+    if band != "auto":
+        run_cmd(
+            ["nmcli", "connection", "modify", "uuid", con_uuid, "802-11-wireless.band", ""],
+            check=True,
+        )
 
 
 def connect_enterprise(
@@ -674,6 +696,7 @@ def connect_enterprise(
     target_iface: str,
 ) -> None:
     validate_secret("802-1x.password", password)
+    selected_band = preferred_band(ssid, target_iface)
     con_uuid = str(uuid_mod.uuid4())
     add_cmd = [
         "nmcli",
@@ -700,7 +723,7 @@ def connect_enterprise(
         "802-1x.auth-timeout",
         "8",
     ]
-    add_cmd += preferred_band_setting(ssid, target_iface)
+    add_cmd += temporary_band_setting(selected_band)
     try:
         run_cmd(add_cmd, check=True)
         nm_set_secret_via_edit(con_uuid, "802-1x.password", password)
@@ -709,6 +732,7 @@ def connect_enterprise(
             check=True,
             timeout=30,
         )
+        clear_temporary_band(con_uuid, selected_band)
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=True)
@@ -761,7 +785,8 @@ def connect_psk_via_profile(
                 check=True,
             )
     else:
-        key_mgmt = detect_psk_key_mgmt(ssid, target_iface) or "wpa-psk"
+        selected_band = preferred_band(ssid, target_iface, hidden)
+        key_mgmt = detect_psk_key_mgmt(ssid, target_iface, pinned_band=selected_band) or "wpa-psk"
         con_uuid = str(uuid_mod.uuid4())
         add_cmd = [
             "nmcli",
@@ -780,7 +805,7 @@ def connect_psk_via_profile(
             "wifi-sec.key-mgmt",
             key_mgmt,
         ]
-        add_cmd += preferred_band_setting(ssid, target_iface, hidden)
+        add_cmd += temporary_band_setting(selected_band)
         if hidden:
             add_cmd += ["802-11-wireless.hidden", "yes"]
         created = True
@@ -794,6 +819,7 @@ def connect_psk_via_profile(
             timeout=30,
         )
         if created:
+            clear_temporary_band(con_uuid, selected_band)
             run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=created, restore_key_mgmt=prev_km)
@@ -807,6 +833,7 @@ def connect_open_via_profile(
     *,
     owe: bool = False,
 ) -> None:
+    selected_band = preferred_band(ssid, target_iface, hidden)
     con_uuid = str(uuid_mod.uuid4())
     add_cmd = [
         "nmcli",
@@ -823,7 +850,7 @@ def connect_open_via_profile(
         "connection.autoconnect",
         "no",
     ]
-    add_cmd += preferred_band_setting(ssid, target_iface, hidden)
+    add_cmd += temporary_band_setting(selected_band)
     if owe:
         add_cmd += ["wifi-sec.key-mgmt", "owe"]
     if hidden:
@@ -835,6 +862,7 @@ def connect_open_via_profile(
             check=True,
             timeout=30,
         )
+        clear_temporary_band(con_uuid, selected_band)
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=True)
