@@ -14,7 +14,8 @@ under /devices/virtual, which this ignores. Hyprland binds the key
 end up in a password.
 
 serve    the root service behind the socket, socket-activated; it reads the
-         keyboard only while a prompt waits for the key
+         keyboard only while a prompt waits for the key, and after a press
+         until the key comes back up
 wait     register a prompt that offers the face, and wait for the key
 take     whether the key was pressed for this prompt; consumes the press
 drop     the prompt was answered with a password; forget it
@@ -55,6 +56,9 @@ SOCKET_PATH = "/run/omarchy-face-key.sock"
 # for omarchy-sudo-askpass: the shell's sudo dialog offers the key only when
 # the sudo it asks for waits here. Naming a prompt grants nothing.
 ARMED_DIR = "/run/omarchy-face-key"
+# Present from a press that went to a prompt until a moment after the key comes
+# back up, so a binding on the key's release can tell the press was used.
+PRESSED_MARK = "pressed"
 INPUT_DIR = "/dev/input"
 INPUT_SYSFS = "/sys/class/input"
 FACE_CONF = "/etc/omarchy/face.conf"
@@ -65,6 +69,7 @@ I18N = "/usr/bin/omarchy-i18n"
 # The Copilot key arrives as Super+Shift+F23; F23 alone marks it.
 KEY_F23 = 193
 EV_KEY = 1
+KEY_UP = 0
 KEY_DOWN = 1
 EVENT = struct.Struct("llHHi")
 
@@ -74,6 +79,10 @@ PRESS_VALID_S = 5
 # long for the press instead of refusing it.
 TAKE_WAIT_S = 1.0
 IDLE_EXIT_S = 30
+# How long the pressed mark outlasts the key's release, and how long it lasts
+# when the release is never seen.
+PRESSED_AFTER_S = 1.0
+PRESSED_MAX_S = 30
 LOCK_GRACE_S = 5
 # A lock scan that never reports (its conversation was ended) holds the key no
 # longer than this; Facelock gives up on a face well within it.
@@ -158,6 +167,8 @@ class Server:
     # it blank and waking it, or the lock asking again, renews it.
     self.lock_released = False
     self.spent = set()
+    # When the pressed mark goes, while it is up.
+    self.pressed_until = None
     self.last_activity = time.monotonic()
 
   def run(self):
@@ -176,7 +187,8 @@ class Server:
       self.pressed = {pid: at for pid, at in self.pressed.items() if now - at <= PRESS_VALID_S}
       self.lock_scans = {pid: at for pid, at in self.lock_scans.items() if self.scan_holds(at)}
       self.expire_lock_waiters()
-      if self.buffers or self.waiters or self.pressed or self.lock_holds_key() or self.lock_active():
+      self.expire_pressed_mark()
+      if self.buffers or self.waiters or self.pressed_until is not None or self.pressed or self.lock_holds_key() or self.lock_active():
         self.last_activity = now
       elif now - self.last_activity > IDLE_EXIT_S:
         return
@@ -243,7 +255,7 @@ class Server:
       self.waiters[conn] = (fields[1], fields[2], fields[3], fields[4])
       log(f"{fields[4]} waits for the key")
       if fields[3] == "prompt":
-        mark_armed(fields[1], True)
+        set_mark(fields[1], True)
       self.open_keyboards()
       self.send(conn, reply)
     elif command == "TAKE" and len(fields) == 2:
@@ -349,7 +361,7 @@ class Server:
     self.spent.discard(conn)
     waiter = self.waiters.pop(conn, None)
     if waiter is not None and waiter[2] == "prompt" and not any(w[0] == waiter[0] for w in self.waiters.values()):
-      mark_armed(waiter[0], False)
+      set_mark(waiter[0], False)
     if waiter is not None and waiter[2] == "lock" and not self.lock_waiting():
       self.lock_left = boottime()
     try:
@@ -357,7 +369,7 @@ class Server:
     except (KeyError, ValueError):
       pass
     conn.close()
-    if not self.waiters:
+    if not self.waiters and self.pressed_until is None:
       self.close_keyboards()
 
   def open_keyboards(self):
@@ -401,6 +413,25 @@ class Server:
       _, _, kind, code, value = EVENT.unpack_from(data, offset)
       if kind == EV_KEY and code == KEY_F23 and value == KEY_DOWN:
         self.key_pressed()
+      elif kind == EV_KEY and code == KEY_F23 and value == KEY_UP:
+        self.key_released()
+
+  # The keyboards stay open while the mark is up, to see the key come back up.
+  def mark_pressed(self):
+    set_mark(PRESSED_MARK, True)
+    self.pressed_until = boottime() + PRESSED_MAX_S
+
+  def key_released(self):
+    if self.pressed_until is not None:
+      self.pressed_until = min(self.pressed_until, boottime() + PRESSED_AFTER_S)
+
+  def expire_pressed_mark(self):
+    if self.pressed_until is None or boottime() < self.pressed_until:
+      return
+    set_mark(PRESSED_MARK, False)
+    self.pressed_until = None
+    if not self.waiters:
+      self.close_keyboards()
 
   def key_pressed(self):
     waiting = list(self.waiters.items())
@@ -424,6 +455,7 @@ class Server:
       conn, (pam_id, _, kind, description) = waiting[0]
       log(f"key pressed for {description}")
       self.pressed[pam_id] = time.monotonic()
+      self.mark_pressed()
       if kind == "lock":
         # The scan holds the key from here, until the helper reports.
         self.lock_scans[pam_id] = boottime()
@@ -478,10 +510,10 @@ class Server:
 
 # The service runs from systemd as root, outside the session that sets
 # OMARCHY_PATH, so it falls back to the installed copy.
-def mark_armed(pam_id, armed):
-  path = os.path.join(ARMED_DIR, pam_id)
+def set_mark(name, present):
+  path = os.path.join(ARMED_DIR, name)
   try:
-    if armed:
+    if present:
       os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o644))
     else:
       os.unlink(path)

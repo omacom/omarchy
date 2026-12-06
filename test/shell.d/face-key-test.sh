@@ -324,6 +324,32 @@ wait("lock", "30:3")
 check(not os.path.exists(os.path.join(key.ARMED_DIR, "30:3")), "the lock is never marked")
 
 fresh()
+mark = os.path.join(key.ARMED_DIR, key.PRESSED_MARK)
+if os.path.exists(mark):
+  os.unlink(mark)
+wait("prompt", "30:4")
+check(not os.path.exists(mark), "no press, no pressed mark")
+server.key_pressed()
+check(os.path.exists(mark), "a press a prompt took leaves the pressed mark for the key's release binding")
+after(10)
+server.expire_pressed_mark()
+check(os.path.exists(mark), "the mark stays while the key is held")
+server.key_released()
+after(0.5)
+server.expire_pressed_mark()
+check(os.path.exists(mark), "the mark outlasts the release a moment")
+after(1)
+server.expire_pressed_mark()
+check(not os.path.exists(mark) and server.pressed_until is None, "the mark goes soon after the release")
+server.key_pressed()
+check(not os.path.exists(mark), "a press nothing waited for leaves no mark")
+wait("prompt", "30:5")
+server.key_pressed()
+after(key.PRESSED_MAX_S + 1)
+server.expire_pressed_mark()
+check(not os.path.exists(mark), "a release never seen still clears the mark")
+
+fresh()
 sudo = wait("prompt", "1:1")
 check(sudo.sent == ["WAITING"], "a prompt registers without a window")
 server.key_pressed()
@@ -580,7 +606,9 @@ event 1
 exited_with "$wa" 0 || fail "the Copilot key releases the one waiting prompt" "$(cat "$test_tmp/waiter-$a" "$service_log")"
 key_take "$a" || fail "the prompt the key released may take the press"
 key_take "$a" && fail "a press serves one scan only"
-until_true 30 not_reading event3 || fail "the keyboard closes again once nothing waits"
+reading event3 || fail "the keyboard stays open until the key that was used comes back up"
+event 0
+until_true 30 not_reading event3 || fail "the keyboard closes again soon after the key comes up and nothing waits"
 pass "only a Copilot key press on a physical keyboard releases a waiting prompt, once"
 
 prompt
@@ -704,6 +732,7 @@ kill "$s"
 exited_with "$ws" 1 || fail "a check whose conversation ended stops waiting"
 event 1
 exited_with "$wq" 0 || fail "once one check is left, the key releases it" "$(cat "$service_log")"
+event 0
 pass "two checks claiming the lock screen get no press and are told why"
 
 until_true 100 gone "$service" || fail "the service exits once nothing has waited for a while"

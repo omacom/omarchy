@@ -32,7 +32,7 @@ Remove it with _Remove > Security > Fido2_.
 
 On a laptop with an IR camera and a Copilot key, run _Setup > Security > Face_. Omarchy installs [Facelock](https://github.com/tyvsmith/facelock), enrolls your face, and offers it on the lock screen, for `sudo`, and in system authorization prompts.
 
-The camera only looks once you press the Copilot key. A camera sees a face whether or not you meant to approve anything, so the press is what says yes. Root reads it from the keyboard itself, so no program can fake it.
+The camera only looks once you press the Copilot key. A camera sees a face whether or not you meant to approve anything, so the press is what says yes. Root reads it from the keyboard itself, so no program can fake it. When nothing is waiting for your face, the key still opens the Omarchy menu.
 
 A few things to know:
 
