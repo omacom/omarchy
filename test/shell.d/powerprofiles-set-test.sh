@@ -136,7 +136,18 @@ floor_with() {
   fail "balanced reads a number with leading zeros as decimal" "$(floor_with 0600) / $(floor_with 02000)"
 [[ $(floor_with 18446744073709551617) == "-m 768 -a -p 4242" ]] ||
   fail "balanced falls back to 768 for a number too large for bash" "$(floor_with 18446744073709551617)"
+mkdir -p "$tmp_dir/cpu/cpu1"
+echo 0 >"$tmp_dir/cpu/cpu1/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 531 -a -p 4242" ]] ||
+  fail "smallest-core ignores a bogus zero cpu_capacity" "$(floor_with smallest-core)"
+echo 0 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 0 >"$tmp_dir/cpu/cpu4/cpu_capacity"
+[[ $(floor_with smallest-core) == "-m 768 -a -p 4242" ]] ||
+  fail "smallest-core falls back to 768 when every cpu_capacity is zero" "$(floor_with smallest-core)"
+pass "smallest-core ignores zero cpu_capacity values"
 echo 1024 >"$tmp_dir/cpu/cpu0/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu1/cpu_capacity"
+echo 1024 >"$tmp_dir/cpu/cpu4/cpu_capacity"
 [[ $(floor_with smallest-core) == "-m 768 -a -p 4242" ]] ||
   fail "smallest-core never raises the floor above 768" "$(floor_with smallest-core)"
 pass "the balanced floor can follow the smallest core's capacity"

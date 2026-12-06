@@ -37,7 +37,7 @@ smallest_core_capacity() {
   for file in "${OMARCHY_CPU_SYSFS_DIR:-/sys/devices/system/cpu}"/cpu[0-9]*/cpu_capacity; do
     [[ -r $file ]] || continue
     capacity=$(<"$file")
-    if [[ $capacity =~ ^[0-9]{1,4}$ ]] && (( 10#$capacity < smallest )); then
+    if [[ $capacity =~ ^[0-9]{1,4}$ ]] && (( 10#$capacity > 0 && 10#$capacity < smallest )); then
       smallest=$(( 10#$capacity ))
     fi
   done
