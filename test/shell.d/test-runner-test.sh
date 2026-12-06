@@ -286,18 +286,32 @@ child_pids="$test_dir/qml-fixture-children"
 cat >"$fixture_root/test/shell.d/repeat-qml-fixture-test.sh" <<'SH'
 set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
-qml_fixture_scratch
+
+assert_fixture_child_exited() {
+  local child_pid=$1 state
+  for _ in {1..20}; do
+    if ! state=$(ps -o stat= -p "$child_pid") || [[ $state == Z* ]]; then
+      return 0
+    fi
+    sleep 0.05
+  done
+  kill "$child_pid" 2>/dev/null || true
+  fail "run_qml_fixture stops its child processes" "child $child_pid still alive"
+}
+
 run_qml_fixture repeat-case "repeat QML fixture run 1" Commons
 first_child=$(head -n 1 "$OMARCHY_TEST_CHILD_PIDS")
 run_qml_fixture repeat-case "repeat QML fixture run 2" Commons
-for _ in {1..20}; do
-  kill -0 "$first_child" 2>/dev/null || break
-  sleep 0.05
-done
-if kill -0 "$first_child" 2>/dev/null; then
-  fail "starting a second QML fixture stops child processes from the first run" "child $first_child still alive"
-fi
+assert_fixture_child_exited "$first_child"
 run_qml_fixture repeat-case "repeat QML fixture run 3" Commons
+qml_fixture_cleanup
+
+mapfile -t spawned_children <"$OMARCHY_TEST_CHILD_PIDS"
+(( ${#spawned_children[@]} == 3 )) ||
+  fail "repeated run_qml_fixture calls ran all three fixture instances" "${#spawned_children[@]}"
+for child_pid in "${spawned_children[@]}"; do
+  assert_fixture_child_exited "$child_pid"
+done
 SH
 
 repeat_status=0
@@ -311,14 +325,4 @@ repeat_out=$(
   fail "repeated run_qml_fixture calls do not create symlinks inside shell/" "$repeat_out"
 (( repeat_status == 0 )) ||
   fail "repeated run_qml_fixture calls with the same fixture name succeed" "$repeat_out"
-
-mapfile -t spawned_children <"$child_pids"
-(( ${#spawned_children[@]} == 3 )) ||
-  fail "repeated run_qml_fixture calls ran all three fixture instances" "${#spawned_children[@]}"
-for child_pid in "${spawned_children[@]}"; do
-  if kill -0 "$child_pid" 2>/dev/null; then
-    kill "$child_pid" 2>/dev/null || true
-    fail "run_qml_fixture stops child processes of earlier fixture runs" "child $child_pid still alive"
-  fi
-done
 pass "repeated run_qml_fixture calls leave shell/ untouched and stop prior fixture children"
