@@ -4,76 +4,153 @@
 -- that only to tiled windows: a floating one can be dragged or resized into
 -- the bar's strip, where the top-layer bar surface covers its titlebar and
 -- top controls. So whenever a window opens, is floated, or moves, clamp its
--- top edge to the bar's thickness on its monitor. Pinned and fullscreen
--- windows are left alone: the user asked for those above everything.
+-- top edge to the strip the bar actually reserves on its monitor. Pinned and
+-- fullscreen windows are left alone: the user asked for those above everything.
 
 local paths = require("default.hypr.paths")
 
-local DEFAULT_BAR_SIZE = 26
+-- Returns the body of the object stored under `key` in a JSON document, or
+-- nil. String-aware, so braces inside values do not unbalance the scan.
+local function json_object_body(content, key)
+  local search = 1
+  local needle = '"' .. key .. '"'
+  while true do
+    local s, e = content:find(needle, search, true)
+    if not s then
+      return nil
+    end
+    search = e + 1
+    -- The key must be followed by a colon and an opening brace.
+    local rest = content:sub(e + 1)
+    local sep = rest:match("^%s*:%s*")
+    if sep and rest:sub(#sep + 1, #sep + 1) == "{" then
+      local pos = e + 1 + #sep -- index of the opening brace
+      local depth, in_string, escaped = 0, false, false
+      for i = pos, #content do
+        local ch = content:sub(i, i)
+        if in_string then
+          if escaped then
+            escaped = false
+          elseif ch == "\\" then
+            escaped = true
+          elseif ch == '"' then
+            in_string = false
+          end
+        elseif ch == '"' then
+          in_string = true
+        elseif ch == "{" then
+          depth = depth + 1
+        elseif ch == "}" then
+          depth = depth - 1
+          if depth == 0 then
+            return content:sub(pos + 1, i - 1)
+          end
+        end
+      end
+      return nil
+    end
+  end
+end
 
--- The top bar's thickness in pixels, or 0 when there is no top bar to stay
--- below: the bar hidden (toggles/bar-off), or placed on another edge.
-local function bar_top_inset()
+-- The bar edge comes from bar.position in ~/.config/omarchy/shell.json — the
+-- same setting `omarchy bar position` writes — not the theme's shell.toml,
+-- which moving the bar does not change. Defaults to "top", the shell's own
+-- default.
+local function bar_position()
+  local file = io.open(paths.config_home .. "/omarchy/shell.json", "r")
+  if not file then
+    return "top"
+  end
+  local content = file:read("*a") or ""
+  file:close()
+
+  local body = json_object_body(content, "bar")
+  local position = body and body:match('"position"%s*:%s*"([^"]*)"')
+  if position == "bottom" or position == "left" or position == "right" then
+    return position
+  end
+  return "top"
+end
+
+-- The strip the bar reserves on top of the given monitor, in logical pixels,
+-- or 0 when there is no top bar to stay below: the bar hidden
+-- (toggles/bar-off), or placed on another edge. Reading the monitor's
+-- reserved area instead of the theme's size-horizontal picks up user size
+-- overrides, font scaling and camera-cutout minimums, because the shell
+-- sets the layer surface's exclusive zone to the thickness it drew.
+local function bar_top_inset(monitor)
   local hidden = io.open(paths.state_home .. "/omarchy/toggles/bar-off", "r")
   if hidden then
     hidden:close()
     return 0
   end
 
-  -- The bar's position and size come from the active theme's shell.toml
-  -- ([bar] position, size-horizontal), as the shell reads them.
-  local position, size = "top", DEFAULT_BAR_SIZE
-  local file = io.open(paths.state_home .. "/omarchy/current/theme/shell.toml", "r")
-  if file then
-    local in_bar = false
-    for raw in file:lines() do
-      local line = raw:gsub("#.*$", ""):gsub("^%s+", ""):gsub("%s+$", "")
-      if line:sub(1, 1) == "[" then
-        in_bar = line == "[bar]"
-      elseif in_bar then
-        local key, value = line:match("^(%S+)%s*=%s*(.-)$")
-        if key == "position" then
-          position = value:gsub('^["\']', ""):gsub('["\']$', "")
-        elseif key == "size-horizontal" then
-          local n = tonumber(value)
-          if n and n > 0 then size = n end
-        end
-      end
-    end
-    file:close()
-  end
-
-  if position ~= "top" then
+  if bar_position() ~= "top" then
     return 0
   end
-  return size
+
+  local reserved = monitor and monitor.reserved
+  if type(reserved) == "table" then
+    return tonumber(reserved.top) or 0
+  end
+  return tonumber(reserved) or 0
 end
 
-local function clamp_below_bar(address)
-  if type(address) == "table" then
-    address = address.address
+local function clamp_window(window)
+  if type(window) == "string" then
+    -- Defensive: some callers may hand over a bare address.
+    local address = window
+    window = nil
+    for _, w in ipairs(hl.get_windows()) do
+      if w.address == address then
+        window = w
+        break
+      end
+    end
   end
-  if not address then
+  if not window or window.floating ~= true or window.pinned then
     return
   end
-  local inset = bar_top_inset()
+  if (window.fullscreen or 0) ~= 0 then
+    return
+  end
+
+  local monitor = window.monitor
+  if not monitor then
+    return
+  end
+  local inset = bar_top_inset(monitor)
   if inset <= 0 then
     return
   end
-  for _, window in ipairs(hl.get_windows()) do
-    if window.address == address and window.floating and not window.pinned
-      and (window.fullscreen or 0) == 0 then
-      local monitor = window.monitor
-      if monitor and monitor.y then
-        local floor_y = monitor.y + inset
-        if window.at.y < floor_y then
-          hl.dispatch(hl.dsp.window.move({ window = address, x = window.at.x, y = floor_y }))
-        end
-      end
-    end
+
+  local at = window.at
+  local x = type(at) == "table" and at.x or 0
+  local y = type(at) == "table" and at.y or nil
+  if not y then
+    return
+  end
+
+  local floor_y = (monitor.y or 0) + inset
+  if y < floor_y then
+    hl.dispatch(hl.dsp.window.move({ window = window.address, x = x, y = floor_y }))
   end
 end
 
-hl.on("openwindow", clamp_below_bar)
-hl.on("changefloatingmode", clamp_below_bar)
-hl.on("movewindowv2", clamp_below_bar)
+local function clamp_all_windows()
+  for _, window in ipairs(hl.get_windows()) do
+    clamp_window(window)
+  end
+end
+
+-- Lua events for the window lifecycle; each passes the window object.
+hl.on("window.open", clamp_window)
+-- Floating-mode changes arrive on update_state (its float flag); update_rules
+-- is the backstop for float changes driven by window rules.
+hl.on("window.update_state", function(window)
+  clamp_window(window)
+end)
+hl.on("window.update_rules", clamp_window)
+-- No Lua event covers dragging or resizing a window, so a short repeating
+-- timer re-clamps every floating window while one is being moved.
+hl.timer(clamp_all_windows, { timeout = 100, type = "repeat" })
