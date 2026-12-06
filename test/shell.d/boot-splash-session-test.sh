@@ -69,6 +69,21 @@ found=$(cards)
 [[ $found == "$dri/card1||$dri/card0" ]] || fail "unknown native connector status is not marked connected" "found: $found"
 pass "disconnected and unknown native connectors do not end the native wait"
 
+rm -rf "$drm" "$dri"
+card card0 nvidia disconnected
+printf '0\n' >"$drm/card0/device/boot_vga"
+card card1 amdgpu connected
+found=$(cards)
+[[ $found == "$dri/card1:$dri/card0|1|" ]] || fail "a connected AMD display comes before a disconnected NVIDIA card" "found: $found"
+printf '1\n' >"$drm/card0/device/boot_vga"
+found=$(cards)
+[[ $found == "$dri/card1:$dri/card0|1|" ]] || fail "a disconnected boot VGA card stays behind a connected display" "found: $found"
+card card2 i915 connected
+printf '1\n' >"$drm/card2/device/boot_vga"
+found=$(cards)
+[[ $found == "$dri/card2:$dri/card1:$dri/card0|1|" ]] || fail "boot VGA breaks a tie between connected displays" "found: $found"
+pass "connected displays come first, with boot VGA breaking ties"
+
 # The late hook takes the splash down for a volume in the real root's crypttab
 # that asks for its passphrase on the console, and only for one.
 asks_passphrase() {
