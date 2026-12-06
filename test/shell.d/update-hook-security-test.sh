@@ -12,6 +12,14 @@ rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 copy_boundary_file bin/omarchy-update-aur-pkgs
 export OMARCHY_UPDATE_LOGGED=1
 
+# Default to no registered platform boot verifier so hosts with one installed
+# (e.g. Apple Silicon) do not leak into the baseline healthy-run assertions.
+cat >"$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch"
+
 run_update() {
   "$SUDO_TEST_ROOT/bin/omarchy-update" "$@" >"$boundary_tmp/output" 2>&1
 }
@@ -35,8 +43,9 @@ yay=positions[5]
 # Everything through AUR shares the one authorization (the stand-in exits 94
 # if the hook, mise or yay found it gone), and nothing revokes it.
 assert 'sudo -k' not in s, s
-# Nothing after AUR authorizes again.
+# Nothing after AUR authorizes again, and a healthy run never dismisses an auth alert.
 assert not any(line.startswith('sudo ') for line in s[yay:]), s
+assert not any(line.startswith('step:omarchy-notification-dismiss') for line in s), s
 PY
   pass "update $args authorizes once for everything, AUR included"
 done
@@ -83,3 +92,227 @@ for step in pacman omarchy-hook; do
   if [[ $step == "omarchy-hook" ]] && grep -q '^step:pacman ' "$SUDO_TEST_LOG"; then fail "a failed hook still reached the transaction"; fi
   pass "refresh propagates $step failure"
 done
+
+# Lost sudo authorization (for example after an NTP clock step invalidates
+# sudo's timestamp mid-update): the keepalive must notify instead of exiting
+# silently, and the next privileged boundary must re-authenticate cleanly or
+# stop before running further steps.
+notify_log="$boundary_tmp/notifications"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-notification-send" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$notify_log"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-notification-send"
+
+rm "$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs" <<STUB
+#!/bin/bash
+set -euo pipefail
+printf 'step:omarchy-update-system-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
+sudo /usr/bin/true
+if [[ \${SUDO_TEST_DROP_CACHE:-0} == "1" ]]; then
+  /usr/bin/rm -f "\$SUDO_TEST_CACHE"
+  if [[ \${SUDO_TEST_FAIL_REAUTH:-0} == "1" ]]; then
+    : >"$boundary_tmp/fail-next-auth"
+  fi
+  if [[ \${SUDO_TEST_WAIT_NOTIFY:-0} == "1" ]]; then
+    waited=0
+    while [[ ! -s "$notify_log" ]]; do
+      (( waited < 60 )) || {
+        echo "timed out waiting for background keepalive notification" >&2
+        exit 1
+      }
+      /usr/bin/sleep 0.05
+      waited=\$((waited + 1))
+    done
+  fi
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs"
+
+rm "$SUDO_TEST_ROOT/bin/sudo"
+cat >"$SUDO_TEST_ROOT/bin/sudo" <<STUB
+#!/bin/bash
+if [[ -e "$boundary_tmp/fail-next-auth" && \$* == "true" && ! -e \$SUDO_TEST_CACHE ]]; then
+  printf 'sudo %s\n' "\$*" >>"\$SUDO_TEST_LOG"
+  exit 1
+fi
+exec "$SUDO_TEST_ROOT/mock/sudo" "\$@"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/sudo"
+
+cat >"$SUDO_TEST_ROOT/bin/sleep" <<'STUB'
+#!/bin/bash
+exec /usr/bin/sleep 0.05
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/sleep"
+
+# 1. Keepalive sees sudo -n true fail: notifies and foreground re-authenticates
+# cleanly before migrations instead of silently continuing without sudo.
+reset_boundary
+: >"$notify_log"
+rm -f "$boundary_tmp/fail-next-auth"
+SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 run_update -y || fail "update with recoverable keepalive loss failed" "$(<"$boundary_tmp/output")"
+grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "keepalive loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -Fq -- '--sticky --transient Update needs your password' "$notify_log" ||
+  fail "keepalive loss did not send a transient password notification" "$(<"$notify_log")"
+python3 - "$SUDO_TEST_LOG" <<'PY'
+import sys
+s = open(sys.argv[1]).read().splitlines()
+pkgs = s.index('step:omarchy-update-system-pkgs ')
+apple = s.index('step:omarchy-update-apple-graphics ')
+between = s[pkgs + 1:apple]
+assert 'sudo -n true' in between, between
+assert 'sudo true' in between, between
+assert 'step:omarchy-notification-dismiss Update needs your password' in between, between
+assert between.index('sudo true') < between.index('step:omarchy-notification-dismiss Update needs your password'), between
+PY
+pass "keepalive loss notifies, re-authenticates before apple-graphics, and dismisses the sticky notification"
+
+# 2. If re-authentication fails after keepalive loss, the update stops cleanly
+# at the step boundary instead of entering migrations without sudo.
+reset_boundary
+: >"$notify_log"
+rm -f "$boundary_tmp/fail-next-auth"
+if SUDO_TEST_DROP_CACHE=1 SUDO_TEST_WAIT_NOTIFY=1 SUDO_TEST_FAIL_REAUTH=1 run_update -y; then
+  fail "update must fail when re-authentication fails after keepalive loss"
+fi
+grep -q "Update needs your password" "$notify_log" || fail "failed re-auth did not send a desktop notification" "$(<"$notify_log")"
+if grep -qE '^step:(omarchy-update-apple-graphics|omarchy-migrate)' "$SUDO_TEST_LOG"; then
+  fail "failed re-auth still entered post-package steps" "$(<"$SUDO_TEST_LOG")"
+fi
+grep -Fxq 'step:omarchy-notification-dismiss Update needs your password' "$SUDO_TEST_LOG" || fail "failed re-auth left the sticky notification" "$(<"$SUDO_TEST_LOG")"
+grep -Fxq 'step:omarchy-update-stay-awake stop' "$SUDO_TEST_LOG" || fail "failed re-auth left the sleep inhibitor" "$(<"$SUDO_TEST_LOG")"
+if grep -q '^step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG"; then
+  fail "failed re-auth still offered a reboot" "$(<"$SUDO_TEST_LOG")"
+fi
+pass "failed re-authentication after keepalive loss stops cleanly before migrations"
+
+# 3. Even if sudo expires between keepalive ticks (before the 60s sleep ends),
+# the next privileged step boundary detects it, notifies, and re-authenticates.
+rm -f "$SUDO_TEST_ROOT/bin/sleep" "$boundary_tmp/fail-next-auth"
+reset_boundary
+: >"$notify_log"
+SUDO_TEST_DROP_CACHE=1 run_update -y || fail "update with between-tick sudo loss failed" "$(<"$boundary_tmp/output")"
+grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "between-tick loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -q "Update needs your password" "$notify_log" || fail "between-tick loss did not send a desktop notification" "$(<"$notify_log")"
+python3 - "$SUDO_TEST_LOG" <<'PY'
+import sys
+s = open(sys.argv[1]).read().splitlines()
+pkgs = s.index('step:omarchy-update-system-pkgs ')
+apple = s.index('step:omarchy-update-apple-graphics ')
+between = s[pkgs + 1:apple]
+assert 'sudo -n true' in between, between
+assert 'sudo true' in between, between
+assert 'step:omarchy-notification-dismiss Update needs your password' in between, between
+PY
+pass "sudo expiration between keepalive ticks is caught, re-authenticated before apple-graphics, and dismissed"
+
+# 4. When a platform registers a boot verifier (for example Apple Silicon),
+# between-tick expiration during AUR still notifies and re-authenticates before
+# omarchy-update-boot runs sudo.
+rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<STUB
+#!/bin/bash
+set -euo pipefail
+printf 'step:omarchy-update-aur-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
+if [[ \${SUDO_TEST_DROP_CACHE_AUR:-0} == "1" ]]; then
+  /usr/bin/rm -f "\$SUDO_TEST_CACHE"
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+
+cat >"$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "--resolve" && ${2:-} == "update-verify" ]]; then
+  echo "/usr/lib/omarchy/boot-verify"
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch"
+
+reset_boundary
+: >"$notify_log"
+SUDO_TEST_DROP_CACHE_AUR=1 run_update -y || fail "update with between-tick sudo loss before boot verify failed" "$(<"$boundary_tmp/output")"
+grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "boot boundary loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -q "Update needs your password" "$notify_log" || fail "boot boundary loss did not send a desktop notification" "$(<"$notify_log")"
+python3 - "$SUDO_TEST_LOG" <<'PY'
+import sys
+s = open(sys.argv[1]).read().splitlines()
+aur = s.index('step:omarchy-update-aur-pkgs ')
+boot = s.index('step:omarchy-update-boot ')
+between = s[aur + 1:boot]
+assert 'sudo -n true' in between, between
+assert 'sudo true' in between, between
+PY
+pass "boot verifier path catches between-tick sudo loss before omarchy-update-boot"
+
+# 5. When no platform boot verifier is registered (e.g. x86), losing the
+# keepalive during AUR must not prompt unnecessarily before omarchy-update-boot,
+# and end_update_authorization must still dismiss the sticky alert.
+cat >"$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-lifecycle-dispatch"
+
+cat >"$SUDO_TEST_ROOT/bin/sleep" <<'STUB'
+#!/bin/bash
+exec /usr/bin/sleep 0.05
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/sleep"
+
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<STUB
+#!/bin/bash
+set -euo pipefail
+printf 'step:omarchy-update-aur-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
+/usr/bin/rm -f "\$SUDO_TEST_CACHE"
+waited=0
+while [[ ! -s "$notify_log" ]]; do
+  (( waited < 60 )) || exit 1
+  /usr/bin/sleep 0.05
+  waited=\$((waited + 1))
+done
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+
+reset_boundary
+: >"$notify_log"
+run_update -y || fail "update without boot verifier failed after AUR keepalive loss" "$(<"$boundary_tmp/output")"
+python3 - "$SUDO_TEST_LOG" <<'PY'
+import sys
+s = open(sys.argv[1]).read().splitlines()
+aur = s.index('step:omarchy-update-aur-pkgs ')
+boot = s.index('step:omarchy-update-boot ')
+assert 'sudo true' not in s[aur + 1:boot], s[aur + 1:boot]
+assert 'step:omarchy-notification-dismiss Update needs your password' in s[boot + 1:], s[boot + 1:]
+PY
+pass "without a boot verifier, AUR keepalive loss does not prompt before boot and still dismisses the alert"
+
+# Authorization can expire in mise before the optional AUR phase. With no
+# foreign packages there is no work to authorize. If the user declines AUR
+# authorization, the update still verifies boot and offers a reboot on x86.
+rm "$SUDO_TEST_ROOT/bin/sleep" "$SUDO_TEST_ROOT/bin/omarchy-update-mise" "$SUDO_TEST_ROOT/bin/pacman"
+copy_boundary_file bin/omarchy-update-aur-pkgs
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-mise" <<STUB
+#!/bin/bash
+rm -f "\$SUDO_TEST_CACHE"
+: >"$boundary_tmp/fail-next-auth"
+STUB
+cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
+#!/bin/bash
+[[ $* == "-Qem" && ${SUDO_TEST_NO_FOREIGN:-0} != 1 ]]
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-mise" "$SUDO_TEST_ROOT/bin/pacman"
+
+for no_foreign in 1 0; do
+  reset_boundary
+  : >"$notify_log"
+  rm -f "$boundary_tmp/fail-next-auth"
+  SUDO_TEST_NO_FOREIGN="$no_foreign" run_update -y ||
+    fail "optional AUR authorization aborted the update" "$(<"$boundary_tmp/output")"
+  grep -Fxq 'step:omarchy-update-boot ' "$SUDO_TEST_LOG" || fail "optional AUR authorization skipped boot verification"
+  grep -Fxq 'step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG" || fail "optional AUR authorization skipped the reboot offer"
+  [[ $(grep -Fxc 'sudo true' "$SUDO_TEST_LOG") == $((2 - no_foreign)) ]] ||
+    fail "AUR authorization prompted when there was no work or skipped the prompt when there was" "$(<"$SUDO_TEST_LOG")"
+done
+pass "optional AUR authorization neither prompts without work nor blocks boot checks when declined"

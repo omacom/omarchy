@@ -55,10 +55,36 @@ Item {
     }
     return true
   }
+  // An unreadable wallpaper must not hold the boot cover after recovery fails.
+  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
+    && backgrounds.instances.length > 0
+    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
   }
+
+  // `omarchy toggle video backgrounds off` stops OWE, which plays every video
+  // background. A video background then shows one frame of itself, the same
+  // cached frame the lock screen shows. The command calls syncVideoBackgrounds
+  // after changing the flag, so nothing watches the file.
+  property bool videosOff: false
+  property string videoPoster: ""
+  readonly property bool showsPoster: videosOff && isVideo(displayedBackground)
+  readonly property string drawnBackground: showsPoster ? videoPoster : displayedBackground
+
+  function refreshVideoPoster() {
+    if (!showsPoster) {
+      videoPoster = ""
+      return
+    }
+    if (posterProc.running) return
+    posterProc.sourcePath = displayedBackground
+    posterProc.running = true
+  }
+
+  onShowsPosterChanged: refreshVideoPoster()
+  onDisplayedBackgroundChanged: if (showsPoster) refreshVideoPoster()
 
   function imageUrl(path) {
     return Util.fileUrl(path)
@@ -125,6 +151,7 @@ Item {
   // in turn once the running lookup is done.
   property string failedBackground: ""
   property int recoverVersion: -1
+  property int unreadableBackgroundVersion: -1
 
   function recoverBackground(failedPath) {
     if (!failedPath || failedPath !== displayedBackground) return
@@ -142,8 +169,11 @@ Item {
       recoverBackground(failedPath)
       return
     }
-    if (!path || path === failedPath) return
-    setBackground(path, true)
+    if (!path || path === failedPath) {
+      unreadableBackgroundVersion = recoverVersion
+    } else {
+      setBackground(path, true)
+    }
   }
 
   function setBackground(path, instant) {
@@ -403,6 +433,34 @@ Item {
     function prepare(path: string): void {
       root.prepareBackground(path)
     }
+
+    function syncVideoBackgrounds(): void {
+      videosOffFlag.reload()
+    }
+  }
+
+  FileView {
+    id: videosOffFlag
+    path: root.stateHome + "/omarchy/toggles/video-backgrounds-off"
+    printErrors: false
+    onLoaded: root.videosOff = true
+    onLoadFailed: root.videosOff = false
+  }
+
+  Process {
+    id: posterProc
+    property string sourcePath: ""
+    command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/poster.sh", sourcePath]
+    stdout: StdioCollector { id: posterOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (sourcePath !== root.displayedBackground || !root.showsPoster) {
+        root.refreshVideoPoster()
+        return
+      }
+      var poster = exitCode === 0 ? String(posterOutput.text || "").trim() : ""
+      root.requestNativeSize(poster)
+      root.videoPoster = poster
+    }
   }
 
   // A prepared frame that no transition claims, say from a theme switch that
@@ -496,9 +554,12 @@ Item {
       // the window's size and the wallpaper's native size so nothing is ever
       // decoded at native size first, and a wallpaper smaller than the screen
       // is decoded at its own size rather than scaled up to cover the screen.
-      readonly property bool sized: width > 0 && height > 0
-      readonly property int decodeWidth: sized ? Math.ceil(width * screen.devicePixelRatio) : 0
-      readonly property int decodeHeight: sized ? Math.ceil(height * screen.devicePixelRatio) : 0
+      readonly property real effectiveWidth: width > 0 ? width : (modelData && modelData.width > 0 ? modelData.width : 0)
+      readonly property real effectiveHeight: height > 0 ? height : (modelData && modelData.height > 0 ? modelData.height : 0)
+      readonly property real effectiveDpr: (screen && screen.devicePixelRatio > 0) ? screen.devicePixelRatio : (modelData && modelData.devicePixelRatio > 0 ? modelData.devicePixelRatio : 1)
+      readonly property bool sized: effectiveWidth > 0 && effectiveHeight > 0
+      readonly property int decodeWidth: sized ? Math.ceil(effectiveWidth * effectiveDpr) : 0
+      readonly property int decodeHeight: sized ? Math.ceil(effectiveHeight * effectiveDpr) : 0
 
       function decodeSize(path) {
         if (!sized || !path) return Qt.size(0, 0)
@@ -522,15 +583,16 @@ Item {
       exclusionMode: ExclusionMode.Ignore
 
       // OWE owns video backgrounds. This layer draws stills, and stays empty
-      // behind a video so OWE's own layer shows through.
+      // behind a video so OWE's own layer shows through, unless video
+      // backgrounds are off and it draws the video's frame instead.
       BackgroundMedia {
         id: base
         anchors.fill: parent
-        path: root.displayedBackground
+        path: root.drawnBackground
         version: root.reloadVersion
         cached: true
         constrainDecode: true
-        decodeSize: panel.decodeSize(root.displayedBackground)
+        decodeSize: panel.decodeSize(root.drawnBackground)
         onFailedChanged: if (failed) root.recoverBackground(path)
         onReadyChanged: panel.readyFrames = 0
       }
