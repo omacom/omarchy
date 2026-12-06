@@ -24,10 +24,51 @@
 # and THP-backed 4 MiB extents hold ~110 MiB of fragmented/idle heap on a
 # 16 GiB laptop. Constraining arenas, decay, and THP keeps idle RSS tight;
 # Util.execDetached/execArgv scrub MALLOC_CONF so launched apps don't inherit it.
+#
+# Unset QT_QPA_PLATFORMTHEME and disable Qt's portal backend for the shell
+# itself: libqtengine synchronously D-Bus-activates org.freedesktop.portal.Desktop
+# during QGuiApplication startup, stalling boot by 500-700ms while waiting for
+# xdg-desktop-portal to come up. Save the caller's value in
+# OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
+# for child GUI apps launched from the shell.
 run_shell() {
-  local startup_background
+  local startup_background cover_image="" no_intro=""
+  local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
+
+  # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
+  # exists for the current wallpaper (the common case), avoiding a subprocess
+  # stall before startupSettled becomes true.
+  local session_id="${OMARCHY_SESSION_ID:-${HYPRLAND_INSTANCE_SIGNATURE:-}}"
+  local intro_found=0
+  if [[ -n $session_id ]]; then
+    local intro_dir="${startup_background%/*}/intros" intro_stem="${startup_background##*/}"
+    intro_stem=${intro_stem%.*}
+    if [[ ! -f $HOME/.local/state/omarchy/toggles/background-intros-off && -d $intro_dir ]]; then
+      local ext
+      for ext in mp4 m4v mov webm mkv avi; do
+        if [[ -f "$intro_dir/$intro_stem.$ext" ]]; then
+          intro_found=1
+          break
+        fi
+      done
+    fi
+    if (( intro_found == 0 )); then
+      no_intro=1
+    fi
+  fi
+
+  if [[ -n $setup_picture ]]; then
+    cover_image=$setup_picture
+    setup_picture=""
+  fi
+
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
+    OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
+    OMARCHY_STARTUP_NO_INTRO="$no_intro" \
+    OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \
+    QT_QPA_PLATFORMTHEME="" \
+    QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
@@ -74,30 +115,24 @@ stop() {
 }
 trap stop HUP INT TERM
 
-# The startup cover, up until the shell has loaded and reveals the desktop: a
-# small instance of its own, with the shell's settings, which fades out when the
-# shell says, after 10 seconds at the latest (shell/startup-cover.qml). Only for
-# a session's first shell: the shell's intro marks the session as started
-# (omarchy-theme-bg-boot-intro), and a restart has no startup to cover. Started
-# once: a shell relaunched before that mark reports to it in the same way, and
-# one relaunched after it leaves the cover to its 10 seconds.
+# The startup cover now runs in-process inside omarchy-shell (BackgroundIntro.qml),
+# avoiding a second Qt6/Quickshell process competing for CPU, memory, and Wayland
+# during login while Hyprland holds the adopted boot splash frame via
+# misc:startup_hold_layer until the shell maps its overlay.
 #
 # The first login after first-boot setup covers it with the picture setup left
 # on screen in place of the boot logo (omarchy-provision-owner), in the boot
 # that ran setup, as only then is it what was on screen. It is taken here
-# whether or not a cover starts, so no later login shows or adopts it.
+# whether or not this is the session's first shell, so no later login shows it.
 session_marker=$HOME/.local/state/omarchy/background-intro.session-id
 setup_cover=$HOME/.local/state/omarchy/setup-cover.png
 setup_picture=""
 if [[ -f $setup_cover && -d /run/omarchy-provision-owner ]]; then
-  mv -f "$setup_cover" "$XDG_RUNTIME_DIR/omarchy-setup-cover.png" && setup_picture=$XDG_RUNTIME_DIR/omarchy-setup-cover.png
+  if [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
+    mv -f "$setup_cover" "$XDG_RUNTIME_DIR/omarchy-setup-cover.png" && setup_picture=$XDG_RUNTIME_DIR/omarchy-setup-cover.png
+  fi
 fi
 rm -f "$setup_cover"
-if [[ ! -f $session_marker || $(<"$session_marker") != "${OMARCHY_SESSION_ID:-$HYPRLAND_INSTANCE_SIGNATURE}" ]]; then
-  OMARCHY_STARTUP_COVER_IMAGE="$setup_picture" \
-    QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    systemd-cat -t omarchy-startup-cover -- quickshell -n -p "$OMARCHY_PATH/shell/startup-cover.qml" &
-fi
 
 attempts=0
 window_started=$SECONDS

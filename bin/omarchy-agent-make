@@ -2,7 +2,7 @@
 
 # omarchy:summary=Have an agent make a new theme, plugin, app, or game
 # omarchy:args=[--agent <id> | --provider <id> | --local-model <model>] <theme|plugin|app|game>
-# omarchy:examples=omarchy agent make theme | omarchy agent make --agent claude app | omarchy agent make --local-model qwen3.8-27b-gufo game
+# omarchy:examples=omarchy agent make theme | omarchy agent make --agent claude app | omarchy agent make --local-model qwen4-35b-a3b-gufo game
 
 # A few ways into making Omarchy your own, shared by the agents panel's starter
 # tiles and the make icons on each of its lines. The task goes to the default agent, or to the agent, provider, or
