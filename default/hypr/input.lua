@@ -89,7 +89,9 @@ if #layouts > 1 then
   elseif switch_mode == "ctrl-shift" then
     kb_options = kb_options .. ",grp:ctrl_shift_toggle"
   elseif switch_mode == "both-alts" then
-    kb_options = kb_options .. "," .. (keyboard.altgr() and "grp:alt_altgr_toggle" or "grp:alts_toggle")
+    kb_options = kb_options .. ",grp:alts_toggle"
+  elseif switch_mode == "both-alts-altgr" then
+    kb_options = kb_options .. ",grp:alt_altgr_toggle"
   elseif switch_mode == "caps" then
     -- Drop omarchy:shift_caps_compose so <CAPS> has no conflicting XKB rule.
     kb_options = "grp:caps_toggle"
