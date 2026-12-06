@@ -20,11 +20,11 @@ PanelWindow {
   Binding { target: window.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
   Binding { target: window.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
 
-
   property var dock: null
 
   readonly property string position: dock ? dock.position : "bottom"
   readonly property bool vertical: dock ? dock.vertical : false
+  readonly property string borderStyle: dock ? String(dock.border || "surface") : "surface"
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
@@ -410,9 +410,12 @@ PanelWindow {
   // room looks tighter at the ends, where the icons' own shapes fall away.
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
-  Rectangle {
+  BorderSurface {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
+    borderSpec: window.borderStyle === "none"
+      ? Border.none()
+      : Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
 
     id: shelf
 
@@ -439,7 +442,9 @@ PanelWindow {
     visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
-    radius: Math.round(window.slotSize * 0.2)
+    radius: window.borderStyle === "sharp" ? 0
+      : window.borderStyle === "surface" ? Style.cornerRadius
+      : Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + window.leftInset : body.x - past
     y: window.vertical ? body.y - past : body.y + window.topInset + inset
     width: window.vertical ? window.slotSize : body.width + past * 2
@@ -932,6 +937,16 @@ PanelWindow {
         onHoveredChanged: if (hovered) window.openSubmenu = "background"
         onTriggered: window.openSubmenu = "background"
       }
+      PopupMenuRow {
+        id: borderRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.border", "Border")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "border"
+        onHoveredChanged: if (hovered) window.openSubmenu = "border"
+        onTriggered: window.openSubmenu = "border"
+      }
 
       PopupMenuRow {
         visible: menu.hasEntry && menu.running
@@ -980,6 +995,7 @@ PanelWindow {
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
       : window.openSubmenu === "background" ? backgroundRow
+      : window.openSubmenu === "border" ? borderRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1065,6 +1081,22 @@ PanelWindow {
           }
         }
       }
+      Repeater {
+        model: [["none", Commons.I18n.t("dock.borderNone", "None")], ["sharp", Commons.I18n.t("dock.borderSharp", "Sharp")], ["surface", Commons.I18n.t("dock.borderSurface", "App surface")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "border"
+          text: modelData[1]
+          checked: window.borderStyle === modelData[0]
+          onTriggered: {
+            Util.execDetached("omarchy-dock border " + modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
     }
   }
 }
