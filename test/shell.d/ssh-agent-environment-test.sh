@@ -82,7 +82,7 @@ print(manager.get("SSH_AUTH_SOCK", "unset"))
 PY
 
 HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PATH" \
-  "$ROOT/bin/omarchy-setup-security-ssh-agent" >"$test_dir/setup.log"
+  "$ROOT/bin/omarchy-security-ssh-agent" >"$test_dir/setup.log"
 [[ $(prepare_session "$runtime/old-agent") == "$runtime/gcr/ssh" ]] ||
   fail "UWSM session preparation exports the active gcr socket over an old value"
 [[ ! -e $systemd_env_file ]] || fail "setup retires the manager-start-only environment file"
@@ -91,7 +91,7 @@ pass "setup exports the socket from the UWSM session environment"
 
 touch "$systemd_env_file" "$legacy_env_file"
 HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PATH" \
-  "$ROOT/bin/omarchy-remove-service-ssh-agent" >"$test_dir/remove.log"
+  "$ROOT/bin/omarchy-security-ssh-agent" --disable >"$test_dir/remove.log"
 [[ $(prepare_session "$runtime/gcr/ssh") == "unset" ]] ||
   fail "UWSM session preparation removes the stale socket restored from the prior login"
 [[ $(prepare_session "$runtime/other-agent/ssh") == "$runtime/other-agent/ssh" ]] ||
