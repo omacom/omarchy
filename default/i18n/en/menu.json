@@ -655,6 +655,13 @@
   "setup.security.fingerprint": {
     "label": "Fingerprint"
   },
+  "setup.security.fingerprint.enroll": {
+    "label": "Register Fingerprint"
+  },
+  "setup.security.fingerprint.use-password": {
+    "label": "Show “Use password” in Prompts",
+    "description": "Offer the account password while a graphical authorization prompt waits for a fingerprint"
+  },
   "setup.security.fido2": {
     "label": "Fido2"
   },

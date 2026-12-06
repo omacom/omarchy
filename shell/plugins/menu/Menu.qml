@@ -151,7 +151,7 @@ Item {
   property bool searchDivider: false
   property int layoutSerial: 0
   // Menus whose rows carry long labels get the wide card.
-  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "update.kernel": true })
+  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "setup.security.fingerprint": true, "update.kernel": true })
   property int cardWidth: Math.min(root.dmenuActive ? Style.space(root.dmenuWidth) : (root.wideMenus[root.activeMenu] === true ? Style.space(520) : Style.space(300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
