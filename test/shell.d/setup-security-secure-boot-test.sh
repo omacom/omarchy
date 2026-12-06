@@ -1,0 +1,1077 @@
+#!/bin/bash
+
+set -euo pipefail
+
+# shellcheck source=test/shell.d/base-test.sh
+source "$(dirname "$0")/base-test.sh"
+
+SCRIPT="${ROOT:?}/bin/omarchy-setup-security-secure-boot"
+
+test_dir=$(mktemp -d)
+trap 'rm -rf "$test_dir"' EXIT
+
+stub_bin="$test_dir/bin"
+mkdir -p "$stub_bin"
+
+cat >"$stub_bin/omarchy-boot-backend" <<'STUB'
+#!/bin/bash
+printf '%s\n' "${FAKE_BACKEND:-systemd-boot}"
+STUB
+
+cat >"$stub_bin/omarchy-hw-aarch64" <<'STUB'
+#!/bin/bash
+[[ ${FAKE_AARCH64:-0} == "1" ]]
+STUB
+
+cat >"$stub_bin/pacman" <<'STUB'
+#!/bin/bash
+printf 'pacman %s\n' "$*" >>"${CALL_LOG:?}"
+root="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}"
+state_file="$root/.fake-efi-signed-built"
+efi_installed() {
+  [[ -f $state_file || ${FAKE_EFI_SIGNED_INSTALLED:-0} == "1" ]]
+}
+efi_installed_built() {
+  if [[ -f $state_file ]]; then
+    cat "$state_file"
+  else
+    printf '%s\n' "${FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}"
+  fi
+}
+install_efi_signed() {
+  [[ ${FAKE_EFI_SIGNED_INSTALL_FAIL:-0} == "1" ]] && exit 1
+  local built="${FAKE_EFI_SIGNED_INSTALLED_AFTER:-${FAKE_EFI_SIGNED_REPO_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}}"
+  printf '%s\n' "$built" >"$state_file"
+  if [[ ${FAKE_EFI_SIGNED_OMIT_FILE:-0} != "1" ]]; then
+    mkdir -p "$root/usr/lib/modules/${built}-omarchy"
+    printf 'signed-%s\n' "$built" >"$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed"
+    if [[ ${FAKE_HOOK_IMPORTS_SIGNED:-1} == "1" ]]; then
+      mkdir -p "$root/var/lib/omarchy/boot/current/linux-omarchy"
+      cp "$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+    fi
+  fi
+}
+case "${1:-}" in
+  -Q)
+    case "${2:-}" in
+      linux-omarchy)
+        [[ -n ${FAKE_KERNEL_VER-7.3.6-32} ]] || exit 1
+        printf 'linux-omarchy %s\n' "${FAKE_KERNEL_VER-7.3.6-32}"
+        ;;
+      linux-omarchy-efi-signed)
+        efi_installed || exit 1
+        printf 'linux-omarchy-efi-signed 7.3-6\n'
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  -Ql)
+    if [[ ${2:-} == "linux-omarchy" && -n ${FAKE_KERNEL_VER-7.3.6-32} ]]; then
+      kver="${FAKE_KERNEL_VER-7.3.6-32}-omarchy"
+      printf 'linux-omarchy /usr/lib/modules/%s/vmlinuz\n' "$kver"
+    else
+      exit 1
+    fi
+    ;;
+  -Qi)
+    if [[ ${2:-} == "linux-omarchy-efi-signed" ]] && efi_installed; then
+      built=$(efi_installed_built)
+      printf 'Name            : linux-omarchy-efi-signed\n'
+      printf 'Description     : Omarchy-signed aarch64 EFI kernel image (built from linux-omarchy %s, linux-omarchy-dtbs 7.3-110)\n' "$built"
+      printf 'Depends On      : linux-omarchy>=%s\n' "$built"
+    else
+      exit 1
+    fi
+    ;;
+  -Si)
+    if [[ ${2:-} == "linux-omarchy-efi-signed" && ${FAKE_EFI_SIGNED_AVAILABLE:-0} == "1" ]]; then
+      built="${FAKE_EFI_SIGNED_REPO_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}"
+      printf 'Name            : linux-omarchy-efi-signed\n'
+      printf 'Description     : Omarchy-signed aarch64 EFI kernel image (built from linux-omarchy %s, linux-omarchy-dtbs 7.3-110)\n' "$built"
+      printf 'Depends On      : linux-omarchy>=%s\n' "$built"
+    else
+      exit 1
+    fi
+    ;;
+  -Qq)
+    [[ -n ${FAKE_PACMAN_QQ:-} ]] && printf '%s\n' "$FAKE_PACMAN_QQ"
+    exit 0
+    ;;
+  -S)
+    install_efi_signed
+    exit 0
+    ;;
+esac
+STUB
+
+cat >"$stub_bin/omarchy-pkg-add" <<'STUB'
+#!/bin/bash
+printf 'omarchy-pkg-add %s\n' "$*" >>"${CALL_LOG:?}"
+if [[ " $* " == *" linux-omarchy-efi-signed "* ]]; then
+  [[ ${FAKE_EFI_SIGNED_INSTALL_FAIL:-0} == "1" ]] && exit 1
+  root="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}"
+  built="${FAKE_EFI_SIGNED_INSTALLED_AFTER:-${FAKE_EFI_SIGNED_REPO_BUILT_FOR:-${FAKE_KERNEL_VER-7.3.6-32}}}"
+  printf '%s\n' "$built" >"$root/.fake-efi-signed-built"
+  if [[ ${FAKE_EFI_SIGNED_OMIT_FILE:-0} != "1" ]]; then
+    mkdir -p "$root/usr/lib/modules/${built}-omarchy"
+    printf 'signed-%s\n' "$built" >"$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed"
+    if [[ ${FAKE_HOOK_IMPORTS_SIGNED:-1} == "1" ]]; then
+      mkdir -p "$root/var/lib/omarchy/boot/current/linux-omarchy"
+      cp "$root/usr/lib/modules/${built}-omarchy/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+    fi
+  fi
+fi
+STUB
+
+cat >"$stub_bin/omarchy-boot-rebuild" <<'STUB'
+#!/bin/bash
+printf 'omarchy-boot-rebuild %s\n' "$*" >>"${CALL_LOG:?}"
+root="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}"
+kver="${FAKE_KERNEL_VER-7.3.6-32}-omarchy"
+if [[ -s "$root/usr/lib/modules/$kver/vmlinuz.efi.signed" ]]; then
+  mkdir -p "$root/var/lib/omarchy/boot/current/linux-omarchy"
+  cp "$root/usr/lib/modules/$kver/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+fi
+STUB
+
+cat >"$stub_bin/omarchy-boot-switch" <<'STUB'
+#!/bin/bash
+printf 'omarchy-boot-switch %s\n' "$*" >>"${CALL_LOG:?}"
+if [[ ${1:-} == "--check" && ${FAKE_SWITCH_CHECK_FAIL:-0} == "1" ]]; then
+  echo "This machine can't move to systemd-boot yet:"
+  exit 1
+fi
+STUB
+
+cat >"$stub_bin/omarchy-system" <<'STUB'
+#!/bin/bash
+printf 'omarchy-system %s\n' "$*" >>"${CALL_LOG:?}"
+STUB
+
+cat >"$stub_bin/omarchy-provision-next-boot" <<'STUB'
+#!/bin/bash
+printf 'omarchy-provision-next-boot %s\n' "$*" >>"${CALL_LOG:?}"
+STUB
+
+# omarchy-boot-confirm: still running for as many checks as FAKE_CONFIRM_BUSY
+# holds, after which it has finished the switch. A restart finishes it too
+# when FAKE_RESTART_FINISHES is set.
+cat >"$stub_bin/systemctl" <<'STUB'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"${CALL_LOG:?}"
+state=${OMARCHY_SECURE_BOOT_TEST_ROOT:?}/var/lib/omarchy/boot/state
+case $1 in
+show)
+  [[ -n ${FAKE_CONFIRM_BUSY:-} ]] || exit 0
+  left=$(<"$FAKE_CONFIRM_BUSY")
+  if (( left > 0 )); then
+    echo $(( left - 1 )) >"$FAKE_CONFIRM_BUSY"
+    echo activating
+  else
+    echo "phase=active" >"$state"
+  fi
+  ;;
+restart)
+  if [[ -n ${FAKE_RESTART_FINISHES:-} ]]; then
+    echo "phase=active" >"$state"
+  fi
+  ;;
+esac
+STUB
+
+cat >"$stub_bin/efibootmgr" <<'STUB'
+#!/bin/bash
+if [[ ${FAKE_WINDOWS_EFIBOOT:-0} == "1" ]]; then
+  echo 'Boot0001* Windows Boot Manager	HD(1,GPT,0EF67B06-AA10-4244-8F36-F9EA6BC51D10,0x800,0x82000)/\EFI\Microsoft\Boot\bootmgfw.efi'
+  # Emit enough lines to catch grep -q SIGPIPE under pipefail
+  for i in $(seq 2 800); do
+    printf 'Boot%04d* Extra Boot Entry %d with padding text to fill pipe buffer\n' "$i" "$i"
+  done
+elif [[ ${FAKE_WINDOWS_EFIBOOT:-0} == "placeholder" ]]; then
+  echo 'Boot0001* Windows Boot Manager	VenHw(99e275e7-75a0-4b37-a2e6-c5385e6c00cb)57494e444f5753'
+  echo 'Boot0002* Windows Boot Manager	HD(1,GPT,11111111-2222-3333-4444-555555555555,0x800,0x82000)/\EFI\Microsoft\Boot\bootmgfw.efi'
+else
+  echo "Boot0001* Omarchy Boot"
+fi
+STUB
+
+cat >"$stub_bin/omarchy-boot-secure" <<'STUB'
+#!/bin/bash
+printf 'omarchy-boot-secure %s\n' "$*" >>"${CALL_LOG:?}"
+case "${1:-}" in
+  --check)
+    if [[ ${FAKE_CHECK_FAIL:-0} == "1" ]]; then
+      echo "Omarchy Secure Boot cannot be enabled on this machine:" >&2
+      echo "  - No TPM 2.0 device found (/dev/tpmrm0)." >&2
+      exit 1
+    fi
+    ;;
+  status)
+    case "${FAKE_STATUS_MODE:-not-enrolled}" in
+      not-enrolled)
+        echo "FAIL  omarchy config         secure_boot=off"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
+        echo "FAIL  omarchy CA in db       not enrolled"
+        exit 1
+        ;;
+      ca-enrolled)
+        echo "FAIL  omarchy config         secure_boot=off"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
+        echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        exit 1
+        ;;
+      pass)
+        echo "PASS  omarchy config         secure_boot=enabled"
+        echo "PASS  firmware secure boot   SecureBoot=1 SetupMode=0"
+        echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        echo "PASS  ESP loader             /boot/EFI/systemd/systemd-bootx64.efi"
+        echo "PASS  ESP kernel             /boot/omarchy-a1b2c3d4/live/vmlinuz"
+        exit 0
+        ;;
+      sb-off)
+        echo "PASS  omarchy config         secure_boot=enabled"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
+        echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        echo "PASS  ESP loader             /boot/EFI/systemd/systemd-bootx64.efi"
+        echo "PASS  ESP kernel             /boot/omarchy-a1b2c3d4/live/vmlinuz"
+        exit 1
+        ;;
+      sb-off-unsigned)
+        echo "PASS  omarchy config         secure_boot=enabled"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
+        echo "PASS  omarchy CA in db       SHA-256 9f3c1e74..."
+        echo "PASS  ESP loader             /boot/EFI/systemd/systemd-bootx64.efi"
+        echo "FAIL  ESP kernel             /boot/omarchy-a1b2c3d4/live/vmlinuz"
+        exit 1
+        ;;
+      wiped)
+        echo "PASS  omarchy config         secure_boot=enabled"
+        echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=1"
+        echo "FAIL  omarchy CA in db       SHA-256 9f3c1e74..."
+        exit 1
+        ;;
+      attention)
+        echo "PASS  omarchy config         secure_boot=enabled"
+        echo "PASS  firmware secure boot   SecureBoot=1 SetupMode=0"
+        echo "FAIL  IOMMU                  0/0 DMA groups"
+        exit 1
+        ;;
+      error)
+        echo "omarchy-boot-secure: failed to read store" >&2
+        exit 2
+        ;;
+    esac
+    ;;
+  enable)
+    if [[ ${FAKE_ENABLE_SETUP_MODE_FAIL:-0} == "1" ]]; then
+      echo "omarchy-boot-secure: firmware is still in Setup Mode after sbctl enroll-keys; PK enrollment did not complete" >&2
+      exit 1
+    fi
+    echo "Omarchy Secure Boot is configured."
+    ;;
+  disable)
+    echo "Omarchy Secure Boot entries removed."
+    ;;
+esac
+STUB
+
+cat >"$stub_bin/sudo" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "-v" ]]; then
+  printf 'sudo -v\n' >>"${CALL_LOG:?}"
+  [[ ${FAKE_SUDO_FAIL:-0} == "1" ]] && exit 1
+  exit 0
+fi
+if [[ ${1:-} == "-n" && ${2:-} == "true" ]]; then
+  exit 1
+fi
+if [[ ${1:-} == "od" || ( ${1:-} == "test" && ${2:-} == "-s" ) ]]; then
+  printf 'sudo %s\n' "$*" >>"${CALL_LOG:?}"
+  target="${!#}"
+  if [[ ${FAKE_SUDO_UNREADABLE:-0} == "1" && -e $target && ! -r $target ]]; then
+    chmod u+r "$target"
+    "$@"
+    rc=$?
+    chmod a-r "$target"
+    exit "$rc"
+  fi
+fi
+exec "$@"
+STUB
+
+cat >"$stub_bin/gum" <<'STUB'
+#!/bin/bash
+sub=${1:-}
+shift || true
+printf 'gum %s %s\n' "$sub" "$*" >>"${CALL_LOG:?}"
+case "$sub" in
+  style)
+    while (( $# > 0 )); do
+      case "$1" in
+        --border|--padding|--width|--foreground|--background|--border-foreground) shift 2 ;;
+        --bold) shift ;;
+        *) printf '%s\n' "$1"; shift ;;
+      esac
+    done
+    ;;
+  confirm)
+    local_idx_file="${GUM_CONFIRM_IDX_FILE:?}"
+    idx=0
+    [[ -f $local_idx_file ]] && idx=$(<"$local_idx_file")
+    echo $(( idx + 1 )) >"$local_idx_file"
+    IFS=',' read -ra answers <<<"${FAKE_CONFIRM_ANSWERS:-yes}"
+    ans=${answers[$idx]:-yes}
+    case "$ans" in
+      yes) exit 0 ;;
+      no) exit 1 ;;
+      cancel) exit 130 ;;
+    esac
+    ;;
+  choose)
+    if [[ ${FAKE_CHOOSE:-} == "__CANCEL__" ]]; then
+      exit 130
+    elif [[ ${FAKE_CHOOSE:-} == "__ERROR__" ]]; then
+      exit 1
+    fi
+    printf '%s\n' "${FAKE_CHOOSE:-Done}"
+    ;;
+esac
+STUB
+
+chmod +x "$stub_bin"/*
+
+write_efivar() {
+  local root=$1 name=$2 val=$3
+  local dir="$root/sys/firmware/efi/efivars"
+  mkdir -p "$dir"
+  if [[ $val == "0" ]]; then
+    printf '\x06\x00\x00\x00\x00' >"$dir/$name-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+  else
+    printf '\x06\x00\x00\x00\x01' >"$dir/$name-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+  fi
+}
+
+run_case() {
+  local name=$1
+  shift
+  local root="$test_dir/$name/root"
+  mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id" "$root/proc/sys/kernel/random" "$root/dev/disk/by-partuuid"
+  : >"$root/dev/disk/by-partuuid/0ef67b06-aa10-4244-8f36-f9ea6bc51d10"
+  echo "boot-id-1" >"$root/proc/sys/kernel/random/boot_id"
+  : >"$test_dir/$name.calls"
+  rm -f "$test_dir/$name.idx"
+
+  OMARCHY_SECURE_BOOT_TEST_ROOT="$root" \
+    OMARCHY_SYS_ROOT="$root/sys" \
+    CALL_LOG="$test_dir/$name.calls" \
+    GUM_CONFIRM_IDX_FILE="$test_dir/$name.idx" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
+    env "$@" bash "$SCRIPT"
+}
+
+# 1. Limine moves to systemd-boot as step 1; the switch itself queues the reopen
+out=$(run_case limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "Step 1 of 3" <<<"$out" || fail "Limine state introduces step 1"
+grep -q "can't be undone" <<<"$out" || fail "step 1 warns the switch is one-way"
+diff <(grep -E '^omarchy-(boot-switch|provision-next-boot|system) ' "$test_dir/limine.calls") - <<'EOF' ||
+omarchy-boot-switch --check
+omarchy-boot-switch --yes
+omarchy-system reboot
+EOF
+  fail "Limine state checks, switches and reboots, in that order"
+! grep -q "omarchy-boot-secure" "$test_dir/limine.calls" ||
+  fail "Limine state must not touch Secure Boot before the switch"
+
+run_case limine-declined FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null
+! grep -qE "omarchy-boot-switch --yes|omarchy-provision-next-boot" "$test_dir/limine-declined.calls" ||
+  fail "declining the switch changes nothing and does not reopen the setup"
+
+if run_case limine-blocked FAKE_BACKEND=limine FAKE_SWITCH_CHECK_FAIL=1 >/dev/null; then
+  fail "a failed switch check exits non-zero"
+fi
+! grep -qE "gum confirm|omarchy-boot-switch --yes|omarchy-provision-next-boot" "$test_dir/limine-blocked.calls" ||
+  fail "a failed switch check stops before asking"
+pass "Limine moves to systemd-boot as step 1"
+
+# 2. Switch mid-flight (trial on limine AND the trial boot on systemd-boot) prompts reboot; missing state delegates to --check
+root="$test_dir/trial-limine/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "phase=trial" >"$root/var/lib/omarchy/boot/state"
+out=$(run_case trial-limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Reboot to start the systemd-boot trial" <<<"$out" ||
+  fail "trial phase while still on limine offers reboot instead of restarting switch"
+! grep -q "omarchy-boot-switch" "$test_dir/trial-limine.calls" ||
+  fail "trial phase must not re-run the switch"
+grep -qx "omarchy-system reboot" "$test_dir/trial-limine.calls" ||
+  fail "trial phase triggers reboot on confirm"
+
+root="$test_dir/promoted/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-1\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case promoted FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Reboot once more to finish the switch" <<<"$out" ||
+  fail "the trial boot instructs user to reboot once more"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/promoted.calls" ||
+  fail "the trial boot queues the setup to reopen"
+grep -qx "omarchy-system reboot" "$test_dir/promoted.calls" ||
+  fail "the trial boot triggers reboot on confirm"
+
+if out=$(run_case missing-state FAKE_BACKEND=systemd-boot FAKE_CHECK_FAIL=1 2>&1); then
+  fail "missing boot state must fall through to --check failure"
+fi
+! grep -q "Bootloader switch in progress" <<<"$out" ||
+  fail "missing boot state must not claim a switch is in progress"
+grep -qx "omarchy-boot-secure --check" "$test_dir/missing-state.calls" ||
+  fail "missing boot state delegates diagnosis to omarchy-boot-secure --check"
+pass "Mid-flight trial/promoted switches prompt reboot and missing state delegates to --check"
+
+# 2b. The boot after the trial finishes the switch while the setup is already
+# open: it waits instead of offering the reboot that would cut the finish short.
+root="$test_dir/finishing/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\n' >"$root/var/lib/omarchy/boot/state"
+echo 2 >"$test_dir/busy"
+out=$(run_case finishing FAKE_CONFIRM_BUSY="$test_dir/busy" FAKE_CHECK_FAIL=1 2>&1) || true
+grep -q "Don't restart until it's done" <<<"$out" || fail "the setup says it is waiting for the finish"
+! grep -q "Reboot now" "$test_dir/finishing.calls" || fail "no reboot is offered while the switch finishes"
+! grep -q "failed" <<<"$out" || fail "a finish that completes while waiting is not reported as failed" "$out"
+
+# A finish that failed says why and retries in place; it never asks for another reboot.
+root="$test_dir/finish-failed/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages-started\nnotice_key=finishInstallFailed\nnotice_boot=boot-id-1\n' >"$root/var/lib/omarchy/boot/state"
+mkdir -p "$root/var/lib/pacman"
+: >"$root/var/lib/pacman/db.lck"
+out=$(run_case finish-failed FAKE_CONFIRM_ANSWERS=yes FAKE_RESTART_FINISHES=1 FAKE_CHECK_FAIL=1 2>&1) || true
+grep -q "Installing omarchy-boot-systemd failed" <<<"$out" || fail "a failed finish says what failed" "$out"
+grep -q "sudo rm /var/lib/pacman/db.lck" <<<"$out" || fail "a pacman lock left behind is pointed out, for the user to remove" "$out"
+! grep -q "omarchy-provision-next-boot" "$test_dir/finish-failed.calls" ||
+  fail "a retry that finishes the switch leaves nothing queued for it"
+! grep -qE "Reboot now|omarchy-system" "$test_dir/finish-failed.calls" || fail "a failed finish must not offer another reboot"
+grep -qx "omarchy-boot-switch --apply" "$test_dir/finish-failed.calls" &&
+  grep -qx "systemctl restart omarchy-boot-confirm.service" "$test_dir/finish-failed.calls" ||
+  fail "retrying a failed finish refetches the package and runs the confirm again" "$(cat "$test_dir/finish-failed.calls")"
+grep -qx "omarchy-boot-secure --check" "$test_dir/finish-failed.calls" ||
+  fail "a retry that finishes the switch carries on with the Secure Boot setup"
+
+# A notice an earlier boot left is not this boot's: a stale finishInterrupted
+# must not bring the reboot offer back.
+root="$test_dir/stale-notice/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\nfinal_step=packages\nnotice_key=finishInterrupted\nnotice_boot=boot-id-0\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case stale-notice FAKE_CONFIRM_ANSWERS=no 2>&1) || true
+grep -q "This boot didn't finish it" <<<"$out" || fail "an earlier boot's notice is not given as this boot's reason" "$out"
+! grep -q "Reboot now" "$test_dir/stale-notice.calls" || fail "an earlier boot's interrupted finish must not offer a reboot"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/stale-notice.calls" ||
+  fail "a declined retry keeps the setup queued for the next login"
+
+# A trial that fell back to Limine says so, then offers the switch again.
+root="$test_dir/trial-failed/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=trial-failed\nnotice_key=trialFailed\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
+grep -q "trial didn't come up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
+  fail "a failed trial is reported before the switch is offered again" "$out"
+pass "The setup waits for the finish, reports a failed one and retries it without a reboot"
+
+# 3. Preflight failure surfaces omarchy-boot-secure --check output and exits 1
+if out=$(run_case preflight-fail FAKE_CHECK_FAIL=1 2>&1); then
+  fail "preflight failure must exit non-zero"
+fi
+grep -q "No TPM 2.0 device found" <<<"$out" ||
+  fail "preflight failure preserves exact omarchy-boot-secure --check output"
+! grep -q "omarchy-system" "$test_dir/preflight-fail.calls" ||
+  fail "preflight failure must not reboot"
+pass "Preflight failure surfaces exact check output without rebooting"
+
+# 4. User Mode DMI vendor guidance (Dell, ASUS, MSI, Gigabyte, generic) + short efivar safety
+for spec in \
+  "dell:Dell Inc.::Expert Key Management" \
+  "asus::ASUSTeK COMPUTER INC.:Clear Secure Boot Keys" \
+  "msi::Micro-Star International Co., Ltd.:Delete All Secure Boot Variables" \
+  "gigabyte::Gigabyte Technology Co., Ltd.:Reset to Setup Mode" \
+  "generic:Unknown Corp.:Unknown Board:Key Management"; do
+  IFS=':' read -r slug sys_v board_v expect <<<"$spec"
+  root="$test_dir/vendor-$slug/root"
+  mkdir -p "$root/sys/class/dmi/id"
+  [[ -n $sys_v ]] && printf '%s\n' "$sys_v" >"$root/sys/class/dmi/id/sys_vendor"
+  [[ -n $board_v ]] && printf '%s\n' "$board_v" >"$root/sys/class/dmi/id/board_vendor"
+  write_efivar "$root" SecureBoot 0
+  write_efivar "$root" SetupMode 0
+  out=$(run_case "vendor-$slug" FAKE_CONFIRM_ANSWERS=yes)
+  grep -q "$expect" <<<"$out" || fail "vendor $slug shows expected UEFI guidance ($expect)"
+  grep -qx "omarchy-system firmware" "$test_dir/vendor-$slug.calls" ||
+    fail "vendor $slug offers reboot to UEFI firmware"
+done
+
+root="$test_dir/short-efivar/root"
+mkdir -p "$root/sys/firmware/efi/efivars"
+: >"$root/sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case short-efivar FAKE_CONFIRM_ANSWERS=no)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "0-byte SetupMode efivar must not crash under set -e"
+pass "User Mode shows vendor UEFI guidance and handles short efivars safely"
+
+# 5. Windows BitLocker guard blocks firmware reboot (including large efibootmgr output under pipefail)
+root="$test_dir/win-block/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case win-block FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no)
+grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
+  fail "Windows efibootmgr output triggers BitLocker warning without SIGPIPE loss"
+! grep -q "omarchy-system firmware" "$test_dir/win-block.calls" ||
+  fail "declining BitLocker confirmation must not reboot to firmware"
+
+root="$test_dir/win-stale/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case win-stale FAKE_WINDOWS_EFIBOOT=placeholder FAKE_CONFIRM_ANSWERS=no)
+! grep -q "BitLocker" <<<"$out" ||
+  fail "firmware placeholder and removed-drive Windows entries must not count as Windows"
+pass "Windows BitLocker guard protects firmware reboot across large efibootmgr output"
+
+# 6. Setup Mode enables Secure Boot and prompts to reboot (with ASUS note)
+root="$test_dir/enable-setup/root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "ASUSTeK COMPUTER INC." >"$root/sys/class/dmi/id/board_vendor"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case enable-setup FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-setup.calls" ||
+  fail "Setup Mode runs omarchy-boot-secure enable --yes"
+grep -q "Windows UEFI Mode" <<<"$out" ||
+  fail "ASUS board receives post-enroll Windows UEFI Mode note"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/enable-setup.calls" ||
+  fail "Setup Mode enable queues the setup to reopen after the reboot"
+grep -qx "omarchy-system reboot" "$test_dir/enable-setup.calls" ||
+  fail "post-enroll confirm reboots"
+pass "Setup Mode enables Secure Boot and handles ASUS post-enroll note"
+
+# 7. Already-enrolled CA (without local sbctl keys) and existing sbctl keys skip UEFI Setup Mode
+root="$test_dir/enable-ca-enrolled/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case enable-ca-enrolled FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "already enrolled in firmware" <<<"$out" ||
+  fail "already-enrolled CA notes firmware trust without asking to clear keys"
+! grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "already-enrolled CA must not send user through UEFI key reset"
+grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-ca-enrolled.calls" ||
+  fail "already-enrolled CA proceeds directly to enable"
+
+for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
+  slug=${layout//\//-}
+  root="$test_dir/enable-$slug/root"
+  mkdir -p "$root/$layout/PK" "$root/$layout/KEK"
+  : >"$root/$layout/PK/PK.key"
+  : >"$root/$layout/KEK/KEK.key"
+  write_efivar "$root" SecureBoot 0
+  write_efivar "$root" SetupMode 0
+  out=$(run_case "enable-$slug" FAKE_CONFIRM_ANSWERS=yes,no)
+  grep -q "Existing sbctl keys" <<<"$out" ||
+    fail "User Mode with sbctl keys ($layout) notes append behavior"
+  grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-$slug.calls" ||
+    fail "User Mode with sbctl keys ($layout) proceeds directly to enable"
+done
+pass "Already-enrolled CA and existing sbctl keys proceed directly to enable"
+
+# 8. Active status screen renders cleanly
+root="$test_dir/active/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case active FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
+grep -q "Secure Boot is active" <<<"$out" || fail "active state shows active headline"
+grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "active state shows EAC subtitle"
+pass "Active Secure Boot status renders cleanly"
+
+# 9. Configured but SecureBoot=0 requires CA + ESP loader + ESP kernel PASS before recommending UEFI toggle, and guards BitLocker
+root="$test_dir/enrolled-off/root"
+mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+echo "ASUSTeK COMPUTER INC." >"$root/sys/class/dmi/id/board_vendor"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case enrolled-off FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Reboot into UEFI settings")
+grep -q "Keys are enrolled — turn Secure Boot on in UEFI settings" <<<"$out" ||
+  fail "enrolled-but-off state explains firmware toggle when boot files pass"
+grep -q "Windows UEFI Mode" <<<"$out" || fail "ASUS note shown when SecureBoot=0"
+grep -qx "omarchy-system firmware" "$test_dir/enrolled-off.calls" ||
+  fail "Reboot into UEFI settings triggers omarchy-system firmware"
+
+root="$test_dir/enrolled-off-win/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case enrolled-off-win FAKE_STATUS_MODE=sb-off FAKE_WINDOWS_EFIBOOT=1 FAKE_CHOOSE="Reboot into UEFI settings" FAKE_CONFIRM_ANSWERS=no)
+grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
+  fail "Reboot into UEFI settings on configured-but-off warns about BitLocker"
+! grep -q "omarchy-system firmware" "$test_dir/enrolled-off-win.calls" ||
+  fail "declining BitLocker confirmation on configured-but-off must not reboot to firmware"
+
+root="$test_dir/enrolled-off-unsigned/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case enrolled-off-unsigned FAKE_STATUS_MODE=sb-off-unsigned FAKE_CHOOSE=Done)
+grep -q "Secure Boot needs attention" <<<"$out" ||
+  fail "unsigned ESP kernel must show needs attention instead of recommending UEFI toggle"
+! grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
+  fail "unsigned ESP kernel must never recommend enabling Secure Boot in UEFI"
+
+root="$test_dir/wiped-keys/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case wiped-keys FAKE_STATUS_MODE=wiped FAKE_CHOOSE=Done)
+grep -q "Secure Boot needs attention" <<<"$out" ||
+  fail "wiped keys must show needs attention instead of Keys are enrolled"
+! grep -q "Keys are enrolled" <<<"$out" ||
+  fail "wiped keys must not claim keys are enrolled"
+grep -q "1 of 3 checks passed" <<<"$out" ||
+  fail "wiped keys prints pass count"
+pass "Configured-but-off verifies boot files, guards BitLocker, and rejects wiped/unsigned states"
+
+# 10. Attention branch (SecureBoot=1 with failing check) and fatal status error propagation
+root="$test_dir/attention/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case attention FAKE_STATUS_MODE=attention FAKE_CHOOSE=Done)
+grep -q "Secure Boot needs attention" <<<"$out" || fail "attention state shows headline"
+grep -q "IOMMU" <<<"$out" || fail "attention state prints failing check verbatim"
+grep -q "2 of 3 checks passed" <<<"$out" || fail "attention state prints pass count"
+
+root="$test_dir/status-err/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+rc=0
+out=$(run_case status-err FAKE_STATUS_MODE=error 2>&1) || rc=$?
+(( rc == 2 )) || fail "status command failure must propagate exit code (got $rc)"
+grep -q "failed to read store" <<<"$out" || fail "status error output is preserved"
+
+root="$test_dir/sudo-err/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+if run_case sudo-err FAKE_SUDO_FAIL=1 >/dev/null 2>&1; then
+  fail "sudo -v failure must exit non-zero"
+fi
+pass "Attention diagnostics and fatal status/sudo errors propagate cleanly"
+
+# 11. Pending same-boot reboot after enrollment prompts to reboot
+root="$test_dir/pending-reboot/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+echo "boot-id-1" >"$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case pending-reboot FAKE_STATUS_MODE=sb-off FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Reboot to activate Secure Boot" <<<"$out" ||
+  fail "same-boot pending reboot instructs user to reboot first"
+grep -qx "omarchy-system reboot" "$test_dir/pending-reboot.calls" ||
+  fail "same-boot pending reboot triggers omarchy-system reboot"
+
+# Firmware that stays in Setup Mode until it restarts still gets the reboot prompt, marker or not
+root="$test_dir/pending-setup-mode/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case pending-setup-mode FAKE_STATUS_MODE=sb-off FAKE_CONFIRM_ANSWERS=no)
+grep -q "Reboot to activate Secure Boot" <<<"$out" ||
+  fail "keys enrolled with Setup Mode still reported instructs user to reboot"
+
+# Enrollment that only fails the Setup Mode readback, with the boot chain in place, is a success
+root="$test_dir/enable-setup-mode-lingers/root"
+mkdir -p "$root"
+write_efivar "$root" SetupMode 1
+head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case enable-setup-mode-lingers FAKE_ENABLE_SETUP_MODE_FAIL=1 FAKE_STATUS_MODE=sb-off FAKE_CONFIRM_ANSWERS=yes,no 2>&1) ||
+  fail "enrollment with Setup Mode still reported exits cleanly"
+grep -q "Secure Boot is configured" <<<"$out" ||
+  fail "enrollment with Setup Mode still reported asks for the reboot"
+grep -q "did not complete" <<<"$out" &&
+  fail "enrollment with Setup Mode still reported hides the readback error"
+
+# The same readback failure without a ready boot chain stays a failure
+root="$test_dir/enable-setup-mode-broken/root"
+mkdir -p "$root"
+write_efivar "$root" SetupMode 1
+head -c 64 /dev/zero >"$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+if out=$(run_case enable-setup-mode-broken FAKE_ENABLE_SETUP_MODE_FAIL=1 FAKE_STATUS_MODE=sb-off-unsigned FAKE_CONFIRM_ANSWERS=yes,no 2>&1); then
+  fail "failed enrollment without a ready boot chain exits non-zero"
+fi
+grep -q "did not complete" <<<"$out" ||
+  fail "failed enrollment without a ready boot chain shows the error"
+pass "Same-boot pending reboot guides user to reboot"
+
+# 12. Disable while SecureBoot=1 directs user to UEFI first; SecureBoot=0 runs disable --yes
+root="$test_dir/disable-sbon/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes)
+grep -q "Set Secure Boot to Disabled in UEFI settings" <<<"$out" ||
+  fail "disable while SecureBoot=1 explains UEFI step"
+! grep -q "omarchy-boot-secure disable" "$test_dir/disable-sbon.calls" ||
+  fail "disable while SecureBoot=1 must not call omarchy-boot-secure disable"
+grep -qx "omarchy-system firmware" "$test_dir/disable-sbon.calls" ||
+  fail "disable while SecureBoot=1 offers firmware reboot"
+
+root="$test_dir/disable-sboff/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case disable-sboff FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes FAKE_WINDOWS_EFIBOOT=1)
+grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
+  fail "disable with Windows warns about BitLocker"
+grep -qx "omarchy-boot-secure disable --yes" "$test_dir/disable-sboff.calls" ||
+  fail "disable while SecureBoot=0 calls omarchy-boot-secure disable --yes"
+pass "Disable respects firmware SecureBoot state"
+
+# 13. Cancel propagates 130 while non-130 gum choose error is not masked as cancel
+root="$test_dir/cancel/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+rc=0
+run_case cancel FAKE_STATUS_MODE=pass FAKE_CHOOSE=__CANCEL__ >/dev/null || rc=$?
+(( rc == 130 )) || fail "cancelling menu must exit 130 (got $rc)"
+
+root="$test_dir/choose-err/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+rc=0
+run_case choose-err FAKE_STATUS_MODE=pass FAKE_CHOOSE=__ERROR__ >/dev/null || rc=$?
+(( rc == 1 )) || fail "non-130 gum choose error must not be masked as 130 (got $rc)"
+
+rc=0
+run_case confirm-cancel FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=cancel >/dev/null || rc=$?
+(( rc == 130 )) || fail "cancelling confirm must exit 130 (got $rc)"
+pass "Cancel propagates 130 and choose errors stay non-130"
+
+# 14. ARM64 (aarch64) pre-switch guards, opt-in signed kernel install, and active subtitle
+setup_aarch64_hw() {
+  local root=$1
+  mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/kernel/iommu_groups/0"
+  : >"$root/dev/tpmrm0"
+  echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+}
+
+# Missing TPM 2.0 on Limine aarch64 refuses BEFORE switching off Limine or deleting snapshots
+root="$test_dir/arm-no-tpm/root"
+mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0"
+if out=$(run_case arm-no-tpm FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without TPM 2.0 must exit non-zero"
+fi
+grep -q "No TPM 2.0 device found" <<<"$out" || fail "aarch64 missing TPM reports clear error" "$out"
+! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/arm-no-tpm.calls" ||
+  fail "aarch64 missing TPM must stop before switching off Limine"
+
+# TPM 2.0 without SHA-256 PCR bank refuses before switching
+root="$test_dir/arm-no-pcr/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0" "$root/sys/kernel/iommu_groups/0"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+if out=$(run_case arm-no-pcr FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without SHA-256 PCR bank must exit non-zero"
+fi
+grep -q "pcr-sha256 missing" <<<"$out" || fail "aarch64 missing PCR bank reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-pcr.calls" ||
+  fail "aarch64 missing PCR bank must not invoke omarchy-boot-switch"
+
+write_iort_node() {
+  local path=$1 node_type=$2 hex
+  printf -v hex '\\x%02x\\x10\\x00' "$node_type"
+  # 64-byte IORT: magic="IORT", len=64, num_nodes=1, node_off=48, node_len=16
+  {
+    printf 'IORT\x40\x00\x00\x00'
+    head -c 28 /dev/zero
+    printf '\x01\x00\x00\x00\x30\x00\x00\x00\x00\x00\x00\x00'
+    printf '%b' "$hex"
+    head -c 13 /dev/zero
+  } >"$path"
+}
+
+# Missing IOMMU/SMMU refuses before switching (including ACPI IORT with no SMMU node)
+root="$test_dir/arm-no-iommu/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+write_iort_node "$root/sys/firmware/acpi/tables/IORT" 0
+if out=$(run_case arm-no-iommu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without SMMU in iommu_groups or IORT must exit non-zero"
+fi
+grep -q "Hardware IOMMU" <<<"$out" || fail "aarch64 missing IOMMU reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-iommu.calls" ||
+  fail "aarch64 missing IOMMU must not invoke omarchy-boot-switch"
+
+# Root-only ACPI IORT with an SMMUv3 node (type 4) satisfies the IOMMU check via sudo without iommu_groups
+root="$test_dir/arm-iort-smmu/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+write_iort_node "$root/sys/firmware/acpi/tables/IORT" 4
+chmod 000 "$root/sys/firmware/acpi/tables/IORT"
+out=$(run_case arm-iort-smmu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_SUDO_UNREADABLE=1 FAKE_CONFIRM_ANSWERS=no)
+chmod 644 "$root/sys/firmware/acpi/tables/IORT"
+grep -q "Step 1 of 3" <<<"$out" || fail "aarch64 root-only ACPI IORT with SMMUv3 node passes IOMMU preflight" "$out"
+grep -qx "sudo -v" "$test_dir/arm-iort-smmu.calls" ||
+  fail "aarch64 root-only ACPI IORT authenticates sudo before reading" "$(cat "$test_dir/arm-iort-smmu.calls")"
+grep -q "sudo od -An -v -tu1 .*/sys/firmware/acpi/tables/IORT" "$test_dir/arm-iort-smmu.calls" ||
+  fail "aarch64 ACPI IORT table must be read via sudo" "$(cat "$test_dir/arm-iort-smmu.calls")"
+
+# Active DKMS module refuses before switching
+root="$test_dir/arm-dkms/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-dkms FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_PACMAN_QQ="foo-dkms" 2>&1); then
+  fail "aarch64 Limine with active DKMS package must exit non-zero"
+fi
+grep -q "foo-dkms" <<<"$out" || fail "aarch64 DKMS failure names the module" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-dkms.calls" ||
+  fail "aarch64 DKMS failure must not invoke omarchy-boot-switch"
+
+# Missing linux-omarchy-efi-signed in configured repos (e.g. rc/stable before promotion) refuses before switching
+root="$test_dir/arm-no-repo-pkg/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-no-repo-pkg FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=0 2>&1); then
+  fail "aarch64 Limine without linux-omarchy-efi-signed in repos must exit non-zero"
+fi
+grep -q "linux-omarchy-efi-signed" <<<"$out" || fail "aarch64 missing repo package reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-repo-pkg.calls" ||
+  fail "aarch64 missing repo package must not invoke omarchy-boot-switch"
+
+# Stale repo linux-omarchy-efi-signed (built for an older kernel than installed linux-omarchy) refuses before switching
+root="$test_dir/arm-stale-repo-pkg/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-stale-repo-pkg FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER=7.3.6-33 FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 2>&1); then
+  fail "aarch64 Limine with stale repo linux-omarchy-efi-signed must exit non-zero"
+fi
+grep -q "built for linux-omarchy 7.3.6-32, not installed linux-omarchy 7.3.6-33" <<<"$out" ||
+  fail "aarch64 stale repo package reports exact version mismatch" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-stale-repo-pkg.calls" ||
+  fail "aarch64 stale repo package must not invoke omarchy-boot-switch"
+
+# Stale installed linux-omarchy-efi-signed (built for an older kernel) refuses before switching when repo also lags
+root="$test_dir/arm-stale-installed-pkg/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+if out=$(run_case arm-stale-installed-pkg FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER=7.3.6-33 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 2>&1); then
+  fail "aarch64 Limine with stale installed linux-omarchy-efi-signed must exit non-zero"
+fi
+grep -q "built for linux-omarchy 7.3.6-32, not installed linux-omarchy 7.3.6-33" <<<"$out" ||
+  fail "aarch64 stale installed package reports exact version mismatch" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-stale-installed-pkg.calls" ||
+  fail "aarch64 stale installed package must not invoke omarchy-boot-switch"
+
+# Missing linux-omarchy kernel refuses before switching (Limine) AND prints error cleanly on systemd-boot
+root="$test_dir/arm-no-kernel/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-no-kernel FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER= FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 Limine without linux-omarchy installed must exit non-zero"
+fi
+grep -q "Installed linux-omarchy kernel not found" <<<"$out" || fail "aarch64 missing linux-omarchy reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/arm-no-kernel.calls" ||
+  fail "aarch64 missing linux-omarchy must not invoke omarchy-boot-switch"
+
+root="$test_dir/arm-sdboot-no-kernel/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-sdboot-no-kernel FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER= FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 systemd-boot without linux-omarchy installed must exit non-zero"
+fi
+grep -q "Installed linux-omarchy kernel not found" <<<"$out" ||
+  fail "aarch64 systemd-boot missing linux-omarchy prints clear error instead of silent set -e exit" "$out"
+! grep -q "omarchy-pkg-add" "$test_dir/arm-sdboot-no-kernel.calls" ||
+  fail "aarch64 systemd-boot missing linux-omarchy must not install linux-omarchy-efi-signed"
+
+# Matching installed linux-omarchy-efi-signed already in boot store skips install prompt and rebuild even when repo lacks it
+root="$test_dir/arm-matching-installed/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy" "$root/var/lib/omarchy/boot/current/linux-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+cp "$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=0 FAKE_CONFIRM_ANSWERS=yes,no)
+! grep -q "Install signed ARM64 kernel" <<<"$out" || fail "matching installed linux-omarchy-efi-signed skips install prompt"
+! grep -q "omarchy-pkg-add" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed must not call omarchy-pkg-add"
+! grep -q "omarchy-boot-rebuild" "$test_dir/arm-matching-installed.calls" || fail "already-imported signed kernel must not run redundant omarchy-boot-rebuild"
+grep -qx "omarchy-boot-secure --check" "$test_dir/arm-matching-installed.calls" || fail "matching installed linux-omarchy-efi-signed proceeds straight to --check"
+
+# HP OmniBook Ultra firmware drops the newly enrolled keys on a normal reboot while Secure Boot is off.
+mkdir -p "$root/sys/firmware/devicetree/base"
+printf 'hp,omnibook-ultra-kg0xxx\0' >"$root/sys/firmware/devicetree/base/compatible"
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "set Secure Boot to Enabled" <<<"$out" || fail "HP OmniBook explains how to enable Secure Boot in UEFI"
+diff <(grep -E '^omarchy-(boot-secure enable|provision-next-boot|system) ' "$test_dir/arm-matching-installed.calls") - <<'EOF' ||
+omarchy-boot-secure enable --yes
+omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+omarchy-system firmware
+EOF
+  fail "HP OmniBook goes straight to UEFI after enrolling keys"
+
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+echo "boot-id-1" >"$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+write_efivar "$root" SetupMode 0
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Reboot into UEFI settings")
+grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
+  fail "HP OmniBook sees the UEFI activation screen when setup is reopened before reboot"
+grep -qx "omarchy-system firmware" "$test_dir/arm-matching-installed.calls" ||
+  fail "HP OmniBook still goes straight to UEFI when setup is reopened before reboot"
+
+# HP OmniBook returning in SetupMode=1 after its first post-clear wipe offers direct re-enrollment into UEFI
+rm -f "$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_STATUS_MODE=wiped FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "Re-enroll keys to finish setup" <<<"$out" ||
+  fail "HP OmniBook in SetupMode=1 explains post-clear re-enrollment" "$out"
+diff <(grep -E '^omarchy-(boot-secure (--check|enable)|provision-next-boot|system)' "$test_dir/arm-matching-installed.calls") - <<'EOF' ||
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume
+omarchy-system firmware
+EOF
+  fail "HP OmniBook re-enrolls keys and reboots straight to UEFI from SetupMode=1"
+
+# Matching installed linux-omarchy-efi-signed missing from boot store (e.g. older 90-mkinitcpio-install.hook) rebuilds before --check
+root="$test_dir/arm-matching-unimported/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy" "$root/var/lib/omarchy/boot/current/linux-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-matching-unimported FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=0 FAKE_CONFIRM_ANSWERS=yes,no)
+diff <(grep -E '^(omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-matching-unimported.calls") - <<'EOF' ||
+omarchy-boot-rebuild linux-omarchy
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+EOF
+  fail "unimported signed kernel runs omarchy-boot-rebuild linux-omarchy before --check"
+
+# Stale installed linux-omarchy-efi-signed on systemd-boot upgrades via pacman -S when matching repo build exists
+root="$test_dir/arm-upgrade-efi-signed/root"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-31-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-31-omarchy/vmlinuz.efi.signed"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-upgrade-efi-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-31 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 FAKE_CONFIRM_ANSWERS=yes,yes,no)
+grep -q "Install signed ARM64 kernel" <<<"$out" || fail "stale installed linux-omarchy-efi-signed prompts to install matching build"
+grep -qx "pacman -S --noconfirm -- linux-omarchy-efi-signed" "$test_dir/arm-upgrade-efi-signed.calls" ||
+  fail "stale installed linux-omarchy-efi-signed upgrades via pacman -S" "$(cat "$test_dir/arm-upgrade-efi-signed.calls")"
+grep -qx "omarchy-boot-secure --check" "$test_dir/arm-upgrade-efi-signed.calls" ||
+  fail "upgraded linux-omarchy-efi-signed proceeds to --check"
+
+# Eligible Limine aarch64 machine installs matching linux-omarchy-efi-signed BEFORE calling omarchy-boot-switch --yes
+root="$test_dir/arm-limine-ok/root"
+setup_aarch64_hw "$root"
+out=$(run_case arm-limine-ok FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -q "Step 1 of 3" <<<"$out" || fail "eligible aarch64 Limine enters step 1"
+diff <(grep -E '^(omarchy-boot-switch|omarchy-pkg-add|omarchy-system) ' "$test_dir/arm-limine-ok.calls") - <<'EOF' ||
+omarchy-boot-switch --check
+omarchy-pkg-add linux-omarchy-efi-signed
+omarchy-boot-switch --yes
+omarchy-system reboot
+EOF
+  fail "eligible aarch64 Limine installs signed kernel before omarchy-boot-switch --yes"
+
+# Eligible Limine aarch64 machine does NOT install linux-omarchy-efi-signed if user declines switch confirmation
+root="$test_dir/arm-limine-cancel/root"
+setup_aarch64_hw "$root"
+out=$(run_case arm-limine-cancel FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=no)
+! grep -q "omarchy-pkg-add" "$test_dir/arm-limine-cancel.calls" ||
+  fail "declined aarch64 Limine switch must not install linux-omarchy-efi-signed"
+! grep -q "omarchy-boot-switch --yes" "$test_dir/arm-limine-cancel.calls" ||
+  fail "declined aarch64 Limine switch must not call omarchy-boot-switch --yes"
+
+# Eligible Limine aarch64 machine aborts BEFORE omarchy-boot-switch --yes if signed kernel install fails
+root="$test_dir/arm-limine-install-fail/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-limine-install-fail FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_INSTALL_FAIL=1 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
+  fail "aarch64 Limine must fail if installing linux-omarchy-efi-signed fails"
+fi
+! grep -q "omarchy-boot-switch --yes" "$test_dir/arm-limine-install-fail.calls" ||
+  fail "failed signed kernel install must not call omarchy-boot-switch --yes"
+
+# Eligible Limine aarch64 machine aborts BEFORE omarchy-boot-switch --yes if installed build doesn't match kernel
+root="$test_dir/arm-limine-install-mismatch/root"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-limine-install-mismatch FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_EFI_SIGNED_REPO_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED_AFTER=7.3.6-31 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
+  fail "aarch64 Limine must fail if installed linux-omarchy-efi-signed does not match kernel"
+fi
+grep -q "does not match linux-omarchy 7.3.6-32" <<<"$out" ||
+  fail "mismatched post-install signed kernel prints clear error" "$out"
+! grep -q "omarchy-boot-switch --yes" "$test_dir/arm-limine-install-mismatch.calls" ||
+  fail "mismatched post-install signed kernel must not call omarchy-boot-switch --yes"
+
+# systemd-boot aarch64 without linux-omarchy-efi-signed installed checks hardware first, then installs it
+root="$test_dir/arm-install-efi-signed/root"
+setup_aarch64_hw "$root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-install-efi-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=yes,yes,no)
+grep -q "Install signed ARM64 kernel" <<<"$out" || fail "aarch64 systemd-boot prompts to install linux-omarchy-efi-signed"
+diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed.calls") - <<'EOF' ||
+omarchy-pkg-add linux-omarchy-efi-signed
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+EOF
+  fail "aarch64 installs linux-omarchy-efi-signed before running --check and enable"
+
+# systemd-boot aarch64 where older 90-mkinitcpio-install.hook didn't import vmlinuz.efi.signed rebuilds before --check
+root="$test_dir/arm-install-efi-signed-old-hook/root"
+setup_aarch64_hw "$root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case arm-install-efi-signed-old-hook FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_HOOK_IMPORTS_SIGNED=0 FAKE_CONFIRM_ANSWERS=yes,yes,no)
+diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed-old-hook.calls") - <<'EOF' ||
+omarchy-pkg-add linux-omarchy-efi-signed
+omarchy-boot-rebuild linux-omarchy
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+EOF
+  fail "aarch64 rebuilds linux-omarchy before --check when pacman hook did not import vmlinuz.efi.signed"
+
+# systemd-boot aarch64 missing TPM 2.0 refuses BEFORE installing linux-omarchy-efi-signed
+root="$test_dir/arm-sdboot-no-tpm/root"
+mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0"
+if out=$(run_case arm-sdboot-no-tpm FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
+  fail "aarch64 systemd-boot without TPM 2.0 must exit non-zero"
+fi
+! grep -q "omarchy-pkg-add" "$test_dir/arm-sdboot-no-tpm.calls" ||
+  fail "aarch64 systemd-boot without TPM 2.0 must not install linux-omarchy-efi-signed"
+
+# A signed image missing from the store still requires eligible hardware before rebuilding.
+root="$test_dir/arm-sdboot-no-tpm-signed/root"
+mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0" "$root/usr/lib/modules/7.3.6-32-omarchy"
+echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+if out=$(run_case arm-sdboot-no-tpm-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=1 FAKE_CHECK_FAIL=1 2>&1); then
+  fail "aarch64 systemd-boot without TPM 2.0 must exit non-zero"
+fi
+grep -q "No TPM 2.0 device found" <<<"$out" || fail "aarch64 systemd-boot explains missing TPM 2.0"
+! grep -q "^omarchy-boot-rebuild " "$test_dir/arm-sdboot-no-tpm-signed.calls" ||
+  fail "aarch64 systemd-boot without TPM 2.0 must leave the boot store alone"
+
+# Active Secure Boot on aarch64 does not promise x86-only EAC/Fortnite yet
+root="$test_dir/arm-active/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case arm-active FAKE_AARCH64=1 FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
+grep -q "Secure Boot is active" <<<"$out" || fail "aarch64 active state shows active headline"
+grep -q "Bootloader and kernel signatures are verified." <<<"$out" || fail "aarch64 active state shows neutral subtitle"
+! grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "aarch64 active state must not claim EAC/Fortnite ready"
+pass "ARM64 pre-switch guards, opt-in signed kernel install, and active subtitle work cleanly"
