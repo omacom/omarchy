@@ -23,6 +23,24 @@ io.open = function(path, mode)
     return file
   end
 
+  if path:match("/omarchy/keyboard%-switch$") then
+    local shortcut = os.getenv("TEST_KEYBOARD_SWITCH")
+    if not shortcut then return nil end
+    local file = io.tmpfile()
+    file:write(shortcut)
+    file:seek("set")
+    return file
+  end
+
+  if path:match("/fcitx5/profile$") then
+    local profile = os.getenv("TEST_FCITX_PROFILE")
+    if not profile then return nil end
+    local file = io.tmpfile()
+    file:write(profile)
+    file:seek("set")
+    return file
+  end
+
   if path == "/etc/omarchy/input-method" then
     local preference = os.getenv("TEST_INPUT_PREFERENCE")
     if not preference then return nil end
@@ -215,3 +233,118 @@ LUA
 )
 [[ $altgr_calls == "1" ]] || fail "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx" "got $altgr_calls calls"
 pass "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx"
+
+# Layout switching shortcut modes apply only when multiple layouts are active.
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,fr\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'default\n' \
+  assert_input "default switch mode leaves Latin pairs without a modifier toggle" "[us,fr] [,] [$base_options]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'default\n' \
+  assert_input "default switch mode keeps Both Alts for non-Latin pairs" "[us,ru] [,] [$toggle_options]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,fr\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'alt-shift\n' \
+  assert_input "alt-shift switch mode emits grp:alt_shift_toggle" "[us,fr] [,] [$base_options,grp:alt_shift_toggle]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,fr\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'ctrl-shift\n' \
+  assert_input "ctrl-shift switch mode emits grp:ctrl_shift_toggle" "[us,fr] [,] [$base_options,grp:ctrl_shift_toggle]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'both-alts\n' \
+  assert_input "both-alts switch mode uses grp:alts_toggle without AltGr layouts" "[us,ru] [,] [$base_options,grp:alts_toggle]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=pl,ru\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'both-alts\n' \
+  assert_input "both-alts switch mode uses grp:alt_altgr_toggle to preserve AltGr on pl,ru" "[pl,ru] [,] [$base_options,grp:alt_altgr_toggle]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=de,us\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'both-alts\n' \
+  assert_input "both-alts switch mode uses grp:alt_altgr_toggle to preserve AltGr on de,us" "[de,us] [,] [$base_options,grp:alt_altgr_toggle]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'caps\n' \
+  assert_input "caps switch mode uses grp:caps_toggle without shift_caps_compose" "[us,ru] [,] [grp:caps_toggle]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'none\n' \
+  assert_input "none switch mode omits grp:* even for non-Latin pairs" "[us,ru] [,] [$base_options]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'  alt-shift  \n' \
+  assert_input "switch mode trims surrounding whitespace" "[us,ru] [,] [$base_options,grp:alt_shift_toggle]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,\n' TEST_KEYBOARD_SWITCH=$'bogus\n' \
+  assert_input "invalid switch mode falls back to default" "[us,ru] [,] [$toggle_options]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us\nXKBVARIANT=\n' TEST_KEYBOARD_SWITCH=$'alt-shift\n' \
+  assert_input "single layout ignores alt-shift switch mode" "[us] [] [$base_options]"
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us\nXKBVARIANT=\n' TEST_KEYBOARD_SWITCH=$'caps\n' \
+  assert_input "single layout keeps shift_caps_compose even when caps is saved" "[us] [] [$base_options]"
+
+# Verify real XKB keymaps compile cleanly and preserve AltGr / Caps behavior.
+for pair in "pl,ru:omarchy:shift_caps_compose,grp:alt_shift_toggle" \
+            "pl,ru:omarchy:shift_caps_compose,grp:ctrl_shift_toggle" \
+            "pl,ru:omarchy:shift_caps_compose,grp:alt_altgr_toggle" \
+            "de,us:omarchy:shift_caps_compose,grp:alt_altgr_toggle" \
+            "pl,ru:grp:caps_toggle" \
+            "pl,ru:omarchy:shift_caps_compose"; do
+  layout="${pair%%:*}"
+  options="${pair#*:}"
+  keymap=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout "$layout" --options "$options") ||
+    fail "xkbcli compiles $layout with $options"
+  ralt=$(grep -A5 'key <RALT>' <<<"$keymap")
+  [[ $ralt == *ISO_Level3_Shift* ]] ||
+    fail "AltGr stays mapped to ISO_Level3_Shift for $layout ($options)" "$ralt"
+done
+pass "switch modes compile cleanly and preserve AltGr on <RALT> for AltGr layouts"
+
+caps_toggle=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout us,ru --options grp:caps_toggle | grep -A5 'key <CAPS>')
+[[ $caps_toggle == *ISO_Next_Group* && $caps_toggle == *Caps_Lock* ]] ||
+  fail "grp:caps_toggle without shift_caps_compose maps <CAPS> to group toggle" "$caps_toggle"
+pass "grp:caps_toggle without shift_caps_compose maps <CAPS> to group toggle"
+
+# Exercise bin/omarchy-keyboard-switch in an isolated XDG_CONFIG_HOME.
+switch_home="$test_tmp/switch-home"
+switch_config="$test_tmp/switch-xdg"
+switch_stubs="$test_tmp/switch-stubs"
+mkdir -p "$switch_home" "$switch_config" "$switch_stubs"
+
+cat >"$switch_stubs/hyprctl" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$HYPRCTL_LOG"
+if [[ $1 == "-j" && $2 == "getoption" && $3 == "input:kb_layout" ]]; then
+  [[ -n ${FAKE_KB_LAYOUT:-} ]] || exit 1
+  printf '{"str":"%s"}\n' "$FAKE_KB_LAYOUT"
+elif [[ $1 == "-j" && $2 == "getoption" && $3 == "input:kb_options" ]]; then
+  [[ -n ${FAKE_KB_OPTIONS+x} ]] || exit 1
+  printf '{"str":"%s"}\n' "$FAKE_KB_OPTIONS"
+fi
+STUB
+cat >"$switch_stubs/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$NOTIFY_LOG"
+STUB
+chmod +x "$switch_stubs/hyprctl" "$switch_stubs/omarchy-notification-send"
+
+run_switch() {
+  HOME="$switch_home" XDG_CONFIG_HOME="$switch_config" OMARCHY_PATH="$ROOT" \
+    HYPRLAND_INSTANCE_SIGNATURE="test" HYPRCTL_LOG="$test_tmp/hyprctl.log" \
+    NOTIFY_LOG="$test_tmp/notify.log" PATH="$switch_stubs:$ROOT/bin:$PATH" \
+    omarchy-keyboard-switch "$@"
+}
+
+[[ $(run_switch) == "default" ]] || fail "omarchy-keyboard-switch reports default when unset"
+pass "omarchy-keyboard-switch reports default when unset"
+
+: >"$test_tmp/hyprctl.log"
+: >"$test_tmp/notify.log"
+FAKE_KB_LAYOUT="us,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alt_shift_toggle" run_switch alt-shift
+[[ $(run_switch) == "alt-shift" ]] || fail "omarchy-keyboard-switch saves and reads alt-shift"
+[[ $(<"$switch_config/omarchy/keyboard-switch") == "alt-shift" ]] || fail "omarchy-keyboard-switch writes state under XDG_CONFIG_HOME"
+grep -qx 'reload' "$test_tmp/hyprctl.log" || fail "omarchy-keyboard-switch reloads Hyprland"
+grep -q 'Alt + Shift' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch sends confirmation notification"
+! grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch does not warn when kb_options matches"
+pass "omarchy-keyboard-switch saves state, reloads Hyprland, and notifies"
+
+: >"$test_tmp/notify.log"
+FAKE_KB_LAYOUT="us,ru" FAKE_KB_OPTIONS="omarchy:shift_caps_compose,grp:alts_toggle" run_switch ctrl-shift
+grep -q 'input\.lua' "$test_tmp/notify.log" || fail "omarchy-keyboard-switch warns when personal kb_options overrides the choice"
+pass "omarchy-keyboard-switch warns when personal kb_options overrides the choice"
+
+run_switch default
+[[ ! -e $switch_config/omarchy/keyboard-switch ]] || fail "omarchy-keyboard-switch default removes the state file"
+[[ $(run_switch) == "default" ]] || fail "omarchy-keyboard-switch reads default after removal"
+pass "omarchy-keyboard-switch default removes the state file"
+
+printf 'bogus\n' >"$switch_config/omarchy/keyboard-switch"
+[[ $(run_switch) == "default" ]] || fail "omarchy-keyboard-switch falls back to default for unrecognized file contents"
+pass "omarchy-keyboard-switch falls back to default for unrecognized file contents"
+
+if run_switch invalid-mode 2>/dev/null; then
+  fail "omarchy-keyboard-switch rejects unknown modes"
+fi
+if run_switch alt-shift extra 2>/dev/null; then
+  fail "omarchy-keyboard-switch rejects extra arguments"
+fi
+pass "omarchy-keyboard-switch rejects unknown modes and extra arguments"
