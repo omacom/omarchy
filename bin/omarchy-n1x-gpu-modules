@@ -22,7 +22,7 @@ if omarchy-hw-match "Surface Laptop Ultra"; then
   (( ${#pkgbases[@]} )) || { echo "No linux-omarchy module tree found" >&2; exit 1; }
 
   for pkgbase in "${pkgbases[@]}"; do
-    if [[ -z $(find "${pkgbase%/pkgbase}" -name 'n1x_carveout_memmap.ko*' -print -quit) ]]; then
+    if [[ -z $(find "${pkgbase%/pkgbase}" -type f \( -name 'n1x_carveout_memmap.ko' -o -name 'n1x_carveout_memmap.ko.zst' -o -name 'n1x_carveout_memmap.ko.xz' -o -name 'n1x_carveout_memmap.ko.gz' \) -print -quit) ]]; then
       echo "n1x_carveout_memmap isn't built for ${pkgbase%/pkgbase}" >&2
       exit 1
     fi
