@@ -7,17 +7,18 @@
 # SoC takes ~16-18 W, leaving ~7 W in SPBM_BUDGET_GPU_INST (+0x604) and clamping
 # the GPU to ~850 MHz (clocks_event_reasons = 0x400).
 #
-# Writing PL1/PL2 (mW) to SPBM +0x120/+0x124 at physical 0x1C238000 and poking
-# UPDATE_SPBM (+0x000 = 1) commits the limits in SSPM (+0x160/+0x164), restoring
-# ~2560 MHz / 45-49 W sustained GPU load (~71 W SoC, ~68 C GPU / 75 C SoC) while
-# EC/SSPM keep autonomous fan and thermal control.
+# Prefers the spbm hwmon sysfs interface (power*_cap for pl1/pl2, works under
+# Secure Boot lockdown without /dev/mem) and falls back to writing SPBM
+# +0x120/+0x124 + UPDATE_SPBM (+0x000 = 1) at physical 0x1C238000 when spbm is
+# not loaded and /dev/mem is permitted.
 
 if omarchy-hw-aarch64-n1x && omarchy-hw-match "83SR"; then
   install -d /usr/local/libexec /etc/systemd/system /etc/udev/rules.d
 
   cat >/usr/local/libexec/omarchy-n1x-spbm-power <<'PY'
 #!/usr/bin/python3
-"""Set SPBM PL1/PL2 power limits on Lenovo Yoga Pro 9 N1X (0x1C238000)."""
+"""Set SPBM PL1/PL2 power limits on Lenovo Yoga Pro 9 N1X (83SR)."""
+import glob
 import mmap
 import os
 import struct
@@ -42,25 +43,55 @@ def ac_online():
     return False
 
 
-def main():
-  if "--delay" in sys.argv:
-    time.sleep(float(sys.argv[sys.argv.index("--delay") + 1]))
-  pl1, pl2 = (AC_PL1_MW, AC_PL2_MW) if ac_online() else (BATT_PL1_MW, BATT_PL2_MW)
+def write_via_hwmon(pl1_mw, pl2_mw):
+  for name_path in glob.glob("/sys/class/hwmon/hwmon*/name"):
+    try:
+      if open(name_path).read().strip() != "spbm":
+        continue
+    except OSError:
+      continue
+    hwmon_dir = os.path.dirname(name_path)
+    targets = {"pl1": pl1_mw * 1000, "pl2": pl2_mw * 1000}
+    written = 0
+    for label_path in glob.glob(os.path.join(hwmon_dir, "power*_label")):
+      try:
+        label = open(label_path).read().strip()
+      except OSError:
+        continue
+      if label in targets:
+        cap_path = label_path[:-6] + "_cap"
+        with open(cap_path, "w") as f:
+          f.write(f"{targets[label]}\n")
+        written += 1
+    if written == len(targets):
+      return True
+  return False
+
+
+def write_via_devmem(pl1_mw, pl2_mw):
   try:
     fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
   except PermissionError:
-    print("omarchy-n1x-spbm-power: /dev/mem blocked (kernel lockdown / Secure Boot); skipping", file=sys.stderr)
+    print("omarchy-n1x-spbm-power: spbm hwmon not present and /dev/mem blocked (lockdown); skipping", file=sys.stderr)
     return
   try:
     m = mmap.mmap(fd, SPBM_SIZE, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE, offset=SPBM_BASE)
     try:
-      struct.pack_into("<I", m, OFF_PL1_OS, pl1)
-      struct.pack_into("<I", m, OFF_PL2_OS, pl2)
+      struct.pack_into("<I", m, OFF_PL1_OS, pl1_mw)
+      struct.pack_into("<I", m, OFF_PL2_OS, pl2_mw)
       struct.pack_into("<I", m, OFF_UPDATE, 1)
     finally:
       m.close()
   finally:
     os.close(fd)
+
+
+def main():
+  if "--delay" in sys.argv:
+    time.sleep(float(sys.argv[sys.argv.index("--delay") + 1]))
+  pl1, pl2 = (AC_PL1_MW, AC_PL2_MW) if ac_online() else (BATT_PL1_MW, BATT_PL2_MW)
+  if not write_via_hwmon(pl1, pl2):
+    write_via_devmem(pl1, pl2)
 
 
 if __name__ == "__main__":
@@ -82,9 +113,13 @@ WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target s
 UNIT
 
   cat >/etc/udev/rules.d/90-omarchy-lenovo-yoga-pro9-n1x-power.rules <<'RULES'
-# Re-apply SPBM PL1/PL2 after AC/battery transitions (firmware resets to 25 W).
+# Re-apply SPBM PL1/PL2 after AC/battery transitions (firmware resets to 25 W)
+# and when the spbm hwmon device appears.
 ATTR{[dmi/id]sys_vendor}=="LENOVO*", ATTR{[dmi/id]product_name}=="83SR*", \
   SUBSYSTEM=="power_supply", KERNEL=="ADP0", ACTION=="change", \
+  RUN+="/usr/bin/systemctl start --no-block omarchy-n1x-spbm-power.service"
+ATTR{[dmi/id]sys_vendor}=="LENOVO*", ATTR{[dmi/id]product_name}=="83SR*", \
+  SUBSYSTEM=="hwmon", ATTR{name}=="spbm", ACTION=="add", \
   RUN+="/usr/bin/systemctl start --no-block omarchy-n1x-spbm-power.service"
 RULES
 
