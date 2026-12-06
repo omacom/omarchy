@@ -633,9 +633,9 @@ class VoiceEngine:
 
     threading.Thread(target=_worker, daemon=True).start()
 
-  def _start_announce_turn(self, user_text: str, reply_text: str) -> None:
+  def _spawn_turn(self, target: Callable, extra_args: tuple, wait_timeout: float) -> None:
     self._cancel_active_turn()
-    self._wait_active_turn(timeout=0.5)
+    self._wait_active_turn(timeout=wait_timeout)
     turn_cancel = threading.Event()
     with self._turn_lock:
       self._active_turn_id += 1
@@ -643,13 +643,26 @@ class VoiceEngine:
       self._active_turn_cancel = turn_cancel
       self._turn_active.set()
       self.player.clear_interrupt()
-      t = threading.Thread(
-        target=self._run_announce_turn,
-        args=(user_text, reply_text, turn_id, turn_cancel),
-        daemon=True,
-      )
+      t = threading.Thread(target=target, args=(*extra_args, turn_id, turn_cancel), daemon=True)
       self._turn_thread = t
     t.start()
+
+  def _finish_turn(self, turn_id: int, turn_cancel: threading.Event) -> None:
+    with self._turn_lock:
+      is_latest = self._active_turn_id == turn_id
+      if is_latest:
+        self._turn_active.clear()
+    if is_latest:
+      was_speaking = self._speaking_event.is_set()
+      self._thinking_event.clear()
+      self._speaking_event.clear()
+      if was_speaking:
+        self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
+      if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
+        self.overlay.update(active=True, phase="listening")
+
+  def _start_announce_turn(self, user_text: str, reply_text: str) -> None:
+    self._spawn_turn(self._run_announce_turn, (user_text, reply_text), wait_timeout=0.5)
 
   def _run_announce_turn(
     self,
@@ -668,18 +681,7 @@ class VoiceEngine:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
     finally:
-      with self._turn_lock:
-        is_latest = self._active_turn_id == turn_id
-        if is_latest:
-          self._turn_active.clear()
-      if is_latest:
-        was_speaking = self._speaking_event.is_set()
-        self._thinking_event.clear()
-        self._speaking_event.clear()
-        if was_speaking:
-          self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
-        if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
-          self.overlay.update(active=True, phase="listening")
+      self._finish_turn(turn_id, turn_cancel)
 
   def _cancel_active_turn(self) -> None:
     with self._turn_lock:
@@ -696,19 +698,7 @@ class VoiceEngine:
       t.join(timeout=timeout)
 
   def _start_turn(self, pcm_bytes: bytes) -> None:
-    self._cancel_active_turn()
-    self._wait_active_turn(timeout=0.8)
-
-    turn_cancel = threading.Event()
-    with self._turn_lock:
-      self._active_turn_id += 1
-      turn_id = self._active_turn_id
-      self._active_turn_cancel = turn_cancel
-      self._turn_active.set()
-      self.player.clear_interrupt()
-      t = threading.Thread(target=self._run_turn, args=(pcm_bytes, turn_id, turn_cancel), daemon=True)
-      self._turn_thread = t
-    t.start()
+    self._spawn_turn(self._run_turn, (pcm_bytes,), wait_timeout=0.8)
 
   def _is_current_turn(self, turn_id: int, turn_cancel: threading.Event) -> bool:
     if turn_cancel.is_set() or self._stop_event.is_set():
@@ -782,12 +772,7 @@ class VoiceEngine:
         )
         return
 
-      reflex_reply = None
-      if self.reflex_fn:
-        try:
-          reflex_reply = self.reflex_fn(user_text, history=list(self.history))
-        except TypeError:
-          reflex_reply = self.reflex_fn(user_text)
+      reflex_reply = self.reflex_fn(user_text, history=list(self.history)) if self.reflex_fn else None
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
@@ -812,14 +797,9 @@ class VoiceEngine:
       # - 'background' runs heavy coding-agent jobs concurrently while desktop commands stay live
       if not self.once and hasattr(self.brain, "plan_turn"):
         current_fn = lambda: self._is_current_turn(turn_id, turn_cancel)
-        try:
-          mode, text, bg_runner = self.brain.plan_turn(
-            user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
-          )
-        except TypeError:
-          mode, text, bg_runner = self.brain.plan_turn(
-            user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks
-          )
+        mode, text, bg_runner = self.brain.plan_turn(
+          user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
+        )
         if not self._is_current_turn(turn_id, turn_cancel):
           return
         _vlog("reply", source=f"router:{mode}", text=text)
@@ -867,18 +847,7 @@ class VoiceEngine:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
     finally:
-      with self._turn_lock:
-        is_latest = self._active_turn_id == turn_id
-        if is_latest:
-          self._turn_active.clear()
-      if is_latest:
-        was_speaking = self._speaking_event.is_set()
-        self._thinking_event.clear()
-        self._speaking_event.clear()
-        if was_speaking:
-          self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
-        if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
-          self.overlay.update(active=True, phase="listening")
+      self._finish_turn(turn_id, turn_cancel)
 
   def _next_filler(self) -> str:
     phrase = FILLER_PHRASES[self._filler_idx % len(FILLER_PHRASES)]
@@ -901,10 +870,7 @@ class VoiceEngine:
     def _stream_factory(on_filler: Callable[[str], None]) -> Iterable[str]:
       filler_cb_holder.append(on_filler)
       cancel_fn = lambda: not self._is_current_turn(turn_id, turn_cancel)
-      try:
-        return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler)
-      except TypeError:
-        return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn)
+      return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler)
 
     self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay)
 
@@ -1338,7 +1304,7 @@ def run_live_session(once: bool = False, voice: str = "", stt: str = "", record:
         ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)
         with ducker, aec:
           capture = AudioCapture(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES, target=aec.capture_target)
-          player = AudioPlayer(target=aec.playback_target)
+          player = AudioPlayer()
           speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
           stt_backend = resolve_stt_engine(chosen_stt, client, work_dir=rdir)
           _vlog("session_start", voice=chosen_voice, stt=getattr(stt_backend, "name", chosen_stt), aec=aec.active, record=bool(rec_dir))
@@ -1409,8 +1375,8 @@ def collect_doctor_report() -> dict:
   local_text = discover_local_model()
   default_agent = _resolve_default_agent_id()
 
-  capture_ok = shutil.which("pw-record") is not None or shutil.which("parecord") is not None
-  play_ok = shutil.which("pw-play") is not None or shutil.which("paplay") is not None
+  capture_ok = shutil.which("pw-record") is not None
+  play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
   brain_ready = bool(local_text is not None or default_agent)
 

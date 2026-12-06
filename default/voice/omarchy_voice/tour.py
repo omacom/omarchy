@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import queue
 import re
-import shutil
 import socket
 import subprocess
 import threading
@@ -31,8 +30,6 @@ from .client import ModelHold, VoiceAPIClient, ensure_voice_model_running
 from .engine import (
   BARGE_IN_FRAMES,
   DEFAULT_SPEED,
-  DEFAULT_VOICE,
-  FRAME_MS,
   FRAME_SAMPLES,
   MAX_UTTERANCE_SECS,
   MIC_PREAMP_GAIN,
@@ -590,122 +587,127 @@ def run_tour_session(voice: str = "") -> int:
     return 0
 
   overlay = ShellOverlayBridge(state_dir, enable_ipc=True)
-  endpoint = ensure_voice_model_running()
-  client = VoiceAPIClient(endpoint)
-  client.connect()
-
-  tour = TourStateMachine()
-  ws_id, active_addr, clients = _query_hypr_snapshot()
-  tour.seed_snapshot(ws_id, active_addr, clients)
-
+  client: VoiceAPIClient | None = None
   stop_event = threading.Event()
   speak_queue: queue.Queue[tuple[str, bool] | None] = queue.Queue()
   speaking_flag = threading.Event()
   stt_busy = threading.Event()
   spk_thread: threading.Thread | None = None
+  watcher: HyprlandEventWatcher | None = None
   headphones = is_headphone_output()
   aec_enabled = has_webrtc_aec() and not headphones
   player = AudioPlayer()
   aec = PipeWireAEC(state_dir=state_dir) if aec_enabled else None
   ducker = AudioDucker(state_dir=state_dir, duck_pct=25 if headphones else 12, enabled=True)
 
-  def enqueue_speech(text: str, end_after: bool = False, interrupt: bool = True) -> None:
-    if interrupt:
-      player.interrupt()
-      client.cancel_speech()
-      while True:
-        try:
-          speak_queue.get_nowait()
-        except queue.Empty:
-          break
-    speak_queue.put((text, end_after))
+  try:
+    endpoint = ensure_voice_model_running()
+    client = VoiceAPIClient(endpoint)
+    client.connect()
 
-  def speech_worker() -> None:
-    while not stop_event.is_set():
+    tour = TourStateMachine()
+    ws_id, active_addr, clients = _query_hypr_snapshot()
+    tour.seed_snapshot(ws_id, active_addr, clients)
+
+    def enqueue_speech(text: str, end_after: bool = False, interrupt: bool = True) -> None:
+      if interrupt:
+        player.interrupt()
+        assert client is not None
+        client.cancel_speech()
+        while True:
+          try:
+            speak_queue.get_nowait()
+          except queue.Empty:
+            break
+      speak_queue.put((text, end_after))
+
+    def speech_worker() -> None:
+      assert client is not None
+      while not stop_event.is_set():
+        try:
+          item = speak_queue.get(timeout=0.15)
+        except queue.Empty:
+          continue
+        if item is None:
+          return
+        text, end_after = item
+        if stop_event.is_set():
+          return
+        player.clear_interrupt()
+        try:
+          pcm, sr = client.synthesize(text, voice=chosen_voice, speed=DEFAULT_SPEED)
+          if pcm and not stop_event.is_set():
+            speaking_flag.set()
+            overlay.update(
+              active=True,
+              phase="speaking",
+              mode="tour",
+              user_text=tour.step_badge(),
+              assistant_text=text,
+              brain="tour",
+              aec=bool(aec and aec.active),
+              bg_tasks=0,
+            )
+            player.play_pcm_s16(pcm, sr)
+        except Exception:
+          pass
+        finally:
+          speaking_flag.clear()
+          if end_after:
+            stop_event.set()
+          elif not stop_event.is_set():
+            overlay.update(
+              active=True,
+              phase="listening",
+              mode="tour",
+              user_text=tour.step_badge(),
+              assistant_text=text,
+              brain="tour",
+              aec=bool(aec and aec.active),
+              bg_tasks=0,
+            )
+
+    event_lock = threading.Lock()
+
+    def on_hypr_event(ev: str, data: str) -> None:
+      with event_lock:
+        reaction = tour.handle_hypr_event(ev, data)
+      if reaction is not None:
+        enqueue_speech(reaction.speak, end_after=reaction.done, interrupt=True)
+
+    def on_spoken_turn(pcm_bytes: bytes) -> None:
+      assert client is not None
       try:
-        item = speak_queue.get(timeout=0.15)
-      except queue.Empty:
-        continue
-      if item is None:
-        return
-      text, end_after = item
-      if stop_event.is_set():
-        return
-      player.clear_interrupt()
-      try:
-        pcm, sr = client.synthesize(text, voice=chosen_voice, speed=DEFAULT_SPEED)
-        if pcm and not stop_event.is_set():
-          speaking_flag.set()
-          overlay.update(
-            active=True,
-            phase="speaking",
-            mode="tour",
-            user_text=tour.step_badge(),
-            assistant_text=text,
-            brain="tour",
-            aec=bool(aec and aec.active),
-            bg_tasks=0,
-          )
-          player.play_pcm_s16(pcm, sr)
+        if is_session_locked():
+          stop_event.set()
+          return
+        user_text = client.transcribe(normalize_utterance_pcm(pcm_bytes), sample_rate=SAMPLE_RATE).strip()
+        if not user_text or stop_event.is_set():
+          return
+        overlay.update(active=True, phase="thinking", mode="tour", user_text=user_text, assistant_text="")
+        with event_lock:
+          cmd_reaction = tour.handle_voice_command(user_text)
+          step_now = tour.current_step
+        if cmd_reaction is not None:
+          enqueue_speech(cmd_reaction.speak, end_after=cmd_reaction.done, interrupt=True)
+          return
+        reply = _ask_tour_coach(user_text, step_now)
+        enqueue_speech(reply, end_after=False, interrupt=True)
       except Exception:
         pass
       finally:
-        speaking_flag.clear()
-        if end_after:
-          stop_event.set()
-        elif not stop_event.is_set():
-          overlay.update(
-            active=True,
-            phase="listening",
-            mode="tour",
-            user_text=tour.step_badge(),
-            assistant_text=text,
-            brain="tour",
-            aec=bool(aec and aec.active),
-            bg_tasks=0,
-          )
+        stt_busy.clear()
 
-  event_lock = threading.Lock()
+    watcher = HyprlandEventWatcher(sock_path, on_hypr_event)
 
-  def on_hypr_event(ev: str, data: str) -> None:
-    with event_lock:
-      reaction = tour.handle_hypr_event(ev, data)
-    if reaction is not None:
-      enqueue_speech(reaction.speak, end_after=reaction.done, interrupt=True)
+    import signal
+    def handle_sig(*_):
+      stop_event.set()
+      player.interrupt()
 
-  def on_spoken_turn(pcm_bytes: bytes) -> None:
-    try:
-      if is_session_locked():
-        stop_event.set()
-        return
-      user_text = client.transcribe(normalize_utterance_pcm(pcm_bytes), sample_rate=SAMPLE_RATE).strip()
-      if not user_text or stop_event.is_set():
-        return
-      overlay.update(active=True, phase="thinking", mode="tour", user_text=user_text, assistant_text="")
-      with event_lock:
-        cmd_reaction = tour.handle_voice_command(user_text)
-        step_now = tour.current_step
-      if cmd_reaction is not None:
-        enqueue_speech(cmd_reaction.speak, end_after=cmd_reaction.done, interrupt=True)
-        return
-      reply = _ask_tour_coach(user_text, step_now)
-      enqueue_speech(reply, end_after=False, interrupt=True)
-    except Exception:
-      pass
-    finally:
-      stt_busy.clear()
+    signal.signal(signal.SIGTERM, handle_sig)
+    signal.signal(signal.SIGINT, handle_sig)
 
-  watcher = HyprlandEventWatcher(sock_path, on_hypr_event)
-
-  import signal
-  def handle_sig(*_):
-    stop_event.set()
-    player.interrupt()
-
-  signal.signal(signal.SIGTERM, handle_sig)
-  signal.signal(signal.SIGINT, handle_sig)
-
-  try:
     with ModelHold(endpoint), ducker:
       source_target: str | None = None
       if aec is not None:
@@ -824,7 +826,8 @@ def run_tour_session(voice: str = "") -> int:
                 _dispatch_utterance(utterance)
   finally:
     stop_event.set()
-    watcher.stop()
+    if watcher is not None:
+      watcher.stop()
     player.interrupt()
     speak_queue.put(None)
     if spk_thread is not None and spk_thread.is_alive():
@@ -834,7 +837,8 @@ def run_tour_session(voice: str = "") -> int:
         aec.__exit__(None, None, None)
       except Exception:
         pass
-    client.close()
+    if client is not None:
+      client.close()
     overlay.update(active=False, phase="idle", mode="live", user_text="", assistant_text="", bg_tasks=0)
     release_session_lock(state_dir, lock_fp)
 

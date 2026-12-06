@@ -5,12 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 import http.client
 import json
-import math
-import os
 from pathlib import Path
 import shutil
 import socket
-import struct
 import subprocess
 import threading
 import urllib.parse
@@ -233,16 +230,19 @@ class _KeepAliveChannel:
       except OSError:
         pass
 
+  def _reset_conn_locked(self) -> None:
+    if self._conn is not None:
+      try:
+        self._conn.close()
+      except Exception:
+        pass
+      self._conn = None
+    self._active_sock = None
+
   def close(self) -> None:
     self.abort_inflight()
     with self._lock:
-      if self._conn is not None:
-        try:
-          self._conn.close()
-        except Exception:
-          pass
-        self._conn = None
-      self._active_sock = None
+      self._reset_conn_locked()
 
   def request(
     self,
@@ -261,13 +261,7 @@ class _KeepAliveChannel:
     with self._lock:
       if self._aborted:
         self._aborted = False
-        if self._conn is not None:
-          try:
-            self._conn.close()
-          except Exception:
-            pass
-          self._conn = None
-        self._active_sock = None
+        self._reset_conn_locked()
       last_err: Exception | None = None
       for _ in range(attempts):
         try:
@@ -279,19 +273,11 @@ class _KeepAliveChannel:
           data = resp.read()
           resp_headers = {k.lower(): v for k, v in resp.getheaders()}
           if resp_headers.get("connection", "").lower() == "close":
-            self._conn.close()
-            self._conn = None
-            self._active_sock = None
+            self._reset_conn_locked()
           return resp.status, resp_headers, data
         except (http.client.HTTPException, OSError) as exc:
           last_err = exc
-          if self._conn is not None:
-            try:
-              self._conn.close()
-            except Exception:
-              pass
-            self._conn = None
-          self._active_sock = None
+          self._reset_conn_locked()
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 
 

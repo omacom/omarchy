@@ -604,21 +604,10 @@ def try_local_reflex(
   m = re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower)
   if m:
     target = m.group(1).strip()
-    if target in ("browser", "web browser", "browser window", "internet"):
-      launch(["omarchy-launch-browser"])
-      return "Opening browser."
-    if target in ("private browser", "incognito", "incognito browser", "private window", "incognito window"):
-      launch(["omarchy-launch-browser", "--private"])
-      return "Opening private browser."
-    if target in ("terminal", "terminal window", "shell"):
-      launch(["omarchy-launch-terminal"])
-      return "Opening terminal."
-    if target in ("editor", "code editor", "text editor"):
-      launch(["omarchy-launch-editor"])
-      return "Opening editor."
-    if target in ("files", "file manager", "finder"):
-      launch(["omarchy-launch-files"])
-      return "Opening files."
+    if target in _BUILTIN_APP_LAUNCHERS:
+      cmd, label = _BUILTIN_APP_LAUNCHERS[target]
+      launch(cmd)
+      return f"Opening {label}."
 
     private = False
     url_target = target
@@ -717,6 +706,28 @@ def _launch_detached(cmd: list[str]) -> None:
   )
 
 
+_BUILTIN_APP_LAUNCHERS: dict[str, tuple[list[str], str]] = {
+  "browser": (["omarchy-launch-browser"], "browser"),
+  "web browser": (["omarchy-launch-browser"], "browser"),
+  "browser window": (["omarchy-launch-browser"], "browser"),
+  "internet": (["omarchy-launch-browser"], "browser"),
+  "private browser": (["omarchy-launch-browser", "--private"], "private browser"),
+  "incognito": (["omarchy-launch-browser", "--private"], "private browser"),
+  "incognito browser": (["omarchy-launch-browser", "--private"], "private browser"),
+  "private window": (["omarchy-launch-browser", "--private"], "private browser"),
+  "incognito window": (["omarchy-launch-browser", "--private"], "private browser"),
+  "terminal": (["omarchy-launch-terminal"], "terminal"),
+  "terminal window": (["omarchy-launch-terminal"], "terminal"),
+  "shell": (["omarchy-launch-terminal"], "terminal"),
+  "editor": (["omarchy-launch-editor"], "editor"),
+  "text editor": (["omarchy-launch-editor"], "editor"),
+  "code editor": (["omarchy-launch-editor"], "editor"),
+  "files": (["omarchy-launch-files"], "files"),
+  "file manager": (["omarchy-launch-files"], "files"),
+  "finder": (["omarchy-launch-files"], "files"),
+}
+
+
 def _open_app_tool(
   name: str,
   spawn: Callable[[list[str]], None] | None = None,
@@ -728,22 +739,8 @@ def _open_app_tool(
   if not target:
     return "error: empty app name"
 
-  builtin_map = {
-    "browser": (["omarchy-launch-browser"], "browser"),
-    "web browser": (["omarchy-launch-browser"], "browser"),
-    "internet": (["omarchy-launch-browser"], "browser"),
-    "private browser": (["omarchy-launch-browser", "--private"], "private browser"),
-    "incognito": (["omarchy-launch-browser", "--private"], "private browser"),
-    "terminal": (["omarchy-launch-terminal"], "terminal"),
-    "shell": (["omarchy-launch-terminal"], "terminal"),
-    "editor": (["omarchy-launch-editor"], "editor"),
-    "text editor": (["omarchy-launch-editor"], "text editor"),
-    "code editor": (["omarchy-launch-editor"], "code editor"),
-    "files": (["omarchy-launch-files"], "files"),
-    "file manager": (["omarchy-launch-files"], "files"),
-  }
-  if target in builtin_map:
-    cmd, label = builtin_map[target]
+  if target in _BUILTIN_APP_LAUNCHERS:
+    cmd, label = _BUILTIN_APP_LAUNCHERS[target]
     if spawn is None and not shutil.which(cmd[0]):
       return f"not_installed: {label} launcher is not available on this system"
     launch(cmd)
@@ -1349,18 +1346,36 @@ def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
   if not isinstance(content, list) or not content:
     return None, 0.0
 
-  # Find the value tokens right after `"name": "` in Qwen's `<tool_call>\n{"name": "<tool>"...}`
-  saw_name_key = False
-  saw_colon = False
-  in_tool_name = False
+  # Scan sequentially through `"name"` -> `:` -> `"` -> tool-name tokens in Qwen's tool_call JSON.
+  stage = 0  # 0=seeking "name", 1=seeking ":", 2=seeking opening '"', 3=recording tool name
   logp_sum = 0.0
   token_count = 0
   escalate_alt = 0.0
 
-  def _record_token(piece: str, item: dict) -> bool:
-    nonlocal logp_sum, token_count, escalate_alt
+  for item in content[:24]:
+    if not isinstance(item, dict):
+      continue
+    piece = str(item.get("token") or "")
+    for marker in ("name", ":", '"'):
+      if stage == 0 and marker == "name":
+        if "name" not in piece:
+          break
+        piece = piece.split("name", 1)[1]
+        stage = 1
+      elif stage == 1 and marker == ":":
+        if ":" not in piece:
+          break
+        piece = piece.split(":", 1)[1]
+        stage = 2
+      elif stage == 2 and marker == '"':
+        if '"' not in piece:
+          break
+        piece = piece.split('"', 1)[1]
+        stage = 3
+    if stage < 3 or not piece:
+      continue
     lp = item.get("logprob")
-    has_delim = ('"' in piece) or ("," in piece) or ("}" in piece)
+    has_delim = any(ch in piece for ch in ('"', ",", "}"))
     prefix = re.split(r'[",}]', piece, maxsplit=1)[0] if has_delim else piece
     if prefix.strip() and isinstance(lp, (int, float)):
       logp_sum += float(lp)
@@ -1373,43 +1388,7 @@ def _extract_tool_confidence(choice: dict) -> tuple[float | None, float]:
           alt_lp = alt.get("logprob")
           if alt_tok.startswith("esc") and isinstance(alt_lp, (int, float)):
             escalate_alt = max(escalate_alt, math.exp(float(alt_lp)))
-    return has_delim
-
-  for item in content[:24]:
-    if not isinstance(item, dict):
-      continue
-    tok = str(item.get("token") or "")
-    if not saw_name_key:
-      if "name" in tok:
-        saw_name_key = True
-        rest = tok.split("name", 1)[1]
-        if ":" in rest:
-          saw_colon = True
-          after_colon = rest.split(":", 1)[1]
-          if '"' in after_colon:
-            in_tool_name = True
-            tail = after_colon.split('"', 1)[1]
-            if tail and _record_token(tail, item):
-              break
-      continue
-    if not saw_colon:
-      if ":" in tok:
-        saw_colon = True
-        after_colon = tok.split(":", 1)[1]
-        if '"' in after_colon:
-          in_tool_name = True
-          tail = after_colon.split('"', 1)[1]
-          if tail and _record_token(tail, item):
-            break
-      continue
-    if not in_tool_name:
-      if '"' in tok:
-        in_tool_name = True
-        tail = tok.split('"', 1)[1]
-        if tail and _record_token(tail, item):
-          break
-      continue
-    if _record_token(tok, item):
+    if has_delim:
       break
 
   if token_count == 0:

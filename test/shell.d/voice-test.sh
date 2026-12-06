@@ -59,7 +59,7 @@ import sys
 import threading
 import time
 
-from omarchy_voice.audio import AudioCapture, AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   LocalModelBrain,
   RoutedVoiceBrain,
@@ -600,7 +600,7 @@ class FakeClient:
 
 class FakeBrain:
   name = "fake-brain"
-  def stream_reply(self, user_text, history, cancel_check=None):
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None):
     yield f"Reply to {user_text}. "
     yield "More details follow here."
 
@@ -695,7 +695,7 @@ assert len(aec_cli.stt_payloads) == 2, f"expected 2 turns after barge-in, got {l
 # --- Regression: slow brain triggers spoken filler without leaking filler into history ---
 class SlowBrain:
   name = "agent:codex"
-  def stream_reply(self, user_text, history, cancel_check=None):
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None):
     time.sleep(0.18)
     yield "The tests are all passing."
 
@@ -731,7 +731,7 @@ class ConcurrentBrain:
   def __init__(self):
     self.bg_release = threading.Event()
     self.turn_num = 0
-  def plan_turn(self, user_text, history, on_cancel_tasks=None):
+  def plan_turn(self, user_text, history, on_cancel_tasks=None, is_current=None):
     self.turn_num += 1
     if self.turn_num == 1:
       def _bg(cancel_check):
@@ -1082,10 +1082,6 @@ agent_only_brain._route_with_confidence = lambda user_text, history=None: (
 )
 m_safe, txt_safe, bg_safe = agent_only_brain.plan_turn("Lock it.", [])
 assert m_safe == "local" and bg_safe is None and "again" in txt_safe.lower(), (m_safe, txt_safe, bg_safe)
-
-# AudioCapture context manager closes cleanly (used by `with capture:` in tour.py)
-with AudioCapture() as cap_cm:
-  assert isinstance(cap_cm, AudioCapture)
 
 # Smart Turn patience: returning False mid-sentence extends silence window so resumption stays one turn
 class SmartTurnClient(FakeClient):

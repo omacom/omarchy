@@ -150,11 +150,6 @@ class PipeWireAEC:
   def capture_target(self) -> str | None:
     return AEC_SOURCE_NAME if self.active else None
 
-  @property
-  def playback_target(self) -> str | None:
-    # Monitor-mode AEC taps the physical sink monitor directly, so playback always uses the default sink.
-    return None
-
   def _wait_for_source(self, timeout: float = 1.5) -> bool:
     if not shutil.which("pactl"):
       return True
@@ -496,38 +491,23 @@ class AudioCapture:
     self._stop = threading.Event()
 
   def frames(self) -> Iterator[bytes]:
-    if shutil.which("pw-record"):
-      cmd = [
-        "pw-record",
-        "--rate",
-        str(self.sample_rate),
-        "--channels",
-        "1",
-        "--format",
-        "s16",
-        "--raw",
-        "--latency",
-        "32ms",
-      ]
-      if self.target:
-        cmd.extend(["--target", self.target])
-      cmd.append("-")
-    elif shutil.which("parecord"):
-      cmd = [
-        "parecord",
-        "--raw",
-        "--rate",
-        str(self.sample_rate),
-        "--channels",
-        "1",
-        "--format",
-        "s16le",
-        "--latency-msec=32",
-      ]
-      if self.target:
-        cmd.extend(["--device", self.target])
-    else:
-      raise RuntimeError("Neither pw-record nor parecord is installed")
+    if not shutil.which("pw-record"):
+      raise RuntimeError("pw-record is not installed")
+    cmd = [
+      "pw-record",
+      "--rate",
+      str(self.sample_rate),
+      "--channels",
+      "1",
+      "--format",
+      "s16",
+      "--raw",
+      "--latency",
+      "32ms",
+    ]
+    if self.target:
+      cmd.extend(["--target", self.target])
+    cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
     self._proc = subprocess.Popen(
@@ -572,8 +552,7 @@ class AudioCapture:
 class AudioPlayer:
   """Interruptible PipeWire PCM player with <20ms barge-in teardown."""
 
-  def __init__(self, target: str | None = None) -> None:
-    self.target = target
+  def __init__(self) -> None:
     self._lock = threading.Lock()
     self._proc: subprocess.Popen[bytes] | None = None
     self._interrupted = threading.Event()
@@ -597,38 +576,21 @@ class AudioPlayer:
     if not pcm_bytes or self._interrupted.is_set():
       return False
 
-    if shutil.which("pw-play"):
-      cmd = [
-        "pw-play",
-        "--rate",
-        str(sample_rate),
-        "--channels",
-        "1",
-        "--format",
-        "s16",
-        "--raw",
-        "--latency",
-        "24ms",
-      ]
-      if self.target:
-        cmd.extend(["--target", self.target])
-      cmd.append("-")
-    elif shutil.which("paplay"):
-      cmd = [
-        "paplay",
-        "--raw",
-        "--rate",
-        str(sample_rate),
-        "--channels",
-        "1",
-        "--format",
-        "s16le",
-        "--latency-msec=24",
-      ]
-      if self.target:
-        cmd.extend(["--device", self.target])
-    else:
-      raise RuntimeError("Neither pw-play nor paplay is installed")
+    if not shutil.which("pw-play"):
+      raise RuntimeError("pw-play is not installed")
+    cmd = [
+      "pw-play",
+      "--rate",
+      str(sample_rate),
+      "--channels",
+      "1",
+      "--format",
+      "s16",
+      "--raw",
+      "--latency",
+      "24ms",
+      "-",
+    ]
 
     with self._lock:
       if self._interrupted.is_set():

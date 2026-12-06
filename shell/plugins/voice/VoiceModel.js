@@ -43,8 +43,6 @@ function stateFromPayload(payloadJson) {
     } catch (e) {
       parsed = {}
     }
-  } else if (payloadJson && typeof payloadJson === "object" && !Array.isArray(payloadJson)) {
-    parsed = payloadJson
   }
 
   var active = parsed.active === true

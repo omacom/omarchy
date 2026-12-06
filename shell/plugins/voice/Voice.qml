@@ -68,10 +68,7 @@ Item {
   }
 
   function close() {
-    opened = false
-    phase = "idle"
-    label = "Idle"
-    caption = ""
+    applyState("")
   }
 
   // Stop active or starting voice capture immediately when the desktop locks so
@@ -109,12 +106,6 @@ Item {
     }
     function close(): string {
       root.close()
-      return "ok"
-    }
-    function state(): string {
-      return root.opened ? root.phase : "closed"
-    }
-    function ping(): string {
       return "ok"
     }
   }
