@@ -1062,7 +1062,7 @@ pass "refresh saves who each home is signed in as now"
   mkdir -p "$HOME/.claude"
   : >"$OMARCHY_TEST_BROWSER_LOG"
   OMARCHY_TEST_LOGIN_NEEDS_TERMINAL=1 OMARCHY_TEST_LOGIN_UUID=acct-claude OMARCHY_TEST_LOGIN_EMAIL=claude@example.com \
-    omarchy-agent-account-add --events claude </dev/null >"$test_tmp/events-claude-first-output" || true
+    omarchy-agent-account-add --events claude </dev/null >"$test_tmp/events-claude-first-output"
   grep -qx "default https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
     fail "Claude's first sign-in from the panel opens its browser" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
   grep -qx "@@omarchy done Signed in to Claude." "$test_tmp/events-claude-first-output" ||
