@@ -1319,18 +1319,26 @@ ShellRoot {
     return true
   }
 
+  property string recentOverlayTargetPlugin: ""
   property string recentOverlayTargetWindow: ""
   property double recentOverlayTargetAt: 0
   property var pendingTargetWindows: ({})
 
-  function recordOverlayTargetWindow(address) {
+  function recordOverlayTargetWindow(pluginId, address) {
+    var id = pluginId ? shell.pluginRegistry.resolveEnabledId(String(pluginId)) : ""
     var addr = String(address || "")
-    if (!addr) return
+    if (!id || !addr) {
+      recentOverlayTargetPlugin = ""
+      recentOverlayTargetWindow = ""
+      recentOverlayTargetAt = 0
+      return
+    }
+    recentOverlayTargetPlugin = id
     recentOverlayTargetWindow = addr
     recentOverlayTargetAt = Date.now()
   }
 
-  function summon(pluginId, payloadJson) {
+  function summon(pluginId, payloadJson, explicitTargetAddress) {
     if (shell.startupDeferring || deferredStartupTimer.running) {
       if (!shell.pluginReloading) shell.syncPanelEntries()
     }
@@ -1355,17 +1363,20 @@ ShellRoot {
       if (!summoned) console.warn("summon: no live bar widget for:", id)
       return summoned === true
     }
-    var menuId = shell.pluginRegistry.resolveEnabledId("omarchy.menu")
-    var targetAddr = ""
-    if (id !== menuId && shell.recentOverlayTargetWindow && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
+    var targetAddr = String(explicitTargetAddress || "")
+    if (targetAddr) {
+      shell.recentOverlayTargetPlugin = ""
+      shell.recentOverlayTargetWindow = ""
+      shell.recentOverlayTargetAt = 0
+    } else if (shell.recentOverlayTargetPlugin === id && shell.recentOverlayTargetWindow && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
       targetAddr = shell.recentOverlayTargetWindow
+      shell.recentOverlayTargetPlugin = ""
       shell.recentOverlayTargetWindow = ""
       shell.recentOverlayTargetAt = 0
     } else {
-      if (id === menuId) {
-        shell.recentOverlayTargetWindow = ""
-        shell.recentOverlayTargetAt = 0
-      }
+      shell.recentOverlayTargetPlugin = ""
+      shell.recentOverlayTargetWindow = ""
+      shell.recentOverlayTargetAt = 0
       targetAddr = Hyprland.activeToplevel ? String(Hyprland.activeToplevel.address || "") : ""
     }
     var nextTargets = ({})

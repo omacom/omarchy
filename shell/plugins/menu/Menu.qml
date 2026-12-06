@@ -178,7 +178,7 @@ Item {
     resultProc.running = true
   }
 
-  function runAction(action) {
+  function runAction(action, targetWindowAddress, itemId) {
     var command = String(action || "")
     if (!command) return
 
@@ -188,7 +188,15 @@ Item {
         root.open(summon.payload)
         return
       }
-      if (root.shell && root.shell.summon(summon.id, summon.payload)) return
+      if (root.shell && root.shell.summon(summon.id, summon.payload, targetWindowAddress || "")) return
+    }
+
+    var targetOverlay = MenuModel.overlayTargetForAction(itemId, command)
+    if (root.shell && typeof root.shell.recordOverlayTargetWindow === "function") {
+      if (targetOverlay && targetWindowAddress)
+        root.shell.recordOverlayTargetWindow(targetOverlay, targetWindowAddress)
+      else
+        root.shell.recordOverlayTargetWindow("", "")
     }
 
     Util.execDetached(command)
@@ -1025,12 +1033,10 @@ Item {
     if (!id) { cancel(); return }
 
     var targetAddr = Hyprland.activeToplevel ? String(Hyprland.activeToplevel.address || "") : ""
-    if (targetAddr && root.shell && typeof root.shell.recordOverlayTargetWindow === "function")
-      root.shell.recordOverlayTargetWindow(targetAddr)
     applySerial = requestSerial
     opened = false
     filterText = ""
-    root.runAction(action)
+    root.runAction(action, targetAddr, id)
   }
 
   function cancel() {
