@@ -39,7 +39,11 @@ IFS=: read -r -a dirs <<<"$PATH"
 for dir in "${dirs[@]}"; do
   [[ $dir == "$dispatchers" ]] || cli_path+="${cli_path:+:}$dir"
 done
-if ! read -r agent_binary < <(type -aP "$provider" | grep -vF /omarchy/agent-accounts/bin/); then
+# Command substitution waits for its pipeline. A process substitution here can
+# still be running at the exec below, and the agent that exec replaces never reaps
+# it, leaving a zombie for as long as that agent runs.
+agent_binary=$(type -aP "$provider" | grep -vF /omarchy/agent-accounts/bin/ | sed -n '1p') || true
+if [[ -z $agent_binary ]]; then
   rm -f "$dispatchers/$provider"
   echo "$provider: command not found" >&2
   exit 127
