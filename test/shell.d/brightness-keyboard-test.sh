@@ -28,6 +28,7 @@ run_keyboard() { bash "$keyboard" --no-osd "$@"; }
 
 echo 2 >"$LED_LEVEL"
 run_keyboard off
+[[ $(<"$LED_LEVEL") == "0" ]] || fail "off blanks the keyboard before the key step"
 run_keyboard up
 [[ $(<"$LED_LEVEL") == "3" ]] || fail "the key steps from the saved level while blanked"
 run_keyboard restore
@@ -47,3 +48,18 @@ echo 1 >"$LED_LEVEL"
 run_keyboard restore
 [[ $(<"$LED_LEVEL") == "1" ]] || fail "wake preserves a firmware relight"
 pass "wake preserves a firmware relight"
+
+echo 2 >"$LED_LEVEL"
+run_keyboard off
+run_keyboard off
+run_keyboard restore
+[[ $(<"$LED_LEVEL") == "2" ]] || fail "a repeated blank retains the saved level"
+pass "a repeated blank retains the saved level"
+
+echo 3 >"$LED_LEVEL"
+run_keyboard off
+echo 1 >"$LED_LEVEL"
+run_keyboard off
+run_keyboard restore
+[[ $(<"$LED_LEVEL") == "1" ]] || fail "a second blank saves a recently relit level"
+pass "a second blank saves a recently relit level"
