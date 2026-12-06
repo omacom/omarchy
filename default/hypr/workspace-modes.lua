@@ -498,7 +498,9 @@ end
 -- config on its main thread, so no subprocess here.
 local function dock_enabled()
   local content
-  local user_file = io.open(paths.config_home .. "/omarchy/shell.json", "r")
+  -- Same user path as omarchy-dock and the shell host
+  -- ($HOME/.config/omarchy/shell.json), not XDG_CONFIG_HOME.
+  local user_file = io.open(paths.home .. "/.config/omarchy/shell.json", "r")
   if user_file then
     content = user_file:read("*a") or ""
     user_file:close()
