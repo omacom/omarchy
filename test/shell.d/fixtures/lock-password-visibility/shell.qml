@@ -40,33 +40,45 @@ ShellRoot {
     repeat: false
     onTriggered: {
       try {
-        var component = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/LockView.qml", Component.PreferSynchronous)
-        if (component.status !== Component.Ready) {
-          root.fail("LockView failed to load: " + component.errorString())
-          return
-        }
-
-        var view = component.createObject(host, { width: 800, height: 600, loadBackground: false })
-        if (!view) {
-          root.fail("LockView failed to instantiate: " + component.errorString())
-          return
-        }
-
-        // The lock service owns the typed text and the reveal, and its session
-        // surface binds them into the view and takes the view's edits back.
-        // Wire the view to a real service the same way, so the clear, submit
-        // and eye paths go through the service's own re-mask rules. The
-        // brightness commands its blank runs are stubbed by the test script.
+        // The session lock's surface shows SessionLockView, which binds the lock
+        // service's typed text and reveal into the view and sends the view's
+        // edits back. Build that surface from the service's own delegate, without
+        // locking anything, so the clear, submit and eye paths run through the
+        // production wiring and the service's own re-mask rules. The commands
+        // its blank and wake run are stubbed by the test script.
         var serviceComponent = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
         var service = serviceComponent.status === Component.Ready ? serviceComponent.createObject(host, { omarchyPath: root.rootPath }) : null
         if (!service) {
           root.fail("the lock service failed to load: " + serviceComponent.errorString())
           return
         }
-        view.passwordText = Qt.binding(function() { return service.enteredPassword })
-        view.passwordVisible = Qt.binding(function() { return service.passwordVisible })
-        view.passwordTextEdited.connect(function(password) { service.enteredPassword = password })
-        view.passwordVisibleEdited.connect(function(visible) { service.passwordVisible = visible })
+
+        var surfaceDelegate = null
+        var serviceObjects = service.data || []
+        for (var o = 0; o < serviceObjects.length; o++) {
+          if (serviceObjects[o].surface instanceof Component) surfaceDelegate = serviceObjects[o].surface
+        }
+        if (!surfaceDelegate) {
+          root.fail("the lock service has no session lock surface delegate")
+          return
+        }
+        var surface = surfaceDelegate.createObject(host)
+        if (!surface) {
+          root.fail("the session lock surface failed to instantiate: " + surfaceDelegate.errorString())
+          return
+        }
+
+        var view = findFirstByTest(surface.contentItem, function(node) {
+          return node.service !== undefined && node.passwordVisible !== undefined
+        })
+        if (!view) {
+          root.fail("the session lock surface shows no view bound to the service")
+          return
+        }
+        root.assertTrue(view.service === service, "the session lock view is bound to its own service")
+        view.anchors.fill = undefined
+        view.width = 800
+        view.height = 600
 
         // The objectName is the handle the test wants the view to expose, but a
         // missing one must not skip the behaviour below it, so fall back to the
@@ -246,7 +258,7 @@ ShellRoot {
           }
         }
 
-        view.destroy()
+        surface.destroy()
         service.destroy()
       } catch (error) {
         root.fail("lock password visibility fixture threw: " + error)
