@@ -73,7 +73,7 @@ Item {
 
   // A slow desktop would otherwise play the opening frames behind the startup cover.
   function startIntro() {
-    if (!checked || introStarted || (!sessionConsumed && !desktopReady)) return
+    if (introStarted || (!sessionConsumed && !desktopReady)) return
     introStarted = true
     introProc.running = true
   }
@@ -242,6 +242,12 @@ Item {
       if (!root.themeToken) root.themeBackground = ""
       root.startupMediaReady = true
       root.endStartup()
+      // A launcher still waiting for OWE must not start the clip after the cover clears.
+      if (!root.introStarted || introProc.running) {
+        root.introStarted = true
+        introProc.running = false
+        Quickshell.execDetached(["omarchy-theme-bg-boot-intro", "--mark-only"])
+      }
     }
   }
 

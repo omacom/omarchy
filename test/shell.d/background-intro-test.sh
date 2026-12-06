@@ -88,6 +88,13 @@ resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" XDG_RUNTIME_DIR="$intro_
 [[ -z $resolved ]] || fail "enabling midway through a login does not start a delayed intro" "$resolved"
 
 : >"$command_log"
+PATH="$command_bin:$PATH" HOME="$intro_home" XDG_RUNTIME_DIR="$intro_runtime" COMMAND_LOG="$command_log" OMARCHY_SESSION_ID=timed-out-boot "$ROOT/bin/omarchy-theme-bg-boot-intro" --mark-only
+[[ $(<"$marker") == "timed-out-boot" ]] || fail "a timed-out startup consumes the login"
+PATH="$command_bin:$PATH" HOME="$intro_home" XDG_RUNTIME_DIR="$intro_runtime" COMMAND_LOG="$command_log" OMARCHY_SESSION_ID=timed-out-boot "$ROOT/bin/omarchy-theme-bg-boot-intro"
+[[ ! -s $command_log ]] || fail "a timed-out startup skips playback for the rest of the login"
+pass "a timed-out startup consumes the login without playing a late intro"
+
+: >"$command_log"
 PATH="$command_bin:$PATH" HOME="$intro_home" XDG_RUNTIME_DIR="$intro_runtime" COMMAND_LOG="$command_log" ANIMATIONS=off OMARCHY_SESSION_ID=still-boot "$ROOT/bin/omarchy-theme-bg-boot-intro"
 [[ $(<"$marker") == "still-boot" ]] || fail "with animations off the session is consumed"
 ! grep -q '^owe: intro ' "$command_log" || fail "with animations off no intro plays"

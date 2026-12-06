@@ -15,10 +15,12 @@ ShellRoot {
 
     onStartupSettledChanged: {
       if (!startupSettled) return
-      const ok = !fakeHost.pluginReloading
+      const failures = []
+      if (fakeHost.pluginReloading) failures.push("The intro process exited before the desktop was ready")
+      if (!startupPending) failures.push("The intro process did not run before the startup timeout")
       const payload = JSON.stringify({
-        ok: ok,
-        failures: ok ? [] : ["The intro process exited before the desktop was ready"]
+        ok: failures.length === 0,
+        failures: failures
       })
       Quickshell.execDetached(["bash", "-c", 'printf "%s" "$1" > "$2"', "_",
         payload, Quickshell.env("OMARCHY_QML_TEST_RESULT")])
