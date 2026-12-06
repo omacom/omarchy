@@ -168,10 +168,11 @@ def base_record(stats: dict[str, Any] | None = None) -> dict[str, Any]:
 def collect(max_age: float) -> dict[str, Any]:
   record = base_record(cached_local_stats(max_age))
   # A key puts Gemini API in use before it has spent anything; without one,
-  # the record carries the usage a key left, as DeepSeek's does.
-  record["ready"] = record["hasLocalStats"]
-  if api_key():
-    record.update(ready=True, tierLabel=TIER_LABEL)
+  # the record carries the usage a key left, as DeepSeek's does. Either way
+  # the line reads API, which is all that tells it from the subscription's.
+  record["ready"] = record["hasLocalStats"] or bool(api_key())
+  if record["ready"]:
+    record["tierLabel"] = TIER_LABEL
   return record
 
 
