@@ -27,12 +27,14 @@ expect("no key and no usage leaves Gemini API out", line(collect("gemini-api")),
 pi_auth(None, "google", "$GEMINI_KEY")
 expect("a key pi resolves itself isn't read", line(collect("gemini-api")), (False, ""))
 
-# Usage a key left keeps the line, still reading API, after the key is gone.
-write_pi_session(home() / ".pi/agent/sessions/--work--/s.jsonl", [pi_reply("google", model="gemini-pro-pt")])
-expect("usage a key left keeps its line reading API", line(collect("gemini-api", "--force")), (True, "API"))
-
 opencode_auth(None, "google", "AIza-saved")
 expect("a key saved in opencode puts Gemini API in use", line(collect("gemini-api")), (True, "API"))
+
+# Usage a key left keeps the line, still reading API, after the key is gone:
+# a sandbox of its own, with no key to read.
+sandbox()
+write_pi_session(home() / ".pi/agent/sessions/--work--/s.jsonl", [pi_reply("google", model="gemini-pro-pt")])
+expect("usage a key left keeps its line reading API", line(collect("gemini-api")), (True, "API"))
 
 # The panel checks a key before saving it: Google lists a model for one it
 # takes, in a header and never the URL, and refuses one it doesn't know.
