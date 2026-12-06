@@ -147,7 +147,7 @@ omarchy_splash_icu_stub() {
 
   if icupkg new "$tmp/empty.dat" &&
     genccode -q -a gcc -e "icudt${soname##*.}" -d "$tmp" "$tmp/empty.dat" &&
-    gcc -shared -nostdlib -Wl,-soname,"$soname" -o "$tmp/$soname" "$tmp/empty_dat.S"; then
+    gcc -shared -nostdlib -s -Wl,-soname,"$soname" -o "$tmp/$soname" "$tmp/empty_dat.S"; then
     add_file "$tmp/$soname" "$data" 755
   else
     warning "omarchy-splash: cannot build an empty $soname; the image carries ICU's full data"
