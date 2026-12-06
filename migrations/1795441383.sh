@@ -14,8 +14,10 @@ omarchy-mise-install cursor-agent
 omarchy-mise-install "http:muse[url=https://api.meta.ai/muse-launcher.sh,bin=muse,version_list_url=https://api.meta.ai/muse-code/channels/muse-stable,version_json_path=.version]" muse
 
 # A copy mise installed for Omarchy's declaration goes. One a mise config of
-# the user's own asks for is theirs and stays.
+# the user's own asks for is theirs and stays. Without mise there is nothing
+# to retire, so nothing is from Omarchy.
 from_omarchy() {
+  omarchy-cmd-present mise || return 1
   mise ls "$1" --json 2>/dev/null | jq -e 'length > 0 and all(.[]; .source == null)' >/dev/null
 }
 installed_version() {
@@ -117,12 +119,15 @@ EOF
 
 # Account switching for claude, codex and grok is Omarchy's own dispatchers
 # now, not mise's command wrappers, so the wrappers mise built for it go.
+# Without mise there are no wrappers pointing at it.
 wrappers="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/command-wrappers/bin"
-for command in claude codex grok; do
-  if [[ -L $wrappers/$command && $(readlink -f "$wrappers/$command") == "$(readlink -f "$(command -v mise)")" ]]; then
-    rm -f "$wrappers/$command"
-  fi
-done
+if omarchy-cmd-present mise; then
+  for command in claude codex grok; do
+    if [[ -L $wrappers/$command && $(readlink -f "$wrappers/$command") == "$(readlink -f "$(command -v mise)")" ]]; then
+      rm -f "$wrappers/$command"
+    fi
+  done
+fi
 rmdir "$wrappers" "${wrappers%/bin}" 2>/dev/null || true
 
 # SSH commands that run no shell take PATH from PAM, so the dispatchers lead
@@ -135,6 +140,8 @@ if grep -qxF "$old_path" "$pam_env"; then
 fi
 
 # The shims of what mise no longer has go first, so only a CLI really there
-# gets an account dispatcher.
-mise reshim
+# gets an account dispatcher. Without mise there is nothing to reshim.
+if omarchy-cmd-present mise; then
+  mise reshim
+fi
 omarchy-agent-account-dispatch
