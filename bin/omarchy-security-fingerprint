@@ -103,6 +103,8 @@ verify_progress() {
 }
 
 setup_fingerprint() {
+  local packages libfprint_owner
+
   echo -e "\e[32mSetting up fingerprint scanner for authentication.\n\e[0m"
 
   # Bail before installing anything if there's no reader to talk to.
@@ -111,19 +113,19 @@ setup_fingerprint() {
     exit 1
   fi
 
-  # libfprint-git tracks upstream ahead of the Arch release, so a new reader only
-  # needs a pin bump in omarchy-pkgs. It conflicts with stock libfprint, and
-  # --noconfirm answers that prompt with N; --ask 4 accepts the replacement in
-  # one transaction, so a failed install leaves the existing driver in place.
   # A Validity/Synaptics reader (e.g. the ThinkPad T480/X1C6 06cb:009a) can't be
   # driven by libfprint at all; it needs python-validity's reverse-engineered
   # driver plus open-fprintd from the AUR.
   if omarchy-hw-fingerprint-validity; then
-    validity_backend=1
     if omarchy-pkg-missing python-validity; then
       echo "Installing the python-validity driver from the AUR..."
-      if ! omarchy-pkg-aur-add python-validity; then
-        echo -e "\e[31mFailed to install python-validity.\e[0m" >&2
+      local install_validity=(omarchy-pkg-aur-add python-validity)
+      if omarchy-pkg-present fprintd; then
+        echo "The Validity client conflicts with stock fprintd. Confirm its replacement when prompted."
+        install_validity=(yay -S --needed --useask=false -- python-validity)
+      fi
+      if ! "${install_validity[@]}" || omarchy-pkg-missing python-validity; then
+        echo -e "\e[31mFailed to install python-validity. Resolve the package error, then run setup again.\e[0m" >&2
         exit 1
       fi
     fi
@@ -135,17 +137,14 @@ setup_fingerprint() {
     sudo systemctl start open-fprintd.service python3-validity.service
     packages=(usbutils)
   else
-    validity_backend=""
+    # libfprint-git tracks upstream ahead of the Arch release, so a new reader only
+    # needs a pin bump in omarchy-pkgs. It conflicts with stock libfprint, and
+    # --noconfirm answers that prompt with N; --ask 4 accepts the replacement in
+    # one transaction, so a failed install leaves the existing driver in place.
     packages=(libfprint-git fprintd usbutils)
-  fi
 
-  # --ask 4 accepts any replacement, not just the stock-libfprint one it was
-  # written for. Readers libfprint cannot drive at all run on a TOD stack instead
-  # — a libfprint fork plus a vendor blob — and that fork provides libfprint too,
-  # so this would remove the only driver they have without asking. Check who owns
-  # the library: the TOD packages are named differently per vendor.
-  # Validity readers don't use libfprint at all, so their usbutils-only set stands.
-  if [[ -z $validity_backend ]]; then
+    # --ask 4 also accepts replacing a vendor TOD fork, which provides the same
+    # library. Keep it: those readers rely on the vendor's driver.
     libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
     if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
       echo -e "\e[33mlibfprint is provided by $libfprint_owner; keeping it and skipping libfprint-git.\e[0m"

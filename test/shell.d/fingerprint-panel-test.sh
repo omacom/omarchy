@@ -42,3 +42,75 @@ assertEqual(model.suggestFinger(model.FINGERS), '', 'ten enrolled fingers leave 
 JS
 
 pass "fingerprint panel event model"
+
+root=()
+if (( EUID != 0 )); then
+  if ! unshare -Ur true >/dev/null 2>&1; then
+    skip "Validity enrollment helper needs root or a user namespace"
+    exit 0
+  fi
+  root=(unshare -Ur)
+fi
+
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/bin" "$scratch/usb/reader"
+export ENROLL_TEST_PATH="$scratch/bin:$ROOT/bin:/usr/bin"
+export ENROLL_TEST_CALLS="$scratch/calls"
+export OMARCHY_USB_DEVICES_PATH="$scratch/usb"
+printf '06cb\n' > "$scratch/usb/reader/idVendor"
+printf '009a\n' > "$scratch/usb/reader/idProduct"
+
+# Use the real event-producing helper with a fake package database and daemons.
+sed 's|^  export PATH=.*|  export PATH="$ENROLL_TEST_PATH"|' \
+  "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" > "$scratch/enroll"
+grep -Fxq '  export PATH="$ENROLL_TEST_PATH"' "$scratch/enroll" || fail "enrollment uses the fixture PATH"
+
+cat > "$scratch/bin/pacman" <<'STUB'
+#!/bin/bash
+printf 'pacman %s\n' "$*" >> "$ENROLL_TEST_CALLS"
+case "$*" in
+  '-Qq python-validity') [[ $ENROLL_TEST_DRIVER == "installed" ]] ;;
+  '-Q -- usbutils') exit 0 ;;
+  *) exit 1 ;;
+esac
+STUB
+cat > "$scratch/bin/systemctl" <<'STUB'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >> "$ENROLL_TEST_CALLS"
+if [[ $1 == "start" && $ENROLL_TEST_START == "fail" ]]; then
+  echo "fixture daemon failed to start" >&2
+  exit 1
+fi
+STUB
+chmod +x "$scratch/bin/pacman" "$scratch/bin/systemctl"
+ln -s /usr/bin/false "$scratch/bin/busctl"
+ln -s /usr/bin/true "$scratch/bin/sleep"
+ln -s /usr/bin/true "$scratch/bin/omarchy-lifecycle-dispatch"
+mkfifo "$scratch/control"
+exec {control}<>"$scratch/control"
+
+run_enroll() {
+  : > "$ENROLL_TEST_CALLS"
+  PKEXEC_UID=0 ENROLL_TEST_DRIVER=$1 ENROLL_TEST_START=$2 \
+    "${root[@]}" bash "$scratch/enroll" enroll right-index-finger \
+    <&"$control" > "$scratch/events" 2> "$scratch/log"
+}
+
+run_enroll missing ok && fail "the panel hands missing Validity packages to the terminal"
+[[ $(<"$scratch/events") == $'step packages\nfail platform' &&
+   $(<"$ENROLL_TEST_CALLS") == 'pacman -Qq python-validity' ]] ||
+  fail "the panel hands off before installing any packages"
+pass "the panel hands a missing Validity driver to the terminal"
+
+run_enroll installed ok && fail "the fixture has no sensor behind the Validity daemons"
+[[ $(<"$scratch/events") == $'step packages\nstep sensor\nfail no-reader' &&
+   $(<"$ENROLL_TEST_CALLS") == $'pacman -Qq python-validity\nsystemctl enable open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service\nsystemctl start open-fprintd.service python3-validity.service\npacman -Q -- usbutils' ]] ||
+  fail "the panel enables recovery, starts the two enrollment daemons and keeps the installed backend"
+pass "the panel starts Validity enrollment without starting the suspend hotfix"
+
+run_enroll installed fail && fail "the panel stops on a failed Validity daemon"
+[[ $(<"$scratch/events") == $'step packages\nfail packages' ]] &&
+  grep -Fxq 'fixture daemon failed to start' "$scratch/log" ||
+  fail "the panel opens the startup failure log before looking for the reader"
+pass "the panel reports a Validity daemon startup failure in the log"

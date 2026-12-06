@@ -12,6 +12,8 @@ You don't have to type your password every time. Omarchy can authenticate you wi
 
 Run _Setup > Security > Fingerprint_ in the Omarchy menu. That opens a full-screen fingerprint that fills in as you touch the sensor. Behind it, Omarchy installs the fingerprint package, collects your print, and verifies it.
 
+On supported older Validity and Synaptics readers, the panel opens a terminal if it needs to install the `python-validity` driver.
+
 From then on, you can use your fingerprint to unlock from the lock screen (which you can trigger with `Super + Ctrl + L`), enter sudo mode, and authorize system prompts.
 
 A few things to know:
