@@ -20,7 +20,7 @@ printf '%s\0' apple,j416c qcom,x1e80100 >"$test_tmp/platforms/contradiction/proc
 
 etc="$test_tmp/etc"
 
-omarchy_hooks="base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
+omarchy_hooks="base udev keyboard autodetect omarchy-numlock omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
 omarchy_hooks_nvidia=${omarchy_hooks/ kms / omarchy-kms }
 apple_hooks="base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
 nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
@@ -142,7 +142,7 @@ pass "a platform the detector cannot place stops the build"
 # busybox encrypt unlocks through cryptdevice=, which sd-encrypt cannot parse,
 # and the asahi hook carries the firmware. The asahi hook marks such a root off
 # a Mac too. Busybox encrypt alone means nothing off Apple Silicon.
-legacy_encrypted="base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt asahi filesystems fsck"
+legacy_encrypted="base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block omarchy-numlock encrypt asahi filesystems fsck"
 legacy_plain="base udev autodetect microcode modconf kms keyboard keymap consolefont block asahi filesystems fsck"
 for legacy in "$legacy_encrypted" "$legacy_plain" "${legacy_encrypted/ asahi / }"; do
   new_etc
@@ -154,7 +154,7 @@ sed -i "s/^HOOKS=.*/HOOKS=($legacy_plain)/" "$etc/mkinitcpio.conf"
 assert_hooks "an asahi root keeps its HOOKS off a Mac" aarch64 "$legacy_plain"
 # A legacy GRUB Mac has the asahi hook right after base, where Asahi's images
 # put it, and may run a runtime older than the detector.
-legacy_grub="base asahi udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck"
+legacy_grub="base asahi udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block omarchy-numlock encrypt filesystems fsck"
 for platform in aarch64-apple no-detector; do
   for legacy in "$legacy_grub" "${legacy_grub/ encrypt / }"; do
     new_etc
@@ -163,7 +163,7 @@ for platform in aarch64-apple no-detector; do
   done
 done
 new_etc
-sed -i "s/^HOOKS=.*/HOOKS=(base udev autodetect modconf block encrypt filesystems fsck)/" "$etc/mkinitcpio.conf"
+sed -i "s/^HOOKS=.*/HOOKS=(base udev autodetect modconf block omarchy-numlock encrypt filesystems fsck)/" "$etc/mkinitcpio.conf"
 assert_hooks "busybox encrypt off Apple Silicon still gets the Omarchy baseline" x86 "$omarchy_hooks"
 new_etc
 sed -i "s/^HOOKS=.*/HOOKS=(base udev autodetect modconf kms keyboard keymap consolefont block filesystems fsck)/" "$etc/mkinitcpio.conf"
@@ -184,14 +184,14 @@ CONF
 assert_hooks "a platform fragment's hooks survive on Apple Silicon" aarch64-apple \
   "base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block platform-firmware filesystems fsck platform-late"
 assert_hooks "a platform fragment's hooks survive on plain aarch64" aarch64 \
-  "base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev keyboard autodetect omarchy-numlock omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 assert_hooks "a platform fragment's hooks survive on x86" x86 \
-  "base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev keyboard autodetect omarchy-numlock omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
 # The NVIDIA filter still runs after the fragment and swaps only kms for omarchy-kms.
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 assert_hooks "the NVIDIA filter keeps a platform fragment's hooks" x86 \
-  "base udev keyboard autodetect omarchy-splash microcode modconf omarchy-kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev keyboard autodetect omarchy-numlock omarchy-splash microcode modconf omarchy-kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
 # Existing x86 configurations build the image they built before the baseline
 # moved: the same HOOKS, MODULES and FILES.
