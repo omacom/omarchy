@@ -211,3 +211,22 @@ set_theme_background
 
 pass "theme transitions skip snapshots whenever either side is a video"
 pass "theme changes recover from a missing preselected background"
+
+require_quickshell "background ownership after a shell restart"
+
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$test_tmp"' EXIT
+mkdir -p "$QML_FIXTURE_TMP/home/.local/state/omarchy"
+printf '%s\n' video-background-test >"$QML_FIXTURE_TMP/home/.local/state/omarchy/background-intro.session-id"
+
+cat >"$QML_FIXTURE_TMP/bin/owe" <<'SH'
+#!/bin/bash
+case $1 in
+status) echo '{"status":"ok","engine":"renderer","render_alive":true,"media_ready":true,"loaded_kind":"video","intro":false}' ;;
+render-status) echo '{"kind":"video","ready":true,"paused":true,"time_pos":0}' ;;
+esac
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/owe"
+
+OMARCHY_SESSION_ID=video-background-test \
+  run_qml_fixture video-background "a fresh shell reveals a video OWE already owns" plugins services Commons Ui

@@ -13,6 +13,8 @@ Item {
 
   property var shell: null
   property bool suspended: false
+  property bool restoredOweVideo: false
+  property bool oweHandoffReceived: false
   readonly property string home: Quickshell.env("HOME")
   readonly property string stateHome: home + "/.local/state"
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
@@ -373,6 +375,25 @@ Item {
     }
   }
 
+  // OWE can still own the desktop after this shell restarts. An explicit
+  // handoff wins over the startup snapshot if it arrives while OWE answers.
+  Process {
+    id: oweStatus
+    command: ["owe", "status"]
+    stdout: StdioCollector { id: oweStatusOut }
+    onExited: function(exitCode) {
+      if (exitCode !== 0 || root.oweHandoffReceived) return
+      try {
+        var status = JSON.parse(oweStatusOut.text)
+        if (status.engine === "renderer" && status.render_alive === true && status.media_ready === true &&
+            status.loaded_kind === "video" && status.intro === false) {
+          root.restoredOweVideo = true
+          root.suspended = true
+        }
+      } catch (e) {}
+    }
+  }
+
   ShellIpc {
     target: "background"
 
@@ -389,7 +410,9 @@ Item {
     }
 
     function setSuspended(value: string): void {
+      root.oweHandoffReceived = true
       root.suspended = value === "true"
+      root.restoredOweVideo = false
     }
 
     function transition(fromPath: string, path: string): void {
@@ -451,7 +474,10 @@ Item {
     }
   }
 
-  Component.onCompleted: refreshBackground()
+  Component.onCompleted: {
+    refreshBackground()
+    oweStatus.running = true
+  }
 
   Variants {
     id: backgrounds
