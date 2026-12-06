@@ -8,7 +8,7 @@ description: >
 
 A game is one file, `~/Games/vibes/<name>/index.html` (unless the user asked for it somewhere else): three.js from the `../three.min.js` Game Vibes keeps beside the games, everything else written in the file — shapes from three.js geometry, sound synthesized with Web Audio, text in HTML over the canvas. It's listed in Game Vibes, one launcher for every game made this way, and opens in the desktop's current theme, plays from the keyboard (and the mouse, where that's natural), and keeps its best score.
 
-Every game starts from `template.html` beside this file: a complete, working game (dodge the falling blocks) with what every game needs already done — title screen, pause on Esc and on losing focus, game over, restart, help, sound, a saved best score, a fixed-step loop that survives slow frames, seeded randomness, mouse picking, a camera fit, and lights that show the theme's colours true. You replace the game inside it, not the frame around it. Below, `SKILL_DIR` is the directory you read this file from (such as `~/.agents/skills/omarchy-make-game`).
+Every game starts from `template.html` beside this file: a complete, working game (dodge the falling blocks) with what every game needs already done — title screen, pause on Esc, game over, restart, help, sound, a saved best score, a fixed-step loop that survives slow frames, seeded randomness, mouse picking, a camera fit, and lights that show the theme's colours true. You replace the game inside it, not the frame around it. Below, `SKILL_DIR` is the directory you read this file from (such as `~/.agents/skills/omarchy-make-game`).
 
 ## Keeping on with a game in Game Vibes
 
@@ -53,13 +53,16 @@ Read the whole template once, then edit that copy in place, section by section. 
 
 Leave the two parts marked THE FRAME alone apart from ACTIONS, the camera, the lights, the fog and, for bloom, the one `renderer.render` call: they make pause, restart, theming and the way back to Game Vibes work. Names starting with `_` are the frame's own.
 
-**The rule every game keeps: the player can always get back to Game Vibes.** `Esc` on the title and end screens and `Q` on the pause screen go back to the list, and `Esc` (or losing focus) pauses a round, so there's a way out from anywhere, mid-round included. Never take `Esc`, `P` or `Q` for something else, never keep `Esc` from reaching the frame (a game may use it first to drop a held piece, as long as the next press pauses), and keep the pause screen's line that says `Q` goes back. A game copied from before this rule gets the frame's `leave` action and that line.
+**The rule every game keeps: the player can always get back to Game Vibes.** `Esc` on the title and end screens and `Q` on the pause screen go back to the list, and `Esc` pauses a round, so there's a way out from anywhere, mid-round included. Never take `Esc`, `P` or `Q` for something else, never keep `Esc` from reaching the frame (a game may use it first to drop a held piece, as long as the next press pauses), and keep the pause screen's line that says `Q` goes back. A game copied from before this rule gets the frame's `leave` action and that line.
+
+**Save in-progress state when the game benefits from it.** Games with ongoing state — strategy, board, card, puzzle, RPG, city-builder, tower defense, or multi-level campaigns — should persist their state with `saved.set('state', ...)` on every move, turn, or checkpoint and restore it on load, so reloads and live-edits in Game Vibes Studio never lose the player's place. Clear saved state when a round ends (`saved.remove('state')`) and give the player a way to start a fresh run, but skip all state storage (restore, save, and clear — including fresh-run resets) when `FIXED_SEED` is true so `#seed=1` stays deterministic and never touches a real save. A game copied from an older frame gets `saved.remove` and `FIXED_SEED` from the template first. Short-round action games — pong, platformers, endless runners, arcade shooters — do not need mid-run state saving; `best` is enough.
 
 ## 3. Make it good
 
 A plain version that plays comes first; check it (step 4), then add these in one or two passes, checking after each:
 
-- **Feel**: the player responds the moment a key goes down. Movement eases rather than snapping (`THREE.MathUtils.damp` in `draw`). The camera follows with a lag and shakes briefly on a hit (`shake = 0.4`). Every hit, pickup and death has a sound and something visible: a flash, a burst of particles (`THREE.Points`), a squash, the score popping. `noise()` makes knocks, thuds and explosions, `sound()` tones. Fire each once, at the moment it happens, never on every step while two things touch.
+- **Craft**: give the game a distinct silhouette and world, not bare boxes on an empty plane. Sculpt recognizable multi-part forms (`LatheGeometry`, `ExtrudeGeometry`, `TubeGeometry`, beveled shapes), draw crisp procedural `CanvasTexture` surfaces (grain, tiles, markings, felt, panels) so lighting catches them, and layer atmospheric depth (ambient particles, animated props, landmarks, subtle rim or accent lighting).
+- **Feel**: the player responds the moment a key goes down. Movement eases rather than snapping (`THREE.MathUtils.damp` in `draw`). The camera follows with a lag and shakes briefly on a hit (`shake = 0.4`). Every hit, pickup and death has a sound and something visible: a flash, a burst of particles (`THREE.Points`), a squash, the score popping. `noise()` makes knocks, thuds and explosions, `sound()` tones — vary pitch with combos, layer chords for wins or milestones, and fire each once at the moment it happens, never on every step while two things touch.
 - **Fairness**: the first ten seconds are easy and it gets harder steadily, with obstacles in patterns (gaps to thread, walls with one opening) rather than at random, so a run has rhythm. A loss is the player's mistake, never something they couldn't see coming: hazards appear far enough away to react, and no single key press ends the round by surprise (a snake ignores a turn straight back into itself; a ball starts on the paddle; a first reveal is never a mine).
 - **Clarity**: one player, big enough to find at a glance and the most vivid thing on screen, never a dot. The score is always visible. `fitCamera()` from `resized()` keeps the whole play area in view at any window shape.
 - **Colour**: every colour comes from `PALETTE`, mixed from its colours, or lightened or darkened toward white or black (`new THREE.Color(PALETTE.green).lerp(new THREE.Color(PALETTE.background), 0.4)`). Never a hex written for one theme. Tell things apart by brightness and size as well as hue, since some themes are nearly monochrome.
@@ -80,6 +83,8 @@ omarchy agent look page ~/Games/vibes/<name>/index.html#seed=1 --keys "Space Arr
 
 `#seed=1` plays the same round every time, so a change you made is what changed. In a game that runs on its own, the world should have moved between the first two shots, and the score risen if your keys did what scores; in a turn-based one, the shots should show the moves your keys made. If the round is already over, or nothing changed, find out why before adding anything else. Without `--theme` a game shows in the template's stand-in colours.
 
+Keys go a quarter of a second apart. To steer, put a wait between them, `+600` for 600ms, and hold a key down with `ArrowLeft:800`, as a player would: `--keys "Space +900 ArrowUp +600 ArrowLeft"` turns up after almost a second and left a little later. A round that keeps ending against a wall because the keys came too early needs waits, not a change to the game. When you need to win, lose or reach some state to look at it, don't hunt for the right key sequence: make it happen at once in a scratch copy (below).
+
 Then check the way back, from the list as a player comes in, mid-round: start a round, pause it, and leave. The shot must show the Game Vibes list, not the game.
 
 ```bash
@@ -93,7 +98,23 @@ Open every screenshot with your tool for viewing images; reading the path is not
 - Does it look like the game you set out to make, with enough in it to be worth playing, not a few shapes on an empty field?
 - In the light theme, is it as readable and as good-looking?
 
-Look at your losing and winning moments too: make one happen at once in a scratch copy (a mine under the first reveal, a nearly cleared board) and look at that. Check with `look page` only; the user sees the game once, when it's done (step 5).
+Look at your losing and winning moments too: make one happen at once in a scratch copy (a mine under the first reveal, a nearly cleared board) and look at that. Keep the copy in the game's own folder, as `~/Games/vibes/<name>/scratch.html`, where it still finds `../three.min.js` and Game Vibes doesn't list it, and delete it when done; a folder of its own in `~/Games/vibes` would show up in the list as another game.
+
+When a fixed key sequence isn't enough, play it step by step with `playwright-cli`: one headless Chrome session that stays open between commands, so you can press, click, read the game's state and look again. It writes its screenshots and logs under `.playwright-cli/` in the current directory, and opens local files only when told to:
+
+```bash
+cd ~/Games/vibes/<name>
+PLAYWRIGHT_MCP_ALLOW_UNRESTRICTED_FILE_ACCESS=1 playwright-cli open "file://$PWD/index.html#seed=1"
+playwright-cli press Space                # keydown / keyup <key> hold a key
+playwright-cli click <ref>                # refs come from playwright-cli snapshot
+playwright-cli eval "() => document.querySelector('#score').textContent"
+playwright-cli screenshot --filename=shot.png
+playwright-cli console error              # console errors and uncaught exceptions
+playwright-cli reload                     # after editing the file
+playwright-cli close
+```
+
+Delete `.playwright-cli/` when you're done. Either way, check it yourself; the user sees the game once, when it's done (step 5).
 
 ## 5. Give it an icon and open it in Game Vibes
 
@@ -110,7 +131,7 @@ When it's done, open it for the user in Game Vibes, which lists it by its `<titl
 omarchy-games-vibes-launch <name>
 ```
 
-Do this once, at the end, not while checking. Game Vibes refreshes its list each time it opens, so later edits and a changed title need nothing more. Tell the user the game is open, that it's in Game Vibes in the app launcher (Super + Space), where the file is, and the controls.
+Do this once, at the end, not while checking (skip it when `OMARCHY_GAME_VIBES_STUDIO=1`, since Game Vibes Studio is already open and loads new games automatically). Game Vibes refreshes its list each time it opens, so later edits and a changed title need nothing more. Tell the user the game is open, that it's in Game Vibes in the app launcher (Super + Space), where the file is, and the controls.
 
 ## Sharing a game
 

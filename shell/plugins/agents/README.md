@@ -11,7 +11,7 @@ cross-device aggregation); `Agent.qml` is the per-record file watcher.
 
 Every agent you use on one page, as one list of lines in the order you drag
 them into: a line per subscription account, per pay-as-you-go provider, and
-per local coding model that is running and ready.
+per local coding model added.
 
 - **Hero** — the agents robot, and a line that rotates through what the
   token counts add up to across every agent: tokens this week and today, the
@@ -19,7 +19,7 @@ per local coding model that is running and ready.
   corner has + to add a subscription and >_ to start the default agent.
 - **One line per subscription** — an agent with limits, a balance, a plan,
   or accounts to show gets one; local history alone only feeds the hero's
-  line. Its mark, name, and plan, then a compact line
+  line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
   per limit window: its meter and the time until it resets (the exact percentage
   on hover). A model-scoped allowance on the same clock (Claude's Fable weekly
   limit) is a tick on that window's meter rather than a line of its own; the
@@ -40,20 +40,26 @@ per local coding model that is running and ready.
   into these; each is keyed by the account's email, or its id without one,
   so a renamed account keeps its place. Click an account's name to rename it
   in place. Only the account in use can turn the bar icon urgent.
-- **Local models** — each coding model added from the add screen that's
-  running and ready on this machine, or on a paired machine that's online,
-  gets a line, as does the one a default of "local" opens. The models added
-  are kept in `~/.local/state/omarchy/agents/local-models.json`. Delete on
-  a model's line takes it off the panel and back to the add screen, the model
-  still running, and the default's hands the default to the highest line
-  that can take it, or stays when none can; removing a model from this
-  machine in
-  the local models panel does the same. A line shows
-  its maker's mark, its name, the machine for a paired one, and its memory,
-  speed, and context where a
-  subscription shows limits. Its terminal button opens Pi on it (`omarchy
-  agent --local-model`). Starting, stopping, and removing models belong to
-  the local models panel.
+- **Local models** — every coding model set up on this machine (from the add
+  screen or the CLI) gets a line, in whatever state, as does each coding model
+  added from a paired machine that's online and running, and the one a default
+  of "local" opens. The paired models added are kept in
+  `~/.local/state/omarchy/agents/local-models.json`. A line shows its
+  maker's mark, its name, the machine for a paired one, and its memory,
+  speed, and context where a subscription shows limits. While it runs, its
+  terminal button opens Pi on it (`omarchy agent --local-model`); until
+  then the play button is its only one. A model on this machine has a play or pause button to start
+  or stop it (greyed out, saying so, when there isn't the memory to start
+  it), the Tailscale mark to share it on the tailnet while it runs, and an
+  update button when the catalog has a newer version, and under its name
+  the download, load, stop, update, or removal as it goes, an error that
+  opens its logs, or why sharing failed. Stopped, it steps back. Delete on
+  a model on this machine removes it, download and all
+  (`omarchy-models remove`), after asking, and + can set it up again; on a
+  paired machine's, it unlinks it from the panel, still running there. The
+  default's line hands the default to the highest line that can take it,
+  or stays when none can. Pairing is `omarchy models pair`'s; image, video
+  and music models aren't shown.
 - **Default** — each line that can be the default carries a star, filled on
   the default agent (`omarchy default agent`) and, for an agent with several
   accounts, on the account in use. Any other line's star shows while the line
@@ -79,9 +85,7 @@ per local coding model that is running and ready.
   button opens the subscription's desktop app when it's installed (Claude,
   ChatGPT for Codex, Grok Bot, Antigravity, Cursor, Hermes, OpenCode),
   focusing its window when one is already open. The app keeps its own
-  sign-in. A first sign-in to Claude, Codex, Grok, or Gemini installs its
-  desktop app where it's offered: through `omarchy-pkg-add` in a terminal,
-  and through polkit from the panel, which has none.
+  sign-in.
 - **Spend** — pay-as-you-go agents show what the account spent in the last
   30 days, a bar a day, or, against a monthly cap when there is one, this
   month's spend as a meter. Hovering a bar lights it up and names its day,
@@ -103,15 +107,24 @@ per local coding model that is running and ready.
   _Use pay as you go_ (Fireworks, OpenCode Zen and Go, and OpenRouter, all
   run in OpenCode, and More: DeepSeek, then OpenCode's own sign-in for any
   other provider; every key is checked like Fireworks'), each a
-  large mark four across, then _Use a network model_: a line for each coding model not added yet
+  large mark four across — on mainland China installs (`/etc/omarchy/region` is
+  `cn`), _Use a subscription_ offers MiniMax, Z.ai, and Kimi (signing in
+  through `kimi login` in a terminal) and _Use pay as you go_ offers DeepSeek,
+  without the More tiles — then _Use a network model_: a line for each coding model not added yet
   that a paired, online machine is running, then one for each a machine on
-  the tailnet shares but isn't paired with yet, and _Use a local model_: one for
-  each this machine is running, then one for the best coding model for this
-  computer when the local models catalog has one that fits and it isn't
-  added. The first one is focused and the hero reads Add an agent.
-  Choosing a model adds it. One that's ready opens the agent on it; one to set
-  up stays on the add screen, with its installing, download, and loading
-  under it as the local models panel would show them, until it runs and the
+  the tailnet shares but isn't paired with yet, and _Use a local model_: the
+  recommended coding model first (marked Recommended when more than one local
+  model is offered), then any others set up on this machine and not added or in
+  the local models catalog that fit this computer, then another DGX Spark cabled
+  to this one, which
+  sets both up in a terminal (`omarchy models link setup`). The first one is
+  focused and the hero reads Add an agent. A model on this machine the
+  memory free now can't start, set up or not, is dimmed, says so (what it
+  needs and what's free, from `/proc/meminfo` read as the add screen opens),
+  and can't be chosen, so one that couldn't run is never downloaded.
+  Choosing a model adds it. One that's running steps straight back to the
+  panel; one stopped starts, and one to set up is set up, staying on the add screen
+  with its installing, download, and loading under it until it runs and the
   add screen steps back to the panel. One not paired yet is paired with in
   the background the same way, its row saying so, or why pairing failed, and
   choosing it again retries. With no default agent yet, the local
@@ -129,6 +142,7 @@ per local coding model that is running and ready.
   provider, then saved in OpenCode, which is installed first if it's missing. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in
   carries on and its result arrives as a notification. Signing in to an
   agent that was hidden from the panel shows it again.
+- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini's sign-in is cleared from the keyring and agy's token file, Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
 
 The icon is always in the bar. On a machine with no agent yet, the panel is
 the blank slate for setting one up: it opens on the same choice of agents,
@@ -158,7 +172,7 @@ Adding an agent needs no QML changes: ship a collector that follows the contract
 | `grokbot` | Grok Bot's weekly included usage from Cursor's `GetSandUsageStatus` RPC, asked as the Cursor sign-in | none; limit only |
 | `copilot` | Account-wide AI credit allowance (GitHub quota endpoint, or estimated locally) | the Copilot CLI session store's `assistant_usage_events`, with `~/.copilot/session-state` transcripts as fallback |
 | `muse` | The client's key endpoint (session + weekly percents), else local metering only — never estimated | native `muse` CLI session files, with prompt and session counts from its `session-index.db`, plus pi/omp and opencode sessions on the `meta` provider and omp's `muse-code` |
-| `agy` | Google's Cloud Code API (`loadCodeAssist` for the plan, `retrieveUserQuotaSummary` for the 5-hour and weekly windows and any touched Claude/GPT allowance), asked with the sign-in agy, omp, pi, or opencode's Antigravity plugin keeps | `history.jsonl`, `conversation_summaries.db`, and each conversation's `transcript.jsonl` under `~/.gemini/antigravity-cli/` (`AGY_DIR`), plus pi, omp, and OpenClaw sessions on the `google-antigravity` provider and opencode's `antigravity-` models |
+| `agy` | `agy -p /usage --output-format json` when the `agy` CLI is installed and signed in (5-hour and weekly Gemini windows plus any touched Claude/GPT allowance); otherwise Google's Cloud Code API (`loadCodeAssist` and `retrieveUserQuotaSummary`), asked with the sign-in omp, pi, or opencode's Antigravity plugin keeps | `history.jsonl`, `conversation_summaries.db`, and each conversation's `transcript.jsonl` under `~/.gemini/antigravity-cli/` (`AGY_DIR`), plus pi, omp, and OpenClaw sessions on the `google-antigravity` provider and opencode's `antigravity-` models |
 | `kimchi` | The plan, prepaid credits, and any spend budgets from the gateway's `/v1/credits` and `/v1/budget`, the endpoints Kimchi's own status line reads | Kimchi's pi session files under `~/.config/kimchi/harness/sessions` (`KIMCHI_CODING_AGENT_DIR`): tokens by model per assistant reply on Kimchi's own `kimchi` and `kimchi-dev` routes; a session `--provider openrouter` is OpenRouter's, and one on a custom provider counts nowhere. Also pi/omp sessions and opencode replies on those provider ids, and Claude Code turns and Codex rollouts sent to Kimchi's gateway (`llm.kimchi.dev`, `llm.eu.kimchi.dev`), as `kimchi claudecode` and `kimchi codex` set them up |
 | `hermes` | None (Hermes has no subscription of its own) | `state.db` in Hermes' home and in each named profile under its root's `profiles/`, read-only, scanned once per refresh window: the sessions Nous Portal billed, and those from before Hermes kept the route |
 | `devin` | The daily and weekly quota (plus credit buckets on credit plans) from the GetUserStatus answer the Devin CLI caches in `$XDG_CACHE_HOME/devin/cli/user_status.*.bin`; no network call | the CLI's `$XDG_DATA_HOME/devin/cli/sessions.db` (per-message metrics and `prompt_history`), plus pi/omp and opencode sessions on the `devin` provider |
@@ -251,7 +265,7 @@ The collector asks the client's own key endpoint for the subscription's session 
 
 ### Gemini
 
-The panel names the section for the subscription, Gemini; Antigravity is the harness that codes on it. The record's id is `agy`, the name the default agent knows it by. The plan and limits are asked of Google's Cloud Code API with whichever Antigravity sign-in is on the machine: the one `agy` keeps in the Secret Service keyring (service `gemini`, username `antigravity`) or, without a keyring, in `antigravity-oauth-token` under `AGY_DIR`; omp's `google-antigravity` sign-in in `~/.omp/agent/agent.db`; pi's in `auth.json` (under `PI_CODING_AGENT_DIR` when set); and opencode's `google` sign-in, only when the Antigravity plugin's `antigravity-accounts.json` is there. The token refreshed most recently is asked first, and one Google refuses gives way to the next. Those stores are only ever read. A lapsed token shows the last limits as paused until the harness that owns it runs again; a lapsed omp sign-in is asked through `omp usage`, which renews it. Each Google account keeps its own last answer, so another account's limits never stand in. `CLOUD_CODE_URL` moves the endpoint, over https only.
+The panel names the section for the subscription, Gemini; Antigravity is the harness that codes on it. The record's id is `agy`, the name the default agent knows it by. When the `agy` CLI is installed and signed in (its sign-in kept in the Secret Service keyring under service `gemini`, username `antigravity`, or in `antigravity-oauth-token` under `AGY_DIR`), limits are asked through `agy -p /usage --output-format json` so the official CLI handles auth, token refresh, and Google's API itself. For omp (`~/.omp/agent/agent.db`), pi (`auth.json` under `PI_CODING_AGENT_DIR` when set), and opencode's Antigravity plugin (`google` sign-in when `antigravity-accounts.json` is present), or when `agy` is absent, the plan and limits are asked of Google's Cloud Code API (`CLOUD_CODE_URL` moves the endpoint, over https only), with the token refreshed most recently asked first and a lapsed omp sign-in renewed through `omp usage`. Those credential stores are only ever read. Each Google account keeps its own last answer, so another account's limits never stand in.
 
 Local stats count `agy`'s history prompts, its conversations (a subagent's conversation counts toward the one that spawned it), and the tokens each transcript step reports, under the model the step or the last Model Selection names. Antigravity answers that pi, omp, OpenClaw (`OPENCLAW_STATE_DIR`), and opencode's plugin recorded count too, a forked copy once. No other collector counts these.
 
@@ -358,12 +372,14 @@ It is the exact complement of the provider collectors: a provider id another col
 ## Interactions
 
 - Bar icon: left = panel, right = launch agent, middle = refresh. It turns
-  urgent when any account new sessions use is at 90% of a window, or a
-  prepaid balance is down to its last 10%.
+  urgent when any account new sessions use is at 90% of one of its rows, or
+  a prepaid balance is down to its last 10%. A model-scoped allowance drawn
+  as a tick on a row (Antigravity's Claude/GPT Weekly) never lights it.
 - Panel: the arrows (or `h`/`j`/`k`/`l`) walk a cursor over everything that
-  does something, row by row: the hero's button, each line's star, sparkles
-  (or make icons once opened), desktop app, and terminal button, and the
-  starter tiles, or the agents to add.
+  does something, row by row: the hero's button, each line's star, a local
+  model's update, share, and play or pause, sparkles (or make icons once
+  opened), desktop app, and terminal button, a local model's error link,
+  and the starter tiles, or the agents to add.
   Up and Down land on a line's terminal button, so Down then Enter starts the
   next one. Ctrl+Up/Down (or Ctrl+`k`/`j`) moves the line the cursor is in up
   or down the page; dragging a line by its mark does the same, lighting the
