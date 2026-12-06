@@ -3,10 +3,9 @@
 # omarchy:summary=Overwrite the user config for the Limine bootloader and rebuild it.
 # omarchy:requires-sudo=true
 
-# After the switch to systemd-boot, Limine no longer starts this machine, and
-# omarchy-boot-sync writes systemd-boot's entries itself.
-if [[ $(omarchy-boot-backend) == systemd-boot ]]; then
-  echo "This machine boots with systemd-boot, so there is no Limine config to reset"
+# A Mac that has yet to activate Limine can still have its tools installed.
+if [[ $(omarchy-boot-backend) != "limine" ]]; then
+  echo "There is no active Limine config to reset"
 else
   legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
 
