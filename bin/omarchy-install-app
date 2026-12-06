@@ -1,8 +1,32 @@
 #!/bin/bash
 
-# omarchy:summary=Install a packaged app, surfacing the install in a floating terminal
-# omarchy:args=<display-name> <packages>
-# omarchy:examples=omarchy install app 'LM Studio' lmstudio-bin
+# omarchy:summary=List available packaged apps or install a packaged app
+# omarchy:args=[--list|<display-name> <packages>]
+# omarchy:examples=omarchy install app --list | omarchy install app 'LM Studio' lmstudio-bin
+
+list_apps() {
+  local installed group package current disabled
+  installed="|$(pacman -Qq 2>/dev/null || true)|"
+  installed="${installed//$'\n'/|}"
+  while read -r group package; do
+    [[ $group == omarchy-apps && $package =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || continue
+    current=""
+    disabled=""
+    case $installed in
+      *"|$package|"*) current=$package; disabled=true ;;
+    esac
+    printf '%s\t%s\t%s\t\t%s\n' "$package" "$package" "$current" "$disabled"
+  done < <(LC_ALL=C pacman -Sg omarchy-apps 2>/dev/null | LC_ALL=C sort -u)
+}
+
+if [[ ${1-} == "--list" ]]; then
+  if (( $# != 1 )); then
+    echo "Usage: omarchy-install-app --list" >&2
+    exit 1
+  fi
+  list_apps
+  exit 0
+fi
 
 name="${1-}"
 packages="${2-}"

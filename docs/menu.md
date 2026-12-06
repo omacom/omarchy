@@ -120,11 +120,8 @@ A submenu with `provider: "name"` gets its rows at runtime instead of from
 JSONC. The names are defined by the shell, not the menu file — an extension
 can point a submenu at an existing provider but cannot declare a new one:
 
-- `apps` is QML-native: rows come from the shared AppLibrary (desktop
-  entries), carrying image icons, launch feedback, and uninstall support like
-  the launcher. App rows are searchable by their desktop Keywords but never
-  routable, so an installed app cannot capture a menu route (htop ships
-  `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
+- `apps` is QML-native: rows come from the shared AppLibrary (desktop entries), carrying image icons, launch feedback, and uninstall support like the launcher. App rows are searchable by their desktop Keywords but never routable, so an installed app cannot capture a menu route.
+- `install-apps` is a volatile package catalog backed by the `omarchy-apps` pacman group. It calls `omarchy-install-app --list`, then routes every row through `omarchy-install-app`; the signed repository group is the catalog, so the menu does not carry a package list. The provider accepts a fifth tab-delimited field of `true` to mark an installed package disabled and checked.
 - `fonts`, `power-profiles`, `kernels`, and `languages` are bash one-liners in the `providers` map in
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only

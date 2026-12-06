@@ -398,6 +398,13 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
+    },
+    // Package recipes put desktop apps in this signed repository group.
+    "install-apps": {
+      script: "omarchy-install-app --list",
+      icon: "󰀻",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-install-app " + Util.shellQuote(value) + " " + Util.shellQuote(value) }
     }
   })
 
@@ -485,6 +492,7 @@ Item {
       var label = spec.labelFor ? spec.labelFor(titleParts[0]) : titleParts[0]
       var value = parts[1] || parts[0] || ""
       var current = parts[2] || ""
+      var disabled = parts[4] === "true" ? "true" : ""
       if (!label) continue
       // Distinct values can slugify alike — Fira Code and Fira-Code both give
       // fira-code — and a repeated id is dropped, which would silently lose a
@@ -509,13 +517,21 @@ Item {
         searchTerms: (parts[3] ? [parts[3]] : []).concat(label !== rawLabel ? [rawLabel] : []),
         when: "",
         checked: "",
-        disabled: "",
+        disabled: disabled,
         order: 0
       })
     }
     var merged = MenuModel.swapProviderRows(root.items, root.itemOrder, menuId, providerRows)
     root.items = merged.items
     root.itemOrder = merged.itemOrder
+    var nextDisabledResults = ({})
+    for (var key in root.disabledResults) {
+      var existing = root.items[key]
+      if (existing && existing.providerMenu !== menuId) nextDisabledResults[key] = root.disabledResults[key]
+    }
+    for (var j = 0; j < providerRows.length; j++)
+      if (providerRows[j].disabled) nextDisabledResults[providerRows[j].id] = true
+    root.disabledResults = nextDisabledResults
     if (root.opened) root.rebuildDisplay()
   }
 

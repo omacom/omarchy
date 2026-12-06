@@ -20,6 +20,9 @@
   "install": {
     "label": "Install"
   },
+  "install.apps": {
+    "label": "Apps"
+  },
   "remove": {
     "label": "Remove"
   },

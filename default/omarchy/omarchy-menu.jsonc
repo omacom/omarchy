@@ -27,6 +27,7 @@
   "trigger": {"icon":"󱓞","label":"Trigger"},
   "setup": {"icon":"","label":"Setup","aliases":["settings"]},
   "install": {"icon":"󰉉","label":"Install"},
+  "install.apps": {"icon":"󰀻","label":"Apps","provider":"install-apps"},
   "remove": {"icon":"󰭌","label":"Remove","aliases":["uninstall"]},
   "update": {"icon":"","label":"Update","aliases":["restart","refresh"]},
   "learn": {"icon":"󰧑","label":"Learn"},
