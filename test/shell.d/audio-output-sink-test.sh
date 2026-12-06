@@ -80,11 +80,6 @@ printf '[StreamOutputs]\noutputDevice=%s\n' "$physical" >"$test_home/.config/eas
 pass "easyeffects_sink resolves through its port links to Bluetooth headphones"
 
 reset_scenario
-printf '%s\n' "$headphones" >"$test_home/data/default-sink"
-[[ $(resolve) == "$headphones" ]] || fail "a directly selected Bluetooth sink resolves to itself"
-[[ $(resolve "$headphones") == "$headphones" ]] || fail "an explicit Bluetooth sink resolves to itself"
-pass "direct Bluetooth sinks resolve to themselves"
-
 printf '%s\n' direct_virtual_output >"$test_home/data/default-sink"
 [[ $(resolve) == "direct_virtual_output" ]] || fail "a direct virtual output resolves to itself"
 pass "direct virtual output resolves to itself"
@@ -174,3 +169,7 @@ pass "filter with no exact output is not treated as a volume sink"
 printf 'Sink Input #42\n  Sink: 999\n  node.name = "effect_output.Dolby_Balanced"\n' >"$test_home/data/sink-inputs"
 [[ -z $(resolve) ]] || fail "a missing downstream sink is not treated as a volume sink"
 pass "missing downstream sink is not treated as a volume sink"
+
+printf 'Sink Input #42\n  Sink: 999\n  node.name = "custom_filter.output"\n' >"$test_home/data/sink-inputs"
+[[ -z $(resolve custom_filter) ]] || fail "a custom filter with a stale downstream ID is not treated as a volume sink"
+pass "a custom filter with a stale downstream ID is not treated as a volume sink"

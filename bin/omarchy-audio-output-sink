@@ -86,19 +86,9 @@ if [[ $sink == "easyeffects_sink" ]]; then
     fi
   fi
 
-  if [[ -n $linked ]]; then
-    printf '%s\n' "$linked"
-    exit 0
-  fi
-
-  # Preserve the existing fallback for EasyEffects when neither its active
-  # links nor its configured output can be resolved.
-  printf '%s\n' "$sink"
-  exit 0
-fi
-
-# A direct output has no downstream stream. Keep that fallback unless this is
-# a known filter input, whose level must stay unchanged while it is unlinked.
-if [[ -z $downstream && $sink != effect_input.* && $sink != "omarchy_speaker_tuning" ]]; then
+  printf '%s\n' "${linked:-$sink}"
+elif [[ -z $downstream && $sink != effect_input.* && $sink != "omarchy_speaker_tuning" ]]; then
+  # A direct output has no downstream stream. Known filter inputs and sinks
+  # with a stale downstream ID must keep their input levels while unlinked.
   printf '%s\n' "$sink"
 fi
