@@ -1,49 +1,76 @@
-# Pierwsze kroki
+# Instalowanie Omarchy
 
-Omarchy instaluje się przy użyciu ISO. Możesz wybrać instalację na całym dysku, która przejmuje cały dysk, albo instalację w wolnym miejscu, która umieszcza Omarchy w nieprzydzielonym miejscu na dysku — tak właśnie dual bootujesz obok Windows lub innego OS (zobacz [instalacja dual-boot](50-dual-boot-install.md) — pamiętaj, że najpierw musisz wyłączyć BitLocker w Windows). Tak czy inaczej, instalacja domyślnie stosuje pełne szyfrowanie, a opcja instalacji na całym dysku wyczyści wybrany dysk, więc koniecznie zrób kopię zapasową, zanim użyjesz istniejącego dysku!
+Na Macu z Apple Silicon instalujesz zamiast tego z systemu macOS, bez ISO ani pendrive'a USB. Zobacz [Omarchy dla Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-Na Macu z Apple Silicon instalujesz z macOS, bez ISO ani pamięci USB. Zobacz [Omarchy dla Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+Na innych obsługiwanych maszynach Omarchy instaluje się z pendrive'a USB w mniej niż minutę na najszybszych nowoczesnych maszynach i nie dłużej niż 5 minut nawet na starszym komputerze. Instalacja jest zawsze w pełni zaszyfrowana, a instalacja na całym dysku wymazuje wybrany dysk, więc koniecznie zrób kopię zapasową, zanim użyjesz istniejącego dysku!
 
-Najpierw [pobierz ISO Omarchy](https://omarchy.org/), umieść je na pamięci USB (użyj [Rufus](https://rufus.ie/) w Windows, [balenaEtcher](https://etcher.balena.io/) na Macu albo [caligula](https://github.com/ifd3f/caligula) na Linuxie) i uruchom komputer z tej pamięci.
+1. [Pobierz ISO Omarchy](https://omarchy.org/) dla swojej maszyny (zobacz [które ISO](#which-iso) poniżej).
+2. Umieść je na pendrive'ie USB. Użyj [Rufus](https://rufus.ie/) w systemie Windows, [balenaEtcher](https://etcher.balena.io/) na Macu lub [caligula](https://github.com/ifd3f/caligula) w systemie Linux.
+3. Wyłącz **Secure Boot** w ustawieniach UEFI (na ekranie oprogramowania układowego, który starsze PC nazywają BIOS-em), ale zostaw włączone **TPM 2.0**. Omarchy obsługuje Secure Boot, ale sam pendrive USB nie może się jeszcze z nim uruchomić, więc [skonfigurujesz je](49-security.md#secure-boot), gdy Omarchy zostanie zainstalowane.
+4. Uruchom komputer z pendrive'a.
+5. Odpowiedz na pytania konfiguracyjne i potwierdź je w ten sposób:
 
-_Musisz wyłączyć Secure Boot i/lub TPM w BIOS. Musisz je wyłączyć, aby móc zainstalować Omarchy. To microsoftowe mechanizmy bezpieczeństwa przeznaczone dla Windows i dystrybucji Linuxa powiązanych z Microsoftem._
+![Tabela podsumowania Twoich odpowiedzi w instalatorze, z Yes i „No, change it” poniżej](images/install-config.webp)
 
-Następnie odpowiedz na pytania dotyczące konfiguracji i potwierdź je w ten sposób:
+6. Wybierz dysk do instalacji i usiądź wygodnie, żeby obejrzeć pokaz instalacji.
 
- ![install-config](images/install-config.webp)
-
-Następnie wybierz dysk do instalacji i usiądź wygodnie, aby obejrzeć pokaz instalacji. Na najszybszych nowoczesnych maszynach można to zrobić w mniej niż minutę, ale nawet na starszym komputerze nie powinno to potrwać dłużej niż 5 minut.
-
- ![install-done](images/install-done.webp)
+![Instalator informuje, że Omarchy zainstalowano w 2.51 sekundy, z przyciskiem Reboot Now](images/install-done.webp)
 
 Teraz jesteś gotowy na Omarchy!
 
+Nie jesteś gotowy do instalacji? Naciśnij `Space` na ekranie powitalnym instalatora, aby wypróbować pełny pulpit Omarchy bez dotykania dysków. Sprzęt i sterowniki Twojej maszyny są skonfigurowane na czas sesji, więc możesz naprawdę przetestować Wi-Fi, dźwięk, motywy i aplikacje.
+
+### Które ISO
+
+Istnieją trzy obrazy ISO, więc wybierz ten dla swojej maszyny:
+
+- **x86** dla PC z procesorem Intel lub AMD.
+- **ARM** dla NVIDIA DGX Spark, laptopów RTX Spark firm ASUS i Dell oraz Raspberry Pi 4.
+- **Snapdragon** dla laptopów z procesorem Qualcomm Snapdragon.
+
+W Chinach kontynentalnych zamiast tego pobierz obrazy ISO edycji chińskiej z [omarchy.cn](https://omarchy.cn/).
+
+### Cały dysk czy dual boot
+
+Instalator oferuje dwa rodzaje instalacji:
+
+- **Instalacja na całym dysku** przejmuje cały dysk i go wymazuje.
+- **Instalacja w wolnym miejscu** umieszcza Omarchy w nieprzydzielonym miejscu na dysku. W ten sposób możesz uruchamiać je w trybie dual boot obok systemu Windows lub innego systemu operacyjnego. Najpierw musisz wyłączyć funkcję BitLocker w systemie Windows. Zobacz [instalacja dual boot](04-dual-boot-install.md).
+
 ### Używaj klawiatury przewodowej lub 2.4ghz!
 
-Szyfrowanie całego dysku nie pozwoli ci wpisać hasła z klawiatury Bluetooth podczas uruchamiania. Tak samo jak nie możesz użyć klawiatury Bluetooth, aby wejść do BIOS na PC. Będziesz potrzebować klawiatury, która używa dongla 2.4ghz albo kabla (co i tak jest znacznie przyjemniejsze ze względu na opóźnienia!). Osobiście uwielbiam [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Szyfrowanie całego dysku nie pozwoli Ci wprowadzić hasła z klawiatury Bluetooth przy uruchamianiu, tak samo jak nie możesz użyć klawiatury Bluetooth, aby wejść do BIOS-u na PC. Będziesz potrzebować klawiatury, która korzysta z odbiornika 2.4ghz albo z kabla (co i tak jest znacznie lepsze pod względem opóźnień!). Osobiście uwielbiam [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
-### Instalacja dla innego właściciela
+### Instalowanie dla innego właściciela
 
-Jeśli przygotowujesz komputer dla kogoś innego — członka rodziny, nowego pracownika, kupującego — nie powinieneś odpowiadać na osobiste pytania w jego imieniu. Naciśnij `Ctrl + C` na samym pierwszym ekranie instalatora (wyborze klawiatury), a Omarchy zaproponuje przygotowanie komputera dla innego właściciela. System zainstaluje się od razu, ale cała osobista konfiguracja — układ klawiatury, nazwa użytkownika, hasło — zostanie odłożona do pierwszego uruchomienia komputera. Dysk nadal jest zaszyfrowany, a hasło wybrane przez nowego właściciela podczas tego pierwszego uruchomienia staje się również hasłem szyfrowania. (Komputer, którego już używałeś, również można przekazać bez ponownej instalacji — zobacz [resetowanie komputera](48-security.md).)
+Jeśli przygotowujesz maszynę dla kogoś innego (członka rodziny, nowego pracownika, kupującego), nie powinieneś odpowiadać na osobiste pytania w jego imieniu. Naciśnij `Ctrl + C` na samym pierwszym ekranie instalatora (wybór klawiatury), a Omarchy zaproponuje zamiast tego przygotowanie maszyny dla innego właściciela.
+
+System instaluje się od razu, ale cała osobista konfiguracja (układ klawiatury, nazwa użytkownika, hasło) jest odkładana do pierwszego uruchomienia maszyny. Dysk nadal jest zaszyfrowany, a hasło, które nowy właściciel wybierze przy tym pierwszym uruchomieniu, staje się również hasłem szyfrowania.
+
+Maszynę, której już używałeś, można przekazać dalej również bez ponownej instalacji. Zobacz [resetowanie komputera](49-security.md).
 
 ### Instalacje nienadzorowane
 
-ISO może również zainstalować się całkowicie samodzielnie — bez klawiatury, bez kreatora — gdy otrzyma swoją konfigurację na drugim dysku. W ten sposób można traktować Omarchy jako obraz bazowy dla VM i flot maszyn. Zobacz [instalacje nienadzorowane](51-unattended-installs.md).
+Obraz ISO może też zainstalować się całkowicie samodzielnie, bez klawiatury i bez kreatora, gdy otrzyma swoją konfigurację na drugim dysku. To sposób, aby traktować Omarchy jako obraz bazowy dla maszyn VM i flot maszyn. Zobacz [instalacje nienadzorowane](06-unattended-installs.md).
 
 ### Szyfrowanie
 
-Omarchy jest zawsze instalowane z szyfrowaniem. To bezpieczny i odpowiedzialny wybór dla każdego komputera, który może zostać zgubiony lub ukradziony. Nie chcesz, aby ktokolwiek, kto ma dostęp do twojego sprzętu, mógł dostać się do twoich danych!
+Nie ma opcji instalacji bez szyfrowania. To bezpieczny i odpowiedzialny wybór dla każdego komputera, który może zostać zgubiony lub ukradziony. Nie chcesz, aby ktokolwiek z dostępem do Twojego sprzętu mógł dostać się do Twoich danych!
 
-W przypadku komputera, który musi uruchamiać się bez nikogo, kto mógłby wpisać hasło dysku, takiego jak komputer zdalny albo taki, który przekazałeś agentowi, włącz zamiast tego [logowanie bez hasła](48-security.md#passwordless-login).
+Dla maszyny, która musi uruchamiać się bez nikogo, kto wpisałby hasło dysku, takiej jak maszyna zdalna lub taka, którą przekazałeś agentowi, włącz zamiast tego [Logowanie bez hasła](49-security.md#passwordless-login).
 
 ### Język
 
-Omarchy mówi w 50 językach — tym samym zestawie co omarchy.org — a angielski jest językiem domyślnym. Aby przełączyć język, otwórz menu Omarchy i przejdź do _Konfiguracja > Region > Język_ albo uruchom `omarchy language <code>` w terminalu (`omarchy language list` pokazuje kody). Menu, pulpit i własne powiadomienia Omarchy zmieniają język natychmiast, a każda aplikacja, którą otworzysz później, również się dostosuje. Aplikacje, które były już otwarte, przełączą się po ich ponownym uruchomieniu.
+Omarchy mówi w 50 językach, w tym samym zestawie co omarchy.org, a językiem domyślnym jest angielski. Aby przełączyć, otwórz menu Omarchy i przejdź do _Ustawienia > Region > Język_ lub uruchom `omarchy language <code>` w terminalu (`omarchy language list` pokazuje kody). Menu, pulpit i własne powiadomienia Omarchy zmieniają język od razu, a każda aplikacja, którą otworzysz później, również za nimi podąża. Aplikacje, które były już otwarte, przełączą się po ich ponownym uruchomieniu.
 
-Aby zachować język, ale zapisywać daty, godziny, liczby, pieniądze, jednostki i rozmiary papieru tak, jak robi to inny region (na przykład po angielsku, ale z europejskimi datami i zegarem 24-godzinnym), wybierz region w _Konfiguracja > Region > Formaty_, gdzie każdy wybór pokazuje przykład, albo uruchom `omarchy region formats <code>` (`omarchy region formats list` pokazuje kody). _Tak samo jak język_ przywraca formaty właściwe dla danego języka. Podobnie jak przełączenie języka, zmiana dotyczy aplikacji, które otworzysz później.
+![Menu Omarchy przełączające się między językiem angielskim, katalońskim, greckim, polskim i syngaleskim](images/language-menu.webp)
 
-Omarchy występuje w dwóch edycjach. Edycja chińska ma chińskie mirrory Omarchy oraz aplikacje, które działają w Chinach kontynentalnych, w miejsce zablokowanych, wraz z ich skrótami klawiszowymi; edycja globalna to cała reszta. Instalator wybiera edycję chińską na podstawie strefy czasowej Chin kontynentalnych. Aby przełączyć edycję, wybierz _Chiny_ lub _Globalna_ w _Konfiguracja > Region > Edycja_ albo uruchom `omarchy region set cn` lub `omarchy region set global`. Dodaje to aplikacje i skróty klawiszowe danej edycji oraz od razu aktualizuje system z jej mirrorów; narzędzia programistyczne, takie jak npm, pip i Go, dostosują się po następnym ponownym uruchomieniu.
+Aby zachować język, ale zapisywać daty, godziny, liczby, pieniądze, jednostki i formaty papieru tak, jak robi to inny region (na przykład angielski z europejskimi datami i zegarem 24-godzinnym), wybierz region w _Ustawienia > Region > Formaty_, gdzie każdy wybór pokazuje przykład, lub uruchom `omarchy region formats <code>` (`omarchy region formats list` pokazuje kody). _Tak samo jak język_ wraca do formatów właściwych dla języka. Podobnie jak przełączenie języka, dotyczy to aplikacji, które otworzysz później.
+
+Omarchy występuje w dwóch edycjach. Edycja chińska ma chińskie mirrory Omarchy (serwery, z których pobierane są aktualizacje) oraz aplikacje działające w Chinach kontynentalnych zamiast zablokowanych, wraz z ich skrótami klawiszowymi. Edycja globalna to cała reszta. Instalator wybiera edycję chińską na podstawie strefy czasowej Chin kontynentalnych.
+
+Aby przełączyć, wybierz _Chiny_ lub _Globalna_ w _Ustawienia > Region > Edycja_ lub uruchom `omarchy region set cn` albo `omarchy region set global`. Dodaje to aplikacje i skróty klawiszowe edycji oraz od razu aktualizuje system z jej mirrorów; narzędzia programistyczne, takie jak npm, pip i Go, podążą za tym po następnym ponownym uruchomieniu.
 
 ### Pomoc, jeśli utkniesz
 
-Jeśli utkniesz, zwykle znajdziesz kogoś chętnego do pomocy na kanale _#omarchy-help_ na [społecznościowym Discordzie](https://omarchy.org/discord).
+Jeśli utkniesz, zwykle znajdziesz kogoś chętnego do pomocy na kanale _#omarchy-help_ na [Discordzie społeczności](https://omarchy.org/discord).
