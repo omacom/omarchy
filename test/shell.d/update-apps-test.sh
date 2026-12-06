@@ -35,7 +35,7 @@ cat >"$mock_bin/omarchy-runs-browser" <<'SH'
 #!/bin/bash
 [[ -n ${OMARCHY_TEST_BROWSER_OPEN:-} ]]
 SH
-for command in systemctl omarchy-restart-browser omarchy-agent-account-dispatch; do
+for command in systemctl omarchy-agent-account-dispatch; do
   printf '#!/bin/bash\necho "%s $*" >>"$OMARCHY_TEST_CALLS"\n' "$command" >"$mock_bin/$command"
 done
 chmod +x "$mock_bin"/*
@@ -51,7 +51,7 @@ OMARCHY_TEST_PENDING="claude-code chromium" run
 pkexec download agents browsers
 systemctl --user stop omarchy-browser-prewarm.service
 pkexec install chromium
-omarchy-restart-browser --quiet" ]] || fail "a run downloads both groups and installs a browser with no window open" "$(<"$calls")"
+systemctl --user start omarchy-browser-prewarm.service" ]] || fail "a run downloads both groups and installs a browser with no window open" "$(<"$calls")"
 [[ -e $ready/claude-code && ! -e $ready/chromium ]] || fail "an agent waits for its next start and an installed browser is settled" "$(ls "$ready")"
 pass "a run downloads both groups and installs a browser with no window open"
 
@@ -62,7 +62,7 @@ pass "a browser with windows open waits, and the hidden one keeps running"
 
 OMARCHY_TEST_PENDING="chromium" OMARCHY_TEST_INSTALL_STATUS=75 run
 [[ -e $ready/chromium ]] || fail "a browser still running from its package stays ready"
-grep -q 'omarchy-restart-browser --quiet' "$calls" || fail "the hidden browser comes back even when the install waited" "$(<"$calls")"
+grep -q 'start omarchy-browser-prewarm' "$calls" || fail "the hidden browser comes back even when the install waited" "$(<"$calls")"
 pass "a browser another process still runs from stays ready"
 
 omarchy-toggle auto-update-browsers-off
@@ -91,6 +91,10 @@ omarchy-toggle auto-update-agents-off
 run ready pi
 [[ ! -s $calls ]] || fail "Agent Updates off installs nothing at start" "$(<"$calls")"
 omarchy-toggle auto-update-agents-off
+touch "$ready/claude-code"
+OMARCHY_TEST_INSTALL_STATUS=127 run ready claude
+[[ -e $ready/claude-code ]] || fail "a start polkit refuses, as over SSH, leaves the update for a local one"
+rm "$ready/claude-code"
 pass "an agent installs its downloaded update as it starts"
 
 # Started through its dispatcher, an agent asks for its update first, and

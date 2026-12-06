@@ -6,6 +6,3 @@ ConditionEnvironment=WAYLAND_DISPLAY
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/omarchy-update-apps
-# Never in the way of what the session is doing.
-Nice=19
-IOSchedulingClass=idle
