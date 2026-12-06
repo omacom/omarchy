@@ -390,6 +390,9 @@ PanelWindow {
         else hideTimer.restart()
       }
     }
+    TapHandler {
+      onTapped: window.revealed = true
+    }
   }
 
   HyprlandFocusGrab {
@@ -606,7 +609,7 @@ PanelWindow {
     mouse.onPositionChanged: function(event) {
       if (!(appsSlot.mouse.pressedButtons & Qt.LeftButton)) return
       if (!window.movingDock) {
-        if (Math.hypot(event.x - appsSlot.pressPoint.x, event.y - appsSlot.pressPoint.y) < Style.space(6)) return
+        if (Math.hypot(event.x - appsSlot.pressPoint.x, event.y - appsSlot.pressPoint.y) < Style.space(12)) return
         window.closeMenu()
         appsSlot.dragged = true
         window.movingDock = true
@@ -739,9 +742,9 @@ PanelWindow {
       var point = appSlot.bodyPoint(event)
       var delta = window.vertical ? point.y - appSlot.pressPoint.y : point.x - appSlot.pressPoint.x
       // A press that wanders is a drag in the making, not a click.
-      if (Math.hypot(point.x - appSlot.pressPoint.x, point.y - appSlot.pressPoint.y) > Style.space(4)) appSlot.dragged = true
+      if (Math.hypot(point.x - appSlot.pressPoint.x, point.y - appSlot.pressPoint.y) > Style.space(12)) appSlot.dragged = true
       if (!window.dragging) {
-        if (Math.abs(delta) < Style.space(6)) return
+        if (Math.abs(delta) < Style.space(12)) return
         window.closeMenu()
         // The landing slot first: with the dragged slot set and no landing
         // slot yet, every slot before it would count as in between and step
