@@ -151,6 +151,9 @@ def read_json(path: Path) -> Any:
 def plan_label(tier: str, subscription: str) -> str:
   match = re.search(r"max_(\d+x)", tier or "", re.IGNORECASE)
   if match:
+    # Individual Max 20x is now called Ultra; the raw fields still say max_20x.
+    if match.group(1).lower() == "20x" and subscription.lower() in ("max", ""):
+      return "Ultra"
     return "Max " + match.group(1)
   if subscription:
     return subscription[0].upper() + subscription[1:]
@@ -175,9 +178,8 @@ def identity(provider: str, home: Path) -> dict[str, str]:
     login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
     subscription = str(login.get("subscriptionType") or "")
     plan = plan_label(str(login.get("rateLimitTier") or ""), subscription)
-    # Max 20x is now called Ultra; only the profile's display name says so. The
-    # login keeps the subscription it was made with, so an individual plan
-    # upgraded since, Pro to Ultra say, takes its name from the profile too.
+    # The login keeps the subscription it was made with, so an individual plan
+    # upgraded since, Pro to Ultra say, takes its name from the profile.
     name = account.get("planDisplayName")
     if isinstance(name, str):
       name = " ".join(name.split())

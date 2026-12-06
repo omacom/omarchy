@@ -442,11 +442,15 @@ def profile_path(home: Path) -> Path:
 # runs on `default_claude_max_5x` while paying for Team. Lead with the
 # subscription and keep the multiplier as its qualifier, so Max still reads
 # "Max 5x" and a Team seat reads "Team 5x" rather than passing as Max.
+# Anthropic renamed individual Max 20x to Ultra but kept the raw fields at
+# max_20x, so that one reads "Ultra" even when the profile has no name for it.
 def plan_label(tier: str, subscription: str) -> str:
   plan = subscription[0].upper() + subscription[1:] if subscription else ""
   match = re.search(r"max_(\d+x)", tier, re.IGNORECASE) if tier else None
   if not match:
     return plan
+  if (plan or "Max") == "Max" and match.group(1).lower() == "20x":
+    return "Ultra"
   return (plan or "Max") + " " + match.group(1)
 
 

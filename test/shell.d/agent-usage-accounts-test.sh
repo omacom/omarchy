@@ -60,7 +60,7 @@ def claude(routes=None):
 record = claude()
 expect("Claude record lists every registered account with its own plan",
        [{key: account[key] for key in ("id", "active", "plan", "stale")} for account in record["accounts"]],
-       [{"id": "main", "active": False, "plan": "Max 20x", "stale": False},
+       [{"id": "main", "active": False, "plan": "Ultra", "stale": False},
         {"id": "work", "active": True, "plan": "Max 5x", "stale": False},
         {"id": "old", "active": False, "plan": "Max 5x", "stale": True}], record)
 expect("Claude record probes each account with its own sign-in", [account["limits"][0]["percent"] for account in record["accounts"]], [0.97, 0.12, 0.4], record)
@@ -71,9 +71,11 @@ expect("each account keeps its own limits cache, keyed by subscription",
 
 # The displayed plan follows the profile while the raw tiers keep their old names.
 for name, expected in [("Ultra", "Ultra"), ("Ultra\tPlan", "Ultra Plan"), ("Ultra" + " " * 40 + "Plan", "Ultra Plan"),
-                       (None, "Max 20x"), ("", "Max 20x"), (12, "Max 20x"), ("a" * 33, "Max 20x"), ("Ultra\x1b", "Max 20x")]:
+                       (None, "Ultra"), ("", "Ultra"), (12, "Ultra"), ("a" * 33, "Ultra"), ("Ultra\x1b", "Ultra")]:
   write_json(home() / ".claude.json", {"oauthAccount": {"planDisplayName": name}})
   expect("Claude uses a valid profile plan or falls back", claude()["accounts"][0]["plan"], expected)
+write_json(home() / ".claude.json", {"oauthAccount": {"accountUuid": "u-main"}})
+expect("a max_20x login whose profile has no planDisplayName reads Ultra", claude()["accounts"][0]["plan"], "Ultra")
 write_json(home() / ".claude.json", {"oauthAccount": {"planDisplayName": "Ultra"}})
 write_json(accounts / "claude" / "work" / ".claude.json", {"oauthAccount": {"planDisplayName": "Max"}})
 expect("the active Max 5x account uses its profile name", claude()["tierLabel"], "Max")
@@ -84,6 +86,8 @@ expect("a Pro login upgraded to Ultra since uses its profile name", claude()["ac
 login["claudeAiOauth"]["subscriptionType"] = "team"
 write_json(home() / ".claude" / ".credentials.json", login)
 expect("a Team subscription ignores the Max display name", claude()["accounts"][0]["plan"], "Team 20x")
+write_json(home() / ".claude.json", {"oauthAccount": {"accountUuid": "u-main"}})
+expect("a Team subscription on max_20x without a display name still reads Team 20x", claude()["accounts"][0]["plan"], "Team 20x")
 credentials(home() / ".claude", "token-main", ms_in(3600), "default_claude_max_20x")
 (home() / ".claude.json").unlink()
 (accounts / "claude" / "work" / ".claude.json").unlink()
