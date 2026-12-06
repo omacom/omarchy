@@ -80,6 +80,7 @@ from omarchy_voice.brain import (
   _extract_dictation_text,
   _extract_tool_confidence,
   _has_local_dictate_intent,
+  _wait_for_app_focus,
   _open_app_tool,
   _phonetic_similarity,
   discover_local_model,
@@ -1137,13 +1138,16 @@ open_res[0] = "not_installed: Omawrite"
 lm_rounds[:] = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"text": "Hey man"})]), _sse_text("Not installed.")]
 "".join(lm_brain.stream_reply("Open Omawrite and type Hey man", []))
 assert lm_events == [("open", "Omawrite")], lm_events
-# If focus_waiter times out, dictate_text is skipped so text never lands in the wrong window
+# If focus_waiter times out, ALL subsequent dictate_text calls in the turn are skipped
 lm_events.clear()
 open_res[0] = "exit=0"
 focus_ok[0] = False
-lm_rounds[:] = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"text": "Hey man"})]), _sse_text("Timed out.")]
-"".join(lm_brain.stream_reply("Open Omawrite and type Hey man", []))
+lm_rounds[:] = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"text": "Hey"}), ("dictate_text", {"text": "Sam"})]), _sse_text("Timed out.")]
+"".join(lm_brain.stream_reply("Open Omawrite and type Hey Sam", []))
 assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111")], lm_events
+# Built-in launcher aliases like "browser window" accept a newly focused Firefox window
+ff_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x222","class":"firefox","title":"New Tab - Mozilla Firefox"}', stderr="")
+assert _wait_for_app_focus("browser window", "0x111", timeout=0.1, runner=ff_runner) is True
 # If the turn is canceled while focus_waiter is waiting, text_typer must NOT run
 lm_events.clear()
 open_res[0] = "exit=0"

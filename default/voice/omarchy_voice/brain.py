@@ -915,13 +915,6 @@ def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
   return any(t in hay for t in tokens)
 
 
-_GENERIC_LAUNCHER_ALIASES = frozenset({
-  "browser", "web browser", "internet", "terminal", "console", "shell",
-  "editor", "text editor", "code editor", "files", "file manager", "finder",
-  "email", "mail", "calendar", "music", "notes",
-})
-
-
 def _wait_for_app_focus(
   app_name: str,
   prev_address: str | None,
@@ -929,14 +922,15 @@ def _wait_for_app_focus(
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   cancel_check: Callable[[], bool] | None = None,
 ) -> bool:
-  """Wait until Hyprland focuses the requested app (or a new window for generic launchers) after open_app."""
-  allow_any_new_window = (app_name or "").strip().lower() in _GENERIC_LAUNCHER_ALIASES
+  """Wait until Hyprland focuses the requested app (or a new window for built-in launchers) after open_app."""
+  target = re.sub(r"[.!?,]+$", "", (app_name or "").strip()).strip().lower()
+  allow_any_new_window = target in _BUILTIN_APP_LAUNCHERS
   deadline = time.monotonic() + max(0.05, timeout)
   while True:
     if cancel_check and cancel_check():
       return False
     ok, addr, cls, title = _active_window_info(runner=runner)
-    matched = _window_matches_app(app_name, cls, title)
+    matched = _window_matches_app(target, cls, title)
     switched = prev_address is not None and addr != prev_address
     if ok and addr and (matched or (allow_any_new_window and switched)):
       settle_until = time.monotonic() + 0.1
@@ -1150,32 +1144,34 @@ class LocalModelBrain:
             result = "blocked: dictate_text requires an explicit user request to type or dictate text."
             all_silent_ok = False
           elif open_app_failed:
-            result = "error: skipped typing because opening the requested app failed"
+            result = "error: skipped typing because opening or focusing the requested app failed"
             all_silent_ok = False
           else:
             text_to_type = str(parsed_args.get("text") or "").strip()
             if not text_to_type:
               result = "error: empty text"
               all_silent_ok = False
-            elif pending_focus is not None:
-              waited_app, prev_addr = pending_focus
-              pending_focus = None
-              focused = (
-                self.focus_waiter(waited_app, prev_addr, cancel_check=cancel_check)
-                if self.focus_waiter is _wait_for_app_focus
-                else self.focus_waiter(waited_app, prev_addr)
-              )
-              if cancel_check and cancel_check():
-                return
-              if not focused:
-                result = f"error: timed out waiting for {waited_app} to take focus before typing"
-                all_silent_ok = False
-              else:
-                result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
             else:
-              if cancel_check and cancel_check():
-                return
-              result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
+              ready_to_type = True
+              if pending_focus is not None:
+                waited_app, prev_addr = pending_focus
+                pending_focus = None
+                focused = (
+                  self.focus_waiter(waited_app, prev_addr, cancel_check=cancel_check)
+                  if self.focus_waiter is _wait_for_app_focus
+                  else self.focus_waiter(waited_app, prev_addr)
+                )
+                if cancel_check and cancel_check():
+                  return
+                if not focused:
+                  open_app_failed = True
+                  ready_to_type = False
+                  result = f"error: timed out waiting for {waited_app} to take focus before typing"
+                  all_silent_ok = False
+              if ready_to_type:
+                if cancel_check and cancel_check():
+                  return
+                result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
         elif fn_name == "see_screen":
           if not self.allow_desktop_actions:
             result = "blocked: screen capture is disabled for remote speech transcripts."
