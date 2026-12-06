@@ -12,11 +12,13 @@ Item {
   id: root
 
   property var shell: null
+  property bool _initialized: false
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
-  // Set true during fresh startup in Component.onCompleted when a boot intro
-  // video is about to play, so the shell never decodes/draws the still behind
-  // the intro or blocks owed. Reloads after startup start unsuspended.
+  // Set true on initial startup when a boot intro video is about to play, so
+  // the shell never decodes/draws the still behind the intro or blocks owed.
+  // Reloads after startup start unsuspended.
   property bool suspended: false
+  onShellChanged: if (shell) initialize()
   readonly property string home: Quickshell.env("HOME")
   readonly property string stateHome: home + "/.local/state"
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
@@ -467,10 +469,12 @@ Item {
     }
   }
 
-  Component.onCompleted: {
+  function initialize() {
+    if (_initialized) return
+    _initialized = true
     var startupFresh = !!(root.shell && !("ownerPluginId" in root.shell) &&
       root.shell.bootIntro && root.shell.bootIntro.startupPending)
-    if (startupFresh && root.shell.bootIntro.startupHasIntro)
+    if (startupFresh && root.shell.bootIntro.startupHasIntro && !root.shell.bootIntro.startupSettled)
       root.suspended = true
     var startupPath = startupFresh
       ? String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND") || "").trim() : ""
@@ -496,6 +500,11 @@ Item {
       refreshBackground()
     }
   }
+
+  // ensureService() assigns root.shell right after createObject() returns, so
+  // onShellChanged runs initialize() synchronously with shell populated; this
+  // fallback covers standalone instances created without a shell.
+  Component.onCompleted: Qt.callLater(initialize)
 
   Variants {
     id: backgrounds

@@ -58,6 +58,12 @@ Item {
   // The outgoing frame reached, or failed to reach, the screen.
   signal coverPresented()
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
+  onBackgroundServiceChanged: {
+    if (startupPending && startupHasIntro && startupSettled && !startupVideoShown &&
+        backgroundService && backgroundService.suspended) {
+      backgroundService.suspended = false
+    }
+  }
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
   readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
   readonly property bool startupBackgroundReady: backgroundReady || (backgroundActive && backgroundService.startupReady === true)
@@ -102,7 +108,7 @@ Item {
   property bool startupVideoShown: false
 
   function releaseStartupIntro() {
-    if (startupIntroReleased || !startupHasIntro) return
+    if (startupIntroReleased || !startupVideoShown) return
     startupIntroReleased = true
     oweIntroPlaySocket.connected = true
   }
@@ -747,10 +753,9 @@ Item {
     }
     onExited: function(exitCode) {
       root.startupSettled = true
-      if (root.startupPending && !root.startupVideoShown) {
-        if (root.startupHasIntro && root.backgroundService && root.backgroundService.suspended) {
-          root.backgroundService.suspended = false
-        }
+      if (root.startupPending && root.startupHasIntro && !root.startupVideoShown &&
+          root.backgroundService && root.backgroundService.suspended) {
+        root.backgroundService.suspended = false
       }
       root.finishStartup()
     }
