@@ -14,6 +14,7 @@ matching guide before starting:
 - [`agents/skills/visual-verification.md`](agents/skills/visual-verification.md) - verifying any change with a visual effect in the running UI
 - [`agents/skills/migrations.md`](agents/skills/migrations.md) - creating or changing migrations under `migrations/`
 - [`agents/skills/audio-tuning.md`](agents/skills/audio-tuning.md) - authoring, measuring, and verifying laptop speaker tunings under `default/audio/tunings/`
+- [`agents/skills/snapdragon-power-tuning.md`](agents/skills/snapdragon-power-tuning.md) - tuning active/idle power and deep sleep (`s2idle` / `deep`) on Qualcomm Snapdragon laptops
 
 # Documentation Layout
 
@@ -134,7 +135,7 @@ Exceptions are allowed for migration and package-helper scripts where the helper
 
 # Keybindings
 
-- Default hotkeys follow the planes in [`manual/07-hotkeys.md`](manual/07-hotkeys.md#how-hotkeys-are-laid-out). Pick the plane from what the binding does, never move an existing binding to make room for a new one, and use `Alt` only for a variant of the same binding without it. Hold new and changed bindings in review to the same rules.
+- Default hotkeys follow the planes in [`manual/10-hotkeys.md`](manual/10-hotkeys.md#how-hotkeys-are-laid-out). Pick the plane from what the binding does, never move an existing binding to make room for a new one, and use `Alt` only for a variant of the same binding without it. Hold new and changed bindings in review to the same rules.
 
 # Config Structure
 
