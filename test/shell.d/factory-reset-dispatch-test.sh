@@ -192,6 +192,13 @@ fixture() {
 mkdir -p "$tmp/helpers"
 ln -sfn "$ROOT/bin/omarchy-boot-partitions" "$tmp/helpers/omarchy-boot-partitions"
 
+# The cases with a Limine factory root reset a machine that boots Limine too;
+# no other case asks. Without this, the reset asks the machine running the
+# test, and on one that boots systemd-boot it also puts Limine's loader back,
+# a step nothing here fakes.
+printf '#!/bin/bash\necho limine\n' >"$tmp/helpers/omarchy-boot-backend"
+chmod +x "$tmp/helpers/omarchy-boot-backend"
+
 run() {
   local mode=$1 platform=$2
   TMP=$tmp ROOT=$ROOT MODE=$mode CURRENT=$current_password DEVICE=${DEVICE-$device} TEST_DISPATCH=${TEST_DISPATCH:-} \
