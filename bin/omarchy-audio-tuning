@@ -1,7 +1,11 @@
 #!/bin/bash
 
 # omarchy:summary=Manage the speaker tuning for this laptop
-# omarchy:args=<on|off|status|match|fronted-sink> [--force]
+# omarchy:subcommand=on [--force] — Play the speakers through the tuning matched to this laptop
+# omarchy:subcommand=off — Remove the speaker tuning
+# omarchy:subcommand=status — Show whether a tuning is installed and running
+# omarchy:subcommand=match — Print the tuning that matches this laptop, if any
+# omarchy:subcommand=fronted-sink — Print the speaker sink the tuning sits in front of
 # omarchy:group=audio
 # omarchy:examples=omarchy audio tuning status | omarchy audio tuning on | omarchy audio tuning off
 
@@ -32,13 +36,36 @@ stale_wireplumber="$config_home/wireplumber/wireplumber.conf.d/90-omarchy-speake
 stale_shared="$config_home/pipewire/filter-chain.conf.d/90-omarchy-speaker-tuning.conf"
 
 sink_name=omarchy_speaker_tuning
+sink_wait_tries="${OMARCHY_AUDIO_TUNING_WAIT_TRIES:-20}"
+sink_wait_delay="${OMARCHY_AUDIO_TUNING_WAIT_DELAY:-0.5}"
+persist_tries=20
+persist_delay="${OMARCHY_AUDIO_TUNING_PERSIST_DELAY:-0.25}"
 
 action="${1:-status}"
 force=0
 [[ ${2:-} == "--force" ]] && force=1
 
+audio_server_running() {
+  pactl info >/dev/null 2>&1
+}
+
 sink_matching() {
   pactl list sinks short 2>/dev/null | awk -v p="$1" '$2 ~ p {print $2; exit}'
+}
+
+wait_for_sink() {
+  local pattern="$1" tries="$2" delay="$3" try found=""
+  for ((try = 0; try < tries; try++)); do
+    found="$(sink_matching "$pattern")"
+    if [[ -n $found ]]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+    if (( try + 1 < tries )); then
+      sleep "$delay"
+    fi
+  done
+  return 1
 }
 
 # Dell keys its Cirrus speaker firmware on the DMI product SKU, which makes it the
@@ -121,6 +148,21 @@ tuned_hardware_sink() {
 
 tuning_present() {
   pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -x "$sink_name" >/dev/null
+}
+
+# WirePlumber flushes default-nodes on a 1 s debounce timer. Check whether the
+# configured default sink has reached disk before a WirePlumber restart, such
+# as the camera tuning step that follows speaker setup at first boot.
+wp_default_saved() {
+  local file="${WIREPLUMBER_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber}/default-nodes"
+  [[ -r $file ]] && grep -qxF "default.configured.audio.sink=$1" "$file"
+}
+
+wp_configured_sink() {
+  pw-dump default 2>/dev/null | jq -r '
+    .[] | .metadata[]? |
+    select(.subject == 0 and .key == "default.configured.audio.sink") | .value.name // empty
+  '
 }
 
 # Only real application streams may be moved. A filter-chain's own output is also
@@ -257,17 +299,36 @@ case "$action" in
     source "$selected/tuning.conf"
 
     # At first-run the session is up but the sink can still be settling.
-    for _ in {1..20}; do
-      speaker_sink="$(sink_matching "$sink_pattern")"
-      [[ -n $speaker_sink ]] && break
-      sleep 0.5
-    done
-    [[ -n ${speaker_sink:-} ]] || {
-      echo "A tuning applies to this laptop but no sink matching $sink_pattern" >&2
-      echo "is present, so there is no audio server yet. Re-run after login:" >&2
-      echo "  omarchy audio tuning on" >&2
+    speaker_sink="$(wait_for_sink "$sink_pattern" "$sink_wait_tries" "$sink_wait_delay")" || speaker_sink=""
+
+    # On SoundWire laptops, WirePlumber can drop a card's HiFi profile if it
+    # probed before every peripheral finished enumerating at boot. If PipeWire
+    # is running but the speaker sink is still missing, restarting WirePlumber
+    # once re-probes UCM without dropping PipeWire clients.
+    restarted_wireplumber=0
+    if [[ -z $speaker_sink ]] && audio_server_running &&
+      systemctl --user is-active --quiet wireplumber.service 2>/dev/null; then
+      restarted_wireplumber=1
+      systemctl --user try-restart wireplumber.service >/dev/null 2>&1 || true
+      speaker_sink="$(wait_for_sink "$sink_pattern" "$sink_wait_tries" "$sink_wait_delay")" || speaker_sink=""
+    fi
+
+    if [[ -z $speaker_sink ]]; then
+      if audio_server_running; then
+        echo "A tuning applies to this laptop but no sink matching $sink_pattern" >&2
+        if (( restarted_wireplumber )); then
+          echo "is present, even after restarting WirePlumber. Recover audio and re-run:" >&2
+        else
+          echo "is present. Recover audio and re-run:" >&2
+        fi
+        echo "  omarchy restart audio && omarchy audio tuning on" >&2
+      else
+        echo "A tuning applies to this laptop but no audio server is running yet." >&2
+        echo "Re-run after login:" >&2
+        echo "  omarchy audio tuning on" >&2
+      fi
       exit 1
-    }
+    fi
 
     if easyeffects_running; then
       cat >&2 <<'EOF'
@@ -343,12 +404,34 @@ EOF
       exit 1
     fi
 
+    wp_invocation="$(systemctl --user show wireplumber.service --property=InvocationID --value 2>/dev/null)"
     pactl set-default-sink "$sink_name" >/dev/null 2>&1
-    # A default sink only captures newly created streams, so anything already
-    # playing would keep bypassing the tuning until its app was restarted.
-    move_apps_to "$sink_name"
-
-    echo "Speakers now play through the tuning."
+    configured_sink=""
+    for ((try = 0; try < persist_tries; try++)); do
+      sleep "$persist_delay"
+      configured_sink="$(wp_configured_sink)" || continue
+      if [[ $configured_sink == "$sink_name" ]]; then
+        wp_default_saved "$sink_name" && break
+      elif [[ -n $configured_sink && $configured_sink != "$speaker_sink" ]]; then
+        break
+      else
+        # A restarted WirePlumber may choose any available output as a fallback.
+        current_invocation="$(systemctl --user show wireplumber.service --property=InvocationID --value 2>/dev/null)"
+        if [[ -n $wp_invocation && -n $current_invocation && $current_invocation != "$wp_invocation" &&
+          "$(tuning_downstream_sink)" == "$speaker_sink" ]] &&
+          pactl set-default-sink "$sink_name" >/dev/null 2>&1; then
+          wp_invocation="$current_invocation"
+        fi
+      fi
+    done
+    # Move existing streams only while the tuning is still the selected output.
+    if [[ $configured_sink == "$sink_name" && "$(pactl get-default-sink 2>/dev/null)" == "$sink_name" ]]; then
+      move_apps_to "$sink_name"
+      if ! wp_default_saved "$sink_name"; then
+        echo "WirePlumber has not saved the tuning as the default output." >&2
+      fi
+      echo "Speakers now play through the tuning."
+    fi
     ;;
 
   *)
