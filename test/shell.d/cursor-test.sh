@@ -73,6 +73,10 @@ write_stub omarchy-restart-hyprctl '#!/bin/bash
 printf "hyprctl\treload\n" >>"$CURSOR_TEST_LOG"
 '
 
+write_stub omarchy-restart-shell '#!/bin/bash
+printf "restart-shell\n" >>"$CURSOR_TEST_LOG"
+'
+
 write_stub omarchy-hook '#!/bin/bash
 printf "hook\t%s\n" "$*" >>"$CURSOR_TEST_LOG"
 '
@@ -81,6 +85,7 @@ run_cursor_set() {
   CURSOR_TEST_LOG="$log_file" \
   CURSOR_TEST_CHECKSUM="$checksum_file" \
   DBUS_SESSION_BUS_ADDRESS=test \
+  HYPRLAND_INSTANCE_SIGNATURE=test \
   HOME="$test_home" \
   XDG_DATA_HOME="$test_home/.local/share" \
   PATH="$stub_bin:/usr/bin" \
@@ -126,7 +131,7 @@ grep -Fxq $'hyprctl\treload' "$log_file" ||
   fail "macOS cursor reloads Hyprland" "$(cat "$log_file")"
 grep -Fxq $'hyprctl\tsetcursor macOS 24' "$log_file" ||
   fail "macOS cursor reloads Hyprland's XCursor manager" "$(cat "$log_file")"
-[[ $(grep -n $'hyprctl\t' "$log_file") == *$'reload\n'*$'setcursor macOS 24' ]] ||
+[[ $(grep -n $'hyprctl\t' "$log_file") == *$'reload\n'*$'setcursor macOS 24'* ]] ||
   fail "macOS cursor enables XCursor mode before changing the live theme" "$(cat "$log_file")"
 grep -Fxq $'gsettings\tset org.gnome.desktop.interface cursor-theme macOS' "$log_file" ||
   fail "macOS cursor applies to GTK" "$(cat "$log_file")"
@@ -135,6 +140,12 @@ pass "macOS cursor applies to the running desktop"
 [[ -d $icons_dir/macOS/cursors && ! -e $icons_dir/macOS/macOS ]] ||
   fail "macOS cursor moves the finished theme into place" "$(find "$icons_dir")"
 pass "macOS cursor installs after a failed attempt"
+
+grep -Fxq $'hyprctl\teval hl.env("XCURSOR_THEME", "macOS", true)' "$log_file" ||
+  fail "macOS cursor hands the theme to the session environment" "$(cat "$log_file")"
+[[ $(grep -n -e $'hyprctl\teval' -e 'restart-shell' "$log_file") == *XCURSOR_THEME*$'\n'*restart-shell* ]] ||
+  fail "macOS cursor respawns the shell after updating the session environment" "$(cat "$log_file")"
+pass "macOS cursor reaches apps opened from the launcher"
 
 list_home="$test_tmp/list-home"
 mkdir -p "$list_home/.local/share/icons/Breeze/cursors" "$list_home/.icons/Breeze/cursors" \

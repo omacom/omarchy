@@ -161,6 +161,18 @@ if command -v hyprctl >/dev/null 2>&1; then
   # With enable_hyprcursor=false, Hyprland's cursor manager loads this name
   # from the XCursor theme path and applies it immediately.
   hyprctl setcursor "$theme" "$size" >/dev/null
+
+  # The reload gives Hyprland the new XCURSOR_* values, but apps opened from
+  # the launcher inherit the shell's environment, which still holds the ones
+  # from login. As omarchy-locale-session does for the language, hand them to
+  # the session (the third argument passes them on to the systemd and D-Bus
+  # activation environments) and respawn the shell from Hyprland to inherit
+  # them. Apps already running keep the cursor they started with.
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    hyprctl eval "hl.env(\"XCURSOR_THEME\", \"$lua_theme\", true)" >/dev/null 2>&1 || true
+    hyprctl eval "hl.env(\"XCURSOR_SIZE\", \"$size\", true)" >/dev/null 2>&1 || true
+    omarchy-restart-shell >/dev/null 2>&1 || true
+  fi
 fi
 
 omarchy-hook cursor-set "$theme" 2>/dev/null || true
