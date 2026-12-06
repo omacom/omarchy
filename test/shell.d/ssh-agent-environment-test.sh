@@ -10,7 +10,7 @@ stub_bin="$test_dir/bin"
 home="$test_dir/home"
 config="$home/config"
 runtime="$test_dir/runtime"
-mkdir -p "$stub_bin" "$config/environment.d" "$config/uwsm/env.d"
+mkdir -p "$stub_bin" "$home/.config/environment.d" "$config/environment.d" "$config/uwsm/env.d"
 
 cat >"$stub_bin/systemctl" <<'STUB'
 #!/bin/bash
@@ -24,8 +24,9 @@ STUB
 chmod +x "$stub_bin/systemctl"
 
 systemd_env_file="$config/environment.d/90-gcr-ssh-agent.conf"
+legacy_env_file="$home/.config/environment.d/90-gcr-ssh-agent.conf"
 session_env_file="$config/uwsm/env.d/90-omarchy-ssh-agent"
-touch "$systemd_env_file"
+touch "$systemd_env_file" "$legacy_env_file"
 
 prepare_session() {
   env HOME=$home XDG_CONFIG_HOME=$config XDG_CONFIG_DIRS="$test_dir/no-system-config" \
@@ -94,9 +95,10 @@ HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PAT
 [[ $(prepare_session "$runtime/old-agent") == "$runtime/gcr/ssh" ]] ||
   fail "UWSM session preparation exports the active gcr socket over an old value"
 [[ ! -e $systemd_env_file ]] || fail "setup retires the manager-start-only environment file"
+[[ ! -e $legacy_env_file ]] || fail "setup also retires the legacy file under the default config path"
 pass "setup exports the socket from the UWSM session environment"
 
-touch "$systemd_env_file"
+touch "$systemd_env_file" "$legacy_env_file"
 HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PATH" \
   "$ROOT/bin/omarchy-remove-service-ssh-agent" >"$test_dir/remove.log"
 [[ -f $session_env_file ]] || fail "removal keeps a UWSM environment override"
@@ -106,6 +108,7 @@ grep -Fq 'unset SSH_AUTH_SOCK' "$session_env_file" || fail "removal explicitly c
 [[ $(prepare_session "$runtime/other-agent/ssh") == "$runtime/other-agent/ssh" ]] ||
   fail "UWSM session preparation preserves another agent's socket"
 [[ ! -e $systemd_env_file ]] || fail "removal leaves no environment.d socket setting"
+[[ ! -e $legacy_env_file ]] || fail "removal also clears the legacy file under the default config path"
 pass "removal clears only the stale gcr socket during UWSM session preparation"
 
 touch "$config/gcr-agent-active"
