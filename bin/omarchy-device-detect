@@ -188,16 +188,21 @@ pacman_has() {
   pacman -Q -- "$@" >/dev/null 2>&1
 }
 
+urldecode() {
+  local s=${1//+/ }
+  s=${s//\\/\\\\}
+  printf '%b' "${s//%/\\x}"
+}
+
 check_passes() {
-  local check=$1 serial=$2
+  local check=$1 serial=$2 manufacturer=${3:-} product_name=${4:-}
   case $check in
   cups-queue)
     # The CUPS usb backend writes the device's serial into the queue URI.
-    local queues
+    local queues line rest
     queues=$(lpstat -v 2>/dev/null) || return 1
     if [[ -n $serial ]]; then
       # Whole, so serial X33 is not satisfied by a queue for X33Q.
-      local line rest
       while IFS= read -r line; do
         [[ $line == *"serial=$serial"* ]] || continue
         rest=${line#*"serial=$serial"}
@@ -205,7 +210,20 @@ check_passes() {
       done <<<"$queues"
       return 1
     else
-      [[ $queues == *"usb://"* ]]
+      # Without a serial, match the usb://<make>/<model> URI to this printer.
+      [[ -n $manufacturer && -n $product_name ]] || return 1
+      local uri make model
+      local want_make=${manufacturer,,} want_model=${product_name,,}
+      while IFS= read -r line; do
+        [[ $line == *"usb://"* ]] || continue
+        uri=${line#*"usb://"}
+        uri=${uri%%[?[:space:]]*}
+        [[ $uri == */* ]] || continue
+        make=$(urldecode "${uri%%/*}")
+        model=$(urldecode "${uri#*/}")
+        [[ ${make,,} == "$want_make" && ${model,,} == "$want_model" ]] && return 0
+      done <<<"$queues"
+      return 1
     fi
     ;;
   # Omarchy's fingerprint setup puts pam_fprintd in sudo's stack.
@@ -219,7 +237,7 @@ check_passes() {
 # A guide is satisfied once one of its options is fully installed and every
 # check passes. Options are what the user picks between, so any of them counts.
 guide_ready() {
-  local guide=$1 serial=$2 packages check installed=0 installable=0
+  local guide=$1 serial=$2 manufacturer=${3:-} product_name=${4:-} packages check installed=0 installable=0
 
   while IFS= read -r packages; do
     [[ -n $packages ]] || continue
@@ -231,10 +249,9 @@ guide_ready() {
     fi
   done < <(jq -r --arg key "$guide" '.[$key].options // [] | .[] | ((.packages // []) + (.aur // [])) | join(" ")' "$catalog")
 
-
   while IFS= read -r check; do
     [[ -n $check ]] || continue
-    check_passes "$check" "$serial" || return 1
+    check_passes "$check" "$serial" "$manufacturer" "$product_name" || return 1
     # A queue for this exact printer also covers vendor-installed drivers.
     if [[ $check == "cups-queue" && -n $serial ]]; then installed=1; fi
   done < <(jq -r --arg key "$guide" '.[$key].check // [] | .[]' "$catalog")
@@ -247,7 +264,7 @@ guide_ready() {
 }
 
 describe() {
-  local dev=$1 vendor product serial name roles=() guides=() role guide ipp=0 ready=true
+  local dev=$1 vendor product serial manufacturer product_name name roles=() guides=() role guide ipp=0 ready=true
   vendor=$(read_attr "$dev/idVendor")
   product=$(read_attr "$dev/idProduct")
   [[ $vendor =~ ^[0-9a-f]{4}$ && $product =~ ^[0-9a-f]{4}$ ]] || return 0
@@ -269,15 +286,17 @@ describe() {
   ((${#roles[@]})) || return 0
 
   serial=$(read_attr "$dev/serial")
+  manufacturer=$(read_attr "$dev/manufacturer")
+  product_name=$(read_attr "$dev/product")
   for role in "${roles[@]}"; do
     guide=$(guide_for "$role" "$vendor" "$product" "$ipp") || continue
     guides+=("$guide")
-    guide_ready "$guide" "$serial" || ready=false
+    guide_ready "$guide" "$serial" "$manufacturer" "$product_name" || ready=false
   done
 
   ((${#guides[@]})) || return 0
 
-  name="$(read_attr "$dev/manufacturer") $(read_attr "$dev/product")"
+  name="$manufacturer $product_name"
   name=$(tr -s ' ' <<<"$name" | sed 's/^ //; s/ $//')
   # The name is the device's own say, and a notification headline: one led by
   # a dash would read as an option of the sender.
