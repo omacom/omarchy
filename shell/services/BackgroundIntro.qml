@@ -45,13 +45,14 @@ Item {
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
   readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
+  readonly property bool restoredVideo: sessionConsumed && !!backgroundService && backgroundService.restoredOweVideo === true
 
   function finishStartup() {
     if (!cover || !startupSettled) return
     var registry = host ? host.pluginRegistry : null
     var backgroundId = registry ? registry.resolveEnabledId("omarchy.background") : ""
     var disabled = registry && registry.installedPlugins[backgroundId] && !registry.isEnabled(backgroundId)
-    if (!backgroundReady && !disabled) return
+    if (!backgroundReady && !restoredVideo && !disabled) return
     cover = false
     if (!themeToken) themeBackground = ""
     startupMediaReady = true
@@ -130,6 +131,7 @@ Item {
     finishStartup()
     if (themeFinishing && backgroundReady) revealTheme()
   }
+  onRestoredVideoChanged: finishStartup()
   Connections {
     target: root.host && root.host.pluginRegistry ? root.host.pluginRegistry : null
     function onPluginsChanged() { root.finishStartup() }
