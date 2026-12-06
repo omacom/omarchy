@@ -19,7 +19,7 @@ Local models run open models on the machine for the coding agents. The work happ
 The agents panel reads two files under `~/.local/state/omarchy/agent-local/`, written atomically by the engine:
 
 - `status.json`: `{models: {<recipe>: {...}}, last, ram_total_gib, best}`. Each model has `unit` (`active`, `activating`, `inactive`, `failed`, `deactivating` or `removing`), `since_ms`, `expected_load_seconds`, `expected_stop_seconds`, `expected_remove_seconds`, `fits`, `error`, `vendor`, `observed` (its `ram_used_gib` is what loading the model took), its endpoint, `update` (null, or which of its `image`, `weights` and `settings` the catalog has newer than it was set up with, and its `download_bytes` once sized) and `updating`. `Models.qml` keeps the last valid copy and accepts only those unit states.
-- `list.json`: the recipes as this machine sees them, with `available`, `installed`, `best`, `vendor`, `architecture`, and the measured `memory_gib`, `context` and `decode_tok_s` the + list shows. The picker waits for `omarchy-models list --json` on each open before offering new setups and follows changes to the listing while it stays open.
+- `list.json`: the recipes as this machine sees them, with `available`, `installed`, `best`, `vendor`, `architecture`, and the measured `memory_gib`, `context` and `decode_tok_s` the + list shows. The picker waits for `omarchy-models list --json` before offering new setups and refreshes on open and as local models change state.
 
 Whether a stopped model fits is the engine's `fits`: a line that doesn't greys out its play button and says there isn't enough memory.
 

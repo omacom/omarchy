@@ -599,7 +599,7 @@ Panel {
     }
     var localOffers = []
     lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })
-    var recipes = (localModelsService && localModelsService.recipeOffersReady ? localModelsService.localRecipes : []).filter(function(recipe) {
+    var recipes = (localModelsService && localModelsService.recipeOffersReady ? localModelsService.recipeOffers : []).filter(function(recipe) {
       return recipe.kind === "text" && recipe.available === true && recipe.installed !== true
         && !localModelLines.some(function(line) { return line.localModel.target === String(recipe.id) })
     })
@@ -1981,8 +1981,12 @@ Panel {
 
   Connections {
     target: root.localModelsService
+    function onRecipeLifecycleKeyChanged() {
+      root.refreshModelOffers()
+    }
+
     function onRecipeOffersReadyChanged() {
-      if (root.opened && root.picking && root.localModelsService.recipeOffersReady
+      if (root.opened && root.picking
           && root.keyRow >= root.keyRows.length - root.ownModelOffers.length)
         root.resetKeys()
     }
@@ -1992,7 +1996,7 @@ Panel {
   // cursor without any stage change.
   onPickingChanged: {
     resetKeys()
-    Qt.callLater(refreshModelOffers)
+    refreshModelOffers()
   }
 
   // Picking an agent to add starts on the first one, ready for Enter. The
@@ -2028,7 +2032,7 @@ Panel {
       addProvider = ""
       addReauth = false
     }
-    Qt.callLater(refreshModelOffers)
+    refreshModelOffers()
     resetKeys()
     if (usage.enabledProviders.length === 0 && !checkProcess.running) checkProcess.running = true
     nowMs = Date.now()

@@ -10,35 +10,38 @@ const source = fs.readFileSync(root + '/shell/plugins/local-models/Models.qml', 
 const cached = [{ id: 'inkling', available: true }]
 const scope = { localRecipes: cached, localModel: { models: {} }, recipeOffersReady: true, recipeRefresh: { running: false }, recipeOutput: {}, recipeRefreshPending: false }
 scope.root = scope
-let afterExit
+let scheduledRefresh
 let statusRefreshes = 0
 scope.refreshLocal = () => { statusRefreshes++ }
-scope.Qt = { callLater: callback => { afterExit = callback } }
+scope.Qt = { callLater: callback => { scheduledRefresh = callback } }
 const load = declaration => new Function('scope', 'with (scope) { return ' + declaration + ' }')(scope)
-for (const name of ['refreshRecipes', 'parseRecipes'])
+for (const name of ['refreshRecipes', 'startRecipeRefresh', 'parseRecipes'])
   scope[name] = load(source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0])
 const finish = load(source.match(/id: recipeRefresh[^]*?onExited: (function\(exitCode\) \{[^]*?\n    \})/)[1])
 
 scope.refreshRecipes()
+scheduledRefresh()
 scope.refreshRecipes()
 scope.recipeRefresh.running = false
 scope.recipeOutput.text = '[{"id":"inkling","available":true}]'
 finish(0)
 assertEqual(scope.recipeOffersReady, false, 'reopening the picker discards an in-flight listing')
-afterExit()
+scheduledRefresh()
 assert(scope.recipeRefresh.running, 'reopening the picker starts a fresh listing after the first exits')
 scope.recipeRefresh.running = false
 scope.recipeOutput.text = '[{"id":"inkling","available":false}]'
 finish(0)
 assertEqual(scope.recipeOffersReady, true, 'the fresh listing is ready for the picker')
-assertDeepEqual(scope.localRecipes, [{ id: 'inkling', available: false }], 'the fresh listing supplies the offers')
+assertDeepEqual(scope.recipeOffers, [{ id: 'inkling', available: false }], 'the fresh listing supplies the offers')
 assertEqual(statusRefreshes, 0, 'a loaded status avoids the heavier refresh')
 scope.refreshRecipes()
+scheduledRefresh()
 scope.recipeRefresh.running = false
 finish(1)
 assertEqual(scope.recipeOffersReady, false, 'a failed refresh keeps stale setup offers hidden')
 assertDeepEqual(scope.localRecipes, [{ id: 'inkling', available: false }], 'a failed refresh keeps installed model metadata')
 scope.refreshRecipes()
+scheduledRefresh()
 scope.recipeRefresh.running = false
 scope.localModel = {}
 finish(0)

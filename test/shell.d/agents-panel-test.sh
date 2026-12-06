@@ -336,7 +336,7 @@ const evalOffers = (localRecipes, memoryFreeGib, recipeOffersReady = true) => ne
   [],
   { localModelAdded: () => true },
   '',
-  { memoryFreeGib, localRecipes, recipeOffersReady, networkModels: {}, localModel: {} },
+  { memoryFreeGib, recipeOffers: localRecipes, recipeOffersReady, networkModels: {}, localModel: {} },
   { I18n: { t: k => k } }
 )
 const discreteOffers = evalOffers([

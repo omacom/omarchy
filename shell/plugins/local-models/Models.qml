@@ -22,6 +22,14 @@ Item {
   // What omarchy-models runs here, followed even before the agents panel's
   // content has been built.
   property var localModel: ({})
+  // Model lifecycle changes can make room for a different offer. Ignore progress-only writes.
+  readonly property string recipeLifecycleKey: {
+    var models = localModel.models || {}
+    return Object.keys(models).sort().map(function(id) {
+      var model = models[id]
+      return id + ":" + model.unit + ":" + Boolean(model.install)
+    }).join("\n")
+  }
 
   FileView {
     id: localModelFile
@@ -34,6 +42,8 @@ Item {
 
   // The catalog's recipe metadata, watched for package and model changes.
   property var localRecipes: []
+  // New offers use the picker probe. A later file update can contain an older VRAM sample.
+  property var recipeOffers: []
   property bool recipeOffersReady: false
   property bool recipeRefreshPending: false
 
@@ -59,10 +69,12 @@ Item {
 
   function refreshRecipes() {
     recipeOffersReady = false
-    if (recipeRefresh.running) {
-      recipeRefreshPending = true
-      return
-    }
+    recipeRefreshPending = true
+    Qt.callLater(startRecipeRefresh)
+  }
+
+  function startRecipeRefresh() {
+    if (!recipeRefreshPending || recipeRefresh.running) return
     recipeRefreshPending = false
     recipeRefresh.running = true
   }
@@ -73,15 +85,14 @@ Item {
     stdout: StdioCollector { id: recipeOutput; waitForEnd: true }
     onExited: function(exitCode) {
       if (root.recipeRefreshPending) {
-        Qt.callLater(function() {
-          if (root.recipeRefreshPending) root.refreshRecipes()
-        })
+        Qt.callLater(root.startRecipeRefresh)
         return
       }
       if (exitCode !== 0) return
       var recipes = root.parseRecipes(recipeOutput.text)
       if (recipes) {
         root.localRecipes = recipes
+        root.recipeOffers = recipes
         root.recipeOffersReady = true
         if (!root.localModel.models) root.refreshLocal()
       }
