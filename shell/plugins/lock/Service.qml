@@ -32,6 +32,7 @@ Item {
   property bool extraAttempting: false
   property bool extraPaused: false
   property string extraHint: ""
+  property string extraError: ""
   property double extraStartedAtMs: 0
   property int extraRetryMs: 0
   property int fingerprintUnreachedStreak: 0
@@ -232,6 +233,7 @@ Item {
     extraAttempting = false
     extraPaused = false
     extraHint = ""
+    extraError = ""
     extraRetryMs = 0
     extraRetryTimer.stop()
     if (extraPam.active) extraPam.abort()
@@ -533,13 +535,25 @@ Item {
     else settleExtra()
   }
 
-  // A message means the method is doing something the user started, so it
-  // lights the panel and restarts the blank countdown.
+  // An instruction means the method is doing something the user started, so
+  // it lights the panel, restarts the blank countdown and replaces the
+  // method's last error. An error (a timeout, a missing device) can arrive
+  // with nobody there, so it is shown without waking anything.
   function noteExtraMessage(message, isError) {
     if (!lockRequested) return
-    if (isError) failureMessage = message
-    else extraHint = message
+    if (isError) {
+      failureMessage = message
+      extraError = message
+      return
+    }
+    clearExtraError()
+    extraHint = message
     runWake()
+  }
+
+  function clearExtraError() {
+    if (extraError.length > 0 && failureMessage === extraError) failureMessage = ""
+    extraError = ""
   }
 
   // A conversation in progress is left open while blank, so a method waiting
@@ -554,12 +568,14 @@ Item {
   function resumeExtra() {
     extraPaused = false
     if (!lockRequested || !extraPamConfigured || extraAttempting) return
-    if (Date.now() - extraStartedAtMs < 1000) {
-      if (!extraRetryTimer.running) extraRetryTimer.restart()
+    extraRetryMs = 0
+    var guardMs = 1000 - (Date.now() - extraStartedAtMs)
+    if (guardMs > 0) {
+      extraRetryTimer.interval = guardMs
+      extraRetryTimer.restart()
       return
     }
     extraRetryTimer.stop()
-    extraRetryMs = 0
     startExtra()
   }
 
@@ -1015,6 +1031,7 @@ Item {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
         root.resumeFingerprint()
+        root.resumeExtra()
         if (root.lockRequested) root.armBlankTimer()
       }
       root.knownScreenCount = screens
@@ -1066,6 +1083,7 @@ Item {
     extraRetryTimer.stop()
     extraAttempting = false
     extraHint = ""
+    clearExtraError()
     if (extraPam.active) extraPam.abort()
   }
 

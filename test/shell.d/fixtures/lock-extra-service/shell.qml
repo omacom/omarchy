@@ -66,6 +66,22 @@ ShellRoot {
       service.settleExtra()
       check(!retry.running, "an attempt ending while blank waits for a wake")
 
+      service.noteExtraMessage("Timed out", true)
+      check(service.extraPaused && service.failureMessage === "Timed out", "an error while blank is shown without waking the method")
+      service.clearExtraError()
+      check(service.failureMessage === "", "fresh instructions replace the method's last error")
+      service.failureMessage = "Authentication failed"
+      service.clearExtraError()
+      check(service.failureMessage === "Authentication failed", "the method never clears a password error")
+
+      service.extraAttempting = false
+      service.extraRetryMs = 60000
+      retry.interval = 60000
+      service.extraStartedAtMs = Date.now() - 600
+      service.resumeExtra()
+      check(retry.running && retry.interval <= 400 && service.extraRetryMs === 0, "a wake inside the guard retries when the guard ends, not after the backoff")
+      retry.stop()
+
       service.extraAttempting = false
       service.handleExtraFinished(PamResult.Success)
       check(service.lockRequested, "a success from a settled attempt never unlocks")
