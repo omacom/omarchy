@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install Package
+Comment=Install a downloaded AppImage, Flatpak or Arch package
+Exec=omarchy-install-file %f
+Icon=application-x-executable
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.appimage;application/vnd.flatpak;application/vnd.flatpak.ref;application/x-zstd-compressed-tar;application/x-xz-compressed-tar;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/zstd;application/x-executable;application/x-pie-executable;

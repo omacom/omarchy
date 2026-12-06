@@ -16,6 +16,10 @@ Just remember that the AUR isn't vetted by the Arch team. It's like RubyGems or 
 
 The _Install_ menu also has one-click installers for the common picks, set up to fit Omarchy: see [browsers](18-browsers.md), [development tools](31-development-tools.md), [AI](32-ai.md), [commercial apps and services](22-commercial-apps-services.md), [web apps](19-web-apps.md), and [gaming](23-gaming.md). To clear out the software Omarchy came with, see [the FAQ](51-faq.md#how-do-i-get-rid-of-all-the-extra-software).
 
+## Files you download
+
+A file you downloaded yourself installs by opening it in Files (Folio): double-click it and confirm. An AppImage is put in `~/Applications` with its icon and a launcher in the apps grid, an Arch package (`.pkg.tar.zst`) installs with pacman, and a Flatpak bundle installs with Flatpak. From a terminal, `omarchy install file <path>` does the same, and `omarchy install file --check <path>` only says what kind of file it is.
+
 ## Flatpak
 
 Omarchy doesn't set up Flatpak out of the box, because nearly everything is already an Arch or AUR package, and those are kept current by the same update as the rest of the system. But some apps only come as a Flatpak, and adding it takes one command:
@@ -28,7 +32,7 @@ After that, `flatpak install` works as it does anywhere else, and the apps show 
 
 ## AppImages
 
-An AppImage is a single file that is the whole app. There's nothing to install: make it executable and run it.
+An AppImage is a single file that is the whole app. Opened in Files it installs with its icon and a launcher (see [Files you download](#files-you-download)); to just run it without installing, make it executable and run it.
 
 ```
 chmod +x ~/Downloads/Something.AppImage
