@@ -93,7 +93,8 @@ has_pk() {
 
 # Some Audit Mode firmware omits SetupMode or exposes AuditMode=1 with SetupMode=0.
 firmware_writable() {
-  { [[ ! -e $EFIVARS_DIR/SetupMode-$EFI_GLOBAL_GUID ]] || [[ $(efivar_bool AuditMode) == "1" ]]; } &&
+  { [[ ! -e $EFIVARS_DIR/SetupMode-$EFI_GLOBAL_GUID ]] ||
+    [[ $(efivar_bool SetupMode) == "0" && $(efivar_bool AuditMode) == "1" ]]; } &&
     [[ $(efivar_bool SecureBoot) == "0" ]] &&
     ! has_pk
 }

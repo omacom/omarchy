@@ -1173,12 +1173,18 @@ mkdir -p "$root/var/lib/omarchy/boot"
 write_efivar "$root" SetupMode 0
 write_efivar "$root" AuditMode 1
 write_efivar "$root" SecureBoot 0
-out=$(run_case audit-explicit FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=yes,no)
+out=$(run_case audit-explicit FAKE_CONFIRM_ANSWERS=yes,no)
 grep -q "Ready to enable Secure Boot" <<<"$out" ||
   fail "explicit AuditMode=1 without PK reaches enrollment" "$out"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/audit-explicit.calls" ||
   fail "explicit AuditMode=1 runs omarchy-boot-secure enable --yes" "$(cat "$test_dir/audit-explicit.calls")"
-pass "Explicit AuditMode=1 with SetupMode=0 and no PK reaches enrollment"
+printf '\x06\x00\x00\x00' >"$root/sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+out=$(run_case audit-explicit FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "Enter UEFI Setup Mode" <<<"$out" ||
+  fail "a truncated SetupMode variable cannot qualify for Audit enrollment" "$out"
+! grep -qx "omarchy-boot-secure enable --yes" "$test_dir/audit-explicit.calls" ||
+  fail "a truncated SetupMode variable must not invoke enrollment"
+pass "Explicit AuditMode=1 requires a valid SetupMode=0 before enrollment"
 
 # 17. PK-only clear (db/loader/kernel still PASS in status, SecureBoot=0, no PK)
 # must offer key re-enrollment instead of claiming keys are already enrolled.
