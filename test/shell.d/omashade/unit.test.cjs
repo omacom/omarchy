@@ -444,3 +444,87 @@ test('Dark mode is neutral and keeps each page color\'s own hue', () => {
     assert.ok(C.contrast(out, C.parse('#000000')) >= 4.4, `${src} readable`);
   }
 });
+
+test('light themes keep vivid buttons, white button text and dark scrims intact', () => {
+  const m = T.createMapper(T.normalize(LATTE));
+  const whiteText = m.map(C.parse('#ffffff'), 'text');
+  assert.ok(C.toOklab(whiteText).L > 0.9, `white text stays light (${hex(whiteText)})`);
+  const cta = m.map(C.parse('#1a73e8'), 'bg');
+  assert.ok(C.contrast(cta, whiteText) >= 4.4, `blue CTA stays dark enough for white text (${C.contrast(cta, whiteText).toFixed(2)})`);
+  const darkBtn = m.map(C.parse('#0f0f0f'), 'bg');
+  assert.ok(C.toOklab(darkBtn).L < 0.36 && C.contrast(darkBtn, whiteText) >= 7, `dark CTA stays dark (${hex(darkBtn)})`);
+  const scrim = m.map(C.parse('rgba(0,0,0,0.5)'), 'bg');
+  assert.ok(C.toOklab(scrim).L < 0.25 && scrim.a === 0.5, `dark modal scrim stays dark (${hex(scrim)})`);
+  const eventPill = m.map(C.parse('#7986cb'), 'bg');
+  const pillLab = C.toOklab(eventPill);
+  assert.ok(Math.hypot(pillLab.a, pillLab.b) > 0.04 && C.contrast(eventPill, whiteText) >= 3, 'mid-chroma event pill keeps hue and contrast');
+});
+
+test('near-black themes keep #000 bg while lifting elevated surfaces', () => {
+  const vanta = T.normalize({ background: '#000000', foreground: '#ffffff', lighter_background: '#1a1a1a', muted: '#7a7a7a', accent: '#8d8d8d' });
+  const mv = T.createMapper(vanta);
+  assert.equal(hex(mv.map(C.parse('#ffffff'), 'bg')), '#000000');
+  assert.ok(C.toOklab(mv.map(C.parse('#f1f3f4'), 'bg')).L > 0.08, 'panel separates from #000 on Vantablack');
+  assert.ok(C.toOklab(C.parse(mv.swatch.paper)).L > 0.12, 'document paper separates from #000 on Vantablack');
+  const md = T.createMapper(T.normalize(T.DARK));
+  const darkPanelL = C.toOklab(md.map(C.parse('#f5f5f5'), 'bg')).L;
+  assert.ok(darkPanelL > 0.03 && darkPanelL < 0.15, `Dark mode panel stays subtly lifted (${darkPanelL.toFixed(3)})`);
+});
+
+test('white cards over off-white desks lift on dark themes and paper stays lighter on light themes', () => {
+  const siteL = C.toOklab(C.parse('#f0f4f9')).L;
+  const dark = T.createMapper(T.normalize(LIFTOFF), { siteL });
+  const desk = dark.map(C.parse('#f0f4f9'), 'bg');
+  const card = dark.map(C.parse('#ffffff'), 'bg');
+  assert.ok(C.toOklab(card).L > C.toOklab(desk).L + 0.015, `card (${hex(card)}) lifts above desk (${hex(desk)})`);
+  const light = T.createMapper(T.normalize(LATTE), { siteL });
+  assert.ok(C.toOklab(C.parse(light.swatch.paper)).L > C.toOklab(C.parse(light.swatch.bg)).L, 'paper stays brighter than desk on light themes');
+});
+
+test('alpha-blended secondary text keeps readable composited contrast on light themes', () => {
+  const p = T.normalize(LATTE);
+  const bg = C.parse(p.bg);
+  const out = T.createMapper(p).map(C.parse('rgba(0,0,0,0.54)'), 'text');
+  const vis = { r: out.r * out.a + bg.r * (1 - out.a), g: out.g * out.a + bg.g * (1 - out.a), b: out.b * out.a + bg.b * (1 - out.a), a: 1 };
+  assert.ok(C.contrast(vis, bg) >= 4.4, `alpha text contrast ${C.contrast(vis, bg).toFixed(2)}`);
+});
+
+test('low-alpha rgb() state layers map channel vars as foreground ink', () => {
+  const c = ctx();
+  const hover = X.transformValue('rgba(var(--gm3-sys-color-on-surface-rgb, 31,31,31), 0.12)', 'bg', c);
+  assert.match(hover, /^rgba\(var\(--omashade-text--gm3-sys-color-on-surface-rgb, var\(--gm3-sys-color-on-surface-rgb,(\d+),(\d+),(\d+)\)\), 0\.12\)$/);
+  const [, r, g, b] = hover.match(/,(\d+),(\d+),(\d+)\)/);
+  assert.ok(C.toOklab({ r: +r, g: +g, b: +b, a: 1 }).L > 0.8, 'state layer fallback becomes light on dark themes');
+  const opaque = X.transformValue('rgba(var(--surface-rgb, 255,255,255), 1)', 'bg', c);
+  assert.ok(opaque.includes('--omashade-bg--surface-rgb'), 'opaque channel var stays in bg role');
+});
+
+test('masked icons use text role and monochrome Material icon URLs flip by polarity', () => {
+  const makeStyle = (entries) => {
+    const map = new Map(entries);
+    const s = {
+      length: entries.length,
+      getPropertyValue: (p) => map.get(p) || '',
+      getPropertyPriority: () => '',
+    };
+    entries.forEach(([k], i) => { s[i] = k; });
+    return s;
+  };
+  const dark = ctx(LIFTOFF);
+  const light = ctx(LATTE);
+  const icon = makeStyle([['mask-image', 'url(share.svg)'], ['width', '20px'], ['background-color', 'rgb(31, 31, 31)']]);
+  const iconCss = X.renderDecls(icon, dark);
+  const iconCol = C.parse(iconCss.match(/background-color:(#[0-9a-f]{6})/)[1]);
+  assert.ok(C.toOklab(iconCol).L > 0.8, `masked icon background maps as light ink (${hex(iconCol)})`);
+  const glow = makeStyle([['mask-image', 'url(glow.svg)'], ['width', '202%'], ['background-image', 'radial-gradient(#fff, transparent)'], ['background-color', '#ffffff']]);
+  assert.equal(X.hasUrlMask(glow), false, 'large decorative masked gradients stay in bg role');
+
+  const darkIcon = makeStyle([['background-image', 'url("https://fonts.gstatic.com/images/icons/material/system/1x/inbox_black_20dp.png")']]);
+  assert.match(X.renderDecls(darkIcon, dark), /filter:var\(--omashade-icon-filter,/);
+  assert.doesNotMatch(X.renderDecls(darkIcon, light), /filter:/);
+  const paddedIcon = makeStyle([['background-image', 'url("https://fonts.gstatic.com/images/icons/material/system/1x/inbox_black_20dp.png")'], ['padding-left', '24px']]);
+  assert.doesNotMatch(X.renderDecls(paddedIcon, dark), /filter:/, 'rules with text left-padding are not inverted');
+  const whiteIcon = makeStyle([['background-image', 'url("https://fonts.gstatic.com/images/icons/material/system/1x/inbox_white_20dp.png")']]);
+  assert.match(X.renderDecls(whiteIcon, light), /filter:invert\(1\);/);
+  assert.doesNotMatch(X.renderDecls(whiteIcon, dark), /filter:/);
+});

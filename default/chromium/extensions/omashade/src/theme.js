@@ -99,14 +99,27 @@
       } else ramp.push(a);
     }
     const tMin = ramp[0].t;
+    // Near-black dark themes (#000000, Vantablack, Dark mode) sit in OKLab's dark sRGB
+    // dead-zone where L=0.06 is #010101. Lift positive surface steps smoothly toward the
+    // theme's lighter_background while keeping t=0 strictly at bg.
+    const lbgL = P.lighter_background ? C.toOklab(P.lighter_background).L : 0.18;
+    const oledLift = palette.mode === 'dark' && bg.L < 0.16 ? Math.max(0, Math.min(lbgL, 0.2) - bg.L) : 0;
 
     function rampLab(t) {
       t = clamp(t, tMin, 1);
+      let lab = ramp[ramp.length - 1].lab;
       for (let i = 0; i < ramp.length - 1; i++) {
         const x = ramp[i], y = ramp[i + 1];
-        if (t <= y.t) return C.mixLab(x.lab, y.lab, (t - x.t) / (y.t - x.t));
+        if (t <= y.t) {
+          lab = C.mixLab(x.lab, y.lab, (t - x.t) / (y.t - x.t));
+          break;
+        }
       }
-      return ramp[ramp.length - 1].lab;
+      if (oledLift && t > 0) {
+        const boost = oledLift * (1 - Math.exp(-t / 0.045)) * Math.max(0, 1 - t / 0.55) * 0.58;
+        if (boost > 0) lab = { L: Math.min(fg.L, lab.L + boost), a: lab.a, b: lab.b };
+      }
+      return lab;
     }
 
     const bgRgb = P.bg;
@@ -167,14 +180,21 @@
     const fgContrast = C.contrast(P.fg, bgRgb);
     const siteRgb = C.fromOklab({ L: siteL, a: 0, b: 0 });
     const towardFg = fg.L >= bg.L ? 1 : 0;
-    function floorContrast(lab, target) {
+    const over = (top, under, a) => ({
+      r: top.r * a + under.r * (1 - a),
+      g: top.g * a + under.g * (1 - a),
+      b: top.b * a + under.b * (1 - a),
+      a: 1,
+    });
+    function floorContrast(lab, target, alpha = 1) {
       target = Math.min(target, Math.max(fgContrast, 3));
-      if (C.contrast(C.fromOklab(lab), bgRgb) >= target) return lab;
+      const vis = (cand) => (alpha < 0.999 ? over(C.fromOklab(cand), bgRgb, alpha) : C.fromOklab(cand));
+      if (C.contrast(vis(lab), bgRgb) >= target) return lab;
       let lo = 0, hi = 1, best = null;
       for (let i = 0; i < 14; i++) {
         const k = (lo + hi) / 2;
         const cand = { L: lab.L + (towardFg - lab.L) * k, a: lab.a * (1 - k / 2), b: lab.b * (1 - k / 2) };
-        if (C.contrast(C.fromOklab(cand), bgRgb) >= target) {
+        if (C.contrast(vis(cand), bgRgb) >= target) {
           hi = k;
           best = cand;
         } else lo = k;
@@ -187,13 +207,17 @@
       : { L: Math.max(0, Math.min(bg.L, lowLab.L) - 0.06), a: bg.a * 0.5, b: bg.b * 0.5 };
 
     const siteDark = siteL < 0.5;
+    const sameLight = !siteDark && palette.mode === 'light';
+    const lightInk = { L: Math.max(bg.L, 0.97), a: bg.a * 0.35, b: bg.b * 0.35 };
     const cache = new Map();
 
     // How strongly a surface color reads as "colored": needs real saturation (so tinted
-    // greys like #0d1117 or slate stay neutral) and grows with chroma (so pastels stay subtle).
+    // greys like #0d1117 or slate stay neutral) and grows with chroma (so pastels stay subtle),
+    // while genuine mid-chroma fills (e.g. Calendar event colors) keep their tint.
     function tint(c, chroma) {
       const sat = C.rgbToHsl(c).s;
-      return smoothstep(0.35, 0.7, sat) * smoothstep(0.005, 0.025, chroma) * Math.min(1, chroma / 0.1);
+      const satGate = Math.max(smoothstep(0.35, 0.7, sat), smoothstep(0.05, 0.1, chroma));
+      return satGate * smoothstep(0.005, 0.025, chroma) * Math.min(1, chroma / 0.1);
     }
 
     // Keeps the ramp's lightness, takes the palette color's hue and chroma.
@@ -212,24 +236,80 @@
       // How far the color sits from the page background, toward the page's text.
       const d = siteDark ? L - siteL : siteL - L;
       let out;
+      let outAlpha = c.a;
       if (role === 'bg') {
-        let t;
-        if (c.a < 0.25 && chroma < 0.04) t = clamp(d, tMin, 1); // hover/overlay tints keep their direction
-        // Small steps away from the page background are lifted so layered surfaces stay apart.
-        else if (d <= 0) t = -0.1 * Math.pow(Math.min(1, -d / 0.1), 0.6);
-        else if (d <= 0.5) t = 0.25 * Math.pow(d / 0.5, 0.6);
-        else t = 0.25 - (d - 0.5) * 0.6; // dark bars on light pages stay dark
-        out = rampLab(t);
         const w = tint(c, chroma);
-        if (w) out = withHue(out, nearest(h, chroma).lab, w);
+        if (sameLight) {
+          if (c.a < 0.25 && chroma < 0.04) out = rampLab(clamp(d, tMin, 1));
+          else if (d <= 0) out = rampLab(-0.1 * Math.pow(Math.min(1, -d / 0.1), 0.6));
+          else if (d <= 0.35) {
+            out = rampLab(0.25 * Math.pow(d / 0.35, 0.75));
+            if (w) out = withHue(out, nearest(h, chroma).lab, w);
+          } else if (c.a < 0.9 && w < 0.25) {
+            // Translucent dark scrims on light pages stay dark so modals dim the page.
+            out = { L: clamp(L, 0.05, 0.22), a: fg.a * 0.25, b: fg.b * 0.25 };
+          } else {
+            // Opaque dark surfaces (Subscribe/CTA buttons, dark headers) keep their contrast.
+            const t = clamp(0.25 + ((d - 0.35) / 0.5) * 0.75, 0.25, 1);
+            out = rampLab(t);
+            if (L < 0.28 && out.L > 0.36) out = { L: Math.min(out.L, 0.36), a: out.a, b: out.b };
+            if (w) out = withHue(out, nearest(h, chroma).lab, w);
+          }
+          // Vivid mid-to-dark colored fills (Sign-in buttons, banners, event pills) keep
+          // real accent richness so light text on them stays readable and prominent.
+          if (w > 0.25 && L < 0.74 && c.a >= 0.25) {
+            const acc = nearest(h, chroma).lab;
+            const accL = L < 0.66 ? clamp(Math.min(acc.L, L + 0.02), 0.34, 0.56) : clamp(acc.L, 0.45, 0.72);
+            const vivid = { L: accL, a: acc.a, b: acc.b };
+            const mix = smoothstep(0.25, 0.55, w) * smoothstep(0.74, 0.62, L);
+            out = C.mixLab(out, vivid, mix);
+          }
+        } else {
+          let t;
+          if (c.a < 0.25 && chroma < 0.04) t = clamp(d, tMin, 1); // hover/overlay tints keep their direction
+          // On off-white light desks (#f0f4f9, #f6f8fc), brighter #fff cards lift above bg on dark themes.
+          else if (d < 0 && !siteDark && palette.mode === 'dark') t = 0.085 * Math.pow(Math.min(1, -d / 0.06), 0.5);
+          else if (d <= 0) t = -0.1 * Math.pow(Math.min(1, -d / 0.1), 0.6);
+          else if (d <= 0.5) t = 0.25 * Math.pow(d / 0.5, 0.6);
+          else if (c.a < 0.9) t = 0.25 - (d - 0.5) * 0.6; // translucent dark scrims stay dark
+          else if (d <= 0.94) t = 0.25 - (d - 0.5) * 0.38; // dark headers stay dark, dark CTAs stay distinct
+          else t = 0.0828 - 0.1328 * clamp((d - 0.94) / 0.06, 0, 1); // pure black surrounds stay darker_background
+          out = rampLab(t);
+          if (w) out = withHue(out, nearest(h, chroma).lab, w);
+        }
       } else if (role === 'text') {
-        const pivot = siteDark ? 0.3 : 0.75;
-        const x = L <= pivot
-          ? (pivot - L) / (pivot - (siteDark ? 0.05 : 0.32))
-          : (L - pivot) / ((siteDark ? 0.92 : 0.97) - pivot);
-        out = rampLab(0.5 + 0.5 * clamp(x, 0, 1));
-        if (chroma > 0.03) out = C.mixLab(out, nearest(h, chroma).textLab, smoothstep(0.03, 0.1, chroma));
-        if (c.a >= 0.5) out = floorContrast(out, Math.min(4.5, C.contrast({ ...c, a: 1 }, siteRgb)));
+        if (sameLight && (L > 0.8 || (L > 0.68 && chroma > 0.03 && C.contrast({ ...c, a: 1 }, siteRgb) < 3))) {
+          // Light/white text (or light-colored links like #58a6ff) on a light page sits on a
+          // dark or colored surface (or is a light SVG fill) and should stay light.
+          out = chroma > 0.03
+            ? withHue({ L: clamp(L, 0.74, 0.94), a: bg.a, b: bg.b }, nearest(h, chroma).lab, Math.min(0.75, chroma / 0.1))
+            : lightInk;
+        } else {
+          const pivot = siteDark ? 0.3 : sameLight ? 0.8 : 0.75;
+          const x = L <= pivot
+            ? (pivot - L) / (pivot - (siteDark ? 0.05 : sameLight ? 0.28 : 0.32))
+            : (L - pivot) / ((siteDark ? 0.92 : 0.97) - pivot);
+          out = rampLab(0.5 + 0.5 * clamp(x, 0, 1));
+          if (chroma > 0.03) out = C.mixLab(out, nearest(h, chroma).textLab, smoothstep(0.03, 0.1, chroma));
+          if (c.a >= 0.35) {
+            const srcVis = c.a < 0.999 ? over(c, siteRgb, c.a) : c;
+            const target = Math.min(4.5, C.contrast(srcVis, siteRgb));
+            out = floorContrast(out, target, c.a);
+            if (c.a < 0.999) {
+              const want = Math.min(target, fgContrast);
+              const outRgb = C.fromOklab(out);
+              if (C.contrast(over(outRgb, bgRgb, outAlpha), bgRgb) < want) {
+                let lo = outAlpha, hi = 1;
+                for (let i = 0; i < 10; i++) {
+                  const mid = (lo + hi) / 2;
+                  if (C.contrast(over(outRgb, bgRgb, mid), bgRgb) >= want) hi = mid;
+                  else lo = mid;
+                }
+                outAlpha = hi;
+              }
+            }
+          }
+        }
       } else if (role === 'border') {
         out = rampLab(d <= 0 ? 0.06 : Math.min(0.7, 0.08 + 0.55 * Math.pow(d, 0.8)));
         const w = tint(c, chroma);
@@ -239,7 +319,7 @@
         const w = tint(c, chroma);
         out = w ? C.mixLab(shadowLab, nearest(h, chroma).lab, 0.6 * w) : shadowLab;
       }
-      const res = C.fromOklab(out, c.a);
+      const res = C.fromOklab(out, outAlpha);
       if (cache.size > 20000) cache.clear();
       cache.set(key, res);
       return res;
@@ -251,10 +331,14 @@
       return C.format(C.fromOklab(a ? a.textLab : C.toOklab(P.accent)));
     };
 
+    const paper = palette.mode === 'light'
+      ? C.format(C.fromOklab(C.mixLab(bg, { L: 1, a: 0, b: 0 }, 0.6)))
+      : at(0.08);
     const swatch = {
       bg: palette.bg,
       fg: palette.fg,
       field: at(0.06),
+      paper,
       button: at(0.12),
       // A scrollbar thumb is a control, not a background surface. Dark palette
       // surface shades disappear against the track (especially Tokyo Night).

@@ -120,6 +120,29 @@
     return `rgb(${Math.round(m.r)} ${Math.round(m.g)} ${Math.round(m.b)} / ${transformValue(alpha.trim(), role, ctx)})`;
   }
 
+  // Detects a literal low alpha (< 0.25) on rgb()/rgba()/hsl()/hsla() with var() channels,
+  // e.g. Material 3 state layers `rgba(var(--gm3-sys-color-on-surface-rgb, 31,31,31), 0.12)`.
+  function literalLowAlpha(inner) {
+    let tok = null;
+    let depth = 0, slash = -1;
+    for (let i = 0; i < inner.length; i++) {
+      const ch = inner[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === '/' && depth === 0) slash = i;
+    }
+    if (slash >= 0) tok = inner.slice(slash + 1).trim();
+    else {
+      const parts = splitTopLevelCommas(inner);
+      if (parts.length >= 2) tok = parts[parts.length - 1].trim();
+    }
+    if (!tok) return false;
+    const m = /^(\d*\.?\d+)(%?)$/.exec(tok);
+    if (!m) return false;
+    const a = m[2] ? parseFloat(m[1]) / 100 : parseFloat(m[1]);
+    return a > 0 && a < 0.25;
+  }
+
   function transformFn(name, inner, role, ctx) {
     const fn = name.toLowerCase();
     if (fn === 'url') return absolutize(inner, ctx.base);
@@ -138,20 +161,24 @@
       return `var(${typedName(role, varName)}, var(${varName}${fb}))`;
     }
     let channelFn = null;
+    let innerRole = role;
     if (COLOR_FNS.has(fn)) {
       const c = C.parse(`${fn}(${inner})`);
       if (c) return mapColor(c, role, ctx);
       if (inner.includes('var(') && !/\bfrom\b/.test(inner)) {
         const lit = legacyWithVarAlpha(fn, inner, role, ctx);
         if (lit) return lit;
-        if (/^(rgba?|hsla?)$/.test(fn)) channelFn = fn;
+        if (/^(rgba?|hsla?)$/.test(fn)) {
+          channelFn = fn;
+          if (role === 'bg' && literalLowAlpha(inner)) innerRole = 'text';
+        }
       }
     }
     // Channel context covers var() chains directly inside rgb()/hsl(), nothing deeper.
     const outer = ctx.channelFn;
     ctx.channelFn = channelFn;
     try {
-      return `${name}(${transformValue(inner, role, ctx)})`;
+      return `${name}(${transformValue(inner, innerRole, ctx)})`;
     } finally {
       ctx.channelFn = outer;
     }
@@ -367,8 +394,43 @@
     return shorthandGeometry.has(prop);
   }
 
+  // An element whose mask is an image paints its icon glyph via background-color, so
+  // that color acts as foreground ink rather than a background surface. Exclude large
+  // masked decorative gradients (like Gemini's full-page radial glow).
+  function hasUrlMask(style) {
+    const mask = style.getPropertyValue('mask-image') ||
+      style.getPropertyValue('-webkit-mask-image') ||
+      style.getPropertyValue('mask') || '';
+    if (!/\burl\(/.test(mask)) return false;
+    const bgImg = style.getPropertyValue('background-image') || style.getPropertyValue('background') || '';
+    if (/gradient\(/i.test(bgImg)) return false;
+    for (const dim of [style.getPropertyValue('width'), style.getPropertyValue('height')]) {
+      if (!dim) continue;
+      if (/(%|v[whib]|vmin|vmax)/i.test(dim) || parseFloat(dim) > 64) return false;
+    }
+    return true;
+  }
+
+  // Monochrome Google Material icon sprites/PNGs carry their polarity in the asset name
+  // (*_black_20dp.png, *_gm_grey_*.png, *_white_20dp.png, ita_sprite*.png). Flip only
+  // when the icon polarity disagrees with the active palette mode and the rule has no
+  // left-padding text layout or filter of its own.
+  const DARK_ICON_URL = /gstatic\.com\/(?:images\/icons\/material\/[^"')\s]*_(?:black|gm_grey|grey[6-9]00)_|inputtools\/images\/ita_sprite)/i;
+  const LIGHT_ICON_URL = /gstatic\.com\/images\/icons\/material\/[^"')\s]*_white_/i;
+  function iconFilterFor(val, style, ctx) {
+    if (!val || !val.includes('url(') || style.getPropertyValue('filter')) return '';
+    const pl = parseFloat(style.getPropertyValue('padding-left') || style.getPropertyValue('padding-inline-start') || '0');
+    if (pl >= 16) return '';
+    if (ctx.mapper.mode === 'dark' && DARK_ICON_URL.test(val)) return 'filter:var(--omashade-icon-filter,invert(1) brightness(0.92));';
+    if (ctx.mapper.mode === 'light' && LIGHT_ICON_URL.test(val)) return 'filter:invert(1);';
+    return '';
+  }
+
   function renderDecls(style, ctx, all = false, rule = null) {
     let out = '';
+    const masked = hasUrlMask(style);
+    const propRole = (p) => (masked && (p === 'background-color' || p === 'background') ? 'text' : roleOf(p));
+    let iconFilter = '';
     const pending = [];
     for (let i = 0; i < style.length; i++) {
       if (!style.getPropertyValue(style[i])) pending.push(style[i]);
@@ -379,7 +441,8 @@
         const v = style.getPropertyValue(sh);
         if (v && v.includes('var(')) {
           found.push(sh);
-          out += `${sh}:${transformValue(v, roleOf(sh), ctx)}${style.getPropertyPriority(sh) ? '!important' : ''};`;
+          out += `${sh}:${transformValue(v, propRole(sh), ctx)}${style.getPropertyPriority(sh) ? '!important' : ''};`;
+          if (sh === 'background' && !iconFilter) iconFilter = iconFilterFor(v, style, ctx);
         }
       }
       // background: var(--x) url(a.png); background-size: 10px  -> the CSSOM keeps no text
@@ -387,7 +450,8 @@
       if (rule && ctx.rawDecls && pending.some((lh) => roleOf(lh) && !coveredBy(found, lh))) {
         for (const d of ctx.rawDecls(rule)) {
           if (!VAR_SHORTHANDS.includes(d.prop) || found.includes(d.prop) || !d.value.includes('var(')) continue;
-          out += `${d.prop}:${transformValue(d.value, roleOf(d.prop), ctx)}${d.important ? '!important' : ''};`;
+          out += `${d.prop}:${transformValue(d.value, propRole(d.prop), ctx)}${d.important ? '!important' : ''};`;
+          if (d.prop === 'background' && !iconFilter) iconFilter = iconFilterFor(d.value, style, ctx);
         }
       }
       // The rule's own longhands (background-size after background) follow its shorthands
@@ -409,7 +473,7 @@
         out += typedVarDecls(prop, v, ctx, important);
         continue;
       }
-      const role = roleOf(prop);
+      const role = propRole(prop);
       if (!role) {
         if (all || resetByShorthand(prop)) out += `${prop}:${v}${important ? '!important' : ''};`;
         continue;
@@ -417,7 +481,9 @@
       const mapped = transformValue(v, role, ctx);
       out += `${prop}:${mapped}${important ? '!important' : ''};`;
       if (prop === 'box-shadow') out += `${OWN_SHADOW}:${ownShadow(mapped)}${important ? '!important' : ''};`;
+      if ((prop === 'background-image' || prop === 'background') && !iconFilter) iconFilter = iconFilterFor(v, style, ctx);
     }
+    if (iconFilter) out += iconFilter;
     return out;
   }
 
@@ -620,6 +686,7 @@
     ROLES,
     VAR_SHORTHANDS,
     roleOf,
+    hasUrlMask,
     transformValue,
     typedName,
     typedVars,
