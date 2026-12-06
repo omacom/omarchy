@@ -266,6 +266,16 @@
       ]
     },
     {
+      "path": "docs/x86-64-isa-baseline.md",
+      "description": "x86-64-v2 CPU ISA baseline and the packaging policy for builds above the floor (AVX2/AVX-512 gating); the contract for gated variant selection",
+      "scope": [
+        "bin/omarchy-cpu-isa",
+        "bin/omarchy-dictation-voxtype",
+        "bin/omarchy-install-dictation-voxtype",
+        "install/**"
+      ]
+    },
+    {
       "path": "agents/skills/motion.md",
       "description": "Qt Quick motion and animation timing, easing, and behavior rules for shell/",
       "scope": [
