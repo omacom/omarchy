@@ -70,7 +70,21 @@ Item {
     startupPending = false
   }
 
-  onDesktopReadyChanged: revealStartup()
+  // The login intro plays behind the startup cover until the desktop is ready,
+  // and the cover lifts only then. Start it once the desktop is ready so a
+  // shell with many plugins does not finish the clip behind the cover.
+  property bool introStarted: false
+
+  function startIntro() {
+    if (introStarted) return
+    introStarted = true
+    introProc.running = true
+  }
+
+  onDesktopReadyChanged: {
+    if (checked && startupPending && desktopReady) startIntro()
+    revealStartup()
+  }
 
   // startup-cover.qml covers the screen from before this shell has loaded
   // until the reveal. It fades out when told, quitting once it has, which
@@ -338,7 +352,9 @@ Item {
   Component.onCompleted: {
     checked = true
     if (!startupBackgroundPath && !startupPending) startupBackground.running = true
-    introProc.running = true
+    // A shell restart shares this compositor session: the intro script returns
+    // at once on the session marker, so keep starting it at load.
+    if (!startupPending || desktopReady) startIntro()
   }
 
   onBackgroundActiveChanged: {

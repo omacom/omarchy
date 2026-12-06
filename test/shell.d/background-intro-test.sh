@@ -251,6 +251,7 @@ printf 'framepoll-test-session\n' >"$QML_FIXTURE_TMP/home/.local/state/omarchy/b
 
 cat >"$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" <<'SH'
 #!/bin/bash
+[[ -z ${OMARCHY_QML_TEST_INTRO_LOG:-} ]] || printf 'started\n' >>"$OMARCHY_QML_TEST_INTRO_LOG"
 exit 0
 SH
 cat >"$QML_FIXTURE_TMP/bin/owe" <<'SH'
@@ -262,6 +263,8 @@ chmod +x "$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" "$QML_FIXTURE_TMP/bi
 
 owe_poll_log="$QML_FIXTURE_TMP/owe-poll.log"
 : >"$owe_poll_log"
+intro_restart_log="$QML_FIXTURE_TMP/intro-restart.log"
+: >"$intro_restart_log"
 cover_snapshot="$QML_FIXTURE_TMP/previous-1.ppm"
 cover_snapshot_next="$QML_FIXTURE_TMP/previous-2.ppm"
 printf 'P6\n4 4\n255\n' >"$cover_snapshot"
@@ -269,6 +272,7 @@ dd if=/dev/zero bs=48 count=1 status=none >>"$cover_snapshot"
 cp "$cover_snapshot" "$cover_snapshot_next"
 
 OMARCHY_SESSION_ID=framepoll-test-session \
+OMARCHY_QML_TEST_INTRO_LOG="$intro_restart_log" \
 OMARCHY_QML_TEST_OWE_LOG="$owe_poll_log" \
 OMARCHY_QML_TEST_SNAPSHOT="$cover_snapshot" \
 OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
@@ -277,3 +281,17 @@ OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"
 pass "BackgroundIntro stops polling owe after 5 consecutive failures"
+
+restart_intro_count=$(grep -c '^started$' "$intro_restart_log" || true)
+(( restart_intro_count == 1 )) || fail "BackgroundIntro still starts intro at load on shell restart" "expected 1, got $restart_intro_count"
+pass "BackgroundIntro still starts intro at load on shell restart"
+
+intro_startup_log="$QML_FIXTURE_TMP/intro-startup.log"
+: >"$intro_startup_log"
+OMARCHY_SESSION_ID=fresh-login-session \
+OMARCHY_QML_TEST_INTRO_LOG="$intro_startup_log" \
+  run_qml_fixture background-intro-startup "BackgroundIntro waits for desktopReady before starting login intro" services Commons Ui
+
+startup_intro_count=$(grep -c '^started$' "$intro_startup_log" || true)
+(( startup_intro_count == 2 )) || fail "BackgroundIntro starts the login intro once per instance" "expected 2, got $startup_intro_count"
+pass "BackgroundIntro defers login intro until desktopReady and starts immediately when already ready"

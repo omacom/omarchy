@@ -112,7 +112,7 @@ ShellRoot {
     property var services: ({ "omarchy.background": fakeBgService })
     property bool pluginReloading: false
     property var pluginRegistry: null
-    property var bar: ({})
+    property var bar: null
     function firstPartyServiceFor(id) {
       return id === "omarchy.background" ? fakeBgService : null
     }
