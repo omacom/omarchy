@@ -86,11 +86,11 @@ if [[ $confirm == "true" && -t 0 ]]; then
   gum confirm "$prompt" || exit 130
 fi
 
-# 0 when the keyring holds Gemini's sign-in, 1 when it doesn't (a quiet
-# miss), 2 when the keyring couldn't be asked (it says why on stderr).
-gemini_in_keyring() {
+# 0 when the keyring holds the sign-in, 1 when it doesn't (a quiet miss),
+# 2 when the keyring couldn't be asked (it says why on stderr).
+keyring_lookup() {
   local error
-  if error=$(secret-tool lookup service gemini username antigravity 2>&1 >/dev/null); then
+  if error=$(secret-tool lookup "$@" 2>&1 >/dev/null); then
     return 0
   elif [[ -z $error ]]; then
     return 1
@@ -99,15 +99,52 @@ gemini_in_keyring() {
   fi
 }
 
-remove_auth_file() {
+clear_keyring() {
+  local label=$1 required=$2
+  shift 2
+  local keyring
+  keyring_lookup "$@"
+  keyring=$?
+  if (( keyring == 2 )); then
+    [[ $required == "true" ]] || return 0
+    echo "Couldn't check the keyring for $label's sign-in." >&2
+    return 1
+  elif (( keyring == 0 )); then
+    secret-tool clear "$@" >/dev/null 2>&1
+    keyring_lookup "$@"
+    if (( $? != 1 )); then
+      echo "Couldn't clear $label's sign-in from the keyring." >&2
+      return 1
+    fi
+  fi
+  return 0
+}
+
+resolve_auth_file() {
   local path=${1:-} default=$2 expand_vars=${3:-false}
   if [[ -n ${path//[[:space:]]/} ]]; then
-    path=$(/usr/bin/python3 -c 'import os, sys; p = os.path.expanduser(sys.argv[1].strip()); print(os.path.expandvars(p) if sys.argv[2] == "true" else p)' "$path" "$expand_vars") || return 1
+    /usr/bin/python3 -I -c 'import os, sys; p = os.path.expanduser(sys.argv[1].strip()); print(os.path.expandvars(p) if sys.argv[2] == "true" else p)' "$path" "$expand_vars"
   else
-    path=$default
+    printf '%s\n' "$default"
   fi
+}
+
+remove_auth_file() {
+  local path
+  path=$(resolve_auth_file "$@") || return 1
   [[ -n $path ]] || return 0
   rm -f -- "$path"
+}
+
+cursor_uses_keyring() {
+  local path=$1
+  [[ -n $path && -f $path ]] || return 1
+  /usr/bin/python3 -I -c 'import json, pathlib, sys
+try:
+  data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+except Exception:
+  sys.exit(1)
+sys.exit(0 if isinstance(data, dict) and str(data.get("storedIn") or "").strip() == "os-secret-store" else 1)' "$path"
 }
 
 hides=true
@@ -121,19 +158,7 @@ claude | codex | grok)
 agy)
   # agy keeps its sign-in in the keyring, or in a file where there's none,
   # and has no logout of its own.
-  gemini_in_keyring
-  keyring=$?
-  if (( keyring == 2 )); then
-    echo "Couldn't check the keyring for Gemini's sign-in." >&2
-    exit 1
-  elif (( keyring == 0 )); then
-    secret-tool clear service gemini username antigravity 2>/dev/null
-    gemini_in_keyring
-    if (( $? != 1 )); then
-      echo "Couldn't clear Gemini's sign-in from the keyring." >&2
-      exit 1
-    fi
-  fi
+  clear_keyring Gemini true service gemini username antigravity || exit 1
   rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
   ;;
 muse)
@@ -147,7 +172,14 @@ cursor)
   if omarchy-cmd-present cursor-agent; then
     cursor-agent logout >/dev/null || exit 1
   else
-    remove_auth_file "${CURSOR_AUTH_PATH:-}" "${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json" || exit 1
+    cursor_custom_auth=${CURSOR_AUTH_PATH:-}
+    auth_file=$(resolve_auth_file "$cursor_custom_auth" "${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json") || exit 1
+    if cursor_uses_keyring "$auth_file"; then
+      clear_keyring Cursor true service cursor-credentials account cursor-user || exit 1
+    elif [[ -z ${cursor_custom_auth//[[:space:]]/} ]]; then
+      clear_keyring Cursor false service cursor-credentials account cursor-user || exit 1
+    fi
+    [[ -z $auth_file ]] || rm -f -- "$auth_file" || exit 1
   fi
   ;;
 copilot)
