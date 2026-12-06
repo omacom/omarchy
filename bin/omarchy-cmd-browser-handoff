@@ -48,7 +48,8 @@ for file in "/etc/$flags" "$config/$flags"; do
         --enable-features=* | --disable-features=* | --load-extension=* | \
         --use-gl=* | --use-angle=* | --wayland-text-input-version=* | \
         --no-default-browser-check | --no-first-run | --enable-gpu-rasterization | \
-        --enable-zero-copy | --enable-wayland-ime | --ignore-gpu-blocklist) ;;
+        --enable-zero-copy | --enable-wayland-ime | --ignore-gpu-blocklist | \
+        --disable-gpu-compositing) ;;
       *) exit 1 ;;
       esac
     done
