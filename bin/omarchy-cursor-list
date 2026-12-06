@@ -1,0 +1,45 @@
+#!/bin/bash
+
+# omarchy:summary=List cursor themes that can be set
+# omarchy:args=[--installed]
+# omarchy:examples=omarchy cursor list | omarchy cursor list --installed
+
+# List every XCursor theme found where libXcursor looks for them, plus the
+# themes omarchy-cursor-set can download on demand. --installed leaves out the
+# ones not on disk yet.
+
+set -euo pipefail
+
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+# Keep in step with omarchy-cursor-set.
+DOWNLOADABLE=(Bibata-Modern-Classic Bibata-Modern-Amber Bibata-Modern-Ice macOS)
+
+installed_only=false
+case "${1:-}" in
+  --installed) installed_only=true ;;
+  "") ;;
+  -h|--help)
+    echo "Usage: omarchy-cursor-list [--installed]"
+    exit 0
+    ;;
+  *)
+    echo "Usage: omarchy-cursor-list [--installed]" >&2
+    exit 1
+    ;;
+esac
+
+{
+  for base in "$ICONS_DIR" "$HOME/.icons" /usr/share/icons; do
+    [[ -d $base ]] || continue
+    for dir in "$base"/*/cursors; do
+      name=$(basename "$(dirname "$dir")")
+      # "default" is the Inherits= shim omarchy-cursor-set writes, not a theme.
+      [[ $name == default ]] && continue
+      # A cursors directory with nothing in it can't be applied.
+      find "$dir" -mindepth 1 -maxdepth 1 -print -quit | grep -q . || continue
+      printf '%s\n' "$name"
+    done
+  done
+
+  $installed_only || printf '%s\n' "${DOWNLOADABLE[@]}"
+} | sort -fu

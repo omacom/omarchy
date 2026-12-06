@@ -113,6 +113,21 @@ grep -Fxq $'gsettings\tset org.gnome.desktop.interface cursor-theme macOS' "$log
   fail "macOS cursor applies to GTK" "$(cat "$log_file")"
 pass "macOS cursor applies to the running desktop"
 
-grep -Fq '"appearance.cursor.macos"' "$ROOT/default/omarchy/omarchy-menu.jsonc" ||
-  fail "macOS cursor is present in the Appearance menu"
-pass "macOS cursor is present in the Appearance menu"
+list_home="$test_tmp/list-home"
+mkdir -p "$list_home/.local/share/icons/Breeze/cursors" "$list_home/.icons/Breeze/cursors" \
+  "$list_home/.icons/Empty/cursors" "$list_home/.local/share/icons/default/cursors"
+: >"$list_home/.local/share/icons/Breeze/cursors/left_ptr"
+: >"$list_home/.icons/Breeze/cursors/left_ptr"
+: >"$list_home/.local/share/icons/default/cursors/left_ptr"
+
+installed=$(HOME="$list_home" "$ROOT/bin/omarchy-cursor-list" --installed)
+[[ $(grep -cx 'Breeze' <<<"$installed") == 1 ]] ||
+  fail "cursor list finds a theme installed in two places once" "$installed"
+if grep -qx -e 'Empty' -e 'default' -e 'macOS' <<<"$installed"; then
+  fail "cursor list skips empty themes, the default shim, and themes not on disk" "$installed"
+fi
+pass "cursor list scans installed themes"
+
+grep -qx 'macOS' <<<"$(HOME="$list_home" "$ROOT/bin/omarchy-cursor-list")" ||
+  fail "cursor list offers downloadable themes that are not installed yet"
+pass "cursor list offers downloadable themes"

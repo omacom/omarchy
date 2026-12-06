@@ -2,12 +2,14 @@
 
 # omarchy:summary=Download a missing cursor theme and apply it system-wide
 # omarchy:args=<theme-name>
+# omarchy:complete=omarchy-cursor-list
 # omarchy:examples=omarchy cursor set Bibata-Modern-Classic
 
 # Download missing cursor themes and apply one system-wide.
 
 set -euo pipefail
 
+# Themes downloaded on first use; omarchy-cursor-list offers the same set.
 BIBATA_BASE_URL="https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7"
 MACOS_CURSOR_URL="https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS.tar.xz"
 MACOS_CURSOR_SHA256="9c6e5e13b068ce51a9e90a9abd6ce232ec7d25d4ceb05aa8ac76efbb99c76762"

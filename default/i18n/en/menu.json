@@ -97,24 +97,6 @@
   "appearance.cursor": {
     "label": "Cursor"
   },
-  "appearance.cursor.bibata-modern-classic": {
-    "label": "Bibata Modern Classic"
-  },
-  "appearance.cursor.bibata-modern-amber": {
-    "label": "Bibata Modern Amber"
-  },
-  "appearance.cursor.bibata-modern-ice": {
-    "label": "Bibata Modern Ice"
-  },
-  "appearance.cursor.macos": {
-    "label": "macOS"
-  },
-  "appearance.cursor.adwaita": {
-    "label": "Adwaita"
-  },
-  "appearance.cursor.yaru": {
-    "label": "Yaru"
-  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },
