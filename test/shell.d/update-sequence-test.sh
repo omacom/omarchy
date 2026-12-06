@@ -84,7 +84,7 @@ steps_run() {
 }
 
 # Every step of a whole update, in order. $1 asks for the one a person confirms;
-# an empty $2 leaves out the shell restart, for an update with nothing to migrate.
+# an empty $2 leaves out the shell restart. $3 adds cleanup after an AUR failure.
 # Stay Awake bookends the work, so it is here twice.
 expected_steps() {
   printf '%s\n' \
@@ -110,6 +110,7 @@ expected_steps() {
     omarchy-hook \
     omarchy-update-mise \
     omarchy-update-aur-pkgs \
+    ${3:+omarchy-update-orphan-pkgs} \
     omarchy-restart-browser \
     omarchy-update-boot \
     omarchy-update-stay-awake \
@@ -194,10 +195,10 @@ grep -q "omarchy update mise" "$test_tmp/err" || fail "the tool update failure h
 pass "a mise failure still finishes the update, offers a reboot and explains how to retry"
 
 FAILING_STEP=omarchy-update-aur-pkgs run_update -y || fail "a failed AUR update prevents system update completion"
-diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
-  fail "a failed AUR update skips later update steps" "$(cat "$test_tmp/order")"
+diff <(expected_steps "" omarchy-restart-shell cleanup) <(steps_run) >"$test_tmp/order" ||
+  fail "a failed AUR update does not clean orphans and finish the update" "$(cat "$test_tmp/order")"
 grep -q "omarchy update aur pkgs" "$test_tmp/err" || fail "the AUR update failure has no retry guidance"
-pass "an AUR failure still finishes the update, offers a reboot and explains how to retry"
+pass "an AUR failure cleans orphans, finishes the update, offers a reboot and explains how to retry"
 
 # Multiple Hyprland PIDs must not break the deleted-executable reboot check.
 restart_bin="$test_tmp/restart-bin"
