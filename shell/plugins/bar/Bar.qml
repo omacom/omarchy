@@ -872,15 +872,10 @@ Item {
   // and their processes don't run on screens without one. When none of the
   // named outputs is connected (a laptop off its dock), every screen gets the
   // bar rather than none.
-  readonly property var barScreens: {
-    var screens = Quickshell.screens
-    var monitors = Util.isPlainObject(barConfig) && Array.isArray(barConfig.monitors) ? barConfig.monitors : []
-    if (monitors.length === 0) return screens
-    var matched = Array.prototype.filter.call(screens, function(screen) {
-      return monitors.indexOf(String(screen.name)) !== -1
-    })
-    return matched.length > 0 ? matched : screens
-  }
+  readonly property var barScreens: BarModel.screensForMonitors(
+    Quickshell.screens,
+    Util.isPlainObject(barConfig) ? barConfig.monitors : null
+  )
 
   function layoutEntries(region) {
     var serial = barConfigSerial

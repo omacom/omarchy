@@ -232,6 +232,23 @@ assertEqual(
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
 
+// dock.monitors limits which outputs get a dock, falling back to all screens
+// when unset, empty, or disconnected.
+const dockScreens = [{ name: 'HDMI-A-1' }, { name: 'DP-3' }, { name: 'DP-2' }]
+assertDeepEqual(dock.screensForMonitors(dockScreens, null), dockScreens, 'unset dock.monitors keeps every screen')
+assertDeepEqual(dock.screensForMonitors(dockScreens, []), dockScreens, 'empty dock.monitors keeps every screen')
+assertDeepEqual(dock.screensForMonitors(dockScreens, ['DP-3']).map(s => s.name), ['DP-3'], 'dock.monitors filters to named outputs')
+assertDeepEqual(dock.screensForMonitors(dockScreens, ['DP-2', 'HDMI-A-1']).map(s => s.name), ['HDMI-A-1', 'DP-2'], 'dock.monitors preserves screen order for multiple outputs')
+assertDeepEqual(dock.screensForMonitors(dockScreens, ['NOPE-9']), dockScreens, 'dock.monitors falls back to every screen when no listed output is connected')
+
+// The dock avoids the bar's edge only when a dock screen also shows a bar.
+const screenBarSizes = { 'DP-3': 26, 'DP-2': 0, 'HDMI-A-1': 0 }
+assertEqual(dock.barEdge('top', screenBarSizes, [{ name: 'DP-3' }]), 'top', 'dock avoids the bar edge on a screen that has a bar')
+assertEqual(dock.barEdge('top', screenBarSizes, dockScreens), 'top', 'dock avoids the bar edge when any dock screen has a bar')
+assertEqual(dock.barEdge('top', screenBarSizes, [{ name: 'DP-2' }]), '', 'dock does not avoid the bar edge when no dock screen has a bar')
+assertEqual(dock.barEdge('bottom', screenBarSizes, [{ name: 'eDP-1' }]), 'bottom', 'dock avoids the bar edge for a screen the bar has not reported')
+assertEqual(dock.barEdge('left', null, [{ name: 'DP-2' }]), 'left', 'dock avoids the bar edge when the bar publishes no per-screen sizes')
+
 JS
 
 home="$TMPDIR/home"

@@ -644,6 +644,18 @@ function cutoutPending(cutouts, position, screenName, logicalWidth, logicalHeigh
   return described && !(cutoutTop(cutouts, screenName, logicalWidth, logicalHeight, devicePixelRatio, mode) > 0)
 }
 
+// The screens that match the configured output names, or every screen when
+// none are named or none of the named ones is connected.
+function screensForMonitors(screens, monitors) {
+  var list = screens || []
+  if (!Array.isArray(monitors) || monitors.length === 0) return list
+  var matched = []
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && monitors.indexOf(String(list[i].name)) !== -1) matched.push(list[i])
+  }
+  return matched.length > 0 ? matched : list
+}
+
 // The bar's thickness on the screen with this name, from the sizes a bar
 // publishes by screen name, or `fallback` (its configured size) for a screen
 // it has none for. A published 0 is a screen with no bar, and stays 0.
@@ -676,6 +688,7 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
 
 if (typeof module !== "undefined") {
   module.exports = {
+    screensForMonitors: screensForMonitors,
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
     centerBesideRight: centerBesideRight,
