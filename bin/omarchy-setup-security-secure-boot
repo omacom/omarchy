@@ -280,7 +280,7 @@ handle_configured() {
     print_status "$status_out"
     echo ""
     choice=$(choose --header "" "Done" "Turn off Secure Boot")
-  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out" && is_pending_reboot &&
+  elif [[ $sb == "0" ]] && has_pk && boot_chain_ready "$status_out" && is_pending_reboot &&
     ! hp_omnibook_needs_firmware_reboot; then
     printf '\033[1;33mReboot to activate Secure Boot\033[0m\nKeys are enrolled and boot entries are ready.\n'
     if is_asus; then
@@ -291,7 +291,7 @@ handle_configured() {
       restart_and_resume reboot
     fi
     return 0
-  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out"; then
+  elif [[ $sb == "0" ]] && has_pk && boot_chain_ready "$status_out"; then
     printf '\033[1;33mKeys are enrolled — turn Secure Boot on in UEFI settings\033[0m\n'
     if is_asus; then
       echo "On ASUS boards, set OS Type to Windows UEFI Mode."

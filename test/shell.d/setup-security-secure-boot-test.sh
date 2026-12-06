@@ -1001,6 +1001,7 @@ EOF
 
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
 echo "boot-id-1" >"$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+write_pk "$root"
 write_efivar "$root" SetupMode 0
 out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Reboot into UEFI settings")
 grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
@@ -1009,7 +1010,7 @@ grep -qx "omarchy-system firmware" "$test_dir/arm-matching-installed.calls" ||
   fail "HP OmniBook still goes straight to UEFI when setup is reopened before reboot"
 
 # HP OmniBook returning in SetupMode=1 after its first post-clear wipe offers direct re-enrollment into UEFI
-rm -f "$root/var/lib/omarchy/boot/.secure-boot-pending-reboot"
+rm -f "$root/var/lib/omarchy/boot/.secure-boot-pending-reboot" "$root/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 write_efivar "$root" SetupMode 1
 out=$(run_case arm-matching-installed FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_STATUS_MODE=wiped FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "Re-enroll keys to finish setup" <<<"$out" ||
@@ -1178,3 +1179,14 @@ grep -q "Ready to enable Secure Boot" <<<"$out" ||
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/audit-explicit.calls" ||
   fail "explicit AuditMode=1 runs omarchy-boot-secure enable --yes" "$(cat "$test_dir/audit-explicit.calls")"
 pass "Explicit AuditMode=1 with SetupMode=0 and no PK reaches enrollment"
+
+# 17. PK-only clear (db/loader/kernel still PASS in status, SecureBoot=0, no PK)
+# must offer key re-enrollment instead of claiming keys are already enrolled.
+root="$test_dir/pk-only-cleared/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+out=$(run_case pk-only-cleared FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Done")
+grep -q "Secure Boot keys are missing" <<<"$out" ||
+  fail "PK-only clear must not claim keys are enrolled" "$out"
+pass "PK-only clear with ready boot chain offers key re-enrollment"
