@@ -77,11 +77,13 @@ assertEqual(attempt.authenticatingPassword, false, 'password error after unlock 
 // until the module's retry limit locks the PIN.
 const submitFn = serviceQml.match(/function submitPassword\(value\) \{[\s\S]*?\n  \}/)[0]
 const respondFn = serviceQml.match(/function respondToPasswordPrompt\(\) \{[\s\S]*?\n  \}/)[0]
-assert(
-  /onPamMessage: root\.respondToPasswordPrompt\(\)/.test(passwordPamBlock)
-    && !/onResponseRequiredChanged: root\.respondToPasswordPrompt\(\)/.test(passwordPamBlock),
-  'password prompts are answered from onPamMessage alone, which fires once per message'
-)
+const promptHandlers = Array.from(
+  passwordPamBlock.matchAll(/^    (onResponseRequiredChanged|onPamMessage): ([^\n]*\{\n[\s\S]*?^    \}|[^\n]+)/gm),
+  ([, name, body]) => {
+    const handler = /^(function\b|(\([^)]*\)|\w+)\s*=>)/.test(body) ? body : `function() { ${body} }`
+    return `var ${name} = ${handler}`
+  }
+).join('\n')
 
 function runPrompts(messages) {
   const ctx = {
@@ -107,14 +109,28 @@ function runPrompts(messages) {
       return true
     },
     respond: value => ctx.responses.push(value),
-    abort() { ctx.aborted += 1; this.active = false }
+    abort() {
+      ctx.aborted += 1
+      this.active = false
+      // Quickshell clears responseRequired when it aborts the conversation.
+      this.responseRequired = false
+    }
   }
-  require('vm').runInNewContext(`${handleFailureFn}\n${submitFn}\n${respondFn}`, ctx)
-  ctx.submitPassword('secret')
-  for (const [text, responseRequired] of messages) {
+  ctx.root = ctx
+  require('vm').runInNewContext(`${handleFailureFn}\n${submitFn}\n${respondFn}\n${promptHandlers}`, ctx)
+  ctx.sendPamMessage = (text, responseRequired) => {
+    if (!ctx.passwordPam.active) return
+
+    // Quickshell emits the property change before the message signal.
+    const responseRequiredChanged = ctx.passwordPam.responseRequired !== responseRequired
     ctx.passwordPam.message = text
     ctx.passwordPam.responseRequired = responseRequired
-    ctx.respondToPasswordPrompt()
+    if (responseRequiredChanged) ctx.onResponseRequiredChanged?.()
+    ctx.onPamMessage?.()
+  }
+  ctx.submitPassword('secret')
+  for (const [text, responseRequired] of messages) {
+    ctx.sendPamMessage(text, responseRequired)
   }
   return ctx
 }
@@ -134,9 +150,7 @@ assertEqual(attempt.aborted, 1, 'a repeated prompt ends the PAM conversation')
 assertEqual(attempt.pendingPassword, '', 'a repeated prompt scrubs pendingPassword')
 
 attempt.submitPassword('next secret')
-attempt.passwordPam.message = 'PIN: '
-attempt.passwordPam.responseRequired = true
-attempt.respondToPasswordPrompt()
+attempt.sendPamMessage('PIN: ', true)
 assertEqual(attempt.responses[1], 'next secret', 'a fresh attempt answers a prompt seen in the previous attempt')
 assertEqual(attempt.failedAttempts, 1, 'the new reply leaves the previous failure count alone')
 
