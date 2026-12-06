@@ -51,6 +51,7 @@ The dock shows on every workspace. As it comes (`first-app`), it is out while th
 ```bash
 omarchy dock position [top|bottom|left|right]
 omarchy dock visibility [always|first-app|hidden|off]
+omarchy dock exclusive [on|off]      # reserve screen space when visibility is always
 omarchy dock pin folio
 omarchy dock unpin folio
 omarchy refresh dock                 # back to the default settings and pinned apps

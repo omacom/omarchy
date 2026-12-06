@@ -177,10 +177,22 @@ PanelWindow {
   // Where this window sits on its screen, which a point from the app grid's
   // fullscreen surface is given in: against its edge, clear of the space
   // other surfaces such as the bar reserve. Hyprland lists that space as
-  // left, top, right, bottom.
+  // left, top, right, bottom, including any zone this dock reserves itself.
   function origin() {
-    var reserved = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
-    var left = reserved[0] || 0, top = reserved[1] || 0, right = reserved[2] || 0, bottom = reserved[3] || 0
+    var left = 0, top = 0, right = 0, bottom = 0
+    if (window.exclusionMode !== ExclusionMode.Ignore) {
+      var reserved = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+      left = reserved[0] || 0
+      top = reserved[1] || 0
+      right = reserved[2] || 0
+      bottom = reserved[3] || 0
+      if (window.exclusiveZone > 0) {
+        if (window.position === "left") left = Math.max(0, left - window.exclusiveZone)
+        else if (window.position === "top") top = Math.max(0, top - window.exclusiveZone)
+        else if (window.position === "right") right = Math.max(0, right - window.exclusiveZone)
+        else bottom = Math.max(0, bottom - window.exclusiveZone)
+      }
+    }
     var x = window.position === "right" ? screen.width - right - window.width : left
     var y = window.position === "bottom" ? screen.height - bottom - window.height : top
     return Qt.point(x, y)
@@ -330,12 +342,15 @@ PanelWindow {
 
   color: "transparent"
   WlrLayershell.namespace: "omarchy-dock"
-  WlrLayershell.layer: WlrLayer.Top
+  WlrLayershell.layer: !!dock && dock.visibility === "hidden" && window.shown ? WlrLayer.Overlay : WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-  // Kept clear of the bar's reserved edge, without reserving one of its own:
-  // floating windows go where they are put.
-  exclusionMode: ExclusionMode.Normal
-  exclusiveZone: 0
+  readonly property bool reservesSpace: !!dock && dock.exclusive && dock.visibility === "always" && window.shown && !window.autohide
+  // Kept clear of the bar's reserved edge, without reserving one of its own
+  // unless exclusive is enabled while the dock stays out. A hidden dock
+  // ignores other surfaces' exclusive zones so its edge trigger stays on the
+  // physical screen edge.
+  exclusionMode: !!dock && dock.visibility === "hidden" ? ExclusionMode.Ignore : ExclusionMode.Normal
+  exclusiveZone: reservesSpace ? window.slotSize + window.gap : 0
 
   anchors {
     top: window.position !== "bottom"
