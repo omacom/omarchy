@@ -35,6 +35,7 @@ BarWidget {
 
   function refresh() {
     displayDate = new Date()
+    if (ianaZones.length > 0) TimeZone.refresh()
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
   }
 
@@ -45,6 +46,7 @@ BarWidget {
   // calendar where it is.
   function resync() {
     clock.resync()
+    if (ianaZones.length > 0) TimeZone.refresh()
     if (panelLoader.item && panelLoader.item.resync) panelLoader.item.resync()
   }
 
@@ -68,12 +70,46 @@ BarWidget {
   // which only catches up at the next login.
   readonly property var formatLocale: Qt.locale(I18n.formatLocale)
 
+  readonly property var formatSegments: Model.splitClockFormatSegments(activeFormat)
+  readonly property var ianaZones: Model.clockIanaZones(formatSegments)
+  readonly property string tzOwnerId: "clock-" + Math.random().toString(36).slice(2)
+
+  onIanaZonesChanged: {
+    if (ianaZones.length > 0 || _registeredTzOwner) {
+      _registeredTzOwner = ianaZones.length > 0
+      TimeZone.setZones(tzOwnerId, ianaZones)
+    }
+  }
+  Component.onCompleted: {
+    if (ianaZones.length > 0) {
+      _registeredTzOwner = true
+      TimeZone.setZones(tzOwnerId, ianaZones)
+    }
+  }
+  Component.onDestruction: {
+    if (_registeredTzOwner) TimeZone.setZones(tzOwnerId, [])
+  }
+  property bool _registeredTzOwner: false
+
+  function localizeDigits(text) {
+    return text.split("").map(function(digit) { return I18n.formatNumber(digit) }).join("")
+  }
+
   // The ISO week goes in as a literal, so its digits are localized here the
-  // way Qt localizes the rest of the format.
+  // way Qt localizes the rest of the format. Embedded `{<zone>:<format>}`
+  // blocks are formatted in their own fixed offset or IANA zone, then spliced
+  // into a single local format call so split local segments keep 12-hour AP
+  // context intact.
   function formatted(date) {
-    var week = Model.isoWeekLiteral(date.getFullYear(), date.getMonth(), date.getDate())
-    week = week.split("").map(function(digit) { return I18n.formatNumber(digit) }).join("")
-    return date.toLocaleString(root.formatLocale, activeFormat.replace(/ww/g, week))
+    var hasIana = ianaZones.length > 0
+    return Model.formatClockDisplay(
+      formatSegments,
+      date,
+      function(d, fmt) { return d.toLocaleString(root.formatLocale, fmt) },
+      localizeDigits,
+      hasIana ? TimeZone.offsets : null,
+      hasIana ? TimeZone.abbreviations : null
+    )
   }
 
   // ---- Calendar popup. Shape contract for shell.summon/hide/toggle
@@ -132,7 +168,10 @@ BarWidget {
   WallClock {
     id: clock
     step: root.showsSeconds ? 1000 : 60000
-    onDateChanged: root.displayDate = date
+    onDateChanged: {
+      root.displayDate = date
+      if (root.ianaZones.length > 0) TimeZone.checkTransitions(date.getTime())
+    }
   }
 
   Loader {

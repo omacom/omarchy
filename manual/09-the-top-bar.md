@@ -192,7 +192,7 @@ All of it is stored in `~/.config/omarchy/shell.json`, under the `bar` key. Here
 }
 ```
 
-Every widget is one entry in one of the five layout arrays, and its settings sit inline on that entry. There's no separate settings file and no `config` sub-object. The clock's `format`, `formatAlt` (what right-click cycles to), and `verticalFormat` all live right there on `{ "id": "omarchy.clock" }`.
+Every widget is one entry in one of the five layout arrays, and its settings sit inline on that entry. There's no separate settings file and no `config` sub-object. The clock's `format`, `formatAlt` (what right-click cycles to), `verticalFormat`, and `verticalFormatAlt` all live right there on `{ "id": "omarchy.clock" }`. Format strings use Qt date tokens plus `ww` for the ISO week, and can embed `{<zone>:<qt-format>}` blocks for `UTC` / `Z`, fixed offsets (`UTC+9`, `UTC-5`, `+5:30`), or `Area/Location` IANA zones (`America/New_York`, `Asia/Tokyo`) — inside a block, `t` prints the zone abbreviation (`EST`/`EDT`, `JST`, `UTC`), `tt`/`ttt` print the numeric offset, and `tttt` prints the zone id.
 
 `center` is the box in the middle of the bar: everything in it is centered on the screen as one group. `centerBegin` and `centerEnd` hang off either side of the box, which is how the clock stays dead center even as the weather and update badge come and go. Put more than one widget in `center` and they're centered together; leave it empty and `centerBegin` and `centerEnd` meet in the middle of the bar.
 
