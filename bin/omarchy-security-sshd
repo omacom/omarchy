@@ -44,8 +44,13 @@ while (( $# > 0 )); do
     GITHUB_USER="${1:-}"
     require_github_user "$GITHUB_USER"
     ;;
-  --active) ACTION="active" ;;
-  --disable) ACTION="disable" ;;
+  --active | --disable)
+    if [[ $ACTION != "setup" ]]; then
+      echo "omarchy-security-sshd: pass only one of --active or --disable." >&2
+      exit 2
+    fi
+    ACTION=${1#--}
+    ;;
   -h | --help)
     echo "Usage: omarchy-security-sshd [--key=<public-key>] [--gh-keys <github-username>] [--active|--disable]"
     echo
@@ -71,6 +76,11 @@ done
 
 if [[ -n $KEY && -n $GITHUB_USER ]]; then
   echo "omarchy-security-sshd: pass either --key or --gh-keys, not both." >&2
+  exit 2
+fi
+
+if [[ $ACTION != "setup" && ( -n $KEY || -n $GITHUB_USER ) ]]; then
+  echo "omarchy-security-sshd: key options are only available during setup." >&2
   exit 2
 fi
 

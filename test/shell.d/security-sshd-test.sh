@@ -180,6 +180,14 @@ for bad_user in "alice/bob" "alice?x=1" "../etc" "alice..bob"; do
 done
 pass "SSH setup rejects invalid GitHub usernames before installing packages"
 
+status=0
+HOME="$test_dir/bad-gh/home" TEST_ROOT="$test_dir/bad-gh/root" CALL_LOG="$test_dir/bad-gh.calls" \
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --active --disable \
+  >"$test_dir/conflicting-actions.output" 2>&1 || status=$?
+(( status == 2 )) || fail "SSH setup rejects conflicting actions"
+[[ ! -s $test_dir/bad-gh.calls ]] || fail "conflicting actions change no SSH service or firewall state"
+pass "SSH setup rejects conflicting actions before touching the service"
+
 cat >"$stub_bin/curl" <<STUB
 #!/bin/bash
 printf '%s\r\nnot-a-valid-key\n' "$public_key"
