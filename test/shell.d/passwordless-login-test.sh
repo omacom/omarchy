@@ -261,8 +261,9 @@ run_cmd --active || fail "Next 3 boots stays active after boot 1"
 grep -q '^REMAINING=2$' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" || fail "boot 1 decrements remaining to 2"
 (( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "boot 1 does not rebuild boot images"
 
-# An expiry unit installed before the rename still calls the old name.
-SCRIPT="$ROOT/bin/omarchy-setup-security-passwordless-login" run_cmd __boot-tick >/dev/null
+# The old name must still work when called through a symlink.
+ln -s "$ROOT/bin/omarchy-setup-security-passwordless-login" "$test_tmp/legacy-passwordless-login"
+SCRIPT="$test_tmp/legacy-passwordless-login" run_cmd __boot-tick >/dev/null
 run_cmd --active || fail "Next 3 boots stays active after boot 2"
 grep -q '^REMAINING=1$' "$FAKE_ROOT/var/lib/omarchy/passwordless-login" || fail "boot 2 decrements remaining to 1"
 (( $(wc -l <"$LOG_DIR/rebuild.log") == 1 )) || fail "boot 2 does not rebuild boot images"
