@@ -65,6 +65,9 @@ VOICE_ALIASES = {
 }
 DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
+DEFAULT_EFFECT = "ribbons"
+BUILTIN_EFFECTS = ("ribbons", "halo")
+_EFFECT_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
 MAX_HISTORY_TURNS = 8
@@ -271,6 +274,44 @@ def save_voice_preference(voice: str) -> str:
   chosen = normalize_voice_name(voice)
   _save_voice_pref("voice", chosen)
   return chosen
+
+
+def voice_effects_dir() -> Path:
+  return voice_config_path().parent / "voice" / "effects"
+
+
+def normalize_effect_name(raw: str) -> str:
+  cleaned = (raw or "").strip().lower()
+  if _EFFECT_NAME_RE.match(cleaned):
+    return cleaned
+  return DEFAULT_EFFECT
+
+
+def list_available_effects() -> list[str]:
+  effects = list(BUILTIN_EFFECTS)
+  user_dir = voice_effects_dir()
+  if user_dir.is_dir():
+    for entry in sorted(user_dir.glob("*.qml")):
+      stem = entry.stem.lower()
+      if _EFFECT_NAME_RE.match(stem) and stem not in effects:
+        effects.append(stem)
+  return effects
+
+
+def load_effect_preference() -> str:
+  raw = _load_voice_config().get("effect")
+  return normalize_effect_name(str(raw)) if raw else DEFAULT_EFFECT
+
+
+def save_effect_preference(effect: str) -> str:
+  cleaned = (effect or "").strip().lower()
+  if not _EFFECT_NAME_RE.match(cleaned):
+    raise ValueError(f"invalid effect name: {effect!r}")
+  available = list_available_effects()
+  if cleaned not in available:
+    raise ValueError(f"unknown effect {cleaned!r} (available: {', '.join(available)})")
+  _save_voice_pref("effect", cleaned)
+  return cleaned
 
 
 def runtime_dir() -> Path:

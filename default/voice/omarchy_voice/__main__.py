@@ -9,9 +9,12 @@ import sys
 from .engine import (
   VOICE_PRESETS,
   collect_doctor_report,
+  list_available_effects,
+  load_effect_preference,
   load_voice_preference,
   run_live_session,
   run_say,
+  save_effect_preference,
   save_voice_preference,
 )
 
@@ -27,6 +30,10 @@ def main(argv: list[str] | None = None) -> int:
   p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man)")
   p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man) or Kokoro ID")
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
+
+  p_effect = sub.add_parser("effect", help="Show or set the Voice HUD visual effect")
+  p_effect.add_argument("name", nargs="?", default="", help="Effect name (ribbons, halo, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
+  p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
@@ -71,6 +78,23 @@ def main(argv: list[str] | None = None) -> int:
         run_say(f"Hi, I'm Omarchy using the {chosen} voice.", voice=chosen)
       except Exception:
         pass
+    return 0
+
+  if args.cmd == "effect":
+    if args.list_all:
+      for eff in list_available_effects():
+        print(eff)
+      return 0
+    if not args.name:
+      current = load_effect_preference()
+      print(f"Current effect: {current} (available: {', '.join(list_available_effects())})")
+      return 0
+    try:
+      chosen = save_effect_preference(args.name)
+    except ValueError as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 2
+    print(f"Effect set to: {chosen}")
     return 0
 
   if args.cmd == "say":

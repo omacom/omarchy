@@ -1,9 +1,49 @@
+var BUILTIN_EFFECTS = {
+  ribbons: "effects/RibbonsEffect.qml",
+  halo: "effects/HaloEffect.qml"
+}
+
 function normalizePhase(raw) {
   var phase = String(raw || "idle").toLowerCase().trim()
   if (phase === "listening" || phase === "thinking" || phase === "speaking" || phase === "error") {
     return phase
   }
   return "idle"
+}
+
+function normalizeEffectName(raw) {
+  var name = String(raw || "ribbons").toLowerCase().trim()
+  if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(name)) {
+    return name
+  }
+  return "ribbons"
+}
+
+function effectFromConfig(configJson) {
+  if (typeof configJson !== "string" || configJson.trim() === "") {
+    return "ribbons"
+  }
+  try {
+    var decoded = JSON.parse(configJson)
+    if (decoded && typeof decoded === "object" && !Array.isArray(decoded) && typeof decoded.effect === "string") {
+      return normalizeEffectName(decoded.effect)
+    }
+  } catch (e) {
+    return "ribbons"
+  }
+  return "ribbons"
+}
+
+function effectSource(name, userEffectsDir) {
+  var clean = normalizeEffectName(name)
+  if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, clean)) {
+    return BUILTIN_EFFECTS[clean]
+  }
+  var dir = String(userEffectsDir || "").replace(/\/+$/, "")
+  if (dir !== "" && dir.charAt(0) === "/") {
+    return "file://" + dir + "/" + clean + ".qml"
+  }
+  return BUILTIN_EFFECTS.ribbons
 }
 
 function translator(tr) {
@@ -54,19 +94,27 @@ function stateFromPayload(payloadJson, tr) {
   var phase = active ? normalizePhase(parsed.phase || "listening") : "idle"
   var userText = String(parsed.user_text || "")
   var assistantText = String(parsed.assistant_text || "")
+  var effect = typeof parsed.effect === "string" && parsed.effect.trim() !== ""
+    ? normalizeEffectName(parsed.effect)
+    : ""
 
   return {
     opened: active,
     phase: phase,
     label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
-    caption: captionForState(phase, userText, assistantText)
+    caption: captionForState(phase, userText, assistantText),
+    effect: effect
   }
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
+    BUILTIN_EFFECTS: BUILTIN_EFFECTS,
     normalizePhase: normalizePhase,
+    normalizeEffectName: normalizeEffectName,
+    effectFromConfig: effectFromConfig,
+    effectSource: effectSource,
     labelForPhase: labelForPhase,
     truncateCaption: truncateCaption,
     captionForState: captionForState,

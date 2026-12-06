@@ -504,7 +504,8 @@ var GUARD_READERS = [
   "omarchy-region",
   "omarchy-shell notifications isDnd",
   "omarchy-toggle-nightlight --status",
-  "omarchy-voice voice --current"
+  "omarchy-voice voice --current",
+  "omarchy-voice effect --current"
 ]
 
 // Package and command presence account for most of what the guards ask, and

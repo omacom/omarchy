@@ -45,6 +45,15 @@ assert.strictEqual(malformed.phase, "idle");
 const nullPayload = m.stateFromPayload("null");
 assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
+
+assert.strictEqual(m.normalizeEffectName("HALO"), "halo");
+assert.strictEqual(m.normalizeEffectName("../evil"), "ribbons");
+assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "halo" })), "halo");
+assert.strictEqual(m.effectFromConfig("{bad"), "ribbons");
+assert.strictEqual(m.effectSource("ribbons", "/tmp/effects"), "effects/RibbonsEffect.qml");
+assert.strictEqual(m.effectSource("halo", "/tmp/effects"), "effects/HaloEffect.qml");
+assert.strictEqual(m.effectSource("aurora", "/tmp/effects"), "file:///tmp/effects/aurora.qml");
+assert.strictEqual(m.effectSource("../escape", "/tmp/effects"), "effects/RibbonsEffect.qml");
 ' "$ROOT/shell/plugins/voice/VoiceModel.js"
 pass "VoiceModel.js parses payloads and handles invalid input safely"
 
@@ -90,9 +99,13 @@ from omarchy_voice.engine import (
   _is_stitchable_continuation,
   _looks_like_incomplete_clause,
   is_session_locked,
+  list_available_effects,
+  load_effect_preference,
   load_voice_preference,
   normalize_voice_name,
+  save_effect_preference,
   save_voice_preference,
+  voice_effects_dir,
 )
 
 tmp = Path(sys.argv[1])
@@ -843,6 +856,22 @@ try:
   assert normalize_voice_name("male") == "man"
   save_voice_preference("man")
   assert load_voice_preference() == "man"
+  # Pluggable HUD effect persistence + custom user effect discovery + rejection of invalid/unknown names
+  assert load_effect_preference() == "ribbons"
+  assert save_effect_preference("halo") == "halo"
+  assert load_effect_preference() == "halo"
+  assert load_voice_preference() == "man"
+  user_eff_dir = voice_effects_dir()
+  user_eff_dir.mkdir(parents=True, exist_ok=True)
+  (user_eff_dir / "aurora.qml").write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+  assert "aurora" in list_available_effects()
+  assert save_effect_preference("aurora") == "aurora"
+  for bad_eff in ("../escape", "nonexistent"):
+    try:
+      save_effect_preference(bad_eff)
+      assert False, f"expected ValueError for {bad_eff!r}"
+    except ValueError:
+      pass
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)

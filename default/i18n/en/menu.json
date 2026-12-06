@@ -223,6 +223,15 @@
   "appearance.windows.one-window-ratio-off": {
     "label": "1-Window Ratio Off"
   },
+  "appearance.voice-effect": {
+    "label": "Voice Effect"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonic Ribbons"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Eclipse Halo"
+  },
   "appearance.branding": {
     "label": "Branding"
   },
