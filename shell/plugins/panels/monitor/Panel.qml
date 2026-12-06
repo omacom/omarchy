@@ -147,14 +147,30 @@ Panel {
     return list
   }
 
+  // Connected displays that are currently disabled, so the user can re-enable
+  // them from the arrangement section.
+  readonly property var disabledDisplays: {
+    var list = []
+    for (var i = 0; i < displays.length; i++) {
+      var display = displays[i]
+      if (!display || !display.name || display.enabled) continue
+      list.push({
+        name: display.name,
+        title: Model.displayTitle(display, Commons.I18n.t("monitor.builtInDisplay")),
+        builtIn: /^(eDP|LVDS|DSI)-/.test(display.name)
+      })
+    }
+    return list
+  }
+
   // The displays showing each layout rect's picture, keyed by the rect's name.
   // With one box in the map, a lone display or a mirrored stack, there's
   // nothing to move it against: no dragging, hover or keyboard stop, and no
   // accent marking the shown display. Right-clicking it still rotates it.
   readonly property bool layoutMovable: layoutRects.length > 1
-  // The section shows when there's something to arrange or to mirror onto,
-  // not for a lone display; r still rotates that one.
-  readonly property bool layoutShown: layoutMovable || mirrorAvailable
+  // The section shows when there's something to arrange, mirror onto, or
+  // re-enable; not for a lone active display with no others connected.
+  readonly property bool layoutShown: layoutMovable || mirrorAvailable || disabledDisplays.length > 0
 
   readonly property var mirroredBy: {
     var map = {}
@@ -539,13 +555,39 @@ Panel {
     runAction(["omarchy-hyprland-monitor-rotate", "--monitor", name, String(degrees)])
   }
 
+  function isSafeMonitorName(name) {
+    return /^[A-Za-z0-9._-]+$/.test(String(name || ""))
+  }
+
+  function disableDisplay(name) {
+    if (!isSafeMonitorName(name) || segments.length <= 1) return
+    if (/^(eDP|LVDS|DSI)-/.test(name)) {
+      if (mirrorEnabled && mirrorManaged) {
+        runAction(["omarchy-hyprland-monitor-internal-mirror", "off"])
+      }
+      runAction(["omarchy-hyprland-monitor-internal", "off"])
+    } else {
+      runAction(["hyprctl", "eval", "hl.monitor({ output = \"" + name + "\", disabled = true })"])
+    }
+  }
+
+  function enableDisplay(name) {
+    if (!isSafeMonitorName(name)) return
+    if (/^(eDP|LVDS|DSI)-/.test(name)) {
+      runAction(["omarchy-hyprland-monitor-internal", "on"])
+    }
+    runAction(["hyprctl", "eval", "hl.monitor({ output = \"" + name + "\", disabled = false, mode = \"preferred\", position = \"auto\", scale = \"auto\" }); if o.monitor_settings then o.monitor_settings.apply(false, \"" + name + "\") end"])
+  }
+
   // The layout map's right-click menu: the display it's for, where it opened
   // within the panel, and that display's quarter turn now.
   property string rotateMenuName: ""
-  // The keyboard's row in the rotate menu, a quarter turn each.
+  // The keyboard's row in the rotate menu: 0-3 for rotation, 4 for disable.
   property int rotateMenuIndex: 0
   property real rotateMenuX: 0
   property real rotateMenuY: 0
+  readonly property bool rotateMenuCanDisable: segments.length > 1
+  readonly property int rotateMenuRowCount: rotateMenuCanDisable ? 5 : 4
   readonly property int rotateMenuTransform: {
     for (var i = 0; i < displays.length; i++)
       if (displays[i] && displays[i].name === rotateMenuName) return Number(displays[i].transform) || 0
@@ -572,7 +614,13 @@ Panel {
   }
 
   function applyRotateMenu() {
-    setRotation(rotateMenuName, rotateMenuIndex * 90)
+    var target = rotateMenuName
+    if (rotateMenuCanDisable && rotateMenuIndex === 4) {
+      closeRotateMenu()
+      disableDisplay(target)
+      return
+    }
+    setRotation(target, rotateMenuIndex * 90)
     closeRotateMenu()
   }
 
@@ -870,7 +918,7 @@ Panel {
       onMoveRequested: function(dx, dy) {
         // An open rotate menu takes j/k.
         if (root.rotateMenuName !== "") {
-          if (dy !== 0) root.rotateMenuIndex = Math.max(0, Math.min(3, root.rotateMenuIndex + dy))
+          if (dy !== 0) root.rotateMenuIndex = Math.max(0, Math.min(root.rotateMenuRowCount - 1, root.rotateMenuIndex + dy))
           return
         }
         if (!root.cursorActive) { root.cursorActive = true; return }
@@ -1384,6 +1432,61 @@ Panel {
               HoverHandler { id: layoutHover }
             }
 
+            // Disabled displays: dimmed chips below the map so a monitor turned
+            // off from the right-click menu can always be turned back on.
+            Flow {
+              visible: root.disabledDisplays.length > 0
+              width: parent.width - Style.space(12)
+              anchors.horizontalCenter: parent.horizontalCenter
+              spacing: Style.spacing.xs
+
+              Repeater {
+                model: root.disabledDisplays
+
+                Rectangle {
+                  id: disabledChip
+                  required property var modelData
+
+                  height: disabledLabel.implicitHeight + Style.spacing.controlPaddingY * 2
+                  width: disabledLabel.implicitWidth + Style.spacing.sm * 2
+                  radius: Style.cornerRadius > 0 ? Style.space(3) : 0
+                  color: disabledMouse.containsMouse
+                    ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent)
+                    : "transparent"
+                  border.width: 1
+                  border.color: disabledMouse.containsMouse
+                    ? Commons.Color.accent
+                    : Qt.darker(root.bar.foreground, 1.8)
+
+                  Text {
+                    id: disabledLabel
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: Commons.I18n.t("monitor.disabledTag").arg(disabledChip.modelData.name)
+                    color: disabledMouse.containsMouse
+                      ? root.bar.foreground
+                      : Qt.darker(root.bar.foreground, 1.55)
+                    font.family: root.bar.fontFamily
+                    font.pixelSize: Style.font.caption
+                  }
+
+                  MouseArea {
+                    id: disabledMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: root.enableDisplay(disabledChip.modelData.name)
+                  }
+
+                  PanelToolTip {
+                    visible: disabledMouse.containsMouse
+                    text: Commons.I18n.t("monitor.enableDisplay").arg(disabledChip.modelData.title).arg(disabledChip.modelData.name)
+                  }
+                }
+              }
+            }
+
             // The keys the map takes, while it's hovered or the keyboard is on
             // it; a lone or mirrored map isn't a stop, so the row above shows
             // its hint instead. Its room stays reserved and it appears without
@@ -1454,6 +1557,29 @@ Panel {
                 root.setRotation(root.rotateMenuName, modelData[0])
                 root.closeRotateMenu()
               }
+            }
+          }
+
+          Item {
+            visible: root.rotateMenuCanDisable
+            width: parent.width
+            height: Style.spacing.xs * 2 + 1
+
+            PanelSeparator {
+              anchors.verticalCenter: parent.verticalCenter
+              foreground: Commons.Color.popups.text
+            }
+          }
+
+          PopupMenuRow {
+            visible: root.rotateMenuCanDisable
+            text: Commons.I18n.t("monitor.disable")
+            highlighted: root.rotateMenuIndex === 4
+            HoverHandler { onHoveredChanged: if (hovered) root.rotateMenuIndex = 4 }
+            onTriggered: {
+              var target = root.rotateMenuName
+              root.closeRotateMenu()
+              root.disableDisplay(target)
             }
           }
         }
