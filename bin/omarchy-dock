@@ -72,18 +72,22 @@ restore_minimized() {
 # always; without either, the dock hides once its workspace has a window.
 cmd_visibility() {
   if (( $# == 0 )); then
-    jq -r '.dock.visibility // (if .dock.autohide == true then "hidden" else "first-app" end)' "$(source_file)"
+    jq -r '
+      .dock as $dock
+      | ($dock.visibility | if type == "string" then gsub("^\\s+|\\s+$"; "") | ascii_downcase else "" end) as $visibility
+      | if ($visibility | IN("always", "first-app", "hidden", "off")) then $visibility
+        elif $dock.autohide == true then "hidden"
+        else "first-app" end
+    ' "$(source_file)"
     return
   fi
 
   local visibility="$1"
   (( $# == 1 )) || fail "visibility takes a single value"
   [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
-  local previous_visibility
-  previous_visibility=$(cmd_visibility)
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
   [[ $visibility != "off" ]] || restore_minimized
-  sync_hyprland "$previous_visibility"
+  sync_hyprland
 }
 
 cmd_pinned() {
@@ -121,17 +125,25 @@ cmd_unpin() {
     --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
 }
 
-# Reload for a change to dock blur or to the titlebar's minimize button.
+# Keep the blur toggle and titlebar marker current before reloading Hyprland.
 sync_hyprland() {
-  local previous_visibility="${1:-}"
-  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
-  local flag="$dir/dock-glassy.lua"
-  local background visibility reload=false
+  local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+  local dir="$state/toggles/hypr"
+  local flag="$dir/dock-glassy.lua" dock_off="$state/dock-off"
+  local background visibility lock_fd reload=false
+
+  mkdir -p "$state" || return 1
+  exec {lock_fd}>"$state/.dock.lock" || return 1
+  flock "$lock_fd" || return 1
 
   background=$(cmd_background) && visibility=$(cmd_visibility) || return 1
   [[ -n $background && -n $visibility ]] || return 1
 
-  if [[ -n $previous_visibility && $previous_visibility != "$visibility" && ( $previous_visibility == "off" || $visibility == "off" ) ]]; then
+  if [[ $visibility == "off" && ! -f $dock_off ]]; then
+    touch "$dock_off" || return 1
+    reload=true
+  elif [[ $visibility != "off" && -f $dock_off ]]; then
+    rm -f "$dock_off" || return 1
     reload=true
   fi
 
@@ -170,10 +182,8 @@ cmd_background() {
 
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
-  local previous_visibility
-  previous_visibility=$(cmd_visibility)
   commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
-  sync_hyprland "$previous_visibility"
+  sync_hyprland
 }
 
 command="${1:-}"
@@ -183,7 +193,7 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
-  sync-glass) sync_hyprland || fail "could not change the blur behind the dock" ;;
+  sync-glass) sync_hyprland || fail "could not sync Hyprland's dock state" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;

@@ -556,9 +556,11 @@ local function titlebars()
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
   }
-  local dock = o.shell_quote(paths.omarchy_path .. "/bin/omarchy-dock")
   -- Minimized windows wait in the dock, which brings them back.
-  if not o.shell_succeeds('test "$(' .. dock .. ' visibility)" = off') then
+  local dock_off = io.open(paths.state_home .. "/omarchy/dock-off", "r")
+  if dock_off then
+    dock_off:close()
+  else
     table.insert(buttons, { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" })
   end
   for _, button in ipairs(buttons) do
