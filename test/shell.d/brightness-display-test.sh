@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+trap '[[ -f $test_tmp/sunset/children ]] && xargs -r kill <"$test_tmp/sunset/children" 2>/dev/null; rm -rf "$test_tmp"' EXIT
 
 mock_bin="$test_tmp/bin"
 call_log="$test_tmp/calls"
@@ -31,7 +31,7 @@ cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
 if [[ $* == *" -m"* ]]; then
-  printf 'mock_backlight,backlight,40,40%%\n'
+  printf 'mock_backlight,backlight,%s,%s%%\n' "${BACKLIGHT:-40}" "${BACKLIGHT:-40}"
 fi
 SH
 
@@ -220,3 +220,148 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# Brightness boost: past a full backlight the laptop panel brightens with
+# hyprsunset gamma. A fake hyprsunset keeps its pid, arguments, gamma and
+# temperature in files, so no real one is started, read or stopped.
+sunset="$test_tmp/sunset"
+mkdir -p "$sunset" "$test_tmp/home"
+
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+case "$1 ${2:-}" in
+"monitors -j")
+  monitors='[{"name":"eDP-1","disabled":false}]'
+  printf '%s\n' "${MONITORS_JSON:-$monitors}"
+  ;;
+"hyprsunset gamma"|"hyprsunset temperature")
+  [[ -f $SUNSET/pid ]] || exit 1
+  if [[ -n ${3:-} ]]; then
+    printf '%s\n' "$3" >"$SUNSET/$2"
+    printf 'hyprsunset %s %s\n' "$2" "$3" >>"$CALL_LOG"
+    echo ok
+  else
+    cat "$SUNSET/$2"
+  fi
+  ;;
+"hyprsunset identity") [[ -f $SUNSET/pid ]] && echo ok ;;
+esac
+SH
+
+# Night light's own hyprsunset, started without --gamma_max.
+start_plain_hyprsunset() {
+  printf '4242\n' >"$sunset/pid"
+  printf '/usr/bin/hyprsunset\n' >"$sunset/args"
+  printf '%s\n' "${1:-6000}" >"$sunset/temperature"
+  printf '100\n' >"$sunset/gamma"
+}
+
+cat >"$mock_bin/pgrep" <<'SH'
+#!/bin/bash
+[[ -f $SUNSET/pid ]] && cat "$SUNSET/pid"
+SH
+
+cat >"$mock_bin/pkill" <<'SH'
+#!/bin/bash
+printf 'pkill hyprsunset\n' >>"$CALL_LOG"
+rm -f "$SUNSET/pid"
+SH
+
+cat >"$mock_bin/ps" <<'SH'
+#!/bin/bash
+cat "$SUNSET/args"
+SH
+
+cat >"$mock_bin/setsid" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
+
+# Like the real one, the fake stays running with whatever descriptors it
+# inherits, so a lock leaked into it would drop every later key press.
+cat >"$mock_bin/uwsm-app" <<'SH'
+#!/bin/bash
+shift
+printf 'start %s\n' "$*" >>"$CALL_LOG"
+sleep 30 >/dev/null 2>&1 &
+printf '%s\n' "$!" >>"$SUNSET/children"
+printf '5151\n' >"$SUNSET/pid"
+printf '%s\n' "$*" >"$SUNSET/args"
+printf '1000\n' >"$SUNSET/temperature"
+printf '100\n' >"$SUNSET/gamma"
+SH
+
+cat >"$mock_bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf 'osd %s\n' "$*" >>"$CALL_LOG"
+SH
+
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+chmod +x "$mock_bin"/*
+
+run_boost_key() {
+  BACKLIGHT="${BACKLIGHT:-100}" SUNSET="$sunset" HOME="$test_tmp/home" run_brightness --monitor eDP-1 "$@"
+}
+
+boost_toggle="$test_tmp/home/.local/state/omarchy/toggles/brightness-boost"
+
+: >"$call_log"
+run_boost_key +5%
+grep -q '^start' "$call_log" && fail "brightness up at 100% starts no boost while the toggle is off"
+[[ -f $sunset/pid ]] && fail "brightness up at 100% leaves hyprsunset alone while the toggle is off"
+pass "the boost is opt-in"
+
+mkdir -p "$(dirname "$boost_toggle")"
+touch "$boost_toggle"
+
+: >"$call_log"
+BACKLIGHT=95 run_boost_key +5%
+grep -q '^start' "$call_log" && fail "brightness up below 100% steps the backlight, not the boost"
+pass "below a full backlight the keys step the backlight"
+
+: >"$call_log"
+run_boost_key +5%
+grep -qx 'start hyprsunset --gamma_max 200' "$call_log" || fail "boost starts hyprsunset with room above 100%" "$(<"$call_log")"
+[[ $(<"$sunset/gamma") == "110" ]] || fail "brightness up at 100% boosts gamma one step" "gamma: $(<"$sunset/gamma")"
+[[ $(<"$sunset/temperature") == "6000" ]] || fail "a fresh hyprsunset is set to night light's off temperature" "temperature: $(<"$sunset/temperature")"
+grep -qx 'osd -i brightness -m Boost 110%' "$call_log" || fail "the OSD shows the boost" "$(<"$call_log")"
+pass "brightness up at 100% starts the boost"
+
+for _ in {1..12}; do run_boost_key +5%; done
+[[ $(<"$sunset/gamma") == "200" ]] || fail "the boost stops at 200%" "gamma: $(<"$sunset/gamma")"
+pass "the boost stops at 200%"
+
+: >"$call_log"
+for _ in {1..10}; do run_boost_key 5%-; done
+[[ $(<"$sunset/gamma") == "100" ]] || fail "brightness down walks the boost back to 100%" "gamma: $(<"$sunset/gamma")"
+[[ -f $sunset/pid ]] && fail "a hyprsunset the boost started is stopped again at 100%"
+grep -q '^brightnessctl -d mock_backlight -m set' "$call_log" && fail "brightness down leaves the backlight at 100% while boosted"
+pass "brightness down walks the boost back to exactly the screen before it"
+
+: >"$call_log"
+start_plain_hyprsunset 4000
+run_boost_key +5%
+grep -qx 'start hyprsunset --gamma_max 200' "$call_log" || fail "night light's hyprsunset is restarted with room above 100%"
+[[ $(<"$sunset/temperature") == "4000" ]] || fail "night light survives the restart" "temperature: $(<"$sunset/temperature")"
+run_boost_key 5%-
+[[ -f $sunset/pid ]] || fail "night light's hyprsunset keeps running once the boost ends"
+[[ $(<"$sunset/gamma") == "100" ]] || fail "night light's gamma is restored" "gamma: $(<"$sunset/gamma")"
+pass "the boost keeps night light running and warm"
+
+run_boost_key +5%
+printf '130\n' >"$sunset/gamma"
+run_boost_key 100%
+[[ $(<"$sunset/gamma") == "130" ]] || fail "a gamma changed outside the boost is not overwritten" "gamma: $(<"$sunset/gamma")"
+[[ -f $runtime_dir/omarchy-brightness-display-boost ]] && fail "a direct brightness change clears the boost state"
+pass "the boost never overwrites a gamma someone else set"
+printf '100\n' >"$sunset/gamma"
+
+: >"$call_log"
+rm -f "$sunset/pid"
+MONITORS_JSON='[{"name":"eDP-1","disabled":false},{"name":"DP-1","disabled":false}]' run_boost_key +5%
+grep -q '^start' "$call_log" && fail "no boost while an external monitor would brighten too"
+pass "the boost only runs while the laptop panel is the sole display"

@@ -110,23 +110,78 @@ elif [[ $step == "on" ]]; then
   exit 0
 fi
 
+# Past 100% the laptop panel can keep brightening with a gamma boost (opt-in;
+# see omarchy-brightness-display-boost). Its state file is checked directly so
+# a press that has nothing to do with the boost spawns nothing extra.
+boost_active() {
+  [[ -f ${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display-boost ]]
+}
+
+# Adjusting anything but the boost itself hands the panel back to its plain
+# backlight, so a boost never lingers behind the user's back.
+end_boost() {
+  boost_active && omarchy-brightness-display-boost reset {lock_fd}>&-
+  return 0
+}
+
+# A relative key step on the laptop panel drives the boost once its backlight
+# is full: twice the backlight's step, so 100-200% takes as many presses as
+# 50-100%. Returns false when the press is the backlight's, which is always
+# the case with the boost off and none active.
+boost_step() {
+  local delta=0 device current boost
+
+  case $step in
+  "+5%") delta=10 ;;
+  "+1%") delta=2 ;;
+  "5%-") delta=-10 ;;
+  "1%-") delta=-2 ;;
+  esac
+
+  (( delta != 0 )) || return 1
+  boost_active || { (( delta > 0 )) && omarchy-toggle-enabled brightness-boost; } || return 1
+  use_backlight_display || return 1
+
+  device="$(omarchy-hw-display)" || return 1
+  current=$(backlight_brightness "$device") || return 1
+  (( current >= 100 )) || return 1
+
+  # The lock is closed for the helper: a hyprsunset it starts would inherit it
+  # and hold it for good, dropping every later key press as an overlap.
+  boost=$(omarchy-brightness-display-boost step "$delta" {lock_fd}>&-) || return 1
+
+  if (( !no_osd )); then
+    if [[ -n $boost ]]; then
+      omarchy-osd -i brightness -m "$(omarchy-i18n brightness.boost "$boost")"
+    else
+      omarchy-osd -i brightness -p "$current"
+    fi
+  fi
+}
+
 # Drop overlapping brightness key events so concurrent invocations do not race.
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
 
 if use_apple_display; then
+  end_boost
   if (( no_osd )); then
     omarchy-brightness-display-apple --no-osd "$step"
   else
     omarchy-brightness-display-apple "$step"
   fi
 elif use_ddc_display; then
+  end_boost
   brightness="$(omarchy-brightness-display-ddc "$monitor" "$step")" || exit 1
   (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 elif ! use_backlight_display; then
   exit 1
+elif boost_step; then
+  :
 else
+  end_boost
+
   # Current device highlighted
   device="$(omarchy-hw-display)" || exit 1
 

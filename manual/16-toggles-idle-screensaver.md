@@ -13,6 +13,7 @@ From the terminal, the same switches are `omarchy toggle <thing>`. Run `omarchy 
 | Toggle | Hotkey | Command |
 | ------ | ------ | ------- |
 | Night light | — | `omarchy toggle nightlight` |
+| Brightness boost | — | `omarchy toggle brightness-boost` |
 | Silence notifications | `Super + Ctrl + Alt + ,` | `omarchy toggle notification silencing` |
 | Stay awake (no idle lock) | `Super + Ctrl + I` | `omarchy toggle idle` |
 | Crash capture | — | `omarchy toggle crash-capture` |
@@ -58,6 +59,12 @@ profile {
 ```
 
 Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~/.config/hypr/autostart.lua`. The 4000K/6500K pair used by the toggle is fixed, so _Setup > Config > Hyprsunset_ is also where you go if you want a different temperature.
+
+### Brightness boost
+
+With brightness boost on, the brightness up key keeps going once the laptop screen's backlight is at 100%, up to 200%. It works by raising the screen's gamma through hyprsunset, the same program behind night light, so it brightens what you see without the panel putting out any more light: the further you go, the more highlights clip to white and colors wash out. Brightness down walks the boost back before the backlight dims, and any other brightness change ends it. At 100% the screen is exactly as it was before.
+
+The boost is off by default. Turn it on from the toggle menu (`Super + Ctrl + O`) or with `omarchy toggle brightness-boost`. Because gamma applies to every screen at once, the boost only works while the laptop screen is the only display, and connecting a monitor ends it.
 
 ### Do not disturb
 

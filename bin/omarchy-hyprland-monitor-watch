@@ -26,6 +26,14 @@ BACKSTOP_SECONDS="${OMARCHY_CLAMSHELL_BACKSTOP_SECONDS:-60}"
 [[ $BACKSTOP_SECONDS =~ ^[1-9][0-9]*$ ]] || BACKSTOP_SECONDS=60
 socket_fd=""
 
+# The brightness boost's gamma applies to every output, so any monitor change
+# hands the panel back to its plain backlight: one that joins would otherwise
+# brighten along with it.
+end_brightness_boost() {
+  [[ -f ${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display-boost ]] || return 0
+  omarchy-brightness-display-boost reset
+}
+
 close_fds() {
   if [[ -n ${logind_fd:-} ]]; then
     { exec {logind_fd}<&-; } 2>/dev/null || true
@@ -332,6 +340,7 @@ while true; do
       sync_clamshell_after_monitor_change
       sync_logind_watch
       recover_modeless
+      end_brightness_boost
       ;;
     # A reload while the monitor is unpowered leaves it at 0x0 with no hotplug
     # to notice, same as at boot. Our own recovery reload lands here too, and is
