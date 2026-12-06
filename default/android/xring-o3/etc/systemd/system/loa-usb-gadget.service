@@ -1,0 +1,14 @@
+[Unit]
+Description=LoA USB debug gadget (opt-in ACM serial + ECM 192.168.77.2)
+After=loa-modules.service
+Wants=loa-modules.service
+ConditionPathExists=/etc/loa/usb-gadget.enabled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/loa/usb-gadget.sh start
+ExecStop=/usr/lib/loa/usb-gadget.sh stop
+
+[Install]
+WantedBy=multi-user.target

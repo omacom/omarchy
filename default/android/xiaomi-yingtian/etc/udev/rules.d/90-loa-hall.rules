@@ -1,0 +1,3 @@
+# Switch xiaomi_hall lid_hall from sensorhub IPC mode to direct GPIO IRQ mode
+# with irq_set_irq_wake() enabled so opening the magnetic cover wakes s2idle.
+ACTION=="add|change", SUBSYSTEM=="hall", KERNEL=="xiaomi_hall", TEST=="disable_algo", ATTR{disable_algo}="1"

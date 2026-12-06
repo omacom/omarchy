@@ -1,0 +1,25 @@
+// Allow wheel users to perform standard local-console desktop actions without
+// polkit prompts on seatless Android GKI kernels (no CONFIG_VT -> subject.local
+// and subject.active are false in logind).
+polkit.addRule(function(action, subject) {
+    if (!subject.isInGroup("wheel")) {
+        return;
+    }
+    var prefixes = [
+        "org.freedesktop.NetworkManager.",
+        "org.freedesktop.login1.",
+        "org.freedesktop.UPower.",
+        "org.freedesktop.timedate1.",
+        "org.freedesktop.hostname1.",
+        "org.freedesktop.locale1.",
+        "org.freedesktop.udisks2.",
+        "net.hadess.PowerProfiles.",
+        "org.freedesktop.UPower.PowerProfiles.",
+        "org.omarchy.pkg-add-curated."
+    ];
+    for (var i = 0; i < prefixes.length; i++) {
+        if (action.id.indexOf(prefixes[i]) === 0) {
+            return polkit.Result.YES;
+        }
+    }
+});
