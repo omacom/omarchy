@@ -2109,7 +2109,7 @@ class RoutedVoiceBrain:
     if decision_full is not None:
       tool_name, args, (tool_prob, esc_alt) = decision_full
       if tool_name in _SIDE_EFFECT_TOOLS and tool_prob is not None:
-        min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.78
+        min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.85
         if tool_prob < min_conf or esc_alt >= 0.18:
           # Low-confidence desktop side-effect: never fire an uncertain OS action; ask the full model instead.
           return _local_escalation()
