@@ -622,6 +622,25 @@ def nm_set_secret_via_edit(
                 raise RuntimeError(line.strip())
 
 
+def new_psk_key_mgmt(ssid: str, iface: str) -> str:
+    """Keep WPA3-only SSIDs SAE-only; allow fallback when WPA2 is advertised."""
+    proc = run_cmd(
+        ["nmcli", "-t", "-f", "SSID,SECURITY,FREQ", "device", "wifi", "list", "ifname", iface, "--rescan", "no"]
+    )
+    saw_sae = False
+    if proc.returncode == 0:
+        for line in proc.stdout.splitlines():
+            parts = nm_split_escaped(line)
+            if len(parts) < 3 or parts[0] != ssid:
+                continue
+            tokens = set(parts[1].upper().split())
+            if tokens.intersection({"WPA1", "WPA2"}):
+                return "wpa-psk"
+            if tokens.intersection({"WPA3", "SAE"}):
+                saw_sae = True
+    return "sae" if saw_sae else "wpa-psk"
+
+
 def preferred_band(ssid: str, iface: str, hidden: bool = False) -> str:
     """Pick the fastest visible band for a new profile's first activation."""
     if hidden:
@@ -749,7 +768,7 @@ def connect_psk_via_profile(
             initialize_security = True
     else:
         selected_band = preferred_band(ssid, target_iface, hidden)
-        key_mgmt = "wpa-psk"
+        key_mgmt = new_psk_key_mgmt(ssid, target_iface)
         con_uuid = str(uuid_mod.uuid4())
         add_cmd = [
             "nmcli",
@@ -777,7 +796,7 @@ def connect_psk_via_profile(
             run_cmd(add_cmd, check=True)
         elif initialize_security:
             run_cmd(
-                ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", "wpa-psk"],
+                ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", new_psk_key_mgmt(ssid, target_iface)],
                 check=True,
             )
         nm_set_secret_via_edit(con_uuid, "wifi-sec.psk", password)

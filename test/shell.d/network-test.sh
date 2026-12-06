@@ -731,7 +731,7 @@ pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known pr
 printf 'top-secret-psk\n' | wifi_cli connect SixOnly --password-stdin --json >/dev/null
 grep -q "top-secret-psk" "$NET_STATE_DIR/nmcli.log" && fail "wifi PSK secret leaked into nmcli argv"
 grep -q "connection.autoconnect no" "$NET_STATE_DIR/nmcli.log" || fail "new PSK profile must disable autoconnect until secret is saved"
-grep -q "wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID should use WPA2/WPA3-compatible key management"
+grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID must reject WPA2 downgrade"
 grep -q "ssid SixOnly .*802-11-wireless.band 6GHz" "$NET_STATE_DIR/nmcli.log" ||
   fail "new profiles should prefer 6 GHz when available" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
@@ -769,7 +769,7 @@ grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.ke
 status=0
 printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_SAVED_SIXONLY_EMPTY=1 TEST_FAIL_UP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "failed saved-profile PSK update should exit 1" "got $status"
-grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" ||
+grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" ||
   fail "profiles without key management should be initialized before activation" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 remove 802-11-wireless-security" "$NET_STATE_DIR/nmcli.log" ||
   fail "failed initialization should restore an unsecured saved profile" "$(cat "$NET_STATE_DIR/nmcli.log")"
