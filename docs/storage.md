@@ -14,7 +14,9 @@ nvme0n1p2    LUKS2, unlocked as cryptlvm
 
 The boot command line is archinstall's for that layout: `cryptdevice=UUID=<pv>:cryptlvm root=/dev/omarchy/root rootfstype=xfs`. The initramfs hooks are `encrypt` then `lvm2` (the runtime's baseline in `etc/mkinitcpio.conf.d/00-omarchy-hooks.conf`), so the LUKS mapping exists before LVM scans for it.
 
-XFS grows online and LVM can take new physical volumes while it is mounted, which is what makes the disk addition below possible. The trade is that XFS has no snapshots: the boot store, Snapper, snapshot boot, factory reset and the swapfile layout hibernation uses are all btrfs-only, and their commands and menu rows are absent or refuse on an XFS root.
+XFS grows online and LVM can take new physical volumes while it is mounted, which is what makes the disk addition below possible. The root mounts `noatime,logbsize=256k`: `logbsize` is the one XFS mount option that materially improves metadata throughput (fewer journal I/Os), and `discard` is left off because the fstrim timer the installer arms trims in the background instead of stalling writes.
+
+The trade is that XFS has no snapshots: the boot store, Snapper, snapshot boot, factory reset and the swapfile layout hibernation uses are all btrfs-only, and their commands and menu rows are absent or refuse on an XFS root.
 
 ## Adding a disk
 
