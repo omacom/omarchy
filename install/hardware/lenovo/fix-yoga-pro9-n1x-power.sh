@@ -13,7 +13,12 @@
 # not loaded and /dev/mem is permitted.
 
 if omarchy-hw-aarch64-n1x && omarchy-hw-match "83SR"; then
-  install -d /usr/local/libexec /etc/systemd/system /etc/udev/rules.d
+  install -d /usr/local/libexec /etc/systemd/system /etc/udev/rules.d /etc/modprobe.d
+
+  cat >/etc/modprobe.d/omarchy-n1x-spbm.conf <<'CONF'
+# Allow root to write PL1/PL2 power caps via spbm hwmon on Lenovo Yoga Pro 9 N1X (83SR).
+options spbm allow_power_cap=1
+CONF
 
   cat >/usr/local/libexec/omarchy-n1x-spbm-power <<'PY'
 #!/usr/bin/python3
@@ -60,8 +65,12 @@ def write_via_hwmon(pl1_mw, pl2_mw):
         continue
       if label in targets:
         cap_path = label_path[:-6] + "_cap"
-        with open(cap_path, "w") as f:
-          f.write(f"{targets[label]}\n")
+        try:
+          with open(cap_path, "w") as f:
+            f.write(f"{targets[label]}\n")
+        except OSError as e:
+          print(f"omarchy-n1x-spbm-power: hwmon write {cap_path} failed ({e}); falling back to /dev/mem", file=sys.stderr)
+          return False
         written += 1
     if written == len(targets):
       return True
