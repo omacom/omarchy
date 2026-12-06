@@ -39,14 +39,18 @@ def ac_online():
   try:
     return open(ADP_PATH).read().strip() == "1"
   except OSError:
-    return True
+    return False
 
 
 def main():
   if "--delay" in sys.argv:
     time.sleep(float(sys.argv[sys.argv.index("--delay") + 1]))
   pl1, pl2 = (AC_PL1_MW, AC_PL2_MW) if ac_online() else (BATT_PL1_MW, BATT_PL2_MW)
-  fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
+  try:
+    fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
+  except PermissionError:
+    print("omarchy-n1x-spbm-power: /dev/mem blocked (kernel lockdown / Secure Boot); skipping", file=sys.stderr)
+    return
   try:
     m = mmap.mmap(fd, SPBM_SIZE, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE, offset=SPBM_BASE)
     try:
@@ -67,7 +71,7 @@ PY
   cat >/etc/systemd/system/omarchy-n1x-spbm-power.service <<'UNIT'
 [Unit]
 Description=Apply Lenovo Yoga Pro 9 N1X SPBM PL1/PL2 power limits
-After=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
 
 [Service]
 Type=oneshot
@@ -88,6 +92,6 @@ RULES
 
   if ! systemd-detect-virt --chroot -q 2>/dev/null; then
     udevadm control --reload >/dev/null 2>&1 || true
-    systemctl start omarchy-n1x-spbm-power.service >/dev/null 2>&1 || true
+    systemctl start --no-block omarchy-n1x-spbm-power.service >/dev/null 2>&1 || true
   fi
 fi
