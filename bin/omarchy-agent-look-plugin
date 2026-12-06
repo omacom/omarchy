@@ -51,7 +51,7 @@ if [[ -z $entry ]]; then
   exit 1
 fi
 
-work=$(mktemp -d)
+work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/config"
 for item in "$OMARCHY_PATH"/shell/*; do
@@ -138,7 +138,8 @@ EOF
 offscreen=false
 hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' >/dev/null || offscreen=true
 if [[ $offscreen == "true" ]]; then
-  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
+  mkdir -m 700 "$work/runtime" || exit 1
+  XDG_RUNTIME_DIR="$work/runtime" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
     timeout 20 quickshell -p "$work/config" --no-color >"$work/log" 2>&1 </dev/null &
 else
   command="export HOME=${HOME@Q} OMARCHY_PATH=${OMARCHY_PATH@Q} QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=; exec timeout 20 quickshell -p ${work@Q}/config --no-color >${work@Q}/log 2>&1"
