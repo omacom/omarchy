@@ -80,6 +80,17 @@ case "$*" in
 esac
 SH
 
+# PipeWire's ports, an input or an output side each, with those of the nodes
+# pactl does not list. PW_LINK_STATUS is its exit when it cannot answer.
+cat >"$stub_bin/pw-link" <<'SH'
+#!/bin/bash
+[[ -z ${PW_LINK_STATUS:-} ]] || exit "$PW_LINK_STATUS"
+case $1 in
+  -i) printf '%b' "${PW_INPUT_PORTS:-}" ;;
+  -o) printf '%b' "${PW_OUTPUT_PORTS:-}" ;;
+esac
+SH
+
 cat >"$stub_bin/omarchy-hw-software-rendering" <<'SH'
 #!/bin/bash
 echo "${RENDERER:-Mesa Intel(R) Graphics}"
@@ -273,6 +284,33 @@ mkdir -p "$fake/sys/devices/platform/avs_probe_mb.0.auto/sound/card1"
 expect "an HDMI-only AVS machine is skipped, its card found where AVS puts it" "skip: no speaker or headphone output found" "$(outcome audio-output)"
 rm -r "$fake/sys/devices/platform/avs_hdaudio.2"
 expect "AVS's debug probe card does not stand in for a board that never came up" "fail: audio controller 8086:7a50 (snd_soc_avs) has no sound card" "$(outcome audio-output)"
+
+# An Apple Silicon laptop: only a DSP filter may use the speakers and the
+# microphone array, so pactl lists the filter and the ALSA nodes show only as
+# ports. The speakers' card also has a capture PCM, for their protection.
+new_root
+make_laptop
+mkdir -p "$fake/sys/class/sound/card0" "$fake/sys/class/sound/card1"
+printf '00-00: hpai : High-Quality Microphone : capture 1\n01-01: Secondary (*) :  : playback 1\n01-02: Speaker Sense (*) :  : capture 1\n' >"$fake/proc/asound/pcm"
+printf ' 0 [AppleJ616HPAI  ]: aop_audio - MacBook Pro J616 HPAI\n 1 [AppleJ616      ]: macaudio - MacBook Pro J616\n' >"$fake/proc/asound/cards"
+dsp_sink='95\taudio_effect.j616-convolver\n'
+dsp_source='134\tomarchy_asahi_mic\n'
+speaker_ports='audio_effect.j616-convolver:playback_FL\nalsa_output.platform-sound.RawSpeakers:playback_AUX0\nalsa_output.platform-sound.RawSpeakers:playback_AUX1\n'
+speaker_monitors='omarchy_asahi_mic:capture_FL\nalsa_output.platform-sound.RawSpeakers:monitor_AUX0\n'
+expect "speakers only a DSP filter may use pass, counted once whatever their ports" "pass: 1 in PipeWire behind a DSP (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_INPUT_PORTS=$speaker_ports PW_OUTPUT_PORTS=$speaker_monitors outcome audio-output)"
+expect "a DSP filter with no ALSA speakers behind it fails, HDMI ports or not" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_INPUT_PORTS='audio_effect.j616-convolver:playback_FL\nalsa_output.platform-audio.HiFi__HDMI__sink:playback_FL\n' outcome audio-output)"
+expect "a USB node pactl does not list cannot stand in for a laptop's speakers" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_INPUT_PORTS='alsa_output.usb-Generic_DAC-00.analog-stereo:playback_FL\n' outcome audio-output)"
+expect "a node pactl already listed and rejected cannot pass through its ports" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS='60\talsa_output.pci-0000_00_14.0-usb-0_2_1.0.analog-stereo\t2\n' PW_INPUT_PORTS='alsa_output.pci-0000_00_14.0-usb-0_2_1.0.analog-stereo:playback_FL\n' outcome audio-output)"
+expect "a port list that cannot be read leaves the speakers failed" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_LINK_STATUS=127 PW_INPUT_PORTS=$speaker_ports outcome audio-output)"
+expect "a microphone array only a DSP filter may use passes" "pass: 1 in PipeWire behind a DSP (aop_audio,macaudio)" \
+  "$(PA_SOURCES=$dsp_source PW_OUTPUT_PORTS=$speaker_monitors'alsa_input.platform-sound.RawMics:capture_AUX0\nalsa_input.platform-sound.RawMics:capture_AUX1\n' outcome audio-input)"
+expect "the speakers' ports and their capture PCM do not stand in for the microphone" "fail: PipeWire has not opened the built-in microphone (aop_audio,macaudio)" \
+  "$(PA_SOURCES=$dsp_source PW_INPUT_PORTS=$speaker_ports PW_OUTPUT_PORTS=$speaker_monitors outcome audio-input)"
 
 # Every laptop has speakers and a microphone, whatever bus they are on, and
 # no jack to wait on.

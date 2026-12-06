@@ -391,11 +391,35 @@ pipewire_nodes() {
       | .name' 2>/dev/null | grep -viE "$DIGITAL_AUDIO"
 }
 
+# ALSA nodes the session manager hides from clients, found by the ports they
+# still have. Speakers and microphones that only a DSP filter may use (Apple
+# Silicon's) are hidden so, leaving the filter as the one sink or source pactl
+# lists. A sink takes audio on its input ports and a source gives it on its
+# output ports, so a sink's monitor ports never count as a microphone. A port
+# names no ALSA card, so on a laptop a USB node is taken to be removable, and
+# anything pactl already listed is dropped so a node pipewire_nodes rejected
+# cannot pass here.
+hidden_pipewire_nodes() {
+  local direction=$1 node_kind=$2 prefix=$3 cards=${4-all} ports=-i removable="" visible=""
+  [[ $direction == "capture" ]] && ports=-o
+  [[ $cards == "all" ]] || removable=${prefix}usb-
+  visible=$(timeout 5s pactl -f json list "$node_kind" 2>/dev/null | jq -r '.[].name // empty' 2>/dev/null)
+  # alsa_output.platform-sound.RawSpeakers:playback_AUX0 is a port of the node
+  # named before the last colon.
+  timeout 5s pw-link "$ports" 2>/dev/null | VISIBLE_NODES="$visible" awk -v prefix="$prefix" -v removable="$removable" '
+    BEGIN { split(ENVIRON["VISIBLE_NODES"], a, "\n"); for (i in a) if (a[i] != "") seen[a[i]] = 1 }
+    index($0, prefix) == 1 && (removable == "" || index($0, removable) != 1) {
+      sub(/:[^:]*$/, "")
+      if (!($0 in seen)) print
+    }' |
+    sort -u | grep -viE "$DIGITAL_AUDIO"
+}
+
 # One direction of audio: ALSA has to have the device, and PipeWire a node for
 # it. Every laptop has speakers and a microphone, so on a laptop their absence
 # is a failure whatever bus the audio sits on.
 check_audio() {
-  local direction=$1 node_kind=$2 prefix=$3 noun=$4 device drivers count cards
+  local direction=$1 node_kind=$2 prefix=$3 noun=$4 device drivers count cards hidden=""
   local -a pcms=() nodes=() controllers=()
 
   cards=$(counted_cards)
@@ -437,9 +461,13 @@ check_audio() {
   # DisplayPort, which on one shared HDA card closes them; a desktop's jack may
   # simply be empty.
   mapfile -t nodes < <(pipewire_nodes "$node_kind" "$prefix" "$cards")
+  if (( ${#nodes[@]} == 0 )); then
+    mapfile -t nodes < <(hidden_pipewire_nodes "$direction" "$node_kind" "$prefix" "$cards")
+    hidden=" behind a DSP"
+  fi
   count=${#nodes[@]}
   if (( count )); then
-    echo "$count in PipeWire ($drivers)"
+    echo "$count in PipeWire$hidden ($drivers)"
     return $PASS
   elif laptop; then
     if switched_to_digital "$direction"; then
