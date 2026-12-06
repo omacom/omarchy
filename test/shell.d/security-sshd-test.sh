@@ -95,7 +95,7 @@ run_setup() {
     SSHD_PASSWORD_AUTH="${SSHD_PASSWORD_AUTH:-no}" \
     SSHD_KBD_AUTH="${SSHD_KBD_AUTH:-no}" \
     PATH="$stub_bin:$PATH" \
-    bash "$ROOT/bin/omarchy-setup-security-sshd" --key="$key"
+    bash "$ROOT/bin/omarchy-security-sshd" --key="$key"
 }
 
 # Nothing may listen or be opened while passwords could still be accepted.
@@ -156,7 +156,7 @@ pass "SSH setup starts nothing and opens nothing when no key is authorized"
 mkdir -p "$test_dir/cancelled/home" "$test_dir/cancelled/root"
 : >"$test_dir/cancelled.calls"
 if HOME="$test_dir/cancelled/home" TEST_ROOT="$test_dir/cancelled/root" CALL_LOG="$test_dir/cancelled.calls" \
-  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-setup-security-sshd" >/dev/null 2>&1; then
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" >/dev/null 2>&1; then
   fail "SSH setup must fail when the key prompt is cancelled"
 fi
 grep -q "^gum choose" "$test_dir/cancelled.calls" || fail "SSH setup reaches the key prompt"
@@ -173,12 +173,20 @@ for bad_user in "alice/bob" "alice?x=1" "../etc" "alice..bob"; do
   mkdir -p "$test_dir/bad-gh/home" "$test_dir/bad-gh/root"
   : >"$test_dir/bad-gh.calls"
   if HOME="$test_dir/bad-gh/home" TEST_ROOT="$test_dir/bad-gh/root" CALL_LOG="$test_dir/bad-gh.calls" \
-    PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-setup-security-sshd" --gh-keys "$bad_user" >/dev/null 2>&1; then
+    PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --gh-keys "$bad_user" >/dev/null 2>&1; then
     fail "SSH setup must reject invalid GitHub username: $bad_user"
   fi
   [[ ! -s $test_dir/bad-gh.calls ]] || fail "invalid GitHub username '$bad_user' must fail before installing or changing system state"
 done
 pass "SSH setup rejects invalid GitHub usernames before installing packages"
+
+status=0
+HOME="$test_dir/bad-gh/home" TEST_ROOT="$test_dir/bad-gh/root" CALL_LOG="$test_dir/bad-gh.calls" \
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --active --disable \
+  >"$test_dir/conflicting-actions.output" 2>&1 || status=$?
+(( status == 2 )) || fail "SSH setup rejects conflicting actions"
+[[ ! -s $test_dir/bad-gh.calls ]] || fail "conflicting actions change no SSH service or firewall state"
+pass "SSH setup rejects conflicting actions before touching the service"
 
 cat >"$stub_bin/curl" <<STUB
 #!/bin/bash
@@ -189,7 +197,7 @@ chmod +x "$stub_bin/curl"
 mkdir -p "$test_dir/mixed-gh/home" "$test_dir/mixed-gh/root"
 : >"$test_dir/mixed-gh.calls"
 HOME="$test_dir/mixed-gh/home" TEST_ROOT="$test_dir/mixed-gh/root" CALL_LOG="$test_dir/mixed-gh.calls" \
-  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-setup-security-sshd" --gh-keys octocat \
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --gh-keys octocat \
   >"$test_dir/mixed-gh.output" 2>&1 || fail "SSH setup completes when GitHub returns a valid key alongside an invalid entry"
 grep -qxF -- "$public_key" "$test_dir/mixed-gh/home/.ssh/authorized_keys" ||
   fail "SSH setup saves the valid key from a mixed GitHub key list"

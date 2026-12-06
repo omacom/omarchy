@@ -10,7 +10,7 @@ import qs.Commons as Commons
 // sudo, polkit and the lock screen) after one authorization prompt, which is
 // asked before the panel shows so the two never share the screen. Once a
 // finger is registered it signs off and closes by itself; dismissing it
-// earlier stops a run in flight. omarchy-setup-security-fingerprint summons it.
+// earlier stops a run in flight. omarchy-security-fingerprint summons it.
 //
 // A failure the status line can't explain closes the panel and opens what the
 // commands said in a floating terminal.
@@ -74,7 +74,7 @@ Item {
         // A reader its platform keeps off: the terminal setup explains what
         // turning it on means, asks, and carries on from there.
         Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
-          "omarchy-setup-security-fingerprint --terminal"])
+          "omarchy-security-fingerprint --terminal"])
       } else {
         // What the commands said, at the end, where the error is.
         Util.execArgv(["setsid", "uwsm-app", "--", "xdg-terminal-exec", "--app-id=org.omarchy.terminal",
