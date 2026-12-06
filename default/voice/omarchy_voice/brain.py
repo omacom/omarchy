@@ -908,11 +908,15 @@ def _active_window_info(
 
 
 def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
-  tokens = [t for t in re.findall(r"[a-z0-9]+", (app_name or "").lower()) if len(t) >= 2]
-  if not tokens:
+  all_tokens = re.findall(r"[a-z0-9]+", (app_name or "").lower())
+  if not all_tokens:
     return False
   hay = f"{win_class} {win_title}"
-  return any(t in hay for t in tokens)
+  long_tokens = [t for t in all_tokens if len(t) >= 2]
+  if long_tokens:
+    return any(t in hay for t in long_tokens)
+  # Single-character app names (e.g. "X") match whole word boundaries so "x" matches "x.com" / "Home / X" but not "firefox".
+  return any(re.search(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])", hay) for t in all_tokens)
 
 
 def _wait_for_app_focus(

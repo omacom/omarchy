@@ -1148,6 +1148,10 @@ assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111")],
 # Built-in launcher aliases like "browser window" accept a newly focused Firefox window
 ff_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x222","class":"firefox","title":"New Tab - Mozilla Firefox"}', stderr="")
 assert _wait_for_app_focus("browser window", "0x111", timeout=0.1, runner=ff_runner) is True
+# Single-character app names like "X" match whole word boundaries (x.com / Home / X) without matching "firefox"
+x_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x333","class":"chrome-x.com__-Default","title":"Home / X"}', stderr="")
+assert _wait_for_app_focus("X", "0x111", timeout=0.1, runner=x_runner) is True
+assert _wait_for_app_focus("X", "0x111", timeout=0.06, runner=ff_runner) is False
 # Previous window whose title mentions the app (e.g. a browser tab) must NOT satisfy focus wait
 tab_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x111","class":"firefox","title":"Omawrite — GitHub"}', stderr="")
 assert _wait_for_app_focus("Omawrite", "0x111", timeout=0.06, runner=tab_runner) is False
