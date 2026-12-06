@@ -8,6 +8,89 @@
 # signature errors in the middle of the main transaction.
 set -euo pipefail
 
+gnupg_dir=/etc/pacman.d/gnupg
+keyrings_dir=/usr/share/pacman/keyrings
+omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
+alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
+
+key_trusted() {
+  [[ $(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --with-colons --list-keys "$1" 2>/dev/null) =~ (^|$'\n')pub:[fu]: ]]
+}
+
+# A concurrent gpg startup during a pubring.gpg rename (for example while
+# archlinux-keyring-wkd-sync refreshes keys) leaves a stray pubring.kbx that
+# GnuPG prefers over pubring.gpg. That shadows the local master key and leaves
+# trustdb.gpg caching empty validity until rebuilt from exported ownertrust.
+# Stage the replacement trustdb in a private temp directory on the same
+# filesystem and verify it before replacing trustdb.gpg or removing pubring.kbx,
+# so an interrupted repair never leaves the keyring without ownertrust.
+repair_stray_keybox() (
+  local populate_marker="$gnupg_dir/.omarchy-populate-pending"
+
+  # Stock ISO installs create /etc/pacman.d/gnupg mode 0700 root:root, so the
+  # desktop user cannot stat files inside it directly.
+  if sudo test -f "$gnupg_dir/pubring.kbx"; then
+    sudo test -s "$gnupg_dir/pubring.gpg" || exit 0
+    if [[ $(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --with-colons --list-keys 2>/dev/null) =~ (^|$'\n')pub:u: ]]; then
+      exit 0
+    fi
+
+    ownertrust=$(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --export-ownertrust 2>/dev/null) || exit 0
+    [[ $ownertrust =~ (^|$'\n')([0-9A-F]{40,}):6: ]] || exit 0
+    master_key=${BASH_REMATCH[2]}
+    if ! [[ $(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --no-default-keyring --keyring "$gnupg_dir/pubring.gpg" --with-colons --list-keys "$master_key" 2>/dev/null) =~ (^|$'\n')pub: ]]; then
+      exit 0
+    fi
+
+    printf '%s\n' "$(omarchy-i18n update.repairingKeyring)" >&2
+    tmp_dir=$(sudo mktemp -d "$gnupg_dir/.trustdb.XXXXXX")
+    trap 'sudo rm -rf "$tmp_dir" 2>/dev/null || true' EXIT
+    tmp_trustdb="$tmp_dir/trustdb.gpg"
+    kbx_keys="$tmp_dir/kbx-keys.gpg"
+
+    gpg_ring=(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --no-default-keyring --keyring "$gnupg_dir/pubring.gpg" --trustdb-name "$tmp_trustdb")
+    # Export any public keys found only in the stray keybox before removing it,
+    # without mutating pubring.gpg until the staged trustdb passes verification.
+    # gpg --export exits 0 (with no output) on an empty keybox and fails on I/O
+    # or corruption errors, keeping pubring.kbx untouched if export fails.
+    sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --output "$kbx_keys" --export 2>/dev/null
+    printf '%s\n' "$ownertrust" | "${gpg_ring[@]}" --import-ownertrust
+    for trusted in "$keyrings_dir"/*-trusted; do
+      if [[ -s $trusted ]]; then
+        "${gpg_ring[@]}" --import-ownertrust "$trusted"
+      fi
+    done
+    "${gpg_ring[@]}" --check-trustdb
+    if ! [[ $("${gpg_ring[@]}" --with-colons --list-keys "$master_key" 2>/dev/null) =~ (^|$'\n')pub:u: ]]; then
+      echo "Failed to rebuild trust database for master key $master_key" >&2
+      exit 1
+    fi
+
+    sudo gpgconf --homedir "$gnupg_dir" --kill all 2>/dev/null || true
+    # Import keybox-only keys into pubring.gpg while pubring.kbx and trustdb.gpg
+    # are still intact, so a failed import never deletes the keybox.
+    if sudo test -s "$kbx_keys"; then
+      "${gpg_ring[@]}" --import "$kbx_keys"
+    fi
+    # Record pending repopulation before deleting pubring.kbx so an interrupted
+    # or failed pacman-key --populate still retries on the next update.
+    sudo touch "$populate_marker"
+    sudo chmod 644 "$tmp_trustdb"
+    sudo mv -f "$tmp_trustdb" "$gnupg_dir/trustdb.gpg"
+    sudo rm -f "$gnupg_dir/pubring.kbx" "$gnupg_dir/pubring.kbx~" "$gnupg_dir/trustdb.gpg~"
+  elif ! sudo test -f "$populate_marker"; then
+    exit 0
+  fi
+
+  # Repopulate installed keyrings so any key added while pubring.kbx shadowed
+  # pubring.gpg gets locally signed even when --needed skips the package below.
+  sudo pacman-key --populate
+  sudo chmod 644 "$gnupg_dir/trustdb.gpg"
+  sudo rm -f "$populate_marker"
+)
+
+repair_stray_keybox
+
 # Omarchy's packaging key comes from Omarchy's own Web Key Directory for
 # pkgs@omarchy.org, never a public keyserver, so it is always the current key
 # with its current subkeys. Only the pinned fingerprint is added: a different
@@ -20,20 +103,18 @@ add_omarchy_key() (
   export GNUPGHOME
   trap 'gpgconf --kill all 2>/dev/null || true; rm -rf "$GNUPGHOME"' EXIT
   gpg --batch --quiet --auto-key-locate clear,nodefault,wkd --locate-external-keys pkgs@omarchy.org
-  gpg --batch --export 40DFB630FF42BCFFB047046CF0134EE680CAC571 >"$GNUPGHOME/omarchy.gpg"
+  gpg --batch --export "$omarchy_key" >"$GNUPGHOME/omarchy.gpg"
   sudo pacman-key --add "$GNUPGHOME/omarchy.gpg"
 )
 
-if omarchy-pkg-missing omarchy-keyring || ! sudo pacman-key --list-keys 40DFB630FF42BCFFB047046CF0134EE680CAC571 &>/dev/null; then
+if omarchy-pkg-missing omarchy-keyring || ! key_trusted "$omarchy_key"; then
   add_omarchy_key
-  sudo pacman-key --lsign-key 40DFB630FF42BCFFB047046CF0134EE680CAC571
+  sudo pacman-key --lsign-key "$omarchy_key"
 
   # This is generally not a good idea, but this is a special case because we're going to be updating
   # the full set of packages in omarchy-update-system-pkgs right after this (and it needs latest keyring)!
   sudo pacman -Sy
   omarchy-pkg-add omarchy-keyring
-
-  sudo pacman-key --list-keys 40DFB630FF42BCFFB047046CF0134EE680CAC571
 fi
 
 # Arch Linux ARM signs every package in its repositories, archlinux-keyring
@@ -45,14 +126,9 @@ fi
 # the package with the refresh below. The shipped copy needs no keyserver:
 # keyserver.ubuntu.com, the only one that carried it, went down with the rest
 # of Canonical on 11 November 2026, and a failed fetch stops this update.
-alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
 alarm_keyring_missing=0
 
-alarm_key_trusted() {
-  [[ $(sudo gpg --homedir /etc/pacman.d/gnupg --no-permission-warning --batch --with-colons --list-keys "$alarm_key" 2>/dev/null) =~ (^|$'\n')pub:[fu]: ]]
-}
-
-if omarchy-hw-aarch64 && ! alarm_key_trusted; then
+if omarchy-hw-aarch64 && ! key_trusted "$alarm_key"; then
   if omarchy-pkg-present archlinuxarm-keyring; then
     sudo pacman-key --populate archlinuxarm
   else
@@ -110,12 +186,15 @@ fi
 echo -e "\e[32m\n$(omarchy-i18n update.signingKeys)\e[0m"
 sudo pacman "$sync_flag" --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
 
-if omarchy-hw-aarch64 && ! alarm_key_trusted; then
+if omarchy-hw-aarch64 && ! key_trusted "$alarm_key"; then
   echo "Arch Linux ARM's signing key $alarm_key is still not trusted" >&2
   exit 1
 fi
 
 # Say "correct" only once the key verifiably is: before the failure checks
 # above, a failed recv or reinstall still ended here with exit 0.
-sudo pacman-key --list-keys 40DFB630FF42BCFFB047046CF0134EE680CAC571 >/dev/null
+if ! key_trusted "$omarchy_key"; then
+  echo "Omarchy's signing key $omarchy_key is still not trusted" >&2
+  exit 1
+fi
 echo "$(omarchy-i18n update.keysCorrect)"
