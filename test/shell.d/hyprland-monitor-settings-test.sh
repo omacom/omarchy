@@ -185,6 +185,13 @@ panel = "Apple Computer Inc Apple Panel 9201b950"
 plug("eDP-1", "", { description = panel })
 '
 run_lua "apple = true $wide_gamut"'
+hl.monitor({ ouptut = "DP-2", disabled = true })
+check(#applied == 1 and applied[1].output == nil and applied[1].ouptut == "DP-2",
+  "lets Hyprland reject a rule with a missing output")
+' || fail "monitor rules require an explicit output on Apple Silicon"
+pass "monitor rules require an explicit output on Apple Silicon"
+
+run_lua "apple = true $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 -- Plugged in after the rules loaded, on any port.
 check(rule_for("eDP-1", panel).cm == "edid", "gives the built-in panel EDID color")
