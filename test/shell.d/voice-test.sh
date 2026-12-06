@@ -1233,6 +1233,8 @@ assert lm_reply == "Opening local models.", lm_reply
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
 assert "couldn't" in (execute_desktop_tool("adjust_display", {"action": "set", "value": 75}, runner=fail_run) or "").lower()
 assert "couldn't" in (execute_desktop_tool("adjust_audio", {"action": "up"}, runner=fail_run) or "").lower()
+assert "couldn't" in (execute_desktop_tool("switch_workspace", {"target": "2"}, runner=fail_run) or "").lower()
+assert "couldn't" in (execute_desktop_tool("window_action", {"action": "close"}, runner=fail_run) or "").lower()
 PY
 pass "Zero-config voice client, security checks, barge-in frame preservation, and TTS error handling work"
 

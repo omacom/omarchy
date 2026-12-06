@@ -228,6 +228,10 @@ def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProc
     return subprocess.CompletedProcess(cmd, 127, stdout="", stderr=str(exc))
 
 
+def _hypr_ok(proc: subprocess.CompletedProcess[str]) -> bool:
+  return proc.returncode == 0 and not (proc.stdout or "").lstrip().startswith("error:")
+
+
 def _hypr_dispatch(
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
   lua_expr: str,
@@ -235,7 +239,7 @@ def _hypr_dispatch(
 ) -> subprocess.CompletedProcess[str]:
   """Dispatch a Hyprland Lua expression, falling back to classic hyprctl syntax if needed."""
   proc = runner(["hyprctl", "dispatch", lua_expr])
-  if proc.returncode == 0 and not (proc.stdout or "").lstrip().startswith("error:"):
+  if _hypr_ok(proc):
     return proc
   return runner(["hyprctl", "dispatch", *fallback])
 
@@ -1418,12 +1422,16 @@ def _try_multi_window_close(
       return "No matching browser windows are open."
     return None
   targets = matched[:limit]
+  closed = 0
   for addr in targets:
-    _hypr_dispatch(runner, f'hl.dsp.window.close({{ window = "address:{addr}" }})', ["closewindow", f"address:{addr}"])
+    if _hypr_ok(_hypr_dispatch(runner, f'hl.dsp.window.close({{ window = "address:{addr}" }})', ["closewindow", f"address:{addr}"])):
+      closed += 1
   noun = "terminal" if wants_term else ("browser" if wants_browser else "window")
-  if len(targets) == 1:
+  if closed == 0:
+    return f"I couldn't close the {noun}."
+  if closed == 1:
     return f"Closed the {noun}."
-  return f"Closed {len(targets)} {noun}s."
+  return f"Closed {closed} {noun}s."
 
 
 _PANEL_LABELS = {
@@ -1586,12 +1594,10 @@ def execute_desktop_tool(
     if act == "close":
       if (multi := _try_multi_window_close(user_text, run)) is not None:
         return multi
-      _hypr_dispatch(run, "hl.dsp.window.close()", ["killactive"])
-      return "Closed the window."
+      return "Closed the window." if _hypr_ok(_hypr_dispatch(run, "hl.dsp.window.close()", ["killactive"])) else "I couldn't close the window."
     if act in _WINDOW_TOGGLES:
       lua_expr, fb, msg = _WINDOW_TOGGLES[act]
-      _hypr_dispatch(run, lua_expr, fb)
-      return msg
+      return msg if _hypr_ok(_hypr_dispatch(run, lua_expr, fb)) else "I couldn't update the window."
     focus_dirs = {"focus_left": ("l", "left"), "focus_right": ("r", "right"), "focus_up": ("u", "up"), "focus_down": ("d", "down")}
     if act in focus_dirs:
       open_m = re.match(
@@ -1603,29 +1609,23 @@ def execute_desktop_tool(
         app_name = open_m.group(1).strip()
         return f"Opening {app_name}." if open_app(app_name).strip() == "exit=0" else f"{app_name} isn't installed on this machine."
       code, word = focus_dirs[act]
-      _hypr_dispatch(run, f'hl.dsp.focus({{ direction = "{code}" }})', ["movefocus", code])
-      return f"Focused {word}."
+      return f"Focused {word}." if _hypr_ok(_hypr_dispatch(run, f'hl.dsp.focus({{ direction = "{code}" }})', ["movefocus", code])) else "I couldn't change focus."
     swap_dirs = {"swap_left": ("l", "left"), "swap_right": ("r", "right")}
     if act in swap_dirs:
       code, word = swap_dirs[act]
-      _hypr_dispatch(run, f'hl.dsp.window.swap({{ direction = "{code}" }})', ["swapwindow", code])
-      return f"Swapped window {word}."
+      return f"Swapped window {word}." if _hypr_ok(_hypr_dispatch(run, f'hl.dsp.window.swap({{ direction = "{code}" }})', ["swapwindow", code])) else "I couldn't swap the window."
     if act == "move_workspace" and (ws := _parse_workspace_num(args.get("workspace"))) is not None:
-      _hypr_dispatch(run, f"o.workspaces.move_window({ws})", ["movetoworkspace", str(ws)])
-      return f"Moved window to workspace {ws}."
+      return f"Moved window to workspace {ws}." if _hypr_ok(_hypr_dispatch(run, f"o.workspaces.move_window({ws})", ["movetoworkspace", str(ws)])) else "I couldn't move the window."
     return None
 
   if tool_name == "switch_workspace":
     target = str(args.get("target") or "").strip().lower()
     if target == "next":
-      _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m+1" })', ["workspace", "+1"])
-      return "Next workspace."
+      return "Next workspace." if _hypr_ok(_hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m+1" })', ["workspace", "+1"])) else "I couldn't switch workspaces."
     if target in ("previous", "prev"):
-      _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
-      return "Previous workspace."
+      return "Previous workspace." if _hypr_ok(_hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])) else "I couldn't switch workspaces."
     if (ws := _parse_workspace_num(target)) is not None:
-      _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
-      return f"Switched to workspace {ws}."
+      return f"Switched to workspace {ws}." if _hypr_ok(_hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])) else "I couldn't switch workspaces."
     return None
 
   if tool_name == "desktop_action":
