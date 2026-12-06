@@ -102,6 +102,13 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# Foot is running, but the notification stub returns no ID.
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/pgrep"
+HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null ||
+  fail "omarchy-display-text-size succeeds when the Foot reminder returns no ID"
+pass "omarchy-display-text-size succeeds when the Foot reminder returns no ID"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
