@@ -141,6 +141,9 @@ for node in "${nodes[@]}"; do
 done
 drop_master "${opened[@]}" || exit 1
 
+# The stop can wait for these cards to become available before the greeter
+# tries to take them. Record only the cards we successfully held.
+printf '%s\n' "${nodes[@]}" >"${adopt%/*}/devices"
 touch "$adopt"
 systemd-notify --ready
 echo "holding ${nodes[*]} for the next compositor"

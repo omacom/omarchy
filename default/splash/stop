@@ -74,4 +74,12 @@ if [ -e "$run/awake" ]; then
   done <"$run/awake"
   rm -f "$run/awake"
 fi
+
+# On a graphical boot the holder has already recorded the splash's cards.
+# A forced stop can return before the kernel releases their DRM master.
+held=/run/omarchy-splash-hold/devices
+if [ -s "$held" ]; then
+  timeout -k 1 6 python3 -I "${0%/*}/wait-for-release.py" <"$held" ||
+    echo "could not finish checking DRM master before the display manager starts" >&2
+fi
 exit 0

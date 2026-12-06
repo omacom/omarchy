@@ -157,3 +157,82 @@ wait "$live_session" 2>/dev/null || true
 [[ ! -e $adopt ]] ||
   fail "hold does not create the adoption marker for a running splash with no open display"
 pass "hold notifies systemd and exits 0 when the splash has no display open"
+
+# Exercise the hold/stop entry points with a fake /proc and no real ioctls.
+# The stop passes only the successfully held card and continues if the
+# checker fails. Without the graphical holder it never starts the checker.
+process 100 "0::/init.scope" 3 "$dri/card0" 4 "$dri/card1"
+mkdir -p "$drm/card1/device"
+ln -s "$drivers/nvidia" "$drm/card1/device/driver"
+sed -i -e "s|^proc=/proc$|proc=$proc|" -e "s|^dri=/dev/dri$|dri=$dri|" \
+  -e "s|^drm=/sys/class/drm$|drm=$drm|" "$hold_fixture"
+sed -e "s|^run=/run/omarchy-splash$|run=$test_tmp/stop-run|" \
+  -e "s|^held=/run/omarchy-splash-hold/devices$|held=$test_tmp/devices|" \
+  "$ROOT/default/splash/stop" >"$test_tmp/stop"
+ln -s "$ROOT/default/splash/wait-for-release.py" "$test_tmp/wait-for-release.py"
+cat >"$fake_bin/pidof" <<'SH'
+#!/bin/bash
+if [[ $# == 1 && $1 == "sway" ]]; then echo 100; fi
+SH
+cat >"$fake_bin/inotifywait" <<'SH'
+#!/bin/bash
+echo "Watches established."
+SH
+cat >"$fake_bin/python3" <<SH
+#!/bin/bash
+if [[ \$2 == "-" ]]; then exit 0; fi
+[[ \$2 == "$test_tmp/wait-for-release.py" && -f \$2 ]] || exit 2
+cat >"$test_tmp/checked-devices"
+exit 1
+SH
+chmod +x "$fake_bin/"{inotifywait,python3}
+PATH="$fake_bin:$PATH" sh "$test_tmp/stop" || fail "stop succeeds without a graphical holder"
+[[ ! -e $test_tmp/checked-devices ]] || fail "stop skips the checker without a graphical holder"
+out=$(PATH="$fake_bin:$PATH" bash "$hold_fixture" 2>&1) || fail "the graphical holder starts" "$out"
+out=$(PATH="$fake_bin:$PATH" sh "$test_tmp/stop" 2>&1) || fail "stop continues if the DRM checker fails" "$out"
+[[ $(cat "$test_tmp/checked-devices" 2>/dev/null) == "$dri/card0" ]] ||
+  fail "stop checks only the card held by the graphical holder"
+pass "stop checks the held card and continues if the checker fails"
+
+# Emulate the kernel's master ioctls without a GPU. An available card is tried
+# once, a delayed card is retried and dropped, and a stuck card can't stall boot.
+python3 - "$ROOT/default/splash/wait-for-release.py" "$dri" <<'PY'
+import errno
+from contextlib import redirect_stderr
+from io import StringIO
+from pathlib import Path
+import runpy
+import sys
+from unittest.mock import patch
+
+wait = runpy.run_path(sys.argv[1])["wait_for_release"]
+cards = [str(Path(sys.argv[2]) / name) for name in ("card0", "card1", "card2")]
+now = 0.0
+dropped = []
+probes = []
+
+
+def sleep(delay):
+  global now
+  now += delay
+
+
+def ioctl(device, request):
+  probes.append(device)
+  if request == 0x641F:
+    dropped.append(device.name)
+  elif device.name == cards[2] or (device.name == cards[1] and now < 0.2):
+    raise OSError(errno.EBUSY, "busy")
+
+
+errors = StringIO()
+with patch("fcntl.ioctl", ioctl), patch("time.monotonic", lambda: now), \
+    patch("time.sleep", sleep), redirect_stderr(errors):
+  wait(cards)
+
+assert dropped == cards[:2], dropped
+assert now == 5, now
+assert cards[2] in errors.getvalue(), errors.getvalue()
+assert all(device.closed for device in probes)
+PY
+pass "stop retries a delayed DRM release, then continues boot if a card stays busy"
