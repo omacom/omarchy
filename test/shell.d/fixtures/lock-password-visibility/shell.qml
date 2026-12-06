@@ -52,10 +52,11 @@ ShellRoot {
           return
         }
 
-        // Service.qml wires the view's edits back into its passwordText, so the
-        // clear and submit paths only re-mask through this loop. Without it the
-        // view clears nothing and every assertion below would be vacuous.
+        // Service.qml wires the view's edits back into its passwordText and
+        // passwordVisible, so the clear, submit and eye paths only take effect
+        // through this loop. Without it every assertion below would be vacuous.
         view.passwordTextEdited.connect(function(password) { view.passwordText = password })
+        view.passwordVisibleEdited.connect(function(visible) { view.passwordVisible = visible })
 
         // The objectName is the handle the test wants the view to expose, but a
         // missing one must not skip the behaviour below it, so fall back to the
@@ -86,16 +87,24 @@ ShellRoot {
           root.assertTrue(input.text === "hunter2", "re-masking keeps the typed text, got " + input.text)
 
           // The display blanks while a lock sits idle. A revealed password would
-          // still be on screen when it wakes, so blanking has to re-mask, and
-          // waking has to leave both the text and the mask alone.
-          view.passwordText = "s3cret"
-          view.passwordVisible = true
-          view.displaysBlank = true
-          root.assertTrue(view.passwordVisible === false, "a blanked display re-masks the password, got visible " + view.passwordVisible)
+          // still be on screen when it wakes, so the service's blank has to
+          // re-mask and keep what was typed. The brightness commands it runs
+          // are stubbed by the test script.
+          var serviceComponent = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
+          var service = serviceComponent.status === Component.Ready ? serviceComponent.createObject(host, { omarchyPath: root.rootPath }) : null
+          root.assertTrue(service !== null, "the lock service loads: " + serviceComponent.errorString())
+          if (service) {
+            service.enteredPassword = "s3cret"
+            service.passwordVisible = true
+            service.runBlank()
+            root.assertTrue(service.passwordVisible === false, "blanking the displays re-masks the password, got visible " + service.passwordVisible)
+            root.assertTrue(service.enteredPassword === "s3cret", "blanking keeps what was typed, got " + JSON.stringify(service.enteredPassword))
 
-          view.displaysBlank = false
-          root.assertTrue(view.passwordVisible === false, "waking the display does not re-reveal the password, got visible " + view.passwordVisible)
-          root.assertTrue(view.passwordText === "s3cret", "blanking keeps what was typed, got " + JSON.stringify(view.passwordText))
+            service.passwordVisible = true
+            service.resetAuthenticationState()
+            root.assertTrue(service.passwordVisible === false, "an unlock reset re-masks the password, got visible " + service.passwordVisible)
+            service.destroy()
+          }
 
           // Whatever clears the field re-masks, the submit path included: it
           // clears the text on the way out.
