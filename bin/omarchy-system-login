@@ -32,7 +32,10 @@ fi
 
 config=$root/etc/greetd/config.toml
 splash=/usr/share/omarchy/default/splash
-username_pattern='^[a-z_][a-z0-9_-]*[$]?$'
+# Any account the system resolves, local or from a directory through NSS
+# (alice, first.last@example.com), as long as greetd's command line and this
+# file can carry it unquoted.
+username_pattern='^[[:alnum:]_][[:alnum:]_.@+-]*[$]?$'
 
 usage() {
   echo "Usage: omarchy-system-login [--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --reset)" >&2
@@ -93,7 +96,7 @@ configured_user() {
 
 user_exists() {
   if [[ -n $root ]]; then
-    grep -q "^$1:" "$root/etc/passwd" 2>/dev/null
+    awk -F: -v user="$1" '$1 == user { found = 1 } END { exit !found }' "$root/etc/passwd" 2>/dev/null
   else
     getent passwd "$1" >/dev/null
   fi
