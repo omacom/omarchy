@@ -619,6 +619,18 @@ QtObject {
       else if (location.kind === "bar") config.bar.layout[location.section].splice(location.index, 1)
       else if (location.kind === "plugin") config.plugins.splice(location.index, 1)
 
+      // An explicit disable outranks a clone's pending restore of its source,
+      // which in safe mode would otherwise keep the source running.
+      if (isFirstParty) {
+        for (var candidate in installedPlugins) {
+          var candidateManifest = installedPlugins[candidate]
+          var candidateMetadata = candidateManifest && Util.isPlainObject(candidateManifest.omarchy)
+            ? candidateManifest.omarchy : null
+          if (candidateMetadata && Util.canonicalWidgetId(String(candidateMetadata.clonedFrom || "")) === key)
+            setCloneShouldRestoreSource(config, candidate, false)
+        }
+      }
+
       // Dropping the layout entry is the whole story for a widget. Anything
       // else built-in loads by default, so switching it off has to be stated.
       if (isFirstParty && !isBarWidget) addDisabled(config, key)
