@@ -70,6 +70,66 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+// Exercise the real prompt handler: each PAM prompt is answered once, and a
+// prompt repeated within one attempt (pam_himmelblau asking for the Hello PIN
+// again after a wrong one) fails the attempt instead of replaying the secret
+// until the module's retry limit locks the PIN.
+const respondFn = serviceQml.match(/function respondToPasswordPrompt\(\) \{[\s\S]*?\n  \}/)[0]
+assert(
+  /onPamMessage: root\.respondToPasswordPrompt\(\)/.test(passwordPamBlock)
+    && !/onResponseRequiredChanged: root\.respondToPasswordPrompt\(\)/.test(passwordPamBlock),
+  'password prompts are answered from onPamMessage alone, which fires once per message'
+)
+
+function runPrompts(messages) {
+  const ctx = {
+    lockRequested: true,
+    authenticatingPassword: true,
+    enteredPassword: 'secret',
+    pendingPassword: 'secret',
+    answeredPrompts: [],
+    failedAttempts: 0,
+    failureMessage: '',
+    woke: 0,
+    responses: [],
+    aborted: 0,
+    I18n: { t: () => ({ arg: v => `Failed (${v})` }), formatNumber: n => String(n) },
+    runWake() { this.woke += 1 }
+  }
+  ctx.passwordPam = {
+    active: true,
+    responseRequired: false,
+    message: '',
+    respond: value => ctx.responses.push(value),
+    abort() { ctx.aborted += 1; this.active = false }
+  }
+  require('vm').runInNewContext(`${handleFailureFn}\n${respondFn}`, ctx)
+  for (const [text, responseRequired] of messages) {
+    ctx.passwordPam.message = text
+    ctx.passwordPam.responseRequired = responseRequired
+    ctx.respondToPasswordPrompt()
+  }
+  return ctx
+}
+
+attempt = runPrompts([['Use the Linux Hello PIN for this device.', false], ['PIN: ', true]])
+assertEqual(attempt.responses.length, 1, 'a prompt is answered once')
+assertEqual(attempt.failedAttempts, 0, 'answering a first prompt is not a failure')
+
+attempt = runPrompts([
+  ['Use the Linux Hello PIN for this device.', false], ['PIN: ', true],
+  ['Failed to authenticate with Hello PIN.', false],
+  ['Use the Linux Hello PIN for this device.', false], ['PIN: ', true]
+])
+assertEqual(attempt.responses.length, 1, 'a repeated prompt is not answered with the same secret')
+assertEqual(attempt.failedAttempts, 1, 'a repeated prompt fails the attempt once')
+assertEqual(attempt.aborted, 1, 'a repeated prompt ends the PAM conversation')
+assertEqual(attempt.pendingPassword, '', 'a repeated prompt scrubs pendingPassword')
+
+attempt = runPrompts([['Password: ', true], ['PIN: ', true]])
+assertEqual(attempt.responses.length, 2, 'different prompts in one attempt are each answered')
+assertEqual(attempt.failedAttempts, 0, 'different prompts are not a failure')
+
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.
 const backgroundQml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
