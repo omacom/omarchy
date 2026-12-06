@@ -207,8 +207,10 @@ enroll() {
       fail packages
     fi
     packages=(usbutils)
-    # Don't --now the suspend-hotfix here: it restarts both daemons and would
-    # drop the enroll below with Remote peer disconnected.
+    # Enable recovery for future boots/wakes, but don't start the hotfix now:
+    # starting it restarts both daemons and would drop the enroll below with
+    # Remote peer disconnected. Terminal setup does the same split.
+    systemctl enable open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service >&2 || fail packages
     systemctl start open-fprintd.service python3-validity.service >/dev/null 2>&1 || true
   else
     # libfprint-git conflicts with stock libfprint, which --ask 4 replaces in one
