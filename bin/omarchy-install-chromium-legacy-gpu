@@ -1,18 +1,25 @@
 #!/bin/bash
 
 # omarchy:summary=Disable Chromium GPU compositing on a pre-GCN radeon driving a display
+# omarchy:args=[flags-file...]
 
-# Chromium's GPU compositor draws artifacts and glitches, or hangs the system,
-# on pre-GCN GPUs driven by radeon (see #3603, #13760). Software compositing
-# fixes it. Scope this to radeon: it makes newer GPUs worse (see #13174).
+# Software compositing works around the Chromium rendering artifacts reported
+# on legacy radeon in #13760. Scope it to that hardware (see #13174).
 
 set -euo pipefail
 
-CONFIG_FILE="${1:-$HOME/.config/chromium-flags.conf}"
-FLAG="--disable-gpu-compositing"
+if (( $# == 0 )); then
+  set -- ~/.config/{chromium,chrome,microsoft-edge-stable,brave,brave-origin}-flags.conf
+fi
 
-if [[ -f $CONFIG_FILE ]] && omarchy-hw-radeon && ! grep -qxF -- "$FLAG" "$CONFIG_FILE"; then
-  echo "Detected a legacy radeon GPU. Disabling Chromium GPU compositing."
-  [[ -n $(tail -c1 "$CONFIG_FILE") ]] && echo >>"$CONFIG_FILE"
-  printf '%s\n' "$FLAG" >>"$CONFIG_FILE"
+flag="--disable-gpu-compositing"
+if omarchy-hw-radeon; then
+  for flags_file in "$@"; do
+    # Leave read-only user configs alone so this can also run during updates.
+    if [[ -f $flags_file && -w $flags_file ]] && ! grep -qxF -- "$flag" "$flags_file"; then
+      echo "Detected a legacy radeon GPU. Disabling GPU compositing in ${flags_file##*/}."
+      [[ -n $(tail -c1 "$flags_file") ]] && echo >>"$flags_file"
+      printf '%s\n' "$flag" >>"$flags_file"
+    fi
+  done
 fi

@@ -85,28 +85,41 @@ if grep -q -- '--disable-gpu-compositing' "$flags"; then
 fi
 pass "legacy GPU setup leaves other drivers on GPU compositing"
 
-migration_home="$tmp_dir/migration-home"
-mkdir -p "$migration_home/.config"
-printf '%s\n' '--ozone-platform=wayland' >"$migration_home/.config/chromium-flags.conf"
-printf '%s\n' '--ozone-platform=wayland' >"$migration_home/.config/brave-flags.conf"
-set_devices 0x1002:0x6741:radeon:connected:1
-HOME="$migration_home" bash -euo pipefail "$ROOT/migrations/1790699056.sh" >/dev/null
-for browser in chromium brave; do
-  grep -qxF -- '--disable-gpu-compositing' "$migration_home/.config/$browser-flags.conf" ||
-    fail "legacy GPU migration covers $browser-flags.conf"
+browser_home="$tmp_dir/browser-home"
+mkdir -p "$browser_home/.config"
+for browser in chromium chrome brave; do
+  printf '%s\n' '--ozone-platform=wayland' >"$browser_home/.config/$browser-flags.conf"
 done
-[[ ! -e $migration_home/.config/chrome-flags.conf ]] || fail "legacy GPU migration does not create missing flags files"
-pass "legacy GPU migration covers every installed Chromium browser"
+managed_flags="$tmp_dir/managed-flags.conf"
+printf '%s\n' '--ozone-platform=wayland' >"$managed_flags"
+chmod a-w "$managed_flags"
+ln -s "$managed_flags" "$browser_home/.config/microsoft-edge-stable-flags.conf"
+set_devices 0x1002:0x6741:radeon:connected:1
+HOME="$browser_home" omarchy-install-chromium-legacy-gpu >/dev/null
+for browser in chromium chrome brave; do
+  grep -qxF -- '--disable-gpu-compositing' "$browser_home/.config/$browser-flags.conf" ||
+    fail "legacy GPU setup covers $browser-flags.conf"
+done
+[[ ! -e $browser_home/.config/brave-origin-flags.conf ]] || fail "legacy GPU setup does not create missing flags files"
+[[ $(<"$managed_flags") == "--ozone-platform=wayland" ]] || fail "legacy GPU setup preserves read-only flags"
+pass "legacy GPU setup updates writable flags and leaves missing or read-only files alone"
 
 mock_bin="$tmp_dir/mock-bin"
 mkdir -p "$mock_bin"
-for command in cp omarchy-refresh-limine omarchy-refresh-plymouth omarchy-install-chromium-legacy-gpu; do
-  printf '#!/bin/bash\necho %s >>"%s"\n' "$command" "$tmp_dir/reinstall.log" >"$mock_bin/$command"
-  chmod +x "$mock_bin/$command"
+cat >"$mock_bin/cp" <<'SH'
+#!/bin/bash
+mkdir -p "$HOME/.config"
+/usr/bin/cp "$OMARCHY_PATH/config/"{chromium,chrome}-flags.conf "$HOME/.config/"
+SH
+for command in omarchy-refresh-limine omarchy-install-camera omarchy-install-video-decode; do
+  printf '#!/bin/bash\nexit 0\n' >"$mock_bin/$command"
 done
 printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-cmd-present"
-chmod +x "$mock_bin/omarchy-cmd-present"
-PATH="$mock_bin:$PATH" omarchy-reinstall-configs >/dev/null
-grep -A1 -xF cp "$tmp_dir/reinstall.log" | grep -qxF omarchy-install-chromium-legacy-gpu ||
-  fail "resetting configs reapplies the legacy GPU flag" "$(cat "$tmp_dir/reinstall.log")"
-pass "resetting configs reapplies the legacy GPU flag"
+chmod +x "$mock_bin"/*
+reset_home="$tmp_dir/reset-home"
+HOME="$reset_home" PATH="$mock_bin:$PATH" omarchy-reinstall-configs >/dev/null
+for browser in chromium chrome; do
+  grep -qxF -- '--disable-gpu-compositing' "$reset_home/.config/$browser-flags.conf" ||
+    fail "resetting configs reapplies the legacy GPU flag to $browser"
+done
+pass "resetting configs reapplies the legacy GPU flag to Chrome and Chromium"
