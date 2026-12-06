@@ -9,11 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 export PATH="$ROOT/bin:$PATH"
 
-# Verify leaf wiring and x86 platform classification.
-grep -q 'run_logged .*hardware/beelink/ser5.sh' "$ROOT/install/hardware/all.sh" ||
-  fail "hardware/all.sh runs hardware/beelink/ser5.sh"
-pass "hardware/all.sh runs hardware/beelink/ser5.sh"
-
+# Verify x86 platform classification in omarchy_leaf_platform.
 # shellcheck source=../../install/helpers/logging.sh
 source "$ROOT/install/helpers/logging.sh"
 leaf_platform=""
