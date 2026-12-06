@@ -101,10 +101,18 @@ grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$sudo_log" ||
   fail "omarchy-refresh-limine still copies the default limine.conf when missing" "$(cat "$sudo_log")"
 pass "omarchy-refresh-limine restores a missing /boot/limine.conf without failing backup"
 
+# A systemd-boot installation has no Limine config to reset.
+STUB_BOOT_BACKEND=systemd-boot SUDO_MODE=deny run_refresh ||
+  fail "omarchy-refresh-limine succeeds without Limine" "$(cat "$output")"
+[[ ! -s $sudo_log ]] || fail "omarchy-refresh-limine skips sudo without Limine" "$(cat "$sudo_log")"
+pass "omarchy-refresh-limine skips systemd-boot without prompting"
+
 # A later failing sudo command stops before subsequent rebuild steps.
 if SUDO_MODE=passwordless SUDO_FAIL_CMD=cp run_refresh; then
   fail "omarchy-refresh-limine exits non-zero when a later sudo command fails"
 fi
+grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$sudo_log" ||
+  fail "omarchy-refresh-limine reaches the failing config copy" "$(cat "$sudo_log")"
 ! grep -Fxq 'limine-update' "$sudo_log" && ! grep -Fxq 'limine-snapper-sync' "$sudo_log" ||
   fail "omarchy-refresh-limine does not continue after a failed cp" "$(cat "$sudo_log")"
 pass "omarchy-refresh-limine stops on a later failing sudo command"
