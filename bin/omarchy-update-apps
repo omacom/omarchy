@@ -231,14 +231,17 @@ if (( status == in_use_status || status == 126 || status == 127 )); then
 fi
 cat "$errors" >&2
 rm -f "$errors"
-(( status == 0 )) || exit 1
 
 # Markers change only where the answer did, so an agent being installed right
 # now, still pending until pacman is done, keeps the one later starts wait on.
+# After a failure the answer is incomplete: what did download is made ready,
+# and nothing is taken for no longer pending.
 mkdir -p "$ready"
-for marker in "$ready"/*; do
-  [[ $'\n'$downloaded$'\n' == *$'\n'"${marker##*/}"$'\n'* ]] || rm -f "$marker"
-done
+if (( status == 0 )); then
+  for marker in "$ready"/*; do
+    [[ $'\n'$downloaded$'\n' == *$'\n'"${marker##*/}"$'\n'* ]] || rm -f "$marker"
+  done
+fi
 for package in $downloaded; do
   touch "$ready/$package"
 done
@@ -258,4 +261,4 @@ if (( ${#pending[@]} )) && ! omarchy-runs-browser; then
   systemctl --user start omarchy-browser-prewarm.service 2>/dev/null
 fi
 
-exit 0
+(( status == 0 ))

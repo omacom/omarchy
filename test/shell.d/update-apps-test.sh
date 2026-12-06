@@ -78,6 +78,10 @@ if OMARCHY_TEST_PENDING="" OMARCHY_TEST_DOWNLOAD_STATUS=1 run; then
   fail "a download that failed fails the run"
 fi
 [[ -e $ready/claude-code ]] || fail "a download that failed leaves what was ready alone"
+if OMARCHY_TEST_PENDING="chromium" OMARCHY_TEST_DOWNLOAD_STATUS=1 run; then
+  fail "a download that failed in part fails the run"
+fi
+grep -qx 'pkexec install chromium' "$calls" && [[ -e $ready/claude-code ]] || fail "what did download is installed, and nothing else is dropped" "$(<"$calls")"
 for status in 75 127; do
   OMARCHY_TEST_PENDING="" OMARCHY_TEST_DOWNLOAD_STATUS=$status run || fail "a busy or refused download has nothing to report"
   [[ -e $ready/claude-code ]] || fail "a busy or refused download leaves what was ready alone"
