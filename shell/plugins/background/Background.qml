@@ -12,13 +12,7 @@ Item {
   id: root
 
   property var shell: null
-  property bool _initialized: false
-  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
-  // Set true on initial startup when a boot intro video is about to play, so
-  // the shell never decodes/draws the still behind the intro or blocks owed.
-  // Reloads after startup start unsuspended.
   property bool suspended: false
-  onShellChanged: if (shell) initialize()
   readonly property string home: Quickshell.env("HOME")
   readonly property string stateHome: home + "/.local/state"
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
@@ -298,15 +292,11 @@ Item {
   function probeNextSize() {
     if (sizeProbe.running || sizeQueue.length === 0) return
     sizeProbe.path = sizeQueue[0]
-    if (root.omarchyPath) {
-      sizeProbe.command = [root.omarchyPath + "/shell/services/image-meta", sizeProbe.path]
-    } else {
-      sizeProbe.command = [
-        "bash", "-c",
-        "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
-        "_", sizeProbe.path
-      ]
-    }
+    sizeProbe.command = [
+      "bash", "-c",
+      "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
+      "_", sizeProbe.path
+    ]
     sizeProbe.running = true
   }
 
@@ -469,42 +459,7 @@ Item {
     }
   }
 
-  function initialize() {
-    if (_initialized) return
-    _initialized = true
-    var startupFresh = !!(root.shell && !("ownerPluginId" in root.shell) &&
-      root.shell.bootIntro && root.shell.bootIntro.startupPending)
-    if (startupFresh && root.shell.bootIntro.startupHasIntro && !root.shell.bootIntro.startupSettled)
-      root.suspended = true
-    var startupPath = startupFresh
-      ? String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND") || "").trim() : ""
-    if (startupPath) {
-      var rawMeta = String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND_META") || "").trim()
-      if (rawMeta && !isVideo(startupPath)) {
-        var tab = rawMeta.indexOf("\t")
-        if (tab >= 0) {
-          var dims = rawMeta.slice(0, tab).trim().split(/\s+/)
-          var sig = rawMeta.slice(tab + 1).trim()
-          var w = parseInt(dims[0], 10)
-          var h = parseInt(dims[1], 10)
-          if (sig && w > 0 && h > 0) {
-            var known = Object.assign({}, root.nativeSizes)
-            known[startupPath] = { width: w, height: h, signature: sig }
-            root.nativeSizes = known
-            root.seenPathSignatures[startupPath] = sig
-          }
-        }
-      }
-      setBackground(startupPath, false)
-    } else {
-      refreshBackground()
-    }
-  }
-
-  // ensureService() assigns root.shell right after createObject() returns, so
-  // onShellChanged runs initialize() synchronously with shell populated; this
-  // fallback covers standalone instances created without a shell.
-  Component.onCompleted: Qt.callLater(initialize)
+  Component.onCompleted: refreshBackground()
 
   Variants {
     id: backgrounds

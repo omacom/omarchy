@@ -59,10 +59,6 @@ splash_devices() {
 # its master, and logind could then not make the compositor master. sway is the
 # master while the splash is up, but it may just have gone.
 drop_master() {
-  if command -v omarchy-session-launch >/dev/null 2>&1; then
-    omarchy-session-launch drop-master "$@"
-    return
-  fi
   perl -e '
     use Errno qw(EINVAL);
     for my $arg (@ARGV) {

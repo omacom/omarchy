@@ -99,7 +99,6 @@ QtObject {
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
       "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
-      "-u", "OMARCHY_STARTUP_BACKGROUND_META",
       "-u", "OMARCHY_STARTUP_COVER_IMAGE"
     ]
     var savedTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")

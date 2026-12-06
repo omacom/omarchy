@@ -17,7 +17,6 @@ Item {
   property bool cover: true
   readonly property bool sessionConsumed: String(sessionMarker.text() || "").trim() === (Quickshell.env("OMARCHY_SESSION_ID") || Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
   readonly property bool startupNoIntro: Quickshell.env("OMARCHY_STARTUP_NO_INTRO") === "1"
-  readonly property bool startupHasIntro: Quickshell.env("OMARCHY_STARTUP_HAS_INTRO") === "1" && !sessionConsumed
   property bool startupSettled: sessionConsumed || startupNoIntro
   property bool startupPending: !sessionConsumed
   property bool startupMediaReady: false
@@ -26,17 +25,6 @@ Item {
   property string themeToken: ""
   property string transitionToken: ""
   readonly property string startupBackgroundPath: Quickshell.env("OMARCHY_STARTUP_BACKGROUND")
-  readonly property var startupBackgroundMeta: {
-    var raw = String(Quickshell.env("OMARCHY_STARTUP_BACKGROUND_META") || "").trim()
-    if (!raw || !startupBackgroundPath || Util.isVideoPath(startupBackgroundPath)) return null
-    var tab = raw.indexOf("\t")
-    if (tab < 0) return null
-    var dims = raw.slice(0, tab).trim().split(/\s+/)
-    var w = parseInt(dims[0], 10)
-    var h = parseInt(dims[1], 10)
-    if (!(w > 0) || !(h > 0)) return null
-    return { width: w, height: h }
-  }
   readonly property string startupSetupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
   property string themeBackground: sessionConsumed && !Util.isVideoPath(startupBackgroundPath) ? startupBackgroundPath : ""
   property var themeNativeSize: null
@@ -58,12 +46,6 @@ Item {
   // The outgoing frame reached, or failed to reach, the screen.
   signal coverPresented()
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
-  onBackgroundServiceChanged: {
-    if (startupPending && startupHasIntro && startupSettled && !startupVideoShown &&
-        backgroundService && backgroundService.suspended) {
-      backgroundService.suspended = false
-    }
-  }
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
   readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
   readonly property bool startupBackgroundReady: backgroundReady || (backgroundActive && backgroundService.startupReady === true)
@@ -153,37 +135,6 @@ Item {
     onTriggered: {
       root.startupReadyFrames += 1
       if (root.startupReadyFrames === 2) root.revealStartup()
-    }
-  }
-
-  // Begin decoding the startup still wallpaper on Qt's pixmap reader thread as
-  // soon as ShellRoot loads, overlapping decode with plugin scan and bar init.
-  // BackgroundMedia hits the same QQuickPixmapCache key (url + sourceSize).
-  Loader {
-    id: startupPreloadLoader
-    active: root.startupPending && !!root.startupBackgroundMeta
-    sourceComponent: Item {
-      visible: false
-      Repeater {
-        model: Quickshell.screens
-        Image {
-          required property var modelData
-          visible: false
-          asynchronous: true
-          cache: true
-          fillMode: Image.PreserveAspectCrop
-          source: Util.fileUrl(root.startupBackgroundPath)
-          sourceSize: {
-            var dpr = modelData && modelData.devicePixelRatio > 0 ? modelData.devicePixelRatio : 1
-            var w = modelData && modelData.width > 0 ? Math.ceil(modelData.width * dpr) : 0
-            var h = modelData && modelData.height > 0 ? Math.ceil(modelData.height * dpr) : 0
-            var meta = root.startupBackgroundMeta
-            if (w <= 0 || h <= 0 || !meta) return Qt.size(0, 0)
-            if (meta.width < w || meta.height < h) return Qt.size(meta.width, meta.height)
-            return Qt.size(w, h)
-          }
-        }
-      }
     }
   }
 
@@ -471,9 +422,6 @@ Item {
     interval: 10000
     running: root.startupPending
     onTriggered: {
-      if (!root.startupVideoShown && root.backgroundService && root.backgroundService.suspended) {
-        root.backgroundService.suspended = false
-      }
       root.cover = false
       if (!root.themeToken) root.themeBackground = ""
       root.startupMediaReady = true
@@ -552,9 +500,6 @@ Item {
           // the still wallpaper if no intro plays.
           if (introProc.running) return
           framePoll.stop()
-          if (root.backgroundService && root.backgroundService.suspended) {
-            root.backgroundService.suspended = false
-          }
           root.finishStartup()
           return
         }
@@ -753,10 +698,6 @@ Item {
     }
     onExited: function(exitCode) {
       root.startupSettled = true
-      if (root.startupPending && root.startupHasIntro && !root.startupVideoShown &&
-          root.backgroundService && root.backgroundService.suspended) {
-        root.backgroundService.suspended = false
-      }
       root.finishStartup()
     }
   }
