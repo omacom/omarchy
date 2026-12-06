@@ -243,6 +243,9 @@ expect "8: shell skips when no wayland socket exists" "skip: no desktop session"
 new_tree
 expect "9: shell fails when ping exits non-zero" "fail: not answering" "$(SHELL_PING=1 outcome shell)"
 expect "9: shell failure hint suggests restarting shell" "Run: omarchy restart shell" "$(SHELL_PING=1 hint_of shell)"
+touch "$fake/run/omarchy-tiny"
+expect "9a: shell skips under Tiny instead of failing" "skip: Tiny runs without it" "$(SHELL_PING=1 outcome shell)"
+rm "$fake/run/omarchy-tiny"
 
 qs_instance() {
   local pid=$1 config_path=$2 display=$3
@@ -345,6 +348,9 @@ expect "13: notifications skips when no wayland socket exists" "skip: no desktop
 new_tree
 expect "14: notifications fails when busctl exits non-zero" "fail: no notification server answers" "$(BUSCTL_STATUS=1 outcome notifications)"
 expect "14: notifications failure hint suggests restarting shell" "Run: omarchy restart shell" "$(BUSCTL_STATUS=1 hint_of notifications)"
+touch "$fake/run/omarchy-tiny"
+expect "14a: notifications skips under Tiny instead of failing" "skip: Tiny runs without it" "$(BUSCTL_STATUS=1 outcome notifications)"
+rm "$fake/run/omarchy-tiny"
 expect "15: notifications fails on empty data array" "fail: no notification server answers" "$(BUSCTL_REPLY='{"type":"ssss","data":[]}' outcome notifications)"
 expect "15a: notifications fails on trailing garbage after JSON" "fail: no notification server answers" \
   "$(BUSCTL_REPLY='{"type":"ssss","data":["quickshell"]} garbage' outcome notifications)"

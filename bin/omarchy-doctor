@@ -50,6 +50,11 @@ has_session() {
   return 1
 }
 
+# Tiny runs no shell and shows no notifications (omarchy-system-tiny).
+is_tiny() {
+  [[ -f $runtime/omarchy-tiny ]]
+}
+
 check_runtime_dir() {
   local percent link pid target dir id stale=0 detail
   local -A live_ids=()
@@ -128,6 +133,9 @@ check_shell() {
   if ! has_session; then
     echo "no desktop session"
     return $SKIP
+  elif is_tiny; then
+    echo "Tiny runs without it"
+    return $SKIP
   fi
 
   if ! timeout --kill-after=1s 3s omarchy-shell shell ping >/dev/null 2>&1; then
@@ -179,6 +187,9 @@ check_notifications() {
 
   if ! has_session; then
     echo "no desktop session"
+    return $SKIP
+  elif is_tiny; then
+    echo "Tiny runs without it"
     return $SKIP
   fi
 
