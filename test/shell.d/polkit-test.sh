@@ -169,6 +169,9 @@ const vm = require('vm')
 const agentSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
 const dialogExpr = agentSource.match(/readonly property bool dialogVisible:\s*([^\n]+)/)[1]
 const labelProgramExpr = agentSource.match(/readonly property string labelProgram:\s*([^\n]+)/)[1]
+const fingerprintModeChangedMatch = agentSource.match(/onFingerprintModeChanged:\s*([^\n]+)/)
+assert(fingerprintModeChangedMatch, 'polkit refocuses when fingerprintMode changes')
+const fingerprintModeChangedBody = fingerprintModeChangedMatch[1]
 const extractFn = (name, required = true) => {
   const m = agentSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
   if (!m) {
@@ -234,6 +237,7 @@ const makeScope = () => {
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
+    `function onFingerprintModeChanged() { ${fingerprintModeChangedBody} }`,
   ].filter(Boolean).join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
   scope.getLabelProgram = () => vm.runInContext(`(${labelProgramExpr})`, scope)
@@ -321,6 +325,16 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // When fingerprintMode flips (e.g. errorTimer expires or lid state updates),
+  // keyboard focus must move between keyCatcher and passwordInput so Escape
+  // and password typing keep working.
+  const s = makeScope()
+  let scheduled = null
+  s.Qt = { callLater: fn => { scheduled = fn } }
+  s.onFingerprintModeChanged()
+  assertEqual(scheduled, s.refocus, 'changing fingerprintMode schedules refocus')
 }
 JS
 
