@@ -30,16 +30,19 @@ const functions = ['dismiss', 'submit', 'restart', 'cancel', 'refuse', 'onAuthMe
   'onAuthFailure', 'onError'].map(name => qmlFunction(greeterQml, name)).join('\n')
 const GreetdState = { Inactive: 0, Authenticating: 1, ReadyToLaunch: 2, Launching: 3, Launched: 4 }
 
-function greeter(user = 'alice') {
+// The login screen as it starts: for a named user (OMARCHY_GREETER_USER), or
+// asking for one ('', omarchy-system-login --ask-user).
+function greeter(namedUser = 'alice') {
   const s = {
-    user,
+    namedUser,
+    user: namedUser,
     session: ['/usr/share/omarchy/default/splash/login-session'],
     phase: 'password',
     progress: 0,
     pending: '',
-    step: 'password',
-    prompt: '',
-    echo: false,
+    step: namedUser === '' ? 'user' : 'password',
+    prompt: namedUser === '' ? 'Username' : '',
+    echo: namedUser === '',
     message: '',
     messageIsError: false,
     GreetdState,
@@ -185,4 +188,38 @@ s = greeter()
 s.type('dummy-pin')
 s.onError('connection lost')
 assertEqual(s.password.failed && s.pending === '' && s.step, 'password', 'a greetd error is a failure')
+
+s = greeter('')
+assertEqual(s.step === 'user' && s.echo && s.prompt, 'Username', 'with no user named, the field asks for the name in the clear')
+s.type('')
+assertEqual(s.Greetd.sessions.length, 0, 'an empty name starts nothing')
+s.type('carol@example.com')
+assertEqual(s.Greetd.sessions.join(), 'carol@example.com', 'the typed name starts the sign-in')
+assertEqual(s.pending, '', 'the typed name is never an answer to PAM')
+s.Greetd.ask('Password: ')
+assertEqual(s.Greetd.replies.length === 0 && s.echo === false && s.prompt, 'Password:', "PAM's password prompt is asked in the field, masked")
+s.type('dummy-password')
+s.Greetd.say('Open your Authenticator app, and enter the number 76.')
+assertEqual(s.message, 'Open your Authenticator app, and enter the number 76.', 'with no typed password waiting, a message shows at once')
+s.Greetd.ask('New PIN: ')
+s.type('dummy-new-pin')
+s.Greetd.ask('Confirm PIN: ')
+s.type('dummy-new-pin')
+assertEqual(s.Greetd.replies.join(), 'dummy-password,dummy-new-pin,dummy-new-pin', 'a first sign-in for a typed name runs through the field')
+s.Greetd.ready()
+assertEqual(s.Greetd.launches, 1, 'and launches the session')
+
+s = greeter('')
+s.type('carol@example.com')
+s.Greetd.ask('PIN: ')
+s.dismiss()
+assertEqual(s.Greetd.cancels === 1 && s.user === '' && s.step, 'user', 'Escape at a prompt goes back to the name')
+
+s = greeter('')
+s.type('carol@example.com')
+s.Greetd.ask('Password: ')
+s.type('wrong')
+s.Greetd.say('Approve the sign-in on your phone.')
+s.Greetd.fail()
+assertEqual(s.user === '' && s.step === 'user' && s.prompt, 'Username', 'a failure asks for the name again')
 JS

@@ -6,8 +6,9 @@ import Quickshell.Services.Greetd
 // The login screen. greetd runs it as the greeter user under Hyprland
 // (default/splash/greeter) on the boot splash's own window: the logo and the
 // password field, for the one user greetd's configuration names
-// (omarchy-system-login writes it). greetd checks the password through PAM and
-// starts that user's session.
+// (omarchy-system-login writes it), or for the user typed into the field first
+// when none is named (omarchy-system-login --ask-user). greetd checks the
+// password through PAM and starts that user's session.
 //
 // PAM can ask more than the password: a one-time code, a PIN, a second
 // factor. Whatever it asks after the password is asked in the field in turn,
@@ -17,7 +18,8 @@ import Quickshell.Services.Greetd
 ShellRoot {
   id: root
 
-  readonly property string user: Quickshell.env("OMARCHY_GREETER_USER") ?? ""
+  readonly property string namedUser: Quickshell.env("OMARCHY_GREETER_USER") ?? ""
+  property string user: namedUser
   // default/splash/login-session, which autologin starts too.
   readonly property var session: ["/usr/share/omarchy/default/splash/login-session"]
 
@@ -30,12 +32,12 @@ ShellRoot {
   property real progress: 0
   property string pending: ""
 
-  // What the field asks for: the password, or what PAM asked next (prompt).
-  // Splash.qml shows the prompt in the empty field, and what's typed rather
-  // than dots for an echo one.
-  property string step: "password"
-  property string prompt: ""
-  property bool echo: false
+  // What the field asks for: the user's name, when none is named; the
+  // password; or what PAM asked next (prompt). Splash.qml shows the prompt
+  // in the empty field, and what's typed rather than dots for an echo one.
+  property string step: namedUser === "" ? "user" : "password"
+  property string prompt: namedUser === "" ? "Username" : ""
+  property bool echo: namedUser === ""
   // What PAM said without asking, under the field, until the next attempt.
   property string message: ""
   property bool messageIsError: false
@@ -80,7 +82,12 @@ ShellRoot {
       Greetd.respond(typed)
       return
     }
-    pending = typed
+    if (step === "user") {
+      if (typed === "") return
+      user = typed
+    } else {
+      pending = typed
+    }
     message = ""
     phase = "progress"
     fakeProgress.restart()
@@ -98,15 +105,16 @@ ShellRoot {
     command: ["hyprctl", "eval", "hl.config({ cursor = { invisible = false } })"]
   }
 
-  // Back to the start: the password. What was typed for a prompt never
-  // carries over, where it might show.
+  // Back to the start: the password for the named user, or the name. What
+  // was typed for a prompt never carries over, where it might show.
   function restart() {
     password.take()
     held.stop()
     pending = ""
-    step = "password"
-    prompt = ""
-    echo = false
+    user = namedUser
+    step = namedUser === "" ? "user" : "password"
+    prompt = namedUser === "" ? "Username" : ""
+    echo = namedUser === ""
     phase = "password"
     fakeProgress.stop()
     progress = 0
