@@ -29,7 +29,7 @@ LUA
 done
 pass "look and feel mutes bells only when the running compositor supports it"
 
-lua - <<'LUA' || fail "returning to a floating requester reveals its open picker"
+lua - <<'LUA' || fail "open GTK portal dialogs stay above floating windows without stealing focus"
 local events, actions = {}, {}
 local active, deferred
 local function record(action)
@@ -51,20 +51,34 @@ hl = {
 dofile(os.getenv("ROOT") .. "/default/hypr/apps/portal-dialogs.lua")
 
 local workspace = { visible = true }
+local other_workspace = { visible = true }
 local browser = { floating = true, workspace = workspace }
 local unrelated = { floating = true, workspace = workspace }
+local other_ws_win = { floating = true, workspace = other_workspace }
 local picker = { class = "xdg-desktop-portal-gtk", mapped = true, workspace = workspace }
-active = browser
+
+-- Delayed startup: focus moved to an unrelated floating window before the
+-- chooser mapped. Both windows keep focus; neither gets redirected to picker.
+active = unrelated
 events["window.open_early"](picker)
+
 active = unrelated
 events["window.active"](unrelated)
-assert(not deferred, "another window remains usable while the picker is open")
+assert(#actions == 0, "wait for Hyprland to finish raising the active window")
+deferred()
+assert(table.concat(actions, ",") == "raise", "raise the picker without stealing focus from an unrelated window")
+
 active = browser
 events["window.active"](browser)
-assert(#actions == 0, "wait for Hyprland to finish raising the browser")
 deferred()
-assert(table.concat(actions, ",") == "raise,focus", "raise the picker and return keyboard focus to it")
+assert(table.concat(actions, ",") == "raise,raise", "clicking the floating requester keeps the picker visible above it")
 
+deferred = nil
+active = other_ws_win
+events["window.active"](other_ws_win)
+assert(not deferred, "windows on another workspace do not trigger a raise")
+
+active = browser
 events["window.active"](browser)
 active = unrelated
 deferred()
@@ -72,7 +86,7 @@ assert(#actions == 2, "a deferred raise leaves a newer focus change alone")
 
 active = browser
 events["window.active"](browser)
-picker.workspace = { visible = true }
+picker.workspace = other_workspace
 deferred()
 assert(#actions == 2, "a deferred raise leaves a picker moved to another workspace alone")
 picker.workspace = workspace
@@ -83,14 +97,14 @@ deferred()
 assert(#actions == 2, "closing a picker invalidates a pending raise")
 deferred = nil
 events["window.active"](browser)
-assert(not deferred, "the browser can take focus again after the picker closes")
+assert(not deferred, "no raise is scheduled after the picker closes")
 
 browser.pinned = true
 events["window.open_early"](picker)
 events["window.active"](browser)
-assert(not deferred, "an unpinned picker cannot be raised over a pinned requester")
+assert(not deferred, "an unpinned picker cannot be raised over a pinned window")
 LUA
-pass "returning to a floating requester reveals its open picker"
+pass "open GTK portal dialogs stay above floating windows without stealing focus"
 
 run_application_bindings() {
   local home="$1"
