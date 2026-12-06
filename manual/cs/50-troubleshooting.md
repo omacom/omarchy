@@ -1,30 +1,30 @@
 # Řešení problémů
 
-Tato kapitola je pro chvíle, kdy je něco rozbité. Níže najděte svůj příznak. Pro otázky typu „jak provedu...“ se podívejte do [FAQ](51-faq.md).
+Tato kapitola je pro případ, kdy je něco rozbité. Níže najděte svůj příznak. Otázky typu „jak mám...“ najdete v [častých dotazech](51-faq.md).
 
 Pokud tu váš problém není, spusťte v terminálu `omarchy debug`. Zvolte _Upload log_ a sdílejte odkaz v #omarchy-help na [Discordu](https://omarchy.org/discord). Pokud jste offline, zvolte _Save in current directory_ a log sdílejte, až budete zase online.
 
 ## Instalace a spouštění
 
-### USB flash disk se nespustí
+### USB flash disk se nespouští
 
-Před spuštěním z flash disku vypněte v nastavení UEFI (na obrazovce nastavení firmwaru, které se také říká BIOS) **Secure Boot**, ale **TPM 2.0** nechte zapnuté. S zapnutým Secure Bootem se instalátor nespustí. Jakmile bude Omarchy nainstalovaný, [Secure Boot si znovu nastavíte](49-security.md#secure-boot). Viz [Instalace Omarchy](02-getting-started.md).
+Než flash disk spustíte, vypněte **Secure Boot** v nastavení UEFI (obrazovka nastavení firmwaru, nazývaná také BIOS), ale **TPM 2.0** nechte zapnuté. Instalátor se se zapnutým Secure Boot nespustí. Jakmile je Omarchy nainstalované, [Secure Boot si znovu nastavíte](49-security.md#secure-boot). Viz [Instalace Omarchy](02-getting-started.md).
 
 ### Při spuštění nemůžu zadat heslo k disku
 
-Pravděpodobně používáte Bluetooth klávesnici. Heslo k disku z ní při spuštění zadat nejde, stejně jako na PC nemůžete Bluetooth klávesnicí vstoupit do BIOSu. Použijte klávesnici s kabelem nebo s 2,4GHz donglem. Viz [Instalace Omarchy](02-getting-started.md).
+Pravděpodobně máte Bluetooth klávesnici. Heslo k disku z ní při spuštění zadat nejde, stejně jako na PC nemůžete Bluetooth klávesnici použít ke vstupu do BIOSu. Použijte klávesnici s kabelem nebo s 2.4GHz donglem. Viz [Instalace Omarchy](02-getting-started.md).
 
-### Windows zmizel z nabídky při spuštění
+### Windows zmizelo z bootovací nabídky
 
-Spuštěním `omarchy boot backend` zjistíte, který zavaděč máte. U `systemd-boot` podržte při startu počítače `Space`, aby se zobrazila nabídka, a pokud Windows není v seznamu, vyberte místo toho Windows Boot Manager z vlastní spouštěcí nabídky počítače. U `limine` spusťte `limine-scan`, aby se Windows přidal. Viz [duální spuštění](04-dual-boot-install.md#choosing-your-os-at-boot).
+Spusťte `omarchy boot backend`, abyste zjistili, jaký máte bootloader. U `systemd-boot` podržte při startu počítače `Space`, aby se nabídka zobrazila, a pokud Windows v seznamu není, vyberte místo toho Windows Boot Manager z vlastní bootovací nabídky počítače. U `limine` spusťte `limine-scan`, čímž Windows přidáte. Viz [dual boot](04-dual-boot-install.md#choosing-your-os-at-boot).
 
-### Windows požaduje obnovovací klíč BitLockeru
+### Windows chce obnovovací klíč BitLockeru
 
-K tomu dochází, když se Windows s BitLockerem spustí ze spouštěcí nabídky Omarchy. Spouštějte jej místo toho z vlastní spouštěcí nabídky počítače. Viz [duální spuštění](04-dual-boot-install.md#turning-bitlocker-back-on).
+To se stane, když Windows s BitLockerem spustíte z bootovací nabídky Omarchy. Spusťte je místo toho z vlastní bootovací nabídky počítače. Viz [dual boot](04-dual-boot-install.md#turning-bitlocker-back-on).
 
-### Nastavení Secure Bootu selže nebo hlásí chybu
+### Nastavení Secure Boot selže nebo hlásí chybu
 
-Viz [tabulka řešení problémů se Secure Bootem](49-security.md#troubleshooting).
+Viz [tabulka řešení potíží se Secure Boot](49-security.md#troubleshooting).
 
 ## Aktualizace
 
@@ -34,15 +34,15 @@ Vraťte se ke snímku pořízenému těsně před aktualizací: viz [snímky sys
 
 ## Přihlašování
 
-### Heslo je při přihlášení nebo u sudo odmítnuto
+### Heslo mi při přihlášení nebo u sudo zamítá
 
-Pravděpodobně jste ho desetkrát zadali špatně a byli jste uzamčeni. Uzamčení samo zmizí po dvou minutách.
+Pravděpodobně jste ho desetkrát zadali špatně a účet se zamkl. Zámek se sám uvolní po dvou minutách.
 
-Pokud máte další účet správce, stiskněte `Ctrl + Alt + F2`, přihlaste se k němu v textové konzoli a spusťte `sudo faillock --reset --user <your-username>`. Jinak před dalšími pokusy počkejte, až uzamčení zmizí.
+Pokud máte jiný administrátorský účet, stiskněte `Ctrl + Alt + F2`, přihlaste se k němu v textové konzoli a spusťte `sudo faillock --reset --user <your-username>`. Jinak počkejte, až se zámek uvolní, než to zkusíte znovu.
 
-### Heslo projde, ale vrátím se na přihlašovací obrazovku
+### Heslo je přijato, ale vrátím se na přihlašovací obrazovku
 
-Rozbitý soubor prostředí relace může zabránit spuštění plochy, i když je vaše heslo správné. Vyplatí se to zkontrolovat hlavně po úpravách `~/.config/uwsm/env.d/`.
+Rozbitý soubor prostředí relace může zabránit spuštění plochy, i když je heslo správné. To stojí za kontrolu zejména po úpravách `~/.config/uwsm/env.d/`.
 
 Stiskněte `Ctrl + Alt + F2`, přihlaste se svým běžným uživatelským jménem a heslem a prohlédněte si uživatelský žurnál aktuálního spuštění:
 
@@ -50,98 +50,98 @@ Stiskněte `Ctrl + Alt + F2`, přihlaste se svým běžným uživatelským jmén
 journalctl --user -b -t uwsm_env-preloader --no-pager
 ```
 
-Hledejte chybu, která jmenuje některý z vašich souborů prostředí, například `bad substitution`, těsně před zprávou, že se nenašla značka výstupu prostředí. Než se zkusíte znovu přihlásit, přesuňte daný soubor z `env.d` pryč. Pokud například chyba jmenuje `99-custom`:
+Hledejte chybu, která jmenuje některý z vašich souborů prostředí, například `bad substitution`, těsně před zprávou, že značka výstupu prostředí nebyla nalezena. Než se zkusíte znovu přihlásit, přesuňte tento soubor z `env.d` pryč. Pokud například chyba jmenuje `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM, správce relace, který spouští plochu, soubor s chybou syntaxe přeskočí, ale fatální chyba, která se projeví až za běhu souboru, například `bad substitution`, může spuštění plochy stále zabránit. Obnovení snímku systému tyto soubory neopraví, protože se `/home` neobnovuje.
+UWSM, správce relace, který spouští plochu, soubor s syntaktickou chybou přeskočí, ale fatální chyba, která se projeví až při běhu souboru, jako `bad substitution`, může spuštění plochy stále zabránit. Vrácení snímku systému tyto soubory neopraví, protože `/home` se nevrací.
 
-Až se budete moci přihlásit, opravte uloženou kopii, než ji přesunete zpět. `sh -n` zachytí chyby syntaxe, aniž soubor spustí, ale nedokáže zachytit všechny chyby, které nastanou při jeho načtení. Při testování změn mějte otevřený funkční terminál.
+Jakmile se můžete přihlásit, uloženou kopii opravte, než ji přesunete zpět. `sh -n` zachytí syntaktické chyby, aniž by soubor spustil, ale nedokáže zachytit každou chybu, která nastane při jeho načtení. Při testování změn mějte otevřený funkční terminál.
 
-### Plocha se nespustí nebo na ni má počítač příliš málo paměti
+### Plocha se nespustí, nebo má stroj na ni příliš málo paměti
 
-Tiny je Omarchy, ze kterého bylo odebráno vše kromě správce oken. Získáte Hyprland se svými klávesovými zkratkami a skutečnými okny, malý stavový řádek s pracovními plochami, hodinami a baterií a malý spouštěč na `Super + Space`, který otevírá aplikace a restartuje nebo vypíná počítač. Horní lišta, panely, oznámení a animace zůstávají vypnuté.
+Tiny je Omarchy, ze které je odebráno vše kromě správce oken. Získáte Hyprland s vašimi klávesovými zkratkami a skutečnými okny, malý stavový panel s pracovními plochami, hodinami a baterií a malý spouštěč na `Super + Space`, který otevírá aplikace a restartuje nebo vypíná. Horní panel, panely, oznámení a animace zůstávají vypnuté.
 
-Hodí se ve dvou případech: jako cesta zpět, když se celá plocha nespustí, nebo pro provoz počítače s velmi malou pamětí (notebook s 2 GB, Raspberry Pi) či počítače, který má veškerou paměť věnovat jedné úloze, například lokálnímu modelu.
+Chtít ho budete ve dvou případech: jako cestu zpět, když se plná plocha nespustí, nebo pro provoz stroje s velmi malou pamětí (2 GB laptop, Raspberry Pi) nebo stroje, který má veškerou paměť věnovat jedné úloze, například lokálnímu modelu.
 
 Jak se dostat dovnitř pro jedno spuštění, když je plocha rozbitá:
 
-1. Při startu počítače vyvolejte spouštěcí nabídku. U systemd-boot podržte `Space`. U Limine stiskněte libovolnou klávesu hned, jak se objeví. (`omarchy boot backend` vám řekl, který máte, ještě když věci fungovaly; pokud to nevíte, vyzkoušejte oba.)
-2. U systemd-boot vyberte _Tiny Omarchy_. U Limine stiskněte na položce Omarchy `e` a na konec příkazového řádku jádra přidejte `omarchy.tiny`.
-3. Přihlaste se, otevřete terminál a opravte, co je rozbité. Při příštím spuštění se znovu načte celá plocha.
+1. Při startu počítače vyvolejte bootovací nabídku. U systemd-boot podržte `Space`. U Limine stiskněte libovolnou klávesu, jakmile se objeví. (`omarchy boot backend` vám řekl, který máte, ještě když vše fungovalo; pokud nevíte, zkuste obojí.)
+2. U systemd-boot vyberte _Tiny Omarchy_. U Limine stiskněte `e` u položky Omarchy a na konec příkazového řádku jádra přidejte `omarchy.tiny`.
+3. Přihlaste se, otevřete terminál a opravte, co je rozbité. Při příštím spuštění se opět vrátí plná plocha.
 
 Jak zůstat v Tiny, dokud neřeknete jinak:
 
-1. Otevřete nabídku Systém (`Super + Escape`), podržte `Ctrl` a _Reboot_ se změní na _Reboot into Tiny_. Nebo spusťte `omarchy system tiny on`.
-2. Pro návrat spusťte `omarchy system tiny off`, což restartuje počítač do celé plochy.
+1. Otevřete nabídku System (`Super + Escape`), podržte `Ctrl` a _Reboot_ se změní na _Reboot into Tiny_. Nebo spusťte `omarchy system tiny on`.
+2. Pro návrat spusťte `omarchy system tiny off`, což restartuje do plné plochy.
 
-`omarchy system tiny status` vám řekne, ve kterém režimu jste a ve kterém se počítač příště spustí.
+`omarchy system tiny status` vám řekne, ve kterém režimu jste a který bude při příštím spuštění.
 
-Několik věcí funguje v Tiny jinak, protože části, které je běžně zajišťují, neběží:
+Několik věcí v Tiny funguje jinak, protože části, které je normálně dělají, neběží:
 
-- Uzamčení pomocí `Super + Ctrl + L`, zavření víka nebo uspání vás odhlásí na přihlašovací obrazovku. Když počítač nečinně sedí, nic se neuzamkne.
+- Zamknutí pomocí `Super + Ctrl + L`, zavření víka nebo uspání vás odhlásí na přihlašovací obrazovku. Když stroj nečinně stojí, nic se nezamkne, ale na laptopu se obrazovka po deseti minutách bez psaní nebo pohybu ukazatele vypne (samotné posouvání, klikání nebo dotyk se nepočítá) a libovolná klávesa ji znovu zapne. Videa a hry ji nechávají zapnutou.
 - Nejsou žádná oznámení.
-- Wi-Fi a Bluetooth se nastavují z terminálu: `nmtui` pro Wi-Fi a `omarchy bluetooth start` pro zapnutí Bluetoothu před použitím `omarchy bluetooth`.
-- Cokoli, co by běžně vyvolalo výzvu k zadání hesla, místo toho potřebuje `sudo` v terminálu.
+- Wi-Fi a Bluetooth se nastavují z terminálu: `nmtui` pro Wi-Fi a `omarchy bluetooth start` pro zapnutí Bluetooth, než použijete `omarchy bluetooth`.
+- Cokoli, co by vyvolalo výzvu k zadání hesla, místo toho potřebuje `sudo` v terminálu.
 - Motivy se mění pomocí `omarchy theme set`.
 
 ## Klávesnice a displej
 
 ### Všechny moje klávesové zkratky se Super přestaly fungovat
 
-Na některých noteboocích ASUS ROG a TUF je `Fn + Super` snadno přehlédnutelná kombinace, která přepíná firmwarový zámek klávesy Windows (určený pro hraní, abyste omylem neodešli ze hry). Nic na obrazovce vám neřekne, že se to stalo. Dokud je zámek zapnutý, Super nevydává vůbec nic, takže každá zkratka Omarchy, která Super používá, prostě přestane fungovat, a vypadá to, jako by se rozbil Hyprland.
+Na některých laptopech ASUS ROG a TUF je `Fn + Super` snadno přehlédnutelný akord, který přepíná firmwarový zámek klávesy Windows (určený pro hraní, abyste omylem neopustili hru). Nic na obrazovce vám neřekne, že se to stalo. Dokud je zámek zapnutý, Super nevydává vůbec nic, takže každá zkratka Omarchy, která Super používá, prostě přestane fungovat a vypadá to, že se rozbil Hyprland.
 
-Než se pustíte do prohrabávání `~/.config/hypr/`, stiskněte jednou `Fn + Super`, a pokud to Super nevrátí, stiskněte je znovu, abyste zámek nenechali zapnutý. Není to Fn-lock, který mění pouze chování řady F-kláves.
+Stiskněte jednou `Fn + Super`, než se začnete hrabat v `~/.config/hypr/`, a pokud to Super nevrátí, stiskněte to znovu, abyste zámek nenechali zapnutý. Nejde o Fn-lock, který mění jen to, co dělá řada kláves F.
 
 ### Některé aplikace jsou na mém displeji obrovské
 
-Aplikace GTK a X11 se zpočátku kreslí pro displej 2x. Pokud máte displej 1x, vyberte pro něj v panelu displeje (`Super + Ctrl + D`) 1x a poté restartujte každou aplikaci, která je příliš velká. Viz [monitory](34-monitors.md#when-some-apps-come-out-oversized).
+Aplikace GTK a X11 se zpočátku kreslí pro displej 2x. Pokud máte displej 1x, vyberte pro něj 1x v panelu displeje (`Super + Ctrl + D`) a poté restartujte každou aplikaci, která je příliš velká. Viz [monitory](34-monitors.md#when-some-apps-come-out-oversized).
 
-U Spotify můžete použít `Ctrl + Minus` pro zmenšení uživatelského rozhraní (a `Ctrl + Plus` pro jeho zvětšení).
+U Spotify můžete použít `Ctrl + Minus` ke zmenšení uživatelského rozhraní (a `Ctrl + Plus` k jeho zvětšení).
 
 ## Hardware
 
-### Funguje mi všechen hardware?
+### Funguje všechen můj hardware?
 
-Spusťte v terminálu `omarchy rollcall`. Zkontroluje věci, které na novém nebo neobvyklém hardwaru rády chybí, a u každé řekne, zda prošla, selhala nebo byla přeskočena, i s důvodem:
+Spusťte v terminálu `omarchy rollcall`. Zkontroluje věci, které na novém nebo neobvyklém hardwaru obvykle chybí, a u každé řekne pass, fail nebo skip, s důvodem:
 
-| Kontrola | Projde, když |
+| Kontrola | Splněno, když |
 | --- | --- |
-| `wifi` | Wi-Fi adaptér má ovladač a NetworkManager ho může používat |
-| `bluetooth` | Bluetooth řadič má ovladač a je napájený |
-| `audio-output` | Reproduktory nebo sluchátka dosáhnou na zvukový systém |
-| `audio-input` | Vestavěný mikrofon také (notebooky) |
-| `panel` | Vestavěná obrazovka je připojená (notebooky) |
-| `backlight` | Jas vestavěné obrazovky lze nastavit (notebooky) |
-| `touchpad` | Vestavěný touchpad je detekován (notebooky) |
+| `wifi` | Adaptér Wi-Fi má ovladač a NetworkManager ho může používat |
+| `bluetooth` | Řadič Bluetooth má ovladač a je zapnutý |
+| `audio-output` | Reproduktory nebo sluchátka jsou dostupné zvukovému systému |
+| `audio-input` | Vestavěný mikrofon také (laptopy) |
+| `panel` | Vestavěná obrazovka je připojená (laptopy) |
+| `backlight` | Jas vestavěné obrazovky lze nastavit (laptopy) |
+| `touchpad` | Vestavěný touchpad je detekován (laptopy) |
 | `graphics` | Plochu kreslí GPU, ne CPU |
 | `battery` | Lze číst nabití a stav baterie |
-| `services` | Neselhala žádná systémová služba |
+| `services` | Žádná systémová služba neselhala |
 
-Hardware, který váš počítač nemá, se přeskočí, stejně jako rádio, které jste sami vypnuli. Hardware, který je přítomen, ale nemá funkční ovladač, je selhání.
+Hardware, který váš stroj nemá, se přeskočí, stejně jako rádio, které jste sami vypnuli. Hardware, který tam je bez funkčního ovladače, je selhání.
 
-Uveďte názvy kontrol, pokud chcete spustit jen některé, například `omarchy rollcall wifi bluetooth`. Nic to nemění a nevyžaduje to heslo.
+Uveďte kontroly, které se mají spustit jen některé, například `omarchy rollcall wifi bluetooth`. Nic nemění a nevyžaduje heslo.
 
-Zpráva vynechává vše osobní, jako jsou názvy sítí, sériová čísla a vaše uživatelské jméno, takže ji můžete vložit přímo do [issue na GitHubu](https://github.com/omacom/omarchy/issues) nebo do #omarchy-help na Discordu.
+Hlášení vynechává cokoli osobního, jako názvy sítí, sériová čísla a vaše uživatelské jméno, takže ho můžete vložit přímo do [GitHub issue](https://github.com/omacom/omarchy/issues) nebo do #omarchy-help na Discordu.
 
-### Wi-Fi, Bluetooth, zvuk nebo touchpad právě přestaly fungovat
+### Wi-Fi, Bluetooth, zvuk nebo trackpad právě přestaly fungovat
 
-Než počítač restartujete, zkuste problematickou součást restartovat samostatně. _Update > Hardware_ v nabídce Omarchy (`Super + Space`) obsahuje Wi-Fi, Bluetooth, Audio a Trackpad a opětovné načtení jednoho z nich vyřeší většinu situací typu „před pěti minutami to fungovalo“: Bluetooth headset, který se nechce znovu připojit, touchpad, který přestal reagovat po uspání, zvuk, který zmizel po odpojení monitoru.
+Než restartujete, zkuste restartovat dotčenou část samotnou. _Update > Hardware_ v nabídce Omarchy (`Super + Space`) obsahuje Wi-Fi, Bluetooth, Audio a Trackpad a opětovné načtení jedné z nich vyřeší většinu situací typu „před pěti minutami to fungovalo“: Bluetooth headset, který se nechce znovu připojit, trackpad, který po uspání přestal fungovat, zvuk, který zmizel, když jste odpojili monitor.
 
-### Externí reproduktory mi nehrají
+### Moje externí reproduktory nehrají
 
-Pravděpodobně proto, že nejsou nastavené jako hlavní výstup. Klikněte na ikonu reproduktoru na pravé straně horní lišty a otevře se panel hlasitosti, kde si můžete vybrat výstupní zařízení (a také míchat hlasitosti jednotlivých aplikací).
+Pravděpodobně proto, že nejsou nastaveny jako primární výstup. Klikněte na ikonu reproduktoru na pravé straně horního panelu, čímž se otevře panel hlasitosti, kde si můžete vybrat výstupní zařízení (a také mixovat hlasitosti jednotlivých aplikací).
 
-### Reproduktory notebooku mi znějí divně
+### Reproduktory mého laptopu znějí divně
 
-Na některých noteboocích Omarchy automaticky použije ladění reproduktorů, které koriguje frekvenční odezvu vestavěných reproduktorů. `omarchy audio tuning status` vám řekne, zda je na vašem počítači nějaké aktivní, a `omarchy audio tuning off` ho vypne, pokud raději uslyšíte reproduktory bez úprav.
+Na některých laptopech Omarchy automaticky použije ladění reproduktorů, které koriguje frekvenční odezvu vestavěných reproduktorů. `omarchy audio tuning status` vám řekne, zda je na vašem stroji nějaké aktivní, a `omarchy audio tuning off` ho vypne, pokud raději chcete slyšet reproduktory bez úprav.
 
-### Uspání nebo hibernace nefungují spolehlivě
+### Uspání nebo hibernace nefunguje spolehlivě
 
-Ne všechen hardware dobře spí. Uspání můžete skrýt pomocí `omarchy toggle suspend` a hibernaci odstranit pomocí `omarchy hibernation remove`. Viz [napájení, spánek a hibernace](37-system-sleep.md).
+Ne všechen hardware spí dobře. Uspání můžete skrýt pomocí `omarchy toggle suspend` a hibernaci odstranit pomocí `omarchy hibernation remove`. Viz [napájení, spánek a hibernace](37-system-sleep.md).
 
 ### Kamera na mém Intel Macu se nezobrazuje
 
@@ -149,11 +149,11 @@ Její firmware se stáhne, jakmile bude Mac online. Viz [kamera FaceTime HD](05-
 
 ## Aplikace
 
-### Autorizační výzvy 1Passwordu pro SSH agenta nebo CLI se nezobrazují
+### Výzvy k autorizaci 1Password pro SSH agenta nebo CLI se nezobrazují
 
 Jsou dva možné důvody:
 
-1. Je vypnutá hardwarová akcelerace. Aby se mohla zobrazit plnohodnotná výzva ke schválení, musí být v 1Passwordu zapnutá volba _Settings > Advanced > Use Hardware Acceleration_. Aby začala fungovat, je potřeba restart.
-2. Od spuštění počítače jste 1Password nespustili. Spusťte ho a výzvy se objeví.
+1. Hardwarová akcelerace je vypnutá. Aby se zobrazila bohatá výzva ke schválení, musí být v 1Password zapnuto _Settings > Advanced > Use Hardware Acceleration_. Aby začalo fungovat, je nutný restart.
+2. Od spuštění jste 1Password nespustili. Spusťte ho a výzvy se objeví.
 
-![Pokročilá nastavení 1Passwordu se zaškrtnutou volbou Use Hardware Acceleration](images/troubleshooting-1password.webp)
+![Pokročilá nastavení 1Password se zaškrtnutým Use Hardware Acceleration](images/troubleshooting-1password.webp)
