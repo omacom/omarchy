@@ -1,6 +1,7 @@
 {
   "Activity": "Activity",
   "Agent": "Agent",
+  "Agent dialogue": "Agent dialogue",
   "Agents": "Agents",
   "Amap": "Amap",
   "Apps": "Apps",
@@ -185,8 +186,6 @@
   "Universal copy": "Universal copy",
   "Universal cut": "Universal cut",
   "Universal paste": "Universal paste",
-  "Voice mode": "Voice mode",
-  "Voice quick ask": "Voice quick ask",
   "Volume down": "Volume down",
   "Volume down precise": "Volume down precise",
   "Volume up": "Volume up",

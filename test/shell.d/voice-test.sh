@@ -98,6 +98,7 @@ from omarchy_voice.engine import (
   VoiceEngine,
   _is_ack_loop,
   _is_self_echo,
+  _is_session_stop_phrase,
   _is_stitchable_continuation,
   _looks_like_incomplete_clause,
   is_session_locked,
@@ -930,6 +931,35 @@ assert _is_ack_loop("Uh.", "", 999.0) is True
 assert _is_ack_loop("Thanks.", "Switched to workspace 2.", 1.5) is False
 assert _is_ack_loop("Thanks.", "Glad to help.", 2.0) is True
 assert _is_ack_loop("Open browser", "Standing by.", 1.0) is False
+
+# --- Standalone voice stop phrases end the session cleanly without invoking reflex or brain ---
+assert _is_session_stop_phrase("Stop.") is True
+assert _is_session_stop_phrase("Okay, stop listening!") is True
+assert _is_session_stop_phrase("Please goodbye") is True
+assert _is_session_stop_phrase("Stop the music") is False
+assert _is_session_stop_phrase("Stop Spotify") is False
+assert _is_session_stop_phrase("Never stop learning") is False
+stop_called = []
+class StopClient(FakeClient):
+  def transcribe(self, pcm, sample_rate=16000):
+    return "Stop."
+class StopBrain:
+  name = "stop-brain"
+  def stream_reply(self, *a, **kw):
+    stop_called.append("brain")
+    return iter(["should not run"])
+stop_eng = VoiceEngine(
+  client=StopClient(),
+  brain=StopBrain(),
+  player=FakePlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-stop", enable_ipc=False),
+  reflex_fn=lambda *a, **kw: stop_called.append("reflex") or "nope",
+  once=False,
+)
+stop_eng._active_turn_id = 1
+stop_eng._run_turn(b"\x00\x04" * 1600, 1, threading.Event())
+assert stop_eng._stop_event.is_set(), "saying 'Stop.' must set _stop_event"
+assert not stop_called, f"stop phrase must not call reflex/brain: {stop_called}"
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)

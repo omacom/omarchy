@@ -140,6 +140,37 @@ _PASSIVE_ACK_PHRASES = _ASSISTANT_ONLY_ECHO_ACKS | _NOISE_INTERJECTIONS | frozen
 })
 
 
+_SESSION_STOP_PHRASES = frozenset({
+  "stop",
+  "stop listening",
+  "stop voice",
+  "stop session",
+  "stop dialogue",
+  "end session",
+  "end dialogue",
+  "end voice",
+  "close voice",
+  "exit voice",
+  "quit voice",
+  "turn off voice",
+  "goodbye",
+  "bye",
+  "bye bye",
+  "that's all",
+  "thats all",
+})
+
+_STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omarchy", "please"})
+
+
+def _is_session_stop_phrase(text: str) -> bool:
+  """Return True when the utterance is a standalone command to end the voice session."""
+  words = _norm_phrase(text).split()
+  while words and words[0] in _STOP_PREFIX_WORDS:
+    words.pop(0)
+  return bool(words) and " ".join(words) in _SESSION_STOP_PHRASES
+
+
 def _norm_phrase(text: str) -> str:
   return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
 
@@ -901,6 +932,11 @@ class VoiceEngine:
           return
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+
+      if _is_session_stop_phrase(user_text):
+        _vlog("session_stop", text=user_text)
+        self._stop_event.set()
+        return
 
       vm = _VOICE_SWITCH_RE.match(user_text.strip())
       if vm:
