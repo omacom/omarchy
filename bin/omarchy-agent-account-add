@@ -238,7 +238,7 @@ login_cli() {
   python3 - "$@" 3<&0 <<'PY' &
 import codecs, errno, fcntl, os, pty, re, select, signal, struct, subprocess, sys, termios
 
-ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+ANSI = re.compile(r"\x1b\[[0-9:;<=>?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 master_fd, slave_fd = pty.openpty()
 fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 1000, 0, 0))
 proc = subprocess.Popen(sys.argv[1:], stdin=3, stdout=slave_fd, stderr=slave_fd)
@@ -286,15 +286,18 @@ while True:
   if select.select([master_fd], [], [], 0.2)[0]:
     if not read_more():
       break
-  elif proc.poll() is not None:
+  if proc.poll() is not None:
     # Everything the login wrote is in the terminal by now. Take it and stop,
     # so a process that kept the terminal open cannot hold the panel.
     while select.select([master_fd], [], [], 0)[0]:
       if not read_more():
         break
     break
+buf += decode.decode(b"", final=True)
 if buf:
-  sys.stdout.write(ANSI.sub("", buf).replace("\r\n", "\n").replace("\r", ""))
+  tail = ANSI.sub("", buf).replace("\r\n", "\n").replace("\r", "")
+  if tail:
+    sys.stdout.write(tail if tail.endswith("\n") else tail + "\n")
 os.close(master_fd)
 sys.exit(proc.wait())
 PY

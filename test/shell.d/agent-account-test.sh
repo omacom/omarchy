@@ -39,6 +39,7 @@ if [[ ${1:-} == "auth" && ${2:-} == "login" ]]; then
     if [[ -t 1 ]]; then
       "${BROWSER:-omarchy-test-default-browser}" "https://claude.com/oauth/authorize"
       printf '\033[1mSign in at\033[0m https://claude.com/oauth/authorize\n'
+      printf 'Paste code here if prompted > '
       read -r pasted
       [[ -z ${OMARCHY_TEST_LOGIN_PASTED:-} ]] || printf '%s' "$pasted" >"$OMARCHY_TEST_LOGIN_PASTED"
     else
