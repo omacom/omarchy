@@ -1,0 +1,8 @@
+[Unit]
+Description=Save display backlight brightness to the ESP for the boot splash
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=-/usr/bin/omarchy-boot-backlight-save
+TimeoutStopSec=5s

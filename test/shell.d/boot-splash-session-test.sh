@@ -394,3 +394,112 @@ for gone_at in 0 1; do
   [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
 done
 pass "the wait for a GPU ends once the session's /run is gone"
+
+# restore_backlight reads the ESP credential staged at $run/backlight and dims
+# the matching backlight device before sway draws, clamping to >= 1 raw and
+# scaling by percentage when max_brightness changes.
+bl_root=$test_tmp/sys/class/backlight
+bl_run=$test_tmp/bl-run
+mkdir -p "$bl_root/intel_backlight" "$bl_root/nvidia_0" "$bl_run"
+sed -n '/^restore_backlight() {/,/^}/p' "$ROOT/default/splash/session" |
+  sed -e "s|/sys/class/backlight|$bl_root|g" >"$test_tmp/restore-backlight.sh"
+grep -qF "$bl_root/*" "$test_tmp/restore-backlight.sh" || fail "extracted restore_backlight from session"
+
+run_restore_backlight() {
+  sh -c 'run="$1"; devices="/dev/dri/card1"; firmware="/dev/dri/card0"; . "$2"; restore_backlight' \
+    sh "$bl_run" "$test_tmp/restore-backlight.sh"
+}
+
+printf '496\n' >"$bl_root/intel_backlight/brightness"
+printf '496\n' >"$bl_root/intel_backlight/max_brightness"
+printf '100\n' >"$bl_root/nvidia_0/brightness"
+printf '100\n' >"$bl_root/nvidia_0/max_brightness"
+printf 'device=intel_backlight\nbrightness=5\nmax=496\npercent=1\n' >"$bl_run/backlight"
+run_restore_backlight
+[[ $(<"$bl_root/intel_backlight/brightness") == "5" && $(<"$bl_root/nvidia_0/brightness") == "100" ]] ||
+  fail "restore_backlight writes exact saved raw brightness to the matching device only"
+
+# If max_brightness changed across a kernel update, fall back to scaling percent.
+printf '1000\n' >"$bl_root/intel_backlight/brightness"
+printf '1000\n' >"$bl_root/intel_backlight/max_brightness"
+printf 'device=intel_backlight\nbrightness=5\nmax=496\npercent=20\n' >"$bl_run/backlight"
+run_restore_backlight
+[[ $(<"$bl_root/intel_backlight/brightness") == "200" ]] ||
+  fail "restore_backlight scales percent when max_brightness changes"
+
+# Never allow brightness 0 to black out the drive-unlock prompt.
+printf '496\n' >"$bl_root/intel_backlight/brightness"
+printf '496\n' >"$bl_root/intel_backlight/max_brightness"
+printf 'device=intel_backlight\nbrightness=0\nmax=496\npercent=0\n' >"$bl_run/backlight"
+run_restore_backlight
+[[ $(<"$bl_root/intel_backlight/brightness") == "1" ]] ||
+  fail "restore_backlight clamps zero brightness to at least 1 raw"
+pass "restore_backlight restores exact raw brightness, scales across max changes, and clamps above zero"
+
+# omarchy-boot-backlight-save formats clamped credentials, writes distinct vfat
+# ESPs for Limine and systemd-boot, deduplicates shared ESPs, skips non-FAT
+# targets, and no-ops when no display backlight exists.
+save_tmp=$test_tmp/save-backlight
+mkdir -p "$save_tmp/esp-limine" "$save_tmp/esp-sboot" "$save_tmp/esp-nonfat" "$save_tmp/bl/intel_backlight" "$save_tmp/bl-empty"
+awk '
+  /^(format_backlight_credential|discard_staged|publish|resolve_esp|write_esp_credentials)\(\) \{/ { copying = 1 }
+  copying { print }
+  /^}/ { copying = 0 }
+' "$ROOT/bin/omarchy-boot-backlight-save" >"$save_tmp/save-funcs.sh"
+printf 'ESP_PATH="%s"\n' "$save_tmp/esp-limine" >"$save_tmp/limine.conf"
+printf '0\n' >"$save_tmp/bl/intel_backlight/brightness"
+printf '496\n' >"$save_tmp/bl/intel_backlight/max_brightness"
+
+run_save_funcs() {
+  bash -c '
+    set -euo pipefail
+    source "$1"
+    CREDENTIAL=loader/credentials/omarchy-backlight.cred
+    BACKLIGHT_ROOT=$2
+    staged=""
+    omarchy-hw-display() { OMARCHY_BACKLIGHT_PATH="$OMARCHY_BACKLIGHT_PATH" bash "'"$ROOT"'/bin/omarchy-hw-display"; }
+    omarchy-boot-partitions() { printf "/dev/null\t%s\n" "'"$save_tmp"'/esp-sboot"; }
+    eval "$3"
+  ' _ "$save_tmp/save-funcs.sh" "$save_tmp/bl" "$1"
+}
+
+run_save_funcs '
+  stat() { echo msdos; }
+  payload=$(format_backlight_credential "$BACKLIGHT_ROOT")
+  write_esp_credentials "'"$save_tmp"'/limine.conf" limine systemd-boot
+' || fail "omarchy-boot-backlight-save writes credentials for Limine and systemd-boot"
+
+for esp in "$save_tmp/esp-limine" "$save_tmp/esp-sboot"; do
+  cred="$esp/loader/credentials/omarchy-backlight.cred"
+  [[ -f $cred ]] || fail "omarchy-boot-backlight-save writes credential to $esp"
+  grep -qx 'device=intel_backlight' "$cred" || fail "credential records device"
+  grep -qx 'brightness=5' "$cred" || fail "credential clamps raw 0 up to 1% (5/496)" "$(<"$cred")"
+  grep -qx 'max=496' "$cred" || fail "credential records max_brightness"
+  grep -qx 'percent=1' "$cred" || fail "credential records percent"
+done
+
+# Unchanged credentials do not rewrite the ESP file.
+cred="$save_tmp/esp-limine/loader/credentials/omarchy-backlight.cred"
+before_inode=$(stat -c %i "$cred")
+run_save_funcs '
+  stat() { echo msdos; }
+  payload=$(format_backlight_credential "$BACKLIGHT_ROOT")
+  write_esp_credentials "'"$save_tmp"'/limine.conf" limine
+'
+[[ $(stat -c %i "$cred") == "$before_inode" ]] ||
+  fail "publish skips rewriting an unchanged ESP credential"
+
+# Non-FAT targets are skipped without writing.
+printf 'ESP_PATH="%s"\n' "$save_tmp/esp-nonfat" >"$save_tmp/nonfat.conf"
+run_save_funcs '
+  payload=$(format_backlight_credential "$BACKLIGHT_ROOT")
+  write_esp_credentials "'"$save_tmp"'/nonfat.conf" limine
+'
+[[ ! -e $save_tmp/esp-nonfat/loader ]] ||
+  fail "omarchy-boot-backlight-save skips non-FAT ESP targets"
+
+# Systems without a display backlight return non-zero from format_backlight_credential.
+if run_save_funcs 'format_backlight_credential "'"$save_tmp"'/bl-empty"' >/dev/null 2>&1; then
+  fail "format_backlight_credential fails cleanly when no backlight exists"
+fi
+pass "omarchy-boot-backlight-save writes clamped credentials for both boot loaders and skips desktops and non-FAT targets"
