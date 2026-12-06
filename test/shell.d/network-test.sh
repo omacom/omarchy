@@ -495,6 +495,8 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         print("SixOnly:WPA3:6455 MHz")
         print("MixedPin:WPA3:6135 MHz")
         print("MixedPin:WPA2:5200 MHz")
+        print("MixedAuth:WPA3:6135 MHz")
+        print("MixedAuth:WPA2:5200 MHz")
         print("-dash-net:WPA2:5180 MHz")
     else:
         print("*:Quattro:74:WPA2 WPA3:6135 MHz")
@@ -734,6 +736,10 @@ printf 'top-secret-psk\n' | wifi_cli connect SixOnly --password-stdin --json >/d
 grep -q "top-secret-psk" "$NET_STATE_DIR/nmcli.log" && fail "wifi PSK secret leaked into nmcli argv"
 grep -q "connection.autoconnect no" "$NET_STATE_DIR/nmcli.log" || fail "new PSK profile must disable autoconnect until secret is saved"
 grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID should use sae"
+grep -q "ssid SixOnly .*802-11-wireless.band 6GHz" "$NET_STATE_DIR/nmcli.log" ||
+  fail "new profiles should prefer 6 GHz when available" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
+  fail "new profiles must clear the temporary band restriction after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
 grep -q "set wifi-sec.psk top-secret-psk" "$NET_STATE_DIR/nmcli_stdin.log" || fail "PSK written via stdin"
 grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "autoconnect must not be set inside nmcli connection edit (triggers interactive save prompt)"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "autoconnect must be enabled via connection modify after connection up"
@@ -772,7 +778,21 @@ printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/nu
 grep -q "ssid -dash-net" "$NET_STATE_DIR/nmcli.log" || fail "wifi connect handles leading-dash SSID after --"
 grep -q "ssid -dash-net .*802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
   fail "new profiles prefer 5 GHz when the SSID is available there" "$(cat "$NET_STATE_DIR/nmcli.log")"
-pass "wifi CLI connect supports SSIDs starting with a dash after --"
+grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
+  fail "5 GHz preference must be cleared after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'mixed-auth-secret\n' | wifi_cli connect MixedAuth --password-stdin >/dev/null
+grep -q "ssid MixedAuth .*wifi-sec.key-mgmt sae .*802-11-wireless.band 6GHz" "$NET_STATE_DIR/nmcli.log" ||
+  fail "security detection must use the preferred 6 GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+: >"$NET_STATE_DIR/nmcli.log"
+wifi_cli connect OpenNet >/dev/null
+grep -q "ssid OpenNet .*802-11-wireless.band bg" "$NET_STATE_DIR/nmcli.log" ||
+  fail "2.4 GHz should be selected when no faster band is visible" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
+  fail "2.4 GHz preference must be cleared after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
+pass "wifi CLI connect prefers 6, then 5, then 2.4 GHz without saving a band restriction"
 
 # 6. Wi-Fi enterprise connect: succeeds without interactive edit save prompt, rolls back on failure
 : >"$NET_STATE_DIR/nmcli.log"
