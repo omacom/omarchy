@@ -1,13 +1,18 @@
 -- On Apple Silicon, Apple's wide-gamut displays show sRGB oversaturated: the
 -- built-in panel, the Pro Display XDR, the Studio Display and the Studio XDR.
 -- macOS matches colors to them itself, so the Mac's display controller sends
--- their native gamut, and Asahi's driver has no Colorspace property to say the
--- signal is sRGB. Have Hyprland map sRGB into the gamut their EDID reports,
--- and keep it from signalling a wide gamut: it labels that gamut BT.2020, so
--- it would otherwise ask the display for BT.2020, which a display or the
--- kernel can turn down, leaving the screen black. Other monitors get sRGB,
--- Hyprland's default: they map the signal themselves, and mapping it twice
--- washes the colors out.
+-- their native gamut unless told otherwise. Have Hyprland map sRGB into the
+-- gamut their EDID reports, and on kernels whose display driver exposes
+-- Colorspace keep it from signalling a wide gamut (supports_wide_color = -1):
+-- Hyprland labels the edid preset BT.2020, but the picture is already in the
+-- display's own gamut, and asking for BT.2020 can be rejected by a display or
+-- the kernel, leaving the screen black. That also turns off Hyprland's HDR
+-- detection on those displays, which Asahi can't drive yet. Other monitors get
+-- sRGB, Hyprland's default: they map the signal themselves, and mapping it
+-- twice washes the colors out. A desc: rule of the user's that matches an
+-- Apple display and another monitor is one rule with one cm, so that monitor
+-- gets EDID color too, until a rule for its port or a narrower description
+-- says otherwise.
 --
 -- A workaround for the Asahi display driver: remove it once that handles color.
 --
@@ -69,13 +74,17 @@ end
 -- every monitor would stay on that display after its own rule. So a copy goes
 -- to "desc:" and the description, and every desc: rule of the user's goes out
 -- with one more space after "desc:": no rule of the user's can then have a
--- copy's name, and each still matches the same displays. This rests on two
+-- copy's name, and each still matches the same displays. This rests on three
 -- things Hyprland 0.57.2 does: it trims whitespace around the description it
--- matches (CMonitor::matchesStaticSelector, src/output/Monitor.cpp), and it
--- merges and replaces rules by their exact name (hlMonitor in
--- src/config/lua/bindings/LuaBindingsConfigRules.cpp, and
--- CMonitorRuleManager::add). If it stops trimming, the user's desc: rules stop
--- matching; if it matches names loosely, the merged fields leak again.
+-- matches (CMonitor::matchesStaticSelector, src/output/Monitor.cpp:1149);
+-- hl.monitor merges a call into the rule with exactly its name (hlMonitor in
+-- src/config/lua/bindings/LuaBindingsConfigRules.cpp:1098); and
+-- CMonitorRuleManager::add erases that rule and appends the new one, so a
+-- re-sent rule moves to the end (std::erase_if + emplace_back in
+-- src/config/shared/monitor/MonitorRuleManager.cpp:36-38). If it stops
+-- trimming, the user's desc: rules stop matching; if it matches names loosely,
+-- the merged fields leak again; if it updates a rule in place, the replays
+-- below no longer decide which rule wins.
 local function copy_output(description)
   return "desc:" .. description
 end
@@ -251,9 +260,14 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
 
   -- A rule loaded before its monitor was plugged in couldn't see which
   -- display it was for, so check again when one arrives. Hyprland moves a
-  -- re-sent rule to the end, so once one changes, every rule after it is
+  -- re-sent rule to the end (CMonitorRuleManager::add,
+  -- MonitorRuleManager.cpp:36-38), so once one changes, every rule after it is
   -- re-sent too and the order that decides which wins stays the same. A
   -- built-in panel connected after the rules loaded gets its copy first.
+  -- Unplugging isn't checked: a port rule is rechecked when the next monitor
+  -- arrives on that port, and a desc: rule matching an Apple display and
+  -- another monitor keeps EDID color for the other one until a reload or until
+  -- a monitor it matches is plugged in.
   hl.on("monitor.added", function(added)
     local name = added and added.name
     local description = ""
