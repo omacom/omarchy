@@ -134,6 +134,8 @@
   "appearance.workspace-layout.scrolling": {"icon":"󰝥","label":"Scrolling","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"scrolling\" ]]","action":"omarchy-hyprland-workspace-layout-default scrolling"},
   "appearance.animations-on": {"icon":"󰗘","label":"Animations On","when":"omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
   "appearance.animations-off": {"icon":"󰗘","label":"Animations Off","when":"! omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
+  "appearance.video-backgrounds-on": {"icon":"󰕧","label":"Video Backgrounds On","when":"[[ -f ~/.local/state/omarchy/toggles/video-backgrounds-off ]]","action":"omarchy-toggle-video-backgrounds"},
+  "appearance.video-backgrounds-off": {"icon":"󰕧","label":"Video Backgrounds Off","when":"[[ ! -f ~/.local/state/omarchy/toggles/video-backgrounds-off ]]","action":"omarchy-toggle-video-backgrounds"},
 
   // Trigger
   "trigger.toggle": {"icon":"󰔎","label":"Toggle","aliases":["toggle","toggles"]},

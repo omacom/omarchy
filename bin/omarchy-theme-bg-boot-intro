@@ -10,6 +10,8 @@ current_dir="$state_home/omarchy/current"
 current_background_link="$current_dir/background"
 marker="$state_home/omarchy/background-intro.session-id"
 toggle="$state_home/omarchy/toggles/background-intros-off"
+# Intros are played by OWE, which is stopped while video backgrounds are off.
+videos_off="$state_home/omarchy/toggles/video-backgrounds-off"
 video_extensions=(mp4 m4v mov webm mkv avi)
 
 resolve_intro() {
@@ -44,7 +46,7 @@ prepare_theme_intro() {
   local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}
   local -a names=()
   [[ -n $theme && $theme != .* && $theme != */* ]] || return 0
-  [[ ! -f $toggle ]] && ! animations_off || return 0
+  [[ ! -f $toggle && ! -f $videos_off ]] && ! animations_off || return 0
   owe warm >/dev/null 2>&1 || return 0
   [[ $(cat "$current_dir/theme.name" 2>/dev/null) != "$theme" ]] || return 0
   remembered=$(cat "$state_home/omarchy/theme-backgrounds/$theme" 2>/dev/null || true)
@@ -96,9 +98,9 @@ case ${1:-} in
     exit 0
     ;;
   # The clip that would play for a background, or the current one, now: none
-  # while intros or animations are off.
+  # while intros, video backgrounds or animations are off.
   --resolve-startup | --resolve-enabled)
-    if [[ ! -f $toggle ]] && ! animations_off; then
+    if [[ ! -f $toggle && ! -f $videos_off ]] && ! animations_off; then
       resolve_intro "${2:-}" || true
     fi
     exit 0
@@ -125,7 +127,7 @@ printf '%s\n' "$session_id" >"$marker.staged"
 mv -f "$marker.staged" "$marker"
 exec 9>&-
 
-if [[ -f $toggle ]] || animations_off; then
+if [[ -f $toggle || -f $videos_off ]] || animations_off; then
   exit 0
 fi
 
@@ -144,6 +146,6 @@ done
 (( SECONDS < deadline )) || exit 0
 
 # A selection or setting changed while OWE was starting no longer permits this intro.
-if [[ ! -f $toggle && $intro == "$(resolve_intro || true)" ]] && ! animations_off; then
+if [[ ! -f $toggle && ! -f $videos_off && $intro == "$(resolve_intro || true)" ]] && ! animations_off; then
   owe intro --start first-frame "$intro"
 fi
