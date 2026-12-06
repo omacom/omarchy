@@ -257,6 +257,7 @@ Panel {
     if (current && current.refreshes.length > 0) list.push("refresh")
     if (mirrorAvailable) list.push("mirror")
     if (layoutMovable) list.push("layout")
+    if (disabledDisplays.length > 0) list.push("disabled")
     return list
   }
 
@@ -267,6 +268,7 @@ Panel {
     if (section === "refresh") return current ? current.refreshes.length : 0
     if (section === "mirror") return mirrorModes.length
     if (section === "layout") return 1
+    if (section === "disabled") return disabledDisplays.length
     return 0  // sliders: only the sentinel at -1
   }
 
@@ -309,7 +311,7 @@ Panel {
       var next = Math.max(0, Math.min(segments.length - 1, currentIndex + delta))
       selectDisplay(segments[next].name)
       selectedIndex = next
-    } else if (focusSection === "scale" || focusSection === "resolution" || focusSection === "refresh" || focusSection === "mirror") {
+    } else if (focusSection === "scale" || focusSection === "resolution" || focusSection === "refresh" || focusSection === "mirror" || focusSection === "disabled") {
       selectedIndex = Math.max(0, Math.min(sectionCount(focusSection) - 1, selectedIndex + delta))
     }
   }
@@ -317,6 +319,10 @@ Panel {
   function activateCursor() {
     if (focusSection === "mirror" && selectedIndex >= 0 && selectedIndex < mirrorModes.length) {
       setMirror(mirrorModes[selectedIndex] === "mirror")
+      return
+    }
+    if (focusSection === "disabled" && selectedIndex >= 0 && selectedIndex < disabledDisplays.length) {
+      enableDisplay(disabledDisplays[selectedIndex].name)
       return
     }
     if (!current) return
@@ -567,7 +573,13 @@ Panel {
       }
       runAction(["omarchy-hyprland-monitor-internal", "off"])
     } else {
-      runAction(["hyprctl", "eval", "hl.monitor({ output = \"" + name + "\", disabled = true })"])
+      // Recheck active physical outputs when the queued command executes so
+      // back-to-back disables before a state read finishes cannot turn off
+      // every display.
+      var lua = "local other = false; for _, m in ipairs(hl.get_monitors()) do "
+        + "if not m.disabled and m.name ~= \"FALLBACK\" and m.name ~= \"" + name + "\" then other = true; break end end; "
+        + "if other then hl.monitor({ output = \"" + name + "\", disabled = true }) end"
+      runAction(["hyprctl", "eval", lua])
     }
   }
 
@@ -1446,15 +1458,20 @@ Panel {
                 Rectangle {
                   id: disabledChip
                   required property var modelData
+                  required property int index
+
+                  readonly property bool picked: root.cursorActive && root.focusSection === "disabled" && root.selectedIndex === index
+                  readonly property bool hot: disabledMouse.containsMouse || picked
+                  onPickedChanged: if (picked) root.ensureCursorVisible(disabledChip)
 
                   height: disabledLabel.implicitHeight + Style.spacing.controlPaddingY * 2
                   width: disabledLabel.implicitWidth + Style.spacing.sm * 2
                   radius: Style.cornerRadius > 0 ? Style.space(3) : 0
-                  color: disabledMouse.containsMouse
+                  color: hot
                     ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent)
                     : "transparent"
-                  border.width: 1
-                  border.color: disabledMouse.containsMouse
+                  border.width: picked ? 2 : 1
+                  border.color: hot
                     ? Commons.Color.accent
                     : Qt.darker(root.bar.foreground, 1.8)
 
@@ -1463,7 +1480,7 @@ Panel {
                     anchors.centerIn: parent
                     textFormat: Text.PlainText
                     text: Commons.I18n.t("monitor.disabledTag").arg(disabledChip.modelData.name)
-                    color: disabledMouse.containsMouse
+                    color: disabledChip.hot
                       ? root.bar.foreground
                       : Qt.darker(root.bar.foreground, 1.55)
                     font.family: root.bar.fontFamily
@@ -1477,6 +1494,7 @@ Panel {
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onClicked: root.enableDisplay(disabledChip.modelData.name)
+                    onContainsMouseChanged: if (containsMouse) root.pointAt("disabled", disabledChip.index)
                   }
 
                   PanelToolTip {
