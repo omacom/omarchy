@@ -20,6 +20,7 @@ Item {
   property bool startupMediaReady: false
   readonly property bool desktopReady: !host || (!host.pluginReloading && (!host.pluginRegistry || !host.pluginRegistry.scanning) && (!("bar" in host) || !!host.bar))
   property bool checked: false
+  property bool introStarted: false
   property string themeToken: ""
   property string transitionToken: ""
   readonly property string startupBackgroundPath: Quickshell.env("OMARCHY_STARTUP_BACKGROUND")
@@ -70,7 +71,17 @@ Item {
     startupPending = false
   }
 
-  onDesktopReadyChanged: revealStartup()
+  // A slow desktop would otherwise play the opening frames behind the startup cover.
+  function startIntro() {
+    if (!checked || introStarted || (!sessionConsumed && !desktopReady)) return
+    introStarted = true
+    introProc.running = true
+  }
+
+  onDesktopReadyChanged: {
+    Qt.callLater(startIntro)
+    revealStartup()
+  }
 
   // startup-cover.qml covers the screen from before this shell has loaded
   // until the reveal. It fades out when told, quitting once it has, which
@@ -338,7 +349,8 @@ Item {
   Component.onCompleted: {
     checked = true
     if (!startupBackgroundPath && !startupPending) startupBackground.running = true
-    introProc.running = true
+    // Let the shell finish constructing and start its initial plugin scan.
+    Qt.callLater(startIntro)
   }
 
   onBackgroundActiveChanged: {

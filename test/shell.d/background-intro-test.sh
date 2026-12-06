@@ -241,7 +241,7 @@ PATH="$command_bin:$PATH" HOME="$intro_home" OMARCHY_PATH="$prepare_root" COMMAN
 [[ ! -s $command_log ]] || fail "disabled intros do not warm the renderer"
 pass "picker preparation respects the remembered background, login startup, and intro toggle"
 
-require_quickshell "BackgroundIntro framePoll failure cutoff test"
+require_quickshell "BackgroundIntro startup and framePoll tests"
 
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$test_tmp"' EXIT
@@ -259,6 +259,9 @@ printf '%s\n' "$*" >>"$OMARCHY_QML_TEST_OWE_LOG"
 exit 1
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" "$QML_FIXTURE_TMP/bin/owe"
+
+OMARCHY_SESSION_ID=fresh-startup-test-session \
+  run_qml_fixture background-intro-startup "BackgroundIntro waits for the desktop before starting the login intro" services Commons Ui
 
 owe_poll_log="$QML_FIXTURE_TMP/owe-poll.log"
 : >"$owe_poll_log"
