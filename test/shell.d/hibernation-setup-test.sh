@@ -26,7 +26,7 @@ printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
 printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
 printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
-printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
+printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\n[[ $2 == FSTYPE ]] && echo "${ROOT_FSTYPE:-btrfs}"\nexit 0\n' >"$rtmp/bin/findmnt"
 
 # Root ownership is not the test's to give.
 cat >"$rtmp/bin/sudo" <<'SH'
@@ -88,8 +88,14 @@ setup() {
     bash "$rtmp/setup" "$@" >"$rtmp/out" 2>&1
 }
 
-# Lockdown leaves image_size present but removes disk from the sleep states.
+# An XFS root has no btrfs swapfile layout: skip before writing anything.
 machine
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" ROOT_FSTYPE=xfs setup --force || fail "an XFS root is a nonfatal skip" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/out") == *"Skipping hibernation setup"* && ! -e $drop_in && ! -s $rtmp/rebuilds ]] ||
+  fail "an XFS root is skipped without changing anything" "$(<"$rtmp/out")"
+pass "an XFS root is skipped without changing anything"
+
+# Lockdown leaves image_size present but removes disk from the sleep states.
 printf 'freeze mem\n' >"$rtmp/sys/state"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "unavailable hibernation is a nonfatal skip" "$(<"$rtmp/out")"
 [[ $(<"$rtmp/out") == "Hibernation is unavailable with the running kernel"* &&

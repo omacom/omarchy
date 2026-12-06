@@ -30,6 +30,12 @@ echo "${BOOT_BACKEND:-limine}"
 STUB
 chmod +x "$fake_bin/omarchy-boot-backend"
 
+cat >"$fake_bin/findmnt" <<'STUB'
+#!/bin/bash
+echo "${ROOT_FSTYPE:-btrfs}"
+STUB
+chmod +x "$fake_bin/findmnt"
+
 configure() {
   TEST_LOG="$test_tmp/calls.log" \
   PATH="$fake_bin:$PATH" \
@@ -55,3 +61,10 @@ for backend in systemd-boot none; do
     fail "with backend $backend, snapshot configure enables cleanup without Limine snapshot sync" "$(cat "$test_tmp/calls.log")"
   pass "with backend $backend, Limine snapshot sync stays off"
 done
+
+# An XFS root has no Snapper backend: the leaf must change nothing rather
+# than fail the install under bash -e.
+: >"$test_tmp/calls.log"
+ROOT_FSTYPE=xfs configure
+[[ ! -s $test_tmp/calls.log ]] || fail "on XFS, snapshot configure touches nothing" "$(cat "$test_tmp/calls.log")"
+pass "on XFS, snapshot configure is skipped"

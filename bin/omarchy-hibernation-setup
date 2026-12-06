@@ -36,6 +36,13 @@ if [[ $(omarchy-boot-backend) == none ]]; then
   exit 0
 fi
 
+# The swapfile is a btrfs subvolume, and the resume offset comes from btrfs.
+# An XFS root (the LVM-on-LUKS default) has no such setup.
+if [[ $(findmnt -no FSTYPE / 2>/dev/null) != "btrfs" ]]; then
+  echo "Skipping hibernation setup (the swapfile layout is btrfs-only)"
+  exit 0
+fi
+
 MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
 SWAP_FILE="/swap/swapfile"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"

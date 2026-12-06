@@ -47,9 +47,10 @@ trap - EXIT
 # Audio stack is up
 wait_until "pipewire is running" 30 wpctl status
 
-# Root filesystem is btrfs as installed
-[[ $(findmnt -no FSTYPE /) == "btrfs" ]] || fail "root filesystem is btrfs"
-pass "root filesystem is btrfs"
+# Root filesystem is one the installer creates: btrfs, or XFS on LVM
+root_fstype=$(findmnt -no FSTYPE /)
+[[ $root_fstype == "btrfs" || $root_fstype == "xfs" ]] || fail "root filesystem is btrfs or xfs (got $root_fstype)"
+pass "root filesystem is $root_fstype"
 
 # Omarchy reports its version
 omarchy-version >/dev/null || fail "omarchy-version works"
