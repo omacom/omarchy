@@ -12,7 +12,7 @@ systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 
 # The environment exported these values to the user manager, which outlives the agent.
 manager_environment=$(systemctl --user show-environment)
-if grep -Fqx -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy/ssh-agent" -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh" <<<"$manager_environment"; then
+if grep -Fqx -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent" -e "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh" <<<"$manager_environment"; then
   systemctl --user unset-environment SSH_AUTH_SOCK
 dbus-update-activation-environment --systemd --unset=SSH_AUTH_SOCK 2>/dev/null || true
 fi
