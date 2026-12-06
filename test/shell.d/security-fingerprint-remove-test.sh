@@ -327,3 +327,23 @@ expected_clean=$'#%PAM-1.0\n# Touch ID uses pam_fprintd.so and omarchy-hw-laptop
 [[ $(cat "$test_tmp/etc/pam.d/sudo") == "$expected_clean" && $(cat "$test_tmp/etc/pam.d/polkit-1") == "$expected_clean" ]] ||
   fail "removal strips active -auth and gate rules while preserving comments" "$(cat "$test_tmp/etc/pam.d/sudo")"
 pass "--active and --disable match active -auth rules and preserve comments"
+
+# Continued PAM rules (backslash line continuations) are matched by --active and
+# removed cleanly in full by --disable without touching comments ending in \.
+cat >"$test_tmp/etc/pam.d/sudo" <<'EOF'
+#%PAM-1.0
+# Touch ID note \
+auth      [success=1 default=ignore] \
+          pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+-auth     sufficient \
+          pam_fprintd.so
+auth include system-auth
+EOF
+bash "$copy" --active || fail "--active recognizes continued -auth pam_fprintd.so rules"
+cp "$test_tmp/etc/pam.d/sudo" "$test_tmp/etc/pam.d/polkit-1"
+direct_user=alice expected=alice allow_sed=1 run_remove || fail "removal cleans continued -auth and gate rules" "$(cat "$output")"
+unset allow_sed
+expected_cont_clean=$'#%PAM-1.0\n# Touch ID note \\\nauth include system-auth'
+[[ $(cat "$test_tmp/etc/pam.d/sudo") == "$expected_cont_clean" && $(cat "$test_tmp/etc/pam.d/polkit-1") == "$expected_cont_clean" ]] ||
+  fail "removal strips complete continued -auth and gate rules while preserving comment backslashes" "$(cat "$test_tmp/etc/pam.d/sudo")"
+pass "--active and --disable handle continued PAM rules and comment backslashes"

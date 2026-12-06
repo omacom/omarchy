@@ -75,3 +75,33 @@ PATH="$pam_tmp/bin:$PATH" bash "$pam_tmp/apply.sh" >/dev/null
 [[ $(cat "$pam_tmp/etc/pam.d/sudo") == "$expected_sudo" && $(cat "$pam_tmp/etc/pam.d/polkit-1") == "$expected_polkit" ]] ||
   fail "apply-fingerprint-pam is idempotent on re-run" "$(cat "$pam_tmp/etc/pam.d/polkit-1")"
 pass "omarchy-apply-fingerprint-pam recognizes -auth rules, never gates comments, and is idempotent"
+
+# Continued PAM rules (backslash line continuations): an already-gated continued
+# rule is left untouched (no ungated duplicate at line 1), an ungated continued
+# rule gets the clamshell gate immediately before its first line, and a comment
+# ending in backslash never joins with the next line.
+cat >"$pam_tmp/etc/pam.d/sudo" <<'EOF'
+#%PAM-1.0
+auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+-auth     sufficient \
+          pam_fprintd.so
+auth      include      system-auth
+EOF
+cat >"$pam_tmp/etc/pam.d/polkit-1" <<'EOF'
+#%PAM-1.0
+# Touch ID note \
+-auth     sufficient \
+          pam_fprintd.so
+auth      include      system-auth
+EOF
+
+expected_gated_sudo=$(cat "$pam_tmp/etc/pam.d/sudo")
+PATH="$pam_tmp/bin:$PATH" bash "$pam_tmp/apply.sh" >/dev/null
+
+[[ $(cat "$pam_tmp/etc/pam.d/sudo") == "$expected_gated_sudo" ]] ||
+  fail "apply-fingerprint-pam does not duplicate an already-gated continued -auth rule" "$(cat "$pam_tmp/etc/pam.d/sudo")"
+
+expected_cont_polkit=$'#%PAM-1.0\n# Touch ID note \\\nauth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed\n-auth     sufficient \\\n          pam_fprintd.so\nauth      include      system-auth'
+[[ $(cat "$pam_tmp/etc/pam.d/polkit-1") == "$expected_cont_polkit" ]] ||
+  fail "apply-fingerprint-pam gates a continued -auth rule before its first line and ignores comment backslashes" "$(cat "$pam_tmp/etc/pam.d/polkit-1")"
+pass "omarchy-apply-fingerprint-pam handles continued PAM rules without duplicating or misplacing the gate"

@@ -28,10 +28,16 @@ as_root() {
 # $OMARCHY_PATH trees but leaves /usr/bin untouched.
 fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
 
-# Match active PAM auth rules, never comments or arguments to another module.
+# Match active PAM auth rules (including backslash line continuations), never
+# comments or arguments to another module.
 auth_module='^[[:blank:]]*-?auth[[:blank:]]+(\[[^]#]+\]|[^[:blank:]#]+)[[:blank:]]+([^[:blank:]#]*/)?'
 fingerprint_rule="${auth_module}pam_fprintd\.so([[:blank:]#]|$)"
 gate_rule="${auth_module}pam_exec\.so[[:blank:]]+([^#]*[[:blank:]])?([^[:blank:]#]*/)?omarchy-hw-laptop-closed([[:blank:]#]|$)"
+
+pam_has_rule() {
+  local rule=$1 pam=$2
+  sed -E ':c; /^[^#]*\\$/ { $! { N; s/\\\n/ /; bc; }; }' "$pam" | grep -Eq "$rule"
+}
 
 configure_stack() {
   local pam=$1
@@ -40,14 +46,22 @@ configure_stack() {
     name=polkit
   fi
 
-  if ! grep -Eq "$fingerprint_rule" "$pam"; then
+  if ! pam_has_rule "$fingerprint_rule" "$pam"; then
     echo "Configuring $name for fingerprint authentication..."
     as_root sed -i '1i auth      sufficient pam_fprintd.so' "$pam"
   fi
-  if ! grep -Eq "$gate_rule" "$pam"; then
+  if ! pam_has_rule "$gate_rule" "$pam"; then
     echo "Adding clamshell gate to $name..."
     # Insert immediately before pam_fprintd so success=1 skips exactly it.
-    as_root sed -Ei "\\@${fingerprint_rule}@i $fprintd_gate" "$pam"
+    as_root sed -Ei \
+      -e ':c' \
+      -e '/^[^#]*\\$/ { $! { N; bc; }; }' \
+      -e 'h' \
+      -e 's/\\\n/ /g' \
+      -e "\\@${fingerprint_rule}@ { g; i $fprintd_gate" \
+      -e 'b; }' \
+      -e 'g' \
+      "$pam"
   fi
 }
 
