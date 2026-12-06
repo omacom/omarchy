@@ -3104,6 +3104,8 @@ Item {
     property bool inTraySection: false
     // Whether a fullscreen window covers this widget's bar surface.
     readonly property bool underFullscreen: !!owner && !!owner.window && !!owner.window.underFullscreen
+    // Whether this widget's bar surface is parked off-screen by auto-hide.
+    readonly property bool barTucked: !!owner && !!owner.window && !!owner.window.tucked
     readonly property string moduleName: root.entryId(entry)
     readonly property var moduleSettings: root.entrySettings(entry)
     readonly property string customType: root.customModuleType(entry)
@@ -3215,6 +3217,7 @@ Item {
     onFixedEdgeChanged: injectProps()
     onInTraySectionChanged: injectProps()
     onUnderFullscreenChanged: injectProps()
+    onBarTuckedChanged: injectProps()
 
     function injectProps() {
       var target = activeItem
@@ -3229,6 +3232,7 @@ Item {
       if ("settings" in target) target.settings = moduleSettings
       if ("underFullscreen" in target && ((registered && firstParty) || target.acceptsUnderFullscreen === true))
         target.underFullscreen = underFullscreen
+      if ("barTucked" in target) target.barTucked = barTucked
     }
 
     Component {
