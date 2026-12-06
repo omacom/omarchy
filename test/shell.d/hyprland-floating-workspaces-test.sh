@@ -241,6 +241,7 @@ function window(address, workspace, options)
     floating = options.floating or false,
     fullscreen = options.fullscreen or 0,
     pinned = false,
+    mapped = true,
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
@@ -590,6 +591,82 @@ assert(stubborn.size.y == 900 and stubborn.at.y == bar + titlebar, "an app that 
   fail "a window floated where it was tiled keeps its titlebar in view"
 fi
 pass "a window floated where it was tiled keeps its titlebar in view"
+
+# A busy app answers later than the first look, 100ms on. Its window is looked
+# at every 100ms for up to a second, until its size changes, and only then put
+# back in view. A window moved by hand meanwhile keeps its size and stays where
+# it was put, and one closed meanwhile is left alone.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local bar, titlebar = 30, 30
+local queued, moves = {}, 0
+hl.timer = function(callback, options)
+  assert(options.timeout == 100, "a look was not 100ms after the last one")
+  table.insert(queued, callback)
+end
+local function step()
+  table.remove(queued, 1)()
+end
+local base_dispatch = hl.dispatch
+hl.dispatch = function(action)
+  if action.kind == "place" and action.geometry == "at" then moves = moves + 1 end
+  base_dispatch(action)
+end
+-- The app grows back around its middle to a height of its own.
+local function answer(target, height)
+  target.at.y = target.at.y - (height - target.size.y) / 2
+  target.size.y = height
+end
+
+local late = window("0x1", 1, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(late)
+o.toggle_floating()()
+assert(late.at.y == bar + titlebar and #queued == 1, "setup: Super + T did not bring the window into view and look again")
+step() step() step()
+assert(#queued == 1 and late.at.y == bar + titlebar, "the window was not looked at again while its app had not answered")
+answer(late, 900)
+step()
+assert(late.at.y == bar + titlebar and late.size.y == 900, "an app that answered 400ms on has its titlebar out of view")
+assert(#queued == 0, "the window was still looked at after its app answered")
+
+local silent = window("0x2", 2, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(silent)
+o.toggle_floating()()
+local looks = 0
+while #queued > 0 do step() looks = looks + 1 end
+assert(looks == 10, "a window whose app never answered was looked at " .. looks .. " times, not for a second")
+
+local moved = window("0x3", 3, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(moved)
+o.toggle_floating()()
+step()
+moved.at = { x = 900, y = 0 }
+moves = 0
+while #queued > 0 do step() end
+assert(moves == 0 and moved.at.y == 0, "a window moved by hand after the first look was moved back")
+
+local closed = window("0x4", 4, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(closed)
+o.toggle_floating()()
+closed.mapped = false
+answer(closed, 900)
+moves = 0
+step()
+assert(moves == 0 and #queued == 0, "a window closed before the first look was still moved or looked at")
+
+local stubborn = window("0x5", 6, { at = { x = 10, y = 40 }, size = { x = 1265, y = 400 } })
+window("0x6", 6, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 400 } })
+o.workspace_mode({ workspace = "6", mode = "floating" })
+assert(#queued == 2, "setup: the layout switch did not look again at the two windows it kept in place")
+for _ = 1, 4 do step() end
+assert(#queued == 2, "setup: the two windows were not still being looked at 200ms on")
+answer(stubborn, 900)
+while #queued > 0 do step() end
+assert(stubborn.size.y == 900 and stubborn.at.y == bar + titlebar, "after a layout switch, an app that answered late has its titlebar out of view")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a busy app that answers late is still brought back into view, and only then"
+fi
+pass "a busy app that answers late is still brought back into view, and only then"
 
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
