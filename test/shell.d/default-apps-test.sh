@@ -206,6 +206,16 @@ editor_cases=(
   'nvim nvim pkg:neovim'
 )
 
+filemanager_cases=(
+  'folio folio'
+  'nautilus nautilus'
+  'flea flea'
+  'dolphin dolphin'
+  'thunar thunar'
+  'nemo nemo'
+  'pcmanfm pcmanfm'
+)
+
 for entry in "${browser_cases[@]}"; do
   read -r selection command installer <<<"$entry"
   assert_missing_opens_installer browser "$selection"
@@ -217,6 +227,10 @@ done
 for entry in "${editor_cases[@]}"; do
   read -r selection command installer <<<"$entry"
   assert_missing_opens_installer editor "$selection"
+done
+for entry in "${filemanager_cases[@]}"; do
+  read -r selection command <<<"$entry"
+  assert_missing_opens_installer filemanager "$selection"
 done
 pass "missing defaults open visible installers for every supported app"
 
