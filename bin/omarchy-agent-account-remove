@@ -86,17 +86,23 @@ if [[ $confirm == "true" && -t 0 ]]; then
   gum confirm "$prompt" || exit 130
 fi
 
-# 0 when the keyring holds the sign-in, 1 when it doesn't (a quiet miss),
-# 2 when the keyring couldn't be asked (it says why on stderr).
+# 0 for a readable sign-in, 1 for no match, 2 for an unavailable service,
+# and 3 for an entry that still exists after a quiet lookup miss.
 keyring_lookup() {
-  local error
+  local error matches
   if error=$(secret-tool lookup "$@" 2>&1 >/dev/null); then
     return 0
-  elif [[ -z $error ]]; then
-    return 1
-  else
+  elif [[ -n $error ]]; then
     return 2
   fi
+
+  # Dismissing an unlock prompt also looks like a miss to secret-tool.
+  matches=$(busctl --user --json=short call org.freedesktop.secrets /org/freedesktop/secrets \
+    org.freedesktop.Secret.Service SearchItems 'a{ss}' "$(( $# / 2 ))" "$@" 2>/dev/null) || return 2
+  if jq -e '.data == [[], []]' <<<"$matches" >/dev/null; then
+    return 1
+  fi
+  return 3
 }
 
 clear_keyring() {
@@ -105,7 +111,10 @@ clear_keyring() {
   local keyring
   keyring_lookup "$@"
   keyring=$?
-  if (( keyring == 2 )); then
+  if (( keyring == 3 )); then
+    echo "Couldn't access $label's sign-in in the keyring." >&2
+    return 1
+  elif (( keyring == 2 )); then
     [[ $required == "true" ]] || return 0
     echo "Couldn't check the keyring for $label's sign-in." >&2
     return 1

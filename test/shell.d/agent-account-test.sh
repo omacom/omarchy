@@ -126,6 +126,21 @@ clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
 esac
 SH
 
+cat >"$mock_bin/busctl" <<'SH'
+#!/bin/bash
+(( $# == 13 )) && [[ ${*:1:10} == "--user --json=short call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems a{ss} 2 service" ]] || exit 2
+case "${11} ${12} ${13}" in
+"gemini username antigravity") entry=$OMARCHY_TEST_KEYRING ;;
+"cursor-credentials account cursor-user") entry=$OMARCHY_TEST_CURSOR_KEYRING ;;
+*) exit 2 ;;
+esac
+if [[ -e $entry ]]; then
+  printf '%s\n' '{"type":"aoao","data":[[],["/org/freedesktop/secrets/test"]]}'
+else
+  printf '%s\n' '{"type":"aoao","data":[[],[]]}'
+fi
+SH
+
 cat >"$mock_bin/omarchy-launch-browser" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
@@ -683,7 +698,8 @@ no_cli_bin="$test_tmp/no-cli-bin"
 cursor_keyring_bin="$test_tmp/cursor-keyring-bin"
 mkdir -p "$no_cli_bin" "$cursor_keyring_bin" "$test_tmp/config/cursor" "$test_tmp/config/muse"
 ln -s "$(type -P rm)" "$no_cli_bin/rm"
-for helper in omarchy-default-agent omarchy-shell omarchy-agent-usage-update; do
+ln -s "$(type -P jq)" "$no_cli_bin/jq"
+for helper in busctl omarchy-default-agent omarchy-shell omarchy-agent-usage-update; do
   ln -s "$mock_bin/$helper" "$no_cli_bin/$helper"
 done
 cat >"$no_cli_bin/gum" <<'SH'
@@ -703,7 +719,7 @@ fi
 }
 case $1 in
 lookup)
-  [[ -e $OMARCHY_TEST_CURSOR_KEYRING ]] || exit 1
+  [[ -e $OMARCHY_TEST_CURSOR_KEYRING && ! -e $OMARCHY_TEST_CURSOR_KEYRING.locked ]] || exit 1
   printf '{"accessToken":"secret-cursor-token"}\n'
   ;;
 clear)
@@ -791,6 +807,16 @@ if XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_
   fail "a stuck keyring fails Cursor removal without deleting auth.json or hiding Cursor" "$(cat "$test_tmp/cursor-keyring-stuck")"
 fi
 rm -f "$OMARCHY_TEST_CURSOR_KEYRING.stuck"
+
+touch "$OMARCHY_TEST_CURSOR_KEYRING.locked"
+: >"$OMARCHY_TEST_BAR_LOG"
+if XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-keyring-locked" 2>&1 ||
+  ! grep -Fxq "Couldn't access Cursor's sign-in in the keyring." "$test_tmp/cursor-keyring-locked" ||
+  [[ ! -e $test_tmp/config/cursor/auth.json || ! -e $OMARCHY_TEST_CURSOR_KEYRING || -s $OMARCHY_TEST_BAR_LOG ]]; then
+  fail "a canceled keyring unlock leaves Cursor's marker, sign-in and visibility intact" "$(cat "$test_tmp/cursor-keyring-locked")"
+fi
+rm -f "$OMARCHY_TEST_CURSOR_KEYRING.locked"
 
 touch "$OMARCHY_TEST_CURSOR_KEYRING.broken"
 : >"$OMARCHY_TEST_BAR_LOG"
