@@ -525,6 +525,10 @@ bind_mount_leaf() {
     if mounted_leaf_matches "$stable" "$identity"; then
       return 0
     fi
+    if [[ -L $stable ]]; then
+      echo "omarchy-windows-vm: protected mount at $stable is a symlink" >&2
+      return 1
+    fi
     echo "omarchy-windows-vm: protected mount at $stable no longer matches its home source, unmounting stale bind" >&2
     umount -- "$stable" || {
       echo "omarchy-windows-vm: could not unmount stale bind at $stable" >&2
