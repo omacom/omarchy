@@ -29,6 +29,7 @@ reset_fixture() {
   : >"$LOG_DIR/cmdline.log"
   : >"$LOG_DIR/gum.log"
   : >"$LOG_DIR/refresh.log"
+  : >"$LOG_DIR/priority.log"
 }
 
 cat >"$STUBS/sudo" <<'STUB'
@@ -71,11 +72,22 @@ shift
 case "$action" in
   luksDump)
     echo "LUKS header information"
-    echo "Keyslots:"
+    [[ ${TEST_LUKS1:-0} == "1" ]] || echo "Keyslots:"
     for f in "$SLOTS_DIR"/*; do
       [[ -f $f ]] || continue
-      echo "  $(basename "$f"): luks2"
+      if [[ ${TEST_LUKS1:-0} == "1" ]]; then
+        echo "Key Slot $(basename "$f"): ENABLED"
+      else
+        echo "  $(basename "$f"): luks2"
+      fi
     done
+    ;;
+  isLuks)
+    [[ ${TEST_LUKS1:-0} != "1" ]]
+    ;;
+  config)
+    [[ ${TEST_LUKS1:-0} != "1" && $1 == "--key-slot" && $3 == "--priority" && -f $SLOTS_DIR/$2 ]] || exit 1
+    echo "$2 $4" >>"$LOG_DIR/priority.log"
     ;;
   luksAddKey)
     : >"$LOG_DIR/luks-add-key-called"
@@ -407,6 +419,20 @@ if run_cmd --active; then
 fi
 [[ ! -e $FAKE_ROOT/var/lib/omarchy/passwordless-login ]] || fail "state file is cleared once slot is confirmed gone"
 pass "missing or replaced keyfile refuses to clear state until the enrolled LUKS slot is revoked"
+
+# 11. The boot key's slot is tried first on LUKS2; LUKS1 has no keyslot
+# priority and must still enable.
+reset_fixture
+run_cmd always >/dev/null
+[[ $(<"$LOG_DIR/priority.log") == "1 prefer" ]] ||
+  fail "enrolling prefers the boot key slot on LUKS2" "got: $(<"$LOG_DIR/priority.log")"
+
+reset_fixture
+TEST_LUKS1=1 run_cmd always >/dev/null || fail "enable succeeds on LUKS1"
+run_cmd --active || fail "LUKS1 activates passwordless login"
+[[ -f $SLOTS_DIR/1 ]] || fail "LUKS1 keeps the enrolled boot key slot"
+[[ ! -s $LOG_DIR/priority.log ]] || fail "LUKS1 sets no keyslot priority"
+pass "boot key slot is preferred on LUKS2 and skipped without rollback on LUKS1"
 
 run_node_test <<'JS'
 const fs = require('fs')
