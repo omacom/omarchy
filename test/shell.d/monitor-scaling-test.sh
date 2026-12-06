@@ -21,7 +21,14 @@ cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
 if [[ $1 == "monitors" && $2 == "-j" && -n $OMARCHY_TEST_MONITORS_JSON ]]; then
-  printf '%s' "$OMARCHY_TEST_MONITORS_JSON"
+  if [[ -n $OMARCHY_TEST_CHANGE_FOCUS && -e $OMARCHY_TEST_HYPRCTL_EVAL_OUT.read ]]; then
+    jq 'map(.focused |= not)' <<<"$OMARCHY_TEST_MONITORS_JSON"
+  else
+    if [[ -n $OMARCHY_TEST_CHANGE_FOCUS ]]; then
+      touch "$OMARCHY_TEST_HYPRCTL_EVAL_OUT.read"
+    fi
+    printf '%s' "$OMARCHY_TEST_MONITORS_JSON"
+  fi
 elif [[ $1 == "monitors" && $2 == "-j" ]]; then
   printf '[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":%s,"width":%s,"height":%s,"refreshRate":120.0,"availableModes":["2880x1800@120.00Hz","2880x1800@60.00Hz","1920x1200@60.00Hz"]}' \
     "${OMARCHY_TEST_MONITOR_SCALE:-2}" "${OMARCHY_TEST_MONITOR_WIDTH:-2880}" "${OMARCHY_TEST_MONITOR_HEIGHT:-1800}"
@@ -175,6 +182,14 @@ grep -F $'requested=up\tcurrent=2.5\tnew=2.5\tmonitor=eDP-1' "$scale_log" >/dev/
 OMARCHY_TEST_MONITOR_SCALE=1 sixteen down
 [[ ! -e $eval_out && ! -e $settings_file ]] || fail "monitor scaling down at the bottom leaves the monitor alone" "actual: $(cat "$eval_out" "$settings_file" 2>/dev/null)"
 pass "monitor scaling steps never move the other way"
+
+fresh
+OMARCHY_TEST_CHANGE_FOCUS=1 \
+  OMARCHY_TEST_MONITORS_JSON='[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":3,"width":2880,"height":1800,"refreshRate":120},{"name":"DP-1","focused":false,"x":960,"y":0,"scale":1,"width":3840,"height":2160,"refreshRate":60}]' \
+  run_scaling down
+[[ $(setting eDP-1) == *"|2" ]] || fail "monitor scaling saves the step on the originally focused display"
+[[ $(setting DP-1) == *"|1" ]] || fail "monitor scaling preserves the newly focused display's scale"
+pass "monitor scaling keeps its target when focus changes"
 
 # A second change updates the monitor's line rather than adding another, and
 # the user's monitors.lua is never written.
