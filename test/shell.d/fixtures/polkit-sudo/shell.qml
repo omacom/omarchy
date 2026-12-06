@@ -64,7 +64,11 @@ ShellRoot {
     ask("face", true)
     check(agent.errorFlash === true, "the same command asking again soon shakes like a failed attempt")
     typeInto("leftover")
-    check(faceKey() === "submitted" && !agent.dialogVisible, "the Copilot key answers an armed sudo, dropping what was typed")
+    check(faceKey() === "submitted" && agent.sudoAnswered && agent.dialogVisible && agent.submitted,
+      "the Copilot key answers an armed sudo, dropping what was typed, and the card stays as Checking")
+    check(faceKey() === "ignored", "a card already answered takes no second press")
+    agent.finishSudo()
+    check(!agent.dialogVisible, "the card goes once it has shown the answer")
   }
 
   function faceKey() {

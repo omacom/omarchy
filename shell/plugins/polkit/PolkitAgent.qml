@@ -73,11 +73,15 @@ Item {
   // waits on sudoFifo for the answer: { fifo, command, armed, agent }.
   property var sudoRequest: null
   property var sudoQueue: []
+  // Answered, and held on screen as "Checking..." for a moment, as a polkit
+  // card stays during its scan: the answer is visible, and the Copilot key's
+  // release lands on the card rather than on whatever is behind it.
+  property bool sudoAnswered: false
   // The last sudo answered, so the same command asking again soon (a missed
   // face, a wrong password) shakes like a failed polkit attempt.
   property string lastSudoCommand: ""
   property double lastSudoAt: 0
-  readonly property bool sudoArmed: sudoRequest !== null && sudoRequest.armed && !laptopClosed
+  readonly property bool sudoArmed: sudoRequest !== null && sudoRequest.armed && !sudoAnswered && !laptopClosed
 
   readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== "" || sudoRequest !== null
 
@@ -225,6 +229,15 @@ Item {
 
   function queueSudo(request) {
     sudoQueue = sudoQueue.concat([request])
+    if (sudoAnswered) finishSudo()
+    else nextDrive()
+  }
+
+  function finishSudo() {
+    sudoLinger.stop()
+    sudoAnswered = false
+    sudoRequest = null
+    resetSnapshot()
     nextDrive()
   }
 
@@ -253,16 +266,22 @@ Item {
   // and the password, or "cancel", which ends the sudo.
   function answerSudo(reply) {
     var request = sudoRequest
-    sudoRequest = null
-    if (reply.indexOf("ok\n") === 0) {
-      lastSudoCommand = request.command
-      lastSudoAt = Date.now()
-    }
     var writer = sudoAnswer.createObject(root, { secret: reply })
     writer.command = ["sh", "-c", "cat > \"$1\"", "_", request.fifo]
     writer.running = true
-    resetSnapshot()
-    nextDrive()
+    var ok = reply.indexOf("ok\n") === 0
+    if (ok) {
+      lastSudoCommand = request.command
+      lastSudoAt = Date.now()
+    }
+    if (!ok || sudoQueue.length > 0) {
+      finishSudo()
+      return
+    }
+    sudoAnswered = true
+    submitted = true
+    keyCatcher.forceActiveFocus()
+    sudoLinger.restart()
   }
 
   function beginFlow() {
@@ -272,7 +291,9 @@ Item {
       driveDevice = ""
     }
     if (sudoRequest !== null) {
-      sudoQueue = [sudoRequest].concat(sudoQueue)
+      if (!sudoAnswered) sudoQueue = [sudoRequest].concat(sudoQueue)
+      sudoLinger.stop()
+      sudoAnswered = false
       sudoRequest = null
     }
     // A new request starts fresh even if the previous flow is still tearing down.
@@ -330,6 +351,7 @@ Item {
 
   function submitResponse() {
     if (sudoRequest !== null) {
+      if (sudoAnswered) return
       answerSudo("ok\n" + passwordInput.text)
       passwordInput.text = ""
       return
@@ -376,6 +398,10 @@ Item {
   }
 
   function cancelRequest() {
+    if (sudoAnswered) {
+      finishSudo()
+      return
+    }
     if (sudoRequest !== null) {
       answerSudo("cancel\n")
       return
@@ -464,6 +490,13 @@ Item {
       stdinEnabled = false
     }
     onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
+  }
+
+  Timer {
+    id: sudoLinger
+    interval: 1500
+    repeat: false
+    onTriggered: root.finishSudo()
   }
 
   // One per answer, so a sudo answered while the last write still runs keeps its own.
