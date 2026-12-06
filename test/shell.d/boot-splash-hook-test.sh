@@ -150,6 +150,28 @@ else
     fail "Quickshell starts with the empty ICU data library" "$output"
   pass "builds an empty ICU data library Quickshell starts with"
 
+  # Stripping the non-dynamic symbol table keeps GNU ld on aarch64 from recording
+  # gcc's random temporary object filename in STT_FILE alongside the $d mapping symbol.
+  sections=$(readelf -SW "$stub" 2>&1) ||
+    fail "readelf failed on empty ICU data library" "$sections"
+  if grep -Eq '[[:space:]]\.symtab[[:space:]]' <<<"$sections"; then
+    fail "empty ICU data library must strip .symtab for reproducible builds" "$sections"
+  fi
+  mkdir -p "$test_tmp/image-2"
+  output=$(
+    warning() { echo "warning: $*"; }
+    add_file() { cp "$1" "$test_tmp/image-2/${2##*/}"; }
+    source "$test_tmp/omarchy-splash"
+    omarchy_splash_icu_stub 2>&1
+  ) || true
+  stub2="$test_tmp/image-2/${stub##*/}"
+  [[ -f $stub2 ]] || fail "second empty ICU data library build failed" "$output"
+  sha1=$(sha256sum "$stub")
+  sha2=$(sha256sum "$stub2")
+  [[ ${sha1%% *} == "${sha2%% *}" ]] ||
+    fail "empty ICU data library must be identical across builds" "$(printf "%s\n%s" "$sha1" "$sha2")"
+  pass "builds a stripped, reproducible empty ICU data library"
+
   # The splash's own password field, in the C locale the splash runs in, with
   # the empty data: typing, case mapping and line breaking stay Qt's own.
   qml_test_runner=/usr/lib/qt6/bin/qmltestrunner
