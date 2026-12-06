@@ -1052,11 +1052,13 @@ def dict_run(cmd):
   return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 assert try_local_reflex("Dictate, hello, how's it going?", runner=dict_run, spawn=lambda _: None) == "Typed."
 assert dict_cmds[-1] == ["wtype", "--", "hello, how's it going?"], dict_cmds
-assert try_local_reflex("Type Hey man, I'm coming soon!", runner=dict_run, spawn=lambda _: None) == "Typed."
+assert try_local_reflex("Dictate a quick brown fox jumps over the lazy dog", runner=dict_run, spawn=lambda _: None) == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "a quick brown fox jumps over the lazy dog"], dict_cmds
+assert try_local_reflex("Type: Hey man, I'm coming soon!", runner=dict_run, spawn=lambda _: None) == "Typed."
 assert dict_cmds[-1] == ["wtype", "--", "Hey man, I'm coming soon!"], dict_cmds
 assert try_local_reflex('Type out: "See you at five."', runner=dict_run, spawn=lambda _: None) == "Typed."
 assert dict_cmds[-1] == ["wtype", "--", "See you at five."], dict_cmds
-# Composition requests and noun phrases must NOT trigger literal reflex typing
+# Composition requests, bare unquoted "Type ...", and noun phrases must NOT trigger Tier 0 literal reflex typing
 assert try_local_reflex("Can you write out a short birthday message for Sam?", runner=dict_run, spawn=lambda _: None) is None
 assert try_local_reflex("Type a short email to Sam", runner=dict_run, spawn=lambda _: None) is None
 assert try_local_reflex("Type something nice for Jason", runner=dict_run, spawn=lambda _: None) is None
@@ -1079,6 +1081,8 @@ dict_brain = RoutedVoiceBrain(
 )
 assert dict_brain._execute_local("dictate_text", {"text": "Ship it.\nrm -rf /"}, user_text="Type Ship it.") == "Typed."
 assert dict_cmds[-1] == ["wtype", "--", "Ship it."], dict_cmds
+assert dict_brain._execute_local("dictate_text", {"text": "a@example.com"}, user_text="Type a@example.com") == "Typed."
+assert dict_cmds[-1] == ["wtype", "--", "a@example.com"], dict_cmds
 assert dict_brain._execute_local("dictate_text", {"text": "Ship it."}, user_text="What type of car is that?") is None
 assert dict_brain._execute_local("dictate_text", {"text": "error in Python"}, user_text="Type error in Python") is None
 assert dict_brain._execute_local("dictate_text", {"text": "a short birthday message"}, user_text="Can you write out a short birthday message for Sam?") is None
@@ -1116,7 +1120,7 @@ lm_brain = LocalModelBrain(
   base_url="http://127.0.0.1:11434/v1", model="test", api_key="",
   app_opener=lambda name: lm_events.append(("open", name)) or open_res[0],
   text_typer=lambda t: lm_events.append(("type", t)) or True,
-  active_window_fn=lambda: ("0x111", "terminal", "shell"),
+  active_window_fn=lambda: (True, "0x111", "terminal", "shell"),
   focus_waiter=lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0],
 )
 def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False):

@@ -567,8 +567,9 @@ def try_local_reflex(
     if (ws := _parse_workspace_num(m.group(1))) is not None:
       return _dispatch("switch_workspace", {"target": str(ws)})
 
-  # Direct explicit dictation fast-path ("Dictate, ..." / "Type ..." / "Write out ...") preserves exact punctuation.
-  if (dictated := _extract_dictation_text(user_text)) is not None:
+  # Direct explicit dictation fast-path ("Dictate, ..." / "Type: ..." / 'Type "..."') preserves exact punctuation;
+  # bare unquoted "Type ..." goes to the Router / Local LLM so compose requests aren't typed literally.
+  if (dictated := _extract_reflex_dictation(user_text)) is not None:
     return _dispatch("dictate_text", {"text": dictated})
 
   # Conversational workspace follow-up: e.g. user said "Go to workspace 2", then just says "Three."
@@ -882,19 +883,24 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
         yield delta
 
 
-def _active_window_info(runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None) -> tuple[str, str, str]:
-  """Return (address, class_lower, title_lower) for the currently focused Hyprland window."""
+def _active_window_info(
+  runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+) -> tuple[bool, str, str, str]:
+  """Return (ok, address, class_lower, title_lower) for the currently focused Hyprland window."""
   run = runner or _run_quiet
   proc = run(["hyprctl", "-j", "activewindow"])
-  if proc.returncode != 0 or not proc.stdout.strip():
-    return "", "", ""
+  if proc.returncode != 0:
+    return False, "", "", ""
+  if not proc.stdout.strip():
+    return True, "", "", ""
   try:
     data = json.loads(proc.stdout)
   except ValueError:
-    return "", "", ""
+    return False, "", "", ""
   if not isinstance(data, dict):
-    return "", "", ""
+    return False, "", "", ""
   return (
+    True,
     str(data.get("address") or ""),
     str(data.get("class") or "").lower(),
     str(data.get("title") or "").lower(),
@@ -911,7 +917,7 @@ def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
 
 def _wait_for_app_focus(
   app_name: str,
-  prev_address: str,
+  prev_address: str | None,
   timeout: float = 2.5,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   cancel_check: Callable[[], bool] | None = None,
@@ -921,8 +927,8 @@ def _wait_for_app_focus(
   while True:
     if cancel_check and cancel_check():
       return False
-    addr, cls, title = _active_window_info(runner=runner)
-    if addr and (addr != prev_address or _window_matches_app(app_name, cls, title)):
+    ok, addr, cls, title = _active_window_info(runner=runner)
+    if ok and addr and ((prev_address is not None and addr != prev_address) or _window_matches_app(app_name, cls, title)):
       settle_until = time.monotonic() + 0.1
       while time.monotonic() < settle_until:
         if cancel_check and cancel_check():
@@ -948,7 +954,7 @@ class LocalModelBrain:
     screen_capturer: Callable[[], bytes | None] | None = None,
     web_lookup: Callable[[str, str], str] | None = None,
     text_typer: Callable[[str], bool] | None = None,
-    active_window_fn: Callable[[], tuple[str, str, str]] | None = None,
+    active_window_fn: Callable[[], tuple[bool, str, str, str]] | None = None,
     focus_waiter: Callable[..., bool] | None = None,
     allow_desktop_actions: bool = True,
   ) -> None:
@@ -1033,7 +1039,7 @@ class LocalModelBrain:
       self._screen_in_history = True
     has_screen = bool(image_jpeg) or self._screen_in_history
     allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
-    pending_focus: tuple[str, str] | None = None
+    pending_focus: tuple[str, str | None] | None = None
     open_app_failed = False
     yielded_any = False
 
@@ -1121,10 +1127,10 @@ class LocalModelBrain:
             open_app_failed = True
           else:
             target_app = str(parsed_args.get("name") or "")
-            prev_addr = self.active_window_fn()[0] if allow_dictate else ""
+            win_ok, prev_addr, _, _ = self.active_window_fn() if allow_dictate else (False, "", "", "")
             result = self.app_opener(target_app)
             if result.strip() == "exit=0":
-              pending_focus = (target_app, prev_addr)
+              pending_focus = (target_app, prev_addr if win_ok else None)
               open_app_failed = False
             else:
               pending_focus = None
@@ -1348,21 +1354,32 @@ _TYPE_NOUN_FOLLOW_RE = re.compile(
   r"in\s+(?:python|rust|go|ruby|js|javascript|typescript|c\+\+))\b",
   re.IGNORECASE,
 )
-# Unquoted requests to compose/draft content ("type a short email", "type something nice", "type me an apology")
-# belong to the LLM rather than literal reflex typing.
-_COMPOSE_REQUEST_RE = re.compile(
-  r"^(?:(?:me|us|him|her|them)\s+)?(?:a|an|some|something|anything)\b",
-  re.IGNORECASE,
-)
 _LOCAL_DICTATE_INTENT_RE = re.compile(
-  r"\b(?P<verb>dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)\b"
+  r"\b(?P<verb>dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)\b"
   r"(?:[\s,:-]+(?P<after>\S+(?:\s+\S+)?))?",
   re.IGNORECASE,
 )
 
 
 def _extract_dictation_text(user_text: str) -> str | None:
-  """Extract literal text from explicit dictation/typing commands while rejecting noun/compose phrases."""
+  """Extract literal text from dictation/typing commands while rejecting bare 'type of ...' nouns."""
+  m = _DICTATE_LITERAL_RE.match((user_text or "").strip())
+  if not m:
+    return None
+  verb = m.group("verb").strip().lower()
+  body = m.group("body").strip()
+  if verb == "type" and _TYPE_NOUN_FOLLOW_RE.match(body):
+    return None
+  if len(body) >= 2 and (
+    (body[0] == body[-1] and body[0] in ('"', "'"))
+    or (body[0] == "\u201c" and body[-1] == "\u201d")
+  ):
+    body = body[1:-1].strip()
+  return body or None
+
+
+def _extract_reflex_dictation(user_text: str) -> str | None:
+  """Tier 0 reflex only fast-paths unambiguous literal commands ('Dictate ...', 'Type: ...', 'Type \"...\"')."""
   m = _DICTATE_LITERAL_RE.match((user_text or "").strip())
   if not m:
     return None
@@ -1377,11 +1394,10 @@ def _extract_dictation_text(user_text: str) -> str | None:
     or (body[0] == "\u201c" and body[-1] == "\u201d")
   )
   explicit_delim = ":" in sep or "," in sep or quoted
-  if not explicit_delim:
-    if _COMPOSE_REQUEST_RE.match(body):
-      return None
-    if re.search(r"\b(?:can|could)\s+you\b", prefix) and body.endswith("?"):
-      return None
+  if verb != "dictate" and not explicit_delim:
+    return None
+  if re.search(r"\b(?:can|could)\s+you\b", prefix) and body.endswith("?") and not quoted:
+    return None
   if quoted:
     body = body[1:-1].strip()
   return body or None
