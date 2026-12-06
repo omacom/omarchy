@@ -192,10 +192,11 @@ run_qml_fixture() {
   # leave prior child processes running, or reuse a config directory where
   # `ln -s` would follow existing symlinks into $ROOT/shell/.
   qml_fixture_stop_process
-  config_dir="$QML_FIXTURE_TMP/$fixture"
+  config_dir="$QML_FIXTURE_TMP/configs/$fixture"
   result="$QML_FIXTURE_TMP/result.json"
   QML_FIXTURE_LOG="$QML_FIXTURE_TMP/quickshell.log"
-  rm -rf "$result" "$config_dir"
+  rm -f "$result"
+  rm -rf "$config_dir"
   mkdir -p "$config_dir"
   cp "$SHELL_TEST_DIR/fixtures/$fixture/"*.qml "$config_dir/"
   for link in "$@"; do
