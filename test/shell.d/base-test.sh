@@ -188,9 +188,7 @@ run_qml_fixture() {
   local config_dir result link
 
   qml_fixture_scratch
-  # A second fixture in the same file must not read the first one's result,
-  # leave prior child processes running, or reuse a config directory where
-  # `ln -s` would follow existing symlinks into $ROOT/shell/.
+  # Signal the previous fixture's process tree before resetting its scratch files.
   qml_fixture_stop_process
   config_dir="$QML_FIXTURE_TMP/configs/$fixture"
   result="$QML_FIXTURE_TMP/result.json"
@@ -200,7 +198,7 @@ run_qml_fixture() {
   mkdir -p "$config_dir"
   cp "$SHELL_TEST_DIR/fixtures/$fixture/"*.qml "$config_dir/"
   for link in "$@"; do
-    ln -sfn "$ROOT/shell/$link" "$config_dir/$link"
+    ln -sT "$ROOT/shell/$link" "$config_dir/$link"
   done
 
   OMARCHY_PATH="$ROOT" \

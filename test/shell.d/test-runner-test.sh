@@ -295,7 +295,6 @@ assert_fixture_child_exited() {
     fi
     sleep 0.05
   done
-  kill "$child_pid" 2>/dev/null || true
   fail "run_qml_fixture stops its child processes" "child $child_pid still alive"
 }
 
@@ -316,7 +315,6 @@ SH
 
 repeat_status=0
 repeat_out=$(
-  PATH="$fixture_root/bin:$PATH" \
   OMARCHY_TEST_CHILD_PIDS="$child_pids" \
     bash "$fixture_root/test/shell.d/repeat-qml-fixture-test.sh" 2>&1
 ) || repeat_status=$?
