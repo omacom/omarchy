@@ -1,0 +1,15 @@
+# Android-kernel ARM (Linux on Android) additions, composed after
+# omarchy-base.packages and omarchy-aarch64.packages
+# (omarchy-pkg-defaults aarch64-android).
+#
+# Android vendor Wi-Fi drivers (such as MT6653 gen4m) require NetworkManager +
+# wpa_supplicant rather than iwd.
+wpa_supplicant
+# Wireless configuration and power-save management.
+iw
+# Runtime helpers (autorotation, backlight watch, BT bridge, sleep inhibitor).
+python
+# Touchscreen and stylus device discovery and quirks inspection.
+libinput
+# Virtio-GPU Venus Vulkan ICD paired with Bionic virgl_test_server.
+vulkan-virtio
