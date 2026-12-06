@@ -51,10 +51,12 @@ fresh_root() {
   printf '#\n# Wireless regulatory domain configuration\n#\n#WIRELESS_REGDOM="AU"\n#WIRELESS_REGDOM="US"\n' >"$conf"
   : >"$root/usr/share/zoneinfo/UTC"
   : >"$root/usr/share/zoneinfo/EST"
+  : >"$root/usr/share/zoneinfo/MST"
   : >"$root/usr/share/zoneinfo/EST5EDT"
   : >"$root/usr/share/zoneinfo/Japan"
   : >"$root/usr/share/zoneinfo/Canada/Eastern"
   : >"$root/usr/share/zoneinfo/Australia/Brisbane"
+  ln "$root/usr/share/zoneinfo/Australia/Brisbane" "$root/usr/share/zoneinfo/Australia/Queensland"
   : >"$root/usr/share/zoneinfo/America/New_York"
   printf 'AU\t-2728+15302\tAustralia/Brisbane\tQueensland (most areas)\nUS\t+404251-0740023\tAmerica/New_York\tEastern (most areas)\n' \
     >"$root/usr/share/zoneinfo/zone.tab"
@@ -132,26 +134,26 @@ configure_timezone >/dev/null || fail "setup goes on after a timezone it cannot 
 pass "a timezone that could not be applied sets no regulatory domain"
 
 fresh_root
-ln -sfn ../usr/share/zoneinfo/EST5EDT "$root/etc/localtime"
-bash "$omarchy/install/hardware/set-wireless-regdom.sh"
-[[ $(regdom_lines) == 'WIRELESS_REGDOM="US"' ]] || fail "legacy US POSIX timezone maps to US" "$(cat "$conf")"
-pass "legacy US POSIX timezone maps to US"
-
-fresh_root
 timezone=Canada/Eastern
 configure_timezone >/dev/null
 [[ $(regdom_lines) == 'WIRELESS_REGDOM="CA"' ]] || fail "legacy Canada/* timezone persists CA" "$(cat "$conf")"
 [[ $(cat "$calls") == "iw reg set CA" ]] || fail "legacy Canada/* timezone applies CA" "$(cat "$calls")"
 pass "legacy Canada/* timezone maps to CA"
 
-fresh_root
-ln -sfn ../usr/share/zoneinfo/Japan "$root/etc/localtime"
-bash "$omarchy/install/hardware/set-wireless-regdom.sh"
-[[ $(regdom_lines) == 'WIRELESS_REGDOM="JP"' ]] || fail "legacy Japan timezone maps to JP" "$(cat "$conf")"
-pass "legacy Japan timezone maps to JP"
+for mapping in EST5EDT:US Japan:JP Australia/Queensland:AU; do
+  fresh_root
+  legacy_zone=${mapping%:*}
+  country=${mapping#*:}
+  ln -sfn "../usr/share/zoneinfo/$legacy_zone" "$root/etc/localtime"
+  bash "$omarchy/install/hardware/set-wireless-regdom.sh"
+  [[ $(regdom_lines) == "WIRELESS_REGDOM=\"$country\"" ]] || fail "legacy $legacy_zone timezone maps to $country" "$(cat "$conf")"
+  pass "legacy $legacy_zone timezone maps to $country"
+done
 
-fresh_root
-ln -sfn ../usr/share/zoneinfo/EST "$root/etc/localtime"
-bash "$omarchy/install/hardware/set-wireless-regdom.sh"
-[[ -z $(regdom_lines) ]] || fail "ambiguous fixed-offset EST sets no domain" "$(cat "$conf")"
-pass "ambiguous fixed-offset EST sets no regulatory domain"
+for ambiguous_zone in EST MST; do
+  fresh_root
+  timezone=$ambiguous_zone
+  configure_timezone >/dev/null
+  [[ -z $(regdom_lines) && ! -s $calls ]] || fail "ambiguous $ambiguous_zone sets no domain" "$(cat "$conf" "$calls")"
+  pass "ambiguous $ambiguous_zone sets no domain"
+done

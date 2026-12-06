@@ -20,17 +20,18 @@ if [[ ! $country =~ ^[A-Z]{2}$ && -n $timezone && -f $zone_tab ]]; then
 fi
 
 # timedatectl list-timezones includes single-country legacy tzdata names
-# absent from zone.tab (e.g. Canada/*, EST5EDT, Japan). Ambiguous fixed-offset
-# zones (UTC, GMT, CET, EST) intentionally stay unmapped.
+# absent from zone.tab (e.g. Canada/*, EST5EDT, Japan). Names shared across
+# countries (e.g. UTC, GMT, CET, EST, MST) intentionally stay unmapped.
 if [[ ! $country =~ ^[A-Z]{2}$ && -n $timezone ]]; then
   case $timezone in
+    Australia/*) country=AU ;;
     Brazil/*) country=BR ;;
     Canada/*) country=CA ;;
     Chile/*) country=CL ;;
     Cuba) country=CU ;;
     Egypt) country=EG ;;
     Eire) country=IE ;;
-    EST5EDT | CST6CDT | MST | MST7MDT | PST8PDT | HST | Navajo) country=US ;;
+    EST5EDT | CST6CDT | MST7MDT | PST8PDT | HST | Navajo) country=US ;;
     GB-Eire) country=GB ;;
     Hongkong) country=HK ;;
     Iceland) country=IS ;;
