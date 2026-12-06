@@ -16,7 +16,7 @@ Puoi poi premere `Super + J` per impilarli uno sopra l'altro invece che affianca
 
 Premi di nuovo `Super + J` per riportarli nelle loro posizioni affiancate. Poi prova `Super + Shift + Arrow Right` mentre sei nel browser per scambiare le finestre.
 
-Ora premi `Super + Shift + T` per affiancare il Monitor attività alle altre finestre. Poi premi `Super + Shift + F` per aprire il file manager e creare una disposizione a quattro.
+Ora prova `Super + Shift + T` per avviare il Monitor attività. Apparirà come una finestra mobile, con una barra del titolo da trascinare e pulsanti per ridurla a icona, ingrandirla, affiancarla e chiuderla. Ogni finestra mobile ne ha una, ovunque si trovi. Puoi affiancarla usando il suo pulsante di affiancamento o `Super + T` (e premilo di nuovo per renderla di nuovo mobile, visto che una finestra affiancata non ha barra del titolo). Ora premi `Super + Shift + F` per aprire il file manager. Avrai una bella configurazione a quattro:
 
 ![Quattro finestre affiancate: browser, terminale, monitor attività e file manager](images/navigation-fourway-tiling.webp)
 
@@ -60,7 +60,7 @@ Ma puoi anche scegliere di trasformare uno spazio di lavoro nel layout a scorrim
 
 ![Il layout a scorrimento con due finestre a tutta altezza e un avviso che il layout dello spazio di lavoro è impostato su scorrimento](images/navigation-scrolling-layout.webp)
 
-Il ciclo dei layout abilitati determina il layout successivo; `Super + Alt + L` percorre il ciclo al contrario. Tornando ad Affiancamento o Scorrimento, tutte le finestre gestite dello spazio di lavoro vengono disposte nel layout, comprese quelle di dialogo e quelle fissate.
+Premendo `Super + L` rendi mobile un singolo spazio di lavoro, premendolo di nuovo lo rendi a scorrimento, e una terza pressione lo riporta a dwindle. `Super + Alt + L` li scorre nell'altro verso.
 
 La barra superiore contrassegna lo spazio di lavoro su cui ti trovi con il suo layout: un quadrato per dwindle, un triangolo per mobile e un cerchio per scorrimento. Anche fare clic su quel contrassegno scorre il layout, e lo stesso fa il tasto display sui laptop che ne hanno uno.
 
@@ -128,7 +128,7 @@ Puoi spostare una finestra fuori dal raggruppamento con `Super + Alt + G` o smon
 
 ### Estrarre le finestre
 
-In modalità Mobile, premi `Super + O` per fissare una finestra, così ti segue tra gli spazi di lavoro mobili. Premilo di nuovo per sbloccarla. Se passi a uno spazio di lavoro Affiancato o a Scorrimento, la finestra entra nel layout di quello spazio.
+Puoi estrarre una finestra dalla sua assegnazione allo spazio di lavoro con `Super + O`. Questo la fisserà come una finestra mobile che ti segue su qualsiasi spazio di lavoro tu vada. Ottimo per i lettori video e simili.
 
 ![Il monitor attività estratto e mobile sopra due finestre affiancate](images/navigation-popped-window.webp)
 

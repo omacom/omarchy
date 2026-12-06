@@ -6,9 +6,13 @@ o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-clos
 
 o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))
 o.bind("SUPER + P", "Pseudo window", hl.dsp.window.pseudo())
-o.bind("SUPER + T", "Toggle window floating/tiling", function()
+-- A function bind has no command for the keybindings menu to replay, so name the
+-- expression it stands for, as the workspace bindings do.
+local function toggle_window_float()
   if o.toggle_window_float then o.toggle_window_float() end
-end)
+end
+o.bind_expressions[toggle_window_float] = "o.toggle_window_float()"
+o.bind("SUPER + T", "Toggle window floating/tiling", toggle_window_float)
 o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 o.bind("SUPER + CTRL + F", "Tiled full screen", "omarchy-hyprland-window-tiled-fullscreen-toggle")
 o.bind("SUPER + ALT + F", "Full width", hl.dsp.window.fullscreen({ mode = "maximized" }))

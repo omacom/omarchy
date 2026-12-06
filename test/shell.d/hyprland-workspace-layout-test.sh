@@ -412,7 +412,7 @@ assert(already.floating == true, "the already floating window changed")
 
 -- Give every member of a group its floating placement.
 assert(grouped.floating == true and partner.floating == true, "the group was not floated")
-assert(#placed == 12, "each of the four newly floating windows should be resized, centered and offset")
+assert(#placed == 8, "each of the four newly floating windows should be resized and moved in place")
 
 -- One handler each: subscribing on every call would float a window as many
 -- times as the mode has ever been set.

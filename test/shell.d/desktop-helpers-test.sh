@@ -184,6 +184,12 @@ fi
 SH
 chmod +x "$tmp/bin/hyprctl"
 
+cat >"$tmp/bin/omarchy-hyprland-workspace-layout-current" <<'SH'
+#!/bin/bash
+printf '%s\n' "${POP_MODE:-dwindle}"
+SH
+chmod +x "$tmp/bin/omarchy-hyprland-workspace-layout-current"
+
 rm -f "$tmp/hyprctl-pop-calls"
 PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
 [[ ! -e "$tmp/hyprctl-pop-calls" ]] ||
@@ -223,3 +229,23 @@ fi
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
   fail "omarchy-hyprland-window-pop does not replay toggles after a partial batch failure" "$(<"$tmp/hyprctl-pop-calls")"
 pass "omarchy-hyprland-window-pop batches dispatches and handles fallback safely"
+
+# On a Floating workspace a pinned window is unpinned in place: it is already
+# floating, so there is nothing to settle back into the tiles.
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":true,"workspace":{"id":3}}' POP_MODE=floating POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
+  grep -Fq 'hl.dsp.window.pin({ window = "address:0x1234", action = "off" })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "-pop" })' "$tmp/hyprctl-pop-calls" &&
+  ! grep -Fq 'float' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop unpins without retiling on a Floating workspace" "$(<"$tmp/hyprctl-pop-calls")"
+
+# On a Tiling or Scrolling workspace an unpinned window has nothing to pop out:
+# the shortcut only pins in Floating mode, so it dispatches nothing.
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"workspace":{"id":3}}' POP_MODE=dwindle \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+[[ ! -e "$tmp/hyprctl-pop-calls" ]] ||
+  fail "omarchy-hyprland-window-pop dispatches nothing for an unpinned window on a tiled workspace" "$(<"$tmp/hyprctl-pop-calls")"
+pass "omarchy-hyprland-window-pop follows the workspace mode"
