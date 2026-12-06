@@ -239,12 +239,23 @@ case "$1 ${2:-}" in
   if [[ -n ${3:-} ]]; then
     printf '%s\n' "$3" >"$SUNSET/$2"
     printf 'hyprsunset %s %s\n' "$2" "$3" >>"$CALL_LOG"
+    if [[ $2 == "gamma" && -n ${HOLD_GAMMA_MARKER:-} ]]; then
+      : >"$HOLD_GAMMA_MARKER"
+      for _ in {1..100}; do
+        [[ -f $HOLD_GAMMA_RELEASE ]] && break
+        sleep 0.05
+      done
+    fi
     echo ok
   else
     cat "$SUNSET/$2"
   fi
   ;;
-"hyprsunset identity") [[ -f $SUNSET/pid ]] && echo ok ;;
+"hyprsunset identity")
+  [[ -f $SUNSET/pid ]] || exit 1
+  printf 'hyprsunset identity\n' >>"$CALL_LOG"
+  echo ok
+  ;;
 esac
 SH
 
@@ -365,3 +376,84 @@ rm -f "$sunset/pid"
 MONITORS_JSON='[{"name":"eDP-1","disabled":false},{"name":"DP-1","disabled":false}]' run_boost_key +5%
 grep -q '^start' "$call_log" && fail "no boost while an external monitor would brighten too"
 pass "the boost only runs while the laptop panel is the sole display"
+
+: >"$call_log"
+start_plain_hyprsunset 6500
+run_boost_key +5%
+grep -qx 'start hyprsunset --gamma_max 200' "$call_log" || fail "custom daylight hyprsunset is restarted with room above 100%"
+[[ $(<"$sunset/temperature") == "6500" ]] || fail "custom daylight temperature survives the restart" "temperature: $(<"$sunset/temperature")"
+grep -qx 'hyprsunset identity' "$call_log" && fail "restarting a custom daylight hyprsunset does not overwrite it with identity"
+run_boost_key 5%-
+[[ -f $sunset/pid && $(<"$sunset/temperature") == "6500" && $(<"$sunset/gamma") == "100" ]] || fail "ending the boost keeps a custom daylight profile intact"
+pass "the boost preserves custom daylight temperatures on restart"
+
+rm -f "$sunset/pid" "$runtime_dir/omarchy-brightness-display-boost"
+run_boost_key +5%
+run_boost_key +5%
+printf '119.99999\n' >"$sunset/gamma"
+run_boost_key 5%-
+[[ $(<"$sunset/gamma") == "110" ]] || fail "a float gamma just below an integer still counts as owned" "gamma: $(<"$sunset/gamma")"
+run_boost_key 5%-
+[[ ! -f $sunset/pid ]] || fail "walking down after float-down rounding stops hyprsunset cleanly"
+pass "float gamma readouts round instead of truncating"
+
+# Disabling the toggle mid-step must not race between applying gamma and saving
+# state: the shared boost lock serializes step and reset.
+run_boost_key +5%
+flock -n "$runtime_dir/omarchy-brightness-display-boost.lock" true || fail "started hyprsunset must not hold the boost lock"
+hold_marker="$test_tmp/gamma-written"
+hold_release="$test_tmp/gamma-release"
+rm -f "$hold_marker" "$hold_release"
+HOLD_GAMMA_MARKER="$hold_marker" HOLD_GAMMA_RELEASE="$hold_release" run_boost_key +5% &
+step_pid=$!
+for _ in {1..100}; do
+  [[ -f $hold_marker ]] && break
+  sleep 0.05
+done
+[[ -f $hold_marker ]] || fail "step did not reach gamma write"
+rm -f "$boost_toggle"
+PATH="$mock_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$runtime_dir" SUNSET="$sunset" HOME="$test_tmp/home" CALL_LOG="$call_log" \
+  "$ROOT/bin/omarchy-brightness-display-boost" reset &
+reset_pid=$!
+sleep 0.1
+: >"$hold_release"
+wait "$step_pid" || true
+wait "$reset_pid"
+[[ ! -f $runtime_dir/omarchy-brightness-display-boost ]] || fail "reset cleared the boost state after racing a step"
+[[ ! -f $sunset/pid ]] || fail "reset stopped hyprsunset after racing a step"
+[[ $(<"$sunset/gamma") == "100" ]] || fail "reset restored gamma after racing a step" "gamma: $(<"$sunset/gamma")"
+pass "switching boost off mid-step reliably restores the screen"
+
+# A step that waited on the boost lock while the toggle was turned off must not
+# start a new boost once it gets the lock.
+touch "$boost_toggle"
+lock_held="$test_tmp/lock-held"
+lock_release="$test_tmp/lock-release"
+rm -f "$lock_held" "$lock_release"
+(
+  exec {fd}>"$runtime_dir/omarchy-brightness-display-boost.lock"
+  flock "$fd"
+  : >"$lock_held"
+  for _ in {1..100}; do
+    [[ -f $lock_release ]] && break
+    sleep 0.05
+  done
+) &
+holder_pid=$!
+for _ in {1..100}; do
+  [[ -f $lock_held ]] && break
+  sleep 0.05
+done
+[[ -f $lock_held ]] || fail "lock holder did not acquire boost lock"
+step_rc=0
+PATH="$mock_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$runtime_dir" SUNSET="$sunset" HOME="$test_tmp/home" CALL_LOG="$call_log" \
+  "$ROOT/bin/omarchy-brightness-display-boost" step 10 >/dev/null &
+waiting_pid=$!
+sleep 0.1
+rm -f "$boost_toggle"
+: >"$lock_release"
+wait "$holder_pid"
+wait "$waiting_pid" || step_rc=$?
+(( step_rc != 0 )) || fail "a step waiting on the lock should abort once the toggle is off"
+[[ ! -f $sunset/pid && ! -f $runtime_dir/omarchy-brightness-display-boost ]] || fail "a waiting step must not start boost after toggle is off"
+pass "a waiting step aborts when boost is disabled before it acquires the lock"

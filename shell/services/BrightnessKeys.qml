@@ -58,9 +58,9 @@ Item {
     }
     var current = Math.round(100 * level / max)
     // The script drives the brightness boost: hand it every press while a
-    // boost is active, so a backlight changed elsewhere still ends it, and a
-    // press at a full backlight while the boost is on.
-    if (exists(boostStateFile) || (BrightnessModel.atBacklightCeiling(current) && exists(boostToggleFile))) return false
+    // boost is active, so a backlight changed elsewhere still ends it, and
+    // raises at a full backlight while the boost is on.
+    if (exists(boostStateFile) || (action === "raise" && BrightnessModel.atBacklightCeiling(current) && exists(boostToggleFile))) return false
 
     setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
     setProc.running = true
