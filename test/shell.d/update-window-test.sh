@@ -216,6 +216,17 @@ bash "$ROOT/shell/plugins/update/run.sh" "$state" 'exit 3' >/dev/null 2>&1 || tr
 rm -rf "$state"
 pass 'a finished run leaves its exit status for the next shell'
 
+# What the window runs gets the session's environment, not the shell's own
+# jemalloc, Qt theme and portal settings, so an app the installer launches
+# looks like one launched from the menu.
+state=$(mktemp -d)
+MALLOC_CONF=narenas:2 QT_NO_XDG_DESKTOP_PORTAL=1 QT_QPA_PLATFORMTHEME= OMARCHY_CHILD_QT_QPA_PLATFORMTHEME=qtengine \
+  bash "$ROOT/shell/plugins/update/run.sh" "$state" 'env' >/dev/null 2>&1 || true
+output=$(grep -E '^(MALLOC_CONF|QT_NO_XDG_DESKTOP_PORTAL|QT_QPA_PLATFORMTHEME|OMARCHY_CHILD_QT_QPA_PLATFORMTHEME)=' "$state/out" | tr -d '\r')
+rm -rf "$state"
+[[ $output == "QT_QPA_PLATFORMTHEME=qtengine" ]] || fail 'the run gets the session environment back' "$output"
+pass 'the run gets the session environment back'
+
 # A preview that could not ask the AUR says so, as one that could not ask the
 # repositories does, instead of passing for up to date.
 mock=$(mktemp -d)
