@@ -213,6 +213,7 @@
   "clipboard.imageFrom": "รูปภาพจาก %1",
   "clipboard.screenshotFrom": "ภาพหน้าจอจาก %1",
   "clipboard.search": "ค้นหาคลิปบอร์ด…",
+  "clipboard.send": "ส่ง",
   "clock.backToToday": "กลับไปวันนี้",
   "clock.born": "เกิด",
   "clock.dayMonthFormat": "d MMMM",

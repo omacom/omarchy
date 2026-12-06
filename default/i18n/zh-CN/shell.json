@@ -213,6 +213,7 @@
   "clipboard.imageFrom": "来自 %1 的图片",
   "clipboard.screenshotFrom": "来自 %1 的截图",
   "clipboard.search": "搜索剪贴板…",
+  "clipboard.send": "发送",
   "clock.backToToday": "返回今天",
   "clock.born": "出生",
   "clock.dayMonthFormat": "M月d日",

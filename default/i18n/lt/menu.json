@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Saugus įkroviklis",
-    "description": "Pereiti prie systemd-boot dėl Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Perkrauti į Tiny",
-    "description": "Tik Hyprland su terminalu, kai trūksta atminties arba kaip būdas grįžti. Miego režime niekas neužsirakina. Iki omarchy system reboot tiny off"
+    "description": "Vien Hyprland, kai mažai atminties arba kaip kelias atgal. Užmigdžius niekas neužsirakina. Iki omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }
