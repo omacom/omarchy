@@ -20,14 +20,26 @@ if [[ -z $sink ]]; then
   exit 1
 fi
 
-# pactl reports the same percentage scale wpctl does (both are the raw volume
-# over PA_VOLUME_NORM), so the OSD reads identically either way.
 # pactl translates its labels and yes/no; parse them in the C locale.
-volume_percent() {
-  local line
+read_volume() {
+  local line channel raw
+  local -a channels
   line=$(LC_ALL=C pactl get-sink-volume "$sink" 2>/dev/null) || return
   line=${line%%$'\n'*}
-  [[ $line =~ ([0-9]+)% ]] && printf '%s\n' "${BASH_REMATCH[1]}"
+  IFS=, read -r -a channels <<<"${line#Volume:}"
+
+  channel_volumes=()
+  peak=-1
+  for channel in "${channels[@]}"; do
+    [[ $channel =~ ^[[:space:]]*[^:]+:[[:space:]]+([0-9]+)[[:space:]]+/[[:space:]]+([0-9]+)% ]] || return 1
+    raw=${BASH_REMATCH[1]}
+    channel_volumes+=("$raw")
+    if ((raw > peak)); then
+      peak=$raw
+      percent=${BASH_REMATCH[2]}
+    fi
+  done
+  ((peak >= 0))
 }
 
 volume_muted() {
@@ -52,7 +64,7 @@ if [[ $action == "mute-toggle" ]]; then
   printf '%s\n' "$now" >"$debounce_file"
 
   pactl set-sink-mute "$sink" toggle
-  percent=$(volume_percent)
+  read_volume || percent=0
   if volume_muted || ((${percent:-0} == 0)); then
     icon="volume-muted"
   else
@@ -62,22 +74,33 @@ elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
   direction="${BASH_REMATCH[1]}"
   step="${BASH_REMATCH[2]}"
 
-  current="$(volume_percent)"
-  if [[ -z $current ]]; then
+  if ! read_volume; then
     echo "Could not read volume for $sink." >&2
     exit 1
   fi
 
   if [[ $direction == "+" ]]; then
-    next=$((current + step))
+    next=$((percent + step))
     ((next <= 100)) || next=100
   else
-    next=$((current - step))
+    next=$((percent - step))
     ((next >= 0)) || next=0
   fi
 
-  pactl set-sink-mute "$sink" 0
-  pactl set-sink-volume "$sink" "${next}%"
+  if ((peak == 0 || ${#channel_volumes[@]} > 31)); then
+    # A silent sink has no channel ratio to scale, and pactl takes at most 31 separate values.
+    volumes=("${next}%")
+  else
+    # pactl accepts one raw volume per channel in channel-map order.
+    target=$((next * 65536 / 100)) # PA_VOLUME_NORM is 65536.
+    volumes=()
+    for raw in "${channel_volumes[@]}"; do
+      volumes+=("$(((raw * target + peak / 2) / peak))")
+    done
+  fi
+
+  pactl set-sink-volume "$sink" "${volumes[@]}" || exit 1
+  pactl set-sink-mute "$sink" 0 || exit 1
   percent=$next
   if ((percent == 0)); then
     icon="volume-muted"

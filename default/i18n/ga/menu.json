@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Lódálaí Tosaithe Slán",
-    "description": "Aistrigh go systemd-boot le haghaidh Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Atosaigh i Tiny",
-    "description": "Hyprland amháin le teirminéal, do chuimhne íseal nó mar shlí ar ais isteach. Ní ghlasálann aon rud ar chodladh. Go dtí omarchy system reboot tiny off"
+    "description": "Hyprland amháin, do chuimhne bheag nó mar bhealach ar ais isteach. Ní ghlasálann aon rud ar chodladh. Go dtí omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Tosú Slán"
   }
 }

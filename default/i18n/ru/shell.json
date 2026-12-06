@@ -240,6 +240,7 @@
   "clipboard.imageFrom": "Изображение из %1",
   "clipboard.screenshotFrom": "Снимок экрана из %1",
   "clipboard.search": "Поиск в буфере обмена…",
+  "clipboard.send": "Отправить",
   "clock.backToToday": "К сегодняшнему дню",
   "clock.born": "РОЖДЕНИЕ",
   "clock.dayMonthFormat": "d MMMM",

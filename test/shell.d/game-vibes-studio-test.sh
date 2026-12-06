@@ -20,6 +20,8 @@ import { spawn } from 'node:child_process';
 const root = process.argv[2];
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
 const tmpState = path.join(tmpHome, '.local', 'state');
+fs.mkdirSync(path.join(tmpState, 'omarchy', 'agent-local'), { recursive: true });
+fs.writeFileSync(path.join(tmpState, 'omarchy', 'agent-local', 'network.json'), JSON.stringify({ schema: 1, updated_ms: Date.now(), models: {} }));
 const tmpRuntime = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-run-'));
 const demoDir = path.join(tmpHome, 'Games', 'vibes', 'demo-test');
 fs.mkdirSync(demoDir, { recursive: true });
@@ -516,6 +518,221 @@ fi
     srv4.kill('SIGTERM');
     fs.rmSync(piRoot, { recursive: true, force: true });
     fs.rmSync(piHome, { recursive: true, force: true });
+  }
+
+  // Paired active network-shared text models must make Local Model available even
+  // with zero local models installed, filter out unpaired/offline/stopped/image ones,
+  // and launch via overlay without running local warmup.
+  const netRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-net-root-'));
+  const netBin = path.join(netRoot, 'bin');
+  const netHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-net-home-'));
+  const netState = path.join(netHome, '.local', 'state');
+  const netLog = path.join(netRoot, 'calls.log');
+  fs.mkdirSync(netBin, { recursive: true });
+  fs.symlinkSync(path.join(root, 'default'), path.join(netRoot, 'default'));
+  fs.writeFileSync(path.join(netBin, 'omarchy-models'), `#!/bin/bash
+if [[ "$1" == "status" ]]; then
+  printf '{"models":{}}\\n'
+elif [[ "$1" == "network" ]]; then
+  printf '%s\n' '{"schema":1,"models":{"spark1/deepseek-pair":{"recipe":"deepseek-pair","name":"DeepSeek Flash","kind":"text","unit":"active","host":"spark1","paired":true,"offline":""},"spark1/flux-img":{"recipe":"flux-img","name":"FLUX","kind":"image","unit":"active","host":"spark1","paired":true,"offline":""},"spark2/unpaired-llm":{"recipe":"unpaired-llm","name":"Unpaired","kind":"text","unit":"active","host":"spark2","paired":false,"offline":""},"spark3/offline-llm":{"recipe":"offline-llm","name":"Offline","kind":"text","unit":"active","host":"spark3","paired":true,"offline":"offline"},"spark4/stopped-llm":{"recipe":"stopped-llm","name":"Stopped","kind":"text","unit":"inactive","host":"spark4","paired":true,"offline":""}}}'
+elif [[ "$1" == "overlay" ]]; then
+  printf 'overlay:%s\\n' "$*" >> "${netLog}"
+  printf '/tmp/net-ext.ts\\nomarchy-local-spark1\\ndeepseek-pair\\n'
+fi
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(netBin, 'omarchy-models-warmup'), `#!/bin/bash
+printf 'warmup:%s\\n' "$*" >> "${netLog}"
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(netBin, 'pi'), `#!/bin/bash
+printf 'pi:%s\\n' "$*" >> "${netLog}"
+printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Built on spark1."}}\\n'
+`, { mode: 0o755 });
+  const srvNet = spawn(
+    process.execPath,
+    [path.join(netRoot, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+    {
+      env: { OMARCHY_PATH: netRoot, HOME: netHome, XDG_STATE_HOME: netState, XDG_RUNTIME_DIR: tmpRuntime, PATH: netBin },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  let rNetLine = '';
+  await new Promise((resolve, reject) => {
+    srvNet.stdout.on('data', d => { rNetLine += d; if (rNetLine.includes('\n')) resolve(); });
+    srvNet.on('exit', c => reject(new Error(`srvNet exited: ${c}`)));
+  });
+  try {
+    const rNet = JSON.parse(rNetLine.trim());
+    const uNet = new URL(rNet.shellOrigin);
+    const bpNet = new URL(rNet.bootUrl).pathname + new URL(rNet.bootUrl).search;
+    const bootNet = await req(uNet.port, 'GET', bpNet, { Host: uNet.host });
+    assert.match(bootNet.body, /"agents":\[\{"id":"local","label":"Local Model"\}\]/, 'paired active network model must enable Local Model on boot');
+    const cNet = String(bootNet.headers['set-cookie'] || '').split(';')[0];
+    const tNet = bootNet.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    const hNet = { Host: uNet.host, Cookie: cNet, 'X-Vibes-Token': tNet, 'Sec-Fetch-Site': 'same-origin' };
+    const postHNet = { ...hNet, Origin: rNet.shellOrigin, 'Content-Type': 'application/json' };
+
+    const modelsRes = JSON.parse((await req(uNet.port, 'GET', '/api/models?agent=local', hNet)).body);
+    assert.deepEqual(modelsRes.models, [{ id: 'spark1/deepseek-pair', label: 'DeepSeek Flash (spark1)' }], 'must expose only paired active online text network models');
+    assert.equal(modelsRes.defaultModel, 'spark1/deepseek-pair');
+
+    const netStream = await new Promise((resolve, reject) => {
+      const sse = http.request({ hostname: '127.0.0.1', port: uNet.port, method: 'GET', path: '/api/events', headers: hNet }, res => {
+        let b = '';
+        res.on('data', chunk => {
+          b += chunk.toString();
+          if (b.includes('"type":"agent:done"') || b.includes('"type":"agent:error"')) { sse.destroy(); resolve(b); }
+        });
+        setTimeout(() => {
+          req(uNet.port, 'POST', '/api/vibe', postHNet, JSON.stringify({ newGame: true, prompt: 'pong', agent: 'local', model: 'spark1/deepseek-pair' }));
+        }, 80);
+      });
+      sse.on('error', () => {});
+      sse.end();
+      setTimeout(() => reject(new Error('Timed out waiting for network model turn')), 5000);
+    });
+    assert.match(netStream, /Built on spark1\./);
+    const netCalls = fs.readFileSync(netLog, 'utf8');
+    assert.ok(!netCalls.includes('warmup:'), 'network-shared model must not invoke local warmup');
+    assert.match(netCalls, /overlay:overlay pi spark1\/deepseek-pair/);
+    assert.match(netCalls, /pi:.*--provider omarchy-local-spark1 --model deepseek-pair/);
+  } finally {
+    srvNet.kill('SIGTERM');
+    fs.rmSync(netRoot, { recursive: true, force: true });
+    fs.rmSync(netHome, { recursive: true, force: true });
+  }
+
+  // Streaming thinking, live tool-call drafting, and step completion across all 5 agents.
+  const streamBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-stream-bin-'));
+  const claudeArgsFile = path.join(streamBin, 'claude-args.txt');
+  const writeMockJsonl = (name, records, prelude = '') => {
+    const body = records.map(r => `cat <<'JSON'\n${JSON.stringify(r)}\nJSON`).join('\n');
+    fs.writeFileSync(path.join(streamBin, name), `#!/bin/bash\n${prelude}${body}\n`, { mode: 0o755 });
+  };
+  writeMockJsonl('pi', [
+    { type: 'session', version: 3, id: 'pi-s-1' },
+    { type: 'message_start', message: { role: 'assistant', content: [] } },
+    { type: 'message_update', assistantMessageEvent: { type: 'thinking_start', contentIndex: 0 } },
+    { type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'Planning ' } },
+    { type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', contentIndex: 0, delta: 'hit effects.' } },
+    { type: 'message_update', assistantMessageEvent: { type: 'toolcall_start', contentIndex: 1, id: 'tc1', toolName: 'write' } },
+    { type: 'message_update', assistantMessageEvent: { type: 'toolcall_delta', contentIndex: 1, delta: JSON.stringify({ path: 'index.html', content: 'a\nb\nc\nd\ne\nf' }) } },
+    { type: 'tool_execution_start', toolCallId: 'tc1', toolName: 'write', args: { path: 'index.html' } },
+    { type: 'tool_execution_end', toolCallId: 'tc1', toolName: 'write', isError: false, durationMs: 420 },
+    { type: 'message_update', assistantMessageEvent: { type: 'text_delta', contentIndex: 2, delta: 'Added hit flashes.' } },
+    { type: 'message_end', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'Planning hit effects.' }, { type: 'text', text: 'Added hit flashes.' }] } },
+  ]);
+  writeMockJsonl('claude', [
+    { type: 'stream_event', session_id: 'cl-1', event: { type: 'message_start' } },
+    { type: 'stream_event', session_id: 'cl-1', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking' } } },
+    { type: 'stream_event', session_id: 'cl-1', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Checking physics loop' } } },
+    { type: 'stream_event', session_id: 'cl-1', event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tu1', name: 'Edit' } } },
+    { type: 'stream_event', session_id: 'cl-1', event: { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ file_path: 'index.html' }) } } },
+    { type: 'stream_event', session_id: 'cl-1', event: { type: 'content_block_start', index: 2, content_block: { type: 'text' } } },
+    { type: 'stream_event', session_id: 'cl-1', event: { type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'Boosted speed.' } } },
+    { type: 'assistant', session_id: 'cl-1', message: { content: [{ type: 'thinking', thinking: 'Checking physics loop' }, { type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: 'index.html' } }, { type: 'text', text: 'Boosted speed.' }] } },
+    { type: 'user', session_id: 'cl-1', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', is_error: false }] } },
+    { type: 'result', session_id: 'cl-1', result: 'Boosted speed.' },
+  ], `printf '%s\\n' "$*" > "${claudeArgsFile}"\n`);
+  writeMockJsonl('agy', [
+    { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 1, state: 'ACTIVE', step_type: 'agent_response', thought_delta: 'Inspecting layout' } },
+    { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'view_file', tool_info: { name: 'view_file', parameters: { Path: 'index.html' } } } },
+    { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'view_file', duration_seconds: 0.2, tool_info: { name: 'view_file', parameters: { Path: 'index.html' } } } },
+    { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Tuned camera.' } },
+    { event: 'result', result: { conversation_id: 'agy-1', status: 'SUCCESS', response: 'Tuned camera.' } },
+  ]);
+  writeMockJsonl('codex', [
+    { type: 'thread.started', thread_id: 'cx-1' },
+    { type: 'item.updated', item: { id: 'r1', type: 'reasoning', text: '**Tuning gravity**' } },
+    { type: 'item.completed', item: { id: 'r1', type: 'reasoning', text: '**Tuning gravity**\nLowering fall speed.' } },
+    { type: 'item.started', item: { id: 'fc1', type: 'file_change', changes: [{ path: 'index.html', kind: 'update' }] } },
+    { type: 'item.completed', item: { id: 'fc1', type: 'file_change', changes: [{ path: 'index.html', kind: 'update' }] } },
+    { type: 'item.updated', item: { id: 'm1', type: 'agent_message', text: 'Gravity' } },
+    { type: 'item.completed', item: { id: 'm1', type: 'agent_message', text: 'Gravity updated.' } },
+  ]);
+  writeMockJsonl('opencode', [
+    { type: 'reasoning', sessionID: 'oc-1', part: { type: 'reasoning', text: 'Checking audio synth' } },
+    { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
+    { type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Sound polished.' } },
+  ]);
+  const srv5 = spawn(
+    process.execPath,
+    [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
+    {
+      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', PATH: `${streamBin}:${process.env.PATH}` },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  let r5Line = '';
+  await new Promise((resolve, reject) => {
+    srv5.stdout.on('data', d => { r5Line += d; if (r5Line.includes('\n')) resolve(); });
+    srv5.on('exit', c => reject(new Error(`srv5 exited: ${c}`)));
+  });
+  try {
+    const r5 = JSON.parse(r5Line.trim());
+    const u5 = new URL(r5.shellOrigin);
+    const bp5 = new URL(r5.bootUrl).pathname + new URL(r5.bootUrl).search;
+    const boot5 = await req(u5.port, 'GET', bp5, { Host: u5.host });
+    const c5 = String(boot5.headers['set-cookie'] || '').split(';')[0];
+    const t5 = boot5.body.match(/"token":"([0-9a-f]{64})"/)[1];
+    const h5 = { Host: u5.host, Cookie: c5, 'X-Vibes-Token': t5, 'Sec-Fetch-Site': 'same-origin' };
+    const postH5 = { ...h5, Origin: r5.shellOrigin, 'Content-Type': 'application/json' };
+
+    const collectTurn = agent => new Promise((resolve, reject) => {
+      const evs = [];
+      const sse = http.request({ hostname: '127.0.0.1', port: u5.port, method: 'GET', path: '/api/events', headers: h5 }, res => {
+        let b = '';
+        res.on('data', chunk => {
+          b += chunk.toString();
+          let idx;
+          while ((idx = b.indexOf('\n\n')) !== -1) {
+            const blk = b.slice(0, idx); b = b.slice(idx + 2);
+            for (const l of blk.split('\n')) if (l.startsWith('data: ')) {
+              const ev = JSON.parse(l.slice(6));
+              evs.push(ev);
+              if (ev.type === 'agent:done' || ev.type === 'agent:error') { sse.destroy(); resolve(evs); }
+            }
+          }
+        });
+        setTimeout(() => {
+          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent }));
+        }, 80);
+      });
+      sse.on('error', () => {});
+      sse.end();
+      setTimeout(() => reject(new Error(`Timed out waiting for ${agent} streaming turn`)), 5000);
+    });
+
+    const joinText = (evs, type) => evs.filter(e => e.type === type).map(e => e.text).join('');
+
+    const piEvs = await collectTurn('pi');
+    assert.equal(joinText(piEvs, 'agent:thinking'), 'Planning hit effects.');
+    assert.equal(joinText(piEvs, 'agent:delta'), 'Added hit flashes.');
+    assert.ok(piEvs.some(e => e.type === 'agent:activity' && e.id === 'tc1' && e.label === 'Writing index.html' && e.detail === '5 lines'), 'pi toolcall_delta must upgrade filename and line count');
+    assert.ok(piEvs.some(e => e.type === 'agent:activity' && e.id === 'tc1' && e.state === 'done'), 'pi tool_execution_end must finish activity');
+
+    const claudeEvs = await collectTurn('claude');
+    assert.match(fs.readFileSync(claudeArgsFile, 'utf8'), /--include-partial-messages/, 'claude must enable --include-partial-messages');
+    assert.equal(joinText(claudeEvs, 'agent:thinking'), 'Checking physics loop', 'claude thinking must stream once without assistant-message duplication');
+    assert.equal(joinText(claudeEvs, 'agent:delta'), 'Boosted speed.', 'claude text must stream once without assistant-message duplication');
+    assert.ok(claudeEvs.some(e => e.type === 'agent:activity' && e.id === 'tu1' && e.label === 'Editing index.html' && e.state === 'done'));
+
+    const agyEvs = await collectTurn('agy');
+    assert.equal(joinText(agyEvs, 'agent:thinking'), 'Inspecting layout');
+    assert.equal(joinText(agyEvs, 'agent:delta'), 'Tuned camera.');
+    assert.ok(agyEvs.some(e => e.type === 'agent:activity' && e.label === 'Reading index.html' && e.state === 'done'), 'agy tool_info.parameters.Path must format file label');
+
+    const codexEvs = await collectTurn('codex');
+    assert.equal(joinText(codexEvs, 'agent:thinking'), '**Tuning gravity**\nLowering fall speed.', 'codex reasoning snapshots must emit incremental deltas without duplication');
+    assert.equal(joinText(codexEvs, 'agent:delta'), 'Gravity updated.', 'codex agent_message snapshots must emit incremental deltas without duplication');
+    assert.ok(codexEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
+
+    const ocEvs = await collectTurn('opencode');
+    assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');
+    assert.equal(joinText(ocEvs, 'agent:delta'), 'Sound polished.');
+    assert.ok(ocEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
+  } finally {
+    srv5.kill('SIGTERM');
+    fs.rmSync(streamBin, { recursive: true, force: true });
   }
 } finally {
   server.kill('SIGTERM');
