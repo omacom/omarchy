@@ -67,9 +67,6 @@
   "system.snapshots.restore": {
     "label": "Restore This Snapshot"
   },
-  "learn.tour": {
-    "label": "Voice Tour"
-  },
   "learn.keybindings": {
     "label": "Keybindings"
   },

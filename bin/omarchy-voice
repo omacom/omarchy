@@ -2,19 +2,16 @@
 
 # omarchy:group=voice
 # omarchy:summary=Talk to Omarchy and hear it talk back
-# omarchy:subcommand=toggle [--voice <name>] [--stt <engine>] [--record] — Toggle live full-duplex voice mode on or off
-# omarchy:subcommand=start [--once] [--foreground] [--voice <name>] [--stt <engine>] [--record] — Start voice mode
+# omarchy:subcommand=toggle [--voice <name>] — Toggle live full-duplex voice mode on or off
+# omarchy:subcommand=start [--once] [--foreground] [--voice <name>] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
-# omarchy:subcommand=once [--voice <name>] [--stt <engine>] — Listen for one turn, speak the reply, and exit
-# omarchy:subcommand=tour [--foreground] [--voice <name>] — Take an interactive voice-led tour of Omarchy
+# omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>] — Show or set the preferred voice (with sample preview)
-# omarchy:subcommand=stt [local|superwhisper|auto] — Show or set the pluggable speech-to-text engine
-# omarchy:subcommand=record [on|off] — Enable or disable saving captured voice samples for tuning
 # omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
 # omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
-# omarchy:examples=omarchy voice setup | omarchy voice toggle | omarchy voice stt superwhisper | omarchy voice voice man | omarchy voice tour
+# omarchy:examples=omarchy voice setup | omarchy voice toggle | omarchy voice voice man | omarchy voice status
 
 set -euo pipefail
 
@@ -80,34 +77,6 @@ stop_session() {
   omarchy-shell -q voice close >/dev/null 2>&1 || true
 }
 
-launch_voice_py() {
-  local subcmd="$1" foreground="$2"
-  shift 2
-
-  mkdir -p -- "$VOICE_RUNTIME_DIR"
-  chmod 0700 "$VOICE_RUNTIME_DIR"
-
-  if ! run_py doctor --json >/dev/null 2>&1; then
-    if [[ -t 0 && -t 1 ]]; then
-      echo "No voice model is set up yet. Run: omarchy models use best voice" >&2
-    else
-      omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.modelMissingBody)" >/dev/null 2>&1 || true
-    fi
-    return 1
-  fi
-
-  if (( foreground )); then
-    exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice "$subcmd" "$@" 9>&-
-  else
-    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice "$subcmd" "$@" \
-      </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
-    local child=$!
-    printf '%s\n' "$child" >"$VOICE_PID_FILE"
-    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
-    disown "$child" 2>/dev/null || true
-  fi
-}
-
 start_session() {
   local foreground=0
   local run_args=()
@@ -118,13 +87,13 @@ start_session() {
       foreground=1
       shift
       ;;
-    --once | --record)
+    --once)
       run_args+=("$1")
       shift
       ;;
-    --voice | --stt)
+    --voice)
       (( $# >= 2 )) || {
-        echo "omarchy-voice: $1 requires a value" >&2
+        echo "omarchy-voice: --voice requires a value" >&2
         exit 2
       }
       run_args+=("$1" "$2")
@@ -142,36 +111,28 @@ start_session() {
     return 0
   fi
 
-  launch_voice_py run "$foreground" "${run_args[@]}"
-}
+  mkdir -p -- "$VOICE_RUNTIME_DIR"
+  chmod 0700 "$VOICE_RUNTIME_DIR"
 
-start_tour() {
-  local foreground=0
-  local tour_args=()
+  if ! run_py doctor --json >/dev/null 2>&1; then
+    if [[ -t 0 && -t 1 ]]; then
+      echo "No voice model is set up yet. Run: omarchy models use best voice" >&2
+    else
+      omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.modelMissingBody)" >/dev/null 2>&1 || true
+    fi
+    return 1
+  fi
 
-  while (( $# > 0 )); do
-    case "$1" in
-    --foreground | -f)
-      foreground=1
-      shift
-      ;;
-    --voice)
-      (( $# >= 2 )) || {
-        echo "omarchy-voice: --voice requires a value" >&2
-        exit 2
-      }
-      tour_args+=("$1" "$2")
-      shift 2
-      ;;
-    *)
-      echo "omarchy-voice: unknown tour option: $1" >&2
-      exit 2
-      ;;
-    esac
-  done
-
-  stop_session
-  launch_voice_py tour "$foreground" "${tour_args[@]}"
+  if (( foreground )); then
+    exec env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" 9>&-
+  else
+    nohup env PYTHONPATH="$VOICE_PYTHON_PKG${PYTHONPATH:+:$PYTHONPATH}" python3 -m omarchy_voice run "${run_args[@]}" \
+      </dev/null >"$VOICE_LOG_FILE" 2>&1 9>&- &
+    local child=$!
+    printf '%s\n' "$child" >"$VOICE_PID_FILE"
+    chmod 0600 "$VOICE_PID_FILE" 2>/dev/null || true
+    disown "$child" 2>/dev/null || true
+  fi
 }
 
 show_status() {
@@ -232,10 +193,6 @@ once)
   acquire_cli_lock
   start_session --once "$@"
   ;;
-tour)
-  acquire_cli_lock
-  start_tour "$@"
-  ;;
 voice)
   if [[ ${1:-} == "--current" ]]; then
     voice_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/voice.json"
@@ -249,12 +206,6 @@ voice)
   else
     run_py voice --preview "$@"
   fi
-  ;;
-stt)
-  run_py stt "$@"
-  ;;
-record)
-  run_py record "$@"
   ;;
 stop)
   acquire_cli_lock
@@ -284,7 +235,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|tour|voice|stt|record|say|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|voice|say|status|setup|doctor>" >&2
   exit 2
   ;;
 esac

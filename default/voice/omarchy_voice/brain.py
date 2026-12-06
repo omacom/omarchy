@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime
+import difflib
 import json
 import math
 import os
@@ -281,54 +282,27 @@ def _parse_workspace_num(value) -> int | None:
   return None
 
 
-def _levenshtein(a: str, b: str) -> int:
-  if a == b:
-    return 0
-  if not a:
-    return len(b)
-  if not b:
-    return len(a)
-  prev = list(range(len(b) + 1))
-  for i, ca in enumerate(a, 1):
-    curr = [i]
-    for j, cb in enumerate(b, 1):
-      cost = 0 if ca == cb else 1
-      curr.append(min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost))
-    prev = curr
-  return prev[-1]
+_PHONETIC_FOLDS = (
+  ("wr", "r"), ("ph", "f"), ("wh", "w"), ("qu", "kw"),
+  ("tch", "k"), ("ch", "k"), ("ck", "k"), ("cc", "k"), ("c", "k"), ("q", "k"),
+  ("th", "t"), ("gh", ""), ("ae", "e"), ("oe", "e"),
+  ("ee", "i"), ("ea", "i"), ("ie", "i"), ("ei", "i"), ("y", "i"),
+  ("oo", "u"), ("ou", "u"), ("z", "s"), ("x", "ks"),
+)
 
 
 def _phonetic_key(text: str) -> str:
-  """Fold English & common accented STT spellings into a canonical phonetic key."""
+  """Fold common English & accented STT spellings into a compact phonetic key."""
   k = _norm_key(text)
   if not k:
     return ""
-  k = re.sub(r"^kn", "n", k)
-  k = k.replace("wr", "r")
-  k = k.replace("ph", "f").replace("wh", "w").replace("qu", "kw")
-  k = k.replace("tch", "k").replace("ch", "k").replace("ck", "k").replace("cc", "k")
-  k = k.replace("c", "k").replace("q", "k")
-  k = k.replace("th", "t").replace("gh", "")
+  if k.startswith("kn"):
+    k = k[1:]
+  for src, dst in _PHONETIC_FOLDS:
+    k = k.replace(src, dst)
   k = re.sub(r"([aeiou])h(?![aeiou])", r"\1", k)
-  k = k.replace("ae", "e").replace("oe", "e")
-  k = k.replace("ee", "i").replace("ea", "i").replace("ie", "i").replace("ei", "i").replace("y", "i")
-  k = k.replace("oo", "u").replace("ou", "u")
-  k = k.replace("z", "s").replace("x", "ks")
   k = re.sub(r"(.)\1+", r"\1", k)
-  if len(k) >= 4 and k.endswith("e"):
-    k = k[:-1]
-  return k
-
-
-def _nasal_fold(pk: str) -> str:
-  folded = re.sub(r"[mn][ptdk]+$", "n", pk).replace("m", "n")
-  return re.sub(r"(.)\1+", r"\1", folded)
-
-
-def _consonant_skeleton(pk: str) -> str:
-  if not pk:
-    return ""
-  return pk[0] + re.sub(r"[aeiou]", "", pk[1:])
+  return k[:-1] if len(k) >= 4 and k.endswith("e") else k
 
 
 def _phonetic_similarity(spoken: str, target: str) -> float:
@@ -343,25 +317,19 @@ def _phonetic_similarity(spoken: str, target: str) -> float:
     return 0.0
   if ps == pt:
     return 0.96
-  if min(len(ns), len(nt)) < 4:
-    if len(ps) == len(pt) and _consonant_skeleton(ps) == _consonant_skeleton(pt) and _levenshtein(ps, pt) <= 1:
-      return 0.85
+  if min(len(ns), len(nt)) < 4 or abs(len(ps) - len(pt)) > max(2, int(max(len(ps), len(pt)) * 0.4)):
     return 0.0
-  if abs(len(ps) - len(pt)) > max(2, int(max(len(ps), len(pt)) * 0.4)):
-    return 0.0
-  p_sim = 1.0 - _levenshtein(ps, pt) / max(len(ps), len(pt))
-  fs, ft = _nasal_fold(ps), _nasal_fold(pt)
-  f_sim = 0.92 if fs == ft else (1.0 - _levenshtein(fs, ft) / max(len(fs), len(ft)))
-  cs, ct = _consonant_skeleton(fs), _consonant_skeleton(ft)
-  skel_bonus = 0.0
-  if cs == ct and len(cs) >= 3:
-    skel_bonus = 0.14
-  elif len(cs) >= 3 and len(ct) >= 3 and cs[0] == ct[0] and _levenshtein(cs, ct) == 1:
-    skel_bonus = 0.06
+  fs = re.sub(r"(.)\1+", r"\1", re.sub(r"[mn][ptdk]+$", "n", ps).replace("m", "n"))
+  ft = re.sub(r"(.)\1+", r"\1", re.sub(r"[mn][ptdk]+$", "n", pt).replace("m", "n"))
+  p_sim = difflib.SequenceMatcher(None, ps, pt).ratio()
+  f_sim = 0.92 if fs == ft else difflib.SequenceMatcher(None, fs, ft).ratio()
   best = max(p_sim, f_sim * 0.96)
+  cs, ct = fs[0] + re.sub(r"[aeiou]", "", fs[1:]), ft[0] + re.sub(r"[aeiou]", "", ft[1:])
+  if cs == ct and len(cs) >= 3:
+    best += 0.14
   if ps[0] != pt[0] and best < 0.78:
     return 0.0
-  return min(0.95, best + skel_bonus)
+  return min(0.95, best)
 
 
 def _match_theme(spoken: str, themes: list[str]) -> str | None:
@@ -476,6 +444,66 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, s
   return None
 
 
+_REFLEX_EXACT: dict[str, tuple[str, dict]] = {
+  "what time is it": ("desktop_action", {"action": "time"}),
+  "whats the time": ("desktop_action", {"action": "time"}),
+  "what's the time": ("desktop_action", {"action": "time"}),
+  "time": ("desktop_action", {"action": "time"}),
+  "what day is it": ("desktop_action", {"action": "date"}),
+  "what's the date": ("desktop_action", {"action": "date"}),
+  "whats the date": ("desktop_action", {"action": "date"}),
+  "what is today's date": ("desktop_action", {"action": "date"}),
+  "mute": ("adjust_audio", {"action": "mute"}),
+  "mute audio": ("adjust_audio", {"action": "mute"}),
+  "mute sound": ("adjust_audio", {"action": "mute"}),
+  "silence": ("adjust_audio", {"action": "mute"}),
+  "unmute": ("adjust_audio", {"action": "unmute"}),
+  "unmute audio": ("adjust_audio", {"action": "unmute"}),
+  "unmute sound": ("adjust_audio", {"action": "unmute"}),
+  "volume up": ("adjust_audio", {"action": "up"}),
+  "turn it up": ("adjust_audio", {"action": "up"}),
+  "louder": ("adjust_audio", {"action": "up"}),
+  "volume down": ("adjust_audio", {"action": "down"}),
+  "turn it down": ("adjust_audio", {"action": "down"}),
+  "quieter": ("adjust_audio", {"action": "down"}),
+  "brightness up": ("adjust_display", {"action": "up"}),
+  "brighter": ("adjust_display", {"action": "up"}),
+  "turn brightness up": ("adjust_display", {"action": "up"}),
+  "increase brightness": ("adjust_display", {"action": "up"}),
+  "brightness down": ("adjust_display", {"action": "down"}),
+  "dimmer": ("adjust_display", {"action": "down"}),
+  "turn brightness down": ("adjust_display", {"action": "down"}),
+  "decrease brightness": ("adjust_display", {"action": "down"}),
+  "next workspace": ("switch_workspace", {"target": "next"}),
+  "workspace right": ("switch_workspace", {"target": "next"}),
+  "previous workspace": ("switch_workspace", {"target": "previous"}),
+  "prev workspace": ("switch_workspace", {"target": "previous"}),
+  "workspace left": ("switch_workspace", {"target": "previous"}),
+  "pause music": ("media_control", {"action": "pause"}),
+  "pause playback": ("media_control", {"action": "pause"}),
+  "resume music": ("media_control", {"action": "play"}),
+  "start playing": ("media_control", {"action": "play"}),
+  "play music": ("media_control", {"action": "play"}),
+  "next track": ("media_control", {"action": "next"}),
+  "next song": ("media_control", {"action": "next"}),
+  "skip track": ("media_control", {"action": "next"}),
+  "skip song": ("media_control", {"action": "next"}),
+  "previous track": ("media_control", {"action": "previous"}),
+  "previous song": ("media_control", {"action": "previous"}),
+  "prev track": ("media_control", {"action": "previous"}),
+  "last song": ("media_control", {"action": "previous"}),
+  "take a screenshot": ("desktop_action", {"action": "screenshot"}),
+  "screenshot": ("desktop_action", {"action": "screenshot"}),
+  "lock screen": ("desktop_action", {"action": "lock"}),
+  "lock the screen": ("desktop_action", {"action": "lock"}),
+  "lock my screen": ("desktop_action", {"action": "lock"}),
+  "next background": ("set_theme", {"theme": "next_background"}),
+  "next wallpaper": ("set_theme", {"theme": "next_background"}),
+  "change wallpaper": ("set_theme", {"theme": "next_background"}),
+  "change background": ("set_theme", {"theme": "next_background"}),
+}
+
+
 def try_local_reflex(
   user_text: str,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
@@ -493,116 +521,43 @@ def try_local_reflex(
   if not lower:
     return None
 
-  if lower in ("what time is it", "whats the time", "what's the time", "time"):
-    return f"It's {datetime.now().strftime('%-I:%M %p')}."
+  def _dispatch(tool_name: str, args: dict) -> str | None:
+    return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
 
-  if lower in ("what day is it", "what's the date", "whats the date", "what is today's date"):
-    return datetime.now().strftime("Today is %A, %B %-d.")
+  if lower in _REFLEX_EXACT:
+    return _dispatch(*_REFLEX_EXACT[lower])
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
-    proc = run(["omarchy-battery-remaining"])
-    out = proc.stdout.strip()
-    return f"Battery is at {out}." if proc.returncode == 0 and out else "I couldn't read a battery on this machine."
+    return _dispatch("desktop_action", {"action": "battery"})
 
-  if lower in ("mute", "mute audio", "mute sound", "silence"):
-    run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"])
-    return "Muted."
-  if lower in ("unmute", "unmute audio", "unmute sound"):
-    run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
-    return "Unmuted."
+  if m := re.fullmatch(r"(?:set )?volume(?: to)? (\d{1,3})(?: percent|%)?", lower):
+    return _dispatch("adjust_audio", {"action": "set", "value": int(m.group(1))})
 
-  m = re.fullmatch(r"(?:set )?volume(?: to)? (\d{1,3})(?: percent|%)?", lower)
-  if m:
-    pct = max(0, min(100, int(m.group(1))))
-    run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"])
-    return f"Volume set to {pct} percent."
-  if lower in ("volume up", "turn it up", "louder"):
-    run(["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+"])
-    return "Turned volume up."
-  if lower in ("volume down", "turn it down", "quieter"):
-    run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"])
-    return "Turned volume down."
+  if m := re.fullmatch(r"(?:set )?(?:screen |display )?brightness(?: to)? (\d{1,3})(?: percent|%)?", lower):
+    return _dispatch("adjust_display", {"action": "set", "value": int(m.group(1))})
 
-  m = re.fullmatch(r"(?:set )?(?:screen |display )?brightness(?: to)? (\d{1,3})(?: percent|%)?", lower)
-  if m:
-    pct = max(1, min(100, int(m.group(1))))
-    run(["omarchy-brightness-display", f"{pct}%"])
-    return f"Brightness set to {pct} percent."
-  if lower in ("brightness up", "brighter", "turn brightness up", "increase brightness"):
-    run(["omarchy-brightness-display", "+15%"])
-    return "Turned brightness up."
-  if lower in ("brightness down", "dimmer", "turn brightness down", "decrease brightness"):
-    run(["omarchy-brightness-display", "15%-"])
-    return "Turned brightness down."
-
-  if lower in ("next workspace", "workspace right"):
-    _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m+1" })', ["workspace", "+1"])
-    return "Next workspace."
-  if lower in ("previous workspace", "prev workspace", "workspace left"):
-    _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
-    return "Previous workspace."
-
-  m = re.fullmatch(r"(?:go to |switch to |open |move to |jump to |go back to |back to )?(?:the )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower)
-  if m:
-    ws = _parse_workspace_num(m.group(1))
-    if ws is not None:
-      _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
-      return f"Switched to workspace {ws}."
-
-  if lower in ("pause music", "pause playback"):
-    run(["playerctl", "pause"])
-    return "Paused playback."
-  if lower in ("resume music", "start playing", "play music"):
-    run(["playerctl", "play"])
-    return "Resumed playback."
-  if lower in ("next track", "next song", "skip track", "skip song"):
-    run(["playerctl", "next"])
-    return "Skipped to the next track."
-  if lower in ("previous track", "previous song", "prev track", "last song"):
-    run(["playerctl", "previous"])
-    return "Back to the previous track."
-  if lower in ("take a screenshot", "screenshot"):
-    launch(["omarchy-capture-screenshot"])
-    return "Taking a screenshot."
-  if lower in ("lock screen", "lock the screen", "lock my screen"):
-    launch(["omarchy-system-lock"])
-    return "Locking the screen."
+  if m := re.fullmatch(r"(?:go to |switch to |open |move to |jump to |go back to |back to )?(?:the )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower):
+    if (ws := _parse_workspace_num(m.group(1))) is not None:
+      return _dispatch("switch_workspace", {"target": str(ws)})
 
   # Direct explicit dictation fast-path ("Dictate, hello, how's it going?") preserves exact punctuation.
-  dm_dictate = re.match(r"^(?:(?:please|can you|could you)\s+)?dictate[\s,:-]+(.+)$", user_text.strip(), re.IGNORECASE)
-  if dm_dictate:
-    literal = dm_dictate.group(1).strip()
-    if literal:
-      return "Typed." if _type_dictated_text(literal, run) else "I couldn't type into that window."
+  if dm_dictate := re.match(r"^(?:(?:please|can you|could you)\s+)?dictate[\s,:-]+(.+)$", user_text.strip(), re.IGNORECASE):
+    if dm_dictate.group(1).strip():
+      return _dispatch("dictate_text", {"text": dm_dictate.group(1).strip()})
 
   # Conversational workspace follow-up: e.g. user said "Go to workspace 2", then just says "Three."
   if history:
     last_assistant = next((h.get("content", "") for h in reversed(history) if h.get("role") == "assistant"), "")
     if last_assistant.startswith(("Switched to workspace ", "Next workspace", "Previous workspace")):
       follow = re.sub(r"^(?:go back to |back to |go to |switch to |now )", "", lower).strip()
-      ws = _parse_workspace_num(follow)
-      if ws is not None:
-        _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
-        return f"Switched to workspace {ws}."
+      if (ws := _parse_workspace_num(follow)) is not None:
+        return _dispatch("switch_workspace", {"target": str(ws)})
 
-  if lower in ("next background", "next wallpaper", "change wallpaper", "change background"):
-    launch(["omarchy-theme-bg-next"])
-    return "Switching background."
-
-  m = re.fullmatch(r"(?:switch|change|set)(?: the)? theme to ([a-z0-9 _-]+)", lower)
-  if m:
-    wanted = m.group(1).strip()
-    proc = run(["omarchy-theme-list"])
-    themes = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-    match = _match_theme(wanted, themes)
-    if match:
-      launch(["omarchy-theme-set", match])
-      return f"Switching theme to {match}."
-    return f"I couldn't find a theme named {wanted}."
+  if m := re.fullmatch(r"(?:switch|change|set)(?: the)? theme to ([a-z0-9 _-]+)", lower):
+    return _dispatch("set_theme", {"theme": m.group(1).strip()})
 
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
-  m = re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower)
-  if m:
+  if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower):
     target = m.group(1).strip()
     if target in _BUILTIN_APP_LAUNCHERS:
       cmd, label = _BUILTIN_APP_LAUNCHERS[target]
@@ -617,11 +572,9 @@ def try_local_reflex(
     elif _IN_BROWSER_SUFFIX_RE.search(url_target):
       url_target = _IN_BROWSER_SUFFIX_RE.sub("", url_target).strip()
 
-    dm = _DOMAIN_RE.fullmatch(url_target)
-    if dm:
+    if dm := _DOMAIN_RE.fullmatch(url_target):
       url = url_target if url_target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
-      cmd = ["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url]
-      launch(cmd)
+      launch(["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url])
       return f"Opening {dm.group(1)}."
 
     # Only attempt app lookup on short app names (1-3 words) so prose sentences fall through to LLM.
@@ -1463,6 +1416,267 @@ def _try_multi_window_close(
   return f"Closed {len(targets)} {noun}s."
 
 
+_PANEL_LABELS = {
+  "audio": "audio settings", "bluetooth": "Bluetooth", "network": "Wi-Fi settings",
+  "monitor": "display settings", "clipboard": "clipboard history", "emojis": "emoji picker",
+  "menu": "Omarchy menu", "apps": "app launcher", "weather": "weather",
+  "speedtest": "network speed test", "power": "power settings", "agents": "agents panel",
+  "local-models": "local models", "reminders": "reminders",
+}
+_SEARCH_ENGINES = {
+  "youtube": ("https://www.youtube.com/results?search_query={q}", "YouTube"),
+  "github": ("https://github.com/search?q={q}", "GitHub"),
+  "google": ("https://www.google.com/search?q={q}", "Google"),
+}
+_AUDIO_ACTIONS = {
+  "mute": (["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"], "Muted."),
+  "unmute": (["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"], "Unmuted."),
+  "up": (["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+"], "Turned volume up."),
+  "down": (["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"], "Turned volume down."),
+}
+_MEDIA_ACTIONS = {
+  "play_pause": ("play-pause", "Toggled playback."),
+  "pause": ("pause", "Paused playback."),
+  "play": ("play", "Resumed playback."),
+  "next": ("next", "Skipped to the next track."),
+  "previous": ("previous", "Back to the previous track."),
+  "stop": ("stop", "Stopped playback."),
+}
+_WINDOW_TOGGLES = {
+  "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),
+  "float": ('hl.dsp.window.float({ action = "toggle" })', ["togglefloating"], "Toggled floating mode."),
+  "toggle_split": ('hl.dsp.layout("togglesplit")', ["togglesplit"], "Flipped the window split."),
+  "center": ("hl.dsp.window.center()", ["centerwindow"], "Centered the window."),
+}
+_DESKTOP_SPAWNS = {
+  "screenshot": (["omarchy-capture-screenshot"], "Taking a screenshot."),
+  "screenrecord": (["omarchy-capture-screenrecording"], "Toggled screen recording."),
+  "color_picker": (["omarchy-capture-color"], "Opening color picker."),
+  "lock": (["omarchy-system-lock"], "Locking the screen."),
+  "screensaver": (["omarchy-launch-screensaver"], "Starting screensaver."),
+  "toggle_bar": (["omarchy-toggle-bar"], "Toggled the top bar."),
+  "toggle_animations": (["omarchy-toggle-animations"], "Toggled animations."),
+  "toggle_idle": (["omarchy-toggle-idle"], "Toggled idle lock."),
+  "toggle_dnd": (["omarchy-toggle-notification-silencing"], "Toggled do not disturb."),
+  "clear_notifications": (["omarchy-shell", "-q", "notifications", "dismissAll"], "Cleared notifications."),
+}
+_POWER_PROFILES = {
+  "power_performance": ("performance", "Switched to performance mode."),
+  "power_balanced": ("balanced", "Switched to balanced power mode."),
+  "power_saver": ("power-saver", "Switched to power saver mode."),
+}
+
+
+def execute_desktop_tool(
+  tool_name: str,
+  args: dict,
+  runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+  spawn: Callable[[list[str]], None] | None = None,
+  app_opener: Callable[[str], str] | None = None,
+  on_cancel_tasks: Callable[[], int] | None = None,
+  user_text: str = "",
+) -> str | None:
+  """Single typed dispatcher shared by Tier-0 local reflexes and the V4 router."""
+  run = runner or _run_quiet
+  launch = spawn or _launch_detached
+  open_app = app_opener or (lambda name: _open_app_tool(name, spawn=launch))
+
+  if tool_name == "open_app":
+    name = str(args.get("name") or "").strip()
+    if open_app(name).strip() == "exit=0":
+      return f"Opening {name}."
+    if user_text and not _OPEN_APP_INTENT_RE.search(user_text):
+      return None
+    return f"{name} isn't installed on this machine."
+
+  if tool_name == "open_panel":
+    panel = str(args.get("panel") or "").strip().lower()
+    if panel not in _PANEL_LABELS:
+      return None
+    launch(["omarchy-shell", "omarchy.dock", "apps"] if panel == "apps" else ["omarchy-shell", "shell", "summon", f"omarchy.{panel}"])
+    return f"Opening {_PANEL_LABELS[panel]}."
+
+  if tool_name == "open_url":
+    raw_url = str(args.get("url") or "").strip()
+    if not raw_url:
+      return None
+    url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+      return None
+    launch(["omarchy-launch-browser", "--private", url] if args.get("private") else ["omarchy-launch-browser", url])
+    host = parsed.netloc.removeprefix("www.")
+    return f"Opening {host} in a private window." if args.get("private") else f"Opening {host}."
+
+  if tool_name == "web_search":
+    query = str(args.get("query") or "").strip()
+    if not query:
+      return None
+    tmpl, label = _SEARCH_ENGINES.get(str(args.get("engine") or "google").lower(), _SEARCH_ENGINES["google"])
+    launch(["omarchy-launch-browser", tmpl.format(q=urllib.parse.quote_plus(query))])
+    return f"Searching {label} for {query}."
+
+  if tool_name == "set_theme":
+    theme = str(args.get("theme") or "").strip()
+    if not theme:
+      return None
+    if _norm_key(theme) in ("nextbackground", "nextwallpaper"):
+      launch(["omarchy-theme-bg-next"])
+      return "Switching background."
+    proc = run(["omarchy-theme-list"])
+    match = _match_theme(theme, [line.strip() for line in proc.stdout.splitlines() if line.strip()])
+    if match:
+      launch(["omarchy-theme-set", match])
+      return f"Switching theme to {match}."
+    return f"I couldn't find a theme named {theme}."
+
+  if tool_name == "adjust_audio":
+    act = str(args.get("action") or "").lower()
+    if act in _AUDIO_ACTIONS:
+      cmd, msg = _AUDIO_ACTIONS[act]
+      run(cmd)
+      return msg
+    if act == "set" and (val := _parse_int_arg(args.get("value"))) is not None:
+      pct = max(0, min(100, val))
+      run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"])
+      return f"Volume set to {pct} percent."
+    return None
+
+  if tool_name == "adjust_display":
+    act = str(args.get("action") or "").lower()
+    if act == "up":
+      run(["omarchy-brightness-display", "+15%"])
+      return "Turned brightness up."
+    if act == "down":
+      run(["omarchy-brightness-display", "15%-"])
+      return "Turned brightness down."
+    if act == "set" and (val := _parse_int_arg(args.get("value"))) is not None:
+      pct = max(1, min(100, val))
+      run(["omarchy-brightness-display", f"{pct}%"])
+      return f"Brightness set to {pct} percent."
+    if act == "nightlight":
+      launch(["omarchy-toggle-nightlight"])
+      return "Toggled night light."
+    return None
+
+  if tool_name == "media_control":
+    act = str(args.get("action") or "").lower()
+    if act in _MEDIA_ACTIONS:
+      subcmd, msg = _MEDIA_ACTIONS[act]
+      run(["playerctl", subcmd])
+      return msg
+    if act == "status":
+      proc = run(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
+      out = proc.stdout.strip()
+      return f"Now playing {out}." if proc.returncode == 0 and out and out != "by" else "Nothing is playing right now."
+    return None
+
+  if tool_name == "window_action":
+    act = str(args.get("action") or "").lower()
+    if act == "close":
+      if (multi := _try_multi_window_close(user_text, run)) is not None:
+        return multi
+      _hypr_dispatch(run, "hl.dsp.window.close()", ["killactive"])
+      return "Closed the window."
+    if act in _WINDOW_TOGGLES:
+      lua_expr, fb, msg = _WINDOW_TOGGLES[act]
+      _hypr_dispatch(run, lua_expr, fb)
+      return msg
+    focus_dirs = {"focus_left": ("l", "left"), "focus_right": ("r", "right"), "focus_up": ("u", "up"), "focus_down": ("d", "down")}
+    if act in focus_dirs:
+      open_m = re.match(
+        r"^(?:(?:no|actually|wait|please)[\s,]+)*(?:open|launch|start)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+?)[.!?]*$",
+        user_text.strip(),
+        re.IGNORECASE,
+      )
+      if open_m:
+        app_name = open_m.group(1).strip()
+        return f"Opening {app_name}." if open_app(app_name).strip() == "exit=0" else f"{app_name} isn't installed on this machine."
+      code, word = focus_dirs[act]
+      _hypr_dispatch(run, f'hl.dsp.focus({{ direction = "{code}" }})', ["movefocus", code])
+      return f"Focused {word}."
+    swap_dirs = {"swap_left": ("l", "left"), "swap_right": ("r", "right")}
+    if act in swap_dirs:
+      code, word = swap_dirs[act]
+      _hypr_dispatch(run, f'hl.dsp.window.swap({{ direction = "{code}" }})', ["swapwindow", code])
+      return f"Swapped window {word}."
+    if act == "move_workspace" and (ws := _parse_workspace_num(args.get("workspace"))) is not None:
+      _hypr_dispatch(run, f"o.workspaces.move_window({ws})", ["movetoworkspace", str(ws)])
+      return f"Moved window to workspace {ws}."
+    return None
+
+  if tool_name == "switch_workspace":
+    target = str(args.get("target") or "").strip().lower()
+    if target == "next":
+      _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m+1" })', ["workspace", "+1"])
+      return "Next workspace."
+    if target in ("previous", "prev"):
+      _hypr_dispatch(run, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
+      return "Previous workspace."
+    if (ws := _parse_workspace_num(target)) is not None:
+      _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
+      return f"Switched to workspace {ws}."
+    return None
+
+  if tool_name == "desktop_action":
+    act = str(args.get("action") or "").lower()
+    if act in _DESKTOP_SPAWNS:
+      cmd, msg = _DESKTOP_SPAWNS[act]
+      launch(cmd)
+      return msg
+    if act in _POWER_PROFILES:
+      prof, msg = _POWER_PROFILES[act]
+      run(["powerprofilesctl", "set", prof])
+      return msg
+    if act == "battery":
+      proc = run(["omarchy-battery-remaining"])
+      out = proc.stdout.strip()
+      return f"Battery is at {out}." if proc.returncode == 0 and out else "I couldn't read a battery on this machine."
+    if act == "time":
+      return f"It's {datetime.now().strftime('%-I:%M %p')}."
+    if act == "date":
+      return datetime.now().strftime("Today is %A, %B %-d.")
+    if act == "set_timer":
+      if user_text and not _TIMER_INTENT_RE.search(user_text):
+        return None
+      mins = max(1, min(1440, _parse_int_arg(args.get("minutes"), default=5) or 5))
+      label = str(args.get("label") or "").strip()
+      msg = f"Timer done: {label}" if label else f"{mins} minute timer is up."
+      unit = f"omarchy-voice-timer-{int(datetime.now().timestamp() * 1000)}"
+      launch([
+        "systemd-run", "--user", "--quiet", "--collect",
+        f"--on-active={mins}m", f"--unit={unit}",
+        "omarchy-notification-send", "Omarchy Timer", msg,
+      ])
+      unit_word = "minute" if mins == 1 else "minutes"
+      return f"Timer set for {mins} {unit_word} for {label}." if label else f"Timer set for {mins} {unit_word}."
+    if act == "cancel_tasks":
+      n = on_cancel_tasks() if on_cancel_tasks else 0
+      return ("Cancelled the background task." if n == 1 else f"Cancelled {n} background tasks.") if n > 0 else "There are no background tasks running."
+    return None
+
+  if tool_name == "dictate_text":
+    if user_text and not _DICTATE_INTENT_RE.search(user_text):
+      return None
+    literal_m = re.match(
+      r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
+      r"(?:dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)[\s,:-]+(.+)$",
+      (user_text or "").strip(),
+      re.IGNORECASE,
+    )
+    text = literal_m.group(1).strip() if literal_m else str(args.get("text") or "").strip()
+    if not text:
+      return None
+    return "Typed." if _type_dictated_text(text, run) else "I couldn't type into that window."
+
+  if tool_name == "quick_reply":
+    if (math_ans := _try_eval_simple_math(user_text)) is not None:
+      return math_ans
+    return str(args.get("text") or "").strip() or None
+
+  return None
+
+
 class RoutedVoiceBrain:
   """Three-tier voice brain: ultra-fast local router (~100ms) + concurrent background local LLM & default agent."""
 
@@ -1546,314 +1760,15 @@ class RoutedVoiceBrain:
     on_cancel_tasks: Callable[[], int] | None = None,
     user_text: str = "",
   ) -> str | None:
-    if tool_name == "open_app":
-      name = str(args.get("name") or "").strip()
-      res = self.app_opener(name)
-      if res.strip() == "exit=0":
-        return f"Opening {name}."
-      # If the user didn't actually ask to open/launch an app (e.g. "Log in as me."),
-      # don't claim "login isn't installed" — escalate cleanly to the agent/LLM instead.
-      if user_text and not _OPEN_APP_INTENT_RE.search(user_text):
-        return None
-      return f"{name} isn't installed on this machine."
-
-    if tool_name == "open_panel":
-      panel = str(args.get("panel") or "").strip().lower()
-      panel_labels = {
-        "audio": "audio settings",
-        "bluetooth": "Bluetooth",
-        "network": "Wi-Fi settings",
-        "monitor": "display settings",
-        "clipboard": "clipboard history",
-        "emojis": "emoji picker",
-        "menu": "Omarchy menu",
-        "apps": "app launcher",
-        "weather": "weather",
-        "speedtest": "network speed test",
-        "power": "power settings",
-        "agents": "agents panel",
-        "local-models": "local models",
-        "reminders": "reminders",
-      }
-      if panel not in panel_labels:
-        return None
-      if panel == "apps":
-        self.spawn(["omarchy-shell", "omarchy.dock", "apps"])
-      else:
-        self.spawn(["omarchy-shell", "shell", "summon", f"omarchy.{panel}"])
-      return f"Opening {panel_labels[panel]}."
-
-    if tool_name == "open_url":
-      raw_url = str(args.get("url") or "").strip()
-      if not raw_url:
-        return None
-      url = raw_url if raw_url.startswith(("http://", "https://")) else f"https://{raw_url}"
-      parsed = urllib.parse.urlsplit(url)
-      if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        return None
-      cmd = ["omarchy-launch-browser", "--private", url] if args.get("private") else ["omarchy-launch-browser", url]
-      self.spawn(cmd)
-      host = parsed.netloc.removeprefix("www.")
-      return f"Opening {host} in a private window." if args.get("private") else f"Opening {host}."
-
-    if tool_name == "web_search":
-      query = str(args.get("query") or "").strip()
-      if not query:
-        return None
-      engine = str(args.get("engine") or "google").lower()
-      enc = urllib.parse.quote_plus(query)
-      if engine == "youtube":
-        url = f"https://www.youtube.com/results?search_query={enc}"
-        label = "YouTube"
-      elif engine == "github":
-        url = f"https://github.com/search?q={enc}"
-        label = "GitHub"
-      else:
-        url = f"https://www.google.com/search?q={enc}"
-        label = "Google"
-      self.spawn(["omarchy-launch-browser", url])
-      return f"Searching {label} for {query}."
-
-    if tool_name == "set_theme":
-      theme = str(args.get("theme") or "").strip()
-      if not theme:
-        return None
-      if _norm_key(theme) in ("nextbackground", "nextwallpaper"):
-        self.spawn(["omarchy-theme-bg-next"])
-        return "Switching background."
-      proc = self.runner(["omarchy-theme-list"])
-      themes = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-      match = _match_theme(theme, themes)
-      if match:
-        self.spawn(["omarchy-theme-set", match])
-        return f"Switching theme to {match}."
-      return f"I couldn't find a theme named {theme}."
-
-    if tool_name == "adjust_audio":
-      act = str(args.get("action") or "").lower()
-      if act == "mute":
-        self.runner(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"])
-        return "Muted."
-      if act == "unmute":
-        self.runner(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
-        return "Unmuted."
-      if act == "up":
-        self.runner(["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+"])
-        return "Turned volume up."
-      if act == "down":
-        self.runner(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"])
-        return "Turned volume down."
-      if act == "set" and args.get("value") is not None:
-        val = _parse_int_arg(args.get("value"))
-        if val is None:
-          return None
-        pct = max(0, min(100, val))
-        self.runner(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"])
-        return f"Volume set to {pct} percent."
-      return None
-
-    if tool_name == "adjust_display":
-      act = str(args.get("action") or "").lower()
-      if act == "up":
-        self.runner(["omarchy-brightness-display", "+15%"])
-        return "Turned brightness up."
-      if act == "down":
-        self.runner(["omarchy-brightness-display", "15%-"])
-        return "Turned brightness down."
-      if act == "set" and args.get("value") is not None:
-        val = _parse_int_arg(args.get("value"))
-        if val is None:
-          return None
-        pct = max(1, min(100, val))
-        self.runner(["omarchy-brightness-display", f"{pct}%"])
-        return f"Brightness set to {pct} percent."
-      if act == "nightlight":
-        self.spawn(["omarchy-toggle-nightlight"])
-        return "Toggled night light."
-      return None
-
-    if tool_name == "media_control":
-      act = str(args.get("action") or "").lower()
-      if act == "play_pause":
-        self.runner(["playerctl", "play-pause"])
-        return "Toggled playback."
-      if act == "next":
-        self.runner(["playerctl", "next"])
-        return "Skipped to the next track."
-      if act == "previous":
-        self.runner(["playerctl", "previous"])
-        return "Back to the previous track."
-      if act == "stop":
-        self.runner(["playerctl", "stop"])
-        return "Stopped playback."
-      if act == "status":
-        proc = self.runner(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
-        out = proc.stdout.strip()
-        if proc.returncode == 0 and out and out != "by":
-          return f"Now playing {out}."
-        return "Nothing is playing right now."
-      return None
-
-    if tool_name == "window_action":
-      act = str(args.get("action") or "").lower()
-      if act == "close":
-        multi = _try_multi_window_close(user_text, self.runner)
-        if multi is not None:
-          return multi
-        _hypr_dispatch(self.runner, "hl.dsp.window.close()", ["killactive"])
-        return "Closed the window."
-      if act == "fullscreen":
-        _hypr_dispatch(self.runner, 'hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"])
-        return "Toggled fullscreen."
-      if act == "float":
-        _hypr_dispatch(self.runner, 'hl.dsp.window.float({ action = "toggle" })', ["togglefloating"])
-        return "Toggled floating mode."
-      if act == "toggle_split":
-        _hypr_dispatch(self.runner, 'hl.dsp.layout("togglesplit")', ["togglesplit"])
-        return "Flipped the window split."
-      if act == "center":
-        _hypr_dispatch(self.runner, "hl.dsp.window.center()", ["centerwindow"])
-        return "Centered the window."
-      focus_dirs = {"focus_left": ("l", "left"), "focus_right": ("r", "right"), "focus_up": ("u", "up"), "focus_down": ("d", "down")}
-      if act in focus_dirs:
-        # Guard against "Open Omawrite" misheard as "Open on my right" being hijacked into focus_right.
-        open_m = re.match(
-          r"^(?:(?:no|actually|wait|please)[\s,]+)*(?:open|launch|start)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+?)[.!?]*$",
-          user_text.strip(),
-          re.IGNORECASE,
-        )
-        if open_m:
-          app_name = open_m.group(1).strip()
-          res = self.app_opener(app_name)
-          if res.strip() == "exit=0":
-            return f"Opening {app_name}."
-          return f"{app_name} isn't installed on this machine."
-        code, word = focus_dirs[act]
-        _hypr_dispatch(self.runner, f'hl.dsp.focus({{ direction = "{code}" }})', ["movefocus", code])
-        return f"Focused {word}."
-      swap_dirs = {"swap_left": ("l", "left"), "swap_right": ("r", "right")}
-      if act in swap_dirs:
-        code, word = swap_dirs[act]
-        _hypr_dispatch(self.runner, f'hl.dsp.window.swap({{ direction = "{code}" }})', ["swapwindow", code])
-        return f"Swapped window {word}."
-      if act == "move_workspace" and args.get("workspace") is not None:
-        ws = _parse_workspace_num(args.get("workspace"))
-        if ws is not None:
-          _hypr_dispatch(self.runner, f"o.workspaces.move_window({ws})", ["movetoworkspace", str(ws)])
-          return f"Moved window to workspace {ws}."
-      return None
-
-    if tool_name == "switch_workspace":
-      target = str(args.get("target") or "").strip().lower()
-      if target == "next":
-        _hypr_dispatch(self.runner, 'hl.dsp.focus({ workspace = "m+1" })', ["workspace", "+1"])
-        return "Next workspace."
-      if target in ("previous", "prev"):
-        _hypr_dispatch(self.runner, 'hl.dsp.focus({ workspace = "m-1" })', ["workspace", "-1"])
-        return "Previous workspace."
-      ws = _parse_workspace_num(target)
-      if ws is not None:
-        _hypr_dispatch(self.runner, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
-        return f"Switched to workspace {ws}."
-      return None
-
-    if tool_name == "desktop_action":
-      act = str(args.get("action") or "").lower()
-      if act == "screenshot":
-        self.spawn(["omarchy-capture-screenshot"])
-        return "Taking a screenshot."
-      if act == "screenrecord":
-        self.spawn(["omarchy-capture-screenrecording"])
-        return "Toggled screen recording."
-      if act == "color_picker":
-        self.spawn(["omarchy-capture-color"])
-        return "Opening color picker."
-      if act == "lock":
-        self.spawn(["omarchy-system-lock"])
-        return "Locking the screen."
-      if act == "screensaver":
-        self.spawn(["omarchy-launch-screensaver"])
-        return "Starting screensaver."
-      if act == "toggle_bar":
-        self.spawn(["omarchy-toggle-bar"])
-        return "Toggled the top bar."
-      if act == "toggle_animations":
-        self.spawn(["omarchy-toggle-animations"])
-        return "Toggled animations."
-      if act == "battery":
-        proc = self.runner(["omarchy-battery-remaining"])
-        out = proc.stdout.strip()
-        return f"Battery is at {out}." if proc.returncode == 0 and out else "I couldn't read a battery on this machine."
-      if act == "time":
-        return f"It's {datetime.now().strftime('%-I:%M %p')}."
-      if act == "date":
-        return datetime.now().strftime("Today is %A, %B %-d.")
-      if act == "power_performance":
-        self.runner(["powerprofilesctl", "set", "performance"])
-        return "Switched to performance mode."
-      if act == "power_balanced":
-        self.runner(["powerprofilesctl", "set", "balanced"])
-        return "Switched to balanced power mode."
-      if act == "power_saver":
-        self.runner(["powerprofilesctl", "set", "power-saver"])
-        return "Switched to power saver mode."
-      if act == "toggle_idle":
-        self.spawn(["omarchy-toggle-idle"])
-        return "Toggled idle lock."
-      if act == "toggle_dnd":
-        self.spawn(["omarchy-toggle-notification-silencing"])
-        return "Toggled do not disturb."
-      if act == "clear_notifications":
-        self.spawn(["omarchy-shell", "-q", "notifications", "dismissAll"])
-        return "Cleared notifications."
-      if act == "set_timer":
-        # Never misfire a timer on unrelated utterances (e.g. "Running as CEO.").
-        if user_text and not _TIMER_INTENT_RE.search(user_text):
-          return None
-        mins = max(1, min(1440, _parse_int_arg(args.get("minutes"), default=5) or 5))
-        label = str(args.get("label") or "").strip()
-        msg = f"Timer done: {label}" if label else f"{mins} minute timer is up."
-        unit = f"omarchy-voice-timer-{int(datetime.now().timestamp() * 1000)}"
-        self.spawn([
-          "systemd-run", "--user", "--quiet", "--collect",
-          f"--on-active={mins}m", f"--unit={unit}",
-          "omarchy-notification-send", "Omarchy Timer", msg,
-        ])
-        unit_word = "minute" if mins == 1 else "minutes"
-        return f"Timer set for {mins} {unit_word} for {label}." if label else f"Timer set for {mins} {unit_word}."
-      if act == "cancel_tasks":
-        n = on_cancel_tasks() if on_cancel_tasks else 0
-        if n > 0:
-          return "Cancelled the background task." if n == 1 else f"Cancelled {n} background tasks."
-        return "There are no background tasks running."
-      return None
-
-    if tool_name == "dictate_text":
-      if user_text and not _DICTATE_INTENT_RE.search(user_text):
-        return None
-      # Prefer extracting the exact literal span from STT when an explicit prefix is present,
-      # so long dictations are never truncated or paraphrased by the router's 64-token cap!
-      literal_m = re.match(
-        r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
-        r"(?:dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)[\s,:-]+(.+)$",
-        (user_text or "").strip(),
-        re.IGNORECASE,
-      )
-      text = (literal_m.group(1).strip() if literal_m else str(args.get("text") or "").strip())
-      if not text:
-        return None
-      if _type_dictated_text(text, self.runner):
-        return "Typed."
-      return "I couldn't type into that window."
-
-    if tool_name == "quick_reply":
-      math_ans = _try_eval_simple_math(user_text)
-      if math_ans is not None:
-        return math_ans
-      txt = str(args.get("text") or "").strip()
-      return txt or None
-
-    return None
+    return execute_desktop_tool(
+      tool_name,
+      args,
+      runner=self.runner,
+      spawn=self.spawn,
+      app_opener=self.app_opener,
+      on_cancel_tasks=on_cancel_tasks,
+      user_text=user_text,
+    )
 
   def plan_turn(
     self,

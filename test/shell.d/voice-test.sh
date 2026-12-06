@@ -86,14 +86,10 @@ from omarchy_voice.engine import (
   _is_self_echo,
   _is_stitchable_continuation,
   _looks_like_incomplete_clause,
-  load_stt_preference,
   load_voice_preference,
   normalize_voice_name,
-  save_stt_preference,
   save_voice_preference,
 )
-from omarchy_voice.stt import LocalServerSTT, SuperwhisperSTT
-from omarchy_voice.tour import TourStateMachine
 
 tmp = Path(sys.argv[1])
 
@@ -811,42 +807,16 @@ try:
   assert normalize_voice_name("male") == "man"
   save_voice_preference("man")
   assert load_voice_preference() == "man"
-  assert load_stt_preference() == "local"
-  save_stt_preference("superwhisper")
-  assert load_stt_preference() == "superwhisper"
-  assert load_voice_preference() == "man"
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)
   else:
     os.environ["XDG_CONFIG_HOME"] = old_xdg_cfg
 
-# --- Linear utterance normalization + pluggable SuperwhisperSTT ---
+# --- Linear utterance normalization ---
 quiet_tone = struct.pack("<512h", *([200] * 512))
 norm_tone = normalize_utterance_pcm(quiet_tone)
 assert pcm_rms(norm_tone) > pcm_rms(quiet_tone) * 4.0 and pcm_rms(norm_tone) <= 0.12
-fake_sw_bin = tmp / "fake-superwhisper"
-fake_sw_bin.write_text(
-  "#!/bin/bash\n"
-  "if [[ $1 == transcribe ]]; then\n"
-  "  [[ -f $2 ]] || exit 1\n"
-  "  echo '{\"ok\":true,\"session_id\":42}'\n"
-  "elif [[ $1 == read ]]; then\n"
-  "  echo '{\"session_id\":42,\"text\":\"Open Cliamp.\"}'\n"
-  "fi\n",
-  encoding="utf-8",
-)
-fake_sw_bin.chmod(0o755)
-sw_work = tmp / "sw-work"
-sw_work.mkdir()
-sw = SuperwhisperSTT(work_dir=sw_work, binary=str(fake_sw_bin), poll_interval_secs=0.01)
-assert sw.transcribe(quiet_tone) == "Open Cliamp."
-assert list(sw_work.glob("*.wav")) == [], "SuperwhisperSTT must clean up temp WAV files"
-# Fallback to local STT when superwhisper fails
-class StubLocal:
-  def transcribe(self, pcm, sample_rate=16000): return "local fallback"
-sw_bad = SuperwhisperSTT(fallback=LocalServerSTT(StubLocal()), work_dir=sw_work, binary="/nonexistent-sw")
-assert sw_bad.transcribe(quiet_tone) == "local fallback"
 
 # --- Self-echo and 'Glad to help / Got it / Standing by' ack-loop breaker ---
 assert _is_self_echo("Got it.", "Got it.", 0.8) is True
@@ -862,48 +832,6 @@ assert _is_ack_loop("Uh.", "", 999.0) is True
 assert _is_ack_loop("Thanks.", "Switched to workspace 2.", 1.5) is False
 assert _is_ack_loop("Thanks.", "Glad to help.", 2.0) is True
 assert _is_ack_loop("Open browser", "Standing by.", 1.0) is False
-
-# --- Interactive Voice Tour state machine: mistake detection + 8-step completion ---
-tm = TourStateMachine()
-tm.seed_snapshot("1", "", [])
-# Wrong app on Step 1 -> gentle correction, does not advance
-r_wrong = tm.handle_hypr_event("openwindow", "aaa,1,chromium,New Tab", now=10.0)
-assert r_wrong is not None and r_wrong.mistake and not r_wrong.advance and "browser" in r_wrong.speak.lower()
-# Right app (terminal) -> advances to Step 2
-r1 = tm.handle_hypr_event("openwindow", "bbb,1,foot,fish", now=15.0)
-assert r1 is not None and r1.advance and tm.current_step.id == "tile_second_window"
-# Step 2: second window -> advances to Step 3 (focus)
-r2 = tm.handle_hypr_event("openwindow", "ccc,1,foot,fish", now=20.0)
-assert r2 is not None and r2.advance and tm.current_step.id == "focus_window"
-# Step 3: shift focus -> advances to Step 4 (fullscreen)
-r3 = tm.handle_hypr_event("activewindowv2", "bbb", now=25.0)
-assert r3 is not None and r3.advance and tm.current_step.id == "fullscreen"
-# Step 4: floating instead of fullscreen -> mistake correction
-r_flt = tm.handle_hypr_event("changefloatingmode", "bbb,1", now=30.0)
-assert r_flt is not None and r_flt.mistake and not r_flt.advance
-# Step 4: fullscreen -> advances to Step 5 (close)
-r4 = tm.handle_hypr_event("fullscreen", "1", now=35.0)
-assert r4 is not None and r4.advance and tm.current_step.id == "close_window"
-# Step 5: close window -> advances to Step 6 (move to ws 2)
-r5 = tm.handle_hypr_event("closewindow", "bbb", now=40.0)
-assert r5 is not None and r5.advance and tm.current_step.id == "move_to_workspace_2"
-# Step 6: move to wrong ws 3 -> mistake
-r_ws_wrong = tm.handle_hypr_event("movewindow", "ccc,3", now=45.0)
-assert r_ws_wrong is not None and r_ws_wrong.mistake
-# Step 6: move to ws 2 -> advances to Step 7 (jump back to ws 1)
-r6 = tm.handle_hypr_event("movewindow", "ccc,2", now=50.0)
-assert r6 is not None and r6.advance and tm.current_step.id == "switch_workspace_1"
-# Step 7: jump back to ws 1 -> advances to Step 8 (omarchy menu)
-r7 = tm.handle_hypr_event("workspace", "1", now=55.0)
-assert r7 is not None and r7.advance and tm.current_step.id == "omarchy_menu"
-# Step 8: open omarchy menu -> completes tour!
-r8 = tm.handle_hypr_event("openlayer", "omarchy-menu", now=60.0)
-assert r8 is not None and r8.done and tm.finished
-# Spoken voice commands on a fresh tour
-tm2 = TourStateMachine()
-assert tm2.handle_voice_command("hint") is not None
-assert tm2.handle_voice_command("skip").advance is True
-assert tm2.handle_voice_command("stop the tour").done is True
 
 # --- Regression: TTS exception must NOT add unsaid reply to conversation history ---
 err_cli = FakeClient(fail_tts=True)
