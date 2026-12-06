@@ -1,0 +1,144 @@
+# 네트워킹
+
+Wi-Fi에 연결하려면 [상단 바](09-the-top-bar.md)의 네트워크 아이콘을 클릭하거나 `Super + Ctrl + N`을 누르세요. 해당 패널은 Wi-Fi 네트워크를 검색하고, 신호 강도를 표시하며, 연결해 줍니다. Ethernet은 아무것도 할 필요가 없습니다. 케이블을 꽂으면 바로 작동합니다.
+
+터미널에 머무르는 편이 더 좋다면 `nmtui`로도 똑같이 제어할 수 있으며, `omarchy network` 명령어 그룹도 있고, 이는 [아래](#networking-from-the-terminal)에서 다룹니다. 이 모든 것의 뒤에는 표준 Linux 네트워킹 서비스인 NetworkManager가 있습니다.
+
+## 호텔 및 공항 Wi-Fi에 로그인하기
+
+호텔, 공항, 커피숍에서는 Wi-Fi 접속은 허용하지만 웹 페이지에서 로그인하거나 약관에 동의하기 전까지는 인터넷을 차단하는 경우가 많습니다. Omarchy는 네트워크가 이렇게 동작하는 경우 이를 감지합니다.
+
+1. 평소와 같이 네트워크 패널(`Super + Ctrl + N`)에서 네트워크에 연결합니다.
+2. 네트워크에 _로그인 필요_라고 표시되고, 패널에 _네트워크에 로그인_ 버튼이 나타납니다. 이를 클릭합니다.
+3. 네트워크의 로그인 페이지가 작은 플로팅 창에서 열립니다. 로그인하거나 약관에 동의합니다.
+4. 온라인 상태가 되면 창이 저절로 닫힙니다.
+
+[Tailscale](#tailscale) 종료 노드를 사용 중이라면 Omarchy는 로그인하는 동안 이를 일시 중지합니다. 로그인 페이지는 터널을 통해서는 도달할 수 없기 때문이며, 온라인 상태가 되면 같은 종료 노드를 다시 켭니다. 알림으로 두 경우 모두 알려줍니다.
+
+패널에 대신 _인터넷 액세스 제한됨_이라고 표시된다면, 네트워크가 제공할 로그인 페이지가 없는 것입니다. 연결은 되어 있지만, 그 뒤의 인터넷이 응답하지 않는 것입니다.
+
+## Wi-Fi 공유하기
+
+긴 비밀번호를 소리 내어 읽어주는 대신, Wi-Fi에 연결된 상태에서 Omarchy 메뉴(`Super + Space`)에서 _설정 > 네트워크 > QR Code_를 실행하세요. 어떤 휴대폰 카메라로든 스캔해서 접속할 수 있는 QR 코드가 화면에 나타납니다. 있다는 것을 알게 되면 생각보다 자주 쓰게 되는 것 중 하나입니다.
+
+비밀번호 자체가 정말 필요하다면 `omarchy network password <interface>`를 실행하면 출력됩니다.
+
+## 직장 및 대학교 Wi-Fi
+
+eduroam이나 직장 Wi-Fi를 사용하려면 소속 기관의 Linux 설정 안내를 따르세요. 기관에서 제공하는 연결 프로필을 사용하거나, 기관에서 지정한 인증 방식, 신뢰하는 인증서, 서버 이름을 NetworkManager에 구성하세요.
+
+Omarchy 네트워크 패널과 해당 Wi-Fi 명령은 사용자 이름과 암호로 PEAP/MSCHAPv2 프로필을 만들 수 있습니다. 둘 다 서버 인증서 설정을 비워 두므로, 컴퓨터가 해당 네트워크가 소속 기관의 것인지 확인할 수 없습니다.
+
+## 숨겨진 네트워크
+
+이름을 브로드캐스트하지 않는 네트워크는 목록에 나타나지 않으므로, 터미널에서 이름으로 접속합니다.
+
+```
+nmcli --ask device wifi connect "Basement" hidden yes
+```
+
+메시지가 표시되면 Wi-Fi 비밀번호를 입력하세요. NetworkManager가 다음을 위해 연결을 저장합니다.
+
+## Ethernet에 고정 IP 설정하기
+
+Ethernet은 주소를 자동으로 받습니다. 서버용이나 DHCP가 없는 네트워크용 등 고정 주소가 필요하다면 터미널에서 설정합니다.
+
+```
+omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.1.1
+```
+
+`omarchy network ethernet dhcp`는 자동 주소 지정을 복원하고, `omarchy network ethernet status`는 링크 속도와 현재 주소를 표시합니다. `--dns`로 DNS를 설정하면 유선 프로필에 해당 설정이 유지됩니다. 시스템 전체에서 자동 DNS를 복원하려면 _설정 > 네트워크 > DNS > DHCP_를 선택하세요.
+
+## 터미널에서 네트워킹하기
+
+네트워크 패널이 하는 모든 일에는 명령이 있으며, 이는 에이전트가 사용하는 것이기도 합니다.
+
+| 명령 | 기능 |
+| --- | --- |
+| `omarchy network wifi status` | 무선, 연결, 신호, 대역 및 IP |
+| `omarchy network wifi list --rescan` | 주변 네트워크(저장된 네트워크는 `--known`) |
+| `omarchy network wifi connect <ssid>` | 네트워크에 접속 |
+| `omarchy network wifi disconnect` | 현재 네트워크에서 나가기 |
+| `omarchy network wifi forget <ssid>` | 저장된 네트워크 삭제 |
+| `omarchy network wifi on`, `off`, `toggle` | Wi-Fi 무선 |
+| `omarchy network ethernet status` | 유선 인터페이스, 링크 속도 및 IP |
+| `omarchy network ethernet static`, `dhcp` | 고정 또는 자동 주소 |
+
+대부분에 `--json`을 추가하면 스크립트에서 읽을 수 있는 출력이 나옵니다.
+
+## DNS
+
+Omarchy는 네트워크가 DHCP를 통해 제공하는 DNS를 그대로 사용합니다. _설정 > 네트워크 > DNS_에서 기기 전체에 대해 이를 재정의할 수 있으며, Cloudflare와 Google은 한 번의 클릭으로 사용할 수 있습니다. 직접 서버를 입력하려면 _사용자 지정_을 선택하세요.
+
+터미널에서는 `omarchy dns`가 현재 제공업체를 출력하고, `omarchy dns Cloudflare`가 제공업체를 설정합니다.
+
+## Wi-Fi 대역 고정하기
+
+라우터가 2.4GHz, 5GHz, 6GHz를 같은 네트워크 이름으로 묶어두면 노트북이 가끔 느린 대역에 매달릴 때가 있습니다. `omarchy network band`는 현재 사용 중인 대역을 보여주고, `omarchy network band 5`는 해당 대역으로 고정합니다. 다시 자동으로 선택하게 하려면 `auto`를 사용하세요.
+
+이는 특정 액세스 포인트가 아니라 대역을 고정하므로, AP 간 로밍은 평소와 같이 계속됩니다.
+
+## 얼마나 빠를까요?
+
+_실행 > 속도 테스트 > 네트워크 속도 테스트_는 한 쌍의 다이얼로 실제 업로드 및 다운로드 속도를 측정합니다. 터미널에서는 `omarchy network speedtest down` 또는 `up`입니다. Omarchy 자체 서비스에 대해 측정하며 자체 테스트 전송량만 계산하므로, 동시에 실행 중인 다른 다운로드는 결과를 느리게 할 수는 있지만 결과에 더해지지는 않습니다. (벤치마크할 다른 병목이 궁금하다면, 해당 메뉴 바로 옆에 디스크 속도 테스트도 있습니다.)
+
+## 컴퓨터 이름 바꾸기
+
+컴퓨터 이름은 네트워크와 Tailscale에서 다른 기기가 보는 이름입니다. 설정 중에 선택했으며, Omarchy 메뉴의 _설정 > 네트워크 > 호스트 이름_이나 터미널에서 `omarchy setup hostname workshop`으로 변경합니다.
+
+이름은 문자, 숫자, 하이픈을 최대 63자까지 사용할 수 있으며, 하이픈으로 시작하거나 끝날 수 없습니다.
+
+## 방화벽
+
+방화벽은 기본적으로 켜져 있으며 들어오는 모든 트래픽을 차단합니다. 단 하나의 예외가 있는데, LocalSend 파일 공유( [GUI](20-guis.md) 참조)가 즉시 작동하도록 하는 포트 53317입니다.
+
+이 기기에 원격으로 로그인하기 위한 SSH는 _설정 > 보안 > SSHD_로 켜기 전까지는 꺼져 있습니다. 이를 켜면 서비스가 시작되고, 무차별 대입 공격에 대해 속도 제한이 걸린 포트 22가 열리며, 키가 인증됩니다. Docker도 잠겨 있어 컨테이너가 실수로 세상에 자신을 노출할 수 없습니다. 전체 이야기는 [보안](49-security.md#the-firewall)을 참조하세요.
+
+## Tailscale
+
+[Tailscale](https://tailscale.com/)은 모든 컴퓨터와 서버에 인터넷을 통해 간단하고 안전하게 도달할 수 있게 해주는 메시 VPN입니다. _설치 > 서비스 > Tailscale_로 설치하세요.
+
+그러면 상단 바에 Tailscale 패널이 생겨, tailnet(Tailscale에서 여러분의 개인 기기 네트워크를 부르는 이름)에 연결하고 연결을 끊고, 계정을 전환하고, 종료 노드를 선택할 수 있습니다. 여러분의 기기와 Mullvad 지역이 모두 해당 목록에 표시됩니다.
+
+패널에서 기기들을 탐색할 수도 있으며, Tailscale의 파일 전송 기능인 Taildrop도 거기에 있습니다.
+
+| 키 | 선택한 기기에서 |
+| --- | --- |
+| `s` | 파일 보내기 |
+| `c` | IP 복사 |
+| `n` | 이름 복사 |
+| `d` | 전체 DNS 이름 복사 |
+
+터미널에서 대응하는 명령은 `omarchy tailscale send <machine> [file...]`입니다. 여러분에게 보내진 파일은 자동으로 `~/Downloads`에 들어오며, 도착을 알리는 알림은 클릭해서 열거나 닫을 때까지 기다리므로, 자리를 비운 사이에 도착한 파일도 돌아왔을 때 그대로 거기에 있습니다.
+
+설치하면 Tailscale 관리 콘솔용 웹 앱도 추가됩니다.
+
+## 기타 VPN
+
+Tailscale과 NordVPN은 _설치 > 서비스_ 아래에 설치 프로그램이 있습니다([상용 앱 및 서비스](22-commercial-apps-services.md) 참조). 고용주나 제공업체가 구성 파일로 건네주는 VPN은 터미널에서 NetworkManager를 직접 사용합니다. 네트워크 패널에는 VPN 연결이 나열되지 않으므로, 이를 켜고 끄는 것도 거기서 합니다.
+
+**WireGuard**는 설치할 것이 없습니다. 받은 `.conf` 파일로 다음과 같이 합니다.
+
+```
+nmcli connection import type wireguard file ~/Downloads/work.conf
+nmcli connection up work
+nmcli connection down work
+```
+
+연결 이름은 파일 이름을 따릅니다. NetworkManager는 가져온 터널에 대해 자동 연결을 활성화합니다. 수동으로 시작하고 싶은 연결이라면 `nmcli connection modify work connection.autoconnect no`를 실행하세요. 개인 키가 들어 있으므로 원본 구성 파일은 비공개로 유지하세요.
+
+**OpenVPN**은 먼저 NetworkManager 플러그인이 필요한데, 이는 미리 설치되어 있지 않습니다.
+
+```
+omarchy pkg add networkmanager-openvpn
+nmcli connection import type openvpn file ~/Downloads/work.ovpn
+nmcli --ask connection up work
+```
+
+`--ask`는 VPN이 사용자 이름과 비밀번호를 요구하면 입력하라고 묻습니다. `nmtui`에서도 _연결 활성화_ 아래에서 어느 종류든 켜고 끌 수 있습니다.
+
+## 작동이 멈췄을 때
+
+재부팅하기 전에, 문제가 있는 부분만 따로 다시 시작해 보세요. Omarchy 메뉴에서 _업데이트 > 하드웨어 > Wi-Fi_입니다. [문제 해결](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working)을 참조하세요.
+
+Wi-Fi와 Bluetooth 하드웨어가 überhaupt 작동하는지 확인하려면 `omarchy rollcall`을 실행하세요. [내 하드웨어가 모두 작동하고 있나요?](50-troubleshooting.md#is-all-my-hardware-working)를 참조하세요.
