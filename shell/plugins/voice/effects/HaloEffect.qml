@@ -1,8 +1,8 @@
 // Omarchy Voice Effect · Eclipse Halo
 //
-// A hollow ring of glowing light floating in the lower-right with a drifting
-// two-tone corona and rising motes. It breathes while listening, sends a comet
-// with sparks around the rim while thinking, and ripples organically while
+// A subtle hollow ring of glowing light floating in the lower-right corner
+// with a tight two-tone corona and fine motes. It breathes while listening,
+// sends a comet around the rim while thinking, and ripples organically while
 // speaking.
 import QtQuick
 import Quickshell
@@ -27,11 +27,11 @@ Item {
   readonly property color ink: hud ? hud.ink : Commons.Color.popups.text
   readonly property color mist: hud ? hud.mist : Commons.Color.background
 
-  readonly property int haloSize: Style.space(250)
-  readonly property int ringRadius: Style.space(44)
-  readonly property int wordsWidth: Style.space(400)
-  readonly property int stopSize: Style.space(22)
-  readonly property real tracking: Style.spaceReal(1.6)
+  readonly property int haloSize: Style.space(104)
+  readonly property int ringRadius: Style.space(18)
+  readonly property int wordsWidth: Style.space(260)
+  readonly property int stopSize: Style.space(20)
+  readonly property real tracking: Style.spaceReal(1.2)
 
   Connections {
     target: effect.hud
@@ -44,22 +44,24 @@ Item {
     id: stage
     anchors.right: parent.right
     anchors.bottom: parent.bottom
-    width: Math.min(parent.width, Style.space(740))
-    height: Style.space(300)
+    anchors.rightMargin: Style.space(10)
+    anchors.bottomMargin: Style.space(8)
+    width: Math.min(parent.width - Style.space(20), Style.space(410))
+    height: Style.space(148)
     transformOrigin: Item.BottomRight
     opacity: effect.opened ? 1 : 0
-    scale: effect.opened ? 1.0 : 0.97
+    scale: effect.opened ? 1.0 : 0.96
 
     Behavior on opacity {
       NumberAnimation {
-        duration: effect.opened ? Style.duration(220) : Style.duration(140)
+        duration: effect.opened ? Style.duration(200) : Style.duration(130)
         easing.type: Easing.OutCubic
       }
     }
 
     Behavior on scale {
       NumberAnimation {
-        duration: effect.opened ? Style.duration(220) : Style.duration(140)
+        duration: effect.opened ? Style.duration(200) : Style.duration(130)
         easing.type: Easing.Bezier
         easing.bezierCurve: Style.easeOut
       }
@@ -68,23 +70,23 @@ Item {
     // ── Mist ───────────────────────────────────────────────────────────────
     Mist {
       tint: effect.mist
-      peak: 0.78
+      peak: 0.72
       anchors.centerIn: glow
-      width: glow.width * 1.25
-      height: glow.height * 1.25
+      width: glow.width * 1.15
+      height: glow.height * 1.15
     }
 
     Mist {
       id: wordsMist
       tint: effect.mist
-      peak: 0.82
+      peak: 0.78
       readonly property real wide: Math.max(kicker.width, effect.hasCaption ? captionText.contentWidth : 0)
-      readonly property real tall: kicker.height + (effect.hasCaption ? Style.space(8) + captionText.contentHeight : 0)
+      readonly property real tall: kicker.height + (effect.hasCaption ? Style.space(6) + captionText.contentHeight : 0)
       anchors.right: kicker.right
-      anchors.rightMargin: -Style.space(110)
+      anchors.rightMargin: -Style.space(52)
       anchors.verticalCenter: glow.verticalCenter
-      width: wide + Style.space(250)
-      height: tall + Style.space(150)
+      width: wide + Style.space(120)
+      height: tall + Style.space(80)
     }
 
     // ── Ring ───────────────────────────────────────────────────────────────
@@ -92,12 +94,10 @@ Item {
       id: glow
       anchors.right: parent.right
       anchors.bottom: parent.bottom
-      anchors.rightMargin: Style.space(6)
-      anchors.bottomMargin: Style.space(6)
       width: effect.haloSize
       height: effect.haloSize
 
-      readonly property real hair: Math.max(1, Style.spaceReal(1.2))
+      readonly property real hair: Math.max(0.8, Style.spaceReal(0.85))
 
       function dot(ctx, x, y, radius) {
         ctx.beginPath()
@@ -120,51 +120,49 @@ Item {
         var R = h.resting
         var breath = 0.5 + 0.5 * Math.sin(turn * 4)
         var syllable = 0.72 + 0.28 * Math.sin(turn * 11) * Math.sin(turn * 3 + 1.0)
-        var energy = R * 0.4 + L * (0.6 + 0.2 * breath) + T * 0.7 + S * (0.82 + 0.18 * syllable)
+        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable)
         var c = w / 2
         var r0 = effect.ringRadius
         var full = 2 * Math.PI
 
-        // Soft mist inside the ring so it reads as hollow even over a bright window.
+        // Soft mist inside the ring so it stays hollow over any window.
         ctx.globalCompositeOperation = "source-over"
-        var moon = ctx.createRadialGradient(c, c, 0, c, c, r0 * 1.1)
+        var moon = ctx.createRadialGradient(c, c, 0, c, c, r0 * 1.08)
         moon.addColorStop(0.0, Util.alpha(h.mist, 0.5))
-        moon.addColorStop(0.75, Util.alpha(h.mist, 0.42))
+        moon.addColorStop(0.75, Util.alpha(h.mist, 0.4))
         moon.addColorStop(1.0, Util.alpha(h.mist, 0.0))
         ctx.fillStyle = moon
-        ctx.fillRect(c - r0 * 1.1, c - r0 * 1.1, r0 * 2.2, r0 * 2.2)
+        ctx.fillRect(c - r0 * 1.08, c - r0 * 1.08, r0 * 2.16, r0 * 2.16)
         ctx.globalCompositeOperation = h.lightBlend
 
-        // Corona: dark inside the ring, brightest at the rim, thinning outward.
-        var inner = r0 * 0.62
-        var outer = Math.min(c, r0 * (2.3 + 0.35 * energy))
+        // Tight corona around the rim.
+        var inner = r0 * 0.65
+        var outer = Math.min(c, r0 * (2.15 + 0.25 * energy))
         var at = (r0 - inner) / (outer - inner)
         var corona = ctx.createRadialGradient(c, c, inner, c, c, outer)
         corona.addColorStop(0.0, Util.alpha(h.phaseColor, 0.0))
-        corona.addColorStop(at * 0.6, Util.alpha(h.phaseColor, 0.1 * energy))
-        corona.addColorStop(at, Util.alpha(h.phaseColor, 0.62 * energy))
-        corona.addColorStop(at + (1 - at) * 0.18, Util.alpha(h.phaseColor, 0.36 * energy))
-        corona.addColorStop(at + (1 - at) * 0.45, Util.alpha(h.glowCool, 0.15 * energy))
-        corona.addColorStop(at + (1 - at) * 0.75, Util.alpha(h.glowCool, 0.04 * energy))
+        corona.addColorStop(at * 0.6, Util.alpha(h.phaseColor, 0.08 * energy))
+        corona.addColorStop(at, Util.alpha(h.phaseColor, 0.54 * energy))
+        corona.addColorStop(at + (1 - at) * 0.22, Util.alpha(h.phaseColor, 0.28 * energy))
+        corona.addColorStop(at + (1 - at) * 0.55, Util.alpha(h.glowCool, 0.1 * energy))
         corona.addColorStop(1.0, Util.alpha(h.glowCool, 0.0))
         ctx.fillStyle = corona
         ctx.fillRect(0, 0, w, ht)
 
-        // Two drifting plumes, cool and warm, on opposite sides of the corona.
+        // Two subtle drifting plumes on opposite sides.
         var streamers = [[h.glowWarm, turn], [h.glowCool, turn + Math.PI]]
         for (var s = 0; s < 2; s++) {
-          var sx = c + r0 * 0.95 * Math.cos(streamers[s][1])
-          var sy = c + r0 * 0.95 * Math.sin(streamers[s][1])
-          var plume = ctx.createRadialGradient(sx, sy, 0, sx, sy, r0 * 1.35)
-          plume.addColorStop(0.0, Util.alpha(streamers[s][0], 0.46 * energy))
-          plume.addColorStop(0.4, Util.alpha(streamers[s][0], 0.2 * energy))
-          plume.addColorStop(0.75, Util.alpha(streamers[s][0], 0.05 * energy))
+          var sx = c + r0 * 0.92 * Math.cos(streamers[s][1])
+          var sy = c + r0 * 0.92 * Math.sin(streamers[s][1])
+          var plume = ctx.createRadialGradient(sx, sy, 0, sx, sy, r0 * 1.25)
+          plume.addColorStop(0.0, Util.alpha(streamers[s][0], 0.4 * energy))
+          plume.addColorStop(0.45, Util.alpha(streamers[s][0], 0.16 * energy))
           plume.addColorStop(1.0, Util.alpha(streamers[s][0], 0.0))
           ctx.fillStyle = plume
-          ctx.fillRect(sx - r0 * 1.35, sy - r0 * 1.35, r0 * 2.7, r0 * 2.7)
+          ctx.fillRect(sx - r0 * 1.25, sy - r0 * 1.25, r0 * 2.5, r0 * 2.5)
         }
 
-        // The ring and its echo: together at rest, parting into ripples when speaking.
+        // The ring and its echo.
         ctx.lineJoin = "round"
         ctx.lineCap = "round"
         var sweep = turn
@@ -175,24 +173,24 @@ Item {
         across.addColorStop(0.0, Util.alpha(h.glowCool, 1.0))
         across.addColorStop(0.5, Util.alpha(h.glowCore, 1.0))
         across.addColorStop(1.0, Util.alpha(h.glowWarm, 1.0))
-        var points = 120
+        var points = 96
         for (var ring = 1; ring >= 0; ring--) {
           ctx.beginPath()
           for (var k = 0; k <= points; k++) {
             var a = k / points * full
             var quiet = 0.012 * Math.sin(3 * a + turn * 2 + ring)
-            var calm = 0.05 * (breath - 0.5) + 0.014 * Math.sin(2 * a - turn * 3 + ring * 1.4)
-            var hum = 0.018 * Math.sin(5 * a - turn * 6 + ring * 2.0)
-            var voice = (0.12 * Math.sin(3 * a + turn * 8 + ring * 1.7)
-              + 0.075 * Math.sin(5 * a - turn * 13 + ring * 0.9)
-              + 0.045 * Math.sin(9 * a + turn * 19 + ring * 2.6)) * syllable * (1.0 - 0.3 * ring)
-            var rr = r0 * (1.0 + R * quiet + L * calm + T * hum + S * voice) + ring * glow.hair * (1.5 + 3.0 * S)
+            var calm = 0.045 * (breath - 0.5) + 0.014 * Math.sin(2 * a - turn * 3 + ring * 1.4)
+            var hum = 0.016 * Math.sin(5 * a - turn * 6 + ring * 2.0)
+            var voice = (0.11 * Math.sin(3 * a + turn * 8 + ring * 1.7)
+              + 0.07 * Math.sin(5 * a - turn * 13 + ring * 0.9)
+              + 0.04 * Math.sin(9 * a + turn * 19 + ring * 2.6)) * syllable * (1.0 - 0.3 * ring)
+            var rr = r0 * (1.0 + R * quiet + L * calm + T * hum + S * voice) + ring * glow.hair * (1.2 + 2.2 * S)
             if (k === 0) ctx.moveTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
             else ctx.lineTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
           }
           ctx.closePath()
           ctx.strokeStyle = across
-          var sleeves = ring === 0 ? [[18, 0.09], [9, 0.2], [4, 0.45], [1.6, 1.0]] : [[7, 0.12], [1.3, 0.6]]
+          var sleeves = ring === 0 ? [[11, 0.08], [5.5, 0.18], [2.6, 0.44], [1.2, 1.0]] : [[4.5, 0.1], [1.0, 0.55]]
           for (var i = 0; i < sleeves.length; i++) {
             ctx.lineWidth = glow.hair * sleeves[i][0]
             ctx.globalAlpha = sleeves[i][1] * (0.5 + 0.5 * energy)
@@ -200,55 +198,54 @@ Item {
           }
         }
 
-        // Thinking: a comet running the rim with sparks trailing behind it.
+        // Thinking: comet sweeping the rim with fine trailing sparks.
         if (T > 0.01) {
           var lead = turn * 6 - Math.PI / 2
-          var segments = 16
+          var segments = 14
           ctx.strokeStyle = Util.alpha(h.glowCore, 1.0)
           for (var g = 0; g < segments; g++) {
-            var from = lead - 2.1 * (1 - g / segments)
-            var to = lead - 2.1 * (1 - (g + 1) / segments)
+            var from = lead - 2.0 * (1 - g / segments)
+            var to = lead - 2.0 * (1 - (g + 1) / segments)
             var f = (g + 1) / segments
             ctx.beginPath()
             ctx.arc(c, c, r0, from, to + 0.02, false)
-            ctx.lineWidth = glow.hair * (1.0 + 3.2 * f)
+            ctx.lineWidth = glow.hair * (0.9 + 2.4 * f)
             ctx.globalAlpha = T * f * f
             ctx.stroke()
           }
           var hx = c + r0 * Math.cos(lead)
           var hy = c + r0 * Math.sin(lead)
-          var flare = r0 * 0.62
+          var flare = r0 * 0.55
           var star = ctx.createRadialGradient(hx, hy, 0, hx, hy, flare)
           star.addColorStop(0.0, Util.alpha(h.glowCore, 1.0))
-          star.addColorStop(0.14, Util.alpha(h.glowCore, 0.7))
-          star.addColorStop(0.4, Util.alpha(h.phaseColor, 0.26))
-          star.addColorStop(0.75, Util.alpha(h.glowCool, 0.05))
+          star.addColorStop(0.18, Util.alpha(h.glowCore, 0.65))
+          star.addColorStop(0.5, Util.alpha(h.phaseColor, 0.22))
           star.addColorStop(1.0, Util.alpha(h.glowCool, 0.0))
           ctx.globalAlpha = T
           ctx.fillStyle = star
           ctx.fillRect(hx - flare, hy - flare, 2 * flare, 2 * flare)
-          for (var e = 1; e <= 7; e++) {
-            var ea = lead - 0.3 - e * 0.25
-            var er = r0 + glow.hair * e * (1.6 + 1.2 * Math.sin(e * 2.1 + turn * 8))
+          for (var e = 1; e <= 5; e++) {
+            var ea = lead - 0.3 - e * 0.28
+            var er = r0 + glow.hair * e * (1.2 + 0.9 * Math.sin(e * 2.1 + turn * 8))
             ctx.fillStyle = e % 2 ? h.glowCore : h.glowWarm
-            ctx.globalAlpha = T * (1 - e / 8) * 0.9
-            glow.dot(ctx, c + er * Math.cos(ea), c + er * Math.sin(ea), glow.hair * (2.0 - e * 0.18))
+            ctx.globalAlpha = T * (1 - e / 6) * 0.85
+            glow.dot(ctx, c + er * Math.cos(ea), c + er * Math.sin(ea), glow.hair * (1.5 - e * 0.16))
           }
         }
 
-        // Motes leaving the ring on slow independent laps.
+        // Fine motes drifting gently out from the rim.
         var specks = [h.glowCool, h.glowCore, h.glowWarm]
-        for (var m = 0; m < 12; m++) {
-          var lap = (h.clock * (1 + m % 3) + m * 0.137) % 1
+        for (var m = 0; m < 8; m++) {
+          var lap = (h.clock * (1 + m % 3) + m * 0.167) % 1
           var ma = m * 2.399 + turn * (m % 2 ? 1 : -1)
-          var md = r0 * (1.22 + 1.1 * lap)
+          var md = r0 * (1.2 + 0.95 * lap)
           var mx = c + md * Math.cos(ma)
           var my = c + md * Math.sin(ma)
-          var lit = Math.sin(Math.PI * lap) * (0.3 + 0.6 * energy)
-          var size = glow.hair * (0.9 + (m % 3) * 0.45)
+          var lit = Math.sin(Math.PI * lap) * (0.28 + 0.55 * energy)
+          var size = glow.hair * (0.75 + (m % 3) * 0.3)
           ctx.fillStyle = specks[m % 3]
-          ctx.globalAlpha = lit * 0.16
-          glow.dot(ctx, mx, my, size * 3.2)
+          ctx.globalAlpha = lit * 0.14
+          glow.dot(ctx, mx, my, size * 2.8)
           ctx.globalAlpha = lit
           glow.dot(ctx, mx, my, size)
         }
@@ -258,11 +255,11 @@ Item {
     // ── Phase and background tasks ─────────────────────────────────────────
     Row {
       id: kicker
-      readonly property real pairHeight: height + Style.space(8) + captionText.contentHeight
+      readonly property real pairHeight: height + Style.space(5) + captionText.contentHeight
       anchors.right: glow.left
-      anchors.rightMargin: -Style.space(28)
+      anchors.rightMargin: -Style.space(12)
       y: Math.round(glow.y + (glow.height - (effect.hasCaption ? pairHeight : height)) / 2)
-      spacing: Style.space(10)
+      spacing: Style.space(8)
 
       Behavior on y {
         enabled: effect.opened
@@ -279,7 +276,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: effect.label
         font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
+        font.pixelSize: Style.font.caption
         font.bold: true
         font.capitalization: Font.AllUppercase
         font.letterSpacing: effect.tracking
@@ -298,7 +295,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: shown
         font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
+        font.pixelSize: Style.font.caption
         color: effect.hud ? effect.hud.blend(effect.phaseColor, effect.ink, 0.4) : effect.phaseColor
         style: Text.Outline
         styleColor: Util.alpha(effect.mist, 0.5)
@@ -319,8 +316,8 @@ Item {
       id: stopHitArea
       anchors.horizontalCenter: glow.horizontalCenter
       anchors.verticalCenter: glow.verticalCenter
-      anchors.horizontalCenterOffset: Math.round((effect.ringRadius + Style.space(34)) * 0.707)
-      anchors.verticalCenterOffset: -Math.round((effect.ringRadius + Style.space(34)) * 0.707)
+      anchors.horizontalCenterOffset: Math.round((effect.ringRadius + Style.space(18)) * 0.707)
+      anchors.verticalCenterOffset: -Math.round((effect.ringRadius + Style.space(18)) * 0.707)
       width: effect.stopSize
       height: effect.stopSize
 
@@ -336,8 +333,8 @@ Item {
         anchors.centerIn: parent
         text: "×"
         font.family: Style.font.family
-        font.pixelSize: Style.font.title
-        color: stopMouse.containsMouse ? effect.ink : Util.alpha(effect.ink, 0.62)
+        font.pixelSize: Style.font.body
+        color: stopMouse.containsMouse ? effect.ink : Util.alpha(effect.ink, 0.6)
         style: Text.Outline
         styleColor: Util.alpha(effect.mist, 0.4)
       }
@@ -357,15 +354,15 @@ Item {
       textFormat: Text.PlainText
       anchors.right: kicker.right
       anchors.top: kicker.bottom
-      anchors.topMargin: Style.space(8)
+      anchors.topMargin: Style.space(5)
       width: Math.min(effect.wordsWidth, stage.width - glow.width)
       horizontalAlignment: Text.AlignRight
       wrapMode: Text.Wrap
-      maximumLineCount: 4
+      maximumLineCount: 3
       elide: Text.ElideRight
       text: effect.caption
       font.family: Style.font.family
-      font.pixelSize: Style.font.heading
+      font.pixelSize: Style.font.body
       lineHeight: 1.25
       color: effect.captionIsReply ? effect.ink : Util.alpha(effect.ink, 0.82)
       style: Text.Outline
