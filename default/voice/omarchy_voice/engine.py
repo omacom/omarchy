@@ -182,7 +182,8 @@ _NON_CONTINUATION_STARTERS = frozenset({
   "pause", "resume", "play", "next", "previous", "stop", "cancel", "lock",
   "take", "dictate", "type", "what", "who", "where", "when", "why", "how",
   "can", "could", "please", "hey", "hi", "hello", "thanks", "thank", "yes",
-  "no", "ok", "okay", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+  "no", "ok", "okay", "never", "nevermind", "forget", "sorry", "shut",
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
   "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
 })
 
@@ -403,14 +404,12 @@ class ShellOverlayBridge:
       self._state["pid"] = os.getpid()
       self._state["updated_at"] = time.time()
       snapshot = dict(self._state)
-
-    _atomic_write_json(self.state_file, snapshot)
-    if self.enable_ipc:
-      verb = "refresh" if snapshot.get("active") else "close"
-      with self._lock:
-        self._ipc_pending = verb
+      # Serialize state file write with state update so older snapshots can never overwrite newer ones.
+      _atomic_write_json(self.state_file, snapshot)
+      if self.enable_ipc:
+        self._ipc_pending = "refresh" if snapshot.get("active") else "close"
         self._ensure_ipc_worker()
-      self._ipc_event.set()
+        self._ipc_event.set()
 
 
 class VoiceEngine:
@@ -736,6 +735,8 @@ class VoiceEngine:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
+        with self._turn_lock:
+          self._last_incomplete_stream = None
         _vlog("reply", source="reflex", text=reflex_reply)
         self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
         return
@@ -883,7 +884,9 @@ class VoiceEngine:
       self._put_clause(clause_queue, (cleaned, True), cancelled)
 
     # Two-stage pipelined TTS: synth_worker synthesizes clause N+1 while play_worker plays clause N!
-    pcm_queue: queue.Queue[tuple[bytes, int, str, bool] | None] = queue.Queue(maxsize=3)
+    # End-of-stream is signaled via `synth_done` Event (never a drop-prone put_nowait sentinel).
+    pcm_queue: queue.Queue[tuple[bytes, int, str, bool]] = queue.Queue(maxsize=3)
+    synth_done = threading.Event()
 
     def synth_worker() -> None:
       try:
@@ -910,10 +913,7 @@ class VoiceEngine:
           tts_error.append(exc)
         worker_done.set()
       finally:
-        try:
-          pcm_queue.put_nowait(None)
-        except queue.Full:
-          pass
+        synth_done.set()
 
     def play_worker() -> None:
       try:
@@ -921,9 +921,9 @@ class VoiceEngine:
           try:
             item = pcm_queue.get(timeout=0.05)
           except queue.Empty:
+            if synth_done.is_set() and pcm_queue.empty():
+              return
             continue
-          if item is None or cancelled():
-            return
           pcm, sr, clause, is_filler = item
           self._thinking_event.clear()
           self._speaking_event.set()
@@ -989,10 +989,7 @@ class VoiceEngine:
         filler_thread.join(timeout=0.5)
       self._put_clause(clause_queue, None, cancelled)
       synth_thread.join(timeout=30.0)
-      try:
-        pcm_queue.put_nowait(None)
-      except queue.Full:
-        pass
+      synth_done.set()
       play_thread.join(timeout=30.0)
 
     if tts_error and self._is_current_turn(turn_id, turn_cancel):

@@ -740,7 +740,7 @@ bg_eng = VoiceEngine(
   client=bg_cli, brain=bg_brain, player=FastPlayer(),
   overlay=ShellOverlayBridge(tmp / "runtime-bg", enable_ipc=False),
   once=False, allow_local_reflex=False,
-  min_silence_secs=0.06, max_silence_secs=0.16, idle_timeout_secs=0,
+  min_silence_secs=0.06, max_silence_secs=0.16, post_speech_guard_secs=0.05, idle_timeout_secs=0,
 )
 def bg_frames():
   # Turn 1: heavy task starts in background & speaks transition filler
@@ -1028,6 +1028,58 @@ combined = stitch_eng._maybe_stitch_with_pending_bg("Running as CEO.")
 assert combined == "I'm doing great. Um what are all the companies that Elon Musk Running as CEO.", combined
 assert stitch_eng._bg_task_count() == 0
 stitch_hold.set()
+assert _is_stitchable_continuation("Never mind.") is False
+
+# --- Regression: 2-stage pipelined TTS with 6+ clauses & slow playback must never drop EOS or stall 30s ---
+class SlowMultiPlayer:
+  def __init__(self):
+    self.played = 0
+  def interrupt(self): pass
+  def clear_interrupt(self): pass
+  def play_pcm_s16(self, pcm, sr):
+    time.sleep(0.04)
+    self.played += 1
+    return True
+
+slow_p = SlowMultiPlayer()
+pipe_eng = VoiceEngine(
+  client=FakeClient(), brain=FakeBrain(), player=slow_p,
+  overlay=ShellOverlayBridge(tmp / "runtime-pipe", enable_ipc=False),
+  once=True, idle_timeout_secs=0,
+)
+pipe_eng._active_turn_id = 1
+t_pipe = time.monotonic()
+pipe_eng._speak_stream(
+  "Tell me six facts.",
+  iter(["First sentence is ready. ", "Second sentence is ready. ", "Third sentence is ready. ",
+        "Fourth sentence is ready. ", "Fifth sentence is ready. ", "Sixth sentence is ready."]),
+  1, threading.Event(), filler_delay=None,
+)
+pipe_elapsed = time.monotonic() - t_pipe
+assert slow_p.played == 6 and pipe_elapsed < 1.5, (slow_p.played, pipe_elapsed)
+
+# Explicit pause/play reflexes (never toggling play-pause)
+media_cmds = []
+def media_run(cmd):
+  media_cmds.append(cmd)
+  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+assert try_local_reflex("Pause playback", runner=media_run, spawn=lambda _: None) == "Paused playback."
+assert media_cmds[-1] == ["playerctl", "pause"]
+assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
+assert media_cmds[-1] == ["playerctl", "play"]
+
+# Router without local LLM never hands low-confidence side-effect to unrestricted coding agent
+agent_only_brain = RoutedVoiceBrain(
+  router_url="http://127.0.0.1:11438/v1", router_model="test-v4", router_key="",
+  agent_brain=StubEscalationBrain(), vision_brain=None,
+  runner=media_run,
+)
+def low_conf_lock(user_text, history=None):
+  agent_only_brain._last_route_confidence = (0.72, 0.15)
+  return ("desktop_action", {"action": "lock"})
+agent_only_brain._route = low_conf_lock
+m_safe, txt_safe, bg_safe = agent_only_brain.plan_turn("Lock it.", [])
+assert m_safe == "local" and bg_safe is None and "again" in txt_safe.lower(), (m_safe, txt_safe, bg_safe)
 PY
 pass "Zero-config voice client, security checks, barge-in frame preservation, and TTS error handling work"
 

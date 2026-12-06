@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 from typing import Callable, Iterator
 import urllib.error
@@ -628,9 +629,12 @@ def try_local_reflex(
       _hypr_dispatch(run, f"o.workspaces.focus({ws})", ["workspace", str(ws)])
       return f"Switched to workspace {ws}."
 
-  if lower in ("pause music", "pause playback", "resume music", "start playing", "play music"):
-    run(["playerctl", "play-pause"])
-    return "Toggled playback."
+  if lower in ("pause music", "pause playback"):
+    run(["playerctl", "pause"])
+    return "Paused playback."
+  if lower in ("resume music", "start playing", "play music"):
+    run(["playerctl", "play"])
+    return "Resumed playback."
   if lower in ("next track", "next song", "skip track", "skip song"):
     run(["playerctl", "next"])
     return "Skipped to the next track."
@@ -957,7 +961,7 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
     return "error: empty query"
   headers = {"User-Agent": "OmarchyVoice/1.0 (+https://omarchy.org)"}
   deadline = time.monotonic() + max(1.0, float(timeout))
-  max_bytes = 131072
+  max_bytes = 524288
   parts: list[str] = []
 
   def _rem_timeout() -> float:
@@ -1122,7 +1126,7 @@ class LocalModelBrain:
     self.web_lookup = web_lookup or _web_lookup_tool
     self.name = f"local:{model}"
 
-  def _open_stream(self, url: str, messages: list[dict], use_tools: bool, allow_shell: bool = True):
+  def _open_stream(self, url: str, messages: list[dict], use_tools: bool, allow_shell: bool = True, allow_web: bool = True):
     payload: dict = {
       "model": self.model,
       "messages": messages,
@@ -1132,7 +1136,12 @@ class LocalModelBrain:
       "chat_template_kwargs": {"enable_thinking": False},
     }
     if use_tools:
-      payload["tools"] = DESKTOP_TOOLS if allow_shell else [t for t in DESKTOP_TOOLS if t["function"]["name"] != "run_shell"]
+      blocked = set()
+      if not allow_shell:
+        blocked.add("run_shell")
+      if not allow_web:
+        blocked.add("web_lookup")
+      payload["tools"] = [t for t in DESKTOP_TOOLS if t["function"]["name"] not in blocked] if blocked else DESKTOP_TOOLS
     headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
     if self.api_key:
       headers["Authorization"] = f"Bearer {self.api_key}"
@@ -1168,8 +1177,10 @@ class LocalModelBrain:
       user_msg,
     ]
     use_tools = True
-    # Drop unrestricted shell execution once untrusted screen or web content enters context (prompt-injection boundary).
+    # Drop unrestricted shell execution once untrusted screen or web content enters context (prompt-injection boundary),
+    # and also disable outbound web_lookup once a screenshot is in context so screen text can never leak externally.
     tainted_context = bool(image_jpeg)
+    has_screen = bool(image_jpeg)
     yielded_any = False
 
     for round_idx in range(self.MAX_TOOL_ROUNDS):
@@ -1178,7 +1189,7 @@ class LocalModelBrain:
       # Force a clean spoken answer on the final round if prior tool calls produced no prose yet.
       round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
-        resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context)
+        resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context, allow_web=not has_screen)
       except urllib.error.HTTPError as exc:
         if exc.code in (400, 422) and any(
           isinstance(m.get("content"), list) for m in messages
@@ -1189,10 +1200,10 @@ class LocalModelBrain:
             else {"role": "user", "content": "This local model does not support image input; tell the user briefly."}
             for m in messages
           ]
-          resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context)
+          resp_cm = self._open_stream(url, messages, use_tools=round_tools, allow_shell=not tainted_context, allow_web=not has_screen)
         elif round_tools and exc.code in (400, 422):
           use_tools = False
-          resp_cm = self._open_stream(url, messages, use_tools=False, allow_shell=False)
+          resp_cm = self._open_stream(url, messages, use_tools=False, allow_shell=False, allow_web=False)
         else:
           raise
 
@@ -1249,6 +1260,7 @@ class LocalModelBrain:
           result = self.app_opener(str(parsed_args.get("name") or ""))
         elif fn_name == "see_screen":
           tainted_context = True
+          has_screen = True
           jpg = self.screen_capturer()
           if jpg:
             attached_screenshots.append(jpg)
@@ -1257,10 +1269,13 @@ class LocalModelBrain:
             result = "error: could not capture screen screenshot"
           all_silent_ok = False
         elif fn_name == "web_lookup" and isinstance(parsed_args, dict):
-          tainted_context = True
-          q = str(parsed_args.get("query") or "")
-          k = str(parsed_args.get("kind") or "general").lower()
-          result = self.web_lookup(q, k)
+          if has_screen:
+            result = "blocked: web_lookup is disabled while screen capture content is in context."
+          else:
+            tainted_context = True
+            q = str(parsed_args.get("query") or "")
+            k = str(parsed_args.get("kind") or "general").lower()
+            result = self.web_lookup(q, k)
           all_silent_ok = False
         elif fn_name == "run_shell" and isinstance(parsed_args, dict):
           if tainted_context:
@@ -1379,6 +1394,15 @@ class DefaultAgentBrain:
           proc.terminate() if sig == signal.SIGTERM else proc.kill()
         except Exception:
           pass
+    done_ev = threading.Event()
+    if cancel_check is not None:
+      def _cancel_watchdog() -> None:
+        while not done_ev.is_set() and proc.poll() is None:
+          if cancel_check():
+            _kill_proc_group(signal.SIGTERM)
+            return
+          done_ev.wait(timeout=0.15)
+      threading.Thread(target=_cancel_watchdog, daemon=True).start()
     try:
       for line in proc.stdout:
         if cancel_check and cancel_check():
@@ -1386,6 +1410,7 @@ class DefaultAgentBrain:
           break
         yield line
     finally:
+      done_ev.set()
       if proc.poll() is None:
         _kill_proc_group(signal.SIGTERM)
         try:
@@ -2111,8 +2136,10 @@ class RoutedVoiceBrain:
       if tool_name in _SIDE_EFFECT_TOOLS and tool_prob is not None:
         min_conf = 0.92 if _is_high_risk_tool(tool_name, args) else 0.85
         if tool_prob < min_conf or esc_alt >= 0.18:
-          # Low-confidence desktop side-effect: never fire an uncertain OS action; ask the full model instead.
-          return _local_escalation()
+          # Low-confidence desktop side-effect: ask local LLM if present; never hand an uncertain command to unrestricted agent!
+          if self.vision_brain is not None:
+            return _local_escalation()
+          return ("local", "Sorry, could you say that again?", None)
       if tool_name == "see_screen":
         if tool_prob is not None and (tool_prob < 0.78 or esc_alt >= 0.22):
           return _local_escalation()
