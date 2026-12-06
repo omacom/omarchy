@@ -11,8 +11,12 @@ libvpl
 vpl-gpu-rt
 vulkan-intel
 vulkan-radeon
+amdsmi
+rocminfo
+rocm-smi-lib
 linux-omarchy-nvidia-open
 nvidia-utils
+linux-omarchy-nvidia-580xx
 nvidia-580xx-dkms
 nvidia-580xx-utils
 nvidia-container-toolkit
@@ -55,6 +59,14 @@ dell-xps-touchpad-haptics
 
 # Framework 16
 qmk-hid
+
+# Razer
+linux-omarchy-openrazer
+openrazer-driver
+
+# Xbox controllers over Bluetooth
+linux-omarchy-xpadneo
+xpadneo
 
 # Microsoft Surface
 linux-firmware-marvell

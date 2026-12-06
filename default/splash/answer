@@ -19,7 +19,8 @@ exec 3<&0
   exec 3<&-
   "$@"
   status=$?
-  printf '%s %s\n' "$id" "$status" >"$run/result"
+  # The dot is the byte ask-for-password waits for with a time limit.
+  printf '.%s %s\n' "$id" "$status" >"$run/result"
   exit "$status"
 ) <&3 &
 attempt=$!

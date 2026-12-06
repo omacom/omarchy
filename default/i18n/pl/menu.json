@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Launcher RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock w trybie kafelkowym"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock tylko w trybie pływającym"
-  },
   "appearance.dock.visibility": {
     "label": "Widoczność Docka"
   },
   "appearance.dock.visibility.always": {
-    "label": "Zawsze widoczny"
+    "label": "Pokaż Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Ukrywa się przy pierwszej aplikacji"
+    "label": "Ukryj przy aplikacji"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Zawsze ukryty"
+    "label": "Ukryj Dock"
   },
   "install.gaming.tools": {
     "label": "Narzędzia gier",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Narzędzia gier",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Wyłącz Dock"
+  },
+  "update.process.browser": {
+    "label": "Przeglądarka"
+  },
+  "setup.region.edition": {
+    "label": "Edycja",
+    "description": "Chińskie lub globalne aplikacje, skróty i serwery lustrzane"
+  },
+  "setup.region.edition.global": {
+    "label": "Globalna"
+  },
+  "setup.region.edition.cn": {
+    "label": "Chiny"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Tło Docka"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Przezroczysty Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Szklisty Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatyczny Dock"
+  },
+  "system.tiny": {
+    "label": "Restart do Tiny",
+    "description": "Sam Hyprland, przy małej pamięci lub jako droga powrotu. Brak blokady ekranu podczas uśpienia. Do wyłączenia: omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Bezpieczny rozruch"
   }
 }

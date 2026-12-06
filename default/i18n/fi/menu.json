@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-pelikäynnistin"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock laatoituksessa"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock vain kelluvassa"
-  },
   "appearance.dock.visibility": {
     "label": "Dockin näkyvyys"
   },
   "appearance.dock.visibility.always": {
-    "label": "Aina näkyvissä"
+    "label": "Näytä Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Ensimmäinen sovellus piilottaa"
+    "label": "Piilota Dock sovelluksessa"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Aina piilotettu"
+    "label": "Piilota Dock"
   },
   "install.gaming.tools": {
     "label": "Pelityökalut",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Pelityökalut",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Telakka"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Poista Dock käytöstä"
+  },
+  "update.process.browser": {
+    "label": "Selain"
+  },
+  "setup.region.edition": {
+    "label": "Versio",
+    "description": "Kiina- tai globaalit sovellukset, pikanäppäimet ja peilit"
+  },
+  "setup.region.edition.global": {
+    "label": "Globaali"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dockin tausta"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Läpinäkyvä Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Lasinen Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaattinen Dock"
+  },
+  "system.tiny": {
+    "label": "Käynnistä Tinyyn",
+    "description": "Pelkkä Hyprland – vähälle muistille tai pelastuskäyttöön. Lepotila ei lukitse. Voimassa, kunnes ajat omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Suojattu käynnistys"
   }
 }
