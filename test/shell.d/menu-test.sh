@@ -49,6 +49,7 @@ assertEqual(menu.overlayTargetForAction("trigger.toggle.nightlight", "omarchy-to
 assertEqual(menu.overlayTargetForAction("trigger.emoji", "omarchy-shell shell summon omarchy.emojis"), 'omarchy.emojis', 'direct emoji menu action targets omarchy.emojis')
 assertEqual(menu.overlayTargetForAction("trigger.emoji", "wrapper -- 'omarchy-menu-emoji'"), 'omarchy.emojis', 'wrapped emoji menu action targets omarchy.emojis')
 assertEqual(menu.overlayTargetForAction("trigger.clipboard-history", "wrapper -- 'omarchy-shell shell summon omarchy.clipboard'"), 'omarchy.clipboard', 'wrapped clipboard menu action targets omarchy.clipboard')
+assertEqual(menu.overlayTargetForAction("personal.clipboard", "omarchy-menu-clipboard"), 'omarchy.clipboard', 'custom clipboard menu action using omarchy-menu-clipboard targets omarchy.clipboard')
 assertEqual(menu.overlayTargetForAction("root", "omarchy-shell shell summon omarchy.menu"), '', 'menu self-summon does not carry over a target window')
 
 const parsed = menu.parseMenuJsonc(`

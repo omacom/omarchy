@@ -702,7 +702,7 @@ function overlayTargetForAction(id, action) {
   if (summon) return summon.id === "omarchy.menu" ? "" : summon.id
   if (id === "trigger.emoji" || /\bomarchy-menu-emoji\b/.test(command) || /\bomarchy\.emojis\b/.test(command))
     return "omarchy.emojis"
-  if (id === "trigger.clipboard-history" || /\bomarchy\.clipboard\b/.test(command))
+  if (id === "trigger.clipboard-history" || /\bomarchy-menu-clipboard\b/.test(command) || /\bomarchy\.clipboard\b/.test(command))
     return "omarchy.clipboard"
   return ""
 }
