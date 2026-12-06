@@ -1987,8 +1987,11 @@ Panel {
 
     function onRecipeOffersReadyChanged() {
       if (root.opened && root.picking
-          && root.keyRow >= root.keyRows.length - root.ownModelOffers.length)
-        root.resetKeys()
+          && root.keyRow >= root.keyRows.length - root.ownModelOffers.length) {
+        // A changing offer list must not move Enter to an unrelated row.
+        root.cursorActive = false
+        root.pointerActive = false
+      }
     }
   }
 
