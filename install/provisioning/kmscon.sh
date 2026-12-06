@@ -105,6 +105,30 @@ omarchy_kmscon_cell_size() {
   sed -n 's/.* cell size \([1-9][0-9]*\)x\([1-9][0-9]*\)$/\1 \2/p' "$1" 2>/dev/null | tail -n 1
 }
 
+# Touch Bar Macs expose a narrow auxiliary display (Apple Silicon `adp` ->
+# `DSI-1`, Intel T2 `appletbdrm` -> `USB-*`). kmscon's default
+# `multi-monitor=scaled` sizes every monitor to the smallest screen's column
+# count (~4 columns), breaking setup forms. Disable Touch Bar connectors on
+# the CLI while leaving normal internal/external displays on `scaled`.
+omarchy_kmscon_touchbar_args() {
+  local drm_dir=${OMARCHY_KMSCON_DRM_DIR:-/sys/class/drm}
+  local card card_name driver_link driver conn conn_name
+  for card in "$drm_dir"/card[0-9]*; do
+    [[ -d $card ]] || continue
+    card_name=${card##*/}
+    [[ $card_name != *-* ]] || continue
+    driver_link=$(readlink -f "$card/device/driver" 2>/dev/null) || continue
+    driver=${driver_link##*/}
+    [[ $driver == "adp" || $driver == "appletbdrm" ]] || continue
+    for conn in "$drm_dir"/"$card_name"-*; do
+      [[ -e $conn ]] || continue
+      conn_name=${conn##*/"$card_name"-}
+      [[ -n $conn_name ]] || continue
+      printf -- '--screen=[%s]disabled\n' "$conn_name"
+    done
+  done
+}
+
 omarchy_kmscon() {
   local log=$1 keymap=$2 language=$3 color=${4#\#}
   local layout model variant options bright_red="247, 118, 142"
@@ -143,6 +167,11 @@ omarchy_kmscon() {
     local -a drm_args=()
     if [[ $fb_name == "msmdrmfb" ]]; then
       drm_args=(--no-drm)
+    else
+      local tb_arg
+      while IFS= read -r tb_arg; do
+        [[ -n $tb_arg ]] && drm_args+=("$tb_arg")
+      done < <(omarchy_kmscon_touchbar_args)
     fi
 
     exec kmscon \

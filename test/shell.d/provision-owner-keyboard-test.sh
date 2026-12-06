@@ -1035,6 +1035,23 @@ for fb_name in i915drmfb simpledrmdrmfb; do
 done
 pass "kmscon falls back to --no-drm on msmdrmfb and keeps DRM on i915drmfb and other framebuffers"
 
+# Touch Bar DRM cards (Apple Silicon `adp`, Intel T2 `appletbdrm`) disable
+# their connectors on the CLI while leaving normal DRM cards untouched.
+tb_drm=$kms/drm
+mkdir -p "$tb_drm/drivers/adp" "$tb_drm/drivers/appletbdrm" "$tb_drm/drivers/apple" \
+  "$tb_drm/card0/device" "$tb_drm/card0-eDP-1" \
+  "$tb_drm/card1/device" "$tb_drm/card1-DSI-1" \
+  "$tb_drm/card2/device" "$tb_drm/card2-USB-1"
+ln -s "$tb_drm/drivers/apple" "$tb_drm/card0/device/driver"
+ln -s "$tb_drm/drivers/adp" "$tb_drm/card1/device/driver"
+ln -s "$tb_drm/drivers/appletbdrm" "$tb_drm/card2/device/driver"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "adp Touch Bar disables DSI-1" "$(cat "$kms/args")"
+grep -qx -- '--screen=\[USB-1\]disabled' "$kms/args" || fail "appletbdrm Touch Bar disables USB-1" "$(cat "$kms/args")"
+! grep -q -- 'eDP-1' "$kms/args" || fail "main eDP-1 connector is left enabled" "$(cat "$kms/args")"
+pass "kmscon disables adp and appletbdrm Touch Bar connectors while keeping normal displays"
+
 sed -n '/^keyboard_form() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$kms/keyboard.sh"
 cat >"$kms/form.sh" <<SH
 set -euo pipefail
@@ -1184,4 +1201,12 @@ pass "only the first login after setup adopts the picture setup painted"
   ( set -euo pipefail; record_finished_icon ) || fail "a machine without a framebuffer still finishes setup"
   [[ ! -e $FINISHED_ICON ]] || fail "a machine without a framebuffer records no icon"
   pass "a machine without a framebuffer records no icon and finishes setup"
+
+  # Plain-VT fallback skips painting the kmscon finished icon.
+  echo "U:1280x800p-0" >"$fb/modes"
+  echo "1280,1600" >"$fb/virtual_size"
+  touch "$KMSCON_STATE/plain-vt"
+  record_finished_icon
+  [[ ! -e $FINISHED_ICON ]] || fail "plain-VT fallback does not record a kmscon finished icon"
+  pass "plain-VT fallback skips recording a kmscon finished icon"
 )

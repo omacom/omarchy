@@ -1368,6 +1368,9 @@ run_setup() {
     source "$KMSCON_RESUME"
     rm -f "$KMSCON_RESUME"
     omarchy_form_use_language "$language"
+    if [[ ${OMARCHY_KMSCON:-} != 1 ]]; then
+      [[ -n ${keyboard:-} ]] && apply_keyboard "$keyboard" || return 1
+    fi
   else
     initial_language
     language_form
@@ -1469,6 +1472,7 @@ run_setup() {
 # until the desktop is ready (omarchy-launch-shell, shell/startup-cover.qml).
 # Only a nicety: nothing here may fail setup.
 record_finished_icon() {
+  [[ ! -e $KMSCON_STATE/plain-vt ]] || return 0
   local width height cell="" pixels mode=""
   # The console's visible size: its mode, as "U:1280x800p-0", else its whole
   # framebuffer, which can be allocated taller.
@@ -1608,7 +1612,8 @@ main() {
     # A dark, empty console behind kmscon, for the moments it is not drawing.
     set_tokyo_night_colors
     mkdir -p "$KMSCON_STATE"
-    while [[ -f $PROVISIONING_DIR/pending && ! -e $KMSCON_STATE/shell ]] &&
+    rm -f "$KMSCON_STATE/shell" "$KMSCON_STATE/plain-vt"
+    while [[ -f $PROVISIONING_DIR/pending && ! -e $KMSCON_STATE/shell && ! -e $KMSCON_STATE/plain-vt ]] &&
       [[ $(systemctl is-system-running 2>/dev/null) != stopping ]]; do
       initial_language
       # The keymap the console is in: the image's, or the one setup just set.
@@ -1621,15 +1626,33 @@ main() {
       touch "$FINISHED_ICON_GO"
       wait "$painter" || true
     done
-    exit 0
+    # If kmscon settled into an unusable narrow grid (e.g. a Touch Bar auxiliary
+    # screen collapsing multi-monitor=scaled), fall through once onto the plain
+    # VT instead of respawning kmscon in a loop.
+    [[ -e $KMSCON_STATE/plain-vt && -f $PROVISIONING_DIR/pending && ! -e $KMSCON_STATE/shell ]] || exit 0
   fi
 
   # Font sizing waits for the console to settle, so it lives inside
   # greeter_screen (which owns that settle) rather than running here on a VT
   # that may still be in a transitional mode this early in first boot.
   set_tokyo_night_colors
+  fallback_if_narrow_kmscon() {
+    [[ ${OMARCHY_KMSCON:-} == 1 ]] || return 0
+    local cols
+    cols=$(term_cols)
+    if (( cols < 40 )); then
+      log_step "kmscon console too narrow (${cols} cols); falling back to plain VT"
+      touch "$KMSCON_STATE/plain-vt"
+      exit 0
+    fi
+  }
+  if [[ ${OMARCHY_KMSCON:-} == 1 ]]; then
+    wait_console_stable 100 15 || true
+    fallback_if_narrow_kmscon
+  fi
   # A relaunch of kmscon is the same setup carrying on, not a new start.
   [[ -e $KMSCON_RESUME ]] || greeter_screen
+  fallback_if_narrow_kmscon
 
   while true; do
     "$0" --attempt && break || status=$?
