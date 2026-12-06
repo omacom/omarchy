@@ -29,18 +29,15 @@ def write_pcm_wav(path: Path, pcm_s16: bytes, sample_rate: int = 16000) -> None:
 
 
 class LocalServerSTT:
-  """Default offline STT via omarchy-local-ai voice-server (Parakeet TDT + dynamic hotwords)."""
+  """Default offline STT via omarchy-local-ai voice-server (Parakeet TDT)."""
 
   name = "local"
 
   def __init__(self, client) -> None:
     self.client = client
 
-  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000, hotwords: str = "") -> str:
-    try:
-      return self.client.transcribe(pcm_s16, sample_rate=sample_rate, hotwords=hotwords)
-    except TypeError:
-      return self.client.transcribe(pcm_s16, sample_rate=sample_rate)
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+    return self.client.transcribe(pcm_s16, sample_rate=sample_rate)
 
 
 class SuperwhisperSTT:
@@ -74,14 +71,14 @@ class SuperwhisperSTT:
     except Exception:
       return False
 
-  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000, hotwords: str = "") -> str:
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
     if not pcm_s16:
       return ""
     try:
       return self._transcribe_superwhisper(pcm_s16, sample_rate)
     except Exception:
       if self.fallback is not None:
-        return self.fallback.transcribe(pcm_s16, sample_rate=sample_rate, hotwords=hotwords)
+        return self.fallback.transcribe(pcm_s16, sample_rate=sample_rate)
       raise
 
   def _transcribe_superwhisper(self, pcm_s16: bytes, sample_rate: int) -> str:

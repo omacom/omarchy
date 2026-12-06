@@ -15,15 +15,6 @@ function labelForPhase(phase) {
   return "Idle"
 }
 
-function iconForPhase(phase) {
-  var p = normalizePhase(phase)
-  if (p === "listening") return "\u{F036C}"
-  if (p === "thinking") return "\u{F06A9}"
-  if (p === "speaking") return "\u{F057E}"
-  if (p === "error") return "\u{F0026}"
-  return "\u{F036C}"
-}
-
 function truncateCaption(raw, maxLen) {
   var limit = maxLen > 0 ? maxLen : 160
   var text = String(raw || "").replace(/\s+/g, " ").trim()
@@ -37,9 +28,6 @@ function captionForState(phase, userText, assistantText) {
   var assistant = truncateCaption(assistantText, 200)
   if (p === "speaking" || p === "error") {
     return assistant || user
-  }
-  if (p === "thinking") {
-    return user || assistant
   }
   return user || assistant
 }
@@ -65,13 +53,7 @@ function stateFromPayload(payloadJson) {
     opened: active,
     phase: phase,
     label: labelForPhase(phase),
-    icon: iconForPhase(phase),
-    mode: String(parsed.mode || "live"),
-    brain: String(parsed.brain || ""),
-    aec: parsed.aec === true,
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
-    userText: userText,
-    assistantText: assistantText,
     caption: captionForState(phase, userText, assistantText)
   }
 }
@@ -80,7 +62,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePhase: normalizePhase,
     labelForPhase: labelForPhase,
-    iconForPhase: iconForPhase,
     truncateCaption: truncateCaption,
     captionForState: captionForState,
     stateFromPayload: stateFromPayload

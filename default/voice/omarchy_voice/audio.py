@@ -15,7 +15,6 @@ import time
 from typing import Callable, Iterator
 
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
-AEC_SINK_NAME = "omarchy_voice_aec_sink"
 
 
 def pcm_rms(pcm_bytes: bytes) -> float:
@@ -142,7 +141,6 @@ class PipeWireAEC:
   def __init__(self, enabled: bool = True, state_dir: Path | None = None) -> None:
     self.enabled = enabled
     self.state_dir = state_dir
-    self.module_id: str | None = None
     self._proc: subprocess.Popen[bytes] | None = None
     self._conf_file: Path | None = None
     self.monitor_mode = False
@@ -154,48 +152,8 @@ class PipeWireAEC:
 
   @property
   def playback_target(self) -> str | None:
-    # In monitor.mode, playback goes to the user's normal default sink (preserving
-    # speaker DSP tuning) and AEC taps the downstream hardware sink's monitor directly.
-    if not self.active or self.monitor_mode:
-      return None
-    return AEC_SINK_NAME
-
-  def _module_file(self) -> Path | None:
-    return (self.state_dir / "aec.module") if self.state_dir else None
-
-  @staticmethod
-  def _is_our_aec_module(mod_id: str) -> bool:
-    """Verify a PipeWire Pulse module ID still belongs to our AEC instance before unloading."""
-    if not mod_id.isdigit() or not shutil.which("pactl"):
-      return False
-    proc = subprocess.run(["pactl", "list", "short", "modules"], capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-      return False
-    for line in proc.stdout.splitlines():
-      parts = line.split("\t")
-      if len(parts) >= 3 and parts[0].strip() == mod_id:
-        return parts[1].strip() == "module-echo-cancel" and AEC_SOURCE_NAME in parts[2]
-    return False
-
-  def cleanup_stale(self) -> None:
-    mf = self._module_file()
-    if not mf or not mf.is_file():
-      return
-    try:
-      stale_id = mf.read_text(encoding="utf-8").strip()
-    except OSError:
-      stale_id = ""
-    if stale_id and self._is_our_aec_module(stale_id):
-      subprocess.run(
-        ["pactl", "unload-module", stale_id],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-      )
-    try:
-      mf.unlink()
-    except OSError:
-      pass
+    # Monitor-mode AEC taps the physical sink monitor directly, so playback always uses the default sink.
+    return None
 
   def _wait_for_source(self, timeout: float = 1.5) -> bool:
     if not shutil.which("pactl"):
@@ -279,34 +237,9 @@ context.modules = [
     return False
 
   def start(self) -> bool:
-    self.cleanup_stale()
     if not self.enabled or not shutil.which("pactl"):
       return False
-    if self._start_monitor_mode():
-      return True
-    args = [
-      "pactl",
-      "load-module",
-      "module-echo-cancel",
-      "aec_method=webrtc",
-      f"source_name={AEC_SOURCE_NAME}",
-      f"sink_name={AEC_SINK_NAME}",
-      'source_properties="device.description=OmarchyVoiceAECMic"',
-      'sink_properties="device.description=OmarchyVoiceAECSpeaker"',
-    ]
-    proc = subprocess.run(args, capture_output=True, text=True, check=False)
-    mod_id = proc.stdout.strip()
-    if proc.returncode == 0 and mod_id.isdigit():
-      self.module_id = mod_id
-      self.monitor_mode = False
-      self.active = True
-      mf = self._module_file()
-      if mf:
-        mf.parent.mkdir(parents=True, exist_ok=True)
-        mf.write_text(f"{mod_id}\n", encoding="utf-8")
-      self._wait_for_source(timeout=1.0)
-      return True
-    return False
+    return self._start_monitor_mode()
 
   def stop(self) -> None:
     proc = self._proc
@@ -324,22 +257,8 @@ context.modules = [
       except OSError:
         pass
     self._conf_file = None
-    if self.module_id and self._is_our_aec_module(self.module_id):
-      subprocess.run(
-        ["pactl", "unload-module", self.module_id],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-      )
-    self.module_id = None
     self.monitor_mode = False
     self.active = False
-    mf = self._module_file()
-    if mf and mf.exists():
-      try:
-        mf.unlink()
-      except OSError:
-        pass
 
   def __enter__(self) -> "PipeWireAEC":
     self.start()
@@ -621,6 +540,12 @@ class AudioCapture:
       except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait(timeout=0.5)
+
+  def __enter__(self) -> "AudioCapture":
+    return self
+
+  def __exit__(self, *_exc) -> None:
+    self.stop()
 
 
 class AudioPlayer:

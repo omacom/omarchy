@@ -29,7 +29,6 @@ from .audio import (
 )
 from .brain import (
   SpokenProseChunker,
-  collect_stt_hotwords,
   discover_local_model,
   resolve_brain,
   try_local_reflex,
@@ -63,7 +62,6 @@ VOICE_PRESETS = ("woman", "man")
 VOICE_ALIASES = {
   "woman": "woman", "female": "woman", "lady": "woman", "her": "woman", "she": "woman",
   "man": "man", "male": "man", "guy": "man", "him": "man", "he": "man",
-  "child": "woman",
 }
 DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
@@ -258,49 +256,36 @@ def _load_voice_config() -> dict:
   return {}
 
 
-def _save_voice_config(data: dict) -> None:
-  path = voice_config_path()
-  path.parent.mkdir(parents=True, exist_ok=True)
-  tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-  tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-  os.chmod(tmp, 0o600)
-  os.replace(tmp, path)
+def _save_voice_pref(key: str, value) -> None:
+  data = _load_voice_config()
+  data[key] = value
+  _atomic_write_json(voice_config_path(), data)
 
 
 def load_voice_preference() -> str:
-  data = _load_voice_config()
-  if data.get("voice"):
-    return normalize_voice_name(str(data["voice"]))
-  return DEFAULT_VOICE
+  raw = _load_voice_config().get("voice")
+  return normalize_voice_name(str(raw)) if raw else DEFAULT_VOICE
 
 
 def save_voice_preference(voice: str) -> str:
   chosen = normalize_voice_name(voice)
-  data = _load_voice_config()
-  data["voice"] = chosen
-  _save_voice_config(data)
+  _save_voice_pref("voice", chosen)
   return chosen
 
 
 def normalize_stt_name(raw: str) -> str:
   cleaned = (raw or "").strip().lower()
-  if cleaned in STT_ENGINES:
-    return cleaned
-  return "local"
+  return cleaned if cleaned in STT_ENGINES else "local"
 
 
 def load_stt_preference() -> str:
-  data = _load_voice_config()
-  if data.get("stt"):
-    return normalize_stt_name(str(data["stt"]))
-  return "local"
+  raw = _load_voice_config().get("stt")
+  return normalize_stt_name(str(raw)) if raw else "local"
 
 
 def save_stt_preference(stt: str) -> str:
   chosen = normalize_stt_name(stt)
-  data = _load_voice_config()
-  data["stt"] = chosen
-  _save_voice_config(data)
+  _save_voice_pref("stt", chosen)
   return chosen
 
 
@@ -309,10 +294,9 @@ def load_record_preference() -> bool:
 
 
 def save_record_preference(enabled: bool) -> bool:
-  data = _load_voice_config()
-  data["record"] = bool(enabled)
-  _save_voice_config(data)
-  return bool(enabled)
+  flag = bool(enabled)
+  _save_voice_pref("record", flag)
+  return flag
 
 
 def voice_samples_dir() -> Path:
@@ -436,7 +420,6 @@ class VoiceEngine:
     idle_timeout_secs: int = IDLE_TIMEOUT_SECS,
     filler_delay_secs: float | None = None,
     enable_filler: bool = True,
-    hotwords: str | None = None,
     mic_preamp_gain: float = 1.0,
     stt_engine=None,
     record_dir: Path | None = None,
@@ -459,7 +442,6 @@ class VoiceEngine:
     self.idle_timeout_secs = idle_timeout_secs
     self.filler_delay_secs = filler_delay_secs
     self.enable_filler = enable_filler
-    self._hotwords = hotwords
     self.mic_preamp_gain = max(1.0, float(mic_preamp_gain))
     self.stt_engine = stt_engine if stt_engine is not None else LocalServerSTT(client)
     self.record_dir = record_dir
@@ -667,8 +649,6 @@ class VoiceEngine:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       self.overlay.update(active=True, phase="thinking", assistant_text="")
-      if self._hotwords is None:
-        self._hotwords = collect_stt_hotwords()
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
       stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
       saved_wav = ""
@@ -685,7 +665,7 @@ class VoiceEngine:
         except OSError:
           saved_wav = ""
       t_stt = time.monotonic()
-      user_text = self.stt_engine.transcribe(stt_pcm, sample_rate=SAMPLE_RATE, hotwords=self._hotwords).strip()
+      user_text = self.stt_engine.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
       stt_ms = round((time.monotonic() - t_stt) * 1000.0, 1)
       dur_s = round(len(pcm_bytes) / (SAMPLE_RATE * 2), 2)
       log_fields = dict(
@@ -1027,6 +1007,7 @@ class VoiceEngine:
     frame_secs = FRAME_MS / 1000.0
     min_silence_frames = max(1, int(round(self.min_silence_secs / frame_secs)))
     max_silence_frames = max(min_silence_frames, int(round(self.max_silence_secs / frame_secs)))
+    extended_silence_frames = max(max_silence_frames, int(round(max_silence_frames * 1.55)))
     barge_in_needed = max(1, self.barge_in_frames)
 
     in_speech = False
@@ -1034,17 +1015,11 @@ class VoiceEngine:
     speech_buf = bytearray()
     pre_roll: list[bytes] = []
     silence_frames = 0
+    smart_turn_incomplete = False
     barge_in_frames = 0
     was_gated = False
     was_active_turn = False
     last_activity = time.monotonic()
-
-    # Pre-warm STT hotwords once at session startup instead of stalling Turn 1.
-    if self._hotwords is None:
-      try:
-        self._hotwords = collect_stt_hotwords()
-      except Exception:
-        self._hotwords = ""
 
     self.overlay.update(
       active=True,
@@ -1170,12 +1145,14 @@ class VoiceEngine:
           speech_frames += 1
           speech_buf.extend(frame)
           silence_frames = 0
+          smart_turn_incomplete = False
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
             utterance = bytes(speech_buf)
             speech_buf.clear()
             in_speech = False
             speech_frames = 0
             silence_frames = 0
+            smart_turn_incomplete = False
             self.client.reset_vad()
             self._start_turn(utterance)
             if self.once:
@@ -1185,15 +1162,19 @@ class VoiceEngine:
           speech_buf.extend(frame)
           silence_frames += 1
           turn_complete = False
-          if silence_frames >= max_silence_frames:
-            turn_complete = True
-          elif silence_frames >= min_silence_frames:
-            if getattr(self.client, "has_turn", False):
-              # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
-              if (silence_frames - min_silence_frames) % 4 == 0:
-                if self.client.turn_complete(bytes(speech_buf), threshold=SMART_TURN_THRESHOLD) is True:
-                  turn_complete = True
-            elif silence_frames >= max(min_silence_frames + 4, int(0.45 / frame_secs)):
+          if silence_frames >= min_silence_frames and getattr(self.client, "has_turn", False):
+            # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
+            if (silence_frames - min_silence_frames) % 4 == 0:
+              tc = self.client.turn_complete(bytes(speech_buf), threshold=SMART_TURN_THRESHOLD)
+              if tc is True:
+                turn_complete = True
+              else:
+                smart_turn_incomplete = tc is False
+          silence_limit = extended_silence_frames if smart_turn_incomplete else max_silence_frames
+          if not turn_complete:
+            if silence_frames >= silence_limit:
+              turn_complete = True
+            elif not getattr(self.client, "has_turn", False) and silence_frames >= max(min_silence_frames + 4, int(0.45 / frame_secs)):
               turn_complete = True
 
           if turn_complete:
@@ -1203,6 +1184,7 @@ class VoiceEngine:
             in_speech = False
             speech_frames = 0
             silence_frames = 0
+            smart_turn_incomplete = False
             self.client.reset_vad()
             last_activity = time.monotonic()
             if had_enough_speech:

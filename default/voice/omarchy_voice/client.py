@@ -395,17 +395,14 @@ class VoiceAPIClient:
     except Exception:
       return None
 
-  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000, hotwords: str = "") -> str:
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
     if not pcm_s16:
       return ""
-    headers = {"Content-Type": "application/octet-stream"}
-    if hotwords:
-      headers["X-Hotwords"] = urllib.parse.quote(hotwords, safe="/, ")
     status, _, data = self._stt_chan.request(
       "POST",
       f"/v1/audio/transcriptions?sample_rate={int(sample_rate)}",
       body=pcm_s16,
-      headers=headers,
+      headers={"Content-Type": "application/octet-stream"},
     )
     if status != 200:
       raise RuntimeError(f"STT failed ({status}): {data.decode('utf-8', errors='replace')}")
@@ -438,9 +435,6 @@ class EnergyVAD:
     self.threshold = threshold
 
   def is_speech(self, pcm_s16: bytes) -> bool:
-    count = len(pcm_s16) // 2
-    if count == 0:
-      return False
-    ints = struct.unpack(f"<{count}h", pcm_s16[: count * 2])
-    rms = math.sqrt(sum((x / 32768.0) ** 2 for x in ints) / count)
-    return rms >= self.threshold
+    from .audio import pcm_rms
+
+    return pcm_rms(pcm_s16) >= self.threshold

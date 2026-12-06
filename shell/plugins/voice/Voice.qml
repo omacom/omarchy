@@ -23,10 +23,6 @@ Item {
   property bool opened: false
   property string phase: "idle"
   property string label: VoiceModel.labelForPhase("idle")
-  property string icon: "\u{F036C}"
-  property string mode: "live"
-  property string brain: ""
-  property bool aec: false
   property int bgTasks: 0
   property string caption: ""
 
@@ -35,7 +31,7 @@ Item {
 
   // Every looping animation below runs only while the HUD is open and motion
   // is allowed, so a hidden or reduced-motion HUD costs nothing.
-  readonly property bool animate: !Style.reduceMotion && root.opened
+  readonly property bool animate: !Commons.Style.reduceMotion && root.opened
   readonly property bool live: root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking"
 
   readonly property color phaseColor: root.phase === "error"
@@ -53,10 +49,6 @@ Item {
     var next = VoiceModel.stateFromPayload(payloadJson)
     phase = next.phase
     label = next.label
-    icon = next.icon
-    mode = next.mode
-    brain = next.brain
-    aec = next.aec
     bgTasks = next.bgTasks
     caption = next.caption
     opened = next.opened

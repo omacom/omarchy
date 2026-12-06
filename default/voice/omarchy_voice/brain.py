@@ -22,7 +22,13 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from .client import local_ai_config_dir, local_ai_state_dir
+from .client import (
+  _is_safe_local_endpoint,
+  _load_json,
+  _read_text,
+  local_ai_config_dir,
+  local_ai_state_dir,
+)
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -266,22 +272,6 @@ _SPOKEN_WORKSPACE_NUMBERS = {
   "10": 10, "ten": 10, "tenth": 10,
 }
 
-_CORE_STT_HOTWORDS = (
-  "Omarchy", "Hyprland", "Wayland", "PipeWire", "workspace", "Codex", "Claude",
-  "Alacritty", "Ghostty", "Chromium", "Neovim", "Obsidian", "Basecamp",
-  "HEY", "btop", "cliamp", "Aether", "Gliff", "Herdr", "Omacut", "Omawrite", "Omacalc",
-  "Monologue", "Flowtunes", "Fantasi", "disktree", "LocalSend",
-  "Gruvbox", "Catppuccin", "Tokyo Night", "Kanagawa", "Everforest",
-  "Rose Pine", "Flexoki Light", "Vantablack", "Ristretto", "Miasma",
-)
-
-
-_GENERIC_HOTWORDS_SKIP = frozenset({
-  "agent", "browser", "calculator", "disks", "document viewer", "files", "foot",
-  "foot client", "foot server", "media viewer", "print settings", "screenshot",
-  "signed", "terminal", "text editor", "white", "write",
-})
-
 _IN_BROWSER_SUFFIX_RE = re.compile(
   r"\s+in\s+(?:the\s+|a\s+|my\s+)?(?:(?:web\s+)?browser|(?:new\s+)?(?:tab|window))$",
   re.IGNORECASE,
@@ -505,49 +495,6 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]]) -> tuple[str, s
   return None
 
 
-def collect_stt_hotwords(
-  app_dirs: list[Path] | None = None,
-  runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
-  limit: int = 120,
-) -> str:
-  """Collect dynamic Omarchy app, theme, and domain vocabulary for STT beam biasing."""
-  seen: set[str] = set()
-  phrases: list[str] = []
-
-  def add(item: str) -> None:
-    cleaned = _SPACE_RE.sub(" ", item.replace("/", " ")).strip()
-    if len(cleaned) < 2 or len(cleaned) > 32 or not any(ch.isalpha() for ch in cleaned):
-      return
-    key = cleaned.lower()
-    if key in seen or key in _GENERIC_HOTWORDS_SKIP or len(phrases) >= limit:
-      return
-    seen.add(key)
-    phrases.append(cleaned)
-
-  for term in _CORE_STT_HOTWORDS:
-    add(term)
-
-  for name, desktop_id in _list_desktop_apps(app_dirs):
-    add(name)
-    stem = desktop_id.removesuffix(".desktop")
-    if stem and "." not in stem and "-" not in stem:
-      add(stem)
-
-  run = runner or _run_quiet
-  try:
-    if shutil.which("omarchy-theme-list") or runner is not None:
-      proc = run(["omarchy-theme-list"])
-      if proc.returncode == 0:
-        for line in proc.stdout.splitlines():
-          theme = line.strip()
-          if theme and theme != "*":
-            add(theme)
-  except Exception:
-    pass
-
-  return "/".join(phrases)
-
-
 def try_local_reflex(
   user_text: str,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
@@ -557,15 +504,7 @@ def try_local_reflex(
 ) -> str | None:
   """Handle unambiguous, safe, reversible local desktop actions in <10ms."""
   run = runner or _run_quiet
-  launch = spawn or (
-    lambda cmd: subprocess.Popen(
-      cmd,
-      stdin=subprocess.DEVNULL,
-      stdout=subprocess.DEVNULL,
-      stderr=subprocess.DEVNULL,
-      start_new_session=True,
-    )
-  )
+  launch = spawn or _launch_detached
 
   cleaned = re.sub(r"[.!?,]+$", "", user_text.strip()).strip()
   cleaned = _POLITE_PREFIX_RE.sub("", cleaned).strip()
@@ -733,59 +672,35 @@ def _is_router_recipe(recipe: str, entry: dict) -> bool:
 
 def discover_router_model() -> tuple[str, str, str] | None:
   """Return (endpoint_v1_url, model_recipe, api_key) for an active local voice router model."""
+  api_key = _read_text(local_ai_config_dir() / "key")
   env_url = os.environ.get("OMARCHY_VOICE_ROUTER_URL", "").strip().rstrip("/")
-  if env_url:
-    parsed = urllib.parse.urlsplit(env_url)
-    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
-      key_file = local_ai_config_dir() / "key"
-      api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
-      return env_url, os.environ.get("OMARCHY_VOICE_ROUTER_MODEL", "omarchy-voice-router"), api_key
+  if env_url and _is_safe_local_endpoint(env_url):
+    return env_url, os.environ.get("OMARCHY_VOICE_ROUTER_MODEL", "omarchy-voice-router"), api_key
 
-  key_file = local_ai_config_dir() / "key"
-  api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
-
-  status_file = local_ai_state_dir() / "status.json"
-  if status_file.is_file():
-    try:
-      data = json.loads(status_file.read_text(encoding="utf-8"))
-      models = data.get("models")
-      if isinstance(models, dict):
-        for recipe, entry in models.items():
-          if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
-            continue
-          endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-          parsed = urllib.parse.urlsplit(endpoint)
-          if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
-            return endpoint, recipe, api_key
-    except Exception:
-      pass
+  status = _load_json(local_ai_state_dir() / "status.json")
+  models = status.get("models") if status else None
+  if isinstance(models, dict):
+    for recipe, entry in models.items():
+      if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
+        continue
+      endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+      if _is_safe_local_endpoint(endpoint):
+        return endpoint, recipe, api_key
 
   # Fallback local state descriptor when running a standalone trained router container alongside omarchy-local-ai.
-  router_file = Path.home() / ".local" / "state" / "omarchy" / "voice-router.json"
-  if router_file.is_file():
-    try:
-      entry = json.loads(router_file.read_text(encoding="utf-8"))
-      if isinstance(entry, dict) and entry.get("unit", "active") == "active":
-        endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-        recipe = str(entry.get("recipe") or "omarchy-voice-router-0.6b").strip()
-        parsed = urllib.parse.urlsplit(endpoint)
-        if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
-          return endpoint, recipe, api_key
-    except Exception:
-      pass
+  entry = _load_json(Path.home() / ".local" / "state" / "omarchy" / "voice-router.json")
+  if entry and entry.get("unit", "active") == "active":
+    endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+    recipe = str(entry.get("recipe") or "omarchy-voice-router-0.6b").strip()
+    if _is_safe_local_endpoint(endpoint):
+      return endpoint, recipe, api_key
   return None
 
 
 def discover_local_model() -> tuple[str, str, str] | None:
   """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
-  status_file = local_ai_state_dir() / "status.json"
-  if not status_file.is_file():
-    return None
-  try:
-    data = json.loads(status_file.read_text(encoding="utf-8"))
-  except Exception:
-    return None
-  models = data.get("models")
+  data = _load_json(local_ai_state_dir() / "status.json")
+  models = data.get("models") if data else None
   if not isinstance(models, dict):
     return None
 
@@ -795,9 +710,7 @@ def discover_local_model() -> tuple[str, str, str] | None:
     ordered.append(last)
   ordered.extend(k for k in models if k not in ordered)
 
-  key_file = local_ai_config_dir() / "key"
-  api_key = key_file.read_text(encoding="utf-8").strip() if key_file.is_file() else ""
-
+  api_key = _read_text(local_ai_config_dir() / "key")
   for recipe in ordered:
     entry = models.get(recipe)
     if (
@@ -808,8 +721,7 @@ def discover_local_model() -> tuple[str, str, str] | None:
     ):
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
-    parsed = urllib.parse.urlsplit(endpoint)
-    if parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None:
+    if _is_safe_local_endpoint(endpoint):
       return endpoint, recipe, api_key
   return None
 
@@ -1095,13 +1007,6 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
         yield delta
 
 
-def iter_sse_deltas(lines: Iterator[bytes]) -> Iterator[str]:
-  for delta in iter_sse_chunks(lines):
-    content = delta.get("content")
-    if isinstance(content, str) and content:
-      yield content
-
-
 class LocalModelBrain:
   """Streaming SSE client with desktop tool calling and screen vision for a local omarchy-models text model."""
 
@@ -1311,7 +1216,7 @@ AGENT_SYSTEM_PROMPT = (
   "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with full shell access. "
   "Execute desktop requests directly (omarchy-launch-browser, omarchy-launch-editor, omarchy-theme-set, hyprctl); "
   "always verify an app exists via command -v or ~/.local/share/applications before launching it so missing apps never trigger error dialogs, "
-  "and if you need to see the screen capture a silent screenshot with grim -t jpeg -q 80 -s 0.5 /tmp/omarchy-voice-screen.jpg and inspect it. "
+  "and if you need to see the screen capture a silent screenshot with grim to a private temporary file (mktemp) and inspect it. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 class DefaultAgentBrain:
@@ -1703,8 +1608,6 @@ class RoutedVoiceBrain:
     self.spawn = spawn or _launch_detached
     self.app_opener = app_opener or (lambda name: _open_app_tool(name, spawn=self.spawn))
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
-    self.min_tool_confidence = 0.85
-    self._last_route_confidence: tuple[float | None, float] = (None, 0.0)
     tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
     self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
 
@@ -1755,14 +1658,6 @@ class RoutedVoiceBrain:
       return None
     return (name, parsed_args, conf) if name else None
 
-  def _route(self, user_text: str, history: list[dict[str, str]] | None = None) -> tuple[str, dict] | None:
-    res = self._route_with_confidence(user_text, history=history)
-    if res is None:
-      return None
-    name, args, conf = res
-    self._last_route_confidence = conf
-    return (name, args)
-
   def _execute_local(
     self,
     tool_name: str,
@@ -1799,9 +1694,6 @@ class RoutedVoiceBrain:
         "local-models": "local models",
         "reminders": "reminders",
       }
-      if panel == "color_picker":
-        self.spawn(["omarchy-capture-color"])
-        return "Opening color picker."
       if panel not in panel_labels:
         return None
       if panel == "apps":
@@ -1968,9 +1860,6 @@ class RoutedVoiceBrain:
         if ws is not None:
           _hypr_dispatch(self.runner, f"o.workspaces.move_window({ws})", ["movetoworkspace", str(ws)])
           return f"Moved window to workspace {ws}."
-      if act == "cancel_tasks":
-        n = on_cancel_tasks() if on_cancel_tasks else 0
-        return f"Cancelled {n} background {'task' if n == 1 else 'tasks'}." if n else "No background tasks are running."
       return None
 
     if tool_name == "switch_workspace":
@@ -2100,17 +1989,7 @@ class RoutedVoiceBrain:
     """
     decision_full: tuple[str, dict, tuple[float | None, float]] | None = None
     try:
-      # Respect test overrides on `_route` while avoiding shared mutable confidence state in production.
-      if type(self)._route is RoutedVoiceBrain._route and "_route" not in self.__dict__:
-        decision_full = self._route_with_confidence(user_text, history=history)
-      else:
-        self._last_route_confidence = (None, 0.0)
-        try:
-          dec = self._route(user_text, history=history)
-        except TypeError:
-          dec = self._route(user_text)
-        if dec is not None:
-          decision_full = (dec[0], dec[1], self._last_route_confidence)
+      decision_full = self._route_with_confidence(user_text, history=history)
     except Exception:
       decision_full = None
 
@@ -2171,10 +2050,9 @@ class RoutedVoiceBrain:
       target = str(args.get("target") or "local").lower()
       if target == "local":
         return _local_escalation()
-      filler = str(args.get("filler") or "On it.").strip() or "On it."
       return (
         "background",
-        filler,
+        "On it.",
         lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
       )
 

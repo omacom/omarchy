@@ -30,7 +30,6 @@ const active = m.stateFromPayload(JSON.stringify({
 }));
 assert.strictEqual(active.opened, true);
 assert.strictEqual(active.phase, "speaking");
-assert.strictEqual(active.aec, true);
 assert.strictEqual(active.bgTasks, 2);
 assert.strictEqual(active.caption, "Switching theme to gruvbox.");
 
@@ -56,7 +55,7 @@ import sys
 import threading
 import time
 
-from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioCapture, AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   LocalModelBrain,
   RoutedVoiceBrain,
@@ -65,10 +64,9 @@ from omarchy_voice.brain import (
   _open_app_tool,
   _phonetic_similarity,
   _run_shell_tool,
-  collect_stt_hotwords,
   discover_local_model,
   discover_router_model,
-  iter_sse_deltas,
+  iter_sse_chunks,
   sanitize_spoken_text,
   try_local_reflex,
 )
@@ -163,8 +161,6 @@ assert try_local_reflex("Three.", runner=fake_run, spawn=spawned.append, history
 assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(3)"]
 assert try_local_reflex("open Blender", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
 assert try_local_reflex("open Signal", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) is None
-hw_str = collect_stt_hotwords(app_dirs=[phonetic_apps], runner=fake_run)
-assert "cliamp" in hw_str and "Catppuccin" in hw_str and "Herdr" in hw_str
 assert try_local_reflex("Hey Omarchy, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
 assert try_local_reflex("Hey Omarchy, please open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
@@ -205,13 +201,13 @@ assert try_local_reflex("go to workspace 4", runner=fake_run, spawn=spawned.appe
 assert try_local_reflex("go to workspace 99", runner=fake_run, spawn=spawned.append) is None
 assert try_local_reflex("tell codex to audit the tests", runner=fake_run, spawn=spawned.append) is None
 
-# --- SSE delta parsing ---
-assert list(iter_sse_deltas(iter([
+# --- SSE chunk parsing ---
+assert [d.get("content") for d in iter_sse_chunks(iter([
   b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n',
   b': keep-alive\n',
   b'data: {"choices":[{"delta":{"content":"world."}}]}\n',
   b'data: [DONE]\n',
-]))) == ["Hello ", "world."]
+]))] == ["Hello ", "world."]
 
 # --- LocalModelBrain executes run_shell tool calls over streaming SSE ---
 tool_ran = []
@@ -348,9 +344,9 @@ class StubRouterHandler(http.server.BaseHTTPRequestHandler):
     elif "screen" in user_msg:
       tc = {"id": "r2", "type": "function", "function": {"name": "see_screen", "arguments": json.dumps({"question": "What is on screen?"})}}
     elif "explain" in user_msg:
-      tc = {"id": "r7", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "local", "filler": "Let me look into that."})}}
+      tc = {"id": "r7", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "local"})}}
     else:
-      tc = {"id": "r3", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "agent", "filler": "Give me a second to check the code."})}}
+      tc = {"id": "r3", "type": "function", "function": {"name": "escalate", "arguments": json.dumps({"target": "agent"})}}
     body = json.dumps({"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [tc]}}]}).encode()
     self.send_response(200)
     self.send_header("Content-Type", "application/json")
@@ -423,7 +419,7 @@ try:
 
   # 4. Coding task -> escalate(target=agent) routes to default agent!
   esc_out = "".join(rb.stream_reply("Audit the auth middleware", [], on_filler=fillers_heard.append))
-  assert fillers_heard[-1] == "Give me a second to check the code."
+  assert fillers_heard[-1] == "On it."
   assert agent_calls[-1] == ("Audit the auth middleware", False)
   assert esc_out == "Found two race conditions in auth."
 finally:
@@ -515,8 +511,7 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     elif self.path.startswith("/v1/audio/turn"):
       body = b'{"complete": true, "probability": 0.97}'
     elif self.path.startswith("/v1/audio/transcriptions"):
-      hw = self.headers.get("X-Hotwords") or ""
-      body = json.dumps({"text": f"heard {len(raw)} bytes hw={hw}" if hw else f"heard {len(raw)} bytes"}).encode()
+      body = json.dumps({"text": f"heard {len(raw)} bytes"}).encode()
     elif self.path.startswith("/v1/audio/speech"):
       pcm = b"\x01\x02" * 16
       self.send_response(200)
@@ -553,7 +548,6 @@ try:
   assert cli.is_speech(b"\x00\x00" * 512) is False
   assert cli.turn_complete(b"\x10\x20" * 512) is True
   assert cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
-  assert cli.transcribe(b"\x01\x02" * 32, hotwords="cliamp/Gruvbox") == "heard 64 bytes hw=cliamp/Gruvbox"
   pcm_out, sr_out = cli.synthesize("Hello world")
   assert sr_out == 24000 and len(pcm_out) == 32
   cli.close()
@@ -796,12 +790,12 @@ assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%"] in duck_cmds
 
-# --- Voice preset persistence (woman / man; legacy 'child' falls back to 'woman') ---
+# --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
 os.environ["XDG_CONFIG_HOME"] = str(tmp / "voice-cfg")
 try:
   assert load_voice_preference() == "woman"
-  assert normalize_voice_name("child") == "woman"
+  assert normalize_voice_name("female") == "woman"
   assert normalize_voice_name("male") == "man"
   save_voice_preference("man")
   assert load_voice_preference() == "man"
@@ -838,7 +832,7 @@ assert sw.transcribe(quiet_tone) == "Open Cliamp."
 assert list(sw_work.glob("*.wav")) == [], "SuperwhisperSTT must clean up temp WAV files"
 # Fallback to local STT when superwhisper fails
 class StubLocal:
-  def transcribe(self, pcm, sample_rate=16000, hotwords=""): return "local fallback"
+  def transcribe(self, pcm, sample_rate=16000): return "local fallback"
 sw_bad = SuperwhisperSTT(fallback=LocalServerSTT(StubLocal()), work_dir=sw_work, binary="/nonexistent-sw")
 assert sw_bad.transcribe(quiet_tone) == "local fallback"
 
@@ -956,26 +950,23 @@ gate_brain = RoutedVoiceBrain(
   agent_brain=StubEscalationBrain(), vision_brain=StubEscalationBrain(),
   runner=lambda cmd: (gate_cmds.append(cmd), subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))[1],
 )
-def low_conf_route(user_text, history=None):
-  gate_brain._last_route_confidence = (0.71, 0.22)
-  return ("desktop_action", {"action": "set_timer", "minutes": 1})
-gate_brain._route = low_conf_route
+gate_brain._route_with_confidence = lambda user_text, history=None: (
+  "desktop_action", {"action": "set_timer", "minutes": 1}, (0.71, 0.22),
+)
 mode_g, filler_g, bg_g = gate_brain.plan_turn("Running as CEO.", [])
 assert mode_g == "stream" and bg_g is not None and gate_cmds == [], (mode_g, gate_cmds)
 
 # Cancelled turn before execution NEVER fires OS side effects
-def high_conf_close(user_text, history=None):
-  gate_brain._last_route_confidence = (0.99, 0.0)
-  return ("window_action", {"action": "close"})
-gate_brain._route = high_conf_close
+gate_brain._route_with_confidence = lambda user_text, history=None: (
+  "window_action", {"action": "close"}, (0.99, 0.0),
+)
 mode_c, text_c, bg_c = gate_brain.plan_turn("Close window.", [], is_current=lambda: False)
 assert mode_c == "local" and text_c == "" and bg_c is None and gate_cmds == [], (mode_c, text_c, gate_cmds)
 
 # Risk-tiered gate: 0.85 passes reversible workspace switch, blocks high-risk window close (< 0.92)!
-def mid_conf_close(user_text, history=None):
-  gate_brain._last_route_confidence = (0.85, 0.05)
-  return ("window_action", {"action": "close"})
-gate_brain._route = mid_conf_close
+gate_brain._route_with_confidence = lambda user_text, history=None: (
+  "window_action", {"action": "close"}, (0.85, 0.05),
+)
 mode_hc, _, _ = gate_brain.plan_turn("Close window.", [])
 assert mode_hc == "stream" and gate_cmds == [], (mode_hc, gate_cmds)
 
@@ -1074,12 +1065,37 @@ agent_only_brain = RoutedVoiceBrain(
   agent_brain=StubEscalationBrain(), vision_brain=None,
   runner=media_run,
 )
-def low_conf_lock(user_text, history=None):
-  agent_only_brain._last_route_confidence = (0.72, 0.15)
-  return ("desktop_action", {"action": "lock"})
-agent_only_brain._route = low_conf_lock
+agent_only_brain._route_with_confidence = lambda user_text, history=None: (
+  "desktop_action", {"action": "lock"}, (0.72, 0.15),
+)
 m_safe, txt_safe, bg_safe = agent_only_brain.plan_turn("Lock it.", [])
 assert m_safe == "local" and bg_safe is None and "again" in txt_safe.lower(), (m_safe, txt_safe, bg_safe)
+
+# AudioCapture context manager closes cleanly (used by `with capture:` in tour.py)
+with AudioCapture() as cap_cm:
+  assert isinstance(cap_cm, AudioCapture)
+
+# Smart Turn patience: returning False mid-sentence extends silence window so resumption stays one turn
+class SmartTurnClient(FakeClient):
+  has_turn = True
+  def __init__(self):
+    super().__init__()
+    self.turn_checks = 0
+  def turn_complete(self, pcm, threshold=0.72):
+    self.turn_checks += 1
+    return False if self.turn_checks <= 2 else True
+
+st_cli = SmartTurnClient()
+st_eng = VoiceEngine(
+  client=st_cli, brain=FakeBrain(), player=FastPlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-smart-turn", enable_ipc=False),
+  once=True, allow_local_reflex=False,
+  min_silence_secs=0.06, max_silence_secs=0.19, idle_timeout_secs=0,
+)
+# 4 loud + 6 quiet (exceeds max_silence_secs=0.19s / 6 frames, but Smart Turn says False!) + 4 loud + 6 quiet
+st_eng.run_frames([loud] * 4 + [quiet] * 6 + [loud] * 4 + [quiet] * 8)
+assert len(st_cli.stt_payloads) == 1, f"mid-sentence pause split into {len(st_cli.stt_payloads)} turns"
+assert len(st_cli.stt_payloads[0]) >= 14 * len(loud), "extended pause should keep both halves in one turn"
 PY
 pass "Zero-config voice client, security checks, barge-in frame preservation, and TTS error handling work"
 
