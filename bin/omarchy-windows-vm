@@ -783,20 +783,18 @@ schedule_share_privacy_restore() {
   # the scope, so the wait survives the terminal.
   # Sourcing this file runs the dispatcher, so take the harmless help branch
   # the way the shell tests do when sourcing it.
-  if omarchy-cmd-present systemd-run; then
-    systemctl --user reset-failed omarchy-windows-share-privacy.service 2>/dev/null || true
-    systemctl --user stop omarchy-windows-share-privacy.service 2>/dev/null || true
-    # Stash the service arguments first: `set -- help` would otherwise
-    # clobber them, sourcing "help" instead of the helper and starting the
-    # watcher with an empty directory (silently watching nothing while the
-    # successful unit launch skips the fallback below).
-    if systemd-run --user --quiet --collect \
-      --unit=omarchy-windows-share-privacy \
-      --description="Restore ~/Windows mode after dockur samba.sh" \
-      /bin/bash -c 'helper=$1; dir=$2; set -- help; source "$helper" >/dev/null; watch_share_privacy "$dir"' \
-      watcher "$self" "$dir"; then
-      return 0
-    fi
+  systemctl --user reset-failed omarchy-windows-share-privacy.service 2>/dev/null || true
+  systemctl --user stop omarchy-windows-share-privacy.service 2>/dev/null || true
+  # Stash the service arguments first: `set -- help` would otherwise
+  # clobber them, sourcing "help" instead of the helper and starting the
+  # watcher with an empty directory (silently watching nothing while the
+  # successful unit launch skips the fallback below).
+  if systemd-run --user --quiet --collect \
+    --unit=omarchy-windows-share-privacy \
+    --description="Restore ~/Windows mode after dockur samba.sh" \
+    /bin/bash -c 'helper=$1; dir=$2; set -- help; source "$helper" >/dev/null; watch_share_privacy "$dir"' \
+    watcher "$self" "$dir"; then
+    return 0
   fi
   # No user bus (tests, a stripped session): ignore HUP/TERM so a closing
   # terminal cannot kill the wait the way the scope would.
