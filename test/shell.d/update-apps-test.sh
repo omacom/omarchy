@@ -94,6 +94,10 @@ pass "a failed download fails the run and keeps what was ready"
 omarchy-toggle auto-update-browsers-off
 OMARCHY_TEST_PENDING="claude-code" run
 grep -qx 'pkexec download agents' "$calls" || fail "Browser Updates off downloads agents only" "$(<"$calls")"
+touch "$ready/chromium"
+OMARCHY_TEST_PENDING="" OMARCHY_TEST_DOWNLOAD_STATUS=1 run || true
+grep -q 'install chromium' "$calls" && fail "Browser Updates off installs no browser, even one left ready by a failed run" "$(<"$calls")"
+rm "$ready/chromium"
 omarchy-toggle auto-update-agents-off
 OMARCHY_TEST_PENDING="claude-code" run
 grep -q pkexec "$calls" && fail "both off reaches for nothing" "$(<"$calls")"

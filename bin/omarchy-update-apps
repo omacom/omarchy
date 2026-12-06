@@ -250,9 +250,11 @@ done
 # for the install and comes back on the new version. Only that one: a headless
 # browser some test is driving is left running, and the update waits for it.
 pending=()
-for browser in "${browsers[@]}"; do
-  [[ -e $ready/$browser ]] && pending+=("$browser")
-done
+if [[ " ${groups[*]} " == *" browsers "* ]]; then
+  for browser in "${browsers[@]}"; do
+    [[ -e $ready/$browser ]] && pending+=("$browser")
+  done
+fi
 if (( ${#pending[@]} )) && ! omarchy-runs-browser; then
   systemctl --user stop omarchy-browser-prewarm.service 2>/dev/null
   for browser in "${pending[@]}"; do
