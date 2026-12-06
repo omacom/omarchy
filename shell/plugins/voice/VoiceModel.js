@@ -1,6 +1,6 @@
 var BUILTIN_EFFECTS = {
-  ribbons: "effects/RibbonsEffect.qml",
-  halo: "effects/HaloEffect.qml"
+  halo: "effects/HaloEffect.qml",
+  ribbons: "effects/RibbonsEffect.qml"
 }
 
 function normalizePhase(raw) {
@@ -12,7 +12,7 @@ function normalizePhase(raw) {
 }
 
 function normalizeEffectName(raw) {
-  var name = String(raw || "ribbons").trim()
+  var name = String(raw || "halo").trim()
   if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name)) {
     var lower = name.toLowerCase()
     if (Object.prototype.hasOwnProperty.call(BUILTIN_EFFECTS, lower)) {
@@ -20,12 +20,12 @@ function normalizeEffectName(raw) {
     }
     return name
   }
-  return "ribbons"
+  return "halo"
 }
 
 function effectFromConfig(configJson) {
   if (typeof configJson !== "string" || configJson.trim() === "") {
-    return "ribbons"
+    return "halo"
   }
   try {
     var decoded = JSON.parse(configJson)
@@ -33,9 +33,9 @@ function effectFromConfig(configJson) {
       return normalizeEffectName(decoded.effect)
     }
   } catch (e) {
-    return "ribbons"
+    return "halo"
   }
-  return "ribbons"
+  return "halo"
 }
 
 function effectSource(name, userEffectsDir) {
@@ -47,7 +47,7 @@ function effectSource(name, userEffectsDir) {
   if (dir !== "" && dir.charAt(0) === "/") {
     return "file://" + (dir + "/" + clean + ".qml").split("/").map(encodeURIComponent).join("/")
   }
-  return BUILTIN_EFFECTS.ribbons
+  return BUILTIN_EFFECTS.halo
 }
 
 function translator(tr) {

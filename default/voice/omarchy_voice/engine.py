@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import io
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import sys
 import threading
 import time
 from typing import Callable, Iterable
+import wave
 
 from .audio import (
   AudioCapture,
@@ -65,9 +67,9 @@ VOICE_ALIASES = {
 }
 DEFAULT_VOICE = "woman"
 DEFAULT_SPEED = 1.08
-DEFAULT_EFFECT = "ribbons"
-BUILTIN_EFFECTS = ("ribbons", "halo")
-_EFFECT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+DEFAULT_EFFECT = "halo"
+BUILTIN_EFFECTS = ("halo", "ribbons")
+_PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 MAX_UTTERANCE_SECS = 15.0
 IDLE_TIMEOUT_SECS = 45
 MAX_HISTORY_TURNS = 8
@@ -280,9 +282,148 @@ def voice_effects_dir() -> Path:
   return voice_config_path().parent / "voice" / "effects"
 
 
+def voice_plugins_dir() -> Path:
+  return voice_config_path().parent / "voice" / "voices"
+
+
+def find_voice_plugin(voice: str) -> Path | None:
+  """Return an executable user TTS plugin in ~/.config/omarchy/voice/voices/<name>, if present."""
+  cleaned = (voice or "").strip()
+  if not _PLUGIN_NAME_RE.match(cleaned):
+    return None
+  candidate = voice_plugins_dir() / cleaned
+  if candidate.is_file() and os.access(candidate, os.X_OK):
+    return candidate
+  return None
+
+
+def list_voice_plugins() -> list[str]:
+  plugins: list[str] = []
+  pdir = voice_plugins_dir()
+  if pdir.is_dir():
+    for entry in sorted(pdir.iterdir()):
+      if entry.is_file() and os.access(entry, os.X_OK) and _PLUGIN_NAME_RE.match(entry.name):
+        plugins.append(entry.name)
+  return plugins
+
+
+def list_available_voices() -> list[str]:
+  voices = list(VOICE_PRESETS)
+  seen = {v.lower() for v in voices}
+  for plugin in list_voice_plugins():
+    if plugin.lower() not in seen:
+      voices.append(plugin)
+      seen.add(plugin.lower())
+  endpoint = discover_voice_model()
+  if endpoint is not None and endpoint.unit == "active":
+    client = VoiceAPIClient(endpoint)
+    try:
+      props = client.connect()
+      for name in props.get("voices") or []:
+        if isinstance(name, str) and name.strip() and name.strip().lower() not in seen:
+          voices.append(name.strip())
+          seen.add(name.strip().lower())
+    except Exception:
+      pass
+    finally:
+      client.close()
+  return voices
+
+
+def _decode_plugin_audio(raw: bytes, default_sr: int = 24000) -> tuple[bytes, int]:
+  if not raw:
+    return b"", default_sr
+  if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+    with wave.open(io.BytesIO(raw), "rb") as wf:
+      sr = wf.getframerate()
+      width = wf.getsampwidth()
+      ch = wf.getnchannels()
+      if width != 2 or ch < 1 or sr <= 0:
+        raise RuntimeError(f"voice plugin returned unsupported WAV ({width * 8}-bit, {ch}ch, {sr}Hz)")
+      frames = wf.readframes(wf.getnframes())
+    if ch == 1:
+      return frames, sr
+    # Downmix interleaved s16le channels to mono without external deps.
+    import array
+    samples = array.array("h")
+    samples.frombytes(frames[: len(frames) - (len(frames) % (2 * ch))])
+    mono = array.array("h", (sum(samples[i : i + ch]) // ch for i in range(0, len(samples), ch)))
+    return mono.tobytes(), sr
+  usable = len(raw) - (len(raw) % 2)
+  return raw[:usable], default_sr
+
+
+def synthesize_speech(
+  client,
+  text: str,
+  voice: str,
+  speed: float = DEFAULT_SPEED,
+  cancel_check: Callable[[], bool] | None = None,
+) -> tuple[bytes, int]:
+  """Synthesize via a user voice plugin if installed for `voice`, else via the local voice server."""
+  cleaned = text.strip()
+  if not cleaned:
+    return b"", 24000
+  plugin = find_voice_plugin(voice)
+  if plugin is None:
+    return client.synthesize(cleaned, voice=voice, speed=speed)
+
+  env = os.environ.copy()
+  env["OMARCHY_VOICE_NAME"] = voice
+  env["OMARCHY_VOICE_SPEED"] = f"{speed:.2f}"
+  proc = subprocess.Popen(
+    [str(plugin)],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
+    env=env,
+    start_new_session=True,
+  )
+  def _kill_group(sig: int = signal.SIGTERM) -> None:
+    try:
+      os.killpg(proc.pid, sig)
+    except OSError:
+      try:
+        proc.kill() if sig == signal.SIGKILL else proc.terminate()
+      except OSError:
+        pass
+  done_ev = threading.Event()
+  if cancel_check is not None:
+    def _watchdog() -> None:
+      while not done_ev.is_set() and proc.poll() is None:
+        if cancel_check():
+          _kill_group(signal.SIGTERM)
+          done_ev.wait(timeout=0.25)
+          if proc.poll() is None:
+            _kill_group(signal.SIGKILL)
+          return
+        done_ev.wait(timeout=0.05)
+    threading.Thread(target=_watchdog, daemon=True).start()
+  try:
+    out, _ = proc.communicate(input=cleaned.encode("utf-8"), timeout=30.0)
+  except subprocess.TimeoutExpired:
+    _kill_group(signal.SIGTERM)
+    try:
+      proc.wait(timeout=0.25)
+    except subprocess.TimeoutExpired:
+      _kill_group(signal.SIGKILL)
+    try:
+      proc.communicate(timeout=1.0)
+    except Exception:
+      pass
+    raise RuntimeError(f"voice plugin {plugin.name} timed out")
+  finally:
+    done_ev.set()
+  if cancel_check and cancel_check():
+    return b"", 24000
+  if proc.returncode != 0:
+    raise RuntimeError(f"voice plugin {plugin.name} failed (exit {proc.returncode})")
+  return _decode_plugin_audio(out)
+
+
 def normalize_effect_name(raw: str) -> str:
   cleaned = (raw or "").strip()
-  if not _EFFECT_NAME_RE.match(cleaned):
+  if not _PLUGIN_NAME_RE.match(cleaned):
     return DEFAULT_EFFECT
   if cleaned.lower() in BUILTIN_EFFECTS:
     return cleaned.lower()
@@ -296,7 +437,7 @@ def list_available_effects() -> list[str]:
   if user_dir.is_dir():
     for entry in sorted(user_dir.glob("*.qml")):
       stem = entry.stem
-      if _EFFECT_NAME_RE.match(stem) and stem.lower() not in seen_lower:
+      if _PLUGIN_NAME_RE.match(stem) and stem.lower() not in seen_lower:
         effects.append(stem)
         seen_lower.add(stem.lower())
   return effects
@@ -309,7 +450,7 @@ def load_effect_preference() -> str:
 
 def save_effect_preference(effect: str) -> str:
   cleaned = (effect or "").strip()
-  if not _EFFECT_NAME_RE.match(cleaned):
+  if not _PLUGIN_NAME_RE.match(cleaned):
     raise ValueError(f"invalid effect name: {effect!r}")
   if cleaned.lower() in BUILTIN_EFFECTS:
     cleaned = cleaned.lower()
@@ -916,7 +1057,9 @@ class VoiceEngine:
           if item is None or cancelled():
             break
           clause, is_filler = item
-          pcm, sr = self.client.synthesize(clause, voice=self.voice, speed=DEFAULT_SPEED)
+          pcm, sr = synthesize_speech(
+            self.client, clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled
+          )
           if not pcm or cancelled():
             continue
           while not cancelled():
@@ -1331,14 +1474,21 @@ def run_say(text: str, voice: str = "") -> int:
   if not clauses:
     return 0
 
-  endpoint = ensure_voice_model_running()
   player = AudioPlayer()
+  if find_voice_plugin(chosen_voice) is not None:
+    for clause in clauses:
+      pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED)
+      if pcm and not player.play_pcm_s16(pcm, sr):
+        break
+    return 0
+
+  endpoint = ensure_voice_model_running()
   with ModelHold(endpoint):
     client = VoiceAPIClient(endpoint)
     try:
       client.connect()
       for clause in clauses:
-        pcm, sr = client.synthesize(clause, voice=chosen_voice, speed=DEFAULT_SPEED)
+        pcm, sr = synthesize_speech(client, clause, voice=chosen_voice, speed=DEFAULT_SPEED)
         if pcm and not player.play_pcm_s16(pcm, sr):
           break
     finally:

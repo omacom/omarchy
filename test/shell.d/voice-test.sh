@@ -47,15 +47,15 @@ assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
 assert.strictEqual(m.normalizeEffectName("HALO"), "halo");
-assert.strictEqual(m.normalizeEffectName("../evil"), "ribbons");
-assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "halo" })), "halo");
-assert.strictEqual(m.effectFromConfig("{bad"), "ribbons");
+assert.strictEqual(m.normalizeEffectName("../evil"), "halo");
+assert.strictEqual(m.effectFromConfig(JSON.stringify({ voice: "woman", effect: "ribbons" })), "ribbons");
+assert.strictEqual(m.effectFromConfig("{bad"), "halo");
 assert.strictEqual(m.effectSource("ribbons", "/tmp/effects"), "effects/RibbonsEffect.qml");
 assert.strictEqual(m.effectSource("halo", "/tmp/effects"), "effects/HaloEffect.qml");
 assert.strictEqual(m.effectSource("aurora", "/tmp/effects"), "file:///tmp/effects/aurora.qml");
 assert.strictEqual(m.effectSource("AuroraGlow", "/tmp/effects"), "file:///tmp/effects/AuroraGlow.qml");
 assert.strictEqual(m.effectSource("aurora", "/tmp/cfg#work/effects"), "file:///tmp/cfg%23work/effects/aurora.qml");
-assert.strictEqual(m.effectSource("../escape", "/tmp/effects"), "effects/RibbonsEffect.qml");
+assert.strictEqual(m.effectSource("../escape", "/tmp/effects"), "effects/HaloEffect.qml");
 ' "$ROOT/shell/plugins/voice/VoiceModel.js"
 pass "VoiceModel.js parses payloads and handles invalid input safely"
 
@@ -102,12 +102,15 @@ from omarchy_voice.engine import (
   _looks_like_incomplete_clause,
   is_session_locked,
   list_available_effects,
+  list_voice_plugins,
   load_effect_preference,
   load_voice_preference,
   normalize_voice_name,
   save_effect_preference,
   save_voice_preference,
+  synthesize_speech,
   voice_effects_dir,
+  voice_plugins_dir,
 )
 
 tmp = Path(sys.argv[1])
@@ -858,10 +861,10 @@ try:
   assert normalize_voice_name("male") == "man"
   save_voice_preference("man")
   assert load_voice_preference() == "man"
-  # Pluggable HUD effect persistence + custom user effect discovery + rejection of invalid/unknown names
-  assert load_effect_preference() == "ribbons"
-  assert save_effect_preference("halo") == "halo"
+  # Pluggable HUD effect persistence (halo default) + custom user effect discovery + rejection of invalid/unknown names
   assert load_effect_preference() == "halo"
+  assert save_effect_preference("ribbons") == "ribbons"
+  assert load_effect_preference() == "ribbons"
   assert load_voice_preference() == "man"
   user_eff_dir = voice_effects_dir()
   user_eff_dir.mkdir(parents=True, exist_ok=True)
@@ -875,6 +878,17 @@ try:
       assert False, f"expected ValueError for {bad_eff!r}"
     except ValueError:
       pass
+  # Pluggable user TTS voice plugin (~/.config/omarchy/voice/voices/<name>)
+  vdir = voice_plugins_dir()
+  vdir.mkdir(parents=True, exist_ok=True)
+  plug = vdir / "custom_clone"
+  plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x00\\x01\\x00\\x01\\x00\\x01\\x00\\x01'\n", encoding="utf-8")
+  plug.chmod(0o755)
+  assert "custom_clone" in list_voice_plugins()
+  pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
+  assert sr_plug == 24000 and len(pcm_plug) == 8, (sr_plug, len(pcm_plug))
+  # Path traversal voice name never invokes a plugin
+  assert synthesize_speech(FakeClient(), "Hello", voice="../custom_clone", speed=1.0)[0] != b""
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)

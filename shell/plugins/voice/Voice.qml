@@ -22,7 +22,7 @@ Item {
   readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
   property string caption: ""
-  property string configEffect: "ribbons"
+  property string configEffect: "halo"
   property string overrideEffect: ""
   readonly property string effect: overrideEffect !== "" ? overrideEffect : configEffect
 
@@ -160,7 +160,7 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.applyConfig(text())
-    onLoadFailed: root.configEffect = "ribbons"
+    onLoadFailed: root.configEffect = "halo"
   }
 
   ShellIpc {
@@ -206,8 +206,8 @@ Item {
       Component.onCompleted: loadActiveEffect()
       onLoaded: root.repaintRequested()
       onStatusChanged: {
-        if (status === Loader.Error && String(source).indexOf("RibbonsEffect.qml") < 0) {
-          setSource("effects/RibbonsEffect.qml", { hud: root })
+        if (status === Loader.Error && String(source).indexOf("HaloEffect.qml") < 0) {
+          setSource("effects/HaloEffect.qml", { hud: root })
         }
       }
     }

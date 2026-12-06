@@ -10,6 +10,7 @@ from .engine import (
   VOICE_PRESETS,
   collect_doctor_report,
   list_available_effects,
+  list_available_voices,
   load_effect_preference,
   load_voice_preference,
   run_live_session,
@@ -27,12 +28,13 @@ def main(argv: list[str] | None = None) -> int:
   p_run.add_argument("--once", action="store_true", help="Listen for one turn, reply, and exit")
   p_run.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
 
-  p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man)")
-  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man) or Kokoro ID")
+  p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man, server voice, or custom plugin)")
+  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>")
+  p_voice.add_argument("--list", action="store_true", dest="list_all", help="List available built-in, custom plugin, and active server voices")
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
 
   p_effect = sub.add_parser("effect", help="Show or set the Voice HUD visual effect")
-  p_effect.add_argument("name", nargs="?", default="", help="Effect name (ribbons, halo, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
+  p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
@@ -67,9 +69,13 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if report["ready"] else 1
 
   if args.cmd == "voice":
+    if args.list_all:
+      for v in list_available_voices():
+        print(v)
+      return 0
     if not args.name:
       current = load_voice_preference()
-      print(f"Current voice: {current} (presets: {', '.join(VOICE_PRESETS)})")
+      print(f"Current voice: {current} (available: {', '.join(list_available_voices())})")
       return 0
     chosen = save_voice_preference(args.name)
     print(f"Voice set to: {chosen}")

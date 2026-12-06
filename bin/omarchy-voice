@@ -6,8 +6,8 @@
 # omarchy:subcommand=start [--once] [--foreground] [--voice <name>] — Start voice mode
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
-# omarchy:subcommand=voice [woman|man|<name>] — Show or set the preferred voice (with sample preview)
-# omarchy:subcommand=effect [ribbons|halo|<name>|--list] — Show or set the Voice HUD visual effect
+# omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
+# omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Voice HUD visual effect
 # omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
@@ -202,8 +202,8 @@ voice)
     else
       echo "woman"
     fi
-  elif (( $# == 0 )); then
-    run_py voice
+  elif (( $# == 0 )) || [[ ${1:-} == "--list" ]]; then
+    run_py voice "$@"
   else
     run_py voice --preview "$@"
   fi
@@ -212,9 +212,9 @@ effect)
   if [[ ${1:-} == "--current" ]]; then
     voice_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/voice.json"
     if [[ -f $voice_cfg ]]; then
-      jq -r '.effect // "ribbons"' "$voice_cfg" 2>/dev/null || echo "ribbons"
+      jq -r '.effect // "halo"' "$voice_cfg" 2>/dev/null || echo "halo"
     else
-      echo "ribbons"
+      echo "halo"
     fi
   elif (( $# == 0 )) || [[ ${1:-} == "--list" ]]; then
     run_py effect "$@"
