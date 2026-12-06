@@ -156,7 +156,7 @@ def save_inputs(selected, overrides=None):
   except BaseException:
     setup.live_set(group, layout, items)
     raise
-  if sync_keyboard_switch(config_home, items=after):
+  if sync_keyboard_switch(config_home, items=after, current_group=group):
     setup.run(["omarchy-restart-hyprctl"])
 
 
@@ -227,7 +227,30 @@ def layouts_use_altgr(layouts, variants="", items=None):
   return False
 
 
-def sync_keyboard_switch(config_home, layouts=None, variants=None, items=None):
+def profile_keyboard_items(config_home, exclude_group=None):
+  text = setup.read(config_home / "fcitx5/profile")
+  if not text:
+    return []
+  parsed = setup.sections(text)
+  group_names = {
+    key: data.get("Name", "")
+    for key, data in parsed.items()
+    if re.fullmatch(r"Groups/\d+", key)
+  }
+  result = []
+  for key, data in parsed.items():
+    match = re.fullmatch(r"(Groups/\d+)/Items/\d+", key)
+    if not match:
+      continue
+    if exclude_group is not None and group_names.get(match[1]) == exclude_group:
+      continue
+    name = data.get("Name", "")
+    if name.startswith("keyboard-"):
+      result.append([name, data.get("Layout", "")])
+  return result
+
+
+def sync_keyboard_switch(config_home, layouts=None, variants=None, items=None, current_group=None):
   switch_path = config_home / "omarchy/keyboard-switch"
   if not switch_path.exists():
     return False
@@ -242,7 +265,8 @@ def sync_keyboard_switch(config_home, layouts=None, variants=None, items=None):
     layouts = saved.get("XKBLAYOUT", "us")
     variants = saved.get("XKBVARIANT", "")
 
-  desired = "both-alts-altgr" if layouts_use_altgr(layouts, variants or "", items) else "both-alts"
+  combined_items = list(items or ()) + profile_keyboard_items(config_home, exclude_group=current_group)
+  desired = "both-alts-altgr" if layouts_use_altgr(layouts, variants or "", combined_items) else "both-alts"
   return setup.atomic_write(switch_path, f"{desired}\n")
 
 
@@ -270,7 +294,7 @@ def save_keyboard(selected):
       [name, setup.engine_layout(name, group_layout) if override == setup.engine_layout(name, old_layout) else override]
       for name, override in before if name not in (primary, keyboard)]
     setup.atomic_write(path, f"XKBLAYOUT={layouts}\nXKBVARIANT={variants}\n")
-    sync_keyboard_switch(config_home, layouts, variants, after)
+    sync_keyboard_switch(config_home, layouts, variants, after, current_group=group)
     setup.run(["hyprctl", "reload"])
     errors = setup.run(["hyprctl", "configerrors"])
     if errors and errors != previous_errors:
