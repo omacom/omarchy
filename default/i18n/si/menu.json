@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch ක්‍රීඩා දියත්කය"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,30 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock පසුබිම"
+  },
+  "appearance.dock.background.clear": {
+    "label": "විනිවිද Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "වීදුරුමය Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ස්වයංක්‍රීය Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny වෙත නැවත අරඹන්න",
+    "description": "Hyprland පමණක්, අඩු මතකය සඳහා හෝ නැවත ඇතුළු වීමට. Sleep හිදී අගුලු වැටෙන්නේ නැත. omarchy system tiny off කරන තුරු"
+  },
+  "setup.security.secure-boot": {
+    "label": "ආරක්ෂිත ආරම්භය"
   }
 }

@@ -40,6 +40,13 @@ MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
 SWAP_FILE="/swap/swapfile"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"
 
+# The running kernel can keep image_size while refusing hibernation, for
+# example under lockdown. An offline setup may boot a different kernel.
+kernel_allows_hibernation() {
+  local states
+  read -r states 2>/dev/null </sys/power/state && [[ " $states " == *" disk "* ]]
+}
+
 install_root_file() {
   local source="$1"
   local destination="$2"
@@ -140,7 +147,16 @@ if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; 
   # After the offset repair, which leaves the device as it found it.
   rename_resume_device || exit 1
   rebuild_renamed_resume_device || exit 1
-  echo "Hibernation is already set up"
+  if ! $NO_REBUILD && ! kernel_allows_hibernation; then
+    echo "Hibernation is unavailable with the running kernel; resume configuration remains in place" >&2
+  else
+    echo "Hibernation is already set up"
+  fi
+  exit 0
+fi
+
+if ! $NO_REBUILD && ! kernel_allows_hibernation; then
+  echo "Hibernation is unavailable with the running kernel; skipping setup" >&2
   exit 0
 fi
 

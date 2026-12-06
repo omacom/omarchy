@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Pelancar Permainan RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,30 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Latar Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock Jernih"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock Berkaca"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Automatik"
+  },
+  "system.tiny": {
+    "label": "But Semula ke Tiny",
+    "description": "Hyprland sahaja, untuk memori rendah atau sebagai jalan masuk semula. Tiada kunci semasa tidur. Sehingga omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "But Selamat"
   }
 }

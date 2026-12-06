@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch விளையாட்டு தொடக்கி"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,30 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock பின்னணி"
+  },
+  "appearance.dock.background.clear": {
+    "label": "தெளிவான Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "கண்ணாடி Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "தானியங்கு Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny மறுதொடக்கம்",
+    "description": "Hyprland மட்டும், குறைந்த நினைவகத்திற்காக அல்லது மீட்பு வழியாக. உறக்கத்தில் எதுவும் பூட்டாது. omarchy system tiny off வரை"
+  },
+  "setup.security.secure-boot": {
+    "label": "பாதுகாப்பான துவக்கம்"
   }
 }
