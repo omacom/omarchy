@@ -19,28 +19,28 @@ if [[ ! -x /usr/bin/omarchy-ssh-askpass ]]; then
 fi
 systemctl --user enable --now omarchy-ssh-agent.service
 for attempt in {1..20}; do
-  [[ -S "$XDG_RUNTIME_DIR/omarchy/ssh-agent" ]] && break
+  [[ -S "$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent" ]] && break
   sleep 0.1
 done
-if [[ ! -S "$XDG_RUNTIME_DIR/omarchy/ssh-agent" ]]; then
+if [[ ! -S "$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent" ]]; then
   systemctl --user disable --now omarchy-ssh-agent.service 2>/dev/null || true
   echo "Omarchy SSH agent did not create its socket; the existing agent remains enabled." >&2
   exit 1
 fi
 
-export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/omarchy/ssh-agent"
+export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent"
 export SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
 export SSH_ASKPASS_REQUIRE=prefer
 mkdir -p "$(dirname "$ENV_FILE")"
 cat >"$ENV_FILE" <<'EOF'
-SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy/ssh-agent
+SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent
 SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
 SSH_ASKPASS_REQUIRE=prefer
 EOF
 
 dbus-update-activation-environment --systemd SSH_AUTH_SOCK SSH_ASKPASS SSH_ASKPASS_REQUIRE 2>/dev/null || true
 systemctl --user set-environment \
-  "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy/ssh-agent" \
+  "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent" \
   SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass \
   SSH_ASKPASS_REQUIRE=prefer
 
