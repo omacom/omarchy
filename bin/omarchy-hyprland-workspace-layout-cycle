@@ -117,7 +117,7 @@ if [[ ${result+x} ]]; then
   selected_labels=()
   for layout in "$@"; do
     for i in "${!layouts[@]}"; do
-      if [[ ${layouts[i]} == "$layout" ]]; then
+      if [[ ${layouts[i]} == $layout ]]; then
         selected_labels+=("${labels[i]}")
         break
       fi
