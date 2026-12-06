@@ -491,6 +491,21 @@ local function titlebars_installed()
   return true
 end
 
+-- Minimized windows wait in the dock, which brings them back. With the dock
+-- turned off there is nowhere to bring a window back from
+-- (omarchy-hyprland-window-minimize exits), so the titlebar offers no
+-- minimize button. Read through omarchy-dock so legacy autohide configs and
+-- future defaults stay in one place.
+local function dock_enabled()
+  local pipe = io.popen("/usr/bin/omarchy-dock visibility 2>/dev/null || omarchy-dock visibility 2>/dev/null")
+  if not pipe then
+    return true
+  end
+  local output = pipe:read("*a") or ""
+  pipe:close()
+  return output:match("%S+") ~= "off"
+end
+
 local function titlebars()
   if not titlebars_installed() then
     return
@@ -550,14 +565,18 @@ local function titlebars()
   -- icon is the text a plugin from before the shapes shows in its place. A
   -- button has no face of its own: one in the bar's color is a second layer of
   -- it, which shows as a box wherever the window isn't fully opaque.
-  for _, button in ipairs({
+  local buttons = {
     { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
-    -- Minimized windows wait in the dock, which brings them back.
-    { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },
-  }) do
+  }
+  -- Minimized windows wait in the dock, which brings them back. With it off
+  -- omarchy-hyprland-window-minimize exits, so offer no dead button.
+  if dock_enabled() then
+    table.insert(buttons, { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" })
+  end
+  for _, button in ipairs(buttons) do
     hl.plugin.hyprbars.add_button({
       bg_color = "rgba(00000000)",
       fg_color = colors.foreground,

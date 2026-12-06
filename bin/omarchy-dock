@@ -79,9 +79,17 @@ cmd_visibility() {
   local visibility="$1"
   (( $# == 1 )) || fail "visibility takes a single value"
   [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
+  local old_visibility
+  old_visibility=$(cmd_visibility) || old_visibility=""
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
   [[ $visibility != "off" ]] || restore_minimized
   sync_glass
+  # Titlebars omit the minimize button when the dock is off, so rebuild them
+  # even when the glass toggle (and its reload) did not change, e.g. with
+  # background=none.
+  if [[ $old_visibility != "$visibility" && ($old_visibility == "off" || $visibility == "off") ]]; then
+    OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
+  fi
 }
 
 cmd_pinned() {
