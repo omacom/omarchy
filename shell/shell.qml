@@ -573,11 +573,17 @@ ShellRoot {
     return api
   }
 
+  function pluginHasAppLibraryAccess(manifest) {
+    if (shell.manifestHasKind(manifest, "menu")) return true
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    return !!metadata && String(metadata.clonedFrom || "") === "omarchy.dock"
+  }
+
   function pluginShellCapabilityProfile(manifest, allowOwnService, barCapabilities) {
     return [
       allowOwnService ? "own-service" : "no-own-service",
       barCapabilities ? "bar" : "no-bar",
-      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu"
+      shell.pluginHasAppLibraryAccess(manifest) ? "menu" : "no-menu"
     ].join("|")
   }
 
@@ -650,7 +656,7 @@ ShellRoot {
 
     var api = pluginShellApiComponent.createObject(null, {
       pluginId: key,
-      appLibrary: shell.manifestHasKind(manifest, "menu")
+      appLibrary: shell.pluginHasAppLibraryAccess(manifest)
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
@@ -1001,7 +1007,9 @@ ShellRoot {
         console.warn("service plugin createObject returned null for", key)
         return
       }
-      if ("omarchyPath" in inst) inst.omarchyPath = shell.omarchyPath
+      if ("omarchyPath" in inst) {
+        try { inst.omarchyPath = shell.omarchyPath } catch (_e) {}
+      }
       if ("shell" in inst) inst.shell = shell.pluginShellFor(manifest)
       if ("manifest" in inst) inst.manifest = shell.publicPluginManifest(manifest)
       if ("barWidgetRegistry" in inst) inst.barWidgetRegistry = shell.pluginBarWidgetRegistryFor(manifest)
