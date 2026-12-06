@@ -302,7 +302,8 @@ class VoiceAPIClient:
     root = endpoint.endpoint.rstrip("/")
     if root.endswith("/v1"):
       root = root[:-3]
-    self._vad_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=5.0)
+    # Keep VAD/turn timeout short (<1.5s) so shutdown cleanup always finishes well before stop_session's SIGKILL deadline.
+    self._vad_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=1.5)
     self._stt_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
     self._tts_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
     self._session_id = uuid.uuid4().hex[:12]

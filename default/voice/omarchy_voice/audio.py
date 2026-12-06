@@ -530,6 +530,16 @@ class AudioCapture:
     finally:
       self.stop()
 
+  def request_stop(self) -> None:
+    """Signal-safe non-blocking stop: terminate pw-record without waiting."""
+    self._stop.set()
+    proc = self._proc
+    if proc is not None and proc.poll() is None:
+      try:
+        proc.terminate()
+      except OSError:
+        pass
+
   def stop(self) -> None:
     self._stop.set()
     proc = self._proc

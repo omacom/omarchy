@@ -222,6 +222,8 @@ class SpokenProseChunker:
 def _run_quiet(cmd: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess[str]:
   try:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+  except subprocess.TimeoutExpired as exc:
+    return subprocess.CompletedProcess(cmd, 124, stdout="", stderr=str(exc))
   except (OSError, subprocess.SubprocessError) as exc:
     return subprocess.CompletedProcess(cmd, 127, stdout="", stderr=str(exc))
 
@@ -937,10 +939,8 @@ class LocalModelBrain:
       user_msg,
     ]
     use_tools = True
-    # Keep outbound web_lookup disabled for the rest of the conversation once any screenshot
-    # enters context so screen-derived answers in history can never leak to external searches.
-    if not history:
-      self._screen_in_history = False
+    # Latch screen privacy permanently for this brain instance once any screenshot enters context
+    # so screen-derived answers can never leak to external searches on subsequent turns.
     if image_jpeg:
       self._screen_in_history = True
     has_screen = bool(image_jpeg) or self._screen_in_history
@@ -1548,26 +1548,23 @@ def execute_desktop_tool(
     act = str(args.get("action") or "").lower()
     if act in _AUDIO_ACTIONS:
       cmd, msg = _AUDIO_ACTIONS[act]
-      run(cmd)
-      return msg
+      return msg if run(cmd).returncode == 0 else "I couldn't change the volume."
     if act == "set" and (val := _parse_int_arg(args.get("value"))) is not None:
       pct = max(0, min(100, val))
-      run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"])
-      return f"Volume set to {pct} percent."
+      proc = run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"])
+      return f"Volume set to {pct} percent." if proc.returncode == 0 else "I couldn't change the volume."
     return None
 
   if tool_name == "adjust_display":
     act = str(args.get("action") or "").lower()
     if act == "up":
-      run(["omarchy-brightness-display", "+15%"])
-      return "Turned brightness up."
+      return "Turned brightness up." if run(["omarchy-brightness-display", "+15%"]).returncode == 0 else "I couldn't change the brightness."
     if act == "down":
-      run(["omarchy-brightness-display", "15%-"])
-      return "Turned brightness down."
+      return "Turned brightness down." if run(["omarchy-brightness-display", "15%-"]).returncode == 0 else "I couldn't change the brightness."
     if act == "set" and (val := _parse_int_arg(args.get("value"))) is not None:
       pct = max(1, min(100, val))
-      run(["omarchy-brightness-display", f"{pct}%"])
-      return f"Brightness set to {pct} percent."
+      proc = run(["omarchy-brightness-display", f"{pct}%"])
+      return f"Brightness set to {pct} percent." if proc.returncode == 0 else "I couldn't change the brightness."
     if act == "nightlight":
       launch(["omarchy-toggle-nightlight"])
       return "Toggled night light."
@@ -1577,8 +1574,7 @@ def execute_desktop_tool(
     act = str(args.get("action") or "").lower()
     if act in _MEDIA_ACTIONS:
       subcmd, msg = _MEDIA_ACTIONS[act]
-      run(["playerctl", subcmd])
-      return msg
+      return msg if run(["playerctl", subcmd]).returncode == 0 else "I couldn't control playback right now."
     if act == "status":
       proc = run(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
       out = proc.stdout.strip()
@@ -1640,8 +1636,7 @@ def execute_desktop_tool(
       return msg
     if act in _POWER_PROFILES:
       prof, msg = _POWER_PROFILES[act]
-      run(["powerprofilesctl", "set", prof])
-      return msg
+      return msg if run(["powerprofilesctl", "set", prof]).returncode == 0 else "I couldn't change the power profile."
     if act == "battery":
       proc = run(["omarchy-battery-status", "--shell"])
       out = proc.stdout.strip()
@@ -1856,6 +1851,7 @@ class RoutedVoiceBrain:
         target_brain = self.vision_brain or self.agent_brain
         question = str(args.get("question") or user_text)
         if self.vision_brain is not None:
+          self.vision_brain._screen_in_history = True
           return (
             "stream",
             "Let me take a look.",

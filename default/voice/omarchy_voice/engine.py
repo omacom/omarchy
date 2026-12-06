@@ -1190,7 +1190,7 @@ class VoiceEngine:
       self._cancel_active_turn()
       if self._stop_event.is_set() and hasattr(self.client, "abort_all"):
         self.client.abort_all()
-      self._wait_active_turn(timeout=0.8)
+      self._wait_active_turn(timeout=0.3 if self._stop_event.is_set() else 0.8)
       self.overlay.update(active=False, phase="idle")
 
 
@@ -1217,8 +1217,29 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
         ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)
+        stop_requested = False
+        active_engine: VoiceEngine | None = None
+        active_capture: AudioCapture | None = None
+
+        def _handle_sig(_signum, _frame) -> None:
+          nonlocal stop_requested
+          # Lock-free & non-blocking: abort active HTTP calls and terminate pw-record
+          # so ducker/AEC context managers always finish cleanup well before SIGKILL.
+          stop_requested = True
+          client.abort_all()
+          if active_engine is not None:
+            active_engine.request_stop()
+          if active_capture is not None:
+            active_capture.request_stop()
+
+        signal.signal(signal.SIGTERM, _handle_sig)
+        signal.signal(signal.SIGINT, _handle_sig)
+
         with ducker, aec:
+          if stop_requested:
+            return 0
           capture = AudioCapture(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES, target=aec.capture_target)
+          active_capture = capture
           player = AudioPlayer()
           speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
           _vlog("session_start", voice=chosen_voice, aec=aec.active)
@@ -1240,16 +1261,10 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             # Never execute local desktop actions from a remote server's transcript.
             allow_local_reflex=not endpoint.remote,
           )
-
-          def _handle_sig(_signum, _frame) -> None:
-            # Keep signal handler lock-free so SIGTERM can never deadlock on _turn_lock/_bg_lock,
-            # and abort active HTTP calls so ducker/AEC context managers always clean up before SIGKILL.
+          active_engine = engine
+          if stop_requested:
             engine.request_stop()
-            client.abort_all()
-            capture.stop()
-
-          signal.signal(signal.SIGTERM, _handle_sig)
-          signal.signal(signal.SIGINT, _handle_sig)
+            return 0
 
           try:
             engine.run_frames(capture.frames())
