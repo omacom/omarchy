@@ -41,12 +41,19 @@ submenu. The fields:
 | `provider` | Runtime row source for this submenu (see Providers) |
 | `aliases` | Alternate `omarchy menu summon <name>` routes; also searchable |
 | `description` | Subtitle shown while searching, and extra search text matched by whole word |
+| `important` | `true` ranks the entry above others that match a search equally well, so `omar` finds Update > Omarchy before Learn > Omarchy. A better match still wins |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
+| `alt` | Id of another action entry that stands in for this row while Alt is held |
+| `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |
 
 Do not add `aliases` to new entries. They are reserved for established
 alternate names users already type (`power-menu`, `settings`), kept for
 compatibility — see `AGENTS.md`. Search does not need them: labels, the last
 id segment, and descriptions are all searchable.
+
+## Alt variants
+
+An action row can name another entry with `alt:` to stand in for it while Alt is held, and with `ctrl:` while Ctrl is held: System > Reboot carries `"alt":"system.firmware"` and `"ctrl":"system.tiny"`, so holding Alt turns it into Reboot to BIOS and holding Ctrl into Reboot into Tiny, and Enter or a click with the modifier runs that instead. Alt wins when both are held. The stand-in is an ordinary entry with its own label, icon, guards, and translation, so it stays searchable and routable (`omarchy menu summon system.firmware`); it is only left out of its submenu's list, where it would duplicate the row it replaces. When its `when:` fails or its `disabled:` succeeds, the row stays as it is, and a reference to a submenu or a missing id is ignored rather than hiding anything. `altVariant` and `altVariantIds` in `MenuModel.js` hold the logic; `Menu.qml` tracks Alt and Ctrl from the key events it already receives, so a modifier held down before the menu opened only counts once another key or a click reports it.
 
 ## Load and merge
 
@@ -118,7 +125,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   the launcher. App rows are searchable by their desktop Keywords but never
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
-- `fonts`, `power-profiles`, and `languages` are bash one-liners in the `providers` map in
+- `fonts`, `power-profiles`, `kernels`, and `languages` are bash one-liners in the `providers` map in
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so
@@ -149,7 +156,7 @@ it with `provider:`.
 ```bash
 omarchy menu                    # toggle the root menu
 omarchy menu toggle system      # open at a route, or close if already open
-omarchy menu summon style.theme # always open (no close-if-visible)
+omarchy menu summon appearance.theme # always open (no close-if-visible)
 omarchy menu close
 omarchy menu refresh            # re-parse the JSONC files
 omarchy menu ping

@@ -34,6 +34,14 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
+  function displayProcess(service, command) {
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      if (String(objects[i].command || "").indexOf(command) !== -1) return objects[i]
+    }
+    throw new Error("Missing process: " + command)
+  }
+
   function run() {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) throw new Error(component.errorString())
@@ -214,14 +222,67 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
+      // Likewise the wake, stood in for by a command that touches nothing.
+      var wake = displayProcess(service, "omarchy-system-wake")
+      wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
       blankTimer.stop()
+      check(wake.running, "a resume lights a panel that was blank before the sleep")
       check(!resumeTimer.running, "the watch ends once it sees the sleep")
       check(!service.fingerprintPaused, "a resume with no input still brings the reader back")
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
+
+      // Lid open while locked and blanked with no suspend (e.g. external power):
+      // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.fingerprintRetryDueMs = Date.now() - 1000
+      service.runWake()
+      var lidBlankRunning = blankTimer.running
+      var lidBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running, "lid wake lights a panel blanked without sleeping")
+      check(!service.fingerprintPaused && retry.running && retry.interval === 250, "lid wake resumes fingerprint authentication")
+      check(lidBlankRunning && lidBlankInterval === 5000, "lid wake re-arms the lock blank timer")
+
+      // Lid open arriving right after resume before fingerprintResumeTimer ticks
+      // still applies the resume grace and longer resume blank window.
+      retry.stop()
+      wake.running = false
+      service.fingerprintUnreachedStreak = 4
+      service.fingerprintResumedAtMs = 0
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      var resumeBlankRunning = blankTimer.running
+      var resumeBlankInterval = blankTimer.interval
+      // A follow-up normal wake during the resume run-up must not shorten it to 5s.
+      service.armBlankTimer()
+      var preservedBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running && !resumeTimer.running, "lid wake after sleep lights the panel and ends the sleep watch")
+      check(!service.fingerprintPaused && service.fingerprintUnreachedStreak === 0, "lid wake after sleep opens the resume grace")
+      check(resumeBlankRunning && resumeBlankInterval === 15000, "lid wake after sleep uses the longer resume blank window")
+      check(preservedBlankInterval === 15000, "armBlankTimer preserves a longer remaining resume window")
+
+      // If fingerprint already resumed before the resume timer's next tick, a
+      // wake spanning sleep must not leave fingerprintSleptWhilePaused stranded.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      service.resumeFingerprint()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      blankTimer.stop()
+      check(!service.fingerprintSleptWhilePaused, "wake while not paused does not leave fingerprintSleptWhilePaused set")
+      resumeTimer.stop()
+
       retry.stop()
       service.pauseFingerprint()
       service.noteSleepRequested()
@@ -237,6 +298,45 @@ ShellRoot {
       check(!service.fingerprintPaused, "unlock reset clears a pause so the next lock starts the reader")
       service.applyFingerprintProbe("Daemon is restarting")
       check(!recheck.running, "an unknown probe outside the lock cannot restart it")
+
+      service.passwordPamConfigured = true
+      check(service.beginLock(), "a configured lock starts")
+      check(blankTimer.running && blankTimer.interval === 15000, "a fresh lock allows time for the display to light")
+      blankTimer.armedAt -= 3000
+      var initialDeadline = blankTimer.armedAt + blankTimer.interval
+      service.runWake()
+      service.armBlankTimer()
+      check(blankTimer.armedAt + blankTimer.interval === initialDeadline, "input and new outputs preserve the initial grace")
+
+      service.authenticatingPassword = true
+      service.authenticatingPassword = false
+      check(blankTimer.armedAt + blankTimer.interval === initialDeadline, "a password check preserves the remaining initial grace")
+
+      var blank = displayProcess(service, "omarchy-brightness-display off")
+      blank.command = ["true"]
+      blankTimer.stop()
+      service.runBlank()
+      service.runWake()
+      check(blankTimer.running && blankTimer.interval === 30000, "the first wake after display blanking allows time for link training")
+      blankTimer.armedAt -= 7000
+      var wakeDeadline = blankTimer.armedAt + blankTimer.interval
+      service.runWake()
+      service.armBlankTimer()
+      check(blankTimer.armedAt + blankTimer.interval === wakeDeadline, "repeated input and new outputs preserve the wake grace")
+
+      service.authenticatingPassword = true
+      service.authenticatingPassword = false
+      check(blankTimer.armedAt + blankTimer.interval === wakeDeadline, "a password check preserves the remaining wake grace")
+
+      blankTimer.armedAt = Date.now() - 27000
+      service.runWake()
+      check(blankTimer.interval === 5000, "after most of the grace, input re-arms the normal delay")
+      blankTimer.stop()
+      service.runBlank()
+      service.runWake()
+      check(blankTimer.interval === 30000, "a second display blank earns a fresh wake grace")
+      service.finishUnlock()
+      check(service.beginLock() && blankTimer.interval === 15000, "the next lock does not inherit the wake grace")
     } finally {
       service.lockRequested = false
       service.resetAuthenticationState()
