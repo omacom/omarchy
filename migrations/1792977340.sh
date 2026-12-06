@@ -4,7 +4,10 @@ echo "Give the ASUS ProArt P16 (NVIDIA N1x) speakers ASUS's amplifier tuning"
 # the new tuning at the next boot. A speaker tuning that waits for it, as the
 # P14's does, can now be switched on.
 if omarchy-hw-aarch64-n1x && omarchy-hw-match "H7607BA"; then
-  if ! omarchy-pkg-present asus-proart-p16-audio; then
+  # The ASUS package can be retired once linux-firmware-cirrus ships this tuning.
+  if ! omarchy-pkg-present asus-proart-p16-audio &&
+    ! pacman -Qql linux-firmware-cirrus 2>/dev/null |
+      grep -F '/usr/lib/firmware/cirrus/cs35l56-b0-dsp1-misc-10431484-' >/dev/null; then
     if ! pacman -Si asus-proart-p16-audio >/dev/null 2>&1; then
       echo "Waiting for asus-proart-p16-audio to ship before enabling speaker tuning"
       exit 75
