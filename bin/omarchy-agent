@@ -382,6 +382,9 @@ if [[ -n $provider ]]; then
   [[ $provider == "fireworks" ]] && provider_id="fireworks-ai"
   [[ $provider == "gemini-api" ]] && provider_id="google"
   provider_models=$(opencode models 2>/dev/null | sed -n "s|^$provider_id/||p")
+  # opencode's Antigravity plugin lists the Gemini subscription's models under
+  # google too, as antigravity-*; a key never runs on them.
+  [[ $provider == "gemini-api" ]] && provider_models=$(sed '/^antigravity-/d' <<<"$provider_models")
   # OpenCode keeps the models it used, latest first.
   provider_last=$(jq -r --arg provider "$provider_id" 'first(.recent[]? | select(.providerID == $provider) | .modelID) // empty' \
     "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/model.json" 2>/dev/null)
