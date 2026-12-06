@@ -520,6 +520,27 @@ Panel {
     return instances.length > 0 && instances[0] === root.barIdentity
   }
 
+  // At login, startupDeferring delays non-critical services — including
+  // omarchy.notifications — until after the reveal. Hold expired timers until
+  // the notification server is up (or confirmed disabled) so alerts don't fire
+  // into a missing daemon and get dropped.
+  readonly property bool notificationsReady: {
+    var s = root.bar ? root.bar.shell : null
+    if (!s) return true
+    if (s.startupDeferring) return false
+    var registry = s.pluginRegistry
+    if (!registry || !s.services) return true
+    var plugins = registry.installedPlugins
+    if (!plugins || Object.keys(plugins).length === 0) return false
+    var id = typeof registry.resolveEnabledId === "function"
+      ? registry.resolveEnabledId("omarchy.notifications")
+      : "omarchy.notifications"
+    if (!id || typeof registry.isEnabled !== "function" || !registry.isEnabled(id))
+      return true
+    return Boolean(s.services[id])
+  }
+  onNotificationsReadyChanged: if (notificationsReady) tickTimers()
+
   // Owner-side code reads ownTimers, never the timers binding: inside this
   // handler that binding may not have caught up with the change yet.
   onOwnTimersChanged: saveTimers()
@@ -536,7 +557,7 @@ Panel {
     if (!root.ownsTimers || !root.timersRestored) return
     var now = Date.now()
     root.ownTimerNow = now
-    if (!root.isTimerLeader()) return
+    if (!root.isTimerLeader() || !root.notificationsReady) return
     var done = function(t) { return t.kind !== "stopwatch" && t.running && now >= t.endsAt }
     var finished = root.ownTimers.filter(done)
     if (finished.length === 0) return
