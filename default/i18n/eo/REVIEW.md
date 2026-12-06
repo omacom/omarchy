@@ -60,7 +60,7 @@ another string.
 
 ## Menu (`menu.json`) — 413 keys
 
-311 strings translated, 164 intentionally left in
+240 strings translated, 254 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -78,21 +78,24 @@ English (brand names and technical tokens).
 | `remove` | label: Remove | label: Forigi |
 | `update` | label: Update | label: Ĝisdatigi |
 | `system` | label: System | label: Sistemo |
-| `system.about` | label: About | [Missing translation] |
+| `system.about` | label: About | label: Pri |
 | `system.screensaver` | label: Screensaver | label: Ecranŝildilo |
 | `system.lock` | label: Lock | label: Ŝlosi |
 | `system.suspend` | label: Suspend | label: Dormi |
 | `system.hibernate` | label: Hibernate | label: Hibernigi |
 | `system.logout` | label: Logout | label: Elsaluti |
 | `system.reboot` | label: Reboot | label: Rekomenci |
-| `system.firmware` | label: Reboot to BIOS / description: Restart into the UEFI firmware setup | [Missing translation] |
+| `system.firmware` | label: Reboot to BIOS / description: Restart into the UEFI firmware setup | label: Rekomenci en BIOS / description: Rekomenci en la UEFI-firmvarajn agordojn |
+| `system.tiny` | label: Reboot into Tiny / description: Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off | label: Rekomenci en Tiny / description: Nur Hyprland, por malmulta memoro aŭ kiel revenvojo. Nenio ŝlosiĝas dum dormo. Ĝis omarchy system tiny off |
 | `system.shutdown` | label: Shutdown | label: Malŝalti |
+| `system.snapshots` | label: Snapshots | label: Momentfotoj |
+| `system.snapshots.restore` | label: Restore This Snapshot | label: Restarigi ĉi tiun momentfoton |
 | `learn.keybindings` | label: Keybindings | label: Klavkombinoj |
 | `learn.community` | label: Community | label: Komunumo |
 | `appearance.theme` | label: Theme | label: Etoso |
 | `appearance.background` | label: Background | label: Fono |
 | `appearance.font` | label: Font | label: Tiparo |
-| `appearance.icons` | label: Icons | [Missing translation] |
+| `appearance.icons` | label: Icons | label: Piktogramoj |
 | `appearance.top-bar` | label: Menu Bar | label: Menu-stripo |
 | `appearance.top-bar.hide` | label: Hide Bar | label: Kaŝi stripon |
 | `appearance.top-bar.show` | label: Show Bar | label: Montri stripon |
@@ -140,20 +143,26 @@ English (brand names and technical tokens).
 | `appearance.branding.screensaver.image` | label: Set From Image | label: Agordi per bildo |
 | `appearance.branding.screensaver.default` | label: Restore Default | label: Restarigi defaŭlton |
 | `appearance.dock` | label: Dock | label: Doko |
-| `appearance.dock.autohide` | label: Auto-hide Dock | label: Aŭtomatique kaŝi dokon |
-| `appearance.dock.always-on` | label: Always-on Dock | label: Ĉiam videbla doko |
+| `appearance.dock.background` | label: Dock Background | label: Fono de doko |
+| `appearance.dock.background.auto` | label: Auto Dock | label: Aŭtomata doko |
+| `appearance.dock.background.clear` | label: Clear Dock | label: Travidebla doko |
+| `appearance.dock.background.glassy` | label: Glassy Dock | label: Vitra doko |
 | `appearance.dock.position` | label: Dock Position | label: Pozicio de doko |
 | `appearance.dock.position.top` | label: Top Dock | label: Supra doko |
 | `appearance.dock.position.bottom` | label: Bottom Dock | label: Suba doko |
 | `appearance.dock.position.left` | label: Left Dock | label: Maldekstra doko |
 | `appearance.dock.position.right` | label: Right Dock | label: Dekstra doko |
+| `appearance.dock.visibility` | label: Dock Visibility | label: Videbleco de doko |
+| `appearance.dock.visibility.always` | label: Show Dock | label: Montri dokon |
+| `appearance.dock.visibility.first-app` | label: Hide Dock on App | label: Kaŝi dokon kun aplikaĵo |
+| `appearance.dock.visibility.hidden` | label: Hide Dock | label: Kaŝi dokon |
+| `appearance.dock.visibility.off` | label: Disable Dock | label: Malŝalti dokon |
 | `appearance.workspace-layout` | label: Workspace Layout / title: Default Workspace Layout | label: Laborspaca aranĝo / title: Defaŭlta laborspaca aranĝo |
 | `appearance.workspace-layout.dwindle` | label: Tiling | label: Mosaikado |
-| `appearance.workspace-layout.scrolling` | label: Scrolling | label: Ruliĝo |
 | `appearance.workspace-layout.floating` | label: Floating | label: Ŝveba |
+| `appearance.workspace-layout.scrolling` | label: Scrolling | label: Ruliĝo |
 | `appearance.animations-on` | label: Animations On | label: Animacioj aktivaj |
 | `appearance.animations-off` | label: Animations Off | label: Animacioj neaktivaj |
-| `appearance.unlock` | label: Unlock | label: Malŝlosi |
 | `trigger.toggle` | label: Toggle | label: Ŝalteti |
 | `trigger.toggle.idle-lock-on` | label: Stay Awake | label: Resti veka |
 | `trigger.toggle.idle-lock-off` | label: Allow Sleep | label: Permesi dormon |
@@ -185,10 +194,10 @@ English (brand names and technical tokens).
 | `trigger.tests` | label: Speed Test | label: Rapideca testo |
 | `trigger.hardware.laptop-display-on` | label: Laptop Display On | label: Ekrano de tekomejo aktiva |
 | `trigger.hardware.laptop-display-off` | label: Laptop Display Off | label: Ekrano de tekomejo malaktiva |
-| `trigger.hardware.mirror-display-on` | label: Display Mirroring On | label: Spegulado de ekrano aktiva |
-| `trigger.hardware.mirror-display-off` | label: Display Mirroring Off | label: Spegulado de ekrano malaktiva |
-| `trigger.hardware.hybrid-gpu-on` | label: Switch to Hybrid GPU | label: Ŝalti al hibrida GPU |
-| `trigger.hardware.hybrid-gpu-off` | label: Switch to Integrated GPU | label: Ŝalti al integrita GPU |
+| `trigger.hardware.mirror-display-on` | label: Mirror Display On | label: Spegulado de ekrano aktiva |
+| `trigger.hardware.mirror-display-off` | label: Mirror Display Off | label: Spegulado de ekrano malaktiva |
+| `trigger.hardware.hybrid-gpu-on` | label: Switch to dGPU / description: Enable hybrid dedicated GPU | label: Ŝalti al dGPU / description: Aktivigi hibridan dediĉitan GPU |
+| `trigger.hardware.hybrid-gpu-off` | label: Switch to iGPU / description: Use integrated GPU only | label: Ŝalti al iGPU / description: Uzi nur integritan GPU |
 | `trigger.hardware.touchpad-on` | label: Enable Touchpad | label: Ŝalti tuŝpladon |
 | `trigger.hardware.touchpad-off` | label: Disable Touchpad | label: Malŝalti tuŝpladon |
 | `trigger.hardware.touchpad-haptics` | label: Touchpad Haptics | label: Tuŝpladaj haptikoj |
@@ -206,27 +215,27 @@ English (brand names and technical tokens).
 | `trigger.share.receive` | label: Receive | label: Akcepti |
 | `trigger.tests.network-speedtest` | label: Network Speed Test | label: Retrapideca testo |
 | `trigger.tests.disk-speedtest` | label: Disk Speed Test | label: Diskrapideca testo |
-| `setup.keyboard` | label: Keyboard | [Missing translation] |
-| `setup.keyboard.keybindings` | label: Keybindings | [Missing translation] |
-| `setup.keyboard.inputs` | label: Keyboard Inputs | [Missing translation] |
-| `setup.keyboard.input-methods` | label: Input Methods | [Missing translation] |
+| `setup.keyboard` | label: Keyboard | label: Klavaro |
+| `setup.keyboard.keybindings` | label: Keybindings | label: Klavkombinoj |
+| `setup.keyboard.inputs` | label: Keyboard Inputs | label: Klavaraj enigoj |
+| `setup.keyboard.input-methods` | label: Input Methods | label: Enigmetodoj |
 | `setup.input` | label: Input | label: Enigo |
-| `setup.region` | label: Region | [Missing translation] |
-| `setup.region.language` | label: Language | [Missing translation] |
-| `setup.region.formats` | label: Formats / description: How dates, times, numbers and units are written | [Missing translation] |
-| `setup.region.timezone` | label: Timezone | [Missing translation] |
+| `setup.region` | label: Region | label: Regiono |
+| `setup.region.language` | label: Language | label: Lingvo |
+| `setup.region.formats` | label: Formats / description: How dates, times, numbers and units are written | label: Formatoj / description: Kiel datoj, horoj, nombroj kaj unuoj estas skribataj |
+| `setup.region.timezone` | label: Timezone | label: Horzono |
+| `setup.region.edition` | label: Edition / description: China or global apps, hotkeys and mirrors | label: Eldono / description: Ĉinaj aŭ tutmondaj aplikaĵoj, klavkombinoj kaj speguloj |
+| `setup.region.edition.global` | label: Global | label: Tutmonda |
+| `setup.region.edition.cn` | label: China | label: Ĉinio |
 | `setup.network` | label: Network | label: Reto |
-| `setup.network.dns.alidns` | label: AliDNS | [Missing translation] |
 | `setup.network.dns.custom` | label: Custom | label: Propra |
-| `setup.network.hostname` | label: Hostname | [Missing translation] |
+| `setup.network.hostname` | label: Hostname | label: Gastignomo |
 | `setup.network.qr` | label: QR Code | label: QR-kodo |
 | `setup.default` | label: Defaults | label: Defaŭltoj |
 | `setup.default.browser` | label: Browser / title: Default Browser | label: Retumilo / title: Defaŭlta retumilo |
 | `setup.default.dictation` | label: Dictation / title: Default Dictation | label: Dikcio / title: Defaŭlta dikcio |
-| `setup.default.dictation.hex` | label: Hex | [Missing translation] |
 | `setup.default.terminal` | label: Terminal / title: Default Terminal | label: Terminalo / title: Defaŭlta terminalo |
 | `setup.default.editor` | label: Editor / title: Default Editor | label: Redaktilo / title: Defaŭlta redaktilo |
-| `setup.default.editor.plain` | label: Plain | [Missing translation] |
 | `setup.plugin` | label: Plugins | label: Kromprogramoj |
 | `setup.plugin.enable` | label: Enable Plugin | label: Ŝalti kromprogramon |
 | `setup.plugin.disable` | label: Disable Plugin | label: Malŝalti kromprogramon |
@@ -239,79 +248,35 @@ English (brand names and technical tokens).
 | `setup.security.ssh-agent` | label: SSH Agent | label: SSH-agento |
 | `setup.security.sudoless-docker` | label: Sudoless Docker | label: Docker sen sudo |
 | `setup.security.passwordless-sudo` | label: Passwordless Sudo | label: Sudo sen pasvorto |
-| `setup.git` | label: Git | [Missing translation] |
-| `remove.factory-reset` | label: Factory Reset | [Missing translation] |
+| `setup.security.passwordless-login` | label: Passwordless Login | label: Senpasvorta ensaluto |
+| `remove.factory-reset` | label: Factory Reset | label: Fabrika restarigo |
 | `install.package` | label: Package | label: Pakaĵo |
-| `install.cli` | label: CLI | [Missing translation] |
-| `install.ai.desktop` | label: Desktop | [Missing translation] |
-| `install.ai.cli` | label: CLI | [Missing translation] |
+| `install.ai.desktop` | label: Desktop | label: Labortablo |
 | `install.service` | label: Service | label: Servo |
 | `install.development` | label: Development | label: Programado |
 | `install.editor` | label: Editor | label: Redaktilo |
 | `install.style` | label: Style | label: Stilo |
 | `install.style.theme` | label: Theme | label: Etoso |
 | `install.style.background` | label: Background | label: Fono |
-| `install.style.icons` | label: Icons | [Missing translation] |
+| `install.style.icons` | label: Icons | label: Piktogramoj |
 | `install.style.font` | label: Font | label: Tiparo |
 | `install.gaming` | label: Gaming | label: Ludoj |
 | `install.browser` | label: Browser | label: Retumilo |
 | `install.webapp` | label: Web App | label: Reta aplikaĵo |
 | `install.terminal` | label: Terminal | label: Terminalo |
 | `install.preinstalls` | label: Preinstalls | label: Preinstalaĵoj |
-| `install.browser.chromium` | label: Chromium | [Missing translation] |
-| `install.service.dingtalk` | label: DingTalk | [Missing translation] |
-| `install.service.wechat` | label: WeChat | [Missing translation] |
-| `install.service.notion` | label: Notion | [Missing translation] |
-| `install.ai.desktop.amp` | label: Amp Desktop | [Missing translation] |
-| `install.ai.desktop.antigravity` | label: Antigravity Desktop | [Missing translation] |
-| `install.ai.desktop.chatgpt` | label: ChatGPT Desktop | [Missing translation] |
-| `install.ai.desktop.claude` | label: Claude Desktop | [Missing translation] |
-| `install.ai.desktop.grok-bot` | label: Grok Bot | [Missing translation] |
-| `install.ai.desktop.herdr` | label: Herdr Desktop | [Missing translation] |
-| `install.ai.desktop.hermes` | label: Hermes Desktop | [Missing translation] |
-| `install.ai.desktop.lm-studio` | label: LM Studio | [Missing translation] |
-| `install.ai.cli.ollama` | label: Ollama | [Missing translation] |
-| `install.cli.basecamp` | label: Basecamp | [Missing translation] |
-| `install.cli.cloudflare` | label: Cloudflare | [Missing translation] |
-| `install.cli.github` | label: GitHub | [Missing translation] |
-| `install.cli.hey` | label: HEY | [Missing translation] |
-| `install.cli.hunk` | label: Hunk | [Missing translation] |
-| `install.ai.cli.claude` | label: Claude Code | [Missing translation] |
-| `install.ai.cli.codex` | label: Codex | [Missing translation] |
-| `install.ai.cli.opencode` | label: OpenCode | [Missing translation] |
-| `install.ai.cli.amp` | label: Amp | [Missing translation] |
-| `install.ai.cli.antigravity` | label: Antigravity | [Missing translation] |
-| `install.ai.cli.copilot` | label: GitHub Copilot | [Missing translation] |
-| `install.ai.cli.crush` | label: Crush | [Missing translation] |
-| `install.ai.cli.cursor` | label: Cursor CLI | [Missing translation] |
-| `install.ai.cli.deepseek` | label: DeepSeek Harness | [Missing translation] |
-| `install.ai.cli.devin` | label: Devin | [Missing translation] |
-| `install.ai.cli.freebuff` | label: Freebuff | [Missing translation] |
-| `install.ai.cli.grok` | label: Grok Build | [Missing translation] |
-| `install.ai.cli.kilo` | label: Kilo | [Missing translation] |
-| `install.ai.cli.kimi` | label: Kimi Code | [Missing translation] |
-| `install.ai.cli.minimax` | label: MiniMax Code | [Missing translation] |
-| `install.ai.cli.muse` | label: Muse Code | [Missing translation] |
-| `install.ai.cli.oh-my-pi` | label: Oh My Pi | [Missing translation] |
-| `install.ai.cli.ori` | label: Ori | [Missing translation] |
-| `install.ai.cli.qwen` | label: Qwen Code | [Missing translation] |
-| `install.ai.desktop.openclaw` | label: OpenClaw | [Missing translation] |
-| `install.ai.desktop.opencode` | label: OpenCode Desktop | [Missing translation] |
-| `install.ai.desktop.perplexity` | label: Perplexity | [Missing translation] |
-| `install.ai.desktop.t3-code` | label: T3 Code | [Missing translation] |
-| `install.gaming.vibes` | label: Game Vibes | [Missing translation] |
 | `install.gaming.xbox-controllers` | label: Xbox Controllers | label: Xbox-regililoj |
-| `install.gaming.moonlight` | label: Moonlight | [Missing translation] |
+| `install.gaming.tools` | label: Gaming Tools / description: MangoHud, Gamescope, GameMode | label: Ludaj iloj / description: MangoHud, Gamescope, GameMode |
 | `remove.package` | label: Package | label: Pakaĵo |
 | `remove.ai` | label: AI / title: Remove | label: AI / title: Forigi |
-| `remove.cli` | label: CLI / title: Remove | [Missing translation] |
-| `remove.ai.desktop` | label: Desktop / title: Remove | [Missing translation] |
-| `remove.ai.cli` | label: CLI / title: Remove | [Missing translation] |
+| `remove.cli` | label: CLI / title: Remove | label: CLI / title: Forigi |
+| `remove.ai.desktop` | label: Desktop / title: Remove | label: Labortablo / title: Forigi |
+| `remove.ai.cli` | label: CLI / title: Remove | label: CLI / title: Forigi |
 | `remove.dictation` | label: Dictation | label: Dikcio |
 | `remove.service` | label: Services / title: Remove | label: Servoj / title: Forigi |
 | `remove.development` | label: Development / title: Remove | label: Programado / title: Forigi |
 | `remove.theme` | label: Theme | label: Etoso |
-| `remove.icons` | label: Icons | [Missing translation] |
+| `remove.icons` | label: Icons | label: Piktogramoj |
 | `remove.gaming` | label: Gaming / title: Remove | label: Ludoj / title: Forigi |
 | `remove.browser` | label: Browser / title: Remove | label: Retumilo / title: Forigi |
 | `remove.webapp` | label: Web App | label: Reta aplikaĵo |
@@ -319,48 +284,10 @@ English (brand names and technical tokens).
 | `remove.security` | label: Security / title: Remove | label: Sekureco / title: Forigi |
 | `remove.security.fingerprint` | label: Fingerprint | label: Fingrospuro |
 | `remove.security.sudoless-docker` | label: Sudoless Docker | label: Docker sen sudo |
-| `remove.ai.desktop.hermes` | label: Hermes Desktop | [Missing translation] |
-| `remove.browser.chromium` | label: Chromium | [Missing translation] |
 | `remove.service.ssh-agent` | label: SSH Agent | label: SSH-agento |
-| `remove.ai.desktop.amp` | label: Amp Desktop | [Missing translation] |
-| `remove.ai.desktop.antigravity` | label: Antigravity Desktop | [Missing translation] |
-| `remove.ai.desktop.chatgpt` | label: ChatGPT Desktop | [Missing translation] |
-| `remove.ai.desktop.claude` | label: Claude Desktop | [Missing translation] |
-| `remove.dictation.hex` | label: Hex | [Missing translation] |
-| `remove.ai.desktop.grok-bot` | label: Grok Bot | [Missing translation] |
-| `remove.ai.desktop.lm-studio` | label: LM Studio | [Missing translation] |
-| `remove.ai.cli.ollama` | label: Ollama | [Missing translation] |
-| `remove.cli.basecamp` | label: Basecamp | [Missing translation] |
-| `remove.cli.cloudflare` | label: Cloudflare | [Missing translation] |
-| `remove.cli.github` | label: GitHub | [Missing translation] |
-| `remove.cli.hey` | label: HEY | [Missing translation] |
-| `remove.cli.hunk` | label: Hunk | [Missing translation] |
-| `remove.ai.cli.claude` | label: Claude Code | [Missing translation] |
-| `remove.ai.cli.codex` | label: Codex | [Missing translation] |
-| `remove.ai.cli.opencode` | label: OpenCode | [Missing translation] |
-| `remove.ai.cli.amp` | label: Amp | [Missing translation] |
-| `remove.ai.cli.antigravity` | label: Antigravity | [Missing translation] |
-| `remove.ai.cli.copilot` | label: GitHub Copilot | [Missing translation] |
-| `remove.ai.cli.crush` | label: Crush | [Missing translation] |
-| `remove.ai.cli.cursor` | label: Cursor CLI | [Missing translation] |
-| `remove.ai.cli.deepseek` | label: DeepSeek Harness | [Missing translation] |
-| `remove.ai.cli.devin` | label: Devin | [Missing translation] |
-| `remove.ai.cli.freebuff` | label: Freebuff | [Missing translation] |
-| `remove.ai.cli.grok` | label: Grok Build | [Missing translation] |
-| `remove.ai.cli.kilo` | label: Kilo | [Missing translation] |
-| `remove.ai.cli.kimi` | label: Kimi Code | [Missing translation] |
-| `remove.ai.cli.minimax` | label: MiniMax Code | [Missing translation] |
-| `remove.ai.cli.muse` | label: Muse Code | [Missing translation] |
-| `remove.ai.cli.oh-my-pi` | label: Oh My Pi | [Missing translation] |
-| `remove.ai.cli.ori` | label: Ori | [Missing translation] |
-| `remove.ai.cli.qwen` | label: Qwen Code | [Missing translation] |
-| `remove.ai.desktop.openclaw` | label: OpenClaw | [Missing translation] |
-| `remove.ai.desktop.opencode` | label: OpenCode Desktop | [Missing translation] |
-| `remove.ai.desktop.perplexity` | label: Perplexity | [Missing translation] |
-| `remove.ai.desktop.t3-code` | label: T3 Code | [Missing translation] |
 | `remove.gaming.xbox-controllers` | label: Xbox Controllers (󰂯) | label: Xbox-regililoj (󰂯) |
-| `remove.gaming.moonlight` | label: Moonlight | [Missing translation] |
-| `remove.gaming.vibes` | label: Game Vibes Game | [Missing translation] |
+| `remove.gaming.vibes` | label: Game Vibes Game | label: Ludo de Game Vibes |
+| `remove.gaming.tools` | label: Gaming Tools / description: MangoHud, Gamescope, GameMode | label: Ludaj iloj / description: MangoHud, Gamescope, GameMode |
 | `remove.development.javascript` | label: JavaScript / title: Remove | label: JavaScript / title: Forigi |
 | `remove.development.php` | label: PHP / title: Remove | label: PHP / title: Forigi |
 | `remove.development.elixir` | label: Elixir / title: Remove | label: Elixir / title: Forigi |
@@ -368,29 +295,27 @@ English (brand names and technical tokens).
 | `update.kernel` | label: Kernel | label: Kerno |
 | `update.config` | label: Config / title: Reset to default | label: Agordo / title: Restarigi al defaŭlto |
 | `update.themes` | label: Extra Themes | label: Extra etosoj |
-| `update.icons` | label: Extra Icons | [Missing translation] |
-| `update.games` | label: Game Vibes Games | [Missing translation] |
+| `update.icons` | label: Extra Icons | label: Aldonaj piktogramoj |
+| `update.games` | label: Game Vibes Games | label: Ludoj de Game Vibes |
 | `update.process` | label: Process / title: Restart | label: Procezo / title: Rekomenci |
 | `update.hardware` | label: Hardware / title: Restart | label: Aparataro / title: Rekomenci |
 | `update.firmware` | label: Firmware | label: Firmvero |
 | `update.password` | label: Password | label: Pasvorto |
 | `update.time` | label: Time | label: Tempo |
 | `update.channel.stable` | label: Stable | label: Stabla |
+| `update.process.browser` | label: Browser | label: Retumilo |
 | `update.process.shell` | label: Shell | label: Ŝelo |
 | `update.config.shell` | label: Shell | label: Ŝelo |
+| `update.config.dock` | label: Dock | label: Doko |
 | `update.hardware.trackpad` | label: Trackpad | label: Tuŝplado |
 
 </details>
 
 <details>
-<summary>Left in English (164, for reference)</summary>
+<summary>Left in English (254, for reference)</summary>
 
 - `learn.omarchy`: label: Omarchy
 - `learn.hyprland`: label: Hyprland
-- `learn.arch`: label: Arch
-- `learn.neovim`: label: Neovim
-- `learn.bash`: label: Bash
-- `learn.tmux-keybindings`: label: Tmux
 - `learn.herdr-keybindings`: label: Herdr
 - `appearance.top-bar.indicators.clock.time-24h`: label: 14:30
 - `appearance.top-bar.indicators.clock.time-12h`: label: 2:30 PM
@@ -402,6 +327,7 @@ English (brand names and technical tokens).
 - `setup.network.dns.dhcp`: label: DHCP
 - `setup.network.dns.cloudflare`: label: Cloudflare
 - `setup.network.dns.google`: label: Google
+- `setup.network.dns.alidns`: label: AliDNS
 - `setup.default.browser.chromium`: label: Chromium
 - `setup.default.browser.chrome`: label: Chrome
 - `setup.default.browser.brave`: label: Brave
@@ -409,15 +335,18 @@ English (brand names and technical tokens).
 - `setup.default.browser.edge`: label: Edge
 - `setup.default.browser.firefox`: label: Firefox
 - `setup.default.browser.zen`: label: Zen
+- `setup.default.browser.ladybird`: label: Ladybird
+- `setup.default.dictation.hex`: label: Hex
 - `setup.default.dictation.superwhisper`: label: Superwhisper
 - `setup.default.dictation.voxtype`: label: Voxtype
 - `setup.default.terminal.alacritty`: label: Alacritty
 - `setup.default.terminal.foot`: label: Foot
 - `setup.default.terminal.ghostty`: label: Ghostty
 - `setup.default.terminal.kitty`: label: Kitty
+- `setup.default.editor.plain`: label: Plain
 - `setup.default.editor.neovim`: label: Neovim
 - `setup.default.editor.vscode`: label: VSCode
-- `setup.default.editor.cursor`: label: Cursor
+- `setup.default.editor.cursor`: label: Grok Build
 - `setup.default.editor.zed`: label: Zed
 - `setup.default.editor.sublime`: label: Sublime Text
 - `setup.default.editor.helix`: label: Helix
@@ -425,36 +354,46 @@ English (brand names and technical tokens).
 - `setup.default.editor.emacs`: label: Emacs
 - `setup.security.fido2`: label: Fido2
 - `setup.security.sshd`: label: SSHD
+- `setup.security.secure-boot`: label: Secure Boot
+- `setup.git`: label: Git
 - `setup.config.hyprland`: label: Hyprland
 - `setup.config.hyprsunset`: label: Hyprsunset
 - `setup.config.xcompose`: label: XCompose
 - `install.ai`: label: AI
+- `install.cli`: label: CLI
+- `install.ai.cli`: label: CLI
 - `install.style.font.cascadia`: label: Cascadia Mono
 - `install.style.font.meslo`: label: Meslo LG Mono
 - `install.style.font.fira`: label: Fira Code
 - `install.style.font.victor`: label: Victor Code
 - `install.style.font.bitstream`: label: Bitstream Vera Mono
 - `install.style.font.iosevka`: label: Iosevka
+- `install.style.font.maple`: label: Maple Mono CN
 - `install.tui`: label: TUI
 - `install.windows`: label: Windows
 - `install.aur`: label: AUR
+- `install.browser.chromium`: label: Chromium
 - `install.browser.chrome`: label: Chrome
 - `install.browser.edge`: label: Edge
 - `install.browser.brave`: label: Brave
 - `install.browser.brave-origin`: label: Brave Origin
 - `install.browser.firefox`: label: Firefox
 - `install.browser.zen`: label: Zen
+- `install.browser.ladybird`: label: Ladybird
 - `install.service.1password`: label: 1Password
 - `install.service.dropbox`: label: Dropbox
+- `install.service.dingtalk`: label: DingTalk
 - `install.service.signal`: label: Signal
 - `install.service.slack`: label: Slack
 - `install.service.tailscale`: label: Tailscale
+- `install.service.wechat`: label: WeChat
 - `install.service.nordvpn`: label: NordVPN
+- `install.service.notion`: label: Notion
 - `install.service.once`: label: ONCE
 - `install.service.bitwarden`: label: Bitwarden
 - `install.service.microsoft`: label: Microsoft
 - `install.editor.vscode`: label: VSCode
-- `install.editor.cursor`: label: Cursor
+- `install.editor.cursor`: label: Grok Build
 - `install.editor.zed`: label: Zed
 - `install.editor.sublime`: label: Sublime Text
 - `install.editor.helix`: label: Helix
@@ -464,14 +403,54 @@ English (brand names and technical tokens).
 - `install.terminal.foot`: label: Foot
 - `install.terminal.ghostty`: label: Ghostty
 - `install.terminal.kitty`: label: Kitty
+- `install.ai.desktop.amp`: label: Amp Desktop
+- `install.ai.desktop.antigravity`: label: Antigravity Desktop
+- `install.ai.desktop.chatgpt`: label: ChatGPT Desktop
+- `install.ai.desktop.claude`: label: Claude Desktop
+- `install.ai.desktop.grok-bot`: label: Grok Bot
+- `install.ai.desktop.herdr`: label: Herdr Desktop
+- `install.ai.desktop.hermes`: label: Hermes Desktop
+- `install.ai.desktop.lm-studio`: label: LM Studio
+- `install.ai.cli.ollama`: label: Ollama
+- `install.cli.basecamp`: label: Basecamp
+- `install.cli.cloudflare`: label: Cloudflare
+- `install.cli.github`: label: GitHub
+- `install.cli.hey`: label: HEY
+- `install.cli.hunk`: label: Hunk
+- `install.ai.cli.claude`: label: Claude Code
+- `install.ai.cli.codex`: label: Codex
+- `install.ai.cli.opencode`: label: OpenCode
+- `install.ai.cli.amp`: label: Amp
+- `install.ai.cli.antigravity`: label: Antigravity
+- `install.ai.cli.copilot`: label: GitHub Copilot
+- `install.ai.cli.crush`: label: Crush
+- `install.ai.cli.cursor`: label: Cursor CLI
+- `install.ai.cli.deepseek`: label: DeepSeek Harness
+- `install.ai.cli.devin`: label: Devin
+- `install.ai.cli.freebuff`: label: Freebuff
+- `install.ai.cli.grok`: label: Grok Build
+- `install.ai.cli.kilo`: label: Kilo
+- `install.ai.cli.kimi`: label: Kimi Code
+- `install.ai.cli.minimax`: label: MiniMax Code
+- `install.ai.cli.muse`: label: Muse Code
+- `install.ai.cli.oh-my-pi`: label: Oh My Pi
+- `install.ai.cli.ori`: label: Ori
+- `install.ai.cli.qwen`: label: Qwen Code
+- `install.ai.desktop.openclaw`: label: OpenClaw
+- `install.ai.desktop.opencode`: label: OpenCode Desktop
+- `install.ai.desktop.perplexity`: label: Perplexity
+- `install.ai.desktop.t3-code`: label: T3 Code
 - `install.gaming.steam`: label: Steam
+- `install.gaming.epic`: label: Epic Games
 - `install.gaming.retroarch`: label: RetroArch
 - `install.gaming.minecraft`: label: Minecraft
+- `install.gaming.vibes`: label: Game Vibes
 - `install.gaming.geforce-now`: label: NVIDIA GeForce NOW
 - `install.gaming.xbox-cloud`: label: Xbox Cloud Gaming
+- `install.gaming.moonlight`: label: Moonlight
 - `install.gaming.battlenet`: label: Battle.net
 - `install.gaming.lutris`: label: Lutris
-- `install.gaming.heroic`: label: Heroic (Epic Games)
+- `install.gaming.heroic`: label: Heroic Launcher
 - `install.gaming.retro-launcher`: label: RetroArch Game Launcher
 - `install.development.rails`: label: Ruby on Rails
 - `install.development.docker-dbs`: label: Docker DB
@@ -499,26 +478,67 @@ English (brand names and technical tokens).
 - `remove.windows`: label: Windows
 - `remove.security.fido2`: label: Fido2
 - `remove.security.sshd`: label: SSHD
+- `remove.ai.desktop.hermes`: label: Hermes Desktop
+- `remove.browser.chromium`: label: Chromium
 - `remove.browser.chrome`: label: Chrome
 - `remove.browser.edge`: label: Edge
 - `remove.browser.brave`: label: Brave
 - `remove.browser.brave-origin`: label: Brave Origin
 - `remove.browser.firefox`: label: Firefox
 - `remove.browser.zen`: label: Zen
+- `remove.browser.ladybird`: label: Ladybird
 - `remove.service.1password`: label: 1Password
 - `remove.service.dropbox`: label: Dropbox
 - `remove.service.tailscale`: label: Tailscale
 - `remove.service.microsoft`: label: Microsoft
+- `remove.ai.desktop.amp`: label: Amp Desktop
+- `remove.ai.desktop.antigravity`: label: Antigravity Desktop
+- `remove.ai.desktop.chatgpt`: label: ChatGPT Desktop
+- `remove.ai.desktop.claude`: label: Claude Desktop
+- `remove.dictation.hex`: label: Hex
 - `remove.dictation.superwhisper`: label: Superwhisper
 - `remove.dictation.voxtype`: label: Voxtype
+- `remove.ai.desktop.grok-bot`: label: Grok Bot
+- `remove.ai.desktop.lm-studio`: label: LM Studio
+- `remove.ai.cli.ollama`: label: Ollama
+- `remove.cli.basecamp`: label: Basecamp
+- `remove.cli.cloudflare`: label: Cloudflare
+- `remove.cli.github`: label: GitHub
+- `remove.cli.hey`: label: HEY
+- `remove.cli.hunk`: label: Hunk
+- `remove.ai.cli.claude`: label: Claude Code
+- `remove.ai.cli.codex`: label: Codex
+- `remove.ai.cli.opencode`: label: OpenCode
+- `remove.ai.cli.amp`: label: Amp
+- `remove.ai.cli.antigravity`: label: Antigravity
+- `remove.ai.cli.copilot`: label: GitHub Copilot
+- `remove.ai.cli.crush`: label: Crush
+- `remove.ai.cli.cursor`: label: Cursor CLI
+- `remove.ai.cli.deepseek`: label: DeepSeek Harness
+- `remove.ai.cli.devin`: label: Devin
+- `remove.ai.cli.freebuff`: label: Freebuff
+- `remove.ai.cli.grok`: label: Grok Build
+- `remove.ai.cli.kilo`: label: Kilo
+- `remove.ai.cli.kimi`: label: Kimi Code
+- `remove.ai.cli.minimax`: label: MiniMax Code
+- `remove.ai.cli.muse`: label: Muse Code
+- `remove.ai.cli.oh-my-pi`: label: Oh My Pi
+- `remove.ai.cli.ori`: label: Ori
+- `remove.ai.cli.qwen`: label: Qwen Code
+- `remove.ai.desktop.openclaw`: label: OpenClaw
+- `remove.ai.desktop.opencode`: label: OpenCode Desktop
+- `remove.ai.desktop.perplexity`: label: Perplexity
+- `remove.ai.desktop.t3-code`: label: T3 Code
 - `remove.gaming.steam`: label: Steam
+- `remove.gaming.epic`: label: Epic Games
 - `remove.gaming.retroarch`: label: RetroArch
 - `remove.gaming.minecraft`: label: Minecraft
 - `remove.gaming.geforce-now`: label: NVIDIA GeForce NOW
 - `remove.gaming.xbox-cloud`: label: Xbox Cloud Gaming
+- `remove.gaming.moonlight`: label: Moonlight
 - `remove.gaming.battlenet`: label: Battle.net
 - `remove.gaming.lutris`: label: Lutris
-- `remove.gaming.heroic`: label: Heroic (Epic Games)
+- `remove.gaming.heroic`: label: Heroic Launcher
 - `remove.development.rails`: label: Ruby on Rails
 - `remove.development.go`: label: Go
 - `remove.development.python`: label: Python
@@ -544,7 +564,6 @@ English (brand names and technical tokens).
 - `update.process.hyprsunset`: label: Hyprsunset
 - `update.config.hyprland`: label: Hyprland
 - `update.config.hyprsunset`: label: Hyprsunset
-- `update.config.plymouth`: label: Plymouth
 - `update.config.tmux`: label: Tmux
 - `update.hardware.audio`: label: Audio
 - `update.hardware.wifi`: label: Wi-Fi
@@ -554,7 +573,7 @@ English (brand names and technical tokens).
 
 ## Shell (`shell.json`) — 558 keys
 
-542 strings translated, 21 intentionally left in
+649 strings translated, 41 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -562,27 +581,27 @@ English (brand names and technical tokens).
 
 | Key | English | Esperanto |
 | --- | --- | --- |
-| `agents.addKinds` | Subscription, per use, or local | [Missing translation] |
-| `agents.addTitle` | Add an agent | [Missing translation] |
-| `agents.blockNetworkModel` | USE A NETWORK MODEL | [Missing translation] |
-| `agents.blockOwnModel` | USE A LOCAL MODEL | [Missing translation] |
-| `agents.blockProviders` | USE PAY AS YOU GO | [Missing translation] |
-| `agents.blockSubscriptions` | USE A SUBSCRIPTION | [Missing translation] |
-| `agents.firstBecomesDefault` | The first one is your default | [Missing translation] |
+| `agents.addKinds` | Subscription, per use, or local | Abono, laŭ uzo, aŭ loka |
+| `agents.addTitle` | Add an agent | Aldoni agenton |
+| `agents.blockNetworkModel` | USE A NETWORK MODEL | UZI RETAN MODELON |
+| `agents.blockOwnModel` | USE A LOCAL MODEL | UZI LOKAN MODELON |
+| `agents.blockProviders` | USE PAY AS YOU GO | UZI LAŬ UZO |
+| `agents.blockSubscriptions` | USE A SUBSCRIPTION | UZI ABONON |
+| `agents.firstBecomesDefault` | The first one is your default | La unua fariĝas via defaŭlto |
 | `agents.app` | App | Aplikaĵo |
 | `agents.backToLimits` | Back to the limits | Reen al limojn |
 | `agents.balance` | Balance | Saldo |
 | `agents.balanceUnavailable` | Balance unavailable | Saldo neatingebla |
 | `agents.busiestDay` | Busiest day: %1 | Plej okupata tago: %1 |
 | `agents.checkingCode` | Checking the code… | Kontrolado de la kodo… |
-| `agents.checkingKey` | Checking the key… | [Missing translation] |
-| `agents.enterApiKey` | Paste your API key | [Missing translation] |
+| `agents.checkingKey` | Checking the key… | Kontrolante la ŝlosilon… |
+| `agents.enterApiKey` | Paste your API key | Algluu vian API-ŝlosilon |
 | `agents.confirmCode` | Confirm this code in your browser | Konfirmu ĉi tiun kodon en via retumilo |
 | `agents.durationDaysHours` | %1d %2h | %1t %2h |
 | `agents.durationNow` | now | nun |
 | `agents.freeResets` | one: %1 free reset / other: %1 free resets | one: %1 senpaga restarigo / other: %1 senpagaj restarigoj |
 | `agents.freeResetsExpires` | one: %1 free reset · next expires in %2 / other: %1 free resets · next expires in %2 | one: %1 senpaga restarigo · la sekva eksvalidiĝas post %2 / other: %1 senpagaj restarigoj · la sekva eksvalidiĝas post %2 |
-| `agents.game` | Game | [Missing translation] |
+| `agents.game` | Game | Ludo |
 | `agents.helpFireworksSignIn` | Set %1, run %2, or sign in to Fireworks in pi or opencode. | Agordu %1, rulu %2, aŭ(signi en Fireworks per pi aŭ opencode. |
 | `agents.helpNotInPath` | %1 not found in PATH | %1 ne trovita en PATH |
 | `agents.helpRunToAuthenticate` | Run %1 to authenticate. | Rulu %1 por aŭtentigi. |
@@ -602,10 +621,10 @@ English (brand names and technical tokens).
 | `agents.modelWeekly` | %1 Weekly | %1 semajna |
 | `agents.mostlyModel` | Mostly %1 | Plejparte %1 |
 | `agents.nameAccount` | Name this account. It signs in through a private window, so your browser's current account isn't picked up. | Nomu ĉi tiun konton. Ĝi enlokiĝas tra privata fenestro, do la aktuala konto de via retumilo ne estas uzata. |
-| `agents.outOfCredits` | Out of credits | [Missing translation] |
+| `agents.outOfCredits` | Out of credits | Kreditoj elĉerpitaj |
 | `agents.pasteCode` | If the page shows a code instead of finishing, paste it here. | Se la paĝo montras kodon anstataŭ fini, glu ĝin ĉi tie. |
-| `agents.pasteCodeLink` | Page showing a code instead? | [Missing translation] |
-| `agents.placeholderApiKey` | API key | [Missing translation] |
+| `agents.pasteCodeLink` | Page showing a code instead? | Ĉu la paĝo montras kodon anstataŭe? |
+| `agents.placeholderApiKey` | API key | API-ŝlosilo |
 | `agents.placeholderCode` | Code | Kodo |
 | `agents.placeholderWork` | Work | Laboro |
 | `agents.plugin` | Plugin | Kromprogramo |
@@ -623,42 +642,41 @@ English (brand names and technical tokens).
 | `agents.signInExpired` | Sign-in expired | Enloko eksvalidiĝis |
 | `agents.signInRequired` | Sign-in required | Enloko necesas |
 | `agents.signInUnfinished` | The sign-in didn't finish. | La enloko ne finis. |
-| `agents.installingMeter` | Installing | [Missing translation] |
-| `agents.downloadRate` | %1 MB/s | [Missing translation] |
-| `agents.loginBrowser` | Log in through your browser | [Missing translation] |
-| `agents.editInstructions` | Edit AGENTS.md, the instructions every agent follows | [Missing translation] |
-| `agents.forgetAccountConfirm` | Remove %1? | [Missing translation] |
-| `agents.removeFailed` | Couldn't remove %1 | [Missing translation] |
-| `agents.removeDefaultLocalModelConfirm` | Delete %1 from this machine? It stops, its download is deleted, + can set it up again, and the agent at the top becomes the default. | [Missing translation] |
-| `agents.removeLocalModelConfirm` | Delete %1 from this machine? It stops, its download is deleted, and + can set it up again. | [Missing translation] |
-| `agents.memoryShort` | Needs %1 GB memory (only %2 GB free) | [Missing translation] |
-| `agents.unlink` | Unlink | [Missing translation] |
-| `agents.unlinkModelConfirm` | Unlink %1? | [Missing translation] |
-| `agents.hideProviderConfirm` | Hide %1 from the panel? Credentials and sign-in will be kept. | [Missing translation] |
-| `agents.isDefault` | Your default agent | [Missing translation] |
-| `agents.launchHarness` | Start %1 | [Missing translation] |
-| `agents.more` | More | [Missing translation] |
-| `agents.moreInOpenCode` | Another provider in OpenCode… | [Missing translation] |
-| `agents.openDesktopApp` | Open %1 | [Missing translation] |
-| `agents.makeSomethingWith` | Make something with %1 | [Missing translation] |
-| `agents.makeWith` | Make a new %1 with %2 | [Missing translation] |
-| `agents.makeDefault` | Make %1 your default agent | [Missing translation] |
-| `agents.spendDay` | %1: %2 | [Missing translation] |
-| `agents.spendDayTokens` | one: %1: %2 for %3 token / other: %1: %2 for %3 tokens | [Missing translation] |
-| `agents.spendEstimated` | ≈ %1 | [Missing translation] |
-| `agents.spendLast30Days` | Last 30 days | [Missing translation] |
-| `agents.spendOfCap` | %1 of %2 | [Missing translation] |
-| `agents.spendThisMonth` | This month | [Missing translation] |
+| `agents.downloadingMeter` | Downloading | Elŝutante |
+| `agents.verifyingMeter` | Verifying | Kontrolante |
+| `agents.installingMeter` | Installing | Instalante |
+| `agents.loginBrowser` | Log in through your browser | Ensalutu per via retumilo |
+| `agents.editInstructions` | Edit AGENTS.md, the instructions every agent follows | Redakti AGENTS.md, la instrukciojn sekvatajn de ĉiu agento |
+| `agents.forgetAccountConfirm` | Remove %1? | Ĉu forigi %1? |
+| `agents.removeFailed` | Couldn't remove %1 | Ne eblis forigi %1 |
+| `agents.removeDefaultLocalModelConfirm` | Delete %1 from this machine? It stops, its download is deleted, + can set it up again, and the agent at the top becomes the default. | Ĉu forigi %1 el ĉi tiu maŝino? Ĝi haltas, ĝia elŝuto foriĝas, + povas agordi ĝin denove, kaj la supra agento fariĝas defaŭlta. |
+| `agents.removeLocalModelConfirm` | Delete %1 from this machine? It stops, its download is deleted, and + can set it up again. | Ĉu forigi %1 el ĉi tiu maŝino? Ĝi haltas, ĝia elŝuto foriĝas, kaj + povas agordi ĝin denove. |
+| `agents.memoryShort` | Needs %1 GB memory (only %2 GB free) | Bezonas %1 GB da memoro (nur %2 GB libera) |
+| `agents.unlink` | Unlink | Malligi |
+| `agents.unlinkModelConfirm` | Unlink %1? | Ĉu malligi %1? |
+| `agents.hideProviderConfirm` | Hide %1 from the panel? Credentials and sign-in will be kept. | Ĉu kaŝi %1 el la panelo? Ensalutaj datumoj kaj seanco estos konservitaj. |
+| `agents.isDefault` | Your default agent | Via defaŭlta agento |
+| `agents.launchHarness` | Start %1 | Lanĉi %1 |
+| `agents.more` | More | Pli |
+| `agents.moreInOpenCode` | Another provider in OpenCode… | Alia provizanto en OpenCode… |
+| `agents.openDesktopApp` | Open %1 | Malfermi %1 |
+| `agents.makeSomethingWith` | Make something with %1 | Kreu ion per %1 |
+| `agents.makeWith` | Make a new %1 with %2 | Krei novan %1 per %2 |
+| `agents.makeDefault` | Make %1 your default agent | Fari %1 via defaŭlta agento |
+| `agents.spendDayTokens` | one: %1: %2 for %3 token / other: %1: %2 for %3 tokens | one: %1: %2 por %3 ĵetono / other: %1: %2 por %3 ĵetonoj |
+| `agents.spendLast30Days` | Last 30 days | Lastaj 30 tagoj |
+| `agents.spendOfCap` | %1 of %2 | %1 el %2 |
+| `agents.spendThisMonth` | This month | Ĉi-monate |
 | `agents.startOnNew` | Start your default agent on a new %1 | Startu vian defaŭltan agenton en nova %1 |
-| `agents.settingUp` | Setting up | [Missing translation] |
-| `agents.signingInAgain` | Signing in again | [Missing translation] |
+| `agents.settingUp` | Setting up | Agordante |
+| `agents.signingInAgain` | Signing in again | Reensalutante |
 | `agents.starting` | Starting… | Startado… |
-| `agents.letsMakeSomethingCool` | Let's make something cool | [Missing translation] |
+| `agents.letsMakeSomethingCool` | Let's make something cool | Ni kreu ion bonegan |
 | `agents.syncMkdirFailed` | Usage sync mkdir failed | Kreado de dosierujo por uzsinkronizo malsukcesis |
 | `agents.syncScanFailed` | Usage sync scan failed | Skanado por uzsinkronizo malsukcesis |
 | `agents.theme` | Theme | Etoso |
 | `agents.tierPrepaid` | Prepaid | Prepagita |
-| `agents.setUpTitle` | Set up your agent | [Missing translation] |
+| `agents.setUpTitle` | Set up your agent | Agordu vian agenton |
 | `agents.title` | Agents | Agentoj |
 | `agents.tokensThisWeek` | one: %1 token this week / other: %1 tokens this week | one: %1 tokeno ĉi-semajne / other: %1 tokenoj ĉi-semajne |
 | `agents.tokensToday` | one: %1 token today / other: %1 tokens today | one: %1 tokeno hodiaŭ / other: %1 tokenoj hodiaŭ |
@@ -671,31 +689,55 @@ English (brand names and technical tokens).
 | `agents.windowUsed` | %1: %2% used | %1: %2% uzita |
 | `agents.windowUsedResets` | %1: %2% used · resets in %3 | %1: %2% uzita · restarigas post %3 |
 | `agents.windowWeekly` | Weekly | Semajna |
-| `localModels.contextFact` | %1K context | [Missing translation] |
-| `localModels.installingMeter` | Installing | [Missing translation] |
-| `localModels.linkOffer` | %1 is cabled to this Spark | [Missing translation] |
-| `localModels.linkOfferUnnamed` | Another DGX Spark is cabled to this one | [Missing translation] |
-| `localModels.linkSetUp` | Set both up to run models across them | [Missing translation] |
-| `localModels.loadingMeter` | Loading | [Missing translation] |
-| `localModels.memoryFact` | %1 GiB memory | [Missing translation] |
-| `localModels.networkPairFailed` | Couldn't pair with %1 | [Missing translation] |
-| `localModels.networkPairing` | Pairing with %1… | [Missing translation] |
-| `localModels.networkShare` | Share on your tailnet | [Missing translation] |
-| `localModels.networkSharedUsers` | one: Shared with %1 user · stop sharing / other: Shared with %1 users · stop sharing | [Missing translation] |
-| `localModels.networkStopSharing` | Shared on your tailnet · stop sharing | [Missing translation] |
-| `localModels.notEnoughMemory` | Not enough memory | [Missing translation] |
-| `localModels.recommended` | Recommended | [Missing translation] |
-| `localModels.removingMeter` | Removing | [Missing translation] |
-| `localModels.setupFailed` | Setup failed | [Missing translation] |
-| `localModels.showLogsTip` | Open this model's logs in a terminal | [Missing translation] |
-| `localModels.speedFact` | %1 tok/s | [Missing translation] |
-| `localModels.start` | Start | [Missing translation] |
-| `localModels.stop` | Stop | [Missing translation] |
-| `localModels.stoppingMeter` | Stopping | [Missing translation] |
-| `localModels.update` | Update available · restarts the model | [Missing translation] |
-| `localModels.updateDownloadGb` | Update available · %1 GB to download · restarts the model | [Missing translation] |
-| `localModels.updateDownloadMb` | Update available · %1 MB to download · restarts the model | [Missing translation] |
-| `localModels.updating` | Updating | [Missing translation] |
+| `fingerprint.allEnrolled` | All ten fingers are registered | Ĉiuj dek fingroj estas registritaj |
+| `fingerprint.authorize` | Set up fingerprint authentication | Agordi fingrospuran aŭtentigon |
+| `fingerprint.done` | Fingerprint registered | Fingrospuro registrita |
+| `fingerprint.failDenied` | Authorization was refused | Rajtigo estis rifuzita |
+| `fingerprint.failDisconnected` | The reader was disconnected | La legilo estis malkonektita |
+| `fingerprint.failDuplicate` | That finger is already registered | Tiu fingro jam estas registrita |
+| `fingerprint.failEnroll` | The scan stopped before it finished | La skanado haltis antaŭ finiĝo |
+| `fingerprint.failFull` | The reader has no room for another fingerprint | La legilo ne havas spacon por alia fingrospuro |
+| `fingerprint.failNoMatch` | The new fingerprint didn't verify, so nothing else was changed | La nova fingrospuro ne konfirmiĝis, do nenio alia ŝanĝiĝis |
+| `fingerprint.failNoReader` | No fingerprint reader found | Neniu fingrospura legilo trovita |
+| `fingerprint.failStopped` | Fingerprint setup stopped unexpectedly | Agordo de fingrospuro neatendite haltis |
+| `fingerprint.preparing` | Getting the reader ready | Preparante la legilon |
+| `fingerprint.retryAgain` | That one didn't read, try again | Tio ne legiĝis, reprovu |
+| `fingerprint.retryCenter` | Not centered: use the middle of the sensor | Ne centrita: uzu la mezon de la sensilo |
+| `fingerprint.retryFast` | Too fast, try again | Tro rapide, reprovu |
+| `fingerprint.retryLift` | Lift your finger off the sensor, then try again | Levu vian fingron de la sensilo, poste reprovu |
+| `fingerprint.retryNoMatch` | No match, try again | Neniu kongruo, reprovu |
+| `fingerprint.retryShort` | Too short, try again | Tro mallonge, reprovu |
+| `fingerprint.secure` | Securing your system | Sekurigante vian sistemon |
+| `fingerprint.swipe` | Swipe across the sensor | Glitu trans la sensilon |
+| `fingerprint.swipeAgain` | Swipe again | Glitu denove |
+| `fingerprint.touch` | Touch the sensor | Tuŝu la sensilon |
+| `fingerprint.touchAgain` | Lift and touch again | Levu kaj tuŝu denove |
+| `fingerprint.verifySwipe` | Swipe once more to verify | Glitu ankoraŭ unufoje por kontroli |
+| `fingerprint.verifyTouch` | Touch once more to verify | Tuŝu ankoraŭ unufoje por kontroli |
+| `localModels.contextFact` | %1K context | %1K kunteksto |
+| `localModels.installingMeter` | Installing | Instalante |
+| `localModels.linkOffer` | %1 is cabled to this Spark | %1 estas kabligita al ĉi tiu Spark |
+| `localModels.linkOfferUnnamed` | Another DGX Spark is cabled to this one | Alia DGX Spark estas kabligita al ĉi tiu |
+| `localModels.linkSetUp` | Set both up to run models across them | Agordu ambaŭ por ruli modelojn trans ili |
+| `localModels.loadingMeter` | Loading | Ŝargante |
+| `localModels.memoryFact` | %1 GiB memory | %1 GiB memoro |
+| `localModels.networkPairFailed` | Couldn't pair with %1 | Ne eblis parigi kun %1 |
+| `localModels.networkPairing` | Pairing with %1… | Parigante kun %1… |
+| `localModels.networkShare` | Share on your tailnet | Kunhavigi en via tailnet |
+| `localModels.networkSharedUsers` | one: Shared with %1 user · stop sharing / other: Shared with %1 users · stop sharing | one: Kunhavigita kun %1 uzanto · ĉesi kunhavigi / other: Kunhavigita kun %1 uzantoj · ĉesi kunhavigi |
+| `localModels.networkStopSharing` | Shared on your tailnet · stop sharing | Kunhavigita en via tailnet · ĉesi kunhavigi |
+| `localModels.notEnoughMemory` | Not enough memory | Ne sufiĉa memoro |
+| `localModels.recommended` | Recommended | Rekomendita |
+| `localModels.removingMeter` | Removing | Forigante |
+| `localModels.setupFailed` | Setup failed | Agordo malsukcesis |
+| `localModels.showLogsTip` | Open this model's logs in a terminal | Malfermi protokolojn de ĉi tiu modelo en terminalo |
+| `localModels.start` | Start | Lanĉi |
+| `localModels.stop` | Stop | Haltigi |
+| `localModels.stoppingMeter` | Stopping | Haltigante |
+| `localModels.update` | Update available · restarts the model | Ĝisdatigo disponebla · rekomencas la modelon |
+| `localModels.updateDownloadGb` | Update available · %1 GB to download · restarts the model | Ĝisdatigo disponebla · %1 GB elŝutenda · rekomencas la modelon |
+| `localModels.updateDownloadMb` | Update available · %1 MB to download · restarts the model | Ĝisdatigo disponebla · %1 MB elŝutenda · rekomencas la modelon |
+| `localModels.updating` | Updating | Ĝisdatigante |
 | `appLibrary.launching` | Launching %1… | Lanĉado de %1… |
 | `appLibrary.launchingApp` | Launching application… | Lanĉado de aplikaĵo… |
 | `audio.input` | INPUT | ENIGO |
@@ -715,12 +757,12 @@ English (brand names and technical tokens).
 | `bar.allowIdleLock` | Allow Idle Lock & Screensaver | Permesi ŝlosadon kaj ekranŝildilon dum nezaktivado |
 | `bar.allowNotifications` | Allow Notifications | Permesi sciigojn |
 | `bar.dayLight` | Day Light | Taga lumo |
+| `bar.disablePasswordlessLogin` | Disable Passwordless Login | Malŝalti senpasvortan ensaluton |
 | `bar.disablePasswordlessSudo` | Disable Passwordless Sudo | Malŝalti sudo sen pasvorto |
 | `bar.microphoneInUse` | Microphone in use | Mikrofono en uzo |
 | `bar.microphoneLive` | Microphone live | Mikrofono aktiva |
 | `bar.microphoneMuted` | Microphone muted | Mikrofono silentigita |
 | `bar.nightLight` | Night Light | Nokta lumo |
-| `bar.passwordlessSudo` | Passwordless Sudo | Sudo sen pasvorto |
 | `bar.passwordlessSudoDisableFailed` | Could not disable passwordless sudo | Ne eblis malŝalti sudo sen pasvorto |
 | `bar.passwordlessSudoDisableFailedBody` | Check the sudo configuration and try again. | Kontrolu la agordon de sudo kaj reprovu. |
 | `bar.pendingUpdates` | Pending Omarchy Updates | Atendantaj ĝisdatigoj de Omarchy |
@@ -757,6 +799,7 @@ English (brand names and technical tokens).
 | `bluetooth.turnOn` | Turn Bluetooth on | Ŝalti Bluetooth |
 | `bluetooth.turnOnToScan` | Turn Bluetooth on to scan | Ŝalti Bluetooth por skani |
 | `bluetooth.turnedOff` | Turned Off | Malŝaltita |
+| `clipboard.clearHistory` | Clear clipboard history | Malplenigi tondejan historion |
 | `clipboard.deleteHistory` | Delete entire clipboard history? | Ĉu forigi la tutan historian de la tonubo? |
 | `clipboard.empty` | Clipboard is empty | La tonubo estas malplena |
 | `clipboard.files` | one: %1 file / other: %1 files | one: %1 dosiero / other: %1 dosieroj |
@@ -764,6 +807,7 @@ English (brand names and technical tokens).
 | `clipboard.imageFrom` | Image from %1 | Bildo el %1 |
 | `clipboard.screenshotFrom` | Screenshot from %1 | Ekrankopio el %1 |
 | `clipboard.search` | Search clipboard… | Serĉi en tonubon… |
+| `clipboard.send` | Send | Sendi |
 | `clock.backToToday` | Back to today | Reen al hodiaŭ |
 | `clock.born` | BORN | NASKITA |
 | `clock.life` | LIFE | VIVO |
@@ -774,25 +818,32 @@ English (brand names and technical tokens).
 | `clock.toggleFormat` | Right-click to toggle format | Klaku dekstre por ŝalti formaton |
 | `clock.year` | year | jaro |
 | `common.apply` | Apply | Apliki |
+| `common.back` | Back | Reen |
 | `common.cancel` | Cancel | Nuligi |
 | `common.confirm` | Confirm | Konfirmi |
+| `common.copy` | Copy | Kopii |
 | `common.delete` | Delete | Forigi |
 | `common.loading` | Loading… | Ŝargado… |
 | `common.noMatches` | No matches | Neniu kongruo |
 | `common.noMatchesFor` | No matches for “%1” | Neniu kongruo por “%1” |
 | `common.noOptions` | No options | Neniu elekteblo |
 | `common.noneSelected` | None selected | Nenio elektita |
+| `common.open` | Open | Malfermi |
 | `common.search` | Search... | Serĉi... |
 | `common.uninstall` | Uninstall | Malinstali |
 | `common.uninstallConfirm` | Do you want to uninstall %1? | Ĉu vi volas malinstali %1? |
 | `diskSpeedtest.failed` | Disk speed test failed | Diskrapideca testo malsukcesis |
 | `diskSpeedtest.read` | READ | LEGI |
 | `diskSpeedtest.write` | WRITE | SKRIBI |
-| `dock.autoHide` | Auto-hide | Aŭtomatique kaŝi |
 | `dock.keepInDock` | Keep in Dock | Teni en la doko |
+| `dock.layout` | Layout | Aranĝo |
+| `dock.layoutFloating` | Floating | Ŝveba |
+| `dock.layoutScrolling` | Scrolling | Ruliĝa |
+| `dock.layoutTiling` | Tiling | Kahela |
 | `dock.newWindow` | New Window | Nova fenestro |
 | `dock.noAppsMatch` | No apps match “%1” | Neniu aplikaĵo kongruas kun “%1” |
 | `dock.open` | Open | Malfermi |
+| `dock.position` | Position | Pozicio |
 | `dock.positionBottom` | Bottom | Suba |
 | `dock.positionLeft` | Left | Maldekstra |
 | `dock.positionRight` | Right | Dekstra |
@@ -801,6 +852,10 @@ English (brand names and technical tokens).
 | `dock.removeFromDock` | Remove from Dock | Forigi el la doko |
 | `dock.searchApps` | Search apps… | Serĉi aplikaĵojn… |
 | `dock.uninstall` | Uninstall | Malinstali |
+| `dock.visibility` | Visibility | Videbleco |
+| `dock.visibilityAlways` | Always on | Ĉiam videbla |
+| `dock.visibilityFirstApp` | First app hides | Unua aplikaĵo kaŝas |
+| `dock.visibilityHidden` | Always hidden | Ĉiam kaŝita |
 | `dropbox.commandFailed` | Dropbox command failed | Komando de Dropbox malsukcesis |
 | `dropbox.daysAgo` | %1d ago | antaŭ %1t |
 | `dropbox.hoursAgo` | %1h ago | antaŭ %1h |
@@ -830,21 +885,20 @@ English (brand names and technical tokens).
 | `dropbox.startingLogin` | Starting Dropbox login… | Komenco de enloko en Dropbox… |
 | `dropbox.statusParseFailed` | Failed to parse Dropbox status | Ne eblis analizi la staton de Dropbox |
 | `dropbox.statusReadFailed` | Could not read Dropbox status | Ne eblis legi la staton de Dropbox |
-| `dropbox.syncing` | Syncing… | [Missing translation] |
-| `dropbox.syncingFiles` | Syncing %1 files | [Missing translation] |
-| `dropbox.syncingOne` | Syncing %1 file | [Missing translation] |
-| `dropbox.downloadingFiles` | Downloading %1 files | [Missing translation] |
-| `dropbox.downloadingOne` | Downloading %1 file | [Missing translation] |
-| `dropbox.uploadingFiles` | Uploading %1 files | [Missing translation] |
-| `dropbox.uploadingOne` | Uploading %1 file | [Missing translation] |
-| `dropbox.etaSeconds` | %1 secs | [Missing translation] |
-| `dropbox.etaSecondsOne` | %1 sec | [Missing translation] |
-| `dropbox.etaMinutes` | %1 mins | [Missing translation] |
-| `dropbox.etaMinutesOne` | %1 min | [Missing translation] |
-| `dropbox.etaHours` | %1 hours | [Missing translation] |
-| `dropbox.etaHoursOne` | %1 hour | [Missing translation] |
-| `dropbox.etaDays` | %1 days | [Missing translation] |
-| `dropbox.etaDaysOne` | %1 day | [Missing translation] |
+| `dropbox.syncing` | Syncing… | Sinkronigante… |
+| `dropbox.syncingFiles` | Syncing %1 files | Sinkronigante %1 dosierojn |
+| `dropbox.syncingOne` | Syncing %1 file | Sinkronigante %1 dosieron |
+| `dropbox.downloadingFiles` | Downloading %1 files | Elŝutante %1 dosierojn |
+| `dropbox.downloadingOne` | Downloading %1 file | Elŝutante %1 dosieron |
+| `dropbox.uploadingFiles` | Uploading %1 files | Alŝutante %1 dosierojn |
+| `dropbox.uploadingOne` | Uploading %1 file | Alŝutante %1 dosieron |
+| `dropbox.etaSeconds` | %1 secs | %1 sek |
+| `dropbox.etaSecondsOne` | %1 sec | %1 sek |
+| `dropbox.etaMinutes` | %1 mins | %1 min |
+| `dropbox.etaHours` | %1 hours | %1 horoj |
+| `dropbox.etaHoursOne` | %1 hour | %1 horo |
+| `dropbox.etaDays` | %1 days | %1 tagoj |
+| `dropbox.etaDaysOne` | %1 day | %1 tago |
 | `dropbox.stored` | Stored | Konservita |
 | `dropbox.syncingPaused` | Syncing paused | Sinkronigo paŭzita |
 | `dropbox.unknownTime` | Unknown time | Nesciata tempo |
@@ -899,21 +953,66 @@ English (brand names and technical tokens).
 | `menu.selectPrompt` | Select | Elektu |
 | `menu.selectedCount` | one: %1 selected / other: %1 selected | one: %1 elektita / other: %1 elektitaj |
 | `monitor.brightness` | BRIGHTNESS | HELECO |
-| `monitor.builtInDisplay` | Built-in Display | [Missing translation] |
+| `monitor.builtInDisplay` | Built-in Display | Enkonstruita ekrano |
 | `monitor.display` | Display | Ekrano |
-| `monitor.extend` | Extend | [Missing translation] |
-| `monitor.layout` | LAYOUT | [Missing translation] |
-| `monitor.layoutHint` | ctrl+arrows or drag to arrange · r to rotate | [Missing translation] |
-| `monitor.mirror` | Mirror | [Missing translation] |
-| `monitor.refreshRate` | REFRESH RATE | [Missing translation] |
-| `monitor.resolution` | RESOLUTION | [Missing translation] |
-| `monitor.rotate180` | 180° | [Missing translation] |
-| `monitor.rotate270` | 270° | [Missing translation] |
-| `monitor.rotate90` | 90° | [Missing translation] |
-| `monitor.rotateHint` | r or right-click to rotate | [Missing translation] |
-| `monitor.rotateNormal` | Normal | [Missing translation] |
+| `monitor.extend` | Extend | Etendi |
+| `monitor.layout` | LAYOUT | ARANĜO |
+| `monitor.layoutHint` | ctrl+arrows or drag to arrange · r to rotate | ctrl+sagoj aŭ trenu por aranĝi · r por turni |
+| `monitor.mirror` | Mirror | Speguli |
+| `monitor.refreshRate` | REFRESH RATE | REFREŜIGFREKVENCO |
+| `monitor.resolution` | RESOLUTION | DISTINGIVO |
+| `monitor.rotateHint` | r or right-click to rotate | r aŭ dekstra klako por turni |
+| `monitor.rotateNormal` | Normal | Normala |
 | `monitor.scale` | SCALE | SKALO |
 | `monitor.textSize` | TEXT SIZE | TEKSTA GRANDO |
+| `mv7plus.compressorDesc` | Evens out the gap between quiet and loud speech | Egaligas la diferencon inter mallaŭta kaj laŭta parolo |
+| `mv7plus.compressorHeavy` | Heavy | Forta |
+| `mv7plus.compressorLabel` | Compressor | Kompresilo |
+| `mv7plus.compressorLight` | Light | Malpeza |
+| `mv7plus.compressorMedium` | Medium | Meza |
+| `mv7plus.compressorOff` | Off | Malŝaltita |
+| `mv7plus.denoiserDesc` | Suppresses steady background and room noise in real time | Subpremas konstantan fonan kaj ĉambran bruon en reala tempo |
+| `mv7plus.denoiserLabel` | Denoiser | Bruforigilo |
+| `mv7plus.errorPermission` | Cannot open MV7+ HID device. Check %1. | Ne eblas malfermi MV7+ HID-aparaton. Kontrolu %1. |
+| `mv7plus.gainLabel` | Gain | Amplifo |
+| `mv7plus.hpfDesc` | Cuts low-frequency rumble below the chosen frequency | Forigas malaltfrekvencan brueton sub la elektita frekvenco |
+| `mv7plus.hpfLabel` | High-Pass Filter | Alttrapasa filtrilo |
+| `mv7plus.hpfOff` | Off | Malŝaltita |
+| `mv7plus.limiterDesc` | Prevents clipping on loud vocal peaks | Malhelpas tondadon ĉe laŭtaj voĉaj pintoj |
+| `mv7plus.limiterLabel` | Limiter | Limigilo |
+| `mv7plus.metaAuto` | Auto Level | Aŭtomata nivelo |
+| `mv7plus.metaManual` | Manual · %1 dB | Permana · %1 dB |
+| `mv7plus.metaMuted` | Muted | Silentigita |
+| `mv7plus.modeAuto` | Auto Level | Aŭtomata nivelo |
+| `mv7plus.modeManual` | Manual | Permana |
+| `mv7plus.monitorMic` | Mic | Mikrofono |
+| `mv7plus.monitorMicDesc` | How much of your own voice you hear in the headphones | Kiom de via propra voĉo vi aŭdas en la aŭdiloj |
+| `mv7plus.monitorPlayback` | Playback | Reludigo |
+| `mv7plus.monitorPlaybackDesc` | How much computer audio you hear in the headphones | Kiom de la komputila sono vi aŭdas en la aŭdiloj |
+| `mv7plus.mute` | Mute microphone | Silentigi mikrofonon |
+| `mv7plus.popperDesc` | Softens harsh P and B plosives digitally | Moligas krudajn P- kaj B-eksplodsonojn ciferece |
+| `mv7plus.presetFactory` | Factory Defaults | Fabrikaj defaŭltoj |
+| `mv7plus.presetFactoryDesc` | Auto Level, flat tone, and full monitor levels | Aŭtomata nivelo, plata tono kaj plenaj monitoraj niveloj |
+| `mv7plus.presetNeutral` | Neutral (DSP Off) | Neŭtrala (DSP malŝaltita) |
+| `mv7plus.presetNeutralDesc` | Manual level with every processor switched off | Permana nivelo kun ĉiu procesilo malŝaltita |
+| `mv7plus.reverbHall` | Hall | Halo |
+| `mv7plus.reverbIntensity` | Intensity | Intenseco |
+| `mv7plus.reverbLabel` | Reverb | Resono |
+| `mv7plus.reverbMonitor` | Direct Monitor | Rekta monitoro |
+| `mv7plus.reverbMonitorDesc` | Hear the reverb in the microphone's headphone jack | Aŭdu la resonon en la aŭdila ingo de la mikrofono |
+| `mv7plus.reverbOutputDesc` | Add room reverb to the microphone signal | Aldoni ĉambran resonon al la mikrofona signalo |
+| `mv7plus.reverbPlate` | Plate | Plato |
+| `mv7plus.reverbType` | Type | Tipo |
+| `mv7plus.sectionDsp` | Voice Processing | Voĉa prilaborado |
+| `mv7plus.sectionLevel` | Level | Nivelo |
+| `mv7plus.sectionMonitor` | Monitor Mix | Monitora mikso |
+| `mv7plus.sectionPresets` | Presets | Antaŭagordoj |
+| `mv7plus.toneBright` | Bright +%1% | Hela +%1% |
+| `mv7plus.toneDark` | Dark %1% | Malhela %1% |
+| `mv7plus.toneLabel` | Tone | Tono |
+| `mv7plus.toneNatural` | Natural | Natura |
+| `mv7plus.tooltipMuted` | Shure MV7+ · Muted | Shure MV7+ · Silentigita |
+| `mv7plus.unmute` | Unmute microphone | Malsilentigi mikrofonon |
 | `multiSelect.exited` | Options command exited %1 | Komando de elekteblo eliris %1 |
 | `multiSelect.invalidJson` | Options command emitted invalid JSON | Komando de elekteblo liveris nevalidan JSON |
 | `multiSelect.selectedCount` | one: %1 selected / other: %1 selected | one: %1 elektita / other: %1 elektitaj |
@@ -939,7 +1038,7 @@ English (brand names and technical tokens).
 | `network.forgetting` | Forgetting… | Forgesado… |
 | `network.gateway` | Gateway | Enirejo |
 | `network.hidden` | Hidden | Kaŝita |
-| `network.hidePassword` | Hide password | [Missing translation] |
+| `network.hidePassword` | Hide password | Kaŝi pasvorton |
 | `network.identity` | Identity (user@domain) | Identeco (uzanto@domeino) |
 | `network.ipAddress` | IP Address | IP-adreso |
 | `network.knownNetworks` | KNOWN NETWORKS | KONATAJ RETOJ |
@@ -966,7 +1065,7 @@ English (brand names and technical tokens).
 | `network.sending` | Sending | Sendado |
 | `network.setCustomDns` | Set custom DNS servers | Agordi proprajn DNS-servilojn |
 | `network.setDnsTo` | Set DNS to %1 | Agordi DNS al %1 |
-| `network.showPassword` | Show password | [Missing translation] |
+| `network.showPassword` | Show password | Montri pasvorton |
 | `network.showQrCode` | Show QR code | Montri QR-kodon |
 | `network.signInRequired` | Sign-in required | Enloko necesas |
 | `network.signInToNetwork` | Sign in to this network | Enlokiĝi en ĉi tiun reton |
@@ -988,17 +1087,22 @@ English (brand names and technical tokens).
 | `notifications.redactedSummary` | Verification notification | Kontrola sciigo |
 | `notifications.yesterday` | yesterday | hieraŭ |
 | `polkit.authenticationNeeded` | Authentication is needed... | Aŭtentigo necesas... |
-| `polkit.authorizeAgentRunning` | Authorize %1 to run '%2' | [Missing translation] |
-| `polkit.authorizeFormatting` | Authorize formatting of %1 | [Missing translation] |
-| `polkit.authorizeRunning` | Authorize running '%1' | Rajtigi la ruladon de “%1” |
+| `polkit.authorizeAgentCommand` | Authorize %1 to run command | Rajtigi %1 ruli komandon |
+| `polkit.authorizeCommand` | Authorize running command | Rajtigi ruladon de komando |
+| `polkit.authorizeFormatting` | Authorize formatting of %1 | Rajtigi formatadon de %1 |
 | `polkit.checking` | Checking... | Kontrolado... |
 | `polkit.enterPassword` | Enter password | Enigu pasvorton |
-| `polkit.unlockDrive` | Unlock %1 | [Missing translation] |
+| `polkit.unlockDrive` | Unlock %1 | Malŝlosi %1 |
 | `polkit.wrong` | Wrong | Malĝusta |
 | `power.battery` | Battery | Baterio |
+| `power.batteryHealth` | Battery health | Bateria sano |
+| `power.batteryHistory` | BATTERY HISTORY | BATERIA HISTORIO |
+| `power.batterySaver` | BATTERY SAVER | BATERIŜPARADO |
 | `power.batteryState` | Battery state | Bateria stato |
-| `power.chargeCycles` | Charge cycles | Ŝargaj cikloj |
+| `power.batteryUsed` | Used (24h) | Uzita (24h) |
 | `power.chargeLimit` | Charge limit | Ŝarga limo |
+| `power.chargeLimitFailed` | Could not update charge limit | Ne eblis ĝisdatigi ŝarglimon |
+| `power.chargeLimitTo` | Charge to only %1 | Ŝargi nur ĝis %1 |
 | `power.charging` | Charging | Ŝargado |
 | `power.chargingPhrase1` | Pumping power | Pumpi energion |
 | `power.chargingPhrase2` | Injecting electrons | Injekti elektronojn |
@@ -1021,14 +1125,21 @@ English (brand names and technical tokens).
 | `power.dischargingPhrase9` | Munching reserves | Mastumi rezervojn |
 | `power.fullyCharged` | Fully charged | Plene ŝargita |
 | `power.holding` | Holding | Tenado |
+| `power.holdingAt` | Holding at %1 | Tenante ĉe %1 |
+| `power.lastSleep` | Last sleep | Lasta dormo |
 | `power.onBattery` | On battery | Per baterio |
 | `power.powerProfile` | POWER PROFILE | ENERGIREĜIMO |
 | `power.profileBalanced` | Balanced | Balancita |
 | `power.profilePerformance` | Performance | Rendimenta |
 | `power.profilePowerSaver` | Power-saver | Ŝpara reĝimo |
+| `power.screenOn` | Screen on (24h) | Ekrano ŝaltita (24h) |
+| `power.shallowSleep` | Last sleep stayed shallow (S0ix %1) | Lasta dormo restis malprofunda (S0ix %1) |
 | `power.threshold` | Threshold | Sojlo |
 | `power.timeLeft` | Time left | Restanta tempo |
 | `power.timeToFull` | Time to full | Tempo ĝis plena |
+| `power.topUpOnce` | Top up to 100% once | Plenŝargi ĝis 100% unufoje |
+| `power.usageHourGained` | %1 – %2 gained %3 | %1 – %2 gajnis %3 |
+| `power.usageHourUsed` | %1 – %2 used %3 | %1 – %2 uzis %3 |
 | `reminders.invalidBody` | Enter the number of minutes | Enigu la nombron da minutoj |
 | `reminders.invalidTitle` | Invalid reminder | Nevalida memorigo |
 | `reminders.messagePrompt` | Reminder message... | Mesaĝo de memorigo... |
@@ -1078,8 +1189,8 @@ English (brand names and technical tokens).
 | `tailscale.sendFiles` | Send files | Sendi dosierojn |
 | `tailscale.startingLogin` | Starting Tailscale login… | Komenco de enloko en Tailscale… |
 | `tailscale.statusParseFailed` | Failed to parse tailscale status | Ne eblis analizi la staton de tailscale |
-| `tailscale.renameConnection` | Rename connection | [Missing translation] |
-| `tailscale.renameFailed` | Could not rename Tailscale connection | [Missing translation] |
+| `tailscale.renameConnection` | Rename connection | Renomi konekton |
+| `tailscale.renameFailed` | Could not rename Tailscale connection | Ne eblis renomi konekton de Tailscale |
 | `tailscale.switchFailed` | Account switch failed | Ŝalto de konto malsukcesis |
 | `tailscale.turnOff` | Turn Tailscale off | Malŝalti Tailscale |
 | `tailscale.turnOn` | Turn Tailscale on | Ŝalti Tailscale |
@@ -1098,20 +1209,39 @@ English (brand names and technical tokens).
 | `weather.fetching` | Fetching forecast… | Akirado de prognozo… |
 | `weather.humid` | HUMID | HUMIDO |
 | `weather.searchCity` | Search city | Serĉi urbon |
+| `weather.useAutoLocation` | Use automatic location | Uzi aŭtomatan lokon |
 | `weather.wind` | WIND | VENTO |
 | `wifiqr.generateFailed` | Could not generate the Wi-Fi QR code | Ne eblis generi la Wi-Fi-QR-kodon |
 | `wifiqr.generating` | Generating QR code… | Generado de QR-kodo… |
 | `wifiqr.passwordFailed` | Could not read the Wi-Fi password | Ne eblis legi la pasvorton de Wi-Fi |
 | `wifiqr.scanToJoin` | Scan to join this network | Skanu por aliĝi al ĉi tiu reto |
+| `camera.brightness` | Brightness | Brileco |
+| `camera.contrast` | Contrast | Kontrasto |
+| `camera.gamma` | Gamma | Gamo |
+| `camera.liveMeta` | Live tuning | Tujagordo |
+| `camera.resetTooltip` | Restore default camera tuning | Restarigi defaŭltan kameraagordon |
+| `camera.saturation` | Saturation | Satureco |
+| `camera.tint` | Tint | Nuanco |
+| `camera.title` | Camera | Kamerao |
+| `camera.tooltipActive` | Camera active — click to tune image | Kamerao aktiva — alklaku por agordi bildon |
+| `camera.warmth` | Warmth | Varmeco |
 | `wifiqr.showPassword` | Show password | Montri pasvorton |
+| `dock.background` | Background | Fono |
+| `dock.backgroundAuto` | Auto | Aŭtomata |
+| `dock.backgroundClear` | Clear | Travidebla |
+| `dock.backgroundGlassy` | Glassy | Vitra |
 
 </details>
 
 <details>
-<summary>Left in English (21, for reference)</summary>
+<summary>Left in English (41, for reference)</summary>
 
 - `agents.durationHoursMinutes`: %1h %2m
 - `agents.durationMinutes`: %1m
+- `agents.downloadRate`: %1 MB/s
+- `agents.spendDay`: %1: %2
+- `agents.spendEstimated`: ≈ %1
+- `localModels.speedFact`: %1 tok/s
 - `audio.level.murmur`: Murmur
 - `audio.level.whisper`: Whisper
 - `audio.title`: Audio
@@ -1119,16 +1249,32 @@ English (brand names and technical tokens).
 - `clock.dayMonthFormat`: MMMM d
 - `clock.monthYear`: %1 %2
 - `clock.weekShort`: W
+- `dropbox.etaMinutesOne`: %1 min
 - `dropbox.title`: Dropbox
 - `elsewhen.dateFormat`: ddd MMM d
 - `elsewhen.hoursShort`: %1h
 - `elsewhen.minutesShort`: %1m
 - `media.playPause`: Play/pause
+- `monitor.rotate180`: 180°
+- `monitor.rotate270`: 270°
+- `monitor.rotate90`: 90°
+- `mv7plus.gainValue`: %1 dB
+- `mv7plus.heroTitle`: Shure MV7+
+- `mv7plus.hpf150`: 150 Hz
+- `mv7plus.hpf75`: 75 Hz
+- `mv7plus.percentValue`: %1%
+- `mv7plus.popperLabel`: Popper Stopper
+- `mv7plus.reverbStudio`: Studio
+- `mv7plus.tooltipLive`: Shure MV7+ · %1
 - `network.bandAuto`: Auto
 - `network.ethernet`: Ethernet
 - `network.ping`: Ping
 - `notifications.minutesAgo`: %1m
 - `power.batterySize`: Battery size
+- `power.durationHours`: %1h
+- `power.durationHoursMinutes`: %1h %2m
+- `power.durationMinutes`: %1m
+- `power.usageHourEmpty`: %1 – %2
 - `speedtest.download`: DOWNLOAD
 - `speedtest.upload`: UPLOAD
 
@@ -1136,7 +1282,7 @@ English (brand names and technical tokens).
 
 ## CLI and notifications (`cli.json`) — 306 keys
 
-489 strings translated, 5 intentionally left in
+546 strings translated, 12 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -1144,65 +1290,71 @@ English (brand names and technical tokens).
 
 | Key | English | Esperanto |
 | --- | --- | --- |
-| `about.ageUptimeUpdate` | Age / Uptime / Update | [Missing translation] |
-| `about.days` | one: %1 day / other: %1 days | [Missing translation] |
-| `about.hardware` | Hardware | [Missing translation] |
-| `about.osAge` | OS Age | [Missing translation] |
-| `about.software` | Software | [Missing translation] |
-| `about.update` | Update | [Missing translation] |
-| `about.updatedAt` | %1 at %2 | [Missing translation] |
-| `about.uptime` | Uptime | [Missing translation] |
+| `about.ageUptimeUpdate` | Age / Uptime / Update | Aĝo / Funkcitempo / Ĝisdatigo |
+| `about.days` | one: %1 day / other: %1 days | one: %1 tago / other: %1 tagoj |
+| `about.hardware` | Hardware | Aparataro |
+| `about.osAge` | OS Age | Aĝo de OS |
+| `about.software` | Software | Programaro |
+| `about.update` | Update | Ĝisdatigo |
+| `about.updatedAt` | %1 at %2 | %1 je %2 |
+| `about.uptime` | Uptime | Funkcitempo |
 | `agents.addFailed` | Couldn't add the %1 account | Ne eblis aldoni la konton %1 |
 | `agents.added` | Added %1. | Aldonis %1. |
-| `agents.addedNotSelected` | Added %1, but couldn't switch new sessions to it. | [Missing translation] |
+| `agents.addedNotSelected` | Added %1, but couldn't switch new sessions to it. | Aldonis %1, sed ne eblis ŝalti novajn seancojn al ĝi. |
+| `agents.addedNotSelectedTitle` | %1 account added | Konto de %1 aldonita |
+| `agents.addedNotSelectedBody` | Couldn't switch new sessions to it | Ne eblis ŝalti novajn seancojn al ĝi |
 | `agents.allOver` | All %1 accounts are over %2% | Ĉiuj kontoj %1 superas %2% |
 | `agents.atLimit` | %1 is at %2% of a %3 limit | %1 estas je %2% de limo %3 |
 | `agents.durationDaysHours` | %1d %2h | %1t %2h |
 | `agents.homeFailed` | Couldn't set up a home for the new account. | Ne eblis agordi hejmon por la nova konto. |
 | `agents.installCliFailed` | Installing the %1 CLI didn't finish. | Instalado de la CLI %1 ne finis. |
 | `agents.installingCli` | Installing the %1 CLI… | Instalado de la CLI %1… |
-| `agents.instructionsBackedUp` | Kept your old agent instructions as backups | [Missing translation] |
+| `agents.instructionsBackedUp` | Kept your old agent instructions as backups | Viaj malnovaj agentaj instrukcioj konserviĝis kiel sekurkopioj |
 | `agents.loginUnfinished` | The login didn't finish, so no account was added. | La enloko ne finis, do neniu konto estis aldonita. |
 | `agents.newSessionsUse` | New %1 sessions now use %2 | Novaj seancoj %1 nun uzas %2 |
 | `agents.noAccountNamed` | No %1 account named %2. | Neniu konto %1 nomita %2. |
 | `agents.offerSwitch` | %1 is at %2%. Click to switch new sessions to it. | %1 estas je %2%. Klaku por ŝalti novajn seancojn al ĝi. |
-| `agents.localMissing` | No local model to open | [Missing translation] |
-| `agents.localMissingBody` | Set one up with: omarchy models use best text | [Missing translation] |
-| `agents.chooseForPrompt` | Choose an agent for this task | [Missing translation] |
-| `agents.promptOnClipboard` | %1 takes no starting prompt | [Missing translation] |
-| `agents.promptOnClipboardBody` | Your prompt is on the clipboard. Paste it into the session. | [Missing translation] |
+| `agents.localMissing` | No local model to open | Neniu loka modelo por malfermi |
+| `agents.localMissingBody` | Set one up with: omarchy models use best text | Agordu unu per: omarchy models use best text |
+| `agents.chooseForPrompt` | Choose an agent for this task | Elektu agenton por ĉi tiu tasko |
+| `agents.promptOnClipboard` | %1 takes no starting prompt | %1 ne akceptas komencan inviton |
+| `agents.promptOnClipboardBody` | Your prompt is on the clipboard. Paste it into the session. | Via invito estas en la tondejo. Algluu ĝin en la seancon. |
+| `agents.resumeDirMissing` | Agent resume skipped | Daŭrigo de agento preterlasita |
+| `agents.resumeDirMissingBody` | Saved directory does not exist: %1 | Konservita dosierujo ne ekzistas: %1 |
 | `agents.runningStayOn` | Running sessions stay on %1. | Funkciantaj seancoj restas je %1. |
-| `agents.runningFollow` | Running sessions use it too. | [Missing translation] |
-| `agents.runningCaughtUp` | Running sessions on %1 moved over too. | [Missing translation] |
+| `agents.runningFollow` | Running sessions use it too. | Rulantaj seancoj ankaŭ uzas ĝin. |
+| `agents.runningCaughtUp` | Running sessions on %1 moved over too. | Rulantaj seancoj ĉe %1 ankaŭ transiris. |
 | `agents.sameAccount` | That's %1 (already added). Try again, and sign in as the other account in the private window. | Tio estas %1 (jam aldonita). Reprovu kaj enlokiĝu kiel la alia konto en la privata fenestro. |
 | `agents.sameAccountEmail` | That's %1 (%2). Try again, and sign in as the other account in the private window. | Tio estas %1 (%2). Reprovu kaj enlokiĝu kiel la alia konto en la privata fenestro. |
-| `agents.keyRefused` | %1 didn't accept that key. | [Missing translation] |
-| `agents.keyUnchecked` | Couldn't reach %1 to check that key. Try again in a moment. | [Missing translation] |
-| `agents.apiKeyHint` | It's checked with %1, then saved in OpenCode. | [Missing translation] |
-| `agents.pasteSignInCode` | Once you've signed in, paste the code the page shows here. | [Missing translation] |
+| `agents.keyRefused` | %1 didn't accept that key. | %1 ne akceptis tiun ŝlosilon. |
+| `agents.keyUnchecked` | Couldn't reach %1 to check that key. Try again in a moment. | Ne eblis atingi %1 por kontroli tiun ŝlosilon. Reprovu post momento. |
+| `agents.apiKeyHint` | It's checked with %1, then saved in OpenCode. | Ĝi estas kontrolata ĉe %1, poste konservata en OpenCode. |
+| `agents.pasteSignInCode` | Once you've signed in, paste the code the page shows here. | Post ensaluto, algluu ĉi tie la kodon montritan de la paĝo. |
 | `agents.signInAgainBrowser` | Sign in to %1 again in the browser window that opens. | Reenlokiĝu je %1 en la retumila fenestro kiu malfermiĝas. |
 | `agents.signInAgainPrivate` | Sign in again as this account in the private window that opens. | Reenlokiĝu kiel ĉi tiu konto en la privata fenestro kiu malfermiĝas. |
 | `agents.signInBrowser` | Sign in to %1 in the browser window that opens. | Enlokiĝu je %1 en la retumila fenestro kiu malfermiĝas. |
 | `agents.signInFailed` | The %1 sign-in didn't finish. | La enloko de %1 ne finis. |
 | `agents.signInPrivate` | Sign in as the account you're adding in the private window that opens. | Enlokiĝu kiel la konto kiun vi aldonas en la privata fenestro kiu malfermiĝas. |
-| `agents.readyToCode` | %1 is ready | [Missing translation] |
-| `agents.readyToCodeBody` | Make something cool | [Missing translation] |
-| `agents.readyForMore` | %1 is ready for more | [Missing translation] |
-| `agents.readyForMoreBody` | Tokens now flowing from %1 account | [Missing translation] |
+| `agents.readyToCode` | %1 is ready | %1 pretas |
+| `agents.readyToCodeBody` | Make something cool | Kreu ion bonegan |
+| `agents.readyForMore` | %1 is ready for more | %1 pretas por pli |
+| `agents.readyForMoreBody` | Tokens now flowing from %1 account | Ĵetonoj nun fluas el konto %1 |
+| `agents.readyAgain` | %1 is ready again | %1 denove pretas |
+| `agents.readyAgainBody` | Let those tokens flow | Fluigu tiujn ĵetonojn |
 | `agents.signedIn` | Signed in to %1. | Enlokiĝis je %1. |
 | `agents.signedInAgain` | Signed in to %1 again. | Reenlokiĝis je %1. |
-| `agents.sessionsUse` | %1 sessions now use %2 | [Missing translation] |
+| `agents.sessionsUse` | %1 sessions now use %2 | Seancoj de %1 nun uzas %2 |
 | `agents.stayingOn` | Staying on %1. | Restas je %1. |
 | `agents.stayingOnUntil` | Staying on %1. %2 resets in %3. | Restas je %1. %2 restarigas post %3. |
-| `agents.wrongAccount` | That's %1, not %2. Try again, and sign in as %2. | [Missing translation] |
+| `agents.wrongAccount` | That's %1, not %2. Try again, and sign in as %2. | Tio estas %1, ne %2. Reprovu kaj ensalutu kiel %2. |
 | `animations.disabled` | Animations disabled | Animacioj malaktivaj |
 | `animations.enabled` | Animations enabled | Animacioj aktivaj |
-| `animations.softwareRendering` | Animations off without a GPU | [Missing translation] |
-| `animations.softwareRenderingBody` | No GPU in use, so animations, blur and shadows are off. Appearance > Animations On brings them back. | [Missing translation] |
+| `animations.softwareRendering` | Animations off without a GPU | Animacioj malŝaltitaj sen GPU |
+| `animations.softwareRenderingBody` | No GPU in use, so animations, blur and shadows are off. Appearance > Animations On brings them back. | Neniu GPU estas uzata, do animacioj, malklarigo kaj ombroj estas malŝaltitaj. Aspekto > Animacioj aktivaj reŝaltas ilin. |
 | `audio.micMuted` | Microphone muted | Mikrofono silentigita |
 | `audio.micOn` | Microphone on | Mikrofono aktiva |
 | `audio.noDevices` | No audio devices found | Neniu audi-aparato trovita |
-| `audio.noMicrophone` | No microphone found | [Missing translation] |
+| `audio.noMicrophone` | No microphone found | Neniu mikrofono trovita |
 | `battery.fullyCharged` | Fully charged | Plene ŝargita |
 | `battery.holdingAt` | Holding at %1 | Tenado je %1 |
 | `battery.lowBody` | Battery is down to %1% | La baterio estas malpliĝinta ĝis %1% |
@@ -1215,35 +1367,39 @@ English (brand names and technical tokens).
 | `battlenet.wipePartial` | Wipe the partial prefix and start fresh? | Ĉu viŝi la partan prefikson kaj komenci denove? |
 | `branding.pickAboutImage` | Pick PNG or SVG for About | Elektu PNG aŭ SVG por Pri |
 | `branding.pickScreensaverImage` | Pick PNG or SVG for screensaver | Elektu PNG aŭ SVG por la ekranŝildilo |
-| `browser.notFound` | No default browser found | [Missing translation] |
-| `browser.notFoundHint` | Install a browser or set one with: omarchy default browser <browser> | [Missing translation] |
-| `browser.webappNeedsChromium` | Web apps need a Chromium-based browser | [Missing translation] |
-| `browser.webappNeedsChromiumHint` | Install Chromium with: omarchy install browser chromium | [Missing translation] |
+| `browser.notFound` | No default browser found | Neniu defaŭlta retumilo trovita |
+| `browser.notFoundHint` | Install a browser or set one with: omarchy default browser <browser> | Instalu retumilon aŭ agordu unu per: omarchy default browser <browser> |
+| `browser.restartCloseWindows` | Close the browser's windows to restart it | Fermu la fenestrojn de la retumilo por rekomenci ĝin |
+| `browser.webappNeedsChromium` | Web apps need a Chromium-based browser | Retaplikaĵoj bezonas retumilon bazitan sur Chromium |
+| `browser.webappNeedsChromiumHint` | Install Chromium with: omarchy install browser chromium | Instalu Chromium per: omarchy install browser chromium |
 | `capture.audioNotAdded` | The %1 audio could not be added to this recording. | La audio %1 ne povis esti aldonita al ĉi tiu registrado. |
 | `capture.noRecordingDir` | Screen recording directory does not exist: %1 | La dosierujo por ekranregistrado ne ekzistas: %1 |
 | `capture.noWebcam` | No webcam devices found | Neniu retokamera aparato trovita |
 | `capture.qrCopied` | QR code copied to clipboard | QR-kodo kopiita al tonubo |
 | `capture.qrHelp` | Select a region containing a QR code | Elektu regionon enhavan QR-kodon |
 | `capture.qrNone` | No QR code found | Neniu QR-kodo trovita |
-| `capture.recordingCut` | Cut | [Missing translation] |
-| `capture.recordingDetails` | %1 · %2 | [Missing translation] |
+| `capture.recordingCut` | Cut | Eltondi |
 | `capture.recordingError` | Screen recording error | Eraro pri ekranregistrado |
 | `capture.recordingKilled` | Recording process had to be force-killed. Video may be corrupted. | La registra procezo devis esti forigita perforte. La video povas esti korupta. |
-| `capture.recordingLength` | %1:%2 | [Missing translation] |
-| `capture.recordingLengthHours` | %1:%2:%3 | [Missing translation] |
-| `capture.recordingOpen` | Open | [Missing translation] |
+| `capture.recordingOpen` | Open | Malfermi |
 | `capture.recordingSaved` | Screen recording saved | Ecranregistrado konservita |
-| `capture.recordingSizeB` | %1 B | [Missing translation] |
-| `capture.recordingSizeGB` | %1 GB | [Missing translation] |
-| `capture.recordingSizeKB` | %1 KB | [Missing translation] |
-| `capture.recordingSizeMB` | %1 MB | [Missing translation] |
 | `capture.recordingWithoutAudio` | Recording without %1 audio | Registrado sen audio %1 |
-| `capture.screenshotEdit` | Edit | [Missing translation] |
-| `capture.screenshotOpen` | Open | [Missing translation] |
-| `capture.screenshotSaved` | Screenshot saved | [Missing translation] |
-| `capture.screenshotSavedCopied` | Screenshot saved and copied | [Missing translation] |
+| `capture.screenshotEdit` | Edit | Redakti |
+| `capture.screenshotOpen` | Open | Malfermi |
+| `capture.screenshotSaved` | Screenshot saved | Ekrankopio konservita |
+| `capture.screenshotSavedCopied` | Screenshot saved and copied | Ekrankopio konservita kaj kopiita |
 | `capture.selectWebcam` | Select Webcam | Elektu retokameron |
 | `capture.textCopied` | Copied text from selection to clipboard | Teksto el la elekto kopiita al tonubo |
+| `clipboard.deviceChooserFailed` | Could not choose a device | Ne eblis elekti aparaton |
+| `clipboard.deviceOffline` | Offline | Eksterrete |
+| `clipboard.noTaildropDevices` | No devices are available for Taildrop | Neniu aparato disponeblas por Taildrop |
+| `clipboard.putOnClipboard` | Put on clipboard | Meti en tondejon |
+| `clipboard.received` | Clipboard item received | Tondeja ero ricevita |
+| `clipboard.receivedImage` | Image | Bildo |
+| `clipboard.sendFailed` | Could not send clipboard item | Ne eblis sendi tondejan eron |
+| `clipboard.sendToDevice` | Send clipboard item to… | Sendi tondejan eron al… |
+| `clipboard.sent` | Clipboard item sent | Tondeja ero sendita |
+| `clipboard.unsupportedImage` | This clipboard image format is unsupported | Ĉi tiu formato de tondeja bildo ne estas subtenata |
 | `clipboard.urlCopied` | URL copied to clipboard | URL kopiita al tonubo |
 | `common.disabled` | Disabled | Malaktiva |
 | `common.enabled` | Enabled | Aktiva |
@@ -1257,14 +1413,14 @@ English (brand names and technical tokens).
 | `crash.diagnose` | Click to diagnose with AI | Klaku por diagnozi per AI |
 | `crash.processCrashed` | Process crashed: %1 | Procezo kraŝis: %1 |
 | `default.browserSet` | %1 is now the default browser | %1 estas nun la defaŭlta retumilo |
-| `default.chromeOffer` | Switch to Google Chrome? | [Missing translation] |
-| `default.chromeOfferBody` | It's faster and the new Omarchy default, but you'll be logged out of all sites. | [Missing translation] |
-| `default.chromeOfferDismiss` | Nevermind | [Missing translation] |
-| `default.chromeOfferSwitch` | Switch to Chrome | [Missing translation] |
+| `default.chromeOffer` | Switch to Google Chrome? | Ĉu ŝalti al Google Chrome? |
+| `default.chromeOfferBody` | It's faster and the new Omarchy default, but you'll be logged out of all sites. | Ĝi estas pli rapida kaj la nova defaŭlto de Omarchy, sed vi estos elsalutita el ĉiuj retejoj. |
+| `default.chromeOfferDismiss` | Don't Switch | Ne ŝalti |
+| `default.chromeOfferSwitch` | Switch to Chrome | Ŝalti al Chrome |
 | `default.editorSet` | %1 is now the default editor | %1 estas nun la defaŭlta redaktilo |
 | `default.terminalSet` | %1 is now the default terminal | %1 estas nun la defaŭlta terminalo |
-| `dictation.hexReady` | Hex Dictation Ready | [Missing translation] |
-| `dictation.hint` | Hold Right Alt to dictate, or toggle with Alt + Space. | Tenu Right Alt aŭ F9 por diktii (aŭ ŝalteti per Super + Ctrl + X). |
+| `dictation.hexReady` | Hex Dictation Ready | Diktado de Hex pretas |
+| `dictation.hint` | Hold Right Alt to dictate, or toggle with Alt + Space. | Tenu Right Alt por dikti, aŭ ŝaltetu per Alt + Space. |
 | `dictation.installVoxtype` | Install Voxtype + AI model (~150MB) to enable dictation? | Instali Voxtype + AI-modelon (~150MB) por ebligi diktion? |
 | `dictation.superwhisperReady` | Superwhisper Dictation Ready | Dikcio de Superwhisper preta |
 | `dictation.voxtypeReady` | Voxtype Dictation Ready | Dikcio de Voxtype preta |
@@ -1275,26 +1431,28 @@ English (brand names and technical tokens).
 | `done.failed` | Failed (exit code %1)! Press any key to close... | Malsukcesis (elira kodo %1)! Presu ajn klavon por fermi... |
 | `done.success` | Done! Press any key to close... | Preta! Presu ajn klavon por fermi... |
 | `download.complete` | Download complete | Elŝuto finita |
-| `download.cut` | Cut | [Missing translation] |
+| `download.cut` | Cut | Eltondi |
 | `download.failed` | Download failed | Elŝuto malsukcesis |
 | `download.none` | No video found for download | Neniu video trovita por elŝuti |
-| `download.open` | Open | [Missing translation] |
-| `drive.confirmNewLoginPassword` | Confirm new password | [Missing translation] |
+| `download.open` | Open | Malfermi |
+| `drive.confirmNewLoginPassword` | Confirm new password | Konfirmu novan pasvorton |
 | `drive.confirmNewPassword` | Confirm new encryption password | Konfirmu la novan ĉifran pasvorton |
 | `drive.currentPassword` | Current encryption password | Nuna ĉifra pasvorto |
-| `drive.newLoginPassword` | New password for login and drive encryption | [Missing translation] |
+| `drive.newLoginPassword` | New password for login and drive encryption | Nova pasvorto por ensaluto kaj diskĉifrado |
 | `drive.newPassword` | New encryption password | Nova ĉifra pasvorto |
 | `drive.passwordThatOpens` | Encryption password that opens %1 now (the new one if the change went through) | Ĉifra pasvorto kiu malfermas %1 nun (la nova, se la ŝanĝo sukcesis) |
 | `drive.select` | Select drive | Elektu diskon |
 | `files.selectFile` | Select file | Elektu dosieron |
-| `firstRun.agentBody` | Let your favorite agent help with Omarchy. | [Missing translation] |
-| `firstRun.agentTitle` | Set up your agent | [Missing translation] |
-| `firstRun.fingerprintBody` | Enable sudo and unlocking with your fingerprint. | [Missing translation] |
-| `firstRun.fingerprintTitle` | Setup Fingerprint Reader | [Missing translation] |
-| `firstRun.keybindingsBody` | Super + K for cheatsheet.<br>Super + Space for Omarchy Menu. | [Missing translation] |
-| `firstRun.keybindingsTitle` | Learn Keybindings | [Missing translation] |
-| `firstRun.wifiBody` | Click to configure the wireless network. | [Missing translation] |
-| `firstRun.wifiTitle` | Setup Wi-Fi | [Missing translation] |
+| `firstRun.agentBody` | Let your favorite agent help with Omarchy. | Lasu vian ŝatatan agenton helpi pri Omarchy. |
+| `firstRun.agentTitle` | Set up your agent | Agordu vian agenton |
+| `firstRun.fingerprintBody` | Enable sudo and unlocking with your fingerprint. | Aktivigu sudo kaj malŝloson per via fingrospuro. |
+| `firstRun.fingerprintTitle` | Setup Fingerprint Reader | Agordi fingrospuran legilon |
+| `firstRun.keybindingsBody` | Super + K for cheatsheet.<br>Super + Space for Omarchy Menu. | Super + K por rapida gvidilo.<br>Super + Space por la Omarchy-menuo. |
+| `firstRun.keybindingsTitle` | Learn Keybindings | Lerni klavkombinojn |
+| `firstRun.themeBody` | Change it any time with Super + Ctrl + T | Ŝanĝu ĝin iam ajn per Super + Ctrl + T |
+| `firstRun.themeTitle` | Try a different theme | Provu alian etoson |
+| `firstRun.wifiBody` | Click to configure the wireless network. | Alklaku por agordi la sendratan reton. |
+| `firstRun.wifiTitle` | Setup Wi-Fi | Agordi Wi-Fi |
 | `font.cjkChanged` | Chinese, Japanese, and Korean glyph forms changed | Skribformoj de la ĉina, japanaj kaj koreaj lingvoj ŝanĝiĝis |
 | `font.restartAppsToSeeChange` | Restart open apps to see the change | Rekomenci malfermitajn aplikaĵojn por vidi la ŝanĝon |
 | `font.restartToSeeChange` | You must restart %1 to see font change | Vi devas rekomenci %1 por vidi la ŝanĝon de tiparo |
@@ -1303,26 +1461,30 @@ English (brand names and technical tokens).
 | `games.noCores` | No RetroArch cores found | Neniu kerno de RetroArch trovita |
 | `games.pickGame` | Retro game | Retroludo |
 | `games.startHint` | Start it with Super + Space | Startu ĝin per Super + Space |
-| `games.vibesRemoveTitle` | Remove a Game Vibes game | [Missing translation] |
-| `games.vibesRemoved` | Game removed | [Missing translation] |
-| `games.vibesRepoPlaceholder` | Git repo URL of a game (https or git@host:org/repo.git) | [Missing translation] |
-| `gitSetup.emailPrompt` | Email address>  | [Missing translation] |
-| `gitSetup.ghSignIn` | Sign in to GitHub? | [Missing translation] |
-| `gitSetup.ghSignedIn` | Already signed in to GitHub. | [Missing translation] |
-| `gitSetup.intro` | Set the name and email used for your git commits. | [Missing translation] |
-| `gitSetup.namePlaceholder` | Your full name | [Missing translation] |
-| `gitSetup.namePrompt` | Full name>  | [Missing translation] |
+| `games.vibesRemoveTitle` | Remove a Game Vibes game | Forigi ludon de Game Vibes |
+| `games.vibesRemoved` | Game removed | Ludo forigita |
+| `games.vibesRepoPlaceholder` | Git repo URL of a game (https or git@host:org/repo.git) | Git-deponeja URL de ludo (https aŭ git@host:org/repo.git) |
+| `gitSetup.emailPrompt` | Email address>  | Retpoŝtadreso>  |
+| `gitSetup.ghSignIn` | Sign in to GitHub? | Ĉu ensaluti en GitHub? |
+| `gitSetup.ghSignedIn` | Already signed in to GitHub. | Jam ensalutinta en GitHub. |
+| `gitSetup.ghTokenIntro` | Generate the token on the GitHub page opening in your browser, then paste it here. | Generu la ĵetonon en la paĝo de GitHub malfermiĝanta en via retumilo, poste algluu ĝin ĉi tie. |
+| `gitSetup.ghTokenPrompt` | Token>  | Ĵetono>  |
+| `gitSetup.intro` | Set the name and email used for your git commits. | Agordu la nomon kaj retpoŝtadreson uzatajn por viaj git-enmetoj. |
+| `gitSetup.namePlaceholder` | Your full name | Via plena nomo |
+| `gitSetup.namePrompt` | Full name>  | Plena nomo>  |
 | `gpu.enableDedicated` | Enable dedicated GPU and reboot? | Ŝalti dediĉitan GPU kaj rekomenci? |
+| `gpu.integratedActive` | Running on integrated GPU | Rulanta sur integrita GPU |
+| `gpu.switchToDgpuHint` | Switch to your dedicated GPU in Trigger > Hardware > Switch to dGPU for better gaming performance. | Ŝaltu al via dediĉita GPU en Ŝaltilo > Aparataro > Ŝalti al dGPU por pli bona luda rendimento. |
 | `gpu.useIntegrated` | Use only integrated GPU and reboot? | Uzi nur integritan GPU kaj rekomenci? |
 | `hermes.deleteData` | Also delete ~/.hermes and ~/.config/Hermes (%1: chats, memories, skills, connections and tokens)? | Ĉu forigi ankaŭ ~/.hermes kaj ~/.config/Hermes (%1: babiladoj, memoroj, fakoj, konektoj kaj ĵetonoj)? |
-| `icons.removeExtraTitle` | Remove extra icon set | [Missing translation] |
-| `icons.removed` | Icon set removed | [Missing translation] |
-| `icons.repoPlaceholder` | Git repo URL (https or git@host:org/repo.git) | [Missing translation] |
-| `input.inputMethodsFailed` | Input methods could not be updated | [Missing translation] |
-| `input.keyboardLayoutsFailed` | Keyboard layouts could not be updated | [Missing translation] |
-| `input.keyboardLayoutRequired` | Select at least one keyboard layout | [Missing translation] |
-| `input.keyboardLayoutOverride` | Your personal keyboard layout override takes precedence over this selection | [Missing translation] |
-| `input.installEngineToUse` | Install %1 to use %2 | [Missing translation] |
+| `icons.removeExtraTitle` | Remove extra icon set | Forigi aldonan piktogramaron |
+| `icons.removed` | Icon set removed | Piktogramaro forigita |
+| `icons.repoPlaceholder` | Git repo URL (https or git@host:org/repo.git) | Git-deponeja URL (https aŭ git@host:org/repo.git) |
+| `input.inputMethodsFailed` | Input methods could not be updated | Ne eblis ĝisdatigi enigmetodojn |
+| `input.keyboardLayoutsFailed` | Keyboard layouts could not be updated | Ne eblis ĝisdatigi klavararanĝojn |
+| `input.keyboardLayoutRequired` | Select at least one keyboard layout | Elektu almenaŭ unu klavararanĝon |
+| `input.keyboardLayoutOverride` | Your personal keyboard layout override takes precedence over this selection | Via persona klavararanĝa superrego havas prioritaton super ĉi tiu elekto |
+| `input.installEngineToUse` | Install %1 to use %2 | Instalu %1 por uzi %2 |
 | `input.touchpadDisabled` | Touchpad disabled | Tuŝplado malŝaltita |
 | `input.touchpadEnabled` | Touchpad enabled | Tuŝplado ŝaltita |
 | `input.touchscreenDisabled` | Touchscreen disabled | Tuŝekrano malŝaltita |
@@ -1359,49 +1521,53 @@ English (brand names and technical tokens).
 | `monitor.onlyDisplay` | Can't disable the only active display | Ne eblas malŝalti la solan aktivan ekranon |
 | `monitor.unsafeName` | Refusing unsafe monitor name | Refuzas nesekuran nomon de monitoro |
 | `nordvpn.rebootNow` | Reboot now to make NordVPN usable? | Rekomenci nun por NordVPN funkciu? |
+| `oom.closed` | Closed %1 to free memory | Fermis %1 por liberigi memoron |
+| `oom.closedGeneric` | Closed an app to free memory | Fermis aplikaĵon por liberigi memoron |
+| `oom.stoppedProcess` | Stopped a process in %1 to free memory | Haltigis procezon en %1 por liberigi memoron |
+| `oom.stoppedProcessGeneric` | Stopped a process to free memory | Haltigis procezon por liberigi memoron |
+| `oom.title` | Out of memory | Memoro elĉerpita |
 | `openclaw.deleteData` | Also delete ~/.openclaw (%1: chats, memories, credentials, downloaded plugins, and OpenClaw itself)? | Ĉu forigi ankaŭ ~/.openclaw (%1: babiladoj, memoroj, akreditaĵoj, elŝutitaj kromprogramoj kaj OpenClaw mem)? |
-| `ownerSetup.continuing` | Continuing setup for user: %1 | [Missing translation] |
-| `ownerSetup.eulaAccept` | Accept | [Missing translation] |
-| `ownerSetup.eulaDecline` | Decline | [Missing translation] |
-| `ownerSetup.eulaDeclined` | This machine can only be set up once the agreement is accepted. Nothing on it has changed, and setup starts again the next time it is turned on. | [Missing translation] |
-| `ownerSetup.eulaPrompt` | Do you accept this agreement? | [Missing translation] |
-| `ownerSetup.eulaScroll` | ↑ ↓ to read on | [Missing translation] |
-| `ownerSetup.eulaShutDownNo` | No, back to the agreement | [Missing translation] |
-| `ownerSetup.eulaShutDownPrompt` | Shut down this machine? | [Missing translation] |
-| `ownerSetup.eulaShutDownYes` | Yes, shut down | [Missing translation] |
-| `ownerSetup.eulaTitle` | %1 License Agreement | [Missing translation] |
-| `ownerSetup.failed` | Setup hit an error (details in %1). | [Missing translation] |
-| `ownerSetup.finalizeWarning` | User finalization reported errors (see %1). | [Missing translation] |
-| `ownerSetup.keyboardFailed` | Setup could not set a keyboard layout on this machine. | [Missing translation] |
-| `ownerSetup.keyboardRetry` | Could not set the %1 keyboard layout. Choose it again. | [Missing translation] |
-| `ownerSetup.progress` | Setting up your machine | [Missing translation] |
-| `ownerSetup.rebootNo` | No, keep setting up | [Missing translation] |
-| `ownerSetup.rebootNote` | Setup starts again after the reboot. | [Missing translation] |
-| `ownerSetup.rebootPrompt` | Reboot this machine? | [Missing translation] |
-| `ownerSetup.rebootYes` | Yes, reboot | [Missing translation] |
-| `ownerSetup.retryNo` | Drop to console | [Missing translation] |
-| `ownerSetup.retryPrompt` | Retry first-boot setup? | [Missing translation] |
-| `ownerSetup.retryYes` | Try again | [Missing translation] |
-| `ownerSetup.samePassword` | Setup already set the disk password. Enter that same password. | [Missing translation] |
-| `ownerSetup.tip.clipboard` | Super + Ctrl + V opens the clipboard manager | [Missing translation] |
-| `ownerSetup.tip.colorPicker` | Super + Print picks a color from anywhere on screen | [Missing translation] |
-| `ownerSetup.tip.keybindings` | Super + K shows all the key bindings | [Missing translation] |
-| `ownerSetup.tip.localSend` | Share files with phones and laptops using LocalSend | [Missing translation] |
-| `ownerSetup.tip.media` | Edit images with Pinta, trim videos with Omacut, docs with LibreOffice | [Missing translation] |
-| `ownerSetup.tip.menu` | Super + Space opens the Omarchy menu for apps, settings, and more | [Missing translation] |
-| `ownerSetup.tip.ocr` | Super + Ctrl + Print grabs text off the screen with OCR | [Missing translation] |
-| `ownerSetup.tip.reminders` | Set a reminder with Super + Ctrl + R | [Missing translation] |
-| `ownerSetup.tip.screenshots` | Print takes a screenshot, Alt + Print records the screen | [Missing translation] |
-| `ownerSetup.tip.signPdfs` | Sign PDFs and fill them in with Signed | [Missing translation] |
-| `ownerSetup.tip.superKey` | Super is the Windows or command key on your keyboard | [Missing translation] |
-| `ownerSetup.tip.terminal` | Super + Return opens a terminal, Super + Shift + Return the browser | [Missing translation] |
-| `ownerSetup.tip.themes` | Switch themes from Appearance > Theme in the Omarchy menu | [Missing translation] |
-| `ownerSetup.tip.transparentBar` | Double-click the menu bar to make it transparent | [Missing translation] |
-| `ownerSetup.tip.update` | Keep the system fresh with Update in the Omarchy menu | [Missing translation] |
-| `ownerSetup.tip.webApps` | Turn any website into an app with Install > Web App in the menu | [Missing translation] |
-| `ownerSetup.tip.windows` | Run a full Windows VM via Install > Windows in the menu | [Missing translation] |
-| `ownerSetup.tip.workspaces` | Super + 1 through 0 switches workspaces, add Shift to bring the window | [Missing translation] |
-| `ownerSetup.tipLine` | Tip: %1 | [Missing translation] |
+| `ownerSetup.continuing` | Continuing setup for user: %1 | Daŭrigas agordon por uzanto: %1 |
+| `ownerSetup.eulaAccept` | Accept | Akcepti |
+| `ownerSetup.eulaDecline` | Decline | Rifuzi |
+| `ownerSetup.eulaDeclined` | This machine can only be set up once the agreement is accepted. Nothing on it has changed, and setup starts again the next time it is turned on. | Ĉi tiu maŝino povas esti agordita nur post akcepto de la interkonsento. Nenio ŝanĝiĝis, kaj la agordo rekomenciĝos je la sekva ŝalto. |
+| `ownerSetup.eulaPrompt` | Do you accept this agreement? | Ĉu vi akceptas ĉi tiun interkonsenton? |
+| `ownerSetup.eulaScroll` | ↑ ↓ to read on | ↑ ↓ por plu legi |
+| `ownerSetup.eulaShutDownNo` | No, back to the agreement | Ne, reen al la interkonsento |
+| `ownerSetup.eulaShutDownPrompt` | Shut down this machine? | Ĉu malŝalti ĉi tiun maŝinon? |
+| `ownerSetup.eulaShutDownYes` | Yes, shut down | Jes, malŝalti |
+| `ownerSetup.eulaTitle` | %1 License Agreement | Licenca interkonsento de %1 |
+| `ownerSetup.failed` | Setup hit an error (details in %1). | Agordo renkontis eraron (detaloj en %1). |
+| `ownerSetup.finalizeWarning` | User finalization reported errors (see %1). | Fino de uzantagordo raportis erarojn (vidu %1). |
+| `ownerSetup.keyboardFailed` | Setup could not set a keyboard layout on this machine. | Agordo ne povis starigi klavararanĝon en ĉi tiu maŝino. |
+| `ownerSetup.keyboardRetry` | Could not set the %1 keyboard layout. Choose it again. | Ne eblis starigi la klavararanĝon %1. Elektu ĝin denove. |
+| `ownerSetup.rebootNo` | No, keep setting up | Ne, daŭrigi agordon |
+| `ownerSetup.rebootNote` | Setup starts again after the reboot. | Agordo rekomenciĝos post la rekomenco. |
+| `ownerSetup.rebootPrompt` | Reboot this machine? | Ĉu rekomenci ĉi tiun maŝinon? |
+| `ownerSetup.rebootYes` | Yes, reboot | Jes, rekomenci |
+| `ownerSetup.retryNo` | Drop to console | Iri al konzolo |
+| `ownerSetup.retryPrompt` | Retry first-boot setup? | Ĉu reprovi unuastartigan agordon? |
+| `ownerSetup.retryYes` | Try again | Reprovi |
+| `ownerSetup.samePassword` | Setup already set the disk password. Enter that same password. | Agordo jam starigis la diskpasvorton. Enigu tiun saman pasvorton. |
+| `ownerSetup.tip.clipboard` | Super + Ctrl + V opens the clipboard manager | Super + Ctrl + V malfermas la tondejan administrilon |
+| `ownerSetup.tip.colorPicker` | Super + Print picks a color from anywhere on screen | Super + Print elektas koloron ie ajn sur la ekrano |
+| `ownerSetup.tip.keybindings` | Super + K shows all the key bindings | Super + K montras ĉiujn klavkombinojn |
+| `ownerSetup.tip.localSend` | Share files with phones and laptops using LocalSend | Kunhavigu dosierojn kun telefonoj kaj tekokomputiloj per LocalSend |
+| `ownerSetup.tip.media` | Edit images with Pinta, trim videos with Omacut, docs with LibreOffice | Redaktu bildojn per Pinta, stucu filmetojn per Omacut, dokumentojn per LibreOffice |
+| `ownerSetup.tip.menu` | Super + Space opens the Omarchy menu for apps, settings, and more | Super + Space malfermas la Omarchy-menuon por aplikaĵoj, agordoj kaj pli |
+| `ownerSetup.tip.ocr` | Super + Ctrl + Print grabs text off the screen with OCR | Super + Ctrl + Print kaptas tekston el la ekrano per OCR |
+| `ownerSetup.tip.reminders` | Set a reminder with Super + Ctrl + R | Agordu memorigilon per Super + Ctrl + R |
+| `ownerSetup.tip.screenshots` | Print takes a screenshot, Alt + Print records the screen | Print faras ekrankopion, Alt + Print registras la ekranon |
+| `ownerSetup.tip.signPdfs` | Sign PDFs and fill them in with Signed | Subskribu kaj plenigu PDF-ojn per Signed |
+| `ownerSetup.tip.superKey` | Super is the Windows or command key on your keyboard | Super estas la Windows- aŭ Command-klavo sur via klavaro |
+| `ownerSetup.tip.terminal` | Super + Return opens a terminal, Super + Shift + Return the browser | Super + Return malfermas terminalon, Super + Shift + Return la retumilon |
+| `ownerSetup.tip.themes` | Switch themes from Appearance > Theme in the Omarchy menu | Ŝanĝu etosojn el Aspekto > Etoso en la Omarchy-menuo |
+| `ownerSetup.tip.transparentBar` | Double-click the menu bar to make it transparent | Duoble alklaku la menustripon por fari ĝin travidebla |
+| `ownerSetup.tip.update` | Keep the system fresh with Update in the Omarchy menu | Tenu la sistemon aktuala per Ĝisdatigi en la Omarchy-menuo |
+| `ownerSetup.tip.webApps` | Turn any website into an app with Install > Web App in the menu | Faru ajnan retejon aplikaĵo per Instali > Retaplikaĵo en la menuo |
+| `ownerSetup.tip.windows` | Run a full Windows VM via Install > Windows in the menu | Rulu plenan Windows VM per Instali > Windows en la menuo |
+| `ownerSetup.tip.workspaces` | Super + 1 through 0 switches workspaces, add Shift to bring the window | Super + 1 ĝis 0 ŝanĝas laborspacojn, aldonu Shift por kunporti la fenestron |
+| `ownerSetup.tipLine` | Tip: %1 | Konsilo: %1 |
 | `perplexity.deleteData` | Also delete your Perplexity data (%1: logins, settings, secret vault and device identity)? | Ĉu forigi ankaŭ viajn Perplexity-datojn (%1: enlokoj, agordoj, sekura trezoro kaj identeco de la aparato)? |
 | `plugin.barSection` | Place %1 in which bar section? | En kiun sekcion de la stripo meti %1? |
 | `plugin.cloneTitle` | Clone plugin | Kloni kromprogramon |
@@ -1423,10 +1589,10 @@ English (brand names and technical tokens).
 | `plugin.replacedByClone` | Original plugin has been replace by clone. | La originala kromprogramo estis anstataŭigita per la klono. |
 | `preinstalls.confirmRemove` | Are you sure you want to remove all preinstalled web apps, TUI wrappers, and desktop applications? | Ĉu vi certas, ke vi volas forigi ĉiujn preinstalajn retan aplikaĵojn, TUI-om wrapperojn kaj labortablajn aplikaĵojn? |
 | `preinstalls.confirmRestore` | Are you sure you want to restore all preinstalled web apps, TUI wrappers, and desktop applications? | Ĉu vi certas, ke vi volas restarigi ĉiujn preinstalajn retan aplikaĵojn, TUI-om wrapperojn kaj labortablajn aplikaĵojn? |
-| `region.changed` | Dates and numbers are now written as in %1 | [Missing translation] |
-| `region.followsLanguage` | Dates and numbers are now written as in your language | [Missing translation] |
-| `region.formatsTitle` | Formats | [Missing translation] |
-| `region.sameAsLanguage` | Same as language | [Missing translation] |
+| `region.changed` | Dates and numbers are now written as in %1 | Datoj kaj nombroj nun skribiĝas kiel en %1 |
+| `region.followsLanguage` | Dates and numbers are now written as in your language | Datoj kaj nombroj nun skribiĝas laŭ via lingvo |
+| `region.formatsTitle` | Formats | Formatoj |
+| `region.sameAsLanguage` | Same as language | Same kiel lingvo |
 | `reminder.cleared` | All reminders have been cleared | Ĉiuj memorigoj estis vakigita |
 | `reminder.count` | one: %1 reminder / other: %1 reminders | one: %1 memorigo / other: %1 memorigoj |
 | `reminder.customInMinutes` | one: %1 in %2 minute / other: %1 in %2 minutes | one: %1 post %2 minuto / other: %1 post %2 minutoj |
@@ -1459,37 +1625,40 @@ English (brand names and technical tokens).
 | `reset.stopUsing` | Do not keep using this machine — changes made now will be lost. | Ne plu uzi ĉi tiun maŝinon — ŝanĝoj faritaj nun estos perditaj. |
 | `reset.typeToContinue` | Type '%1' to continue | Tajpu “%1” por daŭrigi |
 | `reset.willErase` | This will permanently erase: | Ĉi tio permanente forviŝos: |
+| `reset.switchPending` | Finish the switch to systemd-boot first, or undo it with omarchy-boot-switch revert. | Unue finu la transiron al systemd-boot, aŭ malfaru ĝin per omarchy-boot-switch revert. |
+| `reset.switchFinishing` | The switch to systemd-boot is finishing. Reboot to let it finish, then reset. | La transiro al systemd-boot finiĝas. Rekomencu por lasi ĝin fini, poste restarigu. |
+| `reset.restorePending` | A snapshot restore is waiting for a reboot. Reboot to finish it, or cancel it with omarchy-snapshot restore --cancel. | Restarigo de momentfoto atendas rekomencigon. Rekomencu por fini ĝin, aŭ nuligu ĝin per omarchy-snapshot restore --cancel. |
 | `screensaver.disabled` | Screensaver disabled | Ecranŝildilo malaktiva |
 | `screensaver.enabled` | Screensaver enabled | Ecranŝildilo aktiva |
-| `setupForm.confirmPlaceholder` | Must match the password you just typed | [Missing translation] |
-| `setupForm.confirmPrompt` | Confirm>  | [Missing translation] |
-| `setupForm.hostnameInvalid` | Hostname must be 1-63 letters, digits, or dashes, and cannot start or end with a dash | [Missing translation] |
-| `setupForm.hostnamePrompt` | Hostname>  | [Missing translation] |
-| `setupForm.keyboardHeader` | Select keyboard layout | [Missing translation] |
-| `setupForm.languageHeader` | Language | [Missing translation] |
-| `setupForm.machineIntro` | Let's setup your machine... | [Missing translation] |
-| `setupForm.passwordBlank` | Your password can't be blank! | [Missing translation] |
-| `setupForm.passwordMismatch` | Passwords didn't match! | [Missing translation] |
-| `setupForm.passwordPlaceholder` | Used for user + root, and disk encryption when enabled | [Missing translation] |
-| `setupForm.passwordPrompt` | Password>  | [Missing translation] |
-| `setupForm.reviewChange` | No, change it | [Missing translation] |
-| `setupForm.reviewField` | Field | [Missing translation] |
-| `setupForm.reviewHostname` | Hostname | [Missing translation] |
-| `setupForm.reviewKeyboard` | Keyboard | [Missing translation] |
-| `setupForm.reviewLanguage` | Language | [Missing translation] |
-| `setupForm.reviewPassword` | Password | [Missing translation] |
-| `setupForm.reviewPrompt` | Does this look right? | [Missing translation] |
-| `setupForm.reviewTimezone` | Timezone | [Missing translation] |
-| `setupForm.reviewUsername` | Username | [Missing translation] |
-| `setupForm.reviewValue` | Value | [Missing translation] |
-| `setupForm.reviewYes` | Yes | [Missing translation] |
-| `setupForm.timezoneHeader` | Timezone | [Missing translation] |
-| `setupForm.timezonePlaceholder` | Filter... | [Missing translation] |
-| `setupForm.usernameInvalid` | Username must be alphanumeric with no spaces | [Missing translation] |
-| `setupForm.usernamePlaceholder` | Alphanumeric without spaces (like dhh) | [Missing translation] |
-| `setupForm.usernamePrompt` | Username>  | [Missing translation] |
-| `setupForm.usernameReserved` | Username is reserved for system | [Missing translation] |
-| `setupForm.usernameTaken` | That username already exists on this machine | [Missing translation] |
+| `setupForm.confirmPlaceholder` | Must match the password you just typed | Devas kongrui kun la pasvorto, kiun vi ĵus tajpis |
+| `setupForm.confirmPrompt` | Confirm>  | Konfirmi>  |
+| `setupForm.hostnameInvalid` | Hostname must be 1-63 letters, digits, or dashes, and cannot start or end with a dash | Gastignomo devas havi 1–63 literojn, ciferojn aŭ streketojn, kaj ne rajtas komenciĝi nek finiĝi per streketo |
+| `setupForm.hostnamePrompt` | Hostname>  | Gastignomo>  |
+| `setupForm.keyboardHeader` | Select keyboard layout | Elektu klavararanĝon |
+| `setupForm.languageHeader` | Language | Lingvo |
+| `setupForm.machineIntro` | Let's setup your machine... | Ni agordu vian maŝinon... |
+| `setupForm.passwordBlank` | Your password can't be blank! | Via pasvorto ne rajtas esti malplena! |
+| `setupForm.passwordMismatch` | Passwords didn't match! | La pasvortoj ne kongruis! |
+| `setupForm.passwordPlaceholder` | Used for user + root, and disk encryption | Uzata por uzanto + root, kaj diskĉifrado |
+| `setupForm.passwordPrompt` | Password>  | Pasvorto>  |
+| `setupForm.reviewChange` | No, change it | Ne, ŝanĝi ĝin |
+| `setupForm.reviewField` | Field | Kampo |
+| `setupForm.reviewHostname` | Hostname | Gastignomo |
+| `setupForm.reviewKeyboard` | Keyboard | Klavaro |
+| `setupForm.reviewLanguage` | Language | Lingvo |
+| `setupForm.reviewPassword` | Password | Pasvorto |
+| `setupForm.reviewPrompt` | Does this look right? | Ĉu tio aspektas ĝusta? |
+| `setupForm.reviewTimezone` | Timezone | Horzono |
+| `setupForm.reviewUsername` | Username | Uzantnomo |
+| `setupForm.reviewValue` | Value | Valoro |
+| `setupForm.reviewYes` | Yes | Jes |
+| `setupForm.timezoneHeader` | Timezone | Horzono |
+| `setupForm.timezonePlaceholder` | Filter... | Filtri... |
+| `setupForm.usernameInvalid` | Username must be alphanumeric with no spaces | Uzantnomo devas esti alfanumbra sen spacoj |
+| `setupForm.usernamePlaceholder` | Alphanumeric without spaces (like dhh) | Alfanumbra sen spacoj (kiel dhh) |
+| `setupForm.usernamePrompt` | Username>  | Uzantnomo>  |
+| `setupForm.usernameReserved` | Username is reserved for system | Uzantnomo estas rezervita por la sistemo |
+| `setupForm.usernameTaken` | That username already exists on this machine | Tiu uzantnomo jam ekzistas en ĉi tiu maŝino |
 | `share.chooserClosed` | The file chooser did not open | La dosierelektilo ne malfermiĝis |
 | `share.couldNot` | Could not share | Ne eblis kunhavigi |
 | `share.filesTitle` | Share files | Kunhavigi dosierojn |
@@ -1503,15 +1672,15 @@ English (brand names and technical tokens).
 | `suspend.availableInMenu` | Suspend now available in system menu | Dormo nun disponebla en la siste-menuo |
 | `suspend.removedFromMenu` | Suspend removed from system menu | Dormo forigita el la siste-menuo |
 | `suspend.turnedOffOnMachine` | Suspend is turned off on this machine | Dormo estas malŝaltita sur ĉi tiu maŝino |
-| `system.firmwareFailed` | Reboot to BIOS failed | [Missing translation] |
-| `system.firmwareRetry` | Could not reboot into the firmware setup. This machine may not support it. | [Missing translation] |
+| `system.firmwareFailed` | Reboot to BIOS failed | Rekomenco en BIOS malsukcesis |
+| `system.firmwareRetry` | Could not reboot into the firmware setup. This machine may not support it. | Ne eblis rekomenci en la firmvarajn agordojn. Ĉi tiu maŝino eble ne subtenas tion. |
 | `system.loggingOut` | Logging out | Elsalutado |
 | `system.logoutFailed` | Logout failed | Elsaluto malsukcesis |
 | `system.logoutRetry` | Could not complete logout. Please try again. | Ne eblis fini elsaluton. Bonvolu reprovi. |
 | `system.rebootFailed` | Reboot failed | Rekomenco malsukcesis |
 | `system.rebootRetry` | Could not complete reboot. Please try again. | Ne eblis fini rekomencon. Bonvolu reprovi. |
 | `system.rebooting` | Rebooting | Rekomenco |
-| `system.rebootingToFirmware` | Rebooting to BIOS | [Missing translation] |
+| `system.rebootingToFirmware` | Rebooting to BIOS | Rekomencante en BIOS |
 | `system.shutdownFailed` | Shutdown failed | Malŝalto malsukcesis |
 | `system.shutdownRetry` | Could not complete shutdown. Please try again. | Ne eblis fini malŝalton. Bonvolu reprovi. |
 | `system.shuttingDown` | Shutting down | Malŝaltado |
@@ -1571,44 +1740,77 @@ English (brand names and technical tokens).
 | `update.rebootRequired` | Updates require reboot. Ready? | Ĝisdatigoj postulas rekomencon. Preta? |
 | `update.removeOrphans` | one: Remove %1 orphaned package? / other: Remove %1 orphaned packages? | one: Forigi %1 orfanan pakaĵon? / other: Forigi %1 orfanajn pakaĵojn? |
 | `update.whatsNew` | What's new: %1 | Kio estas nova: %1 |
-| `update.failed` | Something went wrong during the update! | [Missing translation] |
-| `update.failedReview` | Please review the output above carefully, correct the error, and retry the update. | [Missing translation] |
-| `update.failedHelp` | If you need assistance, get help from the community at %1 | [Missing translation] |
-| `update.noSnapshot` | Continuing the update without a snapshot. | [Missing translation] |
-| `update.miseFailed` | Some mise tools could not be updated. Review the errors above and run %1 to retry. | [Missing translation] |
-| `update.bootUnverified` | The update is not finished: its boot files did not pass verification (see above). Do not reboot until %1 completes. | [Missing translation] |
-| `update.cancelled` | Update cancelled | [Missing translation] |
-| `update.needsFreeSpace` | You need at least %1 GiB free to safely update Omarchy. | [Missing translation] |
-| `update.alreadyRunning` | An Omarchy update is already running. | [Missing translation] |
-| `update.pruneCache` | Prune package cache | [Missing translation] |
-| `update.pruneFailed` | Could not prune the package cache. | [Missing translation] |
-| `update.devCheckout` | Update Omarchy dev checkout | [Missing translation] |
-| `update.devCheckoutSkipped` | Skip Omarchy dev checkout update (current branch has no upstream) | [Missing translation] |
-| `update.signingKeys` | Update signing keys | [Missing translation] |
-| `update.keysCorrect` | Keys are correct | [Missing translation] |
-| `update.systemPackages` | Update system packages | [Missing translation] |
-| `update.migrationsWaiting` | Waiting for pacman transaction to finish before running Omarchy migrations... | [Missing translation] |
-| `update.migrationsDeferred` | Pacman transaction is still running; Omarchy migrations will retry on next login. | [Missing translation] |
-| `update.migration` | Running migration (%1) | [Missing translation] |
-| `update.migrationDeferred` | Migration %1 is waiting for a package update; it and the migrations after it will run on the next update or login. | [Missing translation] |
-| `update.orphans` | Orphan system packages | [Missing translation] |
-| `update.orphansFound` | one: %1 orphaned package found. Re-run %2 in a terminal to review or remove it. / other: %1 orphaned packages found. Re-run %2 in a terminal to review or remove them. | [Missing translation] |
-| `update.keepingOrphans` | Keeping orphaned packages. | [Missing translation] |
-| `update.removingOrphans` | Removing orphan system packages | [Missing translation] |
-| `update.rebootLater` | %1 Run %2 when ready. | [Missing translation] |
-| `update.restartingService` | Restarting %1 | [Missing translation] |
-| `update.restartingShell` | Restarting shell | [Missing translation] |
-| `update.pluginsReloaded` | All plugins have been reloaded | [Missing translation] |
-| `update.mise` | Update mise tools | [Missing translation] |
-| `update.aur` | Update AUR packages | [Missing translation] |
-| `update.aurUnavailable` | AUR is unavailable (so skipping updates) | [Missing translation] |
-| `update.bootNotVerified` | The boot files were not verified. This machine predates its platform's boot package; updates verify them once it is installed. | [Missing translation] |
-| `snapshot.noConfigs` | No Snapper configs found, so no snapshot was created. | [Missing translation] |
-| `snapshot.configure` | Configure Snapper with: %1 | [Missing translation] |
-| `snapshot.create` | Create system snapshot | [Missing translation] |
-| `snapshot.bootSelectable` | Snapshots can be selected during boot. | [Missing translation] |
-| `weather.status` | %1  ·  Temp %2  ·  Wind %3 | [Missing translation] |
-| `weather.unavailable` | Weather unavailable | [Missing translation] |
+| `update.failed` | Something went wrong during the update! | Io misfunkciis dum la ĝisdatigo! |
+| `update.failedReview` | Please review the output above carefully, correct the error, and retry the update. | Bonvolu zorge kontroli la supran eligon, korekti la eraron kaj reprovi la ĝisdatigon. |
+| `update.failedHelp` | If you need assistance, get help from the community at %1 | Se vi bezonas helpon, petu la komunumon ĉe %1 |
+| `update.noSnapshot` | Continuing the update without a snapshot. | Daŭrigas la ĝisdatigon sen momentfoto. |
+| `update.miseFailed` | Some mise tools could not be updated. Review the errors above and run %1 to retry. | Kelkaj mise-iloj ne povis esti ĝisdatigitaj. Kontrolu la suprajn erarojn kaj rulu %1 por reprovi. |
+| `update.aurFailed` | Some AUR packages could not be updated. Review the errors above and run %1 to retry. | Kelkaj AUR-pakaĵoj ne povis esti ĝisdatigitaj. Kontrolu la suprajn erarojn kaj rulu %1 por reprovi. |
+| `update.bootUnverified` | The update is not finished: its boot files did not pass verification (see above). Do not reboot until %1 completes. | La ĝisdatigo ne finiĝis: ĝiaj startigaj dosieroj ne pasis kontrolon (vidu supre). Ne rekomencu ĝis %1 finiĝas. |
+| `update.cancelled` | Update cancelled | Ĝisdatigo nuligita |
+| `update.needsFreeSpace` | You need at least %1 GiB free to safely update Omarchy. | Vi bezonas almenaŭ %1 GiB liberan por sekure ĝisdatigi Omarchy. |
+| `update.alreadyRunning` | An Omarchy update is already running. | Ĝisdatigo de Omarchy jam rulas. |
+| `update.pruneCache` | Prune package cache | Purigi pakaĵan kaŝmemoron |
+| `update.pruneFailed` | Could not prune the package cache. | Ne eblis purigi la pakaĵan kaŝmemoron. |
+| `update.devCheckout` | Update Omarchy dev checkout | Ĝisdatigi programistan kopion de Omarchy |
+| `update.devCheckoutSkipped` | Skip Omarchy dev checkout update (current branch has no upstream) | Preterlasi ĝisdatigon de programista kopio de Omarchy (nuna branĉo ne havas alfluon) |
+| `update.legacyMacHeading` | Legacy Omarchy Mac configuration detected: | Malnova agordo de Omarchy Mac detektita: |
+| `update.legacyMacRepo` | Legacy repository [omarchy-aarch64] is still configured in %1; it can shadow [omarchy] or fail database sync. | Malnova deponejo [omarchy-aarch64] restas agordita en %1; ĝi povas kaŝi [omarchy] aŭ malsukcesigi datumbazan sinkronigon. |
+| `update.legacyMacAurRepo` | Legacy Arch Linux ARM repository [aur] is still configured in %1; a dead mirror there can fail database sync. | Malnova deponejo [aur] de Arch Linux ARM restas agordita en %1; morta spegulo tie povas malsukcesigi datumbazan sinkronigon. |
+| `update.legacyMacUsage` | [omarchy] is restricted to Usage = %1; package sync, installs, or upgrades from [omarchy] may not apply. | [omarchy] estas limigita al Usage = %1; pakaĵa sinkronigo, instaloj aŭ ĝisdatigoj el [omarchy] eble ne aplikiĝos. |
+| `update.legacyMacGuide` | To move cleanly onto the official Apple Silicon install, follow: | Por pure transiri al la oficiala instalo por Apple Silicon, sekvu: |
+| `update.signingKeys` | Update signing keys | Ĝisdatigi subskribajn ŝlosilojn |
+| `update.keyringUnavailable` | Warning: skipping %1 in %2: no configured repository carries it | Averto: preterlasas %1 en %2: neniu agordita deponejo portas ĝin |
+| `update.keysCorrect` | Keys are correct | Ŝlosiloj estas ĝustaj |
+| `update.systemPackages` | Update system packages | Ĝisdatigi sistemajn pakaĵojn |
+| `update.appleGraphics` | Swap Apple Silicon GPU drivers (%1 -> %2) | Interŝanĝi GPU-pelilojn de Apple Silicon (%1 -> %2) |
+| `update.appleGraphicsUnavailable` | linux-aurora %1 requires %2, but they are unavailable in [omarchy] (stock %3 still installed). | linux-aurora %1 bezonas %2, sed ili ne disponeblas en [omarchy] (norma %3 restas instalita). |
+| `update.appleGraphicsFailed` | Failed to swap stock %1 to %2 for linux-aurora %3. | Malsukcesis interŝanĝi norman %1 al %2 por linux-aurora %3. |
+| `update.appleGraphicsGuidance` | Run %1 again before rebooting. | Rulu %1 denove antaŭ ol rekomenci. |
+| `update.appleGraphicsRetry` | To retry the graphics swap manually, run %1. | Por reprovi la grafikan interŝanĝon permane, rulu %1. |
+| `update.migrationsWaiting` | Waiting for pacman transaction to finish before running Omarchy migrations... | Atendante finon de pacman-transakcio antaŭ ol ruli Omarchy-migradojn... |
+| `update.migrationsDeferred` | Pacman transaction is still running; Omarchy migrations will retry on next login. | Transakcio de pacman ankoraŭ rulas; Omarchy-migradoj reprovos ĉe la sekva ensaluto. |
+| `update.migration` | Running migration (%1) | Rulanta migradon (%1) |
+| `update.migrationDeferred` | Migration %1 is waiting for a package update; it and the migrations after it will run on the next update or login. | Migrado %1 atendas pakaĵan ĝisdatigon; ĝi kaj la postaj migradoj rulos ĉe la sekva ĝisdatigo aŭ ensaluto. |
+| `update.orphans` | Orphan system packages | Orfaj sistemaj pakaĵoj |
+| `update.orphansFound` | one: %1 orphaned package found. Re-run %2 in a terminal to review or remove it. / other: %1 orphaned packages found. Re-run %2 in a terminal to review or remove them. | one: %1 orfa pakaĵo trovita. Rerulu %2 en terminalo por kontroli aŭ forigi ĝin. / other: %1 orfaj pakaĵoj trovitaj. Rerulu %2 en terminalo por kontroli aŭ forigi ilin. |
+| `update.keepingOrphans` | Keeping orphaned packages. | Konservas orfajn pakaĵojn. |
+| `update.removingOrphans` | Removing orphan system packages | Forigante orfajn sistemajn pakaĵojn |
+| `update.rebootLater` | %1 Run %2 when ready. | %1 Rulu %2 kiam vi pretas. |
+| `update.restartingService` | Restarting %1 | Rekomencante %1 |
+| `update.restartingShell` | Restarting shell | Rekomencante ŝelon |
+| `update.pluginsReloaded` | All plugins have been reloaded | Ĉiuj kromprogramoj estas reŝargitaj |
+| `update.mise` | Update mise tools | Ĝisdatigi mise-ilojn |
+| `update.aur` | Update AUR packages | Ĝisdatigi AUR-pakaĵojn |
+| `update.aurUnavailable` | AUR is unavailable (so skipping updates) | AUR ne disponeblas (do preterlasas ĝisdatigojn) |
+| `update.bootNotVerified` | The boot files were not verified. This machine predates its platform's boot package; updates verify them once it is installed. | La startigaj dosieroj ne estis kontrolitaj. Ĉi tiu maŝino estas pli malnova ol la startiga pakaĵo de sia platformo; ĝisdatigoj kontrolos ilin post ĝia instalado. |
+| `update.authExpired` | Sudo authorization expired during the update; re-authentication is required to continue. | Rajtigo de sudo eksvalidiĝis dum la ĝisdatigo; reaŭtentigo necesas por daŭrigi. |
+| `update.authExpiredTitle` | Update needs your password | Ĝisdatigo bezonas vian pasvorton |
+| `update.authExpiredBody` | Sudo authorization expired during the update. Return to the update terminal to continue. | Rajtigo de sudo eksvalidiĝis dum la ĝisdatigo. Revenu al la ĝisdatiga terminalo por daŭrigi. |
+| `snapshot.noConfigs` | No Snapper configs found, so no snapshot was created. | Neniu agordo de Snapper trovita, do neniu momentfoto estis kreita. |
+| `snapshot.configure` | Configure Snapper with: %1 | Agordu Snapper per: %1 |
+| `snapshot.create` | Create system snapshot | Krei sisteman momentfoton |
+| `snapshot.bootSelectable` | Snapshots can be selected during boot. | Momentfotoj povas esti elektitaj dum starto. |
+| `snapshot.bootEntryFailed` | The snapshot was taken but its boot entry could not be built. | La momentfoto estis farita, sed ĝia startiga ero ne povis esti konstruita. |
+| `snapshot.bootFromLimine` | Pick a snapshot from the Limine boot menu instead. | Elektu momentfoton el la startmenuo de Limine anstataŭe. |
+| `snapshot.noBootEntry` | Snapshot %1 has no boot entry. | Momentfoto %1 ne havas startigan eron. |
+| `snapshot.bootImageMissing` | The boot image of snapshot %1 is missing. | La startbildo de momentfoto %1 mankas. |
+| `snapshot.bootNext` | The next boot starts snapshot %1. Changes made while it runs are discarded at the reboot after; restore it to keep it. | La sekva starto lanĉos momentfoton %1. Ŝanĝoj faritaj dum ĝi rulas estos forigitaj ĉe la posta rekomenco; restarigu ĝin por konservi ĝin. |
+| `snapshot.rebootIntoConfirm` | Reboot into snapshot %1 now? | Ĉu rekomenci en momentfoton %1 nun? |
+| `snapshot.nextReboot` | It happens at the next reboot. | Ĝi okazos ĉe la sekva rekomenco. |
+| `snapshot.restoreWhich` | Restore which snapshot? | Kiun momentfoton restarigi? |
+| `snapshot.restoreBackupExplain` | This puts back the system as it was before the last restore. | Ĉi tio remetas la sistemon kiel ĝi estis antaŭ la lasta restarigo. |
+| `snapshot.restoreExplain` | Snapshot %1 becomes the system. The system as it is now is kept, and can be booted from the menu as "Before restore" to go back. Your home directory is not affected. | Momentfoto %1 fariĝas la sistemo. La nuna sistemo restas konservita kaj povas esti startigita el la menuo kiel "Before restore" por reveni. Via hejma dosierujo ne estas tuŝata. |
+| `snapshot.restoreConfirm` | Restore? | Ĉu restarigi? |
+| `snapshot.restoreReboot` | The restore happens while the machine restarts. Reboot now? | La restarigo okazas dum la maŝino rekomencas. Ĉu rekomenci nun? |
+| `boot.notice.restored.title` | System snapshot %1 restored | Sistema momentfoto %1 restarigita |
+| `boot.notice.restored.body` | Old system available under "Before restore" | La malnova sistemo disponeblas sub "Before restore" |
+| `boot.notice.restoreFailed.title` | The snapshot restore failed | La restarigo de momentfoto malsukcesis |
+| `boot.notice.restoreFailed.body` | Nothing changed: %1 | Nenio ŝanĝiĝis: %1 |
+| `boot.runningSnapshot.title` | Running snapshot %1 | Rulanta momentfoto %1 |
+| `boot.runningSnapshot.body` | Changes made now are discarded at the next reboot. Click to make this snapshot the system. | Ŝanĝoj faritaj nun estos forigitaj ĉe la sekva rekomenco. Alklaku por fari ĉi tiun momentfoton la sistemo. |
+| `weather.status` | %1  ·  Temp %2  ·  Wind %3 | %1  ·  Temp %2  ·  Vento %3 |
+| `weather.unavailable` | Weather unavailable | Vetero nedisponebla |
 | `webapp.iconPlaceholder` | Could not fetch favicon automatically. Enter PNG icon URL or icon name | Ne eblis aŭtomate akiri la favikon. Enigu URL de PNG-piktogramo aŭ nomon de piktogramo |
 | `webapp.intro` | Let's create a new web app you can start with the app launcher. | Ni kreu novan retan aplikaĵon, kiun vi povas starti per la aplikaĵlanĉilo. |
 | `webapp.namePlaceholder` | My favorite web app | Mia amata reta aplikaĵo |
@@ -1620,6 +1822,8 @@ English (brand names and technical tokens).
 | `window.savedWidth` | Saved width for %1 on workspace %2 | Konservita larĝo por %1 sur laborspaco %2 |
 | `window.squareOff` | Disable single-window square aspect ratio | Malŝalti unufenestran kvadratan rati(on) |
 | `window.squareOn` | Enable single-window square aspect ratio | Ŝalti unufenestran kvadratan rati(on) |
+| `window.tiled` | Window tiled | Fenestro kahelita |
+| `window.tiledHint` | Float it again using Super + T. | Reŝvebigu ĝin per Super + T. |
 | `windowsVm.configuration` | Windows VM Configuration | Agordo de Windows-VM |
 | `windowsVm.confirmRemove` | Remove Windows VM and delete all associated data? | Forigi Windows-VM kaj forviŝi ĉiujn rilatajn datumojn? |
 | `windowsVm.coresHeader` | How many CPU cores would you like to allocate to Windows VM? | Kiom da CPU-kernoj vi volas asigni al la Windows-VM? |
@@ -1632,16 +1836,22 @@ English (brand names and technical tokens).
 | `windowsVm.ramHeader` | How much RAM would you like to allocate to Windows VM? | Kiom da RAM vi volas asigni al la Windows-VM? |
 | `windowsVm.usernameHeader` | Enter Windows username: | Enigu la uzantnomon de Windows: |
 | `windowsVm.usernamePlaceholder` | Username (Press enter to use default: %1) | Uzantnomo (presu Enter por uzi la defaŭltan: %1) |
-| `xbox.rebootNeeded` | Reboot needed to finish setup. Reboot now? | Rekomenco necesas por fini la agordon. Rekomenci nun? |
 
 </details>
 
 <details>
-<summary>Left in English (5, for reference)</summary>
+<summary>Left in English (12, for reference)</summary>
 
 - `battery.durationHours`: %1h
 - `battery.durationHoursMinutes`: %1h %2m
 - `battery.durationMinutes`: %1m
+- `capture.recordingDetails`: %1 · %2
+- `capture.recordingLength`: %1:%2
+- `capture.recordingLengthHours`: %1:%2:%3
+- `capture.recordingSizeB`: %1 B
+- `capture.recordingSizeGB`: %1 GB
+- `capture.recordingSizeKB`: %1 KB
+- `capture.recordingSizeMB`: %1 MB
 - `reminder.durationMinutesSeconds`: %1m %2s
 - `reminder.durationSeconds`: %1s
 
@@ -1649,7 +1859,7 @@ English (brand names and technical tokens).
 
 ## Keybinding descriptions (`keybindings.json`) — 189 keys
 
-170 strings translated, 29 intentionally left in
+164 strings translated, 34 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -1658,11 +1868,9 @@ English (brand names and technical tokens).
 | Key | English | Esperanto |
 | --- | --- | --- |
 | `Activity` | Activity | Aktivaĵo |
-| `Agents` | Agents | [Missing translation] |
-| `Amap` | Amap | [Missing translation] |
+| `Agents` | Agents | Agentoj |
 | `Background switcher` | Background switcher | Ŝaltilo de fono |
 | `Bar panel %1` | Bar panel %1 | Panelo de stripo %1 |
-| `Bilibili` | Bilibili | [Missing translation] |
 | `Brightness down` | Brightness down | Malbriligi |
 | `Brightness down precise` | Brightness down precise | Malbriligi iomete |
 | `Brightness maximum` | Brightness maximum | Maksimuma heleco |
@@ -1678,15 +1886,14 @@ English (brand names and technical tokens).
 | `Close all windows` | Close all windows | Fermi ĉiujn fenestrojn |
 | `Close window` | Close window | Fermi fenestron |
 | `Color picker` | Color picker | Elektilo de koloro |
-| `Control notifications with the keyboard` | Control notifications with the keyboard | [Missing translation] |
+| `Control notifications with the keyboard` | Control notifications with the keyboard | Regi sciigojn per la klavaro |
 | `Cycle workspace layout` | Cycle workspace layout | Cikli aranĝon de laborspaco |
 | `Cycle workspace layout back` | Cycle workspace layout back | Cikli aranĝon de laborspaco inverse |
-| `DeepSeek` | DeepSeek | [Missing translation] |
 | `Direct input for the terminal prefix` | Direct input for the terminal prefix | Direta enigo por la prefikso de la terminalo |
 | `Disable touchpad` | Disable touchpad | Malŝalti tuŝpladon |
 | `Dismiss all notifications` | Dismiss all notifications | Forigi ĉiujn sciigojn |
 | `Dismiss last notification` | Dismiss last notification | Forigi lastan sciigon |
-| `Dismiss, invoke, or focus last notification` | Dismiss, invoke, or focus last notification | [Missing translation] |
+| `Dismiss, invoke, or focus last notification` | Dismiss, invoke, or focus last notification | Forigi, voki aŭ fokusigi lastan sciigon |
 | `Display` | Display | Ekrano |
 | `Editor` | Editor | Redaktilo |
 | `Eject media` | Eject media | Eligi portan amaskontenon |
@@ -1727,7 +1934,7 @@ English (brand names and technical tokens).
 | `Move grouped window focus right` | Move grouped window focus right | Movi grupitan fokumon dekstren |
 | `Move window` | Move window | Movi fenestron |
 | `Move window silently to workspace %1` | Move window silently to workspace %1 | Movi fenestron silente al laborspaco %1 |
-| `Move window to Quake console` | Move window to Quake console | [Missing translation] |
+| `Move window to Quake console` | Move window to Quake console | Movi fenestron al Quake-konzolo |
 | `Move window to down monitor` | Move window to down monitor | Movi fenestron al malsupra monitoro |
 | `Move window to group on bottom` | Move window to group on bottom | Movi fenestron al grupo malsupre |
 | `Move window to group on left` | Move window to group on left | Movi fenestron al grupo maldekstre |
@@ -1760,14 +1967,12 @@ English (brand names and technical tokens).
 | `Previous track` | Previous track | Antaŭa kanto |
 | `Previous window in group` | Previous window in group | Antaŭa fenestro en grupo |
 | `Previous workspace` | Previous workspace | Antaŭa laborspaco |
-| `Pseudo window` | Pseudo window | Pseŭdfenestro |
-| `Qwen` | Qwen | [Missing translation] |
 | `Reset zoom` | Reset zoom | Restarigi zomadon |
 | `Resize window` | Resize window | Alĵusti grandecon de fenestro |
 | `Restore window width` | Restore window width | Restarigi larĝecon de fenestro |
 | `Reveal active window on top` | Reveal active window on top | Montri aktivan fenestron supre |
 | `Save window width` | Save window width | Konservi larĝecon de fenestro |
-| `Screenrecording with no audio` | Screenrecording with no audio | [Missing translation] |
+| `Screenrecording with no audio` | Screenrecording with no audio | Ekranregistrado sen sono |
 | `Scroll active workspace backward` | Scroll active workspace backward | Ruli aktivan laborspacon inverse |
 | `Scroll active workspace forward` | Scroll active workspace forward | Ruli aktivan laborspacon antaŭen |
 | `Select all` | Select all | Elekti ĉion |
@@ -1798,7 +2003,7 @@ English (brand names and technical tokens).
 | `Terminal` | Terminal | Terminumo |
 | `Theme menu` | Theme menu | Menuo de etoso |
 | `Tiled full screen` | Tiled full screen | Mosaika tutplekse |
-| `Toggle Quake console` | Toggle Quake console | [Missing translation] |
+| `Toggle Quake console` | Toggle Quake console | Ŝalteti Quake-konzolon |
 | `Toggle dictation` | Toggle dictation | Ŝalteti dikcion |
 | `Toggle full screen desktop` | Toggle full screen desktop | Ŝalteti tutpleksan labortablon |
 | `Toggle laptop display` | Toggle laptop display | Ŝalteti ekranon de tekomejo |
@@ -1823,7 +2028,6 @@ English (brand names and technical tokens).
 | `Volume down precise` | Volume down precise | Malaltigi volumon iomete |
 | `Volume up` | Volume up | Altigi volumon |
 | `Volume up precise` | Volume up precise | Altigi volumon iomete |
-| `Weibo` | Weibo | [Missing translation] |
 | `World clock` | World clock | Mondaj horloĝo |
 | `Zoom in` | Zoom in | Zomi enen |
 | `Zoom in (JIS + key)` | Zoom in (JIS + key) | Zomi enen (JIS + klavo) |
@@ -1831,14 +2035,17 @@ English (brand names and technical tokens).
 </details>
 
 <details>
-<summary>Left in English (29, for reference)</summary>
+<summary>Left in English (34, for reference)</summary>
 
 - `Agent`: Agent
+- `Amap`: Amap
 - `Apps`: Apps
 - `Audio`: Audio
+- `Bilibili`: Bilibili
 - `Bluetooth`: Bluetooth
 - `Browser`: Browser
 - `ChatGPT`: ChatGPT
+- `DeepSeek`: DeepSeek
 - `Docker`: Docker
 - `Emojis`: Emojis
 - `Google Maps`: Google Maps
@@ -1852,12 +2059,14 @@ English (brand names and technical tokens).
 - `Obsidian`: Obsidian
 - `Omawrite`: Omawrite
 - `Passwords`: Passwords
+- `Qwen`: Qwen
 - `Screenrecording`: Screenrecording
 - `Screenshot`: Screenshot
 - `Signal`: Signal
 - `Tmux`: Tmux
 - `Tmux keybindings`: Tmux keybindings
 - `Transcode`: Transcode
+- `Weibo`: Weibo
 - `WhatsApp`: WhatsApp
 - `X`: X
 - `X Post`: X Post
@@ -1867,7 +2076,7 @@ English (brand names and technical tokens).
 
 ## Totals
 
-- Translated and needing review: **1512** strings
+- Translated and needing review: **1599** strings
 - Untranslated on purpose: brand names, technical tokens, Qt date patterns,
   and clock-format previews (where only weekday and month words translate,
   so most of those preview strings are effectively unchanged).
