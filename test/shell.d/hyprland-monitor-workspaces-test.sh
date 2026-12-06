@@ -358,6 +358,29 @@ check(o.bind_expressions[m.focus(2, "DP-1")] == "o.workspaces.focus(2, \"DP-1\")
 ' || fail "Super + N acts on the focused monitor's own workspaces"
 pass "Super + N acts on the focused monitor's own workspaces"
 
+run_lua cycle '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+hl.dispatch(m.focus(5))
+hl.dispatch(m.cycle(1))
+check(shows("eDP-1") == 1, "a swipe right on the last of the first five comes round to the first, not " .. shows("eDP-1"))
+hl.dispatch(m.cycle(-1))
+check(shows("eDP-1") == 5, "a swipe left on the first goes round to the last, not " .. shows("eDP-1"))
+
+window("0xa", 7)
+window("0xb", 14)
+hl.dispatch(m.cycle(1))
+check(shows("eDP-1") == 7, "a workspace past the first five that exists is on the way, not " .. shows("eDP-1"))
+hl.dispatch(m.cycle(1))
+check(shows("eDP-1") == 1, "another monitor'"'"'s workspaces are not, got " .. shows("eDP-1"))
+check(o.bind_expressions[m.cycle(-1)] == "o.workspaces.cycle(-1)", "the menu can replay a swipe")
+' || fail "a three-finger swipe wraps around the workspaces the bar lists"
+pass "a three-finger swipe wraps around the workspaces the bar lists"
+
 run_lua reclaim '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)

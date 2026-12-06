@@ -471,6 +471,51 @@ function M.move_window(slot, follow)
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end
 
+-- The bar always lists a monitor's first five workspaces, and any of the rest
+-- that exist.
+local ROW = 5
+
+-- Step through the workspaces the focused monitor's bar lists, `step` along the
+-- row, wrapping from the last to the first and back, so a three-finger swipe
+-- right on the last one comes round to the first. From a guest workspace, right
+-- goes to the first and left to the last.
+function M.cycle(step)
+  return action(function()
+    local monitor = hl.get_active_monitor()
+    if not monitor then
+      return
+    end
+
+    local base = M.workspace_id(monitor, 1) - 1
+    local block = block_of_id(base + 1)
+    local listed = {}
+    for slot = 1, ROW do
+      listed[slot] = true
+    end
+    for _, workspace in ipairs(hl.get_workspaces()) do
+      if regular(workspace) and block_of_id(workspace.id) == block then
+        listed[workspace.id - base] = true
+      end
+    end
+
+    local slots = {}
+    for slot in pairs(listed) do
+      slots[#slots + 1] = slot
+    end
+    table.sort(slots)
+
+    local active = monitor.active_workspace
+    local index = step > 0 and 0 or #slots + 1
+    for i, slot in ipairs(slots) do
+      if active and active.id == base + slot then
+        index = i
+      end
+    end
+
+    M.focus(slots[(index - 1 + step) % #slots + 1])()
+  end, "o.workspaces.cycle(" .. step .. ")")
+end
+
 -- Move the active workspace to the monitor in a direction, where it joins that
 -- monitor's block, under the same number when it is free. With all ten taken it
 -- keeps its number and stays a guest until its own monitor wants it back.
