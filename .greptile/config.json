@@ -95,7 +95,7 @@
     },
     {
       "id": "privilege-and-lifecycle-trust",
-      "rule": "Enforce docs/lifecycle-dispatch.md and docs/passwordless-sudo.md. Root entrypoints keep #!/bin/bash -p (preserving -p regression checks), fixed PATH, empty or allowlisted environment, and root-owned non-symlink path validation. Never widen etc/sudoers.d/ grants or execute untrusted user-writable files or paths as root. Keep setup-user, post-install, and pre-remove refusing root where registered, and follow the sudo vs pkexec boundary by terminal availability.",
+      "rule": "Enforce docs/lifecycle-dispatch.md and docs/passwordless-sudo.md. Root entrypoints keep #!/bin/bash -p (preserving -p regression checks), fixed PATH, empty or allowlisted environment, and root-owned non-symlink path validation. Never widen etc/sudoers.d/ grants or execute untrusted user-writable files or paths as root. Keep setup-user, post-install, and pre-remove refusing root where registered, and follow the sudo vs pkexec boundary by terminal availability. Do not validate a user-writable path by name and reopen it as root: pin a file descriptor or stage inside a root-owned 0700 directory.",
       "scope": [
         "bin/omarchy-lifecycle-dispatch",
         "bin/omarchy-sudo-*",
@@ -146,7 +146,7 @@
     },
     {
       "id": "tests-prove-real-behavior",
-      "rule": "Tests must exercise real code paths and fail without the fix. Flag tests that only grep source text for newly added lines, assert a stub's own hardcoded behavior, add brittle full-output snapshots, or mask failures with || true or silent skips.",
+      "rule": "Tests must exercise real code paths and fail without the fix. Flag tests that only grep source text for newly added lines, assert a stub's own hardcoded behavior, add brittle full-output snapshots, or mask failures with || true or silent skips. In tests with background processes or parallel shards, flag shared-file TOCTOU races (read-only mocks mutating state files, check-then-write without atomic rename or locking) and tight wall-clock waits.",
       "scope": [
         "test/**"
       ],
