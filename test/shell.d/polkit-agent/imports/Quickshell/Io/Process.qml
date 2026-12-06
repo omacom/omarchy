@@ -7,4 +7,7 @@ QtObject {
   property var stdout
   property var stderr
   signal exited(int exitCode)
+  signal started()
+  property bool stdinEnabled
+  function write(data) {}
 }

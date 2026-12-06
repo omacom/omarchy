@@ -124,6 +124,15 @@ Item {
       compare(input().text, "", "the password does not stay in the field")
     }
 
+    function test_escapeBetweenPamAskingAndTheSendSendsNothing() {
+      startRequest()
+      typeAndEnter("hunter2")
+      pamAsks()
+      keyClick(Qt.Key_Escape)
+      wait(50)
+      compare(flow.submissions.length, 0, "a password cancelled before the deferred send is never sent")
+    }
+
     function test_escapeCancelsWhileQueued() {
       startRequest()
       typeAndEnter("hunter2")

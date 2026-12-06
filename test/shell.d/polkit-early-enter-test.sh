@@ -34,5 +34,5 @@ cp "$SHELL_TEST_DIR/polkit-agent/qml/"*.qml "$work/"
 output=$(QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" \
   -import "$SHELL_TEST_DIR/polkit-agent/imports" -input "$work" -o -,txt 2>&1) ||
   fail "polkit keeps an early Enter visible, cancellable and sent once PAM asks" "$output"
-[[ $output == *"Totals: 9 passed, 0 failed"* ]] || fail "polkit early Enter tests ran every case" "$output"
+[[ $output == *"Totals: 10 passed, 0 failed"* ]] || fail "polkit early Enter tests ran every case" "$output"
 pass "polkit keeps an early Enter visible, cancellable and sent once PAM asks"

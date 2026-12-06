@@ -4,3 +4,4 @@ singleton Color 1.0 Color.qml
 singleton Border 1.0 Border.qml
 singleton Util 1.0 Util.qml
 singleton I18n 1.0 I18n.qml
+ShellIpc 1.0 ShellIpc.qml
