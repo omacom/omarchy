@@ -51,6 +51,10 @@ import termios
 import time
 
 SOCKET_PATH = "/run/omarchy-face-key.sock"
+# One empty file per prompt waiting for the key, named by its conversation,
+# for omarchy-sudo-askpass: the shell's sudo dialog offers the key only when
+# the sudo it asks for waits here. Naming a prompt grants nothing.
+ARMED_DIR = "/run/omarchy-face-key"
 INPUT_DIR = "/dev/input"
 INPUT_SYSFS = "/sys/class/input"
 FACE_CONF = "/etc/omarchy/face.conf"
@@ -87,8 +91,6 @@ DEFAULT_ATTEMPTS = 3
 #   omarchy-i18n face.scanning
 #   omarchy-i18n face.promptHint
 #   omarchy-i18n face.conflict.title
-#   omarchy-i18n face.untty.title
-#   omarchy-i18n face.untty.body
 #   omarchy-i18n --count <n> face.conflict.body
 ARMED = ("face.lockHint", "Copilot key or password")
 REFUSED = ("face.refused", "Another prompt is waiting for the Copilot key")
@@ -220,7 +222,7 @@ class Server:
 
   def handle(self, conn, fields):
     command = fields[0]
-    if command == "WAIT" and len(fields) in (5, 6) and fields[3] in ("prompt", "lock"):
+    if command == "WAIT" and len(fields) == 5 and fields[3] in ("prompt", "lock"):
       # A conversation asking again, like sudo after a wrong password,
       # replaces its earlier prompt rather than competing with it.
       self.drop_waiters(fields[1])
@@ -240,8 +242,8 @@ class Server:
           reply = f"WAITING\t{self.lock_window_left():.3f}"
       self.waiters[conn] = (fields[1], fields[2], fields[3], fields[4])
       log(f"{fields[4]} waits for the key")
-      if fields[3] == "prompt" and fields[5:] == ["notify"]:
-        self.notify_prompt(fields[2], fields[4])
+      if fields[3] == "prompt":
+        mark_armed(fields[1], True)
       self.open_keyboards()
       self.send(conn, reply)
     elif command == "TAKE" and len(fields) == 2:
@@ -346,6 +348,8 @@ class Server:
         del self.takes[pam_id]
     self.spent.discard(conn)
     waiter = self.waiters.pop(conn, None)
+    if waiter is not None and waiter[2] == "prompt" and not any(w[0] == waiter[0] for w in self.waiters.values()):
+      mark_armed(waiter[0], False)
     if waiter is not None and waiter[2] == "lock" and not self.lock_waiting():
       self.lock_left = boottime()
     try:
@@ -448,15 +452,6 @@ class Server:
                        str(count), lines, count=count)
       self.send_notification(user, title, body)
 
-  # A prompt with no terminal to print in (sudo run by a script or an agent)
-  # would wait unseen, so the desktop says who asks and how to allow it.
-  def notify_prompt(self, user, description):
-    title = translate(user, "face.untty.title", "Allow with your face?")
-    body = translate(user, "face.untty.body",
-                     f"{description} asks to run as root.\nPress the Copilot key and look at the camera to allow it, or ignore this.",
-                     description)
-    self.send_notification(user, title, body)
-
   def send_notification(self, user, title, body):
     try:
       account = pwd.getpwnam(user)
@@ -483,6 +478,17 @@ class Server:
 
 # The service runs from systemd as root, outside the session that sets
 # OMARCHY_PATH, so it falls back to the installed copy.
+def mark_armed(pam_id, armed):
+  path = os.path.join(ARMED_DIR, pam_id)
+  try:
+    if armed:
+      os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC, 0o644))
+    else:
+      os.unlink(path)
+  except OSError:
+    pass
+
+
 def omarchy_path():
   return os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"
 
@@ -663,8 +669,7 @@ def wait(args):
   watched = watch_process(pam_pid)
   conn = connect()
   kind = "lock" if args.lock else "prompt"
-  notify = "\tnotify" if args.tty and tty is None else ""
-  conn.sendall(f"WAIT\t{pam_id(pam_pid)}\t{args.user}\t{kind}\t{describe(pam_pid)}{notify}\n".encode())
+  conn.sendall(f"WAIT\t{pam_id(pam_pid)}\t{args.user}\t{kind}\t{describe(pam_pid)}\n".encode())
   lines = Lines(conn)
   fields = lines.next().split("\t")
   if fields[0] == "EXPIRED":

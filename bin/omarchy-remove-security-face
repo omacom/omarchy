@@ -18,6 +18,9 @@ if [[ -f /etc/pam.d/omarchy-lock-extra ]] && grep -q omarchy-face-lock-key /etc/
   sudo rm -f /etc/pam.d/omarchy-lock-extra
 fi
 sudo rm -f /etc/sudoers.d/omarchy-face-lock-key
+if grep -qs '^Path askpass /usr/bin/omarchy-sudo-askpass$' /etc/sudo.conf; then
+  sudo sed -i '\|^Path askpass /usr/bin/omarchy-sudo-askpass$|d' /etc/sudo.conf
+fi
 
 if [[ -f /etc/systemd/system/omarchy-face-key.socket ]]; then
   sudo systemctl disable --now omarchy-face-key.socket omarchy-face-key.service 2>/dev/null || true

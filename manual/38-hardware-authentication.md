@@ -37,6 +37,7 @@ The camera only looks once you press the Copilot key. A camera sees a face wheth
 A few things to know:
 
 - Without a press, type your password as usual.
+- A `sudo` with no terminal, like one a coding agent runs, opens a dialog that shows the command and takes the Copilot key or your password. Press `Esc` to refuse it.
 - The lock screen offers your face three times per lock, within an hour of locking. After that it asks for your password until you unlock. Set `LOCK_ATTEMPTS` and `LOCK_WINDOW_MINUTES` in `/etc/omarchy/face.conf` to change that.
 - A missed face doesn't count against your password lockout, and a locked-out account stays locked.
 - Remote `sudo` over SSH always asks for the password.

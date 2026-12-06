@@ -175,8 +175,6 @@
   "face.promptHint": "Press the Copilot key to use your face, or type your password.",
   "face.refused": "Another prompt is waiting for the Copilot key",
   "face.scanning": "Scanning face…",
-  "face.untty.body": "%1 asks to run as root.\nPress the Copilot key and look at the camera to allow it, or ignore this.",
-  "face.untty.title": "Allow with your face?",
   "files.selectFile": "Select file",
   "firstRun.agentBody": "Let your favorite agent help with Omarchy.",
   "firstRun.agentTitle": "Set up your agent",

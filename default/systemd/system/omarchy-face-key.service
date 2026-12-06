@@ -4,6 +4,8 @@ Requires=omarchy-face-key.socket
 
 [Service]
 ExecStart=/usr/bin/omarchy-face-key serve
+RuntimeDirectory=omarchy-face-key
+RuntimeDirectoryMode=0755
 DevicePolicy=closed
 DeviceAllow=char-input r
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID

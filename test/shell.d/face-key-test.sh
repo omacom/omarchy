@@ -251,6 +251,8 @@ key.setting = lambda name, default: {"LOCK_WINDOW_MINUTES": 1, "LOCK_ATTEMPTS": 
 key.LOCK_GRACE_S = 5
 key.LOCK_SCAN_S = 15
 key.log = lambda message: None
+import tempfile
+key.ARMED_DIR = tempfile.mkdtemp()
 
 # A pipe stands in for the listener, so this runs where Unix sockets cannot.
 class Listener:
@@ -281,7 +283,6 @@ class Conn:
     self.closed = True
 
 notified = []
-prompted = []
 
 def fresh():
   global server
@@ -289,7 +290,6 @@ def fresh():
   server = key.Server(Listener())
   server.open_keyboards = lambda: None
   server.notify = lambda waiting: notified.append(len(waiting))
-  server.notify_prompt = lambda user, description: prompted.append((user, description))
 
 def connect():
   conn = Conn()
@@ -314,13 +314,14 @@ def after(seconds):
   clock[0] += seconds
 
 fresh()
-headless = connect()
-server.handle(headless, ["WAIT", "30:1", "alice", "prompt", "sudo make (from agent)", "notify"])
-check(headless.sent == ["WAITING"] and prompted == [("alice", "sudo make (from agent)")],
-   "a prompt with no terminal registers and tells the desktop who asks")
-wait("prompt", "30:2")
+armed = os.path.join(key.ARMED_DIR, "30:1")
+asking = wait("prompt", "30:1")
+check(os.path.exists(armed), "a waiting prompt is marked armed for the sudo dialog")
+server.key_pressed()
+check(asking.sent[-1] == "KEY" and not os.path.exists(armed), "a prompt that got its press is no longer armed")
+fresh()
 wait("lock", "30:3")
-check(len(prompted) == 1, "a terminal prompt and the lock show their own hint, with no notification")
+check(not os.path.exists(os.path.join(key.ARMED_DIR, "30:3")), "the lock is never marked")
 
 fresh()
 sudo = wait("prompt", "1:1")

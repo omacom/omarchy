@@ -70,6 +70,12 @@ for service in sudo polkit-1; do
   sudo omarchy-face-pam add /etc/pam.d/$service
 done
 
+# A sudo with no terminal (a coding agent, a script) asks in the shell's
+# dialog, which shows the command and takes the Copilot key or a password.
+if ! grep -qs '^Path askpass' /etc/sudo.conf; then
+  echo "Path askpass /usr/bin/omarchy-sudo-askpass" | sudo tee -a /etc/sudo.conf >/dev/null
+fi
+
 omarchy-hyprland-toggle face-key on
 omarchy-restart-shell >/dev/null 2>&1 || true
 
