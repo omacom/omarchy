@@ -494,16 +494,38 @@ end
 -- Minimized windows wait in the dock, which brings them back. With the dock
 -- turned off there is nowhere to bring a window back from
 -- (omarchy-hyprland-window-minimize exits), so the titlebar offers no
--- minimize button. Read through omarchy-dock so legacy autohide configs and
--- future defaults stay in one place.
+-- minimize button. Read from shell.json directly: Hyprland evaluates this
+-- config on its main thread, so no subprocess here.
 local function dock_enabled()
-  local pipe = io.popen("/usr/bin/omarchy-dock visibility 2>/dev/null || omarchy-dock visibility 2>/dev/null")
-  if not pipe then
+  local content
+  local user_file = io.open(paths.config_home .. "/omarchy/shell.json", "r")
+  if user_file then
+    content = user_file:read("*a") or ""
+    user_file:close()
+    if content:match("^%s*$") then
+      content = nil
+    end
+  end
+  if not content then
+    local defaults_file = io.open(paths.omarchy_path .. "/config/omarchy/shell.json", "r")
+    if defaults_file then
+      content = defaults_file:read("*a") or ""
+      defaults_file:close()
+    end
+  end
+  if not content or content == "" then
     return true
   end
-  local output = pipe:read("*a") or ""
-  pipe:close()
-  return output:match("%S+") ~= "off"
+  local dock_block = content:match('"dock"%s*:%s*(%b{})')
+  if not dock_block then
+    return true
+  end
+  local visibility = dock_block:match('"visibility"%s*:%s*"([^"]+)"')
+  if visibility then
+    return visibility ~= "off"
+  end
+  -- Legacy autohide configs and the first-app default are never off.
+  return true
 end
 
 local function titlebars()
