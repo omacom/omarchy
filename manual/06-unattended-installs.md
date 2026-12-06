@@ -14,7 +14,7 @@ The files are exactly what the installer's own wizard writes, so the easiest way
 |------|----------|---------|
 | `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
 | `user_credentials.json` | Yes, unless using `defer-provisioning` | Username and password hash, and the disk encryption password |
-| `defer-provisioning` | Alternative to credentials | Empty file that defers user setup to first boot |
+| `defer-provisioning` | Alternative to credentials | Empty file that defers user setup to first boot. When both files are present, the installer uses only the disk encryption password from `user_credentials.json`. |
 | `authorized_keys` | No | SSH public keys, one per line |
 | `tailscale_authkey` | No | Tailscale auth key for joining your tailnet (your private Tailscale network) on first boot |
 
