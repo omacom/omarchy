@@ -399,7 +399,7 @@ Item {
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
     },
-    // Package recipes put desktop apps in this signed repository group.
+    // The app catalog lists individual desktop packages from default/omarchy/app-catalog.
     "install-apps": {
       script: "omarchy-install-app --list",
       icon: "󰀻",

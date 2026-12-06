@@ -22,12 +22,10 @@ cat >"$mock_bin/omarchy-font-set" <<'SH'
 printf 'font:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
 SH
 
-cat >"$mock_bin/pacman" <<\SH
+cat >"$mock_bin/pacman" <<'SH'
 #!/bin/bash
 if [[ $1 == "-Qq" ]]; then
   printf "installed-app\n"
-else
-  printf "omarchy-apps zed\nother-group ignored\nomarchy-apps installed-app\nomarchy-apps alpha-app\nomarchy-apps zed\n"
 fi
 SH
 for command in omarchy-pkg-aur-add omarchy-install-emacs omazed omarchy-theme-set-vscode omarchy-install-gaming-gpu-lib32 omarchy-lifecycle-dispatch; do
@@ -116,13 +114,14 @@ run_presentation() {
   bash -c "sleep() { :; }; $(<"$OMARCHY_TEST_PRESENTATION")"
 }
 
-app_catalog=$(bash "$ROOT/bin/omarchy-install-app" --list)
+printf 'zed\ninstalled-app\nalpha-app\nzed\n' >"$mock_bin/app-catalog"
+app_catalog=$(OMARCHY_APP_CATALOG="$mock_bin/app-catalog" bash "$ROOT/bin/omarchy-install-app" --list)
 mapfile -t app_catalog_rows <<<"$app_catalog"
-[[ ${#app_catalog_rows[@]} == 3 ]] || fail "app catalog lists only unique members of the app package group" "$app_catalog"
+[[ ${#app_catalog_rows[@]} == 3 ]] || fail "app catalog lists only unique entries from the app catalog" "$app_catalog"
 expected_installed=$(printf "%s\t%s\t%s\t\t%s" installed-app installed-app installed-app true)
 [[ ${app_catalog_rows[1]} == "$expected_installed" ]] || fail "app catalog marks an installed app as disabled" "${app_catalog_rows[1]}"
 [[ ${app_catalog_rows[0]} == "alpha-app"* && ${app_catalog_rows[2]} == "zed"* ]] || fail "app catalog sorts app package names" "$app_catalog"
-pass "app catalog lists the dynamic app group and marks installed packages"
+pass "app catalog lists individual app packages and marks installed packages"
 
 bash "$ROOT/bin/omarchy-install-app" "LM Studio" "lmstudio-bin"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
