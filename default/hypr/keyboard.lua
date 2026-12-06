@@ -36,6 +36,7 @@ local valid_switch_shortcuts = {
   ["alt-shift"] = true,
   ["ctrl-shift"] = true,
   ["both-alts"] = true,
+  ["both-alts-altgr"] = true,
   caps = true,
   none = true,
 }
