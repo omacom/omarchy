@@ -534,7 +534,7 @@
           "fprintd"
         ],
         "run": [
-          "omarchy-setup-security-fingerprint"
+          "omarchy-security-fingerprint"
         ]
       }
     ],
