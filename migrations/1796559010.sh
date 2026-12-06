@@ -17,10 +17,10 @@ if [[ ! -e $owed_marker ]]; then
   # What the helper would set now, worked out without root in empty scratch
   # directories, as 1795354093 does. A raise it would still set stays.
   scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
   OMARCHY_AMD_GPU_MEMORY_CONF=$scratch/limine/amd-gpu-memory.conf OMARCHY_BOOT_CMDLINE_DIR=$scratch/cmdline \
     omarchy-apply-gpu-memory >/dev/null
   wanted=$(OMARCHY_BOOT_LIMINE_DROPINS=$scratch/limine OMARCHY_BOOT_CMDLINE_DIR=$scratch/cmdline omarchy-boot-cmdline get amd-gpu-memory)
-  rm -rf "$scratch"
 
   if [[ -n $wanted ]]; then
     exit 0
