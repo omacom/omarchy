@@ -159,7 +159,7 @@ sync_hyprland() {
 
   # The shell syncs as it starts, which an update does right after replacing
   # Hyprland's binary; that session picks the toggle up when it next reloads.
-  if [[ $reload == "true" ]]; then
+  if [[ $reload == "true" && ${1:-} != "--no-reload" ]]; then
     OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl
   fi
 }
@@ -193,7 +193,7 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
-  sync-glass) sync_hyprland || fail "could not sync Hyprland's dock state" ;;
+  sync-glass) sync_hyprland "$@" || fail "could not sync Hyprland's dock state" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;
   unpin) cmd_unpin "$@" ;;
