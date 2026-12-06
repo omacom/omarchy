@@ -246,6 +246,8 @@ def normalize_voice_name(raw: str) -> str:
   cleaned = (raw or "").strip()
   if not cleaned:
     return DEFAULT_VOICE
+  if find_voice_plugin(cleaned) is not None:
+    return cleaned
   return VOICE_ALIASES.get(cleaned.lower(), cleaned)
 
 
@@ -399,9 +401,7 @@ def synthesize_speech(
           return
         done_ev.wait(timeout=0.05)
     threading.Thread(target=_watchdog, daemon=True).start()
-  try:
-    out, _ = proc.communicate(input=cleaned.encode("utf-8"), timeout=30.0)
-  except subprocess.TimeoutExpired:
+  def _terminate_and_reap() -> None:
     _kill_group(signal.SIGTERM)
     try:
       proc.wait(timeout=0.25)
@@ -411,7 +411,15 @@ def synthesize_speech(
       proc.communicate(timeout=1.0)
     except Exception:
       pass
+
+  try:
+    out, _ = proc.communicate(input=cleaned.encode("utf-8"), timeout=30.0)
+  except subprocess.TimeoutExpired:
+    _terminate_and_reap()
     raise RuntimeError(f"voice plugin {plugin.name} timed out")
+  except BaseException:
+    _terminate_and_reap()
+    raise
   finally:
     done_ev.set()
   if cancel_check and cancel_check():

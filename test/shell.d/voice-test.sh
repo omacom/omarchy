@@ -887,8 +887,24 @@ try:
   assert "custom_clone" in list_voice_plugins()
   pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
   assert sr_plug == 24000 and len(pcm_plug) == 8, (sr_plug, len(pcm_plug))
-  # Path traversal voice name never invokes a plugin
-  assert synthesize_speech(FakeClient(), "Hello", voice="../custom_clone", speed=1.0)[0] != b""
+  # Installed plugin matching a built-in alias name stays selectable instead of rewriting to preset
+  alias_plug = vdir / "female"
+  alias_plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x02\\x00\\x02\\x00'\n", encoding="utf-8")
+  alias_plug.chmod(0o755)
+  assert normalize_voice_name("female") == "female"
+  # Path traversal voice name must NEVER execute an executable outside voice_plugins_dir()
+  decoy_marker = vdir.parent / "escaped_ran"
+  decoy = vdir.parent / "escaped_voice"
+  decoy.write_text(f"#!/bin/bash\ntouch '{decoy_marker}'\nprintf '\\x03\\x00\\x03\\x00'\n", encoding="utf-8")
+  decoy.chmod(0o755)
+  srv_calls = []
+  class TrackingClient:
+    def synthesize(self, text, voice="", speed=1.0):
+      srv_calls.append((text, voice))
+      return b"\x09\x09", 24000
+  pcm_srv, _ = synthesize_speech(TrackingClient(), "Hello", voice="../escaped_voice", speed=1.0)
+  assert not decoy_marker.exists(), "path traversal executed decoy outside voice_plugins_dir"
+  assert srv_calls == [("Hello", "../escaped_voice")] and pcm_srv == b"\x09\x09"
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)
