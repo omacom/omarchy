@@ -267,15 +267,12 @@ repair_own_session() {
 }
 
 repair_audio() {
-  local pipewire classes
+  local pipewire
   # A separate PipeWire process may be running the speaker filter chain. Only
   # the server's scheduling classes tell us whether it needs to ask again.
   pipewire=$(systemctl --user show -p MainPID --value pipewire.service) ||
     fail "Could not read PipeWire's main process"
-  [[ $pipewire =~ ^[1-9][0-9]*$ ]] || return 0
-  classes=$(ps -L -o cls= -p "$pipewire") ||
-    fail "Could not inspect PipeWire's scheduling classes"
-  if [[ ! $classes =~ (^|[[:space:]])(RR|FF)($|[[:space:]]) ]]; then
+  if [[ $pipewire =~ ^[1-9][0-9]*$ && ! $(ps -L -o cls= -p "$pipewire") =~ RR|FF ]]; then
     systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
       fail "Could not restart the audio units"
   fi

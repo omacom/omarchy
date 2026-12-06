@@ -24,7 +24,7 @@ STUB
 cat >"$stub_bin/omarchy-pkg-missing" <<'STUB'
 #!/bin/bash
 [[ $* == "rtkit" ]] || exit 2
-exit "${RTKIT_MISSING:-1}"
+exit 1
 STUB
 cat >"$stub_bin/systemctl" <<'STUB'
 #!/bin/bash
@@ -54,6 +54,6 @@ LINGER=yes run_repair || fail "a lingering login exits successfully"
 pass "login retries audio startup when linger started PipeWire without realtime scheduling"
 
 : >"$calls"
-LINGER=yes PIPEWIRE_CLASSES="TS RR" run_repair || fail "a realtime PipeWire server exits successfully"
+LINGER=yes PIPEWIRE_CLASSES=$' TS\n RR' run_repair || fail "a realtime PipeWire server exits successfully"
 [[ ! -s $calls ]] || fail "a realtime PipeWire server is left running"
 pass "login leaves the audio units running when PipeWire already has realtime scheduling"
