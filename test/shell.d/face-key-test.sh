@@ -281,6 +281,7 @@ class Conn:
     self.closed = True
 
 notified = []
+prompted = []
 
 def fresh():
   global server
@@ -288,6 +289,7 @@ def fresh():
   server = key.Server(Listener())
   server.open_keyboards = lambda: None
   server.notify = lambda waiting: notified.append(len(waiting))
+  server.notify_prompt = lambda user, description: prompted.append((user, description))
 
 def connect():
   conn = Conn()
@@ -310,6 +312,15 @@ def left(conn):
 
 def after(seconds):
   clock[0] += seconds
+
+fresh()
+headless = connect()
+server.handle(headless, ["WAIT", "30:1", "alice", "prompt", "sudo make (from agent)", "notify"])
+check(headless.sent == ["WAITING"] and prompted == [("alice", "sudo make (from agent)")],
+   "a prompt with no terminal registers and tells the desktop who asks")
+wait("prompt", "30:2")
+wait("lock", "30:3")
+check(len(prompted) == 1, "a terminal prompt and the lock show their own hint, with no notification")
 
 fresh()
 sudo = wait("prompt", "1:1")

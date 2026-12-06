@@ -87,6 +87,8 @@ DEFAULT_ATTEMPTS = 3
 #   omarchy-i18n face.scanning
 #   omarchy-i18n face.promptHint
 #   omarchy-i18n face.conflict.title
+#   omarchy-i18n face.untty.title
+#   omarchy-i18n face.untty.body
 #   omarchy-i18n --count <n> face.conflict.body
 ARMED = ("face.lockHint", "Copilot key or password")
 REFUSED = ("face.refused", "Another prompt is waiting for the Copilot key")
@@ -218,7 +220,7 @@ class Server:
 
   def handle(self, conn, fields):
     command = fields[0]
-    if command == "WAIT" and len(fields) == 5 and fields[3] in ("prompt", "lock"):
+    if command == "WAIT" and len(fields) in (5, 6) and fields[3] in ("prompt", "lock"):
       # A conversation asking again, like sudo after a wrong password,
       # replaces its earlier prompt rather than competing with it.
       self.drop_waiters(fields[1])
@@ -238,6 +240,8 @@ class Server:
           reply = f"WAITING\t{self.lock_window_left():.3f}"
       self.waiters[conn] = (fields[1], fields[2], fields[3], fields[4])
       log(f"{fields[4]} waits for the key")
+      if fields[3] == "prompt" and fields[5:] == ["notify"]:
+        self.notify_prompt(fields[2], fields[4])
       self.open_keyboards()
       self.send(conn, reply)
     elif command == "TAKE" and len(fields) == 2:
@@ -437,32 +441,44 @@ class Server:
     lines = "\n".join("• " + description for _, (_, _, _, description) in waiting)
     count = len(waiting)
     for user in sorted({user for _, (_, user, _, _) in waiting}):
-      try:
-        account = pwd.getpwnam(user)
-      except KeyError:
-        continue
       title = translate(user, "face.conflict.title", "Face scan refused")
       body = translate(user, "face.conflict.body",
                        f"{count} programs waited for the Copilot key at once, so none got your face:\n"
                        f"{lines}\nType your password, or cancel what you did not start.",
                        str(count), lines, count=count)
-      runtime = f"/run/user/{account.pw_uid}"
-      env = {
-        "PATH": "/usr/local/bin:/usr/bin:/bin",
-        "HOME": account.pw_dir,
-        "USER": user,
-        "LOGNAME": user,
-        "OMARCHY_PATH": omarchy_path(),
-        "XDG_RUNTIME_DIR": runtime,
-        "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus",
-      }
-      command = [SETPRIV, f"--reuid={account.pw_uid}", f"--regid={account.pw_gid}", "--init-groups",
-                 NOTIFY, "-u", "critical", "-g", "", title, body]
-      try:
-        self.children.append(subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-      except OSError as error:
-        log(f"could not notify {user}: {error}")
+      self.send_notification(user, title, body)
+
+  # A prompt with no terminal to print in (sudo run by a script or an agent)
+  # would wait unseen, so the desktop says who asks and how to allow it.
+  def notify_prompt(self, user, description):
+    title = translate(user, "face.untty.title", "Allow with your face?")
+    body = translate(user, "face.untty.body",
+                     f"{description} asks to run as root.\nPress the Copilot key and look at the camera to allow it, or ignore this.",
+                     description)
+    self.send_notification(user, title, body)
+
+  def send_notification(self, user, title, body):
+    try:
+      account = pwd.getpwnam(user)
+    except KeyError:
+      return
+    runtime = f"/run/user/{account.pw_uid}"
+    env = {
+      "PATH": "/usr/local/bin:/usr/bin:/bin",
+      "HOME": account.pw_dir,
+      "USER": user,
+      "LOGNAME": user,
+      "OMARCHY_PATH": omarchy_path(),
+      "XDG_RUNTIME_DIR": runtime,
+      "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus",
+    }
+    command = [SETPRIV, f"--reuid={account.pw_uid}", f"--regid={account.pw_gid}", "--init-groups",
+               NOTIFY, "-u", "critical", "-g", "", title, body]
+    try:
+      self.children.append(subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    except OSError as error:
+      log(f"could not notify {user}: {error}")
 
 
 # The service runs from systemd as root, outside the session that sets
@@ -647,7 +663,8 @@ def wait(args):
   watched = watch_process(pam_pid)
   conn = connect()
   kind = "lock" if args.lock else "prompt"
-  conn.sendall(f"WAIT\t{pam_id(pam_pid)}\t{args.user}\t{kind}\t{describe(pam_pid)}\n".encode())
+  notify = "\tnotify" if args.tty and tty is None else ""
+  conn.sendall(f"WAIT\t{pam_id(pam_pid)}\t{args.user}\t{kind}\t{describe(pam_pid)}{notify}\n".encode())
   lines = Lines(conn)
   fields = lines.next().split("\t")
   if fields[0] == "EXPIRED":
