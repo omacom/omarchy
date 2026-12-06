@@ -7,5 +7,5 @@
 # P14's, so a voicing that assumes the amplifiers have it can match.
 
 if omarchy-hw-aarch64-n1x && omarchy-hw-match "H7607BA"; then
-  OMARCHY_PKG_DEFER=1 omarchy-pkg-add asus-proart-p16-audio
+  omarchy-pkg-add asus-proart-p16-audio
 fi
