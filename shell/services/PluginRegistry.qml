@@ -8,10 +8,15 @@ QtObject {
   id: registry
 
   property string home: Quickshell.env("HOME")
+  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property string pluginsDir: home + "/.config/omarchy/plugins"
 
   // Set by shell.qml at startup so we can also scan bundled first-party plugins.
   property string firstPartyDir: ""
+  // Deferred during initial desktop startup so mkdir/pgrep/inotifywait do not
+  // compete with first-frame rendering.
+  property bool deferWatcher: false
+  property bool watcherStarted: false
 
   // Wired by shell.qml so the registry can read the canonical shell.json
   // without owning file IO itself. shellConfigProvider returns the current
@@ -24,6 +29,8 @@ QtObject {
   property var installedPlugins: ({})
   property int registryRevision: 0
   property bool scanning: false
+  property bool rescanQueued: false
+  property bool destroying: false
   property string lastEnableError: ""
 
   signal pluginsChanged()
@@ -682,6 +689,10 @@ QtObject {
     onExited: function(exitCode) {
       var output = scanStdout.text || ""
       registry.parseScanOutput(output)
+      if (registry.rescanQueued && !registry.destroying) {
+        registry.rescanQueued = false
+        registry.rescan()
+      }
     }
     stdout: StdioCollector {
       id: scanStdout
@@ -703,6 +714,7 @@ QtObject {
   // own command line from matching its search.
   property Process watcherReaper: Process {
     onExited: {
+      if (registry.destroying) return
       localPluginWatcher.running = true
       registry.rescan()
     }
@@ -723,6 +735,7 @@ QtObject {
   // A graceful stop takes the watcher with it; the reaper above covers the
   // stops that never run this (a killed or crashed shell).
   Component.onDestruction: {
+    destroying = true
     localPluginWatcherRestart.stop()
     localPluginWatcher.running = false
   }
@@ -745,7 +758,9 @@ QtObject {
         if (pluginId) registry.localPluginChanged(pluginId)
       }
     }
-    onExited: localPluginWatcherRestart.restart()
+    onExited: {
+      if (!registry.destroying) localPluginWatcherRestart.restart()
+    }
   }
 
   property Timer localPluginWatcherRestart: Timer {
@@ -753,49 +768,36 @@ QtObject {
     onTriggered: localPluginWatcher.running = true
   }
 
+  property Timer deferredWatcherFallback: Timer {
+    interval: 1500
+    running: registry.deferWatcher && !registry.watcherStarted && !registry.destroying
+    onTriggered: registry.startWatcher()
+  }
+
+  onDeferWatcherChanged: {
+    if (!deferWatcher && !watcherStarted && !destroying) startWatcher()
+  }
+
+  function startWatcher() {
+    if (watcherStarted || destroying) return
+    watcherStarted = true
+    deferredWatcherFallback.stop()
+    ensureUserDir()
+  }
+
   function rescan() {
-    if (scanning) return
+    if (scanning) {
+      registry.rescanQueued = true
+      return
+    }
     scanning = true
-    // $0 = first-party dir, $1 = third-party dir. Some bash versions need the explicit -- separator.
-    // First-party plugins may be grouped one level deeper, e.g. panels/audio
-    // or services/battery.
-    // First-party bar widgets can also carry sibling manifests such as
-    // widgets/Clock.manifest.json so multiple widgets can live in one source
-    // directory without wrapper folders.
-    // Third-party plugins stay at the top level of ~/.config/omarchy/plugins.
-    // Each manifest is framed by its exact line count so untrusted third-party
-    // manifest contents can never inject a synthetic header (such as
-    // `===firstparty::...===`) or truncate parsing early.
-    var script = ""
-      + "emit_manifest() { local kind=\"$1\"; local manifest=\"$2\"; local sub; local -a lines=(); "
-      + "  [[ -r $manifest ]] || return 0; "
-      + "  if [[ ${manifest##*/} == \"manifest.json\" ]]; then sub=\"${manifest%/manifest.json}\"; else sub=\"${manifest%/*}\"; fi; "
-      + "  sub=\"${sub%/}\"; "
-      + "  [[ $sub == *$'\\n'* ]] && return 0; "
-      + "  mapfile -t lines < \"$manifest\"; "
-      + "  printf '===%s::%d::%s===\\n' \"$kind\" \"${#lines[@]}\" \"$sub\"; "
-      + "  if (( ${#lines[@]} > 0 )); then printf '%s\\n' \"${lines[@]}\"; fi; "
-      + "  printf '=== EOM ===\\n'; "
-      + "}; "
-      + "scan_firstparty() { local dir=\"$1\"; "
-      + "  [[ -d $dir ]] || return 0; "
-      + "  while IFS= read -r -d '' manifest; do emit_manifest firstparty \"$manifest\"; done < <(find \"$dir\" -mindepth 2 -maxdepth 3 -type f \\( -name manifest.json -o -name '*.manifest.json' \\) -print0 | sort -z); "
-      + "}; "
-      + "scan_thirdparty() { local dir=\"$1\"; "
-      + "  [[ -d $dir ]] || return 0; "
-      + "  for sub in \"$dir\"/*/; do "
-      + "    [[ -f ${sub}manifest.json ]] || continue; "
-      + "    emit_manifest thirdparty \"${sub}manifest.json\"; "
-      + "  done; "
-      + "}; "
-      + "scan_firstparty \"$0\"; "
-      + "scan_thirdparty \"$1\""
-    scanProcess.command = ["bash", "-c", script, registry.firstPartyDir, registry.pluginsDir]
+    registry.rescanQueued = false
+    scanProcess.command = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
     scanProcess.running = true
   }
 
   function ensureUserDir() {
-    initProcess.command = ["bash", "-c", "mkdir -p \"$0\"", registry.pluginsDir]
+    initProcess.command = ["mkdir", "-p", registry.pluginsDir]
     initProcess.running = true
   }
 
@@ -815,5 +817,8 @@ QtObject {
     return slash === -1 ? relative : relative.slice(0, slash)
   }
 
-  Component.onCompleted: ensureUserDir()
+  Component.onCompleted: {
+    if (firstPartyDir) rescan()
+    if (!deferWatcher) startWatcher()
+  }
 }
