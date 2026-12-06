@@ -2,19 +2,61 @@
 
 # omarchy:summary=Insert an emoji into the focused application
 # omarchy:group=menu
-# omarchy:args=<emoji>
+# omarchy:args=[--window <address>] <emoji>
 # omarchy:hidden=true
 
-emoji="${1:-}"
+target_window=""
 copy_pid=""
 
+while (( $# > 0 )); do
+  case "$1" in
+    --window)
+      if (( $# < 2 )); then
+        echo "Usage: omarchy-menu-emoji-insert [--window <address>] <emoji>" >&2
+        exit 1
+      fi
+      target_window="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+emoji="${1:-}"
+
 [[ -n $emoji ]] || exit
+
+refocus_window() {
+  local target=${1,,}
+  local active
+
+  [[ $target =~ ^(0x)?[0-9a-f]+$ ]] || return 0
+  [[ $target == 0x* ]] || target="0x$target"
+
+  active=$(hyprctl activewindow -j 2>/dev/null | jq -r '.address // empty' 2>/dev/null || true)
+  active=${active,,}
+  if [[ $active == "$target" ]]; then
+    return 0
+  fi
+
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$target\" })" >/dev/null 2>&1 ||
+    hyprctl dispatch focuswindow "address:$target" >/dev/null 2>&1 || true
+  sleep 0.05
+}
 
 printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
 copy_pid=$!
 
 sleep 0.15
-wtype -M shift -k Insert -m shift 2>/dev/null || true
-sleep 0.2
+refocus_window "$target_window"
+hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 ||
+  wtype -M shift -k Insert -m shift 2>/dev/null || true
+sleep 0.25
 
 kill "$copy_pid" 2>/dev/null || true

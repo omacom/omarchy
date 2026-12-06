@@ -1024,6 +1024,9 @@ Item {
   function applySelected(id, action) {
     if (!id) { cancel(); return }
 
+    var targetAddr = Hyprland.activeToplevel ? String(Hyprland.activeToplevel.address || "") : ""
+    if (targetAddr && root.shell && typeof root.shell.recordOverlayTargetWindow === "function")
+      root.shell.recordOverlayTargetWindow(targetAddr)
     applySerial = requestSerial
     opened = false
     filterText = ""

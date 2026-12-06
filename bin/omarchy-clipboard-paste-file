@@ -2,26 +2,64 @@
 
 # omarchy:summary=Copy a file to the clipboard and paste it
 # omarchy:group=clipboard
-# omarchy:args=[--copy-only] <mime-type> <path>
+# omarchy:args=[--copy-only] [--window <address>] <mime-type> <path>
 # omarchy:examples=omarchy clipboard paste file image/png /tmp/screenshot.png
 # omarchy:hidden=true
 
 copy_only=false
+target_window=""
 
-if [[ ${1:-} == "--copy-only" ]]; then
-  copy_only=true
-  shift
-fi
+while (( $# > 0 )); do
+  case "$1" in
+    --copy-only)
+      copy_only=true
+      shift
+      ;;
+    --window)
+      if (( $# < 2 )); then
+        echo "Usage: omarchy-clipboard-paste-file [--copy-only] [--window <address>] <mime-type> <path>" >&2
+        exit 1
+      fi
+      target_window="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
 
 mime=${1:-}
 path=${2:-}
 
 if [[ -z $mime || -z $path ]]; then
-  echo "Usage: omarchy-clipboard-paste-file [--copy-only] <mime-type> <path>" >&2
+  echo "Usage: omarchy-clipboard-paste-file [--copy-only] [--window <address>] <mime-type> <path>" >&2
   exit 1
 fi
 
 [[ -r $path ]] || exit 1
+
+refocus_window() {
+  local target=${1,,}
+  local active
+
+  [[ $target =~ ^(0x)?[0-9a-f]+$ ]] || return 0
+  [[ $target == 0x* ]] || target="0x$target"
+
+  active=$(hyprctl activewindow -j 2>/dev/null | jq -r '.address // empty' 2>/dev/null || true)
+  active=${active,,}
+  if [[ $active == "$target" ]]; then
+    return 0
+  fi
+
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$target\" })" >/dev/null 2>&1 ||
+    hyprctl dispatch focuswindow "address:$target" >/dev/null 2>&1 || true
+  sleep 0.05
+}
 
 wl-copy --type "$mime" < "$path"
 
@@ -30,4 +68,6 @@ if [[ $copy_only == "true" ]]; then
 fi
 
 sleep 0.15
-wtype -M shift -k Insert -m shift 2>/dev/null || true
+refocus_window "$target_window"
+hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 ||
+  wtype -M shift -k Insert -m shift 2>/dev/null || true
