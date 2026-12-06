@@ -125,23 +125,97 @@ omarchy_leaf_platform() {
   esac
 }
 
+omarchy_leaf_vendor() {
+  local -n _vendor_out="$2"
+
+  case "$1" in
+    hardware/acer/*)
+      _vendor_out=acer
+      return 0
+      ;;
+    hardware/apple/*)
+      _vendor_out=apple
+      return 0
+      ;;
+    hardware/asus-rog.sh | \
+      hardware/asus/* | \
+      user/hardware/asus/*)
+      _vendor_out=asus
+      return 0
+      ;;
+    hardware/dell-xps-touchpad-haptics.sh | \
+      user/hardware/dell/*)
+      _vendor_out=dell
+      return 0
+      ;;
+    hardware/framework16.sh | \
+      hardware/framework/qmk-hid.sh)
+      _vendor_out=framework
+      return 0
+      ;;
+    hardware/hp/*)
+      _vendor_out=hp
+      return 0
+      ;;
+    hardware/lenovo/*)
+      _vendor_out=lenovo
+      return 0
+      ;;
+    hardware/surface.sh | \
+      hardware/fix-surface-keyboard.sh | \
+      hardware/microsoft/*)
+      _vendor_out=microsoft
+      return 0
+      ;;
+    hardware/razer.sh)
+      _vendor_out=razer
+      return 0
+      ;;
+    hardware/samsung/*)
+      _vendor_out=samsung
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
 omarchy_skip_leaf() {
   local install_root="${OMARCHY_INSTALL:-}"
   [[ -n $install_root ]] || return 1
   local rel="${1#"${install_root%/}/"}"
   local required=""
 
-  omarchy_leaf_platform "$rel" required || return 1
-
-  if [[ -z ${_omarchy_hw_platform:-} ]]; then
-    if ! omarchy-hw-aarch64; then
-      _omarchy_hw_platform=x86
-    else
-      _omarchy_hw_platform=$(omarchy-hw-platform 2>/dev/null || echo aarch64)
+  if omarchy_leaf_platform "$rel" required; then
+    if [[ -z ${_omarchy_hw_platform:-} ]]; then
+      if ! omarchy-hw-aarch64; then
+        _omarchy_hw_platform=x86
+      else
+        _omarchy_hw_platform=$(omarchy-hw-platform 2>/dev/null || echo aarch64)
+      fi
     fi
+
+    [[ $_omarchy_hw_platform != "$required" ]] && return 0
   fi
 
-  [[ $_omarchy_hw_platform != "$required" ]]
+  local vendor=""
+  if omarchy_leaf_vendor "$rel" vendor; then
+    if [[ ! -v _omarchy_hw_vendor ]]; then
+      local LC_ALL=C dmi="${OMARCHY_DMI_DIR:-/sys/class/dmi/id}" sys_v="" board_v=""
+      [[ -r $dmi/sys_vendor ]] && { read -r sys_v <"$dmi/sys_vendor" || true; }
+      [[ -r $dmi/board_vendor ]] && { read -r board_v <"$dmi/board_vendor" || true; }
+      _omarchy_hw_vendor="${sys_v,,} ${board_v,,}"
+    fi
+
+    [[ -n ${_omarchy_hw_vendor// /} ]] || return 1
+    case $vendor in
+      hp) [[ $_omarchy_hw_vendor != *hp* && $_omarchy_hw_vendor != *hewlett* ]] && return 0 ;;
+      *) [[ $_omarchy_hw_vendor != *"$vendor"* ]] && return 0 ;;
+    esac
+  fi
+
+  return 1
 }
 
 run_logged() {
