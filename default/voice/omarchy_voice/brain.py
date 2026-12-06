@@ -915,6 +915,13 @@ def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
   return any(t in hay for t in tokens)
 
 
+_GENERIC_LAUNCHER_ALIASES = frozenset({
+  "browser", "web browser", "internet", "terminal", "console", "shell",
+  "editor", "text editor", "code editor", "files", "file manager", "finder",
+  "email", "mail", "calendar", "music", "notes",
+})
+
+
 def _wait_for_app_focus(
   app_name: str,
   prev_address: str | None,
@@ -922,13 +929,16 @@ def _wait_for_app_focus(
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   cancel_check: Callable[[], bool] | None = None,
 ) -> bool:
-  """Wait until Hyprland focuses a new window (or an already-focused matching window) after open_app."""
+  """Wait until Hyprland focuses the requested app (or a new window for generic launchers) after open_app."""
+  allow_any_new_window = (app_name or "").strip().lower() in _GENERIC_LAUNCHER_ALIASES
   deadline = time.monotonic() + max(0.05, timeout)
   while True:
     if cancel_check and cancel_check():
       return False
     ok, addr, cls, title = _active_window_info(runner=runner)
-    if ok and addr and ((prev_address is not None and addr != prev_address) or _window_matches_app(app_name, cls, title)):
+    matched = _window_matches_app(app_name, cls, title)
+    switched = prev_address is not None and addr != prev_address
+    if ok and addr and (matched or (allow_any_new_window and switched)):
       settle_until = time.monotonic() + 0.1
       while time.monotonic() < settle_until:
         if cancel_check and cancel_check():
@@ -1355,7 +1365,7 @@ _TYPE_NOUN_FOLLOW_RE = re.compile(
   re.IGNORECASE,
 )
 _LOCAL_DICTATE_INTENT_RE = re.compile(
-  r"\b(?P<verb>dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)\b"
+  r"\b(?P<verb>dictate|type(?:\s+(?:out|this|in))?|write\s+out|enter\s+text|insert\s+text)\b"
   r"(?:[\s,:-]+(?P<after>\S+(?:\s+\S+)?))?",
   re.IGNORECASE,
 )

@@ -1070,6 +1070,7 @@ assert try_local_reflex("Type of coffee", runner=dict_run, spawn=lambda _: None)
 assert try_local_reflex("Type error in Python", runner=dict_run, spawn=lambda _: None) is None
 assert _extract_dictation_text("TypeScript is great") is None
 assert _has_local_dictate_intent("Open Omawrite and type Hey man") is True
+assert _has_local_dictate_intent("Open Omawrite and write out Hello Sam") is True
 assert _has_local_dictate_intent("What type of car is that?") is False
 assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."
