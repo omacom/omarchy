@@ -1,45 +1,76 @@
-# Alustamine
+# Omarchy installimine
 
-Omarchy paigaldatakse ISO abil. Saad valida täisketta paigalduse, mis võtab kogu ketta üle, või vaba ruumi paigalduse, mis paneb Omarchy kettale eraldamata ruumi — nii saad dual boot'ida koos Windowsi või mõne muu OS-iga (vt [kahekordse alglaadimise paigaldus](50-dual-boot-install.md) — pane tähele, et enne tuleb Windowsis BitLocker välja lülitada). Mõlemal juhul on paigaldus vaikimisi täielikult krüptitud ja täisketta valik kustutab valitud ketta, seega tee olemasoleva ketta kasutamisel kindlasti enne varukoopia!
+Apple Siliconiga Macil installid hoopis macOS-ist, ilma ISO või USB-mälupulgata. Vaata [Omarchy Apple Siliconile](05-mac-support.md#omarchy-for-apple-silicon).
 
-Laadi kõigepealt alla [Omarchy ISO](https://omarchy.org/), pane see USB-pulgale (kasuta Windowsis programmi [Rufus](https://rufus.ie/), Macis programmi [balenaEtcher](https://etcher.balena.io/) või Linuxis programmi [caligula](https://github.com/ifd3f/caligula)) ja käivita arvuti pulgalt.
+Teistel toetatud masinatel installitakse Omarchy USB-mälupulgalt kõige kiirematel tänapäevastel masinatel vähem kui minutiga ja isegi vanemal arvutil mitte rohkem kui 5 minutiga. Installimine on alati täielikult krüptitud ja kogu ketta installimine kustutab valitud ketta, nii et tee olemasoleva ketta kasutamisel kindlasti enne varukoopia!
 
-_Pead BIOS-is Secure Boot ja/või TPM välja lülitama. Omarchy paigaldamiseks pead need välja lülitama. Need on Microsofti turvasüsteemid, mis on mõeldud Windowsi ja Microsoftiga seotud Linuxi distributsioonide jaoks._
+1. [Laadi oma masina jaoks alla Omarchy ISO](https://omarchy.org/) (vaata allpool [milline ISO](#which-iso)).
+2. Pane see USB-mälupulgale. Kasuta Windowsis [Rufus](https://rufus.ie/), Macis [balenaEtcher](https://etcher.balena.io/) või Linuxis [caligula](https://github.com/ifd3f/caligula).
+3. Lülita oma UEFI seadetes **Secure Boot** välja (püsivara ekraan, mida vanemad PC-d nimetavad BIOS-iks), kuid jäta **TPM 2.0** sisse. Omarchy toetab Secure Boot-i, kuid USB-mälupulk ise sellega veel käivituda ei saa, nii et [seadistad selle](49-security.md#secure-boot) pärast Omarchy installimist.
+4. Käivita masin mälupulgalt.
+5. Vasta konfiguratsiooniküsimustele ja kinnita need nii:
 
-Seejärel vasta seadistusküsimustele ja kinnita need nii:
+![Installeri ülevaatetabel sinu vastustega, selle all Jah ja "Ei, muuda seda"](images/install-config.webp)
 
- ![install-config](images/install-config.webp)
+6. Vali installimiseks ketas, istu mugavalt ja vaata installimise etendust.
 
-Seejärel vali paigalduseks ketas ning istu mugavalt ja vaata paigalduse etendust. Kiireimatel tänapäevastel masinatel saab sellega hakkama alla minutiga, kuid isegi vanemal arvutil ei tohiks see võtta üle 5 minuti.
-
- ![install-done](images/install-done.webp)
+![Installer teatab, et Omarchy installiti 2.51 sekundiga, koos nupuga "Taaskäivita kohe"](images/install-done.webp)
 
 Nüüd oled Omarchyks valmis!
 
+Pole veel installimiseks valmis? Vajuta installeri tervitusekraanil `Space`, et proovida täielikku Omarchy töölauda ilma oma kettaid puutumata. Sinu masina riistvara ja draiverid seadistatakse sessiooni jaoks, nii et saad Wi-Fi-t, heli, teemasid ja rakendusi päriselt katsetada.
+
+### Milline ISO
+
+ISO-sid on kolm, nii et vali oma masinale sobiv:
+
+- **x86** Intel või AMD protsessoriga PC-dele.
+- **ARM** NVIDIA DGX Sparkile, ASUS-e ja Delli RTX Spark sülearvutitele ning Raspberry Pi 4-le.
+- **Snapdragon** Qualcomm Snapdragon protsessoriga sülearvutitele.
+
+Mandri-Hiinas laadi selle asemel Hiina väljaande ISO-d alla saidilt [omarchy.cn](https://omarchy.cn/).
+
+### Kogu ketas või kõrvuti käivitamine
+
+Installer pakub kahte liiki installimist:
+
+- **Kogu ketta installimine** võtab kogu ketta üle ja kustutab selle.
+- **Vaba ruumi installimine** paneb Omarchy kettale eraldamata ruumi. Nii kasutad kahte süsteemi kõrvuti koos Windowsi või mõne muu OS-iga. Enne pead Windowsis BitLockeri välja lülitama. Vaata [kõrvuti installimine](04-dual-boot-install.md).
+
 ### Kasuta juhtmega või 2.4ghz klaviatuuri!
 
-Täisketta krüptimine ei lase sul käivitamisel parooli Bluetooth-klaviatuurilt sisestada. Nii nagu sa ei saa Bluetooth-klaviatuuri kasutada PC-l BIOS-i sisenemiseks. Sul läheb vaja klaviatuuri, mis kasutab kas 2.4ghz dongle'it või kaablit (mis on latentsuse poolest nagunii palju parem!). Mulle isiklikult meeldib väga [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Kogu ketta krüptimine ei lase sul käivitamisel parooli Bluetoothi klaviatuurilt sisestada, nagu sa ei saa PC-l Bluetoothi klaviatuuriga ka BIOS-i siseneda. Sul on vaja klaviatuuri, mis kasutab kas 2.4ghz donglit või kaablit (mis on latentsuse poolest niikuinii palju mõnusam!). Mulle isiklikult meeldib väga [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
-### Paigaldamine teisele omanikule
+### Teisele omanikule installimine
 
-Kui seadistad masinat kellegi teise jaoks — pereliikme, uue töötaja, ostja jaoks — ei peaks sa nende eest isiklikele küsimustele vastama. Vajuta paigaldaja kõige esimesel ekraanil (klaviatuuri valik) `Ctrl + C` ja Omarchy pakub selle asemel võimalust valmistada masin ette teise omaniku jaoks. Süsteem paigaldatakse kohe, kuid kogu isiklik seadistus — klaviatuuripaigutus, kasutajanimi, parool — lükatakse edasi ajani, mil masin esimest korda käivitub. Ketas on endiselt vaikimisi krüptitud ja parool, mille uus omanik sellel esimesel käivitamisel valib, saab ka krüptimisparooliks. (Masina, mida oled juba kasutanud, saab üle anda ka ilma uuesti paigaldamata — vt [arvuti lähtestamine](48-security.md).)
+Kui seadistad masinat kellelegi teisele (pereliikmele, uuele töötajale, ostjale), ei peaks sa isiklikele küsimustele nende eest vastama. Vajuta installeri kõige esimesel ekraanil (klaviatuuri valik) `Ctrl + C` ja Omarchy pakub selle asemel võimalust valmistada masin ette teise omaniku jaoks.
 
-### Järelevalveta paigaldused
+Süsteem installitakse kohe, kuid kogu isiklik seadistus (klaviatuuripaigutus, kasutajanimi, parool) lükatakse edasi ajani, mil masin esimest korda käivitub. Ketas on endiselt krüptitud ja parooli, mille uus omanik sellel esimesel käivitamisel valib, saab ka krüptimisparool.
 
-ISO saab paigaldada ka täiesti iseseisvalt — ilma klaviatuurita, ilma viisardita — kui sellele antakse seadistus teisel kettal. Nii saab Omarchyt käsitleda VM-ide ja masinapargi masinate baaskujutisena. Vt [järelevalveta paigaldused](51-unattended-installs.md).
+Masina, mida oled juba kasutanud, saab ka ilma uuesti installimata üle anda. Vaata [arvuti lähtestamine](49-security.md).
 
-### Krüptimiseta paigaldused
+### Järelevalveta installimised
 
-Omarchy paigaldatakse vaikimisi krüptimisega. See on turvaline ja vastutustundlik valik iga arvuti puhul, mis võib kaduda või varastatud saada. Sa ei taha, et keegi, kellel on juurdepääs sinu riistvarale, saaks sinu andmetele ligi!
+ISO saab ka täiesti iseseisvalt installida, ilma klaviatuuri ja viisardita, kui sellele antakse konfiguratsioon teisel kettal. Nii kohtled Omarchyt VM-ide ja masinapargi masinate baaskujutisena. Vaata [järelevalveta installimised](06-unattended-installs.md).
 
-Kuid eriolukordades, näiteks Omarchy kaugpaigaldamisel kaitstud arvutitesse või tundlike andmeteta ühekordsete paigalduste puhul, võid soovida paigaldada ilma krüptimiseta. Krüptimiseta paigaldusele lülitumiseks vajuta ketta vormindamise kinnitamisel `Ctrl + C`.
+### Krüptimine
+
+Ilma krüptimiseta installimise võimalust ei ole. See on turvaline ja vastutustundlik valik iga arvuti jaoks, mis võib kaduma minna või varastatud saada. Sa ei taha, et keegi, kellel on juurdepääs sinu riistvarale, saaks sinu andmetele ligi!
+
+Masina puhul, mis peab käivituma ilma, et keegi kettaparooli sisestaks, näiteks kaugmasin või masin, mille oled agendile üle andnud, lülita selle asemel sisse [paroolita sisselogimine](49-security.md#passwordless-login).
 
 ### Keel
 
-Omarchy räägib 50 keelt — sama komplekt nagu omarchy.org — ja inglise keel on vaikekeel. Vahetamiseks ava Omarchy menüü ja mine jaotisse _Setup > Region > Language_ või käivita terminalis käsk `omarchy language <code>` (`omarchy language list` näitab koode). Menüü, töölaud ja Omarchy enda teavitused vahetavad keelt kohe ning iga rakendus, mille sa pärast avad, järgib seda samuti. Juba avatud rakendused vahetuvad, kui sa need taaskäivitad.
+Omarchy räägib 50 keelt, sama valik nagu omarchy.org, ja vaikekeel on inglise keel. Vahetamiseks ava Omarchy menüü ja mine _Seadistus > Piirkond > Keel_ või käivita terminalis `omarchy language <code>` (`omarchy language list` näitab koode). Menüü, töölaud ja Omarchy enda teavitused vahetavad keelt kohe ning iga rakendus, mille pärast seda avad, järgneb samuti. Rakendused, mis olid juba avatud, vahetuvad, kui need taaskäivitad.
 
-Et keel alles jätta, kuid kirjutada kuupäevad, kellaajad, numbrid, raha, ühikud ja paberiformaadid nii, nagu mõnes teises piirkonnas tehakse (näiteks inglise keel Euroopa kuupäevade ja 24-tunnise kellaga), vali jaotises _Setup > Region > Formats_ piirkond, kus iga valik näitab näidist, või käivita käsk `omarchy region <code>` (`omarchy region list` näitab koode). _Same as language_ naaseb keele enda vormingute juurde. Nagu keelevahetus, jõuab see rakendusteni, mille sa pärast avad.
+![Omarchy menüü vahetub inglise, katalaani, kreeka, poola ja singali keele vahel](images/language-menu.webp)
+
+Et keel alles jätta, kuid kirjutada kuupäevi, kellaaegu, numbreid, raha, ühikuid ja paberiformaate nii, nagu mõnes teises piirkonnas tehakse (näiteks inglise keel Euroopa kuupäevade ja 24-tunnise kellaga), vali piirkond jaotises _Seadistus > Piirkond > Vormingud_, kus iga valiku juures on näidis, või käivita `omarchy region formats <code>` (`omarchy region formats list` näitab koode). _Sama nagu keel_ läheb tagasi keele enda vormingute juurde. Nagu keelevahetuski, jõuab see rakendusteni, mille hiljem avad.
+
+Omarchy on saadaval kahes väljaandes. Hiina väljaandel on Omarchy Hiina peegelserverid (serverid, kust uuendused alla laaditakse) ja rakendused, mis töötavad Mandri-Hiinas blokeeritute asemel, koos nende kiirklahvidega. Globaalne väljaanne on kõik muu. Installer valib Hiina väljaande Mandri-Hiina ajavööndi järgi.
+
+Vahetamiseks vali jaotises _Seadistus > Piirkond > Väljaanne_ valik _Hiina_ või _Globaalne_ või käivita `omarchy region set cn` või `omarchy region set global`. See lisab kohe väljaande rakendused ja kiirklahvid ning uuendab süsteemi selle peegelserveritest; arendustööriistad nagu npm, pip ja Go järgnevad pärast järgmist taaskäivitamist.
 
 ### Abi, kui jääd hätta
 
-Kui jääd hätta, leiad tavaliselt kellegi, kes on valmis aitama, [kogukonna Discordi](https://omarchy.org/discord) kanalil _#omarchy-help_.
+Kui jääd hätta, leiad tavaliselt kellegi, kes on nõus aitama, [kogukonna Discordi](https://omarchy.org/discord) kanalist _#omarchy-help_.
