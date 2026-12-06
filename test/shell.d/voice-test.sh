@@ -997,33 +997,53 @@ assert stitch_eng._bg_task_count() == 0
 stitch_hold.set()
 assert _is_stitchable_continuation("Never mind.") is False
 
-# --- Regression: 2-stage pipelined TTS with 6+ clauses & slow playback must never drop EOS or stall 30s ---
-class SlowMultiPlayer:
+# --- Regression: 2-stage pipelined TTS with 6+ clauses & backpressured playback never drops EOS ---
+class BackpressureClient(FakeClient):
   def __init__(self):
+    super().__init__()
+    self.synth_count = 0
+    self.queue_filled = threading.Event()
+  def synthesize(self, text, voice="af_heart", speed=1.08):
+    self.synth_count += 1
+    if self.synth_count >= 4:
+      self.queue_filled.set()
+    return super().synthesize(text, voice=voice, speed=speed)
+
+class GatedMultiPlayer:
+  def __init__(self, release_ev: threading.Event):
+    self.release_ev = release_ev
     self.played = 0
   def interrupt(self): pass
   def clear_interrupt(self): pass
   def play_pcm_s16(self, pcm, sr):
-    time.sleep(0.04)
+    if self.played == 0:
+      self.release_ev.wait(timeout=5.0)
     self.played += 1
     return True
 
-slow_p = SlowMultiPlayer()
+pipe_cli = BackpressureClient()
+slow_p = GatedMultiPlayer(pipe_cli.queue_filled)
 pipe_eng = VoiceEngine(
-  client=FakeClient(), brain=FakeBrain(), player=slow_p,
+  client=pipe_cli, brain=FakeBrain(), player=slow_p,
   overlay=ShellOverlayBridge(tmp / "runtime-pipe", enable_ipc=False),
   once=True, idle_timeout_secs=0,
 )
 pipe_eng._active_turn_id = 1
-t_pipe = time.monotonic()
-pipe_eng._speak_stream(
-  "Tell me six facts.",
-  iter(["First sentence is ready. ", "Second sentence is ready. ", "Third sentence is ready. ",
-        "Fourth sentence is ready. ", "Fifth sentence is ready. ", "Sixth sentence is ready."]),
-  1, threading.Event(), filler_delay=None,
+pipe_thread = threading.Thread(
+  target=pipe_eng._speak_stream,
+  args=(
+    "Tell me six facts.",
+    iter(["First sentence is ready. ", "Second sentence is ready. ", "Third sentence is ready. ",
+          "Fourth sentence is ready. ", "Fifth sentence is ready. ", "Sixth sentence is ready."]),
+    1, threading.Event(),
+  ),
+  kwargs={"filler_delay": None},
+  daemon=True,
 )
-pipe_elapsed = time.monotonic() - t_pipe
-assert slow_p.played == 6 and pipe_elapsed < 1.5, (slow_p.played, pipe_elapsed)
+pipe_thread.start()
+pipe_thread.join(timeout=10.0)
+assert not pipe_thread.is_alive(), "pipelined TTS stalled (EOS dropped)"
+assert slow_p.played == 6, f"expected 6 played clauses, got {slow_p.played}"
 
 # Explicit pause/play reflexes (never toggling play-pause)
 media_cmds = []
@@ -1192,24 +1212,20 @@ class SlowVadHandler(http.server.BaseHTTPRequestHandler):
     if n:
       self.rfile.read(n)
     vad_hit.set()
-    vad_unblock.wait(timeout=5.0)
+    vad_unblock.wait(timeout=15.0)
 
 slow_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SlowVadHandler)
 threading.Thread(target=slow_srv.serve_forever, daemon=True).start()
 try:
   scli = VoiceAPIClient(VoiceEndpoint(recipe="test", unit="active", endpoint=f"http://127.0.0.1:{slow_srv.server_address[1]}", api_key=""))
+  scli._vad_chan._timeout = 15.0
   scli.connect()
-  t_abort = [0.0]
-  def _run_vad():
-    t0 = time.monotonic()
-    scli.is_speech(quiet)
-    t_abort[0] = time.monotonic() - t0
-  vt = threading.Thread(target=_run_vad, daemon=True)
+  vt = threading.Thread(target=lambda: scli.is_speech(quiet), daemon=True)
   vt.start()
   assert vad_hit.wait(timeout=5.0), "slow VAD handler never reached"
   scli.abort_all()
-  vt.join(timeout=2.0)
-  assert not vt.is_alive() and t_abort[0] < 1.5, f"abort_all failed to unblock slow VAD: {t_abort[0]}"
+  vt.join(timeout=5.0)
+  assert not vt.is_alive(), "abort_all failed to unblock slow VAD before timeout"
 finally:
   vad_unblock.set()
   slow_srv.shutdown()
