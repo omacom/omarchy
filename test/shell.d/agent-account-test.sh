@@ -701,6 +701,8 @@ MUSE_AUTH_FILE="muse-auth.json" MUSE_AUTH_PATH='~/$MUSE_AUTH_FILE' PATH="$no_cli
 PATH="$no_cli_bin:$ROOT/bin" \
   omarchy-agent-account-remove --yes --agent copilot </dev/null >"$test_tmp/copilot-removed" 2>&1 ||
   fail "removing Copilot works without copilot installed" "$(cat "$test_tmp/copilot-removed")"
+grep -Fxq 'Hid Copilot.' "$test_tmp/copilot-removed" ||
+  fail "removing Copilot without its CLI reports that it was hidden" "$(cat "$test_tmp/copilot-removed")"
 grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Copilot without copilot hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
 : >"$OMARCHY_TEST_BAR_LOG"

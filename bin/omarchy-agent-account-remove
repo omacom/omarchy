@@ -71,10 +71,19 @@ zai) name="Z.ai" ;;
 *) name=${provider^} ;;
 esac
 
+copilot_missing=false
+if [[ $provider == "copilot" ]] && omarchy-cmd-missing copilot; then
+  copilot_missing=true
+fi
+
 # Removing deletes the sign-in here. Where a CLI's logout would revoke it for
 # every other copy too, its saved credential is deleted instead.
-if [[ $confirm == "true" && -t 0 ]] && ! gum confirm "Forget $name? You'd have to sign in again to add it back."; then
-  exit 130
+if [[ $confirm == "true" && -t 0 ]]; then
+  prompt="Forget $name? You'd have to sign in again to add it back."
+  if [[ $copilot_missing == "true" ]]; then
+    prompt="Hide $name from the Agents panel?"
+  fi
+  gum confirm "$prompt" || exit 130
 fi
 
 # 0 when the keyring holds Gemini's sign-in, 1 when it doesn't (a quiet
@@ -143,7 +152,7 @@ cursor)
   ;;
 copilot)
   # Copilot signs out only from inside a session, which needs a terminal.
-  if omarchy-cmd-present copilot; then
+  if [[ $copilot_missing == "false" ]]; then
     if [[ -t 0 ]]; then
       copilot -i /logout || exit 1
     else
@@ -162,6 +171,10 @@ esac
 # Hidden once its last sign-in is gone, so a key it still reads from the
 # environment, pi, or omp doesn't bring it back. Signing in again shows it.
 [[ $hides == "false" ]] || omarchy-shell omarchy.agents showAgent "$provider" false >/dev/null 2>&1
-echo "Forgot $name."
+if [[ $copilot_missing == "true" ]]; then
+  echo "Hid $name."
+else
+  echo "Forgot $name."
+fi
 # The panel reads which sign-ins exist from the usage record.
 omarchy-agent-usage-update --limits-only "$provider" >/dev/null 2>&1 &
