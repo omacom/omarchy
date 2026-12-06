@@ -154,6 +154,34 @@ assertDeepEqual(clean['%1 file'].msgstr, ['%1 archivo', '%1 archivos'], 'array p
   assertEqual(fresh.setCatalogs('cache', { x: { a: 'b' } }), 'rejected', 'nothing can register under the cache owner name')
 }
 
+// ---- startup snapshot: per-string priority survives JSON round trips
+
+{
+  const previous = M.createRegistry()
+  previous.setLocaleCatalogs('dev.a:i18n', 'dev.a', [
+    { locale: 'es_MX', catalog: { Save: 'Guardar A' } },
+    { locale: 'es', catalog: { OnlyA: 'Solo A' } }
+  ], { precedence: 100 })
+  previous.setLocaleCatalogs('dev.b:i18n', 'dev.b', [
+    { locale: 'es_MX', catalog: { Other: 'Otro B' } },
+    { locale: 'es', catalog: { Save: 'Guardar B' } }
+  ], { precedence: 100 })
+  previous.setLocaleCatalogs('system:gettext', 'omarchy.system', [
+    { locale: 'es', catalog: { Save: 'Guardar sistema' } }
+  ], { precedence: 200 })
+  assertEqual(previous.translate('Save'), 'Guardar A', 'live regional translation beats another plugin fallback')
+
+  const snap1 = JSON.parse(JSON.stringify(previous.snapshot()))
+  const restored = M.createRegistry()
+  assertEqual(restored.loadSnapshot(snap1), true, 'priority-bearing snapshot loads as the cache')
+  assertEqual(restored.translate('Save'), 'Guardar A', 'cached regional translation still beats another plugin fallback after JSON round trip')
+
+  const snap2 = JSON.parse(JSON.stringify(restored.snapshot()))
+  const restoredAgain = M.createRegistry()
+  assertEqual(restoredAgain.loadSnapshot(snap2), true, 're-snapshotted cache loads again cleanly')
+  assertEqual(restoredAgain.translate('Save'), 'Guardar A', 'cached priority survives repeated snapshot round trips')
+}
+
 // ---- system gettext: PO text through the registry
 
 const po = [

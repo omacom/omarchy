@@ -335,6 +335,7 @@ function createRegistry() {
   // plugin catalog arriving first does not throw away the system catalog
   // that is still loading.
   var CACHE_OWNER = "cache"
+  var CACHE_PRECEDENCE = 1000
   var retired = {}         // domain -> true once its cached copy is retired
 
   function hasOwn(object, key) {
@@ -358,9 +359,12 @@ function createRegistry() {
       for (var domain in owner.catalogs) {
         if (!merged[domain]) { merged[domain] = {}; priorities[domain] = {}; domainOrder.push(domain) }
         var cat = owner.catalogs[domain]
+        var ownerPriorities = owner.keyPriorities && hasOwn(owner.keyPriorities, domain)
+          ? owner.keyPriorities[domain] : null
         for (var key in cat) {
           merged[domain][key] = cat[key]
-          priorities[domain][key] = owner.precedence
+          priorities[domain][key] = ownerPriorities && hasOwn(ownerPriorities, key)
+            ? ownerPriorities[key] : owner.precedence
         }
       }
       for (var child in owner.links) parents[child] = owner.links[child]
@@ -385,7 +389,7 @@ function createRegistry() {
     }
     for (var o = 0; o < domainOrder.length; o++) fold(domainOrder[o], 0)
 
-    return { merged: merged, global: global, parents: parents }
+    return { merged: merged, global: global, parents: parents, priorities: priorities }
   }
 
   function ownerList(excludeId) {
@@ -411,6 +415,9 @@ function createRegistry() {
       retired[domain] = true
       if (cache && hasOwn(cache.catalogs, domain)) {
         delete cache.catalogs[domain]
+        if (cache.keyPriorities && hasOwn(cache.keyPriorities, domain)) {
+          delete cache.keyPriorities[domain]
+        }
         changed = true
       }
     }
@@ -501,11 +508,33 @@ function createRegistry() {
     return links
   }
 
-  function putOwner(ownerId, clean, links, precedence) {
+  function cleanPriorities(rawPriorities, clean) {
+    var out = {}
+    var source = rawPriorities && typeof rawPriorities === "object" ? rawPriorities : {}
+    for (var domain in clean) {
+      if (!hasOwn(source, domain)) continue
+      var domainSource = source[domain]
+      if (!domainSource || typeof domainSource !== "object") continue
+      var domainOut = {}
+      var cat = clean[domain]
+      for (var key in cat) {
+        if (key === "" || !hasOwn(domainSource, key)) continue
+        var p = domainSource[key]
+        if (typeof p === "number" && isFinite(p) && p >= 0) {
+          domainOut[key] = CACHE_PRECEDENCE + p
+        }
+      }
+      if (Object.keys(domainOut).length > 0) out[domain] = domainOut
+    }
+    return out
+  }
+
+  function putOwner(ownerId, clean, links, precedence, keyPriorities) {
     owners[ownerId] = {
       catalogs: clean,
       links: links,
       precedence: typeof precedence === "number" ? precedence : 0,
+      keyPriorities: keyPriorities || null,
       order: nextOrder++
     }
   }
@@ -610,10 +639,23 @@ function createRegistry() {
   function snapshot() {
     var view = computeState(ownerList())
     var catalogs = {}
-    for (var domain in view.merged) catalogs[domain] = view.merged[domain]
+    var priorities = {}
+    for (var domain in view.merged) {
+      catalogs[domain] = view.merged[domain]
+      var domainPriorities = view.priorities[domain]
+      if (!domainPriorities) continue
+      var saved = {}
+      for (var key in domainPriorities) {
+        if (key === "") continue
+        var p = domainPriorities[key]
+        if (typeof p !== "number" || !isFinite(p)) continue
+        saved[key] = p >= CACHE_PRECEDENCE ? p - CACHE_PRECEDENCE : Math.max(0, p)
+      }
+      if (Object.keys(saved).length > 0) priorities[domain] = saved
+    }
     var links = {}
     for (var child in view.parents) links[child] = view.parents[child]
-    return { version: 1, catalogs: catalogs, links: links }
+    return { version: 1, catalogs: catalogs, links: links, priorities: priorities }
   }
 
   // Load a startup snapshot as the cache owner. Domains a live source has
@@ -633,7 +675,7 @@ function createRegistry() {
     if (count === 0) return false
     var clean = cleanCatalogs(pending)
     if (Object.keys(clean).length === 0) return false
-    putOwner(CACHE_OWNER, clean, cleanLinks(snap.links), 1000)
+    putOwner(CACHE_OWNER, clean, cleanLinks(snap.links), CACHE_PRECEDENCE, cleanPriorities(snap.priorities, clean))
     rebuild()
     return true
   }
