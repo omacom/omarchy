@@ -25,11 +25,15 @@ usage() {
   echo "Usage: omarchy-cursor-set <theme-name>"
 }
 
+has_cursors() {
+  [[ -d $1/cursors ]] && find "$1/cursors" -mindepth 1 -maxdepth 1 -print -quit | grep -q .
+}
+
 theme_dir() {
   local name="$1"
   local dir
   for dir in "$ICONS_DIR/$name" "$HOME/.icons/$name" "/usr/share/icons/$name"; do
-    if [[ -d $dir/cursors ]] && find "$dir/cursors" -mindepth 1 -maxdepth 1 -print -quit | grep -q .; then
+    if has_cursors "$dir"; then
       printf '%s\n' "$dir"
       return 0
     fi
@@ -41,46 +45,59 @@ is_bibata() {
   [[ $1 == Bibata-* ]]
 }
 
-ensure_bibata() {
-  local name="$1"
-  if theme_dir "$name" >/dev/null; then
-    return 0
-  fi
+staging=""
+trap 'rm -rf "$staging"' EXIT
+
+# download_theme <name> <url> <sha256 or ""> [tar member...]
+#
+# Unpacks into a staging directory beside the icons and moves the theme into
+# place only once it is complete, so an interrupted download or extraction
+# never leaves a partial theme that theme_dir would take as installed.
+download_theme() {
+  local name="$1" url="$2" sha256="$3"
+  shift 3
 
   mkdir -p "$ICONS_DIR"
-  local tmp
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' RETURN
+  staging=$(mktemp -d "$ICONS_DIR/.omarchy-cursor.XXXXXX")
+  local archive="$staging/$name.tar.xz"
 
   echo "Downloading $name..."
-  curl -fsSL --retry 3 --retry-delay 1 -o "$tmp/bibata.tar.xz" "$BIBATA_BASE_URL/$name.tar.xz"
-  tar -xJf "$tmp/bibata.tar.xz" -C "$ICONS_DIR"
+  curl -fsSL --retry 3 --retry-delay 1 -o "$archive" "$url"
+  if [[ -n $sha256 ]]; then
+    printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check --status
+  fi
+  mkdir "$staging/extract"
+  tar -xJf "$archive" -C "$staging/extract" "$@"
 
-  if ! theme_dir "$name" >/dev/null; then
+  local staged="$staging/extract/$name" dest="$ICONS_DIR/$name"
+  if ! has_cursors "$staged"; then
     echo "Downloaded $name, but the cursors directory was not found." >&2
     return 1
+  fi
+
+  if [[ -e $dest ]]; then
+    # A directory without cursors already holds this name; theme_dir found
+    # none there, so swap in the cursors and keep whatever else it has.
+    rm -rf "$dest/cursors"
+    mv "$staged/cursors" "$dest/cursors"
+    if [[ ! -e $dest/index.theme && -e $staged/index.theme ]]; then
+      mv "$staged/index.theme" "$dest/index.theme"
+    fi
+  else
+    mv "$staged" "$dest"
+  fi
+}
+
+ensure_bibata() {
+  local name="$1"
+  if ! theme_dir "$name" >/dev/null; then
+    download_theme "$name" "$BIBATA_BASE_URL/$name.tar.xz" ""
   fi
 }
 
 ensure_macos() {
-  if theme_dir macOS >/dev/null; then
-    return 0
-  fi
-
-  mkdir -p "$ICONS_DIR"
-  local tmp archive
-  tmp=$(mktemp -d)
-  archive="$tmp/macOS.tar.xz"
-  trap 'rm -rf "$tmp"' RETURN
-
-  echo "Downloading macOS..."
-  curl -fsSL --retry 3 --retry-delay 1 -o "$archive" "$MACOS_CURSOR_URL"
-  printf '%s  %s\n' "$MACOS_CURSOR_SHA256" "$archive" | sha256sum --check --status
-  tar -xJf "$archive" -C "$ICONS_DIR" ./macOS
-
   if ! theme_dir macOS >/dev/null; then
-    echo "Downloaded macOS, but the cursors directory was not found." >&2
-    return 1
+    download_theme macOS "$MACOS_CURSOR_URL" "$MACOS_CURSOR_SHA256" ./macOS
   fi
 }
 

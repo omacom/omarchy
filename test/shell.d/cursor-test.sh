@@ -56,6 +56,9 @@ done
 printf "\n" >>"$CURSOR_TEST_LOG"
 mkdir -p "$destination/macOS/cursors"
 : >"$destination/macOS/cursors/left_ptr"
+if [[ -n ${CURSOR_TEST_TAR_FAIL:-} ]]; then
+  exit 1
+fi
 '
 
 write_stub gsettings '#!/bin/bash
@@ -74,13 +77,29 @@ write_stub omarchy-hook '#!/bin/bash
 printf "hook\t%s\n" "$*" >>"$CURSOR_TEST_LOG"
 '
 
-CURSOR_TEST_LOG="$log_file" \
-CURSOR_TEST_CHECKSUM="$checksum_file" \
-DBUS_SESSION_BUS_ADDRESS=test \
-HOME="$test_home" \
-XDG_DATA_HOME="$test_home/.local/share" \
-PATH="$stub_bin:/usr/bin" \
-  "$ROOT/bin/omarchy-cursor-set" macOS
+run_cursor_set() {
+  CURSOR_TEST_LOG="$log_file" \
+  CURSOR_TEST_CHECKSUM="$checksum_file" \
+  DBUS_SESSION_BUS_ADDRESS=test \
+  HOME="$test_home" \
+  XDG_DATA_HOME="$test_home/.local/share" \
+  PATH="$stub_bin:/usr/bin" \
+    "$ROOT/bin/omarchy-cursor-set" "$@"
+}
+
+icons_dir="$test_home/.local/share/icons"
+
+if CURSOR_TEST_TAR_FAIL=1 run_cursor_set macOS >/dev/null 2>&1; then
+  fail "macOS cursor fails when extraction fails"
+fi
+[[ ! -e $icons_dir/macOS ]] ||
+  fail "a failed extraction leaves no partial theme behind" "$(find "$icons_dir")"
+[[ -z $(find "$icons_dir" -mindepth 1 -maxdepth 1 -name '.omarchy-cursor.*') ]] ||
+  fail "a failed extraction cleans up its staging directory" "$(find "$icons_dir")"
+pass "a failed extraction leaves no partial theme to block a retry"
+: >"$log_file"
+
+run_cursor_set macOS
 
 grep -Fq 'https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS.tar.xz' "$log_file" ||
   fail "macOS cursor downloads the pinned release asset" "$(cat "$log_file")"
@@ -112,6 +131,10 @@ grep -Fxq $'hyprctl\tsetcursor macOS 24' "$log_file" ||
 grep -Fxq $'gsettings\tset org.gnome.desktop.interface cursor-theme macOS' "$log_file" ||
   fail "macOS cursor applies to GTK" "$(cat "$log_file")"
 pass "macOS cursor applies to the running desktop"
+
+[[ -d $icons_dir/macOS/cursors && ! -e $icons_dir/macOS/macOS ]] ||
+  fail "macOS cursor moves the finished theme into place" "$(find "$icons_dir")"
+pass "macOS cursor installs after a failed attempt"
 
 list_home="$test_tmp/list-home"
 mkdir -p "$list_home/.local/share/icons/Breeze/cursors" "$list_home/.icons/Breeze/cursors" \
