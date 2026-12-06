@@ -64,8 +64,8 @@ while (( $# > 0 )); do
   esac
 done
 
-[[ -z $section || $section =~ ^(left|center|tray|right)$ ]] ||
-  fail "section must be left, center, tray, or right"
+[[ -z $section || $section =~ ^(left|centerBegin|center|centerEnd|tray|right)$ ]] ||
+  fail "section must be left, centerBegin, center, centerEnd, tray, or right"
 [[ -z $index || $index =~ ^[0-9]+$ ]] ||
   fail "index must be a non-negative integer"
 [[ -z $before || -z $after ]] || fail "use only one of --before or --after"
@@ -87,14 +87,4 @@ if [[ $result == "unknown" ]]; then
   fail "plugin '$id' is not known; run: omarchy-shell shell rescanPlugins"
 elif [[ $result != "ok" ]]; then
   fail "$result"
-fi
-
-if [[ $placement != "{}" ]]; then
-  echo "Enabled and moved $id"
-elif omarchy-plugin-catalog | jq -e --arg id "$id" '
-  any(.[]; .id == $id and (.kinds | index("bar")))
-' >/dev/null; then
-  echo "Now using $id as the bar"
-else
-  echo "Enabled $id"
 fi

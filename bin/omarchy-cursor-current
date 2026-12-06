@@ -5,7 +5,7 @@
 
 # Show the active cursor theme name.
 
-state_file="$HOME/.config/omarchy/cursor-theme"
+state_file="$HOME/.local/state/omarchy/current/cursor.name"
 
 if [[ -s $state_file ]]; then
   tr -d '\n' <"$state_file"

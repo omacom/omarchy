@@ -66,6 +66,10 @@ write_stub hyprctl '#!/bin/bash
 printf "hyprctl\t%s\n" "$*" >>"$CURSOR_TEST_LOG"
 '
 
+write_stub omarchy-restart-hyprctl '#!/bin/bash
+printf "hyprctl\treload\n" >>"$CURSOR_TEST_LOG"
+'
+
 write_stub omarchy-hook '#!/bin/bash
 printf "hook\t%s\n" "$*" >>"$CURSOR_TEST_LOG"
 '
@@ -86,15 +90,15 @@ grep -Fq '9c6e5e13b068ce51a9e90a9abd6ce232ec7d25d4ceb05aa8ac76efbb99c76762' "$ch
   fail "macOS cursor verifies the release checksum" "$(cat "$checksum_file")"
 pass "macOS cursor verifies the release checksum"
 
-[[ $(<"$test_home/.config/omarchy/cursor-theme") == "macOS" ]] ||
+[[ $(<"$test_home/.local/state/omarchy/current/cursor.name") == "macOS" ]] ||
   fail "macOS cursor writes the active theme state"
-grep -Fq 'hl.env("XCURSOR_THEME", "macOS")' "$test_home/.config/hypr/cursor.lua" ||
+grep -Fq 'hl.env("XCURSOR_THEME", "macOS")' "$test_home/.local/state/omarchy/current/cursor.lua" ||
   fail "macOS cursor persists the XCursor theme"
-grep -Fq 'hl.env("XCURSOR_SIZE", "24")' "$test_home/.config/hypr/cursor.lua" ||
+grep -Fq 'hl.env("XCURSOR_SIZE", "24")' "$test_home/.local/state/omarchy/current/cursor.lua" ||
   fail "macOS cursor persists the XCursor size"
-grep -Fq 'enable_hyprcursor = false' "$test_home/.config/hypr/cursor.lua" ||
+grep -Fq 'enable_hyprcursor = false' "$test_home/.local/state/omarchy/current/cursor.lua" ||
   fail "macOS cursor enables Hyprland's XCursor fallback"
-if grep -Fq 'HYPRCURSOR_THEME' "$test_home/.config/hypr/cursor.lua"; then
+if grep -Fq 'HYPRCURSOR_THEME' "$test_home/.local/state/omarchy/current/cursor.lua"; then
   fail "macOS cursor does not masquerade as a Hyprcursor theme"
 fi
 pass "macOS cursor persists its managed XCursor state"
@@ -109,6 +113,6 @@ grep -Fxq $'gsettings\tset org.gnome.desktop.interface cursor-theme macOS' "$log
   fail "macOS cursor applies to GTK" "$(cat "$log_file")"
 pass "macOS cursor applies to the running desktop"
 
-grep -Fq '"style.cursor.macos"' "$ROOT/default/omarchy/omarchy-menu.jsonc" ||
-  fail "macOS cursor is present in the Style menu"
-pass "macOS cursor is present in the Style menu"
+grep -Fq '"appearance.cursor.macos"' "$ROOT/default/omarchy/omarchy-menu.jsonc" ||
+  fail "macOS cursor is present in the Appearance menu"
+pass "macOS cursor is present in the Appearance menu"

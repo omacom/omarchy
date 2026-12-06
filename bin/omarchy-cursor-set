@@ -12,8 +12,12 @@ BIBATA_BASE_URL="https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.
 MACOS_CURSOR_URL="https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS.tar.xz"
 MACOS_CURSOR_SHA256="9c6e5e13b068ce51a9e90a9abd6ce232ec7d25d4ceb05aa8ac76efbb99c76762"
 ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
-STATE_FILE="$HOME/.config/omarchy/cursor-theme"
-HYPR_CURSOR_FILE="$HOME/.config/hypr/cursor.lua"
+# Hyprland loads ~/.local/state/omarchy/current/cursor.lua as the
+# omarchy.current.cursor module (see default/hypr/omarchy.lua), so the choice
+# lives in state, not in the user's ~/.config/hypr files.
+CURRENT="$HOME/.local/state/omarchy/current"
+STATE_FILE="$CURRENT/cursor.name"
+HYPR_CURSOR_FILE="$CURRENT/cursor.lua"
 
 usage() {
   echo "Usage: omarchy-cursor-set <theme-name>"
@@ -109,7 +113,7 @@ fi
 size="${XCURSOR_SIZE:-24}"
 lua_theme=$(lua_escape "$theme")
 
-mkdir -p "$(dirname "$STATE_FILE")" "$ICONS_DIR/default" "$(dirname "$HYPR_CURSOR_FILE")"
+mkdir -p "$CURRENT" "$ICONS_DIR/default"
 printf '%s\n' "$theme" >"$STATE_FILE"
 
 cat >"$ICONS_DIR/default/index.theme" <<EOF
@@ -134,7 +138,7 @@ if command -v gsettings >/dev/null 2>&1 && [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]
 fi
 
 if command -v hyprctl >/dev/null 2>&1; then
-  hyprctl reload >/dev/null
+  omarchy-restart-hyprctl >/dev/null
   # With enable_hyprcursor=false, Hyprland's cursor manager loads this name
   # from the XCursor theme path and applies it immediately.
   hyprctl setcursor "$theme" "$size" >/dev/null
