@@ -496,7 +496,6 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         print("MixedPin:WPA3:6135 MHz")
         print("MixedPin:WPA2:5200 MHz")
         print("-dash-net:WPA2:5180 MHz")
-        print("OweTM:OWE-TM:5180 MHz")
     else:
         print("*:Quattro:74:WPA2 WPA3:6135 MHz")
         print(" :Quattro:95:WPA2 WPA3:5200 MHz")

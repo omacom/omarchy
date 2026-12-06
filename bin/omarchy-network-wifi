@@ -915,7 +915,7 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
             nearby = {r["ssid"]: r for r in list_nearby_networks(False, target_iface)}
             sec = nearby.get(ssid, {}).get("security", "open").upper()
             # nmcli calls an OWE transition-mode network OWE-TM, and neither form takes a passphrase.
-            is_owe = bool(sec) and set(sec.split()) <= {"OWE", "OWE-TM"}
+            is_owe = sec in ("OWE", "OWE-TM")
             needs_pw = sec not in ("OPEN", "") and not is_owe
             if needs_pw and sys.stdin.isatty():
                 pw = getpass.getpass(f"Passphrase for {ssid}: ")
