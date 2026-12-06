@@ -297,6 +297,17 @@ omarchy_dock sync-glass 2>/dev/null && fail "syncing an unreadable shell.json re
 mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
 omarchy_dock background none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
+[[ $(omarchy_dock border) == "surface" ]] || fail "dock border defaults to the theme-matched surface"
+omarchy_dock border sharp >/dev/null
+jq -e '.dock.border == "sharp"' "$home/.config/omarchy/shell.json" >/dev/null || fail "dock border style is saved"
+[[ $(omarchy_dock border) == "sharp" ]] || fail "dock border style reads back"
+if omarchy_dock border rounded 2>/dev/null; then
+  fail "dock border rejects unsupported styles"
+fi
+omarchy_dock border none >/dev/null
+[[ $(omarchy_dock border) == "none" ]] || fail "dock border can be turned off"
+omarchy_dock border surface >/dev/null
+pass "dock border modes save, read, reject invalid values, and restore the surface style"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
 [[ -n $default_pins && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] || fail "dock pins start from the defaults"
