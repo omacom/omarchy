@@ -123,7 +123,7 @@ if [[ $1 == "gpg" && ${*: -1} == "$alarm_key" ]]; then
   exit 0
 fi
 
-if [[ $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" || $1 == "test" ]]; then
+if [[ $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" || $1 == "test" || $1 == "touch" ]]; then
   "$@"
   rc=$?
   if [[ $1 == "mv" && ${*: -1} == "$gnupg_dir/trustdb.gpg" ]] && (( rc == 0 )); then
@@ -133,7 +133,7 @@ if [[ $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" || $1 == "test
 fi
 
 if [[ $1 == "pacman-key" && $2 == "--populate" && $# == 2 ]]; then
-  exit 0
+  exit "${KEYRING_TEST_POPULATE_STATUS:-0}"
 fi
 
 if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "archlinuxarm" ]]; then
@@ -603,3 +603,28 @@ KEYRING_TEST_MASTER_TRUST=u run_keyring >"$test_tmp/keep-kbx.out" 2>&1 ||
   fail "update-keyring must not rebuild trustdb when pubring.kbx is healthy" "$(cat "$log_file")"
 rm -f "$gnupg_dir/pubring.gpg" "$gnupg_dir/pubring.kbx" "$gnupg_dir/trustdb.gpg" "$keyrings_dir/omarchy-trusted"
 pass "update-keyring leaves a healthy pubring.kbx with an ultimately trusted master key alone"
+
+# If pacman-key --populate fails after pubring.kbx has been removed, the pending
+# marker stays in gnupg so the next update still finishes --populate and clears it.
+printf 'real keyring\n' >"$gnupg_dir/pubring.gpg"
+printf 'stray keybox\n' >"$gnupg_dir/pubring.kbx"
+printf 'original trustdb\n' >"$gnupg_dir/trustdb.gpg"
+printf '40DFB630FF42BCFFB047046CF0134EE680CAC571:4:\n' >"$keyrings_dir/omarchy-trusted"
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+if KEYRING_TEST_OMARCHY_TRUST=- KEYRING_TEST_POPULATE_STATUS=1 run_keyring >"$test_tmp/repair-pop-fail.out" 2>&1; then
+  fail "update-keyring fails when pacman-key --populate fails during repair"
+fi
+[[ ! -e $gnupg_dir/pubring.kbx && -f $gnupg_dir/.omarchy-populate-pending ]] ||
+  fail "failed --populate leaves .omarchy-populate-pending behind for retry"
+
+: >"$log_file"
+rm -f "$test_tmp/list-calls"
+run_keyring >"$test_tmp/repair-pop-retry.out" 2>&1 ||
+  fail "retry finishes pending pacman-key --populate after pubring.kbx is gone" "$(cat "$test_tmp/repair-pop-retry.out")"
+grep -Eq $'^sudo\tpacman-key\t--populate$' "$log_file" ||
+  fail "retry did not rerun pacman-key --populate" "$(cat "$log_file")"
+[[ ! -e $gnupg_dir/.omarchy-populate-pending ]] ||
+  fail "successful retry did not clear .omarchy-populate-pending"
+rm -f "$gnupg_dir/pubring.gpg" "$gnupg_dir/trustdb.gpg" "$keyrings_dir/omarchy-trusted"
+pass "update-keyring retries interrupted pacman-key --populate on the next run"

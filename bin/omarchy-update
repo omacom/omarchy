@@ -10,6 +10,7 @@ set -e
 
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
+sudo_keepalive_dir=""
 wkd_sync_timer=archlinux-keyring-wkd-sync.timer
 wkd_sync_service=archlinux-keyring-wkd-sync.service
 wkd_sync_timer_paused=0
@@ -69,12 +70,12 @@ pause_keyring_wkd_sync() {
 }
 
 resume_keyring_wkd_sync() {
-  if (( wkd_sync_timer_paused )) && sudo -n systemctl start "$wkd_sync_timer"; then
+  (( wkd_sync_timer_paused )) || return 0
+  sudo -n true 2>/dev/null || return 0
+  if sudo -n systemctl start "$wkd_sync_timer"; then
     wkd_sync_timer_paused=0
   fi
 }
-
-sudo_keepalive_dir=""
 
 notify_authorization_lost() {
   echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
