@@ -106,10 +106,7 @@ Item {
     if (inputEnabled && passwordInput.enabled && !passwordInput.activeFocus) forcePasswordFocus()
   }
 
-  onPasswordTextChanged: {
-    syncPasswordText()
-    if (passwordText.length === 0 && passwordVisible) passwordVisibleEdited(false)
-  }
+  onPasswordTextChanged: syncPasswordText()
   // Shake on a wrong password, not on initial construction or reset to 0.
   onFailedAttemptsChanged: {
     if (!viewReady) return

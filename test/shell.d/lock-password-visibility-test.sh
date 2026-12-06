@@ -24,6 +24,19 @@ done
   fail "lock password visibility keeps a copy and cut guard on the field" "LockView.qml no longer has:$missing"
 pass "lock password visibility keeps a copy and cut guard on the field"
 
+# The fixture stands in for the lock surface's wiring, so a dropped binding or
+# handler on the session LockView in Service.qml would leave the eye dead in
+# production with the fixture still green. Same tripwire caveat as above.
+lock_service="$ROOT/shell/plugins/lock/Service.qml"
+missing=""
+rg -q '^\s*passwordVisible: root\.passwordVisible$' "$lock_service" || missing+=" the passwordVisible binding"
+rg -q '^\s*onPasswordVisibleEdited: function\(visible\) \{ root\.passwordVisible = visible \}$' "$lock_service" ||
+  missing+=" the onPasswordVisibleEdited handler"
+
+[[ -z $missing ]] ||
+  fail "lock service wires the password reveal into the lock view" "Service.qml no longer has:$missing"
+pass "lock service wires the password reveal into the lock view"
+
 require_quickshell "lock password visibility test"
 
 # The fixture blanks through the real lock service, which would turn the

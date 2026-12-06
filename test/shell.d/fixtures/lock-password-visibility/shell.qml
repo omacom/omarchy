@@ -52,11 +52,21 @@ ShellRoot {
           return
         }
 
-        // Service.qml wires the view's edits back into its passwordText and
-        // passwordVisible, so the clear, submit and eye paths only take effect
-        // through this loop. Without it every assertion below would be vacuous.
-        view.passwordTextEdited.connect(function(password) { view.passwordText = password })
-        view.passwordVisibleEdited.connect(function(visible) { view.passwordVisible = visible })
+        // The lock service owns the typed text and the reveal, and its session
+        // surface binds them into the view and takes the view's edits back.
+        // Wire the view to a real service the same way, so the clear, submit
+        // and eye paths go through the service's own re-mask rules. The
+        // brightness commands its blank runs are stubbed by the test script.
+        var serviceComponent = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
+        var service = serviceComponent.status === Component.Ready ? serviceComponent.createObject(host, { omarchyPath: root.rootPath }) : null
+        if (!service) {
+          root.fail("the lock service failed to load: " + serviceComponent.errorString())
+          return
+        }
+        view.passwordText = Qt.binding(function() { return service.enteredPassword })
+        view.passwordVisible = Qt.binding(function() { return service.passwordVisible })
+        view.passwordTextEdited.connect(function(password) { service.enteredPassword = password })
+        view.passwordVisibleEdited.connect(function(visible) { service.passwordVisible = visible })
 
         // The objectName is the handle the test wants the view to expose, but a
         // missing one must not skip the behaviour below it, so fall back to the
@@ -75,51 +85,65 @@ ShellRoot {
 
           // The reveal has to flip the mask and leave the text alone, otherwise
           // toggling it twice loses what was typed.
-          view.passwordText = "hunter2"
+          service.enteredPassword = "hunter2"
           root.assertTrue(input.echoMode === TextInput.Password, "the field masks by default, got " + input.echoMode)
 
-          view.passwordVisible = true
+          service.passwordVisible = true
           root.assertTrue(input.echoMode === TextInput.Normal, "revealing switches the field to plain text, got " + input.echoMode)
           root.assertTrue(input.text === "hunter2", "revealing keeps the typed text, got " + input.text)
 
-          view.passwordVisible = false
+          service.passwordVisible = false
           root.assertTrue(input.echoMode === TextInput.Password, "re-masking restores the password echo mode, got " + input.echoMode)
           root.assertTrue(input.text === "hunter2", "re-masking keeps the typed text, got " + input.text)
 
           // The display blanks while a lock sits idle. A revealed password would
-          // still be on screen when it wakes, so the service's blank has to
-          // re-mask and keep what was typed. The brightness commands it runs
-          // are stubbed by the test script.
-          var serviceComponent = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
-          var service = serviceComponent.status === Component.Ready ? serviceComponent.createObject(host, { omarchyPath: root.rootPath }) : null
-          root.assertTrue(service !== null, "the lock service loads: " + serviceComponent.errorString())
-          if (service) {
+          // still be on screen when it wakes, so the blank has to re-mask and
+          // keep what was typed.
+          service.enteredPassword = "s3cret"
+          service.passwordVisible = true
+          service.runBlank()
+          root.assertTrue(view.passwordVisible === false, "blanking the displays re-masks the password, got visible " + view.passwordVisible)
+          root.assertTrue(view.passwordText === "s3cret", "blanking keeps what was typed, got " + JSON.stringify(view.passwordText))
+
+          service.passwordVisible = true
+          service.resetAuthenticationState()
+          root.assertTrue(view.passwordVisible === false, "an unlock reset re-masks the password, got visible " + view.passwordVisible)
+
+          // A suspend while already locked asks for the lock again through IPC;
+          // if the blank run-up has not fired yet, the resume would light the
+          // screen with the password still revealed.
+          var ipc = null
+          var serviceObjects = service.data || []
+          for (var d = 0; d < serviceObjects.length; d++) {
+            if (serviceObjects[d].target === "lock" && typeof serviceObjects[d].lock === "function") ipc = serviceObjects[d]
+          }
+          root.assertTrue(ipc !== null, "the lock service exposes its lock IPC handler")
+          if (ipc) {
+            // Locked first: a PAM change while unlocked probes for a stranded lock.
+            service.lockRequested = true
+            service.passwordPamConfigured = true
             service.enteredPassword = "s3cret"
             service.passwordVisible = true
-            service.runBlank()
-            root.assertTrue(service.passwordVisible === false, "blanking the displays re-masks the password, got visible " + service.passwordVisible)
-            root.assertTrue(service.enteredPassword === "s3cret", "blanking keeps what was typed, got " + JSON.stringify(service.enteredPassword))
-
-            service.passwordVisible = true
-            service.resetAuthenticationState()
-            root.assertTrue(service.passwordVisible === false, "an unlock reset re-masks the password, got visible " + service.passwordVisible)
-            service.destroy()
+            root.assertTrue(ipc.lock() === "ok", "locking again while locked succeeds")
+            root.assertTrue(view.passwordVisible === false, "a sleep lock while locked re-masks the password, got visible " + view.passwordVisible)
+            service.passwordPamConfigured = false
+            service.lockRequested = false
           }
 
           // Whatever clears the field re-masks, the submit path included: it
           // clears the text on the way out.
-          view.passwordVisible = true
-          view.passwordText = ""
+          service.passwordVisible = true
+          service.enteredPassword = ""
           root.assertTrue(view.passwordVisible === false, "clearing the text re-masks, got visible " + view.passwordVisible)
 
-          view.passwordText = "s3cret"
-          view.passwordVisible = true
+          service.enteredPassword = "s3cret"
+          service.passwordVisible = true
           view.clearPassword()
           root.assertTrue(view.passwordVisible === false, "clearPassword re-masks, got visible " + view.passwordVisible)
 
           // The eye is a Text with a MouseArea child, and the other checks set
           // passwordVisible directly, so only this one proves the button works.
-          view.passwordText = "hunter2"
+          service.enteredPassword = "hunter2"
           var toggle = findByObjectName(view, "passwordVisibilityToggle")
           root.assertTrue(toggle !== null, "the visibility toggle exposes an objectName")
           var toggleArea = toggle ? findFirstByTest(toggle, function(node) { return node instanceof MouseArea }) : null
@@ -140,8 +164,8 @@ ShellRoot {
           var submitted = []
           var recordSubmit = function(password) { submitted.push(password) }
           view.submitPassword.connect(recordSubmit)
-          view.passwordText = "hunter2"
-          view.passwordVisible = true
+          service.enteredPassword = "hunter2"
+          service.passwordVisible = true
           input.accepted()
           view.submitPassword.disconnect(recordSubmit)
           root.assertTrue(submitted.length === 1 && submitted[0] === "hunter2",
@@ -164,16 +188,16 @@ ShellRoot {
           for (var p = 0; p < plainSizes.length; p += 1) {
             Style.fontBaseSize = plainSizes[p]
             for (var length = 8; length <= 40; length += 8) {
-              view.passwordText = "x".repeat(length)
-              view.passwordVisible = true
+              service.enteredPassword = "x".repeat(length)
+              service.passwordVisible = true
               root.assertTrue(input.contentWidth <= input.width,
                 "a revealed " + length + " character password fits the field at base size " + plainSizes[p]
                   + ", got " + input.contentWidth + "px of " + input.width)
             }
           }
           Style.fontBaseSize = originalBaseSize
-          view.passwordVisible = false
-          view.passwordText = ""
+          service.passwordVisible = false
+          service.enteredPassword = ""
 
           // Qt only adds the sensitive-data hints itself while echoMode is not
           // Normal, so the property has to carry all three or the revealed mode
@@ -223,6 +247,7 @@ ShellRoot {
         }
 
         view.destroy()
+        service.destroy()
       } catch (error) {
         root.fail("lock password visibility fixture threw: " + error)
       } finally {

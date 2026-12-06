@@ -71,6 +71,8 @@ Item {
   }
   onSessionLockedChanged: syncSessionLocked()
   onLockRequestedChanged: syncSessionLocked()
+  // Whatever empties the field (clear, submit, a failed check) re-masks it.
+  onEnteredPasswordChanged: if (enteredPassword.length === 0) passwordVisible = false
   onPublishSessionLockedChanged: syncSessionLocked()
 
   // Decisions read the lock state afresh. A property binding that missed a change
@@ -985,7 +987,12 @@ Item {
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
       // omarchy-system-sleep-lock asks for the lock before every suspend.
-      if (root.currentlyLocked()) root.noteSleepRequested()
+      // A suspend inside the blank run-up would otherwise resume lit with a
+      // revealed password.
+      if (root.currentlyLocked()) {
+        root.passwordVisible = false
+        root.noteSleepRequested()
+      }
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
       return "ok"
     }
