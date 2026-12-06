@@ -270,12 +270,7 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
   -- a monitor it matches is plugged in.
   hl.on("monitor.added", function(added)
     local name = added and added.name
-    local description = ""
-    for _, monitor in ipairs(hl.get_monitors()) do
-      if monitor.name == name then
-        description = monitor.description or ""
-      end
-    end
+    local description = added and added.description or ""
     local changed = false
     for _, output in ipairs(shared and panel_outputs() or {}) do
       if not copied[output] then

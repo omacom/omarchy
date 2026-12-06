@@ -236,14 +236,14 @@ hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "DP-2", scale = 2 })
 check(rule_for("DP-2", xdr).cm == "srgb", "has no display to check before it is plugged in")
 plug("DP-2", "", { description = xdr })
-handlers["monitor.added"]({ name = "DP-2" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).scale == 2, "gives the port rule EDID color once the display arrives")
 local count = #applied
-handlers["monitor.added"]({ name = "DP-2" })
+handlers["monitor.added"](monitors[#monitors])
 check(#applied == count, "leaves the rule alone when nothing changed")
 -- Swapped for another monitor on the same port: the merged rule must not keep edid.
 monitors[#monitors].description = lg
-handlers["monitor.added"]({ name = "DP-2" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("DP-2", lg).cm == "srgb" and rule_for("DP-2", lg).scale == 2, "puts the port back on sRGB for another monitor")
 ' || fail "port rules wait for their monitor"
 pass "port rules wait for their monitor"
@@ -259,7 +259,7 @@ hl.monitor({ output = "desc:LG Electronics", scale = 1 })
 check(rule_for("DP-3", lg).cm == "srgb", "leaves a description rule for another monitor on sRGB")
 hl.monitor({ output = "desc:Apple Computer Inc", scale = 2 })
 plug("DP-2", "", { description = xdr })
-handlers["monitor.added"]({ name = "DP-2" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("DP-2", xdr).cm == "edid", "gives a broad description rule EDID color once an XDR arrives")
 ' || fail "description rules get EDID color on Apple displays"
 pass "description rules get EDID color on Apple displays"
@@ -272,7 +272,7 @@ hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "desc:Apple Computer Inc Pro", scale = 2 })
 hl.monitor({ output = "DP-2", scale = 1.5, cm = "srgb" })
 plug("DP-2", "", { description = xdr })
-handlers["monitor.added"]({ name = "DP-2" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("DP-2", xdr).cm == "srgb" and rule_for("DP-2", xdr).scale == 1.5, "keeps a later port rule ahead of a rechecked description rule")
 check(rule_for("DP-5", xdr).cm == "edid", "gives a rechecked description rule EDID color")
 hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", cm = "srgb" })
@@ -346,7 +346,7 @@ monitors = {}
 hl.monitor({ output = "", mode = "preferred", scale = 1.5, transform = 1 })
 hl.monitor({ output = "eDP-1", scale = 2 })
 plug("eDP-1", "", { description = panel })
-handlers["monitor.added"]({ name = "eDP-1" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("eDP-1", panel).transform == nil and rule_for("eDP-1", panel).scale == 2 and rule_for("eDP-1", panel).cm == "edid",
   "keeps the panel'"'"'s own rule ahead of a copy made when it arrives")
 ' || fail "a panel connected later keeps its own rule standing alone"
@@ -354,7 +354,7 @@ run_lua "apple = true $wide_gamut"'
 monitors = {}
 hl.monitor({ output = "", mode = "preferred", scale = 1.5 })
 plug("eDP-1", "", { description = panel })
-handlers["monitor.added"]({ name = "eDP-1" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("eDP-1", panel).scale == 1.5 and rule_for("eDP-1", panel).cm == "edid", "gives a panel connected later the copy with EDID color")
 ' || fail "a panel connected later gets EDID color"
 pass "a rule for every monitor stays a fallback for Apple displays"
@@ -403,10 +403,10 @@ run_lua "apple = true $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "DP-2", scale = 2 })
 plug("DP-2", "", { description = xdr })
-handlers["monitor.added"]({ name = "DP-2" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("DP-2", xdr).supports_wide_color == -1, "turns it off once an Apple display arrives")
 monitors[#monitors].description = lg
-handlers["monitor.added"]({ name = "DP-2" })
+handlers["monitor.added"](monitors[#monitors])
 check(rule_for("DP-2", lg).cm == "srgb" and rule_for("DP-2", lg).supports_wide_color ~= -1, "puts it back for another monitor on the port")
 ' || fail "EDID color the wrapper gives keeps wide-gamut signalling off"
 pass "EDID color the wrapper gives keeps wide-gamut signalling off"
