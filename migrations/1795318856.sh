@@ -13,9 +13,7 @@ omarchy-pkg-add pi-coding-agent
 # declaration fails rather than falling through to the package. A Pi the user
 # declared in a mise config of their own is theirs and stays. Without mise
 # there are no shims to retire.
-if omarchy-cmd-present mise; then
-  if ! mise ls pi --json | jq -e 'any(.[]; .source)' >/dev/null; then
-    mise uninstall --all pi
-    mise reshim
-  fi
+if omarchy-cmd-present mise && ! mise ls pi --json | jq -e 'any(.[]; .source)' >/dev/null; then
+  mise uninstall --all pi
+  mise reshim
 fi
