@@ -106,6 +106,7 @@ omarchy_leaf_platform() {
       hardware/asus/fix-asus-vivobook-s16-boot.sh | \
       hardware/hp/fix-hp-omnibook-3-16-ct0-boot.sh | \
       hardware/hp/fix-hp-omnibook-3-speakers.sh | \
+      hardware/hp/fix-hp-omnibook-3-16-ct0-speakers.sh | \
       hardware/hp/fix-hp-omnibook-5-sleep.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-sleep.sh | \
