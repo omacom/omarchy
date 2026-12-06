@@ -202,7 +202,7 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
   local monitor = hl.monitor
 
   local function apply(rule)
-    local output = rule.output or ""
+    local output = rule.output
     if rule.cm ~= nil then
       chosen[output] = rule.cm
       return monitor(copy(rule, user_output(output), rule.cm, false))
@@ -219,11 +219,11 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
   end
 
   hl.monitor = function(rule)
-    if type(rule) ~= "table" then
+    if type(rule) ~= "table" or type(rule.output) ~= "string" then
       return monitor(rule)
     end
 
-    local output = rule.output or ""
+    local output = rule.output
     if output ~= "" then
       -- hl.monitor merges into the output's existing rule, so the replay does
       -- too: an earlier mode survives a later call that sets only the scale.
