@@ -203,8 +203,8 @@ enroll() {
   # which conflicts with fprintd-clients-git the validity stack needs.
   if omarchy-hw-fingerprint-validity >&2; then
     if ! pacman -Qq python-validity >/dev/null 2>&1; then
-      echo "python-validity driver missing; run omarchy-setup-security-fingerprint --terminal first" >&2
-      fail packages
+      echo "python-validity driver missing; run omarchy-security-fingerprint --terminal first" >&2
+      fail platform
     fi
     packages=(usbutils)
     # Enable recovery for future boots/wakes, but don't start the hotfix now:
