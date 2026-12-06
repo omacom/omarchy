@@ -8,6 +8,12 @@ import Quickshell.Services.Greetd
 // password field, for the one user greetd's configuration names
 // (omarchy-system-login writes it). greetd checks the password through PAM and
 // starts that user's session.
+//
+// PAM can ask more than the password: a one-time code, a PIN, a second
+// factor. Whatever it asks after the password is asked in the field in turn,
+// in the clear when PAM says so, and what it says without asking (touch your
+// key, the number to match on your phone, why it refused) shows under the
+// field while it waits. Escape cancels a sign-in under way.
 ShellRoot {
   id: root
 
@@ -23,6 +29,16 @@ ShellRoot {
   }
   property real progress: 0
   property string pending: ""
+
+  // What the field asks for: the password, or what PAM asked next (prompt).
+  // Splash.qml shows the prompt in the empty field, and what's typed rather
+  // than dots for an echo one.
+  property string step: "password"
+  property string prompt: ""
+  property bool echo: false
+  // What PAM said without asking, under the field, until the next attempt.
+  property string message: ""
+  property bool messageIsError: false
 
   // The layouts default/splash/greeter exported, which Hyprland switches
   // between on a click or Shift+Tab (Splash.qml).
@@ -43,14 +59,29 @@ ShellRoot {
 
   readonly property var colors: theme.colors
 
-  // There is no console to fall back to here, as there is at boot.
+  // There is no console to fall back to here, as there is at boot. Escape
+  // clears the field, or cancels a sign-in waiting at one of PAM's prompts.
+  // Not while PAM works on an answer: greetd replies to the cancel only once
+  // PAM returns, and Quickshell before 5c4f4c714 ("discard responses to
+  // cancelled sessions") would read the late replies as the next sign-in's.
   function dismiss() {
-    password.clear()
+    if (phase === "password" && step === "prompt") {
+      cancel()
+    } else {
+      password.clear()
+    }
   }
 
   function submit() {
     if (phase !== "password") return
-    pending = password.take()
+    const typed = password.take()
+    if (step === "prompt") {
+      phase = "progress"
+      Greetd.respond(typed)
+      return
+    }
+    pending = typed
+    message = ""
     phase = "progress"
     fakeProgress.restart()
     Greetd.createSession(user)
@@ -67,28 +98,74 @@ ShellRoot {
     command: ["hyprctl", "eval", "hl.config({ cursor = { invisible = false } })"]
   }
 
-  function refuse() {
+  // Back to the start: the password. What was typed for a prompt never
+  // carries over, where it might show.
+  function restart() {
+    password.take()
+    held.stop()
     pending = ""
-    password.failed = true
+    step = "password"
+    prompt = ""
+    echo = false
     phase = "password"
     fakeProgress.stop()
     progress = 0
+  }
+
+  function cancel() {
+    if (Greetd.state === GreetdState.Launching || Greetd.state === GreetdState.Launched) return
+    if (Greetd.state !== GreetdState.Inactive) Greetd.cancelSession()
+    message = ""
+    restart()
+  }
+
+  // A failed sign-in keeps what PAM said was wrong, but not what it said
+  // along the way.
+  function refuse() {
+    if (!messageIsError) message = ""
+    restart()
+    password.failed = true
   }
 
   Connections {
     target: Greetd
 
     function onAuthMessage(message, error, responseRequired, echoResponse) {
-      if (!responseRequired) return
-      // PAM asks for the password once. Anything it asks after that (a new
-      // password for an expired one, say) has no answer here.
-      if (root.pending === "") {
-        Greetd.cancelSession()
-        root.refuse()
+      if (!responseRequired) {
+        // While the password typed beforehand waits for PAM's prompt, what
+        // PAM says just before asking ("use your PIN") is about the answer
+        // already typed: it shows only if no prompt follows at once, and
+        // then PAM has gone on to something else (a second factor, setting
+        // up a PIN), so what was typed answers nothing after it.
+        if (root.pending !== "" && !error) {
+          held.message = message
+          held.restart()
+          return
+        }
+        // An error shows at once, and expires what was typed just the same.
+        held.stop()
+        root.pending = ""
+        root.message = message
+        root.messageIsError = error
         return
       }
-      Greetd.respond(root.pending)
+      // The password typed before the sign-in started answers PAM's first
+      // secret prompt. Anything it asks after that is asked in the field.
+      if (!echoResponse && root.pending !== "") {
+        held.stop()
+        Greetd.respond(root.pending)
+        root.pending = ""
+        return
+      }
+      if (held.running) held.triggered()
+      held.stop()
       root.pending = ""
+      root.step = "prompt"
+      root.prompt = message.trim()
+      root.echo = echoResponse
+      root.phase = "password"
+      fakeProgress.stop()
+      root.progress = 0
     }
 
     function onReadyToLaunch() {
@@ -108,6 +185,17 @@ ShellRoot {
   SplashColors {
     id: theme
     path: "/var/lib/omarchy/login/colors"
+  }
+
+  Timer {
+    id: held
+    property string message: ""
+    interval: 250
+    onTriggered: {
+      root.pending = ""
+      root.message = message
+      root.messageIsError = false
+    }
   }
 
   NumberAnimation {
