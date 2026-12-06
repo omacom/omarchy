@@ -43,7 +43,7 @@ Omarchy Package: $(pacman -Q omarchy-dev 2>/dev/null || pacman -Q omarchy 2>/dev
 =========================================
 SYSTEM INFORMATION
 =========================================
-$(inxi -Farz)
+$(inxi -Farz -c 0)
 
 =========================================
 SLEEP & BATTERY
