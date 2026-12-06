@@ -5,6 +5,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 python - "$ROOT/bin/omarchy-network-hotspot" <<'PY'
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -147,6 +148,13 @@ config = helper["shared_config"]("Café \"q\"".encode(), 'pa"ss word', 5745, Tru
 assert "ssid=436166c3a9202271" in config and 'pa"ss' not in config and "frequency=5745" in config
 assert "mode=2" in config and "ignore_broadcast_ssid=1" in config
 assert f"psk={'a' * 64}" in helper["shared_config"](b"x", "a" * 64, 2412, False)
+reader, writer = os.pipe()
+os.write(writer, b"phy#0: scan started\nwlan-test (phy #0): disconnected\nwlan-te")
+lines, pending = helper["read_lines"](reader, b"")
+assert lines == ["phy#0: scan started", "wlan-test (phy #0): disconnected"] and pending == b"wlan-te"
+os.write(writer, b"st (phy #0): ch_switch_started_notify\n")
+assert helper["read_lines"](reader, pending) == (["wlan-test (phy #0): ch_switch_started_notify"], b"")
+os.close(reader), os.close(writer)
 
 station = Mock()
 station.get_state.return_value = NM.ActiveConnectionState.ACTIVATED

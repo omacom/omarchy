@@ -673,6 +673,11 @@ def station_frequency(iface):
     return int(float(match[1]))
 
 
+def read_lines(fd, pending):
+    *lines, pending = (pending + os.read(fd, 4096)).split(b"\n")
+    return [line.decode(errors="replace") for line in lines], pending
+
+
 def shared_config(ssid, password, frequency, hidden):
     # Hex values keep any SSID byte or passphrase character out of the parser.
     psk = password if len(password) == 64 else hashlib.pbkdf2_hmac("sha1", password.encode(), ssid, 4096, 32).hex()
@@ -794,16 +799,18 @@ def shared_run(iface, uid):
             subprocess.run(["iptables", "-w", "-t", "nat", *args], check=True)
         Path("/proc/sys/net/ipv4/ip_forward").write_text("1")
 
-        events = subprocess.Popen(["iw", "event"], stdout=subprocess.PIPE, text=True)
+        events = subprocess.Popen(["iw", "event"], stdout=subprocess.PIPE)
         processes.append(events)
         watch = selectors.DefaultSelector()
         watch.register(events.stdout, selectors.EVENT_READ)
         ready = False
+        pending = b""
         while all(process.poll() is None for process in processes):
             for key, _ in watch.select(timeout=1):
-                line = key.fileobj.readline()
+                # Read raw bytes so no event waits in a buffer that select() can't see.
+                lines, pending = read_lines(key.fd, pending)
                 # The hotspot shares the station's channel, so it ends when that moves.
-                if line.startswith(f"{iface} ") and station_frequency(iface) != frequency:
+                if any(line.startswith(f"{iface} ") for line in lines) and station_frequency(iface) != frequency:
                     return
             if not ready and "ssid " in subprocess.check_output(["iw", "dev", SHARED_IFACE, "info"], text=True):
                 (SHARED_DIR / "ready").touch()
