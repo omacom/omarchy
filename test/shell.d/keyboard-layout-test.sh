@@ -194,5 +194,26 @@ assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,Englis
   const several = widgetState('us,dk')
   assert(needs(several.layoutsRead, several.multipleLayouts, false), 'a first reading of several layouts needs the table')
   assert(!needs(false, true, true), 'nothing is needed before the first reading')
+
+  const cycle = new Function('root', 'Util', 'refreshTimer',
+    widget.match(/function cycleLayout\(\) \{([\s\S]*?)\n  \}/)[1])
+  const util = require('fs').readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
+  const shellQuote = new Function('value', util.match(/function shellQuote\(value\) \{([\s\S]*?)\n  \}/)[1])
+  let result
+  cycle({
+    layoutCount: 2, layoutIndex: 0, syncNames: ['--usb-keyboard'],
+    bar: {
+      run(command) {
+        result = require('child_process').spawnSync('bash', ['-c', command], {
+          // A missing socket keeps the test off the user's seat. Hyprctl
+          // returns 4 if it accepts the command and then cannot connect.
+          env: { ...process.env, XDG_RUNTIME_DIR: '/dev/null', HYPRLAND_INSTANCE_SIGNATURE: 'test' },
+          encoding: 'utf8',
+        })
+      },
+    },
+  }, { shellQuote }, { restart() {} })
+  assert(result?.status === 4, 'a dash-prefixed keyboard name reaches the compositor socket lookup',
+    result?.stdout || result?.stderr || String(result?.error))
 }
 JS
