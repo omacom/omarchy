@@ -95,7 +95,7 @@ for cmd in fakedict omarchy-dictation-fakedict; do
   printf '#!/bin/bash\n' >"$mock_bin/$cmd"
 done
 chmod +x "$mock_bin"/*
-OMARCHY_TINY=1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
+OMARCHY_TINY=1 OMARCHY_TINY_BATTERY= OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" PATH="$mock_bin:$PATH" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 local configs, start_fns, ran, binds = {}, {}, {}, {}
 local function proxy()
@@ -151,6 +151,92 @@ assert(not o.dictation_installed(), "Tiny has no dictation to bind keys to")
 assert(not dictation_backend_loaded, "Tiny does not load the dictation backend's Hyprland integration")
 LUA
 pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"
+
+# Login marks a Tiny laptop as having a battery; a wireless mouse's doesn't count.
+mkdir -p "$test_tmp/power/BAT0" "$test_tmp/power/hidpp_battery_0"
+printf '1\n' >"$test_tmp/power/BAT0/present"
+printf 'Battery\n' >"$test_tmp/power/BAT0/type"
+printf '1\n' >"$test_tmp/power/hidpp_battery_0/present"
+printf 'Battery\n' >"$test_tmp/power/hidpp_battery_0/type"
+printf 'Device\n' >"$test_tmp/power/hidpp_battery_0/scope"
+echo "root=/dev/mapper/root omarchy.tiny" >"$test_tmp/tiny-cmdline"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/omarchy-hibernation-encrypted"
+chmod +x "$mock_bin/omarchy-hibernation-encrypted"
+login_env() {
+  env -i HOME="$test_tmp/home" OMARCHY_POWER_SUPPLY_PATH="$test_tmp/power" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
+    OMARCHY_TINY_CMDLINE="$1" PATH="$mock_bin:$ROOT/bin:$PATH" LOG="$log" \
+    bash -c 'source "$1"; echo "${OMARCHY_TINY:-}:${OMARCHY_TINY_BATTERY:-}"' _ "$ROOT/default/uwsm/default"
+}
+[[ $(login_env "$test_tmp/tiny-cmdline") == "1:1" ]] || fail "a Tiny login on a laptop is marked as having a battery"
+[[ $(login_env "$test_tmp/cmdline") == ":" ]] || fail "a desktop login is neither Tiny nor marked as having a battery"
+rm -rf "$test_tmp/power/BAT0"
+[[ $(login_env "$test_tmp/tiny-cmdline") == "1:" ]] || fail "a Tiny login whose only battery is a mouse's is not"
+pass "a Tiny login says whether the machine has a battery of its own"
+
+# On a laptop, Tiny turns the display off after ten minutes without a key or a
+# pointer move, unless a window inhibits idle.
+screen_off() {
+  OMARCHY_TINY=1 OMARCHY_TINY_BATTERY=$1 OMARCHY_PATH="$ROOT" HOME="$test_tmp/home" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local world = { cursor = { x = 0, y = 0 }, windows = {}, off = 0, lit = true }
+hl = setmetatable({
+  dsp = { dpms = function(opts) return { dpms = opts.action } end },
+  dispatch = function(d) if d.dpms == "disable" then world.off, world.lit = world.off + 1, false end end,
+  get_monitors = function() return { { dpms_status = world.lit } } end,
+  on = function(event, fn) if event == "input.keyboard.key" then world.key = fn end end,
+  timer = function(fn, opts) world.tick, world.timer = fn, opts end,
+  get_cursor_pos = function() return { x = world.cursor.x, y = world.cursor.y } end,
+  get_windows = function() return world.windows end,
+}, { __index = function() return function() return {} end end })
+require("default.hypr.helpers")
+require("default.hypr.tiny")
+if not world.tick then
+  print("no timer")
+  return
+end
+assert(world.timer.type == "repeat" and world.timer.timeout == 60000, "the idle tick runs once a minute")
+local function minutes(n) for _ = 1, n do world.tick() end end
+
+minutes(9)
+assert(world.off == 0, "the display stays on for nine idle minutes")
+minutes(1)
+assert(world.off == 1, "the display turns off at ten idle minutes")
+minutes(20)
+assert(world.off == 1, "the display is turned off once, not every minute after")
+
+world.lit = true
+world.key()
+minutes(10)
+assert(world.off == 1, "a key press starts ten whole minutes over")
+minutes(1)
+assert(world.off == 2, "the display turns off again ten minutes after the last key")
+
+world.lit = true
+minutes(10)
+assert(world.off == 2, "a display woken without a key or pointer move, such as by a touch, gets ten minutes")
+minutes(1)
+assert(world.off == 3, "and then turns off again")
+
+world.lit = true
+world.key()
+minutes(9)
+world.cursor.x = 5
+minutes(10)
+assert(world.off == 3, "moving the pointer starts the ten minutes over")
+
+world.windows = { { inhibiting_idle = true } }
+minutes(30)
+assert(world.off == 3, "a window inhibiting idle, such as a playing video, keeps the display on")
+world.windows = {}
+minutes(10)
+assert(world.off == 4, "the display turns off once nothing inhibits idle")
+print("timer")
+LUA
+}
+[[ $(screen_off 1) == "timer" ]] || fail "Tiny on a laptop turns the display off after ten idle minutes"
+pass "Tiny on a laptop turns the display off after ten idle minutes, held by input and idle inhibitors"
+[[ $(screen_off "") == "no timer" ]] || fail "Tiny without a battery runs no idle timer"
+pass "Tiny without a battery of its own runs no idle timer"
 
 # Tiny's background: the screen takes the top-left pixel, so that is the theme's
 # background; the logo's top and bottom rows take the shutdown icon's first and

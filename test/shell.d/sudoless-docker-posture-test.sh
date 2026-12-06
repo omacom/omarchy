@@ -46,6 +46,6 @@ grants=$(rg -n --no-heading -e '(usermod|gpasswd|groupmems|adduser)\b.*\bdocker\
   "$ROOT/bin" "$ROOT/install" "$ROOT/migrations" "$ROOT/default" "$ROOT/config" |
   grep -vE '^[^:]+:[0-9]+:\s*#' |
   grep -vE 'gpasswd (-d|--delete)' |
-  grep -vF "$ROOT/bin/omarchy-setup-security-sudoless-docker:" || true)
+  grep -vF "$ROOT/bin/omarchy-security-sudoless-docker:" || true)
 [[ -z $grants ]] || fail "only the sudoless Docker setup adds a user to the docker group" "$grants"
 pass "only the sudoless Docker setup adds a user to the docker group"
