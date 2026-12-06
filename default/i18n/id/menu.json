@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Peluncur Game RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock di Berubin"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock Hanya di Mengambang"
-  },
   "appearance.dock.visibility": {
     "label": "Visibilitas Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Selalu Tampil"
+    "label": "Tampilkan Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Aplikasi Pertama Menyembunyikan"
+    "label": "Sembunyikan saat Aplikasi Dibuka"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Selalu Tersembunyi"
+    "label": "Sembunyikan Dock"
   },
   "install.gaming.tools": {
     "label": "Alat Gaming",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Alat Gaming",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Nonaktifkan Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edisi",
+    "description": "Aplikasi, hotkey, dan mirror Tiongkok atau global"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Tiongkok"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Latar Belakang Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock Bening"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock Kaca"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Otomatis"
+  },
+  "system.tiny": {
+    "label": "Mulai Ulang ke Tiny",
+    "description": "Hyprland saja, untuk memori kecil atau sebagai jalan masuk kembali. Tidak ada penguncian saat tidur. Sampai omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

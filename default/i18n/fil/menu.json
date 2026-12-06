@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Launcher ng RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock sa Tiling"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock Lang sa Floating"
-  },
   "appearance.dock.visibility": {
     "label": "Pagiging Nakikita ng Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Laging Nakikita"
+    "label": "Ipakita ang Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Nagtatago sa Unang App"
+    "label": "Itago ang Dock sa App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Laging Nakatago"
+    "label": "Itago ang Dock"
   },
   "install.gaming.tools": {
     "label": "Kagamitang Panglaro",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Kagamitang Panglaro",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "I-disable ang Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edisyon",
+    "description": "Apps, hotkey at mirror ng Tsina o global"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Tsina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Background ng Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Malinaw na Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Mala-salaming Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Awtomatikong Dock"
+  },
+  "system.tiny": {
+    "label": "Reboot sa Tiny",
+    "description": "Hyprland lang, para sa kakaunting memory o bilang paraan pabalik. Walang lock sa sleep. Hanggang omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Tosaitheoir cluichí RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Duga ar tíleáil"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Duga ar snámh amháin"
-  },
   "appearance.dock.visibility": {
     "label": "Infheictheacht an Duga"
   },
   "appearance.dock.visibility.always": {
-    "label": "Infheicthe i gcónaí"
+    "label": "Taispeáin an Duga"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Folaíonn an chéad aip"
+    "label": "Folaigh an Duga ar Aip"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "I gcónaí i bhfolach"
+    "label": "Folaigh an Duga"
   },
   "install.gaming.tools": {
     "label": "Uirlisí Cluichí",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Uirlisí Cluichí",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Duga"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Díchumasaigh an Duga"
+  },
+  "update.process.browser": {
+    "label": "Brabhsálaí"
+  },
+  "setup.region.edition": {
+    "label": "Eagrán",
+    "description": "Aipeanna, aicearraí agus scátháin na Síne nó domhanda"
+  },
+  "setup.region.edition.global": {
+    "label": "Domhanda"
+  },
+  "setup.region.edition.cn": {
+    "label": "An tSín"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Cúlra an Duga"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Duga Soiléir"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Duga Gloineach"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Duga Uathoibríoch"
+  },
+  "system.tiny": {
+    "label": "Atosaigh i Tiny",
+    "description": "Hyprland amháin, do chuimhne bheag nó mar bhealach ar ais isteach. Ní ghlasálann aon rud ar chodladh. Go dtí omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Tosú Slán"
   }
 }

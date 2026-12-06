@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Iniciador de jogos RetroArch"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "Dock no Mosaico"
-  },
-  "appearance.dock.floating-only": {
-    "label": "Dock só no Flutuante"
-  },
   "appearance.dock.visibility": {
     "label": "Visibilidade do Dock"
   },
   "appearance.dock.visibility.always": {
-    "label": "Sempre visível"
+    "label": "Mostrar Dock"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Ocultar no primeiro app"
+    "label": "Ocultar ao Abrir App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Sempre oculto"
+    "label": "Ocultar Dock"
   },
   "install.gaming.tools": {
     "label": "Ferramentas de Jogos",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "Ferramentas de Jogos",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Desativar Dock"
+  },
+  "update.process.browser": {
+    "label": "Navegador"
+  },
+  "setup.region.edition": {
+    "label": "Edição",
+    "description": "Apps, atalhos e mirrors da China ou globais"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fundo do Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparente"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock vítreo"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automático"
+  },
+  "system.tiny": {
+    "label": "Reiniciar no Tiny",
+    "description": "Hyprland sozinho, para pouca memória ou como caminho de volta. Sem bloqueio ao suspender. Até omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

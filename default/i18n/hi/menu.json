@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch गेम लॉन्चर"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1442,23 +1442,17 @@
   "remove.browser.ladybird": {
     "label": "Ladybird"
   },
-  "appearance.dock.tiling": {
-    "label": "टाइलिंग पर Dock"
-  },
-  "appearance.dock.floating-only": {
-    "label": "केवल फ्लोटिंग पर Dock"
-  },
   "appearance.dock.visibility": {
     "label": "Dock दृश्यता"
   },
   "appearance.dock.visibility.always": {
-    "label": "हमेशा दृश्यमान"
+    "label": "डॉक दिखाएँ"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "पहला ऐप छिपाए"
+    "label": "ऐप पर डॉक छिपाएँ"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "हमेशा छिपा हुआ"
+    "label": "डॉक छिपाएँ"
   },
   "install.gaming.tools": {
     "label": "गेमिंग टूल्स",
@@ -1467,5 +1461,52 @@
   "remove.gaming.tools": {
     "label": "गेमिंग टूल्स",
     "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "डॉक"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "डॉक बंद करें"
+  },
+  "update.process.browser": {
+    "label": "ब्राउज़र"
+  },
+  "setup.region.edition": {
+    "label": "संस्करण",
+    "description": "चीन या वैश्विक ऐप्स, हॉटकीज़ और मिरर"
+  },
+  "setup.region.edition.global": {
+    "label": "वैश्विक"
+  },
+  "setup.region.edition.cn": {
+    "label": "चीन"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock पृष्ठभूमि"
+  },
+  "appearance.dock.background.clear": {
+    "label": "पारदर्शी Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ग्लासी Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ऑटो Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny में रीबूट करें",
+    "description": "केवल Hyprland, कम मेमोरी के लिए या वापसी के रास्ते के रूप में। स्लीप पर कुछ भी लॉक नहीं होता। omarchy system tiny off चलाने तक"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

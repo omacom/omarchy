@@ -138,7 +138,12 @@ ShellRoot {
     userConfigFile.setText(JSON.stringify(payload, null, 2) + "\n")
   }
 
-  readonly property var barConfig: shellConfig && Util.isPlainObject(shellConfig.bar) ? shellConfig.bar : builtinShellConfig.bar
+  function effectiveBarConfig() {
+    var config = shellConfig
+    return config && Util.isPlainObject(config.bar) ? config.bar : builtinShellConfig.bar
+  }
+
+  readonly property var barConfig: effectiveBarConfig()
   onBarConfigChanged: {
     if (bar && "barConfig" in bar)
       bar.barConfig = shell.barConfigFor(shell.activeBarManifest)
@@ -1533,6 +1538,8 @@ ShellRoot {
 
   function syncPluginWidgets() {
     var plugins = shell.pluginRegistry.installedPlugins
+    // Config changes can trigger a sync before the barConfig binding refreshes.
+    var placement = { bar: shell.effectiveBarConfig() }
     var seen = ({})
 
     for (var pluginId in plugins) {
@@ -1565,7 +1572,7 @@ ShellRoot {
         firstParty: !!manifest.__isFirstParty
       }
 
-      var placed = shell.pluginRegistry.inBar(pluginId)
+      var placed = shell.pluginRegistry.findEntryLocation(placement, pluginId).kind === "bar"
       if (!placed) {
         // Keep metadata in the registry so the bar editor and plugin listings
         // still see the widget, without compiling its QML tree until placed.
@@ -1986,6 +1993,13 @@ ShellRoot {
       return "ok"
     }
 
+    // ping answers while the bar and wallpaper are still loading; a restart
+    // keeps its cover up until they are there to fade into. A bar plugin that
+    // doesn't say whether it has drawn counts as drawn.
+    function desktopReady(): bool {
+      return shell.bootIntro.desktopReady && !shell.bootIntro.cover && (typeof shell.bar.drawn !== "function" || shell.bar.drawn())
+    }
+
     function applyTheme(colorsB64: string, shellB64: string): string {
       if (shell.bootIntro) shell.bootIntro.cancelTheme()
       var background = shell.firstPartyServiceFor("omarchy.background")
@@ -2128,6 +2142,12 @@ ShellRoot {
 
     function debugBarGeometry(): string {
       return JSON.stringify(shell.bar && shell.bar.debugBarGeometry ? shell.bar.debugBarGeometry() : [])
+    }
+
+    // The stretches of the bar that hold widgets, as the clear bar's text
+    // color check is handed them (Bar.widgetSpans).
+    function debugBarWidgetSpans(): string {
+      return shell.bar && shell.bar.widgetSpans ? shell.bar.widgetSpans() : ""
     }
 
     function summon(id: string, payloadJson: string): string {
