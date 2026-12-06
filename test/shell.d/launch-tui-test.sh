@@ -15,28 +15,59 @@ trap 'rm -rf "$test_tmp"' EXIT
 mkdir -p "$test_tmp/bin" "$test_tmp/omarchy/bin"
 cat >"$test_tmp/omarchy/bin/omarchy-launch-terminal" <<STUB
 #!/bin/bash
-printf 'NO_COLOR=%s PAGER=%s GIT_PAGER=%s args=%s\\n' "\${NO_COLOR-unset}" "\${PAGER-unset}" "\${GIT_PAGER-unset}" "\$*" >"$test_tmp/window"
+printf 'NO_COLOR=%s PAGER=%s GIT_PAGER=%s\n' "\${NO_COLOR-unset}" "\${PAGER-unset}" "\${GIT_PAGER-unset}" >"$test_tmp/window-env"
+printf '%s\0' "\$@" >"$test_tmp/window-argv"
 STUB
 chmod +x "$test_tmp/omarchy/bin/omarchy-launch-terminal"
 
 launch() {
-  rm -f "$test_tmp/window"
+  rm -f "$test_tmp/window-env" "$test_tmp/window-argv"
   env -u NO_COLOR -u PAGER -u GIT_PAGER "$@" \
     OMARCHY_PATH="$test_tmp/omarchy" \
     bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.test btop --utf-force
-  cat "$test_tmp/window"
+  cat "$test_tmp/window-env"
 }
 
-[[ $(launch NO_COLOR=1 PAGER=cat GIT_PAGER=cat) == "NO_COLOR=unset PAGER=unset GIT_PAGER=unset args=--dir=$PWD --app-id=org.omarchy.test -e btop --utf-force" ]] ||
-  fail "a window opened from an agent's command gets its colors and pager back" "$(cat "$test_tmp/window")"
+[[ $(launch NO_COLOR=1 PAGER=cat GIT_PAGER=cat) == "NO_COLOR=unset PAGER=unset GIT_PAGER=unset" ]] ||
+  fail "a window opened from an agent's command gets its colors and pager back" "$(cat "$test_tmp/window-env")"
+mapfile -d '' -t window_args <"$test_tmp/window-argv"
+cat >"$test_tmp/bin/btop" <<'STUB'
+#!/bin/bash
+printf '|%s' "$@"
+STUB
+chmod +x "$test_tmp/bin/btop"
+[[ $(PATH="$test_tmp/bin:$PATH" "${window_args[@]:3}") == $'\033]2;btop\007|--utf-force' ]] ||
+  fail "omarchy-launch-tui sets OSC 2 title from the program name and preserves arguments"
 pass "a window opened from an agent's command gets its colors and pager back"
 
-[[ $(launch NO_COLOR=1 PAGER=less) == "NO_COLOR=1 PAGER=less GIT_PAGER=unset args="* ]] ||
-  fail "NO_COLOR the user set for themselves stays" "$(cat "$test_tmp/window")"
-[[ $(launch PAGER=cat GIT_PAGER=delta) == "NO_COLOR=unset PAGER=cat GIT_PAGER=delta args="* ]] ||
-  fail "a pager the user chose stays" "$(cat "$test_tmp/window")"
-[[ $(launch) == "NO_COLOR=unset PAGER=unset GIT_PAGER=unset args="* ]] ||
-  fail "a plain launch is unchanged" "$(cat "$test_tmp/window")"
+# env-wrapped launches (such as agent account pins) still title after the real binary.
+rm -f "$test_tmp/window-argv"
+OMARCHY_PATH="$test_tmp/omarchy" \
+  bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.agent env -u UNSET_ME TEST_PIN=ok btop --utf-force
+mapfile -d '' -t window_args <"$test_tmp/window-argv"
+[[ $(PATH="$test_tmp/bin:$PATH" "${window_args[@]:3}") == $'\033]2;btop\007|--utf-force' ]] ||
+  fail "omarchy-launch-tui skips env wrappers when deriving the title"
+pass "omarchy-launch-tui sets OSC 2 titles for direct and env-wrapped commands"
+
+# --title names the window in place of the program, in either order with --app-id.
+for flags in "--app-id=org.omarchy.agent|--title=My Agent" "--title=My Agent|--app-id=org.omarchy.agent"; do
+  IFS='|' read -r first second <<<"$flags"
+  rm -f "$test_tmp/window-argv"
+  OMARCHY_PATH="$test_tmp/omarchy" bash "$ROOT/bin/omarchy-launch-tui" "$first" "$second" btop --utf-force
+  mapfile -d '' -t window_args <"$test_tmp/window-argv"
+  [[ ${window_args[*]:0:3} == *"--app-id=org.omarchy.agent"* ]] ||
+    fail "omarchy-launch-tui keeps the app-id alongside --title ($flags)" "${window_args[*]}"
+  [[ $(PATH="$test_tmp/bin:$PATH" "${window_args[@]:3}") == $'\033]2;My Agent\007|--utf-force' ]] ||
+    fail "omarchy-launch-tui titles the window from --title ($flags)"
+done
+pass "omarchy-launch-tui takes an explicit --title"
+
+[[ $(launch NO_COLOR=1 PAGER=less) == "NO_COLOR=1 PAGER=less GIT_PAGER=unset" ]] ||
+  fail "NO_COLOR the user set for themselves stays" "$(cat "$test_tmp/window-env")"
+[[ $(launch PAGER=cat GIT_PAGER=delta) == "NO_COLOR=unset PAGER=cat GIT_PAGER=delta" ]] ||
+  fail "a pager the user chose stays" "$(cat "$test_tmp/window-env")"
+[[ $(launch) == "NO_COLOR=unset PAGER=unset GIT_PAGER=unset" ]] ||
+  fail "a plain launch is unchanged" "$(cat "$test_tmp/window-env")"
 pass "what the user set for themselves stays as it is"
 
 # launch-or-focus and its TUI/webapp wrappers must pass arguments without eval

@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Dockni avto-yashirish"
-  },
-  "appearance.dock.always-on": {
-    "label": "Doim koʻrinadigan Dock"
-  },
   "appearance.dock.position": {
     "label": "Dock joyi"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Suzuvchi"
-  },
-  "appearance.unlock": {
-    "label": "Qulfdan ochish"
   },
   "trigger.toggle": {
     "label": "Almashtirish"
@@ -440,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -629,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -683,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch oʻyin ishga tushirgichi"
@@ -872,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -993,9 +984,6 @@
   },
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
-  },
-  "update.config.plymouth": {
-    "label": "Plymouth"
   },
   "update.config.tmux": {
     "label": "Tmux"
@@ -1444,5 +1432,81 @@
   },
   "setup.security.passwordless-login": {
     "label": "Parolsiz kirish"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock koʻrinishi"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Dockni ko‘rsat"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ilovada yashir"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Dockni yashir"
+  },
+  "install.gaming.tools": {
+    "label": "O‘yin vositalari",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "O‘yin vositalari",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dockni o‘chir"
+  },
+  "update.process.browser": {
+    "label": "Brauzer"
+  },
+  "setup.region.edition": {
+    "label": "Nashr",
+    "description": "Xitoy yoki global ilovalar, tezkor tugmalar va mirrorlar"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Xitoy"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock foni"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Shaffof Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Shishasimon Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Avto Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny rejimiga qayta yuklash",
+    "description": "Faqat Hyprland, kam xotira uchun yoki qayta kirish yo‘li. Uyquda hech narsa qulflanmaydi. omarchy system tiny off gacha"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

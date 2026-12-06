@@ -99,6 +99,11 @@ cat >"$mock_bin/omarchy-agent-usage-update" <<'SH'
 #!/bin/bash
 SH
 
+cat >"$mock_bin/omarchy-install-chromium-claude" <<'SH'
+#!/bin/bash
+echo "$(basename "$0") $*" >>"$OMARCHY_TEST_EXTENSION_LOG"
+SH
+
 cat >"$mock_bin/omarchy-default-agent" <<'SH'
 #!/bin/bash
 echo "${OMARCHY_TEST_DEFAULT_AGENT-claude}"
@@ -142,6 +147,7 @@ export PATH="$pkg_bin:$mock_bin:$ROOT/bin:$PATH"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_NOTIFICATIONS="$notifications"
 export OMARCHY_TEST_BROWSER_LOG="$test_tmp/browser"
+export OMARCHY_TEST_EXTENSION_LOG="$test_tmp/extension"
 export OMARCHY_TEST_BAR_LOG="$test_tmp/bar" OMARCHY_TEST_LOGOUTS="$test_tmp/logouts" OMARCHY_TEST_KEYRING="$test_tmp/keyring"
 # A session started by an account launch pins its home through these, and
 # a run from inside one (an agent working on Omarchy) must not inherit it.
@@ -179,7 +185,10 @@ grep -q "Added Work (work@example.com)" "$test_tmp/add-output" || fail "adding a
 grep -q "private window that opens" "$test_tmp/add-output" || fail "adding an account says to sign in within the private window"
 [[ $(head -1 "$OMARCHY_TEST_BROWSER_LOG") == "--private https://claude.com/oauth/authorize" ]] ||
   fail "a Claude login opens in a private window" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
+[[ $(cat "$OMARCHY_TEST_EXTENSION_LOG") == "omarchy-install-chromium-claude " ]] ||
+  fail "signing in to Claude installs the Claude browser extension" "$(cat "$OMARCHY_TEST_EXTENSION_LOG" 2>/dev/null)"
 pass "adding an account signs in through the CLI's own login"
+pass "signing in to Claude installs the Claude browser extension"
 
 work="$accounts/claude/work"
 parked="$accounts/claude/.primary"
@@ -262,8 +271,11 @@ omarchy-agent-account-remove claude next-2 </dev/null >/dev/null
   fail "removing the seated account moves sessions to the primary, then forgets it" "$(cat "$accounts/claude.json")"
 pass "removing the account sessions use hands them to another first"
 
+: >"$OMARCHY_TEST_EXTENSION_LOG"
 OMARCHY_TEST_LOGIN_UUID=acct-1 OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
   omarchy-agent-account-add codex </dev/null >"$test_tmp/first-codex"
+[[ ! -s $OMARCHY_TEST_EXTENSION_LOG ]] ||
+  fail "only Claude sign-ins install the Claude browser extension" "$(cat "$OMARCHY_TEST_EXTENSION_LOG")"
 [[ -f $HOME/.codex/auth.json && ! -d $accounts/codex ]] || fail "the first Codex account signs in to ~/.codex itself"
 grep -qx "default https://auth.openai.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
   fail "the first Codex account signs in through the normal browser" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
@@ -320,7 +332,7 @@ pass "use moves the chosen login into ~/.claude, so running sessions follow"
 [[ $(omarchy-agent-account-exec codex) == "codex home=default args=" ]] || fail "codex stays on its primary until switched"
 # A dispatcher exists only while its CLI is installed: no claude command before
 # Claude Code is.
-dispatchers="$HOME/.local/share/omarchy/agent-accounts/bin"
+dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 # Only the mocks, never a real agent CLI the machine running the test has: its
 # own commands come from a copy of /usr/bin without them.
 system_bin="$test_tmp/system-bin"
@@ -345,6 +357,16 @@ PATH=$cli_only_path omarchy-agent-account-dispatch grok
 [[ -x $dispatchers/grok ]] || fail "installing a CLI gives it a dispatcher"
 pass "a dispatcher exists only while its CLI is installed"
 
+# An install upgraded from Omarchy 3 has ~/.local/share/omarchy as a link into
+# root's package tree, so dispatchers stay out of it.
+mkdir -p "$test_tmp/package-tree" "$HOME/.local/share"
+ln -sT "$test_tmp/package-tree" "$HOME/.local/share/omarchy"
+PATH=$cli_only_path omarchy-agent-account-dispatch
+[[ -z $(ls -A "$test_tmp/package-tree") ]] ||
+  fail "dispatchers stay out of the linked package tree" "$(ls -A "$test_tmp/package-tree")"
+rm "$HOME/.local/share/omarchy"
+pass "dispatchers stay out of the linked package tree"
+
 # Started through its dispatcher, the CLI is the one past it on PATH, and the
 # dispatchers stay first for whatever the agent runs, once.
 [[ $(PATH="$dispatchers:$PATH" "$dispatchers/claude" --version) == "claude home=default args=--version" ]] ||
@@ -353,6 +375,23 @@ agent_path=$(PATH="$dispatchers:$PATH:$dispatchers" OMARCHY_TEST_SHOW_PATH=1 "$d
 [[ $agent_path == "$dispatchers:"* && :${agent_path#"$dispatchers:"}: != *":$dispatchers:"* ]] ||
   fail "an agent's own subprocesses dispatch too" "$agent_path"
 pass "account dispatch follows the active account"
+
+# Another home's dispatchers on PATH, its name ending in a slash or not, are
+# never taken for the CLI.
+foreign="$test_tmp/other-home/.local/share/omarchy/agent-accounts/bin"
+mkdir -p "$foreign"
+cp "$dispatchers"/{claude,grok} "$foreign/"
+[[ $(PATH="$foreign/:$foreign:$cli_only_path" timeout 10 "$foreign/claude" --version) == "claude home=default args=--version" ]] ||
+  fail "another home's dispatcher runs the real CLI"
+mv "$mock_bin/grok" "$test_tmp/grok-aside"
+if PATH="$foreign/:$foreign:$cli_only_path" omarchy-install-ai-cli --check grok; then
+  fail "another home's dispatcher doesn't make its CLI installed"
+fi
+PATH="$foreign/:$foreign:$cli_only_path" omarchy-agent-account-dispatch grok
+[[ ! -e $dispatchers/grok ]] || fail "another home's dispatcher doesn't get a CLI a dispatcher"
+mv "$test_tmp/grok-aside" "$mock_bin/grok"
+PATH=$cli_only_path omarchy-agent-account-dispatch grok
+pass "another home's dispatchers are never taken for the CLI"
 
 [[ $(OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent --inline) == "claude home=default args=--permission-mode auto" ]] ||
   fail "omarchy-agent starts Claude in ~/.claude"
@@ -719,7 +758,7 @@ pass "an added account that can't be selected says so"
 lazy_data="$test_tmp/lazy-mise"
 lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
-lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/share/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
+lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
 for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
@@ -865,6 +904,7 @@ rm -f "$accounts/claude/events/.credentials.json"
 OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
   omarchy-agent-account-add --events --reauth events claude </dev/null >"$test_tmp/reauth-output"
 grep -qx "@@omarchy done Signed in to Claude again." "$test_tmp/reauth-output" || fail "--reauth reports the sign-in" "$(cat "$test_tmp/reauth-output")"
+grep "ready again" "$notifications" | grep -qv -- "--exec" || fail "--reauth of an account sessions don't use offers no click to start the agent" "$(cat "$notifications")"
 [[ -s $accounts/claude/events/.credentials.json ]] || fail "--reauth signs in to the account's own home"
 [[ $(omarchy-agent-account-list claude --json | jq '.[0].accounts | length') == "$before" ]] || fail "--reauth adds no account"
 grep -qx -- "--private https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" || fail "--reauth of an added account uses a private window"

@@ -1011,3 +1011,13 @@ echo "$data" >"$tmp/select"
 attempt 0 "$data_password" "$new_password" "$new_password" || fail "apple: a data drive changes" "$(cat "$tmp/output")"
 [[ ! -e $tmp/slot-record && -n $(opens "$data" "$new_password") ]] || fail "apple: a data drive records no slot"
 pass "apple: only the system disk's slot is recorded"
+
+# omarchy-security-password takes no arguments, so a flag its sibling commands
+# take (--disable, --active) cannot start a password change.
+mkdir -p "$tmp/guard"
+printf '#!/bin/bash\ntouch "%s"\n' "$tmp/guard/called" >"$tmp/guard/omarchy-drive-password"
+chmod +x "$tmp/guard/omarchy-drive-password"
+! PATH="$tmp/guard:$PATH" bash "$ROOT/bin/omarchy-security-password" --disable 2>/dev/null ||
+  fail "omarchy-security-password refuses an argument"
+[[ ! -e $tmp/guard/called ]] || fail "a refused argument starts no password change"
+pass "omarchy-security-password refuses arguments without starting a change"
