@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep coding agents and browsers current between updates
+PartOf=graphical-session.target
+
+[Timer]
+# Shortly after login, when no browser window is open yet, then through the day.
+OnActiveSec=2min
+OnUnitActiveSec=6h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=graphical-session.target

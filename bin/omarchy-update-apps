@@ -1,0 +1,192 @@
+#!/bin/bash
+
+# omarchy:summary=Keep coding agents and browsers current between updates, without a password
+# omarchy:args=[agents|ready <agent>]
+# omarchy:hidden=true
+
+# Agents and browsers publish new versions daily, far more often than anyone
+# runs `omarchy update`. omarchy-update-apps.timer runs this every six hours to
+# download the pending ones into pacman's cache. An agent then installs from
+# the cache the next time it is started (`ready`, from its dispatcher), and a
+# browser as soon as none has a window open. Update > Automatically turns
+# either off.
+#
+# Root is reached through pkexec and the two actions in the policy below, which
+# allow the active local session and never ask anyone else. Run as root, this
+# only brings a package it names here, already installed, to the version its
+# repository holds, and only when that needs no other package changed. The
+# system's own sync databases never move, so `omarchy update` still sees
+# everything it has to do.
+
+declare -A agents=(
+  [claude]=claude-code [codex]=openai-codex [grok]=grok-cli [opencode]=opencode
+  [copilot]=github-copilot-cli [crush]=crush-bin [cursor-agent]=cursor-cli
+  [agy]=antigravity-cli [muse]=muse-code [omp]=oh-my-pi [ori]=openrouter-ori
+  [kimi]=kimi-code [qwen]=qwen-code [dsh]=deepseek-dsh [mcode]=minimax-code
+  [freebuff]=freebuff [kilo]=kilocode-cli [devin]=devin-cli [amp]=amp-cli
+  [pi]=pi-coding-agent
+)
+# The ones omarchy-runs-browser can see windows of.
+browsers=(chromium google-chrome firefox brave-bin brave-origin-bin microsoft-edge-stable-bin)
+
+helper=/usr/bin/omarchy-update-apps
+in_use_status=75
+
+if (( EUID == 0 )); then
+  # The privileged half, reached through pkexec.
+  pacman=/usr/bin/pacman
+  db=/var/lib/omarchy/app-updates
+  system_db=$(/usr/bin/pacman-conf DBPath)
+  cache=$(/usr/bin/pacman-conf CacheDir | /usr/bin/head -n1)
+
+  # A copy of the sync databases beside the real local one, as checkupdates
+  # keeps. Only this script uses it, one run at a time, so a lock a killed run
+  # left behind is stale.
+  /usr/bin/mkdir -p "$db"
+  exec {lock}>"$db/.lock"
+  /usr/bin/flock -n "$lock" || exit "$in_use_status"
+  /usr/bin/rm -f "$db/db.lck"
+  /usr/bin/ln -sfn "${system_db}local" "$db/local"
+
+  listed() {
+    local package
+    for package in "${agents[@]}" "${browsers[@]}"; do
+      [[ $package == "$1" ]] && return 0
+    done
+    return 1
+  }
+
+  # Sets $file to the cached package $1 upgrades to, when it upgrades alone: a
+  # version needing a new or newer dependency waits for the full update.
+  candidate() {
+    local plan
+    "$pacman" -Qqu --dbpath "$db" -- "$1" &>/dev/null || return 1
+    mapfile -t plan < <("$pacman" -Sp --noconfirm --dbpath "$db" --print-format '%n %l' -- "$1" 2>/dev/null)
+    (( ${#plan[@]} == 1 )) && [[ ${plan[0]%% *} == "$1" ]] || return 1
+    file="$cache${plan[0]##*/}"
+  }
+
+  cached() {
+    [[ -f $file && -f $file.sig ]]
+  }
+
+  # A single binary is replaced whole and a running copy keeps its own. A tree
+  # of files read as needed, like a browser's or a Node app's, would change
+  # under a running one, so it waits until nothing runs from the package.
+  in_use() {
+    local files
+    files=$("$pacman" -Qlq -- "$1" | /usr/bin/grep -v '/$')
+    (( $(/usr/bin/grep -vc '^/usr/share/' <<<"$files") > 3 )) || return 1
+    {
+      /usr/bin/readlink /proc/[0-9]*/exe 2>/dev/null
+      /usr/bin/cat /proc/[0-9]*/cmdline 2>/dev/null | /usr/bin/tr '\0' '\n'
+    } | /usr/bin/grep -qFxf <(printf '%s\n' "$files")
+  }
+
+  case ${1:-} in
+  download)
+    # Stay out of the way of an update that is running.
+    [[ ! -e ${system_db}db.lck ]] || exit 0
+    "$pacman" -Sy --dbpath "$db" &>/dev/null || exit 1
+
+    ignored=" $(/usr/bin/pacman-conf IgnorePkg | /usr/bin/tr '\n' ' ') "
+    packages=()
+    for group in "${@:2}"; do
+      case $group in
+      agents) packages+=("${agents[@]}") ;;
+      browsers) packages+=("${browsers[@]}") ;;
+      esac
+    done
+
+    for package in "${packages[@]}"; do
+      [[ $ignored != *" $package "* ]] || continue
+      "$pacman" -Qq -- "$package" &>/dev/null || continue
+      candidate "$package" || continue
+      cached || "$pacman" -Sw --noconfirm --dbpath "$db" -- "$package" &>/dev/null
+      cached && echo "$package"
+    done
+    ;;
+  install)
+    # Only from the cache, where the download put it with its signature
+    # checked: starting an agent never waits on the network.
+    if (( $# != 2 )) || ! listed "$2" || ! "$pacman" -Qq -- "$2" &>/dev/null; then
+      echo "omarchy-update-apps: '${2:-}' is not an installed agent or browser" >&2
+      exit 1
+    fi
+    candidate "$2" || exit 0
+    cached || exit 1
+    in_use "$2" && exit "$in_use_status"
+    exec "$pacman" -U --noconfirm -- "$file" >/dev/null
+    ;;
+  *)
+    echo "Usage: omarchy-update-apps <download [agents] [browsers]|install <package>>" >&2
+    exit 1
+    ;;
+  esac
+  exit 0
+fi
+
+if [[ ${1:-} == "agents" ]]; then
+  printf '%s\n' "${!agents[@]}"
+  exit 0
+fi
+
+# A checkout linked before the package that ships the policy has landed has no
+# action to match, and pkexec would then ask for a password.
+helper="${OMARCHY_UPDATE_APPS_ROOT:-}$helper"
+[[ -x $helper && -f ${OMARCHY_UPDATE_APPS_ROOT:-}/usr/share/polkit-1/actions/org.omarchy.update-apps.policy ]] || exit 0
+
+ready="$HOME/.local/state/omarchy/app-updates"
+
+# Never asks: a session polkit doesn't allow, like one over SSH, is refused.
+as_root() {
+  pkexec --disable-internal-agent "$helper" "$@" </dev/null 2>/dev/null
+}
+
+# A package still in use stays ready for the next try. Anything else is settled
+# until the next download says otherwise.
+install() {
+  as_root install "$1" >/dev/null
+  (( $? == in_use_status )) || rm -f "$ready/$1"
+}
+
+if [[ ${1:-} == "ready" ]]; then
+  package=${agents[${2:-}]:-}
+  [[ -n $package && -e $ready/$package ]] || exit 0
+  omarchy-toggle-enabled auto-update-agents-off || install "$package"
+  exit 0
+elif (( $# )); then
+  echo "Usage: omarchy-update-apps [agents|ready <agent>]" >&2
+  exit 1
+fi
+
+groups=()
+omarchy-toggle-enabled auto-update-agents-off || groups+=(agents)
+omarchy-toggle-enabled auto-update-browsers-off || groups+=(browsers)
+
+# An agent installed since the last run, pi from the base install included,
+# gets the dispatcher that installs its updates.
+omarchy-agent-account-dispatch
+
+rm -rf "$ready"
+(( ${#groups[@]} )) || exit 0
+mkdir -p "$ready"
+while read -r package; do
+  touch "$ready/$package"
+done < <(as_root download "${groups[@]}")
+
+# The hidden prewarmed browser runs from the package too, so it steps aside
+# for the install and comes back on the new version.
+pending=()
+for browser in "${browsers[@]}"; do
+  [[ -e $ready/$browser ]] && pending+=("$browser")
+done
+if (( ${#pending[@]} )) && ! omarchy-runs-browser; then
+  systemctl --user stop omarchy-browser-prewarm.service 2>/dev/null
+  for browser in "${pending[@]}"; do
+    install "$browser"
+  done
+  omarchy-restart-browser --quiet
+fi
+
+exit 0
