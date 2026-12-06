@@ -50,6 +50,9 @@ if (( EUID == 0 )); then
   /usr/bin/install -d -o root -g root -m 755 "$db"
   /usr/bin/ln -sfn "${system_db}local" "$db/local"
   mapfile -t ignored < <(/usr/bin/pacman-conf IgnorePkg)
+  # The databases answer for the configuration they were fetched under: after
+  # a switch to an older channel they would still offer the newer one's.
+  config=$(/usr/bin/pacman-conf | /usr/bin/sha256sum)
 
   listed() {
     local package
@@ -103,14 +106,13 @@ if (( EUID == 0 )); then
     [[ ! -e ${system_db}db.lck ]] || exit 0
     /usr/bin/rm -f "$db/db.lck"
 
-    # pacman keeps a database its server says is no newer, which after a
-    # switch to an older channel would leave the newer channel's in place.
-    config=$(/usr/bin/pacman-conf | /usr/bin/sha256sum)
+    # pacman keeps a database its server says is no newer, so one from
+    # another configuration is fetched again from nothing.
     if [[ $config != "$(/usr/bin/cat "$db/config" 2>/dev/null)" ]]; then
-      /usr/bin/rm -rf "$db/sync"
-      echo "$config" >"$db/config"
+      /usr/bin/rm -rf "$db/sync" "$db/config"
     fi
-    "$pacman" -Sy --dbpath "$db" &>/dev/null || exit 1
+    "$pacman" -Sy --dbpath "$db" >/dev/null || exit 1
+    echo "$config" >"$db/config"
 
     packages=()
     for group in "${@:2}"; do
@@ -123,9 +125,16 @@ if (( EUID == 0 )); then
     for package in "${packages[@]}"; do
       "$pacman" -Qq -- "$package" &>/dev/null || continue
       candidate "$package" || continue
-      cached "$package" || "$pacman" -Sw --noconfirm --dbpath "$db" -- "$package" &>/dev/null
+      cached "$package" || "$pacman" -Sw --noconfirm --dbpath "$db" -- "$package" >/dev/null
       cached "$package" && echo "$package"
     done
+
+    # omarchy update prunes the cache, but a browser left open for weeks would
+    # collect a download a day until then. The newest two are the pending
+    # version and the one before it.
+    if [[ -x /usr/bin/paccache ]]; then
+      /usr/bin/paccache -rqk2 -- "${packages[@]}" >/dev/null
+    fi
     ;;
   install)
     # Only from the cache, where the download put it with its signature
@@ -138,6 +147,7 @@ if (( EUID == 0 )); then
     # rather than start from a tree still being written.
     exec {lock}>"$db/.install-lock"
     /usr/bin/flock -w 60 "$lock" || exit "$in_use_status"
+    [[ $config == "$(/usr/bin/cat "$db/config" 2>/dev/null)" ]] || exit 1
     candidate "$2" || exit 0
     cached "$2" || exit 1
     in_use "$2" && exit "$in_use_status"
@@ -162,14 +172,14 @@ ready="$HOME/.local/state/omarchy/app-updates"
 
 # Never asks: a session polkit doesn't allow, like one over SSH, is refused.
 as_root() {
-  pkexec --disable-internal-agent "$helper" "$@" </dev/null 2>/dev/null
+  pkexec --disable-internal-agent "$helper" "$@" </dev/null
 }
 
 # A package still in use stays ready for the next try, and so does one polkit
 # or a sandbox kept pkexec from (126, 127). Anything else is settled until the
 # next download says otherwise.
 install() {
-  as_root install "$1" >/dev/null
+  as_root install "$1" &>/dev/null
   case $? in
   "$in_use_status" | 126 | 127) ;;
   *) rm -f "$ready/$1" ;;
@@ -194,12 +204,29 @@ omarchy-toggle-enabled auto-update-browsers-off || groups+=(browsers)
 # gets the dispatcher that installs its updates.
 omarchy-agent-account-dispatch
 
-rm -rf "$ready"
-(( ${#groups[@]} )) || exit 0
+if (( ${#groups[@]} == 0 )); then
+  rm -rf "$ready"
+  exit 0
+fi
+
+# What went wrong is for the journal, and fails the unit. A session polkit
+# refuses has nothing to report.
+downloaded=$(as_root download "${groups[@]}")
+case $? in
+0) ;;
+126 | 127) exit 0 ;;
+*) exit 1 ;;
+esac
+
+# Markers change only where the answer did, so an agent being installed right
+# now, still pending until pacman is done, keeps the one later starts wait on.
 mkdir -p "$ready"
-while read -r package; do
+for marker in "$ready"/*; do
+  [[ $'\n'$downloaded$'\n' == *$'\n'${marker##*/}$'\n'* ]] || rm -f "$marker"
+done
+for package in $downloaded; do
   touch "$ready/$package"
-done < <(as_root download "${groups[@]}")
+done
 
 # The hidden prewarmed browser runs from the package too, so it steps aside
 # for the install and comes back on the new version. Only that one: a headless
