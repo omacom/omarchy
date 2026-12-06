@@ -54,6 +54,7 @@ assert.strictEqual(m.effectSource("ribbons", "/tmp/effects"), "effects/RibbonsEf
 assert.strictEqual(m.effectSource("halo", "/tmp/effects"), "effects/HaloEffect.qml");
 assert.strictEqual(m.effectSource("aurora", "/tmp/effects"), "file:///tmp/effects/aurora.qml");
 assert.strictEqual(m.effectSource("AuroraGlow", "/tmp/effects"), "file:///tmp/effects/AuroraGlow.qml");
+assert.strictEqual(m.effectSource("aurora", "/tmp/cfg#work/effects"), "file:///tmp/cfg%23work/effects/aurora.qml");
 assert.strictEqual(m.effectSource("../escape", "/tmp/effects"), "effects/RibbonsEffect.qml");
 ' "$ROOT/shell/plugins/voice/VoiceModel.js"
 pass "VoiceModel.js parses payloads and handles invalid input safely"

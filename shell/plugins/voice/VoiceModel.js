@@ -45,7 +45,7 @@ function effectSource(name, userEffectsDir) {
   }
   var dir = String(userEffectsDir || "").replace(/\/+$/, "")
   if (dir !== "" && dir.charAt(0) === "/") {
-    return "file://" + dir + "/" + clean + ".qml"
+    return "file://" + (dir + "/" + clean + ".qml").split("/").map(encodeURIComponent).join("/")
   }
   return BUILTIN_EFFECTS.ribbons
 }
