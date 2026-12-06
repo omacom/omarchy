@@ -104,30 +104,35 @@ assertEqual(JSON.stringify(polkit.parseRequester('codex\tCodex\t1\n')), JSON.str
 assertEqual(polkit.parseRequester('../../x\tBad\t0'), null, 'a mark is a file name in the agents plugin, never a path')
 assertEqual(polkit.parseRequester(''), null, 'empty requester output yields null')
 
-assert(
-  polkit.fingerprintConfiguredFromPamConfig(`
+assertEqual(
+  polkit.fingerprintPamMode(`
 # comment
 auth sufficient pam_fprintd.so
 auth include system-auth
-`),
+`), 'fingerprint',
   'polkit detects fingerprint in a PAM config'
 )
-assert(
-  polkit.fingerprintConfiguredFromPamConfig(`
+assertEqual(
+  polkit.fingerprintPamMode(`
 auth [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
 auth sufficient pam_fprintd.so
 auth required pam_unix.so
-`),
+`), 'fingerprint',
   'polkit detects fingerprint even behind a clamshell gate'
 )
 assert(
-  !polkit.fingerprintConfiguredFromPamConfig(`
+  !polkit.fingerprintPamMode(`
 account include system-auth
 auth include system-auth
 auth required pam_unix.so
 `),
   'polkit reports no fingerprint when pam_fprintd is absent'
 )
+for (const module of ['pam_fprintd.so', '/usr/lib/security/pam_fprintd_polkit_switch.so']) {
+  assertEqual(polkit.fingerprintPamMode(`auth [success=done default=ignore] ${module} timeout=10 polkit-password-switch`), 'password-switch', 'either provider can opt a fingerprint rule into switching')
+  assertEqual(polkit.fingerprintPamMode(`auth sufficient ${module} polkit-password-switch-extra # polkit-password-switch`), 'fingerprint', 'a similar option or comment does not opt in')
+}
+assertEqual(polkit.fingerprintPamMode('auth optional pam_exec.so pam_fprintd.so polkit-password-switch'), '', 'a module named in arguments is not a fingerprint rule')
 
 // Auth completion, drive unlock completion, and Escape must drop the
 // exclusive-focus overlay immediately instead of holding it behind a timer.
@@ -171,7 +176,10 @@ const makeScope = () => {
     PolkitModel: polkit,
     findRequester: () => {},
     currentPrompt: 'Password:',
-    currentSupplementary: '',
+    passwordSwitchEnabled: false,
+    passwordSwitchSender: { item: null },
+    passwordSwitchFlow: null,
+    passwordSwitchToken: '',
     responseRequired: true,
     responseVisible: false,
     failed: false,
@@ -191,6 +199,9 @@ const makeScope = () => {
     extractFn('hideCancel'),
     extractFn('clearRequester'),
     extractFn('resetSnapshot'),
+    extractFn('readPasswordOffer'),
+    extractFn('canChoosePassword'),
+    extractFn('choosePassword'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
     extractFn('beginDrive'),
@@ -207,6 +218,45 @@ const makeScope = () => {
   return scope
 }
 
+{
+  const s = makeScope()
+  const flow = s.polkitAgent.flow
+  const token = '0123456789abcdef0123456789abcdef'
+  const sent = []
+  s.fingerprintMode = true
+  flow.supplementaryMessage = 'fprintd:password-switch:' + token
+  s.passwordSwitchSender.item = { choosePassword: value => sent.push(value) }
+  s.beginFlow()
+  assert(!s.canChoosePassword(), 'even a valid offer is ignored until the user enables switching')
+  s.passwordSwitchEnabled = true
+  s.passwordSwitchSender.item = null
+  s.beginFlow()
+  assert(!s.canChoosePassword(), 'no bridge leaves the ordinary fingerprint prompt alone')
+  s.passwordSwitchSender.item = { choosePassword: value => sent.push(value) }
+  flow.supplementaryMessage += 'z'
+  s.readPasswordOffer()
+  assert(!s.canChoosePassword(), 'a malformed offer does not enable switching')
+  flow.supplementaryMessage = 'fprintd:password-switch:' + token
+  s.readPasswordOffer()
+  flow.supplementaryMessage = 'Touch the reader'
+  s.readPasswordOffer()
+  s.polkitAgent.flow = {}
+  assert(!s.canChoosePassword(), 'a different flow cannot use the previous offer')
+  s.polkitAgent.flow = flow
+  s.choosePassword()
+  s.choosePassword()
+  assertEqual(sent.join(','), token, 'a choice after fingerprint guidance sends only the offered token, once')
+  flow.supplementaryMessage = 'fprintd:password-switch:' + token
+  s.readPasswordOffer()
+  flow.isResponseRequired = true
+  s.syncFromFlow()
+  flow.isResponseRequired = false
+  s.syncFromFlow()
+  assert(!s.canChoosePassword(), 'leaving the password field does not revive the old offer')
+  s.beginDrive('/dev/sdb1', 'Backup')
+  s.readPasswordOffer()
+  assert(!s.canChoosePassword(), 'a lingering polkit flow cannot offer a switch on a drive prompt')
+}
 {
   const s = makeScope()
   assert(s.isDialogVisible(), 'polkit dialog is visible while active')

@@ -48,13 +48,17 @@ Item {
     return Qt.resolvedUrl("../agents/assets/" + currentAgent.mark + suffix)
   }
   property string currentPrompt: ""
-  property string currentSupplementary: ""
+  property string passwordSwitchToken: ""
+  property var passwordSwitchFlow: null
   property bool responseRequired: false
   property bool responseVisible: false
   property bool failed: false
   property bool errorFlash: false
-  // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
-  property bool fingerprintConfigured: false
+  property string fingerprintPamMode: ""
+  property bool passwordSwitchEnabled: false
+  readonly property Component passwordSwitchComponent: fingerprintPamMode === "password-switch" ? Qt.createComponent(Qt.resolvedUrl("FingerprintCancelSender.qml")) : null
+  readonly property bool passwordSwitchAvailable: passwordSwitchComponent !== null && passwordSwitchComponent.status === Component.Ready
+  onPasswordSwitchEnabledChanged: if (!passwordSwitchEnabled) passwordSwitchToken = ""
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -83,7 +87,7 @@ Item {
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
-  readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
+  readonly property bool fingerprintMode: fingerprintPamMode !== "" && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
   // Password mode is a wide field; fingerprint mode collapses to a square that
   // just frames the centered sensor icon.
@@ -111,10 +115,52 @@ Item {
       root.queueDrive(device, label)
       return "ok"
     }
+    function passwordSwitchAvailable(): string {
+      return root.passwordSwitchAvailable ? "yes" : "no"
+    }
+    function refreshPasswordSwitch(): void {
+      passwordSwitchFlag.reload()
+    }
   }
 
-  function loadPamConfig(raw) {
-    fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
+  FileView {
+    id: passwordSwitchFlag
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/toggles/polkit-use-password"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.passwordSwitchEnabled = true
+    onLoadFailed: root.passwordSwitchEnabled = false
+    onFileChanged: reload()
+  }
+
+  // The setup menu can check the import without advertising protocol support.
+  // Only an enabled sender registers on the bus, before PAM probes the agent.
+  Loader {
+    id: passwordSwitchSender
+    active: root.passwordSwitchEnabled && root.passwordSwitchAvailable
+    sourceComponent: root.passwordSwitchAvailable ? root.passwordSwitchComponent : null
+  }
+
+  function readPasswordOffer() {
+    var flow = polkitAgent.flow
+    if (!passwordSwitchEnabled || !flow || !passwordSwitchSender.item || dismissed || driveDevice !== "" || flow.isResponseRequired || flow.failed) return
+    var offer = /^fprintd:password-switch:([0-9a-f]{32})$/.exec(String(flow.supplementaryMessage || ""))
+    // Fingerprint guidance replaces the offer during the same scan.
+    if (offer) {
+      passwordSwitchFlow = flow
+      passwordSwitchToken = offer[1]
+    }
+  }
+
+  function canChoosePassword() {
+    var flow = polkitAgent.flow
+    return passwordSwitchEnabled && fingerprintMode && driveDevice === "" && !dismissed && !!passwordSwitchSender.item &&
+      passwordSwitchToken !== "" && !!flow && flow === passwordSwitchFlow && !flow.isResponseRequired && !flow.failed
+  }
+
+  function choosePassword() {
+    if (canChoosePassword() && passwordSwitchSender.item.choosePassword(passwordSwitchToken))
+      passwordSwitchToken = ""
   }
 
   function refreshLidState() {
@@ -135,7 +181,8 @@ Item {
     currentLabel = ""
     clearRequester()
     currentPrompt = ""
-    currentSupplementary = ""
+    passwordSwitchToken = ""
+    passwordSwitchFlow = null
     responseRequired = false
     responseVisible = false
     failed = false
@@ -147,15 +194,15 @@ Item {
 
   function syncFromFlow() {
     var flow = polkitAgent.flow
-    if (!flow) return
+    if (!flow || dismissed || driveDevice !== "") return
 
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
-    currentSupplementary = String(flow.supplementaryMessage || "")
     responseRequired = !!flow.isResponseRequired
     responseVisible = !!flow.responseVisible
     failed = !!flow.failed
 
+    if (responseRequired || failed) passwordSwitchToken = ""
     if (responseRequired) submitted = false
   }
 
@@ -202,12 +249,15 @@ Item {
       driveDevice = ""
     }
     // A new request starts fresh even if the previous flow is still tearing down.
+    passwordSwitchToken = ""
+    passwordSwitchFlow = null
     dismissed = false
     submitted = false
     hideCancel()
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
+    readPasswordOffer()
     // Each request takes the label it was expected with, or none, so one
     // arriving while the last dialog closes doesn't keep the last label. It is
     // taken here and not in syncFromFlow, which runs first: Quickshell sets the
@@ -313,8 +363,8 @@ Item {
     path: "/etc/pam.d/polkit-1"
     watchChanges: true
     printErrors: false
-    onLoaded: root.loadPamConfig(text())
-    onLoadFailed: root.fingerprintConfigured = false
+    onLoaded: root.fingerprintPamMode = PolkitModel.fingerprintPamMode(text())
+    onLoadFailed: root.fingerprintPamMode = ""
     onFileChanged: reload()
   }
 
@@ -396,11 +446,12 @@ Item {
 
     function onInputPromptChanged() { root.syncFromFlow() }
     function onResponseVisibleChanged() { root.syncFromFlow() }
-    function onSupplementaryMessageChanged() { root.syncFromFlow() }
+    function onSupplementaryMessageChanged() { root.readPasswordOffer() }
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
       root.syncFromFlow()
+      root.passwordSwitchToken = ""
       root.triggerFailureFeedback()
     }
 
@@ -652,6 +703,21 @@ Item {
       }
     }
 
+    Button {
+      id: passwordSwitch
+      anchors.horizontalCenter: card.horizontalCenter
+      anchors.top: card.bottom
+      anchors.topMargin: Style.space(10)
+      visible: root.canChoosePassword()
+      focusable: true
+      text: I18n.t("polkit.usePassword")
+      background: root.background
+      foreground: root.foreground
+      accent: root.accent
+      onClicked: root.choosePassword()
+      Keys.onEscapePressed: root.cancelRequest()
+    }
+
     Rectangle {
       id: cancelPill
       property real shown: root.cancelRevealed ? 1 : 0
@@ -669,7 +735,7 @@ Item {
       width: Math.ceil(cancelText.implicitWidth) + Style.space(24)
       height: Math.max(Style.space(28), Math.ceil(cancelText.implicitHeight) + Style.space(10))
       anchors.horizontalCenter: card.horizontalCenter
-      anchors.top: card.bottom
+      anchors.top: passwordSwitch.visible ? passwordSwitch.bottom : card.bottom
       anchors.topMargin: Style.space(10)
       radius: root.cornerRadius
       color: cancelMouse.containsMouse ? Qt.tint(root.background, Style.hoverFillFor(root.foreground, root.accent)) : root.background
