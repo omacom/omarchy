@@ -930,15 +930,20 @@ def _wait_for_app_focus(
     if cancel_check and cancel_check():
       return False
     ok, addr, cls, title = _active_window_info(runner=runner)
-    matched = _window_matches_app(target, cls, title)
     switched = prev_address is not None and addr != prev_address
-    if ok and addr and (matched or (allow_any_new_window and switched)):
-      settle_until = time.monotonic() + 0.1
-      while time.monotonic() < settle_until:
-        if cancel_check and cancel_check():
-          return False
-        time.sleep(0.02)
-      return not (cancel_check and cancel_check())
+    if ok and addr:
+      if switched:
+        ready = allow_any_new_window or _window_matches_app(target, cls, title)
+      else:
+        # Never mistake a browser tab title on the previous window for the newly launched app.
+        ready = _window_matches_app(target, cls, "")
+      if ready:
+        settle_until = time.monotonic() + 0.1
+        while time.monotonic() < settle_until:
+          if cancel_check and cancel_check():
+            return False
+          time.sleep(0.02)
+        return not (cancel_check and cancel_check())
     if time.monotonic() >= deadline:
       return False
     time.sleep(0.05)
