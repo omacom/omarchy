@@ -49,11 +49,13 @@ build() {
   # drivers/hid/hid-* and input/serio|keyboard): I2C HID, Intel THC, PS/2 and
   # I2C mice/touchpads, Synaptics RMI4, the Intel LPSS (and idma64 DMA) and
   # I2C controllers they sit on, and Intel pinctrl for their GPIO IRQs.
-  # Only pull i2c-i801/i2c-piix4 when an SMBus touchpad (rmi4_smbus) is
-  # actually bound; probing i801_smbus unconditionally stalls initramfs by
-  # ~400ms on modern Intel laptops with no SMBus touchpad.
+  # Only pull i2c-i801/i2c-piix4 in autodetected host images when an SMBus
+  # touchpad driver (rmi4_smbus, elan_i2c, cyapa) is bound; probing i801_smbus
+  # unconditionally stalls initramfs by ~400ms on modern Intel laptops with no
+  # SMBus touchpad. Generic/fallback images (empty _autodetect_cache) keep both
+  # controllers for any target laptop.
   local smbus_re=""
-  if [[ -d /sys/bus/i2c/drivers/rmi4_smbus ]]; then
+  if [[ -z ${_autodetect_cache[*]+x} || -d /sys/bus/i2c/drivers/rmi4_smbus || -d /sys/bus/i2c/drivers/elan_i2c || -d /sys/bus/i2c/drivers/cyapa ]]; then
     smbus_re="|i801|piix4"
   fi
   add_checked_modules \

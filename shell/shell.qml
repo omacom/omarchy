@@ -1082,7 +1082,7 @@ ShellRoot {
     var key = String(pluginId || "")
     var meta = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = meta && meta.clonedFrom ? String(meta.clonedFrom) : key
-    if (sourceId === "omarchy.background" || sourceId === "omarchy.lock") {
+    if (sourceId === "omarchy.background" || sourceId === "omarchy.lock" || sourceId === "omarchy.polkit") {
       return true
     }
     return false
