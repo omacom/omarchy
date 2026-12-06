@@ -69,6 +69,10 @@ Sink Input #42
 OUT
     ;;
   "-f json list sinks")
+    if [[ -n ${SINKS_JSON:-} ]]; then
+      cat "$SINKS_JSON"
+      exit 0
+    fi
     cat <<'OUT'
 [
   {
@@ -91,8 +95,14 @@ OUT
   "get-default-sink")
     echo "${DEFAULT_SINK:-alsa_output.speakers}"
     ;;
+  "get-sink-volume "|"get-sink-mute ")
+    exit 1
+    ;;
   "get-sink-volume "*)
     echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
+    ;;
+  "get-sink-mute omarchy_speaker_tuning")
+    echo "Mute: yes"
     ;;
   "get-sink-mute "*)
     echo "Mute: no"
@@ -142,6 +152,16 @@ grep -qx 'C pactl get-sink-mute alsa_output.headphones' "$CALLS" ||
 grep -Fxq 'omarchy-osd -i volume-medium -m Studio\DAC Headphones' "$CALLS" ||
   fail 'audio-output-switch preserves backslashes in sink descriptions' "$(calls)"
 pass 'audio-output-switch reads pactl outputs in the C locale'
+
+: >"$CALLS"
+cat >"$work/parked-sinks.json" <<'OUT'
+[{"index": 2, "name": "omarchy_speaker_tuning", "description": "Speaker tuning", "ports": [],
+  "volume": {"front-left": {"value_percent": "100%"}}}]
+OUT
+SINKS_JSON="$work/parked-sinks.json" omarchy-audio-output-switch
+grep -Fxq 'omarchy-osd -i volume-muted -m Speaker tuning' "$CALLS" ||
+  fail 'audio-output-switch shows a muted icon for a parked tuning' "$(calls)"
+pass 'audio-output-switch shows a muted icon for a parked tuning'
 
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-output-volume +5 2>/dev/null || true
