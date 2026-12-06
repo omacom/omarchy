@@ -44,7 +44,6 @@ while (( $# )); do
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
-[[ -n $out ]] || out=$(mktemp --suffix=.png -p "${TMPDIR:-/tmp}" look-XXXXXX)
 entry=$(jq -r '.entryPoints.barWidget // empty' "$plugin/manifest.json" 2>/dev/null)
 if [[ -z $entry ]]; then
   echo "$plugin/manifest.json has no entryPoints.barWidget" >&2
@@ -136,21 +135,38 @@ EOF
 # theme. While the display is off nothing on screen draws, so render
 # offscreen instead, which works for any widget without a popup panel.
 offscreen=false
-hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' >/dev/null || offscreen=true
+hyprctl monitors -j 2>/dev/null | jq -e 'any(.[]; .dpmsStatus)' >/dev/null 2>&1 || offscreen=true
+offscreen_pid=""
 if [[ $offscreen == "true" ]]; then
-  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
+  # Keep the session's XDG_RUNTIME_DIR when Quickshell can use it so widgets
+  # (e.g. PipeWire audio/mic) keep access to session sockets while the display
+  # is off. Fall back to a private runtime directory inside $work when it is
+  # unset or unwritable (e.g. sandboxes) so Quickshell does not crash.
+  runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+  if [[ ( -d $runtime_dir/quickshell && -w $runtime_dir/quickshell ) || ( ! -e $runtime_dir/quickshell && ! -L $runtime_dir/quickshell && -d $runtime_dir && -w $runtime_dir ) ]]; then
+    runtime_env=()
+  else
+    mkdir -m 700 "$work/run"
+    runtime_env=(XDG_RUNTIME_DIR="$work/run")
+  fi
+  env "${runtime_env[@]}" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
     timeout 20 quickshell -p "$work/config" --no-color >"$work/log" 2>&1 </dev/null &
+  offscreen_pid=$!
 else
   command="export HOME=${HOME@Q} OMARCHY_PATH=${OMARCHY_PATH@Q} QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=; exec timeout 20 quickshell -p ${work@Q}/config --no-color >${work@Q}/log 2>&1"
   hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "bash -c ${command@Q}" '$c'), { float = true, no_initial_focus = true })" >/dev/null
 fi
 for _ in {1..50}; do
   grep -qE "PREVIEW_SAVED|PREVIEW_ERROR" "$work/log" 2>/dev/null && break
+  [[ -n $offscreen_pid ]] && ! kill -0 "$offscreen_pid" 2>/dev/null && break
   sleep 0.5
 done
 sleep 0.5
 # The preview's own quickshell, found by its unique scratch path.
 pgrep -f -- "quickshell -p $work/config" | xargs -r kill 2>/dev/null
+if [[ -n $offscreen_pid ]]; then
+  wait "$offscreen_pid" 2>/dev/null
+fi
 
 problems=$( (grep -E "WARN|ERROR" "$work/log" | grep -F "$plugin"; grep "PREVIEW_ERROR" "$work/log" | sed 's/^.*PREVIEW_ERROR //') \
   | sed -E 's/^ *(WARN|ERROR)[^:]*: //' | sort -u | head -20)
@@ -159,10 +175,18 @@ if [[ ! -s $work/shot.png ]]; then
   if [[ $offscreen == "true" ]] && grep -q "No PanelWindow backend" "$work/log"; then
     echo "The display is off, and a widget with a popup panel can only be drawn on screen; the errors below other than the panel's are real." >&2
     echo "Don't turn the display on or start a shell of your own to get around this: the user is away or the screen is locked. Fix the other errors, and tell the user the panel is still to be looked at." >&2
+  elif [[ -z $problems && -s $work/log ]]; then
+    runtime_errors=$(grep -E "ERROR|FATAL|CRITICAL" "$work/log" | sed -E 's/^ *(ERROR|FATAL|CRITICAL)[^:]*: //' | head -20)
+    if [[ -n $runtime_errors ]]; then
+      echo "$runtime_errors" >&2
+    else
+      tail -20 "$work/log" >&2
+    fi
   fi
   [[ -n $problems ]] && echo "$problems" >&2
   exit 1
 fi
+[[ -n $out ]] || out=$(mktemp --suffix=.png -p "${TMPDIR:-/tmp}" look-XXXXXX)
 magick "$work/shot.png" -resize '200%' "$out"
 read -r size implicit < <(grep -oE 'PREVIEW_SAVED [0-9]+x[0-9]+ [0-9]+x[0-9]+' "$work/log" | cut -d' ' -f2-)
 echo "screenshot: $out"
