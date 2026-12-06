@@ -105,8 +105,9 @@ per local coding model added.
   coding plans: OpenCode Go, on the OpenCode sign-in, and MiniMax, Synthetic,
   and Z.ai, which sign in with a key),
   _Use pay as you go_ (Fireworks, OpenCode Zen and Go, and OpenRouter, all
-  run in OpenCode, and More: DeepSeek, then OpenCode's own sign-in for any
-  other provider; every key is checked like Fireworks'), each a
+  run in OpenCode, and More: DeepSeek and a Gemini API key, then OpenCode's
+  own sign-in for any other provider; every key is checked like
+  Fireworks'), each a
   large mark four across — on mainland China installs (`/etc/omarchy/region` is
   `cn`), _Use a subscription_ offers MiniMax, Z.ai, and Kimi (signing in
   through `kimi login` in a terminal) and _Use pay as you go_ offers DeepSeek,
@@ -142,7 +143,7 @@ per local coding model added.
   provider, then saved in OpenCode, which is installed first if it's missing. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in
   carries on and its result arrives as a notification. Signing in to an
   agent that was hidden from the panel shows it again.
-- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini's sign-in is cleared from the keyring and agy's token file, Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
+- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini's sign-in is cleared from the keyring and agy's token file, Cursor and Muse run their own logout, a key is logged out of OpenCode (a Gemini API key alone, leaving the sign-in opencode's Antigravity plugin keeps beside it), and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
 
 The icon is always in the bar. On a machine with no agent yet, the panel is
 the blank slate for setting one up: it opens on the same choice of agents,
@@ -348,7 +349,7 @@ DeepSeek reads `DEEPSEEK_API_KEY` first, then the key pi stores in `~/.pi/agent/
 
 ### Gemini API
 
-A Gemini API key bills Google's API by the token, apart from any Gemini subscription, so it has a line of its own beside Gemini's. The key is `GEMINI_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`, else the one opencode, pi, or omp saved under `google`, never a `!command` or `$VAR` entry; opencode's Antigravity plugin keeps its sign-in under `google` too, with no key, and that stays Gemini's. A key puts the line in use, named Gemini like the subscription's and reading API where a subscription reads its plan. Google answers nothing about what a key spent, so there are no limits to ask for: the spend is what pi and opencode priced each reply at, marked ≈. Local usage counts pi, omp, and OpenClaw sessions and opencode messages on the `google` provider, except opencode's Antigravity plugin models (`antigravity-*`), which the subscription bills. Its terminal button opens OpenCode on OpenCode's `google` provider.
+A Gemini API key bills Google's API by the token, apart from any Gemini subscription, so it has a line of its own beside Gemini's. The key is `GEMINI_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`, else the one opencode, pi, or omp saved under `google`, never a `!command` or `$VAR` entry; opencode's Antigravity plugin keeps its sign-in under `google` too, with no key, and that stays Gemini's. A key puts the line in use, named Gemini like the subscription's and reading API where a subscription reads its plan. Google answers nothing about what a key spent, so there are no limits to ask for: the spend is what pi and opencode priced each reply at, marked ≈. Local usage counts pi, omp, and OpenClaw sessions and opencode messages on the `google` provider, except opencode's Antigravity plugin models (`antigravity-*`), which the subscription bills. Its terminal button opens OpenCode on OpenCode's `google` provider. The panel's Gemini API tile checks a key with Google (`--check-key`, listing one model with the key in its header) before saving it in OpenCode.
 
 ### Fireworks
 

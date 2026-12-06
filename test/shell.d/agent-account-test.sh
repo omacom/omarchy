@@ -671,6 +671,38 @@ grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
 pass "a Fireworks key is saved in OpenCode"
 
+# Google checks a Gemini API key under the name its clients read it by, and
+# it's saved as OpenCode's google key.
+gemini_bin="$test_tmp/gemini-bin"
+mkdir -p "$gemini_bin"
+cat >"$gemini_bin/omarchy-agent-usage-gemini-api" <<SH
+#!/bin/bash
+echo "\$* \${GEMINI_API_KEY:-none}" >>"$test_tmp/gemini-check"
+SH
+cat >>"$gemini_bin/omarchy-agent-usage-gemini-api" <<'SH'
+case $GEMINI_API_KEY in
+AIza-good) echo '{"usageStatusText":""}' ;;
+*) echo '{"usageStatusText":"Sign-in expired"}' ;;
+esac
+SH
+cat >"$gemini_bin/opencode" <<SH
+#!/bin/bash
+echo "\$* \$([[ \$2 == "import" ]] && jq -r '.[0] | "\\(.integrationID) \\(.value.key)"')" >>"$test_tmp/gemini-opencode"
+SH
+cp "$fireworks_bin/mise" "$gemini_bin/mise"
+chmod +x "$gemini_bin"/*
+
+if PATH="$gemini_bin:$PATH" omarchy-agent-account-add --events gemini-api <<<"AIza-bad" >"$test_tmp/gemini-refused" 2>&1 ||
+  [[ -e $test_tmp/gemini-opencode ]]; then
+  fail "a Gemini API key Google refuses is not saved" "$(cat "$test_tmp/gemini-refused")"
+fi
+PATH="$gemini_bin:$PATH" omarchy-agent-account-add --events gemini-api <<<"AIza-good" >"$test_tmp/gemini-output" 2>&1 ||
+  fail "a Gemini API key Google takes signs in" "$(cat "$test_tmp/gemini-output")"
+[[ $(head -1 "$test_tmp/gemini-check") == "--check-key AIza-bad" ]] &&
+  grep -q "^auth import google AIza-good$" "$test_tmp/gemini-opencode" ||
+  fail "a Gemini API key is checked as GEMINI_API_KEY and saved as OpenCode's google key" "$(cat "$test_tmp/gemini-check" "$test_tmp/gemini-opencode")"
+pass "a Gemini API key is checked by Google and saved in OpenCode"
+
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
 remove_bin="$test_tmp/remove-bin"
@@ -678,7 +710,7 @@ mkdir -p "$remove_bin"
 cat >"$remove_bin/opencode" <<SH
 #!/bin/bash
 case "\$1 \$2" in
-"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}}]' ;;
+"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}},{"id":"g-1","integrationID":"google","value":{"type":"key","key":"g_secret"}},{"id":"g-2","integrationID":"google","value":{"type":"oauth","refresh":"g_refresh"}}]' ;;
 "auth logout") echo "\$*" >>"$test_tmp/opencode-logout" ;;
 esac
 SH
@@ -692,6 +724,11 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove fireworks </dev/null >"$te
 PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/null
 [[ $(cat "$test_tmp/opencode-logout") == "auth logout minimax-cn mm-cn" ]] ||
   fail "removing MiniMax logs out a key under any id its usage is read from" "$(cat "$test_tmp/opencode-logout")"
+# opencode's Antigravity plugin keeps Gemini's sign-in under google too.
+: >"$test_tmp/opencode-logout"
+PATH="$remove_bin:$PATH" omarchy-agent-account-remove gemini-api </dev/null >/dev/null
+[[ $(cat "$test_tmp/opencode-logout") == "auth logout google g-1" ]] ||
+  fail "removing Gemini API logs out its key and leaves the Antigravity sign-in" "$(cat "$test_tmp/opencode-logout")"
 
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
