@@ -5,11 +5,14 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-RuntimeDirectory=omarchy
+# The agent gets its own runtime directory: stopping it must not remove the
+# shared $XDG_RUNTIME_DIR/omarchy, where omarchy-launch-about keeps its
+# translated about-fastfetch.jsonc.
+RuntimeDirectory=omarchy-ssh-agent
 RuntimeDirectoryMode=0700
-ExecStart=/usr/bin/ssh-agent -D -a %t/omarchy/ssh-agent
+ExecStart=/usr/bin/ssh-agent -D -a %t/omarchy-ssh-agent/ssh-agent
 Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
