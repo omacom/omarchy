@@ -1,0 +1,270 @@
+#!/bin/bash
+
+# omarchy:summary=Add a disk to the root LVM volume group and grow the root XFS filesystem
+# omarchy:args=[status|grow|enable|disable] [--yes] [--include-removable] [device...]
+# omarchy:requires-sudo=true
+
+# The root is LUKS -> LVM -> XFS (the installer's default). "grow" takes
+# blank disks the root does not use, LUKS-formats them with the root's
+# passphrase, adds them to the root volume group, and grows the logical volume
+# and XFS filesystem online. Each new LUKS device is recorded in
+# /etc/crypttab.initramfs so the next boot unlocks it with the same passphrase.
+#
+# "enable" lets the udev-triggered omarchy-disk-autogrow.service grow
+# automatically. Without a key file it can only report the disk, since a
+# passphrase needs a terminal; with /etc/omarchy/lvm-grow.key (or KEYFILE= in
+# the config) it runs unattended and puts the key into the initramfs so the
+# extra volumes unlock at boot. That key file is the security tradeoff of
+# unattended growth.
+
+set -euo pipefail
+
+CONFIG=${OMARCHY_DISK_AUTOGROW_CONFIG:-/etc/omarchy/disk-autogrow.conf}
+CRYPTTAB=${OMARCHY_CRYPTTAB_INITRAMFS:-/etc/crypttab.initramfs}
+KEY_DROPIN=${OMARCHY_LVM_GROW_KEY_DROPIN:-/etc/mkinitcpio.conf.d/99-omarchy-lvm-grow-key.conf}
+# The udev service runs this as root: only a user's own run needs sudo.
+SUDO=()
+if (( EUID != 0 )); then
+  SUDO=(sudo)
+  LOCK=${OMARCHY_DISK_AUTOGROW_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-disk-autogrow.lock}
+else
+  # A root-owned lock in /run, not /tmp, where another user could plant it.
+  LOCK=${OMARCHY_DISK_AUTOGROW_LOCK:-/run/omarchy-disk-autogrow.lock}
+fi
+
+AUTO=no
+INCLUDE_REMOVABLE=no
+KEYFILE=${OMARCHY_LVM_GROW_KEYFILE:-/etc/omarchy/lvm-grow.key}
+ASSUME_YES=0
+AUTO_RUN=0
+DEVICES=()
+
+usage() {
+  echo "Usage: omarchy-disk-autogrow [status|grow|enable|disable] [--yes] [--include-removable] [device...]" >&2
+}
+
+die() {
+  echo "omarchy-disk-autogrow: $*" >&2
+  exit 1
+}
+
+read_config() {
+  [[ -r $CONFIG ]] || return 0
+  local key value
+  while IFS='=' read -r key value; do
+    [[ -n $key && $key != \#* ]] || continue
+    case $key in
+      AUTO) AUTO=$value ;;
+      INCLUDE_REMOVABLE) INCLUDE_REMOVABLE=$value ;;
+      KEYFILE) KEYFILE=$value ;;
+    esac
+  done <"$CONFIG"
+}
+
+read_config
+
+ACTION=status
+if (( $# > 0 )); then
+  case $1 in
+    status|grow|enable|disable) ACTION=$1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) ;;
+    *) ACTION=grow ;;
+  esac
+fi
+
+for arg in "$@"; do
+  case $arg in
+    --yes) ASSUME_YES=1 ;;
+    --include-removable) INCLUDE_REMOVABLE=yes ;;
+    --auto) AUTO_RUN=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage; exit 2 ;;
+    *) DEVICES+=("$arg") ;;
+  esac
+done
+
+if [[ $ACTION == enable ]]; then
+  [[ $(id -u) == 0 ]] || exec sudo "$0" enable "$@"
+  {
+    echo "# Written by omarchy disk autogrow enable."
+    echo "AUTO=yes"
+    echo "INCLUDE_REMOVABLE=$INCLUDE_REMOVABLE"
+    echo "KEYFILE=$KEYFILE"
+  } >"$CONFIG"
+  echo "Automatic growth enabled ($CONFIG)."
+  echo "Unattended growth also needs a key file at $KEYFILE; without one the service only reports new disks."
+  exit 0
+fi
+
+if [[ $ACTION == disable ]]; then
+  [[ $(id -u) == 0 ]] || exec sudo "$0" disable
+  rm -f "$CONFIG"
+  echo "Automatic growth disabled."
+  exit 0
+fi
+
+# The root must be XFS on LVM: XFS grows online, and the LVM layer is what
+# lets a whole disk join the filesystem.
+ROOT_SOURCE=$(findmnt -no SOURCE /)
+ROOT_FSTYPE=$(findmnt -no FSTYPE /)
+
+if [[ $ACTION == status ]]; then
+  echo "root: $ROOT_SOURCE ($ROOT_FSTYPE)"
+  lsblk -nso NAME,TYPE,FSTYPE "$ROOT_SOURCE" 2>/dev/null | sed 's/^/  /' || true
+  if [[ -r $CONFIG ]]; then
+    echo "autogrow: enabled ($CONFIG)"
+  else
+    echo "autogrow: disabled (omarchy disk autogrow enable)"
+  fi
+  exit 0
+fi
+
+[[ $ROOT_FSTYPE == "xfs" ]] || die "the root filesystem is $ROOT_FSTYPE; only XFS on LVM can grow online"
+[[ $ROOT_SOURCE == /dev/mapper/* ]] || die "the root is not on an LVM logical volume ($ROOT_SOURCE)"
+
+ROOT_VG=$("${SUDO[@]}" lvs --noheadings -o vg_name "$ROOT_SOURCE" 2>/dev/null | tr -d '[:space:]')
+[[ -n $ROOT_VG ]] || die "could not find the volume group behind $ROOT_SOURCE"
+
+# One run at a time: udev can fire several events for the same disk.
+exec 9>>"$LOCK"
+flock -n 9 || exit 0
+
+# The whole disks the root already uses, and the LUKS partition under it.
+# lsblk's ancestry repeats a device under each parent, so each is taken once.
+mapfile -t ROOT_DISKS < <(lsblk -nsrpo NAME,TYPE "$ROOT_SOURCE" | awk '$2 == "disk" && !seen[$1]++ { print $1 }')
+ROOT_LUKS=$(lsblk -nsrpo NAME,FSTYPE "$ROOT_SOURCE" | awk '$2 == "crypto_LUKS" { print $1; exit }')
+
+# A disk the root does not use, with no table, partition, or signature on it.
+# The tests hand in plain files for disks, so they set OMARCHY_DISK_AUTOGROW_TEST.
+eligible_disk() {
+  local disk=$1 removable=$2 tran=$3
+  [[ -b $disk || ${OMARCHY_DISK_AUTOGROW_TEST:-0} == 1 ]] || return 1
+  [[ " ${ROOT_DISKS[*]} " != *" $disk "* ]] || return 1
+  [[ $(lsblk -bdnro SIZE "$disk" 2>/dev/null) -gt 0 ]] || return 1
+  # Anything with a child (a partition, a holder) is in use.
+  [[ -z $(lsblk -nro NAME "$disk" 2>/dev/null | tail -n +2) ]] || return 1
+  # wipefs sees a partition table, a filesystem, an LVM or RAID member: a
+  # disk that once held data is never taken automatically.
+  [[ -z $("${SUDO[@]}" wipefs --no-act "$disk" 2>/dev/null) ]] || return 1
+  if [[ $INCLUDE_REMOVABLE != yes ]] && [[ $removable == 1 || $tran == usb ]]; then
+    return 1
+  fi
+  return 0
+}
+
+discover_disks() {
+  local disk _type _size removable tran
+  while read -r disk _type _size removable tran; do
+    eligible_disk "$disk" "$removable" "${tran:-}" && echo "$disk"
+  done < <(lsblk -dbpno NAME,TYPE,SIZE,RM,TRAN)
+}
+
+if (( ${#DEVICES[@]} == 0 )); then
+  mapfile -t DEVICES < <(discover_disks)
+else
+  for disk in "${DEVICES[@]}"; do
+    read -r _name _type _size removable tran <<<"$(lsblk -dbpno NAME,TYPE,SIZE,RM,TRAN "$disk" 2>/dev/null || true)"
+    eligible_disk "$disk" "${removable:-0}" "${tran:-}" ||
+      die "$disk is not a blank disk the root does not use (or pass --include-removable)"
+  done
+fi
+
+if (( ${#DEVICES[@]} == 0 )); then
+  [[ $AUTO_RUN == 1 ]] && exit 0
+  die "no blank disk to add (see --include-removable for USB disks)"
+fi
+
+notify() {
+  local text="Run 'omarchy disk autogrow grow' to add ${DEVICES[*]} to $ROOT_VG."
+  omarchy-notification-send "New disk ready for $ROOT_VG" "$text" 2>/dev/null || true
+  echo "$text"
+}
+
+# udev runs unattended: without a key file it can only report the disk.
+if [[ $AUTO_RUN == 1 ]]; then
+  [[ $AUTO == yes ]] || exit 0
+  if [[ ! -r $KEYFILE ]]; then
+    notify
+    exit 0
+  fi
+fi
+
+if (( ! ASSUME_YES )) && [[ $AUTO_RUN == 0 ]]; then
+  printf 'Add to %s and grow /:\n' "$ROOT_VG"
+  printf '  %s\n' "${DEVICES[@]}"
+  read -rp "Continue? [y/N] " answer
+  [[ $answer == [yY] ]] || die "nothing changed"
+fi
+
+# The passphrase that unlocks the root is the one the new disks get, so one
+# prompt (or the key file) covers the whole volume group at every boot.
+PASSPHRASE=${LUKS_PASSPHRASE:-}
+KEY_ARGS=()
+if [[ $AUTO_RUN == 1 ]]; then
+  KEY_ARGS=(--key-file "$KEYFILE")
+else
+  if [[ -z $PASSPHRASE ]]; then
+    [[ -n $ROOT_LUKS ]] || die "the root is not inside LUKS, so there is no passphrase to reuse"
+    read -rsp "LUKS passphrase for $ROOT_LUKS: " PASSPHRASE
+    echo
+  fi
+  printf '%s' "$PASSPHRASE" | "${SUDO[@]}" cryptsetup open --test-passphrase --key-file - "$ROOT_LUKS" ||
+    die "that passphrase does not open $ROOT_LUKS"
+  KEY_ARGS=(--key-file -)
+fi
+
+# The new LUKS containers get the root's passphrase, typed once.
+key_stdin() {
+  if [[ $AUTO_RUN == 1 ]]; then
+    return 0
+  fi
+  printf '%s' "$PASSPHRASE"
+}
+
+if [[ $AUTO_RUN == 1 && ! -f $KEY_DROPIN ]]; then
+  # The key file has to be inside the initramfs for the extra volumes to
+  # unlock before the root is mounted. This is the tradeoff of unattended growth.
+  "${SUDO[@]}" mkdir -p "${KEY_DROPIN%/*}"
+  printf 'FILES+=(%s)\n' "$KEYFILE" | "${SUDO[@]}" tee "$KEY_DROPIN" >/dev/null
+fi
+
+ADDED=()
+for disk in "${DEVICES[@]}"; do
+  echo "› encrypting $disk"
+  key_stdin | "${SUDO[@]}" cryptsetup luksFormat --type luks2 --batch-mode "${KEY_ARGS[@]}" --label omarchy-pv "$disk" >/dev/null
+  uuid=$("${SUDO[@]}" blkid -s UUID -o value "$disk")
+  mapper="omarchy-pv-${uuid:0:8}"
+
+  key_stdin | "${SUDO[@]}" cryptsetup open "${KEY_ARGS[@]}" --allow-discards --perf-no_read_workqueue "$disk" "$mapper"
+  unset -v PASSPHRASE
+
+  "${SUDO[@]}" pvcreate --yes "/dev/mapper/$mapper" >/dev/null
+  "${SUDO[@]}" vgextend "$ROOT_VG" "/dev/mapper/$mapper" >/dev/null
+
+  if ! "${SUDO[@]}" grep -q "^$mapper " "$CRYPTTAB" 2>/dev/null; then
+    if [[ ! -f $CRYPTTAB ]]; then
+      echo "# Unlocked before the root volume group is activated; see omarchy-disk-autogrow." |
+        "${SUDO[@]}" tee "$CRYPTTAB" >/dev/null
+    fi
+    key_spec=none
+    if [[ $AUTO_RUN == 1 ]]; then
+      key_spec=$KEYFILE
+    fi
+    echo "$mapper UUID=$uuid $key_spec luks,discard,no-read-workqueue,password-cache=yes" |
+      "${SUDO[@]}" tee -a "$CRYPTTAB" >/dev/null
+  fi
+  ADDED+=("$mapper")
+done
+
+echo "› extending $ROOT_SOURCE over ${ADDED[*]}"
+"${SUDO[@]}" lvextend --extents +100%FREE "$ROOT_SOURCE" >/dev/null
+"${SUDO[@]}" xfs_growfs / >/dev/null
+
+# The initramfs has to carry lvm2 and every unlock before the next boot, or
+# the grown volume group cannot come up.
+if command -v omarchy-boot-rebuild >/dev/null; then
+  "${SUDO[@]}" omarchy-boot-rebuild || echo "omarchy-disk-autogrow: rebuild the boot images before rebooting" >&2
+fi
+
+df -h /

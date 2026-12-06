@@ -87,6 +87,7 @@ libreoffice-fresh
 localsend
 lua51
 luarocks
+lvm2
 man-db
 maplemono-nf-cn-basic
 mariadb-libs
@@ -186,6 +187,7 @@ xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 xdg-terminal-exec
 xdg-user-dirs
+xfsprogs
 xorg-xrandr
 yay
 yt-dlp

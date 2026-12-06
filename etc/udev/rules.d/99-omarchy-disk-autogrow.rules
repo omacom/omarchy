@@ -1,0 +1,3 @@
+# A newly attached whole disk may be added to the root LVM volume group; the
+# service is a no-op unless `omarchy disk autogrow enable` wrote its config.
+ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_PART_TABLE_TYPE}=="", ENV{ID_FS_TYPE}=="", TAG+="systemd", ENV{SYSTEMD_WANTS}+="omarchy-disk-autogrow.service"

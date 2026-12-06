@@ -1,0 +1,8 @@
+[Unit]
+Description=Grow the root LVM volume group with a newly attached disk
+After=local-fs.target
+ConditionPathExists=/etc/omarchy/disk-autogrow.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-disk-autogrow grow --auto
