@@ -97,7 +97,7 @@ state_set() { kv_set "$STORE/state" "$1" "$2"; }
 phase() { state_get phase; }
 
 # What the next login is told, and the boot that said it. The switch's own
-# notices are shown by the terminal omarchy-setup-security-secure-boot reopens
+# notices are shown by the terminal omarchy-security-secure-boot reopens
 # in; a snapshot restore's by omarchy-boot-notify, as the cli.json key under
 # boot.notice.
 notice() {
