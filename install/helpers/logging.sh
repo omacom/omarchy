@@ -144,46 +144,66 @@ omarchy_skip_leaf() {
   [[ $_omarchy_hw_platform != "$required" ]]
 }
 
-run_logged() {
-  local script="$1"
-  local exit_code errexit_was_set=0 ts
+_omarchy_run_logged_script() {
+  local _omarchy_run_script="$1"
+  local _omarchy_run_err_ok=0
 
-  if omarchy_skip_leaf "$script"; then
+  set +x
+  export PS4='+ ${BASH_SOURCE[0]##*/}:${LINENO}:${FUNCNAME[0]:-main}: '
+  trap '_omarchy_run_err_ok=1' ERR
+  false
+  trap - ERR
+
+  if (( ! _omarchy_run_err_ok )); then
+    local -a _omarchy_runner=(bash -eE)
+    if [[ ${OMARCHY_INSTALL_DEBUG:-} == "1" ]]; then
+      _omarchy_runner=(bash -x -eE)
+    fi
+    exec "${_omarchy_runner[@]}" -c 'source "$1"' bash "$_omarchy_run_script"
+  fi
+
+  set +u +o pipefail
+  IFS=$' \t\n'
+  set -eE
+  if [[ ${OMARCHY_INSTALL_DEBUG:-} == "1" ]]; then
+    set -x
+  fi
+  source "$_omarchy_run_script"
+}
+
+run_logged() {
+  local _omarchy_script="$1"
+  local _omarchy_exit_code _omarchy_errexit_was_set=0 _omarchy_ts
+
+  if omarchy_skip_leaf "$_omarchy_script"; then
     return 0
   fi
 
-  omarchy_log_timestamp ts
-  omarchy_log_line "[$ts] Starting: $script"
+  omarchy_log_timestamp _omarchy_ts
+  omarchy_log_line "[$_omarchy_ts] Starting: $_omarchy_script"
 
   case $- in
     *e*)
-      errexit_was_set=1
+      _omarchy_errexit_was_set=1
       set +e
       ;;
   esac
 
-  local runner=(bash -eE)
-  if [[ ${OMARCHY_INSTALL_DEBUG:-} == "1" ]]; then
-    runner=(bash -x -eE)
-  fi
-
   if omarchy_log_to_stdout; then
-    PS4='+ ${BASH_SOURCE[0]##*/}:${LINENO}:${FUNCNAME[0]:-main}: ' \
-      "${runner[@]}" -c 'source "$1"' bash "$script" </dev/null 2>&1
+    (_omarchy_run_logged_script "$_omarchy_script") </dev/null 2>&1
   else
-    PS4='+ ${BASH_SOURCE[0]##*/}:${LINENO}:${FUNCNAME[0]:-main}: ' \
-      "${runner[@]}" -c 'source "$1"' bash "$script" </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
+    (_omarchy_run_logged_script "$_omarchy_script") </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
   fi
 
-  exit_code=$?
-  (( errexit_was_set )) && set -e
+  _omarchy_exit_code=$?
+  (( _omarchy_errexit_was_set )) && set -e
 
-  omarchy_log_timestamp ts
-  if (( exit_code == 0 )); then
-    omarchy_log_line "[$ts] Completed: $script"
+  omarchy_log_timestamp _omarchy_ts
+  if (( _omarchy_exit_code == 0 )); then
+    omarchy_log_line "[$_omarchy_ts] Completed: $_omarchy_script"
   else
-    omarchy_log_line "[$ts] Failed: $script (exit code: $exit_code)"
+    omarchy_log_line "[$_omarchy_ts] Failed: $_omarchy_script (exit code: $_omarchy_exit_code)"
   fi
 
-  return $exit_code
+  return $_omarchy_exit_code
 }

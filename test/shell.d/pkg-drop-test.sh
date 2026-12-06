@@ -306,3 +306,65 @@ PATH="$net_bin:$PATH" TEST_TMP="$test_tmp" TEST_BATCH_FAIL=1 bash -eE "$net_scri
 (( $(grep -c '^disable ' "$test_tmp/net-systemctl") == 8 )) ||
   fail "network.sh falls back to per-unit disable when batch disable fails" "$(cat "$test_tmp/net-systemctl")"
 pass "network.sh batches systemctl disable with per-unit fallback"
+
+# run_logged runs leaf scripts in a forked subshell without exec'ing bash on
+# the normal hot path, isolates parent set -u / pipefail / EXIT traps, and
+# transparently falls back to exec bash -eE when invoked inside an
+# errexit-suppressed context such as `if ! run_logged ...`.
+rl_dir="$test_tmp/run-logged"
+rl_bin="$rl_dir/bin"
+rl_log="$rl_dir/install.log"
+mkdir -p "$rl_bin"
+
+cat >"$rl_bin/bash" <<'EOF'
+#!/bin/bash
+printf 'exec:%s\n' "$*" >>"$RL_BASH_TRACE"
+exec /bin/bash "$@"
+EOF
+chmod +x "$rl_bin/bash"
+
+cat >"$rl_dir/isolate.sh" <<'EOF'
+printf 'unset=%s\n' "$RL_UNSET_SHOULD_NOT_FAIL"
+false | true
+echo "isolated-ok"
+EOF
+
+cat >"$rl_dir/fail.sh" <<'EOF'
+false
+echo "LEAKED-AFTER-FALSE"
+EOF
+
+RL_DIR="$rl_dir" RL_BASH_TRACE="$rl_dir/bash-trace" OMARCHY_INSTALL="$ROOT/install" \
+  OMARCHY_INSTALL_LOG_FILE="$rl_log" PATH="$rl_bin:$PATH" \
+  /bin/bash -euo pipefail -c '
+    source "$OMARCHY_INSTALL/helpers/logging.sh"
+    sentinel="$RL_DIR/exit-sentinel"
+    : >"$sentinel"
+    trap "rm -f \"$sentinel\"" EXIT
+
+    run_logged "$RL_DIR/isolate.sh"
+    [[ -e $sentinel ]] || { echo "parent EXIT trap fired in subshell" >&2; exit 1; }
+    [[ ! -e $RL_BASH_TRACE ]] || { echo "normal run_logged execd bash: $(cat "$RL_BASH_TRACE")" >&2; exit 1; }
+
+    set +e
+    run_logged "$RL_DIR/fail.sh"
+    rc=$?
+    set -e
+    (( rc != 0 )) || { echo "plain failing leaf returned 0" >&2; exit 1; }
+    [[ ! -e $RL_BASH_TRACE ]] || { echo "plain failing leaf execd bash" >&2; exit 1; }
+
+    OMARCHY_INSTALL_DEBUG=1 run_logged "$RL_DIR/isolate.sh"
+    [[ ! -e $RL_BASH_TRACE ]] || { echo "debug hot path execd bash" >&2; exit 1; }
+
+    if ! run_logged "$RL_DIR/fail.sh"; then
+      :
+    else
+      echo "if ! run_logged missed set -e failure" >&2
+      exit 1
+    fi
+    [[ -s $RL_BASH_TRACE ]] || { echo "if ! run_logged did not fall back to exec bash" >&2; exit 1; }
+  '
+grep -qx 'isolated-ok' "$rl_log" || fail "run_logged subshell must execute leaf and log output" "$(cat "$rl_log")"
+! grep -qx 'LEAKED-AFTER-FALSE' "$rl_log" || fail "run_logged must honor set -e in both plain and if-not calls" "$(cat "$rl_log")"
+grep -Fq '++ isolate.sh:' "$rl_log" || fail "run_logged must preserve PS4 xtrace when OMARCHY_INSTALL_DEBUG=1" "$(cat "$rl_log")"
+pass "run_logged runs leaves in a forked subshell without exec'ing bash and preserves errexit under if-not"
