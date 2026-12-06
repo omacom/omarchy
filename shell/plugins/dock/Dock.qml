@@ -19,6 +19,15 @@ Item {
   readonly property var appLibrary: shell ? shell.appLibrary : null
   readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock ? shell.shellConfig.dock : ({})
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
+  readonly property var dockScreens: DockModel.screensForMonitors(
+    Quickshell.screens,
+    Util.isPlainObject(dockConfig) ? dockConfig.monitors : null
+  )
+  readonly property string barEdge: {
+    var bar = shell ? shell.bar : null
+    if (!bar || bar.barHidden) return ""
+    return DockModel.barEdge(bar.position, bar.screenBarSizes, root.dockScreens)
+  }
   // In the middle of the bar, on whichever edge that is.
   readonly property bool inBar: dockConfig.position === "bar"
   readonly property string position: DockModel.normalizePosition(inBar && shell && shell.bar ? shell.bar.position : dockConfig.position)
@@ -485,7 +494,7 @@ Item {
 
   Variants {
     id: docks
-    model: Quickshell.screens
+    model: root.dockScreens
 
     delegate: Component {
       DockWindow {
@@ -498,7 +507,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: root.dockScreens
 
     delegate: Component {
       DockMovePreview {

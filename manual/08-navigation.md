@@ -122,6 +122,8 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Visibility > Disable_ or `omarchy dock visibility off`. It then only comes out while a window is minimized, so you can get that window back, unless the bar has a [window list or menu bar](09-the-top-bar.md#a-taskbar-or-a-menu-bar).
 
+The dock shows on every monitor by default. To keep it on some of them, list their output names (from `hyprctl monitors`) under `dock.monitors` in `~/.config/omarchy/shell.json`, such as `"monitors": ["DP-3"]`. If none of the listed monitors is connected, the dock comes back on all of them.
+
 ### Desktop icons
 
 The desktop is bare as it comes. _Appearance > Desktop Icons_ puts icons down the left or right side of it, for your computer, home folder, documents, disk, network, browser, terminal, settings and trash. Double-click one to open it.

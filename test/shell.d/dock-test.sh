@@ -318,6 +318,28 @@ summonCtx.shell = summonCtx
 vm.runInNewContext(shellQml.match(/  function summon\(pluginId, payloadJson\) \{[\s\S]*?\n  \}/)[0], summonCtx)
 assert(summonCtx.summon('omarchy.menu', '{}') && !appGrid.opened, 'summoning the root menu closes the open app grid')
 
+const dockScreens = [{ name: 'HDMI-A-1' }, { name: 'DP-3' }, { name: 'DP-2' }]
+assertDeepEqual(dock.screensForMonitors(dockScreens, null), dockScreens, 'unset dock.monitors keeps every screen')
+assertDeepEqual(dock.screensForMonitors(dockScreens, []), dockScreens, 'empty dock.monitors keeps every screen')
+assertDeepEqual(dock.screensForMonitors(dockScreens, ['DP-3']).map(s => s.name), ['DP-3'], 'dock.monitors filters to named outputs')
+assertDeepEqual(dock.screensForMonitors(dockScreens, ['DP-2', 'HDMI-A-1']).map(s => s.name), ['HDMI-A-1', 'DP-2'], 'dock.monitors preserves screen order for multiple outputs')
+assertDeepEqual(dock.screensForMonitors(dockScreens, ['NOPE-9']), dockScreens, 'dock.monitors falls back to every screen when no listed output is connected')
+
+const screenBarSizes = { 'DP-3': 26, 'DP-2': 0, 'HDMI-A-1': 0 }
+assertEqual(dock.barEdge('top', screenBarSizes, [{ name: 'DP-3' }]), 'top', 'dock avoids the bar edge on a screen that has a bar')
+assertEqual(dock.barEdge('top', screenBarSizes, dockScreens), 'top', 'dock avoids the bar edge when any dock screen has a bar')
+assertEqual(dock.barEdge('top', screenBarSizes, [{ name: 'DP-2' }]), '', 'dock does not avoid the bar edge when no dock screen has a bar')
+assertEqual(dock.barEdge('bottom', screenBarSizes, [{ name: 'eDP-1' }]), 'bottom', 'dock avoids the bar edge for a screen the bar has not reported')
+assertEqual(dock.barEdge('left', null, [{ name: 'DP-2' }]), 'left', 'dock avoids the bar edge when the bar publishes no per-screen sizes')
+
+const dockWindowQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
+const inBarExpr = dockWindowQml.match(/readonly property bool inBar: ([^\n]+)/)[1]
+const evalInBar = (dockObj, screen) => vm.runInNewContext(inBarExpr, { dock: dockObj, screen })
+const barForSizes = (sizes, barHidden = false) => ({ barHidden, barSizeFor: name => sizes[name] ?? 26 })
+assert(evalInBar({ inBar: true, shell: { bar: barForSizes(screenBarSizes) } }, { name: 'DP-3' }), 'dock sits in the bar on a screen that has one')
+assert(!evalInBar({ inBar: true, shell: { bar: barForSizes(screenBarSizes) } }, { name: 'DP-2' }), 'dock stays standalone on a screen bar.monitors leaves without a bar')
+assert(!evalInBar({ inBar: true, shell: { bar: barForSizes(screenBarSizes, true) } }, { name: 'DP-3' }), 'dock leaves a hidden bar')
+
 JS
 
 home="$TMPDIR/home"
