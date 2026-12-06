@@ -102,7 +102,10 @@ hl.animation({ leaf = "monitorAdded", enabled = false })
 -- docs/boot-splash.md). A running Hyprland an update reloads can predate the
 -- option.
 if hl.get_config("misc.startup_hold_layer") ~= nil then
-  hl.config({ misc = { startup_hold_layer = "overlay:omarchy-background" } })
+  local hold_layer = (o and o.boot_locked and o.boot_locked())
+    and "overlay:omarchy-splash"
+    or "overlay:omarchy-background"
+  hl.config({ misc = { startup_hold_layer = hold_layer } })
 end
 
 -- Nor does Hyprland's own cursor show over that frame or the cover: none until
@@ -143,11 +146,18 @@ hl.config({
     -- Don't chime on every terminal BEL (tab-completion misses, TUI alerts).
     -- During an upgrade the running compositor can predate this option.
     bell_sound = hl.get_config("misc.bell_sound") ~= nil and "none" or nil,
+    -- Omarchy's session manager supervises Hyprland directly under systemd
+    -- instead of wrapping it with start-hyprland.
+    disable_watchdog_warning = hl.get_config("misc.disable_watchdog_warning") ~= nil and true or nil,
   },
 
   cursor = {
     hide_on_key_press = true,
     warp_on_change_workspace = 1,
+    -- Omarchy configures cursor sizes via XCURSOR_SIZE/HYPRCURSOR_SIZE; syncing
+    -- with GSettings synchronously D-Bus-activates gvfsd, gvfsd-fuse and
+    -- dconf-service during Hyprland startup.
+    sync_gsettings_theme = false,
   },
 
   render = {

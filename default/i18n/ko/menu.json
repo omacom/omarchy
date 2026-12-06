@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "보안 부트로더",
-    "description": "Secure Boot를 위해 systemd-boot로 전환"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Tiny로 재부팅",
-    "description": "터미널과 함께 Hyprland만 실행합니다. 메모리가 부족할 때나 다시 진입할 때 유용합니다. 절전 시 잠기지 않습니다. omarchy system reboot tiny off 명령을 실행할 때까지 유지됩니다."
+    "description": "Hyprland만 실행합니다. 메모리 부족 시나 복구용입니다. 절전 시 잠기지 않습니다. omarchy system tiny off 전까지 유지됩니다."
+  },
+  "setup.security.secure-boot": {
+    "label": "보안 부팅"
   }
 }
