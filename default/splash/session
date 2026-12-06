@@ -183,15 +183,20 @@ case " $(cat /proc/cmdline) " in
 esac
 
 # simpledrm reports no EDID, so sway defaults to scale 1 even on HiDPI panels.
-# Pick scale 2 from the framebuffer's shorter side and chassis type while on
-# firmware, and record "W H SCALE" for shell/startup-cover.qml so the handoff
-# matches only monitors at that mode. Clear both on native KMS.
+# Sway also defaults to scale 1 on native KMS unless output.conf sets scale 2,
+# so compute HiDPI scaling for both firmware and early native KMS while only
+# recording /run/omarchy-splash-scale for firmware handoff.
 write_output_conf() {
-  local card=${devices%%:*} modes mode="" w="" h="" short=0 chassis="" scale=1
+  local card=${devices%%:*} modes mode="" status="" w="" h="" short=0 chassis="" scale=1
   >"$run/output.conf"
   rm -f /run/omarchy-splash-scale
-  [ "$devices" = "$firmware" ] || return 0
+  [ -n "$card" ] || return 0
   for modes in /sys/class/drm/"${card##*/}"-*/modes; do
+    [ -r "$modes" ] || continue
+    if [ "$devices" != "$firmware" ] && [ -r "${modes%/modes}/status" ]; then
+      read -r status 2>/dev/null <"${modes%/modes}/status" || status=""
+      [ "$status" = "connected" ] || continue
+    fi
     read -r mode 2>/dev/null <"$modes" && [ -n "$mode" ] && break
   done
   case $mode in
@@ -200,7 +205,7 @@ write_output_conf() {
       h=${mode#*x}
       ;;
     *)
-      if read -r mode 2>/dev/null </sys/class/graphics/fb0/virtual_size; then
+      if [ "$devices" = "$firmware" ] && read -r mode 2>/dev/null </sys/class/graphics/fb0/virtual_size; then
         case $mode in *,*)
           w=${mode%,*}
           h=${mode#*,}
@@ -230,8 +235,10 @@ write_output_conf() {
     esac
   fi
   [ "$scale" = 2 ] && echo "output * scale 2" >"$run/output.conf"
-  echo "$w $h $scale" >/run/omarchy-splash-scale
-  chmod 0644 /run/omarchy-splash-scale
+  if [ "$devices" = "$firmware" ]; then
+    echo "$w $h $scale" >/run/omarchy-splash-scale
+    chmod 0644 /run/omarchy-splash-scale
+  fi
 }
 
 # seatd puts the console into graphics mode and turns its keyboard off, so

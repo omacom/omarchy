@@ -351,10 +351,16 @@ done
 printf '2880,1920\n' >"$scale_root/sys/class/graphics/fb0/virtual_size"
 [[ $(run_output_conf /dev/dri/card0 "" 10) == "output * scale 2|2880 1920 2" ]] ||
   fail "write_output_conf falls back to fb0 virtual_size"
-# Clears output.conf and removes omarchy-splash-scale on native KMS.
+# Clears output.conf and removes omarchy-splash-scale on native KMS when no connector is connected.
 [[ $(run_output_conf /dev/dri/card1 2880x1920 10) == "|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
-  fail "write_output_conf clears output.conf and scale file on native KMS"
-pass "write_output_conf scales HiDPI displays on simpledrm, records W H SCALE, and clears on native KMS"
+  fail "write_output_conf clears output.conf and scale file on native KMS without connected outputs"
+# Scales connected HiDPI panels on native KMS while leaving omarchy-splash-scale absent.
+mkdir -p "$scale_root/sys/class/drm/card1-eDP-1"
+printf 'connected\n' >"$scale_root/sys/class/drm/card1-eDP-1/status"
+printf '3072x1920\n' >"$scale_root/sys/class/drm/card1-eDP-1/modes"
+[[ $(run_output_conf /dev/dri/card1 3072x1920 10) == "output * scale 2|" && ! -e "$scale_root/omarchy-splash-scale" ]] ||
+  fail "write_output_conf scales connected HiDPI panels on native KMS without writing scale file"
+pass "write_output_conf scales HiDPI displays on simpledrm and connected native KMS while keeping scale file firmware-only"
 
 # If stop writes $run/stopping while session is waiting for seatd to exit
 # after simpledrm is unbound, session exits immediately instead of stalling
