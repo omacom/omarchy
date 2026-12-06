@@ -73,7 +73,15 @@ sync() { :; }
 mountpoint() { return 0; }
 mount() { echo "mount $*" >>"$TMP/calls"; }
 umount() { :; }
-chroot() { echo "chroot ${*:2}" >>"$TMP/calls"; }
+chroot() {
+  echo "chroot ${*:2}" >>"$TMP/calls"
+  # A systemd-boot install's image and the default it defers to activation.
+  if [[ $* == *omarchy-boot-switch* ]]; then
+    mkdir -p "$ESP_MNT/EFI/Linux" "$ESP_MNT/loader"
+    : >"$ESP_MNT/EFI/Linux/omarchy-new.efi"
+    echo omarchy-new.efi >"$TOP_MNT/@omarchy-boot-next/pending-default"
+  fi
+}
 reset_limine_config() { echo "limine menu reset" >>"$TMP/calls"; }
 verify_limine_hashes() { :; }
 
@@ -93,6 +101,10 @@ mv() {
   fi
   if [[ -e $TMP/activate-fail && $1 == "$TOP_MNT/$NEXT_NAME" ]]; then
     echo "mv: the fixture refuses the activation" >&2
+    return 1
+  fi
+  if [[ -e $TMP/default-fail && " $* " == *"/loader.conf.omarchy-reset "* ]]; then
+    echo "mv: the fixture refuses the boot default" >&2
     return 1
   fi
   if [[ -e $TMP/restore-fail && $1 == "$TOP_MNT"/@omarchy-old-* ]]; then
@@ -176,10 +188,16 @@ fixture() {
   : >"$tmp/reset.log"
 }
 
+# The real omarchy-boot-partitions reads the factory root's fstab, as on a machine.
+mkdir -p "$tmp/helpers"
+ln -sfn "$ROOT/bin/omarchy-boot-partitions" "$tmp/helpers/omarchy-boot-partitions"
+printf '#!/bin/bash\necho limine\n' >"$tmp/helpers/omarchy-boot-backend"
+chmod +x "$tmp/helpers/omarchy-boot-backend"
+
 run() {
   local mode=$1 platform=$2
   TMP=$tmp ROOT=$ROOT MODE=$mode CURRENT=$current_password DEVICE=${DEVICE-$device} TEST_DISPATCH=${TEST_DISPATCH:-} \
-    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT=$lifecycle PATH="$tmp/$platform/bin:$PATH" \
+    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT=$lifecycle PATH="$tmp/$platform/bin:$tmp/helpers:$PATH" \
     bash "$tmp/reset" >"$tmp/out" 2>&1
 }
 
@@ -224,7 +242,26 @@ grep -q "mount --bind $tmp/top/@omarchy-boot-next $tmp/top/@omarchy-reset-next/v
 [[ $(cat "$tmp/top/@/etc/cmdline.d/99-omarchy-provisioning-unlock.conf") == 'cryptkey=rootfs:/etc/omarchy/provisioning.key' &&
   ! -e $tmp/top/@/etc/limine-entry-tool.d/99-omarchy-provisioning-unlock.conf ]] ||
   fail "x86 systemd-boot: the auto-unlock is in systemd-boot's command line"
+[[ $(sed -n 's/^default //p' "$tmp/esp-mount/loader/loader.conf") == omarchy-new.efi ]] ||
+  fail "x86 systemd-boot: the factory root's default is current"
 pass "x86: a factory root installed with systemd-boot resets onto a fresh boot store"
+
+# Making that default current is part of activation: failing, the old root is
+# back at @, its boot files and boot store as they were, before anything is
+# retired or the reset reports success. Single-ESP, as most machines are.
+fixture
+rm -rf "$tmp/esp-mount"
+mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot" "$tmp/esp-mount/loader"
+touch "$tmp/top/@factory/usr/lib/snapper/plugins/20-omarchy-boot" "$tmp/top/@omarchy-boot/old-owner-image" "$tmp/default-fail"
+printf 'default omarchy-old.efi\n' >"$tmp/esp-mount/loader/loader.conf"
+! run reset x86 || fail "x86 systemd-boot: a default that can't be made current fails the reset"
+untouched || fail "x86 systemd-boot: the old root is back at @ and the throwaway slot is gone" "$(ls "$tmp/top") $(cat "$tmp/slots")"
+[[ -f $tmp/top/@omarchy-boot/old-owner-image && ! -e $tmp/top/@omarchy-boot-next ]] ||
+  fail "x86 systemd-boot: the old boot store isn't retired" "$(ls -R "$tmp/top" | head -20)"
+[[ $(cat "$tmp/esp-mount/loader/loader.conf") == 'default omarchy-old.efi' && ! -e $tmp/esp-mount/loader/loader.conf.omarchy-reset ]] ||
+  fail "x86 systemd-boot: loader.conf is this system's again" "$(ls "$tmp/esp-mount/loader"; cat "$tmp/esp-mount/loader/loader.conf")"
+rm -f "$tmp/default-fail"
+pass "x86: a factory default that can't be made current puts the old root and its loader.conf back"
 
 fixture
 mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot"

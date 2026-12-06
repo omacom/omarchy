@@ -212,12 +212,6 @@
   "appearance.dock": {
     "label": "독"
   },
-  "appearance.dock.autohide": {
-    "label": "독 자동 숨기기"
-  },
-  "appearance.dock.always-on": {
-    "label": "독 항상 표시"
-  },
   "appearance.dock.position": {
     "label": "독 위치"
   },
@@ -245,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "플로팅"
-  },
-  "appearance.unlock": {
-    "label": "잠금 해제"
   },
   "trigger.toggle": {
     "label": "토글"
@@ -440,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -629,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -683,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch 게임 런처"
@@ -872,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -993,9 +984,6 @@
   },
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
-  },
-  "update.config.plymouth": {
-    "label": "Plymouth"
   },
   "update.config.tmux": {
     "label": "Tmux"
@@ -1444,5 +1432,81 @@
   },
   "setup.security.passwordless-login": {
     "label": "비밀번호 없는 로그인"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock 표시"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "독 표시"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "앱 실행 시 독 숨기기"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "독 숨기기"
+  },
+  "install.gaming.tools": {
+    "label": "게임 도구",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "게임 도구",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "독"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "독 끄기"
+  },
+  "update.process.browser": {
+    "label": "브라우저"
+  },
+  "setup.region.edition": {
+    "label": "에디션",
+    "description": "중국 또는 글로벌 앱, 단축키, 미러"
+  },
+  "setup.region.edition.global": {
+    "label": "글로벌"
+  },
+  "setup.region.edition.cn": {
+    "label": "중국"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock 배경"
+  },
+  "appearance.dock.background.clear": {
+    "label": "투명 Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "유리 질감 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "자동 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny로 재부팅",
+    "description": "Hyprland만 실행합니다. 메모리 부족 시나 복구용입니다. 절전 시 잠기지 않습니다. omarchy system tiny off 전까지 유지됩니다."
+  },
+  "setup.security.secure-boot": {
+    "label": "보안 부팅"
   }
 }

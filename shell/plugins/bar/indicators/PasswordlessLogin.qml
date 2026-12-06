@@ -12,11 +12,10 @@ BarIndicator {
 
   active: granted
   activeText: ""
-  inactiveText: ""
   activeTooltipText: I18n.t("bar.disablePasswordlessLogin")
-  inactiveTooltipText: I18n.t("bar.passwordlessLogin")
   useActiveColor: true
   activeColor: Commons.Color.urgent
+  revealWhenInactive: false
 
   function refresh() {
     if (!root.bar) return
@@ -31,7 +30,7 @@ BarIndicator {
   onBarChanged: refresh()
   Component.onCompleted: refresh()
 
-  // No polling: omarchy-setup-security-passwordless-login refreshes
+  // No polling: omarchy-security-passwordless-login refreshes
   // omarchy.indicators on enable and disable.
   Connections {
     target: root.indicatorHost
@@ -41,7 +40,7 @@ BarIndicator {
 
   Process {
     id: statusProc
-    command: ["omarchy-setup-security-passwordless-login", "--active"]
+    command: ["omarchy-security-passwordless-login", "--active"]
     onExited: function(exitCode, exitStatus) {
       root.granted = exitCode === 0 && exitStatus === 0
       if (root.refreshPending) Qt.callLater(root.refresh)
@@ -49,8 +48,7 @@ BarIndicator {
   }
 
   onPressed: function() {
-    if (!root.bar) return
-    if (root.granted) root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login --disable")
-    else root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login")
+    if (!root.bar || !root.granted) return
+    root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-security-passwordless-login --disable")
   }
 }
