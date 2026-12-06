@@ -70,10 +70,12 @@ attempt = runPasswordPam([['error', 1]], false)
 assertEqual(attempt.failedAttempts, 0, 'password error after unlock does not increment failedAttempts')
 assertEqual(attempt.pendingPassword, '', 'password error after unlock still scrubs pendingPassword')
 assertEqual(attempt.authenticatingPassword, false, 'password error after unlock clears authenticatingPassword')
+
 // Exercise the real prompt handler: each PAM prompt is answered once, and a
 // prompt repeated within one attempt (pam_himmelblau asking for the Hello PIN
 // again after a wrong one) fails the attempt instead of replaying the secret
 // until the module's retry limit locks the PIN.
+const submitFn = serviceQml.match(/function submitPassword\(value\) \{[\s\S]*?\n  \}/)[0]
 const respondFn = serviceQml.match(/function respondToPasswordPrompt\(\) \{[\s\S]*?\n  \}/)[0]
 assert(
   /onPamMessage: root\.respondToPasswordPrompt\(\)/.test(passwordPamBlock)
@@ -84,9 +86,9 @@ assert(
 function runPrompts(messages) {
   const ctx = {
     lockRequested: true,
-    authenticatingPassword: true,
+    authenticatingPassword: false,
     enteredPassword: 'secret',
-    pendingPassword: 'secret',
+    pendingPassword: '',
     answeredPrompts: [],
     failedAttempts: 0,
     failureMessage: '',
@@ -97,13 +99,18 @@ function runPrompts(messages) {
     runWake() { this.woke += 1 }
   }
   ctx.passwordPam = {
-    active: true,
+    active: false,
     responseRequired: false,
     message: '',
+    start() {
+      this.active = true
+      return true
+    },
     respond: value => ctx.responses.push(value),
     abort() { ctx.aborted += 1; this.active = false }
   }
-  require('vm').runInNewContext(`${handleFailureFn}\n${respondFn}`, ctx)
+  require('vm').runInNewContext(`${handleFailureFn}\n${submitFn}\n${respondFn}`, ctx)
+  ctx.submitPassword('secret')
   for (const [text, responseRequired] of messages) {
     ctx.passwordPam.message = text
     ctx.passwordPam.responseRequired = responseRequired
@@ -125,6 +132,13 @@ assertEqual(attempt.responses.length, 1, 'a repeated prompt is not answered with
 assertEqual(attempt.failedAttempts, 1, 'a repeated prompt fails the attempt once')
 assertEqual(attempt.aborted, 1, 'a repeated prompt ends the PAM conversation')
 assertEqual(attempt.pendingPassword, '', 'a repeated prompt scrubs pendingPassword')
+
+attempt.submitPassword('next secret')
+attempt.passwordPam.message = 'PIN: '
+attempt.passwordPam.responseRequired = true
+attempt.respondToPasswordPrompt()
+assertEqual(attempt.responses[1], 'next secret', 'a fresh attempt answers a prompt seen in the previous attempt')
+assertEqual(attempt.failedAttempts, 1, 'the new reply leaves the previous failure count alone')
 
 attempt = runPrompts([['Password: ', true], ['PIN: ', true]])
 assertEqual(attempt.responses.length, 2, 'different prompts in one attempt are each answered')
