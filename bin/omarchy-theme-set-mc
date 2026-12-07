@@ -25,7 +25,9 @@ mkdir -p "$(dirname "$MC_SKIN")"
 printf '%s\n' "$skin" >"$MC_SKIN"
 
 # Point mc at the skin inside its [Midnight-Commander] section, without
-# touching any other user setting.
+# touching any other user setting. Edit a linked config at its target, so the
+# link into the user's dotfiles survives.
+MC_INI=$(realpath -m -- "$MC_INI")
 mkdir -p "$(dirname "$MC_INI")"
 [[ -f $MC_INI ]] || : >"$MC_INI"
 mc_ini_tmp=$(mktemp "$MC_INI.XXXXXX")

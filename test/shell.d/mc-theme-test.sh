@@ -59,3 +59,14 @@ sync_skin
 [[ $(skin_setting) == 'skin=omarchy' ]] || fail "a config without the section gains it" "$(<"$mc_ini")"
 pass "a config without the Midnight-Commander section gains it"
 
+
+dotfiles_ini="$test_dir/dotfiles/mc-ini"
+mkdir -p "${dotfiles_ini%/*}"
+printf '[Layout]\nmessage_visible=true\n' >"$dotfiles_ini"
+rm "$mc_ini"
+ln -s "$dotfiles_ini" "$mc_ini"
+sync_skin
+[[ -L $mc_ini && $(readlink "$mc_ini") == "$dotfiles_ini" ]] || fail "a linked mc config stays a link"
+[[ $(skin_setting) == 'skin=omarchy' ]] && grep -qx 'message_visible=true' "$dotfiles_ini" ||
+  fail "the skin is set in the linked file" "$(<"$dotfiles_ini")"
+pass "a linked mc config is edited through its link"
