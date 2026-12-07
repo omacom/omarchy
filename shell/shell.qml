@@ -19,13 +19,44 @@ ShellRoot {
   // rather than re-importing them as singletons — relative-path imports do
   // not share singleton state, which silently leaves consumers with their
   // own empty copies.
-  property PluginRegistry pluginRegistry: PluginRegistry { }
-  property BarWidgetRegistry barWidgetRegistry: BarWidgetRegistry { }
-  property AppLibrary appLibrary: AppLibrary { shell: shell }
-  property BrightnessKeys brightnessKeys: BrightnessKeys { host: shell }
+  // bootIntro is declared first so startupDeferring is already true when
+  // pluginRegistry and appLibrary run Component.onCompleted.
   property BackgroundIntro bootIntro: BackgroundIntro { host: shell }
+  readonly property bool startupDeferring: !!bootIntro && bootIntro.startupPending
+  property PluginRegistry pluginRegistry: PluginRegistry {
+    firstPartyDir: shell.firstPartyPluginsDir
+    deferWatcher: shell.startupDeferring
+  }
+  property BarWidgetRegistry barWidgetRegistry: BarWidgetRegistry { }
+  property AppLibrary appLibrary: AppLibrary { shell: shell; deferStartupScans: shell.startupDeferring }
+  property BrightnessKeys brightnessKeys: BrightnessKeys { host: shell }
   property BackgroundSwitch backgroundSwitch: BackgroundSwitch { intro: shell.bootIntro }
   property ShutdownCover shutdownCover: ShutdownCover { }
+
+  // Defer post-reveal service/panel/watcher startup by one tick after
+  // startupPending clears so the reveal frame commits to Wayland before
+  // heavier deferred services (dock, idle, overlays) compile on the main thread.
+  Timer {
+    id: deferredStartupTimer
+    interval: 50
+    repeat: false
+    onTriggered: shell.flushDeferredStartup()
+  }
+
+  function flushDeferredStartup() {
+    deferredStartupTimer.stop()
+    if (Object.keys(_pendingWidgetRegistrations).length > 0) flushWidgetRegistrations()
+    if (pluginRegistry) pluginRegistry.startWatcher()
+    if (appLibrary) appLibrary.startDeferredScans()
+    if (!pluginReloading) {
+      _syncServices()
+      syncPanelEntries()
+    }
+  }
+
+  onStartupDeferringChanged: {
+    if (!startupDeferring) deferredStartupTimer.restart()
+  }
 
   property string home: Quickshell.env("HOME")
 
@@ -138,7 +169,12 @@ ShellRoot {
     userConfigFile.setText(JSON.stringify(payload, null, 2) + "\n")
   }
 
-  readonly property var barConfig: shellConfig && Util.isPlainObject(shellConfig.bar) ? shellConfig.bar : builtinShellConfig.bar
+  function effectiveBarConfig() {
+    var config = shellConfig
+    return config && Util.isPlainObject(config.bar) ? config.bar : builtinShellConfig.bar
+  }
+
+  readonly property var barConfig: effectiveBarConfig()
   onBarConfigChanged: {
     if (bar && "barConfig" in bar)
       bar.barConfig = shell.barConfigFor(shell.activeBarManifest)
@@ -146,6 +182,7 @@ ShellRoot {
   FileView {
     id: defaultsFile
     path: shell.defaultsPath
+    blockLoading: true
     watchChanges: true
     printErrors: false
     onLoaded: shell.loadDefaults(text())
@@ -159,6 +196,7 @@ ShellRoot {
   FileView {
     id: userConfigFile
     path: shell.userConfigPath
+    blockLoading: true
     watchChanges: true
     atomicWrites: true
     printErrors: false
@@ -174,13 +212,13 @@ ShellRoot {
       "firstPartyPluginsDir=" + shell.firstPartyPluginsDir,
       "defaultsPath=" + shell.defaultsPath,
       "userConfigPath=" + shell.userConfigPath)
+    shell.loadDefaults(defaultsFile.text())
     pluginRegistry.firstPartyDir = shell.firstPartyPluginsDir
     pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
     pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
-    // PluginRegistry.ensureUserDir() runs in its own Component.onCompleted and
-    // chains rescan() once the directory exists. We also kick a scan here in
-    // case the user dir already existed at startup.
-    pluginRegistry.rescan()
+    if (!pluginRegistry.scanning && Object.keys(pluginRegistry.installedPlugins).length === 0) {
+      pluginRegistry.rescan()
+    }
     shell._syncServices()
   }
 
@@ -1040,6 +1078,16 @@ ShellRoot {
     return authenticationService ? null : (_services[key] || null)
   }
 
+  function isStartupCriticalService(pluginId, manifest) {
+    var key = String(pluginId || "")
+    var meta = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    var sourceId = meta && meta.clonedFrom ? String(meta.clonedFrom) : key
+    if (sourceId === "omarchy.background" || sourceId === "omarchy.lock" || sourceId === "omarchy.polkit") {
+      return true
+    }
+    return false
+  }
+
   function _syncServices() {
     if (!pluginRegistry || !pluginRegistry.installedPlugins) return
     var plugins = pluginRegistry.installedPlugins
@@ -1049,6 +1097,7 @@ ShellRoot {
       if (!Array.isArray(m.kinds) || m.kinds.indexOf("service") === -1) continue
       if (!m.entryPoints || !m.entryPoints.service) continue
       if (!pluginRegistry.isEnabled(id)) continue
+      if (shell.startupDeferring && !shell.isStartupCriticalService(id, m)) continue
       var authenticationService = shell.isAuthenticationService(m, id)
       if (_services[id]) {
         if (authenticationService) {
@@ -1169,7 +1218,7 @@ ShellRoot {
       shell.syncPluginApis()
       if (shell.pluginReloading) return
       shell._syncServices()
-      shell.syncPanelEntries()
+      if (!shell.startupDeferring) shell.syncPanelEntries()
       shell.syncPluginWidgets()
     }
   }
@@ -1271,6 +1320,9 @@ ShellRoot {
   }
 
   function summon(pluginId, payloadJson) {
+    if (shell.startupDeferring || deferredStartupTimer.running) {
+      if (!shell.pluginReloading) shell.syncPanelEntries()
+    }
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (!id) return false
     var plugins = shell.pluginRegistry.installedPlugins
@@ -1492,7 +1544,7 @@ ShellRoot {
 
       property Loader panelLoader: Loader {
         source: panelEntry.sourceUrl
-        active: panelEntry.sourceUrl !== "" && (panelEntry.keepLoaded || shell.openPanelIds[panelEntry.pluginId] === true)
+        active: panelEntry.sourceUrl !== "" && ((panelEntry.keepLoaded && !shell.startupDeferring) || shell.openPanelIds[panelEntry.pluginId] === true)
         asynchronous: true
         onLoaded: {
           if (!item) return
@@ -1530,10 +1582,32 @@ ShellRoot {
   // its manifest entry point and registered under its manifest id. Built-in
   // widgets use the same first-party manifest contract as third-party widgets.
   property var pluginWidgetComponents: ({})
+  property var _pendingWidgetRegistrations: ({})
+  property bool _widgetRegistrationFlushQueued: false
+
+  function queueWidgetRegistration(registryKey, component, meta) {
+    _pendingWidgetRegistrations[registryKey] = { component: component, metadata: meta }
+    if (bootIntro && bootIntro.startupRevealing) return
+    if (!_widgetRegistrationFlushQueued) {
+      _widgetRegistrationFlushQueued = true
+      Qt.callLater(shell.flushWidgetRegistrations)
+    }
+  }
+
+  function flushWidgetRegistrations() {
+    _widgetRegistrationFlushQueued = false
+    if (bootIntro && bootIntro.startupRevealing) return
+    var batch = _pendingWidgetRegistrations
+    _pendingWidgetRegistrations = ({})
+    shell.barWidgetRegistry.registerBatch(batch)
+  }
 
   function syncPluginWidgets() {
     var plugins = shell.pluginRegistry.installedPlugins
+    // Config changes can trigger a sync before the barConfig binding refreshes.
+    var placement = { bar: shell.effectiveBarConfig() }
     var seen = ({})
+    var batchRegistrations = ({})
 
     for (var pluginId in plugins) {
       var manifest = plugins[pluginId]
@@ -1565,7 +1639,7 @@ ShellRoot {
         firstParty: !!manifest.__isFirstParty
       }
 
-      var placed = shell.pluginRegistry.inBar(pluginId)
+      var placed = shell.pluginRegistry.findEntryLocation(placement, pluginId).kind === "bar"
       if (!placed) {
         // Keep metadata in the registry so the bar editor and plugin listings
         // still see the widget, without compiling its QML tree until placed.
@@ -1574,7 +1648,7 @@ ShellRoot {
             existing.component.destroy()
           shell.setPluginWidgetComponent(registryKey, null)
         }
-        shell.barWidgetRegistry.register(registryKey, null, meta)
+        batchRegistrations[registryKey] = { component: null, metadata: meta }
         continue
       }
 
@@ -1589,12 +1663,14 @@ ShellRoot {
       // change schema, defaults, or sourceDir between rescans, and the
       // settings panel reads metadata from the registry.
       if (existing && existing.url === url && shell.barWidgetRegistry.has(registryKey)) {
-        shell.barWidgetRegistry.register(registryKey, existing.component, meta)
+        batchRegistrations[registryKey] = { component: existing.component, metadata: meta }
         continue
       }
 
       loadPluginWidget(registryKey, url, meta)
     }
+
+    shell.barWidgetRegistry.registerBatch(batchRegistrations)
 
     // Drop registrations and in-flight loads for plugins that are no longer present or enabled,
     // including metadata-only registrations for unplaced widgets not tracked in pluginWidgetComponents.
@@ -1609,6 +1685,7 @@ ShellRoot {
     for (var i = 0; i < trackedIds.length; i++) {
       var id = trackedIds[i]
       if (seen[id]) continue
+      delete _pendingWidgetRegistrations[id]
       if (shell.barWidgetRegistry.has(id)) shell.barWidgetRegistry.unregister(id)
       if (pluginWidgetComponents[id] !== undefined) {
         if (!nextWidgets) {
@@ -1622,6 +1699,7 @@ ShellRoot {
   }
 
   function unloadPluginWidgets() {
+    _pendingWidgetRegistrations = ({})
     var registered = shell.barWidgetRegistry.widgets || ({})
     var ids = Object.keys(pluginWidgetComponents)
     for (var rid in registered) {
@@ -1745,8 +1823,8 @@ ShellRoot {
         return
       }
       if (comp.status === Component.Ready) {
-        shell.barWidgetRegistry.register(registryKey, comp, meta)
         shell.setPluginWidgetComponent(registryKey, { url: url, component: comp })
+        shell.queueWidgetRegistration(registryKey, comp, meta)
       } else if (comp.status === Component.Error) {
         console.warn("Plugin widget " + registryKey + " failed: " + comp.errorString())
         // Drop the claim so a later rescan can retry.

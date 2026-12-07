@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Gestor d'arrencada segur",
-    "description": "Passa a systemd-boot per a l'arrencada segura"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Reinicia en Tiny",
     "description": "Hyprland sol, per a poca memòria o com a via de tornada. Res no es bloqueja en suspendre. Fins que s'executi omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arrancada segura"
   }
 }

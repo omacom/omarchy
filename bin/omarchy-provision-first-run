@@ -39,6 +39,11 @@ done
 state_dir=~/.local/state/omarchy
 FIRST_RUN_DONE="first-run-user"
 if omarchy-done check "$FIRST_RUN_DONE" && (( force == 0 )); then
+  recovery_key_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/disk-recovery-key"
+  if [[ -f $recovery_key_file && ! -L $recovery_key_file && -s $recovery_key_file ]]; then
+    omarchy-notification-wait || true
+    bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh" || true
+  fi
   echo "First-run already complete."
   exit 0
 fi
@@ -97,6 +102,8 @@ run_first_run_step "configure Superwhisper dictation" \
 # order is enough to stack them newest-on-top.
 run_first_run_step "show welcome notification" \
   bash "$OMARCHY_PATH/install/user/first-run/welcome.sh"
+run_first_run_step "show disk recovery key notification" \
+  bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh"
 run_first_run_step "schedule Wi-Fi, agent and fingerprint notifications" \
   bash "$OMARCHY_PATH/install/user/first-run/wifi.sh"
 

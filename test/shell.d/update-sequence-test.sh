@@ -6,7 +6,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 copy_boundary_file bin/omarchy-update
 test_tmp="$boundary_tmp"
-sed -i "s#/tmp/omarchy-update\.log#$test_tmp/update.log#" "$SUDO_TEST_ROOT/bin/omarchy-update"
+mkdir -p "$test_tmp/run/systemd/system"
+sed -i \
+  -e "s#/tmp/omarchy-update\.log#$test_tmp/update.log#" \
+  -e "s#/run/systemd/system#$test_tmp/run/systemd/system#g" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update"
 stub_bin="$SUDO_TEST_ROOT/bin"
 
 # Every step omarchy-update runs, recorded in order with the unattended flag it
@@ -241,4 +245,99 @@ HOME="$restart_home" \
 grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
+
+# Pause archlinux-keyring-wkd-sync.timer around package operations, wait for an
+# in-flight Type=oneshot run (ActiveState=activating SubState=start) or queued
+# start Job, cancel a pending auto-restart, and restore the timer only when it
+# was active before.
+wkd_log="$test_tmp/wkd-systemctl.log"
+wkd_state="$test_tmp/wkd-state"
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$WKD_LOG"
+case "${1:-}" in
+  is-active)
+    [[ ${WKD_TIMER_ACTIVE:-0} == 1 ]]
+    ;;
+  show)
+    step=0
+    [[ ! -f $WKD_STATE ]] || step=$(<"$WKD_STATE")
+    echo $((step + 1)) >"$WKD_STATE"
+    case "${WKD_SERVICE_MODE:-inactive}" in
+      oneshot-then-done)
+        if (( step == 0 )); then
+          printf 'ActiveState=activating\nSubState=start\nJob=\n'
+        elif (( step == 1 )); then
+          printf 'ActiveState=inactive\nSubState=dead\nJob=42\n'
+        else
+          printf 'ActiveState=inactive\nSubState=dead\nJob=\n'
+        fi
+        ;;
+      auto-restart)
+        printf 'ActiveState=activating\nSubState=auto-restart\nJob=\n'
+        ;;
+      *)
+        printf 'ActiveState=inactive\nSubState=dead\nJob=\n'
+        ;;
+    esac
+    ;;
+  stop|start)
+    printf 'systemctl:%s %s\n' "$1" "$2" >>"$STEP_LOG"
+    if [[ $1 == "start" && ${WKD_START_FAIL_FIRST:-0} == 1 && ! -f $WKD_STATE.started ]]; then
+      touch "$WKD_STATE.started"
+      exit 1
+    fi
+    exit 0
+    ;;
+esac
+SH
+cat >"$stub_bin/sleep" <<'SH'
+#!/bin/bash
+[[ ${1:-} == "1" ]] && exit 0
+exec /usr/bin/sleep "$@"
+SH
+chmod +x "$stub_bin/systemctl" "$stub_bin/sleep"
+
+: >"$wkd_log"
+rm -f "$wkd_state"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=1 WKD_SERVICE_MODE=oneshot-then-done \
+  run_update -y || fail "update succeeds after waiting for an active wkd-sync oneshot run"
+stop_line=$(grep -n '^systemctl:stop archlinux-keyring-wkd-sync.timer$' "$test_tmp/steps" | cut -d: -f1 || true)
+keyring_line=$(grep -n '^omarchy-update-keyring ' "$test_tmp/steps" | cut -d: -f1 || true)
+aur_line=$(grep -n '^omarchy-update-aur-pkgs ' "$test_tmp/steps" | cut -d: -f1 || true)
+start_line=$(grep -n '^systemctl:start archlinux-keyring-wkd-sync.timer$' "$test_tmp/steps" | cut -d: -f1 || true)
+[[ -n $stop_line && -n $keyring_line && -n $aur_line && -n $start_line ]] &&
+  (( stop_line < keyring_line && aur_line < start_line )) ||
+  fail "update pauses wkd-sync timer before keyring/package steps and restarts it after AUR" "$(cat "$test_tmp/steps")"
+! grep -qx 'systemctl stop archlinux-keyring-wkd-sync.service' "$wkd_log" ||
+  fail "update waits for an in-flight wkd-sync oneshot run instead of killing it" "$(cat "$wkd_log")"
+(( $(<"$wkd_state") >= 3 )) ||
+  fail "update polled until activating oneshot and queued Job finished" "polls=$(<"$wkd_state")"
+pass "update pauses active wkd-sync timer around package steps, waits for oneshot/job, and restarts timer"
+
+: >"$wkd_log"
+rm -f "$wkd_state"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=0 WKD_SERVICE_MODE=auto-restart \
+  run_update -y || fail "update cancels a pending wkd-sync auto-restart safely"
+grep -qx 'systemctl stop archlinux-keyring-wkd-sync.service' "$wkd_log" ||
+  fail "update stops wkd-sync service when queued in auto-restart" "$(cat "$wkd_log")"
+! grep -qx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log" ||
+  fail "update never starts wkd-sync timer when it was inactive beforehand" "$(cat "$wkd_log")"
+pass "update cancels pending wkd-sync auto-restart and leaves an inactive timer stopped"
+
+: >"$wkd_log"
+rm -f "$wkd_state" "$wkd_state.started"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=1 WKD_SERVICE_MODE=inactive \
+  WKD_START_FAIL_FIRST=1 run_update -y || fail "update still finishes if first timer restart fails"
+(( $(grep -cx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log") == 2 )) ||
+  fail "cleanup retries restarting wkd-sync timer when the first restart fails" "$(cat "$wkd_log")"
+pass "update retries restarting wkd-sync timer in cleanup if the first restart fails"
+
+: >"$wkd_log"
+rm -f "$wkd_state"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=1 WKD_SERVICE_MODE=inactive \
+  FAILING_STEP=omarchy-update-system-pkgs run_update -y && fail "failed system-pkgs should fail update"
+grep -qx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log" ||
+  fail "update restores a paused wkd-sync timer even when the update fails" "$(cat "$wkd_log")"
+pass "update restores a paused wkd-sync timer on failure"
 
