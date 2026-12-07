@@ -179,6 +179,8 @@
   "firstRun.fingerprintTitle": "Nastavite bralnik prstnih odtisov",
   "firstRun.keybindingsBody": "Super + K za pregled bližnjic.\nSuper + Space za meni Omarchy.",
   "firstRun.keybindingsTitle": "Spoznajte bližnjice",
+  "firstRun.recoveryKeyBody": "Disk je vezan na ta računalnik. Shranite ta ključ za primer popravila ali ponastavitve.",
+  "firstRun.recoveryKeyTitle": "Shranite obnovitveni ključ diska",
   "firstRun.themeBody": "Spremenite jo kadar koli s Super + Ctrl + T",
   "firstRun.themeTitle": "Preizkusite drugo temo",
   "firstRun.wifiBody": "Kliknite za nastavitev brezžičnega omrežja.",

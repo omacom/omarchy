@@ -171,6 +171,8 @@
   "firstRun.fingerprintTitle": "Setup Fingerprint Reader",
   "firstRun.keybindingsBody": "Super + K for cheatsheet.\nSuper + Space for Omarchy Menu.",
   "firstRun.keybindingsTitle": "Learn Keybindings",
+  "firstRun.recoveryKeyBody": "Your disk is locked to this computer. Save this key in case of a repair or reset.",
+  "firstRun.recoveryKeyTitle": "Save your disk recovery key",
   "firstRun.themeBody": "Change it any time with Super + Ctrl + T",
   "firstRun.themeTitle": "Try a different theme",
   "firstRun.wifiBody": "Click to configure the wireless network.",

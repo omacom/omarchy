@@ -364,12 +364,10 @@ and/or a working user systemd instance:
   first login and opens the cheatsheet when clicked. The caller runs
   `omarchy-notification-wait` once before this and the Wi-Fi step, so both
   toasts land on a live notification server.
+- `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click.
 - `install/user/first-run/wifi.sh` — Wi-Fi toast, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 
-The entire sequence has one idempotency marker:
-`~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`.
-Completed users exit before any first-run step. On failure the marker is not
-written and the sequence retries next login.
+The entire sequence has one idempotency marker: `~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`. Completed users exit before the normal first-run steps, except that `install/user/first-run/disk-recovery-key.sh` still re-posts its reminder on subsequent logins while `~/.local/state/omarchy/disk-recovery-key` remains unsaved. On failure the marker is not written and the sequence retries next login.
 
 Completion markers live under `~/.local/state/omarchy/done/`. Use
 `omarchy-done check <name>` to check one and `omarchy-done mark <name>` to record it.

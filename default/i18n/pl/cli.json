@@ -179,6 +179,8 @@
   "firstRun.fingerprintTitle": "Skonfiguruj czytnik linii papilarnych",
   "firstRun.keybindingsBody": "Super + K otwiera ściągawkę.\nSuper + Space otwiera menu Omarchy.",
   "firstRun.keybindingsTitle": "Poznaj skróty klawiszowe",
+  "firstRun.recoveryKeyBody": "Dysk jest powiązany z tym komputerem. Zapisz ten klucz na wypadek naprawy lub resetowania.",
+  "firstRun.recoveryKeyTitle": "Zapisz klucz odzyskiwania dysku",
   "firstRun.themeBody": "Zmienisz go w każdej chwili za pomocą Super + Ctrl + T",
   "firstRun.themeTitle": "Wypróbuj inny motyw",
   "firstRun.wifiBody": "Kliknij, aby skonfigurować sieć bezprzewodową.",

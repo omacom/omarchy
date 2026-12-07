@@ -176,6 +176,8 @@
   "firstRun.fingerprintTitle": "Atur Pembaca Sidik Jari",
   "firstRun.keybindingsBody": "Super + K untuk lembar contekan.\nSuper + Space untuk Menu Omarchy.",
   "firstRun.keybindingsTitle": "Pelajari Pintasan Keyboard",
+  "firstRun.recoveryKeyBody": "Disk Anda terkunci ke komputer ini. Simpan kunci ini untuk berjaga-jaga jika diperbaiki atau diatur ulang.",
+  "firstRun.recoveryKeyTitle": "Simpan kunci pemulihan disk Anda",
   "firstRun.themeBody": "Ganti kapan saja dengan Super + Ctrl + T",
   "firstRun.themeTitle": "Coba tema lain",
   "firstRun.wifiBody": "Klik untuk mengonfigurasi jaringan nirkabel.",

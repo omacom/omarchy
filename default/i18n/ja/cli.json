@@ -176,6 +176,8 @@
   "firstRun.fingerprintTitle": "指紋リーダーを設定",
   "firstRun.keybindingsBody": "チートシートは Super + K。\nOmarchy Menu は Super + Space。",
   "firstRun.keybindingsTitle": "キーバインドを学ぶ",
+  "firstRun.recoveryKeyBody": "ディスクはこのコンピューターに紐付けられています。修理やリセットに備えて、このキーを保存してください。",
+  "firstRun.recoveryKeyTitle": "ディスク回復キーを保存",
   "firstRun.themeBody": "いつでも Super + Ctrl + T で変更できます。",
   "firstRun.themeTitle": "別のテーマを試す",
   "firstRun.wifiBody": "クリックして無線ネットワークを設定してください。",

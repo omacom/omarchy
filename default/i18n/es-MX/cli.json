@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Configura el lector de huellas",
   "firstRun.keybindingsBody": "Super + K para la guía rápida.\nSuper + Space para el menú de Omarchy.",
   "firstRun.keybindingsTitle": "Aprende los atajos de teclado",
+  "firstRun.recoveryKeyBody": "Tu disco está vinculado a esta computadora. Guarda esta clave en caso de reparación o restablecimiento.",
+  "firstRun.recoveryKeyTitle": "Guarda tu clave de recuperación del disco",
   "firstRun.themeBody": "Cámbialo cuando quieras con Super + Ctrl + T",
   "firstRun.themeTitle": "Prueba otro tema",
   "firstRun.wifiBody": "Haz clic para configurar la red inalámbrica.",

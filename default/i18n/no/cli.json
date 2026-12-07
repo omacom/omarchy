@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Sett opp fingeravtrykksleser",
   "firstRun.keybindingsBody": "Super + K for jukseark.\nSuper + Space for Omarchy-menyen.",
   "firstRun.keybindingsTitle": "Lær hurtigtaster",
+  "firstRun.recoveryKeyBody": "Disken din er låst til denne datamaskinen. Lagre denne nøkkelen i tilfelle reparasjon eller tilbakestilling.",
+  "firstRun.recoveryKeyTitle": "Lagre gjenopprettingsnøkkelen for disken",
   "firstRun.themeBody": "Bytt når som helst med Super + Ctrl + T",
   "firstRun.themeTitle": "Prøv et annet tema",
   "firstRun.wifiBody": "Klikk for å konfigurere trådløst nettverk.",
