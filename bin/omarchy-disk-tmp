@@ -11,8 +11,10 @@
 # disk through an fstab entry, effective at the next boot, keeping nosuid,nodev
 # and the 1777 mode; systemd-tmpfiles still cleans /tmp entries older than 10
 # days (tmpfiles.d/tmp.conf). DEVICE defaults to the root disk; pass a scratch
-# disk's device for multi-disk setups. Idempotent: a no-op when an fstab /tmp
-# entry already exists or when /tmp is a symlink.
+# disk's device for multi-disk setups. A secondary disk gets nofail so a missing
+# disk never blocks boot, and an encrypted mapper without a /etc/crypttab entry
+# is rejected. Idempotent: a no-op when an fstab /tmp entry already exists or
+# when /tmp is a symlink.
 
 set -euo pipefail
 
@@ -35,8 +37,10 @@ if [[ -L /tmp ]]; then
   exit 0
 fi
 
+root_device=$(findmnt -no SOURCE / | sed 's/\[.*\]//')
+
 if [[ -z $device ]]; then
-  device=$(findmnt -no SOURCE / | sed 's/\[.*\]//')
+  device=$root_device
   if [[ $(findmnt -no FSTYPE /) != "btrfs" ]]; then
     echo "omarchy-disk-tmp: root is not btrfs; pass a btrfs DEVICE or keep the default tmpfs /tmp"
     exit 0
@@ -48,7 +52,28 @@ else
   fstype=$(blkid -o value -s TYPE "$device" 2>/dev/null || true)
   [[ $fstype == "btrfs" ]] || { echo "Error: $device is not btrfs (got: ${fstype:-unknown}); /tmp needs a subvolume" >&2; exit 1; }
   uuid=$(blkid -o value -s UUID "$device")
-  options="rw,noatime,nosuid,nodev,subvol=/@tmp"
+
+  if [[ $device == "$root_device" ]]; then
+    options="rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@tmp,nosuid,nodev"
+  else
+    # Only the root disk is guaranteed present at boot, so a secondary disk
+    # gets nofail and a short device timeout: a missing disk must never block
+    # startup, /tmp just falls back to the root filesystem.
+    options="rw,noatime,nosuid,nodev,nofail,x-systemd.device-timeout=10s,subvol=/@tmp"
+
+    # An encrypted mapper opened only for this session (omarchy-drive-mount
+    # uses udisksctl, which creates no boot-time unlock) would be absent at
+    # boot; require a /etc/crypttab entry for its LUKS parent.
+    if [[ -e /sys/class/block/${device##*/}/dm ]]; then
+      slave=$(ls "/sys/class/block/${device##*/}/dm/slaves/" 2>/dev/null | head -1)
+      luks_uuid=$(blkid -o value -s UUID "/dev/$slave" 2>/dev/null || true)
+      if [[ -n $luks_uuid ]] && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+(UUID=)?$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/$slave([[:space:]]|$)" /etc/crypttab 2>/dev/null; then
+        echo "Error: $device is an encrypted mapper with no /etc/crypttab entry for its LUKS parent; it will not exist at boot. Add it to /etc/crypttab first, or use the root disk." >&2
+        exit 1
+      fi
+    fi
+  fi
 fi
 
 # Create the subvolume at the top level of the device (sibling of @), the way
