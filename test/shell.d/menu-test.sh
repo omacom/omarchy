@@ -462,6 +462,38 @@ assertDeepEqual(
   'keybindings record parser keeps tabs inside command arguments and skips blank lines'
 )
 
+assertEqual(
+  menu.keybindingPinKey('SUPER + W / SUPER + Q               → Close window'),
+  'SUPER + W / SUPER + Q → Close window',
+  'keybinding pin key normalizes column padding'
+)
+assertDeepEqual(
+  menu.togglePinnedKeybinding(['SUPER + K → Keybindings'], 'SUPER + W   → Close window'),
+  ['SUPER + K → Keybindings', 'SUPER + W → Close window'],
+  'toggling an unpinned keybinding appends its normalized key'
+)
+assertDeepEqual(
+  menu.togglePinnedKeybinding(['SUPER + K → Keybindings', 'SUPER + W → Close window'], 'SUPER + K → Keybindings'),
+  ['SUPER + W → Close window'],
+  'toggling a pinned keybinding removes it'
+)
+
+const kbRows = [
+  { itemId: 'dmenu.0', label: 'SUPER + K       → Keybindings', section: '' },
+  { itemId: 'dmenu.1', label: 'SUPER + RETURN  → Terminal', section: '' },
+  { itemId: 'dmenu.2', label: 'SUPER + W       → Close window', section: '' }
+]
+assertDeepEqual(
+  menu.orderKeybindingsRows(kbRows, ['SUPER + W → Close window']).map(r => [r.itemId, r.section]),
+  [['dmenu.2', ''], ['dmenu.0', 'drilldown'], ['dmenu.1', 'drilldown']],
+  'pinned keybindings float to the top with a divider before the rest'
+)
+assertDeepEqual(
+  menu.orderKeybindingsRows(kbRows, []).map(r => [r.itemId, r.section]),
+  [['dmenu.0', ''], ['dmenu.1', ''], ['dmenu.2', '']],
+  'unpinned keybindings keep original order without a divider'
+)
+
 // Every glyph the menu draws in the Omarchy font is one the font carries. The
 // ranges come from the font itself, so a new glyph needs no edit here.
 const fontRanges = require('child_process')
