@@ -8,7 +8,7 @@ leaf="$ROOT/install/hardware/apple/fix-brcmfmac-5ghz.sh"
 nvram="$ROOT/default/firmware/apple/brcmfmac43602-pcie.txt"
 all="$ROOT/install/hardware/all.sh"
 migration="$ROOT/migrations/1787312531.sh"
-manual="$ROOT/manual/44-mac-support.md"
+manual="$ROOT/manual/05-mac-support.md"
 
 grep -q 'apple/fix-brcmfmac-5ghz.sh' "$all" ||
   fail "the BCM43602 5 GHz NVRAM runs during hardware setup"
