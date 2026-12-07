@@ -86,7 +86,7 @@ set_wifi_ps() {
 set_dsi_refresh() {
   local target_hz="$1" sig=""
   for d in /run/user/1000/hypr/*; do
-    [[ -S "$d/.socket.sock" ]] && { sig="${d##*/}"; break; }
+    [[ -S $d/.socket.sock ]] && { sig="${d##*/}"; break; }
   done
   [[ -n $sig ]] || return 0
   runuser -u omarchy -- env XDG_RUNTIME_DIR=/run/user/1000 HYPRLAND_INSTANCE_SIGNATURE="$sig" \

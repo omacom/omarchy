@@ -8,7 +8,7 @@ PHASE="${1:-post}"
 
 case "$PHASE" in
   pre)
-    if [[ -w "$SWITCH_STATE" ]]; then
+    if [[ -w $SWITCH_STATE ]]; then
       printf 'tp-suspend-en\n' > "$SWITCH_STATE"
     fi
     ;;

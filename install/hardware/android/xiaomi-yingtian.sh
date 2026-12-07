@@ -18,4 +18,8 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
     loa-autorotate.service \
     loa-backlight-watch.service \
     loa-batterysecret.service 2>/dev/null || true
+
+  systemctl --global enable \
+    loa-osk.service \
+    loa-touch-gestures.service 2>/dev/null || true
 fi

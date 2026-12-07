@@ -9,7 +9,7 @@ FLAG=/etc/loa/usb-gadget.enabled
 
 start_gadget() {
   [[ -d /config/usb_gadget ]] || mount -t configfs configfs /config 2>/dev/null || true
-  if [[ -e "$G/UDC" ]] && [[ -n "$(cat "$G/UDC" 2>/dev/null)" ]]; then
+  if [[ -e $G/UDC ]] && [[ -n $(cat "$G/UDC" 2>/dev/null) ]]; then
     return 0
   fi
 
@@ -17,9 +17,9 @@ start_gadget() {
   for i in $(seq 1 40); do
     udc=$(ls /sys/class/udc 2>/dev/null | head -1)
     [[ -n $udc ]] && break
-    if [[ $i == "10" ]]; then
+    if (( i == 10 )); then
       modprobe xring_usb_adsp_stub 2>/dev/null || insmod "/usr/lib/modules/$(uname -r)/ramdisk/xring_usb_adsp_stub.ko" 2>/dev/null || true
-    elif [[ $i == "25" ]]; then
+    elif (( i == 25 )); then
       echo 0 > "$XRUSB/dynamic_mode" 2>/dev/null || true
       echo 1 > "$XRUSB/dynamic_mode" 2>/dev/null || true
     fi
@@ -73,7 +73,7 @@ stop_gadget() {
   ip addr del 192.168.77.2/30 dev usb0 2>/dev/null || true
   ip link set usb0 down 2>/dev/null || true
 
-  if [[ -e "$G/UDC" ]]; then
+  if [[ -e $G/UDC ]]; then
     printf '' > "$G/UDC" 2>/dev/null || true
   fi
   rm -f "$G/configs/c.1/acm.usb0" "$G/configs/c.1/ecm.usb0" 2>/dev/null || true
@@ -82,7 +82,7 @@ stop_gadget() {
     "$G/strings/0x409" "$G" 2>/dev/null || true
 
   # Ensure dual-role dynamic extcon mode remains active for host/OTG + PD charging.
-  if [[ -w "$XRUSB/dynamic_mode" ]]; then
+  if [[ -w $XRUSB/dynamic_mode ]]; then
     echo 1 > "$XRUSB/dynamic_mode" 2>/dev/null || true
   fi
   echo "loa-usb: unbound gadget (dual-role active)"

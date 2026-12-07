@@ -7,9 +7,17 @@
 wpa_supplicant
 # Wireless configuration and power-save management.
 iw
-# Runtime helpers (autorotation, backlight watch, BT bridge, sleep inhibitor).
+# Runtime helpers (autorotation, backlight watch, BT bridge, sleep inhibitor,
+# tablet OSK supervisor, multi-finger touch gestures).
 python
+python-evdev
 # Touchscreen and stylus device discovery and quirks inspection.
 libinput
-# Virtio-GPU Venus Vulkan ICD paired with Bionic virgl_test_server.
-vulkan-virtio
+# Tablet-mode on-screen keyboard (switched with fcitx5 when docked/detached).
+squeekboard
+# Venus/Zink Mesa drivers, Virtio-GPU Venus Vulkan ICD, Bionic virgl_test_server,
+# and Bionic hardware helpers (loa-thp-launcher, loa-sensorhub-bridge).
+mesa-venus-android
+vulkan-virtio-android
+virglrenderer-android
+omarchy-android-tools

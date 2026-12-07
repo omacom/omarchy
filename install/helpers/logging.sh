@@ -77,7 +77,8 @@ omarchy_leaf_platform() {
       _platform_out=aarch64-gb10
       return 0
       ;;
-    hardware/android/*)
+    hardware/android/* | \
+      user/hardware/android/*)
       _platform_out=aarch64-android
       return 0
       ;;

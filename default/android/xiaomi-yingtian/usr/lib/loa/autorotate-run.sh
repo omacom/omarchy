@@ -8,7 +8,9 @@ prepare_chroot() {
   for m in shub_sensor shub_boot shub_direct_channel; do
     modprobe "$m" 2>/dev/null || echo "autorotate-run: modprobe $m failed/skipped" >&2
   done
-  /usr/lib/loa/busybox mdev -s 2>/dev/null || true
+  if [[ -x /usr/lib/loa/busybox ]]; then
+    /usr/lib/loa/busybox mdev -s 2>/dev/null || true
+  fi
 
   mkdir -p "$R"/{system,vendor,odm,dev,proc,sys,tmp,bin}
   mountpoint -q "$R/system" || mount --bind /android/system/system "$R/system"

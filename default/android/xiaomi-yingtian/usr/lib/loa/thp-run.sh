@@ -19,13 +19,13 @@ cp -f /usr/lib/loa/loa-thp-launcher "$R/bin/loa-thp-launcher"
 chmod 755 "$R/bin/loa-thp-launcher"
 
 for _ in $(seq 1 150); do
-  if [ -e /sys/class/touch/touch_dev/enable_touch_raw ] && [ -e /sys/bus/spi/devices/spi15.0/driver ] && [ -c /dev/xiaomi-touch ]; then
+  if [[ -e /sys/class/touch/touch_dev/enable_touch_raw && -e /sys/bus/spi/devices/spi15.0/driver && -c /dev/xiaomi-touch ]]; then
     break
   fi
   sleep 0.2
 done
 
-[ -e /sys/class/touch/touch_dev/enable_touch_raw ] && [ -e /sys/bus/spi/devices/spi15.0/driver ] && [ -c /dev/xiaomi-touch ]
+[[ -e /sys/class/touch/touch_dev/enable_touch_raw && -e /sys/bus/spi/devices/spi15.0/driver && -c /dev/xiaomi-touch ]]
 
 cd /
 export LD_LIBRARY_PATH=/odm/lib64:/vendor/lib64:/system/lib64:/system/lib64/bootstrap
