@@ -22,6 +22,11 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+  // shell.json's lock.style: "clock", "line" or "corner" add the time and the
+  // network and battery state around the field. Anything else is the plain lock.
+  property string style: "plain"
+
+  readonly property bool statusShown: ["clock", "line", "corner"].indexOf(style) !== -1
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -156,6 +161,20 @@ Item {
       onPositionChanged: root.wakeRequested()
     }
 
+    // Only while the lock shows: the preview's view exists all session, and
+    // its clock would otherwise tick behind a window nobody sees.
+    Loader {
+      objectName: "lockStatusLoader"
+      anchors.fill: parent
+      active: root.statusShown && root.loadBackground
+      sourceComponent: LockStatus {
+        style: root.style
+        fieldTop: inputField.y
+        fieldBottom: inputField.y + inputField.height
+        belowFieldOffset: fingerprintNotice.visible ? fingerprintNotice.height + 18 : 0
+      }
+    }
+
     BorderSurface {
       id: inputField
       width: root.fieldWidth
@@ -279,6 +298,7 @@ Item {
     // is not intuitive that it signals a broken reader — so the words carry the
     // explanation and the icon only reinforces it.
     Text {
+      id: fingerprintNotice
       objectName: "fingerprintUnavailableNotice"
       textFormat: Text.PlainText
       anchors.top: inputField.bottom

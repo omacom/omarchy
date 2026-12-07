@@ -540,6 +540,7 @@ Item {
         backgroundVersion: wallpaperRequest.version
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
+        style: root.lockStyle
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
@@ -579,6 +580,7 @@ Item {
       backgroundVersion: wallpaperRequest.version
       backgroundVersionPrefix: wallpaperRequest.versionPrefix
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
+      style: root.lockStyle
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
       authenticatingPassword: false
@@ -652,6 +654,10 @@ Item {
   readonly property var backgroundService: {
     var _ = root.shell ? root.shell.services : null
     return root.shell ? root.shell.serviceFor("omarchy.background") : null
+  }
+  readonly property string lockStyle: {
+    var config = root.shell && root.shell.shellConfig ? root.shell.shellConfig.lock : null
+    return config && typeof config.style === "string" ? config.style : "plain"
   }
   readonly property string lockWallpaperPath: videoBackground ? videoPosterPath : backgroundPath
   readonly property string lockWallpaperUrl: lockWallpaperPath && !Util.isVideoPath(lockWallpaperPath)

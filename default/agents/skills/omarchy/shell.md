@@ -79,3 +79,14 @@ automatically. If a change somehow fails to apply, force a reload with
 Set `idle.screensaver` and `idle.lock` in `~/.config/omarchy/shell.json`,
 in seconds since user idle began. Example: "lock after ten minutes" means
 setting `idle.lock` to `600`.
+
+The lock screen shows only the password field. Set `lock.style` in the same
+file to add the time and the network and battery state around it: `"clock"`
+(large time and date above the field, status in the corner), `"line"` (one
+line under the field), or `"corner"` (status in the corner, no clock). Leave
+it out, or set `"plain"`, for the field alone. `omarchy-shell lock preview`
+shows the result without locking; a click closes it.
+
+```json
+"lock": { "style": "clock" }
+```
