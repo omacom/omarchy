@@ -861,7 +861,7 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
           for other in registry["accounts"]
         ):
           if home == primary_home(provider):
-            login = "env -u CLAUDE_CONFIG_DIR claude auth login"
+            login = "env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude auth login"
           else:
             login = "env " + shlex.join([f"CLAUDE_CONFIG_DIR={home}", "claude", "auth", "login"])
           raise AccountError(tr("omarchy-i18n agents.reauthSharedLogin", "%1 shares a Claude sign-in with another account. To restore it, run %2", label_of(account), login))

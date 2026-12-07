@@ -974,17 +974,24 @@ if OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
   omarchy-agent-account-add --reauth main claude </dev/null >"$test_tmp/shared-reauth" 2>&1; then
   fail "--reauth refuses an account ID it can no longer verify"
 fi
-grep -Fq "Main shares a Claude sign-in with another account. To restore it, run env -u CLAUDE_CONFIG_DIR claude auth login" "$test_tmp/shared-reauth" &&
-  [[ $(claude_account) == u-events ]] ||
+recovery=$(sed -n 's/^Main shares a Claude sign-in with another account\. To restore it, run //p' "$test_tmp/shared-reauth")
+[[ -n $recovery && $(claude_account) == u-events ]] ||
   fail "--reauth gives the direct sign-in command for the default home" "$(cat "$test_tmp/shared-reauth")"
+PATH="$dispatchers:$cli_only_path" CLAUDE_CONFIG_DIR="$accounts/claude/events" OMARCHY_AGENT_CLAUDE_HOME="$accounts/claude/events" \
+  OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com bash -c "$recovery"
+[[ $(claude_account) == u-main && $(jq -r .oauthAccount.accountUuid "$accounts/claude/events/.claude.json") == u-events ]] ||
+  fail "the default-home recovery command bypasses the dispatcher account pin"
+
+# Recreate the collision before moving Main's login to its parked home.
+OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com claude auth login
 omarchy-agent-account-use claude events >/dev/null
 if OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
   omarchy-agent-account-add --reauth main claude </dev/null >"$test_tmp/shared-reauth" 2>&1; then
   fail "--reauth also refuses the unverifiable account ID when its login is parked"
 fi
-grep -Fq "env CLAUDE_CONFIG_DIR=$parked claude auth login" "$test_tmp/shared-reauth" ||
-  fail "--reauth gives the direct sign-in command for the parked home" "$(cat "$test_tmp/shared-reauth")"
-CLAUDE_CONFIG_DIR="$parked" OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com claude auth login
+recovery=$(sed -n 's/^Main shares a Claude sign-in with another account\. To restore it, run //p' "$test_tmp/shared-reauth")
+[[ -n $recovery ]] || fail "--reauth gives the direct sign-in command for the parked home" "$(cat "$test_tmp/shared-reauth")"
+PATH="$dispatchers:$cli_only_path" OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com bash -c "$recovery"
 omarchy-agent-account-state refresh claude
 [[ $(jq -r '.accounts[] | select(.primary).accountId' "$accounts/claude.json") == u-main && $(claude_account) == u-events ]] ||
   fail "signing in directly restores the parked account without changing the seated one"
