@@ -134,8 +134,14 @@ hold_fixture=$test_tmp/hold
 mkdir -p "$fake_bin"
 sed -e "s|/run/omarchy-splash-hold/adopt|$adopt|g" \
     -e "s|/run/omarchy-splash/session.pid|$test_tmp/session.pid|g" \
+    -e "s|^proc=/proc$|proc=$proc|" \
+    -e "s|^dri=/dev/dri$|dri=$dri|" \
+    -e "s|^drm=/sys/class/drm$|drm=$drm|" \
     "$hold" >"$hold_fixture"
 grep -qF "$adopt" "$hold_fixture" || fail "hold fixture writes its adoption marker in the test dir"
+for assignment in "proc=$proc" "dri=$dri" "drm=$drm"; do
+  grep -qxF "$assignment" "$hold_fixture" || fail "hold fixture uses $assignment"
+done
 cat >"$fake_bin/pidof" <<'SH'
 #!/bin/bash
 exit 1
@@ -169,3 +175,46 @@ wait "$live_session" 2>/dev/null || true
 [[ ! -e $adopt ]] ||
   fail "hold does not create the adoption marker for a running splash with no open display"
 pass "hold notifies systemd and exits 0 when the splash has no display open"
+
+# A socket pathname can be watched but cannot be opened as a file. Give the
+# splash one of those alongside a card logind can take.
+perl -MIO::Socket::UNIX -MSocket=SOCK_STREAM -e '
+  IO::Socket::UNIX->new(Type => SOCK_STREAM, Local => $ARGV[0], Listen => 1) or die $!
+' "$dri/card3"
+process 100 "0::/init.scope" 3 "$dri/card0" 4 "$dri/card3"
+process 300 "0::/system.slice/systemd-logind.service" 20 "$dri/card0"
+cat >"$fake_bin/pidof" <<'SH'
+#!/bin/bash
+case $1 in
+  omarchy-splashd) echo 100 ;;
+  systemd-logind) echo 300 ;;
+  *) exit 1 ;;
+esac
+SH
+cat >"$fake_bin/inotifywait" <<'SH'
+#!/bin/bash
+echo "Watches established." >&2
+SH
+cat >"$fake_bin/perl" <<'SH'
+#!/bin/bash
+# The fixture's regular file stands in for a DRM card with no master to drop.
+[[ $# == 4 && -f /proc/self/fd/${4%%:*} ]]
+SH
+chmod +x "$fake_bin/inotifywait" "$fake_bin/perl"
+
+rm -f "$adopt" "$test_tmp/notified"
+out=$(PATH="$fake_bin:$PATH" bash "$hold_fixture" 2>&1) ||
+  fail "hold keeps the openable card after another card fails to open" "$out"
+[[ $(cat "$test_tmp/notified") == "--ready" ]] || fail "hold notifies systemd with one card held" "$out"
+[[ $out == *"holding $dri/card0 for the next compositor"* && $out == *"letting go: a session has every display"* ]] ||
+  fail "hold waits only for cards it opened" "$out"
+pass "hold keeps the openable card and waits only for it"
+
+rm -f "$proc/100/fd/3" "$adopt" "$test_tmp/notified"
+out=$(PATH="$fake_bin:$PATH" bash "$hold_fixture" 2>&1) ||
+  fail "hold exits successfully when every open fails" "$out"
+[[ $out == *"could not open any splash display"* ]] ||
+  fail "hold reaches the open-failure path when every open fails" "$out"
+[[ $(cat "$test_tmp/notified") == "--ready" && ! -e $adopt ]] ||
+  fail "hold notifies systemd without adopting a display when every open fails" "$out"
+pass "hold notifies systemd without adopting a display when every open fails"

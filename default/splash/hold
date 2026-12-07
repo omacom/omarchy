@@ -136,9 +136,17 @@ fi
 # Opened once the watch is up, which would otherwise keep them open too.
 opened=()
 for node in "${nodes[@]}"; do
-  exec {fd}<"$node" || exit 1
-  opened+=("$fd:$node")
+  # A powered-off GPU can still be open in the splash but refuse a new open.
+  if exec {fd}<"$node"; then
+    opened+=("$fd:$node")
+  fi
 done
+nodes=("${opened[@]#*:}")
+if (( ${#nodes[@]} == 0 )); then
+  echo "could not open any splash display" >&2
+  systemd-notify --ready
+  exit 0
+fi
 drop_master "${opened[@]}" || exit 1
 
 touch "$adopt"
