@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "راه‌اندازی حسگر اثر انگشت",
   "firstRun.keybindingsBody": "Super + K برای برگهٔ تقلب.\nSuper + Space برای منوی Omarchy.",
   "firstRun.keybindingsTitle": "یادگیری میانبرها",
+  "firstRun.recoveryKeyBody": "دیسک‌تان به این رایانه قفل شده است. این کلید را برای مواقع تعمیر یا بازنشانی ذخیره کنید.",
+  "firstRun.recoveryKeyTitle": "کلید بازیابی دیسک‌تان را ذخیره کنید",
   "firstRun.themeBody": "هر زمان با Super + Ctrl + T تغییرش دهید",
   "firstRun.themeTitle": "تم دیگری را امتحان کنید",
   "firstRun.wifiBody": "برای پیکربندی شبکهٔ بی‌سیم کلیک کنید.",

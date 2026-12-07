@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Seadista sõrmejäljelugeja",
   "firstRun.keybindingsBody": "Super + K näitab spikrit.\nSuper + Space avab Omarchy menüü.",
   "firstRun.keybindingsTitle": "Õpi kiirklahve",
+  "firstRun.recoveryKeyBody": "Ketas on seotud selle arvutiga. Salvesta see võti remondi või lähtestamise puhuks.",
+  "firstRun.recoveryKeyTitle": "Salvesta ketta taastevõti",
   "firstRun.themeBody": "Vaheta igal ajal Super + Ctrl + T klahvidega",
   "firstRun.themeTitle": "Proovi teist teemat",
   "firstRun.wifiBody": "Klõpsa traadita võrgu seadistamiseks.",

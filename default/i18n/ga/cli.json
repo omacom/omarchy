@@ -180,6 +180,8 @@
   "firstRun.fingerprintTitle": "Socraigh Léitheoir Méarloirg",
   "firstRun.keybindingsBody": "Super + K don bhileog aicearraí.\nSuper + Space do Roghchlár Omarchy.",
   "firstRun.keybindingsTitle": "Foghlaim Aicearraí",
+  "firstRun.recoveryKeyBody": "Tá do dhiosca faoi ghlas ar an ríomhaire seo. Sábháil an eochair seo ar eagla deisiúcháin nó athshocraithe.",
+  "firstRun.recoveryKeyTitle": "Sábháil eochair aisghabhála do dhiosca",
   "firstRun.themeBody": "Athraigh é am ar bith le Super + Ctrl + T",
   "firstRun.themeTitle": "Bain triail as téama eile",
   "firstRun.wifiBody": "Cliceáil chun an líonra gan sreang a chumrú.",

@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Настройте четеца за пръстови отпечатъци",
   "firstRun.keybindingsBody": "Super + K за бърз справочник.\nSuper + Space за менюто на Omarchy.",
   "firstRun.keybindingsTitle": "Научи клавишните комбинации",
+  "firstRun.recoveryKeyBody": "Дискът ви е заключен към този компютър. Запазете този ключ в случай на ремонт или нулиране.",
+  "firstRun.recoveryKeyTitle": "Запазете ключа за възстановяване на диска",
   "firstRun.themeBody": "Смени я по всяко време със Super + Ctrl + T",
   "firstRun.themeTitle": "Пробвай друга тема",
   "firstRun.wifiBody": "Кликни, за да настроиш безжичната мрежа.",
