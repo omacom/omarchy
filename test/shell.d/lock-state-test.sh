@@ -476,4 +476,18 @@ lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
 
+// A bound key like volume lights the panel without waking the lock, and the
+// idle monitor blanks it again: at a prompt waiting for the user too, as the
+// countdown does, but not while a check waits on PAM.
+const idleMonitorBody = serviceQml.match(/id: lockIdleMonitor[\s\S]*?onIsIdleChanged: \{([\s\S]*?)\n    \}/)[1]
+function idleBlanks(authenticatingPassword, awaitingResponse) {
+  const ctx = { isIdle: true, idleBlankTimer: { running: false }, blanked: false }
+  ctx.root = { lockRequested: true, authenticatingPassword, awaitingResponse, runBlank() { ctx.blanked = true } }
+  require('vm').runInNewContext(idleMonitorBody, ctx)
+  return ctx.blanked
+}
+assertEqual(idleBlanks(true, true), true, 'quiet input at a waiting prompt blanks the lock')
+assertEqual(idleBlanks(true, false), false, 'quiet input while PAM checks keeps the lock lit')
+assertEqual(idleBlanks(false, false), true, 'quiet input with no check blanks the lock')
+
 JS

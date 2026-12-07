@@ -990,7 +990,7 @@ Item {
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
     onIsIdleChanged: {
-      if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
+      if (isIdle && root.lockRequested && (!root.authenticatingPassword || root.awaitingResponse) && !idleBlankTimer.running) root.runBlank()
     }
   }
 
