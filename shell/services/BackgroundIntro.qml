@@ -118,8 +118,8 @@ Item {
     if (startupMediaReady && startupPending) console.log("omarchy-shell startup-media-ready")
   }
 
-  // The in-process startup cover draws the boot splash's look (pure black
-  // #000000 background and accent logo, or first-boot setup picture) on
+  // The in-process startup cover draws the boot splash's look (theme splash
+  // background and accent logo, or first-boot setup picture) on
   // WlrLayer.Overlay ("omarchy-background") while startupPending is true,
   // taking over seamlessly from Hyprland's misc:startup_hold_layer without
   // spawning a second Quickshell process. Mounting it immediately releases
@@ -214,9 +214,9 @@ Item {
         onTriggered: startupCoverRoot.coverGraceElapsed = true
       }
 
-      // Two-stage dissolve through the dark splash background: the OMARCHY
+      // Two-stage dissolve through the splash background: the OMARCHY
       // wordmark clears completely first so it never ghosts over the incoming
-      // desktop/intro, then the dark veil lifts as the held intro starts.
+      // desktop/intro, then the background veil lifts as the held intro starts.
       SequentialAnimation {
         id: startupCoverReveal
 
@@ -290,7 +290,7 @@ Item {
 
           Rectangle {
             anchors.fill: parent
-            color: "#000000"
+            color: Commons.Color.splashBackground
             opacity: startupCoverRoot.coverOpacity
 
             Image {
