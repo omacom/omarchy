@@ -1,0 +1,354 @@
+#!/bin/bash
+
+# Repo-wide lint for migrations/*.sh. Per-migration tests were removed because
+# shipped migrations run once and freeze; this fast check guards the structural,
+# syntax, privilege, and locale invariants across all of them.
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+require_command python3
+
+python3 - "$ROOT" <<'PYTHON'
+import os, re, stat, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+NAME_RE = re.compile(r"^[0-9]{10}\.sh$")
+ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+REDIR_OP_RE = re.compile(r"^(?:\d?|&)>|>&$")
+HEREDOC_RE = re.compile(r"(?<!<)<<(-?)\s*\\?['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
+STRIP_LIT_RE = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|(?:^|[\s;|&()])#.*""")
+CONTROL_WORDS = {"if", "elif", "then", "else", "do", "while", "until", "!", "time"}
+SUDO_ARG_FLAGS = set("CDRTUacghprtu")
+SUDO_LONG_ARGS = {"--user", "--group", "--prompt", "--chdir", "--host", "--role", "--type", "--other-user", "--chroot"}
+LOCALE_SAFE = {"C", "C.UTF-8", "C.utf8", "POSIX"}
+
+# Frozen legacy migrations predating the locale and grep -m1 checks.
+# Stale entries fail this test so the allowlists can only shrink.
+LOCALE_ALLOWLIST = frozenset({"1795792977.sh", "1796287624.sh", "1796300946.sh"})
+GREP_O_ALLOWLIST = frozenset({"1795792977.sh"})
+
+
+def logical_lines(text):
+    lines = text.splitlines()
+    joined, buf, start, heredoc = [], "", 1, None
+    for idx, line in enumerate(lines):
+        lineno = idx + 1
+        if heredoc is not None:
+            delim, strip_tabs = heredoc
+            if (line.lstrip("\t") if strip_tabs else line) == delim:
+                heredoc = None
+            continue
+        stripped = line.rstrip()
+        if stripped.lstrip().startswith("#") and (not buf or buf.rstrip().endswith(("|", "|&"))):
+            continue
+        if not buf:
+            start = lineno
+        bare = STRIP_LIT_RE.sub(" ", line)
+        if "<<<" not in bare and "((" not in bare:
+            m = HEREDOC_RE.search(bare)
+            if m:
+                delim, strip_tabs = m.group(2), m.group(1) == "-"
+                if any((l.lstrip("\t") if strip_tabs else l) == delim for l in lines[idx + 1:]):
+                    heredoc = (delim, strip_tabs)
+        if (len(stripped) - len(stripped.rstrip("\\"))) % 2 == 1:
+            buf += stripped[:-1] + " "
+            continue
+        combined = buf + line
+        tail = combined.rstrip()
+        if tail.endswith("|&") or (tail.endswith("|") and not tail.endswith("||")):
+            buf = combined + " "
+            continue
+        joined.append((start, combined))
+        buf = ""
+    return joined + ([(start, buf)] if buf else [])
+
+
+def scan_pipelines(line):
+    """Single-pass quote/comment/cmdsub-aware split into (stages, merged_set)."""
+    out, frames, stack = [], [], []
+    pipe, stage, merged, buf = [], [], set(), None
+
+    def flush_tok():
+        nonlocal buf
+        if buf is not None:
+            stage.append("".join(buf))
+            buf = None
+
+    def flush_stage():
+        flush_tok()
+        if stage:
+            pipe.append(list(stage))
+            stage.clear()
+
+    def flush_pipe():
+        flush_stage()
+        if pipe:
+            out.append((list(pipe), set(merged)))
+            pipe.clear()
+            merged.clear()
+
+    i, n = 0, len(line)
+    while i < n:
+        ch, top = line[i], (stack[-1] if stack else None)
+        if top != "sq" and line[i:i + 2] == "$(":
+            frames.append((pipe, stage, merged, buf))
+            pipe, stage, merged, buf = [], [], set(), None
+            stack.append("cmd")
+            i += 2
+            continue
+        if top == "sq":
+            if ch == "'": stack.pop()
+            else: buf.append(ch)
+            i += 1
+            continue
+        if top == "dq":
+            if ch == "\\" and i + 1 < n: buf.append(line[i + 1]); i += 2; continue
+            if ch == '"': stack.pop()
+            else: buf.append(ch)
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            buf = (buf or []) + [line[i + 1]]; i += 2; continue
+        if ch in ("'", '"'):
+            if buf is None: buf = []
+            stack.append("sq" if ch == "'" else "dq"); i += 1; continue
+        if ch == "#" and buf is None: break
+        if ch.isspace(): flush_tok(); i += 1; continue
+        if ch == "(": flush_pipe(); stack.append("paren"); i += 1; continue
+        if ch == ")" and top in ("cmd", "paren"):
+            flush_pipe()
+            if stack.pop() == "cmd": pipe, stage, merged, buf = frames.pop()
+            i += 1; continue
+        if line[i:i + 2] in ("&&", "||"): flush_pipe(); i += 2; continue
+        if line[i:i + 2] == "|&": flush_stage(); merged.add(len(pipe) - 1); i += 2; continue
+        if ch == "|": flush_stage(); i += 1; continue
+        if ch in (";", "`", ")", "{", "}"): flush_pipe(); i += 1; continue
+        if ch == "&" and (i == 0 or line[i - 1] not in "<>") and (i + 1 >= n or line[i + 1] != ">"):
+            flush_pipe(); i += 1; continue
+        if ch == ">" and buf and "".join(buf) not in ("1", "2", "&"):
+            flush_tok()
+        buf = (buf or []) + [ch]
+        i += 1
+
+    flush_pipe()
+    return out
+
+
+def parse_stage(toks):
+    i, has_lc, redirs, words = 0, False, [], []
+    while i < len(toks) and toks[i] in CONTROL_WORDS:
+        i += 1
+    while i < len(toks) and ASSIGN_RE.match(toks[i]):
+        k, v = toks[i].split("=", 1)
+        has_lc |= (k == "LC_ALL" and v in LOCALE_SAFE)
+        i += 1
+    while i < len(toks):
+        t = toks[i]
+        if REDIR_OP_RE.fullmatch(t) and i + 1 < len(toks):
+            redirs.append(t + toks[i + 1]); i += 2
+        elif re.match(r"^(?:\d?|&)>[>&]?", t):
+            redirs.append(t); i += 1
+        else:
+            words.append(t); i += 1
+    return (words[0], words[1:], has_lc, redirs) if words else (None, [], has_lc, redirs)
+
+
+def unwrap(cmd, args, has_lc):
+    has_sudo_v = False
+    while cmd:
+        base = os.path.basename(cmd)
+        if base not in ("env", "command", "sudo"):
+            break
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a == "--": i += 1; break
+            if base == "sudo":
+                if a == "--validate": has_sudo_v = True; i += 1; continue
+                if a in SUDO_LONG_ARGS: i += 2; continue
+                if a.startswith("-") and not a.startswith("--") and len(a) > 1:
+                    skip = False
+                    for j, ch in enumerate(a[1:]):
+                        if ch == "v": has_sudo_v = True
+                        elif ch in SUDO_ARG_FLAGS: skip = (j == len(a) - 2); break
+                    i += 2 if skip else 1; continue
+            if base == "env" and a in ("-u", "-C", "-S"): i += 2; continue
+            if a.startswith("-") and a != "-": i += 1; continue
+            if base in ("env", "sudo") and ASSIGN_RE.match(a):
+                k, v = a.split("=", 1)
+                has_lc |= (k == "LC_ALL" and v in LOCALE_SAFE)
+                i += 1; continue
+            break
+        cmd, args = (args[i], args[i + 1:]) if i < len(args) else (None, [])
+    return cmd, args, has_lc, has_sudo_v
+
+
+def grep_o_unbounded(cmd, args):
+    if not cmd or os.path.basename(cmd) != "grep":
+        return False
+    has_o, has_m1, i = False, False, 0
+    while i < len(args) and args[i] != "--":
+        a = args[i]
+        if a == "--only-matching": has_o = True
+        elif a == "--max-count=1": has_m1 = True
+        elif a == "--max-count": has_m1 = (i + 1 < len(args) and args[i + 1] == "1"); i += 1
+        elif a.startswith("-") and not a.startswith("--") and len(a) > 1:
+            for j, ch in enumerate(a[1:]):
+                if ch == "o": has_o = True
+                elif ch == "m":
+                    rest = a[j + 2:]
+                    has_m1 = (rest == "1") if rest else (i + 1 < len(args) and args[i + 1] == "1")
+                    i += (not rest); break
+                elif ch in "ef": i += (j == len(a) - 2); break
+        i += 1
+    return has_o and not has_m1
+
+
+def check_pipeline(name, lineno, stages, merged, errors, locale_hits, grep_o_hits):
+    unwrapped = []
+    for st in stages:
+        cmd, args, has_lc, redirs = parse_stage(st)
+        ucmd, uargs, ulc, sudo_v = unwrap(cmd, args, has_lc) if cmd else (None, [], has_lc, False)
+        if sudo_v:
+            errors.append(f"{name}:{lineno}: must not use sudo -v (prompts under verifypw=all)")
+        unwrapped.append((ucmd, uargs, ulc, redirs))
+
+    for s_idx, (pcmd, pargs, plc, redirs) in enumerate(unwrapped):
+        if not pcmd or os.path.basename(pcmd) != "pacman":
+            continue
+        short, longs = set(), set()
+        for a in pargs:
+            if a == "--": break
+            if a.startswith("--"): longs.add(a.split("=", 1)[0])
+            elif a.startswith("-"): short.update(a[1:])
+        is_q, is_s = ("Q" in short or "--query" in longs), ("S" in short or "--sync" in longs)
+        is_i, is_o, is_quiet = ("i" in short or "--info" in longs), ("o" in short or "--owns" in longs), ("q" in short or "--quiet" in longs)
+        if (is_q and (is_o or is_i)) or (is_s and is_i):
+            out_null, err_merged = False, False
+            for r in redirs:
+                if r in ("&>/dev/null", ">&/dev/null"): out_null, err_merged = True, False
+                elif r in (">/dev/null", "1>/dev/null"): out_null = True
+                elif r == "2>&1": err_merged = not out_null
+                elif r == "2>/dev/null": err_merged = False
+            if s_idx in merged:
+                err_merged = not out_null
+            if ((not out_null and not (is_q and is_o and is_quiet)) or err_merged) and not plc:
+                locale_hits.setdefault(name, []).append(lineno)
+        if is_s and is_i and any(grep_o_unbounded(gcmd, gargs) for gcmd, gargs, _, _ in unwrapped[s_idx + 1:]):
+            grep_o_hits.setdefault(name, []).append(lineno)
+
+
+def lint_dir(migrations_dir, *, locale_allowlist=frozenset(), grep_o_allowlist=frozenset()):
+    errors, syntax_targets, locale_hits, grep_o_hits = [], [], {}, {}
+    entries = sorted(migrations_dir.iterdir())
+    if not entries:
+        return ["migrations directory is empty"], 0
+
+    for p in entries:
+        name = p.name
+        if p.is_symlink() or not p.is_file() or not NAME_RE.fullmatch(name):
+            errors.append(f"{name}: must be a regular file named <10-digit unix timestamp>.sh")
+            continue
+        mode = stat.S_IMODE(p.stat().st_mode)
+        if mode & 0o111:
+            errors.append(f"{name}: must not be executable (mode {mode:04o}, expected non-executable)")
+        text = p.read_text(errors="replace")
+        lines = text.splitlines()
+        if lines and lines[0].startswith("#!"):
+            errors.append(f"{name}:1: must not have a shebang line")
+        first = next((l.strip() for l in lines if l.strip() and not l.strip().startswith("#")), "")
+        if not re.match(r"^echo(?:\s|$)", first):
+            errors.append(f"{name}: first non-empty non-comment line must start with echo")
+        syntax_targets.append(p)
+        for lineno, raw in logical_lines(text):
+            for stages, merged in scan_pipelines(raw):
+                check_pipeline(name, lineno, stages, merged, errors, locale_hits, grep_o_hits)
+
+    run_bash = lambda f: subprocess.run(["bash", "-n", str(f)], capture_output=True, text=True)
+    if len(syntax_targets) > 4:
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
+            results = list(pool.map(run_bash, syntax_targets))
+    else:
+        results = [run_bash(f) for f in syntax_targets]
+    for p, res in zip(syntax_targets, results):
+        if res.returncode:
+            errors.append(f"{p.name}: bash -n failed: {res.stderr.strip()}")
+
+    for label, hits, allow, msg in (
+        ("LOCALE_ALLOWLIST", locale_hits, locale_allowlist, "pacman -Qo/-Qi/-Si output parsed without LC_ALL=C"),
+        ("GREP_O_ALLOWLIST", grep_o_hits, grep_o_allowlist, "pacman -Si piped to grep -o without -m1"),
+    ):
+        for name, lns in sorted(hits.items()):
+            if name not in allow:
+                errors.extend(f"{name}:{ln}: {msg}" for ln in lns)
+        for stale in sorted(allow - set(hits)):
+            errors.append(f"{stale}: stale {label} entry (remove it)")
+    return errors, len(entries)
+
+
+root = Path(sys.argv[1])
+real_errors, count = lint_dir(root / "migrations", locale_allowlist=LOCALE_ALLOWLIST, grep_o_allowlist=GREP_O_ALLOWLIST)
+if real_errors:
+    print("not ok - migrations lint found violations", file=sys.stderr)
+    print("\n".join(f"  {e}" for e in real_errors), file=sys.stderr)
+    sys.exit(1)
+print(f"ok - all {count} migrations pass lint checks")
+
+# Self-tests: prove every rule rejects violations and accepts valid migrations.
+VALID = """# comment ending with \\
+
+echo "not sudo -v; $(hostname) sudo -v"
+echo "a; sudo -v">/dev/null
+sudo true
+sudo rm -v /tmp/x
+sudo journalctl --vacuum-size=100M
+LC_ALL=C pacman -Si foo | awk '{print}'
+LC_ALL="C" pacman -Qi foo
+env LC_ALL=C pacman -Qo /etc/foo
+pacman -Si foo >"/dev/null" 2>&1
+pacman -Si foo &>/dev/null
+pacman -Qo /etc/foo &>/dev/null
+pacman -Qoq /etc/foo 2>/dev/null
+LC_ALL=C pacman -Si foo | grep -o -m1 'a=[^ ]*'
+LC_ALL=C pacman -Si foo | grep -om1 'a=[^ ]*'
+LC_ALL=C pacman -Si foo | grep -o --max-count=1 'a=[^ ]*'
+sed 's/#.*//' <<\\EOF >/dev/null
+sudo -v
+pacman -Si foo
+EOF
+"""
+
+CASES = [
+    ("accepts valid migration shapes and 0664 checkout mode", {"1799999999.sh": (VALID, 0o664)}, None, 0, {}),
+    ("rejects non-timestamp filename and symlink", {"bad-name.sh": "echo hi\n", "1799999999.sh": "SYMLINK"}, "must be a regular file", 2, {}),
+    ("rejects executable migration", {"1799999999.sh": ("echo hi\n", 0o755)}, "must not be executable", 1, {}),
+    ("rejects shebang line", {"1799999999.sh": "#!/bin/bash\necho hi\n"}, "shebang", 1, {}),
+    ("rejects bash syntax error", {"1799999999.sh": "echo hi\nif true; then\n"}, "bash -n failed", 1, {}),
+    ("rejects missing leading echo", {"1799999999.sh": "# note\ntrue\necho hi\n"}, "start with echo", 1, {}),
+    ("rejects sudo -v, --validate, subshell, brace group, and <<EOF in quotes", {"1799999999.sh": 'echo "note <<EOF>>"\n{ sudo -v; }\nx="$(grep " # " /etc/hosts && sudo --validate)"\nsudo -nv\n'}, "sudo -v", 3, {}),
+    ("rejects pacman -Si, -Qi, -Qo, and -Qoq |& without LC_ALL=C", {"1799999999.sh": "echo hi\nsudo -nu root pacman -Si foo | awk '{print}'\npacman -Qi foo\npacman -Qo /etc/foo\npacman -Qoq /etc/foo 2>/dev/null |& grep foo\n"}, "without LC_ALL=C", 4, {}),
+    ("rejects wrapped pacman -Si | grep -o (with mid-pipe comment) and -m2", {"1799999999.sh": "echo hi\nLC_ALL=C pacman -Si foo |\n  # match version\n  command grep -o 'a=[^ ]*'\nLC_ALL=C pacman -Si foo | grep -o -m2 'a=[^ ]*' | head -n 1\n"}, "without -m1", 2, {}),
+    ("rejects stale allowlist entries", {"1799999999.sh": "echo hi\n"}, "stale ", 2, {"locale_allowlist": frozenset({"1799999999.sh"}), "grep_o_allowlist": frozenset({"1799999999.sh"})}),
+]
+
+for desc, files, expected, want_n, kwargs in CASES:
+    with tempfile.TemporaryDirectory() as td:
+        for fname, spec in files.items():
+            p = Path(td) / fname
+            if spec == "SYMLINK":
+                p.symlink_to("/dev/null")
+            else:
+                body, mode = spec if isinstance(spec, tuple) else (spec, 0o644)
+                p.write_text(body); p.chmod(mode)
+        errs, _ = lint_dir(Path(td), **kwargs)
+    hits = [e for e in errs if expected and expected in e]
+    bad_syntax = expected != "bash -n failed" and any("bash -n" in e for e in errs)
+    if (bool(errs) if expected is None else (len(hits) != want_n or bad_syntax)):
+        print(f"not ok - {desc}: expected {want_n}x {expected!r}, got {errs}", file=sys.stderr)
+        sys.exit(1)
+    print(f"ok - {desc}")
+PYTHON
