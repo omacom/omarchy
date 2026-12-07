@@ -1171,6 +1171,7 @@ cleanup_retired_services() {
   done
   as_root systemctl disable systemd-networkd-wait-online.service >/dev/null 2>&1 || true
   as_root systemctl mask systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+  retire_conflicting_iwd_service
 
   cleanup_retired_user_unit_files
   if [[ -S $target_runtime_dir/bus ]]; then
@@ -1341,6 +1342,71 @@ run_post_upgrade_update_steps() {
 enable_system_service() {
   local unit="$1"
   as_root systemctl enable "$unit" >/dev/null 2>&1 || warn "Could not enable $unit; it may not be installed on this system."
+}
+
+system_unit_enabled() {
+  local unit="$1" state
+  state=$(as_root systemctl is-enabled "$unit" 2>/dev/null || true)
+  [[ $state == enabled || $state == enabled-runtime ]]
+}
+
+networkmanager_uses_iwd() {
+  local conf_root="${OMARCHY_NM_ROOT:-}"
+  local file backend="" parsed=""
+
+  for file in \
+    "$conf_root/usr/lib/NetworkManager/conf.d"/*.conf \
+    "$conf_root/run/NetworkManager/conf.d"/*.conf \
+    "$conf_root/etc/NetworkManager/NetworkManager.conf" \
+    "$conf_root/etc/NetworkManager/conf.d"/*.conf; do
+    [[ -f $file ]] || continue
+    parsed=$(
+      as_root awk '
+        /^[[:space:]]*[#;]/ { next }
+        /^[[:space:]]*\[/ {
+          section = $0
+          sub(/^[[:space:]]*\[/, "", section)
+          sub(/\].*$/, "", section)
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", section)
+          next
+        }
+        section == "device" && /^[[:space:]]*wifi\.backend[[:space:]]*=/ {
+          val = $0
+          sub(/^[^=]*=/, "", val)
+          sub(/[[:space:]]*[#;].*$/, "", val)
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
+          backend = val
+          seen = 1
+        }
+        END {
+          if (seen) {
+            printf "1:%s\n", backend
+          }
+        }
+      ' "$file" 2>/dev/null || true
+    )
+    if [[ $parsed == 1:* ]]; then
+      backend=${parsed#1:}
+    fi
+  done
+
+  [[ $backend == iwd ]]
+}
+
+retire_conflicting_iwd_service() {
+  if system_unit_enabled NetworkManager.service && ! networkmanager_uses_iwd && system_unit_enabled iwd.service; then
+    as_root systemctl disable iwd.service >/dev/null 2>&1 ||
+      fail "Could not disable iwd.service after enabling NetworkManager.service. Run 'sudo systemctl disable iwd.service' before rebooting."
+    if system_unit_enabled iwd.service; then
+      fail "iwd.service remained enabled alongside NetworkManager.service. Run 'sudo systemctl disable iwd.service' before rebooting."
+    fi
+  fi
+}
+
+verify_network_stack_cutover() {
+  if system_unit_enabled NetworkManager.service && ! networkmanager_uses_iwd && system_unit_enabled iwd.service; then
+    fail "Both NetworkManager.service and iwd.service are enabled. Run 'sudo systemctl disable iwd.service' before rebooting so they do not conflict over Wi-Fi."
+  fi
 }
 
 apply_firewall_defaults() {
@@ -1534,7 +1600,7 @@ EOF
   # the Wi-Fi adapter. iwd is disabled but never stopped, so the running
   # connection survives until the reboot.
   enable_system_service NetworkManager.service
-  as_root systemctl disable iwd.service >/dev/null 2>&1 || true
+  retire_conflicting_iwd_service
   enable_system_service bluetooth.service
   enable_system_service power-profiles-daemon.service
 
@@ -2494,6 +2560,7 @@ run_final_system_package_upgrade
 # This also retires the stock ~/.local/share/fonts/omarchy.ttf missed by the
 # former ~/.config retirement entry, through migration 1788848726.
 run_post_upgrade_migrations
+verify_network_stack_cutover
 run_post_upgrade_update_steps
 refresh_current_theme_after_upgrade
 # Do not force-reload Hyprland in the live upgraded session. The legacy
