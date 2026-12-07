@@ -15,7 +15,10 @@ Item {
   property string omarchyPath: ""
 
   // `lock.blank` in shell.json; false keeps the lock display lit (no DPMS off).
-  readonly property var lockConfig: shell && shell.lockConfig ? shell.lockConfig : ({})
+  // First-party services get the host shell (shellConfig); clones get the
+  // scoped API (lockConfig) — same split as the idle service.
+  readonly property var lockConfig: shell && shell.shellConfig && shell.shellConfig.lock
+    ? shell.shellConfig.lock : (shell && shell.lockConfig ? shell.lockConfig : ({}))
   readonly property bool blankEnabled: lockConfig.blank !== false
 
   readonly property string home: Quickshell.env("HOME")
