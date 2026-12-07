@@ -169,9 +169,22 @@ current_internal_scale() {
 }
 
 # Hyprland's FALLBACK stands in once nothing is left, so it is not somewhere to
-# run; a headless output is, and is invisible to the DRM check.
+# run; an empty ghost internal connector cannot show a picture either. A
+# headless output can, and is invisible to the DRM check.
 other_output_enabled() {
-  hyprctl monitors all -j | jq -e --arg internal "$INTERNAL" 'any(.[]; .name != $internal and .name != "FALLBACK" and .disabled == false)' >/dev/null 2>&1
+  hyprctl monitors all -j | jq -e --arg internal "$INTERNAL" '
+    def internal: test("^(eDP|LVDS|DSI)-");
+    def present: . != null and . != "";
+    def ghost:
+      (.name | internal) and
+      ((.width // 0) == 0) and
+      ((.height // 0) == 0) and
+      ((.availableModes // []) | length == 0) and
+      (.description | present | not) and
+      (.make | present | not) and
+      (.model | present | not);
+    any(.[]; .name != $internal and .name != "FALLBACK" and (ghost | not) and .disabled == false)
+  ' >/dev/null 2>&1
 }
 
 store_internal_scale() {
