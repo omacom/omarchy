@@ -123,12 +123,6 @@ function removedImageEntries(previousHistory, nextHistory, imageDir) {
   return removed
 }
 
-function parseEntryJson(line) {
-  var raw = String(line || "").trim()
-  if (!raw) return null
-  try { return normalizeEntry(JSON.parse(raw)) } catch (e) { return null }
-}
-
 function searchableText(entry) {
   if (!entry) return ""
   if (entry.type === "image") return "image screenshot " + String(entry.mime || "") + " " + String(entry.capturedAt || "")
@@ -268,7 +262,6 @@ if (typeof module !== "undefined") {
     removeEntryAt: removeEntryAt,
     clearHistory: clearHistory,
     removedImageEntries: removedImageEntries,
-    parseEntryJson: parseEntryJson,
     searchableText: searchableText,
     previewText: previewText,
     imagePreviewText: imagePreviewText,
