@@ -729,14 +729,12 @@ finalize() {
     local package
     package=$(cached_package)
     [[ -n $package ]] || { notice finishNoPackage; return 1; }
-    if [[ -z $step ]]; then
-      problems=()
-      check_mkinitcpio_hooks
-      if ((${#problems[@]})); then
-        printf '%s\n' "${problems[@]}" >&2
-        notice finishInstallFailed
-        return 1
-      fi
+    problems=()
+    check_mkinitcpio_hooks
+    if ((${#problems[@]})); then
+      printf '%s\n' "${problems[@]}" >&2
+      notice finishInstallFailed
+      return 1
     fi
     # Recorded before the transaction: once it has started, Limine may be
     # gone, and revert must not run.

@@ -709,3 +709,17 @@ run 'MKINITCPIO_CONF=$1/mkinitcpio/mkinitcpio.conf
 [[ -z $(run 'state_get final_step') && $(run 'state_get notice_key') == finishInstallFailed ]] ||
   fail "finalize leaves final_step empty and switch revertible when hooks check fails" "$(cat "$test_tmp/store/state")"
 pass "finalize stops before packages-started when effective HOOKS still name btrfs-overlayfs"
+
+# Retrying finalize after packages-started also rechecks effective HOOKS
+# without resetting final_step.
+status=0
+run 'MKINITCPIO_CONF=$1/mkinitcpio/mkinitcpio.conf
+  MKINITCPIO_CONF_DIR=$1/mkinitcpio/mkinitcpio.conf.d
+  state_set phase promoted
+  state_set final_step packages-started
+  pacman() { echo "pacman must not run" >&2; return 1; }
+  finalize' >/dev/null 2>&1 || status=$?
+((status == 1)) || fail "finalize retry refuses stale btrfs-overlayfs hooks" "exit $status"
+[[ $(run 'state_get final_step') == packages-started && $(run 'state_get notice_key') == finishInstallFailed ]] ||
+  fail "finalize retry preserves final_step=packages-started when hooks check fails" "$(cat "$test_tmp/store/state")"
+pass "finalize rechecks effective HOOKS on packages-started retries without resetting final_step"
