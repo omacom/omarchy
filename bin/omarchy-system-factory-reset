@@ -501,6 +501,9 @@ stage_luks_rekey() {
   echo
   gum style "$(omarchy-i18n reset.confirmPassphrase)"
   local current tpm2_active=0
+  if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --disabling; then
+    fail "Run omarchy security tpm to finish disabling TPM2 disk unlock before factory reset."
+  fi
   if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --active 2>/dev/null; then
     tpm2_active=1
   fi

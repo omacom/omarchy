@@ -47,11 +47,11 @@ run_tpm2_helper() {
   fi
 }
 
-tpm2_active() {
+tpm2_state() {
   if [[ -n $TEST_ROOT ]]; then
-    OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" --active 2>/dev/null
+    OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" "$1" 2>/dev/null
   else
-    "$SCRIPT_DIR/omarchy-luks-tpm2" --active 2>/dev/null
+    "$SCRIPT_DIR/omarchy-luks-tpm2" "$1" 2>/dev/null
   fi
 }
 
@@ -189,7 +189,9 @@ is_luks2_device() {
 }
 
 show_status() {
-  if tpm2_active; then
+  if tpm2_state --disabling; then
+    echo "Disabling TPM2 disk unlock is incomplete."
+  elif tpm2_state --active; then
     echo "TPM2 disk unlock is enabled."
   elif has_tpm2_hardware; then
     echo "TPM2 disk unlock is disabled."
@@ -199,22 +201,35 @@ show_status() {
 }
 
 present_recovery_key() {
-  local user key_file home_dir
+  local user key_file home_dir reply recovery_key=""
   user=$(target_user)
   if [[ -n $TEST_ROOT ]]; then
-    key_file="${TEST_ROOT}/home/${user}/.local/state/omarchy/disk-recovery-key"
-  elif (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
-    home_dir=$(getent passwd "$user" | cut -d: -f6)
-    key_file="${home_dir}/.local/state/omarchy/disk-recovery-key"
+    home_dir="${TEST_ROOT}/home/${user}"
   else
-    key_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/disk-recovery-key"
+    home_dir=$(getent passwd "$user" | cut -d: -f6) || return 1
+  fi
+  [[ -n $home_dir ]] || return 1
+  key_file="${home_dir}/.local/state/omarchy/disk-recovery-key"
+
+  if (( EUID == 0 )) && [[ $user != "root" ]]; then
+    recovery_key=$(runuser -u "$user" -- sh -c '
+      if [ -f "$1" ] && [ ! -L "$1" ]; then
+        tr -d "[:space:]" <"$1"
+      fi
+    ' _ "$key_file") || return 1
+  elif [[ -f $key_file && ! -L $key_file ]]; then
+    recovery_key=$(tr -d '[:space:]' <"$key_file") || return 1
+  fi
+  if [[ -z $recovery_key ]]; then
+    echo "Keep your existing disk recovery key."
+    return 0
   fi
 
-  if [[ -n ${WAYLAND_DISPLAY:-} ]] && omarchy-shell shell summon omarchy.recoverykey >/dev/null 2>&1; then
+  local overlay_key="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/disk-recovery-key"
+  if (( EUID != 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && ${key_file%/*} -ef ${overlay_key%/*} ]] &&
+     reply=$(omarchy-shell shell summon omarchy.recoverykey 2>/dev/null) && [[ $reply == "ok" ]]; then
     echo "Save the recovery key shown on screen in your password manager."
-  elif [[ -f $key_file && ! -L $key_file && -s $key_file ]]; then
-    local recovery_key
-    recovery_key=$(tr -d '[:space:]' <"$key_file")
+  else
     echo ""
     echo "Recovery key: $recovery_key"
     echo "Save it in your password manager in case the TPM is reset or replaced."
@@ -290,7 +305,10 @@ enable_tpm() {
   if (( status == 0 )); then
     echo ""
     echo "TPM2 disk unlock has been enabled."
-    present_recovery_key
+    if ! present_recovery_key; then
+      echo "Could not read the staged recovery key." >&2
+      return 1
+    fi
   elif (( status == 2 )); then
     echo "That password does not unlock the drive." >&2
     exit 1
@@ -301,7 +319,11 @@ enable_tpm() {
 }
 
 disable_tpm() {
-  echo "TPM2 disk unlock is currently enabled."
+  if tpm2_state --disabling; then
+    echo "Disabling TPM2 disk unlock is incomplete."
+  else
+    echo "TPM2 disk unlock is currently enabled."
+  fi
   echo "Switches back to a standard disk password and removes the recovery key."
   echo ""
 
@@ -333,6 +355,7 @@ disable_tpm() {
     exit 1
   else
     echo "Could not disable TPM2 disk unlock." >&2
+    echo "Run this command again to finish an interrupted disable." >&2
     exit 1
   fi
 }
@@ -351,7 +374,7 @@ case "${1:-}" in
     exit 0
     ;;
   "")
-    if tpm2_active; then
+    if tpm2_state --active; then
       disable_tpm
     else
       enable_tpm
