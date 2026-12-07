@@ -132,6 +132,7 @@ run_session() {
     HOME="$sess_home" \
     XDG_CONFIG_HOME="$sess_cfg" \
     XDG_RUNTIME_DIR="$sess_run" \
+    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user \
     OMARCHY_SESSION_SYS_ENV_DIR="$sess_sys_env" \
     TEST_SESS_LOG="$sess_log" \
     "$ROOT/bin/omarchy-system-session" "$@"
@@ -145,6 +146,8 @@ grep -qxF 'IMPORT TEST_USER_CUSTOM=hello' "$sess_log" ||
   fail "imports user custom env vars into systemd --user" "$(<"$sess_log")"
 grep -qxF 'IMPORT XDG_CURRENT_DESKTOP=Hyprland' "$sess_log" ||
   fail "exports XDG_CURRENT_DESKTOP=Hyprland" "$(<"$sess_log")"
+grep -qxF 'IMPORT XDG_SEAT=seat0' "$sess_log" ||
+  fail "imports the graphical seat from the login environment" "$(<"$sess_log")"
 grep -qxF 'systemctl --user start --wait omarchy-hyprland.service' "$sess_log" ||
   fail "starts and waits on static omarchy-hyprland.service without daemon-reload" "$(<"$sess_log")"
 ! grep -q 'daemon-reload' "$sess_log" ||
@@ -182,5 +185,9 @@ grep -q '^systemctl --user unset-environment .*TEST_USER_CUSTOM' "$sess_log" ||
   fail "cleanup-env unsets recorded session vars" "$(<"$sess_log")"
 grep -q '^systemctl --user unset-environment .*WAYLAND_DISPLAY' "$sess_log" ||
   fail "cleanup-env unsets WAYLAND_DISPLAY" "$(<"$sess_log")"
+for var in XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS; do
+  grep -Eq "^systemctl --user unset-environment .* ${var}( |$)" "$sess_log" ||
+    fail "cleanup-env unsets the login's $var" "$(<"$sess_log")"
+done
 [[ ! -e $cleanup_file ]] || fail "cleanup-env removes cleanup-vars file"
 pass "omarchy-system-session handles env layering, start, finalize, stop, and cleanup-env"
