@@ -25,6 +25,16 @@ const fallbackOutput = { name: 'FALLBACK', width: 1920, height: 1080 }
 // of a session that never had one (a machine used remotely).
 const screenBody = /function isUsableScreen\(candidate, allowFallback\) \{([\s\S]*?)\n  \}/.exec(screens)[1]
 const isUsableScreen = new Function('candidate', 'allowFallback', screenBody)
+const updateBody = /function update\(\) \{([\s\S]*?)\n  \}/.exec(screens)[1]
+const updateScreens = new Function('history', 'Quickshell', `with (history) { ${updateBody} }`)
+const history = { sawRealScreen: false, isUsableScreen }
+updateScreens(history, { screens: [fallbackOutput] })
+assert(!history.sawRealScreen, 'a FALLBACK-only start does not mark a real screen as seen')
+updateScreens(history, { screens: [fallbackOutput, screen] })
+assert(history.sawRealScreen, 'the first real screen is remembered')
+updateScreens(history, { screens: [fallbackOutput] })
+assert(history.sawRealScreen, 'losing the last real screen does not reset screen history')
+
 const usableBody = /function isUsableScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const usableFor = (sawRealScreen) => {
   const Commons = { Screens: { sawRealScreen, isUsableScreen } }
