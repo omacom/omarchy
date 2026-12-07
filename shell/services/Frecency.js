@@ -102,6 +102,84 @@ function boost(state, key, nowSeconds, maxBoost) {
   return Math.min(maxBoost, Math.round(Math.log1p(decayed) * (maxBoost / Math.log1p(30))))
 }
 
+function emptyStore() {
+  return {
+    ready: false,
+    loaded: false,
+    dirty: false,
+    state: emptyState(),
+    pending: []
+  }
+}
+
+function storeMarkReady(store) {
+  var s = store || emptyStore()
+  return {
+    ready: true,
+    loaded: Boolean(s.loaded),
+    dirty: Boolean(s.dirty),
+    state: s.state || emptyState(),
+    pending: Array.isArray(s.pending) ? s.pending.slice() : []
+  }
+}
+
+function storeRecord(store, key, nowSeconds) {
+  var s = store || emptyStore()
+  var k = String(key || "").trim()
+  if (!k) return s
+  var now = typeof nowSeconds === "number" && isFinite(nowSeconds) ? nowSeconds : Math.floor(Date.now() / 1000)
+  var nextState = recordUse(s.state, k, now)
+  if (!s.loaded) {
+    var nextPending = Array.isArray(s.pending) ? s.pending.concat([{ key: k, now: now }]) : [{ key: k, now: now }]
+    return {
+      ready: Boolean(s.ready),
+      loaded: false,
+      dirty: Boolean(s.dirty),
+      state: nextState,
+      pending: nextPending
+    }
+  }
+  return {
+    ready: Boolean(s.ready),
+    loaded: true,
+    dirty: true,
+    state: nextState,
+    pending: []
+  }
+}
+
+function storeCompleteLoad(store, textOrNull) {
+  var s = store || emptyStore()
+  if (!s.ready || s.loaded) return s
+  var merged = textOrNull == null ? emptyState() : parseState(textOrNull)
+  var pending = Array.isArray(s.pending) ? s.pending : []
+  for (var i = 0; i < pending.length; i++) {
+    merged = recordUse(merged, pending[i].key, pending[i].now)
+  }
+  return {
+    ready: true,
+    loaded: true,
+    dirty: pending.length > 0,
+    state: merged,
+    pending: []
+  }
+}
+
+function storeCanFlush(store) {
+  return Boolean(store && store.ready && store.loaded && store.dirty)
+}
+
+function storeMarkFlushed(store) {
+  var s = store || emptyStore()
+  return {
+    ready: Boolean(s.ready),
+    loaded: Boolean(s.loaded),
+    dirty: false,
+    state: s.state || emptyState(),
+    pending: Array.isArray(s.pending) ? s.pending.slice() : []
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     HALF_LIFE_SECONDS: HALF_LIFE_SECONDS,
@@ -112,6 +190,12 @@ if (typeof module !== "undefined") {
     serializeState: serializeState,
     decayedScore: decayedScore,
     recordUse: recordUse,
-    boost: boost
+    boost: boost,
+    emptyStore: emptyStore,
+    storeMarkReady: storeMarkReady,
+    storeRecord: storeRecord,
+    storeCompleteLoad: storeCompleteLoad,
+    storeCanFlush: storeCanFlush,
+    storeMarkFlushed: storeMarkFlushed
   }
 }

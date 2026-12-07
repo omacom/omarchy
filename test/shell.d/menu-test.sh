@@ -523,9 +523,10 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
   assert(menu.matchesQuery(fuzzyItems['setup.bluetooth'], 'audv', true), 'menu fuzzy: fuzzy matches searchTerms')
   assert(menu.matchesQuery(fuzzyItems['meta.leaf'], 'qsr', true), 'menu fuzzy: fuzzy matches leafId')
 
-  // Prose description remains whole-word-only (no loose subsequence false positives).
+  // Prose description remains whole-word-only (no loose subsequence or partial-word false positives).
   assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'contact', true), 'menu fuzzy: prose description rejects loose subsequence "contact"')
   assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'scntfc', true), 'menu fuzzy: prose description rejects fuzzy subsequence "scntfc"')
+  assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'scient', true), 'menu fuzzy: prose description rejects partial-word substring "scient"')
   assert(menu.matchesQuery(fuzzyItems['prose.calc'], 'scientific', true), 'menu fuzzy: prose description still matches whole word')
 
   // Metadata precedence: label > leafId/aliases/searchTerms > description.
@@ -637,6 +638,103 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
     }
     const elapsedMs = Date.now() - tStart
     assert(elapsedMs < 100, 'menu adversarial queries across 300 entries finish in under 100ms', `${elapsedMs}ms`)
+  }
+
+  // Seeded property-based tier-invariant test (500 random entries & frecency states):
+  // prefix > substring > labelFuzzy > metaFuzzy > description must NEVER invert.
+  {
+    function mulberry32(seed) {
+      let a = seed >>> 0
+      return function() {
+        a |= 0
+        a = (a + 0x6d2b79f5) | 0
+        let t = Math.imul(a ^ (a >>> 15), 1 | a)
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+      }
+    }
+
+    const rng = mulberry32(0x3E401234)
+    const fillerChars = 'defghijklmnpqrtuvwxyz0123456789'
+    const randFiller = (minLen, maxLen) => {
+      const len = minLen + Math.floor(rng() * (maxLen - minLen + 1))
+      let s = ''
+      for (let i = 0; i < len; i++) s += fillerChars[Math.floor(rng() * fillerChars.length)]
+      return s
+    }
+    const boostStateFor = (key, count) => {
+      let st = frecency.emptyState()
+      const uses = Math.min(count, 60)
+      for (let i = 0; i < uses; i++) st = frecency.recordUse(st, key, T0 + i)
+      return st
+    }
+
+    const TIER_CASES = 500
+    const needle = 'obs'
+    const baseTree = {
+      root: menu.normalizeItem('root', { label: 'Go' }),
+      apps: menu.normalizeItem('apps', { label: 'Apps', provider: 'apps' }),
+      tools: menu.normalizeItem('tools', { label: 'Tools' }),
+      'tools.deep': menu.normalizeItem('tools.deep', { label: 'Deep' })
+    }
+
+    for (let i = 0; i < TIER_CASES; i++) {
+      const isApp = i % 2 === 0
+      const kind = isApp ? 'app' : 'action'
+      const parent = isApp ? 'apps' : (rng() < 0.5 ? 'tools' : 'tools.deep')
+      const fCount = Math.floor(rng() * 1001)
+      const ordBase = Math.floor(rng() * 500)
+
+      const mk = (slug, fields, orderOffset) => ({
+        id: `${parent}.${slug}`,
+        parent,
+        kind,
+        appId: isApp ? `${slug}.desktop` : '',
+        label: fields.label,
+        description: fields.description || '',
+        aliases: fields.aliases || [],
+        searchTerms: fields.searchTerms || [],
+        important: false,
+        order: ordBase + orderOffset
+      })
+
+      const prefixEntry = mk('pref', { label: 'obs' + randFiller(1, 95) }, 400)
+      const subEntry = mk('sub', { label: randFiller(1, 50) + 'obs' + randFiller(1, 45) }, 300)
+      const labelFuzzyEntry = mk('lfuzz', { label: randFiller(1, 15) + 'o' + randFiller(1, 15) + 'b' + randFiller(1, 15) + 's' + randFiller(1, 15) }, 200)
+      const metaFuzzyEntry = mk('mfuzz', { label: randFiller(5, 40), aliases: [randFiller(1, 10) + 'o' + randFiller(1, 10) + 'b' + randFiller(1, 10) + 's' + randFiller(1, 10)] }, 100)
+      const descEntry = mk('desc', { label: randFiller(5, 40), description: randFiller(1, 20) + ' obs ' + randFiller(1, 20) }, 0)
+
+      const itemsMap = {
+        ...baseTree,
+        [prefixEntry.id]: prefixEntry,
+        [subEntry.id]: subEntry,
+        [labelFuzzyEntry.id]: labelFuzzyEntry,
+        [metaFuzzyEntry.id]: metaFuzzyEntry,
+        [descEntry.id]: descEntry
+      }
+
+      const pairs = [
+        ['prefix > substring', prefixEntry, subEntry],
+        ['substring > labelFuzzy', subEntry, labelFuzzyEntry],
+        ['labelFuzzy > metaFuzzy', labelFuzzyEntry, metaFuzzyEntry],
+        ['metaFuzzy > description', metaFuzzyEntry, descEntry]
+      ]
+
+      for (const [desc, hi, lo] of pairs) {
+        const loKey = isApp ? `app:${lo.appId}` : `menu:${lo.id}`
+        const loState = boostStateFor(loKey, fCount)
+        if (!menu.matchesQuery(hi, needle, true) || !menu.matchesQuery(lo, needle, true)) {
+          fail(`MenuModel tier invariant matchesQuery (${desc})`, `case=${i} hi=${JSON.stringify(hi)} lo=${JSON.stringify(lo)}`)
+        }
+        const sHi = menu.searchScore(itemsMap, hi, needle, { frecency: frecency.emptyState(), now: T0 + 100 })
+        const sLo = menu.searchScore(itemsMap, lo, needle, { frecency: loState, now: T0 + 100 })
+        // Lower score wins in MenuModel.searchScore.
+        if (!(sHi < sLo)) {
+          fail(`MenuModel tier invariant (${desc})`, `case=${i} kind=${kind} fCount=${fCount} sHi=${sHi} sLo=${sLo}`)
+        }
+      }
+    }
+    pass(`MenuModel tier invariants (prefix > substring > labelFuzzy > metaFuzzy > description) verified over ${TIER_CASES} random cases`)
   }
 }
 JS

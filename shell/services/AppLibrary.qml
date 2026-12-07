@@ -51,11 +51,9 @@ Item {
     var launcher = root.shell && root.shell.shellConfig && root.shell.shellConfig.launcher
     return !launcher || launcher.frecency !== false
   }
-  property bool frecencyReady: false
-  property bool frecencyLoaded: false
-  property bool frecencyDirty: false
-  property var frecencyState: Frecency.emptyState()
-  property var pendingFrecencyUses: []
+  property var frecencyStore: Frecency.emptyStore()
+  readonly property bool frecencyReady: root.frecencyStore.ready
+  readonly property var frecencyState: root.frecencyStore.state
   property int themeRevision: 0
   property string lastLinksRevision: ""
   property bool iconsRevisionInitialized: false
@@ -113,36 +111,20 @@ Item {
     var k = String(key || "").trim()
     if (!k) return
     var now = Math.floor(Date.now() / 1000)
-    root.frecencyState = Frecency.recordUse(root.frecencyState, k, now)
-    if (!root.frecencyLoaded) {
-      root.pendingFrecencyUses = root.pendingFrecencyUses.concat([{ key: k, now: now }])
-      return
-    }
-    root.frecencyDirty = true
-    if (root.frecencyReady) frecencySaveTimer.restart()
+    root.frecencyStore = Frecency.storeRecord(root.frecencyStore, k, now)
+    if (Frecency.storeCanFlush(root.frecencyStore)) frecencySaveTimer.restart()
   }
 
-  function finishFrecencyLoad(baseState) {
-    if (!root.frecencyReady || root.frecencyLoaded) return
-    var merged = baseState
-    var pending = root.pendingFrecencyUses
-    for (var i = 0; i < pending.length; i++) {
-      merged = Frecency.recordUse(merged, pending[i].key, pending[i].now)
-    }
-    root.frecencyState = merged
-    root.frecencyLoaded = true
-    root.pendingFrecencyUses = []
-    if (pending.length > 0) {
-      root.frecencyDirty = true
-      frecencySaveTimer.restart()
-    }
+  function finishFrecencyLoad(textOrNull) {
+    root.frecencyStore = Frecency.storeCompleteLoad(root.frecencyStore, textOrNull)
+    if (Frecency.storeCanFlush(root.frecencyStore)) frecencySaveTimer.restart()
   }
 
   function flushFrecency() {
     frecencySaveTimer.stop()
-    if (!root.frecencyDirty || !root.frecencyReady || !root.frecencyLoaded) return
-    root.frecencyDirty = false
-    frecencyFile.setText(Frecency.serializeState(root.frecencyState))
+    if (!Frecency.storeCanFlush(root.frecencyStore)) return
+    root.frecencyStore = Frecency.storeMarkFlushed(root.frecencyStore)
+    frecencyFile.setText(Frecency.serializeState(root.frecencyStore.state))
   }
 
   function iconSource(icon) {
@@ -458,7 +440,7 @@ Item {
     id: frecencyInitProc
     command: ["mkdir", "-p", root.frecencyDir]
     onExited: {
-      root.frecencyReady = true
+      root.frecencyStore = Frecency.storeMarkReady(root.frecencyStore)
     }
   }
 
@@ -467,8 +449,8 @@ Item {
     path: root.frecencyReady ? root.frecencyPath : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: root.finishFrecencyLoad(Frecency.parseState(text()))
-    onLoadFailed: root.finishFrecencyLoad(Frecency.emptyState())
+    onLoaded: root.finishFrecencyLoad(text())
+    onLoadFailed: root.finishFrecencyLoad(null)
   }
 
   Timer {
