@@ -15,8 +15,8 @@ python-evdev
 libinput
 # Tablet-mode on-screen keyboard (switched with fcitx5 when docked/detached).
 squeekboard
-# Venus/Zink Mesa drivers, Virtio-GPU Venus Vulkan ICD, Bionic virgl_test_server,
-# and Bionic hardware helpers (loa-thp-launcher, loa-sensorhub-bridge).
+# Shared aarch64-android Venus/vtest graphics stack (pairs with any Android
+# vendor Bionic Vulkan ICD via virgl_test_server) and Bionic hardware helpers.
 mesa-venus-android
 vulkan-virtio-android
 virglrenderer-android

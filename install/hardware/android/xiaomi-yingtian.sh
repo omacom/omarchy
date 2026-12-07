@@ -19,4 +19,7 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
   systemctl --global enable \
     loa-osk.service \
     loa-touch-gestures.service 2>/dev/null || true
+
+  systemd-hwdb update 2>/dev/null || true
+  udevadm control --reload-rules 2>/dev/null || true
 fi

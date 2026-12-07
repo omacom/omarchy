@@ -20,4 +20,9 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
     loa-power.service \
     loa-power-sleep.service \
     loa-bt-bridge.service 2>/dev/null || true
+
+  if [[ -z ${OMARCHY_INSTALL_USER:-} ]]; then
+    mkdir -p /var/lib/omarchy/provisioning
+    grep -qxF video /var/lib/omarchy/provisioning/groups 2>/dev/null || echo video >>/var/lib/omarchy/provisioning/groups
+  fi
 fi

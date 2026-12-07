@@ -58,7 +58,12 @@ if [[ -b ${NVDATA:-} ]]; then
   fi
 fi
 
-if [[ ! -f /usr/lib/loa/vendor-imported ]]; then
+imported_kernel=""
+if [[ -r /usr/lib/loa/vendor-imported ]]; then
+  read -r imported_kernel </usr/lib/loa/vendor-imported || true
+fi
+
+if [[ $imported_kernel != "$K" ]]; then
   echo "Importing vendor modules and firmware for $K..."
   mkdir -p "/usr/lib/modules/$K/vendor" "/usr/lib/modules/$K/system_dlkm" /usr/lib/firmware
   cp -a /android/vendor_dlkm/lib/modules/*.ko "/usr/lib/modules/$K/vendor/" 2>/dev/null || true
@@ -66,7 +71,7 @@ if [[ ! -f /usr/lib/loa/vendor-imported ]]; then
   cp -an /android/vendor/firmware/. /usr/lib/firmware/ 2>/dev/null || true
   cp -an /android/odm/firmware/. /usr/lib/firmware/ 2>/dev/null || true
   depmod -a "$K" || true
-  date -Is > /usr/lib/loa/vendor-imported
+  printf '%s\n' "$K" > /usr/lib/loa/vendor-imported
   sync
   echo "Vendor import complete."
 fi

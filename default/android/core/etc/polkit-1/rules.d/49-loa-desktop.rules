@@ -1,25 +1,29 @@
-// Allow wheel users to perform standard local-console desktop actions without
-// polkit prompts on seatless Android GKI kernels (no CONFIG_VT -> subject.local
-// and subject.active are false in logind).
+// Allow active local-console wheel sessions to perform standard desktop power,
+// networking, and removable-media actions on Android GKI kernels without extra
+// prompts while keeping remote/inactive sessions gated on admin authentication.
 polkit.addRule(function(action, subject) {
-    if (!subject.isInGroup("wheel")) {
-        return;
-    }
-    var prefixes = [
-        "org.freedesktop.NetworkManager.",
-        "org.freedesktop.login1.",
-        "org.freedesktop.UPower.",
-        "org.freedesktop.timedate1.",
-        "org.freedesktop.hostname1.",
-        "org.freedesktop.locale1.",
-        "org.freedesktop.udisks2.",
-        "net.hadess.PowerProfiles.",
-        "org.freedesktop.UPower.PowerProfiles.",
-        "org.omarchy.pkg-add-curated."
-    ];
-    for (var i = 0; i < prefixes.length; i++) {
-        if (action.id.indexOf(prefixes[i]) === 0) {
-            return polkit.Result.YES;
-        }
-    }
+  if (!subject.local || !subject.active || !subject.isInGroup("wheel")) {
+    return;
+  }
+
+  var allowedActions = {
+    "org.freedesktop.NetworkManager.network-control": true,
+    "org.freedesktop.NetworkManager.enable-disable-network": true,
+    "org.freedesktop.NetworkManager.enable-disable-wifi": true,
+    "org.freedesktop.NetworkManager.wifi.scan": true,
+    "org.freedesktop.NetworkManager.settings.modify.own": true,
+    "org.freedesktop.login1.power-off": true,
+    "org.freedesktop.login1.reboot": true,
+    "org.freedesktop.login1.suspend": true,
+    "org.freedesktop.login1.hibernate": true,
+    "org.freedesktop.UPower.PowerProfiles.switch-profile": true,
+    "net.hadess.PowerProfiles.switch-profile": true,
+    "org.freedesktop.udisks2.filesystem-mount": true,
+    "org.freedesktop.udisks2.eject-media": true,
+    "org.freedesktop.udisks2.power-off-drive": true
+  };
+
+  if (allowedActions[action.id]) {
+    return polkit.Result.YES;
+  }
 });

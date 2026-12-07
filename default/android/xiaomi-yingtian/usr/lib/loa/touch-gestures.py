@@ -87,6 +87,8 @@ def read_display_transform() -> int:
     try:
         with open(AUTOROTATE_STATE_PATH, "r", encoding="utf-8") as fh:
             data = json.load(fh)
+        if not isinstance(data, dict):
+            return 0
         return int(data.get("display_transform", 0)) % 4
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         return 0
