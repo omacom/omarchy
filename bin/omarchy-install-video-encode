@@ -1,0 +1,357 @@
+#!/bin/bash
+
+# omarchy:summary=Let Chromium-based browsers use the hardware video encoder, except on AMD GPUs
+
+set -euo pipefail
+
+# Chromium's VA-API H.264 encoder submits the packed slice header ahead of the
+# packed SPS/PPS for I slices, and Mesa radeonsi writes packed headers in
+# submission order. Receivers then never get a key frame they can start on, so
+# camera and screen shares stay black for everyone else in a WebRTC call.
+# Upstream: https://issues.chromium.org/issues/574768145
+# Hardware decoding is unaffected, so only the encoder feature is toggled, and
+# only on the GPUs whose driver shows the ordering.
+
+feature=AcceleratedVideoEncoder
+flags_files=(chromium chrome microsoft-edge-stable brave brave-origin)
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+# Set by the rewrite helpers.
+tokens=()
+rebuilt_token=""
+rebuilt_live=""
+seen_enable=0
+
+mode=on
+if omarchy-hw-pci --class 03 '1002:*'; then
+  mode=off
+fi
+
+# Each launcher reads its flags file differently, so the rewrite follows the
+# launcher that will read it:
+#
+#   chromium            xargs; shell quoting, quotes group and strip
+#   chrome, edge        unquoted expansion; whitespace splits, quotes literal
+#   brave, brave-origin mapfile -t; one whole line is one argument
+#
+# Chromium then splits --enable-features on commas and trims spaces, so a Brave
+# line may hold "A, B" as one argument. A later --enable-features switch
+# replaces an earlier one, so emptying the last one keeps an empty override
+# rather than deleting it and letting an earlier list take effect.
+
+# Trim the spaces Chromium trims around each feature name.
+trim() {
+  local text=$1
+  text=${text#"${text%%[![:space:]]*}"}
+  text=${text%"${text##*[![:space:]]}"}
+  printf '%s' "$text"
+}
+
+parser_for() {
+  case ${1##*/} in
+  brave-flags.conf | brave-origin-flags.conf) printf 'line' ;;
+  chrome-flags.conf | microsoft-edge-stable-flags.conf) printf 'words' ;;
+  *) printf 'shell' ;;
+  esac
+}
+
+# Split "$1" into live and comment. A '#' starts a comment only outside quotes
+# and at a word boundary, which is what the launchers' own parsers honor.
+split_comment() {
+  local line=$1 ch quote="" i
+  for ((i = 0; i < ${#line}; i++)); do
+    ch=${line:i:1}
+    if [[ -n $quote ]]; then
+      [[ $ch == "$quote" ]] && quote=""
+      continue
+    fi
+    case $ch in
+    '"' | "'") quote=$ch ;;
+    '#')
+      if ((i == 0)) || [[ ${line:i-1:1} == [[:space:]] ]]; then
+        live=${line:0:i}
+        comment=${line:i}
+        live=${live%"${live##*[![:space:]]}"}
+        return
+      fi
+      ;;
+    esac
+  done
+  live=$line
+  comment=""
+}
+
+# Split "$1" into tokens, keeping each token's quotes (shell parser).
+tokenize() {
+  local line=$1 ch quote="" token="" have=0 i
+  tokens=()
+  for ((i = 0; i < ${#line}; i++)); do
+    ch=${line:i:1}
+    if [[ -n $quote ]]; then
+      [[ $ch == "$quote" ]] && quote=""
+      token+=$ch
+      continue
+    fi
+    case $ch in
+    '"' | "'")
+      quote=$ch
+      token+=$ch
+      have=1
+      ;;
+    [[:space:]])
+      if ((have)); then
+        tokens+=("$token")
+        token=""
+        have=0
+      fi
+      ;;
+    *)
+      token+=$ch
+      have=1
+      ;;
+    esac
+  done
+  ((have)) && tokens+=("$token")
+}
+
+# Remove the quotes and backslashes a shell-style word parser takes off, which
+# is what xargs does to the Chromium launcher's flags. The words and line
+# parsers pass them through literally, so they must not use this.
+unquote_shell() {
+  local s=$1 out="" quote="" ch i
+  for ((i = 0; i < ${#s}; i++)); do
+    ch=${s:i:1}
+    if [[ -n $quote ]]; then
+      if [[ $ch == "$quote" ]]; then
+        quote=""
+      elif [[ $ch == '\' && $quote == '"' ]]; then
+        ((i += 1))
+        out+=${s:i:1}
+      else
+        out+=$ch
+      fi
+    else
+      case $ch in
+      '"' | "'") quote=$ch ;;
+      '\')
+        ((i += 1))
+        out+=${s:i:1}
+        ;;
+      *) out+=$ch ;;
+      esac
+    fi
+  done
+  printf '%s' "$out"
+}
+
+# Put a word xargs split on whitespace back together.
+quote_shell_word() {
+  local s=$1
+  [[ $s == *[[:space:]]* ]] || {
+    printf '%s' "$s"
+    return
+  }
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  printf '"%s"' "$s"
+}
+
+# Rewrite one --enable-features= token into rebuilt_token, and keep seen_enable
+# as the effective value of the last switch seen so far: 1 when it still names
+# a feature, 0 when it is empty.
+rewrite_feature_token() {
+  local token=$1 value item base has_features=0 out present=0
+  local -a parts kept
+
+  value=${token#--enable-features=}
+
+  # xargs hands Chromium this value with the quotes and escapes removed, and
+  # Chromium then splits the result on commas. The other launchers keep both,
+  # so a quoted name there stays part of the name and never matches.
+  [[ $parser == shell ]] && value=$(unquote_shell "$value")
+
+  present=0
+  kept=()
+  IFS=, read -ra parts <<<"$value"
+  for item in "${parts[@]}"; do
+    item=$(trim "$item")
+    [[ -n $item ]] && has_features=1
+    base=${item%%<*}
+    base=${base%%:*}
+    if [[ $base == "$feature" ]]; then
+      present=1
+      continue
+    fi
+    [[ -n $item ]] && kept+=("$item")
+  done
+
+  if [[ $mode == on ]]; then
+    if ((present)); then
+      rebuilt_token=$token
+      seen_enable=1
+      return
+    fi
+    kept+=("$feature")
+  elif ((!present)); then
+    # Untouched: keep the line exactly, and remember whether it enables anything.
+    rebuilt_token=$token
+    seen_enable=$has_features
+    return
+  fi
+
+  if (( ${#kept[@]} == 0 )); then
+    if ((seen_enable)); then
+      rebuilt_token="--enable-features="
+    else
+      rebuilt_token=""
+    fi
+    seen_enable=0
+    return
+  fi
+
+  # A kept name with a space in it has to stay one word for xargs again.
+  if [[ $parser == shell ]]; then
+    for item in "${!kept[@]}"; do
+      kept[item]=$(quote_shell_word "${kept[item]}")
+    done
+  fi
+  out=$(IFS=,; printf '%s' "${kept[*]}")
+  rebuilt_token="--enable-features=$out"
+  seen_enable=1
+}
+
+# Rewrite one live part of a line into rebuilt_live.
+rewrite_live() {
+  local token inner rebuilt quote
+  local -a out
+  # The caller's IFS must survive: set_feature keeps parsing later lines.
+  local IFS=' '
+
+  case $parser in
+  line)
+    if [[ $* == --enable-features=* ]]; then
+      rewrite_feature_token "$*"
+      rebuilt_live=$rebuilt_token
+    else
+      rebuilt_live=$*
+    fi
+    return
+    ;;
+  words)
+    # The unquoted expansion in the launcher splits on every whitespace
+    # character, tabs included.
+    IFS=$' \t\n' read -ra tokens <<<"$*"
+    ;;
+  *)
+    tokenize "$*"
+    ;;
+  esac
+
+  out=()
+  for token in "${tokens[@]}"; do
+    inner=$token
+    quote=""
+    # The shell launcher runs the line through xargs, which strips quotes a
+    # whole argument was wrapped in: "--enable-features=X" reaches Chromium as
+    # a switch. Rewrite the inner text and put the same quotes back.
+    if [[ $parser == shell && ${#token} -ge 2 && ( $token == \"*\" || $token == \'*\' ) ]]; then
+      quote=${token:0:1}
+      inner=${token:1:${#token}-2}
+    fi
+
+    if [[ $inner == --enable-features=* ]]; then
+      rewrite_feature_token "$inner"
+      [[ -z $rebuilt_token ]] && continue
+      rebuilt=$rebuilt_token
+      [[ -n $quote ]] && rebuilt="$quote$rebuilt$quote"
+      out+=("$rebuilt")
+    else
+      out+=("$token")
+    fi
+  done
+  IFS=' '; rebuilt_live="${out[*]}"
+}
+
+set_feature() {
+  local conf=$1 parser line live comment has_switch=0 file_changed=0 tmp
+
+  parser=$(parser_for "$conf")
+  [[ -f $conf ]] || return 0
+
+  seen_enable=0
+  tmp=$(mktemp) || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+
+    if [[ $parser == line ]]; then
+      # One line is one argument, and only a whole-line comment is skipped.
+      if [[ $line =~ ^[[:space:]]*(#|$) ]]; then
+        printf '%s\n' "$line"
+        continue
+      fi
+      live=$line
+      comment=""
+    elif [[ $parser == words ]]; then
+      # Chrome and Edge pass the unquoted value through the shell, so only a
+      # line that starts with '#' is a comment and quotes stay literal.
+      if [[ $line == '#'* ]]; then
+        printf '%s\n' "$line"
+        continue
+      fi
+      live=$line
+      comment=""
+    else
+      split_comment "$line"
+    fi
+
+    if [[ $live == *--enable-features=* ]]; then
+      has_switch=1
+      rewrite_live "$live"
+      if [[ $rebuilt_live != "$live" ]]; then
+        file_changed=1
+        line=$rebuilt_live
+        if [[ -n $comment ]]; then
+          if [[ -n $rebuilt_live ]]; then
+            line+=" $comment"
+          else
+            line=$comment
+          fi
+        fi
+      fi
+    fi
+
+    if [[ -n $line ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <"$conf" >"$tmp" || { rm -f "$tmp"; return 1; }
+
+  if [[ $mode == on ]] && ((has_switch == 0)); then
+    file_changed=1
+    printf '%s\n' "--enable-features=$feature" >>"$tmp" || { rm -f "$tmp"; return 1; }
+  fi
+
+  # A file already in the wanted state is never rewritten, so a read-only one
+  # that needs no change is not an error, and an unchanged file keeps its mtime.
+  if ((!file_changed)) || cmp -s "$tmp" "$conf"; then
+    rm -f "$tmp"
+    return 0
+  fi
+
+  # A flags file the user made read-only is their call. Say what was skipped and
+  # carry on: failing here would hold back every migration queued behind this one.
+  if [[ ! -w $conf ]]; then
+    printf 'Skipped %s: the file is not writable\n' "$conf" >&2
+    rm -f "$tmp"
+    return 0
+  fi
+
+  # Write through the redirect so a symlinked flags file stays a symlink.
+  cat "$tmp" >"$conf" || { rm -f "$tmp"; return 1; }
+  rm -f "$tmp"
+}
+
+status=0
+for name in "${flags_files[@]}"; do
+  set_feature "$config_dir/$name-flags.conf" || status=$?
+done
+exit "$status"

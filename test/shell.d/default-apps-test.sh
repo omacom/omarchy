@@ -133,6 +133,7 @@ for setup_command in \
   omarchy-install-chromium-copy-url \
   omarchy-install-chromium-ytdlp \
   omarchy-install-video-decode \
+  omarchy-install-video-encode \
   omarchy-install-camera \
   omarchy-theme-set-browser; do
   ln -s omarchy-test-setup-call "$mock_bin/$setup_command"
@@ -552,3 +553,179 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+# Chromium's VA-API H.264 encoder writes key frames that receivers drop on Mesa
+# radeonsi, so the shipped flags leave it off and the encoder is only turned on
+# where the GPU driver writes SPS/PPS before the IDR.
+enc_root="$test_tmp/enc"
+mkdir -p "$enc_root"
+for gpu in amd intel; do
+  mkdir -p "$enc_root/$gpu/pci/0000:01:00.0"
+  printf '0x030000\n' >"$enc_root/$gpu/pci/0000:01:00.0/class"
+done
+printf '0x1002\n' >"$enc_root/amd/pci/0000:01:00.0/vendor"
+printf '0x73df\n' >"$enc_root/amd/pci/0000:01:00.0/device"
+printf '0x8086\n' >"$enc_root/intel/pci/0000:01:00.0/vendor"
+printf '0x46a6\n' >"$enc_root/intel/pci/0000:01:00.0/device"
+
+enc_home="$enc_root/home"
+enc_chromium="$enc_home/.config/chromium-flags.conf"
+enc_chrome="$enc_home/.config/chrome-flags.conf"
+reset_encoder_flags() {
+  mkdir -p "$enc_home/.config"
+  printf -- '--ozone-platform=wayland\n--enable-features=OverlayScrollbar,AcceleratedVideoEncoder # keep\n' >"$enc_chromium"
+  printf -- '--force-dark-mode\n' >"$enc_chrome"
+}
+run_encoder_setup() {
+  HOME="$enc_home" XDG_CONFIG_HOME="$enc_home/.config" PATH="$ROOT/bin:$PATH" \
+    OMARCHY_PCI_DEVICES_PATH="$enc_root/$1/pci" "$ROOT/bin/omarchy-install-video-encode"
+}
+
+reset_encoder_flags
+run_encoder_setup amd || fail "AMD: the video encoder setup succeeds"
+grep -Fxq -- '--enable-features=OverlayScrollbar # keep' "$enc_chromium" ||
+  fail "AMD: the hardware encoder is removed and the rest of the line kept" "$(<"$enc_chromium")"
+if grep -Fq 'AcceleratedVideoEncoder' "$enc_chrome"; then
+  fail "AMD: the hardware encoder is not added where it was absent" "$(<"$enc_chrome")"
+fi
+pass "AMD GPUs drop Chromium's hardware video encoder"
+
+# Chromium passes every --enable-features= switch it finds, so a switch the
+# migration leaves behind still turns the encoder back on.
+printf -- '--enable-features=OverlayScrollbar,AcceleratedVideoEncoder --enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoEncoder\n' >"$enc_chromium"
+run_encoder_setup amd || fail "AMD: the video encoder setup succeeds with repeated switches"
+if grep -Fq 'AcceleratedVideoEncoder' "$enc_chromium"; then
+  fail "AMD: every --enable-features switch is rewritten" "$(<"$enc_chromium")"
+fi
+pass "AMD GPUs drop the hardware encoder from repeated --enable-features switches"
+
+# Dropping a switch must not join the arguments on either side of it.
+printf -- '--ozone-platform=wayland --enable-features=AcceleratedVideoEncoder --disable-gpu\n' >"$enc_chromium"
+run_encoder_setup amd || fail "AMD: the video encoder setup succeeds with a sandwiched switch"
+grep -Fxq -- '--ozone-platform=wayland --disable-gpu' "$enc_chromium" ||
+  fail "AMD: removing a switch keeps its neighbouring arguments separate" "$(<"$enc_chromium")"
+
+# The browser launchers read XDG_CONFIG_HOME, so that is the directory to edit.
+xdg_dir="$enc_root/xdg"
+mkdir -p "$xdg_dir"
+printf -- '--enable-features=AcceleratedVideoEncoder\n' >"$xdg_dir/chromium-flags.conf"
+HOME="$enc_home" XDG_CONFIG_HOME="$xdg_dir" PATH="$ROOT/bin:$PATH" \
+  OMARCHY_PCI_DEVICES_PATH="$enc_root/amd/pci" "$ROOT/bin/omarchy-install-video-encode"
+if grep -Fq 'AcceleratedVideoEncoder' "$xdg_dir/chromium-flags.conf"; then
+  fail "AMD: the flags file under a custom XDG_CONFIG_HOME is edited" "$(<"$xdg_dir/chromium-flags.conf")"
+fi
+pass "AMD GPUs drop the hardware encoder from the XDG_CONFIG_HOME the browser reads"
+
+reset_encoder_flags
+run_encoder_setup intel || fail "Intel: the video encoder setup succeeds"
+grep -Fxq -- '--enable-features=OverlayScrollbar,AcceleratedVideoEncoder # keep' "$enc_chromium" ||
+  fail "Intel: the hardware encoder stays on" "$(<"$enc_chromium")"
+grep -Fxq -- '--enable-features=AcceleratedVideoEncoder' "$enc_chrome" ||
+  fail "Intel: the hardware encoder is added when missing" "$(<"$enc_chrome")"
+
+enc_before=$(<"$enc_chromium")
+run_encoder_setup intel || fail "Intel: the video encoder setup succeeds twice"
+[[ $(<"$enc_chromium") == "$enc_before" ]] ||
+  fail "the video encoder setup is idempotent" "$(<"$enc_chromium")"
+pass "other GPUs keep Chromium's hardware video encoder on, idempotently"
+
+# The launchers drop comment lines and split as a shell would, so a value in
+# quotes, a feature with a trial suffix, and a comment that mentions the feature
+# all have to be read the way Chromium reads them.
+enc_cases=(
+  '--enable-features="OverlayScrollbar,AcceleratedVideoEncoder"|--enable-features=OverlayScrollbar'
+  '--enable-features=OverlayScrollbar,"AcceleratedVideoEncoder"|--enable-features=OverlayScrollbar'
+  '--enable-features=OverlayScrollbar,Accel"erated"VideoEncoder|--enable-features=OverlayScrollbar'
+  '--enable-features="A B",AcceleratedVideoEncoder|--enable-features="A B"'
+  '--enable-features=AcceleratedVideoEncoder<Trial,OverlayScrollbar|--enable-features=OverlayScrollbar'
+  '--enable-features=Other:X,AcceleratedVideoEncoder|--enable-features=Other:X'
+  '--enable-features=OverlayScrollbar # keep AcceleratedVideoEncoder note|--enable-features=OverlayScrollbar # keep AcceleratedVideoEncoder note'
+  '--load-extension="/a #b" --enable-features=AcceleratedVideoEncoder|--load-extension="/a #b"'
+  '--ozone-platform=wayland --enable-features=AcceleratedVideoEncoder --disable-gpu|--ozone-platform=wayland --disable-gpu'
+  '--enable-features=AcceleratedVideoEncoder # note|# note'
+  '--enable-features=X,AcceleratedVideoEncoder --enable-features=Y,AcceleratedVideoEncoder|--enable-features=X --enable-features=Y'
+  '"--enable-features=AcceleratedVideoEncoder"|'
+  "'--enable-features=AcceleratedVideoEncoder'|"
+  '"--enable-features=OverlayScrollbar,AcceleratedVideoEncoder" --ozone-platform=wayland|"--enable-features=OverlayScrollbar" --ozone-platform=wayland'
+  '"--enable-features=AcceleratedVideoEncoder" --disable-gpu|--disable-gpu'
+)
+for entry in "${enc_cases[@]}"; do
+  printf '%s\n' "${entry%%|*}" >"$enc_chromium"
+  run_encoder_setup amd >/dev/null || fail "AMD: the video encoder setup succeeds for ${entry%%|*}"
+  [[ $(<"$enc_chromium") == "${entry#*|}" ]] ||
+    fail "AMD: rewrites '${entry%%|*}' as the launcher reads it" "got: $(<"$enc_chromium")"
+done
+pass "AMD GPUs read flag values the way the launchers do, quotes and comments included"
+
+# A read-only flags file the user chose must not fail the update, and one that
+# already holds the wanted value is never written to and keeps its mtime.
+printf -- '--enable-features=OverlayScrollbar\n' >"$enc_chromium"
+chmod 444 "$enc_chromium"
+run_encoder_setup amd >/dev/null || fail "AMD: a read-only flags file that needs no change succeeds"
+[[ $(stat -c %a "$enc_chromium") == 444 ]] || fail "AMD: the read-only flags file keeps its mode"
+
+chmod 644 "$enc_chromium"
+printf -- '--enable-features=AcceleratedVideoEncoder\n' >"$enc_chromium"
+chmod 444 "$enc_chromium"
+run_encoder_setup amd >/dev/null || fail "AMD: a read-only flags file that needs a change only warns"
+grep -Fq 'AcceleratedVideoEncoder' "$enc_chromium" ||
+  fail "AMD: the unwritable flags file is left as the user had it" "$(<"$enc_chromium")"
+chmod 644 "$enc_chromium"
+
+printf -- '--enable-features=OverlayScrollbar\n--load-extension=/a\n' >"$enc_chromium"
+touch -d '2020-01-01' "$enc_chromium"
+enc_mtime=$(stat -c %Y "$enc_chromium")
+run_encoder_setup amd >/dev/null || fail "AMD: an unchanged flags file succeeds"
+[[ $(stat -c %Y "$enc_chromium") == "$enc_mtime" ]] ||
+  fail "AMD: an unchanged flags file is not rewritten"
+pass "AMD GPUs leave read-only and already-correct flags files alone"
+
+# Each launcher reads its file its own way: Brave passes one whole line as one
+# argument, so a comma-space list is valid there and must not be split. A later
+# --enable-features switch replaces an earlier one, so an emptied last switch
+# keeps an empty override instead of letting the earlier list take effect.
+brave_flags="$enc_home/.config/brave-flags.conf"
+printf -- '--enable-features=OverlayScrollbar, TouchpadOverscrollHistoryNavigation,AcceleratedVideoEncoder\n' >"$brave_flags"
+run_encoder_setup amd >/dev/null || fail "AMD: a Brave flags file is rewritable"
+[[ $(<"$brave_flags") == '--enable-features=OverlayScrollbar,TouchpadOverscrollHistoryNavigation' ]] ||
+  fail "AMD: a Brave comma-space list keeps its other features" "$(<"$brave_flags")"
+
+printf -- '--enable-features=OverlayScrollbar, TouchpadOverscrollHistoryNavigation\n' >"$brave_flags"
+run_encoder_setup intel >/dev/null || fail "Intel: a Brave flags file is rewritable"
+[[ $(<"$brave_flags") == '--enable-features=OverlayScrollbar,TouchpadOverscrollHistoryNavigation,AcceleratedVideoEncoder' ]] ||
+  fail "Intel: the encoder is added to a Brave comma-space list" "$(<"$brave_flags")"
+
+printf -- '--enable-features=Vulkan\n--enable-features=AcceleratedVideoEncoder\n' >"$enc_chromium"
+run_encoder_setup amd >/dev/null || fail "AMD: the switch-precedence case is rewritable"
+[[ $(<"$enc_chromium") == $'--enable-features=Vulkan\n--enable-features=' ]] ||
+  fail "AMD: emptying the last switch keeps an empty override" "$(<"$enc_chromium")"
+
+printf -- '--enable-features=Vulkan\n--enable-features=\n' >"$enc_chromium"
+run_encoder_setup amd >/dev/null || fail "AMD: an already-empty override is left alone"
+[[ $(<"$enc_chromium") == $'--enable-features=Vulkan\n--enable-features=' ]] ||
+  fail "AMD: an already-empty final switch is not deleted" "$(<"$enc_chromium")"
+pass "AMD GPUs read each launcher's file its own way and keep switch precedence"
+
+# Quotes the non-shell launchers pass through literally bind to the first and
+# last name only, so a quoted list still enables a name in the middle. The word
+# parser must also split on tabs, as the launchers' unquoted expansion does.
+printf -- '--enable-features="OverlayScrollbar,AcceleratedVideoEncoder,Vulkan"\n' >"$brave_flags"
+run_encoder_setup amd >/dev/null || fail "AMD: a quoted Brave list is rewritable"
+[[ $(<"$brave_flags") == '--enable-features="OverlayScrollbar,Vulkan"' ]] ||
+  fail "AMD: the encoder in the middle of a quoted Brave list is dropped" "$(<"$brave_flags")"
+
+printf -- '--enable-features="OverlayScrollbar,Vulkan"\n' >"$brave_flags"
+run_encoder_setup intel >/dev/null || fail "Intel: a quoted Brave list is rewritable"
+[[ $(<"$brave_flags") == '--enable-features="OverlayScrollbar,Vulkan",AcceleratedVideoEncoder' ]] ||
+  fail "Intel: the encoder is added to a quoted Brave list" "$(<"$brave_flags")"
+
+printf -- '--enable-features=OverlayScrollbar,AcceleratedVideoEncoder\n--enable-features=AcceleratedVideoEncoder\t--disable-gpu\n' >"$enc_chrome"
+run_encoder_setup amd >/dev/null || fail "AMD: a tab-separated Chrome line is rewritable"
+[[ $(<"$enc_chrome") == $'--enable-features=OverlayScrollbar\n--enable-features= --disable-gpu' ]] ||
+  fail "AMD: a tab still separates two switches" "$(<"$enc_chrome")"
+
+printf -- '--enable-features="OverlayScrollbar,AcceleratedVideoEncoder,Vulkan"\n' >"$enc_chrome"
+run_encoder_setup amd >/dev/null || fail "AMD: a quoted Chrome list is rewritable"
+[[ $(<"$enc_chrome") == '--enable-features="OverlayScrollbar,Vulkan"' ]] ||
+  fail "AMD: the encoder in the middle of a quoted Chrome list is dropped" "$(<"$enc_chrome")"
+pass "AMD GPUs follow literal quotes and tab-separated switches"

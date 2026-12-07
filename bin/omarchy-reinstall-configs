@@ -30,3 +30,4 @@ fi
 # decoding settings back.
 omarchy-install-camera
 omarchy-install-video-decode
+omarchy-install-video-encode
