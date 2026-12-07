@@ -32,4 +32,31 @@ fi
 # mode, which ignores --config and so has no greeter. greetd starts a new
 # greeter when this one ends, however it ends. Its output goes to the journal,
 # as login-session's does, rather than onto the console greetd started it on.
-exec systemd-cat --identifier=omarchy-greeter Hyprland --config /usr/share/omarchy/default/splash/greeter.lua
+systemd-cat --identifier=omarchy-greeter Hyprland --config /usr/share/omarchy/default/splash/greeter.lua &
+hypr_pid=$!
+trap 'kill -TERM "$hypr_pid" 2>/dev/null || true; wait "$hypr_pid" 2>/dev/null || true; exit 143' TERM
+trap 'kill -INT "$hypr_pid" 2>/dev/null || true; wait "$hypr_pid" 2>/dev/null || true; exit 130' INT
+status=0
+wait "$hypr_pid" || status=$?
+
+# Hyprland disables stdout logging before initializing aquamarine, writing
+# backend errors only to $XDG_RUNTIME_DIR/hypr/*/hyprland.log. On a crash,
+# copy those errors into the omarchy-greeter journal as the greeter user so
+# omarchy-system-login-fallback and journalctl can read them without touching
+# /run/user as root.
+if (( status != 0 )) && [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  shopt -s nullglob
+  newest=""
+  for log in "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log; do
+    if [[ -f $log && ( -z $newest || $log -nt $newest ) ]]; then
+      newest=$log
+    fi
+  done
+  if [[ -n $newest ]]; then
+    grep -E '(^|\[)(ERR|CRITICAL)\b' "$newest" 2>/dev/null |
+      tail -n 20 |
+      systemd-cat --identifier=omarchy-greeter
+  fi
+fi
+
+exit "$status"
