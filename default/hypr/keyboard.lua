@@ -74,6 +74,10 @@ local function moves_letters(variant)
   return variant:find("dvorak") or variant:find("bepo") or variant:find("colemak") or variant:find("neo") or variant:find("workman")
 end
 
+local function serbian_latin(variant)
+  return variant:match("^latin") and not variant:match("^latinunicode")
+end
+
 function keyboard.key(keysym)
   local selected = keyboard.selected()
   local layout = (selected.XKBLAYOUT or "us"):match("^[^,]*")
@@ -81,7 +85,7 @@ function keyboard.key(keysym)
   local symbol = needs_shift[keysym]
 
   if symbol and symbol.layouts:find(" " .. layout .. " ", 1, true) and not moves_letters(variant)
-    and (layout ~= "rs" or (variant:match("^latin") and not variant:match("^latinunicode"))) then
+    and (layout ~= "rs" or serbian_latin(variant)) then
     return "code:" .. symbol.code
   end
 
@@ -96,6 +100,8 @@ local non_latin_layouts =
 local non_latin_us_variants = " chr rus "
 
 local function non_latin(layout, variant)
+  if layout == "rs" and serbian_latin(variant) then return false end
+
   return non_latin_layouts:find(" " .. layout .. " ", 1, true)
     or (layout == "us" and non_latin_us_variants:find(" " .. variant .. " ", 1, true))
 end

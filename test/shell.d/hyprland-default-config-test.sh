@@ -424,6 +424,9 @@ keys=$(clipboard_keys " ru , us " " , dvorak ")
 keys=$(clipboard_keys us,fr ,)
 [[ $keys == "CTRL+A CTRL+C CTRL+V CTRL+X CTRL SHIFT+C | 0" ]] ||
   fail "clipboard shortcuts send letter names without a lookup when every layout is Latin" "$keys"
+keys=$(clipboard_keys rs,us latin,dvorak)
+[[ $keys == "CTRL+A CTRL+C CTRL+V CTRL+X CTRL SHIFT+C | 0" ]] ||
+  fail "clipboard shortcuts keep Serbian Latin letters instead of sending Dvorak keycodes" "$keys"
 keys=$(clipboard_keys us,fr,ru ,,)
 [[ $keys == "CTRL+A CTRL+code:54 CTRL+code:55 CTRL+code:53 CTRL SHIFT+code:54 | 8" ]] ||
   fail "clipboard shortcuts keep a letter's name where Latin layouts put it on different keys" "$keys"
