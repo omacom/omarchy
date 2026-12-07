@@ -38,6 +38,7 @@ source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
       property alias testTitle: heroSsid
       property alias testBandRow: bandRow
       property alias testNetworkList: networkList
+${source.includes('heroNoAdapterHint') ? '      property alias testNoAdapterHint: heroNoAdapterHint\n' : ''}
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
@@ -47,7 +48,7 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testNetworkList: panel.loadedContent ? panel.loadedContent.testNetworkList : null
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
-  readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
+${source.includes('heroNoAdapterHint') ? '  readonly property Item testNoAdapterHint: panel.loadedContent ? panel.loadedContent.testNoAdapterHint : null\n' : ''}  readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
@@ -119,3 +120,12 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel no-adapter
+# The mock hands the panel no devices (NETWORK_TEST_NO_ADAPTER=1 in the
+# fixture), the state after an iwlwifi probe failure: no Wi-Fi interface,
+# nothing to rescan or reconnect, and no wired link either.
+printf '#!/bin/bash\nexit 0\n' >"$stage/bin/nmcli"
+chmod +x "$stage/bin/nmcli"
+NETWORK_TEST_NO_ADAPTER=1 run_panel "network no adapter"
+pass "network popover names a missing Wi-Fi adapter instead of NOT CONNECTED and points at omarchy rollcall wifi"

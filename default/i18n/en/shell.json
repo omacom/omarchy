@@ -538,6 +538,8 @@
   "network.limitedAccessHeader": "LIMITED INTERNET ACCESS",
   "network.networkLost": "Network lost",
   "network.noConnection": "No connection",
+  "network.noWifiAdapter": "NO WI-FI ADAPTER DETECTED",
+  "network.noWifiAdapterHint": "Run omarchy rollcall wifi to diagnose the card",
   "network.notConnected": "NOT CONNECTED",
   "network.openCaptivePortal": "Sign into network",
   "network.otherNetworks": "OTHER NETWORKS",

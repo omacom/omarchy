@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import Quickshell
 import Quickshell.Networking
 
 QtObject {
@@ -11,7 +12,10 @@ QtObject {
   property int checks: 0
   function checkConnectivity() { checks++ }
 
-  property var devices: ({ values: [wifi] })
+  // NETWORK_TEST_NO_ADAPTER=1 hands the panel no devices at all, the state
+  // after an iwlwifi probe failure: the card exists but no driver bound it.
+  property bool noAdapter: Quickshell.env("NETWORK_TEST_NO_ADAPTER") === "1"
+  property var devices: noAdapter ? ({ values: [] }) : ({ values: [wifi] })
   property QtObject wifi: QtObject {
     property int type: DeviceType.Wifi
     property string name: "test-wifi"
