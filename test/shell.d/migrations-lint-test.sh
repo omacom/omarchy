@@ -117,6 +117,15 @@ def scan_file(text):
             if ch == "'": stack.pop()
             else: buf.append(ch)
             i += 1; continue
+        if top == "ansic":
+            if ch == "\\" and i + 1 < n:
+                if text[i + 1] == "\n": lineno += 1
+                else: buf.append(text[i + 1])
+                i += 2; continue
+            if ch == "\n": lineno += 1
+            if ch == "'": stack.pop()
+            else: buf.append(ch)
+            i += 1; continue
         if top == "dq":
             if ch == "\\" and i + 1 < n:
                 if text[i + 1] == "\n": lineno += 1
@@ -134,6 +143,7 @@ def scan_file(text):
                 else: buf.append(text[i + 1])
                 i += 2; continue
             if ch == "}": stack.pop(); buf.append(ch); i += 1; continue
+            if text[i:i + 2] == "$'": buf.extend("$'"); stack.append("ansic"); i += 2; continue
             if ch in ("'", '"'):
                 buf.append(ch); stack.append("sq" if ch == "'" else "dq"); i += 1; continue
             if text[i:i + 2] == "${": buf.extend("${"); stack.append("param"); i += 2; continue
@@ -159,6 +169,7 @@ def scan_file(text):
                 flush_pipe()
             continue
         if ch in " \t\r": flush_tok(); i += 1; continue
+        if text[i:i + 2] == "$'": start_tok(); stack.append("ansic"); i += 2; continue
         if ch in ("'", '"'):
             start_tok(); stack.append("sq" if ch == "'" else "dq"); i += 1; continue
         if text[i:i + 2] == "${": start_tok(); buf.extend("${"); stack.append("param"); i += 2; continue
@@ -396,7 +407,7 @@ CASES = [
     ("rejects shebang line", {"1799999999.sh": "#!/bin/bash\necho hi\n"}, "shebang", 1, {}),
     ("rejects bash syntax error", {"1799999999.sh": "echo hi\nif true; then\n"}, "bash -n failed", 1, {}),
     ("rejects missing leading echo", {"1799999999.sh": "# note\ntrue\necho hi\n"}, "start with echo", 1, {}),
-    ("rejects sudo -v across groups, subshells, backticks, ${#arr[@]}, and mid-word #", {"1799999999.sh": 'echo "note <<EOF>>"\n{ sudo -v; }\nx="$(grep " # " /etc/hosts && sudo --validate)"\ny="`sudo -nv`"\narr=(a b)\nif (( ${#arr[@]} > 0 )); then sudo -v; fi\necho foo#bar && sudo -v\nz=${unset_var:-$(sudo -v)}\n'}, "sudo -v", 6, {}),
+    ("rejects sudo -v across groups, subshells, backticks, ${#arr[@]}, and mid-word #", {"1799999999.sh": 'echo "note <<EOF>>"\n{ sudo -v; }\nx="$(grep " # " /etc/hosts && sudo --validate)"\ny="`sudo -nv`"\narr=(a b)\nif (( ${#arr[@]} > 0 )); then sudo -v; fi\necho foo#bar && sudo -v\nz=${unset_var:-$(sudo -v)}\necho "${label//$\'\\\'\'/}" && sudo -v\n'}, "sudo -v", 7, {}),
     ("rejects pacman -Si, -Qi, -Qo, and -Qoq |& without LC_ALL=C", {"1799999999.sh": "echo hi\nsudo -nu root pacman -Si foo | awk '{print}'\npacman -Qi foo\npacman -Qo /etc/foo\npacman -Qoq /etc/foo 2>/dev/null |& grep foo\n"}, "without LC_ALL=C", 4, {}),
     ("rejects wrapped pacman -Si | grep -o (with mid-pipe comment), backtick form, and -m2", {"1799999999.sh": 'echo hi\nLC_ALL=C pacman -Si foo |\n  # match version\n  command grep -o "a=[^ ]*"\nLC_ALL=C pacman -Si foo | grep -o -m2 "a=[^ ]*" | head -n 1\nx="`LC_ALL=C pacman -Si foo | grep -o a`"\n'}, "without -m1", 3, {}),
     ("rejects stale allowlist entries", {"1799999999.sh": "echo hi\n"}, "stale ", 2, {"locale_allowlist": frozenset({"1799999999.sh"}), "grep_o_allowlist": frozenset({"1799999999.sh"})}),
