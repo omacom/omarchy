@@ -150,9 +150,7 @@ about_fastfetch() {
   fi
 }
 
-# What the render loop prints when it has to cut the layout down: fastfetch
-# drops its colours for NO_COLOR only when it writes to a terminal itself, so
-# through the pipe that cuts it, pipe mode is what leaves them out.
+# Use fastfetch's plain-output mode for NO_COLOR when the render is piped.
 about_shown() {
   if [[ -n ${NO_COLOR:-} ]]; then
     about_fastfetch --pipe true "$@"
@@ -166,22 +164,13 @@ logo_dimensions() {
   printf '%s %s' "$(display_columns <"$LOGO_FILE")" "$(wc -l <"$LOGO_FILE")"
 }
 
-# The most the window may take of the focused monitor: the share the float rule
-# for floating windows caps at, so About never opens past the edges of a small or
-# scaled-up screen, where the layout it would hug can be wider than the screen.
-FIT_SCREEN_SHARE=90
-
-# The size the org.omarchy.about float rule opens a first launch at.
-ABOUT_START_W=920
-ABOUT_START_H=480
-
-# "<width> <height>" in logical pixels, or nothing when Hyprland can't say.
+# Match the opening rule's 90% limit on the monitor that contains About.
 fit_limit() {
-  hyprctl monitors -j 2>/dev/null | jq -r --argjson share "$FIT_SCREEN_SHARE" '
-    (map(select(.focused)) | first) // empty
+  hyprctl monitors -j 2>/dev/null | jq -r --argjson monitor "$1" '
+    first(.[] | select(.id == $monitor))
     | (if ((.transform // 0) % 2) == 1 then [.height, .width] else [.width, .height] end) as $dims
     | (.scale // 1) as $scale
-    | "\($dims[0] / $scale * $share / 100 | floor) \($dims[1] / $scale * $share / 100 | floor)"
+    | "\($dims[0] / $scale * 0.9 | floor) \($dims[1] / $scale * 0.9 | floor)"
   ' 2>/dev/null
 }
 
@@ -205,7 +194,7 @@ remember_fit() {
 # starting size — where a Hyprland without the Lua API stays too.
 apply_size_rule() {
   local rule=""
-  (( $# == 2 )) && rule="omarchy_about_size_rule = hl.window_rule({ match = { class = \"org.omarchy.about\" }, size = { $1, $2 } })"
+  (( $# == 2 )) && rule="omarchy_about_size_rule = hl.window_rule({ match = { class = \"org.omarchy.about\" }, size = { \"min($1,monitor_w*0.9)\", \"min($2,monitor_h*0.9)\" } })"
 
   hyprctl eval "if omarchy_about_size_rule then omarchy_about_size_rule:set_enabled(false) end; omarchy_about_size_rule = nil; $rule" >/dev/null 2>&1
 }
@@ -213,9 +202,6 @@ apply_size_rule() {
 # Sized before the terminal is spawned, so the window maps at its final size.
 presize_window() {
   local logo_w logo_h fit_logo_w fit_logo_h fit_w fit_h
-
-  local max_w max_h
-  read -r max_w max_h <<<"$(fit_limit)"
 
   if ! custom_fastfetch_config && [[ -r $FIT_FILE ]]; then
     read -r logo_w logo_h <<<"$(logo_dimensions)"
@@ -225,22 +211,12 @@ presize_window() {
     # float rule and let the fit measure the new size.
     if [[ -n ${logo_w:-} && $logo_w == "$fit_logo_w" && $logo_h == "$fit_logo_h" ]] &&
       [[ $fit_w =~ ^[0-9]+$ && $fit_h =~ ^[0-9]+$ ]]; then
-      # A fit remembered on a bigger screen still has to fit this one.
-      if [[ $max_w =~ ^[0-9]+$ && $max_h =~ ^[0-9]+$ ]]; then
-        (( fit_w > max_w )) && fit_w=$max_w
-        (( fit_h > max_h )) && fit_h=$max_h
-      fi
       apply_size_rule "$fit_w" "$fit_h"
       return 0
     fi
   fi
 
-  # Nothing remembered: start from the float rule's size, kept on this screen.
-  if [[ $max_w =~ ^[0-9]+$ && $max_h =~ ^[0-9]+$ ]]; then
-    apply_size_rule "$(( max_w < ABOUT_START_W ? max_w : ABOUT_START_W ))" "$(( max_h < ABOUT_START_H ? max_h : ABOUT_START_H ))"
-  else
-    apply_size_rule
-  fi
+  apply_size_rule
   return 1
 }
 
@@ -287,19 +263,18 @@ fit_window() {
   local target_c=$(( LOGO_PAD_LEFT + logo_w + LOGO_PAD_RIGHT + module_w + LOGO_PAD_LEFT + FIT_SPARE_COLUMNS ))
   local target_r=$(( LAYOUT_ROWS + 1 + FIT_SPARE_ROWS ))
 
-  local max_w max_h
-  read -r max_w max_h <<<"$(fit_limit)"
-
-  local nudges=0 rows cols address width height shift_w shift_h target_w target_h
+  local nudges=0 rows cols address width height monitor max_w max_h shift_w shift_h target_w target_h
   while :; do
     read -r rows cols <<<"$(stty size)"
-    read -r address width height <<<"$(hyprctl clients -j | jq -r '.[] | select(.class == "org.omarchy.about") | "\(.address) \(.size[0]) \(.size[1])"')"
+    read -r address width height monitor <<<"$(hyprctl clients -j | jq -r '.[] | select(.class == "org.omarchy.about") | "\(.address) \(.size[0]) \(.size[1]) \(.monitor)"')"
     [[ -n ${address:-} ]] || return 1
     (( cols > 0 && rows > 0 && width > 0 && height > 0 )) || return 1
 
-    # A window has to land on the terminal's cell boundaries, so take a cell of
-    # slack over chasing an exact grid, and remember where it came to rest.
-    if (( cols >= target_c && cols <= target_c + 1 && rows >= target_r && rows <= target_r + 1 )); then
+    read -r max_w max_h <<<"$(fit_limit "$monitor")"
+
+    # Take a cell of slack over chasing an exact grid within the monitor limit.
+    if (( cols >= target_c && cols <= target_c + 1 && rows >= target_r && rows <= target_r + 1 )) &&
+      (( (!max_w || width <= max_w) && (!max_h || height <= max_h) )); then
       remember_fit "$logo_w" "$logo_h" "$width" "$height"
       return 0
     fi
@@ -318,12 +293,10 @@ fit_window() {
 
     # Never past the screen. A window already at the limit has come as close to
     # the layout as this screen allows, and the render leaves the logo out to fit.
-    if [[ $max_w =~ ^[0-9]+$ && $max_h =~ ^[0-9]+$ ]]; then
-      (( target_w > max_w )) && target_w=$max_w
-      (( target_h > max_h )) && target_h=$max_h
-    fi
+    (( max_w > 0 && target_w > max_w )) && target_w=$max_w
+    (( max_h > 0 && target_h > max_h )) && target_h=$max_h
     if (( target_w == width && target_h == height )); then
-      remember_fit "$logo_w" "$logo_h" "$width" "$height"
+      # A capped window hasn't found a size that fits the whole layout.
       return 0
     fi
 
@@ -513,7 +486,6 @@ if [[ ${1:-} == "--render" ]]; then
       read -r grid_rows grid_cols <<<"$grid"
       if (( $(printf '%s' "$RENDERED_ABOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | display_columns) > grid_cols )); then
         logo_shown=false
-        RENDERED_ABOUT=""
         printf '\e[?7l'
         about_shown --logo none | head -n "$(( grid_rows - 1 ))"
       elif (( $(printf '%s' "$RENDERED_ABOUT" | wc -l) >= grid_rows )); then
