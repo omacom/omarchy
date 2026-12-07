@@ -305,46 +305,22 @@ run_cmd bash -c 'printf "\033]3008;start=unterminated"'
 [[ -s $tmp/term.log ]] || fail "unterminated OSC 3008 opens a terminal"
 pass "OSC 3008 session metadata stays silent while real output, failures, and truncated escapes still open a terminal"
 
-# 9. Disconnecting the terminal while a child writes during SIGHUP cleanup
-# closes the PTY master before waitpid(), avoiding a mutual write/wait deadlock.
+# 9. A child can finish writing during SIGHUP cleanup after its terminal disconnects.
 reset_logs
 status=0
 TEST_DISCONNECT_AFTER="START" \
-  timeout --kill-after=1s 8 \
-  env \
-  XDG_RUNTIME_DIR=$runtime_dir \
-  OMARCHY_PATH=$ROOT \
-  PATH="$mock_bin:$ROOT/bin:$PATH" \
-  TEST_TERM_LOG=$tmp/term.log \
-  TEST_DONE_LOG=$tmp/done.log \
-  TEST_TERM_OUT=$tmp/term.out \
-  TEST_TERM_FINISHED=$tmp/term.finished \
-  "$ROOT/bin/omarchy-cmd-run" --title=disconnect python3 -c '
-import errno, os, signal, time
+  run_cmd --title=disconnect python3 -c '
+import os, signal
 
-done = False
-def on_hup(_sig, _frame):
-    global done
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)
-    done = True
-
-signal.signal(signal.SIGHUP, on_hup)
+signal.alarm(8)
+signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGHUP})
 os.write(1, b"START\n")
-deadline = time.monotonic() + 10.0
-while not done and time.monotonic() < deadline:
-    time.sleep(0.01)
-
-chunk = b"X" * 4096
-try:
-    for _ in range(64):
-        os.write(1, chunk)
-except OSError as exc:
-    if exc.errno != errno.EIO:
-        raise
+signal.sigwait({signal.SIGHUP})
+for _ in range(64):
+    os.write(1, b"X" * 4096)
 ' || status=$?
-wait_terminal
-(( status == 0 )) || fail "disconnecting terminal must not deadlock a write-blocked child" "exit=$status"
-pass "disconnecting terminal closes the PTY master before waiting on the child"
+(( status == 0 )) || fail "child can finish writing after terminal disconnect" "exit=$status"
+pass "child can finish writing after terminal disconnect"
 
 # 10. No stale socket directories left behind in XDG_RUNTIME_DIR.
 leftover=$(find "$runtime_dir" -mindepth 1 -maxdepth 1)
