@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Pemuat But Selamat",
-    "description": "Beralih kepada systemd-boot untuk Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "But Semula ke Tiny",
-    "description": "Hyprland sahaja dengan terminal, untuk memori rendah atau sebagai jalan masuk semula. Tiada kunci semasa tidur. Sehingga omarchy system reboot tiny off"
+    "description": "Hyprland sahaja, untuk memori rendah atau sebagai jalan masuk semula. Tiada kunci semasa tidur. Sehingga omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "But Selamat"
   }
 }

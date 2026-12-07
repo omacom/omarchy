@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "セキュアブートローダー",
-    "description": "Secure Boot のために systemd-boot へ移行"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Tiny で再起動",
-    "description": "ターミナル付きで Hyprland のみを起動します。メモリが少ないときや復旧用に。スリープではロックされません。omarchy system reboot tiny off を実行するまで有効です。"
+    "description": "Hyprland のみ。省メモリ用、または復帰用に。スリープ時はロックしません。omarchy system tiny off を実行するまで有効"
+  },
+  "setup.security.secure-boot": {
+    "label": "セキュアブート"
   }
 }

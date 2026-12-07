@@ -39,6 +39,30 @@ assertDeepEqual(lists.discovered.map(bluetooth.deviceLabel), ['Keyboard'], 'blue
 assertDeepEqual(bluetooth.visibleSections(lists, true), ['connected', 'known', 'discovered'], 'bluetooth shows discovered section while scanning')
 assertDeepEqual(bluetooth.visibleSections(lists, false), ['connected', 'known'], 'bluetooth hides discovered section when not scanning')
 
+const repeated = [
+  { name: 'CI4 AC', address: 'AA:BB:CC:DD:EE:02' },
+  { name: 'CI4 AC', address: 'AA:BB:CC:DD:EE:01' },
+  { name: 'Controller', address: 'AA:BB:CC:DD:EE:03' }
+]
+const collapsed = bluetooth.discoveryRows(repeated, {}, '')
+assertEqual(collapsed.length, 2, 'bluetooth collapses repeated discovery names')
+assertEqual(collapsed[0].groupCount, 2, 'bluetooth counts devices with distinct addresses')
+const groupKey = bluetooth.rowKey(collapsed[0])
+const expanded = bluetooth.discoveryRows(repeated, { [groupKey]: true }, groupKey)
+assertDeepEqual(
+  expanded.filter(row => row.showAddress).map(row => row.address),
+  ['AA:BB:CC:DD:EE:01', 'AA:BB:CC:DD:EE:02'],
+  'bluetooth keeps each address selectable inside a group'
+)
+assert(
+  bluetooth.discoveryRows(repeated, {}, bluetooth.rowKey(repeated[0]))[0].expanded,
+  'bluetooth keeps the selected address visible when discovery creates a group around it'
+)
+const pairedDuplicate = { ...repeated[0], address: repeated[0].address.toLowerCase(), paired: true }
+const deduplicated = bluetooth.deviceLists([...repeated, pairedDuplicate])
+assertDeepEqual(deduplicated.known, [pairedDuplicate], 'bluetooth prefers the paired record at a repeated address')
+assertEqual(deduplicated.discovered.length, 2, 'bluetooth omits the duplicate discovery record at a paired address')
+
 const arrayLikeLists = bluetooth.deviceLists({
   0: { name: 'Earbuds', connected: true, address: '6' },
   1: { name: 'Trackpad', paired: true, address: '7' },
@@ -258,6 +282,7 @@ trap 'rm -rf "$device_tmp" "$cli_tmp"' EXIT
 mkdir -p "$cli_tmp/bin" "$cli_tmp/state"
 BT_STATE_DIR="$cli_tmp/state"
 printf 'yes\n' >"$BT_STATE_DIR/powered"
+printf 'active\n' >"$BT_STATE_DIR/bt_service"
 printf 'yes\n' >"$BT_STATE_DIR/airpods_connected"
 printf 'no\n' >"$BT_STATE_DIR/mouse_connected"
 printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
@@ -445,7 +470,32 @@ printf 'rfkill %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
 exit 0
 SH
 
-chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill"
+cat >"$cli_tmp/bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
+if [[ $1 == "is-active" && $2 == "bluetooth.service" ]]; then
+  state=$(cat "$TEST_STATE_DIR/bt_service")
+  printf '%s\n' "$state"
+  [[ $state == "active" ]] && exit 0 || exit 3
+fi
+if [[ $2 == "bluetooth.service" ]]; then
+  [[ $1 == "start" ]] && printf 'active\n' >"$TEST_STATE_DIR/bt_service"
+  [[ $1 == "stop" ]] && printf 'inactive\n' >"$TEST_STATE_DIR/bt_service"
+fi
+exit 0
+SH
+
+cat >"$cli_tmp/bin/sudo" <<'SH'
+#!/bin/bash
+printf 'sudo %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
+if [[ $1 == "/usr/bin/systemctl" && $3 == "bluetooth.service" ]]; then
+  [[ $2 == "start" ]] && printf 'active\n' >"$TEST_STATE_DIR/bt_service"
+  [[ $2 == "stop" ]] && printf 'inactive\n' >"$TEST_STATE_DIR/bt_service"
+fi
+exit 0
+SH
+
+chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemctl" "$cli_tmp/bin/sudo"
 
 bt_cli() {
   PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
@@ -575,3 +625,40 @@ status=0
 bt_cli scan --timeout 0 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "invalid --timeout should exit 2" "got $status"
 pass "bluetooth CLI scan rejects out-of-range --timeout with exit 2"
+
+if (( EUID == 0 )); then
+  bt_stop_cmd="systemctl stop bluetooth.service"
+  bt_start_cmd="systemctl start bluetooth.service"
+else
+  bt_stop_cmd="sudo /usr/bin/systemctl stop bluetooth.service"
+  bt_start_cmd="sudo /usr/bin/systemctl start bluetooth.service"
+fi
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli stop --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["service"] == "stopped" and d["available"] is False and d["powered"] is False, d
+PY
+grep -qx "systemctl --user stop bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth stop stops bt-agent.service"
+grep -qx "$bt_stop_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth stop stops bluetooth.service"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli status)
+grep -q "stopped" <<<"$out" || fail "bluetooth status reports stopped service" "$out"
+! grep -q "^bluetoothctl " "$BT_STATE_DIR/bt.log" || fail "bluetooth status while stopped does not D-Bus-activate bluetoothd via bluetoothctl" "$(cat "$BT_STATE_DIR/bt.log")"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli start --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["service"] == "running" and d["available"] is True, d
+PY
+grep -qx "$bt_start_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bluetooth.service"
+grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bt-agent.service"
+[[ -z $(bt_cli stop) ]] || fail "bluetooth stop is quiet without --json"
+[[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
+[[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
+pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"
