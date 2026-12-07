@@ -1,9 +1,8 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import "MediaModel.js" as MediaModel
+import qs.Commons
 
 Item {
   id: root
@@ -193,42 +192,13 @@ Item {
 
   function selectActivePlayer() {
     var preferred = null
-    var trackPlayer = null
-    var trackProxy = null
-    var streamPlayer = null
-    var streamProxy = null
-    var controllablePlayer = null
-    var controllableProxy = null
-    var identityPlayer = null
-    var identityProxy = null
-
     for (var i = 0; i < players.length; i++) {
       var p = players[i]
-      if (!p) continue
-
-      var proxy = isProxyPlayer(p)
-
-      if (preferredPlayerKey && playerKey(p) === preferredPlayerKey && hasMetadata(p)) preferred = p
-
-      if (playerHasPlaybackStream(p)) {
-        if (!proxy && !streamPlayer) streamPlayer = p
-        else if (proxy && !streamProxy) streamProxy = p
-      } else if (hasTrackMetadata(p)) {
-        if (!proxy && !trackPlayer) trackPlayer = p
-        else if (proxy && !trackProxy) trackProxy = p
-      } else if (playerCanControl(p)) {
-        if (!proxy && !controllablePlayer) controllablePlayer = p
-        else if (proxy && !controllableProxy) controllableProxy = p
-      } else if (hasMetadata(p)) {
-        if (!proxy && !identityPlayer) identityPlayer = p
-        else if (proxy && !identityProxy) identityProxy = p
-      }
+      if (p && preferredPlayerKey && playerKey(p) === preferredPlayerKey && hasMetadata(p)) preferred = p
     }
 
     if (preferred && preferred.isPlaying) return preferred
-    var streamCandidate = streamPlayer || streamProxy
-    var streamPreferred = preferred && playerHasPlaybackStream(preferred) ? preferred : null
-    return oldestPlayingPlayer(true) || oldestPlayingPlayer(false) || streamPreferred || streamCandidate || preferred || trackPlayer || trackProxy || controllablePlayer || controllableProxy || identityPlayer || identityProxy || null
+    return oldestPlayingPlayer(true) || oldestPlayingPlayer(false) || MediaModel.idlePlayer(players, preferred, playerHasPlaybackStream)
   }
 
   function labelFor(player) {
@@ -239,10 +209,6 @@ Item {
     return MediaModel.osdMessage(player, fallback)
   }
 
-  function trackSignature(player) {
-    return MediaModel.trackSignature(player)
-  }
-
   function showOsd(actionLabel, iconName, player) {
     if (!shell) return
     shell.summon("omarchy.osd", JSON.stringify({
@@ -251,37 +217,21 @@ Item {
     }))
   }
 
-  function scheduleOsd(actionLabel, iconName, player, waitForTrackChange, beforeTrackSignature) {
-    if (waitForTrackChange) {
-      pendingTrackOsd = {
-        actionLabel: actionLabel,
-        iconName: iconName,
-        player: player,
-        playerKey: playerKey(player),
-        before: beforeTrackSignature,
-        attempts: 0
-      }
-      trackOsdTimer.restart()
-    } else {
-      Qt.callLater(function() { root.showOsd(actionLabel, iconName, player) })
-    }
-  }
+  // Shows the track a skip lands on, then keeps following the player for a while: quick skips
+  // in a row land one track at a time. A skip that changed nothing by the time it expires,
+  // like the last track of a queue, still gets its OSD.
+  function checkPendingTrackOsd(expired) {
+    var skip = pendingTrackOsd
+    if (!skip) return
 
-  function flushPendingTrackOsd(force) {
-    var pending = pendingTrackOsd
-    if (!pending) return
-
-    var player = playerForKey(pending.playerKey) || pending.player
-    if (force || MediaModel.trackChanged(pending.before, player) || pending.attempts >= 10) {
+    if (MediaModel.skipLanded(skip, skip.player) || (expired && !skip.shown)) {
+      showOsd(skip.actionLabel, skip.iconName, skip.player)
+      skip.message = osdMessage(skip.player, "")
+      skip.shown = true
+      trackOsdTimeout.restart()
+    } else if (expired) {
       pendingTrackOsd = null
-      trackOsdTimer.stop()
-      root.showOsd(pending.actionLabel, pending.iconName, player)
-      return
     }
-
-    pending.attempts = pending.attempts + 1
-    pendingTrackOsd = pending
-    trackOsdTimer.restart()
   }
 
   function selectPlayer(key) {
@@ -341,8 +291,10 @@ Item {
       if (nextStarted) pausePlayer(current)
     }
 
+    // A skip still landing on the old source must not cover the new one's OSD.
+    pendingTrackOsd = null
     if (showFeedback !== false) Qt.callLater(function() {
-      root.showOsd("Source", "media-source", next)
+      root.showOsd(I18n.t("media.source"), "media-source", next)
     })
 
     return true
@@ -370,27 +322,27 @@ Item {
   function runAction(action, showFeedback, targetKey) {
     var player = playerForAction(action, targetKey)
     var key = playerKey(player)
-    var actionLabel = "Play/pause"
+    var actionLabel = I18n.t("media.playPause")
     var iconName = "media"
-    var beforeTrackSignature = trackSignature(player)
+    var before = { player: player, message: osdMessage(player, ""), wasPlaying: !!(player && player.isPlaying), shown: false }
     var handled = false
 
     if (action === "next") {
-      actionLabel = "Next"
+      actionLabel = I18n.t("media.next")
       iconName = "media-next"
       if (player && player.canGoNext) {
         player.next()
         handled = true
       }
     } else if (action === "previous") {
-      actionLabel = "Previous"
+      actionLabel = I18n.t("media.previous")
       iconName = "media-previous"
       if (player && player.canGoPrevious) {
         player.previous()
         handled = true
       }
     } else if (action === "play") {
-      actionLabel = "Play"
+      actionLabel = I18n.t("media.play")
       iconName = "media-play"
       if (player && player.canPlay) {
         player.play()
@@ -400,7 +352,7 @@ Item {
         handled = true
       }
     } else if (action === "pause") {
-      actionLabel = "Pause"
+      actionLabel = I18n.t("media.pause")
       iconName = "media-pause"
       if (player && player.canPause) {
         player.pause()
@@ -410,7 +362,7 @@ Item {
         handled = true
       }
     } else if (action === "playPause") {
-      actionLabel = player && player.isPlaying ? "Pause" : "Play"
+      actionLabel = player && player.isPlaying ? I18n.t("media.pause") : I18n.t("media.play")
       iconName = player && player.isPlaying ? "media-pause" : "media-play"
       if (player && player.isPlaying && player.canPause) {
         player.pause()
@@ -425,8 +377,23 @@ Item {
     }
 
     if (handled && key) preferredPlayerKey = key
-    if (showFeedback !== false)
-      scheduleOsd(actionLabel, iconName, player, handled && (action === "next" || action === "previous"), beforeTrackSignature)
+    if (showFeedback === false) return handled
+
+    // A skip pressed while an earlier one is still landing reads the player mid-skip, and the
+    // player can refuse it, so it joins the earlier one and keeps what that one knew.
+    var skip = action === "next" || action === "previous"
+    var earlier = pendingTrackOsd && pendingTrackOsd.player === player ? pendingTrackOsd : null
+    if (skip && (handled || earlier)) {
+      var pending = earlier || before
+      pending.actionLabel = actionLabel
+      pending.iconName = iconName
+      pendingTrackOsd = pending
+      trackOsdTimeout.restart()
+    } else {
+      // Any other action ends the skip: a pause would leave it waiting on a player to play.
+      pendingTrackOsd = null
+      Qt.callLater(function() { root.showOsd(actionLabel, iconName, player) })
+    }
     return handled
   }
 
@@ -446,14 +413,78 @@ Item {
     }
   }
 
+  // A skip OSD waits on its player's own changes. A browser sends a track's title, artist
+  // and playing state apart, title first, so a burst of them is read once it settles.
+  Connections {
+    target: root.pendingTrackOsd ? root.pendingTrackOsd.player : null
+    enabled: trackOsdTimeout.running
+    function onTrackTitleChanged() { trackOsdSettle.restart() }
+    function onTrackArtistChanged() { trackOsdSettle.restart() }
+    function onIsPlayingChanged() { trackOsdSettle.restart() }
+  }
+
   Timer {
-    id: trackOsdTimer
-    interval: 120
-    repeat: false
-    onTriggered: root.flushPendingTrackOsd(false)
+    id: trackOsdSettle
+    interval: 40
+    onTriggered: root.checkPendingTrackOsd(!trackOsdTimeout.running)
+  }
+
+  Timer {
+    id: trackOsdTimeout
+    interval: 1200
+    // Let a metadata burst that started before expiry settle first.
+    onTriggered: if (!trackOsdSettle.running) root.checkPendingTrackOsd(true)
   }
 
   PwObjectTracker { objects: root.playbackStreams }
+
+  // ------------------------------------------------------------- volume keys
+  //
+  // The volume keys arrive as global shortcuts and change the volume here,
+  // with no process per press, stepping, clamping, unmuting and debouncing the
+  // way omarchy-audio-output-volume does, so either path lands on the same
+  // volume and OSD. That script resolves a DSP sink through to the physical
+  // An ALSA or Bluetooth sink is its own physical sink, so keys act here; any
+  // other default sink (such as a DSP filter-chain) falls back to the script.
+  readonly property var defaultSink: Pipewire.defaultAudioSink
+  readonly property var volumeSink: defaultSink && (String(defaultSink.name).indexOf("alsa_output.") === 0 || String(defaultSink.name).indexOf("bluez_output.") === 0) ? defaultSink : null
+  property double lastMuteToggle: 0
+
+  // Returns false when the default sink is not one to control here, so the
+  // caller falls back to the script.
+  function handleVolumeKey(action) {
+    var audio = volumeSink && volumeSink.audio
+    if (!audio) return false
+
+    var step = MediaModel.volumeKeyStep(action, Math.round(audio.volume * 100), audio.muted)
+    if (!step) return false
+
+    if (action === "mute-toggle") {
+      // Some keyboards bounce the mute key; the script ignores a second
+      // toggle within 250ms too.
+      var now = Date.now()
+      if (now - lastMuteToggle < 250) return true
+      lastMuteToggle = now
+      audio.muted = step.muted
+    } else {
+      audio.muted = false
+      audio.volume = step.percent / 100
+    }
+
+    // The payload omarchy-osd builds, from the values just set: the node may
+    // not report them back before the OSD draws.
+    shell.summon("omarchy.osd", JSON.stringify({
+      icon: MediaModel.volumeOsdIcon(step.percent, step.muted),
+      message: "",
+      value: String(step.percent),
+      progressText: I18n.formatNumber(step.percent) + "%",
+      max: "100",
+      duration: ""
+    }))
+    return true
+  }
+
+  PwObjectTracker { objects: root.defaultSink ? [root.defaultSink] : [] }
 
   function statusJson() {
     var p = activePlayer
@@ -473,7 +504,16 @@ Item {
     })
   }
 
-  IpcHandler {
+  // Keybindings reach these handlers as Hyprland global shortcuts, run here
+  // exactly as the IPC call would run them, with no client to spawn.
+  function runShortcut(method) {
+    if (typeof ipcHandler[method] !== "function") return false
+    ipcHandler[method]()
+    return true
+  }
+
+  ShellIpc {
+    id: ipcHandler
     target: "media"
 
     function status(): string {
