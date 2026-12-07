@@ -114,7 +114,7 @@ cat >"$first_bin/omarchy-provision-user" <<'SH'
 #!/bin/bash
 exit "${FINALIZATION_STATUS:-0}"
 SH
-for helper in omarchy-hook-install omarchy-notification-wait; do
+for helper in omarchy-hook-install omarchy-theme-set-splash omarchy-notification-wait; do
   printf '#!/bin/bash\nexit 0\n' >"$first_bin/$helper"
 done
 chmod +x "$first_bin"/*

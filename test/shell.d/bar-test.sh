@@ -715,4 +715,47 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 28 '#cacccc' '#101315' --background "$color_tmp/hstripes.png" --screen 1920x1080)
   [[ $got == "mist" ]] || fail "1px alternating horizontal stripes fall back to mist" "$got"
   pass "bar-text-color falls back to mist on 1px horizontal stripes"
+
+  # A busy patch too small to count across the strip still gets the mist when
+  # it sits behind widgets; a flat block of the same size and place does not.
+  magick -size 6x6 xc:'#101315' -fill '#e8e2d5' -draw 'rectangle 0,0 1,1' "$color_tmp/speck-tile.png"
+  magick -size 1920x1080 xc:'#101315' \( -size 160x60 tile:"$color_tmp/speck-tile.png" \) -geometry +880+0 -composite "$color_tmp/specks.png"
+  magick -size 1920x1080 xc:'#101315' \( -size 160x60 xc:'#e8e2d5' \) -geometry +880+0 -composite "$color_tmp/block.png"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080)
+  [[ $got == "#cacccc" ]] || fail "small speckled patch leaves the strip clear without widget spans" "$got"
+  pass "bar-text-color ignores a small speckled patch without widget spans"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080 --spans 0.450-0.550)
+  [[ $got == "mist" ]] || fail "speckle behind widgets falls back to mist" "$got"
+  pass "bar-text-color falls back to mist on speckle behind widgets"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080 --spans 0.000-0.100,0.850-1.000)
+  [[ $got == "#cacccc" ]] || fail "speckle between widgets leaves the strip clear" "$got"
+  pass "bar-text-color ignores speckle between widgets"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
+  [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
+  pass "bar-text-color keeps a flat block behind widgets clear"
 fi
+
+require_quickshell "fallback bar widgets"
+(
+  setup_scratch_shell
+  mkdir -p "$SCRATCH_HOME/.config/omarchy"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["omarchy-terminal"]}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
+  start_scratch_shell
+  wait_scratch_shell
+
+  geometry=""
+  for _ in {1..80}; do
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null ||
+    fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
+  pass "the fallback bar draws its clock when shell.json has no bar section"
+)
