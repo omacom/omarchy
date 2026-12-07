@@ -21,6 +21,10 @@ awk '
 
 echo 0123456789abcdef0123456789abcdef >"$test_tmp/machine-id"
 echo 11111111-1111-1111-1111-111111111111 >"$test_tmp/boot-id"
+mkdir -p "$test_tmp/default-mkinitcpio/mkinitcpio.conf.d"
+printf "HOOKS=(base udev autodetect block filesystems fsck)\n" >"$test_tmp/default-mkinitcpio/mkinitcpio.conf"
+printf "HOOKS=(base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore)\n" \
+  >"$test_tmp/default-mkinitcpio/mkinitcpio.conf.d/00-omarchy-hooks.conf"
 machine=01234567
 
 run() {
@@ -29,6 +33,7 @@ run() {
     source "$1/functions"
     STORE=$1/store ESP=$1/esp LOADER_PATH="\\EFI\\systemd\\systemd-bootx64.efi" LOADER_LABEL="Omarchy Boot"
     SNAPSHOTS=$1/snapshots MACHINE_ID_FILE=$1/machine-id BOOT_ID_FILE=${BOOT_ID_FILE:-$1/boot-id} FALLBACK=EFI/BOOT/BOOTX64.EFI LOADER_SOURCE=$1/systemd-bootx64.efi
+    MKINITCPIO_CONF=$1/default-mkinitcpio/mkinitcpio.conf MKINITCPIO_CONF_DIR=$1/default-mkinitcpio/mkinitcpio.conf.d
     mkdir -p "$STORE"
     eval "$2"
   ' _ "$test_tmp" "$1"
@@ -628,3 +633,79 @@ run 'state_set final_step packages
 [[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
   fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
 pass "finalize replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"
+
+# Preflight and finalize must evaluate effective mkinitcpio HOOKS across
+# drop-ins, not just grep 00-omarchy-hooks.conf: a pre-package omarchy_hooks.conf
+# sorting later overwrites HOOKS with btrfs-overlayfs and drops omarchy-restore.
+setup_mkinitcpio_fixture() {
+  rm -rf "$test_tmp/mkinitcpio"
+  mkdir -p "$test_tmp/mkinitcpio/mkinitcpio.conf.d"
+  printf "HOOKS=(base udev autodetect block filesystems fsck)\n" >"$test_tmp/mkinitcpio/mkinitcpio.conf"
+  printf "HOOKS=(base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore)\n" \
+    >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/00-omarchy-hooks.conf"
+}
+
+run_hooks_check() {
+  run 'MKINITCPIO_CONF=$1/mkinitcpio/mkinitcpio.conf
+    MKINITCPIO_CONF_DIR=$1/mkinitcpio/mkinitcpio.conf.d
+    problems=()
+    check_mkinitcpio_hooks
+    printf "%s\n" "${problems[@]}"'
+}
+
+setup_mkinitcpio_fixture
+printf "FILES+=(/etc/vconsole.conf)\n" >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/omarchy_hooks.conf"
+out=$(run_hooks_check) || fail "check_mkinitcpio_hooks runs on a clean 4.6 baseline"
+[[ -z $out ]] || fail "clean 4.6 effective HOOKS pass preflight" "$out"
+pass "preflight accepts effective HOOKS carrying omarchy-snapshot-overlay and omarchy-restore"
+
+setup_mkinitcpio_fixture
+printf "HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)\nFILES+=(/etc/vconsole.conf)\n" \
+  >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/omarchy_hooks.conf"
+printf "# packaged adjuster\n" >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew"
+out=$(run_hooks_check) || fail "check_mkinitcpio_hooks runs on a pre-package omarchy_hooks.conf"
+[[ $out == *"btrfs-overlayfs"* && $out == *"omarchy_hooks.conf.pacnew"* ]] ||
+  fail "preflight refuses effective HOOKS containing btrfs-overlayfs and points to .pacnew" "$out"
+pass "preflight rejects pre-package omarchy_hooks.conf naming btrfs-overlayfs"
+
+setup_mkinitcpio_fixture
+printf "HOOKS=(base udev keyboard autodetect block encrypt filesystems fsck)\n" \
+  >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/99-custom.conf"
+out=$(run_hooks_check) || fail "check_mkinitcpio_hooks runs when a drop-in drops omarchy-restore"
+[[ $out == *"omarchy-restore"* ]] ||
+  fail "preflight refuses effective HOOKS missing omarchy-restore or omarchy-snapshot-overlay" "$out"
+pass "preflight rejects a drop-in that overrides HOOKS without omarchy-restore"
+
+setup_mkinitcpio_fixture
+printf "return 1\n" >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/50-broken.conf"
+out=$(run_hooks_check) || fail "check_mkinitcpio_hooks runs on a broken drop-in"
+[[ $out == *"Could not read effective mkinitcpio HOOKS"* ]] ||
+  fail "preflight propagates drop-in read/source failures" "$out"
+pass "preflight propagates broken drop-in evaluation failures"
+
+setup_mkinitcpio_fixture
+printf "HOOKS=(base udev block encrypt filesystems fsck)\n" >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/00-omarchy-hooks.conf"
+out=$(run_hooks_check) || fail "check_mkinitcpio_hooks runs on an older 00-omarchy-hooks.conf"
+[[ $out == *"Run omarchy update first."* ]] ||
+  fail "preflight keeps the update-first message when 00-omarchy-hooks.conf lacks omarchy-restore" "$out"
+pass "preflight keeps the update-first message when 00-omarchy-hooks.conf is outdated"
+
+# Finalize rechecks effective HOOKS before recording packages-started so a
+# mid-flight switch with a stale drop-in stays revertible instead of removing
+# limine-mkinitcpio-hook.
+new_esp
+setup_mkinitcpio_fixture
+printf "HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)\n" \
+  >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/omarchy_hooks.conf"
+mkdir -p "$test_tmp/store/packages"
+printf "pkg\n" >"$test_tmp/store/packages/omarchy-boot-systemd-4.6.1-1-x86_64.pkg.tar.zst"
+status=0
+run 'MKINITCPIO_CONF=$1/mkinitcpio/mkinitcpio.conf
+  MKINITCPIO_CONF_DIR=$1/mkinitcpio/mkinitcpio.conf.d
+  state_set phase promoted
+  pacman() { echo "pacman must not run" >&2; return 1; }
+  finalize' >/dev/null 2>&1 || status=$?
+((status == 1)) || fail "finalize refuses stale btrfs-overlayfs hooks before package swap" "exit $status"
+[[ -z $(run 'state_get final_step') && $(run 'state_get notice_key') == finishInstallFailed ]] ||
+  fail "finalize leaves final_step empty and switch revertible when hooks check fails" "$(cat "$test_tmp/store/state")"
+pass "finalize stops before packages-started when effective HOOKS still name btrfs-overlayfs"
