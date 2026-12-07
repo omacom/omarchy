@@ -152,6 +152,12 @@ printf '%s\n' 'omarchy_root1 UUID=2222 none luks' >"$test_tmp/crypttab.initramfs
 assert_hooks "a grown older install sees both volumes" x86 "$multi_hooks"
 : >"$test_tmp/cmdline"
 : >"$test_tmp/crypttab.initramfs"
+
+# After a rebuild retires the cryptdevice volume, the surviving root is named
+# only by rd.luks.name=, which busybox encrypt cannot unlock.
+printf '%s\n' 'root=/dev/mapper/omarchy_root1 rd.luks.name=2222=omarchy_root1' >"$test_tmp/cmdline"
+assert_hooks "a root only rd.luks.name unlocks stays on sd-encrypt" x86 "$multi_hooks"
+: >"$test_tmp/cmdline"
 rm "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
 assert_hooks "without the splash's daemon yet, Plymouth draws the prompt" x86 "${omarchy_hooks/omarchy-splash/plymouth}"
 printf '#!/bin/sh\n' >"$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
