@@ -18,7 +18,7 @@ fi
 # user edited is theirs to keep.
 shipped_shas="
 47722015cd550d1b54e6e6b21ebee6ebd3e8d35c6d7b388d1dee234b116d4d35
-838e4a4b8bae72a635aae2b7a5458fd37a69e7dd44b11462bd4f532a5970c39c
+6035ac689c7dc858de805531a16a6c6d53954e9401f1b7a0cc35defc0ad7407b
 "
 sha=$(sha256sum "$user_conf" | cut -d' ' -f1)
 grep -qx "$sha" <<<"$shipped_shas" || exit 0
