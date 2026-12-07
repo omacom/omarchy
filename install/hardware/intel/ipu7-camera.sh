@@ -1,6 +1,6 @@
 # Install MIPI camera support for Intel IPU7 hardware
 
-if grep -q "OVTI08F4" /sys/bus/acpi/devices/*/hid 2>/dev/null; then
+if omarchy-hw-ipu7-camera; then
   _ipu7_sole_linux_omarchy() {
     local found=0 pkgbase
     omarchy-hw-x86 && omarchy-pkg-present linux-omarchy || return 1
