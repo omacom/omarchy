@@ -159,6 +159,78 @@ pass "the ESP space check counts the installed kernels"
 [[ -z $(run 'cmdline_values "$1/no-such-file"') ]] || fail "a missing Limine config has no command line"
 pass "a missing Limine config reads as no command line"
 
+# Preflight requires a GPT partition table on the ESP disk: MBR (dos), other
+# non-GPT schemes, and unreadable partition table types are refused before
+# staging writes to the boot store, ESP, or NVRAM.
+run_gpt_preflight() {
+  new_esp
+  touch "$test_tmp/systemd-bootx64.efi"
+  ESP_MOUNTS=$1 LSBLK_BODY=$2 run '
+    BOOT=$ESP PARTITIONS_ERROR="" OMARCHY_PROVISIONING_KEY=$1/no-provisioning-key
+    problems=()
+    notes=()
+    machine_fits() { :; }
+    check_cmdline() { :; }
+    snapshot_boot() { return 1; }
+    df() { printf "Avail\n%d\n" $((10 * 1024 * 1024 * 1024)); }
+    findmnt() {
+      case $* in
+      *"--mountpoint /") printf "btrfs /@\n" ;;
+      *"-o FSTYPE,SOURCE --mountpoint $ESP")
+        [[ -n $ESP_MOUNTS ]] || return 1
+        printf "%s\n" "$ESP_MOUNTS"
+        ;;
+      *"-o FSTYPE --mountpoint $ESP")
+        [[ -n $ESP_MOUNTS ]] || return 1
+        awk "{ print \$1 }" <<<"$ESP_MOUNTS"
+        ;;
+      *) return 1 ;;
+      esac
+    }
+    lsblk() { eval "$LSBLK_BODY"; }
+    preflight
+    printf "%s\n" "${problems[@]}"
+  '
+}
+
+out=$(run_gpt_preflight "vfat /dev/vda1" 'printf "dos\n"')
+if ! grep -Fq "isn't on a GPT disk (found MBR/dos)" <<<"$out" ||
+  ! grep -Fq "systemd-boot requires GPT" <<<"$out"; then
+  fail "preflight refuses an MBR (dos) ESP upfront" "$out"
+fi
+pass "preflight refuses an MBR (dos) ESP with an actionable GPT message"
+
+for lsblk_cmd in 'printf "\n"' 'return 1'; do
+  out=$(run_gpt_preflight "vfat /dev/vda1" "$lsblk_cmd")
+  grep -Fq "isn't on a GPT disk (found unknown)" <<<"$out" ||
+    fail "preflight fails closed when PTTYPE is empty or unreadable ($lsblk_cmd)" "$out"
+done
+pass "preflight fails closed when ESP partition table type is empty or unreadable"
+
+out=$(run_gpt_preflight "vfat /dev/vda1" 'printf "mac\n"')
+grep -Fq "isn't on a GPT disk (found mac)" <<<"$out" ||
+  fail "preflight refuses non-GPT partition table types" "$out"
+pass "preflight refuses non-GPT partition table types"
+
+out=$(run_gpt_preflight "vfat /dev/vda1[/subdir]" '
+  [[ ${*: -1} == "/dev/vda1" ]] || { echo "unexpected lsblk target: $*" >&2; return 1; }
+  printf "gpt\n"
+')
+if grep -qE "GPT|isn't mounted" <<<"$out"; then
+  fail "preflight accepts a GPT ESP and strips bind-mount suffix" "$out"
+fi
+pass "preflight accepts a GPT ESP and strips bind-mount suffix"
+
+for mounts in "" "ext4 /dev/vda1" $'autofs systemd-1\nvfat /dev/vda1'; do
+  out=$(run_gpt_preflight "$mounts" 'echo "lsblk must not run when ESP is not a single vfat mount" >&2; return 99')
+  grep -Fq "The EFI system partition isn't mounted at $test_tmp/esp." <<<"$out" ||
+    fail "preflight reports missing single vfat ESP ($mounts)" "$out"
+  if grep -Fq "GPT" <<<"$out"; then
+    fail "preflight must not emit a GPT error when ESP is not a single vfat mount ($mounts)" "$out"
+  fi
+done
+pass "preflight skips the GPT check when the ESP is not a single vfat mount"
+
 # The boot store's fstab entry copies the root's, naming @omarchy-boot; a
 # subvolid= the root's carries would select the root instead, so it goes.
 for root_options in subvolid=256,subvol=/@ rw,subvolid=256,subvol=/@,compress=zstd subvol=@,subvolid=256 rw,subvol=/@; do
