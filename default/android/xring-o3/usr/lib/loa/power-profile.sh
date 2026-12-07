@@ -84,12 +84,13 @@ set_wifi_ps() {
 }
 
 set_dsi_refresh() {
-  local target_hz="$1" sig=""
-  for d in /run/user/1000/hypr/*; do
+  local target_hz="$1" runtime=/run/user/1000 sig="" d account
+  for d in "$runtime"/hypr/*; do
     [[ -S $d/.socket.sock ]] && { sig="${d##*/}"; break; }
   done
   [[ -n $sig ]] || return 0
-  runuser -u omarchy -- env XDG_RUNTIME_DIR=/run/user/1000 HYPRLAND_INSTANCE_SIGNATURE="$sig" \
+  account=$(getent passwd "${runtime##*/}") || return 0
+  runuser -u "${account%%:*}" -- env XDG_RUNTIME_DIR="$runtime" HYPRLAND_INSTANCE_SIGNATURE="$sig" \
     python3 - "$target_hz" <<'PY' >/dev/null 2>&1 || true
 import json, subprocess, sys
 target = int(sys.argv[1])
