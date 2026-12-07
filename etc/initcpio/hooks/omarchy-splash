@@ -2,14 +2,40 @@
 # Starts the boot splash (etc/initcpio/install/omarchy-splash), and leaves it
 # for the real root to take down.
 
+# Kick off KMS driver probe in the background before udev triggers the rest of
+# PCI/USB/NVMe/I2C so slow GPU firmware + display init (e.g. Intel xe / AMD)
+# overlaps with storage and input enumeration instead of serializing after it.
+run_earlyhook() {
+  local dev class modalias
+  # Let explicitly configured earlymodules/MODULES (e.g. vfio-pci) or kernel
+  # cmdline stub bindings claim GPUs first before probing KMS drivers early.
+  case " ${earlymodules:-} ${MODULES:-} $(cat /proc/cmdline 2>/dev/null) " in
+    *vfio-pci*|*vfio_pci*|*pci-stub*|*pci_stub*) return 0 ;;
+  esac
+  [ -d /sys/bus/pci/devices ] || return 0
+  for dev in /sys/bus/pci/devices/*; do
+    [ ! -e "$dev/driver" ] && [ -r "$dev/class" ] && [ -r "$dev/modalias" ] || continue
+    read -r class <"$dev/class" 2>/dev/null || continue
+    case "$class" in
+      0x03*)
+        read -r modalias <"$dev/modalias" 2>/dev/null || continue
+        [ -n "$modalias" ] && modprobe -q "$modalias" >/dev/null 2>&1 &
+        ;;
+    esac
+  done
+}
+
 run_hook() {
   local run=/run/omarchy-splash
 
   # The plymouth package stays installed for a systemd initramfs and draws the
   # shutdown splash, but its boot splash would start again in the real root
-  # after the switch. Mask that for this boot: /run moves into the real root.
+  # after the switch. Mask its boot units for this boot: /run moves into the
+  # real root.
   mkdir -p /run/systemd/system
-  ln -sf /dev/null /run/systemd/system/plymouth-start.service
+  for unit in plymouth-start.service plymouth-quit.service plymouth-quit-wait.service plymouth-read-write.service; do
+    ln -sf /dev/null "/run/systemd/system/$unit"
+  done
 
   [ "$(getarg splash)" = "y" ] || return 0
   # Plymouth's switch for the text console turns the splash off too.
@@ -58,8 +84,8 @@ run_latehook() {
   # died before coming up) is taken down instead of stalling the boot.
   if [ ! -e "$run/ready" ] && [ -e "$run/starting" ]; then
     i=0
-    while [ ! -e "$run/ready" ] && kill -0 "$session" 2>/dev/null && [ "$i" -lt 50 ]; do
-      sleep 0.1
+    while [ ! -e "$run/ready" ] && kill -0 "$session" 2>/dev/null && [ "$i" -lt 500 ]; do
+      sleep 0.01
       i=$((i + 1))
     done
   fi
@@ -77,7 +103,7 @@ run_latehook() {
 Description=Take down the boot splash
 # sysinit.target conflicts with emergency mode; do not pull it in here.
 DefaultDependencies=no
-After=systemd-user-sessions.service
+After=systemd-remount-fs.service
 Before=display-manager.service getty@tty1.service emergency.service rescue.service omarchy-provision-owner.service
 
 [Service]

@@ -628,3 +628,80 @@ run 'state_set final_step packages
 [[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
   fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
 pass "finalize replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"
+
+# boot_entry_for matches both GPT UUIDs and MBR HD(part,MBR,0x<sig>,...) device
+# paths, including leading-zero disk signatures and hex partition numbers >= 10,
+# without colliding on signature prefixes or sibling partitions.
+for match_case in \
+  "21fa8708-01|Boot0001* Omarchy Boot"$'\t'"HD(1,MBR,0x21fa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0001|MBR disk signature" \
+  "00fa8708-01|Boot0004* Omarchy Boot"$'\t'"HD(1,MBR,0xfa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0004|MBR leading-zero signature (unpadded)" \
+  "00fa8708-01|Boot0004* Omarchy Boot"$'\t'"HD(1,MBR,0x00fa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0004|MBR leading-zero signature (zero-padded)" \
+  "0000000a-01|Boot0002* Omarchy Boot"$'\t'"HD(1,MBR,0xa,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0002|MBR multi-leading-zero signature" \
+  "|Boot0002* Omarchy Boot"$'\t'"HD(1,MBR,0x0,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi||empty PARTUUID returns no match" \
+  "21FA8708-0A|Boot0005* Omarchy Boot"$'\t'"HD(10,MBR,0x21fa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0005|MBR hex partition >= 10 and uppercase" \
+  "da922ffb-24cc-4c8c-80f9-565eeaec5201|Boot0006* Omarchy Boot"$'\t'"HD(1,GPT,da922ffb-24cc-4c8c-80f9-565eeaec5201,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi|0006|GPT control" \
+  "0000fa87-01|Boot0007* Omarchy Boot"$'\t'"HD(1,MBR,0xfa8708,0x800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi||MBR signature prefix must not collide" \
+  "21fa8708-01|Boot0008* Omarchy Boot"$'\t'"HD(2,MBR,0x21fa8708,0x400800,0x400000)/\\EFI\\systemd\\systemd-bootx64.efi||MBR sibling partition must not collide"; do
+  IFS="|" read -r test_partuuid efi_line expected_num case_label <<<"$match_case"
+  new_esp
+  got=$(TEST_PARTUUID="$test_partuuid" TEST_EFI_LINE="$efi_line" run '
+    findmnt() { echo /dev/vda1; }
+    lsblk() { echo "$TEST_PARTUUID"; }
+    efibootmgr() { printf "BootCurrent: 0000\nBootOrder: 0000\n%s\n" "$TEST_EFI_LINE"; }
+    boot_entry_for "$LOADER_PATH"
+  ')
+  [[ $got == "$expected_num" ]] || fail "boot_entry_for ($case_label)" "expected=$expected_num got=$got"
+done
+pass "boot_entry_for matches MBR (including leading zeros and partition >= 10) and GPT entries without collisions"
+
+# On an MBR disk, loader_entry finds the entry efibootmgr just created, marks
+# loader_entry_created=1 so revert deletes it cleanly, and finalize deletes
+# Limine's MBR entry.
+new_esp
+mkdir -p "$test_tmp/mbr-nvram"
+printf '0001\tLimine\t\\EFI\\limine\\limine_x64.efi\n' >"$test_tmp/mbr-nvram/entries"
+echo 0001 >"$test_tmp/mbr-nvram/order"
+cat >"$test_tmp/bin/efibootmgr-mbr" <<'SH'
+#!/bin/bash
+nv=$MBR_NVRAM
+args=()
+for a in "$@"; do [[ $a == --quiet ]] || args+=("$a"); done
+set -- "${args[@]}"
+case ${1:-} in
+-v | "")
+  printf 'BootCurrent: 0001\nBootOrder: %s\n' "$(<"$nv/order")"
+  while IFS=$'\t' read -r num label loader; do
+    printf 'Boot%s* %s\tHD(1,MBR,0xfa8708,0x800,0x400000)/%s\n' "$num" "$label" "$loader"
+  done <"$nv/entries"
+  ;;
+--create-only)
+  while (($#)); do
+    case $1 in --label) label=$2 ;; --loader) loader=$2 ;; esac
+    shift
+  done
+  printf '0004\t%s\t%s\n' "$label" "$loader" >>"$nv/entries"
+  ;;
+--bootorder) echo "$2" >"$nv/order" ;;
+--bootnext) echo "$2" >"$nv/next" ;;
+esac
+SH
+chmod +x "$test_tmp/bin/efibootmgr-mbr"
+MBR_NVRAM="$test_tmp/mbr-nvram" run '
+  findmnt() { echo /dev/vda1; }
+  lsblk() {
+    case $2 in
+    PARTUUID) echo 00fa8708-01 ;;
+    PKNAME) echo vda ;;
+    PARTN) echo 1 ;;
+    esac
+  }
+  _mbr_bin="$1/bin/efibootmgr-mbr"; efibootmgr() { "$_mbr_bin" "$@"; }
+  state_set boot_order 0001
+  register_trial
+  [[ $(state_get loader_entry) == 0004 && $(state_get loader_entry_created) == 1 ]]
+  # Verify finalize can also locate the Limine MBR entry for deletion.
+  [[ $(boot_entry_for "\\EFI\\limine\\") == 0001 ]]
+' || fail "MBR register_trial marks created entry and locates Limine for finalize"
+[[ $(<"$test_tmp/mbr-nvram/order") == 0001,0004 && $(<"$test_tmp/mbr-nvram/next") == 0004 ]] ||
+  fail "MBR register_trial appends trial entry to BootOrder and sets BootNext" "$(cat "$test_tmp/mbr-nvram/order") $(cat "$test_tmp/mbr-nvram/next")"
+pass "MBR register_trial finds its new entry, marks it created for revert, and locates Limine for finalize"

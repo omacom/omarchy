@@ -9,7 +9,7 @@
 #
 #   status             As the user: the reader and the enrolled fingers.
 #   enroll <finger>    As root, through pkexec: everything
-#                      omarchy-setup-security-fingerprint --terminal does, for
+#                      omarchy-security-fingerprint --terminal does, for
 #                      one finger: packages, enrollment, a verifying touch, then
 #                      PAM for sudo, polkit and the lock screen.
 #   demo <finger>      As the user: the same events on a timer, touching

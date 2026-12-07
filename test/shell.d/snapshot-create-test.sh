@@ -30,6 +30,9 @@ echo 4.0.0
 STUB
 chmod +x "$fake_bin/omarchy-version"
 
+printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
+chmod +x "$fake_bin/omarchy-boot-backend"
+
 # Snapper with no configs: list-configs prints only the CSV header.
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
@@ -103,7 +106,8 @@ rm "$test_tmp/snapper-plugin"
 TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" OMARCHY_BOOT_STORE="$test_tmp/store" \
   bash "$snapshot" create >/dev/null 2>&1 || fail "a snapshot while the switch finishes succeeds without a systemd-boot entry"
 unset OMARCHY_BOOT_SYSTEMD_MARKER
-rm "$fake_bin/omarchy-boot-backend" "$fake_bin/omarchy-boot-sync"
+printf '#!/bin/bash\necho limine\n' >"$fake_bin/omarchy-boot-backend"
+rm "$fake_bin/omarchy-boot-sync"
 pass "until the switch finishes, snapshot create needs no systemd-boot entry"
 
 # Snapper being deliberately absent is the one skip that stays quiet, and the
