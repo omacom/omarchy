@@ -373,6 +373,11 @@ local function reclaim(monitor, id)
   if away then
     local monitors = connected()
     settle(away, monitors, assign(monitors))
+
+    -- Settling can take focus before an empty workspace is recreated.
+    if not monitor.focused then
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
   end
   return away
 end

@@ -424,6 +424,35 @@ check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the laptop falls back to on
 ' || fail "a workspace an unplug left elsewhere comes home on its key"
 pass "a workspace an unplug left elsewhere comes home on its key"
 
+for action in focus silent; do
+  run_lua "reclaim-empty-$action" '
+plug("DP-1", 0, "Dell", 1)
+plug("DP-2", 1, "LG", 2)
+plug("DP-3", 2, "ASUS", 21)
+world.focused = "DP-1"
+local m = load_module()
+local dispatch = hl.dispatch
+hl.dispatch = function(move)
+  dispatch(move)
+  check(on(2) ~= "DP-2", "the empty workspace was recreated on the other monitor")
+end
+
+local action = "'"$action"'"
+if action == "silent" then
+  window("0xa", 1)
+  world.active_window = "0xa"
+  hl.dispatch(m.move_window(2, false))
+  check(world.windows["0xa"].workspace == 2, "the window must reach the reclaimed slot")
+else
+  hl.dispatch(m.focus(2))
+end
+check(on(2) == "DP-1" and world.focused == "DP-1", "the reclaimed slot and focus stay on the intended monitor")
+check(shows("DP-1") == (action == "silent" and 1 or 2), "silent/follow behavior changed")
+check(shows("DP-2") == 11 and shows("DP-3") == 21, "the other monitors show their own workspaces")
+' || fail "$action recreates a reclaimed empty workspace on its own monitor"
+  pass "$action recreates a reclaimed empty workspace on its own monitor"
+done
+
 run_lua reclaim_monitorless '
 plug("DP-1", 0, "Dell", 1)
 world.focused = "DP-1"
