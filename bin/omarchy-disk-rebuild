@@ -191,7 +191,9 @@ flock -n 9 || die "another omarchy-disk-rebuild is running"
 PRESENT_LUKS=()
 for dev in "${PRESENT_DEVICES[@]}"; do
   while read -r name fstype; do
-    [[ $fstype == crypto_LUKS ]] && PRESENT_LUKS+=("$(blkid -s UUID -o value "$name" 2>/dev/null || true)")
+    [[ $fstype == crypto_LUKS ]] || continue
+    uuid=$("${SUDO[@]}" blkid -s UUID -o value "$name" 2>/dev/null || true)
+    [[ -n $uuid ]] && PRESENT_LUKS+=("$uuid")
   done < <(lsblk -nsrpo NAME,FSTYPE "$dev" 2>/dev/null || true)
 done
 
@@ -329,6 +331,7 @@ if (( ${#MISSING_DEVIDS[@]} > 0 )); then
     printf '%s' "$PASSPHRASE" | "${SUDO[@]}" cryptsetup luksFormat --type luks2 --batch-mode --label omarchy-root-extra --key-file - "$root_part" >/dev/null
     printf '%s' "$PASSPHRASE" | "${SUDO[@]}" cryptsetup open --allow-discards --perf-no_read_workqueue --key-file - "$root_part" "$mapper"
     uuid=$("${SUDO[@]}" blkid -p -s UUID -o value "$root_part")
+    [[ -n $uuid ]] || die "could not read the LUKS UUID of $root_part"
 
     echo "› replacing devid $devid with /dev/mapper/$mapper"
     "${SUDO[@]}" btrfs replace start -B "$devid" "/dev/mapper/$mapper" /
