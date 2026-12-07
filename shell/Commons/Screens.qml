@@ -12,8 +12,8 @@ Singleton {
 
   property bool sawRealScreen: false
 
-  function isRealScreen(candidate) {
-    return !!candidate && !!candidate.name && candidate.name !== "FALLBACK"
+  function isUsableScreen(candidate, allowFallback) {
+    return !!candidate && !!candidate.name && (candidate.name !== "FALLBACK" || allowFallback)
       && candidate.width > 0 && candidate.height > 0
   }
 
@@ -21,7 +21,7 @@ Singleton {
     if (sawRealScreen) return
     var screens = Quickshell.screens
     for (var i = 0; i < screens.length; i++) {
-      if (isRealScreen(screens[i])) {
+      if (isUsableScreen(screens[i], false)) {
         sawRealScreen = true
         return
       }

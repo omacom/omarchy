@@ -8,6 +8,7 @@ run_node_test <<'JS'
 const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 const overlay = read('shell/Ui/OverlayWindow.qml')
+const screens = read('shell/Commons/Screens.qml')
 
 const visibleExpression = /\n  visible: ([^\n]+)/.exec(overlay)[1]
 const isVisible = new Function('shown', 'remapping', 'hasLiveScreen', `return ${visibleExpression}`)
@@ -16,24 +17,18 @@ assert(!isVisible(true, true, true), 'remapping temporarily unmaps the overlay')
 assert(!isVisible(true, false, false), 'zero connected outputs keeps the overlay unmapped')
 assert(!isVisible(false, false, true), 'hidden overlay stays unmapped')
 
-const isRealScreenBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const isRealScreen = new Function('candidate', isRealScreenBody)
 const screen = { name: 'eDP-1', width: 1200, height: 750 }
 const placeholder = { name: '', width: 0, height: 0 }
 const fallbackOutput = { name: 'FALLBACK', width: 1920, height: 1080 }
-assert(isRealScreen(screen), 'real output screen is accepted')
-assert(!isRealScreen(placeholder) && !isRealScreen(null), 'placeholder and null screens are ignored')
-assert(!isRealScreen(fallbackOutput), 'synthetic FALLBACK output is ignored')
 
 // FALLBACK is a placeholder while a monitor is unplugged, but the only output
 // of a session that never had one (a machine used remotely).
-const headlessBody = /function isHeadlessFallback\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const screenBody = /function isUsableScreen\(candidate, allowFallback\) \{([\s\S]*?)\n  \}/.exec(screens)[1]
+const isUsableScreen = new Function('candidate', 'allowFallback', screenBody)
 const usableBody = /function isUsableScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const usableFor = (sawRealScreen) => {
-  const Commons = { Screens: { sawRealScreen } }
-  const isHeadlessFallback = new Function('Commons', 'candidate', headlessBody).bind(null, Commons)
-  return new Function('isRealScreen', 'isHeadlessFallback', 'candidate', usableBody)
-    .bind(null, isRealScreen, isHeadlessFallback)
+  const Commons = { Screens: { sawRealScreen, isUsableScreen } }
+  return new Function('Commons', 'candidate', usableBody).bind(null, Commons)
 }
 const usableHeadless = usableFor(false)
 const usableAfterMonitor = usableFor(true)

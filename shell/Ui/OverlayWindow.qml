@@ -21,22 +21,8 @@ PanelWindow {
   property bool focusConfirmed: false
   property bool hasRevealed: false
 
-  function isRealScreen(candidate) {
-    return !!candidate && !!candidate.name && candidate.name !== "FALLBACK"
-      && candidate.width > 0 && candidate.height > 0
-  }
-
-  // FALLBACK is Hyprland's placeholder while a monitor is unplugged or
-  // reconfigured, and overlays wait for a real output then. A session that
-  // never had a monitor (a machine used remotely) has nothing else, so there
-  // it is where overlays open.
-  function isHeadlessFallback(candidate) {
-    return !!candidate && candidate.name === "FALLBACK" && !Commons.Screens.sawRealScreen
-      && candidate.width > 0 && candidate.height > 0
-  }
-
   function isUsableScreen(candidate) {
-    return isRealScreen(candidate) || isHeadlessFallback(candidate)
+    return Commons.Screens.isUsableScreen(candidate, !Commons.Screens.sawRealScreen)
   }
 
   readonly property var targetScreen: {
