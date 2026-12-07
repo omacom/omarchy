@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Install Grok Build and default it to the terminal palette
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+set -euo pipefail
+
+OMARCHY_INSTALL_AI_CLI_BASE=1 omarchy-install-ai-cli grok
+omarchy-setup-grok-theme
