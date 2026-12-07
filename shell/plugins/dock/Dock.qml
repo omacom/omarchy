@@ -421,7 +421,7 @@ Item {
       var name = event ? String(event.name) : ""
       if (name === "configreloaded") root.refresh()
       // Quickshell leaves the monitor's special workspace stale until asked.
-      else if (name === "activespecial" || name === "activespecialv2") Hyprland.refreshMonitors()
+      else if (name === "activespecial") Hyprland.refreshMonitors()
       // Hyprland's window and workspace lists do not follow fullscreen on
       // their own.
       else if (name === "fullscreen") {

@@ -51,9 +51,8 @@ PanelWindow {
     return currentFullscreenMode() >= 2
   }
   readonly property bool floating: !!dock && dock.isFloating(workspaceId)
-  // A special workspace covers this screen. The dock follows the workspace
-  // underneath, so it would stay painted over the scratchpad unless it leaves
-  // while one is open.
+  // The dock follows the workspace underneath. Hide it so it cannot cover
+  // windows on an open special workspace.
   readonly property bool specialWorkspaceShown: DockModel.specialWorkspaceName(monitor ? monitor.lastIpcObject : null) !== ""
   // Whether the workspace has a window on it. One minimized to the dock waits
   // on a workspace of its own, so it does not count.
