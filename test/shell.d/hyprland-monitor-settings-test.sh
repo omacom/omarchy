@@ -173,20 +173,28 @@ pass "the panel's rules keep what monitors.lua sets beyond them"
 
 # A later description rule adds fields to the same selector. A saved scale
 # keeps those fields alongside 10-bit color and the explicit gamut preset.
-printf '%s\t%s\t%s\t%s\n' "" "" "1.6" "External Display" >"$settings"
+printf '%s\t%s\t%s\t%s\n' \
+  "" "" "1.6" "External Display" \
+  "" "" "1.6" "Replacement Display" >"$settings"
 run_lua '
 plug("DP-2", "External Display", { description = "External Display", scale = 1 })
 o.shell_quote = function(value) return value end
 o.shell_succeeds = function() return true end
-require("default.hypr.wide-gamut")
 require("default.hypr.monitor-rules")
+require("default.hypr.wide-gamut")
 hl.monitor({ output = "desc:External Display", bitdepth = 10, cm = "dp3" })
 hl.monitor({ output = "desc:External Display", position = "auto-center-up" })
 load_module()
 local rule = applied[1]
 check(rule.output == "DP-2" and rule.scale == 1.6 and rule.position == "auto-center-up" and rule.bitdepth == 10 and rule.cm == "dp3",
   "keeps both description rules when applying a saved scale on Apple Silicon")
-' || fail "saved scale keeps all fields of a repeated description rule"
+
+monitors = {}
+plug("DP-2", "Replacement Display", { description = "Replacement Display", scale = 1 })
+handlers["monitor.added"]({ name = "DP-2" })
+check(applied[2].output == "DP-2" and applied[2].cm == "edid",
+  "uses the replacement display color preset on the same port")
+' || fail "saved scale keeps description fields and follows the display color preset"
 pass "saved scale keeps all fields of a repeated description rule"
 
 # On Apple Silicon every monitor rule maps sRGB into the display's own gamut,
