@@ -193,11 +193,9 @@ PATH="$mock_bin:$ROOT/bin:$PATH" \
   fail "chroot install must write udev rule"
 [[ ! -s $chroot_log ]] ||
   fail "chroot install must skip live udevadm calls" "$(cat "$chroot_log")"
-if command -v udevadm >/dev/null 2>&1; then
-  udevadm verify "$chroot_udev/90-surface-laptop-studio-pl4.rules" >/dev/null ||
-    fail "generated udev rule failed udevadm verify"
-fi
-pass "chroot install writes verified udev rule without calling udevadm"
+udevadm verify "$chroot_udev/90-surface-laptop-studio-pl4.rules" >/dev/null ||
+  fail "generated udev rule failed udevadm verify"
+pass "chroot install writes a valid rule without reloading or triggering udev"
 
 live_udev="$test_tmp/live-udev"
 live_log="$test_tmp/live-udevadm.log"
