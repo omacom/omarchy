@@ -439,7 +439,10 @@ Item {
                   cell.pressPoint = Qt.point(event.x, event.y)
                 }
                 onPressAndHold: function(event) {
-                  if (!cell.touchPress || !(pressedButtons & Qt.LeftButton)) return
+                  if (!cell.touchPress || !(pressedButtons & Qt.LeftButton)) {
+                    event.accepted = false
+                    return
+                  }
                   cell.dragArmed = true
                   cell.moved = true
                   root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))

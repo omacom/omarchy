@@ -136,6 +136,24 @@ ShellRoot {
         root.check(root.appGrid.dragging && root.appGrid.dragEntry && root.appGrid.dragEntry.id === "app-1", "mouse drag starts a dock drag immediately")
         tc.mouseRelease(cell1, mx + 30, my + 30, Qt.LeftButton)
         root.check(!root.appGrid.dragging, "mouse release ends the dock drag")
+
+        // 5. Slow mouse click held past pressAndHoldInterval still launches the app.
+        root.appGrid.open()
+        tc.wait(50)
+        var cell4 = grid.itemAtIndex(4)
+        tc.mousePress(cell4, mx, my, Qt.LeftButton)
+        tc.wait(400)
+        tc.mouseRelease(cell4, mx, my, Qt.LeftButton)
+        root.check(root.launched.indexOf("app-4") !== -1, "slow left mouse click launches app-4: " + JSON.stringify(root.launched))
+
+        // 6. Slow right mouse click held past pressAndHoldInterval still opens the context menu.
+        root.appGrid.open()
+        tc.wait(50)
+        var cell5 = grid.itemAtIndex(5)
+        tc.mousePress(cell5, mx, my, Qt.RightButton)
+        tc.wait(400)
+        tc.mouseRelease(cell5, mx, my, Qt.RightButton)
+        root.check(root.appGrid.menuEntry && root.appGrid.menuEntry.id === "app-5", "slow right mouse click opens menu for app-5")
       } catch (e) {
         root.check(false, "threw: " + e)
       }
