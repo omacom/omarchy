@@ -390,23 +390,32 @@ local function keep_over(window)
   end
 end
 
+local chooser_owner = {}
+
+local function is_chooser(window)
+  local class = window and window.class or ""
+  return class:find("^xdg%-desktop%-portal") ~= nil or class == "folio-chooser"
+end
+
 -- A dialog belongs over the maximized window it was opened from, which its app
 -- may block until it closes. Hyprland tells nothing of which window owns which,
 -- so a dialog is a window floating on its own account that is of the same
--- process, or one of the portal's or of Omarchy's file chooser, which show the
--- file pickers and prompts of other apps and nothing else. A window the mode
--- floated opened as a window of its own, such as a second browser window,
--- whatever process it is of. Floating on its own account is no sign of a dialog
--- either: Steam, a calculator and a password manager float by rule and are apps
--- of their own.
+-- process, or a portal or Omarchy file chooser opened while that window had
+-- focus. A window the mode floated opened as a window of its own, such as a
+-- second browser window, whatever process it is of. Floating on its own account
+-- is no sign of a dialog either: Steam, a calculator and a password manager
+-- float by rule and are apps of their own.
 local function dialog_of(window, other, mine)
   if mine[other.address] then
     return false
   end
 
+  if is_chooser(other) then
+    return window.address ~= nil and chooser_owner[other.address] == window.address
+  end
+
   local pid = window.pid or 0
-  local class = other.class or ""
-  return (pid > 0 and other.pid == pid) or class:find("^xdg%-desktop%-portal") ~= nil or class == "folio-chooser"
+  return pid > 0 and other.pid == pid
 end
 
 -- Brings a maximized window to the front, as a click on it does on Windows:
@@ -457,19 +466,61 @@ end
 -- from a chat, and that one the user did ask for. So only a window that has the
 -- focus, or had it moments ago, is taking it back.
 local asked_for_focus = nil
-local focused, lost_focus = nil, {}
+local focused, previous_focused, lost_focus = nil, nil, {}
 local TAKING_BACK = 3
 
 local function track_focus(window)
   local address, now = window and window.address, os.time()
-  if focused and focused ~= address then
-    lost_focus[focused] = now
+  if focused ~= address then
+    previous_focused = focused
+    if focused then
+      lost_focus[focused] = now
+    end
   end
   focused = address
 
   for other, at in pairs(lost_focus) do
     if now - at > TAKING_BACK then
       lost_focus[other] = nil
+    end
+  end
+end
+
+-- A portal or Omarchy's file chooser runs in a process of its own, so its
+-- owner is whatever window had focus when it opened (or just lost focus to it
+-- if Hyprland activated the chooser before reporting it opened).
+local function record_chooser(window)
+  if not window or not window.address or not is_chooser(window) or chooser_owner[window.address] ~= nil then
+    return
+  end
+
+  local owner = focused == window.address and previous_focused or focused
+  local seen = { [window.address] = true }
+  while owner and chooser_owner[owner] and not seen[owner] do
+    seen[owner] = true
+    owner = chooser_owner[owner]
+  end
+  chooser_owner[window.address] = owner ~= window.address and owner or nil
+end
+
+local function forget_window(window)
+  local address = window and window.address
+  if not address then
+    return
+  end
+
+  if focused == address then
+    focused = nil
+  end
+  if previous_focused == address then
+    previous_focused = nil
+  end
+  lost_focus[address] = nil
+
+  chooser_owner[address] = nil
+  for chooser, owner in pairs(chooser_owner) do
+    if owner == address then
+      chooser_owner[chooser] = nil
     end
   end
 end
@@ -575,9 +626,12 @@ local function watch()
   focused = active and active.address
 
   hl.on("window.open", function(window)
+    record_chooser(window)
     claim_opened(window)
     arrange({ window })
   end)
+
+  hl.on("window.close", forget_window)
 
   -- A move is still being committed when this fires, and changing the window's
   -- floating state underneath it loses the move. Let it land first.

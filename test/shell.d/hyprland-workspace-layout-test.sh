@@ -660,6 +660,33 @@ local function asks_for_focus(target)
   settle()
 end
 
+-- A window opening: Hyprland creates it, fires window.open, then focuses it
+-- (or focuses it first if active fires before open).
+local function open(address, options)
+  local created = window(address, options)
+  if options and options.active_first then
+    active = created
+    emit("window.active", created)
+    emit("window.open", created)
+  else
+    emit("window.open", created)
+    active = created
+    emit("window.active", created)
+  end
+  settle()
+  return created
+end
+
+local function close(target)
+  emit("window.close", target)
+  table.remove(stack, index_of(target))
+  if active == target then
+    active = stack[#stack]
+    emit("window.active", active, 16384)
+    settle()
+  end
+end
+
 -- The maximized window has the focus when the mode starts watching, as it does
 -- after a reload.
 maximized = window("0xA", { fullscreen = 1 })
@@ -769,20 +796,67 @@ assert(not browser.allowed_over_fullscreen, "the dock left the browser over the 
 -- The portal's file picker the maximized window's app waits on belongs over
 -- it: a click on the maximized window leaves it there, and a click on the
 -- picker reaches it.
-local picker = window("0xC", { class = "xdg-desktop-portal-gtk", pid = 2 })
-click(picker)
+local picker = open("0xC", { class = "xdg-desktop-portal-gtk", pid = 2 })
 click(maximized)
 assert(picker.allowed_over_fullscreen, "a click on the maximized window hid the file picker over it")
 assert(index_of(picker) > index_of(maximized), "the file picker drawn over the maximized window was left under it")
 assert(click() == picker, "a click on the file picker over the maximized window went through it")
-table.remove(stack, index_of(picker))
+close(picker)
 
--- So does Omarchy's own file chooser, a process of its own.
-local chooser = window("0x11", { class = "folio-chooser", pid = 4 })
-click(chooser)
+-- So does Omarchy's own file chooser, a process of its own, even when focus
+-- reaches the chooser before Hyprland reports it opened.
+local chooser = open("0x11", { class = "folio-chooser", pid = 4, active_first = true })
+active = maximized
+emit("window.active", maximized)
+o.bring_forward("0xA")
+settle()
+assert(chooser.allowed_over_fullscreen, "selecting the maximized window from the dock hid its own file chooser")
 click(maximized)
 assert(chooser.allowed_over_fullscreen, "a click on the maximized window hid the file chooser over it")
-table.remove(stack, index_of(chooser))
+close(chooser)
+
+-- A chooser opened by another app over the maximized window does not belong to
+-- the maximized window: selecting the maximized window from the dock or
+-- clicking it sends both the other app and its chooser behind.
+local over_editor = open("0x12", { tags = { "omarchy-mode-floated" }, pid = 5 })
+local editor_chooser = open("0x13", { class = "folio-chooser", pid = 4 })
+active = maximized
+emit("window.active", maximized)
+o.bring_forward("0xA")
+settle()
+assert(not editor_chooser.allowed_over_fullscreen, "selecting the maximized window left another app's file chooser above it")
+assert(not over_editor.allowed_over_fullscreen, "selecting the maximized window left the other app above it")
+close(editor_chooser)
+
+-- Switching focus right before a chooser opens assigns it to the newly focused
+-- window rather than the one that had focus moments before.
+click(maximized)
+click(over_editor)
+local editor_portal = open("0x14", { class = "xdg-desktop-portal-gtk", pid = 2 })
+click(maximized)
+assert(not editor_portal.allowed_over_fullscreen, "clicking the maximized window left another app's portal picker above it")
+close(editor_portal)
+
+-- Even if the maximized window happens to share a PID with folio-chooser,
+-- another app's chooser still does not belong over it.
+maximized.pid = 4
+click(over_editor)
+local shared_pid_chooser = open("0x15", { class = "folio-chooser", pid = 4 })
+click(maximized)
+assert(not shared_pid_chooser.allowed_over_fullscreen, "a maximized window kept another app's chooser because of a matching pid")
+close(shared_pid_chooser)
+close(over_editor)
+maximized.pid = nil
+
+-- A chooser opened while nothing has focus, or reusing a closed chooser's
+-- address without an owner, stays behind a maximized window too.
+active = nil
+emit("window.active", nil)
+settle()
+local unowned_chooser = open("0x11", { class = "folio-chooser", pid = 4 })
+click(maximized)
+assert(not unowned_chooser.allowed_over_fullscreen, "a chooser without an owner stayed above the maximized window")
+close(unowned_chooser)
 
 -- So does a dialog of its own process.
 maximized.pid = 1
