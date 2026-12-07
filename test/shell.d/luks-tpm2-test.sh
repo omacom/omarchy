@@ -133,12 +133,23 @@ case "$action" in
     echo "Version:        $(cat "$LUKS_DIR/version")"
     exit 0
     ;;
+  isLuks)
+    [[ $(cat "$LUKS_DIR/version") == "2" ]] && exit 0
+    exit 1
+    ;;
   open)
-    token_only=0 token_id=""
-    for arg in "$@"; do
-      case "$arg" in
-        --token-only) token_only=1 ;;
-        --token-id=*) token_id=${arg#--token-id=} ;;
+    token_only=0 token_id="" token_type="" key_slot=""
+    while (($#)); do
+      case "$1" in
+        --token-only) token_only=1; shift ;;
+        --token-id=*) token_id=${1#--token-id=}; shift ;;
+        --token-type) token_type=$2; shift 2 ;;
+        --token-type=*) token_type=${1#--token-type=}; shift ;;
+        --key-slot) key_slot=$2; shift 2 ;;
+        --key-slot=*) key_slot=${1#--key-slot=}; shift ;;
+        --key-file) shift 2 ;;
+        --key-file=*) shift ;;
+        *) shift ;;
       esac
     done
     entered=$(cat)
@@ -151,6 +162,18 @@ case "$action" in
       if [[ $(<"$LUKS_DIR/slots/$slot") == "tpm2-sealed-$entered" ]]; then
         exit 0
       fi
+      exit 2
+    fi
+    if [[ $token_type == "passphrase-only" ]]; then
+      [[ ${TEST_PASSPHRASE_VERIFY_FAIL:-0} == "1" ]] && exit 2
+      if [[ -n $key_slot ]]; then
+        [[ -f $LUKS_DIR/slots/$key_slot && $(<"$LUKS_DIR/slots/$key_slot") == "$entered" ]] && exit 0
+        exit 2
+      fi
+      for f in "$LUKS_DIR/slots"/*; do
+        [[ -f $f ]] || continue
+        [[ $(<"$f") == "$entered" ]] && exit 0
+      done
       exit 2
     fi
     exit 2
@@ -296,9 +319,10 @@ if [[ $wipe =~ ^[0-9]+$ ]]; then
     [[ -f $tf ]] || continue
     tok_json=$(sed 's/^ *"[0-9]*"://' "$tf")
     if jq -e --arg s "$wipe" '(.keyslots // []) | index($s) != null' <<<"$tok_json" >/dev/null 2>&1; then
-      if jq -e '.type == "omarchy-tpm2"' <<<"$tok_json" >/dev/null 2>&1; then
+      if jq -e '.type == "omarchy-tpm2" or .type == "omarchy-recovery"' <<<"$tok_json" >/dev/null 2>&1; then
         tid=$(basename "$tf")
-        printf '    "%s":{"type":"omarchy-tpm2","keyslots":[]}\n' "$tid" >"$tf"
+        ttype=$(jq -r '.type' <<<"$tok_json")
+        printf '    "%s":{"type":"%s","keyslots":[]}\n' "$tid" "$ttype" >"$tf"
       else
         rm -f "$tf"
       fi
@@ -311,7 +335,7 @@ STUB
 chmod +x "$STUBS"/*
 
 run_cmd() {
-  env \
+  env -u OMARCHY_PATH \
     PATH="$STUBS:$PATH" \
     OMARCHY_LUKS_TPM2_TEST_ROOT="$FAKE_ROOT" \
     LUKS_DIR="$LUKS_DIR" \
@@ -408,6 +432,119 @@ if printf 'new-pass\0' | run_cmd __rotate 2>/dev/null; then
 fi
 [[ -f $LUKS_DIR/slots/2 && -f $LUKS_DIR/slots/3 ]] || fail "ambiguous tpm2.pending deletes neither slot"
 pass "__rotate skips LUKS1 and fails closed on ambiguous tpm2.pending"
+
+# 2f. enroll wrong passphrase exits 2 without mutating slots; disable restores passphrase and removes recovery key
+reset_fixture
+rc=0
+printf 'wrong-passphrase\0' | run_cmd enroll --stage-for alice 2>/dev/null || rc=$?
+[[ $rc == "2" ]] || fail "enroll returns exit 2 on wrong passphrase" "rc=$rc"
+[[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 && ! -e $FAKE_ROOT/var/lib/omarchy/tpm2 ]] ||
+  fail "wrong passphrase enroll leaves Keyslot 0 untouched"
+
+printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice || fail "enroll before disable test"
+# Keep an unrelated pre-existing slot (e.g. passwordless-login keyfile) to verify disable preserves it.
+printf 'unrelated-keyfile' >"$LUKS_DIR/slots/5"
+
+rc=0
+printf 'wrong-pin\0' | run_cmd disable --clear-staged-for alice 2>/dev/null || rc=$?
+[[ $rc == "2" ]] || fail "disable returns exit 2 on wrong PIN" "rc=$rc"
+run_cmd --active || fail "wrong PIN disable leaves TPM2 active"
+[[ -f $LUKS_DIR/slots/1 && -f $LUKS_DIR/slots/2 && -f $rk_staged ]] ||
+  fail "wrong PIN disable leaves recovery key, TPM2 slot, and staged file intact"
+
+if printf 'my-disk-passphrase\0' | TEST_PASSPHRASE_VERIFY_FAIL=1 run_cmd disable --clear-staged-for alice 2>/dev/null; then
+  fail "disable fails when new bare passphrase slot fails live verification"
+fi
+run_cmd --active || fail "failed disable rollback keeps TPM2 active"
+[[ ! -e $LUKS_DIR/slots/0 && -f $LUKS_DIR/slots/1 && -f $LUKS_DIR/slots/2 && -f $rk_staged ]] ||
+  fail "failed disable rolls back newly added bare slot and keeps TPM2 + recovery"
+
+printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice || fail "disable succeeds with valid PIN"
+if run_cmd --active; then
+  fail "disable clears TPM2 active state"
+fi
+[[ -f $LUKS_DIR/slots/0 && $(<"$LUKS_DIR/slots/0") == "my-disk-passphrase" ]] ||
+  fail "disable restores bare passphrase slot with original password"
+[[ ! -e $LUKS_DIR/slots/1 && ! -e $LUKS_DIR/slots/2 && -f $LUKS_DIR/slots/5 && ! -e $rk_staged ]] ||
+  fail "disable removes Omarchy recovery + TPM2 slots and staged file while preserving unrelated slots"
+[[ -z $(ls -A "$LUKS_DIR/tokens") ]] ||
+  fail "disable prunes omarchy-tpm2 and omarchy-recovery tokens" "$(ls -A "$LUKS_DIR/tokens")"
+pass "omarchy-luks-tpm2 disable restores bare passphrase, removes recovery key, and rolls back on verify failure"
+
+# 2g. omarchy-security-tpm interactive enable/disable and status
+SEC_SCRIPT="$ROOT/bin/omarchy-security-tpm"
+cat >"$STUBS/gum" <<'STUB'
+#!/bin/bash
+if [[ $1 == "confirm" ]]; then
+  exit "${TEST_GUM_CONFIRM_RC:-0}"
+elif [[ $1 == "input" ]]; then
+  printf '%s\n' "${TEST_GUM_PASSWORD:-my-disk-passphrase}"
+  exit "${TEST_GUM_INPUT_RC:-0}"
+elif [[ $1 == "spin" ]]; then
+  while (($#)); do
+    if [[ $1 == "--" ]]; then
+      shift
+      exec "$@"
+    fi
+    shift
+  done
+  exit 0
+fi
+exit 0
+STUB
+cat >"$STUBS/omarchy-shell" <<'STUB'
+#!/bin/bash
+echo "$*" >>"$LOG_DIR/shell.log"
+exit 0
+STUB
+chmod +x "$STUBS/gum" "$STUBS/omarchy-shell"
+
+run_sec() {
+  env -u OMARCHY_PATH \
+    PATH="$STUBS:$PATH" \
+    OMARCHY_SECURITY_TPM_TEST_ROOT="$FAKE_ROOT" \
+    OMARCHY_TPM2_TOKEN_PLUGIN="$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so" \
+    USER="alice" \
+    LUKS_DIR="$LUKS_DIR" \
+    LOG_DIR="$LOG_DIR" \
+    TEST_RECOVERY_KEY="$TEST_RECOVERY_KEY" \
+    "$SEC_SCRIPT" "$@"
+}
+
+reset_fixture
+mkdir -p "$FAKE_ROOT/usr/lib/cryptsetup"
+touch "$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
+
+out=$(run_sec status)
+[[ $out == "TPM2 disk unlock is disabled." ]] || fail "status reports disabled when inactive" "$out"
+
+# Refuse cleanly when passwordless login is active.
+touch "$FAKE_ROOT/var/lib/omarchy/passwordless-login" "$FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
+if run_sec >/dev/null 2>&1; then
+  fail "omarchy-security-tpm refuses to enable while passwordless login is active"
+fi
+rm -f "$FAKE_ROOT/var/lib/omarchy/passwordless-login" "$FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
+
+# Enable interactively (headless fallback prints recovery key).
+out=$(WAYLAND_DISPLAY="" run_sec)
+[[ $out == *"TPM2 disk unlock has been enabled."* && $out == *"Recovery key: "* ]] ||
+  fail "interactive enable turns TPM2 on and prints recovery key when headless" "$out"
+[[ $(run_sec status) == "TPM2 disk unlock is enabled." ]] || fail "status reports enabled after interactive enable"
+
+# Disable interactively turns TPM2 off and removes recovery key.
+out=$(run_sec)
+[[ $out == *"TPM2 disk unlock has been disabled."* ]] ||
+  fail "interactive disable turns TPM2 off" "$out"
+[[ $(run_sec status) == "TPM2 disk unlock is disabled." ]] || fail "status reports disabled after interactive disable"
+[[ ! -e $LUKS_DIR/slots/1 && ! -e $LUKS_DIR/slots/2 && -f $LUKS_DIR/slots/0 ]] ||
+  fail "interactive disable restores bare passphrase and removes recovery + TPM2 slots"
+
+# Re-enable with WAYLAND_DISPLAY summons the recovery key overlay.
+: >"$LOG_DIR/shell.log"
+WAYLAND_DISPLAY="wayland-1" run_sec >/dev/null
+grep -qx 'shell summon omarchy.recoverykey' "$LOG_DIR/shell.log" ||
+  fail "desktop enable summons omarchy.recoverykey overlay" "$(<"$LOG_DIR/shell.log")"
+pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
 # 3. Boot splash answer & plymouth console fallback on TPM2-only drives
 ans_tmp="$test_tmp/answer"

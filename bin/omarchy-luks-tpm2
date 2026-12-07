@@ -1,13 +1,16 @@
 #!/bin/bash
 
 # omarchy:summary=Manage automatic hardware-bound TPM2+PIN LUKS2 unlock on the root drive
-# omarchy:args=[--active|enroll [--stage-for <user>]]
+# omarchy:args=[--active|enroll [--stage-for <user>]|disable [--clear-staged-for <user>]]
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
 # Passphrases and recovery keys live in variables; never trace them.
 set +x
 set -euo pipefail
+
+SCRIPT_SELF=$(readlink -e -- "${BASH_SOURCE[0]}")
+SCRIPT_DIR=${SCRIPT_SELF%/*}
 
 # Allow redirecting system paths in non-root unit tests only. When running as
 # real root, all paths stay anchored at the real filesystem root.
@@ -28,7 +31,7 @@ readonly OMARCHY_TPM2_TOKEN_TYPE="omarchy-tpm2"
 readonly OMARCHY_RECOVERY_TOKEN_TYPE="omarchy-recovery"
 
 usage() {
-  echo "Usage: omarchy-luks-tpm2 [--active|enroll [--stage-for <user>]]" >&2
+  echo "Usage: omarchy-luks-tpm2 [--active|enroll [--stage-for <user>]|disable [--clear-staged-for <user>]]" >&2
   exit 2
 }
 
@@ -94,10 +97,13 @@ resolve_mkinitcpio_hooks() {
 # Silicon) or platform resolution fails closed; returns 1 on generic machines
 # where omarchy-lifecycle-dispatch resolves no luks-slots handler.
 platform_manages_luks_slots() {
-  local dispatcher="${OMARCHY_PATH}/bin/omarchy-lifecycle-dispatch"
+  local dispatcher="${SCRIPT_DIR}/omarchy-lifecycle-dispatch"
   if [[ -n $TEST_ROOT ]]; then
     dispatcher=$(command -v omarchy-lifecycle-dispatch 2>/dev/null || true)
     [[ -n $dispatcher ]] || return 1
+  elif [[ ! -x $dispatcher ]]; then
+    dispatcher=$(command -v omarchy-lifecycle-dispatch 2>/dev/null || true)
+    [[ -n $dispatcher ]] || return 0
   fi
   local handler="" rc=0
   handler=$("$dispatcher" --resolve luks-slots 2>/dev/null) || rc=$?
@@ -177,6 +183,14 @@ luks_recovery_slots() {
   jq -r '
     (.tokens // {}) | to_entries[] |
     select(.value.type == "omarchy-recovery" or .value.type == "systemd-recovery") |
+    (.value.keyslots // [])[]
+  ' <<<"$1" 2>/dev/null || true
+}
+
+luks_omarchy_recovery_slots() {
+  jq -r '
+    (.tokens // {}) | to_entries[] |
+    select(.value.type == "omarchy-recovery") |
     (.value.keyslots // [])[]
   ' <<<"$1" 2>/dev/null || true
 }
@@ -339,6 +353,28 @@ stage_recovery_key_for_user() {
   printf '%s\n' "$dst"
 }
 
+clear_staged_recovery_key_for_user() {
+  local user=$1 home_dir dst
+  if [[ -n $TEST_ROOT ]]; then
+    dst="${TEST_ROOT}/home/${user}/.local/state/omarchy/disk-recovery-key"
+    [[ -f $dst && ! -L $dst ]] && rm -f -- "$dst" || true
+    return 0
+  fi
+
+  home_dir=$(getent passwd "$user" | cut -d: -f6)
+  [[ -n $home_dir && -d $home_dir && ! -L $home_dir ]] || return 0
+  dst="${home_dir}/.local/state/omarchy/disk-recovery-key"
+
+  # Remove as the target user with privileges dropped so symlinks inside the
+  # user's home directory can never redirect a root unlink.
+  runuser -u "$user" -- sh -c '
+    dst=$1
+    if [ -f "$dst" ] && [ ! -L "$dst" ]; then
+      rm -f -- "$dst"
+    fi
+  ' _ "$dst" || true
+}
+
 # Enroll a 24-character recovery key + TPM2+PIN slot (--tpm2-pcrs=""), live-verify
 # TPM2 unlock, optionally stage the recovery key for first-login UI, and remove
 # bare passphrase slots so the drive is hardware-bound.
@@ -373,6 +409,16 @@ enroll_core_locked() (
   uuid=$(lsblk -dno UUID "$dev" 2>/dev/null || true)
   [[ -n $uuid ]] || return 1
   meta_before=$(luks_json_metadata "$dev") || return 1
+
+  if [[ $unlock_mode == "passphrase" ]]; then
+    local vrc=0
+    printf '%s' "$unlock_secret" | cryptsetup open --test-passphrase --token-type passphrase-only --key-file - "$dev" >/dev/null 2>&1 || vrc=$?
+    if (( vrc == 2 )); then
+      return 2
+    elif (( vrc != 0 )); then
+      return 1
+    fi
+  fi
 
   local -a existing_pin_slots=() owned_before=() existing_recovery_slots=()
   local _tid _slot
@@ -539,6 +585,126 @@ enroll_core_locked() (
       [[ -n $s ]] || continue
       systemd-cryptenroll --wipe-slot="$s" "$dev" >/dev/null 2>&1 || return 1
     done < <(luks_passphrase_slots "$meta_final")
+  fi
+
+  (( retire_failed == 0 ))
+)
+
+# Restore a standard bare LUKS2 passphrase slot authenticated by Omarchy's TPM2
+# token, live-verify that the passphrase slot unlocks the drive, then remove
+# Omarchy's TPM2 slot, Omarchy's recovery key slot, and TPM2 state.
+# Args: [clear_user]
+# Stdin: <current_pin>\0
+disable_core_locked() (
+  local clear_user=${1:-}
+  setup_root_path
+
+  read_state || return 1
+
+  local pin="" _unused=""
+  read_two_secrets pin _unused
+  [[ -n $pin ]] || return 2
+
+  local dev uuid ver meta_before tpm_tid
+  dev=$(root_luks_device) || return 1
+  [[ -n $dev ]] || return 1
+  ver=$(luks_version "$dev" || true)
+  [[ $ver == "2" ]] || return 1
+  uuid=$(lsblk -dno UUID "$dev" 2>/dev/null || true)
+  [[ -n $uuid ]] || return 1
+  meta_before=$(luks_json_metadata "$dev") || return 1
+  tpm_tid=$(luks_omarchy_tpm2_token_id "$meta_before")
+  [[ -n $tpm_tid ]] || return 1
+
+  local vrc=0
+  printf '%s' "$pin" | cryptsetup open --test-passphrase --token-only --token-id="$tpm_tid" "$dev" >/dev/null 2>&1 || vrc=$?
+  if (( vrc != 0 )); then
+    return 2
+  fi
+
+  local -a pre_bare_slots=() owned_tpm_slots=() omarchy_recovery_slots=()
+  local _slot pending_out=""
+  while read -r _slot; do
+    [[ -n $_slot ]] && pre_bare_slots+=("$_slot")
+  done < <(luks_passphrase_slots "$meta_before")
+  while read -r _slot; do
+    [[ -n $_slot && " ${owned_tpm_slots[*]:-} " != *" $_slot "* ]] && owned_tpm_slots+=("$_slot")
+  done < <(luks_omarchy_tpm2_slots "$meta_before")
+  pending_out=$(pending_unmarked_slots "$uuid" "$meta_before") || return 1
+  while read -r _slot; do
+    [[ -n $_slot && " ${owned_tpm_slots[*]:-} " != *" $_slot "* ]] && owned_tpm_slots+=("$_slot")
+  done <<<"$pending_out"
+  while read -r _slot; do
+    [[ -n $_slot && " ${omarchy_recovery_slots[*]:-} " != *" $_slot "* ]] && omarchy_recovery_slots+=("$_slot")
+  done < <(luks_omarchy_recovery_slots "$meta_before")
+
+  local cred_dir="" new_pass_slot="" add_started=0
+
+  cleanup_disable() {
+    local rc=$?
+    trap - EXIT HUP INT TERM
+    [[ -n $cred_dir && -d $cred_dir ]] && rm -rf -- "$cred_dir"
+    if (( rc != 0 )); then
+      if [[ -z $new_pass_slot ]] && (( add_started )); then
+        local meta_rb="" _rb_slot
+        if meta_rb=$(luks_json_metadata "$dev" 2>/dev/null); then
+          while read -r _rb_slot; do
+            [[ -n $_rb_slot ]] || continue
+            if [[ " ${pre_bare_slots[*]:-} " != *" $_rb_slot "* ]]; then
+              new_pass_slot=$_rb_slot
+              break
+            fi
+          done < <(luks_passphrase_slots "$meta_rb")
+        fi
+      fi
+      [[ -n $new_pass_slot ]] && systemd-cryptenroll --wipe-slot="$new_pass_slot" "$dev" >/dev/null 2>&1 || true
+    fi
+    exit "$rc"
+  }
+  trap cleanup_disable EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  cred_dir=$(mktemp -d)
+  chmod 0700 "$cred_dir"
+  ( umask 077; printf '%s' "$pin" >"$cred_dir/passphrase" )
+
+  # Step 1: Add a bare LUKS2 passphrase slot authenticated by the TPM2 token.
+  add_started=1
+  printf '%s' "$pin" | cryptsetup luksAddKey --pbkdf argon2id --token-only --token-id="$tpm_tid" "$dev" "$cred_dir/passphrase" >/dev/null 2>&1 || return 1
+  rm -rf -- "$cred_dir"
+  cred_dir=""
+
+  local meta_after
+  meta_after=$(luks_json_metadata "$dev") || return 1
+  while read -r _slot; do
+    [[ -n $_slot ]] || continue
+    if [[ " ${pre_bare_slots[*]:-} " != *" $_slot "* ]]; then
+      new_pass_slot=$_slot
+      break
+    fi
+  done < <(luks_passphrase_slots "$meta_after")
+  [[ -n $new_pass_slot ]] || return 1
+
+  # Step 2: Live-verify the new bare passphrase slot BEFORE retiring TPM2 + recovery.
+  printf '%s' "$pin" | cryptsetup open --test-passphrase --token-type passphrase-only --key-slot "$new_pass_slot" --key-file - "$dev" >/dev/null 2>&1 || return 1
+  pin=""
+
+  # Disarm rollback once the bare passphrase slot is verified.
+  trap - EXIT HUP INT TERM
+
+  rm -f -- "$STATE_FILE" "$PENDING_FILE"
+
+  local s retire_failed=0
+  for s in "${owned_tpm_slots[@]}" "${omarchy_recovery_slots[@]}"; do
+    [[ -n $s && $s != "$new_pass_slot" ]] || continue
+    systemd-cryptenroll --wipe-slot="$s" "$dev" >/dev/null 2>&1 || retire_failed=1
+  done
+  luks_prune_omarchy_tokens "$dev"
+
+  if [[ -n $clear_user ]]; then
+    clear_staged_recovery_key_for_user "$clear_user"
   fi
 
   (( retire_failed == 0 ))
@@ -711,6 +877,19 @@ case "${1:-}" in
       usage
     fi
     with_lock enroll_core_locked passphrase "$stage_user"
+    exit
+    ;;
+  disable)
+    require_root disable
+    shift
+    clear_user=""
+    if [[ ${1:-} == "--clear-staged-for" ]]; then
+      (($# == 2)) || usage
+      clear_user=$2
+    elif (($# > 0)); then
+      usage
+    fi
+    with_lock disable_core_locked "$clear_user"
     exit
     ;;
   __verify)
