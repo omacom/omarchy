@@ -662,11 +662,13 @@ trial_boot_verified() {
 }
 
 firmware_order_prefers_loader() {
-  local loader=$1 limine order entry
+  local loader=$1 limine table order entry
   local -a entries
   limine=$(state_get limine_entry)
-  [[ -n $limine ]] || return 1
-  order=$(boot_order) || return 1
+  [[ $loader =~ ^[[:xdigit:]]{4}$ && -n $limine ]] || return 1
+  table=$(efibootmgr) || return 1
+  grep -qiE "^Boot${loader}\*([[:space:]]|$)" <<<"$table" || return 1
+  order=$(sed -n 's/^BootOrder: //p' <<<"$table")
   IFS=, read -ra entries <<<"$order"
   for entry in "${entries[@]}"; do
     [[ ${entry^^} != "${limine^^}" ]] || return 1

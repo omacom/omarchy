@@ -989,6 +989,22 @@ done
   fail "boot-menu selections cannot finalize while Limine stays first" "$(cat "$test_tmp/store/state")"
 pass "boot-menu selections never promote until the firmware order prefers Omarchy Boot"
 
+# Firmware can keep an inactive or deleted entry number in BootOrder.
+for stale_entry in '' 'Boot0002 Omarchy Boot'; do
+  new_esp
+  stale_table=('BootCurrent: 0005' "${table[1]}" 'Boot0001* Limine' 'Boot0005* Boot from file')
+  [[ -z $stale_entry ]] || stale_table+=("$stale_entry")
+  BOOT_ID_FILE="$test_tmp/boot-id-2" run_with_efi_table '
+    state_set phase trial-failed; state_set notice_key firmwareKeptLimine
+    state_set loader_entry 0002; state_set limine_entry 0001
+    started_by_systemd_boot() { :; }; started_our_loader() { :; }
+    live_root() { :; }; omarchy-boot-sync() { :; }
+    confirm' "${stale_table[@]}" || fail "confirm tolerates a stale loader entry"
+  [[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+    fail "recovery needs an active Omarchy Boot entry" "$(cat "$test_tmp/store/state")"
+done
+pass "missing or inactive Omarchy Boot entries do not qualify for recovery"
+
 # Non-firmwareKeptLimine trial-failed states (e.g. trialFailed) and failed
 # image verification must not promote on confirm.
 new_esp
