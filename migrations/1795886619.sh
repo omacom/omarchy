@@ -18,17 +18,7 @@ if systemctl --user show-environment >/dev/null 2>&1; then
     socket_was_active=1
   fi
 
-  # Track units not persistently masked so an interrupted run's masked-runtime
-  # state still gets cleaned up on retry.
   masked_units=()
-  for unit in "$service" "$socket"; do
-    unit_state=$(systemctl --user is-enabled "$unit" 2>/dev/null || true)
-    if [[ $unit_state != "masked" ]]; then
-      if systemctl --user mask --runtime "$unit" >/dev/null 2>&1; then
-        masked_units+=("$unit")
-      fi
-    fi
-  done
 
   cleanup() {
     for unit in "${masked_units[@]}"; do
@@ -48,6 +38,21 @@ if systemctl --user show-environment >/dev/null 2>&1; then
 
   trap 'exit 1' INT TERM
   trap cleanup EXIT
+
+  # Stopping alone doesn't keep an app from activating the daemon again, and the
+  # repair would then overwrite what it saves, so both units must be masked.
+  # Track units not persistently masked so an interrupted run's masked-runtime
+  # state still gets cleaned up on retry.
+  for unit in "$service" "$socket"; do
+    unit_state=$(systemctl --user is-enabled "$unit" 2>/dev/null || true)
+    if [[ $unit_state != "masked" ]]; then
+      if ! systemctl --user mask --runtime "$unit" >/dev/null 2>&1; then
+        echo "Failed to mask $unit before keyring repair" >&2
+        exit 1
+      fi
+      masked_units+=("$unit")
+    fi
+  done
 
   if ! systemctl --user stop "$service" "$socket"; then
     echo "Failed to stop $service or $socket before keyring repair" >&2
