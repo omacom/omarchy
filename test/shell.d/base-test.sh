@@ -272,9 +272,11 @@ setup_scratch_shell() {
     printf '#!/bin/bash\nexit 1\n' >"$SCRATCH_BIN/$name"
     chmod +x "$SCRATCH_BIN/$name"
   done
-  # Nor may it change system state over D-Bus: the battery service applies a
-  # power profile when UPower reports one.
-  for name in omarchy-powerprofiles-set powerprofilesctl; do
+  # Nor may it change system state: the battery service applies a power
+  # profile over D-Bus when UPower reports one, and the idle service blanks and
+  # restores a real keyboard backlight, sharing the session's saved level
+  # under XDG_RUNTIME_DIR.
+  for name in omarchy-powerprofiles-set powerprofilesctl omarchy-brightness-keyboard; do
     printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
     chmod +x "$SCRATCH_BIN/$name"
   done
