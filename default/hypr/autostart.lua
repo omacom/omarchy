@@ -1,31 +1,38 @@
+local function regular_file_exists(path)
+  local file = io.open(path, "r")
+  if not file then
+    return false
+  end
+  local ok = file:read(0) ~= nil
+  file:close()
+  return ok
+end
+
 hl.on("hyprland.start", function()
+  -- Start the shell first so it brings up the desktop without competing with
+  -- session helpers.
+  hl.exec_cmd("omarchy-launch-shell")
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
 
-  hl.exec_cmd("omarchy-launch-shell")
-  hl.exec_cmd("omarchy-provision-first-run")
-  hl.exec_cmd("omarchy-powerprofiles-init")
+  local home = os.getenv("HOME")
+  if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then
+    hl.exec_cmd("omarchy-provision-first-run")
+  end
+
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
-  -- Defer background daemons that aren't needed for the first frame so
-  -- omarchy-shell brings up the desktop without competing for CPU and I/O.
-  hl.exec_cmd("sleep 2 && " .. o.launch("udiskie --automount --no-notify --no-tray"))
-
-  -- Start the herdr server inside the graphical session so its panes inherit
-  -- WAYLAND_DISPLAY. Otherwise the first SSH login from a remote herdr starts
-  -- it with a tty environment, and agents in its panes can't read the clipboard.
-  -- Run as a transient user service in app.slice instead of app-graphical.slice
-  -- so systemd gives it its own session (matching setsid), stops it with
-  -- PartOf=graphical-session.target in parallel with Hyprland rather than
-  -- blocking compositor teardown, and cleans up remaining pane processes via
-  -- KillMode=mixed as soon as herdr finishes saving state and exits.
-  hl.exec_cmd(
-    "sleep 2 && systemd-run --user --quiet --collect --unit=omarchy-herdr-server --slice=app.slice "
-      .. "--property=PartOf=graphical-session.target --property=KillMode=mixed "
-      .. "--description='Herdr terminal multiplexer server' herdr server"
-  )
+  -- Queued next-boot repairs (such as browser settings migrations) must land
+  -- before the user opens affected apps; with nothing queued this returns
+  -- immediately. Defer background daemons and browser prewarm so omarchy-shell
+  -- brings up the desktop without competing for CPU and I/O, and prewarm still
+  -- starts after next-boot.
+  hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
+  hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
+  -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
+  hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && omarchy-hook post-boot")

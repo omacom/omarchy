@@ -91,8 +91,15 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
   "$ROOT/bin/omarchy-pkg-add" pkg-b pkg-c
 [[ ! -e $test_tmp/pkg-add-calls ]] || fail "deferred pkg-add must not invoke pacman immediately"
 
+# Calling omarchy-pkg-add without OMARCHY_PKG_DEFER=1 for already-installed
+# packages must not flush the deferred queue early.
 PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$queue_file" \
-  "$ROOT/bin/omarchy-pkg-add" pkg-d
+  "$ROOT/bin/omarchy-pkg-add" already-installed
+[[ ! -e $test_tmp/pkg-add-calls ]] || fail "already-installed immediate pkg-add must not flush deferred queue early"
+[[ -s $queue_file ]] || fail "already-installed immediate pkg-add must keep deferred queue intact"
+
+PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$queue_file" \
+  "$ROOT/bin/omarchy-pkg-add" already-installed pkg-d
 [[ $(<"$test_tmp/pkg-add-calls") == "-S --noconfirm --needed -- pkg-a pkg-b pkg-c pkg-d" ]] ||
   fail "immediate pkg-add flushes deduplicated missing queued packages in one transaction" "$(<"$test_tmp/pkg-add-calls")"
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
@@ -166,15 +173,19 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
 [[ ! -s $queue_file && ! -s $service_queue ]] || fail "both queues are cleared when packages were already installed"
 pass "flush-packages.sh enables queued services when packages are already installed"
 
-# run_logged skips strictly ARM-only leaves on x86_64 at execution time while
-# running all leaves on aarch64 and keeping hardware/all.sh pure run_logged lines
-# so image builds enumerate the full ordered list.
-hw_x86_bin="$test_tmp/uname-x86"
-hw_arm_bin="$test_tmp/uname-arm"
-mkdir -p "$hw_x86_bin" "$hw_arm_bin"
+# run_logged skips leaves belonging to other platforms at execution time while
+# keeping hardware/all.sh pure run_logged lines so image builds enumerate the
+# full ordered list.
+hw_x86_bin="$test_tmp/platform-x86"
+hw_n1x_bin="$test_tmp/platform-n1x"
+hw_qcom_bin="$test_tmp/platform-qcom"
+mkdir -p "$hw_x86_bin" "$hw_n1x_bin" "$hw_qcom_bin"
 printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo x86_64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_x86_bin/uname"
-printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_arm_bin/uname"
-chmod +x "$hw_x86_bin/uname" "$hw_arm_bin/uname"
+printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_n1x_bin/uname"
+printf '#!/bin/bash\necho aarch64-n1x\n' >"$hw_n1x_bin/omarchy-hw-platform"
+printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo aarch64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$hw_qcom_bin/uname"
+printf '#!/bin/bash\necho aarch64-qualcomm\n' >"$hw_qcom_bin/omarchy-hw-platform"
+chmod +x "$hw_x86_bin/uname" "$hw_n1x_bin/uname" "$hw_n1x_bin/omarchy-hw-platform" "$hw_qcom_bin/uname" "$hw_qcom_bin/omarchy-hw-platform"
 
 list_hw_executed() {
   local bin_dir=$1
@@ -196,18 +207,79 @@ list_hw_enumerated() {
 }
 
 hw_x86=$(list_hw_executed "$hw_x86_bin")
-hw_arm=$(list_hw_executed "$hw_arm_bin")
+hw_n1x=$(list_hw_executed "$hw_n1x_bin")
+hw_qcom=$(list_hw_executed "$hw_qcom_bin")
 hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 
-[[ $hw_arm == "$hw_enum" ]] || fail "aarch64 execution and image enumeration must match the full ordered hardware leaf list"
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_x86" || fail "x86 execution must skip the Surface Pro 12in leaf"
+! grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm hibernation leaf"
 ! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_x86" || fail "x86 execution must skip GB10 leaves"
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_x86" || fail "x86 execution must skip N1x leaf"
 grep -qx 'hardware/nvidia.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed nvidia.sh leaf"
+grep -qx 'hardware/amd/rocm.sh' <<<"$hw_x86" || fail "x86 execution must keep AMD ROCm leaf"
 grep -qx 'hardware/fix-fkeys.sh' <<<"$hw_x86" || fail "x86 execution must keep fix-fkeys.sh"
-grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed Apple Broadcom leaf"
+grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep Intel Apple Broadcom leaf"
 grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_enum" || fail "image enumeration on x86 must include ARM leaves"
-pass "run_logged skips strictly ARM-only leaves on x86 while preserving full image enumeration"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_enum" || fail "image enumeration must include the Surface Pro 12in leaf"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep the Surface Pro 12in leaf"
+
+grep -qx 'hardware/n1x.sh' <<<"$hw_n1x" || fail "N1x execution must keep N1x leaf"
+grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_n1x" || fail "N1x execution must keep Dell XPS haptic touchpad leaf"
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_n1x" || fail "N1x execution must skip AMD leaves"
+! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel leaves"
+! grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel Apple leaves"
+! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_n1x" || fail "N1x execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_n1x" || fail "N1x execution must skip the Surface Pro 12in leaf"
+! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_n1x" || fail "N1x execution must skip GB10 leaves"
+! grep -qx 'hardware/raspberrypi/raspberry-pi-4.sh' <<<"$hw_n1x" || fail "N1x execution must skip Raspberry Pi leaves"
+
+grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep Qualcomm leaves"
+grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep Qualcomm hibernation leaf"
+! grep -qx 'hardware/n1x.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip N1x leaves"
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip AMD leaves"
+! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
+pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
+
+# install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
+rocm_pci_amd="$test_tmp/pci-amd"
+rocm_pci_nvidia="$test_tmp/pci-nvidia"
+mkdir -p "$rocm_pci_amd/0000:c4:00.0" "$rocm_pci_nvidia/0000:01:00.0"
+printf '0x1002\n' >"$rocm_pci_amd/0000:c4:00.0/vendor"
+printf '0x1586\n' >"$rocm_pci_amd/0000:c4:00.0/device"
+printf '0x038000\n' >"$rocm_pci_amd/0000:c4:00.0/class"
+printf '0x10de\n' >"$rocm_pci_nvidia/0000:01:00.0/vendor"
+printf '0x2684\n' >"$rocm_pci_nvidia/0000:01:00.0/device"
+printf '0x030000\n' >"$rocm_pci_nvidia/0000:01:00.0/class"
+
+rocm_queue="$test_tmp/rocm.queue"
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ $(tr '\n' ' ' <"$rocm_queue") == "rocminfo amdsmi rocm-smi-lib " ]] ||
+  fail "amd/rocm.sh queues ROCm GPU tools on x86_64 AMD GPU" "$(cat "$rocm_queue")"
+
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_nvidia" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips non-AMD GPUs" "$(cat "$rocm_queue")"
+
+# The Navi 31 HDMI audio function carries the AMD vendor ID but is not a GPU.
+rocm_pci_amd_audio="$test_tmp/pci-amd-audio"
+mkdir -p "$rocm_pci_amd_audio/0000:03:00.1"
+printf '0x1002\n' >"$rocm_pci_amd_audio/0000:03:00.1/vendor"
+printf '0xab30\n' >"$rocm_pci_amd_audio/0000:03:00.1/device"
+printf '0x040300\n' >"$rocm_pci_amd_audio/0000:03:00.1/class"
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd_audio" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips an AMD function that is not a GPU" "$(cat "$rocm_queue")"
+
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_n1x_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips aarch64 machines" "$(cat "$rocm_queue")"
+pass "install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 AMD GPUs"
 
 # install/hardware/network.sh batches systemctl disable and falls back per-unit on error.
 # Copy the script with /etc/systemd/network pointed at test_tmp so host files are never touched.
