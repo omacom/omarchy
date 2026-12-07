@@ -1,0 +1,50 @@
+vmvga: experimental extra CAP2 bits (VMVGA_CAP2_EXTRA)
+
+VMware's Windows 10/11 miniport (9.17.11) only takes its WDDM 1.3 or
+2.0 path, the one with the D3D10/11 driver interface, when
+SVGA_REG_CAP2 has SVGA_CAP2_VIDEO_BLT (0x10000), besides DX3,
+CB_MAX_SIZE_4MB, OTABLE_PTDEPTH_2 and SVGA_CAP_DX, which vmvga already
+advertises (found by disassembling vm3dmp.sys; docs/windows11.md).
+vmvga implements none of the video commands that bit announces, so it
+stays off; VMVGA_CAP2_EXTRA=0x10000 in QEMU's environment ORs it in
+when the DX path is on, for experiments only.
+
+With it, on Windows 11: WDDM 2.0 fails (Code 43 after start); with
+VMVGA_GUESTINFO="svga.wddm.enableWDDMv2_0=FALSE;svga.wddm.enableWDDMv1_3=TRUE"
+the driver runs as WDDM 1.3 with D3D DDI 11.2, but feature levels stay
+9_x so far.
+
+diff --git a/hw/display/vmware_vga.c b/hw/display/vmware_vga.c
+index 2a682c2..eb8c3ee 100644
+--- a/hw/display/vmware_vga.c
++++ b/hw/display/vmware_vga.c
+@@ -9461,6 +9461,29 @@ static uint32_t vmsvga_value_read(void *opaque, uint32_t address)
+             ret |= SVGA_CAP2_DX3;
+         }
+ #endif
++        /*
++         * Experimental: extra CAP2 bits from the environment, e.g.
++         * VMVGA_CAP2_EXTRA=0x10000 (SVGA_CAP2_VIDEO_BLT). VMware's Windows
++         * 10/11 driver (9.17) takes its WDDM 1.3/2.0 path with the D3D10/11
++         * DDIs only when VIDEO_BLT is present; vmvga implements none of the
++         * video commands that bit announces. Only with the DX path on.
++         */
++        if (s->svga3d_dx_capable) {
++            static int extra_parsed;
++            static uint32_t extra;
++
++            if (!extra_parsed) {
++                const char *env = getenv("VMVGA_CAP2_EXTRA");
++
++                extra_parsed = 1;
++                extra = env ? (uint32_t)strtoul(env, NULL, 0) : 0;
++                if (extra) {
++                    fprintf(stderr, "VMVGA: experimental CAP2 bits 0x%x\n",
++                            extra);
++                }
++            }
++            ret |= extra;
++        }
+         /* The renderer-independent 3D handler and the pure-2D GB handler both
+          * implement overlap-safe INTRA_SURFACE_COPY.  Advertise it on every
+          * configuration which exposes the CAP2/GBO command transport. */

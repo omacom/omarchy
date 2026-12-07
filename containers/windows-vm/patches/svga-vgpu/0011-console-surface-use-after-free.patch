@@ -1,0 +1,87 @@
+vmvga: don't leave the console surface on freed scanout memory
+
+QEMU's console DisplaySurface wraps vmvga's scanout memory without
+owning it. vmvga freed the legacy handoff mirror (screen_base) and
+forgot direct ScreenTarget scanouts (screen_direct_base, memory owned by
+a guest surface that device reset frees) without rebinding the console
+first, so anything that read the surface before the next
+vmsvga_check_size() read freed memory. Seen as a SIGSEGV in
+pixman_image_composite32 under qmp_marshal_screendump while a Windows 11
+guest rebooted during setup.
+
+Before such memory goes away, swap in a placeholder surface if the
+console points into it; check_size binds the real scanout again on the
+next update.
+
+diff --git a/hw/display/vmware_vga.c b/hw/display/vmware_vga.c
+index cda7ce6..2a682c2 100644
+--- a/hw/display/vmware_vga.c
++++ b/hw/display/vmware_vga.c
+@@ -10592,6 +10592,11 @@ static void vmsvga_reset(DeviceState *dev)
+     vmsvga_cursor_cache_clear(s);
+     vmsvga_cursor_source_clear(s);
+     vmsvga_cursor_mob_clear(s);
++    /* A direct scanout points into a guest surface that objects_clear frees. */
++    if (s->screen_direct_active) {
++        vmsvga_console_release_storage(s, s->screen_direct_base,
++                                       s->screen_direct_size);
++    }
+     vmsvga_objects_clear(s);
+ #ifdef CONFIG_PIXMAN
+     vmsvga_palette_rebuild(s);
+diff --git a/hw/display/vmware_vga_gmr.c b/hw/display/vmware_vga_gmr.c
+index 1d3f38a..6274670 100644
+--- a/hw/display/vmware_vga_gmr.c
++++ b/hw/display/vmware_vga_gmr.c
+@@ -836,8 +836,42 @@ static void vmsvga_screen_trace_present_snapshot(struct vmsvga_state_s *s,
+             s->screen_handoff_active, s->svga_surface_bound);
+ }
+ 
++/*
++ * The console's DisplaySurface wraps scanout memory without owning it. Before
++ * vmvga frees or forgets memory the surface may point into (the legacy
++ * handoff mirror, a direct ScreenTarget scanout), swap in a placeholder, so a
++ * display refresh or a QMP screendump in between can't read freed memory.
++ * vmsvga_check_size() binds the real scanout again on the next update.
++ */
++static void vmsvga_console_release_storage(struct vmsvga_state_s *s,
++                                           const uint8_t *base, size_t size)
++{
++    DisplaySurface *surface;
++    const uint8_t *data;
++
++    if (s == NULL || base == NULL || s->vga.con == NULL) {
++        return;
++    }
++    surface = qemu_console_surface(s->vga.con);
++    if (surface == NULL || surface->image == NULL) {
++        return;
++    }
++    data = surface_data(surface);
++    if (data < base || (size != 0 ? data >= base + size : data != base)) {
++        return;
++    }
++    vmvga_console_set_surface(
++        s->vga.con,
++        qemu_create_placeholder_surface(surface_width(surface),
++                                        surface_height(surface),
++                                        "vmvga: display mode change"));
++    s->svga_surface_bound = false;
++}
++
+ static void vmsvga_screen_base_clear(struct vmsvga_state_s *s)
+ {
++    vmsvga_console_release_storage(s, s->screen_base, s->screen_base_size);
++    vmsvga_console_release_storage(s, s->screen_retired_base, 0);
+     g_clear_pointer(&s->screen_base, g_free);
+     g_clear_pointer(&s->screen_retired_base, g_free);
+ 
+@@ -997,6 +1031,8 @@ static void vmsvga_screen_direct_clear(struct vmsvga_state_s *s)
+         return;
+     }
+ 
++    vmsvga_console_release_storage(s, s->screen_direct_base,
++                                   s->screen_direct_size);
+     s->screen_direct_base = NULL;
+     s->screen_direct_size = 0;
+     s->screen_direct_stride = 0;
