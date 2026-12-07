@@ -676,6 +676,9 @@
   "setup.security.secure-boot": {
     "label": "Secure Boot"
   },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
   "setup.git": {
     "label": "Git"
   },

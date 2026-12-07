@@ -236,6 +236,7 @@
   "setup.security.passwordless-sudo": {"icon":"󰟵","label":"Passwordless Sudo","action":"omarchy-launch-floating-terminal-with-presentation omarchy-security-passwordless-sudo"},
   "setup.security.passwordless-login": {"icon":"","label":"Passwordless Login","action":"omarchy-launch-floating-terminal-with-presentation omarchy-security-passwordless-login"},
   "setup.security.secure-boot": {"icon":"󰒃","label":"Secure Boot","when":"omarchy-pkg-present omarchy-boot-secure && { [[ $(omarchy-boot-backend) == \"systemd-boot\" ]] || omarchy-boot-switch --available; }","action":"omarchy-launch-floating-terminal-with-presentation omarchy-security-secure-boot"},
+  "setup.security.tpm": {"icon":"󰍛","label":"TPM","when":"omarchy-hw-tpm2","action":"omarchy-launch-floating-terminal-with-presentation omarchy-security-tpm"},
   "setup.config.hyprland": {"icon":"","label":"Hyprland","action":"omarchy-launch-editor \"$HOME/.config/hypr/hyprland.lua\""},
   "setup.config.hyprsunset": {"icon":"","label":"Hyprsunset","action":"omarchy-launch-editor ~/.config/hypr/hyprsunset.conf && omarchy-restart-hyprsunset"},
   "setup.config.xcompose": {"icon":"󰞅","label":"XCompose","action":"omarchy-launch-editor ~/.XCompose && omarchy-restart-xcompose"},

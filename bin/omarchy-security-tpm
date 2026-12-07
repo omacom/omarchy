@@ -1,0 +1,363 @@
+#!/bin/bash
+
+# omarchy:summary=Enable or disable hardware-bound TPM2 disk encryption unlock
+# omarchy:args=[status]
+# omarchy:requires-sudo=true
+
+# Passphrases live in variables; never trace them.
+set +x
+set -euo pipefail
+
+SCRIPT_SELF=$(readlink -e -- "${BASH_SOURCE[0]}")
+SCRIPT_DIR=${SCRIPT_SELF%/*}
+
+# Allow redirecting system paths in non-root unit tests only. When running as
+# real root, all paths stay anchored at the real filesystem root.
+TEST_ROOT=""
+if (( EUID != 0 )) && [[ -n ${OMARCHY_SECURITY_TPM_TEST_ROOT:-} ]]; then
+  TEST_ROOT=${OMARCHY_SECURITY_TPM_TEST_ROOT%/}
+fi
+
+readonly PASSWORDLESS_STATE="${TEST_ROOT}/var/lib/omarchy/passwordless-login"
+readonly PASSWORDLESS_DROPIN="${TEST_ROOT}/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
+readonly MKINITCPIO_CONF="${TEST_ROOT}/etc/mkinitcpio.conf"
+readonly MKINITCPIO_DROPIN_DIR="${TEST_ROOT}/etc/mkinitcpio.conf.d"
+readonly TPM_TOKEN_PLUGIN="${OMARCHY_TPM2_TOKEN_PLUGIN:-${TEST_ROOT}/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so}"
+
+usage() {
+  echo "Usage: omarchy-security-tpm [status]" >&2
+  exit 2
+}
+
+target_user() {
+  if (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    printf '%s\n' "$SUDO_USER"
+  else
+    printf '%s\n' "${USER:-$(id -un)}"
+  fi
+}
+
+run_tpm2_helper() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
+  elif (( EUID == 0 )); then
+    "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
+  else
+    sudo "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
+  fi
+}
+
+tpm2_active() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" --active 2>/dev/null
+  else
+    "$SCRIPT_DIR/omarchy-luks-tpm2" --active 2>/dev/null
+  fi
+}
+
+has_tpm2_hardware() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" \
+      OMARCHY_DEV_PATH="${TEST_ROOT}/dev" \
+      "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
+  else
+    "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
+  fi
+}
+
+passwordless_login_active() {
+  [[ -f $PASSWORDLESS_STATE && ! -L $PASSWORDLESS_STATE && -f $PASSWORDLESS_DROPIN ]]
+}
+
+root_luks_device() {
+  local root_source ancestry device
+  root_source=$(findmnt -no SOURCE /) && [[ -n $root_source ]] || return 1
+  ancestry=$(lsblk -nsrpo NAME,TYPE,FSTYPE "${root_source%%[*}") || return 1
+  device=$(awk '$3 == "crypto_LUKS" { print $1; exit }' <<<"$ancestry")
+  if [[ -n $device ]]; then
+    readlink -f "$device"
+  elif awk '$2 == "crypt" { found = 1 } END { exit !found }' <<<"$ancestry"; then
+    return 1
+  fi
+}
+
+resolve_mkinitcpio_hooks() {
+  local -a files=()
+  [[ -f $MKINITCPIO_CONF ]] && files+=("$MKINITCPIO_CONF")
+  local f
+  for f in "${MKINITCPIO_DROPIN_DIR}"/*.conf; do
+    [[ -f $f ]] && files+=("$f")
+  done
+  (( ${#files[@]} > 0 )) || return 0
+  bash -c '
+    HOOKS=()
+    for cfg in "$@"; do
+      source "$cfg" 2>/dev/null || true
+    done
+    printf "%s\n" "${HOOKS[*]:-}"
+  ' _ "${files[@]}" 2>/dev/null || true
+}
+
+supports_omarchy_splash_encrypt() {
+  local hooks
+  hooks=$(resolve_mkinitcpio_hooks)
+  [[ -n $hooks ]] || return 0
+  [[ " $hooks " != *" sd-encrypt "* ]] || return 1
+  [[ " $hooks " == *" omarchy-splash "* ]]
+}
+
+platform_manages_luks_slots() {
+  local dispatcher="${SCRIPT_DIR}/omarchy-lifecycle-dispatch"
+  if [[ -n $TEST_ROOT ]]; then
+    dispatcher=$(command -v omarchy-lifecycle-dispatch 2>/dev/null || true)
+    [[ -n $dispatcher ]] || return 1
+  elif [[ ! -x $dispatcher ]]; then
+    dispatcher=$(command -v omarchy-lifecycle-dispatch 2>/dev/null || true)
+    [[ -n $dispatcher ]] || return 0
+  fi
+  local handler="" rc=0
+  handler=$("$dispatcher" --resolve luks-slots 2>/dev/null) || rc=$?
+  if (( rc != 0 && rc != 3 )) || [[ -n $handler ]]; then
+    return 0
+  fi
+  return 1
+}
+
+ensure_sudo() {
+  if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
+    sudo -v
+  fi
+}
+
+confirm() {
+  local rc=0
+  gum confirm "$@" || rc=$?
+  if (( rc == 130 )); then
+    exit 130
+  fi
+  return "$rc"
+}
+
+prompt_password() {
+  local header=$1 pw="" rc=0
+  pw=$(gum input --password --header "$header") || rc=$?
+  if (( rc != 0 )); then
+    exit "$rc"
+  fi
+  printf '%s' "$pw"
+}
+
+run_tpm2_with_spinner() {
+  local title=$1 secret=$2
+  shift 2
+  local log status=0 pid
+  log=$(mktemp)
+  printf '%s\0' "$secret" | run_tpm2_helper "$@" >"$log" 2>&1 &
+  pid=$!
+  secret=""
+  if [[ -t 1 ]]; then
+    gum spin --spinner dot --title "$title" -- bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done' _ "$pid" </dev/null || true
+  else
+    echo "$title"
+  fi
+  wait "$pid" || status=$?
+  if (( status != 0 )) && [[ -s $log ]]; then
+    cat "$log" >&2
+  fi
+  rm -f "$log"
+  return "$status"
+}
+
+sync_boot_images() {
+  if [[ -n $TEST_ROOT ]]; then
+    return 0
+  fi
+  if (( EUID == 0 )); then
+    "$SCRIPT_DIR/omarchy-boot-sync-initcpio"
+  else
+    sudo "$SCRIPT_DIR/omarchy-boot-sync-initcpio"
+  fi
+}
+
+is_luks2_device() {
+  local dev=$1
+  if [[ -n $TEST_ROOT ]] || (( EUID == 0 )); then
+    cryptsetup isLuks --type luks2 "$dev" 2>/dev/null
+  else
+    sudo cryptsetup isLuks --type luks2 "$dev" 2>/dev/null
+  fi
+}
+
+show_status() {
+  if tpm2_active; then
+    echo "TPM2 disk unlock is enabled."
+  elif has_tpm2_hardware; then
+    echo "TPM2 disk unlock is disabled."
+  else
+    echo "TPM2 disk unlock is disabled (no TPM 2.0 device detected)."
+  fi
+}
+
+present_recovery_key() {
+  local user key_file home_dir
+  user=$(target_user)
+  if [[ -n $TEST_ROOT ]]; then
+    key_file="${TEST_ROOT}/home/${user}/.local/state/omarchy/disk-recovery-key"
+  elif (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    home_dir=$(getent passwd "$user" | cut -d: -f6)
+    key_file="${home_dir}/.local/state/omarchy/disk-recovery-key"
+  else
+    key_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/disk-recovery-key"
+  fi
+
+  if [[ -n ${WAYLAND_DISPLAY:-} ]] && omarchy-shell shell summon omarchy.recoverykey >/dev/null 2>&1; then
+    echo "Save the recovery key shown on screen in your password manager."
+  elif [[ -f $key_file && ! -L $key_file && -s $key_file ]]; then
+    local recovery_key
+    recovery_key=$(tr -d '[:space:]' <"$key_file")
+    echo ""
+    echo "Recovery key: $recovery_key"
+    echo "Save it in your password manager in case the TPM is reset or replaced."
+  fi
+}
+
+enable_tpm() {
+  if ! has_tpm2_hardware; then
+    echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
+    exit 1
+  fi
+
+  local root_dev=""
+  if ! root_dev=$(root_luks_device); then
+    echo "Could not determine the root drive encryption state." >&2
+    exit 1
+  fi
+  if [[ -z $root_dev ]]; then
+    echo "Root drive is not encrypted. TPM2 unlock requires LUKS encryption." >&2
+    exit 1
+  fi
+
+  if passwordless_login_active; then
+    echo "Passwordless login is enabled. Disable it first before enabling TPM2." >&2
+    exit 1
+  fi
+
+  if platform_manages_luks_slots; then
+    echo "TPM2 disk unlock is not supported on this platform." >&2
+    exit 1
+  fi
+
+  if ! supports_omarchy_splash_encrypt; then
+    echo "TPM2 disk unlock requires the omarchy-splash boot hook." >&2
+    exit 1
+  fi
+
+  if [[ ! -f $TPM_TOKEN_PLUGIN ]]; then
+    echo "TPM2 cryptsetup plugin is not installed." >&2
+    exit 1
+  fi
+
+  echo "TPM2 disk unlock is currently disabled."
+  echo "Binds your disk password to this TPM chip and adds a recovery key."
+  echo ""
+
+  if ! confirm "Enable TPM2 disk unlock?"; then
+    exit 0
+  fi
+
+  echo ""
+  ensure_sudo
+
+  if ! is_luks2_device "$root_dev"; then
+    echo "Your root drive uses LUKS1. TPM2 disk unlock requires LUKS2." >&2
+    exit 1
+  fi
+
+  sync_boot_images
+
+  local password=""
+  password=$(prompt_password "Current disk password")
+  if [[ -z $password ]]; then
+    echo "Password cannot be empty." >&2
+    exit 1
+  fi
+
+  local status=0 user
+  user=$(target_user)
+  run_tpm2_with_spinner "Enabling TPM2 disk unlock..." "$password" enroll --stage-for "$user" || status=$?
+  password=""
+
+  if (( status == 0 )); then
+    echo ""
+    echo "TPM2 disk unlock has been enabled."
+    present_recovery_key
+  elif (( status == 2 )); then
+    echo "That password does not unlock the drive." >&2
+    exit 1
+  else
+    echo "Could not enable TPM2 disk unlock." >&2
+    exit 1
+  fi
+}
+
+disable_tpm() {
+  echo "TPM2 disk unlock is currently enabled."
+  echo "Switches back to a standard disk password and removes the recovery key."
+  echo ""
+
+  if ! confirm "Disable TPM2 disk unlock?"; then
+    exit 0
+  fi
+
+  echo ""
+  ensure_sudo
+
+  local password=""
+  password=$(prompt_password "Current disk password")
+  if [[ -z $password ]]; then
+    echo "Password cannot be empty." >&2
+    exit 1
+  fi
+
+  local status=0 user
+  user=$(target_user)
+  run_tpm2_with_spinner "Disabling TPM2 disk unlock..." "$password" disable --clear-staged-for "$user" || status=$?
+  password=""
+
+  if (( status == 0 )); then
+    echo ""
+    echo "TPM2 disk unlock has been disabled."
+    echo "Standard disk password restored and recovery key removed."
+  elif (( status == 2 )); then
+    echo "That password does not unlock the drive." >&2
+    exit 1
+  else
+    echo "Could not disable TPM2 disk unlock." >&2
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  -h | --help)
+    echo "Usage: omarchy-security-tpm [status]"
+    echo ""
+    echo "Interactively enable or disable hardware-bound TPM2 disk encryption unlock."
+    echo "Pass 'status' to check whether TPM2 disk unlock is enabled or disabled."
+    exit 0
+    ;;
+  status)
+    (( $# == 1 )) || usage
+    show_status
+    exit 0
+    ;;
+  "")
+    if tpm2_active; then
+      disable_tpm
+    else
+      enable_tpm
+    fi
+    ;;
+  *)
+    usage
+    ;;
+esac
