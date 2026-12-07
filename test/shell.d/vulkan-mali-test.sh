@@ -27,13 +27,13 @@ SH
 chmod +x "$tmp/bin"/*
 
 run_vulkan() {
-  PATH="$tmp/bin:$PATH" OMARCHY_DRM_DEVICES="$tmp/drm" OMARCHY_ACPI_DEVICES="$tmp/acpi" \
+  PATH="$tmp/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$tmp/pci" OMARCHY_DRM_DEVICES="$tmp/drm" OMARCHY_ACPI_DEVICES="$tmp/acpi" \
     bash -e -c 'source "$1"' bash "$ROOT/install/hardware/vulkan.sh"
 }
 
 reset_sysfs() {
-  rm -rf "$tmp/drm" "$tmp/acpi"
-  mkdir -p "$tmp/drm" "$tmp/acpi"
+  rm -rf "$tmp/pci" "$tmp/drm" "$tmp/acpi"
+  mkdir -p "$tmp/pci" "$tmp/drm" "$tmp/acpi"
 }
 
 # Bound panthor DRM node selects vulkan-panfrost; display-only linlondp does not.
