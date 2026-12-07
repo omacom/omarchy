@@ -142,6 +142,16 @@ def login_home(provider: str, registry: dict[str, Any], account: dict[str, Any])
 # --------------------------------------------------------------- identity
 
 
+def claude_profile(home: Path) -> dict[str, Any]:
+  config = read_json(claude_account_file(home))
+  profile = config.get("oauthAccount") if isinstance(config, dict) else None
+  return profile if isinstance(profile, dict) else {}
+
+
+def claude_id(home: Path) -> str:
+  return str(claude_profile(home).get("accountUuid") or "")
+
+
 def read_json(path: Path) -> Any:
   try:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -172,7 +182,7 @@ def jwt_claims(token: str) -> dict[str, Any]:
 # display-safe fields come out; an empty accountId means nobody is signed in.
 def identity(provider: str, home: Path) -> dict[str, str]:
   if provider == "claude":
-    account = (read_json(claude_account_file(home)) or {}).get("oauthAccount") or {}
+    account = claude_profile(home)
     login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
     return {
       "accountId": str(account.get("accountUuid") or ""),
@@ -855,9 +865,10 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
         raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
       home = login_home(provider, registry, account)
       expected = account.get("accountId")
+      signed_in = claude_id(home)
       if expected and expected != found["accountId"]:
-        if identity(provider, home)["accountId"] == expected and any(
-          other is not account and identity(provider, login_home(provider, registry, other))["accountId"] == expected
+        if signed_in == expected and any(
+          other is not account and claude_id(login_home(provider, registry, other)) == expected
           for other in registry["accounts"]
         ):
           if home == primary_home(provider):
@@ -866,6 +877,10 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
             login = "env " + shlex.join([f"CLAUDE_CONFIG_DIR={home}", "claude", "auth", "login"])
           raise AccountError(tr("omarchy-i18n agents.reauthSharedLogin", "%1 shares a Claude sign-in with another account. To restore it, run %2", label_of(account), login))
         raise AccountError(tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", found["email"] or found["accountId"], label_of(account)))
+      if signed_in != found["accountId"]:
+        for other in registry["accounts"]:
+          if other is not account and claude_id(login_home(provider, registry, other)) == found["accountId"]:
+            raise AccountError(tr("omarchy-i18n agents.reauthAlreadySignedIn", "This Claude sign-in is already in %1. Use that account instead.", label_of(other)))
       if home != primary_home(provider):
         prepare_store(provider, account)
       with LockDirs(claude_locks([home])):

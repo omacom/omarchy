@@ -997,6 +997,24 @@ omarchy-agent-account-state refresh claude
   fail "signing in directly restores the parked account without changing the seated one"
 pass "--reauth gives the direct sign-in command when the original account ID has already been overwritten"
 
+omarchy-agent-account-use claude main >/dev/null
+OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com claude auth login
+omarchy-agent-account-state refresh claude
+pending=$(omarchy-agent-account-state begin claude)
+CLAUDE_CONFIG_DIR="$pending" OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com claude auth login
+restored=$(omarchy-agent-account-state register claude Restored "$pending" | jq -r .id)
+if OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth main claude </dev/null >"$test_tmp/duplicate-reauth" 2>&1; then
+  fail "--reauth refuses to duplicate a login restored in another home"
+fi
+grep -Fq "This Claude sign-in is already in Restored." "$test_tmp/duplicate-reauth" &&
+  [[ $(claude_account) == u-events ]] ||
+  fail "--reauth names the home with the restored login and leaves the current login intact" "$(cat "$test_tmp/duplicate-reauth")"
+omarchy-agent-account-state remove claude "$restored" >/dev/null
+OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com omarchy-agent-account-add --reauth main claude </dev/null >/dev/null
+omarchy-agent-account-use claude events >/dev/null
+pass "--reauth refuses to duplicate a login restored in another home"
+
 # ------------------------------------------------------------------- cancel
 
 # Cancelling from the panel stops a login that's waiting on the browser, right
