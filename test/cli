@@ -324,6 +324,45 @@ PATH="$HOSTNAME_TMPDIR/bin:$PATH" HOME="$HOSTNAME_TMPDIR" "$ROOT/bin/omarchy-set
   fail "a hostname change re-points only the browser locks naming the old host"
 pass "a hostname change re-points only the browser locks naming the old host"
 
+make_tmpdir GIT_SETUP_TMPDIR
+mkdir "$GIT_SETUP_TMPDIR/bin"
+cat >"$GIT_SETUP_TMPDIR/bin/gum" <<'EOF'
+#!/bin/bash
+[[ $1 == "input" ]] || exit 1
+echo "Git Setup Test"
+EOF
+cat >"$GIT_SETUP_TMPDIR/bin/gh" <<'EOF'
+#!/bin/bash
+[[ $GITHUB_TOKEN == "fake-git-setup-token" ]] || exit 1
+case "$*" in
+  "auth status --hostname github.com") exit 0 ;;
+  "auth git-credential get") printf 'username=x-access-token\npassword=%s\n' "$GITHUB_TOKEN" ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$GIT_SETUP_TMPDIR/bin/"{gh,gum}
+(
+  cd "$GIT_SETUP_TMPDIR"
+  unset GIT_ASKPASS SSH_ASKPASS
+  export HOME="$GIT_SETUP_TMPDIR" PATH="$GIT_SETUP_TMPDIR/bin:$PATH"
+  export OMARCHY_PATH="$ROOT" GIT_CONFIG_GLOBAL="$HOME/.gitconfig" GIT_CONFIG_NOSYSTEM=1
+  export GITHUB_TOKEN=fake-git-setup-token GIT_TERMINAL_PROMPT=0
+  git init -q repo
+  git -C repo config credential.helper cache
+  (cd repo && "$CLI" setup git >/dev/null)
+  credential=$(git credential fill <<<"url=https://github.com/omacom/omarchy") ||
+    fail "Git setup makes an existing GitHub CLI login available to Git"
+  assert_output_contains "Git setup makes an existing GitHub CLI login available to Git" "$credential" "password=$GITHUB_TOKEN"
+
+  git config --global --unset-all credential.https://github.com.helper
+  git config --global credential.github.com.helper store
+  "$CLI" setup git >/dev/null
+  if git config --global --get credential.https://github.com.helper >/dev/null; then
+    fail "Git setup leaves a host-scoped credential helper in place"
+  fi
+  pass "Git setup leaves a host-scoped credential helper in place"
+)
+
 make_tmpdir FONT_TMPDIR
 mkdir -p "$FONT_TMPDIR/.config/foot" "$FONT_TMPDIR/.config/kitty" \
   "$FONT_TMPDIR/.config/alacritty" "$FONT_TMPDIR/.config/ghostty" \
