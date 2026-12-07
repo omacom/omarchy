@@ -2,7 +2,7 @@
 
 # omarchy:summary=Set and launch the default coding agent
 # omarchy:args=[local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp]
-# omarchy:examples=omarchy default agent | omarchy default agent codex | omarchy default agent local | omarchy default agent local qwen3.8-27b-gufo
+# omarchy:examples=omarchy default agent | omarchy default agent codex | omarchy default agent local | omarchy default agent local qwen4-35b-a3b-gufo
 
 installing=false
 checking=false
@@ -112,10 +112,6 @@ fi
 if [[ $installing == "true" ]] && ! agent_install; then
   echo "Could not install $name" >&2
   exit 1
-fi
-
-if [[ $agent == "claude" ]]; then
-  omarchy-install-chromium-claude 2>/dev/null || true
 fi
 
 mkdir -p "$(dirname "$agent_file")"
