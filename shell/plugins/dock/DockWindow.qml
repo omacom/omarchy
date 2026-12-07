@@ -383,6 +383,8 @@ PanelWindow {
     onTriggered: window.hideIfIdle()
   }
 
+  readonly property int edgeDepth: (window.gap + Style.spacing.xxs) * 2
+
   // The zone that brings an auto-hidden dock back and keeps it out. Tucked, it
   // is a strip along the screen edge, running past both ends of the dock so a
   // pointer aimed at the last icon still lands in it. Out, it reaches around
@@ -392,7 +394,7 @@ PanelWindow {
     id: edgeTrigger
 
     readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
-    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotSize + margin
+    readonly property int depth: window.tucked ? window.edgeDepth : window.gap + window.slotSize + margin
     readonly property int length: (window.vertical ? body.height : body.width) + margin * 2
 
     x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
@@ -405,18 +407,29 @@ PanelWindow {
       acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
       onHoveredChanged: {
         if (hovered) window.revealed = true
-        else hideTimer.restart()
+        else if (!touchHideTimer.running) hideTimer.restart()
       }
     }
+  }
+
+  // Keep a second tap at the screen edge above the revealed app slots.
+  Item {
+    z: 1
+    enabled: window.autohide
+    x: window.position === "right" ? window.width - width : edgeTrigger.x
+    y: window.position === "bottom" ? window.height - height : edgeTrigger.y
+    width: window.vertical ? window.edgeDepth : edgeTrigger.width
+    height: window.vertical ? edgeTrigger.height : window.edgeDepth
+
     TapHandler {
       acceptedDevices: PointerDevice.TouchScreen
       gesturePolicy: TapHandler.ReleaseWithinBounds
       onTapped: {
-        if (!window.autohide) return
         if (window.revealed && touchHideTimer.running) {
           window.revealed = false
         } else {
           window.revealed = true
+          hideTimer.stop()
           touchHideTimer.restart()
         }
       }
@@ -563,7 +576,7 @@ PanelWindow {
     HoverHandler {
       id: bodyHover
       acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-      onHoveredChanged: if (!hovered && window.autohide) hideTimer.restart()
+      onHoveredChanged: if (!hovered && window.autohide && !touchHideTimer.running) hideTimer.restart()
       // Only a real move clears it: the release itself reports the pointer too.
       onPointChanged: {
         if (!window.hoverStale || window.dragging) return

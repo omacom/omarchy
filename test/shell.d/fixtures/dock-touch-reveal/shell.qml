@@ -48,16 +48,21 @@ ShellRoot {
     seq.commit()
   }
 
+  function tapEdge() {
+    var content = dockWindow.contentItem
+    tap(content, Math.round(content.width / 2), content.height - 2)
+  }
+
   function waitUntil(predicate, maxMs) {
     var deadline = Date.now() + maxMs
     while (!predicate() && Date.now() < deadline) tc.wait(30)
     return predicate()
   }
 
-  function slotOnScreen() {
+  function slotClearOfEdge() {
     if (!dockWindow || !appsSlot || !dockWindow.contentItem) return false
     var pt = appsSlot.mapToItem(dockWindow.contentItem, Math.round(appsSlot.width / 2), Math.round(appsSlot.height / 2))
-    return pt.x >= 0 && pt.x < dockWindow.width && pt.y >= 0 && pt.y < dockWindow.height
+    return pt.x >= 0 && pt.x < dockWindow.width && pt.y >= 0 && pt.y < dockWindow.height - dockWindow.edgeDepth
   }
 
   ListModel { id: fakeItems }
@@ -81,7 +86,8 @@ ShellRoot {
     function iconFor() { return "" }
     function isLaunching() { return false }
     function entryFor() { return null }
-    function openApps() {}
+    property int openedApps: 0
+    function openApps() { openedApps++ }
   }
 
   TestCase { id: tc; name: "dock-touch-reveal"; when: false }
@@ -143,16 +149,19 @@ ShellRoot {
       check(dockWindow.autohide && dockWindow.tucked && !dockWindow.revealed, "autohide dock starts tucked")
       check(edgeHover !== null && bodyHover !== null && appsSlot !== null, "handlers and appsSlot found")
       check(touchHideTimer !== null, "touchHideTimer exists so touch reveal does not stay stuck open")
-      if (touchHideTimer) touchHideTimer.interval = 120
+      if (touchHideTimer) touchHideTimer.interval = 1000
 
-      tap(edgeTrigger, Math.round(edgeTrigger.width / 2), Math.round(edgeTrigger.height / 2))
+      tapEdge()
       check(dockWindow.revealed && !dockWindow.tucked, "first touch tap reveals the autohide dock")
       check(!edgeHover.hovered && !bodyHover.hovered, "touch tap does not leave spurious hover active")
 
-      tap(edgeTrigger, Math.round(edgeTrigger.width / 2), 2)
-      check(!dockWindow.revealed && dockWindow.tucked, "second touch tap on edgeTrigger dismisses the revealed dock")
+      check(waitUntil(slotClearOfEdge, 700), "dock slides the slot into view before the second tap")
+      tapEdge()
+      check(!dockWindow.revealed && dockWindow.tucked && fakeDock.openedApps === 0,
+        "tapping the same screen-edge point dismisses the revealed dock without opening apps")
 
-      tap(edgeTrigger, Math.round(edgeTrigger.width / 2), Math.round(edgeTrigger.height / 2))
+      touchHideTimer.interval = 120
+      tapEdge()
       check(dockWindow.revealed, "touch tap reveals dock again before auto-hide check")
 
       autoHideWait.start()
@@ -171,32 +180,40 @@ ShellRoot {
 
         // Held touch on a slot keeps the dock open past the timeout, then restarts on release.
         root.touchHideTimer.interval = 2000
-        root.tap(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
-        root.check(root.waitUntil(function() { return root.dockWindow.revealed && root.slotOnScreen() }, 1500), "revealed dock slides slot into view")
+        root.tapEdge()
+        root.check(root.waitUntil(function() { return root.dockWindow.revealed && root.slotClearOfEdge() }, 1500), "revealed dock slides slot into view")
         root.touchHideTimer.interval = 150
+        var slotX = Math.round(root.appsSlot.width / 2)
         var hold = tc.touchEvent(root.appsSlot)
-        hold.press(0, root.appsSlot, Math.round(root.appsSlot.width / 2), Math.round(root.appsSlot.height / 2))
+        hold.press(0, root.appsSlot, slotX, 4)
         hold.commit()
-        root.check(root.appsSlot.pressed && root.dockWindow.revealed && root.dockWindow.anySlotPressed(), "held touch presses the slot while dock is revealed (pressed=" + root.appsSlot.pressed + " rev=" + root.dockWindow.revealed + ")")
-        tc.wait(300) // past 150ms timeout measured from press
-        root.check(root.dockWindow.revealed && !root.dockWindow.tucked, "dock stays revealed while touch is held past timeout")
+        root.check(root.appsSlot.pressed && root.dockWindow.revealed && root.touchHideTimer.running, "held touch presses the revealed slot before timeout")
+        root.check(root.waitUntil(function() { return !root.touchHideTimer.running }, 1000), "touch timeout expires while the slot is held")
+        root.check(root.appsSlot.pressed && root.dockWindow.revealed && !root.dockWindow.tucked, "dock stays revealed while touch is held past timeout")
+        var openedBeforeRelease = fakeDock.openedApps
+        var leave = tc.touchEvent(root.appsSlot)
+        leave.move(0, root.appsSlot, slotX, -1)
+        leave.commit()
         var rel = tc.touchEvent(root.appsSlot)
-        rel.release(0, root.appsSlot, Math.round(root.appsSlot.width / 2), -50)
+        rel.release(0, root.appsSlot, slotX, -1)
         rel.commit()
+        root.check(root.touchHideTimer.running && fakeDock.openedApps === openedBeforeRelease, "releasing outside the slot restarts the touch timeout without opening apps")
         root.check(root.waitUntil(function() { return !root.dockWindow.revealed && root.dockWindow.tucked }, 1500), "dock auto-hides after held touch is released without clicking")
 
         // Tapping an app slot via touch must also auto-hide cleanly (must not stick bodyHover).
         root.touchHideTimer.interval = 2000
-        root.tap(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
-        root.check(root.waitUntil(function() { return root.dockWindow.revealed && root.slotOnScreen() }, 1500), "dock slides slot into view before tap")
+        root.tapEdge()
+        root.check(root.waitUntil(function() { return root.dockWindow.revealed && root.slotClearOfEdge() }, 1500), "dock slides slot into view before tap")
         root.tap(root.appsSlot, Math.round(root.appsSlot.width / 2), Math.round(root.appsSlot.height / 2))
         root.check(root.waitUntil(function() { return !root.dockWindow.revealed && root.dockWindow.tucked }, 1500), "dock auto-hides after tapping appsSlot (bodyHover=" + root.bodyHover.hovered + ")")
 
         // Pointer hover path: hover reveals, and clicking inside edgeTrigger while hovered must not toggle off.
         tc.mouseMove(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
         root.check(root.waitUntil(function() { return root.edgeHover.hovered && root.dockWindow.revealed }, 500), "pointer hover reveals the dock (edgeHover=" + root.edgeHover.hovered + " rev=" + root.dockWindow.revealed + ")")
-        tc.mouseClick(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), 2, Qt.LeftButton)
-        root.check(root.dockWindow.revealed, "mouse click while hovered does not toggle dock off")
+        var content = root.dockWindow.contentItem
+        tc.mouseClick(content, Math.round(content.width / 2), content.height - 2, Qt.LeftButton)
+        tc.mouseClick(content, Math.round(content.width / 2), content.height - 2, Qt.LeftButton)
+        root.check(root.dockWindow.revealed, "two mouse clicks while hovered do not toggle the dock off")
       } catch (e) {
         root.check(false, "threw in autoHideWait: " + e)
       }
