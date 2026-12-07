@@ -31,6 +31,6 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
   fi
 
   if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
-    systemctl start --no-block "${xring_units[@]}"
+    systemctl start --no-block "${xring_units[@]}" || true
   fi
 fi
