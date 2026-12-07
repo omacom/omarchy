@@ -610,7 +610,9 @@ if TEST_REBOOT_MARKER_FAILS=1 run_migration "Apple Inc." "MacBookPro14,3" 43ba; 
   fail "the migration remains pending if setting the reboot marker fails"
 fi
 [[ -z $(ls -A "$fwdir") ]] || fail "a failed reboot marker leaves the install retryable"
-run_migration "Apple Inc." "MacBookPro14,3" 43ba
+rmdir "$fwdir"
+(umask 077; run_migration "Apple Inc." "MacBookPro14,3" 43ba)
+[[ $(stat -c %a "$fwdir") == 755 ]] || fail "other users can open the firmware directory lock"
 [[ -f $(generic) ]] || fail "the migration retry installs the NVRAM"
 grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
   fail "the migration retry sets the reboot marker"

@@ -197,7 +197,7 @@ brcmfmac43602_apply() (
 
   if [[ ! -d $fwdir ]]; then
     brcmfmac43602_installed "$packaged" && return 0
-    brcmfmac43602_as_root mkdir -p "$fwdir" || return 1
+    brcmfmac43602_as_root install -d -m 0755 "$fwdir" || return 1
   fi
 
   # The setup leaf and every user's migration share this directory.
