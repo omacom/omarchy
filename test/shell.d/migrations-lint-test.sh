@@ -18,7 +18,6 @@ from pathlib import Path
 NAME_RE = re.compile(r"^[0-9]{10}\.sh$")
 ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 REDIR_OP_RE = re.compile(r"^(?:\d?|&)>|>&$")
-HEREDOC_DELIM_RE = re.compile(r"(-?)[ \t]*(?:\\([A-Za-z_][A-Za-z0-9_]*)|'([A-Za-z_][A-Za-z0-9_]*)'|\"([A-Za-z_][A-Za-z0-9_]*)\"|([A-Za-z_][A-Za-z0-9_]*))")
 CONTROL_WORDS = {"if", "elif", "then", "else", "do", "while", "until", "!", "time"}
 SUDO_ARG_FLAGS = set("CDRTUacghprtu")
 SUDO_LONG_ARGS = {"--user", "--group", "--prompt", "--chdir", "--host", "--role", "--type", "--other-user", "--chroot"}
@@ -28,6 +27,28 @@ LOCALE_SAFE = {"C", "C.UTF-8", "C.utf8", "POSIX"}
 # Stale entries fail this test so the allowlists can only shrink.
 LOCALE_ALLOWLIST = frozenset({"1795792977.sh", "1796287624.sh", "1796300946.sh"})
 GREP_O_ALLOWLIST = frozenset({"1795792977.sh"})
+
+
+def read_heredoc_delim(text, pos):
+    n = len(text)
+    strip_tabs = pos < n and text[pos] == "-"
+    if strip_tabs:
+        pos += 1
+    while pos < n and text[pos] in " \t":
+        pos += 1
+    delim, i = [], pos
+    while i < n and text[i] not in " \t\r\n;&|<>()#":
+        ch = text[i]
+        if ch == "\\" and i + 1 < n and text[i + 1] != "\n":
+            delim.append(text[i + 1]); i += 2
+        elif ch in ("'", '"'):
+            end = text.find(ch, i + 1)
+            if end == -1 or "\n" in text[i + 1:end]:
+                return None
+            delim.append(text[i + 1:end]); i = end + 1
+        else:
+            delim.append(ch); i += 1
+    return ("".join(delim), strip_tabs, i) if delim else None
 
 
 def consume_heredocs(text, pos, lineno, pending):
@@ -102,6 +123,20 @@ def scan_file(text):
                 else: buf.append(text[i + 1])
                 i += 2; continue
             if ch == '"': stack.pop(); i += 1; continue
+            if text[i:i + 2] == "${": buf.extend("${"); stack.append("param"); i += 2; continue
+            if text[i:i + 2] == "$(": push_frame("cmd"); i += 2; continue
+            if ch == "`": push_frame("bt"); i += 1; continue
+            if ch == "\n": lineno += 1
+            buf.append(ch); i += 1; continue
+        if top == "param":
+            if ch == "\\" and i + 1 < n:
+                if text[i + 1] == "\n": lineno += 1
+                else: buf.append(text[i + 1])
+                i += 2; continue
+            if ch == "}": stack.pop(); buf.append(ch); i += 1; continue
+            if ch in ("'", '"'):
+                buf.append(ch); stack.append("sq" if ch == "'" else "dq"); i += 1; continue
+            if text[i:i + 2] == "${": buf.extend("${"); stack.append("param"); i += 2; continue
             if text[i:i + 2] == "$(": push_frame("cmd"); i += 2; continue
             if ch == "`": push_frame("bt"); i += 1; continue
             if ch == "\n": lineno += 1
@@ -126,6 +161,7 @@ def scan_file(text):
         if ch in " \t\r": flush_tok(); i += 1; continue
         if ch in ("'", '"'):
             start_tok(); stack.append("sq" if ch == "'" else "dq"); i += 1; continue
+        if text[i:i + 2] == "${": start_tok(); buf.extend("${"); stack.append("param"); i += 2; continue
         if text[i:i + 2] == "$(": push_frame("cmd"); i += 2; continue
         if ch == "`":
             if top == "bt": pop_frame()
@@ -136,15 +172,16 @@ def scan_file(text):
         if ch == ")" and top == "paren": flush_pipe(); stack.pop(); i += 1; continue
         if text[i:i + 3] == "<<<": flush_tok(); i += 3; continue
         if text[i:i + 2] == "<<":
-            m = HEREDOC_DELIM_RE.match(text, i + 2)
-            if m:
-                delim = next(g for g in m.groups()[1:] if g is not None)
-                pending_hd.append((delim, m.group(1) == "-"))
-                flush_tok(); i = m.end(); continue
+            hd = read_heredoc_delim(text, i + 2)
+            if hd:
+                pending_hd.append((hd[0], hd[1]))
+                flush_tok(); i = hd[2]; continue
         if text[i:i + 2] in ("&&", "||"): flush_pipe(); i += 2; continue
         if text[i:i + 2] == "|&": flush_stage(); merged.add(len(pipe) - 1); i += 2; continue
         if ch == "|": flush_stage(); i += 1; continue
-        if ch in (";", ")", "{", "}"): flush_pipe(); i += 1; continue
+        if ch in (";", ")"): flush_pipe(); i += 1; continue
+        if ch == "{" and buf is None and i + 1 < n and text[i + 1] in " \t\n": flush_pipe(); i += 1; continue
+        if ch == "}" and buf is None and (i + 1 >= n or text[i + 1] in " \t\r\n;|&)"): flush_pipe(); i += 1; continue
         if ch == "&" and (i == 0 or text[i - 1] not in "<>") and (i + 1 >= n or text[i + 1] != ">"):
             flush_pipe(); i += 1; continue
         if ch == ">" and buf and "".join(buf) not in ("1", "2", "&"):
@@ -343,6 +380,13 @@ EOF
 sed 's/#.*//' <<\\EOF >/dev/null
 sudo -v
 EOF
+cat <<'END-MARKER' >/dev/null
+sudo -v
+pacman -Si foo
+END-MARKER
+cat <<-'END-2' >/dev/null
+\tsudo -v
+\tEND-2
 """
 
 CASES = [
@@ -352,7 +396,7 @@ CASES = [
     ("rejects shebang line", {"1799999999.sh": "#!/bin/bash\necho hi\n"}, "shebang", 1, {}),
     ("rejects bash syntax error", {"1799999999.sh": "echo hi\nif true; then\n"}, "bash -n failed", 1, {}),
     ("rejects missing leading echo", {"1799999999.sh": "# note\ntrue\necho hi\n"}, "start with echo", 1, {}),
-    ("rejects sudo -v, --validate, subshell, backticks in quotes, brace group, and <<EOF in quotes", {"1799999999.sh": 'echo "note <<EOF>>"\n{ sudo -v; }\nx="$(grep " # " /etc/hosts && sudo --validate)"\ny="`sudo -nv`"\n'}, "sudo -v", 3, {}),
+    ("rejects sudo -v across groups, subshells, backticks, ${#arr[@]}, and mid-word #", {"1799999999.sh": 'echo "note <<EOF>>"\n{ sudo -v; }\nx="$(grep " # " /etc/hosts && sudo --validate)"\ny="`sudo -nv`"\narr=(a b)\nif (( ${#arr[@]} > 0 )); then sudo -v; fi\necho foo#bar && sudo -v\nz=${unset_var:-$(sudo -v)}\n'}, "sudo -v", 6, {}),
     ("rejects pacman -Si, -Qi, -Qo, and -Qoq |& without LC_ALL=C", {"1799999999.sh": "echo hi\nsudo -nu root pacman -Si foo | awk '{print}'\npacman -Qi foo\npacman -Qo /etc/foo\npacman -Qoq /etc/foo 2>/dev/null |& grep foo\n"}, "without LC_ALL=C", 4, {}),
     ("rejects wrapped pacman -Si | grep -o (with mid-pipe comment), backtick form, and -m2", {"1799999999.sh": 'echo hi\nLC_ALL=C pacman -Si foo |\n  # match version\n  command grep -o "a=[^ ]*"\nLC_ALL=C pacman -Si foo | grep -o -m2 "a=[^ ]*" | head -n 1\nx="`LC_ALL=C pacman -Si foo | grep -o a`"\n'}, "without -m1", 3, {}),
     ("rejects stale allowlist entries", {"1799999999.sh": "echo hi\n"}, "stale ", 2, {"locale_allowlist": frozenset({"1799999999.sh"}), "grep_o_allowlist": frozenset({"1799999999.sh"})}),
