@@ -490,6 +490,8 @@ Panel {
     if (!volumeSink || !volumeSink.audio) return outputVolume
     var volume = Math.max(0, Math.min(1, v))
     volumeSink.audio.volume = volume
+    // Like the volume keys (omarchy-audio-output-volume), changing the level unmutes.
+    volumeSink.audio.muted = false
     return volume
   }
 
