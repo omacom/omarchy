@@ -1,0 +1,91 @@
+#!/bin/bash
+
+# omarchy:summary=Keep Lenovo Yoga 9 14IPH11 (83SE) ideapad-laptop EC out of its 8W/10W balanced clamp
+# omarchy:args=[monitor|apply]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# On the Lenovo Yoga 9 2-in-1 14IPH11 (83SE, BIOS TKCN25WW), ideapad-laptop's
+# "balanced" platform profile sends DYTC_CMD_RESET (0x1ff), putting the EC into
+# Windows Intelligent Cooling mode. Without Lenovo's Windows-only ITS/DPTF
+# SwOem13 daemon to signal load onset, the EC decays MMIO RAPL to PL1=8W /
+# PL2=10W and never scales back up under sustained CPU load (strangling the
+# Core Ultra 7 355 to 1.5 GHz at 41 C).
+#
+# By contrast, ideapad-laptop's "low-power" profile (DYTC_MODE_LOW_POWER) uses
+# a static 16-19 W PL1 / 30 W PL2 table (matching Lenovo's own STD-DC 15/30 W
+# battery spec) with ~1.13 W idle package power and fan=0, while "performance"
+# unlocks 29 W PL1 / 55 W PL2.
+#
+# Whenever power-profiles-daemon activates "balanced" (at boot, on profile
+# change, or after resume from sleep), switch only the ideapad-laptop
+# platform-profile handler to "low-power", leaving Intel's SoC Power Slider
+# and power-profiles-daemon on "balanced".
+
+set -euo pipefail
+
+profile_root="${OMARCHY_PLATFORM_PROFILE_ROOT:-/sys/class/platform-profile}"
+
+find_ideapad_profile() {
+  local dir
+  for dir in "$profile_root"/platform-profile-*; do
+    [[ -r $dir/name && -w $dir/profile ]] || continue
+    if [[ $(<"$dir/name") == "ideapad-laptop" ]]; then
+      printf '%s\n' "$dir/profile"
+      return 0
+    fi
+  done
+  return 1
+}
+
+apply_profile() {
+  local active idea_path current
+  active=$(powerprofilesctl get 2>/dev/null || true)
+  [[ $active == "balanced" ]] || return 0
+
+  idea_path=$(find_ideapad_profile) || return 0
+  current=$(<"$idea_path")
+  if [[ $current == "balanced" ]]; then
+    printf 'low-power\n' >"$idea_path"
+  fi
+}
+
+monitor() {
+  local line listening=0 sleep_event=0
+
+  # dbus-monitor prints its first line once it is listening, so apply once
+  # immediately after startup to catch the initial boot profile.
+  while IFS= read -r line; do
+    if (( !listening )); then
+      listening=1
+      apply_profile || true
+      continue
+    fi
+
+    if [[ $line == signal* && $line == *member=PropertiesChanged* ]]; then
+      sleep_event=0
+      sleep 0.1
+      apply_profile || true
+    elif [[ $line == signal* && $line == *member=PrepareForSleep* ]]; then
+      sleep_event=1
+    elif (( sleep_event )) && [[ $line == *"boolean false"* ]]; then
+      sleep_event=0
+      sleep 0.5
+      apply_profile || true
+    fi
+  done < <(dbus-monitor --system \
+    "type='signal',sender='org.freedesktop.UPower.PowerProfiles',path='/org/freedesktop/UPower/PowerProfiles',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
+    "type='signal',sender='org.freedesktop.login1',path='/org/freedesktop/login1',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'")
+
+  echo "The D-Bus monitor stopped" >&2
+  return 1
+}
+
+case ${1:-monitor} in
+  monitor) monitor ;;
+  apply) apply_profile ;;
+  *)
+    echo "Usage: omarchy-powerprofiles-yoga9 [monitor|apply]" >&2
+    exit 1
+    ;;
+esac

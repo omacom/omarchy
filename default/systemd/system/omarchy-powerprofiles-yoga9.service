@@ -1,0 +1,18 @@
+[Unit]
+Description=Work around Lenovo Yoga 9 14IPH11 (83SE) ideapad-laptop 8W/10W balanced EC clamp
+After=power-profiles-daemon.service systemd-logind.service
+
+[Service]
+ExecStart=/usr/bin/omarchy-powerprofiles-yoga9 monitor
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/sys/devices
+
+[Install]
+# power-profiles-daemon orders itself after multi-user.target, so wanting this
+# there creates a cycle that systemd breaks by dropping this start job.
+WantedBy=graphical.target
