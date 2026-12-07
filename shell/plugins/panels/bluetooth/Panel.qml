@@ -1085,14 +1085,14 @@ Panel {
         foreground: root.bar.foreground
         hoverColor: root.bar.foreground
         fontFamily: root.bar.fontFamily
-        onHovered: function(isHovered) {
-          if (!isHovered) return
-          root.cursorActive = true
-          root.focusSection = row.sectionName
-          root.selectedIndex = row.rowIndex
-          root.actionFocused = false
+        HoverHandler {
+          onPointChanged: if (hovered) root.hoverRow(row, modeBtn.mapToGlobal(point.position.x, point.position.y), false)
         }
-        onClicked: root.toggleAudioMode(root.deviceFor(row))
+        onClicked: {
+          root.cursorActive = true
+          root.selectCursor(row.sectionName, row.rowIndex, false)
+          root.toggleAudioMode(root.deviceFor(row.dev))
+        }
       }
 
       PanelActionButton {
