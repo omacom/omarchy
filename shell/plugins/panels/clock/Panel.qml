@@ -645,6 +645,8 @@ Panel {
                     color: Qt.darker(root.contentForeground, 1.5)
                     font.family: root.contentFontFamily
                     font.pixelSize: Style.font.caption
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 1
                     font.letterSpacing: 1
                     font.bold: true
                   }
