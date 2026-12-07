@@ -65,7 +65,7 @@ end
 -- They put punctuation on the key US types / on, so bind that key instead.
 -- Period has the same problem on the French-derived layouts.
 local needs_shift = {
-  SLASH = { code = 61, layouts = " at az ba be cd ch cz de dk dz ee es fi fo fr hr hu it latam me ml no pt se si sk sn tg tr " },
+  SLASH = { code = 61, layouts = " at az ba be cd ch cz de dk dz ee es fi fo fr hr hu it latam me ml no pt rs se si sk sn tg tr " },
   PERIOD = { code = 60, layouts = " be cd dz fr ml sn tg " },
 }
 
@@ -80,7 +80,8 @@ function keyboard.key(keysym)
   local variant = (selected.XKBVARIANT or ""):match("^[^,]*")
   local symbol = needs_shift[keysym]
 
-  if symbol and symbol.layouts:find(" " .. layout .. " ", 1, true) and not moves_letters(variant) then
+  if symbol and symbol.layouts:find(" " .. layout .. " ", 1, true) and not moves_letters(variant)
+    and (layout ~= "rs" or (variant:match("^latin") and not variant:match("^latinunicode"))) then
     return "code:" .. symbol.code
   end
 
@@ -190,11 +191,18 @@ function keyboard.altgr()
   end
 
   -- Only names XKB could know pass, since they end up on a command line.
-  local commands = {}
+  -- Plain US never maps Right Alt to AltGr, so skip xkbcli when nothing else
+  -- is configured, and deduplicate entries shared between Hyprland and Fcitx.
+  local commands, seen = {}, {}
   for _, entry in ipairs(layouts) do
-    if entry[1]:match("^[%w_]+$") and entry[2]:match("^[%w_-]*$") then
+    local key = entry[1] .. "\0" .. entry[2]
+    if not seen[key] and not (entry[1] == "us" and entry[2] == "") and entry[1]:match("^[%w_]+$") and entry[2]:match("^[%w_-]*$") then
+      seen[key] = true
       table.insert(commands, "xkbcli compile-keymap --layout " .. entry[1] .. " --variant '" .. entry[2] .. "' </dev/null 2>/dev/null")
     end
+  end
+  if #commands == 0 then
+    return false
   end
   local pipe = io.popen(table.concat(commands, "; "), "r")
   local keymaps = pipe and pipe:read("a") or ""
