@@ -435,6 +435,23 @@ Item {
     return true
   }
 
+  // A card's size can change while the layout is still being worked out:
+  // a new front card shows its buttons as the placements arrive. Taking the
+  // size then would rebuild the layout from inside its own update, a binding
+  // loop that drops the new size. So it waits for the next tick, except
+  // while the card is being inserted, which measures it in place.
+  property var pendingSizes: ({})
+  function queueSize(key, w, h) {
+    if (key === arriving) { noteSize(key, w, h); return }
+    pendingSizes[key] = { w: w, h: h }
+    Qt.callLater(flushSizes)
+  }
+  function flushSizes() {
+    var queued = pendingSizes
+    pendingSizes = {}
+    for (var key in queued) if (liveKeys[key]) noteSize(key, queued[key].w, queued[key].h)
+  }
+
   // Fed target sizes, never mid-animation ones, so layout moves on events.
   function noteSize(key, w, h) {
     var dw = Math.abs((widths[key] || 0) - w) >= 0.5
@@ -1780,8 +1797,8 @@ Item {
               drawnHeight: service.at(model.key, "height")
               // A hidden output collapses child visibility; its measurements
               // must not overwrite the visible deck's sizes.
-              onTargetWidthChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
-              onTargetHeightChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+              onTargetWidthChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
+              onTargetHeightChanged: if (surface.showingNotifications) service.queueSize(model.key, targetWidth, targetHeight)
               Component.onCompleted: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
 
               // Re-report this display's clamped size when the deck moves here
