@@ -131,9 +131,12 @@ local function clamp_window(window)
     return
   end
 
-  local floor_y = (monitor.y or 0) + inset
+  -- The window's at.y is its content top, so the clamp must also clear the
+  -- titlebar the hyprbars plugin draws above it (see workspace-modes.lua).
+  local titlebar = hl.plugin and hl.plugin.hyprbars and 30 or 0
+  local floor_y = (monitor.y or 0) + inset + titlebar
   if y < floor_y then
-    hl.dispatch(hl.dsp.window.move({ window = window.address, x = x, y = floor_y }))
+    hl.dispatch(hl.dsp.window.move({ window = window, x = x, y = floor_y }))
   end
 end
 
