@@ -17,6 +17,7 @@ product_name="$(cat "$dmi_product" 2>/dev/null || true)"
 # these flags leave radeon responsible for the panel and deep S3, s2idle and
 # pm_test=platform all hang (field report on this change). With the panel on
 # the iGPU they only move an idle dGPU, which is the case verified here.
+# Unknown is treated as unsafe rather than pinned: a hang is the worse outcome.
 internal_panel_vendor() {
   local connector card
 
@@ -30,9 +31,9 @@ internal_panel_vendor() {
 }
 
 if [[ $product_name == "MacBookPro11,5" ]]; then
-  if [[ $(internal_panel_vendor) == 0x1002 ]]; then
-    echo "Detected MacBookPro11,5 with its panel on the AMD GPU; leaving driver arbitration alone"
-  else
+  panel_vendor="$(internal_panel_vendor)"
+
+  if [[ $panel_vendor == 0x8086 ]]; then
     echo "Detected MacBookPro11,5 dGPU; arbitrating Southern Islands to radeon"
 
     [[ -d $limine_dir ]] || sudo mkdir -p "$limine_dir"
@@ -43,5 +44,9 @@ if [[ $product_name == "MacBookPro11,5" ]]; then
 KERNEL_CMDLINE[default]+=" radeon.si_support=1 amdgpu.si_support=0"
 EOF
     fi
+  elif [[ -n $panel_vendor ]]; then
+    echo "Detected MacBookPro11,5 with its panel on another GPU ($panel_vendor); leaving driver arbitration alone"
+  else
+    echo "Detected MacBookPro11,5 but could not tell which GPU drives its panel; leaving driver arbitration alone"
   fi
 fi

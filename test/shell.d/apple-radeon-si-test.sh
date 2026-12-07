@@ -96,6 +96,12 @@ run_leaf "MacBookPro11,5" >/dev/null
 [[ ! -s $calls ]] || fail "a dGPU-driven panel escalates nothing" "$(cat "$calls")"
 pass "an 11,5 whose panel runs on the dGPU keeps stock arbitration"
 
+rm -rf "$drm_dir"
+run_leaf "MacBookPro11,5" >/dev/null
+[[ ! -e $conf ]] || fail "an 11,5 with no readable panel keeps stock arbitration" "$(cat "$conf" 2>/dev/null)"
+[[ ! -s $calls ]] || fail "an unreadable panel escalates nothing" "$(cat "$calls")"
+pass "an 11,5 with no readable panel keeps stock arbitration"
+
 panel_on 0x8086
 printf 'custom\n' >"$conf"
 run_leaf "MacBookPro11,5" 1 >/dev/null
