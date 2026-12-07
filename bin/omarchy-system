@@ -29,7 +29,7 @@ case $action in
     fi
     exec systemctl "$action"
     ;;
-  logout) command=(uwsm stop) ;;
+  logout) command=(omarchy-system-session stop) ;;
   reboot) command=(systemctl reboot --no-wall) ;;
   firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
   shutdown) command=(systemctl poweroff --no-wall) ;;

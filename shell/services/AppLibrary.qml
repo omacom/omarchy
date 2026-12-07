@@ -148,7 +148,7 @@ Item {
     // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
     // resolver supports IDs with spaces and entries that UWSM rejects.
     // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a

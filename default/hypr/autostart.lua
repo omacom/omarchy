@@ -12,9 +12,9 @@ hl.on("hyprland.start", function()
   -- Start the shell first so it brings up the desktop without competing with
   -- session helpers.
   hl.exec_cmd("omarchy-launch-shell")
-  -- Slow app launch fix -- set systemd and D-Bus activation vars before
-  -- starting session services.
-  hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+  -- Export Wayland/Hyprland runtime vars to systemd and D-Bus, mark the
+  -- compositor unit ready, and activate graphical-session.target.
+  hl.exec_cmd("omarchy-system-session finalize")
 
   local home = os.getenv("HOME")
   if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then

@@ -1,0 +1,8 @@
+[Unit]
+Description=Preparation for Omarchy graphical session
+BindsTo=graphical-session-pre.target
+Before=graphical-session-pre.target
+PropagatesStopTo=graphical-session-pre.target
+Conflicts=omarchy-session-shutdown.target
+Before=omarchy-session-shutdown.target
+StopWhenUnneeded=yes

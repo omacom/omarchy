@@ -1,0 +1,169 @@
+#!/bin/bash
+
+# omarchy:summary=Launch an application in a managed systemd scope under app-graphical.slice
+# omarchy:args=[-t scope|service] [-p PROPERTY=VALUE]... [-s SLICE] [-a APP_ID] [-d DESCRIPTION] [--] <command> [args...]
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: omarchy-launch-app [-t scope|service] [-p PROPERTY=VALUE]... [-s SLICE] [-a APP_ID] [-d DESCRIPTION] [--] <command> [args...]" >&2
+  exit 2
+}
+
+unit_type="scope"
+slice="app-graphical.slice"
+app_id=""
+description=""
+declare -a properties=()
+
+while (( $# > 0 )); do
+  case "$1" in
+    -t)
+      (( $# >= 2 )) || usage
+      unit_type=$2
+      shift 2
+      ;;
+    --type=*)
+      unit_type=${1#--type=}
+      shift
+      ;;
+    -p)
+      (( $# >= 2 )) || usage
+      properties+=("--property=$2")
+      shift 2
+      ;;
+    --property=*)
+      properties+=("$1")
+      shift
+      ;;
+    -s)
+      (( $# >= 2 )) || usage
+      slice=$2
+      shift 2
+      ;;
+    --slice=*)
+      slice=${1#--slice=}
+      shift
+      ;;
+    -a)
+      (( $# >= 2 )) || usage
+      app_id=$2
+      shift 2
+      ;;
+    --app-id=*)
+      app_id=${1#--app-id=}
+      shift
+      ;;
+    -d)
+      (( $# >= 2 )) || usage
+      description=$2
+      shift 2
+      ;;
+    --description=*)
+      description=${1#--description=}
+      shift
+      ;;
+    -h | --help)
+      usage
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      usage
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if [[ $unit_type != "scope" && $unit_type != "service" ]]; then
+  echo "omarchy-launch-app: invalid type '$unit_type' (expected scope or service)" >&2
+  exit 2
+fi
+
+if (( $# == 0 )) || [[ -z $1 ]]; then
+  echo "omarchy-launch-app: missing command" >&2
+  exit 2
+fi
+
+# Escape a unit-name segment the same way systemd-escape does (pure bash, no fork).
+systemd_escape_segment() {
+  local LC_ALL=C input=$1 out="" i ch ord hex
+  for (( i = 0; i < ${#input}; i++ )); do
+    ch=${input:i:1}
+    if [[ $ch =~ ^[A-Za-z0-9:_]$ ]] || { [[ $ch == "." ]] && (( i > 0 )); }; then
+      out+=$ch
+    else
+      printf -v ord '%d' "'$ch"
+      printf -v hex '\\x%02x' "$ord"
+      out+=$hex
+    fi
+  done
+  printf '%s' "$out"
+}
+
+derive_app_id() {
+  local cmd=${1##*/}
+  if [[ -n $app_id ]]; then
+    printf '%s' "${app_id%.desktop}"
+    return
+  fi
+  if [[ $cmd == "gtk-launch" ]]; then
+    shift
+    while (( $# > 0 )); do
+      if [[ $1 == "--" ]]; then
+        shift
+        break
+      elif [[ $1 == -* ]]; then
+        shift
+      else
+        break
+      fi
+    done
+    if (( $# > 0 )) && [[ -n $1 ]]; then
+      printf '%s' "${1%.desktop}"
+      return
+    fi
+  fi
+  printf '%s' "${cmd%.desktop}"
+}
+
+desktop=${XDG_CURRENT_DESKTOP:-Hyprland}
+desktop=${desktop%%:*}
+raw_id=$(derive_app_id "$@")
+escaped_id=$(systemd_escape_segment "$raw_id")
+escaped_desktop=$(systemd_escape_segment "$desktop")
+
+if [[ -z $escaped_id ]]; then
+  escaped_id="app"
+fi
+
+unit_name="app-${escaped_desktop}-${escaped_id}-$$.${unit_type}"
+
+declare -a run_args=(
+  --user
+  --unit="$unit_name"
+  --slice="$slice"
+  --collect
+  --quiet
+  --same-dir
+)
+
+if [[ $unit_type == "scope" ]]; then
+  run_args+=(--scope)
+else
+  run_args+=(--property=PartOf=graphical-session.target)
+fi
+
+if [[ -n $description ]]; then
+  run_args+=(--description="$description")
+fi
+
+if (( ${#properties[@]} > 0 )); then
+  run_args+=("${properties[@]}")
+fi
+
+exec systemd-run "${run_args[@]}" -- "$@"

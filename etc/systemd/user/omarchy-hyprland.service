@@ -1,0 +1,31 @@
+[Unit]
+Description=Hyprland Wayland compositor (Omarchy)
+Requires=omarchy-session-pre.target
+After=omarchy-session-pre.target graphical-session-pre.target
+BindsTo=omarchy-session.target
+Before=omarchy-session.target graphical-session.target
+PropagatesStopTo=omarchy-session.target graphical-session.target
+OnSuccess=omarchy-session-shutdown.target
+OnSuccessJobMode=replace-irreversibly
+OnFailure=omarchy-session-shutdown.target
+OnFailureJobMode=replace-irreversibly
+Conflicts=omarchy-session-shutdown.target
+Before=omarchy-session-shutdown.target
+CollectMode=inactive-or-failed
+
+[Service]
+Type=notify
+NotifyAccess=all
+# Defer READY=1 until omarchy-system-session finalize has imported
+# WAYLAND_DISPLAY and HYPRLAND_INSTANCE_SIGNATURE into systemd --user and D-Bus.
+Environment=HYPRLAND_NO_SD_NOTIFY=1
+ExecStart=/usr/bin/start-hyprland
+ExecStopPost=-/bin/bash -c 'exec "${OMARCHY_PATH:-/usr/share/omarchy}/bin/omarchy-system-session" cleanup-env'
+Restart=no
+# Let start-hyprland stop the compositor before killing its shell clients.
+# Sending SIGTERM to the whole group removes the wallpaper during teardown.
+KillMode=mixed
+TimeoutStartSec=30
+TimeoutStopSec=10
+SyslogIdentifier=omarchy-hyprland
+Slice=session.slice
