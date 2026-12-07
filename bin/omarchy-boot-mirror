@@ -54,12 +54,20 @@ primary_esp() {
     readlink -f "$OMARCHY_BOOT_PRIMARY_ESP"
     return
   fi
-  local esp_mount
-  if command -v omarchy-boot-partitions >/dev/null && esp_mount=$(omarchy-boot-partitions 2>/dev/null); then
+  local esp_mount detail
+  if command -v omarchy-boot-partitions >/dev/null; then
+    if ! esp_mount=$(omarchy-boot-partitions 2>/dev/null); then
+      detail=$(omarchy-boot-partitions 2>&1 >/dev/null) || true
+      die "the boot layout can't be told: ${detail:-omarchy-boot-partitions failed}"
+    fi
     esp_mount=${esp_mount%%$'\t'*}
   else
     esp_mount=/boot
   fi
+  # Only a vfat ESP may be mirrored over. A split layout's XBOOTLDR partition
+  # at /boot holds the boot images and must never receive a copied loader tree.
+  [[ $(findmnt -no FSTYPE --mountpoint "$esp_mount" 2>/dev/null) == vfat ]] ||
+    die "$esp_mount is not a mounted vfat ESP"
   esp_device "$esp_mount"
 }
 
@@ -80,6 +88,38 @@ write_config_entry() {
       "# Managed by omarchy-boot-mirror; see omarchy disk grow." >"$CONF"
   fi
   printf 'PARTUUID=%s\n' "$uuid" >>"$CONF"
+}
+
+# Copy source onto destination one file at a time. Each file is written beside
+# its old copy, synced, size-checked and renamed over it, so a failed copy or a
+# power loss leaves every old boot file complete. What the source no longer has
+# goes only after the whole new tree is in place.
+mirror_tree() {
+  local source=$1 destination=$2 rel total free
+  total=$(find "$source" -type f -printf '%s\n' | awk '{ total += $1 } END { print total + 0 }')
+  free=$(df -B1 --output=avail "$destination" | tail -n 1 | tr -d '[:space:]')
+  (( free > total )) ||
+    die "not enough space on $destination for the boot files ($total bytes needed, ${free:-0} free)"
+
+  while IFS= read -r rel; do
+    mkdir -p "$destination/$rel"
+  done < <(find "$source" -mindepth 1 -type d -printf '%P\n')
+
+  while IFS= read -r rel; do
+    if [[ -f $destination/$rel ]] && cmp -s "$source/$rel" "$destination/$rel"; then
+      continue
+    fi
+    cp -f "$source/$rel" "$destination/$rel.omarchy-new"
+    sync -f "$destination/$rel.omarchy-new" 2>/dev/null || sync
+    [[ $(stat -c %s "$source/$rel") == $(stat -c %s "$destination/$rel.omarchy-new") ]] ||
+      die "short copy of $rel onto $destination"
+    mv -f "$destination/$rel.omarchy-new" "$destination/$rel"
+  done < <(find "$source" -type f -printf '%P\n')
+
+  while IFS= read -r rel; do
+    [[ -e $source/$rel ]] || rm -rf -- "$destination/$rel"
+  done < <(find "$destination" -mindepth 1 -depth -printf '%P\n')
+  sync -f "$destination"
 }
 
 sync_one() {
@@ -103,19 +143,15 @@ sync_one() {
   mkdir -p "$mountpoint"
   mountpoint -q "$mountpoint" && umount "$mountpoint"
   mount -t vfat "$device" "$mountpoint"
-  # What got mounted is what was asked for: never delete files on a disk
-  # that turned out to be the primary ESP or something else entirely.
+  # What got mounted is what was asked for: never write to a disk that turned
+  # out to be the primary ESP or something else entirely.
   mounted=$(findmnt -no SOURCE --mountpoint "$mountpoint") || mounted=""
   if [[ $(readlink -f "${mounted%%\[*}") != "$device" ]]; then
     umount "$mountpoint" || true
     die "$mountpoint is $(readlink -f "${mounted%%\[*}"), not $device; nothing was changed"
   fi
 
-  if ! {
-    find "$mountpoint" -mindepth 1 -maxdepth 1 -exec rm -rf {} + &&
-      cp -r "${PRIMARY_MOUNT:?}/." "$mountpoint"/ &&
-      sync -f "$mountpoint"
-  }; then
+  if ! mirror_tree "${PRIMARY_MOUNT:?}" "$mountpoint"; then
     umount "$mountpoint" || true
     die "could not mirror the boot ESP onto $device"
   fi
