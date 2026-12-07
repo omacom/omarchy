@@ -653,6 +653,13 @@ schedule_prebuilt_rebuild() {
     /usr/bin/omarchy-boot-rebuild --prebuilt 2>/dev/null || true
 }
 
+trial_boot_verified() {
+  local entry=$1 current=$2 current_boot_id=$3
+  started_by_systemd_boot && [[ -n $entry && -n $current && -n $current_boot_id ]] &&
+    { [[ $current == "$entry" ]] || started_our_loader; } &&
+    live_root && omarchy-boot-sync verify >/dev/null
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
@@ -662,17 +669,27 @@ confirm() {
   trial)
     local current_boot_id
     current=$(boot_current)
-    if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
-      { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
-      live_root && omarchy-boot-sync verify >/dev/null; then
+    current_boot_id=$(boot_id)
+    if trial_boot_verified "$loader_entry" "$current" "$current_boot_id"; then
       loader_first "$loader_entry"
-      current_boot_id=$(boot_id)
-      [[ -z $current_boot_id ]] || state_set trial_boot_id "$current_boot_id"
+      state_set trial_boot_id "$current_boot_id"
       state_set phase promoted
       notice trialUp
     elif ! started_by_systemd_boot; then
       state_set phase trial-failed
       notice trialFailed
+    fi
+    ;;
+  trial-failed)
+    if [[ $(state_get notice_key) == "firmwareKeptLimine" ]] && started_by_systemd_boot; then
+      local current_boot_id
+      current=$(boot_current)
+      current_boot_id=$(boot_id)
+      if trial_boot_verified "$loader_entry" "$current" "$current_boot_id"; then
+        state_set trial_boot_id "$current_boot_id"
+        state_set phase promoted
+        notice trialUp
+      fi
     fi
     ;;
   promoted)
@@ -693,7 +710,15 @@ confirm() {
       loader_first "$loader_entry"
       notice finishInterrupted
     elif ! started_by_systemd_boot; then
-      set_boot_order "$(state_get boot_order)"
+      local order
+      order=$(boot_order_without "$(state_get boot_order)" "$loader_entry")
+      if [[ -n $order && -n $loader_entry ]]; then
+        # Keep Limine first and keep Omarchy Boot at the end of BootOrder so
+        # firmware does not prune it before the user can reorder it in UEFI setup.
+        set_boot_order "$order,$loader_entry" "" require-fallback 2>/dev/null || set_boot_order "$order"
+      else
+        set_boot_order "$(state_get boot_order)"
+      fi
       state_set phase trial-failed
       notice firmwareKeptLimine
     fi
