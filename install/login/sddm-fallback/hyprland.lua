@@ -84,4 +84,10 @@ hl.config({
   animations = {
     enabled = false,
   },
+
+  -- Keep Hyprland's own windows from covering the login screen.
+  ecosystem = {
+    no_update_news = true,
+    no_donation_nag = true,
+  },
 })
