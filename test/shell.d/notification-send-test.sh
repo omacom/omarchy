@@ -5,7 +5,12 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT
+lock_holder=""
+cleanup() {
+  [[ -n $lock_holder ]] && kill "$lock_holder" 2>/dev/null || true
+  rm -rf "$tmpdir"
+}
+trap cleanup EXIT
 
 args_file="$tmpdir/args"
 
@@ -312,3 +317,135 @@ for helper in omarchy-notification-send omarchy-notification-wait; do
   [[ -z $(<"$bus_env_file") ]] || fail "$helper leaves the address alone without a runtime socket" "$(<"$bus_env_file")"
   pass "$helper leaves the address alone without a runtime socket"
 done
+
+# ---------------------------------------------------- restart / ServiceUnknown
+# While the shell restarts, org.freedesktop.Notifications briefly has no owner
+# and busctl fails with "The name is not activatable". Retry briefly and still
+# return the id with every flag preserved.
+retry_dir="$tmpdir/retry"
+mkdir -p "$retry_dir/runtime"
+cat >"$retry_dir/busctl" <<'SH'
+#!/bin/bash
+count=0
+[[ -f $OMARCHY_TEST_ATTEMPTS ]] && read -r count <"$OMARCHY_TEST_ATTEMPTS"
+count=$((count + 1))
+printf '%s\n' "$count" >"$OMARCHY_TEST_ATTEMPTS"
+
+case ${OMARCHY_TEST_MODE:-} in
+  transient)
+    if ((count <= 2)); then
+      echo "Call failed: The name is not activatable" >&2
+      exit 1
+    fi
+    ;;
+  wait-lock)
+    if ! /usr/bin/flock -n "$OMARCHY_TEST_LOCK" true 2>/dev/null; then
+      echo "Call failed: The name is not activatable" >&2
+      exit 1
+    fi
+    ;;
+  other-error)
+    echo "Call failed: Access denied" >&2
+    exit 7
+    ;;
+  always-missing)
+    echo "Call failed: The name is not activatable" >&2
+    exit 1
+    ;;
+esac
+
+printf '%s\n' "$@" >"$OMARCHY_TEST_BUSCTL_ARGS"
+echo "u 42"
+SH
+chmod +x "$retry_dir/busctl"
+
+cat >"$retry_dir/flock" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-s" && -p ${OMARCHY_TEST_RELEASE_FIFO:-} ]]; then
+  printf 'go\n' >"$OMARCHY_TEST_RELEASE_FIFO" </dev/null 2>/dev/null &
+fi
+exec /usr/bin/flock "$@"
+SH
+chmod +x "$retry_dir/flock"
+
+send_retry() {
+  local mode=$1
+  shift
+  : >"$retry_dir/attempts"
+  : >"$args_file"
+  OMARCHY_TEST_MODE="$mode" \
+  OMARCHY_TEST_ATTEMPTS="$retry_dir/attempts" \
+  OMARCHY_TEST_LOCK="$retry_dir/runtime/omarchy-restart-shell.lock" \
+  OMARCHY_TEST_BUSCTL_ARGS="$args_file" \
+  OMARCHY_TEST_NOTIFY_TRIPWIRE="$tripwire" \
+  XDG_RUNTIME_DIR="$retry_dir/runtime" \
+    PATH="$retry_dir:$ROOT/bin:$PATH" omarchy-notification-send "$@"
+}
+
+transient_err="$retry_dir/transient.err"
+returned_id=$(send_retry transient -p -u critical -g K "Shell restart test" "Notification during restart" 2>"$transient_err") ||
+  fail "notification wrapper retries transient ServiceUnknown during shell restart" "$(cat "$transient_err")"
+load
+[[ $returned_id == "42" ]] || fail "notification wrapper returns the id after retrying" "$returned_id"
+[[ ! -s $transient_err ]] || fail "notification wrapper suppresses transient ServiceUnknown stderr on retry success" "$(cat "$transient_err")"
+[[ $(<"$retry_dir/attempts") == "3" ]] || fail "notification wrapper retries until the notification service returns" "$(<"$retry_dir/attempts")"
+[[ ${args[11]} == "Shell restart test" && ${args[12]} == "Notification during restart" ]] ||
+  fail "notification wrapper preserves summary and body across retries" "${args[11]} / ${args[12]}"
+[[ $(hint_value urgency) == "2" && $(hint_value omarchy-glyph) == "K" ]] ||
+  fail "notification wrapper preserves options across retries"
+pass "notification wrapper retries transient ServiceUnknown and preserves all arguments"
+
+# When omarchy-restart-shell holds its advisory lock, wait for the lock to
+# clear before retrying so the toast survives a multi-second restart without
+# burning through the short retry budget. Use an explicit FIFO handshake so
+# the lock stays held until the sender actually enters its blocking flock -s.
+release_fifo="$retry_dir/release-lock"
+mkfifo "$release_fifo"
+(
+  exec 9>"$retry_dir/runtime/omarchy-restart-shell.lock"
+  /usr/bin/flock -x 9
+  exec 8<>"$release_fifo"
+  touch "$retry_dir/lock-ready"
+  read -r -t 15 <&8 || true
+) &
+lock_holder=$!
+
+lock_deadline=$((SECONDS + 5))
+while [[ ! -f $retry_dir/lock-ready ]] && ((SECONDS < lock_deadline)); do
+  sleep 0.05
+done
+[[ -f $retry_dir/lock-ready ]] || fail "lock holder acquired the restart lock"
+
+wait_err="$retry_dir/wait.err"
+OMARCHY_TEST_RELEASE_FIFO="$release_fifo" \
+  send_retry wait-lock "After restart" "Delivered" >/dev/null 2>"$wait_err" ||
+  fail "notification wrapper waits for an active shell restart lock" "$(cat "$wait_err")"
+wait "$lock_holder"
+lock_holder=""
+[[ $(<"$retry_dir/attempts") == "2" ]] || fail "notification wrapper waits on the restart lock instead of polling" "$(<"$retry_dir/attempts")"
+pass "notification wrapper waits on omarchy-restart-shell.lock before retrying"
+
+# Non-ServiceUnknown errors must fail immediately without retrying.
+other_err="$retry_dir/other.err"
+other_status=0
+send_retry other-error "Denied" >/dev/null 2>"$other_err" || other_status=$?
+((other_status == 7)) || fail "notification wrapper preserves non-ServiceUnknown exit status" "$other_status"
+[[ $(<"$other_err") == "Call failed: Access denied" ]] || fail "notification wrapper preserves non-ServiceUnknown stderr" "$(<"$other_err")"
+[[ $(<"$retry_dir/attempts") == "1" ]] || fail "notification wrapper does not retry non-ServiceUnknown errors" "$(<"$retry_dir/attempts")"
+pass "notification wrapper fails immediately on non-ServiceUnknown errors"
+
+# Without a notification daemon or active shell restart, retries stay bounded
+# and surface the busctl error instead of hanging.
+missing_err="$retry_dir/missing.err"
+missing_status=0
+timeout 5 bash -c '
+  OMARCHY_TEST_MODE=always-missing \
+  OMARCHY_TEST_ATTEMPTS="$1" \
+  OMARCHY_TEST_BUSCTL_ARGS="$2" \
+  XDG_RUNTIME_DIR="$3" \
+    PATH="$4:$5/bin:$PATH" omarchy-notification-send "No daemon"
+' _ "$retry_dir/attempts" "$args_file" "$retry_dir/runtime" "$retry_dir" "$ROOT" >/dev/null 2>"$missing_err" || missing_status=$?
+((missing_status == 1)) || fail "notification wrapper fails cleanly when no notification daemon exists" "$missing_status"
+[[ $(<"$missing_err") == "Call failed: The name is not activatable" ]] ||
+  fail "notification wrapper reports the ServiceUnknown error after retries exhaust" "$(<"$missing_err")"
+pass "notification wrapper stops retrying within a bounded window when no daemon exists"
