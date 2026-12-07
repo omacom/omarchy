@@ -959,12 +959,22 @@ jq -e 'length > 0' <<<"$fallback_geom" >/dev/null ||
 # fallback or trigger an activeBarId binding loop that strands the shell with
 # no bar.
 failures_before_config=$(grep -Fc "bar option $broken_bar_id failed to load, falling back to omarchy.bar" "$SCRATCH_LOG" || true)
-jq '.dock = ((.dock // {}) + {position: "left"})' \
+(( failures_before_config > 0 )) || fail_with_log "the broken bar was never loaded"
+dock_position=left
+[[ $(scratch_ipc shell listShellConfig | jq -r '.dock.position') != "$dock_position" ]] || dock_position=right
+jq --arg position "$dock_position" '.dock.position = $position' \
   "$SCRATCH_HOME/.config/omarchy/shell.json" >"$SCRATCH_HOME/.config/omarchy/shell.json.tmp"
 mv "$SCRATCH_HOME/.config/omarchy/shell.json.tmp" "$SCRATCH_HOME/.config/omarchy/shell.json"
 [[ $(scratch_ipc shell reloadConfig) == "ok" ]] ||
   fail_with_log "reloadConfig failed after unrelated dock change"
-sleep 0.3
+effective_dock_position=""
+for _ in {1..80}; do
+  effective_dock_position=$(scratch_ipc shell listShellConfig | jq -r '.dock.position')
+  [[ $effective_dock_position == "$dock_position" ]] && break
+  sleep 0.1
+done
+[[ $effective_dock_position == "$dock_position" ]] ||
+  fail_with_log "unrelated dock change did not reach the running shell"
 
 if grep -Fq 'Binding loop detected for property "activeBarId"' "$SCRATCH_LOG"; then
   fail_with_log "unrelated config change triggered an activeBarId binding loop"

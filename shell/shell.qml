@@ -1783,7 +1783,7 @@ ShellRoot {
         return
       }
       var wasReloading = shell.pluginReloading
-      if (wasReloading && shell.failedBarId !== "") shell.failedBarId = ""
+      if (wasReloading) shell.failedBarId = ""
       shell.pluginReloading = false
       if (wasReloading) {
         shell._syncServices()
