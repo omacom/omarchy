@@ -21,7 +21,8 @@
 #              snapshot is taken so a rollback point exists on the new loader.
 #
 # confirm (run at every boot by omarchy-boot-confirm.service) moves trial to
-# promoted and promoted to active. revert puts Limine back up to active.
+# promoted and promoted to active. UEFI setup can recover a trial that
+# fell back to Limine. revert puts Limine back up to active.
 #
 # Snapshots taken before the switch can't be booted from systemd-boot: their
 # roots expect Limine. They are deleted when the switch finishes.
@@ -660,6 +661,20 @@ trial_boot_verified() {
     live_root && omarchy-boot-sync verify >/dev/null
 }
 
+firmware_order_prefers_loader() {
+  local loader=$1 limine order entry
+  local -a entries
+  limine=$(state_get limine_entry)
+  [[ -n $limine ]] || return 1
+  order=$(boot_order) || return 1
+  IFS=, read -ra entries <<<"$order"
+  for entry in "${entries[@]}"; do
+    [[ ${entry^^} != "${limine^^}" ]] || return 1
+    [[ ${entry^^} != "${loader^^}" ]] || return 0
+  done
+  return 1
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
@@ -685,7 +700,8 @@ confirm() {
       local current_boot_id
       current=$(boot_current)
       current_boot_id=$(boot_id)
-      if trial_boot_verified "$loader_entry" "$current" "$current_boot_id"; then
+      if firmware_order_prefers_loader "$loader_entry" &&
+        trial_boot_verified "$loader_entry" "$current" "$current_boot_id"; then
         state_set trial_boot_id "$current_boot_id"
         state_set phase promoted
         notice trialUp
@@ -712,13 +728,8 @@ confirm() {
     elif ! started_by_systemd_boot; then
       local order
       order=$(boot_order_without "$(state_get boot_order)" "$loader_entry")
-      if [[ -n $order && -n $loader_entry ]]; then
-        # Keep Limine first and keep Omarchy Boot at the end of BootOrder so
-        # firmware does not prune it before the user can reorder it in UEFI setup.
-        set_boot_order "$order,$loader_entry" "" require-fallback 2>/dev/null || set_boot_order "$order"
-      else
-        set_boot_order "$(state_get boot_order)"
-      fi
+      # Keep Omarchy Boot listed so firmware can offer it in UEFI setup.
+      set_boot_order "${order:+$order,}$loader_entry" "$loader_entry" require-fallback 2>/dev/null || set_boot_order "$order"
       state_set phase trial-failed
       notice firmwareKeptLimine
     fi

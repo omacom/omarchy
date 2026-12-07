@@ -675,6 +675,7 @@ trial-failed)
     echo "This machine's firmware ignored the new boot order, so Omarchy stays on Limine."
     echo "Move \"Omarchy Boot\" above Limine in UEFI settings (not the one-time boot menu) to finish switching,"
     echo "or run omarchy-boot-switch revert to stay on Limine."
+    echo "If Omarchy Boot is missing, revert and retry. Change the UEFI order once the trial starts systemd-boot."
     echo ""
     if confirm "Reboot into UEFI settings now?"; then
       restart_and_resume firmware
