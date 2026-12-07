@@ -70,6 +70,38 @@ assert(pluginRegistry.isEnabled(id) === false,
 assert(barWidgetRegistry.widgets[id]?.component === component,
   'a placed widget of a bar plugin loads while another bar is selected',
   `registered component: ${barWidgetRegistry.widgets[id]?.component}`)
+
+const revoked = []
+const shellApi = { id: 'shell' }
+const barState = { ownerPluginId: id, destroy() { revoked.push('bar-state') } }
+const pruner = {
+  pluginRegistry,
+  pluginHasBarCapabilities: manifest => !!(manifest && Array.isArray(manifest.kinds) && manifest.kinds.includes('bar')),
+  pluginShellCapabilityProfile: (manifest, allowOwnService, barCapabilities) =>
+    [allowOwnService ? 'own-service' : 'no-own-service', barCapabilities ? 'bar' : 'no-bar', 'no-menu'].join('|'),
+  barEntryConfigured: () => false,
+  revokePluginShellApi(key) { revoked.push(key) }
+}
+const caches = {
+  shell: pruner,
+  _pluginShellApis: { [id]: shellApi },
+  _pluginShellApiDescriptors: {
+    [id]: { pluginId: id, allowOwnService: true, profile: 'own-service|bar|no-menu' }
+  },
+  _pluginRegistryApis: {},
+  _pluginBarWidgetRegistryApis: {},
+  _pluginAppLibraryApis: {},
+  _pluginBarStateApis: { [id]: barState },
+  _pluginFirstPartyServiceApis: {},
+  _pluginBarEntryShellApis: {}
+}
+loadFunctions('shell/shell.qml', ['pluginApiActive', 'prunePluginApis'], caches)
+pruner.pluginApiActive = caches.pluginApiActive
+caches.prunePluginApis()
+assert(!revoked.includes(id),
+  'a placed widget keeps its shell while another bar is selected')
+assert(!revoked.includes('bar-state'),
+  'a placed widget keeps the bar state its shell holds')
 JS
 
 require_quickshell "plugin registry contract test"
