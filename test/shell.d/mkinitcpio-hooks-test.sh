@@ -136,12 +136,21 @@ assert_hooks "without the detector the Omarchy baseline stays" no-detector "$oma
 
 # A root unlocked from several LUKS volumes (a Btrfs filesystem across disks)
 # needs sd-encrypt, which reads every rd.luks.name= and crypttab entry.
-multi_hooks="base systemd omarchy-slim-hwdb autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck"
+multi_hooks="base systemd omarchy-slim-hwdb autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
 printf '%s\n' 'rd.luks.name=1111=omarchy_root0 rd.luks.name=2222=omarchy_root1 root=/dev/mapper/omarchy_root0' >"$test_tmp/cmdline"
 assert_hooks "a multi-LUKS root switches to sd-encrypt" x86 "$multi_hooks"
 : >"$test_tmp/cmdline"
 printf '%s\n' 'omarchy_root0 UUID=1111 none luks' 'omarchy_root1 UUID=2222 none luks' >"$test_tmp/crypttab.initramfs"
 assert_hooks "several crypttab.initramfs volumes switch to sd-encrypt" x86 "$multi_hooks"
+: >"$test_tmp/crypttab.initramfs"
+
+# An older install has cryptdevice= and its rd.luks.name= spelling, no
+# crypttab; growing it adds only the new volume's crypttab row.
+printf '%s\n' 'cryptdevice=UUID=1111:root root=/dev/mapper/root rd.luks.name=1111=root' >"$test_tmp/cmdline"
+assert_hooks "cryptdevice and its rd.luks.name count as one volume" x86 "$omarchy_hooks"
+printf '%s\n' 'omarchy_root1 UUID=2222 none luks' >"$test_tmp/crypttab.initramfs"
+assert_hooks "a grown older install sees both volumes" x86 "$multi_hooks"
+: >"$test_tmp/cmdline"
 : >"$test_tmp/crypttab.initramfs"
 rm "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
 assert_hooks "without the splash's daemon yet, Plymouth draws the prompt" x86 "${omarchy_hooks/omarchy-splash/plymouth}"
