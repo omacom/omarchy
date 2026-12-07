@@ -81,14 +81,18 @@ end
 -- console into a workspace, and a workspace wants the whole width. Only tiled
 -- windows count: the gaps are what size the panel, and a floating window on top
 -- of the console is not laid out by them.
-local function alone()
-  local tiled = 0
+local function tiled()
+  local count = 0
   for _, window in ipairs(hl.get_workspace_windows(CONSOLE)) do
     if not window.floating then
-      tiled = tiled + 1
+      count = count + 1
     end
   end
-  return tiled <= 1
+  return count
+end
+
+local function alone()
+  return tiled() <= 1
 end
 
 -- The panel as last fitted, in logical pixels from the monitor's corner, so a
@@ -231,7 +235,7 @@ hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier =
 -- either side for its width, which stays centered. Hyprland reports no pointer
 -- motion to Lua, so the drag polls the cursor, and only while it lasts. The
 -- size holds until Hyprland reloads. A drag that starts off the console, or on
--- one with nothing in it, does nothing.
+-- one with no tiled window in it, does nothing.
 local drag
 local poll
 
@@ -282,7 +286,10 @@ end
 local function start_resize()
   local ws = hl.get_workspace(CONSOLE)
   local monitor = ws and ws.visible and ws.monitor
-  if not monitor or #hl.get_workspace_windows(CONSOLE) == 0 then
+  -- Only tiled windows are laid out by the gaps a drag changes. A console whose
+  -- windows all float (Super+T) keeps their own geometry, so it is left to
+  -- Hyprland's own window resize.
+  if not monitor or tiled() == 0 then
     return
   end
 

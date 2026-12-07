@@ -307,6 +307,7 @@ hl = {
   get_workspace_windows = function()
     local list = {}
     for _ = 1, workspace and workspace.windows or 0 do table.insert(list, { floating = false }) end
+    for _ = 1, workspace and workspace.floats or 0 do table.insert(list, { floating = true }) end
     return list
   end,
   exec_scheduled_prop_refresh_immediately = function() end,
@@ -397,5 +398,11 @@ assert(not poll.enabled and rules[#rules].no_border == true, "releasing the butt
 workspace.windows = 0
 console.start_resize()
 assert(not poll.enabled, "an empty console is not dragged")
+
+-- A console whose only window floats (Super+T) is not laid out by the gaps, so
+-- a drag where the panel was would resize nothing visible.
+workspace.floats = 1
+console.start_resize()
+assert(not poll.enabled, "a console holding only a floating window is not dragged")
 LUA
 pass "dragging the console resizes it as one centered panel"
