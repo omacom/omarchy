@@ -291,3 +291,10 @@ reset_runtime_files
 run_as_root "$patched_helper" "the lock helper removes skip-sleep-lock when configuring PAM"
 [[ ! -e $skip_sleep_lock ]] || fail "the lock helper removes skip-sleep-lock when configuring lock PAM"
 pass "the lock helper removes skip-sleep-lock when configuring lock PAM"
+
+reset_runtime_files
+mkdir "$skip_sleep_lock"
+run_as_root "$patched_helper" "an invalid marker directory does not abort lock PAM setup"
+[[ -d $skip_sleep_lock && -s $password_pam ]] ||
+  fail "the lock helper configures PAM and leaves an invalid marker directory alone"
+pass "an invalid marker directory does not abort lock PAM setup"

@@ -40,7 +40,11 @@ auth       required                    pam_faillock.so authsucc
 account    include                     system-local-login
 EOF
 
-as_root rm -f /etc/omarchy/skip-sleep-lock
+# A directory is already an invalid marker. Leave it in place and finish PAM setup.
+skip_sleep_lock=/etc/omarchy/skip-sleep-lock
+if [[ ! -d $skip_sleep_lock || -L $skip_sleep_lock ]]; then
+  as_root rm -f -- "$skip_sleep_lock"
+fi
 
 # Install resume recovery alongside fingerprint PAM, so setup and upgrades
 # cannot leave one configured without the other.
