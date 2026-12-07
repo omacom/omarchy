@@ -215,7 +215,30 @@ Panel {
   readonly property int cellWidth: Style.space(52)
   // Taller with a second calendar, for the small day number under each one.
   readonly property int cellHeight: secondaryCalendar === "none" ? Style.space(34) : Style.space(40)
-  readonly property color secondaryInk: Qt.darker(contentForeground, 1.3)
+
+  // Per-calendar colors (gregorianColor, hijriColor, persianColor,
+  // hebrewColor, monthStartColor in shell.json): a theme role, which follows
+  // theme changes, or a hex color. Unset or unreadable values keep the
+  // theme's look.
+  function configuredColor(key, fallback) {
+    var text = String(setting(key, "")).replace(/^\s+|\s+$/g, "")
+    if (text === "") return fallback
+    var role = text.toLowerCase()
+    if (role === "foreground") return root.contentForeground
+    if (role === "accent") return Commons.Color.accent
+    if (role === "urgent") return Commons.Color.urgent
+    if (role === "warning") return Commons.Color.warning
+    if (role === "muted") return Commons.Color.muted
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text)) return Commons.Color.flatColor(text, fallback)
+    return fallback
+  }
+
+  readonly property color primaryInk: configuredColor(primaryCalendar + "Color", contentForeground)
+  readonly property bool secondaryTinted: secondaryCalendar !== "none" && configuredColor(secondaryCalendar + "Color", null) !== null
+  readonly property color secondaryInk: secondaryTinted
+    ? configuredColor(secondaryCalendar + "Color", contentForeground)
+    : Qt.darker(contentForeground, 1.3)
+  readonly property color monthStartInk: configuredColor("monthStartColor", Style.selectedStateColor(contentForeground, Commons.Color.accent))
   readonly property int cellSpacing: Style.space(2)
   readonly property int weekColumnWidth: Style.space(32)
   readonly property int gutterWidth: Style.space(14)
@@ -485,8 +508,8 @@ Panel {
                 anchors.baseline: heroDate.baseline
                 text: "󰃭"
                 color: heroMouse.containsMouse
-                  ? Style.hoverStateColor(root.contentForeground, Commons.Color.accent)
-                  : root.contentForeground
+                  ? Style.hoverStateColor(root.primaryInk, Commons.Color.accent)
+                  : root.primaryInk
                 font.family: root.contentFontFamily
                 // Decorative, and deliberately outside the Style.font.*
                 // scale. Sized so the glyph reads at the cap height of the
@@ -500,8 +523,8 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.dayMonth(root.primaryCalendar, root.todayPrimary)
                 color: heroMouse.containsMouse
-                  ? Style.hoverStateColor(root.contentForeground, Commons.Color.accent)
-                  : root.contentForeground
+                  ? Style.hoverStateColor(root.primaryInk, Commons.Color.accent)
+                  : root.primaryInk
                 font.family: root.contentFontFamily
                 font.pixelSize: 52
                 font.bold: true
@@ -867,8 +890,8 @@ Panel {
                         anchors.verticalCenterOffset: modelData.secondary ? -Style.space(6) : 0
                         text: Commons.I18n.formatNumber(modelData.day)
                         color: modelData.inMonth
-                          ? (modelData.weekend ? Qt.darker(root.contentForeground, 1.45) : root.contentForeground)
-                          : Qt.darker(root.contentForeground, 2.2)
+                          ? (modelData.weekend ? Qt.darker(root.primaryInk, 1.45) : root.primaryInk)
+                          : Qt.darker(root.primaryInk, 2.2)
                         font.family: root.contentFontFamily
                         font.pixelSize: Style.font.body
                         font.bold: modelData.today
@@ -886,8 +909,10 @@ Panel {
                         anchors.verticalCenterOffset: Style.space(9)
                         text: modelData.secondary ? Commons.I18n.formatNumber(modelData.secondary.day) : ""
                         color: monthStart
-                          ? Style.selectedStateColor(root.contentForeground, Commons.Color.accent)
-                          : Qt.darker(root.contentForeground, modelData.inMonth ? 1.8 : 2.6)
+                          ? root.monthStartInk
+                          : root.secondaryTinted
+                            ? (modelData.inMonth ? root.secondaryInk : Qt.darker(root.secondaryInk, 2.0))
+                            : Qt.darker(root.contentForeground, modelData.inMonth ? 1.8 : 2.6)
                         font.family: root.contentFontFamily
                         font.pixelSize: Style.font.caption
                         font.bold: monthStart
@@ -947,7 +972,7 @@ Panel {
                   horizontalAlignment: Text.AlignHCenter
                   elide: Text.ElideRight
                   text: root.monthYearLabel.toUpperCase()
-                  color: Qt.darker(root.contentForeground, 1.4)
+                  color: Qt.darker(root.primaryInk, 1.4)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.body
                   font.letterSpacing: 1
@@ -967,7 +992,7 @@ Panel {
                   text: root.secondaryRangeLabel.toUpperCase()
                   color: secondaryMonthMouse.containsMouse
                     ? Style.hoverStateColor(root.secondaryInk, Commons.Color.accent)
-                    : Qt.darker(root.contentForeground, 1.8)
+                    : root.secondaryTinted ? root.secondaryInk : Qt.darker(root.contentForeground, 1.8)
                   font.family: root.contentFontFamily
                   font.pixelSize: Style.font.caption
                   font.letterSpacing: 1

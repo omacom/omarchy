@@ -95,6 +95,14 @@ omarchy bar set omarchy.clock hijriAdjust -1               # -3 to 3 days
 
 The Hijri calendar follows Umm al-Qura, Saudi Arabia's official calendar and the one phones use, unless you pick the arithmetic `civil` calendar. Where the month begins on local moon sighting rather than on the computed calendar, `hijriAdjust` moves every Hijri date by a day or two: `1` shows the date a day later than the table does, `-1` a day earlier.
 
+Each calendar can carry its own color too, which helps when two sets of numbers share every cell. Set `gregorianColor`, `hijriColor`, `persianColor`, or `hebrewColor` to a theme color (`foreground`, `accent`, `urgent`, `warning`, or `muted`, which follow your theme when it changes) or to a hex color, and `monthStartColor` for the mark on the first day of each month of the second calendar:
+
+```bash
+omarchy bar set omarchy.clock hijriColor accent
+omarchy bar set omarchy.clock gregorianColor "#e0af68"
+omarchy bar set omarchy.clock monthStartColor urgent
+```
+
 ### Tailscale and Dropbox
 
 Two more widgets appear on the top bar only once you install the matching service from _Install > Service_, and both do more than report status. See [commercial apps & services](22-commercial-apps-services.md) for the services themselves.
