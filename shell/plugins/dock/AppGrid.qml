@@ -49,7 +49,6 @@ Item {
   readonly property int inset: contentMargin + borderWidth
   readonly property int headerHeight: Math.max(Style.space(36), Style.font.heading + Style.spacing.controlPaddingY * 2)
   readonly property int headerSpacing: Style.spacing.xl
-  // Less of a narrow screen goes to the margin around the card.
   readonly property int screenMargin: Math.min(Style.space(40), Math.round(panel.width / 24))
 
   // The card fits whole columns, and the grid sits centered in it so any
