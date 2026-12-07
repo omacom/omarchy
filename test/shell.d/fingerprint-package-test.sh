@@ -229,6 +229,16 @@ if grep -q 'Perfect!\|You can use your fingerprint' "$scratch/output"; then
 fi
 pass "an inconclusive lock installer cannot report successful lock setup"
 
+lock_opt_out="$scratch/home/.local/state/omarchy/toggles/lock-fingerprint-off"
+mkdir -p "${lock_opt_out%/*}"
+touch "$lock_opt_out"
+HOME="$scratch/home" OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
+  "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "enrollment succeeds with fingerprint screen unlock off"
+[[ -f $lock_opt_out ]] && grep -Fq "Fingerprint screen unlock is off." "$scratch/output" &&
+  ! grep -Fq "lock screen (Super + Ctrl + L)" "$scratch/output" ||
+  fail "setup preserves and reports the screen unlock preference" "$(cat "$scratch/output")"
+pass "terminal setup reports when fingerprint screen unlock is off"
+
 # A press sensor, such as a Mac's Touch ID, takes a touch per sample, so setup
 # says to lift and touch again; a swipe sensor keeps the moving-finger
 # instruction, and one fprintd can't name is told neither.
