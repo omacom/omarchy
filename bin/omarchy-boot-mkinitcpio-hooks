@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# omarchy:summary=Print the effective mkinitcpio hooks
+# omarchy:args=CONFIG DROP_IN_DIR [REPLACEMENT]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+conf_file=$1
+conf_dir=$2
+replacement=${3:-}
+config=$(mktemp)
+trap 'rm -f -- "$config"' EXIT
+
+# mkinitcpio sources the base and drop-ins as one script.
+cat -- "$conf_file" >"$config"
+if [[ -d $conf_dir ]]; then
+  LC_ALL=C.UTF-8 find "$conf_dir" -maxdepth 1 -xtype f -name '*.conf' -printf '%f\0' |
+    LC_ALL=C.UTF-8 sort -zVu |
+    while IFS= read -r -d '' name; do
+      drop_in=$conf_dir/$name
+      if [[ $name == "omarchy_hooks.conf" && -n $replacement ]]; then
+        drop_in=$replacement
+      fi
+      # An unprivileged preview must account for every drop-in.
+      cat -- "$drop_in" >>"$config"
+    done
+fi
+
+bash -O extglob -c '
+  HOOKS=() MODULES=() FILES=()
+  source "$1" >/dev/null || exit 1
+  printf "%s " "${HOOKS[@]}"
+' -- "$config" | tr -s '[:space:]' ' '

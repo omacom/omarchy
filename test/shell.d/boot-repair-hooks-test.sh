@@ -143,6 +143,16 @@ err=$(run_repair "$env_dir" 2>&1 >/dev/null) || fail "later drop-in exits 0 with
   fail "later drop-in warns instead of failing rebuild" "$err $(cat "$env_dir/actions.log")"
 pass "a later drop-in adding btrfs-overlayfs prevents consuming .pacnew"
 
+if ((EUID != 0)); then
+  chmod 000 "$env_dir/etc/mkinitcpio.conf.d/zz-custom.conf"
+  err=$(run_repair "$env_dir" 2>&1 >/dev/null) || fail "an unreadable drop-in exits 0"
+  [[ -f $env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew && ! -s $env_dir/actions.log ]] ||
+    fail "an unreadable drop-in must prevent consuming .pacnew"
+  [[ $err == *"Could not check the effective mkinitcpio HOOKS"* ]] ||
+    fail "an unreadable drop-in warns why .pacnew was left in place" "$err"
+  pass "an unreadable drop-in prevents promoting .pacnew"
+fi
+
 # 6. Failed rebuild leaves rebuild-pending marker and succeeds on retry.
 env_dir="$test_tmp/retry"
 make_env "$env_dir"

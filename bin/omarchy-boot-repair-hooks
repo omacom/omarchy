@@ -65,34 +65,6 @@ btrfs_overlayfs_installed() {
   return 1
 }
 
-# Optional $1 substitutes for omarchy_hooks.conf when previewing a .pacnew.
-effective_mkinitcpio_hooks() {
-  local replace_hooks=${1:-}
-  local -a confs=()
-  local conf list
-  [[ -f $CONF_FILE ]] && confs+=("$CONF_FILE")
-  if [[ -d $CONF_DIR ]]; then
-    list=$(LC_ALL=C.UTF-8 find "$CONF_DIR" -maxdepth 1 -xtype f -name '*.conf' -printf '%f\n' | LC_ALL=C.UTF-8 sort -Vu) || return 1
-    while IFS= read -r conf; do
-      [[ -n $conf ]] || continue
-      if [[ -n $replace_hooks && $conf == "omarchy_hooks.conf" ]]; then
-        confs+=("$replace_hooks")
-      else
-        confs+=("$CONF_DIR/$conf")
-      fi
-    done <<<"$list"
-  fi
-  ((${#confs[@]})) || return 1
-  bash -c '
-    HOOKS=() MODULES=() FILES=()
-    for f; do
-      source "$f" >/dev/null || exit 1
-    done
-    printf "%s " "${HOOKS[@]}"
-    printf "\n"
-  ' -- "${confs[@]}" | tr -s '[:space:]' ' '
-}
-
 # Revalidate stock content and non-symlink state inside root before staging,
 # and write the pending rebuild marker right before atomic rename so a failed
 # copy or interrupted sudo never leaves a stale rebuild marker behind.
@@ -148,7 +120,7 @@ fi
 if is_stock_prepackage_hooks_conf "$hooks_conf"; then
   if [[ -f $baseline ]] && grep -q 'omarchy-restore' "$baseline" && grep -q 'omarchy-snapshot-overlay' "$baseline" &&
     [[ -f $pacnew && ! -L $pacnew && -s $pacnew ]] && ! grep -qw 'btrfs-overlayfs' "$pacnew"; then
-    preview=$(effective_mkinitcpio_hooks "$pacnew" 2>/dev/null || true)
+    preview=$(omarchy-boot-mkinitcpio-hooks "$CONF_FILE" "$CONF_DIR" "$pacnew" 2>/dev/null || true)
     if [[ " $preview " != *" btrfs-overlayfs "* && " $preview " == *" omarchy-restore "* && " $preview " == *" omarchy-snapshot-overlay "* ]]; then
       promote_pacnew "$hooks_conf" "$pacnew"
       echo "Replaced pre-package $hooks_conf with $pacnew"
@@ -159,8 +131,11 @@ if is_stock_prepackage_hooks_conf "$hooks_conf"; then
 fi
 
 if ((!promoted)) && ! btrfs_overlayfs_installed; then
-  hooks=$(effective_mkinitcpio_hooks 2>/dev/null || true)
-  if [[ " $hooks " == *" btrfs-overlayfs "* ]]; then
+  if ! hooks=$(omarchy-boot-mkinitcpio-hooks "$CONF_FILE" "$CONF_DIR" 2>/dev/null); then
+    if [[ -f $pacnew ]]; then
+      echo "Note: Could not check the effective mkinitcpio HOOKS. Review $CONF_FILE and $CONF_DIR/*.conf before merging $pacnew." >&2
+    fi
+  elif [[ " $hooks " == *" btrfs-overlayfs "* ]]; then
     if [[ -f $pacnew ]]; then
       echo "Note: $hooks_conf was not replaced automatically and effective mkinitcpio HOOKS still include btrfs-overlayfs, which is no longer installed. Merge $pacnew into $hooks_conf (or remove btrfs-overlayfs) and run sudo omarchy-boot-rebuild." >&2
     else

@@ -260,27 +260,6 @@ machine_fits() {
   [[ $fstype == "btrfs" ]] || snapshot_boot || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
 }
 
-effective_mkinitcpio_hooks() {
-  local -a confs=()
-  local conf list
-  [[ -f $MKINITCPIO_CONF ]] && confs+=("$MKINITCPIO_CONF")
-  if [[ -d $MKINITCPIO_CONF_DIR ]]; then
-    list=$(LC_ALL=C.UTF-8 find "$MKINITCPIO_CONF_DIR" -maxdepth 1 -xtype f -name '*.conf' -printf '%f\n' | LC_ALL=C.UTF-8 sort -Vu) || return 1
-    while IFS= read -r conf; do
-      [[ -n $conf ]] && confs+=("$MKINITCPIO_CONF_DIR/$conf")
-    done <<<"$list"
-  fi
-  ((${#confs[@]})) || return 1
-  bash -c '
-    HOOKS=() MODULES=() FILES=()
-    for f; do
-      source "$f" >/dev/null || exit 1
-    done
-    printf "%s " "${HOOKS[@]}"
-    printf "\n"
-  ' -- "${confs[@]}" | tr -s '[:space:]' ' '
-}
-
 check_mkinitcpio_hooks() {
   if ! grep -q 'omarchy-restore' "$MKINITCPIO_CONF_DIR/00-omarchy-hooks.conf" 2>/dev/null; then
     problem "This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first."
@@ -288,7 +267,7 @@ check_mkinitcpio_hooks() {
   fi
 
   local hooks pacnew_hint=""
-  if ! hooks=$(effective_mkinitcpio_hooks); then
+  if ! hooks=$(omarchy-boot-mkinitcpio-hooks "$MKINITCPIO_CONF" "$MKINITCPIO_CONF_DIR"); then
     problem "Could not read effective mkinitcpio HOOKS from $MKINITCPIO_CONF and $MKINITCPIO_CONF_DIR/*.conf."
     return 0
   fi
@@ -733,7 +712,7 @@ finalize() {
     check_mkinitcpio_hooks
     if ((${#problems[@]})); then
       printf '%s\n' "${problems[@]}" >&2
-      notice finishInstallFailed
+      notice finishInvalidHooks
       return 1
     fi
     # Recorded before the transaction: once it has started, Limine may be

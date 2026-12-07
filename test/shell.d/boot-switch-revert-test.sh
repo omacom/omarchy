@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+export PATH="$ROOT/bin:$PATH"
 
 # Reverting the switch on an ESP that another installation already boots
 # through systemd-boot gives that installation back its loader, its
@@ -659,6 +660,11 @@ out=$(run_hooks_check) || fail "check_mkinitcpio_hooks runs on a clean 4.6 basel
 [[ -z $out ]] || fail "clean 4.6 effective HOOKS pass preflight" "$out"
 pass "preflight accepts effective HOOKS carrying omarchy-snapshot-overlay and omarchy-restore"
 
+printf '%s\n' '[[ -e /dev/null/disabled ]] && HOOKS+=(resume)' >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/50-resume.conf"
+out=$(run_hooks_check) || fail "check_mkinitcpio_hooks runs with an inactive optional drop-in"
+[[ -z $out ]] || fail "an inactive conditional drop-in does not block the switch" "$out"
+pass "preflight reads conditional drop-ins with mkinitcpio's combined file semantics"
+
 setup_mkinitcpio_fixture
 printf "HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)\nFILES+=(/etc/vconsole.conf)\n" \
   >"$test_tmp/mkinitcpio/mkinitcpio.conf.d/omarchy_hooks.conf"
@@ -706,7 +712,7 @@ run 'MKINITCPIO_CONF=$1/mkinitcpio/mkinitcpio.conf
   pacman() { echo "pacman must not run" >&2; return 1; }
   finalize' >/dev/null 2>&1 || status=$?
 ((status == 1)) || fail "finalize refuses stale btrfs-overlayfs hooks before package swap" "exit $status"
-[[ -z $(run 'state_get final_step') && $(run 'state_get notice_key') == finishInstallFailed ]] ||
+[[ -z $(run 'state_get final_step') && $(run 'state_get notice_key') == finishInvalidHooks ]] ||
   fail "finalize leaves final_step empty and switch revertible when hooks check fails" "$(cat "$test_tmp/store/state")"
 pass "finalize stops before packages-started when effective HOOKS still name btrfs-overlayfs"
 
@@ -720,6 +726,6 @@ run 'MKINITCPIO_CONF=$1/mkinitcpio/mkinitcpio.conf
   pacman() { echo "pacman must not run" >&2; return 1; }
   finalize' >/dev/null 2>&1 || status=$?
 ((status == 1)) || fail "finalize retry refuses stale btrfs-overlayfs hooks" "exit $status"
-[[ $(run 'state_get final_step') == packages-started && $(run 'state_get notice_key') == finishInstallFailed ]] ||
+[[ $(run 'state_get final_step') == packages-started && $(run 'state_get notice_key') == finishInvalidHooks ]] ||
   fail "finalize retry preserves final_step=packages-started when hooks check fails" "$(cat "$test_tmp/store/state")"
 pass "finalize rechecks effective HOOKS on packages-started retries without resetting final_step"
