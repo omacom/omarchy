@@ -131,17 +131,31 @@ boot_order() {
 
 # Set the BootOrder, dropping numbers with no Boot#### entry: some firmwares keep
 # such dangling numbers in their own order, and efibootmgr refuses an order
-# that names one.
+# that names one. When a required entry is passed as $2, fail before writing if
+# the firmware does not list it.
 set_boot_order() {
-  local order
-  order=$(efibootmgr | awk -v want="$1" '
-    /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/ { have[toupper(substr($0, 5, 4))] = 1 }
+  local want=$1 required=${2:-} table order
+  if [[ -z $want && -z $required ]]; then
+    return 0
+  fi
+  table=$(efibootmgr) || return 1
+  order=$(awk -v want="$want" -v req="$required" '
+    $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ { have[toupper(substr($1, 5, 4))] = 1 }
     END {
       n = split(want, w, ",")
-      for (i = 1; i <= n; i++) if (have[toupper(w[i])]) out = out (out == "" ? "" : ",") w[i]
+      for (i = 1; i <= n; i++) {
+        k = toupper(w[i])
+        if (k != "" && have[k] && !seen[k]++) out = out (out == "" ? "" : ",") w[i]
+      }
+      if (req != "" && !seen[toupper(req)]) exit 1
       print out
-    }')
-  [[ -n $order ]] && efibootmgr --quiet --bootorder "$order"
+    }' <<<"$table") || {
+    [[ -z $required ]] || echo "omarchy-boot-switch: Boot$required is not listed by firmware" >&2
+    return 1
+  }
+  if [[ -n $order ]]; then
+    efibootmgr --quiet --bootorder "$order"
+  fi
 }
 
 esp_partuuid() {
@@ -545,8 +559,10 @@ register_trial() {
   # ignore BootNext entries absent from BootOrder still honour it.
   order=$(state_get boot_order)
   if [[ -n $order ]]; then
-    order=$(tr ',' '\n' <<<"$order" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
-    set_boot_order "${order:+$order,}$num"
+    local live
+    live=$(boot_order) || return 1
+    order=$(tr ',' '\n' <<<"$order${live:+,$live}" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
+    set_boot_order "${order:+$order,}$num" "$num"
   fi
   efibootmgr --quiet --bootnext "$num"
 }
@@ -594,7 +610,9 @@ boot_id() {
 
 # The "Omarchy Boot" entry first, the machine's other entries after it in their order.
 loader_first() {
-  set_boot_order "$1$(boot_order | tr ',' '\n' | grep -vx "$1" | sed 's/^/,/' | tr -d '\n')"
+  local order
+  order=$(boot_order) || return 1
+  set_boot_order "$1${order:+,$order}" "$1"
 }
 
 # Rebuild an imported generic no-KMS initramfs in the background after the first
@@ -865,7 +883,7 @@ install_fresh() {
 
   if ((register)); then
     num=$(loader_entry) || die "The firmware refused a boot entry for systemd-boot."
-    set_boot_order "$num$(boot_order | tr ',' '\n' | grep -vx "$num" | sed 's/^/,/' | tr -d '\n')"
+    loader_first "$num"
     state_set loader_entry "$num"
   fi
   state_set phase active
@@ -898,7 +916,9 @@ revert() {
   if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
     efibootmgr --quiet --delete-bootnum --bootnum "$entry" 2>/dev/null || true
   fi
-  [[ -n $order ]] && set_boot_order "$order" || true
+  if [[ -n $entry && -n $order ]]; then
+    set_boot_order "$order" || die "Could not restore the firmware boot order; switch state was kept."
+  fi
 
   restore_esp
   rm -f "${PACMAN_HOOKS_DIR:-/etc/pacman.d/hooks}/95-omarchy-boot-trial.hook"

@@ -243,7 +243,7 @@ if [[ -n ${EFI_FAIL:-} ]]; then
   exit 1
 fi
 printf 'BootCurrent: %s\nBootOrder: %s\n' "${EFI_CURRENT:-0000}" "${EFI_ORDER:-0001,0002}"
-for n in ${EFI_ENTRIES:-0000 0001 0002 0003 0004}; do printf 'Boot%s* Entry\n' "$n"; done
+for n in ${EFI_ENTRIES-0000 0001 0002 0003 0004}; do printf 'Boot%s* Entry\n' "$n"; done
 SH
 chmod +x "$test_tmp/bin/efibootmgr"
 
@@ -269,6 +269,29 @@ PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 EFI_ORDE
 grep -qx -- "--quiet --bootorder 0003,0001,0002" "$test_tmp/efi.log" ||
   fail "promoting with stale BootCurrent puts the loader entry first" "$(cat "$test_tmp/efi.log")"
 pass "a trial boot from our ESP and loader promotes even when firmware reports BootCurrent 0000"
+
+# If the saved systemd-boot entry disappeared after boot, stale BootCurrent must
+# not promote the trial with a BootOrder that omits it.
+new_esp
+: >"$test_tmp/efi.log"
+status=0
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_CURRENT=0000 EFI_ORDER=0001,0002 EFI_ENTRIES="0000 0001 0002" \
+  run 'state_set phase trial; state_set loader_entry 0003
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "AFB14D5F-1582-4EC5-8A76-A32BC3D163D5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    confirm' 2>/dev/null || status=$?
+((status != 0)) && [[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial && ! -s $test_tmp/efi.log ]] ||
+  fail "a missing loader entry fails before writing BootOrder or promoting" "exit=$status $(cat "$test_tmp/store/state") $(cat "$test_tmp/efi.log")"
+pass "a trial boot with stale BootCurrent refuses to promote when firmware dropped its loader entry"
 
 new_esp
 PATH="$test_tmp/bin:$PATH" EFI_CURRENT=0000 \
@@ -639,3 +662,200 @@ run 'state_set final_step packages
 [[ $(sed -n "s/^recovery_snapshot=//p" "$test_tmp/store/state" | tail -1) == 26 ]] ||
   fail "recovery_snapshot updates to the replacement snapshot" "$(cat "$test_tmp/store/state")"
 pass "finalize replaces a stale recovery snapshot whose image is gone and cannot be re-pinned"
+
+# Firmware can drop saved Boot#### entries between runs (#21771) or keep
+# phantom numbers like 2001,2002,2004 in BootOrder (#21794); efibootmgr rejects
+# any BootOrder naming a missing entry (exit 8).
+efibootmgr_table_stub() {
+  mkdir -p "$test_tmp/bin"
+  cat >"$test_tmp/bin/efibootmgr" <<'SH'
+#!/bin/bash
+if (( $# == 0 )); then
+  if [[ -n ${EFI_LIST_FAIL:-} ]]; then
+    exit 1
+  fi
+  printf '%s\n' "$EFI_TABLE"
+  exit 0
+fi
+echo "$*" >>"$EFI_LOG"
+SH
+  chmod +x "$test_tmp/bin/efibootmgr"
+}
+
+# Retried registration (#21771): saved 0000,0003,0001,0002,0004, firmware now
+# lists 0000, 0003 and the new trial entry 0005.
+new_esp
+: >"$test_tmp/efi.log"
+efibootmgr_table_stub
+table=('BootCurrent: 0000' 'BootOrder: 0000,0003,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0003* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set boot_order 0000,0003,0001,0002,0004
+    loader_entry() { echo 0005; }
+    register_trial' || fail "register_trial runs when firmware dropped saved entries"
+grep -qx -- "--quiet --bootorder 0000,0003,0005" "$test_tmp/efi.log" ||
+  fail "register_trial drops saved entries firmware no longer lists" "$(cat "$test_tmp/efi.log")"
+grep -qx -- "--quiet --bootnext 0005" "$test_tmp/efi.log" ||
+  fail "register_trial still sets BootNext on retry" "$(cat "$test_tmp/efi.log")"
+pass "register_trial writes back a boot order without entries firmware dropped"
+
+# If firmware dropped every saved entry, register_trial keeps any live fallback
+# entry ahead of the trial entry, and still writes the trial entry when it is
+# the only one left.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0000' 'BootOrder: 0000' 'Boot0000* Limine' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set boot_order 0001,0002
+    loader_entry() { echo 0005; }
+    register_trial' || fail "register_trial runs when every saved entry is gone and Limine moved"
+grep -qx -- "--quiet --bootorder 0000,0005" "$test_tmp/efi.log" ||
+  fail "register_trial keeps the live fallback ahead of the trial entry" "$(cat "$test_tmp/efi.log")"
+
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0005' 'BootOrder: 0005' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set boot_order 0001,0002
+    loader_entry() { echo 0005; }
+    register_trial' || fail "register_trial runs when every saved entry is gone"
+grep -qx -- "--quiet --bootorder 0005" "$test_tmp/efi.log" ||
+  fail "register_trial keeps the trial entry when every saved entry is gone" "$(cat "$test_tmp/efi.log")"
+pass "register_trial keeps live fallback entries ahead of the trial entry when every saved entry is gone"
+
+# Phantom BootOrder numbers like 2001,2002,2004 (#21794) are dropped both when
+# registering the trial and when promoting it after firmware re-adds them.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0001' 'BootOrder: 0001,0003,0000,3001,2001,2002,2004'
+  'Boot0000* EFI Hard Drive' 'Boot0001* Limine' 'Boot0002* Omarchy Boot'
+  'Boot0003* Windows Boot Manager' 'Boot3001* Internal Hard Disk')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set boot_order 0001,0003,0000,3001,2001,2002,2004
+    loader_entry() { echo 0002; }
+    register_trial' || fail "register_trial runs with phantom BootOrder numbers"
+grep -qx -- "--quiet --bootorder 0001,0003,0000,3001,0002" "$test_tmp/efi.log" ||
+  fail "register_trial drops phantom BootOrder numbers" "$(cat "$test_tmp/efi.log")"
+grep -qx -- "--quiet --bootnext 0002" "$test_tmp/efi.log" ||
+  fail "register_trial sets BootNext with phantom BootOrder numbers" "$(cat "$test_tmp/efi.log")"
+
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0002' 'BootOrder: 0001,0003,0002,0000,3001,2001,2002,2004'
+  'Boot0000* EFI Hard Drive' 'Boot0001* Limine' 'Boot0002* Omarchy Boot'
+  'Boot0003* Windows Boot Manager' 'Boot3001* Internal Hard Disk')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set phase trial; state_set loader_entry 0002
+    started_by_systemd_boot() { :; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    confirm' || fail "confirm promotes the trial when firmware re-added phantom BootOrder numbers"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted ]] ||
+  fail "confirm marks the trial promoted after dropping phantom BootOrder numbers" "$(cat "$test_tmp/store/state")"
+grep -qx -- "--quiet --bootorder 0002,0001,0003,0000,3001" "$test_tmp/efi.log" ||
+  fail "confirm writes BootOrder with systemd-boot first and no phantom numbers" "$(cat "$test_tmp/efi.log")"
+pass "register_trial and trial confirmation drop phantom BootOrder numbers"
+
+# Trial-failed fallback: drops missing saved entries, and still records
+# trial-failed when firmware removed every saved entry.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0001' 'BootOrder: 0000,0003,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0003* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set phase promoted; state_set loader_entry 0004; state_set boot_order 0000,0003,0001,0002,0004
+    started_by_systemd_boot() { return 1; }; boot_current() { echo 0001; }
+    confirm' || fail "confirm runs on a Limine boot after firmware dropped some saved entries"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+  fail "confirm records trial-failed when some saved entries are gone" "$(cat "$test_tmp/store/state")"
+grep -qx -- "--quiet --bootorder 0000,0003" "$test_tmp/efi.log" ||
+  fail "trial-failed fallback writes only remaining saved entries" "$(cat "$test_tmp/efi.log")"
+
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0000' 'BootOrder: 0000,0005' 'Boot0000* Limine' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set phase promoted; state_set loader_entry 0005; state_set boot_order 0001,0002
+    started_by_systemd_boot() { return 1; }; boot_current() { echo 0000; }
+    confirm' || fail "confirm runs on a Limine boot when every saved entry is gone"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed &&
+  $(sed -n "s/^notice_key=//p" "$test_tmp/store/state" | tail -1) == firmwareKeptLimine &&
+  ! -s $test_tmp/efi.log ]] ||
+  fail "trial-failed fallback records trial-failed without writing an empty BootOrder" "$(cat "$test_tmp/store/state") $(cat "$test_tmp/efi.log")"
+pass "the trial-failed fallback drops missing entries and still records trial-failed when none remain"
+
+# Revert: restores only entries firmware still lists, and stops without wiping
+# switch state if listing EFI entries fails.
+new_esp
+: >"$test_tmp/efi.log"
+table=('BootCurrent: 0000' 'BootOrder: 0000,0002,0005' 'Boot0000* Windows Boot Manager'
+  'Boot0002* Linux Boot Manager' 'Boot0005* Omarchy Boot')
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" \
+  EFI_TABLE="$(printf '%s\n' "${table[@]}")" \
+  run 'state_set phase trial
+    state_set loader_entry 0005; state_set loader_entry_created 1
+    state_set boot_order 0000,0002,0004
+    TOP=$1/top; mkdir -p "$TOP"
+    PACMAN_HOOKS_DIR=$1/hooks
+    systemctl() { :; }; readlink() { return 1; }
+    sed() { if [[ $1 == -i ]]; then return 0; fi; command sed "$@"; }
+    mountpoint() { return 1; }; mount() { :; }; umount() { :; }
+    btrfs() { :; }; root_device() { echo /dev/null; }
+    revert' || fail "revert runs when firmware dropped saved entries"
+grep -qx -- "--quiet --bootorder 0000,0002" "$test_tmp/efi.log" ||
+  fail "revert drops saved entries firmware no longer lists" "$(cat "$test_tmp/efi.log")"
+grep -qx -- "--quiet --delete-bootnum --bootnum 0005" "$test_tmp/efi.log" ||
+  fail "revert still deletes its own trial entry" "$(cat "$test_tmp/efi.log")"
+pass "revert restores a boot order the firmware still accepts"
+
+new_esp
+: >"$test_tmp/efi.log"
+mkdir -p "$test_tmp/esp/EFI/systemd" "$test_tmp/hooks" "$test_tmp/top/@omarchy-boot"
+printf 'ours\n' >"$test_tmp/esp/EFI/systemd/systemd-bootx64.efi"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+status=0
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_LIST_FAIL=1 \
+  run 'state_set phase trial
+    state_set loader_entry 0005; state_set loader_entry_created 1
+    state_set boot_order 0000,0002
+    state_set esp_backed_up 1
+    TOP=$1/top
+    PACMAN_HOOKS_DIR=$1/hooks
+    systemctl() { :; }; readlink() { return 1; }
+    sed() { if [[ $1 == -i ]]; then return 0; fi; command sed "$@"; }
+    mountpoint() { return 1; }; mount() { :; }; umount() { :; }
+    btrfs() { rm -rf "$4"; }; root_device() { echo /dev/null; }
+    revert' 2>/dev/null || status=$?
+((status != 0)) && [[ -f $test_tmp/esp/EFI/systemd/systemd-bootx64.efi &&
+  -f $test_tmp/hooks/95-omarchy-boot-trial.hook &&
+  -d $test_tmp/top/@omarchy-boot ]] && ! grep -q -- "--bootorder" "$test_tmp/efi.log" ||
+  fail "a failed EFI listing stops revert before wiping switch state" "exit=$status $(cat "$test_tmp/efi.log")"
+pass "revert keeps switch state when reading EFI entries fails"
+
+# If staging stopped before registering an EFI entry (loader_entry is empty),
+# revert does not need to write BootOrder and still cleans up when efibootmgr fails.
+new_esp
+: >"$test_tmp/efi.log"
+mkdir -p "$test_tmp/hooks" "$test_tmp/top/@omarchy-boot"
+printf 'trial-hook\n' >"$test_tmp/hooks/95-omarchy-boot-trial.hook"
+PATH="$test_tmp/bin:$PATH" EFI_LOG="$test_tmp/efi.log" EFI_LIST_FAIL=1 \
+  run 'state_set phase staged
+    state_set boot_order 0000,0002
+    TOP=$1/top
+    PACMAN_HOOKS_DIR=$1/hooks
+    systemctl() { :; }; readlink() { return 1; }
+    sed() { if [[ $1 == -i ]]; then return 0; fi; command sed "$@"; }
+    mountpoint() { return 1; }; mount() { :; }; umount() { :; }
+    btrfs() { rm -rf "$4"; }; root_device() { echo /dev/null; }
+    revert' >/dev/null || fail "revert cleans up when staging stopped before touching EFI"
+[[ ! -e $test_tmp/hooks/95-omarchy-boot-trial.hook && ! -e $test_tmp/top/@omarchy-boot ]] &&
+  ! grep -q -- "--bootorder" "$test_tmp/efi.log" ||
+  fail "revert skips BootOrder restore and cleans up when loader_entry was never set" "$(cat "$test_tmp/efi.log")"
+pass "revert still cleans up without touching BootOrder when staging stopped before EFI registration"
