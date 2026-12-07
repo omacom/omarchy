@@ -439,7 +439,7 @@ Item {
                   cell.pressPoint = Qt.point(event.x, event.y)
                 }
                 onPressAndHold: function(event) {
-                  if (!cell.touchPress || !(pressedButtons & Qt.LeftButton)) {
+                  if (!cell.touchPress || cell.moved || !(pressedButtons & Qt.LeftButton)) {
                     event.accepted = false
                     return
                   }
@@ -448,9 +448,12 @@ Item {
                   root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
                 }
                 onPositionChanged: function(event) {
-                  if (!(pressedButtons & Qt.LeftButton) || !cell.dragArmed) return
-                  if (!cell.moved && Math.hypot(event.x - cell.pressPoint.x, event.y - cell.pressPoint.y) > Style.space(4)) cell.moved = true
-                  if (cell.moved) root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
+                  if (!(pressedButtons & Qt.LeftButton)) return
+                  if (!cell.moved) {
+                    var dragDistance = cell.touchPress ? Qt.styleHints.startDragDistance : Style.space(4)
+                    cell.moved = Math.hypot(event.x - cell.pressPoint.x, event.y - cell.pressPoint.y) > dragDistance
+                  }
+                  if (cell.dragArmed && cell.moved) root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
                 }
                 onReleased: function(event) {
                   cell.dragArmed = false

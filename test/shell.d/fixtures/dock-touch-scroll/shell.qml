@@ -90,25 +90,39 @@ ShellRoot {
           touch.move(0, grid, cx, startY - s * 24)
           touch.commit()
         }
+        root.check(!root.appGrid.dragging, "touch swipe did not start a dock drag")
         touch.release(0, grid, cx, startY - 240)
         touch.commit()
         root.check(grid.contentY > 0, "touch swipe scrolled the app grid (contentY=" + grid.contentY + ")")
-        root.check(!root.appGrid.dragging, "touch swipe did not start a dock drag")
         root.check(root.launched.length === 0, "touch swipe did not launch an app")
 
         grid.cancelFlick()
         grid.contentY = 0
         tc.wait(30)
 
-        // 2. Touch tap launches the tapped app.
+        // 2. A sideways swipe stays in the grid, and a drifting tap still launches.
         var cell2 = grid.itemAtIndex(2)
         var tx = Math.round(cell2.width / 2)
         var ty = Math.round(cell2.height / 2)
+        var swipe = tc.touchEvent(cell2)
+        swipe.press(0, cell2, tx - 30, ty)
+        swipe.commit()
+        tc.wait(20)
+        swipe.move(0, cell2, tx + 30, ty)
+        swipe.commit()
+        tc.wait(450)
+        root.check(!root.appGrid.dragging, "a sideways swipe does not turn into a dock drag")
+        swipe.release(0, cell2, tx + 30, ty)
+        swipe.commit()
+        root.check(root.appGrid.opened && root.launched.length === 0, "a sideways swipe does not launch or close the grid")
+
         var tap = tc.touchEvent(cell2)
         tap.press(0, cell2, tx, ty)
         tap.commit()
         tc.wait(20)
-        tap.release(0, cell2, tx, ty)
+        tap.move(0, cell2, tx + 2, ty)
+        tap.commit()
+        tap.release(0, cell2, tx + 2, ty)
         tap.commit()
         root.check(JSON.stringify(root.launched) === '["app-2"]', "touch tap launches app-2: " + JSON.stringify(root.launched))
 
@@ -119,9 +133,13 @@ ShellRoot {
         var hold = tc.touchEvent(cell3)
         hold.press(0, cell3, tx, ty)
         hold.commit()
-        tc.wait(400)
-        root.check(root.appGrid.dragging && root.appGrid.dragEntry && root.appGrid.dragEntry.id === "app-3", "touch press-and-hold starts a dock drag")
-        hold.release(0, cell3, tx, ty)
+        tc.tryVerify(function() { return root.appGrid.dragging }, 2000, "touch press-and-hold starts a dock drag")
+        root.check(root.appGrid.dragEntry && root.appGrid.dragEntry.id === "app-3", "touch press-and-hold drags app-3")
+        var dragStartY = root.appGrid.dragPoint.y
+        hold.move(0, cell3, tx, ty + 75)
+        hold.commit()
+        root.check(root.appGrid.dragging && root.appGrid.dragPoint.y > dragStartY + 50, "movement after the hold keeps dragging toward the dock")
+        hold.release(0, cell3, tx, ty + 75)
         hold.commit()
         root.check(!root.appGrid.dragging, "touch release ends the dock drag")
 
