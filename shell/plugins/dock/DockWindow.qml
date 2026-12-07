@@ -78,10 +78,8 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  // A screen edge too short for every slot at full size shrinks the icons
-  // and their insets together, so the first and last apps stay on screen.
-  // The window spans its edge less whatever the bar reserves on it, and only
-  // its depth follows the slots, so its length is the room the dock has.
+  // An edge too short for every slot shrinks the icons and insets to fit.
+  // The window's length, not its slots, is the room the bar leaves the dock.
   readonly property int edgeRoom: (vertical ? height : width) - Style.gapsOut * 2
   readonly property int baseIconSize: Math.round(36 * Style.fontScale)
   // Reserve the preview slot throughout the drag so the hit area stays put.
@@ -425,8 +423,7 @@ PanelWindow {
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
   Rectangle {
-    // Shrinks with the icon inset, so a fitted dock's shelf stays inside
-    // its slots rather than growing past them.
+    // Scales with the icon inset so the shelf stays inside the slots.
     readonly property int inset: Math.floor((Style.spacing.md - Style.spacing.sm) * window.fitScale)
     readonly property int past: Style.spacing.xxs
 
