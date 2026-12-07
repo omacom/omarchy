@@ -448,4 +448,6 @@ if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
     fail "a fresh match finishes first setup without enrolling twice" "$(cat "$CALL_LOG")"
 
   pass "a failed first setup verifies the saved print before completing authentication"
+else
+  skip "testing first-setup recovery needs root or an unprivileged user namespace"
 fi
