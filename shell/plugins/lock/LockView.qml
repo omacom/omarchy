@@ -25,6 +25,7 @@ Item {
   // shell.json's lock.style: "clock", "line" or "corner" add the time and the
   // network and battery state around the field. Anything else is the plain lock.
   property string style: "plain"
+  property int clockResyncs: 0
 
   readonly property bool statusShown: ["clock", "line", "corner"].indexOf(style) !== -1
 
@@ -169,6 +170,7 @@ Item {
       active: root.statusShown && root.loadBackground
       sourceComponent: LockStatus {
         style: root.style
+        clockResyncs: root.clockResyncs
         fieldTop: inputField.y
         fieldBottom: inputField.y + inputField.height
         belowFieldOffset: fingerprintNotice.visible ? fingerprintNotice.height + 18 : 0

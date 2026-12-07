@@ -541,6 +541,7 @@ Item {
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         style: root.lockStyle
+        clockResyncs: root.clockResyncs
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
@@ -581,6 +582,7 @@ Item {
       backgroundVersionPrefix: wallpaperRequest.versionPrefix
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       style: root.lockStyle
+      clockResyncs: root.clockResyncs
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
       authenticatingPassword: false
@@ -659,6 +661,8 @@ Item {
     var config = root.shell && root.shell.shellConfig ? root.shell.shellConfig.lock : null
     return config && typeof config.style === "string" ? config.style : "plain"
   }
+  // Counts system clock jumps (a resume, a set clock) for the views' clock.
+  property int clockResyncs: 0
   readonly property string lockWallpaperPath: videoBackground ? videoPosterPath : backgroundPath
   readonly property string lockWallpaperUrl: lockWallpaperPath && !Util.isVideoPath(lockWallpaperPath)
     ? Util.fileUrl(lockWallpaperPath) + "?lockv=" + backgroundVersion
@@ -1015,6 +1019,12 @@ Item {
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt
       })
+    }
+
+    // omarchy-clock-resync.service calls this when the system clock jumps.
+    function resync(): string {
+      root.clockResyncs++
+      return "ok"
     }
 
     function preview(): string {

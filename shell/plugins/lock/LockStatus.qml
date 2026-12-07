@@ -26,6 +26,11 @@ Item {
   property real fieldBottom: 0
   // Room under the field already taken by the lock view's own notice.
   property real belowFieldOffset: 0
+  // Bumped by the lock service when the system clock jumped. The clock's timer
+  // stands still through a suspend, so without this the lock would show the
+  // time from before the sleep for up to a minute after the lid opens.
+  property int clockResyncs: 0
+  onClockResyncsChanged: clock.resync()
 
   readonly property var formatLocale: Qt.locale(Commons.I18n.formatLocale)
   readonly property string timeText: clock.date.toLocaleTimeString(formatLocale, Locale.ShortFormat)
@@ -47,10 +52,25 @@ Item {
     if (connectedWifiNetwork || (wifiDevice && wifiDevice.connected)) return "wifi"
     return "disconnected"
   }
-  readonly property string networkIcon: NetworkModel.connectionIcon(
-    networkKind,
-    NetworkModel.connectedSignalStrength(connectedWifiNetwork ? connectedWifiNetwork.signalStrength : 0, -1),
-    "unknown")
+  // A connected network can have no strength of its own to report (the
+  // network panel reads it from nmcli then). Being connected is all that is
+  // known here, so show the plain connected icon rather than a weak signal.
+  readonly property int signalStrength: {
+    var strength = NetworkModel.connectedSignalStrength(connectedWifiNetwork ? connectedWifiNetwork.signalStrength : 0, -1)
+    return strength > 0 ? strength : 100
+  }
+  // NetworkManager's own probe, as the bar reads it: a sign-in page or a link
+  // with no internet shows as that, not as a healthy connection.
+  readonly property string connectivity: NetworkModel.connectivityState(networkKind, Networking.connectivity, {
+    Portal: NetworkConnectivity.Portal, Limited: NetworkConnectivity.Limited,
+    Full: NetworkConnectivity.Full, None: NetworkConnectivity.None
+  }, Networking.backend === NetworkBackendType.NetworkManager
+    && Networking.canCheckConnectivity && Networking.connectivityCheckEnabled, limitedSettled)
+  // Every fresh link reads Limited until its first probe answers.
+  readonly property bool nativeLimited: Networking.connectivity === NetworkConnectivity.Limited
+  property bool limitedSettled: false
+  onNativeLimitedChanged: if (!nativeLimited) limitedSettled = false
+  readonly property string networkIcon: NetworkModel.connectionIcon(networkKind, signalStrength, connectivity)
 
   readonly property var battery: UPower.displayDevice
   readonly property bool batteryPresent: !!(battery && battery.isPresent)
@@ -79,6 +99,12 @@ Item {
   }
 
   Clock.WallClock { id: clock }
+
+  Timer {
+    interval: 3000
+    running: root.nativeLimited
+    onTriggered: root.limitedSettled = true
+  }
 
   component StatusText: Text {
     textFormat: Text.PlainText
