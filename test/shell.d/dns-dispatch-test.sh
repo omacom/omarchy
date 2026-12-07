@@ -56,13 +56,23 @@ cat >"$work/bin/busctl" <<'SH'
 #!/bin/bash
 echo "u ${STUB_FLAGS:-128}"
 SH
+# With STUB_FLOCK_SIGNAL set, report on that descriptor which file is about to
+# be locked, then lock it for real, so the test knows a child has reached the
+# lock without guessing how long it takes to get there.
+cat >"$work/bin/flock" <<'SH'
+#!/bin/bash
+if [[ -n ${STUB_FLOCK_SIGNAL:-} ]]; then
+  readlink "/proc/self/fd/${*: -1}" >&"$STUB_FLOCK_SIGNAL"
+fi
+exec /usr/bin/flock "$@"
+SH
 cat >"$work/bin/systemctl" <<'SH'
 #!/bin/bash
 # Report every unit inactive so the provider path skips its NetworkManager
 # reloads; reload/restart of resolved just succeed.
 [[ $1 != "is-active" ]]
 SH
-chmod +x "$work/bin/nmcli" "$work/bin/systemctl" "$work/bin/busctl"
+chmod +x "$work/bin/nmcli" "$work/bin/systemctl" "$work/bin/busctl" "$work/bin/flock"
 touch "$work/resolved.conf"
 mount --bind "$work/bin" /usr/local/bin
 mount --bind "$work/resolved.conf" /etc/systemd/resolved.conf
@@ -168,9 +178,10 @@ refute_modify "dispatcher does nothing while DHCP DNS is the selected provider"
 
 # Provider switches and the hook share one lock, so a hook can't pin servers
 # from a resolved.conf a switch is about to replace. Hold the lock, start each
-# side in the background, and check it has done nothing while blocked, then
-# that it finishes the job once the lock is released. The child must not
-# inherit the held descriptor, or releasing it here would not unlock.
+# side in the background, and once it reports that it is taking the lock,
+# check it has done nothing yet, then that it finishes the job once the lock
+# is released. The child must not inherit the held descriptor, or releasing it
+# here would not unlock.
 hold_lock() {
   exec {held}>"$work/lock/omarchy-dns.lock"
   flock -x "$held"
@@ -180,13 +191,27 @@ release_lock() {
   exec {held}>&-
 }
 
+# Reads the stub flock's report from a child started with STUB_FLOCK_SIGNAL=9
+# and 9>"$work/lock-signal": true once the child is taking the DNS lock. A
+# child that exits without locking closes the pipe, so the read ends instead
+# of hanging.
+reached_lock() {
+  local signal path=""
+
+  exec {signal}<"$work/lock-signal"
+  read -r -u "$signal" path || true
+  exec {signal}<&-
+  [[ $path == "/run/lock/omarchy-dns.lock" ]]
+}
+
+mkfifo "$work/lock-signal"
 printf '%s\n' "$cloudflare" >"$work/resolved.conf"
 : >"$work/log"
 hold_lock
-STUB_LOG="$work/log" STUB_TYPE=802-11-wireless STUB_IGNORE4=no STUB_IGNORE6=no \
-  bash "$dns" --pin-connection "$uuid" wlan0 {held}>&- &
+STUB_LOG="$work/log" STUB_TYPE=802-11-wireless STUB_IGNORE4=no STUB_IGNORE6=no STUB_FLOCK_SIGNAL=9 \
+  bash "$dns" --pin-connection "$uuid" wlan0 {held}>&- 9>"$work/lock-signal" &
 pid=$!
-sleep 0.5
+reached_lock || fail "dispatcher takes the DNS lock" "log: $(cat "$work/log")"
 [[ ! -s $work/log ]] || fail "dispatcher leaves profiles alone while a provider change holds the lock" "log: $(cat "$work/log")"
 release_lock
 wait "$pid" || fail "dispatcher finishes once the lock is released"
@@ -196,9 +221,9 @@ pass "dispatcher waits for an in-flight provider change, then pins"
 
 printf '%s\n' "$dhcp" >"$work/resolved.conf"
 hold_lock
-STUB_LOG="$work/log" bash "$dns" Cloudflare {held}>&- </dev/null >/dev/null 2>&1 &
+STUB_LOG="$work/log" STUB_FLOCK_SIGNAL=9 bash "$dns" Cloudflare {held}>&- 9>"$work/lock-signal" </dev/null >/dev/null 2>&1 &
 pid=$!
-sleep 0.5
+reached_lock || fail "provider switch takes the DNS lock"
 if grep -q '^DNS=' "$work/resolved.conf"; then
   fail "provider switch leaves resolved.conf alone while the hook holds the lock"
 fi
@@ -209,23 +234,31 @@ grep -q '^DNS=1.1.1.1#cloudflare-dns.com' "$work/resolved.conf" ||
 pass "provider switch waits for an in-flight hook, then applies"
 
 # Custom prompts for its servers. A prompt left open must not hold the lock:
-# with Custom waiting on input, the hook still pins, then Custom applies what
-# it is given.
-mkfifo "$work/custom-input"
+# with Custom waiting on input, the lock is free and the hook still pins, then
+# Custom applies what it is given. Custom prints its prompt right before it
+# reads, so reading the prompt from its output means it is waiting; a Custom
+# that exits without asking ends the read instead.
+mkfifo "$work/custom-input" "$work/custom-output"
 printf '%s\n' "$cloudflare" >"$work/resolved.conf"
-STUB_LOG=/dev/null bash "$dns" Custom <"$work/custom-input" >/dev/null 2>&1 &
+STUB_LOG=/dev/null bash "$dns" Custom <"$work/custom-input" >"$work/custom-output" 2>&1 &
 custom_pid=$!
 exec {custom_input}>"$work/custom-input"
-sleep 0.5
+exec {custom_output}<"$work/custom-output"
+prompt=""
+read -r -u "$custom_output" prompt || true
+[[ $prompt == "Enter your DNS servers"* ]] || fail "Custom prompts for its servers" "got: $prompt"
+flock -n "$work/lock/omarchy-dns.lock" true ||
+  fail "Custom leaves the DNS lock free while it waits at its prompt"
 : >"$work/log"
 STUB_LOG="$work/log" STUB_TYPE=802-11-wireless STUB_IGNORE4=no STUB_IGNORE6=no \
-  timeout 5 bash "$dns" --pin-connection "$uuid" wlan0 {custom_input}>&- ||
+  bash "$dns" --pin-connection "$uuid" wlan0 {custom_input}>&- ||
   fail "dispatcher runs while Custom waits at its prompt"
 grep -Fx "$modify" "$work/log" >/dev/null ||
   fail "dispatcher pins while Custom waits at its prompt" "log: $(cat "$work/log")"
 printf '%s\n' "9.9.9.9 149.112.112.112" >&"$custom_input"
 exec {custom_input}>&-
 wait "$custom_pid" || fail "Custom finishes once it reads its servers"
+exec {custom_output}<&-
 grep -Fx 'DNS=9.9.9.9 149.112.112.112' "$work/resolved.conf" >/dev/null ||
   fail "Custom writes the servers it read" "got: $(cat "$work/resolved.conf")"
 pass "an open Custom prompt does not hold up the dispatcher"
