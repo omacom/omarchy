@@ -275,7 +275,23 @@ preflight() {
   elif [[ $fstype == "btrfs" && $fsroot != /@ ]]; then
     problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
   fi
-  [[ $(findmnt -n -o FSTYPE --mountpoint "$ESP") == "vfat" ]] || problem "The EFI system partition isn't mounted at $ESP."
+  local esp_mount="" esp_fstype="" esp_source="" esp_pttype=""
+  esp_mount=$(findmnt -n -o FSTYPE,SOURCE --mountpoint "$ESP" 2>/dev/null || true)
+  if [[ $esp_mount != *$'\n'* ]]; then
+    read -r esp_fstype esp_source <<<"$esp_mount"
+  fi
+  if [[ $esp_fstype != "vfat" ]]; then
+    problem "The EFI system partition isn't mounted at $ESP."
+  else
+    esp_source=${esp_source%%\[*}
+    if [[ -n $esp_source ]]; then
+      esp_pttype=$(lsblk -dno PTTYPE "$esp_source" 2>/dev/null || true)
+    fi
+    if [[ $esp_pttype != "gpt" ]]; then
+      [[ $esp_pttype != "dos" ]] || esp_pttype="MBR/dos"
+      problem "The EFI system partition (${esp_source:-$ESP}) isn't on a GPT disk (found ${esp_pttype:-unknown}); systemd-boot requires GPT. Stay on Limine or convert the disk to GPT first."
+    fi
+  fi
   # Limine boots from one ESP, and the switch, its space check and revert keep to it.
   [[ $BOOT == "$ESP" ]] || problem "An XBOOTLDR partition is mounted at $BOOT; the switch moves only machines that boot from one ESP."
   [[ -f /etc/snapper/configs/root ]] || problem "Snapper isn't set up, so there would be no snapshots to boot."
