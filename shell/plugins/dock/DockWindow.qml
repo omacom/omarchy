@@ -89,7 +89,7 @@ PanelWindow {
   readonly property real fitScale: edgeRoom > 0
     ? Math.min(1, edgeRoom / (fitSlotCount * (baseIconSize + Style.spacing.md * 2)))
     : 1
-  readonly property int iconSize: Math.floor(baseIconSize * fitScale)
+  readonly property int iconSize: Math.max(1, Math.floor(baseIconSize * fitScale))
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Math.floor(Style.spacing.md * fitScale)
@@ -425,7 +425,9 @@ PanelWindow {
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
   Rectangle {
-    readonly property int inset: window.iconInset - Style.spacing.sm
+    // Shrinks with the icon inset, so a fitted dock's shelf stays inside
+    // its slots rather than growing past them.
+    readonly property int inset: Math.floor((Style.spacing.md - Style.spacing.sm) * window.fitScale)
     readonly property int past: Style.spacing.xxs
 
     id: shelf
