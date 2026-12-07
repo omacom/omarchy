@@ -77,7 +77,7 @@ ShellRoot {
     idle: {
       screensaver: 150,
       lock: 300,
-      keyboardBacklight: 10
+      keyboardBacklight: 5
     },
     bar: {
       position: "top",

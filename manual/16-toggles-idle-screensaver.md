@@ -65,7 +65,7 @@ Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~
 
 ### Idle
 
-When you stop using the machine, the screensaver starts after two and a half minutes and the screen locks after five. On a laptop with a backlit keyboard, the keyboard light goes off after ten seconds without input. The timings are a top-level `idle` block in `~/.config/omarchy/shell.json`:
+When you stop using the machine, the screensaver starts after two and a half minutes and the screen locks after five. On a laptop with a backlit keyboard, the keyboard light goes off after five seconds without input. The timings are a top-level `idle` block in `~/.config/omarchy/shell.json`:
 
 ```json
 {
@@ -73,7 +73,7 @@ When you stop using the machine, the screensaver starts after two and a half min
   "idle": {
     "screensaver": 150,
     "lock": 300,
-    "keyboardBacklight": 10
+    "keyboardBacklight": 5
   }
 }
 ```

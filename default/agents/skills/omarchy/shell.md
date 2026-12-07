@@ -82,6 +82,6 @@ in seconds since user idle began. Example: "lock after ten minutes" means
 setting `idle.lock` to `600`.
 
 `idle.keyboardBacklight` is the seconds without input before the keyboard
-backlight turns off, on laptops that have one (default `10`). Any key press or
+backlight turns off, on laptops that have one (default `5`). Any key press or
 pointer move turns it back on. `0` keeps it on until the screen locks. It
 ignores Stay Awake and apps that hold the screen awake, such as a playing video.
