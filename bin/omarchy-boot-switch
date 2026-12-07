@@ -134,7 +134,7 @@ boot_order() {
 # that names one. When a required entry is passed as $2, fail before writing if
 # the firmware does not list it.
 set_boot_order() {
-  local want=$1 required=${2:-} table order
+  local want=$1 required=${2:-} require_fallback=${3:-} table order
   if [[ -z $want && -z $required ]]; then
     return 0
   fi
@@ -153,9 +153,17 @@ set_boot_order() {
     [[ -z $required ]] || echo "omarchy-boot-switch: Boot$required is not listed by firmware" >&2
     return 1
   }
+  if [[ -n $require_fallback && $order != *,* ]]; then
+    echo "omarchy-boot-switch: No fallback entry remains in the boot order. Refusing to arm the trial." >&2
+    return 1
+  fi
   if [[ -n $order ]]; then
     efibootmgr --quiet --bootorder "$order"
   fi
+}
+
+boot_order_without() {
+  tr ',' '\n' <<<"$1" | awk -v n="$2" 'length($0) && toupper($0) != toupper(n)' | paste -sd, -
 }
 
 esp_partuuid() {
@@ -550,7 +558,7 @@ loader_entry() {
 }
 
 register_trial() {
-  local num order
+  local num order live
   num=$(loader_entry) ||
     die "The firmware refused a new boot entry, or didn't keep it. Nothing that boots has changed; run omarchy-boot-switch revert to clean up."
   state_set loader_entry "$num"
@@ -559,10 +567,9 @@ register_trial() {
   # ignore BootNext entries absent from BootOrder still honour it.
   order=$(state_get boot_order)
   if [[ -n $order ]]; then
-    local live
     live=$(boot_order) || return 1
-    order=$(tr ',' '\n' <<<"$order${live:+,$live}" | awk -v n="$num" 'length($0) && ($0 "" != n "")' | paste -sd, -)
-    set_boot_order "${order:+$order,}$num" "$num"
+    order=$(boot_order_without "$order${live:+,$live}" "$num")
+    set_boot_order "${order:+$order,}$num" "$num" require-fallback
   fi
   efibootmgr --quiet --bootnext "$num"
 }
@@ -908,16 +915,20 @@ revert() {
   # there is no Limine to go back to, only the finish to complete.
   [[ -z $(state_get final_step) ]] || die "The switch is finishing and Limine is already being removed. Reboot to let it finish, or run omarchy-boot-switch confirm."
 
-  local entry order
+  local entry order created=""
   entry=$(state_get loader_entry)
   order=$(state_get boot_order)
-  efibootmgr --quiet --delete-bootnext 2>/dev/null || true
-  # An entry that was there before the switch belongs to another installation.
+  # A new trial entry can reuse a missing number from the saved order.
   if [[ -n $entry && -n $(state_get loader_entry_created) ]]; then
-    efibootmgr --quiet --delete-bootnum --bootnum "$entry" 2>/dev/null || true
+    created=$entry
+    order=$(boot_order_without "$order" "$created")
   fi
   if [[ -n $entry && -n $order ]]; then
-    set_boot_order "$order" || die "Could not restore the firmware boot order; switch state was kept."
+    set_boot_order "$order" || die "Could not restore the firmware boot order. Switch state was kept."
+  fi
+  efibootmgr --quiet --delete-bootnext 2>/dev/null || true
+  if [[ -n $created ]]; then
+    efibootmgr --quiet --delete-bootnum --bootnum "$created" 2>/dev/null || true
   fi
 
   restore_esp
