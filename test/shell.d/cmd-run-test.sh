@@ -62,6 +62,7 @@ trigger = os.environ.get("TEST_SEND_AFTER", "").encode()
 reply = os.environ.get("TEST_SEND_INPUT", "").encode()
 pause_file = os.environ.get("TEST_PAUSE_READ_FILE", "")
 attached_file = os.environ.get("TEST_ATTACHED_FILE", "")
+disconnect_after = os.environ.get("TEST_DISCONNECT_AFTER", "").encode()
 sent = not bool(reply)
 attached_signaled = False
 captured = bytearray()
@@ -84,6 +85,13 @@ while time.monotonic() < deadline:
             with open(attached_file, "w", encoding="utf-8") as fh:
                 fh.write("attached\n")
             attached_signaled = True
+        if disconnect_after and disconnect_after in captured:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except OSError:
+                pass
+            break
         if not sent and (not trigger or trigger in captured):
             os.write(master_fd, reply)
             sent = True
@@ -297,7 +305,48 @@ run_cmd bash -c 'printf "\033]3008;start=unterminated"'
 [[ -s $tmp/term.log ]] || fail "unterminated OSC 3008 opens a terminal"
 pass "OSC 3008 session metadata stays silent while real output, failures, and truncated escapes still open a terminal"
 
-# 9. No stale socket directories left behind in XDG_RUNTIME_DIR.
+# 9. Disconnecting the terminal while a child writes during SIGHUP cleanup
+# closes the PTY master before waitpid(), avoiding a mutual write/wait deadlock.
+reset_logs
+status=0
+TEST_DISCONNECT_AFTER="START" \
+  timeout --kill-after=1s 8 \
+  env \
+  XDG_RUNTIME_DIR=$runtime_dir \
+  OMARCHY_PATH=$ROOT \
+  PATH="$mock_bin:$ROOT/bin:$PATH" \
+  TEST_TERM_LOG=$tmp/term.log \
+  TEST_DONE_LOG=$tmp/done.log \
+  TEST_TERM_OUT=$tmp/term.out \
+  TEST_TERM_FINISHED=$tmp/term.finished \
+  "$ROOT/bin/omarchy-cmd-run" --title=disconnect python3 -c '
+import errno, os, signal, time
+
+done = False
+def on_hup(_sig, _frame):
+    global done
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    done = True
+
+signal.signal(signal.SIGHUP, on_hup)
+os.write(1, b"START\n")
+deadline = time.monotonic() + 10.0
+while not done and time.monotonic() < deadline:
+    time.sleep(0.01)
+
+chunk = b"X" * 4096
+try:
+    for _ in range(64):
+        os.write(1, chunk)
+except OSError as exc:
+    if exc.errno != errno.EIO:
+        raise
+' || status=$?
+wait_terminal
+(( status == 0 )) || fail "disconnecting terminal must not deadlock a write-blocked child" "exit=$status"
+pass "disconnecting terminal closes the PTY master before waiting on the child"
+
+# 10. No stale socket directories left behind in XDG_RUNTIME_DIR.
 leftover=$(find "$runtime_dir" -mindepth 1 -maxdepth 1)
 [[ -z $leftover ]] || fail "runtime socket directory cleaned up" "$leftover"
 pass "temporary socket directories are cleaned up"

@@ -499,6 +499,11 @@ def run_supervisor(cmd: list[str], title: str) -> int:
                         client_sock.close()
                         client_sock = None
                         if child_exit_code is None:
+                            # Close the PTY master before waiting so a child
+                            # blocked writing to a full buffer or logging during
+                            # SIGHUP cleanup gets EIO instead of deadlocking
+                            # with waitpid().
+                            close_master()
                             try:
                                 os.killpg(child_pid, signal.SIGHUP)
                             except ProcessLookupError:
