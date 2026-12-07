@@ -6,4 +6,4 @@
 # poke the Wi-Fi powersave rule happens to provide as a side effect. Keep this
 # dedicated rule so removing that helper cannot regress the lid again.
 ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", \
-  RUN+="/usr/bin/systemd-run --no-block --collect --description=Omarchy lid power recheck /usr/bin/true"
+  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/true"
