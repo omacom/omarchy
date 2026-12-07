@@ -932,14 +932,26 @@ remove_retired_default_packages() {
     zoom
   )
 
+  local keep_iwd=0
+  if system_unit_enabled NetworkManager.service; then
+    networkmanager_uses_iwd && keep_iwd=1
+  elif system_unit_enabled iwd.service; then
+    keep_iwd=1
+  fi
+
   log "Removing packages retired from the Omarchy quattro default install"
   local pkg
   local installed_retired=()
   for pkg in "${retired_packages[@]}"; do
+    [[ $pkg == "iwd" ]] && (( keep_iwd )) && continue
     if package_installed_exact "$pkg"; then
       installed_retired+=("$pkg")
     fi
   done
+
+  if (( keep_iwd )) && package_installed_exact iwd; then
+    mark_packages_explicit iwd
+  fi
 
   ((${#installed_retired[@]})) || return 0
 
@@ -957,12 +969,14 @@ remove_retired_default_packages() {
   fi
 
   local group group_pkg required_by_line
+  local wireless_group="impala iwd"
+  (( keep_iwd )) && wireless_group="impala"
   local group_packages=()
   local installed_group=()
   local fallback_groups=(
     "omarchy-walker walker elephant-all elephant elephant-bluetooth elephant-calc elephant-clipboard elephant-desktopapplications elephant-files elephant-menus elephant-providerlist elephant-runner elephant-symbols elephant-todo elephant-unicode elephant-websearch"
     "waybar playerctl"
-    "impala iwd"
+    "$wireless_group"
     "blueberry bluetui"
     "wiremix pavucontrol"
   )
@@ -1351,61 +1365,36 @@ system_unit_enabled() {
 }
 
 networkmanager_backend() {
-  as_root bash -c '
-    conf_root="$1"
-    files=()
-    main_conf="$conf_root/etc/NetworkManager/NetworkManager.conf"
-    [[ -f $main_conf ]] && files+=("$main_conf")
-
-    names=()
-    for dir in \
-      "$conf_root/usr/lib/NetworkManager/conf.d" \
-      "$conf_root/run/NetworkManager/conf.d" \
-      "$conf_root/etc/NetworkManager/conf.d"; do
-      [[ -d $dir ]] || continue
-      for entry in "$dir"/*.conf; do
-        [[ -e $entry || -L $entry ]] || continue
-        names+=("${entry##*/}")
-      done
-    done
-
-    if ((${#names[@]} > 0)); then
-      while IFS= read -r name; do
-        [[ -n $name ]] || continue
-        for dir in \
-          "$conf_root/etc/NetworkManager/conf.d" \
-          "$conf_root/run/NetworkManager/conf.d" \
-          "$conf_root/usr/lib/NetworkManager/conf.d"; do
-          candidate="$dir/$name"
-          if [[ -e $candidate || -L $candidate ]]; then
-            [[ -f $candidate ]] && files+=("$candidate")
-            break
-          fi
-        done
-      done < <(printf "%s\n" "${names[@]}" | LC_ALL=C sort -u)
-    fi
-
-    ((${#files[@]} > 0)) || exit 0
-    awk '\''
-      FNR == 1 { section = "" }
-      /^[[:space:]]*[#;]/ { next }
-      /^[[:space:]]*\[/ {
-        section = $0
-        sub(/^[[:space:]]*\[/, "", section)
-        sub(/\].*$/, "", section)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", section)
-        next
+  local output
+  output=$(as_root NetworkManager --print-config) || return $?
+  awk '
+    /^[[:space:]]*[#;]/ { next }
+    /^[[:space:]]*\[/ {
+      section = $0
+      sub(/^[[:space:]]*\[/, "", section)
+      sub(/\].*$/, "", section)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", section)
+      next
+    }
+    (section == "device" || section ~ /^device-/) && /^[[:space:]]*wifi\.backend[[:space:]]*=/ {
+      val = $0
+      sub(/^[^=]*=/, "", val)
+      sub(/[[:space:]]*[#;].*$/, "", val)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
+      if (section == "device") {
+        global_backend = val
+      } else if (val == "iwd") {
+        device_iwd = 1
       }
-      section == "device" && /^[[:space:]]*wifi\.backend[[:space:]]*=/ {
-        val = $0
-        sub(/^[^=]*=/, "", val)
-        sub(/[[:space:]]*[#;].*$/, "", val)
-        gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
-        backend = val
+    }
+    END {
+      if (global_backend == "iwd" || device_iwd) {
+        print "iwd"
+      } else {
+        print global_backend
       }
-      END { print backend }
-    '\'' "${files[@]}"
-  ' bash "${OMARCHY_NM_ROOT:-}"
+    }
+  ' <<<"$output"
 }
 
 networkmanager_uses_iwd() {

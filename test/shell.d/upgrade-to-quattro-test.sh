@@ -365,14 +365,11 @@ cutover_fail_output=$(
 
 (
   eval "$(sed -n \
-    '/^fail() {$/,/^}$/p;/^warn() {$/,/^}$/p;/^log() {$/,/^}$/p;/^enable_system_service() {$/,/^}$/p;/^system_unit_enabled() {$/,/^}$/p;/^networkmanager_backend() {$/,/^}$/p;/^networkmanager_uses_iwd() {$/,/^}$/p;/^retire_conflicting_iwd_service() {$/,/^}$/p;/^verify_network_stack_cutover() {$/,/^}$/p;/^cleanup_retired_services() {$/,/^}$/p' \
+    '/^fail() {$/,/^}$/p;/^warn() {$/,/^}$/p;/^log() {$/,/^}$/p;/^enable_system_service() {$/,/^}$/p;/^system_unit_enabled() {$/,/^}$/p;/^networkmanager_backend() {$/,/^}$/p;/^networkmanager_uses_iwd() {$/,/^}$/p;/^retire_conflicting_iwd_service() {$/,/^}$/p;/^verify_network_stack_cutover() {$/,/^}$/p;/^cleanup_retired_services() {$/,/^}$/p;/^remove_retired_default_packages() {$/,/^}$/p' \
     "$upgrade_to_quattro")"
 
   test_share=$(mktemp -d)
-  nm_root=$(mktemp -d)
-  trap 'rm -rf "$test_share" "$nm_root"' EXIT
-  mkdir -p "$nm_root/etc/NetworkManager/conf.d" "$nm_root/run/NetworkManager/conf.d" "$nm_root/usr/lib/NetworkManager/conf.d"
-  export OMARCHY_NM_ROOT="$nm_root"
+  trap 'rm -rf "$test_share"' EXIT
 
   eval "$(
     awk '
@@ -389,8 +386,42 @@ cutover_fail_output=$(
   cleanup_retired_user_unit_files() { :; }
   target_runtime_dir="$test_share/runtime"
 
+  package_installed_exact() {
+    case " $installed_pkgs " in
+      *" $1 "*) return 0 ;;
+      *) return 1 ;;
+    esac
+  }
+
+  mark_packages_explicit() {
+    pkg_calls+="explicit:$*"$'\n'
+  }
+
+  pacman() {
+    if [[ $1 == "-Rs" && $2 == "--print" ]]; then
+      (( batch_remove_ok == 1 )) && return 0
+      if (( fallback_group_ok == 1 )) && [[ " $* " != *" waybar "* ]]; then
+        return 0
+      fi
+      return 1
+    fi
+    return 0
+  }
+
   as_root() {
     case "$1" in
+      NetworkManager)
+        (( inspect_status == 0 )) || return "$inspect_status"
+        if command -v NetworkManager >/dev/null 2>&1 && [[ -n ${real_nm_root:-} ]]; then
+          command NetworkManager --print-config \
+            --system-config-dir "$real_nm_root/usr/lib/NetworkManager/conf.d" \
+            --config "$real_nm_root/etc/NetworkManager/NetworkManager.conf" \
+            --config-dir "$real_nm_root/etc/NetworkManager/conf.d" \
+            --intern-config "$real_nm_root/var/lib/NetworkManager/NetworkManager-intern.conf"
+        else
+          printf '%s\n' "$nm_print_config"
+        fi
+        ;;
       systemctl)
         case "$2" in
           enable)
@@ -420,10 +451,8 @@ cutover_fail_output=$(
             ;;
         esac
         ;;
-      bash)
-        (( inspect_status == 0 )) || return "$inspect_status"
-        shift
-        command bash "$@"
+      pacman)
+        pkg_calls+="$*"$'\n'
         ;;
       tee)
         cat >/dev/null
@@ -434,12 +463,18 @@ cutover_fail_output=$(
     esac
   }
 
+  default_nm_config=$'[main]\nplugins=keyfile\n\n[device]\n#wifi.backend=wpa_supplicant'
+  iwd_nm_config=$'[main]\nplugins=keyfile\n\n[device]\nwifi.backend=iwd'
+  device_iwd_nm_config=$'[device]\nwifi.backend=wpa_supplicant\n\n[device-wlan0]\nmatch-device=interface-name:wlan0\nwifi.backend = iwd'
+  wpa_override_nm_config=$'[device]\nwifi.backend = wpa_supplicant'
+
   # Real execution of apply_system_transition enables NetworkManager and retires iwd without --now.
   nm_state="disabled"
   iwd_state="enabled"
   disable_status=0
   disable_sticks="no"
   inspect_status=0
+  nm_print_config="$default_nm_config"
   systemctl_calls=""
   apply_system_transition
   [[ $nm_state == "enabled" && $iwd_state == "disabled" &&
@@ -474,59 +509,79 @@ cutover_fail_output=$(
   fi
   disable_status=0
 
-  # Same-name masking in /etc/NetworkManager/conf.d overrides /usr/lib vendor default via empty file.
-  printf '[device]\nwifi.backend = iwd\n' >"$nm_root/usr/lib/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
-  : >"$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+  # Default commented or wpa_supplicant config removes iwd and impala together.
+  installed_pkgs="impala iwd"
+  batch_remove_ok=1
+  fallback_group_ok=1
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ $pkg_calls == *"pacman -Rns --noconfirm --ask 4 impala iwd"* &&
+    $pkg_calls != *"explicit:iwd"* ]] ||
+    fail "remove_retired_default_packages removes iwd when NetworkManager uses wpa_supplicant" "$pkg_calls"
+
+  # Active wifi.backend=iwd in [device] preserves iwd.service and keeps/marks iwd explicit during package removal.
+  nm_print_config="$iwd_nm_config"
   nm_state="enabled"
   iwd_state="enabled"
   systemctl_calls=""
   retire_conflicting_iwd_service
-  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
-    fail "empty /etc override masks /usr/lib wifi.backend=iwd default" "$systemctl_calls"
+  [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
+    fail "retire_conflicting_iwd_service preserves iwd when effective NM config selects iwd" "$systemctl_calls"
+  verify_network_stack_cutover
 
-  # Symlink to non-regular file (/dev/null) also masks /usr/lib default.
-  rm -f "$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
-  if ln -s /dev/null "$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf" 2>/dev/null &&
-    [[ -L $nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf ]]; then
-    iwd_state="enabled"
-    systemctl_calls=""
-    retire_conflicting_iwd_service
-    [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
-      fail "symlink to /dev/null masks /usr/lib wifi.backend=iwd default" "$systemctl_calls"
-  fi
-  rm -f "$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf" "$nm_root/usr/lib/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ $pkg_calls == *"explicit:iwd"* &&
+    $pkg_calls == *"pacman -Rns --noconfirm --ask 4 impala"* &&
+    $pkg_calls != *"pacman -Rns --noconfirm --ask 4 impala iwd"* &&
+    $pkg_calls != *"pacman -Rns --noconfirm --ask 4 iwd"* ]] ||
+    fail "remove_retired_default_packages keeps iwd when NetworkManager uses iwd (batch)" "$pkg_calls"
 
-  # Explicit wifi.backend=iwd in 20-* beats an earlier 10-* wpa_supplicant setting across directories.
-  printf '[device]\nwifi.backend = wpa_supplicant\n' >"$nm_root/etc/NetworkManager/conf.d/10-local.conf"
-  printf '# vendor opt-in\n[device] ; comment\nwifi.backend = iwd # keep\n' >"$nm_root/usr/lib/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+  # Dependency fallback groups also exclude iwd when NetworkManager uses iwd.
+  installed_pkgs="waybar impala iwd"
+  batch_remove_ok=0
+  fallback_group_ok=1
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ $pkg_calls == *"explicit:iwd"* &&
+    $pkg_calls == *"pacman -Rns --noconfirm --ask 4 impala"* &&
+    $pkg_calls != *" iwd"*$'\n'* ]] ||
+    fail "remove_retired_default_packages keeps iwd when NetworkManager uses iwd (fallback groups)" "$pkg_calls"
+
+  # Per-device [device-*] wifi.backend=iwd also preserves iwd.
+  nm_print_config="$device_iwd_nm_config"
   iwd_state="enabled"
   systemctl_calls=""
   retire_conflicting_iwd_service
   [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
-    fail "conf.d files sort by basename across directories (20-* beats 10-*)" "$systemctl_calls"
-  verify_network_stack_cutover
+    fail "per-device wifi.backend=iwd preserves iwd.service" "$systemctl_calls"
 
-  # Higher-numbered override replaces earlier wifi.backend=iwd, and bare wifi.backend outside [device] in next file does not leak.
-  printf '[device]\nwifi.backend = wpa_supplicant\n' >"$nm_root/etc/NetworkManager/conf.d/99-override.conf"
-  printf 'wifi.backend = iwd\n' >"$nm_root/etc/NetworkManager/conf.d/99zz-no-section.conf"
+  # Explicit wpa_supplicant removes protection and disables iwd.service.
+  nm_print_config="$wpa_override_nm_config"
   iwd_state="enabled"
   systemctl_calls=""
   retire_conflicting_iwd_service
   [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
-    fail "99-override sets wpa_supplicant and next file does not inherit [device] section" "$systemctl_calls"
+    fail "explicit wpa_supplicant retires iwd.service" "$systemctl_calls"
 
-  # NetworkManager.conf is evaluated before conf.d/*.conf.
-  rm -f "$nm_root/etc/NetworkManager/conf.d"/*.conf "$nm_root/usr/lib/NetworkManager/conf.d"/*.conf
-  printf '[device]\nwifi.backend = iwd\n' >"$nm_root/etc/NetworkManager/NetworkManager.conf"
-  printf '[device]\nwifi.backend = wpa_supplicant\n' >"$nm_root/usr/lib/NetworkManager/conf.d/10-wpa.conf"
-  iwd_state="enabled"
-  systemctl_calls=""
-  retire_conflicting_iwd_service
-  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
-    fail "conf.d drop-ins override NetworkManager.conf" "$systemctl_calls"
-  rm -f "$nm_root/etc/NetworkManager/NetworkManager.conf" "$nm_root/usr/lib/NetworkManager/conf.d/10-wpa.conf"
+  # On hosts with NetworkManager installed (like CI VM), verify real NetworkManager --print-config precedence:
+  # main NetworkManager.conf setting wifi.backend=iwd overrides vendor /usr/lib/NetworkManager/conf.d wpa_supplicant.
+  if command -v NetworkManager >/dev/null 2>&1; then
+    real_nm_root="$test_share/real-nm"
+    mkdir -p "$real_nm_root/usr/lib/NetworkManager/conf.d" "$real_nm_root/etc/NetworkManager/conf.d" "$real_nm_root/var/lib/NetworkManager"
+    printf '[device]\nwifi.backend=wpa_supplicant\n' >"$real_nm_root/usr/lib/NetworkManager/conf.d/20-vendor.conf"
+    printf '[device]\nwifi.backend=iwd\n' >"$real_nm_root/etc/NetworkManager/NetworkManager.conf"
+    : >"$real_nm_root/var/lib/NetworkManager/NetworkManager-intern.conf"
 
-  # NetworkManager disabled: leave iwd alone.
+    iwd_state="enabled"
+    systemctl_calls=""
+    retire_conflicting_iwd_service
+    [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
+      fail "real NetworkManager --print-config prefers main config iwd over vendor drop-in" "$systemctl_calls"
+    unset real_nm_root
+  fi
+
+  # NetworkManager disabled: leave iwd alone and preserve package.
   nm_state="disabled"
   iwd_state="enabled"
   systemctl_calls=""
@@ -535,7 +590,7 @@ cutover_fail_output=$(
     fail "retire_conflicting_iwd_service leaves iwd alone when NetworkManager is not enabled" "$systemctl_calls"
   verify_network_stack_cutover
 
-  # Silent no-op disable or failed config inspection aborts before leaving iwd enabled or dropping Wi-Fi.
+  # Silent no-op disable or failed NetworkManager --print-config aborts cleanly.
   nm_state="enabled"
   iwd_state="enabled"
   disable_sticks="yes"
@@ -547,7 +602,7 @@ cutover_fail_output=$(
   fi
   inspect_status=1
   if (retire_conflicting_iwd_service) 2>/dev/null; then
-    fail "retire_conflicting_iwd_service must fail when NetworkManager config inspection fails"
+    fail "retire_conflicting_iwd_service must fail when NetworkManager --print-config fails"
   fi
 )
 pass "Omarchy 4 upgrade retires iwd with NetworkManager and verifies the cutover"
