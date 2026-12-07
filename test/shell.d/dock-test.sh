@@ -166,6 +166,7 @@ const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?
 const dispatches = []
 const unsets = []
 const dockCtx = {
+  DockModel: dock,
   Hyprland: {
     focusedMonitor: { activeWorkspace: { id: 2 } },
     dispatch(expr) { dispatches.push(expr) }
