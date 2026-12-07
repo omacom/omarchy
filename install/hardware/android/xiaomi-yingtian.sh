@@ -10,11 +10,13 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
     install -D -o 0 -g 0 -m "$mode" "$file" "/$rel"
   done < <(find "$src" -type f -print0 | sort -z)
 
-  systemctl enable \
-    loa-thp.service \
-    loa-autorotate.service \
-    loa-backlight-watch.service \
-    loa-batterysecret.service 2>/dev/null || true
+  yingtian_units=(
+    loa-thp.service
+    loa-autorotate.service
+    loa-backlight-watch.service
+    loa-batterysecret.service
+  )
+  systemctl enable "${yingtian_units[@]}" 2>/dev/null || true
 
   systemctl --global enable \
     loa-osk.service \
@@ -22,4 +24,8 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
 
   systemd-hwdb update 2>/dev/null || true
   udevadm control --reload-rules 2>/dev/null || true
+
+  if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
+    systemctl start --no-block "${yingtian_units[@]}"
+  fi
 fi
