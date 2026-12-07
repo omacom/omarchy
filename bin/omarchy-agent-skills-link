@@ -20,7 +20,7 @@ if [[ ! -d $skills ]]; then
   exit 1
 fi
 
-dirs=(~/.agents/skills ~/.claude/skills ~/.codex/skills ~/.pi/agent/skills ~/.gemini/config/skills ~/.hermes/skills)
+dirs=(~/.agents/skills ~/.claude/skills ~/.codex/skills ~/.pi/agent/skills ~/.gemini/config/skills ~/.hermes/skills "${VIBE_HOME:-$HOME/.vibe}/skills")
 for profile in ~/.hermes/profiles/*/; do
   [[ -d $profile ]] && dirs+=("${profile%/}/skills")
 done
