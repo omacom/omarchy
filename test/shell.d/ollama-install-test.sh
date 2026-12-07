@@ -69,10 +69,6 @@ assert_ollama_package "Ollama installs the CUDA build on a Turing-or-newer NVIDI
 write_pci_devices 0x10de:0x1f82:0x030000
 assert_ollama_package "Ollama installs the CUDA build on a Turing NVIDIA GPU" ollama-cuda
 
-# NVIDIA GP104 [GTX 1080]: CUDA 13 builds nothing older than Turing.
-write_pci_devices 0x10de:0x1b80:0x030000
-assert_ollama_package "Ollama installs the CPU build on a pre-Turing NVIDIA GPU" ollama
-
 # AMD Navi 31 [Radeon RX 7900 XT], the card from issue #10380.
 write_pci_devices 0x1002:0x744c:0x030000
 assert_ollama_package "Ollama installs the ROCm build on an AMD GPU" ollama-rocm
@@ -89,9 +85,25 @@ assert_ollama_package "Ollama installs the CUDA build on a hybrid laptop with an
 write_pci_devices 0x8086:0xa780:0x030000 0x1002:0x744c:0x030000
 assert_ollama_package "Ollama installs the ROCm build on an AMD dGPU beside an Intel iGPU" ollama-rocm
 
+require_platform_fixtures "Ollama cases that can reach Apple platform detection"
+
+# NVIDIA GP104 [GTX 1080]: CUDA 13 builds nothing older than Turing.
+write_pci_devices 0x10de:0x1b80:0x030000
+assert_ollama_package "Ollama installs the CPU build on a pre-Turing NVIDIA GPU" ollama
+
 # ROCm does not exist on aarch64, so ollama-rocm doesn't either.
 write_pci_devices 0x1002:0x744c:0x030000
-assert_ollama_package "Ollama installs the CPU build on an aarch64 machine with an AMD GPU" ollama aarch64
+fake_platform "$tmp_dir/arm" aarch64
+OMARCHY_PROC_ROOT="$tmp_dir/arm/proc" assert_ollama_package "Ollama installs the CPU build on an aarch64 machine with an AMD GPU" ollama aarch64
+
+# An Apple Silicon Mac has no PCI GPU: its GPU runs Ollama through Vulkan, on Mesa's driver.
+write_pci_devices
+fake_platform "$tmp_dir/apple" aarch64-apple
+OMARCHY_PROC_ROOT="$tmp_dir/apple/proc" assert_ollama_package "Ollama installs the Vulkan build on an Apple Silicon Mac" ollama-vulkan aarch64
+
+# A Snapdragon laptop is ARM too, but ollama-vulkan is only known to run on Apple's GPU.
+fake_platform "$tmp_dir/qualcomm" aarch64-qualcomm
+OMARCHY_PROC_ROOT="$tmp_dir/qualcomm/proc" assert_ollama_package "Ollama installs the CPU build on a Snapdragon laptop" ollama aarch64
 
 # The Navi 31 HDMI audio function carries the AMD vendor ID but is not a GPU.
 write_pci_devices 0x1002:0xab30:0x040300
