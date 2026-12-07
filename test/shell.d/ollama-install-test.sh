@@ -69,10 +69,6 @@ assert_ollama_package "Ollama installs the CUDA build on a Turing-or-newer NVIDI
 write_pci_devices 0x10de:0x1f82:0x030000
 assert_ollama_package "Ollama installs the CUDA build on a Turing NVIDIA GPU" ollama-cuda
 
-# NVIDIA GP104 [GTX 1080]: CUDA 13 builds nothing older than Turing.
-write_pci_devices 0x10de:0x1b80:0x030000
-assert_ollama_package "Ollama installs the CPU build on a pre-Turing NVIDIA GPU" ollama
-
 # AMD Navi 31 [Radeon RX 7900 XT], the card from issue #10380.
 write_pci_devices 0x1002:0x744c:0x030000
 assert_ollama_package "Ollama installs the ROCm build on an AMD GPU" ollama-rocm
@@ -88,6 +84,12 @@ assert_ollama_package "Ollama installs the CUDA build on a hybrid laptop with an
 # AMD Navi 31 alongside Intel Raptor Lake-S integrated graphics.
 write_pci_devices 0x8086:0xa780:0x030000 0x1002:0x744c:0x030000
 assert_ollama_package "Ollama installs the ROCm build on an AMD dGPU beside an Intel iGPU" ollama-rocm
+
+require_platform_fixtures "Ollama cases that can reach Apple platform detection"
+
+# NVIDIA GP104 [GTX 1080]: CUDA 13 builds nothing older than Turing.
+write_pci_devices 0x10de:0x1b80:0x030000
+assert_ollama_package "Ollama installs the CPU build on a pre-Turing NVIDIA GPU" ollama
 
 # ROCm does not exist on aarch64, so ollama-rocm doesn't either.
 write_pci_devices 0x1002:0x744c:0x030000
