@@ -158,20 +158,29 @@ ShellRoot {
         root.check(!root.dockWindow.revealed && root.dockWindow.tucked, "touch-revealed dock auto-hides after timeout without hover leave")
 
         // Held touch on a slot keeps the dock open past the timeout, then restarts on release.
-        root.touchHideTimer.interval = 300
+        root.touchHideTimer.interval = 1000
         root.tap(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
-        tc.wait(200) // wait for reveal slide-in while touchHideTimer is still running
+        tc.wait(220) // wait for reveal slide-in while 1000ms timer has plenty of margin
+        root.touchHideTimer.interval = 150
         var hold = tc.touchEvent(root.appsSlot)
         hold.press(0, root.appsSlot, Math.round(root.appsSlot.width / 2), Math.round(root.appsSlot.height / 2))
         hold.commit()
-        root.check(root.appsSlot.pressed, "held touch presses the slot")
-        tc.wait(250) // past 300ms total since tap; touchHideTimer fires while pressed
+        root.check(root.appsSlot.pressed && root.dockWindow.revealed && root.dockWindow.anySlotPressed(), "held touch presses the slot while dock is revealed")
+        tc.wait(300) // past 150ms timeout measured from press
         root.check(root.dockWindow.revealed && !root.dockWindow.tucked, "dock stays revealed while touch is held past timeout")
         var rel = tc.touchEvent(root.appsSlot)
         rel.release(0, root.appsSlot, Math.round(root.appsSlot.width / 2), -50)
         rel.commit()
-        tc.wait(400)
+        tc.wait(300)
         root.check(!root.dockWindow.revealed && root.dockWindow.tucked, "dock auto-hides after held touch is released without clicking")
+
+        // Tapping an app slot via touch must also auto-hide cleanly (must not stick bodyHover).
+        root.touchHideTimer.interval = 1000
+        root.tap(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
+        tc.wait(220)
+        root.tap(root.appsSlot, Math.round(root.appsSlot.width / 2), Math.round(root.appsSlot.height / 2))
+        tc.wait(250)
+        root.check(!root.dockWindow.revealed && root.dockWindow.tucked, "dock auto-hides after tapping appsSlot (bodyHover=" + root.bodyHover.hovered + ")")
 
         // Pointer hover path: hover reveals, and clicking inside edgeTrigger while hovered must not toggle off.
         tc.mouseMove(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), 2)
