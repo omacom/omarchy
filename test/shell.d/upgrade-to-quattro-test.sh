@@ -338,129 +338,216 @@ pass "Omarchy 4 upgrade switches to greetd only once its configuration is writte
 
 # NetworkManager replaces iwd, so enabling NetworkManager must retire iwd and verify
 # both are never left enabled together unless wifi.backend=iwd opts back into it.
-transition_body=$(sed -n '/^apply_system_transition() {$/,/^apply_user_transition() {$/p' "$upgrade_to_quattro")
-[[ $transition_body == *"enable_system_service NetworkManager.service"* &&
-  $transition_body == *"retire_conflicting_iwd_service"* &&
-  $transition_body != *"systemctl disable iwd.service >/dev/null 2>&1 || true"* ]] ||
-  fail "apply_system_transition enforces iwd retirement instead of swallowing disable failures" "$transition_body"
+runs_before run_post_upgrade_migrations verify_network_stack_cutover ||
+  fail "the upgrade verifies the network stack cutover after post-upgrade migrations" "$steps"
 
-cleanup_body=$(function_body cleanup_retired_services)
-[[ $cleanup_body == *"retire_conflicting_iwd_service"* ]] ||
-  fail "cleanup_retired_services also enforces retiring iwd alongside NetworkManager" "$cleanup_body"
-
-post_migration_cutover=$(sed -n '/^run_post_upgrade_migrations$/,/^upgrade_completed=1$/p' "$upgrade_to_quattro")
-[[ $post_migration_cutover == *$'\nverify_network_stack_cutover\n'* ]] ||
-  fail "omarchy-upgrade-to-quattro verifies the network cutover before marking completion" "$post_migration_cutover"
+cutover_fail_output=$(
+  bash -c '
+    upgrade_completed=0
+    trap '\''printf "completed=%s\n" "$upgrade_completed"'\'' EXIT
+    for step in $(grep -xE "[a-z_0-9]+" <<<"$1"); do
+      [[ $step == "else" ]] && continue
+      eval "$step() { echo $step; }"
+    done
+    verify_network_stack_cutover() { echo verify_network_stack_cutover; return 1; }
+    run_as_user_omarchy() { :; }
+    warn() { :; }
+    log() { :; }
+    as_root() { echo "as_root $*"; }
+    gum() { return 1; }
+    boot_cmdline_unsafe=0 auto_reboot=0
+    set -euo pipefail
+    eval "$1"
+  ' bash "$upgrade_steps" </dev/null 2>/dev/null || true
+)
+[[ $cutover_fail_output == *"verify_network_stack_cutover"* && $cutover_fail_output == *"completed=0"* ]] ||
+  fail "failing verify_network_stack_cutover must abort before marking completion" "$cutover_fail_output"
 
 (
   eval "$(sed -n \
-    '/^fail() {$/,/^}$/p;/^system_unit_enabled() {$/,/^}$/p;/^networkmanager_uses_iwd() {$/,/^}$/p;/^retire_conflicting_iwd_service() {$/,/^}$/p;/^verify_network_stack_cutover() {$/,/^}$/p' \
+    '/^fail() {$/,/^}$/p;/^warn() {$/,/^}$/p;/^log() {$/,/^}$/p;/^enable_system_service() {$/,/^}$/p;/^system_unit_enabled() {$/,/^}$/p;/^networkmanager_backend() {$/,/^}$/p;/^networkmanager_uses_iwd() {$/,/^}$/p;/^retire_conflicting_iwd_service() {$/,/^}$/p;/^verify_network_stack_cutover() {$/,/^}$/p;/^cleanup_retired_services() {$/,/^}$/p' \
     "$upgrade_to_quattro")"
 
+  test_share=$(mktemp -d)
   nm_root=$(mktemp -d)
-  trap 'rm -rf "$nm_root"' EXIT
-  mkdir -p "$nm_root/etc/NetworkManager/conf.d"
+  trap 'rm -rf "$test_share" "$nm_root"' EXIT
+  mkdir -p "$nm_root/etc/NetworkManager/conf.d" "$nm_root/run/NetworkManager/conf.d" "$nm_root/usr/lib/NetworkManager/conf.d"
   export OMARCHY_NM_ROOT="$nm_root"
+
+  eval "$(
+    awk '
+      /^apply_system_transition\(\) \{$/ { inside = 1 }
+      /^apply_user_transition\(\) \{$/ { exit }
+      inside
+    ' "$upgrade_to_quattro" | sed "s|/usr/share/omarchy|$test_share|g"
+  )"
+
+  log() { :; }
+  warn() { :; }
+  apply_firewall_defaults() { :; }
+  normalize_login() { :; }
+  cleanup_retired_user_unit_files() { :; }
+  target_runtime_dir="$test_share/runtime"
 
   as_root() {
     case "$1" in
       systemctl)
         case "$2" in
+          enable)
+            systemctl_calls+="$*"$'\n'
+            if [[ $3 == "NetworkManager.service" ]]; then
+              nm_state="enabled"
+            fi
+            ;;
           is-enabled)
             case "$3" in
               NetworkManager.service)
                 echo "$nm_state"
-                [[ $nm_state == enabled || $nm_state == enabled-runtime ]]
+                [[ $nm_state == "enabled" || $nm_state == "enabled-runtime" ]]
                 ;;
               iwd.service)
                 echo "$iwd_state"
-                [[ $iwd_state == enabled || $iwd_state == enabled-runtime ]]
+                [[ $iwd_state == "enabled" || $iwd_state == "enabled-runtime" ]]
                 ;;
             esac
             ;;
           disable)
             systemctl_calls+="$*"$'\n'
-            ((disable_status == 0)) || return "$disable_status"
-            if [[ $3 == iwd.service && $disable_sticks != yes ]]; then
-              iwd_state=disabled
+            (( disable_status == 0 )) || return "$disable_status"
+            if [[ $3 == "iwd.service" && $disable_sticks != "yes" ]]; then
+              iwd_state="disabled"
             fi
             ;;
         esac
         ;;
-      awk)
+      bash)
+        (( inspect_status == 0 )) || return "$inspect_status"
         shift
-        command awk "$@"
+        command bash "$@"
+        ;;
+      tee)
+        cat >/dev/null
+        ;;
+      test)
+        return 1
         ;;
     esac
   }
 
-  # Standard quattro cutover: both enabled -> iwd disabled without --now, invariant passes.
-  nm_state=enabled
-  iwd_state=enabled
+  # Real execution of apply_system_transition enables NetworkManager and retires iwd without --now.
+  nm_state="disabled"
+  iwd_state="enabled"
   disable_status=0
-  disable_sticks=no
+  disable_sticks="no"
+  inspect_status=0
   systemctl_calls=""
-  retire_conflicting_iwd_service
-  [[ $iwd_state == disabled &&
+  apply_system_transition
+  [[ $nm_state == "enabled" && $iwd_state == "disabled" &&
     $systemctl_calls == *"systemctl disable iwd.service"* &&
     $systemctl_calls != *"--now"* ]] ||
-    fail "retire_conflicting_iwd_service disables iwd without --now" "$systemctl_calls"
+    fail "apply_system_transition enables NetworkManager and disables iwd without --now" "$systemctl_calls"
   verify_network_stack_cutover
 
-  # NetworkManager disabled: leave iwd alone.
-  nm_state=disabled
-  iwd_state=enabled
+  # Real execution of apply_system_transition fails when disabling iwd fails.
+  nm_state="disabled"
+  iwd_state="enabled"
+  disable_status=1
+  systemctl_calls=""
+  if (apply_system_transition) 2>/dev/null; then
+    fail "apply_system_transition must fail when disabling iwd.service fails"
+  fi
+
+  # Real execution of cleanup_retired_services also retires iwd and fails if disable fails.
+  nm_state="enabled"
+  iwd_state="enabled"
+  disable_status=0
+  systemctl_calls=""
+  cleanup_retired_services
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "cleanup_retired_services retires conflicting iwd alongside NetworkManager" "$systemctl_calls"
+
+  nm_state="enabled"
+  iwd_state="enabled"
+  disable_status=1
+  if (cleanup_retired_services) 2>/dev/null; then
+    fail "cleanup_retired_services must fail when disabling iwd.service fails"
+  fi
+  disable_status=0
+
+  # Same-name masking in /etc/NetworkManager/conf.d overrides /usr/lib vendor default via empty file.
+  printf '[device]\nwifi.backend = iwd\n' >"$nm_root/usr/lib/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+  : >"$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+  nm_state="enabled"
+  iwd_state="enabled"
   systemctl_calls=""
   retire_conflicting_iwd_service
-  [[ -z $systemctl_calls && $iwd_state == enabled ]] ||
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "empty /etc override masks /usr/lib wifi.backend=iwd default" "$systemctl_calls"
+
+  # Symlink to non-regular file (/dev/null) also masks /usr/lib default.
+  rm -f "$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+  if ln -s /dev/null "$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf" 2>/dev/null &&
+    [[ -L $nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf ]]; then
+    iwd_state="enabled"
+    systemctl_calls=""
+    retire_conflicting_iwd_service
+    [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+      fail "symlink to /dev/null masks /usr/lib wifi.backend=iwd default" "$systemctl_calls"
+  fi
+  rm -f "$nm_root/etc/NetworkManager/conf.d/20-omarchy-mac-wifi.conf" "$nm_root/usr/lib/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+
+  # Explicit wifi.backend=iwd in 20-* beats an earlier 10-* wpa_supplicant setting across directories.
+  printf '[device]\nwifi.backend = wpa_supplicant\n' >"$nm_root/etc/NetworkManager/conf.d/10-local.conf"
+  printf '# vendor opt-in\n[device] ; comment\nwifi.backend = iwd # keep\n' >"$nm_root/usr/lib/NetworkManager/conf.d/20-omarchy-mac-wifi.conf"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
+    fail "conf.d files sort by basename across directories (20-* beats 10-*)" "$systemctl_calls"
+  verify_network_stack_cutover
+
+  # Higher-numbered override replaces earlier wifi.backend=iwd, and bare wifi.backend outside [device] in next file does not leak.
+  printf '[device]\nwifi.backend = wpa_supplicant\n' >"$nm_root/etc/NetworkManager/conf.d/99-override.conf"
+  printf 'wifi.backend = iwd\n' >"$nm_root/etc/NetworkManager/conf.d/99zz-no-section.conf"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "99-override sets wpa_supplicant and next file does not inherit [device] section" "$systemctl_calls"
+
+  # NetworkManager.conf is evaluated before conf.d/*.conf.
+  rm -f "$nm_root/etc/NetworkManager/conf.d"/*.conf "$nm_root/usr/lib/NetworkManager/conf.d"/*.conf
+  printf '[device]\nwifi.backend = iwd\n' >"$nm_root/etc/NetworkManager/NetworkManager.conf"
+  printf '[device]\nwifi.backend = wpa_supplicant\n' >"$nm_root/usr/lib/NetworkManager/conf.d/10-wpa.conf"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "conf.d drop-ins override NetworkManager.conf" "$systemctl_calls"
+  rm -f "$nm_root/etc/NetworkManager/NetworkManager.conf" "$nm_root/usr/lib/NetworkManager/conf.d/10-wpa.conf"
+
+  # NetworkManager disabled: leave iwd alone.
+  nm_state="disabled"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
     fail "retire_conflicting_iwd_service leaves iwd alone when NetworkManager is not enabled" "$systemctl_calls"
   verify_network_stack_cutover
 
-  # Explicit wifi.backend=iwd opts out of disabling iwd.
-  cat >"$nm_root/etc/NetworkManager/conf.d/10-wifi.conf" <<'EOF'
-# User opt-in
-[device] ; inline comment
-wifi.backend = iwd # keep iwd
-EOF
-  nm_state=enabled
-  iwd_state=enabled
-  systemctl_calls=""
-  retire_conflicting_iwd_service
-  [[ -z $systemctl_calls && $iwd_state == enabled ]] ||
-    fail "retire_conflicting_iwd_service preserves iwd when wifi.backend=iwd is configured" "$systemctl_calls"
-  verify_network_stack_cutover
-
-  # Later override back to wpa_supplicant re-enables conflict detection.
-  cat >"$nm_root/etc/NetworkManager/conf.d/99-override.conf" <<'EOF'
-[device]
-wifi.backend = wpa_supplicant
-EOF
-  nm_state=enabled
-  iwd_state=enabled
-  systemctl_calls=""
-  retire_conflicting_iwd_service
-  [[ $iwd_state == disabled && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
-    fail "later NetworkManager override replaces earlier wifi.backend=iwd" "$systemctl_calls"
-
-  # Failing systemctl disable aborts the cutover.
-  nm_state=enabled
-  iwd_state=enabled
-  disable_status=1
-  disable_sticks=no
-  if (retire_conflicting_iwd_service) 2>/dev/null; then
-    fail "retire_conflicting_iwd_service must fail when systemctl disable iwd.service fails"
-  fi
-
-  # Silent no-op disable also aborts when iwd.service remains enabled.
-  disable_status=0
-  disable_sticks=yes
+  # Silent no-op disable or failed config inspection aborts before leaving iwd enabled or dropping Wi-Fi.
+  nm_state="enabled"
+  iwd_state="enabled"
+  disable_sticks="yes"
   if (retire_conflicting_iwd_service) 2>/dev/null; then
     fail "retire_conflicting_iwd_service must fail when iwd.service remains enabled"
   fi
-
-  # Final verification gate fails when both services are enabled without wifi.backend=iwd.
   if (verify_network_stack_cutover) 2>/dev/null; then
     fail "verify_network_stack_cutover must fail when both NetworkManager and iwd are enabled"
+  fi
+  inspect_status=1
+  if (retire_conflicting_iwd_service) 2>/dev/null; then
+    fail "retire_conflicting_iwd_service must fail when NetworkManager config inspection fails"
   fi
 )
 pass "Omarchy 4 upgrade retires iwd with NetworkManager and verifies the cutover"

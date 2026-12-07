@@ -1347,50 +1347,71 @@ enable_system_service() {
 system_unit_enabled() {
   local unit="$1" state
   state=$(as_root systemctl is-enabled "$unit" 2>/dev/null || true)
-  [[ $state == enabled || $state == enabled-runtime ]]
+  [[ $state == "enabled" || $state == "enabled-runtime" ]]
+}
+
+networkmanager_backend() {
+  as_root bash -c '
+    conf_root="$1"
+    files=()
+    main_conf="$conf_root/etc/NetworkManager/NetworkManager.conf"
+    [[ -f $main_conf ]] && files+=("$main_conf")
+
+    names=()
+    for dir in \
+      "$conf_root/usr/lib/NetworkManager/conf.d" \
+      "$conf_root/run/NetworkManager/conf.d" \
+      "$conf_root/etc/NetworkManager/conf.d"; do
+      [[ -d $dir ]] || continue
+      for entry in "$dir"/*.conf; do
+        [[ -e $entry || -L $entry ]] || continue
+        names+=("${entry##*/}")
+      done
+    done
+
+    if ((${#names[@]} > 0)); then
+      while IFS= read -r name; do
+        [[ -n $name ]] || continue
+        for dir in \
+          "$conf_root/etc/NetworkManager/conf.d" \
+          "$conf_root/run/NetworkManager/conf.d" \
+          "$conf_root/usr/lib/NetworkManager/conf.d"; do
+          candidate="$dir/$name"
+          if [[ -e $candidate || -L $candidate ]]; then
+            [[ -f $candidate ]] && files+=("$candidate")
+            break
+          fi
+        done
+      done < <(printf "%s\n" "${names[@]}" | LC_ALL=C sort -u)
+    fi
+
+    ((${#files[@]} > 0)) || exit 0
+    awk '\''
+      FNR == 1 { section = "" }
+      /^[[:space:]]*[#;]/ { next }
+      /^[[:space:]]*\[/ {
+        section = $0
+        sub(/^[[:space:]]*\[/, "", section)
+        sub(/\].*$/, "", section)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", section)
+        next
+      }
+      section == "device" && /^[[:space:]]*wifi\.backend[[:space:]]*=/ {
+        val = $0
+        sub(/^[^=]*=/, "", val)
+        sub(/[[:space:]]*[#;].*$/, "", val)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
+        backend = val
+      }
+      END { print backend }
+    '\'' "${files[@]}"
+  ' bash "${OMARCHY_NM_ROOT:-}"
 }
 
 networkmanager_uses_iwd() {
-  local conf_root="${OMARCHY_NM_ROOT:-}"
-  local file backend="" parsed=""
-
-  for file in \
-    "$conf_root/usr/lib/NetworkManager/conf.d"/*.conf \
-    "$conf_root/run/NetworkManager/conf.d"/*.conf \
-    "$conf_root/etc/NetworkManager/NetworkManager.conf" \
-    "$conf_root/etc/NetworkManager/conf.d"/*.conf; do
-    [[ -f $file ]] || continue
-    parsed=$(
-      as_root awk '
-        /^[[:space:]]*[#;]/ { next }
-        /^[[:space:]]*\[/ {
-          section = $0
-          sub(/^[[:space:]]*\[/, "", section)
-          sub(/\].*$/, "", section)
-          gsub(/^[[:space:]]+|[[:space:]]+$/, "", section)
-          next
-        }
-        section == "device" && /^[[:space:]]*wifi\.backend[[:space:]]*=/ {
-          val = $0
-          sub(/^[^=]*=/, "", val)
-          sub(/[[:space:]]*[#;].*$/, "", val)
-          gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
-          backend = val
-          seen = 1
-        }
-        END {
-          if (seen) {
-            printf "1:%s\n", backend
-          }
-        }
-      ' "$file" 2>/dev/null || true
-    )
-    if [[ $parsed == 1:* ]]; then
-      backend=${parsed#1:}
-    fi
-  done
-
-  [[ $backend == iwd ]]
+  local backend
+  backend=$(networkmanager_backend) || fail "Could not inspect NetworkManager configuration before retiring iwd.service."
+  [[ $backend == "iwd" ]]
 }
 
 retire_conflicting_iwd_service() {
