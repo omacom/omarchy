@@ -566,8 +566,13 @@ Item {
 
   // Cards come to rest when the clock finishes or a jump has been drawn.
   signal settled()
-  // A move started after the jump settles on its own finish instead.
-  function landed() { if (t >= 1) settled() }
+  // A move started after the jump settles on its own finish instead. Sizes
+  // the jump queued are taken here too, so the jump never outlives its turn:
+  // with nothing queued, a later hover must still move rather than jump.
+  function landed() {
+    flushSizes()
+    if (t >= 1) settled()
+  }
 
   readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck) }
 
