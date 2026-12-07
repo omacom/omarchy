@@ -205,7 +205,7 @@ if run_ddc DP-3 >/dev/null 2>&1; then
   fail "DDC brightness is refused an unwritable I2C device"
 fi
 (( $(grep -c ' detect --brief' "$call_log") == detect_count )) || \
-  { tail -n 3 "$call_log" >&2; ls -la "$i2c_dev_dir" >&2; }
+  { tail -n 3 "$call_log" >&2; ls -la "$i2c_dev_dir" >&2; fail "unwritable I2C devices never reach ddcutil"; }
 pass "unwritable I2C devices never reach ddcutil"
 
 rm -f "$i2c_dev_dir/i2c-9"
