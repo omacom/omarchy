@@ -680,18 +680,16 @@ function toggleDmenuSelection(selected, value) {
     : selected.filter(function(item) { return item !== value })
 }
 
-// Parses tab-separated records from `omarchy-menu-keybindings --records`:
-// "<display>\t<dispatcher>\t<arg>". Keeps any literal tabs inside <arg>.
-// <display> is the chord padded to a column, then "→ <action>": one line
-// laid out for a wide card. stackedOptions carry the same rows as dmenu
-// "<glyph>\t<label>\t<subtext>" options, the chord over its action, for a
-// card too narrow to hold the column.
+// Splits "<chord>  → <action>" into a dmenu "\t<chord>\t<action>" row,
+// the chord over its action, for a card too narrow for the chord column.
 function stackedKeybindingOption(display) {
   var arrow = display.indexOf(" → ")
   if (arrow < 0) return display
   return "\t" + display.slice(0, arrow).trim() + "\t" + display.slice(arrow + 3)
 }
 
+// Parses tab-separated records from `omarchy-menu-keybindings --records`:
+// "<display>\t<dispatcher>\t<arg>". Keeps any literal tabs inside <arg>.
 function parseKeybindingsRecords(raw) {
   var lines = String(raw || "").split("\n")
   var entries = []
