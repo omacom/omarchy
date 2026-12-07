@@ -1,8 +1,9 @@
-// Allow active local-console wheel sessions to perform standard desktop power,
-// networking, and removable-media actions on Android GKI kernels without extra
-// prompts while keeping remote/inactive sessions gated on admin authentication.
+// Allow wheel users to perform standard desktop power, networking, and
+// removable-media actions on seatless Android GKI kernels (no CONFIG_VT ->
+// subject.local and subject.active are false in logind, so gating on
+// subject.local/subject.active would reject the local desktop session).
 polkit.addRule(function(action, subject) {
-  if (!subject.local || !subject.active || !subject.isInGroup("wheel")) {
+  if (!subject.isInGroup("wheel")) {
     return;
   }
 

@@ -90,11 +90,11 @@ def want_osk() -> bool:
         with open(STATE_PATH, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         if not isinstance(data, dict):
-            raise TypeError("state must be a JSON object")
+            raise TypeError("state.json is not a JSON object")
         kb = bool(data.get("keyboard_attached", False))
         tm = bool(data.get("tablet_mode", False))
         return (not kb) or tm
-    except (OSError, json.JSONDecodeError, TypeError):
+    except (OSError, json.JSONDecodeError, TypeError, AttributeError):
         kb = bool(glob.glob(POGO_KB_HID_GLOB))
         tm = read_tablet_mode_sysfs()
         return (not kb) or tm

@@ -68,8 +68,12 @@ def active_layer_namespaces() -> set[str]:
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
         return set()
 
+    if not isinstance(data, dict):
+        return set()
     layers: set[str] = set()
     for mon in data.values():
+        if not isinstance(mon, dict):
+            continue
         levels = mon.get("levels", {})
         if not isinstance(levels, dict):
             continue
@@ -77,6 +81,8 @@ def active_layer_namespaces() -> set[str]:
             if not isinstance(level_entries, list):
                 continue
             for entry in level_entries:
+                if not isinstance(entry, dict):
+                    continue
                 ns = entry.get("namespace")
                 if ns:
                     layers.add(ns)
@@ -90,7 +96,7 @@ def read_display_transform() -> int:
         if not isinstance(data, dict):
             return 0
         return int(data.get("display_transform", 0)) % 4
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, AttributeError, json.JSONDecodeError):
         return 0
 
 
