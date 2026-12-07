@@ -63,6 +63,16 @@ fi
 PATH=$omarchy_wrapper_path
 unset omarchy_wrapper_dir omarchy_old_wrapper_dir omarchy_shims_dir omarchy_wrapper_path omarchy_shims_placed omarchy_remaining_path omarchy_path_entry
 
+# Arch's ROCm packages keep their commands in /opt/rocm/bin, which rocm-core's
+# /etc/profile.d/rocm.sh adds only for login shells.
+if [ -d /opt/rocm/bin ]; then
+  export ROCM_PATH="${ROCM_PATH:-/opt/rocm}"
+  case ":$PATH:" in
+    *":/opt/rocm/bin:"*) ;;
+    *) PATH="${PATH:+$PATH:}/opt/rocm/bin" ;;
+  esac
+fi
+
 # ~/.local/bin is appended, so system binaries keep precedence over it. Keep
 # this order in sync with the PAM PATH line from install/config/ssh-command-path.sh,
 # which covers SSH commands that run no shell setup at all.

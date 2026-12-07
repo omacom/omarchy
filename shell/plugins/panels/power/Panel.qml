@@ -347,9 +347,16 @@ Panel {
   implicitWidth: batteryPresent ? button.implicitWidth : 0
   implicitHeight: batteryPresent ? button.implicitHeight : 0
 
-  Connections {
-    target: PowerProfiles
-    function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
+  // Quickshell's PowerProfiles singleton constructs a synchronous QDBusInterface
+  // that blocks the shell main thread until power-profiles-daemon starts (which
+  // waits for multi-user.target). Defer touching PowerProfiles until startup
+  // finishes so the bar never stalls on slow background services during login.
+  Loader {
+    active: !(bar && bar.shell && bar.shell.startupDeferring)
+    sourceComponent: Connections {
+      target: PowerProfiles
+      function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
+    }
   }
 
   Connections {

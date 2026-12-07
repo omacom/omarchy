@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Bootloader securizat",
-    "description": "Treci la systemd-boot pentru Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Repornește în Tiny",
-    "description": "Doar Hyprland cu un terminal, pentru memorie puțină sau ca mod de revenire. Nimic nu se blochează la repaus. Până la omarchy system reboot tiny off"
+    "description": "Doar Hyprland, pentru memorie redusă sau ca modalitate de revenire. Fără blocare la repaus. Până la omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }
