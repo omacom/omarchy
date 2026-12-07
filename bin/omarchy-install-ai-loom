@@ -50,8 +50,18 @@ trap 'rm -rf "$work"' EXIT
 # release it would update to.
 curl -fsSL --retry 3 --retry-all-errors "$REPO_URL/releases/latest/download/manifest.json" -o "$work/manifest.json"
 version=$(jq -r '.version // empty' "$work/manifest.json")
-url=$(jq -r '.files["linux-desktop"].url // empty' "$work/manifest.json")
-sha256=$(jq -r '.files["linux-desktop"].sha256 // empty' "$work/manifest.json")
+# The manifest names the AppImage for each machine.
+if omarchy-hw-aarch64; then
+  kind="linux-arm64-desktop"
+else
+  kind="linux-desktop"
+fi
+url=$(jq -r --arg k "$kind" '.files[$k].url // empty' "$work/manifest.json")
+sha256=$(jq -r --arg k "$kind" '.files[$k].sha256 // empty' "$work/manifest.json")
+if [[ -z $url && $kind == "linux-arm64-desktop" ]]; then
+  echo "loom's newest release has no Arm build yet." >&2
+  exit 1
+fi
 if [[ -z $version || ! $url =~ ^https://github\.com/aaen-studios/loom/releases/download/ || ! $sha256 =~ ^[0-9a-f]{64}$ ]]; then
   echo "loom's release manifest is not in the expected format." >&2
   exit 1
