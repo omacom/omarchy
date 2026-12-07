@@ -1,5 +1,9 @@
 [Unit]
 Description=Cap app-graphical.slice MemoryMax on >=56 GiB hosts (64 GiB+ RAM)
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=shutdown.target
+Conflicts=shutdown.target
 ConditionMemory=>=56G
 
 [Service]

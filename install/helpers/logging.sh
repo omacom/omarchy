@@ -49,7 +49,8 @@ omarchy_leaf_platform() {
   local -n _platform_out="$2"
 
   case "$1" in
-    hardware/intel/* | \
+    hardware/amd/* | \
+      hardware/intel/* | \
       hardware/apple/* | \
       hardware/asus-rog.sh | \
       hardware/framework16.sh | \
@@ -78,11 +79,13 @@ omarchy_leaf_platform() {
       ;;
     hardware/n1x.sh | \
       hardware/fix-n1x-gpu-memory.sh | \
-      hardware/asus/fix-asus-proart-p14-speakers.sh)
+      hardware/asus/fix-asus-proart-p14-speakers.sh | \
+      hardware/asus/fix-asus-proart-p16-speakers.sh)
       _platform_out=aarch64-n1x
       return 0
       ;;
-    hardware/raspberrypi/*)
+    hardware/raspberrypi/* | \
+      hardware/radxa/*)
       _platform_out=aarch64
       return 0
       ;;
@@ -92,16 +95,23 @@ omarchy_leaf_platform() {
       hardware/acer/fix-acer-aspire-16-ai-boot.sh | \
       hardware/asus/fix-asus-zenbook-a16-speakers.sh | \
       hardware/asus/fix-asus-zenbook-a16-boot.sh | \
-      hardware/asus/fix-asus-zenbook-a16-wifi.sh | \
+      hardware/asus/fix-asus-zenbook-a16-nvme.sh | \
       hardware/asus/fix-asus-zenbook-a16-firmware.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-power.sh | \
       hardware/asus/fix-asus-zenbook-a14-boot.sh | \
+      hardware/asus/fix-asus-zenbook-a14-ux3407na-camera.sh | \
       hardware/asus/fix-asus-proart-pz13-speakers.sh | \
+      hardware/asus/vivobook-s14.sh | \
       hardware/asus/fix-asus-vivobook-s15-boot.sh | \
       hardware/asus/fix-asus-vivobook-s16-boot.sh | \
+      hardware/hp/fix-hp-omnibook-3-16-ct0-boot.sh | \
       hardware/hp/fix-hp-omnibook-3-speakers.sh | \
+      hardware/hp/fix-hp-omnibook-3-16-ct0-speakers.sh | \
+      hardware/hp/fix-hp-omnibook-5-sleep.sh | \
+      hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh | \
+      hardware/hp/fix-hp-omnibook-ultra-14-sleep.sh | \
       hardware/hp/fix-hp-omnibook-x14-boot.sh | \
       hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh | \
       hardware/lenovo/yoga-slim7x.sh | \
@@ -109,6 +119,8 @@ omarchy_leaf_platform() {
       hardware/lenovo/ideapad-slim-5x.sh | \
       hardware/microsoft/surface-pro-11.sh | \
       hardware/microsoft/fix-surface-pro-11-boot.sh | \
+      hardware/microsoft/surface-pro-12th-edition.sh | \
+      hardware/microsoft/surface-pro-12.sh | \
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
       hardware/samsung/galaxy-book4-edge-14.sh | \
