@@ -14,6 +14,10 @@ Item {
   property var publishSessionLocked: null
   property string omarchyPath: ""
 
+  // `lock.blank` in shell.json; false keeps the lock display lit (no DPMS off).
+  readonly property var lockConfig: shell && shell.lockConfig ? shell.lockConfig : ({})
+  readonly property bool blankEnabled: lockConfig.blank !== false
+
   readonly property string home: Quickshell.env("HOME")
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
@@ -371,6 +375,7 @@ Item {
   }
 
   function runBlank() {
+    if (!root.blankEnabled) return
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }
