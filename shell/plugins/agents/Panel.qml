@@ -1770,12 +1770,8 @@ Panel {
     return currencyPrefix(currency) + Commons.I18n.formatNumber(amount, 2)
   }
 
-  // A two-digit sample of a duration in the display language, such as
-  // "00h 00m" or "00 Std. 00 Min.", for sizing the column it is shown in.
-  function durationSample(key) {
-    var digits = Commons.I18n.formatNumber(0) + Commons.I18n.formatNumber(0)
-    return Commons.I18n.t(key).arg(digits).arg(digits)
-  }
+  // Use two localized digits in each duration sample for sizing the column.
+  readonly property string durationSampleDigits: Commons.I18n.formatNumber(0) + Commons.I18n.formatNumber(0)
 
   // The value column is as wide as the widest time left in the display
   // language ("19h 40m", "1 Tg. 22 Std."), so every meter, balance and spend
@@ -1784,13 +1780,13 @@ Panel {
     id: hoursMinutesMetrics
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: root.durationSample("agents.durationHoursMinutes")
+    text: Commons.I18n.t("agents.durationHoursMinutes").arg(root.durationSampleDigits).arg(root.durationSampleDigits)
   }
   TextMetrics {
     id: daysHoursMetrics
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: root.durationSample("agents.durationDaysHours")
+    text: Commons.I18n.t("agents.durationDaysHours").arg(root.durationSampleDigits).arg(root.durationSampleDigits)
   }
   readonly property real valueColumnWidth: Math.ceil(Math.max(hoursMinutesMetrics.advanceWidth, daysHoursMetrics.advanceWidth))
   // The share of a meter row its title takes: wide enough for the longest
