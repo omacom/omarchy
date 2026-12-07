@@ -155,6 +155,14 @@ printf '[Autologin]\nUser=alice\nSession=omarchy.desktop\n' >"$tree/etc/sddm.con
 printf '[Last]\nSession=/usr/share/wayland-sessions/omarchy.desktop\nUser=alice\n' >"$tree/var/lib/sddm/state.conf"
 assert_sddm_configuration "Omarchy's shipped SDDM configuration can migrate" stock
 
+printf '[Theme]\nCurrent=omarchy\n\n[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"
+assert_sddm_configuration "the older stock SDDM configuration with the Omarchy theme can migrate" stock
+
+printf '[Theme]\nCurrent=breeze\n\n[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"
+assert_sddm_configuration "a changed theme in the older stock drop-in opts out of the migration" custom
+
+printf '[Users]\nRememberLastUser=true\nRememberLastSession=true\n' >"$tree/etc/sddm.conf.d/99-omarchy-login.conf"
+
 printf '[Theme]\nCurrent=breeze\n[Autologin]\nUser=\n' >"$tree/etc/sddm.conf.d/kde_settings.conf"
 assert_sddm_configuration "a custom SDDM drop-in opts out of the migration" custom
 

@@ -129,7 +129,11 @@ sddm_configuration() (
       /etc/sddm.conf.d/10-wayland.conf)
         [[ $contents == $'[General]\nDisplayServer=wayland\n\n[Wayland]\nCompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.lua' ]] && continue ;;
       /etc/sddm.conf.d/99-omarchy-login.conf)
-        [[ $contents == $'[Users]\nRememberLastUser=true\nRememberLastSession=true' ]] && continue ;;
+        # Older stock installs also set the Omarchy theme in this file.
+        case $contents in
+          $'[Users]\nRememberLastUser=true\nRememberLastSession=true' | \
+            $'[Theme]\nCurrent=omarchy\n\n[Users]\nRememberLastUser=true\nRememberLastSession=true') continue ;;
+        esac ;;
       /etc/sddm.conf.d/autologin.conf)
         user=$(sddm_ini_value Autologin User "$file") || return 1
         [[ $user =~ $username_pattern && $contents == "$(printf '[Autologin]\nUser=%s\nSession=omarchy.desktop' "$user")" ]] && continue ;;
