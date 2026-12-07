@@ -18,6 +18,10 @@ assertEqual(dock.normalizePosition('diagonal'), 'bottom', 'dock falls back to th
 assertEqual(dock.normalizePosition(undefined), 'bottom', 'dock sits at the bottom by default')
 assert(dock.isVertical('right') && !dock.isVertical('top'), 'dock runs vertically on the left and right')
 assertEqual(dock.normalizeVisibility(undefined), 'first-app', 'dock hides once its workspace has a window by default')
+assertEqual(dock.specialWorkspaceName(null), '', 'dock sees no special workspace without monitor data')
+assertEqual(dock.specialWorkspaceName({}), '', 'dock sees no special workspace when none is open')
+assertEqual(dock.specialWorkspaceName({ specialWorkspace: { name: '' } }), '', 'dock treats an empty special workspace as closed')
+assertEqual(dock.specialWorkspaceName({ specialWorkspace: { name: 'special:scratchpad' } }), 'special:scratchpad', 'dock names the scratchpad covering the workspace')
 assertEqual(dock.normalizeVisibility('always'), 'always', 'dock accepts a valid visibility')
 assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
 assertEqual(dock.normalizeVisibility('sometimes'), 'first-app', 'dock falls back from an unknown visibility')
@@ -155,6 +159,11 @@ assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a cli
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
+const dockWindowQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
+assert(/present:.*!specialWorkspaceShown/.test(dockWindowQml),
+  'dock stays unmapped while a special workspace covers its screen')
+assert(/activespecial[\s\S]{0,160}refreshMonitors/.test(dockQml),
+  'dock refreshes monitor state when the special workspace changes')
 const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
 const dispatches = []
 const unsets = []
