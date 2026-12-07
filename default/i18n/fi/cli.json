@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Määritä sormenjälkilukija",
   "firstRun.keybindingsBody": "Super + K avaa pikanäppäinluettelon.\nSuper + Space avaa Omarchy-valikon.",
   "firstRun.keybindingsTitle": "Opettele pikanäppäimet",
+  "firstRun.recoveryKeyBody": "Levysi on lukittu tähän tietokoneeseen. Tallenna tämä avain korjauksen tai nollauksen varalle.",
+  "firstRun.recoveryKeyTitle": "Tallenna levyn palautusavain",
   "firstRun.themeBody": "Vaihda milloin tahansa näppäimillä Super + Ctrl + T",
   "firstRun.themeTitle": "Kokeile toista teemaa",
   "firstRun.wifiBody": "Napsauta määrittääksesi langattoman verkon.",

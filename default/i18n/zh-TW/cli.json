@@ -176,6 +176,8 @@
   "firstRun.fingerprintTitle": "設定指紋讀取器",
   "firstRun.keybindingsBody": "Super + K 查看速查表。\nSuper + Space 開啟 Omarchy Menu。",
   "firstRun.keybindingsTitle": "學習快捷鍵",
+  "firstRun.recoveryKeyBody": "你的磁碟已綁定這台電腦。請儲存此金鑰，以備維修或重設時使用。",
+  "firstRun.recoveryKeyTitle": "儲存你的磁碟復原金鑰",
   "firstRun.themeBody": "隨時可用 Super + Ctrl + T 更換。",
   "firstRun.themeTitle": "試試不同主題",
   "firstRun.wifiBody": "點擊以設定無線網路。",

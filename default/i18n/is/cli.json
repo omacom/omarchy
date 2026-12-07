@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Setja upp fingrafaralesara",
   "firstRun.keybindingsBody": "Super + K fyrir svindlblað.\nSuper + Space fyrir Omarchy-valmynd.",
   "firstRun.keybindingsTitle": "Læra flýtilykla",
+  "firstRun.recoveryKeyBody": "Diskurinn þinn er læstur við þessa tölvu. Vistaðu þennan lykil ef þörf verður á viðgerð eða endurstillingu.",
+  "firstRun.recoveryKeyTitle": "Vistaðu endurheimtarlykil disksins",
   "firstRun.themeBody": "Breyttu því hvenær sem er með Super + Ctrl + T",
   "firstRun.themeTitle": "Prófaðu annað þema",
   "firstRun.wifiBody": "Smelltu til að stilla þráðlausa netið.",

@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "ফিঙ্গারপ্রিন্ট রিডার সেটআপ করুন",
   "firstRun.keybindingsBody": "চিটশিটের জন্য Super + K।\nOmarchy Menu-এর জন্য Super + Space।",
   "firstRun.keybindingsTitle": "কীবাইন্ডিং শিখুন",
+  "firstRun.recoveryKeyBody": "আপনার ডিস্ক এই কম্পিউটারে লক করা আছে। মেরামত বা রিসেটের ক্ষেত্রে এই কীটি সংরক্ষণ করুন।",
+  "firstRun.recoveryKeyTitle": "আপনার ডিস্ক রিকভারি কী সংরক্ষণ করুন",
   "firstRun.themeBody": "Super + Ctrl + T দিয়ে যেকোনো সময় বদলাতে পারবেন",
   "firstRun.themeTitle": "ভিন্ন থিম চেষ্টা করুন",
   "firstRun.wifiBody": "ওয়্যারলেস নেটওয়ার্ক কনফিগার করতে ক্লিক করুন।",

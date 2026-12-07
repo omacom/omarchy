@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Configurar leitor de digitais",
   "firstRun.keybindingsBody": "Super + K para a folha de atalhos.\nSuper + Space para o Menu Omarchy.",
   "firstRun.keybindingsTitle": "Aprenda os atalhos",
+  "firstRun.recoveryKeyBody": "Seu disco está vinculado a este computador. Guarde esta chave em caso de reparo ou redefinição.",
+  "firstRun.recoveryKeyTitle": "Salve sua chave de recuperação do disco",
   "firstRun.themeBody": "Mude a qualquer hora com Super + Ctrl + T",
   "firstRun.themeTitle": "Experimente um tema diferente",
   "firstRun.wifiBody": "Clique para configurar a rede sem fio.",

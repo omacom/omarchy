@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Ujjlenyomat-olvasó beállítása",
   "firstRun.keybindingsBody": "Super + K a billentyűsúgóhoz.\nSuper + Space az Omarchy menühöz.",
   "firstRun.keybindingsTitle": "Billentyűkombinációk megismerése",
+  "firstRun.recoveryKeyBody": "A lemezed ehhez a számítógéphez van kötve. Mentsd el ezt a kulcsot javítás vagy visszaállítás esetére.",
+  "firstRun.recoveryKeyTitle": "Lemez helyreállítási kulcs mentése",
   "firstRun.themeBody": "Bármikor megváltoztathatod a Super + Ctrl + T billentyűkombinációval.",
   "firstRun.themeTitle": "Próbálj ki egy másik témát",
   "firstRun.wifiBody": "Kattints a vezeték nélküli hálózat beállításához.",

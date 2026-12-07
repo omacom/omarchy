@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Opsæt fingeraftrykslæser",
   "firstRun.keybindingsBody": "Super + K til genvejsoversigt.\nSuper + Space til Omarchy-menuen.",
   "firstRun.keybindingsTitle": "Lær tastaturgenveje",
+  "firstRun.recoveryKeyBody": "Din disk er låst til denne computer. Gem denne nøgle i tilfælde af reparation eller nulstilling.",
+  "firstRun.recoveryKeyTitle": "Gem din diskgendannelsesnøgle",
   "firstRun.themeBody": "Skift når som helst med Super + Ctrl + T",
   "firstRun.themeTitle": "Prøv et andet tema",
   "firstRun.wifiBody": "Klik for at konfigurere det trådløse netværk.",

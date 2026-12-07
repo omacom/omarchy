@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Parmak İzi Okuyucuyu Ayarla",
   "firstRun.keybindingsBody": "Kısayol listesi için Super + K.\nOmarchy Menüsü için Super + Space.",
   "firstRun.keybindingsTitle": "Klavye Kısayollarını Öğren",
+  "firstRun.recoveryKeyBody": "Diskiniz bu bilgisayara kilitli. Onarım veya sıfırlama ihtimaline karşı bu anahtarı kaydedin.",
+  "firstRun.recoveryKeyTitle": "Disk kurtarma anahtarınızı kaydedin",
   "firstRun.themeBody": "Super + Ctrl + T ile istediğiniz zaman değiştirin",
   "firstRun.themeTitle": "Farklı bir tema deneyin",
   "firstRun.wifiBody": "Kablosuz ağı yapılandırmak için tıklayın.",

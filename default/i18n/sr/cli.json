@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Подешавање читача отиска прста",
   "firstRun.keybindingsBody": "Super + K за пречице.\nSuper + Space за Omarchy мени.",
   "firstRun.keybindingsTitle": "Научите пречице",
+  "firstRun.recoveryKeyBody": "Ваш диск је везан за овај рачунар. Сачувајте овај кључ за случај поправке или ресетовања.",
+  "firstRun.recoveryKeyTitle": "Сачувајте кључ за опоравак диска",
   "firstRun.themeBody": "Промените је било када уз Super + Ctrl + T",
   "firstRun.themeTitle": "Испробајте другу тему",
   "firstRun.wifiBody": "Кликните да подесите бежичну мрежу.",

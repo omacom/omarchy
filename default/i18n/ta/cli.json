@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "கைரேகை ரீடர் அமைப்பு",
   "firstRun.keybindingsBody": "குறிப்புத்தாளுக்கு Super + K.\nOmarchy மெனுவுக்கு Super + Space.",
   "firstRun.keybindingsTitle": "விசைக் குறுக்குவழிகளை அறியவும்",
+  "firstRun.recoveryKeyBody": "உங்கள் வட்டு இந்தக் கணினியுடன் பூட்டப்பட்டுள்ளது. பழுது அல்லது மீட்டமைப்பு நேர்ந்தால் பயன்பட இந்த விசையைச் சேமிக்கவும்.",
+  "firstRun.recoveryKeyTitle": "உங்கள் வட்டு மீட்பு விசையைச் சேமிக்கவும்",
   "firstRun.themeBody": "Super + Ctrl + T மூலம் எப்போது வேண்டுமானாலும் மாற்றலாம்",
   "firstRun.themeTitle": "வேறு தீமை முயற்சிக்கவும்",
   "firstRun.wifiBody": "வயர்லெஸ் நெட்வொர்க்கை உள்ளமைக்க கிளிக் செய்யவும்.",
