@@ -6,8 +6,6 @@
 # See install/hardware/apple/brcmfmac-43602.sh for the NVRAM provenance, the
 # model gate, and why this does not also hard-code a cfg80211 country.
 
-: "${OMARCHY_PATH:=/usr/share/omarchy}"
-: "${OMARCHY_INSTALL:=$OMARCHY_PATH/install}"
 # shellcheck source=brcmfmac-43602.sh
 source "$OMARCHY_INSTALL/hardware/apple/brcmfmac-43602.sh"
 

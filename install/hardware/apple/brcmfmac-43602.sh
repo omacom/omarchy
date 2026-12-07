@@ -36,7 +36,7 @@ brcmfmac43602_packaged_fwdir() {
 }
 
 brcmfmac43602_nvram_src() {
-  printf '%s\n' "${OMARCHY_BRCMFMAC43602_NVRAM:-${OMARCHY_PATH:-/usr/share/omarchy}/default/firmware/apple/brcmfmac43602-pcie.txt}"
+  printf '%s\n' "${OMARCHY_BRCMFMAC43602_NVRAM:-$OMARCHY_PATH/default/firmware/apple/brcmfmac43602-pcie.txt}"
 }
 
 brcmfmac43602_dmi_vendor() {
