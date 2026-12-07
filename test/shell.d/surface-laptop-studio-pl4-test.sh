@@ -146,6 +146,19 @@ run_helper "$c"
   fail "must not lower a healthy 121 W PL4" "$(<"$c/rapl/constraint_2_power_limit_uw")"
 pass "leaves healthy 121 W PL4 untouched"
 
+# 6b. Leaves non-floor PL4 caps below PL1 (e.g. 25 W) untouched.
+c="$test_tmp/other-cap-pl4"
+setup_case "$c" "Microsoft Corporation" "Surface Laptop Studio" 45000000 64000000 25000000
+add_supply "$c" ADP1 Mains
+printf '1\n' >"$c/ps/ADP1/online"
+add_supply "$c" BAT1 Battery
+printf 'Full\n' >"$c/ps/BAT1/status"
+printf '100\n' >"$c/ps/BAT1/capacity"
+run_helper "$c"
+[[ $(<"$c/rapl/constraint_2_power_limit_uw") == "25000000" ]] ||
+  fail "must not override a non-floor 25 W PL4 cap" "$(<"$c/rapl/constraint_2_power_limit_uw")"
+pass "leaves non-floor 25 W PL4 cap untouched"
+
 # 7. Leaves other hardware models untouched (including Surface Laptop Studio 2).
 c="$test_tmp/other-model"
 setup_case "$c" "Microsoft Corporation" "Surface Laptop Studio 2" 45000000 64000000 15000000

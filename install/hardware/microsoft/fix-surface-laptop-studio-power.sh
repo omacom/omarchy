@@ -8,8 +8,9 @@
 # around 400-800 MHz until reboot.
 #
 # Install a udev rule that invokes omarchy-power-surface-pl4 only while PL4 is
-# clamped below 30 W, restoring PL4 to the firmware-configured PL2 (short_term)
-# limit once external power is online and the battery is non-discharging at >= 20%.
+# latched at its 15 W firmware floor (15000000 uW), restoring PL4 to the
+# firmware-configured PL2 (short_term) limit once external power is online and
+# the battery is non-discharging at >= 20%.
 
 udev_rules_dir=${OMARCHY_SURFACE_LAPTOP_STUDIO_UDEV_RULES_DIR:-/etc/udev/rules.d}
 run_udev_dir=${OMARCHY_SURFACE_LAPTOP_STUDIO_RUN_UDEV_DIR:-/run/udev}
@@ -29,25 +30,25 @@ ATTR{[dmi/id]sys_vendor}=="Microsoft Corporation", ATTR{[dmi/id]product_name}=="
 GOTO="surface_laptop_studio_pl4_end"
 LABEL="surface_laptop_studio_pl4_start"
 
-# Check once intel-rapl:0 appears at boot (often after power_supply) if PL4 is clamped (< 30 W).
+# Check once intel-rapl:0 appears at boot (often after power_supply) if PL4 is at the 15 W floor.
 ACTION=="add|change", SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", \
   ATTR{constraint_2_name}=="peak_power", \
-  ATTR{constraint_2_power_limit_uw}=="[1-9]??????|[12]???????", \
+  ATTR{constraint_2_power_limit_uw}=="15000000", \
   TEST=="/usr/bin/omarchy-power-surface-pl4", \
   RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-power-surface-pl4"
 
-# Re-check when external power connects while PL4 is still clamped (< 30 W).
+# Re-check when external power connects while PL4 is still at the 15 W floor.
 ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", ATTR{online}=="1", \
   ATTR{[powercap/intel-rapl:0]constraint_2_name}=="peak_power", \
-  ATTR{[powercap/intel-rapl:0]constraint_2_power_limit_uw}=="[1-9]??????|[12]???????", \
+  ATTR{[powercap/intel-rapl:0]constraint_2_power_limit_uw}=="15000000", \
   TEST=="/usr/bin/omarchy-power-surface-pl4", \
   RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-power-surface-pl4"
 
-# Re-check when a charging/full battery reaches >= 20% while PL4 is still clamped (< 30 W).
+# Re-check when a charging/full battery reaches >= 20% while PL4 is still at the 15 W floor.
 ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Battery", ATTR{status}=="Charging|Full|Not charging", \
   ATTR{capacity}=="[2-9][0-9]|100", \
   ATTR{[powercap/intel-rapl:0]constraint_2_name}=="peak_power", \
-  ATTR{[powercap/intel-rapl:0]constraint_2_power_limit_uw}=="[1-9]??????|[12]???????", \
+  ATTR{[powercap/intel-rapl:0]constraint_2_power_limit_uw}=="15000000", \
   TEST=="/usr/bin/omarchy-power-surface-pl4", \
   RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-power-surface-pl4"
 

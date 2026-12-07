@@ -22,6 +22,7 @@ else
 fi
 
 min_battery_capacity=20
+stuck_pl4_uw=15000000
 
 usage() {
   echo "Usage: omarchy-power-surface-pl4" >&2
@@ -114,10 +115,11 @@ power_conditions_met() {
 is_surface_laptop_studio || exit 0
 read_rapl_limits || exit 0
 
-# Only intervene when PL4 is clamped below sustained PL1 (the low-battery
-# firmware floor is 15 W vs. 35-45 W PL1). Healthy boots report PL4 >= PL2.
-(( pl1 > 0 && pl2 >= pl1 )) || exit 0
-(( pl4 > 0 && pl4 < pl1 )) || exit 0
+# Only intervene when PL4 is latched at the exact 15 W low-battery firmware
+# floor (15000000 uW, matching O_CPU_PEAK min in the Surface Laptop Studio
+# SMF blobs) so other caps (manual tuning or a future SMF daemon) are untouched.
+(( pl1 > 0 && pl2 >= pl1 && pl2 > stuck_pl4_uw )) || exit 0
+(( pl4 == stuck_pl4_uw )) || exit 0
 
 power_conditions_met || exit 0
 
