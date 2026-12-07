@@ -18,7 +18,25 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+assertEqual(idle.secondsFromConfig(undefined, 10), 10, 'idle falls back when a timeout is not configured')
+assertEqual(idle.keyboardBacklightAction(true, false, false), 'off', 'keyboard backlight turns off when input goes idle')
+assertEqual(idle.keyboardBacklightAction(true, true, false), '', 'keyboard backlight does not blank twice')
+assertEqual(idle.keyboardBacklightAction(true, true, true), 'off', 'keyboard backlight blanks again after a wake restored it')
+assertEqual(idle.keyboardBacklightAction(false, true, false), 'restore', 'keyboard backlight restores on input')
+assertEqual(idle.keyboardBacklightAction(false, true, true), 'restore', 'keyboard backlight restores on input even when a reassert is pending')
+assertEqual(idle.keyboardBacklightAction(false, false, false), '', 'keyboard backlight leaves a light it did not blank alone')
 JS
+
+idle_dir="$ROOT/shell/plugins/services/idle"
+config_timeout=$(jq -r '.idle.keyboardBacklight' "$ROOT/config/omarchy/shell.json")
+[[ $config_timeout =~ ^[0-9]+$ ]] && (( config_timeout > 0 )) || fail "keyboard backlight idle is on in the default shell.json" "got $config_timeout"
+grep -Fq "defaultKeyboardBacklightSeconds: $config_timeout" "$idle_dir/Service.qml" ||
+  fail "keyboard backlight default matches shell.json" "shell.json has $config_timeout"
+grep -Fq 'respectInhibitors: false' "$idle_dir/KeyboardBacklightIdle.qml" ||
+  fail "keyboard backlight idle ignores inhibitors"
+grep -Fq 'keyboardBacklight.reassert()' "$idle_dir/Service.qml" ||
+  fail "keyboard backlight blanks again after the idle cycle's wake"
+pass "keyboard backlight idle is on by default and input-only"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
