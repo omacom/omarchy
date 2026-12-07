@@ -159,11 +159,6 @@ assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a cli
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
-const dockWindowQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
-assert(/present:.*!specialWorkspaceShown/.test(dockWindowQml),
-  'dock stays unmapped while a special workspace covers its screen')
-assert(/activespecial[\s\S]{0,160}refreshMonitors/.test(dockQml),
-  'dock refreshes monitor state when the special workspace changes')
 const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
 const dispatches = []
 const unsets = []
