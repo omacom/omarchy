@@ -32,6 +32,8 @@ ShellRoot {
     authStoreOwner.updateManifest("omarchy.lock", { version: "kept" })
     var api = apiComponent.createObject(null, {
       pluginId: caller,
+      dockConfig: { position: "left", visibility: "always", pinned: ["folio"] },
+      defaultDockConfig: { position: "bottom", pinned: ["folio", "omarchy-browser"] },
       idleConfig: { screensaver: 60, lock: 120 },
       _serviceLookup: function(requestedId) {
         return requestedId === caller ? root.ownService : null
@@ -76,6 +78,11 @@ ShellRoot {
       ownSettings: api.updateEntryInline(caller, {}) === true,
       foreignSettings: api.updateEntryInline("omarchy.lock", {}) === false,
       detachedIdleConfig: api.idleConfig.screensaver === 60 && api.idleConfig.lock === 120,
+      detachedDockConfig: api.dockConfig.position === "left"
+        && api.dockConfig.visibility === "always"
+        && api.dockConfig.pinned.length === 1 && api.dockConfig.pinned[0] === "folio"
+        && api.defaultDockConfig.position === "bottom"
+        && api.defaultDockConfig.pinned.length === 2,
       authStoreOwnerRetains: authStoreOwner.has("omarchy.lock") === true,
       authStoreOwnerRemembersTrust: authStoreOwner.isTrusted("omarchy.lock") === true,
       authStoreOwnerUpdatesManifest: root.ownService.manifest

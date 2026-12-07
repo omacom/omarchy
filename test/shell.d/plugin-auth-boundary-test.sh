@@ -8,6 +8,7 @@ shell_qml="$ROOT/shell/shell.qml"
 bar_qml="$ROOT/shell/plugins/bar/Bar.qml"
 plugin_shell_api="$ROOT/shell/services/PluginShellApi.qml"
 idle_service="$ROOT/shell/plugins/services/idle/Service.qml"
+dock_service="$ROOT/shell/plugins/dock/Dock.qml"
 
 # Normalize horizontal and vertical whitespace so the wiring assertions survive
 # harmless QML reflow. The runtime fixture below behaviorally covers
@@ -116,6 +117,76 @@ qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicIdleConfigFor\( 
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
+qml_matches "$shell_qml" 'dockConfig: *shell\.publicDockConfigFor\( *manifest *\)' ||
+  fail "cloned dock services do not receive their configured dock settings"
+qml_matches "$shell_qml" 'defaultDockConfig: *shell\.publicDefaultDockConfigFor\( *manifest *\)' ||
+  fail "cloned dock services do not receive default dock settings"
+qml_matches "$shell_qml" 'shellApi\.dockConfig *= *shell\.publicDockConfigFor\( *shellManifest *\)' ||
+  fail "cloned dock service configuration does not refresh"
+qml_matches "$shell_qml" 'shellApi\.defaultDockConfig *= *shell\.publicDefaultDockConfigFor\( *shellManifest *\)' ||
+  fail "cloned dock service default configuration does not refresh"
+qml_matches "$dock_service" 'shell *&& *shell\.dockConfig *\? *shell\.dockConfig *: *\(\{\}\)' ||
+  fail "the dock service does not consume its scoped configuration"
+qml_matches "$dock_service" 'shell *&& *shell\.defaultDockConfig *\? *shell\.defaultDockConfig *: *\(\{\}\)' ||
+  fail "the dock service does not consume its scoped default configuration"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const shellSource = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const dockSource = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
+const extractFn = (src, name) => {
+  const m = src.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\1\\}`, 'm'))
+  if (!m) throw new Error('missing function ' + name)
+  return m[0]
+}
+const hostDock = { position: 'left', visibility: 'always', pinned: ['folio', 'omarchy-browser'] }
+const hostDefaults = { position: 'bottom', visibility: 'first-app', pinned: ['folio', 'omarchy-terminal'] }
+const scope = {
+  Util: { isPlainObject: v => !!v && typeof v === 'object' && !Array.isArray(v) },
+  shell: {
+    shellConfig: { dock: hostDock },
+    defaultsConfig: { dock: hostDefaults },
+  },
+}
+vm.createContext(scope)
+vm.runInContext([
+  extractFn(shellSource, 'manifestHasKind'),
+  extractFn(shellSource, 'publicDockConfigFor'),
+  extractFn(shellSource, 'publicDefaultDockConfigFor'),
+].join('\n'), scope)
+scope.shell.manifestHasKind = scope.manifestHasKind
+
+const dockClone = { id: 'user.dock', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.dock' } }
+const idleClone = { id: 'user.idle', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.idle' } }
+const plainPlugin = { id: 'user.other', kinds: ['service'] }
+
+const clonedCfg = scope.publicDockConfigFor(dockClone)
+const clonedDefaults = scope.publicDefaultDockConfigFor(dockClone)
+assertEqual(clonedCfg.position, 'left', 'dock clone receives user dock position')
+assertEqual(clonedCfg.pinned.join(','), 'folio,omarchy-browser', 'dock clone receives user pinned apps')
+assertEqual(clonedDefaults.pinned.join(','), 'folio,omarchy-terminal', 'dock clone receives default pinned apps')
+
+clonedCfg.pinned.push('tampered')
+clonedDefaults.pinned.push('tampered')
+assertEqual(hostDock.pinned.join(','), 'folio,omarchy-browser', 'mutating cloned dockConfig does not mutate host shellConfig')
+assertEqual(hostDefaults.pinned.join(','), 'folio,omarchy-terminal', 'mutating cloned defaultDockConfig does not mutate host defaultsConfig')
+
+assertEqual(Object.keys(scope.publicDockConfigFor(idleClone)).length, 0, 'non-dock clone receives empty dockConfig')
+assertEqual(Object.keys(scope.publicDefaultDockConfigFor(plainPlugin)).length, 0, 'ordinary plugin receives empty defaultDockConfig')
+const nonServiceSpoof = { id: 'user.widget', kinds: ['bar-widget'], omarchy: { clonedFrom: 'omarchy.dock' } }
+assertEqual(Object.keys(scope.publicDockConfigFor(nonServiceSpoof)).length, 0, 'non-service plugin spoofing omarchy.dock receives empty dockConfig')
+assertEqual(Object.keys(scope.publicDefaultDockConfigFor(nonServiceSpoof)).length, 0, 'non-service plugin spoofing omarchy.dock receives empty defaultDockConfig')
+
+const dockConfigExpr = dockSource.match(/readonly property var dockConfig:\s*([\s\S]*?)\n\s*readonly property var defaultDockConfig:/)[1].trim()
+const defaultDockExpr = dockSource.match(/readonly property var defaultDockConfig:\s*([\s\S]*?)\n\s*readonly property string position:/)[1].trim()
+const scopedDock = vm.runInNewContext(`(${dockConfigExpr})`, { shell: { dockConfig: { visibility: 'always', pinned: ['folio'] } } })
+const scopedDefault = vm.runInNewContext(`(${defaultDockExpr})`, { shell: { defaultDockConfig: { pinned: ['omarchy-browser'] } } })
+assertEqual(scopedDock.visibility, 'always', 'Dock.qml falls back to scoped shell.dockConfig')
+assertEqual(scopedDefault.pinned[0], 'omarchy-browser', 'Dock.qml falls back to scoped shell.defaultDockConfig')
+const firstPartyDock = vm.runInNewContext(`(${dockConfigExpr})`, { shell: { shellConfig: { dock: { position: 'right' } }, dockConfig: { position: 'left' } } })
+assertEqual(firstPartyDock.position, 'right', 'Dock.qml still prefers host shell.shellConfig.dock when present')
+JS
 bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
   grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||

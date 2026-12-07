@@ -428,6 +428,22 @@ ShellRoot {
     return JSON.parse(JSON.stringify(idle))
   }
 
+  function publicDockConfigFor(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!shell.manifestHasKind(manifest, "service") || !metadata || String(metadata.clonedFrom || "") !== "omarchy.dock") return ({})
+    var dock = shell.shellConfig && Util.isPlainObject(shell.shellConfig.dock)
+      ? shell.shellConfig.dock : ({})
+    return JSON.parse(JSON.stringify(dock))
+  }
+
+  function publicDefaultDockConfigFor(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!shell.manifestHasKind(manifest, "service") || !metadata || String(metadata.clonedFrom || "") !== "omarchy.dock") return ({})
+    var dock = shell.defaultsConfig && Util.isPlainObject(shell.defaultsConfig.dock)
+      ? shell.defaultsConfig.dock : ({})
+    return JSON.parse(JSON.stringify(dock))
+  }
+
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
@@ -687,6 +703,8 @@ ShellRoot {
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
+      dockConfig: shell.publicDockConfigFor(manifest),
+      defaultDockConfig: shell.publicDefaultDockConfigFor(manifest),
       idleConfig: shell.publicIdleConfigFor(manifest),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
@@ -955,6 +973,8 @@ ShellRoot {
       var descriptor = _pluginShellApiDescriptors[shellKey]
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
+      shellApi.dockConfig = shell.publicDockConfigFor(shellManifest)
+      shellApi.defaultDockConfig = shell.publicDefaultDockConfigFor(shellManifest)
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
     }
     for (var entryKey in _pluginBarEntryShellApis)
