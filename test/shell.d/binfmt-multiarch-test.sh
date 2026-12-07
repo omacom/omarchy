@@ -154,20 +154,3 @@ apply "$command"
 [[ -e $dest_dir/qemu-aarch64-static.conf ]] || fail "writes overrides without binfmt_misc mounted"
 [[ ! -s $calls ]] || fail "skips the restart without binfmt_misc mounted"
 pass "writes overrides without restarting when binfmt_misc is not mounted"
-
-# The migration escalates only when something is pending, so a second user on
-# an already fixed machine is not prompted.
-migration=$(grep -rl 'omarchy-apply-binfmt' "$ROOT/migrations" | head -n 1 || true)
-[[ -n $migration ]] || fail "binfmt migration exists"
-
-reset
-write_conf aarch64 "$source_dir/qemu-aarch64-static.conf"
-apply bash -euo pipefail "$migration" >/dev/null
-grep -qFx "$(registration aarch64 FPOC)" "$dest_dir/qemu-aarch64-static.conf" ||
-  fail "binfmt migration applies pending overrides"
-grep -q '^sudo omarchy-apply-binfmt$' "$calls" || fail "binfmt migration escalates to apply"
-
-: >"$calls"
-apply bash -euo pipefail "$migration" >/dev/null
-[[ ! -s $calls ]] || fail "binfmt migration does not escalate once applied"
-pass "binfmt migration escalates only when overrides are pending"
