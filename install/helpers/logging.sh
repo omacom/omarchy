@@ -114,6 +114,7 @@ omarchy_leaf_platform() {
       hardware/microsoft/surface-pro-11.sh | \
       hardware/microsoft/fix-surface-pro-11-boot.sh | \
       hardware/microsoft/surface-pro-12th-edition.sh | \
+      hardware/microsoft/surface-pro-12.sh | \
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
       hardware/samsung/galaxy-book4-edge-14.sh | \
