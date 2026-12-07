@@ -958,6 +958,7 @@ jq -e 'length > 0' <<<"$fallback_geom" >/dev/null ||
 # An unrelated shell.json change (such as a dock setting) must not clear the
 # fallback or trigger an activeBarId binding loop that strands the shell with
 # no bar.
+failures_before_config=$(grep -Fc "bar option $broken_bar_id failed to load, falling back to omarchy.bar" "$SCRATCH_LOG" || true)
 jq '.dock = ((.dock // {}) + {position: "left"})' \
   "$SCRATCH_HOME/.config/omarchy/shell.json" >"$SCRATCH_HOME/.config/omarchy/shell.json.tmp"
 mv "$SCRATCH_HOME/.config/omarchy/shell.json.tmp" "$SCRATCH_HOME/.config/omarchy/shell.json"
@@ -968,20 +969,30 @@ sleep 0.3
 if grep -Fq 'Binding loop detected for property "activeBarId"' "$SCRATCH_LOG"; then
   fail_with_log "unrelated config change triggered an activeBarId binding loop"
 fi
+failures_after_config=$(grep -Fc "bar option $broken_bar_id failed to load, falling back to omarchy.bar" "$SCRATCH_LOG" || true)
+(( failures_after_config == failures_before_config )) ||
+  fail_with_log "unrelated config change retried the already-failed custom bar"
 jq -e 'length > 0' <<<"$(scratch_ipc shell debugBarGeometry)" >/dev/null ||
   fail_with_log "fallback bar disappeared after an unrelated shell.json change"
 
-# Retrying a still-broken bar via plugin reload must also fall back cleanly
-# without a binding loop.
+# Retrying a still-broken bar via plugin reload must actually retry the bar
+# (clearing failedBarId) and then fall back cleanly without a binding loop.
+failures_before_reload=$(grep -Fc "bar option $broken_bar_id failed to load, falling back to omarchy.bar" "$SCRATCH_LOG" || true)
 scratch_ipc shell reloadPlugins >/dev/null
 reloaded_geom=""
+failures_after_reload="$failures_before_reload"
 for _ in {1..80}; do
-  reloaded_geom=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
-  if jq -e 'length > 0' <<<"$reloaded_geom" >/dev/null 2>&1; then
-    break
+  failures_after_reload=$(grep -Fc "bar option $broken_bar_id failed to load, falling back to omarchy.bar" "$SCRATCH_LOG" || true)
+  if (( failures_after_reload > failures_before_reload )); then
+    reloaded_geom=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e 'length > 0' <<<"$reloaded_geom" >/dev/null 2>&1; then
+      break
+    fi
   fi
   sleep 0.1
 done
+(( failures_after_reload > failures_before_reload )) ||
+  fail_with_log "plugin reload did not retry the failed custom bar"
 if grep -Fq 'Binding loop detected for property "activeBarId"' "$SCRATCH_LOG"; then
   fail_with_log "plugin reload with a broken bar triggered an activeBarId binding loop"
 fi
