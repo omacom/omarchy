@@ -129,9 +129,7 @@ internet_probes() {
     probes+=("$ip")
   done
 
-  if (( ${#probes[@]} > 0 )); then
-    printf '%s\n' "${probes[@]}"
-  fi
+  printf '%s\n' "${probes[@]}"
 }
 
 ping_latency_ms() {
@@ -145,21 +143,14 @@ ping_latency_ms() {
 # well-known resolver are common enough to plan for, and probing concurrently
 # keeps a sample within the same timeout as a single ping.
 ping_internet_ms() {
-  local tmpdir=$1
-  local host index=0 pids=()
+  local host
 
-  for host in $(internet_probes); do
-    ping_latency_ms "$host" >"$tmpdir/internet.$index" &
-    pids+=($!)
-    index=$((index + 1))
-  done
-
-  if (( ${#pids[@]} > 0 )); then
-    wait "${pids[@]}" 2>/dev/null
-  fi
-
-  cat "$tmpdir"/internet.* 2>/dev/null |
-    awk 'NF { if (best == "" || $1 + 0 < best + 0) best = $1 } END { if (best != "") print best }'
+  {
+    for host in $(internet_probes); do
+      ping_latency_ms "$host" &
+    done
+    wait
+  } | awk 'NF { if (best == "" || $1 + 0 < best + 0) best = $1 } END { if (best != "") print best }'
 }
 
 print_ping_samples() {
@@ -177,7 +168,7 @@ print_ping_samples() {
     router_pid=$!
   fi
 
-  ping_internet_ms "$tmpdir" >"$internet_file" &
+  ping_internet_ms >"$internet_file" &
   internet_pid=$!
 
   if [[ -n $router_pid ]]; then
