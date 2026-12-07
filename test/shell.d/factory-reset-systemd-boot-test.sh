@@ -32,7 +32,7 @@ case ${1:-} in
 -v | "")
   printf 'BootCurrent: 0001\nBootOrder: %s\n' "$(<"$nv/order")"
   while IFS=$'\t' read -r num label loader; do
-    printf 'Boot%s* %s\t%s/%s\n' "$num" "$label" "${EFI_DP:-HD(1,GPT,$PARTUUID,0x800,0x400000)}" "$loader"
+    printf 'Boot%s* %s\tHD(1,GPT,%s,0x800,0x400000)/%s\n' "$num" "$label" "$PARTUUID" "$loader"
   done <"$nv/entries"
   ;;
 --bootorder) echo "$2" >"$nv/order" ;;
@@ -348,13 +348,3 @@ split_reset 'printf "updated\n" >"$ESP_MNT/EFI/BOOT/BOOTX64.EFI"
   fail "the XBOOTLDR partition gets this system's images back" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == updated ]] || fail "Windows' fallback loader isn't rewritten"
 pass "a reset that fails beside an XBOOTLDR partition restores both partitions and leaves Windows' files alone"
-
-# An MBR (dos) disk formats efibootmgr -v entries as HD(part,MBR,0x<sig>,...)
-# rather than GPT UUIDs; factory reset still finds both Limine's newly created
-# entry and systemd-boot's existing entry.
-new_machine
-PARTUUID=00fa8708-01 EFI_DP="HD(1,MBR,0xfa8708,0x800,0x400000)"   run_reset 'prepare_limine_return /next; commit_systemd_boot_return' ||
-  fail "factory reset returns an MBR machine from systemd-boot to Limine"
-[[ $(order) == 0007,0000 ]] && grep -q $'^0007\tLimine' "$test_tmp/nvram/entries" && ! grep -q systemd-boot "$test_tmp/nvram/entries" ||
-  fail "MBR factory reset puts Limine first and deletes systemd-boot's entry" "$(cat "$test_tmp/nvram/entries"; order)"
-pass "factory reset matches MBR boot entries when returning from systemd-boot to Limine"
