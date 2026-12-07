@@ -214,9 +214,7 @@ Fallbacks:
   migration that repoints it only runs for users who run an update — the
   opposite of who the notifier is for. The alias can be dropped once installs
   have run migration `1785095882`.
-- The notifier is ordered after `graphical-session.target`, so an action that
-  launches through `uwsm-app` cannot block the target that gates UWSM's app
-  daemon.
+- The notifier is ordered after `graphical-session.target`, which is reached once `omarchy-system-session finalize` has imported the compositor's environment and signalled readiness.
 - The notifier waits for a live notification server before sending, because
   `graphical-session.target` can be reached before the shell claims
   `org.freedesktop.Notifications`.

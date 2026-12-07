@@ -47,19 +47,20 @@ A broken session environment file can prevent the desktop from starting even whe
 Press `Ctrl + Alt + F2`, log in with your normal username and password, and inspect the current boot's user journal:
 
 ```bash
-journalctl --user -b -t uwsm_env-preloader --no-pager
+journalctl -b -t omarchy-session --no-pager
+journalctl --user -b -u omarchy-hyprland.service --no-pager
 ```
 
-Look for an error naming one of your environment files, such as `bad substitution`, just before a message that the env output mark was not found. Move that file out of `env.d` before trying to log in again. For example, if the error names `99-custom`:
+Look for an error naming one of your environment files and move that file out of `env.d` before trying to log in again. For example, if the error names `99-custom`:
 
 ```bash
 mkdir -p ~/.config/uwsm/disabled
 mv -i ~/.config/uwsm/env.d/99-custom ~/.config/uwsm/disabled/
 ```
 
-UWSM, the session manager that starts the desktop, skips a file with a syntax error, but a fatal error that only shows up while the file runs, like `bad substitution`, can still prevent the desktop from starting. A system snapshot rollback does not repair these files, because `/home` is not rolled back.
+A fatal error while an override runs can prevent the desktop from starting. A system snapshot rollback leaves these files in `/home` as they are.
 
-Once you can log in, fix the saved copy before moving it back. `sh -n` catches syntax errors without running the file, but cannot catch every error that occurs when it is sourced. Keep a working terminal open while testing changes.
+Once you can log in, fix the saved copy before moving it back. `bash -n` catches syntax errors without running the file. Keep a working terminal open while testing changes.
 
 ### The desktop won't start, or the machine has too little memory for it
 

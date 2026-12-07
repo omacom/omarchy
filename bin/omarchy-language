@@ -61,7 +61,7 @@ list_languages() {
 source omarchy-locale-session
 
 # The session's LANG lives with the user, beside the language choice:
-# uwsm sources this at login and exports it to every app it launches.
+# The session helper sources this at login so new apps receive the language.
 session_env=${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/50-omarchy-language
 
 # Sets LANG for the next login, and for the apps opened from now on.

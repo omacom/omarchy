@@ -1,7 +1,7 @@
 # Single source of truth for OMARCHY_PATH + PATH adjustments. Sourced by:
 #   /etc/profile.d/omarchy.sh                 (system login shells)
 #   /etc/skel/.bashrc                         (interactive shells)
-#   /usr/share/uwsm/env.d/10-omarchy          (Hyprland session via uwsm)
+#   /usr/share/uwsm/env.d/10-omarchy          (Hyprland session via omarchy-system-session)
 #   /usr/share/omarchy/default/bash/envs      (bash rc chain; SSH/non-login)
 
 # /etc/omarchy.conf is written by omarchy-dev-link and reset by
@@ -29,7 +29,7 @@ fi
 # real tool directories inherited from a parent shell, so scripts follow account
 # switches without Bash functions. mise's command wrappers did this once; that
 # directory is dropped wherever an older session left it. mise's shims go just
-# ahead of the system directories, as in the uwsm session, so a version pinned
+# ahead of the system directories, as in the graphical session, so a version pinned
 # with mise wins in login shells too while anything a parent put first stays first.
 omarchy_wrapper_dir="$HOME/.local/state/omarchy/agent-accounts/bin"
 omarchy_old_wrapper_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/command-wrappers/bin"
