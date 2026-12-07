@@ -196,6 +196,7 @@ case ${1:-} in
 --prebuilt)
   DEFER_ON_PACMAN=1
   rebuild_systemd_boot
+  mirror_boot_esps
   ;;
 --pacman-install)
   mapfile -t kernels < <(pacman_kernels)
@@ -203,6 +204,7 @@ case ${1:-} in
   if ((${#kernels[@]} == 0)); then
     record_initcpio_state
   fi
+  mirror_boot_esps
   ;;
 --pacman-remove)
   # After the transaction: the sync drops the live entries of a kernel that is
