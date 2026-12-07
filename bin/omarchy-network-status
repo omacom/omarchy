@@ -11,7 +11,7 @@ verbose=false
 # routing table, so a blocked address still resolves the right route.
 route_probe=1.1.1.1
 
-# Reachability probes used when the system has no public resolver configured.
+# Reachability probes that fill the slots configured public resolvers leave.
 # More than one, because any single address can be blocked on a given network.
 fallback_probes=(1.1.1.1 8.8.8.8 9.9.9.9)
 
@@ -88,21 +88,26 @@ is_public_ipv4() {
   return 0
 }
 
-# Resolvers this system is configured to use. `resolvectl` reports the global
-# and per-link servers; /etc/resolv.conf covers hosts not running
-# systemd-resolved, where it lists real servers rather than the local stub.
+# Resolvers this system is configured to use, global and per-link, as reported
+# by systemd-resolved. /etc/resolv.conf is not read: under systemd-resolved it
+# only lists the loopback stub, which is no use as a probe.
 configured_dns_servers() {
   resolvectl dns 2>/dev/null | sed 's/^[^:]*://'
-  awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf 2>/dev/null
 }
 
 # Probe targets for the internet sample: configured public resolvers first,
 # since those are addresses this system already depends on reaching, then the
-# fallbacks. Deduplicated and capped.
+# fallbacks. Configured resolvers get at most all but one slot, so at least one
+# fallback is always probed: resolvers that all ignore ICMP would otherwise
+# read as an outage. Deduplicated and capped.
 internet_probes() {
   local ip seen="" probes=()
 
-  for ip in $(configured_dns_servers) "${fallback_probes[@]}"; do
+  for ip in $(configured_dns_servers); do
+    if (( ${#probes[@]} >= max_probes - 1 )); then
+      break
+    fi
+
     # resolvectl prints servers as addr[:port][%ifname][#name], and `omarchy dns`
     # writes its DNS-over-TLS servers with the #name. IPv6 is rejected either way.
     ip=${ip%%[:%#]*}
@@ -111,10 +116,17 @@ internet_probes() {
 
     seen+=" $ip "
     probes+=("$ip")
+  done
 
+  for ip in "${fallback_probes[@]}"; do
     if (( ${#probes[@]} >= max_probes )); then
       break
     fi
+
+    [[ $seen == *" $ip "* ]] && continue
+
+    seen+=" $ip "
+    probes+=("$ip")
   done
 
   if (( ${#probes[@]} > 0 )); then

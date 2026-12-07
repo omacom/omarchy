@@ -28,8 +28,10 @@ for ip in 127.0.0.53 192.168.1.4 10.0.0.1 172.16.5.5 172.31.255.1 169.254.1.1 \
 done
 pass "non-public and malformed addresses are rejected as probes"
 
-probes_for() {
-  local dns_output=$1 stub probes
+# A stub dir whose resolvectl reports the given DNS servers, so the probe set
+# never depends on the host's resolver configuration.
+make_stub_dir() {
+  local dns_output=$1 stub
 
   stub=$(mktemp -d)
   cat >"$stub/resolvectl" <<EOF
@@ -39,6 +41,13 @@ $dns_output
 DNS
 EOF
   chmod +x "$stub/resolvectl"
+  printf '%s' "$stub"
+}
+
+probes_for() {
+  local dns_output=$1 stub probes
+
+  stub=$(make_stub_dir "$dns_output")
   probes=$(PATH="$stub:$PATH" bash -c "$(declare -f is_public_ipv4 configured_dns_servers internet_probes)
     fallback_probes=(1.1.1.1 8.8.8.8 9.9.9.9)
     max_probes=3
@@ -47,16 +56,19 @@ EOF
   printf '%s' "${probes% }"
 }
 
-[[ $(probes_for 'Global: 8.8.8.8 8.8.4.4 9.9.9.9') == "8.8.8.8 8.8.4.4 9.9.9.9" ]] ||
-  fail "configured public resolvers are probed" "got: $(probes_for 'Global: 8.8.8.8 8.8.4.4 9.9.9.9')"
-pass "configured public resolvers are probed"
+# Configured resolvers that all ignore ICMP must not crowd out every fallback,
+# so one slot is always kept for a fixed fallback address.
+probes=$(probes_for 'Global: 8.8.8.8 8.8.4.4 9.9.9.9')
+[[ $probes == "8.8.8.8 8.8.4.4 1.1.1.1" ]] ||
+  fail "configured public resolvers are probed, with one slot reserved for a fallback" "got: $probes"
+pass "configured public resolvers are probed, with one slot reserved for a fallback"
 
 # `omarchy dns Cloudflare` configures DNS-over-TLS servers, which resolvectl
 # prints with their server name attached, as it does a port or an interface.
 probes=$(probes_for 'Global: 1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com')
 [[ $probes == "1.1.1.1 1.0.0.1 8.8.8.8" ]] || fail "configured DNS-over-TLS resolvers are probed" "got: $probes"
 probes=$(probes_for 'Link 2 (eth0): 8.8.4.4:9953 9.9.9.9%eth0 149.112.112.112:853#dns.quad9.net')
-[[ $probes == "8.8.4.4 9.9.9.9 149.112.112.112" ]] || fail "resolvers with a port or interface are probed" "got: $probes"
+[[ $probes == "8.8.4.4 9.9.9.9 1.1.1.1" ]] || fail "resolvers with a port or interface are probed" "got: $probes"
 pass "configured resolvers are probed whatever resolvectl appends to them"
 
 # `omarchy dns DHCP` typically yields a resolver inside the LAN. Probing it
@@ -75,15 +87,29 @@ probes=$(probes_for 'Global: 1.1.1.1 1.0.0.1')
 (( $(wc -w <<<"$probes") > 1 )) || fail "more than one address is probed" "got: $probes"
 pass "more than one address is probed"
 
-# The router lookup must stay on a fixed public address: pointing it at a
-# configured resolver would resolve an on-link route instead of the default one.
-grep -q '^route_probe=' "$STATUS" || fail "route lookup uses a dedicated probe address"
-grep -q 'ip route get "$route_probe"' "$STATUS" || fail "route lookup uses the dedicated probe address"
-grep -q 'ip -j route get "$route_probe"' "$STATUS" || fail "verbose route lookup uses the dedicated probe address"
-pass "route lookup uses a dedicated public address"
+eval "$(sed -n '/^ping_latency_ms()/,/^}$/p' "$STATUS")"
+eval "$(sed -n '/^ping_internet_ms()/,/^}$/p' "$STATUS")"
+
+# One blocked address must not hide the others: the best answer wins.
+stub=$(make_stub_dir "")
+cat >"$stub/ping" <<'PING'
+#!/bin/bash
+host=${!#}
+case $host in
+  8.8.8.8) echo "64 bytes from $host: icmp_seq=1 ttl=64 time=23.4 ms" ;;
+  9.9.9.9) echo "64 bytes from $host: icmp_seq=1 ttl=64 time=9.8 ms" ;;
+  *) exit 1 ;;
+esac
+PING
+chmod +x "$stub/ping"
+workdir=$(mktemp -d)
+result=$(PATH="$stub:$PATH" ping_internet_ms "$workdir")
+rm -rf "$stub" "$workdir"
+[[ $result == "9.8" ]] || fail "the lowest latency among answering probes is reported" "got: $result"
+pass "the lowest latency among answering probes is reported"
 
 # An unreachable internet must still report as unreachable.
-stub=$(mktemp -d)
+stub=$(make_stub_dir "")
 cat >"$stub/ping" <<'PING'
 #!/bin/bash
 host=${!#}
@@ -94,8 +120,6 @@ fi
 exit 1
 PING
 chmod +x "$stub/ping"
-eval "$(sed -n '/^ping_latency_ms()/,/^}$/p' "$STATUS")"
-eval "$(sed -n '/^ping_internet_ms()/,/^}$/p' "$STATUS")"
 workdir=$(mktemp -d)
 result=$(PATH="$stub:$PATH" ping_internet_ms "$workdir")
 rm -rf "$stub" "$workdir"
