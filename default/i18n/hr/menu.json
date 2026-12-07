@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Sigurni pokretač",
-    "description": "Prijeđite na systemd-boot za Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Ponovno pokreni u Tiny",
     "description": "Samo Hyprland, za malo memorije ili kao način povratka. Ništa se ne zaključava pri mirovanju. Do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sigurno pokretanje"
   }
 }

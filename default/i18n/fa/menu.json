@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "بوت‌لودر امن",
-    "description": "تغییر به systemd-boot برای Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "راه‌اندازی مجدد در Tiny",
     "description": "Hyprland به‌تنهایی، برای حافظهٔ کم یا به‌عنوان راه بازگشت. هنگام خواب قفل نمی‌شود. تا omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "بوت امن"
   }
 }

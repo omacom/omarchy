@@ -288,4 +288,38 @@ run_tuning off >/dev/null
 [[ ! -e $work/config/systemd/user/omarchy-camera-relay.service ]] || fail "off removes relay unit"
 [[ ! -e $work/config/systemd/user/omarchy-camera-guard.service ]] || fail "off removes guard unit"
 
+# 8. Optional sensor_subdev / sensor_digital_gain applies digital_gain on relay startup
+mkdir -p "$work/omarchy/default/camera/tunings/asus-zenbook-a14-ux3407na/ipa/simple" \
+  "$work/v4l-class/v4l-subdev25" "$work/v4l-class/v4l-subdev26"
+cp "$ROOT/default/camera/tunings/asus-zenbook-a14-ux3407na/ipa/simple/ov02c10.yaml" \
+  "$work/omarchy/default/camera/tunings/asus-zenbook-a14-ux3407na/ipa/simple/"
+sed "s|^camera_dt_node=.*|camera_dt_node=\"$work/dt/camera10\"|" \
+  "$ROOT/default/camera/tunings/asus-zenbook-a14-ux3407na/tuning.conf" \
+  >"$work/omarchy/default/camera/tunings/asus-zenbook-a14-ux3407na/tuning.conf"
+printf 'ov02c10 27-0036\n' >"$work/v4l-class/v4l-subdev25/name"
+printf 'hm1092 24-0024\n' >"$work/v4l-class/v4l-subdev26/name"
+
+matched_a14="$(MOCK_DT_MATCH="asus,zenbook-a14-ux3407na" run_tuning match)"
+[[ $matched_a14 == */asus-zenbook-a14-ux3407na ]] || fail "Zenbook A14 UX3407NA matches its shipped tuning"
+
+: >"$CALLS"
+MOCK_DT_MATCH="asus,zenbook-a14-ux3407na" run_tuning on >/dev/null
+grep -qx "SENSOR_SUBDEV=ov02c10" "$work/config/omarchy/camera-relay.env" ||
+  fail "sensor_subdev persists to camera-relay.env"
+grep -qx "SENSOR_DIGITAL_GAIN=2048" "$work/config/omarchy/camera-relay.env" ||
+  fail "sensor_digital_gain persists to camera-relay.env"
+
+: >"$CALLS"
+PATH="$work/bin:$PATH" \
+  XDG_CONFIG_HOME="$work/config" \
+  OMARCHY_V4L_VIRTUAL_PATH="$work/v4l" \
+  OMARCHY_V4L_CLASS_PATH="$work/v4l-class" \
+  OMARCHY_DEV_PATH="$work/dev" \
+  OMARCHY_V4L2_RELAYD_BIN="$work/bin/mock-relayd" \
+  "$ROOT/bin/omarchy-camera-relay"
+grep -qx "v4l2-ctl -d $work/dev/v4l-subdev25 -c digital_gain=2048" "$CALLS" ||
+  fail "relay applies sensor_digital_gain to matching subdev"
+! grep -q "v4l-subdev26" "$CALLS" ||
+  fail "relay leaves non-matching subdevs untouched"
+
 echo "ok - omarchy-camera-tuning userland relay, overrides, IPA precedence, and lifecycle"

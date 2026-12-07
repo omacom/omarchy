@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "ආරක්ෂිත Bootloader",
-    "description": "Secure Boot සඳහා systemd-boot වෙත මාරු වන්න"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "Tiny වෙත නැවත අරඹන්න",
     "description": "Hyprland පමණක්, අඩු මතකය සඳහා හෝ නැවත ඇතුළු වීමට. Sleep හිදී අගුලු වැටෙන්නේ නැත. omarchy system tiny off කරන තුරු"
+  },
+  "setup.security.secure-boot": {
+    "label": "ආරක්ෂිත ආරම්භය"
   }
 }

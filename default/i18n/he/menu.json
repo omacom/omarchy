@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "מטען אתחול מאובטח",
-    "description": "עברו ל-systemd-boot כדי לאפשר Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1509,5 +1505,8 @@
   "system.tiny": {
     "label": "הפעלה מחדש ל-Tiny",
     "description": "Hyprland בלבד, לזיכרון מועט או כדרך חזרה. שום דבר לא ננעל במצב שינה. עד omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "אתחול מאובטח"
   }
 }
