@@ -737,6 +737,16 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
+
+  # With the mist off (bar.mist off) a strip that would take it gets the
+  # theme color with the better contrast instead.
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/stipple.png" --screen 1440x900 --no-mist)
+  [[ $got =~ ^#(cacccc|101315)$ ]] || fail "stipple with the mist off picks a theme color" "$got"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/specks.png" --screen 1920x1080 --spans 0.450-0.550 --no-mist)
+  [[ $got == "#cacccc" ]] || fail "speckle behind widgets with the mist off keeps the light text" "$got"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 1920x1080 --no-mist)
+  [[ $got == "#101315" ]] || fail "light strip with the mist off still picks dark foreground" "$got"
+  pass "bar-text-color never answers mist with the mist off"
 fi
 
 require_quickshell "fallback bar widgets"

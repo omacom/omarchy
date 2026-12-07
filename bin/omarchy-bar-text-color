@@ -12,6 +12,7 @@ background_color=${4:-}
 background_path=""
 screen_size=""
 widget_spans=""
+mist=true
 
 shift 4 2>/dev/null || true
 while (($# > 0)); do
@@ -27,6 +28,10 @@ while (($# > 0)); do
   --spans)
     widget_spans=${2:-}
     shift 2
+    ;;
+  --no-mist)
+    mist=false
+    shift
     ;;
   *)
     shift
@@ -154,6 +159,10 @@ esac
 # glyphs; a flat block of colour or a smooth gradient is not, and text over
 # one stays legible at a low contrast, so those stay clear. Mist once speckle
 # makes up 3% of a window. A patch between the widgets counts for nothing.
+#
+# With --no-mist (bar.mist set to off) the strip never gets the mist: where it
+# would, the theme colour with the better contrast is printed instead, as
+# though the wallpaper had passed.
 samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_MAP_LIMIT=0 \
   MAGICK_DISK_LIMIT=0 \
@@ -170,7 +179,7 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
 major_axis=x
 [[ $position == left || $position == right ]] && major_axis=y
 
-result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
+result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" -v mist="$mist" '
   function channel(hex, start) {
     return strtonum("0x" substr(hex, start, 2)) / 255
   }
@@ -288,7 +297,7 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
       }
     }
 
-    if (local_mist || best_p10 < 2.2 || (best_p10 < 3.2 && best_p50 < 4.5)) {
+    if (mist == "true" && (local_mist || best_p10 < 2.2 || (best_p10 < 3.2 && best_p50 < 4.5))) {
       print "mist"
     } else {
       print best_color
