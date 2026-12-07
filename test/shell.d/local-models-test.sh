@@ -122,7 +122,7 @@ pass "setting up or removing a model brings its launcher up to date"
 printf '#!/bin/bash\nexit %s\n' 3 >"$wrapper_dir/systemctl"
 chmod +x "$wrapper_dir/systemctl"
 calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold </dev/null)
-[[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold'" ]] || fail "sharing without an SSH server sets one up in a terminal first" "$calls"
+[[ $calls == "omarchy-launch-floating-terminal-with-presentation omarchy-security-sshd && omarchy-local-ai 'share' 'nemotron-3.5-bolt-tensorfold'" ]] || fail "sharing without an SSH server sets one up in a terminal first" "$calls"
 pass "sharing without an SSH server sets one up in a terminal first"
 calls=$(run_wrapper 1 share nemotron-3.5-bolt-tensorfold --off </dev/null)
 [[ $calls == "omarchy-local-ai share nemotron-3.5-bolt-tensorfold --off" ]] || fail "stopping a share never asks for an SSH server" "$calls"
