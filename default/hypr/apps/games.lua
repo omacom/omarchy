@@ -4,10 +4,13 @@
 -- run under Xwayland and never do, so known game classes are listed too.
 -- Native Linux Steam games are tagged from SteamGameId in steam.lua.
 -- Proton names a game's window steam_app_<id> when Steam gives it an app id,
--- and steam_proton when another launcher (Epic, Heroic, Lutris) runs it.
+-- and steam_proton when another launcher (Heroic, Lutris) runs it.
+-- The Epic Games Launcher runs games in its own Wine, which names the window
+-- after the game's exe instead.
 o.window({ content = "game" }, { tag = "+game" })
 o.window("^steam_app_\\d+$", { tag = "+game" })
 o.window("^steam_proton$", { tag = "+game" })
+o.window("^fortniteclient-win64-shipping\\.exe$", { tag = "+game" })
 o.window("^(com\\.mojang\\.minecraft|Minecraft\\*? \\d.*)$", { tag = "+game" })
 o.window("^com\\.libretro\\.RetroArch$", { tag = "+game" })
 o.window("^chrome-127\\.0\\.0\\.1__game-vibes-Default$", { tag = "+game" })
