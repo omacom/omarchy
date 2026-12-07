@@ -8,7 +8,7 @@ set -euo pipefail
 
 issue_dir=${OMARCHY_LOGIN_FALLBACK_ISSUE_DIR:-/run/issue.d}
 issue_file="$issue_dir/90-omarchy-login-fallback.issue"
-gles_pattern='GLES[[:space:]]?3\.0|GLES3|eglCreateContext|EGL_BAD_MATCH'
+gles_failure='eglCreateContext failed with both GLES 3.2 and GLES 3.0'
 error_pattern='(^|\[)(ERR|CRITICAL)\b|failed|error:|cannot'
 
 query_errors() {
@@ -38,17 +38,11 @@ query_errors() {
 }
 
 errors=$(query_errors)
-has_gles_error=0
-reason=""
+reason=$(tail -n 1 <<<"$errors")
 
-if [[ -n $errors ]]; then
-  gles_line=$(grep -E "$gles_pattern" <<<"$errors" | tail -n 1 || true)
-  if [[ -n $gles_line ]]; then
-    has_gles_error=1
-    reason=$gles_line
-  else
-    reason=$(tail -n 1 <<<"$errors")
-  fi
+if [[ $reason == *"no renderer"* || $reason == *"Failed to initialize renderer state"* ]]; then
+  gles_line=$(grep -F "$gles_failure" <<<"$errors" | tail -n 1 || true)
+  reason=${gles_line:-$reason}
 fi
 
 reason=$(printf '%s' "$reason" | tr -d '\000-\037\177')
@@ -68,7 +62,7 @@ trap 'rm -f "$tmp"' EXIT
   if [[ -n $escaped_reason ]]; then
     printf 'Last error: %s\n' "$escaped_reason"
   fi
-  if (( has_gles_error )); then
+  if [[ $reason == *"$gles_failure"* ]]; then
     printf 'Hint: Hyprland requires a GPU with OpenGL ES 3.0 or newer.\n'
   fi
   printf 'Check logs: journalctl -b -t greetd -t omarchy-greeter\n'

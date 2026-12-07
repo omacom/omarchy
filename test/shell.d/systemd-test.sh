@@ -331,18 +331,25 @@ run_fallback() {
   PATH="$mock_bin:$PATH" OMARCHY_LOGIN_FALLBACK_ISSUE_DIR="$fallback_issue_dir" "$@" "$fallback"
 }
 
-# Keeps the GLES/EGL root cause and hint even when cascade ERR lines follow it,
+# Keeps a confirmed GLES context failure ahead of renderer cascade errors,
 # and scopes both journal queries to the latest greetd start timestamp.
-run_fallback env MOCK_GREETD_SINCE="@1796675300" MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nfailed to mkdir() crash report directory'
+run_fallback env MOCK_GREETD_SINCE="@1796675300" MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with both GLES 3.2 and GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nfailed to mkdir() crash report directory'
 grep -Fq -- "--since=@1796675300" "$journal_args_log" ||
   fail "login fallback scopes journal queries to greetd's latest start" "$(<"$journal_args_log")"
 grep -Fq "_UID=963 SYSLOG_IDENTIFIER=omarchy-greeter" "$journal_args_log" ||
   fail "login fallback filters greeter journal by trusted greeter _UID" "$(<"$journal_args_log")"
-grep -Fq "eglCreateContext failed with GLES 3.2, retrying GLES 3.0" "$fallback_issue_file" ||
+grep -Fq "eglCreateContext failed with both GLES 3.2 and GLES 3.0" "$fallback_issue_file" ||
   fail "login fallback keeps GLES/EGL root cause ahead of cascade errors" "$(<"$fallback_issue_file")"
 grep -Fq "OpenGL ES 3.0" "$fallback_issue_file" ||
   fail "login fallback prints OpenGL ES 3.0 hint on GLES/EGL error" "$(<"$fallback_issue_file")"
 pass "login fallback surfaces GLES root cause and hint past cascade errors"
+
+run_fallback env MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: drm: Cannot commit when a page-flip is awaiting'
+grep -Fq "Last error: ERR from aquamarine ]: drm: Cannot commit when a page-flip is awaiting" "$fallback_issue_file" ||
+  fail "login fallback keeps the later error after an ordinary GLES retry" "$(<"$fallback_issue_file")"
+! grep -Fq "OpenGL ES 3.0" "$fallback_issue_file" ||
+  fail "login fallback omits the GPU hint for an ordinary GLES retry" "$(<"$fallback_issue_file")"
+pass "login fallback distinguishes a GLES retry from a failed renderer"
 
 # Falls back to greetd.service daemon errors when the greeter never started,
 # skips systemd's wrapper lines, and escapes backslashes for agetty.
