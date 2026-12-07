@@ -1,6 +1,6 @@
 # Boot splash and login screen
 
-Omarchy draws the drive-unlock prompt at boot with `omarchy-splashd` (a native DRM/KMS daemon) on a pure `#000000` black background with the five-band Omarchy wordmark in the theme's accent, and the login screen after it with Quickshell: the same logo and password field in the theme's colors. The boot splash replaces Plymouth in a busybox initramfs; the login screen replaces SDDM and runs under greetd.
+Omarchy draws the drive-unlock prompt at boot with `omarchy-splashd` (a native DRM/KMS daemon), and the login screen after it with Quickshell: the same centered five-band Omarchy wordmark and password field in the theme's colors. The boot splash replaces Plymouth in a busybox initramfs; the login screen replaces SDDM and runs under greetd.
 
 ## The boot splash
 
