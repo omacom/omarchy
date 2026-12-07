@@ -1504,15 +1504,27 @@ def _opencode_session_versions(conn: sqlite3.Connection, tables: set[str]) -> tu
       # Session-filtered scans are safe only when the database schema ties
       # every message row to a session row carrying a usable change marker.
       return {}, schema
-    if any(
-      str(session_id) not in session_versions
-      for (session_id,) in conn.execute(f"SELECT DISTINCT session_id FROM {table}")
-    ):
-      # ...and the data has to tie as well, not just the schema: a message
-      # row whose session has no marker (a deleted session row leaves its
-      # messages behind when the link isn't enforced) would be skipped by a
-      # session-filtered scan while the full reader still counts it.
-      return {}, schema
+    # ...and the data has to tie as well, not just the schema: a message
+    # row whose session has no marker (a deleted session row leaves its
+    # messages behind when the link isn't enforced) would be skipped by a
+    # session-filtered scan while the full reader still counts it. Seek from
+    # one session id to the next through the session_id index instead of a
+    # DISTINCT scan, so the check costs one seek per session rather than a
+    # walk over the whole message history.
+    last_id: Any = None
+    while True:
+      if last_id is None:
+        row = conn.execute(f"SELECT session_id FROM {table} ORDER BY session_id LIMIT 1").fetchone()
+      else:
+        row = conn.execute(
+          f"SELECT session_id FROM {table} WHERE session_id > ? ORDER BY session_id LIMIT 1",
+          (last_id,),
+        ).fetchone()
+      if row is None:
+        break
+      last_id = row[0]
+      if str(last_id) not in session_versions:
+        return {}, schema
   versions = {
     key: {"sessions": value}
     for key, value in session_versions.items()
