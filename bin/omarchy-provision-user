@@ -112,7 +112,7 @@ for dir in Downloads Projects Pictures Videos; do
 done
 
 # /etc/skel ships shell.json world-readable, and it can hold plugin credentials.
-if [[ -f ~/.config/omarchy/shell.json ]]; then
+if [[ -f ~/.config/omarchy/shell.json && -O ~/.config/omarchy/shell.json ]]; then
   chmod 0600 ~/.config/omarchy/shell.json
 fi
 
