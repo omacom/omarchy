@@ -301,7 +301,28 @@ grep -Fx $'sleep_drain_pct_hr\t1.0%/h' <<<"$sleep_out" >/dev/null || fail "batte
 grep -Fx $'sleep_drain_w\t0.7W' <<<"$sleep_out" >/dev/null || fail "battery status reports sleep drain in watts" "$sleep_out"
 grep -Fx $'sleep_s0ix\t95%' <<<"$sleep_out" >/dev/null || fail "battery status reports S0ix residency" "$sleep_out"
 grep -Fx $'sleep_mode\ts2idle' <<<"$sleep_out" >/dev/null || fail "battery status reports sleep mode" "$sleep_out"
-grep -Fx $'sleep_standby_hours\t78.6' <<<"$sleep_out" >/dev/null || fail "battery status computes remaining standby hours from energy and sleep draw" "$sleep_out"
+grep -Fx $'sleep_standby_hours\t87.3' <<<"$sleep_out" >/dev/null || fail "battery status computes remaining standby hours from sysfs energy and sleep draw" "$sleep_out"
+
+# Dual-battery standby sums remaining energy across all present system batteries.
+dual_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir"' EXIT
+mkdir -p "$dual_dir/power/BAT0" "$dual_dir/power/BAT1" "$dual_dir/sleep-run" "$dual_dir/sleep-state" "$dual_dir/bat-state"
+printf 'Battery\n' >"$dual_dir/power/BAT0/type"
+printf '1\n' >"$dual_dir/power/BAT0/present"
+printf '20000000\n' >"$dual_dir/power/BAT0/energy_now"
+printf 'Battery\n' >"$dual_dir/power/BAT1/type"
+printf '1\n' >"$dual_dir/power/BAT1/present"
+printf '20000000\n' >"$dual_dir/power/BAT1/energy_now"
+cat >"$dual_dir/sleep-run/last-sleep" <<'SLEEP'
+mode	s2idle
+duration_s	3600
+ac_plugged	0
+delta_pct	2.0
+drain_pct_hr	2.0
+drain_w	1.0
+SLEEP
+dual_out=$(OMARCHY_POWER_SUPPLY_PATH="$dual_dir/power" OMARCHY_SLEEP_RUN_DIR="$dual_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$dual_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$dual_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_standby_hours\t40.0' <<<"$dual_out" >/dev/null || fail "battery status sums remaining energy across dual batteries for standby" "$dual_out"
 
 # After a reboot clears /run/omarchy/last-sleep, fall back to persistent sleep history.
 rm -f "$hwdb_dir/sleep-run/last-sleep"
@@ -376,7 +397,7 @@ pass "omarchy-battery-limit handles status, on, off, once, and toggle"
 
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$usage_dir"' EXIT
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir"' EXIT
 mkdir -p "$usage_dir/bin" "$usage_dir/power/BAT0" "$usage_dir/power/AC" "$usage_dir/suspend_stats" "$usage_dir/cpuidle" "$usage_dir/dmi"
 printf 'Battery\n' >"$usage_dir/power/BAT0/type"
 printf '1\n' >"$usage_dir/power/BAT0/present"
@@ -413,7 +434,6 @@ usage_out=$(
   OMARCHY_UPTIME_PATH="$usage_dir/uptime" \
   OMARCHY_DMI_PATH="$usage_dir/dmi" \
   OMARCHY_BATTERY_USAGE_SAMPLE_INTERVAL=1 \
-  OMARCHY_BATTERY_USAGE_WAKE_SETTLE=0 \
   PATH="$usage_dir/bin:$PATH" \
   "$ROOT/bin/omarchy-battery-usage" --heavy-seconds 1 --light-seconds 1 --yes
 )
@@ -422,4 +442,32 @@ grep -q 'Heavy load.*12.0 W.*4h 10m from full' <<<"$usage_out" || fail "battery-
 grep -q 'Light load.*12.0 W.*4h 10m from full' <<<"$usage_out" || fail "battery-usage reports light load watts and full-battery runtime" "$usage_out"
 grep -q 'Deep sleep.*0.25 W.*0.5%/h over 1h' <<<"$usage_out" || fail "battery-usage reports deep sleep wattage and drain rate" "$usage_out"
 grep -q 'Standby from full.*8d 8h' <<<"$usage_out" || fail "battery-usage reports estimated standby days and hours from full" "$usage_out"
+
+# Reject --no-suspend combined with --yes when sleep is not skipped.
+if "$ROOT/bin/omarchy-battery-usage" --no-suspend --yes >/dev/null 2>&1; then
+  fail "battery-usage rejects --no-suspend combined with --yes"
+fi
+
+# Zero energy delta during sleep reports unmeasured instead of a fabricated wattage ceiling.
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+if [[ \$1 == "suspend" ]]; then
+  printf '8200.00 0.00\n' >"$usage_dir/uptime"
+  printf '3\n' >"$usage_dir/suspend_stats/success"
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$usage_dir/bin/systemctl"
+zero_usage_out=$(
+  OMARCHY_POWER_SUPPLY_PATH="$usage_dir/power" \
+  OMARCHY_MEM_SLEEP_PATH="$usage_dir/mem_sleep" \
+  OMARCHY_SUSPEND_STATS_PATH="$usage_dir/suspend_stats" \
+  OMARCHY_CPUIDLE_PATH="$usage_dir/cpuidle" \
+  OMARCHY_UPTIME_PATH="$usage_dir/uptime" \
+  OMARCHY_DMI_PATH="$usage_dir/dmi" \
+  PATH="$usage_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes
+)
+grep -q 'Deep sleep.*unmeasured' <<<"$zero_usage_out" || fail "battery-usage reports zero-delta sleep as unmeasured" "$zero_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"

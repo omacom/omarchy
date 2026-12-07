@@ -13,7 +13,6 @@ cpuidle_path="${OMARCHY_CPUIDLE_PATH:-/sys/devices/system/cpu/cpuidle}"
 uptime_path="${OMARCHY_UPTIME_PATH:-/proc/uptime}"
 dmi_path="${OMARCHY_DMI_PATH:-/sys/class/dmi/id}"
 sample_interval="${OMARCHY_BATTERY_USAGE_SAMPLE_INTERVAL:-2}"
-wake_settle_s="${OMARCHY_BATTERY_USAGE_WAKE_SETTLE:-5}"
 
 heavy_seconds=60
 light_seconds=60
@@ -86,6 +85,11 @@ while (($#)); do
       ;;
   esac
 done
+
+if [[ $no_suspend == "true" && $auto_confirm == "true" && $skip_sleep == "false" ]]; then
+  echo "--no-suspend cannot be combined with --yes unless --skip-sleep is set." >&2
+  exit 2
+fi
 
 LOAD_PIDS=()
 
@@ -588,9 +592,7 @@ if [[ $skip_sleep == "false" ]]; then
 
     if [[ $no_suspend == "true" ]]; then
       echo "  Suspend the machine now, wait at least 10 minutes, then press Enter after waking."
-      if [[ $auto_confirm == "false" ]]; then
-        read -r _
-      fi
+      read -r _
     else
       echo "  Suspending... wake the laptop when ready."
       systemctl suspend
@@ -622,11 +624,6 @@ if [[ $skip_sleep == "false" ]]; then
       fi
     fi
 
-    if (( wake_settle_s > 0 )); then
-      echo "  Woke up — letting battery gauge settle (${wake_settle_s}s)..."
-      sleep "$wake_settle_s"
-    fi
-
     post_energy=$(read_battery_energy_uwh)
     IFS=$'\t' read -r post_now_uwh post_full_uwh <<<"$post_energy"
     post_uptime_us=$(read_uptime_us)
@@ -638,9 +635,6 @@ if [[ $skip_sleep == "false" ]]; then
     fi
 
     wall_us=$(( post_uptime_us - pre_uptime_us ))
-    if (( wall_us > wake_settle_s * 1000000 )); then
-      wall_us=$(( wall_us - wake_settle_s * 1000000 ))
-    fi
     sleep_dur_s=$(( (wall_us + 500000) / 1000000 ))
     if (( sleep_dur_s < 1 )); then
       sleep_dur_s=1
@@ -736,7 +730,7 @@ if [[ -n $sleep_w ]]; then
       printf '  %-20s %8s\n' "Standby from full" "$(format_days_hours "$standby_full_h")"
     fi
   else
-    printf '  %-20s %8s\n' "Deep sleep" "< 0.05 W"
+    printf '  %-20s %8s\n' "Deep sleep" "unmeasured"
     printf '  %-20s %8s\n' "Standby from full" "—"
   fi
 fi

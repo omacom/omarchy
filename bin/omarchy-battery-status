@@ -315,10 +315,35 @@ if [[ $shell_output == "true" ]]; then
       [[ -n $s_s0ix ]] && printf 'sleep_s0ix\t%s%%\n' "$s_s0ix"
       [[ -n $s_mode ]] && printf 'sleep_mode\t%s\n' "$s_mode"
 
+      # Sum remaining energy across all present system batteries (matching
+      # omarchy-sleep-stats) so dual-battery laptops don't under-report standby.
+      sysfs_energy_uwh=0
+      sysfs_bat_count=0
+      for supply in "$power_supply_path"/*; do
+        [[ -r $supply/type && $(<"$supply/type") == "Battery" ]] || continue
+        if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+          continue
+        fi
+        if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+          continue
+        fi
+        if s_e_now=$(read_sysfs_number "$supply/energy_now"); then
+          sysfs_energy_uwh=$(( sysfs_energy_uwh + s_e_now ))
+          (( ++sysfs_bat_count ))
+        elif s_c_now=$(read_sysfs_number "$supply/charge_now"); then
+          s_v_design=$(read_sysfs_number "$supply/voltage_min_design" || read_sysfs_number "$supply/voltage_now" || true)
+          if [[ -n ${s_v_design:-} ]] && (( s_v_design > 0 )); then
+            sysfs_energy_uwh=$(( sysfs_energy_uwh + (s_c_now * s_v_design) / 1000000 ))
+            (( ++sysfs_bat_count ))
+          fi
+        fi
+      done
+
       s_standby_h=$(awk \
+        -v sysfs_uwh="$sysfs_energy_uwh" -v sysfs_count="$sysfs_bat_count" \
         -v energy="$energy" -v full="$energy_full" -v pct="$percentage" \
         -v drain_w="$s_w" -v drain_pct_hr="$s_pct_hr" 'BEGIN {
-        e = energy + 0
+        e = (sysfs_count + 0 > 0 && sysfs_uwh + 0 > 0) ? (sysfs_uwh / 1000000) : (energy + 0)
         if (e <= 0 && full + 0 > 0 && pct + 0 > 0) e = full * pct / 100
         if (e > 0 && drain_w + 0 > 0) {
           printf "%.1f", e / drain_w
