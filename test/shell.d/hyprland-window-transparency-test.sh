@@ -33,6 +33,15 @@ run() {
   HOME="$home_dir" XDG_RUNTIME_DIR="$tmpdir" XDG_STATE_HOME="$state_home" XDG_CONFIG_HOME="$home_dir/.config" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" "$@"
 }
 
+app_opacity() {
+  run lua - "$@" <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+hl = { window_rule = function(rule) print(rule.opacity) end }
+require("default.hypr.helpers")
+o.transparent_window("omawrite", arg[1])
+LUA
+}
+
 [[ $(run omarchy-hyprland-window-transparency) == "transparent" ]] || fail "windows start out transparent"
 pass "windows start out transparent"
 
@@ -47,11 +56,13 @@ pass "glassy windows override the theme"
 run omarchy-hyprland-window-transparency opaque
 [[ $(run omarchy-hyprland-window-transparency) == "opaque" ]] || fail "opaque windows are reported"
 [[ ! -e $toggles_dir/window-glassy.lua ]] || fail "opaque windows replace glassy ones"
+[[ $(app_opacity "0.9 0.8") == "1 1" ]] || fail "the app rule is opaque without relying on a tag override"
 pass "opaque windows replace glassy ones"
 
 run omarchy-hyprland-window-transparency transparent
 [[ $(run omarchy-hyprland-window-transparency) == "transparent" ]] || fail "transparent windows are reported"
 [[ ! -e $toggles_dir/window-opaque.lua ]] || fail "transparent windows drop the override"
+[[ $(app_opacity "0.9 0.8") == "0.9 0.8" ]] || fail "transparent windows keep the app's custom opacity"
 pass "transparent windows drop the override"
 
 if run omarchy-hyprland-window-transparency frosted 2>/dev/null; then

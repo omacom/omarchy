@@ -409,10 +409,11 @@ function o.window(match, rules)
   end
 end
 
--- Opt a window in to Omarchy's standard active/inactive transparency. The tag
--- lets Appearance > Windows > Window Opacity turn these windows opaque or glassy.
+local opaque_windows = file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-opaque.lua")
+
+-- Set Opaque opacity here too: Hyprland can re-evaluate this rule without the tag override.
 function o.transparent_window(match, opacity)
-  o.window(match, { opacity = opacity or "0.985 0.96", tag = "+transparent-window" })
+  o.window(match, { opacity = opaque_windows and "1 1" or opacity or "0.985 0.96", tag = "+transparent-window" })
 end
 
 -- Dynamic tags carry their name; rule-applied tags carry a trailing "*".
