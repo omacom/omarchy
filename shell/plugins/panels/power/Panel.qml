@@ -1028,30 +1028,45 @@ Panel {
     }
   }
 
-  component InfoPair: Row {
+  component InfoPair: Item {
+    id: pair
     property string label: ""
     property string value: ""
     property color valueColor: root.bar.foreground
+    readonly property real gap: Style.space(8)
+    readonly property bool stacked: valueText.implicitWidth + gap > width * 2 / 3
 
     width: parent.width
-    spacing: Style.space(8)
+    implicitHeight: Math.max(labelText.implicitHeight, valueText.y + valueText.implicitHeight)
 
-    InfoLabel { text: label }
-    Item { width: Math.max(0, parent.width - parent.children[0].implicitWidth - parent.children[2].implicitWidth - parent.spacing * 2); height: 1 }
-    InfoValue { text: value; color: valueColor }
+    InfoLabel {
+      id: labelText
+      anchors.left: parent.left
+      width: pair.stacked ? pair.width : Math.max(0, pair.width - valueText.width - pair.gap)
+      text: pair.label
+      horizontalAlignment: Text.AlignLeft
+      wrapMode: Text.Wrap
+    }
+
+    Text {
+      id: valueText
+      anchors.right: parent.right
+      anchors.top: pair.stacked ? labelText.bottom : parent.top
+      width: Math.min(implicitWidth, pair.width)
+      text: pair.value
+      textFormat: Text.PlainText
+      horizontalAlignment: Text.AlignRight
+      elide: Text.ElideRight
+      color: pair.valueColor
+      font.family: root.bar.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
   }
 
   component InfoLabel: Text {
     textFormat: Text.PlainText
     color: root.bar.foreground
     opacity: 0.6
-    font.family: root.bar.fontFamily
-    font.pixelSize: Style.font.bodySmall
-  }
-
-  component InfoValue: Text {
-    textFormat: Text.PlainText
-    color: root.bar.foreground
     font.family: root.bar.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
