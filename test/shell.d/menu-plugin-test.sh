@@ -82,10 +82,28 @@ pass "picker offers the id as subtext on every row"
   || fail "picker acts on the row that was picked, not the one that shares its name" "$CALLS"
 pass "picker acts on the row that was picked, not the one that shares its name"
 
-pick remove "$(printf 'Clock\ttester.clock')"
-[[ $CALLS == *"omarchy-plugin-remove tester.clock"* ]] \
+# Remove is a multi-select: Apply returns the ticked rows as a JSON array, and
+# every picked id is removed from one terminal, each still asking on its own.
+pick remove "$(jq -cn '["Clock\ttester.clock"]')"
+[[ $CALLS == *"omarchy-plugin-remove tester.clock ||"* ]] \
   || fail "picker removes the plugin whose row was picked" "$CALLS"
 pass "picker removes the plugin whose row was picked"
+
+cat >"$TMPDIR/plugins.json" <<'JSON'
+[
+  {"id": "tester.clock", "name": "Clock", "kinds": ["bar-widget"], "enabled": false, "active": false, "canDisable": true, "firstParty": false},
+  {"id": "tester.weather", "name": "Weather", "kinds": ["bar-widget"], "enabled": true, "active": true, "canDisable": true, "firstParty": false}
+]
+JSON
+
+pick remove "$(jq -cn '["Clock\ttester.clock", "Weather\ttester.weather"]')"
+[[ $(grep -c '^terminal:' <<<"$CALLS") == "1" && $CALLS == *"omarchy-plugin-remove tester.clock ||"* && $CALLS == *"omarchy-plugin-remove tester.weather ||"* ]] \
+  || fail "picker removes every ticked plugin from one terminal" "$CALLS"
+pass "picker removes every ticked plugin from one terminal"
+
+pick remove "[]"
+[[ -z $CALLS ]] || fail "picker removes nothing when every row is unticked" "$CALLS"
+pass "picker removes nothing when every row is unticked"
 
 # Clone offers only first-party plugins that no installed clone points back at,
 # then hands the pick to the clone command, which opens the result in $EDITOR.
