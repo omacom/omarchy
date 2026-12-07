@@ -1,6 +1,6 @@
 # Windows VM
 
-When there's a Windows program you absolutely must have, like Microsoft Office, you can run Windows 11 in a virtual machine (VM) right on your Omarchy desktop. It's meant for regular applications: there's no GPU passthrough, so it's not suitable for gaming or video editing. It's available on x86_64 and aarch64 machines (installing Windows 11 on Arm on aarch64, including Apple Silicon Macs running Omarchy).
+When there's a Windows program you absolutely must have, like Microsoft Office, you can run Windows 11 in a virtual machine (VM) right on your Omarchy desktop. By default it uses software 2D graphics, and on x86_64 machines with an AMD or Intel GPU you can opt into experimental shared-GPU Direct3D 11 acceleration for desktop and productivity apps. Neither mode is GPU passthrough, so it's not suitable for gaming or heavy video editing. It's available on x86_64 and aarch64 machines (installing Windows 11 on Arm on aarch64, including Apple Silicon Macs running Omarchy).
 
 ## Installing
 
@@ -32,13 +32,31 @@ The rest of the controls are on the same command:
 omarchy windows vm status    # is it running?
 omarchy windows vm stop      # shut it down
 omarchy windows vm launch    # start and connect
+omarchy windows vm gpu       # check or toggle experimental GPU acceleration
 ```
+
+## Hardware GPU acceleration (experimental)
+
+On bare-metal x86_64 machines with a Vulkan 1.3-capable AMD (`amdgpu`) or Intel (`i915`/`xe`) GPU, you can opt into experimental shared-GPU acceleration during `omarchy windows vm install`, or toggle it on an existing VM at any time:
+
+```bash
+omarchy windows vm gpu status
+omarchy windows vm gpu on
+omarchy windows vm gpu off
+```
+
+Shared-GPU mode renders guest Direct3D 11 (WDDM 2.0, Feature Level 11_0) workloads on your host GPU via a patched QEMU VMware SVGA3D (`vmvga`) device and DXVK while Linux keeps normal use of the GPU. A few important limits and trade-offs apply:
+
+- **Platform and driver support.** Supported on bare-metal x86_64 hosts with AMD or Intel GPUs (Vulkan 1.3 with `VK_KHR_maintenance5` and `VK_EXT_robustness2`). Not available on `aarch64` (VMware SVGA and its KVM backdoor port are x86-only) or NVIDIA-only hosts (the container ships Mesa Vulkan ICDs only). On laptops with multiple Mesa GPUs, passing `/dev/dri` lets DXVK choose the GPU automatically, which may wake a discrete GPU.
+- **Guest drivers and existing VMs.** Fresh installs automatically apply the Windows Remote Desktop hardware GPU policy (`bEnumerateHWBeforeSW = 1`) and use Dockur's pre-installed VMware SVGA 3D display driver (whose kernel binaries are Microsoft-signed and whose catalog is signed by Dockur's certificate imported during Windows Setup). If you enable GPU acceleration on an existing VM, run the one-line PowerShell command printed by `omarchy windows vm gpu on` inside Windows and restart it (VMs created before Dockur 6.06 may also need the VMware SVGA 3D driver installed from VMware Tools).
+- **Capabilities and browsers.** Only Direct3D 11 (no Direct3D 12 or guest Vulkan) is accelerated, and RDP video encoding stays on the guest CPU. Chromium-based browsers (Edge, Chrome) blocklist PCI vendor `0x15AD` by default; enable `edge://flags/#ignore-gpu-blocklist` (or launch with `--ignore-gpu-blocklist`) if you want hardware WebGL inside the VM. Battery impact has not yet been benchmarked against software 2D mode.
+- **Host kernel setting and isolation.** Enabling GPU mode writes `/etc/modprobe.d/omarchy-kvm-vmware-backdoor.conf` (`options kvm enable_vmware_backdoor=1`), which applies to all KVM guests on the host and allows guest user-mode code to reach the VMware backdoor I/O ports; a reboot is required if `kvm` cannot be reloaded live, and after `omarchy windows vm gpu off` the setting remains active in the running kernel until reboot. Turning GPU acceleration on also widens the guest-to-host attack surface compared to default 2D mode because guest-controlled SVGA3D command buffers and shaders are processed by out-of-tree QEMU `vmvga` code and the host GPU driver inside the container.
 
 ## Sharing files
 
 The directory `~/Windows` in your home directory is automatically shared with the VM. Put files there if you want them accessible to Windows. The VM's own virtual disk lives in `~/.windows`.
 
-Windows can reach nothing else on your file system, so you're safe from anything nasty on the Windows side. Nothing on your network can reach Windows either: its ports only answer on localhost, and the web console on port 8006 asks for the Windows username and password, so another local account can't drive the VM.
+Windows can reach nothing else on your file system, so in the default 2D mode you're well isolated from anything nasty on the Windows side (experimental GPU mode widens this boundary as noted above). Nothing on your network can reach Windows either: its ports only answer on localhost, and the web console on port 8006 asks for the Windows username and password, so another local account can't drive the VM.
 
 Both folders can be symlinks to directories you own, which is handy when you want the virtual disk on a bigger drive. The installer measures free space on the filesystem that actually holds `~/.windows`. Keep the two as separate directories, and don't put one inside the other: removal empties the disk directory and keeps the shared one, and Omarchy refuses to remove anything if it can't tell the two apart.
 
