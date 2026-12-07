@@ -8,9 +8,32 @@ height=${2:-900}
 x=${3:-}
 y=${4:-}
 
-read -r pinned addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "")"')
+read -r pinned monitor addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.monitor // -1) \(.address // "")"')
 [[ -n $addr ]] || exit 0
 window="address:$addr"
+
+# Centring splits the display's spare height evenly above and below the
+# contents, and the title bar takes the space above, so the default height
+# leaves room for two of them.
+if [[ -z ${1:-} || -z ${2:-} ]]; then
+  read -r area_width area_height < <(hyprctl monitors -j | jq -r --argjson monitor "$monitor" '
+    first(.[] | select(.id == $monitor)
+      | (if .transform % 2 == 1 then [.height, .width] else [.width, .height] end) as [$w, $h]
+      | "\(($w / .scale | floor) - .reserved[0] - .reserved[2]) \(($h / .scale | floor) - .reserved[1] - .reserved[3])") // empty')
+
+  if [[ -n $area_width ]]; then
+    if [[ -z ${1:-} ]] && (( width > area_width )); then
+      width=$area_width
+    fi
+    if [[ -z ${2:-} ]]; then
+      titlebar_height=$(hyprctl -j getoption plugin:hyprbars:bar_height 2>/dev/null | jq -r '.int // empty' 2>/dev/null)
+      titlebar_height=${titlebar_height:-30}
+      if (( height + 2 * titlebar_height > area_height )); then
+        height=$(( area_height - 2 * titlebar_height ))
+      fi
+    fi
+  fi
+fi
 
 hypr_dispatch() {
   local lua="$1"

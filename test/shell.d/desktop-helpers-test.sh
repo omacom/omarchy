@@ -160,6 +160,14 @@ if [[ \$1 == "activewindow" ]]; then
   fi
   exit 0
 fi
+if [[ \$1 == "monitors" ]]; then
+  printf '%s\n' "\${POP_MONITORS_JSON:-[]}"
+  exit 0
+fi
+if [[ \$1 == "-j" && \$2 == "getoption" && \$3 == "plugin:hyprbars:bar_height" ]]; then
+  printf '%s\n' "\${POP_TITLEBAR_JSON:-{\"int\":30}}"
+  exit 0
+fi
 printf '%s\n' "\$*" >>"$tmp/hyprctl-pop-calls"
 if [[ \$1 == "--batch" ]]; then
   case "\${POP_BATCH_MODE:-ok}" in
@@ -223,3 +231,36 @@ fi
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
   fail "omarchy-hyprland-window-pop does not replay toggles after a partial batch failure" "$(<"$tmp/hyprctl-pop-calls")"
 pass "omarchy-hyprland-window-pop batches dispatches and handles fallback safely"
+
+# omarchy-hyprland-window-pop fits its default size to the display. Centring
+# leaves half the display's spare height above the contents, where the title
+# bar sits, so the default height leaves room for two title bars. A display
+# with room keeps the default and an explicit size is never trimmed. The
+# window's own monitor is measured, as it is laid out: scaled, and with width
+# and height swapped by a quarter turn.
+pop_decoy='{"id":0,"width":800,"height":600,"scale":1,"transform":0,"reserved":[0,0,0,0]}'
+pop_short='{"id":1,"width":1920,"height":1200,"scale":1.25,"transform":0,"reserved":[0,26,0,0]}'
+pop_roomy='{"id":1,"width":2560,"height":1440,"scale":1,"transform":0,"reserved":[0,26,0,0]}'
+pop_turned='{"id":1,"width":1200,"height":1920,"scale":1.5,"transform":1,"reserved":[0,26,0,0]}'
+
+# Pops the window on the display $2 describes, with $3 as the getoption reply
+# for the title bar height and $6 $7 as the size asked for, and passes when the
+# one batch resizes the window to $4 by $5.
+pop_resizes_to() {
+  local description="$1" monitors="$2" reply="$3" expected="x = $4, y = $5"
+  shift 5
+
+  rm -f "$tmp/hyprctl-pop-calls"
+  POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"monitor":1}' POP_MONITORS_JSON="[$pop_decoy, $monitors]" \
+    POP_TITLEBAR_JSON="$reply" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop" "$@"
+  (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
+    grep -Fq "hl.dsp.window.resize({ window = \"address:0x1234\", $expected })" "$tmp/hyprctl-pop-calls" ||
+    fail "$description" "$(<"$tmp/hyprctl-pop-calls")"
+  pass "$description"
+}
+
+pop_resizes_to "omarchy-hyprland-window-pop leaves room for the title bar on a short display" "$pop_short" '{"int":30}' 1300 874
+pop_resizes_to "omarchy-hyprland-window-pop keeps its default size on a display with room" "$pop_roomy" '{"int":30}' 1300 900
+pop_resizes_to "omarchy-hyprland-window-pop keeps an explicit size on a short display" "$pop_short" '{"int":30}' 1500 950 1500 950
+pop_resizes_to "omarchy-hyprland-window-pop measures a turned, scaled display as it is laid out" "$pop_turned" '{"int":40}' 1280 694
+pop_resizes_to "omarchy-hyprland-window-pop assumes Omarchy's title bar when its height is unreadable" "$pop_short" 'no such option' 1300 874
