@@ -48,6 +48,18 @@ ShellRoot {
     seq.commit()
   }
 
+  function waitUntil(predicate, maxMs) {
+    var deadline = Date.now() + maxMs
+    while (!predicate() && Date.now() < deadline) tc.wait(30)
+    return predicate()
+  }
+
+  function slotOnScreen() {
+    if (!dockWindow || !appsSlot || !dockWindow.contentItem) return false
+    var pt = appsSlot.mapToItem(dockWindow.contentItem, Math.round(appsSlot.width / 2), Math.round(appsSlot.height / 2))
+    return pt.x >= 0 && pt.x < dockWindow.width && pt.y >= 0 && pt.y < dockWindow.height
+  }
+
   ListModel { id: fakeItems }
 
   QtObject {
@@ -158,33 +170,31 @@ ShellRoot {
         root.check(!root.dockWindow.revealed && root.dockWindow.tucked, "touch-revealed dock auto-hides after timeout without hover leave")
 
         // Held touch on a slot keeps the dock open past the timeout, then restarts on release.
-        root.touchHideTimer.interval = 1000
+        root.touchHideTimer.interval = 2000
         root.tap(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
-        tc.wait(220) // wait for reveal slide-in while 1000ms timer has plenty of margin
+        root.check(root.waitUntil(function() { return root.dockWindow.revealed && root.slotOnScreen() }, 1500), "revealed dock slides slot into view")
         root.touchHideTimer.interval = 150
         var hold = tc.touchEvent(root.appsSlot)
         hold.press(0, root.appsSlot, Math.round(root.appsSlot.width / 2), Math.round(root.appsSlot.height / 2))
         hold.commit()
-        root.check(root.appsSlot.pressed && root.dockWindow.revealed && root.dockWindow.anySlotPressed(), "held touch presses the slot while dock is revealed")
+        root.check(root.appsSlot.pressed && root.dockWindow.revealed && root.dockWindow.anySlotPressed(), "held touch presses the slot while dock is revealed (pressed=" + root.appsSlot.pressed + " rev=" + root.dockWindow.revealed + ")")
         tc.wait(300) // past 150ms timeout measured from press
         root.check(root.dockWindow.revealed && !root.dockWindow.tucked, "dock stays revealed while touch is held past timeout")
         var rel = tc.touchEvent(root.appsSlot)
         rel.release(0, root.appsSlot, Math.round(root.appsSlot.width / 2), -50)
         rel.commit()
-        tc.wait(300)
-        root.check(!root.dockWindow.revealed && root.dockWindow.tucked, "dock auto-hides after held touch is released without clicking")
+        root.check(root.waitUntil(function() { return !root.dockWindow.revealed && root.dockWindow.tucked }, 1500), "dock auto-hides after held touch is released without clicking")
 
         // Tapping an app slot via touch must also auto-hide cleanly (must not stick bodyHover).
-        root.touchHideTimer.interval = 1000
+        root.touchHideTimer.interval = 2000
         root.tap(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
-        tc.wait(220)
+        root.check(root.waitUntil(function() { return root.dockWindow.revealed && root.slotOnScreen() }, 1500), "dock slides slot into view before tap")
         root.tap(root.appsSlot, Math.round(root.appsSlot.width / 2), Math.round(root.appsSlot.height / 2))
-        tc.wait(250)
-        root.check(!root.dockWindow.revealed && root.dockWindow.tucked, "dock auto-hides after tapping appsSlot (bodyHover=" + root.bodyHover.hovered + ")")
+        root.check(root.waitUntil(function() { return !root.dockWindow.revealed && root.dockWindow.tucked }, 1500), "dock auto-hides after tapping appsSlot (bodyHover=" + root.bodyHover.hovered + ")")
 
         // Pointer hover path: hover reveals, and clicking inside edgeTrigger while hovered must not toggle off.
-        tc.mouseMove(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), 2)
-        root.check(root.edgeHover.hovered && root.dockWindow.revealed, "pointer hover reveals the dock")
+        tc.mouseMove(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), Math.round(root.edgeTrigger.height / 2))
+        root.check(root.waitUntil(function() { return root.edgeHover.hovered && root.dockWindow.revealed }, 500), "pointer hover reveals the dock (edgeHover=" + root.edgeHover.hovered + " rev=" + root.dockWindow.revealed + ")")
         tc.mouseClick(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), 2, Qt.LeftButton)
         root.check(root.dockWindow.revealed, "mouse click while hovered does not toggle dock off")
       } catch (e) {

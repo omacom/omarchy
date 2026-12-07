@@ -359,8 +359,15 @@ PanelWindow {
   onAutohideChanged: window.revealed = false
   onRevealedChanged: if (!revealed) touchHideTimer.stop()
 
+  function anySlotPressed() {
+    for (var i = 0; i < slots.children.length; i++) {
+      if (slots.children[i].pressed) return true
+    }
+    return false
+  }
+
   function hideIfIdle() {
-    if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+    if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen && !window.anySlotPressed()) window.revealed = false
   }
 
   Timer {
@@ -472,6 +479,7 @@ PanelWindow {
 
   Item {
     id: body
+    enabled: window.contentShown
 
     // Dimmed while the dock is being dragged to another edge.
     opacity: window.movingDock ? 0.45 : 1
@@ -589,6 +597,10 @@ PanelWindow {
     property bool pressed: mouse.pressed
     property alias mouse: mouse
 
+    onPressedChanged: {
+      if (window.revealed && window.autohide && !edgeHover.hovered && !bodyHover.hovered) touchHideTimer.restart()
+    }
+
     width: window.slotSize + (window.vertical ? window.gap : 0)
     height: window.slotSize + (window.vertical ? 0 : window.gap)
 
@@ -621,7 +633,6 @@ PanelWindow {
     // A drag dropped away from the button is followed by no click to clear
     // its mark, so any press outside a drag starts clean.
     mouse.onPressed: function(event) {
-      if (touchHideTimer.running) touchHideTimer.restart()
       if (!window.movingDock) appsSlot.dragged = false
       if (event.button === Qt.LeftButton) appsSlot.pressPoint = Qt.point(event.x, event.y)
     }
@@ -756,7 +767,6 @@ PanelWindow {
     }
 
     mouse.onPressed: function(event) {
-      if (touchHideTimer.running) touchHideTimer.restart()
       appSlot.dragged = false
       if (event.button === Qt.LeftButton) appSlot.pressPoint = appSlot.bodyPoint(event)
     }
