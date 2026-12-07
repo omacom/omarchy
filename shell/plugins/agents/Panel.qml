@@ -3954,6 +3954,7 @@ Panel {
     readonly property var scoped: window && window.scoped ? window.scoped : []
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
+    readonly property real meterGap: Style.space(20)
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
     HoverHandler { id: compactHover }
@@ -3994,23 +3995,23 @@ Panel {
     Meter {
       anchors.left: compactTitle.right
       anchors.right: compactValue.left
-      anchors.rightMargin: Style.space(20)
+      anchors.rightMargin: compact.meterGap
       anchors.verticalCenter: parent.verticalCenter
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
     }
 
-    // How long until the window resets, in the shared value column so every
-    // meter ends in the same place. The meter says how full it is; the exact
-    // percentage is in the row's tooltip.
+    // Keep room for the meter in narrow layouts. The tooltip has the full reset time.
     Text {
       id: compactValue
-      width: root.valueColumnWidth
+      width: Math.min(Math.max(root.valueColumnWidth, Math.ceil(implicitWidth)),
+        Math.max(0, parent.width - compactTitle.width - 2 * compact.meterGap))
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
+      elide: Text.ElideRight
       text: compact.resetMs > 0 ? root.formatDuration(compact.resetMs) : ""
       color: root.dim
       font.family: root.fontFamily
