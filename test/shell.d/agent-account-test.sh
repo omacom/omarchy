@@ -444,6 +444,33 @@ if omarchy-agent-account-rename claude work "" >/dev/null 2>&1; then
 fi
 pass "rename relabels an account without moving it"
 
+# ------------------------------------------------------------- by their label
+
+# `list` shows the label, so that's the name a person types: an account
+# answers to it exactly, case aside, or slugified to its id. A label two
+# accounts share names neither rather than guessing at one.
+omarchy-agent-account-use claude Work >/dev/null
+[[ $(jq -r .active "$accounts/claude.json") == work ]] || fail "an account answers to its label"
+omarchy-agent-account-use claude wOrK >/dev/null
+[[ $(jq -r .active "$accounts/claude.json") == work ]] || fail "a label matches case aside"
+omarchy-agent-account-rename claude work "Side Project" >/dev/null
+omarchy-agent-account-use claude "Side-Project" >/dev/null
+[[ $(jq -r .active "$accounts/claude.json") == side-project ]] || fail "a label slugified names the account by its id"
+omarchy-agent-account-rename claude main "Side Project" >/dev/null
+[[ $(omarchy-agent-account-list claude --json | jq -r '[.[0].accounts[].label] | unique | length') == 1 ]] ||
+  fail "two accounts can share a label"
+if omarchy-agent-account-use claude "Side Project" >"$test_tmp/ambiguous" 2>&1; then
+  fail "a label two accounts share names neither"
+fi
+grep -q "side-project" "$test_tmp/ambiguous" && grep -q "side-project-2" "$test_tmp/ambiguous" ||
+  fail "an ambiguous label says to use an id, and which" "$(cat "$test_tmp/ambiguous")"
+omarchy-agent-account-rename claude side-project-2 Main >/dev/null
+[[ $(jq -r '.accounts[] | select(.primary) | .id' "$accounts/claude.json") == main ]] ||
+  fail "an ambiguous label left the renamed account reachable by id"
+omarchy-agent-account-rename claude "Side Project" Work >/dev/null
+[[ $(jq -r .active "$accounts/claude.json") == work ]] || fail "rename finds an account by its label too"
+pass "an account answers to its label, and a shared label to no one"
+
 # ------------------------------------------------------ running sessions follow
 
 [[ $(jq -r '.accounts[] | select(.id == "work") | .login' "$accounts/claude.json") == "$HOME/.claude" && $(jq -r '.accounts[] | select(.primary) | .login' "$accounts/claude.json") == "$parked" ]] ||
