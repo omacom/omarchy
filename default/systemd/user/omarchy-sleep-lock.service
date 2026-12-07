@@ -7,7 +7,7 @@ Description=Lock Omarchy before suspend
 # graphical-session-pre.target rather than graphical-session.target so signing
 # out on suspend in Tiny does not stop the monitor and release logind's delay
 # inhibitor before the compositor exits.
-After=dbus.socket omarchy-hyprland.service
+After=dbus.socket
 Requires=dbus.socket
 PartOf=graphical-session-pre.target
 ConditionEnvironment=OMARCHY_PATH
