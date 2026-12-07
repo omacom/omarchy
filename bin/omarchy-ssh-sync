@@ -1,0 +1,93 @@
+#!/bin/bash
+
+# omarchy:summary=Let the SSH keys on a GitHub account log in to this machine, and drop the ones removed there
+# omarchy:args=[<github-username>...]
+# omarchy:examples=omarchy ssh sync dhh | omarchy ssh sync
+
+set -e
+
+AUTHORIZED_KEYS="$HOME/.ssh/authorized_keys"
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  echo "Usage: omarchy-ssh-sync [<github-username>...]"
+  echo
+  echo "Authorizes every SSH key on the GitHub account to log in to this machine,"
+  echo "marking each line github:<username>. Running it again adds keys published"
+  echo "since and removes ones deleted from the account; keys you added yourself"
+  echo "are left alone. Without a username, it syncs the accounts already marked."
+  exit 0
+fi
+
+valid_github_user() {
+  local LC_ALL=C
+  [[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]
+}
+
+sync_user() {
+  local user="$1" keys line type blob comment merged
+  local -A wanted=()
+
+  # A failed or empty fetch never counts as "the account has no keys": that
+  # would lock out every machine the moment GitHub is unreachable.
+  if ! keys=$(curl -fsSL "https://github.com/$user.keys") || [[ -z $keys ]]; then
+    echo "omarchy-ssh-sync: could not fetch any SSH keys for GitHub user '$user'." >&2
+    return 1
+  fi
+
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ -n $line ]] && ssh-keygen -lf /dev/stdin <<<"$line" >/dev/null 2>&1; then
+      read -r type blob _ <<<"$line"
+      wanted["$type $blob"]=1
+    fi
+  done <<<"$keys"
+
+  if (( ${#wanted[@]} == 0 )); then
+    echo "omarchy-ssh-sync: no valid SSH keys found for GitHub user '$user'." >&2
+    return 1
+  fi
+
+  # Keep every line that isn't this account's: other accounts, hand-added keys.
+  # An unmarked copy of one of its keys is replaced, so it can be removed later.
+  merged=$(mktemp "$AUTHORIZED_KEYS.XXXXXX")
+  while IFS= read -r line; do
+    read -r type blob comment <<<"$line"
+    if [[ $comment != "github:$user" && -z ${wanted["$type $blob"]:-} ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <"$AUTHORIZED_KEYS" >"$merged"
+  printf "%s github:$user\n" "${!wanted[@]}" | sort >>"$merged"
+
+  # Written through rather than moved over, so a symlinked authorized_keys stays one.
+  cat "$merged" >"$AUTHORIZED_KEYS"
+  rm -f "$merged"
+}
+
+install -d -m 700 "$HOME/.ssh"
+(umask 077 && touch "$AUTHORIZED_KEYS")
+chmod 600 "$AUTHORIZED_KEYS"
+
+if (( $# > 0 )); then
+  users=("$@")
+else
+  mapfile -t users < <(grep -oE ' github:[A-Za-z0-9-]+$' "$AUTHORIZED_KEYS" | cut -d: -f2 | sort -u)
+fi
+
+if (( ${#users[@]} == 0 )); then
+  echo "omarchy-ssh-sync: no GitHub account is synced here yet; pass a username." >&2
+  exit 2
+fi
+
+for user in "${users[@]}"; do
+  if ! valid_github_user "$user"; then
+    echo "omarchy-ssh-sync: invalid GitHub username '$user'." >&2
+    exit 2
+  fi
+done
+
+for user in "${users[@]}"; do
+  sync_user "$user"
+done
+
+echo "Keys that can log in to this machine:"
+ssh-keygen -lf "$AUTHORIZED_KEYS"
