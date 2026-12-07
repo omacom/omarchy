@@ -296,7 +296,6 @@ fit_window() {
     (( max_w > 0 && target_w > max_w )) && target_w=$max_w
     (( max_h > 0 && target_h > max_h )) && target_h=$max_h
     if (( target_w == width && target_h == height )); then
-      # A capped window hasn't found a size that fits the whole layout.
       return 0
     fi
 
@@ -478,11 +477,8 @@ if [[ ${1:-} == "--render" ]]; then
       # the sheen and the fit read this render too.
       RENDERED_ABOUT=$(about_fastfetch --pipe false; printf X)
       RENDERED_ABOUT=${RENDERED_ABOUT%X}
-      # A screen too small for the layout, even with the window at its limit,
-      # gets the modules alone. What still doesn't fit is cut at the right edge
-      # rather than wrapped through the boxes below, and at the bottom rather
-      # than scrolling the first box away, which a screen wide enough for the
-      # logo but too short for it needs as well.
+      # Too narrow for the logo: modules alone. Too short: cut the bottom rather
+      # than wrap or scroll the first box away.
       read -r grid_rows grid_cols <<<"$grid"
       if (( $(printf '%s' "$RENDERED_ABOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | display_columns) > grid_cols )); then
         logo_shown=false
