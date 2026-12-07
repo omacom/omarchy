@@ -33,6 +33,10 @@ if [[ ! -e $default_config_file ]]; then
   exit 1
 fi
 
+if [[ $user_config_file -ef $default_config_file ]]; then
+  exit 0
+fi
+
 mkdir -p "$(dirname "$user_config_file")"
 
 if [[ -f $user_config_file ]]; then

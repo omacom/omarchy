@@ -50,6 +50,8 @@ if (( EUID != 0 )); then
   fi
   chmod 755 "$home/.config/readonly"
   pass "refresh-config propagates copy failures"
+else
+  skip "refresh-config propagates copy failures (requires a non-root caller)"
 fi
 
 # shell.json permissions test (0600 on created file and backup)
@@ -78,6 +80,19 @@ backup_shell=$(find "$home/.config/omarchy" -name 'shell.json.bak.*' -print -qui
 mode_bak=$(stat -c '%a' "$backup_shell")
 [[ $mode_bak == "600" ]] || fail "refresh-config ensures shell.json backup has mode 0600" "mode: $mode_bak"
 pass "refresh-config secures updated shell.json and its backup with mode 0600"
+
+linked_home="$tmpdir/linked-home"
+linked_config="$linked_home/.config/omarchy/shell.json"
+shipped_config="$omarchy_path/config/omarchy/shell.json"
+mkdir -p "$(dirname "$linked_config")"
+ln -s "$shipped_config" "$linked_config"
+HOME="$linked_home" OMARCHY_PATH="$omarchy_path" "$ROOT/bin/omarchy-refresh-config" omarchy/shell.json >/dev/null ||
+  fail "refresh-config succeeds when shell.json links to the shipped default"
+[[ -L $linked_config && $linked_config -ef $shipped_config ]] ||
+  fail "refresh-config preserves the link to the shipped default"
+[[ -z $(find "$(dirname "$linked_config")" -name 'shell.json.bak.*' -print -quit) ]] ||
+  fail "refresh-config skips backup when the user config is the shipped default"
+pass "refresh-config leaves a link to the shipped shell.json in place"
 
 # Both sides of a traversal have to exist for the escape to be live: without a
 # mirrored source the pre-existing "Not a shipped user config" check rejects it
