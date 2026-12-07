@@ -755,7 +755,12 @@ ShellRoot {
     var key = String(pluginId || "")
     var manifest = shell.pluginRegistry.installedPlugins[key]
     if (!manifest) return null
-    if (!manifest.__isFirstParty) return shell.pluginShellFor(manifest)
+    if (!manifest.__isFirstParty) {
+      // A placed widget from an inactive bar only needs its own entry facade.
+      if (shell.pluginHasBarCapabilities(manifest) && !shell.pluginRegistry.isEnabled(key))
+        return shell.pluginShellForBarEntry(shell.defaultBarId, key)
+      return shell.pluginShellFor(manifest)
+    }
     return shell.createScopedPluginShell(manifest, "hosted:" + key, false, false)
   }
 
@@ -867,9 +872,7 @@ ShellRoot {
   function pluginApiActive(api, plugins) {
     var id = api ? String(api.pluginId || api.ownerPluginId || "") : ""
     var manifest = id ? plugins[id] : null
-    // barWidgetLoadable() keeps a placed widget's facades while another bar is
-    // selected. It does not turn isEnabled() on, so services and panels stay down.
-    return !!manifest && shell.pluginRegistry.barWidgetLoadable(id)
+    return !!manifest && shell.pluginRegistry.isEnabled(id)
   }
 
   function prunePluginApis() {
@@ -884,11 +887,7 @@ ShellRoot {
         && shell.pluginHasBarCapabilities(manifest)
       var expectedProfile = descriptor
         ? shell.pluginShellCapabilityProfile(manifest, descriptor.allowOwnService, barCapabilities) : ""
-      // A placed widget of a bar plugin stays up while another bar is selected.
-      // Its shell has to stay too: the next rescan would destroy the object the
-      // widget still calls. barWidgetLoadable() does not make isEnabled() true,
-      // so the replacement bar's services and panels stay down.
-      var active = descriptor && manifest && shell.pluginRegistry.barWidgetLoadable(descriptor.pluginId)
+      var active = descriptor && manifest && shell.pluginRegistry.isEnabled(descriptor.pluginId)
       if (!active || descriptor.profile !== expectedProfile)
         shell.revokePluginShellApi(shellKey)
     }
@@ -904,7 +903,7 @@ ShellRoot {
     var widgetNext = ({})
     for (var widgetKey in _pluginBarWidgetRegistryApis) {
       var widgetApi = _pluginBarWidgetRegistryApis[widgetKey]
-      if (plugins[widgetKey] && shell.pluginRegistry.barWidgetLoadable(widgetKey)) widgetNext[widgetKey] = widgetApi
+      if (plugins[widgetKey] && shell.pluginRegistry.isEnabled(widgetKey)) widgetNext[widgetKey] = widgetApi
       else if (widgetApi && typeof widgetApi.destroy === "function") widgetApi.destroy()
     }
     _pluginBarWidgetRegistryApis = widgetNext
