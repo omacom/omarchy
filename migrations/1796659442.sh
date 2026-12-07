@@ -1,7 +1,8 @@
 echo "Offer the snapshot restore once on Limine: enable omarchy-boot-notify and hide limine-snapper-sync's restore prompt"
 
-# Only a machine that boots Limine lacks the unit: new installs and machines
-# moved to systemd-boot already have it, and those never ran limine-snapper-sync.
+# A machine on systemd-boot has the unit already (first-run or omarchy-boot-switch)
+# and no limine-snapper-sync prompt to hide. An upgraded Limine install lacks the unit
+# and shows the prompt; on a new Limine install the steps below repeat first-run's.
 [[ $(omarchy-boot-backend) == "limine" ]] || exit 0
 
 # As omarchy-boot-switch does: machine-wide, for every user's session.
