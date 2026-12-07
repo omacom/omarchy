@@ -1770,18 +1770,20 @@ Panel {
     return currencyPrefix(currency) + Commons.I18n.formatNumber(amount, 2)
   }
 
-  // A balance or spend row's amount is as wide as a limit row's time left
-  // ("19h 40m"), so every line ends where the limit meters do.
-  TextMetrics {
+  // Reserve a shared column for the localized reset times and amounts.
+  FontMetrics {
     id: valueColumnMetrics
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: "00h 00m"
   }
   // The share of a meter row its title takes: wide enough for the longest
   // window name ("Claude/GPT Weekly") without eliding it.
   readonly property real labelColumnRatio: 0.34
-  readonly property real valueColumnWidth: Math.ceil(valueColumnMetrics.advanceWidth)
+  readonly property real valueColumnWidth: Math.ceil(Math.max(
+    valueColumnMetrics.advanceWidth(formatDuration(59 * 60000)),
+    valueColumnMetrics.advanceWidth(formatDuration((23 * 60 + 59) * 60000)),
+    valueColumnMetrics.advanceWidth(formatDuration((31 * 24 + 23) * 3600000))
+  ))
 
   // ------------------------------------------------------------------ spend
   //
@@ -3987,24 +3989,17 @@ Panel {
       markers: compact.scoped
     }
 
-    // Sized to the widest time left ("19h 40m"), so every meter ends in the
-    // same place.
-    TextMetrics {
-      id: compactValueMetrics
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      text: "00h 00m"
-    }
-
     // How long until the window resets. The meter says how full it is; the
     // exact percentage is in the row's tooltip.
     Text {
       id: compactValue
-      width: Math.ceil(compactValueMetrics.advanceWidth)
+      width: Math.min(Math.max(root.valueColumnWidth, Math.ceil(implicitWidth)),
+                      Math.max(0, parent.width - compactTitle.width - Style.space(40)))
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
+      elide: Text.ElideRight
       text: compact.resetMs > 0 ? root.formatDuration(compact.resetMs) : ""
       color: root.dim
       font.family: root.fontFamily
