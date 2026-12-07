@@ -4,10 +4,11 @@ source "$(dirname "$0")/base-test.sh"
 
 test_bin=$(mktemp -d)
 monitors_file=$(mktemp)
+brightness_log=$(mktemp)
 
 cleanup() {
   rm -rf "$test_bin"
-  rm -f "$monitors_file"
+  rm -f "$monitors_file" "$brightness_log"
 }
 trap cleanup EXIT
 
@@ -19,6 +20,7 @@ EOF
 
 cat >"$test_bin/omarchy-brightness-display" <<'EOF'
 #!/bin/bash
+printf '%s\n' "$2" >>"$BRIGHTNESS_LOG"
 echo 42
 EOF
 
@@ -37,7 +39,7 @@ monitor_state() {
   printf '%s\n' "$1" >"$monitors_file"
 
   mapfile -t state_lines < <(
-    FAKE_MONITORS="$monitors_file" PATH="$test_bin:$PATH" \
+    FAKE_MONITORS="$monitors_file" BRIGHTNESS_LOG="$brightness_log" PATH="$test_bin:$PATH" \
       bash "$ROOT/bin/omarchy-monitor-state" 2>/dev/null
   )
 }
@@ -147,3 +149,13 @@ assert_line_count "a name with a newline still answers one line per field"
 assert_line 2 "DP-1 phantom" "a newline in a monitor name is folded into its own line"
 assert_line 5 "DP-1 phantom" "the focused monitor is folded the same way"
 pass "monitor state folds a newline instead of adding a phantom line"
+
+# Every enabled display is probed once, by its whole name. Read one name per
+# line, `DP-1\nphantom` would also probe `DP-1` and `phantom`, outputs that do
+# not exist, and pay a DDC read for each.
+: >"$brightness_log"
+monitor_state "$newline_name"
+probed=$(sort "$brightness_log" | tr '\n' ' ')
+[[ $probed == "eDP-1 " ]] ||
+  fail "a name with a newline probes no phantom monitor" "probed: $probed"
+pass "monitor state probes each enabled display once, under its whole name"

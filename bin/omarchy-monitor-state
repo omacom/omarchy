@@ -19,10 +19,12 @@ focused_line=$(printf '%s\n' "$monitors_json" | jq -r 'def folded: gsub("[[:cntr
 # per monitor, so one after another they'd add up.
 brightness_dir=$(mktemp -d)
 trap 'rm -rf "$brightness_dir"' EXIT
-while read -r name; do
+# Read the names NUL-delimited: read one per line, a name carrying a newline
+# would probe a phantom output for each half of it.
+while IFS= read -r -d '' name; do
   [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || continue
   { omarchy-brightness-display --monitor "$name" 2>/dev/null; echo; } | head -n 1 >"$brightness_dir/$name" &
-done < <(printf '%s\n' "$monitors_json" | jq -r '.[] | select(.disabled != true) | .name')
+done < <(printf '%s\n' "$monitors_json" | jq -j '.[] | select(.disabled != true) | .name, "\u0000"')
 wait
 
 if [[ -n $focused_monitor && -f $brightness_dir/$focused_monitor ]]; then
