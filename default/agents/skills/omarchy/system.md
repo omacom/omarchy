@@ -59,14 +59,19 @@ omarchy restart audio|bluetooth|wifi|trackpad   # When one gets stuck
 ## Security
 
 ```bash
-omarchy setup security fingerprint     # Fingerprint for sudo, polkit and the lock screen
-omarchy setup security fido2           # Security key for sudo and polkit
-omarchy setup security sshd            # SSH server, firewall, and an authorized key
-omarchy setup security ssh-agent
-omarchy remove security <fingerprint|fido2|sshd|sudoless-docker>
-omarchy sudo passwordless [MINUTES|permanent|--disable]
-omarchy drive password                 # Change the disk encryption password
+omarchy security fingerprint           # Fingerprint for sudo, polkit and the lock screen
+omarchy security fido2                 # Security key for sudo and polkit
+omarchy security sshd                  # SSH server, firewall, and an authorized key
+omarchy security ssh agent
+omarchy security sudoless docker
+omarchy security passwordless sudo [MINUTES|permanent]
+omarchy security passwordless login [1|3|always]
+omarchy security password              # Change the login password, and the system disk's with it
+omarchy security secure boot           # Guide through enabling, checking, or disabling UEFI Secure Boot
+omarchy drive password                 # Change another encrypted drive's password
 ```
+
+Each of the first seven takes `--disable` to turn it off again and `--active` to check it (exit 0 when on).
 
 These are interactive: run them in a terminal the user can see.
 
@@ -87,5 +92,5 @@ omarchy setup factory reset           # Back to a fresh install (destructive; co
 
 - `omarchy default agent <name>` picks the coding agent that `omarchy agent` and the bar's agents panel use. Personal rules for every agent go in `~/.agents/AGENTS.md` (`omarchy agent instructions --edit`).
 - `omarchy agent account list|add|use` manages Claude, Codex and Grok subscription accounts; `omarchy models use best <text|image|video|music>` runs the recommended open model of that kind on this machine.
-- `omarchy agent resume set [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--every-login]` arms a resume that reopens the coding agent on the next login and disarms itself automatically, or on every login with `--every-login` until `off` (`status` inspects it, `off` cancels it). Pass `--session <id>` when you know your current session/conversation ID, `--continue` to rejoin the latest session in `--dir` (supported for `agy`, `claude`, `codex`, `pi`, `opencode`, and `kilo`), or omit both to open a fresh session with a concrete handoff prompt; if the agent needs another reboot, arm it again. On encrypted disks, unattended reboots also need Passwordless Login (`omarchy-setup-security-passwordless-login --active` checks it; never enable it without the user's go-ahead).
+- `omarchy agent resume set [--agent <name>] [--local-model <recipe>|--provider <id>] [--session <id>|--continue] [--dir <path>] [--prompt <text>|--prompt-file <path>] [--every-login]` arms a resume that reopens the coding agent on the next login and disarms itself automatically, or on every login with `--every-login` until `off` (`status` inspects it, `off` cancels it). Pass `--session <id>` when you know your current session/conversation ID, `--continue` to rejoin the latest session in `--dir` (supported for `agy`, `claude`, `codex`, `pi`, `opencode`, and `kilo`), or omit both to open a fresh session with a concrete handoff prompt; if the agent needs another reboot, arm it again. On encrypted disks, unattended reboots also need Passwordless Login (`omarchy-security-passwordless-login --active` checks it; never enable it without the user's go-ahead).
 - Dictation is Alt+Space, or hold Right Alt to talk; `omarchy default dictation <superwhisper|voxtype|hex>` picks the backend. Superwhisper installs a `superwhisper` skill of its own for its settings.

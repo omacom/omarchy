@@ -5,7 +5,7 @@ set -euo pipefail
 # shellcheck source=test/shell.d/base-test.sh
 source "$(dirname "$0")/base-test.sh"
 
-SCRIPT="${ROOT:?}/bin/omarchy-setup-security-secure-boot"
+SCRIPT="${ROOT:?}/bin/omarchy-security-secure-boot"
 
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT

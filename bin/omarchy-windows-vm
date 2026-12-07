@@ -9,9 +9,9 @@
 # omarchy:subcommand=credentials — Update the RDP sign-in credentials used by launch
 # omarchy:requires-sudo=true
 
-# The VM is an x86_64 Windows guest under KVM, which only an x86_64 host runs.
-if ! omarchy-hw-x86; then
-  echo "Windows VM needs an x86_64 machine (it runs an x86_64 guest under KVM)." >&2
+# The multi-arch dockurr/windows image installs a native Windows guest under KVM.
+if ! omarchy-hw-x86 && ! omarchy-hw-aarch64; then
+  echo "Windows VM needs an x86_64 or aarch64 machine (it runs a native guest under KVM)." >&2
   exit 1
 fi
 
@@ -19,7 +19,7 @@ fi
 # it needs the root-owned Docker daemon. By default the user is NOT in the docker
 # group (that group is root-equivalent), so Docker access is gated behind a
 # single polkit prompt. If the user opted into sudoless Docker
-# (omarchy-setup-security-sudoless-docker), the socket is reachable directly and
+# (omarchy-security-sudoless-docker), the socket is reachable directly and
 # no prompt appears.
 #
 # The compose file lives in a root-owned directory and is only ever written by
@@ -923,6 +923,11 @@ write_compose_atomically() (
   local ram="$1" cores="$2" disk="$3" username="$4" password="$5" tz="$6"
   local domain="$7" ou="$8" autologin="$9" guest_command="${10}"
   local tmp="" rc esc_password esc_ou esc_command env_extras=""
+  local rtc_args="base=localtime,clock=host"
+  # driftfix=slew tunes the x86 MC146818 RTC, which an aarch64 guest doesn't have.
+  if omarchy-hw-x86; then
+    rtc_args+=",driftfix=slew"
+  fi
   cleanup_writer() {
     rc=$?
     trap - EXIT
@@ -990,7 +995,7 @@ services:
       PASSWORD: "$esc_password"
       PROTECT: "Y"
 ${env_extras}      TZ: "$tz"
-      ARGUMENTS: "-rtc base=localtime,clock=host,driftfix=slew"
+      ARGUMENTS: "-rtc $rtc_args"
     devices:
       - /dev/kvm
       - /dev/net/tun
@@ -1554,15 +1559,23 @@ check_prerequisites() {
 
   # Check for KVM support
   if [[ ! -e /dev/kvm ]]; then
+    local -a kvm_hint
+    if omarchy-hw-x86; then
+      kvm_hint=(
+        "Please enable virtualization in BIOS or run:"
+        "  sudo modprobe kvm-intel  # for Intel CPUs"
+        "  sudo modprobe kvm-amd    # for AMD CPUs"
+      )
+    else
+      kvm_hint=("KVM on ARM requires a kernel booted in hypervisor mode (EL2).")
+    fi
     gum style \
       --border normal \
       --padding "1 2" \
       --margin "1" \
       "❌ KVM virtualization not available!" \
       "" \
-      "Please enable virtualization in BIOS or run:" \
-      "  sudo modprobe kvm-intel  # for Intel CPUs" \
-      "  sudo modprobe kvm-amd    # for AMD CPUs"
+      "${kvm_hint[@]}"
     exit 1
   fi
 
