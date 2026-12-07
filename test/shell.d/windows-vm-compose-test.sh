@@ -34,6 +34,12 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
     write_compose_atomically 4G 2 64G alice test UTC
     [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
       fail "Windows VM on x86_64 keeps RTC drift correction"
+
+    write_compose_atomically 4G 2 64G alice test UTC corp.example.com '' N
+    [[ $(read_compose_value ARGUMENTS "$COMPOSE_FILE") == "-rtc base=localtime,clock=host,driftfix=slew" ]] ||
+      fail "Windows VM domain compose keeps RTC drift correction"
+    [[ $(read_compose_value DOMAIN "$COMPOSE_FILE") == "corp.example.com" ]] ||
+      fail "Windows VM domain compose keeps the domain alongside RTC arguments"
   )
   pass "Windows VM writes architecture-specific RTC arguments for native guests"
 fi
