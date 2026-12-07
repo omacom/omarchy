@@ -155,6 +155,25 @@ logo_dimensions() {
   printf '%s %s' "$(display_columns <"$LOGO_FILE")" "$(wc -l <"$LOGO_FILE")"
 }
 
+# The most the window may take of the focused monitor: the share the float rule
+# for floating windows caps at, so About never opens past the edges of a small or
+# scaled-up screen, where the layout it would hug can be wider than the screen.
+FIT_SCREEN_SHARE=90
+
+# The size the org.omarchy.about float rule opens a first launch at.
+ABOUT_START_W=920
+ABOUT_START_H=480
+
+# "<width> <height>" in logical pixels, or nothing when Hyprland can't say.
+fit_limit() {
+  hyprctl monitors -j 2>/dev/null | jq -r --argjson share "$FIT_SCREEN_SHARE" '
+    (map(select(.focused)) | first) // empty
+    | (if ((.transform // 0) % 2) == 1 then [.height, .width] else [.width, .height] end) as $dims
+    | (.scale // 1) as $scale
+    | "\($dims[0] / $scale * $share / 100 | floor) \($dims[1] / $scale * $share / 100 | floor)"
+  ' 2>/dev/null
+}
+
 hypr_dispatch() {
   local lua="$1"
   shift
@@ -184,6 +203,9 @@ apply_size_rule() {
 presize_window() {
   local logo_w logo_h fit_logo_w fit_logo_h fit_w fit_h
 
+  local max_w max_h
+  read -r max_w max_h <<<"$(fit_limit)"
+
   if ! custom_fastfetch_config && [[ -r $FIT_FILE ]]; then
     read -r logo_w logo_h <<<"$(logo_dimensions)"
     read -r fit_logo_w fit_logo_h fit_w fit_h <"$FIT_FILE"
@@ -192,12 +214,22 @@ presize_window() {
     # float rule and let the fit measure the new size.
     if [[ -n ${logo_w:-} && $logo_w == "$fit_logo_w" && $logo_h == "$fit_logo_h" ]] &&
       [[ $fit_w =~ ^[0-9]+$ && $fit_h =~ ^[0-9]+$ ]]; then
+      # A fit remembered on a bigger screen still has to fit this one.
+      if [[ $max_w =~ ^[0-9]+$ && $max_h =~ ^[0-9]+$ ]]; then
+        (( fit_w > max_w )) && fit_w=$max_w
+        (( fit_h > max_h )) && fit_h=$max_h
+      fi
       apply_size_rule "$fit_w" "$fit_h"
       return 0
     fi
   fi
 
-  apply_size_rule
+  # Nothing remembered: start from the float rule's size, kept on this screen.
+  if [[ $max_w =~ ^[0-9]+$ && $max_h =~ ^[0-9]+$ ]]; then
+    apply_size_rule "$(( max_w < ABOUT_START_W ? max_w : ABOUT_START_W ))" "$(( max_h < ABOUT_START_H ? max_h : ABOUT_START_H ))"
+  else
+    apply_size_rule
+  fi
   return 1
 }
 
@@ -244,6 +276,9 @@ fit_window() {
   local target_c=$(( LOGO_PAD_LEFT + logo_w + LOGO_PAD_RIGHT + module_w + LOGO_PAD_LEFT + FIT_SPARE_COLUMNS ))
   local target_r=$(( LAYOUT_ROWS + 1 + FIT_SPARE_ROWS ))
 
+  local max_w max_h
+  read -r max_w max_h <<<"$(fit_limit)"
+
   local nudges=0 rows cols address width height shift_w shift_h target_w target_h
   while :; do
     read -r rows cols <<<"$(stty size)"
@@ -269,6 +304,17 @@ fit_window() {
     shift_h=$(( (target_r - rows) * height ))
     target_w=$(( width + (shift_w >= 0 ? (shift_w + cols - 1) / cols : shift_w / cols) ))
     target_h=$(( height + (shift_h >= 0 ? (shift_h + rows - 1) / rows : shift_h / rows) ))
+
+    # Never past the screen. A window already at the limit has come as close to
+    # the layout as this screen allows, and the render leaves the logo out to fit.
+    if [[ $max_w =~ ^[0-9]+$ && $max_h =~ ^[0-9]+$ ]]; then
+      (( target_w > max_w )) && target_w=$max_w
+      (( target_h > max_h )) && target_h=$max_h
+    fi
+    if (( target_w == width && target_h == height )); then
+      remember_fit "$logo_w" "$logo_h" "$width" "$height"
+      return 0
+    fi
 
     hypr_dispatch "hl.dsp.window.resize({ window = \"address:$address\", x = $target_w, y = $target_h })" resizewindowpixel "exact $target_w $target_h,address:$address"
     hypr_dispatch "hl.dsp.window.center({ window = \"address:$address\" })" centerwindow
@@ -345,6 +391,8 @@ build_sheen() {
   SHEEN_FRAMES=()
 
   custom_fastfetch_config && return 1
+  # No logo on screen, nothing to sweep.
+  [[ ${logo_shown:-true} == true ]] || return 1
 
   # fastfetch honours NO_COLOR when it writes to a terminal but not when it writes
   # to the measurement below, so a logo drawn without colour would be measured as
@@ -439,10 +487,24 @@ if [[ ${1:-} == "--render" ]]; then
     LAYOUT_ROWS=""
     RENDERED_ABOUT=""
     clear
+    logo_shown=true
+    printf '\e[?7h'
     if [[ -z ${NO_COLOR:-} ]] && ! custom_fastfetch_config; then
       RENDERED_ABOUT=$(about_fastfetch --pipe false; printf X)
       RENDERED_ABOUT=${RENDERED_ABOUT%X}
-      printf '%s' "$RENDERED_ABOUT"
+      # A screen too small for the layout, even with the window at its limit,
+      # gets the modules alone. What still doesn't fit is cut at the right edge
+      # rather than wrapped through the boxes below, and at the bottom rather
+      # than scrolling the first box away.
+      read -r grid_rows grid_cols <<<"$grid"
+      if (( $(printf '%s' "$RENDERED_ABOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | display_columns) > grid_cols )); then
+        logo_shown=false
+        RENDERED_ABOUT=""
+        printf '\e[?7l'
+        about_fastfetch --logo none --pipe false | head -n "$(( grid_rows - 1 ))"
+      else
+        printf '%s' "$RENDERED_ABOUT"
+      fi
     else
       about_fastfetch
     fi
