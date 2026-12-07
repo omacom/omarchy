@@ -10,6 +10,11 @@ omarchy-pkg-present v4l2loopback-dkms linux-omarchy || exit 0
 pkgbases=$(cat /usr/lib/modules/*/pkgbase 2>/dev/null | sort -u || true)
 [[ $pkgbases == "linux-omarchy" ]] || exit 0
 
+# A kernel pinned with IgnorePkg never moves in step with the module package, which would then block updates; it stays on DKMS.
+while read -r pattern; do
+  case linux-omarchy in $pattern) exit 0 ;; esac
+done < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
+
 # Check whether any installed package still depends on v4l2loopback-dkms by
 # name instead of the virtual V4L2LOOPBACK-MODULE. Check permanent no-ops
 # (third-party packages) before any exit-75 deferral so we never block the
@@ -105,12 +110,27 @@ fi
 sudo pacman -S --noconfirm --needed "$reason_flag" linux-omarchy-v4l2loopback
 omarchy-pkg-drop v4l2loopback-dkms
 
-# Confirm depmod resolves v4l2loopback to extramodules rather than a stale DKMS copy.
+# kernel-modules-hook restores removed DKMS modules for the running kernel during
+# a same-version kernel transaction; DKMS then leaves them in updates/dkms/,
+# shadowing extramodules/. Clean unowned leftovers for the installed kernel tree.
 for pkgbase in /usr/lib/modules/*/pkgbase; do
   [[ -f $pkgbase ]] || continue
-  kver=$(basename "$(dirname "$pkgbase")")
-  mod_path=$(modinfo -k "$kver" -n v4l2loopback 2>/dev/null || true)
-  if [[ $mod_path == */updates/* ]]; then
-    sudo depmod "$kver"
+  dir=${pkgbase%/pkgbase}
+  owner_pkg=$(pacman -Qoq -- "$dir/modules.builtin" 2>/dev/null) || continue
+  [[ $owner_pkg == "linux-omarchy" ]] || continue
+  kver=${dir##*/}
+  dkms_out=""
+  if command -v dkms >/dev/null 2>&1; then
+    dkms_out=$(dkms status -m v4l2loopback -k "$kver" 2>/dev/null) || dkms_out=active
   fi
+  if [[ -z $dkms_out ]] && ! omarchy-pkg-present v4l2loopback-dkms && omarchy-pkg-present linux-omarchy-v4l2loopback; then
+    for file in "$dir/updates/dkms/v4l2loopback.ko"{,.zst,.xz,.gz}; do
+      if [[ -f $file && ! -L $file ]] &&
+        ! owner=$(LC_ALL=C pacman -Qoq -- "$file" 2>&1) &&
+        [[ $owner == "error: No package owns $file" ]]; then
+        sudo rm -f -- "$file"
+      fi
+    done
+  fi
+  sudo depmod "$kver"
 done
