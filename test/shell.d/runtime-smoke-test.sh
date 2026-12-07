@@ -907,3 +907,85 @@ jq -e '.currentAllowed == false and .retainedAllowed == false' \
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
 pass "manifest reload revokes cached facade capabilities"
+
+# A broken custom bar option falls back to the built-in bar and must keep that
+# fallback alive across unrelated shell.json edits and plugin reloads without
+# triggering a synchronous binding loop on activeBarId.
+broken_bar_id="acme.broken-bar"
+broken_bar_dir="$SCRATCH_HOME/.config/omarchy/plugins/$broken_bar_id"
+mkdir -p "$broken_bar_dir"
+cat >"$broken_bar_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$broken_bar_id",
+  "name": "Broken Bar",
+  "version": "1.0.0",
+  "kinds": ["bar"],
+  "entryPoints": {"bar": "Bar.qml"}
+}
+JSON
+cat >"$broken_bar_dir/Bar.qml" <<'QML'
+import QtQuick
+
+Item {
+  MissingBarComponent {}
+}
+QML
+
+scratch_ipc shell rescanPlugins >/dev/null
+for _ in {1..80}; do
+  if scratch_ipc shell listPlugins | jq -e --arg id "$broken_bar_id" 'any(.[]; .id == $id)' >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+
+[[ $(scratch_ipc shell enablePlugin "$broken_bar_id" '{}') == "ok" ]] ||
+  fail_with_log "broken bar fixture could not be selected"
+
+fallback_geom=""
+for _ in {1..80}; do
+  fallback_geom=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+  if grep -Fq "bar option $broken_bar_id failed to load, falling back to omarchy.bar" "$SCRATCH_LOG" \
+    && jq -e 'length > 0' <<<"$fallback_geom" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+jq -e 'length > 0' <<<"$fallback_geom" >/dev/null ||
+  fail_with_log "broken bar option did not fall back to the built-in bar"
+
+# An unrelated shell.json change (such as a dock setting) must not clear the
+# fallback or trigger an activeBarId binding loop that strands the shell with
+# no bar.
+jq '.dock = ((.dock // {}) + {position: "left"})' \
+  "$SCRATCH_HOME/.config/omarchy/shell.json" >"$SCRATCH_HOME/.config/omarchy/shell.json.tmp"
+mv "$SCRATCH_HOME/.config/omarchy/shell.json.tmp" "$SCRATCH_HOME/.config/omarchy/shell.json"
+[[ $(scratch_ipc shell reloadConfig) == "ok" ]] ||
+  fail_with_log "reloadConfig failed after unrelated dock change"
+sleep 0.3
+
+if grep -Fq 'Binding loop detected for property "activeBarId"' "$SCRATCH_LOG"; then
+  fail_with_log "unrelated config change triggered an activeBarId binding loop"
+fi
+jq -e 'length > 0' <<<"$(scratch_ipc shell debugBarGeometry)" >/dev/null ||
+  fail_with_log "fallback bar disappeared after an unrelated shell.json change"
+
+# Retrying a still-broken bar via plugin reload must also fall back cleanly
+# without a binding loop.
+scratch_ipc shell reloadPlugins >/dev/null
+reloaded_geom=""
+for _ in {1..80}; do
+  reloaded_geom=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+  if jq -e 'length > 0' <<<"$reloaded_geom" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+if grep -Fq 'Binding loop detected for property "activeBarId"' "$SCRATCH_LOG"; then
+  fail_with_log "plugin reload with a broken bar triggered an activeBarId binding loop"
+fi
+jq -e 'length > 0' <<<"$reloaded_geom" >/dev/null ||
+  fail_with_log "fallback bar did not return after plugin reload"
+
+pass "broken bar option keeps fallback alive across config and plugin reloads"
