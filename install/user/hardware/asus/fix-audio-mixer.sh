@@ -1,13 +1,16 @@
-# Fix audio volume on Asus ROG laptops by using a soft mixer.
+# Fix audio on Asus ROG laptops. The Realtek codec often starts with its
+# Master control muted, so unmute it and let PipeWire's hardware mixer
+# switch the speaker and headphone outputs as the jack is plugged and
+# unplugged.
+#
+# Omarchy used to install api.alsa.soft-mixer here instead. Under it,
+# PipeWire still turned the inactive output off on every port switch but
+# never turned the active one back on, so one headphone plug/unplug cycle
+# silenced the laptop (#4801, #4821, #15990).
 
 if omarchy-hw-asus-rog; then
-  mkdir -p ~/.config/wireplumber/wireplumber.conf.d/
-  cp "$OMARCHY_PATH/default/wireplumber/wireplumber.conf.d/alsa-soft-mixer.conf" ~/.config/wireplumber/wireplumber.conf.d/
-  rm -rf ~/.local/state/wireplumber/default-routes
-
-  # Unmute the Master control on the ALC285 card (often muted by default)
-  card=$(aplay -l 2>/dev/null | grep -i "ALC285" | head -1 | sed 's/card \([0-9]*\).*/\1/')
+  card=$(aplay -l 2>/dev/null | grep -iE "ALC[0-9]+ Analog" | head -1 | sed 's/card \([0-9]*\).*/\1/')
   if [[ -n $card ]]; then
-    amixer -c "$card" set Master 80% unmute 2>/dev/null || true
+    amixer -c "$card" set Master 100% unmute >/dev/null 2>&1 || true
   fi
 fi
