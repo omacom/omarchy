@@ -905,7 +905,10 @@ pass "installing AFK fetches its release and opens it"
 : >"$launch_log"
 : >"$terminal_log"
 printf '%s\n' afk >"$agent_file"
-OMARCHY_TEST_MISSING_COMMAND=afk omarchy-agent </dev/null >/dev/null 2>&1 || true
+# A launch that fails would still leave the terminal call recorded, so the
+# launch itself has to succeed for the assertions below to mean anything.
+OMARCHY_TEST_MISSING_COMMAND=afk omarchy-agent </dev/null >/dev/null 2>&1 ||
+  fail "launching an AFK that isn't installed succeeds"
 [[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-afk-cli --now && omarchy-agent " ]] ||
   fail "launching an AFK that isn't installed installs its release first" "$(tr '\0' ' ' <"$terminal_log")"
 [[ ! -s $launch_log ]] || fail "an AFK that isn't installed opens no window before it is"
