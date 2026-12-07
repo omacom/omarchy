@@ -241,10 +241,16 @@ if [[ $1 == "-i" ]]; then
   energy-full-design:   72.6 Wh
   energy-rate:          5.1 W
   percentage:           87%
+INFO
+  if [[ ${STATUS_TEST_UNSUPPORTED:-0} == "1" ]]; then
+    printf '  charge-threshold-supported:    no\n'
+  else
+    cat <<'INFO'
   charge-start-threshold:        75%
   charge-end-threshold:          80%
   charge-threshold-supported:    yes
 INFO
+  fi
   exit 0
 fi
 exit 1
@@ -263,6 +269,23 @@ printf '1795760000\n' >"$hwdb_dir/bat-state/top-up-once"
 once_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'limit_state\tonce' <<<"$once_out" >/dev/null || fail "top-up-once marker sets limit_state=once" "$once_out"
 pass "battery status reports health, accurate limit state, and top-up-once"
+
+# Dell firmware can expose the threshold node while reads return ENXIO.
+# An empty file models a present node without a usable numeric value.
+: >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+unsupported_out=$(
+  STATUS_TEST_UNSUPPORTED=1 \
+  OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" \
+  OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" \
+  OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" \
+  OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" \
+  PATH="$hwdb_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-battery-status" --shell
+)
+grep -Fxq $'limit_supported\t0' <<<"$unsupported_out" || fail "battery diagnostics report unsupported charge control" "$unsupported_out"
+! grep -q $'^limit_state\t' <<<"$unsupported_out" || fail "unsupported charge control has no limit state" "$unsupported_out"
+printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+pass "battery diagnostics ignore unusable sysfs thresholds when UPower reports no support"
 
 # Sleep drain hook: charge-based battery (voltage_min_design), S0ix wrap guard,
 # and battery-status --shell exposure.
@@ -382,19 +405,23 @@ case "${6:-}" in
   GetAll)
     name=${4#"$battery_path"}
     [[ ${LIMIT_TEST_READ_FAILURE:-} != "$name" ]] || exit 1
-    present=true supply=true start=75 end=80 enabled=true
+    present=true supply=true supported=true start=75 end=80 enabled=true
     case "$name" in
-      BAT1) enabled=$(<"$LIMIT_TEST_DIR/upower-enabled") ;;
+      BAT1)
+        enabled=$(<"$LIMIT_TEST_DIR/upower-enabled")
+        supported=${LIMIT_TEST_PRIMARY_SUPPORTED:-true}
+        ;;
       BAT2) enabled=$(<"$LIMIT_TEST_DIR/upower-BAT2"); start=55; end=60 ;;
       absent) present=false ;;
       mouse) supply=false ;;
     esac
     jq -cn --arg name "$name" --argjson start "$start" --argjson end "$end" \
-      --argjson present "$present" --argjson supply "$supply" --argjson enabled "$enabled" '
+      --argjson present "$present" --argjson supply "$supply" \
+      --argjson enabled "$enabled" --argjson supported "$supported" '
       {data: [{
         NativePath: {data: $name}, Type: {data: 2},
         IsPresent: {data: $present}, PowerSupply: {data: $supply},
-        ChargeThresholdEnabled: {data: $enabled}, ChargeThresholdSupported: {data: true},
+        ChargeThresholdEnabled: {data: $enabled}, ChargeThresholdSupported: {data: $supported},
         ChargeThresholdSettingsSupported: {data: 3},
         ChargeStartThreshold: {data: $start}, ChargeEndThreshold: {data: $end}
       }]}'
@@ -434,7 +461,16 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
 
+: >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+unsupported_limit=$(env "${limit_env[@]}" LIMIT_TEST_PRIMARY_SUPPORTED=false "$ROOT/bin/omarchy-battery-limit" status --shell)
+grep -Fxq $'state\tunsupported' <<<"$unsupported_limit" || fail "battery limit reports no supported batteries" "$unsupported_limit"
 printf 'true\n' >"$hwdb_dir/upower-BAT2"
+secondary_limit=$(env "${limit_env[@]}" LIMIT_TEST_PRIMARY_SUPPORTED=false "$ROOT/bin/omarchy-battery-limit" status --shell)
+grep -Fxq $'state\ton' <<<"$secondary_limit" || fail "battery limit keeps a supported secondary battery" "$secondary_limit"
+grep -Fxq $'end\t60' <<<"$secondary_limit" || fail "battery limit uses the supported battery's threshold" "$secondary_limit"
+printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+pass "battery limit ignores an unsupported primary battery and uses the supported secondary battery"
+
 mixed_out=$(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status --shell)
 grep -Fxq $'state\tmixed' <<<"$mixed_out" || fail "battery limit reports mixed settings" "$mixed_out"
 grep -Fxq $'mode\tdifferent' <<<"$mixed_out" || fail "battery limit reports separate policies" "$mixed_out"
