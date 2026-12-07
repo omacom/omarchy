@@ -31,11 +31,17 @@ try {
   // Exercise the actual shell command assembled by QML, without a compositor.
   const qml = fs.readFileSync(path.join(root, 'shell/services/PluginRegistry.qml'), 'utf8')
   const body = qml.split('  function rescan() {')[1].split('\n  function ensureUserDir()')[0].replace(/\n  }\s*$/, '')
+  const runRescan = new Function('scanProcess', 'registry', 'scanning', body)
   const scan = {}
-  new Function('scanProcess', 'registry', 'scanning', body)(scan, { omarchyPath: root, firstPartyDir: first, pluginsDir: third }, false)
+  const plainRegistry = { omarchyPath: root, firstPartyDir: first, pluginsDir: third, reloadGeneration: 0 }
+  runRescan(scan, plainRegistry, false)
+  assertEqual(scan.command.length, 3, 'ordinary rescan omits reload alias argument')
+  assertEqual(plainRegistry.reloadGeneration, 0, 'ordinary rescan does not bump reload generation')
+  assertEqual(plainRegistry._pendingReloadAliasDir, '', 'ordinary rescan leaves pending reload alias empty')
   const result = spawnSync(scan.command[0], scan.command.slice(1), { encoding: 'utf8' })
   assertEqual(result.status, 0, 'manifest scan completes')
   assertEqual(result.stderr, '', 'manifest scan has no read errors')
+  assert(!result.stdout.includes('===reload-alias::'), 'ordinary scan does not emit reload-alias header')
 
   const lines = result.stdout.split('\n')
   const parsed = []
@@ -57,6 +63,68 @@ try {
     assert(entry !== undefined, `scan preserves source directory for ${relative}`)
     assertEqual(entry.payload.trimEnd(), content.trimEnd(), `scan preserves manifest content for ${relative}`)
   }
+
+  // Exercise reload-alias creation, mode enforcement, symlink safety, and stale dir sweeping.
+  const runtimeDir = path.join(scratch, 'runtime')
+  fs.mkdirSync(runtimeDir, { recursive: true })
+  const deadChild1 = spawnSync('/bin/true')
+  const deadChild2 = spawnSync('/bin/true')
+  const staleDir = path.join(runtimeDir, `omarchy-plugin-reload-${deadChild1.pid}`)
+  fs.mkdirSync(staleDir, { mode: 0o700 })
+  fs.symlinkSync(third, path.join(staleDir, 'r1'))
+  fs.symlinkSync(path.join(scratch, 'missing-target'), path.join(staleDir, 'r2'))
+
+  const staleNonEmptyDir = path.join(runtimeDir, `omarchy-plugin-reload-${deadChild2.pid}`)
+  fs.mkdirSync(staleNonEmptyDir, { mode: 0o700 })
+  fs.symlinkSync(third, path.join(staleNonEmptyDir, 'r1'))
+  fs.writeFileSync(path.join(staleNonEmptyDir, 'keep.txt'), 'preserve')
+
+  const liveDir = path.join(runtimeDir, `omarchy-plugin-reload-${process.pid}`)
+  fs.mkdirSync(liveDir, { mode: 0o700 })
+  fs.symlinkSync(third, path.join(liveDir, 'r1'))
+
+  const activeAliasRoot = path.join(runtimeDir, 'omarchy-plugin-reload-99999999')
+  const reloadScan = {}
+  const reloadRegistry = {
+    omarchyPath: root,
+    firstPartyDir: first,
+    pluginsDir: third,
+    reloadGeneration: 0,
+    _bumpReloadAlias: true,
+    reloadAliasRoot: () => activeAliasRoot
+  }
+  runRescan(reloadScan, reloadRegistry, false)
+  const expectedLink = path.join(activeAliasRoot, 'r1')
+  assertEqual(reloadRegistry.reloadGeneration, 1, 'reload rescan increments reloadGeneration')
+  assertEqual(reloadRegistry._bumpReloadAlias, false, 'reload rescan clears _bumpReloadAlias')
+  assertEqual(reloadRegistry._pendingReloadAliasDir, expectedLink, 'reload rescan records pending reload alias')
+  assertEqual(reloadScan.command[3], expectedLink, 'reload rescan passes alias link as 3rd scan-plugins arg')
+
+  const reloadResult = spawnSync(reloadScan.command[0], reloadScan.command.slice(1), { encoding: 'utf8' })
+  assertEqual(reloadResult.status, 0, 'reload manifest scan completes')
+  assertEqual(reloadResult.stderr, '', 'reload manifest scan has no errors')
+  const reloadLines = reloadResult.stdout.split('\n')
+  assertEqual(reloadLines[0], `===reload-alias::${expectedLink}===`, 'reload-alias header is emitted before manifests')
+  assertEqual(fs.statSync(activeAliasRoot).mode & 0o777, 0o700, 'reload alias root directory has mode 0700')
+  assertEqual(fs.readlinkSync(expectedLink), third, 'reload alias symlink points to third-party plugins dir')
+  assert(!fs.existsSync(staleDir), 'stale reload directory for dead pid is removed')
+  assert(!fs.existsSync(path.join(staleNonEmptyDir, 'r1')), 'symlinks inside stale directory with extra files are unlinked')
+  assert(fs.existsSync(path.join(staleNonEmptyDir, 'keep.txt')), 'non-symlink files inside stale directory are preserved')
+  assert(fs.existsSync(path.join(liveDir, 'r1')), 'reload directory for live pid is preserved')
+
+  // Reject symlinked alias_root without following it or emitting the header.
+  const decoyTarget = path.join(scratch, 'decoy')
+  fs.mkdirSync(decoyTarget)
+  const symlinkAliasRoot = path.join(runtimeDir, 'omarchy-plugin-reload-symlink')
+  fs.symlinkSync(decoyTarget, symlinkAliasRoot)
+  const symlinkResult = spawnSync(
+    path.join(root, 'shell/services/scan-plugins'),
+    [first, third, path.join(symlinkAliasRoot, 'r1')],
+    { encoding: 'utf8' }
+  )
+  assertEqual(symlinkResult.status, 0, 'scan completes even when alias root is a symlink')
+  assert(!symlinkResult.stdout.includes('===reload-alias::'), 'symlinked alias root does not emit reload-alias header')
+  assert(!fs.existsSync(path.join(decoyTarget, 'r1')), 'symlinked alias root is never written through')
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true })
 }
