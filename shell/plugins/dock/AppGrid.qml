@@ -456,6 +456,7 @@ Item {
                   if (cell.dragArmed && cell.moved) root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
                 }
                 onReleased: function(event) {
+                  if (pressedButtons & Qt.LeftButton) return
                   cell.dragArmed = false
                   cell.touchPress = false
                   if (root.dragging && event.button === Qt.LeftButton) root.dropDrag()
