@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch گیم لانچر"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,30 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "ڈاک کا پس منظر"
+  },
+  "appearance.dock.background.clear": {
+    "label": "شفاف ڈاک"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "شیشہ نما ڈاک"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny میں ری بوٹ کریں",
+    "description": "صرف Hyprland، کم میموری کے لیے یا واپسی کے راستے کے طور پر۔ سلیپ پر کچھ بھی لاک نہیں ہوتا۔ جب تک omarchy system tiny off نہ چلائیں"
+  },
+  "setup.security.secure-boot": {
+    "label": "محفوظ بوٹ"
   }
 }

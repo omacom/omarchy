@@ -82,6 +82,13 @@ wait_for_pacman_transaction() {
 
 wait_for_pacman_transaction
 
+# An older omarchy-update stays in memory across pacman -Syu when a package
+# upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
+# here before running pending migrations.
+if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
+  sudo true || exit 1
+fi
+
 mkdir -p "$STATE_DIR"
 [[ -d $MIGRATIONS_DIR ]] || exit 0
 

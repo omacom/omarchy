@@ -133,8 +133,8 @@ function chargeLimitLabel(batteryInfo, tr, fmt) {
 function formatSleepShort(batteryInfo, fmt) {
   var info = batteryInfo || {}
   if (!info.sleep_duration) return ""
-  if (info.sleep_drain_pct_hr) return localizeReading(info.sleep_drain_pct_hr, fmt)
   if (info.sleep_drain_w) return localizeReading(info.sleep_drain_w, fmt)
+  if (info.sleep_drain_pct_hr) return localizeReading(info.sleep_drain_pct_hr, fmt)
   return info.sleep_duration
 }
 
@@ -154,6 +154,24 @@ function isLowS0ix(batteryInfo) {
   if (info.sleep_mode !== "s2idle" || !info.sleep_s0ix) return false
   var n = parseFloat(String(info.sleep_s0ix).replace("%", ""))
   return !isNaN(n) && n < 80
+}
+
+function formatStandbyRemaining(batteryInfo, tr, fmt) {
+  var info = batteryInfo || {}
+  var hours = parseFloat(info.sleep_standby_hours || "")
+  if (isNaN(hours) || hours <= 0) return ""
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  var f = typeof fmt === "function" ? fmt : function(v) { return String(v) }
+  var rounded = Math.round(hours)
+  if (rounded < 1) {
+    var minutes = Math.max(1, Math.round(hours * 60))
+    return t("power.durationMinutes", "%1m").replace("%1", f(minutes))
+  }
+  if (rounded < 24) return t("power.durationHours", "%1h").replace("%1", f(rounded))
+  var days = Math.floor(rounded / 24)
+  var remHours = rounded % 24
+  if (remHours === 0) return t("power.durationDays", "%1d").replace("%1", f(days))
+  return t("power.durationDaysHours", "%1d %2h").replace("%1", f(days)).replace("%2", f(remHours))
 }
 
 function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
@@ -239,6 +257,7 @@ if (typeof module !== "undefined") {
     chargeLimitLabel: chargeLimitLabel,
     formatSleepShort: formatSleepShort,
     formatSleepTooltip: formatSleepTooltip,
+    formatStandbyRemaining: formatStandbyRemaining,
     isLowS0ix: isLowS0ix,
     moveFocus: moveFocus,
     usageChart: usageChart

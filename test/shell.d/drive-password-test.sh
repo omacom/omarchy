@@ -269,7 +269,7 @@ SH
 }
 install_luks_slots "$tmp"
 
-export TEST_TMP=$tmp OMARCHY_PATH=$ROOT XDG_STATE_HOME=$tmp/state SUDO_USER=owner OMARCHY_LIFECYCLE_ROOT=$tmp/lifecycle
+export TEST_TMP=$tmp OMARCHY_PATH=$ROOT XDG_STATE_HOME=$tmp/state SUDO_USER=owner OMARCHY_LIFECYCLE_ROOT=$tmp/lifecycle OMARCHY_LUKS_TPM2_TEST_ROOT=$tmp/tpm2-root
 base_path=$PATH
 platform=x86
 
