@@ -8,10 +8,10 @@ as_root() {
   fi
 }
 
-unit_enabled() {
+unit_enabled_at_boot() {
   local state
   state=$(systemctl is-enabled "$1" 2>/dev/null || true)
-  [[ $state == "enabled" || $state == "enabled-runtime" ]]
+  [[ $state == "enabled" ]]
 }
 
 networkmanager_backend() {
@@ -47,8 +47,8 @@ networkmanager_backend() {
   ' <<<"$output"
 }
 
-unit_enabled NetworkManager.service || exit 0
-unit_enabled iwd.service || exit 0
+unit_enabled_at_boot NetworkManager.service || exit 0
+unit_enabled_at_boot iwd.service || exit 0
 command -v NetworkManager >/dev/null 2>&1 || exit 0
 
 nm_backend=$(networkmanager_backend)
@@ -59,7 +59,7 @@ fi
 # Disable without --now so a running iwd connection survives until reboot.
 as_root systemctl disable iwd.service
 
-if unit_enabled iwd.service; then
+if unit_enabled_at_boot iwd.service; then
   echo "Error: iwd.service is still enabled alongside NetworkManager.service" >&2
   exit 1
 fi
