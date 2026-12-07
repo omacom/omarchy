@@ -956,6 +956,40 @@ if omarchy-agent-account-add --reauth nobody claude </dev/null >/dev/null 2>&1; 
 fi
 pass "--reauth signs an existing account in again where it lives"
 
+omarchy-agent-account-use claude main >/dev/null
+OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com claude auth login
+omarchy-agent-account-state refresh claude
+OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth main claude </dev/null >"$test_tmp/restore-reauth" 2>&1 ||
+  fail "--reauth restores the original login after the home signs in as another registered account" "$(cat "$test_tmp/restore-reauth")"
+[[ $(claude_account) == u-main && $(jq -r .oauthAccount.accountUuid "$accounts/claude/events/.claude.json") == u-events ]] ||
+  fail "restoring the original login keeps both Claude accounts"
+pass "--reauth restores the original login after the home signs in as another registered account"
+
+# Older refreshes have already overwritten the original account ID.
+OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com claude auth login
+jq '(.accounts[] | select(.primary)) |= (.accountId = "u-events" | .email = "events@example.com")' \
+  "$accounts/claude.json" >"$test_tmp/registry" && mv "$test_tmp/registry" "$accounts/claude.json"
+if OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth main claude </dev/null >"$test_tmp/shared-reauth" 2>&1; then
+  fail "--reauth refuses an account ID it can no longer verify"
+fi
+grep -Fq "Main shares a Claude sign-in with another account. To restore it, run env -u CLAUDE_CONFIG_DIR claude auth login" "$test_tmp/shared-reauth" &&
+  [[ $(claude_account) == u-events ]] ||
+  fail "--reauth gives the direct sign-in command for the default home" "$(cat "$test_tmp/shared-reauth")"
+omarchy-agent-account-use claude events >/dev/null
+if OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth main claude </dev/null >"$test_tmp/shared-reauth" 2>&1; then
+  fail "--reauth also refuses the unverifiable account ID when its login is parked"
+fi
+grep -Fq "env CLAUDE_CONFIG_DIR=$parked claude auth login" "$test_tmp/shared-reauth" ||
+  fail "--reauth gives the direct sign-in command for the parked home" "$(cat "$test_tmp/shared-reauth")"
+CLAUDE_CONFIG_DIR="$parked" OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com claude auth login
+omarchy-agent-account-state refresh claude
+[[ $(jq -r '.accounts[] | select(.primary).accountId' "$accounts/claude.json") == u-main && $(claude_account) == u-events ]] ||
+  fail "signing in directly restores the parked account without changing the seated one"
+pass "--reauth gives the direct sign-in command when the original account ID has already been overwritten"
+
 # ------------------------------------------------------------------- cancel
 
 # Cancelling from the panel stops a login that's waiting on the browser, right
