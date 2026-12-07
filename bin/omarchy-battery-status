@@ -66,7 +66,7 @@ combined=false
 # DisplayDevice is the combined view. Use it only when more than one pack
 # exists; a single pack must stay on its own device so sysfs power_now applies.
 if (( pack_count > 1 )); then
-  display_device=$(grep DisplayDevice <<<"$upower_devices" | head -n 1)
+  display_device=$(grep -m 1 DisplayDevice <<<"$upower_devices")
   if [[ -n $display_device ]] && display_info=$(LC_ALL=C upower -i "$display_device" 2>/dev/null); then
     battery=$display_device
     battery_info=$display_info
