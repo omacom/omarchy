@@ -33,6 +33,16 @@ QtObject {
   property bool destroying: false
   property string lastEnableError: ""
 
+  // Qt's QML runtime has no Qt.clearComponentCache(), so reloading an edited
+  // local plugin under the same file:// URL replays the compiled component and
+  // its relative QML/JS imports from cache. Each reload points a fresh symlink
+  // in XDG_RUNTIME_DIR at pluginsDir so entryPointUrl() hands Qt a distinct
+  // base path for the whole plugin tree.
+  property int reloadGeneration: 0
+  property string reloadAliasDir: ""
+  property string _pendingReloadAliasDir: ""
+  property bool _bumpReloadAlias: false
+
   signal pluginsChanged()
   signal scanFinished()
   signal pluginLoadFailed(string id, string error)
@@ -124,6 +134,13 @@ QtObject {
     }
   }
 
+  function reloadAliasRoot() {
+    var base = Quickshell.env("XDG_RUNTIME_DIR") || Quickshell.cacheDir || ""
+    base = String(base).replace(/\/+$/, "")
+    if (!base || !Quickshell.processId) return ""
+    return base + "/omarchy-plugin-reload-" + Quickshell.processId
+  }
+
   function entryPointUrl(manifest, kind) {
     if (!Util.isPlainObject(manifest)) return ""
     var ep = manifest.entryPoints ? manifest.entryPoints[kind] : null
@@ -132,11 +149,16 @@ QtObject {
     if (!dir) return ""
     // Defense in depth: even after validateManifest, confirm the resolved
     // path stays inside the plugin's sourceDir.
-    var resolved = dir.replace(/\/$/, "") + "/" + String(ep)
-    var expectedPrefix = dir.replace(/\/$/, "") + "/"
+    var base = dir.replace(/\/$/, "")
+    var resolved = base + "/" + String(ep)
+    var expectedPrefix = base + "/"
     if (resolved.indexOf(expectedPrefix) !== 0) {
       console.warn("PluginRegistry: entry point escapes sourceDir: " + resolved)
       return ""
+    }
+    if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)) {
+      var pluginsBase = String(pluginsDir || "").replace(/\/+$/, "")
+      resolved = reloadAliasDir + resolved.slice(pluginsBase.length)
     }
     return Util.fileUrl(resolved)
   }
@@ -626,8 +648,14 @@ QtObject {
     var lines = String(text || "").split("\n")
     var firstParty = {}
     var thirdParty = {}
+    var pendingAlias = _pendingReloadAliasDir
+    _pendingReloadAliasDir = ""
 
     for (var i = 0; i < lines.length; i++) {
+      if (pendingAlias && lines[i] === "===reload-alias::" + pendingAlias + "===") {
+        reloadAliasDir = pendingAlias
+        continue
+      }
       var startMatch = lines[i].match(/^===(firstparty|thirdparty)::(\d+)::(.+)===$/)
       if (!startMatch) continue
       var kind = startMatch[1]
@@ -738,6 +766,14 @@ QtObject {
     destroying = true
     localPluginWatcherRestart.stop()
     localPluginWatcher.running = false
+    var aliasRoot = reloadAliasRoot()
+    if (aliasRoot && reloadGeneration > 0) {
+      Quickshell.execDetached([
+        "bash", "-c",
+        "if [[ ! -L $1 && -d $1 ]]; then find \"$1\" -mindepth 1 -maxdepth 1 -type l -delete 2>/dev/null; rmdir \"$1\" 2>/dev/null || true; fi",
+        "_", aliasRoot
+      ])
+    }
   }
 
   property Process localPluginWatcher: Process {
@@ -785,6 +821,11 @@ QtObject {
     ensureUserDir()
   }
 
+  function rescanForReload() {
+    registry._bumpReloadAlias = true
+    rescan()
+  }
+
   function rescan() {
     if (scanning) {
       registry.rescanQueued = true
@@ -792,7 +833,19 @@ QtObject {
     }
     scanning = true
     registry.rescanQueued = false
-    scanProcess.command = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
+    var aliasLink = ""
+    if (registry._bumpReloadAlias) {
+      registry._bumpReloadAlias = false
+      var aliasRoot = registry.reloadAliasRoot()
+      if (aliasRoot) {
+        registry.reloadGeneration++
+        aliasLink = aliasRoot + "/r" + registry.reloadGeneration
+      }
+    }
+    registry._pendingReloadAliasDir = aliasLink
+    var cmd = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
+    if (aliasLink) cmd.push(aliasLink)
+    scanProcess.command = cmd
     scanProcess.running = true
   }
 

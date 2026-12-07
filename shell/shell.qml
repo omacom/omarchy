@@ -1757,8 +1757,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
-    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
-    shell.pluginRegistry.rescan()
+    shell.pluginRegistry.rescanForReload()
   }
 
   Connections {

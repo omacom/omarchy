@@ -1,6 +1,7 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
+use Errno qw(ESRCH);
 
 # Fast plugin manifest scanner for PluginRegistry.qml.
 # Preserves the exact line-counted framing protocol so untrusted third-party
@@ -9,7 +10,52 @@ use warnings;
 #   <exact manifest lines>
 #   === EOM ===
 
-my ($first_party_dir, $third_party_dir) = @ARGV;
+my ($first_party_dir, $third_party_dir, $alias_link) = @ARGV;
+
+sub setup_reload_alias {
+  my ($third_dir, $link) = @_;
+  return unless defined $link && length $link && $link !~ /\n/;
+  return unless defined $third_dir && length $third_dir;
+
+  (my $alias_root = $link) =~ s{/[^/]+$}{};
+  return if $alias_root eq $link || !length $alias_root;
+  (my $alias_parent = $alias_root) =~ s{/[^/]+$}{};
+
+  if ($alias_parent ne $alias_root && length $alias_parent && opendir my $pdh, $alias_parent) {
+    my @entries = readdir $pdh;
+    closedir $pdh;
+    for my $entry (@entries) {
+      next unless $entry =~ /^omarchy-plugin-reload-(\d+)$/;
+      my $stale_pid = $1;
+      my $stale = "$alias_parent/$entry";
+      next if $stale eq $alias_root;
+      next if -l $stale || !-d _;
+      next unless $stale_pid > 0 && $stale_pid <= 2147483647 && !kill(0, $stale_pid) && $!{ESRCH};
+      if (opendir my $sdh, $stale) {
+        my @subs = grep { $_ ne '.' && $_ ne '..' } readdir $sdh;
+        closedir $sdh;
+        for my $sub (@subs) {
+          my $path = "$stale/$sub";
+          unlink $path if -l $path;
+        }
+      }
+      rmdir $stale;
+    }
+  }
+
+  if (!-e $alias_root && !-l $alias_root) {
+    mkdir($alias_root, 0700);
+  }
+  return unless !-l $alias_root && -d _ && ((stat(_))[4] == $<);
+  return unless chmod(0700, $alias_root);
+
+  if (!-e $link || -l $link) {
+    unlink $link if -l $link;
+    if (symlink($third_dir, $link)) {
+      print "===reload-alias::$link===\n";
+    }
+  }
+}
 
 sub emit_manifest {
   my ($kind, $manifest) = @_;
@@ -83,6 +129,8 @@ sub collect_firstparty {
 
   return sort @found;
 }
+
+setup_reload_alias($third_party_dir, $alias_link);
 
 for my $manifest (collect_firstparty($first_party_dir)) {
   emit_manifest('firstparty', $manifest);
