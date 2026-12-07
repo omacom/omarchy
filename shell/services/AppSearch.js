@@ -172,46 +172,46 @@ function modernFuzzyScore(entry, q, fm) {
 
   var nameTerms = fm.fuzzyMatchTerms(name, qFolded)
   var directName = nameLower.indexOf(qFolded)
-  if (nameLower === qFolded) return 20000
-  if (directName === 0) return 16000 + Math.min(500, nameTerms > 0 ? nameTerms : 0) - Math.min(100, nameLower.length)
+  if (nameLower === qFolded) return 30000
+  if (directName === 0) return 27000 + Math.min(500, nameTerms > 0 ? nameTerms : 0) - Math.min(100, nameLower.length)
 
   var directId = idBaseLower.indexOf(qFolded)
-  if (directId === 0) return 14000 - Math.min(100, idBaseLower.length)
+  if (directId === 0) return 24000 - Math.min(100, idBaseLower.length)
 
   if (directName > 0) {
-    return 11000 + Math.min(500, nameTerms > 0 ? nameTerms : 0) - Math.min(200, directName * 10) - Math.min(100, nameLower.length)
+    return 21000 + Math.min(500, nameTerms > 0 ? nameTerms : 0) - Math.min(200, directName * 10) - Math.min(100, nameLower.length)
   }
 
   if (nameTerms > 0) {
-    return 8000 + Math.min(500, nameTerms) - Math.min(100, nameLower.length)
+    return 18000 + Math.min(500, nameTerms) - Math.min(100, nameLower.length)
   }
 
-  if (directId > 0) return 6500 - Math.min(200, directId * 10) - Math.min(100, idBaseLower.length)
+  if (directId > 0) return 15000 - Math.min(200, directId * 10) - Math.min(100, idBaseLower.length)
 
   var idTerms = fm.fuzzyMatchTerms(idBase, qFolded)
-  if (idTerms > 0) return 5000 + Math.min(500, idTerms) - Math.min(100, idBaseLower.length)
+  if (idTerms > 0) return 12000 + Math.min(500, idTerms) - Math.min(100, idBaseLower.length)
 
   var metaBest = genericName ? fm.fuzzyMatchTerms(genericName, qFolded) : -1
   for (var k = 0; k < keywords.length; k++) {
     var kwScore = fm.fuzzyMatchTerms(keywords[k], qFolded)
     if (kwScore > metaBest) metaBest = kwScore
   }
-  if (metaBest > 0) return 3500 + Math.min(500, metaBest)
+  if (metaBest > 0) return 9000 + Math.min(500, metaBest)
 
   var commentIdx = commentLower.indexOf(qFolded)
-  if (commentIdx >= 0) return 2000 - Math.min(200, commentIdx)
+  if (commentIdx >= 0) return 6000 - Math.min(200, commentIdx)
 
-  return 1000 + Math.min(500, termsTotal) - Math.min(100, nameLower.length)
+  return 3000 + Math.min(500, termsTotal) - Math.min(100, nameLower.length)
 }
 
-function frecencyBonusFor(entry, options) {
+function frecencyBonusFor(entry, options, maxBoost) {
   if (!options || !options.frecency) return 0
   var frecencyMod = options.frecencyMod || defaultFrecency
   if (!frecencyMod || typeof frecencyMod.boost !== "function") return 0
   var id = String((entry && entry.id) || "")
   if (!id) return 0
   var now = typeof options.now === "number" ? options.now : Math.floor(Date.now() / 1000)
-  return frecencyMod.boost(options.frecency, "app:" + id, now, 1200)
+  return frecencyMod.boost(options.frecency, "app:" + id, now, maxBoost)
 }
 
 function fuzzyScore(entry, query, options) {
@@ -220,10 +220,11 @@ function fuzzyScore(entry, query, options) {
 
   var useFuzzy = !options || options.fuzzy !== false
   var fmHelper = (options && options.fuzzyMatch) || defaultFuzzyMatch
-  var score = (useFuzzy && fmHelper) ? modernFuzzyScore(entry, q, fmHelper) : legacyFuzzyScore(entry, q, fmHelper)
+  var modern = Boolean(useFuzzy && fmHelper)
+  var score = modern ? modernFuzzyScore(entry, q, fmHelper) : legacyFuzzyScore(entry, q, fmHelper)
   if (score < 0) return -1
 
-  return score + frecencyBonusFor(entry, options)
+  return score + frecencyBonusFor(entry, options, modern ? 1200 : 300)
 }
 
 function sortedEntries(values, query, hiddenCallback, options) {

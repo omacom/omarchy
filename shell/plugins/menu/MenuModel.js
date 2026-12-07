@@ -510,7 +510,7 @@ function searchScore(items, entry, query, options) {
   var label = foldText(fmHelper, entry.label).toLowerCase()
   var nameText = foldText(fmHelper, nameSearchText(entry))
   var descriptionText = foldText(fmHelper, entry.description || "").toLowerCase()
-  var score = 100
+  var score = 120
   var fuzzyBonus = 0
 
   if (label === needle) score = entry.parent === "root" ? 2 : 0
@@ -527,19 +527,19 @@ function searchScore(items, entry, query, options) {
   else if (fm) {
     var labelFuzzy = fm.fuzzyMatchTerms(entry.label || "", needle)
     if (labelFuzzy > 0) {
-      score = 55
+      score = 60
       fuzzyBonus = Math.min(4000000, labelFuzzy * 5000)
     } else {
       var metaFuzzy = fuzzyMatchEntryMeta(fm, entry, needle)
       if (metaFuzzy > 0) {
-        score = 70
+        score = 80
         fuzzyBonus = Math.min(4000000, metaFuzzy * 5000)
       } else if (descriptionTextMatches(needle, descriptionText, fmHelper)) {
-        score = 85
+        score = 100
       }
     }
   } else if (descriptionTextMatches(needle, descriptionText, fmHelper)) {
-    score = 85
+    score = 100
   }
 
   // App rows sort after all menu items, so they lose the tiebreak below to an

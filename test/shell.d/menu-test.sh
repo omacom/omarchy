@@ -550,9 +550,9 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
   // Frecency promotion: within-tier (fi -> Firefox over Files) AND cross-tier (obs -> heavily-used Obsidian over unused OBS Studio).
   {
     assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi') > menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi')
-      || menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi') < menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi'),
-      'menu: baseline fi scores are finite'
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi')
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi'),
+      'menu baseline: Firefox (order 10) beats Files (order 11) before frecency'
     )
     // Baseline: without frecency, Files (order 11) vs Firefox (order 10); promote Files with frecency.
     let fState = frecency.emptyState()
@@ -593,8 +593,24 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
     assert(
       menu.searchScore(fuzzyItems, fuzzyItems['apps.aliassub'], 'obs', { frecency: frecency.emptyState(), now: T0 + 50 })
         < menu.searchScore(fuzzyItems, fuzzyItems['apps.fuzzonly'], 'obs', { frecency: heavy, now: T0 + 50 }),
-      'menu frecency: unused alias/leafId substring match (tier 40) STILL beats heavily-used label fuzzy match (tier 55)'
+      'menu frecency: unused alias/leafId substring match (tier 40) STILL beats heavily-used label fuzzy match (tier 60)'
     )
+
+    // Cross-kind regression: unused non-app alias substring ("Capture" / "screenshot") MUST beat
+    // a heavily-used important app fuzzy match ("Syncthing") for query "sc".
+    {
+      const captureEntry = { id: 'capture', parent: 'root', kind: 'menu', label: 'Capture', description: '', aliases: ['screenshot'], searchTerms: [], important: false, order: 50 }
+      const syncthingEntry = { id: 'apps.syncthing', parent: 'apps', kind: 'app', appId: 'syncthing.desktop', label: 'Syncthing', description: '', aliases: [], searchTerms: [], important: true, order: 5 }
+      const crossItems = { ...fuzzyItems, capture: captureEntry, 'apps.syncthing': syncthingEntry }
+      let syncHeavy = frecency.emptyState()
+      for (let i = 0; i < 50; i++) syncHeavy = frecency.recordUse(syncHeavy, 'app:syncthing.desktop', T0 + i)
+      assert(menu.matchesQuery(captureEntry, 'sc', true) && menu.matchesQuery(syncthingEntry, 'sc', true), 'menu cross-kind: both Capture and Syncthing match "sc"')
+      assert(
+        menu.searchScore(crossItems, captureEntry, 'sc', { frecency: frecency.emptyState(), now: T0 + 50 })
+          < menu.searchScore(crossItems, syncthingEntry, 'sc', { frecency: syncHeavy, now: T0 + 50 }),
+        'menu cross-kind: unused non-app alias substring (Capture/screenshot) beats max-frecency important app fuzzy match (Syncthing) for "sc"'
+      )
+    }
 
     // Opt-out toggles.
     assert(!menu.matchesQuery(fuzzyItems['apps.firefox'], 'frfx', true, { fuzzy: false }), 'menu opt-out: fuzzy: false rejects frfx')
@@ -640,8 +656,9 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
     assert(elapsedMs < 100, 'menu adversarial queries across 300 entries finish in under 100ms', `${elapsedMs}ms`)
   }
 
-  // Seeded property-based tier-invariant test (500 random entries & frecency states):
-  // prefix > substring > labelFuzzy > metaFuzzy > description must NEVER invert.
+  // Seeded property-based cross-kind tier-invariant test (500 random entries & frecency states):
+  // prefix > substring, nameText substring > labelFuzzy > metaFuzzy > description must NEVER invert
+  // even when kind (app/action/menu) and important (true/false) are independently randomized on both sides.
   {
     function mulberry32(seed) {
       let a = seed >>> 0
@@ -656,6 +673,7 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
 
     const rng = mulberry32(0x3E401234)
     const fillerChars = 'defghijklmnpqrtuvwxyz0123456789'
+    const kinds = ['app', 'action', 'menu']
     const randFiller = (minLen, maxLen) => {
       const len = minLen + Math.floor(rng() * (maxLen - minLen + 1))
       let s = ''
@@ -679,27 +697,30 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
     }
 
     for (let i = 0; i < TIER_CASES; i++) {
-      const isApp = i % 2 === 0
-      const kind = isApp ? 'app' : 'action'
-      const parent = isApp ? 'apps' : (rng() < 0.5 ? 'tools' : 'tools.deep')
       const fCount = Math.floor(rng() * 1001)
       const ordBase = Math.floor(rng() * 500)
 
-      const mk = (slug, fields, orderOffset) => ({
-        id: `${parent}.${slug}`,
-        parent,
-        kind,
-        appId: isApp ? `${slug}.desktop` : '',
-        label: fields.label,
-        description: fields.description || '',
-        aliases: fields.aliases || [],
-        searchTerms: fields.searchTerms || [],
-        important: false,
-        order: ordBase + orderOffset
-      })
+      const mk = (slug, fields, orderOffset) => {
+        const kind = kinds[Math.floor(rng() * kinds.length)]
+        const isApp = kind === 'app'
+        const parent = isApp ? 'apps' : (rng() < 0.5 ? 'tools' : 'tools.deep')
+        return {
+          id: `${parent}.${slug}`,
+          parent,
+          kind,
+          appId: isApp ? `${slug}.desktop` : '',
+          label: fields.label,
+          description: fields.description || '',
+          aliases: fields.aliases || [],
+          searchTerms: fields.searchTerms || [],
+          important: rng() < 0.5,
+          order: ordBase + orderOffset
+        }
+      }
 
-      const prefixEntry = mk('pref', { label: 'obs' + randFiller(1, 95) }, 400)
-      const subEntry = mk('sub', { label: randFiller(1, 50) + 'obs' + randFiller(1, 45) }, 300)
+      const prefixEntry = mk('pref', { label: 'obs' + randFiller(1, 95) }, 500)
+      const subEntry = mk('sub', { label: randFiller(1, 50) + 'obs' + randFiller(1, 45) }, 400)
+      const aliasSubEntry = mk('asub', { label: randFiller(5, 40), aliases: [randFiller(1, 10) + 'obs' + randFiller(1, 10)] }, 300)
       const labelFuzzyEntry = mk('lfuzz', { label: randFiller(1, 15) + 'o' + randFiller(1, 15) + 'b' + randFiller(1, 15) + 's' + randFiller(1, 15) }, 200)
       const metaFuzzyEntry = mk('mfuzz', { label: randFiller(5, 40), aliases: [randFiller(1, 10) + 'o' + randFiller(1, 10) + 'b' + randFiller(1, 10) + 's' + randFiller(1, 10)] }, 100)
       const descEntry = mk('desc', { label: randFiller(5, 40), description: randFiller(1, 20) + ' obs ' + randFiller(1, 20) }, 0)
@@ -708,6 +729,7 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
         ...baseTree,
         [prefixEntry.id]: prefixEntry,
         [subEntry.id]: subEntry,
+        [aliasSubEntry.id]: aliasSubEntry,
         [labelFuzzyEntry.id]: labelFuzzyEntry,
         [metaFuzzyEntry.id]: metaFuzzyEntry,
         [descEntry.id]: descEntry
@@ -715,13 +737,13 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
 
       const pairs = [
         ['prefix > substring', prefixEntry, subEntry],
-        ['substring > labelFuzzy', subEntry, labelFuzzyEntry],
+        ['nameText substring > labelFuzzy', aliasSubEntry, labelFuzzyEntry],
         ['labelFuzzy > metaFuzzy', labelFuzzyEntry, metaFuzzyEntry],
         ['metaFuzzy > description', metaFuzzyEntry, descEntry]
       ]
 
       for (const [desc, hi, lo] of pairs) {
-        const loKey = isApp ? `app:${lo.appId}` : `menu:${lo.id}`
+        const loKey = lo.kind === 'app' ? `app:${lo.appId}` : `menu:${lo.id}`
         const loState = boostStateFor(loKey, fCount)
         if (!menu.matchesQuery(hi, needle, true) || !menu.matchesQuery(lo, needle, true)) {
           fail(`MenuModel tier invariant matchesQuery (${desc})`, `case=${i} hi=${JSON.stringify(hi)} lo=${JSON.stringify(lo)}`)
@@ -730,11 +752,11 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
         const sLo = menu.searchScore(itemsMap, lo, needle, { frecency: loState, now: T0 + 100 })
         // Lower score wins in MenuModel.searchScore.
         if (!(sHi < sLo)) {
-          fail(`MenuModel tier invariant (${desc})`, `case=${i} kind=${kind} fCount=${fCount} sHi=${sHi} sLo=${sLo}`)
+          fail(`MenuModel tier invariant (${desc})`, `case=${i} hi=(${hi.kind},imp=${hi.important},s=${sHi}) lo=(${lo.kind},imp=${lo.important},f=${fCount},s=${sLo})`)
         }
       }
     }
-    pass(`MenuModel tier invariants (prefix > substring > labelFuzzy > metaFuzzy > description) verified over ${TIER_CASES} random cases`)
+    pass(`MenuModel cross-kind tier invariants (prefix > substring, nameText > labelFuzzy > metaFuzzy > description) verified over ${TIER_CASES} random cases`)
   }
 }
 JS
