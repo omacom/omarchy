@@ -29,9 +29,10 @@ ESP_SIZE_B=${OMARCHY_DISK_REBUILD_ESP_SIZE_B:-2147483648}
 SUDO=()
 if (( EUID != 0 )); then
   SUDO=(sudo)
-  LOCK=${OMARCHY_DISK_REBUILD_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-disk-rebuild.lock}
+  # One lock for grow and rebuild: two runs must never prepare the same disk.
+  LOCK=${OMARCHY_DISK_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-disk.lock}
 else
-  LOCK=${OMARCHY_DISK_REBUILD_LOCK:-/run/omarchy-disk-rebuild.lock}
+  LOCK=${OMARCHY_DISK_LOCK:-/run/omarchy-disk.lock}
 fi
 
 ASSUME_YES=0
@@ -53,25 +54,31 @@ warn() {
   echo "omarchy-disk-rebuild: $*" >&2
 }
 
+explicit_action=0
 if (( $# > 0 )); then
   case $1 in
-  status | rebuild) ACTION=$1; shift ;;
+  status | rebuild) ACTION=$1; explicit_action=1; shift ;;
   -h | --help) usage; exit 0 ;;
   -*) ;;
   *) ACTION=rebuild ;;
   esac
 fi
+option_seen=0
 while (( $# )); do
   case $1 in
-  --yes) ASSUME_YES=1; shift ;;
-  --include-removable) INCLUDE_REMOVABLE=yes; shift ;;
-  --profile) PROFILE=${2:?--profile needs a value}; shift 2 ;;
-  --profile=*) PROFILE=${1#--profile=}; shift ;;
+  --yes) ASSUME_YES=1; option_seen=1; shift ;;
+  --include-removable) INCLUDE_REMOVABLE=yes; option_seen=1; shift ;;
+  --profile) PROFILE=${2:?--profile needs a value}; option_seen=1; shift 2 ;;
+  --profile=*) PROFILE=${1#--profile=}; option_seen=1; shift ;;
   -h | --help) usage; exit 0 ;;
   -*) usage; exit 2 ;;
   *) DEVICES+=("$1"); shift ;;
   esac
 done
+# An option or a device means the action, not just a status screen.
+if (( ! explicit_action )) && (( option_seen || ${#DEVICES[@]} > 0 )); then
+  ACTION=rebuild
+fi
 
 ROOT_SOURCE=$(findmnt -no SOURCE /) || die "cannot find the root device"
 ROOT_SOURCE=${ROOT_SOURCE%%\[*}
@@ -93,14 +100,16 @@ devid_of() {
 }
 
 mapfile -t PRESENT_DEVIDS < <(
-  for dev in "${PRESENT_DEVICES[@]}"; do devid_of "$dev"; done | sed '/^$/d' | sort -un
+  for dev in "${PRESENT_DEVICES[@]}"; do devid_of "$dev"; done | sed '/^$/d' | sort -u
 )
 mapfile -t ALL_DEVIDS < <(
   "${SUDO[@]}" btrfs inspect-internal dump-tree -t chunk "${PRESENT_DEVICES[0]}" 2>/dev/null |
-    sed -n 's/.*stripe [0-9][0-9]* devid \([0-9][0-9]*\).*/\1/p' | sort -un
+    sed -n 's/.*stripe [0-9][0-9]* devid \([0-9][0-9]*\).*/\1/p' | sort -u
 )
+# comm compares text, so both sides are sorted the same text way.
 mapfile -t MISSING_DEVIDS < <(
-  comm -23 <(printf '%s\n' "${ALL_DEVIDS[@]}" | sed '/^$/d') <(printf '%s\n' "${PRESENT_DEVIDS[@]}" | sed '/^$/d')
+  comm -23 <(printf '%s\n' "${ALL_DEVIDS[@]}" | sed '/^$/d' | sort -u) \
+           <(printf '%s\n' "${PRESENT_DEVIDS[@]}" | sed '/^$/d' | sort -u)
 )
 
 DATA_PROFILE=$("${SUDO[@]}" btrfs filesystem df / 2>/dev/null | sed -n 's/^Data, \([A-Za-z0-9]*\):.*/\1/p' | head -n1 | tr 'A-Z' 'a-z')
@@ -176,6 +185,71 @@ fi
 exec 9>>"$LOCK"
 flock -n 9 || die "another omarchy-disk-rebuild is running"
 
+# The LUKS volumes the root still has, and the root volumes it retired. Only
+# root-like mapper names are touched: an encrypted swap or data volume in
+# crypttab.initramfs is not missing just because it is not part of /.
+PRESENT_LUKS=()
+for dev in "${PRESENT_DEVICES[@]}"; do
+  while read -r name fstype; do
+    [[ $fstype == crypto_LUKS ]] && PRESENT_LUKS+=("$(blkid -s UUID -o value "$name" 2>/dev/null || true)")
+  done < <(lsblk -nsrpo NAME,FSTYPE "$dev" 2>/dev/null || true)
+done
+
+root_mapper_name() {
+  [[ $1 == root || $1 == omarchy_root || $1 =~ ^omarchy_root[0-9]+$ ]]
+}
+
+RETIRED_LUKS=()
+RETIRED_NAMES=()
+retire() {
+  local name=$1 uuid=$2
+  [[ -n $uuid ]] || return 0
+  [[ " ${PRESENT_LUKS[*]} " != *" $uuid "* ]] || return 0
+  RETIRED_NAMES+=("$name")
+  [[ " ${RETIRED_LUKS[*]:-} " == *" $uuid "* ]] || RETIRED_LUKS+=("$uuid")
+}
+while read -r name uuid _rest; do
+  [[ -n $name && $name != \#* ]] || continue
+  root_mapper_name "$name" || continue
+  retire "$name" "${uuid#UUID=}"
+done < <("${SUDO[@]}" grep -vE '^[[:space:]]*(#|$)' "$CRYPTTAB" 2>/dev/null || true)
+if "${SUDO[@]}" test -f "$CMDLINE"; then
+  while read -r token; do
+    case $token in
+    rd.luks.name=*)
+      spec=${token#rd.luks.name=}
+      retire "${spec#*=}" "${spec%%=*}"
+      ;;
+    cryptdevice=*)
+      spec=${token#cryptdevice=}
+      name=${spec#*:}
+      name=${name%%:*}
+      spec=${spec%%:*}
+      [[ $spec == UUID=* ]] && retire "$name" "${spec#UUID=}"
+      ;;
+    esac
+  done < <("${SUDO[@]}" cat "$CMDLINE" | tr ' ' '\n')
+fi
+
+# Forget the retired root volumes in crypttab and on the command line, whether
+# Btrfs still lists them as missing or they were removed cleanly.
+for uuid in "${RETIRED_LUKS[@]:-}"; do
+  [[ -n $uuid ]] || continue
+  if "${SUDO[@]}" test -f "$CRYPTTAB"; then
+    tmp=$(mktemp)
+    "${SUDO[@]}" cat "$CRYPTTAB" | grep -v "UUID=$uuid " >"$tmp" || true
+    "${SUDO[@]}" cp "$tmp" "$CRYPTTAB"
+    rm -f "$tmp"
+  fi
+  if "${SUDO[@]}" test -f "$CMDLINE"; then
+    tmp=$(mktemp)
+    "${SUDO[@]}" cat "$CMDLINE" | tr ' ' '\n' | grep -vE "(^|[:=])$uuid(:|=|$)" >"$tmp" || true
+    tr '\n' ' ' <"$tmp" >"$tmp.one" && echo >>"$tmp.one"
+    "${SUDO[@]}" cp "$tmp.one" "$CMDLINE"
+    rm -f "$tmp" "$tmp.one"
+  fi
+done
+
 if (( ${#MISSING_DEVIDS[@]} > 0 )); then
   REPLACE_DISKS=()
   if (( ${#DEVICES[@]} > 0 )); then
@@ -231,53 +305,6 @@ if (( ${#MISSING_DEVIDS[@]} > 0 )); then
     lsblk -dno PARTUUID "$1" 2>/dev/null | tr -d '[:space:]' | tr 'A-Z' 'a-z'
   }
 
-  # The LUKS UUIDs the root still has: the crypttab lines whose device is not
-  # among them name the disks that went away.
-  PRESENT_LUKS=()
-  for dev in "${PRESENT_DEVICES[@]}"; do
-    while read -r name fstype; do
-      [[ $fstype == crypto_LUKS ]] && PRESENT_LUKS+=("$(blkid -s UUID -o value "$name" 2>/dev/null || true)")
-    done < <(lsblk -nsrpo NAME,FSTYPE "$dev" 2>/dev/null || true)
-  done
-  MISSING_LUKS=()
-  while read -r _mapper uuid _rest; do
-    [[ -n $uuid ]] || continue
-    uuid=${uuid#UUID=}
-    [[ " ${PRESENT_LUKS[*]} " == *" $uuid "* ]] || MISSING_LUKS+=("$uuid")
-  done < <("${SUDO[@]}" grep -vE '^[[:space:]]*(#|$)' "$CRYPTTAB" 2>/dev/null || true)
-  # The command line can name a volume crypttab does not (an install that
-  # unlocked its root with rd.luks.name= only): forget those too, or the next
-  # boot waits forever for a device that will never appear.
-  if "${SUDO[@]}" test -f "$CMDLINE"; then
-    while read -r token; do
-      uuid=""
-      case $token in
-      rd.luks.name=*) uuid=${token#rd.luks.name=}; uuid=${uuid%%=*} ;;
-      cryptdevice=UUID=*) uuid=${token#cryptdevice=UUID=}; uuid=${uuid%%:*} ;;
-      esac
-      [[ -n $uuid ]] || continue
-      [[ " ${PRESENT_LUKS[*]} " == *" $uuid "* ]] || MISSING_LUKS+=("$uuid")
-    done < <("${SUDO[@]}" cat "$CMDLINE" | tr ' ' '\n')
-    mapfile -t MISSING_LUKS < <(printf '%s\n' "${MISSING_LUKS[@]:-}" | sed '/^$/d' | sort -u)
-  fi
-
-  # Forget the missing volumes in crypttab and on the command line.
-  for uuid in "${MISSING_LUKS[@]}"; do
-    if "${SUDO[@]}" test -f "$CRYPTTAB"; then
-      tmp=$(mktemp)
-      "${SUDO[@]}" cat "$CRYPTTAB" | grep -v "UUID=$uuid " >"$tmp" || true
-      "${SUDO[@]}" cp "$tmp" "$CRYPTTAB"
-      rm -f "$tmp"
-    fi
-    if "${SUDO[@]}" test -f "$CMDLINE"; then
-      tmp=$(mktemp)
-      "${SUDO[@]}" cat "$CMDLINE" | tr ' ' '\n' | grep -vE "(^|[:=])$uuid(:|=|$)" >"$tmp" || true
-      tr '\n' ' ' <"$tmp" >"$tmp.one" && echo >>"$tmp.one"
-      "${SUDO[@]}" cp "$tmp.one" "$CMDLINE"
-      rm -f "$tmp" "$tmp.one"
-    fi
-  done
-
   replaced=0
   for index in "${!MISSING_DEVIDS[@]}"; do
     devid=${MISSING_DEVIDS[$index]}
@@ -324,6 +351,20 @@ if (( ${#MISSING_DEVIDS[@]} > 0 )); then
   unset -v PASSPHRASE
 fi
 
+# If root= names a mapper that was retired, point it at the mapper the running
+# system uses: the next boot would otherwise wait for a device that is gone.
+if "${SUDO[@]}" test -f "$CMDLINE" && (( ${#RETIRED_NAMES[@]} > 0 )); then
+  root_name=$("${SUDO[@]}" cat "$CMDLINE" | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^root=\/dev\/mapper\//) { sub(/^root=\/dev\/mapper\//, "", $i); print $i; exit } }')
+  survivor=${ROOT_SOURCE#/dev/mapper/}
+  if [[ -n $root_name && " ${RETIRED_NAMES[*]} " == *" $root_name "* && -n $survivor && $survivor != "$root_name" ]]; then
+    warn "root= names $root_name, which is gone; pointing it at $survivor"
+    tmp=$(mktemp)
+    "${SUDO[@]}" sed -E "s#(^|[[:space:]])root=/dev/mapper/$root_name([[:space:]]|\$)#\1root=/dev/mapper/$survivor\2#" "$CMDLINE" >"$tmp"
+    "${SUDO[@]}" cp "$tmp" "$CMDLINE"
+    rm -f "$tmp"
+  fi
+fi
+
 # A mirror that is no longer attached cannot be updated: drop it.
 if "${SUDO[@]}" test -f "$BOOT_MIRRORS"; then
   while read -r uuid; do
@@ -346,16 +387,18 @@ esac
 (( final_count >= min_devices )) ||
   die "$PROFILE needs at least $min_devices devices, the filesystem has $final_count; add a disk first (omarchy disk grow)"
 
+status=0
 if [[ $DATA_PROFILE == "$PROFILE" && $META_PROFILE == "$PROFILE" ]]; then
   echo "› the filesystem is already $PROFILE"
 else
   echo "› balancing to $PROFILE"
-  "${SUDO[@]}" btrfs balance start "-dconvert=$PROFILE" "-mconvert=$PROFILE" /
+  "${SUDO[@]}" btrfs balance start "-dconvert=$PROFILE" "-mconvert=$PROFILE" / || status=$?
 fi
 
 if command -v omarchy-boot-rebuild >/dev/null; then
-  "${SUDO[@]}" omarchy-boot-rebuild || warn "rebuild the boot images before rebooting"
+  "${SUDO[@]}" omarchy-boot-rebuild || { warn "rebuild the boot images before rebooting"; status=1; }
 fi
 
 echo "› root filesystem now:"
 "${SUDO[@]}" btrfs filesystem usage / 2>/dev/null | sed -n '1,12p' || df -h /
+exit "$status"

@@ -32,10 +32,12 @@ nvme1n1p2    LUKS2 omarchy_root1 ─┴─ one Btrfs: / (RAID0)
 `omarchy disk grow` adds whole disks to the root Btrfs filesystem:
 
 - `omarchy disk grow` (or `status`) shows the root's device ancestry, the Btrfs devices and the blank disks that could be added.
-- `omarchy disk grow grow [device...]` finds blank internal disks the root does not use (or takes the ones named), makes an ESP and an encrypted root partition on each, unlocks them with the root's passphrase, adds them with `btrfs device add`, and balances every chunk to the RAID profile. The ESP joins the boot mirrors.
+- `omarchy disk grow [device...]` finds blank internal disks the root does not use (or takes the ones named), makes an ESP and an encrypted root partition on each, unlocks them with the root's passphrase, adds them with `btrfs device add`, and balances every chunk to the RAID profile. The ESP joins the boot mirrors.
 - `--profile raid0|raid1|raid10|…` picks the profile. Without it, a filesystem that is already redundant keeps its profile and everything else converts to RAID0.
 - `--no-balance` only adds the space: new data can use it immediately, but the existing chunks are not rewritten to the new disks.
 - `--include-removable` allows USB disks, which are skipped otherwise.
+
+A bare `omarchy disk grow` or `omarchy disk rebuild` shows the status; any option or device name runs the action.
 
 The balance rewrites every chunk and can take hours on a full disk. The script refuses a disk with a partition table, a filesystem or any other signature, a disk with partitions or holders, and the disks the root already lives on.
 

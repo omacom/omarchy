@@ -115,7 +115,7 @@ run() {
     bash "$ROOT/bin/omarchy-disk-rebuild" "$@"
 }
 
-printf 'root=/dev/mapper/omarchy_root0 rd.luks.name=aaaaaaaa-0000-0000-0000-000000000000=omarchy_root0 rd.luks.name=bbbbbbbb-0000-0000-0000-000000000000=omarchy_root1 rd.luks.name=cccccccc-0000-0000-0000-000000000000=omarchy_root2 rootflags=subvol=@\n' >"$test_tmp/cmdline"
+printf 'root=/dev/mapper/omarchy_root2 rd.luks.name=aaaaaaaa-0000-0000-0000-000000000000=omarchy_root0 rd.luks.name=bbbbbbbb-0000-0000-0000-000000000000=omarchy_root1 rd.luks.name=cccccccc-0000-0000-0000-000000000000=omarchy_root2 rootflags=subvol=@\n' >"$test_tmp/cmdline"
 printf '%s\n' \
   'omarchy_root0 UUID=aaaaaaaa-0000-0000-0000-000000000000 none luks' \
   'omarchy_root1 UUID=bbbbbbbb-0000-0000-0000-000000000000 none luks' \
@@ -144,6 +144,8 @@ grep -q 'rd.luks.name=dddddddd-0000-0000-0000-000000000000=omarchy_root1' "$test
 grep -q '^omarchy-boot-mirror remove 9999-gone' "$calls" || fail "a mirror that is gone is dropped" "$(cat "$calls")"
 grep -q '^omarchy-boot-mirror add bbbb-2222' "$calls" || fail "the new ESP joins the mirrors" "$(cat "$calls")"
 grep -q '^omarchy-boot-rebuild' "$calls" || fail "the boot images are rebuilt" "$(cat "$calls")"
+grep -q 'root=/dev/mapper/omarchy_root0' "$test_tmp/cmdline" ||
+  fail "root= is repointed at a surviving mapper" "$(cat "$test_tmp/cmdline")"
 pass "rebuild replaces every missing disk"
 
 # No missing device: a RAID0 filesystem can be converted to RAID1 in place.
@@ -166,10 +168,16 @@ esac
 exit 0
 STUB
 chmod +x "$fake_bin/btrfs"
+printf 'omarchy_root3 UUID=9999 none luks\n' >>"$test_tmp/crypttab.initramfs"
+sed -i 's/$/ rd.luks.name=9999=omarchy_root3/' "$test_tmp/cmdline"
 : >"$calls"
 run rebuild --yes --profile raid1 >"$test_tmp/out" 2>&1 || fail "a redundant profile is restored in place" "$(<"$test_tmp/out")"
 grep -q '^btrfs balance start -dconvert=raid1 -mconvert=raid1 /' "$calls" ||
   fail "a redundant profile is restored in place" "$(cat "$calls")"
+! grep -q '9999' "$test_tmp/crypttab.initramfs" ||
+  fail "a stale root volume leaves crypttab without a missing device" "$(cat "$test_tmp/crypttab.initramfs")"
+! grep -q '9999' "$test_tmp/cmdline" ||
+  fail "a stale root volume leaves the command line" "$(cat "$test_tmp/cmdline")"
 pass "a redundant profile is restored in place"
 
 # A RAID0 filesystem with a missing disk has no data to rebuild.

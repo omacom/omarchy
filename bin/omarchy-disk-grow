@@ -27,9 +27,11 @@ ESP_SIZE_B=${OMARCHY_DISK_GROW_ESP_SIZE_B:-2147483648}
 SUDO=()
 if (( EUID != 0 )); then
   SUDO=(sudo)
-  LOCK=${OMARCHY_DISK_GROW_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-disk-grow.lock}
+  # One lock for grow and rebuild: two runs must never prepare the same disk.
+  LOCK=${OMARCHY_DISK_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-disk.lock}
 else
-  LOCK=${OMARCHY_DISK_GROW_LOCK:-/run/omarchy-disk-grow.lock}
+  # One lock for grow and rebuild: two runs must never prepare the same disk.
+  LOCK=${OMARCHY_DISK_LOCK:-/run/omarchy-disk.lock}
 fi
 
 ASSUME_YES=0
@@ -48,26 +50,32 @@ die() {
   exit 1
 }
 
+explicit_action=0
 if (( $# > 0 )); then
   case $1 in
-  status | grow) ACTION=$1; shift ;;
+  status | grow) ACTION=$1; explicit_action=1; shift ;;
   -h | --help) usage; exit 0 ;;
   -*) ;;
   *) ACTION=grow ;;
   esac
 fi
+option_seen=0
 while (( $# )); do
   case $1 in
-  --yes) ASSUME_YES=1; shift ;;
-  --include-removable) INCLUDE_REMOVABLE=yes; shift ;;
-  --profile) PROFILE=${2:?--profile needs a value}; shift 2 ;;
-  --profile=*) PROFILE=${1#--profile=}; shift ;;
-  --no-balance) BALANCE=0; shift ;;
+  --yes) ASSUME_YES=1; option_seen=1; shift ;;
+  --include-removable) INCLUDE_REMOVABLE=yes; option_seen=1; shift ;;
+  --profile) PROFILE=${2:?--profile needs a value}; option_seen=1; shift 2 ;;
+  --profile=*) PROFILE=${1#--profile=}; option_seen=1; shift ;;
+  --no-balance) BALANCE=0; option_seen=1; shift ;;
   -h | --help) usage; exit 0 ;;
   -*) usage; exit 2 ;;
   *) DEVICES+=("$1"); shift ;;
   esac
 done
+# An option or a device means the action, not just a status screen.
+if (( ! explicit_action )) && (( option_seen || ${#DEVICES[@]} > 0 )); then
+  ACTION=grow
+fi
 
 ROOT_SOURCE=$(findmnt -no SOURCE /) || die "cannot find the root device"
 ROOT_SOURCE=${ROOT_SOURCE%%\[*}
@@ -158,6 +166,17 @@ case $PROFILE in
 raid0 | raid1 | raid1c3 | raid1c4 | raid10 | single) ;;
 *) die "unsupported Btrfs profile $PROFILE" ;;
 esac
+
+# Refuse a profile the disks cannot hold before anything is wiped.
+current_devices=$("${SUDO[@]}" btrfs filesystem show --raw / 2>/dev/null | grep -c 'path ' || true)
+case $PROFILE in
+raid1) min_devices=2 ;;
+raid1c3) min_devices=3 ;;
+raid1c4 | raid10) min_devices=4 ;;
+*) min_devices=1 ;;
+esac
+(( current_devices + ${#DEVICES[@]} >= min_devices )) ||
+  die "$PROFILE needs $min_devices devices; $current_devices present plus ${#DEVICES[@]} new is not enough"
 
 if (( ! ASSUME_YES )); then
   printf 'Add to the root Btrfs filesystem (%s) and convert its chunks to %s:\n' "$ROOT_SOURCE" "$PROFILE"
@@ -257,14 +276,18 @@ done
 
 unset -v PASSPHRASE
 
+status=0
 if (( BALANCE )); then
   echo "› balancing to $PROFILE (this rewrites every chunk and can take a long time)"
-  "${SUDO[@]}" btrfs balance start "-dconvert=$PROFILE" "-mconvert=$PROFILE" /
+  "${SUDO[@]}" btrfs balance start "-dconvert=$PROFILE" "-mconvert=$PROFILE" / || status=$?
 fi
 
+# The new volume has joined the root even when the balance failed: its unlock
+# setup must reach the next boot image either way.
 if command -v omarchy-boot-rebuild >/dev/null; then
-  "${SUDO[@]}" omarchy-boot-rebuild || echo "omarchy-disk-grow: rebuild the boot images before rebooting" >&2
+  "${SUDO[@]}" omarchy-boot-rebuild || { echo "omarchy-disk-grow: rebuild the boot images before rebooting" >&2; status=1; }
 fi
 
 echo "› root filesystem now:"
 "${SUDO[@]}" btrfs filesystem usage / 2>/dev/null | sed -n '1,12p' || df -h /
+exit "$status"
