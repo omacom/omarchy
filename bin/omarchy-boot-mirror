@@ -95,26 +95,39 @@ write_config_entry() {
 # power loss leaves every old boot file complete. What the source no longer has
 # goes only after the whole new tree is in place.
 mirror_tree() {
-  local source=$1 destination=$2 rel total free
-  total=$(find "$source" -type f -printf '%s\n' | awk '{ total += $1 } END { print total + 0 }')
+  local source=$1 destination=$2 rel total=0 free
+  local -a staged=()
+
+  # A leftover from an interrupted run is not part of either tree.
+  while IFS= read -r rel; do
+    rm -f -- "$destination/$rel"
+  done < <(find "$destination" -type f -name '*.omarchy-new' -printf '%P\n')
+
+  # Space is needed only for the files that actually change: a mirror already
+  # holding most of the tree must not reject an update that fits.
+  while IFS= read -r rel; do
+    if [[ -f $destination/$rel ]] && cmp -s "$source/$rel" "$destination/$rel"; then
+      continue
+    fi
+    staged+=("$rel")
+    total=$((total + $(stat -c %s "$source/$rel")))
+  done < <(find "$source" -type f -printf '%P\n')
+
   free=$(df -B1 --output=avail "$destination" | tail -n 1 | tr -d '[:space:]')
   (( free > total )) ||
-    die "not enough space on $destination for the boot files ($total bytes needed, ${free:-0} free)"
+    die "not enough space on $destination to stage the boot files ($total bytes needed, ${free:-0} free)"
 
   while IFS= read -r rel; do
     mkdir -p "$destination/$rel"
   done < <(find "$source" -mindepth 1 -type d -printf '%P\n')
 
-  while IFS= read -r rel; do
-    if [[ -f $destination/$rel ]] && cmp -s "$source/$rel" "$destination/$rel"; then
-      continue
-    fi
+  for rel in "${staged[@]}"; do
     cp -f "$source/$rel" "$destination/$rel.omarchy-new"
     sync -f "$destination/$rel.omarchy-new" 2>/dev/null || sync
     [[ $(stat -c %s "$source/$rel") == $(stat -c %s "$destination/$rel.omarchy-new") ]] ||
       die "short copy of $rel onto $destination"
     mv -f "$destination/$rel.omarchy-new" "$destination/$rel"
-  done < <(find "$source" -type f -printf '%P\n')
+  done
 
   while IFS= read -r rel; do
     [[ -e $source/$rel ]] || rm -rf -- "$destination/$rel"
