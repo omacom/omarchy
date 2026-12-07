@@ -91,7 +91,17 @@ assert_ollama_package "Ollama installs the ROCm build on an AMD dGPU beside an I
 
 # ROCm does not exist on aarch64, so ollama-rocm doesn't either.
 write_pci_devices 0x1002:0x744c:0x030000
-assert_ollama_package "Ollama installs the CPU build on an aarch64 machine with an AMD GPU" ollama aarch64
+fake_platform "$tmp_dir/arm" aarch64
+OMARCHY_PROC_ROOT="$tmp_dir/arm/proc" assert_ollama_package "Ollama installs the CPU build on an aarch64 machine with an AMD GPU" ollama aarch64
+
+# An Apple Silicon Mac has no PCI GPU: its GPU runs Ollama through Vulkan, on Mesa's driver.
+write_pci_devices
+fake_platform "$tmp_dir/apple" aarch64-apple
+OMARCHY_PROC_ROOT="$tmp_dir/apple/proc" assert_ollama_package "Ollama installs the Vulkan build on an Apple Silicon Mac" ollama-vulkan aarch64
+
+# A Snapdragon laptop is ARM too, but ollama-vulkan is only known to run on Apple's GPU.
+fake_platform "$tmp_dir/qualcomm" aarch64-qualcomm
+OMARCHY_PROC_ROOT="$tmp_dir/qualcomm/proc" assert_ollama_package "Ollama installs the CPU build on a Snapdragon laptop" ollama aarch64
 
 # The Navi 31 HDMI audio function carries the AMD vendor ID but is not a GPU.
 write_pci_devices 0x1002:0xab30:0x040300
