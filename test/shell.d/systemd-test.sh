@@ -33,6 +33,7 @@ printf '%s\n' "\$*" >>"$call_log"
 case \$1 in
   is-active) [[ \${DM_STATE:-active} == "active" ]] ;;
   is-failed) [[ \${DM_STATE:-active} == "failed" ]] ;;
+  show) printf '%s\n' "\${MOCK_GREETD_SINCE:-}" ;;
 esac
 SH
 
@@ -330,8 +331,11 @@ run_fallback() {
   PATH="$mock_bin:$PATH" OMARCHY_LOGIN_FALLBACK_ISSUE_DIR="$fallback_issue_dir" "$@" "$fallback"
 }
 
-# Keeps the GLES/EGL root cause and hint even when cascade ERR lines follow it.
-run_fallback env MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nfailed to mkdir() crash report directory'
+# Keeps the GLES/EGL root cause and hint even when cascade ERR lines follow it,
+# and scopes both journal queries to the latest greetd start timestamp.
+run_fallback env MOCK_GREETD_SINCE="@1796675300" MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nfailed to mkdir() crash report directory'
+grep -Fq -- "--since=@1796675300" "$journal_args_log" ||
+  fail "login fallback scopes journal queries to greetd's latest start" "$(<"$journal_args_log")"
 grep -Fq "_UID=963 SYSLOG_IDENTIFIER=omarchy-greeter" "$journal_args_log" ||
   fail "login fallback filters greeter journal by trusted greeter _UID" "$(<"$journal_args_log")"
 grep -Fq "eglCreateContext failed with GLES 3.2, retrying GLES 3.0" "$fallback_issue_file" ||

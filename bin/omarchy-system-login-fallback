@@ -12,16 +12,22 @@ gles_pattern='GLES[[:space:]]?3\.0|GLES3|eglCreateContext|EGL_BAD_MATCH'
 error_pattern='(^|\[)(ERR|CRITICAL)\b|failed|error:|cannot'
 
 query_errors() {
-  local greeter_uid errors=""
+  local greeter_uid since="" errors=""
+  local -a since_args=()
+
+  since=$(systemctl show --timestamp=unix -p InactiveExitTimestamp --value greetd.service 2>/dev/null || true)
+  if [[ $since =~ ^@[0-9]+$ ]]; then
+    since_args=(--since="$since")
+  fi
 
   if greeter_uid=$(id -u greeter 2>/dev/null) && [[ $greeter_uid =~ ^[0-9]+$ ]]; then
-    errors=$(journalctl -b --no-pager -o cat -n 80 "_UID=$greeter_uid" SYSLOG_IDENTIFIER=omarchy-greeter 2>/dev/null |
+    errors=$(journalctl -b "${since_args[@]}" --no-pager -o cat -n 80 "_UID=$greeter_uid" SYSLOG_IDENTIFIER=omarchy-greeter 2>/dev/null |
       grep -iE "$error_pattern" |
       grep -vF 'failed to mkdir() crash report directory' || true)
   fi
 
   if [[ -z $errors ]]; then
-    errors=$(journalctl -b --no-pager -o cat -n 50 -u greetd.service 2>/dev/null |
+    errors=$(journalctl -b "${since_args[@]}" --no-pager -o cat -n 50 -u greetd.service 2>/dev/null |
       grep -iE "$error_pattern" |
       grep -vF 'Start request repeated too quickly' |
       grep -vF 'Failed with result' |
