@@ -79,7 +79,8 @@ omarchy_leaf_platform() {
       ;;
     hardware/n1x.sh | \
       hardware/fix-n1x-gpu-memory.sh | \
-      hardware/asus/fix-asus-proart-p14-speakers.sh)
+      hardware/asus/fix-asus-proart-p14-speakers.sh | \
+      hardware/asus/fix-asus-proart-p16-speakers.sh)
       _platform_out=aarch64-n1x
       return 0
       ;;
