@@ -19,7 +19,7 @@ An encrypted install has two passwords: one unlocks the drive at boot, the other
 
 ## Passwordless sudo
 
-Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ asks how long to allow access: **15 minutes**, **1 Hour**, **1 Day**, or **Permanently**. A red warning icon appears beside the other indicators in the top bar while access is active. Click it or run the command again to turn access off. You can also pass your own number of minutes (from 1 to 1440) with `omarchy sudo passwordless 30`, or use `omarchy sudo passwordless permanent`.
+Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ asks how long to allow access: **15 minutes**, **1 Hour**, **1 Day**, or **Permanently**. A red warning icon appears beside the other indicators in the top bar while access is active. Click it or run the command again to turn access off. You can also pass your own number of minutes (from 1 to 1440) with `omarchy security passwordless sudo 30`, or use `omarchy security passwordless sudo permanent`.
 
 Timed access expires automatically, including immediately after resuming from a suspend that crossed the deadline. Restarting the computer ends it early. Permanent access survives reboots and stays enabled until you disable it.
 
@@ -90,7 +90,7 @@ You can find the signature for any ISO release by adding `.sig` to its URL, like
 
 Secure Boot makes your computer check that the bootloader (the small program that starts Omarchy) and the kernel are signed before it starts them, so nothing tampered with can load at boot. You don't need it for everyday use, but some games do, like [Fortnite](23-gaming.md#fortnite).
 
-It works on most Intel and AMD PCs. It isn't available on ARM machines (RTX Spark laptops, the DGX Spark, Snapdragon laptops, the Raspberry Pi), Macs, the Steam Deck, or the HP ZBook Ultra G3a 16. The ZBook needs a sleep workaround that conflicts with Secure Boot.
+It works on most Intel and AMD PCs, and on UEFI ARM64 machines with TPM 2.0, ARM SMMU, and the signed ARM64 kernel (`linux-omarchy-efi-signed`, such as supported Snapdragon laptops). It isn't available on Macs, the Raspberry Pi, the Steam Deck, the HP ZBook Ultra G3a 16, or ARM machines without TPM 2.0 or UEFI Secure Boot key management. The ZBook needs a sleep workaround that conflicts with Secure Boot.
 
 The easiest way to set it up is _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`), which walks you through everything below and reopens after each reboot. If that menu item isn't there, Secure Boot isn't available on this install. The steps below are the same thing done by hand.
 
@@ -123,11 +123,13 @@ Then check each of these:
 
 2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Clearing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit.
 
-3. Back in Omarchy, turn on Secure Boot and reboot:
+3. Back in Omarchy, enroll the Secure Boot keys:
 
    ```bash
    sudo omarchy boot secure enable
    ```
+
+   On the Snapdragon X2 HP OmniBook Ultra 14, reboot straight into UEFI settings with `systemctl reboot --firmware-setup` and set **Secure Boot** to **Enabled** before booting Omarchy. On the first boot immediately after **Clear All Secure Boot Keys**, HP firmware can wipe newly enrolled keys once (even when entering UEFI directly); if UEFI still shows **Platform Key: Not Enrolled**, exit without saving, re-enroll once more, then enable **Secure Boot** in UEFI. On other models, reboot normally.
 
 4. Most computers switch Secure Boot on by themselves after this. If yours doesn't, turn it on in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**.
 
@@ -151,7 +153,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 | **MSI** | _Settings > Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, turn off **Provision Factory Default Keys**, then _Key Management > Delete All Secure Boot Variables_. |
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
-| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, then confirm when you reboot. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (or _Boot Options_ on OmniBook): **Clear All Secure Boot Keys**, then confirm when you reboot. |
 | **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Leave **Enforce Secure Boot** on. |
 
 ### Windows and BitLocker
