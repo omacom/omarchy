@@ -285,10 +285,8 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height || contentWidth > width
-        // Day columns narrow to the width the popup was given, so all seven
-        // stay in view on a narrow screen. A row is the week number, the
-        // gutter and seven days, with a spacing between each. Below the
-        // floor the grid keeps that width and the Flickable pans it.
+        // Day columns narrow so all seven fit the popup; below the floor
+        // the Flickable pans the grid instead.
         readonly property int dayWidth: Math.max(Style.space(32), Math.min(root.cellWidth,
           Math.floor((width - root.weekColumnWidth - root.gutterWidth - 8 * root.cellSpacing) / 7)))
 
@@ -312,8 +310,7 @@ Panel {
               anchors.horizontalCenter: parent.horizontalCenter
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(22)
-              // Shrunk as a whole when a long date outgrows a narrow popup,
-              // so the icon and the date stay one figure and both in view.
+              // Scaled as one figure so the icon and a long date both fit.
               scale: Math.min(1, parent.width / Math.max(1, width))
 
               Text {
@@ -388,8 +385,6 @@ Panel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(10)
-                // Shrunk as a whole when long labels outgrow a narrow
-                // popup, like the hero, so both fields stay in view.
                 scale: Math.min(1, parent.width / Math.max(1, width))
 
                 Text {
@@ -743,9 +738,8 @@ Panel {
               anchors.horizontalCenter: parent.horizontalCenter
               width: gridColumn.width
               height: monthLabel.implicitHeight + Style.space(10)
-              // How far the chevrons reach past the grid: their own padding
-              // when the popup has room, only what is free beside the grid
-              // when it does not, so neither button is clipped at the edge.
+              // Chevrons reach past the grid only as far as the popup has
+              // room, so neither is clipped at the edge.
               readonly property real chevronOverhang: Math.min(Style.space(8),
                 Math.max(0, Math.floor((parent.width - width) / 2)))
 
