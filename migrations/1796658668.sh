@@ -5,6 +5,11 @@ if [[ ${sku,,} != "lenovo_mt_83ed_bu_idea_fm_yoga slim 7 14q8x9" ]]; then
   exit 0
 fi
 
+# The internal speaker sink is unavailable while Omarchy keeps the DSP off.
+if [[ -e /etc/modprobe.d/qualcomm-adsp-nofw.conf ]]; then
+  exit 0
+fi
+
 if [[ ! -r $OMARCHY_PATH/default/audio/tunings/lenovo-yoga-slim7x-14q8x9/tuning.conf ]]; then
   echo "Waiting for omarchy-settings to ship the lenovo-yoga-slim7x-14q8x9 speaker tuning"
   exit 75
