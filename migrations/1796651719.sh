@@ -22,6 +22,8 @@ clean_dkms_leftovers() {
   local mod file owner resolved dkms_out=""
   local -a ko_names=() candidates=()
 
+  pkg_installed_exact "$prebuilt_pkg" && ! pkg_installed_exact "$dkms_pkg" || return 0
+
   read -ra ko_names <<<"$ko_list"
   if [[ -d $dir/updates/dkms && ! -L $dir/updates/dkms ]]; then
     for mod in "${ko_names[@]}"; do
@@ -32,9 +34,6 @@ clean_dkms_leftovers() {
       done
     done
   fi
-
-  (( ${#candidates[@]} || has_dkms_dep )) || return 0
-  pkg_installed_exact "$prebuilt_pkg" && ! pkg_installed_exact "$dkms_pkg" || return 0
 
   if (( ${#candidates[@]} )); then
     if command -v dkms >/dev/null 2>&1; then
@@ -54,7 +53,7 @@ clean_dkms_leftovers() {
     fi
   fi
 
-  if (( ! depmod_needed && has_dkms_dep )); then
+  if (( ! depmod_needed )); then
     for mod in "${ko_names[@]}"; do
       resolved=$(modinfo -k "$kver" -n "$mod" 2>/dev/null) || continue
       if [[ $resolved == */updates/dkms/* && ! -e $resolved ]]; then
@@ -73,14 +72,6 @@ for pkgbase in /usr/lib/modules/*/pkgbase; do
   [[ $owner_pkg == "linux-omarchy" ]] || continue
   kver=${dir##*/}
   owned_kvers+=("$kver")
-
-  has_dkms_dep=0
-  if grep -q "updates/dkms/" "$dir/modules.dep" 2>/dev/null; then
-    has_dkms_dep=1
-  fi
-  if [[ ! -d $dir/updates/dkms || -L $dir/updates/dkms ]] && (( ! has_dkms_dep )); then
-    continue
-  fi
 
   depmod_needed=0
   for entry in "${entries[@]}"; do
