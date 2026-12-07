@@ -36,6 +36,10 @@ Item {
   // While the lock has the displays off no new attempt starts, so the reader
   // isn't held awake all night; any wake starts it again.
   property bool fingerprintPaused: false
+  // Set while the lock has turned the displays off. A wake from there lights
+  // panels that can take seconds to show a picture (a dock resyncing DP-MST
+  // outputs), so it gets the longer run-up instead of the idle one.
+  property bool displaysBlanked: false
   // The sleep watch is stopped while paused, so a sleep seen after the
   // pre-suspend lock request is marked here instead.
   property bool fingerprintSleptWhilePaused: false
@@ -277,6 +281,10 @@ Item {
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
+    if (displaysBlanked) {
+      displaysBlanked = false
+      delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
+    }
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
@@ -372,6 +380,7 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
+    displaysBlanked = true
     if (!blankProcess.running) blankProcess.running = true
   }
 

@@ -307,4 +307,29 @@ lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
 
+// Panels behind a dock can take ~5 s to show a picture after a wake from
+// blank, so the idle run-up blanked them again just as the password field
+// appeared. A wake from blank takes the resume run-up; later wakes don't.
+const fnSrc = (name) => serviceQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0]
+const wakeCtx = {
+  lockRequested: true,
+  displaysBlanked: false,
+  fingerprintPaused: false,
+  fingerprintResumeTimer: { running: false },
+  wakeProcess: { running: false },
+  blankProcess: { running: false },
+  idleBlankTimer: { idleMs: 5000, resumeMs: 15000, interval: 5000, armedAt: 0, running: false, restart() { this.running = true } },
+  pauseFingerprint() {},
+  resumeFingerprint() {},
+  nudgeFingerprint() {},
+}
+require('vm').runInNewContext(`${fnSrc('armBlankTimer')}\n${fnSrc('runWake')}\n${fnSrc('runBlank')}`, wakeCtx)
+wakeCtx.runBlank()
+wakeCtx.idleBlankTimer.running = false
+wakeCtx.runWake()
+assertEqual(wakeCtx.idleBlankTimer.interval, 15000, 'a wake from blank gives slow panels the resume run-up')
+wakeCtx.idleBlankTimer.running = false
+wakeCtx.runWake()
+assertEqual(wakeCtx.idleBlankTimer.interval, 5000, 'a wake while lit keeps the idle run-up')
+
 JS
