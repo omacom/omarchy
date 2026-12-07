@@ -120,6 +120,8 @@ github_sign_in() {
 if (( interactive )); then
   echo
   if omarchy-cmd-present gh && gh auth status --hostname github.com >/dev/null 2>&1; then
+    # A GITHUB_TOKEN signs gh in but not git.
+    gh auth setup-git --hostname github.com
     omarchy-i18n gitSetup.ghSignedIn
   elif gum confirm --no-show-help --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gitSetup.ghSignIn)"; then
     github_sign_in
