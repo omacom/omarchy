@@ -228,8 +228,7 @@ const DAY = 24 * 60 * 60
     crowded = frecency.recordUse(crowded, `app:item-${String(i).padStart(3, '0')}`, T0 + i)
   }
   const keys = Object.keys(crowded.entries)
-  assertEqual(frecency.MAX_ENTRIES, 500, 'frecency: MAX_ENTRIES constant is 500')
-  assertEqual(keys.length, 500, 'frecency: table is capped at MAX_ENTRIES (500)')
+  assertEqual(keys.length, 500, 'frecency: table is capped at 500 entries')
   assert(!crowded.entries['app:item-000'], 'frecency: oldest lowest-score entry is evicted first')
   assert(!!crowded.entries['app:item-519'], 'frecency: newest highest-score entry is retained')
 }
@@ -367,10 +366,6 @@ const DAY = 24 * 60 * 60
       keywords: []
     }
   ]
-  // Verify the substring index is indeed >= 25 and names are >= 50 chars.
-  assert(boundaryApps[0].name.length >= 50, 'boundary test: prefix app name is 50+ chars')
-  assert(boundaryApps[1].name.length >= 50 && boundaryApps[1].name.toLowerCase().indexOf('obs') >= 25, 'boundary test: substring app has late index >= 25')
-
   let maxFrecency = frecency.emptyState()
   for (let i = 0; i < 40; i++) {
     maxFrecency = frecency.recordUse(maxFrecency, 'app:late-substring.desktop', T0 + i)
@@ -398,6 +393,15 @@ const DAY = 24 * 60 * 60
   assert(
     search.fuzzyScore({ name: 'Calculator', id: 'calc.desktop', genericName: '', comment: 'Perform scientific calculations', keywords: [] }, 'scntfc') < 0,
     'AppSearch: comment prose rejects loose fuzzy subsequence'
+  )
+
+  // Legacy fuzzy: false mode keeps frecency bounded inside its 400-point tier gaps.
+  let legacyFrecency = frecency.emptyState()
+  for (let i = 0; i < 40; i++) legacyFrecency = frecency.recordUse(legacyFrecency, 'app:obs-tool.desktop', T0 + i)
+  assert(
+    search.fuzzyScore({ name: 'Obsidian', id: 'notes.desktop', genericName: '', comment: '', keywords: [] }, 'obs', { fuzzy: false, frecency: frecency.emptyState(), now: T0 + 40 })
+      > search.fuzzyScore(idPrefix, 'obs', { fuzzy: false, frecency: legacyFrecency, now: T0 + 40 }),
+    'AppSearch legacy: unused name prefix STILL beats max-frecency id prefix'
   )
 }
 
@@ -892,13 +896,16 @@ function mulberry32(seed) {
 // --- 5. AppSearch.js Tier-Invariant & Empty-Query Property Tests (500+ cases) ---
 {
   const rng = mulberry32(0xA995EA12)
-  const fillerChars = 'defghijklmnpqrtuvwxyz0123456789 '
-  const randFiller = (minLen, maxLen) => {
+  const fillerChars = 'acdefghijklmnpqrtuvwxy0123456789 '
+  const idFillerChars = 'acdefghijklmnpqrtuvwxy0123456789-'
+  const randChars = (chars, minLen, maxLen) => {
     const len = minLen + Math.floor(rng() * (maxLen - minLen + 1))
     let s = ''
-    for (let i = 0; i < len; i++) s += fillerChars[Math.floor(rng() * fillerChars.length)]
+    for (let i = 0; i < len; i++) s += chars[Math.floor(rng() * chars.length)]
     return s
   }
+  const randFiller = (minLen, maxLen) => randChars(fillerChars, minLen, maxLen)
+  const randIdFiller = (minLen, maxLen) => randChars(idFillerChars, minLen, maxLen)
   const boostStateFor = (id, count) => {
     let st = frecency.emptyState()
     // Cap loop iterations while still reaching full saturation (>= 40 uses).
@@ -908,23 +915,31 @@ function mulberry32(seed) {
   }
 
   const TIER_CASES = 500
-  const needle = 'obs'
+  const needle = 'ob sz'
   for (let i = 0; i < TIER_CASES; i++) {
     const fCount = Math.floor(rng() * 1001)
-    const exactEntry = { name: 'OBS', id: 'exact.desktop', genericName: '', comment: '', keywords: [] }
-    const prefixEntry = { name: 'obs' + randFiller(1, 95), id: 'prefix.desktop', genericName: '', comment: '', keywords: [] }
-    const subEntry = { name: randFiller(1, 50) + 'obs' + randFiller(1, 45), id: 'sub.desktop', genericName: '', comment: '', keywords: [] }
-    const fuzzyEntry = { name: randFiller(0, 15) + 'o' + randFiller(1, 15) + 'b' + randFiller(1, 15) + 's' + randFiller(0, 15), id: 'fuzzy.desktop', genericName: '', comment: '', keywords: [] }
-    const metaEntry = { name: randFiller(5, 40), id: 'meta.desktop', genericName: 'obs ' + randFiller(1, 20), comment: '', keywords: [] }
-    const commentEntry = { name: randFiller(5, 40), id: 'comment.desktop', genericName: '', comment: randFiller(0, 30) + ' obs ' + randFiller(0, 30), keywords: [] }
+    const exactName = { name: 'OB SZ', id: 'exact.desktop', genericName: '', comment: '', keywords: [] }
+    const namePrefix = { name: 'ob sz' + randFiller(1, 95), id: 'prefix.desktop', genericName: '', comment: '', keywords: [] }
+    const idPrefix = { name: randFiller(5, 40), id: 'ob sz' + randIdFiller(1, 40) + '.desktop', genericName: '', comment: '', keywords: [] }
+    const nameSubstr = { name: randFiller(1, 50) + 'ob sz' + randFiller(1, 45), id: 'name-mid.desktop', genericName: '', comment: '', keywords: [] }
+    const nameFuzzy = { name: randFiller(1, 10) + 'o' + randFiller(1, 8) + 'b ' + randFiller(1, 8) + 's' + randFiller(1, 8) + 'z' + randFiller(1, 8), id: 'name-fm.desktop', genericName: '', comment: '', keywords: [] }
+    const idSubstr = { name: randFiller(5, 40), id: randIdFiller(1, 20) + 'ob sz' + randIdFiller(1, 20) + '.desktop', genericName: '', comment: '', keywords: [] }
+    const idFuzzy = { name: randFiller(5, 40), id: randIdFiller(1, 8) + 'o' + randIdFiller(1, 8) + 'b' + randIdFiller(1, 8) + 's' + randIdFiller(1, 8) + 'z' + '.desktop', genericName: '', comment: '', keywords: [] }
+    const meta = { name: randFiller(5, 40), id: 'meta.desktop', genericName: randFiller(1, 10) + 'ob sz' + randFiller(1, 10), comment: '', keywords: [] }
+    const comment = { name: randFiller(5, 40), id: 'cmnt.desktop', genericName: '', comment: randFiller(0, 30) + ' ob sz ' + randFiller(0, 30), keywords: [] }
+    const fallback = { name: randFiller(1, 15) + 'ob' + randFiller(1, 15), id: 'fall.desktop', genericName: '', comment: randFiller(1, 15) + ' sz ' + randFiller(1, 15), keywords: [] }
 
-    // Ensure strict tier separation: higher tier has ZERO frecency, lower tier has random (up to max) frecency.
+    // Ensure strict separation across ALL 10 tiers: higher tier has ZERO frecency, lower tier has random (up to max) frecency.
     const pairs = [
-      ['exact > prefix', exactEntry, prefixEntry],
-      ['prefix > substring', prefixEntry, subEntry],
-      ['substring > fuzzy', subEntry, fuzzyEntry],
-      ['fuzzy > meta', fuzzyEntry, metaEntry],
-      ['meta > comment', metaEntry, commentEntry]
+      ['exactName > namePrefix', exactName, namePrefix],
+      ['namePrefix > idPrefix', namePrefix, idPrefix],
+      ['idPrefix > nameSubstr', idPrefix, nameSubstr],
+      ['nameSubstr > nameFuzzy', nameSubstr, nameFuzzy],
+      ['nameFuzzy > idSubstr', nameFuzzy, idSubstr],
+      ['idSubstr > idFuzzy', idSubstr, idFuzzy],
+      ['idFuzzy > meta', idFuzzy, meta],
+      ['meta > comment', meta, comment],
+      ['comment > fallback', comment, fallback]
     ]
     for (const [label, hi, lo] of pairs) {
       const loState = boostStateFor(lo.id, fCount)
@@ -935,7 +950,7 @@ function mulberry32(seed) {
       }
     }
   }
-  pass(`AppSearch tier invariants (exact > prefix > substring > fuzzy > meta > comment) verified over ${TIER_CASES} random cases`)
+  pass(`AppSearch all-10-tier invariants (exactName > namePrefix > idPrefix > nameSubstr > nameFuzzy > idSubstr > idFuzzy > meta > comment > fallback) verified over ${TIER_CASES} random cases`)
 
   // Empty query is ALWAYS strictly alphabetical for any random frecency state.
   const ALPHA_CASES = 200
