@@ -38,7 +38,8 @@ query_errors() {
 }
 
 errors=$(query_errors)
-reason=$(tail -n 1 <<<"$errors")
+# Hyprland's multiline assertions can leave only their log level in the journal.
+reason=$(grep -vE '^(\[CRITICAL\]|CRITICAL[[:space:]]*\]:)[[:space:]]*$' <<<"$errors" | tail -n 1 || true)
 
 if [[ $reason == *"no renderer"* || $reason == *"Failed to initialize renderer state"* ]]; then
   gles_line=$(grep -F "$gles_failure" <<<"$errors" | tail -n 1 || true)

@@ -333,7 +333,7 @@ run_fallback() {
 
 # Keeps a confirmed GLES context failure ahead of renderer cascade errors,
 # and scopes both journal queries to the latest greetd start timestamp.
-run_fallback env MOCK_GREETD_SINCE="@1796675300" MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with both GLES 3.2 and GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nfailed to mkdir() crash report directory'
+run_fallback env MOCK_GREETD_SINCE="@1796675300" MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with both GLES 3.2 and GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nCRITICAL ]: \nfailed to mkdir() crash report directory'
 grep -Fq -- "--since=@1796675300" "$journal_args_log" ||
   fail "login fallback scopes journal queries to greetd's latest start" "$(<"$journal_args_log")"
 grep -Fq "_UID=963 SYSLOG_IDENTIFIER=omarchy-greeter" "$journal_args_log" ||
