@@ -1,0 +1,167 @@
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Io
+
+// Exercises DockWindow's touch tap reveal, second-tap dismiss, touch auto-hide
+// timeout, and pointer hover immunity without breaking pointer hover.
+ShellRoot {
+  id: root
+
+  property var failures: []
+  property var dockWindow: null
+  property var edgeTrigger: null
+  property var edgeHover: null
+  property var bodyHover: null
+  property var touchHideTimer: null
+  property int tries: 0
+
+  function check(cond, msg) { if (!cond) failures.push(String(msg)) }
+
+  function findByPredicate(item, predicate) {
+    if (!item) return null
+    if (predicate(item)) return item
+    if (item.contentItem) {
+      var hit = findByPredicate(item.contentItem, predicate)
+      if (hit) return hit
+    }
+    var list = item.data || item.children || item.resources || []
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] === item || list[i] === item.contentItem) continue
+      var found = findByPredicate(list[i], predicate)
+      if (found) return found
+    }
+    return null
+  }
+
+  function finish() {
+    waitReady.stop()
+    result.setText(JSON.stringify({ ok: failures.length === 0, failures: failures }))
+  }
+
+  function tap(item, x, y) {
+    var seq = tc.touchEvent(item)
+    seq.press(0, item, x, y)
+    seq.commit()
+    seq.release(0, item, x, y)
+    seq.commit()
+  }
+
+  ListModel { id: fakeItems }
+
+  QtObject {
+    id: fakeDock
+    readonly property string position: "bottom"
+    readonly property bool vertical: false
+    readonly property string visibility: "hidden"
+    readonly property string background: "none"
+    readonly property var itemModel: fakeItems
+    readonly property var modes: ({})
+    readonly property var shell: null
+    property string moveEdge: ""
+    property var moveScreen: null
+    property real moveLength: 0
+    property real moveThickness: 0
+    function isFloating() { return true }
+    function readMode() {}
+    function itemFor() { return null }
+    function iconFor() { return "" }
+    function isLaunching() { return false }
+    function entryFor() { return null }
+    function openApps() {}
+  }
+
+  TestCase { id: tc; name: "dock-touch-reveal"; when: false }
+  FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
+
+  Component.onCompleted: {
+    var comp = Qt.createComponent("file://" + Quickshell.env("OMARCHY_PATH") + "/shell/plugins/dock/DockWindow.qml")
+    if (comp.status !== Component.Ready) { check(false, "DockWindow.qml loads: " + comp.errorString()); finish(); return }
+    dockWindow = comp.createObject(root, { dock: fakeDock, screen: Quickshell.screens[0] })
+    if (!dockWindow) { check(false, "DockWindow instantiates"); finish(); return }
+    waitReady.start()
+  }
+
+  Timer {
+    id: waitReady
+    interval: 50
+    repeat: true
+    onTriggered: {
+      if (!root.dockWindow || root.dockWindow.width <= 0 || root.dockWindow.height <= 0) {
+        if (++root.tries >= 40) { root.check(false, "DockWindow sized"); root.finish() }
+        return
+      }
+      var trigger = root.findByPredicate(root.dockWindow, function(o) {
+        return o.hasOwnProperty("margin") && o.hasOwnProperty("depth") && o.hasOwnProperty("length")
+      })
+      if (!trigger) {
+        if (++root.tries >= 40) { root.check(false, "edgeTrigger found"); root.finish() }
+        return
+      }
+      var hover = null
+      var res = trigger.resources || trigger.data || []
+      for (var i = 0; i < res.length; i++) {
+        if (res[i].hasOwnProperty("hovered")) hover = res[i]
+      }
+      var timers = []
+      var winData = root.dockWindow.data || []
+      for (var j = 0; j < winData.length; j++) {
+        if (winData[j].hasOwnProperty("interval") && winData[j].hasOwnProperty("repeat") && winData[j].interval === 3000) {
+          timers.push(winData[j])
+        }
+      }
+      root.edgeTrigger = trigger
+      root.edgeHover = hover
+      root.bodyHover = root.findByPredicate(root.dockWindow, function(o) {
+        return o.hasOwnProperty("hovered") && o.hasOwnProperty("acceptedDevices") && o !== hover
+      })
+      root.touchHideTimer = timers.length > 0 ? timers[0] : null
+      waitReady.stop()
+      runTest()
+    }
+  }
+
+  function runTest() {
+    try {
+      tc.wait(50)
+      check(dockWindow.autohide && dockWindow.tucked && !dockWindow.revealed, "autohide dock starts tucked")
+      check(edgeHover !== null && bodyHover !== null, "hover handlers found")
+      check(touchHideTimer !== null, "touchHideTimer exists so touch reveal does not stay stuck open")
+      if (touchHideTimer) touchHideTimer.interval = 120
+
+      tap(edgeTrigger, Math.round(edgeTrigger.width / 2), Math.round(edgeTrigger.height / 2))
+      check(dockWindow.revealed && !dockWindow.tucked, "first touch tap reveals the autohide dock")
+      check(!edgeHover.hovered && !bodyHover.hovered, "touch tap does not leave spurious hover active")
+
+      tap(edgeTrigger, Math.round(edgeTrigger.width / 2), 2)
+      check(!dockWindow.revealed && dockWindow.tucked, "second touch tap on edgeTrigger dismisses the revealed dock")
+
+      tap(edgeTrigger, Math.round(edgeTrigger.width / 2), Math.round(edgeTrigger.height / 2))
+      check(dockWindow.revealed, "touch tap reveals dock again before auto-hide check")
+
+      autoHideWait.start()
+    } catch (e) {
+      check(false, "threw: " + e)
+      finish()
+    }
+  }
+
+  Timer {
+    id: autoHideWait
+    interval: 250
+    onTriggered: {
+      try {
+        root.check(!root.dockWindow.revealed && root.dockWindow.tucked, "touch-revealed dock auto-hides after timeout without hover leave")
+
+        // Pointer hover path: hover reveals, and clicking inside edgeTrigger while hovered must not toggle off.
+        tc.mouseMove(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), 2)
+        root.check(root.edgeHover.hovered && root.dockWindow.revealed, "pointer hover reveals the dock")
+        tc.mouseClick(root.edgeTrigger, Math.round(root.edgeTrigger.width / 2), 2, Qt.LeftButton)
+        root.check(root.dockWindow.revealed, "mouse click while hovered does not toggle dock off")
+      } catch (e) {
+        root.check(false, "threw in autoHideWait: " + e)
+      }
+      root.finish()
+    }
+  }
+}

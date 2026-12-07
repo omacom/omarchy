@@ -280,6 +280,7 @@ PanelWindow {
     window.dragIndex = -1
     window.dropIndex = -1
     window.dragOffset = 0
+    if (window.autohide) hideTimer.restart()
   }
 
   function closeMenu() {
@@ -356,14 +357,23 @@ PanelWindow {
   }
 
   onAutohideChanged: window.revealed = false
+  onRevealedChanged: if (!revealed) touchHideTimer.stop()
+
+  function hideIfIdle() {
+    if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+  }
 
   Timer {
     id: hideTimer
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
-    onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
-    }
+    onTriggered: window.hideIfIdle()
+  }
+
+  Timer {
+    id: touchHideTimer
+    interval: 3000
+    onTriggered: window.hideIfIdle()
   }
 
   // The zone that brings an auto-hidden dock back and keeps it out. Tucked, it
@@ -385,13 +395,24 @@ PanelWindow {
 
     HoverHandler {
       id: edgeHover
+      acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
       onHoveredChanged: {
         if (hovered) window.revealed = true
         else hideTimer.restart()
       }
     }
     TapHandler {
-      onTapped: window.revealed = true
+      acceptedDevices: PointerDevice.TouchScreen
+      gesturePolicy: TapHandler.ReleaseWithinBounds
+      onTapped: {
+        if (!window.autohide) return
+        if (window.revealed && touchHideTimer.running) {
+          window.revealed = false
+        } else {
+          window.revealed = true
+          touchHideTimer.restart()
+        }
+      }
     }
   }
 
@@ -533,6 +554,7 @@ PanelWindow {
 
     HoverHandler {
       id: bodyHover
+      acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
       onHoveredChanged: if (!hovered && window.autohide) hideTimer.restart()
       // Only a real move clears it: the release itself reports the pointer too.
       onPointChanged: {
@@ -599,6 +621,7 @@ PanelWindow {
     // A drag dropped away from the button is followed by no click to clear
     // its mark, so any press outside a drag starts clean.
     mouse.onPressed: function(event) {
+      if (touchHideTimer.running) touchHideTimer.restart()
       if (!window.movingDock) appsSlot.dragged = false
       if (event.button === Qt.LeftButton) appsSlot.pressPoint = Qt.point(event.x, event.y)
     }
@@ -733,6 +756,7 @@ PanelWindow {
     }
 
     mouse.onPressed: function(event) {
+      if (touchHideTimer.running) touchHideTimer.restart()
       appSlot.dragged = false
       if (event.button === Qt.LeftButton) appSlot.pressPoint = appSlot.bodyPoint(event)
     }
