@@ -1,8 +1,12 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Window-Rules/
 
--- Let clients receive native maximize requests so apps with their own frame,
--- including Chromium and Electron, can redraw to the full compositor area.
--- Keep event suppression app-specific when a verified regression needs it.
+-- Honor native maximize requests for every app: clients with their own frame
+-- (GTK, X11 CSD, Electron) then redraw to the full compositor area instead of
+-- leaving a gap inside the compositor border. Only Chromium browsers keep the
+-- request suppressed: Hyprland takes any maximize request as a toggle, so
+-- Chrome's request to return to "maximized" after leaving fullscreen (F11)
+-- would maximize a normal window.
+o.window(o.chromium_browsers, { suppress_event = "maximize" })
 
 -- Fix some dragging issues with XWayland.
 o.window(
