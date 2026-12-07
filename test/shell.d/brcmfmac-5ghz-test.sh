@@ -485,6 +485,48 @@ pass "a failed dest rename is rolled back"
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
 provide_mac
+export TEST_OVERLAP_DIR="$test_tmp"
+cat >"$stub_bin/install" <<'SH'
+#!/bin/bash
+/usr/bin/install "$@" || exit 1
+if [[ ${TEST_OVERLAP_RUN:-} == slow && ${@: -1} == */brcmfmac43602-pcie.txt.tmp ]]; then
+  touch "$TEST_OVERLAP_DIR/slow-staged"
+  deadline=$((SECONDS + 10))
+  until [[ -e $TEST_OVERLAP_DIR/fast-lock || -e $TEST_OVERLAP_DIR/fast-done ]]; do
+    (( SECONDS < deadline )) || exit 1
+    sleep 0.01
+  done
+fi
+SH
+cat >"$stub_bin/flock" <<'SH'
+#!/bin/bash
+if [[ ${TEST_OVERLAP_RUN:-} == fast ]]; then
+  touch "$TEST_OVERLAP_DIR/fast-lock"
+fi
+exec /usr/bin/flock "$@"
+SH
+chmod +x "$stub_bin/install" "$stub_bin/flock"
+
+# Pause the first run after staging the generic file. Let the second finish
+# (unlocked code) or reach the lock before allowing the first to continue.
+TEST_OVERLAP_RUN=slow invoke_leaf 43ba >/dev/null &
+slow=$!
+deadline=$((SECONDS + 10))
+until [[ -e $test_tmp/slow-staged ]]; do
+  (( SECONDS < deadline )) || fail "the first install reached the staging barrier"
+  sleep 0.01
+done
+TEST_OVERLAP_RUN=fast invoke_leaf 43ba >/dev/null
+touch "$test_tmp/fast-done"
+wait "$slow" || fail "overlapping installs both succeed"
+cmp -s "$(generic)" "$(dmi_file "Apple Inc." "MacBookPro14,3")" ||
+  fail "overlapping installs leave both calibration files intact"
+rm -f "$stub_bin/install" "$stub_bin/flock"
+pass "overlapping installs leave both calibration files intact"
+
+rm -rf "$fwdir" "$packaged" "$pci_devices"
+mkdir -p "$fwdir" "$packaged"
+provide_mac
 run_migration "Apple Inc." "MacBookPro14,3" 43ba
 [[ -f "$(generic)" ]] || fail "the migration installs NVRAM on an existing Mac"
 expected=macaddr=aa:bb:cc:dd:ee:ff

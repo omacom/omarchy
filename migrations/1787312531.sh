@@ -8,10 +8,8 @@ echo "Unlock 5 GHz Wi-Fi on 2017 Touch Bar MacBook Pros"
 # shellcheck source=../install/hardware/apple/brcmfmac-43602.sh
 source "$OMARCHY_INSTALL/hardware/apple/brcmfmac-43602.sh"
 
-if brcmfmac43602_needed && ! brcmfmac43602_installed; then
-  brcmfmac43602_install
-
+if brcmfmac43602_needed; then
   # The driver only rereads NVRAM when brcmfmac next loads. Reloading it here
   # would drop a Wi-Fi connection that works on the network carrying this update.
-  omarchy-state set reboot-required
+  brcmfmac43602_apply omarchy-state set reboot-required
 fi

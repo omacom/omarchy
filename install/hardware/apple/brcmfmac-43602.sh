@@ -77,7 +77,7 @@ brcmfmac43602_dmi_name() {
 brcmfmac43602_installed() {
   local name dir suffix
   name=$(brcmfmac43602_dmi_name)
-  for dir in "$(brcmfmac43602_fwdir)" "$(brcmfmac43602_packaged_fwdir)"; do
+  for dir in "$@"; do
     for suffix in "" .zst .xz; do
       [[ -e $dir/brcmfmac43602-pcie.txt$suffix ]] && return 0
       [[ -n $name && -e "$dir/$name$suffix" ]] && return 0
@@ -132,22 +132,17 @@ brcmfmac43602_stable_mac() {
     "${seed:0:2}" "${seed:2:2}" "${seed:4:2}" "${seed:6:2}" "${seed:8:2}"
 }
 
-# Reloading brcmfmac here would drop a live Wi-Fi connection, including the
-# one carrying an update. Callers must not wrap this in `if`; bash would then
-# disable errexit for the body and a failed install would look like success.
-#
 # Both names are staged under temporary names and renamed into place together.
 # A write that fails part-way (ENOSPC truncates its destination) must not leave
 # a partial file under the name the driver loads, where brcmfmac43602_installed
 # would keep it forever and the migration would never ask for the reboot.
 brcmfmac43602_install() {
-  local src fwdir mac work name target
+  local fwdir=$1 src mac work name target
   local -a targets
 
   src=$(brcmfmac43602_nvram_src)
   [[ -f $src ]] || return 1
 
-  fwdir=$(brcmfmac43602_fwdir)
   targets=("$fwdir/brcmfmac43602-pcie.txt")
   name=$(brcmfmac43602_dmi_name)
   if [[ -n $name ]]; then
@@ -163,12 +158,7 @@ brcmfmac43602_install() {
     rm -f "$work"
     return 1
   fi
-  if mac=$(brcmfmac43602_wifi_mac); then
-    if ! sed -i "s/^macaddr=.*/macaddr=$mac/" "$work"; then
-      rm -f "$work"
-      return 1
-    fi
-  elif mac=$(brcmfmac43602_stable_mac); then
+  if mac=$(brcmfmac43602_wifi_mac) || mac=$(brcmfmac43602_stable_mac); then
     if ! sed -i "s/^macaddr=.*/macaddr=$mac/" "$work"; then
       rm -f "$work"
       return 1
@@ -178,10 +168,6 @@ brcmfmac43602_install() {
     return 1
   fi
 
-  if ! brcmfmac43602_as_root mkdir -p "$fwdir"; then
-    rm -f "$work"
-    return 1
-  fi
   for target in "${targets[@]}"; do
     if ! brcmfmac43602_as_root install -m 644 "$work" "$target.tmp"; then
       brcmfmac43602_as_root rm -f "${targets[@]/%/.tmp}"
@@ -197,3 +183,23 @@ brcmfmac43602_install() {
     fi
   done
 }
+
+brcmfmac43602_apply() (
+  local fwdir packaged lock_fd
+  fwdir=$(brcmfmac43602_fwdir)
+  packaged=$(brcmfmac43602_packaged_fwdir)
+
+  if [[ ! -d $fwdir ]]; then
+    brcmfmac43602_installed "$packaged" && return 0
+    brcmfmac43602_as_root mkdir -p "$fwdir" || return 1
+  fi
+
+  # The setup leaf and every user's migration share this directory.
+  # Lock before checking either name so rollback cannot remove another run's files.
+  exec {lock_fd}<"$fwdir" || return 1
+  flock -w 30 "$lock_fd" || return 1
+  brcmfmac43602_installed "$fwdir" "$packaged" && return 0
+
+  brcmfmac43602_install "$fwdir" || return 1
+  "$@"
+)

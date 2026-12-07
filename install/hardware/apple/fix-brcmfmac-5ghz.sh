@@ -11,7 +11,6 @@
 # shellcheck source=brcmfmac-43602.sh
 source "$OMARCHY_INSTALL/hardware/apple/brcmfmac-43602.sh"
 
-if brcmfmac43602_needed && ! brcmfmac43602_installed; then
-  brcmfmac43602_install
-  echo "Installed BCM43602 5 GHz NVRAM"
+if brcmfmac43602_needed; then
+  brcmfmac43602_apply echo "Installed BCM43602 5 GHz NVRAM"
 fi
