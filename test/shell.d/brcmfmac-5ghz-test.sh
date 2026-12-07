@@ -89,6 +89,8 @@ SH
 cat >"$stub_bin/omarchy-state" <<'SH'
 #!/bin/bash
 
+[[ ${TEST_REBOOT_MARKER_FAILS:-} != 1 ]] || exit 1
+
 printf 'omarchy-state' >>"$TEST_LOG"
 printf '\t%s' "$@" >>"$TEST_LOG"
 printf '\n' >>"$TEST_LOG"
@@ -602,3 +604,14 @@ grep -qx 'aa5g=7' "$(generic)" ||
 grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
   fail "the rerun after a failed migration asks for the reboot" "$(cat "$calls")"
 pass "the rerun after a failed migration installs and asks for the reboot"
+
+rm -rf "$fwdir"
+if TEST_REBOOT_MARKER_FAILS=1 run_migration "Apple Inc." "MacBookPro14,3" 43ba; then
+  fail "the migration remains pending if setting the reboot marker fails"
+fi
+[[ -z $(ls -A "$fwdir") ]] || fail "a failed reboot marker leaves the install retryable"
+run_migration "Apple Inc." "MacBookPro14,3" 43ba
+[[ -f $(generic) ]] || fail "the migration retry installs the NVRAM"
+grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
+  fail "the migration retry sets the reboot marker"
+pass "the migration retries installation and marks reboot-required after a marker failure"

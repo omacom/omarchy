@@ -139,6 +139,7 @@ brcmfmac43602_stable_mac() {
 brcmfmac43602_install() {
   local fwdir=$1 src mac work name target
   local -a targets
+  shift
 
   src=$(brcmfmac43602_nvram_src)
   [[ -f $src ]] || return 1
@@ -182,6 +183,11 @@ brcmfmac43602_install() {
       return 1
     fi
   done
+  if ! "$@"; then
+    # Leave the migration able to retry if it could not mark reboot-required.
+    brcmfmac43602_as_root rm -f "${targets[@]}"
+    return 1
+  fi
 }
 
 brcmfmac43602_apply() (
@@ -200,6 +206,5 @@ brcmfmac43602_apply() (
   flock -w 30 "$lock_fd" || return 1
   brcmfmac43602_installed "$fwdir" "$packaged" && return 0
 
-  brcmfmac43602_install "$fwdir" || return 1
-  "$@"
+  brcmfmac43602_install "$fwdir" "$@"
 )
