@@ -1,0 +1,361 @@
+#!/bin/bash
+
+# omarchy:summary=Rebuild the root Btrfs filesystem after a disk was removed or failed
+# omarchy:args=[status|rebuild] [--yes] [--include-removable] [--profile PROFILE] [device...]
+# omarchy:requires-sudo=true
+
+# A multi-disk Btrfs root loses redundancy when one disk goes away. "rebuild"
+# puts it back:
+#
+#  - a missing device (a failed or pulled disk) is replaced by a blank disk:
+#    the disk gets an ESP and an encrypted root partition unlocked with the
+#    root's passphrase, `btrfs replace` copies the missing device's extents
+#    onto it, and crypttab, the kernel command line and the boot mirrors are
+#    updated for it;
+#  - with no missing device (a disk removed with `btrfs device remove`), it
+#    only balances the chunks back to the RAID profile;
+#  - either way the boot images are rebuilt and the ESP mirrors resynced.
+#
+# A RAID0 filesystem cannot survive a missing disk: with no redundancy the
+# data is gone and there is nothing to rebuild. The script says so and stops.
+
+set -euo pipefail
+
+CRYPTTAB=${OMARCHY_CRYPTTAB_INITRAMFS:-/etc/crypttab.initramfs}
+CMDLINE=${OMARCHY_KERNEL_CMDLINE_FILE:-/etc/kernel/cmdline}
+BOOT_MIRRORS=${OMARCHY_BOOT_MIRRORS_CONF:-/etc/omarchy/boot-mirrors.conf}
+BOOT_MIRROR=${OMARCHY_BOOT_MIRROR:-/usr/bin/omarchy-boot-mirror}
+ESP_SIZE_B=${OMARCHY_DISK_REBUILD_ESP_SIZE_B:-2147483648}
+SUDO=()
+if (( EUID != 0 )); then
+  SUDO=(sudo)
+  LOCK=${OMARCHY_DISK_REBUILD_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-disk-rebuild.lock}
+else
+  LOCK=${OMARCHY_DISK_REBUILD_LOCK:-/run/omarchy-disk-rebuild.lock}
+fi
+
+ASSUME_YES=0
+INCLUDE_REMOVABLE=no
+PROFILE=""
+ACTION=status
+DEVICES=()
+
+usage() {
+  echo "Usage: omarchy-disk-rebuild [status|rebuild] [--yes] [--include-removable] [--profile PROFILE] [device...]" >&2
+}
+
+die() {
+  echo "omarchy-disk-rebuild: $*" >&2
+  exit 1
+}
+
+warn() {
+  echo "omarchy-disk-rebuild: $*" >&2
+}
+
+if (( $# > 0 )); then
+  case $1 in
+  status | rebuild) ACTION=$1; shift ;;
+  -h | --help) usage; exit 0 ;;
+  -*) ;;
+  *) ACTION=rebuild ;;
+  esac
+fi
+while (( $# )); do
+  case $1 in
+  --yes) ASSUME_YES=1; shift ;;
+  --include-removable) INCLUDE_REMOVABLE=yes; shift ;;
+  --profile) PROFILE=${2:?--profile needs a value}; shift 2 ;;
+  --profile=*) PROFILE=${1#--profile=}; shift ;;
+  -h | --help) usage; exit 0 ;;
+  -*) usage; exit 2 ;;
+  *) DEVICES+=("$1"); shift ;;
+  esac
+done
+
+ROOT_SOURCE=$(findmnt -no SOURCE /) || die "cannot find the root device"
+ROOT_SOURCE=${ROOT_SOURCE%%\[*}
+ROOT_FSTYPE=$(findmnt -no FSTYPE /) || die "cannot find the root filesystem type"
+[[ $ROOT_FSTYPE == btrfs ]] || die "the root filesystem is $ROOT_FSTYPE; only Btrfs can span disks"
+
+btrfs_show() {
+  "${SUDO[@]}" btrfs filesystem show --raw / 2>/dev/null
+}
+
+mapfile -t PRESENT_DEVICES < <(btrfs_show | sed -n 's/.*path \(.*\)$/\1/p')
+(( ${#PRESENT_DEVICES[@]} > 0 )) || die "no Btrfs device found for $ROOT_SOURCE"
+
+# Device ids the superblocks know about, against every id the chunk tree
+# places a stripe on: the difference is what is missing.
+devid_of() {
+  "${SUDO[@]}" btrfs inspect-internal dump-super "$1" 2>/dev/null |
+    sed -n 's/^dev_item\.devid[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n1
+}
+
+mapfile -t PRESENT_DEVIDS < <(
+  for dev in "${PRESENT_DEVICES[@]}"; do devid_of "$dev"; done | sed '/^$/d' | sort -un
+)
+mapfile -t ALL_DEVIDS < <(
+  "${SUDO[@]}" btrfs inspect-internal dump-tree -t chunk "${PRESENT_DEVICES[0]}" 2>/dev/null |
+    sed -n 's/.*stripe [0-9][0-9]* devid \([0-9][0-9]*\).*/\1/p' | sort -un
+)
+mapfile -t MISSING_DEVIDS < <(
+  comm -23 <(printf '%s\n' "${ALL_DEVIDS[@]}" | sed '/^$/d') <(printf '%s\n' "${PRESENT_DEVIDS[@]}" | sed '/^$/d')
+)
+
+DATA_PROFILE=$("${SUDO[@]}" btrfs filesystem df / 2>/dev/null | sed -n 's/^Data, \([A-Za-z0-9]*\):.*/\1/p' | head -n1 | tr 'A-Z' 'a-z')
+META_PROFILE=$("${SUDO[@]}" btrfs filesystem df / 2>/dev/null | sed -n 's/^Metadata, \([A-Za-z0-9]*\):.*/\1/p' | head -n1 | tr 'A-Z' 'a-z')
+
+mapfile -t ROOT_DISKS < <(
+  for dev in "${PRESENT_DEVICES[@]}"; do
+    lsblk -nsrpo NAME,TYPE "$dev" 2>/dev/null || true
+  done | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
+)
+
+eligible_disk() {
+  local disk=$1 removable=$2 tran=$3
+  [[ -b $disk || ${OMARCHY_DISK_REBUILD_TEST:-0} == 1 ]] || return 1
+  [[ " ${ROOT_DISKS[*]} " != *" $disk "* ]] || return 1
+  [[ $(lsblk -bdnro SIZE "$disk" 2>/dev/null) -gt 0 ]] || return 1
+  [[ -z $(lsblk -nro NAME "$disk" 2>/dev/null | tail -n +2) ]] || return 1
+  [[ -z $("${SUDO[@]}" wipefs --no-act "$disk" 2>/dev/null) ]] || return 1
+  if [[ $INCLUDE_REMOVABLE != yes ]] && [[ $removable == 1 || $tran == usb ]]; then
+    return 1
+  fi
+  return 0
+}
+
+discover_disks() {
+  local disk _type _size removable tran
+  while read -r disk _type _size removable tran; do
+    eligible_disk "$disk" "$removable" "${tran:-}" && echo "$disk"
+  done < <(lsblk -dbpno NAME,TYPE,SIZE,RM,TRAN)
+}
+
+if [[ $ACTION == status ]]; then
+  echo "root: $ROOT_SOURCE ($ROOT_FSTYPE, data $DATA_PROFILE, metadata $META_PROFILE)"
+  echo "devices:"
+  for index in "${!PRESENT_DEVICES[@]}"; do
+    printf '  devid %s  %s\n' "${PRESENT_DEVIDS[index]:-?}" "${PRESENT_DEVICES[index]}"
+  done
+  if (( ${#MISSING_DEVIDS[@]} > 0 )); then
+    echo "missing device ids: ${MISSING_DEVIDS[*]}"
+  else
+    echo "missing device ids: none"
+  fi
+  if [[ -r $BOOT_MIRRORS ]]; then
+    echo "boot mirrors:"
+    sed -n 's/^PARTUUID=/  /p' "$BOOT_MIRRORS"
+  fi
+  echo "blank disks that could replace one:"
+  discover_disks | sed 's/^/  /' || true
+  exit 0
+fi
+
+[[ $PROFILE == "" ]] || case $PROFILE in
+raid0 | raid1 | raid1c3 | raid1c4 | raid10 | single) ;;
+*) die "unsupported Btrfs profile $PROFILE" ;;
+esac
+# Keep a redundant layout redundant; anything else becomes RAID1 when a
+# profile is asked for, RAID0's capacity is meaningless without a disk.
+if [[ -z $PROFILE ]]; then
+  case $META_PROFILE in
+  raid1 | raid1c3 | raid1c4 | raid10) PROFILE=$META_PROFILE ;;
+  *) PROFILE=raid1 ;;
+  esac
+fi
+
+if (( ${#MISSING_DEVIDS[@]} > 0 )); then
+  case $DATA_PROFILE in
+  single | dup | raid0 | raid5 | raid6)
+    die "a disk is missing from a $DATA_PROFILE filesystem: there is no copy of the data to rebuild (restore a backup instead)"
+    ;;
+  esac
+fi
+
+exec 9>>"$LOCK"
+flock -n 9 || die "another omarchy-disk-rebuild is running"
+
+if (( ${#MISSING_DEVIDS[@]} > 0 )); then
+  REPLACE_DISKS=()
+  if (( ${#DEVICES[@]} > 0 )); then
+    for disk in "${DEVICES[@]}"; do
+      read -r _name _type _size removable tran <<<"$(lsblk -dbpno NAME,TYPE,SIZE,RM,TRAN "$disk" 2>/dev/null || true)"
+      eligible_disk "$disk" "${removable:-0}" "${tran:-}" ||
+        die "$disk is not a blank disk the root does not use (or pass --include-removable)"
+      REPLACE_DISKS+=("$disk")
+    done
+  else
+    mapfile -t REPLACE_DISKS < <(discover_disks)
+  fi
+  (( ${#REPLACE_DISKS[@]} >= ${#MISSING_DEVIDS[@]} )) ||
+    die "need ${#MISSING_DEVIDS[@]} blank disk(s) to replace the missing device(s), found ${#REPLACE_DISKS[@]}"
+
+  if (( ! ASSUME_YES )); then
+    printf 'Rebuild the root filesystem (%s) with:\n' "$ROOT_SOURCE"
+    printf '  missing devid %s -> %s\n' "${MISSING_DEVIDS[@]}" "${REPLACE_DISKS[@]}"
+    read -rp "Continue? [y/N] " answer
+    [[ $answer == [yY] ]] || die "nothing changed"
+  fi
+
+  # The passphrase that unlocks the root also unlocks the replacement, so one
+  # prompt covers every disk at boot.
+  PASSPHRASE=${LUKS_PASSPHRASE:-}
+  if [[ -z $PASSPHRASE ]]; then
+    read -rsp "LUKS passphrase for $ROOT_SOURCE: " PASSPHRASE
+    echo
+  fi
+  ROOT_LUKS=$(lsblk -nsrpo NAME,FSTYPE "$ROOT_SOURCE" 2>/dev/null | awk '$2 == "crypto_LUKS" { print $1; exit }')
+  [[ -n $ROOT_LUKS ]] || die "the root is not inside LUKS, so there is no passphrase to reuse"
+  printf '%s' "$PASSPHRASE" | "${SUDO[@]}" cryptsetup open --test-passphrase --key-file - "$ROOT_LUKS" ||
+    die "that passphrase does not open $ROOT_LUKS"
+
+  partition_path() {
+    local disk=$1 num=$2
+    if [[ $disk == *nvme* || $disk == *mmcblk* || $disk =~ [0-9]$ ]]; then
+      echo "${disk}p${num}"
+    else
+      echo "${disk}${num}"
+    fi
+  }
+
+  next_mapper_index() {
+    local n=0
+    while [[ -e /dev/mapper/omarchy_root$n ]] || "${SUDO[@]}" grep -q "^omarchy_root$n " "$CRYPTTAB" 2>/dev/null; do
+      n=$((n + 1))
+    done
+    echo "$n"
+  }
+
+  esp_partuuid() {
+    lsblk -dno PARTUUID "$1" 2>/dev/null | tr -d '[:space:]' | tr 'A-Z' 'a-z'
+  }
+
+  # The LUKS UUIDs the root still has: the crypttab lines whose device is not
+  # among them name the disks that went away.
+  PRESENT_LUKS=()
+  for dev in "${PRESENT_DEVICES[@]}"; do
+    while read -r name fstype; do
+      [[ $fstype == crypto_LUKS ]] && PRESENT_LUKS+=("$(blkid -s UUID -o value "$name" 2>/dev/null || true)")
+    done < <(lsblk -nsrpo NAME,FSTYPE "$dev" 2>/dev/null || true)
+  done
+  MISSING_LUKS=()
+  while read -r _mapper uuid _rest; do
+    [[ -n $uuid ]] || continue
+    uuid=${uuid#UUID=}
+    [[ " ${PRESENT_LUKS[*]} " == *" $uuid "* ]] || MISSING_LUKS+=("$uuid")
+  done < <("${SUDO[@]}" grep -vE '^[[:space:]]*(#|$)' "$CRYPTTAB" 2>/dev/null || true)
+  # The command line can name a volume crypttab does not (an install that
+  # unlocked its root with rd.luks.name= only): forget those too, or the next
+  # boot waits forever for a device that will never appear.
+  if "${SUDO[@]}" test -f "$CMDLINE"; then
+    while read -r token; do
+      uuid=""
+      case $token in
+      rd.luks.name=*) uuid=${token#rd.luks.name=}; uuid=${uuid%%=*} ;;
+      cryptdevice=UUID=*) uuid=${token#cryptdevice=UUID=}; uuid=${uuid%%:*} ;;
+      esac
+      [[ -n $uuid ]] || continue
+      [[ " ${PRESENT_LUKS[*]} " == *" $uuid "* ]] || MISSING_LUKS+=("$uuid")
+    done < <("${SUDO[@]}" cat "$CMDLINE" | tr ' ' '\n')
+    mapfile -t MISSING_LUKS < <(printf '%s\n' "${MISSING_LUKS[@]:-}" | sed '/^$/d' | sort -u)
+  fi
+
+  # Forget the missing volumes in crypttab and on the command line.
+  for uuid in "${MISSING_LUKS[@]}"; do
+    if "${SUDO[@]}" test -f "$CRYPTTAB"; then
+      tmp=$(mktemp)
+      "${SUDO[@]}" cat "$CRYPTTAB" | grep -v "UUID=$uuid " >"$tmp" || true
+      "${SUDO[@]}" cp "$tmp" "$CRYPTTAB"
+      rm -f "$tmp"
+    fi
+    if "${SUDO[@]}" test -f "$CMDLINE"; then
+      tmp=$(mktemp)
+      "${SUDO[@]}" cat "$CMDLINE" | tr ' ' '\n' | grep -vE "(^|[:=])$uuid(:|=|$)" >"$tmp" || true
+      tr '\n' ' ' <"$tmp" >"$tmp.one" && echo >>"$tmp.one"
+      "${SUDO[@]}" cp "$tmp.one" "$CMDLINE"
+      rm -f "$tmp" "$tmp.one"
+    fi
+  done
+
+  replaced=0
+  for index in "${!MISSING_DEVIDS[@]}"; do
+    devid=${MISSING_DEVIDS[$index]}
+    disk=${REPLACE_DISKS[$index]}
+    echo "› preparing $disk for missing devid $devid"
+    root_start_b=$((ESP_SIZE_B + 2 * 1048576))
+    "${SUDO[@]}" parted --script "$disk" mklabel gpt
+    "${SUDO[@]}" parted --script "$disk" mkpart ESP fat32 1MiB "$((ESP_SIZE_B + 1048576))B"
+    "${SUDO[@]}" parted --script "$disk" set 1 esp on
+    "${SUDO[@]}" parted --script "$disk" mkpart OMARCHY_ROOT btrfs "${root_start_b}B" 100%
+    "${SUDO[@]}" partprobe "$disk" 2>/dev/null || true
+    "${SUDO[@]}" udevadm settle --timeout=30 2>/dev/null || true
+
+    esp=$(partition_path "$disk" 1)
+    root_part=$(partition_path "$disk" 2)
+    "${SUDO[@]}" wipefs -af "$esp" "$root_part" >/dev/null
+    esp_uuid=$(esp_partuuid "$esp")
+    # 11 characters is FAT's limit, and the label is unique per ESP.
+    "${SUDO[@]}" mkfs.fat -F32 -n "OMARCHY_${esp_uuid:0:3}" "$esp" >/dev/null
+
+    mapper=omarchy_root$(next_mapper_index)
+    printf '%s' "$PASSPHRASE" | "${SUDO[@]}" cryptsetup luksFormat --type luks2 --batch-mode --label omarchy-root-extra --key-file - "$root_part" >/dev/null
+    printf '%s' "$PASSPHRASE" | "${SUDO[@]}" cryptsetup open --allow-discards --perf-no_read_workqueue --key-file - "$root_part" "$mapper"
+    uuid=$("${SUDO[@]}" blkid -p -s UUID -o value "$root_part")
+
+    echo "› replacing devid $devid with /dev/mapper/$mapper"
+    "${SUDO[@]}" btrfs replace start -B "$devid" "/dev/mapper/$mapper" /
+    replaced=$((replaced + 1))
+
+    echo "$mapper UUID=$uuid none luks,discard,no-read-workqueue,password-cache=yes" |
+      "${SUDO[@]}" tee -a "$CRYPTTAB" >/dev/null
+    if "${SUDO[@]}" test -f "$CMDLINE"; then
+      tmp=$(mktemp)
+      "${SUDO[@]}" cat "$CMDLINE" | tr -d '\n' >"$tmp"
+      printf ' rd.luks.name=%s=%s rd.luks.options=%s=discard,no-read-workqueue\n' "$uuid" "$mapper" "$uuid" >>"$tmp"
+      "${SUDO[@]}" cp "$tmp" "$CMDLINE"
+      rm -f "$tmp"
+    fi
+    esp_uuid=$(esp_partuuid "$esp")
+    if [[ -n $esp_uuid && -x $BOOT_MIRROR ]]; then
+      "${SUDO[@]}" "$BOOT_MIRROR" add "$esp_uuid" || true
+    fi
+  done
+  unset -v PASSPHRASE
+fi
+
+# A mirror that is no longer attached cannot be updated: drop it.
+if "${SUDO[@]}" test -f "$BOOT_MIRRORS"; then
+  while read -r uuid; do
+    [[ -n $uuid ]] || continue
+    [[ -e /dev/disk/by-partuuid/${uuid,,} ]] || {
+      warn "boot mirror PARTUUID=$uuid is gone; removing it"
+      "${SUDO[@]}" "$BOOT_MIRROR" remove "$uuid" || true
+    }
+  done < <("${SUDO[@]}" sed -n 's/^PARTUUID=//p' "$BOOT_MIRRORS")
+fi
+
+# A profile that keeps more than one copy needs enough devices to hold them.
+final_count=$(( ${#PRESENT_DEVICES[@]} + ${replaced:-0} ))
+case $PROFILE in
+raid1) min_devices=2 ;;
+raid1c3) min_devices=3 ;;
+raid1c4 | raid10) min_devices=4 ;;
+*) min_devices=1 ;;
+esac
+(( final_count >= min_devices )) ||
+  die "$PROFILE needs at least $min_devices devices, the filesystem has $final_count; add a disk first (omarchy disk grow)"
+
+if [[ $DATA_PROFILE == "$PROFILE" && $META_PROFILE == "$PROFILE" ]]; then
+  echo "› the filesystem is already $PROFILE"
+else
+  echo "› balancing to $PROFILE"
+  "${SUDO[@]}" btrfs balance start "-dconvert=$PROFILE" "-mconvert=$PROFILE" /
+fi
+
+if command -v omarchy-boot-rebuild >/dev/null; then
+  "${SUDO[@]}" omarchy-boot-rebuild || warn "rebuild the boot images before rebooting"
+fi
+
+echo "› root filesystem now:"
+"${SUDO[@]}" btrfs filesystem usage / 2>/dev/null | sed -n '1,12p' || df -h /
