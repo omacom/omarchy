@@ -324,6 +324,7 @@ grep -qx "v4l2-ctl -d $work/dev/v4l-subdev25 -c digital_gain=2048" "$CALLS" ||
 
 # 9. Relay daemon pins system /usr/bin/python3 so a PATH-shadowed Python
 # (e.g. mise shims) cannot hijack imports of system-packaged gi/GStreamer.
+# Missing camera configuration makes Python exit 1 before opening a device.
 mkdir -p "$work/mise-shims"
 cat >"$work/mise-shims/python3" <<'SH'
 #!/bin/bash
@@ -337,7 +338,7 @@ env -u OMARCHY_CAMERA_DEVICE -u CAMERA_NAME \
   PATH="$work/mise-shims:$PATH" \
   MISE_PYTHON_SENTINEL="$work/mise-python-used" \
   "$ROOT/bin/omarchy-camera-relay-daemon" >/dev/null 2>&1 || rc=$?
-[[ ! -e $work/mise-python-used ]] && (( rc != 99 )) ||
-  fail "omarchy-camera-relay-daemon bypasses PATH-shadowed python3"
+[[ ! -e $work/mise-python-used ]] && (( rc == 1 )) ||
+  fail "omarchy-camera-relay-daemon starts with system Python (exit $rc)"
 
 echo "ok - omarchy-camera-tuning userland relay, overrides, IPA precedence, and lifecycle"
