@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=Omarchy (Hyprland uwsm)
-Comment=Omarchy Hyprland session managed by uwsm
-Exec=uwsm start -g -1 -e -D Hyprland hyprland.desktop
-TryExec=uwsm
+Name=Omarchy (Hyprland)
+Comment=Omarchy Hyprland session
+Exec=omarchy-system-session start
+TryExec=omarchy-system-session
 Type=Application

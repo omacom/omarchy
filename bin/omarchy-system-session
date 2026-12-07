@@ -1,0 +1,244 @@
+#!/bin/bash
+
+# omarchy:summary=Manage the Omarchy Hyprland systemd user session
+# omarchy:args=<start|stop|finalize|cleanup-env>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
+SYS_ENV_DIR=${OMARCHY_SESSION_SYS_ENV_DIR:-/usr/share/uwsm/env.d}
+STATE_DIR=$RUNTIME_DIR/omarchy-session
+CLEANUP_FILE=$STATE_DIR/cleanup-vars
+
+readonly ALWAYS_CLEANUP_VARS=(
+  WAYLAND_DISPLAY
+  HYPRLAND_INSTANCE_SIGNATURE
+  HYPRLAND_CMD
+  HYPRCURSOR_THEME
+  HYPRCURSOR_SIZE
+  XCURSOR_THEME
+  XCURSOR_SIZE
+  DISPLAY
+  XDG_CURRENT_DESKTOP
+  XDG_SESSION_DESKTOP
+  XDG_SESSION_TYPE
+  XDG_BACKEND
+  AQ_SPLASH_ADOPT
+  OMARCHY_TINY
+  OMARCHY_TINY_BATTERY
+)
+
+usage() {
+  echo "Usage: omarchy-system-session <start|stop|finalize|cleanup-env>" >&2
+  exit 2
+}
+
+is_ignored_env_var() {
+  case "$1" in
+    _ | SHLVL | PWD | OLDPWD | RANDOM | LINENO | SECONDS | BASH* | FUNCNAME | PIPESTATUS | EUID | UID | PPID | GROUPS | OPTIND | OPTARG | REPLY | IFS | MAILCHECK | COMP_* | DIRSTACK | EPOCH* | HIST* | HOST* | MACHTYPE | OSTYPE | PS1 | PS2 | PS3 | PS4 | SRANDOM | RUNTIME_DIR | CONFIG_HOME | SYS_ENV_DIR | STATE_DIR | CLEANUP_FILE | ALWAYS_CLEANUP_VARS)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+is_preserved_on_cleanup() {
+  case "$1" in
+    HOME | USER | LOGNAME | SHELL | PATH | XDG_RUNTIME_DIR | DBUS_SESSION_BUS_ADDRESS | LANG | LC_* | TERM)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+source_env_file() {
+  local file=$1
+  [[ -f $file && -r $file ]] || return 0
+  case "$file" in
+    *.pacnew | *.pacsave | *.pacorig | *.bak | *~) return 0 ;;
+  esac
+  # User env files may reference unset variables or return non-zero from a
+  # trailing conditional; keep login resilient to both.
+  set +eu
+  # shellcheck disable=SC1090
+  source "$file"
+  set -eu
+}
+
+load_session_env() {
+  local f sourced_sys=0
+  shopt -s nullglob
+  if [[ -d $SYS_ENV_DIR ]]; then
+    for f in "$SYS_ENV_DIR"/*; do
+      source_env_file "$f"
+      sourced_sys=1
+    done
+  fi
+  if (( !sourced_sys )) && [[ -n ${OMARCHY_PATH:-} && -f $OMARCHY_PATH/default/uwsm/env.d/10-omarchy ]]; then
+    source_env_file "$OMARCHY_PATH/default/uwsm/env.d/10-omarchy"
+  fi
+
+  source_env_file "$CONFIG_HOME/uwsm/env"
+  source_env_file "$CONFIG_HOME/uwsm/env-hyprland"
+  if [[ -d $CONFIG_HOME/uwsm/env.d ]]; then
+    for f in "$CONFIG_HOME/uwsm/env.d"/*; do
+      source_env_file "$f"
+    done
+  fi
+  shopt -u nullglob
+}
+
+cmd_start() {
+  local -A pre_env=()
+  local var
+  while IFS= read -r var; do
+    [[ -n $var ]] && pre_env["$var"]=${!var}
+  done < <(compgen -e)
+
+  export XDG_CURRENT_DESKTOP=Hyprland
+  export XDG_SESSION_DESKTOP=Hyprland
+  export XDG_SESSION_TYPE=wayland
+  export XDG_BACKEND=wayland
+
+  load_session_env
+
+  local -a import_vars=()
+  local -a cleanup_vars=()
+  local -A seen_import=()
+  local -A seen_cleanup=()
+
+  for var in XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_BACKEND XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS PATH OMARCHY_PATH LANG; do
+    if [[ -v $var && -z ${seen_import[$var]:-} ]]; then
+      import_vars+=("$var")
+      seen_import["$var"]=1
+    fi
+  done
+
+  while IFS= read -r var; do
+    [[ -n $var ]] || continue
+    is_ignored_env_var "$var" && continue
+    if [[ ! -v pre_env[$var] ]]; then
+      if [[ -z ${seen_import[$var]:-} ]]; then
+        import_vars+=("$var")
+        seen_import["$var"]=1
+      fi
+      if ! is_preserved_on_cleanup "$var" && [[ -z ${seen_cleanup[$var]:-} ]]; then
+        cleanup_vars+=("$var")
+        seen_cleanup["$var"]=1
+      fi
+    elif [[ ${pre_env[$var]} != "${!var}" ]]; then
+      if [[ -z ${seen_import[$var]:-} ]]; then
+        import_vars+=("$var")
+        seen_import["$var"]=1
+      fi
+    fi
+  done < <(compgen -e)
+
+  for var in "${ALWAYS_CLEANUP_VARS[@]}"; do
+    if [[ -z ${seen_cleanup[$var]:-} ]]; then
+      cleanup_vars+=("$var")
+      seen_cleanup["$var"]=1
+    fi
+  done
+
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "${cleanup_vars[@]}" >"$CLEANUP_FILE"
+
+  if (( ${#import_vars[@]} > 0 )); then
+    systemctl --user import-environment "${import_vars[@]}"
+  fi
+
+  shutdown_on_signal() {
+    trap - HUP INT TERM
+    systemctl --user start --no-block omarchy-session-shutdown.target >/dev/null 2>&1 || true
+  }
+  trap shutdown_on_signal HUP INT TERM
+
+  local rc=0
+  systemctl --user start --wait omarchy-hyprland.service || rc=$?
+  trap - HUP INT TERM
+  return "$rc"
+}
+
+cmd_finalize() {
+  if ! dbus-update-activation-environment --systemd --all >/dev/null 2>&1; then
+    systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY >/dev/null 2>&1 || true
+  fi
+
+  local notify_socket=${NOTIFY_SOCKET:-$RUNTIME_DIR/systemd/notify}
+  if [[ -S $notify_socket ]]; then
+    NOTIFY_SOCKET=$notify_socket systemd-notify --ready
+  fi
+}
+
+cmd_stop() {
+  local -a units=(omarchy-session.target omarchy-hyprland.service)
+  local legacy
+  legacy=$(systemctl --user list-units --type=service,target --state=active,activating \
+    --no-legend --plain 'wayland-session@*.target' 'wayland-wm@*.service' 2>/dev/null | awk '{print $1}') || true
+  if [[ -n $legacy ]]; then
+    local u
+    while IFS= read -r u; do
+      [[ -n $u ]] && units+=("$u")
+    done <<<"$legacy"
+  fi
+  systemctl --user stop "${units[@]}"
+}
+
+cmd_cleanup_env() {
+  local -a vars=()
+  local -A seen=()
+  local var
+
+  if [[ -f $CLEANUP_FILE && ! -L $CLEANUP_FILE ]]; then
+    while IFS= read -r var; do
+      if [[ $var =~ ^[A-Za-z_][A-Za-z0-9_]*$ && -z ${seen[$var]:-} ]]; then
+        vars+=("$var")
+        seen["$var"]=1
+      fi
+    done <"$CLEANUP_FILE"
+    rm -f -- "$CLEANUP_FILE"
+  fi
+
+  for var in "${ALWAYS_CLEANUP_VARS[@]}"; do
+    if [[ -z ${seen[$var]:-} ]]; then
+      vars+=("$var")
+      seen["$var"]=1
+    fi
+  done
+
+  if (( ${#vars[@]} > 0 )); then
+    systemctl --user unset-environment "${vars[@]}" >/dev/null 2>&1 || true
+  fi
+}
+
+case "${1:-}" in
+  start)
+    (( $# == 1 )) || usage
+    cmd_start
+    ;;
+  stop)
+    (( $# == 1 )) || usage
+    cmd_stop
+    ;;
+  finalize)
+    (( $# == 1 )) || usage
+    cmd_finalize
+    ;;
+  cleanup-env)
+    (( $# == 1 )) || usage
+    cmd_cleanup_env
+    ;;
+  -h | --help)
+    usage
+    ;;
+  *)
+    usage
+    ;;
+esac

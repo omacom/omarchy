@@ -1,0 +1,11 @@
+[Unit]
+Description=Omarchy graphical session
+Requires=omarchy-session-pre.target omarchy-hyprland.service
+Wants=omarchy-session-autostart.target
+After=graphical-session-pre.target omarchy-hyprland.service
+BindsTo=graphical-session.target
+Before=graphical-session.target
+PropagatesStopTo=graphical-session.target
+Conflicts=omarchy-session-shutdown.target
+Before=omarchy-session-shutdown.target
+StopWhenUnneeded=yes

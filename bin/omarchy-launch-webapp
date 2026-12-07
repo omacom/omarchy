@@ -31,7 +31,7 @@ for browser in "${browsers[@]}"; do
   done
 done
 
-# Handing an empty command to uwsm-app surfaces as "Command not found: \"\"",
+# Handing an empty command to omarchy-launch-app surfaces as "Command not found: \"\"",
 # which fails a keybinding silently. A web app runs in a Chromium-based
 # browser, so say that rather than claiming no browser is set.
 if [[ -z $browser_exec ]]; then
@@ -41,5 +41,5 @@ if [[ -z $browser_exec ]]; then
 fi
 
 if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
-  exec setsid uwsm-app -- "$browser_exec" --app="$1" "${@:2}"
+  exec setsid omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
 fi

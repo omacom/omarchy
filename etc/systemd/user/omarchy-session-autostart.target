@@ -1,0 +1,11 @@
+[Unit]
+Description=XDG Autostart for Omarchy graphical session
+PartOf=graphical-session.target
+After=omarchy-session.target graphical-session.target
+BindsTo=xdg-desktop-autostart.target
+Before=xdg-desktop-autostart.target
+PropagatesStopTo=xdg-desktop-autostart.target
+Conflicts=omarchy-session-shutdown.target
+Before=omarchy-session-shutdown.target
+ConditionPathExists=!%t/omarchy-tiny
+StopWhenUnneeded=yes

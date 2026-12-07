@@ -48,8 +48,8 @@ while True:
     signal.pause()
 PY
 
-dropin="$ROOT/etc/systemd/user/wayland-wm@hyprland.desktop.service.d/10-keep-shell.conf"
-kill_mode=$(sed -n 's/^KillMode=//p' "$dropin")
+unit_file="$ROOT/etc/systemd/user/omarchy-hyprland.service"
+kill_mode=$(sed -n 's/^KillMode=//p' "$unit_file")
 systemd-run --user --collect --quiet --unit="$unit" \
   --property="KillMode=$kill_mode" --property=TimeoutStopSec=2s \
   python3 "$test_tmp/compositor.py" "$test_tmp" || fail "isolated compositor starts"
