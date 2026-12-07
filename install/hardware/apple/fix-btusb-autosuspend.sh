@@ -15,7 +15,7 @@ sys_vendor="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)"
 # grep -q would stop reading, so a match further down its output still needs
 # the full pipe drained.
 if lspci -nn | grep -E "14e4:(5fa0|5f69|5f71|5f72)" >/dev/null; then
-  exit 0
+  return 0
 fi
 
 # 14e4:43a0/4331 are the 2012-2015 Macs on the out-of-tree wl driver
