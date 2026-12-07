@@ -1036,8 +1036,9 @@ Panel {
     width: parent.width
     spacing: Style.space(8)
 
-    InfoLabel { text: label }
-    Item { width: Math.max(0, parent.width - parent.children[0].implicitWidth - parent.children[2].implicitWidth - parent.spacing * 2); height: 1 }
+    // The value keeps its width; a label too long for the column elides instead of pushing it out.
+    InfoLabel { text: label; elide: Text.ElideRight; width: Math.min(implicitWidth, Math.max(0, parent.width - parent.children[2].implicitWidth - parent.spacing * 2)) }
+    Item { width: Math.max(0, parent.width - parent.children[0].width - parent.children[2].implicitWidth - parent.spacing * 2); height: 1 }
     InfoValue { text: value; color: valueColor }
   }
 
