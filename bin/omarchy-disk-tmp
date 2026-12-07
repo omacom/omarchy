@@ -72,7 +72,11 @@ else
     # root disk itself is unlocked).
     if [[ -e /sys/class/block/$kname/dm ]]; then
       slave=$(ls "/sys/class/block/$kname/slaves/" 2>/dev/null | head -1)
-      luks_uuid=$(blkid -o value -s UUID "/dev/$slave" 2>/dev/null || true)
+      # The dm directory also exists for plain LVM volumes: only a crypto_LUKS
+      # parent needs a boot-time unlock, an unencrypted LVM scratch is fine.
+      slave_type=$(blkid -o value -s TYPE "/dev/$slave" 2>/dev/null || true)
+      luks_uuid=""
+      [[ $slave_type == "crypto_LUKS" ]] && luks_uuid=$(blkid -o value -s UUID "/dev/$slave" 2>/dev/null || true)
       if [[ -n $luks_uuid ]] \
          && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+(UUID=)?$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
          && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/$slave([[:space:]]|$)" /etc/crypttab 2>/dev/null \
