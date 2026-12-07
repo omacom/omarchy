@@ -6,6 +6,7 @@
 shell_output=false
 power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
 sleep_run_dir="${OMARCHY_SLEEP_RUN_DIR:-/run/omarchy}"
+sleep_state_dir="${OMARCHY_SLEEP_STATE_DIR:-/var/lib/omarchy}"
 battery_state_dir="${OMARCHY_BATTERY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery}"
 
 case "${1:-}" in
@@ -268,9 +269,11 @@ if [[ $shell_output == "true" ]]; then
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.
+  # Fall back to the persistent history after a reboot clears /run/omarchy/last-sleep.
   last_sleep_file="$sleep_run_dir/last-sleep"
+  sleep_history_file="$sleep_state_dir/sleep-history.tsv"
+  s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix=""
   if [[ -r $last_sleep_file ]]; then
-    s_mode="" s_dur="" s_ac="0" s_dpct="" s_pct_hr="" s_w="" s_s0ix=""
     while IFS=$'\t' read -r key val; do
       case "$key" in
         mode) s_mode=$val ;;
@@ -282,18 +285,48 @@ if [[ $shell_output == "true" ]]; then
         s0ix_pct) s_s0ix=$val ;;
       esac
     done <"$last_sleep_file"
+  elif [[ -r $sleep_history_file ]]; then
+    while IFS=$'\t' read -r key val; do
+      case "$key" in
+        mode) s_mode=$val ;;
+        duration_s) s_dur=$val ;;
+        ac_plugged) s_ac=$val ;;
+        delta_pct) s_dpct=$val ;;
+        drain_pct_hr) s_pct_hr=$val ;;
+        drain_w) s_w=$val ;;
+        s0ix_pct) s_s0ix=$val ;;
+      esac
+    done < <(awk -F'\t' 'NF >= 4 { line = $0 } END {
+      if (line == "") exit
+      split(line, f, "\t")
+      printf "mode\t%s\nduration_s\t%s\nac_plugged\t%s\ndelta_pct\t%s\ndrain_pct_hr\t%s\ndrain_w\t%s\ns0ix_pct\t%s\n",
+        f[2], f[3], f[4], f[5], f[7], f[8], f[9]
+    }' "$sleep_history_file")
+  fi
 
-    if [[ $s_ac == "0" && $s_dur =~ ^[0-9]+$ ]] && (( s_dur >= 300 )); then
-      s_minutes=$(( (s_dur + 30) / 60 ))
-      s_formatted=$(format_duration "$s_minutes")
-      if [[ -n $s_formatted ]]; then
-        printf 'sleep_duration\t%s\n' "$s_formatted"
-        [[ -n $s_dpct ]] && printf 'sleep_drain_pct\t%s%%\n' "$s_dpct"
-        [[ -n $s_pct_hr ]] && printf 'sleep_drain_pct_hr\t%s%%/h\n' "$s_pct_hr"
-        [[ -n $s_w ]] && printf 'sleep_drain_w\t%sW\n' "$s_w"
-        [[ -n $s_s0ix ]] && printf 'sleep_s0ix\t%s%%\n' "$s_s0ix"
-        [[ -n $s_mode ]] && printf 'sleep_mode\t%s\n' "$s_mode"
-      fi
+  if [[ $s_ac == "0" && $s_dur =~ ^[0-9]+$ ]] && (( s_dur >= 300 )); then
+    s_minutes=$(( (s_dur + 30) / 60 ))
+    s_formatted=$(format_duration "$s_minutes")
+    if [[ -n $s_formatted ]]; then
+      printf 'sleep_duration\t%s\n' "$s_formatted"
+      [[ -n $s_dpct ]] && printf 'sleep_drain_pct\t%s%%\n' "$s_dpct"
+      [[ -n $s_pct_hr ]] && printf 'sleep_drain_pct_hr\t%s%%/h\n' "$s_pct_hr"
+      [[ -n $s_w ]] && printf 'sleep_drain_w\t%sW\n' "$s_w"
+      [[ -n $s_s0ix ]] && printf 'sleep_s0ix\t%s%%\n' "$s_s0ix"
+      [[ -n $s_mode ]] && printf 'sleep_mode\t%s\n' "$s_mode"
+
+      s_standby_h=$(awk \
+        -v energy="$energy" -v full="$energy_full" -v pct="$percentage" \
+        -v drain_w="$s_w" -v drain_pct_hr="$s_pct_hr" 'BEGIN {
+        e = energy + 0
+        if (e <= 0 && full + 0 > 0 && pct + 0 > 0) e = full * pct / 100
+        if (e > 0 && drain_w + 0 > 0) {
+          printf "%.1f", e / drain_w
+        } else if (pct + 0 > 0 && drain_pct_hr + 0 > 0) {
+          printf "%.1f", pct / drain_pct_hr
+        }
+      }')
+      [[ -n $s_standby_h ]] && printf 'sleep_standby_hours\t%s\n' "$s_standby_h"
     fi
   fi
 
