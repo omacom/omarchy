@@ -13,6 +13,11 @@ pending="/var/lib/omarchy/migrations/1796247972.rebuild"
 
 if [[ ! -e $pending ]]; then
   omarchy-pkg-present nvidia-open-dkms linux-omarchy || exit 0
+  if ! grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null &&
+    ! pacman -Qkk nvidia-open-dkms >/dev/null 2>&1; then
+    echo "Keeping locally modified nvidia-open-dkms (Secure Boot lockdown is off)"
+    exit 0
+  fi
 fi
 
 declare -A target_pkg=() kernel_dir=()
