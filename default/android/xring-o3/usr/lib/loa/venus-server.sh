@@ -2,7 +2,7 @@
 set -euo pipefail
 
 mkdir -p /run/bionic/{system,vendor,odm,dev,proc,sys,tmp,bin,run/venus}
-install -d -o 0 -g video -m 0750 /run/venus
+install -d -o 0 -g video -m 2750 /run/venus
 
 mountpoint -q /run/bionic/system    || mount --bind /android/system/system /run/bionic/system
 mountpoint -q /run/bionic/vendor    || mount --bind /android/vendor /run/bionic/vendor
@@ -17,7 +17,7 @@ cp -f /usr/lib/loa/virgl_test_server /run/bionic/bin/virgl_test_server
 chmod 755 /run/bionic/bin/virgl_test_server
 rm -f /run/venus/vtest.sock
 
-# Allow desktop users in the video group to access the Venus socket (0770 in 0750 root:video dir)
+# Allow desktop users in the video group to access the Venus socket (0770 in setgid 2750 root:video dir)
 umask 0007
 export LD_LIBRARY_PATH=/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw:/system/lib64:/system/lib64/bootstrap
 exec chroot /run/bionic /system/bin/bootstrap/linker64 /bin/virgl_test_server \
