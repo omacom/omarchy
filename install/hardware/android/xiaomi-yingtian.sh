@@ -10,9 +10,6 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
     install -D -o 0 -g 0 -m "$mode" "$file" "/$rel"
   done < <(find "$src" -type f -print0 | sort -z)
 
-  install -d -o 0 -g 0 -m 0755 /usr/share/alsa/ucm2/conf.d/xr-snd-card
-  ln -sfn ../../Xiaomi/yingtian/xr-snd-card.conf /usr/share/alsa/ucm2/conf.d/xr-snd-card/xr-snd-card.conf
-
   systemctl enable \
     loa-thp.service \
     loa-autorotate.service \
