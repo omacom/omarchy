@@ -48,7 +48,9 @@ Item {
   property string pendingShellRaw: ""
   property real revealProgress: 1
   readonly property bool ready: {
-    if (isVideo(displayedBackground)) return true
+    // OWE draws a video, unless video backgrounds are off and this layer
+    // draws its frame. A video no frame can be taken from holds nothing.
+    if (isVideo(displayedBackground) && (!showsPoster || videoPosterFailed)) return true
     if (backgrounds.instances.length === 0) return false
     for (var panel of backgrounds.instances) {
       if (!panel.backgroundReady) return false
@@ -70,15 +72,18 @@ Item {
   // after changing the flag, so nothing watches the file.
   property bool videosOff: false
   property string videoPoster: ""
+  property bool videoPosterFailed: false
   readonly property bool showsPoster: videosOff && isVideo(displayedBackground)
   readonly property string drawnBackground: showsPoster ? videoPoster : displayedBackground
 
   function refreshVideoPoster() {
     if (!showsPoster) {
       videoPoster = ""
+      videoPosterFailed = false
       return
     }
     if (posterProc.running) return
+    videoPosterFailed = false
     posterProc.sourcePath = displayedBackground
     posterProc.running = true
   }
@@ -460,6 +465,7 @@ Item {
       var poster = exitCode === 0 ? String(posterOutput.text || "").trim() : ""
       root.requestNativeSize(poster)
       root.videoPoster = poster
+      root.videoPosterFailed = poster === ""
     }
   }
 
