@@ -47,6 +47,15 @@ PY
 [[ -f $HOME/.grok/config.toml.before-omarchy-terminal-theme ]]
 pass "existing settings and comments survive with a backup"
 
+# A valid layout the helper cannot safely edit is left untouched and treated
+# as a successful skip, so a migration cannot stay pending and block later
+# ones on it.
+printf '["ui"]\ncompact_mode = true\n' >"$HOME/.grok/config.toml"
+cp "$HOME/.grok/config.toml" "$test_dir/before"
+bash "$helper"
+cmp "$test_dir/before" "$HOME/.grok/config.toml"
+pass "a quoted table heading skips safely without failing"
+
 for choice in groknight auto terminal; do
   printf '[ui]\ntheme = "%s"\n[features]\nterminal_theme = false\n' "$choice" >"$HOME/.grok/config.toml"
   cp "$HOME/.grok/config.toml" "$test_dir/before"

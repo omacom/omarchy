@@ -46,8 +46,16 @@ for section, key, value in changes:
         updated += f"\n[{section}]\n{assignment}"
 # A nonstandard table spelling or multiline string must never redirect an
 # inserted setting. Refuse rather than rewrite or silently lose user data.
-if tomllib.loads(updated) != expected:
-    raise SystemExit("Cannot safely add Grok theme defaults to this TOML layout")
+# The refusal is a deliberate skip, not a failure: the config stays valid for
+# Grok, and a migration calling this must not stay pending and hold back every
+# migration after it.
+try:
+    reparsed = tomllib.loads(updated)
+except tomllib.TOMLDecodeError:
+    reparsed = None
+if reparsed != expected:
+    print("Cannot safely add Grok theme defaults to this TOML layout")
+    raise SystemExit(0)
 config.parent.mkdir(parents=True, exist_ok=True)
 if config.exists():
     backup = config.with_name(config.name + ".before-omarchy-terminal-theme")
