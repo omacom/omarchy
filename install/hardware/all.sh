@@ -1,4 +1,5 @@
 run_logged "$OMARCHY_INSTALL/hardware/asus-rog.sh"
+run_logged "$OMARCHY_INSTALL/hardware/asus/setup-asus-dialpad.sh"
 run_logged "$OMARCHY_INSTALL/hardware/framework16.sh"
 run_logged "$OMARCHY_INSTALL/hardware/razer.sh"
 run_logged "$OMARCHY_INSTALL/hardware/xbox-controllers.sh"

@@ -54,6 +54,9 @@ macbook12-spi-driver-dkms
 # ASUS ROG
 asusctl
 
+# ASUS DialPad
+asus-dialpad
+
 # Dell XPS
 dell-xps-touchpad-haptics
 
