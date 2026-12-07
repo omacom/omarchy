@@ -266,6 +266,7 @@ else
   dmi_samsung=$(make_dmi samsung "SAMSUNG ELECTRONICS CO., LTD.")
   dmi_board_asus=$(make_dmi board-asus "To Be Filled By O.E.M." "ASUSTeK COMPUTER INC.")
   dmi_placeholder=$(make_dmi placeholder "Default string" "To Be Filled By O.E.M.")
+  dmi_not_applicable=$(make_dmi not-applicable "Not Applicable")
   dmi_unmatched=$(make_dmi unmatched "Qualcomm")
 
   dt_surface7="$test_tmp/dt-surface7/proc"
@@ -289,6 +290,7 @@ else
   hw_x86_razer=$(list_hw_executed "$hw_x86_bin" "$dmi_razer")
   hw_x86_board_asus=$(list_hw_executed "$hw_x86_bin" "$dmi_board_asus")
   hw_x86_placeholder=$(list_hw_executed "$hw_x86_bin" "$dmi_placeholder")
+  hw_x86_not_applicable=$(list_hw_executed "$hw_x86_bin" "$dmi_not_applicable")
   hw_qcom_acer=$(list_hw_executed "$hw_qcom_bin" "$dmi_acer")
   hw_qcom_asus=$(list_hw_executed "$hw_qcom_bin" "$dmi_asus")
   hw_qcom_samsung=$(list_hw_executed "$hw_qcom_bin" "$dmi_samsung")
@@ -321,7 +323,9 @@ else
   grep -qx 'hardware/fix-surface-keyboard.sh' <<<"$hw_x86_microsoft" || fail "Microsoft must keep Surface keyboard leaf"
   grep -qx 'hardware/razer.sh' <<<"$hw_x86_razer" || fail "Razer must keep Razer leaf"
   grep -qx 'hardware/asus/fix-asus-ptl-b9406-display.sh' <<<"$hw_x86_board_asus" || fail "board_vendor must match when sys_vendor is generic"
+  ! grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_board_asus" || fail "board_vendor match must still skip unrelated HP leaves"
   grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_placeholder" || fail "placeholder-only DMI without device tree must keep HP leaves eligible"
+  grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_not_applicable" || fail "Not Applicable DMI placeholder must keep HP leaves eligible"
   grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_x86_placeholder" || fail "placeholder-only DMI without device tree must keep Apple leaves eligible"
   grep -qx 'hardware/acer/fix-acer-aspire-16-ai-boot.sh' <<<"$hw_qcom_acer" || fail "Acer Qualcomm must keep Acer Qualcomm leaves"
   grep -qx 'hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh' <<<"$hw_qcom_asus" || fail "ASUS Qualcomm must keep ASUS Qualcomm leaves"

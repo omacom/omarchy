@@ -214,8 +214,8 @@ omarchy_skip_leaf() {
         v="${v#"${v%%[![:space:]]*}"}"
         v="${v%"${v##*[![:space:]]}"}"
         case ${v,,} in
-          "" | "to be filled by o.e.m." | "to be filled by o.e.m" | "filled by o.e.m." | \
-            "default string" | "system manufacturer" | "base board manufacturer" | \
+          "" | *"to be filled"* | *"filled by o.e.m."* | *"default string"* | \
+            *"system manufacturer"* | *"not applicable"* | "base board manufacturer" | \
             "not specified" | "o.e.m." | "oem" | "none" | "unknown" | "n/a" | "tbd" | "invalid")
             continue
             ;;
