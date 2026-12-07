@@ -168,6 +168,11 @@ assert_output_contains "a family under a flags-only command renders its help" "$
 output=$("$CLI" agent --help)
 assert_output_contains "the flags-only command keeps its own help" "$output" "omarchy agent [--inline] [--pick]"
 
+status=0
+output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || status=$?
+(( status == 2 )) || fail "theme preview with a missing output filename exits 2"
+assert_output_contains "theme preview with a missing output filename prints usage" "$output" "Usage: omarchy agent look theme"
+
 output=$("$CLI" menu --help)
 assert_output_contains "menu group includes share fallback route" "$output" "omarchy menu share"
 
