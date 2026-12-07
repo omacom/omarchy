@@ -783,6 +783,23 @@ fi
 (( persist_status == 2 )) && [[ ! -e $TMPDIR/persist-out ]] || fail "clipboard persist exits 2 when image file is missing" "status=$persist_status"
 pass "clipboard persist exits 2 when image file is missing"
 
+rm -f "$TMPDIR/persist-out" "$TMPDIR/copied-rich"
+printf '%s' '{"text":"Slack message","html":"<a href=\"https://example.com/\">Slack message</a>"}' |
+  WL_PASTE_EMPTY=1 WL_COPY_OUT="$TMPDIR/persist-out" COPY_RICH_OUT="$TMPDIR/copied-rich" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/shell/plugins/clipboard/persist.sh" rich
+[[ $(jq -c . <"$TMPDIR/copied-rich") == '{"text":"Slack message","html":"<a href=\"https://example.com/\">Slack message</a>"}' && ! -e $TMPDIR/persist-out ]] ||
+  fail "clipboard persist restores rich text with its html when empty"
+pass "clipboard persist restores rich text with its html when empty"
+
+rm -f "$TMPDIR/copied-rich"
+if printf '{"text":"a","html":"<b>a</b>"}' | COPY_RICH_OUT="$TMPDIR/copied-rich" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/persist.sh" rich; then
+  persist_status=0
+else
+  persist_status=$?
+fi
+(( persist_status == 2 )) && [[ ! -e $TMPDIR/copied-rich ]] || fail "clipboard persist skips rich text and exits 2 when clipboard is non-empty" "status=$persist_status"
+pass "clipboard persist skips rich text and exits 2 when clipboard is non-empty"
+
 capture_output=$(WL_PASTE_TYPES="text/html\ntext/plain\n" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh")
 [[ $capture_output == '{"type":"text","text":"terminal copy","html":"<a href=\"https://example.com/\">terminal copy</a>"}' ]] || fail "clipboard capture keeps the rich text of a copy" "actual: $capture_output"
 pass "clipboard capture keeps the rich text of a copy"
