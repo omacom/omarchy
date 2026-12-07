@@ -53,7 +53,11 @@ else
   [[ $fstype == "btrfs" ]] || { echo "Error: $device is not btrfs (got: ${fstype:-unknown}); /tmp needs a subvolume" >&2; exit 1; }
   uuid=$(blkid -o value -s UUID "$device")
 
-  if [[ $device == "$root_device" ]]; then
+  # sysfs names block devices by kernel name (dm-0), not mapper name (root);
+  # canonicalize before comparing with the root device.
+  kname=$(basename "$(readlink -f "$device")")
+  root_kname=$(basename "$(readlink -f "$root_device")")
+  if [[ $kname == "$root_kname" ]]; then
     options="rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@tmp,nosuid,nodev"
   else
     # Only the root disk is guaranteed present at boot, so a secondary disk
@@ -63,13 +67,17 @@ else
 
     # An encrypted mapper opened only for this session (omarchy-drive-mount
     # uses udisksctl, which creates no boot-time unlock) would be absent at
-    # boot; require a /etc/crypttab entry for its LUKS parent.
-    if [[ -e /sys/class/block/${device##*/}/dm ]]; then
-      slave=$(ls "/sys/class/block/${device##*/}/dm/slaves/" 2>/dev/null | head -1)
+    # boot; require a boot-time unlock for its LUKS parent, either in
+    # /etc/crypttab or on the kernel cmdline (rd.luks.name=..., the way the
+    # root disk itself is unlocked).
+    if [[ -e /sys/class/block/$kname/dm ]]; then
+      slave=$(ls "/sys/class/block/$kname/slaves/" 2>/dev/null | head -1)
       luks_uuid=$(blkid -o value -s UUID "/dev/$slave" 2>/dev/null || true)
-      if [[ -n $luks_uuid ]] && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+(UUID=)?$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
-         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/$slave([[:space:]]|$)" /etc/crypttab 2>/dev/null; then
-        echo "Error: $device is an encrypted mapper with no /etc/crypttab entry for its LUKS parent; it will not exist at boot. Add it to /etc/crypttab first, or use the root disk." >&2
+      if [[ -n $luks_uuid ]] \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+(UUID=)?$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/$slave([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -q "$luks_uuid" /proc/cmdline 2>/dev/null; then
+        echo "Error: $device is an encrypted mapper with no boot-time unlock for its LUKS parent (not in /etc/crypttab nor on the kernel cmdline); it will not exist at boot. Add it to /etc/crypttab first, or use the root disk." >&2
         exit 1
       fi
     fi
