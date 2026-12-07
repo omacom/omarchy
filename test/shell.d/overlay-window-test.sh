@@ -25,32 +25,54 @@ assert(isRealScreen(screen), 'real output screen is accepted')
 assert(!isRealScreen(placeholder) && !isRealScreen(null), 'placeholder and null screens are ignored')
 assert(!isRealScreen(fallbackOutput), 'synthetic FALLBACK output is ignored')
 
+// FALLBACK is a placeholder while a monitor is unplugged, but the only output
+// of a session that never had one (a machine used remotely).
+const headlessBody = /function isHeadlessFallback\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const usableBody = /function isUsableScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const usableFor = (sawRealScreen) => {
+  const Commons = { Screens: { sawRealScreen } }
+  const isHeadlessFallback = new Function('Commons', 'candidate', headlessBody).bind(null, Commons)
+  return new Function('isRealScreen', 'isHeadlessFallback', 'candidate', usableBody)
+    .bind(null, isRealScreen, isHeadlessFallback)
+}
+const usableHeadless = usableFor(false)
+const usableAfterMonitor = usableFor(true)
+assert(usableHeadless(fallbackOutput), 'FALLBACK hosts overlays in a session that never had a real screen')
+assert(!usableAfterMonitor(fallbackOutput), 'FALLBACK stays ignored once a real screen was seen, so a monitor unplug keeps overlays unmapped')
+assert(usableHeadless(screen) && usableAfterMonitor(screen), 'real screens are always usable')
+assert(!usableHeadless({ name: 'FALLBACK', width: 0, height: 0 }) && !usableHeadless(placeholder) && !usableHeadless(null),
+  'empty FALLBACK, placeholder and null screens are never usable')
+
 const targetScreenBody = /readonly property var targetScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const computeTargetScreen = new Function('shown', 'remapping', 'screen', 'Quickshell', 'isRealScreen', targetScreenBody)
+const computeTargetScreen = new Function('shown', 'remapping', 'screen', 'Quickshell', 'isUsableScreen', targetScreenBody)
 let danglingReads = 0
 const danglingScreen = {
   get name() { danglingReads++; return 'DP-1' },
   get width() { danglingReads++; return 1920 },
   get height() { danglingReads++; return 1080 },
 }
-assertEqual(computeTargetScreen(true, false, danglingScreen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(true, false, danglingScreen, { screens: [screen] }, usableHeadless), null,
   'removed screen is rejected before touching its properties')
 assertEqual(danglingReads, 0, 'dangling screen properties are never dereferenced')
-assertEqual(computeTargetScreen(true, false, screen, { screens: [screen] }, isRealScreen), screen,
+assertEqual(computeTargetScreen(true, false, screen, { screens: [screen] }, usableAfterMonitor), screen,
   'live compositor screen is exposed as targetScreen')
-assertEqual(computeTargetScreen(false, false, screen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(false, false, screen, { screens: [screen] }, usableAfterMonitor), null,
   'closing clears targetScreen')
-assertEqual(computeTargetScreen(true, true, screen, { screens: [screen] }, isRealScreen), null,
+assertEqual(computeTargetScreen(true, true, screen, { screens: [screen] }, usableAfterMonitor), null,
   'remapping clears targetScreen so callers reset screen-dependent layout')
 
 const hasLiveScreenBody = /readonly property bool hasLiveScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const computeHasLiveScreen = new Function('Quickshell', 'isRealScreen', hasLiveScreenBody)
-assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput, screen] }, isRealScreen),
+const computeHasLiveScreen = new Function('Quickshell', 'isUsableScreen', hasLiveScreenBody)
+assert(computeHasLiveScreen({ screens: [placeholder, fallbackOutput, screen] }, usableAfterMonitor),
   'hasLiveScreen ignores placeholder and FALLBACK screens when a real screen exists')
-assert(!computeHasLiveScreen({ screens: [placeholder, fallbackOutput] }, isRealScreen),
-  'hasLiveScreen is false when only placeholder or FALLBACK screens exist')
-assert(!computeHasLiveScreen({ screens: [] }, isRealScreen),
+assert(!computeHasLiveScreen({ screens: [placeholder, fallbackOutput] }, usableAfterMonitor),
+  'hasLiveScreen is false while a monitor is unplugged and only FALLBACK remains')
+assert(computeHasLiveScreen({ screens: [fallbackOutput] }, usableHeadless),
+  'hasLiveScreen is true when FALLBACK is the only output a session ever had')
+assert(!computeHasLiveScreen({ screens: [] }, usableHeadless),
   'hasLiveScreen is false when no screens exist')
+assertEqual(computeTargetScreen(true, false, fallbackOutput, { screens: [fallbackOutput] }, usableHeadless), fallbackOutput,
+  'a session without a monitor targets FALLBACK')
 
 const surfaceExpression = /readonly property bool surfaceReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
 const geometryExpression = /readonly property bool geometryReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]

@@ -26,10 +26,23 @@ PanelWindow {
       && candidate.width > 0 && candidate.height > 0
   }
 
+  // FALLBACK is Hyprland's placeholder while a monitor is unplugged or
+  // reconfigured, and overlays wait for a real output then. A session that
+  // never had a monitor (a machine used remotely) has nothing else, so there
+  // it is where overlays open.
+  function isHeadlessFallback(candidate) {
+    return !!candidate && candidate.name === "FALLBACK" && !Commons.Screens.sawRealScreen
+      && candidate.width > 0 && candidate.height > 0
+  }
+
+  function isUsableScreen(candidate) {
+    return isRealScreen(candidate) || isHeadlessFallback(candidate)
+  }
+
   readonly property var targetScreen: {
     if (!shown || remapping) return null
     var candidate = screen
-    return candidate && Quickshell.screens.indexOf(candidate) >= 0 && isRealScreen(candidate)
+    return candidate && Quickshell.screens.indexOf(candidate) >= 0 && isUsableScreen(candidate)
       ? candidate
       : null
   }
@@ -44,7 +57,7 @@ PanelWindow {
   }
   readonly property bool hasLiveScreen: {
     for (var i = 0; i < Quickshell.screens.length; i++) {
-      if (isRealScreen(Quickshell.screens[i])) return true
+      if (isUsableScreen(Quickshell.screens[i])) return true
     }
     return false
   }
