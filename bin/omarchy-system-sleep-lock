@@ -140,16 +140,9 @@ sign_out_before_sleep() {
   report_unsecured "the session did not sign out within ${budget_ms}ms" "$(omarchy-i18n lock.unlockedTimeout "$budget_ms")"
 }
 
-# Allow redirecting system paths in non-root unit tests only. When running as
-# real root, all paths stay anchored at the real filesystem root.
-sleep_lock_root=""
-if (( EUID != 0 )) && [[ -n ${OMARCHY_SLEEP_LOCK_TEST_ROOT:-} ]]; then
-  sleep_lock_root=${OMARCHY_SLEEP_LOCK_TEST_ROOT%/}
-fi
-
 skip_sleep_lock_active() {
-  local pam_file="${sleep_lock_root}/etc/pam.d/omarchy-lock-password"
-  local marker="${sleep_lock_root}/etc/omarchy/skip-sleep-lock"
+  local pam_file="/etc/pam.d/omarchy-lock-password"
+  local marker="/etc/omarchy/skip-sleep-lock"
 
   [[ ! -e $pam_file && ! -L $pam_file && -f $marker && ! -L $marker ]] || return 1
   [[ $(stat -c %u -- "$marker" 2>/dev/null) == "0" ]]
