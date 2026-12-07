@@ -381,7 +381,10 @@ if [[ \$1 == "get-property" ]]; then
     ChargeThresholdSettingsSupported) echo "u 3" ;;
     ChargeEndThreshold) echo "u 80" ;;
     ChargeStartThreshold) echo "u 75" ;;
-    NativePath) echo 's "BAT1"' ;;
+    NativePath)
+      [[ ! -f "$hwdb_dir/unreadable-native-path" ]] || exit 1
+      echo 's "BAT1"'
+      ;;
   esac
   exit 0
 fi
@@ -435,6 +438,7 @@ if env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" once 2>/dev/null; the
 fi
 [[ ! -e $hwdb_dir/limit-state/top-up-once ]] || fail "unconfirmed top-up leaves no marker"
 rm "$hwdb_dir/unreadable-enabled"
+touch "$hwdb_dir/unreadable-native-path"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "firmware-only status reports off"
 pass "omarchy-battery-limit confirms firmware-only changes through UPower"

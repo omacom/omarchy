@@ -55,7 +55,7 @@ done
 # end). Use UPower's flag when no usable sysfs reading is available.
 threshold_enabled() {
   local path=$1 native end_file sysfs_end
-  native=$(upower_prop "$path" NativePath) || return 1
+  native=$(upower_prop "$path" NativePath || true)
   end_file=$power_supply_path/$native/charge_control_end_threshold
 
   if [[ -n $native && -r $end_file ]] &&
