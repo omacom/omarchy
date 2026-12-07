@@ -7,7 +7,42 @@
 -- top edge to the strip the bar actually reserves on its monitor. Pinned and
 -- fullscreen windows are left alone: the user asked for those above everything.
 
+require("default.hypr.helpers")
 local paths = require("default.hypr.paths")
+
+-- The tag the titlebars plugin draws its added bar on (workspace-modes.lua).
+local TITLEBAR_TAG = "omarchy-titlebar"
+
+-- Height of the added titlebar on this window, 0 when it has none: hyprbars
+-- not loaded, no titlebar tag, or a no_bar rule matching (the same rules
+-- workspace-modes.lua sets: self-framed browsers keep their own frame, and
+-- pip/overlay/HUD windows stay bare).
+local function added_titlebar_height(window)
+  if not (hl.plugin and hl.plugin.hyprbars) then
+    return 0
+  end
+  local class = window.class or ""
+  if class:match(o.self_framed_apps) then
+    return 0
+  end
+  if class:match("^WebcamOverlay%-(small|medium|large)$") then
+    return 0
+  end
+  if class:match("^Hermes$") and (window.title or ""):match("^Hermes HUD$") then
+    return 0
+  end
+  for _, tag in ipairs(window.tags or {}) do
+    if tag == "pip" then
+      return 0
+    end
+  end
+  for _, tag in ipairs(window.tags or {}) do
+    if tag == TITLEBAR_TAG then
+      return 30
+    end
+  end
+  return 0
+end
 
 -- Returns the body of the object stored under `key` in a JSON document, or
 -- nil. String-aware, so braces inside values do not unbalance the scan.
@@ -133,8 +168,7 @@ local function clamp_window(window)
 
   -- The window's at.y is its content top, so the clamp must also clear the
   -- titlebar the hyprbars plugin draws above it (see workspace-modes.lua).
-  local titlebar = hl.plugin and hl.plugin.hyprbars and 30 or 0
-  local floor_y = (monitor.y or 0) + inset + titlebar
+  local floor_y = (monitor.y or 0) + inset + added_titlebar_height(window)
   if y < floor_y then
     hl.dispatch(hl.dsp.window.move({ window = window, x = x, y = floor_y }))
   end
