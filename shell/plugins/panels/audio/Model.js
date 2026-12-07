@@ -66,7 +66,7 @@ function outputVolumeName(volume, muted, tr) {
 // and 3 waves (1-33, 34-66, 67-100) using the same rounded percentage the
 // panel and OSD display.
 function speakerVolumeGlyph(volume) {
-  var p = Math.round((Number(volume) || 0) * 100)
+  var p = Math.round(volume * 100)
   if (p >= 67) return ""
   if (p >= 34) return ""
   if (p >= 1) return ""
