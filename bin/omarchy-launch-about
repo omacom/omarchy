@@ -150,6 +150,17 @@ about_fastfetch() {
   fi
 }
 
+# What the render loop prints when it has to cut the layout down: fastfetch
+# drops its colours for NO_COLOR only when it writes to a terminal itself, so
+# through the pipe that cuts it, pipe mode is what leaves them out.
+about_shown() {
+  if [[ -n ${NO_COLOR:-} ]]; then
+    about_fastfetch --pipe true "$@"
+  else
+    about_fastfetch --pipe false "$@"
+  fi
+}
+
 logo_dimensions() {
   [[ -f $LOGO_FILE ]] || return 1
   printf '%s %s' "$(display_columns <"$LOGO_FILE")" "$(wc -l <"$LOGO_FILE")"
@@ -489,19 +500,31 @@ if [[ ${1:-} == "--render" ]]; then
     clear
     logo_shown=true
     printf '\e[?7h'
-    if [[ -z ${NO_COLOR:-} ]] && ! custom_fastfetch_config; then
+    if ! custom_fastfetch_config; then
+      # Measured in colour even under NO_COLOR, as measure_layout always was:
+      # the sheen and the fit read this render too.
       RENDERED_ABOUT=$(about_fastfetch --pipe false; printf X)
       RENDERED_ABOUT=${RENDERED_ABOUT%X}
       # A screen too small for the layout, even with the window at its limit,
       # gets the modules alone. What still doesn't fit is cut at the right edge
       # rather than wrapped through the boxes below, and at the bottom rather
-      # than scrolling the first box away.
+      # than scrolling the first box away, which a screen wide enough for the
+      # logo but too short for it needs as well.
       read -r grid_rows grid_cols <<<"$grid"
       if (( $(printf '%s' "$RENDERED_ABOUT" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | display_columns) > grid_cols )); then
         logo_shown=false
         RENDERED_ABOUT=""
         printf '\e[?7l'
-        about_fastfetch --logo none --pipe false | head -n "$(( grid_rows - 1 ))"
+        about_shown --logo none | head -n "$(( grid_rows - 1 ))"
+      elif (( $(printf '%s' "$RENDERED_ABOUT" | wc -l) >= grid_rows )); then
+        printf '\e[?7l'
+        if [[ -n ${NO_COLOR:-} ]]; then
+          about_shown
+        else
+          printf '%s' "$RENDERED_ABOUT"
+        fi | head -n "$(( grid_rows - 1 ))"
+      elif [[ -n ${NO_COLOR:-} ]]; then
+        about_fastfetch
       else
         printf '%s' "$RENDERED_ABOUT"
       fi
