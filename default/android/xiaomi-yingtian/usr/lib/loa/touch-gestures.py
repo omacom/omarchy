@@ -428,21 +428,23 @@ def main() -> int:
     sel = selectors.DefaultSelector()
     uevent_sock = open_uevent_socket()
     sel.register(uevent_sock.fileno(), selectors.EVENT_READ, "uevent")
+    wake_read, wake_write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+    previous_wakeup = signal.set_wakeup_fd(wake_write)
+    sel.register(wake_read, selectors.EVENT_READ, "signal")
 
     trackers: dict[int, TouchTracker] = {}
-    sync_touch_devices(sel, trackers)
-    rescan_at: float | None = None if trackers else time.monotonic() + 1.0
 
     try:
+        sync_touch_devices(sel, trackers)
+        rescan_at: float | None = None if trackers else time.monotonic() + 1.0
         while running:
             reap_children()
             timeout = None
             if rescan_at is not None:
                 timeout = max(0.05, rescan_at - time.monotonic())
-            try:
-                events = sel.select(timeout=timeout)
-            except InterruptedError:
-                continue
+            events = sel.select(timeout=timeout)
+            if not running:
+                break
 
             now = time.monotonic()
             need_rescan = False
@@ -474,9 +476,12 @@ def main() -> int:
                 else:
                     rescan_at = None
     finally:
+        signal.set_wakeup_fd(previous_wakeup)
         for fd in list(trackers.keys()):
             close_tracker(sel, trackers, fd)
         sel.close()
+        os.close(wake_read)
+        os.close(wake_write)
         uevent_sock.close()
 
     return 0

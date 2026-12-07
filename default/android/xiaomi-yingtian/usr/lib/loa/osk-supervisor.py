@@ -217,6 +217,9 @@ def main() -> int:
     watcher = InotifyWatcher()
     sel = selectors.DefaultSelector()
     sel.register(watcher.fd, selectors.EVENT_READ)
+    wake_read, wake_write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+    previous_wakeup = signal.set_wakeup_fd(wake_write)
+    sel.register(wake_read, selectors.EVENT_READ)
 
     current_osk: bool | None = None
 
@@ -231,19 +234,19 @@ def main() -> int:
             exit_tablet_osk()
         current_osk = desired
 
-    reconcile(force=True)
-
     try:
+        reconcile(force=True)
         while running:
-            try:
-                events = sel.select()
-            except InterruptedError:
-                continue
-            for _key, _mask in events:
-                if watcher.drain_relevant():
-                    reconcile()
+            sel.select()
+            if not running:
+                break
+            if watcher.drain_relevant():
+                reconcile()
     finally:
+        signal.set_wakeup_fd(previous_wakeup)
         sel.close()
+        os.close(wake_read)
+        os.close(wake_write)
         watcher.close()
 
     return 0
