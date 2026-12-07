@@ -1,12 +1,9 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Window-Rules/
 
--- Honor native maximize requests for every app: clients with their own frame
--- (GTK, X11 CSD, Electron) then redraw to the full compositor area instead of
--- leaving a gap inside the compositor border. Only Chromium browsers keep the
--- request suppressed: Hyprland takes any maximize request as a toggle, so
--- Chrome's request to return to "maximized" after leaving fullscreen (F11)
--- would maximize a normal window.
+-- Chromium browsers and their web apps request maximize after leaving fullscreen,
+-- which would maximize a window that was floating at its normal size.
 o.window(o.chromium_browsers, { suppress_event = "maximize" })
+o.window("(chrome|brave|msedge|vivaldi|opera|helium)-(.+__.*|_?[a-p]{32}-.+)", { suppress_event = "maximize" })
 
 -- Fix some dragging issues with XWayland.
 o.window(
