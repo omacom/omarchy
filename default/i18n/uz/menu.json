@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -620,7 +620,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +674,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch oʻyin ishga tushirgichi"
@@ -863,7 +863,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1483,30 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock foni"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Shaffof Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Shishasimon Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Avto Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny rejimiga qayta yuklash",
+    "description": "Faqat Hyprland, kam xotira uchun yoki qayta kirish yo‘li. Uyquda hech narsa qulflanmaydi. omarchy system tiny off gacha"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   }
 }

@@ -38,6 +38,8 @@ stale_shared="$config_home/pipewire/filter-chain.conf.d/90-omarchy-speaker-tunin
 sink_name=omarchy_speaker_tuning
 sink_wait_tries="${OMARCHY_AUDIO_TUNING_WAIT_TRIES:-20}"
 sink_wait_delay="${OMARCHY_AUDIO_TUNING_WAIT_DELAY:-0.5}"
+persist_tries=20
+persist_delay="${OMARCHY_AUDIO_TUNING_PERSIST_DELAY:-0.25}"
 
 action="${1:-status}"
 force=0
@@ -146,6 +148,21 @@ tuned_hardware_sink() {
 
 tuning_present() {
   pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -x "$sink_name" >/dev/null
+}
+
+# WirePlumber flushes default-nodes on a 1 s debounce timer. Check whether the
+# configured default sink has reached disk before a WirePlumber restart, such
+# as the camera tuning step that follows speaker setup at first boot.
+wp_default_saved() {
+  local file="${WIREPLUMBER_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/wireplumber}/default-nodes"
+  [[ -r $file ]] && grep -qxF "default.configured.audio.sink=$1" "$file"
+}
+
+wp_configured_sink() {
+  pw-dump default 2>/dev/null | jq -r '
+    .[] | .metadata[]? |
+    select(.subject == 0 and .key == "default.configured.audio.sink") | .value.name // empty
+  '
 }
 
 # Only real application streams may be moved. A filter-chain's own output is also
@@ -387,12 +404,34 @@ EOF
       exit 1
     fi
 
+    wp_invocation="$(systemctl --user show wireplumber.service --property=InvocationID --value 2>/dev/null)"
     pactl set-default-sink "$sink_name" >/dev/null 2>&1
-    # A default sink only captures newly created streams, so anything already
-    # playing would keep bypassing the tuning until its app was restarted.
-    move_apps_to "$sink_name"
-
-    echo "Speakers now play through the tuning."
+    configured_sink=""
+    for ((try = 0; try < persist_tries; try++)); do
+      sleep "$persist_delay"
+      configured_sink="$(wp_configured_sink)" || continue
+      if [[ $configured_sink == "$sink_name" ]]; then
+        wp_default_saved "$sink_name" && break
+      elif [[ -n $configured_sink && $configured_sink != "$speaker_sink" ]]; then
+        break
+      else
+        # A restarted WirePlumber may choose any available output as a fallback.
+        current_invocation="$(systemctl --user show wireplumber.service --property=InvocationID --value 2>/dev/null)"
+        if [[ -n $wp_invocation && -n $current_invocation && $current_invocation != "$wp_invocation" &&
+          "$(tuning_downstream_sink)" == "$speaker_sink" ]] &&
+          pactl set-default-sink "$sink_name" >/dev/null 2>&1; then
+          wp_invocation="$current_invocation"
+        fi
+      fi
+    done
+    # Move existing streams only while the tuning is still the selected output.
+    if [[ $configured_sink == "$sink_name" && "$(pactl get-default-sink 2>/dev/null)" == "$sink_name" ]]; then
+      move_apps_to "$sink_name"
+      if ! wp_default_saved "$sink_name"; then
+        echo "WirePlumber has not saved the tuning as the default output." >&2
+      fi
+      echo "Speakers now play through the tuning."
+    fi
     ;;
 
   *)

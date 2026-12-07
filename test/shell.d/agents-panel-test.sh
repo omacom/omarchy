@@ -59,7 +59,7 @@ const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const panelRoot = { nowMs: Date.now() }
 const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('// The window that decides')
+const end = source.indexOf('function resetMsFor')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
 eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
 
@@ -103,6 +103,26 @@ assertDeepEqual(
     { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
+)
+
+// A spent model allowance leaves the plan usable, so it never decides how
+// much room is left; a row that is the only one for its window still does.
+assertDeepEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', title: 'Session', percent: 0.11, resetsAt: '' },
+    { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
+    { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
+  ] }),
+  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
+  'agents panel judges room by the rows, not a model-scoped allowance under one'
+)
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Session (5-hour)', percent: 0.2, resetsAt: '' },
+    { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.95, resetsAt: '' }
+  ] }).title,
+  'Opus Monthly',
+  'agents panel still judges by a model-scoped window that is a row of its own'
 )
 JS
 
@@ -308,6 +328,31 @@ assertEqual(short('q', 42, { unit: 'active', fits: false }), null, 'a running mo
 assertDeepEqual(short('r', 42, null), { needs: 42, free: 18 }, 'a recipe needing more than is free can\'t be set up')
 assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
+const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
+const evalOffers = (localRecipes, memoryFreeGib) => new Function(
+  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
+  fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('sortLocalOffers') + '\n' + ownOffersBody
+)(
+  [],
+  { localModelAdded: () => true },
+  '',
+  { memoryFreeGib, localRecipes, networkModels: {}, localModel: {} },
+  { I18n: { t: k => k } }
+)
+const discreteOffers = evalOffers([
+  { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, best: true },
+  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41 }
+], 12)
+assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
+assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
+assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+const builtDiscrete = build(
+  { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
+  [],
+  {},
+  [{ id: 'd', memory_gib: 23.3, ram_gib: 4, best: true }]
+)
+assertDeepEqual([builtDiscrete[0].localModel.memory_gib, builtDiscrete[0].localModel.ram_gib], [23.3, 4], 'local model lines carry both memory_gib and ram_gib')
 
 // Up and Down land on a line's last stop, so a model that isn't running
 // yet ends on Play, which Enter starts, rather than its mark.
@@ -655,4 +700,93 @@ for (const [text, expected] of [['   ', ['focusKeys']], [' Personal ', ['focusKe
   assertDeepEqual(renameEvents, expected, 'finishRename(true) with ' + JSON.stringify(text) + ' restores focus and saves only trimmed changes')
 }
 assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
+
+// The delete icon on removable rows is keyboard-selectable in left-to-right
+// order, keeps its row engaged, and opens the same delete confirmation on Enter.
+const keyRowsBody = source.match(/readonly property var keyRows: \{([\s\S]*?)\n  \}/)[1]
+const evalKeyNav = (opts) => {
+  const ctx = Object.assign({
+    instructionsShown: true,
+    addButtonShown: true,
+    picking: false,
+    addStage: '',
+    addUrl: '',
+    addCheckingCode: false,
+    pasteLinkShown: false,
+    providers: [],
+    makesOpenIndex: -1,
+    starterShown: false,
+    starterPrompts: [{ kind: 'web' }],
+    starterColumns: 2,
+    localActionKinds: { update: 'localUpdate', share: 'localShare', toggle: 'localToggle' },
+    keyRow: 0,
+    keyColumn: 0,
+    cursorActive: false,
+    pointerActive: false,
+    deleteTarget: null,
+    clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
+    removable: () => true,
+    defaultIdFor: () => 'local',
+    starred: () => false,
+    launches: () => false,
+    localLineActions: () => ['toggle'],
+    desktopFor: () => null,
+    needsSignIn: () => false,
+    localLogsShown: () => false
+  }, opts)
+  const navSrc = [
+    'function computeKeyRows() {' + keyRowsBody + '}',
+    fn('lineStop'),
+    fn('moveKey'),
+    fn('providerIndexOfKey'),
+    fn('lineOf'),
+    fn('deleteSelected'),
+    fn('activateSelection'),
+    'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
+  ].join('\n')
+  Object.defineProperty(ctx, 'keyRows', { get() { return fns.computeKeyRows() } })
+  Object.defineProperty(ctx, 'keyTarget', {
+    get() {
+      if (!(ctx.cursorActive || ctx.pointerActive) || ctx.keyRow < 0 || ctx.keyRow >= ctx.keyRows.length) return null
+      const row = ctx.keyRows[ctx.keyRow]
+      return row[Math.min(ctx.keyColumn, row.length - 1)]
+    }
+  })
+  const fns = new Function('with (this) { ' + navSrc + ' }').call(ctx)
+  return Object.assign(ctx, fns)
+}
+
+const localStopped = { providerId: 'local', providerName: 'Inkling 2 Mini', localModel: { target: 'inkling-2-mini-tensorfold', host: '' } }
+const nav = evalKeyNav({ providers: [localStopped] })
+assertDeepEqual(
+  nav.keyRows[1].map(stop => stop.kind),
+  ['providerRemove', 'providerStar', 'localToggle'],
+  'removable stopped local model exposes delete, star, and play stops left-to-right'
+)
+nav.moveKey(0, 1) // first arrow lights hero[0]
+nav.moveKey(0, 1) // Down lands on localToggle (rightmost)
+assertEqual(nav.keyTarget.kind, 'localToggle', 'Down lands on the play button')
+nav.moveKey(-1, 0)
+assertEqual(nav.keyTarget.kind, 'providerStar', 'Left moves from play to star')
+nav.moveKey(-1, 0)
+assertEqual(nav.keyTarget.kind, 'providerRemove', 'Left moves from star to delete icon')
+assertEqual(nav.providerIndexOfKey(), 0, 'providerRemove keeps its provider row engaged')
+nav.activateSelection()
+assertEqual(nav.deleteTarget, localStopped, 'activating providerRemove opens delete confirmation for the row')
+
+// Hovering a row and then pressing an arrow keeps the row's active column
+// instead of jumping onto providerRemove at column 0.
+const hoverNav = evalKeyNav({ providers: [localStopped], pointerActive: true, cursorActive: false, keyRow: 1, keyColumn: 2 })
+hoverNav.moveKey(0, 1)
+assertEqual(hoverNav.keyTarget.kind, 'localToggle', 'first arrow after hovering a row stays on its stop instead of jumping to delete')
+
+// Delete stop is omitted when makes are expanded or the row is not removable.
+const makesNav = evalKeyNav({ providers: [localStopped], makesOpenIndex: 0 })
+assert(!makesNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is hidden while makes are open')
+const lockedNav = evalKeyNav({ providers: [localStopped], removable: () => false })
+assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is omitted for non-removable rows')
+
+const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
+assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
+assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 JS
