@@ -602,8 +602,8 @@ handle_setup() {
     if is_asus; then
       echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
     fi
-    print_msi_preset_note
   fi
+  print_msi_preset_note
   if (( win )); then
     echo "To re-enable BitLocker, boot Windows directly and run: manage-bde -protectors -enable C:"
   fi
