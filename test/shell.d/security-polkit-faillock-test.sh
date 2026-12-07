@@ -80,13 +80,12 @@ pass "omarchy-apply-fingerprint-pam recognizes -auth rules, never gates comments
 # rule is left untouched (no ungated duplicate at line 1), an ungated continued
 # rule gets the clamshell gate immediately before its first line, and a comment
 # ending in backslash never joins with the next line.
-cat >"$pam_tmp/etc/pam.d/sudo" <<'EOF'
-#%PAM-1.0
-auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
--auth     sufficient \
-          pam_fprintd.so
-auth      include      system-auth
-EOF
+printf '%s\n' \
+  '#%PAM-1.0' \
+  'auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed' \
+  '-AUTH     sufficient \ ' \
+  '          pam_fprintd.so' \
+  'auth      include      system-auth' >"$pam_tmp/etc/pam.d/sudo"
 cat >"$pam_tmp/etc/pam.d/polkit-1" <<'EOF'
 #%PAM-1.0
 # Touch ID note \

@@ -9,11 +9,11 @@ function fingerprintConfiguredFromPamConfig(raw) {
   // optional "-" PAM type prefix (e.g. "-auth sufficient pam_fprintd.so").
   var text = String(raw || "")
     .replace(/\r\n?/g, "\n")
+    .replace(/^([^#\n]*)\\[ \t]*\n/gm, "$1 ")
     .replace(/#[^\n]*/g, "")
-    .replace(/\\\n/g, " ")
   var lines = text.split("\n")
   for (var i = 0; i < lines.length; i++) {
-    if (/^\s*-?auth\s+(?:\[[^\]]+\]|\S+)\s+(?:\S*\/)?pam_fprintd\.so(?:\s|$)/.test(lines[i])) return true
+    if (/^\s*-?[Aa][Uu][Tt][Hh]\s+(?:\[[^\]]+\]|\S+)\s+(?:\S*\/)?pam_fprintd\.so(?:\s|$)/.test(lines[i])) return true
   }
   return false
 }

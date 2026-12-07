@@ -136,7 +136,7 @@ assert(
 )
 assert(
   polkit.fingerprintConfiguredFromPamConfig(`
--auth sufficient \\
+-AUTH sufficient \\\t
   pam_fprintd.so
 auth include system-auth
 `),
@@ -150,6 +150,8 @@ auth include system-auth # pam_fprintd.so
 auth optional pam_exec.so /usr/bin/check pam_fprintd.so
 auth sufficient custom_pam_fprintd.so
 auth sufficient pam_fprintd.so.bak
+-auth sufficient \\ # ends this line
+  pam_fprintd.so
 `),
   'polkit ignores comments, non-auth lines, module arguments, and partial module names'
 )

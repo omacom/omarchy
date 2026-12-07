@@ -232,13 +232,13 @@ setup_fingerprint() {
 
 # Match active PAM auth rules (including backslash line continuations), never
 # comments or arguments to another module.
-fingerprint_auth_module='^[[:blank:]]*-?auth[[:blank:]]+(\[[^]#]+\]|[^[:blank:]#]+)[[:blank:]]+([^[:blank:]#]*/)?'
+fingerprint_auth_module='^[[:blank:]]*-?[Aa][Uu][Tt][Hh][[:blank:]]+(\[[^]#]+\]|[^[:blank:]#]+)[[:blank:]]+([^[:blank:]#]*/)?'
 fingerprint_pam_rule="${fingerprint_auth_module}pam_fprintd\.so([[:blank:]#]|$)"
 fingerprint_gate_rule="${fingerprint_auth_module}pam_exec\.so[[:blank:]]+([^#]*[[:blank:]])?([^[:blank:]#]*/)?omarchy-hw-laptop-closed([[:blank:]#]|$)"
 
 pam_has_rule() {
   local rule=$1 pam=$2
-  sed -E ':c; /^[^#]*\\$/ { $! { N; s/\\\n/ /; bc; }; }' "$pam" | grep -Eq "$rule"
+  sed -E ':c; /^[^#]*\\[[:blank:]]*$/ { $! { N; s/\\[[:blank:]]*\n/ /; bc; }; }' "$pam" | grep -Eq "$rule"
 }
 
 remove_pam_config() {
@@ -253,9 +253,9 @@ remove_pam_config() {
       echo "Removing fingerprint authentication from $name..."
       sudo sed -Ei \
         -e ':c' \
-        -e '/^[^#]*\\$/ { $! { N; bc; }; }' \
+        -e '/^[^#]*\\[[:blank:]]*$/ { $! { N; bc; }; }' \
         -e 'h' \
-        -e 's/\\\n/ /g' \
+        -e 's/\\[[:blank:]]*\n/ /g' \
         -e "\\@${fingerprint_pam_rule}|${fingerprint_gate_rule}@d" \
         -e 'g' \
         "$pam"

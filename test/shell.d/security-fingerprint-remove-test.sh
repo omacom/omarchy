@@ -330,15 +330,14 @@ pass "--active and --disable match active -auth rules and preserve comments"
 
 # Continued PAM rules (backslash line continuations) are matched by --active and
 # removed cleanly in full by --disable without touching comments ending in \.
-cat >"$test_tmp/etc/pam.d/sudo" <<'EOF'
-#%PAM-1.0
-# Touch ID note \
-auth      [success=1 default=ignore] \
-          pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
--auth     sufficient \
-          pam_fprintd.so
-auth include system-auth
-EOF
+printf '%s\n' \
+  '#%PAM-1.0' \
+  '# Touch ID note \' \
+  'auth      [success=1 default=ignore] \' \
+  '          pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed' \
+  '-AUTH     sufficient \ ' \
+  '          pam_fprintd.so' \
+  'auth include system-auth' >"$test_tmp/etc/pam.d/sudo"
 bash "$copy" --active || fail "--active recognizes continued -auth pam_fprintd.so rules"
 cp "$test_tmp/etc/pam.d/sudo" "$test_tmp/etc/pam.d/polkit-1"
 direct_user=alice expected=alice allow_sed=1 run_remove || fail "removal cleans continued -auth and gate rules" "$(cat "$output")"
