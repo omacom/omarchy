@@ -1,6 +1,9 @@
 # Toggle Wi-Fi power save on verified low-latency radios when switching between
 # AC and battery power. Invokes auto so multi-port USB-C supplies and desktops
 # evaluate all power supplies together rather than trusting a single event.
+# The transient unit also wakes logind to recheck a lid closed on AC (#22098);
+# 99-omarchy-lid-power.rules owns that duty on its own, so this helper can change
+# without regressing suspend-on-unplug.
 ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", \
   TEST=="/usr/bin/omarchy-network-wifi-powersave", \
   RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-network-wifi-powersave auto"
