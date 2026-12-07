@@ -149,6 +149,43 @@ Adding a provider means adding an entry to the `providers` map in `Menu.qml`
 (script, icon, `actionFor`, optionally `volatile`) and pointing a submenu at
 it with `provider:`.
 
+## Search and frecency
+
+Typing in the menu or app launcher filters rows with Junegunn Choi's fzf V2
+Smith-Waterman algorithm (`shell/services/FuzzyMatch.js`), shared between
+`MenuModel.js`, `AppSearch.js`, and dmenu select mode:
+
+- **Tiered ranking**: exact, whole-word, prefix, and substring matches always
+  rank ahead of fuzzy subsequence matches, and label matches rank ahead of
+  leaf-id, alias, keyword, and description matches. Prose fields (`description`
+  on menu items and `Comment` on `.desktop` entries) are never fuzzy-matched,
+  so scattered subsequences in prose cannot produce false positives.
+- **Diacritics and multi-term queries**: 1:1 Unicode diacritic folding lets
+  ASCII queries match accented labels (`cafe` → `Café`, `okonomi` → `Økonomi
+  Plan`) consistently across fuzzy and substring paths while preserving
+  camelCase boundaries. Space-separated terms use AND semantics and are
+  deduplicated before matching.
+- **Frecency**: `shell/services/Frecency.js` tracks launches with exponential
+  decay (7-day half-life), persisted atomically to
+  `~/.local/state/omarchy/launcher-frecency.json` (entries decayed below `0.01`
+  are pruned and the table is capped at 500 entries). Frecency promotes
+  frequently and recently used entries within a tier — and lets a heavily-used
+  prefix match (`obs` → `Obsidian`) outrank an unused whole-word match (`OBS
+  Studio`) — while never letting a substring or fuzzy match outrank a prefix or
+  substring match. Empty-query lists remain strictly alphabetical.
+
+Both features are enabled by default and can be disabled independently in
+`~/.config/omarchy/shell.json`:
+
+```json
+{
+  "launcher": {
+    "fuzzy": false,
+    "frecency": false
+  }
+}
+```
+
 ## Driving the menu from the CLI
 
 `bin/omarchy-menu` is a thin wrapper over the standard plugin IPC surface:

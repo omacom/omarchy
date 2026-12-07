@@ -4,6 +4,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import "AppSearch.js" as AppSearch
+import "FuzzyMatch.js" as FuzzyMatch
+import "Frecency.js" as Frecency
 
 // Shared desktop-application library: the sorted entry list with hidden-entry
 // filtering, the icon fallback index, launch feedback, and entry removal.
@@ -39,6 +41,21 @@ Item {
   // time.
   readonly property string home: Quickshell.env("HOME")
   readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/icons/"
+  readonly property string frecencyDir: (Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")) + "/omarchy"
+  readonly property string frecencyPath: frecencyDir + "/launcher-frecency.json"
+  readonly property bool fuzzySearchEnabled: {
+    var launcher = root.shell && root.shell.shellConfig && root.shell.shellConfig.launcher
+    return !launcher || launcher.fuzzy !== false
+  }
+  readonly property bool frecencyEnabled: {
+    var launcher = root.shell && root.shell.shellConfig && root.shell.shellConfig.launcher
+    return !launcher || launcher.frecency !== false
+  }
+  property bool frecencyReady: false
+  property bool frecencyLoaded: false
+  property bool frecencyDirty: false
+  property var frecencyState: Frecency.emptyState()
+  property var pendingFrecencyUses: []
   property int themeRevision: 0
   property string lastLinksRevision: ""
   property bool iconsRevisionInitialized: false
@@ -82,7 +99,50 @@ Item {
   function sortedEntries(query) {
     startDeferredScans()
     var values = DesktopEntries.applications.values || []
-    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
+    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) }, {
+      fuzzy: root.fuzzySearchEnabled,
+      frecency: root.frecencyEnabled ? root.frecencyState : null,
+      now: Math.floor(Date.now() / 1000),
+      fuzzyMatch: FuzzyMatch,
+      frecencyMod: Frecency
+    })
+  }
+
+  function recordUsage(key) {
+    if (!root.frecencyEnabled) return
+    var k = String(key || "").trim()
+    if (!k) return
+    var now = Math.floor(Date.now() / 1000)
+    root.frecencyState = Frecency.recordUse(root.frecencyState, k, now)
+    if (!root.frecencyLoaded) {
+      root.pendingFrecencyUses = root.pendingFrecencyUses.concat([{ key: k, now: now }])
+      return
+    }
+    root.frecencyDirty = true
+    if (root.frecencyReady) frecencySaveTimer.restart()
+  }
+
+  function finishFrecencyLoad(baseState) {
+    if (!root.frecencyReady || root.frecencyLoaded) return
+    var merged = baseState
+    var pending = root.pendingFrecencyUses
+    for (var i = 0; i < pending.length; i++) {
+      merged = Frecency.recordUse(merged, pending[i].key, pending[i].now)
+    }
+    root.frecencyState = merged
+    root.frecencyLoaded = true
+    root.pendingFrecencyUses = []
+    if (pending.length > 0) {
+      root.frecencyDirty = true
+      frecencySaveTimer.restart()
+    }
+  }
+
+  function flushFrecency() {
+    frecencySaveTimer.stop()
+    if (!root.frecencyDirty || !root.frecencyReady || !root.frecencyLoaded) return
+    root.frecencyDirty = false
+    frecencyFile.setText(Frecency.serializeState(root.frecencyState))
   }
 
   function iconSource(icon) {
@@ -135,6 +195,7 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
+    root.recordUsage("app:" + id)
     root.beginLaunchFeedback(name)
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
@@ -393,6 +454,30 @@ Item {
     }
   }
 
+  Process {
+    id: frecencyInitProc
+    command: ["mkdir", "-p", root.frecencyDir]
+    onExited: {
+      root.frecencyReady = true
+    }
+  }
+
+  FileView {
+    id: frecencyFile
+    path: root.frecencyReady ? root.frecencyPath : ""
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.finishFrecencyLoad(Frecency.parseState(text()))
+    onLoadFailed: root.finishFrecencyLoad(Frecency.emptyState())
+  }
+
+  Timer {
+    id: frecencySaveTimer
+    interval: 1500
+    repeat: false
+    onTriggered: root.flushFrecency()
+  }
+
   FileView {
     path: root.omarchyPath + "/default/omarchy/launcher.hides"
     watchChanges: true
@@ -460,6 +545,11 @@ Item {
   }
 
   Component.onCompleted: {
+    frecencyInitProc.running = true
     if (!deferStartupScans) startDeferredScans()
+  }
+
+  Component.onDestruction: {
+    root.flushFrecency()
   }
 }
