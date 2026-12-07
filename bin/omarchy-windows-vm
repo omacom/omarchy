@@ -921,7 +921,7 @@ rollback_new_caller_mounts() {
 
 write_compose_atomically() (
   local ram="$1" cores="$2" disk="$3" username="$4" password="$5" tz="$6"
-  local domain="$7" ou="$8" autologin="$9" guest_command="${10}"
+  local domain="${7-}" ou="${8-}" autologin="${9-}" guest_command="${10-}"
   local tmp="" rc esc_password esc_ou esc_command env_extras=""
   local rtc_args="base=localtime,clock=host"
   # driftfix=slew tunes the x86 MC146818 RTC, which an aarch64 guest doesn't have.
