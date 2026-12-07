@@ -524,11 +524,19 @@ PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select-min.json" FAKE_ANSW
 jq -e '
   .mode == "select"
   and .multiple == false
+  and .allowMultiple == false
   and .selected == []
   and (has("width") | not)
   and (has("maxHeight") | not)
 ' "$select_tmp/select-min.json" >/dev/null || fail "omarchy-menu-select omits unset dimensions and keeps selected empty" "$(cat "$select_tmp/select-min.json")"
 pass "omarchy-menu-select omits unset dimensions and keeps selected empty"
+
+# --allow-multiple opens a single pick that Tab can widen; it is not --multiple.
+PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select-allow.json" FAKE_ANSWER='["One"]' \
+  "$ROOT/bin/omarchy-menu-select" "Simple" "One" "Two" -- --allow-multiple >/dev/null
+jq -e '.allowMultiple == true and .multiple == false' "$select_tmp/select-allow.json" >/dev/null \
+  || fail "omarchy-menu-select asks for a single pick that may widen to several" "$(cat "$select_tmp/select-allow.json")"
+pass "omarchy-menu-select asks for a single pick that may widen to several"
 
 input_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/input.json" FAKE_ANSWER="15" \
   "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 400)

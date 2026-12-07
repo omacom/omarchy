@@ -27,9 +27,11 @@ printf '%s %s\n' "${0##*/}" "$*" >>"$FAKE_CALLS"
 STUB
 done
 
-# Records the rows it was offered, then answers with the pick under test.
+# Records the rows it was offered and how it was asked, then answers with the
+# pick under test.
 cat >"$STUB_DIR/omarchy-menu-select" <<'STUB'
 #!/bin/bash
+printf '%s\n' "$*" >"$FAKE_ARGS"
 cat >"$FAKE_ROWS"
 printf '%s\n' "$FAKE_PICK"
 STUB
@@ -53,15 +55,18 @@ pick() {
 
   : >"$TMPDIR/calls"
   : >"$TMPDIR/rows"
+  : >"$TMPDIR/args"
   HOME="$TMPDIR/home" \
     PATH="$STUB_DIR:$PATH" \
     FAKE_PLUGINS="$TMPDIR/plugins.json" \
     FAKE_CALLS="$TMPDIR/calls" \
     FAKE_ROWS="$TMPDIR/rows" \
+    FAKE_ARGS="$TMPDIR/args" \
     FAKE_PICK="$choice" \
     "$ROOT/bin/omarchy-menu-plugin" "$verb" >/dev/null 2>&1
 
   ROWS=$(cat "$TMPDIR/rows")
+  ARGS=$(cat "$TMPDIR/args")
   CALLS=$(cat "$TMPDIR/calls")
 }
 
@@ -81,10 +86,15 @@ pass "picker offers the id as subtext on every row"
 [[ $CALLS == *"omarchy-plugin-enable tester.clock"* ]] \
   || fail "picker acts on the row that was picked, not the one that shares its name" "$CALLS"
 pass "picker acts on the row that was picked, not the one that shares its name"
+[[ $ARGS != *"--allow-multiple"* ]] || fail "enable stays a single pick" "$ARGS"
+pass "enable stays a single pick"
 
-# Remove is a multi-select: Apply returns the ticked rows as a JSON array, and
-# every picked id is removed from one terminal, each still asking on its own.
+# Remove is a single pick that Tab can widen to several. The answer is a JSON
+# array either way, and every picked id is removed from one terminal, each
+# still asking on its own.
 pick remove "$(jq -cn '["Clock\ttester.clock"]')"
+[[ $ARGS == *"-- --allow-multiple"* ]] || fail "remove may pick several plugins" "$ARGS"
+pass "remove may pick several plugins"
 [[ $CALLS == *"omarchy-plugin-remove tester.clock ||"* ]] \
   || fail "picker removes the plugin whose row was picked" "$CALLS"
 pass "picker removes the plugin whose row was picked"
