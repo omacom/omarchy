@@ -300,6 +300,15 @@ local function regular(workspace)
   return workspace and not workspace.special and workspace.id and workspace.id > 0
 end
 
+local function workspace_selector(workspace)
+  if regular(workspace) then
+    return tostring(workspace.id)
+  end
+  if workspace and not workspace.special then
+    return "name:" .. workspace.name
+  end
+end
+
 -- The workspace id of a slot on a monitor.
 function M.workspace_id(monitor, slot)
   local by_connector = assign(connected())
@@ -324,24 +333,25 @@ end
 -- Show a workspace on a monitor, bringing it over from another or creating it
 -- there. Bringing it over is a move rather than a focus on the current monitor,
 -- which swaps the two monitors' workspaces when it is visible over there.
-local function show(monitor, id)
-  local workspace = hl.get_workspace(id)
+local function show(monitor, selector)
+  selector = tostring(selector)
+  local workspace = hl.get_workspace(selector)
 
   if not workspace then
     hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
-    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
-    workspace = hl.get_workspace(id)
+    hl.dispatch(hl.dsp.focus({ workspace = selector }))
+    workspace = hl.get_workspace(selector)
   end
 
   -- Creation applies workspace monitor rules, which can point to a different
   -- monitor even after focusing this one. Check placement after creation too.
   if workspace and workspace.monitor and workspace.monitor.name ~= monitor.name then
-    hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = monitor.name }))
-    workspace = hl.get_workspace(id)
+    hl.dispatch(hl.dsp.workspace.move({ workspace = selector, monitor = monitor.name }))
+    workspace = hl.get_workspace(selector)
   end
 
   if workspace then
-    monitor:set_workspace(workspace.name)
+    monitor:set_workspace(selector)
   end
 end
 
@@ -387,18 +397,16 @@ end
 local function views()
   local shown = {}
   for _, monitor in ipairs(hl.get_monitors()) do
-    if regular(monitor.active_workspace) then
-      shown[monitor.name] = monitor.active_workspace.id
-    end
+    shown[monitor.name] = workspace_selector(monitor.active_workspace)
   end
   return shown
 end
 
 local function restore_view(monitor, shown)
-  local id = shown[monitor.name]
-  local workspace = id and hl.get_workspace(id)
+  local selector = shown[monitor.name]
+  local workspace = selector and hl.get_workspace(selector)
   if workspace and workspace.monitor and workspace.monitor.name == monitor.name then
-    monitor:set_workspace(workspace.name)
+    monitor:set_workspace(selector)
   end
 end
 
@@ -506,17 +514,18 @@ function M.move_window(slot, follow)
     end
 
     local id = M.workspace_id(monitor, slot)
-    local previous = monitor.active_workspace
+    local visible = id
+    if follow == false then
+      visible = workspace_selector(monitor.active_workspace)
+    end
     reclaim(monitor, id)
     local shown = views()
     hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
     local away = reclaim(monitor, id)
     if away then
       restore_view(away, shown)
-      if follow == false and regular(previous) then
-        show(monitor, previous.id)
-      else
-        show(monitor, id)
+      if visible then
+        show(monitor, visible)
       end
       hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
     end
