@@ -9,6 +9,13 @@ TextInput {
   // Sees every key first; whatever it leaves unaccepted is typed here.
   property Item keyHandler: null
 
+  // Masks what is typed. A prompt that asks for a secret (a PIN, a passphrase) must not draw it
+  // in clear: the menu is the only prompt a bare session has for asking one.
+  property bool password: false
+
+  echoMode: password ? TextInput.Password : TextInput.Normal
+  inputMethodHints: password ? (Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText) : Qt.ImhNone
+
   focus: true
   clip: true
   Keys.priority: Keys.BeforeItem

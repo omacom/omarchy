@@ -540,6 +540,16 @@ jq -e '
 ' "$select_tmp/input.json" >/dev/null || fail "omarchy-menu-input builds the expected JSON payload" "$(cat "$select_tmp/input.json")"
 pass "omarchy-menu-input builds the expected JSON payload"
 
+# A prompt that asks for a secret masks the field; an ordinary one must not, so the flag is
+# opt-in and absent from the payload otherwise.
+PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/input-pw.json" FAKE_ANSWER="1234" \
+  "$ROOT/bin/omarchy-menu-input" "Passkey token PIN" --password >/dev/null
+jq -e '.mode == "input" and .password == true' "$select_tmp/input-pw.json" >/dev/null \
+  || fail "omarchy-menu-input masks a password prompt" "$(cat "$select_tmp/input-pw.json")"
+jq -e 'has("password") | not' "$select_tmp/input.json" >/dev/null \
+  || fail "omarchy-menu-input leaves an ordinary prompt unmasked" "$(cat "$select_tmp/input.json")"
+pass "omarchy-menu-input masks only when asked"
+
 # The Snapshots provider lists systemd-boot's entries. On Limine its menu is
 # hidden, and a search must not run omarchy-snapshot list there: it asks sudo
 # for snapper's table, with no terminal to ask in.
