@@ -9,7 +9,12 @@ monitors_json=$(hyprctl monitors all -j | jq '
   (map({key: (.id | tostring), value: .name}) | from_entries) as $names
   | map(.mirrorOf = (if (.mirrorOf // "none") == "none" then "none" else ($names[.mirrorOf | tostring] // .mirrorOf) end))
 ')
-focused_monitor=$(printf '%s\n' "$monitors_json" | jq -r '[.[] | select(.focused == true)][0].name // ""')
+# The raw name, read NUL-delimited: command substitution would drop a trailing
+# newline and turn a different output into an existing connector name.
+focused_monitor=
+IFS= read -r -d '' focused_monitor < <(
+  printf '%s\n' "$monitors_json" | jq -j '([.[] | select(.focused == true)][0].name // ""), "\u0000"'
+)
 # A user-created headless output can carry a newline in its name. The panel
 # reads this output by line index, so it gets a folded copy while the raw name
 # stays for the brightness lookup below.
@@ -27,7 +32,11 @@ while IFS= read -r -d '' name; do
 done < <(printf '%s\n' "$monitors_json" | jq -j '.[] | select(.disabled != true) | .name, "\u0000"')
 wait
 
-if [[ -n $focused_monitor && -f $brightness_dir/$focused_monitor ]]; then
+# The probes above only write a file for a plain connector name, and command
+# substitution has already dropped any trailing newline from this one. Keep the
+# lookup under the same rule: reading by a name that was never probed would hand
+# the bar the brightness of a different connector.
+if [[ $focused_monitor =~ ^[A-Za-z0-9._-]+$ && -f $brightness_dir/$focused_monitor ]]; then
   cat "$brightness_dir/$focused_monitor"
 else
   echo

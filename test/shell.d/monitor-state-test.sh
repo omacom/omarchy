@@ -159,3 +159,19 @@ probed=$(sort "$brightness_log" | tr '\n' ' ')
 [[ $probed == "eDP-1 " ]] ||
   fail "a name with a newline probes no phantom monitor" "probed: $probed"
 pass "monitor state probes each enabled display once, under its whole name"
+
+# The focused brightness line must not be read through a name that only looks
+# like a real connector once a trailing newline is stripped: that would show the
+# brightness of `DP-1` for an output that is not `DP-1`.
+trailing_newline='[
+  { "name": "eDP-1", "mirrorOf": "none", "disabled": false, "focused": false, "width": 1920, "height": 1080 },
+  { "name": "DP-1", "mirrorOf": "none", "disabled": false, "focused": false, "width": 2560, "height": 1440 },
+  { "name": "DP-1\n", "mirrorOf": "none", "disabled": false, "focused": true, "width": 1280, "height": 720 }
+]'
+
+monitor_state "$trailing_newline"
+assert_line_count "a focused name ending in a newline still answers every line"
+assert_line 0 "" "a focused name ending in a newline reads no brightness"
+jq -e 'map(.brightness) == [42, 42, null]' <<<"${state_lines[7]-}" >/dev/null ||
+  fail "a name ending in a newline gets no brightness" "actual: ${state_lines[7]-<missing>}"
+pass "monitor state never lends one connector's brightness to another"
