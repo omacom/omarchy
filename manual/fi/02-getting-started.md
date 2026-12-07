@@ -1,47 +1,76 @@
-# Aloittaminen
+# Omarchyn asentaminen
 
-Omarchy asennetaan ISO:n avulla. Voit valita koko levyn asennuksen, joka ottaa haltuunsa koko levyn, tai vapaan tilan asennuksen, joka sijoittaa Omarchyn levyn varaamattomaan tilaan — näin teet kaksoiskäynnistyksen Windowsin tai toisen käyttöjärjestelmän rinnalla (katso [kaksoiskäynnistysasennus](50-dual-boot-install.md) — huomaa, että sinun on ensin poistettava BitLocker käytöstä Windowsissa). Kummassakin tapauksessa asennus käyttää oletuksena täyttä salausta, ja koko levyn vaihtoehto tyhjentää valitun levyn, joten muista ottaa varmuuskopio ennen olemassa olevan levyn käyttämistä!
+Apple Silicon -Macilla asennat sen sen sijaan macOS:stä, ilman ISOa tai USB-tikkua. Katso [Omarchy Apple Siliconille](05-mac-support.md#omarchy-for-apple-silicon).
 
-Apple Silicon Macilla asennat sen sen sijaan macOS:stä, ilman ISO:a tai USB-tikkua. Katso [Omarchy Apple Siliconille](44-mac-support.md#omarchy-for-apple-silicon).
+Muilla tuetuilla koneilla Omarchy asentuu USB-tikulta alle minuutissa nopeimmilla moderneilla koneilla ja enintään 5 minuutissa vanhemmallakin tietokoneella. Asennus on aina täysin salattu, ja koko levyn asennus pyyhkii valitun aseman, joten muista ottaa varmuuskopio ennen kuin käytät olemassa olevaa asemaa!
 
-[Lataa Omarchy ISO](https://omarchy.org/) ensin, laita se USB-tikulle (käytä Windowsissa [Rufus](https://rufus.ie/), Macilla [balenaEtcher](https://etcher.balena.io/) tai Linuxissa [caligula](https://github.com/ifd3f/caligula)) ja käynnistä tikulta.
+1. [Lataa Omarchy ISO](https://omarchy.org/) koneellesi (katso [mikä ISO](#which-iso) alta).
+2. Pane se USB-tikulle. Käytä Windowsissa [Rufus](https://rufus.ie/), Macissa [balenaEtcher](https://etcher.balena.io/) tai Linuxissa [caligula](https://github.com/ifd3f/caligula).
+3. Kytke **Secure Boot** pois päältä UEFI-asetuksistasi (laiteohjelmistonäyttö, jota vanhemmat PC:t kutsuvat BIOSiksi), mutta jätä **TPM 2.0** päälle. Omarchy tukee Secure Bootia, mutta USB-tikku itse ei vielä voi käynnistyä sen ollessa päällä, joten [asetat sen käyttöön](49-security.md#secure-boot) kun Omarchy on asennettu.
+4. Käynnistä tikulta.
+5. Vastaa määrityskysymyksiin ja vahvista ne näin:
 
-_Sinun on poistettava Secure Boot ja/tai TPM käytöstä BIOSissa. Sinun on poistettava ne käytöstä, jotta voit asentaa Omarchyn. Ne ovat Microsoftin suojausjärjestelmiä, jotka on tarkoitettu Windowsille ja Microsoftiin kytköksissä oleville Linux-jakeluille._
+![Asentajan yhteenvetotaulukko vastauksistasi, sen alla Kyllä ja "Ei, muuta sitä"](images/install-config.webp)
 
-Vastaa sitten määrityskysymyksiin ja vahvista ne näin:
+6. Valitse asema asennustasi varten, istu alas ja katso asennusesityksen etenemistä.
 
- ![install-config](images/install-config.webp)
-
-Valitse sitten levy asennustasi varten ja istu alas seuraamaan asennusnäytöstä. Se voi valmistua alle minuutissa nopeimmilla nykyaikaisilla koneilla, mutta sen ei pitäisi kestää yli 5 minuuttia edes vanhemmalla tietokoneella.
-
- ![install-done](images/install-done.webp)
+![Asentaja ilmoittaa, että Omarchy asennettiin 2,51 sekunnissa, ja Reboot Now -painike](images/install-done.webp)
 
 Nyt olet valmis Omarchyyn!
 
+Etkö ole valmis asentamaan? Paina `Space` asentajan tervetulonäytöllä kokeillaksesi täyttä Omarchy-työpöytää koskematta levyihisi. Koneesi laitteisto ja ajurit määritetään istuntoa varten, joten voit testata Wi-Fiä, ääntä, teemoja ja sovelluksia oikeasti.
+
+### Mikä ISO
+
+ISOja on kolme, joten valitse koneellesi sopiva:
+
+- **x86** PC:ille, joissa on Intel- tai AMD-prosessori.
+- **ARM** NVIDIA DGX Sparkille, ASUSin ja Dellin RTX Spark -kannettaville ja Raspberry Pi 4:lle.
+- **Snapdragon** kannettaville, joissa on Qualcomm Snapdragon -prosessori.
+
+Manner-Kiinassa lataa sen sijaan Kiina-version ISOT osoitteesta [omarchy.cn](https://omarchy.cn/).
+
+### Koko levy vai kaksoiskäynnistys
+
+Asentaja tarjoaa kahdenlaisia asennuksia:
+
+- **Koko levyn asennus** valtaa koko aseman ja pyyhkii sen.
+- **Vapaan tilan asennus** sijoittaa Omarchyn aseman varaamattomaan tilaan. Siten kaksoiskäynnistät Windowsin tai toisen käyttöjärjestelmän rinnalla. Sinun on ensin kytkettävä BitLocker pois päältä Windowsissa. Katso [kaksoiskäynnistysasennus](04-dual-boot-install.md).
+
 ### Käytä langallista tai 2.4ghz-näppäimistöä!
 
-Koko levyn salaus ei salli salasanan syöttämistä Bluetooth-näppäimistöltä käynnistyksen yhteydessä. Aivan kuten et voi käyttää Bluetooth-näppäimistöä PC:n BIOSiin siirtymiseen. Tarvitset näppäimistön, joka käyttää joko 2.4ghz-sovitinta tai kaapelia (joka on muutenkin paljon mukavampi viiveen kannalta!). Itse rakastan [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+Koko levyn salaus ei anna sinun syöttää salasanaa Bluetooth-näppäimistöltä käynnistyksessä, aivan kuten et voi käyttää Bluetooth-näppäimistöä PC:n BIOSiin siirtymiseen. Tarvitset näppäimistön, joka käyttää joko 2.4ghz-donglea tai kaapelia (mikä on muutenkin paljon mukavampaa viiveen kannalta!). Itse rakastan [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard) -näppäimistöä!
 
 ### Asentaminen toiselle omistajalle
 
-Jos valmistelet konetta jollekin toiselle — perheenjäsenelle, uudelle työntekijälle, ostajalle — sinun ei pitäisi vastata henkilökohtaisiin kysymyksiin heidän puolestaan. Paina `Ctrl + C` asennusohjelman aivan ensimmäisellä näytöllä (näppäimistön valinta), niin Omarchy tarjoaa mahdollisuuden valmistella kone sen sijaan toiselle omistajalle. Järjestelmä asentuu heti, mutta kaikki henkilökohtainen määritys — näppäimistöasettelu, käyttäjänimi, salasana — lykkääntyy siihen, kun kone käynnistyy ensimmäisen kerran. Levy salataan silti oletuksena, ja salasanasta, jonka uusi omistaja valitsee ensimmäisellä käynnistyskerralla, tulee myös salaussalasana. (Jo käyttämäsi kone voidaan luovuttaa myös ilman uudelleenasennusta — katso [tietokoneen nollaaminen](48-security.md).)
+Jos valmistelet konetta jollekin toiselle (perheenjäsenelle, uudelle työntekijälle, ostajalle), sinun ei pitäisi vastata henkilökohtaisiin kysymyksiin heidän puolestaan. Paina `Ctrl + C` asentajan aivan ensimmäisellä näytöllä (näppäimistön valinta), niin Omarchy tarjoaa sen sijaan koneen valmistelemista toiselle omistajalle.
+
+Järjestelmä asentuu heti, mutta kaikki henkilökohtainen määritys (näppäimistöasettelu, käyttäjätunnus, salasana) lykkääntyy, kunnes kone käynnistyy ensimmäisen kerran. Asema on silti salattu, ja salasanasta, jonka uusi omistaja valitsee tuolla ensimmäisellä käynnistyksellä, tulee myös salaussalasana.
+
+Jo käyttämäsi kone voidaan luovuttaa myös ilman uudelleenasennusta. Katso [tietokoneen nollaaminen](49-security.md).
 
 ### Valvomattomat asennukset
 
-ISO voi asentua myös täysin itsenäisesti — ilman näppäimistöä, ilman ohjattua toimintoa — kun sen määritys annetaan sille toisella levyllä. Näin Omarchya kannattaa käsitellä VM:ien ja konelaivueiden peruslevykuvana. Katso [valvomattomat asennukset](51-unattended-installs.md).
+ISO voi myös asentua täysin itsestään, ilman näppäimistöä ja ilman ohjattua toimintoa, kun sille annetaan määrityksensä toisella asemalla. Siten Omarchya käsitellään peruslevykuvana VM:ille ja konelaivueille. Katso [valvomattomat asennukset](06-unattended-installs.md).
 
 ### Salaus
 
-Omarchy asennetaan aina salauksen kanssa. Se on turvallinen ja vastuullinen valinta jokaiselle tietokoneelle, joka voi mahdollisesti kadota tai tulla varastetuksi. Et halua kenenkään, joka pääsee käsiksi laitteistoosi, pääsevän käsiksi tietoihisi!
+Ilman salausta ei voi asentaa. Se on turvallinen ja vastuullinen valinta jokaiselle tietokoneelle, joka voi mahdollisesti kadota tai tulla varastetuksi. Et halua kenenkään, jolla on pääsy laitteistoosi, pääsevän käsiksi tietoihisi!
 
-Koneelle, jonka on käynnistyttävä ilman, että kukaan on paikalla kirjoittamassa levysalasanaa, kuten etäkoneelle tai koneelle, jonka olet luovuttanut agentille, ota sen sijaan käyttöön [Salasanaton kirjautuminen](48-security.md#passwordless-login).
+Koneelle, jonka on käynnistyttävä ilman, että kukaan on paikalla kirjoittamassa levysalasanaa, kuten etäkoneelle tai koneelle, jonka olet luovuttanut agentille, ota sen sijaan käyttöön [Salasanaton kirjautuminen](49-security.md#passwordless-login).
 
 ### Kieli
 
-Omarchy puhuu 50 kieltä — samaa valikoimaa kuin omarchy.org — ja englanti on oletus. Vaihtaaksesi avaa Omarchy-valikko ja siirry kohtaan _Asetukset > Alue > Kieli_ tai aja terminaalissa `omarchy language <code>` (`omarchy language list` näyttää koodit). Valikko, työpöytä ja Omarchyn omat ilmoitukset vaihtavat kielen heti, ja jokainen sen jälkeen avaamasi sovellus seuraa myös. Jo auki olleet sovellukset vaihtavat, kun käynnistät ne uudelleen.
+Omarchy puhuu 50 kieltä, sama valikoima kuin omarchy.org, ja englanti on oletus. Vaihtaaksesi avaa Omarchy-valikko ja siirry kohtaan _Setup > Region > Language_ tai aja terminaalissa `omarchy language <code>` (`omarchy language list` näyttää koodit). Valikko, työpöytä ja Omarchyn omat ilmoitukset vaihtavat kielen heti, ja jokainen sen jälkeen avaamasi sovellus seuraa myös. Jo avoinna olleet sovellukset vaihtavat, kun käynnistät ne uudelleen.
 
-Pitääksesi kielen mutta kirjoittaaksesi päivämäärät, ajat, numerot, rahan, yksiköt ja paperikoot niin kuin toisella alueella tehdään (esimerkiksi englanti eurooppalaisilla päivämäärillä ja 24 tunnin kellolla), valitse alue kohdasta _Asetukset > Alue > Muotoilut_, jossa jokaisen valinnan kohdalla näkyy esimerkki, tai aja `omarchy region formats <code>` (`omarchy region formats list` näyttää koodit). _Sama kuin kieli_ palaa takaisin kielen omiin muotoihin. Kielenvaihdon tavoin se koskee sovelluksia, jotka avaat sen jälkeen.
+![Omarchy-valikko vaihtamassa englannin, katalaanin, kreikan, puolan ja sinhalan välillä](images/language-menu.webp)
+
+Säilyttääksesi kielen mutta kirjoittaaksesi päivämäärät, ajat, numerot, rahat, yksiköt ja paperikoot kuten toisella alueella tehdään (sanotaan englanti eurooppalaisilla päivämäärillä ja 24 tunnin kellolla), valitse alue kohdasta _Setup > Region > Formats_, jossa jokaisen valinnan kohdalla näkyy esimerkki, tai aja `omarchy region formats <code>` (`omarchy region formats list` näyttää koodit). _Same as language_ palaa takaisin kielen omiin muotoihin. Kielen vaihdon tavoin se ulottuu sovelluksiin, jotka avaat sen jälkeen.
+
+Omarchyta on kahta versiota. Kiina-versiossa on Omarchyn Kiina-peilit (palvelimet, joilta päivitykset ladataan) ja sovellukset, jotka toimivat Manner-Kiinassa estettyjen sovellusten sijaan, niiden pikanäppäimineen. Globaali versio on kaikki muu. Asentaja valitsee Kiina-version Manner-Kiinan aikavyöhykkeen perusteella.
+
+Vaihtaaksesi valitse _China_ tai _Global_ kohdasta _Setup > Region > Edition_ tai aja `omarchy region set cn` tai `omarchy region set global`. Se lisää version sovellukset ja pikanäppäimet ja päivittää järjestelmän sen peileiltä heti; kehittäjätyökalut kuten npm, pip ja Go seuraavat seuraavan uudelleenkäynnistyksesi jälkeen.
 
 ### Apua, jos jäät jumiin
 
-Jos jäät jumiin, löydät yleensä jonkun, joka on valmis auttamaan, _#omarchy-help_-kanavalta [yhteisön Discordissa](https://omarchy.org/discord).
+Jos jäät jumiin, löydät yleensä jonkun halukkaan auttamaan _#omarchy-help_-kanavalta [yhteisön Discordissa](https://omarchy.org/discord).

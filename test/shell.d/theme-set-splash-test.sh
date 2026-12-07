@@ -303,9 +303,26 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
 
   ns_esp=/boot
   if [[ -f /etc/default/limine ]]; then
-    configured_esp=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\'']*\).*/\1/p' /etc/default/limine | tail -n 1)
+    configured_esp=$(sed -n \
+      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      /etc/default/limine | tail -n 1)
     ns_esp=${configured_esp:-$ns_esp}
   fi
+
+  # Keep the namespace isolated from any host systemd-boot /efi mount and let
+  # the bind-mounted scratch ESP satisfy the msdos filesystem check.
+  printf '#!/bin/bash\necho limine\n' >"$ns_bin/omarchy-boot-backend"
+  cat >"$ns_bin/stat" <<EOF
+#!/bin/bash
+if [[ "\$*" == "-f -c %T $ns_esp" ]]; then
+  echo msdos
+  exit 0
+fi
+exec /usr/bin/stat "\$@"
+EOF
+  chmod +x "$ns_bin/omarchy-boot-backend" "$ns_bin/stat"
 
   run_in_ns() {
     local bg=$1 fg=$2 accent=$3 err=$4
@@ -347,3 +364,99 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
 else
   skip "unshare mount namespace unavailable; skipping real shutdown.png publishing test"
 fi
+
+# omarchy-theme-set-splash-colors resolves the ESP on both Limine and
+# systemd-boot, including free-space /efi mounts and varied ESP_PATH syntax.
+awk '
+  /^resolve_esp\(\) \{/ { copying = 1 }
+  copying { print }
+  /^}/ { copying = 0 }
+' "$ROOT/bin/omarchy-theme-set-splash-colors" >"$test_tmp/resolve_esp.sh"
+
+resolve_esp_case() {
+  bash -c '
+    set -euo pipefail
+    source "$1"
+    fstype=$2
+    findmnt() { echo "$fstype"; }
+    resolve_esp "$3" "$4"
+  ' _ "$test_tmp/resolve_esp.sh" "$1" "$2" "$3"
+}
+
+printf 'ESP_PATH="/efi"\n' >"$test_tmp/limine-quoted.conf"
+printf "ESP_PATH='/boot/efi' # comment\n" >"$test_tmp/limine-single.conf"
+printf 'ESP_PATH="/boot/My #1 ESP" # trailing\n' >"$test_tmp/limine-spaces.conf"
+printf 'ESP_PATH=/boot/unquoted # trailing\n' >"$test_tmp/limine-unquoted.conf"
+printf 'ESP_PATH=/first\nESP_PATH=/second\n' >"$test_tmp/limine-dup.conf"
+
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-quoted.conf") == /efi ]] || fail "limine honors double-quoted ESP_PATH"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-single.conf") == /boot/efi ]] || fail "limine honors single-quoted ESP_PATH with trailing comment"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-spaces.conf") == "/boot/My #1 ESP" ]] || fail "limine preserves spaces and # inside quoted ESP_PATH"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-unquoted.conf") == /boot/unquoted ]] || fail "limine strips trailing comments on unquoted ESP_PATH"
+[[ $(resolve_esp_case "" limine "$test_tmp/limine-dup.conf") == /second ]] || fail "limine uses the last ESP_PATH entry"
+[[ $(resolve_esp_case vfat limine "$test_tmp/missing") == /boot ]] || fail "limine without config defaults ESP to /boot"
+[[ $(resolve_esp_case vfat none "$test_tmp/missing") == /boot ]] || fail "backend none without config defaults ESP to /boot"
+# On systemd-boot, $BOOT as omarchy-boot-partitions names it, and nothing where
+# it refuses: never a guess at /efi, which may be Windows' ESP.
+systemd_boot_esp() {
+  bash -c 'source "$1"; partitions=$2; omarchy-boot-partitions() { [[ -n $partitions ]] && printf "%s\n" "$partitions"; }; resolve_esp systemd-boot "$3"' \
+    _ "$test_tmp/resolve_esp.sh" "$1" "$test_tmp/missing"
+}
+[[ $(systemd_boot_esp $'/boot\t/boot') == /boot ]] || fail "systemd-boot writes to its ESP at /boot"
+[[ $(systemd_boot_esp $'/efi\t/efi') == /efi ]] || fail "systemd-boot writes to its ESP at /efi"
+[[ $(systemd_boot_esp $'/efi\t/boot') == /boot ]] || fail "systemd-boot writes beside the images on an XBOOTLDR partition next to Windows' ESP"
+[[ -z $(systemd_boot_esp "") ]] || fail "systemd-boot writes nowhere when the partitions can't be told"
+pass "omarchy-theme-set-splash-colors resolves the ESP on both Limine and systemd-boot"
+
+# Exercise the actual ESP writer loop: two managed backends pointing at distinct
+# ESPs both receive the credential, duplicate ESPs write once, and non-FAT
+# targets are rejected without writing.
+awk '
+  /^(publish|resolve_esp|write_esp_credentials)\(\) \{/ { copying = 1 }
+  copying { print }
+  /^}/ { copying = 0 }
+' "$ROOT/bin/omarchy-theme-set-splash-colors" >"$test_tmp/esp_writer.sh"
+
+run_writer() {
+  bash -c '
+    set -euo pipefail
+    source "$1"
+    SYSTEM_DIR=$2/system CREDENTIAL=loader/credentials/omarchy-splash.cred
+    colors=$(printf "background=#112233\nforeground=#aabbcc\naccent=#445566\nerror=#ff0011")
+    staged=""
+    eval "$3"
+  ' _ "$test_tmp/esp_writer.sh" "$test_tmp" "$1"
+}
+
+mkdir -p "$test_tmp/esp-limine" "$test_tmp/esp-sboot" "$test_tmp/esp-nonfat"
+printf 'ESP_PATH="%s/esp-limine"\n' "$test_tmp" >"$test_tmp/limine-multi.conf"
+run_writer '
+  eval "$(declare -f resolve_esp | sed "1s/resolve_esp/real_resolve_esp/")"
+  resolve_esp() { [[ $1 == systemd-boot ]] && echo "'"$test_tmp"'/esp-sboot" || real_resolve_esp "$@"; }
+  stat() { echo msdos; }
+  write_esp_credentials "'"$test_tmp"'/limine-multi.conf" limine systemd-boot
+' || fail "two managed backends with distinct ESPs write both"
+grep -qx 'background=#112233' "$test_tmp/esp-limine/loader/credentials/omarchy-splash.cred" ||
+  fail "limine ESP received splash credential"
+grep -qx 'background=#112233' "$test_tmp/esp-sboot/loader/credentials/omarchy-splash.cred" ||
+  fail "systemd-boot ESP received splash credential"
+
+: >"$test_tmp/write-count.log"
+run_writer '
+  resolve_esp() { echo "'"$test_tmp"'/esp-sboot"; }
+  stat() { echo msdos; }
+  publish() { echo "$1" >>"'"$test_tmp"'/write-count.log"; }
+  write_esp_credentials "'"$test_tmp"'/missing" limine systemd-boot
+' || fail "duplicate ESP paths succeed"
+[[ $(wc -l <"$test_tmp/write-count.log") -eq 1 ]] ||
+  fail "duplicate ESP paths are written only once" "$(cat "$test_tmp/write-count.log")"
+
+if writer_err=$(run_writer '
+  resolve_esp() { echo "'"$test_tmp"'/esp-nonfat"; }
+  write_esp_credentials "'"$test_tmp"'/missing" systemd-boot
+' 2>&1); then
+  fail "non-FAT ESP must be rejected"
+fi
+[[ $writer_err == *"is not mounted"* && ! -e $test_tmp/esp-nonfat/loader/credentials/omarchy-splash.cred ]] ||
+  fail "non-FAT ESP fails with not-mounted error and writes nothing" "$writer_err"
+pass "omarchy-theme-set-splash-colors writes every distinct vfat ESP and rejects non-FAT targets"
