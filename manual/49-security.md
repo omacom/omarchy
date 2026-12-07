@@ -33,6 +33,20 @@ Some machines have to start with nobody there to type the disk password: a remot
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 
+## SSH keys
+
+Every computer can have an SSH key of its own, so nothing secret is ever copied between them, and losing a laptop means removing one key. Run `omarchy ssh key` to see this computer's public key. The first time, it creates one.
+
+On a computer with a TPM, the security chip built into most laptops since 2016, the key is bound to that chip. It works without a passphrase or a prompt, and its file is useless on any other machine, so it can't be copied off and used elsewhere. A program running as you on this computer can still use it while it runs. Log out and back in after creating it, so every app knows about it. Without a TPM, you get an ordinary key file. TPM keys are ECDSA, not Ed25519, which GitHub and OpenSSH both accept.
+
+To use the key between your computers:
+
+1. Run `omarchy ssh publish` on each computer. It copies the public key and opens GitHub's page for adding it. That's also what lets you `git push` over SSH.
+2. On a computer you want to log in to, pick _Setup > Security > SSHD_ and choose to grab your keys from GitHub.
+3. When you add or retire a computer, run `omarchy ssh sync` on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone.
+
+GitHub removes keys that haven't been used with it for a year. A computer that only ever logs in to your other computers will drop off that way, and the next sync removes its access.
+
 ## SSH agent
 
 If your SSH key has a passphrase, you're asked for it every time you `ssh` or `git push`. An SSH agent holds the unlocked key for you, so you type the passphrase once. Omarchy doesn't run one out of the box, but it's one step to turn on:

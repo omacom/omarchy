@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# omarchy:summary=Add this machine's SSH public key to your GitHub account
+
+set -e
+
+# Pasted by hand on purpose: adding it through gh would need a token that may
+# manage the account's SSH keys, and any program on this machine could then use
+# that token to add a key of its own.
+URL="https://github.com/settings/ssh/new"
+
+key=$(omarchy-ssh-key)
+
+if [[ -n ${WAYLAND_DISPLAY:-} ]] && wl-copy <<<"$key" && omarchy-launch-browser "$URL" >/dev/null 2>&1; then
+  echo "Your public key is on the clipboard. Paste it into the GitHub page that just opened."
+else
+  echo "Add this key at $URL:"
+  echo
+  echo "$key"
+fi
+
+echo "Title it $(uname -n), so you can tell your machines apart."

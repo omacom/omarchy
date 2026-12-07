@@ -63,6 +63,9 @@ omarchy security fingerprint           # Fingerprint for sudo, polkit and the lo
 omarchy security fido2                 # Security key for sudo and polkit
 omarchy security sshd                  # SSH server, firewall, and an authorized key
 omarchy security ssh agent
+omarchy ssh key                        # This machine's SSH public key; created on first use, bound to the TPM where there is one
+omarchy ssh publish                    # Add that key to the user's GitHub account
+omarchy ssh sync [GITHUB-USER]         # Authorize a GitHub account's keys to log in here, dropping ones removed there
 omarchy security sudoless docker
 omarchy security passwordless sudo [MINUTES|permanent]
 omarchy security passwordless login [1|3|always]
