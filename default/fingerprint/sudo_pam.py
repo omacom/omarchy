@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Switch the standard Omarchy sudo fingerprint rules as a single edit."""
+"""Switch the standard Omarchy fingerprint PAM rules as a single edit."""
 import fcntl
 import os
 from pathlib import Path
@@ -9,6 +9,8 @@ import sys
 import tempfile
 
 PAM = Path("/etc/pam.d/sudo")
+POLKIT = Path("/etc/pam.d/polkit-1")
+VENDOR_POLKIT = Path("/usr/lib/pam.d/polkit-1")
 GATE = b"auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
 FINGERPRINT = b"auth      sufficient pam_fprintd.so"
 PASSWORD = b"auth include system-auth".split()
@@ -32,7 +34,7 @@ def rules(contents):
         and lines[index - 1] == REARM_MARKER):
       continue
     if kind.lstrip(b"-") not in (b"auth", b"password", b"account", b"session") or kind == b"-auth" or fields[-1].endswith(b"\\"):
-      raise ValueError("Custom sudo PAM configuration")
+      raise ValueError("Custom PAM configuration")
     if kind == b"auth":
       auth.append((index, fields))
   # Omarchy can also put its independent security-key method before sudo's
@@ -44,29 +46,37 @@ def rules(contents):
   if methods in (fingerprint + [PASSWORD], fingerprint + [FIDO, PASSWORD], [FIDO] + fingerprint + [PASSWORD]):
     first = methods.index(fingerprint[0])
     return auth[-1][0], (auth[first][0], auth[first + 1][0]), methods[first + 2] == FIDO
-  raise ValueError("Custom sudo PAM configuration")
+  raise ValueError("Custom PAM configuration")
 
 
-def enabled(path=PAM):
+def read_stack(path, fallback):
   try:
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-      return None
-    _, pair, _ = rules(path.read_bytes())
+  except FileNotFoundError:
+    if fallback is None:
+      raise
+    path = fallback
+    info = path.lstat()
+  if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+    raise ValueError("Custom PAM configuration")
+  return path, info, path.read_bytes()
+
+
+def enabled(path=PAM, fallback=None):
+  try:
+    _, _, original = read_stack(path, fallback)
+    _, pair, _ = rules(original)
     return bool(pair)
   except (OSError, ValueError):
     return None
 
 
-def configure(path, enable):
+def configure(path, enable, fallback=None):
   # Lock the directory, since this operation replaces the target inode.
   directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
   try:
     fcntl.flock(directory, fcntl.LOCK_EX)
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-      raise ValueError("Custom sudo PAM configuration")
-    original = path.read_bytes()
+    source, info, original = read_stack(path, fallback)
     password, pair, before_key = rules(original)
     if bool(pair) == enable:
       return
@@ -82,19 +92,23 @@ def configure(path, enable):
     else:
       del lines[pair[1]]
       lines[pair[0]:pair[0] + 1] = [POSITION + b"\n"] if before_key else []
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".omarchy-sudo-")
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".omarchy-pam-")
     try:
       with os.fdopen(fd, "wb") as staged:
         staged.writelines(lines)
         staged.flush()
         os.fchown(fd, info.st_uid, info.st_gid)
-        shutil.copystat(path, name)
+        shutil.copystat(source, name)
         os.utime(name)
         os.fsync(fd)
-      current = path.lstat()
+      current = source.lstat()
       if (current.st_ino, current.st_ctime_ns) != (info.st_ino, info.st_ctime_ns):
-        raise ValueError("The sudo PAM configuration changed. Try again.")
-      os.replace(name, path)
+        raise ValueError("The PAM configuration changed. Try again.")
+      if source == path:
+        os.replace(name, path)
+      else:
+        # The vendor stack stays intact. Do not overwrite a newly created local policy.
+        os.link(name, path)
     finally:
       Path(name).unlink(missing_ok=True)
   finally:
@@ -105,9 +119,12 @@ if __name__ == "__main__":
   if sys.argv[1:] == ["status"]:
     print({True: "enabled", False: "disabled", None: "custom"}[enabled()])
     sys.exit(0)
-  if len(sys.argv) != 2 or sys.argv[1] not in ("enable", "disable") or os.geteuid() != 0:
-    sys.exit("Run as an administrator with enable or disable.")
+  if len(sys.argv) != 2 or sys.argv[1] not in ("enable", "disable", "enable-system-prompts") or os.geteuid() != 0:
+    sys.exit("Run as an administrator with enable, disable or enable-system-prompts.")
   try:
-    configure(PAM, sys.argv[1] == "enable")
+    if sys.argv[1] == "enable-system-prompts":
+      configure(POLKIT, True, VENDOR_POLKIT)
+    else:
+      configure(PAM, sys.argv[1] == "enable")
   except (OSError, ValueError) as error:
     sys.exit(str(error))

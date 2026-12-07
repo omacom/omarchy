@@ -36,6 +36,7 @@ Item {
   // idle | auth | setup | enroll | verify | secure | done | failed | full
   // (full: the reader already holds all ten fingers)
   property string phase: "idle"
+  property bool savedDuringSetup: false
   property string finger: ""
   property string managedReader: ""
   property int stage: 0
@@ -50,11 +51,12 @@ Item {
   property bool pendingStart: false
   // A registration asked for while the last run's helper was still stopping.
   property bool pendingBegin: false
+  property bool pendingResume: false
 
   readonly property bool busy: ["auth", "setup", "enroll", "verify", "secure"].indexOf(phase) !== -1
   readonly property real progress: Model.progress(phase, stage, stages)
   // "line", "terminal" or "log" once a run has failed: see the model.
-  readonly property string failureKind: phase === "failed" ? Model.failureKind(failure) : ""
+  readonly property string failureKind: phase === "failed" && failure !== "" ? Model.failureKind(failure) : ""
 
   // Registers the next free finger: reads what the reader holds, then starts.
   function begin() {
@@ -74,6 +76,7 @@ Item {
     failure = ""
     dismissed = false
     pendingStart = true
+    savedDuringSetup = false
     configured = false
     pendingEnrolled = []
     statusProc.running = true
@@ -90,10 +93,11 @@ Item {
     start()
   }
 
-  function start(reader, slot) {
+  function start(reader, slot, resume) {
     if (run.running) return
     managedReader = reader || ""
-    if (reader) {
+    savedDuringSetup = !!resume
+    if (reader || resume) {
       stage = 0
       stages = 0
       scanType = ""
@@ -122,12 +126,12 @@ Item {
       run.command = ["bash", "-c",
         'mkdir -p "${0%/*}"\n' +
         'if [[ -f $1 && -x $2 ]]; then\n' +
-        '  exec pkexec "$2" enroll "$4" 2>"$0"\n' +
+        '  exec pkexec "$2" enroll "$4" "${@:6}" 2>"$0"\n' +
         'else\n' +
-        '  omarchy-shell -q omarchy.polkit expect "$3 enroll $4" "$5"\n' +
-        '  exec pkexec "$3" enroll "$4" 2>"$0"\n' +
+        '  omarchy-shell -q omarchy.polkit expect "$3 enroll $4${6:+ $6}" "$5"\n' +
+        '  exec pkexec "$3" enroll "$4" "${@:6}" 2>"$0"\n' +
         'fi',
-        logPath, policyPath, packagedHelper, helper, finger, reason]
+        logPath, policyPath, packagedHelper, helper, finger, reason].concat(resume ? ["--resume"] : [])
     }
     run.running = true
   }
@@ -144,6 +148,7 @@ Item {
     stopped.stop()
     pendingStart = false
     pendingBegin = false
+    pendingResume = false
     statusProc.running = false
     phase = "idle"
     hint = ""
@@ -155,6 +160,9 @@ Item {
     if (managedReader) {
       phase = "idle"
       managementRequested()
+    } else if (savedDuringSetup) {
+      if (run.running) pendingResume = true
+      else start("", finger, true)
     } else begin()
   }
 
@@ -188,6 +196,9 @@ Item {
       hint = event.value
       break
     case "enrolled":
+      savedDuringSetup = !managedReader && !demo
+      hint = ""
+      break
     case "matched":
       hint = ""
       break
@@ -209,6 +220,11 @@ Item {
       if (root.cancelling) {
         root.cancelling = false
         if (root.pendingBegin) root.begin()
+        return
+      }
+      if (root.pendingResume) {
+        root.pendingResume = false
+        root.resumeAfterFailure()
         return
       }
       if (exitCode === 0 || root.phase === "done" || root.phase === "failed") return

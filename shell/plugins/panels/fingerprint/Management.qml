@@ -19,7 +19,7 @@ Item {
   readonly property bool busy: listing || action !== ""
   property bool scanning: false
   property string verifyFinger: ""
-  readonly property bool authorizing: (action === "verify" && !scanning) || action === "remove" || action === "sudo-on" || action === "sudo-off" || action === "prepare-lock"
+  readonly property bool authorizing: (action === "verify" && !scanning) || action === "remove" || action === "sudo-on" || action === "sudo-off" || action === "prepare-lock" || action === "system-prompts"
   signal refreshed(bool readerChanged)
   signal renamed()
 
@@ -146,6 +146,10 @@ Item {
         root.verification = null
         root.matched = true
         root.notice = Commons.I18n.t("fingerprint.matched")
+        if (next === "system-prompts") {
+          root.runAuthorized(next, ["/usr/share/omarchy/default/fingerprint/sudo_pam.py", "enable-system-prompts"], Commons.I18n.t("fingerprint.enableSystemPrompts"))
+          return
+        }
         if (next === "sudo-on") { root.sudoPam(true); return }
         if (next === "lock-on") {
           if (!root.state.lockPam) {

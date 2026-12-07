@@ -381,6 +381,13 @@ FocusScope {
         implicitHeight: 1
         color: Qt.rgba(1, 1, 1, 0.16)
       }
+      Action {
+        Layout.fillWidth: true
+        visible: view.hasPrints && ctl.state.systemPrompts === false
+        enabled: !ctl.busy
+        text: Commons.I18n.t("fingerprint.enableSystemPrompts")
+        onClicked: ctl.verify("any", "system-prompts")
+      }
       Setting {
         label: Commons.I18n.t("fingerprint.unlockSetting")
         checked: ctl.state.lock

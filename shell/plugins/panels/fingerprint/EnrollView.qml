@@ -192,8 +192,8 @@ Item {
     Ui.Button {
       id: backButton
       anchors.horizontalCenter: parent.horizontalCenter
-      visible: view.ctl.phase === "failed" && !!view.ctl.managedReader
-      text: Commons.I18n.t("fingerprint.backToSaved")
+      visible: view.ctl.phase === "failed" && (!!view.ctl.managedReader || view.ctl.savedDuringSetup)
+      text: view.ctl.managedReader ? Commons.I18n.t("fingerprint.backToSaved") : Commons.I18n.t("fingerprint.tryAgain")
       foreground: "white"
       bordered: true
       focusable: true

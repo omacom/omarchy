@@ -164,6 +164,7 @@ def capacity(props):
 
 def empty_snapshot():
   return {"readers": [], "reader": "", "prints": [], "capacity": 0,
+          "systemPrompts": sudo_pam.enabled(sudo_pam.POLKIT, sudo_pam.VENDOR_POLKIT),
           "lockPam": LOCK_PAM.exists(), "lock": LOCK_PAM.exists() and not LOCK_OFF.exists(),
           "sudo": {True: "on", False: "off", None: "custom"}[sudo_pam.enabled()]}
 

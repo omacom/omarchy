@@ -69,6 +69,7 @@ STUB
 cat > "$scratch/bin/fprintd-verify" <<'STUB'
 #!/bin/bash
 echo verify >> "$CALL_LOG"
+[[ -z ${VERIFY_OUTPUT:-} ]] || printf '%s\n' "$VERIFY_OUTPUT"
 exit "${VERIFY_STATUS:-1}"
 STUB
 # fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
@@ -422,3 +423,29 @@ grep -qx ready "$scratch/status" && ! grep -qx configured "$scratch/status" ||
 SCAN_TYPE=press bash "$helper" status > "$scratch/status"
 grep -qx configured "$scratch/status" || fail "a configured reader with no prints opens management"
 pass "fingerprint management requires a connected reader when no fingers are saved"
+
+# Keep pkexec's trusted PATH in production. In this private copy every command
+# that talks to the sensor, installs packages or writes PAM is a fixture.
+if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
+  as_root=()
+  (( EUID == 0 )) || as_root=(unshare -Ur)
+  sed -i "s|^  export PATH=.*|  export PATH=$scratch/bin:$ROOT/bin:/usr/bin|" "$helper"
+  mkfifo "$scratch/cancel"
+  exec {panel}<>"$scratch/cancel"
+  run_resume() {
+    : > "$CALL_LOG"
+    PKEXEC_UID=0 SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \
+      "${as_root[@]}" bash "$helper" enroll right-index-finger --resume <&"$panel" > "$scratch/resume" 2>&1
+  }
+  if VERIFY_OUTPUT='Verify result: verify-no-match (done)' VERIFY_STATUS=1 run_resume; then
+    fail "an unmatched saved finger cannot finish setup"
+  fi
+  grep -qx 'fail no-match' "$scratch/resume" && ! grep -Eq '^(enroll|pam apply|apply-lock)$' "$CALL_LOG" ||
+    fail "retry leaves both the saved print and authentication settings alone after a mismatch"
+  VERIFY_OUTPUT='Verify result: verify-match (done)' VERIFY_STATUS=0 run_resume ||
+    fail "retry verifies the saved finger" "$(cat "$scratch/resume")"
+  [[ $(<"$CALL_LOG") == $'verify\npam apply\napply-lock' ]] && grep -qx done "$scratch/resume" ||
+    fail "a fresh match finishes first setup without enrolling twice" "$(cat "$CALL_LOG")"
+
+  pass "a failed first setup verifies the saved print before completing authentication"
+fi

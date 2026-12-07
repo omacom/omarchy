@@ -41,6 +41,27 @@ class SetupTest(unittest.TestCase):
         sudo_pam.configure(path, True)
       self.assertEqual(path.read_bytes(), custom)
 
+  def test_system_prompt_recovery_checks_vendor_and_local_policy(self):
+    standard = b"# auth sufficient pam_fprintd.so\nauth include system-auth\n"
+    custom = b"auth required pam_access.so\n" + standard
+    with tempfile.TemporaryDirectory() as tmp:
+      local = Path(tmp) / "polkit-1"
+      vendor = Path(tmp) / "vendor"
+      vendor.write_bytes(custom)
+      self.assertIsNone(sudo_pam.enabled(local, vendor))
+      with self.assertRaises(ValueError):
+        sudo_pam.configure(local, True, vendor)
+      self.assertFalse(local.exists())
+      vendor.write_bytes(standard)
+      self.assertFalse(sudo_pam.enabled(local, vendor))
+      sudo_pam.configure(local, True, vendor)
+      self.assertTrue(sudo_pam.enabled(local, vendor))
+      self.assertEqual(vendor.read_bytes(), standard)
+      local.write_bytes(custom)
+      with self.assertRaises(ValueError):
+        sudo_pam.configure(local, True, vendor)
+      self.assertEqual(local.read_bytes(), custom)
+
   def test_mac_password_rearm_survives_toggling_sudo(self):
     password = b"auth include system-auth\n"
     marker = b"# omarchy-mac: a password here re-arms Touch ID; turning Touch ID off removes this\n"

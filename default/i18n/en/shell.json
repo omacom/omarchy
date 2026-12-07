@@ -148,6 +148,7 @@
   "fingerprint.confirmRemove": "Remove %1 from this reader?",
   "fingerprint.customSudo": "Your administrator manages the sudo authentication rules.",
   "fingerprint.done": "Fingerprint registered",
+  "fingerprint.enableSystemPrompts": "Enable fingerprint for system prompts",
   "fingerprint.failDenied": "Authorization was refused",
   "fingerprint.failDisconnected": "The reader was disconnected",
   "fingerprint.failDuplicate": "That finger is already registered",
