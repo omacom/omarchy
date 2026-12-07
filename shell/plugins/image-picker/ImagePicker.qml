@@ -62,11 +62,8 @@ Item {
   property color foreground: Commons.Color.imagePicker.text
   property color selectedBorder: Commons.Color.imagePicker.selectedBorder
   property color unselectedBorder: Commons.Color.imagePicker.unselectedBorder
-  // The carousel is drawn for a 768×475 preview. A screen without room for
-  // it and a margin either side gets the whole carousel scaled down in
-  // proportion, so the selected image stays whole and its neighbours peek.
-  // Height counts too: a landscape phone has the width but not the height,
-  // and the labels and filter below the preview have to stay on screen.
+  // The carousel is drawn for a 768×475 preview and scales down as a whole
+  // on a screen too narrow or too short for it and the chrome below.
   property size fittedSurfaceSize: Qt.size(0, 0)
   readonly property real fitScale: fittedSurfaceSize.width > 0 ? Math.min(1, Math.max(0.1, Math.min(
     (fittedSurfaceSize.width - Style.space(96)) / 768,
