@@ -264,6 +264,42 @@ once_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$h
 grep -Fx $'limit_state\tonce' <<<"$once_out" >/dev/null || fail "top-up-once marker sets limit_state=once" "$once_out"
 pass "battery status reports health, accurate limit state, and top-up-once"
 
+# A present but unreadable charge_control_end_threshold (Dell ENXIO: -r passes,
+# read fails) with UPower ChargeThresholdSupported=false must not advertise the
+# Battery Saver toggle — omarchy-battery-limit rejects the same machine.
+unsupported_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$unsupported_dir"' EXIT
+mkdir -p "$unsupported_dir/bin" "$unsupported_dir/power/BAT0"
+printf 'Battery\n' >"$unsupported_dir/power/BAT0/type"
+printf '1\n' >"$unsupported_dir/power/BAT0/present"
+: >"$unsupported_dir/power/BAT0/charge_control_end_threshold"
+cat >"$unsupported_dir/bin/upower" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT0"
+  exit 0
+fi
+if [[ $1 == "-i" ]]; then
+  cat <<'INFO'
+  native-path:          BAT0
+  power supply:         yes
+  state:                charging
+  energy:               22.0 Wh
+  energy-full:          54.0 Wh
+  energy-rate:          11.0 W
+  percentage:           42%
+  charge-threshold-supported:    no
+INFO
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$unsupported_dir/bin/upower"
+unsupported_out=$(OMARCHY_POWER_SUPPLY_PATH="$unsupported_dir/power" PATH="$unsupported_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_supported\t0' <<<"$unsupported_out" >/dev/null || fail "unreadable threshold without UPower support hides Battery Saver" "$unsupported_out"
+! grep -q '^limit_state'$'\t' <<<"$unsupported_out" || fail "unsupported charge limit emits no limit_state" "$unsupported_out"
+pass "battery status hides charge limit when UPower and sysfs cannot control it"
+
 # Sleep drain hook: charge-based battery (voltage_min_design), S0ix wrap guard,
 # and battery-status --shell exposure.
 mkdir -p "$hwdb_dir/suspend_stats" "$hwdb_dir/cpuidle"
