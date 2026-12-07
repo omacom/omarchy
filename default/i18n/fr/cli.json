@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Configurer le lecteur d'empreintes",
   "firstRun.keybindingsBody": "Super + K pour l’aide-mémoire.\nSuper + Space pour le menu Omarchy.",
   "firstRun.keybindingsTitle": "Apprendre les raccourcis",
+  "firstRun.recoveryKeyBody": "Votre disque est lié à cet ordinateur. Enregistrez cette clé en cas de réparation ou de réinitialisation.",
+  "firstRun.recoveryKeyTitle": "Enregistrez votre clé de récupération du disque",
   "firstRun.themeBody": "Changez-le à tout moment avec Super + Ctrl + T",
   "firstRun.themeTitle": "Essayez un autre thème",
   "firstRun.wifiBody": "Cliquez pour configurer le réseau sans fil.",

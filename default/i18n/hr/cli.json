@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Postavi čitač otiska prsta",
   "firstRun.keybindingsBody": "Super + K za podsjetnik.\nSuper + Space za Omarchy izbornik.",
   "firstRun.keybindingsTitle": "Nauči tipkovničke prečace",
+  "firstRun.recoveryKeyBody": "Disk je vezan uz ovo računalo. Spremi ovaj ključ za slučaj popravka ili resetiranja.",
+  "firstRun.recoveryKeyTitle": "Spremi ključ za oporavak diska",
   "firstRun.themeBody": "Promijeni je u bilo kojem trenutku uz Super + Ctrl + T",
   "firstRun.themeTitle": "Isprobaj drugu temu",
   "firstRun.wifiBody": "Klikni za postavljanje bežične mreže.",

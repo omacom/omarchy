@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "הגדרת קורא טביעות אצבע",
   "firstRun.keybindingsBody": "Super + K לדף הקיצורים.\nSuper + Space לתפריט Omarchy.",
   "firstRun.keybindingsTitle": "לימוד קיצורי מקלדת",
+  "firstRun.recoveryKeyBody": "הדיסק שלכם נעול למחשב זה. שמרו מפתח זה למקרה של תיקון או איפוס.",
+  "firstRun.recoveryKeyTitle": "שמרו את מפתח שחזור הדיסק שלכם",
   "firstRun.themeBody": "שנו אותה בכל עת עם Super + Ctrl + T",
   "firstRun.themeTitle": "נסו ערכת נושא אחרת",
   "firstRun.wifiBody": "לחצו להגדרת הרשת האלחוטית.",

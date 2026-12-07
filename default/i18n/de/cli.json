@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Fingerabdruckleser einrichten",
   "firstRun.keybindingsBody": "Super + K für die Tastenkürzel-Übersicht.\nSuper + Space für das Omarchy Menu.",
   "firstRun.keybindingsTitle": "Tastenkürzel lernen",
+  "firstRun.recoveryKeyBody": "Deine Festplatte ist an diesen Computer gebunden. Bewahre diesen Schlüssel sicher auf, falls eine Reparatur oder ein Zurücksetzen nötig wird.",
+  "firstRun.recoveryKeyTitle": "Wiederherstellungsschlüssel speichern",
   "firstRun.themeBody": "Jederzeit mit Super + Ctrl + T ändern.",
   "firstRun.themeTitle": "Anderes Theme ausprobieren",
   "firstRun.wifiBody": "Klicken, um das drahtlose Netzwerk zu konfigurieren.",

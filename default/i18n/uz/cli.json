@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Barmoq izi skanerini sozlash",
   "firstRun.keybindingsBody": "Super + K — tugmalar yorligʻi.\nSuper + Space — Omarchy menyusi.",
   "firstRun.keybindingsTitle": "Tugmalarni oʻrganing",
+  "firstRun.recoveryKeyBody": "Diskingiz shu kompyuterga bogʻlangan. Taʼmir yoki qayta tiklash holati uchun bu kalitni saqlang.",
+  "firstRun.recoveryKeyTitle": "Disk tiklash kalitingizni saqlang",
   "firstRun.themeBody": "Istalgan vaqtda Super + Ctrl + T bilan oʻzgartiring",
   "firstRun.themeTitle": "Boshqa mavzuni sinab koʻring",
   "firstRun.wifiBody": "Simsiz tarmoqni sozlash uchun bosing.",

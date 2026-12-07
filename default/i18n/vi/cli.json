@@ -176,6 +176,8 @@
   "firstRun.fingerprintTitle": "Thiết lập đầu đọc vân tay",
   "firstRun.keybindingsBody": "Super + K để xem bảng phím tắt.\nSuper + Space để mở Menu Omarchy.",
   "firstRun.keybindingsTitle": "Học phím tắt",
+  "firstRun.recoveryKeyBody": "Ổ đĩa của bạn gắn với máy tính này. Hãy lưu khóa này phòng khi sửa chữa hoặc đặt lại máy.",
+  "firstRun.recoveryKeyTitle": "Lưu khóa khôi phục ổ đĩa",
   "firstRun.themeBody": "Đổi bất cứ lúc nào bằng Super + Ctrl + T",
   "firstRun.themeTitle": "Thử giao diện khác",
   "firstRun.wifiBody": "Nhấn để cấu hình mạng không dây.",

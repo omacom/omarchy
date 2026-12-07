@@ -176,6 +176,8 @@
   "firstRun.fingerprintTitle": "ตั้งค่าเครื่องอ่านลายนิ้วมือ",
   "firstRun.keybindingsBody": "Super + K เปิดชีทสรุป\nSuper + Space เปิดเมนู Omarchy",
   "firstRun.keybindingsTitle": "เรียนรู้ปุ่มลัด",
+  "firstRun.recoveryKeyBody": "ดิสก์ของคุณผูกอยู่กับคอมพิวเตอร์เครื่องนี้ บันทึกรหัสนี้ไว้เผื่อกรณีซ่อมแซมหรือรีเซ็ต",
+  "firstRun.recoveryKeyTitle": "บันทึกรหัสกู้คืนดิสก์ของคุณ",
   "firstRun.themeBody": "เปลี่ยนได้ทุกเมื่อด้วย Super + Ctrl + T",
   "firstRun.themeTitle": "ลองธีมอื่น",
   "firstRun.wifiBody": "คลิกเพื่อตั้งค่าเครือข่ายไร้สาย",
