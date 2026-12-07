@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# omarchy:summary=Print this machine's SSH public key, creating one bound to its TPM on first use
+
+set -e
+
+# A TPM key signs inside the chip and its file is useless on any other machine,
+# so it needs no passphrase to be safe to leave unattended. Its own name keeps
+# it clear of an id_ecdsa the user already has.
+TPM_KEY="$HOME/.ssh/id_tpm"
+PLAIN_KEY="$HOME/.ssh/id_ed25519"
+TPM_DEVICE=/dev/tpmrm0
+AGENT_SOCKET="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+# Sorts after 90-gcr-ssh-agent.conf: asking for a TPM key means wanting the agent that can use it.
+ENV_FILE="$HOME/.config/environment.d/95-ssh-tpm-agent.conf"
+
+comment="$USER@$(uname -n)"
+
+create_tpm_key() {
+  # Its passphrase prompt takes an empty -N for unanswered and wants a terminal or askpass.
+  SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force \
+    ssh-tpm-keygen -N "" -C "$comment" -f "$TPM_KEY" </dev/null >/dev/null
+  echo "Created an SSH key bound to this machine's TPM." >&2
+}
+
+# ssh only reaches a TPM key through its agent. A running agent loads keys at
+# start, so one made since has to be handed to it.
+enable_tpm_agent() {
+  systemctl --user --quiet enable --now ssh-tpm-agent.socket
+  SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null
+
+  mkdir -p "$(dirname "$ENV_FILE")"
+  echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock' >"$ENV_FILE"
+}
+
+install -d -m 700 "$HOME/.ssh"
+
+if [[ ! -f $TPM_KEY.tpm && -r $TPM_DEVICE && -w $TPM_DEVICE ]]; then
+  create_tpm_key
+fi
+
+if [[ -f $TPM_KEY.tpm ]]; then
+  [[ -f $ENV_FILE ]] || enable_tpm_agent
+
+  if [[ ${SSH_AUTH_SOCK:-} != "$AGENT_SOCKET" ]]; then
+    echo "This session's ssh isn't using the TPM agent yet. Log out and back in." >&2
+  fi
+
+  cat "$TPM_KEY.pub"
+elif [[ -f $PLAIN_KEY.pub ]]; then
+  cat "$PLAIN_KEY.pub"
+elif [[ -e $TPM_DEVICE ]]; then
+  echo "omarchy-ssh-key: this machine has a TPM, but this session can't use it." >&2
+  echo "Reboot and log in at the machine, then run this again." >&2
+  exit 1
+else
+  ssh-keygen -q -t ed25519 -N "" -C "$comment" -f "$PLAIN_KEY"
+  echo "Created an SSH key. This machine has no TPM, so it's an ordinary key file." >&2
+  cat "$PLAIN_KEY.pub"
+fi
