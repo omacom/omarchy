@@ -81,6 +81,9 @@ drop_in() {
 vconsole="$test_tmp/vconsole.conf"
 mount_events="$test_tmp/20-mount-events.conf"
 cp "$ROOT/etc/systemd/system.conf.d/20-mount-events.conf" "$mount_events"
+# The LUKS-count detection reads these; empty means a single encrypted root.
+: >"$test_tmp/cmdline"
+: >"$test_tmp/crypttab.initramfs"
 compose() {
   local fixture="$test_tmp/platforms/$1" config="$test_tmp/buildconfig" conf
   local -a conf_files=()
@@ -96,7 +99,10 @@ compose() {
 
   local path="$fixture/bin:$ROOT/bin:$test_tmp/tools"
   [[ $1 != "no-detector" ]] || path="$fixture/bin:$test_tmp/tools"
-  KERNELVERSION=6.99.0-test OMARCHY_PROC_ROOT="$fixture/proc" PATH="$path" "$BASH" -c '
+  KERNELVERSION=6.99.0-test OMARCHY_PROC_ROOT="$fixture/proc" \
+    OMARCHY_KERNEL_CMDLINE_FILE="$test_tmp/cmdline" \
+    OMARCHY_CRYPTTAB_INITRAMFS="$test_tmp/crypttab.initramfs" \
+    PATH="$path" "$BASH" -c '
     . "$1" || exit 1
     printf "HOOKS=%s\nMODULES=%s\nFILES=%s\n" "${HOOKS[*]}" "${MODULES[*]}" "${FILES[*]}"
   ' -- "$config"
@@ -127,6 +133,16 @@ assert_hooks "Apple Silicon starts from the systemd baseline" aarch64-apple "$ap
 assert_hooks "plain aarch64 starts from the Omarchy baseline" aarch64 "$omarchy_hooks"
 assert_hooks "x86 starts from the Omarchy baseline" x86 "$omarchy_hooks"
 assert_hooks "without the detector the Omarchy baseline stays" no-detector "$omarchy_hooks"
+
+# A root unlocked from several LUKS volumes (a Btrfs filesystem across disks)
+# needs sd-encrypt, which reads every rd.luks.name= and crypttab entry.
+multi_hooks="base systemd omarchy-slim-hwdb autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck"
+printf '%s\n' 'rd.luks.name=1111=omarchy_root0 rd.luks.name=2222=omarchy_root1 root=/dev/mapper/omarchy_root0' >"$test_tmp/cmdline"
+assert_hooks "a multi-LUKS root switches to sd-encrypt" x86 "$multi_hooks"
+: >"$test_tmp/cmdline"
+printf '%s\n' 'omarchy_root0 UUID=1111 none luks' 'omarchy_root1 UUID=2222 none luks' >"$test_tmp/crypttab.initramfs"
+assert_hooks "several crypttab.initramfs volumes switch to sd-encrypt" x86 "$multi_hooks"
+: >"$test_tmp/crypttab.initramfs"
 rm "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
 assert_hooks "without the splash's daemon yet, Plymouth draws the prompt" x86 "${omarchy_hooks/omarchy-splash/plymouth}"
 printf '#!/bin/sh\n' >"$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
