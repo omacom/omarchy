@@ -200,7 +200,13 @@ mkdir -p "$plugins/acme.shared" "$plugins/zeta.shared"
 write_manifest "$plugins/acme.shared" "shared-agent"
 write_manifest "$plugins/zeta.shared" "shared-agent"
 omarchy-agent-launcher shared-agent
-omarchy-plugin-remove zeta.shared --yes >/dev/null 2>&1 || true
+omarchy-plugin-remove zeta.shared --yes >/dev/null 2>&1 ||
+  fail "removing a duplicate integration succeeds"
+# The removal has to have happened for the assertion to mean anything: if it
+# failed early, both integrations are still installed and the launcher would
+# survive for the wrong reason.
+[[ ! -e "$plugins/zeta.shared" ]] ||
+  fail "removing a duplicate integration deletes its directory"
 [[ -f "$applications/omarchy-agent-shared-agent.desktop" ]] ||
   fail "removing a duplicate integration deletes the launcher the other one needs"
 pass "a launcher outlives an integration that was not the one declaring it"
