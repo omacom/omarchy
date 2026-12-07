@@ -14,6 +14,7 @@ FINGERPRINT = b"auth      sufficient pam_fprintd.so"
 PASSWORD = b"auth include system-auth".split()
 REARM_MARKER = b"# omarchy-mac: a password here re-arms Touch ID; turning Touch ID off removes this"
 REARM_MODULE = b"-auth      optional                    pam_aurora_touchid.so"
+POSITION = b"# omarchy: restore fingerprint sudo here"
 FIDO = b"auth sufficient pam_u2f.so cue authfile=/etc/fido2/fido2".split()
 
 
@@ -36,15 +37,13 @@ def rules(contents):
       auth.append((index, fields))
   # Omarchy can also put its independent security-key method before sudo's
   # password stack. A method between the gate and fingerprint breaks its jump.
-  if auth and auth[0][1] == FIDO:
-    auth.pop(0)
-  if len(auth) >= 2 and auth[-2][1] == FIDO:
-    auth.pop(-2)
-  kinds = [fields for _, fields in auth]
-  if kinds == [PASSWORD]:
-    return auth[0][0], ()
-  if kinds == [GATE.split(), FINGERPRINT.split(), PASSWORD]:
-    return auth[-1][0], (auth[0][0], auth[1][0])
+  methods = [fields for _, fields in auth]
+  fingerprint = [GATE.split(), FINGERPRINT.split()]
+  if methods in ([PASSWORD], [FIDO, PASSWORD]):
+    return auth[-1][0], (), False
+  if methods in (fingerprint + [PASSWORD], fingerprint + [FIDO, PASSWORD], [FIDO] + fingerprint + [PASSWORD]):
+    first = methods.index(fingerprint[0])
+    return auth[-1][0], (auth[first][0], auth[first + 1][0]), methods[first + 2] == FIDO
   raise ValueError("Custom sudo PAM configuration")
 
 
@@ -53,7 +52,7 @@ def enabled(path=PAM):
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
       return None
-    _, pair = rules(path.read_bytes())
+    _, pair, _ = rules(path.read_bytes())
     return bool(pair)
   except (OSError, ValueError):
     return None
@@ -68,15 +67,21 @@ def configure(path, enable):
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
       raise ValueError("Custom sudo PAM configuration")
     original = path.read_bytes()
-    password, pair = rules(original)
+    password, pair, before_key = rules(original)
     if bool(pair) == enable:
       return
     lines = original.splitlines(keepends=True)
+    position = password
+    for index, line in enumerate(lines):
+      if line.rstrip(b"\r\n") == POSITION:
+        # Full setup may have reinstalled the pair since the last disable.
+        position = min(position, index)
+        lines[index] = b""
     if enable:
-      lines[password:password] = [GATE + b"\n", FINGERPRINT + b"\n"]
+      lines[position:position] = [GATE + b"\n", FINGERPRINT + b"\n"]
     else:
-      for index in reversed(pair):
-        del lines[index]
+      del lines[pair[1]]
+      lines[pair[0]:pair[0] + 1] = [POSITION + b"\n"] if before_key else []
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=".omarchy-sudo-")
     try:
       with os.fdopen(fd, "wb") as staged:

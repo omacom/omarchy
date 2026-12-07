@@ -26,10 +26,14 @@ class SetupTest(unittest.TestCase):
       self.assertEqual(path.read_bytes(), original)
 
       # Older Omarchy puts the same two rules ahead of the PAM header.
-      path.write_bytes(sudo_pam.GATE + b"\n" + sudo_pam.FINGERPRINT + b"\n" + original)
+      fingerprint_first = sudo_pam.GATE + b"\n" + sudo_pam.FINGERPRINT + b"\n" + original
+      path.write_bytes(fingerprint_first)
       self.assertTrue(sudo_pam.enabled(path))
       sudo_pam.configure(path, False)
-      self.assertEqual(path.read_bytes(), original)
+      self.assertFalse(sudo_pam.enabled(path))
+      self.assertNotIn(b"pam_fprintd.so", path.read_bytes())
+      sudo_pam.configure(path, True)
+      self.assertEqual(path.read_bytes(), fingerprint_first)
       custom = original + b"Auth required pam_access.so\n"
       path.write_bytes(custom)
       self.assertIsNone(sudo_pam.enabled(path))
