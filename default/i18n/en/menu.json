@@ -940,6 +940,9 @@
   "install.ai.cli.ollama": {
     "label": "Ollama"
   },
+  "install.ai.cli.vibe": {
+    "label": "Mistral Vibe"
+  },
   "install.cli.basecamp": {
     "label": "Basecamp"
   },
@@ -1270,6 +1273,9 @@
   },
   "remove.ai.cli.ollama": {
     "label": "Ollama"
+  },
+  "remove.ai.cli.vibe": {
+    "label": "Mistral Vibe"
   },
   "remove.cli.basecamp": {
     "label": "Basecamp"

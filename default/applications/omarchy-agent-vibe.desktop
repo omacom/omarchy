@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Mistral Vibe
+Comment=Start Mistral Vibe in a terminal
+Exec=omarchy-agent --agent vibe --app-id=org.omarchy.vibe
+Icon=omarchy-agent-vibe
+StartupWMClass=org.omarchy.vibe
+Terminal=false
+Type=Application
+Categories=Development;
+X-Omarchy-Dock-Click=new
