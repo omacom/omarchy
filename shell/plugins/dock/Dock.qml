@@ -17,10 +17,8 @@ Item {
   property var manifest: null
 
   readonly property var appLibrary: shell ? shell.appLibrary : null
-  readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock
-    ? shell.shellConfig.dock : (shell && shell.dockConfig ? shell.dockConfig : ({}))
-  readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock
-    ? shell.defaultsConfig.dock : (shell && shell.defaultDockConfig ? shell.defaultDockConfig : ({}))
+  readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock ? shell.shellConfig.dock : ({})
+  readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)

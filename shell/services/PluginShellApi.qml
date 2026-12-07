@@ -15,8 +15,8 @@ QtObject {
   property var appLibrary: null
   property var bar: null
   property var barConfig: ({})
-  property var dockConfig: ({})
-  property var defaultDockConfig: ({})
+  property var shellConfig: null
+  property var defaultsConfig: null
   property var idleConfig: ({})
   property bool sessionLocked: false
 
