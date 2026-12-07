@@ -244,6 +244,7 @@ if [[ $1 == "-i" ]]; then
   charge-start-threshold:        75%
   charge-end-threshold:          80%
   charge-threshold-supported:    yes
+  charge-threshold-enabled:      yes
 INFO
   exit 0
 fi
