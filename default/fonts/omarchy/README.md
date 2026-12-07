@@ -38,7 +38,7 @@ The private-use glyphs in `omarchy.ttf` are:
 - `U+E921` — HEY, the symbol from `hey-symbol-black.svg` in <https://37signals.com/downloads/hey-symbol.zip>
 - `U+E922` — Ladybird, the mark from the official app icon at <https://github.com/LadybirdBrowser/ladybird/blob/master/Meta/CMake/freedesktop/org.ladybird.Ladybird.svg>, its tile dropped and its stroke outlined into one path along the exact Lissajous curve (x = sin 2t, y = sin 3t) the icon samples as a 90-point polyline, so it stays smooth at large sizes; kept in [ladybird.svg](ladybird.svg)
 - `U+E923` — Epic Games, from <https://simpleicons.org/icons/epicgames.svg>
-- `U+E924` — Mistral Vibe, its block M flattened to one path
+- `U+E924` — Mistral Vibe, from <https://simpleicons.org/icons/mistralai.svg>, Mistral's block M. The monochrome trace is kept in [vibe.svg](vibe.svg).
 
 The agent marks are monochrome so the menu can render them using the active
 theme's foreground and selection colors.

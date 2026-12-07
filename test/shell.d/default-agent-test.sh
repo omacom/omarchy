@@ -562,10 +562,15 @@ assert_launch freebuff freebuff
 assert_launch kilo kilo --auto "--prompt=Review this project"
 assert_launch devin devin --permission-mode dangerous --respect-workspace-trust false -- "Review this project"
 assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "Review this project"
+: >"$clipboard_log"
+: >"$notification_history"
 assert_launch vibe vibe --yolo
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Vibe launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Mistral Vibe takes no starting prompt"* ]] || fail "Vibe launcher says where the prompt went"
+: >"$clipboard_log"
+: >"$notification_history"
+assert_launch freebuff freebuff
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freebuff launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Freebuff takes no starting prompt"* ]] || fail "Freebuff launcher says where the prompt went"
