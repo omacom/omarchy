@@ -107,7 +107,7 @@ chmod +x "$fake_bin"/*
 run() {
   TEST_LOG="$calls" PATH="$fake_bin:$PATH" LUKS_PASSPHRASE=secret \
     OMARCHY_DISK_GROW_TEST=1 \
-    OMARCHY_DISK_GROW_LOCK="$test_tmp/lock" \
+    OMARCHY_DISK_LOCK="$test_tmp/lock" \
     OMARCHY_CRYPTTAB_INITRAMFS="$test_tmp/crypttab.initramfs" \
     OMARCHY_KERNEL_CMDLINE_FILE="$test_tmp/cmdline" \
     OMARCHY_BOOT_MIRRORS_CONF="$test_tmp/boot-mirrors.conf" \
@@ -158,6 +158,18 @@ pass "a blank disk grows the root"
 run grow --yes --no-balance /dev/sdb >"$test_tmp/out" 2>&1 || fail "a grow without a balance still adds the disk"
 ! grep -q '^btrfs balance' "$calls" || fail "a grow without a balance does not rebalance" "$(cat "$calls")"
 pass "a grow without a balance only adds the disk"
+
+# A persistent /dev/disk/by-id name is resolved before partition names are made.
+mkdir -p "$test_tmp/by-id"
+ln -sfn /dev/sdb "$test_tmp/by-id/test-disk"
+: >"$calls"
+run grow --yes --no-balance "$test_tmp/by-id/test-disk" >"$test_tmp/out" 2>&1 ||
+  fail "a by-id disk is accepted" "$(<"$test_tmp/out")"
+grep -q '^parted --script /dev/sdb mklabel gpt' "$calls" ||
+  fail "the by-id disk is resolved" "$(cat "$calls")"
+grep -q '^mkfs.fat .* /dev/sdb1' "$calls" ||
+  fail "its partition paths come from the real disk" "$(cat "$calls")"
+pass "a by-id disk is resolved before partitioning"
 
 # status reports without changing anything.
 : >"$calls"

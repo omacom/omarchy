@@ -145,11 +145,17 @@ flock -n 9 || die "another omarchy-disk-grow is running"
 if (( ${#DEVICES[@]} == 0 )); then
   mapfile -t DEVICES < <(discover_disks)
 else
+  # by-id/by-path names are what people type; partition_path needs the real
+  # kernel name below them.
+  resolved_devices=()
   for disk in "${DEVICES[@]}"; do
+    disk=$(readlink -f "$disk")
     read -r _name _type _size removable tran <<<"$(lsblk -dbpno NAME,TYPE,SIZE,RM,TRAN "$disk" 2>/dev/null || true)"
     eligible_disk "$disk" "${removable:-0}" "${tran:-}" ||
       die "$disk is not a blank disk the root does not use (or pass --include-removable)"
+    resolved_devices+=("$disk")
   done
+  DEVICES=("${resolved_devices[@]}")
 fi
 (( ${#DEVICES[@]} > 0 )) || die "no blank disk to add (see --include-removable for USB disks)"
 

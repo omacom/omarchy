@@ -20,6 +20,8 @@ if [[ $* == *"-no SOURCE /"* ]]; then
   echo /dev/mapper/omarchy_root0
 elif [[ $* == *"-no FSTYPE /"* ]]; then
   echo btrfs
+elif [[ $* == *"--mountpoint"* ]]; then
+  echo /dev/sdz1
 fi
 exit 0
 STUB
@@ -107,10 +109,11 @@ chmod +x "$fake_bin"/*
 run() {
   TEST_LOG="$calls" PATH="$fake_bin:$PATH" LUKS_PASSPHRASE=secret \
     OMARCHY_DISK_REBUILD_TEST=1 \
-    OMARCHY_DISK_REBUILD_LOCK="$test_tmp/lock" \
+    OMARCHY_DISK_LOCK="$test_tmp/lock" \
     OMARCHY_CRYPTTAB_INITRAMFS="$test_tmp/crypttab.initramfs" \
     OMARCHY_KERNEL_CMDLINE_FILE="$test_tmp/cmdline" \
     OMARCHY_BOOT_MIRRORS_CONF="$test_tmp/boot-mirrors.conf" \
+    OMARCHY_FSTAB="$test_tmp/fstab" \
     OMARCHY_BOOT_MIRROR="$fake_bin/omarchy-boot-mirror" \
     bash "$ROOT/bin/omarchy-disk-rebuild" "$@"
 }
@@ -121,6 +124,7 @@ printf '%s\n' \
   'omarchy_root1 UUID=bbbbbbbb-0000-0000-0000-000000000000 none luks' \
   'omarchy_root2 UUID=cccccccc-0000-0000-0000-000000000000 none luks' >"$test_tmp/crypttab.initramfs"
 printf 'PARTUUID=1111-aaaa\nPARTUUID=9999-gone\n' >"$test_tmp/boot-mirrors.conf"
+printf 'UUID=aaaa  /boot  vfat  umask=0077  0 2\n' >"$test_tmp/fstab"
 
 run status >"$test_tmp/out" 2>&1 || fail "status succeeds"
 grep -q 'missing device ids: 2 3' "$test_tmp/out" || fail "status names every missing device id" "$(<"$test_tmp/out")"
