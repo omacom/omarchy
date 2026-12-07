@@ -235,6 +235,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-migrate
   ensure_update_authorization
   omarchy-update-orphan-pkgs -y
+  omarchy-refresh-applications --wayland-overrides || true
 
   omarchy-update-analyze-logs "$update_log_start"
 
