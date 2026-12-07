@@ -86,6 +86,7 @@ repair_flags() {
   if [[ ! -f $flags_file ]]; then
     mkdir -p "$(dirname "$flags_file")"
     cp "$OMARCHY_PATH/config/chromium-flags.conf" "$flags_file"
+    omarchy-install-video-encode
     return
   fi
 

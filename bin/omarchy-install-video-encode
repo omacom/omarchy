@@ -1,0 +1,214 @@
+#!/bin/bash
+
+# omarchy:summary=Let Chromium-based browsers use the hardware video encoder, except on AMD GPUs
+
+set -euo pipefail
+
+# Chromium's VA-API H.264 encoder submits the packed slice header ahead of the
+# packed SPS/PPS for I slices, and Mesa radeonsi writes packed headers in
+# submission order. Receivers then never get a key frame they can start on, so
+# camera and screen shares stay black for everyone else in a WebRTC call.
+# Upstream: https://issues.chromium.org/issues/574768145
+# Hardware decoding is unaffected, so only the encoder feature is toggled, and
+# only on the GPUs whose driver shows the ordering.
+
+feature=AcceleratedVideoEncoder
+flags_files=(chromium chrome microsoft-edge-stable brave brave-origin)
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+mode=on
+if omarchy-hw-pci --class 03 '1002:*'; then
+  mode=off
+fi
+
+# The launchers read these files themselves: they drop comment lines and split
+# each remaining line as a shell would, quotes included. Match that, so a quoted
+# value or a comment mentioning the feature is read the way Chromium reads it.
+
+# Split "$1" into live and comment. A '#' starts a comment only outside quotes
+# and at a word boundary, which is what the launchers' own parsers honor.
+split_comment() {
+  local line=$1 ch quote="" i
+  for ((i = 0; i < ${#line}; i++)); do
+    ch=${line:i:1}
+    if [[ -n $quote ]]; then
+      [[ $ch == "$quote" ]] && quote=""
+      continue
+    fi
+    case $ch in
+    '"' | "'") quote=$ch ;;
+    '#')
+      if ((i == 0)) || [[ ${line:i-1:1} == [[:space:]] ]]; then
+        live=${line:0:i}
+        comment=${line:i}
+        live=${live%"${live##*[![:space:]]}"}
+        return
+      fi
+      ;;
+    esac
+  done
+  live=$line
+  comment=""
+}
+
+# Split "$1" into tokens, keeping each token's quotes.
+tokenize() {
+  local line=$1 ch quote="" token="" have=0 i
+  tokens=()
+  for ((i = 0; i < ${#line}; i++)); do
+    ch=${line:i:1}
+    if [[ -n $quote ]]; then
+      [[ $ch == "$quote" ]] && quote=""
+      token+=$ch
+      continue
+    fi
+    case $ch in
+    '"' | "'")
+      quote=$ch
+      token+=$ch
+      have=1
+      ;;
+    [[:space:]])
+      if ((have)); then
+        tokens+=("$token")
+        token=""
+        have=0
+      fi
+      ;;
+    *)
+      token+=$ch
+      have=1
+      ;;
+    esac
+  done
+  ((have)) && tokens+=("$token")
+}
+
+# Rewrite one --enable-features= token, printing it. Fails when the feature was
+# all it named and is being turned off.
+rewrite_feature_token() {
+  local token=$1 value quote="" base kept=() item out
+  local -a parts
+
+  value=${token#--enable-features=}
+  if [[ ${#value} -ge 2 && ( $value == \"*\" || $value == \'*\' ) ]]; then
+    quote=${value:0:1}
+    value=${value:1:${#value}-2}
+  fi
+
+  IFS=, read -ra parts <<<"$value"
+  for item in "${parts[@]}"; do
+    # A feature can carry a trial or parameter suffix: Name<Trial, Name:Param.
+    base=${item%%<*}
+    base=${base%%:*}
+    [[ $base == "$feature" ]] && continue
+    [[ -n $item ]] && kept+=("$item")
+  done
+  if [[ $mode == on ]]; then
+    kept+=("$feature")
+  fi
+
+  (( ${#kept[@]} > 0 )) || return 1
+  out=$(IFS=,; printf '%s' "${kept[*]}")
+  if [[ -n $quote ]]; then
+    out="$quote$out$quote"
+  fi
+  printf '%s' "--enable-features=$out"
+}
+
+# Rewrite one live part of a line, printing the result.
+rewrite_live() {
+  local token inner rebuilt quote=""
+  local -a out
+
+  tokenize "$*"
+  out=()
+  for token in "${tokens[@]}"; do
+    # The launchers run the line through xargs, which strips quotes a whole
+    # argument was wrapped in: "--enable-features=X" reaches Chromium as a
+    # switch. Rewrite the inner text and put the same quotes back.
+    inner=$token
+    if [[ ${#token} -ge 2 && ( $token == \"*\" || $token == \'*\' ) ]]; then
+      quote=${token:0:1}
+      inner=${token:1:${#token}-2}
+    else
+      quote=""
+    fi
+
+    if [[ $inner == --enable-features=* ]]; then
+      # A switch that named nothing but the feature is dropped whole.
+      if rebuilt=$(rewrite_feature_token "$inner"); then
+        [[ -n $quote ]] && rebuilt="$quote$rebuilt$quote"
+        out+=("$rebuilt")
+      fi
+    else
+      out+=("$token")
+    fi
+  done
+  IFS=' '; printf '%s' "${out[*]}"
+}
+
+set_feature() {
+  local conf=$1 line live comment original rebuilt has_switch=0 file_changed=0 tmp
+
+  [[ -f $conf ]] || return 0
+
+  tmp=$(mktemp) || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    original=$line
+
+    split_comment "$line"
+    if [[ $live == *--enable-features=* ]]; then
+      has_switch=1
+      rebuilt=$(rewrite_live "$live")
+      if [[ $rebuilt != "$live" ]]; then
+        file_changed=1
+        line=$rebuilt
+        if [[ -n $comment ]]; then
+          if [[ -n $rebuilt ]]; then
+            line+=" $comment"
+          else
+            line=$comment
+          fi
+        fi
+      fi
+    fi
+
+    # Untouched lines are written back exactly as they were read, and a line
+    # that held nothing but the dropped switch goes away with it.
+    if [[ -n $line ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <"$conf" >"$tmp" || { rm -f "$tmp"; return 1; }
+
+  if [[ $mode == on ]] && ((has_switch == 0)); then
+    file_changed=1
+    printf '%s\n' "--enable-features=$feature" >>"$tmp" || { rm -f "$tmp"; return 1; }
+  fi
+
+  # A file already in the wanted state is never rewritten, so a read-only one
+  # that needs no change is not an error, and an unchanged file keeps its mtime.
+  if ((!file_changed)); then
+    rm -f "$tmp"
+    return 0
+  fi
+
+  # A flags file the user made read-only is their call. Say what was skipped and
+  # carry on: failing here would hold back every migration queued behind this one.
+  if [[ ! -w $conf ]]; then
+    printf 'Skipped %s: the file is not writable\n' "$conf" >&2
+    rm -f "$tmp"
+    return 0
+  fi
+
+  # Write through the redirect so a symlinked flags file stays a symlink.
+  cat "$tmp" >"$conf" || { rm -f "$tmp"; return 1; }
+  rm -f "$tmp"
+}
+
+status=0
+for name in "${flags_files[@]}"; do
+  set_feature "$config_dir/$name-flags.conf" || status=$?
+done
+exit "$status"
