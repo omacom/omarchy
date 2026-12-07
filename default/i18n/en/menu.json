@@ -892,6 +892,9 @@
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
   },
+  "install.ai.desktop.loom": {
+    "label": "loom"
+  },
   "install.ai.cli.ollama": {
     "label": "Ollama"
   },
@@ -1228,6 +1231,9 @@
   },
   "remove.ai.desktop.lm-studio": {
     "label": "LM Studio"
+  },
+  "remove.ai.desktop.loom": {
+    "label": "loom"
   },
   "remove.ai.cli.ollama": {
     "label": "Ollama"
