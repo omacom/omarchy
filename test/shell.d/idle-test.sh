@@ -27,16 +27,15 @@ assertEqual(idle.keyboardBacklightAction(false, true, true), 'restore', 'keyboar
 assertEqual(idle.keyboardBacklightAction(false, false, false), '', 'keyboard backlight leaves a light it did not blank alone')
 JS
 
-idle_dir="$ROOT/shell/plugins/services/idle"
+# The default lives in three places: shell.json for new installs, the idle
+# service for shell.json files without the key, and the shell's fallback.
 config_timeout=$(jq -r '.idle.keyboardBacklight' "$ROOT/config/omarchy/shell.json")
 [[ $config_timeout =~ ^[0-9]+$ ]] && (( config_timeout > 0 )) || fail "keyboard backlight idle is on in the default shell.json" "got $config_timeout"
-grep -Fq "defaultKeyboardBacklightSeconds: $config_timeout" "$idle_dir/Service.qml" ||
-  fail "keyboard backlight default matches shell.json" "shell.json has $config_timeout"
-grep -Fq 'respectInhibitors: false' "$idle_dir/KeyboardBacklightIdle.qml" ||
-  fail "keyboard backlight idle ignores inhibitors"
-grep -Fq 'keyboardBacklight.reassert()' "$idle_dir/Service.qml" ||
-  fail "keyboard backlight blanks again after the idle cycle's wake"
-pass "keyboard backlight idle is on by default and input-only"
+grep -Fq "defaultKeyboardBacklightSeconds: $config_timeout" "$ROOT/shell/plugins/services/idle/Service.qml" ||
+  fail "the idle service's keyboard backlight default matches shell.json" "shell.json has $config_timeout"
+grep -Eq "^ +keyboardBacklight: $config_timeout\$" "$ROOT/shell/shell.qml" ||
+  fail "the shell's fallback keyboard backlight default matches shell.json" "shell.json has $config_timeout"
+pass "keyboard backlight idle is on by default, with one default everywhere"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT

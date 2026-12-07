@@ -47,6 +47,8 @@ Item {
     var action = IdleModel.keyboardBacklightAction(shouldBeDark(), root.dark, !!reassert)
     if (!action) return
 
+    // Set as the command starts: a failed `off` leaves dark set, which costs
+    // only a `restore` that finds nothing saved.
     root.dark = action === "off"
     root.logged("keyboard-backlight", action)
     process.command = ["omarchy-brightness-keyboard", "--no-osd", action]
