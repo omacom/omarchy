@@ -86,6 +86,11 @@ while (($#)); do
   esac
 done
 
+if [[ ! $sample_interval =~ ^[1-9][0-9]*$ ]]; then
+  echo "Invalid OMARCHY_BATTERY_USAGE_SAMPLE_INTERVAL: must be a positive integer." >&2
+  exit 2
+fi
+
 if [[ $no_suspend == "true" && $auto_confirm == "true" && $skip_sleep == "false" ]]; then
   echo "--no-suspend cannot be combined with --yes unless --skip-sleep is set." >&2
   exit 2
@@ -104,7 +109,8 @@ stop_heavy_load() {
 cleanup() {
   stop_heavy_load
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 use_gum() {
   [[ -t 1 ]] && command -v gum >/dev/null 2>&1
@@ -135,7 +141,12 @@ prompt_continue() {
     return 0
   fi
   if use_gum && [[ -t 0 ]]; then
-    gum confirm --no-show-help --affirmative "Start" --negative "Cancel" "$message"
+    local status=0
+    gum confirm --no-show-help --affirmative "Start" --negative "Skip" "$message" || status=$?
+    if (( status == 130 )); then
+      exit 130
+    fi
+    return "$status"
   else
     printf '%s [Enter to continue, Ctrl-C to cancel] ' "$message"
     read -r _
@@ -498,13 +509,13 @@ wait_for_battery_power
 echo
 echo "Steps:"
 step_num=0
-if [[ $skip_heavy == "false" ]]; then
-  (( ++step_num ))
-  printf '  %d. Heavy load (%ds) — saturates all CPU cores to measure peak sustained draw.\n' "$step_num" "$heavy_seconds"
-fi
 if [[ $skip_light == "false" ]]; then
   (( ++step_num ))
   printf '  %d. Light load (%ds) — measures settled draw on a quiet desktop.\n' "$step_num" "$light_seconds"
+fi
+if [[ $skip_heavy == "false" ]]; then
+  (( ++step_num ))
+  printf '  %d. Heavy load (%ds) — saturates all CPU cores to measure heavy CPU draw.\n' "$step_num" "$heavy_seconds"
 fi
 if [[ $skip_sleep == "false" ]]; then
   (( ++step_num ))
@@ -525,29 +536,8 @@ sleep_s0ix=""
 sleep_note=""
 current_step=0
 
-# --- Step: Heavy load ---
-if [[ $skip_heavy == "false" ]]; then
-  (( ++current_step ))
-  print_step "Step $current_step of $step_num: Heavy load"
-  echo "  All CPU cores will run at 100% for ${heavy_seconds}s. Keep the charger unplugged."
-  if prompt_continue "Start heavy load test?"; then
-    start_heavy_load
-    measure_load_phase "Heavy load" "$heavy_seconds"
-    stop_heavy_load
-    heavy_w=$PHASE_WATTS
-    heavy_life=$(awk -v f="$init_full_uwh" -v w="$heavy_w" 'BEGIN { if (w + 0 > 0) printf "%.4f", (f / 1000000) / w }' || true)
-    if [[ -n $heavy_life ]]; then
-      printf '  Measured heavy load: %s (%s from full)\n' "$(format_watts "$heavy_w")" "$(format_hours_minutes "$heavy_life")"
-    else
-      printf '  Measured heavy load: %s\n' "$(format_watts "$heavy_w")"
-    fi
-    if [[ $PHASE_AC_WARNING == "true" ]]; then
-      echo "  Warning: external power was detected during this step."
-    fi
-  else
-    echo "  Skipped heavy load."
-  fi
-fi
+# Run light load before heavy load so fan spin-down and EC rolling power
+# averages from the heavy phase cannot skew the light-load measurement.
 
 # --- Step: Light load ---
 if [[ $skip_light == "false" ]]; then
@@ -562,13 +552,37 @@ if [[ $skip_light == "false" ]]; then
     if [[ -n $light_life ]]; then
       printf '  Measured light load: %s (%s from full)\n' "$(format_watts "$light_w")" "$(format_hours_minutes "$light_life")"
     else
-      printf '  Measured light load: %s\n' "$(format_watts "$light_w")"
+      printf '  Measured light load: unmeasured\n'
     fi
     if [[ $PHASE_AC_WARNING == "true" ]]; then
       echo "  Warning: external power was detected during this step."
     fi
   else
     echo "  Skipped light load."
+  fi
+fi
+
+# --- Step: Heavy load ---
+if [[ $skip_heavy == "false" ]]; then
+  (( ++current_step ))
+  print_step "Step $current_step of $step_num: Heavy load"
+  echo "  All CPU cores will run at 100% for ${heavy_seconds}s. Keep the charger unplugged."
+  if prompt_continue "Start heavy load test?"; then
+    start_heavy_load
+    measure_load_phase "Heavy load" "$heavy_seconds"
+    stop_heavy_load
+    heavy_w=$PHASE_WATTS
+    heavy_life=$(awk -v f="$init_full_uwh" -v w="$heavy_w" 'BEGIN { if (w + 0 > 0) printf "%.4f", (f / 1000000) / w }' || true)
+    if [[ -n $heavy_life ]]; then
+      printf '  Measured heavy load: %s (%s from full)\n' "$(format_watts "$heavy_w")" "$(format_hours_minutes "$heavy_life")"
+    else
+      printf '  Measured heavy load: unmeasured\n'
+    fi
+    if [[ $PHASE_AC_WARNING == "true" ]]; then
+      echo "  Warning: external power was detected during this step."
+    fi
+  else
+    echo "  Skipped heavy load."
   fi
 fi
 
@@ -584,6 +598,7 @@ if [[ $skip_sleep == "false" ]]; then
     IFS=$'\t' read -r pre_now_uwh pre_full_uwh <<<"$pre_energy"
     pre_uptime_us=$(read_uptime_us)
     pre_success=$(read_int "$suspend_stats_path/success" 2>/dev/null || true)
+    pre_total_hw_sleep_us=$(read_int "$suspend_stats_path/total_hw_sleep" 2>/dev/null || true)
     pre_lpi_us=$(read_int "$cpuidle_path/low_power_idle_system_residency_us" 2>/dev/null || true)
     pre_ac=false
     if is_on_external_power; then
@@ -618,7 +633,11 @@ if [[ $skip_sleep == "false" ]]; then
         fi
       fi
 
-      if [[ $slept == "false" && $auto_confirm == "false" ]]; then
+      if [[ $slept == "false" ]]; then
+        if [[ $auto_confirm == "true" ]]; then
+          echo "Suspend did not complete; cannot measure deep sleep." >&2
+          exit 1
+        fi
         echo "  Waiting for resume... press Enter once the laptop has woken from sleep."
         read -r _
       fi
@@ -627,8 +646,8 @@ if [[ $skip_sleep == "false" ]]; then
     post_energy=$(read_battery_energy_uwh)
     IFS=$'\t' read -r post_now_uwh post_full_uwh <<<"$post_energy"
     post_uptime_us=$(read_uptime_us)
+    post_total_hw_sleep_us=$(read_int "$suspend_stats_path/total_hw_sleep" 2>/dev/null || true)
     post_lpi_us=$(read_int "$cpuidle_path/low_power_idle_system_residency_us" 2>/dev/null || true)
-    last_hw_sleep_us=$(read_int "$suspend_stats_path/last_hw_sleep" 2>/dev/null || true)
     post_ac=false
     if is_on_external_power; then
       post_ac=true
@@ -664,7 +683,7 @@ if [[ $skip_sleep == "false" ]]; then
     if [[ $sleep_mode == "s2idle" ]]; then
       hw_us=""
       for candidate in \
-        "${last_hw_sleep_us:-}" \
+        "$([[ -n $pre_total_hw_sleep_us && -n $post_total_hw_sleep_us ]] && printf '%s' "$(( post_total_hw_sleep_us - pre_total_hw_sleep_us ))")" \
         "$([[ -n $pre_lpi_us && -n $post_lpi_us ]] && printf '%s' "$(( post_lpi_us - pre_lpi_us ))")"; do
         [[ $candidate =~ ^[0-9]+$ ]] || continue
         if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
@@ -701,7 +720,7 @@ if [[ -n $heavy_w ]]; then
   if [[ -n $heavy_full_h ]]; then
     printf '  %-20s %8s   (%s from full)\n' "Heavy load" "$(format_watts "$heavy_w")" "$(format_hours_minutes "$heavy_full_h")"
   else
-    printf '  %-20s %8s\n' "Heavy load" "$(format_watts "$heavy_w")"
+    printf '  %-20s %8s\n' "Heavy load" "unmeasured"
   fi
 fi
 
@@ -710,7 +729,7 @@ if [[ -n $light_w ]]; then
   if [[ -n $light_full_h ]]; then
     printf '  %-20s %8s   (%s from full)\n' "Light load" "$(format_watts "$light_w")" "$(format_hours_minutes "$light_full_h")"
   else
-    printf '  %-20s %8s\n' "Light load" "$(format_watts "$light_w")"
+    printf '  %-20s %8s\n' "Light load" "unmeasured"
   fi
 fi
 

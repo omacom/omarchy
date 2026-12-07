@@ -330,6 +330,14 @@ reboot_sleep_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN
 grep -Fx $'sleep_drain_w\t0.7W' <<<"$reboot_sleep_out" >/dev/null || fail "battery status falls back to persistent sleep history after reboot" "$reboot_sleep_out"
 grep -Fx $'sleep_s0ix\t95%' <<<"$reboot_sleep_out" >/dev/null || fail "persistent sleep history preserves S0ix residency" "$reboot_sleep_out"
 
+# Stale (>7d) sleep history is ignored after a reboot.
+stale_dir=$(mktemp -d)
+mkdir -p "$stale_dir/sleep-run" "$stale_dir/sleep-state"
+printf '1000000\ts2idle\t7200\t0\t2.0\t1.40\t1.0\t0.7\t95\n' >"$stale_dir/sleep-state/sleep-history.tsv"
+stale_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$stale_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$stale_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+! grep -q '^sleep_drain_w'$'\t' <<<"$stale_out" || fail "stale sleep history older than 7 days is ignored" "$stale_out"
+rm -rf "$stale_dir"
+
 # Wrapped PMC counter (>105% of wall time) is rejected instead of emitting >100% S0ix.
 printf '8200.00 0.00\n' >"$hwdb_dir/uptime"
 env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
@@ -443,9 +451,21 @@ grep -q 'Light load.*12.0 W.*4h 10m from full' <<<"$usage_out" || fail "battery-
 grep -q 'Deep sleep.*0.25 W.*0.5%/h over 1h' <<<"$usage_out" || fail "battery-usage reports deep sleep wattage and drain rate" "$usage_out"
 grep -q 'Standby from full.*8d 8h' <<<"$usage_out" || fail "battery-usage reports estimated standby days and hours from full" "$usage_out"
 
-# Reject --no-suspend combined with --yes when sleep is not skipped.
-if "$ROOT/bin/omarchy-battery-usage" --no-suspend --yes >/dev/null 2>&1; then
+# Reject --no-suspend combined with --yes (and invalid sample intervals) under stubbed env.
+usage_env=(
+  OMARCHY_POWER_SUPPLY_PATH="$usage_dir/power"
+  OMARCHY_MEM_SLEEP_PATH="$usage_dir/mem_sleep"
+  OMARCHY_SUSPEND_STATS_PATH="$usage_dir/suspend_stats"
+  OMARCHY_CPUIDLE_PATH="$usage_dir/cpuidle"
+  OMARCHY_UPTIME_PATH="$usage_dir/uptime"
+  OMARCHY_DMI_PATH="$usage_dir/dmi"
+  PATH="$usage_dir/bin:$PATH"
+)
+if env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --no-suspend --yes >/dev/null 2>&1; then
   fail "battery-usage rejects --no-suspend combined with --yes"
+fi
+if env "${usage_env[@]}" OMARCHY_BATTERY_USAGE_SAMPLE_INTERVAL=0 "$ROOT/bin/omarchy-battery-usage" --skip-sleep --yes >/dev/null 2>&1; then
+  fail "battery-usage rejects non-positive sample interval"
 fi
 
 # Zero energy delta during sleep reports unmeasured instead of a fabricated wattage ceiling.
@@ -459,15 +479,24 @@ fi
 exit 1
 STUB
 chmod +x "$usage_dir/bin/systemctl"
-zero_usage_out=$(
-  OMARCHY_POWER_SUPPLY_PATH="$usage_dir/power" \
-  OMARCHY_MEM_SLEEP_PATH="$usage_dir/mem_sleep" \
-  OMARCHY_SUSPEND_STATS_PATH="$usage_dir/suspend_stats" \
-  OMARCHY_CPUIDLE_PATH="$usage_dir/cpuidle" \
-  OMARCHY_UPTIME_PATH="$usage_dir/uptime" \
-  OMARCHY_DMI_PATH="$usage_dir/dmi" \
-  PATH="$usage_dir/bin:$PATH" \
-  "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes
-)
+zero_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*unmeasured' <<<"$zero_usage_out" || fail "battery-usage reports zero-delta sleep as unmeasured" "$zero_usage_out"
+
+# s2idle computes S0ix residency from total_hw_sleep delta across suspend.
+printf '[s2idle] deep\n' >"$usage_dir/mem_sleep"
+printf '1000000000\n' >"$usage_dir/suspend_stats/total_hw_sleep"
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+if [[ \$1 == "suspend" ]]; then
+  printf '11800.00 0.00\n' >"$usage_dir/uptime"
+  printf '39500000\n' >"$usage_dir/power/BAT0/energy_now"
+  printf '4420000000\n' >"$usage_dir/suspend_stats/total_hw_sleep"
+  printf '4\n' >"$usage_dir/suspend_stats/success"
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$usage_dir/bin/systemctl"
+s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
+grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"

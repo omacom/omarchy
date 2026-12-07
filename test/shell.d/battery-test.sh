@@ -123,6 +123,7 @@ assertDeepEqual(battery.parseUsage('not json'), {}, 'usage reads a broken file a
 // Usage persistence: flush on whole-percent level change, hour rollover, or 5-minute interval.
 assert(battery.shouldSaveUsage(0, -1, { at: at(1, 30), level: 30 }, false), 'usage saves its first record')
 assert(!battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 60), level: 30.2 }, false), 'usage skips unchanged 30-second ticks')
+assert(!battery.shouldSaveUsage(at(1, 30), 30.4, { at: at(1, 60), level: 30.6 }, false), 'usage skips sub-percent jitter across a .5 rounding boundary')
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 60), level: 31 }, false), 'usage saves when a whole percentage point changes')
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 330), level: 30 }, false), 'usage saves after 5 minutes even at the same level')
 assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, false), 'usage saves on hour rollover')

@@ -52,7 +52,7 @@ Item {
   // omarchy-brightness-display reports the screen turning off and on.
   property var usage: ({})
   property var usageHeld: null
-  property int usageSavedAt: 0
+  property real usageSavedAt: 0
   property real usageSavedLevel: -1
   property bool screenOn: true
 
