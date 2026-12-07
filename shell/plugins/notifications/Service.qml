@@ -439,21 +439,24 @@ Item {
   // a new front card shows its buttons as the placements arrive. Taking the
   // size then would rebuild the layout from inside its own update, a binding
   // loop that drops the new size. So it waits for the next tick, except
-  // while the card is being inserted, which measures it in place.
+  // while the card is being inserted, which measures it in place. A size
+  // that follows a jump (a keyboard dismissal) jumps with it.
   property var pendingSizes: ({})
+  property bool jumpedSinceMove: false
   function queueSize(key, w, h) {
     if (key === arriving) { noteSize(key, w, h); return }
     pendingSizes[key] = { w: w, h: h }
     Qt.callLater(flushSizes)
   }
   function flushSizes() {
-    var queued = pendingSizes
+    var queued = pendingSizes, instant = jumpedSinceMove
     pendingSizes = {}
-    for (var key in queued) if (liveKeys[key]) noteSize(key, queued[key].w, queued[key].h)
+    for (var key in queued) if (liveKeys[key]) noteSize(key, queued[key].w, queued[key].h, instant)
+    jumpedSinceMove = false
   }
 
   // Fed target sizes, never mid-animation ones, so layout moves on events.
-  function noteSize(key, w, h) {
+  function noteSize(key, w, h, instant) {
     var dw = Math.abs((widths[key] || 0) - w) >= 0.5
     var dh = Math.abs((heights[key] || 0) - h) >= 0.5
     if (!dw && !dh) return
@@ -463,7 +466,7 @@ Item {
       if (dh) heights[key] = h
       return
     }
-    if (fresh[key] && !expanded && !sceneRun.running) {
+    if (instant || (fresh[key] && !expanded && !sceneRun.running)) {
       if (dw) widths[key] = w
       if (dh) heights[key] = h
       land()
@@ -544,6 +547,7 @@ Item {
     deckWas = deckNow
     was = snap
     sceneDuration = duration || arriveDuration
+    jumpedSinceMove = false
     layoutRevision += 1
     t = 0
     sceneRun.restart()
@@ -552,6 +556,7 @@ Item {
   // Keyboard dismissals skip the clock: everything jumps to its place.
   function land() {
     sceneRun.stop()
+    jumpedSinceMove = true
     jumping = true
     layoutRevision += 1
     t = 1
