@@ -49,6 +49,7 @@ networkmanager_backend() {
 
 unit_enabled NetworkManager.service || exit 0
 unit_enabled iwd.service || exit 0
+command -v NetworkManager >/dev/null 2>&1 || exit 0
 
 nm_backend=$(networkmanager_backend)
 if [[ $nm_backend == "iwd" ]]; then

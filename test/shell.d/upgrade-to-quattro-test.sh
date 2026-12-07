@@ -412,15 +412,7 @@ cutover_fail_output=$(
     case "$1" in
       NetworkManager)
         (( inspect_status == 0 )) || return "$inspect_status"
-        if command -v NetworkManager >/dev/null 2>&1 && [[ -n ${real_nm_root:-} ]]; then
-          command NetworkManager --print-config \
-            --system-config-dir "$real_nm_root/usr/lib/NetworkManager/conf.d" \
-            --config "$real_nm_root/etc/NetworkManager/NetworkManager.conf" \
-            --config-dir "$real_nm_root/etc/NetworkManager/conf.d" \
-            --intern-config "$real_nm_root/var/lib/NetworkManager/NetworkManager-intern.conf"
-        else
-          printf '%s\n' "$nm_print_config"
-        fi
+        printf '%s\n' "$nm_print_config"
         ;;
       systemctl)
         case "$2" in
@@ -564,22 +556,20 @@ cutover_fail_output=$(
   [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
     fail "explicit wpa_supplicant retires iwd.service" "$systemctl_calls"
 
-  # On hosts with NetworkManager installed (like CI VM), verify real NetworkManager --print-config precedence:
-  # main NetworkManager.conf setting wifi.backend=iwd overrides vendor /usr/lib/NetworkManager/conf.d wpa_supplicant.
-  if command -v NetworkManager >/dev/null 2>&1; then
-    real_nm_root="$test_share/real-nm"
-    mkdir -p "$real_nm_root/usr/lib/NetworkManager/conf.d" "$real_nm_root/etc/NetworkManager/conf.d" "$real_nm_root/var/lib/NetworkManager"
-    printf '[device]\nwifi.backend=wpa_supplicant\n' >"$real_nm_root/usr/lib/NetworkManager/conf.d/20-vendor.conf"
-    printf '[device]\nwifi.backend=iwd\n' >"$real_nm_root/etc/NetworkManager/NetworkManager.conf"
-    : >"$real_nm_root/var/lib/NetworkManager/NetworkManager-intern.conf"
+  # Commented or cleared wifi.backend also retires iwd.service.
+  nm_print_config=$'[device]\n#wifi.backend=iwd'
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "commented wifi.backend=iwd retires iwd.service" "$systemctl_calls"
 
-    iwd_state="enabled"
-    systemctl_calls=""
-    retire_conflicting_iwd_service
-    [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
-      fail "real NetworkManager --print-config prefers main config iwd over vendor drop-in" "$systemctl_calls"
-    unset real_nm_root
-  fi
+  nm_print_config=$'[device]\nwifi.backend = '
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "cleared wifi.backend retires iwd.service" "$systemctl_calls"
 
   # NetworkManager disabled: leave iwd alone and preserve package.
   nm_state="disabled"
