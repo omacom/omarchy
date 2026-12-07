@@ -18,12 +18,20 @@ pass "default shell.json is valid JSON"
 jq -e '.version == 1 and ([.bar.layout[("left", "centerBegin", "center", "centerEnd", "right")] | type == "array"] | all)' "$ROOT/config/omarchy/shell.json" >/dev/null
 pass "default shell.json has versioned bar layout"
 
+jq -e '.launcher.fuzzy == true and .launcher.frecency == true' "$ROOT/config/omarchy/shell.json" >/dev/null
+pass "default shell.json enables launcher fuzzy search and frecency"
+
 # Every CLI write goes through the normalizer, which keeps every bar section a
-# list, the ones beside the center box included.
+# list, the ones beside the center box included, and preserves launcher config.
 normalized=$(OMARCHY_PATH="$ROOT" bash -c 'source "$OMARCHY_PATH/bin/omarchy-shell-config" && jq -c "$NORMALIZE | .bar.layout" <<<"{\"bar\":{\"layout\":{\"centerBegin\":null}}}"')
 [[ $normalized == '{"centerBegin":[],"left":[],"center":[],"centerEnd":[],"right":[]}' ]] ||
   fail "shell config normalizer keeps every bar section a list" "$normalized"
 pass "shell config normalizer keeps every bar section a list"
+
+normalized_launcher=$(OMARCHY_PATH="$ROOT" bash -c 'source "$OMARCHY_PATH/bin/omarchy-shell-config" && jq -c "$NORMALIZE | .launcher" <<<"{\"launcher\":{\"fuzzy\":false,\"frecency\":true}}"')
+[[ $normalized_launcher == '{"fuzzy":false,"frecency":true}' ]] ||
+  fail "shell config normalizer preserves launcher settings" "$normalized_launcher"
+pass "shell config normalizer preserves launcher settings"
 
 ROOT="$ROOT" python3 <<'PY'
 import json

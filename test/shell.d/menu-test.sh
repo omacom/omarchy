@@ -481,6 +481,164 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+// --- Fuzzy matching, diacritics, frecency, opt-out, and adversarial perf ---
+{
+  const frecency = requireFromRoot('shell/services/Frecency.js')
+  const T0 = 1700000000
+
+  const fuzzyItems = {
+    root: menu.normalizeItem('root', { label: 'Go' }),
+    apps: menu.normalizeItem('apps', { label: 'Apps', provider: 'apps' }),
+    'apps.firefox': { id: 'apps.firefox', parent: 'apps', kind: 'app', appId: 'firefox.desktop', label: 'Firefox', description: 'Web browser', aliases: ['browser'], searchTerms: [], order: 10 },
+    'apps.files': { id: 'apps.files', parent: 'apps', kind: 'app', appId: 'files.desktop', label: 'Files', description: 'File manager', aliases: [], searchTerms: [], order: 11 },
+    'apps.obs': { id: 'apps.obs', parent: 'apps', kind: 'app', appId: 'com.obsproject.Studio.desktop', label: 'OBS Studio', description: 'Streaming and recording', aliases: [], searchTerms: [], order: 12 },
+    'apps.obsidian': { id: 'apps.obsidian', parent: 'apps', kind: 'app', appId: 'obsidian.desktop', label: 'Obsidian', description: 'Markdown notes', aliases: [], searchTerms: [], order: 13 },
+    'apps.grok': { id: 'apps.grok', parent: 'apps', kind: 'app', appId: 'grok-bot.desktop', label: 'Grok Bot', description: 'AI assistant', aliases: [], searchTerms: [], order: 14 },
+    'apps.cafe': { id: 'apps.cafe', parent: 'apps', kind: 'app', appId: 'cafe.desktop', label: 'Café', description: 'Coffee timer', aliases: [], searchTerms: [], order: 15 },
+    'apps.okonomi': { id: 'apps.okonomi', parent: 'apps', kind: 'app', appId: 'okonomi.desktop', label: 'Økonomi Plan', description: 'Budget planner', aliases: [], searchTerms: [], order: 16 },
+    'apps.subonly': { id: 'apps.subonly', parent: 'apps', kind: 'app', appId: 'subonly.desktop', label: 'Myobs Tool', description: '', aliases: [], searchTerms: [], order: 17 },
+    'apps.aliassub': { id: 'apps.aliassub', parent: 'apps', kind: 'app', appId: 'aliassub.desktop', label: 'Capture Utility', description: '', aliases: ['obs-alias'], searchTerms: [], order: 18 },
+    'apps.fuzzonly': { id: 'apps.fuzzonly', parent: 'apps', kind: 'app', appId: 'fuzzonly.desktop', label: 'Oxbxsx App', description: '', aliases: [], searchTerms: [], order: 19 },
+    'capture.screenshot': menu.normalizeItem('capture.screenshot', { label: 'Screenshot', action: 'omarchy-screenshot', description: 'Take a picture of the screen' }),
+    'setup.bluetooth': menu.normalizeItem('setup.bluetooth', { label: 'Bluetooth', action: 'omarchy-bt', aliases: ['wireless'], searchTerms: ['audio-device'] }),
+    'prose.calc': menu.normalizeItem('prose.calc', { label: 'Calculator', action: 'calc', description: 'Perform arithmetic, scientific or financial calculations' }),
+    'meta.label': menu.normalizeItem('meta.label', { label: 'Quasar', action: 'a' }),
+    'meta.leaf': menu.normalizeItem('meta.quasar', { label: 'Star Tool', action: 'b' }),
+    'meta.alias': menu.normalizeItem('meta.alias', { label: 'Sky Tool', aliases: ['quasar'], action: 'c' }),
+    'meta.search': menu.normalizeItem('meta.search', { label: 'Space Tool', searchTerms: ['quasar'], action: 'd' }),
+    'meta.desc': menu.normalizeItem('meta.desc', { label: 'Orbit Tool', description: 'Inspect a quasar signal', action: 'e' })
+  }
+  let ord = 20
+  for (const k of Object.keys(fuzzyItems)) {
+    if (fuzzyItems[k].order === undefined) fuzzyItems[k].order = ord++
+  }
+
+  // Fuzzy matching on labels, leafIds, aliases, searchTerms.
+  assert(menu.matchesQuery(fuzzyItems['apps.firefox'], 'frfx', true), 'menu fuzzy: frfx matches Firefox')
+  assert(menu.matchesQuery(fuzzyItems['capture.screenshot'], 'scrsht', true), 'menu fuzzy: scrsht matches Screenshot')
+  assert(menu.matchesQuery(fuzzyItems['setup.bluetooth'], 'bt', true), 'menu fuzzy: bt matches Bluetooth')
+  assert(menu.matchesQuery(fuzzyItems['apps.grok'], 'gb', true), 'menu fuzzy: gb matches Grok Bot')
+  assert(menu.matchesQuery(fuzzyItems['setup.bluetooth'], 'wrlss', true), 'menu fuzzy: fuzzy matches aliases')
+  assert(menu.matchesQuery(fuzzyItems['setup.bluetooth'], 'audv', true), 'menu fuzzy: fuzzy matches searchTerms')
+  assert(menu.matchesQuery(fuzzyItems['meta.leaf'], 'qsr', true), 'menu fuzzy: fuzzy matches leafId')
+
+  // Prose description remains whole-word-only (no loose subsequence false positives).
+  assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'contact', true), 'menu fuzzy: prose description rejects loose subsequence "contact"')
+  assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'scntfc', true), 'menu fuzzy: prose description rejects fuzzy subsequence "scntfc"')
+  assert(menu.matchesQuery(fuzzyItems['prose.calc'], 'scientific', true), 'menu fuzzy: prose description still matches whole word')
+
+  // Metadata precedence: label > leafId/aliases/searchTerms > description.
+  {
+    const sLabel = menu.searchScore(fuzzyItems, fuzzyItems['meta.label'], 'qsr')
+    const sLeaf = menu.searchScore(fuzzyItems, fuzzyItems['meta.leaf'], 'qsr')
+    const sAlias = menu.searchScore(fuzzyItems, fuzzyItems['meta.alias'], 'qsr')
+    const sSearch = menu.searchScore(fuzzyItems, fuzzyItems['meta.search'], 'qsr')
+    const sDesc = menu.searchScore(fuzzyItems, fuzzyItems['meta.desc'], 'quasar')
+    assert(sLabel < sLeaf, 'menu fuzzy: label match beats leafId match')
+    assert(sLabel < sAlias, 'menu fuzzy: label match beats alias match')
+    assert(sLabel < sSearch, 'menu fuzzy: label match beats searchTerms match')
+    assert(sLeaf < sDesc && sAlias < sDesc && sSearch < sDesc, 'menu fuzzy: metadata fuzzy matches beat description matches')
+  }
+
+  // Diacritic folding in menu search.
+  assert(menu.matchesQuery(fuzzyItems['apps.cafe'], 'cafe', true), 'menu diacritics: cafe matches Café')
+  assert(menu.matchesQuery(fuzzyItems['apps.okonomi'], 'okonomi', true), 'menu diacritics: okonomi matches Økonomi Plan')
+  assert(menu.matchesQuery(fuzzyItems['apps.cafe'], 'cafe', true, { fuzzy: false }), 'menu diacritics: cafe matches Café even with fuzzy: false')
+
+  // Frecency promotion: within-tier (fi -> Firefox over Files) AND cross-tier (obs -> heavily-used Obsidian over unused OBS Studio).
+  {
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi') > menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi')
+      || menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi') < menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi'),
+      'menu: baseline fi scores are finite'
+    )
+    // Baseline: without frecency, Files (order 11) vs Firefox (order 10); promote Files with frecency.
+    let fState = frecency.emptyState()
+    for (let i = 0; i < 5; i++) fState = frecency.recordUse(fState, 'app:files.desktop', T0 + i)
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi', { frecency: fState, now: T0 + 5 })
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi', { frecency: fState, now: T0 + 5 }),
+      'menu frecency: promotes used Files over Firefox within prefix tier'
+    )
+
+    // Cross-tier: without frecency, OBS Studio (whole-word) beats Obsidian (prefix) for "obs".
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.obs'], 'obs')
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs'),
+      'menu baseline: unused OBS Studio (whole-word) beats Obsidian (prefix) for "obs"'
+    )
+    let heavy = frecency.emptyState()
+    for (let i = 0; i < 25; i++) heavy = frecency.recordUse(heavy, 'app:obsidian.desktop', T0 + i)
+    for (let i = 0; i < 50; i++) heavy = frecency.recordUse(heavy, 'app:subonly.desktop', T0 + i)
+    for (let i = 0; i < 50; i++) heavy = frecency.recordUse(heavy, 'app:fuzzonly.desktop', T0 + i)
+
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs', { frecency: heavy, now: T0 + 50 })
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.obs'], 'obs', { frecency: heavy, now: T0 + 50 }),
+      'menu frecency: heavily-used Obsidian (prefix) beats unused OBS Studio (whole-word) for "obs"'
+    )
+    // Tier boundary invariants: unused prefix STILL beats max-frecency substring; unused substring STILL beats max-frecency fuzzy.
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs', { frecency: frecency.emptyState(), now: T0 + 50 })
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.subonly'], 'obs', { frecency: heavy, now: T0 + 50 }),
+      'menu frecency: unused prefix match STILL beats heavily-used substring match'
+    )
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.subonly'], 'obs', { frecency: frecency.emptyState(), now: T0 + 50 })
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.fuzzonly'], 'obs', { frecency: heavy, now: T0 + 50 }),
+      'menu frecency: unused substring match STILL beats heavily-used fuzzy match'
+    )
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.aliassub'], 'obs', { frecency: frecency.emptyState(), now: T0 + 50 })
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.fuzzonly'], 'obs', { frecency: heavy, now: T0 + 50 }),
+      'menu frecency: unused alias/leafId substring match (tier 40) STILL beats heavily-used label fuzzy match (tier 55)'
+    )
+
+    // Opt-out toggles.
+    assert(!menu.matchesQuery(fuzzyItems['apps.firefox'], 'frfx', true, { fuzzy: false }), 'menu opt-out: fuzzy: false rejects frfx')
+    assert(
+      menu.searchScore(fuzzyItems, fuzzyItems['apps.obs'], 'obs', { frecency: null, now: T0 + 50 })
+        < menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs', { frecency: null, now: T0 + 50 }),
+      'menu opt-out: frecency: null preserves default order'
+    )
+  }
+
+  // Adversarial performance regression test: 300 entries queried with long/repeated-term pastes < 100ms.
+  {
+    const benchItems = {}
+    const benchList = []
+    for (let i = 0; i < 300; i++) {
+      const id = `apps.bench-${i}`
+      const entry = {
+        id,
+        parent: 'apps',
+        kind: 'app',
+        appId: `bench-${i}.desktop`,
+        label: `Application Number ${i} Workspace Editor`,
+        description: 'Open source productivity utility for desktop workflows',
+        aliases: [`tool-${i}`, 'editor', 'workspace'],
+        searchTerms: ['productivity'],
+        order: i
+      }
+      benchItems[id] = entry
+      benchList.push(entry)
+    }
+    const longQuery = 'a'.repeat(256)
+    const repeatedQuery = 'e '.repeat(2048) + 'zzzz'
+
+    const tStart = Date.now()
+    for (const q of [longQuery, repeatedQuery]) {
+      for (let i = 0; i < benchList.length; i++) {
+        if (menu.matchesQuery(benchList[i], q, true)) {
+          menu.searchScore(benchItems, benchList[i], q)
+        }
+      }
+    }
+    const elapsedMs = Date.now() - tStart
+    assert(elapsedMs < 100, 'menu adversarial queries across 300 entries finish in under 100ms', `${elapsedMs}ms`)
+  }
+}
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
