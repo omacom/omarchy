@@ -709,7 +709,7 @@ result=$(probe_status "Global:")
   fail "one blocked address leaves the lowest responding internet latency" "got: $result"
 pass "one blocked address leaves the lowest responding internet latency"
 
-result=$(probe_status "Global:" 1)
+result=$(probe_status "Link 2 (eth0): 10.0.0.1" 1)
 [[ $result == *$'\nrouter_ping_ms\t1.23\ninternet_ping_ms\t' ]] ||
   fail "a reachable gateway does not count as internet reachability" "got: $result"
 pass "a reachable gateway does not count as internet reachability"
@@ -729,7 +729,7 @@ for address in 127.0.0.53 192.168.1.4 10.0.0.1 172.16.5.5 172.31.255.1 169.254.1
 done
 pass "non-public and malformed resolvers fall back to fixed probes"
 
-targets=$(probe_targets "Global: 8.8.8.8 8.8.4.4 9.9.9.9")
+targets=$(probe_targets $'Global: 8.8.8.8\nLink 2 (eth0): 8.8.8.8 8.8.4.4 9.9.9.9')
 [[ $targets == "1.1.1.1 8.8.4.4 8.8.8.8" ]] ||
   fail "configured resolvers reserve a fallback slot and are deduplicated" "got: $targets"
 pass "configured resolvers reserve a fallback slot and are deduplicated"
