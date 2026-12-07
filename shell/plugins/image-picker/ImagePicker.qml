@@ -67,9 +67,10 @@ Item {
   // proportion, so the selected image stays whole and its neighbours peek.
   // Height counts too: a landscape phone has the width but not the height,
   // and the labels and filter below the preview have to stay on screen.
-  readonly property real fitScale: Math.min(1, Math.max(0.1, Math.min(
-    (panel.width - Style.space(96)) / 768,
-    (panel.height - Style.space(30) - bottomChromeHeight - Style.space(48)) / 475)))
+  property size fittedSurfaceSize: Qt.size(0, 0)
+  readonly property real fitScale: fittedSurfaceSize.width > 0 ? Math.min(1, Math.max(0.1, Math.min(
+    (fittedSurfaceSize.width - Style.space(96)) / 768,
+    (fittedSurfaceSize.height - Style.space(30) - bottomChromeHeight - Style.space(48)) / 475))) : 1
   property int expandedWidth: Math.round(768 * fitScale)
   property int expandedHeight: Math.round(475 * fitScale)
   property int sliceWidth: Math.round(108 * fitScale)
@@ -78,8 +79,17 @@ Item {
   property int skewOffset: Math.round(28 * fitScale)
   property int bottomChromeHeight: showLabels ? (filterable ? 104 : 74) : (filterable ? 60 : 30)
   // Render only what fits on this display, plus one prefetch slice per side.
-  readonly property int previewRadius: Math.max(1, Math.min(16, Math.ceil((panel.width - expandedWidth) / (2 * (sliceWidth + sliceSpacing))) + 1))
+  readonly property int previewRadius: Math.max(1, Math.min(16, Math.ceil((fittedSurfaceSize.width - expandedWidth) / (2 * (sliceWidth + sliceSpacing))) + 1))
   onPreviewRadiusChanged: updateVisibleItems()
+
+  // Keep warm previews through the transient sizes reported on reopen.
+  Binding {
+    target: root
+    property: "fittedSurfaceSize"
+    value: Qt.size(panel.width, panel.height)
+    when: panel.geometryReady || panel.contentReady
+    restoreMode: Binding.RestoreNone
+  }
 
   property var scrubAnchor: null
 
