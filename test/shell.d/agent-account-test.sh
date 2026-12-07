@@ -983,6 +983,72 @@ if omarchy-agent-account-add --reauth nobody claude </dev/null >/dev/null 2>&1; 
 fi
 pass "--reauth signs an existing account in again where it lives"
 
+# --reauth accepts the displayed label too, including case-insensitive,
+# slugified, and `:primary`/`primary`, and refuses a shared label before
+# opening a sign-in.
+omarchy-agent-account-rename claude main "Main RiRo" >/dev/null
+: >"$OMARCHY_TEST_BROWSER_LOG"
+rm -f "$parked/.credentials.json"
+OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth "Main RiRo" claude </dev/null >"$test_tmp/reauth-label" 2>&1 ||
+  fail "--reauth accepts the displayed label of a renamed primary" "$(cat "$test_tmp/reauth-label")"
+grep -qx "default https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
+  fail "--reauth by primary label uses the normal browser"
+[[ -s $parked/.credentials.json && $(claude_account) == u-events ]] ||
+  fail "--reauth by primary label renews the primary where its login waits"
+
+: >"$OMARCHY_TEST_BROWSER_LOG"
+OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth "main riro" claude </dev/null >/dev/null ||
+  fail "--reauth matches a label case-insensitively"
+: >"$OMARCHY_TEST_BROWSER_LOG"
+OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth :primary claude </dev/null >/dev/null ||
+  fail "--reauth :primary still reaches a renamed primary"
+grep -qx "default https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
+  fail "--reauth :primary uses the normal browser"
+: >"$OMARCHY_TEST_BROWSER_LOG"
+OMARCHY_TEST_LOGIN_UUID=u-main OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
+  omarchy-agent-account-add --reauth primary claude </dev/null >/dev/null ||
+  fail "--reauth primary reaches a renamed primary"
+
+omarchy-agent-account-rename claude events "Events Team" >/dev/null
+: >"$OMARCHY_TEST_BROWSER_LOG"
+OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth "Events-Team" claude </dev/null >/dev/null ||
+  fail "--reauth matches a slugified label"
+grep -qx -- "--private https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
+  fail "--reauth by added account label uses a private window"
+
+omarchy-agent-account-rename codex side "Side Project" >/dev/null
+: >"$OMARCHY_TEST_BROWSER_LOG"
+rm -f "$accounts/codex/side/auth.json"
+OMARCHY_TEST_LOGIN_UUID=acct-side OMARCHY_TEST_LOGIN_EMAIL=side@example.com \
+  omarchy-agent-account-add --reauth "Side Project" codex </dev/null >"$test_tmp/reauth-codex-label" 2>&1 ||
+  fail "--reauth by label works for Codex too" "$(cat "$test_tmp/reauth-codex-label")"
+[[ -s $accounts/codex/side/auth.json ]] || fail "--reauth by label writes Codex's own home"
+grep -qx -- "--private https://auth.openai.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
+  fail "--reauth by label for an added Codex account uses a private window"
+omarchy-agent-account-rename codex "Side Project" Side >/dev/null
+
+omarchy-agent-account-rename claude main-riro "Events Team" >/dev/null
+: >"$OMARCHY_TEST_BROWSER_LOG"
+if OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth "Events Team" claude </dev/null >"$test_tmp/reauth-ambiguous" 2>&1; then
+  fail "--reauth refuses a label shared by two accounts"
+fi
+grep -q "events-team" "$test_tmp/reauth-ambiguous" && grep -q "events-team-2" "$test_tmp/reauth-ambiguous" && [[ ! -s $OMARCHY_TEST_BROWSER_LOG ]] ||
+  fail "--reauth on a shared label names the ids and opens no browser" "$(cat "$test_tmp/reauth-ambiguous")"
+if OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --events --reauth "Events Team" claude </dev/null >"$test_tmp/reauth-ambiguous-events" 2>&1; then
+  fail "--events --reauth refuses a shared label too"
+fi
+grep -q "^@@omarchy error More than one account is named Events Team" "$test_tmp/reauth-ambiguous-events" && [[ ! -s $OMARCHY_TEST_BROWSER_LOG ]] ||
+  fail "--events --reauth reports a shared label as a tagged error without opening a browser" "$(cat "$test_tmp/reauth-ambiguous-events")"
+omarchy-agent-account-rename claude events-team-2 Main >/dev/null
+omarchy-agent-account-rename claude events-team Events >/dev/null
+pass "--reauth answers to labels and refuses shared ones"
+
 # ------------------------------------------------------------------- cancel
 
 # Cancelling from the panel stops a login that's waiting on the browser, right
