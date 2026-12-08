@@ -12,24 +12,26 @@ read -r pinned monitor addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // f
 [[ -n $addr ]] || exit 0
 window="address:$addr"
 
-# Centring splits the display's spare height evenly above and below the
-# contents, and the title bar takes the space above, so the default height
-# leaves room for two of them.
-if [[ -z ${1:-} || -z ${2:-} ]]; then
+# Centring splits spare height evenly, so leave room for two title bars
+# as well as the borders around the client.
+if [[ $pinned != "true" && ( -z ${1:-} || -z ${2:-} ) ]]; then
   read -r area_width area_height < <(hyprctl monitors -j | jq -r --argjson monitor "$monitor" '
     first(.[] | select(.id == $monitor)
       | (if .transform % 2 == 1 then [.height, .width] else [.width, .height] end) as [$w, $h]
       | "\(($w / .scale | floor) - .reserved[0] - .reserved[2]) \(($h / .scale | floor) - .reserved[1] - .reserved[3])") // empty')
 
   if [[ -n $area_width ]]; then
-    if [[ -z ${1:-} ]] && (( width > area_width )); then
+    border_size=$(hyprctl -j getoption general:border_size | jq -r '.int // 0')
+    area_width=$(( area_width - 2 * border_size ))
+    if [[ -z ${1:-} ]] && (( area_width > 0 && width > area_width )); then
       width=$area_width
     fi
     if [[ -z ${2:-} ]]; then
       titlebar_height=$(hyprctl -j getoption plugin:hyprbars:bar_height 2>/dev/null | jq -r '.int // empty' 2>/dev/null)
       titlebar_height=${titlebar_height:-30}
-      if (( height + 2 * titlebar_height > area_height )); then
-        height=$(( area_height - 2 * titlebar_height ))
+      area_height=$(( area_height - 2 * (titlebar_height + border_size) ))
+      if (( area_height > 0 && height > area_height )); then
+        height=$area_height
       fi
     fi
   fi
@@ -96,7 +98,7 @@ else
     if [[ -n $x && -n $y ]]; then
       hypr_dispatch "$move_lua" moveactive "$x" "$y" "$window"
     else
-      hypr_dispatch "$move_lua" centerwindow "$window"
+      hypr_dispatch "$move_lua" centerwindow 1
     fi
 
     hypr_dispatch "hl.dsp.window.pin({ window = \"$window\" })" pin "$window"
