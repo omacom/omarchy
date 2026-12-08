@@ -63,7 +63,7 @@ function localize(strings) {
 localize(null)
 
 function isError(text) {
-  return /^error:/i.test(text) || FAILED.test(text)
+  return /^error:/i.test(text) || /^omarchy-plugin-update: /.test(text) || FAILED.test(text)
 }
 
 var ACTIVITIES = [
@@ -98,6 +98,7 @@ function create() {
     opened: "",       // the package whose app the installer launched itself
     reboot: "",       // why the update wants a restart
     packages: {},     // name -> "active" | "done"
+    plugins: {},      // plugin id -> "done", as omarchy-plugin-update reports each
     seen: [],         // every package pacman touched, in order
     install: { index: 0, total: 0 },
     download: { percent: -1, speed: "" },
@@ -175,6 +176,11 @@ function line(s, text, complete) {
     s.reboot = m[1]
     return
   }
+  // omarchy-plugin-update's one line per plugin, with or without anything to pull.
+  if (complete && (m = trimmed.match(/^(?:Updated (\S+)|Skipped (\S+)|(\S+) is up to date)\.$/))) {
+    s.plugins[m[1] || m[2] || m[3]] = "done"
+    return
+  }
 
   for (var a = 0; a < ACTIVITIES.length; a++) {
     if (ACTIVITIES[a][0].test(trimmed)) {
@@ -235,9 +241,10 @@ function line(s, text, complete) {
   if (!/^(warning:|::|==>|\s*->|\(|Total |Packages \(|Net Upgrade|resolving|looking for)/.test(trimmed)) s.note = trimmed
 }
 
-// OSC 5150 markers: from run.sh (exit), sudo's prompt (password), and the
-// stand-ins one-click installs see: gum (confirm, input) and the launch of an
-// app (opened, with its package).
+// OSC 5150 markers: from run.sh (exit), the window's own command (step, for
+// work that prints no heading), sudo's prompt (password), and the stand-ins
+// one-click installs see: gum (confirm, input) and the launch of an app
+// (opened, with its package).
 function marker(s, body) {
   var parts = body.split(";")
   s.markers++
@@ -253,6 +260,11 @@ function marker(s, body) {
     s.ask = { id: "m" + s.markers, kind: "confirm", yes: parts[1] !== "no", question: parts.slice(2).join(";") }
   } else if (parts[0] === "opened") {
     s.opened = parts[1] || ""
+  } else if (parts[0] === "step") {
+    s.step = parts[1]
+    setActivity(s, parts[2])
+    s.section = ""
+    s.hooks = false
   }
 }
 

@@ -57,6 +57,9 @@ Item {
   property double finishedAt: 0
   // The package servers didn't answer, so "nothing new" isn't known.
   property bool checkFailed: false
+  // Plugins added from git with a new version are listed too; whether to pull
+  // them is the user's call, kept from last time (see start()).
+  property bool updatePlugins: false
 
   readonly property real prog: phase === "done" ? 1 : UpdateModel.progress(st)
   readonly property real taskProg: UpdateModel.transfer(st)
@@ -71,6 +74,7 @@ Item {
   // ------------------------------------------------------------ plan
   ListModel { id: apps }
   ListModel { id: system }
+  ListModel { id: plugins }
 
   // Packages worth a tile even without a desktop entry: [glyph, font].
   readonly property var landmarks: ({
@@ -91,6 +95,12 @@ Item {
     var f = l.split("\t")
     if (f.length < 4 || known[f[1]]) return
     known[f[1]] = true
+    if (f[0] === "plugin") {
+      // A plan only lists plugins when the run took them along.
+      if (attach) updatePlugins = true
+      plugins.append({ name: f[1], version: f[3] })
+      return
+    }
     if (f[4] || landmarks[f[1]]) apps.append(tile(f[0], f[1], f[3], f[4] || ""))
     else system.append({ name: f[1], version: f[3] })
   }
@@ -100,7 +110,13 @@ Item {
     running: !root.attach && !root.isTask
     command: root.pendingCommand
     stdout: SplitParser { onRead: data => root.addPendingLine(data) }
-    onExited: if (root.phase === "checking") root.phase = apps.count + system.count ? "ready" : "uptodate"
+    onExited: if (root.phase === "checking") root.phase = apps.count + system.count + plugins.count ? "ready" : "uptodate"
+  }
+
+  Process {
+    running: !root.attach && !root.isTask
+    command: ["test", "-e", Quickshell.env("HOME") + "/.local/state/omarchy/update-plugins"]
+    onExited: code => root.updatePlugins = code === 0
   }
 
   // What this window started, so a reopened one shows the same tiles.
@@ -180,11 +196,18 @@ Item {
     var lines = []
     for (var i = 0; i < apps.count; i++) lines.push([apps.get(i).source, apps.get(i).name, "", apps.get(i).version, apps.get(i).desktop].join("\t"))
     for (i = 0; i < system.count; i++) lines.push(["repo", system.get(i).name, "", system.get(i).version, ""].join("\t"))
+    var withPlugins = updatePlugins && plugins.count > 0
+    if (withPlugins) for (i = 0; i < plugins.count; i++) lines.push(["plugin", plugins.get(i).name, "", plugins.get(i).version, ""].join("\t"))
+    // The plugins go first, so a failed update keeps its own exit status; the
+    // step marker stands in for the heading omarchy-plugin-update doesn't print.
+    var command = isTask ? task : (withPlugins ? "printf '\\033]5150;step;prepare;plugins\\a'; omarchy-plugin-update --yes; " : "") + updateCommand
     phase = "running"
     startedAt = Date.now()
+    // The plugin answer is remembered once the run is on its way, and only when
+    // there was something to answer.
     launcher.command = ["sh", "-c",
-      "mkdir -p -m 700 \"$1\" && flock -n \"$1/running\" rm -f \"$1/out\" && printf %s \"$3\" > \"$1/task\" && printf %s \"$4\" > \"$1/plan.tsv\" && setsid -f \"$0\" \"$1\" \"$2\"",
-      pluginDir + "/run.sh", stateDir, isTask ? task : updateCommand, task, lines.join("\n")]
+      "mkdir -p -m 700 \"$1\" && flock -n \"$1/running\" rm -f \"$1/out\" && printf %s \"$3\" > \"$1/task\" && printf %s \"$4\" > \"$1/plan.tsv\" && setsid -f \"$0\" \"$1\" \"$2\" && { [ -z \"$5\" ] || omarchy-state \"$5\" update-plugins; }",
+      pluginDir + "/run.sh", stateDir, command, task, lines.join("\n"), plugins.count ? (updatePlugins ? "set" : "clear") : ""]
     launcher.running = true
   }
 
@@ -458,6 +481,7 @@ Item {
 
   function activityText(code, arg) {
     switch (code) {
+      case "plugins": return I18n.t("update.activityPlugins")
       case "prune": return I18n.t("update.activityPrune")
       case "snapshot": return I18n.t("update.activitySnapshot")
       case "checkout": return I18n.t("update.activityCheckout")
@@ -510,7 +534,7 @@ Item {
     switch (phase) {
       case "checking": return I18n.t("update.checkingDetail")
       case "ready": {
-        var count = apps.count + system.count
+        var count = apps.count + system.count + plugins.count
         return I18n.tn("update.readyDetail", count).arg(I18n.formatNumber(count, 0))
       }
       case "uptodate": return checkFailed ? I18n.t("update.checkFailedDetail") : I18n.t("update.upToDateDetail")
@@ -748,6 +772,37 @@ Item {
                     label: name
                   }
                 }
+              }
+
+              Section {
+                visible: plugins.count > 0 && (root.phase === "ready" || root.updatePlugins)
+                Layout.topMargin: apps.count + system.count ? Style.space(14) : 0
+                text: I18n.t("update.sectionPlugins")
+                count: plugins.count
+              }
+
+              Flow {
+                Layout.fillWidth: true
+                spacing: Style.space(6)
+                visible: plugins.count > 0 && (root.phase === "ready" || root.updatePlugins)
+                Repeater {
+                  model: plugins
+                  delegate: Chip {
+                    required property string name
+                    label: name
+                    finished: root.st.plugins[name] === "done"
+                  }
+                }
+              }
+
+              // Pulling third-party code is the user's call, and the last answer stands.
+              Toggle {
+                Layout.fillWidth: true
+                visible: root.phase === "ready" && plugins.count > 0
+                label: I18n.t("update.pluginsToggle")
+                description: I18n.t("update.pluginsToggleDetail")
+                checked: root.updatePlugins
+                onClicked: root.updatePlugins = !root.updatePlugins
               }
 
               Section {
