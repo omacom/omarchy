@@ -26,5 +26,5 @@ chmod 600 "$KEYRING_FILE"
 chmod 644 "$DEFAULT_FILE"
 
 install -Dm644 \
-  "${OMARCHY_PATH:-/usr/share/omarchy}/default/systemd/user/gnome-keyring-daemon.service.d/10-keyring-repair.conf" \
+  "$OMARCHY_PATH/default/systemd/user/gnome-keyring-daemon.service.d/10-keyring-repair.conf" \
   "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/gnome-keyring-daemon.service.d/10-keyring-repair.conf"
