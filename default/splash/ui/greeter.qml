@@ -119,6 +119,17 @@ ShellRoot {
     }
   }
 
+  // next() from a submit: at once, unless a conversation has just ended, when it
+  // waits out beginAfterEnd's 300 ms (but not a silent reader's longer wait).
+  function nextSoon() {
+    if (!beginAfterEnd.running) {
+      next()
+    } else if (errors === 0 && beginAfterEnd.interval > 300) {
+      beginAfterEnd.interval = 300
+      beginAfterEnd.restart()
+    }
+  }
+
   function scheduleNext() {
     const wait = silent > 0 && silent <= silentWaits.length ? silentWaits[silent - 1] : 300
     beginAfterEnd.interval = errors > 0 ? 1500 : wait
@@ -160,7 +171,7 @@ ShellRoot {
       // Enter on an empty field tries a reader that stopped trying again.
       if (readerGone) {
         silent = 0
-        next()
+        nextSoon()
       }
       return
     }
@@ -170,7 +181,7 @@ ShellRoot {
       answer()
     } else {
       // Now, or once the reader's few seconds are over (onStateChanged).
-      next()
+      nextSoon()
     }
   }
 
@@ -272,6 +283,10 @@ ShellRoot {
       root.errors = 0
       if (root.answered) {
         root.launch()
+      } else if (root.kind === "reader" && root.misses >= root.maxMisses) {
+        // pam_fprintd had tries left after the fifth miss; the screen has
+        // stopped taking a finger, so this match ends unused.
+        Greetd.cancelSession()
       } else if (root.kind === "reader" && root.heard) {
         // A fingerprint, with or without a password waiting behind it.
         root.password.take()
