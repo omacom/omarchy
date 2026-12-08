@@ -651,8 +651,6 @@ switch_to_systemd_boot() {
   echo ""
   if confirm "Reboot now?"; then
     omarchy-system reboot
-  else
-    close_on_presentation
   fi
 }
 
@@ -670,10 +668,8 @@ offer_reboot() {
   queue_resume
   if confirm "Reboot now?"; then
     omarchy-system reboot
-    exit 0
-  else
-    close_on_presentation
   fi
+  exit 0
 }
 
 # The switch reports here, in the terminal that reopens after each of its

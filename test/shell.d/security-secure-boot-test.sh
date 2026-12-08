@@ -1099,6 +1099,15 @@ OMARCHY_PRESENTATION=1 run_case limine-declined FAKE_BACKEND=limine FAKE_CONFIRM
 (( rc == 130 )) || fail "presentation declined confirmation exits 130" "rc=$rc"
 
 rc=0
+OMARCHY_PRESENTATION=1 run_case limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes,no >/dev/null || rc=$?
+(( rc == 0 )) && grep -qx "omarchy-boot-switch --yes" "$test_dir/limine.calls" ||
+  fail "deferring the trial reboot after switching keeps the remaining instructions visible" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case promoted FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?
+(( rc == 0 )) || fail "deferring the reboot after the trial keeps the completion instructions visible" "rc=$rc"
+
+rc=0
 out=$(OMARCHY_PRESENTATION=1 run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no) || rc=$?
 (( rc == 0 )) && grep -q "Suspend BitLocker in Windows" <<<"$out" ||
   fail "declining a firmware reboot while disabling keeps the BitLocker instructions visible" "rc=$rc"
