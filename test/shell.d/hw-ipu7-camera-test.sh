@@ -84,8 +84,8 @@ add_acpi OVTI08F4:00 OVTI08F4 15
 assert_no_match "Meteor Lake IPU6 with OVTI08F4 does not match"
 
 reset_hw
-add_acpi OVTI08F4:00 OVTI08F4 0
-assert_no_match "USB-camera laptop with disabled OVTI08F4 stub does not match"
+add_acpi OVTI08F4:00 OVTI08F4 15
+assert_no_match "Active OVTI08F4 without a PCI controller does not match"
 
 # Bare-metal wiring check through install/hardware/intel/ipu7-camera.sh and bin/omarchy-install-camera.
 shim="$tmp_dir/shim"
