@@ -758,7 +758,11 @@ modprobe() {
 kvm_in_initramfs() { return 0; }
 docker() { return 0; }
 PATH="$fake_bin:$saved_path"
-initramfs_msg=$(__priv_set_gpu on 2>&1) || fail "set_gpu on with live KVM reload failed"
+KVM_BACKDOOR_NEEDS_REBOOT=1
+initramfs_msg_file=$(mktemp)
+__priv_set_gpu on >"$initramfs_msg_file" 2>&1 || fail "set_gpu on with live KVM reload failed"
+initramfs_msg=$(<"$initramfs_msg_file")
+rm -f -- "$initramfs_msg_file"
 [[ $initramfs_msg == *"omarchy-boot-rebuild"* ]] ||
   fail "successful live KVM reload missed omarchy-boot-rebuild hint: $initramfs_msg"
 ((KVM_BACKDOOR_NEEDS_REBOOT == 0)) || fail "live KVM reload unexpectedly asked for reboot"
