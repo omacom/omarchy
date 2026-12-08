@@ -617,6 +617,7 @@ run_circle plugins disable sync >/dev/null
 run_circle plugins enable sync >/dev/null
 
 # plugins add / remove installs and removes user manifests, and custom plugin scopes work in trust + serve.
+export CIRCLE_HOOK_LOG="$test_dir/hooks.log"
 cat >"$test_dir/ping-plugin.json" <<'JSON'
 {
   "circle": 1,
@@ -627,6 +628,9 @@ cat >"$test_dir/ping-plugin.json" <<'JSON'
   "requires": ["sh"],
   "order": 25,
   "command": ["sh", "-c", "echo ping %peer%"],
+  "hooks": {
+    "reconcile": ["sh", "-c", "printf 'reconcile:%s\n' \"$1\" >>\"$CIRCLE_HOOK_LOG\"", "sh", "%peer%"]
+  },
   "inbound": {
     "verb": "pingpong",
     "command": ["printf", "%s", "pong:%peer%\nsecond line"]
@@ -635,6 +639,16 @@ cat >"$test_dir/ping-plugin.json" <<'JSON'
 JSON
 run_circle plugins add "$test_dir/ping-plugin.json" >/dev/null
 [[ -f "$user_plugins/pingpong.json" ]] || fail "plugins add copies manifest to user plugin directory"
+: >"$CIRCLE_HOOK_LOG"
+run_circle add nyc-a2 >/dev/null
+[[ $(<"$CIRCLE_HOOK_LOG") == "reconcile:nyc-a2" ]] || fail "adding a peer runs the existing reconcile hook"
+jq --arg script 'printf "peer-added:%s\n" "$1" >>"$CIRCLE_HOOK_LOG"' \
+  '.hooks["peer-added"] = ["sh", "-c", $script, "sh", "%peer%"]' \
+  "$test_dir/ping-plugin.json" >"$user_plugins/pingpong.json"
+: >"$CIRCLE_HOOK_LOG"
+run_circle add nyc-a2 >/dev/null
+[[ $(<"$CIRCLE_HOOK_LOG") == "peer-added:nyc-a2" ]] || fail "adding a peer prefers the peer-added hook and runs it once"
+pass "adding a peer runs peer-added or falls back to reconcile"
 run_circle trust nyc-a2 +pingpong --inbound +pingpong >/dev/null
 serve_out=$(SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2)
 [[ $serve_out == $'pong:nyc-a2\nsecond line' ]] || fail "omarchy-circle-serve preserves a multiline plugin argument" "$serve_out"

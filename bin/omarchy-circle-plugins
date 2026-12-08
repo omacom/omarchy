@@ -413,6 +413,8 @@ env["PATH"] = omarchy_bin + os.pathsep + env.get("PATH", "")
 for p in plugins:
     hooks = p.get("hooks") or {}
     cmd = hooks.get(event)
+    if not cmd and event == "peer-added":
+        cmd = hooks.get("reconcile")
     if not cmd:
         continue
     argv = []
