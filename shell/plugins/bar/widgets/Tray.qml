@@ -174,9 +174,8 @@ BarWidget {
   // Whether a left click on each item, by id, should call Activate (true) or
   // open its menu (false, for apps on libappindicator such as Steam; see
   // omarchy-tray-activate). Unset until the item's first left click has asked.
-  // Cleared whenever the tray changes, so an app that comes back, or a second
-  // item with the same id, is asked again.
-  property var activates: ({})
+  // A tray change clears old answers so they cannot apply to a reused Id.
+  property var activates: Object.create(null)
   // Bumped by every new press on a tray icon, so an answer that comes back
   // after another press on the tray opens nothing over it.
   property int trayPressSerial: 0
@@ -187,24 +186,27 @@ BarWidget {
     target: SystemTray.items
     function onObjectInsertedPost(object: QtObject, index: int) {
       root.trayGeneration++
-      root.activates = ({})
+      root.activates = Object.create(null)
     }
     function onObjectRemovedPre(object: QtObject, index: int) {
       root.trayGeneration++
-      root.activates = ({})
+      root.activates = Object.create(null)
     }
   }
 
-  // An item's first left click goes through omarchy-tray-activate, which
-  // makes the Activate call itself and reports how it went, since
-  // Quickshell's activate() gives QML no result; later clicks use the answer
-  // straight away. Falls back to activate() when the item has no id to ask
-  // by, or another first click is still being answered. Wine items always
-  // take it: Wine handles Activate, and a double-click's two calls must reach
-  // it close together, not with a lookup between them.
+  // Ask the helper on the first click. Use the original item for shared IDs
+  // and for Wine, which needs both calls of a double-click close together.
   function activateItem(item, anchorItem, mouse) {
     var id = String(item.id || "")
-    if (id === "" || activateCall.running || TrayModel.activatesOnDoubleClick(item)) {
+    if (id === "" || TrayModel.activatesOnDoubleClick(item) || TrayModel.hasDuplicateId(SystemTray.items.values, item)) {
+      item.activate()
+      return
+    }
+    if (activates[id] === false) {
+      openTrayMenu(item, anchorItem, mouse)
+      return
+    }
+    if (activates[id] === true || activateCall.running) {
       item.activate()
       return
     }
@@ -245,15 +247,10 @@ BarWidget {
         if (anchorItem && activateCall.serial === root.trayPressSerial
             && (!popout || popout === activateCall.popout))
           root.openTrayMenu(item, anchorItem, activateCall.point)
-      } else if (exitCode === 0 || exitCode === 3) {
-        // Activate was sent (3: with no clear answer). Don't send it twice.
+      } else if (exitCode === 0) {
         if (current) root.activates[id] = true
-      } else if (exitCode === 2) {
-        // The helper couldn't name the item (gone, or two share this id):
-        // click it as before, and don't ask again until the tray changes.
-        if (current) root.activates[id] = true
-        item.activate()
-      } else {
+      } else if (exitCode !== 3) {
+        // A timed-out Activate may already have reached the app.
         item.activate()
       }
     }
@@ -1079,12 +1076,10 @@ BarWidget {
           mouse.accepted = true
         } else if (mouse.button === Qt.MiddleButton) {
           trayItemRoot.modelData.secondaryActivate()
-        } else if (trayItemRoot.modelData.onlyMenu || root.activates[String(trayItemRoot.modelData.id)] === false) {
+        } else if (trayItemRoot.modelData.onlyMenu) {
           trayItemRoot.displayMenu(mouse)
-        } else if (root.activates[String(trayItemRoot.modelData.id)] === undefined) {
-          root.activateItem(trayItemRoot.modelData, trayItemRoot, mouse)
         } else {
-          trayItemRoot.modelData.activate()
+          root.activateItem(trayItemRoot.modelData, trayItemRoot, mouse)
         }
       }
       // A double-click's second click lands here, not in onClicked.

@@ -26,10 +26,10 @@ read -r service path <<<"$item"
 
 # dbus-send, not busctl: busctl prints only the error's message, which each
 # library words its own way, and the bar needs the error's name.
-if reply=$(dbus-send --session --print-reply --reply-timeout=1000 --dest="$service" "$path" \
+if reply=$(LC_ALL=C dbus-send --session --print-reply --reply-timeout=1000 --dest="$service" "$path" \
   org.kde.StatusNotifierItem.Activate int32:0 int32:0 2>&1); then
   exit 0
-elif [[ $reply == *org.freedesktop.DBus.Error.UnknownMethod* ]]; then
+elif [[ $reply == "Error org.freedesktop.DBus.Error.UnknownMethod:"* ]]; then
   exit 1
 else
   exit 3
