@@ -68,3 +68,7 @@ else
   echo "Cannot repair keyrings: omarchy-keyring-repair is unavailable" >&2
   exit 1
 fi
+
+install -Dm644 \
+  "${OMARCHY_PATH:-/usr/share/omarchy}/default/systemd/user/gnome-keyring-daemon.service.d/10-keyring-repair.conf" \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/gnome-keyring-daemon.service.d/10-keyring-repair.conf"

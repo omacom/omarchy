@@ -125,6 +125,8 @@ EOF
   dbus-run-session bash -c "$daemon_script" -- "$tmpdir" "$runtime_tmp" ||
     fail "daemon round-trip through secret-tool failed"
   pass "recovered secret bytes match via live gnome-keyring-daemon and secret-tool"
+else
+  skip "recovered secret bytes match via live gnome-keyring-daemon and secret-tool: needs dbus-run-session, gnome-keyring-daemon, and secret-tool"
 fi
 
 # 4. Ambiguous corruption with trailing bare lines fails safely without replacing original file
