@@ -55,6 +55,10 @@
 # etc/udev/rules.d/71-omarchy-tpm-uaccess.rules
 #   Tags the TPM resource manager (/dev/tpmrm*) with uaccess for the active
 #   local seat; inert on machines whose firmware exposes no TPM 2.0.
+# etc/udev/rules.d/90-omarchy-amd-usb4-dpc.rules
+#   Runs /usr/bin/omarchy-hw-usb4-dpc-recover when a downstream Thunderbolt/USB4
+#   device is authorized, clearing latched PCIe DPC containment on AMD USB4
+#   tunnel root ports; inert on machines without AMD USB4 host routers.
 # etc/udev/rules.d/99-omarchy-wifi-powersave.rules,
 # etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave
 #   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and

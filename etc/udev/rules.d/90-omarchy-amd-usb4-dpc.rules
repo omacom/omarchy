@@ -1,0 +1,7 @@
+# Recover AMD USB4 PCIe tunnel root ports left latched in Downstream Port
+# Containment (DPC) after thunderbolt resets the host router or after a
+# surprise disconnect, which otherwise blocks PCIe tunneling (e.g. Apple Studio
+# Display speakers, webcam, and USB-C hub) and leaves ACPI GPE10 storming.
+ACTION=="add|change", SUBSYSTEM=="thunderbolt", ENV{DEVTYPE}=="thunderbolt_device", KERNEL!="*-0", ENV{USB4_TYPE}!="host", ATTR{authorized}=="1", \
+  TEST=="/usr/bin/omarchy-hw-usb4-dpc-recover", \
+  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-hw-usb4-dpc-recover %k"

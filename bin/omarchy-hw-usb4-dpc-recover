@@ -1,0 +1,171 @@
+#!/bin/bash
+
+# omarchy:summary=Clear latched PCIe DPC containment on AMD USB4 tunnel root ports
+# omarchy:group=hw
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+# omarchy:args=[thunderbolt-device]
+
+set -euo pipefail
+
+# Pin PATH and ignore caller overrides when running as root (udev / migration)
+# so a dev-linked checkout cannot hijack helpers or sysfs paths.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+  pci_devices_path=/sys/bus/pci/devices
+  tb_devices_path=/sys/bus/thunderbolt/devices
+  lock_file=/run/omarchy-hw-usb4-dpc-recover.lock
+  settle_delay=0.5
+else
+  pci_devices_path=${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}
+  tb_devices_path=${OMARCHY_TB_DEVICES_PATH:-/sys/bus/thunderbolt/devices}
+  lock_file=${OMARCHY_USB4_DPC_LOCK:-}
+  settle_delay=${OMARCHY_USB4_DPC_SETTLE_DELAY:-0.5}
+fi
+
+usage() {
+  echo "Usage: omarchy-hw-usb4-dpc-recover [thunderbolt-device]" >&2
+  exit 1
+}
+
+(( $# <= 1 )) || usage
+
+target_dev="${1:-}"
+if [[ -n $target_dev && ($target_dev == */* || $target_dev == "." || $target_dev == "..") ]]; then
+  usage
+fi
+
+# Serialize concurrent udev triggers on the same host router.
+if [[ -n $lock_file ]]; then
+  exec 9>"$lock_file"
+  flock 9
+fi
+
+pci_addr_re='^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$'
+
+read_lower_attr() {
+  local file=$1 val
+  [[ -r $file ]] || return 1
+  val=$(<"$file")
+  printf '%s\n' "${val,,}"
+}
+
+is_amd_usb4_nhi() {
+  local dir=$1 vendor class
+  vendor=$(read_lower_attr "$dir/vendor") || return 1
+  class=$(read_lower_attr "$dir/class") || return 1
+  [[ $vendor == "0x1022" && $class == "0x0c0340" ]]
+}
+
+is_amd_pcie_root_port() {
+  local dir=$1 vendor class driver
+  [[ -L $dir/driver ]] || return 1
+  vendor=$(read_lower_attr "$dir/vendor") || return 1
+  class=$(read_lower_attr "$dir/class") || return 1
+  driver=$(basename "$(readlink -f "$dir/driver")")
+  [[ $vendor == "0x1022" && $class == "0x060400" && $driver == "pcieport" ]]
+}
+
+has_child_pci_devices() {
+  local rp_dir=$1 child base
+  shopt -s nullglob
+  for child in "$rp_dir"/*; do
+    [[ -d $child ]] || continue
+    base=$(basename "$child")
+    if [[ $base =~ $pci_addr_re ]]; then
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  shopt -u nullglob
+  return 1
+}
+
+# Check whether PCIe Downstream Port Containment (DPC) is latched with Trigger+
+# (bit 0) while RP Busy (bit 4) is clear and Data Link Layer Link Active (bit 13
+# of LnkSta) is down. Ignore 0xffff reads from inaccessible/powered-off devices.
+read_latched_dpc_status() {
+  local rp=$1 dpc_sta lnk_sta
+  dpc_sta=$(setpci -s "$rp" ECAP_DPC+8.w 2>/dev/null || true)
+  dpc_sta=${dpc_sta,,}
+  [[ $dpc_sta =~ ^[0-9a-f]{4}$ && $dpc_sta != "ffff" ]] || return 1
+  (( (16#$dpc_sta & 0x0001) != 0 && (16#$dpc_sta & 0x0010) == 0 )) || return 1
+
+  lnk_sta=$(setpci -s "$rp" CAP_EXP+0x12.w 2>/dev/null || true)
+  lnk_sta=${lnk_sta,,}
+  [[ $lnk_sta =~ ^[0-9a-f]{4}$ && $lnk_sta != "ffff" ]] || return 1
+  (( (16#$lnk_sta & 0x2000) == 0 )) || return 1
+
+  printf '%s\n' "$dpc_sta"
+}
+
+recover_root_port() {
+  local rp=$1 rp_dir="$pci_devices_path/$1" dpc_sta
+
+  [[ -d $rp_dir ]] || return 0
+  is_amd_pcie_root_port "$rp_dir" || return 0
+  ! has_child_pci_devices "$rp_dir" || return 0
+
+  dpc_sta=$(read_latched_dpc_status "$rp") || return 0
+
+  # Give the kernel's native pcie-dpc handler a moment to finish in case a real
+  # containment event just fired, then confirm the latch is still stuck.
+  if [[ $settle_delay != "0" ]]; then
+    sleep "$settle_delay"
+  fi
+
+  ! has_child_pci_devices "$rp_dir" || return 0
+  dpc_sta=$(read_latched_dpc_status "$rp") || return 0
+
+  # Write-1-to-clear DPC Trigger Status (bit 0) and DPC Interrupt Status (bit 3).
+  setpci -s "$rp" ECAP_DPC+8.w=0009
+  logger -t omarchy-hw-usb4-dpc-recover "Cleared latched PCIe DPC containment on $rp (DpcSta=0x$dpc_sta)" || true
+}
+
+recover_nhi_consumers() {
+  local nhi_dir=$1 link rp
+  declare -A seen_rp=()
+
+  shopt -s nullglob
+  for link in "$nhi_dir"/consumer:pci:*; do
+    rp=${link##*/consumer:pci:}
+    [[ $rp =~ $pci_addr_re ]] || continue
+    [[ -z ${seen_rp[$rp]:-} ]] || continue
+    seen_rp[$rp]=1
+    recover_root_port "$rp"
+  done
+  shopt -u nullglob
+}
+
+if [[ -n $target_dev ]]; then
+  [[ $target_dev != *-0 ]] || exit 0
+
+  dev_path="$tb_devices_path/$target_dev"
+  [[ -e $dev_path ]] || exit 0
+  [[ -r $dev_path/authorized && $(<"$dev_path/authorized") == "1" ]] || exit 0
+
+  # Walk up from the authorized Thunderbolt/USB4 device to its parent AMD USB4
+  # Host Router (NHI) PCI device.
+  dir=$(readlink -f "$dev_path")
+  while [[ $dir != "/" && $dir != "." ]]; do
+    dir=$(dirname "$dir")
+    base=$(basename "$dir")
+    if [[ $base =~ $pci_addr_re ]] && is_amd_usb4_nhi "$dir"; then
+      if [[ -d $pci_devices_path/$base ]]; then
+        recover_nhi_consumers "$pci_devices_path/$base"
+      else
+        recover_nhi_consumers "$dir"
+      fi
+      exit 0
+    fi
+  done
+else
+  shopt -s nullglob
+  for nhi_dir in "$pci_devices_path"/*; do
+    [[ -d $nhi_dir ]] || continue
+    if is_amd_usb4_nhi "$nhi_dir"; then
+      recover_nhi_consumers "$nhi_dir"
+    fi
+  done
+  shopt -u nullglob
+fi
