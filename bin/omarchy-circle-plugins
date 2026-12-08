@@ -30,12 +30,13 @@ EOF
 
 load_plugins_json() {
   local include_all="${1:-0}"
+  local manifest="${2:-}"
   local disabled_json="[]"
   if [[ -f $CIRCLE_CONFIG ]]; then
     disabled_json=$(jq -c '.plugins.disabled // []' "$CIRCLE_CONFIG" 2>/dev/null || echo '[]')
   fi
 
-  python3 - "$BUILTIN_DIR" "$USER_DIR" "$OMARCHY_PATH/bin" "$include_all" "$disabled_json" <<'PY'
+  python3 - "$BUILTIN_DIR" "$USER_DIR" "$OMARCHY_PATH/bin" "$include_all" "$disabled_json" "$manifest" <<'PY'
 import glob
 import json
 import os
@@ -43,7 +44,7 @@ import re
 import shutil
 import sys
 
-builtin_dir, user_dir, omarchy_bin, include_all_raw, disabled_raw = sys.argv[1:6]
+builtin_dir, user_dir, omarchy_bin, include_all_raw, disabled_raw, manifest = sys.argv[1:7]
 include_all = include_all_raw == "1"
 try:
     disabled_ids = set(x for x in json.loads(disabled_raw) if isinstance(x, str))
@@ -59,10 +60,8 @@ by_id = {}
 def valid_argv(val):
     return isinstance(val, list) and len(val) > 0 and all(isinstance(a, str) and a != "" and "\0" not in a for a in val)
 
-def load_dir(directory, source):
-    if not os.path.isdir(directory):
-        return
-    for path in sorted(glob.glob(os.path.join(directory, "*.json"))):
+def load_paths(paths, source):
+    for path in paths:
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
@@ -190,8 +189,15 @@ def load_dir(directory, source):
             "path": path,
         }
 
-load_dir(builtin_dir, "builtin")
-load_dir(user_dir, "user")
+if manifest:
+    load_paths([manifest], "user")
+    if not by_id:
+        sys.exit("omarchy-circle-plugins: invalid Circle plugin manifest")
+    print(next(iter(by_id)))
+    sys.exit(0)
+
+load_paths(sorted(glob.glob(os.path.join(builtin_dir, "*.json"))), "builtin")
+load_paths(sorted(glob.glob(os.path.join(user_dir, "*.json"))), "user")
 
 plugins = sorted(by_id.values(), key=lambda p: (p["order"], p["id"]))
 if not include_all:
@@ -310,46 +316,31 @@ cmd_disable() {
   echo "Disabled Circle plugin '$pid'."
 }
 
-cmd_add() {
+cmd_add() (
   local src="${1:-}"
   if [[ -z $src || ! -f $src ]]; then
     echo "Usage: omarchy circle plugins add <manifest.json>" >&2
     exit 2
   fi
 
-  local pid
-  pid=$(python3 - "$src" <<'PY'
-import json, re, sys
-path = sys.argv[1]
-try:
-    with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-except Exception as exc:
-    sys.stderr.write(f"omarchy-circle-plugins: invalid JSON in {path}: {exc}\n")
-    sys.exit(1)
-
-id_re = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
-pid = data.get("id")
-if data.get("circle") != 1 or not isinstance(pid, str) or not id_re.match(pid):
-    sys.stderr.write("omarchy-circle-plugins: manifest must set circle: 1 and a valid id.\n")
-    sys.exit(1)
-if not isinstance(data.get("name"), str) or not data["name"].strip() or not isinstance(data.get("icon"), str) or not data["icon"].strip():
-    sys.stderr.write("omarchy-circle-plugins: manifest must set non-empty name and icon.\n")
-    sys.exit(1)
-if not any(k in data for k in ("command", "service", "peerToggle", "inbound")):
-    sys.stderr.write("omarchy-circle-plugins: manifest must declare command, service, peerToggle, or inbound.\n")
-    sys.exit(1)
-print(pid)
-PY
-  )
-
+  local staged pid current all
   install -d -m 700 "$USER_DIR"
-  install -m 600 "$src" "$USER_DIR/$pid.json"
+  staged=$(mktemp "$USER_DIR/.manifest.XXXXXX")
+  trap 'rm -f -- "$staged"' EXIT
+  cat -- "$src" >"$staged"
+  if ! pid=$(load_plugins_json 1 "$staged"); then
+    echo "omarchy-circle-plugins: could not install '$src'." >&2
+    return 1
+  fi
+  all=$(load_plugins_json 1)
+  current=$(jq -r --arg id "$pid" '.[] | select(.id == $id and .source == "user") | .path' <<<"$all")
+  current=${current:-$USER_DIR/$pid.json}
+  mv -fT -- "$staged" "$current"
   circle_ensure_config
   circle_jq_update --arg id "$pid" '.plugins.disabled = (((.plugins.disabled // []) - [$id]) | unique)'
   circle_notify_shell
-  echo "Installed Circle plugin '$pid' to $USER_DIR/$pid.json."
-}
+  echo "Installed Circle plugin '$pid' to $current."
+)
 
 cmd_remove() {
   local pid="${1:-}"
@@ -362,17 +353,22 @@ cmd_remove() {
     exit 2
   fi
 
-  local all
+  local all manifest
   all=$(load_plugins_json 1)
+  manifest=$(jq -r --arg id "$pid" '.[] | select(.id == $id) | .path' <<<"$all")
   stop_plugin_service "$pid" "$all"
 
+  local user_manifest="$USER_DIR/$pid.json"
+  if [[ $manifest == "$USER_DIR/"* ]]; then
+    user_manifest="$manifest"
+  fi
   local removed=0
-  if [[ -f "$USER_DIR/$pid.json" ]]; then
-    rm -f -- "$USER_DIR/$pid.json"
+  if [[ -f $user_manifest ]]; then
+    rm -f -- "$user_manifest"
     removed=1
   fi
 
-  if [[ -f "$BUILTIN_DIR/$pid.json" ]]; then
+  if [[ $manifest == "$BUILTIN_DIR/"* || -f "$BUILTIN_DIR/$pid.json" ]]; then
     circle_ensure_config
     circle_jq_update --arg id "$pid" '.plugins.disabled = (((.plugins.disabled // []) + [$id]) | unique)'
     circle_notify_shell

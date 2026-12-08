@@ -478,6 +478,17 @@ cat >"$test_dir/ping-plugin.json" <<'JSON'
 JSON
 run_circle plugins add "$test_dir/ping-plugin.json" >/dev/null
 [[ -f "$user_plugins/pingpong.json" ]] || fail "plugins add copies manifest to user plugin directory"
+jq 'del(.inbound) | .command = "echo"' "$test_dir/ping-plugin.json" >"$test_dir/invalid-plugin.json"
+if run_circle plugins add "$test_dir/invalid-plugin.json" >/dev/null 2>&1; then
+  fail "plugins add rejects updates the loader cannot read"
+fi
+cmp "$test_dir/ping-plugin.json" "$user_plugins/pingpong.json" ||
+  fail "plugins add preserves the installed manifest when an update is invalid"
+mv "$user_plugins/pingpong.json" "$user_plugins/ping-tools.json"
+jq '.name = "Updated Ping"' "$test_dir/ping-plugin.json" >"$test_dir/updated-plugin.json"
+run_circle plugins add "$test_dir/updated-plugin.json" >/dev/null
+cmp "$test_dir/updated-plugin.json" "$user_plugins/ping-tools.json" ||
+  fail "plugins add updates the listed user manifest path"
 : >"$CIRCLE_HOOK_LOG"
 run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "reconcile:nyc-a2" ]] || fail "adding a peer runs the existing reconcile hook"
@@ -494,8 +505,8 @@ serve_out=$(SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve
 remove_status=0
 run_circle plugins remove 'Invalid Plugin' >/dev/null 2>&1 || remove_status=$?
 (( remove_status == 2 )) || fail "plugins remove rejects invalid plugin IDs" "$remove_status"
-run_circle plugins remove pingpong >/dev/null
-[[ ! -f "$user_plugins/pingpong.json" ]] || fail "plugins remove deletes user plugin manifest"
+run_circle plugins remove pingpong >/dev/null || fail "plugins remove uses the listed user manifest path"
+[[ ! -f "$user_plugins/ping-tools.json" ]] || fail "plugins remove deletes user plugin manifest"
 pass "circle plugins supports enable/disable/add/remove, custom trust scopes, and plugin-driven inbound SSH dispatch"
 
 run_circle trust nyc-a2 -pingpong --inbound -pingpong >/dev/null
