@@ -199,6 +199,7 @@ Game Vibes, in the Omarchy menu (`Super + Space`), is where Omarchy's little gam
 - **Cards** is Klondike solitaire.
 - **Death Wish** is a pixel-precise platformer of ten rooms full of spikes and saws.
 - **Neon Swarm** is an arcade shooter.
+- **Archanoid** is a 20-stage 3D neon Arkanoid with 3-button mouse superpowers, synergies, and precision mouse/trackpad controls.
 
 Game Vibes opens full screen: `Super + F` makes it a window, and `Super + W` closes it.
 
