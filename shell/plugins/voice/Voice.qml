@@ -68,12 +68,32 @@ Item {
     ? Pipewire.defaultAudioSource
     : null
   property real voiceLevel: 0
+  // The room's own noise in decibels: drops at once to any quieter moment and
+  // creeps up only slowly, so a fan or a hum never reads as speech.
+  // Seeded by the first reading after the microphone opens.
+  property real noiseFloorDb: 0
+  property bool noiseFloorKnown: false
 
   // Quickshell reports the peak on the cubic scale PipeWire volumes use, so
-  // 60 * log10 of it is decibels: a quiet room sits below -45 dBFS and close
-  // speech up to about -15.
+  // 60 * log10 of it is decibels. Speech stands 10 to 30 dB above the room, so
+  // the level opens 8 dB above the floor and is full 28 dB past that. The floor
+  // rises slowly enough that a long sentence, whose pauses pull it back down,
+  // never gates itself out. A monitor's first buffers read silent: they would
+  // sink the floor so low that the room itself read as speech, so they and
+  // anything under -70 dB leave it alone.
   function followPeak(peak) {
-    var level = peak > 0 ? Math.max(0, Math.min(1, (60 * Math.log(peak) / Math.LN10 + 45) / 30)) : 0
+    if (!(peak > 0)) {
+      voiceLevel = voiceLevel * 0.7
+      return
+    }
+    var db = 60 * Math.log(peak) / Math.LN10
+    var room = Math.max(-70, db)
+    if (!noiseFloorKnown) {
+      noiseFloorDb = room
+      noiseFloorKnown = true
+    }
+    noiseFloorDb = room < noiseFloorDb ? room : noiseFloorDb + (room - noiseFloorDb) * 0.0015
+    var level = Math.max(0, Math.min(1, (db - noiseFloorDb - 8) / 28))
     voiceLevel = level > voiceLevel ? level : voiceLevel + (level - voiceLevel) * 0.3
   }
 
@@ -104,6 +124,7 @@ Item {
     if (!root.microphone) {
       root.voiceLevel = 0
       root.voiceTrail = []
+      root.noiseFloorKnown = false
     }
   }
 

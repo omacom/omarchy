@@ -200,17 +200,18 @@ Item {
         // the newest sound at the centre travelling out to both ends as it
         // fades. Unlike speaking, which moves the ribbons, the bars carry it.
         if (L > 0.01) {
-          var bars = 31
+          var bars = 21
           var gap = w / (bars + 1)
           ctx.lineCap = "round"
-          ctx.lineWidth = glow.hair * 1.6
+          ctx.lineWidth = glow.hair * 1.8
           for (var b = 0; b < bars; b++) {
             var bx = gap * (b + 1)
             var fromMiddle = Math.abs(b - (bars - 1) / 2) / ((bars - 1) / 2)
             var heard = h.voiceAt(fromMiddle)
-            var half = glow.hair * 0.5 + mid * 0.62 * heard * glow.taper(bx / w)
+            var half = glow.hair * 0.4 + mid * 0.62 * heard * glow.taper(bx / w)
             ctx.strokeStyle = heard > 0.45 ? h.glowCore : h.phaseColor
-            ctx.globalAlpha = L * (0.22 + 0.78 * Math.min(1, heard * 1.4))
+            // At rest the bars are barely there; only speech draws them out.
+            ctx.globalAlpha = L * (0.08 + 0.92 * Math.min(1, heard * 1.6))
             ctx.beginPath()
             ctx.moveTo(bx, mid - half)
             ctx.lineTo(bx, mid + half)

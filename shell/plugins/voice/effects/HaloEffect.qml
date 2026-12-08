@@ -231,17 +231,18 @@ Item {
         // the newest sound at the top travelling down both sides as it fades.
         // Unlike speaking, which moves the ring itself, the ring holds still.
         if (L > 0.01) {
-          var ticks = 44
+          var ticks = 28
           var base = r0 + glow.hair * 3.6
           ctx.lineCap = "round"
-          ctx.lineWidth = glow.hair * 1.5
+          ctx.lineWidth = glow.hair * 1.6
           for (var j = 0; j < ticks; j++) {
             var ta = j / ticks * full - Math.PI / 2
             var fromTop = Math.min(j, ticks - j) / (ticks / 2)
             var heard = h.voiceAt(fromTop)
-            var reach = glow.hair * 0.4 + r0 * 0.62 * heard
+            var reach = glow.hair * 0.3 + r0 * 0.62 * heard
             ctx.strokeStyle = heard > 0.45 ? h.glowCore : h.phaseColor
-            ctx.globalAlpha = L * (0.22 + 0.78 * Math.min(1, heard * 1.4))
+            // At rest the ticks are barely there; only speech draws them out.
+            ctx.globalAlpha = L * (0.08 + 0.92 * Math.min(1, heard * 1.6))
             ctx.beginPath()
             ctx.moveTo(c + base * Math.cos(ta), c + base * Math.sin(ta))
             ctx.lineTo(c + (base + reach) * Math.cos(ta), c + (base + reach) * Math.sin(ta))
