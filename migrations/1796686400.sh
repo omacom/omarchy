@@ -20,7 +20,18 @@ fi
 
 if ! cmp -s "$source_rule" "$target_rule" 2>/dev/null; then
   sudo install -Dm644 "$source_rule" "$target_rule"
-  sudo udevadm control --reload-rules 2>/dev/null || true
+  if sudo udevadm control --reload-rules &&
+    sudo timeout 15s udevadm trigger --action=change --subsystem-match=soundwire --sysname-match='sdw:*:025d:0721:*' --settle; then
+    # The kernel can accept the power setting even when the codec fails to resume.
+    for codec in /sys/bus/soundwire/devices/sdw:*:025d:0721:*; do
+      if [[ -r $codec/power/runtime_status ]] && [[ $(<"$codec/power/runtime_status") == "error" ]]; then
+        omarchy-state set reboot-required
+        break
+      fi
+    done
+  else
+    omarchy-state set reboot-required
+  fi
 fi
 
 systemctl --user try-restart wireplumber.service 2>/dev/null || true
