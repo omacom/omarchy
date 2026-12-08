@@ -54,6 +54,10 @@ RUN <<'EOF_QEMU_SRC'
   git -C /src/qemu remote add origin https://github.com/winboat-org/qemu-helios.git
   git -C /src/qemu fetch --depth=1 origin "${QEMU_HELIOS_REF}"
   git -C /src/qemu checkout --detach FETCH_HEAD
+  if git -C /src/qemu config --file .gitmodules --get submodule.third_party/Vulkan-Headers.path >/dev/null 2>&1; then
+    git -C /src/qemu submodule update --init --depth=1 third_party/Vulkan-Headers \
+      || git -C /src/qemu submodule update --init third_party/Vulkan-Headers
+  fi
   meson subprojects download --sourcedir /src/qemu \
     keycodemapdb \
     berkeley-softfloat-3 \
@@ -117,7 +121,9 @@ RUN <<'EOF_PATCH'
     /tmp/patches/local/0021-dx-clear-view-region.patch \
     /tmp/patches/local/0021b-fix-pred-copy-empty-box.patch \
     /tmp/patches/local/0022-emulate-radv-formats.patch \
-    /tmp/patches/local/0023-presentblt-preserve-alpha.patch; do
+    /tmp/patches/local/0023-presentblt-preserve-alpha.patch \
+    /tmp/patches/local/0024-dx-video-processor-blt.patch \
+    /tmp/patches/local/0025-rate-limit-stream-freq-log.patch; do
     echo "Applying local $(basename "$patch")..."
     git -C /src/qemu-vmvga apply --recount "$patch"
   done
