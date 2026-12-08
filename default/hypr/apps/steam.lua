@@ -5,10 +5,12 @@ o.window("steam", { float = true, idle_inhibit = "fullscreen" })
 o.window({ class = "steam", title = "^Steam$" }, { tile = true })
 o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })
 
--- Games running under Proton get class steam_app_<appid>. Float them
--- rather than tiling them beside other windows. Battle.net's launcher
+-- Games running under Proton get class steam_app_<appid>, or steam_proton
+-- when another launcher (Heroic, Lutris) runs them. Float them rather than
+-- tiling them beside other windows. Battle.net's launcher
 -- (steam_app_battlenet) keeps its own float rules.
 o.window("^steam_app_\\d+$", { float = true })
+o.window("^steam_proton$", { float = true })
 
 -- Native Linux Steam games keep their own window class rather than
 -- steam_app_<appid>, so they would open tiled beside other windows.
