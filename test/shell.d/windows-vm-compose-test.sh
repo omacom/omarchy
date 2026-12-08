@@ -699,6 +699,23 @@ docker() {
 __priv_set_gpu on || fail "set_gpu on failed with local image present"
 grep -q "image: $IMAGE" "$COMPOSE_FILE" || fail "set_gpu on did not pin legacy base image"
 [[ -f $GPU_COMPOSE_FILE ]] || fail "set_gpu on did not create GPU override"
+# Failed dc down during set_gpu off must fail closed and keep the GPU override.
+dc() { return 1; }
+__priv_set_gpu off 2>/dev/null && fail "set_gpu off succeeded despite failed dc down"
+[[ -f $GPU_COMPOSE_FILE ]] || fail "failed set_gpu off deleted GPU override"
+unset -f dc
+set -- help
+source "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1
+MODPROBE_DIR="$fake_modprobe_dir"
+SYS_MODULE_DIR="$fake_sys_module"
+DRM_DEVICES_DIR="$fake_drm"
+DEV_DRI_DIR="$fake_dri"
+PROC_CMDLINE="$fake_cmdline"
+KVM_BACKDOOR_CONF="$MODPROBE_DIR/omarchy-kvm-vmware-backdoor.conf"
+omarchy-hw-x86() { return 0; }
+modprobe() { return 0; }
+modinfo() { printf '/lib/modules/test/kvm.ko.zst\n'; }
+docker() { return 0; }
 __priv_set_gpu off || fail "set_gpu off failed"
 [[ ! -e $GPU_COMPOSE_FILE ]] || fail "set_gpu off left GPU override behind"
 # Calling set_gpu off when GPU is already off must not stop a running VM.
@@ -707,13 +724,15 @@ __priv_set_gpu off || fail "redundant set_gpu off failed"
 [[ ! -s $dc_argv_log ]] || fail "redundant set_gpu off unexpectedly invoked docker-compose down"
 unset -f docker
 PATH=$saved_path
-pass "set_gpu pins legacy base image, toggles cleanly, skips down when already off, and rolls back failed pulls"
+pass "set_gpu pins legacy base image, fails closed on down failure, skips down when already off, and rolls back failed pulls"
 
-# Managed modprobe cleanup never deletes a user-authored file, and built-in KVM
-# without backdoor is rejected cleanly.
-printf '# User-managed setting\noptions kvm enable_vmware_backdoor=1\n' >"$KVM_BACKDOOR_CONF"
+# Managed modprobe write/cleanup never overwrites or deletes a user-authored
+# file, and built-in KVM without backdoor is rejected cleanly.
+printf '# User-managed setting\noptions kvm nested=1\n' >"$KVM_BACKDOOR_CONF"
 remove_kvm_vmware_backdoor
 [[ -f $KVM_BACKDOOR_CONF ]] || fail "remove_kvm_vmware_backdoor deleted a user-authored file"
+write_kvm_backdoor_conf 2>/dev/null && fail "write_kvm_backdoor_conf overwrote a user-authored file"
+grep -q 'options kvm nested=1' "$KVM_BACKDOOR_CONF" || fail "refused write corrupted user-authored file"
 rm -f "$KVM_BACKDOOR_CONF"
 
 printf 'N\n' >"$fake_sys_module/kvm/parameters/enable_vmware_backdoor"
@@ -721,11 +740,14 @@ modinfo() { printf '(builtin)\n'; }
 ensure_kvm_vmware_backdoor 2>/dev/null && fail "built-in KVM with backdoor=N was accepted"
 [[ ! -e $KVM_BACKDOOR_CONF ]] || fail "built-in KVM refusal wrote a useless modprobe drop-in"
 
-# Live reload path runs modprobe -r <vendor> kvm and checks live sysfs parameter.
+# Live reload path runs modprobe -r <vendor> kvm, checks live sysfs parameter,
+# and still prints mkinitcpio rebuild guidance when KVM is in initramfs.
 mkdir -p "$fake_sys_module/kvm_amd"
 modinfo() { printf '/lib/modules/test/kvm.ko.zst\n'; }
 modprobe() {
-  if [[ $1 == "-r" ]]; then
+  if [[ $1 == "-c" ]]; then
+    return 0
+  elif [[ $1 == "-r" ]]; then
     rm -rf "$fake_sys_module/kvm_amd" "$fake_sys_module/kvm"
     return 0
   fi
@@ -733,11 +755,18 @@ modprobe() {
   printf 'Y\n' >"$fake_sys_module/kvm/parameters/enable_vmware_backdoor"
   return 0
 }
-ensure_kvm_vmware_backdoor || fail "live KVM reload failed"
+kvm_in_initramfs() { return 0; }
+docker() { return 0; }
+PATH="$fake_bin:$saved_path"
+initramfs_msg=$(__priv_set_gpu on 2>&1) || fail "set_gpu on with live KVM reload failed"
+[[ $initramfs_msg == *"omarchy-boot-rebuild"* ]] ||
+  fail "successful live KVM reload missed omarchy-boot-rebuild hint: $initramfs_msg"
 ((KVM_BACKDOOR_NEEDS_REBOOT == 0)) || fail "live KVM reload unexpectedly asked for reboot"
 [[ -f $KVM_BACKDOOR_CONF ]] || fail "live KVM reload did not persist modprobe drop-in"
-unset -f modprobe modinfo
-pass "KVM backdoor management handles built-in KVM, live reload, and user drop-ins safely"
+__priv_set_gpu off || fail "cleanup set_gpu off failed"
+PATH=$saved_path
+unset -f modprobe modinfo kvm_in_initramfs docker
+pass "KVM backdoor management protects user drop-ins, handles built-in KVM, and warns on initramfs after live reload"
 
 # Host GPU eligibility inspects kernel driver via /sys/class/drm seam and built-in KVM.
 omarchy-hw-vm() { return 1; }

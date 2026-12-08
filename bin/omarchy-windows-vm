@@ -237,8 +237,21 @@ kvm_is_builtin() {
   [[ $(modinfo -F filename kvm 2>/dev/null) == "(builtin)" ]]
 }
 
+kvm_backdoor_conf_is_managed() {
+  local first_line=""
+  [[ -f $KVM_BACKDOOR_CONF && ! -L $KVM_BACKDOOR_CONF ]] || return 1
+  IFS= read -r first_line <"$KVM_BACKDOOR_CONF" || return 1
+  [[ $first_line == "$KVM_BACKDOOR_HEADER"* ]]
+}
+
 kvm_vmware_backdoor_configured() {
-  [[ -f $KVM_BACKDOOR_CONF ]] && return 0
+  if kvm_backdoor_conf_is_managed; then
+    return 0
+  fi
+  if [[ -f $KVM_BACKDOOR_CONF && ! -L $KVM_BACKDOOR_CONF ]] &&
+    grep -Eq '^[[:space:]]*options[[:space:]]+kvm[[:space:]].*enable_vmware_backdoor=(1|[Yy])([[:space:]]|$)' "$KVM_BACKDOOR_CONF"; then
+    return 0
+  fi
   if [[ -r $PROC_CMDLINE ]] && grep -Eq '(^|[[:space:]])kvm\.enable_vmware_backdoor=(1|[Yy])([[:space:]]|$)' "$PROC_CMDLINE"; then
     return 0
   fi
@@ -378,6 +391,10 @@ write_kvm_backdoor_conf() {
   if ((EUID == 0)); then
     assert_boundary_dir "$MODPROBE_DIR" 0 || return 1
   fi
+  if [[ -e $KVM_BACKDOOR_CONF || -L $KVM_BACKDOOR_CONF ]] && ! kvm_backdoor_conf_is_managed; then
+    echo "omarchy-windows-vm: refusing to overwrite unmanaged $KVM_BACKDOOR_CONF; add 'options kvm enable_vmware_backdoor=1' manually or remove it" >&2
+    return 1
+  fi
   tmp=$(mktemp "$MODPROBE_DIR/.omarchy-kvm-vmware-backdoor.XXXXXX") || return 1
   cat >"$tmp" <<'EOF' || { rm -f -- "$tmp"; return 1; }
 # Written by omarchy-windows-vm: required for experimental WDDM 2.0 GPU
@@ -389,13 +406,11 @@ EOF
     chown root:root "$tmp" || { rm -f -- "$tmp"; return 1; }
   fi
   mv -fT -- "$tmp" "$KVM_BACKDOOR_CONF" || { rm -f -- "$tmp"; return 1; }
+  KVM_BACKDOOR_CONF_WRITTEN=1
 }
 
 remove_kvm_vmware_backdoor() {
-  local first_line=""
-  [[ -f $KVM_BACKDOOR_CONF && ! -L $KVM_BACKDOOR_CONF ]] || return 0
-  IFS= read -r first_line <"$KVM_BACKDOOR_CONF" || return 0
-  if [[ $first_line == "$KVM_BACKDOOR_HEADER"* ]]; then
+  if kvm_backdoor_conf_is_managed; then
     rm -f -- "$KVM_BACKDOOR_CONF"
   fi
 }
@@ -403,6 +418,7 @@ remove_kvm_vmware_backdoor() {
 ensure_kvm_vmware_backdoor() {
   local vendor_mod=""
   KVM_BACKDOOR_NEEDS_REBOOT=0
+  KVM_BACKDOOR_CONF_WRITTEN=0
 
   if kvm_vmware_backdoor_enabled; then
     if ! kvm_vmware_backdoor_configured; then
@@ -417,7 +433,9 @@ ensure_kvm_vmware_backdoor() {
     return 1
   fi
 
-  write_kvm_backdoor_conf || return 1
+  if ! kvm_vmware_backdoor_configured; then
+    write_kvm_backdoor_conf || return 1
+  fi
 
   if [[ -d $SYS_MODULE_DIR/kvm_amd ]]; then
     vendor_mod="kvm_amd"
@@ -1133,9 +1151,9 @@ __priv_write_compose() {
     fi
     if ((KVM_BACKDOOR_NEEDS_REBOOT)); then
       echo "omarchy-windows-vm: reboot required to activate KVM VMware backdoor for GPU acceleration" >&2
-      if kvm_in_initramfs; then
-        echo "omarchy-windows-vm: KVM is listed in mkinitcpio; run omarchy-boot-rebuild before rebooting" >&2
-      fi
+    fi
+    if ((KVM_BACKDOOR_CONF_WRITTEN)) && kvm_in_initramfs; then
+      echo "omarchy-windows-vm: KVM is listed in mkinitcpio; run omarchy-boot-rebuild so the setting persists across reboots" >&2
     fi
   elif [[ $gpu == "N" ]]; then
     rm -f -- "$GPU_COMPOSE_FILE"
@@ -1343,7 +1361,10 @@ __priv_set_gpu() {
 
   if [[ $mode == "off" ]]; then
     if [[ -e $GPU_COMPOSE_FILE || -L $GPU_COMPOSE_FILE ]] && [[ -f $COMPOSE_FILE ]]; then
-      dc down 2>/dev/null || true
+      dc down || {
+        echo "omarchy-windows-vm: could not stop the Windows VM; GPU acceleration was not disabled" >&2
+        return 1
+      }
     fi
     rm -f -- "$GPU_COMPOSE_FILE"
     remove_kvm_vmware_backdoor
@@ -1401,9 +1422,9 @@ __priv_set_gpu() {
 
   if ((KVM_BACKDOOR_NEEDS_REBOOT)); then
     echo "omarchy-windows-vm: reboot required to activate KVM VMware backdoor for GPU acceleration" >&2
-    if kvm_in_initramfs; then
-      echo "omarchy-windows-vm: KVM is listed in mkinitcpio; run omarchy-boot-rebuild before rebooting" >&2
-    fi
+  fi
+  if ((KVM_BACKDOOR_CONF_WRITTEN)) && kvm_in_initramfs; then
+    echo "omarchy-windows-vm: KVM is listed in mkinitcpio; run omarchy-boot-rebuild so the setting persists across reboots" >&2
   fi
 }
 
