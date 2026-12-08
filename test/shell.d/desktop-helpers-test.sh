@@ -7,6 +7,59 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+test_fontconfig_defaults() (
+  if ! command -v fc-match >/dev/null || [[ ! -r /etc/fonts/conf.d/50-user.conf ]]; then
+    skip "fontconfig generic defaults require fontconfig and its user config loader"
+    return
+  fi
+
+  export HOME="$tmp/fontconfig-home" XDG_CONFIG_HOME="$tmp/fontconfig-home/.config"
+  export FONTCONFIG_FILE="$tmp/fonts.conf" LC_ALL=C.UTF-8
+  unset FONTCONFIG_SYSROOT
+  mkdir -p "$XDG_CONFIG_HOME/fontconfig"
+  cat >"$FONTCONFIG_FILE" <<XML
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <cachedir>$tmp/fontconfig-cache</cachedir>
+  <include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include>
+  <include>/etc/fonts/conf.d/50-user.conf</include>
+  <include>/etc/fonts/conf.d/60-latin.conf</include>
+</fontconfig>
+XML
+
+  local sans serif
+  sans=$(fc-match -f '%{family[0]}' :family=sans-serif)
+  serif=$(fc-match -f '%{family[0]}' serif)
+  [[ $sans == "Liberation Sans" && $serif == "Liberation Serif" ]] ||
+    fail "stock fontconfig prefers Liberation Sans and Serif" "sans-serif: $sans; serif: $serif"
+  pass "stock fontconfig prefers Liberation Sans and Serif"
+
+  cat >"$XDG_CONFIG_HOME/fontconfig/fonts.conf" <<'XML'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <alias binding="strong">
+    <family>sans-serif</family>
+    <prefer><family>Liberation Serif</family></prefer>
+  </alias>
+  <alias binding="strong">
+    <family>serif</family>
+    <prefer><family>Liberation Sans</family></prefer>
+  </alias>
+</fontconfig>
+XML
+
+  sans=$(fc-match -f '%{family[0]}' :family=sans-serif)
+  serif=$(fc-match -f '%{family[0]}' serif)
+  [[ $sans == "Liberation Serif" && $serif == "Liberation Sans" ]] ||
+    fail "user fontconfig overrides both generic defaults" "sans-serif: $sans; serif: $serif"
+  pass "user fontconfig overrides both generic defaults"
+)
+
+test_fontconfig_defaults
+
 mkdir -p "$tmp/bin" "$tmp/home/.config/alacritty" "$tmp/home/.config/ghostty" \
   "$tmp/home/.config/foot" "$tmp/home/.config/kitty" "$tmp/home/.config/omarchy" "$tmp/dots"
 
