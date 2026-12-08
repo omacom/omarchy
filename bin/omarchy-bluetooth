@@ -344,6 +344,8 @@ def _read_device_record(address: str, fallback_name: str = "") -> DeviceRecord |
             prof = re.sub(r"\s*\([0-9a-fA-F-]+\)\s*$", "", v).strip()
             if prof and prof not in info["profiles"]:
                 info["profiles"].append(prof)
+        elif k == "ServiceData Key" and UUID_RE.match(v):
+            uuids.add(v.lower())
     if not info["name"] and fallback_name and not is_mac(fallback_name):
         info["name"] = fallback_name
     if not info["alias"]:
@@ -355,30 +357,6 @@ def _read_device_record(address: str, fallback_name: str = "") -> DeviceRecord |
 def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     record = _read_device_record(address, fallback_name=fallback_name)
     return record.info if record is not None else None
-
-
-def _fast_pair_replacements(records: list[DeviceRecord]) -> dict[str, list[DeviceRecord]]:
-    # A beacon can advertise a shortened version of the real device's name.
-    non_beacons = [
-        (r.info["label"].lower(), r) for r in records if not r.fast_pair_beacon
-    ]
-    replacements = {}
-    for record in records:
-        label = record.info["label"].lower()
-        if not record.fast_pair_beacon or not label:
-            continue
-        matches = [
-            device for other, device in non_beacons
-            if other == label or other.startswith(label + " ")
-        ]
-        if matches:
-            replacements[record.info["address"]] = matches
-    return replacements
-
-
-def _drop_duplicate_fast_pair_beacons(records: list[DeviceRecord]) -> list[DeviceRecord]:
-    replacements = _fast_pair_replacements(records)
-    return [r for r in records if r.info["address"] not in replacements]
 
 
 def _list_device_records(
@@ -416,7 +394,7 @@ def _list_device_records(
             records.append(record)
 
     if not include_unnamed:
-        records = _drop_duplicate_fast_pair_beacons(records)
+        records = [r for r in records if not r.fast_pair_beacon]
 
     records.sort(
         key=lambda r: (
@@ -445,7 +423,25 @@ def list_devices(
     ]
 
 
-def resolve_device(query: str) -> tuple[dict, bool]:
+def _match_records(records: list[DeviceRecord], q: str) -> tuple[list[DeviceRecord], list[DeviceRecord]]:
+    exact = [
+        r
+        for r in records
+        if q in (r.info["name"].lower(), r.info["alias"].lower(), r.info["label"].lower())
+    ]
+    partial = [
+        r
+        for r in records
+        if q in r.info["name"].lower() or q in r.info["alias"].lower() or q in r.info["label"].lower()
+    ]
+    return exact, partial
+
+
+def _format_choices(records: list[DeviceRecord]) -> str:
+    return ", ".join(f"{r.info['label']} ({r.info['address']})" for r in records)
+
+
+def resolve_device(query: str, *, action: str = "") -> tuple[dict, bool]:
     raw = query.strip()
     if not raw:
         raise UsageError("device name must not be empty")
@@ -475,32 +471,51 @@ def resolve_device(query: str) -> tuple[dict, bool]:
 
     q = raw.lower()
     records = _list_device_records(include_unnamed=True, strict=True)
-    replacements = _fast_pair_replacements(records)
-    exact_addresses = set()
-    # A beacon's exact match belongs to its real device even when the name is shortened.
-    for record in records:
-        info = record.info
-        if q in (info["name"].lower(), info["alias"].lower(), info["label"].lower()):
-            matches = replacements.get(info["address"], (record,))
-            exact_addresses.update(match.info["address"] for match in matches)
-    records = [r for r in records if r.info["address"] not in replacements]
-    exact = [r for r in records if r.info["address"] in exact_addresses]
+    non_beacons = [r for r in records if not r.fast_pair_beacon]
+    beacons = [r for r in records if r.fast_pair_beacon]
+
+    if action == "forget":
+        # Check exact matches across all devices first so a beacon's exact name
+        # never falls through to a differently named paired device.
+        exact, _ = _match_records(records, q)
+        if len(exact) == 1:
+            return exact[0].info, True
+        if len(exact) > 1:
+            raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(exact)}")
+
+        _, partial = _match_records(non_beacons, q)
+        if len(partial) == 1:
+            return partial[0].info, True
+        if len(partial) > 1:
+            raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(partial)}")
+
+        raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
+
+    exact, partial = _match_records(non_beacons, q)
     if len(exact) == 1:
         return exact[0].info, True
     if len(exact) > 1:
-        choices = ", ".join(f"{r.info['label']} ({r.info['address']})" for r in exact)
-        raise RuntimeError(f"multiple Bluetooth devices match '{query}': {choices}")
-
-    partial = [
-        r
-        for r in records
-        if q in r.info["name"].lower() or q in r.info["alias"].lower() or q in r.info["label"].lower()
-    ]
+        raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(exact)}")
     if len(partial) == 1:
         return partial[0].info, True
     if len(partial) > 1:
-        choices = ", ".join(f"{r.info['label']} ({r.info['address']})" for r in partial)
-        raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {choices}")
+        raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(partial)}")
+
+    beacon_exact, beacon_partial = _match_records(beacons, q)
+    beacon_matches = beacon_exact or beacon_partial
+    if beacon_matches:
+        if action == "info":
+            if len(beacon_exact) == 1:
+                return beacon_exact[0].info, True
+            if len(beacon_exact) > 1:
+                raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(beacon_exact)}")
+            if len(beacon_partial) == 1:
+                return beacon_partial[0].info, True
+            raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(beacon_partial)}")
+        raise RuntimeError(
+            f"Bluetooth device '{query}' only advertised a Fast Pair beacon ({_format_choices(beacon_matches)}); "
+            "put it in pairing mode and scan again, or pass its MAC address"
+        )
 
     raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
 
@@ -671,7 +686,7 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
     if len(pos) != 1:
         raise UsageError(f"Usage: omarchy bluetooth {action} <device>")
-    dev, known_in_bluez = resolve_device(pos[0])
+    dev, known_in_bluez = resolve_device(pos[0], action=action)
     addr = dev["address"]
     label = dev["label"]
 
