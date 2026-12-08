@@ -700,8 +700,16 @@ grep -q "LAN only" <<<"$lan_out" || fail "adding .local peer without Tailscale a
 [[ $(jq -r '.peers["studio-desk"].reach' "$cfg") == "local" ]] || fail ".local peer stores reach=local"
 grep -A4 '^Host studio-desk$' "$ssh_cfg" | grep -q 'HostName studio-desk.local' ||
   fail "ssh_config routes lan peer to .local hostname with pinned HostKeyAlias" "$(<"$ssh_cfg")"
-grep -A14 '^Host studio-desk$' "$ssh_cfg" | grep -q 'ControlPath ".*/cm-studio-desk-%C"' ||
-  fail "ssh_config isolates ControlPath per Circle peer" "$(<"$ssh_cfg")"
+long_slug="studio-desk-with-a-long-name-for-another-circle-enrollment"
+run_circle add studio-desk.local --name "$long_slug" >/dev/null
+socket_path=$(ssh -G -F "$ssh_cfg" studio-desk 2>/dev/null | sed -n 's/^controlpath //p')
+long_socket_path=$(ssh -G -F "$ssh_cfg" "$long_slug" 2>/dev/null | sed -n 's/^controlpath //p')
+[[ -n $socket_path && -n $long_socket_path && $socket_path != "$long_socket_path" ]] ||
+  fail "ssh_config isolates multiplexing sockets by Circle peer"
+# OpenSSH appends a dot and 16 random characters when binding the socket.
+(( ${#long_socket_path} + 17 <= 107 )) ||
+  fail "OpenSSH can bind the multiplexing socket for a long Circle peer name" "$long_socket_path"
+run_circle remove "$long_slug" >/dev/null
 # Explicit --via ssh must not be rewritten to lan even for a private IP.
 run_circle add 192.168.1.99 --name raw-ssh --via ssh >/dev/null
 [[ $(jq -r '.peers["raw-ssh"].via' "$cfg") == "ssh" ]] || fail "--via ssh preserves ssh transit for private IP"

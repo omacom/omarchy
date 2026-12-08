@@ -317,7 +317,7 @@ circle_peer_address() {
 circle_render_ssh_config() {
   circle_ensure_config
 
-  local tmp slug addr user port via id_file id_agent self_id_file self_id_agent
+  local tmp slug addr user port via id_file id_agent self_id_file self_id_agent socket_id
   self_id_file=$(jq -r '.self.identity_file // ""' "$CIRCLE_CONFIG")
   self_id_agent=$(jq -r '.self.identity_agent // ""' "$CIRCLE_CONFIG")
 
@@ -366,6 +366,9 @@ circle_render_ssh_config() {
       return 1
     fi
 
+    # Keep the peer and destination distinct within OpenSSH's Unix socket path limit.
+    socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" | sha256sum)
+
     {
       printf 'Host %s\n' "$slug"
       printf '  HostName %s\n' "$addr"
@@ -387,7 +390,7 @@ circle_render_ssh_config() {
         fi
       fi
       printf '  ControlMaster auto\n'
-      printf '  ControlPath "%s/cm-%s-%%C"\n' "$CIRCLE_RUNTIME_DIR" "$slug"
+      printf '  ControlPath "%s/cm-%s"\n' "$CIRCLE_RUNTIME_DIR" "${socket_id:0:40}"
       printf '  ControlPersist 10m\n'
       printf '  ServerAliveInterval 5\n'
       printf '  ServerAliveCountMax 2\n'
