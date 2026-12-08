@@ -139,4 +139,11 @@ if [[ $(realpath -m -- "${found:-$command_path}") != "$(realpath -m -- "$command
   exit 1
 fi
 
+# AFK is started from the app launcher, and picking it under Install > AI >
+# Desktop leaves whatever default agent the user already had, so the binary on
+# its own would leave them nothing to click. A launcher that cannot be written
+# is worth saying out loud, but not worth undoing a working install over.
+omarchy-agent-launcher afk ||
+  echo "AFK is installed, but its launcher could not be added." >&2
+
 echo "AFK $release installed."
