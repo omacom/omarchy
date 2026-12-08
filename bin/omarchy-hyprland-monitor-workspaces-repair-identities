@@ -1,0 +1,87 @@
+# omarchy:summary=Re-point pre-4.6 name-based monitor identities in the per-monitor workspace state file
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# The 4.6 identity change (#18753) left every 4.5-era block held by a
+# name-based identity no monitor matches, so each monitor took a fresh block
+# and workspace numbers moved. This rewrites the identity of a saved block in
+# place, block included, when the monitor it belongs to is connected now, so
+# its workspaces stay where they were. Lines whose monitor is not connected
+# are left alone, for the runtime reclaim to pick up.
+#
+# Exit codes: 0 when there was nothing to repair or the repair ran, 75 when
+# hyprctl or jq is unreachable (no graphical session yet), so the caller can
+# stay pending and retry at the next login.
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-workspaces"
+[[ -f $state ]] || exit 0
+
+# A legacy identity is a connector-shaped name or the old FALLBACK sentinel; a
+# 4.6 identity is the monitor's make/model/serial description, which never is.
+legacy='^(eDP|LVDS|DSI|DP|HDMI|HEADLESS|FALLBACK|VIRTUAL|AUTO)(-[0-9A-Za-z]+)*$'
+grep -Eq $'^[^\t]*\t[^\t]*\t'"${legacy#^}" "$state" || exit 0
+
+command -v jq >/dev/null || {
+  echo "Waiting for jq to be available"
+  exit 75
+}
+command -v hyprctl >/dev/null || {
+  echo "Waiting for a graphical session, so hyprctl can name the connected monitors"
+  exit 75
+}
+monitors=$(hyprctl monitors -j 2>/dev/null) || {
+  echo "Waiting for a graphical session, so hyprctl can name the connected monitors"
+  exit 75
+}
+[[ -n $monitors ]] || {
+  echo "Waiting for a graphical session, so hyprctl can name the connected monitors"
+  exit 75
+}
+
+map=$(mktemp) || exit 1
+jq -r '.[] | "\(.name)\t\(.description // .name)"' <<<"$monitors" > "$map" || {
+  rm -f "$map"
+  echo "Waiting for hyprctl to report readable monitor descriptions"
+  exit 75
+}
+
+# -F'\t' keeps empty fields exact, so a line like "0<tab><tab>eDP-1" splits as
+# block 0, an empty connector, and the identity eDP-1.
+new=$(LEGACY="$legacy" awk -F'\t' '
+  FNR == NR {
+    if ($1 != "" && $2 != "") description[$1] = $2
+    next
+  }
+  {
+    lines[++count] = $0
+  }
+  END {
+    for (i = 1; i <= count; i++) {
+      split(lines[i], f, "\t")
+      if (f[3] != "") ids[f[3]] = 1
+    }
+    for (i = 1; i <= count; i++) {
+      n = split(lines[i], f, "\t")
+      out = lines[i]
+      if (n == 3 && f[3] ~ ENVIRON["LEGACY"]) {
+        name = (f[2] in description) ? f[2] : ((f[3] in description) ? f[3] : "")
+        if (name != "" && description[name] != f[3] && !(description[name] in ids)) {
+          f[2] = name
+          f[3] = description[name]
+          ids[f[3]] = 1
+          out = f[1] "\t" f[2] "\t" f[3]
+        }
+      }
+      print out
+    }
+  }
+' "$map" "$state")
+
+rm -f "$map"
+[[ -n $new ]] || exit 0
+
+if [[ $new != "$(cat "$state")" ]]; then
+  printf '%s\n' "$new" > "$state"
+  echo "Rewrote pre-4.6 monitor identities in the per-monitor workspace state file"
+fi
