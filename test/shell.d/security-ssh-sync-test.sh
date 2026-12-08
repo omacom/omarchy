@@ -82,3 +82,22 @@ printf '%s\n' "$manual from github:dhh" >"$authorized_keys"
 GITHUB_KEYS="$desktop" sync >/dev/null 2>&1 || true
 ! grep -qF "$desktop" "$authorized_keys" || fail "sync doesn't enroll an account named only in a comment" "$(<"$authorized_keys")"
 pass "sync doesn't enroll an account named only in a comment"
+
+printf '  # %s github:dhh\n' "$desktop" >>"$authorized_keys"
+! sync --active || fail "the menu status ignores hand-written comments and disabled entries"
+printf '%s github:dhh\n' "$desktop" >>"$authorized_keys"
+sync --active || fail "the menu status detects an enrolled account without fetching its keys"
+pass "the menu status uses the same managed accounts as sync"
+
+cat >"$test_dir/bin/mv" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+chmod +x "$test_dir/bin/mv"
+before=$(<"$authorized_keys")
+if GITHUB_KEYS="$laptop" sync dhh >/dev/null 2>&1; then
+  fail "sync must fail when it can't replace authorized_keys"
+fi
+[[ $(<"$authorized_keys") == "$before" ]] || fail "a failed replacement preserves authorized_keys"
+! compgen -G "$authorized_keys.*" >/dev/null || fail "a failed replacement removes the staged file"
+pass "a failed replacement preserves authorized_keys and cleans up the staged file"
