@@ -15,13 +15,10 @@ cat >"$test_bin/hyprctl" <<'EOF'
 #!/bin/bash
 if [[ $* == "monitors all -j" ]]; then
   cat "$FAKE_MONITORS"
-elif [[ $1 == "eval" && $2 =~ output\ =\ \"([^\"]+)\",\ disabled\ =\ (true|false) ]]; then
-  jq -c --arg name "${BASH_REMATCH[1]}" --argjson disabled "${BASH_REMATCH[2]}" --arg unplugged "${FAKE_UNPLUGGED:-}" '
-    if $unplugged == "yes" then map(select(.name != $name))
-    else map(if .name == $name then .disabled = $disabled else . end) end
-  ' "$FAKE_MONITORS" >"$FAKE_MONITORS.next"
+elif [[ $1 == "eval" && -n ${FAKE_UNPLUGGED:-} ]]; then
+  jq -c --arg name "$FAKE_UNPLUGGED" 'map(select(.name != $name))' "$FAKE_MONITORS" >"$FAKE_MONITORS.next"
   mv "$FAKE_MONITORS.next" "$FAKE_MONITORS"
-  [[ ${FAKE_UNPLUGGED:-} != "yes" ]]
+  exit 1
 else
   exit 1
 fi
@@ -40,6 +37,11 @@ EOF
 cat >"$test_bin/omarchy-notification-send" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$XDG_RUNTIME_DIR/notifications"
+EOF
+
+cat >"$test_bin/omarchy-hw-clamshell" <<'EOF'
+#!/bin/bash
+[[ ${FAKE_LID_CLOSED:-} == "yes" ]]
 EOF
 
 chmod +x "$test_bin"/*
@@ -188,16 +190,25 @@ jq -e '
   and any(.[]; .name == "DP-1" and .canDisable == true)
 ' <<<"${state_lines[7]-}" >/dev/null ||
   fail "a mirror source is protected and its individual target can be disabled"
-power off DP-1 || fail "an individual mirrored target can be disabled"
-power on DP-1 || fail "a disabled monitor can be enabled again"
-jq -e 'any(.[]; .name == "DP-1" and .disabled == false)' "$monitors_file" >/dev/null ||
-  fail "re-enabling the external display restores an active output"
-pass "a mirror source is protected and its target can be toggled"
+pass "a mirror source is protected and its target is eligible to disable"
+
+disabled_displays='[
+  {"name":"eDP-1","disabled":true,"hardwareDetails":{"backend":"drm"}},
+  {"name":"DP-1","disabled":false,"width":2560,"height":1440,"hardwareDetails":{"backend":"drm"}},
+  {"name":"DP-2","disabled":true,"hardwareDetails":{"backend":"drm"}}
+]'
+check_enable_actions() {
+  jq -e --argjson laptop "$1" 'map(select(.enabled | not) | .canEnable) == [$laptop, true]' <<<"${state_lines[7]-}" >/dev/null
+}
+FAKE_LID_CLOSED=yes monitor_state "$disabled_displays"
+check_enable_actions false || fail "the closed lid prevents enabling only the laptop screen"
+monitor_state "$disabled_displays"
+check_enable_actions true || fail "opening the lid makes the laptop screen eligible to enable"
+pass "the laptop enable action follows the lid policy"
 
 monitor_state "$extended"
 before_notifications=$(<"$test_bin/notifications")
-FAKE_UNPLUGGED=yes power off DP-1 || fail "unplugging during a toggle is handled without an error"
+FAKE_UNPLUGGED=DP-1 power off DP-1 || fail "unplugging during a toggle is handled without an error"
 [[ $(<"$test_bin/notifications") == "$before_notifications" ]] ||
   fail "a display unplugged during a command does not produce a failure notification"
-jq -e 'all(.[]; .name != "DP-1")' "$monitors_file" >/dev/null || fail "the unplugged output is removed"
-pass "unplugging a monitor during a toggle leaves no stale output or error"
+pass "unplugging a monitor during a toggle exits without an error"

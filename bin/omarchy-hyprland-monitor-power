@@ -24,12 +24,12 @@ monitor_state() {
   '
 }
 
-if [[ ${1:-} == "--state" && $# == 1 ]]; then
+if (( $# == 1 )) && [[ $1 == "--state" ]]; then
   monitor_state
   exit
 fi
 
-if [[ $# != 2 || ( $1 != "on" && $1 != "off" ) || ! $2 =~ ^[A-Za-z0-9._-]+$ ]]; then
+if (( $# != 2 )) || [[ ( $1 != "on" && $1 != "off" ) || ! $2 =~ ^[A-Za-z0-9._-]+$ ]]; then
   echo "Usage: omarchy-hyprland-monitor-power --state | <on|off> OUTPUT" >&2
   exit 1
 fi
@@ -64,27 +64,11 @@ if [[ $action == "off" ]] && ! jq -e '.canDisable' <<<"$target" >/dev/null; then
   report_failure
 fi
 
-if [[ $output =~ ^(eDP|LVDS|DSI)- ]]; then
-  omarchy-hyprland-monitor-internal "$action" || true
+internal=$(omarchy-hyprland-monitor-laptop) || report_failure
+if [[ $output == "$internal" ]]; then
+  omarchy-hyprland-monitor-internal "$action" "$internal" || true
 elif [[ $action == "off" ]]; then
-  # Recheck inside the same compositor call that disables the output: a
-  # hot-unplug or a command outside this lock can invalidate the JSON read.
-  hyprctl eval "
-    local target, usable_peer
-    -- Mirrored outputs are omitted from the default active-monitor list.
-    for _, peer in ipairs(hl.get_monitors({ all = true })) do
-      if peer.name == \"$output\" then
-        target = peer
-      elseif peer.enabled and peer.hardware_details.backend == 'drm' and peer.width > 0 and peer.height > 0 then
-        usable_peer = true
-      end
-    end
-    if not usable_peer or not target or not target.enabled or target.hardware_details.backend ~= 'drm' then return end
-    for _, mirror in ipairs(target.mirrors) do
-      if mirror.enabled then return end
-    end
-    hl.monitor({ output = \"$output\", disabled = true })
-  " >/dev/null || true
+  hyprctl eval "dofile(os.getenv('OMARCHY_PATH') .. '/default/hypr/monitor-power.lua')(\"$output\")" >/dev/null || true
 else
   # Update the effective rule in place so the enable state remains temporary
   # and the rule keeps its monitor settings.

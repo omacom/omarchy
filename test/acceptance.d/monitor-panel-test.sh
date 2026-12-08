@@ -10,9 +10,14 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # rotate menu.
 original_monitors=$(hyprctl -j monitors)
 primary=$(jq -r 'map(select(.focused))[0].name // .[0].name' <<<"$original_monitors")
+other_physical=$(jq -r --arg primary "$primary" '
+  [.[] | select(.name != $primary and .hardwareDetails.backend == "drm" and .width > 0 and .height > 0)][0].name // ""
+' <<<"$original_monitors")
 primary_position=$(jq -r --arg name "$primary" '.[] | select(.name == $name) | "\(.x)x\(.y)"' <<<"$original_monitors")
 primary_degrees=$(jq -r --arg name "$primary" '.[] | select(.name == $name) | (.transform // 0) % 4 * 90' <<<"$original_monitors")
 virtual_monitor=""
+restore_primary=false
+restore_layout=false
 
 # The layout and rotate commands save what they set for the next config load,
 # so put the saved settings back too, not just the live arrangement.
@@ -25,11 +30,16 @@ fi
 
 cleanup() {
   omarchy-shell shell hide omarchy.monitor >/dev/null 2>&1 || true
+  if [[ $restore_primary == "true" ]]; then
+    omarchy-hyprland-monitor-power on "$primary" >/dev/null 2>&1 || true
+  fi
   if [[ -n $virtual_monitor ]]; then
     hyprctl output remove "$virtual_monitor" >/dev/null 2>&1 || true
   fi
-  omarchy-hyprland-monitor-rotate --monitor "$primary" "$primary_degrees" >/dev/null 2>&1 || true
-  hyprctl eval "hl.monitor({ output = \"$primary\", position = \"$primary_position\" })" >/dev/null 2>&1 || true
+  if [[ $restore_layout == "true" ]]; then
+    omarchy-hyprland-monitor-rotate --monitor "$primary" "$primary_degrees" >/dev/null 2>&1 || true
+    hyprctl eval "hl.monitor({ output = \"$primary\", position = \"$primary_position\" })" >/dev/null 2>&1 || true
+  fi
   # Last, since the rotate above saves settings of its own.
   if [[ -n $settings_backup ]]; then
     cp "$settings_backup" "$settings"
@@ -64,8 +74,63 @@ primary_turned() {
     'any(.[]; .name == $p and .transform == $turn)'
 }
 
+primary_disabled() {
+  hyprctl -j monitors all | jq -e --arg p "$primary" 'any(.[]; .name == $p and .disabled == true)'
+}
+
+primary_settings() {
+  hyprctl -j monitors | jq -c --arg p "$primary" '.[] | select(.name == $p) | {width,height,refreshRate,scale,transform,x,y}'
+}
+
+primary_restored() {
+  [[ $(primary_settings) == "$before_disable" ]]
+}
+
+output_contains() {
+  local output=$1 text=$2
+  timeout 5 grim -o "$output" -s 2 - 2>/dev/null |
+    timeout 5 tesseract stdin stdout --psm 11 2>/dev/null |
+    grep -Fi -- "$text" >/dev/null
+}
+
+off_tile_visible() {
+  output_contains "$other_physical" "$primary" && output_contains "$other_physical" "Off"
+}
+
+# The power round trip uses two DRM outputs. Run it before adding the headless
+# output used for the last-display guard and layout keyboard tests.
+if [[ -n $other_physical ]]; then
+  omarchy-shell shell summon omarchy.monitor >/dev/null
+  wait_until "display panel opens on the focused output" 15 layer_present "omarchy-keyboard-panel"
+  wait_until "the display layout is visible" 15 output_contains "$primary" "Layout"
+  before_disable=$(primary_settings)
+  restore_primary=true
+  wtype r
+  wait_until "the display context menu opens" 15 output_contains "$primary" "Disable display"
+  for _ in {1..4}; do wtype j; done
+  screenshot "success-monitor-panel-01-disable-selected"
+  wtype -k Return
+  wait_until "disabling from the menu removes the display" 20 primary_disabled
+  wait_until "disabling the host closes the panel" 15 layer_absent "omarchy-keyboard-panel"
+  hyprctl dispatch "hl.dsp.focus({ monitor = \"$other_physical\" })" >/dev/null
+  omarchy-shell shell summon omarchy.monitor >/dev/null
+  wait_until "display panel reopens on the remaining output" 15 layer_present "omarchy-keyboard-panel"
+  wait_until "the disabled display appears as an Off tile" 15 off_tile_visible
+  screenshot "success-monitor-panel-02-off-tile"
+  for _ in {1..12}; do wtype j; done
+  wtype -k Return
+  wait_until "Enter opens the Off tile menu" 15 output_contains "$other_physical" "Enable display"
+  screenshot "success-monitor-panel-03-enable-menu"
+  wtype -k Return
+  wait_until "enabling from the Off tile restores the mode and layout" 20 primary_restored
+  screenshot "success-monitor-panel-04-restored"
+  restore_primary=false
+  exit 0
+fi
+
 hyprctl output create headless >/dev/null
 wait_until "temporary second monitor appears" 15 find_virtual_monitor
+restore_layout=true
 hyprctl eval "hl.monitor({ output = \"$virtual_monitor\", mode = \"1920x1080@60\", position = \"auto\", scale = 1 })" >/dev/null
 hyprctl dispatch "hl.dsp.focus({ monitor = \"$primary\" })" >/dev/null
 
@@ -106,20 +171,26 @@ sleep 0.3
 wtype -k Return
 wait_until "j and Enter in the rotate menu turn the display" 20 primary_turned
 screenshot "success-monitor-panel-05-rotated"
-pass "r, j and Enter rotate the shown display a quarter turn"
+wtype r
+wait_until "the rotated display's menu opens" 15 screen_contains "Normal"
+wtype j
+wtype -k Return
+wait_until "the rotate menu starts on the current rotation" 20 primary_turned 2
 
-# The disposable session has one DRM display beside the temporary headless
-# output. At the end of the context menu, keyboard activation stops on the
-# last rotation rather than moving to the dimmed power action.
+# Both the compositor and the menu must reject the action beside a headless output.
+hyprctl eval "
+  local disable = dofile(os.getenv('OMARCHY_PATH') .. '/default/hypr/monitor-power.lua')
+  assert(not disable(\"$primary\"), 'A headless output cannot stand in for the last physical display')
+" >/dev/null || fail "the compositor guard protects the last physical display"
+
 wtype r
 wait_until "the display context menu reopens" 15 screen_contains "Disable display"
-for _ in 1 2 3 4; do
-  wtype j
-done
+for _ in {1..4}; do wtype j; done
+screenshot "success-monitor-panel-06-last-display-menu"
 wtype -k Return
 wait_until "the last physical display stays enabled and rotates" 20 primary_turned 3
-screenshot "success-monitor-panel-06-last-display"
-pass "keyboard selection skips the dimmed power action for the last physical display"
+screenshot "success-monitor-panel-07-last-display-rotated"
+printf 'ok - display power round trip # SKIP requires two DRM outputs\n'
 
 wtype -k Escape
 wait_until "Escape closes the display panel" 15 layer_absent "omarchy-keyboard-panel"

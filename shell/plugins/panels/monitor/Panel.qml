@@ -157,8 +157,8 @@ Panel {
   // nothing to move it against: no dragging, hover or keyboard stop, and no
   // accent marking the shown display. Right-clicking it still rotates it.
   readonly property bool layoutMovable: layoutRects.length > 1
-  // Also keep the section available when the last screen to arrange is off.
-  readonly property bool layoutShown: layoutMovable || mirrorAvailable || mirroredNow || offDisplays.length > 0
+  // A single display still has a context menu, even when it cannot be moved.
+  readonly property bool layoutShown: layoutRects.length > 0 || offDisplays.length > 0
 
   readonly property var mirroredBy: {
     var map = {}
@@ -590,7 +590,7 @@ Panel {
       actions.push({
         name: display.name, power: display.enabled ? "off" : "on",
         label: display.enabled ? Commons.I18n.t("monitor.disableDisplay") : Commons.I18n.t("monitor.enableDisplay"),
-        enabled: pendingMirror === "" && (!display.enabled || display.canDisable)
+        enabled: pendingMirror === "" && (display.enabled ? display.canDisable : display.canEnable)
       })
     }
 
@@ -626,7 +626,7 @@ Panel {
     var content = panel.loadedContent
     if (!current || !content) return
     var map = content.layoutMap
-    // A lone display has no map, so the menu opens near the top instead.
+    // Fall back to the top of the panel if there is no active layout map.
     if (map && map.visible) openDisplayMenu(current.name, map, map.width / 2, map.height / 2)
     else openDisplayMenu(current.name, content, content.width / 2, Style.space(60))
   }
@@ -1582,7 +1582,7 @@ Panel {
               enabled: modelData.enabled
               opacity: enabled ? 1 : 0.45
               // Hover and the keyboard share one lit row.
-              highlighted: root.displayMenuIndex === index
+              highlighted: enabled && root.displayMenuIndex === index
               HoverHandler { onHoveredChanged: if (hovered) root.displayMenuIndex = index }
               onTriggered: root.applyDisplayMenu(index)
             }

@@ -1,19 +1,28 @@
 #!/bin/bash
 
 # omarchy:summary=Enable, disable, toggle, or recover the internal laptop display
-# omarchy:args=<on|off|toggle|recover>
+# omarchy:args=<on|off|toggle|recover> [OUTPUT]
 
 TOGGLE="internal-monitor-disable"
 TOGGLE_FLAG="$HOME/.local/state/omarchy/toggles/hypr/$TOGGLE.lua"
 MIRROR_TOGGLE="internal-monitor-mirror"
 
-INTERNAL=$(omarchy-hyprland-monitor-laptop)
+REQUESTED_OUTPUT=${2:-}
+INTERNAL=${REQUESTED_OUTPUT:-$(omarchy-hyprland-monitor-laptop)}
+
+# Keep the hotkey, panel and recovery from changing the manual flag at once.
+exec {lock}>"${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-monitor-internal.lock" || exit 1
+flock -w 2 "$lock" || exit 1
 
 wake() {
   hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1 || true
 }
 
 on() {
+  if [[ -n $REQUESTED_OUTPUT ]] && omarchy-hw-clamshell; then
+    return 1
+  fi
+
   if omarchy-hyprland-toggle-enabled $TOGGLE; then
     omarchy-hyprland-toggle $TOGGLE off
     omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.laptopEnabled)"
@@ -55,9 +64,33 @@ off() {
 
   if omarchy-hyprland-toggle-disabled $TOGGLE && omarchy-hyprland-toggle-disabled $MIRROR_TOGGLE; then
     mkdir -p "${TOGGLE_FLAG%/*}" || return 1
-    printf 'hl.monitor({ output = "%s", disabled = true })\n' "$INTERNAL" >"$TOGGLE_FLAG" || return 1
+    # Apply the same guard when the saved toggle is loaded on a reload or start.
+    local pending
+    pending=$(mktemp "${TOGGLE_FLAG%/*}/.monitor-disable.XXXXXX") || return 1
+    if ! cat >"$pending" <<EOF
+local disable = require("default.hypr.monitor-power")
+local function apply() disable("$INTERNAL") end
+apply()
+hl.on("hyprland.start", apply)
+EOF
+    then
+      rm -f "$pending"
+      return 1
+    fi
+    if ! mv "$pending" "$TOGGLE_FLAG"; then
+      rm -f "$pending"
+      return 1
+    fi
+
+    if ! hyprctl eval "
+      if not dofile(os.getenv('OMARCHY_PATH') .. '/default/hypr/monitor-power.lua')(\"$INTERNAL\") then
+        error('The monitor can no longer be disabled')
+      end
+    " >/dev/null 2>&1; then
+      rm -f "$TOGGLE_FLAG"
+      return 1
+    fi
     omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.laptopDisabled)"
-    omarchy-restart-hyprctl
   fi
 }
 
@@ -65,7 +98,9 @@ recover() {
   # Runs from the clamshell watcher every few seconds, so it must be a no-op
   # unless it actually re-enables a display: an unconditional wake here undoes
   # lock-screen blanking and races the resume modeset into a visible flash.
-  omarchy-hyprland-monitor-external-active && return 0
+  local status=0
+  omarchy-hyprland-monitor-external-active || status=$?
+  (( status == 1 )) || return 0
   omarchy-hyprland-toggle-enabled $TOGGLE || return 0
 
   omarchy-hyprland-toggle $TOGGLE off
@@ -86,7 +121,7 @@ case "$1" in
   toggle) toggle ;;
   recover) recover ;;
   *)
-    echo "Usage: $(basename "$0") {on|off|toggle|recover}" >&2
+    echo "Usage: $(basename "$0") {on|off|toggle|recover} [OUTPUT]" >&2
     exit 1
     ;;
 esac

@@ -5,6 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command jq
+require_command lua
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
@@ -32,7 +33,7 @@ make_stub omarchy-hw-clamshell 'exit 0'
 make_stub omarchy-hyprland-monitor-laptop 'printf "%s\n" "$LAPTOP_NAME"'
 make_stub hyprctl 'case "$1" in
   monitors) cat "$MONITORS_JSON" ;;
-  eval) printf "%s\n" "$2" >>"$EVAL_LOG" ;;
+  eval) printf "%s\n" "$2" >>"$EVAL_LOG"; [[ ${REJECT_EVAL:-} != "yes" ]] ;;
 esac'
 
 eval_log="$tmpdir/eval.log"
@@ -42,6 +43,7 @@ run_monitor() {
   shift
   : >"$eval_log"
   HOME="$home_dir" \
+    XDG_RUNTIME_DIR="$tmpdir" \
     XDG_STATE_HOME="$home_dir/.local/state" \
     LAPTOP_NAME="${LAPTOP_NAME:-eDP-1}" \
     MONITORS_JSON="$monitors_json" \
@@ -54,11 +56,29 @@ printf '[{"name":"eDP-1"},{"name":"DP-3"}]\n' >"$monitors_json"
 
 disable_flag="$flag_dir/internal-monitor-disable.lua"
 run_monitor omarchy-hyprland-monitor-internal off
-grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$disable_flag" >/dev/null ||
-  fail "internal off writes the connector name into the toggle flag"
+DISABLE_FLAG="$disable_flag" lua - <<'LUA' || fail "the saved laptop toggle disables the intended connector on reload"
+package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
+local changed
+local function display(name)
+  return { name = name, enabled = true, width = 1920, height = 1080, hardware_details = { backend = "drm" }, mirrors = {} }
+end
+hl = {
+  get_monitors = function() return { display("eDP-1"), display("DP-3") } end,
+  monitor = function(rule) changed = rule end,
+  on = function() end,
+}
+dofile(os.getenv("DISABLE_FLAG"))
+assert(changed and changed.output == "eDP-1" and changed.disabled)
+LUA
 pass "internal off creates the toggle directory on first use and accepts a plain connector name"
 
 rm -f "$disable_flag"
+if REJECT_EVAL=yes run_monitor omarchy-hyprland-monitor-internal off; then
+  fail "internal off propagates a rejected compositor action"
+fi
+[[ ! -e $disable_flag ]] || fail "a rejected disable does not leave a manual toggle behind"
+pass "internal off removes the toggle if the compositor rejects the action"
+
 set +e
 LAPTOP_NAME='eDP-1", disabled = false })os.execute("calc")--' \
   run_monitor omarchy-hyprland-monitor-internal off >/dev/null 2>&1
