@@ -34,10 +34,10 @@ run_udev_dir=${OMARCHY_HP_OMNIBOOK_X14_KR1_RUN_UDEV_DIR:-/run/udev}
 if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-x14-kr1xxx; then
   install -Dm644 "$OMARCHY_PATH/default/systemd/system/omarchy-hp-omnibook-x14-kr1-sleep.service" \
     "$systemd_dir/omarchy-hp-omnibook-x14-kr1-sleep.service"
-  systemctl enable omarchy-hp-omnibook-x14-kr1-sleep.service
 
   install -Dm755 "$OMARCHY_PATH/default/systemd/system-sleep/hp-omnibook-x14-kr1-sleep" \
     "$system_sleep_dir/hp-omnibook-x14-kr1-sleep"
+  systemctl enable omarchy-hp-omnibook-x14-kr1-sleep.service
 
   # Remove any persistent static files from earlier revisions so runtime gating
   # under /run is never bypassed across kernel rollbacks.
@@ -49,10 +49,9 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree hp,omnibook-x14-k
     "$legacy_udev_rules_dir/90-hp-omnibook-x14-kr1-sleep.rules"
 
   # On a live booted system (first-boot setup, omarchy-apply-hardware, and
-  # upgrades), reload systemd and apply for the currently running kernel now
+  # upgrades), apply for the currently running kernel now
   # rather than waiting for the next boot. Skip in install chroots.
   if ! systemd-detect-virt --chroot -q 2>/dev/null; then
-    systemctl daemon-reload >/dev/null 2>&1 || true
     if [[ $removed_legacy_udev == "true" && -d $run_udev_dir ]]; then
       udevadm control --reload >/dev/null 2>&1 || true
     fi

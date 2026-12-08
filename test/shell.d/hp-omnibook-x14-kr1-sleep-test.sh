@@ -102,10 +102,18 @@ run_install_leaf "$chroot_dir" 1 "7.3.6-27-omarchy" "$test_tmp/chroot-systemctl.
 [[ ! -e $chroot_dir/run-udev-rules/90-hp-omnibook-x14-kr1-sleep.rules ]] || fail "chroot install must not write runtime udev rules"
 grep -qxF "enable omarchy-hp-omnibook-x14-kr1-sleep.service" "$test_tmp/chroot-systemctl.log" ||
   fail "chroot install must enable the boot-time service" "$(cat "$test_tmp/chroot-systemctl.log")"
-! grep -qxF "daemon-reload" "$test_tmp/chroot-systemctl.log" ||
-  fail "chroot install must skip live daemon-reload" "$(cat "$test_tmp/chroot-systemctl.log")"
 [[ ! -s $test_tmp/chroot-udevadm.log ]] || fail "chroot install must skip live udevadm calls" "$(cat "$test_tmp/chroot-udevadm.log")"
 pass "chroot install enables service and hook without activating runtime state"
+
+failed_dir="$test_tmp/failed-hook"
+mkdir -p "$failed_dir"
+touch "$failed_dir/hooks"
+if run_install_leaf "$failed_dir" 0 "7.3.6-23-omarchy" "$test_tmp/failed-systemctl.log" "$test_tmp/failed-udevadm.log" 2>"$test_tmp/failed-hook.log"; then
+  fail "setup must fail when it cannot install the hook"
+fi
+[[ ! -s $test_tmp/failed-systemctl.log ]] ||
+  fail "setup must leave the boot service disabled when hook installation fails" "$(cat "$test_tmp/failed-systemctl.log")"
+pass "setup leaves the boot service disabled if hook installation fails"
 
 # 3. Live / image first-boot install on an older kernel (< 7.3.6-23-omarchy) or
 #    alternate kernel still installs and enables the service and hook, while
@@ -138,8 +146,6 @@ run_install_leaf "$live_dir" 0 "7.3.6-23-omarchy" "$test_tmp/live-systemctl.log"
 [[ -f $live_dir/run-udev-rules/90-hp-omnibook-x14-kr1-sleep.rules ]] || fail "missing runtime udev rules"
 grep -qxF "enable omarchy-hp-omnibook-x14-kr1-sleep.service" "$test_tmp/live-systemctl.log" ||
   fail "live install must enable boot-time service"
-grep -qxF "daemon-reload" "$test_tmp/live-systemctl.log" ||
-  fail "live install must reload systemd"
 grep -qxF "control --reload" "$test_tmp/live-udevadm.log" || fail "live run must reload udev" "$(cat "$test_tmp/live-udevadm.log")"
 grep -qxF "trigger --action=change --sysname-match=0004:00:00.0 --subsystem-match=pci" "$test_tmp/live-udevadm.log" ||
   fail "live run must trigger PCIe4 root port" "$(cat "$test_tmp/live-udevadm.log")"

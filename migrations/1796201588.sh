@@ -9,6 +9,11 @@ unit_dst="/etc/systemd/system/omarchy-hp-omnibook-x14-kr1-sleep.service"
 hook_src="$OMARCHY_PATH/default/systemd/system-sleep/hp-omnibook-x14-kr1-sleep"
 hook_dst="/usr/lib/systemd/system-sleep/hp-omnibook-x14-kr1-sleep"
 
+if [[ ! -f $unit_src || ! -f $hook_src ]]; then
+  echo "Waiting for the omarchy-settings package that ships the HP OmniBook sleep service and hook" >&2
+  exit 75
+fi
+
 if [[ -f $unit_dst && -x $hook_dst &&
   ! -e /etc/systemd/sleep.conf.d/60-hp-omnibook-x14-kr1.conf &&
   ! -e /etc/udev/rules.d/90-hp-omnibook-x14-kr1-sleep.rules ]] &&
