@@ -81,7 +81,7 @@ ladybird)
 vivaldi)
   echo "Removing Vivaldi..."
   set_fallback_default_browser vivaldi-stable.desktop
-  omarchy-pkg-drop vivaldi
+  omarchy-pkg-drop vivaldi || exit $?
   rm -f ~/.config/vivaldi-stable.conf
   rm -f ~/.config/omarchy/hooks/post-update.d/vivaldi-post-update
 
