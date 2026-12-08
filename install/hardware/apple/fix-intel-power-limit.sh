@@ -1,6 +1,5 @@
 # Pre-T2 Intel MacBooks boot with Apple UEFI RAPL limits unlocked at 100 W / 125 W
-# even on 15 W / 28 W / 45 W CPUs, pushing thermald's 50% cooling floor to 50 W
-# and leaving non-HWP CPUs (Haswell/Broadwell) uncapped under power-saver.
+# even on 15 W / 28 W / 45 W CPUs, pushing thermald's 50% cooling floor to 50 W.
 # Install udev, sleep, and thermald pre-start wiring for omarchy-hw-apple-intel-power-limit.
 
 _omarchy_configure_apple_intel_power_limit() (

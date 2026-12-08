@@ -1,4 +1,4 @@
-echo "Clamp Intel RAPL power limits and battery turbo on pre-T2 Intel MacBooks"
+echo "Clamp Intel RAPL power limits to hardware TDP on pre-T2 Intel MacBooks"
 
 if omarchy-hw-aarch64-apple || ! omarchy-hw-intel || ! omarchy-battery-present; then
   exit 0
@@ -26,7 +26,7 @@ sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   if systemctl is-active --quiet thermald.service; then
     systemctl restart thermald.service
   else
-    /usr/bin/omarchy-hw-apple-intel-power-limit || true
+    /usr/bin/omarchy-hw-apple-intel-power-limit --wait || true
   fi
   install -Dm644 /dev/null /var/lib/omarchy/migrations/1796258179-apple-intel-power-limit
 '

@@ -19,8 +19,8 @@ make_cpuinfo() {
 }
 
 make_case() {
-  local dir=$1 vendor=$2 cpu_vendor=$3 max_power_uw=$4 ac_type=$5 ac_online=$6 has_battery=${7:-1} has_t2=${8:-0}
-  mkdir -p "$dir/ps" "$dir/pci" "$dir/rapl" "$dir/pstate" "$dir/lock"
+  local dir=$1 vendor=$2 cpu_vendor=$3 max_power_uw=$4 has_battery=${5:-1} has_t2=${6:-0} create_rapl=${7:-1}
+  mkdir -p "$dir/ps" "$dir/pci" "$dir/rapl" "$dir/lock"
   printf '%s\n' "$vendor" >"$dir/sys_vendor"
   make_cpuinfo "$dir/cpuinfo" "$cpu_vendor" "61"
 
@@ -30,27 +30,23 @@ make_case() {
     printf 'Battery\n' >"$dir/ps/BAT0/type"
   fi
 
-  if [[ -n $ac_type ]]; then
-    mkdir -p "$dir/ps/ADP1"
-    printf '%s\n' "$ac_type" >"$dir/ps/ADP1/type"
-    printf '%s\n' "$ac_online" >"$dir/ps/ADP1/online"
-  fi
-
   if (( has_t2 )); then
     mkdir -p "$dir/pci/0000:01:00.0"
     printf '0x106b\n' >"$dir/pci/0000:01:00.0/vendor"
     printf '0x1802\n' >"$dir/pci/0000:01:00.0/device"
   fi
 
-  printf '%s\n' "$max_power_uw" >"$dir/rapl/constraint_0_max_power_uw"
-  printf '100000000\n' >"$dir/rapl/constraint_0_power_limit_uw"
-  printf '125000000\n' >"$dir/rapl/constraint_1_power_limit_uw"
-  printf '0\n' >"$dir/rapl/enabled"
-  printf '0\n' >"$dir/pstate/no_turbo"
+  if (( create_rapl )); then
+    printf '%s\n' "$max_power_uw" >"$dir/rapl/constraint_0_max_power_uw"
+    printf '100000000\n' >"$dir/rapl/constraint_0_power_limit_uw"
+    printf '125000000\n' >"$dir/rapl/constraint_1_power_limit_uw"
+    printf '0\n' >"$dir/rapl/enabled"
+  fi
 }
 
 run_helper() {
   local dir=$1
+  shift
   PATH="$ROOT/bin:$PATH" \
     OMARCHY_PROC_ROOT="$fake_proc" \
     OMARCHY_SYS_ROOT="$fake_sys" \
@@ -59,9 +55,10 @@ run_helper() {
     OMARCHY_POWER_SUPPLY_PATH="$dir/ps" \
     OMARCHY_PCI_DEVICES_PATH="$dir/pci" \
     OMARCHY_RAPL_PATH="$dir/rapl" \
-    OMARCHY_INTEL_PSTATE_PATH="$dir/pstate" \
     OMARCHY_POWER_LIMIT_LOCK_FILE="$dir/lock/power-limit.lock" \
-    "$ROOT/bin/omarchy-hw-apple-intel-power-limit"
+    OMARCHY_RAPL_WAIT_ATTEMPTS="${TEST_WAIT_ATTEMPTS:-5}" \
+    OMARCHY_RAPL_WAIT_INTERVAL="${TEST_WAIT_INTERVAL:-0.05}" \
+    "$ROOT/bin/omarchy-hw-apple-intel-power-limit" "$@"
 }
 
 run_install_leaf() {
@@ -83,78 +80,102 @@ run_install_leaf() {
 }
 
 assert_limits() {
-  local dir=$1 exp_no_turbo=$2 exp_pl1=$3 exp_pl2=$4 exp_enabled=$5 msg=$6
-  [[ $(<"$dir/pstate/no_turbo") == "$exp_no_turbo" ]] || fail "$msg (no_turbo)" "got $(<"$dir/pstate/no_turbo"), expected $exp_no_turbo"
+  local dir=$1 exp_pl1=$2 exp_pl2=$3 exp_enabled=$4 msg=$5
   [[ $(<"$dir/rapl/constraint_0_power_limit_uw") == "$exp_pl1" ]] || fail "$msg (PL1)" "got $(<"$dir/rapl/constraint_0_power_limit_uw"), expected $exp_pl1"
   [[ $(<"$dir/rapl/constraint_1_power_limit_uw") == "$exp_pl2" ]] || fail "$msg (PL2)" "got $(<"$dir/rapl/constraint_1_power_limit_uw"), expected $exp_pl2"
   [[ $(<"$dir/rapl/enabled") == "$exp_enabled" ]] || fail "$msg (enabled)" "got $(<"$dir/rapl/enabled"), expected $exp_enabled"
   pass "$msg"
 }
 
-# 1. 28 W MacBookPro12,1 on battery: 55%/80% TDP + no_turbo=1.
-c="$test_tmp/mbp28-bat"
-make_case "$c" "Apple Inc." "GenuineIntel" "28000000" "Mains" "0"
+# 1. 28 W MacBookPro12,1: clamps 100 W / 125 W to 28 W / 32.2 W.
+c="$test_tmp/mbp28"
+make_case "$c" "Apple Inc." "GenuineIntel" "28000000"
 run_helper "$c"
-assert_limits "$c" "1" "15400000" "22400000" "1" "28 W pre-T2 MacBook Pro on battery caps PL1/PL2 to 15.4 W / 22.4 W and disables turbo"
+assert_limits "$c" "28000000" "32200000" "1" "28 W pre-T2 MacBook Pro clamps PL1/PL2 to 28 W / 32.2 W"
 
-# 2. 28 W MacBookPro12,1 on Mains AC: 100%/115% TDP + turbo enabled.
-c="$test_tmp/mbp28-ac"
-make_case "$c" "Apple Inc." "GenuineIntel" "28000000" "Mains" "1"
-printf '1\n' >"$c/pstate/no_turbo"
+# 2. 15 W MacBook Air: clamps to 15 W / 17.25 W.
+c="$test_tmp/air15"
+make_case "$c" "Apple Inc." "GenuineIntel" "15000000"
 run_helper "$c"
-assert_limits "$c" "0" "28000000" "32200000" "1" "28 W pre-T2 MacBook Pro on Mains AC caps PL1/PL2 to 28 W / 32.2 W and enables turbo"
+assert_limits "$c" "15000000" "17250000" "1" "15 W pre-T2 MacBook Air clamps PL1/PL2 to 15 W / 17.25 W"
 
-# 3. 15 W MacBook Air on battery: respects 10 W / 14 W battery floor.
-c="$test_tmp/air15-bat"
-make_case "$c" "Apple Inc." "GenuineIntel" "15000000" "Mains" "0"
+# 3. 45 W 15-inch MacBookPro14,3: clamps to 45 W / 51.75 W.
+c="$test_tmp/mbp45"
+make_case "$c" "Apple Inc." "GenuineIntel" "45000000"
 run_helper "$c"
-assert_limits "$c" "1" "10000000" "14000000" "1" "15 W MacBook Air on battery respects 10 W / 14 W floor"
+assert_limits "$c" "45000000" "51750000" "1" "45 W pre-T2 MacBook Pro clamps PL1/PL2 to 45 W / 51.75 W"
 
-# 4. 15 W USB-C MacBook on USB_PD charger: detected as AC.
-c="$test_tmp/mbp15-usbc"
-make_case "$c" "Apple Inc." "GenuineIntel" "15000000" "USB_PD" "1"
+# 4. 4.5 W Core M MacBook: clamps to 4.5 W / 5.175 W.
+c="$test_tmp/corem"
+make_case "$c" "Apple Inc." "GenuineIntel" "4500000"
 run_helper "$c"
-assert_limits "$c" "0" "15000000" "17250000" "1" "USB-C USB_PD charger is detected as AC power"
+assert_limits "$c" "4500000" "5175000" "1" "4.5 W Core M MacBook clamps PL1/PL2 to 4.5 W / 5.175 W"
 
-# 5. 45 W 15-inch pre-T2 MacBook Pro on battery: 24.75 W / 36 W.
-c="$test_tmp/mbp45-bat"
-make_case "$c" "Apple Inc." "GenuineIntel" "45000000" "Mains" "0"
+# 5. Stricter limits already in effect are never raised.
+c="$test_tmp/already-lower"
+make_case "$c" "Apple Inc." "GenuineIntel" "28000000"
+printf '15000000\n' >"$c/rapl/constraint_0_power_limit_uw"
+printf '22000000\n' >"$c/rapl/constraint_1_power_limit_uw"
 run_helper "$c"
-assert_limits "$c" "1" "24750000" "36000000" "1" "45 W pre-T2 MacBook Pro on battery scales to 24.75 W / 36 W"
+assert_limits "$c" "15000000" "22000000" "1" "stricter PL1/PL2 limits already in effect are preserved"
 
-# 6. 4.5 W Core M MacBook on battery: stays at 4.5 W TDP without starving.
-c="$test_tmp/corem-bat"
-make_case "$c" "Apple Inc." "GenuineIntel" "4500000" "USB_C" "0"
+# 6. Zero/unset firmware limit is clamped to hardware TDP.
+c="$test_tmp/zero-limit"
+make_case "$c" "Apple Inc." "GenuineIntel" "28000000"
+printf '0\n' >"$c/rapl/constraint_0_power_limit_uw"
+printf '0\n' >"$c/rapl/constraint_1_power_limit_uw"
 run_helper "$c"
-assert_limits "$c" "1" "4500000" "4500000" "1" "4.5 W Core M MacBook on battery stays at 4.5 W TDP"
+assert_limits "$c" "28000000" "32200000" "1" "zero/unset RAPL limits are clamped to hardware TDP"
 
-# 7. T2 MacBook (106b:1802) is left untouched.
+# 7. --wait waits for late-appearing intel-rapl:0 during boot.
+c="$test_tmp/late-rapl"
+make_case "$c" "Apple Inc." "GenuineIntel" "45000000" "1" "0" "0"
+(
+  sleep 0.1
+  printf '125000000\n' >"$c/rapl/constraint_1_power_limit_uw"
+  printf '0\n' >"$c/rapl/enabled"
+  printf '100000000\n' >"$c/rapl/constraint_0_power_limit_uw"
+  printf '45000000\n' >"$c/rapl/constraint_0_max_power_uw"
+) &
+writer_pid=$!
+TEST_WAIT_ATTEMPTS=20 TEST_WAIT_INTERVAL=0.05 run_helper "$c" --wait
+wait "$writer_pid"
+assert_limits "$c" "45000000" "51750000" "1" "--wait clamps late-appearing intel-rapl:0"
+
+# 8. --wait logs a warning and exits 0 when intel-rapl:0 never appears.
+c="$test_tmp/missing-rapl"
+make_case "$c" "Apple Inc." "GenuineIntel" "45000000" "1" "0" "0"
+stderr_out=$(TEST_WAIT_ATTEMPTS=2 TEST_WAIT_INTERVAL=0.01 run_helper "$c" --wait 2>&1)
+[[ $stderr_out == *"not present; skipping RAPL clamp"* ]] || fail "--wait warns when intel-rapl:0 never appears" "got: $stderr_out"
+pass "--wait logs a warning and exits 0 when intel-rapl:0 never appears"
+
+# 9. T2 MacBook (106b:1802) is left untouched.
 c="$test_tmp/t2-mac"
-make_case "$c" "Apple Inc." "GenuineIntel" "45000000" "USB_PD" "0" "1" "1"
+make_case "$c" "Apple Inc." "GenuineIntel" "45000000" "1" "1"
 run_helper "$c"
-assert_limits "$c" "0" "100000000" "125000000" "0" "T2 MacBook is skipped"
+assert_limits "$c" "100000000" "125000000" "0" "T2 MacBook is skipped"
 
-# 8. Non-Apple Intel laptop is left untouched.
+# 10. Non-Apple Intel laptop is left untouched.
 c="$test_tmp/lenovo"
-make_case "$c" "LENOVO" "GenuineIntel" "28000000" "Mains" "0"
+make_case "$c" "LENOVO" "GenuineIntel" "28000000"
 run_helper "$c"
-assert_limits "$c" "0" "100000000" "125000000" "0" "non-Apple Intel laptop is skipped"
+assert_limits "$c" "100000000" "125000000" "0" "non-Apple Intel laptop is skipped"
 
-# 9. Non-Intel CPU is left untouched.
+# 11. Non-Intel CPU is left untouched.
 c="$test_tmp/amd"
-make_case "$c" "Apple Inc." "AuthenticAMD" "28000000" "Mains" "0"
+make_case "$c" "Apple Inc." "AuthenticAMD" "28000000"
 run_helper "$c"
-assert_limits "$c" "0" "100000000" "125000000" "0" "non-Intel CPU is skipped"
+assert_limits "$c" "100000000" "125000000" "0" "non-Intel CPU is skipped"
 
-# 10. Desktop Intel Mac without battery is left untouched.
+# 12. Desktop Intel Mac without battery is left untouched.
 c="$test_tmp/imac"
-make_case "$c" "Apple Inc." "GenuineIntel" "65000000" "Mains" "1" "0" "0"
+make_case "$c" "Apple Inc." "GenuineIntel" "65000000" "0" "0"
 run_helper "$c"
-assert_limits "$c" "0" "100000000" "125000000" "0" "desktop Intel Mac without battery is skipped"
+assert_limits "$c" "100000000" "125000000" "0" "desktop Intel Mac without battery is skipped"
 
-# 11. Install leaf installs all 4 files on pre-T2 Intel MacBook and skips T2/non-Apple.
+# 13. Install leaf installs all 4 files on pre-T2 Intel MacBook and skips T2.
 out_ok="$test_tmp/install-ok"
-run_install_leaf "$test_tmp/mbp28-bat" "$out_ok"
+run_install_leaf "$test_tmp/mbp28" "$out_ok"
 [[ -f $out_ok/mod/omarchy-apple-intel-rapl.conf ]] || fail "install leaf writes modules-load.d file"
 [[ -f $out_ok/udev/99-omarchy-apple-intel-power-limit.rules ]] || fail "install leaf writes udev rule"
 [[ -x $out_ok/sleep/apple-intel-power-limit ]] || fail "install leaf writes executable sleep hook"
@@ -165,15 +186,3 @@ out_t2="$test_tmp/install-t2"
 run_install_leaf "$test_tmp/t2-mac" "$out_t2"
 [[ ! -e $out_t2/udev/99-omarchy-apple-intel-power-limit.rules ]] || fail "install leaf must skip T2 MacBook"
 pass "install leaf skips T2 MacBook"
-
-c="$test_tmp/unplug-during-lock"
-make_case "$c" "Apple Inc." "GenuineIntel" "28000000" "Mains" "1"
-mkdir "$c/bin"
-cat >"$c/bin/flock" <<'EOF'
-#!/bin/bash
-/usr/bin/flock "$@" || exit $?
-printf '0\n' >"$OMARCHY_POWER_SUPPLY_PATH/ADP1/online"
-EOF
-chmod +x "$c/bin/flock"
-PATH="$c/bin:$PATH" run_helper "$c"
-assert_limits "$c" "1" "15400000" "22400000" "1" "an unplug while taking the lock applies battery limits"
