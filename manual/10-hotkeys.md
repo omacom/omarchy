@@ -67,8 +67,8 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + Shift + Arrow` | Swap window with another in direction of arrow, including one on the monitor on that side |
 | `Super + Left Mouse` | Drag window around |
 | `Super + Right Mouse` | Resize window |
-| `Alt + Tab` | Cycle forward through windows on the active workspace |
-| `Alt + Shift + Tab` | Cycle backward through windows on the active workspace |
+| `Alt + Tab` | Switch to the window you used before; hold `Alt` and keep tapping `Tab` to pick from every open window, on any workspace or monitor, then let go of `Alt` |
+| `Alt + Shift + Tab` | Step backward through the window switcher |
 
 ### Layouts
 
