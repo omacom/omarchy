@@ -42,6 +42,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | --- | --- |
 | `Super + Space` | Omarchy menu (apps and everything else) |
 | `Super + Alt + Space` | Apps grid |
+| `Super + D` | Start or stop agent dialogue (say "stop" to end) |
 | `Super + Escape` | System menu (suspend, restart, etc) |
 | `Super + Ctrl + L` | Lock computer |
 | `Super + K` | Show all hotkeys |

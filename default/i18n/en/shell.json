@@ -741,5 +741,14 @@
   "dock.background": "Background",
   "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
-  "dock.backgroundGlassy": "Glassy"
+  "dock.backgroundGlassy": "Glassy",
+  "voice.error": "Voice Error",
+  "voice.idle": "Idle",
+  "voice.listening": "Listening",
+  "voice.speaking": "Speaking",
+  "voice.tasks": {
+    "one": "%1 task",
+    "other": "%1 tasks"
+  },
+  "voice.thinking": "Thinking"
 }
