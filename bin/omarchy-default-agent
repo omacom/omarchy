@@ -42,7 +42,7 @@ if (($# == 0)); then
 fi
 
 case "$1" in
-afk) agent="afk"; name="AFK"; agent_installer="omarchy-install-afk-cli" ;;
+afk) agent="afk"; name="AFK"; agent_installer="omarchy-install-ai-afk" ;;
 local) agent="local"; name="Local model" ;;
 pi) agent="pi"; name="Pi" ;;
 omp | oh-my-pi) agent="omp"; name="Oh My Pi" ;;
