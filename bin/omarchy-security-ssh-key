@@ -34,6 +34,8 @@ enable_tpm_agent() {
 
   mkdir -p "$(dirname "$ENV_FILE")"
   echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock' >"$ENV_FILE"
+  # Apps started from now on, until the next login reads the file above.
+  systemctl --user set-environment SSH_AUTH_SOCK="$AGENT_SOCKET"
 }
 
 install -d -m 700 "$HOME/.ssh"

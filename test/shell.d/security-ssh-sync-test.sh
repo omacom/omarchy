@@ -70,3 +70,9 @@ printf '%s\n' "$retired github:DHH" "$desktop github:DHH" >"$authorized_keys"
 GITHUB_KEYS="$desktop" sync dhh >/dev/null
 ! grep -qF "$retired" "$authorized_keys" || fail "sync removes a key marked under another spelling of the username" "$(<"$authorized_keys")"
 pass "sync matches GitHub usernames case-insensitively"
+
+# Keys commented out to cut an account off don't bring it back on the next sync.
+printf '%s\n' "# $desktop github:dhh" >"$authorized_keys"
+GITHUB_KEYS="$desktop" sync >/dev/null 2>&1 || true
+! grep -qxF "$desktop github:dhh" "$authorized_keys" || fail "sync doesn't reauthorize an account whose keys are commented out" "$(<"$authorized_keys")"
+pass "sync doesn't reauthorize an account whose keys are commented out"

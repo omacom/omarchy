@@ -57,8 +57,9 @@ sync_user() {
   # A bare copy of one of its keys, with no comment, is what sshd's GitHub
   # import wrote before sync existed, so it is taken over to be removed later.
   # A copy with a comment was added by hand and stays.
-  target=$(readlink -f "$AUTHORIZED_KEYS")
-  merged=$(mktemp "$target.XXXXXX")
+  # Called from a || list, where set -e is off, so each step checks itself.
+  target=$(readlink -f "$AUTHORIZED_KEYS") || return 1
+  merged=$(mktemp "$target.XXXXXX") || return 1
   trap 'rm -f "$merged"' EXIT
   while IFS= read -r line || [[ -n $line ]]; do
     read -r type blob comment <<<"$line"
@@ -69,12 +70,12 @@ sync_user() {
       continue
     fi
     printf '%s\n' "$line"
-  done <"$AUTHORIZED_KEYS" >"$merged"
-  printf "%s github:$user\n" "${!wanted[@]}" | sort >>"$merged"
+  done <"$AUTHORIZED_KEYS" >"$merged" || return 1
+  printf "%s github:$user\n" "${!wanted[@]}" | sort >>"$merged" || return 1
 
   # Moved over the link's target, so a symlinked authorized_keys stays one and
   # an interrupted write never leaves it empty.
-  mv "$merged" "$target"
+  mv "$merged" "$target" || return 1
   trap - EXIT
 }
 
@@ -85,7 +86,8 @@ chmod 600 "$AUTHORIZED_KEYS"
 if (( $# > 0 )); then
   users=("$@")
 else
-  mapfile -t users < <(grep -oE ' github:[A-Za-z0-9-]+$' "$AUTHORIZED_KEYS" | cut -d: -f2 | tr '[:upper:]' '[:lower:]' | sort -u)
+  # Only active lines: a key commented out to cut an account off stays cut off.
+  mapfile -t users < <(grep -vE '^[[:space:]]*#' "$AUTHORIZED_KEYS" | grep -oE ' github:[A-Za-z0-9-]+$' | cut -d: -f2 | tr '[:upper:]' '[:lower:]' | sort -u)
 fi
 
 if (( ${#users[@]} == 0 )); then
@@ -100,9 +102,13 @@ for user in "${users[@]}"; do
   fi
 done
 
+# One account that can't be fetched keeps its keys, but doesn't stop the others
+# from dropping the ones they've removed.
+failed=0
 for user in "${users[@]}"; do
-  sync_user "$user"
+  sync_user "$user" || failed=1
 done
 
 echo "Keys that can log in to this machine:"
 ssh-keygen -lf "$AUTHORIZED_KEYS"
+exit $failed
