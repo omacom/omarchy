@@ -4,4 +4,4 @@
 
 set -e
 
-omarchy-webapp-remove "Xbox Cloud Gaming"
+omarchy-webapp-remove "Xbox Cloud Gaming" 2>/dev/null || true
