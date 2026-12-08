@@ -76,9 +76,9 @@ hl.on("monitor.removed", function(monitor)
   end
 end)
 
--- After a reload, hold again while the displays are still blanked. Hyprland
--- --verify-config evaluates this file with no monitors and leaves the marker
--- alone.
+-- After a reload, hold again while the displays are still blanked. The
+-- keybinding scan (omarchy-menu-keybindings) runs this file too, against a
+-- stub with no monitors, and leaves the marker alone.
 local file = marker and io.open(marker, "r")
 if file then
   local name = file:read("*l")

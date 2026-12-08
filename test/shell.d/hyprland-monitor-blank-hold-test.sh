@@ -103,13 +103,14 @@ check(#applied == 0 and marker_text() == nil, "holds nothing")
 pass "an unplug at a lit desk or the laptop panel is not held"
 
 # A reload while held holds again; one after a wake it missed clears the mark;
-# Hyprland --verify-config, which sees no monitors, leaves the mark alone.
+# the keybinding scan, which loads the config with no monitors, leaves the mark
+# alone.
 run_lua '
 local file = io.open(os.getenv("MARKER"), "w")
 file:write("HDMI-A-1")
 file:close()
 load_module()
-check(#applied == 0 and marker_text() == "HDMI-A-1", "a config check leaves the hold alone")
+check(#applied == 0 and marker_text() == "HDMI-A-1", "the keybinding scan leaves the hold alone")
 plug("eDP-1", false)
 load_module()
 check(#applied == 1 and applied[1].output == "HDMI-A-1" and applied[1].disabled == true, "holds again after a reload")
