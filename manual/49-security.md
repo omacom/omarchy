@@ -41,21 +41,21 @@ On a computer with a TPM, the security chip built into most laptops since 2016, 
 
 To use the key between your computers:
 
-1. Run `omarchy security ssh publish` on each computer. It copies the public key and opens GitHub's page for adding it. That's also what lets you `git push` over SSH.
-2. On a computer you want to log in to, pick _Setup > Security > SSHD_ and choose to grab your keys from GitHub.
-3. When you add or retire a computer, run `omarchy security ssh sync` on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone.
+1. Pick _Setup > Security > SSH > Publish Key_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
+2. On a computer you want to log in to, pick _Setup > Security > SSH > SSHD_ and choose to grab your keys from GitHub.
+3. When you add or retire a computer, pick _Setup > Security > SSH > Sync Keys_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone.
 
-To retire a computer, or cut off one you've lost, run `omarchy security ssh revoke`. It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
+To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke Key_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
 
 GitHub removes keys that haven't been used with it for a year. A computer that only ever logs in to your other computers will drop off that way, and the next sync removes its access.
 
-If you use the SSH agent below as well, the TPM key's agent passes every other key on to it, so passphrase keys keep their dialog and keyring.
+The TPM key comes with its own agent, which replaces the SSH agent below: creating the key turns that one off. If you use 1Password for SSH, its `IdentityAgent` line in `~/.ssh/config` sends ssh past this key, and the command says so; remove that line to use it. To keep reaching keys in another agent as well, `~/.config/environment.d/95-ssh-tpm-agent.conf` shows how to let the TPM agent fall back to it.
 
 ## SSH agent
 
 If your SSH key has a passphrase, you're asked for it every time you `ssh` or `git push`. An SSH agent holds the unlocked key for you, so you type the passphrase once. Omarchy doesn't run one out of the box, but it's one step to turn on:
 
-1. Pick _Setup > Security > SSH Agent_ in the Omarchy menu.
+1. Pick _Setup > Security > SSH > Agent_ in the Omarchy menu.
 2. Log out and back in, so every app knows about it.
 
 The first time you use a key with a passphrase, a dialog asks for it, with the option to remember it in your keyring so you're not asked again.
@@ -77,7 +77,7 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 
 Two more things are locked down that you might expect to be open:
 
-- **SSH is off** until you turn it on via _Setup > Security > SSHD_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force).
+- **SSH is off** until you turn it on via _Setup > Security > SSH > SSHD_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force).
 - **Docker can't open ports to the world by accident.** Omarchy uses the [ufw-docker](https://github.com/chaifeng/ufw-docker) setup to keep your containers from being exposed.
 
 ## Where your software comes from

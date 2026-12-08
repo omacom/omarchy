@@ -658,11 +658,26 @@
   "setup.security.fido2": {
     "label": "Fido2"
   },
-  "setup.security.sshd": {
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publish Key",
+    "description": "Create this computer's SSH key and add it to GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revoke Key",
+    "description": "Delete this or a lost computer's SSH key from GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sync Keys",
+    "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
+  },
+  "setup.security.ssh.sshd": {
     "label": "SSHD"
   },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+  "setup.security.ssh.agent": {
+    "label": "Agent"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudoless Docker"
