@@ -84,7 +84,7 @@ for item in "${FILES[@]}"; do
     SEND_PATHS+=("$archive")
     SEND_NAMES+=("$base.tar.gz")
   elif [[ -f $item ]]; then
-    SEND_PATHS+=("$(realpath -- "$item")")
+    SEND_PATHS+=("$item")
     SEND_NAMES+=("$(basename -- "$item")")
   else
     echo "omarchy-circle-drop: unsupported file type: $item" >&2
@@ -107,13 +107,13 @@ else
 fi
 
 stream_files() {
-  python3 - "${SEND_PATHS[@]}" -- "${SEND_NAMES[@]}" <<'PY'
+  python3 - "${#SEND_PATHS[@]}" "${SEND_PATHS[@]}" "${SEND_NAMES[@]}" <<'PY'
 import os
 import sys
 
-sep = sys.argv.index("--")
-paths = sys.argv[1:sep]
-names = sys.argv[sep + 1:]
+count = int(sys.argv[1])
+paths = sys.argv[2:2 + count]
+names = sys.argv[2 + count:]
 
 out = sys.stdout.buffer
 out.write(b"CIRCLE-DROP 1\n")
