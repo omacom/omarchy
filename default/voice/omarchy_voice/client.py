@@ -268,9 +268,12 @@ class _KeepAliveChannel:
         self._aborted = False
         self._reset_conn_locked()
       last_err: Exception | None = None
-      for _ in range(attempts):
+      tries = 0
+      reconnected_stale = False
+      while tries < attempts:
         if self._closed:
           raise RuntimeError(f"voice client closed during {method} {path}")
+        reused = self._conn is not None
         try:
           if self._conn is None:
             self._conn = self._connect()
@@ -287,6 +290,15 @@ class _KeepAliveChannel:
           self._reset_conn_locked()
           if self._aborted:
             break
+          # The server closes a kept-alive connection after a few idle seconds,
+          # as while a slow agent answers. A reused connection that drops before
+          # any response never delivered the request, so send it once more on a
+          # fresh one, even when retry is off.
+          stale = isinstance(exc, (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError))
+          if reused and stale and not reconnected_stale:
+            reconnected_stale = True
+            continue
+          tries += 1
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 
 

@@ -64,6 +64,7 @@ PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
 import http.server
 import json
 import os
+import socket
 from pathlib import Path
 import struct
 import subprocess
@@ -514,10 +515,14 @@ finally:
     os.environ["HOME"] = old_home
 
 # --- VoiceAPIClient keep-alive, auth failure fast-fail, and endpoints ---
+stub_voice_socks = []
 class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
   disable_nagle_algorithm = True
   def log_message(self, fmt, *args): pass
+  def setup(self):
+    super().setup()
+    stub_voice_socks.append(self.connection)
   def _check_auth(self):
     if self.headers.get("Authorization") != "Bearer test-voice-key":
       body = b'{"error":"unauthorized"}'
@@ -584,6 +589,15 @@ try:
   assert cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
   pcm_out, sr_out = cli.synthesize("Hello world")
   assert sr_out == 24000 and len(pcm_out) == 32
+  # The server drops idle kept-alive connections, as voice-lite does while a
+  # slow agent answers: the next request reconnects instead of failing the turn.
+  for sock in list(stub_voice_socks):
+    try:
+      sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+      pass
+  pcm_out, _ = cli.synthesize("Still there")
+  assert len(pcm_out) == 32
   cli.close()
 finally:
   srv.shutdown()
