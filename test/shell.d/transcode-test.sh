@@ -26,7 +26,7 @@ chmod +x "$test_tmp/bin/omarchy-notification-send" "$test_tmp/bin/wl-copy"
 
 # An iPhone recording marks spatial audio as the default track and keeps a
 # stereo AAC track beside it. FFmpeg has no apple_apac decoder, so a real
-# file aborts before any video is written. This fixture is that shape: the
+# file aborts before any video is written. This fixture uses mono AAC: the
 # first audio sample entry wears the apac fourcc and its AAC descriptor is
 # blank, so probing reports apple_apac, while the second track stays AAC.
 python3 - "$test_tmp/spatial.mov" <<'PY'
@@ -77,9 +77,8 @@ codec=$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of c
 [[ $codec == "aac" ]] || fail "transcode uses the AAC track when spatial audio is the default" "$codec"
 pass "transcode uses the AAC track when spatial audio is the default"
 
-# ffprobe calls this codec "dts". The decoder list names it "dca" and only
-# mentions dts in "(codec dts)", so a name-only check rejects a track ffmpeg
-# can convert.
+# DTS has codec name "dts" and decoder name "dca". Check that the codec
+# lookup keeps a track whose decoder has a different name.
 ffmpeg -y -hide_banner -loglevel error \
   -f lavfi -i "color=c=black:s=32x32:r=30:d=1" \
   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
@@ -95,8 +94,8 @@ codec=$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of c
 [[ $codec == "aac" ]] || fail "transcode converts the DTS track to AAC" "$codec"
 pass "transcode keeps DTS audio when its decoder has another name"
 
-# The reviewer's file has DTS and no picture. file(1) still calls it a video,
-# and ffmpeg writes an AAC mp4 from it. The command has to do the same.
+# file(1) identifies audio-only Matroska as video. FFmpeg can transcode it
+# to an audio-only MP4.
 ffmpeg -y -hide_banner -loglevel error \
   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
   -c:a dca -strict -2 \
