@@ -200,9 +200,10 @@ pass "allowed duplicate chords are still stacked on purpose"
 pass "press and release bindings on one key do not read as a conflict"
 
 # Guard the guard: a keysym that lands on an already bound keycode has to be
-# caught, or the check above passes by simply not looking.
+# caught, or the check above passes by simply not looking. Add it with hl.bind
+# directly, since o.bind replaces the keycode default rather than stacking.
 probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
-  'o.bind("SUPER + 1", "Conflict probe", "true")' | duplicate_signatures)
+  'hl.bind("SUPER + 1", "true")' | duplicate_signatures)
 grep -Fqx "SUPER+1" <<<"$probe" ||
   fail "the conflict check catches a keysym colliding with a bound keycode"
 
@@ -237,6 +238,15 @@ probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 [[ $probe == $'SHIFT+SUPER+F\tSHIFT + SUPER + F\tFlea' ]] ||
   fail "an override in another modifier order replaces the default" "$probe"
 pass "an override replaces a default regardless of modifier order"
+
+# The workspace defaults are bound by keycode, so an override written as the
+# digit printed on that key has to find them: otherwise both actions run.
+probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
+  'o.bind("SUPER + 1", "First workspace", "true")' | \
+  awk -F'\t' '$1 == "SUPER+1"')
+[[ $probe == $'SUPER+1\tSUPER + 1\tFirst workspace' ]] ||
+  fail "an override named by its keysym replaces the keycode default" "$probe"
+pass "an override named by its keysym replaces the keycode default"
 
 # Overriding only the release half of the push-to-talk key (Right Alt) must keep
 # the press half, which a key-wide unbind would take with it.
@@ -383,6 +393,12 @@ hl.bind("SHIFT + SUPER + F", hl.dsp.exec_cmd("raw"), { description = "raw" })
 o.rebind("SHIFT + SUPER + F", "new", "new")
 assert(#active() == 1 and active()[1].description == "new",
   "o.rebind removes direct bindings even when a recorded spelling has expired")
+
+reset()
+o.bind("SUPER + code:10", "Switch to workspace 1", "old")
+o.bind("SUPER + 1", "my action", "mine")
+assert(#active() == 1 and active()[1].description == "my action",
+  "a keysym override replaces the default bound by the same keycode")
 
 reset()
 o.bind("F12", "first", "first")

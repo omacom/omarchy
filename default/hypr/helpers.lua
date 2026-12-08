@@ -179,9 +179,26 @@ function o.region()
 end
 
 -- Hyprland compares modifiers without regard to order or case, so
--- "SUPER + SHIFT + F" and "SHIFT + SUPER + F" are the same chord. Canonicalize
--- before comparing, or an override written in another order never finds the
--- default it means to replace.
+-- "SUPER + SHIFT + F" and "SHIFT + SUPER + F" are the same chord. It also
+-- resolves a keysym to the keycode that types it, so on every layout Omarchy
+-- ships "1" and "code:10" are the same key, the one the workspace bindings use.
+-- Canonicalize both before comparing, or an override never finds the default it
+-- means to replace.
+local function key_identity(key)
+  local code = key:match("^[Cc][Oo][Dd][Ee]:(%d+)$")
+  if code then
+    return "code:" .. code
+  end
+
+  local digit = tonumber(key:match("^([0-9])$") or "")
+  if digit then
+    -- The digits share the top row, so 1-9 type keycodes 10-18 and 0 types 19.
+    return "code:" .. tostring(digit == 0 and 19 or 9 + digit)
+  end
+
+  return key:upper()
+end
+
 local function canonical_keys(keys)
   local parts = {}
   for raw in (keys .. "+"):gmatch("([^+]*)%+") do
@@ -196,7 +213,7 @@ local function canonical_keys(keys)
     parts[index] = modifier:upper()
   end
   table.sort(parts)
-  parts[#parts + 1] = key:upper()
+  parts[#parts + 1] = key_identity(key)
 
   return table.concat(parts, "+")
 end
