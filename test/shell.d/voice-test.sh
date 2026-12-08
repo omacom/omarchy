@@ -176,9 +176,22 @@ assert try_local_reflex("I don't want full screen on this application.", runner=
 assert try_local_reflex("Check it out full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("Why is the terminal not full screen?", runner=fullscreen_run("firefox", 2)) is None
 assert try_local_reflex("I do not want Firefox full screen.", runner=fullscreen_run("Alacritty", 2)) is None
+assert try_local_reflex("I don't want full screen on Firefox.", runner=fullscreen_run("Alacritty", 2)) is None
+assert try_local_reflex("Firefox shouldn't be full screen.", runner=fullscreen_run("Alacritty", 2)) is None
 assert try_local_reflex("No full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
+assert try_local_reflex("Hey Omarchy, no full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
+assert try_local_reflex("Type do not use full screen.", runner=fullscreen_run("firefox", 2)) is None
 assert try_local_reflex("Dictate: do not use full screen.", runner=fullscreen_run("firefox", 2)) == "Typed."
 assert calls[-1] == ["wtype", "--", "do not use full screen."]
+# Failed address-targeted fullscreen dispatch must NOT fall back to an untargeted active-window dispatcher.
+fs_fail_calls = []
+def fullscreen_fail_run(cmd):
+  fs_fail_calls.append(cmd)
+  if cmd == ["hyprctl", "-j", "activewindow"]:
+    return subprocess.CompletedProcess(cmd, 0, json.dumps({"address": "0x1", "class": "Alacritty", "title": "", "fullscreen": 2}), "")
+  return subprocess.CompletedProcess(cmd, 1, "", "window not found")
+assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_fail_run) == "I couldn't change full screen."
+assert len(fs_fail_calls) == 2 and fs_fail_calls[-1] == ["hyprctl", "dispatch", 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "unset", window = "address:0x1" })']
 # Phonetic desktop app matching catches STT mishearings without false-matching non-installed apps.
 phonetic_apps = tmp / "phonetic-apps"
 phonetic_apps.mkdir()
@@ -633,16 +646,25 @@ finally:
   srv.shutdown()
   srv.server_close()
 
-# Mid-flight disconnect on a retry=False request must NOT replay the request a second time.
-drop_hits = []
+# Mid-flight disconnect on a REUSED keep-alive channel with retry=False must NOT replay the request.
+drop_seen = []
+drop_bodies = []
 class DropAfterReadHandler(http.server.BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
   def log_message(self, fmt, *args): pass
   def do_POST(self):
     n = int(self.headers.get("Content-Length") or 0)
-    if n:
-      self.rfile.read(n)
-    drop_hits.append(self.path)
+    body = self.rfile.read(n) if n else b""
+    drop_seen.append(body)
+    if len(drop_seen) == 1:
+      # Prime the keep-alive connection so the next request runs with reused=True.
+      self.send_response(200)
+      self.send_header("Content-Length", "2")
+      self.end_headers()
+      self.wfile.write(b"ok")
+      return
+    drop_bodies.append(body)
+    self.close_connection = True
     self.connection.close()
 drop_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DropAfterReadHandler)
 drop_srv.handle_error = lambda request, client_address: None
@@ -650,12 +672,14 @@ threading.Thread(target=drop_srv.serve_forever, daemon=True).start()
 drop_ep = VoiceEndpoint(recipe="voice-lite", endpoint=f"http://127.0.0.1:{drop_srv.server_address[1]}/v1", api_key="k", unit="active")
 drop_cli = VoiceAPIClient(drop_ep)
 try:
+  status, _hdrs, resp = drop_cli._vad_chan.request("POST", "/v1/audio/vad", body=b"prime", retry=False)
+  assert status == 200 and resp == b"ok" and drop_cli._vad_chan._conn is not None
   try:
-    drop_cli._vad_chan.request("POST", "/v1/audio/vad", body=b"\x00\x01" * 32, retry=False)
+    drop_cli._vad_chan.request("POST", "/v1/audio/vad", body=b"frame2", retry=False)
     assert False, "expected RuntimeError on dropped response"
   except RuntimeError:
     pass
-  assert len(drop_hits) == 1, f"retry=False request was replayed {len(drop_hits)} times"
+  assert drop_bodies == [b"frame2"], f"retry=False request on reused conn was replayed: {drop_bodies!r}"
 finally:
   drop_cli.close()
   drop_srv.shutdown()

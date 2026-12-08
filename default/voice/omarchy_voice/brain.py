@@ -552,19 +552,45 @@ _FULLSCREEN_LEAVE_CUE_RE = re.compile(
   r"\b(?:out|off|exit|leave|quit|undo|stop|remove|rid|no|not|don'?t|do not|without|disable|cancel|escape|unfull)\b"
 )
 _QUESTION_START_RE = re.compile(r"^(?:what|how|why|when|where|which|who|is|are|does|did|do you|should)\b")
-_GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app"})
+_NON_FULLSCREEN_START_RE = re.compile(
+  r"^(?:dictate|type|write|insert|paste|say|search|find|look up|google|open|launch|start|"
+  r"explain|tell|describe|show|ask|compose|email|message|send|reply|remind|note|create|add|check if)\b"
+)
+_GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app", "application", "here", "one"})
 
 
-_FULLSCREEN_NEG_START_RE = re.compile(r"^(?:no|not|don'?t|do not|never|stop)\b")
-_FULLSCREEN_LOOSE_TARGET_RE = re.compile(
-  r"\b(?:want|have|keep|make|leave|put|take|get|bring|move|pull|use)\s+"
-  r"(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+[a-z0-9]+)?)\s+"
-  r"(?:(?:to|in|into|on|out of|off)\s+)?full\s?screen\b"
+_FULLSCREEN_PREFIX_RE = re.compile(
+  r"^(?:(?:actually|wait|hey|hi|ok|okay)(?:[\s,]+|$)|(?:omarchy|omarchi|omarky|omarkey|amarchy|amarky|amarkey|a\s+markey|a\s+marky|o\s+markey)(?:[\s,]+|$)|(?:please|can you|could you|would you|just)(?:[\s,]+|$))+",
+  re.IGNORECASE,
+)
+_FULLSCREEN_LOOSE_TARGET_RES = (
+  re.compile(
+    r"\b(?:want|have|keep|make|leave|put|take|get|bring|move|pull|use|check)\s+"
+    r"(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+(?!to\b|in\b|into\b|on\b|out\b|off\b)[a-z0-9]+)?)\s+"
+    r"(?:(?:to|in|into|on|out of|off|out)\s+)?full\s?screen\b"
+  ),
+  re.compile(
+    r"\bfull\s?screen(?:\s+mode)?\s+(?:on|in|for|of)\s+"
+    r"(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+[a-z0-9]+)?)\b"
+  ),
+  re.compile(
+    r"^(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+[a-z0-9]+)?)\s+"
+    r"(?:is|isn'?t|should|shouldn'?t|must|mustn'?t|can'?t|won'?t|doesn'?t|don'?t|not|no|out of|off)\b"
+  ),
 )
 _FULLSCREEN_FILLER_TARGETS = frozenset({
-  "to", "a", "an", "in", "on", "out", "off", "back", "be", "stay", "go", "get",
-  "me", "us", "out of", "to be", "to go", "to stay", "to leave", "to exit",
+  "i", "we", "you", "there", "please", "to", "a", "an", "in", "on", "out", "off", "back",
+  "be", "stay", "go", "get", "me", "us", "out of", "to be", "to go", "to stay", "to leave", "to exit",
 })
+
+
+def _extract_loose_fullscreen_target(lower: str) -> str:
+  for pattern in _FULLSCREEN_LOOSE_TARGET_RES:
+    if tm := pattern.search(lower):
+      cand = re.sub(r"\s+(?:window|app|application)$", "", tm.group("target").strip()).strip()
+      if cand and cand not in _FULLSCREEN_FILLER_TARGETS and cand not in _GENERIC_WINDOW_NOUNS:
+        return cand
+  return ""
 
 
 def _fullscreen_request(lower: str) -> tuple[str, str] | None:
@@ -579,15 +605,11 @@ def _fullscreen_request(lower: str) -> tuple[str, str] | None:
     _FULLSCREEN_ANY_RE.search(lower)
     and _FULLSCREEN_LEAVE_CUE_RE.search(lower)
     and not _QUESTION_START_RE.match(lower)
+    and not _NON_FULLSCREEN_START_RE.match(lower)
+    and '"' not in lower
     and len(lower.split()) <= 12
   ):
-    target = ""
-    if tm := _FULLSCREEN_LOOSE_TARGET_RE.search(lower):
-      cand = tm.group("target").strip()
-      cand = re.sub(r"\s+(?:window|app)$", "", cand).strip()
-      if cand and cand not in _FULLSCREEN_FILLER_TARGETS:
-        target = cand
-    return "exit", target
+    return "exit", _extract_loose_fullscreen_target(lower)
   return None
 
 
@@ -630,13 +652,8 @@ def _reflex_fullscreen(
   mode = "maximized" if intent == "exit" and state == 1 else "fullscreen"
   action = {"exit": "unset", "enter": "set"}.get(intent, "toggle")
   lua = f'hl.dsp.window.fullscreen({{ mode = "{mode}", action = "{action}", window = "address:{addr}" }})'
-  if intent == "exit":
-    legacy = ["fullscreenstate", "0", "-1"]
-  elif intent == "enter":
-    legacy = ["fullscreenstate", "2", "-1"]
-  else:
-    legacy = ["fullscreen", "0"]
-  if not _hypr_ok(_hypr_dispatch(run, lua, legacy)):
+  # Dispatch only with the verified window address; never fall back to an untargeted active-window dispatcher.
+  if not _hypr_ok(run(["hyprctl", "dispatch", lua])):
     return "I couldn't change full screen."
   if intent == "exit":
     return "Left full screen."
@@ -670,12 +687,9 @@ def try_local_reflex(
   if (dictated := _extract_reflex_dictation(user_text)) is not None:
     return _dispatch("dictate_text", {"text": dictated})
 
-  # Check the unprefixed utterance first so a leading negation ("No full screen") is never stripped into "toggle".
-  unprefixed = re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()
-  fullscreen = _fullscreen_request(unprefixed)
-  if fullscreen is None and not _FULLSCREEN_NEG_START_RE.match(unprefixed):
-    fullscreen = _fullscreen_request(lower)
-  if fullscreen is not None:
+  # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
+  fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
+  if (fullscreen := _fullscreen_request(fs_text)) is not None:
     return _reflex_fullscreen(*fullscreen, run)
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
