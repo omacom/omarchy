@@ -373,6 +373,7 @@ cat >"$user_plugins/custom.json" <<'JSON'
   "id": "custom",
   "name": "Custom action",
   "icon": "★",
+  "scope": "custom",
   "requires": ["omarchy-circle-custom"],
   "order": 20,
   "command": ["omarchy-circle-custom", "%peer%"]
@@ -384,6 +385,7 @@ cat >"$user_plugins/uninstalled.json" <<'JSON'
   "id": "uninstalled",
   "name": "Missing tool",
   "icon": "?",
+  "scope": "uninstalled",
   "requires": ["definitely-not-a-real-binary-xyz"],
   "order": 30,
   "command": ["definitely-not-a-real-binary-xyz", "%peer%"]
@@ -405,6 +407,12 @@ run_circle plugins disable sample >/dev/null
 pl_disabled=$(run_circle plugins --json)
 [[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_disabled") == "custom" ]] ||
   fail "plugins disable removes plugin from active list" "$pl_disabled"
+run_circle add scope-default --via ssh >/dev/null
+jq -e '.peers["scope-default"].outbound |
+  index("custom") != null and index("sample") == null and index("uninstalled") == null' "$cfg" >/dev/null ||
+  fail "new peers default to scopes from enabled, available plugins"
+run_circle remove scope-default >/dev/null
+pass "new peers default to scopes from enabled, available plugins"
 if SSH_ORIGINAL_COMMAND="sample" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
   fail "omarchy-circle-serve must refuse inbound verb of a disabled plugin"
 fi

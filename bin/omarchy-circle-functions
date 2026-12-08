@@ -550,9 +550,11 @@ circle_run_plugin_hooks() {
 }
 
 circle_default_outbound_scopes_json() {
-  "$OMARCHY_PATH/bin/omarchy-circle-plugins" --json --all 2>/dev/null | jq -cs '
+  local plugins_json
+  plugins_json=$("$OMARCHY_PATH/bin/omarchy-circle-plugins" --json 2>/dev/null) || plugins_json="[]"
+  jq -cs '
     [.[][] | (.scope // ""), (.peerToggle.scope // "")] | map(select(. != "")) | unique
-  ' 2>/dev/null || echo '[]'
+  ' <<<"$plugins_json" 2>/dev/null || echo '[]'
 }
 
 circle_plugin_declares_scope() {
