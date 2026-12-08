@@ -44,6 +44,17 @@ o.bind("switch:off:cros_ec_buttons", nil, "omarchy-system-lid-open", { locked = 
 -- Device-tree laptops (Snapdragon X Elite and kin) report their lid through gpio-keys.
 o.bind("switch:on:gpio-keys", nil, "omarchy-system-lid-close", { locked = true })
 o.bind("switch:off:gpio-keys", nil, "omarchy-system-lid-open", { locked = true })
+-- Convertibles and detachables: folding into tablet mode shows the touch
+-- keyboard and folding back hides it. The switch's name differs by driver, so
+-- omarchy-hw-tablet-mode finds every one by capability.
+local tablet_switches = io.popen("omarchy-hw-tablet-mode --names 2>/dev/null")
+if tablet_switches then
+  for name in tablet_switches:lines() do
+    o.bind("switch:on:" .. name, nil, "omarchy-toggle-touch-keyboard show", { locked = true })
+    o.bind("switch:off:" .. name, nil, "omarchy-toggle-touch-keyboard hide", { locked = true })
+  end
+  tablet_switches:close()
+end
 
 o.bind("PRINT", "Screenshot", "omarchy-capture-screenshot")
 o.bind("SUPER + CTRL + ALT + C", "Screenshot", "omarchy-capture-screenshot")
