@@ -24,10 +24,7 @@ CIRCLE_HOST_PATTERN='^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$'
 CIRCLE_VIA_PATTERN='^(tailscale|ssh|circle|lan)$'
 CIRCLE_PUBKEY_PATTERN='^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/=]+$'
 
-CIRCLE_OUTBOUND_SCOPES=(build sync dots theme gliff reach models drop backup accounts)
-CIRCLE_INBOUND_SCOPES=(drop models theme dots shell)
-CIRCLE_GUEST_INBOUND_SCOPES=(drop models)
-CIRCLE_GUEST_OUTBOUND_SCOPES=(drop models)
+CIRCLE_INBOUND_SCOPES=(shell)
 
 circle_valid_slug() {
   [[ ${1:-} =~ $CIRCLE_SLUG_PATTERN ]]
@@ -398,7 +395,6 @@ circle_render_ssh_config() {
     } >>"$tmp"
   done < <(jq -r '
     .peers | to_entries | sort_by(.key)[] |
-    select((.value.outbound // [] | length) > 0) |
     [
       .key,
       (.value.via // "ssh"),
@@ -466,18 +462,11 @@ circle_known_hosts_get() {
 circle_sync_peer_authorized_keys() {
   local slug="$1"
   local auth_bin="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
-  local kind pubkey tag inbound_count has_shell
+  local pubkey tag="circle:$slug" inbound_count has_shell
 
-  kind=$(jq -r --arg s "$slug" '.peers[$s].kind // "machine"' "$CIRCLE_CONFIG")
   pubkey=$(jq -r --arg s "$slug" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
   inbound_count=$(jq -r --arg s "$slug" '.peers[$s].inbound // [] | length' "$CIRCLE_CONFIG")
   has_shell=$(jq -r --arg s "$slug" '(.peers[$s].inbound // []) | index("shell") != null' "$CIRCLE_CONFIG")
-
-  if [[ $kind == "guest" ]]; then
-    tag="circle-guest:$slug"
-  else
-    tag="circle:$slug"
-  fi
 
   if (( inbound_count == 0 )); then
     "$auth_bin" remove-tag --tag "$tag"
@@ -489,16 +478,7 @@ circle_sync_peer_authorized_keys() {
     return 1
   fi
 
-  if [[ $kind == "guest" ]]; then
-    local has_models opts=""
-    has_models=$(jq -r --arg s "$slug" '(.peers[$s].inbound // []) | index("models") != null' "$CIRCLE_CONFIG")
-    if [[ $has_models == "true" ]]; then
-      opts="restrict,port-forwarding,permitopen=\"127.0.0.1:11431\",command=\"omarchy-circle-serve $slug\""
-    else
-      opts="restrict,command=\"omarchy-circle-serve $slug\""
-    fi
-    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "$opts"
-  elif [[ $has_shell == "true" ]]; then
+  if [[ $has_shell == "true" ]]; then
     printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag"
   else
     printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "restrict,command=\"omarchy-circle-serve $slug\""
@@ -569,6 +549,13 @@ circle_run_plugin_hooks() {
   if [[ -x "$OMARCHY_PATH/bin/omarchy-circle-plugins" ]]; then
     "$OMARCHY_PATH/bin/omarchy-circle-plugins" --hook "$event" "$peer" >/dev/null 2>&1 || true
   fi
+}
+
+circle_default_outbound_scopes_json() {
+  [[ -x "$OMARCHY_PATH/bin/omarchy-circle-plugins" ]] || { echo '[]'; return 0; }
+  "$OMARCHY_PATH/bin/omarchy-circle-plugins" --json --all 2>/dev/null | jq -c '
+    [.[] | (.scope // ""), (.peerToggle.scope // "")] | map(select(. != "")) | unique
+  ' 2>/dev/null || echo '[]'
 }
 
 circle_plugin_declares_scope() {

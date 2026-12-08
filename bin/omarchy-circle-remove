@@ -45,7 +45,6 @@ circle_ssh_close "$SLUG"
 
 circle_lock_acquire
 "$AUTH_BIN" remove-tag --tag "circle:$SLUG"
-"$AUTH_BIN" remove-tag --tag "circle-guest:$SLUG"
 
 circle_known_hosts_remove "$SLUG"
 

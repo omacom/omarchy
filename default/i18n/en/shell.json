@@ -759,7 +759,7 @@
   "circle.hostKeyChanged": "Host key changed",
   "circle.machines": "Machines",
   "circle.emptyTitle": "No machines in your Circle yet",
-  "circle.emptySubtitle": "Add one to share ~/Circle and more",
+  "circle.emptySubtitle": "Add a machine to connect over SSH",
   "circle.addMachine": "Add machine",
   "circle.addMachineHeader": "Add machine",
   "circle.addAction": "Add",

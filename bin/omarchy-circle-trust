@@ -17,8 +17,8 @@ Inspects or updates outbound and inbound grants for a Circle peer.
 Changing inbound grants immediately updates ~/.ssh/authorized_keys with
 OpenSSH restrict,command= enforcement (or full shell only if +shell is granted).
 
-Outbound scopes: build sync dots theme gliff reach models drop backup accounts
-Inbound verbs:   drop models theme dots shell
+Outbound scopes: declared by installed Circle plugins
+Inbound verbs:   shell (or any installed plugin inbound verb)
 EOF
 }
 
@@ -46,10 +46,8 @@ if ! circle_peer_exists "$SLUG"; then
   exit 1
 fi
 
-KIND=$(jq -r --arg s "$SLUG" '.peers[$s].kind // "machine"' "$CIRCLE_CONFIG")
-
 if (( $# == 0 )); then
-  echo "Peer: $SLUG ($KIND)"
+  echo "Peer: $SLUG"
   echo "  Outbound: $(jq -r --arg s "$SLUG" 'if (.peers[$s].outbound | length) == 0 then "none" else (.peers[$s].outbound | join(", ")) end' "$CIRCLE_CONFIG")"
   echo "  Inbound:  $(jq -r --arg s "$SLUG" 'if (.peers[$s].inbound | length) == 0 then "none (one-way)" else (.peers[$s].inbound | join(", ")) end' "$CIRCLE_CONFIG")"
   exit 0
@@ -72,23 +70,13 @@ while (( $# > 0 )); do
   +*)
     scope="${1#+}"
     if [[ $MODE == "outbound" ]]; then
-      if [[ $KIND == "guest" ]]; then
-        if ! circle_in_list "$scope" "${CIRCLE_GUEST_OUTBOUND_SCOPES[@]}"; then
-          echo "omarchy-circle-trust: guests cannot hold outbound scope '$scope'." >&2
-          exit 2
-        fi
-      elif ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope outbound "$scope"; then
-        echo "omarchy-circle-trust: unknown outbound scope '$scope'. Allowed: ${CIRCLE_OUTBOUND_SCOPES[*]} (or any installed plugin scope)" >&2
+      if ! circle_plugin_declares_scope outbound "$scope"; then
+        echo "omarchy-circle-trust: unknown outbound scope '$scope' (no installed Circle plugin declares it)." >&2
         exit 2
       fi
       OUT_ADD+=("$scope")
     else
-      if [[ $KIND == "guest" ]]; then
-        if ! circle_in_list "$scope" "${CIRCLE_GUEST_INBOUND_SCOPES[@]}"; then
-          echo "omarchy-circle-trust: guests cannot hold inbound verb '$scope' (no shell allowed)." >&2
-          exit 2
-        fi
-      elif ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope inbound "$scope"; then
+      if ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope inbound "$scope"; then
         echo "omarchy-circle-trust: unknown inbound verb '$scope'. Allowed: ${CIRCLE_INBOUND_SCOPES[*]} (or any installed plugin inbound verb)" >&2
         exit 2
       fi
@@ -98,7 +86,7 @@ while (( $# > 0 )); do
   -*)
     scope="${1#-}"
     if [[ $MODE == "outbound" ]]; then
-      if ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope outbound "$scope" &&
+      if ! circle_plugin_declares_scope outbound "$scope" &&
         ! jq -e --arg s "$SLUG" --arg v "$scope" '(.peers[$s].outbound // []) | index($v) != null' "$CIRCLE_CONFIG" >/dev/null; then
         echo "omarchy-circle-trust: unknown outbound scope '$scope'." >&2
         exit 2

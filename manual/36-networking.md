@@ -119,11 +119,7 @@ Circle is your curated ring of trusted computers — your laptop, desktop, works
 
 Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to pick from your online Linux Tailscale machines, nearby `.local` computers on the same Wi-Fi, or any SSH hostname. Machines added over Tailscale or a public address work from anywhere. Circle checks for a Tailscale route when you add a nearby machine. If it can only reach the machine on your local network, it marks it _LAN only_.
 
-Flip the switch at the top of the Circle panel (or run `omarchy circle sync on`) on each computer where you want `~/Circle` kept continuously in sync. Circle runs a private peer-to-peer sync folder with no cloud account and keeps 30 days of replaced or deleted versions in `~/Circle/.stversions`.
-
-To hand off a one-off file without putting it in `~/Circle`, click the send button on a machine row (press `f`), or run `omarchy circle drop <machine> [file...]`. Sent files land in the other computer's `~/Downloads` without overwriting existing ones and announce themselves with a notification.
-
-Circle itself is the pure connections, permissions, and SSH layer; both `sync` and `drop` ship as default plugins on top of it, and any plugin can be enabled, disabled, added, or removed with `omarchy circle plugins`.
+Circle core provides the connections, per-machine permissions (`omarchy circle trust`), and SSH layer; additional capabilities plug in as Circle plugins managed with `omarchy circle plugins`.
 
 ## Other VPNs
 

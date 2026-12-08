@@ -127,8 +127,8 @@ INBOUND_VERBS=()
 if [[ -n $INBOUND_RAW ]]; then
   IFS=',' read -r -a INBOUND_VERBS <<<"$INBOUND_RAW"
   for verb in "${INBOUND_VERBS[@]}"; do
-    if ! circle_in_list "$verb" "${CIRCLE_INBOUND_SCOPES[@]}"; then
-      echo "omarchy-circle-add: unknown inbound verb '$verb'. Allowed: ${CIRCLE_INBOUND_SCOPES[*]}" >&2
+    if ! circle_in_list "$verb" "${CIRCLE_INBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope inbound "$verb"; then
+      echo "omarchy-circle-add: unknown inbound verb '$verb'. Allowed: ${CIRCLE_INBOUND_SCOPES[*]} (or any installed plugin inbound verb)" >&2
       exit 2
     fi
   done
@@ -443,6 +443,8 @@ if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
 fi
 circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
 
+DEFAULT_OUTBOUND_JSON=$(circle_default_outbound_scopes_json)
+
 circle_jq_update \
   --arg slug "$SLUG" \
   --arg via "$VIA" \
@@ -463,11 +465,11 @@ circle_jq_update \
   --arg key_fp "$PEER_KEY_FP" \
   --arg id_file "$PEER_ID_FILE" \
   --arg id_agent "$PEER_ID_AGENT" \
+  --argjson default_outbound "$DEFAULT_OUTBOUND_JSON" \
   --argjson inbound "$INBOUND_JSON" \
   '
   .peers[$slug] = (
     (.peers[$slug] // {}) + {
-      kind: "machine",
       via: $via,
       reach: $reach,
       ssh_host: $ssh_host,
@@ -486,7 +488,7 @@ circle_jq_update \
       ssh_key_fp: $key_fp,
       identity_file: $id_file,
       identity_agent: $id_agent,
-      outbound: ((.peers[$slug].outbound // ["build", "drop", "sync", "dots", "theme", "gliff", "reach", "models"]) | unique),
+      outbound: ((.peers[$slug].outbound // $default_outbound) | unique),
       inbound: $inbound
     }
   )

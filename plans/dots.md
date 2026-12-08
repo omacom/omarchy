@@ -69,9 +69,7 @@ a hand-audited file shipped with Omarchy — explicitly **not** derived from
   `.config/starship.toml`, `.bashrc`, `.XCompose`.
 - Exclude (deliberately): `.config/omarchy/plugins/**` and
   `.config/omarchy/themes/**` (nested git clones managed by
-  `omarchy-plugin-*` / `omarchy-theme-update`), `.config/omarchy/circle.json`
-  and `.config/omarchy/circle/**` (machine-local Circle identity, peers, and
-  SSH configs), backgrounds (multi-MB
+  `omarchy-plugin-*` / `omarchy-theme-update`), backgrounds (multi-MB
   binaries), `.config/btop/themes/` (symlink into `~/.local/state`), anything
   Chromium/fcitx5/opencode/xournalpp.
 - **Two tiers**: every manifest path is history-tracked, but some are marked

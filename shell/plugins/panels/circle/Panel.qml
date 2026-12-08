@@ -12,10 +12,6 @@ Panel {
   ipcTarget: "omarchy.circle"
   manageIpc: false
 
-  // Optional deterministic visual preview state for `omarchy agent look plugin`:
-  // "" (live) | "empty" | "everyday" | "hover" | "picker"
-  property string previewState: ""
-
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property Item hostField: panel.loadedContent ? panel.loadedContent.hostField : null
   readonly property alias panelContent: panel.content
@@ -42,101 +38,6 @@ Panel {
   readonly property bool isAddOpen: circle.addPhase !== "idle"
   readonly property bool isAdding: circle.addPhase === "adding"
   readonly property string toggleHint: Commons.I18n.t("circle.refreshTooltip")
-
-  onPreviewStateChanged: applyPreviewState()
-
-  function applyPreviewState() {
-    if (previewState === "") return
-    circle._inPreviewMode = true
-    circle.loaded = true
-    circle.selfName = "dhh-dell-xps13"
-    circle.actionStatus = ""
-    circle.lastError = ""
-    circle.addError = ""
-    circle.justAddedSlug = ""
-    circle.plugins = [
-      {
-        id: "sync",
-        name: "~/Circle",
-        icon: "󰉋",
-        scope: "sync",
-        available: true,
-        order: 5,
-        command: [],
-        service: {
-          label: "~/Circle", // i18n: ignore
-          icon: "󰉋",
-          statusCommand: ["omarchy-circle-sync", "status", "--json"],
-          enableCommand: ["omarchy-circle-sync", "on"],
-          disableCommand: ["omarchy-circle-sync", "off"],
-          openCommand: ["omarchy-circle-sync", "open"],
-          enableTooltip: "Turn on ~/Circle file sharing", // i18n: ignore
-          disableTooltip: "Turn off ~/Circle file sharing" // i18n: ignore
-        },
-        peerToggle: {
-          scope: "sync",
-          activeIcon: "󰓦",
-          inactiveIcon: "󰓨",
-          enableTooltip: "Include in ~/Circle sync", // i18n: ignore
-          disableTooltip: "Exclude from ~/Circle sync", // i18n: ignore
-          shortcut: "s"
-        }
-      },
-      {
-        id: "drop",
-        name: "Send files",
-        icon: "󰒊",
-        scope: "drop",
-        onlineOnly: true,
-        available: true,
-        order: 10,
-        shortcut: "f",
-        command: ["omarchy-circle-drop", "%peer%"],
-        service: null,
-        peerToggle: null
-      }
-    ]
-    armedRemoveSlug = ""
-
-    if (previewState === "empty") {
-      circle.serviceStates = {
-        sync: { enabled: false, active: false, busy: false, error: false, summary: "off", peers: [] }
-      }
-      circle.peers = []
-      circle.candidates = []
-      circle.addPhase = "idle"
-    } else if (previewState === "everyday" || previewState === "hover") {
-      circle.serviceStates = {
-        sync: { enabled: true, active: true, busy: false, error: false, summary: "up to date", peers: [] }
-      }
-      circle.peers = [
-        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], pluginStatus: "synced", state: "online" },
-        { name: "cph-spark1", via: "tailscale", reach: "anywhere", address: "100.90.162.80", cores: 20, online: true, attention: false, outbound: ["drop", "sync"], pluginStatus: "synced", state: "online" },
-        { name: "studio-desk", via: "lan", reach: "local", address: "studio-desk.local", cores: 24, online: false, attention: false, outbound: ["drop", "sync"], pluginStatus: "", state: "offline" }
-      ]
-      circle.candidates = []
-      circle.addPhase = "idle"
-      if (previewState === "hover") {
-        focusSection = "peers"
-        peerIndex = 0
-        cursorActive = true
-      }
-    } else if (previewState === "picker") {
-      circle.serviceStates = {
-        sync: { enabled: true, active: true, busy: false, error: false, summary: "up to date", peers: [] }
-      }
-      circle.peers = [
-        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], pluginStatus: "synced", state: "online" }
-      ]
-      circle.candidates = [
-        { name: "cph-spark1", hostName: "cph-spark1", target: "cph-spark1", ip: "100.90.162.80", subtitle: "100.90.162.80", via: "tailscale", reach: "anywhere" },
-        { name: "cph-fd-64", hostName: "cph-fd-64", target: "cph-fd-64", ip: "100.100.89.98", subtitle: "100.100.89.98", via: "tailscale", reach: "anywhere" },
-        { name: "studio-desk", hostName: "studio-desk.local", target: "studio-desk.local", ip: "192.168.1.40", subtitle: "studio-desk.local · LAN only", via: "lan", reach: "local" }
-      ]
-      circle.addPhase = "picker"
-    }
-    Qt.callLater(function() { root.open() })
-  }
 
   function disarmRemove() {
     armedRemoveSlug = ""
@@ -281,23 +182,17 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      if (previewState === "") {
-        cursorActive = false
-        circle.refresh(circle.addPhase !== "idle")
-      }
+      cursorActive = false
+      circle.refresh(circle.addPhase !== "idle")
       disarmRemove()
       if (panelFlick) panelFlick.contentY = 0
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
     } else {
       disarmRemove()
-      if (previewState === "" && circle.addPhase !== "idle") {
+      if (circle.addPhase !== "idle") {
         circle.closeAddPicker()
       }
     }
-  }
-
-  Component.onCompleted: {
-    if (previewState !== "") applyPreviewState()
   }
 
   Timer {
@@ -651,7 +546,6 @@ Panel {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onEntered: {
-                  if (root.previewState !== "") return
                   root.cursorActive = true
                   root.focusSection = "addTrigger"
                 }
@@ -820,7 +714,6 @@ Panel {
       hoverEnabled: true
       cursorShape: svcRow.canOpen ? Qt.PointingHandCursor : Qt.ArrowCursor
       onEntered: {
-        if (root.previewState !== "") return
         root.cursorActive = true
         root.focusSection = "services"
         root.serviceIndex = svcRow.rowIndex
@@ -906,7 +799,6 @@ Panel {
       anchors.fill: parent
       hoverEnabled: true
       onEntered: {
-        if (root.previewState !== "") return
         root.cursorActive = true
         root.focusSection = "peers"
         root.peerIndex = peerRow.rowIndex
@@ -1055,7 +947,6 @@ Panel {
       hoverEnabled: true
       cursorShape: root.isAdding ? Qt.ArrowCursor : Qt.PointingHandCursor
       onEntered: {
-        if (root.previewState !== "") return
         root.cursorActive = true
         root.focusSection = "candidates"
         root.candidateIndex = candRow.rowIndex

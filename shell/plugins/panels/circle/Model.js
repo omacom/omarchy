@@ -82,7 +82,6 @@ function buildPeers(statusData, serviceStates) {
   for (var j = 0; j < rawPeers.length; j++) {
     var p = rawPeers[j]
     if (!p || !p.name) continue
-    if (p.kind === "guest") continue
     var name = String(p.name)
     var outbound = p.outbound instanceof Array ? p.outbound : []
     var svcInfo = servicePeerInfo[name] || null

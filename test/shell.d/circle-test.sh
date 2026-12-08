@@ -192,27 +192,6 @@ grep -q "StrictHostKeyChecking yes" "$ssh_cfg" || fail "ssh_config enforces Stri
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "default one-way add does not authorize inbound key"
 pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, stays one-way"
 
-mkdir -p "$test_dir/one/-notes" "$test_dir/two/-notes"
-printf 'first\n' >"$test_dir/one/-notes/note.txt"
-printf 'second\n' >"$test_dir/two/-notes/note.txt"
-drop_test_dir="$test_dir/sent"
-MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_test_dir" OMARCHY_CIRCLE_NO_NOTIFY=1 \
-  run_circle drop nyc-a2 "$test_dir/one/-notes" "$test_dir/two/-notes" >/dev/null
-[[ $(tar -xOzf "$drop_test_dir/-notes.tar.gz" -- -notes/note.txt) == "first" ]] ||
-  fail "Drop sends the first folder under its original name"
-[[ $(tar -xOzf "$drop_test_dir/-notes.tar (2).gz" -- -notes/note.txt) == "second" ]] ||
-  fail "Drop sends the second folder's own contents"
-pass "Drop archives two dash-prefixed folders with the same name independently"
-
-printf 'plain file\n' >"$test_dir/--"
-(
-  cd "$test_dir"
-  export MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_test_dir" OMARCHY_CIRCLE_NO_NOTIFY=1
-  run_circle drop nyc-a2 -- >/dev/null
-)
-[[ $(<"$drop_test_dir/--") == "plain file" ]] || fail "Drop sends a file named --"
-pass "Drop handles a file named -- without confusing it with the stream argument separator"
-
 # Re-adding the same peer when host key changed must fail loudly.
 if MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 >/dev/null 2>&1; then
   fail "add must reject a changed host key for an already-pinned peer"
@@ -220,19 +199,39 @@ fi
 grep -qxF "circle-nyc-a2 $host_key_a" "$kh" || fail "failed re-add preserves pinned host key"
 pass "add rejects changed host key without overwriting pin"
 
+# Install a minimal test plugin so trust can exercise plugin-declared scopes and inbound verbs.
+user_plugins="$HOME/.config/omarchy/circle/plugins"
+mkdir -p "$user_plugins"
+cat >"$user_plugins/sample.json" <<'JSON'
+{
+  "circle": 1,
+  "id": "sample",
+  "name": "Sample",
+  "icon": "★",
+  "scope": "sample",
+  "requires": ["sh"],
+  "order": 10,
+  "command": ["sh", "-c", "echo %peer%"],
+  "inbound": {
+    "verb": "sample",
+    "command": ["sh", "-c", "echo sample:%peer%"]
+  }
+}
+JSON
+
 # Trust: granting inbound non-shell writes restrict,command=; granting +shell lifts it; removing strips it.
-run_circle trust nyc-a2 +backup -theme --inbound +drop +theme >/dev/null
+run_circle trust nyc-a2 +sample --inbound +sample >/dev/null
 grep -qxF "restrict,command=\"omarchy-circle-serve nyc-a2\" $peer_key circle:nyc-a2" "$real_ak" ||
   fail "trust writes restrict,command= for non-shell inbound verbs" "$(<"$real_ak")"
-[[ $(jq -r '.peers["nyc-a2"].outbound | index("backup") != null' "$cfg") == "true" ]] || fail "trust adds outbound scope"
-[[ $(jq -r '.peers["nyc-a2"].outbound | index("theme") == null' "$cfg") == "true" ]] || fail "trust removes outbound scope"
+[[ $(jq -r '.peers["nyc-a2"].outbound | index("sample") != null' "$cfg") == "true" ]] || fail "trust adds plugin outbound scope"
 
 run_circle trust nyc-a2 --inbound +shell >/dev/null
 grep -qxF "$peer_key circle:nyc-a2" "$real_ak" || fail "trust +shell writes unrestricted circle tag" "$(<"$real_ak")"
 
-run_circle trust nyc-a2 --inbound -drop -theme -shell >/dev/null
+run_circle trust nyc-a2 -sample --inbound -sample -shell >/dev/null
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "removing all inbound verbs strips circle tag" "$(<"$real_ak")"
-pass "trust enforces restrict,command=, +shell opt-in, and clean revocation"
+[[ $(jq -r '.peers["nyc-a2"].outbound | index("sample") == null' "$cfg") == "true" ]] || fail "trust removes plugin outbound scope"
+pass "trust enforces restrict,command=, +shell opt-in, plugin scopes, and clean revocation"
 
 # Status --refresh distinguishes online, auth_failed, host_key_changed, offline.
 for mode in ok auth_failed host_key_changed offline; do
@@ -273,17 +272,6 @@ grep -q 'IdentityAgent "/tmp/custom-agent.sock"' "$ssh_cfg" ||
   fail "ssh_config writes peer IdentityAgent into IdentityAgent (not IdentityFile)" "$(<"$ssh_cfg")"
 pass "ssh_config preserves empty fields without shifting IdentityAgent into IdentityFile"
 
-# Guest cannot be granted +shell.
-jq '.peers["sarah"] = {kind:"guest", via:"tailscale", tailscale_ip:"100.64.0.9", ssh_user:"sarah", ssh_port:22, ssh_pubkey:$pk, ssh_key_fp:"SHA256:x", outbound:["drop"], inbound:["drop"]}' \
-  --arg pk "$peer_key" "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
-if run_circle trust sarah --inbound +shell >/dev/null 2>&1; then
-  fail "trust must never allow granting +shell to a guest"
-fi
-run_circle trust sarah --inbound +models >/dev/null
-grep -qxF "restrict,port-forwarding,permitopen=\"127.0.0.1:11431\",command=\"omarchy-circle-serve sarah\" $peer_key circle-guest:sarah" "$real_ak" ||
-  fail "guest inbound writes locked-down permitopen + receive command" "$(<"$real_ak")"
-pass "guests are strictly blocked from +shell and locked down in authorized_keys"
-
 # Rekey switches ssh_config to TPM key + IdentityAgent when TPM key and socket appear.
 tpm_key=$(new_key tpm)
 cp "$test_dir/tpm.pub" "$HOME/.ssh/id_tpm.pub"
@@ -298,7 +286,7 @@ grep -q "IdentityAgent \"$XDG_RUNTIME_DIR/ssh-tpm-agent.sock\"" "$ssh_cfg" || fa
 pass "rekey switches Circle to TPM key and pins IdentityAgent"
 
 # Remove strips circle tag, pinned host key, and warns on residual github: key.
-run_circle trust nyc-a2 --inbound +drop >/dev/null
+run_circle trust nyc-a2 --inbound +sample >/dev/null
 remove_err=$(run_circle remove nyc-a2 2>&1 >/dev/null) ||
   fail "remove completes successfully" "$remove_err"
 ! jq -e '.peers["nyc-a2"]' "$cfg" >/dev/null 2>&1 || fail "remove deletes peer from circle.json"
@@ -316,170 +304,22 @@ fi
 jq 'del(.peers["bad"])' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 pass "ssh_config renderer blocks field injection from circle.json"
 
-# --- 3. Circle Sync (~/Circle Syncthing 2 config, opt-in guard, scope & removal reconciliation) ---
-
-self_st_id="AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD-EEEEEEE-FFFFFFF-GGGGGGG-HHHHHHH"
-peer_st_id="2222222-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
-peer2_st_id="3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC"
-
-cat >"$test_dir/bin/syncthing" <<STUB
-#!/bin/bash
-case "\${1:-}" in
-generate)
-  home_dir=""
-  while (( \$# > 0 )); do
-    if [[ \$1 == "--home" ]]; then shift; home_dir="\$1"; fi
-    shift
-  done
-  mkdir -p "\$home_dir"
-  : >"\$home_dir/cert.pem"
-  ;;
-device-id)
-  echo "$self_st_id"
-  ;;
-esac
-STUB
-cat >"$test_dir/bin/systemctl" <<'STUB'
-#!/bin/bash
-printf 'systemctl %s\n' "$*" >>"${SYSTEMCTL_LOG:?}"
-exit 0
-STUB
-cat >"$test_dir/bin/ufw" <<'STUB'
-#!/bin/bash
-echo "Status: inactive"
-exit 0
-STUB
-cat >"$test_dir/bin/pkexec" <<'STUB'
-#!/bin/bash
-exec "$@"
-STUB
-chmod +x "$test_dir/bin/pkexec"
-cat >"$test_dir/bin/sudo" <<'STUB'
-#!/bin/bash
-exec "$@"
-STUB
-chmod +x "$test_dir/bin/syncthing" "$test_dir/bin/systemctl" "$test_dir/bin/ufw" "$test_dir/bin/sudo"
-
-export SYSTEMCTL_LOG="$test_dir/systemctl.log"
-: >"$SYSTEMCTL_LOG"
-
-# Registering a peer while file sharing is OFF must be refused.
-if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
-  fail "sync --register-peer must refuse when file sharing is off"
-fi
-pass "sync --register-peer refuses when file sharing is off"
-
-# Re-add nyc-a2 with file sharing already on (probed syncthing_id), then turn sync on.
-cat >"$test_dir/bin/ssh" <<STUB
-#!/bin/bash
-for (( i=1; i<=\$#; i++ )); do
-  arg="\${!i}"
-  if [[ \$arg == "-G" ]]; then
-    next=\$((i + 1))
-    printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
-    exit 0
-  fi
-  if [[ \$arg == "-O" ]]; then
-    exit 1
-  fi
-done
-# Distinguish add probe vs sync probe vs register-peer call by inspecting stdin.
-stdin_data=\$(cat)
-if [[ \$stdin_data == *"--register-peer"* ]]; then
-  printf '%s\n' "\$stdin_data" >>"$test_dir/register.log"
-  exit 0
-elif [[ \$stdin_data == *"arch="* ]]; then
-  cat <<EOF
-arch=x86_64
-cores=32
-ram_gb=64
-gpu=RTX 5090
-edition=desktop
-pubkey=$peer_key
-sync_enabled=true
-syncthing_id=$peer_st_id
-sync_port=22737
-EOF
-else
-  cat <<EOF
-enabled=true
-syncthing_id=$peer_st_id
-sync_port=22737
-EOF
-fi
-STUB
-chmod +x "$test_dir/bin/ssh"
-
-run_circle add nyc-a2 >/dev/null
-run_circle sync on >/dev/null
-
-st_cfg="$HOME/.local/state/omarchy/circle-syncthing/config.xml"
-[[ -f $st_cfg ]] || fail "sync on creates config.xml"
-[[ -d "$HOME/Circle/.stfolder" ]] || fail "sync on creates ~/Circle/.stfolder"
-grep -q 'version="51"' "$st_cfg" || fail "config.xml uses Syncthing 2 version 51" "$(<"$st_cfg")"
-grep -q "<device id=\"$peer_st_id\" name=\"nyc-a2\"" "$st_cfg" || fail "config.xml includes sync-scoped peer" "$(<"$st_cfg")"
-grep -q "<address>tcp://100.121.105.104:22737</address>" "$st_cfg" || fail "config.xml pins peer Tailscale address and port" "$(<"$st_cfg")"
-grep -q "<globalAnnounceEnabled>false</globalAnnounceEnabled>" "$st_cfg" || fail "config.xml disables global discovery"
-grep -q "<relaysEnabled>false</relaysEnabled>" "$st_cfg" || fail "config.xml disables relays"
-grep -q "<natEnabled>false</natEnabled>" "$st_cfg" || fail "config.xml disables NAT traversal"
-grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail "config.xml locks API to 0600 Unix socket"
-! grep -q "sarah" "$st_cfg" || fail "config.xml never includes guest peers" "$(<"$st_cfg")"
-grep -q -- "--register-peer" "$test_dir/register.log" || fail "sync on pushes local Device ID to ready peers"
-pass "sync on writes locked-down Syncthing 2 config.xml and pairs ready peers"
-
-# Revoking -sync immediately removes peer from config.xml and blocks re-registration even under a different alias.
-run_circle trust nyc-a2 -sync >/dev/null
-! grep -q "$peer_st_id" "$st_cfg" || fail "trust -sync immediately removes peer from config.xml" "$(<"$st_cfg")"
-if run_circle sync --register-peer nyc-a2 "$peer_st_id" 100.121.105.104 22737 >/dev/null 2>&1; then
-  fail "sync --register-peer must refuse a peer whose sync scope was revoked"
-fi
-if run_circle sync --register-peer other-alias "$peer_st_id" 100.121.105.104 22737 >/dev/null 2>&1; then
-  fail "sync --register-peer must refuse an excluded device even under a different peer alias"
-fi
-run_circle trust nyc-a2 +sync >/dev/null
-grep -q "$peer_st_id" "$st_cfg" || fail "trust +sync restores peer to config.xml" "$(<"$st_cfg")"
-pass "trust -sync/+sync reconciles Syncthing config.xml immediately"
-
-# Inbound peer registration requires local Circle enrollment and refuses unknown devices.
-if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
-  fail "sync --register-peer must refuse an unenrolled peer"
-fi
-jq --arg id "" '.peers["desk"] = {kind:"machine", via:"ssh", reach:"anywhere", ssh_host:"100.64.0.50", ssh_user:"dhh", ssh_port:22, outbound:["sync"], inbound:[]}' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
-run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null
-grep -q "<device id=\"$peer2_st_id\" name=\"desk\"" "$st_cfg" || fail "sync --register-peer updates enrolled peer in config.xml" "$(<"$st_cfg")"
-run_circle remove desk >/dev/null
-pass "sync --register-peer requires local approval and updates enrolled sync peer"
-
-# Removing nyc-a2 immediately drops it from config.xml.
-run_circle remove nyc-a2 >/dev/null 2>&1
-! grep -q "$peer_st_id" "$st_cfg" || fail "remove drops peer from Syncthing config.xml" "$(<"$st_cfg")"
-pass "remove revokes peer from Syncthing config.xml"
-
-# Turning sync off preserves files in ~/Circle and updates status JSON.
-printf 'keep me\n' >"$HOME/Circle/hello.txt"
-run_circle sync off >/dev/null
-[[ -f "$HOME/Circle/hello.txt" ]] || fail "sync off must never delete ~/Circle files"
-sync_json=$(run_circle sync status --json)
-[[ $(jq -r '.enabled' <<<"$sync_json") == "false" ]] || fail "sync status --json reports enabled=false after off" "$sync_json"
-pass "sync off disables service, preserves ~/Circle files, and reports off"
-
-# --- 4. Circle panel Model.js ---
+# --- 3. Circle panel Model.js ---
 
 run_node_test <<'JS'
 const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 
 const status = {
   peers: [
-    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', cores: 32, state: 'online', outbound: ['sync', 'build'] },
-    { name: 'sarah', kind: 'guest', via: 'tailscale', tailscale_ip: '100.121.105.99', state: 'online', outbound: ['drop'] }
+    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', cores: 32, state: 'online', outbound: ['sample'] }
   ]
 }
 const serviceStates = {
-  sync: { enabled: true, active: true, peers: [{ name: 'nyc-a2', paired: true, connected: true, status: 'synced' }] }
+  demo: { enabled: true, active: true, peers: [{ name: 'nyc-a2', paired: true, connected: true, status: 'ready' }] }
 }
 const peers = Model.buildPeers(status, serviceStates)
-assertEqual(peers.length, 1, 'buildPeers filters out guests in v1 machine list')
-assertEqual(peers[0].pluginStatus, 'synced', 'buildPeers merges generic active plugin service peer status')
+assertEqual(peers.length, 1, 'buildPeers normalizes Circle machines')
+assertEqual(peers[0].pluginStatus, 'ready', 'buildPeers merges generic active plugin service peer status')
 
 const discovered = [
   { name: 'nyc-a2', target: 'nyc-a2', ip: '100.121.105.104', via: 'tailscale', reach: 'anywhere' },
@@ -490,86 +330,41 @@ assertEqual(candidates.length, 1, 'filterDiscoveredCandidates omits machines alr
 assertEqual(candidates[0].name, 'cph-spark1', 'filterDiscoveredCandidates keeps remaining candidates')
 
 const plugins = [
-  { id: 'sync', name: '~/Circle', icon: 'f', scope: 'sync', available: true, command: [], service: { label: '~/Circle', icon: 'f' }, peerToggle: { scope: 'sync', activeIcon: 'a', inactiveIcon: 'b', shortcut: 's' } },
-  { id: 'drop', name: 'Send files', icon: 'x', scope: 'drop', onlineOnly: true, available: true, command: ['omarchy-circle-drop', '%peer%'], service: null, peerToggle: null },
-  { id: 'gliff', name: 'Gliff', icon: 'y', scope: 'gliff', onlineOnly: true, available: true, command: ['gliff', '%address%'], service: null, peerToggle: null },
-  { id: 'missing', name: 'Missing', icon: 'z', scope: 'drop', onlineOnly: true, available: false, command: ['nope'], service: null, peerToggle: null }
+  { id: 'demo', name: 'Demo', icon: 'f', scope: 'demo', available: true, command: [], service: { label: 'Demo', icon: 'f' }, peerToggle: { scope: 'demo', activeIcon: 'a', inactiveIcon: 'b', shortcut: 's' } },
+  { id: 'sample', name: 'Sample', icon: 'x', scope: 'sample', onlineOnly: true, available: true, command: ['/usr/bin/sample', '%peer%'], service: null, peerToggle: null },
+  { id: 'other', name: 'Other', icon: 'y', scope: 'other', onlineOnly: true, available: true, command: ['other', '%address%'], service: null, peerToggle: null },
+  { id: 'missing', name: 'Missing', icon: 'z', scope: 'sample', onlineOnly: true, available: false, command: ['nope'], service: null, peerToggle: null }
 ]
 assertEqual(Model.servicePlugins(plugins).length, 1, 'servicePlugins returns available plugins declaring a service row')
 assertEqual(Model.peerTogglesForPeer(plugins, peers[0]).length, 1, 'peerTogglesForPeer returns plugins declaring a peerToggle')
-const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true, outbound: ['drop', 'sync'] })
+const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true, outbound: ['sample', 'demo'] })
 assertEqual(actsOnline.length, 1, 'actionsForPeer filters by scope, command, and availability')
-assertEqual(actsOnline[0].id, 'drop', 'actionsForPeer includes matching drop plugin')
-const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, state: 'offline', outbound: ['drop', 'gliff'] })
+assertEqual(actsOnline[0].id, 'sample', 'actionsForPeer includes matching plugin')
+const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, state: 'offline', outbound: ['sample', 'other'] })
 assertEqual(actsOffline.length, 0, 'actionsForPeer hides onlineOnly plugins when peer is offline')
-const actsConfigured = Model.actionsForPeer(plugins, { name: 'direct-box', address: '203.0.113.5', online: false, state: 'configured', outbound: ['drop'] })
+const actsConfigured = Model.actionsForPeer(plugins, { name: 'direct-box', address: '203.0.113.5', online: false, state: 'configured', outbound: ['sample'] })
 assertEqual(actsConfigured.length, 1, 'actionsForPeer allows configured direct SSH peers to launch onlineOnly actions')
-const argv = Model.expandPluginCommand(['/opt/omarchy/bin/omarchy-circle-drop', '%peer%', '%address%'], { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh' })
-assertEqual(argv[0], '/opt/omarchy/bin/omarchy-circle-drop', 'expandPluginCommand preserves the resolved executable')
+const argv = Model.expandPluginCommand(['/usr/bin/sample', '%peer%', '%address%'], { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh' })
+assertEqual(argv[0], '/usr/bin/sample', 'expandPluginCommand preserves the resolved executable')
 assertEqual(argv[1], 'nyc-a2', 'expandPluginCommand substitutes %peer%')
 assertEqual(argv[2], '100.121.105.104', 'expandPluginCommand substitutes %address%')
 JS
 pass "Circle panel Model.js filters candidates, merges plugin service state, and expands plugin actions"
 
-# --- 5. Circle Drop (receive security, serve scope gate, and Folio-style plugin loader) ---
+# --- 4. Circle plugins (Folio-style manifests, enable/disable/add/remove, hooks, and inbound serve) ---
 
-drop_dir="$test_dir/downloads"
-mkdir -p "$drop_dir"
-export OMARCHY_CIRCLE_DROP_DIR="$drop_dir"
-export OMARCHY_CIRCLE_NO_NOTIFY=1
-
-# Normal multi-file stream + no-overwrite collision avoidance + traversal/dotfile neutralization.
-{
-  printf 'CIRCLE-DROP 1\n'
-  printf 'FILE 6 hello.txt\nhello\n'
-  printf 'FILE 5 ../../.bashrc\nevil\n'
-  printf 'END\n'
-} | "$ROOT/bin/omarchy-circle-receive" drop --from nyc-a2 >/dev/null
-
-[[ $(<"$drop_dir/hello.txt") == "hello" ]] || fail "circle-receive saves normal file cleanly"
-[[ $(<"$drop_dir/_bashrc") == "evil" ]] || fail "circle-receive neutralizes path traversal and hidden dotfiles" "$(ls -la "$drop_dir")"
-[[ ! -e "$test_dir/.bashrc" && ! -e "$drop_dir/.bashrc" ]] || fail "circle-receive never writes outside dest or creates dotfiles"
-
-{
-  printf 'CIRCLE-DROP 1\n'
-  printf 'FILE 6 hello.txt\nworld\n'
-  printf 'END\n'
-} | "$ROOT/bin/omarchy-circle-receive" drop --from nyc-a2 >/dev/null
-
-[[ $(<"$drop_dir/hello.txt") == "hello" ]] || fail "circle-receive never overwrites an existing file"
-[[ $(<"$drop_dir/hello (2).txt") == "world" ]] || fail "circle-receive picks unique suffix on collision" "$(ls -la "$drop_dir")"
-
-# Size limit enforcement must reject oversized streams and leave no temp files behind.
-if {
-  printf 'CIRCLE-DROP 1\n'
-  printf 'FILE 11 big.bin\n12345678901'
-  printf 'END\n'
-} | OMARCHY_CIRCLE_DROP_MAX_BYTES=10 "$ROOT/bin/omarchy-circle-receive" drop >/dev/null 2>&1; then
-  fail "circle-receive must reject streams exceeding OMARCHY_CIRCLE_DROP_MAX_BYTES"
-fi
-! compgen -G "$drop_dir/.circle-drop-*" >/dev/null || fail "failed circle-receive cleans up temp files"
-pass "circle-receive safely lands files, avoids overwrites, blocks traversal/dotfiles, and enforces size limits"
-
-# Restricted inbound dispatcher omarchy-circle-serve enforces peer inbound scopes.
 run_circle add nyc-a2 >/dev/null
 if SSH_ORIGINAL_COMMAND="rm -rf /" "$ROOT/bin/omarchy-circle-serve" nyc-a2 </dev/null >/dev/null 2>&1; then
   fail "circle-serve must reject arbitrary commands"
 fi
-if SSH_ORIGINAL_COMMAND="drop" "$ROOT/bin/omarchy-circle-serve" nyc-a2 </dev/null >/dev/null 2>&1; then
-  fail "circle-serve must reject drop when peer lacks inbound drop scope"
+if SSH_ORIGINAL_COMMAND="sample" "$ROOT/bin/omarchy-circle-serve" nyc-a2 </dev/null >/dev/null 2>&1; then
+  fail "circle-serve must reject verb when peer lacks inbound grant"
 fi
-run_circle trust nyc-a2 --inbound +drop >/dev/null
-{
-  printf 'CIRCLE-DROP 1\n'
-  printf 'FILE 4 ok.txt\nyes\n'
-  printf 'END\n'
-} | SSH_ORIGINAL_COMMAND="drop" "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null
-[[ $(<"$drop_dir/ok.txt") == "yes" ]] || fail "circle-serve dispatches allowed inbound drop verb"
+run_circle trust nyc-a2 --inbound +sample >/dev/null
+[[ $(SSH_ORIGINAL_COMMAND="sample" "$ROOT/bin/omarchy-circle-serve" nyc-a2) == "sample:nyc-a2" ]] ||
+  fail "circle-serve dispatches allowed inbound plugin verb"
 pass "circle-serve enforces inbound scope allowlist and rejects arbitrary commands"
 
-# Plugin loader discovers built-in drop.json, loads user plugins, and hides plugins with missing binaries.
-user_plugins="$HOME/.config/omarchy/circle/plugins"
-mkdir -p "$user_plugins"
 ln -s "$(type -P true)" "$test_dir/bin/omarchy-circle-custom"
 cat >"$user_plugins/custom.json" <<'JSON'
 {
@@ -595,34 +390,48 @@ cat >"$user_plugins/uninstalled.json" <<'JSON'
 JSON
 
 pl_json=$(run_circle plugins --json)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_json") == "sync,drop,custom" ]] ||
-  fail "circle plugins loads built-in sync + drop + available user plugin and hides unavailable ones" "$pl_json"
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_json") == "sample,custom" ]] ||
+  fail "circle plugins loads available user plugins and hides unavailable ones" "$pl_json"
 [[ $(jq -r 'map(select(.id == "custom"))[0].command[0]' <<<"$pl_json") == "$test_dir/bin/omarchy-circle-custom" ]] ||
   fail "circle plugins resolves user actions from PATH" "$pl_json"
 pl_all=$(run_circle plugins --json --all)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "sync,drop,custom,uninstalled" ]] ||
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "sample,custom,uninstalled" ]] ||
   fail "circle plugins --all includes unavailable plugins" "$pl_all"
-pass "circle plugins loads built-in sync & drop plus user Folio-style manifests"
+pass "circle plugins loads Folio-style manifests and resolves executables from PATH"
 
-# Disabling a built-in plugin hides it from plugins --json and blocks its inbound SSH verb; re-enabling restores it.
-run_circle plugins disable drop >/dev/null
+# Disabling a plugin hides it from plugins --json and blocks its inbound SSH verb; re-enabling restores it.
+run_circle plugins disable sample >/dev/null
 pl_disabled=$(run_circle plugins --json)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_disabled") == "sync,custom" ]] ||
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_disabled") == "custom" ]] ||
   fail "plugins disable removes plugin from active list" "$pl_disabled"
-if SSH_ORIGINAL_COMMAND="drop" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
+if SSH_ORIGINAL_COMMAND="sample" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
   fail "omarchy-circle-serve must refuse inbound verb of a disabled plugin"
 fi
-run_circle plugins enable drop >/dev/null
+run_circle plugins enable sample >/dev/null
 pl_reenabled=$(run_circle plugins --json)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_reenabled") == "sync,drop,custom" ]] ||
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_reenabled") == "sample,custom" ]] ||
   fail "plugins enable restores plugin to active list" "$pl_reenabled"
 
-# Disabling a service plugin stops its service so removed peers cannot keep syncing.
-run_circle sync on >/dev/null
-[[ $(jq -r '.sync.enabled' "$cfg") == "true" ]] || fail "sync enabled before disable test"
-run_circle plugins disable sync >/dev/null
-[[ $(jq -r '.sync.enabled' "$cfg") == "false" ]] || fail "plugins disable sync stops ~/Circle sync service"
-run_circle plugins enable sync >/dev/null
+# Disabling a service plugin invokes its service.disableCommand.
+export CIRCLE_SVC_LOG="$test_dir/svc.log"
+cat >"$user_plugins/svcplugin.json" <<'JSON'
+{
+  "circle": 1,
+  "id": "svcplugin",
+  "name": "Svc",
+  "icon": "★",
+  "requires": ["sh"],
+  "order": 15,
+  "service": {
+    "label": "Svc",
+    "icon": "★",
+    "disableCommand": ["sh", "-c", "printf 'stopped\n' >>\"$CIRCLE_SVC_LOG\""]
+  }
+}
+JSON
+run_circle plugins disable svcplugin >/dev/null
+[[ $(<"$CIRCLE_SVC_LOG") == "stopped" ]] || fail "plugins disable stops active service plugins"
+run_circle plugins remove svcplugin >/dev/null
 
 # plugins add / remove installs and removes user manifests, and custom plugin scopes work in trust + serve.
 export CIRCLE_HOOK_LOG="$test_dir/hooks.log"
@@ -724,8 +533,7 @@ lan_state=$(run_circle status --json | jq -r '.peers[] | select(.name == "studio
 [[ $lan_state == "configured" ]] || fail "LAN peer without Avahi advertisement stays configured" "$lan_state"
 pass "add enrolls .local peer as LAN-only, isolates ControlPath, honors --via ssh, and keeps unadvertised LAN peers usable"
 
-# When a .local peer also reports a Tailscale IP during probe (and local Tailscale is up), it auto-graduates to Anywhere and dual-homes Syncthing.
-peer3_st_id="4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD"
+# When a .local peer also reports a Tailscale IP during probe (and local Tailscale is up), it auto-graduates to Anywhere.
 cat >"$test_dir/bin/ssh" <<STUB
 #!/bin/bash
 for (( i=1; i<=\$#; i++ )); do
@@ -744,25 +552,19 @@ ram_gb=64
 gpu=Radeon
 edition=desktop
 pubkey=$peer_key
-enabled=true
-syncthing_id=$peer3_st_id
-sync_port=22737
 lan_host=dual-box.local
 ts_ip=\${MOCK_PEER_TS_IP:-100.64.0.77}
 EOF
 STUB
 chmod +x "$test_dir/bin/ssh"
 
-run_circle sync on >/dev/null
 dual_out=$(run_circle add dual-box.local)
 ! grep -q "LAN only" <<<"$dual_out" || fail "dual-homed .local + Tailscale peer graduates to Anywhere" "$dual_out"
 [[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates via to tailscale"
 [[ $(jq -r '.peers["dual-box"].reach' "$cfg") == "anywhere" ]] || fail "dual-homed peer graduates reach to anywhere"
 [[ $(jq -r '.peers["dual-box"].tailscale_dns' "$cfg") == "dual-box.tail.ts.net" ]] ||
   fail "dual-homed peer records the verified Tailscale DNS name"
-grep -q "<address>tcp://dual-box.local:22737</address>" "$st_cfg" || fail "Syncthing config includes LAN .local address for fast home sync" "$(<"$st_cfg")"
-grep -q "<address>tcp://100.64.0.77:22737</address>" "$st_cfg" || fail "Syncthing config includes Tailscale address for off-LAN roaming" "$(<"$st_cfg")"
-pass "adding .local peer with Tailscale auto-graduates to Anywhere and dual-homes Syncthing"
+pass "adding .local peer with Tailscale auto-graduates to Anywhere"
 
 MOCK_PEER_TS_IP=100.64.0.78 run_circle add other-box.local >/dev/null
 [[ $(jq -r '.peers["other-box"].via' "$cfg") == "lan" ]] ||

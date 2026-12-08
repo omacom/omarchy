@@ -77,18 +77,16 @@ Item {
   property string _addErr: ""
   property string _actionErr: ""
   property bool _cancelPending: false
-  property bool _inPreviewMode: false
 
   // Watch ~/.config/omarchy/circle.json reactively — zero polling while closed.
   WatchedFile {
     id: configWatch
-    path: root._inPreviewMode ? "" : root.circleConfigPath
+    path: root.circleConfigPath
   }
 
   Connections {
     target: configWatch
     function onTextChanged() {
-      if (root._inPreviewMode) return
       root.applyLocalConfigSnapshot(configWatch.text)
     }
   }
@@ -122,7 +120,6 @@ Item {
   }
 
   function refresh(withCandidates) {
-    if (root._inPreviewMode) return
     if (!statusProc.running) {
       root._statusBuf = ""
       statusProc.command = [binPath("omarchy-circle-status"), "--json"]
@@ -141,7 +138,6 @@ Item {
   }
 
   function pollServicePlugins() {
-    if (root._inPreviewMode) return
     var queue = []
     var list = Model.servicePlugins(root.plugins)
     for (var i = 0; i < list.length; i++) {
@@ -435,7 +431,7 @@ Item {
   }
 
   Component.onCompleted: {
-    if (!root._inPreviewMode && configWatch.text !== "") {
+    if (configWatch.text !== "") {
       applyLocalConfigSnapshot(configWatch.text)
     }
   }

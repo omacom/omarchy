@@ -82,14 +82,8 @@ probe_peer_ssh() {
 if (( REFRESH )) && (( ${#SLUGS[@]} > 0 )); then
   pids=()
   for slug in "${SLUGS[@]}"; do
-    kind=$(jq -r --arg s "$slug" '.peers[$s].kind // "machine"' "$CIRCLE_CONFIG")
-    has_out=$(jq -r --arg s "$slug" '(.peers[$s].outbound // [] | length) > 0' "$CIRCLE_CONFIG")
-    if [[ $has_out == "true" ]]; then
-      probe_peer_ssh "$slug" "$PROBE_DIR/$slug.res" &
-      pids+=($!)
-    else
-      printf 'inbound_only\t-1\n' >"$PROBE_DIR/$slug.res"
-    fi
+    probe_peer_ssh "$slug" "$PROBE_DIR/$slug.res" &
+    pids+=($!)
   done
   for pid in "${pids[@]}"; do
     wait "$pid" || true
@@ -152,10 +146,7 @@ if (( JSON_OUT )); then
     '{
       self: .self,
       transit: .transit,
-      sync: (.sync // {enabled: false}),
-      defaults: .defaults,
-      peers: $peers,
-      shared_models: .shared_models
+      peers: $peers
     }' "$CIRCLE_CONFIG"
   exit 0
 fi

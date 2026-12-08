@@ -19,16 +19,7 @@ if ! circle_peer_exists "$PEER"; then
 fi
 
 ORIG="${SSH_ORIGINAL_COMMAND:-}"
-verb=""
-case "$ORIG" in
-*omarchy-circle-receive\ *)
-  rest="${ORIG#*omarchy-circle-receive }"
-  verb="${rest%% *}"
-  ;;
-*)
-  verb="${ORIG%% *}"
-  ;;
-esac
+verb="${ORIG%% *}"
 
 if [[ -z $verb ]] || ! circle_valid_slug "$verb"; then
   echo "omarchy-circle-serve: command not allowed for Circle peer '$PEER'." >&2
