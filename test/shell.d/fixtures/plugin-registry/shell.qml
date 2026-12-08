@@ -189,6 +189,7 @@ ShellRoot {
     root.assertEqual(registry.resolveEnabledId("omarchy.first-widget"), "omarchy.first-widget", "inactive clones do not replace their source id")
     root.assertTrue(!registry.setEnabled("does.not.exist", true), "enabling an unknown plugin is refused")
     root.assertTrue(!registry.setEnabled("does.not.exist", false), "disabling an unknown plugin is refused")
+    root.assertTrue(!registry.setEnabled("constructor", false), "an inherited object property is not an installed plugin")
 
     registry.setEnabled("third.bar", true)
     root.assertEqual(root.config.bar.id, "third.bar", "enabling third-party bar options writes bar id")
@@ -197,6 +198,7 @@ ShellRoot {
     registry.setEnabled("third.bar", false)
     root.assertTrue(root.config.bar.id === undefined, "disabling active bar options resets to built-in")
     root.assertTrue(registry.isEnabled("omarchy.bar"), "built-in bar option returns after reset")
+    root.assertTrue(!registry.setEnabled("", false), "a missing bar selection does not match an empty plugin ID")
 
     registry.setEnabled("third.panel", true)
     root.assertDeepEqual(root.config.plugins, [{ id: "third.panel" }], "enabling third-party panels writes plugins array")

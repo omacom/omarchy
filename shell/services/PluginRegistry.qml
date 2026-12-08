@@ -510,12 +510,13 @@ QtObject {
       console.warn("PluginRegistry.setEnabled called before shellConfigMutator wired")
       return false
     }
-    var manifest = installedPlugins[key]
-    var config = shellConfigProvider ? shellConfigProvider() : null
-    var location = findEntryLocation(config, key)
-    if (!manifest && (!location.found || value)) {
-      console.warn("PluginRegistry.setEnabled: unknown plugin " + key)
-      return false
+    var manifest = Object.prototype.hasOwnProperty.call(installedPlugins, key) ? installedPlugins[key] : null
+    if (!manifest) {
+      var currentConfig = shellConfigProvider ? shellConfigProvider() : null
+      if (!key || value || !findEntryLocation(currentConfig, key).found) {
+        console.warn("PluginRegistry.setEnabled: unknown plugin " + key)
+        return false
+      }
     }
     var isBarOption = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar") !== -1
     var isBarWidget = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar-widget") !== -1
