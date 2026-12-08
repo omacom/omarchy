@@ -77,7 +77,7 @@ Use the package in the guest rather than installing another copy from the Guest 
 
 #### Black desktop with only a pointer
 
-Switch to a text console with `Ctrl+Alt+F3` and log in as your normal user. If VirtualBox does not pass the shortcut through, use its soft keyboard. Enter `bash` before following the shell commands below if your normal shell is Nushell.
+Switch to a text console with `Ctrl+Alt+F3` and log in as your normal user. If VirtualBox does not pass the shortcut through, use its soft keyboard. Start `bash` before running the commands below if your login shell is different.
 
 ```bash
 systemctl --user status wayland-wm@hyprland.desktop.service --no-pager
@@ -91,7 +91,7 @@ From the text console, select the running instance. This example assumes there i
 
 ```bash
 export HYPRLAND_INSTANCE_SIGNATURE="$(hyprctl -j instances | jq -r '.[0].instance')"
-hyprctl -r repl 'hl.env("LIBGL_ALWAYS_SOFTWARE", "1")'
+hyprctl eval 'hl.env("LIBGL_ALWAYS_SOFTWARE", "1")'
 omarchy restart shell
 hyprctl layers
 hyprctl configerrors
@@ -107,27 +107,27 @@ hl.on("hyprland.start", function()
 end)
 ```
 
-Setting the variable from this early start handler lets clients inherit it without forcing the compositor's initial renderer onto software OpenGL. Software rendering can increase CPU use and reduce graphics performance. Omarchy may also turn off animations, blur and shadows if its startup check detects software rendering. To remove the workaround, save your work, delete the handler and restart the guest to clear the session environment.
+With this handler, OpenGL clients inherit the software rendering setting and Hyprland can still initialize its renderer on the GPU. Software rendering can increase CPU use and reduce graphics performance. Omarchy's startup check also inherits the setting and can turn off animations, blur and shadows. **Appearance > Animations On** restores them. To remove the workaround, save your work, delete the handler and restart the guest to clear the session environment.
 
 #### Windows or panels do not fit
 
-Check the monitor's resolution and scale with `hyprctl monitors`. A 1280×800 output at scale 2 has only 640×400 logical desktop space, so a larger floating window can extend beyond the screen. Monitor scale and `GDK_SCALE`, which affects GTK/XWayland applications, are separate settings.
+Check the monitor's resolution and scale with `hyprctl monitors`. A 1280×800 output at scale 2 has only 640×400 logical desktop space, so a larger floating window can extend beyond the screen.
 
-On current Omarchy, choose scale 1 in the top bar's monitor panel, or use the CLI with the output name shown by `hyprctl monitors`:
+Choose scale 1 in the top bar's display panel, or run this with the output name shown by `hyprctl monitors`.
 
 ```bash
 omarchy hyprland monitor scaling --monitor Virtual-1 1
 ```
 
-With saved monitor settings enabled, the panel and CLI save the choice and adjust GTK scaling. If the resolution is also too small, choose a supported mode in the panel. For a mode the panel does not offer, use the CLI with an output name and mode listed by `hyprctl monitors all`:
+If the resolution is still too small, choose a larger mode in the display panel. For modes the panel omits, use an output name and mode shown by `hyprctl monitors all`.
 
 ```bash
 omarchy hyprland monitor resolution --monitor Virtual-1 1600x900
 ```
 
-Replace `Virtual-1` and `1600x900` with values your guest advertises. A saved resolution is reapplied when Hyprland loads its configuration or the display reconnects. Applications already running may need to be reopened to adopt GTK scaling changes, and a floating window may need to be moved back on-screen.
+Replace `Virtual-1` and `1600x900` with values your guest advertises. Saved settings apply on reload and reconnect. You may need to move a floating window back on-screen or reopen oversized GTK apps to pick up the [new GTK scale](34-monitors.md#when-some-apps-come-out-oversized).
 
-If you disabled saved monitor settings with `omarchy_monitor_panel_settings = false` in `~/.config/hypr/monitors.lua`, set the monitor scale and resolution in that file for changes to persist. For 1× GTK scaling, add `hl.env("GDK_SCALE", "1")` there or update the existing setting. Avoid copying old wlroots environment-variable recipes into the current Lua configuration.
+If you turned off saved settings, set the resolution and scale in `~/.config/hypr/monitors.lua`. Set `hl.env("GDK_SCALE", "1")` in the same file for 1× GTK scaling. The [Monitors chapter](34-monitors.md#arranging-multiple-screens) covers manual settings.
 
 ## Community projects
 
