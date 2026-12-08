@@ -513,7 +513,7 @@ QtObject {
     var manifest = Object.prototype.hasOwnProperty.call(installedPlugins, key) ? installedPlugins[key] : null
     if (!manifest) {
       var currentConfig = shellConfigProvider ? shellConfigProvider() : null
-      if (!key || value || !findEntryLocation(currentConfig, key).found) {
+      if (!key || value || scanning || !findEntryLocation(currentConfig, key).found) {
         console.warn("PluginRegistry.setEnabled: unknown plugin " + key)
         return false
       }

@@ -210,6 +210,10 @@ ShellRoot {
     root.assertDeepEqual(root.config.plugins, [], "uninstalled plugin entry is removed from config")
     root.assertTrue(!registry.setEnabled("ghost.panel", false), "disabling a cleaned up uninstalled plugin is refused")
     root.config.bar.id = "ghost.bar"
+    registry.scanning = true
+    root.assertTrue(!registry.setEnabled("ghost.bar", false), "a selected bar may still be discovered by the scan")
+    root.assertEqual(root.config.bar.id, "ghost.bar", "disabling an unscanned bar leaves the selection intact")
+    registry.scanning = false
     root.assertTrue(registry.setEnabled("ghost.bar", false), "disabling an uninstalled bar option cleans up config")
     root.assertTrue(root.config.bar.id === undefined, "uninstalled bar option resets to built-in")
     root.assertTrue(!registry.setEnabled("ghost.bar", false), "disabling a cleaned up uninstalled bar option is refused")
