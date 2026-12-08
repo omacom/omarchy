@@ -240,11 +240,14 @@ probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
 pass "an override replaces a default regardless of modifier order"
 
 # The workspace defaults are bound by keycode, so an override written as the
-# digit printed on that key has to find them: otherwise both actions run.
+# digit printed on that key has to find them: otherwise both actions run. The
+# override is then bound by that keycode too, since a keysym bind only fires
+# where the layout types the digit without Shift, and the French-derived ones
+# do not.
 probe=$(PATH="$stub_bin:$PATH" list_bindings "$home" \
   'o.bind("SUPER + 1", "First workspace", "true")' | \
   awk -F'\t' '$1 == "SUPER+1"')
-[[ $probe == $'SUPER+1\tSUPER + 1\tFirst workspace' ]] ||
+[[ $probe == $'SUPER+1\tSUPER + code:10\tFirst workspace' ]] ||
   fail "an override named by its keysym replaces the keycode default" "$probe"
 pass "an override named by its keysym replaces the keycode default"
 
@@ -399,6 +402,12 @@ o.bind("SUPER + code:10", "Switch to workspace 1", "old")
 o.bind("SUPER + 1", "my action", "mine")
 assert(#active() == 1 and active()[1].description == "my action",
   "a keysym override replaces the default bound by the same keycode")
+assert(active()[1].keys == "SUPER + code:10",
+  "the override is bound by that keycode, so it fires whatever the layout types")
+
+reset()
+o.bind("SUPER + 0", "my action", "mine")
+assert(active()[1].keys == "SUPER + code:19", "zero binds the keycode the top row keeps it on")
 
 reset()
 o.bind("F12", "first", "first")

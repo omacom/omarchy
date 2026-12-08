@@ -180,23 +180,23 @@ end
 
 -- Hyprland compares modifiers without regard to order or case, so
 -- "SUPER + SHIFT + F" and "SHIFT + SUPER + F" are the same chord. It also
--- resolves a keysym to the keycode that types it, so on every layout Omarchy
--- ships "1" and "code:10" are the same key, the one the workspace bindings use.
--- Canonicalize both before comparing, or an override never finds the default it
--- means to replace.
-local function key_identity(key)
+-- matches a keysym bind against the symbol a key types without Shift, while the
+-- workspace defaults bind the digits by keycode: on French-derived layouts the
+-- top row types & é " ' ( at those positions and needs Shift for the digits, so
+-- a single spelling of the same key has to be chosen. The keycode is the one
+-- that works on every layout Omarchy ships, and the one the defaults already
+-- use, so a digit is bound as its keycode and both spellings compare equal.
+local function key_keycode(key)
   local code = key:match("^[Cc][Oo][Dd][Ee]:(%d+)$")
   if code then
-    return "code:" .. code
+    return code
   end
 
   local digit = tonumber(key:match("^([0-9])$") or "")
   if digit then
-    -- The digits share the top row, so 1-9 type keycodes 10-18 and 0 types 19.
-    return "code:" .. tostring(digit == 0 and 19 or 9 + digit)
+    -- The digits share the top row, so 1-9 sit on keycodes 10-18 and 0 on 19.
+    return tostring(digit == 0 and 19 or 9 + digit)
   end
-
-  return key:upper()
 end
 
 local function canonical_keys(keys)
@@ -209,13 +209,27 @@ local function canonical_keys(keys)
   end
 
   local key = table.remove(parts) or ""
+  local code = key_keycode(key)
   for index, modifier in ipairs(parts) do
     parts[index] = modifier:upper()
   end
   table.sort(parts)
-  parts[#parts + 1] = key_identity(key)
+  parts[#parts + 1] = code and ("code:" .. code) or key:upper()
 
   return table.concat(parts, "+")
+end
+
+-- The chord as Hyprland should be given it: a digit by the keycode it sits on,
+-- so the binding fires on the key printed with that digit whatever the layout
+-- types without Shift.
+local function bindable_keys(keys)
+  local prefix, space, key = keys:match("^(.-)(%s*)([^+]*)$")
+  local code = key_keycode(key:match("^%s*(.-)%s*$"))
+  if code then
+    return prefix .. space .. "code:" .. code
+  end
+
+  return keys
 end
 
 local function bind_dedup_key(canonical, options)
@@ -287,10 +301,10 @@ function o.bind(keys, description, dispatcher, options)
     dispatcher = hl.dsp.exec_cmd(dispatcher)
   end
 
-  local handle = hl.bind(keys, dispatcher, opts)
+  local handle = hl.bind(bindable_keys(keys), dispatcher, opts)
   if handle then
     entries[#entries + 1] = {
-      dedup = dedup, keys = keys, dispatcher = dispatcher, opts = opts, handle = handle,
+      dedup = dedup, keys = bindable_keys(keys), dispatcher = dispatcher, opts = opts, handle = handle,
     }
   end
   registered[canonical] = entries
@@ -301,6 +315,7 @@ function o.rebind(keys, description, dispatcher, options)
 
   -- Also remove direct hl.bind calls, and every spelling recorded by o.bind.
   hl.unbind(keys)
+  hl.unbind(bindable_keys(keys))
   for _, entry in ipairs(registered[canonical] or {}) do
     hl.unbind(entry.keys)
   end
