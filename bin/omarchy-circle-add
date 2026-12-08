@@ -416,9 +416,6 @@ if [[ $VIA == "ssh" ]]; then
   SSH_HOST_STORED="$CONNECT_ADDR"
 fi
 
-# Pin host key only after probe succeeds.
-circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
-
 # Record peer-specific identity only when it differs from self default.
 SELF_ID_FILE=$(jq -r '.self.identity_file // ""' "$CIRCLE_CONFIG")
 SELF_ID_AGENT=$(jq -r '.self.identity_agent // ""' "$CIRCLE_CONFIG")
@@ -433,6 +430,9 @@ fi
 if [[ -n $CIRCLE_SELF_IDENTITY_AGENT && $CIRCLE_SELF_IDENTITY_AGENT != "$SELF_ID_AGENT" ]]; then
   PEER_ID_AGENT="$CIRCLE_SELF_IDENTITY_AGENT"
 fi
+
+circle_lock_acquire
+circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
 
 circle_jq_update \
   --arg slug "$SLUG" \
@@ -485,7 +485,8 @@ circle_jq_update \
 
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
-circle_run_plugin_hooks reconcile "$SLUG"
+circle_lock_release
+circle_run_plugin_hooks peer-added "$SLUG"
 circle_notify_shell
 
 hw="${CORES}c ${ARCH}"

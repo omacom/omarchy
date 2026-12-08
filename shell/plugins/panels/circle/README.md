@@ -16,7 +16,8 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 Inside the panel:
 
 - `j` / `k` or arrows: move cursor
-- `enter` / `space`: activate current control
+- `enter` / `space`: toggle selected service or activate current control
+- `o`: open selected enabled service (e.g. `~/Circle` folder)
 - `a`: open Add Machine picker
 - `f`: send files to selected machine (`drop` plugin shortcut)
 - `s`: include/exclude selected machine from `~/Circle` sync

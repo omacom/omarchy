@@ -25,6 +25,7 @@
     "shortcut": "s"
   },
   "hooks": {
-    "reconcile": ["omarchy-circle-sync", "reconcile", "%peer%"]
+    "reconcile": ["omarchy-circle-sync", "reconcile", "%peer%"],
+    "peer-added": ["omarchy-circle-sync", "reconcile", "--refresh", "%peer%"]
   }
 }

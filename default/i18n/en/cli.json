@@ -592,5 +592,16 @@
   "circle.dropTitle": "Send files to %1",
   "circle.dropSent": "Sent to %1",
   "circle.dropFailed": "Could not send to %1",
-  "circle.dropTransferFailed": "Transfer failed"
+  "circle.dropTransferFailed": "Transfer failed",
+  "circle.dropFileCount": {
+    "one": "%1 file",
+    "other": "%1 files"
+  },
+  "circle.dropReceivedTitle": "Circle Drop",
+  "circle.dropReceivedFromTitle": "Circle Drop from %1",
+  "circle.dropSavedFile": "Saved %1 to %2",
+  "circle.dropSavedFiles": {
+    "one": "Saved %1 file to %2",
+    "other": "Saved %1 files to %2"
+  }
 }

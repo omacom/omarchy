@@ -347,6 +347,19 @@ Item {
         var parsed = Model.parseJsonSafe(root._pluginsBuf)
         if (parsed instanceof Array) {
           root.plugins = parsed
+          var activeServiceIds = {}
+          var svcs = Model.servicePlugins(parsed)
+          for (var i = 0; i < svcs.length; i++) activeServiceIds[svcs[i].id] = true
+          var pruned = {}
+          var changed = false
+          for (var k in root.serviceStates) {
+            if (activeServiceIds[k]) pruned[k] = root.serviceStates[k]
+            else changed = true
+          }
+          if (changed) {
+            root.serviceStates = pruned
+            root.rebuildModels()
+          }
           root.pollServicePlugins()
         }
       }

@@ -258,11 +258,10 @@ Panel {
     if (focusSection === "services") {
       var svc = selectedServicePlugin()
       if (!svc) return
-      var st = circle.serviceState(svc.id)
-      if (st.enabled && svc.service.openCommand && svc.service.openCommand.length > 0) {
-        circle.openPluginService(svc)
-      } else {
+      if (svc.service && svc.service.enableCommand && svc.service.enableCommand.length > 0) {
         circle.togglePluginService(svc)
+      } else if (svc.service && svc.service.openCommand && svc.service.openCommand.length > 0) {
+        circle.openPluginService(svc)
       }
     } else if (focusSection === "peers") {
       var peer = selectedPeer()
@@ -393,6 +392,9 @@ Panel {
       onTextKey: function(t) {
         if ((t === "a" || t === "A") && circle.addPhase === "idle") {
           root.openAddFlow()
+        } else if (root.focusSection === "services" && (t === "o" || t === "O")) {
+          var svc = root.selectedServicePlugin()
+          if (svc && circle.serviceState(svc.id).enabled) circle.openPluginService(svc)
         } else if (root.focusSection === "peers" && root.selectedPeer()) {
           var peer = root.selectedPeer()
           if (t === "c") {

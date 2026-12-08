@@ -250,25 +250,50 @@ circle_ensure_config() {
   mv "$tmp" "$CIRCLE_CONFIG"
 }
 
+CIRCLE_LOCK_FD=""
+
+circle_lock_acquire() {
+  circle_ensure_dirs
+  if [[ -n ${CIRCLE_LOCK_FD:-} ]]; then
+    return 0
+  fi
+  (umask 077 && touch "$CIRCLE_LOCK_FILE")
+  exec {CIRCLE_LOCK_FD}>"$CIRCLE_LOCK_FILE"
+  flock -x "$CIRCLE_LOCK_FD"
+}
+
+circle_lock_release() {
+  if [[ -n ${CIRCLE_LOCK_FD:-} ]]; then
+    exec {CIRCLE_LOCK_FD}>&-
+    CIRCLE_LOCK_FD=""
+  fi
+}
+
 # Run a jq filter atomically on CIRCLE_CONFIG under an exclusive flock.
+# Re-entrant when the caller already holds CIRCLE_LOCK_FD via circle_lock_acquire.
 # Usage: circle_jq_update [jq args...] '<filter>'
 circle_jq_update() {
   circle_ensure_config
 
-  local lock_fd tmp
-  (umask 077 && touch "$CIRCLE_LOCK_FILE")
-  exec {lock_fd}>"$CIRCLE_LOCK_FILE"
-  flock -x "$lock_fd"
+  local own_lock=0 tmp
+  if [[ -z ${CIRCLE_LOCK_FD:-} ]]; then
+    circle_lock_acquire
+    own_lock=1
+  fi
 
   tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
   if ! jq "$@" "$CIRCLE_CONFIG" >"$tmp"; then
     rm -f -- "$tmp"
-    exec {lock_fd}>&-
+    if (( own_lock )); then
+      circle_lock_release
+    fi
     return 1
   fi
   chmod 600 "$tmp"
   mv "$tmp" "$CIRCLE_CONFIG"
-  exec {lock_fd}>&-
+  if (( own_lock )); then
+    circle_lock_release
+  fi
 }
 
 circle_peer_exists() {

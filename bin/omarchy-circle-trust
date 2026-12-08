@@ -143,6 +143,7 @@ if (( ${#IN_ADD[@]} > 0 )); then
   fi
 fi
 
+circle_lock_acquire
 circle_jq_update \
   --arg s "$SLUG" \
   --argjson out_add "$OUT_ADD_JSON" \
@@ -156,6 +157,7 @@ circle_jq_update \
 
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
+circle_lock_release
 circle_run_plugin_hooks reconcile "$SLUG"
 circle_notify_shell
 

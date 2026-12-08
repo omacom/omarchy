@@ -170,19 +170,17 @@ printf '%s\n' "$SAVED_OUT"
 
 mapfile -t saved_files <<<"$SAVED_OUT"
 count=${#saved_files[@]}
-if (( count == 1 )); then
-  summary_item=$(basename "${saved_files[0]}")
-else
-  summary_item="$count files"
-fi
 
-if [[ -n $FROM_PEER ]]; then
-  title="Circle Drop from $FROM_PEER"
-else
-  title="Circle Drop"
-fi
-body="Saved $summary_item to $DEST_DIR"
-
-if [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]] && command -v omarchy-notification-send >/dev/null 2>&1; then
+if [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]] && omarchy-cmd-present omarchy-notification-send; then
+  if [[ -n $FROM_PEER ]]; then
+    title=$(omarchy-i18n circle.dropReceivedFromTitle "$FROM_PEER")
+  else
+    title=$(omarchy-i18n circle.dropReceivedTitle)
+  fi
+  if (( count == 1 )); then
+    body=$(omarchy-i18n circle.dropSavedFile "$(basename "${saved_files[0]}")" "$DEST_DIR")
+  else
+    body=$(omarchy-i18n --count "$count" circle.dropSavedFiles "$count" "$DEST_DIR")
+  fi
   omarchy-notification-send -g "󰒊" "$title" "$body" >/dev/null 2>&1 || true
 fi

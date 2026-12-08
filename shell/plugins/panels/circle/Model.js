@@ -176,7 +176,7 @@ function actionsForPeer(plugins, peer) {
     var pl = plugins[i]
     if (!pl || pl.available === false) continue
     if (!(pl.command instanceof Array) || pl.command.length === 0) continue
-    if (pl.onlineOnly !== false && !peer.online) continue
+    if (pl.onlineOnly !== false && !peer.online && peer.state !== "configured") continue
     if (pl.scope && String(pl.scope) !== "" && outbound.indexOf(String(pl.scope)) === -1) continue
     out.push(pl)
   }

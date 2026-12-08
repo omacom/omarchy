@@ -346,11 +346,17 @@ exit 0
 STUB
 cat >"$test_dir/bin/ufw" <<'STUB'
 #!/bin/bash
-exit 1
+echo "Status: inactive"
+exit 0
 STUB
+cat >"$test_dir/bin/pkexec" <<'STUB'
+#!/bin/bash
+exec "$@"
+STUB
+chmod +x "$test_dir/bin/pkexec"
 cat >"$test_dir/bin/sudo" <<'STUB'
 #!/bin/bash
-exit 1
+exec "$@"
 STUB
 chmod +x "$test_dir/bin/syncthing" "$test_dir/bin/systemctl" "$test_dir/bin/ufw" "$test_dir/bin/sudo"
 
@@ -486,8 +492,10 @@ assertEqual(Model.peerTogglesForPeer(plugins, peers[0]).length, 1, 'peerTogglesF
 const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true, outbound: ['drop', 'sync'] })
 assertEqual(actsOnline.length, 1, 'actionsForPeer filters by scope, command, and availability')
 assertEqual(actsOnline[0].id, 'drop', 'actionsForPeer includes matching drop plugin')
-const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, outbound: ['drop', 'gliff'] })
+const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, state: 'offline', outbound: ['drop', 'gliff'] })
 assertEqual(actsOffline.length, 0, 'actionsForPeer hides onlineOnly plugins when peer is offline')
+const actsConfigured = Model.actionsForPeer(plugins, { name: 'direct-box', address: '203.0.113.5', online: false, state: 'configured', outbound: ['drop'] })
+assertEqual(actsConfigured.length, 1, 'actionsForPeer allows configured direct SSH peers to launch onlineOnly actions')
 const argv = Model.expandPluginCommand(['/opt/omarchy/bin/omarchy-circle-drop', '%peer%', '%address%'], { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh' })
 assertEqual(argv[0], '/opt/omarchy/bin/omarchy-circle-drop', 'expandPluginCommand preserves the resolved executable')
 assertEqual(argv[1], 'nyc-a2', 'expandPluginCommand substitutes %peer%')
@@ -600,6 +608,13 @@ run_circle plugins enable drop >/dev/null
 pl_reenabled=$(run_circle plugins --json)
 [[ $(jq -r 'map(.id) | join(",")' <<<"$pl_reenabled") == "sync,drop,custom" ]] ||
   fail "plugins enable restores plugin to active list" "$pl_reenabled"
+
+# Disabling a service plugin stops its service so removed peers cannot keep syncing.
+run_circle sync on >/dev/null
+[[ $(jq -r '.sync.enabled' "$cfg") == "true" ]] || fail "sync enabled before disable test"
+run_circle plugins disable sync >/dev/null
+[[ $(jq -r '.sync.enabled' "$cfg") == "false" ]] || fail "plugins disable sync stops ~/Circle sync service"
+run_circle plugins enable sync >/dev/null
 
 # plugins add / remove installs and removes user manifests, and custom plugin scopes work in trust + serve.
 cat >"$test_dir/ping-plugin.json" <<'JSON'

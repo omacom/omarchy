@@ -272,6 +272,22 @@ cmd_enable() {
   echo "Enabled Circle plugin '$pid'."
 }
 
+stop_plugin_service() {
+  local pid="$1"
+  local all_json="$2"
+  mapfile -t -d '' disable_argv < <(jq -j --arg id "$pid" '
+    ([.[] | select(.id == $id and .enabled == true and .available == true and .service != null)][0].service.disableCommand // [])[] |
+    ., "\u0000"
+  ' <<<"$all_json")
+  if (( ${#disable_argv[@]} == 0 )); then
+    return 0
+  fi
+  if [[ ${disable_argv[0]} != /* && -x "$OMARCHY_PATH/bin/${disable_argv[0]}" ]]; then
+    disable_argv[0]="$OMARCHY_PATH/bin/${disable_argv[0]}"
+  fi
+  "${disable_argv[@]}" >/dev/null 2>&1 || true
+}
+
 cmd_disable() {
   local pid="${1:-}"
   if [[ -z $pid ]]; then
@@ -284,6 +300,7 @@ cmd_disable() {
     echo "omarchy-circle-plugins: plugin '$pid' is not installed." >&2
     exit 1
   fi
+  stop_plugin_service "$pid" "$all"
   circle_ensure_config
   circle_jq_update --arg id "$pid" '.plugins.disabled = (((.plugins.disabled // []) + [$id]) | unique)'
   circle_notify_shell
@@ -337,6 +354,10 @@ cmd_remove() {
     echo "Usage: omarchy circle plugins remove <id>" >&2
     exit 2
   fi
+
+  local all
+  all=$(load_plugins_json 1)
+  stop_plugin_service "$pid" "$all"
 
   local removed=0
   if [[ -f "$USER_DIR/$pid.json" ]]; then
