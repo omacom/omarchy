@@ -23,6 +23,12 @@ cat >"$stub_bin/omarchy-hw-aarch64" <<'STUB'
 [[ ${FAKE_AARCH64:-0} == "1" ]]
 STUB
 
+cat >"$stub_bin/dkms" <<'STUB'
+#!/bin/bash
+[[ -n ${FAKE_DKMS_STATUS:-} ]] && printf '%s\n' "$FAKE_DKMS_STATUS"
+exit 0
+STUB
+
 cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
 printf 'pacman %s\n' "$*" >>"${CALL_LOG:?}"
@@ -53,7 +59,13 @@ install_efi_signed() {
 }
 case "${1:-}" in
   -Q)
-    case "${2:-}" in
+    pkg="${2:-}"
+    [[ $pkg == "--" ]] && pkg="${3:-}"
+    case "$pkg" in
+      linux-t2)
+        [[ ${FAKE_LINUX_T2:-0} == "1" ]] || exit 1
+        printf 'linux-t2 6.18-1\n'
+        ;;
       linux-omarchy)
         [[ -n ${FAKE_KERNEL_VER-7.3.6-32} ]] || exit 1
         printf 'linux-omarchy %s\n' "${FAKE_KERNEL_VER-7.3.6-32}"
@@ -369,7 +381,16 @@ run_case() {
     env "$@" bash "$SCRIPT"
 }
 
+setup_x86_hw() {
+  local root=$1
+  mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
+  : >"$root/dev/tpmrm0"
+  echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+  : >"$root/sys/firmware/acpi/tables/DMAR"
+}
+
 # 1. Limine moves to systemd-boot as step 1; the switch itself queues the reopen
+setup_x86_hw "$test_dir/limine/root"
 out=$(run_case limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "Step 1 of 3" <<<"$out" || fail "Limine state introduces step 1"
 grep -q "can't be undone" <<<"$out" || fail "step 1 warns the switch is one-way"
@@ -382,10 +403,12 @@ EOF
 ! grep -q "omarchy-boot-secure" "$test_dir/limine.calls" ||
   fail "Limine state must not touch Secure Boot before the switch"
 
+setup_x86_hw "$test_dir/limine-declined/root"
 run_case limine-declined FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null
 ! grep -qE "omarchy-boot-switch --yes|omarchy-provision-next-boot" "$test_dir/limine-declined.calls" ||
   fail "declining the switch changes nothing and does not reopen the setup"
 
+setup_x86_hw "$test_dir/limine-blocked/root"
 if run_case limine-blocked FAKE_BACKEND=limine FAKE_SWITCH_CHECK_FAIL=1 >/dev/null; then
   fail "a failed switch check exits non-zero"
 fi
@@ -467,6 +490,7 @@ grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-res
 
 # A trial that fell back to Limine says so, then offers the switch again.
 root="$test_dir/trial-failed/root"
+setup_x86_hw "$root"
 mkdir -p "$root/var/lib/omarchy/boot"
 printf 'phase=trial-failed\nnotice_key=trialFailed\n' >"$root/var/lib/omarchy/boot/state"
 out=$(run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
@@ -1086,3 +1110,101 @@ grep -q "Secure Boot is active" <<<"$out" || fail "aarch64 active state shows ac
 grep -q "Bootloader and kernel signatures are verified." <<<"$out" || fail "aarch64 active state shows neutral subtitle"
 ! grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "aarch64 active state must not claim EAC/Fortnite ready"
 pass "ARM64 pre-switch guards, opt-in signed kernel install, and active subtitle work cleanly"
+
+# 16. x86 Limine preflight stops ineligible machines before switching off Limine or deleting snapshots
+root="$test_dir/x86-no-tpm/root"
+mkdir -p "$root/sys/firmware/efi" "$root/sys/firmware/acpi/tables"
+: >"$root/sys/firmware/acpi/tables/DMAR"
+if out=$(run_case x86-no-tpm FAKE_BACKEND=limine 2>&1); then
+  fail "x86 Limine without TPM 2.0 must exit non-zero"
+fi
+grep -q "No TPM 2.0 device found" <<<"$out" || fail "x86 missing TPM reports clear error" "$out"
+! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/x86-no-tpm.calls" ||
+  fail "x86 missing TPM must stop before switching off Limine"
+
+root="$test_dir/x86-no-iommu/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+if out=$(run_case x86-no-iommu FAKE_BACKEND=limine 2>&1); then
+  fail "x86 Limine without IOMMU (no iommu_groups, DMAR, or IVRS) must exit non-zero"
+fi
+grep -q "Hardware IOMMU" <<<"$out" || fail "x86 missing IOMMU reports clear error" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/x86-no-iommu.calls" ||
+  fail "x86 missing IOMMU must not invoke omarchy-boot-switch"
+
+# AMD-Vi ACPI IVRS table satisfies x86 IOMMU preflight without active iommu_groups or sudo
+root="$test_dir/x86-ivrs-ok/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+: >"$root/sys/firmware/acpi/tables/IVRS"
+out=$(run_case x86-ivrs-ok FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
+grep -q "Step 1 of 3" <<<"$out" || fail "x86 Limine with ACPI IVRS passes IOMMU preflight" "$out"
+! grep -q "^sudo " "$test_dir/x86-ivrs-ok.calls" ||
+  fail "x86 Limine preflight does not require sudo" "$(cat "$test_dir/x86-ivrs-ok.calls")"
+
+# Active DKMS module refuses x86 Limine switch
+root="$test_dir/x86-dkms/root"
+setup_x86_hw "$root"
+if out=$(run_case x86-dkms FAKE_BACKEND=limine FAKE_PACMAN_QQ="foo-dkms" 2>&1); then
+  fail "x86 Limine with active DKMS package must exit non-zero"
+fi
+grep -q "foo-dkms" <<<"$out" || fail "x86 DKMS failure names the module" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/x86-dkms.calls" ||
+  fail "x86 DKMS failure must not invoke omarchy-boot-switch"
+
+# Custom DKMS tree reported by dkms status (outside /var/lib/dkms) also refuses before switching
+root="$test_dir/x86-dkms-status/root"
+setup_x86_hw "$root"
+if out=$(run_case x86-dkms-status FAKE_BACKEND=limine FAKE_DKMS_STATUS="custom-mod/1.0, 7.3.6-omarchy, x86_64: installed" 2>&1); then
+  fail "x86 Limine with dkms status module must exit non-zero"
+fi
+grep -q "custom-mod/1.0" <<<"$out" || fail "x86 dkms status failure names the module" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/x86-dkms-status.calls" ||
+  fail "x86 dkms status failure must not invoke omarchy-boot-switch"
+
+# Unsupported x86 models (Apple/T2 Mac, Steam Deck, HP ZBook Ultra G3a 16) refuse before switching
+root="$test_dir/x86-apple/root"
+setup_x86_hw "$root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "Apple Inc." >"$root/sys/class/dmi/id/sys_vendor"
+if out=$(run_case x86-apple FAKE_BACKEND=limine 2>&1); then
+  fail "Apple Mac on Limine must exit non-zero before switching"
+fi
+grep -q "Intel and T2 Macs" <<<"$out" || fail "Apple Mac failure explains why" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/x86-apple.calls" ||
+  fail "Apple Mac must not invoke omarchy-boot-switch"
+
+root="$test_dir/x86-t2-pkg/root"
+setup_x86_hw "$root"
+if out=$(run_case x86-t2-pkg FAKE_BACKEND=limine FAKE_LINUX_T2=1 2>&1); then
+  fail "linux-t2 machine on Limine must exit non-zero before switching"
+fi
+grep -q "Intel and T2 Macs" <<<"$out" || fail "linux-t2 failure explains why" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/x86-t2-pkg.calls" ||
+  fail "linux-t2 machine must not invoke omarchy-boot-switch"
+
+root="$test_dir/x86-steamdeck/root"
+setup_x86_hw "$root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "Valve" >"$root/sys/class/dmi/id/sys_vendor"
+echo "Galileo" >"$root/sys/class/dmi/id/product_name"
+if out=$(run_case x86-steamdeck FAKE_BACKEND=limine 2>&1); then
+  fail "Steam Deck on Limine must exit non-zero before switching"
+fi
+grep -q "Steam Deck" <<<"$out" || fail "Steam Deck failure explains why" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/x86-steamdeck.calls" ||
+  fail "Steam Deck must not invoke omarchy-boot-switch"
+
+root="$test_dir/x86-zbook/root"
+setup_x86_hw "$root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "HP ZBook Ultra G3a 16 inch Mobile Workstation PC" >"$root/sys/class/dmi/id/product_name"
+if out=$(run_case x86-zbook FAKE_BACKEND=limine 2>&1); then
+  fail "HP ZBook Ultra G3a 16 on Limine must exit non-zero before switching"
+fi
+grep -q "ZBook Ultra G3a 16" <<<"$out" || fail "ZBook failure explains why" "$out"
+! grep -q "omarchy-boot-switch" "$test_dir/x86-zbook.calls" ||
+  fail "ZBook must not invoke omarchy-boot-switch"
+pass "x86 Limine preflight stops ineligible hardware and DKMS machines before switching"
