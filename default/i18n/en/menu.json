@@ -314,6 +314,12 @@
   "appearance.animations-off": {
     "label": "Animations Off"
   },
+  "appearance.video-backgrounds-on": {
+    "label": "Video Backgrounds On"
+  },
+  "appearance.video-backgrounds-off": {
+    "label": "Video Backgrounds Off"
+  },
   "trigger.toggle": {
     "label": "Toggle"
   },

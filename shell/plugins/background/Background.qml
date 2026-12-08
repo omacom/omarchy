@@ -48,7 +48,9 @@ Item {
   property string pendingShellRaw: ""
   property real revealProgress: 1
   readonly property bool ready: {
-    if (isVideo(displayedBackground)) return true
+    // OWE draws a video, unless video backgrounds are off and this layer
+    // draws its frame. A video no frame can be taken from holds nothing.
+    if (isVideo(displayedBackground) && (!showsPoster || videoPosterFailed)) return true
     if (backgrounds.instances.length === 0) return false
     for (var panel of backgrounds.instances) {
       if (!panel.backgroundReady) return false
@@ -63,6 +65,31 @@ Item {
   function isVideo(path) {
     return Util.isVideoPath(path)
   }
+
+  // `omarchy toggle video backgrounds off` stops OWE, which plays every video
+  // background. A video background then shows one frame of itself, the same
+  // cached frame the lock screen shows. The command calls syncVideoBackgrounds
+  // after changing the flag, so nothing watches the file.
+  property bool videosOff: false
+  property string videoPoster: ""
+  property bool videoPosterFailed: false
+  readonly property bool showsPoster: videosOff && isVideo(displayedBackground)
+  readonly property string drawnBackground: showsPoster ? videoPoster : displayedBackground
+
+  function refreshVideoPoster() {
+    if (!showsPoster) {
+      videoPoster = ""
+      videoPosterFailed = false
+      return
+    }
+    if (posterProc.running) return
+    videoPosterFailed = false
+    posterProc.sourcePath = displayedBackground
+    posterProc.running = true
+  }
+
+  onShowsPosterChanged: refreshVideoPoster()
+  onDisplayedBackgroundChanged: if (showsPoster) refreshVideoPoster()
 
   function imageUrl(path) {
     return Util.fileUrl(path)
@@ -411,6 +438,35 @@ Item {
     function prepare(path: string): void {
       root.prepareBackground(path)
     }
+
+    function syncVideoBackgrounds(): void {
+      videosOffFlag.reload()
+    }
+  }
+
+  FileView {
+    id: videosOffFlag
+    path: root.stateHome + "/omarchy/toggles/video-backgrounds-off"
+    printErrors: false
+    onLoaded: root.videosOff = true
+    onLoadFailed: root.videosOff = false
+  }
+
+  Process {
+    id: posterProc
+    property string sourcePath: ""
+    command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/poster.sh", sourcePath]
+    stdout: StdioCollector { id: posterOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (sourcePath !== root.displayedBackground || !root.showsPoster) {
+        root.refreshVideoPoster()
+        return
+      }
+      var poster = exitCode === 0 ? String(posterOutput.text || "").trim() : ""
+      root.requestNativeSize(poster)
+      root.videoPoster = poster
+      root.videoPosterFailed = poster === ""
+    }
   }
 
   // A prepared frame that no transition claims, say from a theme switch that
@@ -533,15 +589,16 @@ Item {
       exclusionMode: ExclusionMode.Ignore
 
       // OWE owns video backgrounds. This layer draws stills, and stays empty
-      // behind a video so OWE's own layer shows through.
+      // behind a video so OWE's own layer shows through, unless video
+      // backgrounds are off and it draws the video's frame instead.
       BackgroundMedia {
         id: base
         anchors.fill: parent
-        path: root.displayedBackground
+        path: root.drawnBackground
         version: root.reloadVersion
         cached: true
         constrainDecode: true
-        decodeSize: panel.decodeSize(root.displayedBackground)
+        decodeSize: panel.decodeSize(root.drawnBackground)
         onFailedChanged: if (failed) root.recoverBackground(path)
         onReadyChanged: panel.readyFrames = 0
       }

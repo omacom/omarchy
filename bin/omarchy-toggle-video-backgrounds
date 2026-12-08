@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle video backgrounds, loops and intros, which leaves only stills when off
+# omarchy:args=[toggle|on|off]
+# omarchy:examples=omarchy toggle video backgrounds | omarchy toggle video backgrounds off | omarchy toggle video backgrounds on
+
+# Video backgrounds, loops and intros are all played by the OWE wallpaper
+# engine (owed.service). With it stopped, the shell draws every background
+# from its still, and a video background from one frame of itself. The flag
+# tells the intro paths not to ask OWE for anything.
+flag="$HOME/.local/state/omarchy/toggles/video-backgrounds-off"
+
+case ${1:-toggle} in
+toggle)
+  if [[ -f $flag ]]; then
+    videos=on
+  else
+    videos=off
+  fi
+  ;;
+on | off) videos=$1 ;;
+*)
+  echo "Usage: omarchy-toggle-video-backgrounds [toggle|on|off]" >&2
+  exit 1
+  ;;
+esac
+
+if [[ $videos == "on" ]]; then
+  rm -f "$flag"
+  omarchy-shell -q background syncVideoBackgrounds || true
+  systemctl --user enable --now owed.service
+  omarchy-notification-send -g 󰕧 "$(omarchy-i18n videoBackgrounds.enabled)"
+else
+  mkdir -p "${flag%/*}"
+  touch "$flag"
+  # The shell draws a video background's frame from now on, so when OWE stops
+  # and hands the background back, a still is already there.
+  omarchy-shell -q background syncVideoBackgrounds || true
+  systemctl --user disable --now owed.service
+  omarchy-notification-send -g 󰕧 "$(omarchy-i18n videoBackgrounds.disabled)"
+fi

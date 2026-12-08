@@ -33,3 +33,5 @@ A theme can give a still background two kinds of companion video. Neither shows 
 | When it plays | At boot, when switching to a theme with that background selected, and when choosing that background. Not when refreshing a theme. | All the time, after the intro if there is one. On battery, the still shows instead, and the loop comes back once you plug in. |
 
 Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omarchy does this by default in a virtual machine. To turn off just the intros, run `omarchy theme bg intro toggle`.
+
+To keep every background still without turning off the rest of the animations, choose _Appearance > Video Backgrounds Off_ or run `omarchy toggle video backgrounds off`. That stops the OWE wallpaper engine, so intros and loops stop and each background shows its still. A video background shows one frame of itself instead, the same one the lock screen shows. _Appearance > Video Backgrounds On_ starts OWE again.
