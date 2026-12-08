@@ -282,7 +282,8 @@ pass "rekey switches Circle to TPM key and pins IdentityAgent"
 # Remove strips circle tag, pinned host key, defaults.build_peer, and warns on residual github: key.
 jq '.defaults.build_peer = "nyc-a2"' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 run_circle trust nyc-a2 --inbound +drop >/dev/null
-remove_err=$(run_circle remove nyc-a2 2>&1 >/dev/null || true)
+remove_err=$(run_circle remove nyc-a2 2>&1 >/dev/null) ||
+  fail "remove completes successfully" "$remove_err"
 ! jq -e '.peers["nyc-a2"]' "$cfg" >/dev/null 2>&1 || fail "remove deletes peer from circle.json"
 [[ $(jq -r '.defaults.build_peer' "$cfg") == "" ]] || fail "remove clears defaults.build_peer when matching"
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "remove strips circle:nyc-a2 from authorized_keys"
