@@ -50,6 +50,21 @@ generate_locale() {
   fi
 }
 
+# Escape a value for a Lua double-quoted string, answering through REPLY.
+# Backslash and quote first, so a hostile value stays a string when hyprctl
+# evals it. Dollar and backtick need no escaping: the value reaches hyprctl
+# through a shell parameter expansion, whose result bash never rescans, and
+# both are ordinary characters inside a Lua string -- escaping them would
+# emit invalid Lua (e.g. "\$(...)"). Callers validate locale values against
+# the registry already; this is the interpolation site doing its own escaping
+# so a future caller cannot forget it.
+lua_escape() {
+  local value="$1"
+  value="${value//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  REPLY="$value"
+}
+
 # apply_session_env <name>=<value>...
 #
 # Hands locale variables to the running session; the uwsm env file the caller
@@ -63,9 +78,13 @@ generate_locale() {
 apply_session_env() {
   [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || return 0
 
-  local assignment
+  local assignment name value
   for assignment in "$@"; do
-    hyprctl eval "hl.env(\"${assignment%%=*}\", \"${assignment#*=}\", true)" >/dev/null 2>&1 || return 0
+    lua_escape "${assignment%%=*}"
+    name="$REPLY"
+    lua_escape "${assignment#*=}"
+    value="$REPLY"
+    hyprctl eval "hl.env(\"$name\", \"$value\", true)" >/dev/null 2>&1 || return 0
   done
   omarchy-restart-shell >/dev/null 2>&1 || true
 }
