@@ -397,20 +397,36 @@ assertEqual(monB.synced.ledSolidColor, '#89b4fa', 'monitor B reflects batched LE
 
 sandbox.enqueue(['led', 'mode', 'solid'], monA)
 sandbox.enqueue(['led', 'color', 'solid', '#89b4fa'], monA)
+sandbox.enqueue(['led', 'color', 'pulsing', '#a6e3a1'], monA)
 sandbox.enqueue(['led', 'brightness', 'high'], monB)
 sandbox.finishExec(JSON.stringify({
   connected: true,
-  state: { led_mode: 'solid', led_solid_theme: 0, led_solid_color: '#b2ff33', led_brightness: 4 }
+  state: { led_mode: 'solid', led_solid_theme: 0, led_solid_color: '#b2ff33', led_pulsing_color: '#b2ff33', led_brightness: 4 }
 }))
-assertEqual(monA.synced.ledSolidColor, '#89b4fa', 'pending led color shields optimistic color from earlier led mode readback')
-assertEqual(monA.synced.ledSolidTheme, 1, 'pending led color shields solid theme from earlier readback')
+assertEqual(monA.synced.ledSolidColor, '#89b4fa', 'pending led color solid shields optimistic color from earlier led mode readback')
+assertEqual(monA.synced.ledSolidTheme, 1, 'pending led color solid shields solid theme from earlier readback')
+assertDeepEqual(execLog[execLog.length - 1].args, ['led', 'color', 'solid', '#89b4fa'], 'pulsing color write does not evict queued solid color write')
 sandbox.finishExec(JSON.stringify({
   connected: true,
-  state: { led_mode: 'solid', led_solid_theme: 1, led_solid_color: '#89b4fa', led_brightness: 4 }
+  state: { led_mode: 'solid', led_solid_theme: 1, led_solid_color: '#89b4fa', led_pulsing_color: '#b2ff33', led_brightness: 4 }
 }))
-assertEqual(monA.synced.ledSolidColor, '#89b4fa', 'confirmed led color merges cleanly')
+assertEqual(monA.synced.ledSolidColor, '#89b4fa', 'confirmed led color solid merges cleanly')
+assertDeepEqual(execLog[execLog.length - 1].args, ['led', 'color', 'pulsing', '#a6e3a1'], 'queued pulsing color write executes after solid color write')
+sandbox.finishExec(JSON.stringify({
+  connected: true,
+  state: { led_mode: 'solid', led_solid_theme: 1, led_solid_color: '#89b4fa', led_pulsing_color: '#a6e3a1', led_brightness: 4 }
+}))
+assertEqual(monA.synced.ledPulsingColor, '#a6e3a1', 'confirmed led color pulsing merges cleanly')
 sandbox.finishExec(JSON.stringify({ connected: true, state: { led_brightness: 5 } }))
 assertEqual(monB.synced.ledBrightness, 5, 'queued led brightness executes and confirms')
+
+// Permission error before LED readback must not mark LED state as loaded.
+sandbox.markDisconnected()
+assertEqual(monA.synced.ledStateLoaded, false, 'markDisconnected resets ledStateLoaded')
+sandbox.applySnapshot(JSON.stringify({ connected: true, error: 'permission' }))
+assertEqual(monA.synced.ledStateLoaded, false, 'permission error snapshot does not mark LED state loaded')
+sandbox.applySnapshot(JSON.stringify({ connected: true, state: { led_solid_theme: 1, led_solid_color: '#89b4fa' } }))
+assertEqual(monA.synced.ledStateLoaded, true, 'snapshot with LED fields marks LED state loaded')
 
 // Unregistering leader hands off cleanly to remaining monitor and restarts
 // detection if the MV7+ is present on PipeWire while not yet confirmed.

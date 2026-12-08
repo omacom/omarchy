@@ -35,6 +35,7 @@ var state = {
   ledPulsingColor: "#b2ff33",
   ledSolidFollowTheme: false,
   ledPulsingFollowTheme: false,
+  ledStateLoaded: false,
   ledFollowInferred: false
 }
 
@@ -89,6 +90,10 @@ var CLI_KEY_MAP = {
 function cmdKey(args) {
   if (!args || args.length === 0) return ""
   if (args[0] === "status" || args[0] === "preset") return args[0]
+  if (args[0] === "led" && args[1] === "color" && args.length >= 3
+      && (args[2] === "solid" || args[2] === "pulsing")) {
+    return "led_color_" + args[2]
+  }
   if (args.length >= 2) {
     var two = args[0] + " " + args[1]
     if (CLI_KEY_MAP[two]) return CLI_KEY_MAP[two]
@@ -151,6 +156,8 @@ function hasPendingWrite(key) {
     var k = cmdKey(pendingCmds[i])
     if (k === "preset" || k === key) return true
     if (isLedKey(key) && (k === "led_mode" || k === "led_color")) return true
+    if (k === "led_color_solid" && (key === "led_mode" || key === "led_solid_theme" || key === "led_solid_color")) return true
+    if (k === "led_color_pulsing" && key === "led_pulsing_color") return true
   }
   return false
 }
@@ -198,6 +205,7 @@ function applySnapshot(raw) {
       var prop = FIELD_MAP[i][1]
       var kind = FIELD_MAP[i][2]
       if (st[key] === null || st[key] === undefined) continue
+      if (isLedKey(key)) state.ledStateLoaded = true
       if (hasPendingWrite(key)) continue
       if (kind === "bool") state[prop] = Number(st[key]) !== 0
       else if (kind === "str") state[prop] = String(st[key])
@@ -216,6 +224,7 @@ function finishExec(raw) {
 function markDisconnected() {
   state.deviceConnected = false
   state.deviceError = ""
+  state.ledStateLoaded = false
   state.ledFollowInferred = false
   pendingCmds = []
   broadcast()
