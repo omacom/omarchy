@@ -256,7 +256,7 @@ handle_disable() {
     if (( win )); then
       echo "If you restore factory keys in UEFI, boot Windows and run: manage-bde -protectors -enable C:"
     fi
-  else
+  elif (( ! win )); then
     close_on_presentation
   fi
 }
@@ -631,7 +631,11 @@ switch_to_systemd_boot() {
   fi
   echo ""
   if ! confirm "Make this change? It can't be undone."; then
-    close_on_presentation
+    if [[ $boot_phase == "trial-failed" ]]; then
+      return 0
+    else
+      close_on_presentation
+    fi
   fi
 
   if omarchy-hw-aarch64; then
@@ -680,7 +684,8 @@ if boot_confirm_pending; then
   echo ""
 fi
 
-case $(state_get phase) in
+boot_phase=$(state_get phase)
+case $boot_phase in
 trial)
   printf '\033[1mBootloader switch in progress\033[0m\n\n'
   echo "Reboot to start the systemd-boot trial."

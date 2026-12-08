@@ -471,9 +471,9 @@ grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-res
 root="$test_dir/trial-failed/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 printf 'phase=trial-failed\nnotice_key=trialFailed\n' >"$root/var/lib/omarchy/boot/state"
-out=$(run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
-grep -q "trial didn't come up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
-  fail "a failed trial is reported before the switch is offered again" "$out"
+out=$(OMARCHY_PRESENTATION=1 run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
+grep -q "omarchy-boot-switch revert to clean up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
+  fail "declining a trial retry keeps its cleanup instructions visible" "$out"
 pass "The setup waits for the finish, reports a failed one and retries it without a reboot"
 
 # 3. Preflight failure surfaces omarchy-boot-secure --check output and exits 1
@@ -1113,6 +1113,11 @@ out=$(OMARCHY_PRESENTATION=1 run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CH
   fail "declining a firmware reboot while disabling keeps the BitLocker instructions visible" "rc=$rc"
 
 rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case disable-sboff FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
+  fail "declining to disable while Windows is present keeps the BitLocker instructions visible" "rc=$rc"
+
+rc=0
 out=$(OMARCHY_PRESENTATION=1 run_case vendor-asus FAKE_CONFIRM_ANSWERS=no) || rc=$?
 (( rc == 0 )) && grep -q "Clear Secure Boot Keys" <<<"$out" ||
   fail "declining a firmware reboot during setup keeps the vendor instructions visible" "rc=$rc"
@@ -1133,4 +1138,4 @@ write_efivar "$root" SetupMode 1
 rc=0
 OMARCHY_PRESENTATION=1 run_case pres-post-enroll-no FAKE_CONFIRM_ANSWERS=yes,no >/dev/null || rc=$?
 (( rc == 0 )) || fail "declining post-enroll reboot keeps exit 0 so firmware guidance stays visible" "rc=$rc"
-pass "Presentation mode closes Secure Boot setup cleanly on Done and declined prompts"
+pass "Presentation mode dismisses cancellations and preserves follow-up instructions"
