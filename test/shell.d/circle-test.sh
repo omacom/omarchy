@@ -494,7 +494,7 @@ run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "reconcile:nyc-a2" ]] || fail "adding a peer runs the existing reconcile hook"
 jq --arg script 'printf "peer-added:%s\n" "$1" >>"$CIRCLE_HOOK_LOG"' \
   '.hooks["peer-added"] = ["sh", "-c", $script, "sh", "%peer%"]' \
-  "$test_dir/ping-plugin.json" >"$user_plugins/pingpong.json"
+  "$test_dir/updated-plugin.json" >"$user_plugins/ping-tools.json"
 : >"$CIRCLE_HOOK_LOG"
 run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "peer-added:nyc-a2" ]] || fail "adding a peer prefers the peer-added hook and runs it once"
