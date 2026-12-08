@@ -662,15 +662,15 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publish SSH Key",
+    "label": "Publish SSH Key to GitHub",
     "description": "Create this computer's SSH key and add it to GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Revoke SSH Key",
+    "label": "Revoke SSH Key on GitHub",
     "description": "Delete this or a lost computer's SSH key from GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sync SSH Keys",
+    "label": "Sync SSH Keys from GitHub",
     "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
   },
   "setup.security.ssh.sshd": {
