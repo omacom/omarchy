@@ -113,7 +113,7 @@ ShellRoot {
     }
     result.ok = Object.keys(result).every(function(key) {
       return key === "ok" || key === "calls" || result[key] === true
-    }) && JSON.stringify(result.calls) === JSON.stringify(["summon", "hide", "toggle", "settings", "refreshVersions"])
+    }) && JSON.stringify(result.calls) === JSON.stringify(["refreshVersions", "summon", "hide", "toggle", "settings"])
     resultFile.setText(JSON.stringify(result))
   }
 }

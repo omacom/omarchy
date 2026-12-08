@@ -578,6 +578,7 @@ ShellRoot {
 
   function pluginHasAppLibraryAccess(manifest) {
     if (shell.manifestHasKind(manifest, "menu")) return true
+    if (!shell.manifestHasKind(manifest, "service")) return false
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     return !!metadata && String(metadata.clonedFrom || "") === "omarchy.dock"
   }

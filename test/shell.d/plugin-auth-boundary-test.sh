@@ -103,6 +103,7 @@ const hostAppLibrary = {
 }
 const installedPlugins = {
   'tester.dock': { id: 'tester.dock', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.dock' } },
+  'tester.fake-dock': { id: 'tester.fake-dock', kinds: ['bar-widget'], omarchy: { clonedFrom: 'omarchy.dock' } },
   'tester.other': { id: 'tester.other', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.idle' } }
 }
 const shellCtx = {
@@ -145,6 +146,9 @@ assert(dockShell.appLibrary.dockClickMode(null) === '', 'cloned dock appLibrary.
 
 const otherShell = shellCtx.createScopedPluginShell(installedPlugins['tester.other'], 'service:tester.other', true, false)
 assert(otherShell && otherShell.appLibrary === null, 'unrelated services do not receive appLibrary access')
+
+const fakeDockShell = shellCtx.createScopedPluginShell(installedPlugins['tester.fake-dock'], 'widget:tester.fake-dock', false, false)
+assert(fakeDockShell && fakeDockShell.appLibrary === null, 'non-service plugins claiming clonedFrom omarchy.dock do not receive appLibrary access')
 
 // Withdrawing clonedFrom revokes the cached dock facade and drops appLibrary access.
 const cachedDockAppLib = dockShell.appLibrary
