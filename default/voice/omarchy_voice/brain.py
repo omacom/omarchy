@@ -574,8 +574,9 @@ _FULLSCREEN_LOOSE_TARGET_RES = (
     r"(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+[a-z0-9]+)?)\b"
   ),
   re.compile(
-    r"^(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+[a-z0-9]+)?)\s+"
-    r"(?:is|isn'?t|should|shouldn'?t|must|mustn'?t|can'?t|won'?t|doesn'?t|don'?t|not|no|out of|off)\b"
+    r"^(?!(?:i|we|you|it|this|that|there|please)\b)(?:(?:the|this|that|my)\s+)?"
+    r"(?P<target>[a-z0-9]+(?:\s+(?!is\b|are\b|do\b|does\b|did\b|can\b|could\b|would\b|should\b|will\b|must\b)[a-z0-9]+)?)\s+"
+    r"(?:is|isn'?t|should|shouldn'?t|must|mustn'?t|can'?t|cannot|won'?t|doesn'?t|don'?t|does not|do not|would not|not|no|out of|off)\b"
   ),
 )
 _FULLSCREEN_FILLER_TARGETS = frozenset({

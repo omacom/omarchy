@@ -173,6 +173,7 @@ assert try_local_reflex("Take the terminal out of full screen.", runner=fullscre
 # Leaving also hears free phrasing and speech-to-text mishearings, while preserving named targets,
 # negations ("No full screen"), and explicit dictation ("Dictate: do not use full screen.").
 assert try_local_reflex("I don't want full screen on this application.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
+assert try_local_reflex("I do not want full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("Check it out full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("Why is the terminal not full screen?", runner=fullscreen_run("firefox", 2)) is None
 assert try_local_reflex("I do not want Firefox full screen.", runner=fullscreen_run("Alacritty", 2)) is None
