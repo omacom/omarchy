@@ -37,7 +37,8 @@ local function added_titlebar_height(window)
     end
   end
   for _, tag in ipairs(window.tags or {}) do
-    if tag == TITLEBAR_TAG then
+    -- Window rules store the tag with a suffix, so match its prefix.
+    if tag:sub(1, #TITLEBAR_TAG) == TITLEBAR_TAG then
       return 30
     end
   end
