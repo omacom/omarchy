@@ -1350,7 +1350,7 @@ try:
 finally:
   os.environ["PATH"] = old_path
 
-# --- Regression: DefaultAgentBrain rejects agents without enforced read-only mode (e.g. pi) ---
+# --- Regression: DefaultAgentBrain never runs agents it has no voice wiring for (e.g. pi) ---
 pi_bin = tmp / "pi-bin"
 pi_bin.mkdir()
 pi_ran = tmp / "pi-ran"
@@ -1361,7 +1361,7 @@ os.environ["PATH"] = f"{pi_bin}:{old_path}"
 try:
   pi_reply = "".join(DefaultAgentBrain("pi").stream_reply("run something", []))
   assert not pi_ran.exists(), "DefaultAgentBrain executed unrestricted pi binary!"
-  assert "read-only" in pi_reply.lower(), pi_reply
+  assert "doesn't support voice" in pi_reply, pi_reply
 finally:
   os.environ["PATH"] = old_path
 

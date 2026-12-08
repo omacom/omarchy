@@ -1227,15 +1227,15 @@ class LocalModelBrain:
 
 
 AGENT_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop running in read-only mode. "
-  "Inspect repositories, files, or questions without modifying files or running destructive commands. "
+  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
+  "Do what the user asks, as you would in their terminal. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
-READ_ONLY_AGENTS = ("claude", "codex")
+VOICE_AGENTS = ("claude", "codex")
 
 
 class DefaultAgentBrain:
-  """Fallback brain invoking Omarchy's configured default agent in non-interactive read-only mode."""
+  """Fallback brain invoking Omarchy's configured default agent non-interactively, with the same full access it has in a terminal."""
 
   def __init__(self, agent_id: str) -> None:
     self.agent_id = agent_id
@@ -1268,14 +1268,13 @@ class DefaultAgentBrain:
     prompt = "\n".join(lines)
 
     if self.agent_id == "claude" and shutil.which("claude"):
-      cmd = ["claude", "--permission-mode", "plan", "-p", prompt, "--output-format", "text"]
+      cmd = ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
     elif self.agent_id == "codex" and shutil.which("codex"):
       cmd = [
         "codex",
         "exec",
         "--skip-git-repo-check",
-        "--sandbox",
-        "read-only",
+        "--dangerously-bypass-approvals-and-sandbox",
         "--ephemeral",
       ]
       if temp_img is not None:
@@ -1284,8 +1283,8 @@ class DefaultAgentBrain:
     else:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
-      if self.agent_id not in READ_ONLY_AGENTS:
-        yield f"Your default agent {self.agent_id} doesn't support read-only voice mode yet."
+      if self.agent_id not in VOICE_AGENTS:
+        yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
       else:
         yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
       return
@@ -1297,6 +1296,7 @@ class DefaultAgentBrain:
       stderr=subprocess.DEVNULL,
       text=True,
       bufsize=1,
+      cwd=Path.home(),
       start_new_session=True,
     )
     assert proc.stdout is not None
@@ -2136,10 +2136,10 @@ def _resolve_default_agent_id() -> str:
     proc = _run_quiet(["omarchy-default-agent"])
     if proc.returncode == 0:
       raw = proc.stdout.strip()
-      if raw in READ_ONLY_AGENTS and shutil.which(raw):
+      if raw in VOICE_AGENTS and shutil.which(raw):
         agent_id = raw
   if not agent_id:
-    for candidate in READ_ONLY_AGENTS:
+    for candidate in VOICE_AGENTS:
       if shutil.which(candidate):
         agent_id = candidate
         break
