@@ -24,6 +24,7 @@ local modules = {
   "telegram",
   "terminals",
   "webcam-overlay",
+  "zoom",
 }
 
 for _, name in ipairs(modules) do
