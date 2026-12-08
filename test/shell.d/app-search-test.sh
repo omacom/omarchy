@@ -6,6 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
 const fs = require('fs')
+const vm = require('vm')
 const search = requireFromRoot('shell/services/AppSearch.js')
 
 const entries = [
@@ -60,6 +61,35 @@ for (const query of ['', 'hermes']) {
   const visible = search.sortedEntries(hermesEntries, query, entry => configuredHides.has(entry.id))
   assertDeepEqual(visible.map(row => row.entry.id), ['hermes-desktop'], 'only the packaged Hermes launcher is visible')
 }
+
+const library = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
+const cliHermes = { name: 'Hermes', id: 'com.nousresearch.hermes' }
+const packagedHermes = { name: 'Hermes', id: 'hermes-desktop' }
+const appLibrary = { configuredHiddenEntryIds: {}, desktopHiddenEntryIds: {} }
+const scope = vm.createContext({
+  root: appLibrary,
+  DesktopEntries: { byId: id => availableHermes.find(entry => entry.id === id) },
+})
+let availableHermes = [cliHermes]
+for (const name of ['isHiddenDesktopId', 'isHiddenEntry']) {
+  const source = library.match(new RegExp(`^  function ${name}\\([\\s\\S]*?^  \\}`, 'm'))
+  if (source) {
+    vm.runInContext(source[0], scope)
+    appLibrary[name] = scope[name]
+  }
+}
+const visibleHermes = () => search.sortedEntries(availableHermes, 'hermes', scope.isHiddenEntry).map(row => row.entry.id)
+assertDeepEqual(visibleHermes(), [cliHermes.id], 'standalone Hermes CLI launcher is visible')
+availableHermes.push(packagedHermes)
+assertDeepEqual(visibleHermes(), [packagedHermes.id], 'visible packaged Hermes replaces the CLI launcher')
+packagedHermes.noDisplay = true
+assertDeepEqual(visibleHermes(), [cliHermes.id], 'NoDisplay on the packaged launcher keeps the CLI launcher visible')
+packagedHermes.noDisplay = false
+appLibrary.configuredHiddenEntryIds[packagedHermes.id] = true
+assertDeepEqual(visibleHermes(), [cliHermes.id], 'a configured hide on the packaged launcher keeps the CLI launcher visible')
+delete appLibrary.configuredHiddenEntryIds[packagedHermes.id]
+appLibrary.desktopHiddenEntryIds[packagedHermes.id] = true
+assertDeepEqual(visibleHermes(), [cliHermes.id], 'a scanner hide on the packaged launcher keeps the CLI launcher visible')
 
 const contactMatches = search.sortedEntries(entries, 'contact').map(row => search.entryName(row.entry))
 assertDeepEqual(contactMatches, ['Google Contacts'], 'contact search only returns direct contact matches')

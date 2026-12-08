@@ -74,9 +74,18 @@ Item {
     return AppSearch.entrySubtext(entry)
   }
 
+  function isHiddenDesktopId(id) {
+    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+  }
+
   function isHiddenEntry(entry) {
     var id = String((entry && entry.id) || "")
-    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+    if (root.isHiddenDesktopId(id)) return true
+    if (id !== "com.nousresearch.hermes") return false
+
+    // Hermes rewrites its launcher. Hide it only when Apps shows the packaged one.
+    var packaged = DesktopEntries.byId("hermes-desktop")
+    return !!packaged && !packaged.noDisplay && !root.isHiddenDesktopId("hermes-desktop")
   }
 
   function sortedEntries(query) {
