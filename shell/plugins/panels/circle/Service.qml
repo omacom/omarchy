@@ -50,10 +50,10 @@ Item {
 
   property var _lastStatusJson: null
   property var _lastSyncJson: null
-  property var _lastTailscaleJson: null
+  property var _lastDiscoveredJson: null
   property string _statusBuf: ""
   property string _syncStatusBuf: ""
-  property string _tsBuf: ""
+  property string _discoverBuf: ""
   property string _pluginsBuf: ""
   property string _addOut: ""
   property string _addErr: ""
@@ -95,14 +95,14 @@ Item {
 
   function rebuildModels() {
     root.peers = Model.buildPeers(root._lastStatusJson, root._lastSyncJson)
-    root.candidates = Model.buildTailscaleCandidates(root._lastTailscaleJson, root.peers)
+    root.candidates = Model.filterDiscoveredCandidates(root._lastDiscoveredJson, root.peers)
   }
 
   function binPath(name) {
     return root.omarchyPath + "/bin/" + name
   }
 
-  function refresh(withTailscaleCandidates) {
+  function refresh(withCandidates) {
     if (root._inPreviewMode) return
     if (!statusProc.running) {
       root._statusBuf = ""
@@ -114,10 +114,10 @@ Item {
       syncStatusProc.command = [binPath("omarchy-circle-sync"), "status", "--json"]
       syncStatusProc.running = true
     }
-    if (withTailscaleCandidates && !tsProc.running) {
-      root._tsBuf = ""
-      tsProc.command = ["tailscale", "status", "--json"]
-      tsProc.running = true
+    if (withCandidates && !discoverProc.running) {
+      root._discoverBuf = ""
+      discoverProc.command = [binPath("omarchy-circle-discover")]
+      discoverProc.running = true
     }
     if (!pluginsProc.running) {
       root._pluginsBuf = ""
@@ -289,16 +289,16 @@ Item {
   }
 
   Process {
-    id: tsProc
+    id: discoverProc
     stdout: SplitParser {
       splitMarker: ""
-      onRead: data => { root._tsBuf += data }
+      onRead: data => { root._discoverBuf += data }
     }
     onExited: function(code) {
       if (code === 0) {
-        var parsed = Model.parseJsonSafe(root._tsBuf)
-        if (parsed) {
-          root._lastTailscaleJson = parsed
+        var parsed = Model.parseJsonSafe(root._discoverBuf)
+        if (parsed instanceof Array) {
+          root._lastDiscoveredJson = parsed
           root.rebuildModels()
         }
       }

@@ -97,8 +97,15 @@ if (( REFRESH )) && (( ${#SLUGS[@]} > 0 )); then
 fi
 
 STATUS_ROWS="[]"
+LAN_AVAHI_HOSTS=""
+has_lan_peer=$(jq -r '[.peers // {} | .[] | select(.via == "lan")] | length > 0' "$CIRCLE_CONFIG")
+if (( ! REFRESH )) && [[ $has_lan_peer == "true" ]] && omarchy-cmd-present avahi-browse; then
+  LAN_AVAHI_HOSTS=$(timeout 1.5 avahi-browse -rtkp _ssh._tcp 2>/dev/null | awk -F';' '$1 == "=" && $7 != "" { print tolower($7) }' | sort -u || true)
+fi
+
 for slug in "${SLUGS[@]}"; do
   via=$(jq -r --arg s "$slug" '.peers[$s].via // "ssh"' "$CIRCLE_CONFIG")
+  reach=$(jq -r --arg s "$slug" '.peers[$s].reach // (if .peers[$s].via == "lan" then "local" else "anywhere" end)' "$CIRCLE_CONFIG")
   addr=$(circle_peer_address "$slug")
   state="configured"
   latency_ms=-1
@@ -120,6 +127,12 @@ for slug in "${SLUGS[@]}"; do
       else
         state="offline"
       fi
+    elif [[ $via == "lan" ]]; then
+      if [[ -n $LAN_AVAHI_HOSTS ]] && grep -qxF "${addr,,}" <<<"$LAN_AVAHI_HOSTS"; then
+        state="reachable"
+      else
+        state="offline"
+      fi
     fi
   fi
 
@@ -128,9 +141,10 @@ for slug in "${SLUGS[@]}"; do
     --arg slug "$slug" \
     --arg state "$state" \
     --arg addr "$addr" \
+    --arg reach "$reach" \
     --argjson ms "$latency_ms" \
     --slurpfile cfg "$CIRCLE_CONFIG" \
-    '$rows + [($cfg[0].peers[$slug] + {name: $slug, address: $addr, state: $state, latency_ms: (if $ms >= 0 then $ms else null end)})]' \
+    '$rows + [($cfg[0].peers[$slug] + {name: $slug, address: $addr, reach: $reach, state: $state, latency_ms: (if $ms >= 0 then $ms else null end)})]' \
     <<<"null")
 done
 
@@ -165,11 +179,15 @@ if (( ${#SLUGS[@]} == 0 )); then
 fi
 
 echo
-printf '%-18s %-17s %-10s %-28s %-22s %s\n' "PEER" "STATE" "VIA" "HARDWARE" "OUTBOUND" "INBOUND"
-while IFS=$'\x1f' read -r name state ms via cores arch ram gpu outbound inbound kind; do
+printf '%-18s %-17s %-12s %-28s %-22s %s\n' "PEER" "STATE" "VIA" "HARDWARE" "OUTBOUND" "INBOUND"
+while IFS=$'\x1f' read -r name state ms via reach cores arch ram gpu outbound inbound kind; do
   state_col="$state"
   if [[ -n $ms && $ms != "null" ]]; then
     state_col="$state (${ms}ms)"
+  fi
+  via_col="$via"
+  if [[ $reach == "local" ]]; then
+    via_col="lan (local)"
   fi
   if [[ $name == "$build_peer" ]]; then
     name="$name*"
@@ -186,14 +204,15 @@ while IFS=$'\x1f' read -r name state ms via cores arch ram gpu outbound inbound 
       hw+=" ${gpu:0:12}"
     fi
   fi
-  printf '%-18s %-17s %-10s %-28s %-22s %s\n' \
-    "${name:0:18}" "${state_col:0:17}" "${via:0:10}" "${hw:0:28}" "${outbound:0:22}" "$inbound"
+  printf '%-18s %-17s %-12s %-28s %-22s %s\n' \
+    "${name:0:18}" "${state_col:0:17}" "${via_col:0:12}" "${hw:0:28}" "${outbound:0:22}" "$inbound"
 done < <(jq -r '
   .[] | [
     .name,
     .state,
     (.latency_ms // "" | tostring),
     (.via // "ssh"),
+    (.reach // (if .via == "lan" then "local" else "anywhere" end)),
     ((.cores // 0) | tostring),
     (.arch // ""),
     ((.ram_gb // 0) | tostring),

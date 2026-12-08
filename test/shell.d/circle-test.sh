@@ -87,6 +87,14 @@ if [[ ${1:-} == "status" && ${2:-} == "--json" ]]; then
       "Online": false,
       "OS": "linux",
       "sshHostKeys": ["ssh-ed25519 AAAA"]
+    },
+    "node-spark": {
+      "HostName": "cph-spark1",
+      "DNSName": "cph-spark1.tail.ts.net.",
+      "TailscaleIPs": ["100.90.162.80"],
+      "Online": true,
+      "OS": "linux",
+      "sshHostKeys": []
     }
   }
 }
@@ -533,3 +541,91 @@ pl_all=$(run_circle plugins --json --all)
 [[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "drop,custom,uninstalled" ]] ||
   fail "circle plugins --all includes unavailable plugins" "$pl_all"
 pass "circle plugins loads built-in and user Folio-style manifests and checks required binaries"
+
+# --- 6. Local network (.local / Avahi) discovery, LAN-only reachability, and auto-upgrade ---
+
+cat >"$test_dir/bin/avahi-browse" <<'STUB'
+#!/bin/bash
+cat <<'AVAHI'
+=;wlan0;IPv4;Studio Desk;_ssh._tcp;local;studio-desk.local;192.168.1.40;22;
+=;wlan0;IPv4;Spark Box;_ssh._tcp;local;cph-spark1.local;192.168.1.50;22;
+AVAHI
+STUB
+chmod +x "$test_dir/bin/avahi-browse"
+
+disc_json=$(PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-discover")
+# cph-spark1 is on BOTH Tailscale and Avahi: must appear only ONCE as 'anywhere' (Tailscale), while studio-desk appears as 'local' (LAN only).
+[[ $(jq -r 'map("\(.name):\(.reach)") | join(",")' <<<"$disc_json") == "cph-spark1:anywhere,studio-desk:local" ]] ||
+  fail "circle-discover deduplicates Tailscale+Avahi machines and marks .local-only peers as local" "$disc_json"
+[[ $(jq -r '.[] | select(.name == "studio-desk") | .subtitle' <<<"$disc_json") == "studio-desk.local · LAN only" ]] ||
+  fail "circle-discover tags LAN-only subtitle" "$disc_json"
+pass "circle-discover combines Tailscale and Avahi .local with Anywhere-first deduplication"
+
+# Adding studio-desk.local without remote Tailscale records via=lan, reach=local.
+lan_out=$(run_circle add studio-desk.local)
+grep -q "LAN only" <<<"$lan_out" || fail "adding .local peer without Tailscale announces LAN only" "$lan_out"
+[[ $(jq -r '.peers["studio-desk"].via' "$cfg") == "lan" ]] || fail ".local peer stores via=lan"
+[[ $(jq -r '.peers["studio-desk"].reach' "$cfg") == "local" ]] || fail ".local peer stores reach=local"
+grep -A4 '^Host studio-desk$' "$ssh_cfg" | grep -q 'HostName studio-desk.local' ||
+  fail "ssh_config routes lan peer to .local hostname with pinned HostKeyAlias" "$(<"$ssh_cfg")"
+pass "add enrolls .local peer as LAN-only when Tailscale is absent on peer"
+
+# When a .local peer also reports a Tailscale IP during probe (and local Tailscale is up), it auto-graduates to Anywhere and dual-homes Syncthing.
+peer3_st_id="4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD"
+cat >"$test_dir/bin/ssh" <<STUB
+#!/bin/bash
+for (( i=1; i<=\$#; i++ )); do
+  arg="\${!i}"
+  if [[ \$arg == "-G" ]]; then
+    next=\$((i + 1))
+    printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
+    exit 0
+  fi
+  if [[ \$arg == "-O" ]]; then exit 1; fi
+done
+cat <<EOF
+arch=x86_64
+cores=24
+ram_gb=64
+gpu=Radeon
+edition=desktop
+pubkey=$peer_key
+sync_enabled=true
+syncthing_id=$peer3_st_id
+sync_port=22737
+lan_host=dual-box.local
+ts_ip=100.64.0.77
+EOF
+STUB
+chmod +x "$test_dir/bin/ssh"
+
+run_circle sync on >/dev/null
+dual_out=$(run_circle add dual-box.local)
+! grep -q "LAN only" <<<"$dual_out" || fail "dual-homed .local + Tailscale peer graduates to Anywhere" "$dual_out"
+[[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates via to tailscale"
+[[ $(jq -r '.peers["dual-box"].reach' "$cfg") == "anywhere" ]] || fail "dual-homed peer graduates reach to anywhere"
+grep -q "<address>tcp://dual-box.local:22737</address>" "$st_cfg" || fail "Syncthing config includes LAN .local address for fast home sync" "$(<"$st_cfg")"
+grep -q "<address>tcp://100.64.0.77:22737</address>" "$st_cfg" || fail "Syncthing config includes Tailscale address for off-LAN roaming" "$(<"$st_cfg")"
+pass "adding .local peer with Tailscale auto-graduates to Anywhere and dual-homes Syncthing"
+
+run_node_test <<'JS'
+const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
+const t = (k) => ({ 'circle.lanOnly': 'LAN only', 'circle.lanTag': 'LAN', 'circle.offline': 'offline', 'circle.synced': 'synced' }[k] || k)
+
+assertEqual(
+  Model.peerMetaText({ online: false, reach: 'local', cores: 24, hasSync: true }, true, 'idle', t),
+  'LAN only',
+  'offline LAN-only machine explains it is LAN only'
+)
+assertEqual(
+  Model.peerMetaText({ online: false, reach: 'anywhere', cores: 32, hasSync: true }, true, 'idle', t),
+  'offline',
+  'offline Anywhere machine shows offline'
+)
+assertEqual(
+  Model.peerMetaText({ online: true, reach: 'local', cores: 24, hasSync: true, syncConnected: true }, true, 'idle', t),
+  '24c · LAN · synced',
+  'online LAN-only machine tags LAN in meta'
+)
+JS
+pass "Model.js distinguishes LAN-only vs Anywhere in machine row status"

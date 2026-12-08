@@ -27,7 +27,7 @@ CIRCLE_SYNC_SERVICE="omarchy-circle-sync.service"
 CIRCLE_SLUG_PATTERN='^[a-z0-9][a-z0-9._-]{0,62}$'
 CIRCLE_USER_PATTERN='^[a-z_][a-z0-9_-]{0,31}$'
 CIRCLE_HOST_PATTERN='^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$'
-CIRCLE_VIA_PATTERN='^(tailscale|ssh|circle)$'
+CIRCLE_VIA_PATTERN='^(tailscale|ssh|circle|lan)$'
 CIRCLE_PUBKEY_PATTERN='^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/=]+$'
 CIRCLE_SYNCTHING_ID_PATTERN='^[A-Z2-7]{7}(-[A-Z2-7]{7}){7}$'
 
@@ -54,6 +54,18 @@ circle_valid_host() {
 
 circle_valid_via() {
   [[ ${1:-} =~ $CIRCLE_VIA_PATTERN ]]
+}
+
+circle_is_local_host() {
+  local h="${1,,}"
+  h="${h%.}"
+  [[ $h == *.local ]] && return 0
+  [[ $h =~ ^10\. ]] && return 0
+  [[ $h =~ ^192\.168\. ]] && return 0
+  [[ $h =~ ^172\.(1[6-9]|2[0-9]|3[0-1])\. ]] && return 0
+  [[ $h =~ ^169\.254\. ]] && return 0
+  [[ $h =~ ^fe80: ]] && return 0
+  return 1
 }
 
 circle_valid_syncthing_id() {
@@ -310,6 +322,7 @@ circle_peer_address() {
     .peers[$slug] |
     if .via == "circle" then (.circle_ip // "")
     elif .via == "tailscale" then ((.tailscale_ip // "") | if . != "" then . else (.tailscale_dns // .ssh_host // "") end)
+    elif .via == "lan" then (.lan_host // .ssh_host // "")
     else (.ssh_host // "")
     end
   ' "$CIRCLE_CONFIG"
@@ -402,6 +415,7 @@ circle_render_ssh_config() {
       (.value.via // "ssh"),
       (if .value.via == "circle" then (.value.circle_ip // "")
        elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
+       elif .value.via == "lan" then (.value.lan_host // .value.ssh_host // "")
        else (.value.ssh_host // "") end),
       (.value.ssh_user // ""),
       ((.value.ssh_port // 22) | tostring),
@@ -636,31 +650,36 @@ circle_sync_render_config() {
   # 2. Inbound sync-only peers in .sync.peers unless overridden by .peers (where -sync wins).
   local -a peer_rows=()
   local -A seen_ids=([$self_id]=1)
-  local slug dev_id addr port
-  while IFS=$'\x1f' read -r dev_id slug addr port; do
+  local slug dev_id addrs_csv port
+  while IFS=$'\x1f' read -r dev_id slug addrs_csv port; do
     [[ -n $dev_id ]] || continue
     [[ -n ${seen_ids[$dev_id]:-} ]] && continue
     circle_valid_syncthing_id "$dev_id" || continue
     circle_valid_slug "$slug" || continue
-    circle_valid_host "$addr" || continue
+    [[ -n $addrs_csv ]] || continue
     circle_valid_port "$port" || port=22737
     seen_ids[$dev_id]=1
-    peer_rows+=("$dev_id"$'\x1f'"$slug"$'\x1f'"$addr"$'\x1f'"$port")
+    peer_rows+=("$dev_id"$'\x1f'"$slug"$'\x1f'"$addrs_csv"$'\x1f'"$port")
   done < <(jq -r '
     (
       [
         .peers // {} | to_entries[] |
         select((.value.kind // "machine") == "machine") |
         select(((.value.outbound // []) | index("sync")) != null) |
+        (
+          [
+            (.value.lan_host // ""),
+            (if .value.via == "circle" then (.value.circle_ip // "")
+             elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // "") end)
+             elif .value.via == "lan" then (.value.lan_host // "")
+             else (.value.ssh_host // "") end)
+          ] | map(select(. != "")) | unique
+        ) as $addrs |
         {
+          prio: 0,
           id: (.value.syncthing_id // ""),
           slug: .key,
-          addr: (
-            if .value.via == "circle" then (.value.circle_ip // "")
-            elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
-            else (.value.ssh_host // "")
-            end
-          ),
+          addrs: ($addrs | join(",")),
           port: ((.value.sync_port // 22737) | tostring)
         }
       ] + [
@@ -668,15 +687,16 @@ circle_sync_render_config() {
         .sync.peers // {} | to_entries[] |
         select(($root.peers // {})[.key] == null) |
         {
+          prio: 1,
           id: (.value.syncthing_id // ""),
           slug: .key,
-          addr: (.value.address // ""),
+          addrs: (.value.address // ""),
           port: ((.value.sync_port // 22737) | tostring)
         }
       ]
-    ) | sort_by(.id, .slug)[] |
-    select(.id != "" and .addr != "") |
-    [.id, .slug, .addr, .port] | join("\u001f")
+    ) | sort_by(.prio, .id, .slug)[] |
+    select(.id != "" and .addrs != "") |
+    [.id, .slug, .addrs, .port] | join("\u001f")
   ' "$CIRCLE_CONFIG")
 
   local esc_folder esc_socket esc_self_name tmp
@@ -691,7 +711,7 @@ circle_sync_render_config() {
     printf '        <device id="%s"></device>\n' "$self_id"
     local row
     for row in "${peer_rows[@]}"; do
-      IFS=$'\x1f' read -r dev_id slug addr port <<<"$row"
+      IFS=$'\x1f' read -r dev_id slug addrs_csv port <<<"$row"
       printf '        <device id="%s"></device>\n' "$dev_id"
     done
     printf '        <versioning type="trashcan">\n'
@@ -700,13 +720,19 @@ circle_sync_render_config() {
     printf '    </folder>\n'
     printf '    <device id="%s" name="%s" compression="metadata"></device>\n' "$self_id" "$esc_self_name"
     for row in "${peer_rows[@]}"; do
-      IFS=$'\x1f' read -r dev_id slug addr port <<<"$row"
-      local dial_host="$addr"
-      if [[ $dial_host == *:* ]]; then
-        dial_host="[$dial_host]"
-      fi
+      IFS=$'\x1f' read -r dev_id slug addrs_csv port <<<"$row"
       printf '    <device id="%s" name="%s" compression="metadata">\n' "$dev_id" "$slug"
-      printf '        <address>tcp://%s:%s</address>\n' "$dial_host" "$port"
+      local -a addr_list=()
+      local one_addr
+      IFS=',' read -r -a addr_list <<<"$addrs_csv"
+      for one_addr in "${addr_list[@]}"; do
+        circle_valid_host "$one_addr" || continue
+        local dial_host="$one_addr"
+        if [[ $dial_host == *:* ]]; then
+          dial_host="[$dial_host]"
+        fi
+        printf '        <address>tcp://%s:%s</address>\n' "$dial_host" "$port"
+      done
       printf '    </device>\n'
     done
     printf '    <gui enabled="true">\n'

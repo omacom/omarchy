@@ -31,7 +31,7 @@ EOF
 
 open_sync_firewall() {
   local port="$1"
-  if omarchy-cmd-missing ufw || ! ip link show tailscale0 >/dev/null 2>&1; then
+  if omarchy-cmd-missing ufw; then
     return 0
   fi
   if ! grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
@@ -45,18 +45,23 @@ open_sync_firewall() {
 
   local status_out
   if ! status_out=$("${sudo_cmd[@]}" ufw status 2>/dev/null); then
-    echo "Note: UFW is active; open port $port/tcp on tailscale0 if peers cannot connect:" >&2
+    echo "Note: UFW is active; open port $port/tcp if peers cannot connect:" >&2
     echo "  sudo ufw allow in on tailscale0 to any port $port proto tcp comment omarchy-circle-sync" >&2
     return 0
   fi
   if ! grep -q "Status: active" <<<"$status_out" || grep -q "omarchy-circle-sync" <<<"$status_out"; then
     return 0
   fi
-  if "${sudo_cmd[@]}" ufw allow in on tailscale0 to any port "$port" proto tcp comment "omarchy-circle-sync" >/dev/null 2>&1; then
+  local changed=0
+  if ip link show tailscale0 >/dev/null 2>&1; then
+    "${sudo_cmd[@]}" ufw allow in on tailscale0 to any port "$port" proto tcp comment "omarchy-circle-sync" >/dev/null 2>&1 && changed=1 || true
+  fi
+  local cidr
+  for cidr in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+    "${sudo_cmd[@]}" ufw allow in proto tcp from "$cidr" to any port "$port" comment "omarchy-circle-sync" >/dev/null 2>&1 && changed=1 || true
+  done
+  if (( changed )); then
     "${sudo_cmd[@]}" ufw reload >/dev/null 2>&1 || true
-  else
-    echo "Warning: could not open UFW port $port/tcp on tailscale0; run:" >&2
-    echo "  sudo ufw allow in on tailscale0 to any port $port proto tcp comment omarchy-circle-sync" >&2
   fi
 }
 
@@ -78,6 +83,10 @@ close_sync_firewall() {
     return 0
   fi
   "${sudo_cmd[@]}" ufw --force delete allow in on tailscale0 to any port "$port" proto tcp >/dev/null 2>&1 || true
+  local cidr
+  for cidr in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+    "${sudo_cmd[@]}" ufw --force delete allow in proto tcp from "$cidr" to any port "$port" >/dev/null 2>&1 || true
+  done
   "${sudo_cmd[@]}" ufw reload >/dev/null 2>&1 || true
 }
 
@@ -96,11 +105,12 @@ install_sync_unit() {
 sync_refresh_peers() {
   circle_ensure_config
 
-  local self_name self_id self_port self_addr
+  local self_name self_id self_port self_ts_addr self_lan_addr
   self_name=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
   self_id=$(jq -r '.self.syncthing_id // ""' "$CIRCLE_CONFIG")
   self_port=$(jq -r '.self.sync_port // 22737' "$CIRCLE_CONFIG")
-  self_addr=$(circle_self_tailscale_ip || true)
+  self_ts_addr=$(circle_self_tailscale_ip || true)
+  self_lan_addr="$(uname -n | tr '[:upper:]' '[:lower:]').local"
 
   mapfile -t sync_slugs < <(jq -r '
     .peers // {} | to_entries | sort_by(.key)[] |
@@ -166,6 +176,14 @@ PROBE
       --arg id "$r_id" \
       --argjson port "$r_port" \
       '.peers[$s].syncthing_id = $id | .peers[$s].sync_port = $port'
+
+    local peer_via self_addr=""
+    peer_via=$(jq -r --arg s "$slug" '.peers[$s].via // "ssh"' "$CIRCLE_CONFIG")
+    if [[ $peer_via == "lan" ]]; then
+      self_addr="$self_lan_addr"
+    else
+      self_addr="${self_ts_addr:-$self_lan_addr}"
+    fi
 
     if [[ -n $self_addr ]] && circle_valid_syncthing_id "$self_id" && circle_valid_slug "$self_name"; then
       local reg_cmd
@@ -366,6 +384,7 @@ cmd_status() {
             address: (
               if .value.via == "circle" then (.value.circle_ip // "")
               elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
+              elif .value.via == "lan" then (.value.lan_host // .value.ssh_host // "")
               else (.value.ssh_host // "")
               end
             ),

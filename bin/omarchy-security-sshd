@@ -222,6 +222,19 @@ setup_sshd() {
   disable_password_auth
   start_sshd
   open_firewall
+  if [[ -d /etc/avahi/services ]]; then
+    sudo install -Dm644 /dev/stdin /etc/avahi/services/omarchy-ssh.service <<'AVAHI'
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service>
+    <type>_ssh._tcp</type>
+    <port>22</port>
+  </service>
+</service-group>
+AVAHI
+  fi
 
   echo -e "\e[32m\nPerfect! The SSH server is running and your key is authorized.\e[0m"
   echo "Password logins are off; this machine now accepts authorized keys only."
@@ -233,6 +246,9 @@ disable_sshd() {
 
   echo "Stopping and disabling the OpenSSH server..."
   sudo systemctl disable --now sshd.service 2>/dev/null || true
+  if [[ -e /etc/avahi/services/omarchy-ssh.service ]]; then
+    sudo rm -f /etc/avahi/services/omarchy-ssh.service
+  fi
 
   if omarchy-cmd-present ufw; then
     echo "Removing standard SSH firewall rules..."

@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# omarchy:summary=Add a machine to your Circle over Tailscale or direct SSH
-# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|ssh] [--inbound <verbs>] [--pubkey <key>]
-# omarchy:examples=omarchy circle add nyc-a2 | omarchy circle add cph-spark1 --name spark | omarchy circle add desktop --inbound drop,theme
+# omarchy:summary=Add a machine to your Circle over Tailscale, local network (.local), or SSH
+# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|lan|ssh] [--inbound <verbs>] [--pubkey <key>]
+# omarchy:examples=omarchy circle add nyc-a2 | omarchy circle add desktop.local | omarchy circle add cph-spark1 --name spark
 
 set -e
 
@@ -21,7 +21,7 @@ Options:
   --name <slug>       Override peer name in Circle
   --user <user>       Override SSH username
   --port <port>       Override SSH port (default: 22 or ~/.ssh/config)
-  --via <transit>     Force transit: tailscale or ssh (default: auto)
+  --via <transit>     Force transit: tailscale, lan, or ssh (default: auto)
   --inbound <verbs>   Comma-separated inbound verbs to allow (drop,models,theme,dots,shell)
   --pubkey <key>      Peer SSH public key (if not readable on peer)
   -h, --help          Show this help
@@ -118,8 +118,8 @@ if [[ $RAW_HOST == *:* && $RAW_HOST != *:*:* ]]; then
   fi
 fi
 
-if [[ -n $VIA_OVERRIDE && $VIA_OVERRIDE != "tailscale" && $VIA_OVERRIDE != "ssh" ]]; then
-  echo "omarchy-circle-add: --via must be 'tailscale' or 'ssh'." >&2
+if [[ -n $VIA_OVERRIDE && $VIA_OVERRIDE != "tailscale" && $VIA_OVERRIDE != "ssh" && $VIA_OVERRIDE != "lan" ]]; then
+  echo "omarchy-circle-add: --via must be 'tailscale', 'lan', or 'ssh'." >&2
   exit 2
 fi
 
@@ -155,15 +155,16 @@ if ssh_g=$(ssh -G "$RAW_HOST" 2>/dev/null); then
   done <<<"$ssh_g"
 fi
 
-# Auto-detect Tailscale peer match unless --via ssh was forced.
+# Auto-detect Tailscale, local network (.local / RFC1918), or direct SSH.
 VIA="ssh"
 TAILSCALE_IP=""
 TAILSCALE_DNS=""
 TAILSCALE_SSH="false"
+LAN_HOST=""
 CONNECT_ADDR="${SSH_CFG_HOST:-$RAW_HOST}"
 DEFAULT_SLUG=""
 
-if [[ $VIA_OVERRIDE != "ssh" ]]; then
+if [[ $VIA_OVERRIDE != "ssh" && $VIA_OVERRIDE != "lan" ]]; then
   ts_match=""
   if ts_match=$(circle_tailscale_lookup "$RAW_HOST") ||
     { [[ -n $SSH_CFG_HOST && $SSH_CFG_HOST != "$RAW_HOST" ]] && ts_match=$(circle_tailscale_lookup "$SSH_CFG_HOST"); }; then
@@ -183,6 +184,13 @@ if [[ $VIA_OVERRIDE != "ssh" ]]; then
   elif [[ $VIA_OVERRIDE == "tailscale" ]]; then
     echo "omarchy-circle-add: '$RAW_HOST' was not found in 'tailscale status --json'." >&2
     exit 1
+  fi
+fi
+
+if [[ $VIA == "ssh" ]]; then
+  if [[ $VIA_OVERRIDE == "lan" ]] || circle_is_local_host "$RAW_HOST" || circle_is_local_host "$CONNECT_ADDR"; then
+    VIA="lan"
+    LAN_HOST="$CONNECT_ADDR"
   fi
 fi
 
@@ -312,6 +320,16 @@ fi
 printf 'sync_enabled=%s\n' "$sync_enabled"
 printf 'syncthing_id=%s\n' "$syncthing_id"
 printf 'sync_port=%s\n' "$sync_port"
+lan_name=""
+if command -v avahi-daemon >/dev/null 2>&1 || [ -e /var/run/avahi-daemon/socket ]; then
+  lan_name="$(uname -n | tr '[:upper:]' '[:lower:]').local"
+fi
+printf 'lan_host=%s\n' "$lan_name"
+ts_ip=""
+if command -v tailscale >/dev/null 2>&1; then
+  ts_ip=$(tailscale ip -4 2>/dev/null | head -n1 || true)
+fi
+printf 'ts_ip=%s\n' "$ts_ip"
 PROBE
 )
 
@@ -352,6 +370,8 @@ PROBED_PUBKEY=""
 PROBED_SYNC_ENABLED="false"
 PROBED_SYNCTHING_ID=""
 PROBED_SYNC_PORT=22737
+PROBED_LAN_HOST=""
+PROBED_TS_IP=""
 
 while IFS='=' read -r k v; do
   case "$k" in
@@ -364,8 +384,28 @@ while IFS='=' read -r k v; do
   sync_enabled) PROBED_SYNC_ENABLED="$v" ;;
   syncthing_id) PROBED_SYNCTHING_ID="$v" ;;
   sync_port) circle_valid_port "$v" && PROBED_SYNC_PORT="$v" ;;
+  lan_host) circle_valid_host "$v" && PROBED_LAN_HOST="$v" ;;
+  ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
   esac
 done <<<"$PROBE_OUT"
+
+if [[ -z $LAN_HOST && -n $PROBED_LAN_HOST ]]; then
+  LAN_HOST="$PROBED_LAN_HOST"
+fi
+
+# If added via .local on LAN and both machines have Tailscale, graduate to Anywhere automatically.
+if [[ $VIA == "lan" && $VIA_OVERRIDE != "lan" && -n $PROBED_TS_IP ]]; then
+  if circle_self_tailscale_ip >/dev/null 2>&1; then
+    VIA="tailscale"
+    TAILSCALE_IP="$PROBED_TS_IP"
+    CONNECT_ADDR="$TAILSCALE_IP"
+  fi
+fi
+
+REACH="anywhere"
+if [[ $VIA == "lan" ]]; then
+  REACH="local"
+fi
 
 PEER_SYNCTHING_ID=""
 if [[ $PROBED_SYNC_ENABLED == "true" ]] && circle_valid_syncthing_id "$PROBED_SYNCTHING_ID"; then
@@ -417,7 +457,9 @@ fi
 circle_jq_update \
   --arg slug "$SLUG" \
   --arg via "$VIA" \
+  --arg reach "$REACH" \
   --arg ssh_host "$SSH_HOST_STORED" \
+  --arg lan_host "$LAN_HOST" \
   --arg ts_ip "$TAILSCALE_IP" \
   --arg ts_dns "$TAILSCALE_DNS" \
   --arg ssh_user "$SSH_USER" \
@@ -440,7 +482,9 @@ circle_jq_update \
     (.peers[$slug] // {}) + {
       kind: "machine",
       via: $via,
+      reach: $reach,
       ssh_host: $ssh_host,
+      lan_host: $lan_host,
       tailscale_ip: $ts_ip,
       tailscale_dns: $ts_dns,
       ssh_user: $ssh_user,
@@ -476,7 +520,11 @@ if [[ -n $GPU ]]; then
   hw+=" · $GPU"
 fi
 
-echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR)"
+reach_note=""
+if [[ $REACH == "local" ]]; then
+  reach_note=" · LAN only"
+fi
+echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
 echo "  Hardware:    $hw ($EDITION)"
 echo "  Host key:    $HOST_KEY_FP"
 echo "  Inbound:     $(jq -r --arg s "$SLUG" 'if (.peers[$s].inbound | length) == 0 then "none (one-way)" else (.peers[$s].inbound | join(", ")) end' "$CIRCLE_CONFIG")"

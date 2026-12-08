@@ -75,9 +75,9 @@ Panel {
       circle.syncNeedItems = 0
       circle.syncLocalFiles = 42
       circle.peers = [
-        { name: "nyc-a2", via: "tailscale", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
-        { name: "cph-spark1", via: "tailscale", address: "100.90.162.80", cores: 20, online: true, attention: false, outbound: ["drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
-        { name: "studio-desk", via: "tailscale", address: "100.100.89.98", cores: 24, online: false, attention: false, outbound: ["drop"], hasSync: false, syncPaired: false, syncConnected: false, state: "offline" }
+        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
+        { name: "cph-spark1", via: "tailscale", reach: "anywhere", address: "100.90.162.80", cores: 20, online: true, attention: false, outbound: ["drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
+        { name: "studio-desk", via: "lan", reach: "local", address: "studio-desk.local", cores: 24, online: false, attention: false, outbound: ["drop", "sync"], hasSync: true, syncPaired: true, syncConnected: false, state: "offline" }
       ]
       circle.candidates = []
       circle.addPhase = "idle"
@@ -91,12 +91,12 @@ Panel {
       circle.syncRunning = true
       circle.syncState = "idle"
       circle.peers = [
-        { name: "nyc-a2", via: "tailscale", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" }
+        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" }
       ]
       circle.candidates = [
-        { name: "cph-spark1", hostName: "cph-spark1", dnsName: "cph-spark1.tail32f559.ts.net", ip: "100.90.162.80", target: "cph-spark1" },
-        { name: "cph-fd-64", hostName: "cph-fd-64", dnsName: "cph-fd-64.tail32f559.ts.net", ip: "100.100.89.98", target: "cph-fd-64" },
-        { name: "mbu-ser9", hostName: "mbu-ser9", dnsName: "mbu-ser9.tail32f559.ts.net", ip: "100.74.71.91", target: "mbu-ser9" }
+        { name: "cph-spark1", hostName: "cph-spark1", target: "cph-spark1", ip: "100.90.162.80", subtitle: "100.90.162.80", via: "tailscale", reach: "anywhere" },
+        { name: "cph-fd-64", hostName: "cph-fd-64", target: "cph-fd-64", ip: "100.100.89.98", subtitle: "100.100.89.98", via: "tailscale", reach: "anywhere" },
+        { name: "studio-desk", hostName: "studio-desk.local", target: "studio-desk.local", ip: "192.168.1.40", subtitle: "studio-desk.local · LAN only", via: "lan", reach: "local" }
       ]
       circle.addPhase = "picker"
     }
@@ -742,7 +742,7 @@ Panel {
                 textFormat: Text.PlainText
                 visible: circle.candidates.length === 0
                 width: parent.width
-                text: Commons.I18n.t("circle.noTailscaleCandidates")
+                text: Commons.I18n.t("circle.noCandidates")
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -982,7 +982,7 @@ Panel {
       }
       onClicked: {
         if (!root.isAdding && candRow.candidate) {
-          circle.beginAddHost(candRow.candidate.target, "tailscale")
+          circle.beginAddHost(candRow.candidate.target, candRow.candidate.via || "tailscale")
         }
       }
     }
@@ -997,7 +997,9 @@ Panel {
         width: Style.space(8)
         height: width
         radius: width / 2
-        color: Commons.Color.accent
+        color: candidate && candidate.reach === "local" ? "transparent" : Commons.Color.accent
+        border.width: candidate && candidate.reach === "local" ? 1.5 : 0
+        border.color: Commons.Color.accent
         Layout.alignment: Qt.AlignVCenter
       }
 
@@ -1020,7 +1022,7 @@ Panel {
           textFormat: Text.PlainText
           text: candRow.isThisAdding
             ? Commons.I18n.t("circle.adding")
-            : (candRow.isThisError ? circle.addError : (candidate ? candidate.ip : ""))
+            : (candRow.isThisError ? circle.addError : (candidate ? (candidate.subtitle || candidate.ip) : ""))
           color: candRow.isThisError ? root.urgent : root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -1042,7 +1044,7 @@ Panel {
         verticalPadding: Style.space(3)
         Layout.alignment: Qt.AlignVCenter
         onClicked: {
-          if (candRow.candidate) circle.beginAddHost(candRow.candidate.target, "tailscale")
+          if (candRow.candidate) circle.beginAddHost(candRow.candidate.target, candRow.candidate.via || "tailscale")
         }
       }
     }

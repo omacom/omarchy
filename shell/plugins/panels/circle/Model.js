@@ -33,6 +33,7 @@ function peerAddress(peer) {
   if (peer.address) return String(peer.address)
   if (peer.via === "circle" && peer.circle_ip) return String(peer.circle_ip)
   if (peer.via === "tailscale") return String(peer.tailscale_ip || peer.tailscale_dns || peer.ssh_host || "")
+  if (peer.via === "lan") return String(peer.lan_host || peer.ssh_host || "")
   return String(peer.ssh_host || "")
 }
 
@@ -74,10 +75,14 @@ function buildPeers(statusData, syncData) {
     var state = String(p.state || "configured")
     var online = state === "online" || state === "reachable" || (syncInfo && syncInfo.connected === true)
     var attention = state === "auth_failed" || state === "host_key_changed"
+    var via = String(p.via || "ssh")
+    var reach = String(p.reach || (via === "lan" ? "local" : "anywhere"))
     out.push({
       name: name,
-      via: String(p.via || "ssh"),
+      via: via,
+      reach: reach,
       address: peerAddress(p),
+      lanHost: String(p.lan_host || ""),
       sshUser: String(p.ssh_user || ""),
       tailscaleDns: String(p.tailscale_dns || ""),
       tailscaleIp: String(p.tailscale_ip || ""),
@@ -151,26 +156,72 @@ function buildTailscaleCandidates(tsData, existingPeers) {
   return list
 }
 
+// Filter pre-discovered candidates (Tailscale + Avahi .local) against existing Circle peers.
+function filterDiscoveredCandidates(discovered, existingPeers) {
+  if (!(discovered instanceof Array)) return []
+  var existingNames = {}
+  var existingAddrs = {}
+  if (existingPeers instanceof Array) {
+    for (var i = 0; i < existingPeers.length; i++) {
+      var ep = existingPeers[i]
+      if (!ep) continue
+      if (ep.name) existingNames[String(ep.name).toLowerCase()] = true
+      if (ep.address) existingAddrs[String(ep.address).toLowerCase()] = true
+      if (ep.lanHost) existingAddrs[String(ep.lanHost).toLowerCase()] = true
+      if (ep.tailscaleIp) existingAddrs[String(ep.tailscaleIp).toLowerCase()] = true
+      if (ep.tailscaleDns) {
+        existingAddrs[cleanDnsName(ep.tailscaleDns).toLowerCase()] = true
+        existingNames[shortDnsName(ep.tailscaleDns)] = true
+      }
+    }
+  }
+  var out = []
+  for (var j = 0; j < discovered.length; j++) {
+    var c = discovered[j]
+    if (!c || !c.name || !c.target) continue
+    var nm = String(c.name).toLowerCase()
+    var ip = String(c.ip || "").toLowerCase()
+    var tgt = String(c.target).toLowerCase()
+    if (existingNames[nm] || (ip && existingAddrs[ip]) || existingAddrs[tgt]) continue
+    out.push({
+      name: String(c.name),
+      hostName: String(c.hostName || c.name),
+      target: String(c.target),
+      ip: String(c.ip || ""),
+      subtitle: String(c.subtitle || c.ip || c.target),
+      via: String(c.via || "ssh"),
+      reach: String(c.reach || (c.via === "lan" ? "local" : "anywhere"))
+    })
+  }
+  return out
+}
+
 function peerMetaText(peer, syncEnabled, syncState, t) {
   if (!peer) return ""
   if (peer.state === "host_key_changed") return t("circle.hostKeyChanged")
   if (peer.state === "auth_failed") return t("circle.authFailed")
-  if (!peer.online) return t("circle.offline")
+  if (!peer.online) {
+    return peer.reach === "local" ? t("circle.lanOnly") : t("circle.offline")
+  }
 
   if (peer.cores > 0) {
     var parts = [peer.cores + "c"]
+    if (peer.reach === "local") parts.push(t("circle.lanTag"))
     if (syncEnabled && peer.hasSync) {
       if (peer.syncConnected) parts.push(syncState === "syncing" ? t("circle.syncing") : t("circle.synced"))
       else if (peer.syncPaired) parts.push(t("circle.connecting"))
       else parts.push(t("circle.syncOffShort"))
     } else if (!peer.hasSync) {
       parts.push(t("circle.excluded"))
-    } else if (peer.address !== "") {
+    } else if (peer.reach !== "local" && peer.address !== "") {
       parts.push(peer.address)
     }
     return parts.join(" · ")
   }
 
+  if (peer.reach === "local") {
+    return peer.address !== "" ? (t("circle.lanTag") + " · " + peer.address) : t("circle.lanOnly")
+  }
   if (peer.via === "tailscale" && peer.address !== "") return "tailscale · " + peer.address
   return peer.address !== "" ? peer.address : peer.via
 }
@@ -259,6 +310,7 @@ if (typeof module !== "undefined" && module.exports) {
     peerAddress: peerAddress,
     buildPeers: buildPeers,
     buildTailscaleCandidates: buildTailscaleCandidates,
+    filterDiscoveredCandidates: filterDiscoveredCandidates,
     peerMetaText: peerMetaText,
     heroMetaText: heroMetaText,
     folderStatusText: folderStatusText,
