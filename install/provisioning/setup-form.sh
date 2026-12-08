@@ -68,29 +68,13 @@ omarchy_form_finish_prompt() {
   OMARCHY_FORM_PROMPT_MS=$((t1 - $1))
 }
 
-# Returns 0 when the last prompt exited non-zero without reaching gum or exited
-# faster than human input allows (indicating a rendering/TTY error rather than
-# an intentional Esc press). A caller that mocks prompts without setup-form.sh
-# passes its own elapsed milliseconds as $1.
-omarchy_form_prompt_immediate() {
-  local fallback_ms=${1:-0} ms
-  if [[ ${OMARCHY_FORM_PROMPT_RAN:-} == "0" ]]; then
-    return 0
-  elif [[ ${OMARCHY_FORM_PROMPT_RAN:-} == "1" ]]; then
-    ms=$OMARCHY_FORM_PROMPT_MS
-  else
-    ms=$fallback_ms
-  fi
-  ((ms < OMARCHY_FORM_IMMEDIATE_MS))
-}
-
 # Returns 0 when OMARCHY_FORM_BACK should unwind normally (resetting the
 # immediate-exit counter when input took human time), or returns 1 with
 # OMARCHY_FORM_ABORT_REASON set when repeated immediate/pre-gum failures mean
 # the step should hand off to the failure screen.
 omarchy_form_should_unwind() {
-  local status=$1 elapsed_ms=$2 limit=$3
-  local -n _omarchy_unwind_count=$4
+  local status=$1 limit=$2 elapsed_ms=${OMARCHY_FORM_PROMPT_MS:-0}
+  local -n _omarchy_unwind_count=$3
   OMARCHY_FORM_ABORT_REASON=""
 
   if ((status != OMARCHY_FORM_BACK)); then
@@ -101,9 +85,9 @@ omarchy_form_should_unwind() {
     OMARCHY_FORM_ABORT_REASON="failed before opening prompt"
     return 1
   fi
-  if omarchy_form_prompt_immediate "$elapsed_ms"; then
+  if ((elapsed_ms < OMARCHY_FORM_IMMEDIATE_MS)); then
     if ((++_omarchy_unwind_count >= limit)); then
-      OMARCHY_FORM_ABORT_REASON="exited non-zero repeatedly without input (${OMARCHY_FORM_PROMPT_MS:-$elapsed_ms}ms)"
+      OMARCHY_FORM_ABORT_REASON="exited non-zero repeatedly (${elapsed_ms}ms)"
       return 1
     fi
   else

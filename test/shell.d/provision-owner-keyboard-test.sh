@@ -730,7 +730,7 @@ EOF
   ! grep -qx 'reached_load_tips' "$LOG_FILE" || fail "aborted setup must not reach provisioning worker"
   [[ $(grep -c '^filter$' "$LOOP_GUM_CALLS") == 2 ]] ||
     fail "run_setup aborts on the second immediate timezone failure" "$(cat "$LOOP_GUM_CALLS")"
-  grep -q 'exited non-zero repeatedly without input' "$LOG_FILE" ||
+  grep -q 'exited non-zero repeatedly' "$LOG_FILE" ||
     fail "repeated immediate exit logs failure details" "$(cat "$LOG_FILE")"
 
   # 2) Intentional slow Esc presses unwind back to Keyboard multiple times and then complete.
@@ -794,7 +794,7 @@ EOF
   ((status == 1)) || fail "repeated immediate language_form exits abort setup" "status=$status"
   [[ $(grep -c '^choose$' "$LOOP_GUM_CALLS") == 3 ]] ||
     fail "language_form aborts after three immediate exits" "$(cat "$LOOP_GUM_CALLS")"
-  grep -q 'language prompt exited non-zero repeatedly without input' "$LOG_FILE" ||
+  grep -q 'language prompt exited non-zero repeatedly' "$LOG_FILE" ||
     fail "language_form failure reason is logged" "$(cat "$LOG_FILE")"
 )
 pass "provisioning forms break out of immediate failure loops while preserving intentional Esc navigation"
