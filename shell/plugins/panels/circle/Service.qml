@@ -132,7 +132,7 @@ Item {
 
   function runPluginAction(plugin, peer) {
     if (!plugin || !peer) return false
-    var argv = Model.expandPluginCommand(plugin.command, peer, root.omarchyPath)
+    var argv = Model.expandPluginCommand(plugin.command, peer)
     if (argv.length === 0) return false
     Quickshell.execDetached(argv)
     return true

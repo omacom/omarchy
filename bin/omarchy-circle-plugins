@@ -86,6 +86,9 @@ def load_dir(directory, source):
         if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
             requires = []
         available = all(shutil.which(req, path=search_path) is not None for req in requires)
+        executable = shutil.which(cmd[0], path=search_path)
+        if executable is not None:
+            cmd = [executable, *cmd[1:]]
 
         scope = data.get("scope", "")
         if not isinstance(scope, str):

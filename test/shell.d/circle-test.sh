@@ -473,8 +473,8 @@ assertEqual(actsOnline.length, 1, 'actionsForPeer filters by scope and availabil
 assertEqual(actsOnline[0].id, 'drop', 'actionsForPeer includes matching drop plugin')
 const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, outbound: ['drop', 'gliff'] })
 assertEqual(actsOffline.length, 0, 'actionsForPeer hides onlineOnly plugins when peer is offline')
-const argv = Model.expandPluginCommand(['omarchy-circle-drop', '%peer%', '%address%'], { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh' }, '/opt/omarchy')
-assertEqual(argv[0], '/opt/omarchy/bin/omarchy-circle-drop', 'expandPluginCommand resolves omarchy-* binaries under OMARCHY_PATH/bin')
+const argv = Model.expandPluginCommand(['/opt/omarchy/bin/omarchy-circle-drop', '%peer%', '%address%'], { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh' })
+assertEqual(argv[0], '/opt/omarchy/bin/omarchy-circle-drop', 'expandPluginCommand preserves the resolved executable')
 assertEqual(argv[1], 'nyc-a2', 'expandPluginCommand substitutes %peer%')
 assertEqual(argv[2], '100.121.105.104', 'expandPluginCommand substitutes %address%')
 JS
@@ -539,15 +539,16 @@ pass "circle-serve enforces inbound scope allowlist and rejects arbitrary comman
 # Plugin loader discovers built-in drop.json, loads user plugins, and hides plugins with missing binaries.
 user_plugins="$HOME/.config/omarchy/circle/plugins"
 mkdir -p "$user_plugins"
+ln -s "$(type -P true)" "$test_dir/bin/omarchy-circle-custom"
 cat >"$user_plugins/custom.json" <<'JSON'
 {
   "circle": 1,
   "id": "custom",
   "name": "Custom action",
   "icon": "★",
-  "requires": ["sh"],
+  "requires": ["omarchy-circle-custom"],
   "order": 20,
-  "command": ["sh", "-c", "echo %peer%"]
+  "command": ["omarchy-circle-custom", "%peer%"]
 }
 JSON
 cat >"$user_plugins/uninstalled.json" <<'JSON'
@@ -565,6 +566,8 @@ JSON
 pl_json=$(run_circle plugins --json)
 [[ $(jq -r 'map(.id) | join(",")' <<<"$pl_json") == "drop,custom" ]] ||
   fail "circle plugins loads built-in drop + available user plugin and hides unavailable ones" "$pl_json"
+[[ $(jq -r 'map(select(.id == "custom"))[0].command[0]' <<<"$pl_json") == "$test_dir/bin/omarchy-circle-custom" ]] ||
+  fail "circle plugins resolves user actions from PATH" "$pl_json"
 pl_all=$(run_circle plugins --json --all)
 [[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "drop,custom,uninstalled" ]] ||
   fail "circle plugins --all includes unavailable plugins" "$pl_all"

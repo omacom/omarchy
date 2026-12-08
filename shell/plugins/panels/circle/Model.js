@@ -268,7 +268,7 @@ function actionsForPeer(plugins, peer) {
   return out
 }
 
-function expandPluginCommand(command, peer, omarchyPath) {
+function expandPluginCommand(command, peer) {
   if (!(command instanceof Array) || command.length === 0 || !peer) return []
   var peerName = String(peer.name || "")
   var peerAddr = String(peer.address || "")
@@ -279,9 +279,6 @@ function expandPluginCommand(command, peer, omarchyPath) {
       .replace(/%peer%/g, peerName)
       .replace(/%address%/g, peerAddr)
       .replace(/%user%/g, peerUser)
-    if (i === 0 && omarchyPath && /^omarchy-[a-z0-9-]+$/.test(arg)) {
-      arg = String(omarchyPath) + "/bin/" + arg
-    }
     out.push(arg)
   }
   return out
