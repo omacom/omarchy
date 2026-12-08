@@ -529,8 +529,11 @@ run_clicks_cli background off >/dev/null
 jq -e '.bar.clicks.background == false and .bar.position == "top" and .bar.background == "glassy" and .idle.lock == 20' \
   "$clicks_home/.config/omarchy/shell.json" >/dev/null || fail "clicks background off keeps other settings"
 [[ $(run_clicks_cli) == $'background off\nlayout on' ]] || fail "clicks prints background off and layout on"
+[[ $(run_clicks_cli background) == "off" ]] || fail "clicks background prints its state"
+[[ $(run_clicks_cli layout) == "on" ]] || fail "clicks layout prints its state"
 run_clicks_cli layout off >/dev/null
 [[ $(run_clicks_cli) == $'background off\nlayout off' ]] || fail "clicks prints both off"
+[[ $(run_clicks_cli layout) == "off" ]] || fail "clicks layout prints off after toggle"
 run_clicks_cli on >/dev/null
 jq -e '.bar.clicks.background == true and .bar.clicks.layout == true' \
   "$clicks_home/.config/omarchy/shell.json" >/dev/null || fail "bare clicks on writes both true"
@@ -542,8 +545,8 @@ printf '%s\n' '{"version":1,"bar":{"clicks":"bad"}}' >"$clicks_home/.config/omar
 run_clicks_cli layout off >/dev/null
 jq -e '.bar.clicks.layout == false' "$clicks_home/.config/omarchy/shell.json" >/dev/null || fail "clicks recovers from non-object bar.clicks"
 ! run_clicks_cli banana >/dev/null 2>&1 || fail "clicks rejects invalid target"
-! run_clicks_cli background >/dev/null 2>&1 || fail "clicks requires on or off"
 ! run_clicks_cli background banana >/dev/null 2>&1 || fail "clicks rejects invalid action"
+! run_clicks_cli background on extra >/dev/null 2>&1 || fail "clicks rejects extra arguments"
 ! run_clicks_cli on extra >/dev/null 2>&1 || fail "clicks on rejects extra arguments"
 rm -rf "$clicks_home"
 pass "bar clicks toggles, reads defaults, validates args, and handles malformed state"

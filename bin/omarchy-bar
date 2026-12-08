@@ -7,7 +7,7 @@
 # omarchy:subcommand=defaults — Restore the default bar and service widgets
 # omarchy:subcommand=position [top|bottom|left|right] — Set the bar position, or print it when given none
 # omarchy:subcommand=background [opaque|glassy|none|cycle] — Set the bar background, or print it when given none
-# omarchy:subcommand=clicks [background|layout] [on|off] — Enable or disable the bar's click cycles
+# omarchy:subcommand=clicks [background|layout] [on|off] — Configure or print the bar's click cycles
 # omarchy:subcommand=put <id> [placement] — Put a widget on the bar, leaving one already there where it is
 # omarchy:subcommand=move <id> [placement] — Move a widget within or between sections
 # omarchy:subcommand=set <id> <key> <value> [--json] [placement] — Set a per-widget option
@@ -37,7 +37,8 @@ Usage: omarchy bar <command> [args...]
                                        on empty bar space steps the background,
                                        and a press on the active workspace
                                        number cycles that workspace's layout;
-                                       prints both when given none
+                                       prints on or off for one, or both when
+                                       given none
   put <id> [placement]                 Put a widget on the bar, leaving one
                                        that is already there where it is
   move <id> [placement]                Move a widget within or between sections
@@ -288,6 +289,11 @@ cmd_clicks() {
   local what="$1" action="${2:-}"
   (( $# <= 2 )) || fail "clicks takes background or layout and on or off"
 
+  if [[ $what =~ ^(background|layout)$ ]] && (( $# == 1 )); then
+    click_state "$what"
+    return
+  fi
+
   if [[ $what =~ ^(on|off)$ ]]; then
     (( $# == 1 )) || fail "clicks takes a single value"
     action="$what"
@@ -304,10 +310,8 @@ cmd_clicks() {
   local normalize_clicks="$NORMALIZE | .bar.clicks = (.bar.clicks | if type == \"object\" then . else {} end)"
   if [[ $what == "both" ]]; then
     commit "$normalize_clicks | .bar.clicks.background = $value | .bar.clicks.layout = $value"
-    echo "Bar clicks turned $action"
   else
     commit "$normalize_clicks | .bar.clicks.$what = $value"
-    echo "Bar $what clicks turned $action"
   fi
 }
 
