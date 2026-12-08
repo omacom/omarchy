@@ -1,0 +1,188 @@
+#!/bin/bash
+
+# Integration tests for the Circle Sync plugin (~/Circle via Syncthing 2).
+
+set -euo pipefail
+
+source "$(dirname "$0")/base-test.sh"
+
+test_dir=$(mktemp -d)
+trap 'rm -rf "$test_dir"' EXIT
+
+export HOME="$test_dir/home"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_RUNTIME_DIR="$test_dir/run"
+export OMARCHY_PATH="$ROOT"
+export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
+export OMARCHY_CIRCLE_NO_TIMER=1
+
+mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin"
+chmod 700 "$HOME/.ssh" "$XDG_RUNTIME_DIR"
+
+new_key() {
+  local name="$1"
+  ssh-keygen -q -t ed25519 -N "" -f "$test_dir/$name" >/dev/null
+  awk '{ print $1 " " $2 }' "$test_dir/$name.pub"
+}
+
+self_key=$(new_key self)
+peer_key=$(new_key peer)
+host_key=$(new_key host)
+cp "$test_dir/self" "$HOME/.ssh/id_ed25519"
+cp "$test_dir/self.pub" "$HOME/.ssh/id_ed25519.pub"
+chmod 600 "$HOME/.ssh/id_ed25519"
+
+self_st_id="AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD-EEEEEEE-FFFFFFF-GGGGGGG-HHHHHHH"
+peer_st_id="2222222-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
+peer2_st_id="3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC"
+peer3_st_id="4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD"
+
+cat >"$test_dir/bin/syncthing" <<STUB
+#!/bin/bash
+case "\${1:-}" in
+generate)
+  home_dir=""
+  while (( \$# > 0 )); do
+    if [[ \$1 == "--home" ]]; then shift; home_dir="\$1"; fi
+    shift
+  done
+  mkdir -p "\$home_dir"
+  : >"\$home_dir/cert.pem"
+  ;;
+device-id)
+  echo "$self_st_id"
+  ;;
+esac
+STUB
+cat >"$test_dir/bin/systemctl" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+cat >"$test_dir/bin/ufw" <<'STUB'
+#!/bin/bash
+echo "Status: inactive"
+exit 0
+STUB
+cat >"$test_dir/bin/pkexec" <<'STUB'
+#!/bin/bash
+exec "$@"
+STUB
+cat >"$test_dir/bin/sudo" <<'STUB'
+#!/bin/bash
+exec "$@"
+STUB
+cat >"$test_dir/bin/tailscale" <<'STUB'
+#!/bin/bash
+cat <<'JSON'
+{
+  "Self": { "HostName": "dhh-laptop", "DNSName": "dhh-laptop.tail.ts.net.", "TailscaleIPs": ["100.64.0.1"], "Online": true },
+  "Peer": {
+    "p1": { "HostName": "nyc-a2", "DNSName": "nyc-a2.tail.ts.net.", "OS": "linux", "TailscaleIPs": ["100.121.105.104"], "Online": true },
+    "p2": { "HostName": "dual-box", "DNSName": "dual-box.tail.ts.net.", "OS": "linux", "TailscaleIPs": ["100.64.0.77"], "Online": true }
+  }
+}
+JSON
+STUB
+cat >"$test_dir/bin/ssh-keyscan" <<STUB
+#!/bin/bash
+echo "mock $host_key"
+STUB
+cat >"$test_dir/bin/ssh" <<STUB
+#!/bin/bash
+for (( i=1; i<=\$#; i++ )); do
+  arg="\${!i}"
+  if [[ \$arg == "-G" ]]; then
+    next=\$((i + 1))
+    printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
+    exit 0
+  fi
+  if [[ \$arg == "-O" ]]; then exit 1; fi
+done
+stdin_data=\$(cat)
+if [[ \$stdin_data == *"--register-peer"* ]]; then
+  printf '%s\n' "\$stdin_data" >>"$test_dir/register.log"
+  exit 0
+elif [[ \$stdin_data == *"lan_host="* ]]; then
+  cat <<EOF
+arch=x86_64
+cores=32
+ram_gb=64
+gpu=RTX 5090
+edition=desktop
+pubkey=$peer_key
+lan_host=\${MOCK_LAN_HOST:-}
+ts_ip=\${MOCK_TS_IP:-}
+EOF
+else
+  cat <<EOF
+enabled=true
+syncthing_id=\${MOCK_ST_ID:-$peer_st_id}
+sync_port=22737
+EOF
+fi
+STUB
+chmod +x "$test_dir/bin"/*
+
+run_circle() {
+  PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-$1" "${@:2}"
+}
+
+cfg="$HOME/.config/omarchy/circle.json"
+st_cfg="$HOME/.local/state/omarchy/circle-syncthing/config.xml"
+
+# Registering while sync is off is refused.
+if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
+  fail "sync --register-peer must refuse when file sharing is off"
+fi
+pass "sync --register-peer refuses when file sharing is off"
+
+# Built-in sync.json is discovered by omarchy circle plugins.
+pl_json=$(run_circle plugins --json)
+jq -e 'any(.[]; .id == "sync" and .service != null)' <<<"$pl_json" >/dev/null ||
+  fail "circle plugins loads built-in sync.json" "$pl_json"
+pass "circle plugins loads built-in sync.json"
+
+run_circle add nyc-a2 >/dev/null
+run_circle sync on >/dev/null
+
+[[ -f $st_cfg ]] || fail "sync on creates config.xml"
+[[ -d "$HOME/Circle/.stfolder" ]] || fail "sync on creates ~/Circle/.stfolder"
+grep -q 'version="51"' "$st_cfg" || fail "config.xml uses Syncthing 2 version 51" "$(<"$st_cfg")"
+grep -q "<device id=\"$peer_st_id\" name=\"nyc-a2\"" "$st_cfg" || fail "config.xml includes sync-scoped peer" "$(<"$st_cfg")"
+grep -q "<address>tcp://100.121.105.104:22737</address>" "$st_cfg" || fail "config.xml pins peer Tailscale address and port" "$(<"$st_cfg")"
+grep -q "<globalAnnounceEnabled>false</globalAnnounceEnabled>" "$st_cfg" || fail "config.xml disables global discovery"
+grep -q "<relaysEnabled>false</relaysEnabled>" "$st_cfg" || fail "config.xml disables relays"
+grep -q "<natEnabled>false</natEnabled>" "$st_cfg" || fail "config.xml disables NAT traversal"
+grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail "config.xml locks API to 0600 Unix socket"
+grep -q -- "--register-peer" "$test_dir/register.log" || fail "sync on pushes local Device ID to ready peers"
+pass "sync on writes locked-down Syncthing 2 config.xml and pairs ready peers"
+
+# Unenrolled peers are refused; enrolled peers register cleanly.
+if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
+  fail "sync --register-peer must refuse an unenrolled peer"
+fi
+jq '.peers["desk"] = {via:"ssh", reach:"anywhere", ssh_host:"100.64.0.50", ssh_user:"dhh", ssh_port:22, removed:false, updated_at:1}' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null
+grep -q "<device id=\"$peer2_st_id\" name=\"desk\"" "$st_cfg" || fail "sync --register-peer updates enrolled peer in config.xml" "$(<"$st_cfg")"
+run_circle remove desk >/dev/null
+pass "sync --register-peer requires local enrollment and updates enrolled sync peer"
+
+# Dual-homed .local + Tailscale peer gets both addresses in Syncthing config.xml.
+MOCK_LAN_HOST=dual-box.local MOCK_TS_IP=100.64.0.77 MOCK_ST_ID="$peer3_st_id" run_circle add dual-box.local >/dev/null
+grep -q "<address>tcp://dual-box.local:22737</address>" "$st_cfg" || fail "Syncthing config includes LAN .local address" "$(<"$st_cfg")"
+grep -q "<address>tcp://100.64.0.77:22737</address>" "$st_cfg" || fail "Syncthing config includes Tailscale address" "$(<"$st_cfg")"
+pass "adding dual-homed .local + Tailscale peer dual-homes Syncthing"
+
+
+# Removing peer drops it from config.xml and sync off preserves ~/Circle files.
+run_circle remove dual-box >/dev/null 2>&1
+run_circle sync on >/dev/null
+run_circle remove nyc-a2 >/dev/null 2>&1
+! grep -q "$peer_st_id" "$st_cfg" || fail "remove drops peer from Syncthing config.xml" "$(<"$st_cfg")"
+printf 'keep me\n' >"$HOME/Circle/hello.txt"
+run_circle sync off >/dev/null
+[[ -f "$HOME/Circle/hello.txt" ]] || fail "sync off must never delete ~/Circle files"
+sync_json=$(run_circle sync status --json)
+[[ $(jq -r '.enabled' <<<"$sync_json") == "false" ]] || fail "sync status --json reports enabled=false after off" "$sync_json"
+pass "remove revokes peer and sync off preserves ~/Circle files"

@@ -1,0 +1,17 @@
+[Unit]
+Description=Omarchy Circle continuous folder sync (~/Circle)
+After=network-online.target
+ConditionPathExists=/usr/bin/syncthing
+ConditionPathExists=%S/omarchy/circle-syncthing/config.xml
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/mkdir -p %t/omarchy-circle %h/Circle/.stfolder
+ExecStartPre=/usr/bin/rm -f %t/omarchy-circle/syncthing.sock
+ExecStart=/usr/bin/syncthing serve --home %S/omarchy/circle-syncthing --no-browser --no-upgrade --no-restart
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=3 4
+
+[Install]
+WantedBy=default.target
