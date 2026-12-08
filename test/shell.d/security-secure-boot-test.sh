@@ -25,6 +25,10 @@ STUB
 
 cat >"$stub_bin/dkms" <<'STUB'
 #!/bin/bash
+if [[ ${FAKE_DKMS_STATUS_FAIL:-0} == "1" ]]; then
+  echo "DKMS status failed" >&2
+  exit 1
+fi
 [[ -n ${FAKE_DKMS_STATUS:-} ]] && printf '%s\n' "$FAKE_DKMS_STATUS"
 exit 0
 STUB
@@ -289,8 +293,8 @@ STUB
 
 cat >"$stub_bin/sudo" <<'STUB'
 #!/bin/bash
+printf 'sudo %s\n' "$*" >>"${CALL_LOG:?}"
 if [[ ${1:-} == "-v" ]]; then
-  printf 'sudo -v\n' >>"${CALL_LOG:?}"
   [[ ${FAKE_SUDO_FAIL:-0} == "1" ]] && exit 1
   exit 0
 fi
@@ -298,7 +302,6 @@ if [[ ${1:-} == "-n" && ${2:-} == "true" ]]; then
   exit 1
 fi
 if [[ ${1:-} == "od" || ( ${1:-} == "test" && ${2:-} == "-s" ) ]]; then
-  printf 'sudo %s\n' "$*" >>"${CALL_LOG:?}"
   target="${!#}"
   if [[ ${FAKE_SUDO_UNREADABLE:-0} == "1" && -e $target && ! -r $target ]]; then
     chmod u+r "$target"
@@ -1163,6 +1166,15 @@ fi
 grep -q "custom-mod/1.0" <<<"$out" || fail "x86 dkms status failure names the module" "$out"
 ! grep -q "omarchy-boot-switch" "$test_dir/x86-dkms-status.calls" ||
   fail "x86 dkms status failure must not invoke omarchy-boot-switch"
+
+root="$test_dir/x86-dkms-status-failed/root"
+setup_x86_hw "$root"
+if out=$(run_case x86-dkms-status-failed FAKE_BACKEND=limine FAKE_DKMS_STATUS_FAIL=1 2>&1); then
+  fail "x86 Limine must stop when dkms status fails"
+fi
+grep -q "Could not inspect DKMS status" <<<"$out" || fail "x86 DKMS status failure explains the blocker" "$out"
+! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/x86-dkms-status-failed.calls" ||
+  fail "x86 DKMS status failure must stop before switching off Limine"
 
 # Unsupported x86 models (Apple/T2 Mac, Steam Deck, HP ZBook Ultra G3a 16) refuse before switching
 root="$test_dir/x86-apple/root"

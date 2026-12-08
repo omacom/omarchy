@@ -397,16 +397,15 @@ has_iommu_hw() {
 dkms_items() {
   local pkg mod sub base line dkms_out out=()
   if command -v dkms &>/dev/null; then
-    if dkms_out=$(dkms status 2>/dev/null); then
-      while IFS= read -r line; do
-        if [[ $line == *installed* || $line == *built* ]]; then
-          mod=${line%%,*}
-          mod=${mod#"${mod%%[![:space:]]*}"}
-          mod=${mod%"${mod##*[![:space:]]}"}
-          [[ -n $mod ]] && out+=("$mod")
-        fi
-      done <<<"$dkms_out"
-    fi
+    dkms_out=$(dkms status 2>/dev/null) || return 1
+    while IFS= read -r line; do
+      if [[ $line == *installed* || $line == *built* ]]; then
+        mod=${line%%,*}
+        mod=${mod#"${mod%%[![:space:]]*}"}
+        mod=${mod%"${mod##*[![:space:]]}"}
+        [[ -n $mod ]] && out+=("$mod")
+      fi
+    done <<<"$dkms_out"
   fi
   if command -v pacman &>/dev/null; then
     while IFS= read -r pkg; do
@@ -490,8 +489,9 @@ pre_switch_preflight() {
     problems+=("Hardware IOMMU (Intel VT-d, AMD-Vi, or ARM SMMU) is not enabled in firmware.")
   fi
 
-  active_dkms=$(dkms_items)
-  if [[ -n $active_dkms ]]; then
+  if ! active_dkms=$(dkms_items); then
+    problems+=("Could not inspect DKMS status. Run dkms status for details.")
+  elif [[ -n $active_dkms ]]; then
     problems+=("Active DKMS modules ($active_dkms) cannot load under lockdown=integrity.")
   fi
 
