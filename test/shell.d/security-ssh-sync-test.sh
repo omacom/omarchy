@@ -72,9 +72,18 @@ pass "sync keeps hand-added keys, even ones that are also on the account"
 restricted="restrict,command=\"echo test fixture\" $manual by-hand"
 printf '%s\n' "$restricted" >"$authorized_keys"
 GITHUB_KEYS="$manual" sync dhh >/dev/null
-[[ $(<"$authorized_keys") == "$restricted" ]] ||
+[[ $(grep -v '^#' "$authorized_keys") == "$restricted" ]] ||
   fail "sync preserves the options on an existing key without adding another copy" "$(<"$authorized_keys")"
 pass "sync preserves options on hand-added keys"
+
+sync --active || fail "sync keeps an account enrolled when all of its keys are already restricted"
+if GITHUB_ID=2 GITHUB_KEYS="$desktop" sync >/dev/null 2>&1; then
+  fail "a restricted-key enrollment refuses a username that now has a different account ID"
+fi
+GITHUB_KEYS="$manual"$'\n'"$desktop" sync dhh-renamed >/dev/null
+[[ $(sort "$authorized_keys") == "$(printf '%s\n' "$restricted" "$desktop github:dhh-renamed:1" | sort)" ]] ||
+  fail "a renamed account with only restricted keys can sync a newly published key" "$(<"$authorized_keys")"
+pass "a restricted-key account remains pinned and can sync keys again after a rename"
 
 # GitHub usernames are case-insensitive, so a key marked under one spelling is
 # still removed when the account is synced under another.
