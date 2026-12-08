@@ -208,7 +208,7 @@ pass "keyboard prompt propagates Esc and Ctrl+C without dying under set -e"
 TAKEN_USERS=dhh run_prompt omarchy_prompt_username "0:Not A Username" "0:root" "0:cups-browsed" "0:dhh" "0:david"
 assert_status 0 "username prompt accepts a valid name"
 [[ $(field username) == "david" ]] || fail "username prompt keeps re-asking until the name is valid"
-assert_notices "username prompt explains each rejection" "Username must start with a lowercase letter and use only a-z, 0-9, - and _
+assert_notices "username prompt explains each rejection" "Username must be lowercase alphanumeric with no spaces
 Username is reserved for system
 Username is reserved for system
 That username already exists on this machine"
@@ -301,7 +301,7 @@ jq '{"setupForm.usernamePrompt": .["setupForm.usernamePrompt"], "setupForm.usern
 printf '{"setupForm.usernamePrompt": "Brugernavn> "}\n' >"$catalogs/da/cli.json"
 OMARCHY_PATH="$tmp_dir/omarchy" OMARCHY_FORM_LANGUAGE=da run_prompt omarchy_prompt_username "0:Bad Name" "0:dhh"
 grep -qF -- '--prompt Brugernavn> ' "$GUM_ARGS" || fail "the form speaks the caller's language" "$(cat "$GUM_ARGS")"
-assert_notices "a string the language lacks falls back to English" "Username must start with a lowercase letter and use only a-z, 0-9, - and _"
+assert_notices "a string the language lacks falls back to English" "Username must be lowercase alphanumeric with no spaces"
 OMARCHY_PATH="$tmp_dir/omarchy" OMARCHY_FORM_LANGUAGE=../da run_prompt omarchy_prompt_username "0:dhh"
 grep -qF -- '--prompt Username> ' "$GUM_ARGS" || fail "a language that is not a registry code means English" "$(cat "$GUM_ARGS")"
 pass "the form's text comes from Omarchy's catalogs in the caller's language, English filling in"
