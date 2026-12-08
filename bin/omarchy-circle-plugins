@@ -354,6 +354,10 @@ cmd_remove() {
     echo "Usage: omarchy circle plugins remove <id>" >&2
     exit 2
   fi
+  if [[ ! $pid =~ ^[a-z0-9][a-z0-9_-]{0,62}$ ]]; then
+    echo "omarchy-circle-plugins: invalid plugin id '$pid'." >&2
+    exit 2
+  fi
 
   local all
   all=$(load_plugins_json 1)

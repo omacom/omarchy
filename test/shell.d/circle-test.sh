@@ -652,6 +652,9 @@ pass "adding a peer runs peer-added or falls back to reconcile"
 run_circle trust nyc-a2 +pingpong --inbound +pingpong >/dev/null
 serve_out=$(SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2)
 [[ $serve_out == $'pong:nyc-a2\nsecond line' ]] || fail "omarchy-circle-serve preserves a multiline plugin argument" "$serve_out"
+remove_status=0
+run_circle plugins remove 'Invalid Plugin' >/dev/null 2>&1 || remove_status=$?
+(( remove_status == 2 )) || fail "plugins remove rejects invalid plugin IDs" "$remove_status"
 run_circle plugins remove pingpong >/dev/null
 [[ ! -f "$user_plugins/pingpong.json" ]] || fail "plugins remove deletes user plugin manifest"
 pass "circle plugins supports enable/disable/add/remove, custom trust scopes, and plugin-driven inbound SSH dispatch"
