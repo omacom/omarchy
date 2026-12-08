@@ -64,7 +64,6 @@ Item {
   property bool strandedLockResolved: false
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
-  signal sessionUnlocked()
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
     if (typeof publishSessionLocked === "function") publishSessionLocked(currentlyLocked() || strandedLock)
@@ -255,7 +254,6 @@ Item {
     sessionLock.locked = false
     syncSessionLocked()
     logEvent("unlocked")
-    sessionUnlocked()
     runWake()
   }
 

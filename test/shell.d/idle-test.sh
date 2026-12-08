@@ -137,6 +137,38 @@ assert(state.suspendRetryTimer.running && !state.suspendProcess.running, 'an uns
 state.handleInhibitorCheck(state.suspendGeneration, 0, 0)
 assert(state.suspendProcess.running, 'a clear inhibitor check permits the current suspend')
 
+// Exercise the host's actual publisher for both the built-in lock and a clone.
+// Fingerprint unlock needs to cancel suspend without a Wayland activity event.
+const shellSource = fs.readFileSync(root + '/shell/shell.qml', 'utf8')
+const publisherSource = shellSource.match(/var publishLock = (function\(locked\) \{[\s\S]*?\n          \})\n          if/)[1]
+for (const lockId of ['omarchy.lock', 'custom.lock']) {
+  state.cancelIdleCycle()
+  state.suspendProcess.running = false
+  state.suspendInhibitorCheck.running = false
+  state.startIdleCycle()
+  state.attemptSuspend()
+  const generation = state.suspendInhibitorCheck.generation
+  const host = {
+    sessionLocked: true,
+    pluginRegistry: { resolveEnabledId: () => lockId },
+    firstPartyServiceFor: () => state
+  }
+  const publishLock = vm.runInNewContext('(' + publisherSource + ')', { shell: host, key: lockId })
+  publishLock(false)
+  assert(!host.sessionLocked && !state.suspendPending, lockId + ' unlock cancels automatic suspend without input')
+  state.handleInhibitorCheck(generation, 0, 0)
+  assert(!state.suspendProcess.running, lockId + ' unlock invalidates an in-flight inhibitor check')
+  later.shift()()
+  const unlockedGeneration = state.suspendGeneration
+  publishLock(false)
+  assertEqual(state.suspendGeneration, unlockedGeneration, lockId + ' repeated unlocked status does not reset idle')
+  host.sessionLocked = true
+  host.pluginRegistry.resolveEnabledId = () => 'another.lock'
+  publishLock(false)
+  assert(host.sessionLocked && state.suspendGeneration === unlockedGeneration,
+    lockId + ' cannot publish unlock after being replaced')
+}
+
 const query = JSON.parse(serviceSource.match(/command: (\["bash", "-o", "pipefail".*\])/)[1])
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'omarchy-idle-inhibitors-'))
 try {
