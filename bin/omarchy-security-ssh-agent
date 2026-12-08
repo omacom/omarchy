@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Make the TPM agent this computer's SSH agent, replacing gcr where it was set up
-# omarchy:args=[--active|--gcr|--disable-gcr]
+# omarchy:args=[--active|--gcr|--disable-gcr|--disable]
 
 set -e
 
@@ -40,8 +40,9 @@ enable_tpm_agent() {
     disable_gcr
   fi
 
-  mkdir -p "$(dirname "$DROP_IN")"
-  cat >"$DROP_IN" <<'EOF'
+  if [[ ! -e $DROP_IN && ! -L $DROP_IN ]]; then
+    mkdir -p "$(dirname "$DROP_IN")"
+    cat >"$DROP_IN" <<'EOF'
 # Written by omarchy security ssh agent. The TPM agent holds this computer's
 # TPM key and hands every other key on to OpenSSH's agent behind it, so keys
 # added with ssh-add still work.
@@ -53,6 +54,7 @@ enable_tpm_agent() {
 ExecStart=
 ExecStart=/usr/bin/ssh-tpm-agent -A %t/ssh-agent.socket
 EOF
+  fi
 
   mkdir -p "$(dirname "$ENV_FILE")"
   echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock' >"$ENV_FILE"
@@ -69,10 +71,10 @@ EOF
 case "${1:-}" in
 --active) systemctl --user -q is-enabled ssh-tpm-agent.socket ;;
 --gcr) gcr_enabled ;;
---disable-gcr) disable_gcr ;;
+--disable-gcr | --disable) disable_gcr ;;
 "") enable_tpm_agent ;;
 *)
-  echo "Usage: omarchy-security-ssh-agent [--active|--gcr|--disable-gcr]" >&2
+  echo "Usage: omarchy-security-ssh-agent [--active|--gcr|--disable-gcr|--disable]" >&2
   exit 2
   ;;
 esac

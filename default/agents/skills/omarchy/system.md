@@ -75,7 +75,9 @@ omarchy security secure boot           # Guide through enabling, checking, or di
 omarchy drive password                 # Change another encrypted drive's password
 ```
 
-`fingerprint`, `fido2`, `sshd`, `ssh agent`, `sudoless docker`, `passwordless sudo`, and `passwordless login` take `--disable` to turn them off and `--active` to check them (exit 0 when on). `ssh sync --active` checks whether any GitHub accounts are managed.
+`fingerprint`, `fido2`, `sshd`, `sudoless docker`, `passwordless sudo`, and `passwordless login` take `--disable` to turn them off and `--active` to check them (exit 0 when on).
+
+`ssh agent --active` checks the TPM agent. Use `ssh agent --gcr` to check the older gcr agent and `ssh agent --disable-gcr` (or its legacy alias `--disable`) to disable it. `ssh sync --active` checks whether any GitHub accounts are managed.
 
 These are interactive: run them in a terminal the user can see.
 
