@@ -12,7 +12,7 @@ omarchy-pkg-add ssh-tpm-agent
 # The rule only tags the device on an event, which otherwise waits for the next boot.
 if [[ -e /dev/tpmrm0 && -d /run/udev ]] && ! systemd-detect-virt --chroot -q 2>/dev/null; then
   sudo udevadm control --reload
-  sudo udevadm trigger --action=change /dev/tpmrm0
+  sudo udevadm trigger --settle --action=change /dev/tpmrm0
 fi
 
 # Someone who set up gcr's agent keeps it, and can switch from the SSH menu;
