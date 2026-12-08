@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Vingerafdruklezer instellen",
   "firstRun.keybindingsBody": "Super + K voor spiekbriefje.\nSuper + Space voor Omarchy-menu.",
   "firstRun.keybindingsTitle": "Sneltoetsen leren",
+  "firstRun.recoveryKeyBody": "Je schijf is aan deze computer gekoppeld. Bewaar deze sleutel voor reparatie of reset.",
+  "firstRun.recoveryKeyTitle": "Bewaar je schijfherstelsleutel",
   "firstRun.themeBody": "Wijzig het op elk moment met Super + Ctrl + T",
   "firstRun.themeTitle": "Probeer een ander thema",
   "firstRun.wifiBody": "Klik om het draadloze netwerk in te stellen.",

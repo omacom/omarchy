@@ -188,15 +188,14 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  // Menus whose rows carry long labels get the wide card.
-  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "update.kernel": true })
+  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   // The card grows with the typed query up to 80% of the monitor width (and
   // never past the layer), then the text inside elides with "…". Static menus
-  // keep their fixed widths.
+  // keep their configured widths.
   property int cardWidth: Math.min(root.baseCardWidth(), panel.width - Style.gapsOut * 2)
   function baseCardWidth() {
     if (root.dmenuActive) return Style.space(root.dmenuWidth)
-    if (root.wideMenus[root.activeMenu] === true) return Style.space(520)
+    if (root.menuWidths[root.activeMenu]) return Style.space(root.menuWidths[root.activeMenu])
     var minW = Style.space(300)
     if (!root.filterText) return minW
     // Grow only once the query no longer fits the base width, so the card does

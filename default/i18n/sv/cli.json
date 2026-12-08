@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Konfigurera fingeravtrycksläsare",
   "firstRun.keybindingsBody": "Super + K för fusklapp.\nSuper + Space för Omarchy-menyn.",
   "firstRun.keybindingsTitle": "Lär dig kortkommandon",
+  "firstRun.recoveryKeyBody": "Din disk är låst till den här datorn. Spara nyckeln för reparation eller återställning.",
+  "firstRun.recoveryKeyTitle": "Spara din diskåterställningsnyckel",
   "firstRun.themeBody": "Byt när som helst med Super + Ctrl + T",
   "firstRun.themeTitle": "Prova ett annat tema",
   "firstRun.wifiBody": "Klicka för att konfigurera det trådlösa nätverket.",

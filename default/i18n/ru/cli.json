@@ -179,6 +179,8 @@
   "firstRun.fingerprintTitle": "Настройка сканера отпечатков",
   "firstRun.keybindingsBody": "Super + K — шпаргалка.\nSuper + Space — меню Omarchy.",
   "firstRun.keybindingsTitle": "Изучите горячие клавиши",
+  "firstRun.recoveryKeyBody": "Ваш диск привязан к этому компьютеру. Сохраните этот ключ на случай ремонта или сброса.",
+  "firstRun.recoveryKeyTitle": "Сохраните ключ восстановления диска",
   "firstRun.themeBody": "Изменить можно в любое время: Super + Ctrl + T",
   "firstRun.themeTitle": "Попробуйте другую тему",
   "firstRun.wifiBody": "Нажмите, чтобы настроить беспроводную сеть.",

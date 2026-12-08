@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "Ρύθμιση αναγνώστη δακτυλικών αποτυπωμάτων",
   "firstRun.keybindingsBody": "Super + K για συντομεύσεις.\nSuper + Space για το Μενού Omarchy.",
   "firstRun.keybindingsTitle": "Μάθε τις συντομεύσεις",
+  "firstRun.recoveryKeyBody": "Ο δίσκος σας είναι κλειδωμένος σε αυτόν τον υπολογιστή. Αποθηκεύστε αυτό το κλειδί σε περίπτωση επισκευής ή επαναφοράς.",
+  "firstRun.recoveryKeyTitle": "Αποθηκεύστε το κλειδί ανάκτησης δίσκου",
   "firstRun.themeBody": "Άλλαξέ το ανά πάσα στιγμή με Super + Ctrl + T",
   "firstRun.themeTitle": "Δοκίμασε ένα άλλο θέμα",
   "firstRun.wifiBody": "Κάνε κλικ για ρύθμιση του ασύρματου δικτύου.",

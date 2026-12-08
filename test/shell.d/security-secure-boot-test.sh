@@ -551,13 +551,24 @@ pass "Setup Mode enables Secure Boot and handles ASUS post-enroll note"
 root="$test_dir/enable-ca-enrolled/root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
-out=$(run_case enable-ca-enrolled FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,no)
+out=$(run_case enable-ca-enrolled FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,yes)
 grep -q "already enrolled in firmware" <<<"$out" ||
   fail "already-enrolled CA notes firmware trust without asking to clear keys"
 ! grep -q "Enter UEFI Setup Mode" <<<"$out" ||
   fail "already-enrolled CA must not send user through UEFI key reset"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-ca-enrolled.calls" ||
   fail "already-enrolled CA proceeds directly to enable"
+grep -q "Reboot into UEFI settings and set Secure Boot to Enabled" <<<"$out" ||
+  fail "User Mode re-enable with SecureBoot=0 instructs rebooting into UEFI settings"
+grep -qx "omarchy-system firmware" "$test_dir/enable-ca-enrolled.calls" ||
+  fail "User Mode re-enable with SecureBoot=0 reboots into UEFI firmware"
+
+root="$test_dir/enable-ca-enrolled-sbon/root"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case enable-ca-enrolled-sbon FAKE_STATUS_MODE=ca-enrolled FAKE_CONFIRM_ANSWERS=yes,yes)
+grep -qx "omarchy-system reboot" "$test_dir/enable-ca-enrolled-sbon.calls" ||
+  fail "User Mode enable with SecureBoot=1 already on uses a normal reboot"
 
 for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
   slug=${layout//\//-}
