@@ -25,3 +25,7 @@ require("default.hypr.workspace-layouts")
 -- After hypr/monitors.lua, so each monitor's mode, position and scale as
 -- chosen in the display panel win over a rule written there.
 require("default.hypr.monitor-settings")
+
+-- Last, so a monitor held dark while the displays are blanked stays disabled
+-- over every rule above when the config reloads.
+require("default.hypr.monitor-blank-hold")
