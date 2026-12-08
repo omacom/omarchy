@@ -117,13 +117,15 @@ run_remove "127.0.0.1:4000" >/dev/null
   fail "webapp remove deletes a launcher left nested by an older install"
 pass "webapp remove reaches a nested legacy launcher"
 
-# Removing by name on a machine with no applications directory yet must stay
-# quiet: omarchy-remove-gaming-xbox-cloud calls it without hiding stderr.
+# Removing by name on a machine with no applications directory yet must say
+# only that the app is missing: omarchy-remove-gaming-xbox-cloud calls it
+# without hiding stderr, so a find error would show there.
 noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
-  "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null)
-[[ -n $noise ]] &&
-  fail "webapp remove stays quiet with no applications directory" "$noise"
-pass "webapp remove stays quiet when there is no applications directory"
+  "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null) &&
+  fail "webapp remove fails when there is no applications directory"
+[[ $noise == "Web app not found: Xbox Cloud Gaming" ]] ||
+  fail "webapp remove reports only the missing app with no applications directory" "$noise"
+pass "webapp remove reports a missing app cleanly when there is no applications directory"
 
 # Path traversal names must not delete files outside the applications directory.
 touch "$tmp_dir/home/.local/share/victim.desktop"
@@ -179,6 +181,27 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
 [[ ! -e "$apps_dir/!!!.desktop" && ! -e "$icons_dir/$punct_icon.png" ]] ||
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
+
+# A name that is not an indexed web app or TUI must not delete the user's own
+# launcher of that name, or its icon. A dangling launcher symlink, which the
+# index cannot read, is still cleaned up.
+printf '[Desktop Entry]\nName=Foot\nExec=foot\nType=Application\n' >"$apps_dir/foot.desktop"
+touch "$icons_dir/foot.png"
+for command in omarchy-webapp-remove omarchy-tui-remove; do
+  HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+    "$ROOT/bin/$command" foot >/dev/null 2>&1 &&
+    fail "$command refuses a launcher that is not its kind"
+  [[ -f "$apps_dir/foot.desktop" && -f "$icons_dir/foot.png" ]] ||
+    fail "$command keeps a launcher and icon that are not its kind"
+
+  ln -s "$tmp_dir/missing.desktop" "$apps_dir/Stale.desktop"
+  HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+    "$ROOT/bin/$command" Stale >/dev/null ||
+    fail "$command accepts a dangling launcher symlink"
+  [[ ! -L "$apps_dir/Stale.desktop" ]] ||
+    fail "$command deletes a dangling launcher symlink"
+done
+pass "webapp and tui remove delete only launchers of their own kind"
 
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"
