@@ -31,6 +31,9 @@ printf 'systemctl %s\n' "$*" >>"$CALL_LOG"
 if [[ $args == *" start "* ]]; then
   exit "${START_STATUS:-0}"
 fi
+if [[ $args == *" enable "* ]]; then
+  exit "${ENABLE_STATUS:-0}"
+fi
 STUB
 chmod +x "$test_dir/bin/systemctl"
 
@@ -83,7 +86,7 @@ pass "--auto sets up the TPM agent on a TPM computer with nothing chosen"
 mkdir -p "$HOME/.ssh" "$HOME/dotfiles"
 cat >"$HOME/dotfiles/ssh_config" <<'CONFIG'
 Host *
-  IdentityAgent ${XDG_RUNTIME_DIR}/gcr/ssh
+  IdentityAgent ${XDG_RUNTIME_DIR}/gcr/ssh # old agent
   IdentityFile ~/.ssh/id_ed25519
 Host work
   IdentityAgent "~/.1password/agent.sock"
@@ -98,6 +101,28 @@ expected=$(sed 's#IdentityAgent ${XDG_RUNTIME_DIR}/gcr/ssh#IdentityAgent ${XDG_R
 [[ -L $HOME/.ssh/config ]] || fail "switching keeps a symlinked ssh config linked"
 cmp -s "$HOME/.ssh/config.bak" "$test_dir/ssh_config.orig" || fail "switching backs up the old ssh config"
 pass "switching points gcr's IdentityAgent at the TPM agent and keeps a backup"
+
+cp "$test_dir/ssh_config.orig" "$HOME/dotfiles/ssh_config"
+rm "$env_file"
+: >"$CALL_LOG"
+if ENABLE_STATUS=1 PATH="$test_dir/bin:$PATH" GCR_STATE=enabled OMARCHY_TPM_DEVICE="$test_dir/tpm" \
+  bash "$ROOT/bin/omarchy-security-ssh-agent" >/dev/null 2>&1; then
+  fail "switching reports an enable failure"
+fi
+cmp -s "$HOME/.ssh/config" "$test_dir/ssh_config.orig" || fail "an enable failure keeps the previous IdentityAgent"
+[[ ! -e $env_file ]] || fail "an enable failure keeps the previous login agent"
+
+chmod u-w "$HOME/dotfiles/ssh_config"
+: >"$CALL_LOG"
+if PATH="$test_dir/bin:$PATH" GCR_STATE=enabled OMARCHY_TPM_DEVICE="$test_dir/tpm" \
+  bash "$ROOT/bin/omarchy-security-ssh-agent" >/dev/null 2>&1; then
+  fail "switching reports a read-only gcr IdentityAgent config"
+fi
+[[ ! -e $env_file ]] || fail "a read-only config keeps the login agent unchanged"
+! set_up || fail "a read-only config leaves the TPM agent alone"
+! grep -q "disable --now gcr-ssh-agent.socket" "$CALL_LOG" || fail "a read-only config keeps gcr enabled"
+cmp -s "$HOME/.ssh/config" "$test_dir/ssh_config.orig" || fail "a read-only config is preserved"
+pass "failed switches keep gcr selected and retryable"
 
 touch "$test_dir/locked-tpm"
 chmod 000 "$test_dir/locked-tpm"
