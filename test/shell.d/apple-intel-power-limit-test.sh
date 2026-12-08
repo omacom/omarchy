@@ -130,16 +130,17 @@ assert_limits "$c" "28000000" "32200000" "1" "zero/unset RAPL limits are clamped
 # 7. --wait waits for late-appearing intel-rapl:0 during boot.
 c="$test_tmp/late-rapl"
 make_case "$c" "Apple Inc." "GenuineIntel" "45000000" "1" "0" "0"
-(
-  sleep 0.1
-  printf '125000000\n' >"$c/rapl/constraint_1_power_limit_uw"
-  printf '0\n' >"$c/rapl/enabled"
-  printf '100000000\n' >"$c/rapl/constraint_0_power_limit_uw"
-  printf '45000000\n' >"$c/rapl/constraint_0_max_power_uw"
-) &
-writer_pid=$!
-TEST_WAIT_ATTEMPTS=20 TEST_WAIT_INTERVAL=0.05 run_helper "$c" --wait
-wait "$writer_pid"
+ready="$test_tmp/ready-rapl"
+make_case "$ready" "Apple Inc." "GenuineIntel" "45000000"
+rmdir "$c/rapl"
+mkdir "$c/bin"
+# Publish the complete fixture when the helper first waits for it.
+cat >"$c/bin/sleep" <<'EOF'
+#!/bin/bash
+mv -T -- "$TEST_RAPL_READY" "$OMARCHY_RAPL_PATH"
+EOF
+chmod +x "$c/bin/sleep"
+PATH="$c/bin:$PATH" TEST_RAPL_READY="$ready/rapl" TEST_WAIT_ATTEMPTS=2 run_helper "$c" --wait
 assert_limits "$c" "45000000" "51750000" "1" "--wait clamps late-appearing intel-rapl:0"
 
 # 8. --wait logs a warning and exits 0 when intel-rapl:0 never appears.
