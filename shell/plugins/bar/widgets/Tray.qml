@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
@@ -168,6 +169,78 @@ BarWidget {
     activeTrayItem = item
     activeTrayAnchor = anchorItem
     trayMenuOpen = true
+  }
+
+  // Whether a left click on each item, by id, should call Activate (true) or
+  // open its menu (false, for apps on libappindicator such as Steam; see
+  // omarchy-tray-activate). Unset until the item's first left click has asked.
+  // Cleared whenever the tray changes, so an app that comes back, or a second
+  // item with the same id, is asked again.
+  property var activates: ({})
+  // Bumped by every new press on a tray icon, so an answer that comes back
+  // after another press on the tray opens nothing over it.
+  property int trayPressSerial: 0
+
+  Connections {
+    target: SystemTray.items
+    function onObjectInsertedPost(object: QtObject, index: int) {
+      root.activates = ({})
+    }
+    function onObjectRemovedPre(object: QtObject, index: int) {
+      root.activates = ({})
+    }
+  }
+
+  // An item's first left click goes through omarchy-tray-activate, which
+  // makes the Activate call itself and reports how it went, since
+  // Quickshell's activate() gives QML no result; later clicks use the answer
+  // straight away. Falls back to activate() when the item has no id to ask
+  // by, or another first click is still being answered.
+  function activateItem(item, anchorItem, mouse) {
+    var id = String(item.id || "")
+    if (id === "" || activateCall.running) {
+      item.activate()
+      return
+    }
+    activateCall.item = item
+    activateCall.anchorItem = anchorItem
+    activateCall.point = { x: mouse.x, y: mouse.y }
+    activateCall.serial = trayPressSerial
+    activateCall.command = ["omarchy-tray-activate", id]
+    activateCall.running = true
+  }
+
+  Process {
+    id: activateCall
+    property var item: null
+    property var anchorItem: null
+    property var point: ({ x: 0, y: 0 })
+    property int serial: 0
+    onExited: function(exitCode) {
+      var item = activateCall.item
+      var anchorItem = activateCall.anchorItem
+      activateCall.item = null
+      activateCall.anchorItem = null
+      // The item can be gone by now; its next click starts over anyway.
+      if (!item) return
+      var id = String(item.id)
+      if (exitCode === 1) {
+        // No Activate: open the menu, unless the tray was pressed again since.
+        root.activates[id] = false
+        if (anchorItem && activateCall.serial === root.trayPressSerial)
+          root.openTrayMenu(item, anchorItem, activateCall.point)
+      } else if (exitCode === 0 || exitCode === 3) {
+        // Activate was sent (3: with no clear answer); don't send it twice.
+        root.activates[id] = true
+      } else if (exitCode === 2) {
+        // The helper couldn't name the item (gone, or two share this id):
+        // click it as before, and don't ask again until the tray changes.
+        root.activates[id] = true
+        item.activate()
+      } else {
+        item.activate()
+      }
+    }
   }
 
   function trayIconSource(icon) {
@@ -976,6 +1049,10 @@ BarWidget {
       onEntered: if (root.bar) root.bar.showTooltip(trayItemRoot, root.trayTooltip(modelData))
       onExited: if (root.bar) root.bar.hideTooltip(trayItemRoot)
       onPressed: function(mouse) {
+        // The second press of a double-click on an item still being asked
+        // about is the same click, not a new one.
+        if (mouse.button !== Qt.LeftButton || activateCall.item !== trayItemRoot.modelData)
+          root.trayPressSerial++
         if (mouse.button === Qt.RightButton) {
           trayItemRoot.displayMenu(mouse)
           mouse.accepted = true
@@ -986,8 +1063,10 @@ BarWidget {
           mouse.accepted = true
         } else if (mouse.button === Qt.MiddleButton) {
           trayItemRoot.modelData.secondaryActivate()
-        } else if (trayItemRoot.modelData.onlyMenu) {
+        } else if (trayItemRoot.modelData.onlyMenu || root.activates[String(trayItemRoot.modelData.id)] === false) {
           trayItemRoot.displayMenu(mouse)
+        } else if (root.activates[String(trayItemRoot.modelData.id)] === undefined) {
+          root.activateItem(trayItemRoot.modelData, trayItemRoot, mouse)
         } else {
           trayItemRoot.modelData.activate()
         }
