@@ -413,19 +413,12 @@ Item {
     }
   }
 
-  PanelWindow {
+  // An OverlayWindow maps again when its output goes away and comes back, so a
+  // request open while the monitor sleeps or switches input still shows.
+  OverlayWindow {
     id: panel
-    // Right-to-left languages read this window mirrored.
-    Binding { target: panel.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
-    Binding { target: panel.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
-
-    visible: root.dialogVisible
-    anchors { top: true; bottom: true; left: true; right: true }
-    color: "transparent"
+    shown: root.dialogVisible
     WlrLayershell.namespace: "omarchy-polkit"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    exclusionMode: ExclusionMode.Ignore
 
     HoverHandler {
       onPointChanged: {
