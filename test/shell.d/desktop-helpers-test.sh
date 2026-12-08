@@ -26,6 +26,7 @@ test_fontconfig_defaults() (
   <include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include>
   <include>/etc/fonts/conf.d/50-user.conf</include>
   <include>/etc/fonts/conf.d/60-latin.conf</include>
+  <include ignore_missing="yes">/etc/fonts/conf.d/65-nonlatin.conf</include>
 </fontconfig>
 XML
 
@@ -35,6 +36,20 @@ XML
   [[ $sans == "Liberation Sans" && $serif == "Liberation Serif" ]] ||
     fail "stock fontconfig prefers Liberation Sans and Serif" "sans-serif: $sans; serif: $serif"
   pass "stock fontconfig prefers Liberation Sans and Serif"
+
+  local families
+  families=$(fc-list -f '%{family[0]}\n')
+  if [[ -r /etc/fonts/conf.d/65-nonlatin.conf &&
+        $families == *"Noto Sans CJK JP"* && $families == *"Noto Sans CJK KR"* &&
+        $families == *"Noto Serif CJK JP"* && $families == *"Noto Serif CJK KR"* ]]; then
+    sans=$(fc-match -f '%{family[0]}' :family=sans-serif:charset=9aa8)
+    serif=$(fc-match -f '%{family[0]}' serif:charset=9aa8)
+    [[ $sans == "Noto Sans CJK JP" && $serif == "Noto Serif CJK JP" ]] ||
+      fail "untagged Han keeps Japanese forms with distro fallbacks loaded" "sans-serif: $sans; serif: $serif"
+    pass "untagged Han keeps Japanese forms with distro fallbacks loaded"
+  else
+    skip "untagged Han fallback requires the Japanese and Korean Noto CJK families and distro fallbacks"
+  fi
 
   cat >"$XDG_CONFIG_HOME/fontconfig/fonts.conf" <<'XML'
 <?xml version="1.0"?>
