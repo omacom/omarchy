@@ -77,17 +77,53 @@ PanelWindow {
 
   Item {
     id: field
-    visible: window.shell.phase === "password"
+    // Fades rather than blinks as the progress bar takes its place. It stays
+    // while the login screen checks the password in it (greeter.qml).
+    readonly property bool checking: window.shell.phase === "checking"
+    opacity: window.shell.phase === "password" || checking ? 1 : 0
+    visible: opacity > 0
+    Behavior on opacity {
+      NumberAnimation { duration: field.opacity > 0.5 ? 150 : 220; easing.type: Easing.OutCubic }
+    }
     onVisibleChanged: if (!visible) {
       pointer.moved = false
       window.reveal(false)
     }
     width: 286
     height: 48
-    x: (parent.width - width) / 2
+    x: (parent.width - width) / 2 + shake
     y: logo.y + logo.height + 40
 
-    readonly property color color: window.password.failed ? window.colors.error : window.colors.foreground
+    // While the password is checked, a pulse runs along its dots.
+    property real wave: 0
+    NumberAnimation on wave {
+      running: field.checking
+      from: 0
+      to: 1
+      duration: 900
+      loops: Animation.Infinite
+    }
+
+    // A refused password shakes the field, and the lock beside it, once.
+    property real shake: 0
+    SequentialAnimation {
+      id: refused
+      NumberAnimation { target: field; property: "shake"; to: -8; duration: 50; easing.type: Easing.OutQuad }
+      NumberAnimation { target: field; property: "shake"; to: 7; duration: 70; easing.type: Easing.OutQuad }
+      NumberAnimation { target: field; property: "shake"; to: -4; duration: 60; easing.type: Easing.OutQuad }
+      NumberAnimation { target: field; property: "shake"; to: 0; duration: 50; easing.type: Easing.OutQuad }
+    }
+    Connections {
+      target: window.password
+      function onFailedChanged() {
+        if (window.password.failed) refused.restart()
+      }
+    }
+
+    property color color: window.password.failed ? window.colors.error : window.colors.foreground
+    Behavior on color {
+      ColorAnimation { duration: 160; easing.type: Easing.OutCubic }
+    }
     // Where the dots or the shown password stop, 8px before the eye.
     readonly property real contentEnd: width - eye.anchors.rightMargin - eye.width - 8
 
@@ -159,6 +195,7 @@ PanelWindow {
         height: 7
         radius: 3.5
         color: window.colors.foreground
+        opacity: field.checking ? 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * (field.wave - index / 10)), 2) : 1
       }
     }
   }
@@ -224,7 +261,11 @@ PanelWindow {
   }
 
   Rectangle {
-    visible: window.shell.phase === "progress"
+    opacity: window.shell.phase === "progress" ? 1 : 0
+    visible: opacity > 0
+    Behavior on opacity {
+      NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
     width: 300
     height: 10
     x: (parent.width - width) / 2
@@ -238,12 +279,41 @@ PanelWindow {
     }
   }
 
-  // A boot hook's message, under the field or the bar.
-  Text {
+  // The fingerprint reader, under the field, while the login screen's PAM
+  // stack has it listening (greeter.qml). The boot splash has none.
+  Fingerprint {
+    id: reader
+    width: 44
     x: (parent.width - width) / 2
-    y: field.y + field.height + 24
+    y: field.y + field.height + 30
+    mode: window.shell.fingerprint ?? "off"
+    color: window.colors.foreground
+    accent: window.colors.accent
+    error: window.colors.error
+  }
+
+  // A boot hook's message or the reader's, under the field or the bar, below
+  // the reader while it shows. A new one fades in over the last.
+  Text {
+    id: note
+    readonly property string wanted: window.shell.message ?? ""
+    // Not `shown`: that is the shown password's id.
+    property string current: wanted
+    onWantedChanged: swap.restart()
+    SequentialAnimation {
+      id: swap
+      NumberAnimation { target: note; property: "opacity"; to: 0; duration: 100; easing.type: Easing.OutCubic }
+      ScriptAction { script: note.current = note.wanted }
+      NumberAnimation { target: note; property: "opacity"; to: 1; duration: 200; easing.type: Easing.OutCubic }
+    }
+
+    x: (parent.width - width) / 2
+    y: field.y + field.height + (reader.visible ? 30 + reader.height + 20 : 24)
+    Behavior on y {
+      NumberAnimation { duration: 220; easing.type: Easing.Bezier; easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1] }
+    }
     width: Math.min(implicitWidth, parent.width - 80)
-    text: window.shell.message ?? ""
+    text: note.current
     textFormat: Text.PlainText
     elide: Text.ElideRight
     font.family: mono.name
