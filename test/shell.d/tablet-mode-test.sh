@@ -12,8 +12,8 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 # A fake /sys/class/input: one device per "name|switch bitmap" argument.
 input_class() {
-  local dir="$test_tmp/input-$RANDOM" index=0 device
-  mkdir -p "$dir"
+  local dir index=0 device
+  dir=$(mktemp -d "$test_tmp/input-XXXXXX")
   for device in "$@"; do
     mkdir -p "$dir/input$index/capabilities"
     printf '%s\n' "${device%%|*}" >"$dir/input$index/name"
@@ -98,3 +98,14 @@ fi
 kill "$bystander"
 [[ ! -e $runtime/omarchy-touch-keyboard/process ]] || fail "hide forgets a stale keyboard record"
 pass "hide never signals a process that is not the recorded keyboard"
+
+# A keyboard that exits at once (no compositor, a rejected font) is a failed
+# show, not a recorded keyboard: here a copy of sleep, which rejects wvkbd's flags.
+fake_bin="$test_tmp/bin"
+mkdir -p "$fake_bin"
+cp "$(command -v sleep)" "$fake_bin/wvkbd-mobintl"
+if PATH="$fake_bin:$PATH" XDG_RUNTIME_DIR="$runtime" bash "$keyboard" show; then
+  fail "show reports a keyboard that died at start"
+fi
+[[ ! -e $runtime/omarchy-touch-keyboard/process ]] || fail "show records a keyboard that died at start"
+pass "show reports a keyboard that died at start"

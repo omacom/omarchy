@@ -7,8 +7,8 @@
 # A convertible folded into tablet mode has no keyboard to reach. Its
 # tablet-mode switch runs `show` and `hide` (default/hypr/bindings/utilities.lua);
 # Trigger > Hardware runs `toggle`. Show starts wvkbd already visible, in the
-# current theme's colors and font, and hide stops it, so a theme change never
-# leaves a stale keyboard behind and nothing runs while the keyboard is away.
+# current theme's colors and font, and hide stops it, so nothing runs while
+# the keyboard is away and the next show picks up a theme changed meanwhile.
 # The keyboard floats over the bottom of the screen instead of resizing windows.
 
 set -euo pipefail
@@ -44,8 +44,9 @@ running() {
   [[ $pid =~ ^[1-9][0-9]*$ && $started =~ ^[0-9]+$ ]] || return 1
   IFS= read -r stat 2>/dev/null <"/proc/$pid/stat" || return 1
   read -ra fields <<<"${stat##*) }"
-  [[ ${fields[0]:-} != "Z" && ${fields[19]:-} == "$started" ]] || return 1
+  [[ ${fields[0]:-} != "Z" && ${fields[19]:-} == $started ]] || return 1
   executable=$(readlink "/proc/$pid/exe" 2>/dev/null) || return 1
+  # Quoted so a path holding glob characters compares literally.
   [[ ${executable%" (deleted)"} == "$binary" ]]
 }
 
@@ -100,14 +101,33 @@ show() {
     --press "$pressed" --press-sp "$pressed" --swipe "$pressed" --swipe-sp "$pressed" \
     --text "$text" --text-sp "$text" --text-press "$background" --text-press-sp "$background" \
     >/dev/null 2>&1 </dev/null 9>&- &
-  pid=$!
+  local child=$! stat executable attempt
+  local -a fields
   disown
 
-  local stat
-  local -a fields
-  IFS= read -r stat 2>/dev/null <"/proc/$pid/stat" || return 1
-  read -ra fields <<<"${stat##*) }"
-  printf '%s %s %s\n' "$pid" "${fields[19]}" "$binary" >"$state/process"
+  # Record the keyboard only once the child has become wvkbd: until then a hide
+  # would not recognise it, drop the record and leave the keyboard on screen.
+  for (( attempt = 0; attempt < 40; attempt++ )); do
+    executable=$(readlink "/proc/$child/exe" 2>/dev/null) || break
+    if [[ ${executable%" (deleted)"} == "$binary" ]]; then
+      IFS= read -r stat 2>/dev/null <"/proc/$child/stat" || break
+      read -ra fields <<<"${stat##*) }"
+      printf '%s %s %s\n' "$child" "${fields[19]}" "$binary" >"$state/process"
+      # A keyboard that cannot start (no compositor, a rejected font) exits at once.
+      sleep 0.2
+      if running; then
+        return 0
+      fi
+      break
+    fi
+    sleep 0.025
+  done
+
+  rm -f "$state/process"
+  if [[ $action == "toggle" ]]; then
+    omarchy-notification-send "Touch keyboard" "The touch keyboard could not start."
+  fi
+  return 1
 }
 
 case $action in
