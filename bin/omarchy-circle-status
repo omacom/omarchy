@@ -130,8 +130,6 @@ for slug in "${SLUGS[@]}"; do
     elif [[ $via == "lan" ]]; then
       if [[ -n $LAN_AVAHI_HOSTS ]] && grep -qxF "${addr,,}" <<<"$LAN_AVAHI_HOSTS"; then
         state="reachable"
-      else
-        state="offline"
       fi
     fi
   fi

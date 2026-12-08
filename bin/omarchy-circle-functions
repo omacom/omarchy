@@ -387,7 +387,7 @@ circle_render_ssh_config() {
         fi
       fi
       printf '  ControlMaster auto\n'
-      printf '  ControlPath "%s/cm-%%C"\n' "$CIRCLE_RUNTIME_DIR"
+      printf '  ControlPath "%s/cm-%s-%%C"\n' "$CIRCLE_RUNTIME_DIR" "$slug"
       printf '  ControlPersist 10m\n'
       printf '  ServerAliveInterval 5\n'
       printf '  ServerAliveCountMax 2\n'

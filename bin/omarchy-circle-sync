@@ -304,7 +304,7 @@ open_sync_firewall() {
     echo "omarchy-circle-sync: could not open firewall port $port/tcp for ~/Circle sync." >&2
     return 1
   fi
-  if ! grep -q "Status: active" <<<"$status_out" || grep -q "omarchy-circle-sync" <<<"$status_out"; then
+  if ! grep -q "Status: active" <<<"$status_out" || grep -qE "(^|[[:space:]])${port}/tcp.*omarchy-circle-sync" <<<"$status_out"; then
     return 0
   fi
 
@@ -323,7 +323,7 @@ close_sync_firewall() {
   if ! status_out=$(run_privileged "Circle needs to check the firewall before closing sync port $port" ufw status 2>/dev/null); then
     return 0
   fi
-  if ! grep -q "omarchy-circle-sync" <<<"$status_out"; then
+  if ! grep -qE "(^|[[:space:]])${port}/tcp.*omarchy-circle-sync" <<<"$status_out"; then
     return 0
   fi
 
@@ -422,7 +422,7 @@ PROBE
       --arg s "$slug" \
       --arg id "$r_id" \
       --argjson port "$r_port" \
-      '.peers[$s].syncthing_id = $id | .peers[$s].sync_port = $port'
+      'if .peers[$s] != null and (((.peers[$s].outbound // []) | index("sync")) != null) then .peers[$s].syncthing_id = $id | .peers[$s].sync_port = $port else . end'
 
     local peer_via self_addr=""
     peer_via=$(jq -r --arg s "$slug" '.peers[$s].via // "ssh"' "$CIRCLE_CONFIG")
@@ -466,7 +466,6 @@ cmd_on() {
   fi
 
   circle_sync_ensure_identity
-  circle_jq_update '.sync.enabled = true | .sync.peers = (.sync.peers // {})'
 
   local port dev_id
   port=$(jq -r '.self.sync_port // 22737' "$CIRCLE_CONFIG")
@@ -483,6 +482,8 @@ cmd_on() {
   else
     systemctl --user enable --now "$CIRCLE_SYNC_SERVICE"
   fi
+
+  circle_jq_update '.sync.enabled = true | .sync.peers = (.sync.peers // {})'
 
   echo "Circle file sharing is on."
   echo "  Folder:    $CIRCLE_SYNC_FOLDER"
@@ -535,33 +536,54 @@ cmd_register_peer() {
   fi
 
   circle_ensure_config
+  circle_lock_acquire
   local enabled
   enabled=$(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG")
   if [[ $enabled != "true" ]]; then
+    circle_lock_release
     echo "omarchy-circle-sync: file sharing is not turned on on this machine." >&2
     exit 1
   fi
 
-  if circle_peer_exists "$slug"; then
-    local has_sync
-    has_sync=$(jq -r --arg s "$slug" '(.peers[$s].outbound // []) | index("sync") != null' "$CIRCLE_CONFIG")
-    if [[ $has_sync != "true" ]]; then
-      echo "omarchy-circle-sync: peer '$slug' does not have sync permission on this machine." >&2
-      exit 1
-    fi
-    circle_jq_update \
-      --arg s "$slug" \
-      --arg id "$dev_id" \
-      --argjson port "$port" \
-      '.peers[$s].syncthing_id = $id | .peers[$s].sync_port = $port'
-  else
-    circle_jq_update \
-      --arg s "$slug" \
-      --arg id "$dev_id" \
-      --arg addr "$addr" \
-      --argjson port "$port" \
-      '.sync.peers = ((.sync.peers // {}) + {($s): {syncthing_id: $id, address: $addr, sync_port: $port}})'
+  local excluded_match
+  excluded_match=$(jq -r --arg id "$dev_id" '
+    (.peers // {} | to_entries[] | select((.value.syncthing_id // "") == $id and (((.value.outbound // []) | index("sync")) == null)) | .key) // empty
+  ' "$CIRCLE_CONFIG" | head -n1)
+  if [[ -n $excluded_match ]]; then
+    circle_lock_release
+    echo "omarchy-circle-sync: device is excluded from sync on this machine (peer '$excluded_match')." >&2
+    exit 1
   fi
+
+  local target_slug=""
+  if circle_peer_exists "$slug"; then
+    target_slug="$slug"
+  else
+    target_slug=$(jq -r --arg id "$dev_id" '
+      (.peers // {} | to_entries[] | select((.value.syncthing_id // "") == $id) | .key) // empty
+    ' "$CIRCLE_CONFIG" | head -n1)
+  fi
+
+  if [[ -z $target_slug ]]; then
+    circle_lock_release
+    echo "omarchy-circle-sync: peer '$slug' is not enrolled in Circle on this machine. Run 'omarchy circle add' first." >&2
+    exit 1
+  fi
+
+  local has_sync
+  has_sync=$(jq -r --arg s "$target_slug" '((.peers[$s].outbound // []) | index("sync")) != null' "$CIRCLE_CONFIG")
+  if [[ $has_sync != "true" ]]; then
+    circle_lock_release
+    echo "omarchy-circle-sync: peer '$target_slug' does not have sync permission on this machine." >&2
+    exit 1
+  fi
+
+  circle_jq_update \
+    --arg s "$target_slug" \
+    --arg id "$dev_id" \
+    --argjson port "$port" \
+    '.peers[$s].syncthing_id = $id | .peers[$s].sync_port = $port'
+  circle_lock_release
 
   circle_sync_reconcile
   circle_notify_shell

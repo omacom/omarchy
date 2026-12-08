@@ -188,7 +188,7 @@ if [[ $VIA_OVERRIDE != "ssh" && $VIA_OVERRIDE != "lan" ]]; then
 fi
 
 if [[ $VIA == "ssh" ]]; then
-  if [[ $VIA_OVERRIDE == "lan" ]] || circle_is_local_host "$RAW_HOST" || circle_is_local_host "$CONNECT_ADDR"; then
+  if [[ $VIA_OVERRIDE == "lan" ]] || { [[ -z $VIA_OVERRIDE ]] && { circle_is_local_host "$RAW_HOST" || circle_is_local_host "$CONNECT_ADDR"; }; }; then
     VIA="lan"
     LAN_HOST="$CONNECT_ADDR"
   fi
@@ -432,6 +432,15 @@ if [[ -n $CIRCLE_SELF_IDENTITY_AGENT && $CIRCLE_SELF_IDENTITY_AGENT != "$SELF_ID
 fi
 
 circle_lock_acquire
+EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
+if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
+  circle_lock_release
+  echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
+  echo "  Pinned:  $(circle_pubkey_fingerprint "$EXISTING_PIN")" >&2
+  echo "  Scanned: $HOST_KEY_FP" >&2
+  echo "Refusing to overwrite the pinned host key. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+  exit 1
+fi
 circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
 
 circle_jq_update \

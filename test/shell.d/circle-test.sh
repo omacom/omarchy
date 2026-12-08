@@ -427,20 +427,28 @@ grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail 
 grep -q -- "--register-peer" "$test_dir/register.log" || fail "sync on pushes local Device ID to ready peers"
 pass "sync on writes locked-down Syncthing 2 config.xml and pairs ready peers"
 
-# Revoking -sync immediately removes peer from config.xml and blocks re-registration.
+# Revoking -sync immediately removes peer from config.xml and blocks re-registration even under a different alias.
 run_circle trust nyc-a2 -sync >/dev/null
 ! grep -q "$peer_st_id" "$st_cfg" || fail "trust -sync immediately removes peer from config.xml" "$(<"$st_cfg")"
 if run_circle sync --register-peer nyc-a2 "$peer_st_id" 100.121.105.104 22737 >/dev/null 2>&1; then
   fail "sync --register-peer must refuse a peer whose sync scope was revoked"
 fi
+if run_circle sync --register-peer other-alias "$peer_st_id" 100.121.105.104 22737 >/dev/null 2>&1; then
+  fail "sync --register-peer must refuse an excluded device even under a different peer alias"
+fi
 run_circle trust nyc-a2 +sync >/dev/null
 grep -q "$peer_st_id" "$st_cfg" || fail "trust +sync restores peer to config.xml" "$(<"$st_cfg")"
 pass "trust -sync/+sync reconciles Syncthing config.xml immediately"
 
-# Inbound peer registration adds a sync-only peer when file sharing is on.
+# Inbound peer registration requires local Circle enrollment and refuses unknown devices.
+if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
+  fail "sync --register-peer must refuse an unenrolled peer"
+fi
+jq --arg id "" '.peers["desk"] = {kind:"machine", via:"ssh", reach:"anywhere", ssh_host:"100.64.0.50", ssh_user:"dhh", ssh_port:22, outbound:["sync"], inbound:[]}' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null
-grep -q "<device id=\"$peer2_st_id\" name=\"desk\"" "$st_cfg" || fail "sync --register-peer adds device to config.xml" "$(<"$st_cfg")"
-pass "sync --register-peer registers inbound sync device when file sharing is on"
+grep -q "<device id=\"$peer2_st_id\" name=\"desk\"" "$st_cfg" || fail "sync --register-peer updates enrolled peer in config.xml" "$(<"$st_cfg")"
+run_circle remove desk >/dev/null
+pass "sync --register-peer requires local approval and updates enrolled sync peer"
 
 # Removing nyc-a2 immediately drops it from config.xml.
 run_circle remove nyc-a2 >/dev/null 2>&1
@@ -692,7 +700,21 @@ grep -q "LAN only" <<<"$lan_out" || fail "adding .local peer without Tailscale a
 [[ $(jq -r '.peers["studio-desk"].reach' "$cfg") == "local" ]] || fail ".local peer stores reach=local"
 grep -A4 '^Host studio-desk$' "$ssh_cfg" | grep -q 'HostName studio-desk.local' ||
   fail "ssh_config routes lan peer to .local hostname with pinned HostKeyAlias" "$(<"$ssh_cfg")"
-pass "add enrolls .local peer as LAN-only when Tailscale is absent on peer"
+grep -A14 '^Host studio-desk$' "$ssh_cfg" | grep -q 'ControlPath ".*/cm-studio-desk-%C"' ||
+  fail "ssh_config isolates ControlPath per Circle peer" "$(<"$ssh_cfg")"
+# Explicit --via ssh must not be rewritten to lan even for a private IP.
+run_circle add 192.168.1.99 --name raw-ssh --via ssh >/dev/null
+[[ $(jq -r '.peers["raw-ssh"].via' "$cfg") == "ssh" ]] || fail "--via ssh preserves ssh transit for private IP"
+run_circle remove raw-ssh >/dev/null
+# LAN peer without Avahi advertisement remains 'configured' (not 'offline') so direct SSH/Drop actions stay usable.
+cat >"$test_dir/bin/avahi-browse" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+chmod +x "$test_dir/bin/avahi-browse"
+lan_state=$(run_circle status --json | jq -r '.peers[] | select(.name == "studio-desk") | .state')
+[[ $lan_state == "configured" ]] || fail "LAN peer without Avahi advertisement stays configured" "$lan_state"
+pass "add enrolls .local peer as LAN-only, isolates ControlPath, honors --via ssh, and keeps unadvertised LAN peers usable"
 
 # When a .local peer also reports a Tailscale IP during probe (and local Tailscale is up), it auto-graduates to Anywhere and dual-homes Syncthing.
 peer3_st_id="4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD"
