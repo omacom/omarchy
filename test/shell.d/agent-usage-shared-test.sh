@@ -827,6 +827,8 @@ if collectors.zstd is not None:
     f"16x the frames took {dsh_large / dsh_small:.1f}x the CPU time" if dsh_small and dsh_large is not None else "wrong output",
   )
   del dsh_records, dsh_frames
+else:
+  print("ok - Python has no compression.zstd; skipping dsh_decompress checks # SKIP")
 
 # --------------------------------------------------------------- opencode
 
