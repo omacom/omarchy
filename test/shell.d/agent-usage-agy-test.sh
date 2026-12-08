@@ -46,10 +46,12 @@ def agy(routes):
     return collect("agy", "--force"), http
 
 
-# The child inherits both agy's output streams and a lock for its lifetime.
+# The child ignores SIGTERM and inherits agy's output streams and lock.
 start_mcp = """exec 9>"$HOME/mcp.lock"
 /usr/bin/flock -x 9
+trap '' TERM
 /usr/bin/sleep 60 &
+trap - TERM
 """
 
 
@@ -189,9 +191,13 @@ expect("an agy sign-in prompt at the deadline keeps stale limits without schedul
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
 
-agy_bin.write_text("#!/bin/bash\nexec /usr/bin/sleep 60\n")
+(home() / "mcp.lock").unlink()
+agy_bin.write_text(f"""#!/bin/bash
+{start_mcp}exec /usr/bin/sleep 60
+""")
 with patch.object(collector, "AGY_USAGE_TIMEOUT_MS", 2000), FakeHttp({}) as http:
   record = run_main(collector, "--force")
+check_mcp_stopped("a silent agy timeout stops the child")
 expect("a silent agy timeout still schedules a retry",
        (record["retryAdvised"], record["limitsStale"], http.requests),
        (True, True, []), record)
