@@ -307,6 +307,9 @@ ShellRoot {
         if (!root.heard) {
           root.silent += 1
           root.reader.end()
+          // A reader silent from the start never left "off"; once its retries
+          // are over it still asks for Enter, which tries it again.
+          if (root.readerGone) root.reader.status = "ended"
         }
         return
       }
