@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Vypnúť SSH agenta gcr",
     "description": "Zastaviť SSH agenta gcr, aby SSH používalo vlastného agenta, ktorého si nastavíte sami"
+  },
+  "appearance.voice-effect": {
+    "label": "Hlasový efekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonické stuhy"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo zatmenia"
+  },
+  "setup.default.voice": {
+    "label": "Hlas",
+    "title": "Predvolený hlas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Žena"
+  },
+  "setup.default.voice.man": {
+    "label": "Muž"
   }
 }

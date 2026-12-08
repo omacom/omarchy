@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Zima Wakala wa SSH wa gcr",
     "description": "Simamisha wakala wa SSH wa gcr, ili SSH itumie uliyoiweka mwenyewe"
+  },
+  "appearance.voice-effect": {
+    "label": "Athari ya Sauti"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Riboni za Harmoniki"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo ya Kupatwa"
+  },
+  "setup.default.voice": {
+    "label": "Sauti",
+    "title": "Sauti Chaguomsingi"
+  },
+  "setup.default.voice.woman": {
+    "label": "Mwanamke"
+  },
+  "setup.default.voice.man": {
+    "label": "Mwanaume"
   }
 }

@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Matikan Ejen SSH gcr",
     "description": "Hentikan ejen SSH gcr supaya SSH menggunakan ejen yang anda sediakan sendiri"
+  },
+  "appearance.voice-effect": {
+    "label": "Kesan Suara"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Reben Harmonik"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo Gerhana"
+  },
+  "setup.default.voice": {
+    "label": "Suara",
+    "title": "Suara Lalai"
+  },
+  "setup.default.voice.woman": {
+    "label": "Wanita"
+  },
+  "setup.default.voice.man": {
+    "label": "Lelaki"
   }
 }

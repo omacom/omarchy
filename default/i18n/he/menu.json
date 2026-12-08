@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "כיבוי סוכן SSH של gcr",
     "description": "עצירת סוכן SSH של gcr, כדי ש־SSH ישתמש בסוכן שהגדרת בעצמך"
+  },
+  "appearance.voice-effect": {
+    "label": "אפקט קולי"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "סרטים הרמוניים"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "הילת ליקוי"
+  },
+  "setup.default.voice": {
+    "label": "קול",
+    "title": "קול ברירת מחדל"
+  },
+  "setup.default.voice.woman": {
+    "label": "אישה"
+  },
+  "setup.default.voice.man": {
+    "label": "גבר"
   }
 }

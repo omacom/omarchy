@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH 에이전트 끄기",
     "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기"
+  },
+  "appearance.voice-effect": {
+    "label": "음성 효과"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "하모닉 리본"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "이클립스 헤일로"
+  },
+  "setup.default.voice": {
+    "label": "음성",
+    "title": "기본 음성"
+  },
+  "setup.default.voice.woman": {
+    "label": "여성"
+  },
+  "setup.default.voice.man": {
+    "label": "남성"
   }
 }

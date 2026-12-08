@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Sammuta gcr SSH-agentti",
     "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia"
+  },
+  "appearance.voice-effect": {
+    "label": "Äänitehoste"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniset nauhat"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Pimennyksen sädekehä"
+  },
+  "setup.default.voice": {
+    "label": "Ääni",
+    "title": "Oletusääni"
+  },
+  "setup.default.voice.woman": {
+    "label": "Nainen"
+  },
+  "setup.default.voice.man": {
+    "label": "Mies"
   }
 }

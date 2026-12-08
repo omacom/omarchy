@@ -562,6 +562,8 @@
   "update.systemPackages": "به‌روزرسانی بسته‌های سیستم",
   "update.waitingKeyringSync": "در انتظار پایان %1 پیش از به‌روزرسانی...",
   "update.whatsNew": "تازه‌ها: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "هنوز هیچ مدل صوتی تنظیم نشده است. در ترمینال دستور 'omarchy models use best voice' را اجرا کنید.",
   "weather.status": "%1  ·  دما %2  ·  باد %3",
   "weather.unavailable": "آب‌وهوا در دسترس نیست",
   "webapp.iconPlaceholder": "favicon به‌صورت خودکار دریافت نشد. URL نماد PNG یا نام نماد را وارد کنید",

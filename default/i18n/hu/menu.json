@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH-ügynök kikapcsolása",
     "description": "A gcr SSH-ügynökének leállítása, hogy az SSH egy saját beállításút használjon"
+  },
+  "appearance.voice-effect": {
+    "label": "Hangeffektus"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonikus szalagok"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Fogyatkozási fénykör"
+  },
+  "setup.default.voice": {
+    "label": "Hang",
+    "title": "Alapértelmezett hang"
+  },
+  "setup.default.voice.woman": {
+    "label": "Nő"
+  },
+  "setup.default.voice.man": {
+    "label": "Férfi"
   }
 }

@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH এজেন্ট বন্ধ",
     "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
+  },
+  "appearance.voice-effect": {
+    "label": "ভয়েস ইফেক্ট"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "হারমোনিক রিবন"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "গ্রহণের প্রভা"
+  },
+  "setup.default.voice": {
+    "label": "ভয়েস",
+    "title": "ডিফল্ট ভয়েস"
+  },
+  "setup.default.voice.woman": {
+    "label": "নারী"
+  },
+  "setup.default.voice.man": {
+    "label": "পুরুষ"
   }
 }

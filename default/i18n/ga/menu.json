@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Múch Gníomhaire SSH gcr",
     "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin"
+  },
+  "appearance.voice-effect": {
+    "label": "Éifeacht Gutha"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Ribíní Armónacha"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Hala Éiclipse"
+  },
+  "setup.default.voice": {
+    "label": "Guth",
+    "title": "Guth Réamhshocraithe"
+  },
+  "setup.default.voice.woman": {
+    "label": "Bean"
+  },
+  "setup.default.voice.man": {
+    "label": "Fear"
   }
 }

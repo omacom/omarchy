@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "خاموش کردن عامل SSH ‏gcr",
     "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند"
+  },
+  "appearance.voice-effect": {
+    "label": "جلوهٔ صوتی"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "روبان‌های هارمونیک"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "هالهٔ کسوف"
+  },
+  "setup.default.voice": {
+    "label": "صدا",
+    "title": "صدای پیش‌فرض"
+  },
+  "setup.default.voice.woman": {
+    "label": "زن"
+  },
+  "setup.default.voice.man": {
+    "label": "مرد"
   }
 }

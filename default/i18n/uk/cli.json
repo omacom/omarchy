@@ -580,6 +580,8 @@
   "update.systemPackages": "Оновити системні пакунки",
   "update.waitingKeyringSync": "Очікування завершення %1 перед оновленням...",
   "update.whatsNew": "Що нового: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Голосову модель ще не налаштовано. Виконайте 'omarchy models use best voice' у терміналі.",
   "weather.status": "%1  ·  Темп. %2  ·  Вітер %3",
   "weather.unavailable": "Погода недоступна",
   "webapp.iconPlaceholder": "Не вдалося автоматично отримати favicon. Введіть URL піктограми PNG або назву піктограми",

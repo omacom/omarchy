@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "ปิด gcr SSH Agent",
     "description": "หยุด SSH agent ของ gcr เพื่อให้ SSH ใช้ agent ที่คุณตั้งค่าเอง"
+  },
+  "appearance.voice-effect": {
+    "label": "เอฟเฟกต์เสียง"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ริบบิ้นฮาร์มอนิก"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "รัศมีคราส"
+  },
+  "setup.default.voice": {
+    "label": "เสียง",
+    "title": "เสียงเริ่มต้น"
+  },
+  "setup.default.voice.woman": {
+    "label": "ผู้หญิง"
+  },
+  "setup.default.voice.man": {
+    "label": "ผู้ชาย"
   }
 }

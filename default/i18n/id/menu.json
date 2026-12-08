@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Matikan Agen SSH gcr",
     "description": "Hentikan agen SSH gcr agar SSH menggunakan agen yang Anda atur sendiri"
+  },
+  "appearance.voice-effect": {
+    "label": "Efek Suara"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Pita Harmonik"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo Gerhana"
+  },
+  "setup.default.voice": {
+    "label": "Suara",
+    "title": "Suara bawaan"
+  },
+  "setup.default.voice.woman": {
+    "label": "Perempuan"
+  },
+  "setup.default.voice.man": {
+    "label": "Laki-laki"
   }
 }

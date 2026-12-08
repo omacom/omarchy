@@ -562,6 +562,8 @@
   "update.systemPackages": "Актуализиране на системните пакети",
   "update.waitingKeyringSync": "Изчакване %1 да завърши преди актуализиране...",
   "update.whatsNew": "Какво ново: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Все още няма настроен гласов модел. Изпълнете 'omarchy models use best voice' в терминал.",
   "weather.status": "%1  ·  Темп. %2  ·  Вятър %3",
   "weather.unavailable": "Няма информация за времето",
   "webapp.iconPlaceholder": "Не можа да се изтегли favicon автоматично. Въведи URL на PNG икона или име на икона",

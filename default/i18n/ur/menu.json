@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH ایجنٹ بند کریں",
     "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے"
+  },
+  "appearance.voice-effect": {
+    "label": "آواز کا اثر"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ہم آہنگ ربن"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "گرہن ہالہ"
+  },
+  "setup.default.voice": {
+    "label": "آواز",
+    "title": "طے شدہ آواز"
+  },
+  "setup.default.voice.woman": {
+    "label": "عورت"
+  },
+  "setup.default.voice.man": {
+    "label": "مرد"
   }
 }

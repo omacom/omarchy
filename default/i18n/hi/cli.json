@@ -562,6 +562,8 @@
   "update.systemPackages": "सिस्टम पैकेज अपडेट करें",
   "update.waitingKeyringSync": "अपडेट करने से पहले %1 के समाप्त होने की प्रतीक्षा...",
   "update.whatsNew": "नया क्या है: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "अभी कोई वॉइस मॉडल सेटअप नहीं है। टर्मिनल में 'omarchy models use best voice' चलाएँ।",
   "weather.status": "%1  ·  तापमान %2  ·  हवा %3",
   "weather.unavailable": "मौसम उपलब्ध नहीं",
   "webapp.iconPlaceholder": "फ़ैविकॉन अपने आप नहीं मिला। PNG आइकॉन URL या आइकॉन नाम डालें",

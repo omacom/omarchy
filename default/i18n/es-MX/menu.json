@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Apagar agente SSH de gcr",
     "description": "Detiene el agente SSH de gcr para que SSH use uno que configures tú"
+  },
+  "appearance.voice-effect": {
+    "label": "Efecto de voz"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Cintas armónicas"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo de eclipse"
+  },
+  "setup.default.voice": {
+    "label": "Voz",
+    "title": "Voz predeterminada"
+  },
+  "setup.default.voice.woman": {
+    "label": "Mujer"
+  },
+  "setup.default.voice.man": {
+    "label": "Hombre"
   }
 }

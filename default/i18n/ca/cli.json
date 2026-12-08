@@ -571,6 +571,8 @@
   "update.systemPackages": "Actualitzar els paquets del sistema",
   "update.waitingKeyringSync": "S'està esperant que %1 acabi abans d'actualitzar...",
   "update.whatsNew": "Novetats: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Encara no hi ha cap model de veu configurat. Executa 'omarchy models use best voice' en un terminal.",
   "weather.status": "%1  ·  Temp %2  ·  Vent %3",
   "weather.unavailable": "Temps no disponible",
   "webapp.iconPlaceholder": "No s'ha pogut obtenir el favicon automàticament. Introdueix l'URL de la icona PNG o el nom de la icona",
