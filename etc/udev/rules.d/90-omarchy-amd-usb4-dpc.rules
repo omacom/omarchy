@@ -5,3 +5,9 @@
 ACTION=="add|change", SUBSYSTEM=="thunderbolt", ENV{DEVTYPE}=="thunderbolt_device", KERNEL!="*-0", ENV{USB4_TYPE}!="host", ATTR{authorized}=="1", \
   TEST=="/usr/bin/omarchy-hw-usb4-dpc-recover", \
   RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-hw-usb4-dpc-recover %k"
+
+# Also clear a latched root port after a surprise unplug so ACPI GPE10 does not
+# storm while nothing is connected and the next replug comes up immediately.
+ACTION=="remove", SUBSYSTEM=="thunderbolt", ENV{DEVTYPE}=="thunderbolt_device", KERNEL!="*-0", ENV{USB4_TYPE}!="host", \
+  TEST=="/usr/bin/omarchy-hw-usb4-dpc-recover", \
+  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/omarchy-hw-usb4-dpc-recover"
