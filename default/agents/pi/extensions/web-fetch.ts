@@ -122,20 +122,20 @@ function isText(contentType: string): boolean {
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool({
-    name: "web_fetch",
+    name: "omarchy_fetch",
     label: "Web Fetch",
     description: [
       "Fetch a URL and return its content. HTML pages are converted to Markdown (main content only;",
       "pass raw: true for the HTML). Text, JSON and other text formats come back as-is, images as images,",
       "PDFs as their text, and other files are saved to a temp file whose path is returned.",
-      "It fetches a URL you already have; use web_search to search the web.",
+      "It fetches a URL you already have; use omarchy_search to search the web.",
       `Output is truncated to ${DEFAULT_MAX_LINES} lines or ${formatSize(DEFAULT_MAX_BYTES)};`,
       "the full text is then saved to a temp file whose path is given.",
     ].join(" "),
     promptSnippet: "Fetch a web page or file over http(s) and read it as Markdown",
     promptGuidelines: [
-      "Use web_fetch instead of curl or wget in bash to read web pages, documentation and other URLs.",
-      "For GitHub issues, pull requests and API data, prefer the gh CLI in bash over web_fetch when gh is available.",
+      "Use omarchy_fetch instead of curl or wget in bash to read web pages, documentation and other URLs.",
+      "For GitHub issues, pull requests and API data, prefer the gh CLI in bash over omarchy_fetch when gh is available.",
     ],
     parameters: WebFetchParams,
 
@@ -268,7 +268,7 @@ export default function (pi: ExtensionAPI) {
     },
 
     renderCall(args, theme) {
-      let text = theme.fg("toolTitle", theme.bold("web_fetch ")) + theme.fg("accent", args.url ?? "...");
+      let text = theme.fg("toolTitle", theme.bold("omarchy_fetch ")) + theme.fg("accent", args.url ?? "...");
       if (args.raw) text += theme.fg("dim", " (raw)");
       return new Text(text, 0, 0);
     },

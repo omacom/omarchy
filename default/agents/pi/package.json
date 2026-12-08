@@ -2,7 +2,7 @@
   "name": "omarchy",
   "private": true,
   "type": "module",
-  "description": "Omarchy's defaults for pi: web_fetch, web_search, the Omarchy mark behind a new session, the folder in the editor border and a one-line footer",
+  "description": "Omarchy's defaults for pi: omarchy_fetch, omarchy_search, the Omarchy mark behind a new session, the folder in the editor border and a one-line footer",
   "pi": {
     "extensions": [
       "./extensions/web-fetch.ts",
