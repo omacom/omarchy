@@ -130,8 +130,10 @@ ShellRoot {
     }
   }
 
+  // A silent reader is tried again after a while; a password waiting for its
+  // conversation goes after the usual gap.
   function scheduleNext() {
-    const wait = silent > 0 && silent <= silentWaits.length ? silentWaits[silent - 1] : 300
+    const wait = !queued && silent > 0 && silent <= silentWaits.length ? silentWaits[silent - 1] : 300
     beginAfterEnd.interval = errors > 0 ? 1500 : wait
     beginAfterEnd.restart()
   }
