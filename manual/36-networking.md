@@ -123,6 +123,8 @@ Flip the switch at the top of the Circle panel (or run `omarchy circle sync on`)
 
 To hand off a one-off file without putting it in `~/Circle`, click the send button on a machine row (press `f`), or run `omarchy circle drop <machine> [file...]`. Sent files land in the other computer's `~/Downloads` without overwriting existing ones and announce themselves with a notification.
 
+Circle itself is the pure connections, permissions, and SSH layer; both `sync` and `drop` ship as default plugins on top of it, and any plugin can be enabled, disabled, added, or removed with `omarchy circle plugins`.
+
 ## Other VPNs
 
 Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.

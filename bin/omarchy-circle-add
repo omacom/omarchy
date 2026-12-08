@@ -308,18 +308,6 @@ elif [ -r "$HOME/.ssh/id_ed25519.pub" ]; then
   pubkey=$(head -n1 "$HOME/.ssh/id_ed25519.pub")
 fi
 printf 'pubkey=%s\n' "$pubkey"
-sync_enabled="false"
-syncthing_id=""
-sync_port="22737"
-cfg="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/circle.json"
-if [ -r "$cfg" ] && command -v jq >/dev/null 2>&1; then
-  sync_enabled=$(jq -r '.sync.enabled // false' "$cfg" 2>/dev/null || echo false)
-  syncthing_id=$(jq -r '.self.syncthing_id // ""' "$cfg" 2>/dev/null || true)
-  sync_port=$(jq -r '.self.sync_port // 22737' "$cfg" 2>/dev/null || echo 22737)
-fi
-printf 'sync_enabled=%s\n' "$sync_enabled"
-printf 'syncthing_id=%s\n' "$syncthing_id"
-printf 'sync_port=%s\n' "$sync_port"
 lan_name=""
 if command -v avahi-daemon >/dev/null 2>&1 || [ -e /var/run/avahi-daemon/socket ]; then
   lan_name="$(uname -n | tr '[:upper:]' '[:lower:]').local"
@@ -367,9 +355,6 @@ RAM_GB=0
 GPU=""
 EDITION="linux"
 PROBED_PUBKEY=""
-PROBED_SYNC_ENABLED="false"
-PROBED_SYNCTHING_ID=""
-PROBED_SYNC_PORT=22737
 PROBED_LAN_HOST=""
 PROBED_TS_IP=""
 
@@ -381,9 +366,6 @@ while IFS='=' read -r k v; do
   gpu) GPU="$v" ;;
   edition) EDITION="$v" ;;
   pubkey) PROBED_PUBKEY="$v" ;;
-  sync_enabled) PROBED_SYNC_ENABLED="$v" ;;
-  syncthing_id) PROBED_SYNCTHING_ID="$v" ;;
-  sync_port) circle_valid_port "$v" && PROBED_SYNC_PORT="$v" ;;
   lan_host) circle_valid_host "$v" && PROBED_LAN_HOST="$v" ;;
   ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
   esac
@@ -408,11 +390,6 @@ fi
 REACH="anywhere"
 if [[ $VIA == "lan" ]]; then
   REACH="local"
-fi
-
-PEER_SYNCTHING_ID=""
-if [[ $PROBED_SYNC_ENABLED == "true" ]] && circle_valid_syncthing_id "$PROBED_SYNCTHING_ID"; then
-  PEER_SYNCTHING_ID="$PROBED_SYNCTHING_ID"
 fi
 
 PEER_PUBKEY="$PEER_PUBKEY_OVERRIDE"
@@ -477,8 +454,6 @@ circle_jq_update \
   --arg key_fp "$PEER_KEY_FP" \
   --arg id_file "$PEER_ID_FILE" \
   --arg id_agent "$PEER_ID_AGENT" \
-  --arg sync_id "$PEER_SYNCTHING_ID" \
-  --argjson sync_port "$PROBED_SYNC_PORT" \
   --argjson inbound "$INBOUND_JSON" \
   '
   .peers[$slug] = (
@@ -502,8 +477,6 @@ circle_jq_update \
       ssh_key_fp: $key_fp,
       identity_file: $id_file,
       identity_agent: $id_agent,
-      syncthing_id: (if $sync_id != "" then $sync_id else (.peers[$slug].syncthing_id // "") end),
-      sync_port: $sync_port,
       outbound: ((.peers[$slug].outbound // ["build", "drop", "sync", "dots", "theme", "gliff", "reach", "models"]) | unique),
       inbound: $inbound
     }
@@ -512,7 +485,7 @@ circle_jq_update \
 
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
-circle_sync_reconcile
+circle_run_plugin_hooks reconcile "$SLUG"
 circle_notify_shell
 
 hw="${CORES}c ${ARCH}"

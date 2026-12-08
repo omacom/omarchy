@@ -1,46 +1,41 @@
 #!/bin/bash
 
-# omarchy:summary=List installed Circle plugins and machine actions
-# omarchy:args=[--json] [--all]
-# omarchy:examples=omarchy circle plugins | omarchy circle plugins --json
+# omarchy:summary=Manage Circle plugins (list, enable, disable, add, remove)
+# omarchy:args=[list|enable|disable|add|remove] [args...]
+# omarchy:examples=omarchy circle plugins | omarchy circle plugins disable sync | omarchy circle plugins enable sync | omarchy circle plugins add ./my-plugin.json
 
 set -euo pipefail
 
 source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
-JSON_OUT=0
-INCLUDE_ALL=0
-
-while (( $# > 0 )); do
-  case "$1" in
-  --json) JSON_OUT=1 ;;
-  --all) INCLUDE_ALL=1 ;;
-  -h | --help)
-    cat <<'EOF'
-Usage: omarchy circle plugins [--json] [--all]
-
-Lists Circle machine-action plugins loaded from:
-  1. $OMARCHY_PATH/default/circle/plugins/*.json (built-in)
-  2. ~/.config/omarchy/circle/plugins/*.json     (user / third-party, overrides by id)
-
-Options:
-  --json   Emit machine-readable JSON array
-  --all    Include plugins whose required binaries are not installed
-EOF
-    exit 0
-    ;;
-  *)
-    echo "omarchy-circle-plugins: unknown option '$1'. Try --help." >&2
-    exit 2
-    ;;
-  esac
-  shift
-done
-
 BUILTIN_DIR="$OMARCHY_PATH/default/circle/plugins"
 USER_DIR="$CIRCLE_DIR/plugins"
 
-PAYLOAD=$(python3 - "$BUILTIN_DIR" "$USER_DIR" "$OMARCHY_PATH/bin" "$INCLUDE_ALL" <<'PY'
+usage() {
+  cat <<'EOF'
+Usage: omarchy circle plugins [command] [options]
+
+Commands:
+  list [--json] [--all]   List Circle plugins (default; --all includes disabled/unavailable)
+  enable <id>             Enable a disabled Circle plugin
+  disable <id>            Disable a Circle plugin (hides from panel, hooks, and inbound SSH)
+  add <manifest.json>     Validate and install a Circle plugin manifest into ~/.config/omarchy/circle/plugins/
+  remove <id>             Remove a user plugin (or disable a built-in plugin)
+
+Plugin directories:
+  1. $OMARCHY_PATH/default/circle/plugins/*.json  (shipped defaults)
+  2. ~/.config/omarchy/circle/plugins/*.json      (user / third-party, overrides by id)
+EOF
+}
+
+load_plugins_json() {
+  local include_all="${1:-0}"
+  local disabled_json="[]"
+  if [[ -f $CIRCLE_CONFIG ]]; then
+    disabled_json=$(jq -c '.plugins.disabled // []' "$CIRCLE_CONFIG" 2>/dev/null || echo '[]')
+  fi
+
+  python3 - "$BUILTIN_DIR" "$USER_DIR" "$OMARCHY_PATH/bin" "$include_all" "$disabled_json" <<'PY'
 import glob
 import json
 import os
@@ -48,12 +43,21 @@ import re
 import shutil
 import sys
 
-builtin_dir, user_dir, omarchy_bin, include_all_raw = sys.argv[1:5]
+builtin_dir, user_dir, omarchy_bin, include_all_raw, disabled_raw = sys.argv[1:6]
 include_all = include_all_raw == "1"
+try:
+    disabled_ids = set(x for x in json.loads(disabled_raw) if isinstance(x, str))
+except Exception:
+    disabled_ids = set()
+
 id_re = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+verb_re = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 search_path = omarchy_bin + os.pathsep + os.environ.get("PATH", "")
 
 by_id = {}
+
+def valid_argv(val):
+    return isinstance(val, list) and len(val) > 0 and all(isinstance(a, str) and a != "" for a in val)
 
 def load_dir(directory, source):
     if not os.path.isdir(directory):
@@ -72,23 +76,88 @@ def load_dir(directory, source):
         name = data.get("name")
         icon = data.get("icon")
         cmd = data.get("command")
+        service = data.get("service")
+        peer_toggle = data.get("peerToggle")
+        inbound = data.get("inbound")
+        hooks = data.get("hooks")
+
+        has_cmd = valid_argv(cmd)
+        has_service = isinstance(service, dict)
+        has_peer_toggle = isinstance(peer_toggle, dict)
+        has_inbound = isinstance(inbound, dict)
+
         if (
             not isinstance(pid, str) or not id_re.match(pid)
             or not isinstance(name, str) or not name.strip()
             or not isinstance(icon, str) or not icon.strip()
-            or not isinstance(cmd, list) or len(cmd) == 0
-            or not all(isinstance(arg, str) and arg != "" for arg in cmd)
+            or not (has_cmd or has_service or has_peer_toggle or has_inbound)
         ):
             sys.stderr.write(f"omarchy-circle-plugins: skipping malformed manifest {path}\n")
             continue
+
+        norm_service = None
+        if has_service:
+            s_label = service.get("label") or name
+            s_icon = service.get("icon") or icon
+            if not isinstance(s_label, str) or not isinstance(s_icon, str):
+                sys.stderr.write(f"omarchy-circle-plugins: skipping malformed service in {path}\n")
+                continue
+            norm_service = {
+                "label": s_label.strip(),
+                "icon": s_icon.strip(),
+                "statusCommand": service["statusCommand"] if valid_argv(service.get("statusCommand")) else [],
+                "enableCommand": service["enableCommand"] if valid_argv(service.get("enableCommand")) else [],
+                "disableCommand": service["disableCommand"] if valid_argv(service.get("disableCommand")) else [],
+                "openCommand": service["openCommand"] if valid_argv(service.get("openCommand")) else [],
+                "enableTooltip": str(service.get("enableTooltip") or ""),
+                "disableTooltip": str(service.get("disableTooltip") or ""),
+            }
+
+        norm_peer_toggle = None
+        if has_peer_toggle:
+            pt_scope = peer_toggle.get("scope") or data.get("scope") or ""
+            pt_on = peer_toggle.get("activeIcon") or icon
+            pt_off = peer_toggle.get("inactiveIcon") or icon
+            pt_short = peer_toggle.get("shortcut") or ""
+            if not isinstance(pt_scope, str) or not pt_scope:
+                sys.stderr.write(f"omarchy-circle-plugins: skipping malformed peerToggle in {path}\n")
+                continue
+            norm_peer_toggle = {
+                "scope": pt_scope,
+                "activeIcon": str(pt_on).strip(),
+                "inactiveIcon": str(pt_off).strip(),
+                "enableTooltip": str(peer_toggle.get("enableTooltip") or ""),
+                "disableTooltip": str(peer_toggle.get("disableTooltip") or ""),
+                "shortcut": pt_short.lower() if isinstance(pt_short, str) and len(pt_short) == 1 else "",
+            }
+
+        norm_inbound = None
+        if has_inbound:
+            in_verb = inbound.get("verb")
+            in_cmd = inbound.get("command")
+            if not isinstance(in_verb, str) or not verb_re.match(in_verb) or not valid_argv(in_cmd):
+                sys.stderr.write(f"omarchy-circle-plugins: skipping malformed inbound in {path}\n")
+                continue
+            norm_inbound = {
+                "verb": in_verb,
+                "command": in_cmd,
+            }
+
+        norm_hooks = {}
+        if isinstance(hooks, dict):
+            for hk, hv in hooks.items():
+                if isinstance(hk, str) and valid_argv(hv):
+                    norm_hooks[hk] = hv
 
         requires = data.get("requires", [])
         if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
             requires = []
         available = all(shutil.which(req, path=search_path) is not None for req in requires)
-        executable = shutil.which(cmd[0], path=search_path)
-        if executable is not None:
-            cmd = [executable, *cmd[1:]]
+        if has_cmd:
+            executable = shutil.which(cmd[0], path=search_path)
+            if executable is not None:
+                cmd = [executable, *cmd[1:]]
+        enabled = pid not in disabled_ids
 
         scope = data.get("scope", "")
         if not isinstance(scope, str):
@@ -108,10 +177,15 @@ def load_dir(directory, source):
             "scope": scope,
             "requires": requires,
             "available": available,
+            "enabled": enabled,
             "onlineOnly": online_only,
             "order": order,
             "shortcut": shortcut.lower(),
-            "command": cmd,
+            "command": cmd if has_cmd else [],
+            "service": norm_service,
+            "peerToggle": norm_peer_toggle,
+            "inbound": norm_inbound,
+            "hooks": norm_hooks,
             "source": source,
             "path": path,
         }
@@ -121,24 +195,254 @@ load_dir(user_dir, "user")
 
 plugins = sorted(by_id.values(), key=lambda p: (p["order"], p["id"]))
 if not include_all:
-    plugins = [p for p in plugins if p["available"]]
+    plugins = [p for p in plugins if p["available"] and p["enabled"]]
 
 print(json.dumps(plugins))
 PY
-)
+}
 
-if (( JSON_OUT )); then
-  printf '%s\n' "$PAYLOAD"
-  exit 0
-fi
+cmd_list() {
+  local json_out=0 include_all=0
+  while (( $# > 0 )); do
+    case "$1" in
+    --json) json_out=1 ;;
+    --all) include_all=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "omarchy-circle-plugins: unknown option '$1'. Try --help." >&2
+      exit 2
+      ;;
+    esac
+    shift
+  done
 
-count=$(jq 'length' <<<"$PAYLOAD")
-if (( count == 0 )); then
-  echo "No Circle plugins installed."
-  exit 0
-fi
+  local payload
+  payload=$(load_plugins_json "$include_all")
 
-printf '%-14s %-18s %-10s %-10s %s\n' "ID" "NAME" "SCOPE" "SOURCE" "COMMAND"
-while IFS=$'\x1f' read -r pid name scope src cmd; do
-  printf '%-14s %-18s %-10s %-10s %s\n' "${pid:0:14}" "${name:0:18}" "${scope:--}" "$src" "$cmd"
-done < <(jq -r '.[] | [.id, .name, (.scope // "-"), .source, (.command | join(" "))] | join("\u001f")' <<<"$PAYLOAD")
+  if (( json_out )); then
+    printf '%s\n' "$payload"
+    exit 0
+  fi
+
+  local count
+  count=$(jq 'length' <<<"$payload")
+  if (( count == 0 )); then
+    echo "No Circle plugins enabled."
+    exit 0
+  fi
+
+  printf '%-14s %-16s %-10s %-10s %-10s %s\n' "ID" "NAME" "SCOPE" "SOURCE" "STATUS" "CAPABILITIES"
+  while IFS=$'\x1f' read -r pid name scope src status caps; do
+    printf '%-14s %-16s %-10s %-10s %-10s %s\n' "${pid:0:14}" "${name:0:16}" "${scope:--}" "$src" "$status" "$caps"
+  done < <(jq -r '.[] | [
+    .id,
+    .name,
+    (if (.scope // "") == "" then "-" else .scope end),
+    .source,
+    (if (.enabled | not) then "disabled" elif (.available | not) then "missing" else "enabled" end),
+    (
+      [
+        (if (.service != null) then "service" else empty end),
+        (if (.peerToggle != null) then "peer-toggle" else empty end),
+        (if (.inbound != null) then ("inbound:" + .inbound.verb) else empty end),
+        (if ((.command // []) | length) > 0 then ("action: " + (.command | join(" "))) else empty end)
+      ] | join(", ")
+    )
+  ] | join("\u001f")' <<<"$payload")
+}
+
+cmd_enable() {
+  local pid="${1:-}"
+  if [[ -z $pid ]]; then
+    echo "Usage: omarchy circle plugins enable <id>" >&2
+    exit 2
+  fi
+  local all
+  all=$(load_plugins_json 1)
+  if ! jq -e --arg id "$pid" 'any(.[]; .id == $id)' <<<"$all" >/dev/null; then
+    echo "omarchy-circle-plugins: plugin '$pid' is not installed." >&2
+    exit 1
+  fi
+  circle_ensure_config
+  circle_jq_update --arg id "$pid" '.plugins.disabled = (((.plugins.disabled // []) - [$id]) | unique)'
+  circle_notify_shell
+  echo "Enabled Circle plugin '$pid'."
+}
+
+cmd_disable() {
+  local pid="${1:-}"
+  if [[ -z $pid ]]; then
+    echo "Usage: omarchy circle plugins disable <id>" >&2
+    exit 2
+  fi
+  local all
+  all=$(load_plugins_json 1)
+  if ! jq -e --arg id "$pid" 'any(.[]; .id == $id)' <<<"$all" >/dev/null; then
+    echo "omarchy-circle-plugins: plugin '$pid' is not installed." >&2
+    exit 1
+  fi
+  circle_ensure_config
+  circle_jq_update --arg id "$pid" '.plugins.disabled = (((.plugins.disabled // []) + [$id]) | unique)'
+  circle_notify_shell
+  echo "Disabled Circle plugin '$pid'."
+}
+
+cmd_add() {
+  local src="${1:-}"
+  if [[ -z $src || ! -f $src ]]; then
+    echo "Usage: omarchy circle plugins add <manifest.json>" >&2
+    exit 2
+  fi
+
+  local pid
+  pid=$(python3 - "$src" <<'PY'
+import json, re, sys
+path = sys.argv[1]
+try:
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+except Exception as exc:
+    sys.stderr.write(f"omarchy-circle-plugins: invalid JSON in {path}: {exc}\n")
+    sys.exit(1)
+
+id_re = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+pid = data.get("id")
+if data.get("circle") != 1 or not isinstance(pid, str) or not id_re.match(pid):
+    sys.stderr.write("omarchy-circle-plugins: manifest must set circle: 1 and a valid id.\n")
+    sys.exit(1)
+if not isinstance(data.get("name"), str) or not data["name"].strip() or not isinstance(data.get("icon"), str) or not data["icon"].strip():
+    sys.stderr.write("omarchy-circle-plugins: manifest must set non-empty name and icon.\n")
+    sys.exit(1)
+if not any(k in data for k in ("command", "service", "peerToggle", "inbound")):
+    sys.stderr.write("omarchy-circle-plugins: manifest must declare command, service, peerToggle, or inbound.\n")
+    sys.exit(1)
+print(pid)
+PY
+  )
+
+  install -d -m 700 "$USER_DIR"
+  install -m 600 "$src" "$USER_DIR/$pid.json"
+  circle_ensure_config
+  circle_jq_update --arg id "$pid" '.plugins.disabled = (((.plugins.disabled // []) - [$id]) | unique)'
+  circle_notify_shell
+  echo "Installed Circle plugin '$pid' to $USER_DIR/$pid.json."
+}
+
+cmd_remove() {
+  local pid="${1:-}"
+  if [[ -z $pid ]]; then
+    echo "Usage: omarchy circle plugins remove <id>" >&2
+    exit 2
+  fi
+
+  local removed=0
+  if [[ -f "$USER_DIR/$pid.json" ]]; then
+    rm -f -- "$USER_DIR/$pid.json"
+    removed=1
+  fi
+
+  if [[ -f "$BUILTIN_DIR/$pid.json" ]]; then
+    circle_ensure_config
+    circle_jq_update --arg id "$pid" '.plugins.disabled = (((.plugins.disabled // []) + [$id]) | unique)'
+    circle_notify_shell
+    if (( removed )); then
+      echo "Removed user override and disabled built-in Circle plugin '$pid'."
+    else
+      echo "Disabled built-in Circle plugin '$pid'. Re-enable anytime with: omarchy circle plugins enable $pid"
+    fi
+    return 0
+  fi
+
+  if (( removed )); then
+    circle_notify_shell
+    echo "Removed Circle plugin '$pid'."
+    return 0
+  fi
+
+  echo "omarchy-circle-plugins: plugin '$pid' is not installed." >&2
+  exit 1
+}
+
+cmd_hook() {
+  local event="${1:-}"
+  local peer="${2:-}"
+  if [[ -z $event ]]; then
+    exit 0
+  fi
+
+  local payload
+  payload=$(load_plugins_json 0)
+  python3 - "$payload" "$event" "$peer" "$OMARCHY_PATH/bin" <<'PY'
+import json
+import os
+import subprocess
+import sys
+
+plugins = json.loads(sys.argv[1])
+event = sys.argv[2]
+peer = sys.argv[3]
+omarchy_bin = sys.argv[4]
+
+env = os.environ.copy()
+env["PATH"] = omarchy_bin + os.pathsep + env.get("PATH", "")
+
+for p in plugins:
+    hooks = p.get("hooks") or {}
+    cmd = hooks.get(event)
+    if not cmd:
+        continue
+    argv = []
+    for arg in cmd:
+        if arg == "%peer%":
+            if peer:
+                argv.append(peer)
+        else:
+            argv.append(arg.replace("%peer%", peer))
+    if not argv:
+        continue
+    try:
+        subprocess.run(argv, env=env, check=False)
+    except Exception:
+        pass
+PY
+}
+
+case "${1:-list}" in
+list)
+  shift || true
+  cmd_list "$@"
+  ;;
+--json | --all)
+  cmd_list "$@"
+  ;;
+enable)
+  shift
+  cmd_enable "$@"
+  ;;
+disable)
+  shift
+  cmd_disable "$@"
+  ;;
+add)
+  shift
+  cmd_add "$@"
+  ;;
+remove)
+  shift
+  cmd_remove "$@"
+  ;;
+--hook)
+  shift
+  cmd_hook "$@"
+  ;;
+-h | --help)
+  usage
+  ;;
+*)
+  echo "omarchy-circle-plugins: unknown command '$1'. Try --help." >&2
+  exit 2
+  ;;
+esac

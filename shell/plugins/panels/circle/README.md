@@ -1,16 +1,15 @@
 # Circle Omarchy Widget
 
-Native Omarchy bar widget for managing your trusted ring of Circle machines, `~/Circle` continuous folder sync, and extensible machine actions.
+Native Omarchy bar widget for managing your trusted ring of Circle machines — the pure connections, permissions, and SSH layer — plus any enabled Circle plugins (ships with `sync` for `~/Circle` and `drop` for file handoff by default).
 
 ## Features
 
-- Shows Circle status and `~/Circle` sync activity in the bar
+- Shows Circle status and active plugin service state in the bar
 - Left click opens a keyboard-driven panel
-- Right click toggles `~/Circle` file sharing on/off
-- Middle click refreshes machine and sync state
+- Middle click refreshes machine and plugin state
 - One-click Add Machine picker combining online Linux Tailscale peers (`Anywhere`) and local-network Avahi `.local` peers (`LAN only`), plus direct `user@host` SSH input
-- Toggle per-machine `~/Circle` sync participation, copy machine addresses, or remove machines with two-click confirmation
-- Extensible machine row actions loaded from Folio-style JSON manifests in `$OMARCHY_PATH/default/circle/plugins/*.json` and `~/.config/omarchy/circle/plugins/*.json` (ships with `drop.json` for Circle Drop into `~/Downloads`)
+- Copy machine addresses, remove machines with two-click confirmation, and run per-machine plugin actions or scope toggles
+- Pure plugin host: loaded from Folio-style JSON manifests in `$OMARCHY_PATH/default/circle/plugins/*.json` (shipped defaults) and `~/.config/omarchy/circle/plugins/*.json` (user / third-party), managed with `omarchy circle plugins`
 
 ## Keyboard shortcuts
 
@@ -25,9 +24,17 @@ Inside the panel:
 - `d` then `d`: remove selected machine from Circle
 - `esc`: step back or close
 
-## Machine action plugins
+## Circle plugins
 
-Drop a JSON manifest in `~/.config/omarchy/circle/plugins/<id>.json` to add an action button and optional shortcut to matching Circle machine rows:
+Circle core provides only the connections, permissions, and SSH layer. Features such as `~/Circle` sync (`sync.json`), Circle Drop (`drop.json`), and future plugins (Reach, Models, etc.) are loaded as plugins from `$OMARCHY_PATH/default/circle/plugins/*.json` and `~/.config/omarchy/circle/plugins/*.json`, and can be added, removed, enabled, or disabled with `omarchy circle plugins`.
+
+A plugin manifest can declare any combination of:
+
+- **`command`**: a machine-row action button (e.g. `drop.json`)
+- **`service`**: a panel service row with a toggle switch, live status command, and optional open command (e.g. `sync.json`)
+- **`peerToggle`**: a per-machine scope toggle button on each row (e.g. `+sync` / `-sync`)
+- **`inbound`**: an inbound SSH verb dispatched by `omarchy-circle-serve` when granted in `omarchy circle trust <peer> --inbound +<verb>`
+- **`hooks`**: lifecycle hooks (such as `reconcile`) triggered automatically when peers or trust grants change
 
 ```json
 {
@@ -40,7 +47,11 @@ Drop a JSON manifest in `~/.config/omarchy/circle/plugins/<id>.json` to add an a
   "onlineOnly": true,
   "order": 10,
   "shortcut": "f",
-  "command": ["omarchy-circle-drop", "%peer%"]
+  "command": ["omarchy-circle-drop", "%peer%"],
+  "inbound": {
+    "verb": "drop",
+    "command": ["omarchy-circle-receive", "drop", "--from", "%peer%"]
+  }
 }
 ```
 

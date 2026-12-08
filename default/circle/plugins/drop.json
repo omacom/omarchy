@@ -8,5 +8,9 @@
   "onlineOnly": true,
   "order": 10,
   "shortcut": "f",
-  "command": ["omarchy-circle-drop", "%peer%"]
+  "command": ["omarchy-circle-drop", "%peer%"],
+  "inbound": {
+    "verb": "drop",
+    "command": ["omarchy-circle-receive", "drop", "--from", "%peer%"]
+  }
 }

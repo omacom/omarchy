@@ -21,14 +21,19 @@ fi
 ORIG="${SSH_ORIGINAL_COMMAND:-}"
 verb=""
 case "$ORIG" in
-drop | "drop "* | *"omarchy-circle-receive drop"*)
-  verb="drop"
+*omarchy-circle-receive\ *)
+  rest="${ORIG#*omarchy-circle-receive }"
+  verb="${rest%% *}"
   ;;
 *)
-  echo "omarchy-circle-serve: command not allowed for Circle peer '$PEER'." >&2
-  exit 126
+  verb="${ORIG%% *}"
   ;;
 esac
+
+if [[ -z $verb ]] || ! circle_valid_slug "$verb"; then
+  echo "omarchy-circle-serve: command not allowed for Circle peer '$PEER'." >&2
+  exit 126
+fi
 
 allowed=$(jq -r --arg s "$PEER" --arg v "$verb" '((.peers[$s].inbound // []) | index($v)) != null' "$CIRCLE_CONFIG")
 if [[ $allowed != "true" ]]; then
@@ -36,8 +41,19 @@ if [[ $allowed != "true" ]]; then
   exit 126
 fi
 
-case "$verb" in
-drop)
-  exec "$OMARCHY_PATH/bin/omarchy-circle-receive" drop --from "$PEER"
-  ;;
-esac
+plugins_json=$("$OMARCHY_PATH/bin/omarchy-circle-plugins" --json)
+mapfile -t cmd_argv < <(jq -r --arg v "$verb" --arg p "$PEER" '
+  ([.[] | select(.inbound != null and .inbound.verb == $v)][0].inbound.command // [])[] |
+  gsub("%peer%"; $p)
+' <<<"$plugins_json")
+
+if (( ${#cmd_argv[@]} == 0 )); then
+  echo "omarchy-circle-serve: inbound verb '$verb' is not enabled on this machine." >&2
+  exit 126
+fi
+
+if [[ ${cmd_argv[0]} != /* && -x "$OMARCHY_PATH/bin/${cmd_argv[0]}" ]]; then
+  cmd_argv[0]="$OMARCHY_PATH/bin/${cmd_argv[0]}"
+fi
+
+exec "${cmd_argv[@]}"

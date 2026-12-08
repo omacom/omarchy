@@ -21,8 +21,9 @@ Panel {
   readonly property alias panelContent: panel.content
 
   // Keyboard navigation state
-  // focusSection: "header" | "folder" | "peers" | "addTrigger" | "candidates" | "hostInput"
+  // focusSection: "services" | "peers" | "addTrigger" | "candidates" | "hostInput"
   property string focusSection: "peers"
+  property int serviceIndex: 0
   property int peerIndex: 0
   property int candidateIndex: 0
   property bool cursorActive: false
@@ -35,13 +36,12 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property color hoverFill: bar ? Style.hoverFillFor(bar.foreground, Commons.Color.accent) : Style.hoverFillFor(foreground, Commons.Color.accent)
   readonly property color selectedFill: bar ? Style.selectedFillFor(bar.foreground, Commons.Color.accent) : Style.selectedFillFor(foreground, Commons.Color.accent)
-  readonly property bool barActive: circle.syncEnabled || circle.peers.length > 0
+  readonly property bool barActive: circle.anyServiceActive || circle.peers.length > 0
   readonly property color barIconColor: barActive ? barForeground : Qt.darker(barForeground, 1.55)
-  readonly property color heroIconColor: circle.syncEnabled ? foreground : dim
-  readonly property bool headerHasCursor: cursorActive && focusSection === "header"
+  readonly property color heroIconColor: barActive ? foreground : dim
   readonly property bool isAddOpen: circle.addPhase !== "idle"
   readonly property bool isAdding: circle.addPhase === "adding"
-  readonly property string toggleHint: circle.syncEnabled ? Commons.I18n.t("circle.turnOffSharing") : Commons.I18n.t("circle.turnOnSharing")
+  readonly property string toggleHint: Commons.I18n.t("circle.refreshTooltip")
 
   onPreviewStateChanged: applyPreviewState()
 
@@ -50,33 +50,69 @@ Panel {
     circle._inPreviewMode = true
     circle.loaded = true
     circle.selfName = "dhh-dell-xps13"
-    circle.syncFolder = "/home/dhh/Circle"
     circle.actionStatus = ""
     circle.lastError = ""
     circle.addError = ""
     circle.justAddedSlug = ""
     circle.plugins = [
-      { id: "drop", name: "Send files", icon: "󰒊", scope: "drop", onlineOnly: true, available: true, shortcut: "f", command: ["omarchy-circle-drop", "%peer%"] }
+      {
+        id: "sync",
+        name: "~/Circle",
+        icon: "󰉋",
+        scope: "sync",
+        available: true,
+        order: 5,
+        command: [],
+        service: {
+          label: "~/Circle", // i18n: ignore
+          icon: "󰉋",
+          statusCommand: ["omarchy-circle-sync", "status", "--json"],
+          enableCommand: ["omarchy-circle-sync", "on"],
+          disableCommand: ["omarchy-circle-sync", "off"],
+          openCommand: ["omarchy-circle-sync", "open"],
+          enableTooltip: "Turn on ~/Circle file sharing", // i18n: ignore
+          disableTooltip: "Turn off ~/Circle file sharing" // i18n: ignore
+        },
+        peerToggle: {
+          scope: "sync",
+          activeIcon: "󰓦",
+          inactiveIcon: "󰓨",
+          enableTooltip: "Include in ~/Circle sync", // i18n: ignore
+          disableTooltip: "Exclude from ~/Circle sync", // i18n: ignore
+          shortcut: "s"
+        }
+      },
+      {
+        id: "drop",
+        name: "Send files",
+        icon: "󰒊",
+        scope: "drop",
+        onlineOnly: true,
+        available: true,
+        order: 10,
+        shortcut: "f",
+        command: ["omarchy-circle-drop", "%peer%"],
+        service: null,
+        peerToggle: null
+      }
     ]
     armedRemoveSlug = ""
 
     if (previewState === "empty") {
-      circle.syncEnabled = false
-      circle.syncRunning = false
-      circle.syncState = "off"
+      circle.serviceStates = {
+        sync: { enabled: false, active: false, busy: false, error: false, summary: "off", peers: [] }
+      }
       circle.peers = []
       circle.candidates = []
       circle.addPhase = "idle"
     } else if (previewState === "everyday" || previewState === "hover") {
-      circle.syncEnabled = true
-      circle.syncRunning = true
-      circle.syncState = "idle"
-      circle.syncNeedItems = 0
-      circle.syncLocalFiles = 42
+      circle.serviceStates = {
+        sync: { enabled: true, active: true, busy: false, error: false, summary: "up to date", peers: [] }
+      }
       circle.peers = [
-        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
-        { name: "cph-spark1", via: "tailscale", reach: "anywhere", address: "100.90.162.80", cores: 20, online: true, attention: false, outbound: ["drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
-        { name: "studio-desk", via: "lan", reach: "local", address: "studio-desk.local", cores: 24, online: false, attention: false, outbound: ["drop", "sync"], hasSync: true, syncPaired: true, syncConnected: false, state: "offline" }
+        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], pluginStatus: "synced", state: "online" },
+        { name: "cph-spark1", via: "tailscale", reach: "anywhere", address: "100.90.162.80", cores: 20, online: true, attention: false, outbound: ["drop", "sync"], pluginStatus: "synced", state: "online" },
+        { name: "studio-desk", via: "lan", reach: "local", address: "studio-desk.local", cores: 24, online: false, attention: false, outbound: ["drop", "sync"], pluginStatus: "", state: "offline" }
       ]
       circle.candidates = []
       circle.addPhase = "idle"
@@ -86,11 +122,11 @@ Panel {
         cursorActive = true
       }
     } else if (previewState === "picker") {
-      circle.syncEnabled = true
-      circle.syncRunning = true
-      circle.syncState = "idle"
+      circle.serviceStates = {
+        sync: { enabled: true, active: true, busy: false, error: false, summary: "up to date", peers: [] }
+      }
       circle.peers = [
-        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" }
+        { name: "nyc-a2", via: "tailscale", reach: "anywhere", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], pluginStatus: "synced", state: "online" }
       ]
       circle.candidates = [
         { name: "cph-spark1", hostName: "cph-spark1", target: "cph-spark1", ip: "100.90.162.80", subtitle: "100.90.162.80", via: "tailscale", reach: "anywhere" },
@@ -116,6 +152,12 @@ Panel {
       armedRemoveSlug = peer.name
       removeArmTimer.restart()
     }
+  }
+
+  function selectedServicePlugin() {
+    var list = circle.servicePluginList
+    if (list.length === 0) return null
+    return list[Math.max(0, Math.min(serviceIndex, list.length - 1))]
   }
 
   function selectedPeer() {
@@ -161,8 +203,8 @@ Panel {
   }
 
   function sectionsList() {
-    var list = ["header"]
-    if (circle.syncEnabled) list.push("folder")
+    var list = []
+    if (circle.servicePluginList.length > 0) list.push("services")
     if (circle.peers.length > 0) list.push("peers")
     if (circle.addPhase === "idle") {
       list.push("addTrigger")
@@ -178,7 +220,13 @@ Panel {
     disarmRemove()
     if (dy === 0) return
 
-    if (focusSection === "peers") {
+    if (focusSection === "services") {
+      var nextSvc = serviceIndex + dy
+      if (nextSvc >= 0 && nextSvc < circle.servicePluginList.length) {
+        serviceIndex = nextSvc
+        return
+      }
+    } else if (focusSection === "peers") {
       var nextPeer = peerIndex + dy
       if (nextPeer >= 0 && nextPeer < circle.peers.length) {
         peerIndex = nextPeer
@@ -193,10 +241,12 @@ Panel {
     }
 
     var order = sectionsList()
+    if (order.length === 0) return
     var idx = order.indexOf(focusSection)
     if (idx < 0) idx = 0
     var nextIdx = Math.max(0, Math.min(order.length - 1, idx + dy))
     focusSection = order[nextIdx]
+    if (focusSection === "services") serviceIndex = dy > 0 ? 0 : Math.max(0, circle.servicePluginList.length - 1)
     if (focusSection === "peers") peerIndex = dy > 0 ? 0 : Math.max(0, circle.peers.length - 1)
     if (focusSection === "candidates") candidateIndex = dy > 0 ? 0 : Math.max(0, circle.candidates.length - 1)
     if (focusSection === "hostInput") {
@@ -205,10 +255,15 @@ Panel {
   }
 
   function activateCursor() {
-    if (focusSection === "header") {
-      circle.toggleSync()
-    } else if (focusSection === "folder") {
-      circle.openFolder()
+    if (focusSection === "services") {
+      var svc = selectedServicePlugin()
+      if (!svc) return
+      var st = circle.serviceState(svc.id)
+      if (st.enabled && svc.service.openCommand && svc.service.openCommand.length > 0) {
+        circle.openPluginService(svc)
+      } else {
+        circle.togglePluginService(svc)
+      }
     } else if (focusSection === "peers") {
       var peer = selectedPeer()
       if (peer && armedRemoveSlug === peer.name) armOrRemove(peer)
@@ -216,7 +271,7 @@ Panel {
       openAddFlow()
     } else if (focusSection === "candidates") {
       var cand = selectedCandidate()
-      if (cand) circle.beginAddHost(cand.target, "tailscale")
+      if (cand) circle.beginAddHost(cand.target, cand.via || "tailscale")
     } else if (focusSection === "hostInput") {
       if (hostDraft.trim() !== "") circle.beginAddHost(hostDraft.trim(), "ssh")
     }
@@ -229,11 +284,9 @@ Panel {
     if (opened) {
       if (previewState === "") {
         cursorActive = false
-      }
-      disarmRemove()
-      if (previewState === "") {
         circle.refresh(circle.addPhase !== "idle")
       }
+      disarmRemove()
       if (panelFlick) panelFlick.contentY = 0
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
     } else {
@@ -296,14 +349,13 @@ Panel {
           color: root.barIconColor
           errorColor: root.urgent
           active: root.barActive
-          syncing: circle.syncing
-          error: circle.syncError
+          syncing: circle.anyServiceBusy
+          error: circle.anyServiceError
         }
       }
     }
     onPressed: function(buttonCode) {
-      if (buttonCode === Qt.RightButton) circle.toggleSync()
-      else if (buttonCode === Qt.MiddleButton) circle.refresh(root.isAddOpen)
+      if (buttonCode === Qt.MiddleButton) circle.refresh(root.isAddOpen)
       else root.toggle()
     }
   }
@@ -343,10 +395,6 @@ Panel {
           root.openAddFlow()
         } else if (root.focusSection === "peers" && root.selectedPeer()) {
           var peer = root.selectedPeer()
-          if (t === "s" || t === "S") {
-            circle.togglePeerSync(peer)
-            return
-          }
           if (t === "c") {
             circle.copyPeer(peer, false)
             return
@@ -360,6 +408,13 @@ Panel {
             return
           }
           var lower = t.toLowerCase()
+          var toggles = circle.peerTogglesForPeer(peer)
+          for (var j = 0; j < toggles.length; j++) {
+            if (toggles[j].peerToggle.shortcut && toggles[j].peerToggle.shortcut === lower) {
+              circle.togglePluginPeerScope(toggles[j], peer)
+              return
+            }
+          }
           var actions = circle.actionsForPeer(peer)
           for (var i = 0; i < actions.length; i++) {
             if (actions[i].shortcut && actions[i].shortcut === lower) {
@@ -386,125 +441,44 @@ Panel {
           width: panelFlick.width
           spacing: Style.space(12)
 
-          // 1. Hero — Circle ring icon, this machine's name, status meta, and ~/Circle file sharing toggle.
-          Item {
-            id: header
+          // 1. Hero — pure Circle Core: ring icon, this machine's name, and machine count.
+          PanelHero {
+            id: hero
             width: parent.width
-            implicitHeight: hero.implicitHeight
-            readonly property bool ringVisible: root.headerHasCursor
-            function focusHero() {
-              root.cursorActive = true
-              root.focusSection = "header"
-            }
+            title: circle.selfName || Commons.I18n.t("circle.title")
+            meta: Model.heroMetaText(circle.peers.length, circle.onlinePeerCount, Commons.I18n.t)
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            iconOpacity: root.barActive ? 1.0 : 0.6
 
-            PanelHero {
-              id: hero
-              width: parent.width
-              title: circle.selfName || Commons.I18n.t("circle.title")
-              meta: Model.heroMetaText(
-                circle.peers.length,
-                circle.onlinePeerCount,
-                circle.syncEnabled,
-                circle.syncRunning,
-                circle.syncState,
-                circle.syncError,
-                Commons.I18n.t
-              )
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              iconOpacity: circle.syncEnabled || circle.peers.length > 0 ? 1.0 : 0.6
-
-              iconComponent: Component {
-                CircleIcon {
-                  iconSize: Style.font.display
-                  color: root.heroIconColor
-                  errorColor: root.urgent
-                  active: circle.syncEnabled || circle.peers.length > 0
-                  syncing: circle.syncing
-                  error: circle.syncError
-                }
-              }
-
-              trailingControl: Component {
-                ToggleSwitch {
-                  id: syncSwitch
-                  checked: circle.syncEnabled
-                  busy: circle.busy
-                  hasCursor: header.ringVisible
-                  foreground: hero.foreground
-                  onHovered: function(on) { if (on) header.focusHero() }
-                  onToggled: circle.toggleSync()
-
-                  PanelToolTip {
-                    visible: syncSwitch.containsMouse
-                    text: root.toggleHint
-                    fontFamily: hero.fontFamily
-                  }
-                }
+            iconComponent: Component {
+              CircleIcon {
+                iconSize: Style.font.display
+                color: root.heroIconColor
+                errorColor: root.urgent
+                active: root.barActive
+                syncing: circle.anyServiceBusy
+                error: circle.anyServiceError
               }
             }
           }
 
-          // 2. ~/Circle folder row — visible only when file sharing is turned on.
-          CursorSurface {
-            id: folderRow
-            visible: circle.syncEnabled
+          // 2. Plugin service rows (e.g. ~/Circle sync, future Build / Reach / Models)
+          Column {
+            visible: circle.servicePluginList.length > 0
             width: parent.width
-            implicitHeight: visible ? Style.space(36) : 0
-            foreground: root.foreground
-            fill: root.hoverFill
-            hasCursor: root.cursorActive && root.focusSection === "folder"
+            spacing: Style.space(4)
 
-            RowLayout {
-              anchors.fill: parent
-              anchors.leftMargin: Style.space(10)
-              anchors.rightMargin: Style.space(10)
-              spacing: Style.space(8)
+            Repeater {
+              model: circle.servicePluginList
 
-              Text {
-                textFormat: Text.PlainText
-                text: "󰉋"
-                color: Commons.Color.accent
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.icon
-                Layout.alignment: Qt.AlignVCenter
+              PluginServiceRow {
+                required property var modelData
+                required property int index
+                width: parent.width
+                plugin: modelData
+                rowIndex: index
               }
-
-              Text {
-                textFormat: Text.PlainText
-                text: "~/Circle" // i18n: ignore
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                text: Model.folderStatusText(
-                  circle.syncRunning,
-                  circle.syncState,
-                  circle.syncNeedItems,
-                  circle.syncLocalFiles,
-                  Commons.I18n.t
-                )
-                color: circle.syncError ? root.urgent : root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                Layout.alignment: Qt.AlignVCenter
-              }
-            }
-
-            MouseArea {
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onEntered: {
-                root.cursorActive = true
-                root.focusSection = "folder"
-              }
-              onClicked: circle.openFolder()
             }
           }
 
@@ -675,6 +649,7 @@ Panel {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onEntered: {
+                  if (root.previewState !== "") return
                   root.cursorActive = true
                   root.focusSection = "addTrigger"
                 }
@@ -683,7 +658,7 @@ Panel {
             }
           }
 
-          // 4. Inline Add Machine flow (picker / probing / confirm / adding)
+          // 4. Inline Add Machine picker (one-click Tailscale + Avahi .local + SSH host input)
           PanelSeparator {
             visible: root.isAddOpen
             foreground: root.foreground
@@ -706,7 +681,7 @@ Panel {
 
               Text {
                 textFormat: Text.PlainText
-                text: "esc"
+                text: "esc" // i18n: ignore
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -719,7 +694,6 @@ Panel {
               }
             }
 
-            // Inline Add Machine picker (one-click Tailscale candidates + SSH host input)
             Column {
               width: parent.width
               spacing: Style.space(8)
@@ -810,7 +784,7 @@ Panel {
 
               Text {
                 textFormat: Text.PlainText
-                visible: circle.addError !== "" && circle.addTargetSource !== "tailscale"
+                visible: circle.addError !== "" && circle.addTargetSource !== "tailscale" && circle.addTargetSource !== "lan"
                 width: parent.width
                 text: circle.addError
                 color: root.urgent
@@ -820,6 +794,90 @@ Panel {
               }
             }
           }
+        }
+      }
+    }
+  }
+
+  component PluginServiceRow: CursorSurface {
+    id: svcRow
+    property var plugin: null
+    property int rowIndex: 0
+
+    readonly property var st: plugin ? circle.serviceState(plugin.id) : ({ enabled: false, active: false, busy: false, error: false, summary: "off" })
+    readonly property bool canOpen: Boolean(plugin && plugin.service && plugin.service.openCommand && plugin.service.openCommand.length > 0 && st.enabled)
+    readonly property bool hasToggle: Boolean(plugin && plugin.service && plugin.service.enableCommand && plugin.service.enableCommand.length > 0)
+
+    hasCursor: root.cursorActive && root.focusSection === "services" && root.serviceIndex === rowIndex
+    foreground: root.foreground
+    fill: root.hoverFill
+    implicitHeight: Style.space(38)
+
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: svcRow.canOpen ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onEntered: {
+        if (root.previewState !== "") return
+        root.cursorActive = true
+        root.focusSection = "services"
+        root.serviceIndex = svcRow.rowIndex
+      }
+      onClicked: {
+        if (svcRow.canOpen) circle.openPluginService(svcRow.plugin)
+      }
+    }
+
+    RowLayout {
+      anchors.fill: parent
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(8)
+      spacing: Style.space(8)
+
+      Text {
+        textFormat: Text.PlainText
+        text: plugin && plugin.service ? plugin.service.icon : ""
+        color: svcRow.st.error ? root.urgent : (svcRow.st.enabled ? Commons.Color.accent : root.dim)
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.icon
+        Layout.alignment: Qt.AlignVCenter
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        text: plugin && plugin.service ? plugin.service.label : ""
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        elide: Text.ElideRight
+        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignVCenter
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        text: svcRow.st.summary || ""
+        color: svcRow.st.error ? root.urgent : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        Layout.alignment: Qt.AlignVCenter
+      }
+
+      ToggleSwitch {
+        id: svcSwitch
+        visible: svcRow.hasToggle
+        checked: svcRow.st.enabled === true
+        busy: circle.busy
+        foreground: root.foreground
+        Layout.alignment: Qt.AlignVCenter
+        onToggled: circle.togglePluginService(svcRow.plugin)
+
+        PanelToolTip {
+          visible: svcSwitch.containsMouse && plugin && plugin.service
+          text: svcRow.st.enabled
+            ? (plugin && plugin.service ? plugin.service.disableTooltip : "")
+            : (plugin && plugin.service ? plugin.service.enableTooltip : "")
+          fontFamily: root.fontFamily
         }
       }
     }
@@ -846,6 +904,7 @@ Panel {
       anchors.fill: parent
       hoverEnabled: true
       onEntered: {
+        if (root.previewState !== "") return
         root.cursorActive = true
         root.focusSection = "peers"
         root.peerIndex = peerRow.rowIndex
@@ -861,7 +920,7 @@ Panel {
       anchors.rightMargin: Style.space(8)
       spacing: Style.space(10)
 
-      // 8px status dot: filled accent = online, hollow = excluded from sync, dim = offline, urgent = attention.
+      // 8px status dot: filled accent = online, dim = offline, urgent = attention.
       Rectangle {
         implicitWidth: Style.space(8)
         implicitHeight: implicitWidth
@@ -870,13 +929,10 @@ Panel {
         color: {
           if (!peer) return root.dim
           if (peer.attention) return root.urgent
-          if (!peer.hasSync) return "transparent"
           if (peer.online) return Commons.Color.accent
           return root.dim
         }
-        opacity: peer && !peer.online && !peer.attention && peer.hasSync ? 0.4 : 1.0
-        border.width: peer && !peer.hasSync && !peer.attention ? 1.5 : 0
-        border.color: peer && peer.online ? Commons.Color.accent : root.dim
+        opacity: peer && !peer.online && !peer.attention ? 0.4 : 1.0
       }
 
       Text {
@@ -894,7 +950,7 @@ Panel {
       Text {
         textFormat: Text.PlainText
         visible: !peerRow.isHot
-        text: Model.peerMetaText(peer, circle.syncEnabled, circle.syncState, Commons.I18n.t)
+        text: Model.peerMetaText(peer, Commons.I18n.t)
         color: peer && peer.attention ? root.urgent : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
@@ -903,7 +959,7 @@ Panel {
         Layout.alignment: Qt.AlignVCenter
       }
 
-      // Hover / selected inline action buttons (plugin actions + built-in Sync, Copy, Remove)
+      // Hover / selected inline buttons: plugin actions + plugin scope toggles + core Copy & Remove
       Row {
         visible: peerRow.isHot && !peerRow.isArmed
         spacing: Style.space(4)
@@ -925,15 +981,19 @@ Panel {
           }
         }
 
-        PanelActionButton {
-          iconText: peer && peer.hasSync ? "󰓦" : "󰓨"
-          tooltipText: peer && peer.hasSync
-            ? Commons.I18n.t("circle.excludeFromSync")
-            : Commons.I18n.t("circle.includeInSync")
-          foreground: peer && peer.hasSync ? Commons.Color.accent : root.dim
-          fontFamily: root.fontFamily
-          enabled: !circle.busy
-          onClicked: circle.togglePeerSync(peerRow.peer)
+        Repeater {
+          model: circle.peerTogglesForPeer(peerRow.peer)
+
+          PanelActionButton {
+            required property var modelData
+            readonly property bool active: Model.peerHasScope(peerRow.peer, modelData.peerToggle.scope)
+            iconText: active ? modelData.peerToggle.activeIcon : modelData.peerToggle.inactiveIcon
+            tooltipText: active ? modelData.peerToggle.disableTooltip : modelData.peerToggle.enableTooltip
+            foreground: active ? Commons.Color.accent : root.dim
+            fontFamily: root.fontFamily
+            enabled: !circle.busy
+            onClicked: circle.togglePluginPeerScope(modelData, peerRow.peer)
+          }
         }
 
         PanelActionButton {
@@ -978,7 +1038,7 @@ Panel {
     property int rowIndex: 0
 
     readonly property bool isThisAdding: root.isAdding && candidate && circle.addTarget === candidate.target
-    readonly property bool isThisError: !root.isAdding && circle.addError !== "" && circle.addTargetSource === "tailscale" && candidate && circle.addTarget === candidate.target
+    readonly property bool isThisError: !root.isAdding && circle.addError !== "" && (circle.addTargetSource === "tailscale" || circle.addTargetSource === "lan") && candidate && circle.addTarget === candidate.target
     readonly property bool dimmedByOther: root.isAdding && !isThisAdding
 
     hasCursor: root.cursorActive && root.focusSection === "candidates" && root.candidateIndex === rowIndex
@@ -993,6 +1053,7 @@ Panel {
       hoverEnabled: true
       cursorShape: root.isAdding ? Qt.ArrowCursor : Qt.PointingHandCursor
       onEntered: {
+        if (root.previewState !== "") return
         root.cursorActive = true
         root.focusSection = "candidates"
         root.candidateIndex = candRow.rowIndex

@@ -37,13 +37,28 @@ function peerAddress(peer) {
   return String(peer.ssh_host || "")
 }
 
-// Merge Circle status JSON and Syncthing status JSON into normalized UI peer rows.
-function buildPeers(statusData, syncData) {
-  var syncByName = {}
-  if (syncData && syncData.peers instanceof Array) {
-    for (var i = 0; i < syncData.peers.length; i++) {
-      var sp = syncData.peers[i]
-      if (sp && sp.name) syncByName[String(sp.name)] = sp
+// Merge Circle status JSON and generic plugin service states into normalized UI peer rows.
+function buildPeers(statusData, serviceStates) {
+  var servicePeerInfo = {}
+  if (serviceStates && typeof serviceStates === "object") {
+    var sIds = Object.keys(serviceStates)
+    for (var s = 0; s < sIds.length; s++) {
+      var st = serviceStates[sIds[s]]
+      if (!st || !st.enabled || !(st.peers instanceof Array)) continue
+      for (var k = 0; k < st.peers.length; k++) {
+        var sp = st.peers[k]
+        if (!sp || !sp.name) continue
+        var nm = String(sp.name)
+        if (!servicePeerInfo[nm]) {
+          servicePeerInfo[nm] = {
+            connected: Boolean(sp.connected === true),
+            status: String(sp.status || "")
+          }
+        } else if (sp.connected === true) {
+          servicePeerInfo[nm].connected = true
+          if (sp.status) servicePeerInfo[nm].status = String(sp.status)
+        }
+      }
     }
   }
 
@@ -52,12 +67,12 @@ function buildPeers(statusData, syncData) {
     rawPeers = statusData.peers
   } else if (statusData && statusData.peers && typeof statusData.peers === "object") {
     var keys = Object.keys(statusData.peers).sort()
-    for (var k = 0; k < keys.length; k++) {
-      var pObj = statusData.peers[keys[k]]
+    for (var idx = 0; idx < keys.length; idx++) {
+      var pObj = statusData.peers[keys[idx]]
       if (pObj) {
         var copy = {}
         for (var prop in pObj) copy[prop] = pObj[prop]
-        copy.name = keys[k]
+        copy.name = keys[idx]
         rawPeers.push(copy)
       }
     }
@@ -70,10 +85,9 @@ function buildPeers(statusData, syncData) {
     if (p.kind === "guest") continue
     var name = String(p.name)
     var outbound = p.outbound instanceof Array ? p.outbound : []
-    var hasSync = outbound.indexOf("sync") !== -1
-    var syncInfo = syncByName[name] || null
+    var svcInfo = servicePeerInfo[name] || null
     var state = String(p.state || "configured")
-    var online = state === "online" || state === "reachable" || (syncInfo && syncInfo.connected === true)
+    var online = state === "online" || state === "reachable" || (svcInfo && svcInfo.connected === true)
     var attention = state === "auth_failed" || state === "host_key_changed"
     var via = String(p.via || "ssh")
     var reach = String(p.reach || (via === "lan" ? "local" : "anywhere"))
@@ -94,9 +108,7 @@ function buildPeers(statusData, syncData) {
       online: online,
       attention: attention,
       outbound: outbound,
-      hasSync: hasSync,
-      syncPaired: Boolean(syncInfo ? syncInfo.paired : (p.syncthing_id && String(p.syncthing_id) !== "")),
-      syncConnected: Boolean(syncInfo && syncInfo.connected === true)
+      pluginStatus: svcInfo ? svcInfo.status : ""
     })
   }
   out.sort(function(a, b) {
@@ -104,56 +116,6 @@ function buildPeers(statusData, syncData) {
     return a.name.localeCompare(b.name)
   })
   return out
-}
-
-// Compute online Linux Tailscale machines that are not yet in Circle.
-function buildTailscaleCandidates(tsData, existingPeers) {
-  if (!tsData || !tsData.Peer || typeof tsData.Peer !== "object") return []
-
-  var existingNames = {}
-  var existingAddrs = {}
-  if (existingPeers instanceof Array) {
-    for (var i = 0; i < existingPeers.length; i++) {
-      var ep = existingPeers[i]
-      if (!ep) continue
-      if (ep.name) existingNames[String(ep.name).toLowerCase()] = true
-      if (ep.address) existingAddrs[String(ep.address).toLowerCase()] = true
-      if (ep.tailscaleIp) existingAddrs[String(ep.tailscaleIp).toLowerCase()] = true
-      if (ep.tailscaleDns) {
-        existingAddrs[cleanDnsName(ep.tailscaleDns).toLowerCase()] = true
-        existingNames[shortDnsName(ep.tailscaleDns)] = true
-      }
-    }
-  }
-
-  var selfIp = tsData.Self ? firstIPv4(tsData.Self.TailscaleIPs) : ""
-  var selfShort = tsData.Self ? shortDnsName(tsData.Self.DNSName) : ""
-
-  var list = []
-  var peerKeys = Object.keys(tsData.Peer)
-  for (var j = 0; j < peerKeys.length; j++) {
-    var node = tsData.Peer[peerKeys[j]]
-    if (!node || node.Online !== true) continue
-    if (String(node.OS || "").toLowerCase() !== "linux") continue
-
-    var ip = firstIPv4(node.TailscaleIPs)
-    var dns = cleanDnsName(node.DNSName)
-    var shortName = shortDnsName(dns) || String(node.HostName || "").toLowerCase()
-    if (!shortName || !ip) continue
-    if (ip === selfIp || (selfShort && shortName === selfShort)) continue
-    if (existingNames[shortName] || existingAddrs[ip.toLowerCase()] || (dns && existingAddrs[dns.toLowerCase()])) continue
-
-    list.push({
-      name: shortName,
-      hostName: String(node.HostName || shortName),
-      dnsName: dns,
-      ip: ip,
-      target: shortName
-    })
-  }
-
-  list.sort(function(a, b) { return a.name.localeCompare(b.name) })
-  return list
 }
 
 // Filter pre-discovered candidates (Tailscale + Avahi .local) against existing Circle peers.
@@ -196,7 +158,65 @@ function filterDiscoveredCandidates(discovered, existingPeers) {
   return out
 }
 
-function peerMetaText(peer, syncEnabled, syncState, t) {
+function servicePlugins(plugins) {
+  if (!(plugins instanceof Array)) return []
+  var out = []
+  for (var i = 0; i < plugins.length; i++) {
+    var pl = plugins[i]
+    if (pl && pl.available !== false && pl.service) out.push(pl)
+  }
+  return out
+}
+
+function actionsForPeer(plugins, peer) {
+  if (!(plugins instanceof Array) || !peer) return []
+  var outbound = peer.outbound instanceof Array ? peer.outbound : []
+  var out = []
+  for (var i = 0; i < plugins.length; i++) {
+    var pl = plugins[i]
+    if (!pl || pl.available === false) continue
+    if (!(pl.command instanceof Array) || pl.command.length === 0) continue
+    if (pl.onlineOnly !== false && !peer.online) continue
+    if (pl.scope && String(pl.scope) !== "" && outbound.indexOf(String(pl.scope)) === -1) continue
+    out.push(pl)
+  }
+  return out
+}
+
+function peerTogglesForPeer(plugins, peer) {
+  if (!(plugins instanceof Array) || !peer) return []
+  var out = []
+  for (var i = 0; i < plugins.length; i++) {
+    var pl = plugins[i]
+    if (!pl || pl.available === false || !pl.peerToggle || !pl.peerToggle.scope) continue
+    out.push(pl)
+  }
+  return out
+}
+
+function peerHasScope(peer, scope) {
+  if (!peer || !scope) return false
+  var outbound = peer.outbound instanceof Array ? peer.outbound : []
+  return outbound.indexOf(String(scope)) !== -1
+}
+
+function expandPluginCommand(command, peer, omarchyPath) {
+  if (!(command instanceof Array) || command.length === 0) return []
+  var peerName = peer ? String(peer.name || "") : ""
+  var peerAddr = peer ? String(peer.address || "") : ""
+  var peerUser = peer ? String(peer.sshUser || "") : ""
+  var out = []
+  for (var i = 0; i < command.length; i++) {
+    var arg = String(command[i])
+      .replace(/%peer%/g, peerName)
+      .replace(/%address%/g, peerAddr)
+      .replace(/%user%/g, peerUser)
+    out.push(arg)
+  }
+  return out
+}
+
+function peerMetaText(peer, t) {
   if (!peer) return ""
   if (peer.state === "host_key_changed") return t("circle.hostKeyChanged")
   if (peer.state === "auth_failed") return t("circle.authFailed")
@@ -207,15 +227,8 @@ function peerMetaText(peer, syncEnabled, syncState, t) {
   if (peer.cores > 0) {
     var parts = [peer.cores + "c"]
     if (peer.reach === "local") parts.push(t("circle.lanTag"))
-    if (syncEnabled && peer.hasSync) {
-      if (peer.syncConnected) parts.push(syncState === "syncing" ? t("circle.syncing") : t("circle.synced"))
-      else if (peer.syncPaired) parts.push(t("circle.connecting"))
-      else parts.push(t("circle.syncOffShort"))
-    } else if (!peer.hasSync) {
-      parts.push(t("circle.excluded"))
-    } else if (peer.reach !== "local" && peer.address !== "") {
-      parts.push(peer.address)
-    }
+    if (peer.pluginStatus) parts.push(peer.pluginStatus)
+    else if (peer.reach !== "local" && peer.address !== "") parts.push(peer.address)
     return parts.join(" · ")
   }
 
@@ -226,62 +239,12 @@ function peerMetaText(peer, syncEnabled, syncState, t) {
   return peer.address !== "" ? peer.address : peer.via
 }
 
-function heroMetaText(peerCount, onlineCount, syncEnabled, syncRunning, syncState, syncError, t) {
-  if (syncError) return t("circle.syncthingNotRunning")
-  if (!syncEnabled) {
-    if (peerCount === 0) return t("circle.fileSharingOff")
-    return peerCount === 1
-      ? t("circle.oneMachineSharingOff")
-      : t("circle.machinesSharingOff").arg(peerCount)
-  }
-  if (!syncRunning) return t("circle.startingSync")
+function heroMetaText(peerCount, onlineCount, t) {
+  if (peerCount === 0) return t("circle.noMachinesMeta")
   var countLabel = peerCount === 1 ? t("circle.oneMachine") : t("circle.machinesCountShort").arg(peerCount)
-  if (peerCount === 0) return t("circle.fileSharingOn")
-  if (syncState === "syncing" || syncState === "scanning") return countLabel + " · " + t("circle.syncing")
-  if (onlineCount < peerCount) {
-    var offlineCount = peerCount - onlineCount
-    return countLabel + " · " + (offlineCount === 1 ? t("circle.oneOffline") : t("circle.manyOffline").arg(offlineCount))
-  }
-  return countLabel + " · " + t("circle.synced")
-}
-
-function folderStatusText(syncRunning, syncState, needItems, localFiles, t) {
-  if (!syncRunning) return t("circle.starting")
-  if (syncState === "syncing" && needItems > 0) {
-    return needItems === 1 ? t("circle.syncingOneFile") : t("circle.syncingFiles").arg(needItems)
-  }
-  if (syncState === "scanning") return t("circle.scanning")
-  return t("circle.upToDate")
-}
-
-function actionsForPeer(plugins, peer) {
-  if (!(plugins instanceof Array) || !peer) return []
-  var outbound = peer.outbound instanceof Array ? peer.outbound : []
-  var out = []
-  for (var i = 0; i < plugins.length; i++) {
-    var pl = plugins[i]
-    if (!pl || pl.available === false) continue
-    if (pl.onlineOnly !== false && !peer.online) continue
-    if (pl.scope && String(pl.scope) !== "" && outbound.indexOf(String(pl.scope)) === -1) continue
-    out.push(pl)
-  }
-  return out
-}
-
-function expandPluginCommand(command, peer) {
-  if (!(command instanceof Array) || command.length === 0 || !peer) return []
-  var peerName = String(peer.name || "")
-  var peerAddr = String(peer.address || "")
-  var peerUser = String(peer.sshUser || "")
-  var out = []
-  for (var i = 0; i < command.length; i++) {
-    var arg = String(command[i])
-      .replace(/%peer%/g, peerName)
-      .replace(/%address%/g, peerAddr)
-      .replace(/%user%/g, peerUser)
-    out.push(arg)
-  }
-  return out
+  if (onlineCount === peerCount) return countLabel + " · " + t("circle.allOnline")
+  if (onlineCount === 0) return countLabel + " · " + t("circle.noneOnline")
+  return countLabel + " · " + t("circle.someOnline").arg(onlineCount)
 }
 
 function conciseError(raw, fallback) {
@@ -306,13 +269,14 @@ if (typeof module !== "undefined" && module.exports) {
     firstIPv4: firstIPv4,
     peerAddress: peerAddress,
     buildPeers: buildPeers,
-    buildTailscaleCandidates: buildTailscaleCandidates,
     filterDiscoveredCandidates: filterDiscoveredCandidates,
+    servicePlugins: servicePlugins,
+    actionsForPeer: actionsForPeer,
+    peerTogglesForPeer: peerTogglesForPeer,
+    peerHasScope: peerHasScope,
+    expandPluginCommand: expandPluginCommand,
     peerMetaText: peerMetaText,
     heroMetaText: heroMetaText,
-    folderStatusText: folderStatusText,
-    actionsForPeer: actionsForPeer,
-    expandPluginCommand: expandPluginCommand,
     conciseError: conciseError
   }
 }

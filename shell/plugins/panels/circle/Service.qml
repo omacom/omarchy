@@ -13,52 +13,69 @@ Item {
   readonly property string circleConfigPath: configDir + "/omarchy/circle.json"
 
   property string selfName: ""
-  property bool syncEnabled: false
-  property bool syncRunning: false
-  property string syncState: "off"
-  property int syncNeedItems: 0
-  property int syncLocalFiles: 0
-  property string syncFolder: homeDir + "/Circle"
-  property bool syncError: false
-
   property var peers: []
   property var candidates: []
   property var plugins: []
+  property var serviceStates: ({})
   property bool loaded: false
 
   // Add machine inline state machine: "idle" | "picker" | "adding"
   property string addPhase: "idle"
   property string addTarget: ""
-  property string addTargetSource: "" // "tailscale" | "ssh"
+  property string addTargetSource: ""
   property string addError: ""
   property string justAddedSlug: ""
 
   property string actionStatus: ""
   property string lastError: ""
 
-  readonly property bool busy: statusProc.running || syncStatusProc.running || actionProc.running || addProc.running
-  readonly property bool syncing: syncEnabled && syncRunning && (syncState === "syncing" || syncState === "scanning")
+  readonly property var servicePluginList: Model.servicePlugins(plugins)
+  readonly property bool busy: statusProc.running || pluginsProc.running || serviceStatusProc.running || actionProc.running || addProc.running
   readonly property int onlinePeerCount: {
     var n = 0
     for (var i = 0; i < peers.length; i++) if (peers[i].online) n++
     return n
   }
+  readonly property bool anyServiceActive: {
+    var keys = Object.keys(serviceStates)
+    for (var i = 0; i < keys.length; i++) {
+      var st = serviceStates[keys[i]]
+      if (st && (st.active === true || st.enabled === true)) return true
+    }
+    return false
+  }
+  readonly property bool anyServiceBusy: {
+    var keys = Object.keys(serviceStates)
+    for (var i = 0; i < keys.length; i++) {
+      var st = serviceStates[keys[i]]
+      if (st && st.busy === true) return true
+    }
+    return false
+  }
+  readonly property bool anyServiceError: {
+    var keys = Object.keys(serviceStates)
+    for (var i = 0; i < keys.length; i++) {
+      var st = serviceStates[keys[i]]
+      if (st && st.error === true) return true
+    }
+    return false
+  }
   readonly property string statusText: {
     if (!loaded) return "Checking…" // i18n: ignore
-    return selfName + ": " + peers.length + " peers, sync " + (syncEnabled ? syncState : "off") // i18n: ignore
+    return selfName + ": " + peers.length + " peers" // i18n: ignore
   }
 
   property var _lastStatusJson: null
-  property var _lastSyncJson: null
   property var _lastDiscoveredJson: null
   property string _statusBuf: ""
-  property string _syncStatusBuf: ""
   property string _discoverBuf: ""
   property string _pluginsBuf: ""
+  property string _serviceStatusBuf: ""
+  property var _serviceStatusQueue: []
+  property string _currentServiceId: ""
   property string _addOut: ""
   property string _addErr: ""
   property string _actionErr: ""
-  property string _actionKind: ""
   property bool _cancelPending: false
   property bool _inPreviewMode: false
 
@@ -81,25 +98,27 @@ Item {
     if (!data) {
       if (!root.loaded) {
         root.peers = []
-        root.syncEnabled = false
         root.loaded = true
       }
       return
     }
     if (data.self && data.self.name) root.selfName = String(data.self.name)
-    root.syncEnabled = Boolean(data.sync && data.sync.enabled === true)
     root._lastStatusJson = data
     root.rebuildModels()
     root.loaded = true
   }
 
   function rebuildModels() {
-    root.peers = Model.buildPeers(root._lastStatusJson, root._lastSyncJson)
+    root.peers = Model.buildPeers(root._lastStatusJson, root.serviceStates)
     root.candidates = Model.filterDiscoveredCandidates(root._lastDiscoveredJson, root.peers)
   }
 
   function binPath(name) {
     return root.omarchyPath + "/bin/" + name
+  }
+
+  function serviceState(pluginId) {
+    return root.serviceStates[pluginId] || ({ enabled: false, active: false, busy: false, error: false, summary: "off", peers: [] })
   }
 
   function refresh(withCandidates) {
@@ -108,11 +127,6 @@ Item {
       root._statusBuf = ""
       statusProc.command = [binPath("omarchy-circle-status"), "--json"]
       statusProc.running = true
-    }
-    if (!syncStatusProc.running) {
-      root._syncStatusBuf = ""
-      syncStatusProc.command = [binPath("omarchy-circle-sync"), "status", "--json"]
-      syncStatusProc.running = true
     }
     if (withCandidates && !discoverProc.running) {
       root._discoverBuf = ""
@@ -126,8 +140,35 @@ Item {
     }
   }
 
+  function pollServicePlugins() {
+    if (root._inPreviewMode) return
+    var queue = []
+    var list = Model.servicePlugins(root.plugins)
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].service && list[i].service.statusCommand && list[i].service.statusCommand.length > 0) {
+        queue.push(list[i])
+      }
+    }
+    root._serviceStatusQueue = queue
+    if (!serviceStatusProc.running) nextServiceStatus()
+  }
+
+  function nextServiceStatus() {
+    if (root._serviceStatusQueue.length === 0) return
+    var next = root._serviceStatusQueue[0]
+    root._serviceStatusQueue = root._serviceStatusQueue.slice(1)
+    root._currentServiceId = String(next.id || "")
+    root._serviceStatusBuf = ""
+    serviceStatusProc.command = Model.expandPluginCommand(next.service.statusCommand, null, root.omarchyPath)
+    serviceStatusProc.running = true
+  }
+
   function actionsForPeer(peer) {
     return Model.actionsForPeer(root.plugins, peer)
+  }
+
+  function peerTogglesForPeer(peer) {
+    return Model.peerTogglesForPeer(root.plugins, peer)
   }
 
   function runPluginAction(plugin, peer) {
@@ -136,6 +177,49 @@ Item {
     if (argv.length === 0) return false
     Quickshell.execDetached(argv)
     return true
+  }
+
+  function togglePluginService(plugin) {
+    if (!plugin || !plugin.service || actionProc.running) return
+    var st = serviceState(plugin.id)
+    var turningOn = !st.enabled
+    var cmd = turningOn ? plugin.service.enableCommand : plugin.service.disableCommand
+    var argv = Model.expandPluginCommand(cmd, null, root.omarchyPath)
+    if (argv.length === 0) return
+
+    root.lastError = ""
+    // Optimistic flip for instant switch feedback.
+    var nextMap = {}
+    for (var k in root.serviceStates) nextMap[k] = root.serviceStates[k]
+    nextMap[plugin.id] = {
+      enabled: turningOn,
+      active: turningOn,
+      busy: true,
+      error: false,
+      summary: turningOn ? I18n.t("circle.starting") : I18n.t("circle.off"),
+      peers: st.peers || []
+    }
+    root.serviceStates = nextMap
+    root._actionErr = ""
+    actionProc.command = argv
+    actionProc.running = true
+  }
+
+  function openPluginService(plugin) {
+    if (!plugin || !plugin.service || !plugin.service.openCommand || plugin.service.openCommand.length === 0) return
+    var argv = Model.expandPluginCommand(plugin.service.openCommand, null, root.omarchyPath)
+    if (argv.length > 0) Quickshell.execDetached(argv)
+  }
+
+  function togglePluginPeerScope(plugin, peer) {
+    if (!plugin || !plugin.peerToggle || !peer || actionProc.running) return
+    var scope = String(plugin.peerToggle.scope || "")
+    if (scope === "") return
+    root.lastError = ""
+    root._actionErr = ""
+    var has = Model.peerHasScope(peer, scope)
+    actionProc.command = [binPath("omarchy-circle-trust"), peer.name, has ? ("-" + scope) : ("+" + scope)]
+    actionProc.running = true
   }
 
   function openAddPicker() {
@@ -180,37 +264,9 @@ Item {
     addProc.running = true
   }
 
-  function toggleSync() {
-    if (actionProc.running) return
-    var turningOn = !root.syncEnabled
-    root.lastError = ""
-    root.syncError = false
-    root.syncEnabled = turningOn
-    root.actionStatus = turningOn ? I18n.t("circle.turningSyncOn") : I18n.t("circle.turningSyncOff")
-    root._actionKind = "sync"
-    root._actionErr = ""
-    actionProc.command = [binPath("omarchy-circle-sync"), turningOn ? "on" : "off"]
-    actionProc.running = true
-  }
-
-  function openFolder() {
-    Quickshell.execDetached([binPath("omarchy-circle-sync"), "open"])
-  }
-
-  function togglePeerSync(peer) {
-    if (!peer || actionProc.running) return
-    root.lastError = ""
-    root._actionKind = "trust"
-    root._actionErr = ""
-    var flag = peer.hasSync ? "-sync" : "+sync"
-    actionProc.command = [binPath("omarchy-circle-trust"), peer.name, flag]
-    actionProc.running = true
-  }
-
   function removePeer(peer) {
     if (!peer || actionProc.running) return
     root.lastError = ""
-    root._actionKind = "remove"
     root._actionErr = ""
     actionProc.command = [binPath("omarchy-circle-remove"), peer.name]
     actionProc.running = true
@@ -256,33 +312,8 @@ Item {
         if (parsed) {
           root._lastStatusJson = parsed
           if (parsed.self && parsed.self.name) root.selfName = String(parsed.self.name)
-          if (parsed.sync) root.syncEnabled = Boolean(parsed.sync.enabled === true)
           root.rebuildModels()
           root.loaded = true
-        }
-      }
-    }
-  }
-
-  Process {
-    id: syncStatusProc
-    stdout: SplitParser {
-      splitMarker: ""
-      onRead: data => { root._syncStatusBuf += data }
-    }
-    onExited: function(code) {
-      if (code === 0) {
-        var parsed = Model.parseJsonSafe(root._syncStatusBuf)
-        if (parsed) {
-          root._lastSyncJson = parsed
-          root.syncEnabled = Boolean(parsed.enabled === true)
-          root.syncRunning = Boolean(parsed.running === true)
-          root.syncState = String(parsed.state || (root.syncEnabled ? "stopped" : "off"))
-          root.syncNeedItems = Number(parsed.need_items || 0)
-          root.syncLocalFiles = Number(parsed.local_files || 0)
-          if (parsed.folder) root.syncFolder = String(parsed.folder)
-          root.syncError = root.syncEnabled && !root.syncRunning && root.syncState === "stopped"
-          root.rebuildModels()
         }
       }
     }
@@ -316,8 +347,31 @@ Item {
         var parsed = Model.parseJsonSafe(root._pluginsBuf)
         if (parsed instanceof Array) {
           root.plugins = parsed
+          root.pollServicePlugins()
         }
       }
+    }
+  }
+
+  Process {
+    id: serviceStatusProc
+    stdout: SplitParser {
+      splitMarker: ""
+      onRead: data => { root._serviceStatusBuf += data }
+    }
+    onExited: function(code) {
+      if (code === 0 && root._currentServiceId !== "") {
+        var parsed = Model.parseJsonSafe(root._serviceStatusBuf)
+        if (parsed) {
+          var nextMap = {}
+          for (var k in root.serviceStates) nextMap[k] = root.serviceStates[k]
+          nextMap[root._currentServiceId] = parsed
+          root.serviceStates = nextMap
+          root.rebuildModels()
+        }
+      }
+      root._currentServiceId = ""
+      root.nextServiceStatus()
     }
   }
 

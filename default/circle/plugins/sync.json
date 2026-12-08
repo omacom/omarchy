@@ -1,0 +1,30 @@
+{
+  "circle": 1,
+  "id": "sync",
+  "name": "~/Circle",
+  "icon": "󰉋",
+  "scope": "sync",
+  "requires": ["omarchy-circle-sync"],
+  "order": 5,
+  "service": {
+    "label": "~/Circle",
+    "icon": "󰉋",
+    "statusCommand": ["omarchy-circle-sync", "status", "--json"],
+    "enableCommand": ["omarchy-circle-sync", "on"],
+    "disableCommand": ["omarchy-circle-sync", "off"],
+    "openCommand": ["omarchy-circle-sync", "open"],
+    "enableTooltip": "Turn on ~/Circle file sharing",
+    "disableTooltip": "Turn off ~/Circle file sharing"
+  },
+  "peerToggle": {
+    "scope": "sync",
+    "activeIcon": "󰓦",
+    "inactiveIcon": "󰓨",
+    "enableTooltip": "Include in ~/Circle sync",
+    "disableTooltip": "Exclude from ~/Circle sync",
+    "shortcut": "s"
+  },
+  "hooks": {
+    "reconcile": ["omarchy-circle-sync", "reconcile", "%peer%"]
+  }
+}

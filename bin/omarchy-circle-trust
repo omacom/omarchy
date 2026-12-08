@@ -77,8 +77,8 @@ while (( $# > 0 )); do
           echo "omarchy-circle-trust: guests cannot hold outbound scope '$scope'." >&2
           exit 2
         fi
-      elif ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}"; then
-        echo "omarchy-circle-trust: unknown outbound scope '$scope'. Allowed: ${CIRCLE_OUTBOUND_SCOPES[*]}" >&2
+      elif ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope outbound "$scope"; then
+        echo "omarchy-circle-trust: unknown outbound scope '$scope'. Allowed: ${CIRCLE_OUTBOUND_SCOPES[*]} (or any installed plugin scope)" >&2
         exit 2
       fi
       OUT_ADD+=("$scope")
@@ -88,8 +88,8 @@ while (( $# > 0 )); do
           echo "omarchy-circle-trust: guests cannot hold inbound verb '$scope' (no shell allowed)." >&2
           exit 2
         fi
-      elif ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}"; then
-        echo "omarchy-circle-trust: unknown inbound verb '$scope'. Allowed: ${CIRCLE_INBOUND_SCOPES[*]}" >&2
+      elif ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope inbound "$scope"; then
+        echo "omarchy-circle-trust: unknown inbound verb '$scope'. Allowed: ${CIRCLE_INBOUND_SCOPES[*]} (or any installed plugin inbound verb)" >&2
         exit 2
       fi
       IN_ADD+=("$scope")
@@ -98,13 +98,13 @@ while (( $# > 0 )); do
   -*)
     scope="${1#-}"
     if [[ $MODE == "outbound" ]]; then
-      if ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}"; then
+      if ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope outbound "$scope"; then
         echo "omarchy-circle-trust: unknown outbound scope '$scope'." >&2
         exit 2
       fi
       OUT_DEL+=("$scope")
     else
-      if ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}"; then
+      if ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope inbound "$scope"; then
         echo "omarchy-circle-trust: unknown inbound verb '$scope'." >&2
         exit 2
       fi
@@ -154,7 +154,7 @@ circle_jq_update \
 
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
-circle_sync_reconcile
+circle_run_plugin_hooks reconcile "$SLUG"
 circle_notify_shell
 
 echo "Updated $SLUG:"

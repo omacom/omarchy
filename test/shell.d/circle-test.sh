@@ -280,7 +280,7 @@ if run_circle trust sarah --inbound +shell >/dev/null 2>&1; then
   fail "trust must never allow granting +shell to a guest"
 fi
 run_circle trust sarah --inbound +models >/dev/null
-grep -qxF "restrict,port-forwarding,permitopen=\"127.0.0.1:11431\",command=\"omarchy-circle-receive drop\" $peer_key circle-guest:sarah" "$real_ak" ||
+grep -qxF "restrict,port-forwarding,permitopen=\"127.0.0.1:11431\",command=\"omarchy-circle-serve sarah\" $peer_key circle-guest:sarah" "$real_ak" ||
   fail "guest inbound writes locked-down permitopen + receive command" "$(<"$real_ak")"
 pass "guests are strictly blocked from +shell and locked down in authorized_keys"
 
@@ -297,13 +297,11 @@ grep -q "IdentityFile \"$HOME/.ssh/id_tpm.pub\"" "$ssh_cfg" || fail "rekey selec
 grep -q "IdentityAgent \"$XDG_RUNTIME_DIR/ssh-tpm-agent.sock\"" "$ssh_cfg" || fail "rekey pins TPM IdentityAgent" "$(<"$ssh_cfg")"
 pass "rekey switches Circle to TPM key and pins IdentityAgent"
 
-# Remove strips circle tag, pinned host key, defaults.build_peer, and warns on residual github: key.
-jq '.defaults.build_peer = "nyc-a2"' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+# Remove strips circle tag, pinned host key, and warns on residual github: key.
 run_circle trust nyc-a2 --inbound +drop >/dev/null
 remove_err=$(run_circle remove nyc-a2 2>&1 >/dev/null) ||
   fail "remove completes successfully" "$remove_err"
 ! jq -e '.peers["nyc-a2"]' "$cfg" >/dev/null 2>&1 || fail "remove deletes peer from circle.json"
-[[ $(jq -r '.defaults.build_peer' "$cfg") == "" ]] || fail "remove clears defaults.build_peer when matching"
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "remove strips circle:nyc-a2 from authorized_keys"
 ! grep -q "circle-nyc-a2" "$kh" || fail "remove deletes HostKeyAlias from known_hosts"
 grep -q "still authorized in ~/.ssh/authorized_keys" <<<"$remove_err" ||
@@ -462,33 +460,31 @@ const status = {
     { name: 'sarah', kind: 'guest', via: 'tailscale', tailscale_ip: '100.121.105.99', state: 'online', outbound: ['drop'] }
   ]
 }
-const sync = {
-  peers: [{ name: 'nyc-a2', paired: true, connected: true }]
+const serviceStates = {
+  sync: { enabled: true, active: true, peers: [{ name: 'nyc-a2', paired: true, connected: true, status: 'synced' }] }
 }
-const peers = Model.buildPeers(status, sync)
+const peers = Model.buildPeers(status, serviceStates)
 assertEqual(peers.length, 1, 'buildPeers filters out guests in v1 machine list')
-assertEqual(peers[0].syncConnected, true, 'buildPeers merges live Syncthing connected state')
+assertEqual(peers[0].pluginStatus, 'synced', 'buildPeers merges generic active plugin service peer status')
 
-const ts = {
-  Self: { DNSName: 'dhh-dell-xps13.tail.ts.net.', TailscaleIPs: ['100.108.7.117'] },
-  Peer: {
-    a: { HostName: 'dhh-micro-msa2', DNSName: 'nyc-a2.tail.ts.net.', TailscaleIPs: ['100.121.105.104'], Online: true, OS: 'linux' },
-    b: { HostName: 'cph-spark1', DNSName: 'cph-spark1.tail.ts.net.', TailscaleIPs: ['100.90.162.80'], Online: true, OS: 'linux' },
-    c: { HostName: 'win-box', DNSName: 'win-box.tail.ts.net.', TailscaleIPs: ['100.90.162.81'], Online: true, OS: 'windows' },
-    d: { HostName: 'offline-box', DNSName: 'offline-box.tail.ts.net.', TailscaleIPs: ['100.90.162.82'], Online: false, OS: 'linux' }
-  }
-}
-const candidates = Model.buildTailscaleCandidates(ts, peers)
-assertEqual(candidates.length, 1, 'buildTailscaleCandidates returns only online Linux peers not already in Circle')
-assertEqual(candidates[0].name, 'cph-spark1', 'buildTailscaleCandidates picks remaining Linux Tailscale peer')
+const discovered = [
+  { name: 'nyc-a2', target: 'nyc-a2', ip: '100.121.105.104', via: 'tailscale', reach: 'anywhere' },
+  { name: 'cph-spark1', target: 'cph-spark1', ip: '100.90.162.80', via: 'tailscale', reach: 'anywhere' }
+]
+const candidates = Model.filterDiscoveredCandidates(discovered, peers)
+assertEqual(candidates.length, 1, 'filterDiscoveredCandidates omits machines already in Circle')
+assertEqual(candidates[0].name, 'cph-spark1', 'filterDiscoveredCandidates keeps remaining candidates')
 
 const plugins = [
-  { id: 'drop', name: 'Send files', icon: 'x', scope: 'drop', onlineOnly: true, available: true, command: ['omarchy-circle-drop', '%peer%'] },
-  { id: 'gliff', name: 'Gliff', icon: 'y', scope: 'gliff', onlineOnly: true, available: true, command: ['gliff', '%address%'] },
-  { id: 'missing', name: 'Missing', icon: 'z', scope: 'drop', onlineOnly: true, available: false, command: ['nope'] }
+  { id: 'sync', name: '~/Circle', icon: 'f', scope: 'sync', available: true, command: [], service: { label: '~/Circle', icon: 'f' }, peerToggle: { scope: 'sync', activeIcon: 'a', inactiveIcon: 'b', shortcut: 's' } },
+  { id: 'drop', name: 'Send files', icon: 'x', scope: 'drop', onlineOnly: true, available: true, command: ['omarchy-circle-drop', '%peer%'], service: null, peerToggle: null },
+  { id: 'gliff', name: 'Gliff', icon: 'y', scope: 'gliff', onlineOnly: true, available: true, command: ['gliff', '%address%'], service: null, peerToggle: null },
+  { id: 'missing', name: 'Missing', icon: 'z', scope: 'drop', onlineOnly: true, available: false, command: ['nope'], service: null, peerToggle: null }
 ]
+assertEqual(Model.servicePlugins(plugins).length, 1, 'servicePlugins returns available plugins declaring a service row')
+assertEqual(Model.peerTogglesForPeer(plugins, peers[0]).length, 1, 'peerTogglesForPeer returns plugins declaring a peerToggle')
 const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true, outbound: ['drop', 'sync'] })
-assertEqual(actsOnline.length, 1, 'actionsForPeer filters by scope and availability')
+assertEqual(actsOnline.length, 1, 'actionsForPeer filters by scope, command, and availability')
 assertEqual(actsOnline[0].id, 'drop', 'actionsForPeer includes matching drop plugin')
 const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, outbound: ['drop', 'gliff'] })
 assertEqual(actsOffline.length, 0, 'actionsForPeer hides onlineOnly plugins when peer is offline')
@@ -497,7 +493,7 @@ assertEqual(argv[0], '/opt/omarchy/bin/omarchy-circle-drop', 'expandPluginComman
 assertEqual(argv[1], 'nyc-a2', 'expandPluginCommand substitutes %peer%')
 assertEqual(argv[2], '100.121.105.104', 'expandPluginCommand substitutes %address%')
 JS
-pass "Circle panel Model.js filters Tailscale candidates, merges sync state, and expands plugin actions"
+pass "Circle panel Model.js filters candidates, merges plugin service state, and expands plugin actions"
 
 # --- 5. Circle Drop (receive security, serve scope gate, and Folio-style plugin loader) ---
 
@@ -583,14 +579,53 @@ cat >"$user_plugins/uninstalled.json" <<'JSON'
 JSON
 
 pl_json=$(run_circle plugins --json)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_json") == "drop,custom" ]] ||
-  fail "circle plugins loads built-in drop + available user plugin and hides unavailable ones" "$pl_json"
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_json") == "sync,drop,custom" ]] ||
+  fail "circle plugins loads built-in sync + drop + available user plugin and hides unavailable ones" "$pl_json"
 [[ $(jq -r 'map(select(.id == "custom"))[0].command[0]' <<<"$pl_json") == "$test_dir/bin/omarchy-circle-custom" ]] ||
   fail "circle plugins resolves user actions from PATH" "$pl_json"
 pl_all=$(run_circle plugins --json --all)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "drop,custom,uninstalled" ]] ||
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "sync,drop,custom,uninstalled" ]] ||
   fail "circle plugins --all includes unavailable plugins" "$pl_all"
-pass "circle plugins loads built-in and user Folio-style manifests and checks required binaries"
+pass "circle plugins loads built-in sync & drop plus user Folio-style manifests"
+
+# Disabling a built-in plugin hides it from plugins --json and blocks its inbound SSH verb; re-enabling restores it.
+run_circle plugins disable drop >/dev/null
+pl_disabled=$(run_circle plugins --json)
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_disabled") == "sync,custom" ]] ||
+  fail "plugins disable removes plugin from active list" "$pl_disabled"
+if SSH_ORIGINAL_COMMAND="drop" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
+  fail "omarchy-circle-serve must refuse inbound verb of a disabled plugin"
+fi
+run_circle plugins enable drop >/dev/null
+pl_reenabled=$(run_circle plugins --json)
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_reenabled") == "sync,drop,custom" ]] ||
+  fail "plugins enable restores plugin to active list" "$pl_reenabled"
+
+# plugins add / remove installs and removes user manifests, and custom plugin scopes work in trust + serve.
+cat >"$test_dir/ping-plugin.json" <<'JSON'
+{
+  "circle": 1,
+  "id": "pingpong",
+  "name": "Ping",
+  "icon": "★",
+  "scope": "pingpong",
+  "requires": ["sh"],
+  "order": 25,
+  "command": ["sh", "-c", "echo ping %peer%"],
+  "inbound": {
+    "verb": "pingpong",
+    "command": ["sh", "-c", "echo pong:%peer%"]
+  }
+}
+JSON
+run_circle plugins add "$test_dir/ping-plugin.json" >/dev/null
+[[ -f "$user_plugins/pingpong.json" ]] || fail "plugins add copies manifest to user plugin directory"
+run_circle trust nyc-a2 +pingpong --inbound +pingpong >/dev/null
+serve_out=$(SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2)
+[[ $serve_out == "pong:nyc-a2" ]] || fail "omarchy-circle-serve dispatches custom plugin inbound verb" "$serve_out"
+run_circle plugins remove pingpong >/dev/null
+[[ ! -f "$user_plugins/pingpong.json" ]] || fail "plugins remove deletes user plugin manifest"
+pass "circle plugins supports enable/disable/add/remove, custom trust scopes, and plugin-driven inbound SSH dispatch"
 
 # --- 6. Local network (.local / Avahi) discovery, LAN-only reachability, and auto-upgrade ---
 
@@ -640,7 +675,7 @@ ram_gb=64
 gpu=Radeon
 edition=desktop
 pubkey=$peer_key
-sync_enabled=true
+enabled=true
 syncthing_id=$peer3_st_id
 sync_port=22737
 lan_host=dual-box.local
@@ -675,19 +710,19 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 const t = (k) => ({ 'circle.lanOnly': 'LAN only', 'circle.lanTag': 'LAN', 'circle.offline': 'offline', 'circle.synced': 'synced' }[k] || k)
 
 assertEqual(
-  Model.peerMetaText({ online: false, reach: 'local', cores: 24, hasSync: true }, true, 'idle', t),
+  Model.peerMetaText({ online: false, reach: 'local', cores: 24 }, t),
   'LAN only',
   'offline LAN-only machine explains it is LAN only'
 )
 assertEqual(
-  Model.peerMetaText({ online: false, reach: 'anywhere', cores: 32, hasSync: true }, true, 'idle', t),
+  Model.peerMetaText({ online: false, reach: 'anywhere', cores: 32 }, t),
   'offline',
   'offline Anywhere machine shows offline'
 )
 assertEqual(
-  Model.peerMetaText({ online: true, reach: 'local', cores: 24, hasSync: true, syncConnected: true }, true, 'idle', t),
+  Model.peerMetaText({ online: true, reach: 'local', cores: 24, pluginStatus: 'synced' }, t),
   '24c · LAN · synced',
-  'online LAN-only machine tags LAN in meta'
+  'online LAN-only machine tags LAN and plugin status in meta'
 )
 JS
 pass "Model.js distinguishes LAN-only vs Anywhere in machine row status"
