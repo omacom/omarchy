@@ -188,7 +188,6 @@ record_initcpio_state() {
 mirror_boot_esps() {
   local conf=${OMARCHY_BOOT_MIRRORS_CONF:-/etc/omarchy/boot-mirrors.conf}
   [[ -r $conf ]] || return 0
-  command -v omarchy-boot-mirror >/dev/null 2>&1 || return 0
   omarchy-boot-mirror sync || echo "omarchy-boot-rebuild: the boot ESP mirrors could not be updated" >&2
 }
 

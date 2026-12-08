@@ -21,6 +21,7 @@ if [[ $* == *"-no SOURCE /"* ]]; then
 elif [[ $* == *"-no FSTYPE /"* ]]; then
   echo btrfs
 elif [[ $* == *"--mountpoint"* ]]; then
+  echo "findmnt $*" >>"$TEST_LOG"
   echo /dev/sdz1
 fi
 exit 0
@@ -124,7 +125,7 @@ printf '%s\n' \
   'omarchy_root1 UUID=bbbbbbbb-0000-0000-0000-000000000000 none luks' \
   'omarchy_root2 UUID=cccccccc-0000-0000-0000-000000000000 none luks' >"$test_tmp/crypttab.initramfs"
 printf 'PARTUUID=1111-aaaa\nPARTUUID=9999-gone\n' >"$test_tmp/boot-mirrors.conf"
-printf 'UUID=aaaa  /boot  vfat  umask=0077  0 2\n' >"$test_tmp/fstab"
+printf 'UUID=dddd  /data  vfat  nofail  0 0\nUUID=aaaa  /boot  vfat  umask=0077  0 2\n' >"$test_tmp/fstab"
 
 run status >"$test_tmp/out" 2>&1 || fail "status succeeds"
 grep -q 'missing device ids: 2 3' "$test_tmp/out" || fail "status names every missing device id" "$(<"$test_tmp/out")"
@@ -148,6 +149,8 @@ grep -q 'rd.luks.name=dddddddd-0000-0000-0000-000000000000=omarchy_root1' "$test
 grep -q '^omarchy-boot-mirror remove 9999-gone' "$calls" || fail "a mirror that is gone is dropped" "$(cat "$calls")"
 grep -q '^omarchy-boot-mirror add bbbb-2222' "$calls" || fail "the new ESP joins the mirrors" "$(cat "$calls")"
 grep -q '^omarchy-boot-rebuild' "$calls" || fail "the boot images are rebuilt" "$(cat "$calls")"
+! grep -q -- '--mountpoint /data' "$calls" || fail "a vfat data drive is never taken for the ESP" "$(cat "$calls")"
+grep -q -- '--mountpoint /boot' "$calls" || fail "the boot mountpoint is the ESP candidate" "$(cat "$calls")"
 grep -q 'root=/dev/mapper/omarchy_root0' "$test_tmp/cmdline" ||
   fail "root= is repointed at a surviving mapper" "$(cat "$test_tmp/cmdline")"
 pass "rebuild replaces every missing disk"

@@ -393,8 +393,27 @@ fi
 # rebuild below would fail. Adopt an attached mirror (one that already holds a
 # loader, if possible) as the primary, in fstab and mounted.
 ensure_primary_esp() {
-  local esp_mount spec device uuid candidate fat_uuid chosen="" fallback=""
-  esp_mount=$("${SUDO[@]}" awk '$1 !~ /^#/ && $3 == "vfat" { print $2; exit }' "$FSTAB" 2>/dev/null) || esp_mount=""
+  local esp_mount="" spec device uuid candidate fat_uuid chosen="" fallback="" mount_point
+  local xbootldr_type=bc13c2ff-59e6-4262-a352-b275fd6f7172
+  # Only the boot mountpoints: an unmounted vfat data drive in fstab (a USB
+  # disk with nofail) is not an ESP and must never be adopted.
+  for mount_point in /boot /efi; do
+    spec=$("${SUDO[@]}" awk -v m="$mount_point" '$1 !~ /^#/ && $2 == m && $3 == "vfat" { print $1; exit }' "$FSTAB" 2>/dev/null) || spec=""
+    [[ -n $spec ]] || continue
+    device=""
+    [[ $spec == UUID=* ]] && device=/dev/disk/by-uuid/${spec#UUID=}
+    # /boot can be an XBOOTLDR partition beside Windows' ESP: never the ESP.
+    if [[ -n $device && -e $device ]] &&
+      [[ $(lsblk -dno PARTTYPE "$device" 2>/dev/null | tr -d '[:space:]') == "$xbootldr_type" ]]; then
+      continue
+    fi
+    if [[ $(findmnt -no FSTYPE --mountpoint "$mount_point" 2>/dev/null) == vfat ]] &&
+      [[ $(lsblk -dno PARTTYPE "$(findmnt -no SOURCE --mountpoint "$mount_point" 2>/dev/null | sed 's/\[.*//')" 2>/dev/null | tr -d '[:space:]') == "$xbootldr_type" ]]; then
+      continue
+    fi
+    esp_mount=$mount_point
+    break
+  done
   esp_mount=${esp_mount:-/boot}
   if findmnt -no SOURCE --mountpoint "$esp_mount" >/dev/null 2>&1; then
     return 0
@@ -471,9 +490,7 @@ fi
 
 ensure_primary_esp || status=1
 
-if command -v omarchy-boot-rebuild >/dev/null; then
-  "${SUDO[@]}" omarchy-boot-rebuild || { warn "rebuild the boot images before rebooting"; status=1; }
-fi
+"${SUDO[@]}" omarchy-boot-rebuild || { warn "rebuild the boot images before rebooting"; status=1; }
 
 echo "› root filesystem now:"
 "${SUDO[@]}" btrfs filesystem usage / 2>/dev/null | sed -n '1,12p' || df -h /

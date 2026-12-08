@@ -291,9 +291,7 @@ fi
 
 # The new volume has joined the root even when the balance failed: its unlock
 # setup must reach the next boot image either way.
-if command -v omarchy-boot-rebuild >/dev/null; then
-  "${SUDO[@]}" omarchy-boot-rebuild || { echo "omarchy-disk-grow: rebuild the boot images before rebooting" >&2; status=1; }
-fi
+"${SUDO[@]}" omarchy-boot-rebuild || { echo "omarchy-disk-grow: rebuild the boot images before rebooting" >&2; status=1; }
 
 echo "› root filesystem now:"
 "${SUDO[@]}" btrfs filesystem usage / 2>/dev/null | sed -n '1,12p' || df -h /
