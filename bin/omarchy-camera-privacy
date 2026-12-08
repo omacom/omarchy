@@ -32,36 +32,38 @@ def sort_key(path):
   m = re.search(r"(\d+)$", path)
   return (0, int(m.group(1)), path) if m else (1, 0, path)
 
-def is_removable_camera(dev_path, v4l_class_dir):
+def classify_camera(dev_path, v4l_class_dir):
+  """Return 'internal', 'external', or None for virtual cameras with no parent device."""
   dev_dir = os.path.join(v4l_class_dir, os.path.basename(dev_path), "device")
   if not os.path.exists(dev_dir):
-    return False
+    return None
   try:
     cur = os.path.realpath(dev_dir)
   except OSError:
-    return False
+    return None
 
-  removable = False
   while True:
     rem = os.path.join(cur, "removable")
     if os.path.isfile(rem):
       try:
         with open(rem, encoding="utf-8") as fh:
           if fh.read().strip() == "removable":
-            removable = True
+            return "external"
       except OSError:
         pass
     parent = os.path.dirname(cur)
     if parent == cur:
       break
     cur = parent
-  return removable
+  return "internal"
 
-has_internal_capture = False
 internal_values = []
 external_values = []
 
 for path in sorted(glob.glob(sys.argv[1]), key=sort_key):
+  kind = classify_camera(path, sys.argv[2])
+  if kind is None:
+    continue
   try:
     fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
   except OSError:
@@ -74,30 +76,30 @@ for path in sorted(glob.glob(sys.argv[1]), key=sort_key):
     if not (effective_caps & (V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_VIDEO_CAPTURE_MPLANE)):
       continue
 
-    removable = is_removable_camera(path, sys.argv[2])
-    if not removable:
-      has_internal_capture = True
-
-    buf = bytearray(struct.pack("Ii", V4L2_CID_PRIVACY, 0))
-    fcntl.ioctl(fd, VIDIOC_G_CTRL, buf)
-    _, val = struct.unpack("Ii", buf)
+    try:
+      buf = bytearray(struct.pack("Ii", V4L2_CID_PRIVACY, 0))
+      fcntl.ioctl(fd, VIDIOC_G_CTRL, buf)
+      _, val = struct.unpack("Ii", buf)
+      priv = val != 0
+    except OSError:
+      priv = None
   except OSError:
     continue
   finally:
     os.close(fd)
 
-  if removable:
-    external_values.append(val != 0)
+  if kind == "external":
+    external_values.append(priv)
   else:
-    internal_values.append(val != 0)
+    internal_values.append(priv)
 
-if has_internal_capture:
-  if internal_values:
-    print("internal", "off" if all(internal_values) else "on")
+if internal_values:
+  if any(v is not None for v in internal_values):
+    print("internal", "off" if all(v is True for v in internal_values) else "on")
   else:
     print("none", "unsupported")
-elif external_values:
-  print("external", "off" if all(external_values) else "on")
+elif external_values and any(v is not None for v in external_values):
+  print("external", "off" if all(v is True for v in external_values) else "on")
 else:
   print("none", "unsupported")
 PY

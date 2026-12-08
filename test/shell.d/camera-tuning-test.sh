@@ -501,6 +501,28 @@ unreadable_internal=$(PYTHONPATH="$work/priv-py" \
 [[ $unreadable_internal == "unsupported" ]] ||
   fail "built-in camera without privacy control does not substitute external webcam"
 
+# Built-in blocked camera + second built-in camera lacking privacy control stays "on".
+mixed_unknown_internal=$(PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[04]" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  MOCK_PRIV_video0=1 MOCK_PRIV_video4=unsupported \
+  "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $mixed_unknown_internal == "on" ]] ||
+  fail "built-in camera lacking privacy control prevents reporting Camera disabled"
+
+# Virtual camera (no device parent, e.g. OBS v4l2loopback) does not hide external USB webcam.
+mkdir -p "$work/priv-v4l/video9"
+touch "$work/priv-dev/video9"
+virtual_plus_external=$(PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[19]" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  MOCK_PRIV_video1=1 MOCK_PRIV_video9=unsupported \
+  "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $virtual_plus_external == "off" ]] ||
+  fail "virtual camera without parent device does not suppress removable webcam privacy state"
+
 # Only removable camera present => shows OSD but does not touch laptop keyboard LED.
 : >"$PRIV_CALLS"
 PATH="$work/priv-bin:$work/bin:$PATH" PYTHONPATH="$work/priv-py" \
