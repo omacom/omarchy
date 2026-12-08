@@ -257,7 +257,11 @@ jq '.peers["nyc-a2"] |= (.tailscale_dns = "" | .tailscale_ip = "100.121.105.200"
 st_hint=$(run_circle status --json)
 [[ $(jq -r '.peers[0].state' <<<"$st_hint") == "offline" ]] ||
   fail "status falls back to the Tailscale IP when DNS is empty" "$st_hint"
-jq '.peers["nyc-a2"].tailscale_ip = "100.121.105.104"' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+jq '.peers["nyc-a2"].tailscale_ip = "100.90.162.80"' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+st_hint=$(run_circle status --json)
+[[ $(jq -r '.peers[0].state' <<<"$st_hint") == "reachable" ]] ||
+  fail "status recognizes a reachable Tailscale IP when DNS is empty" "$st_hint"
+jq '.peers["nyc-a2"] |= (.tailscale_dns = "nyc-a2.tail.ts.net" | .tailscale_ip = "100.121.105.104")' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 pass "status falls back to the Tailscale IP when DNS is empty"
 
 # Peer with empty identity_file override and non-empty identity_agent must not shift columns in ssh_config.
