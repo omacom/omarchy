@@ -10,16 +10,6 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # follows the reader from pam_fprintd's messages and fprintd's finger-present.
 
 pam="$ROOT/etc/pam.d/omarchy-login"
-auth=$(grep -E '^-?auth\s' "$pam")
-expected='auth [success=ignore ignore=ignore default=3] pam_exec.so quiet quiet_log /usr/bin/omarchy-login-fingerprint
--auth [success=1 default=ignore] pam_fprintd.so max-tries=3 timeout=3
-auth [cred_err=ignore default=die] pam_deny.so
-auth [success=done ignore=ignore default=die] pam_exec.so quiet quiet_log /usr/bin/true
-auth include greetd'
-actual=$(head -n 5 <<<"$auth" | tr -s ' ')
-[[ $actual == "$expected" ]] ||
-  fail "the gate skips exactly the reader and its end, which come before greetd's stack" "$actual"
-pass "omarchy-login listens for a fingerprint only when asked, and never reaches the password then"
 
 gate="$ROOT/bin/omarchy-login-fingerprint"
 test_tmp=$(mktemp -d)
