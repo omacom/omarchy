@@ -74,11 +74,38 @@ Item {
   // speech up to about -15.
   function followPeak(peak) {
     var level = peak > 0 ? Math.max(0, Math.min(1, (60 * Math.log(peak) / Math.LN10 + 45) / 30)) : 0
-    voiceLevel = level > voiceLevel ? level : voiceLevel + (level - voiceLevel) * 0.15
+    voiceLevel = level > voiceLevel ? level : voiceLevel + (level - voiceLevel) * 0.3
   }
 
-  onMicrophoneChanged: if (!root.microphone) root.voiceLevel = 0
-  onVoiceLevelChanged: root.repaintRequested()
+  // About the last second of voiceLevel, newest first, sampled on each frame
+  // of the motion clock, so an effect can draw the voice as a wave travelling
+  // around it rather than one level for the whole shape.
+  readonly property int voiceTrailLength: 56
+  property var voiceTrail: []
+
+  function sampleVoice() {
+    var trail = root.voiceTrail
+    trail.unshift(root.voiceLevel)
+    if (trail.length > root.voiceTrailLength) trail.length = root.voiceTrailLength
+  }
+
+  // 0 to 1 along the trail, 0 the newest: linear between samples.
+  function voiceAt(along) {
+    var trail = root.voiceTrail
+    if (trail.length === 0) return 0
+    var at = Math.max(0, Math.min(1, along)) * (root.voiceTrailLength - 1)
+    var i = Math.floor(at)
+    var a = i < trail.length ? trail[i] : 0
+    var b = i + 1 < trail.length ? trail[i + 1] : 0
+    return a + (b - a) * (at - i)
+  }
+
+  onMicrophoneChanged: {
+    if (!root.microphone) {
+      root.voiceLevel = 0
+      root.voiceTrail = []
+    }
+  }
 
   // Bound, because a node's audio stays empty until it is.
   PwObjectTracker { objects: root.hearing && Pipewire.defaultAudioSource ? [Pipewire.defaultAudioSource] : [] }
@@ -136,7 +163,10 @@ Item {
     easing.type: Easing.Linear
   }
 
-  onClockChanged: root.repaintRequested()
+  onClockChanged: {
+    if (root.hearing) root.sampleVoice()
+    root.repaintRequested()
+  }
   onListeningChanged: root.repaintRequested()
   onThinkingChanged: root.repaintRequested()
   onSpeakingChanged: root.repaintRequested()

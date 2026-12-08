@@ -111,9 +111,10 @@ Item {
         var R = h.resting
         var breath = 0.5 + 0.5 * Math.sin(turn * 4)
         var syllable = 0.72 + 0.28 * Math.sin(turn * 11) * Math.sin(turn * 3 + 1.0)
-        // The user's voice while listening: the ring swells and glows with it.
+        // The user's voice while listening: the rim carries it as a wave, newest
+        // at the top and travelling down both sides as it fades.
         var V = L * h.voiceLevel
-        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable) + 0.45 * V
+        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable) + 0.2 * V
         var c = w / 2
         var r0 = effect.ringRadius
         var full = 2 * Math.PI
@@ -130,7 +131,7 @@ Item {
 
         // Tight corona around the rim.
         var inner = r0 * 0.65
-        var outer = Math.min(c, r0 * (2.15 + 0.25 * energy + 0.45 * V))
+        var outer = Math.min(c, r0 * (2.15 + 0.25 * energy))
         var at = (r0 - inner) / (outer - inner)
         var corona = ctx.createRadialGradient(c, c, inner, c, c, outer)
         corona.addColorStop(0.0, Util.alpha(h.phaseColor, 0.0))
@@ -155,18 +156,6 @@ Item {
           ctx.fillRect(sx - r0 * 1.25, sy - r0 * 1.25, r0 * 2.5, r0 * 2.5)
         }
 
-        // Voice pulse: a soft wave of light pushed out from the rim as the user speaks.
-        if (V > 0.01) {
-          var wave = r0 * (1.0 + 0.55 * V)
-          var swell = ctx.createRadialGradient(c, c, r0 * 0.9, c, c, Math.min(c, wave + r0 * 0.6))
-          swell.addColorStop(0.0, Util.alpha(h.glowCore, 0.0))
-          swell.addColorStop(0.35, Util.alpha(h.glowCore, 0.5 * V))
-          swell.addColorStop(0.7, Util.alpha(h.phaseColor, 0.22 * V))
-          swell.addColorStop(1.0, Util.alpha(h.glowCool, 0.0))
-          ctx.fillStyle = swell
-          ctx.fillRect(0, 0, w, ht)
-        }
-
         // The ring and its echo.
         ctx.lineJoin = "round"
         ctx.lineCap = "round"
@@ -189,7 +178,7 @@ Item {
             var voice = (0.11 * Math.sin(3 * a + turn * 8 + ring * 1.7)
               + 0.07 * Math.sin(5 * a - turn * 13 + ring * 0.9)
               + 0.04 * Math.sin(9 * a + turn * 19 + ring * 2.6)) * syllable * (1.0 - 0.3 * ring)
-            var rr = r0 * (1.0 + 0.12 * V + R * quiet + L * calm + T * hum + S * voice) + ring * glow.hair * (1.2 + 2.2 * S + 2.4 * V)
+            var rr = r0 * (1.0 + R * quiet + L * calm + T * hum + S * voice) + ring * glow.hair * (1.2 + 2.2 * S)
             if (k === 0) ctx.moveTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
             else ctx.lineTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
           }
@@ -238,6 +227,28 @@ Item {
           }
         }
 
+        // Listening: a dial of ticks outside the rim meters the user's voice,
+        // the newest sound at the top travelling down both sides as it fades.
+        // Unlike speaking, which moves the ring itself, the ring holds still.
+        if (L > 0.01) {
+          var ticks = 44
+          var base = r0 + glow.hair * 3.6
+          ctx.lineCap = "round"
+          ctx.lineWidth = glow.hair * 1.5
+          for (var j = 0; j < ticks; j++) {
+            var ta = j / ticks * full - Math.PI / 2
+            var fromTop = Math.min(j, ticks - j) / (ticks / 2)
+            var heard = h.voiceAt(fromTop)
+            var reach = glow.hair * 0.4 + r0 * 0.62 * heard
+            ctx.strokeStyle = heard > 0.45 ? h.glowCore : h.phaseColor
+            ctx.globalAlpha = L * (0.22 + 0.78 * Math.min(1, heard * 1.4))
+            ctx.beginPath()
+            ctx.moveTo(c + base * Math.cos(ta), c + base * Math.sin(ta))
+            ctx.lineTo(c + (base + reach) * Math.cos(ta), c + (base + reach) * Math.sin(ta))
+            ctx.stroke()
+          }
+        }
+
         // Fine motes drifting gently out from the rim.
         var specks = [h.glowCool, h.glowCore, h.glowWarm]
         for (var m = 0; m < 8; m++) {
@@ -246,7 +257,7 @@ Item {
           var md = r0 * (1.2 + 0.95 * lap)
           var mx = c + md * Math.cos(ma)
           var my = c + md * Math.sin(ma)
-          var lit = Math.sin(Math.PI * lap) * (0.28 + 0.55 * energy)
+          var lit = Math.sin(Math.PI * lap) * (0.28 + 0.55 * energy) * (1.0 - 0.8 * L)
           var size = glow.hair * (0.75 + (m % 3) * 0.3)
           ctx.fillStyle = specks[m % 3]
           ctx.globalAlpha = lit * 0.14

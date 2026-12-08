@@ -126,9 +126,10 @@ Item {
         var R = h.resting
         var breath = 0.5 + 0.5 * Math.sin(turn * 4)
         var syllable = 0.72 + 0.28 * Math.sin(turn * 11) * Math.sin(turn * 3 + 1.0)
-        // The user's voice while listening: the ribbons open and glow with it.
+        // The user's voice while listening: the ribbons carry it as a wave, newest
+        // at the middle and travelling out to both ends as it fades.
         var V = L * h.voiceLevel
-        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable) + 0.4 * V
+        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable) + 0.2 * V
         ctx.globalCompositeOperation = h.lightBlend
         var mid = ht / 2
         var full = 2 * Math.PI
@@ -164,7 +165,7 @@ Item {
               : 0.16 * Math.sin(u * full * 4 - turn * 12)
             var voice = share[r] * (0.68 * Math.sin(u * full * (1.5 + r * 0.5) + turn * (7 + 2 * r) + r)
               + 0.28 * Math.sin(u * full * (4 + r) - turn * (13 + r) + r * 2.0)) * stress * syllable
-            ys.push(mid + mid * 0.9 * glow.taper(u) * (R * still + L * calm * (1.0 + 1.8 * V) + T * braid + S * voice))
+            ys.push(mid + mid * 0.9 * glow.taper(u) * (R * still + L * calm + T * braid + S * voice))
           }
 
           var along = ctx.createLinearGradient(0, 0, w, 0)
@@ -191,6 +192,28 @@ Item {
           for (var i = 0; i < sleeves.length; i++) {
             ctx.lineWidth = glow.hair * sleeves[i][0]
             ctx.globalAlpha = sleeves[i][1] * (0.55 + 0.45 * energy)
+            ctx.stroke()
+          }
+        }
+
+        // Listening: a row of bars along the middle meters the user's voice,
+        // the newest sound at the centre travelling out to both ends as it
+        // fades. Unlike speaking, which moves the ribbons, the bars carry it.
+        if (L > 0.01) {
+          var bars = 31
+          var gap = w / (bars + 1)
+          ctx.lineCap = "round"
+          ctx.lineWidth = glow.hair * 1.6
+          for (var b = 0; b < bars; b++) {
+            var bx = gap * (b + 1)
+            var fromMiddle = Math.abs(b - (bars - 1) / 2) / ((bars - 1) / 2)
+            var heard = h.voiceAt(fromMiddle)
+            var half = glow.hair * 0.5 + mid * 0.62 * heard * glow.taper(bx / w)
+            ctx.strokeStyle = heard > 0.45 ? h.glowCore : h.phaseColor
+            ctx.globalAlpha = L * (0.22 + 0.78 * Math.min(1, heard * 1.4))
+            ctx.beginPath()
+            ctx.moveTo(bx, mid - half)
+            ctx.lineTo(bx, mid + half)
             ctx.stroke()
           }
         }
