@@ -15,7 +15,7 @@ local runtime = os.getenv("XDG_RUNTIME_DIR")
 local signature = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
 local marker = runtime and runtime ~= "" and signature and signature ~= ""
   and runtime .. "/hypr/" .. signature .. "/omarchy-blank-hold"
-local held = nil
+local held = {}
 
 local function virtual(name)
   return name == "FALLBACK" or name:match("^HEADLESS") or name:match("^hypr%-")
@@ -29,7 +29,7 @@ end
 local function all_blanked(skip)
   local seen = false
   for _, monitor in ipairs(hl.get_monitors()) do
-    if monitor.name ~= skip and not virtual(monitor.name) and monitor.enabled ~= false then
+    if monitor.name ~= skip and not held[monitor.name] and not virtual(monitor.name) and monitor.enabled ~= false then
       if monitor.dpms_status then
         return false
       end
@@ -41,53 +41,64 @@ end
 
 -- A display turned back on raises no event, so the hold polls while it lasts.
 local function watch()
-  if not held then
+  if all_blanked() then
+    hl.timer(watch, { timeout = 1000, type = "oneshot" })
     return
   end
 
-  if all_blanked(held) then
-    hl.timer(watch, { timeout = 1000, type = "oneshot" })
-  else
-    held = nil
-    if marker then
-      os.remove(marker)
-    end
-    hl.exec_cmd("hyprctl reload")
-  end
-end
-
-local function hold(name)
-  held = name
-  hl.monitor({ output = name, disabled = true })
+  held = {}
   if marker then
-    local file = io.open(marker, "w")
-    if file then
-      file:write(name)
-      file:close()
-    end
+    os.remove(marker)
   end
-  hl.timer(watch, { timeout = 1000, type = "oneshot" })
+  -- If the update guard is paused, its resume hook reloads the config.
+  hl.exec_cmd("omarchy-hyprland-reload-guard paused || OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl")
 end
 
 hl.on("monitor.removed", function(monitor)
   local name = monitor and monitor.name
-  if not held and name and external(name) and all_blanked(name) then
-    hold(name)
+  if not name or held[name] or not external(name) or not all_blanked(name) then
+    return
+  end
+
+  local first = next(held) == nil
+  held[name] = true
+  hl.monitor({ output = name, disabled = true })
+  local file = marker and io.open(marker, "w")
+  if file then
+    for output in pairs(held) do
+      file:write(output, "\n")
+    end
+    file:close()
+  end
+  if first then
+    hl.timer(watch, { timeout = 1000, type = "oneshot" })
   end
 end)
 
--- After a reload, hold again while the displays are still blanked. The
--- keybinding scan (omarchy-menu-keybindings) runs this file too, against a
--- stub with no monitors, and leaves the marker alone.
 local file = marker and io.open(marker, "r")
-if file then
-  local name = file:read("*l")
+if not file then
+  return
+end
+
+-- The keybinding scan has no monitors and leaves the marker alone.
+if #hl.get_monitors() == 0 then
   file:close()
-  if #hl.get_monitors() > 0 then
-    if name and external(name) and all_blanked(name) then
-      hold(name)
-    else
-      os.remove(marker)
-    end
+  return
+end
+
+for name in file:lines() do
+  if external(name) then
+    held[name] = true
   end
+end
+file:close()
+
+if next(held) and all_blanked() then
+  for name in pairs(held) do
+    hl.monitor({ output = name, disabled = true })
+  end
+  hl.timer(watch, { timeout = 1000, type = "oneshot" })
+else
+  held = {}
+  os.remove(marker)
 end
