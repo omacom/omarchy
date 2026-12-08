@@ -404,8 +404,11 @@ addEventListener('blur', () => _held.clear());
 // like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
 const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
 const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+const _recordClick = button => { _clicks.add(button); _stepClicks.add(button); };
 renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
-renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+// A mouse's pointerdown fires only when its first button goes down, so mouse buttons are recorded by
+// mousedown (once per button); touch and pen pointers keep the single-pointer path here.
+renderer.domElement.addEventListener('pointerdown', event => { if (event.pointerType !== 'mouse') _recordClick(event.button); _unlockSound(); });
 renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
 document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
 function pick(objects) {
@@ -1323,15 +1326,33 @@ canvas.addEventListener('pointerdown', event => {
     p?.catch?.(() => { try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {} });
   } catch {}
 });
-canvas.addEventListener('pointerdown', event => { if (event.button === 0) mouseHeld = true; });
+// Mouse buttons: mousedown/mouseup fire for every button, unlike pointerdown/pointerup which only fire
+// when the first/last button of a chord changes. Each button records its own click edge and held state;
+// mouseup is on window, so a release outside the canvas is never missed.
+const _mouseButtons = new Set();
+function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); _pressed.clear(); _stepPressed.clear(); }
+canvas.addEventListener('mousedown', event => {
+  if (lastDownType !== 'mouse' || event.sourceCapabilities?.firesTouchEvents) return;  // ignore a touch's compatibility mousedown
+  _mouseButtons.add(event.button);
+  _recordClick(event.button);
+  if (event.button === 0) mouseHeld = true;
+});
+addEventListener('mouseup', event => {
+  _mouseButtons.delete(event.button);
+  if (event.button === 0) mouseHeld = false;
+});
 // right click never opens a menu and middle click never autoscrolls while playing
-addEventListener('contextmenu', event => { if (state === 'playing' || event.target === canvas) event.preventDefault(); });
+addEventListener('contextmenu', event => {
+  if (state === 'playing' || event.target === canvas) event.preventDefault();
+  else _clearHeldInput();                                // an opened menu can swallow the matching mouseup
+});
 addEventListener('mousedown', event => { if (event.button === 1 && (state === 'playing' || event.target === canvas)) event.preventDefault(); });
 addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
-addEventListener('pointerup', event => { if (event.button === 0) mouseHeld = false; });
-addEventListener('blur', () => { mouseHeld = false; if (state === 'playing') show('paused'); });
+addEventListener('blur', () => { _clearHeldInput(); if (state === 'playing') show('paused'); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) return; _clearHeldInput(); if (state === 'playing') show('paused'); });
 
 document.addEventListener('pointerlockchange', () => {
+  if (!locked()) _clearHeldInput();                                   // a lost lock can swallow the matching keyup/mouseup
   if (!locked() && state === 'playing' && !_rawExiting) {              // Esc while locked lands here
     show('paused');
     _pressed.delete('Escape'); _stepPressed.delete('Escape');           // that Esc must not also resume
@@ -1959,7 +1980,7 @@ function applyPowerup(type) {
   else if (type === 'M') {
     if (w.balls.every(b => b.docked)) launchDocked();
     for (const b of [...w.balls]) {
-      if (b.docked) continue;
+      if (b.docked || b.warp) continue;                  // a ball mid-portal cannot be split at its in-transit point
       for (const turn of [0.38, -0.38]) {
         if (w.balls.length >= MAX_BALLS) break;
         const c = { ...b, warpCd: 0.2, warp: null };
@@ -1994,7 +2015,7 @@ function applyPowerup(type) {
   }
   else if (type === 'F') {
     frenzyT = Math.min(28, frenzyT + FRENZY_TIME);
-    for (const b of w.balls) { b.speed = Math.min(b.speed * FRENZY_KICK, FRENZY_SPEED_MAX); if (!b.docked) normalizeBall(b); }
+    for (const b of w.balls) { b.speed = Math.min(b.speed * FRENZY_KICK, FRENZY_SPEED_MAX); if (!b.docked && !b.warp) normalizeBall(b); }
   }
   else if (type === '+') {
     lives++;
@@ -2013,18 +2034,24 @@ function fireRight() {
   if (!rightPow || rightCd > 0) return false;
   const flying = world.balls.filter(b => !b.docked);
   if (!flying.length) return false;
+  // A ball in portal transit is mid-Tron-track: its velocity is replaced by fairWarpVelocity() at the exit,
+  // so an aimed shot on it would be silently discarded. The Meteor Sawblade is the exception: it is a global
+  // 5.5s buff (>> 0.20s WARP_DUR), so a warping ball surfaces in time to use all of it.
+  const targets = rightPow === 'W' ? flying : flying.filter(b => !b.warp);
+  if (!targets.length) return false;                     // every flying ball is warping: nothing to act on
+  if (rightPow === 'B' && !targets.some(b => nearestBrick(b.x, b.y))) return false;   // no brick left to slam
   const col = FX.pw[rightPow];
   rightCd = RIGHT_CD[rightPow]; rightFlash = 0.5; recoil = 0.3; attract('act-r', col);
   if (rightPow === 'N') {
-    const cluster = flying.length >= 2;                  // CLUSTER NOVA: wider blasts and a bonus per ball
-    for (const b of flying) blast(b.x, b.y, cluster ? 1.45 : 1, b);
-    if (cluster) { const bonus = 200 * flying.length * multiplier(); score += bonus; callout(`CLUSTER NOVA! +${bonus}`, FX.pw.F); }
+    const cluster = targets.length >= 2;                 // CLUSTER NOVA: wider blasts and a bonus per free ball
+    for (const b of targets) blast(b.x, b.y, cluster ? 1.45 : 1, b);
+    if (cluster) { const bonus = 200 * targets.length * multiplier(); score += bonus; callout(`CLUSTER NOVA! +${bonus}`, FX.pw.F); }
     else callout('NOVA DETONATE!', col);
   } else if (rightPow === 'W') {
     world.pierceT = METEOR_TIME;
     vfx('meteor', { balls: flying }); callout('METEOR SAWBLADE!', col);
   } else {
-    for (const b of flying) {
+    for (const b of targets) {
       const t = nearestBrick(b.x, b.y);
       if (!t) continue;
       const dx = t.x - b.x, dy = t.y - b.y, l = Math.hypot(dx, dy) || 1;
@@ -2040,17 +2067,21 @@ function fireRight() {
 function fireMid() {
   if (!midPow || midCd > 0) return false;
   const col = FX.pw[midPow];
-  midCd = MID_CD[midPow]; midFlash = 0.5; attract('act-m', col);
   if (midPow === 'Z') {
     const d = o => Math.hypot(o.x - paddle.x, o.y - paddle.y);
     const hits = world.bricks.filter(o => o.alive && o.hits !== Infinity && !o.brittle && !o.ghost).sort((a, b) => d(a) - d(b)).slice(0, 6);
+    if (!hits.length) return false;                      // no live target: a storm would be a guaranteed no-op
+    midCd = MID_CD[midPow]; midFlash = 0.5; attract('act-m', col);
     vfx('storm', { x: paddle.x, y: paddle.y + 0.5, hits });
     for (const o of hits) hitBrick(world, o, null);
     callout('LIGHTNING STORM!', col);
   } else if (midPow === 'S') {
+    midCd = MID_CD[midPow]; midFlash = 0.5; attract('act-m', col);
     world.slowT = CHRONO_TIME; world.slowN = 1;
     vfx('chrono'); callout('CHRONO FREEZE!', col);
   } else {
+    if (world.barrier >= 3) return false;                // already at the 3-charge cap: nothing would be gained
+    midCd = MID_CD[midPow]; midFlash = 0.5; attract('act-m', col);
     world.barrier = Math.min(3, world.barrier + 1);
     vfx('shieldUp'); callout('SHIELD BARRIER!', col);
   }
@@ -2061,37 +2092,56 @@ function fireMid() {
 function fireLasers() {
   const tier = weapon === 'L' ? weaponTier : 1;
   const xs = tier >= 2 ? [-0.78, 0, 0.78] : [-0.78, 0.78];
+  let shot = 0;
   for (const k of xs) {
     const l = world.lasers.find(l => !l.alive);
     if (!l) break;
     Object.assign(l, { alive: true, x: paddle.x + k * paddle.hw, y: paddle.y + 0.3, vx: 0, vy: LASER_SPEED, dmg: 1, kind: 'L' });
     burst(l.x, l.y, 0.45, 5, FX.laser, 2.5, 0.18, 0.22, 2, 0);
+    shot++;
   }
-  sound(tier >= 3 ? 1400 : 1100, 0.06, 'sawtooth', 380, 0.05);
+  if (shot) sound(tier >= 3 ? 1400 : 1100, 0.06, 'sawtooth', 380, 0.05);
+  return shot;
 }
 const missiles = Array.from({ length: 12 }, () => ({ alive: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, fin: false }));
 function spawnMissile(x, y, lean, fin) {
   const m = missiles.find(m => !m.alive);
-  if (!m) return;
+  if (!m) return false;
   Object.assign(m, { alive: true, x, y, vx: Math.sin(lean) * 13, vy: Math.cos(lean) * 13, life: 5, fin });
   burst(x, y, 0.45, 8, FX.pw.H, 3, 0.25, 0.22, 2, 0);
+  return true;
 }
+// Returns true only when at least one projectile actually left the ship: pre-allocated pools can be full.
 function fireWeapon() {
-  if (weapon === 'L') fireLasers();
-  else if (weapon === 'H') {
-    for (let i = 0; i < weaponTier; i++) { const k = i - (weaponTier - 1) / 2; spawnMissile(paddle.x + k * 0.7, paddle.y + 0.4, k * 0.5, false); }
+  if (weapon === 'L') return fireLasers() > 0;
+  if (weapon === 'H') {
+    let shot = 0;
+    for (let i = 0; i < weaponTier; i++) { const k = i - (weaponTier - 1) / 2; if (!spawnMissile(paddle.x + k * 0.7, paddle.y + 0.4, k * 0.5, false)) break; shot++; }
+    if (!shot) return false;
     sound(180, 0.25, 'sawtooth', 520, 0.08); noise(0.12, 0.08, 1200); recoil = 0.15;
   } else {
     const n = 3 + weaponTier * 2;                        // 5, 7, 9 shards
+    let shot = 0;
     for (let i = 0; i < n; i++) {
       const l = world.lasers.find(l => !l.alive);
       if (!l) break;
       const a = (i / (n - 1) - 0.5) * 1.1;
       Object.assign(l, { alive: true, x: paddle.x, y: paddle.y + 0.35, vx: Math.sin(a) * 22, vy: Math.cos(a) * 22, dmg: 2, kind: 'K' });
+      shot++;
     }
+    if (!shot) return false;                             // pool full: no shards, so no recoil, no cooldown
     burst(paddle.x, paddle.y + 0.3, 0.45, 12, FX.pw.K, 5, 0.25, 0.24, 2, 0);
     sound(700, 0.07, 'square', 160, 0.07); noise(0.06, 0.1, 3000); recoil = 0.2;
   }
+  return true;
+}
+// One trigger pull: fire, and only then start the recharge. A pooled shot that could not spawn costs nothing.
+function tryFireWeapon() {
+  if (!weapon || weaponCd > 0) return false;
+  if (!fireWeapon()) return false;
+  weaponCd = WEAPON_CD[weapon][weaponTier];
+  lmbFlash = 0.12;
+  return true;
 }
 function missileHit(m, t) {
   m.alive = false;
@@ -2135,7 +2185,7 @@ function steerShards(dt) {
 // Cross-power synergies, as bits in SYNERGY order.
 const SYNERGY_HINT = ['Laser hits arc lightning to the bricks beside them', 'Every missile explodes in a 3×3 blast', 'Every ball detonates at once, wider, with a bonus', 'Scatter shards bend toward nearby bricks', 'A barrier bounce supercharges the ball'];
 function calcSyn() {
-  return (weapon === 'L' && midPow === 'Z' ? 1 : 0) | (weapon === 'H' && (rightPow === 'N' || rightPow === 'W') ? 2 : 0) | (rightPow === 'N' && world.balls.filter(b => !b.docked).length >= 2 ? 4 : 0)
+  return (weapon === 'L' && midPow === 'Z' ? 1 : 0) | (weapon === 'H' && (rightPow === 'N' || rightPow === 'W') ? 2 : 0) | (rightPow === 'N' && world.balls.filter(b => !b.docked && !b.warp).length >= 2 ? 4 : 0)
     | (weapon === 'K' && rightPow === 'B' ? 8 : 0) | (expandTier >= 2 && midPow === 'A' ? 16 : 0);
 }
 function checkSyn() {
@@ -2183,7 +2233,7 @@ function finisher(dt) {
 }
 // finisher magnetism: paddle and wall bounces lean toward the nearest brick left
 function magnet(b) {
-  if (finisherPhase < 1 || b.docked) return;
+  if (finisherPhase < 1 || b.docked || b.warp) return;   // never bend a ball whose exit direction is already stored
   const t = nearestBrick(b.x, b.y, true);
   if (!t) return;
   const dx = t.x - b.x, dy = t.y - b.y, l = Math.hypot(dx, dy) || 1, k = 0.3;
@@ -2407,7 +2457,7 @@ function uploadPool(...pools) { for (const m of pools) { if (m.count || m._had) 
 function putInst(m, x, y, z, s = 1) {
   _dummy.position.set(x, y, z); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(s); _dummy.updateMatrix();
   m.setMatrixAt(m.count++, _dummy.matrix);
-  _dummy.position.set(0, 0, 0); _dummy.scale.setScalar(1);
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(1);
 }
 let floorMat, wingMeshes = [], turretMeshes = [], podMeshes = [], coreStrip, capsuleMats = {}, barrierMeshes = [];
 let portalMeshes = [], bumperMeshes = [], railMeshes = [], bossGroup, bossCore, bossRings = [], bossTwin, brickTex = {};
@@ -2464,8 +2514,8 @@ function build() {
   // the frame is three instanced draws: wall bodies, caps and ribs, glowing rims
   const box = new THREE.BoxGeometry(1, 1, 1), boxes = (mat, list) => {
     const m = new THREE.InstancedMesh(box, mat, list.length);
-    list.forEach(([x, y, z, sx, sy, sz], i) => { _dummy.position.set(x, y, z); _dummy.scale.set(sx, sy, sz); _dummy.updateMatrix(); m.setMatrixAt(i, _dummy.matrix); });
-    _dummy.position.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
+    list.forEach(([x, y, z, sx, sy, sz], i) => { _dummy.position.set(x, y, z); _dummy.rotation.set(0, 0, 0); _dummy.scale.set(sx, sy, sz); _dummy.updateMatrix(); m.setMatrixAt(i, _dummy.matrix); });
+    _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
     m.matrixAutoUpdate = false; scene.add(m); return m;
   };
   const walls = [[0, 0.35, -(H + 0.25), W * 2 + 1, 0.7, 0.5]], caps = [[0, 0.77, -(H + 0.3), W * 2 + 1.4, 0.14, 0.7]], rims = [];
@@ -2694,7 +2744,7 @@ function build() {
 
   shardMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.12, 0), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.35, metalness: 0.3, emissive: '#ffffff', emissiveIntensity: 0.08 }), SHARDS);
   shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  _dummy.scale.setScalar(0); _dummy.updateMatrix();
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix();
   for (let i = 0; i < SHARDS; i++) { shardMesh.setMatrixAt(i, _dummy.matrix); shardMesh.setColorAt(i, _c.set(PALETTE.foreground)); }
   shardMesh.castShadow = false;
   shardMesh.frustumCulled = false;
@@ -2992,7 +3042,7 @@ function update(dt) {
   shrinkT = Math.max(0, shrinkT - dt);
   if (frenzyT > 0 && (frenzyT -= dt) <= 0) {            // frenzy over: balls drop back under the rally ceiling
     frenzyT = 0;
-    for (const b of world.balls) if (b.speed > b.maxSpeed) { b.speed = b.maxSpeed; if (!b.docked) normalizeBall(b); }
+    for (const b of world.balls) if (b.speed > b.maxSpeed) { b.speed = b.maxSpeed; if (!b.docked && !b.warp) normalizeBall(b); }
   }
   const targetHw = PADDLE_HALF_W * EXPAND[expandTier] * (shrinkT > 0 ? SHRINK : 1);
   if (paddle.hw !== targetHw) {
@@ -3006,7 +3056,7 @@ function update(dt) {
     if (wasPressed('action') || (wasClicked(0) && lastDownType !== 'touch') || tapLaunch || dockTimer > AUTO_LAUNCH) { launchDocked(); dockTimer = 0; tapLaunch = false; sound(330, 0.08, 'square', 660, 0.1); }
   } else if (weapon) {
     weaponCd -= dt;
-    if (weaponCd <= 0 && (isHeld('action') || mouseHeld || _auto)) { fireWeapon(); weaponCd = WEAPON_CD[weapon][weaponTier]; lmbFlash = 0.12; }
+    if (weaponCd <= 0 && (isHeld('action') || mouseHeld || _auto)) tryFireWeapon();
   }
 
   if (!docked) tapLaunch = false;
@@ -3085,7 +3135,7 @@ function drawEffects(dt) {
     if (shard.life[i] <= 0) continue;
     shard.life[i] -= dt;
     const j = i * 3;
-    if (shard.life[i] <= 0) { _dummy.scale.setScalar(0); _dummy.updateMatrix(); shardMesh.setMatrixAt(i, _dummy.matrix); continue; }
+    if (shard.life[i] <= 0) { _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix(); shardMesh.setMatrixAt(i, _dummy.matrix); continue; }
     shardActive++;
     shard.vel[j + 1] -= 14 * dt;
     for (let a = 0; a < 3; a++) { shard.pos[j + a] += shard.vel[j + a] * dt; shard.rot[j + a] += shard.spin[j + a] * dt; }
@@ -3108,7 +3158,7 @@ function drawEffects(dt) {
   for (let i = 0; i < RINGS; i++) {
     if (ring.life[i] <= 0) continue;
     ring.life[i] -= dt;
-    if (ring.life[i] <= 0) { _dummy.scale.setScalar(0); _dummy.rotation.set(0, 0, 0); _dummy.updateMatrix(); ringMesh.setMatrixAt(i, _dummy.matrix); continue; }
+    if (ring.life[i] <= 0) { _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.setScalar(0); _dummy.updateMatrix(); ringMesh.setMatrixAt(i, _dummy.matrix); continue; }
     ringActive++;
     const f = ring.life[i] / ring.max[i], r = ring.r1[i] + (ring.r0[i] - ring.r1[i]) * f * f;
     _dummy.position.set(ring.x[i], ring.y[i], ring.z[i]);
@@ -3204,11 +3254,12 @@ function drawBricks(dt, t) {
     if (sig !== br._m) {
       br._m = sig;
       _dummy.position.set(br.x, 0.25, -br.y);
+      _dummy.rotation.set(0, 0, 0);
       _dummy.scale.set(br.hw * 2 / BRICK_W * (1 + f * 0.08), 1 + f * 0.3, br.hh * 2 / BRICK_H * (1 + f * 0.08));
       _dummy.updateMatrix(); m.setMatrixAt(br._i, _dummy.matrix); m._dm = true;
     }
   }
-  _dummy.position.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
+  _dummy.position.set(0, 0, 0); _dummy.rotation.set(0, 0, 0); _dummy.scale.set(1, 1, 1);
   for (const m of brickMeshes) {
     if (m._dm) { m.instanceMatrix.needsUpdate = true; m._dm = false; }
     if (m._dg) { m.geometry.attributes.aGlow.needsUpdate = true; m._dg = false; }
@@ -3519,9 +3570,12 @@ window.__ARCHANOID__ = Object.freeze({
   get paddleHalfW() { return paddle.hw; },
   get arenaHalfW() { return ARENA_HALF_W; },
   get arenaHalfH() { return ARENA_HALF_H; },
-  get balls() { return world.balls.map(({ x, y, vx, vy, docked, speed, warp, warpCd }) => ({ x, y, vx, vy, docked, speed, warping: !!warp, warpProgress: warp ? clamp(warp.t / warp.dur, 0, 1) : 0, warpCd })); },
+  get balls() { return world.balls.map(({ x, y, vx, vy, docked, speed, warp, warpCd, charged, slamT }) => ({ x, y, vx, vy, docked, speed, warping: !!warp, warpProgress: warp ? clamp(warp.t / warp.dur, 0, 1) : 0, warpCd, charged: charged ?? 0, slamT: slamT ?? 0, warpOut: warp ? { vx: warp.outVx, vy: warp.outVy } : null })); },
   get bricksRemaining() { return bricksLeft(world); },
   get rawMouse() { return rawMouse; },
+  get mouseHeld() { return mouseHeld; },
+  get mouseButtons() { return [..._mouseButtons].sort((a, b) => a - b); },
+  get heldKeys() { return [..._held]; },
   get inputMode() { return inputMode; },
   get lastPointerLagFrames() { return lastPointerLagFrames; },
   get substepsPerFrame() { return substepsPerFrame; },
@@ -3540,6 +3594,17 @@ window.__ARCHANOID__ = Object.freeze({
   get stalledT() { return stalledT; },
   get missiles() { return missiles.filter(m => m.alive).map(({ x, y, fin }) => ({ x, y, finisher: fin })); },
   get bricks() { return world.bricks.filter(b => b.alive).map(({ type, x, y, hits, ghost, brittle }) => ({ type, x, y, hits, ghost, brittle })); },
+  // Read-only: the live 16-float instance matrix of every drawn brick (column-major, like Matrix4.elements),
+  // so a test can prove brick instances carry pure translation+scale and never a leaked rotation.
+  get brickMatrices() {
+    const out = [];
+    for (const br of world.bricks) {
+      if (br.type === 'boss' || !br.alive || !br.mesh) continue;
+      const o = br._i * 16;
+      out.push({ type: br.type, i: br._i, x: br.x, y: br.y, m: Array.from(br.mesh.instanceMatrix.array.slice(o, o + 16)) });
+    }
+    return out;
+  },
   fireRightPower() { return fireRight(); },
   fireMiddlePower() { return fireMid(); },
   // Test helpers. keepBricks leaves only n breakable bricks; autopilot plays one stage off-screen with a simple paddle AI.
@@ -3614,6 +3679,8 @@ window.__ARCHANOID__ = Object.freeze({
   spawnTestPowerup(type) { if (type !== 'P' && !PW_TYPES.includes(type)) return false; applyPowerup(type); return true; },
   fireTestLaser() { if (weapon !== 'L') { weapon = 'L'; weaponTier = 1; } fireLasers(); return world.lasers.filter(l => l.alive).length; },
   fireTestWeapon() { if (!weapon) return 0; fireWeapon(); return world.lasers.filter(l => l.alive).length + missiles.filter(m => m.alive).length; },
+  // Test helper: one real trigger pull through the production gate (fire, then recharge only if a shot spawned).
+  fireTestWeaponCycle() { return tryFireWeapon(); },
   // Test helper: an explosive brick beside a generator-shielded armored brick. Detonating the explosive
   // must leave the shielded brick's hits unchanged: blast damage never leaks through a live shield.
   shieldedBlastProbe() {
@@ -3631,15 +3698,16 @@ window.__ARCHANOID__ = Object.freeze({
     let kept = 0;
     for (const b of world.balls) {
       if (b.docked) continue;
+      if (b.warp) continue;                            // never dock a ball mid-Tron-track: its warp would outlive the dock
       if (kept < keepFlying) { kept++; continue; }
       b.docked = true; b.vx = b.vy = 0; b.dockOffset = 0;
     }
     return world.balls.filter(b => !b.docked).length;
   },
-  // Test helper: place the first ball at a point with a heading, for deterministic portal checks.
-  placeTestBall(x, y, vx, vy) {
-    let b = world.balls[0];
-    if (!b) { b = makeBall(world); world.balls = [b]; }
+  // Test helper: place a ball (index i) at a point with a heading, for deterministic portal checks.
+  placeTestBall(x, y, vx, vy, i = 0) {
+    if (!world.balls.length) world.balls = [makeBall(world)];
+    const b = world.balls[i] ?? world.balls[0];
     b.docked = false; b.warp = null; b.warpCd = 0; b.lost = false;
     b.x = clamp(x, -ARENA_HALF_W + BALL_RADIUS, ARENA_HALF_W - BALL_RADIUS); b.y = clamp(y, -ARENA_HALF_H + BALL_RADIUS, ARENA_HALF_H - BALL_RADIUS);
     const l = Math.hypot(vx, vy) || 1; b.vx = vx / l * b.speed; b.vy = vy / l * b.speed; normalizeBall(b);
@@ -3657,6 +3725,7 @@ $('best').textContent = best === null ? '—' : formatScore(best);
 
 function show(next) {
   state = next;
+  if (next !== 'playing') _clearHeldInput();             // no held key or mouse button survives a screen change
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
 }
 
