@@ -1,0 +1,84 @@
+// What's new in Omarchy 4.6. docs/whats-new.md covers the fields, who sees
+// the tour and when, and agents/skills/release-notes.md how to draft it.
+{
+  "post": "https://omarchy.org/news/2026/12/omarchy-4-6/",
+  "items": [
+    {
+      "changed": true,
+      "icon": "",
+      "title": "Folio replaces Nautilus",
+      "body": "Folio is Omarchy's own file manager, with grid, list and column views and a full-size preview on Space. It opens with the same Super + Shift + F, and it handles the Open and Save dialogs of other apps too.",
+      "keys": "Super + Shift + F",
+      "try": {
+        "label": "Open Folio",
+        "action": "omarchy-launch-files"
+      }
+    },
+    {
+      "changed": true,
+      "icon": "󰔶",
+      "title": "Super + L cycles in a new order",
+      "body": "A workspace now goes from tiling to floating to scrolling, where it used to go to scrolling first, and Super + Alt + L goes back. Super + P, which made a window pseudo-tiled, is gone.",
+      "keys": "Super + L"
+    },
+    {
+      "changed": true,
+      "icon": "󰀻",
+      "title": "Some menu entries moved",
+      "body": "About is under System, Reset Computer is Remove > Factory Reset, Git is Setup > Git, and Language and Timezone are under Setup > Region. Direct Boot is gone.",
+      "try": {
+        "label": "Open the menu",
+        "action": "omarchy-menu summon"
+      }
+    },
+    {
+      "changed": true,
+      "icon": "󰟸",
+      "title": "Touchpad gestures are on",
+      "body": "Three fingers left or right switch workspace, up toggles the agent console and down opens the Omarchy menu. Four fingers left or right move the window to the next workspace and down toggles fullscreen. Set omarchy_default_gestures = false in ~/.config/hypr/hyprland.lua to turn them off.",
+      "when": "omarchy-hw-touchpad >/dev/null && ! grep -qE '^[[:space:]]*omarchy_default_gestures[[:space:]]*=[[:space:]]*false' \"$HOME/.config/hypr/hyprland.lua\""
+    },
+    {
+      "changed": true,
+      "icon": "󱂩",
+      "title": "A dock on every workspace",
+      "body": "The dock used to show only on floating workspaces. Now every workspace has one, with your pinned apps, what is running and an apps button. Right-click the apps button to change its position, visibility or background.",
+      "try": {
+        "label": "Open dock settings",
+        "action": "omarchy-menu summon appearance.dock"
+      }
+    },
+    {
+      "changed": true,
+      "icon": "󰠱",
+      "title": "Icon sets in your theme's colors",
+      "body": "Icons now come from a set drawn in your theme's colors, picked separately under Appearance > Icons. Papercraft is the default, Arcade and Original are included, and the Yaru icon theme is gone.",
+      "try": {
+        "label": "Pick icons",
+        "action": "omarchy-menu summon appearance.icons"
+      }
+    },
+    {
+      "icon": "󰚩",
+      "title": "Agents on local models",
+      "body": "Press + in the agents panel and look under Use a local model: Omarchy lists the open models that fit this machine, marks one as recommended, and installs it. Share a running model over Tailscale and the other Omarchy machines on your tailnet can use it.",
+      "keys": "Super + Ctrl + X",
+      "try": {
+        "label": "Open agents",
+        "action": "omarchy-shell shell summon omarchy.agents"
+      }
+    },
+    {
+      "icon": "󰒃",
+      "title": "Secure Boot",
+      "body": "Setup > Security > Secure Boot moves this machine to systemd-boot after a trial boot, then turns on Secure Boot with kernels signed by Omarchy, which anti-cheat games like Fortnite check for. The move is one-way and removes the snapshots taken before it, and you clear your BIOS's Secure Boot keys once; the guide says where on your machine.",
+      "when": "omarchy-pkg-present omarchy-boot-secure && { [[ $(omarchy-boot-backend) == \"systemd-boot\" ]] || omarchy-boot-switch --available; }"
+    },
+    {
+      "icon": "󰊴",
+      "title": "Omaview, Plain, Fantasi and Flowtunes",
+      "body": "Omaview opens pictures, video and music in place of imv and mpv, Plain edits config files on new installs, Fantasi makes pictures, video and songs on your machine, and Flowtunes plays endless music. The apps grid on Super + Alt + Space lists them.",
+      "when": "[[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]"
+    }
+  ]
+}
