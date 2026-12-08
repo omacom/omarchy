@@ -369,7 +369,7 @@ Item {
       onRead: data => { root._serviceStatusBuf += data }
     }
     onExited: function(code) {
-      if (code === 0 && root._currentServiceId !== "") {
+      if (code === 0 && root.servicePluginList.some(plugin => plugin.id === root._currentServiceId)) {
         var parsed = Model.parseJsonSafe(root._serviceStatusBuf)
         if (parsed) {
           var nextMap = {}
