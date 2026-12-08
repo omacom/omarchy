@@ -25,4 +25,20 @@ elif jq -e --argjson defaults "$defaults" 'type == "object" and ($defaults | key
   jq --argjson defaults "$defaults" '$defaults + .' "$target" >"$tmp" && mv "$tmp" "$target"
 fi
 
+sys_dir="/sys"
+if (( EUID != 0 )) && [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
+  sys_dir=${OMARCHY_SYS_ROOT%/}
+fi
+if [[ -d $sys_dir/firmware/efi ]] && omarchy-pkg-present omarchy-boot-secure; then
+  sb_var="$sys_dir/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+  sb_active=""
+  if [[ -r $sb_var ]]; then
+    sb_active=$(od -An -t u1 -j 4 -N 1 "$sb_var" 2>/dev/null | tr -d '[:space:]') || sb_active=""
+  fi
+  if [[ $sb_active != "1" ]]; then
+    echo ""
+    echo "Fortnite requires Secure Boot on Linux. Enable it in Setup > Security > Secure Boot."
+  fi
+fi
+
 setsid uwsm-app -- gtk-launch epic-games-launcher >/dev/null 2>&1 &
