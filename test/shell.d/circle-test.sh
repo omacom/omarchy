@@ -614,7 +614,7 @@ cat >"$test_dir/ping-plugin.json" <<'JSON'
   "command": ["sh", "-c", "echo ping %peer%"],
   "inbound": {
     "verb": "pingpong",
-    "command": ["sh", "-c", "echo pong:%peer%"]
+    "command": ["printf", "%s", "pong:%peer%\nsecond line"]
   }
 }
 JSON
@@ -622,7 +622,7 @@ run_circle plugins add "$test_dir/ping-plugin.json" >/dev/null
 [[ -f "$user_plugins/pingpong.json" ]] || fail "plugins add copies manifest to user plugin directory"
 run_circle trust nyc-a2 +pingpong --inbound +pingpong >/dev/null
 serve_out=$(SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2)
-[[ $serve_out == "pong:nyc-a2" ]] || fail "omarchy-circle-serve dispatches custom plugin inbound verb" "$serve_out"
+[[ $serve_out == $'pong:nyc-a2\nsecond line' ]] || fail "omarchy-circle-serve preserves a multiline plugin argument" "$serve_out"
 run_circle plugins remove pingpong >/dev/null
 [[ ! -f "$user_plugins/pingpong.json" ]] || fail "plugins remove deletes user plugin manifest"
 pass "circle plugins supports enable/disable/add/remove, custom trust scopes, and plugin-driven inbound SSH dispatch"

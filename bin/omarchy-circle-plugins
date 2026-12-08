@@ -57,7 +57,7 @@ search_path = omarchy_bin + os.pathsep + os.environ.get("PATH", "")
 by_id = {}
 
 def valid_argv(val):
-    return isinstance(val, list) and len(val) > 0 and all(isinstance(a, str) and a != "" for a in val)
+    return isinstance(val, list) and len(val) > 0 and all(isinstance(a, str) and a != "" and "\0" not in a for a in val)
 
 def load_dir(directory, source):
     if not os.path.isdir(directory):

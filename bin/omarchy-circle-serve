@@ -42,7 +42,7 @@ if [[ $allowed != "true" ]]; then
 fi
 
 plugins_json=$("$OMARCHY_PATH/bin/omarchy-circle-plugins" --json)
-mapfile -t cmd_argv < <(jq -r --arg v "$verb" --arg p "$PEER" '
+mapfile -d '' -t cmd_argv < <(jq --raw-output0 --arg v "$verb" --arg p "$PEER" '
   ([.[] | select(.inbound != null and .inbound.verb == $v)][0].inbound.command // [])[] |
   gsub("%peer%"; $p)
 ' <<<"$plugins_json")
