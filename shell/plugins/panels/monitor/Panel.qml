@@ -110,6 +110,7 @@ Panel {
   }
   readonly property int currentIndex: segments.indexOf(current)
   readonly property int currentBrightness: current && current.enabled ? brightnessOf(current.name) : -1
+  readonly property bool textSizeShown: !!current && current.enabled
   readonly property bool powerAvailable: !!current && current.physical && current.canToggle && pendingMirror === ""
 
   // The displays that are on and not mirroring another, where they sit.
@@ -240,7 +241,7 @@ Panel {
     if (segments.length > 1) list.push("displays")
     if (powerAvailable) list.push("power")
     if (currentBrightness >= 0) list.push("brightness")
-    list.push("textsize")
+    if (textSizeShown) list.push("textsize")
     if (current && current.scales.length > 0) list.push("scale")
     if (current && current.resolutions.length > 0) list.push("resolution")
     if (current && current.refreshes.length > 0) list.push("refresh")
@@ -1146,10 +1147,12 @@ Panel {
 
           // ---------- Text size ----------
           PanelSeparator {
+            visible: root.textSizeShown
             foreground: root.bar.foreground
           }
 
           Column {
+            visible: root.textSizeShown
             width: parent.width
             spacing: Style.space(6)
 

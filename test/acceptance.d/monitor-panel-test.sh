@@ -131,10 +131,14 @@ if [[ -n $other_physical ]]; then
   for _ in {1..10}; do wtype h; done
   for (( step = 0; step < pick_index; step++ )); do wtype l; done
   wait_until "the picker can select an off display" 15 output_contains "$other_physical" "Off"
+  if output_contains "$other_physical" "Text size"; then
+    fail "the off display view hides text size"
+  fi
   wtype j
   screenshot "success-monitor-panel-02-off-display-switch"
   wtype -k Return
   wait_until "enabling a display from the picker restores its mode and layout" 20 primary_restored
+  wait_until "text size returns for the enabled display" 15 output_contains "$other_physical" "Text size"
   screenshot "success-monitor-panel-03-restored"
   restore_primary=false
   exit 0
