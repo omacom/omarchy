@@ -577,6 +577,13 @@ handle_setup() {
     echo "This setup reopens afterwards to verify."
     reboot_action="firmware"
     reboot_prompt="Reboot into UEFI settings now?"
+  elif [[ $setup_mode != "1" && $(efivar_bool SecureBoot) == "0" ]]; then
+    echo "Reboot into UEFI settings and set Secure Boot to Enabled. This setup reopens afterwards to verify."
+    if is_asus; then
+      echo "On ASUS boards, set OS Type to Windows UEFI Mode."
+    fi
+    reboot_action="firmware"
+    reboot_prompt="Reboot into UEFI settings now?"
   else
     echo "Reboot to activate Secure Boot. This setup reopens afterwards to verify."
     if is_asus; then
