@@ -35,8 +35,8 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
   -- Run post-boot hooks after startup config has loaded. Launch them like an
-  -- app, so whatever a hook starts lands in app.slice (where systemd-oomd
-  -- watches and swap is allowed) instead of the compositor's unit in
-  -- session.slice (MemorySwapMax=0, OOMPolicy=stop).
+  -- app, so the hook and children that inherit its cgroup land in app.slice
+  -- (where systemd-oomd watches and swap is allowed) instead of the
+  -- compositor's unit in session.slice (MemorySwapMax=0, OOMPolicy=stop).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)
