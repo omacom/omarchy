@@ -123,6 +123,10 @@ walk_include() {
   (( depth < 10 )) || return 0
   local -a matches=()
   mapfile -t matches < <({ compgen -G "$pattern" </dev/null || true; } | sort)
+  # pacman falls back to the literal path if its glob has no matches.
+  if (( ${#matches[@]} == 0 )); then
+    matches=("$pattern")
+  fi
   local match line sub
   for match in "${matches[@]}"; do
     [[ -f $match && -r $match ]] || continue
@@ -147,15 +151,12 @@ walk_include() {
 
 strip_section() {
   local src=$1 drop=$2
-  local section="" skip=0 line sub inc_section inc_kept_other
+  local section="" line sub inc_section inc_kept_other
   while IFS= read -r line || [[ -n $line ]]; do
     trim_line "$line"
     if [[ $REPLY =~ ^\[.*\]$ ]]; then
       section=$REPLY
-      if [[ $section == "$drop" ]]; then
-        skip=1
-      else
-        skip=0
+      if [[ $section != "$drop" ]]; then
         printf '%s\n' "$line"
       fi
     elif [[ $REPLY =~ ^Include[[:space:]]*=[[:space:]]*(.*)$ ]]; then
@@ -165,16 +166,11 @@ strip_section() {
       if [[ -n $sub ]]; then
         walk_include "$sub" "$drop" 0
       fi
-      if (( !skip || inc_kept_other )); then
+      if [[ $section != "$drop" ]] || (( inc_kept_other )); then
         printf '%s\n' "$line"
       fi
       section=$inc_section
-      if [[ $section == "$drop" ]]; then
-        skip=1
-      else
-        skip=0
-      fi
-    elif (( !skip )); then
+    elif [[ $section != "$drop" ]]; then
       printf '%s\n' "$line"
     fi
   done <"$src"
