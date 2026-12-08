@@ -275,8 +275,11 @@ Item {
     if (index < 0 || index >= displayModel.count) return
 
     var row = displayModel.get(index)
-    var key = ClipboardHistory.entryKey(root.history[row.historyIndex])
-    root.history = ClipboardHistory.togglePinAt(root.history, row.historyIndex)
+    var previous = root.history
+    var key = ClipboardHistory.entryKey(previous[row.historyIndex])
+    var next = ClipboardHistory.togglePinAt(previous, row.historyIndex, root.historyLimit)
+    root.history = next
+    root.pruneRemovedImages(previous, next)
     root.saveHistory()
     root.disarmPointer()
     root.rebuildDisplay(true)
