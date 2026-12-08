@@ -16,13 +16,20 @@ shopt -s nullglob
 input_switches=("$input_class"/*/capabilities/sw)
 shopt -u nullglob
 
+found=0
 for switches in "${input_switches[@]}"; do
   [[ -r $switches ]] || continue
   read -r -a words <"$switches" || true
   (( ${#words[@]} )) || continue
   word=${words[-1]}
-  [[ $word =~ ^[0-9a-fA-F]+$ ]] || continue
-  (( 16#$word & 2 )) && exit 0
+  if [[ $word =~ ^[0-9a-fA-F]+$ ]] && (( 16#$word & 2 )); then
+    found=1
+    break
+  fi
 done
 
-exit 1
+if (( found )); then
+  exit 0
+else
+  exit 1
+fi
