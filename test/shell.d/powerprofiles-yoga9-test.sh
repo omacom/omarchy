@@ -44,14 +44,14 @@ PATH="$mock_bin:$PATH" \
 [[ $(<"$profiles/platform-profile-1/profile") == "low-power" ]] || fail "ideapad-laptop must switch to low-power in balanced mode"
 pass "apply switches ideapad-laptop to low-power while keeping SoC Power Slider balanced"
 
-# 2. In performance mode, leave both platform-profile handlers untouched.
+# 2. A balanced ideapad handler is only changed when the selected profile is balanced.
 printf 'performance\n' >"$profiles/platform-profile-0/profile"
-printf 'performance\n' >"$profiles/platform-profile-1/profile"
+printf 'balanced\n' >"$profiles/platform-profile-1/profile"
 PATH="$mock_bin:$PATH" \
   TEST_PPD_PROFILE=performance \
   OMARCHY_PLATFORM_PROFILE_ROOT="$profiles" \
   "$ROOT/bin/omarchy-powerprofiles-yoga9" apply
-[[ $(<"$profiles/platform-profile-1/profile") == "performance" ]] || fail "performance mode must leave ideapad-laptop untouched"
+[[ $(<"$profiles/platform-profile-1/profile") == "balanced" ]] || fail "performance mode must leave ideapad-laptop untouched"
 pass "apply leaves ideapad-laptop untouched in performance mode"
 
 # 3. Missing ideapad-laptop handler is a clean no-op.
