@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when the gh CLI is signed in to github.com
+# omarchy:hidden=true
+
+# Reads gh's hosts.yml instead of running `gh auth status`, which asks GitHub to
+# check the token: too slow for a menu guard, and it fails offline.
+[[ -n $GH_CONFIG_DIR ]] || GH_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gh"
+
+grep -qs '^github\.com:' "$GH_CONFIG_DIR/hosts.yml"
