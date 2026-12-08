@@ -11,6 +11,8 @@ find_cards() {
   native=""
   native_connected=""
   firmware=""
+  nvidia=""
+  nvidia_connected=""
   for card in /sys/class/drm/card*; do
     name=${card##*/}
     case $name in *-*) continue ;; esac
@@ -20,6 +22,15 @@ find_cards() {
     case ${driver##*/} in
       simple-framebuffer | efi-framebuffer | vesa-framebuffer)
         firmware=${firmware:+$firmware:}/dev/dri/$name
+        continue
+        ;;
+      nvidia)
+        # sway's pixman renderer can't drive NVIDIA's proprietary KMS (wlroots
+        # fails the whole backend), so it only draws there when it has no other GPU.
+        nvidia=${nvidia:+$nvidia:}/dev/dri/$name
+        if [ -z "$nvidia_connected" ] && has_connected_output "$card"; then
+          nvidia_connected=1
+        fi
         continue
         ;;
     esac
@@ -32,6 +43,10 @@ find_cards() {
       native=${native:+$native:}/dev/dri/$name
     fi
   done
+  if [ -z "$native" ]; then
+    native=$nvidia
+    native_connected=$nvidia_connected
+  fi
 }
 
 has_connectors() {
