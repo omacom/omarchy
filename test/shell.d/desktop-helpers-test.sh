@@ -20,7 +20,7 @@ for cmd in pkill omarchy-restart-shell pgrep omarchy-hook omarchy-notification-s
 done
 chmod +x "$tmp/bin/"*
 
-printf 'family = "Old"\nsize = 9\n' >"$tmp/dots/alacritty.toml"
+printf 'family = "Old"\nsize = 9\nbold = { family = "Old", style = "Bold" }\n' >"$tmp/dots/alacritty.toml"
 printf 'font-family = "Old"\nfont-size = 9\n' >"$tmp/dots/ghostty.conf"
 printf 'font=Old:size=11\n' >"$tmp/dots/foot.ini"
 printf '[font]\nbase-size = 12\n' >"$tmp/dots/shell.toml"
@@ -36,6 +36,8 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$
   fail "omarchy-font-set preserves symlinked terminal configs"
 grep -Fxq 'family = "B&H <Mono> \"Pro\" / 1'\''s"' "$tmp/dots/alacritty.toml" ||
   fail "omarchy-font-set escapes sed and quote chars in alacritty.toml" "$(<"$tmp/dots/alacritty.toml")"
+grep -Fxq 'bold = { family = "B&H <Mono> \"Pro\" / 1'\''s", style = "Bold" }' "$tmp/dots/alacritty.toml" ||
+  fail "omarchy-font-set keeps the style beside an alacritty family" "$(<"$tmp/dots/alacritty.toml")"
 grep -Fxq 'font-family = "B&H <Mono> \"Pro\" / 1'\''s"' "$tmp/dots/ghostty.conf" ||
   fail "omarchy-font-set escapes sed and quote chars in ghostty config" "$(<"$tmp/dots/ghostty.conf")"
 grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
