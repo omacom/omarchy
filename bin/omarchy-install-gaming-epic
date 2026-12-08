@@ -25,4 +25,4 @@ elif jq -e --argjson defaults "$defaults" 'type == "object" and ($defaults | key
   jq --argjson defaults "$defaults" '$defaults + .' "$target" >"$tmp" && mv "$tmp" "$target"
 fi
 
-setsid uwsm-app -- gtk-launch epic-games-launcher >/dev/null 2>&1 &
+setsid omarchy-launch-app -- gtk-launch epic-games-launcher >/dev/null 2>&1 &

@@ -66,8 +66,8 @@ assert_detached_installer_launch() {
   : >"$OMARCHY_TEST_LOG"
   bash "$ROOT/bin/$script"
 
-  wait_for_launch "launch:uwsm-app -- gtk-launch $desktop_id" ||
-    fail "$script launches its desktop entry through setsid and gtk-launch in a UWSM scope"
+  wait_for_launch "launch:omarchy-launch-app -- gtk-launch $desktop_id" ||
+    fail "$script launches its desktop entry through setsid and gtk-launch in a managed scope"
   pass "$script detaches its scoped desktop-entry launch"
 }
 
@@ -83,7 +83,7 @@ presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
 
 [[ $presentation_command == *'echo Installing\ Example\ App...;'* ]] ||
   fail "generic installer shell-quotes the display name" "$presentation_command"
-[[ $presentation_command == *'omarchy-pkg-add-curated alpha beta && (setsid uwsm-app -- gtk-launch Disk\ Usage >/dev/null 2>&1 &)'* ]] ||
+[[ $presentation_command == *'omarchy-pkg-add-curated alpha beta && (setsid omarchy-launch-app -- gtk-launch Disk\ Usage >/dev/null 2>&1 &)'* ]] ||
   fail "generic installer waits for packages and detaches only the scoped launch" "$presentation_command"
 pass "generic installer waits for packages and detaches only the scoped launch"
 
@@ -91,7 +91,7 @@ pass "generic installer waits for packages and detaches only the scoped launch"
 bash -c "$presentation_command"
 grep -Fxq 'pkg:alpha beta' "$OMARCHY_TEST_LOG" ||
   fail "generic installer passes every package to the package helper"
-wait_for_launch 'launch:uwsm-app -- gtk-launch Disk Usage' ||
+wait_for_launch 'launch:omarchy-launch-app -- gtk-launch Disk Usage' ||
   fail "generic installer preserves a desktop ID containing spaces"
 pass "generic installer preserves a desktop ID containing spaces"
 
@@ -237,7 +237,7 @@ grep -Fxq 'pkg:alpha; echo PWNED' "$OMARCHY_TEST_LOG" ||
   fail "install-and-launch hands a hostile package list to the package helper as arguments" "$(<"$OMARCHY_TEST_LOG")"
 # The launch is detached; wait for it, or it can still be writing the log
 # while the EXIT trap removes the directory.
-wait_for_launch 'launch:uwsm-app -- gtk-launch Disk Usage' ||
+wait_for_launch 'launch:omarchy-launch-app -- gtk-launch Disk Usage' ||
   fail "install-and-launch launches after installing a hostile package list" "$(<"$OMARCHY_TEST_LOG")"
 pass "install-and-launch does not run extra commands from a package list"
 
@@ -257,7 +257,7 @@ ln -s "$test_tmp/epic-linked/dotfiles/epic-settings.json" "$test_tmp/epic-linked
 for home in "$test_tmp/epic-theirs" "$test_tmp/epic-linked"; do
   : >"$OMARCHY_TEST_LOG"
   HOME="$home" bash "$ROOT/bin/omarchy-install-gaming-epic"
-  wait_for_launch "launch:uwsm-app -- gtk-launch epic-games-launcher" ||
+  wait_for_launch "launch:omarchy-launch-app -- gtk-launch epic-games-launcher" ||
     fail "omarchy-install-gaming-epic launches after updating settings in $home"
 done
 

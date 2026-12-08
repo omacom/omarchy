@@ -9,4 +9,4 @@ echo "Installing Heroic Games Launcher..."
 omarchy-pkg-add heroic-games-launcher-bin steam-devices
 omarchy-install-gaming-gpu-lib32
 
-setsid uwsm-app -- gtk-launch heroic >/dev/null 2>&1 &
+setsid omarchy-launch-app -- gtk-launch heroic >/dev/null 2>&1 &

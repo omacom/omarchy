@@ -2,4 +2,4 @@
 
 # omarchy:summary=Launch Files in the active terminal's current directory
 
-exec setsid uwsm-app -- folio "$(omarchy-cmd-terminal-cwd)"
+exec setsid omarchy-launch-app -- folio "$(omarchy-cmd-terminal-cwd)"

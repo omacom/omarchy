@@ -31,7 +31,7 @@ fi
 omarchy-refresh-herdr-app
 
 echo "Opening Herdr..."
-setsid uwsm-app -- "$HOME/.local/bin/herdr-app" >/dev/null 2>&1 &
+setsid omarchy-launch-app -- "$HOME/.local/bin/herdr-app" >/dev/null 2>&1 &
 
 # Herdr picks a theme only through its running window, which creates Herdr's
 # home on first launch. Wait for it to answer, then select Omarchy's palette.

@@ -53,7 +53,7 @@ generate_locale() {
 # apply_session_env <name>=<value>...
 #
 # Hands locale variables to the running session; the uwsm env file the caller
-# wrote carries them to the next login. uwsm-app runs apps in a scope, which
+# wrote carries them to the next login. omarchy-launch-app runs apps in a scope, which
 # keeps the environment of whatever launched it: Hyprland for bindings, the
 # shell for the launcher. So Hyprland takes each new value, its third argument
 # passing it on to the systemd and D-Bus activation environments services
