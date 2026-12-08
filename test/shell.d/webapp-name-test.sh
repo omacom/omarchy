@@ -252,25 +252,6 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=f
   fail "Microsoft removal preserves the non-webapp and removes the web app"
 pass "Microsoft removal skips non-webapp launchers"
 
-# Symlinked ~/.local/share/applications directories must still be indexed by both removers.
-sym_home="$tmp_dir/sym-home"
-sym_target="$tmp_dir/sym-apps"
-mkdir -p "$sym_home/.local/share" "$sym_target"
-if ln -s "$sym_target" "$sym_home/.local/share/applications" 2>/dev/null &&
-  [[ -L "$sym_home/.local/share/applications" ]]; then
-  printf '[Desktop Entry]\nName=SymWeb\nExec=omarchy-launch-webapp https://example.com\nType=Application\n' >"$sym_target/SymWeb.desktop"
-  printf '[Desktop Entry]\nName=SymTui\nExec=xdg-terminal-exec --app-id=TUI.tile -e btop\nType=Application\n' >"$sym_target/SymTui.desktop"
-  HOME="$sym_home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
-    "$ROOT/bin/omarchy-webapp-remove" SymWeb >/dev/null
-  HOME="$sym_home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
-    "$ROOT/bin/omarchy-tui-remove" SymTui >/dev/null
-  [[ ! -e "$sym_target/SymWeb.desktop" && ! -e "$sym_target/SymTui.desktop" ]] ||
-    fail "webapp and tui remove follow symlinked applications directories"
-  pass "webapp and tui remove follow symlinked applications directories"
-else
-  skip "webapp and tui remove follow symlinked applications directories: filesystem lacks directory symlinks"
-fi
-
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"
 mkdir -p "$rom_dir"

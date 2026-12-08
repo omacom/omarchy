@@ -12,11 +12,11 @@ DESKTOP_DIR="$HOME/.local/share/applications/"
 TUIS=()
 TUI_PATHS=()
 while IFS= read -r -d '' file; do
-  if grep -qE '^Exec=.*(\$TERMINAL|xdg-terminal-exec).*-e' -- "$file"; then
+  if grep -qE '^Exec=.*(\$TERMINAL|xdg-terminal-exec).*-e' "$file"; then
     TUIS+=("$(basename -- "${file%.desktop}")")
     TUI_PATHS+=("$file")
   fi
-done < <(find -H "$DESKTOP_DIR" -name '*.desktop' -print0 2>/dev/null)
+done < <(find "$DESKTOP_DIR" -name '*.desktop' -print0 2>/dev/null)
 
 path_for_tui() {
   local wanted="$1" i
@@ -69,9 +69,9 @@ safe_icon_name() {
 
 icon_name=$(safe_icon_name "$APP_NAME")
 rm -f -- "$desktop_file"
-rm -f -- "$ICON_DIR/$icon_name.png"
+rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
-  rm -f -- "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
+  rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
 fi
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
   omarchy-notification-send -g  "$(omarchy-i18n tui.removed)" "$APP_NAME"

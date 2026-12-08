@@ -16,11 +16,11 @@ DESKTOP_DIR="$HOME/.local/share/applications/"
 WEB_APPS=()
 WEB_APP_PATHS=()
 while IFS= read -r -d '' file; do
-  if grep -q '^Exec=.*\(omarchy-launch-webapp\|omarchy-webapp-handler\).*' -- "$file"; then
-    WEB_APPS+=("$(basename -- "${file%.desktop}")")
+  if grep -q '^Exec=.*\(omarchy-launch-webapp\|omarchy-webapp-handler\).*' "$file"; then
+    WEB_APPS+=("$(basename "${file%.desktop}")")
     WEB_APP_PATHS+=("$file")
   fi
-done < <(find -H "$DESKTOP_DIR" -name '*.desktop' -print0 2>/dev/null)
+done < <(find "$DESKTOP_DIR" -name '*.desktop' -print0 2>/dev/null)
 
 # The launcher matching a chosen name, or empty when nothing was indexed under
 # it (an app removed between the scan and the pick, say).
@@ -63,9 +63,9 @@ fi
 
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
 rm -f -- "$desktop_file"
-[[ -n $icon_name ]] && rm -f -- "$ICON_DIR/$icon_name.png"
+[[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
-  rm -f -- "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
+  rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
 fi
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
