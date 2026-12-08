@@ -809,6 +809,14 @@ function fairWarpVelocity(b) {
   }
   b.vx = vx; b.vy = vy; normalizeBall(b);
 }
+// One Multi-ball clone of b, turned by `turn` radians and given its own portal cooldown.
+function splitBall(b, turn, cooldown = 0.2) {
+  const c = { ...b, warpCd: cooldown, warp: null };
+  const cs = Math.cos(turn), sn = Math.sin(turn);
+  c.vx = b.vx * cs - b.vy * sn; c.vy = b.vx * sn + b.vy * cs;
+  normalizeBall(c);
+  return c;
+}
 function advanceWarp(w, b, dt) {
   const warp = b.warp; warp.t += dt;
   const prog = clamp(warp.t / warp.dur, 0, 1), d = prog * warp.total, pts = warp.path;
@@ -824,7 +832,12 @@ function advanceWarp(w, b, dt) {
     const l = Math.hypot(b.vx, b.vy) || 1;
     b.x = clamp(toX + b.vx / l * 0.65, -w.halfW + BALL_RADIUS, w.halfW - BALL_RADIUS);
     b.y = clamp(toY + b.vy / l * 0.65, -w.halfH + BALL_RADIUS, w.halfH - BALL_RADIUS);
+    // A Multi-ball caught mid-portal held its split: flush it here, where the ball has a live exit
+    // position and a fair exit velocity. Clones inherit WARP_EXIT_CD so none re-enters the exit mouth.
+    const pending = warp.pendingSplits | 0;
     b.warp = null; b.warpCd = WARP_EXIT_CD;
+    for (let i = 0; i < pending && w.balls.length < MAX_BALLS; i++) w.balls.push(splitBall(b, i % 2 ? -0.38 : 0.38, WARP_EXIT_CD));
+    if (pending) { ringAt(b.x, b.y, 0.4, 0.2, 2, FX.pw.M, 0.4); burst(b.x, b.y, 0.4, 24, FX.pw.M, 7, 0.4, 0.26); }
     for (const pt of w.portals) if (pt.pair === pair) pt.flash = 1;
     w.emit('warpExit', { x: toX, y: toY, x1: toX, y1: toY, ball: b, pair });
   }
@@ -1979,15 +1992,16 @@ function applyPowerup(type) {
   else if (MID_CD[type]) { midPow = type; midCd = 0; label = ''; attract('act-m', col); callout(`MIDDLE CLICK: ${PW_NAME[type]}!`, col); }
   else if (type === 'M') {
     if (w.balls.every(b => b.docked)) launchDocked();
-    for (const b of [...w.balls]) {
-      if (b.docked || b.warp) continue;                  // a ball mid-portal cannot be split at its in-transit point
+    const sources = w.balls.filter(b => !b.docked && !b.warp);
+    if (!sources.length) {
+      // Every flying ball is mid-portal: hold both clones on each warping ball until it exits.
+      // Its in-transit point has no usable position or velocity, but its exit does (see advanceWarp).
+      for (const b of w.balls) if (b.warp) b.warp.pendingSplits = (b.warp.pendingSplits || 0) + 2;
+    }
+    for (const b of sources) {
       for (const turn of [0.38, -0.38]) {
         if (w.balls.length >= MAX_BALLS) break;
-        const c = { ...b, warpCd: 0.2, warp: null };
-        const cs = Math.cos(turn), sn = Math.sin(turn);
-        c.vx = b.vx * cs - b.vy * sn; c.vy = b.vx * sn + b.vy * cs;
-        normalizeBall(c);
-        w.balls.push(c);
+        w.balls.push(splitBall(b, turn));
       }
       ringAt(b.x, b.y, 0.4, 0.2, 2, col, 0.4); burst(b.x, b.y, 0.4, 24, col, 7, 0.4, 0.26);
     }
@@ -2185,7 +2199,9 @@ function steerShards(dt) {
 // Cross-power synergies, as bits in SYNERGY order.
 const SYNERGY_HINT = ['Laser hits arc lightning to the bricks beside them', 'Every missile explodes in a 3×3 blast', 'Every ball detonates at once, wider, with a bonus', 'Scatter shards bend toward nearby bricks', 'A barrier bounce supercharges the ball'];
 function calcSyn() {
-  return (weapon === 'L' && midPow === 'Z' ? 1 : 0) | (weapon === 'H' && (rightPow === 'N' || rightPow === 'W') ? 2 : 0) | (rightPow === 'N' && world.balls.filter(b => !b.docked && !b.warp).length >= 2 ? 4 : 0)
+  // A ball in a 0.20s portal transit is still flying: it must count here, or the bit toggles off and
+  // back on across one warp and re-announces CLUSTER NOVA on every exit. Aimed shots stay warp-free.
+  return (weapon === 'L' && midPow === 'Z' ? 1 : 0) | (weapon === 'H' && (rightPow === 'N' || rightPow === 'W') ? 2 : 0) | (rightPow === 'N' && world.balls.filter(b => !b.docked).length >= 2 ? 4 : 0)
     | (weapon === 'K' && rightPow === 'B' ? 8 : 0) | (expandTier >= 2 && midPow === 'A' ? 16 : 0);
 }
 function checkSyn() {
