@@ -131,6 +131,8 @@ Typing starts in Latin mode.
 | 한/영 (Korean) | Switches Hangul on and off |
 | 한자 (Korean) | Converts to Hanja |
 
+To switch the input method on and off with `Caps Lock` instead, uncomment its block under _Setup > Input_. `Shift + Caps Lock` stays the compose key, and capitals stay a `Shift` away.
+
 With Korean, 한/영 and 한자 work whether your keyboard has dedicated keys or sends Right Alt and Right Ctrl for them, as many laptops do. So Right Alt and Right Ctrl are not plain modifiers there, and dictation toggles with `Alt + Space` instead.
 
 The keyboard indicator appears on the right of the top bar once you have more than one keyboard layout or input method. Click it to switch input languages; Japanese displays あ for hiragana. If you also have multiple keyboard layouts, right-click the indicator to cycle those.
