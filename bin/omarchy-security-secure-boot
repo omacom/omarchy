@@ -147,6 +147,14 @@ authenticate() {
   fi
 }
 
+close_on_presentation() {
+  if [[ -n ${OMARCHY_PRESENTATION:-} ]]; then
+    exit 130
+  else
+    exit 0
+  fi
+}
+
 confirm() {
   local rc=0
   gum confirm "$@" || rc=$?
@@ -232,6 +240,8 @@ handle_disable() {
     echo ""
     if confirm "Reboot into UEFI settings now?"; then
       restart_and_resume firmware
+    else
+      close_on_presentation
     fi
     return 0
   fi
@@ -248,6 +258,8 @@ handle_disable() {
     if (( win )); then
       echo "If you restore factory keys in UEFI, boot Windows and run: manage-bde -protectors -enable C:"
     fi
+  else
+    close_on_presentation
   fi
 }
 
@@ -278,6 +290,8 @@ handle_configured() {
     echo ""
     if confirm "Reboot now?"; then
       restart_and_resume reboot
+    else
+      close_on_presentation
     fi
     return 0
   elif [[ $sb == "0" ]] && boot_chain_ready "$status_out"; then
@@ -318,7 +332,7 @@ handle_configured() {
       restart_and_resume firmware
       ;;
     "Turn off Secure Boot") handle_disable ;;
-    "Done") ;;
+    "Done") close_on_presentation ;;
   esac
 }
 
@@ -512,7 +526,7 @@ handle_setup() {
       echo "Secure Boot on ARM64 requires the matching linux-omarchy-efi-signed package for linux-omarchy $installed_ver."
       echo ""
       if ! confirm "Install linux-omarchy-efi-signed now?"; then
-        exit 0
+        close_on_presentation
       fi
       echo ""
       aarch64_install_signed_kernel "$installed_ver" || exit $?
@@ -553,6 +567,8 @@ handle_setup() {
     printf 'After saving and rebooting, this setup reopens to continue.\n\n'
     if confirm "Reboot into UEFI settings now?"; then
       restart_and_resume firmware
+    else
+      close_on_presentation
     fi
     return 0
   fi
@@ -564,7 +580,7 @@ handle_setup() {
   echo "  • Hibernation and pre-Secure-Boot snapshots are unavailable while active."
   echo ""
   if ! confirm "Enable Secure Boot now?"; then
-    exit 0
+    close_on_presentation
   fi
 
   echo ""
@@ -621,7 +637,7 @@ switch_to_systemd_boot() {
   fi
   echo ""
   if ! confirm "Make this change? It can't be undone."; then
-    exit 0
+    close_on_presentation
   fi
 
   if omarchy-hw-aarch64; then
@@ -641,6 +657,8 @@ switch_to_systemd_boot() {
   echo ""
   if confirm "Reboot now?"; then
     omarchy-system reboot
+  else
+    close_on_presentation
   fi
 }
 
@@ -658,8 +676,10 @@ offer_reboot() {
   queue_resume
   if confirm "Reboot now?"; then
     omarchy-system reboot
+    exit 0
+  else
+    close_on_presentation
   fi
-  exit 0
 }
 
 # The switch reports here, in the terminal that reopens after each of its

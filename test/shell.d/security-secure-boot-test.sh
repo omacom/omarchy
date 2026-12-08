@@ -1086,3 +1086,89 @@ grep -q "Secure Boot is active" <<<"$out" || fail "aarch64 active state shows ac
 grep -q "Bootloader and kernel signatures are verified." <<<"$out" || fail "aarch64 active state shows neutral subtitle"
 ! grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "aarch64 active state must not claim EAC/Fortnite ready"
 pass "ARM64 pre-switch guards, opt-in signed kernel install, and active subtitle work cleanly"
+
+# 16. Presentation windows close cleanly (exit 130) on Done or declined prompts, while CLI runs keep exit 0
+for case_name in pres-done-cli pres-done; do
+  root="$test_dir/$case_name/root"
+  mkdir -p "$root/var/lib/omarchy/boot"
+  echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+  write_efivar "$root" SecureBoot 1
+  write_efivar "$root" SetupMode 0
+done
+
+rc=0
+out=$(OMARCHY_PRESENTATION="" run_case pres-done-cli FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done) || rc=$?
+(( rc == 0 )) && grep -q "Secure Boot is active" <<<"$out" || fail "CLI Done selection keeps exit 0 on active status" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-done FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done >/dev/null || rc=$?
+(( rc == 130 )) || fail "presentation Done selection exits 130 so window closes without Done! pause" "rc=$rc"
+
+root="$test_dir/pres-decline/root"
+mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
+: >"$root/dev/tpmrm0"
+echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+: >"$root/sys/firmware/acpi/tables/DMAR"
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-decline FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?
+(( rc == 130 )) || fail "presentation declined confirmation exits 130" "rc=$rc"
+
+# Confirming an actual action (e.g. completing disable) still exits 0 so the user sees the result
+root="$test_dir/pres-disable-ok/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-disable-ok FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes >/dev/null || rc=$?
+(( rc == 0 )) || fail "completing disable in presentation window still exits 0" "rc=$rc"
+
+# omarchy-launch-floating-terminal-with-presentation exports OMARCHY_PRESENTATION=1 to commands
+pres_bin="$test_dir/pres-wrapper-bin"
+mkdir -p "$pres_bin"
+cat >"$pres_bin/omarchy-restart-gum" <<'STUB'
+#!/bin/bash
+:
+STUB
+cat >"$pres_bin/omarchy-show-logo" <<'STUB'
+#!/bin/bash
+:
+STUB
+cat >"$pres_bin/omarchy-show-done" <<'STUB'
+#!/bin/bash
+printf 'done:%s\n' "$*" >>"${PRES_LOG:?}"
+STUB
+cat >"$pres_bin/uwsm-app" <<'STUB'
+#!/bin/bash
+while (( $# > 0 )) && [[ $1 != "--" ]]; do shift; done
+shift
+exec "$@"
+STUB
+cat >"$pres_bin/xdg-terminal-exec" <<'STUB'
+#!/bin/bash
+while (( $# > 0 )) && [[ $1 != "-e" ]]; do shift; done
+shift
+exec "$@"
+STUB
+chmod +x "$pres_bin"/*
+pres_log="$test_dir/pres-wrapper.log"
+: >"$pres_log"
+cat >"$pres_bin/probe-pres" <<'STUB'
+#!/bin/bash
+printf 'pres=%s\n' "${OMARCHY_PRESENTATION:-}" >>"${PRES_LOG:?}"
+exit "${PROBE_RC:-0}"
+STUB
+chmod +x "$pres_bin/probe-pres"
+PROBE_RC=130 PRES_LOG="$pres_log" PATH="$pres_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-launch-floating-terminal-with-presentation" probe-pres
+grep -qx "pres=1" "$pres_log" ||
+  fail "presentation wrapper exports OMARCHY_PRESENTATION=1" "$(cat "$pres_log")"
+! grep -q "^done:" "$pres_log" ||
+  fail "presentation wrapper skips omarchy-show-done on exit 130" "$(cat "$pres_log")"
+root="$test_dir/pres-post-enroll-no/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-post-enroll-no FAKE_CONFIRM_ANSWERS=yes,no >/dev/null || rc=$?
+(( rc == 0 )) || fail "declining post-enroll reboot keeps exit 0 so firmware guidance stays visible" "rc=$rc"
+pass "Presentation mode closes Secure Boot setup cleanly on Done and declined prompts"
