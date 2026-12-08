@@ -33,6 +33,7 @@ Item {
   readonly property int wordsWidth: Style.space(260)
   readonly property int stopSize: Style.space(20)
   readonly property real tracking: Style.spaceReal(1.2)
+  readonly property real stageScale: 0.96 + 0.04 * effect.presence
 
   Connections {
     target: effect.hud
@@ -49,13 +50,13 @@ Item {
     anchors.bottomMargin: Style.space(8)
     width: Math.min(parent.width - Style.space(20), Style.space(410))
     height: Style.space(148)
-    // Zoom in from the ball and back into it, driven by the HUD's presence.
+    // Subtle grow-and-fade from the ring center, driven by the HUD's presence.
     opacity: effect.presence
     transform: Scale {
       origin.x: glow.x + glow.width / 2
       origin.y: glow.y + glow.height / 2
-      xScale: 0.6 + 0.4 * effect.presence
-      yScale: 0.6 + 0.4 * effect.presence
+      xScale: effect.stageScale
+      yScale: effect.stageScale
     }
 
     // ── Mist ───────────────────────────────────────────────────────────────
@@ -359,6 +360,7 @@ Item {
       MouseArea {
         id: stopMouse
         anchors.fill: parent
+        scale: 1 / effect.stageScale
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: Quickshell.execDetached(["omarchy-voice", "stop"])

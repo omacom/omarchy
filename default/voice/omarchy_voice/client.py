@@ -6,10 +6,12 @@ from dataclasses import dataclass
 import http.client
 import json
 from pathlib import Path
+import select
 import shutil
 import socket
 import subprocess
 import threading
+import time
 import urllib.parse
 import uuid
 
@@ -198,6 +200,7 @@ class _KeepAliveChannel:
     self._timeout = timeout
     self._conn: http.client.HTTPConnection | None = None
     self._active_sock: socket.socket | None = None
+    self._last_used = 0.0
     self._aborted = False
     self._closed = False
     self._lock = threading.Lock()
@@ -247,6 +250,18 @@ class _KeepAliveChannel:
     with self._lock:
       self._reset_conn_locked()
 
+  def _conn_is_stale_locked(self) -> bool:
+    if self._conn is None or self._conn.sock is None:
+      return True
+    if self._last_used > 0 and (time.monotonic() - self._last_used) >= 4.0:
+      return True
+    try:
+      # On an idle HTTP/1.1 keep-alive socket, readability before sending means EOF/close from peer.
+      readable, _, _ = select.select([self._conn.sock], [], [], 0)
+      return bool(readable)
+    except (OSError, ValueError):
+      return True
+
   def request(
     self,
     method: str,
@@ -269,11 +284,11 @@ class _KeepAliveChannel:
         self._reset_conn_locked()
       last_err: Exception | None = None
       tries = 0
-      reconnected_stale = False
       while tries < attempts:
         if self._closed:
           raise RuntimeError(f"voice client closed during {method} {path}")
-        reused = self._conn is not None
+        if self._conn is not None and self._conn_is_stale_locked():
+          self._reset_conn_locked()
         try:
           if self._conn is None:
             self._conn = self._connect()
@@ -281,6 +296,7 @@ class _KeepAliveChannel:
           self._conn.request(method, full_path, body=body, headers=req_headers)
           resp = self._conn.getresponse()
           data = resp.read()
+          self._last_used = time.monotonic()
           resp_headers = {k.lower(): v for k, v in resp.getheaders()}
           if resp_headers.get("connection", "").lower() == "close":
             self._reset_conn_locked()
@@ -290,14 +306,6 @@ class _KeepAliveChannel:
           self._reset_conn_locked()
           if self._aborted:
             break
-          # The server closes a kept-alive connection after a few idle seconds,
-          # as while a slow agent answers. A reused connection that drops before
-          # any response never delivered the request, so send it once more on a
-          # fresh one, even when retry is off.
-          stale = isinstance(exc, (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError))
-          if reused and stale and not reconnected_stale:
-            reconnected_stale = True
-            continue
           tries += 1
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 

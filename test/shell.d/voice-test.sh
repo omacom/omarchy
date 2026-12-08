@@ -167,13 +167,18 @@ def fullscreen_run(win_class, state):
     return subprocess.CompletedProcess(cmd, 0, "ok", "")
   return run
 assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("org.omarchy.herdr", 2)) == "Left full screen."
-assert calls[-1] == ["hyprctl", "dispatch", 'hl.dsp.window.fullscreen({ mode = "fullscreen" })']
+assert calls[-1] == ["hyprctl", "dispatch", 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "unset", window = "address:0x1" })']
 assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("Alacritty", 0)) == "That window isn't full screen."
 assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("firefox", 2)) is None
-# Leaving also hears free phrasing and speech-to-text mishearings, but not questions.
+# Leaving also hears free phrasing and speech-to-text mishearings, while preserving named targets,
+# negations ("No full screen"), and explicit dictation ("Dictate: do not use full screen.").
 assert try_local_reflex("I don't want full screen on this application.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("Check it out full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("Why is the terminal not full screen?", runner=fullscreen_run("firefox", 2)) is None
+assert try_local_reflex("I do not want Firefox full screen.", runner=fullscreen_run("Alacritty", 2)) is None
+assert try_local_reflex("No full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
+assert try_local_reflex("Dictate: do not use full screen.", runner=fullscreen_run("firefox", 2)) == "Typed."
+assert calls[-1] == ["wtype", "--", "do not use full screen."]
 # Phonetic desktop app matching catches STT mishearings without false-matching non-installed apps.
 phonetic_apps = tmp / "phonetic-apps"
 phonetic_apps.mkdir()
@@ -616,10 +621,45 @@ try:
       pass
   pcm_out, _ = cli.synthesize("Still there")
   assert len(pcm_out) == 32
+  # A stateful retry=False call (like VAD) also reconnects cleanly when idle socket was closed by peer.
+  for sock in list(stub_voice_socks):
+    try:
+      sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+      pass
+  assert cli.is_speech(b"\x01\x02" * 512) is True
   cli.close()
 finally:
   srv.shutdown()
   srv.server_close()
+
+# Mid-flight disconnect on a retry=False request must NOT replay the request a second time.
+drop_hits = []
+class DropAfterReadHandler(http.server.BaseHTTPRequestHandler):
+  protocol_version = "HTTP/1.1"
+  def log_message(self, fmt, *args): pass
+  def do_POST(self):
+    n = int(self.headers.get("Content-Length") or 0)
+    if n:
+      self.rfile.read(n)
+    drop_hits.append(self.path)
+    self.connection.close()
+drop_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DropAfterReadHandler)
+drop_srv.handle_error = lambda request, client_address: None
+threading.Thread(target=drop_srv.serve_forever, daemon=True).start()
+drop_ep = VoiceEndpoint(recipe="voice-lite", endpoint=f"http://127.0.0.1:{drop_srv.server_address[1]}/v1", api_key="k", unit="active")
+drop_cli = VoiceAPIClient(drop_ep)
+try:
+  try:
+    drop_cli._vad_chan.request("POST", "/v1/audio/vad", body=b"\x00\x01" * 32, retry=False)
+    assert False, "expected RuntimeError on dropped response"
+  except RuntimeError:
+    pass
+  assert len(drop_hits) == 1, f"retry=False request was replayed {len(drop_hits)} times"
+finally:
+  drop_cli.close()
+  drop_srv.shutdown()
+  drop_srv.server_close()
 
 # --- Hardware sink resolution behind virtual DSP filter chains (omarchy_speaker_tuning) ---
 sample_links = """omarchy_speaker_tuning:playback_FL
@@ -1380,6 +1420,37 @@ os.environ["PATH"] = f"{lock_bin}:{old_path}"
 try:
   assert is_session_locked() is True, "is_session_locked failed to detect native lock (probably passed -q)"
 finally:
+  os.environ["PATH"] = old_path
+
+# --- Regression: DefaultAgentBrain enforces read-only mode when allow_desktop_actions=False and preserves cwd ---
+agent_bin = tmp / "agent-bin"
+agent_bin.mkdir()
+codex_args_file = tmp / "codex-args.json"
+(agent_bin / "codex").write_text(
+  f"#!/usr/bin/env python3\nimport json, os, sys\nopen({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'cwd': os.getcwd()}}))\nprint('ok')\n",
+  encoding="utf-8",
+)
+(agent_bin / "codex").chmod(0o755)
+proj_dir = tmp / "proj"
+proj_dir.mkdir()
+old_path = os.environ.get("PATH", "")
+old_cwd = os.getcwd()
+os.environ["PATH"] = f"{agent_bin}:{old_path}"
+try:
+  os.chdir(proj_dir)
+  # Remote transcript (allow_desktop_actions=False): strict read-only sandbox, never --dangerously-bypass-approvals-and-sandbox
+  "".join(DefaultAgentBrain("codex", allow_desktop_actions=False).stream_reply("review this repo", []))
+  rec_remote = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "--sandbox" in rec_remote["argv"] and "read-only" in rec_remote["argv"], rec_remote
+  assert "--dangerously-bypass-approvals-and-sandbox" not in rec_remote["argv"], rec_remote
+  assert Path(rec_remote["cwd"]).resolve() == proj_dir.resolve(), rec_remote
+  # Local session (allow_desktop_actions=True): full access + preserved caller project directory
+  "".join(DefaultAgentBrain("codex", allow_desktop_actions=True).stream_reply("review this repo", []))
+  rec_local = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "--dangerously-bypass-approvals-and-sandbox" in rec_local["argv"], rec_local
+  assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
+finally:
+  os.chdir(old_cwd)
   os.environ["PATH"] = old_path
 
 # --- Regression: DefaultAgentBrain never runs agents it has no voice wiring for (e.g. pi) ---

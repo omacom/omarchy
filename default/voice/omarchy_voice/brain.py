@@ -555,6 +555,18 @@ _QUESTION_START_RE = re.compile(r"^(?:what|how|why|when|where|which|who|is|are|d
 _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app"})
 
 
+_FULLSCREEN_NEG_START_RE = re.compile(r"^(?:no|not|don'?t|do not|never|stop)\b")
+_FULLSCREEN_LOOSE_TARGET_RE = re.compile(
+  r"\b(?:want|have|keep|make|leave|put|take|get|bring|move|pull|use)\s+"
+  r"(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+[a-z0-9]+)?)\s+"
+  r"(?:(?:to|in|into|on|out of|off)\s+)?full\s?screen\b"
+)
+_FULLSCREEN_FILLER_TARGETS = frozenset({
+  "to", "a", "an", "in", "on", "out", "off", "back", "be", "stay", "go", "get",
+  "me", "us", "out of", "to be", "to go", "to stay", "to leave", "to exit",
+})
+
+
 def _fullscreen_request(lower: str) -> tuple[str, str] | None:
   """Return (intent, target) for a full screen command; intent is exit, enter or toggle."""
   for intent, patterns in (("exit", _FULLSCREEN_EXIT_RES), ("enter", _FULLSCREEN_ENTER_RES)):
@@ -569,7 +581,13 @@ def _fullscreen_request(lower: str) -> tuple[str, str] | None:
     and not _QUESTION_START_RE.match(lower)
     and len(lower.split()) <= 12
   ):
-    return "exit", ""
+    target = ""
+    if tm := _FULLSCREEN_LOOSE_TARGET_RE.search(lower):
+      cand = tm.group("target").strip()
+      cand = re.sub(r"\s+(?:window|app)$", "", cand).strip()
+      if cand and cand not in _FULLSCREEN_FILLER_TARGETS:
+        target = cand
+    return "exit", target
   return None
 
 
@@ -598,6 +616,9 @@ def _reflex_fullscreen(
     return None
   if not isinstance(win, dict) or not win.get("address"):
     return None
+  addr = str(win.get("address") or "").strip()
+  if not re.fullmatch(r"0x[0-9a-fA-F]+", addr):
+    return None
   if not _fullscreen_target_matches(target, str(win.get("class") or "").lower(), str(win.get("title") or "").lower()):
     return None
   # Hyprland reports 0 for none, 1 for maximized and 2 for full screen.
@@ -607,8 +628,15 @@ def _reflex_fullscreen(
   if intent == "enter" and state == 2:
     return "That window is already full screen."
   mode = "maximized" if intent == "exit" and state == 1 else "fullscreen"
-  legacy = ["fullscreen", "1" if mode == "maximized" else "0"]
-  if not _hypr_ok(_hypr_dispatch(run, f'hl.dsp.window.fullscreen({{ mode = "{mode}" }})', legacy)):
+  action = {"exit": "unset", "enter": "set"}.get(intent, "toggle")
+  lua = f'hl.dsp.window.fullscreen({{ mode = "{mode}", action = "{action}", window = "address:{addr}" }})'
+  if intent == "exit":
+    legacy = ["fullscreenstate", "0", "-1"]
+  elif intent == "enter":
+    legacy = ["fullscreenstate", "2", "-1"]
+  else:
+    legacy = ["fullscreen", "0"]
+  if not _hypr_ok(_hypr_dispatch(run, lua, legacy)):
     return "I couldn't change full screen."
   if intent == "exit":
     return "Left full screen."
@@ -638,9 +666,16 @@ def try_local_reflex(
   if lower in _REFLEX_EXACT:
     return _dispatch(*_REFLEX_EXACT[lower])
 
-  # The polite prefix also strips a leading "no", which here is the request itself.
+  # Explicit dictation runs before loose reflexes so phrases like "Dictate: no full screen" type literally.
+  if (dictated := _extract_reflex_dictation(user_text)) is not None:
+    return _dispatch("dictate_text", {"text": dictated})
+
+  # Check the unprefixed utterance first so a leading negation ("No full screen") is never stripped into "toggle".
   unprefixed = re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()
-  if (fullscreen := _fullscreen_request(lower) or _fullscreen_request(unprefixed)) is not None:
+  fullscreen = _fullscreen_request(unprefixed)
+  if fullscreen is None and not _FULLSCREEN_NEG_START_RE.match(unprefixed):
+    fullscreen = _fullscreen_request(lower)
+  if fullscreen is not None:
     return _reflex_fullscreen(*fullscreen, run)
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
@@ -655,11 +690,6 @@ def try_local_reflex(
   if m := re.fullmatch(r"(?:go to |switch to |open |move to |jump to |go back to |back to )?(?:the )?(?:work\s*spaces?|works\s*base|desktop) ([a-z0-9]+)", lower):
     if (ws := _parse_workspace_num(m.group(1))) is not None:
       return _dispatch("switch_workspace", {"target": str(ws)})
-
-  # Direct explicit dictation fast-path ("Dictate, ..." / "Type: ..." / 'Type "..."') preserves exact punctuation;
-  # bare unquoted "Type ..." goes to the Router / Local LLM so compose requests aren't typed literally.
-  if (dictated := _extract_reflex_dictation(user_text)) is not None:
-    return _dispatch("dictate_text", {"text": dictated})
 
   # Conversational workspace follow-up: e.g. user said "Go to workspace 2", then just says "Three."
   if history:
@@ -1320,15 +1350,66 @@ AGENT_SYSTEM_PROMPT = (
   "Do what the user asks, as you would in their terminal. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
+AGENT_READONLY_SYSTEM_PROMPT = (
+  "You are Omarchy, a fast voice assistant answering questions from a remote voice session in strict read-only mode. "
+  "Do not modify files or run state-changing commands. "
+  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
+)
 VOICE_AGENTS = ("claude", "codex")
 
 
-class DefaultAgentBrain:
-  """Fallback brain invoking Omarchy's configured default agent non-interactively, with the same full access it has in a terminal."""
+def _default_agent_cwd() -> Path:
+  """Preserve the caller's project directory for terminal launches; fall back to $HOME from root/desktop launches."""
+  try:
+    cwd = Path.cwd()
+    if cwd.is_dir() and cwd != Path("/"):
+      return cwd
+  except OSError:
+    pass
+  return Path.home()
 
-  def __init__(self, agent_id: str) -> None:
+
+class DefaultAgentBrain:
+  """Fallback brain invoking Omarchy's configured default agent non-interactively (read-only for remote transcripts)."""
+
+  def __init__(
+    self,
+    agent_id: str,
+    allow_desktop_actions: bool = True,
+    cwd: Path | None = None,
+  ) -> None:
     self.agent_id = agent_id
+    self.allow_desktop_actions = allow_desktop_actions
+    self.cwd = cwd
     self.name = f"agent:{agent_id}"
+
+  def _build_command(self, prompt: str, temp_img: Path | None = None) -> list[str] | None:
+    if self.agent_id == "claude" and shutil.which("claude"):
+      if self.allow_desktop_actions:
+        return ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
+      return [
+        "claude",
+        "--permission-mode",
+        "plan",
+        "--tools",
+        "Read,Glob,Grep",
+        "-p",
+        prompt,
+        "--output-format",
+        "text",
+      ]
+    if self.agent_id == "codex" and shutil.which("codex"):
+      cmd = ["codex", "exec", "--skip-git-repo-check"]
+      if self.allow_desktop_actions:
+        cmd.append("--dangerously-bypass-approvals-and-sandbox")
+      else:
+        cmd.extend(["--sandbox", "read-only"])
+      cmd.append("--ephemeral")
+      if temp_img is not None:
+        cmd.extend(["-i", str(temp_img)])
+      cmd.extend(["--", prompt])
+      return cmd
+    return None
 
   def stream_reply(
     self,
@@ -1338,12 +1419,13 @@ class DefaultAgentBrain:
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
   ) -> Iterator[str]:
-    lines = [AGENT_SYSTEM_PROMPT, ""]
+    sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
+    lines = [sys_prompt, ""]
     for turn in history[-6:]:
       role = "User" if turn.get("role") == "user" else "Assistant"
       lines.append(f"{role}: {turn.get('content', '')}")
     temp_img: Path | None = None
-    if image_jpeg:
+    if image_jpeg and self.allow_desktop_actions:
       fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
       try:
         os.fchmod(fd, 0o600)
@@ -1356,20 +1438,8 @@ class DefaultAgentBrain:
       lines.append(f"User: {user_text}")
     prompt = "\n".join(lines)
 
-    if self.agent_id == "claude" and shutil.which("claude"):
-      cmd = ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
-    elif self.agent_id == "codex" and shutil.which("codex"):
-      cmd = [
-        "codex",
-        "exec",
-        "--skip-git-repo-check",
-        "--dangerously-bypass-approvals-and-sandbox",
-        "--ephemeral",
-      ]
-      if temp_img is not None:
-        cmd.extend(["-i", str(temp_img)])
-      cmd.extend(["--", prompt])
-    else:
+    cmd = self._build_command(prompt, temp_img=temp_img)
+    if cmd is None:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
       if self.agent_id not in VOICE_AGENTS:
@@ -1378,6 +1448,7 @@ class DefaultAgentBrain:
         yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
       return
 
+    work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
     proc = subprocess.Popen(
       cmd,
       stdin=subprocess.DEVNULL,
@@ -1385,7 +1456,7 @@ class DefaultAgentBrain:
       stderr=subprocess.DEVNULL,
       text=True,
       bufsize=1,
-      cwd=Path.home(),
+      cwd=work_dir,
       start_new_session=True,
     )
     assert proc.stdout is not None
@@ -2244,7 +2315,7 @@ def resolve_brain(allow_desktop_actions: bool = True):
   if router is not None:
     vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
     if agent_id:
-      agent_brain = DefaultAgentBrain(agent_id)
+      agent_brain = DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
     elif vision_brain is not None:
       agent_brain = vision_brain
     else:
@@ -2263,4 +2334,4 @@ def resolve_brain(allow_desktop_actions: bool = True):
     raise RuntimeError(
       "No voice brain available: start a local text model (`omarchy models use best text`) or sign in to an agent."
     )
-  return DefaultAgentBrain(agent_id)
+  return DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)

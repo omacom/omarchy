@@ -87,12 +87,15 @@ Item {
       return
     }
     var db = 60 * Math.log(peak) / Math.LN10
-    var room = Math.max(-70, db)
+    if (db < -70) {
+      voiceLevel = voiceLevel * 0.7
+      return
+    }
     if (!noiseFloorKnown) {
-      noiseFloorDb = room
+      noiseFloorDb = db
       noiseFloorKnown = true
     }
-    noiseFloorDb = room < noiseFloorDb ? room : noiseFloorDb + (room - noiseFloorDb) * 0.0015
+    noiseFloorDb = db < noiseFloorDb ? db : noiseFloorDb + (db - noiseFloorDb) * 0.0015
     var level = Math.max(0, Math.min(1, (db - noiseFloorDb - 8) / 28))
     voiceLevel = level > voiceLevel ? level : voiceLevel + (level - voiceLevel) * 0.3
   }
