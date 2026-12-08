@@ -93,37 +93,49 @@ output_contains() {
     grep -Fi -- "$text" >/dev/null
 }
 
-off_tile_visible() {
-  output_contains "$other_physical" "$primary" && output_contains "$other_physical" "Off"
+focus_picker() {
+  for _ in {1..10}; do wtype k; done
+}
+
+panel_on_output() {
+  hyprctl -j layers | jq -e --arg output "$1" 'any(.[$output] | .. | objects; .namespace? == "omarchy-keyboard-panel")'
+}
+
+off_display_index() {
+  omarchy-shell omarchy.monitor state | jq -er --arg name "$primary" '
+    select(any(.displays[]; .name == $name and .physical and (.enabled | not)))
+    | [.displays[] | select(if .enabled then .width > 0 else .physical end) | .name] | index($name)
+  '
 }
 
 # The power round trip uses two DRM outputs. Run it before adding the headless
 # output used for the last-display guard and layout keyboard tests.
 if [[ -n $other_physical ]]; then
   omarchy-shell shell summon omarchy.monitor >/dev/null
-  wait_until "display panel opens on the focused output" 15 layer_present "omarchy-keyboard-panel"
-  wait_until "the display layout is visible" 15 output_contains "$primary" "Layout"
+  wait_until "display panel opens on the focused output" 15 panel_on_output "$primary"
+  wait_until "the selected display has an Enabled switch" 15 output_contains "$primary" "Enabled"
   before_disable=$(primary_settings)
   restore_primary=true
-  wtype r
-  wait_until "the display context menu opens" 15 output_contains "$primary" "Disable display"
-  for _ in {1..4}; do wtype j; done
-  screenshot "success-monitor-panel-01-disable-selected"
+  focus_picker
+  wtype j
+  screenshot "success-monitor-panel-01-enabled-switch"
   wtype -k Return
-  wait_until "disabling from the menu removes the display" 20 primary_disabled
+  wait_until "turning off the switch removes the display from the layout" 20 primary_disabled
   wait_until "disabling the host closes the panel" 15 layer_absent "omarchy-keyboard-panel"
   hyprctl dispatch "hl.dsp.focus({ monitor = \"$other_physical\" })" >/dev/null
   omarchy-shell shell summon omarchy.monitor >/dev/null
-  wait_until "display panel reopens on the remaining output" 15 layer_present "omarchy-keyboard-panel"
-  wait_until "the disabled display appears as an Off tile" 15 off_tile_visible
-  screenshot "success-monitor-panel-02-off-tile"
-  for _ in {1..12}; do wtype j; done
+  wait_until "display panel reopens on the remaining output" 15 panel_on_output "$other_physical"
+  wait_until "the remaining display panel sees the disabled connector" 15 off_display_index
+  focus_picker
+  pick_index=$(off_display_index)
+  for _ in {1..10}; do wtype h; done
+  for (( step = 0; step < pick_index; step++ )); do wtype l; done
+  wait_until "the picker can select an off display" 15 output_contains "$other_physical" "Off"
+  wtype j
+  screenshot "success-monitor-panel-02-off-display-switch"
   wtype -k Return
-  wait_until "Enter opens the Off tile menu" 15 output_contains "$other_physical" "Enable display"
-  screenshot "success-monitor-panel-03-enable-menu"
-  wtype -k Return
-  wait_until "enabling from the Off tile restores the mode and layout" 20 primary_restored
-  screenshot "success-monitor-panel-04-restored"
+  wait_until "enabling a display from the picker restores its mode and layout" 20 primary_restored
+  screenshot "success-monitor-panel-03-restored"
   restore_primary=false
   exit 0
 fi
@@ -143,7 +155,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   wtype j
   sleep 0.15
 done
-wait_until "the layout map shows its keys" 15 screen_contains "to arrange"
+wait_until "the layout map shows its keys" 15 output_contains "$primary" "to arrange"
 screenshot "success-monitor-panel-01-layout-hint"
 pass "the layout map shows its keys when the keyboard reaches it"
 
@@ -163,8 +175,7 @@ screenshot "success-monitor-panel-03b-right"
 pass "ctrl+l places the shown display right of the other"
 
 wtype r
-wait_until "r opens the rotate menu" 15 screen_contains "Normal"
-wait_until "the display context menu shows the power action" 15 screen_contains "Disable display"
+wait_until "r opens the rotate menu" 15 output_contains "$primary" "Normal"
 screenshot "success-monitor-panel-04-rotate-menu"
 wtype j
 sleep 0.3
@@ -172,24 +183,22 @@ wtype -k Return
 wait_until "j and Enter in the rotate menu turn the display" 20 primary_turned
 screenshot "success-monitor-panel-05-rotated"
 wtype r
-wait_until "the rotated display's menu opens" 15 screen_contains "Normal"
+wait_until "the rotated display's menu opens" 15 output_contains "$primary" "Normal"
 wtype j
 wtype -k Return
 wait_until "the rotate menu starts on the current rotation" 20 primary_turned 2
 
-# Both the compositor and the menu must reject the action beside a headless output.
+# Both the compositor and the switch must reject the action beside a headless output.
 hyprctl eval "
   local disable = dofile(os.getenv('OMARCHY_PATH') .. '/default/hypr/monitor-power.lua')
   assert(not disable(\"$primary\"), 'A headless output cannot stand in for the last physical display')
 " >/dev/null || fail "the compositor guard protects the last physical display"
 
-wtype r
-wait_until "the display context menu reopens" 15 screen_contains "Disable display"
-for _ in {1..4}; do wtype j; done
-screenshot "success-monitor-panel-06-last-display-menu"
+focus_picker
+wtype j
+screenshot "success-monitor-panel-06-last-display-switch"
 wtype -k Return
-wait_until "the last physical display stays enabled and rotates" 20 primary_turned 3
-screenshot "success-monitor-panel-07-last-display-rotated"
+primary_turned 2 || fail "keyboard activation leaves the last physical display enabled"
 printf 'ok - display power round trip # SKIP requires two DRM outputs\n'
 
 wtype -k Escape

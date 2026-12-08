@@ -26,7 +26,6 @@ Panel {
   property int pendingBrightnessPercent: 0
   property bool brightnessSetQueued: false
   property string internalMonitor: ""
-  property string externalMonitor: ""
   property string focusedMonitor: ""
   property bool internalEnabled: false
   // Omarchy's mirror toggle is on, so Extend can turn it back off.
@@ -44,6 +43,7 @@ Panel {
   // Cursor model shared by keyboard and mouse. Sections, top to bottom:
   //   "displays"   - the display picker in the hero; h/l shows the next one.
   //                  Only present with more than one display.
+  //   "power"      - the shown physical display's enabled switch.
   //   "brightness" - the shown display's brightness slider, selectedIndex = -1
   //                  sentinel (mirrors Audio's slider rows); only present when
   //                  its brightness can be controlled.
@@ -58,29 +58,32 @@ Panel {
   //                  external one to mirror it on.
   //   "layout"     - the arrangement of the displays; ctrl+h/j/k/l places
   //                  the shown one left of, below, above or right of the rest.
-  //   "offDisplays" - connected displays that can be enabled from their menu.
   // Every section is one row: j/k steps between them, h/l moves a slider or
   // walks a row of pills, identical to bluetooth's header. r opens the shown
-  // display's menu from anywhere, which j/k and Enter then walk.
+  // display's rotation menu from anywhere, which j/k and Enter then walk.
   // Mouse hover on a target updates root state via the components' `hovered`
   // signal so keyboard cursor and pointer share one highlight.
   readonly property var scalePresets: ["1", "1.25", "1.6", "2", "3", "4"]
-  // One entry per display that's on, in Hyprland's order, with the scales its
-  // mode can reach and the resolutions it offers. Brightness stays out of it,
+  // Keep connected physical displays in the picker when they're off. Active
+  // displays carry the controls their mode supports. Brightness stays out of it,
   // in brightnessLevels, so a slider moving doesn't rebuild the picker.
   readonly property var segments: {
     var list = []
     for (var i = 0; i < displays.length; i++) {
       var display = displays[i]
-      if (!display || !display.name || !display.enabled || !(display.width > 0)) continue
+      if (!display || !display.name) continue
+      if (display.enabled ? !(display.width > 0) : !display.physical) continue
       // Matched here, on the plain arrays: once they're handed through a QML
       // property they're no longer ones Array.isArray accepts.
-      var scales = Model.availableScales(scalePresets, display.width, display.height)
-      var resolutions = Model.resolutionOptions(display.availableModes, display.width, display.height)
+      var scales = display.enabled ? Model.availableScales(scalePresets, display.width, display.height) : []
+      var resolutions = display.enabled ? Model.resolutionOptions(display.availableModes, display.width, display.height) : []
       list.push({
         name: display.name,
         title: Model.displayTitle(display, Commons.I18n.t("monitor.builtInDisplay")),
         builtIn: /^(eDP|LVDS|DSI)-/.test(display.name),
+        enabled: display.enabled,
+        physical: display.physical,
+        canToggle: display.enabled ? display.canDisable : display.canEnable,
         focused: !!display.focused,
         width: display.width,
         height: display.height,
@@ -88,25 +91,26 @@ Panel {
         scales: scales,
         scaleIndex: Model.matchingScaleIndex(scales, display.scale, display.width, display.height),
         resolutions: resolutions.length > 1 ? resolutions : [],
-        refreshes: Model.refreshOptions(display.availableModes, display.width, display.height),
+        refreshes: display.enabled ? Model.refreshOptions(display.availableModes, display.width, display.height) : [],
         refreshRate: Number(display.refreshRate) || 0,
-        specs: Model.displaySpecs(display, Commons.I18n.formatNumber)
+        specs: display.enabled ? Model.displaySpecs(display, Commons.I18n.formatNumber) : Commons.I18n.t("monitor.off")
       })
     }
     return list
   }
 
-  // The shown display: the one picked, else the focused one, else the first.
+  // Start on the focused display, or the first active display when focus is unknown.
   readonly property var current: {
     var fallback = null
     for (var i = 0; i < segments.length; i++) {
       if (segments[i].name === selectedName) return segments[i]
-      if (segments[i].focused && !fallback) fallback = segments[i]
+      if (segments[i].enabled && (!fallback || segments[i].focused)) fallback = segments[i]
     }
     return fallback || (segments.length > 0 ? segments[0] : null)
   }
   readonly property int currentIndex: segments.indexOf(current)
-  readonly property int currentBrightness: current ? brightnessOf(current.name) : -1
+  readonly property int currentBrightness: current && current.enabled ? brightnessOf(current.name) : -1
+  readonly property bool powerAvailable: !!current && current.physical && current.canToggle && pendingMirror === ""
 
   // The displays that are on and not mirroring another, where they sit.
   // Switching to Mirror reloads Hyprland, and a read can come back from
@@ -148,17 +152,12 @@ Panel {
     }
     return list
   }
-  readonly property var offDisplays: displays.filter(function(display) {
-    return display && display.physical && !display.enabled
-  })
-
   // The displays showing each layout rect's picture, keyed by the rect's name.
   // With one box in the map, a lone display or a mirrored stack, there's
   // nothing to move it against: no dragging, hover or keyboard stop, and no
   // accent marking the shown display. Right-clicking it still rotates it.
   readonly property bool layoutMovable: layoutRects.length > 1
-  // A single display still has a context menu, even when it cannot be moved.
-  readonly property bool layoutShown: layoutRects.length > 0 || offDisplays.length > 0
+  readonly property bool layoutShown: layoutMovable || mirrorAvailable || mirroredNow
 
   readonly property var mirroredBy: {
     var map = {}
@@ -184,7 +183,8 @@ Panel {
   // picture on every external one, so it needs the built-in display on, not
   // shut in clamshell, and an external one. A mirror set up in
   // the user's own monitors.lua is theirs to undo, so Extend isn't offered.
-  readonly property bool mirrorAvailable: internalEnabled && externalMonitor !== "" && (!mirrorEnabled || mirrorManaged || pendingMirror !== "")
+  readonly property bool mirrorAvailable: internalEnabled && segments.some(display => display.enabled && !display.builtIn)
+    && (!mirrorEnabled || mirrorManaged || pendingMirror !== "")
   readonly property var mirrorModes: ["mirror", "extend"]
 
   function displayGlyph(entry) {
@@ -238,14 +238,14 @@ Panel {
   readonly property var visibleSections: {
     var list = []
     if (segments.length > 1) list.push("displays")
+    if (powerAvailable) list.push("power")
     if (currentBrightness >= 0) list.push("brightness")
     list.push("textsize")
     if (current && current.scales.length > 0) list.push("scale")
     if (current && current.resolutions.length > 0) list.push("resolution")
     if (current && current.refreshes.length > 0) list.push("refresh")
     if (mirrorAvailable) list.push("mirror")
-    if (layoutMovable) list.push("layout")
-    if (offDisplays.length > 0) list.push("offDisplays")
+    if (layoutMovable && current && current.enabled) list.push("layout")
     return list
   }
 
@@ -255,8 +255,7 @@ Panel {
     if (section === "resolution") return current ? current.resolutions.length : 0
     if (section === "refresh") return current ? current.refreshes.length : 0
     if (section === "mirror") return mirrorModes.length
-    if (section === "layout") return 1
-    if (section === "offDisplays") return offDisplays.length
+    if (section === "layout" || section === "power") return 1
     return 0  // sliders: only the sentinel at -1
   }
 
@@ -268,11 +267,10 @@ Panel {
     return 0
   }
 
-  // Where the keyboard lands on open: the shown display's brightness, else its
-  // scale, else the first row there is.
+  // Keep the usual landing point for active displays, and use power for an off display.
   function landingSection() {
     var sections = visibleSections
-    var preferred = ["brightness", "scale"]
+    var preferred = current && !current.enabled ? ["power"] : ["brightness", "scale"]
     for (var i = 0; i < preferred.length; i++)
       if (sections.indexOf(preferred[i]) >= 0) return preferred[i]
     return sections.length > 0 ? sections[0] : ""
@@ -305,10 +303,8 @@ Panel {
   }
 
   function activateCursor() {
-    if (focusSection === "offDisplays") {
-      var content = panel.loadedContent
-      var tile = content ? content.offDisplayTiles.itemAt(selectedIndex) : null
-      if (tile) openDisplayMenu(tile.display.name, tile, tile.width / 2, tile.height / 2)
+    if (focusSection === "power") {
+      toggleCurrentDisplay()
       return
     }
     if (focusSection === "mirror" && selectedIndex >= 0 && selectedIndex < mirrorModes.length) {
@@ -336,6 +332,7 @@ Panel {
     // Sliders use the -1 sentinel; everything else clamps into its row.
     var count = sectionCount(focusSection)
     if (isSliderSection(focusSection)) selectedIndex = -1
+    else if (focusSection === "displays") selectedIndex = sectionFirstIndex(focusSection)
     else if (selectedIndex < 0 || selectedIndex >= count) selectedIndex = 0
   }
 
@@ -468,9 +465,8 @@ Panel {
 
     var shape = JSON.stringify(parsed.displays, function(key, value) { return key === "brightness" ? undefined : value })
     if (shape === root.displaysJson) return
-    // A mirror-target row may disappear or change position after hotplug.
-    // Close the menu rather than leaving its selected index on another output.
-    if (root.displayMenuName !== "") root.closeDisplayMenu()
+    // The map and its menu anchors may move when the output layout changes.
+    if (root.rotateMenuName !== "") root.closeRotateMenu()
     root.displaysJson = shape
     root.displays = parsed.displays
   }
@@ -554,109 +550,59 @@ Panel {
     runAction(["omarchy-hyprland-monitor-rotate", "--monitor", name, String(degrees)])
   }
 
-  // The layout menu keeps rotation and power actions together, so its mouse
-  // and keyboard paths use the same action and eligibility.
-  property string displayMenuName: ""
-  property int displayMenuIndex: 0
-  property real displayMenuX: 0
-  property real displayMenuY: 0
-  function displayByName(name) {
-    for (var i = 0; i < displays.length; i++)
-      if (displays[i] && displays[i].name === name) return displays[i]
-    return null
+  function toggleCurrentDisplay() {
+    if (!powerAvailable || actionBusy) return
+    var display = current
+    selectDisplay(display.name)
+    runAction(["omarchy-hyprland-monitor-power", display.enabled ? "off" : "on", display.name])
   }
 
-  readonly property var displayMenuActions: {
-    var display = displayByName(displayMenuName)
-    if (!display) return []
-
-    var actions = []
-    if (display.enabled) {
-      var rotationLabels = [
-        Commons.I18n.t("monitor.rotateNormal"),
-        Commons.I18n.t("monitor.rotate90"),
-        Commons.I18n.t("monitor.rotate180"),
-        Commons.I18n.t("monitor.rotate270")
-      ]
-      for (var i = 0; i < rotationLabels.length; i++) {
-        actions.push({
-          name: display.name, rotation: i * 90,
-          label: rotationLabels[i], checked: (Number(display.transform) || 0) % 4 === i,
-          enabled: true
-        })
-      }
-    }
-    if (display.physical) {
-      actions.push({
-        name: display.name, power: display.enabled ? "off" : "on",
-        label: display.enabled ? Commons.I18n.t("monitor.disableDisplay") : Commons.I18n.t("monitor.enableDisplay"),
-        enabled: pendingMirror === "" && (display.enabled ? display.canDisable : display.canEnable)
-      })
-    }
-
-    // The map draws mirrored targets behind the source. List them separately
-    // in the source's menu so each can be turned off from the stack.
-    var mirrorTargets = mirroredBy[display.name] || []
-    for (var j = 0; j < mirrorTargets.length; j++) {
-      var target = displayByName(mirrorTargets[j])
-      if (target && target.physical) {
-        actions.push({
-          name: target.name, power: "off",
-          label: Commons.I18n.t("monitor.disableNamedDisplay").arg(target.name),
-          enabled: pendingMirror === "" && target.canDisable
-        })
-      }
-    }
-    return actions
+  // The layout map's right-click menu: the display it's for, where it opened
+  // within the panel, and that display's quarter turn now.
+  property string rotateMenuName: ""
+  // The keyboard's row in the rotate menu, a quarter turn each.
+  property int rotateMenuIndex: 0
+  property real rotateMenuX: 0
+  property real rotateMenuY: 0
+  readonly property int rotateMenuTransform: {
+    for (var i = 0; i < displays.length; i++)
+      if (displays[i] && displays[i].name === rotateMenuName) return Number(displays[i].transform) || 0
+    return 0
   }
 
   // Opens where `item` was clicked, at (x, y) within it, in panel coordinates.
-  function openDisplayMenu(name, item, x, y) {
-    var display = displayByName(name)
-    if (!display) return
+  function openRotateMenu(name, item, x, y) {
     var spot = item.mapToItem(panel.loadedContent, x, y)
-    displayMenuName = name
-    displayMenuX = spot.x
-    displayMenuY = spot.y
-    displayMenuIndex = display.enabled ? (Number(display.transform) || 0) % 4 : 0
+    rotateMenuName = name
+    rotateMenuX = spot.x
+    rotateMenuY = spot.y
+    rotateMenuIndex = rotateMenuTransform % 4
   }
 
-  // r: the shown display's menu, opened over the middle of the map.
-  function openDisplayMenuForShown() {
+  // r: the shown display's rotate menu, opened over the middle of the map.
+  function openRotateMenuForShown() {
     var content = panel.loadedContent
-    if (!current || !content) return
+    if (!current || !current.enabled || !content) return
     var map = content.layoutMap
-    // Fall back to the top of the panel if there is no active layout map.
-    if (map && map.visible) openDisplayMenu(current.name, map, map.width / 2, map.height / 2)
-    else openDisplayMenu(current.name, content, content.width / 2, Style.space(60))
+    // A lone display has no map, so the menu opens near the top instead.
+    if (map && map.visible) openRotateMenu(current.name, map, map.width / 2, map.height / 2)
+    else openRotateMenu(current.name, content, content.width / 2, Style.space(60))
   }
 
-  function moveDisplayMenu(delta) {
-    for (var index = displayMenuIndex + delta; index >= 0 && index < displayMenuActions.length; index += delta) {
-      if (displayMenuActions[index].enabled) {
-        displayMenuIndex = index
-        return
-      }
-    }
-  }
-
-  function applyDisplayMenu(index) {
-    var action = displayMenuActions[index]
-    if (!action || !action.enabled) return
-    if (action.power) runAction(["omarchy-hyprland-monitor-power", action.power, action.name])
-    else setRotation(action.name, action.rotation)
-    closeDisplayMenu()
+  function applyRotateMenu() {
+    setRotation(rotateMenuName, rotateMenuIndex * 90)
+    closeRotateMenu()
   }
 
   // ctrl+h/j/k/l on the layout: the shown display to that side of the rest.
   function placeShown(side) {
-    if (!current || !layoutMovable) return
+    if (!current || !current.enabled || !layoutMovable) return
     var name = current.name
     applyLayout(function() { return Model.placeDisplay(layoutRects, name, side) })
   }
 
-  function closeDisplayMenu() {
-    displayMenuName = ""
+  function closeRotateMenu() {
+    rotateMenuName = ""
   }
 
   // A moved display stays where it was put in the map until the state read
@@ -739,7 +685,7 @@ Panel {
   // with j/k ready to navigate. Keep a default landing point, but don't paint
   // the cursor until hover or the first navigation key.
   onOpenedChanged: {
-    closeDisplayMenu()
+    closeRotateMenu()
     if (opened) {
       refresh()
       selectedName = ""
@@ -793,7 +739,6 @@ Panel {
         root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
         root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
         root.internalMonitor = String(lines[1] || "").trim()
-        root.externalMonitor = String(lines[2] || "").trim()
         root.internalEnabled = String(lines[3] || "").trim() !== ""
         root.focusedMonitor = String(lines[5] || "").trim()
         root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
@@ -940,20 +885,19 @@ Panel {
       id: keyCatcher
       property alias scrollArea: scrollArea
       property alias layoutMap: layoutMap
-      property alias offDisplayTiles: offDisplayTiles
-      reorderable: root.displayMenuName === "" && root.cursorActive && root.focusSection === "layout"
+      reorderable: root.rotateMenuName === "" && root.cursorActive && root.focusSection === "layout"
       reorderableSideways: reorderable
       onReorderRequested: function(dy) { root.placeShown(dy < 0 ? "above" : "below") }
       onReorderSidewaysRequested: function(dx) { root.placeShown(dx < 0 ? "left" : "right") }
       onTextKey: function(t) {
-        if ((t === "r" || t === "R") && root.displayMenuName === "") root.openDisplayMenuForShown()
+        if ((t === "r" || t === "R") && root.rotateMenuName === "") root.openRotateMenuForShown()
       }
       implicitHeight: panelColumn.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
-        // An open display menu takes j/k.
-        if (root.displayMenuName !== "") {
-          if (dy !== 0) root.moveDisplayMenu(dy)
+        // An open rotate menu takes j/k.
+        if (root.rotateMenuName !== "") {
+          if (dy !== 0) root.rotateMenuIndex = Math.max(0, Math.min(3, root.rotateMenuIndex + dy))
           return
         }
         if (!root.cursorActive) { root.cursorActive = true; return }
@@ -961,12 +905,12 @@ Panel {
         else if (dx !== 0) root.moveCursorH(dx)
       }
       onActivateRequested: {
-        if (root.displayMenuName !== "") root.applyDisplayMenu(root.displayMenuIndex)
+        if (root.rotateMenuName !== "") root.applyRotateMenu()
         else if (root.cursorActive) root.activateCursor()
       }
-      // Esc closes the display menu first, then the panel.
+      // Esc closes the rotate menu first, then the panel.
       onCloseRequested: {
-        if (root.displayMenuName !== "") root.closeDisplayMenu()
+        if (root.rotateMenuName !== "") root.closeRotateMenu()
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
@@ -1068,13 +1012,19 @@ Panel {
                   readonly property bool current: root.currentIndex === index
                   readonly property bool picked: root.cursorActive && root.focusSection === "displays" && root.selectedIndex === index
                   readonly property bool hot: pickMouse.containsMouse || picked
+                  readonly property string displayLabel: modelData.title + " · " + modelData.name +
+                    (modelData.enabled ? "" : " · " + Commons.I18n.t("monitor.off"))
                   onPickedChanged: if (picked) root.ensureCursorVisible(pick)
 
                   text: root.displayGlyph(modelData)
                   textFormat: Text.PlainText
                   color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.55))
+                  opacity: modelData.enabled || hot ? 1 : 0.6
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.icon
+                  Accessible.role: Accessible.Button
+                  Accessible.name: displayLabel
+                  Accessible.onPressAction: root.selectDisplay(modelData.name)
 
                   MouseArea {
                     id: pickMouse
@@ -1088,11 +1038,32 @@ Panel {
 
                   PanelToolTip {
                     visible: pickMouse.containsMouse
-                    text: pick.modelData.title + " · " + pick.modelData.name
+                    text: pick.displayLabel
                   }
                 }
               }
             }
+          }
+
+          Toggle {
+            id: powerRow
+            width: parent.width
+            visible: !!root.current && root.current.physical
+            enabled: root.powerAvailable && !root.actionBusy
+            opacity: root.powerAvailable ? 1 : 0.45
+            label: Commons.I18n.t("monitor.enabled")
+            checked: !!root.current && root.current.enabled
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            hasCursor: root.cursorActive && root.focusSection === "power"
+            onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(powerRow)
+            onHovered: function(hovered) { if (hovered && enabled) root.pointAt("power", 0) }
+            onClicked: root.toggleCurrentDisplay()
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: label
+            Accessible.checkable: true
+            Accessible.checked: checked
+            Accessible.onPressAction: root.toggleCurrentDisplay()
           }
 
           // ---------- Brightness ----------
@@ -1484,60 +1455,6 @@ Panel {
               font.pixelSize: Style.font.caption
               opacity: shown ? 1 : 0
             }
-
-            Grid {
-              visible: root.offDisplays.length > 0
-              width: parent.width
-              columns: Math.max(1, Math.min(3, root.offDisplays.length))
-              spacing: Style.spacing.xs
-
-              Repeater {
-                id: offDisplayTiles
-                model: root.offDisplays
-
-                delegate: CursorSurface {
-                  id: offTile
-                  required property var modelData
-                  required property int index
-                  readonly property var display: modelData
-
-                  width: (parent.width - parent.spacing * (parent.columns - 1)) / parent.columns
-                  implicitHeight: Style.spacing.popupRowHeight
-                  foreground: root.bar.foreground
-                  bordered: true
-                  hasCursor: root.cursorActive && root.focusSection === "offDisplays" && root.selectedIndex === index
-                  onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(offTile)
-                  Accessible.name: offLabel.text
-
-                  Text {
-                    id: offLabel
-                    anchors.centerIn: parent
-                    width: parent.width - Style.spacing.controlPaddingX * 2
-                    text: Commons.I18n.t("monitor.offTile").arg(offTile.display.name)
-                    textFormat: Text.PlainText
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    color: offTile.foreground
-                    opacity: offTile.hasCursor ? 1 : 0.6
-                    font.family: root.bar.fontFamily
-                    font.pixelSize: Style.font.caption
-                  }
-
-                  HoverHandler {
-                    onHoveredChanged: if (hovered) root.pointAt("offDisplays", offTile.index)
-                  }
-
-                  MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.RightButton
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: function(mouse) {
-                      root.openDisplayMenu(offTile.display.name, offTile, mouse.x, mouse.y)
-                    }
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -1547,44 +1464,50 @@ Panel {
       // else closes it.
       MouseArea {
         anchors.fill: parent
-        visible: root.displayMenuName !== ""
+        visible: root.rotateMenuName !== ""
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onPressed: root.closeDisplayMenu()
+        onPressed: root.closeRotateMenu()
       }
 
       BorderSurface {
-        id: displayMenu
-        visible: root.displayMenuName !== ""
-        width: Math.min(parent.width, Style.space(230))
-        height: displayMenuColumn.implicitHeight + contentTopInset + contentBottomInset
-        x: Math.max(0, Math.min(root.displayMenuX, parent.width - width))
-        y: Math.max(0, Math.min(root.displayMenuY, parent.height - height))
+        id: rotateMenu
+        visible: root.rotateMenuName !== ""
+        width: Math.max(Style.space(140), rotateColumn.implicitWidth) + padding * 2
+        height: rotateColumn.implicitHeight + padding * 2
+        x: Math.max(0, Math.min(root.rotateMenuX, parent.width - width))
+        y: Math.max(0, Math.min(root.rotateMenuY, parent.height - height))
         radius: Style.cornerRadius
         color: Commons.Color.popups.background
         borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
         padding: Style.spacing.sm
 
         Column {
-          id: displayMenuColumn
-          x: displayMenu.contentLeftInset
-          y: displayMenu.contentTopInset
-          width: displayMenu.width - displayMenu.contentLeftInset - displayMenu.contentRightInset
+          id: rotateColumn
+          x: rotateMenu.contentLeftInset
+          y: rotateMenu.contentTopInset
+          width: rotateMenu.width - rotateMenu.contentLeftInset - rotateMenu.contentRightInset
 
           Repeater {
-            model: root.displayMenuActions
+            model: [
+              [0, Commons.I18n.t("monitor.rotateNormal")],
+              [90, Commons.I18n.t("monitor.rotate90")],
+              [180, Commons.I18n.t("monitor.rotate180")],
+              [270, Commons.I18n.t("monitor.rotate270")]
+            ]
 
             delegate: PopupMenuRow {
               required property var modelData
               required property int index
 
-              text: modelData.label
-              checked: modelData.checked === true
-              enabled: modelData.enabled
-              opacity: enabled ? 1 : 0.45
+              text: modelData[1]
+              checked: root.rotateMenuTransform === modelData[0] / 90
               // Hover and the keyboard share one lit row.
-              highlighted: enabled && root.displayMenuIndex === index
-              HoverHandler { onHoveredChanged: if (hovered) root.displayMenuIndex = index }
-              onTriggered: root.applyDisplayMenu(index)
+              highlighted: root.rotateMenuIndex === index
+              HoverHandler { onHoveredChanged: if (hovered) root.rotateMenuIndex = index }
+              onTriggered: {
+                root.setRotation(root.rotateMenuName, modelData[0])
+                root.closeRotateMenu()
+              }
             }
           }
         }
@@ -1717,8 +1640,7 @@ Panel {
     }
     // Room either side for a display dragged past the arrangement's edge, and
     // no taller than a slider row or two.
-    readonly property real ratio: Math.min(width * 0.8 / bounds.w,
-      Style.space(root.layoutMovable || root.mirroredNow ? 100 : 55) / bounds.h)
+    readonly property real ratio: Math.min(width * 0.8 / bounds.w, Style.space(100) / bounds.h)
     // A display that others mirror is drawn as a stack: one card behind it,
     // up and to the right, per display showing the same picture.
     readonly property real stackStep: Style.space(6)
@@ -1815,7 +1737,7 @@ Panel {
           onPressed: function(mouse) {
             // A right click opens the display menu within the panel.
             if (mouse.button === Qt.RightButton) {
-              root.openDisplayMenu(screenRect.modelData.name, screenRect, mouse.x, mouse.y)
+              root.openRotateMenu(screenRect.modelData.name, screenRect, mouse.x, mouse.y)
               return
             }
             var point = mapToItem(map, mouse.x, mouse.y)
