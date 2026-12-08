@@ -85,7 +85,9 @@ if omarchy-security-ssh-agent --active; then
   # whose earlier hand-over failed, has to be handed to it.
   fingerprint=$(ssh-keygen -lf "$TPM_KEY.pub" | awk '{print $2}')
   if ! SSH_AUTH_SOCK="$AGENT_SOCKET" ssh-add -l 2>/dev/null | grep -qF " $fingerprint "; then
-    SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null
+    if ! SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null; then
+      note "The TPM agent couldn't load this key. Log in at this computer and run omarchy security ssh key to retry."
+    fi
   fi
 elif omarchy-security-ssh-agent --gcr; then
   note "SSH still goes through gcr's agent, which can't use this key." \
