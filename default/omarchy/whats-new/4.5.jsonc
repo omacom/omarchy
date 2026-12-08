@@ -49,12 +49,8 @@
     {
       "icon": "󰔶",
       "title": "Floating workspaces with a dock",
-      "body": "Super + L cycles a workspace between tiling, scrolling and floating. Floating windows get titlebars and a dock, and Super + M minimizes a window to it.",
-      "keys": "Super + L",
-      "try": {
-        "label": "Cycle this workspace",
-        "action": "omarchy-hyprland-workspace-layout-toggle"
-      }
+      "body": "Super + L cycles a workspace between tiling, floating and scrolling. Floating windows get titlebars and a dock, and Super + M minimizes a window to it.",
+      "keys": "Super + L"
     },
     {
       "icon": "",
