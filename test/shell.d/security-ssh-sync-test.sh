@@ -76,3 +76,9 @@ printf '%s\n' "# $desktop github:dhh" >"$authorized_keys"
 GITHUB_KEYS="$desktop" sync >/dev/null 2>&1 || true
 ! grep -qxF "$desktop github:dhh" "$authorized_keys" || fail "sync doesn't reauthorize an account whose keys are commented out" "$(<"$authorized_keys")"
 pass "sync doesn't reauthorize an account whose keys are commented out"
+
+# A hand-written comment that ends in github:<user> isn't an enrollment.
+printf '%s\n' "$manual from github:dhh" >"$authorized_keys"
+GITHUB_KEYS="$desktop" sync >/dev/null 2>&1 || true
+! grep -qF "$desktop" "$authorized_keys" || fail "sync doesn't enroll an account named only in a comment" "$(<"$authorized_keys")"
+pass "sync doesn't enroll an account named only in a comment"

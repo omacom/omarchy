@@ -86,8 +86,10 @@ chmod 600 "$AUTHORIZED_KEYS"
 if (( $# > 0 )); then
   users=("$@")
 else
-  # Only active lines: a key commented out to cut an account off stays cut off.
-  mapfile -t users < <(grep -vE '^[[:space:]]*#' "$AUTHORIZED_KEYS" | grep -oE ' github:[A-Za-z0-9-]+$' | cut -d: -f2 | tr '[:upper:]' '[:lower:]' | sort -u)
+  # Only lines sync wrote itself, "<type> <key> github:<user>": a key commented
+  # out to cut an account off stays cut off, and a hand-written comment that
+  # merely ends in github:<user> enrolls nobody.
+  mapfile -t users < <(awk 'NF == 3 && $1 !~ /^#/ && $3 ~ /^github:[A-Za-z0-9-]+$/ { print tolower(substr($3, 8)) }' "$AUTHORIZED_KEYS" | sort -u)
 fi
 
 if (( ${#users[@]} == 0 )); then
