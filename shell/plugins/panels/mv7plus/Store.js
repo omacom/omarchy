@@ -26,7 +26,16 @@ var state = {
   reverbIntensity: 0,
   reverbMonitorOn: false,
   micLevel: 100,
-  playbackLevel: 100
+  playbackLevel: 100,
+  ledMode: "live",
+  ledBrightness: 4,
+  ledLiveTheme: 0,
+  ledSolidTheme: 0,
+  ledSolidColor: "#b2ff33",
+  ledPulsingColor: "#b2ff33",
+  ledSolidFollowTheme: false,
+  ledPulsingFollowTheme: false,
+  ledFollowInferred: false
 }
 
 var FIELD_MAP = [
@@ -44,7 +53,13 @@ var FIELD_MAP = [
   ["reverb_intensity", "reverbIntensity", "num"],
   ["reverb_monitor", "reverbMonitorOn", "bool"],
   ["mic_level", "micLevel", "num"],
-  ["playback_level", "playbackLevel", "num"]
+  ["playback_level", "playbackLevel", "num"],
+  ["led_mode", "ledMode", "str"],
+  ["led_brightness", "ledBrightness", "num"],
+  ["led_live_theme", "ledLiveTheme", "num"],
+  ["led_solid_theme", "ledSolidTheme", "num"],
+  ["led_solid_color", "ledSolidColor", "str"],
+  ["led_pulsing_color", "ledPulsingColor", "str"]
 ]
 
 var CLI_KEY_MAP = {
@@ -62,7 +77,13 @@ var CLI_KEY_MAP = {
   "reverb intensity": "reverb_intensity",
   "reverb monitor": "reverb_monitor",
   "monitor mic": "mic_level",
-  "monitor playback": "playback_level"
+  "monitor playback": "playback_level",
+  "led off": "led_mode",
+  "led mode": "led_mode",
+  "led brightness": "led_brightness",
+  "led palette": "led_live_theme",
+  "led theme": "led_live_theme",
+  "led color": "led_color"
 }
 
 function cmdKey(args) {
@@ -112,10 +133,24 @@ function setOptimistic(prop, value) {
   broadcast()
 }
 
+function setOptimisticBatch(patch) {
+  for (var k in patch) {
+    if (Object.prototype.hasOwnProperty.call(patch, k)) {
+      state[k] = patch[k]
+    }
+  }
+  broadcast()
+}
+
+function isLedKey(key) {
+  return key.indexOf("led_") === 0
+}
+
 function hasPendingWrite(key) {
   for (var i = 0; i < pendingCmds.length; i++) {
     var k = cmdKey(pendingCmds[i])
     if (k === "preset" || k === key) return true
+    if (isLedKey(key) && (k === "led_mode" || k === "led_color")) return true
   }
   return false
 }
@@ -164,7 +199,9 @@ function applySnapshot(raw) {
       var kind = FIELD_MAP[i][2]
       if (st[key] === null || st[key] === undefined) continue
       if (hasPendingWrite(key)) continue
-      state[prop] = kind === "bool" ? Number(st[key]) !== 0 : Number(st[key])
+      if (kind === "bool") state[prop] = Number(st[key]) !== 0
+      else if (kind === "str") state[prop] = String(st[key])
+      else state[prop] = Number(st[key])
     }
   }
   broadcast()
@@ -179,6 +216,7 @@ function finishExec(raw) {
 function markDisconnected() {
   state.deviceConnected = false
   state.deviceError = ""
+  state.ledFollowInferred = false
   pendingCmds = []
   broadcast()
 }
