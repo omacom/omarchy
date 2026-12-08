@@ -243,6 +243,15 @@ missing_tui=$(HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" NOTIFY_LOG="$notify
   fail "tui remove preserves icons and sends no toast for missing names" "$missing_tui"
 pass "webapp and tui remove refuse non-matching and missing launchers without deleting files or notifying"
 
+printf '[Desktop Entry]\nName=Microsoft Outlook\nExec=outlook\nType=Application\n' >"$apps_dir/Microsoft Outlook.desktop"
+printf '[Desktop Entry]\nName=Microsoft Word\nExec=omarchy-launch-webapp https://word.cloud.microsoft/\nType=Application\n' >"$apps_dir/Microsoft Word.desktop"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-remove-service-microsoft" >/dev/null ||
+  fail "Microsoft removal continues past a non-webapp launcher"
+[[ -f "$apps_dir/Microsoft Outlook.desktop" && ! -e "$apps_dir/Microsoft Word.desktop" ]] ||
+  fail "Microsoft removal preserves the non-webapp and removes the web app"
+pass "Microsoft removal skips non-webapp launchers"
+
 # Symlinked ~/.local/share/applications directories must still be indexed by both removers.
 sym_home="$tmp_dir/sym-home"
 sym_target="$tmp_dir/sym-apps"
