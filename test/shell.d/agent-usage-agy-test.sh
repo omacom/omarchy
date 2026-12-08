@@ -11,6 +11,11 @@ source "$SHELL_TEST_DIR/agent-usage-helpers.sh"
 agent_sandbox
 
 python3 - <<'PY'
+import select
+import signal
+import subprocess
+from unittest.mock import patch
+
 from agent_usage_fixtures import *
 
 TIER = "v1internal:loadCodeAssist"
@@ -41,6 +46,27 @@ def machine(agy_script=None, expiry=None):
 def agy(routes):
   with FakeHttp(routes) as http:
     return collect("agy", "--force"), http
+
+
+def check_probe_child_exited(description):
+  pid = int((home() / "agy-child.pid").read_text())
+  try:
+    fd = os.pidfd_open(pid)
+  except ProcessLookupError:
+    check(description, True)
+    return
+  poller = select.poll()
+  poller.register(fd, select.POLLIN)
+  try:
+    exited = bool(poller.poll(1000))
+    if not exited:
+      try:
+        signal.pidfd_send_signal(fd, signal.SIGKILL)
+      except ProcessLookupError:
+        pass
+    check(description, exited)
+  finally:
+    os.close(fd)
 
 
 # Ultra summary has only Claude/GPT; fallback reads Gemini's 5-hour bucket from
@@ -132,8 +158,13 @@ agy_payload = json.dumps({
     ]},
   ]}},
 })
-machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
+machine(agy_script=f"""#!/bin/bash
+/usr/bin/sleep 60 >/dev/null 2>&1 &
+echo $! > "$HOME/agy-child.pid"
+printf '%s\\n' '{agy_payload}'
+""", expiry=iso_in(-3600))
 record, http = agy({})
+check_probe_child_exited("a successful agy probe stops its lingering child")
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
@@ -150,22 +181,20 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
 
 # The real CLI can print a manual sign-in prompt and wait past the probe's
 # deadline. This is an auth failure even though there is no JSON response.
-import subprocess
-from unittest.mock import patch
-
 browser = home() / "bin" / "xdg-open"
 browser.write_text('#!/bin/bash\n: > "$HOME/browser-opened"\n')
 browser.chmod(0o755)
-run = subprocess.run
+wait = subprocess.Popen.wait
 
-def login_prompt(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  run(["xdg-open", "https://example.test/"], env=kwargs.get("env"), check=True)
-  raise subprocess.TimeoutExpired(cmd, 20, stderr=b"Authentication required. Please visit the URL to log in:\n")
+def wait_briefly(proc, timeout=None):
+  return wait(proc, timeout=1 if timeout == 20 else timeout)
 
-agy_bin.write_text("#!/bin/bash\nexit 1\n")
-with patch.object(subprocess, "run", side_effect=login_prompt):
+agy_bin.write_text("""#!/bin/bash
+xdg-open https://example.test/
+echo "Authentication required. Please visit the URL to log in:" >&2
+exec /usr/bin/sleep 60
+""")
+with patch.object(subprocess.Popen, "wait", wait_briefly):
   record = collect("agy", "--force")
 check("the background agy probe does not hand the sign-in URL to the browser",
       not (home() / "browser-opened").exists())
@@ -173,13 +202,15 @@ expect("an agy sign-in prompt at the deadline keeps stale limits without schedul
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
 
-def silent_timeout(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  raise subprocess.TimeoutExpired(cmd, 20)
-
-with patch.object(subprocess, "run", side_effect=silent_timeout):
+(home() / "agy-child.pid").unlink()
+agy_bin.write_text("""#!/bin/bash
+/usr/bin/sleep 60 &
+echo $! > "$HOME/agy-child.pid"
+wait
+""")
+with patch.object(subprocess.Popen, "wait", wait_briefly):
   record, http = agy({})
+check_probe_child_exited("a timed-out agy probe stops its lingering child")
 expect("a silent agy timeout still schedules a retry",
        (record["retryAdvised"], record["limitsStale"], http.requests),
        (True, True, []), record)

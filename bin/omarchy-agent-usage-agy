@@ -27,12 +27,14 @@ import math
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -401,26 +403,40 @@ def agy_usage(agy_bin):
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as no_browser:
       (Path(no_browser) / "xdg-open").symlink_to("/usr/bin/true")
       env = {**os.environ, "PATH": no_browser + os.pathsep + os.environ.get("PATH", os.defpath)}
-      proc = subprocess.run(
-        [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
-      )
-  except subprocess.TimeoutExpired as err:
-    output = (err.stdout or b"") + (err.stderr or b"")
-    return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
+      # A lingering MCP server can inherit stdout and stderr. Files let us
+      # wait for agy itself instead of waiting for those descriptors to close.
+      with tempfile.TemporaryFile(mode="w+") as out, tempfile.TemporaryFile(mode="w+") as err:
+        with subprocess.Popen(
+          [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
+          env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True,
+        ) as proc:
+          timed_out = False
+          try:
+            proc.wait(timeout=20)
+          except subprocess.TimeoutExpired:
+            timed_out = True
+          finally:
+            with suppress(ProcessLookupError):
+              os.killpg(proc.pid, signal.SIGKILL)
+        out.seek(0)
+        err.seek(0)
+        if timed_out:
+          output = out.buffer.read() + err.buffer.read()
+          return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
+        stdout, stderr = out.read(), err.read()
   except (OSError, ValueError, subprocess.SubprocessError):
     return None, "error"
-  if auth_prompt in (proc.stdout + proc.stderr).lower():
+  if auth_prompt in (stdout + stderr).lower():
     return None, "auth"
   try:
-    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
+    payload = json.loads(stdout) if stdout.strip() else None
   except ValueError:
     return None, "error"
   if not isinstance(payload, dict):
     return None, "error"
   status = str(payload.get("status") or "").upper()
   if proc.returncode != 0 or (status and status != "SUCCESS"):
-    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {proc.stderr or ''}".lower()
+    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {stderr}".lower()
     if any(word in err for word in ("auth", "login", "sign in", "sign-in", "unauthenticated", "unauthorized", "401", "403")):
       return None, "auth"
     if any(word in err for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof")):
