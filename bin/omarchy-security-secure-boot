@@ -240,8 +240,6 @@ handle_disable() {
     echo ""
     if confirm "Reboot into UEFI settings now?"; then
       restart_and_resume firmware
-    else
-      close_on_presentation
     fi
     return 0
   fi
@@ -290,8 +288,6 @@ handle_configured() {
     echo ""
     if confirm "Reboot now?"; then
       restart_and_resume reboot
-    else
-      close_on_presentation
     fi
     return 0
   elif [[ $sb == "0" ]] && boot_chain_ready "$status_out"; then
@@ -567,8 +563,6 @@ handle_setup() {
     printf 'After saving and rebooting, this setup reopens to continue.\n\n'
     if confirm "Reboot into UEFI settings now?"; then
       restart_and_resume firmware
-    else
-      close_on_presentation
     fi
     return 0
   fi

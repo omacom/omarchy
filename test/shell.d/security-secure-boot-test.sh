@@ -1113,6 +1113,16 @@ rc=0
 OMARCHY_PRESENTATION=1 run_case pres-decline FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?
 (( rc == 130 )) || fail "presentation declined confirmation exits 130" "rc=$rc"
 
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "Suspend BitLocker in Windows" <<<"$out" ||
+  fail "declining a firmware reboot while disabling keeps the BitLocker instructions visible" "rc=$rc"
+
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case vendor-asus FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "Clear Secure Boot Keys" <<<"$out" ||
+  fail "declining a firmware reboot during setup keeps the vendor instructions visible" "rc=$rc"
+
 # Confirming an actual action (e.g. completing disable) still exits 0 so the user sees the result
 root="$test_dir/pres-disable-ok/root"
 mkdir -p "$root/var/lib/omarchy/boot"
