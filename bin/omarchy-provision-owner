@@ -592,23 +592,19 @@ greeter_screen() {
 # back to, so it asks again. Ctrl+C is the way out of a screen the owner cannot
 # get past: see confirm_reboot.
 language_form() {
-  local status immediate_backs=0 prompt_t0 prompt_t1
+  local status immediate_backs=0
 
   while true; do
     clear_logo
     echo
     say "$(omarchy_form_text setupForm.machineIntro)"
     echo
-    OMARCHY_FORM_PROMPT_RAN=""
-    OMARCHY_FORM_PROMPT_MS=""
-    omarchy_form_stamp_ms prompt_t0
     omarchy_prompt_language && status=0 || status=$?
-    omarchy_form_stamp_ms prompt_t1
     ((status == 0)) && break
     if ((status == OMARCHY_FORM_SIGNAL)); then
       immediate_backs=0
       confirm_reboot && exec systemctl reboot
-    elif ! omarchy_form_should_unwind "$status" "$((prompt_t1 - prompt_t0))" 3 immediate_backs; then
+    elif ! omarchy_form_should_unwind "$status" 3 immediate_backs; then
       log_step "language prompt $OMARCHY_FORM_ABORT_REASON"
       return 1
     fi
@@ -626,7 +622,7 @@ language_form() {
 # missing or broken localectl, say), so the attempt fails and setup's own
 # retry-or-console screen takes over instead of asking forever.
 keyboard_form() {
-  local status failures=0 immediate_backs=0 prompt_t0 prompt_t1
+  local status failures=0 immediate_backs=0
 
   while true; do
     # Every step sits under the one heading, so the screen does not shift
@@ -638,11 +634,7 @@ keyboard_form() {
       echo
     fi
 
-    OMARCHY_FORM_PROMPT_RAN=""
-    OMARCHY_FORM_PROMPT_MS=""
-    omarchy_form_stamp_ms prompt_t0
     omarchy_prompt_keyboard && status=0 || status=$?
-    omarchy_form_stamp_ms prompt_t1
     if ((status == 0)); then
       immediate_backs=0
       apply_keyboard "$keyboard" && break
@@ -665,7 +657,7 @@ keyboard_form() {
       continue
     fi
 
-    if ! omarchy_form_should_unwind "$status" "$((prompt_t1 - prompt_t0))" 2 immediate_backs; then
+    if ! omarchy_form_should_unwind "$status" 2 immediate_backs; then
       log_step "keyboard prompt $OMARCHY_FORM_ABORT_REASON"
       return 1
     fi
@@ -1391,7 +1383,7 @@ platform_ready() {
 }
 
 run_setup() {
-  local status bad_term="" prompt_t0 prompt_t1 immediate_backs=0
+  local status bad_term="" immediate_backs=0
 
   platform_ready || return 1
 
@@ -1413,18 +1405,14 @@ run_setup() {
   fi
 
   while true; do
-    OMARCHY_FORM_PROMPT_RAN=""
-    OMARCHY_FORM_PROMPT_MS=""
-    omarchy_form_stamp_ms prompt_t0
     user_form && status=0 || status=$?
-    omarchy_form_stamp_ms prompt_t1
     if ((status == OMARCHY_FORM_SIGNAL)); then
       immediate_backs=0
       # Ctrl+C offers the reboot; declined, the account step starts over.
       confirm_reboot && exec systemctl reboot
       continue
     elif ((status != 0)); then
-      if ! omarchy_form_should_unwind "$status" "$((prompt_t1 - prompt_t0))" 2 immediate_backs; then
+      if ! omarchy_form_should_unwind "$status" 2 immediate_backs; then
         log_step "user form $OMARCHY_FORM_ABORT_REASON"
         return 1
       fi

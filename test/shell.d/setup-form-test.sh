@@ -455,24 +455,18 @@ pass "keyboard and language prompts survive early picker exit under pipefail"
 
 # Prompt timing & loop guards
 
-cat >"$tmp_dir/timedatectl-fail" <<'EOF'
+mkdir "$tmp_dir/timedatectl-check"
+cat >"$tmp_dir/timedatectl-check/timedatectl" <<'EOF'
 #!/bin/bash
 exit 1
 EOF
-chmod +x "$tmp_dir/timedatectl-fail"
+chmod +x "$tmp_dir/timedatectl-check/timedatectl"
 (
-  PATH="$tmp_dir:$PATH"
-  ln -sf "$tmp_dir/timedatectl-fail" "$tmp_dir/timedatectl"
+  PATH="$tmp_dir/timedatectl-check:$PATH"
   omarchy_prompt_timezone && status=0 || status=$?
   ((status == 1)) || fail "timedatectl failure propagates from omarchy_prompt_timezone"
   [[ ${OMARCHY_FORM_PROMPT_RAN:-} == "0" ]] || fail "pre-gum failure leaves OMARCHY_FORM_PROMPT_RAN=0"
 )
-# Restore working timedatectl stub for any subsequent helpers.
-cat >"$tmp_dir/timedatectl" <<'EOF'
-#!/bin/bash
-printf '%s\n' UTC Europe/Copenhagen America/Chicago Asia/Shanghai Europe/Warsaw
-EOF
-chmod +x "$tmp_dir/timedatectl"
 pass "timezone prompt propagates timedatectl failures before opening gum"
 
 (
@@ -482,22 +476,22 @@ pass "timezone prompt propagates timedatectl failures before opening gum"
 
   # Slow intentional Esc resets the immediate counter and keeps unwinding.
   OMARCHY_FORM_PROMPT_MS=600
-  omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 600 2 count || fail "slow Esc unwinds cleanly"
+  omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "slow Esc unwinds cleanly"
   ((count == 0)) || fail "slow Esc resets immediate failure count"
 
   # First immediate non-zero exit records 1, second aborts.
   OMARCHY_FORM_PROMPT_MS=10
-  omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 10 2 count || fail "first immediate exit still unwinds once"
+  omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "first immediate exit still unwinds once"
   ((count == 1)) || fail "first immediate exit increments failure count"
-  ! omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 10 2 count || fail "repeated immediate exits must abort"
+  ! omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "repeated immediate exits must abort"
   [[ -n $OMARCHY_FORM_ABORT_REASON ]] || fail "abort populates OMARCHY_FORM_ABORT_REASON"
 
   # Pre-gum or unexpected status aborts immediately.
   count=0
   OMARCHY_FORM_PROMPT_RAN=0
-  ! omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 500 2 count || fail "pre-gum failure must abort immediately"
+  ! omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "pre-gum failure must abort immediately"
   OMARCHY_FORM_PROMPT_RAN=1
-  ! omarchy_form_should_unwind 2 500 2 count || fail "unexpected status code must abort immediately"
+  ! omarchy_form_should_unwind 2 2 count || fail "unexpected status code must abort immediately"
 )
 pass "unwind helper distinguishes intentional Esc from repeated immediate and unexpected failures"
 
