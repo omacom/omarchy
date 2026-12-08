@@ -938,10 +938,11 @@ Panel {
           // same gap above and below what's drawn.
           readonly property real sliderInset: Math.round((textSizeRow.height - textSizeSlider.trackHeight) / 2)
 
-          // ---------- Hero: the shown display, and the picker ----------
+          // ---------- Hero: selected display, picker and power ----------
           Item {
             width: parent.width
-            implicitHeight: Math.max(heroIcon.implicitHeight, heroLabels.implicitHeight, picker.implicitHeight)
+            implicitHeight: Math.max(heroIcon.implicitHeight, heroLabels.implicitHeight, picker.implicitHeight,
+              powerSwitch.visible ? powerSwitch.implicitHeight : 0)
 
             Text {
               id: heroIcon
@@ -958,8 +959,8 @@ Panel {
               id: heroLabels
               anchors.left: heroIcon.right
               anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
-              anchors.right: picker.visible ? picker.left : parent.right
-              anchors.rightMargin: Style.space(8)
+              anchors.right: picker.visible ? picker.left : (powerSwitch.visible ? powerSwitch.left : parent.right)
+              anchors.rightMargin: Style.space(12)
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
 
@@ -997,8 +998,8 @@ Panel {
               id: picker
               visible: root.segments.length > 1
               spacing: Style.space(14)
-              anchors.right: parent.right
-              anchors.rightMargin: Style.space(6)
+              anchors.right: powerSwitch.visible ? powerSwitch.left : parent.right
+              anchors.rightMargin: Style.space(powerSwitch.visible ? 8 : 6)
               anchors.verticalCenter: parent.verticalCenter
 
               Repeater {
@@ -1043,27 +1044,33 @@ Panel {
                 }
               }
             }
-          }
 
-          Toggle {
-            id: powerRow
-            width: parent.width
-            visible: !!root.current && root.current.physical
-            enabled: root.powerAvailable && !root.actionBusy
-            opacity: root.powerAvailable ? 1 : 0.45
-            label: Commons.I18n.t("monitor.enabled")
-            checked: !!root.current && root.current.enabled
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
-            hasCursor: root.cursorActive && root.focusSection === "power"
-            onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(powerRow)
-            onHovered: function(hovered) { if (hovered && enabled) root.pointAt("power", 0) }
-            onClicked: root.toggleCurrentDisplay()
-            Accessible.role: Accessible.CheckBox
-            Accessible.name: label
-            Accessible.checkable: true
-            Accessible.checked: checked
-            Accessible.onPressAction: root.toggleCurrentDisplay()
+            ToggleSwitch {
+              id: powerSwitch
+              visible: !!root.current && root.current.physical
+              enabled: root.powerAvailable
+              busy: root.actionBusy
+              opacity: enabled ? 1 : 0.45
+              checked: !!root.current && root.current.enabled
+              foreground: root.bar.foreground
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              hasCursor: root.cursorActive && root.focusSection === "power"
+              onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(powerSwitch)
+              onHovered: function(hovered) { if (hovered) root.pointAt("power", 0) }
+              onToggled: root.toggleCurrentDisplay()
+              Accessible.role: Accessible.CheckBox
+              Accessible.name: Commons.I18n.t("monitor.enabled")
+              Accessible.checkable: true
+              Accessible.checked: checked
+              Accessible.onPressAction: root.toggleCurrentDisplay()
+
+              PanelToolTip {
+                visible: powerSwitch.containsMouse
+                text: powerSwitch.checked ? Commons.I18n.t("monitor.disableDisplay") : Commons.I18n.t("monitor.enableDisplay")
+                fontFamily: root.bar.fontFamily
+              }
+            }
           }
 
           // ---------- Brightness ----------

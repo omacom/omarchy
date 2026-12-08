@@ -113,7 +113,7 @@ off_display_index() {
 if [[ -n $other_physical ]]; then
   omarchy-shell shell summon omarchy.monitor >/dev/null
   wait_until "display panel opens on the focused output" 15 panel_on_output "$primary"
-  wait_until "the selected display has an Enabled switch" 15 output_contains "$primary" "Enabled"
+  wait_until "the display panel is ready for input" 15 output_contains "$primary" "Layout"
   before_disable=$(primary_settings)
   restore_primary=true
   focus_picker
