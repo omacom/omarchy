@@ -14,6 +14,10 @@ cat >"$external_tmp/hyprctl" <<'SH'
 if [[ -n ${OMARCHY_TEST_HYPRCTL_FAIL:-} ]]; then
   exit 1
 fi
+if [[ $1 == "eval" ]]; then
+  touch "$XDG_RUNTIME_DIR/monitor-eval"
+  exit 0
+fi
 printf '%s\n' "$OMARCHY_TEST_MONITORS"
 SH
 chmod +x "$external_tmp/hyprctl"
@@ -54,15 +58,28 @@ touch "$flag"
 printf '#!/bin/bash\nexit 0\n' >"$external_tmp/omarchy-restart-hyprctl"
 chmod +x "$external_tmp/omarchy-restart-hyprctl"
 
-recover() {
+internal_monitor() {
   HOME="$recovery_home" XDG_RUNTIME_DIR="$external_tmp" PATH="$external_tmp:$ROOT/bin:$PATH" OMARCHY_TEST_MONITORS="$1" \
-    "$ROOT/bin/omarchy-hyprland-monitor-internal" recover
+    "$ROOT/bin/omarchy-hyprland-monitor-internal" "$2"
 }
-recover '[{"name":"eDP-1","disabled":true},{"name":"DP-1","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"drm"}}]'
+internal_monitor '[{"name":"eDP-1","disabled":true},{"name":"DP-1","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"drm"}}]' recover
 [[ -f $flag ]] || fail "a live external display preserves manual laptop disable"
-recover '[{"name":"eDP-1","disabled":true},{"name":"stream","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"headless"}}]'
+internal_monitor '[{"name":"eDP-1","disabled":true},{"name":"stream","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"headless"}}]' recover
 [[ ! -e $flag ]] || fail "headless streaming alone does not prevent laptop recovery"
 pass "undocking restores the laptop even if a headless output stays active"
+
+mirror_flag="${flag%/*}/internal-monitor-mirror.lua"
+printf 'hl.monitor({ output = "DP-1", mirror = "eDP-1" })\n' >"$mirror_flag"
+printf '#!/bin/bash\nexit 0\n' >"$external_tmp/omarchy-notification-send"
+chmod +x "$external_tmp/omarchy-notification-send"
+internal_monitor '[
+  {"name":"eDP-1","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"drm"}},
+  {"name":"DP-1","disabled":true,"width":0,"height":0,"hardwareDetails":{"backend":"drm"}},
+  {"name":"DP-2","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"drm"}}
+]' off
+[[ -f $flag && -f $external_tmp/monitor-eval ]] || fail "a saved mirror rule alone does not block the laptop power command"
+[[ -f $mirror_flag ]] || fail "turning off a display keeps its saved mirror arrangement"
+pass "internal off reaches the live guard with the mirror target off and a third display active"
 
 laptop=$("$ROOT/bin/omarchy-hyprland-monitor-laptop" --stdin <<'JSON'
 [
@@ -83,6 +100,7 @@ local external = display("DP-1", "drm", 1440)
 external.description = "Test panel"
 local stream = display("stream", "headless", 1080)
 local modeless = display("DP-2", "drm", 0)
+local independent = display("DP-3", "drm", 1080)
 local monitors, changed = { internal, external, stream, modeless }, {}
 hl = {
   get_monitors = function(options)
@@ -98,11 +116,11 @@ monitors = { internal, stream, modeless }
 assert(not disable(internal.name) and #changed == 0)
 assert(not disable(external.name) and #changed == 0)
 assert(not disable(external.name, false) and #changed == 0)
-monitors = { internal, external, stream }
+monitors = { internal, external, independent }
 internal.mirrors = { external }
 assert(not disable(internal.name) and #changed == 0)
 assert(disable(external.name) and #changed == 1 and changed[1].output == external.name and changed[1].disabled)
-internal.mirrors = {}
+external.enabled = false
 assert(disable(internal.name) and #changed == 2 and changed[2].output == internal.name and changed[2].disabled)
 assert(not disable(external.name, false, "A different panel") and #changed == 2)
 assert(disable(external.name, false, external.description) and #changed == 3 and not changed[3].disabled)

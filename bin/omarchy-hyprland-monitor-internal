@@ -5,7 +5,6 @@
 
 TOGGLE="internal-monitor-disable"
 TOGGLE_FLAG="$HOME/.local/state/omarchy/toggles/hypr/$TOGGLE.lua"
-MIRROR_TOGGLE="internal-monitor-mirror"
 
 REQUESTED_OUTPUT=${2:-}
 INTERNAL=$(omarchy-hyprland-monitor-laptop) || exit 1
@@ -65,7 +64,9 @@ off() {
     exit 1
   fi
 
-  if omarchy-hyprland-toggle-disabled $TOGGLE && omarchy-hyprland-toggle-disabled $MIRROR_TOGGLE; then
+  # A saved mirror rule can outlive its active target. The compositor guard
+  # checks for active mirrors when applying the change.
+  if omarchy-hyprland-toggle-disabled $TOGGLE; then
     mkdir -p "${TOGGLE_FLAG%/*}" || return 1
     # Apply the same guard when the saved toggle is loaded on a reload or start.
     local pending
