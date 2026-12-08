@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Lülita gcr SSH-agent välja",
     "description": "Peata gcr SSH-agent, et SSH kasutaks sinu enda seadistatud agenti"
+  },
+  "appearance.voice-effect": {
+    "label": "Hääleefekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoonilised paelad"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Varjutuse halo"
+  },
+  "setup.default.voice": {
+    "label": "Hääl",
+    "title": "Vaikehääl"
+  },
+  "setup.default.voice.woman": {
+    "label": "Naine"
+  },
+  "setup.default.voice.man": {
+    "label": "Mees"
   }
 }

@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Απενεργοποίηση agent SSH gcr",
     "description": "Σταματήστε τον agent SSH του gcr, ώστε το SSH να χρησιμοποιεί έναν που ρυθμίσατε εσείς"
+  },
+  "appearance.voice-effect": {
+    "label": "Εφέ φωνής"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Αρμονικές κορδέλες"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Άλως έκλειψης"
+  },
+  "setup.default.voice": {
+    "label": "Φωνή",
+    "title": "Προεπιλεγμένη φωνή"
+  },
+  "setup.default.voice.woman": {
+    "label": "Γυναίκα"
+  },
+  "setup.default.voice.man": {
+    "label": "Άνδρας"
   }
 }

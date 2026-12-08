@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "关闭 gcr SSH 代理",
     "description": "停止 gcr 的 SSH 代理，让 SSH 使用你自行设置的代理"
+  },
+  "appearance.voice-effect": {
+    "label": "语音特效"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "谐波丝带"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "日蚀光环"
+  },
+  "setup.default.voice": {
+    "label": "语音",
+    "title": "默认语音"
+  },
+  "setup.default.voice.woman": {
+    "label": "女声"
+  },
+  "setup.default.voice.man": {
+    "label": "男声"
   }
 }

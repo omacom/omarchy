@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Oprește agentul SSH gcr",
     "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
+  },
+  "appearance.voice-effect": {
+    "label": "Efect vocal"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Panglici armonice"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo de eclipsă"
+  },
+  "setup.default.voice": {
+    "label": "Voce",
+    "title": "Voce implicită"
+  },
+  "setup.default.voice.woman": {
+    "label": "Femeie"
+  },
+  "setup.default.voice.man": {
+    "label": "Bărbat"
   }
 }

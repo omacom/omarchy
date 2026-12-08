@@ -731,6 +731,15 @@
   "tray.title": "آیکون‌های سینی",
   "tray.unknown": "نامشخص",
   "tray.unpin": "برداشتن سنجاق",
+  "voice.error": "خطای صدا",
+  "voice.idle": "بیکار",
+  "voice.listening": "در حال گوش‌دادن",
+  "voice.speaking": "در حال صحبت",
+  "voice.tasks": {
+    "one": "%1 وظیفه",
+    "other": "%1 وظیفه"
+  },
+  "voice.thinking": "در حال فکرکردن",
   "weather.feels": "احساس",
   "weather.fetching": "دریافت پیش‌بینی…",
   "weather.humid": "رطوبت",

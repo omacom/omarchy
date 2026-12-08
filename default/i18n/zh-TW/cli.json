@@ -553,6 +553,8 @@
   "update.systemPackages": "更新系統套件",
   "update.waitingKeyringSync": "正在等待 %1 完成，之後才進行更新...",
   "update.whatsNew": "更新內容：%1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "尚未設定語音模型。請在終端機執行 'omarchy models use best voice'。",
   "weather.status": "%1  ·  溫度 %2  ·  風速 %3",
   "weather.unavailable": "無法取得天氣",
   "webapp.iconPlaceholder": "無法自動取得 favicon。輸入 PNG 圖示 URL 或圖示名稱",

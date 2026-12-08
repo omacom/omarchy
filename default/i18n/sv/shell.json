@@ -731,6 +731,15 @@
   "tray.title": "Systemfältsikoner",
   "tray.unknown": "Okänd",
   "tray.unpin": "Lossa",
+  "voice.error": "Röstfel",
+  "voice.idle": "Inaktiv",
+  "voice.listening": "Lyssnar",
+  "voice.speaking": "Talar",
+  "voice.tasks": {
+    "one": "%1 uppgift",
+    "other": "%1 uppgifter"
+  },
+  "voice.thinking": "Tänker",
   "weather.feels": "KÄNNS",
   "weather.fetching": "Hämtar prognos…",
   "weather.humid": "FUKT",

@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Desactiva l'agent SSH de gcr",
     "description": "Atura l'agent SSH de gcr perquè SSH en faci servir un configurat per tu"
+  },
+  "appearance.voice-effect": {
+    "label": "Efecte de veu"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Cintes harmòniques"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo d'eclipsi"
+  },
+  "setup.default.voice": {
+    "label": "Veu",
+    "title": "Veu predeterminada"
+  },
+  "setup.default.voice.woman": {
+    "label": "Dona"
+  },
+  "setup.default.voice.man": {
+    "label": "Home"
   }
 }

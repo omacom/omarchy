@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Slå av gcr SSH-agent",
     "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
+  },
+  "appearance.voice-effect": {
+    "label": "Stemmeeffekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniske bånd"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Formørkelseshalo"
+  },
+  "setup.default.voice": {
+    "label": "Stemme",
+    "title": "Standardstemme"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kvinne"
+  },
+  "setup.default.voice.man": {
+    "label": "Mann"
   }
 }

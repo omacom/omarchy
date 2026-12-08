@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH agentini o‘chirish",
     "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi"
+  },
+  "appearance.voice-effect": {
+    "label": "Ovoz effekti"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Garmonik lentalar"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Tutilish halqasi"
+  },
+  "setup.default.voice": {
+    "label": "Ovoz",
+    "title": "Standart ovoz"
+  },
+  "setup.default.voice.woman": {
+    "label": "Ayol"
+  },
+  "setup.default.voice.man": {
+    "label": "Erkak"
   }
 }
