@@ -10,7 +10,8 @@ fi
 
 conf=/etc/modprobe.d/omarchy-asus-px13-mt7925e.conf
 
-if [[ ! -f $conf ]] && ! grep -qsE '^[[:space:]]*options[[:space:]]+mt7925_common[[:space:]].*disable_clc=' /etc/modprobe.d/*.conf; then
+# Read kmod's parsed options so equivalent module spellings and continued lines count.
+if [[ ! -f $conf ]] && ! modprobe -c | grep -E '^options mt7925_common (.*[[:blank:]])?disable_clc(=|[[:blank:]]|$)' >/dev/null; then
   sudo install -Dm644 /dev/stdin "$conf" <<'CONF'
 # ASUS ProArt PX13 (HN7306EA): disable MediaTek MT7925 CLC and PCIe ASPM to
 # avoid zeroed 5 GHz OFDM/20 MHz TX power from mismatched ACPI MTDS/MTCL tables.
