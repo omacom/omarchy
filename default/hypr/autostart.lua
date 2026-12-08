@@ -24,6 +24,17 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
+  if
+    regular_file_exists("/sys/class/leds/asus::camera/brightness")
+    or regular_file_exists("/sys/class/leds/platform::camera/brightness")
+    or (
+      regular_file_exists("/sys/class/leds/orange:indicator/brightness")
+      and regular_file_exists("/proc/device-tree/compatible")
+    )
+  then
+    hl.exec_cmd("omarchy-camera-privacy sync")
+  end
+
   -- Queued next-boot repairs (such as browser settings migrations) must land
   -- before the user opens affected apps; with nothing queued this returns
   -- immediately. Defer background daemons and browser prewarm so omarchy-shell

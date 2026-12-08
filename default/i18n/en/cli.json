@@ -87,6 +87,8 @@
   "browser.restartCloseWindows": "Close the browser's windows to restart it",
   "browser.webappNeedsChromium": "Web apps need a Chromium-based browser",
   "browser.webappNeedsChromiumHint": "Install Chromium with: omarchy install browser chromium",
+  "camera.disabled": "Camera disabled",
+  "camera.enabled": "Camera enabled",
   "capture.audioNotAdded": "The %1 audio could not be added to this recording.",
   "capture.noRecordingDir": "Screen recording directory does not exist: %1",
   "capture.noWebcam": "No webcam devices found",
