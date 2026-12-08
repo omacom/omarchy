@@ -55,6 +55,8 @@ desktop_file=$(path_for_web_app "$APP_NAME")
 if [[ -z $desktop_file ]]; then
   if [[ $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ]]; then
     echo "Invalid web app name: $APP_NAME" >&2
+  elif [[ ${OMARCHY_REMOVE_MISSING_OK:-false} == "true" ]]; then
+    exit 0
   else
     echo "No web app named $APP_NAME" >&2
   fi

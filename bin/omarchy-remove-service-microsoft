@@ -5,9 +5,8 @@
 set -e
 
 for app in "Microsoft Outlook" "Microsoft Word" "Microsoft Excel" "Microsoft PowerPoint" "Microsoft Teams" "Microsoft OneDrive"; do
-  desktop_file="$HOME/.local/share/applications/$app.desktop"
-  if [[ -f $desktop_file ]] && grep -qE '^Exec=.*(omarchy-launch-webapp|omarchy-webapp-handler)' -- "$desktop_file"; then
-    omarchy-webapp-remove "$app"
+  if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
+    OMARCHY_REMOVE_MISSING_OK=true omarchy-webapp-remove "$app"
   fi
 done
 

@@ -8,10 +8,16 @@ tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 mkdir -p "$tmp_dir/bin" "$tmp_dir/home"
 
-for stub in gtk-update-icon-cache update-desktop-database omarchy-notification-send; do
+for stub in gtk-update-icon-cache update-desktop-database; do
   printf '#!/bin/bash\n:\n' >"$tmp_dir/bin/$stub"
   chmod +x "$tmp_dir/bin/$stub"
 done
+
+cat >"$tmp_dir/bin/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"${NOTIFY_LOG:-/dev/null}"
+STUB
+chmod +x "$tmp_dir/bin/omarchy-notification-send"
 
 run_install() {
   HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
@@ -120,11 +126,6 @@ pass "webapp remove reaches a nested legacy launcher"
 # Removing Xbox Cloud Gaming on a machine where it is not installed (or with no
 # applications directory yet) must stay quiet and exit 0.
 xbox_log="$tmp_dir/xbox-notify.log"
-cat >"$tmp_dir/bin/omarchy-notification-send" <<'STUB'
-#!/bin/bash
-printf '%s\n' "$*" >>"${NOTIFY_LOG:-/dev/null}"
-STUB
-chmod +x "$tmp_dir/bin/omarchy-notification-send"
 noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" NOTIFY_LOG="$xbox_log" \
   "$ROOT/bin/omarchy-remove-gaming-xbox-cloud" 2>&1 >/dev/null)
 [[ -z $noise ]] ||
@@ -132,6 +133,22 @@ noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" NOTIFY_LOG="$x
 [[ ! -s $xbox_log ]] ||
   fail "xbox cloud remover does not send a removed notification when absent" "$(cat "$xbox_log")"
 pass "xbox cloud remover stays quiet when Xbox Cloud Gaming is absent"
+
+xbox_apps="$tmp_dir/xbox-home/.local/share/applications"
+mkdir -p "$xbox_apps" "$tmp_dir/xbox-rm-failure"
+printf '[Desktop Entry]\nName=Xbox Cloud Gaming\nExec=omarchy-launch-webapp https://www.xbox.com/play\nType=Application\n' >"$xbox_apps/Xbox Cloud Gaming.desktop"
+cat >"$tmp_dir/xbox-rm-failure/rm" <<'STUB'
+#!/bin/bash
+echo "Fixture removal failed" >&2
+exit 1
+STUB
+chmod +x "$tmp_dir/xbox-rm-failure/rm"
+xbox_error=$(HOME="$tmp_dir/xbox-home" PATH="$tmp_dir/xbox-rm-failure:$tmp_dir/bin:$ROOT/bin:$PATH" NOTIFY_LOG="$xbox_log" \
+  "$ROOT/bin/omarchy-remove-gaming-xbox-cloud" 2>&1) &&
+  fail "Xbox removal returns failure if it cannot delete the launcher"
+[[ $xbox_error == *"Fixture removal failed"* && ! -s $xbox_log ]] ||
+  fail "Xbox removal reports the deletion error without a success notification" "$xbox_error"
+pass "Xbox removal surfaces real deletion failures"
 
 # Path traversal names must not delete files outside the applications directory.
 touch "$tmp_dir/home/.local/share/victim.desktop"
