@@ -476,13 +476,8 @@
     "label": "Prstni odtis"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Varnostni ključ",
+    "description": "Uporabi YubiKey ali drug ključ FIDO2 za sudo in skrbniške pozive"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker brez sudo"
@@ -794,10 +789,7 @@
     "label": "Prstni odtis"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Varnostni ključ"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker brez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Varni zagon"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Objavi ključ SSH na GitHubu",
+    "description": "Ustvari ključ SSH tega računalnika in ga dodaj na GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Prekliči ključ SSH na GitHubu",
+    "description": "Izbriši ključ SSH tega ali izgubljenega računalnika z GitHuba"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinhroniziraj ključe SSH z GitHuba",
+    "description": "Omogoči prijavo s ključi SSH z GitHuba in odstrani ključe, ki so bili tam odstranjeni"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Dovoli prijave SSH",
+    "description": "Omogoči drugim računalnikom prijavo v ta računalnik prek SSH s pooblaščenim ključem"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Ustavi prijave SSH",
+    "description": "Izklopi strežnik SSH in zapri njegova vrata"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Preklopi SSH na TPM",
+    "description": "Agenta SSH od gcr zamenjaj z agentom TPM, ki hrani ključ tega računalnika"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Izklopi agenta SSH gcr",
+    "description": "Ustavi agenta SSH od gcr, da SSH uporabi agenta, ki ga nastaviš sam"
   }
 }

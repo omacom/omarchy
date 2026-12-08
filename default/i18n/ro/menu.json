@@ -476,13 +476,8 @@
     "label": "Amprentă"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Cheie de securitate",
+    "description": "Folosește o YubiKey sau altă cheie FIDO2 pentru sudo și solicitări de administrator"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker fără sudo"
@@ -794,10 +789,7 @@
     "label": "Amprentă"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Cheie de securitate"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker fără sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publică cheia SSH pe GitHub",
+    "description": "Creează cheia SSH a acestui computer și adaug-o pe GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revocă cheia SSH pe GitHub",
+    "description": "Șterge de pe GitHub cheia SSH a acestui computer sau a unuia pierdut"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sincronizează cheile SSH de pe GitHub",
+    "description": "Permite cheilor SSH de pe GitHub să se autentifice aici și elimină-le pe cele șterse acolo"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permite autentificări SSH",
+    "description": "Permite altor computere să se autentifice pe acesta prin SSH cu o cheie autorizată"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Oprește autentificările SSH",
+    "description": "Oprește serverul SSH și închide portul acestuia"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Comută SSH la TPM",
+    "description": "Înlocuiește agentul SSH gcr cu agentul TPM care deține cheia acestui computer"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Oprește agentul SSH gcr",
+    "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
   }
 }

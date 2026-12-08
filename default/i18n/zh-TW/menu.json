@@ -476,13 +476,8 @@
     "label": "指紋"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "安全金鑰",
+    "description": "使用 YubiKey 或其他 FIDO2 金鑰處理 sudo 及管理員提示"
   },
   "setup.security.sudoless-docker": {
     "label": "免 sudo Docker"
@@ -794,10 +789,7 @@
     "label": "指紋"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "安全金鑰"
   },
   "remove.security.sudoless-docker": {
     "label": "免 sudo Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "安全開機"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "發布 SSH 金鑰至 GitHub",
+    "description": "建立這台電腦的 SSH 金鑰並加入 GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "撤銷 GitHub 上的 SSH 金鑰",
+    "description": "從 GitHub 刪除這台或遺失電腦的 SSH 金鑰"
+  },
+  "setup.security.ssh.sync": {
+    "label": "從 GitHub 同步 SSH 金鑰",
+    "description": "允許 GitHub 上的 SSH 金鑰登入此電腦，並移除已在 GitHub 刪除的金鑰"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "允許 SSH 登入",
+    "description": "讓其他電腦以授權金鑰透過 SSH 登入這台電腦"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "停止 SSH 登入",
+    "description": "關閉 SSH 伺服器並關閉其連接埠"
+  },
+  "setup.security.ssh.switch": {
+    "label": "將 SSH 切換至 TPM",
+    "description": "以保存這台電腦金鑰的 TPM agent 取代 gcr 的 SSH agent"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "關閉 gcr SSH Agent",
+    "description": "停止 gcr 的 SSH agent，讓 SSH 改用你自行設定的 agent"
   }
 }

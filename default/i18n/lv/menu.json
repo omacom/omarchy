@@ -476,13 +476,8 @@
     "label": "Pirksta nospiedums"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Drošības atslēga",
+    "description": "Izmanto YubiKey vai citu FIDO2 atslēgu sudo un administratora pieprasījumiem"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -794,10 +789,7 @@
     "label": "Pirksta nospiedums"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Drošības atslēga"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Drošā sāknēšana"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicēt SSH atslēgu GitHub",
+    "description": "Izveido šī datora SSH atslēgu un pievieno to GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Atsaukt SSH atslēgu GitHub",
+    "description": "Dzēst šī vai pazaudēta datora SSH atslēgu no GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinhronizēt SSH atslēgas no GitHub",
+    "description": "Ļaut GitHub SSH atslēgām pieteikties šeit un noņemt tur dzēstās"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Atļaut SSH pieteikšanos",
+    "description": "Ļaut citiem datoriem pieteikties šajā, izmantojot SSH ar autorizētu atslēgu"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Apturēt SSH pieteikšanos",
+    "description": "Izslēgt SSH serveri un aizvērt tā portu"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Pārslēgt SSH uz TPM",
+    "description": "Aizstāt gcr SSH aģentu ar TPM aģentu, kurā glabājas šī datora atslēga"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Izslēgt gcr SSH aģentu",
+    "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
   }
 }

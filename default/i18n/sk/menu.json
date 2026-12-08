@@ -476,13 +476,8 @@
     "label": "Odtlačok prsta"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Bezpečnostný kľúč",
+    "description": "Použiť YubiKey alebo iný kľúč FIDO2 pre sudo a výzvy správcu"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -794,10 +789,7 @@
     "label": "Odtlačok prsta"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Bezpečnostný kľúč"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Zverejniť SSH kľúč na GitHub",
+    "description": "Vytvoriť SSH kľúč tohto počítača a pridať ho na GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Odvolať SSH kľúč na GitHub",
+    "description": "Odstrániť z GitHub SSH kľúč tohto alebo strateného počítača"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synchronizovať SSH kľúče z GitHub",
+    "description": "Umožniť prihlásenie SSH kľúčom z GitHub a odstrániť tie, ktoré tam boli zmazané"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Povoliť prihlásenia cez SSH",
+    "description": "Umožniť iným počítačom prihlásiť sa na tento cez SSH s autorizovaným kľúčom"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Vypnúť prihlásenia cez SSH",
+    "description": "Vypnúť SSH server a zatvoriť jeho port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Prepnúť SSH na TPM",
+    "description": "Nahradiť SSH agenta gcr agentom TPM, ktorý uchováva kľúč tohto počítača"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Vypnúť SSH agenta gcr",
+    "description": "Zastaviť SSH agenta gcr, aby SSH používalo vlastného agenta, ktorého si nastavíte sami"
   }
 }

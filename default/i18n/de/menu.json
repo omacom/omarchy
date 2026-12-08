@@ -476,13 +476,8 @@
     "label": "Fingerabdruck"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Sicherheitsschlüssel",
+    "description": "YubiKey oder anderen FIDO2-Schlüssel für sudo und Admin-Abfragen verwenden"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ohne sudo"
@@ -794,10 +789,7 @@
     "label": "Fingerabdruck"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sicherheitsschlüssel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ohne sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH-Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH-Schlüssel auf GitHub veröffentlichen",
+    "description": "SSH-Schlüssel dieses Computers erstellen und zu GitHub hinzufügen"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "SSH-Schlüssel auf GitHub widerrufen",
+    "description": "SSH-Schlüssel dieses oder eines verlorenen Computers von GitHub löschen"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH-Schlüssel von GitHub synchronisieren",
+    "description": "Anmeldung mit SSH-Schlüsseln auf GitHub erlauben und dort entfernte entfernen"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH-Anmeldungen erlauben",
+    "description": "Anderen Computern die Anmeldung per SSH mit autorisiertem Schlüssel erlauben"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH-Anmeldungen stoppen",
+    "description": "SSH-Server ausschalten und seinen Port schließen"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH auf TPM umstellen",
+    "description": "SSH-Agent von gcr durch TPM-Agenten mit Schlüssel dieses Computers ersetzen"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH-Agent ausschalten",
+    "description": "SSH-Agent von gcr stoppen, damit SSH einen selbst eingerichteten nutzt"
   }
 }

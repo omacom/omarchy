@@ -476,13 +476,8 @@
     "label": "Empreinte"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Agent SSH"
+    "label": "Clé de sécurité",
+    "description": "Utiliser une YubiKey ou une autre clé FIDO2 pour sudo et les demandes d'administration"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker sans sudo"
@@ -794,10 +789,7 @@
     "label": "Empreinte"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Clé de sécurité"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker sans sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publier la clé SSH sur GitHub",
+    "description": "Créer la clé SSH de cet ordinateur et l'ajouter à GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Révoquer la clé SSH sur GitHub",
+    "description": "Supprimer de GitHub la clé SSH de cet ordinateur ou d'un ordinateur perdu"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synchroniser les clés SSH depuis GitHub",
+    "description": "Autoriser ici les clés SSH de GitHub et retirer celles supprimées là-bas"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Autoriser les connexions SSH",
+    "description": "Permettre à d'autres ordinateurs de se connecter à celui-ci via SSH avec une clé autorisée"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Arrêter les connexions SSH",
+    "description": "Désactiver le serveur SSH et fermer son port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Passer SSH au TPM",
+    "description": "Remplacer l'agent SSH de gcr par l'agent TPM qui détient la clé de cet ordinateur"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Désactiver l'agent SSH gcr",
+    "description": "Arrêter l'agent SSH de gcr pour que SSH utilise celui que vous avez configuré"
   }
 }

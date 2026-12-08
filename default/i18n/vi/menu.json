@@ -476,13 +476,8 @@
     "label": "Vân tay"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Khóa bảo mật",
+    "description": "Dùng YubiKey hoặc khóa FIDO2 khác cho sudo và lời nhắc quản trị"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker không sudo"
@@ -794,10 +789,7 @@
     "label": "Vân tay"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Khóa bảo mật"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker không sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Khởi động an toàn"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Đăng khóa SSH lên GitHub",
+    "description": "Tạo khóa SSH của máy này và thêm vào GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Thu hồi khóa SSH trên GitHub",
+    "description": "Xóa khóa SSH của máy này hoặc của máy đã mất khỏi GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Đồng bộ khóa SSH từ GitHub",
+    "description": "Cho phép các khóa SSH trên GitHub đăng nhập vào máy này và loại bỏ những khóa đã bị xóa ở đó"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Cho phép đăng nhập SSH",
+    "description": "Cho phép máy khác đăng nhập vào máy này qua SSH bằng khóa đã được ủy quyền"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Dừng đăng nhập SSH",
+    "description": "Tắt máy chủ SSH và đóng cổng của nó"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Chuyển SSH sang TPM",
+    "description": "Thay agent SSH của gcr bằng agent TPM giữ khóa của máy này"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Tắt gcr SSH Agent",
+    "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
   }
 }

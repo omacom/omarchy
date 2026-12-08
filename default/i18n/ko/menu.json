@@ -476,13 +476,8 @@
     "label": "지문"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH 에이전트"
+    "label": "보안 키",
+    "description": "sudo 및 관리자 프롬프트에 YubiKey 또는 기타 FIDO2 키 사용"
   },
   "setup.security.sudoless-docker": {
     "label": "sudo 없는 Docker"
@@ -794,10 +789,7 @@
     "label": "지문"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "보안 키"
   },
   "remove.security.sudoless-docker": {
     "label": "sudo 없는 Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "보안 부팅"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub에 SSH 키 게시",
+    "description": "이 컴퓨터의 SSH 키를 만들어 GitHub에 추가"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub SSH 키 취소",
+    "description": "이 컴퓨터나 분실한 컴퓨터의 SSH 키를 GitHub에서 삭제"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub SSH 키 동기화",
+    "description": "GitHub의 SSH 키로 여기에 로그인하도록 허용하고, GitHub에서 제거된 키는 삭제"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH 로그인 허용",
+    "description": "승인된 키로 다른 컴퓨터가 SSH를 통해 이 컴퓨터에 로그인하도록 허용"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH 로그인 중지",
+    "description": "SSH 서버를 끄고 포트 닫기"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH를 TPM으로 전환",
+    "description": "gcr의 SSH 에이전트를 이 컴퓨터의 키를 보유한 TPM 에이전트로 교체"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH 에이전트 끄기",
+    "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기"
   }
 }

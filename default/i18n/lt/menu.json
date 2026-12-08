@@ -476,13 +476,8 @@
     "label": "Piršto atspaudas"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH agentas"
+    "label": "Saugos raktas",
+    "description": "Naudokite YubiKey arba kitą FIDO2 raktą sudo ir administratoriaus užklausoms"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker be sudo"
@@ -794,10 +789,7 @@
     "label": "Piršto atspaudas"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Saugos raktas"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker be sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Paskelbti SSH raktą GitHub",
+    "description": "Sukurkite šio kompiuterio SSH raktą ir pridėkite jį į GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Atšaukti SSH raktą GitHub",
+    "description": "Ištrinkite šio arba prarasto kompiuterio SSH raktą iš GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinchronizuoti SSH raktus iš GitHub",
+    "description": "Leiskite GitHub esantiems SSH raktams prisijungti čia ir pašalinkite ten pašalintus"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Leisti SSH prisijungimus",
+    "description": "Leiskite kitiems kompiuteriams prisijungti prie šio per SSH su įgaliotu raktu"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stabdyti SSH prisijungimus",
+    "description": "Išjunkite SSH serverį ir uždarykite jo prievadą"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Perjungti SSH į TPM",
+    "description": "Pakeiskite gcr SSH agentą TPM agentu, kuriame yra šio kompiuterio raktas"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Išjungti gcr SSH agentą",
+    "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą"
   }
 }
