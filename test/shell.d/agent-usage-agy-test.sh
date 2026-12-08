@@ -150,39 +150,87 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
 
 # The real CLI can print a manual sign-in prompt and wait past the probe's
 # deadline. This is an auth failure even though there is no JSON response.
-import subprocess
-from unittest.mock import patch
+import shlex
+import signal
+
+def detached_child_script(pid_file, body):
+  code = (
+    "import os, signal, time; "
+    "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+    "dn = os.open(os.devnull, os.O_RDWR); "
+    "[os.dup2(dn, fd) for fd in (0, 1, 2)]; os.close(dn); "
+    f"open({str(pid_file)!r}, 'w').write(f'{{os.getpid()}}\\n'); "
+    "time.sleep(60)"
+  )
+  return (
+    f"#!/bin/bash\n"
+    f"{shlex.quote(sys.executable)} -c {shlex.quote(code)} &\n"
+    f"while [[ ! -s {shlex.quote(str(pid_file))} ]]; do /usr/bin/sleep 0.01; done\n"
+    f"{body}"
+  )
+
+def process_gone(pid_file):
+  pid = int(pid_file.read_text().strip())
+  stat_path = Path(f"/proc/{pid}/stat")
+  try:
+    for _ in range(50):
+      try:
+        os.kill(pid, 0)
+      except ProcessLookupError:
+        return True
+      if stat_path.exists():
+        fields = stat_path.read_text(errors="ignore").rsplit(")", 1)[-1].split()
+        if fields and fields[0] == "Z":
+          return True
+      time.sleep(0.01)
+    return False
+  finally:
+    try:
+      os.kill(pid, signal.SIGKILL)
+    except OSError:
+      pass
 
 browser = home() / "bin" / "xdg-open"
 browser.write_text('#!/bin/bash\n: > "$HOME/browser-opened"\n')
 browser.chmod(0o755)
-run = subprocess.run
 
-def login_prompt(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  run(["xdg-open", "https://example.test/"], env=kwargs.get("env"), check=True)
-  raise subprocess.TimeoutExpired(cmd, 20, stderr=b"Authentication required. Please visit the URL to log in:\n")
-
-agy_bin.write_text("#!/bin/bash\nexit 1\n")
-with patch.object(subprocess, "run", side_effect=login_prompt):
-  record = collect("agy", "--force")
+mod = load_collector("agy")
+mod.PROBE_TIMEOUT = 0.3
+agy_bin.write_text(
+  "#!/bin/bash\n"
+  "xdg-open 'https://example.test/'\n"
+  "printf 'Authentication required. Please visit the URL to log in:\\n' >&2\n"
+  "exec /usr/bin/sleep 10\n"
+)
+agy_bin.chmod(0o755)
+with FakeHttp({}) as http:
+  record = run_main(mod, "--force")
 check("the background agy probe does not hand the sign-in URL to the browser",
       not (home() / "browser-opened").exists())
 expect("an agy sign-in prompt at the deadline keeps stale limits without scheduling a retry",
-       (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
-       ("Sign-in expired", True, 3, False), record)
+       (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"], http.requests),
+       ("Sign-in expired", True, 3, False, []), record)
 
-def silent_timeout(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  raise subprocess.TimeoutExpired(cmd, 20)
+timeout_pid = home() / "timeout-mcp.pid"
+mod = load_collector("agy")
+mod.PROBE_TIMEOUT = 0.5
+agy_bin.write_text(detached_child_script(timeout_pid, "exec /usr/bin/sleep 10\n"))
+agy_bin.chmod(0o755)
+with FakeHttp({}) as http:
+  record = run_main(mod, "--force")
+expect("a silent agy timeout still schedules a retry and kills spawned descendants",
+       (record["retryAdvised"], record["limitsStale"], http.requests, process_gone(timeout_pid)),
+       (True, True, [], True), record)
 
-with patch.object(subprocess, "run", side_effect=silent_timeout):
-  record, http = agy({})
-expect("a silent agy timeout still schedules a retry",
-       (record["retryAdvised"], record["limitsStale"], http.requests),
-       (True, True, []), record)
+# Detached grandchildren (e.g. agy MCP servers) must also be SIGKILLed when
+# the probe finishes cleanly on exit 0.
+exit_pid = home() / "exit-mcp.pid"
+agy_bin.write_text(detached_child_script(exit_pid, f"printf '%s\\n' '{agy_payload}'\n"))
+agy_bin.chmod(0o755)
+record, http = agy({})
+expect("agy probe kills detached SIGTERM-resistant descendants on clean exit",
+       (len(record["limits"]), record["retryAdvised"], http.requests, process_gone(exit_pid)),
+       (3, False, [], True), record)
 
 # Unreadable CLI output keeps the previous limits instead of crashing the collector.
 agy_bin.write_text("#!/bin/bash\nprintf '\\377'\n")
@@ -206,12 +254,13 @@ omp_payload = json.dumps({"reports": [{"provider": "google-antigravity", "metada
   {"label": "Gemini Models", "window": {"id": "weekly", "resetsAt": reset_week}, "amount": {"usedFraction": 0.4}},
 ]}]})
 omp_bin = home() / "bin" / "omp"
-omp_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{omp_payload}'\n")
+omp_pid = home() / "omp-mcp.pid"
+omp_bin.write_text(detached_child_script(omp_pid, f"printf '%s\\n' '{omp_payload}'\n"))
 omp_bin.chmod(0o755)
 agy_bin.write_text('#!/bin/bash\nprintf "garbage"\nexit 1\n')
 agy_bin.chmod(0o755)
 record, http = agy({})
-expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
-       ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
-       ([("Weekly", 0.4, reset_week)], False), record)
+expect("local agy failure falls back to omp usage and cleans up omp's descendants",
+       ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"], process_gone(omp_pid)),
+       ([("Weekly", 0.4, reset_week)], False, True), record)
 PY

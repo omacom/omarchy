@@ -27,6 +27,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -68,6 +69,50 @@ AUTH_HELP = "Run `agy` to sign in, or sign in to Antigravity in omp, pi, or open
 # How each source of a sign-in is named when it needs attention.
 SOURCE_NAMES = {"agy": "`agy`", "omp": "omp", "pi": "pi", "opencode": "opencode"}
 DEFAULT_CLOUD_CODE_URL = "https://daily-cloudcode-pa.googleapis.com"
+PROBE_TIMEOUT = 20
+
+
+def kill_process_group(pgid):
+  """Terminate every process remaining in the probe's process group."""
+  try:
+    os.killpg(pgid, signal.SIGKILL)
+  except (ProcessLookupError, PermissionError, OSError):
+    pass
+
+
+# Start each unattended probe in its own session (`start_new_session=True`)
+# and SIGKILL its entire process group on return or timeout so detached
+# descendants (such as agy's MCP servers) cannot linger behind systemd --user.
+def run_probe(cmd, *, env=None, timeout=None):
+  """Run a CLI probe in its own session and kill its process group afterward."""
+  timeout = PROBE_TIMEOUT if timeout is None else timeout
+  proc = subprocess.Popen(
+    cmd,
+    env=env,
+    stdin=subprocess.DEVNULL,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    start_new_session=True,
+  )
+  try:
+    try:
+      raw_out, raw_err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as err:
+      kill_process_group(proc.pid)
+      rem_out, rem_err = proc.communicate()
+      out = (err.stdout or b"") + (rem_out or b"")
+      err_bytes = (err.stderr or b"") + (rem_err or b"")
+      raise subprocess.TimeoutExpired(cmd, timeout, output=out, stderr=err_bytes) from err
+  finally:
+    kill_process_group(proc.pid)
+    if proc.poll() is None:
+      proc.wait()
+  return subprocess.CompletedProcess(
+    cmd,
+    proc.returncode,
+    raw_out.decode("utf-8"),
+    raw_err.decode("utf-8"),
+  )
 
 
 def app_root():
@@ -401,9 +446,9 @@ def agy_usage(agy_bin):
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as no_browser:
       (Path(no_browser) / "xdg-open").symlink_to("/usr/bin/true")
       env = {**os.environ, "PATH": no_browser + os.pathsep + os.environ.get("PATH", os.defpath)}
-      proc = subprocess.run(
+      proc = run_probe(
         [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+        env=env,
       )
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
@@ -592,11 +637,10 @@ def collect_limits(entries, force):
 # report is folded back into the shape Google's quota summary has.
 def omp_usage(omp):
   try:
-    output = subprocess.run(
-      [omp, "usage", "--json", "--provider", "google-antigravity"],
-      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20, check=True,
-    ).stdout
-    reports = json.loads(output).get("reports")
+    proc = run_probe([omp, "usage", "--json", "--provider", "google-antigravity"])
+    if proc.returncode != 0:
+      return None
+    reports = json.loads(proc.stdout).get("reports")
   except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
     return None
   # A report of another shape is no answer, never one without limits.
