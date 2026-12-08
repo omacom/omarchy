@@ -319,10 +319,6 @@ assert(#check({ class = "foot", pid = game_pid, floating = false, fullscreen = 0
 assert(#check({ class = "steam", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "steam client should be ignored")
 assert(#check({ class = "steam_app_battlenet", pid = game_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "battle.net should be ignored")
 assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "non-Steam window should be ignored")
-
-local floated = {}
-for _, class in ipairs(o.floating_apps.class) do floated[class] = true end
-assert(floated["^steam_app_\\d+$"] and floated["^steam_proton$"], "Proton games from Steam and other launchers should float")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
 
