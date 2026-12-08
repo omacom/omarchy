@@ -87,14 +87,13 @@ journalctl --user -b -t omarchy-shell --no-pager -n 80
 
 If Hyprland is running but the shell repeatedly exits with `Could not create EGL surface`, `eglSwapBuffers failed`, or a fatal Wayland `Invalid argument`, software OpenGL rendering can work around the VMSVGA client rendering failure. This does not diagnose every black screen: if there is no Hyprland instance, inspect the compositor's startup errors first.
 
-From the text console, select the running instance. This example assumes there is only one; inspect `hyprctl instances` before selecting one when there are several.
+Follow these commands from the text console if `hyprctl instances` shows a single running instance.
 
 ```bash
 export HYPRLAND_INSTANCE_SIGNATURE="$(hyprctl -j instances | jq -r '.[0].instance')"
 hyprctl eval 'hl.env("LIBGL_ALWAYS_SOFTWARE", "1")'
 omarchy restart shell
 hyprctl layers
-hyprctl configerrors
 ```
 
 The `omarchy-background` and `omarchy-bar` layers should appear. Return to the graphical console, usually `Ctrl+Alt+F1`, and check the wallpaper and top bar.
@@ -106,6 +105,8 @@ hl.on("hyprland.start", function()
   hl.env("LIBGL_ALWAYS_SOFTWARE", "1")
 end)
 ```
+
+To check the edit, run `hyprctl reload` and `hyprctl configerrors` from the graphical session. If you see configuration errors after the edit, restore your backup and reload again. The handler runs at the next login.
 
 With this handler, OpenGL clients inherit the software rendering setting and Hyprland can still initialize its renderer on the GPU. Software rendering can increase CPU use and reduce graphics performance. Omarchy's startup check also inherits the setting and can turn off animations, blur and shadows. **Appearance > Animations On** restores them. To remove the workaround, save your work, delete the handler and restart the guest to clear the session environment.
 
