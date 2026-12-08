@@ -29,7 +29,8 @@ sys_dir="/sys"
 if (( EUID != 0 )) && [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
   sys_dir=${OMARCHY_SYS_ROOT%/}
 fi
-if [[ -d $sys_dir/firmware/efi ]] && omarchy-pkg-present omarchy-boot-secure; then
+if [[ -d $sys_dir/firmware/efi ]] && omarchy-pkg-present omarchy-boot-secure &&
+  { [[ $(omarchy-boot-backend 2>/dev/null) == "systemd-boot" ]] || omarchy-boot-switch --available >/dev/null 2>&1; }; then
   sb_var="$sys_dir/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
   sb_active=""
   if [[ -r $sb_var ]]; then

@@ -279,7 +279,15 @@ if require_platform_fixtures "omarchy-install-gaming-epic Secure Boot note"; the
 #!/bin/bash
 [[ ${FAKE_SB_PKG:-1} == "1" ]]
 SH
-  chmod +x "$test_tmp/epic-sb-bin/omarchy-pkg-present"
+  cat >"$test_tmp/epic-sb-bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+printf '%s\n' "${FAKE_BOOT_BACKEND:-systemd-boot}"
+SH
+  cat >"$test_tmp/epic-sb-bin/omarchy-boot-switch" <<'SH'
+#!/bin/bash
+[[ ${FAKE_SWITCH_AVAIL:-0} == "1" ]]
+SH
+  chmod +x "$test_tmp/epic-sb-bin/"*
 
   : >"$OMARCHY_TEST_LOG"
   epic_off_out=$(PATH="$test_tmp/epic-sb-bin:$PATH" HOME="$test_tmp/epic-sb-home" OMARCHY_SYS_ROOT="$test_tmp/sys-off" bash "$ROOT/bin/omarchy-install-gaming-epic")
@@ -308,5 +316,18 @@ SH
     fail "omarchy-install-gaming-epic launches without omarchy-boot-secure"
   ! grep -q "Setup > Security > Secure Boot" <<<"$epic_nopkg_out" ||
     fail "omarchy-install-gaming-epic skips Secure Boot menu hint when omarchy-boot-secure is absent" "$epic_nopkg_out"
+  : >"$OMARCHY_TEST_LOG"
+  epic_limine_unavail_out=$(FAKE_BOOT_BACKEND=limine FAKE_SWITCH_AVAIL=0 PATH="$test_tmp/epic-sb-bin:$PATH" HOME="$test_tmp/epic-sb-home" OMARCHY_SYS_ROOT="$test_tmp/sys-off" bash "$ROOT/bin/omarchy-install-gaming-epic")
+  wait_for_launch "launch:uwsm-app -- gtk-launch epic-games-launcher" ||
+    fail "omarchy-install-gaming-epic launches when Secure Boot setup is hidden"
+  ! grep -q "Setup > Security > Secure Boot" <<<"$epic_limine_unavail_out" ||
+    fail "omarchy-install-gaming-epic skips Secure Boot menu hint when switch is unavailable" "$epic_limine_unavail_out"
+
+  : >"$OMARCHY_TEST_LOG"
+  epic_limine_avail_out=$(FAKE_BOOT_BACKEND=limine FAKE_SWITCH_AVAIL=1 PATH="$test_tmp/epic-sb-bin:$PATH" HOME="$test_tmp/epic-sb-home" OMARCHY_SYS_ROOT="$test_tmp/sys-off" bash "$ROOT/bin/omarchy-install-gaming-epic")
+  wait_for_launch "launch:uwsm-app -- gtk-launch epic-games-launcher" ||
+    fail "omarchy-install-gaming-epic launches when Limine switch is available"
+  grep -q "Fortnite requires Secure Boot on Linux. Enable it in Setup > Security > Secure Boot." <<<"$epic_limine_avail_out" ||
+    fail "omarchy-install-gaming-epic notes Secure Boot on switchable Limine installs" "$epic_limine_avail_out"
   pass "omarchy-install-gaming-epic notes Secure Boot only when it is off and supported"
 fi
