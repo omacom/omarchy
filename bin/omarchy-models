@@ -15,7 +15,7 @@
 # omarchy:subcommand=forget <host> — Unpair a machine and drop its models
 # omarchy:subcommand=logs [-n <lines>] [recipe] — Show a model's logs
 # omarchy:subcommand=link [setup <peer>] — Show the Spark cabled to this one, or prepare both
-# omarchy:examples=omarchy models use best text | omarchy models use best image | omarchy models use qwen3.8-27b-gufo | omarchy models stop | omarchy-models use --help
+# omarchy:examples=omarchy models use best text | omarchy models use best image | omarchy models use qwen4-35b-a3b-gufo | omarchy models stop | omarchy-models use --help
 
 # The engine and its recipes come in omarchy-local-ai, on every machine so the
 # agents panel knows which models fit. Podman, which runs them, is a base
@@ -59,9 +59,9 @@ fi
 # server up and then shares; a share typed in a terminal sets it up in place.
 if [[ ${1:-} == "share" && -n ${2:-} && ${2:-} != -* && " $* " != *" --off "* ]] && ! systemctl is-active --quiet sshd.service; then
   if [[ -t 0 ]]; then
-    omarchy-setup-security-sshd || exit 1
+    omarchy-security-sshd || exit 1
   else
-    run=(omarchy-launch-floating-terminal-with-presentation "omarchy-setup-security-sshd && omarchy-local-ai ${*@Q}")
+    run=(omarchy-launch-floating-terminal-with-presentation "omarchy-security-sshd && omarchy-local-ai ${*@Q}")
   fi
 fi
 

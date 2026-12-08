@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Öruggur ræsistjóri",
-    "description": "Skiptu yfir í systemd-boot fyrir Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Endurræsa í Tiny",
-    "description": "Hyprland eitt sér með útstöð, fyrir lítið minni eða sem leið til baka inn. Ekkert læsist í svefni. Þar til omarchy system reboot tiny off"
+    "description": "Hyprland eitt og sér, fyrir lítið vinnsluminni eða sem leið til baka inn. Ekkert læsist í svefni. Þar til omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Örugg ræsing"
   }
 }

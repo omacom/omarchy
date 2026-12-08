@@ -1484,10 +1484,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Kianzishi Salama",
-    "description": "Badili kwenda systemd-boot kwa Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1508,6 +1504,9 @@
   },
   "system.tiny": {
     "label": "Anzisha upya Tiny",
-    "description": "Hyprland pekee na terminali, kwa kumbukumbu kidogo au kama njia ya kurudi. Hakuna kinachofunga usingizini. Hadi omarchy system reboot tiny off"
+    "description": "Hyprland peke yake, kwa kumbukumbu ndogo au kama njia ya kurejea. Hakuna kinachojifunga wakati wa kulala. Hadi omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Uanzishaji Salama"
   }
 }
