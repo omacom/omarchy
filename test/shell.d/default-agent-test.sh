@@ -972,6 +972,12 @@ done
   fail "two AFK installs started at once leave a staging copy behind"
 pass "two AFK installs started at once agree on one command"
 
+# Install > AI > Desktop keeps whatever default agent the user already had, so
+# the installer is the only thing that can give AFK somewhere to be clicked.
+[[ -f $installer_home/.local/share/applications/omarchy-agent-afk.desktop ]] ||
+  fail "installing AFK adds its launcher"
+pass "installing AFK leaves a launcher to start it from"
+
 # behind it starts a stopped model before its agent opens.
 applications="$HOME/.local/share/applications"
 icons="$HOME/.local/share/icons/hicolor/scalable/apps"
