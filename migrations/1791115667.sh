@@ -8,7 +8,7 @@ if omarchy-hw-asus-rog && [[ -f $HOME/.config/wireplumber/wireplumber.conf.d/als
 
   # A path the user already overrides is theirs; leave it alone.
   for path in analog-output-speaker.conf analog-output-headphones.conf; do
-    [[ -e $paths/$path ]] || cp "$OMARCHY_PATH/default/alsa-card-profile/mixer/paths/$path" "$paths/"
+    [[ -e $paths/$path || -L $paths/$path ]] || cp "$OMARCHY_PATH/default/alsa-card-profile/mixer/paths/$path" "$paths/"
   done
 
   # Installs on codecs other than ALC285 never got the install-time Master unmute,
