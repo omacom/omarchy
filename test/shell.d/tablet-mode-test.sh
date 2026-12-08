@@ -23,36 +23,62 @@ input_class() {
   echo "$dir"
 }
 
-detected() {
-  OMARCHY_INPUT_CLASS_PATH="$1" bash "$detector" --names
-}
-
 # SW_TABLET_MODE is bit 1. A lid (bit 0) or a headphone jack (bits 2, 6, 8) is not one.
 others=$(input_class "Lid Switch|1" "Headphone Mic|4" "HDMI/DP,pcm=3|140" "Power Button|0")
 if OMARCHY_INPUT_CLASS_PATH="$others" bash "$detector"; then
   fail "lids and jacks are not tablet-mode switches"
 fi
-[[ -z $(detected "$others") ]] || fail "lids and jacks name no tablet-mode switch" "$(detected "$others")"
 pass "lids and jacks are not tablet-mode switches"
-
-tablet=$(input_class "Lid Switch|1" "AMD SFH tablet mode switch|2" "Intel HID switches|3")
-OMARCHY_INPUT_CLASS_PATH="$tablet" bash "$detector" || fail "a tablet-mode switch is detected"
-[[ $(detected "$tablet") == $'AMD SFH tablet mode switch\nIntel HID switches' ]] ||
-  fail "every tablet-mode switch is named, whatever its driver calls it" "$(detected "$tablet")"
-pass "every tablet-mode switch is named, whatever its driver calls it"
 
 # The capability bitmap is space-separated words, most significant first; the
 # switch bits live in the last word.
-wide=$(input_class "Wide switch|1 0 2" "Upper word only|2 0 0")
-[[ $(detected "$wide") == "Wide switch" ]] ||
-  fail "only the last word of a wide bitmap holds the switch bits" "$(detected "$wide")"
+OMARCHY_INPUT_CLASS_PATH=$(input_class "Upper word only|2 0 0") bash "$detector" &&
+  fail "only the last word of a wide bitmap holds the switch bits"
+OMARCHY_INPUT_CLASS_PATH=$(input_class "Lid Switch|1" "Wide switch|1 0 2") bash "$detector" ||
+  fail "only the last word of a wide bitmap holds the switch bits"
 pass "only the last word of a wide bitmap holds the switch bits"
 
-# A name ends up inside a Hyprland bind, so a repeat or a control character is dropped.
-odd=$(input_class "Twice|2" "Twice|2" $'Bad\tname|2')
-[[ $(detected "$odd") == "Twice" ]] ||
-  fail "names are printed once and never with control characters" "$(detected "$odd")"
-pass "names are printed once and never with control characters"
+# Hyprland's config names the same switches from the kernel's device list, read
+# as a file so the config never waits on a child process.
+require_command lua
+devices="$test_tmp/devices"
+cat >"$devices" <<'DEVICES'
+I: Bus=0019 Vendor=0000 Product=0005 Version=0000
+N: Name="Lid Switch"
+B: EV=21
+B: SW=1
+
+N: Name="AMD SFH tablet mode switch"
+B: EV=21
+B: SW=2
+
+N: Name="Intel HID switches"
+B: SW=3
+
+N: Name="Headphone Mic"
+B: SW=4
+
+N: Name="Upper word only"
+B: SW=2 0
+
+N: Name="Intel HID switches"
+B: SW=2
+
+N: Name="Bad	name"
+B: SW=2
+
+B: SW=2
+DEVICES
+names=$(OMARCHY_PATH="$ROOT" lua - "$devices" <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+for _, name in ipairs(require("default.hypr.tablet-mode-switches")(arg[1])) do
+  print(name)
+end
+LUA
+)
+[[ $names == $'AMD SFH tablet mode switch\nIntel HID switches' ]] ||
+  fail "Hyprland binds every tablet-mode switch once, by its own name" "$names"
+pass "Hyprland binds every tablet-mode switch once, by its own name"
 
 # Hiding stops only the keyboard it started: a recorded PID that is now some
 # other program (here a sleep, not wvkbd) must survive.
