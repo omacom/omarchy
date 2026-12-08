@@ -23,6 +23,10 @@ assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
 assertEqual(dock.normalizeVisibility('sometimes'), 'first-app', 'dock falls back from an unknown visibility')
 assertEqual(dock.normalizeVisibility(undefined, true), 'hidden', 'a config that auto-hid the dock keeps it hidden')
 assertEqual(dock.normalizeVisibility('always', true), 'always', 'a visibility wins over the old auto-hide')
+assertEqual(dock.normalizeExclusive(undefined), false, 'dock floats over windows by default')
+assertEqual(dock.normalizeExclusive(false), false, 'dock keeps exclusive off when false')
+assertEqual(dock.normalizeExclusive('true'), false, 'dock ignores non-boolean exclusive values')
+assertEqual(dock.normalizeExclusive(true), true, 'dock reserves an exclusive zone when true')
 assertEqual(dock.nearestEdge(100, 500, 1600, 1000, 'top'), 'left', 'a dock dragged near the left edge moves there')
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragged to the bar's edge goes to the next closest one")
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
@@ -262,6 +266,20 @@ if omarchy_dock visibility sometimes 2>/dev/null; then
   fail "dock visibility rejects anything but always, first-app, hidden, and off"
 fi
 omarchy_dock visibility first-app >/dev/null
+
+[[ $(omarchy_dock exclusive) == "off" ]] || fail "dock exclusive defaults to off"
+omarchy_dock exclusive on >/dev/null
+jq -e '.dock.exclusive == true' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock exclusive is saved as a boolean" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock exclusive) == "on" ]] || fail "dock exclusive reads back as on"
+if omarchy_dock exclusive maybe 2>/dev/null; then
+  fail "dock exclusive rejects anything but on and off"
+fi
+omarchy_dock exclusive off >/dev/null
+jq -e '.dock.exclusive == false' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock exclusive turns off" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock exclusive) == "off" ]] || fail "dock exclusive reads back as off"
+pass "dock exclusive is set and read through omarchy-dock"
 
 jq 'del(.dock.background) | .dock.backdrop = false' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
 [[ $(omarchy_dock background) == "none" ]] || fail "a dock whose backdrop was turned off stays clear"

@@ -19,6 +19,10 @@ function normalizeVisibility(value, autohide) {
   return autohide === true ? "hidden" : "first-app"
 }
 
+function normalizeExclusive(value) {
+  return value === true
+}
+
 // The screen edge a point is closest to, for the dock dragged by its apps
 // button. The bar's edge is left out: the dock would sit on top of the bar.
 function nearestEdge(x, y, width, height, excluded) {
@@ -285,6 +289,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeExclusive: normalizeExclusive,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,

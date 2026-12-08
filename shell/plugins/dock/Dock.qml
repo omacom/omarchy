@@ -22,6 +22,7 @@ Item {
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  readonly property bool exclusive: DockModel.normalizeExclusive(dockConfig.exclusive)
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
@@ -420,9 +421,10 @@ Item {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (name === "configreloaded") root.refresh()
-      // Hyprland's window and workspace lists do not follow fullscreen on
-      // their own.
-      else if (name === "fullscreen") {
+      // Hyprland's window and workspace lists do not follow fullscreen or
+      // special workspace visibility on their own.
+      else if (name === "fullscreen" || name === "activespecial" || name === "activespecialv2") {
+        Hyprland.refreshMonitors()
         Hyprland.refreshWorkspaces()
         Hyprland.refreshToplevels()
       }
