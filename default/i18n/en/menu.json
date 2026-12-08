@@ -656,7 +656,8 @@
     "label": "Fingerprint"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
+    "label": "Security Key",
+    "description": "Use a YubiKey or other FIDO2 key for sudo and admin prompts"
   },
   "setup.security.ssh": {
     "label": "SSH"
@@ -1177,7 +1178,7 @@
     "label": "Fingerprint"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
+    "label": "Security Key"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
