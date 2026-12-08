@@ -41,3 +41,16 @@ pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desk
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
+
+hermes_hidden() {
+  HOME="$scratch/hermes/home" XDG_DATA_DIRS="$scratch/hermes/system" bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy' |
+    awk -F'\t' '$1 == "hidden" && $2 == "com.nousresearch.hermes" { found = 1 } END { exit !found }'
+}
+
+entry "$scratch/hermes/home/.local/share/applications/com.nousresearch.hermes.desktop" 'Name=Hermes'
+hermes_hidden && fail "the Hermes CLI launcher is hidden without the packaged Hermes Desktop"
+pass "the Hermes CLI launcher stays visible on its own"
+
+entry "$scratch/hermes/system/applications/hermes-desktop.desktop" 'Name=Hermes'
+hermes_hidden || fail "the Hermes CLI launcher duplicates the packaged Hermes Desktop"
+pass "the Hermes CLI launcher is hidden next to the packaged Hermes Desktop"

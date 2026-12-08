@@ -60,6 +60,7 @@ awk -v desktop_names="$desktop_names" '
 
   BEGINFILE {
     if ((getline id < "/dev/fd/3") <= 0) id = ""
+    if (id != "") present[id] = 1
     in_desktop_entry = 0
     hidden = 0
     only_show_in = ""
@@ -96,8 +97,19 @@ awk -v desktop_names="$desktop_names" '
     if (id != "") {
       if (only_show_in != "" && !desktop_matches(only_show_in)) hidden = 1
       if (not_show_in != "" && desktop_matches(not_show_in)) hidden = 1
-      if (hidden) printf "hidden\t%s\n", id
+      if (hidden) {
+        printf "hidden\t%s\n", id
+        hidden_ids[id] = 1
+      }
       if (dock_click != "") printf "dock-click\t%s\t%s\n", dock_click, id
     }
+  }
+
+  END {
+    # `hermes desktop` rewrites its own launcher on every run. Next to the
+    # packaged Hermes Desktop it is a duplicate; without it, the only one.
+    if (("hermes-desktop" in present) && !("hermes-desktop" in hidden_ids) &&
+        ("com.nousresearch.hermes" in present) && !("com.nousresearch.hermes" in hidden_ids))
+      printf "hidden\t%s\n", "com.nousresearch.hermes"
   }
 ' "${files[@]}" 3< <(printf '%s\n' "${ids[@]}")
