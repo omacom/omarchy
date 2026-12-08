@@ -34,6 +34,9 @@ while (( $# )); do
   shift
 done
 printf "\n" >>"$CURSOR_TEST_LOG"
+if [[ -n ${CURSOR_TEST_CURL_FAIL:-} ]]; then
+  exit 6
+fi
 : >"$output"
 '
 
@@ -77,6 +80,14 @@ write_stub omarchy-restart-shell '#!/bin/bash
 printf "restart-shell\n" >>"$CURSOR_TEST_LOG"
 '
 
+write_stub omarchy-i18n '#!/bin/bash
+printf "%s\n" "$*"
+'
+
+write_stub omarchy-notification-send '#!/bin/bash
+printf "notify\t%s\n" "$*" >>"$CURSOR_TEST_LOG"
+'
+
 write_stub omarchy-hook '#!/bin/bash
 printf "hook\t%s\n" "$*" >>"$CURSOR_TEST_LOG"
 '
@@ -93,6 +104,16 @@ run_cursor_set() {
 }
 
 icons_dir="$test_home/.local/share/icons"
+
+if CURSOR_TEST_CURL_FAIL=1 run_cursor_set macOS >/dev/null 2>&1; then
+  fail "macOS cursor fails when the download fails"
+fi
+grep -q $'^notify\t.*cursor.downloadFailed macOS' "$log_file" ||
+  fail "a failed download tells the user" "$(cat "$log_file")"
+[[ ! -e $icons_dir/macOS && ! -e $test_home/.local/state/omarchy/current/cursor.name ]] ||
+  fail "a failed download changes nothing" "$(find "$test_home")"
+pass "a failed download notifies and leaves the cursor unchanged"
+: >"$log_file"
 
 if CURSOR_TEST_TAR_FAIL=1 run_cursor_set macOS >/dev/null 2>&1; then
   fail "macOS cursor fails when extraction fails"

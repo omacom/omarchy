@@ -57,17 +57,19 @@ download_theme() {
   local name="$1" url="$2" sha256="$3"
   shift 3
 
-  mkdir -p "$ICONS_DIR"
-  staging=$(mktemp -d "$ICONS_DIR/.omarchy-cursor.XXXXXX")
+  # The caller tests this function, which turns off errexit inside it, so
+  # every step returns on failure itself.
+  mkdir -p "$ICONS_DIR" || return 1
+  staging=$(mktemp -d "$ICONS_DIR/.omarchy-cursor.XXXXXX") || return 1
   local archive="$staging/$name.tar.xz"
 
   echo "Downloading $name..."
-  curl -fsSL --retry 3 --retry-delay 1 -o "$archive" "$url"
+  curl -fsSL --retry 3 --retry-delay 1 -o "$archive" "$url" || return 1
   if [[ -n $sha256 ]]; then
-    printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check --status
+    printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check --status || return 1
   fi
-  mkdir "$staging/extract"
-  tar -xJf "$archive" -C "$staging/extract" "$@"
+  mkdir "$staging/extract" || return 1
+  tar -xJf "$archive" -C "$staging/extract" "$@" || return 1
 
   local staged="$staging/extract/$name" dest="$ICONS_DIR/$name"
   if ! has_cursors "$staged"; then
@@ -78,14 +80,22 @@ download_theme() {
   if [[ -e $dest ]]; then
     # A directory without cursors already holds this name; theme_dir found
     # none there, so swap in the cursors and keep whatever else it has.
-    rm -rf "$dest/cursors"
-    mv "$staged/cursors" "$dest/cursors"
+    rm -rf "$dest/cursors" || return 1
+    mv "$staged/cursors" "$dest/cursors" || return 1
     if [[ ! -e $dest/index.theme && -e $staged/index.theme ]]; then
-      mv "$staged/index.theme" "$dest/index.theme"
+      mv "$staged/index.theme" "$dest/index.theme" || return 1
     fi
   else
-    mv "$staged" "$dest"
+    mv "$staged" "$dest" || return 1
   fi
+}
+
+# The menu runs this command without a terminal, so a failed download (most
+# often no network) would otherwise leave the cursor unchanged with no word.
+download_failed() {
+  echo "Couldn't download the $1 cursor theme." >&2
+  omarchy-notification-send -g 󰇀 -u critical "$(omarchy-i18n cursor.downloadFailed "$1")" "$(omarchy-i18n cursor.checkConnection)" || true
+  exit 1
 }
 
 ensure_bibata() {
@@ -119,9 +129,9 @@ case "$theme" in
 esac
 
 if is_bibata "$theme"; then
-  ensure_bibata "$theme"
+  ensure_bibata "$theme" || download_failed "$theme"
 elif [[ $theme == macOS ]]; then
-  ensure_macos
+  ensure_macos || download_failed "$theme"
 fi
 
 if ! theme_dir "$theme" >/dev/null; then
