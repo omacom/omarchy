@@ -78,6 +78,11 @@ sync_user() (
   merged=$(mktemp "$target.XXXXXX") || return 1
   trap 'rm -f -- "$merged"' EXIT
   while IFS= read -r line || [[ -n $line ]]; do
+    # Comments pass through untouched, however they're spaced.
+    if [[ $line =~ ^[[:space:]]*# ]]; then
+      printf '%s\n' "$line" || return 1
+      continue
+    fi
     read -r type blob comment <<<"$line"
     if [[ ${comment,,} == "github:$user" ]]; then
       continue
@@ -124,6 +129,9 @@ for user in "${users[@]}"; do
   sync_user "$user" || failed=1
 done
 
-echo "Keys that can log in to this machine:"
-ssh-keygen -lf "$AUTHORIZED_KEYS"
+# ssh-keygen fails on a file holding no key, as after a first sync that failed.
+if grep -qvE '^[[:space:]]*(#|$)' "$AUTHORIZED_KEYS"; then
+  echo "Keys that can log in to this machine:"
+  ssh-keygen -lf "$AUTHORIZED_KEYS"
+fi
 exit $failed

@@ -89,6 +89,12 @@ printf '%s github:dhh\n' "$desktop" >>"$authorized_keys"
 sync --active || fail "the menu status detects an enrolled account without fetching its keys"
 pass "the menu status uses the same managed accounts as sync"
 
+# A key commented out without a space after # stays commented out, and stays.
+printf '#%s github:dhh\n' "$retired" >"$authorized_keys"
+GITHUB_KEYS="$desktop" sync dhh >/dev/null
+grep -qxF "#$retired github:dhh" "$authorized_keys" || fail "sync keeps a commented-out key however it's spaced" "$(<"$authorized_keys")"
+pass "sync keeps a commented-out key however it's spaced"
+
 cat >"$test_dir/bin/mv" <<'STUB'
 #!/bin/bash
 exit 1
