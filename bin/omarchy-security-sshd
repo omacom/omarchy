@@ -118,21 +118,17 @@ valid_key() {
 }
 
 authorize_key() {
-  local key="${1%$'\r'}"
+  local key="${1%$'\r'}" status
 
   if [[ $key == *$'\n'* ]] || ! valid_key "$key"; then
     echo -e "\e[31mNot a valid SSH public key: $key\e[0m" >&2
     return 1
   fi
 
-  install -d -m 700 "$HOME/.ssh"
-  (umask 077 && touch "$AUTHORIZED_KEYS")
-  chmod 600 "$AUTHORIZED_KEYS"
-
-  if grep -qxF -- "$key" "$AUTHORIZED_KEYS"; then
+  status=$("$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" add-key "$key") || return 1
+  if [[ $status == "exists" ]]; then
     echo "Key already authorized: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   else
-    printf '%s\n' "$key" >>"$AUTHORIZED_KEYS"
     echo "Authorized key: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   fi
 }
