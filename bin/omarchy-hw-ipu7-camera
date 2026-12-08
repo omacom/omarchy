@@ -17,7 +17,7 @@ fi
 acpi_devices_path="${OMARCHY_ACPI_DEVICES_PATH:-/sys/bus/acpi/devices}"
 shopt -s nullglob
 
-# Match sensors supported by intel-ipu7-camera:
+# Match fitted sensors that use the IPU7 camera stack:
 # - OVTI08F4: OmniVision OV08X40 (Lunar Lake and Panther Lake)
 # - TBE20A0:  Sony IMX471 on Panther Lake (ThinkPad X9-15p Gen 1, X1 Carbon Gen 14)
 # Shared firmware tables often list absent sensors with ACPI _STA status=0, so

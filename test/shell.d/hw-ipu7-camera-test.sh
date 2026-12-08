@@ -23,9 +23,8 @@ add_pci() {
 }
 
 add_acpi() {
-  local name=$1 hid=$2 status=${3:-}
+  local name=$1 status=${2:-}
   mkdir -p "$acpi_dir/$name"
-  printf '%s\n' "$hid" >"$acpi_dir/$name/hid"
   if [[ -n $status ]]; then
     printf '%s\n' "$status" >"$acpi_dir/$name/status"
   fi
@@ -49,45 +48,45 @@ assert_no_match() {
 # ThinkPad X9-15p Gen 1 / X1 Carbon Gen 14: Panther Lake IPU7 with disabled OVTI08F4 stub and active TBE20A0 (IMX471).
 reset_hw
 add_pci 0000:00:05.0 0x8086 0xb05d
-add_acpi OVTI08F4:00 OVTI08F4 0
-add_acpi TBE20A0:00 TBE20A0 15
+add_acpi OVTI08F4:00 0
+add_acpi TBE20A0:00 15
 assert_match "Panther Lake with disabled OVTI08F4 stub and active TBE20A0 matches"
 
 # Active OV08X40 on Panther Lake and Lunar Lake.
 reset_hw
 add_pci 0000:00:05.0 0x8086 0xb05d
-add_acpi OVTI08F4:00 OVTI08F4 15
+add_acpi OVTI08F4:00 15
 assert_match "Panther Lake with active OVTI08F4 matches"
 
 reset_hw
 add_pci 0000:00:05.0 0x8086 0x645d
-add_acpi OVTI08F4:00 OVTI08F4
+add_acpi OVTI08F4:00
 assert_match "Lunar Lake with OVTI08F4 and absent _STA matches"
 
 # Disabled TBE20A0 or OVTI08F4 stubs must not match.
 reset_hw
 add_pci 0000:00:05.0 0x8086 0xb05d
-add_acpi OVTI08F4:00 OVTI08F4 0
-add_acpi TBE20A0:00 TBE20A0 0
+add_acpi OVTI08F4:00 0
+add_acpi TBE20A0:00 0
 assert_no_match "Panther Lake with only disabled OVTI08F4 and TBE20A0 stubs does not match"
 
 # TBE20A0 on Lunar Lake is not matched (Panther Lake only).
 reset_hw
 add_pci 0000:00:05.0 0x8086 0x645d
-add_acpi TBE20A0:00 TBE20A0 15
+add_acpi TBE20A0:00 15
 assert_no_match "Lunar Lake with TBE20A0 does not match"
 
-# Meteor Lake IPU6 (8086:7d19) and USB-camera laptops without IPU7 must not match.
+# Meteor Lake IPU6 and machines without a PCI controller must not match.
 reset_hw
 add_pci 0000:00:05.0 0x8086 0x7d19
-add_acpi OVTI08F4:00 OVTI08F4 15
+add_acpi OVTI08F4:00 15
 assert_no_match "Meteor Lake IPU6 with OVTI08F4 does not match"
 
 reset_hw
-add_acpi OVTI08F4:00 OVTI08F4 15
+add_acpi OVTI08F4:00 15
 assert_no_match "Active OVTI08F4 without a PCI controller does not match"
 
-# Bare-metal wiring check through install/hardware/intel/ipu7-camera.sh and bin/omarchy-install-camera.
+# Exercise both setup paths with an active IMX471 and no OV08X40 stub.
 shim="$tmp_dir/shim"
 calls="$tmp_dir/calls"
 mkdir -p "$shim"
@@ -115,8 +114,7 @@ chmod +x "$shim"/*
 
 reset_hw
 add_pci 0000:00:05.0 0x8086 0xb05d
-add_acpi OVTI08F4:00 OVTI08F4 0
-add_acpi TBE20A0:00 TBE20A0 15
+add_acpi TBE20A0:00 15
 : >"$calls"
 
 CALLS="$calls" \
