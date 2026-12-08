@@ -79,3 +79,22 @@ auto disabled disabled "$test_dir/tpm"
 set_up || fail "--auto sets up the TPM agent on a TPM computer with nothing chosen" "$(<"$CALL_LOG")"
 [[ -f $env_file ]] || fail "successful setup selects the TPM agent for the next login"
 pass "--auto sets up the TPM agent on a TPM computer with nothing chosen"
+
+mkdir -p "$HOME/.ssh" "$HOME/dotfiles"
+cat >"$HOME/dotfiles/ssh_config" <<'CONFIG'
+Host *
+  IdentityAgent ${XDG_RUNTIME_DIR}/gcr/ssh
+  IdentityFile ~/.ssh/id_ed25519
+Host work
+  IdentityAgent "~/.1password/agent.sock"
+# IdentityAgent /run/user/1000/gcr/ssh
+CONFIG
+cp "$HOME/dotfiles/ssh_config" "$test_dir/ssh_config.orig"
+ln -s "$HOME/dotfiles/ssh_config" "$HOME/.ssh/config"
+PATH="$test_dir/bin:$PATH" GCR_STATE=enabled OMARCHY_TPM_DEVICE="$test_dir/tpm" \
+  bash "$ROOT/bin/omarchy-security-ssh-agent" >/dev/null
+expected=$(sed 's#IdentityAgent ${XDG_RUNTIME_DIR}/gcr/ssh#IdentityAgent ${XDG_RUNTIME_DIR}/ssh-tpm-agent.sock#' "$test_dir/ssh_config.orig")
+[[ $(<"$HOME/.ssh/config") == "$expected" ]] || fail "switching points only gcr's IdentityAgent at the TPM agent" "$(<"$HOME/.ssh/config")"
+[[ -L $HOME/.ssh/config ]] || fail "switching keeps a symlinked ssh config linked"
+cmp -s "$HOME/.ssh/config.bak" "$test_dir/ssh_config.orig" || fail "switching backs up the old ssh config"
+pass "switching points gcr's IdentityAgent at the TPM agent and keeps a backup"
