@@ -2,7 +2,7 @@
 
 # omarchy:summary=Install AFK, the browser-first coding agent, from its own release
 # omarchy:args=<--check|--now>
-# omarchy:examples=omarchy install afk cli --now | omarchy install afk cli --check
+# omarchy:examples=omarchy install ai afk --now | omarchy install ai afk --check
 
 # AFK is not one of Omarchy's curated packages: it ships from the project's own
 # Forgejo release as a single binary, and it is the release that updates it. So
@@ -24,7 +24,7 @@ command_path="$HOME/.local/bin/afk"
 case "$mode" in
 --check | --now) ;;
 *)
-  echo "Usage: omarchy-install-afk-cli <--check|--now>" >&2
+  echo "Usage: omarchy-install-ai-afk <--check|--now>" >&2
   exit 1
   ;;
 esac
@@ -73,7 +73,7 @@ trap 'rm -rf "$work" ${staging:+"$staging"}' EXIT
 release=$(curl -fsSL --max-time 60 "$api/releases/latest" | jq -r '.tag_name // empty')
 if [[ -z $release ]]; then
   echo "Could not read the current AFK release." >&2
-  echo "Check the network, then run omarchy-install-afk-cli --now again." >&2
+  echo "Check the network, then run omarchy-install-ai-afk --now again." >&2
   exit 1
 fi
 
@@ -112,7 +112,7 @@ mkdir -p "$(dirname "$command_path")"
 # regular file is only ever an earlier release, since this is the one installer
 # that writes the command.
 if [[ -L $command_path || (-e $command_path && ! -f $command_path) ]]; then
-  echo "$command_path is not a file this installer wrote. Move it aside, then run omarchy-install-afk-cli --now again." >&2
+  echo "$command_path is not a file this installer wrote. Move it aside, then run omarchy-install-ai-afk --now again." >&2
   exit 1
 fi
 
@@ -135,7 +135,7 @@ fi
 found=$(type -P afk) || found=""
 if [[ $(realpath -m -- "${found:-$command_path}") != "$(realpath -m -- "$command_path")" ]]; then
   echo "$command_path is ready, but 'afk' on PATH is $found, which is what the default agent runs." >&2
-  echo "Remove or reorder it, then run omarchy-install-afk-cli --now again." >&2
+  echo "Remove or reorder it, then run omarchy-install-ai-afk --now again." >&2
   exit 1
 fi
 
