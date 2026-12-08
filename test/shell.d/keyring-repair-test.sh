@@ -290,7 +290,7 @@ ctime=1700000000
 mtime=1700000000
 EOF
 "$repair"
-assert_glib_secret "$unicode_sep_file" 1 $'first\u2028second\nthird'
+assert_glib_secret "$unicode_sep_file" 1 $'first\xe2\x80\xa8second\nthird'
 rm -f "$unicode_sep_file"
 pass "unicode line separators survive repair without gaining extra newlines"
 
