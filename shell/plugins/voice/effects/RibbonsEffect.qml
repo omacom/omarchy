@@ -17,6 +17,7 @@ Item {
   readonly property Item stopHitArea: stopHitArea
 
   readonly property bool opened: hud ? hud.opened : false
+  readonly property real presence: hud ? hud.presence : 0
   readonly property bool hasCaption: hud ? hud.hasCaption : false
   readonly property bool captionIsReply: hud ? hud.captionIsReply : false
   readonly property int bgTasks: hud ? hud.bgTasks : 0
@@ -49,23 +50,13 @@ Item {
     anchors.bottomMargin: Style.space(14)
     width: Math.min(parent.width - Style.space(36), Style.space(340))
     height: Style.space(210)
-    transformOrigin: Item.BottomRight
-    opacity: effect.opened ? 1 : 0
-    scale: effect.opened ? 1.0 : 0.96
-
-    Behavior on opacity {
-      NumberAnimation {
-        duration: effect.opened ? Style.duration(200) : Style.duration(130)
-        easing.type: Easing.OutCubic
-      }
-    }
-
-    Behavior on scale {
-      NumberAnimation {
-        duration: effect.opened ? Style.duration(200) : Style.duration(130)
-        easing.type: Easing.Bezier
-        easing.bezierCurve: Style.easeOut
-      }
+    // Zoom in from the ball and back into it, driven by the HUD's presence.
+    opacity: effect.presence
+    transform: Scale {
+      origin.x: glow.x + glow.width / 2
+      origin.y: glow.y + glow.height / 2
+      xScale: 0.6 + 0.4 * effect.presence
+      yScale: 0.6 + 0.4 * effect.presence
     }
 
     // ── Mist ───────────────────────────────────────────────────────────────

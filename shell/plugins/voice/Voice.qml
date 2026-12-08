@@ -36,6 +36,19 @@ Item {
   // The light is redrawn only while the HUD is open and motion is allowed, so
   // a hidden or reduced-motion HUD costs nothing.
   readonly property bool animate: !Commons.Style.reduceMotion && root.opened
+
+  // 0 to 1 as the HUD zooms in, once its window has revealed so the opening
+  // frames aren't swallowed, and back to 0 as it zooms out. The window stays
+  // mapped until the zoom out finishes. Effects scale and fade by it.
+  property real presence: root.opened && panel.contentRevealed ? 1.0 : 0.0
+
+  Behavior on presence {
+    NumberAnimation {
+      duration: root.opened ? Style.duration(250) : Style.duration(170)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+  }
   readonly property bool live: root.phase === "listening" || root.phase === "thinking" || root.phase === "speaking"
 
   readonly property string taskTag: root.bgTasks > 0
@@ -102,10 +115,14 @@ Item {
 
   function applyState(payloadJson) {
     var next = VoiceModel.stateFromPayload(payloadJson)
-    phase = next.phase
-    bgTasks = next.bgTasks
-    caption = next.caption
-    overrideEffect = next.effect
+    // Closing keeps the last phase and words, so the HUD zooms out as it was
+    // rather than flashing to Idle.
+    if (next.opened) {
+      phase = next.phase
+      bgTasks = next.bgTasks
+      caption = next.caption
+      overrideEffect = next.effect
+    }
     opened = next.opened
   }
 
@@ -186,7 +203,7 @@ Item {
 
   OverlayWindow {
     id: panel
-    shown: root.opened
+    shown: root.opened || root.presence > 0
     shownKeyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
     // Only the active effect's stop mark takes pointer input; the light, the
