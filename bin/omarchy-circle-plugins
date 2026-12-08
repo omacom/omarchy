@@ -285,7 +285,10 @@ stop_plugin_service() {
   if [[ ${disable_argv[0]} != /* && -x "$OMARCHY_PATH/bin/${disable_argv[0]}" ]]; then
     disable_argv[0]="$OMARCHY_PATH/bin/${disable_argv[0]}"
   fi
-  "${disable_argv[@]}" >/dev/null 2>&1 || true
+  if ! "${disable_argv[@]}" >/dev/null; then
+    echo "omarchy-circle-plugins: could not stop the service for '$pid'." >&2
+    return 1
+  fi
 }
 
 cmd_disable() {

@@ -431,7 +431,20 @@ cat >"$user_plugins/svcplugin.json" <<'JSON'
 JSON
 run_circle plugins disable svcplugin >/dev/null
 [[ $(<"$CIRCLE_SVC_LOG") == "stopped" ]] || fail "plugins disable stops active service plugins"
+run_circle plugins enable svcplugin >/dev/null
+jq '.service.disableCommand = ["false"]' "$user_plugins/svcplugin.json" >"$test_dir/svcplugin.json"
+mv "$test_dir/svcplugin.json" "$user_plugins/svcplugin.json"
+for action in disable remove; do
+  if run_circle plugins "$action" svcplugin >/dev/null 2>&1; then
+    fail "plugins $action must report a failed service stop"
+  fi
+  run_circle plugins --json | jq -e 'any(.[]; .id == "svcplugin")' >/dev/null ||
+    fail "plugins $action keeps the plugin enabled after a failed stop"
+done
+jq 'del(.service.disableCommand)' "$user_plugins/svcplugin.json" >"$test_dir/svcplugin.json"
+mv "$test_dir/svcplugin.json" "$user_plugins/svcplugin.json"
 run_circle plugins remove svcplugin >/dev/null
+pass "plugins disable and remove preserve the enabled manifest when the service fails to stop"
 
 # plugins add / remove installs and removes user manifests, and custom plugin scopes work in trust + serve.
 export CIRCLE_HOOK_LOG="$test_dir/hooks.log"
