@@ -476,13 +476,8 @@
     "label": "Alama ya kidole"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Ufunguo wa Usalama",
+    "description": "Tumia YubiKey au ufunguo mwingine wa FIDO2 kwa sudo na maombi ya msimamizi"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bila sudo"
@@ -794,10 +789,7 @@
     "label": "Alama ya kidole"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Ufunguo wa Usalama"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bila sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Uanzishaji Salama"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Chapisha Ufunguo wa SSH kwenye GitHub",
+    "description": "Tengeneza ufunguo wa SSH wa kompyuta hii na uuongeze kwenye GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Batilisha Ufunguo wa SSH kwenye GitHub",
+    "description": "Futa ufunguo wa SSH wa kompyuta hii au iliyopotea kutoka GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sawazisha Funguo za SSH kutoka GitHub",
+    "description": "Ruhusu funguo za SSH zilizo kwenye GitHub kuingia hapa, na uondoe zilizofutwa huko"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Ruhusu Kuingia kwa SSH",
+    "description": "Ruhusu kompyuta nyingine kuingia kwenye hii kupitia SSH kwa ufunguo ulioidhinishwa"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Simamisha Kuingia kwa SSH",
+    "description": "Zima seva ya SSH na ufunge mlango wake"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Hamisha SSH hadi TPM",
+    "description": "Badilisha wakala wa SSH wa gcr na wakala wa TPM unaoshikilia ufunguo wa kompyuta hii"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Zima Wakala wa SSH wa gcr",
+    "description": "Simamisha wakala wa SSH wa gcr, ili SSH itumie uliyoiweka mwenyewe"
   }
 }

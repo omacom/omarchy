@@ -476,13 +476,8 @@
     "label": "Cap Jari"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Ejen SSH"
+    "label": "Kunci Keselamatan",
+    "description": "Gunakan YubiKey atau kunci FIDO2 lain untuk sudo dan gesaan pentadbir"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -794,10 +789,7 @@
     "label": "Cap Jari"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Kunci Keselamatan"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "Ejen SSH"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "But Selamat"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Terbitkan Kunci SSH ke GitHub",
+    "description": "Cipta kunci SSH komputer ini dan tambahkannya ke GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Batalkan Kunci SSH di GitHub",
+    "description": "Padam kunci SSH komputer ini atau yang hilang daripada GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Segerakkan Kunci SSH daripada GitHub",
+    "description": "Benarkan kunci SSH di GitHub log masuk di sini, dan buang yang dipadam di sana"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Benarkan Log Masuk SSH",
+    "description": "Benarkan komputer lain log masuk ke komputer ini melalui SSH dengan kunci yang dibenarkan"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Hentikan Log Masuk SSH",
+    "description": "Matikan pelayan SSH dan tutup portnya"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Tukar SSH kepada TPM",
+    "description": "Gantikan ejen SSH gcr dengan ejen TPM yang menyimpan kunci komputer ini"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Matikan Ejen SSH gcr",
+    "description": "Hentikan ejen SSH gcr supaya SSH menggunakan ejen yang anda sediakan sendiri"
   }
 }

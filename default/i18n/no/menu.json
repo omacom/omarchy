@@ -476,13 +476,8 @@
     "label": "Fingeravtrykk"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Sikkerhetsnøkkel",
+    "description": "Bruk en YubiKey eller annen FIDO2-nøkkel for sudo og administratorforespørsler"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker uten sudo"
@@ -794,10 +789,7 @@
     "label": "Fingeravtrykk"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sikkerhetsnøkkel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker uten sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Sikker oppstart"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publiser SSH-nøkkel på GitHub",
+    "description": "Opprett SSH-nøkkelen til denne datamaskinen og legg den til på GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Tilbakekall SSH-nøkkel på GitHub",
+    "description": "Slett SSH-nøkkelen til denne eller en mistet datamaskin fra GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synkroniser SSH-nøkler fra GitHub",
+    "description": "La SSH-nøklene på GitHub logge inn her, og fjern dem som er slettet der"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Tillat SSH-innlogging",
+    "description": "La andre datamaskiner logge inn på denne via SSH med en godkjent nøkkel"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stopp SSH-innlogging",
+    "description": "Slå av SSH-serveren og lukk porten dens"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Bytt SSH til TPM",
+    "description": "Erstatt SSH-agenten til gcr med TPM-agenten som oppbevarer nøkkelen til denne datamaskinen"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Slå av gcr SSH-agent",
+    "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
   }
 }

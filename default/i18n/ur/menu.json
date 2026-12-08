@@ -476,13 +476,8 @@
     "label": "فنگر پرنٹ"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "سیکیورٹی کلید",
+    "description": "sudo اور منتظم اشاروں کے لیے YubiKey یا دوسری FIDO2 کلید استعمال کریں"
   },
   "setup.security.sudoless-docker": {
     "label": "بغیر Sudo Docker"
@@ -794,10 +789,7 @@
     "label": "فنگر پرنٹ"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "سیکیورٹی کلید"
   },
   "remove.security.sudoless-docker": {
     "label": "بغیر Sudo Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "محفوظ بوٹ"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub پر SSH کلید شائع کریں",
+    "description": "اس کمپیوٹر کی SSH کلید بنائیں اور GitHub میں شامل کریں"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub پر SSH کلید منسوخ کریں",
+    "description": "اس یا گمشدہ کمپیوٹر کی SSH کلید GitHub سے حذف کریں"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub سے SSH کلیدیں ہم آہنگ کریں",
+    "description": "GitHub پر موجود SSH کلیدوں کو یہاں لاگ ان کرنے دیں، اور وہاں سے ہٹائی گئی کلیدیں ختم کریں"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH لاگ ان کی اجازت دیں",
+    "description": "دوسرے کمپیوٹرز کو مجاز کلید کے ساتھ SSH کے ذریعے اس کمپیوٹر میں لاگ ان کرنے دیں"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH لاگ ان بند کریں",
+    "description": "SSH سرور بند کریں اور اس کا پورٹ بند کریں"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH کو TPM پر منتقل کریں",
+    "description": "gcr کے SSH ایجنٹ کو اس کمپیوٹر کی کلید رکھنے والے TPM ایجنٹ سے بدلیں"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH ایجنٹ بند کریں",
+    "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے"
   }
 }

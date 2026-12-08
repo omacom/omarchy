@@ -476,13 +476,8 @@
     "label": "اثر انگشت"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "کلید امنیتی",
+    "description": "استفاده از YubiKey یا کلید FIDO2 دیگر برای sudo و درخواست‌های مدیر"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -794,10 +789,7 @@
     "label": "اثر انگشت"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "کلید امنیتی"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "بوت امن"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "انتشار کلید SSH در GitHub",
+    "description": "ساخت کلید SSH این رایانه و افزودن آن به GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "لغو کلید SSH در GitHub",
+    "description": "حذف کلید SSH این رایانه یا یک رایانهٔ گم‌شده از GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "همگام‌سازی کلیدهای SSH از GitHub",
+    "description": "اجازهٔ ورود به کلیدهای SSH موجود در GitHub و حذف کلیدهای حذف‌شده از آنجا"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "اجازهٔ ورود با SSH",
+    "description": "اجازهٔ ورود رایانه‌های دیگر به این رایانه از طریق SSH با یک کلید مجاز"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "توقف ورود با SSH",
+    "description": "خاموش کردن سرور SSH و بستن درگاه آن"
+  },
+  "setup.security.ssh.switch": {
+    "label": "تغییر SSH به TPM",
+    "description": "جایگزینی عامل SSH ‏gcr با عامل TPM که کلید این رایانه را نگه می‌دارد"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "خاموش کردن عامل SSH ‏gcr",
+    "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند"
   }
 }

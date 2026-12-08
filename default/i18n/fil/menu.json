@@ -476,13 +476,8 @@
     "label": "Fingerprint"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Susi ng Seguridad",
+    "description": "Gamitin ang YubiKey o ibang FIDO2 key para sa sudo at mga admin prompt"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker na Walang Sudo"
@@ -794,10 +789,7 @@
     "label": "Fingerprint"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Susi ng Seguridad"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker na Walang Sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "I-publish ang SSH Key sa GitHub",
+    "description": "Likhain ang SSH key ng computer na ito at idagdag ito sa GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Bawiin ang SSH Key sa GitHub",
+    "description": "Tanggalin mula sa GitHub ang SSH key ng computer na ito o ng nawawalang computer"
+  },
+  "setup.security.ssh.sync": {
+    "label": "I-sync ang mga SSH Key mula sa GitHub",
+    "description": "Hayaang makapag-log in dito ang mga SSH key sa GitHub, at alisin ang mga tinanggal doon"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Payagan ang mga SSH Login",
+    "description": "Payagan ang ibang computer na mag-log in dito gamit ang SSH at awtorisadong key"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Itigil ang mga SSH Login",
+    "description": "I-off ang SSH server at isara ang port nito"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Ilipat ang SSH sa TPM",
+    "description": "Palitan ang SSH agent ng gcr ng TPM agent na may hawak ng key ng computer na ito"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "I-off ang gcr SSH Agent",
+    "description": "Itigil ang SSH agent ng gcr para sarili mong na-set up na SSH ang magamit"
   }
 }

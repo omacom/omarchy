@@ -476,13 +476,8 @@
     "label": "Odcisk palca"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Klucz bezpieczeństwa",
+    "description": "Używaj YubiKey lub innego klucza FIDO2 przy sudo i monitach administratora"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -794,10 +789,7 @@
     "label": "Odcisk palca"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Klucz bezpieczeństwa"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Bezpieczny rozruch"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Opublikuj klucz SSH na GitHub",
+    "description": "Utwórz klucz SSH tego komputera i dodaj go do GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Unieważnij klucz SSH na GitHub",
+    "description": "Usuń z GitHub klucz SSH tego lub zgubionego komputera"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synchronizuj klucze SSH z GitHub",
+    "description": "Zezwól kluczom SSH z GitHub na logowanie tutaj i usuń te usunięte stamtąd"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Zezwól na logowanie SSH",
+    "description": "Pozwól innym komputerom logować się tutaj przez SSH przy użyciu autoryzowanego klucza"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Wyłącz logowanie SSH",
+    "description": "Wyłącz serwer SSH i zamknij jego port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Przełącz SSH na TPM",
+    "description": "Zastąp agenta SSH gcr agentem TPM przechowującym klucz tego komputera"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Wyłącz agenta SSH gcr",
+    "description": "Wyłącz agenta SSH gcr, aby SSH używał agenta skonfigurowanego samodzielnie"
   }
 }

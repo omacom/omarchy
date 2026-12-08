@@ -476,13 +476,8 @@
     "label": "கைரேகை"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "பாதுகாப்புச் சாவி",
+    "description": "sudo மற்றும் நிர்வாகத் தூண்டல்களுக்கு YubiKey அல்லது வேறு FIDO2 சாவியைப் பயன்படுத்தவும்"
   },
   "setup.security.sudoless-docker": {
     "label": "sudo இல்லாத Docker"
@@ -794,10 +789,7 @@
     "label": "கைரேகை"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "பாதுகாப்புச் சாவி"
   },
   "remove.security.sudoless-docker": {
     "label": "sudo இல்லாத Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "பாதுகாப்பான துவக்கம்"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub-இல் SSH சாவியை வெளியிடு",
+    "description": "இந்தக் கணினியின் SSH சாவியை உருவாக்கி GitHub-இல் சேர்க்கவும்"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub-இல் SSH சாவியை ரத்துசெய்",
+    "description": "இந்தக் கணினி அல்லது தொலைந்த கணினியின் SSH சாவியை GitHub-இலிருந்து நீக்கவும்"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub-இலிருந்து SSH சாவிகளை ஒத்திசை",
+    "description": "GitHub-இல் உள்ள SSH சாவிகள் இங்கே உள்நுழைய அனுமதிக்கவும், அங்கு நீக்கப்பட்டவற்றை இங்கும் நீக்கவும்"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH உள்நுழைவை அனுமதி",
+    "description": "அங்கீகரிக்கப்பட்ட சாவியுடன் பிற கணினிகள் SSH வழியாக இதில் உள்நுழைய அனுமதிக்கவும்"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH உள்நுழைவை நிறுத்து",
+    "description": "SSH சேவையகத்தை அணைத்து அதன் போர்ட்டை மூடவும்"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH-ஐ TPM-க்கு மாற்று",
+    "description": "இந்தக் கணினியின் சாவியை வைத்திருக்கும் TPM agent கொண்டு gcr-இன் SSH agent-ஐ மாற்றவும்"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH Agent-ஐ அணை",
+    "description": "gcr-இன் SSH agent-ஐ நிறுத்தவும், அப்போது SSH நீங்கள் அமைத்ததைப் பயன்படுத்தும்"
   }
 }
