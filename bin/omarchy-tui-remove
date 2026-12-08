@@ -51,7 +51,7 @@ if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME ==
   exit 1
 fi
 desktop_file="${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
-if [[ ! -f $desktop_file ]]; then
+if [[ ! -f $desktop_file && ! -L $desktop_file ]]; then
   echo "TUI launcher not found: $APP_NAME" >&2
   exit 1
 fi

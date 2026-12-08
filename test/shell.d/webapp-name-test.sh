@@ -198,6 +198,16 @@ output=$(HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" TEST_NOTIFICATION_LOG="$
 printf '#!/bin/bash\n:\n' >"$tmp_dir/bin/omarchy-notification-send"
 pass "tui remove reports a missing launcher without claiming success"
 
+dangling_launcher="$apps_dir/Stale TUI.desktop"
+ln -s "$tmp_dir/missing.desktop" "$dangling_launcher"
+touch "$icons_dir/stale-tui.png"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-tui-remove" "Stale TUI" 2>/dev/null ||
+  fail "tui remove accepts a dangling launcher symlink"
+[[ ! -L $dangling_launcher && ! -f $icons_dir/stale-tui.png ]] ||
+  fail "tui remove deletes a dangling launcher symlink and its icon"
+pass "tui remove cleans up a dangling launcher symlink"
+
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"
 mkdir -p "$rom_dir"
