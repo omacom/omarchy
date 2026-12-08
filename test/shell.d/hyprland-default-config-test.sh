@@ -367,3 +367,50 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# zoom.lua shunts Zoom's native-Wayland full-monitor screen-share overlay out of
+# the active workspace so it doesn't swallow desktop clicks, while leaving
+# smaller dialogs, toolbars, XWayland windows, and other apps alone.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Zoom fullscreen Wayland share mask moves to hidden workspace"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local handlers, dispatches = {}, {}
+hl = {
+  window_rule = function() end,
+  on = function(event, fn) handlers[event] = fn end,
+  dispatch = function(cmd) table.insert(dispatches, cmd) end,
+  dsp = {
+    window = {
+      move = function(spec) return { kind = "move", workspace = spec.workspace, follow = spec.follow, window = spec.window } end,
+    },
+  },
+}
+require("default.hypr.helpers")
+require("default.hypr.apps.zoom")
+local on_open = assert(handlers["window.open"], "zoom.lua did not subscribe to window.open")
+
+local function check(win)
+  dispatches = {}
+  on_open(win)
+  return dispatches
+end
+
+local wide = { width = 3840, height = 1080, scale = 1, transform = 0 }
+local retina = { width = 3072, height = 1920, scale = 2, transform = 0 }
+local portrait = { width = 2560, height = 1440, scale = 1, transform = 1 }
+
+local mask = check({ class = "Zoom", title = "zoom", xwayland = false, size = { x = 3840, y = 1080 }, monitor = wide })
+assert(#mask == 1 and mask[1].workspace == "special:zoom-mask" and mask[1].follow == false, "fullscreen Wayland mask not moved")
+
+local scaled = check({ class = "Zoom", title = "zoom", xwayland = false, size = { x = 1536, y = 960 }, monitor = retina })
+assert(#scaled == 1 and scaled[1].workspace == "special:zoom-mask", "scaled monitor mask not moved")
+
+local rotated = check({ class = "Zoom", title = "zoom", xwayland = false, size = { x = 1440, y = 2560 }, monitor = portrait })
+assert(#rotated == 1 and rotated[1].workspace == "special:zoom-mask", "rotated monitor mask not moved")
+
+assert(#check({ class = "Zoom", title = "zoom", xwayland = false, size = { x = 400, y = 300 }, monitor = wide }) == 0, "small zoom dialog should stay put")
+assert(#check({ class = "Zoom", title = "as_toolbar", xwayland = false, size = { x = 843, y = 86 }, monitor = wide }) == 0, "share toolbar should stay put")
+assert(#check({ class = "Zoom", title = "Meeting", xwayland = false, size = { x = 3840, y = 1080 }, monitor = wide }) == 0, "meeting window should stay put")
+assert(#check({ class = "zoom", title = "zoom", xwayland = true, size = { x = 3840, y = 1080 }, monitor = wide }) == 0, "XWayland zoom window should stay put")
+assert(#check({ class = "foot", title = "zoom", xwayland = false, size = { x = 3840, y = 1080 }, monitor = wide }) == 0, "non-Zoom window should stay put")
+LUA
+pass "Zoom fullscreen Wayland share mask moves silently to a hidden workspace without affecting other windows"
