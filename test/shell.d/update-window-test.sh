@@ -104,6 +104,14 @@ assertEqual([s.ask.kind, s.ask.secret, s.ask.question, s.ask.hint].join(','), 'i
 U.feed(s, '\n\x1b]5150;confirm;no;Remove 2 packages?\x07')
 assertEqual([s.ask.kind, s.ask.yes, s.ask.question].join(','), 'confirm,false,Remove 2 packages?', 'the gum confirm marker carries its default')
 
+// Plugins the window takes along: its own step marker stands in for a heading,
+// and omarchy-plugin-update names each plugin it looked at.
+s = U.create()
+U.feed(s, '\x1b]5150;step;prepare;plugins\x07acme.weather is up to date.\nUpdated acme.clock.\nomarchy-plugin-update: cannot fast-forward \'acme.vpn\'; you have local changes\n')
+assertEqual([s.step, s.activity].join(','), 'prepare,plugins', 'the step marker moves the step along')
+assertEqual(JSON.stringify(s.plugins), '{"acme.weather":"done","acme.clock":"done"}', 'each plugin omarchy-plugin-update reports is done')
+assertEqual(s.errors.length, 1, 'a plugin that could not be updated is an error')
+
 // omarchy update prints its headings through omarchy-i18n, so a session in
 // another language gets them translated; the model matches the catalog's strings.
 s = U.create()
@@ -235,10 +243,10 @@ printf '#!/bin/bash\n[[ $1 == -Qem ]] && echo "foreign-pkg 1.0-1"\n' >"$mock/pac
 printf '#!/bin/bash\nexit 1\n' >"$mock/omarchy-pkg-aur-accessible"
 printf '#!/bin/bash\necho "foreign-pkg 1.0-1 -> 1.1-1"\n' >"$mock/yay"
 chmod +x "$mock"/*
-output=$(OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
+output=$(HOME=$mock OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 [[ $output == "unknown" ]] || fail 'an unreachable AUR is no answer' "$output"
 printf '#!/bin/bash\nexit 0\n' >"$mock/omarchy-pkg-aur-accessible"
-output=$(OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
+output=$(HOME=$mock OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 rm -rf "$mock"
 [[ $output == $'aur\tforeign-pkg\t1.0-1\t1.1-1\t' ]] || fail 'an unreachable AUR is no answer' "a reachable AUR lists its updates: $output"
 pass 'an unreachable AUR is no answer'
@@ -254,10 +262,29 @@ commit() { git -C "$1" -c user.name=t -c user.email=t@example.com -c commit.gpgs
 commit "$mock/upstream" one
 git clone -q "$mock/upstream" "$mock/checkout"
 commit "$mock/upstream" two
-output=$(OMARCHY_PATH="$mock/checkout" PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
+output=$(HOME=$mock OMARCHY_PATH="$mock/checkout" PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 expected=$'checkout\tomarchy-dev-checkout\t'$(git -C "$mock/upstream" rev-parse --short=7 HEAD~1)$'\t'$(git -C "$mock/upstream" rev-parse --short=7 HEAD)$'\t'
 [[ $output == "$expected" ]] || fail 'a checkout behind its upstream is listed' "expected $expected, got $output"
-output=$(OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
+output=$(HOME=$mock OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 [[ -z $output ]] || fail 'a checkout behind its upstream is listed' "a packaged install has no checkout to list: $output"
 rm -rf "$mock"
 pass 'a checkout behind its upstream is listed'
+
+# A plugin added from git with new commits upstream is offered with the rest;
+# one that is current, or not a git checkout at all, is not.
+mock=$(mktemp -d)
+printf '#!/bin/bash\nexit 2\n' >"$mock/checkupdates"
+printf '#!/bin/bash\nexit 1\n' >"$mock/pacman"
+chmod +x "$mock"/*
+plugins="$mock/home/.config/omarchy/plugins"
+mkdir -p "$plugins/local.notes"
+git -c init.defaultBranch=main init -q "$mock/upstream"
+commit "$mock/upstream" one
+git clone -q "$mock/upstream" "$plugins/acme.weather"
+commit "$mock/upstream" two
+git clone -q "$mock/upstream" "$plugins/acme.current"
+output=$(HOME="$mock/home" OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
+expected=$'plugin\tacme.weather\t'$(git -C "$mock/upstream" rev-parse --short=7 HEAD~1)$'\t'$(git -C "$mock/upstream" rev-parse --short=7 HEAD)$'\t'
+rm -rf "$mock"
+[[ $output == "$expected" ]] || fail 'a plugin behind its upstream is listed' "expected $expected, got $output"
+pass 'a plugin behind its upstream is listed'
