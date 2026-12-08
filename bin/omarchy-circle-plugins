@@ -1,0 +1,141 @@
+#!/bin/bash
+
+# omarchy:summary=List installed Circle plugins and machine actions
+# omarchy:args=[--json] [--all]
+# omarchy:examples=omarchy circle plugins | omarchy circle plugins --json
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+JSON_OUT=0
+INCLUDE_ALL=0
+
+while (( $# > 0 )); do
+  case "$1" in
+  --json) JSON_OUT=1 ;;
+  --all) INCLUDE_ALL=1 ;;
+  -h | --help)
+    cat <<'EOF'
+Usage: omarchy circle plugins [--json] [--all]
+
+Lists Circle machine-action plugins loaded from:
+  1. $OMARCHY_PATH/default/circle/plugins/*.json (built-in)
+  2. ~/.config/omarchy/circle/plugins/*.json     (user / third-party, overrides by id)
+
+Options:
+  --json   Emit machine-readable JSON array
+  --all    Include plugins whose required binaries are not installed
+EOF
+    exit 0
+    ;;
+  *)
+    echo "omarchy-circle-plugins: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
+
+BUILTIN_DIR="$OMARCHY_PATH/default/circle/plugins"
+USER_DIR="$CIRCLE_DIR/plugins"
+
+PAYLOAD=$(python3 - "$BUILTIN_DIR" "$USER_DIR" "$OMARCHY_PATH/bin" "$INCLUDE_ALL" <<'PY'
+import glob
+import json
+import os
+import re
+import shutil
+import sys
+
+builtin_dir, user_dir, omarchy_bin, include_all_raw = sys.argv[1:5]
+include_all = include_all_raw == "1"
+id_re = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+search_path = omarchy_bin + os.pathsep + os.environ.get("PATH", "")
+
+by_id = {}
+
+def load_dir(directory, source):
+    if not os.path.isdir(directory):
+        return
+    for path in sorted(glob.glob(os.path.join(directory, "*.json"))):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except Exception as exc:
+            sys.stderr.write(f"omarchy-circle-plugins: skipping invalid manifest {path}: {exc}\n")
+            continue
+
+        if not isinstance(data, dict) or data.get("circle") != 1:
+            continue
+        pid = data.get("id")
+        name = data.get("name")
+        icon = data.get("icon")
+        cmd = data.get("command")
+        if (
+            not isinstance(pid, str) or not id_re.match(pid)
+            or not isinstance(name, str) or not name.strip()
+            or not isinstance(icon, str) or not icon.strip()
+            or not isinstance(cmd, list) or len(cmd) == 0
+            or not all(isinstance(arg, str) and arg != "" for arg in cmd)
+        ):
+            sys.stderr.write(f"omarchy-circle-plugins: skipping malformed manifest {path}\n")
+            continue
+
+        requires = data.get("requires", [])
+        if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
+            requires = []
+        available = all(shutil.which(req, path=search_path) is not None for req in requires)
+
+        scope = data.get("scope", "")
+        if not isinstance(scope, str):
+            scope = ""
+        shortcut = data.get("shortcut", "")
+        if not isinstance(shortcut, str) or len(shortcut) != 1:
+            shortcut = ""
+        order = data.get("order", 50)
+        if not isinstance(order, int):
+            order = 50
+        online_only = bool(data.get("onlineOnly", True))
+
+        by_id[pid] = {
+            "id": pid,
+            "name": name.strip(),
+            "icon": icon.strip(),
+            "scope": scope,
+            "requires": requires,
+            "available": available,
+            "onlineOnly": online_only,
+            "order": order,
+            "shortcut": shortcut.lower(),
+            "command": cmd,
+            "source": source,
+            "path": path,
+        }
+
+load_dir(builtin_dir, "builtin")
+load_dir(user_dir, "user")
+
+plugins = sorted(by_id.values(), key=lambda p: (p["order"], p["id"]))
+if not include_all:
+    plugins = [p for p in plugins if p["available"]]
+
+print(json.dumps(plugins))
+PY
+)
+
+if (( JSON_OUT )); then
+  printf '%s\n' "$PAYLOAD"
+  exit 0
+fi
+
+count=$(jq 'length' <<<"$PAYLOAD")
+if (( count == 0 )); then
+  echo "No Circle plugins installed."
+  exit 0
+fi
+
+printf '%-14s %-18s %-10s %-10s %s\n' "ID" "NAME" "SCOPE" "SOURCE" "COMMAND"
+while IFS=$'\x1f' read -r pid name scope src cmd; do
+  printf '%-14s %-18s %-10s %-10s %s\n' "${pid:0:14}" "${name:0:18}" "${scope:--}" "$src" "$cmd"
+done < <(jq -r '.[] | [.id, .name, (.scope // "-"), .source, (.command | join(" "))] | join("\u001f")' <<<"$PAYLOAD")

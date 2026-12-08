@@ -426,5 +426,110 @@ const ts = {
 const candidates = Model.buildTailscaleCandidates(ts, peers)
 assertEqual(candidates.length, 1, 'buildTailscaleCandidates returns only online Linux peers not already in Circle')
 assertEqual(candidates[0].name, 'cph-spark1', 'buildTailscaleCandidates picks remaining Linux Tailscale peer')
+
+const plugins = [
+  { id: 'drop', name: 'Send files', icon: 'x', scope: 'drop', onlineOnly: true, available: true, command: ['omarchy-circle-drop', '%peer%'] },
+  { id: 'gliff', name: 'Gliff', icon: 'y', scope: 'gliff', onlineOnly: true, available: true, command: ['gliff', '%address%'] },
+  { id: 'missing', name: 'Missing', icon: 'z', scope: 'drop', onlineOnly: true, available: false, command: ['nope'] }
+]
+const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true, outbound: ['drop', 'sync'] })
+assertEqual(actsOnline.length, 1, 'actionsForPeer filters by scope and availability')
+assertEqual(actsOnline[0].id, 'drop', 'actionsForPeer includes matching drop plugin')
+const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, outbound: ['drop', 'gliff'] })
+assertEqual(actsOffline.length, 0, 'actionsForPeer hides onlineOnly plugins when peer is offline')
+const argv = Model.expandPluginCommand(['omarchy-circle-drop', '%peer%', '%address%'], { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh' }, '/opt/omarchy')
+assertEqual(argv[0], '/opt/omarchy/bin/omarchy-circle-drop', 'expandPluginCommand resolves omarchy-* binaries under OMARCHY_PATH/bin')
+assertEqual(argv[1], 'nyc-a2', 'expandPluginCommand substitutes %peer%')
+assertEqual(argv[2], '100.121.105.104', 'expandPluginCommand substitutes %address%')
 JS
-pass "Circle panel Model.js filters Tailscale candidates and merges sync state"
+pass "Circle panel Model.js filters Tailscale candidates, merges sync state, and expands plugin actions"
+
+# --- 5. Circle Drop (receive security, serve scope gate, and Folio-style plugin loader) ---
+
+drop_dir="$test_dir/downloads"
+mkdir -p "$drop_dir"
+export OMARCHY_CIRCLE_DROP_DIR="$drop_dir"
+export OMARCHY_CIRCLE_NO_NOTIFY=1
+
+# Normal multi-file stream + no-overwrite collision avoidance + traversal/dotfile neutralization.
+{
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 6 hello.txt\nhello\n'
+  printf 'FILE 5 ../../.bashrc\nevil\n'
+  printf 'END\n'
+} | "$ROOT/bin/omarchy-circle-receive" drop --from nyc-a2 >/dev/null
+
+[[ $(<"$drop_dir/hello.txt") == "hello" ]] || fail "circle-receive saves normal file cleanly"
+[[ $(<"$drop_dir/_bashrc") == "evil" ]] || fail "circle-receive neutralizes path traversal and hidden dotfiles" "$(ls -la "$drop_dir")"
+[[ ! -e "$test_dir/.bashrc" && ! -e "$drop_dir/.bashrc" ]] || fail "circle-receive never writes outside dest or creates dotfiles"
+
+{
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 6 hello.txt\nworld\n'
+  printf 'END\n'
+} | "$ROOT/bin/omarchy-circle-receive" drop --from nyc-a2 >/dev/null
+
+[[ $(<"$drop_dir/hello.txt") == "hello" ]] || fail "circle-receive never overwrites an existing file"
+[[ $(<"$drop_dir/hello (2).txt") == "world" ]] || fail "circle-receive picks unique suffix on collision" "$(ls -la "$drop_dir")"
+
+# Size limit enforcement must reject oversized streams and leave no temp files behind.
+if {
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 11 big.bin\n12345678901'
+  printf 'END\n'
+} | OMARCHY_CIRCLE_DROP_MAX_BYTES=10 "$ROOT/bin/omarchy-circle-receive" drop >/dev/null 2>&1; then
+  fail "circle-receive must reject streams exceeding OMARCHY_CIRCLE_DROP_MAX_BYTES"
+fi
+! compgen -G "$drop_dir/.circle-drop-*" >/dev/null || fail "failed circle-receive cleans up temp files"
+pass "circle-receive safely lands files, avoids overwrites, blocks traversal/dotfiles, and enforces size limits"
+
+# Restricted inbound dispatcher omarchy-circle-serve enforces peer inbound scopes.
+run_circle add nyc-a2 >/dev/null
+if SSH_ORIGINAL_COMMAND="rm -rf /" "$ROOT/bin/omarchy-circle-serve" nyc-a2 </dev/null >/dev/null 2>&1; then
+  fail "circle-serve must reject arbitrary commands"
+fi
+if SSH_ORIGINAL_COMMAND="drop" "$ROOT/bin/omarchy-circle-serve" nyc-a2 </dev/null >/dev/null 2>&1; then
+  fail "circle-serve must reject drop when peer lacks inbound drop scope"
+fi
+run_circle trust nyc-a2 --inbound +drop >/dev/null
+{
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 4 ok.txt\nyes\n'
+  printf 'END\n'
+} | SSH_ORIGINAL_COMMAND="drop" "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null
+[[ $(<"$drop_dir/ok.txt") == "yes" ]] || fail "circle-serve dispatches allowed inbound drop verb"
+pass "circle-serve enforces inbound scope allowlist and rejects arbitrary commands"
+
+# Plugin loader discovers built-in drop.json, loads user plugins, and hides plugins with missing binaries.
+user_plugins="$HOME/.config/omarchy/circle/plugins"
+mkdir -p "$user_plugins"
+cat >"$user_plugins/custom.json" <<'JSON'
+{
+  "circle": 1,
+  "id": "custom",
+  "name": "Custom action",
+  "icon": "★",
+  "requires": ["sh"],
+  "order": 20,
+  "command": ["sh", "-c", "echo %peer%"]
+}
+JSON
+cat >"$user_plugins/uninstalled.json" <<'JSON'
+{
+  "circle": 1,
+  "id": "uninstalled",
+  "name": "Missing tool",
+  "icon": "?",
+  "requires": ["definitely-not-a-real-binary-xyz"],
+  "order": 30,
+  "command": ["definitely-not-a-real-binary-xyz", "%peer%"]
+}
+JSON
+
+pl_json=$(run_circle plugins --json)
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_json") == "drop,custom" ]] ||
+  fail "circle plugins loads built-in drop + available user plugin and hides unavailable ones" "$pl_json"
+pl_all=$(run_circle plugins --json --all)
+[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "drop,custom,uninstalled" ]] ||
+  fail "circle plugins --all includes unavailable plugins" "$pl_all"
+pass "circle plugins loads built-in and user Folio-style manifests and checks required binaries"

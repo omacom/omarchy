@@ -23,6 +23,7 @@ Item {
 
   property var peers: []
   property var candidates: []
+  property var plugins: []
   property bool loaded: false
 
   // Add machine inline state machine: "idle" | "picker" | "adding"
@@ -53,6 +54,7 @@ Item {
   property string _statusBuf: ""
   property string _syncStatusBuf: ""
   property string _tsBuf: ""
+  property string _pluginsBuf: ""
   property string _addOut: ""
   property string _addErr: ""
   property string _actionErr: ""
@@ -117,6 +119,23 @@ Item {
       tsProc.command = ["tailscale", "status", "--json"]
       tsProc.running = true
     }
+    if (!pluginsProc.running) {
+      root._pluginsBuf = ""
+      pluginsProc.command = [binPath("omarchy-circle-plugins"), "--json"]
+      pluginsProc.running = true
+    }
+  }
+
+  function actionsForPeer(peer) {
+    return Model.actionsForPeer(root.plugins, peer)
+  }
+
+  function runPluginAction(plugin, peer) {
+    if (!plugin || !peer) return false
+    var argv = Model.expandPluginCommand(plugin.command, peer, root.omarchyPath)
+    if (argv.length === 0) return false
+    Quickshell.execDetached(argv)
+    return true
   }
 
   function openAddPicker() {
@@ -281,6 +300,22 @@ Item {
         if (parsed) {
           root._lastTailscaleJson = parsed
           root.rebuildModels()
+        }
+      }
+    }
+  }
+
+  Process {
+    id: pluginsProc
+    stdout: SplitParser {
+      splitMarker: ""
+      onRead: data => { root._pluginsBuf += data }
+    }
+    onExited: function(code) {
+      if (code === 0) {
+        var parsed = Model.parseJsonSafe(root._pluginsBuf)
+        if (parsed instanceof Array) {
+          root.plugins = parsed
         }
       }
     }

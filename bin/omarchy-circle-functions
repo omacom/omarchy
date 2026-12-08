@@ -381,7 +381,11 @@ circle_render_ssh_config() {
         printf '  IdentitiesOnly yes\n'
       fi
       if [[ -n $id_agent ]]; then
-        printf '  IdentityAgent "%s"\n' "$id_agent"
+        if [[ $id_agent == "none" ]]; then
+          printf '  IdentityAgent none\n'
+        else
+          printf '  IdentityAgent "%s"\n' "$id_agent"
+        fi
       fi
       printf '  ControlMaster auto\n'
       printf '  ControlPath "%s/cm-%%C"\n' "$CIRCLE_RUNTIME_DIR"

@@ -1,0 +1,43 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Restricted inbound SSH command dispatcher for Circle peers
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+PEER="${1:-}"
+if ! circle_valid_slug "$PEER"; then
+  echo "omarchy-circle-serve: invalid peer identity." >&2
+  exit 126
+fi
+
+if ! circle_peer_exists "$PEER"; then
+  echo "omarchy-circle-serve: peer '$PEER' is not authorized in Circle." >&2
+  exit 126
+fi
+
+ORIG="${SSH_ORIGINAL_COMMAND:-}"
+verb=""
+case "$ORIG" in
+drop | "drop "* | *"omarchy-circle-receive drop"*)
+  verb="drop"
+  ;;
+*)
+  echo "omarchy-circle-serve: command not allowed for Circle peer '$PEER'." >&2
+  exit 126
+  ;;
+esac
+
+allowed=$(jq -r --arg s "$PEER" --arg v "$verb" '((.peers[$s].inbound // []) | index($v)) != null' "$CIRCLE_CONFIG")
+if [[ $allowed != "true" ]]; then
+  echo "omarchy-circle-serve: peer '$PEER' does not have inbound '$verb' permission." >&2
+  exit 126
+fi
+
+case "$verb" in
+drop)
+  exec "$OMARCHY_PATH/bin/omarchy-circle-receive" drop --from "$PEER"
+  ;;
+esac

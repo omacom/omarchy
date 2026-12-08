@@ -78,6 +78,7 @@ function buildPeers(statusData, syncData) {
       name: name,
       via: String(p.via || "ssh"),
       address: peerAddress(p),
+      sshUser: String(p.ssh_user || ""),
       tailscaleDns: String(p.tailscale_dns || ""),
       tailscaleIp: String(p.tailscale_ip || ""),
       cores: Number(p.cores || 0),
@@ -87,6 +88,7 @@ function buildPeers(statusData, syncData) {
       state: state,
       online: online,
       attention: attention,
+      outbound: outbound,
       hasSync: hasSync,
       syncPaired: Boolean(syncInfo ? syncInfo.paired : (p.syncthing_id && String(p.syncthing_id) !== "")),
       syncConnected: Boolean(syncInfo && syncInfo.connected === true)
@@ -201,6 +203,39 @@ function folderStatusText(syncRunning, syncState, needItems, localFiles, t) {
   return t("circle.upToDate")
 }
 
+function actionsForPeer(plugins, peer) {
+  if (!(plugins instanceof Array) || !peer) return []
+  var outbound = peer.outbound instanceof Array ? peer.outbound : []
+  var out = []
+  for (var i = 0; i < plugins.length; i++) {
+    var pl = plugins[i]
+    if (!pl || pl.available === false) continue
+    if (pl.onlineOnly !== false && !peer.online) continue
+    if (pl.scope && String(pl.scope) !== "" && outbound.indexOf(String(pl.scope)) === -1) continue
+    out.push(pl)
+  }
+  return out
+}
+
+function expandPluginCommand(command, peer, omarchyPath) {
+  if (!(command instanceof Array) || command.length === 0 || !peer) return []
+  var peerName = String(peer.name || "")
+  var peerAddr = String(peer.address || "")
+  var peerUser = String(peer.sshUser || "")
+  var out = []
+  for (var i = 0; i < command.length; i++) {
+    var arg = String(command[i])
+      .replace(/%peer%/g, peerName)
+      .replace(/%address%/g, peerAddr)
+      .replace(/%user%/g, peerUser)
+    if (i === 0 && omarchyPath && /^omarchy-[a-z0-9-]+$/.test(arg)) {
+      arg = String(omarchyPath) + "/bin/" + arg
+    }
+    out.push(arg)
+  }
+  return out
+}
+
 function conciseError(raw, fallback) {
   var text = String(raw || "").trim()
   if (text === "") return fallback
@@ -227,6 +262,8 @@ if (typeof module !== "undefined" && module.exports) {
     peerMetaText: peerMetaText,
     heroMetaText: heroMetaText,
     folderStatusText: folderStatusText,
+    actionsForPeer: actionsForPeer,
+    expandPluginCommand: expandPluginCommand,
     conciseError: conciseError
   }
 }

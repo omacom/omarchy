@@ -14,7 +14,7 @@ Panel {
   manageIpc: false
 
   // Optional deterministic visual preview state for `omarchy agent look plugin`:
-  // "" (live) | "empty" | "everyday" | "picker"
+  // "" (live) | "empty" | "everyday" | "hover" | "picker"
   property string previewState: ""
 
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
@@ -56,6 +56,9 @@ Panel {
     circle.lastError = ""
     circle.addError = ""
     circle.justAddedSlug = ""
+    circle.plugins = [
+      { id: "drop", name: "Send files", icon: "󰒊", scope: "drop", onlineOnly: true, available: true, shortcut: "f", command: ["omarchy-circle-drop", "%peer%"] }
+    ]
     armedRemoveSlug = ""
 
     if (previewState === "empty") {
@@ -65,25 +68,30 @@ Panel {
       circle.peers = []
       circle.candidates = []
       circle.addPhase = "idle"
-    } else if (previewState === "everyday") {
+    } else if (previewState === "everyday" || previewState === "hover") {
       circle.syncEnabled = true
       circle.syncRunning = true
       circle.syncState = "idle"
       circle.syncNeedItems = 0
       circle.syncLocalFiles = 42
       circle.peers = [
-        { name: "nyc-a2", via: "tailscale", address: "100.121.105.104", cores: 32, online: true, attention: false, hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
-        { name: "cph-spark1", via: "tailscale", address: "100.90.162.80", cores: 20, online: true, attention: false, hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
-        { name: "studio-desk", via: "tailscale", address: "100.100.89.98", cores: 24, online: false, attention: false, hasSync: false, syncPaired: false, syncConnected: false, state: "offline" }
+        { name: "nyc-a2", via: "tailscale", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
+        { name: "cph-spark1", via: "tailscale", address: "100.90.162.80", cores: 20, online: true, attention: false, outbound: ["drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" },
+        { name: "studio-desk", via: "tailscale", address: "100.100.89.98", cores: 24, online: false, attention: false, outbound: ["drop"], hasSync: false, syncPaired: false, syncConnected: false, state: "offline" }
       ]
       circle.candidates = []
       circle.addPhase = "idle"
+      if (previewState === "hover") {
+        focusSection = "peers"
+        peerIndex = 0
+        cursorActive = true
+      }
     } else if (previewState === "picker") {
       circle.syncEnabled = true
       circle.syncRunning = true
       circle.syncState = "idle"
       circle.peers = [
-        { name: "nyc-a2", via: "tailscale", address: "100.121.105.104", cores: 32, online: true, attention: false, hasSync: true, syncPaired: true, syncConnected: true, state: "online" }
+        { name: "nyc-a2", via: "tailscale", address: "100.121.105.104", cores: 32, online: true, attention: false, outbound: ["build", "drop", "sync"], hasSync: true, syncPaired: true, syncConnected: true, state: "online" }
       ]
       circle.candidates = [
         { name: "cph-spark1", hostName: "cph-spark1", dnsName: "cph-spark1.tail32f559.ts.net", ip: "100.90.162.80", target: "cph-spark1" },
@@ -220,7 +228,9 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      cursorActive = false
+      if (previewState === "") {
+        cursorActive = false
+      }
       disarmRemove()
       if (previewState === "") {
         circle.refresh(circle.addPhase !== "idle")
@@ -333,10 +343,31 @@ Panel {
         if ((t === "a" || t === "A") && circle.addPhase === "idle") {
           root.openAddFlow()
         } else if (root.focusSection === "peers" && root.selectedPeer()) {
-          if (t === "s" || t === "S") circle.togglePeerSync(root.selectedPeer())
-          else if (t === "c") circle.copyPeer(root.selectedPeer(), false)
-          else if (t === "C") circle.copyPeer(root.selectedPeer(), true)
-          else if (t === "d" || t === "D") root.armOrRemove(root.selectedPeer())
+          var peer = root.selectedPeer()
+          if (t === "s" || t === "S") {
+            circle.togglePeerSync(peer)
+            return
+          }
+          if (t === "c") {
+            circle.copyPeer(peer, false)
+            return
+          }
+          if (t === "C") {
+            circle.copyPeer(peer, true)
+            return
+          }
+          if (t === "d" || t === "D") {
+            root.armOrRemove(peer)
+            return
+          }
+          var lower = t.toLowerCase()
+          var actions = circle.actionsForPeer(peer)
+          for (var i = 0; i < actions.length; i++) {
+            if (actions[i].shortcut && actions[i].shortcut === lower) {
+              if (circle.runPluginAction(actions[i], peer)) root.close()
+              return
+            }
+          }
         }
       }
 
@@ -855,11 +886,27 @@ Panel {
         Layout.alignment: Qt.AlignVCenter
       }
 
-      // Hover / selected inline action buttons
+      // Hover / selected inline action buttons (plugin actions + built-in Sync, Copy, Remove)
       Row {
         visible: peerRow.isHot && !peerRow.isArmed
         spacing: Style.space(4)
         Layout.alignment: Qt.AlignVCenter
+
+        Repeater {
+          model: circle.actionsForPeer(peerRow.peer)
+
+          PanelActionButton {
+            required property var modelData
+            iconText: modelData.icon
+            tooltipText: modelData.name
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            enabled: !circle.busy
+            onClicked: {
+              if (circle.runPluginAction(modelData, peerRow.peer)) root.close()
+            }
+          }
+        }
 
         PanelActionButton {
           iconText: peer && peer.hasSync ? "󰓦" : "󰓨"
