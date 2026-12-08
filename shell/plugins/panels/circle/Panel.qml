@@ -610,13 +610,18 @@ Panel {
               clip: true
               spacing: Style.space(4)
               model: circle.peers
-              currentIndex: root.focusSection === "peers" ? root.peerIndex : -1
+              readonly property int cursorRow: root.focusSection === "peers" ? root.peerIndex : -1
               boundsBehavior: Flickable.StopAtBounds
               flickableDirection: Flickable.VerticalFlick
               interactive: contentHeight > height
               ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-              onCurrentIndexChanged: {
-                if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+              onCursorRowChanged: scrollToCursor()
+              onModelChanged: Qt.callLater(scrollToCursor)
+
+              function scrollToCursor() {
+                if (root.cursorActive && cursorRow >= 0 && cursorRow < count) {
+                  positionViewAtIndex(cursorRow, ListView.Contain)
+                }
               }
 
               delegate: CirclePeerRow {
@@ -727,13 +732,18 @@ Panel {
                 clip: true
                 spacing: Style.space(4)
                 model: circle.candidates
-                currentIndex: root.focusSection === "candidates" ? root.candidateIndex : -1
+                readonly property int cursorRow: root.focusSection === "candidates" ? root.candidateIndex : -1
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
                 interactive: contentHeight > height
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                onCurrentIndexChanged: {
-                  if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+                onCursorRowChanged: scrollToCursor()
+                onModelChanged: Qt.callLater(scrollToCursor)
+
+                function scrollToCursor() {
+                  if (root.cursorActive && cursorRow >= 0 && cursorRow < count) {
+                    positionViewAtIndex(cursorRow, ListView.Contain)
+                  }
                 }
 
                 delegate: CandidateRow {
