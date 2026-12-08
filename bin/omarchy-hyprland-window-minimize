@@ -6,31 +6,42 @@
 # The active window when given no address. Minimized windows wait on a special
 # workspace, and the dock brings them back.
 if [[ -n ${1:-} ]]; then
-  ADDRESS=$1
-  WORKSPACE=$(hyprctl clients -j | jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | .workspace.id) // empty')
+  WINDOW=$(hyprctl clients -j | jq -c --arg address "$1" 'first(.[] | select(.address == $address))')
 else
-  read -r ADDRESS WORKSPACE < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "")"')
+  WINDOW=$(hyprctl activewindow -j)
 fi
 
-[[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+# Hyprland uses the workspace address for name: selectors even after a display rename.
+read -r ADDRESS WORKSPACE < <(jq -r '
+  def selector:
+    if (.id | type == "number" and . > 0) then (.id | tostring)
+    elif .type == "normal" and (.address | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)) then "name:" + .address
+    else empty end;
+  select(.address | type == "string" and test("^0x[0-9a-fA-F]+$"))
+  | "\(.address) \(.workspace | selector | @json)"
+' <<<"$WINDOW")
+[[ -n $ADDRESS && -n $WORKSPACE ]] || exit 1
 
 # Without a dock there is nowhere to bring a window back from.
 [[ $(omarchy-dock visibility) != "off" ]] || exit 0
 
 remember_minimized_from() {
-  local address=$1 workspace=$2 clients tag
-  if clients=$(hyprctl clients -j); then
-    while read -r tag; do
-      [[ $tag =~ ^omarchy-minimized-from-[0-9]+$ && $tag != "omarchy-minimized-from-$workspace" ]] || continue
-      hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$address\" })" >/dev/null
-    done < <(jq -r --arg address "$address" '.[] | select(.address == $address) | (.tags // [])[]' <<<"$clients")
-  fi
-  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$workspace\", window = \"address:$address\" })" >/dev/null
+  local tag
+  while IFS= read -r tag; do
+    hyprctl dispatch "hl.dsp.window.tag({ tag = $tag, window = \"address:$ADDRESS\" })" >/dev/null
+  done < <(jq -r --argjson workspace "$WORKSPACE" '
+    # Hyprland prints tags without JSON-escaping them.
+    ($workspace | if startswith("name:") then "name:" + (ltrimstr("name:") | @base64) else . end) as $selector
+    | ("omarchy-minimized-from-" + $selector) as $origin
+    | ((.tags // [])[] | select(. != $origin and test("^omarchy-minimized-from-([0-9]+|name:[A-Za-z0-9+/]+={0,2})$")) | "-" + .),
+      ("+" + $origin)
+    | @json
+  ' <<<"$WINDOW")
 }
 
-remember_minimized_from "$ADDRESS" "$WORKSPACE"
+remember_minimized_from
 hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
 
 # Focus would otherwise stay with the minimized window, and the next window
 # opened would join it on the hidden workspace.
-hyprctl dispatch "hl.dsp.focus({ workspace = \"$WORKSPACE\" })" >/dev/null
+hyprctl dispatch "hl.dsp.focus({ workspace = $WORKSPACE })" >/dev/null
