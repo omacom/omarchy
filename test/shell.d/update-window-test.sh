@@ -169,6 +169,20 @@ output=$(OMARCHY_UPDATE_WINDOW=1 "$ROOT/bin/omarchy-launch-install" 'echo inline
 [[ $output == "inline" ]] || fail 'a nested install runs inside the window' "$output"
 pass 'a nested install runs inside the window'
 
+# A shell that had the request but ran out of time answering may be running the
+# install already: the launcher reports that rather than start a second copy in
+# a terminal, which only a shell that is not running gets.
+mock=$(mktemp -d)
+printf '#!/bin/bash\necho "omarchy-shell is $IPC_SAYS" >&2\nexit 1\n' >"$mock/omarchy-shell"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >"$TERMINAL_RAN"\n' >"$mock/omarchy-launch-floating-terminal-with-presentation"
+chmod +x "$mock"/*
+output=$(IPC_SAYS="not responding" TERMINAL_RAN="$mock/ran" PATH="$mock:$PATH" "$ROOT/bin/omarchy-launch-install" 'omarchy-install-browser chrome' 2>&1) && status=0 || status=$?
+[[ $status != 0 && ! -e $mock/ran && $output == *"not responding"* ]] || fail 'an install the shell may have taken is not started again' "status=$status output=$output ran=$(cat "$mock/ran" 2>/dev/null)"
+IPC_SAYS="not running" TERMINAL_RAN="$mock/ran" PATH="$mock:$PATH" "$ROOT/bin/omarchy-launch-install" 'omarchy-install-browser chrome' 2>/dev/null
+[[ $(cat "$mock/ran" 2>/dev/null) == "omarchy-install-browser chrome" ]] || fail 'an install the shell may have taken is not started again' "without a shell the terminal should run it: $(cat "$mock/ran" 2>/dev/null)"
+rm -rf "$mock"
+pass 'an install the shell may have taken is not started again'
+
 # The window can answer gum confirm and input, not draw a picker, an editor or
 # a full-screen wizard, so an install it runs must not open one, nor any helper
 # the install calls. Nor can it show a sign-in URL: tailscale up prints one and

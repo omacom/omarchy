@@ -7,7 +7,14 @@
 if [[ -n ${OMARCHY_UPDATE_WINDOW:-} ]]; then
   # An installer handing over to another one inside the window: run it right here.
   exec bash -c "$*"
-elif ! omarchy-shell update install "$*" >/dev/null 2>&1; then
-  # Without a shell to draw the window, the install runs in a terminal as before.
-  exec omarchy-launch-floating-terminal-with-presentation "$*"
+elif ! reply=$(omarchy-shell update install "$*" 2>&1 >/dev/null); then
+  if [[ $reply == *"not responding"* ]]; then
+    # A shell that had the request but ran out of time answering may be running
+    # the install already: that is reported, not run a second time.
+    echo "$reply" >&2
+    exit 1
+  else
+    # Without a shell to draw the window, the install runs in a terminal as before.
+    exec omarchy-launch-floating-terminal-with-presentation "$*"
+  fi
 fi
