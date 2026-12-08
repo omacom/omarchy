@@ -64,6 +64,13 @@ GITHUB_KEYS="$desktop" sync dhh >/dev/null
 grep -qxF "$manual by-hand" "$authorized_keys" || fail "a hand-added key stays after it leaves the account" "$(<"$authorized_keys")"
 pass "sync keeps hand-added keys, even ones that are also on the account"
 
+restricted="restrict,command=\"echo test fixture\" $manual by-hand"
+printf '%s\n' "$restricted" >"$authorized_keys"
+GITHUB_KEYS="$manual" sync dhh >/dev/null
+[[ $(<"$authorized_keys") == "$restricted" ]] ||
+  fail "sync preserves the options on an existing key without adding another copy" "$(<"$authorized_keys")"
+pass "sync preserves options on hand-added keys"
+
 # GitHub usernames are case-insensitive, so a key marked under one spelling is
 # still removed when the account is synced under another.
 printf '%s\n' "$retired github:DHH" "$desktop github:DHH" >"$authorized_keys"

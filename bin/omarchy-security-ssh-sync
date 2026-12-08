@@ -45,8 +45,8 @@ fi
 
 sync_user() (
   # GitHub usernames are case-insensitive, so the marker is always lowercase.
-  local user="${1,,}" keys line type blob comment target merged
-  local -A wanted=()
+  local user="${1,,}" keys line type blob comment target merged details fingerprint key
+  local -A wanted=() by_fingerprint=()
 
   # A failed or empty fetch never counts as "the account has no keys": that
   # would lock out every machine the moment GitHub is unreachable.
@@ -58,9 +58,11 @@ sync_user() (
 
   while IFS= read -r line; do
     line="${line%$'\r'}"
-    if [[ -n $line ]] && ssh-keygen -lf /dev/stdin <<<"$line" >/dev/null 2>&1; then
+    if [[ -n $line ]] && details=$(ssh-keygen -lf /dev/stdin <<<"$line" 2>/dev/null); then
       read -r type blob _ <<<"$line"
+      read -r _ fingerprint _ <<<"$details"
       wanted["$type $blob"]=1
+      by_fingerprint["$fingerprint"]="$type $blob"
     fi
   done <<<"$keys"
 
@@ -90,9 +92,22 @@ sync_user() (
     if [[ -z $comment && -n ${wanted["$type $blob"]:-} ]]; then
       continue
     fi
+    # Keep restrictions on keys already authorized with options.
+    if [[ -n $line && -z ${wanted["$type $blob"]:-} ]] && details=$(ssh-keygen -lf /dev/stdin <<<"$line" 2>/dev/null); then
+      read -r _ fingerprint _ <<<"$details"
+      key=${by_fingerprint["$fingerprint"]:-}
+      if [[ -n $key ]]; then
+        wanted[$key]=0
+      fi
+    fi
     printf '%s\n' "$line" || return 1
   done <"$AUTHORIZED_KEYS" >"$merged" || return 1
-  printf "%s github:$user\n" "${!wanted[@]}" | sort >>"$merged" || return 1
+  for key in "${!wanted[@]}"; do
+    [[ ${wanted[$key]} == 1 ]] || unset 'wanted[$key]'
+  done
+  if (( ${#wanted[@]} > 0 )); then
+    printf "%s github:$user\n" "${!wanted[@]}" | sort >>"$merged" || return 1
+  fi
 
   # Moved over the link's target, so a symlinked authorized_keys stays one and
   # an interrupted write never leaves it empty.
