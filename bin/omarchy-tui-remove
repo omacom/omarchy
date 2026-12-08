@@ -7,7 +7,7 @@ set -e
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
-DESKTOP_DIR="$HOME/.local/share/applications"
+DESKTOP_DIR="$HOME/.local/share/applications/"
 
 TUIS=()
 TUI_PATHS=()
@@ -16,7 +16,7 @@ while IFS= read -r -d '' file; do
     TUIS+=("$(basename -- "${file%.desktop}")")
     TUI_PATHS+=("$file")
   fi
-done < <(find "$DESKTOP_DIR" -name '*.desktop' -print0 2>/dev/null)
+done < <(find -H "$DESKTOP_DIR" -name '*.desktop' -print0 2>/dev/null)
 
 path_for_tui() {
   local wanted="$1" i
