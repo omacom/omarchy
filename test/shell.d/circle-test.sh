@@ -101,7 +101,8 @@ if [[ ${1:-} == "status" && ${2:-} == "--json" ]]; then
       "DNSName": "dual-box.tail.ts.net.",
       "TailscaleIPs": ["100.64.0.77"],
       "Online": true,
-      "OS": "linux"
+      "OS": "linux",
+      "sshHostKeys": ["ssh-ed25519 AAAA"]
     }
   }
 }
@@ -571,12 +572,14 @@ EOF
 STUB
 chmod +x "$test_dir/bin/ssh"
 
-dual_out=$(run_circle add dual-box.local)
+dual_out=$(run_circle add dual-box.local 2>"$test_dir/dual.err")
 ! grep -q "LAN only" <<<"$dual_out" || fail "dual-homed .local + Tailscale peer graduates to Anywhere" "$dual_out"
 [[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates via to tailscale"
 [[ $(jq -r '.peers["dual-box"].reach' "$cfg") == "anywhere" ]] || fail "dual-homed peer graduates reach to anywhere"
 [[ $(jq -r '.peers["dual-box"].tailscale_dns' "$cfg") == "dual-box.tail.ts.net" ]] ||
   fail "dual-homed peer records the verified Tailscale DNS name"
+grep -qF "has Tailscale SSH enabled" "$test_dir/dual.err" ||
+  fail "LAN promotion preserves the Tailscale SSH warning"
 pass "adding .local peer with Tailscale auto-graduates to Anywhere"
 
 MOCK_PEER_TS_IP=100.64.0.78 run_circle add other-box.local >/dev/null

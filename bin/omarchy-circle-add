@@ -222,11 +222,6 @@ if ! circle_valid_host "$CONNECT_ADDR"; then
   exit 2
 fi
 
-if [[ $TAILSCALE_SSH == "true" ]]; then
-  echo "Warning: '$SLUG' has Tailscale SSH enabled." >&2
-  echo "Tailscale SSH bypasses ~/.ssh/authorized_keys, so Circle revocation will not block Tailscale SSH logins to it." >&2
-fi
-
 circle_ensure_config
 circle_detect_self_identity "$RAW_HOST"
 
@@ -383,8 +378,14 @@ if [[ $VIA == "lan" && $VIA_OVERRIDE != "lan" && -n $PROBED_TS_IP ]]; then
     VIA="tailscale"
     TAILSCALE_IP="$PROBED_TS_IP"
     TAILSCALE_DNS=$(jq -r '.dns_name' <<<"$ts_match")
+    TAILSCALE_SSH=$(jq -r '.tailscale_ssh' <<<"$ts_match")
     CONNECT_ADDR="$TAILSCALE_IP"
   fi
+fi
+
+if [[ $TAILSCALE_SSH == "true" ]]; then
+  echo "Warning: '$SLUG' has Tailscale SSH enabled." >&2
+  echo "Tailscale SSH bypasses ~/.ssh/authorized_keys, so Circle revocation will not block Tailscale SSH logins to it." >&2
 fi
 
 REACH="anywhere"
