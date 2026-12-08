@@ -11,7 +11,6 @@ TPM_KEY="$HOME/.ssh/id_tpm"
 PLAIN_KEY="$HOME/.ssh/id_ed25519"
 TPM_DEVICE=/dev/tpmrm0
 AGENT_SOCKET="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
-# Sorts after 90-gcr-ssh-agent.conf: asking for a TPM key means wanting the agent that can use it.
 ENV_FILE="$HOME/.config/environment.d/95-ssh-tpm-agent.conf"
 
 comment="$USER@$(uname -n)"
@@ -23,19 +22,54 @@ create_tpm_key() {
   echo "Created an SSH key bound to this machine's TPM." >&2
 }
 
-# ssh only reaches a TPM key through its agent. A running agent loads keys at
-# start, so one made since has to be handed to it.
+# ssh only reaches a TPM key through its agent, which replaces any other. gcr
+# would point every login back at itself, so it goes; the file says how to keep
+# another agent's keys reachable by hand. A running agent loads keys at start,
+# so one made since has to be handed to it.
 enable_tpm_agent() {
+  if omarchy-security-ssh-agent --active; then
+    omarchy-security-ssh-agent --disable >&2
+  fi
+
   systemctl --user --quiet enable --now ssh-tpm-agent.socket
-  # Taking over SSH_AUTH_SOCK would cut passphrase keys off from gcr's prompt
-  # and keyring, so where gcr runs the TPM agent falls back to it.
-  omarchy-security-ssh-agent --refresh-tpm-fallback
   SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null
 
   mkdir -p "$(dirname "$ENV_FILE")"
-  echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock' >"$ENV_FILE"
+  cat >"$ENV_FILE" <<'EOF'
+# Written by omarchy security ssh key: ssh uses the agent that holds this
+# computer's TPM key (~/.ssh/id_tpm).
+#
+# To also reach keys held by another agent, such as passphrase keys in gcr's
+# keyring or keys in 1Password, let the TPM agent fall back to it. Run
+# systemctl --user edit ssh-tpm-agent.service and add:
+#
+#   [Service]
+#   ExecStart=
+#   ExecStart=/usr/bin/ssh-tpm-agent -A %t/gcr/ssh
+#
+# with %h/.1password/agent.sock in place of %t/gcr/ssh for 1Password. For
+# gcr, also stop it pointing every login at itself instead: enable its socket
+# with systemctl --user enable --now gcr-ssh-agent.socket, after running
+# systemctl --user edit gcr-ssh-agent.socket and adding:
+#
+#   [Socket]
+#   ExecStartPost=
+SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock
+EOF
   # Apps started from now on, until the next login reads the file above.
   systemctl --user set-environment SSH_AUTH_SOCK="$AGENT_SOCKET"
+}
+
+# An IdentityAgent in ~/.ssh/config, as 1Password's setup adds, beats
+# SSH_AUTH_SOCK, so ssh would never offer this key. That file is the user's to change.
+warn_about_identity_agent() {
+  local agent
+  agent=$(ssh -G github.com 2>/dev/null | awk '$1 == "identityagent" { print $2 }')
+
+  if [[ -n $agent && $agent != $AGENT_SOCKET ]]; then
+    echo "~/.ssh/config sends ssh to $agent, so it won't use this key." >&2
+    echo "Remove that IdentityAgent line, or point it at $AGENT_SOCKET." >&2
+  fi
 }
 
 install -d -m 700 "$HOME/.ssh"
@@ -51,6 +85,7 @@ if [[ -f $TPM_KEY.tpm ]]; then
     echo "This shell's ssh isn't using the TPM agent yet. Log out and back in, or run:" >&2
     echo "  export SSH_AUTH_SOCK=$AGENT_SOCKET" >&2
   fi
+  warn_about_identity_agent
 
   cat "$TPM_KEY.pub"
 elif [[ -f $PLAIN_KEY.pub ]]; then

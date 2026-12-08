@@ -6,42 +6,15 @@
 set -e
 
 ENV_FILE="$HOME/.config/environment.d/90-gcr-ssh-agent.conf"
-TPM_FALLBACK="$HOME/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy-gcr-fallback.conf"
-GCR_QUIET="$HOME/.config/systemd/user/gcr-ssh-agent.socket.d/10-omarchy-tpm-agent.conf"
-
-# Once there's a TPM key (omarchy-security-ssh-key), ssh-tpm-agent owns
-# SSH_AUTH_SOCK. While gcr runs too, the TPM agent hands it every key it
-# doesn't hold, so passphrase keys keep gcr's prompt and keyring, and gcr's
-# socket stops pointing the session at itself on every login, which would
-# otherwise override environment.d. Takes whether gcr is (about to be) on, and
-# runs before gcr's socket starts so that override never lands.
-refresh_tpm_fallback() {
-  local gcr_on=$1
-
-  if [[ $gcr_on == "true" ]] && systemctl --user -q is-enabled ssh-tpm-agent.socket; then
-    mkdir -p "$(dirname "$TPM_FALLBACK")" "$(dirname "$GCR_QUIET")"
-    printf '%s\n' "[Service]" "ExecStart=" "ExecStart=/usr/bin/ssh-tpm-agent -A %t/gcr/ssh" >"$TPM_FALLBACK"
-    printf '%s\n' "[Socket]" "ExecStartPost=" >"$GCR_QUIET"
-  elif [[ -f $TPM_FALLBACK || -f $GCR_QUIET ]]; then
-    rm -f "$TPM_FALLBACK" "$GCR_QUIET"
-  else
-    return 0
-  fi
-
-  systemctl --user daemon-reload
-  systemctl --user try-restart ssh-tpm-agent.service
-}
-
-gcr_enabled() {
-  if systemctl --user -q is-enabled gcr-ssh-agent.socket; then
-    echo true
-  else
-    echo false
-  fi
-}
 
 enable_agent() {
-  refresh_tpm_fallback true
+  # gcr's socket points every login at itself, which would strand the TPM key.
+  if systemctl --user -q is-enabled ssh-tpm-agent.socket; then
+    echo "This computer's SSH key lives in the TPM agent, which gcr would replace." >&2
+    echo "To use both, see ~/.config/environment.d/95-ssh-tpm-agent.conf." >&2
+    exit 1
+  fi
+
   systemctl --user enable --now gcr-ssh-agent.socket
 
   mkdir -p "$(dirname "$ENV_FILE")"
@@ -58,7 +31,6 @@ disable_agent() {
   rm -f "$ENV_FILE"
   systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
   systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
-  refresh_tpm_fallback false
 
   # The socket exported SSH_AUTH_SOCK to the user manager, which outlives the agent.
   if systemctl --user show-environment | grep -Fqx "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh"; then
@@ -72,7 +44,6 @@ disable_agent() {
 case "${1:-}" in
 --active) systemctl --user -q is-enabled gcr-ssh-agent.socket ;;
 --disable) disable_agent ;;
---refresh-tpm-fallback) refresh_tpm_fallback "$(gcr_enabled)" ;;
 "") enable_agent ;;
 *)
   echo "Usage: omarchy-security-ssh-agent [--active|--disable]" >&2
