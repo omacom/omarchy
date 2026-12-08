@@ -549,7 +549,7 @@ _FULLSCREEN_TOGGLE_RE = re.compile(rf"(?:toggle )?{_FULLSCREEN}")
 # ("check it out full screen"). Leaving only acts on a window that is full screen.
 _FULLSCREEN_ANY_RE = re.compile(r"\bfull\s?screen\b")
 _FULLSCREEN_LEAVE_CUE_RE = re.compile(
-  r"\b(?:out|off|exit|leave|quit|undo|stop|remove|rid|no|not|don'?t|do not|without|disable|cancel|escape|unfull)\b"
+  r"\b(?:out|off|exit|leave|quit|undo|stop|remove|rid|no|not|don'?t|do not|shouldn'?t|without|disable|cancel|escape|unfull)\b"
 )
 _QUESTION_START_RE = re.compile(r"^(?:what|how|why|when|where|which|who|is|are|does|did|do you|should)\b")
 _NON_FULLSCREEN_START_RE = re.compile(
@@ -574,7 +574,9 @@ _FULLSCREEN_LOOSE_TARGET_RES = (
     r"(?:(?:the|this|that|my)\s+)?(?P<target>[a-z0-9]+(?:\s+[a-z0-9]+)?)\b"
   ),
   re.compile(
-    r"^(?!(?:i|we|you|it|this|that|there|please)\b)(?:(?:the|this|that|my)\s+)?"
+    r"^(?:(?:the|this|that|my)\s+)?"
+    r"(?!(?:i|we|you|it|this|that|there|please|is|are|do|does|did|can|could|would|should|will|must|"
+    r"isn'?t|aren'?t|shouldn'?t|mustn'?t|can'?t|cannot|won'?t|doesn'?t|don'?t|not|no)\b)"
     r"(?P<target>[a-z0-9]+(?:\s+(?!is\b|are\b|do\b|does\b|did\b|can\b|could\b|would\b|should\b|will\b|must\b)[a-z0-9]+)?)\s+"
     r"(?:is|isn'?t|should|shouldn'?t|must|mustn'?t|can'?t|cannot|won'?t|doesn'?t|don'?t|does not|do not|would not|not|no|out of|off)\b"
   ),

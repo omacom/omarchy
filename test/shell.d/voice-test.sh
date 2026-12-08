@@ -179,6 +179,9 @@ assert try_local_reflex("Why is the terminal not full screen?", runner=fullscree
 assert try_local_reflex("I do not want Firefox full screen.", runner=fullscreen_run("Alacritty", 2)) is None
 assert try_local_reflex("I don't want full screen on Firefox.", runner=fullscreen_run("Alacritty", 2)) is None
 assert try_local_reflex("Firefox shouldn't be full screen.", runner=fullscreen_run("Alacritty", 2)) is None
+assert try_local_reflex("That Firefox shouldn't be full screen.", runner=fullscreen_run("Alacritty", 2)) is None
+assert try_local_reflex("That Firefox shouldn't be full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
+assert try_local_reflex("That shouldn't be full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
 assert try_local_reflex("No full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
 assert try_local_reflex("Hey Omarchy, no full screen.", runner=fullscreen_run("firefox", 0)) == "That window isn't full screen."
 assert try_local_reflex("Type do not use full screen.", runner=fullscreen_run("firefox", 2)) is None
