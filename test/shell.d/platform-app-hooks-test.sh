@@ -25,7 +25,7 @@ for operation in post-install pre-remove; do
   cat >"$lifecycle/usr/lib/omarchy/mac/$operation" <<SH
 #!/bin/bash
 printf '%s %s\n' "$operation" "\$*" >>"$tmp/calls"
-ls "\$HOME/.config" 2>/dev/null | grep -- '-flags.conf$' >"$tmp/flags-at-hook" || true
+ls "\$HOME/.config" 2>/dev/null | grep -E -- '(flags|vivaldi-stable)\.conf$' >"$tmp/flags-at-hook" || true
 [[ ! -e $tmp/fail ]]
 SH
   chmod 755 "$lifecycle/usr/lib/omarchy/mac/$operation"
@@ -69,9 +69,10 @@ run() {
 
 declare -A flags=(
   [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf [edge]=microsoft-edge-stable-flags.conf
-  [brave]=brave-flags.conf [brave-origin]=brave-origin-flags.conf [firefox]="" [zen]="" [ladybird]=""
+  [brave]=brave-flags.conf [brave-origin]=brave-origin-flags.conf [vivaldi]=vivaldi-stable.conf
+  [firefox]="" [zen]="" [ladybird]=""
 )
-for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
+for browser in chromium chrome edge brave brave-origin vivaldi firefox zen ladybird; do
   run apple "$ROOT/bin/omarchy-install-browser" "$browser" || fail "apple: $browser installs" "$(cat "$tmp/output")"
   [[ $(grep -c '^post-install ' "$tmp/calls") == 1 ]] && grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: a $browser install runs post-install $browser once" "$(cat "$tmp/calls")"
@@ -82,8 +83,9 @@ for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
 done
 pass "apple: every browser install runs post-install <browser> after its package and flags"
 
-# Both write a fresh flags file, which starts without the Snapdragon settings.
-for browser in chromium chrome; do
+# Every Chromium-family flags file starts without the Snapdragon settings, and
+# the camera fix has to reach all of them, Vivaldi's included.
+for browser in chromium chrome edge brave brave-origin vivaldi; do
   run qualcomm "$ROOT/bin/omarchy-install-browser" "$browser" ||
     fail "qualcomm: $browser installs" "$(cat "$tmp/output")"
   grep -Eq '^--enable-features=([^[:space:]]*,)?WebRtcPipeWireCamera(,|$)' "$tmp/home/.config/${flags[$browser]}" ||
@@ -93,7 +95,7 @@ for browser in chromium chrome; do
   cmp -s "$ROOT/config/chromium-flags.conf" "$tmp/home/.config/${flags[$browser]}" ||
     fail "x86: $browser keeps the shipped flags" "$(cat "$tmp/home/.config/${flags[$browser]}")"
 done
-pass "qualcomm: Chromium and Chrome install with PipeWire camera support, and x86 keeps the shipped flags"
+pass "qualcomm: every Chromium-family install enables the PipeWire camera, and x86 keeps the shipped flags"
 
 touch "$tmp/fail"
 for browser in chromium brave; do
