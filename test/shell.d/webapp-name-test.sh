@@ -117,15 +117,31 @@ run_remove "127.0.0.1:4000" >/dev/null
   fail "webapp remove deletes a launcher left nested by an older install"
 pass "webapp remove reaches a nested legacy launcher"
 
-# Removing by name on a machine with no applications directory yet must say
-# only that the app is missing: omarchy-remove-gaming-xbox-cloud calls it
-# without hiding stderr, so a find error would show there.
+# Direct removals report an absent app without noise from find.
 noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
   "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null) &&
   fail "webapp remove fails when there is no applications directory"
 [[ $noise == "Web app not found: Xbox Cloud Gaming" ]] ||
   fail "webapp remove reports only the missing app with no applications directory" "$noise"
 pass "webapp remove reports a missing app cleanly when there is no applications directory"
+
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TEST_REMOVE_TOASTS"\n' >"$tmp_dir/bin/omarchy-notification-send"
+output=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" TEST_REMOVE_TOASTS="$tmp_dir/toasts" \
+  "$ROOT/bin/omarchy-remove-gaming-xbox-cloud" 2>&1) ||
+  fail "Xbox Cloud Gaming removal succeeds when absent" "$output"
+[[ -z $output && ! -e "$tmp_dir/toasts" ]] ||
+  fail "Xbox Cloud Gaming removal stays quiet when absent" "$output"
+printf '#!/bin/bash\n:\n' >"$tmp_dir/bin/omarchy-notification-send"
+pass "Xbox Cloud Gaming removal is a quiet no-op when absent"
+
+printf '[Desktop Entry]\nName=Word\nExec=foot\n' >"$apps_dir/Microsoft Word.desktop"
+printf '[Desktop Entry]\nName=Excel\nExec=omarchy-launch-webapp https://excel.cloud.microsoft/\n' >"$apps_dir/Microsoft Excel.desktop"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-remove-service-microsoft" >/dev/null ||
+  fail "Microsoft web app removal skips unrelated launchers"
+[[ -f "$apps_dir/Microsoft Word.desktop" && ! -e "$apps_dir/Microsoft Excel.desktop" ]] ||
+  fail "Microsoft web app removal preserves unrelated launchers and removes remaining web apps"
+pass "Microsoft removal skips unrelated launchers and continues to the remaining web apps"
 
 # Path traversal names must not delete files outside the applications directory.
 touch "$tmp_dir/home/.local/share/victim.desktop"

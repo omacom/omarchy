@@ -46,20 +46,15 @@ if [[ -z $APP_NAME ]]; then
 fi
 
 desktop_file=$(path_for_tui "$APP_NAME")
-if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ) ]]; then
-  echo "Invalid TUI name: $APP_NAME" >&2
-  exit 1
-fi
-
-# Remove only a launcher the index found. A path rebuilt from the name would
-# delete any launcher that happens to share it, such as the user's own
-# foot.desktop. A dangling symlink is the exception: the index cannot read it,
-# and removing a launcher that points nowhere is safe.
 if [[ -z $desktop_file ]]; then
-  fallback_file="$DESKTOP_DIR/$APP_NAME.desktop"
-  if [[ -L $fallback_file && ! -e $fallback_file ]]; then
-    desktop_file="$fallback_file"
-  else
+  if [[ $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ]]; then
+    echo "Invalid TUI name: $APP_NAME" >&2
+    exit 1
+  fi
+
+  # A dangling symlink is the only launcher the index cannot read that we remove.
+  desktop_file="$DESKTOP_DIR$APP_NAME.desktop"
+  if [[ ! -L $desktop_file || -e $desktop_file ]]; then
     echo "TUI not found: $APP_NAME" >&2
     exit 1
   fi
