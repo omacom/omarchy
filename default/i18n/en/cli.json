@@ -246,6 +246,7 @@
   "monitor.noLaptopDisplay": "No laptop display found",
   "monitor.noLaptopToMirror": "No laptop monitor found to mirror",
   "monitor.onlyDisplay": "Can't disable the only active display",
+  "monitor.powerFailed": "Could not change display state for %1",
   "monitor.unsafeName": "Refusing unsafe monitor name",
   "nordvpn.rebootNow": "Reboot now to make NordVPN usable?",
   "oom.closed": "Closed %1 to free memory",

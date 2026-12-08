@@ -19,6 +19,19 @@ on() {
     omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.laptopEnabled)"
   fi
 
+  # A user rule can also leave the built-in display off without the manual
+  # flag. Explicitly enable it for this session, while respecting a closed lid.
+  if [[ $INTERNAL =~ ^[A-Za-z0-9._-]+$ ]] && ! omarchy-hw-clamshell; then
+    hyprctl eval "
+      for _, monitor in ipairs(hl.get_monitors({ all = true })) do
+        if monitor.name == \"$INTERNAL\" and not monitor.enabled then
+          hl.monitor({ output = \"$INTERNAL\", disabled = false })
+          break
+        end
+      end
+    " >/dev/null 2>&1 || true
+  fi
+
   wake
 }
 
@@ -41,7 +54,8 @@ off() {
   fi
 
   if omarchy-hyprland-toggle-disabled $TOGGLE && omarchy-hyprland-toggle-disabled $MIRROR_TOGGLE; then
-    printf 'hl.monitor({ output = "%s", disabled = true })\n' "$INTERNAL" >"$TOGGLE_FLAG"
+    mkdir -p "${TOGGLE_FLAG%/*}" || return 1
+    printf 'hl.monitor({ output = "%s", disabled = true })\n' "$INTERNAL" >"$TOGGLE_FLAG" || return 1
     omarchy-notification-send -g 󰍹 "$(omarchy-i18n monitor.laptopDisabled)"
     omarchy-restart-hyprctl
   fi

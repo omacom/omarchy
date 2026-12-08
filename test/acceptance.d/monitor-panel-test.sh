@@ -60,7 +60,8 @@ primary_is() {
 }
 
 primary_turned() {
-  hyprctl -j monitors | jq -e --arg p "$primary" 'any(.[]; .name == $p and .transform == 1)'
+  hyprctl -j monitors | jq -e --arg p "$primary" --argjson turn "${1:-1}" \
+    'any(.[]; .name == $p and .transform == $turn)'
 }
 
 hyprctl output create headless >/dev/null
@@ -98,6 +99,7 @@ pass "ctrl+l places the shown display right of the other"
 
 wtype r
 wait_until "r opens the rotate menu" 15 screen_contains "Normal"
+wait_until "the display context menu shows the power action" 15 screen_contains "Disable display"
 screenshot "success-monitor-panel-04-rotate-menu"
 wtype j
 sleep 0.3
@@ -105,6 +107,19 @@ wtype -k Return
 wait_until "j and Enter in the rotate menu turn the display" 20 primary_turned
 screenshot "success-monitor-panel-05-rotated"
 pass "r, j and Enter rotate the shown display a quarter turn"
+
+# The disposable session has one DRM display beside the temporary headless
+# output. At the end of the context menu, keyboard activation stops on the
+# last rotation rather than moving to the dimmed power action.
+wtype r
+wait_until "the display context menu reopens" 15 screen_contains "Disable display"
+for _ in 1 2 3 4; do
+  wtype j
+done
+wtype -k Return
+wait_until "the last physical display stays enabled and rotates" 20 primary_turned 3
+screenshot "success-monitor-panel-06-last-display"
+pass "keyboard selection skips the dimmed power action for the last physical display"
 
 wtype -k Escape
 wait_until "Escape closes the display panel" 15 layer_absent "omarchy-keyboard-panel"

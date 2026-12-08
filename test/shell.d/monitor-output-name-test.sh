@@ -13,7 +13,7 @@ stub_dir="$tmpdir/bin"
 home_dir="$tmpdir/home"
 monitors_json="$tmpdir/monitors.json"
 flag_dir="$home_dir/.local/state/omarchy/toggles/hypr"
-mkdir -p "$stub_dir" "$flag_dir"
+mkdir -p "$stub_dir"
 
 make_stub() {
   local name=$1
@@ -56,7 +56,7 @@ disable_flag="$flag_dir/internal-monitor-disable.lua"
 run_monitor omarchy-hyprland-monitor-internal off
 grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$disable_flag" >/dev/null ||
   fail "internal off writes the connector name into the toggle flag"
-pass "internal off accepts a plain connector name"
+pass "internal off creates the toggle directory on first use and accepts a plain connector name"
 
 rm -f "$disable_flag"
 set +e
