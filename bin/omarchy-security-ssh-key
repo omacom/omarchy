@@ -28,6 +28,12 @@ case "${1:-}" in
   ;;
 esac
 
+# Each message is a paragraph of its own, so several in a row stay readable.
+note() {
+  printf '%s\n' "$@" >&2
+  echo >&2
+}
+
 warn_about_ssh_config() {
   local config option value agent="" identities_only="" tpm_identity=0
   config=$(ssh -G github.com 2>/dev/null) || return 0
@@ -46,12 +52,12 @@ warn_about_ssh_config() {
   done <<<"$config"
 
   if [[ -n $agent && $agent != "$AGENT_SOCKET" && $agent != "SSH_AUTH_SOCK" ]]; then
-    echo "~/.ssh/config sends ssh to $agent, so it won't use this key." >&2
-    echo "Remove that IdentityAgent line, or point it at $AGENT_SOCKET." >&2
+    note "~/.ssh/config sends ssh to $agent, so it won't use this key." \
+      "Remove that IdentityAgent line, or point it at $AGENT_SOCKET."
   fi
   if [[ $identities_only == "yes" ]] && (( ! tpm_identity )); then
-    echo "SSH is configured with IdentitiesOnly for github.com, so it won't offer this key." >&2
-    echo "Add IdentityFile ~/.ssh/id_tpm.pub to the matching host configuration to select it." >&2
+    note "SSH is configured with IdentitiesOnly for github.com, so it won't offer this key." \
+      "Add IdentityFile ~/.ssh/id_tpm.pub to the matching host configuration to select it."
   fi
 }
 
@@ -71,7 +77,7 @@ if [[ ! -f $TPM_KEY.tpm ]]; then
   # Its passphrase prompt takes an empty -N for unanswered and wants a terminal or askpass.
   SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force \
     ssh-tpm-keygen -N "" -C "$USER@$(uname -n)" -f "$TPM_KEY" </dev/null >/dev/null
-  echo "Created an SSH key bound to this computer's TPM." >&2
+  note "Created an SSH key bound to this computer's TPM."
   created=1
 fi
 
@@ -81,15 +87,16 @@ if omarchy-security-ssh-agent --active; then
     SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null
   fi
 elif omarchy-security-ssh-agent --gcr; then
-  echo "SSH still goes through gcr's agent, which can't use this key." >&2
-  echo "Pick Setup > Security > SSH > Switch SSH to TPM, or run omarchy security ssh agent." >&2
+  note "SSH still goes through gcr's agent, which can't use this key." \
+    "Pick Setup > Security > SSH > Switch SSH to TPM, or run omarchy security ssh agent."
 else
   omarchy-security-ssh-agent >&2
+  echo >&2
 fi
 
 if [[ ${SSH_AUTH_SOCK:-} != "$AGENT_SOCKET" ]] && omarchy-security-ssh-agent --active; then
-  echo "This shell's ssh isn't using the TPM agent yet. Log out and back in, or run:" >&2
-  echo "  export SSH_AUTH_SOCK=$AGENT_SOCKET" >&2
+  note "This shell's ssh isn't using the TPM agent yet. Log out and back in, or run:" \
+    "  export SSH_AUTH_SOCK=$AGENT_SOCKET"
 fi
 warn_about_ssh_config
 
