@@ -140,6 +140,7 @@ if (( JSON_OUT )); then
     '{
       self: .self,
       transit: .transit,
+      sync: (.sync // {enabled: false}),
       defaults: .defaults,
       peers: $peers,
       shared_models: .shared_models
@@ -150,8 +151,9 @@ fi
 self_name=$(jq -r '.self.name' "$CIRCLE_CONFIG")
 transit=$(jq -r '.transit' "$CIRCLE_CONFIG")
 build_peer=$(jq -r '.defaults.build_peer // ""' "$CIRCLE_CONFIG")
+sync_enabled=$(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG")
 
-echo "Circle: $self_name (transit: $transit)"
+echo "Circle: $self_name (transit: $transit · sync: $([[ $sync_enabled == "true" ]] && echo "on" || echo "off"))"
 if [[ -n $build_peer ]]; then
   echo "Build peer: $build_peer"
 fi

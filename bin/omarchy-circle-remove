@@ -50,10 +50,12 @@ circle_known_hosts_remove "$SLUG"
 
 circle_jq_update --arg s "$SLUG" '
   del(.peers[$s]) |
+  del(.sync.peers[$s]) |
   if .defaults.build_peer == $s then .defaults.build_peer = "" else . end
 '
 
 circle_render_ssh_config
+circle_sync_reconcile
 
 echo "Removed $SLUG from Circle."
 

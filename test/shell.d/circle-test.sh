@@ -266,4 +266,138 @@ jq '.peers["bad"] = {kind:"machine", via:"ssh", ssh_host:"1.2.3.4\nProxyCommand 
 if (source "$ROOT/bin/omarchy-circle-functions" && circle_render_ssh_config) >/dev/null 2>&1; then
   fail "circle_render_ssh_config must reject newline injection in ssh_host"
 fi
+jq 'del(.peers["bad"])' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 pass "ssh_config renderer blocks field injection from circle.json"
+
+# --- 3. Circle Sync (~/Circle Syncthing 2 config, opt-in guard, scope & removal reconciliation) ---
+
+self_st_id="AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD-EEEEEEE-FFFFFFF-GGGGGGG-HHHHHHH"
+peer_st_id="2222222-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
+peer2_st_id="3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC"
+
+cat >"$test_dir/bin/syncthing" <<STUB
+#!/bin/bash
+case "\${1:-}" in
+generate)
+  home_dir=""
+  while (( \$# > 0 )); do
+    if [[ \$1 == "--home" ]]; then shift; home_dir="\$1"; fi
+    shift
+  done
+  mkdir -p "\$home_dir"
+  : >"\$home_dir/cert.pem"
+  ;;
+device-id)
+  echo "$self_st_id"
+  ;;
+esac
+STUB
+cat >"$test_dir/bin/systemctl" <<'STUB'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"${SYSTEMCTL_LOG:?}"
+exit 0
+STUB
+cat >"$test_dir/bin/ufw" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+cat >"$test_dir/bin/sudo" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+chmod +x "$test_dir/bin/syncthing" "$test_dir/bin/systemctl" "$test_dir/bin/ufw" "$test_dir/bin/sudo"
+
+export SYSTEMCTL_LOG="$test_dir/systemctl.log"
+: >"$SYSTEMCTL_LOG"
+
+# Registering a peer while file sharing is OFF must be refused.
+if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
+  fail "sync --register-peer must refuse when file sharing is off"
+fi
+pass "sync --register-peer refuses when file sharing is off"
+
+# Re-add nyc-a2 with file sharing already on (probed syncthing_id), then turn sync on.
+cat >"$test_dir/bin/ssh" <<STUB
+#!/bin/bash
+for (( i=1; i<=\$#; i++ )); do
+  arg="\${!i}"
+  if [[ \$arg == "-G" ]]; then
+    next=\$((i + 1))
+    printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
+    exit 0
+  fi
+  if [[ \$arg == "-O" ]]; then
+    exit 1
+  fi
+done
+# Distinguish add probe vs sync probe vs register-peer call by inspecting stdin.
+stdin_data=\$(cat)
+if [[ \$stdin_data == *"--register-peer"* ]]; then
+  printf '%s\n' "\$stdin_data" >>"$test_dir/register.log"
+  exit 0
+elif [[ \$stdin_data == *"arch="* ]]; then
+  cat <<EOF
+arch=x86_64
+cores=32
+ram_gb=64
+gpu=RTX 5090
+edition=desktop
+pubkey=$peer_key
+sync_enabled=true
+syncthing_id=$peer_st_id
+sync_port=22737
+EOF
+else
+  cat <<EOF
+enabled=true
+syncthing_id=$peer_st_id
+sync_port=22737
+EOF
+fi
+STUB
+chmod +x "$test_dir/bin/ssh"
+
+run_circle add nyc-a2 --yes >/dev/null
+run_circle sync on >/dev/null
+
+st_cfg="$HOME/.local/state/omarchy/circle-syncthing/config.xml"
+[[ -f $st_cfg ]] || fail "sync on creates config.xml"
+[[ -d "$HOME/Circle/.stfolder" ]] || fail "sync on creates ~/Circle/.stfolder"
+grep -q 'version="51"' "$st_cfg" || fail "config.xml uses Syncthing 2 version 51" "$(<"$st_cfg")"
+grep -q "<device id=\"$peer_st_id\" name=\"nyc-a2\"" "$st_cfg" || fail "config.xml includes sync-scoped peer" "$(<"$st_cfg")"
+grep -q "<address>tcp://100.121.105.104:22737</address>" "$st_cfg" || fail "config.xml pins peer Tailscale address and port" "$(<"$st_cfg")"
+grep -q "<globalAnnounceEnabled>false</globalAnnounceEnabled>" "$st_cfg" || fail "config.xml disables global discovery"
+grep -q "<relaysEnabled>false</relaysEnabled>" "$st_cfg" || fail "config.xml disables relays"
+grep -q "<natEnabled>false</natEnabled>" "$st_cfg" || fail "config.xml disables NAT traversal"
+grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail "config.xml locks API to 0600 Unix socket"
+! grep -q "sarah" "$st_cfg" || fail "config.xml never includes guest peers" "$(<"$st_cfg")"
+grep -q -- "--register-peer" "$test_dir/register.log" || fail "sync on pushes local Device ID to ready peers"
+pass "sync on writes locked-down Syncthing 2 config.xml and pairs ready peers"
+
+# Revoking -sync immediately removes peer from config.xml and blocks re-registration.
+run_circle trust nyc-a2 -sync >/dev/null
+! grep -q "$peer_st_id" "$st_cfg" || fail "trust -sync immediately removes peer from config.xml" "$(<"$st_cfg")"
+if run_circle sync --register-peer nyc-a2 "$peer_st_id" 100.121.105.104 22737 >/dev/null 2>&1; then
+  fail "sync --register-peer must refuse a peer whose sync scope was revoked"
+fi
+run_circle trust nyc-a2 +sync >/dev/null
+grep -q "$peer_st_id" "$st_cfg" || fail "trust +sync restores peer to config.xml" "$(<"$st_cfg")"
+pass "trust -sync/+sync reconciles Syncthing config.xml immediately"
+
+# Inbound peer registration adds a sync-only peer when file sharing is on.
+run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null
+grep -q "<device id=\"$peer2_st_id\" name=\"desk\"" "$st_cfg" || fail "sync --register-peer adds device to config.xml" "$(<"$st_cfg")"
+pass "sync --register-peer registers inbound sync device when file sharing is on"
+
+# Removing nyc-a2 immediately drops it from config.xml.
+run_circle remove nyc-a2 >/dev/null 2>&1
+! grep -q "$peer_st_id" "$st_cfg" || fail "remove drops peer from Syncthing config.xml" "$(<"$st_cfg")"
+pass "remove revokes peer from Syncthing config.xml"
+
+# Turning sync off preserves files in ~/Circle and updates status JSON.
+printf 'keep me\n' >"$HOME/Circle/hello.txt"
+run_circle sync off >/dev/null
+[[ -f "$HOME/Circle/hello.txt" ]] || fail "sync off must never delete ~/Circle files"
+sync_json=$(run_circle sync status --json)
+[[ $(jq -r '.enabled' <<<"$sync_json") == "false" ]] || fail "sync status --json reports enabled=false after off" "$sync_json"
+pass "sync off disables service, preserves ~/Circle files, and reports off"

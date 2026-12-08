@@ -17,12 +17,19 @@ CIRCLE_SSH_CONFIG="$CIRCLE_DIR/ssh_config"
 CIRCLE_KNOWN_HOSTS="$CIRCLE_DIR/known_hosts"
 CIRCLE_LOCK_FILE="$CIRCLE_DIR/.circle.lock"
 CIRCLE_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/omarchy-circle-$UID}/omarchy-circle"
+CIRCLE_SYNC_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-syncthing"
+CIRCLE_SYNC_CONFIG="$CIRCLE_SYNC_HOME/config.xml"
+CIRCLE_SYNC_API_KEY_FILE="$CIRCLE_SYNC_HOME/api.key"
+CIRCLE_SYNC_SOCKET="$CIRCLE_RUNTIME_DIR/syncthing.sock"
+CIRCLE_SYNC_FOLDER="${OMARCHY_CIRCLE_FOLDER:-$HOME/Circle}"
+CIRCLE_SYNC_SERVICE="omarchy-circle-sync.service"
 
 CIRCLE_SLUG_PATTERN='^[a-z0-9][a-z0-9._-]{0,62}$'
 CIRCLE_USER_PATTERN='^[a-z_][a-z0-9_-]{0,31}$'
 CIRCLE_HOST_PATTERN='^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$'
 CIRCLE_VIA_PATTERN='^(tailscale|ssh|circle)$'
 CIRCLE_PUBKEY_PATTERN='^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/=]+$'
+CIRCLE_SYNCTHING_ID_PATTERN='^[A-Z2-7]{7}(-[A-Z2-7]{7}){7}$'
 
 CIRCLE_OUTBOUND_SCOPES=(build sync dots theme gliff reach models drop backup accounts)
 CIRCLE_INBOUND_SCOPES=(drop models theme dots shell)
@@ -47,6 +54,29 @@ circle_valid_host() {
 
 circle_valid_via() {
   [[ ${1:-} =~ $CIRCLE_VIA_PATTERN ]]
+}
+
+circle_valid_syncthing_id() {
+  [[ ${1:-} =~ $CIRCLE_SYNCTHING_ID_PATTERN ]]
+}
+
+circle_default_sync_port() {
+  local uid="${UID:-1000}"
+  if (( uid <= 1000 )); then
+    printf '22737\n'
+  else
+    printf '%d\n' $(( 22737 + ((uid - 1000) % 10000) ))
+  fi
+}
+
+circle_xml_escape() {
+  local s="$1"
+  s="${s//&/&amp;}"
+  s="${s//</&lt;}"
+  s="${s//>/&gt;}"
+  s="${s//\"/&quot;}"
+  s="${s//\'/&apos;}"
+  printf '%s' "$s"
 }
 
 circle_valid_pubkey() {
@@ -202,11 +232,12 @@ circle_ensure_config() {
   fi
 
   circle_detect_self_identity
-  local self_name self_arch self_edition tmp
+  local self_name self_arch self_edition self_sync_port tmp
   self_name=$(circle_sanitize_slug "$(uname -n)")
   [[ -n $self_name ]] || self_name="omarchy"
   self_arch=$(uname -m)
   self_edition=$(circle_self_edition)
+  self_sync_port=$(circle_default_sync_port)
 
   tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
   jq -n \
@@ -217,6 +248,7 @@ circle_ensure_config() {
     --arg pubkey "$CIRCLE_SELF_PUBKEY" \
     --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
     --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
+    --argjson sync_port "$self_sync_port" \
     '{
       version: 1,
       transit: "tailscale",
@@ -227,7 +259,13 @@ circle_ensure_config() {
         edition: $edition,
         ssh_pubkey: $pubkey,
         identity_file: $id_file,
-        identity_agent: $id_agent
+        identity_agent: $id_agent,
+        syncthing_id: "",
+        sync_port: $sync_port
+      },
+      sync: {
+        enabled: false,
+        peers: {}
       },
       defaults: {
         build_peer: ""
@@ -507,4 +545,207 @@ circle_tailscale_lookup() {
       }
     ] | .[0] // empty
   ' <<<"$ts_json" 2>/dev/null
+}
+
+circle_self_tailscale_ip() {
+  local ts_json="${1:-}"
+  if [[ -z $ts_json ]]; then
+    ts_json=$(circle_tailscale_status_json) || return 1
+  fi
+  jq -r '
+    (.Self.TailscaleIPs // []) |
+    (map(select(test("^[0-9]+\\."))) | .[0]) // .[0] // empty
+  ' <<<"$ts_json" 2>/dev/null
+}
+
+circle_sync_ensure_identity() {
+  circle_ensure_config
+  install -d -m 700 "$CIRCLE_SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
+  install -d -m 755 "$CIRCLE_SYNC_FOLDER" "$CIRCLE_SYNC_FOLDER/.stfolder"
+
+  if [[ ! -r "$CIRCLE_SYNC_HOME/cert.pem" ]]; then
+    syncthing generate --home "$CIRCLE_SYNC_HOME" >/dev/null
+  fi
+
+  local dev_id
+  dev_id=$(syncthing device-id --home "$CIRCLE_SYNC_HOME" | tr -d '[:space:]')
+  if ! circle_valid_syncthing_id "$dev_id"; then
+    echo "omarchy-circle: invalid local Syncthing device ID '$dev_id'." >&2
+    return 1
+  fi
+
+  if [[ ! -s $CIRCLE_SYNC_API_KEY_FILE ]]; then
+    (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$CIRCLE_SYNC_API_KEY_FILE")
+    chmod 600 "$CIRCLE_SYNC_API_KEY_FILE"
+  fi
+
+  local port
+  port=$(jq -r '.self.sync_port // 0' "$CIRCLE_CONFIG")
+  if ! circle_valid_port "$port"; then
+    port=$(circle_default_sync_port)
+  fi
+
+  circle_jq_update \
+    --arg id "$dev_id" \
+    --argjson port "$port" \
+    '.self.syncthing_id = $id | .self.sync_port = $port'
+}
+
+circle_sync_api_get() {
+  local path="$1"
+  [[ -S $CIRCLE_SYNC_SOCKET && -r $CIRCLE_SYNC_API_KEY_FILE ]] || return 1
+  local api_key
+  api_key=$(<"$CIRCLE_SYNC_API_KEY_FILE")
+  curl -fsS --max-time 3 --unix-socket "$CIRCLE_SYNC_SOCKET" \
+    -H "X-API-Key: $api_key" \
+    "http://localhost$path" 2>/dev/null
+}
+
+# Renders ~/.local/state/omarchy/circle-syncthing/config.xml from circle.json.
+# Sets CIRCLE_SYNC_CONFIG_CHANGED=1 if the file content changed, 0 otherwise.
+circle_sync_render_config() {
+  circle_ensure_config
+  install -d -m 700 "$CIRCLE_SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
+
+  CIRCLE_SYNC_CONFIG_CHANGED=0
+
+  local self_id self_name self_port api_key
+  self_id=$(jq -r '.self.syncthing_id // ""' "$CIRCLE_CONFIG")
+  self_name=$(jq -r '.self.name // "omarchy"' "$CIRCLE_CONFIG")
+  self_port=$(jq -r '.self.sync_port // 0' "$CIRCLE_CONFIG")
+  if ! circle_valid_port "$self_port"; then
+    self_port=$(circle_default_sync_port)
+  fi
+
+  if ! circle_valid_syncthing_id "$self_id"; then
+    echo "omarchy-circle: cannot render Syncthing config without a valid self.syncthing_id." >&2
+    return 1
+  fi
+  if [[ ! -s $CIRCLE_SYNC_API_KEY_FILE ]]; then
+    (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$CIRCLE_SYNC_API_KEY_FILE")
+    chmod 600 "$CIRCLE_SYNC_API_KEY_FILE"
+  fi
+  api_key=$(<"$CIRCLE_SYNC_API_KEY_FILE")
+
+  # Collect deduplicated sync peers:
+  # 1. Machine peers in .peers with "sync" in .outbound and a valid syncthing_id + address.
+  # 2. Inbound sync-only peers in .sync.peers unless overridden by .peers (where -sync wins).
+  local -a peer_rows=()
+  local -A seen_ids=([$self_id]=1)
+  local slug dev_id addr port
+  while IFS=$'\x1f' read -r dev_id slug addr port; do
+    [[ -n $dev_id ]] || continue
+    [[ -n ${seen_ids[$dev_id]:-} ]] && continue
+    circle_valid_syncthing_id "$dev_id" || continue
+    circle_valid_slug "$slug" || continue
+    circle_valid_host "$addr" || continue
+    circle_valid_port "$port" || port=22737
+    seen_ids[$dev_id]=1
+    peer_rows+=("$dev_id"$'\x1f'"$slug"$'\x1f'"$addr"$'\x1f'"$port")
+  done < <(jq -r '
+    (
+      [
+        .peers // {} | to_entries[] |
+        select((.value.kind // "machine") == "machine") |
+        select(((.value.outbound // []) | index("sync")) != null) |
+        {
+          id: (.value.syncthing_id // ""),
+          slug: .key,
+          addr: (
+            if .value.via == "circle" then (.value.circle_ip // "")
+            elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
+            else (.value.ssh_host // "")
+            end
+          ),
+          port: ((.value.sync_port // 22737) | tostring)
+        }
+      ] + [
+        . as $root |
+        .sync.peers // {} | to_entries[] |
+        select(($root.peers // {})[.key] == null) |
+        {
+          id: (.value.syncthing_id // ""),
+          slug: .key,
+          addr: (.value.address // ""),
+          port: ((.value.sync_port // 22737) | tostring)
+        }
+      ]
+    ) | sort_by(.id, .slug)[] |
+    select(.id != "" and .addr != "") |
+    [.id, .slug, .addr, .port] | join("\u001f")
+  ' "$CIRCLE_CONFIG")
+
+  local esc_folder esc_socket esc_self_name tmp
+  esc_folder=$(circle_xml_escape "$CIRCLE_SYNC_FOLDER")
+  esc_socket=$(circle_xml_escape "$CIRCLE_SYNC_SOCKET")
+  esc_self_name=$(circle_xml_escape "$self_name")
+
+  tmp=$(umask 077 && mktemp "$CIRCLE_SYNC_CONFIG.XXXXXX")
+  {
+    printf '<configuration version="51">\n'
+    printf '    <folder id="circle" label="Circle" path="%s" type="sendreceive" rescanIntervalS="3600" fsWatcherEnabled="true">\n' "$esc_folder"
+    printf '        <device id="%s"></device>\n' "$self_id"
+    local row
+    for row in "${peer_rows[@]}"; do
+      IFS=$'\x1f' read -r dev_id slug addr port <<<"$row"
+      printf '        <device id="%s"></device>\n' "$dev_id"
+    done
+    printf '        <versioning type="trashcan">\n'
+    printf '            <param key="cleanoutDays" val="30"></param>\n'
+    printf '        </versioning>\n'
+    printf '    </folder>\n'
+    printf '    <device id="%s" name="%s" compression="metadata"></device>\n' "$self_id" "$esc_self_name"
+    for row in "${peer_rows[@]}"; do
+      IFS=$'\x1f' read -r dev_id slug addr port <<<"$row"
+      local dial_host="$addr"
+      if [[ $dial_host == *:* ]]; then
+        dial_host="[$dial_host]"
+      fi
+      printf '    <device id="%s" name="%s" compression="metadata">\n' "$dev_id" "$slug"
+      printf '        <address>tcp://%s:%s</address>\n' "$dial_host" "$port"
+      printf '    </device>\n'
+    done
+    printf '    <gui enabled="true">\n'
+    printf '        <address>%s</address>\n' "$esc_socket"
+    printf '        <apikey>%s</apikey>\n' "$api_key"
+    printf '        <unixSocketPermissions>0600</unixSocketPermissions>\n'
+    printf '    </gui>\n'
+    printf '    <options>\n'
+    printf '        <listenAddress>tcp://0.0.0.0:%s</listenAddress>\n' "$self_port"
+    printf '        <globalAnnounceEnabled>false</globalAnnounceEnabled>\n'
+    printf '        <localAnnounceEnabled>false</localAnnounceEnabled>\n'
+    printf '        <relaysEnabled>false</relaysEnabled>\n'
+    printf '        <natEnabled>false</natEnabled>\n'
+    printf '        <urAccepted>-1</urAccepted>\n'
+    printf '        <autoUpgradeIntervalH>0</autoUpgradeIntervalH>\n'
+    printf '        <crashReportingEnabled>false</crashReportingEnabled>\n'
+    printf '        <startBrowser>false</startBrowser>\n'
+    printf '    </options>\n'
+    printf '</configuration>\n'
+  } >"$tmp"
+
+  if [[ -r $CIRCLE_SYNC_CONFIG ]] && cmp -s "$tmp" "$CIRCLE_SYNC_CONFIG"; then
+    rm -f -- "$tmp"
+    CIRCLE_SYNC_CONFIG_CHANGED=0
+    return 0
+  fi
+
+  chmod 600 "$tmp"
+  mv "$tmp" "$CIRCLE_SYNC_CONFIG"
+  CIRCLE_SYNC_CONFIG_CHANGED=1
+}
+
+circle_sync_reconcile() {
+  [[ -s $CIRCLE_CONFIG ]] || return 0
+  local enabled self_id
+  enabled=$(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG")
+  self_id=$(jq -r '.self.syncthing_id // ""' "$CIRCLE_CONFIG")
+  if [[ $enabled != "true" ]] || ! circle_valid_syncthing_id "$self_id"; then
+    return 0
+  fi
+
+  circle_sync_render_config
+  if (( CIRCLE_SYNC_CONFIG_CHANGED )) && systemctl --user is-active --quiet "$CIRCLE_SYNC_SERVICE" 2>/dev/null; then
+    systemctl --user restart "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1 || true
+  fi
 }
