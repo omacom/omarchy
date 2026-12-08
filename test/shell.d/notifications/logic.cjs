@@ -290,6 +290,7 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
     [{ app: 'notify-send', urgency: 2 }, true, false, ''],
     [{ app: 'notify-send', urgency: 1 }, true, false, 'silenced'],
     [{ app: 'omarchy-action', urgency: 0 }, true, false, ''],
+    [{ app: 'omasnap', urgency: 0 }, true, false, ''],             // a screenshot just taken still confirms
     [{ app: 'Google', urgency: 1, code: '482913' }, true, false, ''],
     [{ app: 'Slack', urgency: 1 }, false, true, 'fullscreen'],
     [{ app: 'Slack', urgency: 2 }, false, true, 'fullscreen'],
