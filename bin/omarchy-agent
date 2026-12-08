@@ -148,10 +148,10 @@ if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent 
   # package for it and would leave the launch refused.
   if [[ $agent == "afk" ]]; then
     if [[ -t 0 ]]; then
-      omarchy-install-afk-cli --now || exit 1
+      omarchy-install-ai-afk --now || exit 1
     else
       printf -v relaunch '%q ' omarchy-agent "${launch_args[@]}"
-      exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-afk-cli --now && ${relaunch% }"
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-afk --now && ${relaunch% }"
     fi
   elif omarchy-install-ai-cli --package "$agent" &>/dev/null; then
     if [[ -t 0 ]]; then

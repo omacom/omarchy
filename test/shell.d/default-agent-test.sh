@@ -843,22 +843,22 @@ fi
 pass "OpenClaw's agent hands a missing command to its launcher only when the package is there"
 
 # AFK ships from its own release rather than one of Omarchy's packages, so
-# choosing it routes through omarchy-install-afk-cli, and it opens the session
+# choosing it routes through omarchy-install-ai-afk, and it opens the session
 # itself: a prompt and the project go on its command line and it runs inline,
 # where a terminal would only wrap a command that opens a browser tab.
-cat >"$mock_bin/omarchy-install-afk-cli" <<'SH'
+cat >"$mock_bin/omarchy-install-ai-afk" <<'SH'
 #!/bin/bash
 if [[ $1 == "--check" ]]; then
   [[ ${OMARCHY_TEST_AFK_INSTALLED:-false} == "true" ]]
 else
-  printf '%s\n' "install-afk-cli $*" >>"$OMARCHY_TEST_STUB_LOG"
+  printf '%s\n' "install-ai-afk $*" >>"$OMARCHY_TEST_STUB_LOG"
 fi
 SH
 cat >"$mock_bin/afk" <<'SH'
 #!/bin/bash
 printf '%s\0' "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
 SH
-chmod +x "$mock_bin/omarchy-install-afk-cli" "$mock_bin/afk"
+chmod +x "$mock_bin/omarchy-install-ai-afk" "$mock_bin/afk"
 
 : >"$inline_log"
 : >"$launch_log"
@@ -891,7 +891,7 @@ pass "a missing AFK routes through the install terminal"
 : >"$stub_log"
 : >"$inline_log"
 OMARCHY_TEST_AFK_INSTALLED=false omarchy-default-agent --install afk >/dev/null
-grep -Fx "install-afk-cli --now" "$stub_log" >/dev/null ||
+grep -Fx "install-ai-afk --now" "$stub_log" >/dev/null ||
   fail "installing AFK as default agent installs its release"
 mapfile -d '' -t inline_args <"$inline_log"
 [[ ${#inline_args[@]} -gt 0 && ${inline_args[0]} == "open" ]] ||
@@ -909,7 +909,7 @@ printf '%s\n' afk >"$agent_file"
 # launch itself has to succeed for the assertions below to mean anything.
 OMARCHY_TEST_MISSING_COMMAND=afk omarchy-agent </dev/null >/dev/null 2>&1 ||
   fail "launching an AFK that isn't installed succeeds"
-[[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-afk-cli --now && omarchy-agent " ]] ||
+[[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-ai-afk --now && omarchy-agent " ]] ||
   fail "launching an AFK that isn't installed installs its release first" "$(tr '\0' ' ' <"$terminal_log")"
 [[ ! -s $launch_log ]] || fail "an AFK that isn't installed opens no window before it is"
 pass "a missing AFK reinstalls through its own release, then opens"
@@ -959,7 +959,7 @@ installer_path="$installer_bin:$ROOT/bin:/usr/bin:/bin"
 export AFK_TEST_SHA="$asset_sha" AFK_TEST_ASSET="$test_tmp/asset.tar.gz"
 pids=()
 for run in 1 2; do
-  HOME="$installer_home" PATH="$installer_path" bash "$ROOT/bin/omarchy-install-afk-cli" --now \
+  HOME="$installer_home" PATH="$installer_path" bash "$ROOT/bin/omarchy-install-ai-afk" --now \
     >"$test_tmp/install-$run.log" 2>&1 &
   pids+=($!)
 done
