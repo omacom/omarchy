@@ -1,4 +1,4 @@
-echo "Install ssh-tpm-agent so omarchy ssh key can bind this machine's SSH key to its TPM"
+echo "Install ssh-tpm-agent so omarchy security ssh key can bind this machine's SSH key to its TPM"
 
 omarchy-pkg-add ssh-tpm-agent
 

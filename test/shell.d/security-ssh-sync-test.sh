@@ -20,7 +20,7 @@ STUB
 chmod +x "$test_dir/bin/curl"
 
 sync() {
-  PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-ssh-sync" "$@"
+  PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-security-ssh-sync" "$@"
 }
 
 new_key() {

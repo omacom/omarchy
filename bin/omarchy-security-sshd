@@ -145,7 +145,7 @@ prompt_for_github_user() {
     exit 1
   fi
 
-  omarchy-ssh-sync "$username"
+  omarchy-security-ssh-sync "$username"
 }
 
 authorize_pasted_key() {
@@ -211,7 +211,7 @@ setup_sshd() {
   if [[ -n $KEY ]]; then
     authorize_key "$KEY" || exit 1
   elif [[ -n $GITHUB_USER ]]; then
-    omarchy-ssh-sync "$GITHUB_USER"
+    omarchy-security-ssh-sync "$GITHUB_USER"
   else
     from_github=$(omarchy-i18n sshd.keyFromGithub)
     paste_key=$(omarchy-i18n sshd.keyPaste)

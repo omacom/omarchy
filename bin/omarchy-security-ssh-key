@@ -50,7 +50,7 @@ if [[ -f $TPM_KEY.tpm ]]; then
 elif [[ -f $PLAIN_KEY.pub ]]; then
   cat "$PLAIN_KEY.pub"
 elif [[ -e $TPM_DEVICE ]]; then
-  echo "omarchy-ssh-key: this machine has a TPM, but this session can't use it." >&2
+  echo "omarchy-security-ssh-key: this machine has a TPM, but this session can't use it." >&2
   echo "Reboot and log in at the machine, then run this again." >&2
   exit 1
 else

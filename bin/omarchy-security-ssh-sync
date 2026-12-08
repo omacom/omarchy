@@ -2,14 +2,14 @@
 
 # omarchy:summary=Let the SSH keys on a GitHub account log in to this machine, and drop the ones removed there
 # omarchy:args=[<github-username>...]
-# omarchy:examples=omarchy ssh sync dhh | omarchy ssh sync
+# omarchy:examples=omarchy security ssh sync dhh | omarchy security ssh sync
 
 set -e
 
 AUTHORIZED_KEYS="$HOME/.ssh/authorized_keys"
 
 if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-  echo "Usage: omarchy-ssh-sync [<github-username>...]"
+  echo "Usage: omarchy-security-ssh-sync [<github-username>...]"
   echo
   echo "Authorizes every SSH key on the GitHub account to log in to this machine,"
   echo "marking each line github:<username>. Running it again adds keys published"
@@ -30,7 +30,7 @@ sync_user() {
   # A failed or empty fetch never counts as "the account has no keys": that
   # would lock out every machine the moment GitHub is unreachable.
   if ! keys=$(curl -fsSL "https://github.com/$user.keys") || [[ -z $keys ]]; then
-    echo "omarchy-ssh-sync: could not fetch any SSH keys for GitHub user '$user'." >&2
+    echo "omarchy-security-ssh-sync: could not fetch any SSH keys for GitHub user '$user'." >&2
     return 1
   fi
 
@@ -43,7 +43,7 @@ sync_user() {
   done <<<"$keys"
 
   if (( ${#wanted[@]} == 0 )); then
-    echo "omarchy-ssh-sync: no valid SSH keys found for GitHub user '$user'." >&2
+    echo "omarchy-security-ssh-sync: no valid SSH keys found for GitHub user '$user'." >&2
     return 1
   fi
 
@@ -74,13 +74,13 @@ else
 fi
 
 if (( ${#users[@]} == 0 )); then
-  echo "omarchy-ssh-sync: no GitHub account is synced here yet; pass a username." >&2
+  echo "omarchy-security-ssh-sync: no GitHub account is synced here yet; pass a username." >&2
   exit 2
 fi
 
 for user in "${users[@]}"; do
   if ! valid_github_user "$user"; then
-    echo "omarchy-ssh-sync: invalid GitHub username '$user'." >&2
+    echo "omarchy-security-ssh-sync: invalid GitHub username '$user'." >&2
     exit 2
   fi
 done
