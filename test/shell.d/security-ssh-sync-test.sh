@@ -54,3 +54,19 @@ if GITHUB_KEYS="" sync >/dev/null 2>&1; then
 fi
 [[ $(<"$authorized_keys") == "$before" ]] || fail "a failed fetch removes no authorized keys"
 pass "a failed fetch removes no authorized keys"
+
+# A hand-added last line without a newline survives, and so does a hand-added
+# copy of an account key: only a bare copy, as sshd's old import wrote, is taken over.
+printf '%s\n%s' "$desktop github:dhh" "$manual by-hand" >"$authorized_keys"
+GITHUB_KEYS="$desktop"$'\n'"$manual" sync dhh >/dev/null
+grep -qxF "$manual by-hand" "$authorized_keys" || fail "sync keeps a hand-added key on the last line and one also on the account" "$(<"$authorized_keys")"
+GITHUB_KEYS="$desktop" sync dhh >/dev/null
+grep -qxF "$manual by-hand" "$authorized_keys" || fail "a hand-added key stays after it leaves the account" "$(<"$authorized_keys")"
+pass "sync keeps hand-added keys, even ones that are also on the account"
+
+# GitHub usernames are case-insensitive, so a key marked under one spelling is
+# still removed when the account is synced under another.
+printf '%s\n' "$retired github:DHH" "$desktop github:DHH" >"$authorized_keys"
+GITHUB_KEYS="$desktop" sync dhh >/dev/null
+! grep -qF "$retired" "$authorized_keys" || fail "sync removes a key marked under another spelling of the username" "$(<"$authorized_keys")"
+pass "sync matches GitHub usernames case-insensitively"

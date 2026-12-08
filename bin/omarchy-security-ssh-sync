@@ -15,6 +15,10 @@ if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
   echo "marking each line github:<username>. Running it again adds keys published"
   echo "since and removes ones deleted from the account; keys you added yourself"
   echo "are left alone. Without a username, it syncs the accounts already marked."
+  echo
+  echo "An account with no keys left is refused rather than synced, so an empty"
+  echo "answer from GitHub can't lock you out. To revoke its last key, delete its"
+  echo "github:<username> line from ~/.ssh/authorized_keys."
   exit 0
 fi
 
@@ -24,13 +28,15 @@ valid_github_user() {
 }
 
 sync_user() {
-  local user="$1" keys line type blob comment merged
+  # GitHub usernames are case-insensitive, so the marker is always lowercase.
+  local user="${1,,}" keys line type blob comment target merged
   local -A wanted=()
 
   # A failed or empty fetch never counts as "the account has no keys": that
   # would lock out every machine the moment GitHub is unreachable.
   if ! keys=$(curl -fsSL "https://github.com/$user.keys") || [[ -z $keys ]]; then
     echo "omarchy-security-ssh-sync: could not fetch any SSH keys for GitHub user '$user'." >&2
+    echo "If the account has no keys left, delete its github:$user lines from $AUTHORIZED_KEYS by hand." >&2
     return 1
   fi
 
@@ -48,19 +54,28 @@ sync_user() {
   fi
 
   # Keep every line that isn't this account's: other accounts, hand-added keys.
-  # An unmarked copy of one of its keys is replaced, so it can be removed later.
-  merged=$(mktemp "$AUTHORIZED_KEYS.XXXXXX")
-  while IFS= read -r line; do
+  # A bare copy of one of its keys, with no comment, is what sshd's GitHub
+  # import wrote before sync existed, so it is taken over to be removed later.
+  # A copy with a comment was added by hand and stays.
+  target=$(readlink -f "$AUTHORIZED_KEYS")
+  merged=$(mktemp "$target.XXXXXX")
+  trap 'rm -f "$merged"' EXIT
+  while IFS= read -r line || [[ -n $line ]]; do
     read -r type blob comment <<<"$line"
-    if [[ $comment != "github:$user" && -z ${wanted["$type $blob"]:-} ]]; then
-      printf '%s\n' "$line"
+    if [[ ${comment,,} == "github:$user" ]]; then
+      continue
     fi
+    if [[ -z $comment && -n ${wanted["$type $blob"]:-} ]]; then
+      continue
+    fi
+    printf '%s\n' "$line"
   done <"$AUTHORIZED_KEYS" >"$merged"
   printf "%s github:$user\n" "${!wanted[@]}" | sort >>"$merged"
 
-  # Written through rather than moved over, so a symlinked authorized_keys stays one.
-  cat "$merged" >"$AUTHORIZED_KEYS"
-  rm -f "$merged"
+  # Moved over the link's target, so a symlinked authorized_keys stays one and
+  # an interrupted write never leaves it empty.
+  mv "$merged" "$target"
+  trap - EXIT
 }
 
 install -d -m 700 "$HOME/.ssh"
@@ -70,7 +85,7 @@ chmod 600 "$AUTHORIZED_KEYS"
 if (( $# > 0 )); then
   users=("$@")
 else
-  mapfile -t users < <(grep -oE ' github:[A-Za-z0-9-]+$' "$AUTHORIZED_KEYS" | cut -d: -f2 | sort -u)
+  mapfile -t users < <(grep -oE ' github:[A-Za-z0-9-]+$' "$AUTHORIZED_KEYS" | cut -d: -f2 | tr '[:upper:]' '[:lower:]' | sort -u)
 fi
 
 if (( ${#users[@]} == 0 )); then

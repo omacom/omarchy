@@ -1,9 +1,16 @@
 echo "Install ssh-tpm-agent so omarchy security ssh key can bind this machine's SSH key to its TPM"
 
+tpm_rule=/etc/udev/rules.d/71-omarchy-tpm-uaccess.rules
+
+if [[ ! -r $tpm_rule ]]; then
+  echo "Waiting for omarchy-settings to ship $tpm_rule"
+  exit 75
+fi
+
 omarchy-pkg-add ssh-tpm-agent
 
-# omarchy-settings ships the rule that lets the desktop user reach the TPM, but
-# it only tags the device on an event, which otherwise waits for the next boot.
-if [[ -e /dev/tpmrm0 ]]; then
+# The rule only tags the device on an event, which otherwise waits for the next boot.
+if [[ -e /dev/tpmrm0 && -d /run/udev ]] && ! systemd-detect-virt --chroot -q 2>/dev/null; then
+  sudo udevadm control --reload
   sudo udevadm trigger --action=change /dev/tpmrm0
 fi
