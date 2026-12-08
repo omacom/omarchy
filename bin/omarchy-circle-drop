@@ -84,7 +84,7 @@ for item in "${FILES[@]}"; do
     SEND_PATHS+=("$archive")
     SEND_NAMES+=("$base.tar.gz")
   elif [[ -f $item ]]; then
-    SEND_PATHS+=("$item")
+    SEND_PATHS+=("$(realpath -- "$item")")
     SEND_NAMES+=("$(basename -- "$item")")
   else
     echo "omarchy-circle-drop: unsupported file type: $item" >&2

@@ -200,6 +200,14 @@ MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_test_dir" OMARCHY_CIRCLE_NO_NO
   fail "Drop sends the second folder's own contents"
 pass "Drop archives two dash-prefixed folders with the same name independently"
 
+printf 'plain file\n' >"$test_dir/--"
+(
+  cd "$test_dir"
+  MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_test_dir" OMARCHY_CIRCLE_NO_NOTIFY=1 +    run_circle drop nyc-a2 -- >/dev/null
+)
+[[ $(<"$drop_test_dir/--") == "plain file" ]] || fail "Drop sends a file named --"
+pass "Drop handles a file named -- without confusing it with the stream argument separator"
+
 # Re-adding the same peer when host key changed must fail loudly.
 if MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 >/dev/null 2>&1; then
   fail "add must reject a changed host key for an already-pinned peer"
