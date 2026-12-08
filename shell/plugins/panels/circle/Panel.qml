@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -611,10 +610,14 @@ Panel {
               clip: true
               spacing: Style.space(4)
               model: circle.peers
+              currentIndex: root.focusSection === "peers" ? root.peerIndex : -1
               boundsBehavior: Flickable.StopAtBounds
               flickableDirection: Flickable.VerticalFlick
               interactive: contentHeight > height
               ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+              onCurrentIndexChanged: {
+                if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+              }
 
               delegate: CirclePeerRow {
                 required property var modelData
@@ -724,10 +727,14 @@ Panel {
                 clip: true
                 spacing: Style.space(4)
                 model: circle.candidates
+                currentIndex: root.focusSection === "candidates" ? root.candidateIndex : -1
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
                 interactive: contentHeight > height
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                onCurrentIndexChanged: {
+                  if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+                }
 
                 delegate: CandidateRow {
                   required property var modelData
@@ -846,8 +853,8 @@ Panel {
 
       // 8px status dot: filled accent = online, hollow = excluded from sync, dim = offline, urgent = attention.
       Rectangle {
-        width: Style.space(8)
-        height: width
+        implicitWidth: Style.space(8)
+        implicitHeight: implicitWidth
         radius: width / 2
         Layout.alignment: Qt.AlignVCenter
         color: {
@@ -994,8 +1001,8 @@ Panel {
       spacing: Style.space(10)
 
       Rectangle {
-        width: Style.space(8)
-        height: width
+        implicitWidth: Style.space(8)
+        implicitHeight: implicitWidth
         radius: width / 2
         color: candidate && candidate.reach === "local" ? "transparent" : Commons.Color.accent
         border.width: candidate && candidate.reach === "local" ? 1.5 : 0
