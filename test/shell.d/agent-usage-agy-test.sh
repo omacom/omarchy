@@ -152,14 +152,18 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
 # deadline. This is an auth failure even though there is no JSON response.
 import shlex
 import signal
+import subprocess
+from unittest.mock import patch
 
 def detached_child_script(pid_file, body):
+  pid_tmp = pid_file.with_suffix(".tmp")
   code = (
     "import os, signal, time; "
     "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
     "dn = os.open(os.devnull, os.O_RDWR); "
     "[os.dup2(dn, fd) for fd in (0, 1, 2)]; os.close(dn); "
-    f"open({str(pid_file)!r}, 'w').write(f'{{os.getpid()}}\\n'); "
+    f"f = open({str(pid_tmp)!r}, 'w'); f.write(f'{{os.getpid()}}\\n'); f.close(); "
+    f"os.replace({str(pid_tmp)!r}, {str(pid_file)!r}); "
     "time.sleep(60)"
   )
   return (
@@ -169,11 +173,35 @@ def detached_child_script(pid_file, body):
     f"{body}"
   )
 
+def coordinated_timeout(ready_file):
+  orig_popen = subprocess.Popen
+  def start(*args, **kwargs):
+    proc = orig_popen(*args, **kwargs)
+    cmd = args[0] if args else kwargs.get("args", ())
+    if not cmd or Path(cmd[0]).name != "agy":
+      return proc
+    orig_communicate = proc.communicate
+    waited = False
+    def communicate(input=None, timeout=None):
+      nonlocal waited
+      if not waited and timeout is not None:
+        waited = True
+        deadline = time.monotonic() + 10
+        while not ready_file.exists():
+          if time.monotonic() >= deadline:
+            raise AssertionError(f"probe did not signal readiness: {ready_file}")
+          time.sleep(0.01)
+        return orig_communicate(input=input, timeout=0.05)
+      return orig_communicate(input=input, timeout=timeout)
+    proc.communicate = communicate
+    return proc
+  return patch.object(subprocess, "Popen", side_effect=start)
+
 def process_gone(pid_file):
   pid = int(pid_file.read_text().strip())
   stat_path = Path(f"/proc/{pid}/stat")
   try:
-    for _ in range(50):
+    for _ in range(500):
       try:
         os.kill(pid, 0)
       except ProcessLookupError:
@@ -194,17 +222,17 @@ browser = home() / "bin" / "xdg-open"
 browser.write_text('#!/bin/bash\n: > "$HOME/browser-opened"\n')
 browser.chmod(0o755)
 
-mod = load_collector("agy")
-mod.PROBE_TIMEOUT = 0.3
+auth_ready = home() / "auth-ready"
 agy_bin.write_text(
   "#!/bin/bash\n"
   "xdg-open 'https://example.test/'\n"
   "printf 'Authentication required. Please visit the URL to log in:\\n' >&2\n"
-  "exec /usr/bin/sleep 10\n"
+  ": > \"$HOME/auth-ready.tmp\" && /usr/bin/mv \"$HOME/auth-ready.tmp\" \"$HOME/auth-ready\"\n"
+  "exec /usr/bin/sleep 60\n"
 )
 agy_bin.chmod(0o755)
-with FakeHttp({}) as http:
-  record = run_main(mod, "--force")
+with coordinated_timeout(auth_ready), FakeHttp({}) as http:
+  record = collect("agy", "--force")
 check("the background agy probe does not hand the sign-in URL to the browser",
       not (home() / "browser-opened").exists())
 expect("an agy sign-in prompt at the deadline keeps stale limits without scheduling a retry",
@@ -212,12 +240,10 @@ expect("an agy sign-in prompt at the deadline keeps stale limits without schedul
        ("Sign-in expired", True, 3, False, []), record)
 
 timeout_pid = home() / "timeout-mcp.pid"
-mod = load_collector("agy")
-mod.PROBE_TIMEOUT = 0.5
-agy_bin.write_text(detached_child_script(timeout_pid, "exec /usr/bin/sleep 10\n"))
+agy_bin.write_text(detached_child_script(timeout_pid, "exec /usr/bin/sleep 60\n"))
 agy_bin.chmod(0o755)
-with FakeHttp({}) as http:
-  record = run_main(mod, "--force")
+with coordinated_timeout(timeout_pid), FakeHttp({}) as http:
+  record = collect("agy", "--force")
 expect("a silent agy timeout still schedules a retry and kills spawned descendants",
        (record["retryAdvised"], record["limitsStale"], http.requests, process_gone(timeout_pid)),
        (True, True, [], True), record)
