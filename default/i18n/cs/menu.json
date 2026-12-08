@@ -476,13 +476,8 @@
     "label": "Otisk prstu"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Bezpečnostní klíč",
+    "description": "Použít YubiKey nebo jiný klíč FIDO2 pro sudo a výzvy správce"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -794,10 +789,7 @@
     "label": "Otisk prstu"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Bezpečnostní klíč"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Zveřejnit klíč SSH na GitHubu",
+    "description": "Vytvořit SSH klíč tohoto počítače a přidat ho na GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Zrušit klíč SSH na GitHubu",
+    "description": "Smazat z GitHubu SSH klíč tohoto nebo ztraceného počítače"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synchronizovat klíče SSH z GitHubu",
+    "description": "Umožnit zde přihlášení klíčům SSH z GitHubu a odebrat ty tam odstraněné"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Povolit přihlášení SSH",
+    "description": "Umožnit ostatním počítačům přihlášení k tomuto počítači přes SSH autorizovaným klíčem"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Zastavit přihlášení SSH",
+    "description": "Vypnout server SSH a zavřít jeho port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Přepnout SSH na TPM",
+    "description": "Nahradit agenta SSH gcr agentem TPM, který uchovává klíč tohoto počítače"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Vypnout agenta SSH gcr",
+    "description": "Zastavit agenta SSH gcr, aby SSH používalo vámi nastaveného agenta"
   }
 }

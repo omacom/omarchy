@@ -476,13 +476,8 @@
     "label": "ফিঙ্গারপ্রিন্ট"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "নিরাপত্তা কী",
+    "description": "sudo ও অ্যাডমিন প্রম্পটে YubiKey বা অন্য FIDO2 কী ব্যবহার করুন"
   },
   "setup.security.sudoless-docker": {
     "label": "sudo ছাড়া Docker"
@@ -794,10 +789,7 @@
     "label": "ফিঙ্গারপ্রিন্ট"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "নিরাপত্তা কী"
   },
   "remove.security.sudoless-docker": {
     "label": "sudo ছাড়া Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "সিকিউর বুট"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub-এ SSH কী প্রকাশ",
+    "description": "এই কম্পিউটারের SSH কী তৈরি করে GitHub-এ যোগ করুন"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub-এ SSH কী বাতিল",
+    "description": "GitHub থেকে এই বা হারানো কম্পিউটারের SSH কী মুছে ফেলুন"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub থেকে SSH কী সিঙ্ক",
+    "description": "GitHub-এর SSH কী দিয়ে এখানে লগইন করতে দিন, আর সেখানে সরানোগুলো বাদ দিন"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH লগইন অনুমোদন",
+    "description": "অনুমোদিত কী দিয়ে অন্য কম্পিউটারকে SSH-এ এখানে লগইন করতে দিন"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH লগইন বন্ধ",
+    "description": "SSH সার্ভার বন্ধ করে এর পোর্ট বন্ধ করুন"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH TPM-এ বদলান",
+    "description": "gcr-এর SSH এজেন্ট বদলে এই কম্পিউটারের কী ধারণকারী TPM এজেন্ট ব্যবহার করুন"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH এজেন্ট বন্ধ",
+    "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
   }
 }

@@ -476,13 +476,8 @@
     "label": "بصمة الإصبع"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "وكيل SSH"
+    "label": "مفتاح الأمان",
+    "description": "استخدم YubiKey أو أي مفتاح FIDO2 آخر لأوامر sudo ومطالبات المسؤول"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -794,10 +789,7 @@
     "label": "بصمة الإصبع"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "مفتاح الأمان"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "وكيل SSH"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "الإقلاع الآمن"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "نشر مفتاح SSH على GitHub",
+    "description": "إنشاء مفتاح SSH لهذا الكمبيوتر وإضافته إلى GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "إلغاء مفتاح SSH على GitHub",
+    "description": "حذف مفتاح SSH لهذا الكمبيوتر أو لكمبيوتر مفقود من GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "مزامنة مفاتيح SSH من GitHub",
+    "description": "اجعل مفاتيح SSH على GitHub تسجّل الدخول هنا، وأزل المحذوفة من هناك"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "السماح بدخول SSH",
+    "description": "السماح لأجهزة أخرى بتسجيل الدخول إلى هذا الجهاز عبر SSH بمفتاح مصرّح به"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "إيقاف دخول SSH",
+    "description": "إيقاف خادم SSH وإغلاق منفذه"
+  },
+  "setup.security.ssh.switch": {
+    "label": "تبديل SSH إلى TPM",
+    "description": "استبدال وكيل SSH في gcr بوكيل TPM الذي يحتفظ بمفتاح هذا الكمبيوتر"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "إيقاف وكيل SSH في gcr",
+    "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
   }
 }

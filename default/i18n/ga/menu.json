@@ -476,13 +476,8 @@
     "label": "Lorg méire"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Gníomhaire SSH"
+    "label": "Eochair Slándála",
+    "description": "Úsáid YubiKey nó eochair FIDO2 eile le haghaidh sudo agus prasanna riaracháin"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker gan sudo"
@@ -794,10 +789,7 @@
     "label": "Lorg méire"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Eochair Slándála"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker gan sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Tosú Slán"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Foilsigh Eochair SSH ar GitHub",
+    "description": "Cruthaigh eochair SSH an ríomhaire seo agus cuir í le GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Cúlghair Eochair SSH ar GitHub",
+    "description": "Scrios eochair SSH an ríomhaire seo nó ríomhaire caillte ó GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sioncronaigh Eochracha SSH ó GitHub",
+    "description": "Lig do na heochracha SSH ar GitHub logáil isteach anseo, agus bain na cinn a scriosadh ann"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Ceadaigh Logálacha SSH",
+    "description": "Lig do ríomhairí eile logáil isteach sa ríomhaire seo thar SSH le heochair údaraithe"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stad Logálacha SSH",
+    "description": "Múch an freastalaí SSH agus dún a phort"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Aistrigh SSH go TPM",
+    "description": "Cuir an gníomhaire TPM a choinníonn eochair an ríomhaire seo in ionad ghníomhaire SSH gcr"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Múch Gníomhaire SSH gcr",
+    "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin"
   }
 }

@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Nastavenie čítačky odtlačkov prstov",
   "firstRun.keybindingsBody": "Super + K pre prehľad skratiek.\nSuper + Space pre ponuku Omarchy.",
   "firstRun.keybindingsTitle": "Naučte sa klávesové skratky",
+  "firstRun.recoveryKeyBody": "Váš disk je viazaný na tento počítač. Uložte si tento kľúč pre prípad opravy alebo resetu.",
+  "firstRun.recoveryKeyTitle": "Uložte si kľúč na obnovenie disku",
   "firstRun.themeBody": "Zmeňte ju kedykoľvek pomocou Super + Ctrl + T",
   "firstRun.themeTitle": "Vyskúšajte inú tému",
   "firstRun.wifiBody": "Kliknutím nastavíte bezdrôtovú sieť.",

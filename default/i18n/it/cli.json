@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Configura il lettore di impronte",
   "firstRun.keybindingsBody": "Super + K per l'elenco delle scorciatoie.\nSuper + Space per il menu Omarchy.",
   "firstRun.keybindingsTitle": "Impara le scorciatoie",
+  "firstRun.recoveryKeyBody": "Il disco è legato a questo computer. Salva questa chiave in caso di riparazione o ripristino.",
+  "firstRun.recoveryKeyTitle": "Salva la chiave di ripristino del disco",
   "firstRun.themeBody": "Cambialo quando vuoi con Super + Ctrl + T",
   "firstRun.themeTitle": "Prova un tema diverso",
   "firstRun.wifiBody": "Fai clic per configurare la rete wireless.",

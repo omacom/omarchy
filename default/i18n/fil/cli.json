@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "I-setup ang Fingerprint Reader",
   "firstRun.keybindingsBody": "Super + K para sa cheatsheet.\nSuper + Space para sa Omarchy Menu.",
   "firstRun.keybindingsTitle": "Alamin ang Keybindings",
+  "firstRun.recoveryKeyBody": "Naka-lock ang disk mo sa computer na ito. I-save ang key na ito sakaling kailangang ayusin o i-reset.",
+  "firstRun.recoveryKeyTitle": "I-save ang disk recovery key mo",
   "firstRun.themeBody": "Palitan ito anumang oras gamit ang Super + Ctrl + T",
   "firstRun.themeTitle": "Subukan ang ibang theme",
   "firstRun.wifiBody": "I-click para i-configure ang wireless network.",

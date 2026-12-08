@@ -4,25 +4,332 @@
 # are the command, already split on spaces. The exit status goes back to the
 # `plymouth ask-for-password` that is waiting for it.
 #
-# The attempt runs in the background, apart from this script, which Quickshell
-# kills when it exits (Escape, or sway going away): an unlock under way is
-# never cut short, and its answer still arrives.
+# When the target LUKS2 device has an Omarchy-owned systemd-tpm2 PIN token:
+#   - A 256-bit systemd-recovery key (8 groups of 8 lowercase letters) bypasses
+#     TPM2 so recovery after a BIOS/PCR 7 change never burns TPM lockout strikes.
+#   - Any other passphrase unlocks via the Omarchy TPM2 token (~370ms via
+#     /dev/tpm0). If the drive still carries a bare passphrase slot, a TPM2
+#     failure falls back to the original command; on a TPM2-only drive (no bare
+#     passphrase slot), a wrong passphrase returns immediately so the next try
+#     can retry TPM2 cleanly.
+#
+# The attempt runs in the background, apart from this script, which the splash
+# may stop when dismissed: an unlock under way is never cut short, and its
+# answer still arrives.
 
 run=/run/omarchy-splash
-id=$1
-shift
+tpm_token_plugin=${OMARCHY_TPM2_TOKEN_PLUGIN:-/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so}
+console_mode=0
+if [ "${1:-}" = "--console" ]; then
+  console_mode=1
+  shift
+else
+  id=$1
+  shift
+fi
+
+has_tpm2_device() {
+  local dev
+  for dev in /dev/tpmrm*; do
+    [ -e "$dev" ] && return 0
+  done
+  return 1
+}
+
+# Print the LUKS device path if "$@" is a `cryptsetup open|luksOpen` command.
+cryptsetup_device() {
+  local open="" skip="" arg
+  case $1 in
+    cryptsetup | */cryptsetup) shift ;;
+    *) return 1 ;;
+  esac
+  for arg in "$@"; do
+    if [ -n "$skip" ]; then
+      skip=""
+    elif [ -z "$open" ]; then
+      case $arg in open | luksOpen) open=1 ;; esac
+    else
+      case $arg in
+        --type | -M | --key-file | -d | --sector-size | --token-type | --token-id) skip=1 ;;
+        -*) ;;
+        *)
+          printf '%s\n' "$arg"
+          return 0
+          ;;
+      esac
+    fi
+  done
+  return 1
+}
+
+# Print "<token_id> <has_bare_passphrase_slot>" when the LUKS2 device has an
+# Omarchy-owned systemd-tpm2 PIN token and both the TPM2 device and cryptsetup
+# token plugin are present. Targeting the exact token ID avoids trying unrelated
+# user-enrolled TPM2 tokens with different PINs.
+omarchy_tpm2_probe() {
+  local device=$1
+  [ -n "$device" ] || return 1
+  [ -f "$tpm_token_plugin" ] || return 1
+  has_tpm2_device || return 1
+  # Read the LUKS2 JSON metadata directly rather than human-readable luksDump,
+  # because libcryptsetup-token-systemd-tpm2 writes token fields to stderr.
+  cryptsetup luksDump --dump-json-metadata "$device" 2>/dev/null | awk '
+    /^  "keyslots":[ \t]*\{[ \t]*$/ { section = "keyslots"; next }
+    /^  "tokens":[ \t]*\{[ \t]*$/ { section = "tokens"; next }
+    section != "" && /^  \}/ { section = ""; next }
+
+    section == "keyslots" && /^    "[0-9]+":[ \t]*\{/ {
+      kid = $0
+      sub(/^    "/, "", kid)
+      sub(/".*$/, "", kid)
+      ks[kid] = 1
+      next
+    }
+
+    section == "tokens" && /^    "[0-9]+":[ \t]*\{/ {
+      tid = $0
+      sub(/^    "/, "", tid)
+      sub(/".*$/, "", tid)
+      ttype = ""; is_pin = 0; tslot = ""; in_ks = 0
+      if ($0 !~ /\}[,]?[ \t]*$/) next
+    }
+    section == "tokens" && /"type":[ \t]*"/ {
+      s = $0
+      sub(/.*"type":[ \t]*"/, "", s)
+      sub(/".*$/, "", s)
+      ttype = s
+    }
+    section == "tokens" && /"tpm2-pin":[ \t]*true/ { is_pin = 1 }
+    section == "tokens" && /"keyslots":[ \t]*\[/ {
+      if ($0 ~ /"keyslots":[ \t]*\[[ \t]*"[0-9]+"/) {
+        s = $0
+        sub(/.*"keyslots":[ \t]*\[[ \t]*"/, "", s)
+        sub(/".*$/, "", s)
+        tslot = s
+      } else {
+        in_ks = 1
+      }
+      if ($0 !~ /\}[,]?[ \t]*$/) next
+    }
+    section == "tokens" && in_ks && /\]/ { in_ks = 0; next }
+    section == "tokens" && in_ks && /"[0-9]+"/ {
+      s = $0
+      sub(/^[^"]*"/, "", s)
+      sub(/".*$/, "", s)
+      if (s != "") {
+        tok_ks[s] = 1
+        if (tslot == "") tslot = s
+      }
+      next
+    }
+    section == "tokens" && (/^    \}/ || ($0 ~ /^    "[0-9]+":[ \t]*\{/ && $0 ~ /\}[,]?[ \t]*$/)) {
+      if (tslot != "") tok_ks[tslot] = 1
+      if (ttype == "omarchy-tpm2" && tslot != "") {
+        owned[tslot] = 1
+      } else if (ttype == "systemd-tpm2" && is_pin && tslot != "") {
+        pin_tid[tslot] = tid
+      }
+      tid = ""; ttype = ""; is_pin = 0; tslot = ""; in_ks = 0
+    }
+    END {
+      chosen = ""
+      for (slot in owned) {
+        if (slot in pin_tid) {
+          chosen = pin_tid[slot]
+          break
+        }
+      }
+      if (chosen == "") exit 1
+      has_bare = 0
+      for (kid in ks) {
+        if (!(kid in tok_ks)) {
+          has_bare = 1
+          break
+        }
+      }
+      printf "%s %d\n", chosen, has_bare
+      exit 0
+    }
+  '
+}
+
+# Whether the file $1 holds a recovery key — either Omarchy's 24-character
+# recovery key (6 groups of 4 uppercase alphanumerics, matching macOS FileVault)
+# or a legacy 64-character systemd-recovery modhex key (8 groups of 8).
+is_recovery_key_file() {
+  grep -Eq '^([A-Z2-9]{4}(-[A-Z2-9]{4}){5}|[a-z]{8}(-[a-z]{8}){7})$' "$1" 2>/dev/null
+}
+
+# Linux's in-kernel TPM resource manager (/dev/tpmrm0) runs TPM2_ContextLoad +
+# TPM2_ContextSave around every command for every active object and session,
+# adding ~1.2s of overhead on discrete TPM 2.0 chips (e.g. ST33). During early
+# boot nothing else shares the TPM, and libcryptsetup-token-systemd-tpm2 flushes
+# all transient handles and sessions on both success and failure. Bind /dev/tpm0
+# over /dev/tpmrm0 in a private mount namespace so cryptsetup talks directly to
+# the TPM, falling back cleanly to /dev/tpmrm0 if /dev/tpm0 is unavailable.
+run_tpm2_direct() {
+  if [ -c /dev/tpm0 ] && [ -c /dev/tpmrm0 ] && [ -r /dev/tpm0 ] && command -v unshare >/dev/null 2>&1; then
+    unshare -m sh -c '
+      mount --make-rprivate / 2>/dev/null || true
+      if ( : </dev/tpm0 ) 2>/dev/null; then
+        mount --bind /dev/tpm0 /dev/tpmrm0 2>/dev/null || true
+      fi
+      exec "$@"
+    ' _ "$@"
+  else
+    "$@"
+  fi
+}
+
+# Run the cryptsetup open command via the specific Omarchy systemd-tpm2 token ID
+# using the passphrase stored in $1, dropping --key-file=- (which bypasses PIN tokens).
+run_tpm2_attempt() {
+  local pwfile=$1 token_id=$2 n injected=0 skip=0 arg
+  shift 2
+  n=$#
+  while [ "$n" -gt 0 ]; do
+    arg=$1
+    shift
+    n=$((n - 1))
+    if [ "$skip" = 1 ]; then
+      skip=0
+      continue
+    fi
+    case $arg in
+      --key-file=*) continue ;;
+      --key-file | -d) skip=1; continue ;;
+      open | luksOpen)
+        set -- "$@" "$arg"
+        if [ "$injected" = 0 ]; then
+          set -- "$@" --token-only --token-id="$token_id"
+          injected=1
+        fi
+        continue
+        ;;
+    esac
+    set -- "$@" "$arg"
+  done
+  [ "$injected" = 1 ] || return 1
+  run_tpm2_direct "$@" <"$pwfile"
+}
+
+exec_console_plain() {
+  local count=$# i=0 arg
+  while [ "$i" -lt "$count" ]; do
+    arg=$1
+    shift
+    i=$((i + 1))
+    case $arg in
+      --key-file=- | -d-) continue ;;
+      --key-file | -d)
+        if [ "$i" -lt "$count" ] && [ "$1" = "-" ]; then
+          shift
+          i=$((i + 1))
+          continue
+        fi
+        ;;
+    esac
+    set -- "$@" "$arg"
+  done
+  exec "$@"
+}
+
+if [ "$console_mode" = 1 ]; then
+  device=$(cryptsetup_device "$@" 2>/dev/null || true)
+  probe="" token_id="" has_bare=0
+  if [ -n "$device" ]; then
+    probe=$(omarchy_tpm2_probe "$device" 2>/dev/null || true)
+    if [ -n "$probe" ]; then
+      token_id=${probe%% *}
+      has_bare=${probe#* }
+    fi
+  fi
+  [ -n "$token_id" ] || exec_console_plain "$@"
+
+  pw=""
+  rrc=0
+  if [ -t 0 ]; then
+    printf 'Enter passphrase for %s: ' "$device" >&2
+    IFS= read -s -r pw || rrc=$?
+    printf '\n' >&2
+  else
+    IFS= read -r pw || rrc=$?
+  fi
+  if [ "$rrc" -ne 0 ] && [ -z "$pw" ]; then
+    exit 2
+  fi
+
+  mkdir -p "$run"
+  pwfile="$run/pw.$$"
+  trap 'rm -f "$pwfile"' EXIT
+  ( umask 077; printf '%s' "$pw" >"$pwfile" )
+  pw=""
+  if is_recovery_key_file "$pwfile"; then
+    if "$@" <"$pwfile" >/dev/null 2>&1; then
+      status=0
+    elif run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
+      status=0
+    else
+      echo "No key available with this passphrase." >&2
+      status=2
+    fi
+  elif run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
+    status=0
+  elif [ "$has_bare" = 1 ]; then
+    "$@" <"$pwfile"
+    status=$?
+  else
+    echo "No key available with this passphrase." >&2
+    status=2
+  fi
+  rm -f "$pwfile"
+  exit "$status"
+fi
 
 # A non-interactive shell gives a background job /dev/null for its stdin,
 # unless that comes from another descriptor.
 exec 3<&0
 (
-  exec 3<&-
-  "$@"
-  status=$?
+  device=$(cryptsetup_device "$@" 2>/dev/null || true)
+  probe="" token_id="" has_bare=0
+  if [ -n "$device" ]; then
+    probe=$(omarchy_tpm2_probe "$device" 2>/dev/null || true)
+    if [ -n "$probe" ]; then
+      token_id=${probe%% *}
+      has_bare=${probe#* }
+    fi
+  fi
+  if [ -n "$token_id" ]; then
+    pwfile="$run/pw.$$"
+    trap 'rm -f "$pwfile"' EXIT
+    ( umask 077; cat >"$pwfile" ) <&3
+    exec 3<&-
+    if is_recovery_key_file "$pwfile"; then
+      if "$@" <"$pwfile"; then
+        status=0
+      elif run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
+        status=0
+      else
+        status=2
+      fi
+    elif run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
+      status=0
+    elif [ "$has_bare" = 1 ]; then
+      "$@" <"$pwfile"
+      status=$?
+    else
+      status=2
+    fi
+    rm -f "$pwfile"
+  else
+    exec 0<&3 3<&-
+    "$@"
+    status=$?
+  fi
   # The dot is the byte ask-for-password waits for with a time limit.
   printf '.%s %s\n' "$id" "$status" >"$run/result"
   exit "$status"
-) <&3 &
+) &
 attempt=$!
 exec 3<&-
 

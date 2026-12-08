@@ -476,13 +476,8 @@
     "label": "Vingerafdruk"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Beveiligingssleutel",
+    "description": "Gebruik een YubiKey of andere FIDO2-sleutel voor sudo- en beheerdersprompts"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker zonder sudo"
@@ -794,10 +789,7 @@
     "label": "Vingerafdruk"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Beveiligingssleutel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker zonder sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Beveiligd opstarten"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH-sleutel naar GitHub publiceren",
+    "description": "Maak de SSH-sleutel van deze computer aan en voeg deze toe aan GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "SSH-sleutel op GitHub intrekken",
+    "description": "Verwijder de SSH-sleutel van deze of een verloren computer van GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH-sleutels van GitHub synchroniseren",
+    "description": "Sta inloggen hier toe met de SSH-sleutels op GitHub en verwijder de daar verwijderde sleutels"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH-inloggen toestaan",
+    "description": "Laat andere computers met een geautoriseerde sleutel via SSH op deze computer inloggen"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH-inloggen stoppen",
+    "description": "Schakel de SSH-server uit en sluit de poort"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH naar TPM overschakelen",
+    "description": "Vervang de SSH-agent van gcr door de TPM-agent met de sleutel van deze computer"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH-agent uitschakelen",
+    "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt"
   }
 }

@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "فنگر پرنٹ ریڈر سیٹ کریں",
   "firstRun.keybindingsBody": "چیٹ شیٹ کے لیے Super + K۔\nOmarchy Menu کے لیے Super + Space۔",
   "firstRun.keybindingsTitle": "کی بائنڈنگز سیکھیں",
+  "firstRun.recoveryKeyBody": "آپ کی ڈسک اس کمپیوٹر سے لاک ہے۔ مرمت یا ری سیٹ کی صورت میں اس کی کو محفوظ کریں۔",
+  "firstRun.recoveryKeyTitle": "اپنی ڈسک ریکوری کی محفوظ کریں",
   "firstRun.themeBody": "کسی بھی وقت Super + Ctrl + T سے اسے تبدیل کریں۔",
   "firstRun.themeTitle": "مختلف تھیم آزمائیں",
   "firstRun.wifiBody": "وائرلیس نیٹ ورک کنفیگر کرنے کے لیے کلک کریں۔",

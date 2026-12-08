@@ -178,6 +178,8 @@
   "firstRun.fingerprintTitle": "Iestatiet pirksta nospiedumu lasītāju",
   "firstRun.keybindingsBody": "Super + K — īsceļu lapa.\nSuper + Space — Omarchy izvēlne.",
   "firstRun.keybindingsTitle": "Apgūt īsceļus",
+  "firstRun.recoveryKeyBody": "Tavs disks ir piesaistīts šim datoram. Saglabā šo atslēgu remonta vai atiestatīšanas gadījumam.",
+  "firstRun.recoveryKeyTitle": "Saglabā diska atkopšanas atslēgu",
   "firstRun.themeBody": "Nomaini to jebkurā laikā ar Super + Ctrl + T",
   "firstRun.themeTitle": "Pamēģini citu tēmu",
   "firstRun.wifiBody": "Noklikšķini, lai konfigurētu bezvadu tīklu.",

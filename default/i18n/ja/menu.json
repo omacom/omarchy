@@ -476,13 +476,8 @@
     "label": "指紋認証"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH エージェント"
+    "label": "セキュリティキー",
+    "description": "sudoと管理者プロンプトでYubiKeyなどのFIDO2キーを使用"
   },
   "setup.security.sudoless-docker": {
     "label": "sudoなしDocker"
@@ -794,10 +789,7 @@
     "label": "指紋認証"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "セキュリティキー"
   },
   "remove.security.sudoless-docker": {
     "label": "sudoなしDocker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "セキュアブート"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSHキーをGitHubに登録",
+    "description": "このコンピューターのSSHキーを作成し、GitHubに追加"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHubのSSHキーを削除",
+    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHubからSSHキーを同期",
+    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSHログインを許可",
+    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSHログインを停止",
+    "description": "SSHサーバーを停止してポートを閉じる"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSHをTPMに切り替え",
+    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSHエージェントをオフ",
+    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
   }
 }

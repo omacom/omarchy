@@ -476,13 +476,8 @@
     "label": "Fingeravtryck"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH-agent"
+    "label": "Säkerhetsnyckel",
+    "description": "Använd en YubiKey eller annan FIDO2-nyckel för sudo och administratörsprompter"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker utan sudo"
@@ -794,10 +789,7 @@
     "label": "Fingeravtryck"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Säkerhetsnyckel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker utan sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Säker start"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicera SSH-nyckel på GitHub",
+    "description": "Skapa den här datorns SSH-nyckel och lägg till den på GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Återkalla SSH-nyckel på GitHub",
+    "description": "Ta bort den här eller en borttappad dators SSH-nyckel från GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synka SSH-nycklar från GitHub",
+    "description": "Låt SSH-nycklarna på GitHub logga in här och ta bort dem som tagits bort där"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Tillåt SSH-inloggningar",
+    "description": "Låt andra datorer logga in på den här via SSH med en auktoriserad nyckel"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stoppa SSH-inloggningar",
+    "description": "Stäng av SSH-servern och stäng dess port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Byt SSH till TPM",
+    "description": "Ersätt gcr:s SSH-agent med TPM-agenten som har den här datorns nyckel"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Stäng av gcr SSH-agent",
+    "description": "Stoppa gcr:s SSH-agent, så SSH använder en du ställt in själv"
   }
 }

@@ -476,13 +476,8 @@
     "label": "फ़िंगरप्रिंट"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "सुरक्षा कुंजी",
+    "description": "sudo और प्रशासनिक संकेतों के लिए YubiKey या कोई अन्य FIDO2 कुंजी उपयोग करें"
   },
   "setup.security.sudoless-docker": {
     "label": "बिना sudo Docker"
@@ -794,10 +789,7 @@
     "label": "फ़िंगरप्रिंट"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "सुरक्षा कुंजी"
   },
   "remove.security.sudoless-docker": {
     "label": "बिना sudo Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub पर SSH कुंजी प्रकाशित करें",
+    "description": "इस कंप्यूटर की SSH कुंजी बनाएँ और GitHub में जोड़ें"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub पर SSH कुंजी रद्द करें",
+    "description": "इस या खोए हुए कंप्यूटर की SSH कुंजी GitHub से हटाएँ"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub से SSH कुंजियाँ सिंक करें",
+    "description": "GitHub की SSH कुंजियों को यहाँ लॉग इन करने दें, और वहाँ हटाई गई कुंजियाँ हटा दें"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH लॉगिन की अनुमति दें",
+    "description": "अन्य कंप्यूटरों को अधिकृत कुंजी से SSH द्वारा यहाँ लॉग इन करने दें"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH लॉगिन बंद करें",
+    "description": "SSH सर्वर बंद करें और उसका पोर्ट बंद करें"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH को TPM में बदलें",
+    "description": "gcr के SSH एजेंट को इस कंप्यूटर की कुंजी रखने वाले TPM एजेंट से बदलें"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH एजेंट बंद करें",
+    "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे"
   }
 }

@@ -476,13 +476,8 @@
     "label": "Δακτυλικό αποτύπωμα"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Κλειδί ασφαλείας",
+    "description": "Χρησιμοποιήστε YubiKey ή άλλο κλειδί FIDO2 για sudo και μηνύματα διαχειριστή"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker χωρίς sudo"
@@ -794,10 +789,7 @@
     "label": "Δακτυλικό αποτύπωμα"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Κλειδί ασφαλείας"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker χωρίς sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Ασφαλής εκκίνηση"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Δημοσίευση κλειδιού SSH στο GitHub",
+    "description": "Δημιουργήστε το κλειδί SSH αυτού του υπολογιστή και προσθέστε το στο GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Ανάκληση κλειδιού SSH στο GitHub",
+    "description": "Διαγράψτε από το GitHub το κλειδί SSH αυτού ή ενός χαμένου υπολογιστή"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Συγχρονισμός κλειδιών SSH από το GitHub",
+    "description": "Επιτρέψτε στα κλειδιά SSH στο GitHub να συνδέονται εδώ και αφαιρέστε όσα διαγράφηκαν εκεί"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Επιτρέπονται συνδέσεις SSH",
+    "description": "Επιτρέψτε σε άλλους υπολογιστές να συνδέονται σε αυτόν μέσω SSH με εξουσιοδοτημένο κλειδί"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Διακοπή συνδέσεων SSH",
+    "description": "Απενεργοποιήστε τον διακομιστή SSH και κλείστε τη θύρα του"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Μετάβαση SSH σε TPM",
+    "description": "Αντικαταστήστε τον agent SSH του gcr με τον agent TPM που διατηρεί το κλειδί αυτού του υπολογιστή"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Απενεργοποίηση agent SSH gcr",
+    "description": "Σταματήστε τον agent SSH του gcr, ώστε το SSH να χρησιμοποιεί έναν που ρυθμίσατε εσείς"
   }
 }

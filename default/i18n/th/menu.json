@@ -476,13 +476,8 @@
     "label": "ลายนิ้วมือ"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "คีย์ความปลอดภัย",
+    "description": "ใช้ YubiKey หรือคีย์ FIDO2 อื่นสำหรับ sudo และข้อความแจ้งสิทธิ์ผู้ดูแล"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ไม่ใช้ sudo"
@@ -794,10 +789,7 @@
     "label": "ลายนิ้วมือ"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "คีย์ความปลอดภัย"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ไม่ใช้ sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "เผยแพร่คีย์ SSH ไป GitHub",
+    "description": "สร้างคีย์ SSH ของเครื่องนี้และเพิ่มไปยัง GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "เพิกถอนคีย์ SSH บน GitHub",
+    "description": "ลบคีย์ SSH ของเครื่องนี้หรือเครื่องที่สูญหายออกจาก GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "ซิงค์คีย์ SSH จาก GitHub",
+    "description": "ให้คีย์ SSH บน GitHub ใช้เข้าสู่ระบบเครื่องนี้ได้ และนำคีย์ที่ถูกลบที่นั่นออก"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "อนุญาตเข้าสู่ระบบ SSH",
+    "description": "ให้เครื่องอื่นเข้าสู่ระบบเครื่องนี้ผ่าน SSH ด้วยคีย์ที่ได้รับอนุญาต"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "หยุดเข้าสู่ระบบ SSH",
+    "description": "ปิดเซิร์ฟเวอร์ SSH และปิดพอร์ต"
+  },
+  "setup.security.ssh.switch": {
+    "label": "เปลี่ยน SSH ไปใช้ TPM",
+    "description": "แทนที่ SSH agent ของ gcr ด้วย TPM agent ที่เก็บคีย์ของเครื่องนี้"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "ปิด gcr SSH Agent",
+    "description": "หยุด SSH agent ของ gcr เพื่อให้ SSH ใช้ agent ที่คุณตั้งค่าเอง"
   }
 }

@@ -177,6 +177,8 @@
   "firstRun.fingerprintTitle": "ඇඟිලි සලකුණු කියවනය සකසන්න",
   "firstRun.keybindingsBody": "cheatsheet සඳහා Super + K.\nOmarchy Menu සඳහා Super + Space.",
   "firstRun.keybindingsTitle": "Keybindings ඉගෙන ගන්න",
+  "firstRun.recoveryKeyBody": "ඔබේ ඩිස්කය මෙම පරිගණකයට අගුළු දමා ඇත. අලුත්වැඩියාවකදී හෝ යළි සැකසීමකදී අවශ්‍ය විය හැකි බැවින් මෙම යතුර සුරකින්න.",
+  "firstRun.recoveryKeyTitle": "ඔබේ ඩිස්ක් ප්‍රතිසාධන යතුර සුරකින්න",
   "firstRun.themeBody": "ඕනෑම වේලාවක Super + Ctrl + T සමඟ එය වෙනස් කරන්න",
   "firstRun.themeTitle": "වෙනස් තේමාවක් අත්හදා බලන්න",
   "firstRun.wifiBody": "රැහැන් රහිත ජාලය සකසීමට ක්ලික් කරන්න.",

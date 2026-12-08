@@ -476,13 +476,8 @@
     "label": "Impressão digital"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Agente SSH"
+    "label": "Chave de segurança",
+    "description": "Usar uma YubiKey ou outra chave FIDO2 nos pedidos do sudo e de administrador"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker sem sudo"
@@ -794,10 +789,7 @@
     "label": "Impressão digital"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Chave de segurança"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker sem sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "Agente SSH"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Arranque Seguro"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicar chave SSH no GitHub",
+    "description": "Criar a chave SSH deste computador e adicioná-la ao GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revogar chave SSH no GitHub",
+    "description": "Eliminar do GitHub a chave SSH deste computador ou de um computador perdido"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sincronizar chaves SSH do GitHub",
+    "description": "Permitir que as chaves SSH do GitHub iniciem sessão aqui e remover as eliminadas lá"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permitir inícios de sessão SSH",
+    "description": "Permitir que outros computadores iniciem sessão neste computador por SSH com uma chave autorizada"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Parar inícios de sessão SSH",
+    "description": "Desativar o servidor SSH e fechar a sua porta"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Mudar SSH para TPM",
+    "description": "Substituir o agente SSH do gcr pelo agente TPM que guarda a chave deste computador"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Desativar agente SSH do gcr",
+    "description": "Parar o agente SSH do gcr, para o SSH passar a usar um configurado por si"
   }
 }

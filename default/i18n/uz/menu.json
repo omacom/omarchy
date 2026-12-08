@@ -476,13 +476,8 @@
     "label": "Barmoq izi"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Xavfsizlik kaliti",
+    "description": "sudo va administrator so‘rovlari uchun YubiKey yoki boshqa FIDO2 kalitidan foydalaning"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudosiz Docker"
@@ -794,10 +789,7 @@
     "label": "Barmoq izi"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Xavfsizlik kaliti"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudosiz Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH agenti"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH kalitini GitHub-ga e’lon qilish",
+    "description": "Ushbu kompyuterning SSH kalitini yarating va uni GitHub-ga qo‘shing"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub-dagi SSH kalitini bekor qilish",
+    "description": "Ushbu yoki yo‘qolgan kompyuterning SSH kalitini GitHub-dan o‘chiring"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH kalitlarini GitHub bilan sinxronlash",
+    "description": "GitHub-dagi SSH kalitlariga bu kompyuterga kirishga ruxsat bering va u yerda o‘chirilganlarini olib tashlang"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH orqali kirishga ruxsat berish",
+    "description": "Boshqa kompyuterlar ruxsat etilgan kalit bilan SSH orqali bu kompyuterga kira olsin"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH orqali kirishni to‘xtatish",
+    "description": "SSH serverini o‘chiring va uning portini yoping"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH-ni TPM-ga o‘tkazish",
+    "description": "gcr SSH agentini ushbu kompyuterning kalitini saqlovchi TPM agenti bilan almashtiring"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH agentini o‘chirish",
+    "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi"
   }
 }
