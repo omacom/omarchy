@@ -180,13 +180,17 @@ BarWidget {
   // Bumped by every new press on a tray icon, so an answer that comes back
   // after another press on the tray opens nothing over it.
   property int trayPressSerial: 0
+  // Bumped by every tray change, so an answer asked before one isn't kept.
+  property int trayGeneration: 0
 
   Connections {
     target: SystemTray.items
     function onObjectInsertedPost(object: QtObject, index: int) {
+      root.trayGeneration++
       root.activates = ({})
     }
     function onObjectRemovedPre(object: QtObject, index: int) {
+      root.trayGeneration++
       root.activates = ({})
     }
   }
@@ -195,10 +199,12 @@ BarWidget {
   // makes the Activate call itself and reports how it went, since
   // Quickshell's activate() gives QML no result; later clicks use the answer
   // straight away. Falls back to activate() when the item has no id to ask
-  // by, or another first click is still being answered.
+  // by, or another first click is still being answered. Wine items always
+  // take it: Wine handles Activate, and a double-click's two calls must reach
+  // it close together, not with a lookup between them.
   function activateItem(item, anchorItem, mouse) {
     var id = String(item.id || "")
-    if (id === "" || activateCall.running) {
+    if (id === "" || activateCall.running || TrayModel.activatesOnDoubleClick(item)) {
       item.activate()
       return
     }
@@ -206,6 +212,8 @@ BarWidget {
     activateCall.anchorItem = anchorItem
     activateCall.point = { x: mouse.x, y: mouse.y }
     activateCall.serial = trayPressSerial
+    activateCall.generation = trayGeneration
+    activateCall.popout = root.bar ? root.bar.activePopout : null
     activateCall.command = ["omarchy-tray-activate", id]
     activateCall.running = true
   }
@@ -216,6 +224,8 @@ BarWidget {
     property var anchorItem: null
     property var point: ({ x: 0, y: 0 })
     property int serial: 0
+    property int generation: 0
+    property var popout: null
     onExited: function(exitCode) {
       var item = activateCall.item
       var anchorItem = activateCall.anchorItem
@@ -224,18 +234,24 @@ BarWidget {
       // The item can be gone by now; its next click starts over anyway.
       if (!item) return
       var id = String(item.id)
+      // An answer asked before the tray changed may belong to another item
+      // that has this id now, so it acts for this click but isn't kept.
+      var current = activateCall.generation === root.trayGeneration
       if (exitCode === 1) {
-        // No Activate: open the menu, unless the tray was pressed again since.
-        root.activates[id] = false
-        if (anchorItem && activateCall.serial === root.trayPressSerial)
+        if (current) root.activates[id] = false
+        // No Activate: open the menu, unless the tray was pressed again or
+        // another panel opened since.
+        var popout = root.bar ? root.bar.activePopout : null
+        if (anchorItem && activateCall.serial === root.trayPressSerial
+            && (!popout || popout === activateCall.popout))
           root.openTrayMenu(item, anchorItem, activateCall.point)
       } else if (exitCode === 0 || exitCode === 3) {
-        // Activate was sent (3: with no clear answer); don't send it twice.
-        root.activates[id] = true
+        // Activate was sent (3: with no clear answer). Don't send it twice.
+        if (current) root.activates[id] = true
       } else if (exitCode === 2) {
         // The helper couldn't name the item (gone, or two share this id):
         // click it as before, and don't ask again until the tray changes.
-        root.activates[id] = true
+        if (current) root.activates[id] = true
         item.activate()
       } else {
         item.activate()
