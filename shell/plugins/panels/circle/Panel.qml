@@ -610,7 +610,7 @@ Panel {
               clip: true
               spacing: Style.space(4)
               model: circle.peers
-              readonly property int cursorRow: root.focusSection === "peers" ? root.peerIndex : -1
+              readonly property int cursorRow: root.cursorActive && root.focusSection === "peers" ? root.peerIndex : -1
               boundsBehavior: Flickable.StopAtBounds
               flickableDirection: Flickable.VerticalFlick
               interactive: contentHeight > height
@@ -619,7 +619,7 @@ Panel {
               onModelChanged: Qt.callLater(scrollToCursor)
 
               function scrollToCursor() {
-                if (root.cursorActive && cursorRow >= 0 && cursorRow < count) {
+                if (cursorRow >= 0 && cursorRow < count) {
                   positionViewAtIndex(cursorRow, ListView.Contain)
                 }
               }
@@ -732,7 +732,7 @@ Panel {
                 clip: true
                 spacing: Style.space(4)
                 model: circle.candidates
-                readonly property int cursorRow: root.focusSection === "candidates" ? root.candidateIndex : -1
+                readonly property int cursorRow: root.cursorActive && root.focusSection === "candidates" ? root.candidateIndex : -1
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
                 interactive: contentHeight > height
@@ -741,7 +741,7 @@ Panel {
                 onModelChanged: Qt.callLater(scrollToCursor)
 
                 function scrollToCursor() {
-                  if (root.cursorActive && cursorRow >= 0 && cursorRow < count) {
+                  if (cursorRow >= 0 && cursorRow < count) {
                     positionViewAtIndex(cursorRow, ListView.Contain)
                   }
                 }
