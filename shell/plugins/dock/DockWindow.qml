@@ -265,7 +265,7 @@ PanelWindow {
     var command = "omarchy-hyprland-workspace-layout-toggle " + mode
       + " && if [[ $(omarchy-hyprland-workspace-layout-default) != \"" + mode + "\" ]]; then omarchy-hyprland-workspace-layout-default " + mode + "; fi"
     if (window.monitor && !window.monitor.focused)
-      command = "hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ monitor = \"" + window.monitor.name + "\" })") + " >/dev/null && { " + command + "; }"
+      command = "hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ monitor = " + Util.luaQuote(window.monitor.name) + " })") + " >/dev/null && { " + command + "; }"
     Util.execDetached(command)
   }
 
