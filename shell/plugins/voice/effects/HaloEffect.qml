@@ -111,7 +111,9 @@ Item {
         var R = h.resting
         var breath = 0.5 + 0.5 * Math.sin(turn * 4)
         var syllable = 0.72 + 0.28 * Math.sin(turn * 11) * Math.sin(turn * 3 + 1.0)
-        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable)
+        // The user's voice while listening: the ring swells and glows with it.
+        var V = L * h.voiceLevel
+        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable) + 0.45 * V
         var c = w / 2
         var r0 = effect.ringRadius
         var full = 2 * Math.PI
@@ -128,7 +130,7 @@ Item {
 
         // Tight corona around the rim.
         var inner = r0 * 0.65
-        var outer = Math.min(c, r0 * (2.15 + 0.25 * energy))
+        var outer = Math.min(c, r0 * (2.15 + 0.25 * energy + 0.45 * V))
         var at = (r0 - inner) / (outer - inner)
         var corona = ctx.createRadialGradient(c, c, inner, c, c, outer)
         corona.addColorStop(0.0, Util.alpha(h.phaseColor, 0.0))
@@ -153,6 +155,18 @@ Item {
           ctx.fillRect(sx - r0 * 1.25, sy - r0 * 1.25, r0 * 2.5, r0 * 2.5)
         }
 
+        // Voice pulse: a soft wave of light pushed out from the rim as the user speaks.
+        if (V > 0.01) {
+          var wave = r0 * (1.0 + 0.55 * V)
+          var swell = ctx.createRadialGradient(c, c, r0 * 0.9, c, c, Math.min(c, wave + r0 * 0.6))
+          swell.addColorStop(0.0, Util.alpha(h.glowCore, 0.0))
+          swell.addColorStop(0.35, Util.alpha(h.glowCore, 0.5 * V))
+          swell.addColorStop(0.7, Util.alpha(h.phaseColor, 0.22 * V))
+          swell.addColorStop(1.0, Util.alpha(h.glowCool, 0.0))
+          ctx.fillStyle = swell
+          ctx.fillRect(0, 0, w, ht)
+        }
+
         // The ring and its echo.
         ctx.lineJoin = "round"
         ctx.lineCap = "round"
@@ -175,7 +189,7 @@ Item {
             var voice = (0.11 * Math.sin(3 * a + turn * 8 + ring * 1.7)
               + 0.07 * Math.sin(5 * a - turn * 13 + ring * 0.9)
               + 0.04 * Math.sin(9 * a + turn * 19 + ring * 2.6)) * syllable * (1.0 - 0.3 * ring)
-            var rr = r0 * (1.0 + R * quiet + L * calm + T * hum + S * voice) + ring * glow.hair * (1.2 + 2.2 * S)
+            var rr = r0 * (1.0 + 0.12 * V + R * quiet + L * calm + T * hum + S * voice) + ring * glow.hair * (1.2 + 2.2 * S + 2.4 * V)
             if (k === 0) ctx.moveTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
             else ctx.lineTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
           }

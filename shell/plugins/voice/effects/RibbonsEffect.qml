@@ -126,7 +126,9 @@ Item {
         var R = h.resting
         var breath = 0.5 + 0.5 * Math.sin(turn * 4)
         var syllable = 0.72 + 0.28 * Math.sin(turn * 11) * Math.sin(turn * 3 + 1.0)
-        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable)
+        // The user's voice while listening: the ribbons open and glow with it.
+        var V = L * h.voiceLevel
+        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable) + 0.4 * V
         ctx.globalCompositeOperation = h.lightBlend
         var mid = ht / 2
         var full = 2 * Math.PI
@@ -162,7 +164,7 @@ Item {
               : 0.16 * Math.sin(u * full * 4 - turn * 12)
             var voice = share[r] * (0.68 * Math.sin(u * full * (1.5 + r * 0.5) + turn * (7 + 2 * r) + r)
               + 0.28 * Math.sin(u * full * (4 + r) - turn * (13 + r) + r * 2.0)) * stress * syllable
-            ys.push(mid + mid * 0.9 * glow.taper(u) * (R * still + L * calm + T * braid + S * voice))
+            ys.push(mid + mid * 0.9 * glow.taper(u) * (R * still + L * calm * (1.0 + 1.8 * V) + T * braid + S * voice))
           }
 
           var along = ctx.createLinearGradient(0, 0, w, 0)

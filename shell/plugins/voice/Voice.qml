@@ -6,6 +6,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -56,6 +57,37 @@ Item {
     : ""
   readonly property bool captionIsReply: root.phase === "speaking" || root.phase === "error"
   readonly property bool hasCaption: root.caption !== ""
+
+  // ── Voice Level ────────────────────────────────────────────────────────────
+  // 0 to 1: how loudly the user speaks into the default microphone, so effects
+  // can pulse with their voice. Only measured while listening: while the HUD
+  // speaks, the microphone would hear its own voice. Rises at once with each
+  // syllable and falls back over a few frames, like the recording indicator.
+  readonly property bool hearing: root.animate && root.phase === "listening"
+  readonly property var microphone: root.hearing && Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio
+    ? Pipewire.defaultAudioSource
+    : null
+  property real voiceLevel: 0
+
+  // Quickshell reports the peak on the cubic scale PipeWire volumes use, so
+  // 60 * log10 of it is decibels: a quiet room sits below -45 dBFS and close
+  // speech up to about -15.
+  function followPeak(peak) {
+    var level = peak > 0 ? Math.max(0, Math.min(1, (60 * Math.log(peak) / Math.LN10 + 45) / 30)) : 0
+    voiceLevel = level > voiceLevel ? level : voiceLevel + (level - voiceLevel) * 0.15
+  }
+
+  onMicrophoneChanged: if (!root.microphone) root.voiceLevel = 0
+  onVoiceLevelChanged: root.repaintRequested()
+
+  // Bound, because a node's audio stays empty until it is.
+  PwObjectTracker { objects: root.hearing && Pipewire.defaultAudioSource ? [Pipewire.defaultAudioSource] : [] }
+
+  PwNodePeakMonitor {
+    node: root.microphone
+    enabled: !!root.microphone
+    onPeakChanged: root.followPeak(peak)
+  }
 
   // ── Shared Palette ─────────────────────────────────────────────────────────
   readonly property color phaseColor: root.phase === "error" ? Commons.Color.urgent : Commons.Color.accent
