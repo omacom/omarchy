@@ -98,3 +98,15 @@ expected=$(sed 's#IdentityAgent ${XDG_RUNTIME_DIR}/gcr/ssh#IdentityAgent ${XDG_R
 [[ -L $HOME/.ssh/config ]] || fail "switching keeps a symlinked ssh config linked"
 cmp -s "$HOME/.ssh/config.bak" "$test_dir/ssh_config.orig" || fail "switching backs up the old ssh config"
 pass "switching points gcr's IdentityAgent at the TPM agent and keeps a backup"
+
+touch "$test_dir/locked-tpm"
+chmod 000 "$test_dir/locked-tpm"
+: >"$CALL_LOG"
+if PATH="$test_dir/bin:$PATH" GCR_STATE=enabled OMARCHY_TPM_DEVICE="$test_dir/locked-tpm" \
+  bash "$ROOT/bin/omarchy-security-ssh-agent" >/dev/null 2>&1; then
+  fail "switching refuses a TPM this session can't open"
+fi
+! grep -q "gcr-ssh-agent" "$CALL_LOG" || fail "switching keeps gcr when the TPM can't be opened" "$(<"$CALL_LOG")"
+auto disabled disabled "$test_dir/locked-tpm"
+! set_up || fail "--auto skips a TPM this session can't open"
+pass "a TPM this session can't open leaves SSH as it is"

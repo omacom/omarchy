@@ -66,6 +66,13 @@ ExecStart=/usr/bin/ssh-tpm-agent -A %t/ssh-agent.socket
 EOF
   fi
 
+  # An agent that can't open the TPM still answers, so check before turning gcr off for it.
+  if [[ ! -r $TPM_DEVICE || ! -w $TPM_DEVICE ]]; then
+    echo "This computer has a TPM, but this session can't use it, so SSH stays as it is." >&2
+    echo "Reboot and log in at the computer, then try again." >&2
+    exit 1
+  fi
+
   systemctl --user daemon-reload
   systemctl --user start ssh-agent.socket ssh-tpm-agent.socket
   systemctl --user try-restart ssh-tpm-agent.service
@@ -91,6 +98,7 @@ auto_setup() {
   local state unit
 
   [[ -e $TPM_DEVICE ]] || return 0
+  [[ -r $TPM_DEVICE && -w $TPM_DEVICE ]] || return 0
   ! gcr_enabled || return 0
 
   state=$(systemctl --user is-enabled ssh-tpm-agent.socket 2>/dev/null || true)

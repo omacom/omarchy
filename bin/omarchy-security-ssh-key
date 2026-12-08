@@ -78,12 +78,13 @@ if [[ ! -f $TPM_KEY.tpm ]]; then
   SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force \
     ssh-tpm-keygen -N "" -C "$USER@$(uname -n)" -f "$TPM_KEY" </dev/null >/dev/null
   note "Created an SSH key bound to this computer's TPM."
-  created=1
 fi
 
 if omarchy-security-ssh-agent --active; then
-  # The agent loads ~/.ssh/*.tpm when it starts, so a key made since has to be handed to it.
-  if [[ -n ${created:-} ]]; then
+  # The agent loads ~/.ssh/*.tpm when it starts, so a key made since, or one
+  # whose earlier hand-over failed, has to be handed to it.
+  fingerprint=$(ssh-keygen -lf "$TPM_KEY.pub" | awk '{print $2}')
+  if ! SSH_AUTH_SOCK="$AGENT_SOCKET" ssh-add -l 2>/dev/null | grep -qF " $fingerprint "; then
     SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null
   fi
 elif omarchy-security-ssh-agent --gcr; then
