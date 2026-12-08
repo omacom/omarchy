@@ -677,9 +677,17 @@
     "label": "Allow SSH Logins",
     "description": "Let other computers log in to this one over SSH with an authorized key"
   },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stop SSH Logins",
+    "description": "Turn off the SSH server and close its port"
+  },
   "setup.security.ssh.switch": {
     "label": "Switch SSH to TPM",
     "description": "Replace gcr's SSH agent with the TPM agent that holds this computer's key"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Turn Off gcr SSH Agent",
+    "description": "Stop gcr's SSH agent, so SSH uses one you set up yourself"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudoless Docker"
@@ -1171,9 +1179,6 @@
   "remove.security.fido2": {
     "label": "Fido2"
   },
-  "remove.security.sshd": {
-    "label": "SSH Logins"
-  },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
   },
@@ -1215,9 +1220,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.ai.desktop.amp": {
     "label": "Amp Desktop"

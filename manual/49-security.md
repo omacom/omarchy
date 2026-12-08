@@ -74,7 +74,7 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 
 Two more things are locked down that you might expect to be open:
 
-- **SSH is off** until you turn it on via _Setup > Security > SSH > Allow SSH Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force).
+- **SSH is off** until you turn it on via _Setup > Security > SSH > Allow SSH Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force). _Stop SSH Logins_ in the same menu turns it off again.
 - **Docker can't open ports to the world by accident.** Omarchy uses the [ufw-docker](https://github.com/chaifeng/ufw-docker) setup to keep your containers from being exposed.
 
 ## Where your software comes from
