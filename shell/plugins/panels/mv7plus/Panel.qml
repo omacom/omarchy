@@ -154,8 +154,8 @@ Panel {
     root.ledSolidTheme = st.ledSolidTheme
     root.ledSolidColor = st.ledSolidColor
     root.ledPulsingColor = st.ledPulsingColor
-    // Infer theme-follow once on initial connect when hardware already holds the active accent.
-    if (!st.ledFollowInferred) {
+    // Infer theme-follow once actual LED fields arrive when hardware already holds the active accent.
+    if (st.ledStateLoaded && !st.ledFollowInferred) {
       st.ledFollowInferred = true
       if (st.ledSolidTheme === 1 && st.ledSolidColor.toLowerCase() === root.themeAccentHex) {
         st.ledSolidFollowTheme = true
