@@ -401,3 +401,53 @@ run_circle sync off >/dev/null
 sync_json=$(run_circle sync status --json)
 [[ $(jq -r '.enabled' <<<"$sync_json") == "false" ]] || fail "sync status --json reports enabled=false after off" "$sync_json"
 pass "sync off disables service, preserves ~/Circle files, and reports off"
+
+# --- 4. Panel host-key precheck (--check-host-key / --expect-fp) and Model.js ---
+
+check_json=$(MOCK_HOST_KEY="$host_key_a" run_circle add nyc-a2 --check-host-key)
+[[ $(jq -r '.trusted' <<<"$check_json") == "false" ]] || fail "--check-host-key marks unknown host as untrusted" "$check_json"
+[[ $(jq -r '.changed' <<<"$check_json") == "false" ]] || fail "--check-host-key marks new host as unchanged" "$check_json"
+fp_a=$(jq -r '.fingerprint' <<<"$check_json")
+[[ $fp_a == SHA256:* ]] || fail "--check-host-key returns SHA256 fingerprint" "$check_json"
+
+if MOCK_HOST_KEY="$host_key_a" run_circle add nyc-a2 --yes --expect-fp "SHA256:wrong" >/dev/null 2>&1; then
+  fail "add --expect-fp must reject a mismatched host key fingerprint"
+fi
+MOCK_HOST_KEY="$host_key_a" run_circle add nyc-a2 --yes --expect-fp "$fp_a" >/dev/null
+check_changed=$(MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 --check-host-key)
+[[ $(jq -r '.changed' <<<"$check_changed") == "true" ]] || fail "--check-host-key flags a changed pinned host key" "$check_changed"
+pass "add --check-host-key and --expect-fp verify fingerprints without TOCTOU"
+
+run_node_test <<'JS'
+const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
+
+const status = {
+  peers: [
+    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', cores: 32, state: 'online', outbound: ['sync', 'build'] },
+    { name: 'sarah', kind: 'guest', via: 'tailscale', tailscale_ip: '100.121.105.99', state: 'online', outbound: ['drop'] }
+  ]
+}
+const sync = {
+  peers: [{ name: 'nyc-a2', paired: true, connected: true }]
+}
+const peers = Model.buildPeers(status, sync)
+assertEqual(peers.length, 1, 'buildPeers filters out guests in v1 machine list')
+assertEqual(peers[0].syncConnected, true, 'buildPeers merges live Syncthing connected state')
+
+const ts = {
+  Self: { DNSName: 'dhh-dell-xps13.tail.ts.net.', TailscaleIPs: ['100.108.7.117'] },
+  Peer: {
+    a: { HostName: 'dhh-micro-msa2', DNSName: 'nyc-a2.tail.ts.net.', TailscaleIPs: ['100.121.105.104'], Online: true, OS: 'linux' },
+    b: { HostName: 'cph-spark1', DNSName: 'cph-spark1.tail.ts.net.', TailscaleIPs: ['100.90.162.80'], Online: true, OS: 'linux' },
+    c: { HostName: 'win-box', DNSName: 'win-box.tail.ts.net.', TailscaleIPs: ['100.90.162.81'], Online: true, OS: 'windows' },
+    d: { HostName: 'offline-box', DNSName: 'offline-box.tail.ts.net.', TailscaleIPs: ['100.90.162.82'], Online: false, OS: 'linux' }
+  }
+}
+const candidates = Model.buildTailscaleCandidates(ts, peers)
+assertEqual(candidates.length, 1, 'buildTailscaleCandidates returns only online Linux peers not already in Circle')
+assertEqual(candidates[0].name, 'cph-spark1', 'buildTailscaleCandidates picks remaining Linux Tailscale peer')
+
+const wrapped = Model.wrapFingerprint('SHA256:mVx7Qk2f9LrT0aB3nUeYh1cZp8sWd4Gj6KoXi5RtN')
+assert(wrapped.includes('\n       '), 'wrapFingerprint wraps long SHA256 hashes cleanly')
+JS
+pass "Circle panel Model.js filters Tailscale candidates, merges sync state, and wraps fingerprints"

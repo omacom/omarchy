@@ -749,3 +749,9 @@ circle_sync_reconcile() {
     systemctl --user restart "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1 || true
   fi
 }
+
+circle_notify_shell() {
+  if [[ -z ${OMARCHY_CIRCLE_NO_SHELL_NOTIFY:-} ]] && omarchy-cmd-present omarchy-shell; then
+    omarchy-shell -q omarchy.circle refresh >/dev/null 2>&1 || true
+  fi
+}

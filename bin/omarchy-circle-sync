@@ -222,6 +222,7 @@ cmd_on() {
   echo "  Port:      $port/tcp"
 
   sync_refresh_peers
+  circle_notify_shell
 }
 
 cmd_off() {
@@ -233,6 +234,7 @@ cmd_off() {
   systemctl --user disable --now "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1 || true
   rm -f -- "$CIRCLE_SYNC_SOCKET"
   close_sync_firewall "$port"
+  circle_notify_shell
 
   echo "Circle file sharing is off. Your files in $CIRCLE_SYNC_FOLDER were kept."
 }
@@ -248,6 +250,7 @@ cmd_refresh() {
   circle_sync_ensure_identity
   echo "Refreshing Circle sync peers..."
   sync_refresh_peers
+  circle_notify_shell
 }
 
 cmd_register_peer() {
@@ -293,6 +296,7 @@ cmd_register_peer() {
   fi
 
   circle_sync_reconcile
+  circle_notify_shell
 }
 
 cmd_unregister_peer() {
@@ -303,6 +307,7 @@ cmd_unregister_peer() {
   circle_ensure_config
   circle_jq_update --arg s "$1" 'del(.sync.peers[$s])'
   circle_sync_reconcile
+  circle_notify_shell
 }
 
 cmd_status() {

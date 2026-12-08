@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Add a machine to your Circle over Tailscale or direct SSH
-# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|ssh] [--inbound <verbs>] [--pubkey <key>] [--yes]
+# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|ssh] [--inbound <verbs>] [--pubkey <key>] [--yes] [--check-host-key] [--expect-fp <fp>]
 # omarchy:examples=omarchy circle add nyc-a2 | omarchy circle add cph-spark1 --name spark | omarchy circle add desktop --inbound drop,theme
 
 set -e
@@ -37,6 +37,8 @@ VIA_OVERRIDE=""
 INBOUND_RAW=""
 PEER_PUBKEY_OVERRIDE=""
 ASSUME_YES=0
+CHECK_HOST_KEY=0
+EXPECT_FP=""
 
 while (( $# > 0 )); do
   case "$1" in
@@ -82,6 +84,16 @@ while (( $# > 0 )); do
   --pubkey=*)
     PEER_PUBKEY_OVERRIDE="${1#--pubkey=}"
     ;;
+  --expect-fp)
+    shift
+    EXPECT_FP="${1:-}"
+    ;;
+  --expect-fp=*)
+    EXPECT_FP="${1#--expect-fp=}"
+    ;;
+  --check-host-key)
+    CHECK_HOST_KEY=1
+    ;;
   -y | --yes)
     ASSUME_YES=1
     ;;
@@ -113,6 +125,14 @@ RAW_HOST="$TARGET_ARG"
 if [[ $TARGET_ARG == *@* ]]; then
   [[ -n $SSH_USER ]] || SSH_USER="${TARGET_ARG%%@*}"
   RAW_HOST="${TARGET_ARG#*@}"
+fi
+# Support host:port syntax for non-IPv6 inputs (e.g. beelink:2222).
+if [[ $RAW_HOST == *:* && $RAW_HOST != *:*:* ]]; then
+  maybe_port="${RAW_HOST##*:}"
+  if circle_valid_port "$maybe_port"; then
+    [[ -n $SSH_PORT ]] || SSH_PORT="$maybe_port"
+    RAW_HOST="${RAW_HOST%:*}"
+  fi
 fi
 
 if [[ -n $VIA_OVERRIDE && $VIA_OVERRIDE != "tailscale" && $VIA_OVERRIDE != "ssh" ]]; then
@@ -251,8 +271,57 @@ if [[ -z $SCANNED_HOST_KEY ]] || ! circle_valid_pubkey "$SCANNED_HOST_KEY"; then
   exit 1
 fi
 HOST_KEY_FP=$(circle_pubkey_fingerprint "$SCANNED_HOST_KEY")
+HOST_KEY_TYPE=$(ssh-keygen -lf /dev/stdin <<<"$SCANNED_HOST_KEY" 2>/dev/null | sed -n 's/.*(\([^)]*\)).*/\1/p')
 
 EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
+
+if (( CHECK_HOST_KEY )); then
+  changed="false"
+  trusted="false"
+  pinned_fp=""
+  if [[ -n $EXISTING_PIN ]]; then
+    pinned_fp=$(circle_pubkey_fingerprint "$EXISTING_PIN")
+    if [[ $EXISTING_PIN == "$SCANNED_HOST_KEY" ]]; then
+      trusted="true"
+    else
+      changed="true"
+    fi
+  elif host_key_in_user_known_hosts "$SCANNED_HOST_KEY"; then
+    trusted="true"
+  fi
+  jq -n \
+    --arg slug "$SLUG" \
+    --arg via "$VIA" \
+    --arg address "$CONNECT_ADDR" \
+    --arg ssh_user "$SSH_USER" \
+    --argjson ssh_port "$SSH_PORT" \
+    --arg fingerprint "$HOST_KEY_FP" \
+    --arg key_type "${HOST_KEY_TYPE:-SSH}" \
+    --argjson trusted "$trusted" \
+    --argjson changed "$changed" \
+    --arg pinned_fp "$pinned_fp" \
+    --argjson tailscale_ssh "$TAILSCALE_SSH" \
+    '{
+      slug: $slug,
+      via: $via,
+      address: $address,
+      ssh_user: $ssh_user,
+      ssh_port: $ssh_port,
+      fingerprint: $fingerprint,
+      key_type: $key_type,
+      trusted: $trusted,
+      changed: $changed,
+      pinned_fingerprint: $pinned_fp,
+      tailscale_ssh: $tailscale_ssh
+    }'
+  exit 0
+fi
+
+if [[ -n $EXPECT_FP && $HOST_KEY_FP != "$EXPECT_FP" ]]; then
+  echo "omarchy-circle-add: scanned host key ($HOST_KEY_FP) does not match expected fingerprint ($EXPECT_FP)." >&2
+  exit 1
+fi
+
 if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
   echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
   echo "  Pinned:  $(circle_pubkey_fingerprint "$EXISTING_PIN")" >&2
@@ -467,6 +536,7 @@ circle_jq_update \
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
 circle_sync_reconcile
+circle_notify_shell
 
 hw="${CORES}c ${ARCH}"
 if (( RAM_GB > 0 )); then

@@ -155,6 +155,7 @@ circle_jq_update \
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
 circle_sync_reconcile
+circle_notify_shell
 
 echo "Updated $SLUG:"
 echo "  Outbound: $(jq -r --arg s "$SLUG" 'if (.peers[$s].outbound | length) == 0 then "none" else (.peers[$s].outbound | join(", ")) end' "$CIRCLE_CONFIG")"

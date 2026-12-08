@@ -65,6 +65,7 @@ circle_jq_update \
   '
 
 circle_render_ssh_config
+circle_notify_shell
 
 fp=$(circle_pubkey_fingerprint "$CIRCLE_SELF_PUBKEY")
 echo "Updated Circle identity for $(jq -r '.self.name' "$CIRCLE_CONFIG"):"
