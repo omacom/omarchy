@@ -95,6 +95,13 @@ if [[ ${1:-} == "status" && ${2:-} == "--json" ]]; then
       "Online": true,
       "OS": "linux",
       "sshHostKeys": []
+    },
+    "node-dual": {
+      "HostName": "dual-box",
+      "DNSName": "dual-box.tail.ts.net.",
+      "TailscaleIPs": ["100.64.0.77"],
+      "Online": true,
+      "OS": "linux"
     }
   }
 }
@@ -232,6 +239,12 @@ st_table=$(run_circle status)
 grep -q "nyc-a2.*reachable.*tailscale.*32c x86_64 64G" <<<"$st_table" ||
   fail "status human table preserves columns when latency_ms is null" "$st_table"
 pass "status reports fast Tailscale presence hints and clean table without SSH probes"
+
+jq '.peers["nyc-a2"].tailscale_dns = ""' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+st_hint=$(run_circle status --json)
+[[ $(jq -r '.peers[0].state' <<<"$st_hint") == "reachable" ]] ||
+  fail "status falls back to the Tailscale IP when DNS is empty" "$st_hint"
+pass "status falls back to the Tailscale IP when DNS is empty"
 
 # Peer with empty identity_file override and non-empty identity_agent must not shift columns in ssh_config.
 jq '.peers["nyc-a2"].identity_file = "" | .peers["nyc-a2"].identity_agent = "/tmp/custom-agent.sock"' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
@@ -570,7 +583,7 @@ chmod +x "$test_dir/bin/avahi-browse"
 
 disc_json=$(PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-discover")
 # cph-spark1 is on BOTH Tailscale and Avahi: must appear only ONCE as 'anywhere' (Tailscale), while studio-desk appears as 'local' (LAN only).
-[[ $(jq -r 'map("\(.name):\(.reach)") | join(",")' <<<"$disc_json") == "cph-spark1:anywhere,studio-desk:local" ]] ||
+[[ $(jq -r 'map("\(.name):\(.reach)") | join(",")' <<<"$disc_json") == "cph-spark1:anywhere,dual-box:anywhere,studio-desk:local" ]] ||
   fail "circle-discover deduplicates Tailscale+Avahi machines and marks .local-only peers as local" "$disc_json"
 [[ $(jq -r '.[] | select(.name == "studio-desk") | .subtitle' <<<"$disc_json") == "studio-desk.local · LAN only" ]] ||
   fail "circle-discover tags LAN-only subtitle" "$disc_json"
@@ -609,7 +622,7 @@ sync_enabled=true
 syncthing_id=$peer3_st_id
 sync_port=22737
 lan_host=dual-box.local
-ts_ip=100.64.0.77
+ts_ip=\${MOCK_PEER_TS_IP:-100.64.0.77}
 EOF
 STUB
 chmod +x "$test_dir/bin/ssh"
@@ -622,6 +635,11 @@ dual_out=$(run_circle add dual-box.local)
 grep -q "<address>tcp://dual-box.local:22737</address>" "$st_cfg" || fail "Syncthing config includes LAN .local address for fast home sync" "$(<"$st_cfg")"
 grep -q "<address>tcp://100.64.0.77:22737</address>" "$st_cfg" || fail "Syncthing config includes Tailscale address for off-LAN roaming" "$(<"$st_cfg")"
 pass "adding .local peer with Tailscale auto-graduates to Anywhere and dual-homes Syncthing"
+
+MOCK_PEER_TS_IP=100.64.0.78 run_circle add other-box.local >/dev/null
+[[ $(jq -r '.peers["other-box"].via' "$cfg") == "lan" ]] ||
+  fail "add keeps the LAN route for a Tailscale address outside the local peer list"
+pass "add keeps a working LAN route when the peer is outside the local tailnet"
 
 run_node_test <<'JS'
 const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')

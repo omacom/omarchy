@@ -116,7 +116,7 @@ for slug in "${SLUGS[@]}"; do
     if [[ -r $CIRCLE_SSH_CONFIG ]] && ssh -F "$CIRCLE_SSH_CONFIG" -O check "$slug" >/dev/null 2>&1; then
       state="online"
     elif [[ $via == "tailscale" && -n $TS_JSON ]]; then
-      ts_query=$(jq -r --arg s "$slug" '(.peers[$s].tailscale_dns // "") | if . != "" then . else (.peers[$s].tailscale_ip // $s) end' "$CIRCLE_CONFIG")
+      ts_query=$(jq -r --arg s "$slug" '.peers[$s] | [.tailscale_dns, .tailscale_ip, $s] | map(select(. != null and . != "")) | first' "$CIRCLE_CONFIG")
       if ts_peer=$(circle_tailscale_lookup "$ts_query" "$TS_JSON"); then
         ts_online=$(jq -r '.online' <<<"$ts_peer")
         if [[ $ts_online == "true" ]]; then

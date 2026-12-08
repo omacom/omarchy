@@ -117,7 +117,7 @@ Installing it also adds a web app for the Tailscale admin console.
 
 Circle is your curated ring of trusted computers — your laptop, desktop, workstation, or cloud server — built on SSH without trusting every device on a shared network or tailnet. Enable the top-bar widget with `omarchy plugin enable omarchy.circle`, or drive everything from the `omarchy circle` commands.
 
-Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to pick from your online Linux Tailscale machines, nearby `.local` computers on the same Wi-Fi, or any SSH hostname. Machines added over Tailscale or a public address work from anywhere; machines added only by `.local` on your home network are marked _LAN only_ so you know why they aren't reachable when you're away (and upgrade automatically if both computers later join Tailscale).
+Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to pick from your online Linux Tailscale machines, nearby `.local` computers on the same Wi-Fi, or any SSH hostname. Machines added over Tailscale or a public address work from anywhere. Circle checks for a Tailscale route when you add a nearby machine. If it can only reach the machine on your local network, it marks it _LAN only_.
 
 Flip the switch at the top of the Circle panel (or run `omarchy circle sync on`) on each computer where you want `~/Circle` kept continuously in sync. Circle runs a private peer-to-peer sync folder with no cloud account and keeps 30 days of replaced or deleted versions in `~/Circle/.stversions`.
 

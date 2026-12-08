@@ -232,15 +232,15 @@ circle_detect_self_identity "$RAW_HOST"
 
 # Scan host key: pin silently on first add (TOFU), refuse loudly if an already-pinned key changed.
 scan_host_key() {
-  local line
-  line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ed25519 "$CONNECT_ADDR" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
+  local address="$1" line
+  line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ed25519 "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
   if [[ -z $line ]]; then
-    line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ecdsa,rsa "$CONNECT_ADDR" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
+    line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ecdsa,rsa "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
   fi
   printf '%s\n' "$line"
 }
 
-SCANNED_HOST_KEY=$(scan_host_key)
+SCANNED_HOST_KEY=$(scan_host_key "$CONNECT_ADDR")
 if [[ -z $SCANNED_HOST_KEY ]] || ! circle_valid_pubkey "$SCANNED_HOST_KEY"; then
   echo "omarchy-circle-add: could not read SSH host key from $CONNECT_ADDR:$SSH_PORT." >&2
   exit 1
@@ -393,11 +393,14 @@ if [[ -z $LAN_HOST && -n $PROBED_LAN_HOST ]]; then
   LAN_HOST="$PROBED_LAN_HOST"
 fi
 
-# If added via .local on LAN and both machines have Tailscale, graduate to Anywhere automatically.
+# Keep the working LAN route unless the same machine is reachable through Tailscale.
 if [[ $VIA == "lan" && $VIA_OVERRIDE != "lan" && -n $PROBED_TS_IP ]]; then
-  if circle_self_tailscale_ip >/dev/null 2>&1; then
+  if ts_match=$(circle_tailscale_lookup "$PROBED_TS_IP") &&
+    [[ $(jq -r '.ip' <<<"$ts_match") == "$PROBED_TS_IP" ]] &&
+    [[ $(scan_host_key "$PROBED_TS_IP") == "$SCANNED_HOST_KEY" ]]; then
     VIA="tailscale"
     TAILSCALE_IP="$PROBED_TS_IP"
+    TAILSCALE_DNS=$(jq -r '.dns_name' <<<"$ts_match")
     CONNECT_ADDR="$TAILSCALE_IP"
   fi
 fi
