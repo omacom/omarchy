@@ -672,22 +672,82 @@ function zoneOptions(text, existing) {
   return out
 }
 
-// Matches city name or IANA id; city-name prefixes sort first.
+// Returns 2 for an exact keyword match, 1 for a prefix match, or 0 for none.
+function zoneKeywordRank(zoneId, query) {
+  var keywords = ZONE_KEYWORDS[zoneId]
+  if (!keywords) return 0
+  var best = 0
+  for (var i = 0; i < keywords.length; i++) {
+    var kw = keywords[i]
+    if (kw === query) return 2
+    if (query.length >= 2 && kw.indexOf(query) === 0) best = 1
+  }
+  return best
+}
+
+// Matches city name, country/timezone keywords, or IANA id; city-name prefixes
+// sort first, followed by one representative city per keyword-matched zone.
 function searchZones(options, query, limit) {
-  var q = String(query || "").trim().toLowerCase()
+  var q = String(query || "").replace(/\s+/g, " ").trim().toLowerCase()
   var max = limit === undefined ? 6 : limit
   var starts = []
-  var contains = []
+  var startsZones = {}
+  var keywordExact = {}
+  var keywordPrefix = {}
+  var labelContains = []
+  var idContains = []
+
   for (var i = 0; i < options.length; i++) {
     var o = options[i]
     var label = String(o.label).toLowerCase()
     var id = String(o.value).toLowerCase()
-    if (q === "") { starts.push(o); }
-    else if (label.indexOf(q) === 0) starts.push(o)
-    else if (label.indexOf(q) !== -1 || id.indexOf(q) !== -1) contains.push(o)
-    if (starts.length >= max && q === "") break
+    if (q === "") {
+      starts.push(o)
+      if (starts.length >= max) break
+      continue
+    }
+    if (label.indexOf(q) === 0) {
+      starts.push(o)
+      startsZones[o.value] = true
+      continue
+    }
+    var kwRank = zoneKeywordRank(o.value, q)
+    if (kwRank > 0) {
+      var bucket = kwRank === 2 ? keywordExact : keywordPrefix
+      if (!bucket[o.value] || o.label === labelForZoneId(o.value)) bucket[o.value] = o
+    }
+    if (label.indexOf(q) !== -1) labelContains.push(o)
+    else if (id.indexOf(q) !== -1) idContains.push(o)
   }
-  return starts.concat(contains).slice(0, max)
+
+  if (q === "") return starts.slice(0, max)
+
+  var kwMatches = []
+  var picked = {}
+  function addKeywordBucket(bucket) {
+    var list = []
+    for (var zoneId in bucket) {
+      if (startsZones[zoneId] || picked[zoneId]) continue
+      picked[zoneId] = true
+      list.push(bucket[zoneId])
+    }
+    list.sort(function(a, b) { return a.label < b.label ? -1 : (a.label > b.label ? 1 : 0) })
+    for (var j = 0; j < list.length; j++) kwMatches.push(list[j])
+  }
+  addKeywordBucket(keywordExact)
+  addKeywordBucket(keywordPrefix)
+
+  var out = starts.concat(kwMatches)
+  var seen = {}
+  for (var k = 0; k < out.length; k++) seen[out[k].label + "\u0000" + out[k].value] = true
+  var rest = labelContains.concat(idContains)
+  for (var m = 0; m < rest.length && out.length < max; m++) {
+    var key = rest[m].label + "\u0000" + rest[m].value
+    if (seen[key]) continue
+    seen[key] = true
+    out.push(rest[m])
+  }
+  return out.slice(0, max)
 }
 
 // ---- place search
@@ -917,6 +977,100 @@ var CITY_ALIASES = [
   { label: "Durban", id: "Africa/Johannesburg" },
   { label: "Alexandria", id: "Africa/Cairo" }
 ]
+
+// Country names and common timezone abbreviations keyed by IANA zone id, so
+// searching "India", "Japan", or "PST" resolves offline instead of falling
+// through to unrelated zone ids or ambiguous geocoder towns.
+var ZONE_KEYWORDS = {
+  // North America
+  "America/New_York": ["united states", "usa", "us", "est", "edt", "eastern"],
+  "America/Chicago": ["united states", "usa", "us", "cst", "cdt", "central"],
+  "America/Denver": ["united states", "usa", "us", "mst", "mdt", "mountain"],
+  "America/Phoenix": ["united states", "usa", "us", "arizona", "mst"],
+  "America/Los_Angeles": ["united states", "usa", "us", "pst", "pdt", "pacific"],
+  "America/Anchorage": ["united states", "usa", "us", "alaska", "akst", "akdt"],
+  "Pacific/Honolulu": ["united states", "usa", "us", "hawaii", "hst"],
+  "America/Toronto": ["canada", "est", "edt"],
+  "America/Vancouver": ["canada", "pst", "pdt"],
+  "America/Edmonton": ["canada", "mst", "mdt"],
+  "America/Halifax": ["canada", "ast", "adt", "atlantic"],
+  "America/St_Johns": ["canada", "nst", "ndt", "newfoundland"],
+  "America/Mexico_City": ["mexico"],
+  // Latin America
+  "America/Sao_Paulo": ["brazil", "brasil", "brt"],
+  "America/Argentina/Buenos_Aires": ["argentina", "art"],
+  "America/Bogota": ["colombia", "cot"],
+  "America/Lima": ["peru", "pet"],
+  "America/Santiago": ["chile", "clt", "clst"],
+  "America/Caracas": ["venezuela", "vet"],
+  // Europe
+  "Europe/London": ["united kingdom", "uk", "britain", "great britain", "england", "scotland", "wales", "gmt", "bst"],
+  "Europe/Dublin": ["ireland", "gmt", "ist"],
+  "Europe/Lisbon": ["portugal", "wet", "west"],
+  "Europe/Madrid": ["spain", "cet", "cest"],
+  "Europe/Paris": ["france", "cet", "cest"],
+  "Europe/Berlin": ["germany", "deutschland", "cet", "cest"],
+  "Europe/Amsterdam": ["netherlands", "holland", "cet", "cest"],
+  "Europe/Brussels": ["belgium", "cet", "cest"],
+  "Europe/Zurich": ["switzerland", "cet", "cest"],
+  "Europe/Vienna": ["austria", "cet", "cest"],
+  "Europe/Rome": ["italy", "cet", "cest"],
+  "Europe/Warsaw": ["poland", "polska", "cet", "cest"],
+  "Europe/Prague": ["czechia", "czech republic", "cet", "cest"],
+  "Europe/Budapest": ["hungary", "cet", "cest"],
+  "Europe/Stockholm": ["sweden", "cet", "cest"],
+  "Europe/Oslo": ["norway", "cet", "cest"],
+  "Europe/Copenhagen": ["denmark", "cet", "cest"],
+  "Europe/Helsinki": ["finland", "eet", "eest"],
+  "Europe/Athens": ["greece", "eet", "eest"],
+  "Europe/Bucharest": ["romania", "eet", "eest"],
+  "Europe/Sofia": ["bulgaria", "eet", "eest"],
+  "Europe/Kyiv": ["ukraine", "eet", "eest"],
+  "Europe/Istanbul": ["turkey", "turkiye", "trt"],
+  "Europe/Moscow": ["russia", "msk"],
+  "Atlantic/Reykjavik": ["iceland", "gmt"],
+  // Asia
+  "Asia/Kolkata": ["india", "ist"],
+  "Asia/Karachi": ["pakistan", "pkt"],
+  "Asia/Dhaka": ["bangladesh", "bst"],
+  "Asia/Kathmandu": ["nepal", "npt"],
+  "Asia/Colombo": ["sri lanka"],
+  "Asia/Kabul": ["afghanistan", "aft"],
+  "Asia/Tehran": ["iran", "irst"],
+  "Asia/Dubai": ["united arab emirates", "uae", "gst"],
+  "Asia/Riyadh": ["saudi arabia", "ast"],
+  "Asia/Qatar": ["qatar"],
+  "Asia/Jerusalem": ["israel", "ist", "idt"],
+  "Asia/Almaty": ["kazakhstan"],
+  "Asia/Tashkent": ["uzbekistan"],
+  "Asia/Yangon": ["myanmar", "burma", "mmt"],
+  "Asia/Bangkok": ["thailand", "ict"],
+  "Asia/Ho_Chi_Minh": ["vietnam", "ict"],
+  "Asia/Jakarta": ["indonesia", "wib"],
+  "Asia/Singapore": ["singapore", "sgt"],
+  "Asia/Kuala_Lumpur": ["malaysia", "myt"],
+  "Asia/Manila": ["philippines", "pht"],
+  "Asia/Shanghai": ["china", "cst"],
+  "Asia/Hong_Kong": ["hong kong", "hkt"],
+  "Asia/Taipei": ["taiwan", "cst"],
+  "Asia/Seoul": ["south korea", "korea", "kst"],
+  "Asia/Tokyo": ["japan", "jst"],
+  // Oceania and Africa
+  "Australia/Sydney": ["australia", "aest", "aedt"],
+  "Australia/Melbourne": ["australia", "aest", "aedt"],
+  "Australia/Brisbane": ["australia", "aest"],
+  "Australia/Adelaide": ["australia", "acst", "acdt"],
+  "Australia/Darwin": ["australia", "acst"],
+  "Australia/Perth": ["australia", "awst"],
+  "Pacific/Auckland": ["new zealand", "nzst", "nzdt"],
+  "Pacific/Fiji": ["fiji", "fjt"],
+  "Africa/Cairo": ["egypt", "eet", "eest"],
+  "Africa/Johannesburg": ["south africa", "sast"],
+  "Africa/Lagos": ["nigeria", "wat"],
+  "Africa/Nairobi": ["kenya", "eat"],
+  "Africa/Accra": ["ghana", "gmt"],
+  "Africa/Casablanca": ["morocco"]
+}
 
 // ---- weather
 
