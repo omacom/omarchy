@@ -627,6 +627,13 @@ run_circle plugins remove pingpong >/dev/null
 [[ ! -f "$user_plugins/pingpong.json" ]] || fail "plugins remove deletes user plugin manifest"
 pass "circle plugins supports enable/disable/add/remove, custom trust scopes, and plugin-driven inbound SSH dispatch"
 
+run_circle trust nyc-a2 -pingpong --inbound -pingpong >/dev/null
+remaining_grants=$(jq -r '.peers["nyc-a2"] | (.outbound + .inbound)[]' "$cfg")
+if grep -qxF pingpong <<<"$remaining_grants"; then
+  fail "trust removes grants belonging to an uninstalled plugin" "$remaining_grants"
+fi
+pass "trust removes grants belonging to an uninstalled plugin"
+
 # --- 6. Local network (.local / Avahi) discovery, LAN-only reachability, and auto-upgrade ---
 
 cat >"$test_dir/bin/avahi-browse" <<'STUB'
