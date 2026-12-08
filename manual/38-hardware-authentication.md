@@ -4,7 +4,7 @@ You don't have to type your password every time. Omarchy can authenticate you wi
 
 | | Fingerprint | FIDO2 key |
 | --- | --- | --- |
-| Unlock from the lock screen | Yes | No |
+| Unlock from the lock screen | Yes | Yes |
 | `sudo` in the terminal | Yes | Yes |
 | System authorization prompts | Yes | Yes |
 
@@ -24,6 +24,8 @@ Remove fingerprint authentication with _Remove > Security > Fingerprint_.
 
 ### FIDO2 authentication
 
-If you're using a FIDO2 device, set it up with _Setup > Security > Fido2_. It covers `sudo` and system authorization prompts, but not unlocking your computer.
+If you're using a FIDO2 device, set it up with _Setup > Security > Fido2_. It covers `sudo`, system authorization prompts and the lock screen.
+
+On the lock screen, touch the key to unlock without typing anything; the password still works. Like the fingerprint sensor, the key is only asked while the screen is on, so wake it with any key first. Touching the key is the only check, so anyone holding it can unlock your computer.
 
 Remove it with _Remove > Security > Fido2_.
