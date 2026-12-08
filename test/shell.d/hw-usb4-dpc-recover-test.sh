@@ -67,7 +67,8 @@ add_usb4_topology() {
   local nhi_real="$root/devices/$nhi"
   local rp_real="$root/devices/$rp"
   local drv_pcieport="$root/drivers/pcieport"
-  local tb_real="$nhi_real/domain0/0-0/$tb_dev"
+  local domain="${tb_dev%%-*}"
+  local tb_real="$nhi_real/domain$domain/$domain-0/$tb_dev"
 
   mkdir -p "$root/pci" "$root/tb" "$root/regs" "$nhi_real" "$rp_real" "$drv_pcieport" "$tb_real"
   printf '%s\n' "$nhi_vendor" >"$nhi_real/vendor"
@@ -82,6 +83,7 @@ add_usb4_topology() {
 
   printf '%s\n' "$authorized" >"$tb_real/authorized"
   ln -s "$tb_real" "$root/tb/$tb_dev"
+  ln -s "$nhi_real/domain$domain" "$root/tb/domain$domain"
 }
 
 run_recover() {
@@ -191,7 +193,14 @@ run_recover "$case_dir"
 [[ $(<"$setpci_log") == "0000:00:01.1 ECAP_DPC+8.w=0009" ]] ||
   fail "full scan should clear only latched AMD USB4 root port" "$(<"$setpci_log")"
 
-# 8. Invalid device path arguments are rejected.
+# 8. Removal with both ports latched only recovers the originating domain.
+unlink "$case_dir/tb/0-2"
+printf '1f09\n' >"$case_dir/regs/0000:00:01.2.dpc"
+run_recover "$case_dir" --remove 0-2
+[[ $(<"$setpci_log") == "0000:00:01.1 ECAP_DPC+8.w=0009" ]] ||
+  fail "removal should recover only the AMD USB4 root port in the event's domain" "$(<"$setpci_log")"
+
+# 9. Invalid device path arguments are rejected.
 if run_recover "$case_dir" ../0-2 2>/dev/null; then
   fail "path traversal argument must fail"
 fi

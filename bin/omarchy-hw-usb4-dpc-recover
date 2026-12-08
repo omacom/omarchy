@@ -4,7 +4,7 @@
 # omarchy:group=hw
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
-# omarchy:args=[thunderbolt-device]
+# omarchy:args=[--remove] [thunderbolt-device]
 
 set -euo pipefail
 
@@ -24,14 +24,23 @@ else
 fi
 
 usage() {
-  echo "Usage: omarchy-hw-usb4-dpc-recover [thunderbolt-device]" >&2
+  echo "Usage: omarchy-hw-usb4-dpc-recover [thunderbolt-device | --remove thunderbolt-device]" >&2
   exit 1
 }
 
-(( $# <= 1 )) || usage
+removed=false
+if [[ ${1:-} == "--remove" ]]; then
+  (( $# == 2 )) || usage
+  removed=true
+  shift
+fi
 
+(( $# <= 1 )) || usage
 target_dev="${1:-}"
 if [[ -n $target_dev && ($target_dev == */* || $target_dev == "." || $target_dev == "..") ]]; then
+  usage
+fi
+if $removed && [[ ! $target_dev =~ ^[0-9]+-[0-9a-f]+$ ]]; then
   usage
 fi
 
@@ -140,12 +149,17 @@ recover_nhi_consumers() {
 if [[ -n $target_dev ]]; then
   [[ $target_dev != *-0 ]] || exit 0
 
-  dev_path="$tb_devices_path/$target_dev"
-  [[ -e $dev_path ]] || exit 0
-  [[ -r $dev_path/authorized && $(<"$dev_path/authorized") == "1" ]] || exit 0
+  if $removed; then
+    # The router can be gone by the time the remove service starts. Its domain
+    # stays attached to the originating host interface after a device unplug.
+    dev_path="$tb_devices_path/domain${target_dev%%-*}"
+    [[ -e $dev_path ]] || exit 0
+  else
+    dev_path="$tb_devices_path/$target_dev"
+    [[ -r $dev_path/authorized && $(<"$dev_path/authorized") == "1" ]] || exit 0
+  fi
 
-  # Walk up from the authorized Thunderbolt/USB4 device to its parent AMD USB4
-  # Host Router (NHI) PCI device.
+  # Walk up from the device or its domain to the AMD USB4 host interface.
   dir=$(readlink -f "$dev_path")
   while [[ $dir != "/" && $dir != "." ]]; do
     dir=$(dirname "$dir")
