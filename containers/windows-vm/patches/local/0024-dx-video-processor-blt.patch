@@ -11,10 +11,10 @@ index d529de8..7fc00ca 100644
  
  
 diff --git i/hw/display/include/vmware_vga_dxvk.h w/hw/display/include/vmware_vga_dxvk.h
-index 5a19946..8183fcb 100644
+index 5a19946..392999f 100644
 --- i/hw/display/include/vmware_vga_dxvk.h
 +++ w/hw/display/include/vmware_vga_dxvk.h
-@@ -367,6 +367,32 @@ bool vmsvga3d_dxvk_d3d11_present_blt(
+@@ -367,6 +367,38 @@ bool vmsvga3d_dxvk_d3d11_present_blt(
      VMSVGA3DDxvkSurface *destination, uint32_t destination_subresource,
      uint32_t destination_format, const SVGA3dBox *destination_box,
      const SVGA3dSize *destination_size);
@@ -31,6 +31,12 @@ index 5a19946..8183fcb 100644
 +    VMSVGA3DDxvkSurface *destination;
 +    uint32_t destination_subresource;
 +    uint32_t destination_dxgi_format;
++    /* source_box is the stream source rect clipped to the source surface and
++     * destination_box the stream destination rect clipped to target_box.
++     * source_rect/destination_rect are the unclipped stream rects, which keep
++     * the source-to-destination scale when either side is cropped. */
++    SVGASignedRect source_rect;
++    SVGASignedRect destination_rect;
 +    SVGA3dBox destination_box;
 +    SVGA3dBox target_box;
 +    SVGA3dSize destination_size;
@@ -103,7 +109,7 @@ index 31cc0bc..b95963d 100644
      default:
          return false;
 diff --git i/hw/display/vmware_vga_dxvk.c w/hw/display/vmware_vga_dxvk.c
-index df39036..8a44a22 100644
+index df39036..93caef4 100644
 --- i/hw/display/vmware_vga_dxvk.c
 +++ w/hw/display/vmware_vga_dxvk.c
 @@ -133,6 +133,23 @@ struct vmsvga3d_dxvk_s {
@@ -177,7 +183,7 @@ index df39036..8a44a22 100644
          };
          uint32_t i;
  
-@@ -8170,6 +8213,1210 @@ out:
+@@ -8170,6 +8213,1353 @@ out:
      return success;
  }
  
@@ -900,6 +906,22 @@ index df39036..8a44a22 100644
 +        }
 +    }
 +}
++
++static bool vmsvga3d_dxvk_d3d11_vp_box_is_rect(const SVGA3dBox *box,
++                                               const SVGASignedRect *rect)
++{
++    return (int64_t)box->x == rect->left &&
++           (int64_t)box->y == rect->top &&
++           (int64_t)box->x + box->w == rect->right &&
++           (int64_t)box->y + box->h == rect->bottom;
++}
++
++static bool vmsvga3d_dxvk_d3d11_vp_box_is_surface(const SVGA3dBox *box,
++                                                  const SVGA3dSize *size)
++{
++    return box->x == 0 && box->y == 0 &&
++           box->w == size->width && box->h == size->height;
++}
 +#endif
 +
 +bool vmsvga3d_dxvk_d3d11_video_processor_blt(
@@ -912,6 +934,7 @@ index df39036..8a44a22 100644
 +    VMSVGA3DDxvkD3D11CreateRenderTargetView create_rtv = NULL;
 +    VMSVGA3DDxvkD3D11CopySubresourceRegion copy_region = NULL;
 +    VMSVGA3DDxvkD3D11ClearRenderTargetView clear_rtv = NULL;
++    VMSVGA3DDxvkD3D11ClearView clear_view = NULL;
 +    VMSVGA3DDxvkD3D11SetConstantBuffers set_vs_cb = NULL;
 +    VMSVGA3DDxvkD3D11SetConstantBuffers set_ps_cb = NULL;
 +    VMSVGA3DDxvkD3D11IASetInputLayout set_layout = NULL;
@@ -933,6 +956,11 @@ index df39036..8a44a22 100644
 +    VMSVGA3DDxvkD3D11SRVDesc srv_desc = { 0 };
 +    VMSVGA3DDxvkD3D11RTVDesc rtv_desc = { 0 };
 +    SVGA3dViewport viewport = { 0 };
++    SVGA3dBox target;
++    SVGASignedRect target_rect;
++    SVGASignedRect target_uv_rect;
++    float quad_x0 = 0.0f, quad_x1 = 1.0f, quad_y0 = 0.0f, quad_y1 = 1.0f;
++    float dst_left, dst_top, dst_right, dst_bottom;
 +    float blend_factor[4] = { 0, 0, 0, 0 };
 +    void *null_srvs[2] = { NULL, NULL };
 +    void *null_shader = NULL;
@@ -943,6 +971,9 @@ index df39036..8a44a22 100644
 +    void *rtv0 = NULL;
 +    void *rtv1 = NULL;
 +    bool dst_uses_scratch = false;
++    bool target_is_surface;
++    bool source_cropped;
++    bool overwrites_surface;
 +    bool src_is_nv12;
 +    bool dst_is_nv12;
 +    bool success = false;
@@ -973,6 +1004,34 @@ index df39036..8a44a22 100644
 +                  params->source_dxgi_format == VMSVGA3D_DXVK_DXGI_FORMAT_NV12;
 +    dst_is_nv12 =
 +        params->destination_dxgi_format == VMSVGA3D_DXVK_DXGI_FORMAT_NV12;
++
++    /* Everything is drawn and cleared inside the output target rect; pixels
++     * outside it must keep their contents. */
++    target = params->target_box;
++    if (target.w == 0 || target.h == 0) {
++        target.x = 0;
++        target.y = 0;
++        target.w = params->destination_size.width;
++        target.h = params->destination_size.height;
++    }
++    target_is_surface = vmsvga3d_dxvk_d3d11_vp_box_is_surface(
++        &target, &params->destination_size);
++    target_rect.left = (int32_t)target.x;
++    target_rect.top = (int32_t)target.y;
++    target_rect.right = (int32_t)(target.x + target.w);
++    target_rect.bottom = (int32_t)(target.y + target.h);
++    target_uv_rect.left = target_rect.left / 2;
++    target_uv_rect.top = target_rect.top / 2;
++    target_uv_rect.right = (target_rect.right + 1) / 2;
++    target_uv_rect.bottom = (target_rect.bottom + 1) / 2;
++    source_cropped = params->source != NULL &&
++        !vmsvga3d_dxvk_d3d11_vp_box_is_rect(&params->source_box,
++                                            &params->source_rect);
++    overwrites_surface = target_is_surface &&
++        (params->clear_background ||
++         (!source_cropped &&
++          vmsvga3d_dxvk_d3d11_vp_box_is_surface(&params->destination_box,
++                                                &params->destination_size)));
 +
 +    if (!vmsvga3d_dxvk_get_method(dxvk->d3d11_context,
 +            VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_COPY_SUBRESOURCE_REGION,
@@ -1005,6 +1064,9 @@ index df39036..8a44a22 100644
 +        params->source_box.w == params->destination_box.w &&
 +        params->source_box.h == params->destination_box.h &&
 +        params->source_box.w > 0 && params->source_box.h > 0 &&
++        !source_cropped &&
++        vmsvga3d_dxvk_d3d11_vp_box_is_rect(&params->destination_box,
++                                           &params->destination_rect) &&
 +        (!dst_is_nv12 ||
 +         ((params->source_box.x | params->source_box.y |
 +           params->source_box.w | params->source_box.h |
@@ -1061,6 +1123,18 @@ index df39036..8a44a22 100644
 +#undef GET_VP_DEV
 +#undef GET_VP_CTX
 +
++    /* ClearRenderTargetView ignores the target rect; a partial target needs the
++     * D3D11.1 ClearView rect form so neighbouring content survives. */
++    if (params->clear_background && !target_is_surface &&
++        (!vmsvga3d_dxvk_d3d11_context1_acquire(dxvk) ||
++         dxvk->d3d11_context1 == NULL ||
++         !vmsvga3d_dxvk_get_method(
++             dxvk->d3d11_context1,
++             VMSVGA3D_DXVK_ID3D11DEVICECONTEXT1_CLEAR_VIEW,
++             &clear_view, sizeof(clear_view)))) {
++        return false;
++    }
++
 +    /* Prepare destination texture (direct if single-slice RTV-capable, else scratch). */
 +    if ((params->destination->d3d11_desc.bind_flags &
 +         VMSVGA3D_DXVK_D3D11_BIND_RENDER_TARGET) != 0 &&
@@ -1083,10 +1157,9 @@ index df39036..8a44a22 100644
 +        }
 +        dst_tex = dxvk->d3d11_vp_dst_copy;
 +        dst_uses_scratch = true;
-+        if (!params->clear_background &&
-+            (params->destination_box.x != 0 || params->destination_box.y != 0 ||
-+             params->destination_box.w != params->destination_size.width ||
-+             params->destination_box.h != params->destination_size.height)) {
++        /* The whole scratch texture is copied back, so seed it with the
++         * current destination unless this blt overwrites every pixel. */
++        if (!overwrites_surface) {
 +            copy_region(dxvk->d3d11_context, dst_tex, 0, 0, 0, 0,
 +                        params->destination->d3d11_resource,
 +                        params->destination_subresource, NULL);
@@ -1130,8 +1203,14 @@ index df39036..8a44a22 100644
 +                                params->bg_is_ycbcr ? params->bg_color[2]
 +                                                    : (128.0f / 255.0f),
 +                                0.0f, 1.0f };
-+            clear_rtv(dxvk->d3d11_context, rtv0, y_col);
-+            clear_rtv(dxvk->d3d11_context, rtv1, uv_col);
++            if (target_is_surface) {
++                clear_rtv(dxvk->d3d11_context, rtv0, y_col);
++                clear_rtv(dxvk->d3d11_context, rtv1, uv_col);
++            } else {
++                clear_view(dxvk->d3d11_context1, rtv0, y_col, &target_rect, 1u);
++                clear_view(dxvk->d3d11_context1, rtv1, uv_col,
++                           &target_uv_rect, 1u);
++            }
 +        } else {
 +            float rgb_col[4] = { params->bg_color[0], params->bg_color[1],
 +                                 params->bg_color[2], params->bg_color[3] };
@@ -1141,7 +1220,11 @@ index df39036..8a44a22 100644
 +                rgb_col[2] = 0.0f;
 +                rgb_col[3] = 1.0f;
 +            }
-+            clear_rtv(dxvk->d3d11_context, rtv0, rgb_col);
++            if (target_is_surface) {
++                clear_rtv(dxvk->d3d11_context, rtv0, rgb_col);
++            } else {
++                clear_view(dxvk->d3d11_context1, rtv0, rgb_col, &target_rect, 1u);
++            }
 +        }
 +    }
 +
@@ -1221,18 +1304,78 @@ index df39036..8a44a22 100644
 +    vs_consts.src_rect[3] =
 +        (float)params->source_box.h / (float)params->source_size.height;
 +
++    /* The quad spans the unclipped destination rect so the stream keeps its
++     * source-to-destination scale; the viewport below is the target rect, so
++     * the rasterizer crops whatever falls outside it.  When the source rect
++     * was clipped to the source surface, shrink the quad to the matching part
++     * of the destination rect.  The VS maps quad position q in [0,1]^2 to
++     * source-rect coordinates uv = uv_orig + q.x * uv_rot.xy + q.y * uv_rot.zw
++     * (see the rotation table below), so invert that per rotation. */
++    if (source_cropped) {
++        float src_w = (float)params->source_rect.right -
++                      (float)params->source_rect.left;
++        float src_h = (float)params->source_rect.bottom -
++                      (float)params->source_rect.top;
++        float u0, u1, v0, v1;
++
++        if (src_w <= 0.0f || src_h <= 0.0f) {
++            goto out;
++        }
++        u0 = ((float)params->source_box.x - (float)params->source_rect.left) /
++             src_w;
++        u1 = ((float)params->source_box.x + (float)params->source_box.w -
++              (float)params->source_rect.left) / src_w;
++        v0 = ((float)params->source_box.y - (float)params->source_rect.top) /
++             src_h;
++        v1 = ((float)params->source_box.y + (float)params->source_box.h -
++              (float)params->source_rect.top) / src_h;
++
++        switch (params->rotation) {
++        case 1: /* u = q.y, v = 1 - q.x */
++            quad_x0 = 1.0f - v1;
++            quad_x1 = 1.0f - v0;
++            quad_y0 = u0;
++            quad_y1 = u1;
++            break;
++        case 2: /* u = 1 - q.x, v = 1 - q.y */
++            quad_x0 = 1.0f - u1;
++            quad_x1 = 1.0f - u0;
++            quad_y0 = 1.0f - v1;
++            quad_y1 = 1.0f - v0;
++            break;
++        case 3: /* u = 1 - q.y, v = q.x */
++            quad_x0 = v0;
++            quad_x1 = v1;
++            quad_y0 = 1.0f - u1;
++            quad_y1 = 1.0f - u0;
++            break;
++        default: /* u = q.x, v = q.y */
++            quad_x0 = u0;
++            quad_x1 = u1;
++            quad_y0 = v0;
++            quad_y1 = v1;
++            break;
++        }
++    }
++
++    {
++        float dst_w = (float)params->destination_rect.right -
++                      (float)params->destination_rect.left;
++        float dst_h = (float)params->destination_rect.bottom -
++                      (float)params->destination_rect.top;
++
++        dst_left = (float)params->destination_rect.left + quad_x0 * dst_w;
++        dst_right = (float)params->destination_rect.left + quad_x1 * dst_w;
++        dst_top = (float)params->destination_rect.top + quad_y0 * dst_h;
++        dst_bottom = (float)params->destination_rect.top + quad_y1 * dst_h;
++    }
++
 +    vs_consts.dst_rect[0] =
-+        2.0f * ((float)params->destination_box.x /
-+                (float)params->destination_size.width) - 1.0f;
++        2.0f * ((dst_left - (float)target.x) / (float)target.w) - 1.0f;
 +    vs_consts.dst_rect[1] =
-+        1.0f - 2.0f * ((float)params->destination_box.y /
-+                       (float)params->destination_size.height);
-+    vs_consts.dst_rect[2] =
-+        2.0f * ((float)params->destination_box.w /
-+                (float)params->destination_size.width);
-+    vs_consts.dst_rect[3] =
-+        -2.0f * ((float)params->destination_box.h /
-+                 (float)params->destination_size.height);
++        1.0f - 2.0f * ((dst_top - (float)target.y) / (float)target.h);
++    vs_consts.dst_rect[2] = 2.0f * ((dst_right - dst_left) / (float)target.w);
++    vs_consts.dst_rect[3] = -2.0f * ((dst_bottom - dst_top) / (float)target.h);
 +
 +    switch (params->rotation) {
 +    case 1: /* 90 deg CW */
@@ -1303,8 +1446,10 @@ index df39036..8a44a22 100644
 +    set_blend(dxvk->d3d11_context, dxvk->d3d11_blit_blend_state,
 +              blend_factor, UINT32_MAX);
 +
-+    viewport.width = (float)params->destination_size.width;
-+    viewport.height = (float)params->destination_size.height;
++    viewport.x = (float)target.x;
++    viewport.y = (float)target.y;
++    viewport.width = (float)target.w;
++    viewport.height = (float)target.h;
 +    viewport.maxDepth = 1.0f;
 +
 +    if (!src_is_nv12 && !dst_is_nv12) {
@@ -1329,8 +1474,10 @@ index df39036..8a44a22 100644
 +        draw(dxvk->d3d11_context, 4, 0);
 +
 +        /* Pass 2: UV plane (half resolution) */
-+        viewport.width = (float)MAX(1u, params->destination_size.width / 2u);
-+        viewport.height = (float)MAX(1u, params->destination_size.height / 2u);
++        viewport.x = (float)target.x * 0.5f;
++        viewport.y = (float)target.y * 0.5f;
++        viewport.width = (float)target.w * 0.5f;
++        viewport.height = (float)target.h * 0.5f;
 +        set_rt(dxvk->d3d11_context, 1, &rtv1, NULL);
 +        set_viewports(dxvk->d3d11_context, 1, &viewport);
 +        set_ps_srv(dxvk->d3d11_context, 0, 1, &srv1);
@@ -1343,8 +1490,10 @@ index df39036..8a44a22 100644
 +        set_ps_srv(dxvk->d3d11_context, 0, 1, &srv0);
 +        draw(dxvk->d3d11_context, 4, 0);
 +
-+        viewport.width = (float)MAX(1u, params->destination_size.width / 2u);
-+        viewport.height = (float)MAX(1u, params->destination_size.height / 2u);
++        viewport.x = (float)target.x * 0.5f;
++        viewport.y = (float)target.y * 0.5f;
++        viewport.width = (float)target.w * 0.5f;
++        viewport.height = (float)target.h * 0.5f;
 +        set_rt(dxvk->d3d11_context, 1, &rtv1, NULL);
 +        set_viewports(dxvk->d3d11_context, 1, &viewport);
 +        set_ps(dxvk->d3d11_context, dxvk->d3d11_vp_ps_rgb_to_uv, NULL, 0);
@@ -1388,7 +1537,7 @@ index df39036..8a44a22 100644
  static VMSVGA3DDxvkShader *vmsvga3d_dxvk_d3d11_shader_find(
      VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t shader_id,
      VMSVGA3DDxvkShader ***link_out)
-@@ -10944,7 +12191,7 @@ bool vmsvga3d_dxvk_d3d11_update_subresource(
+@@ -10944,7 +12334,7 @@ bool vmsvga3d_dxvk_d3d11_update_subresource(
      const VMSVGA3DD3D10Box *source_box = box;
      VMSVGA3DDxvkD3D11Box native;
  
@@ -1397,7 +1546,7 @@ index df39036..8a44a22 100644
          data == NULL || row_pitch == 0 || depth_pitch == 0 ||
          surface->d3d9_resident) {
          return false;
-@@ -10954,7 +12201,89 @@ bool vmsvga3d_dxvk_d3d11_update_subresource(
+@@ -10954,7 +12344,89 @@ bool vmsvga3d_dxvk_d3d11_update_subresource(
          return true;
      }
  
@@ -1489,7 +1638,7 @@ index df39036..8a44a22 100644
              dxvk->d3d11_context,
              VMSVGA3D_DXVK_ID3D11DEVICECONTEXT_UPDATE_SUBRESOURCE,
 diff --git i/hw/display/vmware_vga_vgpu10.c w/hw/display/vmware_vga_vgpu10.c
-index 9d6cb06..080665b 100644
+index 588abbc..add2ecc 100644
 --- i/hw/display/vmware_vga_vgpu10.c
 +++ w/hw/display/vmware_vga_vgpu10.c
 @@ -12268,8 +12268,7 @@ static bool vmsvga3d_d3d10_update_subresource_live(
@@ -1570,7 +1719,7 @@ index 9d6cb06..080665b 100644
  static VMSVGA3DDxvkSurface *
  vmsvga3d_d3d10_present_bridge_d3d9_source_live(
      struct vmsvga_state_s *s, VMSVGA3DSurface *surface)
-@@ -15801,6 +15839,310 @@ present_complete:
+@@ -15801,6 +15839,329 @@ present_complete:
      return true;
  }
  
@@ -1768,6 +1917,8 @@ index 9d6cb06..080665b 100644
 +            uint32_t src_subresource;
 +            SVGA3dBox source_box;
 +            SVGA3dBox destination_box;
++            SVGASignedRect source_rect;
++            SVGASignedRect destination_rect;
 +            VMSVGA3DDxvkD3D11VideoProcessorBltParams params = { 0 };
 +            bool stream_used_shaders = false;
 +            bool covers_target;
@@ -1823,8 +1974,23 @@ index 9d6cb06..080665b 100644
 +                (int32_t)(target_box.x + target_box.w),
 +                (int32_t)(target_box.y + target_box.h), &destination_box);
 +
++            source_rect.left = stream.src_left;
++            source_rect.top = stream.src_top;
++            source_rect.right = stream.src_right;
++            source_rect.bottom = stream.src_bottom;
++            destination_rect.left = stream.dst_left;
++            destination_rect.top = stream.dst_top;
++            destination_rect.right = stream.dst_right;
++            destination_rect.bottom = stream.dst_bottom;
++
++            /* A source rect clipped to its surface draws only part of the
++             * destination rect, so it no longer covers the target. */
 +            covers_target =
 +                source_box.w > 0 && source_box.h > 0 &&
++                (int64_t)source_box.x == source_rect.left &&
++                (int64_t)source_box.y == source_rect.top &&
++                (int64_t)source_box.x + source_box.w == source_rect.right &&
++                (int64_t)source_box.y + source_box.h == source_rect.bottom &&
 +                destination_box.x == target_box.x &&
 +                destination_box.y == target_box.y &&
 +                destination_box.w == target_box.w &&
@@ -1834,6 +2000,7 @@ index 9d6cb06..080665b 100644
 +            params.source_subresource = src_subresource;
 +            params.source_dxgi_format = source_format.dxgi_format;
 +            params.source_box = source_box;
++            params.source_rect = source_rect;
 +            params.source_size = source_image->size;
 +            params.input_color_space = stream.input_color_space;
 +            params.force_opaque_alpha =
@@ -1843,6 +2010,7 @@ index 9d6cb06..080665b 100644
 +            params.destination_subresource = dst_subresource;
 +            params.destination_dxgi_format = destination_format.dxgi_format;
 +            params.destination_box = destination_box;
++            params.destination_rect = destination_rect;
 +            params.target_box = target_box;
 +            params.destination_size = destination_image->size;
 +            params.output_color_space = hdr.output_color_space;
@@ -1881,7 +2049,7 @@ index 9d6cb06..080665b 100644
  typedef enum vmsvga3d_d3d10_query_poll_result_e {
      VMSVGA3D_D3D10_QUERY_POLL_FAILED = 0,
      VMSVGA3D_D3D10_QUERY_POLL_PENDING,
-@@ -17101,6 +17443,7 @@ static bool vmsvga3d_d3d10_command_allows_invalid_context(uint32_t cmd)
+@@ -17101,6 +17462,7 @@ static bool vmsvga3d_d3d10_command_allows_invalid_context(uint32_t cmd)
      case SVGA_3D_CMD_DX_BIND_ALL_QUERY:
      case SVGA_3D_CMD_DX_READBACK_ALL_QUERY:
      case SVGA_3D_CMD_DX_PRESENTBLT:
@@ -1889,7 +2057,7 @@ index 9d6cb06..080665b 100644
          return true;
      default:
          return false;
-@@ -17238,6 +17581,9 @@ static bool vmsvga3d_d3d10_command(struct vmsvga_state_s *s,
+@@ -17238,6 +17600,9 @@ static bool vmsvga3d_d3d10_command(struct vmsvga_state_s *s,
            return vmsvga3d_d3d10_present_blt_live(s, cid, &command);
        }
  
