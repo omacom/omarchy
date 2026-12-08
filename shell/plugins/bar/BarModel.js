@@ -88,6 +88,16 @@ function customModulePath(entry, home, configDir) {
   return source
 }
 
+// A narrow bar, such as one on a portrait monitor, can run out of room once
+// a section grows: the tray's drawer opening, or the indicators peeking. Two
+// neighbouring sections crowd each other when the one before reaches within
+// gap of where the one after starts; a start below zero means nothing sits
+// there to crowd.
+function sectionsCrowd(beforeEnd, afterStart, gap) {
+  if (!(afterStart >= 0)) return false
+  return beforeEnd + (gap || 0) > afterStart
+}
+
 // A widget's slot can be on a bar without being drawn: the widget has hidden
 // itself, or a drag has folded its slot away. Panel routing has to pick a
 // drawn one — it is the only one that can anchor a popup, carry the
@@ -682,6 +692,7 @@ if (typeof module !== "undefined") {
     cutoutPending: cutoutPending,
     cutoutTop: cutoutTop,
     isDrawnSlot: isDrawnSlot,
+    sectionsCrowd: sectionsCrowd,
     notchFloor: notchFloor,
     parseCutouts: parseCutouts,
     pickDrawnSlot: pickDrawnSlot,

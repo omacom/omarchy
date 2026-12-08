@@ -2274,15 +2274,25 @@ Item {
         WidgetPool { id: horizontalPool }
 
         CenterModules {
+          id: centerModules
           anchors.fill: parent
           window: barWindow
           pool: horizontalPool
           drawn: !barWindow.centerBesideRight
+          rightStart: rightModules.x
         }
 
+        // Steps aside while the center reaches it, as the indicators peeking
+        // on a narrow bar can. It keeps its size, so stepping aside never
+        // frees the room that ends it.
         LeftModules {
+          readonly property bool crowded: BarModel.sectionsCrowd(x + width, centerModules.contentStart, 0)
+
           window: barWindow
           pool: horizontalPool
+          opacity: crowded ? 0 : 1
+          enabled: !crowded
+          Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           anchors.left: parent.left
           anchors.leftMargin: Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
@@ -2621,14 +2631,28 @@ Item {
     // False where a display notch has moved the center sections beside the
     // right one.
     property bool drawn: true
+    // Where the right section starts, or -1 where nothing is beside the
+    // center. The center steps aside while the right section reaches it, as
+    // the tray's drawer opening on a narrow bar can.
+    property real rightStart: -1
+    // Where the center's widgets start, for the left section to step aside
+    // from; -1 while the center itself has stepped aside.
+    readonly property real contentStart: centerSections.crowded ? -1 : centerSections.contentStart
 
     CenterGestureArea { anchors.fill: parent }
 
     CenterSections {
+      id: centerSections
+
+      readonly property bool crowded: !root.vertical && BarModel.sectionsCrowd(contentEnd, centerRoot.rightStart, 0)
+
       anchors.fill: parent
       window: centerRoot.window
       pool: centerRoot.pool
       active: centerRoot.drawn
+      opacity: crowded ? 0 : 1
+      enabled: !crowded
+      Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
     }
   }
 
@@ -2649,6 +2673,9 @@ Item {
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
+    // Where the widgets the sections show begin and end along the bar.
+    readonly property real contentStart: beginList.width > 0 ? beginList.x : centerBox.x
+    readonly property real contentEnd: endList.width > 0 ? endList.x + endList.width : centerBox.x + centerBox.width
 
     ModuleList {
       id: beginList
