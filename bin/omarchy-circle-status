@@ -1,0 +1,203 @@
+#!/bin/bash
+
+# omarchy:summary=Show Circle peers, reachability, hardware facts, and scopes
+# omarchy:args=[--refresh] [--json]
+# omarchy:examples=omarchy circle status | omarchy circle status --refresh | omarchy circle status --json
+
+set -e
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+REFRESH=0
+JSON_OUT=0
+
+while (( $# > 0 )); do
+  case "$1" in
+  --refresh) REFRESH=1 ;;
+  --json) JSON_OUT=1 ;;
+  -h | --help)
+    cat <<'EOF'
+Usage: omarchy circle status [--refresh] [--json]
+
+Shows all Circle peers, their reachability state, transit path, hardware, and
+outbound/inbound grants. Without --refresh, status reads active SSH ControlMaster
+sockets and Tailscale presence hints without opening new SSH connections.
+
+Options:
+  --refresh   Verify every peer over SSH and measure latency in milliseconds
+  --json      Emit machine-readable JSON
+EOF
+    exit 0
+    ;;
+  *)
+    echo "omarchy-circle-status: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
+
+circle_ensure_config
+
+TS_JSON=""
+if TS_JSON=$(circle_tailscale_status_json); then
+  :
+else
+  TS_JSON=""
+fi
+
+mapfile -t SLUGS < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG" | sort)
+
+PROBE_DIR=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/status.XXXXXX")
+trap 'rm -rf -- "$PROBE_DIR"' EXIT
+
+probe_peer_ssh() {
+  local slug="$1" out_file="$2" err_file="$PROBE_DIR/$slug.err"
+  local start_ns end_ns ms state err
+
+  if [[ ! -r $CIRCLE_SSH_CONFIG ]]; then
+    printf 'offline\t-1\n' >"$out_file"
+    return 0
+  fi
+
+  start_ns=$(date +%s%N)
+  if ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=4 "$slug" true >/dev/null 2>"$err_file"; then
+    end_ns=$(date +%s%N)
+    ms=$(( (end_ns - start_ns) / 1000000 ))
+    printf 'online\t%d\n' "$ms" >"$out_file"
+    return 0
+  fi
+
+  err=$(<"$err_file")
+  if [[ $err == *"REMOTE HOST IDENTIFICATION HAS CHANGED"* || $err == *"Host key verification failed"* ]]; then
+    state="host_key_changed"
+  elif [[ $err == *"Permission denied"* ]]; then
+    state="auth_failed"
+  else
+    state="offline"
+  fi
+  printf '%s\t-1\n' "$state" >"$out_file"
+}
+
+if (( REFRESH )) && (( ${#SLUGS[@]} > 0 )); then
+  pids=()
+  for slug in "${SLUGS[@]}"; do
+    kind=$(jq -r --arg s "$slug" '.peers[$s].kind // "machine"' "$CIRCLE_CONFIG")
+    has_out=$(jq -r --arg s "$slug" '(.peers[$s].outbound // [] | length) > 0' "$CIRCLE_CONFIG")
+    if [[ $has_out == "true" ]]; then
+      probe_peer_ssh "$slug" "$PROBE_DIR/$slug.res" &
+      pids+=($!)
+    else
+      printf 'inbound_only\t-1\n' >"$PROBE_DIR/$slug.res"
+    fi
+  done
+  for pid in "${pids[@]}"; do
+    wait "$pid" || true
+  done
+fi
+
+STATUS_ROWS="[]"
+for slug in "${SLUGS[@]}"; do
+  via=$(jq -r --arg s "$slug" '.peers[$s].via // "ssh"' "$CIRCLE_CONFIG")
+  addr=$(circle_peer_address "$slug")
+  state="configured"
+  latency_ms=-1
+
+  if (( REFRESH )) && [[ -r "$PROBE_DIR/$slug.res" ]]; then
+    IFS=$'\t' read -r state latency_ms <"$PROBE_DIR/$slug.res"
+  else
+    if [[ -r $CIRCLE_SSH_CONFIG ]] && ssh -F "$CIRCLE_SSH_CONFIG" -O check "$slug" >/dev/null 2>&1; then
+      state="online"
+    elif [[ $via == "tailscale" && -n $TS_JSON ]]; then
+      ts_query=$(jq -r --arg s "$slug" '(.peers[$s].tailscale_dns // "") | if . != "" then . else (.peers[$s].tailscale_ip // $s) end' "$CIRCLE_CONFIG")
+      if ts_peer=$(circle_tailscale_lookup "$ts_query" "$TS_JSON"); then
+        ts_online=$(jq -r '.online' <<<"$ts_peer")
+        if [[ $ts_online == "true" ]]; then
+          state="reachable"
+        else
+          state="offline"
+        fi
+      else
+        state="offline"
+      fi
+    fi
+  fi
+
+  STATUS_ROWS=$(jq \
+    --argjson rows "$STATUS_ROWS" \
+    --arg slug "$slug" \
+    --arg state "$state" \
+    --arg addr "$addr" \
+    --argjson ms "$latency_ms" \
+    --slurpfile cfg "$CIRCLE_CONFIG" \
+    '$rows + [($cfg[0].peers[$slug] + {name: $slug, address: $addr, state: $state, latency_ms: (if $ms >= 0 then $ms else null end)})]' \
+    <<<"null")
+done
+
+if (( JSON_OUT )); then
+  jq \
+    --argjson peers "$STATUS_ROWS" \
+    '{
+      self: .self,
+      transit: .transit,
+      defaults: .defaults,
+      peers: $peers,
+      shared_models: .shared_models
+    }' "$CIRCLE_CONFIG"
+  exit 0
+fi
+
+self_name=$(jq -r '.self.name' "$CIRCLE_CONFIG")
+transit=$(jq -r '.transit' "$CIRCLE_CONFIG")
+build_peer=$(jq -r '.defaults.build_peer // ""' "$CIRCLE_CONFIG")
+
+echo "Circle: $self_name (transit: $transit)"
+if [[ -n $build_peer ]]; then
+  echo "Build peer: $build_peer"
+fi
+
+if (( ${#SLUGS[@]} == 0 )); then
+  echo
+  echo "No peers in Circle yet. Add one with: omarchy circle add <host>"
+  exit 0
+fi
+
+echo
+printf '%-18s %-17s %-10s %-28s %-22s %s\n' "PEER" "STATE" "VIA" "HARDWARE" "OUTBOUND" "INBOUND"
+while IFS=$'\x1f' read -r name state ms via cores arch ram gpu outbound inbound kind; do
+  state_col="$state"
+  if [[ -n $ms && $ms != "null" ]]; then
+    state_col="$state (${ms}ms)"
+  fi
+  if [[ $name == "$build_peer" ]]; then
+    name="$name*"
+  fi
+  hw="-"
+  if [[ $kind == "guest" ]]; then
+    hw="guest"
+  elif (( cores > 0 )) || [[ -n $arch ]]; then
+    hw="${cores}c ${arch}"
+    if (( ram > 0 )); then
+      hw+=" ${ram}G"
+    fi
+    if [[ -n $gpu ]]; then
+      hw+=" ${gpu:0:12}"
+    fi
+  fi
+  printf '%-18s %-17s %-10s %-28s %-22s %s\n' \
+    "${name:0:18}" "${state_col:0:17}" "${via:0:10}" "${hw:0:28}" "${outbound:0:22}" "$inbound"
+done < <(jq -r '
+  .[] | [
+    .name,
+    .state,
+    (.latency_ms // "" | tostring),
+    (.via // "ssh"),
+    ((.cores // 0) | tostring),
+    (.arch // ""),
+    ((.ram_gb // 0) | tostring),
+    (.gpu // ""),
+    ((.outbound // []) | if length == 0 then "-" else join(",") end),
+    ((.inbound // []) | if length == 0 then "none" else join(",") end),
+    (.kind // "machine")
+  ] | join("\u001f")
+' <<<"$STATUS_ROWS")

@@ -1,0 +1,160 @@
+#!/bin/bash
+
+# omarchy:summary=Inspect or change outbound and inbound grants for a Circle peer
+# omarchy:args=<name> [+<scope>|-<scope>...] [--inbound +<verb>|-<verb>...]
+# omarchy:complete=omarchy-circle-peers
+# omarchy:examples=omarchy circle trust nyc-a2 | omarchy circle trust nyc-a2 +backup -theme | omarchy circle trust desktop --inbound +drop +theme
+
+set -e
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy circle trust <name> [+<scope>|-<scope>...] [--inbound +<verb>|-<verb>...]
+
+Inspects or updates outbound and inbound grants for a Circle peer.
+Changing inbound grants immediately updates ~/.ssh/authorized_keys with
+OpenSSH restrict,command= enforcement (or full shell only if +shell is granted).
+
+Outbound scopes: build sync dots theme gliff reach models drop backup accounts
+Inbound verbs:   drop models theme dots shell
+EOF
+}
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if (( $# < 1 )); then
+  usage >&2
+  exit 2
+fi
+
+SLUG="$1"
+shift
+
+if ! circle_valid_slug "$SLUG"; then
+  echo "omarchy-circle-trust: invalid peer name '$SLUG'." >&2
+  exit 2
+fi
+
+circle_ensure_config
+if ! circle_peer_exists "$SLUG"; then
+  echo "omarchy-circle-trust: peer '$SLUG' is not in Circle." >&2
+  exit 1
+fi
+
+KIND=$(jq -r --arg s "$SLUG" '.peers[$s].kind // "machine"' "$CIRCLE_CONFIG")
+
+if (( $# == 0 )); then
+  echo "Peer: $SLUG ($KIND)"
+  echo "  Outbound: $(jq -r --arg s "$SLUG" 'if (.peers[$s].outbound | length) == 0 then "none" else (.peers[$s].outbound | join(", ")) end' "$CIRCLE_CONFIG")"
+  echo "  Inbound:  $(jq -r --arg s "$SLUG" 'if (.peers[$s].inbound | length) == 0 then "none (one-way)" else (.peers[$s].inbound | join(", ")) end' "$CIRCLE_CONFIG")"
+  exit 0
+fi
+
+MODE="outbound"
+OUT_ADD=()
+OUT_DEL=()
+IN_ADD=()
+IN_DEL=()
+
+while (( $# > 0 )); do
+  case "$1" in
+  --inbound)
+    MODE="inbound"
+    ;;
+  --outbound)
+    MODE="outbound"
+    ;;
+  +*)
+    scope="${1#+}"
+    if [[ $MODE == "outbound" ]]; then
+      if [[ $KIND == "guest" ]]; then
+        if ! circle_in_list "$scope" "${CIRCLE_GUEST_OUTBOUND_SCOPES[@]}"; then
+          echo "omarchy-circle-trust: guests cannot hold outbound scope '$scope'." >&2
+          exit 2
+        fi
+      elif ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}"; then
+        echo "omarchy-circle-trust: unknown outbound scope '$scope'. Allowed: ${CIRCLE_OUTBOUND_SCOPES[*]}" >&2
+        exit 2
+      fi
+      OUT_ADD+=("$scope")
+    else
+      if [[ $KIND == "guest" ]]; then
+        if ! circle_in_list "$scope" "${CIRCLE_GUEST_INBOUND_SCOPES[@]}"; then
+          echo "omarchy-circle-trust: guests cannot hold inbound verb '$scope' (no shell allowed)." >&2
+          exit 2
+        fi
+      elif ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}"; then
+        echo "omarchy-circle-trust: unknown inbound verb '$scope'. Allowed: ${CIRCLE_INBOUND_SCOPES[*]}" >&2
+        exit 2
+      fi
+      IN_ADD+=("$scope")
+    fi
+    ;;
+  -*)
+    scope="${1#-}"
+    if [[ $MODE == "outbound" ]]; then
+      if ! circle_in_list "$scope" "${CIRCLE_OUTBOUND_SCOPES[@]}"; then
+        echo "omarchy-circle-trust: unknown outbound scope '$scope'." >&2
+        exit 2
+      fi
+      OUT_DEL+=("$scope")
+    else
+      if ! circle_in_list "$scope" "${CIRCLE_INBOUND_SCOPES[@]}"; then
+        echo "omarchy-circle-trust: unknown inbound verb '$scope'." >&2
+        exit 2
+      fi
+      IN_DEL+=("$scope")
+    fi
+    ;;
+  *)
+    echo "omarchy-circle-trust: expected +<scope>, -<scope>, or --inbound; got '$1'." >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
+
+arr_to_json() {
+  if (( $# == 0 )); then
+    printf '[]\n'
+  else
+    printf '%s\n' "$@" | jq -R . | jq -s .
+  fi
+}
+
+OUT_ADD_JSON=$(arr_to_json "${OUT_ADD[@]}")
+OUT_DEL_JSON=$(arr_to_json "${OUT_DEL[@]}")
+IN_ADD_JSON=$(arr_to_json "${IN_ADD[@]}")
+IN_DEL_JSON=$(arr_to_json "${IN_DEL[@]}")
+
+# Verify peer pubkey exists before granting any new inbound access.
+if (( ${#IN_ADD[@]} > 0 )); then
+  peer_pubkey=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+  if [[ -z $peer_pubkey ]] || ! circle_valid_pubkey "$peer_pubkey"; then
+    echo "omarchy-circle-trust: peer '$SLUG' has no valid ssh_pubkey recorded; re-add with --pubkey first." >&2
+    exit 1
+  fi
+fi
+
+circle_jq_update \
+  --arg s "$SLUG" \
+  --argjson out_add "$OUT_ADD_JSON" \
+  --argjson out_del "$OUT_DEL_JSON" \
+  --argjson in_add "$IN_ADD_JSON" \
+  --argjson in_del "$IN_DEL_JSON" \
+  '
+  .peers[$s].outbound = ((((.peers[$s].outbound // []) + $out_add) | unique) - $out_del) |
+  .peers[$s].inbound = ((((.peers[$s].inbound // []) + $in_add) | unique) - $in_del)
+  '
+
+circle_sync_peer_authorized_keys "$SLUG"
+circle_render_ssh_config
+
+echo "Updated $SLUG:"
+echo "  Outbound: $(jq -r --arg s "$SLUG" 'if (.peers[$s].outbound | length) == 0 then "none" else (.peers[$s].outbound | join(", ")) end' "$CIRCLE_CONFIG")"
+echo "  Inbound:  $(jq -r --arg s "$SLUG" 'if (.peers[$s].inbound | length) == 0 then "none (one-way)" else (.peers[$s].inbound | join(", ")) end' "$CIRCLE_CONFIG")"

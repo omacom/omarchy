@@ -1,0 +1,510 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Provide internal helpers for Circle commands
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "omarchy-circle-functions is an internal function library." >&2
+  exit 64
+fi
+
+export LC_ALL=C
+
+CIRCLE_CONFIG_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy"
+CIRCLE_CONFIG="$CIRCLE_CONFIG_ROOT/circle.json"
+CIRCLE_DIR="$CIRCLE_CONFIG_ROOT/circle"
+CIRCLE_SSH_CONFIG="$CIRCLE_DIR/ssh_config"
+CIRCLE_KNOWN_HOSTS="$CIRCLE_DIR/known_hosts"
+CIRCLE_LOCK_FILE="$CIRCLE_DIR/.circle.lock"
+CIRCLE_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/omarchy-circle-$UID}/omarchy-circle"
+
+CIRCLE_SLUG_PATTERN='^[a-z0-9][a-z0-9._-]{0,62}$'
+CIRCLE_USER_PATTERN='^[a-z_][a-z0-9_-]{0,31}$'
+CIRCLE_HOST_PATTERN='^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$'
+CIRCLE_VIA_PATTERN='^(tailscale|ssh|circle)$'
+CIRCLE_PUBKEY_PATTERN='^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/=]+$'
+
+CIRCLE_OUTBOUND_SCOPES=(build sync dots theme gliff reach models drop backup accounts)
+CIRCLE_INBOUND_SCOPES=(drop models theme dots shell)
+CIRCLE_GUEST_INBOUND_SCOPES=(drop models)
+CIRCLE_GUEST_OUTBOUND_SCOPES=(drop models)
+
+circle_valid_slug() {
+  [[ ${1:-} =~ $CIRCLE_SLUG_PATTERN ]]
+}
+
+circle_valid_user() {
+  [[ ${1:-} =~ $CIRCLE_USER_PATTERN ]]
+}
+
+circle_valid_port() {
+  [[ ${1:-} =~ ^[0-9]+$ ]] && (( $1 >= 1 && $1 <= 65535 ))
+}
+
+circle_valid_host() {
+  [[ ${1:-} =~ $CIRCLE_HOST_PATTERN ]]
+}
+
+circle_valid_via() {
+  [[ ${1:-} =~ $CIRCLE_VIA_PATTERN ]]
+}
+
+circle_valid_pubkey() {
+  local key="${1:-}"
+  [[ -n $key && $key != *$'\n'* && $key != *$'\r'* && $key =~ $CIRCLE_PUBKEY_PATTERN ]] || return 1
+  ssh-keygen -lf /dev/stdin <<<"$key" >/dev/null 2>&1
+}
+
+circle_canonical_pubkey() {
+  local raw="${1%$'\r'}" type blob
+  [[ -n $raw && $raw != *$'\n'* ]] || return 1
+  ssh-keygen -lf /dev/stdin <<<"$raw" >/dev/null 2>&1 || return 1
+  read -r type blob _ <<<"$raw"
+  local canon="$type $blob"
+  circle_valid_pubkey "$canon" || return 1
+  printf '%s\n' "$canon"
+}
+
+circle_pubkey_fingerprint() {
+  local key="$1"
+  ssh-keygen -lf /dev/stdin <<<"$key" 2>/dev/null | awk '{ print $2 }'
+}
+
+circle_sanitize_slug() {
+  local raw="${1,,}"
+  raw="${raw%%.*}"
+  raw=$(printf '%s' "$raw" | tr -cs 'a-z0-9._-' '-' | sed 's/^-*//; s/-*$//')
+  raw="${raw:0:63}"
+  printf '%s\n' "$raw"
+}
+
+circle_in_list() {
+  local needle="$1"
+  shift
+  local item
+  for item in "$@"; do
+    if [[ $item == "$needle" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+circle_ensure_dirs() {
+  install -d -m 700 "$CIRCLE_CONFIG_ROOT" "$CIRCLE_DIR" "$CIRCLE_RUNTIME_DIR"
+  if [[ ! -e $CIRCLE_KNOWN_HOSTS ]]; then
+    (umask 077 && touch "$CIRCLE_KNOWN_HOSTS")
+  fi
+  chmod 600 "$CIRCLE_KNOWN_HOSTS"
+}
+
+# Detect this machine's preferred SSH identity for Circle connections.
+# Sets: CIRCLE_SELF_PUBKEY, CIRCLE_SELF_IDENTITY_FILE, CIRCLE_SELF_IDENTITY_AGENT.
+circle_detect_self_identity() {
+  local probe_host="${1:-}"
+  local tpm_pub="$HOME/.ssh/id_tpm.pub"
+  local tpm_sock="${XDG_RUNTIME_DIR:-}/ssh-tpm-agent.sock"
+  local ed_pub="$HOME/.ssh/id_ed25519.pub"
+
+  CIRCLE_SELF_PUBKEY=""
+  CIRCLE_SELF_IDENTITY_FILE=""
+  CIRCLE_SELF_IDENTITY_AGENT=""
+
+  # 1. Prefer PR #22435's hardware-bound TPM key whenever present.
+  if [[ -r $tpm_pub ]]; then
+    if CIRCLE_SELF_PUBKEY=$(circle_canonical_pubkey "$(<"$tpm_pub")"); then
+      CIRCLE_SELF_IDENTITY_FILE="$tpm_pub"
+      if [[ -n ${XDG_RUNTIME_DIR:-} && -S $tpm_sock ]]; then
+        CIRCLE_SELF_IDENTITY_AGENT="$tpm_sock"
+      fi
+      return 0
+    fi
+  fi
+
+  # 2. If probing a specific host, inspect the user's ~/.ssh/config for it.
+  if [[ -n $probe_host ]]; then
+    local cfg opt val id_file="" id_agent=""
+    if cfg=$(ssh -G "$probe_host" 2>/dev/null); then
+      while read -r opt val; do
+        case "$opt" in
+        identityagent)
+          if [[ -z $id_agent && $val != "none" && $val != "SSH_AUTH_SOCK" ]]; then
+            id_agent="${val/#\~/$HOME}"
+          fi
+          ;;
+        identityfile)
+          local expanded="${val/#\~/$HOME}"
+          if [[ -z $id_file ]]; then
+            if [[ -r "$expanded.pub" ]]; then
+              id_file="$expanded.pub"
+            elif [[ $expanded == *.pub && -r $expanded ]]; then
+              id_file="$expanded"
+            fi
+          fi
+          ;;
+        esac
+      done <<<"$cfg"
+    fi
+    if [[ -n $id_file ]] && CIRCLE_SELF_PUBKEY=$(circle_canonical_pubkey "$(<"$id_file")"); then
+      local priv="${id_file%.pub}"
+      if [[ $id_file != "$tpm_pub" && -r $priv ]]; then
+        CIRCLE_SELF_IDENTITY_FILE="$priv"
+      else
+        CIRCLE_SELF_IDENTITY_FILE="$id_file"
+      fi
+      CIRCLE_SELF_IDENTITY_AGENT="$id_agent"
+      return 0
+    fi
+  fi
+
+  # 3. Fallback to standard ~/.ssh/id_ed25519.pub if present.
+  if [[ -r $ed_pub ]]; then
+    if CIRCLE_SELF_PUBKEY=$(circle_canonical_pubkey "$(<"$ed_pub")"); then
+      if [[ -r "${ed_pub%.pub}" ]]; then
+        CIRCLE_SELF_IDENTITY_FILE="${ed_pub%.pub}"
+      else
+        CIRCLE_SELF_IDENTITY_FILE="$ed_pub"
+      fi
+      return 0
+    fi
+  fi
+
+  # 4. Last resort: any single readable *.pub key under ~/.ssh.
+  local candidate
+  for candidate in "$HOME"/.ssh/id_*.pub; do
+    if [[ -r $candidate ]] && CIRCLE_SELF_PUBKEY=$(circle_canonical_pubkey "$(<"$candidate")"); then
+      if [[ -r "${candidate%.pub}" ]]; then
+        CIRCLE_SELF_IDENTITY_FILE="${candidate%.pub}"
+      else
+        CIRCLE_SELF_IDENTITY_FILE="$candidate"
+      fi
+      return 0
+    fi
+  done
+
+  return 0
+}
+
+circle_self_edition() {
+  if [[ -f /etc/omarchy-server ]]; then
+    printf 'server\n'
+  elif [[ -n ${OMARCHY_PATH:-} && -d $OMARCHY_PATH ]]; then
+    printf 'desktop\n'
+  else
+    printf 'linux\n'
+  fi
+}
+
+circle_ensure_config() {
+  circle_ensure_dirs
+  if [[ -s $CIRCLE_CONFIG ]]; then
+    return 0
+  fi
+
+  circle_detect_self_identity
+  local self_name self_arch self_edition tmp
+  self_name=$(circle_sanitize_slug "$(uname -n)")
+  [[ -n $self_name ]] || self_name="omarchy"
+  self_arch=$(uname -m)
+  self_edition=$(circle_self_edition)
+
+  tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
+  jq -n \
+    --arg name "$self_name" \
+    --arg user "$USER" \
+    --arg arch "$self_arch" \
+    --arg edition "$self_edition" \
+    --arg pubkey "$CIRCLE_SELF_PUBKEY" \
+    --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
+    --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
+    '{
+      version: 1,
+      transit: "tailscale",
+      self: {
+        name: $name,
+        user: $user,
+        arch: $arch,
+        edition: $edition,
+        ssh_pubkey: $pubkey,
+        identity_file: $id_file,
+        identity_agent: $id_agent
+      },
+      defaults: {
+        build_peer: ""
+      },
+      peers: {},
+      shared_models: []
+    }' >"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$CIRCLE_CONFIG"
+}
+
+# Run a jq filter atomically on CIRCLE_CONFIG under an exclusive flock.
+# Usage: circle_jq_update [jq args...] '<filter>'
+circle_jq_update() {
+  circle_ensure_config
+
+  local lock_fd tmp
+  (umask 077 && touch "$CIRCLE_LOCK_FILE")
+  exec {lock_fd}>"$CIRCLE_LOCK_FILE"
+  flock -x "$lock_fd"
+
+  tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
+  if ! jq "$@" "$CIRCLE_CONFIG" >"$tmp"; then
+    rm -f -- "$tmp"
+    exec {lock_fd}>&-
+    return 1
+  fi
+  chmod 600 "$tmp"
+  mv "$tmp" "$CIRCLE_CONFIG"
+  exec {lock_fd}>&-
+}
+
+circle_peer_exists() {
+  local slug="$1"
+  [[ -s $CIRCLE_CONFIG ]] || return 1
+  jq -e --arg slug "$slug" '.peers[$slug] != null' "$CIRCLE_CONFIG" >/dev/null 2>&1
+}
+
+circle_peer_address() {
+  local slug="$1"
+  jq -r --arg slug "$slug" '
+    .peers[$slug] |
+    if .via == "circle" then (.circle_ip // "")
+    elif .via == "tailscale" then ((.tailscale_ip // "") | if . != "" then . else (.tailscale_dns // .ssh_host // "") end)
+    else (.ssh_host // "")
+    end
+  ' "$CIRCLE_CONFIG"
+}
+
+circle_render_ssh_config() {
+  circle_ensure_config
+
+  local tmp slug addr user port via id_file id_agent self_id_file self_id_agent
+  self_id_file=$(jq -r '.self.identity_file // ""' "$CIRCLE_CONFIG")
+  self_id_agent=$(jq -r '.self.identity_agent // ""' "$CIRCLE_CONFIG")
+
+  tmp=$(umask 077 && mktemp "$CIRCLE_SSH_CONFIG.XXXXXX")
+  {
+    printf '# Generated by omarchy circle. Do not edit by hand.\n'
+    printf '# Every peer uses pinned host keys, no agent forwarding, and roaming-safe ControlMaster.\n\n'
+  } >"$tmp"
+
+  while IFS=$'\x1f' read -r slug via addr user port id_file id_agent; do
+    [[ -n $slug ]] || continue
+    if ! circle_valid_slug "$slug"; then
+      echo "omarchy-circle: refusing invalid peer slug '$slug' in $CIRCLE_CONFIG" >&2
+      rm -f -- "$tmp"
+      return 1
+    fi
+    if ! circle_valid_via "$via"; then
+      echo "omarchy-circle: refusing invalid transit '$via' for peer '$slug'" >&2
+      rm -f -- "$tmp"
+      return 1
+    fi
+    [[ -n $addr ]] || continue
+    if ! circle_valid_host "$addr"; then
+      echo "omarchy-circle: refusing invalid host '$addr' for peer '$slug'" >&2
+      rm -f -- "$tmp"
+      return 1
+    fi
+    if ! circle_valid_user "$user"; then
+      echo "omarchy-circle: refusing invalid user '$user' for peer '$slug'" >&2
+      rm -f -- "$tmp"
+      return 1
+    fi
+    if ! circle_valid_port "$port"; then
+      echo "omarchy-circle: refusing invalid port '$port' for peer '$slug'" >&2
+      rm -f -- "$tmp"
+      return 1
+    fi
+
+    [[ -n $id_file ]] || id_file="$self_id_file"
+    [[ -n $id_agent ]] || id_agent="$self_id_agent"
+
+    # Reject control characters / newlines in paths before writing ssh_config.
+    if [[ $id_file == *$'\n'* || $id_file == *$'\r'* || $id_agent == *$'\n'* || $id_agent == *$'\r'* ]]; then
+      echo "omarchy-circle: refusing unsafe identity path for peer '$slug'" >&2
+      rm -f -- "$tmp"
+      return 1
+    fi
+
+    {
+      printf 'Host %s\n' "$slug"
+      printf '  HostName %s\n' "$addr"
+      printf '  User %s\n' "$user"
+      printf '  Port %s\n' "$port"
+      printf '  HostKeyAlias circle-%s\n' "$slug"
+      printf '  UserKnownHostsFile "%s"\n' "$CIRCLE_KNOWN_HOSTS"
+      printf '  StrictHostKeyChecking yes\n'
+      printf '  ForwardAgent no\n'
+      if [[ -n $id_file ]]; then
+        printf '  IdentityFile "%s"\n' "$id_file"
+        printf '  IdentitiesOnly yes\n'
+      fi
+      if [[ -n $id_agent ]]; then
+        printf '  IdentityAgent "%s"\n' "$id_agent"
+      fi
+      printf '  ControlMaster auto\n'
+      printf '  ControlPath "%s/cm-%%C"\n' "$CIRCLE_RUNTIME_DIR"
+      printf '  ControlPersist 10m\n'
+      printf '  ServerAliveInterval 5\n'
+      printf '  ServerAliveCountMax 2\n'
+      printf '  ConnectTimeout 8\n\n'
+    } >>"$tmp"
+  done < <(jq -r '
+    .peers | to_entries | sort_by(.key)[] |
+    select((.value.outbound // [] | length) > 0) |
+    [
+      .key,
+      (.value.via // "ssh"),
+      (if .value.via == "circle" then (.value.circle_ip // "")
+       elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
+       else (.value.ssh_host // "") end),
+      (.value.ssh_user // ""),
+      ((.value.ssh_port // 22) | tostring),
+      (.value.identity_file // ""),
+      (.value.identity_agent // "")
+    ] | join("\u001f")
+  ' "$CIRCLE_CONFIG")
+
+  chmod 600 "$tmp"
+  mv "$tmp" "$CIRCLE_SSH_CONFIG"
+}
+
+circle_ssh_close() {
+  local slug="$1"
+  [[ -r $CIRCLE_SSH_CONFIG ]] || return 0
+  ssh -F "$CIRCLE_SSH_CONFIG" -O exit "$slug" >/dev/null 2>&1 || true
+}
+
+circle_ssh_close_all() {
+  [[ -s $CIRCLE_CONFIG ]] || return 0
+  local slug
+  while IFS= read -r slug; do
+    [[ -n $slug ]] && circle_ssh_close "$slug"
+  done < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG" 2>/dev/null || true)
+}
+
+circle_known_hosts_pin() {
+  local slug="$1" key_line="$2"
+  circle_ensure_dirs
+
+  local alias_name="circle-$slug" tmp
+  tmp=$(umask 077 && mktemp "$CIRCLE_KNOWN_HOSTS.XXXXXX")
+  if [[ -r $CIRCLE_KNOWN_HOSTS ]]; then
+    awk -v host="$alias_name" '$1 != host' "$CIRCLE_KNOWN_HOSTS" >"$tmp"
+  fi
+  printf '%s %s\n' "$alias_name" "$key_line" >>"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$CIRCLE_KNOWN_HOSTS"
+}
+
+circle_known_hosts_remove() {
+  local slug="$1"
+  [[ -r $CIRCLE_KNOWN_HOSTS ]] || return 0
+
+  local alias_name="circle-$slug" tmp
+  tmp=$(umask 077 && mktemp "$CIRCLE_KNOWN_HOSTS.XXXXXX")
+  awk -v host="$alias_name" '$1 != host' "$CIRCLE_KNOWN_HOSTS" >"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$CIRCLE_KNOWN_HOSTS"
+}
+
+circle_known_hosts_get() {
+  local slug="$1"
+  [[ -r $CIRCLE_KNOWN_HOSTS ]] || return 0
+  awk -v host="circle-$slug" '$1 == host { print $2 " " $3; exit }' "$CIRCLE_KNOWN_HOSTS"
+}
+
+# Sync a peer's inbound authorized_keys entry based on circle.json.
+circle_sync_peer_authorized_keys() {
+  local slug="$1"
+  local auth_bin="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
+  local kind pubkey tag inbound_count has_shell
+
+  kind=$(jq -r --arg s "$slug" '.peers[$s].kind // "machine"' "$CIRCLE_CONFIG")
+  pubkey=$(jq -r --arg s "$slug" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+  inbound_count=$(jq -r --arg s "$slug" '.peers[$s].inbound // [] | length' "$CIRCLE_CONFIG")
+  has_shell=$(jq -r --arg s "$slug" '(.peers[$s].inbound // []) | index("shell") != null' "$CIRCLE_CONFIG")
+
+  if [[ $kind == "guest" ]]; then
+    tag="circle-guest:$slug"
+  else
+    tag="circle:$slug"
+  fi
+
+  if (( inbound_count == 0 )); then
+    "$auth_bin" remove-tag --tag "$tag"
+    return 0
+  fi
+
+  if [[ -z $pubkey ]] || ! circle_valid_pubkey "$pubkey"; then
+    echo "omarchy-circle: peer '$slug' has no valid public key recorded; cannot authorize inbound access." >&2
+    return 1
+  fi
+
+  if [[ $kind == "guest" ]]; then
+    local has_drop has_models opts=""
+    has_drop=$(jq -r --arg s "$slug" '(.peers[$s].inbound // []) | index("drop") != null' "$CIRCLE_CONFIG")
+    has_models=$(jq -r --arg s "$slug" '(.peers[$s].inbound // []) | index("models") != null' "$CIRCLE_CONFIG")
+    if [[ $has_drop == "true" && $has_models == "true" ]]; then
+      opts="restrict,port-forwarding,permitopen=\"127.0.0.1:11431\",command=\"omarchy-circle-receive drop\""
+    elif [[ $has_models == "true" ]]; then
+      opts="restrict,port-forwarding,permitopen=\"127.0.0.1:11431\",command=\"/usr/bin/false\""
+    else
+      opts="restrict,command=\"omarchy-circle-receive drop\""
+    fi
+    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "$opts"
+  elif [[ $has_shell == "true" ]]; then
+    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag"
+  else
+    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "restrict,command=\"omarchy-circle-serve $slug\""
+  fi
+}
+
+# Fetch Tailscale status JSON once if tailscale is installed and running.
+circle_tailscale_status_json() {
+  if ! omarchy-cmd-present tailscale; then
+    return 1
+  fi
+  tailscale status --json 2>/dev/null
+}
+
+# Match a query against Tailscale peers by MagicDNS short name, FQDN, HostName, or IP.
+# Prints a single compact JSON object if matched, returns 1 otherwise.
+circle_tailscale_lookup() {
+  local query="$1"
+  local ts_json="${2:-}"
+  if [[ -z $ts_json ]]; then
+    ts_json=$(circle_tailscale_status_json) || return 1
+  fi
+
+  local q_lower="${query,,}"
+  q_lower="${q_lower%.}"
+
+  jq -ce --arg q "$q_lower" '
+    [
+      (.Peer // {} | to_entries[] | .value) |
+      (.DNSName // "" | sub("\\.$"; "") | ascii_downcase) as $dns |
+      ($dns | split(".")[0]) as $short |
+      (.HostName // "" | ascii_downcase) as $host |
+      (.TailscaleIPs // []) as $ips |
+      select(
+        $short == $q or
+        $dns == $q or
+        $host == $q or
+        ($ips | index($q) != null)
+      ) |
+      {
+        short_name: $short,
+        hostname: (.HostName // ""),
+        dns_name: $dns,
+        ip: (($ips | map(select(test("^[0-9]+\\."))) | .[0]) // ($ips[0] // "")),
+        online: (.Online // false),
+        os: (.OS // ""),
+        tailscale_ssh: (((.sshHostKeys // []) | length) > 0)
+      }
+    ] | .[0] // empty
+  ' <<<"$ts_json" 2>/dev/null
+}
