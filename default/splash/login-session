@@ -4,4 +4,7 @@
 #
 # greetd runs it on the login screen's console, so its output goes to the
 # journal instead of onto the screen while Hyprland starts.
+# greetd clears the session class after PAM, so restore it for uwsm to export.
+export XDG_SESSION_CLASS=user
+
 exec systemd-cat --identifier=omarchy-session uwsm start -g -1 -e -D Hyprland hyprland.desktop
