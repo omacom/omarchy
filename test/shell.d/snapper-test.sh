@@ -55,6 +55,12 @@ grep -Fxq 'SNAPPER_CONFIGS="root home"' "$test_tmp/etc/conf.d/snapper" ||
   fail "snapshot configure keeps other registered Snapper configs" "$(cat "$test_tmp/etc/conf.d/snapper")"
 pass "snapshot configure keeps other registered Snapper configs"
 
+printf '%s\n' '  SNAPPER_CONFIGS="root home" # registered configs' 'SNAPPER_CONFIGS="root"' >"$test_tmp/etc/conf.d/snapper"
+configure
+grep -Fxq 'SNAPPER_CONFIGS="root home"' "$test_tmp/etc/conf.d/snapper" ||
+  fail "snapshot configure preserves the first Snapper assignment" "$(cat "$test_tmp/etc/conf.d/snapper")"
+pass "snapshot configure preserves the first Snapper assignment"
+
 for backend in systemd-boot none; do
   : >"$test_tmp/calls.log"
   BOOT_BACKEND=$backend configure

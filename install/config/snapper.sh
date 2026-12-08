@@ -20,7 +20,18 @@ mkdir -p "$(dirname "$SNAPPER_CONF_PATH")"
 # Keep configs the user registered themselves (such as home) alongside root.
 snapper_configs=(root)
 if [[ -f $SNAPPER_CONF_PATH ]]; then
-  read -ra registered_configs < <(sed -n "s/^SNAPPER_CONFIGS=[\"']\?\([^\"']*\)[\"']\?$/\1/p" "$SNAPPER_CONF_PATH" | tail -n 1) || true
+  # Snapper uses the first valid assignment, including one with an inline comment.
+  registered=$(sed -nE "
+    /^[[:blank:]]*SNAPPER_CONFIGS=/!b
+    s/^[^=]*=\"([^\"]*)\"[[:blank:]]*(#.*)?$/\1/; t found
+    s/^[^=]*='([^']*)'[[:blank:]]*(#.*)?$/\1/; t found
+    s/^[^=]*=([^[:blank:]]*)[[:blank:]]*(#.*)?$/\1/; t found
+    b
+    :found
+    p
+    q
+  " "$SNAPPER_CONF_PATH")
+  IFS=' ' read -ra registered_configs <<<"$registered"
   for config in "${registered_configs[@]}"; do
     [[ " ${snapper_configs[*]} " == *" $config "* ]] || snapper_configs+=("$config")
   done
