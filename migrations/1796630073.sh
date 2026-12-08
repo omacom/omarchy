@@ -16,5 +16,5 @@ if [[ -e /dev/tpmrm0 && -d /run/udev ]] && ! systemd-detect-virt --chroot -q 2>/
 fi
 
 # Someone who set up gcr's agent keeps it, and can switch from the SSH menu;
-# a masked TPM agent stays masked.
+# masked SSH agent units stay masked.
 omarchy-security-ssh-agent --auto

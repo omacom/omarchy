@@ -35,11 +35,6 @@ enable_tpm_agent() {
     exit 1
   fi
 
-  if gcr_enabled; then
-    echo "Turning off gcr's SSH agent, which the TPM agent replaces."
-    disable_gcr
-  fi
-
   if [[ ! -e $DROP_IN && ! -L $DROP_IN ]]; then
     mkdir -p "$(dirname "$DROP_IN")"
     cat >"$DROP_IN" <<'EOF'
@@ -56,23 +51,28 @@ ExecStart=/usr/bin/ssh-tpm-agent -A %t/ssh-agent.socket
 EOF
   fi
 
+  systemctl --user daemon-reload
+  systemctl --user start ssh-agent.socket ssh-tpm-agent.socket
+  systemctl --user try-restart ssh-tpm-agent.service
+  systemctl --user enable ssh-agent.socket ssh-tpm-agent.socket
+
   mkdir -p "$(dirname "$ENV_FILE")"
   echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock' >"$ENV_FILE"
 
-  systemctl --user daemon-reload
-  systemctl --user enable --now ssh-agent.socket ssh-tpm-agent.socket
-  systemctl --user try-restart ssh-tpm-agent.service
+  if gcr_enabled; then
+    echo "Turning off gcr's SSH agent, which the TPM agent replaces."
+    disable_gcr
+  fi
+
   # Apps started from now on, until the next login reads the file above.
   systemctl --user set-environment SSH_AUTH_SOCK="$AGENT_SOCKET"
 
   echo "SSH now uses the TPM agent. Log out and back in so every app picks it up."
 }
 
-# First-run and the migration set the agent up only where nobody chose
-# otherwise: a gcr agent stays until Switch SSH to TPM, and a masked socket
-# stays masked rather than failing every update on it.
+# Keep gcr and skip masked units that would keep the migration pending.
 auto_setup() {
-  local state
+  local state unit
 
   [[ -e $TPM_DEVICE ]] || return 0
   ! gcr_enabled || return 0
@@ -81,6 +81,12 @@ auto_setup() {
   if [[ $state == enabled* || $state == masked* ]]; then
     return 0
   fi
+  for unit in ssh-agent.socket ssh-agent.service ssh-tpm-agent.service; do
+    state=$(systemctl --user is-enabled "$unit" 2>/dev/null || true)
+    if [[ $state == masked* ]]; then
+      return 0
+    fi
+  done
 
   enable_tpm_agent
 }

@@ -11,37 +11,50 @@ export HOME="$test_dir/home" XDG_RUNTIME_DIR="$test_dir/run" CALL_LOG="$test_dir
 mkdir -p "$test_dir/bin" "$HOME" "$XDG_RUNTIME_DIR"
 touch "$test_dir/tpm"
 
-# Reports GCR_STATE and TPM_STATE for is-enabled, and logs everything else.
+# Report each socket's state and log changes.
 cat >"$test_dir/bin/systemctl" <<'STUB'
 #!/bin/bash
 args=" $* "
 if [[ $args == *" is-enabled "* ]]; then
-  if [[ $args == *" gcr-ssh-agent.socket "* ]]; then state=$GCR_STATE; else state=$TPM_STATE; fi
+  case "$args" in
+    *" gcr-ssh-agent.socket "*) state=$GCR_STATE ;;
+    *" ssh-tpm-agent.socket "*) state=$TPM_STATE ;;
+    *" ssh-agent.socket "*) state=${SSH_AGENT_STATE:-disabled} ;;
+    *" ssh-tpm-agent.service "*) state=${TPM_SERVICE_STATE:-static} ;;
+    *) state=static ;;
+  esac
   [[ $args == *" -q "* ]] || echo "$state"
   [[ $state == "enabled" ]]
   exit
 fi
 printf 'systemctl %s\n' "$*" >>"$CALL_LOG"
+if [[ $args == *" start "* ]]; then
+  exit "${START_STATUS:-0}"
+fi
 STUB
 chmod +x "$test_dir/bin/systemctl"
 
 auto() {
   : >"$CALL_LOG"
-  PATH="$test_dir/bin:$PATH" GCR_STATE=$1 TPM_STATE=$2 OMARCHY_TPM_DEVICE=$3 \
+  PATH="$test_dir/bin:$PATH" GCR_STATE=$1 TPM_STATE=$2 OMARCHY_TPM_DEVICE=$3 SSH_AGENT_STATE=${4:-disabled} \
     bash "$ROOT/bin/omarchy-security-ssh-agent" --auto >/dev/null
 }
 
 set_up() {
-  grep -q "enable --now ssh-agent.socket ssh-tpm-agent.socket" "$CALL_LOG"
+  grep -Eq "(start|enable --now) ssh-agent.socket ssh-tpm-agent.socket" "$CALL_LOG"
 }
-
-auto disabled disabled "$test_dir/tpm"
-set_up || fail "--auto sets up the TPM agent on a TPM computer with nothing chosen" "$(<"$CALL_LOG")"
-pass "--auto sets up the TPM agent on a TPM computer with nothing chosen"
 
 auto disabled masked "$test_dir/tpm"
 ! set_up || fail "--auto leaves a masked TPM agent masked instead of failing on it"
 pass "--auto leaves a masked TPM agent alone"
+
+auto disabled disabled "$test_dir/tpm" masked
+! set_up || fail "--auto leaves a masked OpenSSH agent alone"
+pass "--auto leaves a masked OpenSSH agent alone"
+
+TPM_SERVICE_STATE=masked auto disabled disabled "$test_dir/tpm"
+! set_up || fail "--auto leaves a masked TPM agent service alone"
+pass "--auto leaves a masked TPM agent service alone"
 
 auto enabled disabled "$test_dir/tpm"
 ! set_up || fail "--auto keeps gcr's agent for someone who set it up"
@@ -50,3 +63,19 @@ pass "--auto keeps gcr's agent for someone who set it up"
 auto disabled disabled "$test_dir/no-tpm"
 ! set_up || fail "--auto sets up nothing without a TPM"
 pass "--auto sets up nothing without a TPM"
+
+env_file="$HOME/.config/environment.d/95-ssh-tpm-agent.conf"
+: >"$CALL_LOG"
+if START_STATUS=1 PATH="$test_dir/bin:$PATH" GCR_STATE=enabled OMARCHY_TPM_DEVICE="$test_dir/tpm" \
+  bash "$ROOT/bin/omarchy-security-ssh-agent" >/dev/null; then
+  fail "manual setup reports a socket activation failure"
+fi
+[[ ! -e $env_file ]] || fail "failed setup leaves the login SSH agent alone"
+! grep -q "disable --now gcr-ssh-agent.socket" "$CALL_LOG" || fail "failed setup keeps gcr running"
+! grep -q "enable ssh-agent.socket ssh-tpm-agent.socket" "$CALL_LOG" || fail "failed activation remains retryable"
+pass "failed setup leaves the login SSH agent and gcr alone"
+
+auto disabled disabled "$test_dir/tpm"
+set_up || fail "--auto sets up the TPM agent on a TPM computer with nothing chosen" "$(<"$CALL_LOG")"
+[[ -f $env_file ]] || fail "successful setup selects the TPM agent for the next login"
+pass "--auto sets up the TPM agent on a TPM computer with nothing chosen"
