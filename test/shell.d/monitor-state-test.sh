@@ -13,6 +13,9 @@ trap cleanup EXIT
 
 cat >"$test_bin/hyprctl" <<'EOF'
 #!/bin/bash
+if [[ $1 == "eval" ]]; then
+  touch "$XDG_RUNTIME_DIR/eval-attempted"
+fi
 if [[ $* == "monitors all -j" ]]; then
   cat "$FAKE_MONITORS"
 elif [[ $1 == "eval" && -n ${FAKE_UNPLUGGED:-} ]]; then
@@ -154,8 +157,8 @@ pass "monitor state reads each enabled display's brightness"
 
 monitor_state '[
   {"name":"eDP-1","disabled":false,"hardwareDetails":{"backend":"drm"}},
-  {"name":"stream-output","disabled":false,"hardwareDetails":{"backend":"headless"}},
-  {"name":"FALLBACK","disabled":false,"hardwareDetails":{"backend":"headless"}}
+  {"name":"stream-output","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"headless"}},
+  {"name":"FALLBACK","disabled":false,"width":1920,"height":1080,"hardwareDetails":{"backend":"headless"}}
 ]'
 jq -e 'map({name, physical, canDisable}) == [
   {name:"eDP-1", physical:true, canDisable:false},
@@ -180,8 +183,7 @@ monitor_state '[
 if power off DP-1; then
   fail "a stale disable action cannot turn off the last usable physical display"
 fi
-jq -e 'any(.[]; .name == "DP-1" and .disabled == false)' "$monitors_file" >/dev/null ||
-  fail "the last usable physical display stays enabled"
+[[ ! -e $test_bin/eval-attempted ]] || fail "the last-display guard rejects the action before eval"
 pass "a disabled physical peer and a virtual peer do not let an action turn off the last physical display"
 
 monitor_state "$mirrored_by_id"
@@ -208,6 +210,8 @@ pass "the laptop enable action follows the lid policy"
 
 monitor_state "$extended"
 before_notifications=$(<"$test_bin/notifications")
+power off DP-1 'A display that was unplugged' || fail "a queued action for a replaced display is discarded"
+[[ ! -e $test_bin/eval-attempted ]] || fail "a replacement on the same connector does not receive the action"
 FAKE_UNPLUGGED=DP-1 power off DP-1 || fail "unplugging during a toggle is handled without an error"
 [[ $(<"$test_bin/notifications") == "$before_notifications" ]] ||
   fail "a display unplugged during a command does not produce a failure notification"

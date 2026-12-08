@@ -72,7 +72,18 @@ assert(changed and changed.output == "eDP-1" and changed.disabled)
 LUA
 pass "internal off creates the toggle directory on first use and accepts a plain connector name"
 
+DISABLE_FLAG="$disable_flag" lua - <<'LUA' || fail "a saved manual toggle is safe on an older checkout"
+package.path, package.cpath = "", ""
+dofile(os.getenv("DISABLE_FLAG"))
+LUA
+pass "a saved manual toggle tolerates a rollback to a version without the guard"
+
 rm -f "$disable_flag"
+if run_monitor omarchy-hyprland-monitor-internal off DP-3; then
+  fail "the laptop toggle rejects other connectors"
+fi
+[[ ! -e $disable_flag ]] || fail "the laptop toggle does not save another connector"
+
 if REJECT_EVAL=yes run_monitor omarchy-hyprland-monitor-internal off; then
   fail "internal off propagates a rejected compositor action"
 fi

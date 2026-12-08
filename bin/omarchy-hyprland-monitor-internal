@@ -8,7 +8,10 @@ TOGGLE_FLAG="$HOME/.local/state/omarchy/toggles/hypr/$TOGGLE.lua"
 MIRROR_TOGGLE="internal-monitor-mirror"
 
 REQUESTED_OUTPUT=${2:-}
-INTERNAL=${REQUESTED_OUTPUT:-$(omarchy-hyprland-monitor-laptop)}
+INTERNAL=$(omarchy-hyprland-monitor-laptop) || exit 1
+if [[ -n $REQUESTED_OUTPUT && $REQUESTED_OUTPUT != "$INTERNAL" ]]; then
+  exit 1
+fi
 
 # Keep the hotkey, panel and recovery from changing the manual flag at once.
 exec {lock}>"${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-monitor-internal.lock" || exit 1
@@ -68,7 +71,8 @@ off() {
     local pending
     pending=$(mktemp "${TOGGLE_FLAG%/*}/.monitor-disable.XXXXXX") || return 1
     if ! cat >"$pending" <<EOF
-local disable = require("default.hypr.monitor-power")
+local available, disable = pcall(require, "default.hypr.monitor-power")
+if not available then return end
 local function apply() disable("$INTERNAL") end
 apply()
 hl.on("hyprland.start", apply)

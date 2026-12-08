@@ -64,12 +64,23 @@ recover '[{"name":"eDP-1","disabled":true},{"name":"stream","disabled":false,"wi
 [[ ! -e $flag ]] || fail "headless streaming alone does not prevent laptop recovery"
 pass "undocking restores the laptop even if a headless output stays active"
 
+laptop=$("$ROOT/bin/omarchy-hyprland-monitor-laptop" --stdin <<'JSON'
+[
+  {"name":"eDP-1","width":0,"availableModes":[],"hardwareDetails":{"backend":"drm"}},
+  {"name":"eDP-2","width":0,"disabled":true,"availableModes":["1920x1080@60.00Hz"],"hardwareDetails":{"backend":"drm"}}
+]
+JSON
+)
+[[ $laptop == "eDP-2" ]] || fail "the laptop resolver prefers the real disabled panel over a ghost connector"
+pass "a modeless connector does not override the real built-in panel"
+
 lua - <<'LUA' || fail "the compositor guard protects the last display and mirror source at action time"
 local function display(name, backend, width)
   return { name = name, enabled = true, width = width, height = width, hardware_details = { backend = backend }, mirrors = {} }
 end
 local internal = display("eDP-1", "drm", 1080)
 local external = display("DP-1", "drm", 1440)
+external.description = "Test panel"
 local stream = display("stream", "headless", 1080)
 local modeless = display("DP-2", "drm", 0)
 local monitors, changed = { internal, external, stream, modeless }, {}
@@ -86,11 +97,14 @@ local disable = dofile(os.getenv("ROOT") .. "/default/hypr/monitor-power.lua")
 monitors = { internal, stream, modeless }
 assert(not disable(internal.name) and #changed == 0)
 assert(not disable(external.name) and #changed == 0)
+assert(not disable(external.name, false) and #changed == 0)
 monitors = { internal, external, stream }
 internal.mirrors = { external }
 assert(not disable(internal.name) and #changed == 0)
 assert(disable(external.name) and #changed == 1 and changed[1].output == external.name and changed[1].disabled)
 internal.mirrors = {}
 assert(disable(internal.name) and #changed == 2 and changed[2].output == internal.name and changed[2].disabled)
+assert(not disable(external.name, false, "A different panel") and #changed == 2)
+assert(disable(external.name, false, external.description) and #changed == 3 and not changed[3].disabled)
 LUA
 pass "the compositor guard checks current peers and disables only the requested display"

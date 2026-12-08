@@ -194,7 +194,9 @@ wait_until "the rotate menu starts on the current rotation" 20 primary_turned 2
 
 # Both the compositor and the switch must reject the action beside a headless output.
 hyprctl eval "
-  local disable = dofile(os.getenv('OMARCHY_PATH') .. '/default/hypr/monitor-power.lua')
+  local test_hl = { get_monitors = hl.get_monitors, monitor = function() error('Unexpected monitor rule') end }
+  local scope = setmetatable({ hl = test_hl }, { __index = _ENV })
+  local disable = assert(loadfile(os.getenv('OMARCHY_PATH') .. '/default/hypr/monitor-power.lua', 't', scope))()
   assert(not disable(\"$primary\"), 'A headless output cannot stand in for the last physical display')
 " >/dev/null || fail "the compositor guard protects the last physical display"
 

@@ -79,6 +79,7 @@ Panel {
       var resolutions = display.enabled ? Model.resolutionOptions(display.availableModes, display.width, display.height) : []
       list.push({
         name: display.name,
+        description: display.description || "",
         title: Model.displayTitle(display, Commons.I18n.t("monitor.builtInDisplay")),
         builtIn: /^(eDP|LVDS|DSI)-/.test(display.name),
         enabled: display.enabled,
@@ -555,7 +556,7 @@ Panel {
     if (!powerAvailable || actionBusy) return
     var display = current
     selectDisplay(display.name)
-    runAction(["omarchy-hyprland-monitor-power", display.enabled ? "off" : "on", display.name])
+    runAction(["omarchy-hyprland-monitor-power", display.enabled ? "off" : "on", display.name, display.description])
   }
 
   // The layout map's right-click menu: the display it's for, where it opened
