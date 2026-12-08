@@ -822,11 +822,14 @@ Item {
                       onClicked: root.activate()
                     }
 
+                    // The release post, outlined in the theme's accent so it
+                    // reads as a way on rather than as a disabled button.
                     Button {
                       visible: root.onLastPage && !!(root.summary && root.summary.post)
                       text: I18n.t("whatsNew.readPost")
                       bordered: true
-                      foreground: root.onScrimDim
+                      borderSpec: Border.flat(Commons.Color.accent, Math.max(1, Style.normalBorderWidth))
+                      foreground: root.onScrim
                       fontFamily: root.fontFamily
                       fontSize: Style.font.body
                       horizontalPadding: Style.space(16)
@@ -853,12 +856,17 @@ Item {
                     easing.type: Easing.OutCubic
                   }
                 }
+
+                PageTurn { step: -1 }
+                PageTurn { step: 1 }
               }
 
-              // Where you are in the tour; any dot jumps to its page.
+              // Where you are in the tour; any dot jumps to its page. The row
+              // mirrors in a right-to-left language, as the page slide does.
               Row {
                 visible: root.pageCount > 1
                 spacing: Style.space(4)
+                layoutDirection: I18n.rightToLeft ? Qt.RightToLeft : Qt.LeftToRight
                 Layout.alignment: Qt.AlignHCenter
 
                 Repeater {
@@ -885,6 +893,49 @@ Item {
                   }
                 }
               }
+            }
+
+            // The wheel and touchpad turn the tour one page at a time, the way
+            // the notes scroll: down goes forward. A mouse turns a page with
+            // each notch, counted from angleDelta, as Wayland gives a wheel a
+            // pixelDelta too, too small to go by. A touchpad sends a stream of
+            // small scrolls, so they add up to one page turn, and the rest of
+            // that swipe is let go until it ends.
+            WheelHandler {
+              id: pageWheel
+              property real pending: 0
+              property bool turned: false
+              acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+              target: null
+              enabled: root.pageCount > 1
+
+              function settle() {
+                pending = 0
+                turned = false
+              }
+
+              onWheel: function(event) {
+                event.accepted = true
+                if (event.phase === Qt.ScrollEnd) {
+                  settle()
+                  return
+                }
+                swipeEnd.restart()
+                if (turned) return
+                var threshold = Style.space(10)
+                var touchpad = event.device.type === PointerDevice.TouchPad && event.pixelDelta.y !== 0
+                pending += touchpad ? event.pixelDelta.y * Style.touchpadScrollFactor : event.angleDelta.y / 120 * threshold
+                if (Math.abs(pending) < threshold) return
+                turned = true
+                root.go(root.page + (pending < 0 ? 1 : -1))
+              }
+            }
+
+            // Mice send no end of a swipe, so a pause ends it.
+            Timer {
+              id: swipeEnd
+              interval: 200
+              onTriggered: pageWheel.settle()
             }
           }
 
@@ -999,6 +1050,41 @@ Item {
     width: parent ? parent.width : 0
     height: 1
     color: root.onScrimFaint
+  }
+
+  // A chevron beside the tour's page that turns one page back (step -1) or
+  // forward (step 1), faint and inert where there's no page that way. It sits
+  // outside the page, on the side its turn slides from, which flips right to
+  // left, and stays put while the page slides between the two.
+  component PageTurn: Item {
+    id: turn
+    required property int step
+    readonly property bool canTurn: step < 0 ? root.page > 0 : root.page < root.pageCount - 1
+    readonly property bool leading: (step < 0) !== I18n.rightToLeft
+    visible: root.pageCount > 1
+    width: Style.space(40)
+    height: Style.space(64)
+    x: leading ? -width - Style.space(16) : parent.width + Style.space(16)
+    y: (parent.height - height) / 2
+
+    Text {
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: turn.leading ? "" : ""
+      color: Commons.Color.accent
+      opacity: !turn.canTurn ? 0.25 : turnArea.containsMouse ? 1 : 0.8
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.display
+    }
+
+    MouseArea {
+      id: turnArea
+      anchors.fill: parent
+      enabled: turn.canTurn
+      hoverEnabled: true
+      cursorShape: turn.canTurn ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onClicked: root.go(root.page + turn.step)
+    }
   }
 
   Component {
