@@ -76,6 +76,7 @@ Item {
   property string _addOut: ""
   property string _addErr: ""
   property string _actionErr: ""
+  property var _pendingServiceAction: null
   property bool _cancelPending: false
 
   // Watch ~/.config/omarchy/circle.json reactively — zero polling while closed.
@@ -187,7 +188,7 @@ Item {
     // Optimistic flip for instant switch feedback.
     var nextMap = {}
     for (var k in root.serviceStates) nextMap[k] = root.serviceStates[k]
-    nextMap[plugin.id] = {
+    var pendingState = {
       enabled: turningOn,
       active: turningOn,
       busy: true,
@@ -195,6 +196,8 @@ Item {
       summary: turningOn ? I18n.t("circle.starting") : I18n.t("circle.off"),
       peers: st.peers || []
     }
+    root._pendingServiceAction = { id: plugin.id, previous: nextMap[plugin.id], state: pendingState }
+    nextMap[plugin.id] = pendingState
     root.serviceStates = nextMap
     root._actionErr = ""
     actionProc.command = argv
@@ -423,6 +426,19 @@ Item {
     }
     onExited: function(code) {
       root.actionStatus = ""
+      var pending = root._pendingServiceAction
+      root._pendingServiceAction = null
+      if (pending && root.serviceStates[pending.id] === pending.state) {
+        var nextMap = Object.assign({}, root.serviceStates)
+        if (code === 0) {
+          nextMap[pending.id] = Object.assign({}, pending.state, { busy: false, summary: pending.state.enabled ? "" : pending.state.summary })
+        } else if (pending.previous) {
+          nextMap[pending.id] = pending.previous
+        } else {
+          delete nextMap[pending.id]
+        }
+        root.serviceStates = nextMap
+      }
       if (code !== 0) {
         root.lastError = Model.conciseError(root._actionErr, I18n.t("circle.actionFailed"))
       }
