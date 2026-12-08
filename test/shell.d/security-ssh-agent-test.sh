@@ -132,6 +132,16 @@ if PATH="$test_dir/bin:$PATH" GCR_STATE=enabled OMARCHY_TPM_DEVICE="$test_dir/lo
   fail "switching refuses a TPM this session can't open"
 fi
 ! grep -q "gcr-ssh-agent" "$CALL_LOG" || fail "switching keeps gcr when the TPM can't be opened" "$(<"$CALL_LOG")"
+cat >"$test_dir/bin/omarchy-provision-next-boot" <<'STUB'
+#!/bin/bash
+printf 'queue %s\n' "$*" >>"$CALL_LOG"
+STUB
+chmod +x "$test_dir/bin/omarchy-provision-next-boot"
 auto disabled disabled "$test_dir/locked-tpm"
 ! set_up || fail "--auto skips a TPM this session can't open"
-pass "a TPM this session can't open leaves SSH as it is"
+grep -qx "queue add omarchy-security-ssh-agent-auto" "$CALL_LOG" || fail "--auto queues setup for the next login when the TPM can't be opened" "$(<"$CALL_LOG")"
+if PATH="$test_dir/bin:$PATH" OMARCHY_TPM_DEVICE="$test_dir/locked-tpm" \
+  bash "$ROOT/bin/omarchy-security-ssh-agent-auto" >/dev/null 2>&1; then
+  fail "the queued setup stays queued while the TPM can't be opened"
+fi
+pass "a TPM this session can't open leaves SSH as it is until the next login"

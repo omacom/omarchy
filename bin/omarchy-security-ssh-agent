@@ -105,7 +105,6 @@ auto_setup() {
   local state unit
 
   [[ -e $TPM_DEVICE ]] || return 0
-  [[ -r $TPM_DEVICE && -w $TPM_DEVICE ]] || return 0
   ! gcr_enabled || return 0
 
   state=$(systemctl --user is-enabled ssh-tpm-agent.socket 2>/dev/null || true)
@@ -118,6 +117,14 @@ auto_setup() {
       return 0
     fi
   done
+
+  # Only a login at the computer can open the TPM, so an update over SSH leaves
+  # the setup queued for the next one instead of holding up later migrations.
+  if [[ ! -r $TPM_DEVICE || ! -w $TPM_DEVICE ]]; then
+    omarchy-provision-next-boot add omarchy-security-ssh-agent-auto
+    echo "The TPM SSH agent will be set up at the next login at this computer."
+    return 0
+  fi
 
   enable_tpm_agent
 }

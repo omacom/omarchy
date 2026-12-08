@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Set up the TPM SSH agent where nobody chose otherwise, for the next-login queue
+# omarchy:hidden=true
+
+# Queued by omarchy-security-ssh-agent --auto when the TPM couldn't be opened,
+# as during an update over SSH. The queue runs commands without arguments and
+# keeps those that fail, so this fails while the TPM is still out of reach.
+
+set -e
+
+TPM_DEVICE=${OMARCHY_TPM_DEVICE:-/dev/tpmrm0}
+
+if [[ -e $TPM_DEVICE && ( ! -r $TPM_DEVICE || ! -w $TPM_DEVICE ) ]]; then
+  echo "This session still can't open the TPM; the SSH agent setup waits for the next login." >&2
+  exit 1
+fi
+
+omarchy-security-ssh-agent --auto
