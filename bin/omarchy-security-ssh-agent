@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # omarchy:summary=Make the TPM agent this computer's SSH agent, replacing gcr where it was set up
-# omarchy:args=[--active|--gcr|--disable-gcr|--disable]
+# omarchy:args=[--active|--auto|--gcr|--disable-gcr|--disable]
 
 set -e
 
-TPM_DEVICE=/dev/tpmrm0
+TPM_DEVICE=${OMARCHY_TPM_DEVICE:-/dev/tpmrm0}
 AGENT_SOCKET="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
 ENV_FILE="$HOME/.config/environment.d/95-ssh-tpm-agent.conf"
 DROP_IN="$HOME/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf"
@@ -68,13 +68,31 @@ EOF
   echo "SSH now uses the TPM agent. Log out and back in so every app picks it up."
 }
 
+# First-run and the migration set the agent up only where nobody chose
+# otherwise: a gcr agent stays until Switch SSH to TPM, and a masked socket
+# stays masked rather than failing every update on it.
+auto_setup() {
+  local state
+
+  [[ -e $TPM_DEVICE ]] || return 0
+  ! gcr_enabled || return 0
+
+  state=$(systemctl --user is-enabled ssh-tpm-agent.socket 2>/dev/null || true)
+  if [[ $state == enabled* || $state == masked* ]]; then
+    return 0
+  fi
+
+  enable_tpm_agent
+}
+
 case "${1:-}" in
 --active) systemctl --user -q is-enabled ssh-tpm-agent.socket ;;
+--auto) auto_setup ;;
 --gcr) gcr_enabled ;;
 --disable-gcr | --disable) disable_gcr ;;
 "") enable_tpm_agent ;;
 *)
-  echo "Usage: omarchy-security-ssh-agent [--active|--gcr|--disable-gcr|--disable]" >&2
+  echo "Usage: omarchy-security-ssh-agent [--active|--auto|--gcr|--disable-gcr|--disable]" >&2
   exit 2
   ;;
 esac

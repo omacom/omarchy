@@ -15,7 +15,6 @@ if [[ -e /dev/tpmrm0 && -d /run/udev ]] && ! systemd-detect-virt --chroot -q 2>/
   sudo udevadm trigger --action=change /dev/tpmrm0
 fi
 
-# Someone who set up gcr's agent keeps it, and can switch from the SSH menu.
-if [[ -e /dev/tpmrm0 ]] && ! omarchy-security-ssh-agent --gcr && ! omarchy-security-ssh-agent --active; then
-  omarchy-security-ssh-agent
-fi
+# Someone who set up gcr's agent keeps it, and can switch from the SSH menu;
+# a masked TPM agent stays masked.
+omarchy-security-ssh-agent --auto
