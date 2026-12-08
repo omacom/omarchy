@@ -1,0 +1,186 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Safely receive incoming Circle Drop files into ~/Downloads
+
+set -euo pipefail
+
+export LC_ALL=C
+
+usage() {
+  echo "Usage: omarchy-circle-receive drop [--from <peer>]"
+}
+
+VERB="${1:-}"
+if [[ $VERB == "-h" || $VERB == "--help" ]]; then
+  usage
+  exit 0
+fi
+if [[ $VERB != "drop" ]]; then
+  echo "omarchy-circle-receive: unsupported verb '$VERB'." >&2
+  exit 2
+fi
+shift
+
+FROM_PEER=""
+while (( $# > 0 )); do
+  case "$1" in
+  --from)
+    shift
+    FROM_PEER="${1:-}"
+    ;;
+  --from=*)
+    FROM_PEER="${1#--from=}"
+    ;;
+  *)
+    echo "omarchy-circle-receive: unknown option '$1'." >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
+
+# Sanitize sender display name strictly before showing in notifications.
+FROM_PEER=$(printf '%s' "$FROM_PEER" | tr -cd 'A-Za-z0-9._-' | cut -c1-63)
+
+DEST_DIR="${OMARCHY_CIRCLE_DROP_DIR:-}"
+if [[ -z $DEST_DIR ]]; then
+  if command -v xdg-user-dir >/dev/null 2>&1; then
+    DEST_DIR=$(xdg-user-dir DOWNLOAD 2>/dev/null || true)
+  fi
+  if [[ -z $DEST_DIR || $DEST_DIR == "$HOME" ]]; then
+    DEST_DIR="$HOME/Downloads"
+  fi
+fi
+
+mkdir -p "$DEST_DIR"
+
+MAX_BYTES="${OMARCHY_CIRCLE_DROP_MAX_BYTES:-4294967296}"
+MAX_FILES="${OMARCHY_CIRCLE_DROP_MAX_FILES:-1000}"
+
+RECEIVER_PY=$(cat <<'PY'
+import os
+import re
+import sys
+import tempfile
+
+dest_dir = os.path.realpath(sys.argv[1])
+max_bytes = int(sys.argv[2])
+max_files = int(sys.argv[3])
+
+stdin = sys.stdin.buffer
+
+def fail(msg):
+    sys.stderr.write(f"omarchy-circle-receive: {msg}\n")
+    sys.exit(1)
+
+def sanitize_name(raw_name):
+    # Strip any directory components (both POSIX and Windows separators).
+    name = raw_name.replace("\\", "/").split("/")[-1]
+    # Remove NUL and ASCII control characters.
+    name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()
+    if name in ("", ".", ".."):
+        fail(f"invalid filename {raw_name!r}")
+    # Never write hidden dotfiles (e.g. .bashrc, .profile).
+    if name.startswith("."):
+        name = "_" + name.lstrip(".")
+        if name == "_":
+            fail(f"invalid filename {raw_name!r}")
+    if len(name) > 200:
+        stem, ext = os.path.splitext(name)
+        name = stem[: 200 - len(ext)] + ext
+    return name
+
+def place_unique(tmp_path, target_dir, name):
+    stem, ext = os.path.splitext(name)
+    for n in range(1, 10000):
+        candidate = name if n == 1 else f"{stem} ({n}){ext}"
+        final_path = os.path.join(target_dir, candidate)
+        try:
+            os.link(tmp_path, final_path)
+            os.unlink(tmp_path)
+            return final_path
+        except FileExistsError:
+            continue
+    fail(f"could not pick unique filename for {name!r}")
+
+header = stdin.readline(64)
+if header != b"CIRCLE-DROP 1\n":
+    fail("invalid or missing CIRCLE-DROP 1 header")
+
+total_bytes = 0
+saved = []
+
+while True:
+    line = stdin.readline(4096)
+    if not line:
+        fail("unexpected EOF before END marker")
+    if line == b"END\n":
+        break
+    if not line.startswith(b"FILE ") or not line.endswith(b"\n"):
+        fail("malformed FILE header")
+    parts = line[:-1].split(b" ", 2)
+    if len(parts) != 3:
+        fail("malformed FILE header")
+    try:
+        size = int(parts[1].decode("ascii"))
+    except ValueError:
+        fail("invalid file size")
+    if size < 0 or total_bytes + size > max_bytes:
+        fail(f"transfer exceeds limit ({max_bytes} bytes)")
+    if len(saved) >= max_files:
+        fail(f"transfer exceeds file limit ({max_files} files)")
+
+    raw_name = parts[2].decode("utf-8", errors="replace")
+    safe_name = sanitize_name(raw_name)
+
+    fd, tmp_path = tempfile.mkstemp(prefix=".circle-drop-", dir=dest_dir)
+    try:
+        remaining = size
+        with os.fdopen(fd, "wb") as out:
+            while remaining > 0:
+                chunk = stdin.read(min(65536, remaining))
+                if not chunk:
+                    fail(f"truncated stream while receiving {safe_name}")
+                out.write(chunk)
+                remaining -= len(chunk)
+        os.chmod(tmp_path, 0o644)
+        final_path = place_unique(tmp_path, dest_dir, safe_name)
+        tmp_path = None
+        total_bytes += size
+        saved.append(final_path)
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+if not saved:
+    fail("no files received")
+
+for path in saved:
+    print(path)
+PY
+)
+
+SAVED_OUT=$(python3 -c "$RECEIVER_PY" "$DEST_DIR" "$MAX_BYTES" "$MAX_FILES")
+
+printf '%s\n' "$SAVED_OUT"
+
+mapfile -t saved_files <<<"$SAVED_OUT"
+count=${#saved_files[@]}
+
+if [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]] && omarchy-cmd-present omarchy-notification-send; then
+  if [[ -n $FROM_PEER ]]; then
+    title=$(omarchy-i18n circle.dropReceivedFromTitle "$FROM_PEER")
+  else
+    title=$(omarchy-i18n circle.dropReceivedTitle)
+  fi
+  if (( count == 1 )); then
+    body=$(omarchy-i18n circle.dropSavedFile "$(basename "${saved_files[0]}")" "$DEST_DIR")
+  else
+    body=$(omarchy-i18n --count "$count" circle.dropSavedFiles "$count" "$DEST_DIR")
+  fi
+  omarchy-notification-send -g "󰒊" "$title" "$body" >/dev/null 2>&1 || true
+fi

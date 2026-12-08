@@ -1,0 +1,11 @@
+{
+  "circle": 1,
+  "id": "drop",
+  "name": "Send files",
+  "icon": "󰒊",
+  "requires": ["omarchy-circle-drop"],
+  "onlineOnly": true,
+  "order": 10,
+  "shortcut": "f",
+  "command": ["omarchy-circle-drop", "%peer%"]
+}

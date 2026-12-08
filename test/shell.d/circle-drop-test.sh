@@ -1,0 +1,140 @@
+#!/bin/bash
+
+# Integration tests for the Circle Drop plugin (omarchy circle drop + omarchy-circle-receive).
+
+set -euo pipefail
+
+source "$(dirname "$0")/base-test.sh"
+
+test_dir=$(mktemp -d)
+trap 'rm -rf "$test_dir"' EXIT
+
+export HOME="$test_dir/home"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_RUNTIME_DIR="$test_dir/run"
+export OMARCHY_PATH="$ROOT"
+export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
+export OMARCHY_CIRCLE_NO_TIMER=1
+export OMARCHY_CIRCLE_NO_NOTIFY=1
+
+mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin" "$test_dir/downloads"
+chmod 700 "$HOME/.ssh" "$XDG_RUNTIME_DIR"
+export OMARCHY_CIRCLE_DROP_DIR="$test_dir/downloads"
+
+new_key() {
+  local name="$1"
+  ssh-keygen -q -t ed25519 -N "" -f "$test_dir/$name" >/dev/null
+  awk '{ print $1 " " $2 }' "$test_dir/$name.pub"
+}
+
+self_key=$(new_key self)
+peer_key=$(new_key peer)
+host_key=$(new_key host)
+cp "$test_dir/self" "$HOME/.ssh/id_ed25519"
+cp "$test_dir/self.pub" "$HOME/.ssh/id_ed25519.pub"
+chmod 600 "$HOME/.ssh/id_ed25519"
+
+cat >"$test_dir/bin/tailscale" <<'STUB'
+#!/bin/bash
+cat <<'JSON'
+{
+  "Self": { "HostName": "dhh-laptop", "DNSName": "dhh-laptop.tail.ts.net.", "TailscaleIPs": ["100.64.0.1"], "Online": true },
+  "Peer": {
+    "p1": { "HostName": "nyc-a2", "DNSName": "nyc-a2.tail.ts.net.", "OS": "linux", "TailscaleIPs": ["100.121.105.104"], "Online": true }
+  }
+}
+JSON
+STUB
+cat >"$test_dir/bin/ssh-keyscan" <<STUB
+#!/bin/bash
+echo "mock $host_key"
+STUB
+cat >"$test_dir/bin/ssh" <<STUB
+#!/bin/bash
+for (( i=1; i<=\$#; i++ )); do
+  arg="\${!i}"
+  if [[ \$arg == "-G" ]]; then
+    next=\$((i + 1))
+    printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
+    exit 0
+  fi
+  if [[ \$arg == "-O" ]]; then exit 1; fi
+done
+if [[ \${MOCK_SSH_MODE:-add} == "drop" ]]; then
+  exec "$ROOT/bin/omarchy-circle-receive" drop --from dhh-laptop
+fi
+cat <<EOF
+arch=x86_64
+cores=32
+ram_gb=64
+gpu=RTX 5090
+edition=desktop
+pubkey=$peer_key
+EOF
+STUB
+chmod +x "$test_dir/bin"/*
+
+run_circle() {
+  PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-$1" "${@:2}"
+}
+
+# Built-in drop.json is loaded by omarchy circle plugins.
+pl_json=$(run_circle plugins --json)
+jq -e 'any(.[]; .id == "drop" and (.command | length) > 0)' <<<"$pl_json" >/dev/null ||
+  fail "circle plugins loads built-in drop.json" "$pl_json"
+pass "circle plugins loads built-in drop.json"
+
+# Normal multi-file stream + traversal/dotfile neutralization + no-overwrite collision avoidance + size limits.
+drop_dir="$test_dir/downloads"
+{
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 6 hello.txt\nhello\n'
+  printf 'FILE 5 ../../.bashrc\nevil\n'
+  printf 'END\n'
+} | "$ROOT/bin/omarchy-circle-receive" drop --from nyc-a2 >/dev/null
+
+[[ $(<"$drop_dir/hello.txt") == "hello" ]] || fail "circle-receive saves normal file cleanly"
+[[ $(<"$drop_dir/_bashrc") == "evil" ]] || fail "circle-receive neutralizes path traversal and hidden dotfiles"
+[[ ! -e "$test_dir/.bashrc" && ! -e "$drop_dir/.bashrc" ]] || fail "circle-receive never writes outside dest or creates dotfiles"
+
+{
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 6 hello.txt\nworld\n'
+  printf 'END\n'
+} | "$ROOT/bin/omarchy-circle-receive" drop --from nyc-a2 >/dev/null
+
+[[ $(<"$drop_dir/hello.txt") == "hello" ]] || fail "circle-receive never overwrites an existing file"
+[[ $(<"$drop_dir/hello (2).txt") == "world" ]] || fail "circle-receive picks unique suffix on collision"
+
+if {
+  printf 'CIRCLE-DROP 1\n'
+  printf 'FILE 11 big.bin\n12345678901'
+  printf 'END\n'
+} | OMARCHY_CIRCLE_DROP_MAX_BYTES=10 "$ROOT/bin/omarchy-circle-receive" drop >/dev/null 2>&1; then
+  fail "circle-receive must reject streams exceeding OMARCHY_CIRCLE_DROP_MAX_BYTES"
+fi
+! compgen -G "$drop_dir/.circle-drop-*" >/dev/null || fail "failed circle-receive cleans up temp files"
+pass "circle-receive safely lands files, avoids overwrites, blocks traversal/dotfiles, and enforces size limits"
+
+# End-to-end Drop of dash-prefixed duplicate-named folders and a file named --.
+run_circle add nyc-a2 >/dev/null
+mkdir -p "$test_dir/one/-notes" "$test_dir/two/-notes"
+printf 'first\n' >"$test_dir/one/-notes/note.txt"
+printf 'second\n' >"$test_dir/two/-notes/note.txt"
+drop_sent="$test_dir/sent"
+mkdir -p "$drop_sent"
+MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_sent" \
+  run_circle drop nyc-a2 "$test_dir/one/-notes" "$test_dir/two/-notes" >/dev/null
+[[ $(tar -xOzf "$drop_sent/-notes.tar.gz" -- -notes/note.txt) == "first" ]] ||
+  fail "Drop sends first dash-prefixed folder cleanly"
+[[ $(tar -xOzf "$drop_sent/-notes.tar (2).gz" -- -notes/note.txt) == "second" ]] ||
+  fail "Drop sends second same-named folder independently"
+printf 'plain file\n' >"$test_dir/--"
+(
+  cd "$test_dir"
+  export MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_sent"
+  run_circle drop nyc-a2 -- >/dev/null
+)
+[[ $(<"$drop_sent/--") == "plain file" ]] || fail "Drop sends a file named --"
+pass "Drop archives dash-prefixed folders independently and handles a file named --"
