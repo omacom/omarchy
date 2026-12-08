@@ -2,7 +2,7 @@
 
 # omarchy:summary=Manage Circle plugins (list, enable, disable, add, remove)
 # omarchy:args=[list|enable|disable|add|remove] [args...]
-# omarchy:examples=omarchy circle plugins | omarchy circle plugins disable sync | omarchy circle plugins enable sync | omarchy circle plugins add ./my-plugin.json
+# omarchy:examples=omarchy circle plugins | omarchy circle plugins add ./my-plugin.json
 
 set -euo pipefail
 

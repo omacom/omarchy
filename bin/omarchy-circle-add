@@ -22,7 +22,7 @@ Options:
   --user <user>       Override SSH username
   --port <port>       Override SSH port (default: 22 or ~/.ssh/config)
   --via <transit>     Force transit: tailscale, lan, or ssh (default: auto)
-  --inbound <verbs>   Comma-separated inbound verbs to allow (drop,models,theme,dots,shell)
+  --inbound <verbs>   Comma-separated inbound verbs (shell or installed plugin verbs)
   --pubkey <key>      Peer SSH public key (if not readable on peer)
   -h, --help          Show this help
 EOF

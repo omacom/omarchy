@@ -14,10 +14,7 @@ if ts_out=$(circle_tailscale_status_json); then
   TS_JSON="$ts_out"
 fi
 
-AVAHI_OUT=""
-if omarchy-cmd-present avahi-browse; then
-  AVAHI_OUT=$(timeout 2 avahi-browse -rtkp _ssh._tcp 2>/dev/null || true)
-fi
+AVAHI_OUT=$(timeout 2 avahi-browse -rtkp _ssh._tcp 2>/dev/null || true)
 
 SELF_HOST=$(uname -n 2>/dev/null | tr '[:upper:]' '[:lower:]')
 

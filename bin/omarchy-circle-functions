@@ -546,22 +546,18 @@ circle_run_plugin_hooks() {
   local event="${1:-}"
   local peer="${2:-}"
   [[ -n $event ]] || return 0
-  if [[ -x "$OMARCHY_PATH/bin/omarchy-circle-plugins" ]]; then
-    "$OMARCHY_PATH/bin/omarchy-circle-plugins" --hook "$event" "$peer" >/dev/null 2>&1 || true
-  fi
+  "$OMARCHY_PATH/bin/omarchy-circle-plugins" --hook "$event" "$peer" >/dev/null 2>&1 || true
 }
 
 circle_default_outbound_scopes_json() {
-  [[ -x "$OMARCHY_PATH/bin/omarchy-circle-plugins" ]] || { echo '[]'; return 0; }
-  "$OMARCHY_PATH/bin/omarchy-circle-plugins" --json --all 2>/dev/null | jq -c '
-    [.[] | (.scope // ""), (.peerToggle.scope // "")] | map(select(. != "")) | unique
+  "$OMARCHY_PATH/bin/omarchy-circle-plugins" --json --all 2>/dev/null | jq -cs '
+    [.[][] | (.scope // ""), (.peerToggle.scope // "")] | map(select(. != "")) | unique
   ' 2>/dev/null || echo '[]'
 }
 
 circle_plugin_declares_scope() {
   local kind="$1"
   local scope="$2"
-  [[ -x "$OMARCHY_PATH/bin/omarchy-circle-plugins" ]] || return 1
   local plugins_json
   plugins_json=$("$OMARCHY_PATH/bin/omarchy-circle-plugins" --json --all 2>/dev/null) || return 1
   if [[ $kind == "outbound" ]]; then
@@ -572,7 +568,7 @@ circle_plugin_declares_scope() {
 }
 
 circle_notify_shell() {
-  if [[ -z ${OMARCHY_CIRCLE_NO_SHELL_NOTIFY:-} ]] && omarchy-cmd-present omarchy-shell; then
+  if [[ -z ${OMARCHY_CIRCLE_NO_SHELL_NOTIFY:-} ]]; then
     omarchy-shell -q omarchy.circle refresh >/dev/null 2>&1 || true
   fi
 }
