@@ -5,6 +5,11 @@
 
 set -euo pipefail
 
+# OpenSSH forced commands can start without the Omarchy session environment.
+if [[ -z ${OMARCHY_PATH:-} ]]; then
+  source /etc/profile.d/omarchy.sh
+fi
+
 source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
 PEER="${1:-}"
