@@ -25,8 +25,8 @@ OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
 OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
 
 # What a theme installed from a git repo may not ship, because these run code.
-# Hyprland requires a theme's hyprland.lua and gum_env.lua at login and Neovim
-# loads its neovim.lua at startup, so no .lua from such a theme is staged at all.
+# Hyprland requires a theme's hyprland.lua at login and Neovim loads its
+# neovim.lua at startup, so no .lua from such a theme is staged at all.
 # Each terminal config names the program the terminal launches, and vscode.json
 # names an extension omarchy-theme-set-vscode installs, a VS Code extension being
 # arbitrary JavaScript. Everything else a theme ships is colour and is kept.
@@ -467,7 +467,7 @@ if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
     # background's intro like any other background change.
     if [[ $PREVIOUS_THEME_NAME != "$THEME_NAME" || $(readlink "$CURRENT_BACKGROUND_LINK") != "$CHOSEN_THEME_BACKGROUND" ]] &&
       [[ ! -f $HOME/.local/state/omarchy/toggles/background-intros-off ]] &&
-      [[ $(hyprctl -j getoption animations:enabled 2>/dev/null | jq -r '.bool') == "true" ]]; then
+      [[ $(hyprctl -j getoption animations:enabled 2>/dev/null | jq -r '.bool' 2>/dev/null) == "true" ]]; then
       THEME_BACKGROUND_INTRO=$(omarchy-theme-bg-boot-intro --resolve-only "$STAGED_THEME_BACKGROUND")
     fi
     # An intro still playing hides the shell's background, so an ordinary

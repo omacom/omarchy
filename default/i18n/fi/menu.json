@@ -476,13 +476,8 @@
     "label": "Sormenjälki"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Turva-avain",
+    "description": "Käytä YubiKeytä tai muuta FIDO2-avainta sudo- ja ylläpitokehotteissa"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ilman sudoa"
@@ -794,10 +789,7 @@
     "label": "Sormenjälki"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Turva-avain"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ilman sudoa"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Suojattu käynnistys"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Julkaise SSH-avain GitHubiin",
+    "description": "Luo tämän tietokoneen SSH-avain ja lisää se GitHubiin"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Peru SSH-avain GitHubissa",
+    "description": "Poista tämän tai kadonneen tietokoneen SSH-avain GitHubista"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synkronoi SSH-avaimet GitHubista",
+    "description": "Anna GitHubin SSH-avainten kirjautua tänne ja poista sieltä poistetut avaimet"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Salli SSH-kirjautumiset",
+    "description": "Salli muiden tietokoneiden SSH-kirjautuminen valtuutetulla avaimella"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Estä SSH-kirjautumiset",
+    "description": "Poista SSH-palvelin käytöstä ja sulje sen portti"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Vaihda SSH TPM:ään",
+    "description": "Korvaa gcr SSH-agentti TPM-agentilla, jossa on tämän tietokoneen avain"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Sammuta gcr SSH-agentti",
+    "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia"
   }
 }

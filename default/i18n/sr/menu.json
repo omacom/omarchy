@@ -476,13 +476,8 @@
     "label": "Отисак прста"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH агент"
+    "label": "Безбедносни кључ",
+    "description": "Користи YubiKey или други FIDO2 кључ за sudo и администраторске упите"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker без sudo"
@@ -794,10 +789,7 @@
     "label": "Отисак прста"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Безбедносни кључ"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker без sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Објави SSH кључ на GitHub",
+    "description": "Направи SSH кључ овог рачунара и додај га на GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Опозови SSH кључ на GitHub",
+    "description": "Избриши са GitHub SSH кључ овог или изгубљеног рачунара"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Синхронизуј SSH кључеве са GitHub",
+    "description": "Дозволи пријаву овде SSH кључевима са GitHub и уклони оне обрисане тамо"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Дозволи SSH пријаве",
+    "description": "Дозволи другим рачунарима пријаву на овај преко SSH уз овлашћени кључ"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Заустави SSH пријаве",
+    "description": "Искључи SSH сервер и затвори његов порт"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Пребаци SSH на TPM",
+    "description": "Замени gcr SSH агент TPM агентом који чува кључ овог рачунара"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Искључи gcr SSH агент",
+    "description": "Заустави gcr SSH агент, да SSH користи онај који сам подесиш"
   }
 }

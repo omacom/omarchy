@@ -476,13 +476,8 @@
     "label": "Sidik Jari"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Kunci Keamanan",
+    "description": "Gunakan YubiKey atau kunci FIDO2 lain untuk sudo dan permintaan admin"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -794,10 +789,7 @@
     "label": "Sidik Jari"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Kunci Keamanan"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publikasikan Kunci SSH ke GitHub",
+    "description": "Buat kunci SSH komputer ini dan tambahkan ke GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Cabut Kunci SSH di GitHub",
+    "description": "Hapus kunci SSH komputer ini atau komputer yang hilang dari GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinkronkan Kunci SSH dari GitHub",
+    "description": "Izinkan kunci SSH di GitHub untuk masuk di sini, dan hapus yang sudah dihapus di sana"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Izinkan Login SSH",
+    "description": "Izinkan komputer lain masuk ke komputer ini melalui SSH dengan kunci yang diizinkan"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Hentikan Login SSH",
+    "description": "Matikan server SSH dan tutup port-nya"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Alihkan SSH ke TPM",
+    "description": "Ganti agen SSH gcr dengan agen TPM yang menyimpan kunci komputer ini"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Matikan Agen SSH gcr",
+    "description": "Hentikan agen SSH gcr agar SSH menggunakan agen yang Anda atur sendiri"
   }
 }

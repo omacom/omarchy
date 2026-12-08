@@ -476,13 +476,8 @@
     "label": "Sõrmejälg"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Turvavõti",
+    "description": "Kasuta sudo ja administraatori kinnitusteks YubiKeyt või muud FIDO2-võtit"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudota Docker"
@@ -794,10 +789,7 @@
     "label": "Sõrmejälg"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Turvavõti"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudota Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Turvaline käivitus"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Avalda SSH-võti GitHubis",
+    "description": "Loo selle arvuti SSH-võti ja lisa see GitHubi"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Tühista SSH-võti GitHubis",
+    "description": "Kustuta selle või kadunud arvuti SSH-võti GitHubist"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sünkrooni SSH-võtmed GitHubist",
+    "description": "Luba GitHubi SSH-võtmetel siia sisse logida ja eemalda sealt kustutatud võtmed"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Luba SSH-sisselogimine",
+    "description": "Luba teistel arvutitel volitatud võtmega SSH kaudu sisse logida"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Peata SSH-sisselogimine",
+    "description": "Lülita SSH-server välja ja sulge selle port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Vaheta SSH TPM-ile",
+    "description": "Asenda gcr SSH-agent TPM-agendiga, mis hoiab selle arvuti võtit"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Lülita gcr SSH-agent välja",
+    "description": "Peata gcr SSH-agent, et SSH kasutaks sinu enda seadistatud agenti"
   }
 }

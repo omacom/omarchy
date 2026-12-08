@@ -476,13 +476,8 @@
     "label": "Parmak İzi"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Güvenlik Anahtarı",
+    "description": "sudo ve yönetici istemlerinde YubiKey veya başka bir FIDO2 anahtarı kullan"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudo'suz Docker"
@@ -794,10 +789,7 @@
     "label": "Parmak İzi"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Güvenlik Anahtarı"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudo'suz Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Güvenli Önyükleme"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH Anahtarını GitHub'da Yayımla",
+    "description": "Bu bilgisayarın SSH anahtarını oluştur ve GitHub'a ekle"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub'daki SSH Anahtarını İptal Et",
+    "description": "Bu veya kayıp bir bilgisayarın SSH anahtarını GitHub'dan sil"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH Anahtarlarını GitHub ile Eşitle",
+    "description": "GitHub'daki SSH anahtarlarının burada oturum açmasına izin ver ve orada kaldırılanları kaldır"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH Oturumlarına İzin Ver",
+    "description": "Diğer bilgisayarların yetkili bir anahtarla SSH üzerinden bu bilgisayarda oturum açmasına izin ver"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH Oturumlarını Durdur",
+    "description": "SSH sunucusunu kapat ve portunu kapat"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH'yi TPM'ye Geçir",
+    "description": "gcr'nin SSH aracısını bu bilgisayarın anahtarını tutan TPM aracısıyla değiştir"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH Aracısını Kapat",
+    "description": "gcr'nin SSH aracısını durdur, böylece SSH senin kurduğun bir aracıyı kullansın"
   }
 }

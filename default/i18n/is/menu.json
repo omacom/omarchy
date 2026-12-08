@@ -476,13 +476,8 @@
     "label": "Fingrafar"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Öryggislykill",
+    "description": "Nota YubiKey eða annan FIDO2-lykil fyrir sudo og stjórnandabeiðnir"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker án sudo"
@@ -794,10 +789,7 @@
     "label": "Fingrafar"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Öryggislykill"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker án sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Örugg ræsing"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Birta SSH-lykil á GitHub",
+    "description": "Búa til SSH-lykil þessarar tölvu og bæta honum við GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Afturkalla SSH-lykil á GitHub",
+    "description": "Eyða SSH-lykli þessarar eða týndrar tölvu af GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Samstilla SSH-lykla frá GitHub",
+    "description": "Leyfa SSH-lyklum á GitHub að skrá sig inn hér og fjarlægja þá sem var eytt þar"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Leyfa SSH-innskráningar",
+    "description": "Leyfa öðrum tölvum að skrá sig inn á þessa yfir SSH með viðurkenndum lykli"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stöðva SSH-innskráningar",
+    "description": "Slökkva á SSH-þjóninum og loka gátt hans"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Skipta SSH yfir í TPM",
+    "description": "Skipta SSH-umboði gcr út fyrir TPM-umboðið sem geymir lykil þessarar tölvu"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Slökkva á SSH-umboði gcr",
+    "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur"
   }
 }

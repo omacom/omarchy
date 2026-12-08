@@ -476,13 +476,8 @@
     "label": "Пръстов отпечатък"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH агент"
+    "label": "Ключ за сигурност",
+    "description": "Използвай YubiKey или друг FIDO2 ключ за sudo и администраторски потвърждения"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker без sudo"
@@ -794,10 +789,7 @@
     "label": "Пръстов отпечатък"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Ключ за сигурност"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker без sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Публикувай SSH ключ в GitHub",
+    "description": "Създай SSH ключа на този компютър и го добави в GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Оттегли SSH ключ от GitHub",
+    "description": "Изтрий от GitHub SSH ключа на този или на изгубен компютър"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Синхронизирай SSH ключове от GitHub",
+    "description": "Позволи на SSH ключовете от GitHub да влизат тук и премахни изтритите там"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Позволи SSH вход",
+    "description": "Позволи на други компютри да влизат в този чрез SSH с оторизиран ключ"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Спри SSH входа",
+    "description": "Изключи SSH сървъра и затвори порта му"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Превключи SSH към TPM",
+    "description": "Замени SSH агента на gcr с TPM агента, който съхранява ключа на този компютър"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Изключи SSH агента на gcr",
+    "description": "Спри SSH агента на gcr, за да използва SSH агент, настроен от теб"
   }
 }

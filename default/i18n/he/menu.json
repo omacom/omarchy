@@ -476,13 +476,8 @@
     "label": "טביעת אצבע"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "סוכן SSH"
+    "label": "מפתח אבטחה",
+    "description": "שימוש ב־YubiKey או במפתח FIDO2 אחר עבור sudo והנחיות מנהל"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ללא sudo"
@@ -794,10 +789,7 @@
     "label": "טביעת אצבע"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "מפתח אבטחה"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ללא sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "אתחול מאובטח"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "פרסום מפתח SSH ל־GitHub",
+    "description": "יצירת מפתח SSH של מחשב זה והוספתו ל־GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "ביטול מפתח SSH ב־GitHub",
+    "description": "מחיקת מפתח SSH של מחשב זה או של מחשב אבוד מ־GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "סנכרון מפתחות SSH מ־GitHub",
+    "description": "אפשר למפתחות SSH שב־GitHub להתחבר לכאן, והסר את אלה שהוסרו משם"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "אפשר כניסות SSH",
+    "description": "אפשר למחשבים אחרים להתחבר למחשב זה דרך SSH עם מפתח מורשה"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "הפסק כניסות SSH",
+    "description": "כיבוי שרת SSH וסגירת הפורט שלו"
+  },
+  "setup.security.ssh.switch": {
+    "label": "מעבר SSH ל־TPM",
+    "description": "החלפת סוכן SSH של gcr בסוכן TPM המחזיק את מפתח מחשב זה"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "כיבוי סוכן SSH של gcr",
+    "description": "עצירת סוכן SSH של gcr, כדי ש־SSH ישתמש בסוכן שהגדרת בעצמך"
   }
 }

@@ -656,13 +656,39 @@
     "label": "Fingerprint"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
+    "label": "Security Key",
+    "description": "Use a YubiKey or other FIDO2 key for sudo and admin prompts"
   },
-  "setup.security.sshd": {
-    "label": "SSHD"
+  "setup.security.ssh": {
+    "label": "SSH"
   },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+  "setup.security.ssh.publish": {
+    "label": "Publish SSH Key to GitHub",
+    "description": "Create this computer's SSH key and add it to GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revoke SSH Key on GitHub",
+    "description": "Delete this or a lost computer's SSH key from GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sync SSH Keys from GitHub",
+    "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Allow SSH Logins",
+    "description": "Let other computers log in to this one over SSH with an authorized key"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stop SSH Logins",
+    "description": "Turn off the SSH server and close its port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Switch SSH to TPM",
+    "description": "Replace gcr's SSH agent with the TPM agent that holds this computer's key"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Turn Off gcr SSH Agent",
+    "description": "Stop gcr's SSH agent, so SSH uses one you set up yourself"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudoless Docker"
@@ -1152,10 +1178,7 @@
     "label": "Fingerprint"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Security Key"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
@@ -1198,9 +1221,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.ai.desktop.amp": {
     "label": "Amp Desktop"

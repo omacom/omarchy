@@ -476,13 +476,8 @@
     "label": "指纹"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "安全密钥",
+    "description": "使用 YubiKey 或其他 FIDO2 密钥处理 sudo 和管理员提示"
   },
   "setup.security.sudoless-docker": {
     "label": "免 sudo Docker"
@@ -794,10 +789,7 @@
     "label": "指纹"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "安全密钥"
   },
   "remove.security.sudoless-docker": {
     "label": "免 sudo Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1508,5 +1497,36 @@
   },
   "setup.security.secure-boot": {
     "label": "安全启动"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "发布 SSH 密钥到 GitHub",
+    "description": "创建此电脑的 SSH 密钥并将其添加到 GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "撤销 GitHub 上的 SSH 密钥",
+    "description": "从 GitHub 删除此电脑或丢失电脑的 SSH 密钥"
+  },
+  "setup.security.ssh.sync": {
+    "label": "从 GitHub 同步 SSH 密钥",
+    "description": "允许 GitHub 上的 SSH 密钥登录此机，并移除已在那里删除的密钥"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "允许 SSH 登录",
+    "description": "允许其他电脑使用授权密钥通过 SSH 登录此机"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "停止 SSH 登录",
+    "description": "关闭 SSH 服务器并关闭其端口"
+  },
+  "setup.security.ssh.switch": {
+    "label": "将 SSH 切换到 TPM",
+    "description": "将 gcr 的 SSH 代理替换为保存此电脑密钥的 TPM 代理"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "关闭 gcr SSH 代理",
+    "description": "停止 gcr 的 SSH 代理，让 SSH 使用你自行设置的代理"
   }
 }
