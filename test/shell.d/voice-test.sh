@@ -170,6 +170,10 @@ assert try_local_reflex("Take the terminal out of full screen.", runner=fullscre
 assert calls[-1] == ["hyprctl", "dispatch", 'hl.dsp.window.fullscreen({ mode = "fullscreen" })']
 assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("Alacritty", 0)) == "That window isn't full screen."
 assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("firefox", 2)) is None
+# Leaving also hears free phrasing and speech-to-text mishearings, but not questions.
+assert try_local_reflex("I don't want full screen on this application.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
+assert try_local_reflex("Check it out full screen.", runner=fullscreen_run("firefox", 2)) == "Left full screen."
+assert try_local_reflex("Why is the terminal not full screen?", runner=fullscreen_run("firefox", 2)) is None
 # Phonetic desktop app matching catches STT mishearings without false-matching non-installed apps.
 phonetic_apps = tmp / "phonetic-apps"
 phonetic_apps.mkdir()
@@ -579,6 +583,8 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     self.wfile.write(body)
 
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StubVoiceHandler)
+# The stale connection check below cuts the server's sockets on purpose.
+srv.handle_error = lambda request, client_address: None
 port = srv.server_address[1]
 t_srv = threading.Thread(target=srv.serve_forever, daemon=True)
 t_srv.start()

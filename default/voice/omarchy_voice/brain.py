@@ -544,6 +544,14 @@ _FULLSCREEN_ENTER_RES = (
   re.compile(rf"(?:make|put|set|turn|switch) {_FULLSCREEN_TARGET} (?:to |into |in )?{_FULLSCREEN}"),
 )
 _FULLSCREEN_TOGGLE_RE = re.compile(rf"(?:toggle )?{_FULLSCREEN}")
+# Looser leaving: any short sentence about full screen with a leaving word, as people
+# say it ("I don't want full screen on this") and as speech-to-text mishears it
+# ("check it out full screen"). Leaving only acts on a window that is full screen.
+_FULLSCREEN_ANY_RE = re.compile(r"\bfull\s?screen\b")
+_FULLSCREEN_LEAVE_CUE_RE = re.compile(
+  r"\b(?:out|off|exit|leave|quit|undo|stop|remove|rid|no|not|don'?t|do not|without|disable|cancel|escape|unfull)\b"
+)
+_QUESTION_START_RE = re.compile(r"^(?:what|how|why|when|where|which|who|is|are|does|did|do you|should)\b")
 _GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app"})
 
 
@@ -555,6 +563,13 @@ def _fullscreen_request(lower: str) -> tuple[str, str] | None:
         return intent, (m.groupdict().get("target") or "").strip()
   if _FULLSCREEN_TOGGLE_RE.fullmatch(lower):
     return "toggle", ""
+  if (
+    _FULLSCREEN_ANY_RE.search(lower)
+    and _FULLSCREEN_LEAVE_CUE_RE.search(lower)
+    and not _QUESTION_START_RE.match(lower)
+    and len(lower.split()) <= 12
+  ):
+    return "exit", ""
   return None
 
 
@@ -623,7 +638,9 @@ def try_local_reflex(
   if lower in _REFLEX_EXACT:
     return _dispatch(*_REFLEX_EXACT[lower])
 
-  if (fullscreen := _fullscreen_request(lower)) is not None:
+  # The polite prefix also strips a leading "no", which here is the request itself.
+  unprefixed = re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()
+  if (fullscreen := _fullscreen_request(lower) or _fullscreen_request(unprefixed)) is not None:
     return _reflex_fullscreen(*fullscreen, run)
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
