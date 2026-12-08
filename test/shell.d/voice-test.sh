@@ -158,6 +158,18 @@ assert try_local_reflex("go to workspace for", runner=fake_run, spawn=spawned.ap
 assert calls[-1] == ["hyprctl", "dispatch", "o.workspaces.focus(4)"]
 assert try_local_reflex("Hey amarkey, open the browser!", runner=fake_run, spawn=spawned.append) == "Opening browser."
 assert spawned[-1] == ["omarchy-launch-browser"]
+# Full screen leaves or enters only in the direction asked, and only for the window named.
+def fullscreen_run(win_class, state):
+  def run(cmd):
+    calls.append(cmd)
+    if cmd == ["hyprctl", "-j", "activewindow"]:
+      return subprocess.CompletedProcess(cmd, 0, json.dumps({"address": "0x1", "class": win_class, "title": "", "fullscreen": state}), "")
+    return subprocess.CompletedProcess(cmd, 0, "ok", "")
+  return run
+assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("org.omarchy.herdr", 2)) == "Left full screen."
+assert calls[-1] == ["hyprctl", "dispatch", 'hl.dsp.window.fullscreen({ mode = "fullscreen" })']
+assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("Alacritty", 0)) == "That window isn't full screen."
+assert try_local_reflex("Take the terminal out of full screen.", runner=fullscreen_run("firefox", 2)) is None
 # Phonetic desktop app matching catches STT mishearings without false-matching non-installed apps.
 phonetic_apps = tmp / "phonetic-apps"
 phonetic_apps.mkdir()

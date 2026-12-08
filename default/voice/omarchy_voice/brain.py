@@ -531,6 +531,75 @@ _REFLEX_EXACT: dict[str, tuple[str, dict]] = {
 }
 
 
+_FULLSCREEN = r"full\s?screen(?: mode)?"
+_FULLSCREEN_TARGET = r"(?:(?:the|this|that|my) )?(?P<target>[a-z0-9 ]+?)(?: window| app)?"
+_FULLSCREEN_EXIT_RES = (
+  re.compile(rf"(?:exit|leave|quit|close|undo|turn off|get out of|no more|un) ?{_FULLSCREEN}"),
+  re.compile(rf"{_FULLSCREEN} off"),
+  re.compile(rf"(?:take|get|bring|move|put|pull) {_FULLSCREEN_TARGET} (?:out of|off) {_FULLSCREEN}"),
+)
+_FULLSCREEN_ENTER_RES = (
+  re.compile(rf"(?:go|enter|switch to) {_FULLSCREEN}"),
+  re.compile(rf"{_FULLSCREEN} on"),
+  re.compile(rf"(?:make|put|set|turn|switch) {_FULLSCREEN_TARGET} (?:to |into |in )?{_FULLSCREEN}"),
+)
+_FULLSCREEN_TOGGLE_RE = re.compile(rf"(?:toggle )?{_FULLSCREEN}")
+_GENERIC_WINDOW_NOUNS = frozenset({"it", "this", "that", "window", "app"})
+
+
+def _fullscreen_request(lower: str) -> tuple[str, str] | None:
+  """Return (intent, target) for a full screen command; intent is exit, enter or toggle."""
+  for intent, patterns in (("exit", _FULLSCREEN_EXIT_RES), ("enter", _FULLSCREEN_ENTER_RES)):
+    for pattern in patterns:
+      if m := pattern.fullmatch(lower):
+        return intent, (m.groupdict().get("target") or "").strip()
+  if _FULLSCREEN_TOGGLE_RE.fullmatch(lower):
+    return "toggle", ""
+  return None
+
+
+def _fullscreen_target_matches(target: str, win_class: str, win_title: str) -> bool:
+  """Whether a named target is the active window; a pronoun or "window" always is."""
+  if not target or target in _GENERIC_WINDOW_NOUNS:
+    return True
+  if re.fullmatch(r"terminals?", target):
+    # Omarchy's own TUIs (herdr, about, ...) run in a terminal under org.omarchy.* app ids.
+    return any(h in win_class for h in _TERMINAL_CLASS_HINTS) or win_class.startswith("org.omarchy.")
+  return _window_matches_app(target, win_class, win_title)
+
+
+def _reflex_fullscreen(
+  intent: str,
+  target: str,
+  run: Callable[[list[str]], subprocess.CompletedProcess[str]],
+) -> str | None:
+  """Change the active window's full screen only in the direction asked, and only for the window named."""
+  proc = run(["hyprctl", "-j", "activewindow"])
+  if proc.returncode != 0 or not proc.stdout.strip():
+    return None
+  try:
+    win = json.loads(proc.stdout)
+  except ValueError:
+    return None
+  if not isinstance(win, dict) or not win.get("address"):
+    return None
+  if not _fullscreen_target_matches(target, str(win.get("class") or "").lower(), str(win.get("title") or "").lower()):
+    return None
+  # Hyprland reports 0 for none, 1 for maximized and 2 for full screen.
+  state = win.get("fullscreen") or 0
+  if intent == "exit" and not state:
+    return "That window isn't full screen."
+  if intent == "enter" and state == 2:
+    return "That window is already full screen."
+  mode = "maximized" if intent == "exit" and state == 1 else "fullscreen"
+  legacy = ["fullscreen", "1" if mode == "maximized" else "0"]
+  if not _hypr_ok(_hypr_dispatch(run, f'hl.dsp.window.fullscreen({{ mode = "{mode}" }})', legacy)):
+    return "I couldn't change full screen."
+  if intent == "exit":
+    return "Left full screen."
+  return "Full screen." if intent == "enter" else "Toggled full screen."
+
+
 def try_local_reflex(
   user_text: str,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
@@ -553,6 +622,9 @@ def try_local_reflex(
 
   if lower in _REFLEX_EXACT:
     return _dispatch(*_REFLEX_EXACT[lower])
+
+  if (fullscreen := _fullscreen_request(lower)) is not None:
+    return _reflex_fullscreen(*fullscreen, run)
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
     return _dispatch("desktop_action", {"action": "battery"})
