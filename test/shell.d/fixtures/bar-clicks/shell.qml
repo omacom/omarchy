@@ -25,8 +25,11 @@ ShellRoot {
   property real patchY: 0
   // How many background cycles the bar has asked for so far.
   property int cycles: -1
+  property bool counting: false
   property var steps: []
   property int step: 0
+  property bool waitingForReady: false
+  property int waitedMs: 0
 
   function check(condition, message) {
     if (!condition) failures = failures.concat([String(message)])
@@ -50,14 +53,19 @@ ShellRoot {
     id: counter
 
     stdout: StdioCollector {
+      waitForEnd: true
       onStreamFinished: {
         var count = parseInt(text.trim(), 10)
         root.cycles = isNaN(count) ? 0 : count
       }
     }
+
+    onExited: root.counting = false
   }
 
   function countCycles() {
+    if (counter.running) return
+    root.counting = true
     counter.command = ["bash", "-c", "grep -cx 'background cycle' \"$OMARCHY_CYCLE_LOG\" || true"]
     counter.running = true
   }
@@ -135,7 +143,12 @@ ShellRoot {
         }
         root.bar = component.createObject(root, { barWidgetRegistry: registry, shell: host, barConfig: host.config.bar })
         root.bar.barConfig = Qt.binding(function() { return host.config.bar })
-      }, 1200],
+      }, 3000, function() {
+        if (!root.bar) return true
+        var a = root.bar.moduleSlots.filter(function(slot) { return slot && slot.moduleName === "test.a" })[0]
+        var win = a ? root.bar.slotWindow(a) : null
+        return !!(win && win.contentItem && root.findGestureArea(win.contentItem))
+      }],
 
       [function() {
         root.check(root.bar.cycleBackgroundOnClick === true, "a config without clicks keeps the background cycle on")
@@ -150,14 +163,17 @@ ShellRoot {
         root.patchX = root.gestureArea.width * 0.2
         root.patchY = root.gestureArea.height / 2
         tc.mouseDoubleClickSequence(root.gestureArea, root.patchX, root.patchY)
-      }, 300],
+      }, 150],
 
       [function() {
         root.countCycles()
-      }, 400],
+      }, 3000, function() {
+        if (root.cycles !== 1 && !root.counting) root.countCycles()
+        return root.cycles === 1
+      }],
       [function() {
         root.check(root.cycles === 1, "one cycle from the empty-space double-click with the click on: " + root.cycles)
-      }, 100],
+      }, 50],
 
       // Turning the clicks off in shell.json reaches the bar, and the same
       // double-click steps nothing now.
@@ -165,7 +181,9 @@ ShellRoot {
         host.mutateShellConfig(function(config) {
           config.bar.clicks = { background: false, layout: false }
         })
-      }, 400],
+      }, 3000, function() {
+        return root.bar.cycleBackgroundOnClick === false && root.bar.cycleLayoutOnClick === false
+      }],
       [function() {
         root.check(root.bar.cycleBackgroundOnClick === false, "a clicks false turns the background cycle off")
         root.check(root.bar.cycleLayoutOnClick === false, "the same write turns the layout cycle off")
@@ -173,7 +191,9 @@ ShellRoot {
       }, 400],
       [function() {
         root.countCycles()
-      }, 400],
+      }, 3000, function() {
+        return !root.counting
+      }],
       [function() {
         root.check(root.cycles === 1, "no further cycle with the click off: " + root.cycles)
 
@@ -183,14 +203,18 @@ ShellRoot {
       }, 100],
       [function() {
         tc.mouseMove(root.gestureArea, root.patchX, Quickshell.screens[0].height - 8, -1, Qt.LeftButton)
-      }, 300],
+      }, 3000, function() {
+        return root.bar.barMoveActive === true
+      }],
       [function() {
         root.check(root.bar.barMoveActive === true, "a drag with the clicks off still starts a bar move")
         tc.mouseRelease(root.gestureArea, root.patchX, Quickshell.screens[0].height - 8)
-      }, 700],
+      }, 3000, function() {
+        return host.config.bar.position === "bottom"
+      }],
       [function() {
         root.check(host.config.bar.position === "bottom", "the bar lands at the bottom edge: " + host.config.bar.position)
-      }, 100]
+      }, 50]
     ]
     stepper.start()
   }
@@ -204,13 +228,53 @@ ShellRoot {
         quitter.start()
         return
       }
-      var current = root.steps[root.step++]
+      var current = root.steps[root.step]
+      if (root.waitingForReady) {
+        var done = false
+        try {
+          done = current[2]()
+        } catch (e) {
+          root.check(false, "step " + (root.step + 1) + " wait threw: " + e)
+          done = true
+        }
+        if (done || root.waitedMs >= current[1]) {
+          root.step++
+          root.waitingForReady = false
+          root.waitedMs = 0
+          interval = 10
+        } else {
+          root.waitedMs += 50
+          interval = 50
+        }
+        restart()
+        return
+      }
+
       try {
         current[0]()
       } catch (e) {
-        root.check(false, "step " + root.step + " threw: " + e)
+        root.check(false, "step " + (root.step + 1) + " threw: " + e)
       }
-      interval = current[1]
+      if (current.length > 2) {
+        var ready = false
+        try {
+          ready = current[2]()
+        } catch (e) {
+          root.check(false, "step " + (root.step + 1) + " wait threw: " + e)
+          ready = true
+        }
+        if (ready) {
+          root.step++
+          interval = 10
+        } else {
+          root.waitingForReady = true
+          root.waitedMs = 0
+          interval = 50
+        }
+      } else {
+        root.step++
+        interval = current[1]
+      }
       restart()
     }
   }

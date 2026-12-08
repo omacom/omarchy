@@ -20,6 +20,8 @@ ShellRoot {
   property int otherId: -1
   property var steps: []
   property int step: 0
+  property bool waitingForReady: false
+  property int waitedMs: 0
 
   function check(condition, message) {
     if (!condition) failures = failures.concat([String(message)])
@@ -74,7 +76,10 @@ ShellRoot {
         if (root.widgetComponent.status !== Component.Ready) return
         if (!root.widget) root.widget = root.widgetComponent.createObject(root, { bar: fakeBar })
         root.check(root.widget !== null, "the workspaces widget is created")
-      }, 1200],
+      }, 3000, function() {
+        if (!root.widget) return true
+        return root.widget.monitor !== null && root.widget.monitor !== undefined && root.collectButtons(root.widget, []).length > 0
+      }],
 
       [function() {
         if (!root.widget) return
@@ -89,39 +94,45 @@ ShellRoot {
         root.check(root.otherButton !== null, "another workspace button is there")
         if (root.activeButton) root.activeId = root.activeButton.modelData
         if (root.otherButton) root.otherId = root.otherButton.modelData
-      }, 100],
+      }, 50],
 
       // When cycleLayoutOnClick is unset (undefined), the active number still cycles.
       [function() {
         if (!root.activeButton) return
         root.clearCalls()
         root.activeButton.triggerPress(0)
-      }, 150],
+      }, 3000, function() {
+        return !root.activeButton || root.lastCall().indexOf("workspace-layout-toggle") !== -1
+      }],
       [function() {
         root.check(root.lastCall().indexOf("workspace-layout-toggle") !== -1,
           "the active workspace cycles the layout when cycleLayoutOnClick is undefined: " + root.lastCall())
-      }, 100],
+      }, 50],
 
       // Another number focuses that workspace without cycling the layout.
       [function() {
         if (!root.otherButton) return
         root.clearCalls()
         root.otherButton.triggerPress(0)
-      }, 250],
+      }, 3000, function() {
+        return !root.otherButton || root.widget.activeWorkspaceId() === root.otherId
+      }],
       [function() {
         root.check(root.widget.activeWorkspaceId() === root.otherId,
           "another workspace number focuses it: expected " + root.otherId + ", got " + root.widget.activeWorkspaceId())
         root.check(fakeBar.calls.length === 0,
           "another workspace number does not cycle the layout: " + root.lastCall())
         if (root.activeButton) root.activeButton.triggerPress(0)
-      }, 250],
+      }, 3000, function() {
+        return !root.activeButton || root.widget.activeWorkspaceId() === root.activeId
+      }],
 
       // With the click off, the active number is inert.
       [function() {
         root.check(root.widget.activeWorkspaceId() === root.activeId,
           "restored active workspace before off check: expected " + root.activeId + ", got " + root.widget.activeWorkspaceId())
         fakeBar.cycleLayoutOnClick = false
-      }, 100],
+      }, 50],
       [function() {
         if (!root.activeButton) return
         root.clearCalls()
@@ -130,35 +141,41 @@ ShellRoot {
       [function() {
         root.check(fakeBar.calls.length === 0,
           "the active workspace does nothing while the click is off: " + root.lastCall())
-      }, 100],
+      }, 50],
 
       // Other numbers still focus with the click off, then restore the original workspace.
       [function() {
         if (!root.otherButton) return
         root.clearCalls()
         root.otherButton.triggerPress(0)
-      }, 250],
+      }, 3000, function() {
+        return !root.otherButton || root.widget.activeWorkspaceId() === root.otherId
+      }],
       [function() {
         root.check(root.widget.activeWorkspaceId() === root.otherId,
           "another workspace number still focuses it with the click off: expected " + root.otherId + ", got " + root.widget.activeWorkspaceId())
         root.check(fakeBar.calls.length === 0,
           "another workspace number does not cycle with the click off: " + root.lastCall())
         if (root.activeButton) root.activeButton.triggerPress(0)
-      }, 250],
+      }, 3000, function() {
+        return !root.activeButton || root.widget.activeWorkspaceId() === root.activeId
+      }],
 
       // With the click explicitly on, the active number cycles again.
       [function() {
         fakeBar.cycleLayoutOnClick = true
-      }, 100],
+      }, 50],
       [function() {
         if (!root.activeButton) return
         root.clearCalls()
         root.activeButton.triggerPress(0)
-      }, 150],
+      }, 3000, function() {
+        return !root.activeButton || root.lastCall().indexOf("workspace-layout-toggle") !== -1
+      }],
       [function() {
         root.check(root.lastCall().indexOf("workspace-layout-toggle") !== -1,
           "the active workspace cycles the layout when cycleLayoutOnClick is true: " + root.lastCall())
-      }, 100]
+      }, 50]
     ]
 
     stepper.start()
@@ -177,13 +194,53 @@ ShellRoot {
         quitter.start()
         return
       }
-      var current = root.steps[root.step++]
+      var current = root.steps[root.step]
+      if (root.waitingForReady) {
+        var done = false
+        try {
+          done = current[2]()
+        } catch (e) {
+          root.check(false, "step " + (root.step + 1) + " wait threw: " + e)
+          done = true
+        }
+        if (done || root.waitedMs >= current[1]) {
+          root.step++
+          root.waitingForReady = false
+          root.waitedMs = 0
+          interval = 10
+        } else {
+          root.waitedMs += 50
+          interval = 50
+        }
+        restart()
+        return
+      }
+
       try {
         current[0]()
       } catch (e) {
-        root.check(false, "step " + root.step + " threw: " + e)
+        root.check(false, "step " + (root.step + 1) + " threw: " + e)
       }
-      interval = current[1]
+      if (current.length > 2) {
+        var ready = false
+        try {
+          ready = current[2]()
+        } catch (e) {
+          root.check(false, "step " + (root.step + 1) + " wait threw: " + e)
+          ready = true
+        }
+        if (ready) {
+          root.step++
+          interval = 10
+        } else {
+          root.waitingForReady = true
+          root.waitedMs = 0
+          interval = 50
+        }
+      } else {
+        root.step++
+        interval = current[1]
+      }
       restart()
     }
   }
