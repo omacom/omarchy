@@ -75,7 +75,7 @@ omarchy security secure boot           # Guide through enabling, checking, or di
 omarchy drive password                 # Change another encrypted drive's password
 ```
 
-Each of the first seven takes `--disable` to turn it off again and `--active` to check it (exit 0 when on).
+`fingerprint`, `fido2`, `sshd`, `ssh agent`, `sudoless docker`, `passwordless sudo`, and `passwordless login` take `--disable` to turn them off and `--active` to check them (exit 0 when on). `ssh sync --active` checks whether any GitHub accounts are managed.
 
 These are interactive: run them in a terminal the user can see.
 

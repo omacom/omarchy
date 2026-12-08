@@ -60,15 +60,30 @@ EOF
   systemctl --user set-environment SSH_AUTH_SOCK="$AGENT_SOCKET"
 }
 
-# An IdentityAgent in ~/.ssh/config, as 1Password's setup adds, beats
-# SSH_AUTH_SOCK, so ssh would never offer this key. That file is the user's to change.
-warn_about_identity_agent() {
-  local agent
-  agent=$(ssh -G github.com 2>/dev/null | awk '$1 == "identityagent" { print $2 }')
+warn_about_ssh_config() {
+  local config option value agent="" identities_only="" tpm_identity=0
+  config=$(ssh -G github.com 2>/dev/null) || return 0
 
-  if [[ -n $agent && $agent != $AGENT_SOCKET ]]; then
+  while read -r option value; do
+    case "$option" in
+      identityagent) agent=$value ;;
+      identitiesonly) identities_only=$value ;;
+      identityfile)
+        if [[ $value == '~/.ssh/id_tpm.pub' || $value == "$TPM_KEY.pub" ||
+              $value == '~/.ssh/id_tpm' || $value == "$TPM_KEY" ]]; then
+          tpm_identity=1
+        fi
+        ;;
+    esac
+  done <<<"$config"
+
+  if [[ -n $agent && $agent != "$AGENT_SOCKET" && $agent != "SSH_AUTH_SOCK" ]]; then
     echo "~/.ssh/config sends ssh to $agent, so it won't use this key." >&2
     echo "Remove that IdentityAgent line, or point it at $AGENT_SOCKET." >&2
+  fi
+  if [[ $identities_only == "yes" ]] && (( ! tpm_identity )); then
+    echo "SSH is configured with IdentitiesOnly for github.com, so it won't offer this key." >&2
+    echo "Add IdentityFile ~/.ssh/id_tpm.pub to the matching host configuration to select it." >&2
   fi
 }
 
@@ -85,7 +100,7 @@ if [[ -f $TPM_KEY.tpm ]]; then
     echo "This shell's ssh isn't using the TPM agent yet. Log out and back in, or run:" >&2
     echo "  export SSH_AUTH_SOCK=$AGENT_SOCKET" >&2
   fi
-  warn_about_identity_agent
+  warn_about_ssh_config
 
   cat "$TPM_KEY.pub"
 elif [[ -f $PLAIN_KEY.pub ]]; then
