@@ -149,37 +149,91 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
        ("Sign-in expired", True, 3, []), record)
 
 # The real CLI can print a manual sign-in prompt and wait past the probe's
-# deadline. This is an auth failure even though there is no JSON response.
-import subprocess
-from unittest.mock import patch
+# deadline, or spawn MCP servers that ignore SIGTERM and keep stdio open.
+import time
+
+def pid_alive(pid):
+  try:
+    os.kill(pid, 0)
+  except ProcessLookupError:
+    return False
+  try:
+    stat = Path(f"/proc/{pid}/stat").read_text()
+    state = stat.rsplit(")", 1)[1].split()[0]
+    if state == "Z":
+      return False
+  except OSError:
+    return False
+  return True
+
+def wait_dead(pid, deadline=2.0):
+  end = time.monotonic() + deadline
+  while time.monotonic() < end:
+    if not pid_alive(pid):
+      return True
+    time.sleep(0.02)
+  return not pid_alive(pid)
+
+# A child process that ignores SIGTERM and inherits stdout/stderr (like a
+# leaked MCP server) is killed with the probe's process group as soon as agy
+# exits, without stalling until the timeout.
+mcp_pid_file = home() / "mcp.pid"
+agy_bin.write_text(
+  "#!/bin/bash\n"
+  "(trap '' TERM; /usr/bin/sleep 60) &\n"
+  f"echo $! > '{mcp_pid_file}'\n"
+  f"printf '%s\\n' '{agy_payload}'\n"
+)
+agy_bin.chmod(0o755)
+started = time.monotonic()
+record, http = agy({})
+elapsed = time.monotonic() - started
+mcp_pid = int(mcp_pid_file.read_text().strip())
+check("agy probe kills leftover child processes in its session without waiting for the timeout",
+      wait_dead(mcp_pid) and elapsed < 5.0 and len(record["limits"]) == 3 and not http.requests,
+      f"pid={mcp_pid} alive={pid_alive(mcp_pid)} elapsed={elapsed:.2f}s")
 
 browser = home() / "bin" / "xdg-open"
 browser.write_text('#!/bin/bash\n: > "$HOME/browser-opened"\n')
 browser.chmod(0o755)
-run = subprocess.run
 
-def login_prompt(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  run(["xdg-open", "https://example.test/"], env=kwargs.get("env"), check=True)
-  raise subprocess.TimeoutExpired(cmd, 20, stderr=b"Authentication required. Please visit the URL to log in:\n")
-
-agy_bin.write_text("#!/bin/bash\nexit 1\n")
-with patch.object(subprocess, "run", side_effect=login_prompt):
-  record = collect("agy", "--force")
+timeout_pid_file = home() / "timeout-mcp.pid"
+agy_bin.write_text(
+  "#!/bin/bash\n"
+  "(trap '' TERM; /usr/bin/sleep 60) &\n"
+  f"echo $! > '{timeout_pid_file}'\n"
+  'xdg-open "https://example.test/"\n'
+  'printf "Authentication required. Please visit the URL to log in:\\n" >&2\n'
+  "/usr/bin/sleep 60\n"
+)
+agy_bin.chmod(0o755)
+mod = load_collector("agy")
+mod.AGY_PROBE_TIMEOUT = 1.5
+record = run_main(mod, "--force")
+timeout_pid = int(timeout_pid_file.read_text().strip())
 check("the background agy probe does not hand the sign-in URL to the browser",
       not (home() / "browser-opened").exists())
+check("an agy timeout kills leftover children in the probe's session",
+      wait_dead(timeout_pid), f"pid={timeout_pid} alive={pid_alive(timeout_pid)}")
 expect("an agy sign-in prompt at the deadline keeps stale limits without scheduling a retry",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
 
-def silent_timeout(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  raise subprocess.TimeoutExpired(cmd, 20)
-
-with patch.object(subprocess, "run", side_effect=silent_timeout):
-  record, http = agy({})
+silent_pid_file = home() / "silent-mcp.pid"
+agy_bin.write_text(
+  "#!/bin/bash\n"
+  "(trap '' TERM; /usr/bin/sleep 60) &\n"
+  f"echo $! > '{silent_pid_file}'\n"
+  "/usr/bin/sleep 60\n"
+)
+agy_bin.chmod(0o755)
+mod = load_collector("agy")
+mod.AGY_PROBE_TIMEOUT = 1.5
+with FakeHttp({}) as http:
+  record = run_main(mod, "--force")
+silent_pid = int(silent_pid_file.read_text().strip())
+check("a silent agy timeout kills leftover children in the probe's session",
+      wait_dead(silent_pid), f"pid={silent_pid} alive={pid_alive(silent_pid)}")
 expect("a silent agy timeout still schedules a retry",
        (record["retryAdvised"], record["limitsStale"], http.requests),
        (True, True, []), record)

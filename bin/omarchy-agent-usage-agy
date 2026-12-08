@@ -27,6 +27,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -390,6 +391,22 @@ def post(endpoint, token, body=None):
   return open_json(request, timeout=8)
 
 
+AGY_PROBE_TIMEOUT = 20
+
+
+def kill_process_group(proc):
+  if proc.pid > 0:
+    try:
+      os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+      pass
+  if proc.poll() is None:
+    try:
+      proc.wait(timeout=1)
+    except (OSError, subprocess.SubprocessError):
+      pass
+
+
 # Ask agy's own headless /usage command so the official CLI handles auth,
 # token refresh, and Google's API itself without calling private endpoints
 # directly with agy's OAuth token.
@@ -397,30 +414,59 @@ def agy_usage(agy_bin):
   auth_prompt = "authentication required."
   # Even with stdin closed, agy calls xdg-open if it needs to sign in. Keep
   # its desktop keyring available and suppress the opener only for this probe.
+  # Run agy in its own session and SIGKILL that process group when it exits or
+  # times out, so MCP servers agy starts cannot outlive the probe. Capturing to
+  # files instead of pipes also lets wait() return as soon as agy exits even if
+  # a child inherited stdout or stderr.
+  cmd = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"]
   try:
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as no_browser:
       (Path(no_browser) / "xdg-open").symlink_to("/usr/bin/true")
       env = {**os.environ, "PATH": no_browser + os.pathsep + os.environ.get("PATH", os.defpath)}
-      proc = subprocess.run(
-        [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
-      )
+      out_path = Path(no_browser) / "stdout"
+      err_path = Path(no_browser) / "stderr"
+      with open(out_path, "wb") as out_file, open(err_path, "wb") as err_file:
+        proc = subprocess.Popen(
+          cmd, env=env, stdin=subprocess.DEVNULL, stdout=out_file, stderr=err_file,
+          start_new_session=True,
+        )
+        timed_out = False
+        prev_term = None
+        try:
+          prev_term = signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
+        except ValueError:
+          pass
+        try:
+          proc.wait(timeout=AGY_PROBE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+          timed_out = True
+        finally:
+          kill_process_group(proc)
+          if prev_term is not None:
+            signal.signal(signal.SIGTERM, prev_term)
+      if timed_out:
+        raise subprocess.TimeoutExpired(
+          cmd, AGY_PROBE_TIMEOUT, output=out_path.read_bytes(), stderr=err_path.read_bytes(),
+        )
+      stdout = out_path.read_bytes().decode("utf-8")
+      stderr = err_path.read_bytes().decode("utf-8")
+      returncode = proc.returncode
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
     return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
   except (OSError, ValueError, subprocess.SubprocessError):
     return None, "error"
-  if auth_prompt in (proc.stdout + proc.stderr).lower():
+  if auth_prompt in (stdout + stderr).lower():
     return None, "auth"
   try:
-    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
+    payload = json.loads(stdout) if stdout.strip() else None
   except ValueError:
     return None, "error"
   if not isinstance(payload, dict):
     return None, "error"
   status = str(payload.get("status") or "").upper()
-  if proc.returncode != 0 or (status and status != "SUCCESS"):
-    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {proc.stderr or ''}".lower()
+  if returncode != 0 or (status and status != "SUCCESS"):
+    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {stderr or ''}".lower()
     if any(word in err for word in ("auth", "login", "sign in", "sign-in", "unauthenticated", "unauthorized", "401", "403")):
       return None, "auth"
     if any(word in err for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof")):
