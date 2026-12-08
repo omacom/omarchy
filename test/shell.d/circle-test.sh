@@ -113,6 +113,10 @@ STUB
 
 cat >"$test_dir/bin/ssh-keyscan" <<STUB
 #!/bin/bash
+if [[ -n \${MOCK_KEYSCAN_MISMATCH_ADDR:-} && \${!#} == "\$MOCK_KEYSCAN_MISMATCH_ADDR" ]]; then
+  printf '%s %s\n' "\${!#}" "$host_key_b"
+  exit 0
+fi
 printf '100.121.105.104 %s\n' "\${MOCK_HOST_KEY:-$host_key_a}"
 STUB
 
@@ -203,7 +207,8 @@ pass "Drop archives two dash-prefixed folders with the same name independently"
 printf 'plain file\n' >"$test_dir/--"
 (
   cd "$test_dir"
-  MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_test_dir" OMARCHY_CIRCLE_NO_NOTIFY=1 +    run_circle drop nyc-a2 -- >/dev/null
+  export MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_test_dir" OMARCHY_CIRCLE_NO_NOTIFY=1
+  run_circle drop nyc-a2 -- >/dev/null
 )
 [[ $(<"$drop_test_dir/--") == "plain file" ]] || fail "Drop sends a file named --"
 pass "Drop handles a file named -- without confusing it with the stream argument separator"
@@ -248,10 +253,11 @@ grep -q "nyc-a2.*reachable.*tailscale.*32c x86_64 64G" <<<"$st_table" ||
   fail "status human table preserves columns when latency_ms is null" "$st_table"
 pass "status reports fast Tailscale presence hints and clean table without SSH probes"
 
-jq '.peers["nyc-a2"].tailscale_dns = ""' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+jq '.peers["nyc-a2"] |= (.tailscale_dns = "" | .tailscale_ip = "100.121.105.200")' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 st_hint=$(run_circle status --json)
-[[ $(jq -r '.peers[0].state' <<<"$st_hint") == "reachable" ]] ||
+[[ $(jq -r '.peers[0].state' <<<"$st_hint") == "offline" ]] ||
   fail "status falls back to the Tailscale IP when DNS is empty" "$st_hint"
+jq '.peers["nyc-a2"].tailscale_ip = "100.121.105.104"' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 pass "status falls back to the Tailscale IP when DNS is empty"
 
 # Peer with empty identity_file override and non-empty identity_agent must not shift columns in ssh_config.
@@ -644,6 +650,8 @@ dual_out=$(run_circle add dual-box.local)
 ! grep -q "LAN only" <<<"$dual_out" || fail "dual-homed .local + Tailscale peer graduates to Anywhere" "$dual_out"
 [[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates via to tailscale"
 [[ $(jq -r '.peers["dual-box"].reach' "$cfg") == "anywhere" ]] || fail "dual-homed peer graduates reach to anywhere"
+[[ $(jq -r '.peers["dual-box"].tailscale_dns' "$cfg") == "dual-box.tail.ts.net" ]] ||
+  fail "dual-homed peer records the verified Tailscale DNS name"
 grep -q "<address>tcp://dual-box.local:22737</address>" "$st_cfg" || fail "Syncthing config includes LAN .local address for fast home sync" "$(<"$st_cfg")"
 grep -q "<address>tcp://100.64.0.77:22737</address>" "$st_cfg" || fail "Syncthing config includes Tailscale address for off-LAN roaming" "$(<"$st_cfg")"
 pass "adding .local peer with Tailscale auto-graduates to Anywhere and dual-homes Syncthing"
@@ -652,6 +660,11 @@ MOCK_PEER_TS_IP=100.64.0.78 run_circle add other-box.local >/dev/null
 [[ $(jq -r '.peers["other-box"].via' "$cfg") == "lan" ]] ||
   fail "add keeps the LAN route for a Tailscale address outside the local peer list"
 pass "add keeps a working LAN route when the peer is outside the local tailnet"
+
+MOCK_KEYSCAN_MISMATCH_ADDR=100.64.0.77 run_circle add mismatch.local >/dev/null
+[[ $(jq -r '.peers["mismatch"].via' "$cfg") == "lan" ]] ||
+  fail "add keeps the LAN route when the Tailscale host key differs"
+pass "add keeps a working LAN route when the Tailscale endpoint has a different host key"
 
 run_node_test <<'JS'
 const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
