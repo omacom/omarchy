@@ -3,23 +3,11 @@
 # omarchy:hidden=true
 
 exec /usr/bin/python3 -I - "$@" <<'PY'
-"""Normalizes corrupted cleartext GNOME Keyring files without data loss.
+"""Normalize unescaped multiline secrets written by gnome-keyring's textual backend.
 
-In gnome-keyring up through 1:51.1-1, generate_item() in
-pkcs11/secret-store/gkm-secret-textual.c writes the 'secret' property using
-g_key_file_set_value() without newline or backslash escaping. Applications
-storing multiline payloads (such as Proton VPN SSO or FlutterSecureStorage)
-cause raw continuation lines to be written to disk. On subsequent starts,
-gnome-keyring-daemon (and oo7) drop or reject the file as invalid.
-
-This utility parses the cleartext keyfile by section, folds unescaped
-continuation lines under 'secret=' into GLib GKeyFile escape sequences,
-preserves valid items and non-item sections byte-for-byte, and commits changes
-atomically with mode 0600. On any ambiguous section boundary or metadata, the
-original file is left untouched and the process exits with code 1.
+gnome-keyring writes raw multiline 'secret=' values without GKeyFile escaping, causing
+later starts to reject the cleartext keyring. Rejects any ambiguous file unchanged (exit 1).
 """
-
-from __future__ import annotations
 
 import os
 import re
@@ -27,9 +15,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-VALID_SECTION_HEADER_RE = re.compile(r"^\[(?:keyring|\d+(?::attribute\d+)?)\]$")
+VALID_SECTION_HEADER_RE = re.compile(r"^\[(?:keyring|\d+(?::(?:attribute|acl)\d+)?)\]$")
 ITEM_HEADER_RE = re.compile(r"^\[(\d+)\]$")
-ATTR_HEADER_RE = re.compile(r"^\[(\d+):attribute(\d+)\]$")
+SUBSECTION_HEADER_RE = re.compile(r"^\[(\d+):(attribute|acl)(\d+)\]$")
 ANY_BRACKET_RE = re.compile(r"^\[.*\]$")
 
 SECTION_PROPERTY_RES = {
@@ -39,36 +27,30 @@ SECTION_PROPERTY_RES = {
     "item": re.compile(
         r"^(?:item-type=\d+|display-name=.*|binary-secret=.*|secret=.*|ctime=\d+|mtime=\d+)$"
     ),
-    "attr": re.compile(r"^(?:name=.*|type=.*|value=.*)$"),
+    "attribute": re.compile(r"^(?:name|type|value)=.*$"),
+    "acl": re.compile(r"^[A-Za-z0-9_-]+=.*$"),
 }
+PRE_SECRET_RE = re.compile(r"^(?:item-type=\d+|display-name=.*|(?:ctime|mtime)=\d+)$")
 POST_SECRET_KEY_RE = re.compile(r"^(?:ctime|mtime)=\d+$")
 
 
 def escape_keyfile_string(value: str) -> str:
-    """Escape backslashes, control characters, and leading spaces per GLib GKeyFile specification."""
-    leading_spaces = len(value) - len(value.lstrip(" "))
-    prefix = "\\s" * leading_spaces
-    body = value[leading_spaces:]
-    escaped_body = (
-        body.replace("\\", "\\\\")
+    leading = len(value) - len(value.lstrip(" "))
+    body = (
+        value[leading:]
+        .replace("\\", "\\\\")
         .replace("\n", "\\n")
         .replace("\r", "\\r")
         .replace("\t", "\\t")
     )
-    return prefix + escaped_body
+    return ("\\s" * leading) + body
 
 
 def strip_delim(line: str, d_file: str) -> str:
-    """Strip only the file delimiter d_file, preserving interior carriage returns."""
-    if d_file == "\r\n" and line.endswith("\r\n"):
-        return line[:-2]
-    if line.endswith("\n"):
-        return line[:-1]
-    return line
+    return line.removesuffix(d_file) if line.endswith(d_file) else line.removesuffix("\n")
 
 
 def split_file_lines(content: str) -> list[str]:
-    """Split content strictly at LF (\\n) boundaries, preserving exact line characters."""
     if not content:
         return []
     parts = content.split("\n")
@@ -79,15 +61,13 @@ def split_file_lines(content: str) -> list[str]:
 
 
 def is_bare_continuation(raw_line: str, kind: str) -> bool:
-    """Return True if a line is an unescaped bare continuation line for the section kind."""
     stripped = raw_line.strip()
     if not stripped or stripped.startswith("#") or VALID_SECTION_HEADER_RE.match(stripped):
         return False
-    return not bool(SECTION_PROPERTY_RES[kind].match(stripped))
+    return not SECTION_PROPERTY_RES[kind].match(stripped)
 
 
 def parse_validated_sections(lines: list[str]) -> list[tuple[list[str], str]] | None:
-    """Split lines into validated (section_lines, kind) pairs, or None on hierarchy error."""
     raw_sections: list[list[str]] = []
     current: list[str] = []
     for line in lines:
@@ -99,13 +79,11 @@ def parse_validated_sections(lines: list[str]) -> list[tuple[list[str], str]] | 
             current.append(line)
     if current:
         raw_sections.append(current)
-
     if not raw_sections:
         return []
 
     header_idx = 0
-    first_stripped = raw_sections[0][0].strip()
-    if not VALID_SECTION_HEADER_RE.match(first_stripped):
+    if not VALID_SECTION_HEADER_RE.match(raw_sections[0][0].strip()):
         if any(line.strip() and not line.strip().startswith("#") for line in raw_sections[0]):
             return None
         header_idx = 1
@@ -113,12 +91,9 @@ def parse_validated_sections(lines: list[str]) -> list[tuple[list[str], str]] | 
     if header_idx >= len(raw_sections) or raw_sections[header_idx][0].strip() != "[keyring]":
         return None
 
-    typed_sections: list[tuple[list[str], str]] = []
-    if header_idx == 1:
-        typed_sections.append((raw_sections[0], "preface"))
-
+    typed: list[tuple[list[str], str]] = [(raw_sections[0], "preface")] if header_idx else []
     seen_headers: set[str] = set()
-    next_attr_idx: dict[str, int] = {}
+    next_sub_idx: dict[tuple[str, str], int] = {}
     current_item: str | None = None
 
     for sec in raw_sections[header_idx:]:
@@ -128,35 +103,24 @@ def parse_validated_sections(lines: list[str]) -> list[tuple[list[str], str]] | 
         seen_headers.add(header)
 
         if header == "[keyring]":
-            typed_sections.append((sec, "keyring"))
-            continue
-
-        m_item = ITEM_HEADER_RE.match(header)
-        if m_item:
+            typed.append((sec, "keyring"))
+        elif m_item := ITEM_HEADER_RE.match(header):
             current_item = m_item.group(1)
-            next_attr_idx[current_item] = 0
-            typed_sections.append((sec, "item"))
-            continue
-
-        m_attr = ATTR_HEADER_RE.match(header)
-        if m_attr:
-            item_id = m_attr.group(1)
-            attr_idx = int(m_attr.group(2))
-            # gnome-keyring writes an item's attributes straight after it, so one
-            # trailing another item means a secret's payload forged that item.
-            if item_id != current_item or attr_idx != next_attr_idx[item_id]:
+            typed.append((sec, "item"))
+        elif m_sub := SUBSECTION_HEADER_RE.match(header):
+            item_id, subkind, sub_idx = m_sub.group(1), m_sub.group(2), int(m_sub.group(3))
+            # Subsections always immediately follow their parent item, so mismatch reveals a forged header.
+            if item_id != current_item or sub_idx != next_sub_idx.get((item_id, subkind), 0):
                 return None
-            next_attr_idx[item_id] += 1
-            typed_sections.append((sec, "attr"))
-            continue
+            next_sub_idx[(item_id, subkind)] = sub_idx + 1
+            typed.append((sec, subkind))
+        else:
+            return None
 
-        return None
-
-    return typed_sections
+    return typed
 
 
 def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
-    """Fold a damaged item section's multiline secret, or return None on ambiguity."""
     secret_idx: int | None = None
     seen_pre_keys: set[str] = set()
 
@@ -168,12 +132,7 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
             secret_idx = idx
             break
         key = stripped.split("=", 1)[0]
-        is_valid_pre = (
-            (key == "item-type" and re.match(r"^item-type=\d+$", stripped))
-            or (key == "display-name" and "=" in stripped)
-            or bool(POST_SECRET_KEY_RE.match(stripped))
-        )
-        if not is_valid_pre or key in seen_pre_keys:
+        if not PRE_SECRET_RE.match(stripped) or key in seen_pre_keys:
             return None
         seen_pre_keys.add(key)
 
@@ -182,32 +141,26 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
 
     tail_idx = len(sec) - 1
     trailing_lines: list[str] = []
-    while tail_idx > secret_idx:
-        stripped = sec[tail_idx].strip()
-        if not stripped or stripped.startswith("#"):
-            trailing_lines.append(sec[tail_idx])
-            tail_idx -= 1
-        else:
-            break
+    while tail_idx > secret_idx and (not sec[tail_idx].strip() or sec[tail_idx].strip().startswith("#")):
+        trailing_lines.append(sec[tail_idx])
+        tail_idx -= 1
     trailing_lines.reverse()
 
     tail_metadata: list[str] = []
     seen_tail_keys: set[str] = set()
     while tail_idx > secret_idx:
         stripped = sec[tail_idx].strip()
-        if POST_SECRET_KEY_RE.match(stripped):
-            key = stripped.split("=", 1)[0]
-            if key in seen_tail_keys or key in seen_pre_keys:
-                break
-            seen_tail_keys.add(key)
-            tail_metadata.append(sec[tail_idx])
-            tail_idx -= 1
-        else:
+        if not POST_SECRET_KEY_RE.match(stripped):
             break
+        key = stripped.split("=", 1)[0]
+        if key in seen_tail_keys or key in seen_pre_keys:
+            break
+        seen_tail_keys.add(key)
+        tail_metadata.append(sec[tail_idx])
+        tail_idx -= 1
     tail_metadata.reverse()
 
-    # Without trailing metadata fencing the secret from trailing comments,
-    # a trailing `#comment` cannot be distinguished from a secret payload line.
+    # Without trailing metadata fencing comments out of the secret, trailing `#` lines are ambiguous.
     if not tail_metadata and any(line.strip().startswith("#") for line in trailing_lines):
         return None
 
@@ -221,12 +174,9 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
             body_meta_counts[stripped.split("=", 1)[0]] += 1
         secret_acc.append(strip_delim(sec[k], d_file))
 
-    if len(secret_acc) <= 1:
-        return None
     known_meta = seen_tail_keys | seen_pre_keys
-    for key, count in body_meta_counts.items():
-        if count > 1 or (count > 0 and key not in known_meta):
-            return None
+    if len(secret_acc) <= 1 or any(c > 1 or (c > 0 and k not in known_meta) for k, c in body_meta_counts.items()):
+        return None
 
     escaped = escape_keyfile_string("\n".join(secret_acc))
     out = [*sec[:secret_idx], f"secret={escaped}{d_file}", *tail_metadata, *trailing_lines]
@@ -236,24 +186,12 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
 
 
 def repair_keyring_content(content: str) -> tuple[str, bool, bool]:
-    """Parse GKeyFile format and fold unescaped multiline secret continuation lines.
-
-    Rationale:
-        Time Complexity: O(N) linear time over line count with bounded memory.
-        Fail-Safe Invariant: Returns had_error=True on any boundary or metadata
-        ambiguity so the caller leaves the original file untouched byte-for-byte.
-
-    Returns (repaired_content, was_modified, had_error).
-    """
+    """Fold unescaped multiline secrets; fail closed with had_error=True on ambiguity."""
     lines = split_file_lines(content)
     if not lines:
         return content, False, False
 
-    first_header = next(
-        (line.strip() for line in lines if ANY_BRACKET_RE.match(line.strip())),
-        "",
-    )
-    if first_header != "[keyring]":
+    if next((line.strip() for line in lines if ANY_BRACKET_RE.match(line.strip())), "") != "[keyring]":
         return content, False, False
 
     d_file = "\n"
@@ -268,17 +206,12 @@ def repair_keyring_content(content: str) -> tuple[str, bool, bool]:
     if sections is None:
         return content, False, True
 
-    section_dirty = [
-        kind != "preface" and any(is_bare_continuation(line, kind) for line in sec)
-        for sec, kind in sections
-    ]
-    if not any(section_dirty):
+    dirty = [kind != "preface" and any(is_bare_continuation(line, kind) for line in sec) for sec, kind in sections]
+    if not any(dirty):
         return content, False, False
 
     output_lines: list[str] = []
-    modified_any = False
-
-    for (sec, kind), has_bare in zip(sections, section_dirty):
+    for (sec, kind), has_bare in zip(sections, dirty):
         if not has_bare:
             output_lines.extend(sec)
             continue
@@ -288,13 +221,11 @@ def repair_keyring_content(content: str) -> tuple[str, bool, bool]:
         if repaired_sec is None:
             return content, False, True
         output_lines.extend(repaired_sec)
-        modified_any = True
 
-    return "".join(output_lines), modified_any, False
+    return "".join(output_lines), True, False
 
 
 def repair_keyring_file(path: Path) -> tuple[bool, bool]:
-    """Repair a single keyring file atomically. Returns (was_repaired, had_error)."""
     if not path.is_file():
         return False, False
 
@@ -313,7 +244,6 @@ def repair_keyring_file(path: Path) -> tuple[bool, bool]:
             f"omarchy-keyring-repair: cannot safely recover {path}: ambiguous boundaries or continuation lines remain\n"
         )
         return False, True
-
     if not modified:
         return False, False
 
@@ -322,16 +252,10 @@ def repair_keyring_file(path: Path) -> tuple[bool, bool]:
         encoded = repaired_text.encode("utf-8", errors="surrogateescape")
         fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.tmp.", dir=path.parent)
         tmp_path = Path(tmp_name)
-        try:
-            total_written = 0
-            while total_written < len(encoded):
-                written = os.write(fd, encoded[total_written:])
-                if written == 0:
-                    raise OSError("write failed: 0 bytes written")
-                total_written += written
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(encoded)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp_path, path)
         try:
             dir_fd = os.open(path.parent, os.O_RDONLY)
@@ -350,13 +274,10 @@ def repair_keyring_file(path: Path) -> tuple[bool, bool]:
 
 
 def main() -> int:
-    custom_dir = os.environ.get("OMARCHY_KEYRING_DIR")
-    if custom_dir:
-        keyring_dir = Path(custom_dir)
-    else:
-        xdg_data = os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")
-        keyring_dir = Path(xdg_data) / "keyrings"
-
+    keyring_dir = Path(
+        os.environ.get("OMARCHY_KEYRING_DIR")
+        or Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "keyrings"
+    )
     if not keyring_dir.is_dir():
         return 0
 
@@ -364,18 +285,14 @@ def main() -> int:
     has_error = False
     for keyring_file in sorted(keyring_dir.glob("*.keyring")):
         repaired, err = repair_keyring_file(keyring_file)
-        if err:
-            has_error = True
-        elif repaired:
-            repaired_any = True
+        has_error = has_error or err
+        repaired_any = repaired_any or repaired
 
     if repaired_any:
         sys.stderr.write("omarchy-keyring-repair: recovered corrupt multiline secrets\n")
-
     if has_error:
         sys.stderr.write("omarchy-keyring-repair: one or more keyrings could not be repaired\n")
         return 1
-
     return 0
 
 
