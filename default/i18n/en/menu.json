@@ -662,22 +662,22 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publish Key",
+    "label": "Publish SSH Key",
     "description": "Create this computer's SSH key and add it to GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Revoke Key",
+    "label": "Revoke SSH Key",
     "description": "Delete this or a lost computer's SSH key from GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sync Keys",
+    "label": "Sync SSH Keys",
     "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
   },
   "setup.security.ssh.sshd": {
     "label": "SSHD"
   },
   "setup.security.ssh.agent": {
-    "label": "Agent"
+    "label": "SSH Agent"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudoless Docker"

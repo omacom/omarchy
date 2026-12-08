@@ -41,11 +41,11 @@ On a computer with a TPM, the security chip built into most laptops since 2016, 
 
 To use the key between your computers:
 
-1. Pick _Setup > Security > SSH > Publish Key_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
+1. Pick _Setup > Security > SSH > Publish SSH Key_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
 2. On a computer you want to log in to, pick _Setup > Security > SSH > SSHD_ and choose to grab your keys from GitHub.
-3. When you add or retire a computer, pick _Setup > Security > SSH > Sync Keys_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone.
+3. When you add or retire a computer, pick _Setup > Security > SSH > Sync SSH Keys_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone.
 
-To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke Key_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
+To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke SSH Key_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
 
 GitHub removes keys that haven't been used with it for a year. A computer that only ever logs in to your other computers will drop off that way, and the next sync removes its access.
 
@@ -55,7 +55,7 @@ The TPM key comes with its own agent, which replaces the SSH agent below: creati
 
 If your SSH key has a passphrase, you're asked for it every time you `ssh` or `git push`. An SSH agent holds the unlocked key for you, so you type the passphrase once. Omarchy doesn't run one out of the box, but it's one step to turn on:
 
-1. Pick _Setup > Security > SSH > Agent_ in the Omarchy menu.
+1. Pick _Setup > Security > SSH > SSH Agent_ in the Omarchy menu.
 2. Log out and back in, so every app knows about it.
 
 The first time you use a key with a passphrase, a dialog asks for it, with the option to remember it in your keyring so you're not asked again.
