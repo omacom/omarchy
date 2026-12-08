@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "services"
 
 ShellRoot {
@@ -467,6 +468,28 @@ ShellRoot {
     root.assertDeepEqual(root.config.bar.layout.center, [], "disabling existing bar widgets removes the original layout entry")
 
     root.config = { version: 1 }
+    var revisionBeforeUnknownDisable = registry.registryRevision
+    root.assertEqual(registry.setEnabled("does.not.exist", false), false, "disabling an unknown plugin fails")
+    root.assertDeepEqual(root.config, { version: 1 }, "disabling an unknown plugin leaves configuration unchanged")
+    root.assertEqual(registry.registryRevision, revisionBeforeUnknownDisable, "disabling an unknown plugin leaves the registry revision unchanged")
+    root.assertEqual(registry.setEnabled("constructor", false), false, "an inherited object property is not an installed plugin")
+
+    root.config = {
+      version: 1,
+      bar: { id: "stale.bar", layout: { right: [{ id: "stale.widget" }] } },
+      plugins: [{ id: "stale.panel" }],
+      disabledPlugins: ["omarchy.stale"]
+    }
+    root.assertEqual(registry.setEnabled("stale.panel", false), true, "a stale configured plugin can be disabled")
+    root.assertDeepEqual(root.config.plugins, [], "disabling a stale configured plugin removes its entry")
+    root.assertEqual(registry.setEnabled("stale.widget", false), true, "a stale configured widget can be disabled")
+    root.assertDeepEqual(root.config.bar.layout.right, [], "disabling a stale configured widget removes its entry")
+    root.assertEqual(registry.setEnabled("stale.bar", false), true, "a stale selected bar can be disabled")
+    root.assertTrue(root.config.bar.id === undefined, "disabling a stale selected bar clears the selection")
+    root.assertEqual(registry.setEnabled("omarchy.stale", false), true, "a stale disabled plugin can be removed")
+    root.assertTrue(root.config.disabledPlugins === undefined, "disabling a stale disabled plugin clears its entry")
+
+    root.config = { version: 1 }
     registry.setEnabled("third.panel", true)
     root.assertDeepEqual(root.config.plugins, [{ id: "third.panel" }], "setEnabled repairs missing plugin config shape")
 
@@ -618,6 +641,14 @@ ShellRoot {
       root.config = next
     }
     onPluginsChanged: root.changeCount++
+  }
+
+  IpcHandler {
+    target: "shell"
+
+    function setPluginEnabled(id: string, enabled: string): string {
+      return registry.setEnabled(id, enabled === "true") ? "ok" : "unknown"
+    }
   }
 
   Timer {
