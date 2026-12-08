@@ -65,6 +65,7 @@ omarchy security sshd                  # SSH server, firewall, and an authorized
 omarchy security ssh agent
 omarchy security ssh key               # This machine's SSH public key; created on first use, bound to the TPM where there is one
 omarchy security ssh publish           # Add that key to the user's GitHub account
+omarchy security ssh revoke            # Open GitHub's key page to delete this or a lost machine's key
 omarchy security ssh sync [GITHUB-USER] # Authorize a GitHub account's keys to log in here, dropping ones removed there
 omarchy security sudoless docker
 omarchy security passwordless sudo [MINUTES|permanent]

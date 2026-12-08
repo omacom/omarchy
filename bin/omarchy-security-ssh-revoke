@@ -1,0 +1,29 @@
+#!/bin/bash
+
+# omarchy:summary=Remove an SSH key from your GitHub account, such as this machine's or a lost one's
+
+set -e
+
+# Deleted by hand on purpose, like omarchy-security-ssh-publish adds it: doing it
+# through gh would need a token that may manage the account's SSH keys.
+URL="https://github.com/settings/keys"
+
+for pub in "$HOME/.ssh/id_tpm.pub" "$HOME/.ssh/id_ed25519.pub"; do
+  if [[ -f $pub ]]; then
+    read -r _ fingerprint _ < <(ssh-keygen -lf "$pub")
+    break
+  fi
+done
+
+if [[ -n ${WAYLAND_DISPLAY:-} ]] && omarchy-launch-browser "$URL" >/dev/null 2>&1; then
+  echo "Delete the key on the GitHub page that just opened."
+else
+  echo "Delete the key at $URL."
+fi
+
+if [[ -n ${fingerprint:-} ]]; then
+  echo "This machine's should be titled $(uname -n), with the fingerprint $fingerprint."
+fi
+echo "For a lost or retired machine, delete the key titled with its name."
+echo
+echo "Then run omarchy security ssh sync on the machines you log in to, so the key can't log in there either."

@@ -45,7 +45,11 @@ To use the key between your computers:
 2. On a computer you want to log in to, pick _Setup > Security > SSHD_ and choose to grab your keys from GitHub.
 3. When you add or retire a computer, run `omarchy security ssh sync` on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone.
 
+To retire a computer, or cut off one you've lost, run `omarchy security ssh revoke`. It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
+
 GitHub removes keys that haven't been used with it for a year. A computer that only ever logs in to your other computers will drop off that way, and the next sync removes its access.
+
+If you use the SSH agent below as well, the TPM key's agent passes every other key on to it, so passphrase keys keep their dialog and keyring.
 
 ## SSH agent
 
