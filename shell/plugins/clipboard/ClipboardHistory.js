@@ -143,8 +143,10 @@ function countPinned(history) {
 }
 
 // Pinning moves the entry to the top of the pinned group; unpinning moves it
-// to the top of the unpinned ones, right below the pins.
-function togglePinAt(history, index) {
+// to the top of the unpinned ones, right below the pins. When a limit is
+// given, the result is bounded the same way as addEntry so in-memory history
+// never outgrows what is saved to disk.
+function togglePinAt(history, index, limit) {
   var values = Array.isArray(history) ? history : []
   var target = Number(index)
   if (isNaN(target) || target < 0 || target >= values.length) return values.slice()
@@ -163,7 +165,7 @@ function togglePinAt(history, index) {
     entry.pinned = true
     rest.unshift(entry)
   }
-  return rest
+  return limit === undefined || limit === null ? rest : limitHistory(rest, limit)
 }
 
 function removeEntryAt(history, index) {
@@ -318,11 +320,15 @@ function displayRows(history, query, limit, tr, trn, fmt) {
   if (max === 0) return []
 
   var rows = []
+  var unpinned = 0
 
   for (var i = 0; i < values.length; i++) {
     var entry = cappedEntry(normalizeEntry(values[i]))
     if (!entry) continue
     if (needle && searchableText(entry).toLowerCase().indexOf(needle) < 0) continue
+
+    var pinned = isPinned(entry)
+    if (!pinned && unpinned >= max) continue
 
     var paths = filePaths(entry)
     var isFile = paths.length > 0
@@ -335,10 +341,10 @@ function displayRows(history, query, limit, tr, trn, fmt) {
       previewImage: previewPath,
       path: isImage ? String(entry.path || "") : (isFile && paths.length === 1 ? paths[0] : ""),
       mime: isImage ? String(entry.mime || "image/png") : "text/plain",
-      pinned: isPinned(entry),
+      pinned: pinned,
       index: i
     })
-    if (rows.length >= max) break
+    if (!pinned) unpinned++
   }
 
   return rows
