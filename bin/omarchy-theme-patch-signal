@@ -1,0 +1,246 @@
+#!/usr/bin/python3
+# omarchy:summary=Enable live Omarchy theming in Signal Desktop
+# omarchy:args=[--asar <path>] [--unpatch]
+# omarchy:hidden=true
+
+"""Patch Signal Desktop's app.asar with a minimal live CSS loader for Omarchy.
+
+Idempotent and self-contained (Python stdlib only). Re-running updates the
+injected loader if it changed; --unpatch removes it cleanly.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import stat
+import struct
+import sys
+import tempfile
+
+DEFAULT_ASAR = "/usr/lib/signal-desktop/resources/app.asar"
+MAIN_ENTRY = ("bundles", "main.js")
+START_MARKER = "// omarchy-signal-theme:start"
+END_MARKER = "// omarchy-signal-theme:end"
+BLOCK_SIZE = 4 * 1024 * 1024
+
+LOADER_SNIPPET = f"""{START_MARKER}
+(() => {{
+  try {{
+    const {{ app }} = require('electron');
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const currentDir = path.join(os.homedir(), '.local', 'state', 'omarchy', 'current');
+    const cssPath = path.join(currentDir, 'theme', 'signal.css');
+    const keys = new Map();
+
+    const readCss = () => {{
+      try {{
+        const css = fs.readFileSync(cssPath, 'utf8');
+        return css.includes('{{{{') ? '' : css;
+      }} catch {{
+        return '';
+      }}
+    }};
+
+    const applyTo = async (wc) => {{
+      if (!wc || wc.isDestroyed()) return;
+      const prev = keys.get(wc);
+      const css = readCss();
+      try {{
+        if (css) {{
+          const next = await wc.insertCSS(css);
+          keys.set(wc, next);
+        }} else {{
+          keys.set(wc, null);
+        }}
+        if (prev) await wc.removeInsertedCSS(prev).catch(() => {{}});
+      }} catch {{}}
+    }};
+
+    const applyAll = () => {{
+      for (const wc of keys.keys()) applyTo(wc);
+    }};
+
+    app.on('browser-window-created', (_, win) => {{
+      const wc = win.webContents;
+      keys.set(wc, null);
+      wc.on('dom-ready', () => applyTo(wc));
+      wc.on('destroyed', () => keys.delete(wc));
+    }});
+
+    let timer = null;
+    const schedule = () => {{
+      clearTimeout(timer);
+      timer = setTimeout(applyAll, 60);
+    }};
+
+    try {{
+      if (fs.existsSync(currentDir)) {{
+        fs.watch(currentDir, (_, file) => {{
+          if (!file || file === 'theme.generation' || file === 'theme') schedule();
+        }}).unref();
+      }}
+    }} catch {{}}
+  }} catch {{}}
+}})();
+{END_MARKER}"""
+
+
+def compute_integrity(data: bytes, block_size: int = BLOCK_SIZE) -> dict:
+  blocks = []
+  if not data:
+    blocks.append(hashlib.sha256(b"").hexdigest())
+  else:
+    for i in range(0, len(data), block_size):
+      blocks.append(hashlib.sha256(data[i : i + block_size]).hexdigest())
+  return {
+    "algorithm": "SHA256",
+    "hash": hashlib.sha256(data).hexdigest(),
+    "blockSize": block_size,
+    "blocks": blocks,
+  }
+
+
+def strip_loader(source: str) -> str:
+  start = source.find(START_MARKER)
+  if start == -1:
+    return source
+  end = source.find(END_MARKER, start)
+  if end == -1:
+    return source
+  end += len(END_MARKER)
+  before = source[:start].rstrip("\n")
+  after = source[end:].lstrip("\n")
+  if before and after:
+    return before + "\n" + after
+  return before + after
+
+
+def apply_loader(source: str, unpatch: bool) -> str:
+  clean = strip_loader(source)
+  if unpatch:
+    return clean
+
+  marker = "\n//# sourceURL="
+  idx = clean.rfind(marker)
+  if idx != -1:
+    return clean[:idx] + "\n" + LOADER_SNIPPET + clean[idx:]
+  sep = "" if clean.endswith("\n") else "\n"
+  return clean + sep + LOADER_SNIPPET + "\n"
+
+
+def get_entry(header: dict, parts: tuple[str, ...]) -> dict:
+  node = header
+  for part in parts:
+    node = node["files"][part]
+  return node
+
+
+def collect_packed_files(node: dict, out: list[dict]) -> None:
+  for child in node.get("files", {}).values():
+    if "files" in child:
+      collect_packed_files(child, out)
+    elif "offset" in child:
+      out.append(child)
+
+
+def patch_asar(asar_path: str, unpatch: bool = False) -> bool:
+  if not os.path.isfile(asar_path):
+    return False
+
+  with open(asar_path, "rb") as f:
+    pickle_hdr = f.read(16)
+    if len(pickle_hdr) < 16:
+      raise RuntimeError(f"Invalid ASAR archive: {asar_path}")
+    _, header_size, _, json_len = struct.unpack("<IIII", pickle_hdr)
+    header = json.loads(f.read(json_len).decode("utf-8"))
+    payload_base = 8 + header_size
+
+    target = get_entry(header, MAIN_ENTRY)
+    orig_offset = int(target["offset"])
+    orig_size = int(target["size"])
+    f.seek(payload_base + orig_offset)
+    orig_bytes = f.read(orig_size)
+    orig_text = orig_bytes.decode("utf-8")
+
+    new_text = apply_loader(orig_text, unpatch=unpatch)
+    new_bytes = new_text.encode("utf-8")
+    if new_bytes == orig_bytes:
+      return False
+
+    packed: list[dict] = []
+    collect_packed_files(header, packed)
+    packed.sort(key=lambda item: int(item["offset"]))
+
+    spans = [(item, int(item["offset"]), int(item["size"])) for item in packed]
+
+    new_offset = 0
+    for item, _, size in spans:
+      item["offset"] = str(new_offset)
+      if item is target:
+        item["size"] = len(new_bytes)
+        if "integrity" in item:
+          bs = item["integrity"].get("blockSize", BLOCK_SIZE)
+          item["integrity"] = compute_integrity(new_bytes, bs)
+        new_offset += len(new_bytes)
+      else:
+        new_offset += size
+
+    new_json = json.dumps(header, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    pad_len = (4 - (len(new_json) % 4)) % 4
+    new_str_pickle_size = 4 + len(new_json) + pad_len
+    new_header_size = 4 + new_str_pickle_size
+
+    parent_dir = os.path.dirname(os.path.abspath(asar_path))
+    fd, tmp_path = tempfile.mkstemp(prefix=".app.asar.", dir=parent_dir)
+    try:
+      with os.fdopen(fd, "wb") as out:
+        out.write(struct.pack("<IIII", 4, new_header_size, new_str_pickle_size, len(new_json)))
+        out.write(new_json)
+        if pad_len:
+          out.write(b"\x00" * pad_len)
+
+        for item, old_off, old_sz in spans:
+          if item is target:
+            out.write(new_bytes)
+          else:
+            f.seek(payload_base + old_off)
+            remaining = old_sz
+            while remaining > 0:
+              chunk = f.read(min(remaining, 1024 * 1024))
+              if not chunk:
+                raise RuntimeError("Unexpected EOF reading ASAR payload")
+              out.write(chunk)
+              remaining -= len(chunk)
+
+      orig_mode = stat.S_IMODE(os.stat(asar_path).st_mode)
+      os.chmod(tmp_path, orig_mode)
+      os.replace(tmp_path, asar_path)
+    except Exception:
+      if os.path.exists(tmp_path):
+        os.unlink(tmp_path)
+      raise
+
+  return True
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(description="Patch Signal Desktop for live Omarchy theming.")
+  parser.add_argument("--asar", default=DEFAULT_ASAR, help="Path to Signal app.asar")
+  parser.add_argument("--unpatch", action="store_true", help="Remove the Omarchy CSS loader")
+  args = parser.parse_args()
+
+  if not os.path.isfile(args.asar):
+    return 0
+
+  changed = patch_asar(args.asar, unpatch=args.unpatch)
+  if changed:
+    action = "Unpatched" if args.unpatch else "Patched"
+    print(f"{action} {args.asar}")
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())
