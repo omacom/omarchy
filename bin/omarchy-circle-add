@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Add a machine to your Circle over Tailscale or direct SSH
-# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|ssh] [--inbound <verbs>] [--pubkey <key>] [--yes] [--check-host-key] [--expect-fp <fp>]
+# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|ssh] [--inbound <verbs>] [--pubkey <key>]
 # omarchy:examples=omarchy circle add nyc-a2 | omarchy circle add cph-spark1 --name spark | omarchy circle add desktop --inbound drop,theme
 
 set -e
@@ -24,7 +24,6 @@ Options:
   --via <transit>     Force transit: tailscale or ssh (default: auto)
   --inbound <verbs>   Comma-separated inbound verbs to allow (drop,models,theme,dots,shell)
   --pubkey <key>      Peer SSH public key (if not readable on peer)
-  -y, --yes           Trust a new host key fingerprint without prompting
   -h, --help          Show this help
 EOF
 }
@@ -36,9 +35,6 @@ SSH_PORT=""
 VIA_OVERRIDE=""
 INBOUND_RAW=""
 PEER_PUBKEY_OVERRIDE=""
-ASSUME_YES=0
-CHECK_HOST_KEY=0
-EXPECT_FP=""
 
 while (( $# > 0 )); do
   case "$1" in
@@ -83,19 +79,6 @@ while (( $# > 0 )); do
     ;;
   --pubkey=*)
     PEER_PUBKEY_OVERRIDE="${1#--pubkey=}"
-    ;;
-  --expect-fp)
-    shift
-    EXPECT_FP="${1:-}"
-    ;;
-  --expect-fp=*)
-    EXPECT_FP="${1#--expect-fp=}"
-    ;;
-  --check-host-key)
-    CHECK_HOST_KEY=1
-    ;;
-  -y | --yes)
-    ASSUME_YES=1
     ;;
   -h | --help)
     usage
@@ -239,7 +222,7 @@ fi
 circle_ensure_config
 circle_detect_self_identity "$RAW_HOST"
 
-# Scan host key and verify against existing pins / ~/.ssh/known_hosts.
+# Scan host key: pin silently on first add (TOFU), refuse loudly if an already-pinned key changed.
 scan_host_key() {
   local line
   line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ed25519 "$CONNECT_ADDR" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
@@ -249,101 +232,20 @@ scan_host_key() {
   printf '%s\n' "$line"
 }
 
-host_key_in_user_known_hosts() {
-  local key="$1" candidate found_key
-  local user_kh="$HOME/.ssh/known_hosts"
-  [[ -r $user_kh ]] || return 1
-
-  for candidate in "$CONNECT_ADDR" "$RAW_HOST" "$TAILSCALE_DNS" "[$CONNECT_ADDR]:$SSH_PORT"; do
-    [[ -n $candidate ]] || continue
-    while IFS= read -r found_key; do
-      if [[ $found_key == "$key" ]]; then
-        return 0
-      fi
-    done < <(ssh-keygen -F "$candidate" -f "$user_kh" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3 }')
-  done
-  return 1
-}
-
 SCANNED_HOST_KEY=$(scan_host_key)
 if [[ -z $SCANNED_HOST_KEY ]] || ! circle_valid_pubkey "$SCANNED_HOST_KEY"; then
   echo "omarchy-circle-add: could not read SSH host key from $CONNECT_ADDR:$SSH_PORT." >&2
   exit 1
 fi
 HOST_KEY_FP=$(circle_pubkey_fingerprint "$SCANNED_HOST_KEY")
-HOST_KEY_TYPE=$(ssh-keygen -lf /dev/stdin <<<"$SCANNED_HOST_KEY" 2>/dev/null | sed -n 's/.*(\([^)]*\)).*/\1/p')
 
 EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
-
-if (( CHECK_HOST_KEY )); then
-  changed="false"
-  trusted="false"
-  pinned_fp=""
-  if [[ -n $EXISTING_PIN ]]; then
-    pinned_fp=$(circle_pubkey_fingerprint "$EXISTING_PIN")
-    if [[ $EXISTING_PIN == "$SCANNED_HOST_KEY" ]]; then
-      trusted="true"
-    else
-      changed="true"
-    fi
-  elif host_key_in_user_known_hosts "$SCANNED_HOST_KEY"; then
-    trusted="true"
-  fi
-  jq -n \
-    --arg slug "$SLUG" \
-    --arg via "$VIA" \
-    --arg address "$CONNECT_ADDR" \
-    --arg ssh_user "$SSH_USER" \
-    --argjson ssh_port "$SSH_PORT" \
-    --arg fingerprint "$HOST_KEY_FP" \
-    --arg key_type "${HOST_KEY_TYPE:-SSH}" \
-    --argjson trusted "$trusted" \
-    --argjson changed "$changed" \
-    --arg pinned_fp "$pinned_fp" \
-    --argjson tailscale_ssh "$TAILSCALE_SSH" \
-    '{
-      slug: $slug,
-      via: $via,
-      address: $address,
-      ssh_user: $ssh_user,
-      ssh_port: $ssh_port,
-      fingerprint: $fingerprint,
-      key_type: $key_type,
-      trusted: $trusted,
-      changed: $changed,
-      pinned_fingerprint: $pinned_fp,
-      tailscale_ssh: $tailscale_ssh
-    }'
-  exit 0
-fi
-
-if [[ -n $EXPECT_FP && $HOST_KEY_FP != "$EXPECT_FP" ]]; then
-  echo "omarchy-circle-add: scanned host key ($HOST_KEY_FP) does not match expected fingerprint ($EXPECT_FP)." >&2
-  exit 1
-fi
-
 if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
   echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
   echo "  Pinned:  $(circle_pubkey_fingerprint "$EXISTING_PIN")" >&2
   echo "  Scanned: $HOST_KEY_FP" >&2
   echo "Refusing to overwrite the pinned host key. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
   exit 1
-fi
-
-if [[ -z $EXISTING_PIN ]] && ! host_key_in_user_known_hosts "$SCANNED_HOST_KEY"; then
-  echo "Host key fingerprint for $SLUG ($CONNECT_ADDR:$SSH_PORT):"
-  echo "  $HOST_KEY_FP"
-  if (( ! ASSUME_YES )); then
-    if [[ ! -t 0 ]]; then
-      echo "omarchy-circle-add: refusing to trust an unknown host key non-interactively; verify and pass --yes." >&2
-      exit 1
-    fi
-    read -r -p "Trust and pin this host key? [y/N] " reply
-    if [[ ${reply,,} != "y" && ${reply,,} != "yes" ]]; then
-      echo "Aborted." >&2
-      exit 1
-    fi
-  fi
 fi
 
 # Stage host key into a temporary known_hosts file until the SSH probe succeeds.

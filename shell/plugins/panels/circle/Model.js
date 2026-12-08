@@ -201,12 +201,6 @@ function folderStatusText(syncRunning, syncState, needItems, localFiles, t) {
   return t("circle.upToDate")
 }
 
-function wrapFingerprint(fp) {
-  var s = String(fp || "").trim()
-  if (s.length <= 34) return s
-  return s.slice(0, 34) + "\n       " + s.slice(34)
-}
-
 function conciseError(raw, fallback) {
   var text = String(raw || "").trim()
   if (text === "") return fallback
@@ -233,7 +227,6 @@ if (typeof module !== "undefined" && module.exports) {
     peerMetaText: peerMetaText,
     heroMetaText: heroMetaText,
     folderStatusText: folderStatusText,
-    wrapFingerprint: wrapFingerprint,
     conciseError: conciseError
   }
 }

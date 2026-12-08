@@ -25,18 +25,17 @@ Item {
   property var candidates: []
   property bool loaded: false
 
-  // Add machine inline state machine: "idle" | "picker" | "probing" | "confirm" | "adding"
+  // Add machine inline state machine: "idle" | "picker" | "adding"
   property string addPhase: "idle"
   property string addTarget: ""
   property string addTargetSource: "" // "tailscale" | "ssh"
-  property var addPendingHost: null
   property string addError: ""
   property string justAddedSlug: ""
 
   property string actionStatus: ""
   property string lastError: ""
 
-  readonly property bool busy: statusProc.running || syncStatusProc.running || actionProc.running || checkKeyProc.running || addProc.running
+  readonly property bool busy: statusProc.running || syncStatusProc.running || actionProc.running || addProc.running
   readonly property bool syncing: syncEnabled && syncRunning && (syncState === "syncing" || syncState === "scanning")
   readonly property int onlinePeerCount: {
     var n = 0
@@ -54,8 +53,6 @@ Item {
   property string _statusBuf: ""
   property string _syncStatusBuf: ""
   property string _tsBuf: ""
-  property string _checkKeyOut: ""
-  property string _checkKeyErr: ""
   property string _addOut: ""
   property string _addErr: ""
   property string _actionErr: ""
@@ -124,7 +121,6 @@ Item {
 
   function openAddPicker() {
     root.addError = ""
-    root.addPendingHost = null
     root.addTarget = ""
     root.addTargetSource = ""
     root.addPhase = "picker"
@@ -132,76 +128,36 @@ Item {
   }
 
   function closeAddPicker() {
-    if (checkKeyProc.running) {
-      root._cancelPending = true
-      checkKeyProc.running = false
-    }
     if (addProc.running) {
       root._cancelPending = true
       addProc.running = false
     }
     root.addError = ""
-    root.addPendingHost = null
     root.addTarget = ""
     root.addTargetSource = ""
     root.addPhase = "idle"
   }
 
-  function cancelProbe() {
-    if (checkKeyProc.running) {
-      root._cancelPending = true
-      checkKeyProc.running = false
-    }
+  function cancelAdd() {
     if (addProc.running) {
       root._cancelPending = true
       addProc.running = false
     }
-    root.addPendingHost = null
     root.addError = ""
     root.addPhase = "picker"
   }
 
   function beginAddHost(target, source) {
     var clean = String(target || "").trim()
-    if (clean === "") return
-    if (checkKeyProc.running || addProc.running) return
+    if (clean === "" || addProc.running) return
     root.addTarget = clean
     root.addTargetSource = source || "ssh"
     root.addError = ""
-    root.addPendingHost = null
-    root.addPhase = "probing"
-    root._cancelPending = false
-    root._checkKeyOut = ""
-    root._checkKeyErr = ""
-    checkKeyProc.command = [binPath("omarchy-circle-add"), "--check-host-key", clean]
-    checkKeyProc.running = true
-  }
-
-  function confirmAddPendingHost() {
-    if (!root.addPendingHost || root.addPendingHost.changed) return
-    if (addProc.running) return
-    root.addError = ""
     root.addPhase = "adding"
     root._cancelPending = false
     root._addOut = ""
     root._addErr = ""
-    var args = [binPath("omarchy-circle-add"), root.addTarget, "--yes"]
-    if (root.addPendingHost.fingerprint) {
-      args.push("--expect-fp", String(root.addPendingHost.fingerprint))
-    }
-    addProc.command = args
-    addProc.running = true
-  }
-
-  function runTrustedAdd(target, expectedFp) {
-    if (addProc.running) return
-    root.addPhase = "adding"
-    root._cancelPending = false
-    root._addOut = ""
-    root._addErr = ""
-    var args = [binPath("omarchy-circle-add"), target]
-    if (expectedFp) args.push("--expect-fp", String(expectedFp))
-    addProc.command = args
+    addProc.command = [binPath("omarchy-circle-add"), clean]
     addProc.running = true
   }
 
@@ -331,43 +287,6 @@ Item {
   }
 
   Process {
-    id: checkKeyProc
-    stdout: SplitParser {
-      splitMarker: ""
-      onRead: data => { root._checkKeyOut += data }
-    }
-    stderr: SplitParser {
-      splitMarker: ""
-      onRead: data => { root._checkKeyErr += data }
-    }
-    onExited: function(code) {
-      if (root._cancelPending) {
-        root._cancelPending = false
-        return
-      }
-      if (code !== 0) {
-        root.addError = Model.conciseError(root._checkKeyErr, I18n.t("circle.couldNotReach").arg(root.addTarget))
-        root.addPhase = "picker"
-        return
-      }
-      var info = Model.parseJsonSafe(root._checkKeyOut)
-      if (!info || !info.fingerprint) {
-        root.addError = I18n.t("circle.couldNotReach").arg(root.addTarget)
-        root.addPhase = "picker"
-        return
-      }
-      root.addPendingHost = info
-      if (info.changed === true) {
-        root.addPhase = "confirm"
-      } else if (info.trusted === true) {
-        root.runTrustedAdd(root.addTarget, info.fingerprint)
-      } else {
-        root.addPhase = "confirm"
-      }
-    }
-  }
-
-  Process {
     id: addProc
     stdout: SplitParser {
       splitMarker: ""
@@ -384,12 +303,11 @@ Item {
       }
       if (code !== 0) {
         root.addError = Model.conciseError(root._addErr, I18n.t("circle.addFailed").arg(root.addTarget))
-        root.addPendingHost = null
         root.addPhase = "picker"
         return
       }
-      var slug = root.addPendingHost && root.addPendingHost.slug ? String(root.addPendingHost.slug) : root.addTarget
-      root.addPendingHost = null
+      var m = root._addOut.match(/^Added\s+(\S+)\s+to Circle/)
+      var slug = m ? m[1] : root.addTarget
       root.addTarget = ""
       root.addError = ""
       root.addPhase = "idle"

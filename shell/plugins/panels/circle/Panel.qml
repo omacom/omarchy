@@ -14,7 +14,7 @@ Panel {
   manageIpc: false
 
   // Optional deterministic visual preview state for `omarchy agent look plugin`:
-  // "" (live) | "empty" | "everyday" | "picker" | "confirm" | "changed"
+  // "" (live) | "empty" | "everyday" | "picker"
   property string previewState: ""
 
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
@@ -22,11 +22,10 @@ Panel {
   readonly property alias panelContent: panel.content
 
   // Keyboard navigation state
-  // focusSection: "header" | "folder" | "peers" | "addTrigger" | "candidates" | "hostInput" | "confirm"
+  // focusSection: "header" | "folder" | "peers" | "addTrigger" | "candidates" | "hostInput"
   property string focusSection: "peers"
   property int peerIndex: 0
   property int candidateIndex: 0
-  property int confirmButtonIndex: 0 // 0 = Cancel (safe default), 1 = Trust & Add
   property bool cursorActive: false
   property string armedRemoveSlug: ""
   property string hostDraft: ""
@@ -42,7 +41,7 @@ Panel {
   readonly property color heroIconColor: circle.syncEnabled ? foreground : dim
   readonly property bool headerHasCursor: cursorActive && focusSection === "header"
   readonly property bool isAddOpen: circle.addPhase !== "idle"
-  readonly property bool isProbing: circle.addPhase === "probing" || circle.addPhase === "adding"
+  readonly property bool isAdding: circle.addPhase === "adding"
   readonly property string toggleHint: circle.syncEnabled ? Commons.I18n.t("circle.turnOffSharing") : Commons.I18n.t("circle.turnOnSharing")
 
   onPreviewStateChanged: applyPreviewState()
@@ -56,7 +55,6 @@ Panel {
     circle.actionStatus = ""
     circle.lastError = ""
     circle.addError = ""
-    circle.addPendingHost = null
     circle.justAddedSlug = ""
     armedRemoveSlug = ""
 
@@ -93,27 +91,6 @@ Panel {
         { name: "mbu-ser9", hostName: "mbu-ser9", dnsName: "mbu-ser9.tail32f559.ts.net", ip: "100.74.71.91", target: "mbu-ser9" }
       ]
       circle.addPhase = "picker"
-    } else if (previewState === "confirm" || previewState === "changed") {
-      circle.syncEnabled = true
-      circle.syncRunning = true
-      circle.syncState = "idle"
-      circle.peers = [
-        { name: "nyc-a2", via: "tailscale", address: "100.121.105.104", cores: 32, online: true, attention: false, hasSync: true, syncPaired: true, syncConnected: true, state: "online" }
-      ]
-      circle.candidates = []
-      circle.addTarget = "dhh@beelink"
-      circle.addPendingHost = {
-        slug: "beelink",
-        via: "ssh",
-        address: "beelink",
-        ssh_user: "dhh",
-        ssh_port: 22,
-        fingerprint: "SHA256:mVx7Qk2f9LrT0aB3nUeYh1cZp8sWd4Gj6KoXi5RtN",
-        key_type: "ED25519",
-        trusted: false,
-        changed: previewState === "changed"
-      }
-      circle.addPhase = "confirm"
     }
     Qt.callLater(function() { root.open() })
   }
@@ -148,7 +125,6 @@ Panel {
     disarmRemove()
     hostDraft = ""
     candidateIndex = 0
-    confirmButtonIndex = 0
     circle.openAddPicker()
     if (circle.candidates.length > 0) {
       focusSection = "candidates"
@@ -164,13 +140,8 @@ Panel {
       disarmRemove()
       return
     }
-    if (circle.addPhase === "probing" || circle.addPhase === "adding") {
-      circle.cancelProbe()
-      return
-    }
-    if (circle.addPhase === "confirm") {
-      circle.addPendingHost = null
-      circle.addPhase = "picker"
+    if (circle.addPhase === "adding") {
+      circle.cancelAdd()
       return
     }
     if (circle.addPhase === "picker") {
@@ -191,8 +162,6 @@ Panel {
     } else if (circle.addPhase === "picker") {
       if (circle.candidates.length > 0) list.push("candidates")
       list.push("hostInput")
-    } else if (circle.addPhase === "confirm") {
-      list.push("confirm")
     }
     return list
   }
@@ -200,12 +169,6 @@ Panel {
   function moveCursor(dx, dy) {
     cursorActive = true
     disarmRemove()
-    if (circle.addPhase === "confirm") {
-      if (dx !== 0 && circle.addPendingHost && !circle.addPendingHost.changed) {
-        confirmButtonIndex = (confirmButtonIndex + 1) % 2
-      }
-      return
-    }
     if (dy === 0) return
 
     if (focusSection === "peers") {
@@ -249,12 +212,6 @@ Panel {
       if (cand) circle.beginAddHost(cand.target, "tailscale")
     } else if (focusSection === "hostInput") {
       if (hostDraft.trim() !== "") circle.beginAddHost(hostDraft.trim(), "ssh")
-    } else if (focusSection === "confirm") {
-      if (confirmButtonIndex === 1 && circle.addPendingHost && !circle.addPendingHost.changed) {
-        circle.confirmAddPendingHost()
-      } else {
-        handleEscape()
-      }
     }
   }
 
@@ -292,12 +249,7 @@ Panel {
   Service {
     id: circle
     onAddPhaseChanged: {
-      if (addPhase === "confirm") {
-        root.confirmButtonIndex = 0
-        root.focusSection = "confirm"
-        root.cursorActive = true
-        if (panel.loadedContent) panel.loadedContent.forceActiveFocus()
-      } else if (addPhase === "idle" && justAddedSlug !== "") {
+      if (addPhase === "idle" && justAddedSlug !== "") {
         for (var i = 0; i < peers.length; i++) {
           if (peers[i].name === justAddedSlug) {
             root.peerIndex = i
@@ -375,20 +327,9 @@ Panel {
       onActivateRequested: root.activateCursor()
       onCloseRequested: root.handleEscape()
       onTabRequested: function(direction) {
-        if (circle.addPhase === "confirm" && circle.addPendingHost && !circle.addPendingHost.changed) {
-          root.confirmButtonIndex = (root.confirmButtonIndex + 1) % 2
-          root.cursorActive = true
-        } else {
-          root.switchPanel(direction)
-        }
+        root.switchPanel(direction)
       }
       onTextKey: function(t) {
-        if (circle.addPhase === "confirm") {
-          if ((t === "t" || t === "T") && circle.addPendingHost && !circle.addPendingHost.changed) {
-            circle.confirmAddPendingHost()
-          }
-          return
-        }
         if ((t === "a" || t === "A") && circle.addPhase === "idle") {
           root.openAddFlow()
         } else if (root.focusSection === "peers" && root.selectedPeer()) {
@@ -739,9 +680,8 @@ Panel {
               }
             }
 
-            // State A: Picker / Probing / Adding
+            // Inline Add Machine picker (one-click Tailscale candidates + SSH host input)
             Column {
-              visible: circle.addPhase === "picker" || circle.addPhase === "probing" || circle.addPhase === "adding"
               width: parent.width
               spacing: Style.space(8)
 
@@ -749,7 +689,7 @@ Panel {
                 id: candidateList
                 visible: circle.candidates.length > 0
                 width: parent.width
-                height: Math.min(contentHeight, Style.space(172))
+                height: Math.min(contentHeight, Style.space(188))
                 clip: true
                 spacing: Style.space(4)
                 model: circle.candidates
@@ -783,20 +723,20 @@ Panel {
                 foreground: root.foreground
                 placeholderText: Commons.I18n.t("circle.hostPlaceholder")
                 text: root.hostDraft
-                readOnly: root.isProbing
+                readOnly: root.isAdding
                 hasCursor: root.cursorActive && root.focusSection === "hostInput"
                 onTextChanged: {
                   root.hostDraft = text
                   if (circle.addError !== "") circle.addError = ""
                 }
                 onAccepted: {
-                  if (!root.isProbing && text.trim() !== "") {
+                  if (!root.isAdding && text.trim() !== "") {
                     circle.beginAddHost(text.trim(), "ssh")
                   }
                 }
                 Keys.onPressed: function(event) {
                   if (event.key === Qt.Key_Escape) {
-                    if (root.isProbing) circle.cancelProbe()
+                    if (root.isAdding) circle.cancelAdd()
                     else root.handleEscape()
                     event.accepted = true
                   } else if (event.key === Qt.Key_Up && circle.candidates.length > 0) {
@@ -811,11 +751,9 @@ Panel {
 
               Text {
                 textFormat: Text.PlainText
-                visible: root.isProbing && circle.addTargetSource === "ssh"
+                visible: root.isAdding && circle.addTargetSource === "ssh"
                 width: parent.width
-                text: circle.addPhase === "adding"
-                  ? Commons.I18n.t("circle.addingHost").arg(circle.addTarget)
-                  : Commons.I18n.t("circle.probingHost").arg(circle.addTarget)
+                text: Commons.I18n.t("circle.addingHost").arg(circle.addTarget)
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -831,149 +769,6 @@ Panel {
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
                 wrapMode: Text.WordWrap
-              }
-            }
-
-            // State B: Inline SSH host-key fingerprint confirmation
-            Column {
-              visible: circle.addPhase === "confirm" && circle.addPendingHost !== null
-              width: parent.width
-              spacing: Style.space(8)
-
-              readonly property bool keyChanged: Boolean(circle.addPendingHost && circle.addPendingHost.changed === true)
-              readonly property string targetLabel: {
-                if (!circle.addPendingHost) return circle.addTarget
-                var u = circle.addPendingHost.ssh_user ? String(circle.addPendingHost.ssh_user) + "@" : ""
-                return u + String(circle.addPendingHost.slug || circle.addTarget)
-              }
-
-              RowLayout {
-                width: parent.width
-                spacing: Style.space(6)
-
-                Text {
-                  textFormat: Text.PlainText
-                  text: parent.parent.keyChanged
-                    ? Commons.I18n.t("circle.hostKeyChanged")
-                    : Commons.I18n.t("circle.newHost")
-                  color: parent.parent.keyChanged ? root.urgent : root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                  font.bold: parent.parent.keyChanged
-                }
-
-                Text {
-                  textFormat: Text.PlainText
-                  text: parent.parent.targetLabel
-                  color: root.foreground
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                  elide: Text.ElideRight
-                  Layout.fillWidth: true
-                }
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                text: Commons.I18n.t("circle.keyFingerprintLabel").arg(circle.addPendingHost ? String(circle.addPendingHost.key_type || "SSH") : "SSH")
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-              }
-
-              BorderSurface {
-                width: parent.width
-                implicitHeight: fpText.implicitHeight + Style.space(16)
-                color: root.hoverFill
-                radius: Style.cornerRadius
-                borderSpec: Border.controlSpec("normal", root.foreground, Commons.Color.accent)
-
-                Text {
-                  id: fpText
-                  anchors.left: parent.left
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.margins: Style.space(8)
-                  textFormat: Text.PlainText
-                  text: Model.wrapFingerprint(circle.addPendingHost ? circle.addPendingHost.fingerprint : "")
-                  color: root.foreground
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.caption
-                  wrapMode: Text.NoWrap
-                }
-
-                MouseArea {
-                  id: fpMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    if (circle.addPendingHost && circle.addPendingHost.fingerprint) {
-                      circle.copyText(circle.addPendingHost.fingerprint, Commons.I18n.t("circle.fingerprintCopiedLabel"))
-                    }
-                  }
-                }
-
-                PanelToolTip {
-                  visible: fpMouse.containsMouse
-                  text: Commons.I18n.t("circle.copyFingerprint")
-                  fontFamily: root.fontFamily
-                }
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                visible: parent.keyChanged
-                width: parent.width
-                text: Commons.I18n.t("circle.hostKeyChangedHint")
-                color: root.urgent
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                wrapMode: Text.WordWrap
-              }
-
-              RowLayout {
-                width: parent.width
-                spacing: Style.space(8)
-
-                Button {
-                  text: Commons.I18n.t("circle.cancel")
-                  bordered: true
-                  hasCursor: root.cursorActive && root.focusSection === "confirm" && root.confirmButtonIndex === 0
-                  foreground: root.foreground
-                  fontFamily: root.fontFamily
-                  onHovered: function(on) {
-                    if (on) {
-                      root.cursorActive = true
-                      root.focusSection = "confirm"
-                      root.confirmButtonIndex = 0
-                    }
-                  }
-                  onClicked: root.handleEscape()
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                  visible: !parent.parent.keyChanged
-                  text: Commons.I18n.t("circle.trustAndAdd")
-                  selected: true
-                  bordered: true
-                  hasCursor: root.cursorActive && root.focusSection === "confirm" && root.confirmButtonIndex === 1
-                  foreground: root.foreground
-                  accent: Commons.Color.accent
-                  fontFamily: root.fontFamily
-                  onHovered: function(on) {
-                    if (on) {
-                      root.cursorActive = true
-                      root.focusSection = "confirm"
-                      root.confirmButtonIndex = 1
-                    }
-                  }
-                  onClicked: circle.confirmAddPendingHost()
-                }
               }
             }
           }
@@ -1118,9 +913,9 @@ Panel {
     property var candidate: null
     property int rowIndex: 0
 
-    readonly property bool isThisProbing: root.isProbing && candidate && circle.addTarget === candidate.target
-    readonly property bool isThisError: !root.isProbing && circle.addError !== "" && circle.addTargetSource === "tailscale" && candidate && circle.addTarget === candidate.target
-    readonly property bool dimmedByOther: root.isProbing && !isThisProbing
+    readonly property bool isThisAdding: root.isAdding && candidate && circle.addTarget === candidate.target
+    readonly property bool isThisError: !root.isAdding && circle.addError !== "" && circle.addTargetSource === "tailscale" && candidate && circle.addTarget === candidate.target
+    readonly property bool dimmedByOther: root.isAdding && !isThisAdding
 
     hasCursor: root.cursorActive && root.focusSection === "candidates" && root.candidateIndex === rowIndex
     foreground: root.foreground
@@ -1132,14 +927,14 @@ Panel {
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
-      cursorShape: root.isProbing ? Qt.ArrowCursor : Qt.PointingHandCursor
+      cursorShape: root.isAdding ? Qt.ArrowCursor : Qt.PointingHandCursor
       onEntered: {
         root.cursorActive = true
         root.focusSection = "candidates"
         root.candidateIndex = candRow.rowIndex
       }
       onClicked: {
-        if (!root.isProbing && candRow.candidate) {
+        if (!root.isAdding && candRow.candidate) {
           circle.beginAddHost(candRow.candidate.target, "tailscale")
         }
       }
@@ -1176,8 +971,8 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
-          text: candRow.isThisProbing
-            ? (circle.addPhase === "adding" ? Commons.I18n.t("circle.adding") : Commons.I18n.t("circle.probing"))
+          text: candRow.isThisAdding
+            ? Commons.I18n.t("circle.adding")
             : (candRow.isThisError ? circle.addError : (candidate ? candidate.ip : ""))
           color: candRow.isThisError ? root.urgent : root.dim
           font.family: root.fontFamily
@@ -1188,11 +983,11 @@ Panel {
       }
 
       Button {
-        text: candRow.isThisProbing
+        text: candRow.isThisAdding
           ? "…"
           : (candRow.isThisError ? Commons.I18n.t("circle.retry") : Commons.I18n.t("circle.addAction"))
         bordered: true
-        enabled: !root.isProbing
+        enabled: !root.isAdding
         foreground: root.foreground
         fontFamily: root.fontFamily
         fontSize: Style.font.caption

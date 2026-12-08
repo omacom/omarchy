@@ -152,14 +152,8 @@ run_circle() {
   PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-$1" "${@:2}"
 }
 
-# Adding an untrusted host key non-interactively without --yes must fail.
-if run_circle add nyc-a2 >/dev/null 2>&1 </dev/null; then
-  fail "add must refuse an unverified host key non-interactively without --yes"
-fi
-pass "add refuses unverified host key non-interactively without --yes"
-
-# Adding nyc-a2 with --yes auto-detects Tailscale, pins host key, probes HW, keeps inbound empty.
-add_out=$(run_circle add nyc-a2 --yes)
+# Adding nyc-a2 auto-detects Tailscale, silently pins host key (TOFU), probes HW, keeps inbound empty.
+add_out=$(run_circle add nyc-a2)
 grep -q "Added nyc-a2 to Circle (tailscale · 100.121.105.104)" <<<"$add_out" ||
   fail "add auto-detects Tailscale peer by MagicDNS short name" "$add_out"
 
@@ -177,7 +171,7 @@ grep -q "StrictHostKeyChecking yes" "$ssh_cfg" || fail "ssh_config enforces Stri
 pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, stays one-way"
 
 # Re-adding the same peer when host key changed must fail loudly.
-if MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 --yes >/dev/null 2>&1; then
+if MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 >/dev/null 2>&1; then
   fail "add must reject a changed host key for an already-pinned peer"
 fi
 grep -qxF "circle-nyc-a2 $host_key_a" "$kh" || fail "failed re-add preserves pinned host key"
@@ -357,7 +351,7 @@ fi
 STUB
 chmod +x "$test_dir/bin/ssh"
 
-run_circle add nyc-a2 --yes >/dev/null
+run_circle add nyc-a2 >/dev/null
 run_circle sync on >/dev/null
 
 st_cfg="$HOME/.local/state/omarchy/circle-syncthing/config.xml"
@@ -402,21 +396,7 @@ sync_json=$(run_circle sync status --json)
 [[ $(jq -r '.enabled' <<<"$sync_json") == "false" ]] || fail "sync status --json reports enabled=false after off" "$sync_json"
 pass "sync off disables service, preserves ~/Circle files, and reports off"
 
-# --- 4. Panel host-key precheck (--check-host-key / --expect-fp) and Model.js ---
-
-check_json=$(MOCK_HOST_KEY="$host_key_a" run_circle add nyc-a2 --check-host-key)
-[[ $(jq -r '.trusted' <<<"$check_json") == "false" ]] || fail "--check-host-key marks unknown host as untrusted" "$check_json"
-[[ $(jq -r '.changed' <<<"$check_json") == "false" ]] || fail "--check-host-key marks new host as unchanged" "$check_json"
-fp_a=$(jq -r '.fingerprint' <<<"$check_json")
-[[ $fp_a == SHA256:* ]] || fail "--check-host-key returns SHA256 fingerprint" "$check_json"
-
-if MOCK_HOST_KEY="$host_key_a" run_circle add nyc-a2 --yes --expect-fp "SHA256:wrong" >/dev/null 2>&1; then
-  fail "add --expect-fp must reject a mismatched host key fingerprint"
-fi
-MOCK_HOST_KEY="$host_key_a" run_circle add nyc-a2 --yes --expect-fp "$fp_a" >/dev/null
-check_changed=$(MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 --check-host-key)
-[[ $(jq -r '.changed' <<<"$check_changed") == "true" ]] || fail "--check-host-key flags a changed pinned host key" "$check_changed"
-pass "add --check-host-key and --expect-fp verify fingerprints without TOCTOU"
+# --- 4. Circle panel Model.js ---
 
 run_node_test <<'JS'
 const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
@@ -446,8 +426,5 @@ const ts = {
 const candidates = Model.buildTailscaleCandidates(ts, peers)
 assertEqual(candidates.length, 1, 'buildTailscaleCandidates returns only online Linux peers not already in Circle')
 assertEqual(candidates[0].name, 'cph-spark1', 'buildTailscaleCandidates picks remaining Linux Tailscale peer')
-
-const wrapped = Model.wrapFingerprint('SHA256:mVx7Qk2f9LrT0aB3nUeYh1cZp8sWd4Gj6KoXi5RtN')
-assert(wrapped.includes('\n       '), 'wrapFingerprint wraps long SHA256 hashes cleanly')
 JS
-pass "Circle panel Model.js filters Tailscale candidates, merges sync state, and wraps fingerprints"
+pass "Circle panel Model.js filters Tailscale candidates and merges sync state"
