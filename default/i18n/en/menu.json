@@ -674,10 +674,12 @@
     "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSHD"
+    "label": "Allow SSH Logins",
+    "description": "Let other computers log in to this one over SSH with an authorized key"
   },
-  "setup.security.ssh.agent": {
-    "label": "SSH Agent"
+  "setup.security.ssh.switch": {
+    "label": "Switch SSH to TPM",
+    "description": "Replace gcr's SSH agent with the TPM agent that holds this computer's key"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudoless Docker"
@@ -1170,7 +1172,7 @@
     "label": "Fido2"
   },
   "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "SSH Logins"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"

@@ -62,8 +62,8 @@ omarchy restart audio|bluetooth|wifi|trackpad   # When one gets stuck
 omarchy security fingerprint           # Fingerprint for sudo, polkit and the lock screen
 omarchy security fido2                 # Security key for sudo and polkit
 omarchy security sshd                  # SSH server, firewall, and an authorized key
-omarchy security ssh agent
-omarchy security ssh key               # This machine's SSH public key; created on first use, bound to the TPM where there is one
+omarchy security ssh agent             # Make the TPM agent the SSH agent (TPM computers), replacing gcr
+omarchy security ssh key               # This computer's TPM-bound SSH public key, created on first use; none without a TPM
 omarchy security ssh publish           # Add that key to the user's GitHub account
 omarchy security ssh revoke            # Open GitHub's key page to delete this or a lost machine's key
 omarchy security ssh sync [GITHUB-USER] # Authorize a GitHub account's keys to log in here, dropping ones removed there

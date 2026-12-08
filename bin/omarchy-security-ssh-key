@@ -1,64 +1,32 @@
 #!/bin/bash
 
-# omarchy:summary=Print this machine's SSH public key, creating one bound to its TPM on first use
+# omarchy:summary=Print this computer's SSH public key, creating one bound to its TPM on first use
 
 set -e
 
 # A TPM key signs inside the chip and its file is useless on any other machine,
-# so it needs no passphrase to be safe to leave unattended. Its own name keeps
-# it clear of an id_ecdsa the user already has.
+# so it needs no passphrase to be safe to leave unattended. Without a TPM there
+# is no such key to make, and a passphrase-less key file is not one to make for
+# someone, so those computers keep whatever SSH setup their owner chooses.
 TPM_KEY="$HOME/.ssh/id_tpm"
-PLAIN_KEY="$HOME/.ssh/id_ed25519"
 TPM_DEVICE=/dev/tpmrm0
 AGENT_SOCKET="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
-ENV_FILE="$HOME/.config/environment.d/95-ssh-tpm-agent.conf"
 
-comment="$USER@$(uname -n)"
-
-create_tpm_key() {
-  # Its passphrase prompt takes an empty -N for unanswered and wants a terminal or askpass.
-  SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force \
-    ssh-tpm-keygen -N "" -C "$comment" -f "$TPM_KEY" </dev/null >/dev/null
-  echo "Created an SSH key bound to this machine's TPM." >&2
-}
-
-# ssh only reaches a TPM key through its agent, which replaces any other. gcr
-# would point every login back at itself, so it goes; the file says how to keep
-# another agent's keys reachable by hand. A running agent loads keys at start,
-# so one made since has to be handed to it.
-enable_tpm_agent() {
-  if omarchy-security-ssh-agent --active; then
-    omarchy-security-ssh-agent --disable >&2
-  fi
-
-  systemctl --user --quiet enable --now ssh-tpm-agent.socket
-  SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null
-
-  mkdir -p "$(dirname "$ENV_FILE")"
-  cat >"$ENV_FILE" <<'EOF'
-# Written by omarchy security ssh key: ssh uses the agent that holds this
-# computer's TPM key (~/.ssh/id_tpm).
-#
-# To also reach keys held by another agent, such as passphrase keys in gcr's
-# keyring or keys in 1Password, let the TPM agent fall back to it. Run
-# systemctl --user edit ssh-tpm-agent.service and add:
-#
-#   [Service]
-#   ExecStart=
-#   ExecStart=/usr/bin/ssh-tpm-agent -A %t/gcr/ssh
-#
-# with %h/.1password/agent.sock in place of %t/gcr/ssh for 1Password. For
-# gcr, also stop it pointing every login at itself instead: enable its socket
-# with systemctl --user enable --now gcr-ssh-agent.socket, after running
-# systemctl --user edit gcr-ssh-agent.socket and adding:
-#
-#   [Socket]
-#   ExecStartPost=
-SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock
-EOF
-  # Apps started from now on, until the next login reads the file above.
-  systemctl --user set-environment SSH_AUTH_SOCK="$AGENT_SOCKET"
-}
+case "${1:-}" in
+"") ;;
+-h | --help)
+  echo "Usage: omarchy-security-ssh-key"
+  echo
+  echo "Prints this computer's SSH public key. The first time, it creates one in"
+  echo "the TPM (~/.ssh/id_tpm) and hands it to the TPM agent. A computer without"
+  echo "a TPM gets no key from Omarchy."
+  exit 0
+  ;;
+*)
+  echo "Usage: omarchy-security-ssh-key" >&2
+  exit 2
+  ;;
+esac
 
 warn_about_ssh_config() {
   local config option value agent="" identities_only="" tpm_identity=0
@@ -87,33 +55,42 @@ warn_about_ssh_config() {
   fi
 }
 
-install -d -m 700 "$HOME/.ssh"
-
-if [[ ! -f $TPM_KEY.tpm && -r $TPM_DEVICE && -w $TPM_DEVICE ]]; then
-  create_tpm_key
-fi
-
-if [[ -f $TPM_KEY.tpm ]]; then
-  [[ -f $ENV_FILE ]] || enable_tpm_agent
-
-  if [[ ${SSH_AUTH_SOCK:-} != $AGENT_SOCKET ]]; then
-    echo "This shell's ssh isn't using the TPM agent yet. Log out and back in, or run:" >&2
-    echo "  export SSH_AUTH_SOCK=$AGENT_SOCKET" >&2
-  fi
-  warn_about_ssh_config
-
-  cat "$TPM_KEY.pub"
-elif [[ -f $PLAIN_KEY.pub ]]; then
-  cat "$PLAIN_KEY.pub"
-elif [[ -f $PLAIN_KEY ]]; then
-  # A private key copied here without its .pub: derive it, never overwrite the key.
-  ssh-keygen -y -f "$PLAIN_KEY"
-elif [[ -e $TPM_DEVICE ]]; then
-  echo "omarchy-security-ssh-key: this machine has a TPM, but this session can't use it." >&2
-  echo "Reboot and log in at the machine, then run this again." >&2
+if [[ ! -e $TPM_DEVICE ]]; then
+  echo "This computer has no TPM, so Omarchy doesn't make it an SSH key. Use your own." >&2
   exit 1
-else
-  ssh-keygen -q -t ed25519 -N "" -C "$comment" -f "$PLAIN_KEY"
-  echo "Created an SSH key. This machine has no TPM, so it's an ordinary key file." >&2
-  cat "$PLAIN_KEY.pub"
 fi
+
+if [[ ! -f $TPM_KEY.tpm ]]; then
+  if [[ ! -r $TPM_DEVICE || ! -w $TPM_DEVICE ]]; then
+    echo "omarchy-security-ssh-key: this computer has a TPM, but this session can't use it." >&2
+    echo "Reboot and log in at the computer, then run this again." >&2
+    exit 1
+  fi
+
+  install -d -m 700 "$HOME/.ssh"
+  # Its passphrase prompt takes an empty -N for unanswered and wants a terminal or askpass.
+  SSH_ASKPASS=true SSH_ASKPASS_REQUIRE=force \
+    ssh-tpm-keygen -N "" -C "$USER@$(uname -n)" -f "$TPM_KEY" </dev/null >/dev/null
+  echo "Created an SSH key bound to this computer's TPM." >&2
+  created=1
+fi
+
+if omarchy-security-ssh-agent --active; then
+  # The agent loads ~/.ssh/*.tpm when it starts, so a key made since has to be handed to it.
+  if [[ -n ${created:-} ]]; then
+    SSH_TPM_AUTH_SOCK="$AGENT_SOCKET" ssh-tpm-add "$TPM_KEY.tpm" >/dev/null
+  fi
+elif omarchy-security-ssh-agent --gcr; then
+  echo "SSH still goes through gcr's agent, which can't use this key." >&2
+  echo "Pick Setup > Security > SSH > Switch SSH to TPM, or run omarchy security ssh agent." >&2
+else
+  omarchy-security-ssh-agent >&2
+fi
+
+if [[ ${SSH_AUTH_SOCK:-} != "$AGENT_SOCKET" ]] && omarchy-security-ssh-agent --active; then
+  echo "This shell's ssh isn't using the TPM agent yet. Log out and back in, or run:" >&2
+  echo "  export SSH_AUTH_SOCK=$AGENT_SOCKET" >&2
+fi
+warn_about_ssh_config
+
+cat "$TPM_KEY.pub"
