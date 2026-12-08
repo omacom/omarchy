@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Returns true when the gh CLI is authenticated with github.com
-# omarchy:hidden=true
 
 # Reads gh's hosts.yml instead of running `gh auth status`, which asks GitHub to
 # check the token: too slow for a menu guard, and it fails offline.
