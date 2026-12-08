@@ -17,7 +17,15 @@ fi
 install -m 0644 "$template" "$SNAPPER_CONFIG_PATH"
 
 mkdir -p "$(dirname "$SNAPPER_CONF_PATH")"
-printf '%s\n' 'SNAPPER_CONFIGS="root"' >"$SNAPPER_CONF_PATH"
+# Keep configs the user registered themselves (such as home) alongside root.
+snapper_configs=(root)
+if [[ -f $SNAPPER_CONF_PATH ]]; then
+  read -ra registered_configs < <(sed -n "s/^SNAPPER_CONFIGS=[\"']\?\([^\"']*\)[\"']\?$/\1/p" "$SNAPPER_CONF_PATH" | tail -n 1) || true
+  for config in "${registered_configs[@]}"; do
+    [[ " ${snapper_configs[*]} " == *" $config "* ]] || snapper_configs+=("$config")
+  done
+fi
+printf 'SNAPPER_CONFIGS="%s"\n' "${snapper_configs[*]}" >"$SNAPPER_CONF_PATH"
 chmod 0644 "$SNAPPER_CONF_PATH"
 
 systemctl disable --now snapper-timeline.timer >/dev/null 2>&1 || true
