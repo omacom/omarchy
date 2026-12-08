@@ -139,6 +139,9 @@ EOF
 ok)
   exit 0
   ;;
+drop)
+  exec "\$OMARCHY_PATH/bin/omarchy-circle-receive" drop
+  ;;
 auth_failed)
   echo "dhh@100.121.105.104: Permission denied (publickey)." >&2
   exit 255
@@ -177,6 +180,18 @@ grep -q "ForwardAgent no" "$ssh_cfg" || fail "ssh_config disables ForwardAgent" 
 grep -q "StrictHostKeyChecking yes" "$ssh_cfg" || fail "ssh_config enforces StrictHostKeyChecking" "$(<"$ssh_cfg")"
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "default one-way add does not authorize inbound key"
 pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, stays one-way"
+
+mkdir -p "$test_dir/one/-notes" "$test_dir/two/-notes"
+printf 'first\n' >"$test_dir/one/-notes/note.txt"
+printf 'second\n' >"$test_dir/two/-notes/note.txt"
+drop_test_dir="$test_dir/sent"
+MOCK_SSH_MODE=drop OMARCHY_CIRCLE_DROP_DIR="$drop_test_dir" OMARCHY_CIRCLE_NO_NOTIFY=1 \
+  run_circle drop nyc-a2 "$test_dir/one/-notes" "$test_dir/two/-notes" >/dev/null
+[[ $(tar -xOzf "$drop_test_dir/-notes.tar.gz" -- -notes/note.txt) == "first" ]] ||
+  fail "Drop sends the first folder under its original name"
+[[ $(tar -xOzf "$drop_test_dir/-notes.tar (2).gz" -- -notes/note.txt) == "second" ]] ||
+  fail "Drop sends the second folder's own contents"
+pass "Drop archives two dash-prefixed folders with the same name independently"
 
 # Re-adding the same peer when host key changed must fail loudly.
 if MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 >/dev/null 2>&1; then

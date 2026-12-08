@@ -77,14 +77,15 @@ for item in "${FILES[@]}"; do
     exit 1
   fi
   if [[ -d $item ]]; then
-    base=$(basename "$(realpath "$item")")
-    archive="$STAGE_DIR/$base.tar.gz"
-    tar -C "$(dirname "$(realpath "$item")")" -czf "$archive" "$base"
+    absolute_path=$(realpath -- "$item")
+    base=$(basename -- "$absolute_path")
+    archive=$(mktemp "$STAGE_DIR/archive.XXXXXX")
+    tar -C "$(dirname -- "$absolute_path")" -czf "$archive" -- "$base"
     SEND_PATHS+=("$archive")
     SEND_NAMES+=("$base.tar.gz")
   elif [[ -f $item ]]; then
     SEND_PATHS+=("$item")
-    SEND_NAMES+=("$(basename "$item")")
+    SEND_NAMES+=("$(basename -- "$item")")
   else
     echo "omarchy-circle-drop: unsupported file type: $item" >&2
     exit 1
