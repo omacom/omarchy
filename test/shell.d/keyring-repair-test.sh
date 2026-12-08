@@ -544,3 +544,59 @@ cmp -s "$tmpdir/foreign_before.keyring" "$foreign_file" || fail "foreign keyfile
 rm -f "$foreign_file" "$tmpdir/foreign_before.keyring"
 pass "foreign keyfile without [keyring] first header is untouched"
 
+# 21. Item with ctime/mtime before secret= repairs cleanly and roundtrips via GLib
+pre_meta_file="$OMARCHY_KEYRING_DIR/pre_meta.keyring"
+cat >"$pre_meta_file" <<'KEYRING'
+[keyring]
+display-name=Pre Meta Keyring
+ctime=1700000000
+mtime=1700000000
+
+[1]
+item-type=0
+display-name=Pre Meta Secret
+ctime=1700000001
+mtime=1700000002
+secret=line1
+line2
+KEYRING
+
+"$repair" || fail "repair failed when ctime/mtime precede secret="
+
+python3 - << 'PY'
+import os
+import gi
+gi.require_version("GLib", "2.0")
+from gi.repository import GLib
+
+kf = GLib.KeyFile.new()
+assert kf.load_from_file(os.path.join(os.environ["OMARCHY_KEYRING_DIR"], "pre_meta.keyring"), GLib.KeyFileFlags.NONE)
+assert kf.get_string("1", "secret") == "line1\nline2"
+assert kf.get_integer("1", "ctime") == 1700000001
+assert kf.get_integer("1", "mtime") == 1700000002
+PY
+rm -f "$pre_meta_file"
+pass "item with ctime/mtime preceding secret= is repaired cleanly"
+
+# 22. Corrupt secret with no trailing metadata fence before trailing comment is refused safely
+unbounded_comment_file="$OMARCHY_KEYRING_DIR/unbounded_comment.keyring"
+cat >"$unbounded_comment_file" <<'KEYRING'
+[keyring]
+display-name=Comment Ambiguity Keyring
+ctime=1700000000
+mtime=1700000000
+
+[1]
+item-type=0
+display-name=Unbounded Comment Secret
+secret=line1
+line2
+#note
+KEYRING
+
+cp -a "$unbounded_comment_file" "$tmpdir/unbounded_comment_before.keyring"
+! "$repair" 2>/dev/null || fail "repair should refuse unbounded trailing comment without metadata fence"
+cmp -s "$tmpdir/unbounded_comment_before.keyring" "$unbounded_comment_file" || fail "unbounded comment keyring was modified"
+rm -f "$unbounded_comment_file" "$tmpdir/unbounded_comment_before.keyring"
+pass "unbounded trailing comment without metadata fence fails closed without modification"
+

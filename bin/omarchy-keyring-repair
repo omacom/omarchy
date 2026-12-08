@@ -24,6 +24,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 VALID_SECTION_HEADER_RE = re.compile(r"^\[(?:keyring|\d+(?::attribute\d+)?)\]$")
@@ -167,8 +168,10 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
             secret_idx = idx
             break
         key = stripped.split("=", 1)[0]
-        is_valid_pre = (key == "item-type" and re.match(r"^item-type=\d+$", stripped)) or (
-            key == "display-name" and "=" in stripped
+        is_valid_pre = (
+            (key == "item-type" and re.match(r"^item-type=\d+$", stripped))
+            or (key == "display-name" and "=" in stripped)
+            or bool(POST_SECRET_KEY_RE.match(stripped))
         )
         if not is_valid_pre or key in seen_pre_keys:
             return None
@@ -194,7 +197,7 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
         stripped = sec[tail_idx].strip()
         if POST_SECRET_KEY_RE.match(stripped):
             key = stripped.split("=", 1)[0]
-            if key in seen_tail_keys:
+            if key in seen_tail_keys or key in seen_pre_keys:
                 break
             seen_tail_keys.add(key)
             tail_metadata.append(sec[tail_idx])
@@ -202,6 +205,11 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
         else:
             break
     tail_metadata.reverse()
+
+    # Without trailing metadata fencing the secret from trailing comments,
+    # a trailing `#comment` cannot be distinguished from a secret payload line.
+    if not tail_metadata and any(line.strip().startswith("#") for line in trailing_lines):
+        return None
 
     _, initial_val = strip_delim(sec[secret_idx], d_file).split("secret=", 1)
     secret_acc = [initial_val]
@@ -215,8 +223,9 @@ def repair_item_section(sec: list[str], d_file: str) -> list[str] | None:
 
     if len(secret_acc) <= 1:
         return None
+    known_meta = seen_tail_keys | seen_pre_keys
     for key, count in body_meta_counts.items():
-        if count > 1 or (count > 0 and key not in seen_tail_keys):
+        if count > 1 or (count > 0 and key not in known_meta):
             return None
 
     escaped = escape_keyfile_string("\n".join(secret_acc))
@@ -308,10 +317,11 @@ def repair_keyring_file(path: Path) -> tuple[bool, bool]:
     if not modified:
         return False, False
 
-    tmp_path = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    tmp_path: Path | None = None
     try:
         encoded = repaired_text.encode("utf-8", errors="surrogateescape")
-        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.tmp.", dir=path.parent)
+        tmp_path = Path(tmp_name)
         try:
             total_written = 0
             while total_written < len(encoded):
@@ -323,10 +333,19 @@ def repair_keyring_file(path: Path) -> tuple[bool, bool]:
         finally:
             os.close(fd)
         os.replace(tmp_path, path)
+        try:
+            dir_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass
         return True, False
     except OSError as err:
         sys.stderr.write(f"omarchy-keyring-repair: failed to commit {path}: {err}\n")
-        tmp_path.unlink(missing_ok=True)
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         return False, True
 
 

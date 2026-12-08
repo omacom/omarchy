@@ -68,7 +68,3 @@ else
   echo "Cannot repair keyrings: omarchy-keyring-repair is unavailable" >&2
   exit 1
 fi
-
-if systemctl --user is-active --quiet dbus-broker.service 2>/dev/null; then
-  systemctl --user reload dbus-broker.service >/dev/null 2>&1 || true
-fi
