@@ -35,12 +35,17 @@ chmod -R go-w "$lifecycle"
 stub_bin=$tmp/bin
 omarchy_path=$tmp/omarchy
 mkdir -p "$stub_bin" "$omarchy_path/install/helpers" "$omarchy_path/config"
-printf 'browser_policy_setup_dir() { :; }\nbrowser_policy_setup_firefox_distribution() { :; }\nas_root() { "$@"; }\n' \
+printf 'browser_policy_setup_dir() { :; }\nbrowser_policy_setup_firefox_distribution() { :; }\nas_root() { printf "as_root %%s\\n" "$*" >>"%s"; }\n' "$tmp/calls" \
   >"$omarchy_path/install/helpers/browser-policy.sh"
 cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
 for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
+# Installing the post-update hook is real work the browser's own tests cover; the
+# scratch tree only has to give the hook the script it points at.
+mkdir -p "$omarchy_path/default/vivaldi"
+printf '#!/bin/bash\nexit 0\n' >"$omarchy_path/default/vivaldi/vivaldi-post-update"
+chmod +x "$omarchy_path/default/vivaldi/vivaldi-post-update"
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
