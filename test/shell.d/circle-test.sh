@@ -390,26 +390,26 @@ cat >"$user_plugins/uninstalled.json" <<'JSON'
 JSON
 
 pl_json=$(run_circle plugins --json)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_json") == "sample,custom" ]] ||
+[[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_json") == "sample,custom" ]] ||
   fail "circle plugins loads available user plugins and hides unavailable ones" "$pl_json"
 [[ $(jq -r 'map(select(.id == "custom"))[0].command[0]' <<<"$pl_json") == "$test_dir/bin/omarchy-circle-custom" ]] ||
   fail "circle plugins resolves user actions from PATH" "$pl_json"
 pl_all=$(run_circle plugins --json --all)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_all") == "sample,custom,uninstalled" ]] ||
+[[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_all") == "sample,custom,uninstalled" ]] ||
   fail "circle plugins --all includes unavailable plugins" "$pl_all"
 pass "circle plugins loads Folio-style manifests and resolves executables from PATH"
 
 # Disabling a plugin hides it from plugins --json and blocks its inbound SSH verb; re-enabling restores it.
 run_circle plugins disable sample >/dev/null
 pl_disabled=$(run_circle plugins --json)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_disabled") == "custom" ]] ||
+[[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_disabled") == "custom" ]] ||
   fail "plugins disable removes plugin from active list" "$pl_disabled"
 if SSH_ORIGINAL_COMMAND="sample" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
   fail "omarchy-circle-serve must refuse inbound verb of a disabled plugin"
 fi
 run_circle plugins enable sample >/dev/null
 pl_reenabled=$(run_circle plugins --json)
-[[ $(jq -r 'map(.id) | join(",")' <<<"$pl_reenabled") == "sample,custom" ]] ||
+[[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_reenabled") == "sample,custom" ]] ||
   fail "plugins enable restores plugin to active list" "$pl_reenabled"
 
 # Disabling a service plugin invokes its service.disableCommand.
