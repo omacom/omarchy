@@ -41,7 +41,7 @@ The key works without a passphrase or a prompt, and its file is useless on any o
 
 A computer without a TPM, such as an Apple Silicon Mac, gets no key from Omarchy. Bring your own, with a passphrase.
 
-To use the key between your computers:
+To use the key between your computers (the menu shows the GitHub rows once you've signed in with `gh auth login`):
 
 1. Pick _Setup > Security > SSH > Publish SSH Key to GitHub_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
 2. On a computer you want to log in to, pick _Setup > Security > SSH > Allow SSH Logins_ and choose to grab your keys from GitHub.
