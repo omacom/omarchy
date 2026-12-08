@@ -11,11 +11,16 @@ export HOME="$test_dir/home"
 authorized_keys="$HOME/.ssh/authorized_keys"
 mkdir -p "$test_dir/bin" "$HOME/.ssh"
 
-# Serves $GITHUB_KEYS as the account's key list, or fails like an unreachable GitHub.
+# Serves $GITHUB_KEYS as the account's key list and $GITHUB_ID (default 1) as
+# its account ID, or fails like an unreachable GitHub.
 cat >"$test_dir/bin/curl" <<'STUB'
 #!/bin/bash
 [[ -n ${GITHUB_KEYS:-} ]] || exit 22
-printf '%s\n' "$GITHUB_KEYS"
+if [[ $* == *api.github.com/users/* ]]; then
+  printf '{"login":"someone","id":%s}\n' "${GITHUB_ID:-1}"
+else
+  printf '%s\n' "$GITHUB_KEYS"
+fi
 STUB
 chmod +x "$test_dir/bin/curl"
 
@@ -39,7 +44,7 @@ printf '%s\n' "$laptop" "$manual by-hand" "$retired github:dhh" >"$authorized_ke
 
 GITHUB_KEYS="$laptop"$'\n'"$desktop" sync dhh >/dev/null
 
-[[ $(sort "$authorized_keys") == "$(printf '%s\n' "$desktop github:dhh" "$laptop github:dhh" "$manual by-hand" | sort)" ]] ||
+[[ $(sort "$authorized_keys") == "$(printf '%s\n' "$desktop github:dhh:1" "$laptop github:dhh:1" "$manual by-hand" | sort)" ]] ||
   fail "sync adds new keys, takes over unmarked copies, drops removed keys and leaves hand-added keys" "$(<"$authorized_keys")"
 pass "sync adds new keys, takes over unmarked copies, drops removed keys and leaves hand-added keys"
 
@@ -81,7 +86,7 @@ pass "sync matches GitHub usernames case-insensitively"
 # Keys commented out to cut an account off don't bring it back on the next sync.
 printf '%s\n' "# $desktop github:dhh" >"$authorized_keys"
 GITHUB_KEYS="$desktop" sync >/dev/null 2>&1 || true
-! grep -qxF "$desktop github:dhh" "$authorized_keys" || fail "sync doesn't reauthorize an account whose keys are commented out" "$(<"$authorized_keys")"
+! grep -qxF "$desktop github:dhh:1" "$authorized_keys" || fail "sync doesn't reauthorize an account whose keys are commented out" "$(<"$authorized_keys")"
 pass "sync doesn't reauthorize an account whose keys are commented out"
 
 # A hand-written comment that ends in github:<user> isn't an enrollment.
@@ -101,6 +106,19 @@ printf '#%s github:dhh\n' "$retired" >"$authorized_keys"
 GITHUB_KEYS="$desktop" sync dhh >/dev/null
 grep -qxF "#$retired github:dhh" "$authorized_keys" || fail "sync keeps a commented-out key however it's spaced" "$(<"$authorized_keys")"
 pass "sync keeps a commented-out key however it's spaced"
+
+# A username pinned to one account is refused once it names another, and the
+# keys stay; after a rename, syncing the new name replaces the old name's lines.
+printf '%s\n' "$laptop github:dhh:1" "$manual by-hand" >"$authorized_keys"
+before=$(<"$authorized_keys")
+if GITHUB_ID=2 GITHUB_KEYS="$desktop" sync >/dev/null 2>&1; then
+  fail "sync refuses a username that now belongs to a different account"
+fi
+[[ $(<"$authorized_keys") == "$before" ]] || fail "a username taken over by another account keeps its keys here" "$(<"$authorized_keys")"
+GITHUB_KEYS="$desktop" sync dhh-renamed >/dev/null
+[[ $(sort "$authorized_keys") == "$(printf '%s\n' "$desktop github:dhh-renamed:1" "$manual by-hand" | sort)" ]] ||
+  fail "syncing a renamed account's new name replaces its old lines" "$(<"$authorized_keys")"
+pass "sync pins each username to its GitHub account ID"
 
 cat >"$test_dir/bin/mv" <<'STUB'
 #!/bin/bash

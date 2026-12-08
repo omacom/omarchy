@@ -45,7 +45,7 @@ To use the key between your computers (the menu shows the GitHub rows once you'v
 
 1. Pick _Setup > Security > SSH > Publish SSH Key to GitHub_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
 2. On a computer you want to log in to, pick _Setup > Security > SSH > Allow SSH Logins_ and choose to grab your keys from GitHub.
-3. When you add or retire a computer, pick _Setup > Security > SSH > Sync SSH Keys from GitHub_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone.
+3. When you add or retire a computer, pick _Setup > Security > SSH > Sync SSH Keys from GitHub_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone. Each account is pinned to its GitHub account ID, so if someone else ever takes over your username, sync refuses rather than let their keys in. After renaming your own account, sync the new name.
 
 To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke SSH Key on GitHub_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
 

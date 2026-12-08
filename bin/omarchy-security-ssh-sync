@@ -15,10 +15,14 @@ if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
   echo "Usage: omarchy-security-ssh-sync [<github-username>...|--active]"
   echo
   echo "Authorizes every SSH key on the GitHub account to log in to this machine,"
-  echo "marking each line github:<username>. Running it again adds keys published"
-  echo "since and removes ones deleted from the account; keys you added yourself"
-  echo "are left alone. Without a username, it syncs the accounts already marked."
-  echo "Pass --active to check if any accounts are managed, without syncing."
+  echo "marking each line github:<username>:<account-id>. Running it again adds keys"
+  echo "published since and removes ones deleted from the account; keys you added"
+  echo "yourself are left alone. Without a username, it syncs the accounts already"
+  echo "marked. Pass --active to check if any accounts are managed, without syncing."
+  echo
+  echo "The account ID pins each username to the account first synced, so a name"
+  echo "someone else takes over is refused. After renaming your own account, sync"
+  echo "the new name and its old lines are replaced."
   echo
   echo "An account with no keys left is refused rather than synced, so an empty"
   echo "answer from GitHub can't lock you out. To revoke its last key, delete its"
@@ -29,13 +33,29 @@ fi
 synced_users() {
   [[ -r $AUTHORIZED_KEYS ]] || return 0
 
-  # Only lines sync wrote itself, "<type> <key> github:<user>".
+  # Only lines sync wrote itself, "<type> <key> github:<user>[:<id>]".
   awk -v pattern="$GITHUB_USER_PATTERN" '
     NF == 3 && $1 !~ /^#/ && $3 ~ /^github:/ {
-      user = substr($3, 8)
-      if (user ~ pattern) print tolower(user)
+      n = split(substr($3, 8), part, ":")
+      if (part[1] ~ pattern && (n == 1 || (n == 2 && part[2] ~ /^[0-9]+$/))) print tolower(part[1])
     }
   ' "$AUTHORIZED_KEYS"
+}
+
+# The account IDs this username's lines were pinned to when first synced.
+pinned_ids() {
+  awk -v marker="github:$1:" '
+    NF == 3 && $1 !~ /^#/ && index(tolower($3), marker) == 1 {
+      id = substr($3, length(marker) + 1)
+      if (id ~ /^[0-9]+$/) print id
+    }
+  ' "$AUTHORIZED_KEYS" | sort -u
+}
+
+# A username can pass to someone else after a rename, but the account ID can't.
+account_id() {
+  curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/users/$1" |
+    jq -er '.id | select(type == "number")'
 }
 
 if (( $# == 1 )) && [[ $1 == "--active" ]]; then
@@ -45,8 +65,20 @@ fi
 
 sync_user() (
   # GitHub usernames are case-insensitive, so the marker is always lowercase.
-  local user="${1,,}" keys line type blob comment target merged details fingerprint key
+  local user="${1,,}" id pinned keys line type blob comment marker target merged details fingerprint key
   local -A wanted=() by_fingerprint=()
+
+  if ! id=$(account_id "$user"); then
+    echo "omarchy-security-ssh-sync: could not look up GitHub user '$user', so its keys here are unchanged." >&2
+    return 1
+  fi
+  for pinned in $(pinned_ids "$user"); do
+    if [[ $pinned != "$id" ]]; then
+      echo "omarchy-security-ssh-sync: GitHub user '$user' now belongs to a different account, so its keys here are unchanged." >&2
+      echo "If you renamed your account, sync the new name. Otherwise delete the github:$user lines from $AUTHORIZED_KEYS." >&2
+      return 1
+    fi
+  done
 
   # A failed or empty fetch never counts as "the account has no keys": that
   # would lock out every machine the moment GitHub is unreachable.
@@ -86,7 +118,10 @@ sync_user() (
       continue
     fi
     read -r type blob comment <<<"$line"
-    if [[ ${comment,,} == "github:$user" ]]; then
+    # This account's lines: unpinned ones from before IDs, and pinned ones under
+    # this name or, after a rename, under its old one.
+    marker=${comment,,}
+    if [[ $marker == "github:$user" || $marker == "github:$user:$id" || ($marker =~ ^github:[a-z0-9-]+:([0-9]+)$ && ${BASH_REMATCH[1]} == "$id") ]]; then
       continue
     fi
     if [[ -z $comment && -n ${wanted["$type $blob"]:-} ]]; then
@@ -106,7 +141,7 @@ sync_user() (
     [[ ${wanted[$key]} == 1 ]] || unset 'wanted[$key]'
   done
   if (( ${#wanted[@]} > 0 )); then
-    printf "%s github:$user\n" "${!wanted[@]}" | sort >>"$merged" || return 1
+    printf "%s github:$user:$id\n" "${!wanted[@]}" | sort >>"$merged" || return 1
   fi
 
   # Moved over the link's target, so a symlinked authorized_keys stays one and
