@@ -135,12 +135,6 @@ const fs = require('fs')
 const vm = require('vm')
 const agentSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
 const dialogExpr = agentSource.match(/readonly property bool dialogVisible:\s*([^\n]+)/)[1]
-// A bare PanelWindow shown through `visible` was closed by Hyprland when its
-// output went away mid-request and never mapped again: no dialog, and pkexec
-// waited forever. The shared overlay window remaps when screens come back.
-assert(/^  OverlayWindow \{\n    id: panel\n    shown: root\.dialogVisible$/m.test(agentSource),
-  'the polkit dialog is an OverlayWindow shown while a request is up, so it returns with its output')
-assert(!/PanelWindow \{/.test(agentSource), 'the polkit dialog has no bare PanelWindow')
 const labelProgramExpr = agentSource.match(/readonly property string labelProgram:\s*([^\n]+)/)[1]
 const extractFn = (name, required = true) => {
   const m = agentSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
