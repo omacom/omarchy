@@ -24,7 +24,8 @@ cleanup() {
 
 if systemctl --user show-environment >/dev/null 2>&1; then
   for unit in "$socket" "$service"; do
-    systemctl --user cat "$unit" >/dev/null 2>&1 || continue
+    load_state=$(systemctl --user show -p LoadState --value "$unit" 2>/dev/null || true)
+    [[ -n $load_state && $load_state != "not-found" ]] || continue
     present_units+=("$unit")
     if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
       active_units+=("$unit")
