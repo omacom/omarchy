@@ -613,11 +613,14 @@ pass "pi theme sync respects PI_CODING_AGENT_DIR"
 
 rm "$PI_TEST_AGENT/themes/omarchy-system.json"
 echo '{"model":"keep-me"}' >"$PI_TEST_AGENT/settings.json"
-HOME="$PI_TMPDIR" PI_CODING_AGENT_DIR="$PI_TEST_AGENT" "$ROOT/bin/omarchy-theme-set-pi" --activate
+(
+  cd "$PI_TMPDIR"
+  HOME="$PI_TMPDIR" PI_CODING_AGENT_DIR='~/custom Pi agent' "$ROOT/bin/omarchy-theme-set-pi" --activate
+)
 cmp -s "$CURRENT_THEME/pi.json" "$PI_TEST_AGENT/themes/omarchy-system.json" || fail "pi theme activation syncs the configured theme"
 jq -e '.theme == "omarchy-system" and .model == "keep-me"' "$PI_TEST_AGENT/settings.json" >/dev/null || fail "pi theme activation preserves configured settings"
 [[ ! -e $PI_TMPDIR/.pi ]] || fail "pi theme sync and activation avoid the default directory when configured"
-pass "pi theme activation respects PI_CODING_AGENT_DIR"
+pass "pi theme activation expands a leading tilde in PI_CODING_AGENT_DIR"
 
 HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-pi"
 [[ ! -d $PI_TMPDIR/.pi ]] || fail "pi theme sync skips missing Pi agent when not activating"
