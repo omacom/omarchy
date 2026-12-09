@@ -385,6 +385,10 @@ For a gradient it renders:
 local active_border_color = { colors = { "rgba(33ccffee)", "rgba(00ff99ee)" }, angle = 45 }
 ```
 
+## CSS apps
+
+`default/themed/theme.css.tpl` renders the palette as CSS variables (`--omarchy-background`, `--omarchy-accent`, `--omarchy-surface-8` and the rest) into `~/.local/state/omarchy/current/theme/theme.css`. `omarchy-theme-set-obsidian` and `omarchy-theme-set-t3code` put it ahead of `obsidian.css` and `t3code.css`, which read only those variables, so a color changes for both apps in one place. Any other app styled with CSS can import the same file.
+
 ## Fcitx candidate window
 
 The input method's candidate window is drawn by Fcitx's classicui, from `default/themed/fcitx5-theme.conf.tpl`. `omarchy-theme-set-fcitx5` copies the rendered file to `~/.local/share/fcitx5/themes/omarchy/theme.conf`, links fcitx5's neutral grey page and menu glyphs beside it, and asks a running Fcitx to reload classicui without starting one. Setup and the migration run it with `--activate`, which also points `Theme` and `DarkTheme` in `~/.config/fcitx5/conf/classicui.conf` at `omarchy`, writing through a symlinked file. It replaces only fcitx5's stock `default` and `default-dark`, which a configtool save writes even when only the font changed, so a theme the user installed is kept. Theme switches never reselect it, so choosing fcitx5's own theme afterwards sticks.
