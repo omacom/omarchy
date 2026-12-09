@@ -227,15 +227,34 @@ case ${1:-} in
     esac
     shift
   done
+  # Do not hide discovery failure in a for-loop command substitution: an empty
+  # result would otherwise finish successfully without rebuilding anything.
+  backends=$(omarchy-boot-backend --managed) || {
+    echo "Error: could not discover managed boot backends; no images rebuilt" >&2
+    exit 1
+  }
+  [[ -n $backends ]] || { echo "Error: no boot backend discovery result" >&2; exit 1; }
+  for backend in $backends; do
+    case $backend in
+      limine | systemd-boot | none) ;;
+      *) echo "Error: unknown boot backend: $backend" >&2; exit 1 ;;
+    esac
+  done
   status=0
-  for backend in $(omarchy-boot-backend --managed); do
+  for backend in $backends; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;
     none)
-      if omarchy-hw-aarch64-googlebook; then
-        rebuild_googlebook "${kernels[@]}" || status=1
-      fi
+      platform=$(omarchy-hw-platform) || {
+        echo "Error: could not discover the hardware platform; no images rebuilt" >&2
+        exit 1
+      }
+      case $platform in
+        aarch64-googlebook) rebuild_googlebook "${kernels[@]}" || status=1 ;;
+        x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10) ;;
+        *) echo "Error: unknown hardware platform: $platform" >&2; exit 1 ;;
+      esac
       ;;
     esac
   done

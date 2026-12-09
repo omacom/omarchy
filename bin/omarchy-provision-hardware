@@ -144,11 +144,21 @@ done
 
 if [[ -e $omarchy_image_boot_rebuild || $(initramfs_inputs) != "$(<"$omarchy_image_initramfs_baseline")" ]]; then
   echo "Rebuilding the initramfs for the deferred hardware setup"
-  if [[ $(omarchy-boot-backend) == none ]]; then
-    mkinitcpio -P </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
-  else
-    omarchy-boot-rebuild </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
-  fi || fail "Initramfs rebuild failed (see $OMARCHY_INSTALL_LOG_FILE); the next run retries it"
+  backend=$(omarchy-boot-backend) || fail "Could not discover the boot backend; the next run retries it"
+  case $backend in
+    none)
+      platform=$(omarchy-hw-platform) || fail "Could not discover the hardware platform; the next run retries it"
+      case $platform in
+        aarch64-googlebook) rebuild=(omarchy-boot-rebuild) ;;
+        x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10) rebuild=(mkinitcpio -P) ;;
+        *) fail "Unknown hardware platform: $platform" ;;
+      esac
+      ;;
+    limine | systemd-boot) rebuild=(omarchy-boot-rebuild) ;;
+    *) fail "Unknown boot backend: $backend" ;;
+  esac
+  "${rebuild[@]}" </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1 ||
+    fail "Initramfs rebuild failed (see $OMARCHY_INSTALL_LOG_FILE); the next run retries it"
   # The new image must be on disk before the queue that owes it is cleared.
   sync || fail "could not flush the rebuilt initramfs to disk"
 fi
