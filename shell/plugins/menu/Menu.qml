@@ -117,6 +117,11 @@ Item {
   // Shared application engine (entries, hidden filters, icons, launch,
   // removal), owned by the shell and also used by the standalone launcher.
   readonly property var appLibrary: root.shell ? root.shell.appLibrary : null
+  readonly property var dock: {
+    if (!root.shell || typeof root.shell.firstPartyServiceFor !== "function") return null
+    var service = root.shell.firstPartyServiceFor("omarchy.dock")
+    return service && typeof service.isPinned === "function" && typeof service.setPinned === "function" ? service : null
+  }
   property bool deleteConfirmOpen: false
   property var deleteTarget: null
   onOpenedChanged: {
@@ -983,6 +988,14 @@ Item {
     return null
   }
 
+  function pinAppAt(index) {
+    if (!root.dock || !root.rowSelectable(index)) return false
+    var row = displayModel.get(index)
+    if (row.kind !== "app" || !row.appId) return false
+    if (!root.dock.isPinned(row.appId)) root.dock.setPinned(row.appId, true)
+    return true
+  }
+
   function requestDeleteSelected() {
     if (!root.cursorActive || root.selectedIndex < 0 || root.selectedIndex >= displayModel.count) return
     var row = displayModel.get(root.selectedIndex)
@@ -1553,7 +1566,9 @@ Item {
             return
           }
 
-          if (event.key === Qt.Key_Delete) {
+          if (event.key === Qt.Key_P && event.modifiers === Qt.ControlModifier && root.cursorActive) {
+            event.accepted = root.pinAppAt(root.selectedIndex)
+          } else if (event.key === Qt.Key_Delete) {
             root.requestDeleteSelected()
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
@@ -1801,7 +1816,7 @@ Item {
                 id: contentColumn
                 anchors.left: row.hasIcon ? iconText.right : parent.left
                 anchors.leftMargin: row.hasIcon ? Style.space(6) : root.rowReservedBorderLeft + Style.space(18)
-                anchors.right: row.isApp ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
+                anchors.right: row.isApp ? (pinButton.visible ? pinButton.left : uninstallButton.left) : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
                 anchors.rightMargin: root.isSnapshotRow(row.itemId) ? root.rowReservedBorderRight + Style.space(8) : Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(3)
@@ -1882,6 +1897,24 @@ Item {
                   root.selectedIndex = row.index
                   root.activateIndex(row.index, mouseArea.mapToItem(null, mouse.x, mouse.y))
                 }
+              }
+
+              PanelActionButton {
+                id: pinButton
+                visible: row.isApp && row.hasCursor && !row.disabled && !!root.dock && !root.deleteConfirmOpen
+                readonly property bool pinned: visible && root.dock.isPinned(row.appId)
+                enabled: !pinned
+                anchors.right: uninstallButton.left
+                anchors.rightMargin: Style.spacing.xs
+                anchors.verticalCenter: parent.verticalCenter
+                iconText: pinned ? "✓" : "󰐃"
+                tooltipText: Commons.I18n.t("dock.keepInDock") + " (Ctrl+P)"
+                foreground: root.selectedText
+                fontFamily: root.fontFamily
+                Accessible.name: tooltipText
+                Accessible.role: Accessible.Button
+                Accessible.onPressAction: clicked()
+                onClicked: root.pinAppAt(row.index)
               }
 
               PanelActionButton {
