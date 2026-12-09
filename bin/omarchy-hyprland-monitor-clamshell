@@ -329,9 +329,13 @@ enable_internal() {
   sync_internal_scale
 
   # If Hyprland kept logical state (matching scale or auto) and reload alone
-  # did not bring the connector up in DRM, force the monitor rule explicitly.
+  # did not bring the connector up in DRM, force the monitor rule explicitly,
+  # keeping a valid active scale before falling back to the remembered value.
   if (( drm_recovery && ! OUTPUT_ENABLED )) && internal_drm_disabled; then
-    enable_internal_output
+    local recovery_scale
+    recovery_scale=$(current_internal_scale)
+    valid_scale "$recovery_scale" || recovery_scale=""
+    enable_internal_output "$recovery_scale"
   fi
 
   if (( changed )); then

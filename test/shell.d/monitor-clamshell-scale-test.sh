@@ -313,9 +313,10 @@ OMARCHY_DRM_PATH="$drm_dir" \
   'dispatch hl.dsp.dpms({ action = "enable", monitor = "eDP-1" })' <<<"$internal_config"
 
 OMARCHY_DRM_PATH="$drm_dir" \
-  expect_sync "clamshell undock recovers when DRM is still disabled under auto scale" 2 - \
+  expect_sync "clamshell undock preserves valid active scale when DRM is still disabled under auto scale" 1.5 1.75 \
   'reload' \
-  'hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "auto", scale = 2 })' \
+  'hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "auto", scale = 1.5 })' \
+  '!scale = 1.75' '!scale = 2' \
   'dispatch hl.dsp.dpms({ action = "enable", monitor = "eDP-1" })' <<<"$auto_config"
 
 # While an external display is still connected/active (or lid is closed),
