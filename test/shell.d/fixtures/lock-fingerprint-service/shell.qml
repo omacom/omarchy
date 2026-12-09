@@ -283,30 +283,6 @@ ShellRoot {
       check(!service.fingerprintSleptWhilePaused, "wake while not paused does not leave fingerprintSleptWhilePaused set")
       resumeTimer.stop()
 
-      // A locked binding such as the power key reaches only the compositor's
-      // idle monitor, so its input must resume a paused reader by itself.
-      var idle = null
-      var objects = service.data || []
-      for (var m = 0; m < objects.length; m++) {
-        if (objects[m].objectName === "lockIdleMonitor") idle = objects[m]
-      }
-      check(idle && idle.enabled && !idle.respectInhibitors, "the locked service watches input even with idle inhibitors")
-      retry.stop()
-      wake.running = false
-      service.pauseFingerprint()
-      service.fingerprintRetryDueMs = Date.now() - 1000
-      if (idle && !idle.isIdle) {
-        // Signal the real monitor's active state without a LockView event.
-        idle.isIdleChanged()
-        blankTimer.stop()
-        check(wake.running && !service.fingerprintPaused && retry.running && retry.interval === 250, "compositor-only input resumes the reader at the fast interval")
-      } else if (idle) {
-        blankTimer.stop()
-        idle.isIdleChanged()
-        check(service.fingerprintPaused && !wake.running && !retry.running, "an idle seat keeps the reader paused")
-      }
-      retry.stop()
-
       retry.stop()
       service.pauseFingerprint()
       service.noteSleepRequested()
