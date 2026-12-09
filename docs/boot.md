@@ -8,18 +8,18 @@ BIOS-only firmware has no UEFI, so systemd-boot is not an option and the install
 
 **Layout.** A BIOS/MBR disk with a small vfat `/boot` and a Btrfs root (typically `@` on the root partition) is the supported shape. `limine bios-install /dev/sdX` writes the BIOS boot sector and the Limine files; the installer's finalization does this. Do not expect an EFI fallback or an NVRAM entry to be involved.
 
-**Verify before rebooting.** In the live environment or from a TTY:
+**Verify before rebooting.** From a TTY on the installed system (from the live ISO, `arch-chroot` into the mounted installation with its `/boot` mounted inside first, so the helpers inspect the installed root, not the ISO):
 
 - `omarchy-boot-backend` prints `limine`.
 - `grep '^default_entry' /boot/limine.conf` names the Omarchy entry (the current `linux-omarchy` kernel).
-- The entry's `KERNEL_CMDLINE[default]` contains the same root as the running system: `root=UUID=... rw rootflags=subvol=@ rootfstype=btrfs` plus the machine's kernel bits (`nvidia_drm.modeset=1`, `rootdelay=5` if needed). `omarchy-boot-cmdline get` shows the effective command line; compare it with `findmnt -no SOURCE /` and `cat /etc/fstab`.
+- The entry's effective command line contains the same root as the running system: `root=UUID=... rw rootflags=subvol=@ rootfstype=btrfs` plus the machine's kernel bits (`nvidia_drm.modeset=1`, `rootdelay=5` if needed). `limine-entry-tool --get-cmdline linux-omarchy` shows Limine's effective command line; compare it with `findmnt -no SOURCE /` and `cat /etc/fstab`. (`omarchy-boot-cmdline get NAME` shows only that named drop-in, not the full effective line.)
 - `omarchy-boot-rebuild` exits 0 and leaves a single default entry; `limine-mkinitcpio` for each installed kernel succeeds.
-- `mkinitcpio` contains the storage modules the root needs (`sd_mod`, `sata_nv`, `ahci`, `btrfs` on nForce boards). `MODULES=(...)` in `/etc/mkinitcpio.conf.d/` is where to add them; a rebuilt initramfs is required before a cold boot can mount `/`.
+- `mkinitcpio` contains the storage modules the root needs (`sd_mod`, `sata_nv`, `ahci`, `btrfs` on nForce boards). Use `MODULES+=(sd_mod sata_nv ahci btrfs)` in a `.conf` file under `/etc/mkinitcpio.conf.d/` to add them without replacing modules from earlier drop-ins; a rebuilt initramfs is required before a cold boot can mount `/`.
 - Reboot once and confirm the login/desktop. A boot that works from the installed initramfs but fails cold can be a missing `sata_nv`/`sd_mod` or a missing settle delay, not a wrong UUID.
 
 **The cmdline is a copy.** `limine.conf` is generated from `/etc/default/limine` and the entry-tool. If `/etc/default/limine` lacks `KERNEL_CMDLINE[default]`, an initramfs rebuild can regenerate `limine.conf` with an empty command line and boot into the emergency shell. Use `omarchy-boot-cmdline set NAME PARAMS...` (or the entry-tool drop-in) rather than hand-editing the generated file, and keep the generated file backed up.
 
-**Rollback.** Keep the previous `limine.conf`, kernel and initramfs. The Limine menu can select an older kernel; `omarchy-boot-rebuild` can regenerate from a known-good config. If the entry is broken, boot the ISO, mount the root and `/boot`, restore the backed-up config and the previous kernel/initramfs, and rerun `mkinitcpio -P` for the kernel you are keeping. The first boot after a kernel change is the risk; a snapshot or a saved `/boot/limine.conf` is the cheap rollback point.
+**Rollback.** Keep the previous `limine.conf`, kernel and initramfs. The Limine menu can select an older kernel; `omarchy-boot-rebuild` can regenerate from a known-good config. If the entry is broken, boot the ISO, mount the root and `/boot`, `arch-chroot` into the installation, restore the backed-up config and the previous kernel/initramfs, and rerun `mkinitcpio -P` (inside the chroot) for the kernel you are keeping. The first boot after a kernel change is the risk; a snapshot or a saved `/boot/limine.conf` is the cheap rollback point.
 
 **Not here.** systemd-boot/GPT switching, Secure Boot, and the boot switch are UEFI paths; `omarchy-boot-switch` refuses BIOS-only machines. BIOS installs stay on Limine.
 
