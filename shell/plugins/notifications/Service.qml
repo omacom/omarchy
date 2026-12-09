@@ -1609,10 +1609,12 @@ Item {
 
   // ------------------------------------------------------------- surface
   //
-  // One fixed-size layer per output, so the compositor never scales a stale
-  // buffer; the mask makes everything outside the deck click-through. It stays
-  // mapped while idle (remapping re-evaluates focus and drags a scrolling
-  // layout's viewport), except where it steps aside for a fullscreen window.
+  // One fixed-size layer per output while notifications are showing, so the
+  // compositor never scales a stale toast buffer; the mask makes everything
+  // outside the deck click-through. It stays mapped at 1x1 while idle so
+  // remapping never re-evaluates focus or drags a scrolling layout's viewport,
+  // while keeping Hyprland's Glassy blur rule from blurring an empty full-height
+  // strip of the screen on every frame.
   Variants {
     id: surfaceVariants
     model: Quickshell.screens
@@ -1638,11 +1640,14 @@ Item {
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
-      // Constant width and full height, so the buffer is allocated once.
-      anchors { top: true; bottom: true; right: true }
-      implicitWidth: clipper.width + Style.space(10)
+      // Collapse to 1x1 while idle so Glassy blur never blurs an empty
+      // full-height strip of the screen every frame; hold constant width and
+      // full height while any toast is live so the toast buffer never rescales.
+      anchors { top: true; bottom: surface.hasSomethingToShow; right: true }
+      implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
+      implicitHeight: surface.hasSomethingToShow ? 0 : 1
 
-      mask: Region { item: surface.showingNotifications ? deck : null }
+      mask: Region { item: surface.hasSomethingToShow ? deck : null }
 
       Item {
         focus: surface.takesKeyboard

@@ -26,7 +26,7 @@ A collapsed deck draws its cards at the front card's height; hovering opens it. 
 
 Live `Notification` objects are kept in a plain JS map (`refs`), never a ListModel role, which would dangle once the server destroys the object. At most 100 are live.
 
-The surface is one fixed-width `WlrLayer.Overlay` window per output (namespace `omarchy-notifications`), input-masked to the deck. It stays mapped while idle, because a layer surface coming and going makes Hyprland re-evaluate focus and drags a scrolling layout's viewport. The exception is a fullscreen window: the surface unmaps over it when nothing is showing so the window can be scanned out directly.
+The surface is one `WlrLayer.Overlay` window per output (namespace `omarchy-notifications`), input-masked to the deck while cards are showing. It stays mapped while idle, because a layer surface coming and going makes Hyprland re-evaluate focus and drags a scrolling layout's viewport, but collapses to `1×1` when no card is showing so Hyprland's Glassy blur rule does not blur an empty full-height strip of screen on every frame; while any card remains in `toasts` (including leaving animations), it expands to constant width and full monitor height so the toast buffer never rescales mid-animation. The exception is a fullscreen window: the surface unmaps over it when nothing is showing so the window can be scanned out directly.
 
 ## Toast lifecycle
 
