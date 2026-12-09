@@ -585,7 +585,7 @@ circle_merge_roster() {
     [[ $updated_at =~ ^[0-9]+$ ]] || continue
     [[ $replaced_at =~ ^[0-9]+$ ]] || replaced_at=0
 
-    # Match renamed machines by host_key or ssh_pubkey so local --name aliases never duplicate.
+    # User keys can be shared across machines. Match aliases by host key.
     local canon_pub="" key_fp="" canon_hk="" hk_fp=""
     if [[ $removed != "true" ]]; then
       if [[ -n $pubkey ]]; then
@@ -596,21 +596,14 @@ circle_merge_roster() {
         canon_hk=$(circle_canonical_pubkey "$host_key" 2>/dev/null) || continue
         hk_fp=$(circle_pubkey_fingerprint "$canon_hk")
       fi
-      if ! jq -e --arg s "$slug" '.peers[$s] != null' "$CIRCLE_CONFIG" >/dev/null 2>&1; then
-        local alias_slug=""
-        if [[ -n $canon_hk ]]; then
-          alias_slug=$(jq -r --arg hk "$canon_hk" '
-            (.peers // {} | to_entries[] | select((.value.removed // false) != true and (.value.host_key // "") == $hk) | .key) // empty
-          ' "$CIRCLE_CONFIG" | head -n1)
-        fi
-        if [[ -z $alias_slug && -n $canon_pub ]]; then
-          alias_slug=$(jq -r --arg pk "$canon_pub" '
-            (.peers // {} | to_entries[] | select((.value.removed // false) != true and (.value.ssh_pubkey // "") == $pk) | .key) // empty
-          ' "$CIRCLE_CONFIG" | head -n1)
-        fi
-        if [[ -n $alias_slug ]]; then
-          slug="$alias_slug"
-        fi
+      if [[ -n $canon_hk ]]; then
+        local alias_slug
+        alias_slug=$(jq -r --arg s "$slug" --arg hk "$canon_hk" '
+          if .peers[$s] != null then empty
+          else first((.peers // {}) | to_entries[] | select((.value.removed // false) != true and .value.host_key == $hk) | .key) // empty
+          end
+        ' "$CIRCLE_CONFIG")
+        slug=${alias_slug:-$slug}
       fi
     fi
 

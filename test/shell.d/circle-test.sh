@@ -366,6 +366,13 @@ jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 1 
   run_circle refresh --merge >/dev/null
 ! jq -e '.peers["workstation"]' "$cfg" >/dev/null 2>&1 || fail "renamed machine must not create duplicate peer entry"
 [[ $(jq -r '.peers["desktop"].ssh_port' "$cfg") == "2222" ]] || fail "roster merge preserves custom ssh_port against default port 22"
+
+host_spare_key=$(new_key hostspare)
+jq -n --arg hk "$host_spare_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 3 ))" \
+  '{version:1, members:{"spare":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.6",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+jq -e --arg hk "$host_spare_key" '.peers.spare.host_key == $hk' "$cfg" >/dev/null ||
+  fail "distinct SSH host keys identify separate machines even if their user key is shared"
 # Unexpected host_key change without replaced_at must be rejected; with replaced_at > cur_updated must be accepted.
 jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 ))" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,replaced_at:0,updated_at:$ts,removed:false}}}' |
