@@ -745,6 +745,16 @@
   "tray.title": "Icones de la safata",
   "tray.unknown": "Desconegut",
   "tray.unpin": "Desfixa",
+  "voice.error": "Error de veu",
+  "voice.idle": "Inactiu",
+  "voice.listening": "Escoltant",
+  "voice.speaking": "Parlant",
+  "voice.tasks": {
+    "many": "%1 tasques",
+    "one": "%1 tasca",
+    "other": "%1 tasques"
+  },
+  "voice.thinking": "Pensant",
   "weather.feels": "SENSACIÓ",
   "weather.fetching": "S'està obtenint la previsió…",
   "weather.humid": "HUMITAT",

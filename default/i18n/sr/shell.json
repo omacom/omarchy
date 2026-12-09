@@ -745,6 +745,16 @@
   "tray.title": "Иконе у фиоци",
   "tray.unknown": "Непознато",
   "tray.unpin": "Откачи",
+  "voice.error": "Грешка гласа",
+  "voice.idle": "Мирује",
+  "voice.listening": "Слуша",
+  "voice.speaking": "Говори",
+  "voice.tasks": {
+    "few": "%1 задатка",
+    "one": "%1 задатак",
+    "other": "%1 задатака"
+  },
+  "voice.thinking": "Размишља",
   "weather.feels": "ОСЕЋАЈ",
   "weather.fetching": "Преузимање прогнозе…",
   "weather.humid": "ВЛАЖНОСТ",

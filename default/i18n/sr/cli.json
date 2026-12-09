@@ -571,6 +571,8 @@
   "update.systemPackages": "Ажурирати системске пакете",
   "update.waitingKeyringSync": "Чека се да %1 заврши пре ажурирања...",
   "update.whatsNew": "Шта је ново: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Гласовни модел још није подешен. Покрените 'omarchy models use best voice' у терминалу.",
   "weather.status": "%1  ·  Темп. %2  ·  Ветар %3",
   "weather.unavailable": "Време није доступно",
   "webapp.iconPlaceholder": "Није могуће аутоматски преузети favicon. Унесите URL PNG иконе или назив иконе",

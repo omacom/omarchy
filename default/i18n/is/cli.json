@@ -562,6 +562,8 @@
   "update.systemPackages": "Uppfæra kerfispakka",
   "update.waitingKeyringSync": "Beðið eftir að %1 ljúki áður en uppfært er...",
   "update.whatsNew": "Hvað er nýtt: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Ekkert raddlíkan er sett upp enn. Keyrðu 'omarchy models use best voice' í útstöð.",
   "weather.status": "%1  ·  Hiti %2  ·  Vindur %3",
   "weather.unavailable": "Veður ekki tiltækt",
   "webapp.iconPlaceholder": "Ekki tókst að sækja favicon sjálfkrafa. Sláðu inn URL á PNG-tákn eða táknheiti",

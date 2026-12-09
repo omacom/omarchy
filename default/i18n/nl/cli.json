@@ -562,6 +562,8 @@
   "update.systemPackages": "Systeempakketten bijwerken",
   "update.waitingKeyringSync": "Wachten tot %1 klaar is voordat er wordt bijgewerkt...",
   "update.whatsNew": "Wat is er nieuw: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Er is nog geen spraakmodel ingesteld. Voer 'omarchy models use best voice' uit in een terminal.",
   "weather.status": "%1  ·  Temp %2  ·  Wind %3",
   "weather.unavailable": "Weer niet beschikbaar",
   "webapp.iconPlaceholder": "Kon favicon niet automatisch ophalen. Voer PNG-pictogram-URL of pictogramnaam in",
