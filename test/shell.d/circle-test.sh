@@ -226,6 +226,13 @@ grep -qxF "restrict,command=\"omarchy-circle-serve nyc-a2\" $peer_key circle:nyc
   fail "trust writes restrict,command= for non-shell inbound verbs" "$(<"$real_ak")"
 [[ $(jq -r '.peers["nyc-a2"].outbound | index("sample") != null' "$cfg") == "true" ]] || fail "trust adds plugin outbound scope"
 
+# Re-adding an existing peer preserves inbound grants when its key is unchanged.
+run_circle add nyc-a2 >/dev/null
+[[ $(jq -r '.peers["nyc-a2"].inbound | join(",")' "$cfg") == "sample" ]] ||
+  fail "re-adding an existing peer preserves inbound grants when key is unchanged"
+grep -qxF "restrict,command=\"omarchy-circle-serve nyc-a2\" $peer_key circle:nyc-a2" "$real_ak" ||
+  fail "re-adding an existing peer preserves its authorized_keys entry" "$(<"$real_ak")"
+
 run_circle trust nyc-a2 --inbound +shell >/dev/null
 grep -qxF "$peer_key circle:nyc-a2" "$real_ak" || fail "trust +shell writes unrestricted circle tag" "$(<"$real_ak")"
 
@@ -616,17 +623,22 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 const t = (k) => ({ 'circle.lanOnly': 'LAN only', 'circle.lanTag': 'LAN', 'circle.offline': 'offline', 'circle.synced': 'synced' }[k] || k)
 
 assertEqual(
-  Model.peerMetaText({ online: false, reach: 'local', cores: 24 }, t),
+  Model.peerMetaText({ online: false, state: 'offline', reach: 'local', cores: 24 }, t),
   'LAN only',
   'offline LAN-only machine explains it is LAN only'
 )
 assertEqual(
-  Model.peerMetaText({ online: false, reach: 'anywhere', cores: 32 }, t),
+  Model.peerMetaText({ online: false, state: 'offline', reach: 'anywhere', cores: 32 }, t),
   'offline',
   'offline Anywhere machine shows offline'
 )
 assertEqual(
-  Model.peerMetaText({ online: true, reach: 'local', cores: 24, pluginStatus: 'synced' }, t),
+  Model.peerMetaText({ online: false, state: 'configured', reach: 'anywhere', cores: 16, address: '203.0.113.5' }, t),
+  '16c · 203.0.113.5',
+  'configured direct-SSH machine shows hardware/address rather than offline'
+)
+assertEqual(
+  Model.peerMetaText({ online: true, state: 'online', reach: 'local', cores: 24, pluginStatus: 'synced' }, t),
   '24c · LAN · synced',
   'online LAN-only machine tags LAN and plugin status in meta'
 )

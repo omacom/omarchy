@@ -444,6 +444,21 @@ if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
 fi
 circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
 
+if circle_peer_exists "$SLUG" && [[ -z $INBOUND_RAW ]]; then
+  existing_inbound=$(jq -c --arg s "$SLUG" '.peers[$s].inbound // []' "$CIRCLE_CONFIG")
+  existing_inbound_len=$(jq 'length' <<<"$existing_inbound")
+  if (( existing_inbound_len > 0 )); then
+    existing_pubkey=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+    if [[ -n $existing_pubkey && $existing_pubkey != "$PEER_PUBKEY" ]]; then
+      circle_lock_release
+      echo "omarchy-circle-add: SSH public key for '$SLUG' changed while inbound grants are active." >&2
+      echo "Refusing to authorize the new key automatically. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+      exit 1
+    fi
+    INBOUND_JSON="$existing_inbound"
+  fi
+fi
+
 DEFAULT_OUTBOUND_JSON=$(circle_default_outbound_scopes_json)
 
 circle_jq_update \

@@ -16,12 +16,12 @@ CIRCLE_DIR="$CIRCLE_CONFIG_ROOT/circle"
 CIRCLE_SSH_CONFIG="$CIRCLE_DIR/ssh_config"
 CIRCLE_KNOWN_HOSTS="$CIRCLE_DIR/known_hosts"
 CIRCLE_LOCK_FILE="$CIRCLE_DIR/.circle.lock"
-CIRCLE_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/omarchy-circle-$UID}/omarchy-circle"
+CIRCLE_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-runtime}/omarchy-circle"
 
 CIRCLE_SLUG_PATTERN='^[a-z0-9][a-z0-9._-]{0,62}$'
 CIRCLE_USER_PATTERN='^[a-z_][a-z0-9_-]{0,31}$'
 CIRCLE_HOST_PATTERN='^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$'
-CIRCLE_VIA_PATTERN='^(tailscale|ssh|circle|lan)$'
+CIRCLE_VIA_PATTERN='^(tailscale|ssh|lan)$'
 CIRCLE_PUBKEY_PATTERN='^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/=]+$'
 
 CIRCLE_INBOUND_SCOPES=(shell)
@@ -303,8 +303,7 @@ circle_peer_address() {
   local slug="$1"
   jq -r --arg slug "$slug" '
     .peers[$slug] |
-    if .via == "circle" then (.circle_ip // "")
-    elif .via == "tailscale" then ((.tailscale_ip // "") | if . != "" then . else (.tailscale_dns // .ssh_host // "") end)
+    if .via == "tailscale" then ((.tailscale_ip // "") | if . != "" then . else (.tailscale_dns // .ssh_host // "") end)
     elif .via == "lan" then (.lan_host // .ssh_host // "")
     else (.ssh_host // "")
     end
@@ -398,8 +397,7 @@ circle_render_ssh_config() {
     [
       .key,
       (.value.via // "ssh"),
-      (if .value.via == "circle" then (.value.circle_ip // "")
-       elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
+      (if .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
        elif .value.via == "lan" then (.value.lan_host // .value.ssh_host // "")
        else (.value.ssh_host // "") end),
       (.value.ssh_user // ""),
@@ -482,6 +480,14 @@ circle_sync_peer_authorized_keys() {
     printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag"
   else
     printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "restrict,command=\"omarchy-circle-serve $slug\""
+    local key_fp other_matches
+    key_fp=$(circle_pubkey_fingerprint "$pubkey" 2>/dev/null || true)
+    if [[ -n $key_fp ]]; then
+      other_matches=$("$auth_bin" find-fingerprint "$key_fp" 2>/dev/null | grep -vE "[[:space:]]${tag}$" || true)
+      if [[ -n $other_matches ]]; then
+        echo "Warning: this peer's SSH key ($key_fp) also appears on another line in ~/.ssh/authorized_keys, which OpenSSH may match before Circle's restricted entry." >&2
+      fi
+    fi
   fi
 }
 

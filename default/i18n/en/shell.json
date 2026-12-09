@@ -745,8 +745,10 @@
   "circle.title": "Circle",
   "circle.refreshTooltip": "Refresh Circle",
   "circle.noMachinesMeta": "No machines yet",
-  "circle.oneMachine": "1 machine",
-  "circle.machinesCountShort": "%1 machines",
+  "circle.machinesCount": {
+    "one": "%1 machine",
+    "other": "%1 machines"
+  },
   "circle.allOnline": "all online",
   "circle.noneOnline": "offline",
   "circle.someOnline": "%1 online",

@@ -31,7 +31,6 @@ function firstIPv4(ips) {
 function peerAddress(peer) {
   if (!peer) return ""
   if (peer.address) return String(peer.address)
-  if (peer.via === "circle" && peer.circle_ip) return String(peer.circle_ip)
   if (peer.via === "tailscale") return String(peer.tailscale_ip || peer.tailscale_dns || peer.ssh_host || "")
   if (peer.via === "lan") return String(peer.lan_host || peer.ssh_host || "")
   return String(peer.ssh_host || "")
@@ -199,7 +198,7 @@ function peerHasScope(peer, scope) {
   return outbound.indexOf(String(scope)) !== -1
 }
 
-function expandPluginCommand(command, peer, omarchyPath) {
+function expandPluginCommand(command, peer) {
   if (!(command instanceof Array) || command.length === 0) return []
   var peerName = peer ? String(peer.name || "") : ""
   var peerAddr = peer ? String(peer.address || "") : ""
@@ -219,7 +218,7 @@ function peerMetaText(peer, t) {
   if (!peer) return ""
   if (peer.state === "host_key_changed") return t("circle.hostKeyChanged")
   if (peer.state === "auth_failed") return t("circle.authFailed")
-  if (!peer.online) {
+  if (peer.state === "offline") {
     return peer.reach === "local" ? t("circle.lanOnly") : t("circle.offline")
   }
 
@@ -238,9 +237,9 @@ function peerMetaText(peer, t) {
   return peer.address !== "" ? peer.address : peer.via
 }
 
-function heroMetaText(peerCount, onlineCount, t) {
+function heroMetaText(peerCount, onlineCount, t, tn) {
   if (peerCount === 0) return t("circle.noMachinesMeta")
-  var countLabel = peerCount === 1 ? t("circle.oneMachine") : t("circle.machinesCountShort").arg(peerCount)
+  var countLabel = tn ? tn("circle.machinesCount", peerCount).arg(peerCount) : t("circle.machinesCount").arg(peerCount)
   if (onlineCount === peerCount) return countLabel + " · " + t("circle.allOnline")
   if (onlineCount === 0) return countLabel + " · " + t("circle.noneOnline")
   return countLabel + " · " + t("circle.someOnline").arg(onlineCount)

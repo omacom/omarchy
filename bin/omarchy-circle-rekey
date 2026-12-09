@@ -19,7 +19,7 @@ while (( $# > 0 )); do
     cat <<'EOF'
 Usage: omarchy circle rekey [--ensure-tpm]
 
-Re-reads this machine's SSH public key (preferring PR #22435's TPM key),
+Re-reads this machine's SSH public key (preferring your machine's TPM key),
 updates ~/.config/omarchy/circle.json, closes cached SSH ControlMaster
 sockets, and regenerates ~/.config/omarchy/circle/ssh_config.
 

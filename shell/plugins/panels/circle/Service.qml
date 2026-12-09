@@ -102,6 +102,27 @@ Item {
       return
     }
     if (data.self && data.self.name) root.selfName = String(data.self.name)
+    if (data.peers && !(data.peers instanceof Array) && root._lastStatusJson && root._lastStatusJson.peers) {
+      var prevByName = {}
+      var prevPeers = root._lastStatusJson.peers
+      if (prevPeers instanceof Array) {
+        for (var i = 0; i < prevPeers.length; i++) {
+          if (prevPeers[i] && prevPeers[i].name) prevByName[prevPeers[i].name] = prevPeers[i]
+        }
+      } else if (typeof prevPeers === "object") {
+        var prevKeys = Object.keys(prevPeers)
+        for (var j = 0; j < prevKeys.length; j++) prevByName[prevKeys[j]] = prevPeers[prevKeys[j]]
+      }
+      var nextKeys = Object.keys(data.peers)
+      for (var k = 0; k < nextKeys.length; k++) {
+        var slug = nextKeys[k]
+        var prev = prevByName[slug]
+        if (prev && data.peers[slug]) {
+          if (prev.state && !data.peers[slug].state) data.peers[slug].state = prev.state
+          if (prev.latency_ms !== undefined && data.peers[slug].latency_ms === undefined) data.peers[slug].latency_ms = prev.latency_ms
+        }
+      }
+    }
     root._lastStatusJson = data
     root.rebuildModels()
     root.loaded = true
