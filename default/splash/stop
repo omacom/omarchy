@@ -16,13 +16,14 @@ run=/run/omarchy-splash
 # unit's cgroup. Only the unified hierarchy's line counts: a cgroup v1
 # hierarchy some service mounts (a VPN's net_cls, say) adds a line of its own.
 signal_splash() {
-  local signal=$1 pid
+  local signal=$1 pid signalled=1
   shift
   for pid in $(pidof "$@"); do
     case $(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2>/dev/null) in
-      "" | "/" | "/init.scope") kill "-$signal" "$pid" 2>/dev/null ;;
+      "" | "/" | "/init.scope") kill "-$signal" "$pid" 2>/dev/null && signalled=0 ;;
     esac
   done
+  return "$signalled"
 }
 
 # The session only once: a pid recorded at boot can belong to anything else by
@@ -35,9 +36,10 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
   touch "$run/stopping"
   splashd=$(cat "$run/splashd.pid" 2>/dev/null)
   fast_handoff=0
+  signalled_splashd=0
   if [ -n "$splashd" ] && [ "$(cat "/proc/$splashd/comm" 2>/dev/null)" = omarchy-splashd ]; then
     rm -f "$run/released"
-    kill -TERM "$splashd" 2>/dev/null
+    kill -TERM "$splashd" 2>/dev/null && signalled_splashd=1
     if [ -e /run/omarchy-splash-hold/adopt ]; then
       fast_handoff=1
     fi
@@ -55,7 +57,8 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
         none | [0-9]*) echo "$progress" >/run/omarchy-splash-progress ;;
       esac
     fi
-    signal_splash TERM omarchy-splashd sway
+    signal_splash TERM omarchy-splashd && signalled_splashd=1
+    signal_splash TERM sway
   fi
   if [ "$fast_handoff" = 1 ]; then
     # Wait only until omarchy-splashd writes $run/released right after CLOSEFB
@@ -69,11 +72,21 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
   if [ "$fast_handoff" = 1 ] && [ -e "$run/released" ]; then
     :
   else
-    if command -v waitpid >/dev/null 2>&1; then
+    if [ "$signalled_splashd" = 1 ] && command -v waitpid >/dev/null 2>&1; then
       waitpid -t 3 "$session" 2>/dev/null || true
     else
       i=0
       while kill -0 "$session" 2>/dev/null && [ "$i" -lt 300 ]; do
+        # Catch an omarchy-splashd that finishes starting after the initial
+        # signal above once it writes splashd.pid (after signalfd and VT setup),
+        # so it receives SIGTERM and restores the VT cleanly instead of timing
+        # out into SIGKILL.
+        if [ "$signalled_splashd" != 1 ]; then
+          splashd=$(cat "$run/splashd.pid" 2>/dev/null)
+          if [ -n "$splashd" ] && [ "$(cat "/proc/$splashd/comm" 2>/dev/null)" = omarchy-splashd ]; then
+            kill -TERM "$splashd" 2>/dev/null && signalled_splashd=1
+          fi
+        fi
         sleep 0.01
         i=$((i + 1))
       done

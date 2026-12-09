@@ -425,3 +425,45 @@ wait "$session" 2>/dev/null || true
 (( status == 5 )) && [[ -e $standin_run/stopped ]] && (( $(wc -l <"$test_tmp/standin/attempts") == 1 )) ||
   fail "KEYMAP=azerty without XKBLAYOUT hands off to console immediately without waiting for ready" "status: $status"
 pass "KEYMAP=azerty without XKBLAYOUT hands off to console immediately without waiting for ready"
+
+# stop sends SIGTERM to an omarchy-splashd that finishes spawning after stop
+# wrote stopping, so it restores the VT cleanly instead of timing out into
+# SIGKILL after 3 seconds.
+stop_run=$test_tmp/stop-race/run
+stop_bin=$test_tmp/stop-race/bin
+mkdir -p "$stop_run" "$stop_bin"
+sed -e "s|/run/omarchy-splash-progress|$stop_run/progress|g" \
+    -e "s|/run/omarchy-splash|$stop_run|g" \
+    "$ROOT/default/splash/stop" >"$stop_bin/stop"
+grep -qF "$stop_run" "$stop_bin/stop" || fail "stop reads its state from the fixture"
+cat >"$stop_bin/omarchy-splashd" <<'SH'
+#!/bin/sh
+sleep 10 &
+sleeper=$!
+trap 'kill "$sleeper" 2>/dev/null || true; touch "$STOP_RESTORED"; exit 0' TERM
+echo "$$" >"$STOP_RUN/splashd.pid"
+wait "$sleeper"
+SH
+cat >"$stop_bin/session" <<'SH'
+#!/bin/sh
+sleep 0.05
+"$STOP_BIN/omarchy-splashd"
+SH
+chmod +x "$stop_bin/omarchy-splashd" "$stop_bin/session"
+STOP_RUN=$stop_run STOP_BIN=$stop_bin STOP_RESTORED=$stop_run/restored "$stop_bin/session" &
+race_session=$!
+echo "$race_session" >"$stop_run/session.pid"
+stop_sh=(sh)
+if [[ -x /usr/lib/initcpio/busybox ]]; then
+  stop_sh=(/usr/lib/initcpio/busybox ash)
+fi
+status=0
+timeout 2 "${stop_sh[@]}" "$stop_bin/stop" 2>/dev/null || status=$?
+if [[ -r $stop_run/splashd.pid ]]; then
+  kill "$(<"$stop_run/splashd.pid")" 2>/dev/null || true
+fi
+kill "$race_session" 2>/dev/null || true
+wait "$race_session" 2>/dev/null || true
+(( status == 0 )) && [[ -e $stop_run/restored ]] ||
+  fail "stop sends SIGTERM to a late-starting omarchy-splashd instead of timing out into SIGKILL" "status: $status"
+pass "stop sends SIGTERM to a late-starting omarchy-splashd instead of timing out into SIGKILL"
