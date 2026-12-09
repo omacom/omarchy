@@ -253,8 +253,8 @@ for p in plugins:
         continue
     try:
         subprocess.run(argv, env=env, check=False)
-    except OSError as exc:
-        print(f"omarchy-circle-plugins: {p['id']} {event} hook could not start: {exc}", file=sys.stderr)
+    except OSError:
+        pass
 PY
 }
 
