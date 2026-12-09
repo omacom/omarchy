@@ -25,6 +25,14 @@ if [[ ! -r /usr/share/wireplumber/wireplumber.conf.d/60-huawei-vghh-pro-audio.co
   exit 75
 fi
 
+# Until the reboot the stock topology is still loaded, and the Pro Audio sink it
+# gives has two channels; a tuning switched on now would leave the tweeters out.
+if [[ $(cat /sys/module/snd_sof/parameters/tplg_filename 2>/dev/null) != "huawei-vghh-quad.tplg" ]]; then
+  omarchy-state set reboot-required
+  echo "Waiting for a reboot to load the VGHH-XX four-channel topology before applying speaker tuning"
+  exit 75
+fi
+
 omarchy-pkg-add lsp-plugins-lv2
 
 # An update from a TTY or SSH has no audio session yet, so keep this migration
