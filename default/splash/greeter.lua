@@ -42,6 +42,15 @@ hl.config({
     no_update_news = true,
     no_donation_nag = true,
   },
+
+  -- Keep stdout logging on so systemd-cat captures aquamarine and renderer
+  -- errors in the omarchy-greeter journal while keeping direct exec in
+  -- default/splash/greeter.
+  debug = {
+    disable_logs = false,
+    enable_stdout_logs = true,
+    colored_stdout_logs = false,
+  },
 })
 
 -- A monitor that took over the boot splash's last frame keeps it on screen
