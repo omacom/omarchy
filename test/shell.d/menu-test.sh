@@ -562,5 +562,12 @@ pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Li
 require_quickshell "menu cursor across row refreshes"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$select_tmp"' EXIT
-printf '{ "apps": { "label": "Apps", "provider": "apps" } }\n' >"$QML_FIXTURE_TMP/menu.jsonc"
+printf '{ "apps": { "label": "Apps", "provider": "apps" }, "fonts": { "label": "Fonts", "provider": "fonts" } }\n' >"$QML_FIXTURE_TMP/menu.jsonc"
+cat >"$QML_FIXTURE_TMP/bin/omarchy-font-list" <<'SH'
+#!/bin/bash
+if grep -q 'Updated Fonts' "$MENU_FIXTURE"; then printf '%s\n' Alpha; fi
+printf '%s\n' Beta Delta
+SH
+printf '#!/bin/bash\nprintf "%%s\\n" Beta\n' >"$QML_FIXTURE_TMP/bin/omarchy-font-current"
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-font-"{list,current}
 MENU_FIXTURE="$QML_FIXTURE_TMP/menu.jsonc" run_qml_fixture menu-cursor "menu cursor stays on its row when the rows under it refresh" Ui Commons

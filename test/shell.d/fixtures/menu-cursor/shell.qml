@@ -2,8 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Opens the real menu on a submenu fed by the apps provider, moves the cursor,
-// then changes the app list under it the way an install or an uninstall does.
+// Drive the real menu through app updates and a menu file reload.
 ShellRoot {
   id: root
 
@@ -26,6 +25,7 @@ ShellRoot {
   }
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
+  FileView { id: source; path: Quickshell.env("MENU_FIXTURE"); atomicWrites: true }
 
   QtObject {
     id: fakeLibrary
@@ -95,6 +95,27 @@ ShellRoot {
           root.picked = root.cursorId()
           menu.setFilter("a ")
           root.check(root.picked && root.cursorId() === root.picked, "a trailing space keeps the cursor on " + root.picked + ": " + root.cursorId())
+          menu.open(JSON.stringify({ menu: "fonts" }))
+          root.tries = 0
+          return
+        case 4:
+          if (!menu.item("fonts.delta")) {
+            if (++root.tries < 50) { root.step--; return }
+            root.check(false, "the initial fonts provider result arrives")
+            break
+          }
+          menu.select(1)
+          root.check(root.cursorId() === "fonts.delta", "cursor starts on Delta: " + root.cursorId())
+          source.setText('{ "fonts": { "label": "Updated Fonts", "provider": "fonts" } }\n')
+          root.tries = 0
+          return
+        case 5:
+          if (!menu.item("fonts.alpha")) {
+            if (++root.tries < 50) { root.step--; return }
+            root.check(false, "the fonts provider refreshes after the menu file save")
+            break
+          }
+          root.check(root.cursorId() === "fonts.delta", "a menu file save keeps the cursor on Delta: " + root.cursorId())
           break
         }
       } catch (e) {
