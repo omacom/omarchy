@@ -223,3 +223,21 @@ fi
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
   fail "omarchy-hyprland-window-pop does not replay toggles after a partial batch failure" "$(<"$tmp/hyprctl-pop-calls")"
 pass "omarchy-hyprland-window-pop batches dispatches and handles fallback safely"
+
+# A dictation transit copy is marked sensitive for clipboard history; an
+# ordinary copy through the same helper stays unmarked.
+cat >"$tmp/bin/wl-copy" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >"$tmp/wl-copy-args"
+cat >"$tmp/wl-copy-out"
+SH
+chmod +x "$tmp/bin/wl-copy"
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --sensitive --copy-only "transcript"
+[[ $(<"$tmp/wl-copy-args") == "--sensitive" ]] ||
+  fail "omarchy-clipboard-paste-text --sensitive marks the copy for clipboard managers" "$(<"$tmp/wl-copy-args")"
+[[ $(<"$tmp/wl-copy-out") == "transcript" ]] ||
+  fail "omarchy-clipboard-paste-text --sensitive still copies the text" "$(<"$tmp/wl-copy-out")"
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only "transcript"
+[[ -z $(<"$tmp/wl-copy-args") ]] ||
+  fail "omarchy-clipboard-paste-text copies unmarked without --sensitive" "$(<"$tmp/wl-copy-args")"
+pass "omarchy-clipboard-paste-text marks transit copies sensitive only on request"
