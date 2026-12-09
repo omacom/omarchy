@@ -562,7 +562,7 @@ pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Li
 require_quickshell "menu cursor across row refreshes"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$select_tmp"' EXIT
-printf '{ "apps": { "label": "Apps", "provider": "apps" }, "fonts": { "label": "Fonts", "provider": "fonts" } }\n' >"$QML_FIXTURE_TMP/menu.jsonc"
+printf '{ "apps": { "label": "Apps", "provider": "apps" }, "fonts": { "label": "Fonts", "provider": "fonts" }, "other": { "label": "Other Fonts", "provider": "fonts" } }\n' >"$QML_FIXTURE_TMP/menu.jsonc"
 cat >"$QML_FIXTURE_TMP/bin/omarchy-font-list" <<'SH'
 #!/bin/bash
 if grep -q 'Updated Fonts' "$MENU_FIXTURE"; then printf '%s\n' Alpha; fi

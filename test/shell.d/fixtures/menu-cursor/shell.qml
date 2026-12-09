@@ -95,18 +95,20 @@ ShellRoot {
           root.picked = root.cursorId()
           menu.setFilter("a ")
           root.check(root.picked && root.cursorId() === root.picked, "a trailing space keeps the cursor on " + root.picked + ": " + root.cursorId())
-          menu.open(JSON.stringify({ menu: "fonts" }))
+          menu.open(JSON.stringify({ menu: "root" }))
+          menu.setFilter("delta")
           root.tries = 0
           return
         case 4:
-          if (!menu.item("fonts.delta")) {
+          if (!menu.item("fonts.delta") || !menu.item("other.delta")) {
             if (++root.tries < 50) { root.step--; return }
-            root.check(false, "the initial fonts provider result arrives")
+            root.check(false, "both providers load for the search")
             break
           }
+          menu.open(JSON.stringify({ menu: "fonts" }))
           menu.select(1)
           root.check(root.cursorId() === "fonts.delta", "cursor starts on Delta: " + root.cursorId())
-          source.setText('{ "fonts": { "label": "Updated Fonts", "provider": "fonts" } }\n')
+          source.setText('{ "fonts": { "label": "Updated Fonts", "provider": "fonts" }, "other": { "label": "Other Fonts", "provider": "fonts", "when": "false" } }\n')
           root.tries = 0
           return
         case 5:
@@ -116,6 +118,7 @@ ShellRoot {
             break
           }
           root.check(root.cursorId() === "fonts.delta", "a menu file save keeps the cursor on Delta: " + root.cursorId())
+          root.check(!menu.item("other.delta"), "a menu file save drops cached rows from the other provider")
           break
         }
       } catch (e) {

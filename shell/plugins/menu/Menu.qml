@@ -332,17 +332,21 @@ Item {
     // it for the injected row, never over a user-supplied heading.
     var rootCatalog = root.menuCatalog.root
     var mergedMenu = MenuModel.mergeMenuSources(translatedDefaults, root.userMenuItems, rootCatalog && rootCatalog.label)
-    // Keep rows from unchanged providers visible until their new results arrive.
-    if (root.opened && !root.dmenuActive) {
-      for (var i = 0; i < root.itemOrder.length; i++) {
-        var row = root.item(root.itemOrder[i])
-        if (!row || mergedMenu.items[row.id]) continue
-        var menuId = row.kind === "app" ? row.parent : row.providerMenu
-        var oldMenu = root.item(menuId)
-        var newMenu = mergedMenu.items[menuId]
-        if (!oldMenu || !newMenu || oldMenu.provider !== newMenu.provider) continue
-        mergedMenu.items[row.id] = Object.assign({}, row, { order: mergedMenu.itemOrder.length })
-        mergedMenu.itemOrder.push(row.id)
+    // Bridge the refresh only for the provider under the cursor.
+    var picked = root.opened && !root.dmenuActive && root.cursorActive ? root.displayRows[root.selectedIndex] : null
+    var selected = picked && root.item(picked.itemId)
+    var menuId = selected && (selected.kind === "app" ? selected.parent : selected.providerMenu)
+    if (menuId) {
+      var oldMenu = root.item(menuId)
+      var newMenu = mergedMenu.items[menuId]
+      if (oldMenu && newMenu && oldMenu.provider === newMenu.provider && oldMenu.when === newMenu.when && root.isVisible(oldMenu)) {
+        for (var i = 0; i < root.itemOrder.length; i++) {
+          var row = root.item(root.itemOrder[i])
+          if (!row || mergedMenu.items[row.id]) continue
+          if (row.providerMenu !== menuId && !(row.kind === "app" && row.parent === menuId)) continue
+          mergedMenu.items[row.id] = Object.assign({}, row, { order: mergedMenu.itemOrder.length })
+          mergedMenu.itemOrder.push(row.id)
+        }
       }
     }
     root.providerRevision += 1
