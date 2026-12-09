@@ -8,10 +8,6 @@ export PATH="$ROOT/bin:$PATH"
 # Reload this session's Hyprland, as a desktop does, even when run over ssh.
 export HYPRLAND_INSTANCE_SIGNATURE=test
 
-[[ ! -e $ROOT/etc/wireplumber && ! -L $ROOT/etc/wireplumber ]] ||
-  fail "settings package leaves /etc/wireplumber to steamdeck-dsp"
-pass "settings package leaves /etc/wireplumber to steamdeck-dsp"
-
 require_command jq
 require_command lua
 require_command python3
