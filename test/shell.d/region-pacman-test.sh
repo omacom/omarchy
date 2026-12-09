@@ -181,6 +181,19 @@ cmp "$scratch/holds-once.conf" "$TARGET_ROOT/etc/pacman.conf"
   fail "apply preserves IgnorePkg holds idempotently"
 [[ $(LC_ALL=C pacman-conf --config "$TARGET_ROOT/etc/pacman.conf" IgnoreGroup) == "pinned-group" ]] ||
   fail "apply preserves IgnoreGroup holds idempotently"
+if (( EUID != 0 )); then
+  chmod 000 "$TARGET_ROOT/etc/pacman.conf"
+  if "$ROOT/bin/omarchy-apply-pacman" --render edge "$scratch/rendered-holds" "$TARGET_ROOT" > "$scratch/error" 2>&1; then
+    chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+    fail "render must refuse an unreadable existing pacman.conf"
+  fi
+  if apply edge > "$scratch/error" 2>&1; then
+    chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+    fail "apply must refuse an unreadable existing pacman.conf"
+  fi
+  chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+  cmp "$scratch/holds-once.conf" "$TARGET_ROOT/etc/pacman.conf"
+fi
 rm -f "$TARGET_ROOT/etc/pacman.conf"
 apply stable
 pass "refresh and render preserve active IgnorePkg and IgnoreGroup holds idempotently"
