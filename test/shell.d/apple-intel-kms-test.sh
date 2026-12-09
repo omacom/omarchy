@@ -7,7 +7,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 script="$ROOT/install/hardware/apple/fix-intel-kms.sh"
 [[ -f $script ]] || fail "apple intel kms install script exists"
 grep -Fq 'MODULES+=(i915)' "$script" || fail "apple intel kms loads i915 early"
-grep -Fq 'video=eDP-1:e' "$script" || fail "apple intel kms keeps eDP enabled"
 grep -Fq 'fix-intel-kms.sh' "$ROOT/install/hardware/all.sh" ||
   fail "hardware install runs apple intel kms"
 pass "apple intel early KMS install is wired"
@@ -19,13 +18,18 @@ fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 export FIXTURE="$fixture"
 export PATH="$fixture/bin:$PATH"
-mkdir -p "$fixture/bin" "$fixture/repo/migrations"
+mkdir -p "$fixture/bin" "$fixture/repo/bin" "$fixture/repo/migrations"
 
 # Redirect only system paths; the migration runner and migration logic stay real.
 sed -e "s|/etc/|$fixture/etc/|g" \
   -e "s|/var/lib/omarchy/|$fixture/var/lib/omarchy/|g" \
-  -e "s|/sys/class/dmi/id/sys_vendor|$fixture/sys_vendor|g" \
   "$migration" > "$fixture/repo/migrations/1790599768.sh"
+sed -e "s|/etc/|$fixture/etc/|g" \
+  "$script" > "$fixture/install.sh"
+helper="$fixture/repo/bin/omarchy-hw-apple-intel-only-graphics"
+sed "s|/sys/class/dmi/id/sys_vendor|$fixture/sys_vendor|g" \
+  "$ROOT/bin/omarchy-hw-apple-intel-only-graphics" > "$helper"
+chmod +x "$helper"
 
 cat > "$fixture/bin/sudo" <<'STUB'
 #!/bin/bash
@@ -35,7 +39,9 @@ printf '%s\n' "$*" >> "$FIXTURE/privileged.log"
 STUB
 cat > "$fixture/bin/lspci" <<'STUB'
 #!/bin/bash
-cat "$FIXTURE/pci"
+[[ ! -f $FIXTURE/pci_failed ]] || exit 1
+[[ $* == "-Dn" ]] || exit 2
+cat "$FIXTURE/pci_numeric"
 STUB
 cat > "$fixture/bin/limine-mkinitcpio" <<'STUB'
 #!/bin/bash
@@ -60,8 +66,9 @@ limine_dropin="$fixture/etc/limine-entry-tool.d/apple-intel-edp.conf"
 reset_fixture() {
   rm -rf "$fixture/etc" "$fixture/var" "$fixture/state"
   rm -f "$fixture/privileged.log" "$fixture/rebuild.log" "$fixture/fail_rebuild" "$fixture/command_missing"
+  rm -f "$fixture/pci_failed"
   printf 'Apple Inc.\n' > "$fixture/sys_vendor"
-  printf '00:02.0 VGA compatible controller [0300]: Intel [8086:1234]\n' > "$fixture/pci"
+  printf '0000:00:02.0 0300: 8086:0d26 (rev 0a)\n0000:00:1b.0 0403: 8086:8c20\n' > "$fixture/pci_numeric"
 }
 
 run_migrate() {
@@ -81,12 +88,12 @@ touch "$fixture/fail_rebuild"
 if run_migrate; then
   fail "failed rebuild keeps migration pending"
 fi
-[[ -f $mkinit_dropin && -f $limine_dropin ]] || fail "failed rebuild leaves both drop-ins"
+[[ -f $mkinit_dropin && ! -e $limine_dropin ]] || fail "failed rebuild leaves only the i915 drop-in"
 [[ ! -e $machine_marker && ! -e $user_marker ]] || fail "failed rebuild leaves both completion markers absent"
 assert_rebuilds 1 "first migration attempts rebuild and fails"
 rm "$fixture/fail_rebuild"
 run_migrate
-assert_rebuilds 2 "retry rebuilds with both drop-ins already present"
+assert_rebuilds 2 "retry rebuilds with the i915 drop-in already present"
 [[ -f $machine_marker && -f $user_marker ]] || fail "successful retry creates both completion markers"
 pass "successful retry creates both completion markers"
 run_migrate
@@ -95,22 +102,20 @@ rm "$user_marker"
 run_migrate
 assert_rebuilds 2 "machine success marker skips rebuilding for another user"
 
-for missing_dropin in "$mkinit_dropin" "$limine_dropin"; do
-  reset_fixture
-  run_migrate
-  rm "$user_marker" "$missing_dropin"
-  touch "$fixture/fail_rebuild"
-  if run_migrate; then
-    fail "recreating $missing_dropin requires a successful rebuild"
-  fi
-  [[ -f $mkinit_dropin && -f $limine_dropin ]] || fail "missing drop-in is recreated before rebuilding"
-  [[ ! -e $machine_marker && ! -e $user_marker ]] || fail "recreated drop-in invalidates completion markers"
-  assert_rebuilds 2 "recreated drop-in triggers rebuild despite previous success"
-  rm "$fixture/fail_rebuild"
-  run_migrate
-  assert_rebuilds 3 "failed rebuild after recreating a drop-in is retried"
-  [[ -f $machine_marker && -f $user_marker ]] || fail "successful retry after recreating a drop-in records completion"
-done
+reset_fixture
+run_migrate
+rm "$user_marker" "$mkinit_dropin"
+touch "$fixture/fail_rebuild"
+if run_migrate; then
+  fail "recreating $mkinit_dropin requires a successful rebuild"
+fi
+[[ -f $mkinit_dropin && ! -e $limine_dropin ]] || fail "only the i915 drop-in is recreated before rebuilding"
+[[ ! -e $machine_marker && ! -e $user_marker ]] || fail "recreated drop-in invalidates completion markers"
+assert_rebuilds 2 "recreated drop-in triggers rebuild despite previous success"
+rm "$fixture/fail_rebuild"
+run_migrate
+assert_rebuilds 3 "failed rebuild after recreating a drop-in is retried"
+[[ -f $machine_marker && -f $user_marker ]] || fail "successful retry after recreating a drop-in records completion"
 
 reset_fixture
 mkdir -p "$(dirname "$mkinit_dropin")" "$(dirname "$limine_dropin")"
@@ -119,7 +124,7 @@ printf 'custom limine settings\n' > "$limine_dropin"
 cp "$mkinit_dropin" "$fixture/expected-mkinit"
 cp "$limine_dropin" "$fixture/expected-limine"
 run_migrate
-assert_rebuilds 1 "existing drop-ins without success marker still rebuild"
+assert_rebuilds 1 "existing i915 drop-in without success marker still rebuilds"
 cmp -s "$mkinit_dropin" "$fixture/expected-mkinit" || fail "existing mkinitcpio drop-in is preserved"
 cmp -s "$limine_dropin" "$fixture/expected-limine" || fail "existing limine drop-in is preserved"
 pass "existing drop-ins remain unchanged"
@@ -130,14 +135,45 @@ run_migrate
 [[ ! -e $machine_marker && ! -e $fixture/rebuild.log ]] || fail "unavailable rebuild command records no machine success"
 pass "unavailable rebuild command records no machine success"
 
-for hardware in non-apple non-intel; do
+run_install() {
+  OMARCHY_PATH="$fixture/repo" bash -euo pipefail -c 'source "$FIXTURE/install.sh"'
+}
+
+reset_fixture
+run_install
+[[ -f $mkinit_dropin && ! -e $limine_dropin ]] || fail "Intel-only install writes only the i915 drop-in"
+pass "Intel-only install writes only the i915 drop-in"
+
+for hardware in non-apple non-intel intel-amd-gmux intel-nvidia no-display pci-failed; do
   reset_fixture
-  if [[ $hardware == "non-apple" ]]; then
-    printf 'Other vendor\n' > "$fixture/sys_vendor"
-  else
-    printf '00:02.0 VGA compatible controller [0300]: AMD [1002:1234]\n' > "$fixture/pci"
-  fi
+  case $hardware in
+    non-apple)
+      printf 'Other vendor\n' > "$fixture/sys_vendor"
+      ;;
+    non-intel)
+      printf '0000:00:02.0 0300: 1002:1234\n' > "$fixture/pci_numeric"
+      ;;
+    intel-amd-gmux)
+      # MacBookPro11,5: the eDP panel is on the AMD R9 M370X, not on i915.
+      printf '0000:01:00.0 0300: 1002:6821\n' >> "$fixture/pci_numeric"
+      ;;
+    intel-nvidia)
+      printf '0000:01:00.0 0302: 10de:0fe9\n' >> "$fixture/pci_numeric"
+      ;;
+    no-display)
+      printf '0000:00:1b.0 0403: 8086:8c20\n' > "$fixture/pci_numeric"
+      ;;
+    pci-failed)
+      touch "$fixture/pci_failed"
+      ;;
+  esac
+
   run_migrate
-  [[ ! -e $fixture/privileged.log && ! -e $machine_marker ]] || fail "$hardware performs no privileged work"
-  pass "$hardware performs no privileged work"
+  [[ ! -e $fixture/privileged.log && ! -e $machine_marker && ! -e $fixture/rebuild.log ]] ||
+    fail "$hardware migration performs no privileged work"
+  pass "$hardware migration performs no privileged work"
+
+  run_install
+  [[ ! -e $fixture/etc ]] || fail "$hardware install writes no drop-ins"
+  pass "$hardware install writes no drop-ins"
 done
