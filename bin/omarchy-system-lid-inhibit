@@ -21,9 +21,11 @@ cgroup_path="${OMARCHY_CGROUP_PATH:-/proc/self/cgroup}"
 # Connected connectors of the external types logind does not count, by the name
 # Hyprland gives them (card2-USB-2 is USB-2). DVI-A and Composite are on its
 # list, but a missing comma there fuses them into one entry. An internal panel
-# has a type of its own, so a connected Unknown connector is external.
+# has a type of its own, so a connected Unknown connector is external unless it
+# comes from a firmware framebuffer (simpledrm, efidrm, vesadrm), which exposes
+# the built-in panel as card0-Unknown-1 when no native KMS driver is bound.
 uncounted_outputs() {
-  local status connector
+  local status connector card driver
 
   for status in "$drm_path"/card*-*/status; do
     [[ -r $status ]] || continue
@@ -34,6 +36,13 @@ uncounted_outputs() {
       card*-USB-* | card*-Unknown-* | card*-DVI-A-* | card*-Composite-*) ;;
       *) continue ;;
     esac
+
+    card=${connector%%-*}
+    if driver=$(readlink "$drm_path/$card/device/driver" 2>/dev/null); then
+      case ${driver##*/} in
+        simple-framebuffer | efi-framebuffer | vesa-framebuffer) continue ;;
+      esac
+    fi
 
     [[ $(<"$status") == "connected" ]] && printf '%s\n' "${connector#card*-}"
   done

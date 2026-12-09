@@ -7,6 +7,16 @@ drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}"
 for status in "$drm_path"/card*-*/status; do
   [[ -r $status ]] || continue
   [[ $status =~ -(eDP|LVDS|DSI)-[^/]+/status$ ]] && continue
+
+  connector=${status%/status}
+  connector=${connector##*/}
+  card=${connector%%-*}
+  if driver=$(readlink "$drm_path/$card/device/driver" 2>/dev/null); then
+    case ${driver##*/} in
+      simple-framebuffer | efi-framebuffer | vesa-framebuffer) continue ;;
+    esac
+  fi
+
   [[ $(< "$status") == "connected" ]] && exit 0
 done
 exit 1
