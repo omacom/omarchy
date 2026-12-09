@@ -16,6 +16,7 @@ export ROOT
 # session points OMARCHY_PATH at; the agent usage collectors load their
 # shared module from it.
 export OMARCHY_PATH=$ROOT
+unset OMARCHY_PATH_TYPE
 
 # Commands print user-facing text in the language picked under Setup >
 # Language, so pin tests to English (a missing file means English) rather than
@@ -517,6 +518,18 @@ platform_root_copy() {
     chmod +x "$copy" || fail "copy $script for a fixture platform root"
   grep -qF -- "$fixture" "$copy" && ! grep -qF /usr/share/omarchy-platform "$copy" ||
     fail "$(basename -- "$script") reads the platform root from the fixture"
+}
+
+# Sets REPLY to monotonic milliseconds from /proc/uptime (CLOCK_BOOTTIME,
+# always an ASCII dot regardless of locale). Immune to NTP wall-clock steps
+# in freshly booted CI VMs, with zero subshell forks.
+read_monotonic_ms() {
+  local up
+  if read -r up _ 2>/dev/null </proc/uptime && [[ $up =~ ^[0-9]+\.[0-9]{2}$ ]]; then
+    REPLY=$((10#${up/./} * 10))
+  else
+    fail "read monotonic clock from /proc/uptime" "${up:-empty}"
+  fi
 }
 
 # How long this machine takes to start processes, as a percentage of the

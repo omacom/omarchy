@@ -54,8 +54,18 @@
     "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
+  "system.tiny": {
+    "label": "Reboot into Tiny",
+    "description": "Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off"
+  },
   "system.shutdown": {
     "label": "Shutdown"
+  },
+  "system.snapshots": {
+    "label": "Snapshots"
+  },
+  "system.snapshots.restore": {
+    "label": "Restore This Snapshot"
   },
   "learn.keybindings": {
     "label": "Keybindings"
@@ -65,18 +75,6 @@
   },
   "learn.hyprland": {
     "label": "Hyprland"
-  },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
   },
   "learn.herdr-keybindings": {
     "label": "Herdr"
@@ -225,6 +223,15 @@
   "appearance.windows.one-window-ratio-off": {
     "label": "1-Window Ratio Off"
   },
+  "appearance.voice-effect": {
+    "label": "Voice Effect"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonic Ribbons"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Eclipse Halo"
+  },
   "appearance.branding": {
     "label": "Branding"
   },
@@ -255,11 +262,17 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Auto-hide Dock"
+  "appearance.dock.background": {
+    "label": "Dock Background"
   },
-  "appearance.dock.always-on": {
-    "label": "Always-on Dock"
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Clear Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassy Dock"
   },
   "appearance.dock.position": {
     "label": "Dock Position"
@@ -276,6 +289,21 @@
   "appearance.dock.position.right": {
     "label": "Right Dock"
   },
+  "appearance.dock.visibility": {
+    "label": "Dock Visibility"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Show Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Hide Dock on App"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Hide Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Disable Dock"
+  },
   "appearance.workspace-layout": {
     "label": "Workspace Layout",
     "title": "Default Workspace Layout"
@@ -283,20 +311,17 @@
   "appearance.workspace-layout.dwindle": {
     "label": "Tiling"
   },
-  "appearance.workspace-layout.scrolling": {
-    "label": "Scrolling"
-  },
   "appearance.workspace-layout.floating": {
     "label": "Floating"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "Scrolling"
   },
   "appearance.animations-on": {
     "label": "Animations On"
   },
   "appearance.animations-off": {
     "label": "Animations Off"
-  },
-  "appearance.unlock": {
-    "label": "Unlock"
   },
   "trigger.toggle": {
     "label": "Toggle"
@@ -392,16 +417,18 @@
     "label": "Laptop Display Off"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Display Mirroring On"
+    "label": "Mirror Display On"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Display Mirroring Off"
+    "label": "Mirror Display Off"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Switch to Hybrid GPU"
+    "label": "Switch to dGPU",
+    "description": "Enable hybrid dedicated GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Switch to Integrated GPU"
+    "label": "Switch to iGPU",
+    "description": "Use integrated GPU only"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Enable Touchpad"
@@ -482,6 +509,16 @@
   "setup.region.timezone": {
     "label": "Timezone"
   },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "China or global apps, hotkeys and mirrors"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
   "setup.network": {
     "label": "Network"
   },
@@ -497,93 +534,20 @@
   "setup.network.dns.google": {
     "label": "Google"
   },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
   "setup.network.dns.custom": {
     "label": "Custom"
+  },
+  "setup.network.hostname": {
+    "label": "Hostname"
   },
   "setup.network.qr": {
     "label": "QR Code"
   },
   "setup.default": {
     "label": "Defaults"
-  },
-  "agent": {
-    "label": "Agent"
-  },
-  "agent.harness": {
-    "label": "Harness",
-    "title": "Default Harness"
-  },
-  "agent.harness.agy": {
-    "label": "Antigravity"
-  },
-  "agent.harness.amp": {
-    "label": "Amp"
-  },
-  "agent.harness.claude": {
-    "label": "Claude"
-  },
-  "agent.harness.codex": {
-    "label": "Codex"
-  },
-  "agent.harness.commandcode": {
-    "label": "Command Code"
-  },
-  "agent.harness.copilot": {
-    "label": "Copilot"
-  },
-  "agent.harness.crush": {
-    "label": "Crush"
-  },
-  "agent.harness.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "agent.harness.devin": {
-    "label": "Devin CLI"
-  },
-  "agent.harness.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "agent.harness.freebuff": {
-    "label": "Freebuff"
-  },
-  "agent.harness.grok": {
-    "label": "Grok"
-  },
-  "agent.harness.hermes": {
-    "label": "Hermes"
-  },
-  "agent.harness.kilo": {
-    "label": "Kilo"
-  },
-  "agent.harness.kimi": {
-    "label": "Kimi"
-  },
-  "agent.harness.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "agent.harness.mcode": {
-    "label": "MiniMax Code"
-  },
-  "agent.harness.muse": {
-    "label": "Muse Code"
-  },
-  "agent.harness.omp": {
-    "label": "omp"
-  },
-  "agent.harness.openclaw": {
-    "label": "OpenClaw"
-  },
-  "agent.harness.opencode": {
-    "label": "OpenCode"
-  },
-  "agent.harness.ori": {
-    "label": "Ori"
-  },
-  "agent.harness.pi": {
-    "label": "Pi"
-  },
-  "agent.harness.qwen": {
-    "label": "Qwen Code"
   },
   "setup.default.browser": {
     "label": "Browser",
@@ -610,6 +574,9 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
   "setup.default.dictation": {
     "label": "Dictation",
     "title": "Default Dictation"
@@ -622,6 +589,16 @@
   },
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
+  },
+  "setup.default.voice": {
+    "label": "Voice",
+    "title": "Default Voice"
+  },
+  "setup.default.voice.woman": {
+    "label": "Woman"
+  },
+  "setup.default.voice.man": {
+    "label": "Man"
   },
   "setup.default.terminal": {
     "label": "Terminal",
@@ -653,7 +630,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -698,19 +675,51 @@
     "label": "Fingerprint"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
+    "label": "Security Key",
+    "description": "Use a YubiKey or other FIDO2 key for sudo and admin prompts"
   },
-  "setup.security.sshd": {
-    "label": "SSHD"
+  "setup.security.ssh": {
+    "label": "SSH"
   },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+  "setup.security.ssh.publish": {
+    "label": "Publish SSH Key to GitHub",
+    "description": "Create this computer's SSH key and add it to GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revoke SSH Key on GitHub",
+    "description": "Delete this or a lost computer's SSH key from GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sync SSH Keys from GitHub",
+    "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Allow SSH Logins",
+    "description": "Let other computers log in to this one over SSH with an authorized key"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stop SSH Logins",
+    "description": "Turn off the SSH server and close its port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Switch SSH to TPM",
+    "description": "Replace gcr's SSH agent with the TPM agent that holds this computer's key"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Turn Off gcr SSH Agent",
+    "description": "Stop gcr's SSH agent, so SSH uses one you set up yourself"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudoless Docker"
   },
   "setup.security.passwordless-sudo": {
     "label": "Passwordless Sudo"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Passwordless Login"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   },
   "setup.git": {
     "label": "Git"
@@ -732,6 +741,15 @@
   },
   "install.ai": {
     "label": "AI"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Desktop"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
   },
   "install.service": {
     "label": "Service"
@@ -774,6 +792,9 @@
   },
   "install.style.font.iosevka": {
     "label": "Iosevka"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
   },
   "install.gaming": {
     "label": "Gaming"
@@ -820,11 +841,17 @@
   "install.browser.zen": {
     "label": "Zen"
   },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
   "install.service.1password": {
     "label": "1Password"
   },
   "install.service.dropbox": {
     "label": "Dropbox"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
   },
   "install.service.signal": {
     "label": "Signal"
@@ -834,6 +861,9 @@
   },
   "install.service.tailscale": {
     "label": "Tailscale"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
   },
   "install.service.nordvpn": {
     "label": "NordVPN"
@@ -854,7 +884,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -883,41 +913,122 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.amp": {
+  "install.ai.desktop.amp": {
     "label": "Amp Desktop"
   },
-  "install.ai.chatgpt": {
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "install.ai.desktop.chatgpt": {
     "label": "ChatGPT Desktop"
   },
-  "install.ai.claude": {
+  "install.ai.desktop.claude": {
     "label": "Claude Desktop"
   },
-  "install.ai.grok-bot": {
+  "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
-  "install.ai.herdr": {
+  "install.ai.desktop.herdr": {
     "label": "Herdr Desktop"
   },
-  "install.ai.hermes": {
+  "install.ai.desktop.hermes": {
     "label": "Hermes Desktop"
   },
-  "install.ai.lm-studio": {
+  "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
   },
-  "install.ai.ollama": {
+  "install.ai.cli.ollama": {
     "label": "Ollama"
   },
-  "install.ai.openclaw": {
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.perplexity": {
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
-  "install.ai.t3-code": {
+  "install.ai.desktop.t3-code": {
     "label": "T3 Code"
   },
   "install.gaming.steam": {
     "label": "Steam"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
   "install.gaming.retroarch": {
     "label": "RetroArch"
@@ -947,10 +1058,14 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
+  },
+  "install.gaming.tools": {
+    "label": "Gaming Tools",
+    "description": "MangoHud, Gamescope, GameMode"
   },
   "install.development.rails": {
     "label": "Ruby on Rails"
@@ -1025,6 +1140,18 @@
     "label": "AI",
     "title": "Remove"
   },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Remove"
+  },
+  "remove.ai.desktop": {
+    "label": "Desktop",
+    "title": "Remove"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Remove"
+  },
   "remove.dictation": {
     "label": "Dictation"
   },
@@ -1070,15 +1197,12 @@
     "label": "Fingerprint"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Security Key"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
   },
-  "remove.ai.hermes": {
+  "remove.ai.desktop.hermes": {
     "label": "Hermes Desktop"
   },
   "remove.browser.chromium": {
@@ -1102,6 +1226,9 @@
   "remove.browser.zen": {
     "label": "Zen"
   },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
   "remove.service.1password": {
     "label": "1Password"
   },
@@ -1114,16 +1241,16 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.amp": {
+  "remove.ai.desktop.amp": {
     "label": "Amp Desktop"
   },
-  "remove.ai.chatgpt": {
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "remove.ai.desktop.chatgpt": {
     "label": "ChatGPT Desktop"
   },
-  "remove.ai.claude": {
+  "remove.ai.desktop.claude": {
     "label": "Claude Desktop"
   },
   "remove.dictation.hex": {
@@ -1135,26 +1262,104 @@
   "remove.dictation.voxtype": {
     "label": "Voxtype"
   },
-  "remove.ai.grok-bot": {
+  "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
-  "remove.ai.lm-studio": {
+  "remove.ai.desktop.lm-studio": {
     "label": "LM Studio"
   },
-  "remove.ai.ollama": {
+  "remove.ai.cli.ollama": {
     "label": "Ollama"
   },
-  "remove.ai.openclaw": {
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.perplexity": {
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
-  "remove.ai.t3-code": {
+  "remove.ai.desktop.t3-code": {
     "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
@@ -1181,10 +1386,14 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
+  },
+  "remove.gaming.tools": {
+    "label": "Gaming Tools",
+    "description": "MangoHud, Gamescope, GameMode"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1303,6 +1512,9 @@
   "update.channel.dev": {
     "label": "Dev"
   },
+  "update.process.browser": {
+    "label": "Browser"
+  },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"
   },
@@ -1315,14 +1527,14 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
   "update.config.shell": {
     "label": "Shell"
+  },
+  "update.config.dock": {
+    "label": "Dock"
   },
   "update.hardware.audio": {
     "label": "Audio"
@@ -1335,29 +1547,5 @@
   },
   "update.hardware.trackpad": {
     "label": "Trackpad"
-  },
-  "update.password.drive": {
-    "label": "Drive Encryption"
-  },
-  "update.password.user": {
-    "label": "User"
-  },
-  "agent.instructions": {
-    "label": "Instructions"
-  },
-  "agent.make": {
-    "label": "Make something"
-  },
-  "agent.make.theme": {
-    "label": "Make a theme"
-  },
-  "agent.make.plugin": {
-    "label": "Make a plugin"
-  },
-  "agent.make.app": {
-    "label": "Make an app"
-  },
-  "agent.make.game": {
-    "label": "Make a game"
   }
 }

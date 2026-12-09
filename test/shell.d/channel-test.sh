@@ -8,6 +8,8 @@ source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 test_tmp="$boundary_tmp"
 package_root="$SUDO_TEST_ROOT"
 copy_boundary_file bin/omarchy-channel-set
+# Stands in for the script(1) log the switch starts, which would carry stderr to stdout.
+export OMARCHY_UPDATE_LOGGED=1
 python3 - "$SUDO_TEST_ROOT/bin/omarchy-channel-set" "$package_root" <<'PYTHON'
 import sys
 from pathlib import Path
@@ -205,6 +207,9 @@ pass "switching back to dev reuses the existing ~/omarchy checkout"
 OMARCHY_PATH_TYPE=flavor OMARCHY_TEST_PATH="$flavor_tree" run_channel dev
 assert_log_line $'type-at-update\tdev' "switching from a flavor to dev updates the checkout as dev"
 
+# This tree has the region profiles, which say which platforms take regional
+# mirrors; the ~/omarchy checkout cloned above does not.
+/usr/bin/cp -r "$ROOT/default/regions" "$package_root/default/"
 printf 'cn\n' >"$test_tmp/region"
 if OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
   fail "dev refuses a checkout without this machine's region"
@@ -257,6 +262,64 @@ chmod +x "$checkout/bin/omarchy-apply-pacman"
 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
 assert_log_line $'refresh\tedge' "dev proceeds with a checkout that supports the region"
 
+# An ARM platform the installed profile has no directory for keeps its
+# templates, so no checkout needs one; a region with no profile is still refused.
+/usr/bin/mv "$package_root/default/regions/cn/pacman/aarch64" "$test_tmp/aarch64-profile"
+SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on an ARM platform the region has no mirrors for"
+/usr/bin/mv "$test_tmp/aarch64-profile" "$package_root/default/regions/cn/pacman/aarch64"
+printf 'jp\n' >"$test_tmp/unsupported-region"
+if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/unsupported-region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a region without a profile on ARM"
+fi
+grep -q "Unsupported region" "$test_tmp/region.err" || fail "dev names the unknown region" "$(cat "$test_tmp/region.err")"
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses an unknown region before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+: >"$test_tmp/unsupported-region"
+if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/unsupported-region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses an empty region marker on ARM"
+fi
+grep -q "Unsupported region" "$test_tmp/region.err" || fail "dev names the empty region" "$(cat "$test_tmp/region.err")"
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses an empty region before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+
+# An ARM machine takes the profile's directory for its platform, which x86's
+# fragments do not stand in for.
+if SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a checkout without China's mirrors for this ARM platform"
+fi
+grep -q "does not support the 'cn' region" "$test_tmp/region.err" || fail "dev explains the missing ARM profile" "$(cat "$test_tmp/region.err")"
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses a missing ARM profile before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+mkdir -p "$checkout/default/regions/cn/pacman/aarch64"
+touch "${cn_fragments[@]/#/$checkout/default/regions/cn/pacman/aarch64/}"
+SUDO_TEST_PLATFORM=aarch64 OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on ARM with a checkout that has the platform's profile"
+SUDO_TEST_PLATFORM=aarch64-qualcomm OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on Snapdragon, which shares the aarch64 profile"
+
+# Apple Silicon has a directory of its own, which aarch64's does not stand in
+# for, and one the checkout adds is checked even where the installed tree has none.
+if SUDO_TEST_PLATFORM=aarch64-apple OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses a checkout without Apple Silicon's China profile"
+fi
+/usr/bin/mv "$package_root/default/regions/cn/pacman/aarch64-apple" "$test_tmp/apple-profile"
+mkdir -p "$checkout/default/regions/cn/pacman/aarch64-apple"
+touch "$checkout/default/regions/cn/pacman/aarch64-apple/omarchy-edge.prepend"
+if SUDO_TEST_PLATFORM=aarch64-apple OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev >"$test_tmp/region.out" 2>"$test_tmp/region.err"; then
+  fail "dev refuses an incomplete profile the checkout adds for a platform the installed tree lacks"
+fi
+if grep -Eq $'^(link|refresh)\t' "$log_file"; then
+  fail "dev refuses an incomplete checkout profile before linking or refreshing pacman" "$(cat "$log_file")"
+fi
+/usr/bin/mv "$test_tmp/apple-profile" "$package_root/default/regions/cn/pacman/aarch64-apple"
+touch "${cn_fragments[@]/#/$checkout/default/regions/cn/pacman/aarch64-apple/}"
+SUDO_TEST_PLATFORM=aarch64-apple OMARCHY_TEST_REGION_FILE="$test_tmp/region" run_channel dev
+assert_log_line $'refresh\tedge' "dev proceeds on Apple Silicon with a checkout that has its own profile"
+
 current_channel() {
   OMARCHY_TEST_VERSION_CHANNEL="$1" \
     OMARCHY_TEST_PACKAGES="$2" \
@@ -276,3 +339,24 @@ pass "current channel detects package-backed edge"
 
 [[ $(current_channel edge dev "$test_tmp/dev-checkout") == "dev" ]] || fail "current channel detects dev from OMARCHY_PATH"
 pass "current channel honors a dev link outside ~/omarchy"
+
+# A flavor tree is rebuilt from the package, so update-dev skips git and
+# omarchy-version reports the package's version rather than "dev".
+: >"$log_file"
+OMARCHY_CHANNEL_TEST_LOG="$log_file" OMARCHY_PATH="$flavor_tree" OMARCHY_PATH_TYPE=flavor \
+  PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-dev"
+if grep -q $'^git\t' "$log_file"; then
+  fail "flavor updates do not invoke git" "$(cat "$log_file")"
+fi
+pass "flavor updates skip the dev checkout step"
+
+write_stub pacman '#!/bin/bash
+if [[ $1 == "-Q" && $2 == "omarchy" ]]; then
+  echo "omarchy 4.0.0-1"
+  exit 0
+fi
+exit 1
+'
+[[ $(OMARCHY_PATH="$flavor_tree" OMARCHY_PATH_TYPE=flavor PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-version") == "4.0.0-1" ]] ||
+  fail "version reports the package under a flavor"
+pass "version reports the package under a flavor"
