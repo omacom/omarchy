@@ -1706,8 +1706,15 @@ Panel {
   }
 
   function scopedAllowanceText(scoped, windowTitle) {
-    var percent = Commons.I18n.formatNumber(Math.round(scoped.percent * 100))
+    var usedPct = Math.round(clamp(Number(scoped.percent || 0), 0, 1) * 100)
+    var percent = Commons.I18n.formatNumber(meterShowRemaining ? 100 - usedPct : usedPct)
     var value = String(windowTitle || "")
+    if (meterShowRemaining) {
+      if (value === "Session") return Commons.I18n.t("agents.scopedRemainingSession").arg(scoped.title).arg(percent)
+      if (value === "Weekly") return Commons.I18n.t("agents.scopedRemainingWeekly").arg(scoped.title).arg(percent)
+      if (value === "Monthly") return Commons.I18n.t("agents.scopedRemainingMonthly").arg(scoped.title).arg(percent)
+      return Commons.I18n.t("agents.scopedRemainingOther").arg(scoped.title).arg(percent).arg(windowDisplayTitle(value))
+    }
     if (value === "Session") return Commons.I18n.t("agents.scopedSession").arg(scoped.title).arg(percent)
     if (value === "Weekly") return Commons.I18n.t("agents.scopedWeekly").arg(scoped.title).arg(percent)
     if (value === "Monthly") return Commons.I18n.t("agents.scopedMonthly").arg(scoped.title).arg(percent)

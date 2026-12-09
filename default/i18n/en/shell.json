@@ -66,6 +66,10 @@
   "agents.reopenSignIn": "Open the sign-in page again",
   "agents.scopedMonthly": "%1: %2% of its monthly allowance",
   "agents.scopedOther": "%1: %2% of its %3 allowance",
+  "agents.scopedRemainingMonthly": "%1: %2% of its monthly allowance remaining",
+  "agents.scopedRemainingOther": "%1: %2% of its %3 allowance remaining",
+  "agents.scopedRemainingSession": "%1: %2% of its session allowance remaining",
+  "agents.scopedRemainingWeekly": "%1: %2% of its weekly allowance remaining",
   "agents.scopedSession": "%1: %2% of its session allowance",
   "agents.scopedWeekly": "%1: %2% of its weekly allowance",
   "agents.sessionsToday": {
