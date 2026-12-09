@@ -21,8 +21,8 @@ trap cleanup EXIT
 usage() {
   cat <<'EOF'
 Usage:
-  omarchy-security-ssh-authorize replace-tag --tag <tag> [--options <opts>] [--case-insensitive] [--adopt-bare] < keys
-  omarchy-security-ssh-authorize remove-tag --tag <tag> [--case-insensitive]
+  omarchy-security-ssh-authorize replace-tag --tag <tag> [--options <opts>] < keys
+  omarchy-security-ssh-authorize remove-tag --tag <tag>
   omarchy-security-ssh-authorize add-key <public-key-line>
   omarchy-security-ssh-authorize find-fingerprint <SHA256:...>
 EOF
@@ -103,19 +103,10 @@ ensure_authorized_keys() {
   LOCK_FILE="$(dirname "$TARGET")/.$(basename "$TARGET").lock"
 }
 
-tag_matches() {
-  local comment="$1" tag="$2" ci="$3"
-  if (( ci )); then
-    [[ ${comment,,} == "${tag,,}" ]]
-  else
-    [[ $comment == "$tag" ]]
-  fi
-}
-
 cmd_replace_or_remove_tag() {
   local mode="$1"
   shift
-  local tag="" options="" ci=0 adopt_bare=0
+  local tag="" options=""
 
   while (( $# > 0 )); do
     case "$1" in
@@ -132,12 +123,6 @@ cmd_replace_or_remove_tag() {
       ;;
     --options=*)
       options="${1#--options=}"
-      ;;
-    --case-insensitive)
-      ci=1
-      ;;
-    --adopt-bare)
-      adopt_bare=1
       ;;
     *)
       echo "omarchy-security-ssh-authorize: unknown option '$1'." >&2
@@ -191,10 +176,7 @@ cmd_replace_or_remove_tag() {
       continue
     fi
     if parse_authorized_key_line "$line"; then
-      if tag_matches "$PARSED_COMMENT" "$tag" "$ci"; then
-        continue
-      fi
-      if (( adopt_bare )) && [[ -z $PARSED_COMMENT && -n ${wanted["$PARSED_TYPE $PARSED_BLOB"]:-} ]]; then
+      if [[ $PARSED_COMMENT == "$tag" ]]; then
         continue
       fi
     fi

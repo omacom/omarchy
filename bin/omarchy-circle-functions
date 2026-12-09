@@ -238,9 +238,6 @@ circle_ensure_config() {
         identity_file: $id_file,
         identity_agent: $id_agent
       },
-      plugins: {
-        disabled: []
-      },
       peers: {}
     }' >"$tmp"
   chmod 600 "$tmp"

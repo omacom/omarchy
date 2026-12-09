@@ -278,24 +278,6 @@ build_probe_ssh_args() {
 }
 
 PROBE_SCRIPT=$(cat <<'PROBE'
-printf 'arch=%s\n' "$(uname -m)"
-printf 'cores=%s\n' "$(nproc 2>/dev/null || echo 1)"
-printf 'ram_gb=%s\n' "$(awk '/MemTotal:/ { printf "%d", int(($2 + 524288) / 1048576) }' /proc/meminfo 2>/dev/null || echo 0)"
-gpu=""
-if command -v nvidia-smi >/dev/null 2>&1; then
-  gpu=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n1)
-elif command -v lspci >/dev/null 2>&1; then
-  gpu=$(lspci 2>/dev/null | awk -F': ' '/VGA|3D|Display/ { print $2; exit }' | sed -E 's/^Advanced Micro Devices, Inc\. \[AMD\/ATI\] //; s/^NVIDIA Corporation //; s/^Intel Corporation //; s/ \(rev [^)]+\)$//')
-fi
-printf 'gpu=%s\n' "$(printf '%s' "$gpu" | tr -cd 'A-Za-z0-9 ._/-' | cut -c1-60)"
-if [ -f /etc/omarchy-server ]; then
-  edition="server"
-elif command -v omarchy-version >/dev/null 2>&1; then
-  edition="desktop"
-else
-  edition="linux"
-fi
-printf 'edition=%s\n' "$edition"
 pubkey=""
 if [ -r "$HOME/.ssh/id_tpm.pub" ]; then
   pubkey=$(head -n1 "$HOME/.ssh/id_tpm.pub")
@@ -344,22 +326,12 @@ if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" 'sh -s' <<
   fi
 fi
 
-ARCH=""
-CORES=0
-RAM_GB=0
-GPU=""
-EDITION="linux"
 PROBED_PUBKEY=""
 PROBED_LAN_HOST=""
 PROBED_TS_IP=""
 
 while IFS='=' read -r k v; do
   case "$k" in
-  arch) ARCH="$v" ;;
-  cores) [[ $v =~ ^[0-9]+$ ]] && CORES="$v" ;;
-  ram_gb) [[ $v =~ ^[0-9]+$ ]] && RAM_GB="$v" ;;
-  gpu) GPU="$v" ;;
-  edition) EDITION="$v" ;;
   pubkey) PROBED_PUBKEY="$v" ;;
   lan_host) circle_valid_host "$v" && PROBED_LAN_HOST="$v" ;;
   ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
@@ -471,11 +443,6 @@ circle_jq_update \
   --arg ts_dns "$TAILSCALE_DNS" \
   --arg ssh_user "$SSH_USER" \
   --argjson ssh_port "$SSH_PORT" \
-  --arg arch "$ARCH" \
-  --argjson cores "$CORES" \
-  --argjson ram_gb "$RAM_GB" \
-  --arg gpu "$GPU" \
-  --arg edition "$EDITION" \
   --arg host_fp "$HOST_KEY_FP" \
   --arg pubkey "$PEER_PUBKEY" \
   --arg key_fp "$PEER_KEY_FP" \
@@ -494,11 +461,6 @@ circle_jq_update \
       tailscale_dns: $ts_dns,
       ssh_user: $ssh_user,
       ssh_port: $ssh_port,
-      arch: $arch,
-      cores: $cores,
-      ram_gb: $ram_gb,
-      gpu: $gpu,
-      edition: $edition,
       host_key_fp: $host_fp,
       ssh_pubkey: $pubkey,
       ssh_key_fp: $key_fp,
@@ -516,19 +478,10 @@ circle_lock_release
 circle_run_plugin_hooks peer-added "$SLUG"
 circle_notify_shell
 
-hw="${CORES}c ${ARCH}"
-if (( RAM_GB > 0 )); then
-  hw+=" · ${RAM_GB}G"
-fi
-if [[ -n $GPU ]]; then
-  hw+=" · $GPU"
-fi
-
 reach_note=""
 if [[ $REACH == "local" ]]; then
   reach_note=" · LAN only"
 fi
 echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
-echo "  Hardware:    $hw ($EDITION)"
 echo "  Host key:    $HOST_KEY_FP"
 echo "  Inbound:     $(jq -r --arg s "$SLUG" 'if (.peers[$s].inbound | length) == 0 then "none (one-way)" else (.peers[$s].inbound | join(", ")) end' "$CIRCLE_CONFIG")"

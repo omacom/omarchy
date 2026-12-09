@@ -9,7 +9,7 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 - Middle click refreshes machine and plugin state
 - One-click Add Machine picker combining online Linux Tailscale peers (`Anywhere`) and local-network Avahi `.local` peers (`LAN only`), plus direct `user@host` SSH input
 - Copy machine addresses, remove machines with two-click confirmation, and run per-machine plugin actions or scope toggles
-- Pure plugin host: loaded from Folio-style JSON manifests in `$OMARCHY_PATH/default/circle/plugins/*.json` (shipped defaults) and `~/.config/omarchy/circle/plugins/*.json` (user / third-party), managed with `omarchy circle plugins`
+- Pure plugin host: loads Folio-style JSON manifests from `$OMARCHY_PATH/default/circle/plugins/*.json`, `/usr/share/omarchy/circle/plugins/*.json` (pacman packages), and `~/.config/omarchy/circle/plugins/*.json` (user overrides)
 
 ## Keyboard shortcuts
 
@@ -25,7 +25,7 @@ Inside the panel:
 
 ## Circle plugins
 
-Circle core provides only the connections, permissions, and SSH layer. Capabilities plug in as JSON manifests in `$OMARCHY_PATH/default/circle/plugins/*.json` and `~/.config/omarchy/circle/plugins/*.json`, and can be added, removed, enabled, or disabled with `omarchy circle plugins`.
+Circle core provides only the connections, permissions, and SSH layer. Capabilities are installed as normal pacman packages dropping a JSON manifest in `/usr/share/omarchy/circle/plugins/<id>.json` (or user manifests in `~/.config/omarchy/circle/plugins/<id>.json`), and inspected with `omarchy circle plugins`.
 
 A plugin manifest can declare any combination of:
 

@@ -184,7 +184,6 @@ cfg="$HOME/.config/omarchy/circle.json"
 ssh_cfg="$HOME/.config/omarchy/circle/ssh_config"
 kh="$HOME/.config/omarchy/circle/known_hosts"
 
-[[ $(jq -r '.peers["nyc-a2"].cores' "$cfg") == "32" ]] || fail "add records probed cores"
 [[ $(jq -r '.peers["nyc-a2"].inbound | length' "$cfg") == "0" ]] || fail "add keeps inbound empty by default"
 grep -qxF "circle-nyc-a2 $host_key_a" "$kh" || fail "add pins host key under HostKeyAlias" "$(<"$kh")"
 grep -q "HostKeyAlias circle-nyc-a2" "$ssh_cfg" || fail "ssh_config sets HostKeyAlias" "$(<"$ssh_cfg")"
@@ -256,7 +255,7 @@ st_hint=$(run_circle status --json)
 [[ $(jq -r '.peers[0].state' <<<"$st_hint") == "reachable" ]] ||
   fail "status without --refresh reports Tailscale online peer as reachable" "$st_hint"
 st_table=$(run_circle status)
-grep -q "nyc-a2.*reachable.*tailscale.*32c x86_64 64G" <<<"$st_table" ||
+grep -q "nyc-a2.*reachable.*tailscale.*100.121.105.104" <<<"$st_table" ||
   fail "status human table preserves columns when latency_ms is null" "$st_table"
 pass "status reports fast Tailscale presence hints and clean table without SSH probes"
 
@@ -407,64 +406,38 @@ pl_json=$(run_circle plugins --json)
 pl_all=$(run_circle plugins --json --all)
 [[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_all") == "sample,custom,uninstalled" ]] ||
   fail "circle plugins --all includes unavailable plugins" "$pl_all"
-pass "circle plugins loads Folio-style manifests and resolves executables from PATH"
 
-# Disabling a plugin hides it from plugins --json and blocks its inbound SSH verb; re-enabling restores it.
-run_circle plugins disable sample >/dev/null
-pl_disabled=$(run_circle plugins --json)
-[[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_disabled") == "custom" ]] ||
-  fail "plugins disable removes plugin from active list" "$pl_disabled"
-run_circle add scope-default --via ssh >/dev/null
-jq -e '.peers["scope-default"].outbound |
-  index("custom") != null and index("sample") == null and index("uninstalled") == null' "$cfg" >/dev/null ||
-  fail "new peers default to scopes from enabled, available plugins"
-run_circle remove scope-default >/dev/null
-pass "new peers default to scopes from enabled, available plugins"
-if SSH_ORIGINAL_COMMAND="sample" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
-  fail "omarchy-circle-serve must refuse inbound verb of a disabled plugin"
-fi
-run_circle plugins enable sample >/dev/null
-pl_reenabled=$(run_circle plugins --json)
-[[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_reenabled") == "sample,custom" ]] ||
-  fail "plugins enable restores plugin to active list" "$pl_reenabled"
-
-# Disabling a service plugin invokes its service.disableCommand.
-export CIRCLE_SVC_LOG="$test_dir/svc.log"
-cat >"$user_plugins/svcplugin.json" <<'JSON'
+# Package-installed plugins in system dir load and can be overridden by user dir.
+sys_plugins="$test_dir/sys-plugins"
+mkdir -p "$sys_plugins"
+cat >"$sys_plugins/pkgplugin.json" <<'JSON'
 {
   "circle": 1,
-  "id": "svcplugin",
-  "name": "Svc",
+  "id": "pkgplugin",
+  "name": "Package Plugin",
   "icon": "★",
+  "scope": "pkgplugin",
   "requires": ["sh"],
   "order": 15,
-  "service": {
-    "label": "Svc",
-    "icon": "★",
-    "disableCommand": ["sh", "-c", "printf 'stopped\n' >>\"$CIRCLE_SVC_LOG\""]
-  }
+  "command": ["sh", "-c", "echo %peer%"]
 }
 JSON
-run_circle plugins disable svcplugin >/dev/null
-[[ $(<"$CIRCLE_SVC_LOG") == "stopped" ]] || fail "plugins disable stops active service plugins"
-run_circle plugins enable svcplugin >/dev/null
-jq '.service.disableCommand = ["false"]' "$user_plugins/svcplugin.json" >"$test_dir/svcplugin.json"
-mv "$test_dir/svcplugin.json" "$user_plugins/svcplugin.json"
-for action in disable remove; do
-  if run_circle plugins "$action" svcplugin >/dev/null 2>&1; then
-    fail "plugins $action must report a failed service stop"
-  fi
-  run_circle plugins --json | jq -e 'any(.[]; .id == "svcplugin")' >/dev/null ||
-    fail "plugins $action keeps the plugin enabled after a failed stop"
-done
-jq 'del(.service.disableCommand)' "$user_plugins/svcplugin.json" >"$test_dir/svcplugin.json"
-mv "$test_dir/svcplugin.json" "$user_plugins/svcplugin.json"
-run_circle plugins remove svcplugin >/dev/null
-pass "plugins disable and remove preserve the enabled manifest when the service fails to stop"
+pkg_json=$(OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$sys_plugins" run_circle plugins --json)
+jq -e 'any(.[]; .id == "pkgplugin" and .source == "package")' <<<"$pkg_json" >/dev/null ||
+  fail "circle plugins loads package-installed manifests from system plugins dir" "$pkg_json"
+pass "circle plugins loads package & user Folio-style manifests and resolves executables from PATH"
 
-# plugins add / remove installs and removes user manifests, and custom plugin scopes work in trust + serve.
+# New peers default to scopes from available plugins (not uninstalled ones).
+run_circle add scope-default --via ssh >/dev/null
+jq -e '.peers["scope-default"].outbound |
+  index("custom") != null and index("sample") != null and index("uninstalled") == null' "$cfg" >/dev/null ||
+  fail "new peers default to scopes from available plugins"
+run_circle remove scope-default >/dev/null
+pass "new peers default to scopes from available plugins"
+
+# Plugin hooks (reconcile + peer-added) and multiline inbound args work via user manifest files.
 export CIRCLE_HOOK_LOG="$test_dir/hooks.log"
-cat >"$test_dir/ping-plugin.json" <<'JSON'
+cat >"$user_plugins/pingpong.json" <<'JSON'
 {
   "circle": 1,
   "id": "pingpong",
@@ -483,25 +456,12 @@ cat >"$test_dir/ping-plugin.json" <<'JSON'
   }
 }
 JSON
-run_circle plugins add "$test_dir/ping-plugin.json" >/dev/null
-[[ -f "$user_plugins/pingpong.json" ]] || fail "plugins add copies manifest to user plugin directory"
-jq 'del(.inbound) | .command = "echo"' "$test_dir/ping-plugin.json" >"$test_dir/invalid-plugin.json"
-if run_circle plugins add "$test_dir/invalid-plugin.json" >/dev/null 2>&1; then
-  fail "plugins add rejects updates the loader cannot read"
-fi
-cmp "$test_dir/ping-plugin.json" "$user_plugins/pingpong.json" ||
-  fail "plugins add preserves the installed manifest when an update is invalid"
-mv "$user_plugins/pingpong.json" "$user_plugins/ping-tools.json"
-jq '.name = "Updated Ping"' "$test_dir/ping-plugin.json" >"$test_dir/updated-plugin.json"
-run_circle plugins add "$test_dir/updated-plugin.json" >/dev/null
-cmp "$test_dir/updated-plugin.json" "$user_plugins/ping-tools.json" ||
-  fail "plugins add updates the listed user manifest path"
 : >"$CIRCLE_HOOK_LOG"
 run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "reconcile:nyc-a2" ]] || fail "adding a peer runs the existing reconcile hook"
 jq --arg script 'printf "peer-added:%s\n" "$1" >>"$CIRCLE_HOOK_LOG"' \
   '.hooks["peer-added"] = ["sh", "-c", $script, "sh", "%peer%"]' \
-  "$test_dir/updated-plugin.json" >"$user_plugins/ping-tools.json"
+  "$user_plugins/pingpong.json" >"$user_plugins/pingpong.json.tmp" && mv "$user_plugins/pingpong.json.tmp" "$user_plugins/pingpong.json"
 : >"$CIRCLE_HOOK_LOG"
 run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "peer-added:nyc-a2" ]] || fail "adding a peer prefers the peer-added hook and runs it once"
@@ -509,10 +469,10 @@ pass "adding a peer runs peer-added or falls back to reconcile"
 run_circle trust nyc-a2 +pingpong --inbound +pingpong >/dev/null
 serve_out=$(SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2)
 [[ $serve_out == $'pong:nyc-a2\nsecond line' ]] || fail "omarchy-circle-serve preserves a multiline plugin argument" "$serve_out"
-remove_status=0
-run_circle plugins remove 'Invalid Plugin' >/dev/null 2>&1 || remove_status=$?
-(( remove_status == 2 )) || fail "plugins remove rejects invalid plugin IDs" "$remove_status"
-run_circle plugins remove pingpong >/dev/null || fail "plugins remove uses the listed user manifest path"
+rm -f "$user_plugins/pingpong.json"
+if SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
+  fail "omarchy-circle-serve must refuse inbound verb after plugin package/manifest is removed"
+fi
 [[ ! -f "$user_plugins/ping-tools.json" ]] || fail "plugins remove deletes user plugin manifest"
 pass "circle plugins supports enable/disable/add/remove, custom trust scopes, and plugin-driven inbound SSH dispatch"
 
