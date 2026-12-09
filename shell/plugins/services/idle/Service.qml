@@ -41,7 +41,10 @@ Item {
     }
   }
 
-  onFirstIdleTimeoutSecondsChanged: retimeIdleMonitor()
+  onFirstIdleTimeoutSecondsChanged: {
+    retimeIdleMonitor()
+    if (idleResumeGuard.running) root.armIdleResumeGuard()
+  }
 
   // A monitor enabled after an idle suppression (stay awake, or an app holding
   // a screen saver inhibit) can report the seat idle at once. Give the full

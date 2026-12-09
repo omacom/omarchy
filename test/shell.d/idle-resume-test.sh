@@ -32,6 +32,19 @@ idle_status() {
   scratch_ipc idle status 2>/dev/null
 }
 
+set_screensaver_timeout() {
+  local seconds="$1"
+
+  jq --argjson seconds "$seconds" '.idle = {"screensaver": $seconds, "lock": 0}' \
+    "$ROOT/config/omarchy/shell.json" >"$SCRATCH_HOME/.config/omarchy/shell.json"
+  scratch_ipc shell reloadConfig >/dev/null
+  for _ in {1..100}; do
+    [[ $(idle_status | jq -r '.screensaver') == "$seconds" ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
 for _ in {1..100}; do
   status=$(idle_status || true)
   [[ -n $status ]] && [[ $(jq -r '.stayAwakeStateLoaded and .stayAwake' <<<"$status") == "true" ]] && break
@@ -75,3 +88,33 @@ elapsed_ms=$(( $(date +%s%3N) - resumed_at ))
   fail "idle cycle waits the full resume timeout" "it started after ${elapsed_ms}ms, before the 5000ms timeout"
 
 pass "stay-awake release waits a full idle timeout before starting a cycle"
+
+# An armed guard must follow a live timeout change; otherwise it holds the cycle
+# for the old delay long after the new setting has elapsed.
+scratch_ipc idle disable >/dev/null
+set_screensaver_timeout 60 || fail "scratch shell applies a 60-second idle timeout"
+
+scratch_ipc idle enable >/dev/null
+hyprctl dispatch 'hl.dsp.force_idle(999)' >/dev/null
+for _ in {1..50}; do
+  status=$(idle_status)
+  [[ $(jq -r '.idle' <<<"$status") == "true" ]] && break
+  sleep 0.1
+done
+[[ $(jq -r '.idle' <<<"$status") == "true" ]] || fail "compositor reports the forced idle for the longer timeout"
+[[ $(jq -r '.timers.idleResume' <<<"$status") == "true" ]] || fail "resume guard arms for the longer timeout"
+[[ $(jq -r '.inIdleCycle' <<<"$status") == "false" ]] || fail "long resume timeout defers the cycle"
+
+set_screensaver_timeout 3 || fail "scratch shell applies a shorter idle timeout"
+
+started=0
+for _ in {1..100}; do
+  if [[ $(idle_status | jq -r '.inIdleCycle') == "true" ]]; then
+    started=1
+    break
+  fi
+  sleep 0.1
+done
+(( started )) || fail "shortened idle timeout retimes the resume guard"
+
+pass "a live idle timeout change retimes the armed resume guard"
