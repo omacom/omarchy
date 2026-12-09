@@ -346,6 +346,7 @@
   "reminder.title": "Reminder",
   "reminder.upcoming": "Upcoming reminders",
   "reminder.willRemindAt": "You'll be reminded at %1",
+  "remove.deleteData": "Also delete your %1 data (%2 in %3)?",
   "reset.confirmPassphrase": "Confirm your disk encryption passphrase to authorize the re-key.",
   "reset.eraseAccounts": "All user accounts and everything in /home",
   "reset.eraseIdentity": "Machine identity (network connections, host keys, machine-id)",

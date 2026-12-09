@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Remove the Antigravity desktop app along with its configuration and caches.
+# omarchy:summary=Remove the Antigravity desktop app and its caches, asking before deleting its settings and data.
 # omarchy:requires-sudo=true
 
 # -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
@@ -17,9 +17,8 @@ omarchy-pkg-drop antigravity
 # those hold Antigravity CLI (agy) state, shared skills, and user data that
 # outlive the desktop app. The desktop app pins its Electron state to
 # ~/.config/Antigravity, and its updater caches beside it.
-rm -rf \
-  "$HOME/.config/Antigravity" \
-  "$HOME/.cache/antigravity-updater"
+rm -rf "$HOME/.cache/antigravity-updater"
+omarchy-remove-data-ask "Antigravity Desktop" "$HOME/.config/Antigravity"
 
 echo ""
 echo "Antigravity has been removed."
