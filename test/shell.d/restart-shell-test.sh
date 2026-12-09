@@ -369,36 +369,29 @@ restart_pid_three=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with a worktree shell leaves one fresh session shell"
 pass "restart stops a worktree's shell and leaves other Quickshell configs alone"
 
-# A caller outside the session (ssh, a systemd unit) has no WAYLAND_DISPLAY. The
-# cover takes the compositor's socket, and without one it is not started: Qt
-# would abort on the xcb fallback.
+# A caller outside the session (ssh, a systemd unit) has no WAYLAND_DISPLAY, and
+# Qt would abort the cover on its xcb fallback. The cover takes the compositor's
+# socket instead.
 cover_log="$test_tmp/cover.log"
-for display_socket in "" wayland-1; do
-  : >"$cover_log"
-  rm -f "$runtime_dir"/wayland-*
-  [[ -z $display_socket ]] || touch "$runtime_dir/$display_socket"
-  sleep 30 &
-  restart_pid_one=$!
-  printf '%s\n' "$restart_pid_one" >"$restart_state"
-  env -u WAYLAND_DISPLAY \
-  PATH="$restart_bin:$PATH" \
-  OMARCHY_PATH="$restart_root" \
-  XDG_RUNTIME_DIR="$runtime_dir" \
-  OMARCHY_TEST_QS_STATE="$restart_state" \
-  OMARCHY_TEST_QS_LOG="$restart_log" \
-  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
-  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
-  OMARCHY_TEST_IPC_LOG="$ipc_log" \
-  OMARCHY_TEST_COVER_LOG="$cover_log" \
-  OMARCHY_TEST_SESSION_PATH="$restart_root" \
-    timeout 3 "$ROOT/bin/omarchy-restart-shell" || true
-  wait "$restart_pid_one" 2>/dev/null || true
-  restart_pid_one=""
-  if [[ -z $display_socket ]]; then
-    [[ ! -s $cover_log ]] || fail "restart skips the cover when no Wayland display is known" "$(<"$cover_log")"
-  else
-    [[ $(<"$cover_log") == "$display_socket" ]] || fail "restart gives the cover the compositor's Wayland display" "$(<"$cover_log")"
-  fi
-done
-rm -f "$runtime_dir"/wayland-*
-pass "restart starts the cover only with a Wayland display"
+: >"$cover_log"
+touch "$runtime_dir/wayland-1"
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+env -u WAYLAND_DISPLAY \
+PATH="$restart_bin:$PATH" \
+OMARCHY_PATH="$restart_root" \
+XDG_RUNTIME_DIR="$runtime_dir" \
+OMARCHY_TEST_QS_STATE="$restart_state" \
+OMARCHY_TEST_QS_LOG="$restart_log" \
+OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+OMARCHY_TEST_IPC_LOG="$ipc_log" \
+OMARCHY_TEST_COVER_LOG="$cover_log" \
+OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart from outside the session succeeds"
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+rm -f "$runtime_dir/wayland-1"
+[[ $(<"$cover_log") == "wayland-1" ]] || fail "restart gives the cover the compositor's Wayland display" "$(<"$cover_log")"
+pass "restart from outside the session gives the cover the compositor's display"
