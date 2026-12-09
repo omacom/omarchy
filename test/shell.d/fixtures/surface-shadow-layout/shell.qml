@@ -3,6 +3,7 @@ import QtQuick.Window
 import Quickshell
 import qs.Commons as Commons
 import qs.Ui
+import "lock"
 
 ShellRoot {
   id: root
@@ -29,17 +30,28 @@ ShellRoot {
     }
   }
 
+  Window {
+    width: 600
+    height: 300
+    visible: true
+    LockView {
+      id: lockView
+      anchors.fill: parent
+      loadBackground: false
+    }
+  }
+
   Timer {
     interval: 150
     running: true
     repeat: true
     onTriggered: {
       if (root.stage === 0) {
-        Commons.Color.loadUserShell('[popups]\nshadow-alpha = 0')
+        Commons.Color.loadUserShell('[popups]\nshadow-alpha = 0\n[lock]\nshadow-alpha = 0')
         picker.open()
       } else if (root.stage === 1) {
         root.originalHeight = picker.testedPopup.implicitHeight
-        Commons.Color.loadUserShell('[popups]\nshadow-alpha = 0.5\nshadow-blur = 64')
+        Commons.Color.loadUserShell('[popups]\nshadow-alpha = 0.5\nshadow-blur = 64\n[lock]\nshadow-alpha = 0.5')
       } else if (root.stage === 2) {
         var popup = picker.testedPopup
         if (!picker.popupOpen || popup.implicitHeight >= root.originalHeight
@@ -47,7 +59,16 @@ ShellRoot {
           root.fail("an open list did not shrink when live shadow clearance increased")
           return
         }
-        Commons.Color.loadUserShell('[popups]\nshadow-alpha = 0')
+        lockView.testedShake.x = -14
+        var fieldPos = lockView.testedField.mapToItem(lockView, 0, 0)
+        var shadowPos = lockView.testedShadow.mapToItem(lockView, 0, 0)
+        if (!lockView.testedShadow.active || lockView.testedShadow.item === null
+            || lockView.testedShadow.parent.clip
+            || Math.abs(fieldPos.x - shadowPos.x) > 0.1) {
+          root.fail("lock shadow did not stay unclipped or follow the password shake")
+          return
+        }
+        Commons.Color.loadUserShell('[popups]\nshadow-alpha = 0\n[lock]\nshadow-alpha = 0')
       } else {
         if (!picker.popupOpen || Math.abs(picker.testedPopup.implicitHeight - root.originalHeight) > 0.1) {
           root.fail("an open list did not recover its height after disabling shadows")

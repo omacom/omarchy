@@ -55,21 +55,25 @@ fi
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
-mkdir -p "$test_tmp/home" "$test_tmp/cache"
+mkdir -p "$test_tmp/home" "$test_tmp/cache" "$test_tmp/lock"
 cp -a "$ROOT/shell/Ui" "$test_tmp/Ui"
+cp "$ROOT/shell/plugins/lock/LockView.qml" "$test_tmp/lock/LockView.qml"
 ln -s "$ROOT/shell/Commons" "$test_tmp/Commons"
 cp "$ROOT/test/shell.d/fixtures/surface-shadow-layout/shell.qml" "$test_tmp/shell.qml"
-# Expose the production popup for observations, without altering its behavior.
-python3 - "$test_tmp/Ui/MultiSelect.qml" <<'PY'
+# Expose production items for observations, without altering their behavior.
+python3 - "$test_tmp/Ui/MultiSelect.qml" "$test_tmp/lock/LockView.qml" <<'PY'
 from pathlib import Path
 import sys
-p = Path(sys.argv[1])
-source = p.read_text()
-end = source.rfind('\n}')
-p.write_text(source[:end] + '\n  property alias testedPopup: popup\n' + source[end:])
+for path, extra in [
+    (Path(sys.argv[1]), '\n  property alias testedPopup: popup\n'),
+    (Path(sys.argv[2]), '\n  property alias testedField: inputField\n  property alias testedShadow: inputFieldShadow\n  property alias testedShake: shakeTransform\n'),
+]:
+    source = path.read_text()
+    end = source.rfind('\n}')
+    path.write_text(source[:end] + extra + source[end:])
 PY
-if ! timeout 15 env HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" XDG_CACHE_HOME="$test_tmp/cache" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software quickshell -p "$test_tmp" --no-color >"$test_tmp/runtime.log" 2>&1; then
+if ! timeout 15 env HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/home/.config" XDG_CACHE_HOME="$test_tmp/cache" OMARCHY_PATH="$ROOT" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software quickshell -p "$test_tmp" --no-color >"$test_tmp/runtime.log" 2>&1; then
   fail "shadow layout fixture exits cleanly" "$(<"$test_tmp/runtime.log")"
 fi
-grep -q 'RESULT pass' "$test_tmp/runtime.log" || fail "open lists follow live shadow geometry" "$(<"$test_tmp/runtime.log")"
-pass "open lists shrink and recover while live shadow margins change"
+grep -q 'RESULT pass' "$test_tmp/runtime.log" || fail "open lists and lock shadows follow live geometry" "$(<"$test_tmp/runtime.log")"
+pass "open lists and lock shadows follow live geometry and motion"
