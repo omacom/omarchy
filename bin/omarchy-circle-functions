@@ -553,19 +553,25 @@ circle_export_roster() {
 
 # Merge an incoming Circle roster JSON (from stdin) into local circle.json.
 # Newer updated_at wins per member (for both active entries and removed tombstones).
-# Sets CIRCLE_ROSTER_CHANGED=1 if any local state changed, 0 otherwise.
+# For an outbound exchange, the source peer must still be active with the pinned key.
 circle_merge_roster() {
   circle_ensure_config
   CIRCLE_ROSTER_CHANGED=0
 
-  local raw
+  local source_slug="${1:-}" source_pin="${2:-}" raw
   raw=$(cat)
   if ! jq -e '.version == 1 and (.members | type == "object")' <<<"$raw" >/dev/null 2>&1; then
     echo "omarchy-circle: invalid roster payload." >&2
     return 1
   fi
 
-  circle_lock_acquire
+  circle_lock_acquire || return 1
+  if [[ -n $source_slug ]] &&
+    { ! circle_peer_exists "$source_slug" || [[ $(circle_known_hosts_get "$source_slug") != "$source_pin" ]]; }; then
+    circle_lock_release
+    return 1
+  fi
+
   local self_name
   self_name=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
 
