@@ -873,7 +873,7 @@ Item {
       // binding that never reaches the lock view, is an idle-to-active
       // transition that wakes the reader. lockIdleMonitor blanks when the
       // quiet window ends.
-      if (lockIdleMonitor.enabled && !lockIdleMonitor.isIdle) return
+      if (!lockIdleMonitor.isIdle) return
       // Only a password check in flight should hold the display up. The
       // fingerprint PAM stays armed for the whole lock, so gating on
       // `authenticating` here would keep the panel lit until unlock.
@@ -888,7 +888,6 @@ Item {
   // after a blank wakes the reader through the usual wake path.
   IdleMonitor {
     id: lockIdleMonitor
-    objectName: "lockIdleMonitor"
     enabled: root.lockRequested
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
