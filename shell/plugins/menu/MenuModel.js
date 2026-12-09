@@ -40,7 +40,8 @@ function normalizeItem(id, raw) {
     when: value.when || "",
     checked: value.checked || "",
     disabled: value.disabled || "",
-    alt: value.alt || ""
+    alt: value.alt || "",
+    important: value.important === true
   }
 }
 
@@ -111,7 +112,7 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 
   if (!nextItems.root) {
-    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "" }
+    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", important: false }
     nextOrder.unshift("root")
   }
   for (var k3 = 0; k3 < nextOrder.length; k3++) nextItems[nextOrder[k3]].order = k3
@@ -433,6 +434,9 @@ function searchScore(items, entry, query) {
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
   if (entry.kind === "app") score -= 5
+
+  // An important entry wins ties with equal matches, never a better match.
+  if (entry.important) score -= 1
 
   // Within a tier, a shallower entry wins ("abou" finds System > About before
   // Appearance > Branding > About); at equal depth a submenu beats an action.

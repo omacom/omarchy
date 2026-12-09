@@ -82,7 +82,8 @@ assertDeepEqual(
     when: '',
     checked: '',
     disabled: '',
-    alt: ''
+    alt: '',
+    important: false
   },
   'menu normalizes parsed items'
 )
@@ -233,6 +234,14 @@ assert(
 assert(
   rankScore('system.about', 'abou') < rankScore('appearance.branding.about', 'abou'),
   'menu ranks a shallower equal match above a deeper submenu'
+)
+assert(
+  rankScore('update.omarchy', 'omar') < rankScore('learn.omarchy', 'omar'),
+  'menu ranks an important entry above an equal match'
+)
+assert(
+  rankScore('apps.vim', 'vi') < menu.searchScore(ranked.items, { ...ranked.items['apps.evince'], important: true }, 'vi'),
+  'menu keeps a better match above an important one'
 )
 
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
