@@ -184,7 +184,17 @@ if (( can_fast_path )) && resolve_plain_terminal &&
   # OOMPolicy=continue keeps the terminal, shell, and coding agent alive when
   # the kernel cgroup OOM killer stops a single runaway child process; systemd
   # scopes otherwise default to OOMPolicy=stop and SIGTERM the whole scope.
-  exec setsid uwsm-app -p OOMPolicy=continue -- "$TERMINAL_EXEC" "${term_args[@]}"
+  # In Tiny, go straight to systemd-run so opening a terminal does not start
+  # uwsm's resident Python app-daemon.
+  if [[ ${OMARCHY_TINY:-} == "1" ]]; then
+    exec setsid systemd-run --user --scope --property=OOMPolicy=continue --slice=app-graphical.slice --collect --quiet --same-dir -- "$TERMINAL_EXEC" "${term_args[@]}"
+  else
+    exec setsid uwsm-app -p OOMPolicy=continue -- "$TERMINAL_EXEC" "${term_args[@]}"
+  fi
 else
-  exec setsid uwsm-app -p OOMPolicy=continue -- xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"
+  if [[ ${OMARCHY_TINY:-} == "1" ]]; then
+    exec setsid systemd-run --user --scope --property=OOMPolicy=continue --slice=app-graphical.slice --collect --quiet --same-dir -- xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"
+  else
+    exec setsid uwsm-app -p OOMPolicy=continue -- xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"
+  fi
 fi

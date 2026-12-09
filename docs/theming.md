@@ -64,7 +64,7 @@ The helper holds the theme-switch staging lock while it reads and publishes, so 
 
 `omarchy theme install <url>` is different. It clones a stranger's git repo straight into that same directory, so the contents are whatever the theme author pushed. `omarchy-theme-set` tells the two apart the way `omarchy-theme-extras` already does — a `.git` directory means it was cloned, while a plain directory or a symlink to a working copy is the user's own — and from a cloned one it drops only what can run code:
 
-- any `*.lua` — Hyprland `require`s a theme's `hyprland.lua` and `gum_env.lua` at login, and Neovim loads its `neovim.lua` at startup
+- any `*.lua` — Hyprland `require`s a theme's `hyprland.lua` at login, and Neovim loads its `neovim.lua` at startup
 - `alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf` — each names the program the terminal launches
 - `vscode.json` — names the extension `omarchy-theme-set-vscode` installs, and a VS Code extension is arbitrary JavaScript
 
@@ -388,6 +388,10 @@ local active_border_color = { colors = { "rgba(33ccffee)", "rgba(00ff99ee)" }, a
 ## Fcitx candidate window
 
 The input method's candidate window is drawn by Fcitx's classicui, from `default/themed/fcitx5-theme.conf.tpl`. `omarchy-theme-set-fcitx5` copies the rendered file to `~/.local/share/fcitx5/themes/omarchy/theme.conf`, links fcitx5's neutral grey page and menu glyphs beside it, and asks a running Fcitx to reload classicui without starting one. Setup and the migration run it with `--activate`, which also points `Theme` and `DarkTheme` in `~/.config/fcitx5/conf/classicui.conf` at `omarchy`, writing through a symlinked file. It replaces only fcitx5's stock `default` and `default-dark`, which a configtool save writes even when only the font changed, so a theme the user installed is kept. Theme switches never reselect it, so choosing fcitx5's own theme afterwards sticks.
+
+## RetroArch menu
+
+`omarchy-install-gaming-retroarch` sets RetroArch to RGUI, its 240-line pixel menu, with a custom preset at `~/.config/retroarch/omarchy/rgui-theme.cfg`. `omarchy-theme-set-retroarch` writes that preset on every theme switch, and does nothing on a machine without `~/.config/retroarch`: the menu's text colors, and a Sunset Grid wallpaper drawn from the palette for each menu aspect ratio the installer can pick (4:3, 16:9, 16:10, 21:9). RGUI silently drops a wallpaper that is not exactly its framebuffer size (320, 426, 384 and 560 by 240), and names each ratio's wallpaper with its own preset key. The sun sits low on the right so the box art RGUI shows top-right in a playlist stays clear of it. RetroArch reads the preset at startup and rewrites `retroarch.cfg` when it exits, so a switch shows on its next launch and nothing here edits `retroarch.cfg`.
 
 ## Qt apps
 

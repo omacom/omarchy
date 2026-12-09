@@ -38,6 +38,9 @@
 #   Writes only when /sys/kernel/mm/transparent_hugepage/enabled and
 #   khugepaged/defrag exist; systemd-tmpfiles ignores them cleanly on kernels
 #   built without THP.
+# etc/tmpfiles.d/omarchy-chromium.conf
+#   Excludes Chromium and Chrome runtime singleton directories in /tmp from
+#   age-based tmpfiles cleanup, preventing SingletonCookie deletion.
 # etc/sysctl.d/99-omarchy-desktop.conf
 #   Desktop VM and networking defaults shared across platforms; uses a leading
 #   "-" on kernel.split_lock_mitigate so systemd-sysctl ignores it cleanly on
@@ -46,3 +49,14 @@
 #   Matches APST-capable NVMe controllers only (SUBSYSTEM=="nvme",
 #   KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us"); inert on
 #   machines without APST-capable NVMe storage.
+# etc/udev/rules.d/71-omarchy-accel-uaccess.rules
+#   Tags DRM accelerator nodes (e.g. Intel NPU /dev/accel/accel*) with uaccess
+#   for the active local seat; inert on machines without /dev/accel/* devices.
+# etc/udev/rules.d/71-omarchy-tpm-uaccess.rules
+#   Tags the TPM resource manager (/dev/tpmrm*) with uaccess for the active
+#   local seat; inert on machines whose firmware exposes no TPM 2.0.
+# etc/udev/rules.d/99-omarchy-wifi-powersave.rules,
+# etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave
+#   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and
+#   Wi-Fi connect; decides at runtime from /sys/class/power_supply and the
+#   verified low-latency radio allowlist (inert on desktops and AC).
