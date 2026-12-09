@@ -562,6 +562,8 @@
   "boot.notice.restoreFailed.body": "Nothing changed: %1",
   "boot.runningSnapshot.title": "Running snapshot %1",
   "boot.runningSnapshot.body": "Changes made now are discarded at the next reboot. Click to make this snapshot the system.",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "No voice model is set up yet. Run 'omarchy models use best voice' in a terminal.",
   "weather.status": "%1  ·  Temp %2  ·  Wind %3",
   "weather.unavailable": "Weather unavailable",
   "webapp.iconPlaceholder": "Could not fetch favicon automatically. Enter PNG icon URL or icon name",

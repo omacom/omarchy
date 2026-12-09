@@ -52,6 +52,9 @@
 # etc/udev/rules.d/71-omarchy-accel-uaccess.rules
 #   Tags DRM accelerator nodes (e.g. Intel NPU /dev/accel/accel*) with uaccess
 #   for the active local seat; inert on machines without /dev/accel/* devices.
+# etc/udev/rules.d/71-omarchy-tpm-uaccess.rules
+#   Tags the TPM resource manager (/dev/tpmrm*) with uaccess for the active
+#   local seat; inert on machines whose firmware exposes no TPM 2.0.
 # etc/udev/rules.d/99-omarchy-wifi-powersave.rules,
 # etc/NetworkManager/dispatcher.d/90-omarchy-wifi-powersave
 #   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and

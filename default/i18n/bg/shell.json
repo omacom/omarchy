@@ -731,6 +731,15 @@
   "tray.title": "Икони в областта",
   "tray.unknown": "Неизвестно",
   "tray.unpin": "Откачи",
+  "voice.error": "Гласова грешка",
+  "voice.idle": "Неактивен",
+  "voice.listening": "Слуша",
+  "voice.speaking": "Говори",
+  "voice.tasks": {
+    "one": "%1 задача",
+    "other": "%1 задачи"
+  },
+  "voice.thinking": "Мисли",
   "weather.feels": "УСЕЩА СЕ",
   "weather.fetching": "Зареждане на прогнозата…",
   "weather.humid": "ВЛАЖНОСТ",

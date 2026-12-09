@@ -745,6 +745,16 @@
   "tray.title": "Pictograme bară",
   "tray.unknown": "Necunoscut",
   "tray.unpin": "Anulează fixarea",
+  "voice.error": "Eroare vocală",
+  "voice.idle": "Inactiv",
+  "voice.listening": "Ascultă",
+  "voice.speaking": "Vorbește",
+  "voice.tasks": {
+    "few": "%1 sarcini",
+    "one": "%1 sarcină",
+    "other": "%1 de sarcini"
+  },
+  "voice.thinking": "Gândește",
   "weather.feels": "SE SIMTE",
   "weather.fetching": "Se încarcă prognoza…",
   "weather.humid": "UMIDITATE",
