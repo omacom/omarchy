@@ -203,9 +203,10 @@ add_mix_value() {
   printf 'mix\037%s\037%s\037%s\037%s\037%s\n' "$token" "$fn" "$start" "$end" "$amount" >>"$mix_table"
 }
 
-# A readable color is the first color, moved toward the second only as far as
-# it takes to reach the contrast ratio against the third. One that already
-# reaches it is written back as it is.
+# A readable color is the first color, made lighter or darker with its hue
+# kept only as far as it takes to reach the contrast ratio against the third,
+# or moved toward the second when that cannot. One that already reaches it is
+# written back as it is.
 add_readable_value() {
   local token="$1"
   local content fn color_key toward_key on_key ratio color toward on
@@ -425,8 +426,25 @@ render_templates() {
       return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05)
     }
 
-    function readable(color, toward, on, ratio,    step, mixed) {
+    function scale_color(color, factor,    i, channel, out) {
+      out = "#"
+      for (i = 0; i < 3; i++) {
+        channel = int(hex_pair_to_int(substr(color, 2), 1 + i * 2) * factor + 0.5)
+        out = out sprintf("%02x", channel > 255 ? 255 : channel)
+      }
+      return out
+    }
+
+    # Scaling every channel alike lightens or darkens a color and keeps its
+    # hue and saturation, so a red stays red. Only a color that clips to its
+    # brightest before it reads is mixed toward the second color instead.
+    function readable(color, toward, on, ratio,    step, lighter, mixed) {
       if (contrast(color, on) >= ratio) return color
+      lighter = luminance(toward) > luminance(on)
+      for (step = 1; step < 100; step++) {
+        mixed = scale_color(color, lighter ? 100 / (100 - step) : (100 - step) / 100)
+        if (contrast(mixed, on) >= ratio) return mixed
+      }
       for (step = 1; step <= 100; step++) {
         mixed = mix_color(color, toward, step / 100)
         if (contrast(mixed, on) >= ratio) return mixed
