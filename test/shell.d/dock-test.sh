@@ -408,10 +408,13 @@ esac
 STUB
 : >"$TMPDIR/hyprctl.log"
 minimize 0xabc
-grep -qF 'batch dispatch hl.dsp.window.set_prop({ prop = "no_anim", value = "1", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
-  grep -qF 'prop = "no_anim", value = "1", window = "address:0xdef"' "$TMPDIR/hyprctl.log" &&
+move_batch=$(sed -n '/^batch /{p;q;}' "$TMPDIR/hyprctl.log")
+move_dispatch='hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })'
+before_move=${move_batch%%"$move_dispatch"*}
+[[ $before_move != "$move_batch" &&
+  $before_move == *'prop = "no_anim", value = "1", window = "address:0xabc"'* &&
+  $before_move == *'prop = "no_anim", value = "1", window = "address:0xdef"'* ]] &&
   ! grep -qF 'address:0x888' "$TMPDIR/hyprctl.log" &&
-  grep -qF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
   grep -qF 'hl.dsp.focus({ workspace = "3" })' "$TMPDIR/hyprctl.log" &&
   [[ $(tail -1 "$TMPDIR/hyprctl.log") == *'prop = "no_anim", value = "unset", window = "address:0xabc"'* ]] &&
   [[ $(tail -1 "$TMPDIR/hyprctl.log") == *'prop = "no_anim", value = "unset", window = "address:0xdef"'* ]] ||

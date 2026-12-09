@@ -11,19 +11,20 @@ clients=$(hyprctl clients -j) || exit 1
 
 if [[ -n ${1:-} ]]; then
   ADDRESS=$1
-  WORKSPACE=$(jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | .workspace.id) // empty' <<<"$clients")
 else
-  read -r ADDRESS WORKSPACE < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "")"')
+  ADDRESS=$(hyprctl activewindow -j | jq -r '.address // empty')
 fi
 
-[[ -n $ADDRESS && $WORKSPACE =~ ^-?[0-9]+$ ]] || exit 1
+[[ -n $ADDRESS ]] || exit 1
 
 mapfile -t WINDOWS < <(
-  jq -r --arg address "$ADDRESS" --argjson workspace "$WORKSPACE" '
-    [.[] | select((.mapped // true) and (.address == $address or .workspace.id == $workspace)) | .address | select(type == "string" and length > 0)] | unique[]
+  jq -r --arg address "$ADDRESS" '
+    def workspace_key: .workspace.address // .workspace.id;
+    (first(.[] | select(.address == $address) | workspace_key) // empty) as $workspace
+    | [.[] | select(.mapped != false and workspace_key == $workspace) | .address | select(type == "string" and length > 0)] | unique[]
   ' <<<"$clients"
 )
-(( ${#WINDOWS[@]} > 0 )) || WINDOWS=("$ADDRESS")
+(( ${#WINDOWS[@]} > 0 )) || exit 1
 
 enable_batch=()
 reset_batch=()

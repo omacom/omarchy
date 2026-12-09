@@ -796,10 +796,12 @@ run omarchy-hyprland-window-maximize 0xabc
   fail "maximize runs one batch for the toggle and one to clear no_anim" "$(cat "$fake/hyprctl.log")"
 first_batch=$(sed -n '1p' "$fake/hyprctl.log")
 second_batch=$(sed -n '2p' "$fake/hyprctl.log")
-[[ $first_batch == *'prop = "no_anim", value = "1", window = "address:0xabc"'* &&
-  $first_batch == *'prop = "no_anim", value = "1", window = "address:0xdef"'* &&
-  $first_batch != *'address:0x999'* &&
-  $first_batch == *'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0xabc" })'* ]] ||
+maximize_dispatch='hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0xabc" })'
+before_maximize=${first_batch%%"$maximize_dispatch"*}
+[[ $before_maximize != "$first_batch" &&
+  $before_maximize == *'prop = "no_anim", value = "1", window = "address:0xabc"'* &&
+  $before_maximize == *'prop = "no_anim", value = "1", window = "address:0xdef"'* &&
+  $first_batch != *'address:0x999'* ]] ||
   fail "maximize suppresses animation on the target workspace before toggling" "$first_batch"
 [[ $second_batch == *'prop = "no_anim", value = "unset", window = "address:0xabc"'* &&
   $second_batch == *'prop = "no_anim", value = "unset", window = "address:0xdef"'* &&
@@ -809,6 +811,19 @@ reset_logs
 run omarchy-hyprland-window-maximize
 grep -qF 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0xdef" })' "$fake/hyprctl.log" ||
   fail "maximize targets the active window when given no address" "$(cat "$fake/hyprctl.log")"
+reset_logs
+cat >"$fake/clients.json" <<'EOF'
+[
+  { "address": "0xabc", "workspace": { "address": "special:scratchpad" } },
+  { "address": "0xdef", "workspace": { "address": "special:scratchpad" } },
+  { "address": "0x999", "workspace": { "address": "special:qconsole" } }
+]
+EOF
+run omarchy-hyprland-window-maximize 0xabc
+first_batch=$(sed -n '1p' "$fake/hyprctl.log")
+[[ $first_batch == *'prop = "no_anim", value = "1", window = "address:0xdef"'*"$maximize_dispatch"* &&
+  $first_batch != *'address:0x999'* ]] ||
+  fail "maximize works in a named special workspace" "$first_batch"
 printf '[]\n' >"$fake/clients.json"
 pass "maximize suppresses workspace fade flashes and restores animation overrides"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
