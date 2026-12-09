@@ -213,6 +213,17 @@ case "${1:-}" in
       exit 1
     fi
     ;;
+  --check-hardware)
+    if [[ ${FAKE_HW_CHECK_UNSUPPORTED:-0} == "1" ]]; then
+      echo "Usage: omarchy-boot-secure --check | enable [--yes] | disable [--yes] [--force] | guard-sbctl | status | --version" >&2
+      exit 2
+    fi
+    if [[ ${FAKE_HW_CHECK_FAIL:-0} == "1" ]]; then
+      echo "Omarchy Secure Boot cannot be enabled on this machine:" >&2
+      printf "  - %s\n" "${FAKE_HW_CHECK_MSG:-No TPM 2.0 device found (/dev/tpmrm0).}" >&2
+      exit 1
+    fi
+    ;;
   status)
     case "${FAKE_STATUS_MODE:-not-enrolled}" in
       not-enrolled)
@@ -284,25 +295,14 @@ STUB
 
 cat >"$stub_bin/sudo" <<'STUB'
 #!/bin/bash
-if [[ ${1:-} == "-v" ]]; then
-  printf 'sudo -v\n' >>"${CALL_LOG:?}"
-  [[ ${FAKE_SUDO_FAIL:-0} == "1" ]] && exit 1
-  exit 0
-fi
 if [[ ${1:-} == "-n" && ${2:-} == "true" ]]; then
   [[ ${FAKE_SUDO_CACHED:-0} == "1" ]] && exit 0
   exit 1
 fi
-if [[ ${1:-} == "od" || ( ${1:-} == "test" && ${2:-} == "-s" ) ]]; then
-  printf 'sudo %s\n' "$*" >>"${CALL_LOG:?}"
-  target="${!#}"
-  if [[ ${FAKE_SUDO_UNREADABLE:-0} == "1" && -e $target && ! -r $target ]]; then
-    chmod u+r "$target"
-    "$@"
-    rc=$?
-    chmod a-r "$target"
-    exit "$rc"
-  fi
+printf 'sudo %s\n' "$*" >>"${CALL_LOG:?}"
+if [[ ${1:-} == "-v" ]]; then
+  [[ ${FAKE_SUDO_FAIL:-0} == "1" ]] && exit 1
+  exit 0
 fi
 exec "$@"
 STUB
@@ -387,8 +387,12 @@ omarchy-boot-switch --yes
 omarchy-system reboot
 EOF
   fail "Limine state checks, switches and reboots, in that order"
-! grep -q "omarchy-boot-secure" "$test_dir/limine.calls" ||
-  fail "Limine state must not touch Secure Boot before the switch"
+grep -qx "omarchy-boot-secure --check-hardware" "$test_dir/limine.calls" ||
+  fail "Limine state checks hardware eligibility via omarchy-boot-secure --check-hardware before switching"
+! grep -q "^sudo " "$test_dir/limine.calls" ||
+  fail "x86 Limine pre-switch hardware check does not require sudo" "$(cat "$test_dir/limine.calls")"
+! grep -qE "^omarchy-boot-secure (--check$|enable|disable|status)" "$test_dir/limine.calls" ||
+  fail "Limine state must not touch Secure Boot beyond --check-hardware before the switch"
 
 run_case limine-declined FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null
 ! grep -qE "omarchy-boot-switch --yes|omarchy-provision-next-boot" "$test_dir/limine-declined.calls" ||
@@ -783,83 +787,43 @@ pass "Cancel propagates 130 and choose errors stay non-130"
 # 14. ARM64 (aarch64) pre-switch guards, opt-in signed kernel install, and active subtitle
 setup_aarch64_hw() {
   local root=$1
-  mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/kernel/iommu_groups/0"
-  : >"$root/dev/tpmrm0"
-  echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
+  mkdir -p "$root/sys/kernel/iommu_groups/0"
 }
 
-# Missing TPM 2.0 on Limine aarch64 refuses BEFORE switching off Limine or deleting snapshots
-root="$test_dir/arm-no-tpm/root"
-mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0"
-if out=$(run_case arm-no-tpm FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
-  fail "aarch64 Limine without TPM 2.0 must exit non-zero"
-fi
-grep -q "No TPM 2.0 device found" <<<"$out" || fail "aarch64 missing TPM reports clear error" "$out"
-! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/arm-no-tpm.calls" ||
-  fail "aarch64 missing TPM must stop before switching off Limine"
-
-# TPM 2.0 without SHA-256 PCR bank refuses before switching
-root="$test_dir/arm-no-pcr/root"
-mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0" "$root/sys/kernel/iommu_groups/0"
-: >"$root/dev/tpmrm0"
-echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
-if out=$(run_case arm-no-pcr FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
-  fail "aarch64 Limine without SHA-256 PCR bank must exit non-zero"
-fi
-grep -q "pcr-sha256 missing" <<<"$out" || fail "aarch64 missing PCR bank reports clear error" "$out"
-! grep -q "omarchy-boot-switch" "$test_dir/arm-no-pcr.calls" ||
-  fail "aarch64 missing PCR bank must not invoke omarchy-boot-switch"
-
-write_iort_node() {
-  local path=$1 node_type=$2 hex
-  printf -v hex '\\x%02x\\x10\\x00' "$node_type"
-  # 64-byte IORT: magic="IORT", len=64, num_nodes=1, node_off=48, node_len=16
-  {
-    printf 'IORT\x40\x00\x00\x00'
-    head -c 28 /dev/zero
-    printf '\x01\x00\x00\x00\x30\x00\x00\x00\x00\x00\x00\x00'
-    printf '%b' "$hex"
-    head -c 13 /dev/zero
-  } >"$path"
-}
-
-# Missing IOMMU/SMMU refuses before switching (including ACPI IORT with no SMMU node)
-root="$test_dir/arm-no-iommu/root"
-mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
-: >"$root/dev/tpmrm0"
-echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
-write_iort_node "$root/sys/firmware/acpi/tables/IORT" 0
-if out=$(run_case arm-no-iommu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
-  fail "aarch64 Limine without SMMU in iommu_groups or IORT must exit non-zero"
-fi
-grep -q "Hardware IOMMU" <<<"$out" || fail "aarch64 missing IOMMU reports clear error" "$out"
-! grep -q "omarchy-boot-switch" "$test_dir/arm-no-iommu.calls" ||
-  fail "aarch64 missing IOMMU must not invoke omarchy-boot-switch"
-
-# Root-only ACPI IORT with an SMMUv3 node (type 4) satisfies the IOMMU check via sudo without iommu_groups
-root="$test_dir/arm-iort-smmu/root"
-mkdir -p "$root/sys/firmware/efi" "$root/dev" "$root/sys/class/tpm/tpm0/pcr-sha256" "$root/sys/firmware/acpi/tables"
-: >"$root/dev/tpmrm0"
-echo "2" >"$root/sys/class/tpm/tpm0/tpm_version_major"
-write_iort_node "$root/sys/firmware/acpi/tables/IORT" 4
-chmod 000 "$root/sys/firmware/acpi/tables/IORT"
-out=$(run_case arm-iort-smmu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_SUDO_UNREADABLE=1 FAKE_CONFIRM_ANSWERS=no)
-chmod 644 "$root/sys/firmware/acpi/tables/IORT"
-grep -q "Step 1 of 3" <<<"$out" || fail "aarch64 root-only ACPI IORT with SMMUv3 node passes IOMMU preflight" "$out"
-grep -qx "sudo -v" "$test_dir/arm-iort-smmu.calls" ||
-  fail "aarch64 root-only ACPI IORT authenticates sudo before reading" "$(cat "$test_dir/arm-iort-smmu.calls")"
-grep -q "sudo od -An -v -tu1 .*/sys/firmware/acpi/tables/IORT" "$test_dir/arm-iort-smmu.calls" ||
-  fail "aarch64 ACPI IORT table must be read via sudo" "$(cat "$test_dir/arm-iort-smmu.calls")"
-
-# Active DKMS module refuses before switching
-root="$test_dir/arm-dkms/root"
+# Hardware/DKMS failure from omarchy-boot-secure --check-hardware refuses BEFORE switching off Limine
+root="$test_dir/arm-hw-fail/root"
 setup_aarch64_hw "$root"
-if out=$(run_case arm-dkms FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_PACMAN_QQ="foo-dkms" 2>&1); then
-  fail "aarch64 Limine with active DKMS package must exit non-zero"
+if out=$(run_case arm-hw-fail FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=0 FAKE_HW_CHECK_FAIL=1 2>&1); then
+  fail "aarch64 Limine with failing --check-hardware must exit non-zero"
 fi
-grep -q "foo-dkms" <<<"$out" || fail "aarch64 DKMS failure names the module" "$out"
-! grep -q "omarchy-boot-switch" "$test_dir/arm-dkms.calls" ||
-  fail "aarch64 DKMS failure must not invoke omarchy-boot-switch"
+grep -q "No TPM 2.0 device found" <<<"$out" || fail "aarch64 hardware check preserves omarchy-boot-secure error" "$out"
+grep -q "linux-omarchy-efi-signed" <<<"$out" || fail "aarch64 preflight also reports missing signed kernel alongside hardware failure" "$out"
+! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/arm-hw-fail.calls" ||
+  fail "aarch64 failing hardware check must stop before switching off Limine"
+
+# Root-only ACPI IORT without iommu_groups authenticates sudo and runs sudo omarchy-boot-secure --check-hardware
+root="$test_dir/arm-iort-smmu/root"
+mkdir -p "$root/sys/firmware/acpi/tables"
+: >"$root/sys/firmware/acpi/tables/IORT"
+chmod 000 "$root/sys/firmware/acpi/tables/IORT"
+out=$(run_case arm-iort-smmu FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=no)
+chmod 644 "$root/sys/firmware/acpi/tables/IORT"
+grep -q "Step 1 of 3" <<<"$out" || fail "aarch64 root-only ACPI IORT passes preflight via sudo --check-hardware" "$out"
+grep -qx "sudo -v" "$test_dir/arm-iort-smmu.calls" ||
+  fail "aarch64 root-only ACPI IORT authenticates sudo before calling --check-hardware" "$(cat "$test_dir/arm-iort-smmu.calls")"
+grep -qx "sudo omarchy-boot-secure --check-hardware" "$test_dir/arm-iort-smmu.calls" ||
+  fail "aarch64 root-only ACPI IORT runs omarchy-boot-secure --check-hardware via sudo" "$(cat "$test_dir/arm-iort-smmu.calls")"
+
+# Populated iommu_groups on aarch64 skips sudo even when IORT is root-only
+root="$test_dir/arm-iommu-no-sudo/root"
+mkdir -p "$root/sys/kernel/iommu_groups/0" "$root/sys/firmware/acpi/tables"
+: >"$root/sys/firmware/acpi/tables/IORT"
+chmod 000 "$root/sys/firmware/acpi/tables/IORT"
+out=$(run_case arm-iommu-no-sudo FAKE_AARCH64=1 FAKE_BACKEND=limine FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=no)
+chmod 644 "$root/sys/firmware/acpi/tables/IORT"
+grep -q "Step 1 of 3" <<<"$out" || fail "aarch64 with populated iommu_groups enters step 1" "$out"
+! grep -q "^sudo " "$test_dir/arm-iommu-no-sudo.calls" ||
+  fail "aarch64 with populated iommu_groups does not require sudo for --check-hardware" "$(cat "$test_dir/arm-iommu-no-sudo.calls")"
 
 # Missing linux-omarchy-efi-signed in configured repos (e.g. rc/stable before promotion) refuses before switching
 root="$test_dir/arm-no-repo-pkg/root"
@@ -973,6 +937,7 @@ write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
 out=$(run_case arm-matching-unimported FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_KERNEL_VER=7.3.6-32 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_EFI_SIGNED_INSTALLED_BUILT_FOR=7.3.6-32 FAKE_EFI_SIGNED_AVAILABLE=0 FAKE_CONFIRM_ANSWERS=yes,no)
 diff <(grep -E '^(omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-matching-unimported.calls") - <<'EOF' ||
+omarchy-boot-secure --check-hardware
 omarchy-boot-rebuild linux-omarchy
 omarchy-boot-secure --check
 omarchy-boot-secure enable --yes
@@ -1043,6 +1008,7 @@ write_efivar "$root" SetupMode 1
 out=$(run_case arm-install-efi-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_CONFIRM_ANSWERS=yes,yes,no)
 grep -q "Install signed ARM64 kernel" <<<"$out" || fail "aarch64 systemd-boot prompts to install linux-omarchy-efi-signed"
 diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed.calls") - <<'EOF' ||
+omarchy-boot-secure --check-hardware
 omarchy-pkg-add linux-omarchy-efi-signed
 omarchy-boot-secure --check
 omarchy-boot-secure enable --yes
@@ -1056,28 +1022,31 @@ write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
 out=$(run_case arm-install-efi-signed-old-hook FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_HOOK_IMPORTS_SIGNED=0 FAKE_CONFIRM_ANSWERS=yes,yes,no)
 diff <(grep -E '^(omarchy-pkg-add|omarchy-boot-rebuild|omarchy-boot-secure) ' "$test_dir/arm-install-efi-signed-old-hook.calls") - <<'EOF' ||
+omarchy-boot-secure --check-hardware
 omarchy-pkg-add linux-omarchy-efi-signed
+omarchy-boot-secure --check-hardware
 omarchy-boot-rebuild linux-omarchy
 omarchy-boot-secure --check
 omarchy-boot-secure enable --yes
 EOF
   fail "aarch64 rebuilds linux-omarchy before --check when pacman hook did not import vmlinuz.efi.signed"
 
-# systemd-boot aarch64 missing TPM 2.0 refuses BEFORE installing linux-omarchy-efi-signed
+# systemd-boot aarch64 failing --check-hardware refuses BEFORE installing linux-omarchy-efi-signed
 root="$test_dir/arm-sdboot-no-tpm/root"
-mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0"
-if out=$(run_case arm-sdboot-no-tpm FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 2>&1); then
-  fail "aarch64 systemd-boot without TPM 2.0 must exit non-zero"
+setup_aarch64_hw "$root"
+if out=$(run_case arm-sdboot-no-tpm FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=0 FAKE_EFI_SIGNED_AVAILABLE=1 FAKE_HW_CHECK_FAIL=1 2>&1); then
+  fail "aarch64 systemd-boot with failing --check-hardware must exit non-zero"
 fi
 ! grep -q "omarchy-pkg-add" "$test_dir/arm-sdboot-no-tpm.calls" ||
-  fail "aarch64 systemd-boot without TPM 2.0 must not install linux-omarchy-efi-signed"
+  fail "aarch64 systemd-boot without eligible hardware must not install linux-omarchy-efi-signed"
 
 # A signed image missing from the store still requires eligible hardware before rebuilding.
 root="$test_dir/arm-sdboot-no-tpm-signed/root"
-mkdir -p "$root/sys/firmware/efi" "$root/sys/kernel/iommu_groups/0" "$root/usr/lib/modules/7.3.6-32-omarchy"
+setup_aarch64_hw "$root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy"
 echo "signed" >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
-if out=$(run_case arm-sdboot-no-tpm-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=1 FAKE_CHECK_FAIL=1 2>&1); then
-  fail "aarch64 systemd-boot without TPM 2.0 must exit non-zero"
+if out=$(run_case arm-sdboot-no-tpm-signed FAKE_AARCH64=1 FAKE_BACKEND=systemd-boot FAKE_EFI_SIGNED_INSTALLED=1 FAKE_HW_CHECK_FAIL=1 2>&1); then
+  fail "aarch64 systemd-boot without eligible hardware must exit non-zero"
 fi
 grep -q "No TPM 2.0 device found" <<<"$out" || fail "aarch64 systemd-boot explains missing TPM 2.0"
 ! grep -q "^omarchy-boot-rebuild " "$test_dir/arm-sdboot-no-tpm-signed.calls" ||
@@ -1170,3 +1139,20 @@ rc=0; OMARCHY_PRESENTATION=1 run_case redraw-disable FAKE_SUDO_CACHED=1 FAKE_STA
 grep -qx "omarchy-show-logo" "$test_dir/redraw-disable.calls" ||
   fail "presentation mode redraws logo before Turn off Secure Boot in UEFI first" "$(cat "$test_dir/redraw-disable.calls")"
 pass "Presentation mode redraws header after sudo and before disable instructions"
+# 18. x86 Limine delegates hardware/DKMS eligibility to omarchy-boot-secure --check-hardware
+if out=$(run_case x86-hw-fail FAKE_BACKEND=limine FAKE_HW_CHECK_FAIL=1 FAKE_HW_CHECK_MSG="Active DKMS modules (foo-dkms) cannot load under lockdown=integrity." 2>&1); then
+  fail "x86 Limine with failing --check-hardware must exit non-zero"
+fi
+grep -q "foo-dkms" <<<"$out" || fail "x86 Limine surfaces omarchy-boot-secure --check-hardware output" "$out"
+! grep -qE "omarchy-boot-switch|gum confirm|^sudo " "$test_dir/x86-hw-fail.calls" ||
+  fail "x86 Limine hardware failure must stop before sudo, confirm, and switching" "$(cat "$test_dir/x86-hw-fail.calls")"
+
+if out=$(run_case x86-old-boot-secure FAKE_BACKEND=limine FAKE_HW_CHECK_UNSUPPORTED=1 2>&1); then
+  fail "older omarchy-boot-secure without --check-hardware must exit non-zero before switching"
+fi
+grep -q "Update omarchy-boot-secure before enabling Secure Boot" <<<"$out" ||
+  fail "older omarchy-boot-secure reports update guidance" "$out"
+! grep -q "Usage:" <<<"$out" || fail "older omarchy-boot-secure hides raw usage text" "$out"
+! grep -qE "omarchy-boot-switch|gum confirm" "$test_dir/x86-old-boot-secure.calls" ||
+  fail "older omarchy-boot-secure must not invoke omarchy-boot-switch"
+pass "x86 Limine delegates pre-switch eligibility to omarchy-boot-secure --check-hardware"
