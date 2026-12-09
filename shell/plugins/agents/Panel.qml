@@ -435,6 +435,8 @@ Panel {
     { providerId: "muse", providerName: "Muse", group: "subscription", printsPage: true },
     { providerId: "cursor", providerName: "Cursor", group: "subscription" },
     { providerId: "copilot", providerName: "Copilot", group: "subscription", limitsElsewhere: true },
+    // Devin signs in through its own CLI in a terminal, like Kimi.
+    { providerId: "devin", providerName: "Devin", group: "subscription", terminalLogin: true, limitsElsewhere: true },
     { providerId: "more-subscriptions", providerName: Commons.I18n.t("agents.more"), group: "subscription", more: "moreSubscriptions" },
     { providerId: "fireworks", providerName: "Fireworks", group: "provider" },
     { providerId: "opencode", providerName: "OpenCode", group: "provider", printsPage: true },
@@ -1135,6 +1137,10 @@ Panel {
     if (id === "kimi") {
       Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
                      'omarchy-install-ai-cli kimi && kimi login && { omarchy-shell omarchy.agents showAgent kimi true >/dev/null 2>&1 || true; } && { omarchy-agent-launcher kimi || true; } && { omarchy-agent-usage-update --force kimi || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select kimi; }'])
+    }
+    if (id === "devin") {
+      Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
+                     'omarchy-install-ai-cli devin && devin auth login && { omarchy-shell omarchy.agents showAgent devin true >/dev/null 2>&1 || true; } && { omarchy-agent-launcher devin || true; } && { omarchy-agent-usage-update --force devin || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select devin; }'])
     }
   }
 
