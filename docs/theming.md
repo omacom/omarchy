@@ -167,6 +167,14 @@ percentage:
 {{ mix_rgb color0 color7 50 }}
 ```
 
+`readable` keeps a color legible: it moves the first color toward the second
+only as far as it takes to reach the contrast ratio against the third. A color
+that already reaches it comes back unchanged:
+
+```text
+{{ readable red foreground background 4.5 }}
+```
+
 ### Gradient helpers
 
 Some theme keys can be either a solid color or a Hyprland-style gradient:
