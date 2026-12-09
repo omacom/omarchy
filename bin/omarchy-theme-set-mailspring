@@ -40,12 +40,17 @@ MODE=${C[mode]:-dark}
 PKG_NAME="omarchy-$MODE"
 PKG_DIR="$MAILSPRING_DIR/packages/$PKG_NAME"
 
-mkdir -p "$PKG_DIR/styles"
+# Both packages exist so both of Mailspring's mode choices can point at them,
+# and a live switch to the other mode lands on an Omarchy package. Until a
+# theme of that mode is applied, its package only carries the stock variables.
+for mode in dark light; do
+  dir="$MAILSPRING_DIR/packages/omarchy-$mode"
+  mkdir -p "$dir/styles"
 
-cat >"$PKG_DIR/package.json" <<EOF
+  cat >"$dir/package.json" <<EOF
 {
-  "name": "$PKG_NAME",
-  "displayName": "Omarchy (${MODE^})",
+  "name": "omarchy-$mode",
+  "displayName": "Omarchy (${mode^})",
   "theme": "ui",
   "version": "1.0.0",
   "description": "Generated from the current Omarchy theme palette",
@@ -53,6 +58,11 @@ cat >"$PKG_DIR/package.json" <<EOF
   "private": true
 }
 EOF
+
+  if [[ ! -f $dir/styles/ui-variables.less ]]; then
+    echo "@import 'base/ui-variables';" >"$dir/styles/ui-variables.less"
+  fi
+done
 
 write_dark_styles() {
   # Modeled on Mailspring's stock ui-dark theme, with the Omarchy palette
@@ -209,13 +219,15 @@ fi
 # closed via compositor keybindings), and they only appear in the frameless
 # "hamburger" menubar mode. Written even when a theme ships its own
 # mailspring.less, since this is platform idiom rather than palette.
-cat >"$PKG_DIR/styles/omarchy-linux.less" <<'EOF'
+for mode in dark light; do
+  cat >"$MAILSPRING_DIR/packages/omarchy-$mode/styles/omarchy-linux.less" <<'EOF'
 .toolbar-window-controls {
   display: none;
 }
 EOF
+done
 
-# Point Mailspring's automatic mode at the generated package, and swap the
+# Point both of Mailspring's mode choices at the Omarchy packages, and swap the
 # native Electron menu bar (grey, unthemable) for the in-app hamburger menu
 # unless the user has picked a menubar style themselves. Only touch config
 # while the app is closed: a running instance rewrites config.json from
@@ -225,13 +237,18 @@ if pgrep -x mailspring >/dev/null || pgrep -f 'lib/mailspring/app\.asar' >/dev/n
   exit 0
 fi
 
-config_tmp=$(mktemp)
-if jq --arg mode "$MODE" --arg pkg "$PKG_NAME" '
+# Replace the file a symlinked config points at, keeping the link and the
+# file's permissions.
+config_target=$(realpath "$CONFIG_FILE")
+config_tmp=$(mktemp "$config_target.XXXXXX")
+if jq '
   ."*".core.theme = "ui-automatic" |
-  ."*".core.appearance[$mode + "ThemeName"] = $pkg |
+  ."*".core.appearance.darkThemeName = "omarchy-dark" |
+  ."*".core.appearance.lightThemeName = "omarchy-light" |
   ."*".core.workspace.menubarStyle //= "hamburger"
-' "$CONFIG_FILE" >"$config_tmp"; then
-  mv "$config_tmp" "$CONFIG_FILE"
+' "$config_target" >"$config_tmp"; then
+  chmod --reference="$config_target" "$config_tmp"
+  mv "$config_tmp" "$config_target"
 else
   rm -f "$config_tmp"
 fi
