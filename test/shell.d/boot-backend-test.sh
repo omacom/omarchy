@@ -104,6 +104,20 @@ pass "Limine refresh stops after a failed copy"
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
 pass "an Apple Silicon Mac boots Limine only once it activated it"
 
+# The Googlebook cannot use either UEFI loader, even with their tools and
+# markers installed. Neither a stale switch phase nor --managed changes that.
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-hw-aarch64-googlebook"
+chmod +x "$tmp/bin/omarchy-hw-aarch64-googlebook"
+touch "$tmp/marker"
+for phase in absent active promoted staged trial trial-failed; do
+  rm -f "$tmp/store/state"
+  [[ $phase == absent ]] || echo "phase=$phase" >"$tmp/store/state"
+  [[ $(backend) == none && $(backend --managed) == none ]] ||
+    fail "a Googlebook rejects incidental UEFI boot state ($phase)"
+done
+rm -f "$tmp/store/state" "$tmp/bin/omarchy-hw-aarch64-googlebook"
+pass "a Googlebook always uses its platform boot chain, never incidental UEFI tooling"
+
 rm "$tmp/bin/limine-entry-tool"
 touch "$tmp/marker"
 [[ $(backend) == systemd-boot ]] || fail "a machine installed with systemd-boot boots it, store or not" "$(backend)"

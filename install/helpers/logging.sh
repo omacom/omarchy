@@ -89,6 +89,20 @@ omarchy_leaf_platform() {
       _platform_out=aarch64
       return 0
       ;;
+    # Share only audited non-audio leaves with Mica. Firmware extraction, OEM
+    # package resolution, DSP hibernation and UEFI setup remain Qualcomm-only.
+    hardware/qualcomm/camera.sh | \
+      hardware/qualcomm/initramfs.sh | \
+      hardware/qualcomm/reboot-watchdog.sh | \
+      hardware/qualcomm/powerprofiles-floor.sh | \
+      user/hardware/qualcomm/video-decode.sh)
+      _platform_out="aarch64-qualcomm aarch64-googlebook"
+      return 0
+      ;;
+    hardware/googlebook/*)
+      _platform_out=aarch64-googlebook
+      return 0
+      ;;
     hardware/qualcomm/* | \
       hardware/anduril/* | \
       hardware/acer/fix-acer-aspire-16-ai-speakers.sh | \
@@ -157,7 +171,8 @@ omarchy_skip_leaf() {
     fi
   fi
 
-  [[ $_omarchy_hw_platform != "$required" ]]
+  # A leaf may name several platforms, separated by spaces.
+  [[ " $required " != *" $_omarchy_hw_platform "* ]]
 }
 
 run_logged() {

@@ -9,6 +9,13 @@
 # boot images have to be kept current: both while a switch is on trial, when
 # the firmware still starts Limine but systemd-boot is staged next to it.
 
+# Googlebooks always boot Android-format images through Depthcharge. Incidental
+# UEFI tooling or stale boot-store markers cannot make either loader usable.
+if command -v omarchy-hw-aarch64-googlebook >/dev/null && omarchy-hw-aarch64-googlebook; then
+  echo none
+  exit 0
+fi
+
 state=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/state
 phase=$(sed -n 's/^phase=//p' "$state" 2>/dev/null | tail -1)
 limine_gate=${OMARCHY_LIMINE_GATE:-/var/lib/omarchy/limine.enabled}

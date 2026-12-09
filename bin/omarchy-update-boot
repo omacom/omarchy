@@ -29,7 +29,11 @@ resolved=$(omarchy-lifecycle-dispatch --resolve "$operation" 2>"$errors") || sta
 # 3: the platform's boot package is not installed at all. Such a machine
 # predates it and boots a chain the package does not manage, so verification
 # warns instead of failing every update until the package is installed.
-if (( status == 3 )); then
+if (( status == 3 )) && omarchy-hw-aarch64-googlebook; then
+  cat "$errors" >&2
+  echo "Mica boot verification requires omarchy-googlebook-boot; the update is not verified." >&2
+  exit 1
+elif (( status == 3 )); then
   echo -e "\e[33m\n$(sed 's/^Error: //' "$errors")\n$(omarchy-i18n update.bootNotVerified)\e[0m" >&2
 elif (( status != 0 )); then
   cat "$errors" >&2

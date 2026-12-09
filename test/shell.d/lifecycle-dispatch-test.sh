@@ -345,3 +345,38 @@ if unshare --user --map-root-user true 2>/dev/null; then
 else
   skip "no unprivileged user namespace; skipping the root refusal of the user operations"
 fi
+
+# A Snapdragon Googlebook registers omarchy-googlebook-boot for the same required
+# operations as the Mac, and keeps setup and the app hooks no-ops; a Snapdragon
+# laptop that boots Limine keeps every operation a no-op.
+fake_platform "$tmp/aarch64-googlebook" aarch64-googlebook
+fake_platform "$tmp/aarch64-qualcomm" aarch64-qualcomm
+googlebook=$tmp/googlebook
+implementation=usr/lib/omarchy/googlebook-boot
+install_implementation "$googlebook"
+install_setup "$googlebook" usr/lib/omarchy/googlebook-boot
+mac_too=$tmp/mac-too
+cp -a "$with_mac" "$mac_too"
+implementation=usr/lib/omarchy/mac-boot install_implementation "$tmp/mac-only"
+for operation in "${operations[@]}"; do
+  rm -f "$tmp/ran"
+  on aarch64-googlebook "$googlebook" "$operation" first || fail "googlebook: $operation runs its entrypoint"
+  [[ $(cat "$tmp/ran") == "$operation first" ]] || fail "googlebook: $operation passes its arguments" "$(cat "$tmp/ran")"
+  resolved=$(on aarch64-googlebook "$googlebook" --resolve "$operation") &&
+    [[ $resolved == "$googlebook/usr/lib/omarchy/googlebook-boot/$operation" ]] ||
+    fail "googlebook: $operation resolves in omarchy-googlebook-boot's directory" "$resolved"
+  status=0
+  output=$(on aarch64-googlebook "$tmp/mac-only" "$operation" 2>&1) || status=$?
+  (( status == 3 )) && [[ $output == "Error: $operation on aarch64-googlebook needs omarchy-googlebook-boot, which provides /usr/lib/omarchy/googlebook-boot/$operation; it is not installed" ]] ||
+    fail "googlebook: required $operation never falls back to the generic path or the Mac's package" "status $status: $output"
+  output=$(on aarch64-qualcomm "$googlebook" "$operation" 2>&1) && [[ -z $output ]] ||
+    fail "qualcomm: $operation stays a no-op beside Googlebook entrypoints" "$output"
+done
+for operation in "${setup_operations[@]}"; do
+  rm -f "$tmp/ran"
+  output=$(on aarch64-googlebook "$googlebook" "$operation" 2>&1) && [[ -z $output && ! -e $tmp/ran ]] ||
+    fail "googlebook: $operation runs nothing, not even an entrypoint in omarchy-googlebook-boot's directory" "$output"
+  output=$(on aarch64-googlebook "$mac_too" "$operation" 2>&1) && [[ -z $output ]] ||
+    fail "googlebook: $operation is a no-op, Mac entrypoints or not" "$output"
+done
+pass "googlebook: the boot operations need omarchy-googlebook-boot, setup and app hooks are no-ops, and Snapdragon laptops keep their no-ops"
