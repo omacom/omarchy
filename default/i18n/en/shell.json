@@ -775,5 +775,14 @@
   "circle.removeConfirm": "Remove?",
   "circle.copied": "Copied %1",
   "circle.addFailed": "Couldn't add %1",
-  "circle.actionFailed": "Circle action failed"
+  "circle.actionFailed": "Circle action failed",
+  "voice.error": "Voice Error",
+  "voice.idle": "Idle",
+  "voice.listening": "Listening",
+  "voice.speaking": "Speaking",
+  "voice.tasks": {
+    "one": "%1 task",
+    "other": "%1 tasks"
+  },
+  "voice.thinking": "Thinking"
 }

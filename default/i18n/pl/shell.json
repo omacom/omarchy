@@ -759,6 +759,17 @@
   "tray.title": "Ikony zasobnika",
   "tray.unknown": "Nieznane",
   "tray.unpin": "Odepnij",
+  "voice.error": "Błąd głosu",
+  "voice.idle": "Bezczynny",
+  "voice.listening": "Słuchanie",
+  "voice.speaking": "Mówienie",
+  "voice.tasks": {
+    "few": "%1 zadania",
+    "many": "%1 zadań",
+    "one": "%1 zadanie",
+    "other": "%1 zadania"
+  },
+  "voice.thinking": "Myślenie",
   "weather.feels": "ODCZUWALNA",
   "weather.fetching": "Pobieranie prognozy…",
   "weather.humid": "WILGOTNOŚĆ",

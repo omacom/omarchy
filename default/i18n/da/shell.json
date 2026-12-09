@@ -731,6 +731,15 @@
   "tray.title": "Bakkeikoner",
   "tray.unknown": "Ukendt",
   "tray.unpin": "Frigør",
+  "voice.error": "Stemmefejl",
+  "voice.idle": "Inaktiv",
+  "voice.listening": "Lytter",
+  "voice.speaking": "Taler",
+  "voice.tasks": {
+    "one": "%1 opgave",
+    "other": "%1 opgaver"
+  },
+  "voice.thinking": "Tænker",
   "weather.feels": "FØLES",
   "weather.fetching": "Henter vejrudsigt…",
   "weather.humid": "FUGT",

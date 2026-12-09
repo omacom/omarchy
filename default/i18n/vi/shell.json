@@ -717,6 +717,14 @@
   "tray.title": "Biểu tượng khay",
   "tray.unknown": "Không rõ",
   "tray.unpin": "Bỏ ghim",
+  "voice.error": "Lỗi giọng nói",
+  "voice.idle": "Đang chờ",
+  "voice.listening": "Đang nghe",
+  "voice.speaking": "Đang nói",
+  "voice.tasks": {
+    "other": "%1 nhiệm vụ"
+  },
+  "voice.thinking": "Đang suy nghĩ",
   "weather.feels": "CẢM NHẬN",
   "weather.fetching": "Đang tải dự báo…",
   "weather.humid": "ĐỘ ẨM",

@@ -745,6 +745,16 @@
   "tray.title": "סמלי מגש",
   "tray.unknown": "לא ידוע",
   "tray.unpin": "הסר הצמדה",
+  "voice.error": "שגיאת קול",
+  "voice.idle": "ממתין",
+  "voice.listening": "מקשיב",
+  "voice.speaking": "מדבר",
+  "voice.tasks": {
+    "one": "משימה אחת",
+    "other": "%1 משימות",
+    "two": "שתי משימות"
+  },
+  "voice.thinking": "חושב",
   "weather.feels": "מרגיש כמו",
   "weather.fetching": "טוען תחזית…",
   "weather.humid": "לחות",

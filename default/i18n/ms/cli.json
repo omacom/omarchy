@@ -553,6 +553,8 @@
   "update.systemPackages": "Kemas kini pakej sistem",
   "update.waitingKeyringSync": "Menunggu %1 selesai sebelum mengemas kini...",
   "update.whatsNew": "Apa yang baharu: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Tiada model suara disediakan lagi. Jalankan 'omarchy models use best voice' dalam terminal.",
   "weather.status": "%1  ·  Suhu %2  ·  Angin %3",
   "weather.unavailable": "Cuaca tidak tersedia",
   "webapp.iconPlaceholder": "Tidak dapat mengambil favicon secara automatik. Masukkan URL ikon PNG atau nama ikon",

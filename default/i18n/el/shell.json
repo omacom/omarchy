@@ -731,6 +731,15 @@
   "tray.title": "Εικονίδια περιοχής ειδοποιήσεων",
   "tray.unknown": "Άγνωστο",
   "tray.unpin": "Ξεκαρφίτσωση",
+  "voice.error": "Σφάλμα φωνής",
+  "voice.idle": "Αναμονή",
+  "voice.listening": "Ακρόαση",
+  "voice.speaking": "Ομιλία",
+  "voice.tasks": {
+    "one": "%1 εργασία",
+    "other": "%1 εργασίες"
+  },
+  "voice.thinking": "Σκέψη",
   "weather.feels": "ΑΙΣΘΗΣΗ",
   "weather.fetching": "Λήψη πρόγνωσης…",
   "weather.humid": "ΥΓΡΑΣΙΑ",

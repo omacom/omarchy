@@ -223,6 +223,15 @@
   "appearance.windows.one-window-ratio-off": {
     "label": "1-Window Ratio Off"
   },
+  "appearance.voice-effect": {
+    "label": "Voice Effect"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonic Ribbons"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Eclipse Halo"
+  },
   "appearance.branding": {
     "label": "Branding"
   },
@@ -580,6 +589,16 @@
   },
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
+  },
+  "setup.default.voice": {
+    "label": "Voice",
+    "title": "Default Voice"
+  },
+  "setup.default.voice.woman": {
+    "label": "Woman"
+  },
+  "setup.default.voice.man": {
+    "label": "Man"
   },
   "setup.default.terminal": {
     "label": "Terminal",
