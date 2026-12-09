@@ -1,9 +1,9 @@
 // Omarchy Voice Effect · Eclipse Halo
 //
-// A subtle hollow ring of glowing light floating in the lower-right corner
-// with a tight two-tone corona and fine motes. It breathes while listening,
-// sends a comet around the rim while thinking, and ripples organically while
-// speaking.
+// A ring of characters spinning in the lower-right corner, an ASCII torus
+// shaded by the light it catches. It turns slowly at rest, brightens and
+// quickens with the user's voice while listening, spins fast while thinking,
+// and swells with the syllables while speaking.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -28,8 +28,7 @@ Item {
   readonly property color ink: hud ? hud.ink : Commons.Color.popups.text
   readonly property color mist: hud ? hud.mist : Commons.Color.background
 
-  readonly property int haloSize: Style.space(104)
-  readonly property int ringRadius: Style.space(18)
+  readonly property int haloSize: Style.space(128)
   readonly property int wordsWidth: Style.space(260)
   readonly property int stopSize: Style.space(20)
   readonly property real tracking: Style.spaceReal(1.2)
@@ -81,7 +80,12 @@ Item {
       height: tall + Style.space(80)
     }
 
-    // ── Ring ───────────────────────────────────────────────────────────────
+    // ── Torus ──────────────────────────────────────────────────────────────
+    // A spinning ring drawn in characters, as terminals drew 3D before
+    // pixels: every point of a torus is projected into a character grid, the
+    // nearest one wins each cell, and the light it catches picks how dense its
+    // character is. Rows run from the theme's ink at the top to its accent at
+    // the bottom.
     Canvas {
       id: glow
       anchors.right: parent.right
@@ -89,13 +93,14 @@ Item {
       width: effect.haloSize
       height: effect.haloSize
 
-      readonly property real hair: Math.max(0.8, Style.spaceReal(0.85))
-
-      function dot(ctx, x, y, radius) {
-        ctx.beginPath()
-        ctx.arc(x, y, radius, 0, 2 * Math.PI)
-        ctx.fill()
-      }
+      readonly property string ramp: ".,-~:;=!*#$@"
+      readonly property int cols: 30
+      readonly property int rows: 17
+      // Angles accumulate between frames, so a phase that spins faster speeds
+      // the ring up instead of jumping it to a new position.
+      property real spinA: 1.0
+      property real spinB: 0.4
+      property real lastPaint: 0
 
       onPaint: {
         var h = effect.hud
@@ -103,169 +108,88 @@ Item {
         var ctx = getContext("2d")
         ctx.reset()
         ctx.clearRect(0, 0, width, height)
-        var w = width
-        var ht = height
-        var turn = h.turn
         var L = h.listening
         var T = h.thinking
         var S = h.speaking
         var R = h.resting
-        var breath = 0.5 + 0.5 * Math.sin(turn * 4)
+        var turn = h.turn
         var syllable = 0.72 + 0.28 * Math.sin(turn * 11) * Math.sin(turn * 3 + 1.0)
-        // The user's voice while listening: the rim carries it as a wave, newest
-        // at the top and travelling down both sides as it fades.
+        // The user's voice while listening, already gated on the room's noise.
         var V = L * h.voiceLevel
-        var energy = R * 0.38 + L * (0.55 + 0.18 * breath) + T * 0.68 + S * (0.78 + 0.18 * syllable) + 0.2 * V
-        var c = w / 2
-        var r0 = effect.ringRadius
-        var full = 2 * Math.PI
 
-        // Soft mist inside the ring so it stays hollow over any window.
-        ctx.globalCompositeOperation = "source-over"
-        var moon = ctx.createRadialGradient(c, c, 0, c, c, r0 * 1.08)
-        moon.addColorStop(0.0, Util.alpha(h.mist, 0.5))
-        moon.addColorStop(0.75, Util.alpha(h.mist, 0.4))
-        moon.addColorStop(1.0, Util.alpha(h.mist, 0.0))
-        ctx.fillStyle = moon
-        ctx.fillRect(c - r0 * 1.08, c - r0 * 1.08, r0 * 2.16, r0 * 2.16)
-        ctx.globalCompositeOperation = h.lightBlend
-
-        // Tight corona around the rim.
-        var inner = r0 * 0.65
-        var outer = Math.min(c, r0 * (2.15 + 0.25 * energy))
-        var at = (r0 - inner) / (outer - inner)
-        var corona = ctx.createRadialGradient(c, c, inner, c, c, outer)
-        corona.addColorStop(0.0, Util.alpha(h.phaseColor, 0.0))
-        corona.addColorStop(at * 0.6, Util.alpha(h.phaseColor, 0.08 * energy))
-        corona.addColorStop(at, Util.alpha(h.phaseColor, 0.54 * energy))
-        corona.addColorStop(at + (1 - at) * 0.22, Util.alpha(h.phaseColor, 0.28 * energy))
-        corona.addColorStop(at + (1 - at) * 0.55, Util.alpha(h.glowCool, 0.1 * energy))
-        corona.addColorStop(1.0, Util.alpha(h.glowCool, 0.0))
-        ctx.fillStyle = corona
-        ctx.fillRect(0, 0, w, ht)
-
-        // Two subtle drifting plumes on opposite sides.
-        var streamers = [[h.glowWarm, turn], [h.glowCool, turn + Math.PI]]
-        for (var s = 0; s < 2; s++) {
-          var sx = c + r0 * 0.92 * Math.cos(streamers[s][1])
-          var sy = c + r0 * 0.92 * Math.sin(streamers[s][1])
-          var plume = ctx.createRadialGradient(sx, sy, 0, sx, sy, r0 * 1.25)
-          plume.addColorStop(0.0, Util.alpha(streamers[s][0], 0.4 * energy))
-          plume.addColorStop(0.45, Util.alpha(streamers[s][0], 0.16 * energy))
-          plume.addColorStop(1.0, Util.alpha(streamers[s][0], 0.0))
-          ctx.fillStyle = plume
-          ctx.fillRect(sx - r0 * 1.25, sy - r0 * 1.25, r0 * 2.5, r0 * 2.5)
+        var now = Date.now()
+        var dt = glow.lastPaint > 0 ? Math.min(0.1, (now - glow.lastPaint) / 1000) : 0
+        glow.lastPaint = now
+        if (h.animate) {
+          var speed = R * 0.35 + L * (0.6 + 2.4 * V) + T * 2.6 + S * (1.1 + 0.6 * syllable)
+          glow.spinA += dt * speed
+          glow.spinB += dt * speed * 0.55
         }
 
-        // The ring and its echo.
-        ctx.lineJoin = "round"
-        ctx.lineCap = "round"
-        var sweep = turn
-        var across = ctx.createLinearGradient(
-          c - r0 * Math.cos(sweep), c - r0 * Math.sin(sweep),
-          c + r0 * Math.cos(sweep), c + r0 * Math.sin(sweep)
-        )
-        across.addColorStop(0.0, Util.alpha(h.glowCool, 1.0))
-        across.addColorStop(0.5, Util.alpha(h.glowCore, 1.0))
-        across.addColorStop(1.0, Util.alpha(h.glowWarm, 1.0))
-        var points = 96
-        for (var ring = 1; ring >= 0; ring--) {
-          ctx.beginPath()
-          for (var k = 0; k <= points; k++) {
-            var a = k / points * full
-            var quiet = 0.012 * Math.sin(3 * a + turn * 2 + ring)
-            var calm = 0.045 * (breath - 0.5) + 0.014 * Math.sin(2 * a - turn * 3 + ring * 1.4)
-            var hum = 0.016 * Math.sin(5 * a - turn * 6 + ring * 2.0)
-            var voice = (0.11 * Math.sin(3 * a + turn * 8 + ring * 1.7)
-              + 0.07 * Math.sin(5 * a - turn * 13 + ring * 0.9)
-              + 0.04 * Math.sin(9 * a + turn * 19 + ring * 2.6)) * syllable * (1.0 - 0.3 * ring)
-            var rr = r0 * (1.0 + R * quiet + L * calm + T * hum + S * voice) + ring * glow.hair * (1.2 + 2.2 * S)
-            if (k === 0) ctx.moveTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
-            else ctx.lineTo(c + rr * Math.cos(a), c + rr * Math.sin(a))
-          }
-          ctx.closePath()
-          ctx.strokeStyle = across
-          var sleeves = ring === 0 ? [[11, 0.08], [5.5, 0.18], [2.6, 0.44], [1.2, 1.0]] : [[4.5, 0.1], [1.0, 0.55]]
-          for (var i = 0; i < sleeves.length; i++) {
-            ctx.lineWidth = glow.hair * sleeves[i][0]
-            ctx.globalAlpha = sleeves[i][1] * (0.5 + 0.5 * energy)
-            ctx.stroke()
+        var cols = glow.cols
+        var rows = glow.rows
+        var cell = width / cols
+        var line = height / rows
+        var px = Math.max(5, Math.round(cell / 0.6))
+        ctx.font = "bold " + px + "px \"" + Style.font.family + "\""
+        ctx.textBaseline = "top"
+
+        var cosA = Math.cos(glow.spinA), sinA = Math.sin(glow.spinA)
+        var cosB = Math.cos(glow.spinB), sinB = Math.sin(glow.spinB)
+        var tube = 1.0
+        var ring = 2.0
+        var far = 5.0
+        var swell = 1.0 + 0.06 * V + 0.04 * S * syllable
+        // About 0.78 of the classic fit, so no angle of the spin runs off the grid.
+        var scale = cols * far * 3 / (8 * (tube + ring)) * 0.78 * swell
+        // Characters are taller than wide: squash rows so the ring stays round.
+        var squash = cell / line
+        var lift = 0.22 * V + 0.1 * S * syllable - 0.08 * R
+
+        var depth = new Array(cols * rows)
+        var shade = new Array(cols * rows)
+        for (var t = 0; t < 2 * Math.PI; t += 0.14) {
+          var ct = Math.cos(t), st = Math.sin(t)
+          var cx = ring + tube * ct
+          var cy = tube * st
+          for (var p = 0; p < 2 * Math.PI; p += 0.045) {
+            var cp = Math.cos(p), sp = Math.sin(p)
+            var x = cx * (cosB * cp + sinA * sinB * sp) - cy * cosA * sinB
+            var y = cx * (sinB * cp - sinA * cosB * sp) + cy * cosA * cosB
+            var ooz = 1 / (far + cosA * cx * sp + cy * sinA)
+            var col = Math.floor(cols / 2 + scale * ooz * x)
+            var row = Math.floor(rows / 2 - scale * ooz * y * squash)
+            if (col < 0 || col >= cols || row < 0 || row >= rows) continue
+            var lum = cp * ct * sinB - cosA * ct * sp - sinA * st + cosB * (cosA * st - ct * sinA * sp)
+            var at = row * cols + col
+            if (lum > 0 && !(depth[at] >= ooz)) {
+              depth[at] = ooz
+              shade[at] = lum
+            }
           }
         }
 
-        // Thinking: comet sweeping the rim with fine trailing sparks.
-        if (T > 0.01) {
-          var lead = turn * 6 - Math.PI / 2
-          var segments = 14
-          ctx.strokeStyle = Util.alpha(h.glowCore, 1.0)
-          for (var g = 0; g < segments; g++) {
-            var from = lead - 2.0 * (1 - g / segments)
-            var to = lead - 2.0 * (1 - (g + 1) / segments)
-            var f = (g + 1) / segments
-            ctx.beginPath()
-            ctx.arc(c, c, r0, from, to + 0.02, false)
-            ctx.lineWidth = glow.hair * (0.9 + 2.4 * f)
-            ctx.globalAlpha = T * f * f
-            ctx.stroke()
+        var top = h.blend(h.ink, h.phaseColor, 0.15)
+        var bottom = h.phaseColor
+        var ramp = glow.ramp
+        for (var r = 0; r < rows; r++) {
+          var text = ""
+          var any = false
+          for (var c = 0; c < cols; c++) {
+            var s = shade[r * cols + c]
+            if (s === undefined) {
+              text += " "
+            } else {
+              any = true
+              var k = Math.max(0, Math.min(ramp.length - 1, Math.floor((s / 1.42 + lift) * ramp.length)))
+              text += ramp.charAt(k)
+            }
           }
-          var hx = c + r0 * Math.cos(lead)
-          var hy = c + r0 * Math.sin(lead)
-          var flare = r0 * 0.55
-          var star = ctx.createRadialGradient(hx, hy, 0, hx, hy, flare)
-          star.addColorStop(0.0, Util.alpha(h.glowCore, 1.0))
-          star.addColorStop(0.18, Util.alpha(h.glowCore, 0.65))
-          star.addColorStop(0.5, Util.alpha(h.phaseColor, 0.22))
-          star.addColorStop(1.0, Util.alpha(h.glowCool, 0.0))
-          ctx.globalAlpha = T
-          ctx.fillStyle = star
-          ctx.fillRect(hx - flare, hy - flare, 2 * flare, 2 * flare)
-          for (var e = 1; e <= 5; e++) {
-            var ea = lead - 0.3 - e * 0.28
-            var er = r0 + glow.hair * e * (1.2 + 0.9 * Math.sin(e * 2.1 + turn * 8))
-            ctx.fillStyle = e % 2 ? h.glowCore : h.glowWarm
-            ctx.globalAlpha = T * (1 - e / 6) * 0.85
-            glow.dot(ctx, c + er * Math.cos(ea), c + er * Math.sin(ea), glow.hair * (1.5 - e * 0.16))
-          }
-        }
-
-        // Listening: a dial of ticks outside the rim meters the user's voice,
-        // the newest sound at the top travelling down both sides as it fades.
-        // Unlike speaking, which moves the ring itself, the ring holds still.
-        if (L > 0.01) {
-          var ticks = 28
-          var base = r0 + glow.hair * 3.6
-          ctx.lineCap = "round"
-          ctx.lineWidth = glow.hair * 1.6
-          for (var j = 0; j < ticks; j++) {
-            var ta = j / ticks * full - Math.PI / 2
-            var fromTop = Math.min(j, ticks - j) / (ticks / 2)
-            var heard = h.voiceAt(fromTop)
-            var reach = glow.hair * 0.3 + r0 * 0.62 * heard
-            ctx.strokeStyle = heard > 0.45 ? h.glowCore : h.phaseColor
-            // At rest the ticks are barely there; only speech draws them out.
-            ctx.globalAlpha = L * (0.08 + 0.92 * Math.min(1, heard * 1.6))
-            ctx.beginPath()
-            ctx.moveTo(c + base * Math.cos(ta), c + base * Math.sin(ta))
-            ctx.lineTo(c + (base + reach) * Math.cos(ta), c + (base + reach) * Math.sin(ta))
-            ctx.stroke()
-          }
-        }
-
-        // Fine motes drifting gently out from the rim.
-        var specks = [h.glowCool, h.glowCore, h.glowWarm]
-        for (var m = 0; m < 8; m++) {
-          var lap = (h.clock * (1 + m % 3) + m * 0.167) % 1
-          var ma = m * 2.399 + turn * (m % 2 ? 1 : -1)
-          var md = r0 * (1.2 + 0.95 * lap)
-          var mx = c + md * Math.cos(ma)
-          var my = c + md * Math.sin(ma)
-          var lit = Math.sin(Math.PI * lap) * (0.28 + 0.55 * energy) * (1.0 - 0.8 * L)
-          var size = glow.hair * (0.75 + (m % 3) * 0.3)
-          ctx.fillStyle = specks[m % 3]
-          ctx.globalAlpha = lit * 0.14
-          glow.dot(ctx, mx, my, size * 2.8)
-          ctx.globalAlpha = lit
-          glow.dot(ctx, mx, my, size)
+          if (!any) continue
+          var down = r / (rows - 1)
+          ctx.fillStyle = h.blend(top, bottom, down)
+          ctx.globalAlpha = 0.6 + 0.25 * (1 - R) + 0.15 * Math.max(V, S * syllable)
+          ctx.fillText(text, 0, r * line)
         }
       }
     }
@@ -334,8 +258,8 @@ Item {
       id: stopHitArea
       anchors.horizontalCenter: glow.horizontalCenter
       anchors.verticalCenter: glow.verticalCenter
-      anchors.horizontalCenterOffset: Math.round((effect.ringRadius + Style.space(18)) * 0.707)
-      anchors.verticalCenterOffset: -Math.round((effect.ringRadius + Style.space(18)) * 0.707)
+      anchors.horizontalCenterOffset: Math.round(effect.haloSize * 0.44)
+      anchors.verticalCenterOffset: -Math.round(effect.haloSize * 0.4)
       width: effect.stopSize
       height: effect.stopSize
 
