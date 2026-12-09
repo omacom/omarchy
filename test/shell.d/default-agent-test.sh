@@ -162,6 +162,13 @@ HOME="$instructions_home" XDG_CONFIG_HOME="$instructions_home/.config" omarchy-a
   $(<"$instructions_home/.grok/AGENTS.md") == "Grok rules" ]] ||
   fail "linking fills missing files and preserves existing custom instructions"
 pass "linking fills missing files and preserves existing custom instructions"
+
+ln -sfn ../dotfiles/shared.md "$instructions_home/.agents/AGENTS.md"
+HOME="$instructions_home" XDG_CONFIG_HOME="$instructions_home/.config" omarchy-agent-instructions --edit >>"$test_tmp/instructions-output" 2>&1
+[[ -s $instructions_home/dotfiles/shared.md &&
+  $(readlink "$instructions_home/.agents/AGENTS.md") == "../dotfiles/shared.md" ]] ||
+  fail "editing initializes a missing shared file through its symlink"
+pass "editing initializes a missing shared file through its symlink"
 rm "$mock_bin/omarchy-launch-editor"
 
 # An agent in ~/.local/bin is the user's own, from its own installer, and

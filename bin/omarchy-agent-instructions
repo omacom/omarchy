@@ -28,7 +28,7 @@ blank() {
 }
 
 mkdir -p "$(dirname "$canonical")"
-if [[ ! -L $canonical ]] && blank; then
+if [[ ! -L $canonical || ! -e $canonical ]] && blank; then
   printf '%s\n' "$header" >"$canonical"
 fi
 
