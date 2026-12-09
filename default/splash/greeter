@@ -28,6 +28,12 @@ if [[ -e /run/omarchy-splash-hold/adopt ]]; then
   export AQ_SPLASH_ADOPT=1
 fi
 
+# Intel Gen4/Gen5 iGPUs (GM45, Ironlake) only expose GLES 2.0 on Mesa's crocus
+# driver; Hyprland requires GLES 3.0 and would crash-loop the login screen.
+if /usr/share/omarchy/bin/omarchy-hw-intel-gles2; then
+  export MESA_GLES_VERSION_OVERRIDE="${MESA_GLES_VERSION_OVERRIDE:-3.0}"
+fi
+
 # Hyprland itself, not start-hyprland: after a crash that restarts it in safe
 # mode, which ignores --config and so has no greeter. greetd starts a new
 # greeter when this one ends, however it ends. Its output goes to the journal,
