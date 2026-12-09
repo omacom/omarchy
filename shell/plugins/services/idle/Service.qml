@@ -47,13 +47,23 @@ Item {
   // a screen saver inhibit) can report the seat idle at once. Give the full
   // timeout from the moment idle is allowed again instead of starting the cycle
   // immediately.
+  property double idleResumeRemainingMs: 0
+
   function armIdleResumeGuard() {
     if (!root.idleTimersEnabled || !root.stayAwakeStateLoaded || root.stayAwake || root.appInhibited) return
 
     var timeout = Math.max(1, root.firstIdleTimeoutSeconds)
-    idleResumeGuard.interval = timeout * 1000
-    idleResumeGuard.restart()
+    root.idleResumeRemainingMs = timeout * 1000
+    root.armIdleResumeStep()
     root.logEvent("idle-resume", "timeout=" + timeout)
+  }
+
+  // Timer.interval is a signed 32-bit millisecond count, so a configured delay
+  // beyond ~24.8 days would overflow it. Arm the longest valid step and keep
+  // stepping until the configured delay is used up.
+  function armIdleResumeStep() {
+    idleResumeGuard.interval = Math.min(root.idleResumeRemainingMs, 2147483647)
+    idleResumeGuard.restart()
   }
 
   property bool stayAwake: false
@@ -326,6 +336,12 @@ Item {
     id: idleResumeGuard
     repeat: false
     onTriggered: {
+      root.idleResumeRemainingMs -= idleResumeGuard.interval
+      if (root.idleResumeRemainingMs > 0) {
+        root.armIdleResumeStep()
+        return
+      }
+
       if (root.idleEnabled && root.idleTimersEnabled && idleMonitor.isIdle) root.startIdleCycle()
     }
   }
