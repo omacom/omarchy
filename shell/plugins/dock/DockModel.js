@@ -19,6 +19,22 @@ function normalizeVisibility(value, autohide) {
   return autohide === true ? "hidden" : "first-app"
 }
 
+// What hovering an app in the dock shows: nothing, the app's name, or its name
+// with the title of its window. Off unless the config asks for it.
+var TOOLTIPS = ["off", "name", "title"]
+
+function normalizeTooltips(value) {
+  var mode = String(value === true ? "name" : value || "").trim().toLowerCase()
+  return TOOLTIPS.indexOf(mode) >= 0 ? mode : "off"
+}
+
+// The text of that tooltip, or "" when there is none to show.
+function tooltipText(mode, name, windowTitle) {
+  if (mode === "off" || !name) return ""
+  if (mode === "title" && windowTitle && windowTitle !== name) return name + " \u2014 " + windowTitle
+  return name
+}
+
 // The screen edge a point is closest to, for the dock dragged by its apps
 // button. The bar's edge is left out: the dock would sit on top of the bar.
 function nearestEdge(x, y, width, height, excluded) {
@@ -285,6 +301,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeTooltips: normalizeTooltips,
+    tooltipText: tooltipText,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,

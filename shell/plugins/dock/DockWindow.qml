@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -779,6 +780,35 @@ PanelWindow {
       window.closeMenu()
       if (event.button === Qt.MiddleButton) window.dock.launch(appSlot.modelData)
       else window.dock.activate(appSlot.modelData)
+    }
+
+    // Name of the app under the pointer, when the config asks for it
+    // ("tooltips" in the dock config). It opens inward of the dock, where the
+    // window already keeps room for its menus.
+    ToolTip {
+      id: appTip
+      readonly property string label: window.dock && appSlot.modelData ? window.dock.tooltipFor(appSlot.modelData) : ""
+      visible: label !== "" && appSlot.hovered && !window.menuOpen && !window.dragging
+      text: label
+      delay: 400
+      padding: 0
+      x: window.vertical ? (window.position === "left" ? appSlot.width + window.gap : -implicitWidth - window.gap) : (appSlot.width - implicitWidth) / 2
+      y: window.vertical ? (appSlot.height - implicitHeight) / 2 : (window.position === "top" ? appSlot.height + window.gap : -implicitHeight - window.gap)
+      background: Rectangle {
+        color: Commons.Color.tooltip.background
+        border.color: Commons.Color.tooltip.border
+        border.width: Math.max(1, Style.normalBorderWidth)
+      }
+      contentItem: Text {
+        textFormat: Text.PlainText
+        text: appTip.text
+        color: Commons.Color.tooltip.text
+        font.pixelSize: Style.font.heading
+        leftPadding: Style.spacing.md
+        rightPadding: Style.spacing.md
+        topPadding: Style.spacing.sm
+        bottomPadding: Style.spacing.sm
+      }
     }
 
     // Apps are drawn in full, running or not, and one that is starting pulses.
