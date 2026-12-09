@@ -102,7 +102,10 @@ else
   default_key=""
   if [[ -r $HOME/.config/omarchy/defaults/agent ]]; then
     read -r default_key <"$HOME/.config/omarchy/defaults/agent" || true
-    [[ $default_key == "crush" || $default_key == "amp" ]] && default_key="config"
+    case "$default_key" in
+    crush | amp) default_key="config" ;;
+    local) default_key="pi" ;;
+    esac
   fi
 
   link_harness() {

@@ -1146,6 +1146,18 @@ for pair in claude:codex codex:claude; do
     $instr_err == *"Skipping $other_path: differs from "* ]] ||
     fail "omarchy-agent-instructions prefers default agent ($preferred) and skips $other" "$instr_err"
 done
+instr_local="$test_tmp/instr-prefer-local"
+mkdir -p "$instr_local/.config/omarchy/defaults" "$instr_local/.pi/agent" "$instr_local/.codex"
+printf 'local\n' >"$instr_local/.config/omarchy/defaults/agent"
+printf 'pi regular\n' >"$instr_local/.pi/agent/AGENTS.md"
+printf 'codex regular\n' >"$instr_local/.codex/AGENTS.md"
+instr_err=$(run_instructions "$instr_local" 2>&1 >/dev/null)
+[[ $(<"$instr_local/.agents/AGENTS.md") == "pi regular" &&
+  -L $instr_local/.pi/agent/AGENTS.md && $instr_local/.pi/agent/AGENTS.md -ef $instr_local/.agents/AGENTS.md &&
+  ! -L $instr_local/.codex/AGENTS.md && $(<"$instr_local/.codex/AGENTS.md") == "codex regular" &&
+  ! -e $instr_local/.codex/AGENTS.md.bak &&
+  $instr_err == *"Skipping $instr_local/.codex/AGENTS.md: differs from "* ]] ||
+  fail "omarchy-agent-instructions maps local default to pi when adopting first shared file" "$instr_err"
 pass "omarchy-agent-instructions prefers default agent when adopting first shared file"
 
 instr_dedup="$test_tmp/instr-dedup"
@@ -1155,6 +1167,7 @@ printf 'shared rules\n' >"$instr_dedup/.claude/CLAUDE.md"
 printf '   \n' >"$instr_dedup/.pi/agent/AGENTS.md"
 run_instructions "$instr_dedup" >/dev/null 2>&1
 [[ -L $instr_dedup/.claude/CLAUDE.md && $instr_dedup/.claude/CLAUDE.md -ef $instr_dedup/.agents/AGENTS.md &&
-  -L $instr_dedup/.pi/agent/AGENTS.md && $instr_dedup/.pi/agent/AGENTS.md -ef $instr_dedup/.agents/AGENTS.md ]] ||
+  -L $instr_dedup/.pi/agent/AGENTS.md && $instr_dedup/.pi/agent/AGENTS.md -ef $instr_dedup/.agents/AGENTS.md &&
+  ! -e $instr_dedup/.claude/CLAUDE.md.bak && ! -e $instr_dedup/.pi/agent/AGENTS.md.bak ]] ||
   fail "omarchy-agent-instructions links blank and matching regular files"
 pass "omarchy-agent-instructions replaces blank and matching regular files cleanly"
