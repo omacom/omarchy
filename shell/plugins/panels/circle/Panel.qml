@@ -343,7 +343,7 @@ Panel {
             id: hero
             width: parent.width
             title: circle.selfName || Commons.I18n.t("circle.title")
-            meta: Model.heroMetaText(circle.peers.length, circle.onlinePeerCount, Commons.I18n.t, Commons.I18n.tn)
+            meta: Model.heroMetaText(circle.peers.length, circle.onlinePeerCount, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
             foreground: root.foreground
             fontFamily: root.fontFamily
             iconOpacity: root.barActive ? 1.0 : 0.6

@@ -606,5 +606,10 @@ assertEqual(
   '24c · LAN · synced',
   'online LAN-only machine tags LAN and plugin status in meta'
 )
+assertEqual(
+  Model.peerMetaText({ online: true, state: 'online', reach: 'local', address: 'desktop.local', pluginStatus: 'synced' }, t),
+  'LAN · synced',
+  'plugin status remains visible for a peer without hardware data'
+)
 JS
 pass "Model.js distinguishes LAN-only vs Anywhere in machine row status"

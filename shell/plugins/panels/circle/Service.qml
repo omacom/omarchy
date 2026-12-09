@@ -177,7 +177,7 @@ Item {
     root._serviceStatusQueue = root._serviceStatusQueue.slice(1)
     root._currentServiceId = String(next.id || "")
     root._serviceStatusBuf = ""
-    serviceStatusProc.command = Model.expandPluginCommand(next.service.statusCommand, null, root.omarchyPath)
+    serviceStatusProc.command = Model.expandPluginCommand(next.service.statusCommand, null)
     serviceStatusProc.running = true
   }
 
@@ -202,7 +202,7 @@ Item {
     var st = serviceState(plugin.id)
     var turningOn = !st.enabled
     var cmd = turningOn ? plugin.service.enableCommand : plugin.service.disableCommand
-    var argv = Model.expandPluginCommand(cmd, null, root.omarchyPath)
+    var argv = Model.expandPluginCommand(cmd, null)
     if (argv.length === 0) return
 
     root.lastError = ""
@@ -227,7 +227,7 @@ Item {
 
   function openPluginService(plugin) {
     if (!plugin || !plugin.service || !plugin.service.openCommand || plugin.service.openCommand.length === 0) return
-    var argv = Model.expandPluginCommand(plugin.service.openCommand, null, root.omarchyPath)
+    var argv = Model.expandPluginCommand(plugin.service.openCommand, null)
     if (argv.length > 0) Quickshell.execDetached(argv)
   }
 

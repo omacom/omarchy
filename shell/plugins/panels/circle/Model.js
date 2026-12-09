@@ -230,6 +230,10 @@ function peerMetaText(peer, t) {
     return parts.join(" · ")
   }
 
+  if (peer.pluginStatus) {
+    return peer.reach === "local" ? t("circle.lanTag") + " · " + peer.pluginStatus : peer.pluginStatus
+  }
+
   if (peer.reach === "local") {
     return peer.address !== "" ? (t("circle.lanTag") + " · " + peer.address) : t("circle.lanOnly")
   }
@@ -237,12 +241,12 @@ function peerMetaText(peer, t) {
   return peer.address !== "" ? peer.address : peer.via
 }
 
-function heroMetaText(peerCount, onlineCount, t, tn) {
+function heroMetaText(peerCount, onlineCount, t, tn, formatNumber) {
   if (peerCount === 0) return t("circle.noMachinesMeta")
-  var countLabel = tn ? tn("circle.machinesCount", peerCount).arg(peerCount) : t("circle.machinesCount").arg(peerCount)
+  var countLabel = tn("circle.machinesCount", peerCount).arg(formatNumber(peerCount))
   if (onlineCount === peerCount) return countLabel + " · " + t("circle.allOnline")
   if (onlineCount === 0) return countLabel + " · " + t("circle.noneOnline")
-  return countLabel + " · " + t("circle.someOnline").arg(onlineCount)
+  return countLabel + " · " + t("circle.someOnline").arg(formatNumber(onlineCount))
 }
 
 function conciseError(raw, fallback) {
