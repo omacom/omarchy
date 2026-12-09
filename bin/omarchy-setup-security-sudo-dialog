@@ -81,14 +81,38 @@ fi
 
 echo -e "\e[32mSetting up the sudo dialog for commands without a terminal.\n\e[0m"
 
+# Approve this run once, up front, and say so: without a terminal sudo prints
+# its own prompt over whatever this run reads (pam_fprintd's "Place your
+# finger..." goes to sudo's stdout) and inside a dialog nobody asked for. A
+# cancelled prompt then changes nothing.
+if ! sudo -n true 2>/dev/null; then
+  echo "Setup needs administrator rights to change sudo's authentication."
+  if ! sudo -v; then
+    echo "sudo was not approved, so nothing was changed." >&2
+    exit 1
+  fi
+fi
+
 # The copies restore_previous puts back as root live in a root-owned 0700
-# directory, so no process of this user can swap them before a restore.
+# directory, so no process of this user can swap them before a restore. This run
+# picks the name and makes the directory itself, so the name never has to come
+# back through sudo's output: sudo's own authentication prints over that when it
+# has no terminal (pam_fprintd's "Place your finger..."), and a run that cannot
+# read the name of a directory it created leaves it behind. mkdir fails when the
+# name is taken and never makes a parent, and the loop only keeps a name whose
+# directory this run made.
 writing=0
 saved=""
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-saved=$(sudo mktemp -d /tmp/omarchy-sudo-dialog.XXXXXXXXXX) || saved=""
+for _ in {1..10}; do
+  candidate=$(printf '/tmp/omarchy-sudo-dialog.%05d%05d' $RANDOM $RANDOM)
+  if sudo mkdir -m 0700 -- "$candidate" 2>/dev/null; then
+    saved=$candidate
+    break
+  fi
+done
 trap on_exit EXIT
 if ! safe_backup_dir; then
   echo "Could not create a safe directory for the backup." >&2
