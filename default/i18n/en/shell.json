@@ -118,6 +118,8 @@
   "agents.theme": "Theme",
   "agents.tierPrepaid": "Prepaid",
   "agents.setUpTitle": "Set up your agent",
+  "agents.switchToRemaining": "Show remaining allowance",
+  "agents.switchToUsed": "Show used allowance",
   "agents.title": "Agents",
   "agents.tokensThisWeek": {
     "one": "%1 token this week",
@@ -131,6 +133,8 @@
   "agents.waitingForAuth": "Waiting for auth",
   "agents.windowLimit": "Limit",
   "agents.windowMonthly": "Monthly",
+  "agents.windowRemaining": "%1: %2% remaining",
+  "agents.windowRemainingResets": "%1: %2% remaining · resets in %3",
   "agents.windowSession": "Session",
   "agents.windowSpendLimit": "Spend limit",
   "agents.windowUsed": "%1: %2% used",
