@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Ascunde dock automat"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock permanent"
-  },
   "appearance.dock.position": {
     "label": "Poziție dock"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Plutitor"
-  },
-  "appearance.unlock": {
-    "label": "Deblochează"
   },
   "trigger.toggle": {
     "label": "Comută"
@@ -452,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -497,13 +476,8 @@
     "label": "Amprentă"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Cheie de securitate",
+    "description": "Folosește o YubiKey sau altă cheie FIDO2 pentru sudo și solicitări de administrator"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker fără sudo"
@@ -641,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -695,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Lansator jocuri RetroArch"
@@ -815,10 +789,7 @@
     "label": "Amprentă"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Cheie de securitate"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker fără sudo"
@@ -849,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -884,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1006,9 +974,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1037,16 +1002,18 @@
     "label": "Oprește ecranul laptopului"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Activează oglindirea ecranului"
+    "label": "Activează oglindirea"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Dezactivează oglindirea ecranului"
+    "label": "Dezactivează oglindirea"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Comută la GPU hibrid"
+    "label": "Comută la dGPU",
+    "description": "Activează GPU-ul dedicat hibrid"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Comută la GPU integrat"
+    "label": "Comută la iGPU",
+    "description": "Folosește doar GPU-ul integrat"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Activează touchpadul"
@@ -1445,5 +1412,140 @@
   },
   "remove.ai.desktop.t3-code": {
     "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Instantanee"
+  },
+  "system.snapshots.restore": {
+    "label": "Restaurează acest instantaneu"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Autentificare fără parolă"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Vizibilitate Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Afișează Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ascunde Dock la aplicație"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ascunde Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Instrumente gaming",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Instrumente gaming",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dezactivează Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Ediție",
+    "description": "Aplicații, scurtături și oglinzi pentru China sau globale"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Fundal Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock sticlos"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automat"
+  },
+  "system.tiny": {
+    "label": "Repornește în Tiny",
+    "description": "Doar Hyprland, pentru memorie redusă sau ca modalitate de revenire. Fără blocare la repaus. Până la omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publică cheia SSH pe GitHub",
+    "description": "Creează cheia SSH a acestui computer și adaug-o pe GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revocă cheia SSH pe GitHub",
+    "description": "Șterge de pe GitHub cheia SSH a acestui computer sau a unuia pierdut"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sincronizează cheile SSH de pe GitHub",
+    "description": "Permite cheilor SSH de pe GitHub să se autentifice aici și elimină-le pe cele șterse acolo"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permite autentificări SSH",
+    "description": "Permite altor computere să se autentifice pe acesta prin SSH cu o cheie autorizată"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Oprește autentificările SSH",
+    "description": "Oprește serverul SSH și închide portul acestuia"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Comută SSH la TPM",
+    "description": "Înlocuiește agentul SSH gcr cu agentul TPM care deține cheia acestui computer"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Oprește agentul SSH gcr",
+    "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
+  },
+  "appearance.voice-effect": {
+    "label": "Efect vocal"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Panglici armonice"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo de eclipsă"
+  },
+  "setup.default.voice": {
+    "label": "Voce",
+    "title": "Voce implicită"
+  },
+  "setup.default.voice.woman": {
+    "label": "Femeie"
+  },
+  "setup.default.voice.man": {
+    "label": "Bărbat"
   }
 }

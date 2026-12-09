@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Doks"
   },
-  "appearance.dock.autohide": {
-    "label": "Paslēpt doku automātiski"
-  },
-  "appearance.dock.always-on": {
-    "label": "Vienmēr redzams doks"
-  },
   "appearance.dock.position": {
     "label": "Doka vieta"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Peldošs"
-  },
-  "appearance.unlock": {
-    "label": "Atbloķēt"
   },
   "trigger.toggle": {
     "label": "Pārslēgt"
@@ -452,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -497,13 +476,8 @@
     "label": "Pirksta nospiedums"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Drošības atslēga",
+    "description": "Izmanto YubiKey vai citu FIDO2 atslēgu sudo un administratora pieprasījumiem"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -641,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -695,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch spēļu palaidējs"
@@ -815,10 +789,7 @@
     "label": "Pirksta nospiedums"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Drošības atslēga"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -849,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -884,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1006,9 +974,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1103,16 +1068,18 @@
     "label": "Klēpjdatora ekrāns izslēgts"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Ekrāna spoguļošana ieslēgta"
+    "label": "Ieslēgt spoguļošanu"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Ekrāna spoguļošana izslēgta"
+    "label": "Izslēgt spoguļošanu"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Pārslēgt uz hibrīdo GPU"
+    "label": "Pārslēgt uz dGPU",
+    "description": "Iespējot hibrīdo diskrēto GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Pārslēgt uz integrēto GPU"
+    "label": "Pārslēgt uz iGPU",
+    "description": "Izmantot tikai integrēto GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Ieslēgt skārienpaliktni"
@@ -1445,5 +1412,140 @@
   },
   "remove.ai.desktop.t3-code": {
     "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Momentuzņēmumi"
+  },
+  "system.snapshots.restore": {
+    "label": "Atjaunot šo momentuzņēmumu"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Pieteikšanās bez paroles"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Doka redzamība"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Rādīt doku"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Slēpt doku lietotnē"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Slēpt doku"
+  },
+  "install.gaming.tools": {
+    "label": "Spēļu rīki",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Spēļu rīki",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Doks"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Atspējot doku"
+  },
+  "update.process.browser": {
+    "label": "Pārlūks"
+  },
+  "setup.region.edition": {
+    "label": "Izdevums",
+    "description": "Ķīnas vai globālās lietotnes, īsinājumtaustiņi un spoguļi"
+  },
+  "setup.region.edition.global": {
+    "label": "Globālais"
+  },
+  "setup.region.edition.cn": {
+    "label": "Ķīna"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Doka fons"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Caurspīdīgs doks"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stikla doks"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automātiskais doks"
+  },
+  "system.tiny": {
+    "label": "Pārstartēt Tiny",
+    "description": "Tikai Hyprland — mazai atmiņai vai kā ceļš atpakaļ. Miega režīmā nekas netiek bloķēts. Līdz omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Drošā sāknēšana"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicēt SSH atslēgu GitHub",
+    "description": "Izveido šī datora SSH atslēgu un pievieno to GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Atsaukt SSH atslēgu GitHub",
+    "description": "Dzēst šī vai pazaudēta datora SSH atslēgu no GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinhronizēt SSH atslēgas no GitHub",
+    "description": "Ļaut GitHub SSH atslēgām pieteikties šeit un noņemt tur dzēstās"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Atļaut SSH pieteikšanos",
+    "description": "Ļaut citiem datoriem pieteikties šajā, izmantojot SSH ar autorizētu atslēgu"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Apturēt SSH pieteikšanos",
+    "description": "Izslēgt SSH serveri un aizvērt tā portu"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Pārslēgt SSH uz TPM",
+    "description": "Aizstāt gcr SSH aģentu ar TPM aģentu, kurā glabājas šī datora atslēga"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Izslēgt gcr SSH aģentu",
+    "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
+  },
+  "appearance.voice-effect": {
+    "label": "Balss efekts"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniskās lentes"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Aptumsuma oreols"
+  },
+  "setup.default.voice": {
+    "label": "Balss",
+    "title": "Noklusējuma balss"
+  },
+  "setup.default.voice.woman": {
+    "label": "Sieviete"
+  },
+  "setup.default.voice.man": {
+    "label": "Vīrietis"
   }
 }

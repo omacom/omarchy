@@ -1,6 +1,7 @@
 {
   "Activity": "Aktivitet",
   "Agent": "Agent",
+  "Agent dialogue": "Agentdialog",
   "Agents": "Agenter",
   "Amap": "Amap",
   "Apps": "Appar",
@@ -121,7 +122,6 @@
   "Previous track": "Föregående spår",
   "Previous window in group": "Föregående fönster i grupp",
   "Previous workspace": "Föregående arbetsyta",
-  "Pseudo window": "Pseudofönster",
   "Qwen": "Qwen",
   "Reset zoom": "Återställ zoom",
   "Resize window": "Ändra fönsterstorlek",

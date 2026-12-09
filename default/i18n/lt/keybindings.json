@@ -1,6 +1,7 @@
 {
   "Activity": "Veikla",
   "Agent": "Agentas",
+  "Agent dialogue": "Agento dialogas",
   "Agents": "Agentai",
   "Amap": "Amap",
   "Apps": "Programos",
@@ -121,7 +122,6 @@
   "Previous track": "Ankstesnis takelis",
   "Previous window in group": "Ankstesnis langas grupėje",
   "Previous workspace": "Ankstesnė darbo sritis",
-  "Pseudo window": "Pseudo langas",
   "Qwen": "Qwen",
   "Reset zoom": "Atstatyti mastelį",
   "Resize window": "Keisti lango dydį",

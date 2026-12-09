@@ -54,8 +54,18 @@
     "label": "Reiniciar en el BIOS",
     "description": "Reiniciar en la configuración de firmware UEFI"
   },
+  "system.tiny": {
+    "label": "Reiniciar en Tiny",
+    "description": "Solo Hyprland, para equipos con poca memoria o como vía de rescate. Nada se bloquea al suspender. Hasta ejecutar omarchy system tiny off"
+  },
   "system.shutdown": {
     "label": "Apagar"
+  },
+  "system.snapshots": {
+    "label": "Instantáneas"
+  },
+  "system.snapshots.restore": {
+    "label": "Restaurar esta instantánea"
   },
   "learn.keybindings": {
     "label": "Atajos de teclado"
@@ -65,18 +75,6 @@
   },
   "learn.hyprland": {
     "label": "Hyprland"
-  },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
   },
   "learn.herdr-keybindings": {
     "label": "Herdr"
@@ -225,6 +223,15 @@
   "appearance.windows.one-window-ratio-off": {
     "label": "Desactivar proporción de 1 ventana"
   },
+  "appearance.voice-effect": {
+    "label": "Efecto de voz"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Cintas armónicas"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo de eclipse"
+  },
   "appearance.branding": {
     "label": "Marca"
   },
@@ -255,11 +262,17 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Ocultar dock automáticamente"
+  "appearance.dock.background": {
+    "label": "Fondo del Dock"
   },
-  "appearance.dock.always-on": {
-    "label": "Dock siempre visible"
+  "appearance.dock.background.auto": {
+    "label": "Dock automático"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock transparente"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock esmerilado"
   },
   "appearance.dock.position": {
     "label": "Posición del dock"
@@ -276,6 +289,21 @@
   "appearance.dock.position.right": {
     "label": "Dock derecho"
   },
+  "appearance.dock.visibility": {
+    "label": "Visibilidad del Dock"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Mostrar Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ocultar Dock en app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ocultar Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Desactivar Dock"
+  },
   "appearance.workspace-layout": {
     "label": "Distribución de espacios",
     "title": "Distribución predeterminada de espacios"
@@ -283,20 +311,17 @@
   "appearance.workspace-layout.dwindle": {
     "label": "Mosaico"
   },
-  "appearance.workspace-layout.scrolling": {
-    "label": "Desplazamiento"
-  },
   "appearance.workspace-layout.floating": {
     "label": "Flotante"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "Desplazamiento"
   },
   "appearance.animations-on": {
     "label": "Activar animaciones"
   },
   "appearance.animations-off": {
     "label": "Desactivar animaciones"
-  },
-  "appearance.unlock": {
-    "label": "Desbloquear"
   },
   "trigger.toggle": {
     "label": "Alternar"
@@ -392,16 +417,18 @@
     "label": "Pantalla del portátil desactivada"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Duplicación de pantalla activada"
+    "label": "Activar modo espejo"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Duplicación de pantalla desactivada"
+    "label": "Desactivar modo espejo"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Cambiar a GPU híbrida"
+    "label": "Cambiar a dGPU",
+    "description": "Activar GPU dedicada híbrida"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Cambiar a GPU integrada"
+    "label": "Cambiar a iGPU",
+    "description": "Usar solo GPU integrada"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Activar panel táctil"
@@ -482,6 +509,16 @@
   "setup.region.timezone": {
     "label": "Zona horaria"
   },
+  "setup.region.edition": {
+    "label": "Edición",
+    "description": "Apps, atajos y mirrors de China o globales"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
   "setup.network": {
     "label": "Red"
   },
@@ -537,6 +574,9 @@
   "setup.default.browser.zen": {
     "label": "Zen"
   },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
   "setup.default.dictation": {
     "label": "Dictado",
     "title": "Dictado predeterminado"
@@ -549,6 +589,16 @@
   },
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
+  },
+  "setup.default.voice": {
+    "label": "Voz",
+    "title": "Voz predeterminada"
+  },
+  "setup.default.voice.woman": {
+    "label": "Mujer"
+  },
+  "setup.default.voice.man": {
+    "label": "Hombre"
   },
   "setup.default.terminal": {
     "label": "Terminal",
@@ -580,7 +630,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -625,19 +675,51 @@
     "label": "Huella digital"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
+    "label": "Llave de seguridad",
+    "description": "Usa una YubiKey u otra llave FIDO2 para sudo y avisos de administrador"
   },
-  "setup.security.sshd": {
-    "label": "SSHD"
+  "setup.security.ssh": {
+    "label": "SSH"
   },
-  "setup.security.ssh-agent": {
-    "label": "Agente SSH"
+  "setup.security.ssh.publish": {
+    "label": "Publicar clave SSH en GitHub",
+    "description": "Crea la clave SSH de este ordenador y agrégala a GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revocar clave SSH en GitHub",
+    "description": "Elimina de GitHub la clave SSH de este ordenador o de una perdida"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sincronizar claves SSH de GitHub",
+    "description": "Permite que las claves SSH de GitHub accedan aquí y elimina las borradas allá"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permitir accesos SSH",
+    "description": "Permite que otras ordenadores accedan a esta por SSH con una clave autorizada"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Detener accesos SSH",
+    "description": "Apaga el servidor SSH y cierra su puerto"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Cambiar SSH a TPM",
+    "description": "Reemplaza el agente SSH de gcr por el agente TPM que guarda la clave de este ordenador"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Apagar agente SSH de gcr",
+    "description": "Detiene el agente SSH de gcr para que SSH use uno que configures tú"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker sin sudo"
   },
   "setup.security.passwordless-sudo": {
     "label": "Sudo sin contraseña"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Inicio de sesión sin contraseña"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arranque seguro"
   },
   "setup.git": {
     "label": "Git"
@@ -711,6 +793,9 @@
   "install.style.font.iosevka": {
     "label": "Iosevka"
   },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
   "install.gaming": {
     "label": "Juegos"
   },
@@ -756,6 +841,9 @@
   "install.browser.zen": {
     "label": "Zen"
   },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
   "install.service.1password": {
     "label": "1Password"
   },
@@ -796,7 +884,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -939,6 +1027,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -967,10 +1058,14 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Lanzador de juegos RetroArch"
+  },
+  "install.gaming.tools": {
+    "label": "Herramientas gaming",
+    "description": "MangoHud, Gamescope, GameMode"
   },
   "install.development.rails": {
     "label": "Ruby on Rails"
@@ -1102,10 +1197,7 @@
     "label": "Huella digital"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Llave de seguridad"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker sin sudo"
@@ -1134,6 +1226,9 @@
   "remove.browser.zen": {
     "label": "Zen"
   },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
   "remove.service.1password": {
     "label": "1Password"
   },
@@ -1145,9 +1240,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "Agente SSH"
   },
   "remove.ai.desktop.amp": {
     "label": "Amp Desktop"
@@ -1266,6 +1358,9 @@
   "remove.gaming.steam": {
     "label": "Steam"
   },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1291,10 +1386,14 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Juego de Game Vibes"
+  },
+  "remove.gaming.tools": {
+    "label": "Herramientas gaming",
+    "description": "MangoHud, Gamescope, GameMode"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1413,6 +1512,9 @@
   "update.channel.dev": {
     "label": "Dev"
   },
+  "update.process.browser": {
+    "label": "Navegador"
+  },
   "update.process.hyprsunset": {
     "label": "Hyprsunset"
   },
@@ -1425,14 +1527,14 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
   "update.config.shell": {
     "label": "Shell"
+  },
+  "update.config.dock": {
+    "label": "Dock"
   },
   "update.hardware.audio": {
     "label": "Audio"

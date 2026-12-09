@@ -1,6 +1,7 @@
 {
   "Activity": "কার্যকলাপ",
   "Agent": "এজেন্ট",
+  "Agent dialogue": "এজেন্ট সংলাপ",
   "Agents": "এজেন্টস",
   "Amap": "Amap",
   "Apps": "অ্যাপস",
@@ -121,7 +122,6 @@
   "Previous track": "আগের ট্র্যাক",
   "Previous window in group": "গ্রুপের আগের উইন্ডো",
   "Previous workspace": "আগের ওয়ার্কস্পেস",
-  "Pseudo window": "সিউডো উইন্ডো",
   "Qwen": "Qwen",
   "Reset zoom": "জুম রিসেট করুন",
   "Resize window": "উইন্ডোর আকার বদলান",

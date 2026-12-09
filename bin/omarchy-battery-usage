@@ -1,0 +1,760 @@
+#!/bin/bash
+
+# omarchy:summary=Run a guided battery soak test for heavy load, light load, and deep sleep
+# omarchy:args=[--heavy-seconds <n>] [--light-seconds <n>] [--skip-heavy] [--skip-light] [--skip-sleep] [--yes]
+# omarchy:examples=omarchy battery usage | omarchy battery usage --skip-heavy --skip-light
+
+set -euo pipefail
+
+power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
+mem_sleep_path="${OMARCHY_MEM_SLEEP_PATH:-/sys/power/mem_sleep}"
+suspend_stats_path="${OMARCHY_SUSPEND_STATS_PATH:-/sys/power/suspend_stats}"
+cpuidle_path="${OMARCHY_CPUIDLE_PATH:-/sys/devices/system/cpu/cpuidle}"
+uptime_path="${OMARCHY_UPTIME_PATH:-/proc/uptime}"
+dmi_path="${OMARCHY_DMI_PATH:-/sys/class/dmi/id}"
+sample_interval="${OMARCHY_BATTERY_USAGE_SAMPLE_INTERVAL:-2}"
+
+heavy_seconds=60
+light_seconds=60
+skip_heavy=false
+skip_light=false
+skip_sleep=false
+auto_confirm=false
+no_suspend=false
+
+usage() {
+  cat <<'USAGE'
+Usage: omarchy-battery-usage [options]
+
+Guided battery soak test that walks through heavy load, light load, and deep
+sleep on battery, then reports wattage and estimated battery/standby times
+from a full charge.
+
+Options:
+  --heavy-seconds <n>   Duration of the heavy load phase in seconds (default: 60)
+  --light-seconds <n>   Duration of the light load phase in seconds (default: 60)
+  --skip-heavy          Skip the heavy load measurement
+  --skip-light          Skip the light load measurement
+  --skip-sleep          Skip the deep sleep measurement
+  --no-suspend          Wait for manual suspend/resume instead of calling systemctl suspend
+  -y, --yes             Run without confirmation prompts
+  -h, --help            Show this help message
+USAGE
+}
+
+while (($#)); do
+  case "$1" in
+    --heavy-seconds)
+      [[ ${2:-} =~ ^[0-9]+$ ]] && (( ${2:-0} > 0 )) || { echo "Invalid --heavy-seconds value" >&2; exit 2; }
+      heavy_seconds=$2
+      shift 2
+      ;;
+    --light-seconds)
+      [[ ${2:-} =~ ^[0-9]+$ ]] && (( ${2:-0} > 0 )) || { echo "Invalid --light-seconds value" >&2; exit 2; }
+      light_seconds=$2
+      shift 2
+      ;;
+    --skip-heavy)
+      skip_heavy=true
+      shift
+      ;;
+    --skip-light)
+      skip_light=true
+      shift
+      ;;
+    --skip-sleep)
+      skip_sleep=true
+      shift
+      ;;
+    --no-suspend)
+      no_suspend=true
+      shift
+      ;;
+    -y | --yes)
+      auto_confirm=true
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ ! $sample_interval =~ ^[1-9][0-9]*$ ]]; then
+  echo "Invalid OMARCHY_BATTERY_USAGE_SAMPLE_INTERVAL: must be a positive integer." >&2
+  exit 2
+fi
+
+if [[ $no_suspend == "true" && $auto_confirm == "true" && $skip_sleep == "false" ]]; then
+  echo "--no-suspend cannot be combined with --yes unless --skip-sleep is set." >&2
+  exit 2
+fi
+
+LOAD_PIDS=()
+
+stop_heavy_load() {
+  if (( ${#LOAD_PIDS[@]} > 0 )); then
+    kill "${LOAD_PIDS[@]}" 2>/dev/null || true
+    wait "${LOAD_PIDS[@]}" 2>/dev/null || true
+    LOAD_PIDS=()
+  fi
+}
+
+cleanup() {
+  stop_heavy_load
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+use_gum() {
+  [[ -t 1 ]] && command -v gum >/dev/null 2>&1
+}
+
+print_title() {
+  local title=$1
+  if use_gum; then
+    gum style --bold --border rounded --padding "0 2" --margin "1 0" "$title"
+  else
+    printf '\n=== %s ===\n\n' "$title"
+  fi
+}
+
+print_step() {
+  local heading=$1
+  if use_gum; then
+    echo
+    gum style --bold "$heading"
+  else
+    printf '\n%s\n' "$heading"
+  fi
+}
+
+prompt_continue() {
+  local message=$1
+  if [[ $auto_confirm == "true" ]]; then
+    return 0
+  fi
+  if use_gum && [[ -t 0 ]]; then
+    local status=0
+    gum confirm --no-show-help --affirmative "Start" --negative "Skip" "$message" || status=$?
+    if (( status == 130 )); then
+      exit 130
+    fi
+    return "$status"
+  else
+    printf '%s [Enter to continue, Ctrl-C to cancel] ' "$message"
+    read -r _
+  fi
+}
+
+read_int() {
+  local value
+  { value=$(<"$1"); } 2>/dev/null || return 1
+  [[ $value =~ ^-?[0-9]+$ ]] || return 1
+  printf '%s\n' "$value"
+}
+
+read_text() {
+  local value
+  { value=$(<"$1"); } 2>/dev/null || return 1
+  value=$(printf '%s' "$value" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  [[ -n $value ]] || return 1
+  printf '%s\n' "$value"
+}
+
+read_uptime_us() {
+  local first _
+  { read -r first _ <"$uptime_path"; } 2>/dev/null || return 1
+  awk -v t="$first" 'BEGIN { if (t + 0 <= 0) exit 1; printf "%.0f\n", t * 1000000 }'
+}
+
+read_sleep_mode() {
+  if [[ -r $mem_sleep_path ]]; then
+    local mode
+    mode=$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$mem_sleep_path")
+    if [[ -n $mode ]]; then
+      printf '%s\n' "$mode"
+      return 0
+    fi
+  fi
+  printf 'unknown\n'
+}
+
+read_machine_name() {
+  local vendor product
+  vendor=$(read_text "$dmi_path/sys_vendor" 2>/dev/null || true)
+  product=$(read_text "$dmi_path/product_name" 2>/dev/null || true)
+  if [[ -n $vendor && -n $product ]]; then
+    if [[ $product == "$vendor"* ]]; then
+      printf '%s\n' "$product"
+    else
+      printf '%s %s\n' "$vendor" "$product"
+    fi
+  elif [[ -n $product ]]; then
+    printf '%s\n' "$product"
+  elif [[ -n $vendor ]]; then
+    printf '%s\n' "$vendor"
+  else
+    uname -n
+  fi
+}
+
+# Aggregate present system batteries (excluding wireless peripherals with
+# scope=Device). Prefer energy_now/energy_full (µWh); on charge-based batteries
+# multiply µAh by voltage_min_design (µV) rather than instantaneous voltage_now
+# so open-circuit voltage recovery during sleep does not skew drain.
+read_battery_energy_uwh() {
+  local supply now_uwh=0 full_uwh=0 count=0
+  local e_now e_full c_now c_full v_design
+
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/type && $(<"$supply/type") == "Battery" ]] || continue
+    if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+      continue
+    fi
+    if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+      continue
+    fi
+
+    if e_now=$(read_int "$supply/energy_now") && e_full=$(read_int "$supply/energy_full") && (( e_full > 0 )); then
+      now_uwh=$(( now_uwh + e_now ))
+      full_uwh=$(( full_uwh + e_full ))
+      (( ++count ))
+    elif c_now=$(read_int "$supply/charge_now") && c_full=$(read_int "$supply/charge_full") && (( c_full > 0 )); then
+      v_design=$(read_int "$supply/voltage_min_design" || read_int "$supply/voltage_now" || true)
+      if [[ -n ${v_design:-} ]] && (( v_design > 0 )); then
+        now_uwh=$(( now_uwh + (c_now * v_design) / 1000000 ))
+        full_uwh=$(( full_uwh + (c_full * v_design) / 1000000 ))
+        (( ++count ))
+      fi
+    fi
+  done
+
+  (( count > 0 && full_uwh > 0 )) || return 1
+  printf '%s\t%s\n' "$now_uwh" "$full_uwh"
+}
+
+read_battery_power_uw() {
+  local supply total_uw=0 count=0 p_now c_now v_now
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/type && $(<"$supply/type") == "Battery" ]] || continue
+    if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+      continue
+    fi
+    if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+      continue
+    fi
+
+    if p_now=$(read_int "$supply/power_now"); then
+      if (( p_now < 0 )); then
+        p_now=$(( -p_now ))
+      fi
+      total_uw=$(( total_uw + p_now ))
+      (( ++count ))
+    elif c_now=$(read_int "$supply/current_now") && v_now=$(read_int "$supply/voltage_now"); then
+      if (( c_now < 0 )); then
+        c_now=$(( -c_now ))
+      fi
+      total_uw=$(( total_uw + (c_now * v_now) / 1000000 ))
+      (( ++count ))
+    fi
+  done
+
+  (( count > 0 )) || return 1
+  printf '%s\n' "$total_uw"
+}
+
+is_on_external_power() {
+  local supply s_type s_online s_status battery_discharging=false
+
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/type ]] || continue
+    s_type=$(<"$supply/type")
+    if [[ $s_type == "Battery" ]]; then
+      if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+        continue
+      fi
+      if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+        continue
+      fi
+      if [[ -r $supply/status ]]; then
+        s_status=$(<"$supply/status")
+        if [[ $s_status == "Charging" ]]; then
+          return 0
+        elif [[ $s_status == "Discharging" ]]; then
+          battery_discharging=true
+        fi
+      fi
+    fi
+  done
+
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/type && -r $supply/online ]] || continue
+    s_type=$(<"$supply/type")
+    s_online=$(<"$supply/online")
+    [[ $s_online == "1" ]] || continue
+    if [[ $s_type == "Mains" ]]; then
+      return 0
+    elif [[ ( $s_type == "USB" || $s_type == "Wireless" ) && $battery_discharging == "false" ]]; then
+      if [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+        return 0
+      fi
+    fi
+  done
+
+  return 1
+}
+
+format_watts() {
+  local watts=$1
+  awk -v w="$watts" 'BEGIN {
+    if (w + 0 < 0) w = -w
+    if (w < 1.0) printf "%.2f W", w
+    else printf "%.1f W", w
+  }'
+}
+
+format_hours_minutes() {
+  local hours=$1
+  awk -v h="$hours" 'BEGIN {
+    if (h + 0 <= 0) exit 1
+    mins = int(h * 60 + 0.5)
+    if (mins < 60) printf "%dm", mins
+    else if (mins % 60 == 0) printf "%dh", int(mins / 60)
+    else printf "%dh %dm", int(mins / 60), mins % 60
+  }'
+}
+
+format_days_hours() {
+  local hours=$1
+  awk -v h="$hours" 'BEGIN {
+    if (h + 0 <= 0) exit 1
+    total_h = int(h + 0.5)
+    if (total_h < 1) {
+      mins = int(h * 60 + 0.5)
+      if (mins < 1) mins = 1
+      printf "%dm", mins
+    } else if (total_h < 24) {
+      printf "%dh", total_h
+    } else {
+      d = int(total_h / 24)
+      rem = total_h % 24
+      if (rem == 0) printf "%dd", d
+      else printf "%dd %dh", d, rem
+    }
+  }'
+}
+
+format_duration_s() {
+  local seconds=$1
+  awk -v s="$seconds" 'BEGIN {
+    if (s + 0 < 60) printf "%ds", int(s + 0.5)
+    else {
+      mins = int((s + 30) / 60)
+      if (mins < 60) printf "%dm", mins
+      else if (mins % 60 == 0) printf "%dh", int(mins / 60)
+      else printf "%dh %dm", int(mins / 60), mins % 60
+    }
+  }'
+}
+
+median_number() {
+  awk 'NF { a[++n] = $1 + 0 } END {
+    if (n == 0) exit 1
+    for (i = 1; i <= n; i++) {
+      for (j = i + 1; j <= n; j++) {
+        if (a[j] < a[i]) { t = a[i]; a[i] = a[j]; a[j] = t }
+      }
+    }
+    if (n % 2 == 1) printf "%.4f\n", a[(n + 1) / 2]
+    else printf "%.4f\n", (a[n / 2] + a[n / 2 + 1]) / 2
+  }'
+}
+
+start_heavy_load() {
+  local cores i
+  cores=$(nproc 2>/dev/null || echo 4)
+  LOAD_PIDS=()
+  for (( i = 0; i < cores; i++ )); do
+    awk 'BEGIN { x = 1.0; while (1) x = sin(x) + cos(x) + 1.0 }' >/dev/null 2>&1 &
+    LOAD_PIDS+=("$!")
+  done
+}
+
+# Sample settled battery draw for <duration_s>. Sets globals:
+#   PHASE_WATTS, PHASE_AC_WARNING
+measure_load_phase() {
+  local label=$1
+  local duration_s=$2
+  local settle_s=$(( duration_s / 3 ))
+  if (( settle_s > 20 )); then
+    settle_s=20
+  fi
+  if (( duration_s <= sample_interval )); then
+    settle_s=0
+  fi
+
+  local start_energy start_now_uwh start_full_uwh start_us
+  start_energy=$(read_battery_energy_uwh)
+  IFS=$'\t' read -r start_now_uwh start_full_uwh <<<"$start_energy"
+  start_us=$(read_uptime_us)
+
+  local samples=()
+  local ac_seen=false
+  local elapsed=0
+  local p_uw live_w phase_state
+
+  while (( elapsed < duration_s )); do
+    if is_on_external_power; then
+      ac_seen=true
+    fi
+
+    if p_uw=$(read_battery_power_uw) && (( p_uw > 0 )); then
+      live_w=$(awk -v uw="$p_uw" 'BEGIN { printf "%.2f", uw / 1000000 }')
+      if (( elapsed >= settle_s )); then
+        samples+=("$live_w")
+      fi
+    else
+      live_w=""
+    fi
+
+    if (( elapsed < settle_s )); then
+      phase_state="settling"
+    else
+      phase_state="sampling"
+    fi
+
+    if [[ -t 1 ]]; then
+      if [[ -n $live_w ]]; then
+        printf '\r  %s (%s): %ds / %ds  ·  %s W   ' "$label" "$phase_state" "$elapsed" "$duration_s" "$live_w"
+      else
+        printf '\r  %s (%s): %ds / %ds   ' "$label" "$phase_state" "$elapsed" "$duration_s"
+      fi
+    fi
+
+    local step=$sample_interval
+    if (( elapsed + step > duration_s )); then
+      step=$(( duration_s - elapsed ))
+    fi
+    sleep "$step"
+    elapsed=$(( elapsed + step ))
+  done
+
+  if p_uw=$(read_battery_power_uw) && (( p_uw > 0 )); then
+    live_w=$(awk -v uw="$p_uw" 'BEGIN { printf "%.2f", uw / 1000000 }')
+    samples+=("$live_w")
+  fi
+
+  if [[ -t 1 ]]; then
+    printf '\r\033[K'
+  fi
+
+  local end_energy end_now_uwh end_full_uwh end_us
+  end_energy=$(read_battery_energy_uwh)
+  IFS=$'\t' read -r end_now_uwh end_full_uwh <<<"$end_energy"
+  end_us=$(read_uptime_us)
+
+  PHASE_AC_WARNING=$ac_seen
+  if (( ${#samples[@]} > 0 )); then
+    PHASE_WATTS=$(printf '%s\n' "${samples[@]}" | median_number)
+  else
+    local wall_us=$(( end_us - start_us ))
+    local delta_uwh=$(( start_now_uwh - end_now_uwh ))
+    PHASE_WATTS=$(awk -v d="$delta_uwh" -v u="$wall_us" 'BEGIN {
+      if (d <= 0 || u <= 0) { print "0"; exit }
+      printf "%.4f", (d / 1000000) / (u / 3600000000)
+    }')
+  fi
+}
+
+wait_for_battery_power() {
+  if ! is_on_external_power; then
+    return 0
+  fi
+
+  print_step "Unplug external power"
+  echo "  This soak test must run on battery power. Unplug the charger to continue."
+  while is_on_external_power; do
+    sleep 1
+  done
+  echo "  Running on battery."
+}
+
+# Verify a system battery is present before starting.
+initial_energy=$(read_battery_energy_uwh 2>/dev/null) || {
+  echo "No system battery found under $power_supply_path." >&2
+  exit 1
+}
+IFS=$'\t' read -r init_now_uwh init_full_uwh <<<"$initial_energy"
+full_wh=$(awk -v u="$init_full_uwh" 'BEGIN { printf "%.1f", u / 1000000 }')
+init_pct=$(awk -v n="$init_now_uwh" -v f="$init_full_uwh" 'BEGIN { printf "%.0f", (n / f) * 100 }')
+machine_name=$(read_machine_name)
+kernel_ver=$(uname -r)
+sleep_mode=$(read_sleep_mode)
+
+print_title "Omarchy Battery Usage Soak Test"
+printf '  Machine:    %s\n' "$machine_name"
+printf '  Kernel:     %s\n' "$kernel_ver"
+printf '  Battery:    %s Wh (%s%% charged)\n' "$full_wh" "$init_pct"
+printf '  Sleep mode: %s\n' "$sleep_mode"
+
+wait_for_battery_power
+
+echo
+echo "Steps:"
+step_num=0
+if [[ $skip_light == "false" ]]; then
+  (( ++step_num ))
+  printf '  %d. Light load (%ds) — measures settled draw on a quiet desktop.\n' "$step_num" "$light_seconds"
+fi
+if [[ $skip_heavy == "false" ]]; then
+  (( ++step_num ))
+  printf '  %d. Heavy load (%ds) — saturates all CPU cores to measure heavy CPU draw.\n' "$step_num" "$heavy_seconds"
+fi
+if [[ $skip_sleep == "false" ]]; then
+  (( ++step_num ))
+  printf '  %d. Deep sleep (10m+ recommended) — suspends and measures real standby drain on wake.\n' "$step_num"
+fi
+
+if (( step_num == 0 )); then
+  echo "  All steps skipped; nothing to measure."
+  exit 0
+fi
+
+heavy_w=""
+light_w=""
+sleep_w=""
+sleep_pct_hr=""
+sleep_dur_s=""
+sleep_s0ix=""
+sleep_note=""
+current_step=0
+
+# Run light load before heavy load so fan spin-down and EC rolling power
+# averages from the heavy phase cannot skew the light-load measurement.
+
+# --- Step: Light load ---
+if [[ $skip_light == "false" ]]; then
+  (( ++current_step ))
+  print_step "Step $current_step of $step_num: Light load"
+  echo "  Close heavy apps, set your screen to normal everyday brightness, and leave"
+  echo "  the keyboard and mouse untouched for ${light_seconds}s."
+  if prompt_continue "Start light load test?"; then
+    measure_load_phase "Light load" "$light_seconds"
+    light_w=$PHASE_WATTS
+    light_life=$(awk -v f="$init_full_uwh" -v w="$light_w" 'BEGIN { if (w + 0 > 0) printf "%.4f", (f / 1000000) / w }' || true)
+    if [[ -n $light_life ]]; then
+      printf '  Measured light load: %s (%s from full)\n' "$(format_watts "$light_w")" "$(format_hours_minutes "$light_life")"
+    else
+      printf '  Measured light load: unmeasured\n'
+    fi
+    if [[ $PHASE_AC_WARNING == "true" ]]; then
+      echo "  Warning: external power was detected during this step."
+    fi
+  else
+    echo "  Skipped light load."
+  fi
+fi
+
+# --- Step: Heavy load ---
+if [[ $skip_heavy == "false" ]]; then
+  (( ++current_step ))
+  print_step "Step $current_step of $step_num: Heavy load"
+  echo "  All CPU cores will run at 100% for ${heavy_seconds}s. Keep the charger unplugged."
+  if prompt_continue "Start heavy load test?"; then
+    start_heavy_load
+    measure_load_phase "Heavy load" "$heavy_seconds"
+    stop_heavy_load
+    heavy_w=$PHASE_WATTS
+    heavy_life=$(awk -v f="$init_full_uwh" -v w="$heavy_w" 'BEGIN { if (w + 0 > 0) printf "%.4f", (f / 1000000) / w }' || true)
+    if [[ -n $heavy_life ]]; then
+      printf '  Measured heavy load: %s (%s from full)\n' "$(format_watts "$heavy_w")" "$(format_hours_minutes "$heavy_life")"
+    else
+      printf '  Measured heavy load: unmeasured\n'
+    fi
+    if [[ $PHASE_AC_WARNING == "true" ]]; then
+      echo "  Warning: external power was detected during this step."
+    fi
+  else
+    echo "  Skipped heavy load."
+  fi
+fi
+
+# --- Step: Deep sleep ---
+if [[ $skip_sleep == "false" ]]; then
+  (( ++current_step ))
+  print_step "Step $current_step of $step_num: Deep sleep ($sleep_mode)"
+  echo "  The laptop will suspend on battery. Leave it asleep for at least 10 minutes"
+  echo "  (30+ minutes or overnight is ideal) without plugging it in, then wake it up"
+  echo "  to finish the report."
+  if prompt_continue "Suspend now for the deep sleep soak?"; then
+    pre_energy=$(read_battery_energy_uwh)
+    IFS=$'\t' read -r pre_now_uwh pre_full_uwh <<<"$pre_energy"
+    pre_uptime_us=$(read_uptime_us)
+    pre_success=$(read_int "$suspend_stats_path/success" 2>/dev/null || true)
+    pre_total_hw_sleep_us=$(read_int "$suspend_stats_path/total_hw_sleep" 2>/dev/null || true)
+    pre_lpi_us=$(read_int "$cpuidle_path/low_power_idle_system_residency_us" 2>/dev/null || true)
+    pre_ac=false
+    if is_on_external_power; then
+      pre_ac=true
+    fi
+
+    if [[ $no_suspend == "true" ]]; then
+      echo "  Suspend the machine now, wait at least 10 minutes, then press Enter after waking."
+      read -r _
+    else
+      echo "  Suspending... wake the laptop when ready."
+      systemctl suspend
+
+      # systemctl suspend can return before the kernel finishes freezing tasks.
+      # Wait until suspend_stats/success increments (or uptime jumps) so we do
+      # not sample before the machine has actually slept and resumed.
+      slept=false
+      if [[ -n $pre_success ]]; then
+        for (( i = 0; i < 15; i++ )); do
+          cur_success=$(read_int "$suspend_stats_path/success" 2>/dev/null || true)
+          if [[ -n $cur_success ]] && (( cur_success > pre_success )); then
+            slept=true
+            break
+          fi
+          sleep 1
+        done
+      else
+        sleep 3
+        cur_uptime_us=$(read_uptime_us)
+        if (( cur_uptime_us - pre_uptime_us >= 10000000 )); then
+          slept=true
+        fi
+      fi
+
+      if [[ $slept == "false" ]]; then
+        if [[ $auto_confirm == "true" ]]; then
+          echo "Suspend did not complete; cannot measure deep sleep." >&2
+          exit 1
+        fi
+        echo "  Waiting for resume... press Enter once the laptop has woken from sleep."
+        read -r _
+      fi
+    fi
+
+    post_energy=$(read_battery_energy_uwh)
+    IFS=$'\t' read -r post_now_uwh post_full_uwh <<<"$post_energy"
+    post_uptime_us=$(read_uptime_us)
+    post_total_hw_sleep_us=$(read_int "$suspend_stats_path/total_hw_sleep" 2>/dev/null || true)
+    post_lpi_us=$(read_int "$cpuidle_path/low_power_idle_system_residency_us" 2>/dev/null || true)
+    post_ac=false
+    if is_on_external_power; then
+      post_ac=true
+    fi
+
+    wall_us=$(( post_uptime_us - pre_uptime_us ))
+    sleep_dur_s=$(( (wall_us + 500000) / 1000000 ))
+    if (( sleep_dur_s < 1 )); then
+      sleep_dur_s=1
+    fi
+    delta_uwh=$(( pre_now_uwh - post_now_uwh ))
+
+    if [[ $pre_ac == "true" || $post_ac == "true" ]] || (( delta_uwh < 0 )); then
+      sleep_note="external power was connected during sleep"
+    elif (( delta_uwh == 0 )); then
+      sleep_w="0"
+      sleep_note="no measurable battery drop over $(format_duration_s "$sleep_dur_s") — sleep longer for an exact reading"
+    else
+      read -r sleep_pct_hr sleep_w < <(awk \
+        -v d="$delta_uwh" -v f="$pre_full_uwh" -v s="$sleep_dur_s" 'BEGIN {
+          hrs = s / 3600
+          dpct = (d / f) * 100
+          dwh = d / 1000000
+          printf "%.2f %.4f\n", dpct / hrs, dwh / hrs
+        }')
+      if (( sleep_dur_s < 300 )); then
+        sleep_note="short sleep ($(format_duration_s "$sleep_dur_s")) — 10m+ gives a cleaner reading"
+      elif awk -v w="$sleep_w" 'BEGIN { exit !(w + 0 >= 1.0) }'; then
+        sleep_note="high sleep draw — check wakeups or sleep residency"
+      fi
+    fi
+
+    if [[ $sleep_mode == "s2idle" ]]; then
+      hw_us=""
+      for candidate in \
+        "$([[ -n $pre_total_hw_sleep_us && -n $post_total_hw_sleep_us ]] && printf '%s' "$(( post_total_hw_sleep_us - pre_total_hw_sleep_us ))")" \
+        "$([[ -n $pre_lpi_us && -n $post_lpi_us ]] && printf '%s' "$(( post_lpi_us - pre_lpi_us ))")"; do
+        [[ $candidate =~ ^[0-9]+$ ]] || continue
+        if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
+          hw_us=$candidate
+          break
+        fi
+      done
+      if [[ -n $hw_us ]]; then
+        sleep_s0ix=$(awk -v hw="$hw_us" -v wall="$wall_us" 'BEGIN {
+          pct = (hw / wall) * 100
+          if (pct < 0) pct = 0
+          if (pct > 100) pct = 100
+          printf "%.0f%%", pct
+        }')
+      fi
+    fi
+  else
+    echo "  Skipped deep sleep."
+  fi
+fi
+
+# --- Final Summary Report ---
+final_energy=$(read_battery_energy_uwh)
+IFS=$'\t' read -r final_now_uwh final_full_uwh <<<"$final_energy"
+full_wh=$(awk -v u="$final_full_uwh" 'BEGIN { printf "%.1f", u / 1000000 }')
+final_pct=$(awk -v n="$final_now_uwh" -v f="$final_full_uwh" 'BEGIN { printf "%.0f", (n / f) * 100 }')
+
+print_title "Omarchy Battery Usage Report"
+printf '  Machine:    %s  ·  Kernel: %s\n' "$machine_name" "$kernel_ver"
+printf '  Battery:    %s Wh  ·  Sleep mode: %s\n\n' "$full_wh" "$sleep_mode"
+
+if [[ -n $heavy_w ]]; then
+  heavy_full_h=$(awk -v f="$final_full_uwh" -v w="$heavy_w" 'BEGIN { if (w + 0 > 0) printf "%.4f", (f / 1000000) / w }' || true)
+  if [[ -n $heavy_full_h ]]; then
+    printf '  %-20s %8s   (%s from full)\n' "Heavy load" "$(format_watts "$heavy_w")" "$(format_hours_minutes "$heavy_full_h")"
+  else
+    printf '  %-20s %8s\n' "Heavy load" "unmeasured"
+  fi
+fi
+
+if [[ -n $light_w ]]; then
+  light_full_h=$(awk -v f="$final_full_uwh" -v w="$light_w" 'BEGIN { if (w + 0 > 0) printf "%.4f", (f / 1000000) / w }' || true)
+  if [[ -n $light_full_h ]]; then
+    printf '  %-20s %8s   (%s from full)\n' "Light load" "$(format_watts "$light_w")" "$(format_hours_minutes "$light_full_h")"
+  else
+    printf '  %-20s %8s\n' "Light load" "unmeasured"
+  fi
+fi
+
+if [[ -n $sleep_w ]]; then
+  if awk -v w="$sleep_w" 'BEGIN { exit !(w + 0 > 0) }'; then
+    sleep_detail="$(awk -v p="$sleep_pct_hr" 'BEGIN { printf "%.1f%%/h", p + 0 }') over $(format_duration_s "$sleep_dur_s")"
+    if [[ -n $sleep_s0ix ]]; then
+      sleep_detail+=" · S0ix $sleep_s0ix"
+    fi
+    printf '  %-20s %8s   (%s)\n' "Deep sleep" "$(format_watts "$sleep_w")" "$sleep_detail"
+
+    standby_full_h=$(awk -v f="$final_full_uwh" -v w="$sleep_w" 'BEGIN { printf "%.4f", (f / 1000000) / w }')
+    standby_rem_h=$(awk -v n="$final_now_uwh" -v w="$sleep_w" 'BEGIN { if (n + 0 > 0) printf "%.4f", (n / 1000000) / w }' || true)
+    if [[ -n $standby_rem_h ]]; then
+      printf '  %-20s %8s   (%s remaining at %s%%)\n' "Standby from full" "$(format_days_hours "$standby_full_h")" "$(format_days_hours "$standby_rem_h")" "$final_pct"
+    else
+      printf '  %-20s %8s\n' "Standby from full" "$(format_days_hours "$standby_full_h")"
+    fi
+  else
+    printf '  %-20s %8s\n' "Deep sleep" "unmeasured"
+    printf '  %-20s %8s\n' "Standby from full" "—"
+  fi
+fi
+
+if [[ -n $sleep_note ]]; then
+  printf '\n  Note: %s\n' "$sleep_note"
+fi
+echo

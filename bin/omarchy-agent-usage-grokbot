@@ -41,7 +41,7 @@ from collectors import (  # noqa: E402
 
 AGENT_ID = "grokbot"
 AGENT_NAME = "Grok Bot"
-AUTH_HELP = "Sign in to the Cursor editor, or run `cursor-agent login`, with your Grok Bot account."
+AUTH_HELP = "Sign in to the Grok Build editor, or run `cursor-agent login`, with your Grok Bot account."
 USAGE_URL = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetSandUsageStatus"
 
 
@@ -118,7 +118,7 @@ def collect(force: bool = False) -> dict[str, Any]:
   retry = False
   if token_lapsed(token):
     status = "Limits paused"
-    detail = "Cursor's access token has lapsed. Open the Cursor editor, or run `cursor-agent`, to renew it; signing in again is not needed."
+    detail = "Cursor's access token has lapsed. Open the Grok Build editor, or run `cursor-agent`, to renew it; signing in again is not needed."
   else:
     try:
       answer = fetch_status(token)

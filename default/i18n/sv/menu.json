@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Dölj dock automatiskt"
-  },
-  "appearance.dock.always-on": {
-    "label": "Alltid synlig dock"
-  },
   "appearance.dock.position": {
     "label": "Dockplacering"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Flytande"
-  },
-  "appearance.unlock": {
-    "label": "Lås upp"
   },
   "trigger.toggle": {
     "label": "Växla"
@@ -452,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -497,13 +476,8 @@
     "label": "Fingeravtryck"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH-agent"
+    "label": "Säkerhetsnyckel",
+    "description": "Använd en YubiKey eller annan FIDO2-nyckel för sudo och administratörsprompter"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker utan sudo"
@@ -641,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -695,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-spelstartare"
@@ -815,10 +789,7 @@
     "label": "Fingeravtryck"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Säkerhetsnyckel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker utan sudo"
@@ -849,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -884,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1006,9 +974,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1043,10 +1008,12 @@
     "label": "Skärmspegling av"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Växla till hybrid-GPU"
+    "label": "Byt till dGPU",
+    "description": "Aktivera hybrid med dedikerad GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Växla till integrerad GPU"
+    "label": "Byt till iGPU",
+    "description": "Använd endast integrerad GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Aktivera styrplatta"
@@ -1445,5 +1412,140 @@
   },
   "remove.ai.desktop.t3-code": {
     "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Ögonblicksbilder"
+  },
+  "system.snapshots.restore": {
+    "label": "Återställ denna ögonblicksbild"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Lösenordsfri inloggning"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dockens synlighet"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Visa Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Dölj Dock vid app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Dölj Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Spelverktyg",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Spelverktyg",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Inaktivera Dock"
+  },
+  "update.process.browser": {
+    "label": "Webbläsare"
+  },
+  "setup.region.edition": {
+    "label": "Utgåva",
+    "description": "Kina- eller globala appar, kortkommandon och speglar"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock-bakgrund"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Genomskinlig Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glasig Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisk Dock"
+  },
+  "system.tiny": {
+    "label": "Starta om till Tiny",
+    "description": "Enbart Hyprland, för lite minne eller som en väg tillbaka in. Ingenting låses vid viloläge. Tills omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Säker start"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicera SSH-nyckel på GitHub",
+    "description": "Skapa den här datorns SSH-nyckel och lägg till den på GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Återkalla SSH-nyckel på GitHub",
+    "description": "Ta bort den här eller en borttappad dators SSH-nyckel från GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synka SSH-nycklar från GitHub",
+    "description": "Låt SSH-nycklarna på GitHub logga in här och ta bort dem som tagits bort där"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Tillåt SSH-inloggningar",
+    "description": "Låt andra datorer logga in på den här via SSH med en auktoriserad nyckel"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stoppa SSH-inloggningar",
+    "description": "Stäng av SSH-servern och stäng dess port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Byt SSH till TPM",
+    "description": "Ersätt gcr:s SSH-agent med TPM-agenten som har den här datorns nyckel"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Stäng av gcr SSH-agent",
+    "description": "Stoppa gcr:s SSH-agent, så SSH använder en du ställt in själv"
+  },
+  "appearance.voice-effect": {
+    "label": "Rösteffekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniska band"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Förmörkelsehalo"
+  },
+  "setup.default.voice": {
+    "label": "Röst",
+    "title": "Standardröst"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kvinna"
+  },
+  "setup.default.voice.man": {
+    "label": "Man"
   }
 }

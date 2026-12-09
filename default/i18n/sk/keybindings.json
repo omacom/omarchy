@@ -1,6 +1,7 @@
 {
   "Activity": "Aktivita",
   "Agent": "Agent",
+  "Agent dialogue": "Dialóg agenta",
   "Agents": "Agenti",
   "Amap": "Amap",
   "Apps": "Aplikácie",
@@ -121,7 +122,6 @@
   "Previous track": "Predchádzajúca skladba",
   "Previous window in group": "Predchádzajúce okno v skupine",
   "Previous workspace": "Predchádzajúci pracovný priestor",
-  "Pseudo window": "Pseudo okno",
   "Qwen": "Qwen",
   "Reset zoom": "Obnoviť priblíženie",
   "Resize window": "Zmeniť veľkosť okna",

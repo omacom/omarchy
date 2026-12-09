@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when a TPM 2.0 device is present
+# omarchy:hidden=true
+
+# Linux exposes /dev/tpmrm* and /sys/class/tpmrm/tpmrm* exclusively for TPM 2.0
+# devices (TPM 1.2 exposes only /dev/tpm0). Checking sysfs/dev avoids opening
+# the chip or forking systemd-cryptenroll during menu guard batches.
+tpmrm_class="${OMARCHY_TPMRM_CLASS_PATH:-/sys/class/tpmrm}"
+dev_path="${OMARCHY_DEV_PATH:-/dev}"
+
+shopt -s nullglob
+nodes=("$tpmrm_class"/tpmrm* "$dev_path"/tpmrm*)
+shopt -u nullglob
+
+(( ${#nodes[@]} > 0 ))

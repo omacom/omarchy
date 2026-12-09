@@ -1,6 +1,7 @@
 {
   "Activity": "سرگرمی",
   "Agent": "ایجنٹ",
+  "Agent dialogue": "ایجنٹ مکالمہ",
   "Agents": "ایجنٹس",
   "Amap": "Amap",
   "Apps": "ایپس",
@@ -121,7 +122,6 @@
   "Previous track": "پچھلا ٹریک",
   "Previous window in group": "گروپ میں پچھلی ونڈو",
   "Previous workspace": "پچھلی ورک اسپیس",
-  "Pseudo window": "سیوڈو ونڈو",
   "Qwen": "Qwen",
   "Reset zoom": "زوم ری سیٹ کریں",
   "Resize window": "ونڈو کا سائز بدلیں",
