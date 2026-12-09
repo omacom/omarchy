@@ -33,6 +33,8 @@
 #      is written for this sudo process first (if it cannot be, that sudo is
 #      killed), so the next line stops sudo instead of falling through to the
 #      invisible fingerprint wait, and a passwd_tries retry gets no new dialog.
+#      What happened is also said on stderr, since sudo's own line about the
+#      failed authentication names a PAM error and not the dialog.
 #      When no dialog is possible (a terminal, no agent, an inactive or remote
 #      session, a local rule that grants the action without authentication),
 #      no marker is written and the stock stack runs as before.
@@ -92,6 +94,11 @@ fall_through() {
 # this sudo directly. Its start time is re-checked just before the kill, so a
 # recycled pid is not hit; sudo is blocked on this helper, so it only exits in
 # between if something kills it.
+#
+# sudo reports the "die" that follows as a PAM authentication error, without
+# saying what happened, so say it here: pam_exec leaves stderr alone (only
+# stdout goes to /dev/null), so this reaches the terminal or the log the caller
+# keeps. The journal keeps the detail.
 refuse() {
   local marker
   if marker=$(marker_path) && { [[ -d $MARKDIR ]] || /usr/bin/mkdir -m 0700 -- "$MARKDIR"; } && : >"$marker"; then
@@ -104,6 +111,7 @@ refuse() {
   else
     log "refused (marker write failed, sudo $sudo_pid already gone): $*"
   fi
+  printf '%s\n' "${2:-The sudo dialog did not approve this command, so it did not run.}" >&2
   exit 1
 }
 
@@ -225,10 +233,14 @@ authorize_mode() {
       exit 0
       ;;
     2) fall_through "no polkit authentication agent for subject $subject" ;;
-    3) refuse "dialog dismissed (uid $uid, subject $subject)" ;;
-    1) refuse "not authorized in the dialog (uid $uid, subject $subject)" ;;
-    124) refuse "dialog unanswered after ${TIMEOUT}s (uid $uid, subject $subject)" ;;
-    *) refuse "pkcheck failed ($status) (uid $uid, subject $subject)" ;;
+    3) refuse "dialog dismissed (uid $uid, subject $subject)" \
+      "The sudo dialog was dismissed, so the command did not run." ;;
+    1) refuse "not authorized in the dialog (uid $uid, subject $subject)" \
+      "The sudo dialog was not approved, so the command did not run." ;;
+    124) refuse "dialog unanswered after ${TIMEOUT}s (uid $uid, subject $subject)" \
+      "The sudo dialog went unanswered for ${TIMEOUT} seconds, so the command did not run." ;;
+    *) refuse "pkcheck failed ($status) (uid $uid, subject $subject)" \
+      "The sudo dialog could not complete (polkit error $status), so the command did not run." ;;
   esac
 }
 
