@@ -57,7 +57,7 @@ Las instantáneas protegen el sistema, no tu trabajo. No incluyen tu directorio 
 Todo lo que vale la pena conservar está en tu directorio personal: tus documentos, fotos y proyectos, tu configuración en `~/.config` y tus llaves en `~/.ssh`. Tres formas fáciles de guardar una segunda copia:
 
 - **Sincroniza con la nube.** Instala Dropbox con _Instalar > Servicio > Dropbox_ y guarda tus documentos en su carpeta. Consulta [aplicaciones y servicios comerciales](22-commercial-apps-services.md).
-- **Copia a una unidad externa.** Conéctala y revisa dónde aparece en Files. Si se monta en `/run/media/$USER/Backup`, ejecuta `rsync -a ~/ "/run/media/$USER/Backup/home/"`. Las ejecuciones posteriores copian los archivos modificados y conservan los archivos que eliminaste de el portátil. Usa una unidad cifrada si vas a copiar archivos sensibles, como claves SSH.
+- **Copia a una unidad externa.** Conéctala y revisa dónde aparece en Files. Si se monta en `/run/media/$USER/Backup`, ejecuta `rsync -a ~/ "/run/media/$USER/Backup/home/"`. Las ejecuciones posteriores copian los archivos modificados y conservan los archivos que eliminaste del portátil. Usa una unidad cifrada si vas a copiar archivos sensibles, como claves SSH.
 - **Copia a otra ordenador.** El mismo `rsync` funciona sobre SSH: `rsync -a ~/Work/ nas:Work/`. Para una carpeta que quieres replicar de forma continua mientras trabajas, consulta `rsw` en [funciones de la shell](28-shell-functions.md).
 
 El código está más seguro cuando lo subes a un repositorio remoto de git. Para saber qué archivos de configuración son tuyos y debes conservar, consulta [dotfiles](44-dotfiles.md).
