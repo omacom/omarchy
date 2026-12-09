@@ -374,3 +374,54 @@ for gone_at in 0 1; do
   [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
 done
 pass "the wait for a GPU ends once the session's /run is gone"
+
+# console_keys detects KEYMAP-only vconsole.conf files (other than us and
+# @kernel) directly from the image's vconsole.conf so ask-for-password hands
+# off to the console immediately without waiting for the splash to start.
+sed -n '/^console_keys() {/,/^}/p' "$ROOT/default/splash/plymouth" >"$test_tmp/console-keys.sh"
+grep -qF 'console_keys()' "$test_tmp/console-keys.sh" || fail "console_keys extracted from plymouth"
+ck_run=$test_tmp/console-keys-run
+mkdir -p "$ck_run"
+check_console_keys() {
+  local vc=$1
+  OMARCHY_SPLASH_VCONSOLE=$vc sh -c 'run=$1; . "$2"; console_keys' sh "$ck_run" "$test_tmp/console-keys.sh"
+}
+
+printf 'KEYMAP=azerty\n' >"$test_tmp/vc-azerty.conf"
+check_console_keys "$test_tmp/vc-azerty.conf" || fail "KEYMAP=azerty triggers console_keys"
+printf 'KEYMAP=azerty' >"$test_tmp/vc-azerty-nonl.conf"
+check_console_keys "$test_tmp/vc-azerty-nonl.conf" || fail "KEYMAP=azerty without trailing newline triggers console_keys"
+for vc_content in $'KEYMAP=us\n' $'KEYMAP=@kernel\n' $'XKBLAYOUT=fr,us\n' ""; do
+  printf '%s' "$vc_content" >"$test_tmp/vc-splash.conf"
+  if check_console_keys "$test_tmp/vc-splash.conf"; then
+    fail "console_keys stays off for ${vc_content%$'\n'}"
+  fi
+done
+if check_console_keys "$test_tmp/vc-missing.conf"; then
+  fail "console_keys stays off when vconsole.conf is missing"
+fi
+touch "$ck_run/console-keys"
+check_console_keys "$test_tmp/vc-missing.conf" || fail "existing console-keys marker triggers console_keys"
+rm -f "$ck_run/console-keys"
+pass "console_keys distinguishes KEYMAP-only configs from splash-handled layouts"
+
+rm -f "$mapper/root" "$standin_run/ready" "$standin_run/console-keys" "$standin_run/stopped" "$test_tmp/standin/attempts"
+cat >"$test_tmp/standin/stop" <<SH
+#!/bin/sh
+touch "$standin_run/stopped"
+SH
+chmod +x "$test_tmp/standin/stop"
+sleep 30 &
+session=$!
+echo "$session" >"$standin_run/session.pid"
+status=0
+OMARCHY_SPLASH_VCONSOLE=$test_tmp/vc-azerty.conf \
+  OMARCHY_SPLASH_STOP=$test_tmp/standin/stop \
+  OMARCHY_SPLASH_ANSWER=/nonexistent \
+  PATH="$test_tmp/standin/bin:$PATH" \
+  timeout 2 bash "$test_tmp/standin/plymouth" ask-for-password --number-of-tries=1 --command="$command" 2>/dev/null || status=$?
+kill "$session" 2>/dev/null || true
+wait "$session" 2>/dev/null || true
+(( status == 5 )) && [[ -e $standin_run/stopped ]] && (( $(wc -l <"$test_tmp/standin/attempts") == 1 )) ||
+  fail "KEYMAP=azerty without XKBLAYOUT hands off to console immediately without waiting for ready" "status: $status"
+pass "KEYMAP=azerty without XKBLAYOUT hands off to console immediately without waiting for ready"
