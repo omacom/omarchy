@@ -34,6 +34,13 @@ Item {
   readonly property real tracking: Style.spaceReal(1.2)
   readonly property real stageScale: 0.96 + 0.04 * effect.presence
 
+  onOpenedChanged: {
+    if (!opened) {
+      glow.sparks = []
+      glow.sparkDebt = 0
+    }
+  }
+
   Connections {
     target: effect.hud
     function onRepaintRequested() {
