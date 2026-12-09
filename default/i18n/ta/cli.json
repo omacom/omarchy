@@ -562,6 +562,8 @@
   "update.systemPackages": "கணினி தொகுப்புகளைப் புதுப்பி",
   "update.waitingKeyringSync": "புதுப்பிப்பதற்கு முன் %1 முடியும் வரை காத்திருக்கிறது...",
   "update.whatsNew": "என்ன புதிது: %1",
+  "voice.modelMissing": "Omarchy குரல்",
+  "voice.modelMissingBody": "இன்னும் குரல் மாதிரி அமைக்கப்படவில்லை. முனையத்தில் 'omarchy models use best voice' ஐ இயக்கவும்.",
   "weather.status": "%1  ·  வெப்பநிலை %2  ·  காற்று %3",
   "weather.unavailable": "வானிலை கிடைக்கவில்லை",
   "webapp.iconPlaceholder": "favicon ஐத் தானாகப் பெற முடியவில்லை. PNG சின்ன URL அல்லது சின்னப் பெயரை உள்ளிடவும்",

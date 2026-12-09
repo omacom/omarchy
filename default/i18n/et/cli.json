@@ -562,6 +562,8 @@
   "update.systemPackages": "Uuenda süsteemipakette",
   "update.waitingKeyringSync": "Ootan, kuni %1 lõpeb, enne uuendamist...",
   "update.whatsNew": "Mis on uut: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Häälmudel pole veel seadistatud. Käivita terminalis 'omarchy models use best voice'.",
   "weather.status": "%1  ·  Temp %2  ·  Tuul %3",
   "weather.unavailable": "Ilmateade pole saadaval",
   "webapp.iconPlaceholder": "Faviconi automaatne hankimine ebaõnnestus. Sisesta PNG-ikooni URL või ikooni nimi",

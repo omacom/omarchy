@@ -553,6 +553,8 @@
   "update.systemPackages": "시스템 패키지 업데이트",
   "update.waitingKeyringSync": "업데이트하기 전에 %1이 끝나기를 기다리는 중...",
   "update.whatsNew": "새로운 소식: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "아직 음성 모델이 설정되지 않았습니다. 터미널에서 'omarchy models use best voice'를 실행하세요.",
   "weather.status": "%1  ·  기온 %2  ·  바람 %3",
   "weather.unavailable": "날씨 정보 없음",
   "webapp.iconPlaceholder": "파비콘을 자동으로 가져올 수 없습니다. PNG 아이콘 URL 또는 아이콘 이름을 입력하세요",

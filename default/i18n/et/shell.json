@@ -731,6 +731,15 @@
   "tray.title": "Salve ikoonid",
   "tray.unknown": "Tundmatu",
   "tray.unpin": "Eemalda kinnitus",
+  "voice.error": "Hääle viga",
+  "voice.idle": "Jõude",
+  "voice.listening": "Kuulab",
+  "voice.speaking": "Räägib",
+  "voice.tasks": {
+    "one": "%1 ülesanne",
+    "other": "%1 ülesannet"
+  },
+  "voice.thinking": "Mõtleb",
   "weather.feels": "TUNDUB",
   "weather.fetching": "Laeb prognoosi…",
   "weather.humid": "NIISKUS",
