@@ -38,7 +38,7 @@ for slug, peer in (cfg.get("peers") or {}).items():
     if not isinstance(peer, dict):
         continue
     existing_names.add(slug.lower())
-    for key in ("tailscale_ip", "circle_ip", "ssh_host", "lan_host"):
+    for key in ("tailscale_ip", "ssh_host", "lan_host"):
         val = str(peer.get(key) or "").strip().lower().rstrip(".")
         if val:
             existing_addrs.add(val)

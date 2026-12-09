@@ -119,7 +119,6 @@ Item {
         var prev = prevByName[slug]
         if (prev && data.peers[slug]) {
           if (prev.state && !data.peers[slug].state) data.peers[slug].state = prev.state
-          if (prev.latency_ms !== undefined && data.peers[slug].latency_ms === undefined) data.peers[slug].latency_ms = prev.latency_ms
         }
       }
     }

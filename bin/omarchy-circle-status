@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Show Circle peers, reachability, hardware facts, and scopes
+# omarchy:summary=Show Circle peers, reachability, addresses, and scopes
 # omarchy:args=[--refresh] [--json]
 # omarchy:examples=omarchy circle status | omarchy circle status --refresh | omarchy circle status --json
 
@@ -19,7 +19,7 @@ while (( $# > 0 )); do
     cat <<'EOF'
 Usage: omarchy circle status [--refresh] [--json]
 
-Shows all Circle peers, their reachability state, transit path, hardware, and
+Shows all Circle peers, their reachability state, transit path, address, and
 outbound/inbound grants. Without --refresh, status reads active SSH ControlMaster
 sockets and Tailscale presence hints without opening new SSH connections.
 

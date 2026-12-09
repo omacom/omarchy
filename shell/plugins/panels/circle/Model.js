@@ -98,10 +98,6 @@ function buildPeers(statusData, serviceStates) {
       sshUser: String(p.ssh_user || ""),
       tailscaleDns: String(p.tailscale_dns || ""),
       tailscaleIp: String(p.tailscale_ip || ""),
-      cores: Number(p.cores || 0),
-      ramGb: Number(p.ram_gb || 0),
-      arch: String(p.arch || ""),
-      gpu: String(p.gpu || ""),
       state: state,
       online: online,
       attention: attention,
@@ -220,14 +216,6 @@ function peerMetaText(peer, t) {
   if (peer.state === "auth_failed") return t("circle.authFailed")
   if (peer.state === "offline") {
     return peer.reach === "local" ? t("circle.lanOnly") : t("circle.offline")
-  }
-
-  if (peer.cores > 0) {
-    var parts = [peer.cores + "c"]
-    if (peer.reach === "local") parts.push(t("circle.lanTag"))
-    if (peer.pluginStatus) parts.push(peer.pluginStatus)
-    else if (peer.reach !== "local" && peer.address !== "") parts.push(peer.address)
-    return parts.join(" · ")
   }
 
   if (peer.pluginStatus) {

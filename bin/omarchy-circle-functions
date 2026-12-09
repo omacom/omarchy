@@ -194,16 +194,6 @@ circle_detect_self_identity() {
   return 0
 }
 
-circle_self_edition() {
-  if [[ -f /etc/omarchy-server ]]; then
-    printf 'server\n'
-  elif [[ -n ${OMARCHY_PATH:-} && -d $OMARCHY_PATH ]]; then
-    printf 'desktop\n'
-  else
-    printf 'linux\n'
-  fi
-}
-
 circle_ensure_config() {
   circle_ensure_dirs
   if [[ -s $CIRCLE_CONFIG ]]; then
@@ -211,16 +201,14 @@ circle_ensure_config() {
   fi
 
   circle_detect_self_identity
-  local self_name self_edition tmp
+  local self_name tmp
   self_name=$(circle_sanitize_slug "$(uname -n)")
   [[ -n $self_name ]] || self_name="omarchy"
-  self_edition=$(circle_self_edition)
 
   tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
   jq -n \
     --arg name "$self_name" \
     --arg user "$USER" \
-    --arg edition "$self_edition" \
     --arg pubkey "$CIRCLE_SELF_PUBKEY" \
     --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
     --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
@@ -230,7 +218,6 @@ circle_ensure_config() {
       self: {
         name: $name,
         user: $user,
-        edition: $edition,
         ssh_pubkey: $pubkey,
         identity_file: $id_file,
         identity_agent: $id_agent

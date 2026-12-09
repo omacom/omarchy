@@ -319,7 +319,7 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 
 const status = {
   peers: [
-    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', cores: 32, state: 'online', outbound: ['sample'] }
+    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', state: 'online', outbound: ['sample'] }
   ]
 }
 const serviceStates = {
@@ -550,11 +550,6 @@ for (( i=1; i<=\$#; i++ )); do
   if [[ \$arg == "-O" ]]; then exit 1; fi
 done
 cat <<EOF
-arch=x86_64
-cores=24
-ram_gb=64
-gpu=Radeon
-edition=desktop
 pubkey=$peer_key
 lan_host=dual-box.local
 ts_ip=\${MOCK_PEER_TS_IP:-100.64.0.77}
@@ -587,27 +582,22 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 const t = (k) => ({ 'circle.lanOnly': 'LAN only', 'circle.lanTag': 'LAN', 'circle.offline': 'offline', 'circle.synced': 'synced' }[k] || k)
 
 assertEqual(
-  Model.peerMetaText({ online: false, state: 'offline', reach: 'local', cores: 24 }, t),
+  Model.peerMetaText({ state: 'offline', reach: 'local' }, t),
   'LAN only',
   'offline LAN-only machine explains it is LAN only'
 )
 assertEqual(
-  Model.peerMetaText({ online: false, state: 'offline', reach: 'anywhere', cores: 32 }, t),
+  Model.peerMetaText({ state: 'offline', reach: 'anywhere' }, t),
   'offline',
   'offline Anywhere machine shows offline'
 )
 assertEqual(
-  Model.peerMetaText({ online: false, state: 'configured', reach: 'anywhere', cores: 16, address: '203.0.113.5' }, t),
-  '16c · 203.0.113.5',
-  'configured direct-SSH machine shows hardware/address rather than offline'
+  Model.peerMetaText({ state: 'configured', reach: 'anywhere', address: '203.0.113.5' }, t),
+  '203.0.113.5',
+  'configured direct-SSH machine shows its address'
 )
 assertEqual(
-  Model.peerMetaText({ online: true, state: 'online', reach: 'local', cores: 24, pluginStatus: 'synced' }, t),
-  '24c · LAN · synced',
-  'online LAN-only machine tags LAN and plugin status in meta'
-)
-assertEqual(
-  Model.peerMetaText({ online: true, state: 'online', reach: 'local', address: 'desktop.local', pluginStatus: 'synced' }, t),
+  Model.peerMetaText({ state: 'online', reach: 'local', address: 'desktop.local', pluginStatus: 'synced' }, t),
   'LAN · synced',
   'plugin status remains visible for a peer without hardware data'
 )
