@@ -125,14 +125,10 @@ is_dev_crash() {
   fi
 
   case "$name" in
-    chromium|chromium-browser|chrome|google-chrome|google-chrome-stable|firefox|firefox-bin)
-      if [[ $cmdline == *"--headless"* ||
-            $cmdline == *"--enable-automation"* ||
-            $cmdline == *"--test-type=webdriver"* ||
-            $cmdline == *"--user-data-dir=/tmp/"* ||
-            $cmdline == *"--user-data-dir=/var/tmp/"* ]] ||
-         [[ $cmdline == *"--disable-field-trial-config"* &&
-            $cmdline == *"--disable-background-networking"* ]]; then
+    chromium|chromium-browser|chrome|google-chrome|google-chrome-stable|brave|brave-browser|brave-origin|msedge|microsoft-edge|microsoft-edge-stable|firefox|firefox-bin|zen|zen-bin)
+      if [[ $cmdline =~ (^|[[:space:]])(--headless(=[^[:space:]]*)?|--enable-automation|--test-type=webdriver|--user-data-dir=/(var/)?tmp/[^[:space:]]*)([[:space:]]|$) ]] ||
+         [[ $cmdline =~ (^|[[:space:]])--disable-field-trial-config([[:space:]]|$) &&
+            $cmdline =~ (^|[[:space:]])--disable-background-networking([[:space:]]|$) ]]; then
         return 0
       fi
       ;;

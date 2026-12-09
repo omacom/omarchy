@@ -555,12 +555,31 @@ jq -cn --arg uid "$UID" \
     COREDUMP_EXE: "/opt/google/chrome/chrome", COREDUMP_SIGNAL_NAME: "SIGTRAP",
     COREDUMP_CMDLINE: "/opt/google/chrome/chrome --headless=new --no-sandbox --user-data-dir=/tmp/test"}' >>"$JOURNAL_ENTRIES"
 jq -cn --arg uid "$UID" \
-  '{_UID: $uid, COREDUMP_COMM: "firefox", COREDUMP_PID: "4321",
+  '{_UID: $uid, COREDUMP_COMM: "brave", COREDUMP_PID: "4321",
+    COREDUMP_EXE: "/opt/brave-bin/brave", COREDUMP_SIGNAL_NAME: "SIGTRAP",
+    COREDUMP_CMDLINE: "/opt/brave-bin/brave --headless=new --no-sandbox"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "msedge", COREDUMP_PID: "4322",
+    COREDUMP_EXE: "/opt/microsoft/msedge/msedge", COREDUMP_SIGNAL_NAME: "SIGTRAP",
+    COREDUMP_CMDLINE: "/opt/microsoft/msedge/msedge --headless"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "firefox", COREDUMP_PID: "4323",
     COREDUMP_EXE: "/usr/lib/firefox/firefox", COREDUMP_SIGNAL_NAME: "SIGSEGV",
     COREDUMP_CMDLINE: "/usr/lib/firefox/firefox https://omarchy.org"}' >>"$JOURNAL_ENTRIES"
+# Flag text inside a URL query string must not hide an interactive browser crash.
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "zen-bin", COREDUMP_PID: "4324",
+    COREDUMP_EXE: "/opt/zen-browser/zen-bin", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_CMDLINE: "/opt/zen-browser/zen-bin https://example.com/search?q=--headless"}' >>"$JOURNAL_ENTRIES"
 run_watch
 ! announced chrome ||
-  fail "a headless browser test run should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+  fail "a headless Chrome test run should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+! announced brave ||
+  fail "a headless Brave test run should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+! announced msedge ||
+  fail "a headless Edge test run should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
 announced firefox ||
   fail "a normal interactive browser crash must still announce" "$(cat "$NOTIFY_LOG")"
+announced zen-bin ||
+  fail "a URL containing --headless must not suppress an interactive browser crash" "$(cat "$NOTIFY_LOG")"
 pass "headless browser test crashes are suppressed while interactive browser crashes still announce"
