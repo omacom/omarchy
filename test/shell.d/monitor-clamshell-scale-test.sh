@@ -64,6 +64,11 @@ cat >"$stub_bin/omarchy-hw-clamshell" <<'SH'
 [[ ${OMARCHY_TEST_CLAMSHELL:-false} == "true" ]]
 SH
 
+cat >"$stub_bin/omarchy-hw-laptop-closed" <<'SH'
+#!/bin/bash
+[[ ${OMARCHY_TEST_LID_CLOSED:-false} == "true" ]]
+SH
+
 cat >"$stub_bin/omarchy-hw-external-monitors" <<'SH'
 #!/bin/bash
 [[ ${OMARCHY_TEST_EXTERNAL_CONNECTED:-false} == "true" ]]
@@ -84,6 +89,7 @@ run_clamshell() {
     OMARCHY_TEST_INTERNAL_DISABLED="${OMARCHY_TEST_INTERNAL_DISABLED:-false}" \
     OMARCHY_TEST_EXTERNAL_ACTIVE="${OMARCHY_TEST_EXTERNAL_ACTIVE:-false}" \
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
+    OMARCHY_TEST_LID_CLOSED="${OMARCHY_TEST_LID_CLOSED:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
     OMARCHY_DRM_PATH="${OMARCHY_DRM_PATH:-$test_tmp/no-drm}" \
@@ -325,7 +331,7 @@ OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EX
   expect_sync "clamshell recovery skips DRM reload while external display stays connected" 1.25 - \
   '!reload' '!disabled = false' '!dpms' <<<"$internal_config"
 
-OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_CLAMSHELL=true \
+OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_LID_CLOSED=true \
   expect_sync "clamshell recovery does not wake DRM-disabled panel while lid is closed" 1.25 - \
   '!reload' '!dpms' <<<"$internal_config"
 
