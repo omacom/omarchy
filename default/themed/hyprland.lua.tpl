@@ -15,4 +15,8 @@ hl.config({
       border_inactive = inactive_border_color,
     },
   },
+
+  decoration = {
+    rounding = {{ radius }},
+  },
 })

@@ -117,6 +117,8 @@ shell palette is loaded from:
 - `red` / `color1` — populate the shell's urgent role; there is no `urgent`
   palette key (one defined in `colors.toml` is ignored)
 
+`radius` rounds window corners, in whole pixels (`radius = "8"`). It renders into `decoration.rounding` in the generated `hyprland.lua`, and the shell's cards and T3 Code follow Hyprland's rounding, so one key rounds all three. Without it, or with anything other than a whole number, corners stay square. Window Corners in the menu and the user's own `looknfeel.lua` load after the theme, so they still win.
+
 Themes and user templates using the legacy short names remain supported.
 Canonical names take precedence when both forms are defined, and resolved
 canonical values are also exposed through their legacy names:

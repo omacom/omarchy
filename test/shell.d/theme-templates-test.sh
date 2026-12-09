@@ -19,6 +19,7 @@ background = "#000000"
 red = "#ff0000"
 blue = "#0000ff"
 hyprland_active_border = "0xffa8b0c0 rgb(10,20,300,0.5) accent -12.5deg"
+radius = "os.exit()"
 EOF
 
 cat >"$themed/probe.txt.tpl" <<'EOF'
@@ -76,6 +77,10 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
   [[ -f $next/$name ]] || fail "every built-in template renders ($name)"
 done
 pass "theme templates render every built-in template"
+
+# A radius lands in Hyprland's Lua unquoted, so only whole pixels get there.
+grep -Fxq '    rounding = 0,' "$next/hyprland.lua" || fail "a radius that isn't whole pixels keeps square corners"
+pass "a radius that isn't whole pixels keeps square corners"
 
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
