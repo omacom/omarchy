@@ -42,11 +42,7 @@ ShellRoot {
     result.setText(JSON.stringify({first: root.first, current: snapshot()}))
   }
 
-  onLanguageChanged: {
-    if (Quickshell.env("OMARCHY_TEST_REPLACE_ON_LANGUAGE") === "1" && language === "da")
-      languageReplacement.setText("en")
-    Qt.callLater(report)
-  }
+  onLanguageChanged: Qt.callLater(report)
   onLocaleChanged: Qt.callLater(report)
   onNumberChanged: Qt.callLater(report)
   onRtlChanged: Qt.callLater(report)
@@ -64,17 +60,13 @@ ShellRoot {
     directory: pluginDirectory.text().trim()
   }
 
-  Commons.TranslationFile {
+  FileView {
     id: pluginDirectory
     path: Quickshell.env("OMARCHY_TEST_PLUGIN_DIRECTORY")
-  }
-
-  // Replace the selection during its notification, before the reader returns.
-  FileView {
-    id: languageReplacement
-    path: Quickshell.env("OMARCHY_LANGUAGE_FILE")
     preload: false
-    blockWrites: true
+    blockAllReads: true
+    watchChanges: true
+    onFileChanged: reload()
   }
 
   FileView {

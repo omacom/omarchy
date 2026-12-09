@@ -2,7 +2,7 @@ import QtQuick
 import "Plural.js" as Plural
 
 // Strings for a plugin that ships its own catalogs, following the language
-// picked under Setup > Language the same way the shell's I18n does. Point it
+// picked under Setup > Region > Language the same way the shell's I18n does. Point it
 // at a directory of flat JSON catalogs, one per registry code (en.json,
 // da.json, pt-BR.json, ...):
 //
@@ -27,10 +27,11 @@ QtObject {
   readonly property string baseLanguage: language.split("-")[0]
   readonly property string directoryPath: String(directory).replace(/^file:\/\//, "").replace(/\/+$/, "")
 
-  // Read synchronously and keep the file watches alive across reloads.
-  readonly property var englishStrings: parseCatalog(englishFile.text())
-  readonly property var baseStrings: parseCatalog(baseFile.text())
-  readonly property var languageStrings: parseCatalog(languageFile.text())
+  // Read synchronously on the first lookup and on every change (WatchedFile),
+  // and keep the maps bound to the watched files.
+  readonly property var englishStrings: parseCatalog(englishFile.text)
+  readonly property var baseStrings: parseCatalog(baseFile.text)
+  readonly property var languageStrings: parseCatalog(languageFile.text)
   readonly property var strings: {
     var merged = ({})
     var layers = [root.englishStrings, root.baseStrings, root.languageStrings]
@@ -71,16 +72,16 @@ QtObject {
     return root.directoryPath !== "" ? root.directoryPath + "/" + code + ".json" : ""
   }
 
-  property TranslationFile englishFile: TranslationFile {
+  property WatchedFile englishFile: WatchedFile {
     path: root.catalogPath("en")
   }
 
   // Only read for a regional code; for "da" the language file covers it.
-  property TranslationFile baseFile: TranslationFile {
+  property WatchedFile baseFile: WatchedFile {
     path: root.baseLanguage !== root.language && root.baseLanguage !== "en" ? root.catalogPath(root.baseLanguage) : ""
   }
 
-  property TranslationFile languageFile: TranslationFile {
+  property WatchedFile languageFile: WatchedFile {
     path: root.language !== "en" ? root.catalogPath(root.language) : ""
   }
 }
