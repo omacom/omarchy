@@ -1,9 +1,9 @@
 // Omarchy Voice Effect · Eclipse Halo
 //
-// A ring of characters spinning in the lower-right corner, an ASCII torus
-// shaded by the light it catches. It turns slowly at rest, brightens and
-// quickens with the user's voice while listening, spins fast while thinking,
-// and swells with the syllables while speaking.
+// A thin ring of characters in the lower-right corner, shaded by a light
+// sweeping around it. While listening, the user's voice ripples the rim and
+// throws sparks of characters off it; thinking sweeps the light fast, and
+// speaking sways the ring with the syllables.
 import QtQuick
 import Quickshell
 import qs.Commons
@@ -80,12 +80,13 @@ Item {
       height: tall + Style.space(80)
     }
 
-    // ── Torus ──────────────────────────────────────────────────────────────
-    // A spinning ring drawn in characters, as terminals drew 3D before
-    // pixels: every point of a torus is projected into a character grid, the
-    // nearest one wins each cell, and the light it catches picks how dense its
-    // character is. Rows run from the theme's ink at the top to its accent at
-    // the bottom.
+    // ── Halo ───────────────────────────────────────────────────────────────
+    // A thin ring drawn in characters, as terminals drew 3D before pixels:
+    // every point of a ring, tilted a little away from the viewer, is
+    // projected into a character grid, the nearest one wins each cell, and
+    // the light it catches picks how dense its character is. A light sweeps
+    // around the rim. While listening, the user's voice ripples the rim as a
+    // wave, newest at the top, and throws sparks of characters off it.
     Canvas {
       id: glow
       anchors.right: parent.right
@@ -94,13 +95,16 @@ Item {
       height: effect.haloSize
 
       readonly property string ramp: ".,-~:;=!*#$@"
-      readonly property int cols: 30
-      readonly property int rows: 17
-      // Angles accumulate between frames, so a phase that spins faster speeds
-      // the ring up instead of jumping it to a new position.
-      property real spinA: 1.0
-      property real spinB: 0.4
+      readonly property string sparkChars: "*+:.'`"
+      readonly property int cols: 32
+      readonly property int rows: 18
+      // Accumulated between frames, so a faster phase speeds the sweep up
+      // instead of jumping it to a new place.
+      property real sweep: 0
+      property real wobble: 0
       property real lastPaint: 0
+      property real sparkDebt: 0
+      property var sparks: []
 
       onPaint: {
         var h = effect.hud
@@ -116,14 +120,14 @@ Item {
         var syllable = 0.72 + 0.28 * Math.sin(turn * 11) * Math.sin(turn * 3 + 1.0)
         // The user's voice while listening, already gated on the room's noise.
         var V = L * h.voiceLevel
+        var full = 2 * Math.PI
 
         var now = Date.now()
         var dt = glow.lastPaint > 0 ? Math.min(0.1, (now - glow.lastPaint) / 1000) : 0
         glow.lastPaint = now
         if (h.animate) {
-          var speed = R * 0.35 + L * (0.6 + 2.4 * V) + T * 2.6 + S * (1.1 + 0.6 * syllable)
-          glow.spinA += dt * speed
-          glow.spinB += dt * speed * 0.55
+          glow.sweep += dt * (R * 0.5 + L * (0.9 + 3 * V) + T * 5.5 + S * 1.6)
+          glow.wobble += dt * (0.35 + 0.4 * T)
         }
 
         var cols = glow.cols
@@ -134,37 +138,50 @@ Item {
         ctx.font = "bold " + px + "px \"" + Style.font.family + "\""
         ctx.textBaseline = "top"
 
-        var cosA = Math.cos(glow.spinA), sinA = Math.sin(glow.spinA)
-        var cosB = Math.cos(glow.spinB), sinB = Math.sin(glow.spinB)
-        var tube = 1.0
         var ring = 2.0
-        var far = 5.0
-        var swell = 1.0 + 0.06 * V + 0.04 * S * syllable
-        // About 0.78 of the classic fit, so no angle of the spin runs off the grid.
-        var scale = cols * far * 3 / (8 * (tube + ring)) * 0.78 * swell
+        var tube = 0.22
+        var far = 6.0
+        var scale = cols * far * 0.42 / 2.9
         // Characters are taller than wide: squash rows so the ring stays round.
         var squash = cell / line
-        var lift = 0.22 * V + 0.1 * S * syllable - 0.08 * R
+        var tilt = 0.34 + 0.1 * Math.sin(glow.wobble)
+        var lean = 0.18 * Math.sin(glow.wobble * 0.7 + 1.0)
+        var cosA = Math.cos(tilt), sinA = Math.sin(tilt)
+        var cosB = Math.cos(lean), sinB = Math.sin(lean)
+        var lx = 0.75 * Math.cos(glow.sweep), ly = 0.75 * Math.sin(glow.sweep), lz = -1.0
+        var ln = Math.sqrt(lx * lx + ly * ly + lz * lz)
+        lx /= ln; ly /= ln; lz /= ln
+        var lift = 0.14 * V + 0.06 * S * syllable - 0.06 * R
 
         var depth = new Array(cols * rows)
         var shade = new Array(cols * rows)
-        for (var t = 0; t < 2 * Math.PI; t += 0.14) {
-          var ct = Math.cos(t), st = Math.sin(t)
-          var cx = ring + tube * ct
-          var cy = tube * st
-          for (var p = 0; p < 2 * Math.PI; p += 0.045) {
-            var cp = Math.cos(p), sp = Math.sin(p)
-            var x = cx * (cosB * cp + sinA * sinB * sp) - cy * cosA * sinB
-            var y = cx * (sinB * cp - sinA * cosB * sp) + cy * cosA * cosB
-            var ooz = 1 / (far + cosA * cx * sp + cy * sinA)
-            var col = Math.floor(cols / 2 + scale * ooz * x)
-            var row = Math.floor(rows / 2 - scale * ooz * y * squash)
+        var cxs = cols / 2
+        var cys = rows / 2
+        for (var a = 0; a < full; a += 0.03) {
+          // Around the rim from the top, 0 there and 1 at the bottom.
+          var fromTop = Math.abs(((a - Math.PI / 2) % full + full + Math.PI) % full - Math.PI) / Math.PI
+          var heard = L * h.voiceAt(fromTop)
+          var bulge = 0.9 * heard * (0.65 + 0.35 * Math.sin(9 * a - turn * 22))
+            + S * 0.22 * syllable * Math.sin(3 * a + turn * 8)
+          var ca = Math.cos(a), sa = Math.sin(a)
+          for (var f = 0; f < full; f += 0.32) {
+            var cf = Math.cos(f), sf = Math.sin(f)
+            var rr = ring + bulge + tube * cf
+            var x = rr * ca, y = rr * sa, z = tube * sf
+            var nx = cf * ca, ny = cf * sa, nz = sf
+            // Tilt away from the viewer, then lean side to side.
+            var y1 = y * cosA - z * sinA, z1 = y * sinA + z * cosA
+            var ny1 = ny * cosA - nz * sinA, nz1 = ny * sinA + nz * cosA
+            var x2 = x * cosB + z1 * sinB, z2 = -x * sinB + z1 * cosB
+            var nx2 = nx * cosB + nz1 * sinB, nz2 = -nx * sinB + nz1 * cosB
+            var ooz = 1 / (far + z2)
+            var col = Math.floor(cxs + scale * ooz * x2)
+            var row = Math.floor(cys - scale * ooz * y1 * squash)
             if (col < 0 || col >= cols || row < 0 || row >= rows) continue
-            var lum = cp * ct * sinB - cosA * ct * sp - sinA * st + cosB * (cosA * st - ct * sinA * sp)
             var at = row * cols + col
-            if (lum > 0 && !(depth[at] >= ooz)) {
+            if (!(depth[at] >= ooz)) {
               depth[at] = ooz
-              shade[at] = lum
+              shade[at] = nx2 * lx + ny1 * ly + nz2 * lz
             }
           }
         }
@@ -181,16 +198,53 @@ Item {
               text += " "
             } else {
               any = true
-              var k = Math.max(0, Math.min(ramp.length - 1, Math.floor((s / 1.42 + lift) * ramp.length)))
+              var k = Math.floor(Math.max(0, Math.min(0.999, (0.5 + 0.5 * s) * 0.9 + lift)) * ramp.length)
               text += ramp.charAt(k)
             }
           }
           if (!any) continue
-          var down = r / (rows - 1)
-          ctx.fillStyle = h.blend(top, bottom, down)
-          ctx.globalAlpha = 0.6 + 0.25 * (1 - R) + 0.15 * Math.max(V, S * syllable)
+          ctx.fillStyle = h.blend(top, bottom, r / (rows - 1))
+          ctx.globalAlpha = 0.62 + 0.25 * (1 - R) + 0.13 * Math.max(V, S * syllable)
           ctx.fillText(text, 0, r * line)
         }
+
+        // Sparks: the louder the user speaks, the more characters fly off the
+        // rim, outward from where they leave it, fading as they go.
+        var sparks = glow.sparks
+        if (h.animate && V > 0.05) {
+          glow.sparkDebt += dt * 90 * V * V
+          var rim = scale / far * (ring + tube) * cell
+          while (glow.sparkDebt >= 1 && sparks.length < 48) {
+            glow.sparkDebt -= 1
+            var sa2 = Math.random() * full
+            var speed = (0.6 + 0.8 * Math.random()) * rim * (0.9 + V)
+            sparks.push({
+              x: width / 2 + rim * Math.cos(sa2),
+              y: height / 2 - rim * Math.sin(sa2) * cosA,
+              vx: speed * Math.cos(sa2),
+              vy: -speed * Math.sin(sa2) * cosA,
+              life: 1.0,
+              fade: 1.2 + Math.random(),
+              ch: glow.sparkChars.charAt(Math.floor(Math.random() * glow.sparkChars.length))
+            })
+          }
+        } else {
+          glow.sparkDebt = 0
+        }
+        var alive = []
+        for (var i = 0; i < sparks.length; i++) {
+          var sp = sparks[i]
+          sp.life -= dt * sp.fade
+          if (sp.life <= 0) continue
+          sp.x += sp.vx * dt
+          sp.y += sp.vy * dt
+          if (sp.x < 0 || sp.x > width || sp.y < 0 || sp.y > height) continue
+          ctx.fillStyle = sp.life > 0.6 ? h.glowCore : h.phaseColor
+          ctx.globalAlpha = sp.life
+          ctx.fillText(sp.ch, sp.x, sp.y)
+          alive.push(sp)
+        }
+        glow.sparks = alive
       }
     }
 
