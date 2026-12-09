@@ -107,7 +107,7 @@ exit_session() {
   # Proceed as soon as apps exit, with a bound for unresponsive windows. The
   # hidden browser outlives its windows, so it is stopped alongside them.
   systemctl --user stop --no-block omarchy-browser-prewarm.service 2>/dev/null
-  timeout 2s omarchy-hyprland-window-close-all --wait
+  timeout 2s omarchy-hyprland-window-close-all --wait --quit-apps
   if [[ -n $cover_pid ]]; then
     wait "$cover_pid"
   fi

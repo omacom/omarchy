@@ -49,3 +49,15 @@ pass "empty desktop exits immediately"
 
 TEST_CLIENTS="[{\"address\":\"0xabc\",\"pid\":$first_pid},{\"address\":\"0xdef\",\"pid\":0},{\"address\":\"0x123\"}]" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "already exited and missing PIDs succeed"
 pass "already exited and missing PIDs succeed"
+
+sleep 5 &
+app_pid=$!
+sleep 5 &
+single_pid=$!
+: >"$hyprctl_log"
+TEST_CLIENTS="[{\"address\":\"0xabc\",\"pid\":$app_pid},{\"address\":\"0xdef\",\"pid\":$single_pid},{\"address\":\"0x123\",\"pid\":$app_pid}]" "$ROOT/bin/omarchy-hyprland-window-close-all" --quit-apps
+grep -qxF -- '--batch dispatch hl.dsp.window.close({ window = "address:0xdef" })' "$hyprctl_log" || fail "quit-apps leaves a multi-window app's windows open"
+wait "$app_pid"
+(( $? == 143 )) || fail "quit-apps terminates a multi-window app as a whole"
+kill "$single_pid"
+pass "quit-apps quits a multi-window app as a whole and closes single windows"
