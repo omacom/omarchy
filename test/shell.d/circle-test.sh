@@ -129,12 +129,20 @@ for (( i=1; i<=\$#; i++ )); do
   if [[ \$arg == "-G" ]]; then
     next=\$((i + 1))
     printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
+    if [[ \${MOCK_AGENT_FALLBACK:-0} == 1 ]]; then
+      printf 'identityfile %s/.ssh/id_ed25519\n' "\$HOME"
+    fi
     exit 0
   fi
   if [[ \$arg == "-O" ]]; then
     exit 1
   fi
 done
+
+if [[ \${MOCK_AGENT_FALLBACK:-0} == 1 && " \$* " == *" IdentityAgent=\$XDG_RUNTIME_DIR/ssh-tpm-agent.sock "* ]]; then
+  echo "Permission denied (publickey)." >&2
+  exit 255
+fi
 
 case "\${MOCK_SSH_MODE:-probe}" in
 probe)
@@ -183,6 +191,22 @@ grep -q "ForwardAgent no" "$ssh_cfg" || fail "ssh_config disables ForwardAgent" 
 grep -q "StrictHostKeyChecking yes" "$ssh_cfg" || fail "ssh_config enforces StrictHostKeyChecking" "$(<"$ssh_cfg")"
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "default one-way add does not authorize inbound key"
 pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, stays one-way"
+
+cp "$test_dir/peer.pub" "$HOME/.ssh/id_tpm.pub"
+python3 - "$XDG_RUNTIME_DIR/ssh-tpm-agent.sock" <<'PY'
+import socket
+import sys
+
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.bind(sys.argv[1])
+PY
+fallback_config="$test_dir/fallback-config"
+MOCK_AGENT_FALLBACK=1 XDG_CONFIG_HOME="$fallback_config" run_circle add nyc-a2 >/dev/null
+ssh_settings=$(ssh -G -F "$fallback_config/omarchy/circle/ssh_config" nyc-a2 2>/dev/null)
+grep -qxF 'identityagent SSH_AUTH_SOCK' <<<"$ssh_settings" ||
+  fail "the successful fallback uses the session SSH agent" "$ssh_settings"
+rm -f "$HOME/.ssh/id_tpm.pub" "$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+pass "Circle keeps the session SSH agent after the TPM probe fails"
 
 # A long private fallback path must still allow ordinary SSH connections.
 env -u XDG_RUNTIME_DIR XDG_STATE_HOME="$HOME/$(printf '%080d' 0)" \

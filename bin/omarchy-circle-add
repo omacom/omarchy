@@ -391,16 +391,14 @@ fi
 # Record peer-specific identity only when it differs from self default.
 SELF_ID_FILE=$(jq -r '.self.identity_file // ""' "$CIRCLE_CONFIG")
 SELF_ID_AGENT=$(jq -r '.self.identity_agent // ""' "$CIRCLE_CONFIG")
+PROBE_ID_AGENT="${CIRCLE_SELF_IDENTITY_AGENT:-SSH_AUTH_SOCK}"
 PEER_ID_FILE=""
 PEER_ID_AGENT=""
 if [[ -n $CIRCLE_SELF_IDENTITY_FILE && $CIRCLE_SELF_IDENTITY_FILE != "$SELF_ID_FILE" ]]; then
   PEER_ID_FILE="$CIRCLE_SELF_IDENTITY_FILE"
-  if [[ -z $CIRCLE_SELF_IDENTITY_AGENT && -n $SELF_ID_AGENT ]]; then
-    PEER_ID_AGENT="none"
-  fi
 fi
-if [[ -n $CIRCLE_SELF_IDENTITY_AGENT && $CIRCLE_SELF_IDENTITY_AGENT != "$SELF_ID_AGENT" ]]; then
-  PEER_ID_AGENT="$CIRCLE_SELF_IDENTITY_AGENT"
+if [[ $PROBE_ID_AGENT != "${SELF_ID_AGENT:-SSH_AUTH_SOCK}" ]]; then
+  PEER_ID_AGENT="$PROBE_ID_AGENT"
 fi
 
 circle_lock_acquire
