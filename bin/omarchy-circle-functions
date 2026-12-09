@@ -525,6 +525,7 @@ circle_export_roster() {
             ssh_port: (.ssh_port // 22),
             host_key: (.host_key // ""),
             ssh_pubkey: (.ssh_pubkey // ""),
+            replaced_at: (.replaced_at // 0),
             updated_at: (.updated_at // 0),
             removed: (.removed // false)
           }
@@ -533,7 +534,7 @@ circle_export_roster() {
             ($me): {
               via: $self_via,
               reach: $self_reach,
-              ssh_host: "",
+              ssh_host: (.self.ssh_host // ""),
               lan_host: $lan_host,
               tailscale_ip: $ts_ip,
               tailscale_dns: $ts_dns,
@@ -541,6 +542,7 @@ circle_export_roster() {
               ssh_port: (.self.ssh_port // 22),
               host_key: (if $host_key != "" then $host_key else (.self.host_key // "") end),
               ssh_pubkey: (.self.ssh_pubkey // ""),
+              replaced_at: 0,
               updated_at: (.self.updated_at // 0),
               removed: false
             }
@@ -576,16 +578,53 @@ circle_merge_roster() {
   self_name=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
 
   local -a changed_slugs=() hook_events=()
-  local slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey updated_at removed
-  while IFS=$'\x1f' read -r slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey updated_at removed; do
+  local slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey replaced_at updated_at removed
+  while IFS=$'\x1f' read -r slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey replaced_at updated_at removed; do
     [[ -n $slug && $slug != "$self_name" ]] || continue
     circle_valid_slug "$slug" || continue
     [[ $updated_at =~ ^[0-9]+$ ]] || continue
+    [[ $replaced_at =~ ^[0-9]+$ ]] || replaced_at=0
 
-    local cur_updated
+    # Match renamed machines by host_key or ssh_pubkey so local --name aliases never duplicate.
+    local canon_pub="" key_fp="" canon_hk="" hk_fp=""
+    if [[ $removed != "true" ]]; then
+      if [[ -n $pubkey ]]; then
+        canon_pub=$(circle_canonical_pubkey "$pubkey" 2>/dev/null) || continue
+        key_fp=$(circle_pubkey_fingerprint "$canon_pub")
+      fi
+      if [[ -n $host_key ]]; then
+        canon_hk=$(circle_canonical_pubkey "$host_key" 2>/dev/null) || continue
+        hk_fp=$(circle_pubkey_fingerprint "$canon_hk")
+      fi
+      if ! jq -e --arg s "$slug" '.peers[$s] != null' "$CIRCLE_CONFIG" >/dev/null 2>&1; then
+        local alias_slug=""
+        if [[ -n $canon_hk ]]; then
+          alias_slug=$(jq -r --arg hk "$canon_hk" '
+            (.peers // {} | to_entries[] | select((.value.removed // false) != true and (.value.host_key // "") == $hk) | .key) // empty
+          ' "$CIRCLE_CONFIG" | head -n1)
+        fi
+        if [[ -z $alias_slug && -n $canon_pub ]]; then
+          alias_slug=$(jq -r --arg pk "$canon_pub" '
+            (.peers // {} | to_entries[] | select((.value.removed // false) != true and (.value.ssh_pubkey // "") == $pk) | .key) // empty
+          ' "$CIRCLE_CONFIG" | head -n1)
+        fi
+        if [[ -n $alias_slug ]]; then
+          slug="$alias_slug"
+        fi
+      fi
+    fi
+
+    local cur_updated cur_removed
     cur_updated=$(jq -r --arg s "$slug" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
-    if (( updated_at <= cur_updated )); then
+    cur_removed=$(jq -r --arg s "$slug" '.peers[$s].removed // false' "$CIRCLE_CONFIG")
+    if (( updated_at < cur_updated )); then
       continue
+    fi
+    if (( updated_at == cur_updated )); then
+      # Equal-timestamp tie-break: removal wins over active entry.
+      if [[ $removed != "true" || $cur_removed == "true" ]]; then
+        continue
+      fi
     fi
 
     if [[ $removed == "true" ]]; then
@@ -611,18 +650,14 @@ circle_merge_roster() {
     [[ -z $ts_dns ]] || circle_valid_host "$ts_dns" || continue
     [[ -n $ssh_host || -n $lan_host || -n $ts_ip || -n $ts_dns ]] || continue
 
-    local canon_pub="" key_fp="" canon_hk="" hk_fp=""
-    if [[ -n $pubkey ]]; then
-      canon_pub=$(circle_canonical_pubkey "$pubkey" 2>/dev/null) || continue
-      key_fp=$(circle_pubkey_fingerprint "$canon_pub")
-    fi
-    if [[ -n $host_key ]]; then
-      canon_hk=$(circle_canonical_pubkey "$host_key" 2>/dev/null) || continue
-      hk_fp=$(circle_pubkey_fingerprint "$canon_hk")
+    if [[ -n $canon_hk ]]; then
       local existing_pin
       existing_pin=$(circle_known_hosts_get "$slug")
       if [[ -n $existing_pin && $existing_pin != "$canon_hk" ]]; then
-        continue
+        # Only replace an existing pin if the peer was explicitly removed and re-added after our pin.
+        if (( replaced_at <= cur_updated )); then
+          continue
+        fi
       fi
     fi
 
@@ -645,24 +680,28 @@ circle_merge_roster() {
       --arg hk_fp "$hk_fp" \
       --arg pk "$canon_pub" \
       --arg pk_fp "$key_fp" \
+      --argjson rep "$replaced_at" \
       --argjson ts "$updated_at" \
       '
+      (.peers[$s] // {}) as $cur |
+      (($cur.removed // false) != true) as $was_active |
       .peers[$s] = (
-        (.peers[$s] // {}) + {
-          via: $via,
-          reach: $reach,
-          ssh_host: $ssh_host,
-          lan_host: $lan_host,
-          tailscale_ip: $ts_ip,
-          tailscale_dns: $ts_dns,
+        $cur + {
+          via: (if $was_active and $cur.via == "ssh" and $via == "lan" and ($cur.ssh_host // "") != "" then $cur.via else $via end),
+          reach: (if $was_active and $cur.via == "ssh" and $via == "lan" and ($cur.ssh_host // "") != "" then ($cur.reach // "anywhere") else $reach end),
+          ssh_host: (if $ssh_host != "" then $ssh_host else ($cur.ssh_host // "") end),
+          lan_host: (if $lan_host != "" then $lan_host else ($cur.lan_host // "") end),
+          tailscale_ip: (if $ts_ip != "" then $ts_ip else ($cur.tailscale_ip // "") end),
+          tailscale_dns: (if $ts_dns != "" then $ts_dns else ($cur.tailscale_dns // "") end),
           ssh_user: $ssh_user,
-          ssh_port: $ssh_port,
-          host_key: (if $hk != "" then $hk else (.peers[$s].host_key // "") end),
-          host_key_fp: (if $hk_fp != "" then $hk_fp else (.peers[$s].host_key_fp // "") end),
-          ssh_pubkey: (if $pk != "" then $pk else (.peers[$s].ssh_pubkey // "") end),
-          ssh_key_fp: (if $pk_fp != "" then $pk_fp else (.peers[$s].ssh_key_fp // "") end),
-          identity_file: (.peers[$s].identity_file // ""),
-          identity_agent: (.peers[$s].identity_agent // ""),
+          ssh_port: (if $was_active and ($cur.ssh_port // 22) != 22 and $ssh_port == 22 then $cur.ssh_port else $ssh_port end),
+          host_key: (if $hk != "" then $hk else ($cur.host_key // "") end),
+          host_key_fp: (if $hk_fp != "" then $hk_fp else ($cur.host_key_fp // "") end),
+          ssh_pubkey: (if $pk != "" then $pk else ($cur.ssh_pubkey // "") end),
+          ssh_key_fp: (if $pk_fp != "" then $pk_fp else ($cur.ssh_key_fp // "") end),
+          identity_file: ($cur.identity_file // ""),
+          identity_agent: ($cur.identity_agent // ""),
+          replaced_at: (if $rep > 0 then $rep else ($cur.replaced_at // 0) end),
           updated_at: $ts,
           removed: false
         }
@@ -687,6 +726,7 @@ circle_merge_roster() {
       ((.value.ssh_port // 22) | tostring),
       (.value.host_key // ""),
       (.value.ssh_pubkey // ""),
+      ((.value.replaced_at // 0) | tostring),
       ((.value.updated_at // 0) | tostring),
       ((.value.removed // false) | tostring)
     ] | join("\u001f")

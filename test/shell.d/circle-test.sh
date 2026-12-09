@@ -11,6 +11,7 @@ export HOME="$test_dir/home"
 export XDG_RUNTIME_DIR="$test_dir/run"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
+export OMARCHY_CIRCLE_NO_SSHD_CHECK=1
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin"
 chmod 700 "$HOME/.ssh" "$XDG_RUNTIME_DIR"
 
@@ -352,7 +353,33 @@ run_circle refresh --merge <<<"$tombstone" >/dev/null
 ! grep -q "circle:cph-spark1" "$real_ak" || fail "newer tombstone revokes peer from authorized_keys"
 ! grep -q "circle-cph-spark1" "$kh" || fail "newer tombstone deletes peer from known_hosts"
 ! grep -q "^Host cph-spark1$" "$ssh_cfg" || fail "newer tombstone removes peer from ssh_config"
-pass "refresh --merge propagates adds and removal tombstones for offline catch-up"
+
+# Equal-timestamp tie-break: removal wins when updated_at matches; renamed aliases dedupe by host_key; custom port preserved; rebuilt peer accepted via replaced_at.
+ts_eq=$(( ts_del + 20 ))
+host_c_new=$(new_key hostc_new)
+jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$ts_eq" \
+  '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+# Same host_key arriving under self-name "workstation" with default port 22 must merge into "desktop" and keep port 2222.
+jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 1 ))" \
+  '{version:1, members:{"workstation":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+! jq -e '.peers["workstation"]' "$cfg" >/dev/null 2>&1 || fail "renamed machine must not create duplicate peer entry"
+[[ $(jq -r '.peers["desktop"].ssh_port' "$cfg") == "2222" ]] || fail "roster merge preserves custom ssh_port against default port 22"
+# Unexpected host_key change without replaced_at must be rejected; with replaced_at > cur_updated must be accepted.
+jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 ))" \
+  '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,replaced_at:0,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+grep -qxF "circle-desktop $host_c_key" "$kh" || fail "unexpected host_key change without replaced_at must be rejected"
+jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson rep "$(( ts_eq + 2 ))" --argjson ts "$(( ts_eq + 3 ))" \
+  '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,replaced_at:$rep,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+grep -qxF "circle-desktop $host_c_new" "$kh" || fail "approved rebuilt peer with replaced_at updates host_key pin"
+# Equal timestamp removal wins over active peer.
+jq -n --argjson ts "$(( ts_eq + 3 ))" '{version:1, members:{"desktop":{updated_at:$ts,removed:true}}}' |
+  run_circle refresh --merge >/dev/null
+[[ $(jq -r '.peers["desktop"].removed' "$cfg") == "true" ]] || fail "equal-timestamp removal must win tie-break"
+pass "refresh --merge propagates adds, removal tie-breaks, alias dedup, custom ports, and rebuilt pins"
 
 # Injection guard: tampered circle.json with whitespace/newlines in ssh_host is rejected by ssh_config renderer.
 jq '.peers["bad"] = {kind:"machine", via:"ssh", ssh_host:"1.2.3.4\nProxyCommand evil", ssh_user:"dhh", ssh_port:22, outbound:["drop"], inbound:[]}' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"

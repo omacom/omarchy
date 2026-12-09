@@ -351,6 +351,10 @@ fi
 PEER_KEY_FP=""
 if [[ -n $PEER_PUBKEY ]]; then
   PEER_KEY_FP=$(circle_pubkey_fingerprint "$PEER_PUBKEY")
+else
+  echo "omarchy-circle-add: could not read an SSH public key from '$SLUG'." >&2
+  echo "Run 'omarchy security ssh key' on '$SLUG' or pass --pubkey <key>." >&2
+  exit 1
 fi
 
 SSH_HOST_STORED=""
@@ -395,6 +399,11 @@ fi
 
 now=$(date +%s)
 cur_ts=$(jq -r --arg s "$SLUG" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
+cur_removed=$(jq -r --arg s "$SLUG" '.peers[$s].removed // false' "$CIRCLE_CONFIG")
+replaced_at=0
+if [[ $cur_removed == "true" ]]; then
+  replaced_at="$cur_ts"
+fi
 if (( now <= cur_ts )); then
   now=$(( cur_ts + 1 ))
 fi
@@ -415,6 +424,7 @@ circle_jq_update \
   --arg key_fp "$PEER_KEY_FP" \
   --arg id_file "$PEER_ID_FILE" \
   --arg id_agent "$PEER_ID_AGENT" \
+  --argjson rep "$replaced_at" \
   --argjson ts "$now" \
   '
   .peers[$slug] = (
@@ -433,6 +443,7 @@ circle_jq_update \
       ssh_key_fp: $key_fp,
       identity_file: $id_file,
       identity_agent: $id_agent,
+      replaced_at: (if $rep > 0 then $rep else (.peers[$slug].replaced_at // 0) end),
       updated_at: $ts,
       removed: false
     }
@@ -453,3 +464,12 @@ if [[ $REACH == "local" ]]; then
 fi
 echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
 echo "  Host key:    $HOST_KEY_FP"
+if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd 2>/dev/null; then
+  echo "Note: SSH logins are currently off on this machine. Run 'omarchy security sshd on' so $SLUG can connect back." >&2
+fi
+if [[ $VIA == "ssh" ]]; then
+  self_ssh_host=$(jq -r '.self.ssh_host // ""' "$CIRCLE_CONFIG")
+  if [[ -z $self_ssh_host ]] && ! circle_self_tailscale_ip >/dev/null 2>&1; then
+    echo "Note: this machine has no Tailscale IP or public ssh_host, so $SLUG may not be able to reach back outside your LAN." >&2
+  fi
+fi

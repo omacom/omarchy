@@ -50,14 +50,22 @@ fi
 
 circle_ssh_close_all
 
+now=$(date +%s)
+cur_self_ts=$(jq -r '.self.updated_at // 0' "$CIRCLE_CONFIG")
+if (( now <= cur_self_ts )); then
+  now=$(( cur_self_ts + 1 ))
+fi
+
 circle_jq_update \
   --arg pubkey "$CIRCLE_SELF_PUBKEY" \
   --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
   --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
+  --argjson ts "$now" \
   '
   .self.ssh_pubkey = $pubkey |
   .self.identity_file = $id_file |
   .self.identity_agent = $id_agent |
+  .self.updated_at = $ts |
   .peers |= with_entries(
     .value.identity_file = "" |
     .value.identity_agent = ""
@@ -65,6 +73,7 @@ circle_jq_update \
   '
 
 circle_render_ssh_config
+"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
 circle_notify_shell
 
 fp=$(circle_pubkey_fingerprint "$CIRCLE_SELF_PUBKEY")
