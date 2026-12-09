@@ -7,9 +7,14 @@
 # matching the theme mode) from the current palette and points Mailspring's
 # automatic dark/light selection at it. Mailspring follows the system color
 # scheme, which omarchy-theme-set-gnome flips per theme mode, so dark<->light
-# switches restyle a running Mailspring live. Mailspring only reads config.json
-# at startup and rewrites it wholesale from memory, so config is only touched
-# while the app is closed.
+# switches restyle a running Mailspring live. Mailspring 2.0 and later also
+# reload the active theme's stylesheets when they change on disk, so same-mode
+# palette changes apply live too. Mailspring only reads config.json at startup
+# and rewrites it wholesale from memory, so config is only touched while the
+# app is closed.
+#
+# Dark mode leaves email content alone: Mailspring already inverts light HTML
+# email itself, and a theme-level invert would turn plain-text mail dark.
 #
 # A theme can ship a hand-tuned mailspring.less in its theme directory, which
 # is used verbatim instead of the generated variables (mirrors the
@@ -157,25 +162,11 @@ body.is-blurred .sheet-toolbar-container {
   background: ${C[darker_background]:-#000000};
 }
 EOF
-
-  # Same trick the stock ui-dark theme uses to make light HTML email readable.
-  cat >"$PKG_DIR/styles/email-frame.less" <<'EOF'
-.ignore-in-parent-frame {
-  body {
-    filter: invert(100%) hue-rotate(180deg);
-    color: #111;
-  }
-  img {
-    filter: invert(100%) hue-rotate(180deg);
-  }
-}
-EOF
 }
 
 write_light_styles() {
   # The base ui-variables are light-oriented; only the palette needs swapping.
   # Borders, hovers, and shadows derive from these via LESS functions.
-  rm -f "$PKG_DIR/styles/email-frame.less"
   cat >"$PKG_DIR/styles/ui-variables.less" <<EOF
 @import 'base/ui-variables';
 
@@ -206,7 +197,6 @@ EOF
 }
 
 if [[ -f $THEME_DIR/mailspring.less ]]; then
-  rm -f "$PKG_DIR/styles/email-frame.less"
   cp "$THEME_DIR/mailspring.less" "$PKG_DIR/styles/ui-variables.less"
 elif [[ $MODE == "light" ]]; then
   write_light_styles
