@@ -39,6 +39,22 @@ idle_status() {
   scratch_ipc idle status 2>/dev/null
 }
 
+force_idle_notification() {
+  local status
+
+  # The first dispatch can arrive before the newly enabled monitor is registered.
+  for _ in {1..50}; do
+    [[ $(hyprctl dispatch 'hl.dsp.force_idle(999)') == "ok" ]] || return 1
+    status=$(idle_status)
+    if [[ $(jq -r '.idle' <<<"$status") == "true" ]]; then
+      printf '%s\n' "$status"
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
 set_screensaver_timeout() {
   local seconds="$1"
 
@@ -69,14 +85,7 @@ resumed_at=$(date +%s%3N)
 scratch_ipc idle enable >/dev/null
 # Restore the compositor's idle timers after the scratch shell stops.
 trap 'scratch_shell_cleanup; hyprctl dispatch "hl.dsp.force_idle(0)" >/dev/null || true' EXIT
-hyprctl dispatch 'hl.dsp.force_idle(999)' >/dev/null
-
-for _ in {1..50}; do
-  status=$(idle_status)
-  [[ $(jq -r '.idle' <<<"$status") == "true" ]] && break
-  sleep 0.1
-done
-[[ $(jq -r '.idle' <<<"$status") == "true" ]] || fail "compositor reports the forced idle"
+status=$(force_idle_notification) || fail "compositor reports the forced idle"
 
 # The stale idle must not start the cycle; the resume guard holds it for a full
 # timeout instead.
@@ -104,13 +113,7 @@ scratch_ipc idle disable >/dev/null
 set_screensaver_timeout 60 || fail "scratch shell applies a 60-second idle timeout"
 
 scratch_ipc idle enable >/dev/null
-hyprctl dispatch 'hl.dsp.force_idle(999)' >/dev/null
-for _ in {1..50}; do
-  status=$(idle_status)
-  [[ $(jq -r '.idle' <<<"$status") == "true" ]] && break
-  sleep 0.1
-done
-[[ $(jq -r '.idle' <<<"$status") == "true" ]] || fail "compositor reports the forced idle for the longer timeout"
+status=$(force_idle_notification) || fail "compositor reports the forced idle for the longer timeout"
 [[ $(jq -r '.timers.idleResume' <<<"$status") == "true" ]] || fail "resume guard arms for the longer timeout"
 [[ $(jq -r '.inIdleCycle' <<<"$status") == "false" ]] || fail "long resume timeout defers the cycle"
 
