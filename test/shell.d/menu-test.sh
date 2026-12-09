@@ -169,6 +169,9 @@ assert(menu.matchesQuery(entry, 'colors', true), 'menu matches aliases')
 assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
 assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
+const accented = { id: 'apps.cafe', parent: 'apps', kind: 'app', label: 'Café', description: 'Navegador en español', order: 0 }
+assert(menu.matchesQuery(accented, 'cafe', true) && menu.matchesQuery(accented, 'espanol', true), 'menu search ignores accents in labels and descriptions')
+assertEqual(menu.searchScore(merged.items, accented, 'cafe'), menu.searchScore(merged.items, accented, 'Café'), 'menu ranks an unaccented query like the accented one')
 
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
