@@ -123,7 +123,7 @@ check_repo_open_ready() {
 }
 
 kernel_migration_plan() {
-  if [[ $(uname -m) != "x86_64" ]] || has_linux_omarchy_nvidia || has_nvidia_dkms; then
+  if ! omarchy-hw-x86 || has_linux_omarchy_nvidia || has_nvidia_dkms; then
     echo "ok"; return 0
   fi
   if has_stock_nvidia_open; then
@@ -166,7 +166,7 @@ verify_kernel() {
 }
 
 repair_open() {
-  [[ $(uname -m) == "x86_64" ]] || return 0
+  omarchy-hw-x86 || return 0
   if [[ -e $PENDING_MARKER ]]; then
     if ! omarchy-pkg-present linux-omarchy || has_nvidia_dkms ||
       { ! omarchy-pkg-present linux-omarchy-nvidia-open && ! has_stock_nvidia_open; }; then
@@ -174,7 +174,7 @@ repair_open() {
     fi
   else
     omarchy-pkg-present linux-omarchy && has_stock_nvidia_open &&
-      ! has_nvidia_dkms && ! omarchy-pkg-present linux-omarchy-nvidia-open || return 0
+      ! has_nvidia_dkms && ! has_linux_omarchy_nvidia || return 0
     if any_pkg_ignored linux-omarchy nvidia-utils linux-omarchy-nvidia-open; then
       echo "Skipping linux-omarchy-nvidia-open: kernel or NVIDIA package is held in IgnorePkg"
       return 0
@@ -189,9 +189,10 @@ repair_open() {
   fi
   if ! omarchy-pkg-present linux-omarchy-nvidia-open || ! modules_present "$kernel_dir"; then
     check_repo_open_ready
+    run_root pacman -Sw --noconfirm linux-omarchy-nvidia-open
+    run_root install -Dm644 /dev/null "$PENDING_MARKER"
     run_root pacman -S --asexplicit --noconfirm linux-omarchy-nvidia-open
   fi
-  run_root install -Dm644 /dev/null "$PENDING_MARKER"
   run_root depmod "${kernel_dir##*/}"
   verify_kernel linux-omarchy linux-omarchy-nvidia-open
   run_root omarchy-boot-rebuild linux-omarchy

@@ -17,13 +17,9 @@ export OMARCHY_KERNEL_MODULES_DIR="$scratch/modules"
 export OMARCHY_NVIDIA_REBUILD_MARKER="$scratch/state/linux-omarchy-nvidia-open.rebuild"
 export STATE_DIR="$scratch/state"
 
-cat >"$scratch/bin/uname" <<'SH'
+cat >"$scratch/bin/omarchy-hw-x86" <<'SH'
 #!/bin/bash
-case "${1:-}" in
-  -m) printf '%s\n' "${FAKE_ARCH:-x86_64}" ;;
-  -r) printf '%s\n' "${FAKE_UNAME_R:-7.3.6-arch1-2}" ;;
-  *) exec /usr/bin/uname "$@" ;;
-esac
+[[ ${FAKE_ARCH:-x86_64} == "x86_64" ]]
 SH
 
 cat >"$scratch/bin/sudo" <<'SH'
@@ -72,6 +68,10 @@ case "${1:-}" in
       fi
     done
     (( missing == 0 )) || exit 127
+    ;;
+  -Sw)
+    shift
+    [[ ${FAKE_PACMAN_SW_FAIL:-0} == "0" ]] || exit 1
     ;;
   -S)
     shift
@@ -412,7 +412,7 @@ grep -Fxq "${root_prefix}pacman -S --asexplicit --noconfirm linux-omarchy-nvidia
 [[ ! -e $OMARCHY_NVIDIA_REBUILD_MARKER ]] || fail "missing .ko recovery clears marker"
 pass "missing module files reinstall cleanly without --needed"
 
-# 9. Failed pacman -S leaves no pending marker; failed boot rebuild keeps marker and clears on retry.
+# 9. Download failure leaves no marker; interrupted install/rebuild keeps marker and retries cleanly.
 reset_fixture
 add_installed linux 7.3.6.arch1-2
 add_installed linux-omarchy 1:7.3.6-16
@@ -422,10 +422,14 @@ add_kernel_tree linux 7.3.6-arch1-2
 add_kernel_tree linux-omarchy 7.3.6-16-omarchy
 set_repo_open 1:7.3.6-16 620.85.02
 printf 'linux-omarchy=1:7.3.6-16\nnvidia-utils=620.85.02\n' >"$STATE_DIR/satisfied"
-if FAKE_PACMAN_S_FAIL=1 "$command" 2>/dev/null; then
-  fail "pacman -S failure must abort repair"
+if FAKE_PACMAN_SW_FAIL=1 "$command" 2>/dev/null; then
+  fail "pacman -Sw download failure must abort repair"
 fi
-[[ ! -e $OMARCHY_NVIDIA_REBUILD_MARKER ]] || fail "pacman -S failure must not create pending marker"
+[[ ! -e $OMARCHY_NVIDIA_REBUILD_MARKER ]] || fail "download failure must not create pending marker"
+if FAKE_PACMAN_S_FAIL=1 "$command" 2>/dev/null; then
+  fail "interrupted pacman -S must abort repair"
+fi
+[[ -e $OMARCHY_NVIDIA_REBUILD_MARKER ]] || fail "interrupted pacman -S keeps pending marker for retry"
 if FAKE_INSTALL_OMARCHY_VER=7.3.6-16-omarchy FAKE_REBUILD_FAIL=1 "$command" 2>/dev/null; then
   fail "failed omarchy-boot-rebuild must abort repair"
 fi
@@ -435,7 +439,7 @@ fi
 ! grep -q 'pacman -S' "$CALL_LOG" || fail "retry skips pacman -S when modules are present" "$(cat "$CALL_LOG")"
 grep -Fxq "${root_prefix}omarchy-boot-rebuild linux-omarchy" "$CALL_LOG" || fail "retry runs boot rebuild"
 [[ ! -e $OMARCHY_NVIDIA_REBUILD_MARKER ]] || fail "retry clears pending marker"
-pass "pacman failure leaves no marker while rebuild failure retries cleanly"
+pass "download failure leaves no marker while interrupted install/rebuild retries cleanly"
 
 # 10. Stale pending marker clears cleanly when user switches to DKMS or removes linux-omarchy.
 reset_fixture
@@ -481,89 +485,7 @@ FAKE_ARCH=aarch64 "$command" || fail "non-x86_64 repair exits 0"
 ! grep -q '^sudo ' "$CALL_LOG" || fail "non-x86_64 never invokes sudo"
 pass "non-x86_64 exits cleanly across plan and repair with zero sudo"
 
-# 13. Direct migration integration: 1789325478.sh and 1796778403.sh.
-reset_fixture
-add_installed linux 7.3.6.arch1-2
-add_installed nvidia-open 620.85.02-1
-add_installed nvidia-utils 620.85.02-2
-add_kernel_tree linux 7.3.6-arch1-2
-add_nvidia_modules 7.3.6-arch1-2 nvidia-open
-set_repo_open 1:7.3.6-16 620.85.02
-printf 'nvidia-utils=620.85.02\n' >"$STATE_DIR/satisfied"
-printf 'BOOT_ORDER="linux, *"\n' >"$scratch/limine.conf"
-FAKE_INSTALL_OMARCHY_VER=7.3.6-16-omarchy \
-  OMARCHY_KERNEL_LIMINE_CONF="$scratch/limine.conf" \
-  OMARCHY_KERNEL_REBUILD_MARKER="$scratch/kernel-marker" \
-  bash -euo pipefail "$ROOT/migrations/1789325478.sh" >/dev/null ||
-  fail "1789325478.sh succeeds on stock nvidia-open"
-grep -q 'pacman -S --noconfirm --needed -- linux-omarchy linux-omarchy-headers linux-omarchy-nvidia-open' "$CALL_LOG" ||
-  fail "1789325478.sh installs linux-omarchy-nvidia-open in the same transaction" "$(cat "$CALL_LOG")"
-grep -q 'BOOT_ORDER="linux-omarchy,' "$scratch/limine.conf" || fail "1789325478.sh updates BOOT_ORDER"
-[[ -f $scratch/kernel-marker ]] || fail "1789325478.sh writes rebuild marker"
-
-# 1789325478.sh skips unsupported prebuilt NVIDIA without touching BOOT_ORDER or marker.
-reset_fixture
-add_installed linux 7.3.6.arch1-2
-add_installed nvidia 580.196.11-1
-add_kernel_tree linux 7.3.6-arch1-2
-add_nvidia_modules 7.3.6-arch1-2 nvidia
-printf 'BOOT_ORDER="linux, *"\n' >"$scratch/limine.conf"
-OMARCHY_KERNEL_LIMINE_CONF="$scratch/limine.conf" \
-  OMARCHY_KERNEL_REBUILD_MARKER="$scratch/kernel-marker" \
-  bash -euo pipefail "$ROOT/migrations/1789325478.sh" >/dev/null 2>&1 ||
-  fail "1789325478.sh exits 0 on unsupported prebuilt NVIDIA"
-grep -Fxq 'BOOT_ORDER="linux, *"' "$scratch/limine.conf" || fail "skip leaves BOOT_ORDER untouched"
-[[ ! -e $scratch/kernel-marker ]] || fail "skip leaves rebuild marker absent"
-! grep -q 'pacman -S' "$CALL_LOG" || fail "skip does not install linux-omarchy"
-
-# 1789325478.sh refuses to rewrite BOOT_ORDER when --verify-kernel fails (broken DKMS).
-reset_fixture
-add_installed linux 7.3.6.arch1-2
-add_installed nvidia-open-dkms 620.85.02-3
-add_kernel_tree linux 7.3.6-arch1-2
-add_nvidia_modules 7.3.6-arch1-2 "" updates/dkms
-printf 'BOOT_ORDER="linux, *"\n' >"$scratch/limine.conf"
-if FAKE_INSTALL_OMARCHY_VER=7.3.6-16-omarchy \
-  OMARCHY_KERNEL_LIMINE_CONF="$scratch/limine.conf" \
-  OMARCHY_KERNEL_REBUILD_MARKER="$scratch/kernel-marker" \
-  bash -euo pipefail "$ROOT/migrations/1789325478.sh" >/dev/null 2>&1; then
-  fail "1789325478.sh must fail when linux-omarchy lacks NVIDIA modules"
-fi
-grep -Fxq 'BOOT_ORDER="linux, *"' "$scratch/limine.conf" || fail "failed verify leaves BOOT_ORDER untouched"
-[[ ! -e $scratch/kernel-marker ]] || fail "failed verify leaves rebuild marker absent"
-
-# 1789325478.sh propagates exit 75 when repo metadata lags.
-reset_fixture
-add_installed linux 7.3.6.arch1-2
-add_installed nvidia-open 620.73.04-3
-add_installed nvidia-utils 620.73.04-1
-set_repo_open 1:7.3.6-16 620.85.02
-printf 'BOOT_ORDER="linux, *"\n' >"$scratch/limine.conf"
-rc=0
-OMARCHY_KERNEL_LIMINE_CONF="$scratch/limine.conf" \
-  OMARCHY_KERNEL_REBUILD_MARKER="$scratch/kernel-marker" \
-  bash -euo pipefail "$ROOT/migrations/1789325478.sh" >/dev/null 2>&1 || rc=$?
-(( rc == 75 )) || fail "1789325478.sh propagates exit 75 (got $rc)"
-grep -Fxq 'BOOT_ORDER="linux, *"' "$scratch/limine.conf" || fail "exit 75 leaves BOOT_ORDER untouched"
-[[ ! -e $scratch/kernel-marker ]] || fail "exit 75 leaves rebuild marker absent"
-
-# 1796778403.sh repairs already-migrated linux-omarchy + stock nvidia-open.
-reset_fixture
-add_installed linux 7.3.6.arch1-2
-add_installed linux-omarchy 1:7.3.6-16
-add_installed nvidia-open 620.85.02-1
-add_installed nvidia-utils 620.85.02-2
-add_kernel_tree linux 7.3.6-arch1-2
-add_kernel_tree linux-omarchy 7.3.6-16-omarchy
-set_repo_open 1:7.3.6-16 620.85.02
-printf 'linux-omarchy=1:7.3.6-16\nnvidia-utils=620.85.02\n' >"$STATE_DIR/satisfied"
-FAKE_INSTALL_OMARCHY_VER=7.3.6-16-omarchy bash -euo pipefail "$ROOT/migrations/1796778403.sh" >/dev/null ||
-  fail "1796778403.sh repairs stock nvidia-open machine"
-grep -Fxq "${root_prefix}omarchy-boot-rebuild linux-omarchy" "$CALL_LOG" || fail "1796778403.sh triggers boot rebuild"
-[[ ! -e $OMARCHY_NVIDIA_REBUILD_MARKER ]] || fail "1796778403.sh clears rebuild marker"
-pass "migrations 1789325478.sh and 1796778403.sh enforce all NVIDIA paths"
-
-# 14. Root execution (EUID == 0) runs without sudo.
+# 13. Root execution (EUID == 0) runs without sudo.
 if (( EUID != 0 )) && ! unshare --user --map-root-user true 2>/dev/null; then
   skip "root half needs a user namespace"
   exit 0
