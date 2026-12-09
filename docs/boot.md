@@ -2,6 +2,27 @@
 
 New full-disk UEFI x86 installs default to systemd-boot. Free-space installs beside Windows can boot systemd-boot from Windows' ESP on installers that support the shared ESP layout (see Partitions). Other installers may keep Limine or use a separate ESP. Older x86 installs stay on Limine until `omarchy-boot-switch` moves them. Opt-in UEFI Secure Boot (`x86_64` and non-Apple `aarch64`) works with Omarchy's Root CA and `omarchy-boot-secure` (see [`docs/secure-boot.md`](secure-boot.md)). A Microsoft-signed shim is required only for stock factory keys or locked-down firmware that hides key management, and shim review's established second stages are GRUB and systemd-boot. This page is the reference for the systemd-boot side. BIOS installs and Intel Macs stay on Limine. The switch also leaves Limine in place on machines with an MBR EFI system partition. Apple Silicon uses its own platform package.
 
+## BIOS/MBR installs (Limine)
+
+BIOS-only firmware has no UEFI, so systemd-boot is not an option and the install stays on Limine. The ISO's install path still works; after it finishes, verify the boot setup instead of assuming it.
+
+**Layout.** A BIOS/MBR disk with a small vfat `/boot` and a Btrfs root (typically `@` on the root partition) is the supported shape. `limine bios-install /dev/sdX` writes the BIOS boot sector and the Limine files; the installer's finalization does this. Do not expect an EFI fallback or an NVRAM entry to be involved.
+
+**Verify before rebooting.** In the live environment or from a TTY:
+
+- `omarchy-boot-backend` prints `limine`.
+- `grep '^default_entry' /boot/limine.conf` names the Omarchy entry (the current `linux-omarchy` kernel).
+- The entry's `KERNEL_CMDLINE[default]` contains the same root as the running system: `root=UUID=... rw rootflags=subvol=@ rootfstype=btrfs` plus the machine's kernel bits (`nvidia_drm.modeset=1`, `rootdelay=5` if needed). `omarchy-boot-cmdline get` shows the effective command line; compare it with `findmnt -no SOURCE /` and `cat /etc/fstab`.
+- `omarchy-boot-rebuild` exits 0 and leaves a single default entry; `limine-mkinitcpio` for each installed kernel succeeds.
+- `mkinitcpio` contains the storage modules the root needs (`sd_mod`, `sata_nv`, `ahci`, `btrfs` on nForce boards). `MODULES=(...)` in `/etc/mkinitcpio.conf.d/` is where to add them; a rebuilt initramfs is required before a cold boot can mount `/`.
+- Reboot once and confirm the login/desktop. A boot that works from the installed initramfs but fails cold can be a missing `sata_nv`/`sd_mod` or a missing settle delay, not a wrong UUID.
+
+**The cmdline is a copy.** `limine.conf` is generated from `/etc/default/limine` and the entry-tool. If `/etc/default/limine` lacks `KERNEL_CMDLINE[default]`, an initramfs rebuild can regenerate `limine.conf` with an empty command line and boot into the emergency shell. Use `omarchy-boot-cmdline set NAME PARAMS...` (or the entry-tool drop-in) rather than hand-editing the generated file, and keep the generated file backed up.
+
+**Rollback.** Keep the previous `limine.conf`, kernel and initramfs. The Limine menu can select an older kernel; `omarchy-boot-rebuild` can regenerate from a known-good config. If the entry is broken, boot the ISO, mount the root and `/boot`, restore the backed-up config and the previous kernel/initramfs, and rerun `mkinitcpio -P` for the kernel you are keeping. The first boot after a kernel change is the risk; a snapshot or a saved `/boot/limine.conf` is the cheap rollback point.
+
+**Not here.** systemd-boot/GPT switching, Secure Boot, and the boot switch are UEFI paths; `omarchy-boot-switch` refuses BIOS-only machines. BIOS installs stay on Limine.
+
 ## Which loader a machine boots
 
 `omarchy-boot-backend` prints `systemd-boot`, `limine` or `none`. `--managed` prints every loader whose boot images must be kept current, which is both of them while a switch is on trial. An Apple Silicon Mac has Limine's tools from its boot package but counts as `limine` only once it carries the Limine gate marker (`/var/lib/omarchy/limine.enabled`); before that it is `none`, and its own boot package builds its boot images, since the gate refuses a Limine build there (status 100). Code that changes the initramfs or the kernel command line goes through two commands that handle both loaders:
