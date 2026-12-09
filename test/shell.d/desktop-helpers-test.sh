@@ -241,3 +241,28 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
 [[ -z $(<"$tmp/wl-copy-args") ]] ||
   fail "omarchy-clipboard-paste-text copies unmarked without --sensitive" "$(<"$tmp/wl-copy-args")"
 pass "omarchy-clipboard-paste-text marks transit copies sensitive only on request"
+
+: >"$tmp/wl-copy-args"
+: >"$tmp/wl-copy-out"
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --sensitive --copy-only -- "--sensitive"
+[[ $(<"$tmp/wl-copy-args") == "--sensitive" ]] ||
+  fail "omarchy-clipboard-paste-text --sensitive -- preserves literal option text as payload" "$(<"$tmp/wl-copy-args")"
+[[ $(<"$tmp/wl-copy-out") == "--sensitive" ]] ||
+  fail "omarchy-clipboard-paste-text --sensitive -- still copies literal --sensitive text" "$(<"$tmp/wl-copy-out")"
+
+: >"$tmp/wl-copy-args"
+: >"$tmp/wl-copy-out"
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only -- "--sensitive"
+[[ -z $(<"$tmp/wl-copy-args") ]] ||
+  fail "omarchy-clipboard-paste-text -- does not parse literal --sensitive as an option" "$(<"$tmp/wl-copy-args")"
+[[ $(<"$tmp/wl-copy-out") == "--sensitive" ]] ||
+  fail "omarchy-clipboard-paste-text -- still copies literal --sensitive unmarked" "$(<"$tmp/wl-copy-out")"
+
+: >"$tmp/wl-copy-args"
+: >"$tmp/wl-copy-out"
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only -- "--"
+[[ -z $(<"$tmp/wl-copy-args") ]] ||
+  fail "omarchy-clipboard-paste-text -- stops option parsing before literal --" "$(<"$tmp/wl-copy-args")"
+[[ $(<"$tmp/wl-copy-out") == "--" ]] ||
+  fail "omarchy-clipboard-paste-text -- copies literal -- text" "$(<"$tmp/wl-copy-out")"
+pass "omarchy-clipboard-paste-text preserves option-like text after --"
