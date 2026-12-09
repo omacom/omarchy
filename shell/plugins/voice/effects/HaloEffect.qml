@@ -141,7 +141,10 @@ Item {
         var ring = 2.0
         var tube = 0.22
         var far = 6.0
-        var scale = cols * far * 0.42 / 2.9
+        var maxBulge = 0.9
+        var outerRadius = ring + tube + maxBulge
+        // Fit the projected silhouette at full mic level, including the near rim.
+        var scale = (cols / 2 - 0.5) * Math.sqrt(far * far - outerRadius * outerRadius) / outerRadius
         // Characters are taller than wide: squash rows so the ring stays round.
         var squash = cell / line
         var tilt = 0.34 + 0.1 * Math.sin(glow.wobble)
@@ -161,7 +164,7 @@ Item {
           // Around the rim from the top, 0 there and 1 at the bottom.
           var fromTop = Math.abs(((a - Math.PI / 2) % full + full + Math.PI) % full - Math.PI) / Math.PI
           var heard = L * h.voiceAt(fromTop)
-          var bulge = 0.9 * heard * (0.65 + 0.35 * Math.sin(9 * a - turn * 22))
+          var bulge = maxBulge * heard * (0.65 + 0.35 * Math.sin(9 * a - turn * 22))
             + S * 0.22 * syllable * Math.sin(3 * a + turn * 8)
           var ca = Math.cos(a), sa = Math.sin(a)
           for (var f = 0; f < full; f += 0.32) {
