@@ -437,6 +437,18 @@ local function literal(value)
   return string.format("%q", value)
 end
 
+-- Show one of a monitor's own workspaces, bringing it back when an unplug
+-- left it on another monitor.
+local function focus_slot(monitor, slot)
+  if not monitor.focused then
+    hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+  end
+
+  local id = M.workspace_id(monitor, slot)
+  reclaim(monitor, id)
+  hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+end
+
 -- Go to a slot on a monitor, the focused one unless named.
 function M.focus(slot, monitor_name)
   return action(function()
@@ -445,13 +457,7 @@ function M.focus(slot, monitor_name)
       return
     end
 
-    if not monitor.focused then
-      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
-    end
-
-    local id = M.workspace_id(monitor, slot)
-    reclaim(monitor, id)
-    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+    focus_slot(monitor, slot)
   end, "o.workspaces.focus(" .. slot .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
 end
 
@@ -471,14 +477,47 @@ function M.move_window(slot, follow)
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end
 
--- The bar always lists a monitor's first five workspaces, and any of the rest
--- that exist.
+-- The workspaces the bar lists for a monitor, in its order: the first five of
+-- its own, any of the rest that exist, then visitors left on it by an unplugged
+-- monitor that had no room to join. Visitors keep their own ids, so they follow
+-- this monitor's row instead of sorting into it.
 local ROW = 5
 
--- Step through the workspaces the focused monitor's bar lists, `step` along the
--- row, wrapping from the last to the first and back, so a three-finger swipe
--- right on the last one comes round to the first. From a guest workspace, right
--- goes to the first and left to the last.
+local function listed(monitor)
+  local base = M.workspace_id(monitor, 1) - 1
+  local block = block_of_id(base + 1)
+  local ids = {}
+  for slot = 1, ROW do
+    ids[slot] = base + slot
+  end
+
+  local guests = {}
+  for _, workspace in ipairs(hl.get_workspaces()) do
+    if regular(workspace) then
+      local id = workspace.id
+      if block_of_id(id) == block then
+        if id > base + ROW then
+          ids[#ids + 1] = id
+        end
+      elseif workspace.monitor and workspace.monitor.name == monitor.name then
+        guests[#guests + 1] = id
+      end
+    end
+  end
+
+  table.sort(ids)
+  table.sort(guests)
+  for _, id in ipairs(guests) do
+    ids[#ids + 1] = id
+  end
+
+  return ids, base
+end
+
+-- Step through that row, `step` along it, wrapping from the last to the first
+-- and back, so a three-finger swipe right on the last one comes round to the
+-- first. A visitor is focused by its id, as a click on it in the bar does; one
+-- of this monitor's own is brought home the way Super + number does.
 function M.cycle(step)
   return action(function()
     local monitor = hl.get_active_monitor()
@@ -486,33 +525,22 @@ function M.cycle(step)
       return
     end
 
-    local base = M.workspace_id(monitor, 1) - 1
+    local ids, base = listed(monitor)
     local block = block_of_id(base + 1)
-    local listed = {}
-    for slot = 1, ROW do
-      listed[slot] = true
-    end
-    for _, workspace in ipairs(hl.get_workspaces()) do
-      if regular(workspace) and block_of_id(workspace.id) == block then
-        listed[workspace.id - base] = true
-      end
-    end
-
-    local slots = {}
-    for slot in pairs(listed) do
-      slots[#slots + 1] = slot
-    end
-    table.sort(slots)
-
     local active = monitor.active_workspace
-    local index = step > 0 and 0 or #slots + 1
-    for i, slot in ipairs(slots) do
-      if active and active.id == base + slot then
+    local index = step > 0 and 0 or #ids + 1
+    for i, id in ipairs(ids) do
+      if active and active.id == id then
         index = i
       end
     end
 
-    M.focus(slots[(index - 1 + step) % #slots + 1])()
+    local target = ids[(index - 1 + step) % #ids + 1]
+    if block_of_id(target) == block then
+      focus_slot(monitor, target - base)
+    else
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(target) }))
+    end
   end, "o.workspaces.cycle(" .. step .. ")")
 end
 
