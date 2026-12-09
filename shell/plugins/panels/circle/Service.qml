@@ -67,6 +67,7 @@ Item {
 
   property var _lastStatusJson: null
   property var _lastDiscoveredJson: null
+  property bool _statusRefreshPending: false
   property string _statusBuf: ""
   property string _discoverBuf: ""
   property string _pluginsBuf: ""
@@ -93,6 +94,7 @@ Item {
   }
 
   function applyLocalConfigSnapshot(rawText) {
+    if (statusProc.running) root._statusRefreshPending = true
     var data = Model.parseJsonSafe(rawText)
     if (!data) {
       if (!root.loaded) {
@@ -140,12 +142,19 @@ Item {
     return root.serviceStates[pluginId] || ({ enabled: false, active: false, busy: false, error: false, summary: "off", peers: [] })
   }
 
-  function refresh(withCandidates) {
-    if (!statusProc.running) {
-      root._statusBuf = ""
-      statusProc.command = [binPath("omarchy-circle-status"), "--json"]
-      statusProc.running = true
+  function refreshStatus() {
+    if (statusProc.running) {
+      root._statusRefreshPending = true
+      return
     }
+    root._statusRefreshPending = false
+    root._statusBuf = ""
+    statusProc.command = [binPath("omarchy-circle-status"), "--json"]
+    statusProc.running = true
+  }
+
+  function refresh(withCandidates) {
+    refreshStatus()
     if (withCandidates && !discoverProc.running) {
       root._discoverBuf = ""
       discoverProc.command = [binPath("omarchy-circle-discover")]
@@ -326,6 +335,10 @@ Item {
       onRead: data => { root._statusBuf += data }
     }
     onExited: function(code) {
+      if (root._statusRefreshPending) {
+        Qt.callLater(root.refreshStatus)
+        return
+      }
       if (code === 0) {
         var parsed = Model.parseJsonSafe(root._statusBuf)
         if (parsed) {

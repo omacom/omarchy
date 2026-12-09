@@ -7,9 +7,15 @@ ShellRoot {
   id: root
   property bool checkedActive: false
   property bool triedFailedStart: false
+  property bool pluginChecksPassed: false
+  property bool checkingRefresh: false
+  property bool stalePeerShown: false
 
   Circle.Service {
     id: circle
+    onPeersChanged: {
+      if (root.checkingRefresh && circle.peers.some(peer => peer.name === "old-peer")) root.stalePeerShown = true
+    }
   }
 
   FileView {
@@ -23,6 +29,16 @@ ShellRoot {
     repeat: true
     onTriggered: {
       if (circle.busy) return
+      if (root.checkingRefresh) {
+        stop()
+        var freshPeer = circle.peers.find(peer => peer.name === "new-peer")
+        result.setText(JSON.stringify({
+          ok: root.pluginChecksPassed && !root.stalePeerShown && freshPeer && freshPeer.state === "reachable",
+          stalePeerShown: root.stalePeerShown,
+          peers: circle.peers
+        }))
+        return
+      }
       if (!root.checkedActive && circle.anyServiceError) {
         root.checkedActive = true
         circle.pollServicePlugins()
@@ -38,15 +54,13 @@ ShellRoot {
         return
       }
       if (root.triedFailedStart && !circle.lastError) return
-      stop()
       var failed = circle.serviceState("failing")
-      result.setText(JSON.stringify({
-        ok: root.checkedActive && !circle.anyServiceError && root.triedFailedStart && !failed.enabled && !failed.busy,
-        checkedActive: root.checkedActive,
-        errorAfterRemoval: circle.anyServiceError,
-        enabledAfterFailedStart: failed.enabled,
-        busyAfterFailedStart: failed.busy
-      }))
+      root.pluginChecksPassed = root.checkedActive && !circle.anyServiceError && root.triedFailedStart && !failed.enabled && !failed.busy
+      root.checkingRefresh = true
+      circle.omarchyPath = Quickshell.env("OMARCHY_TEST_CIRCLE_PATH")
+      circle.refresh(false)
+      circle.applyLocalConfigSnapshot('{"peers":{"new-peer":{}}}')
+      circle.refresh(false)
     }
   }
 
