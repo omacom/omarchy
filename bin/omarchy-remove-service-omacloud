@@ -28,17 +28,17 @@ systemctl --user daemon-reload 2>/dev/null || true
 
 # Only the links in .wants/.requires start a unit at login; a unit file of
 # the user's own next to them doesn't.
-links=$(find "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" \( -path '*.wants/omacloud.service' -o -path '*.requires/omacloud.service' \) 2>/dev/null || true)
+mapfile -t links < <(find "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" \( -path '*.wants/omacloud.service' -o -path '*.requires/omacloud.service' \) 2>/dev/null)
 
-if [[ $stopped != "true" || -n $links ]]; then
+if [[ $stopped != "true" ]] || (( ${#links[@]} > 0 )); then
   echo "Omacloud is uninstalled, but its sync isn't fully switched off:" >&2
   if [[ $stopped == "false" ]]; then
     echo "- It's still running. Stop it with: systemctl --user stop omacloud" >&2
   elif [[ $stopped == "unknown" ]]; then
     echo "- Its state couldn't be read. Check it with: systemctl --user status omacloud" >&2
   fi
-  if [[ -n $links ]]; then
-    echo "- It can still start at login. Remove these links: rm" $links >&2
+  if (( ${#links[@]} > 0 )); then
+    echo "- It can still start at login. Remove these links: rm ${links[*]@Q}" >&2
   fi
   exit 1
 fi
