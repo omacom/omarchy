@@ -7,4 +7,6 @@
 # btrfs disks are moved back to mq-deadline by 64-btrfs-zoned.rules. Apple ANS2
 # namespaces share a tagset lock on elevator switches (triggering EBUSY across
 # parallel add events) and are configured by omarchy-mac's 99-omarchy-mac-nvme-scheduler.rules.
-ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*|sd*|mmcblk*|vd*", DRIVERS!="nvme-apple", ATTR{queue/scheduler}="kyber"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*", DRIVERS=="nvme-apple", GOTO="omarchy_io_scheduler_end"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*|sd*|mmcblk*|vd*", ATTR{queue/scheduler}="kyber"
+LABEL="omarchy_io_scheduler_end"
