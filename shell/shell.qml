@@ -2032,6 +2032,14 @@ ShellRoot {
       return shell.backgroundSwitch.switchTo(path, introPath)
     }
 
+    // Direct background set, used when switchBackground is unavailable.
+    function setBackground(path: string): string {
+      var background = shell.firstPartyServiceFor("omarchy.background")
+      if (!background || typeof background.setBackground !== "function") return "unavailable"
+      background.setBackground(path, false)
+      return "ok"
+    }
+
     // What the latest background selection names, ahead of the link while
     // its change is still queued or setting up.
     function selectedBackground(): string {
