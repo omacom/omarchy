@@ -213,6 +213,32 @@ wait "$holder" "$change"
 grep -Fxq "shell: shell switchBackground $sky " "$log" || fail "the background change goes ahead once the theme switch is done" "$(cat "$log")"
 pass "background changes take turns with theme switches"
 
+# A persistent holder should leave both the theme and background untouched.
+(
+  lock="$test_tmp/omarchy-theme-set.lock"
+  exec 8>"$lock"
+  flock 8
+  : >"$log"
+  export HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" OMARCHY_THEME_WAIT=1
+
+  timeout 15 "$ROOT/bin/omarchy-theme-set" solitude 8>&- >"$test_tmp/theme-timeout" 2>&1 &
+  theme_pid=$!
+  timeout 15 "$ROOT/bin/omarchy-theme-bg-set" "$road" 8>&- >"$test_tmp/background-timeout" 2>&1 &
+  background_pid=$!
+
+  theme_status=0 background_status=0
+  wait "$theme_pid" || theme_status=$?
+  wait "$background_pid" || background_status=$?
+  (( theme_status != 0 && theme_status != 124 && background_status != 0 && background_status != 124 )) ||
+    fail "both commands fail before the watchdog (theme $theme_status, background $background_status)"
+  for output in "$test_tmp/theme-timeout" "$test_tmp/background-timeout"; do
+    grep -Fq -- "$lock" "$output" || fail "the error identifies the held theme lock" "$(cat "$output")"
+  done
+  [[ $(<"$state/theme.name") == beta && $(readlink "$state/background") == "$sky" && ! -e $state/next-theme && ! -s $log ]] ||
+    fail "a lock timeout leaves the theme and background untouched"
+)
+pass "both theme commands time out on a persistent lock"
+
 # Cycling moves on from a selection the shell has not linked yet.
 next_background() {
   : >"$log"
