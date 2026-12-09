@@ -209,38 +209,45 @@ circle_ensure_config() {
     return 0
   fi
 
-  circle_detect_self_identity
-  local self_name self_host_key now tmp
-  self_name=$(circle_sanitize_slug "$(uname -n)")
-  [[ -n $self_name ]] || self_name="omarchy"
-  self_host_key=$(circle_self_host_key || true)
-  now=$(date +%s)
+  (
+    circle_lock_acquire || exit 1
+    if [[ -s $CIRCLE_CONFIG ]]; then
+      exit 0
+    fi
 
-  tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
-  jq -n \
-    --arg name "$self_name" \
-    --arg user "$USER" \
-    --arg pubkey "$CIRCLE_SELF_PUBKEY" \
-    --arg host_key "$self_host_key" \
-    --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
-    --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
-    --argjson now "$now" \
-    '{
-      version: 1,
-      self: {
-        name: $name,
-        user: $user,
-        ssh_port: 22,
-        ssh_pubkey: $pubkey,
-        host_key: $host_key,
-        identity_file: $id_file,
-        identity_agent: $id_agent,
-        updated_at: $now
-      },
-      peers: {}
-    }' >"$tmp"
-  chmod 600 "$tmp"
-  mv "$tmp" "$CIRCLE_CONFIG"
+    circle_detect_self_identity
+    local self_name self_host_key now tmp
+    self_name=$(circle_sanitize_slug "$(uname -n)")
+    [[ -n $self_name ]] || self_name="omarchy"
+    self_host_key=$(circle_self_host_key || true)
+    now=$(date +%s)
+
+    tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
+    jq -n \
+      --arg name "$self_name" \
+      --arg user "$USER" \
+      --arg pubkey "$CIRCLE_SELF_PUBKEY" \
+      --arg host_key "$self_host_key" \
+      --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
+      --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
+      --argjson now "$now" \
+      '{
+        version: 1,
+        self: {
+          name: $name,
+          user: $user,
+          ssh_port: 22,
+          ssh_pubkey: $pubkey,
+          host_key: $host_key,
+          identity_file: $id_file,
+          identity_agent: $id_agent,
+          updated_at: $now
+        },
+        peers: {}
+      }' >"$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$CIRCLE_CONFIG"
+  )
 }
 
 CIRCLE_LOCK_FD=""
