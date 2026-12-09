@@ -19,6 +19,27 @@ function normalizeVisibility(value, autohide) {
   return autohide === true ? "hidden" : "first-app"
 }
 
+// The icons' size in pixels at the default font size, scaled with the font
+// like the rest of the dock. A size of its own is held to what the dock's
+// slots and menus are laid out for.
+var ICON_SIZE = 36
+var ICON_SIZE_MIN = 24
+var ICON_SIZE_MAX = 64
+
+function normalizeIconSize(value) {
+  var size = typeof value === "number" || typeof value === "string" ? Number(value) : NaN
+  if (String(value).trim() === "" || !isFinite(size)) return ICON_SIZE
+  return Math.min(ICON_SIZE_MAX, Math.max(ICON_SIZE_MIN, Math.round(size)))
+}
+
+// How a hidden dock comes and goes: sliding off its edge, or at once.
+var REVEALS = ["slide", "instant"]
+
+function normalizeReveal(value) {
+  var reveal = String(value || "").trim().toLowerCase()
+  return REVEALS.indexOf(reveal) >= 0 ? reveal : "slide"
+}
+
 // The screen edge a point is closest to, for the dock dragged by its apps
 // button. The bar's edge is left out: the dock would sit on top of the bar.
 function nearestEdge(x, y, width, height, excluded) {
@@ -285,6 +306,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
+    normalizeIconSize: normalizeIconSize,
+    normalizeReveal: normalizeReveal,
     isVertical: isVertical,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,
