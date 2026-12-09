@@ -396,8 +396,8 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
-# Minimizing a maximized window suppresses no_anim across its workspace while it
-# leaves fullscreen, then unsets the override so later animations are preserved.
+# Minimizing a maximized window tags the workspace while it leaves fullscreen,
+# then removes the tag so later animations follow the windows' rules.
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in
@@ -412,13 +412,13 @@ move_batch=$(sed -n '/^batch /{p;q;}' "$TMPDIR/hyprctl.log")
 move_dispatch='hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })'
 before_move=${move_batch%%"$move_dispatch"*}
 [[ $before_move != "$move_batch" &&
-  $before_move == *'prop = "no_anim", value = "1", window = "address:0xabc"'* &&
-  $before_move == *'prop = "no_anim", value = "1", window = "address:0xdef"'* ]] &&
+  $before_move == *'tag = "+omarchy-transition-no-anim", window = "address:0xabc"'* &&
+  $before_move == *'tag = "+omarchy-transition-no-anim", window = "address:0xdef"'* ]] &&
   ! grep -qF 'address:0x888' "$TMPDIR/hyprctl.log" &&
   grep -qF 'hl.dsp.focus({ workspace = "3" })' "$TMPDIR/hyprctl.log" &&
-  [[ $(tail -1 "$TMPDIR/hyprctl.log") == *'prop = "no_anim", value = "unset", window = "address:0xabc"'* ]] &&
-  [[ $(tail -1 "$TMPDIR/hyprctl.log") == *'prop = "no_anim", value = "unset", window = "address:0xdef"'* ]] ||
-  fail "minimizing a maximized window suppresses and clears no_anim on its workspace" "$(cat "$TMPDIR/hyprctl.log")"
+  [[ $(tail -1 "$TMPDIR/hyprctl.log") == *'tag = "-omarchy-transition-no-anim", window = "address:0xabc"'* ]] &&
+  [[ $(tail -1 "$TMPDIR/hyprctl.log") == *'tag = "-omarchy-transition-no-anim", window = "address:0xdef"'* ]] ||
+  fail "minimizing a maximized window adds and removes the transition tag on its workspace" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimizing a maximized window suppresses workspace fade flashes"
 
 # With the dock off there is nowhere to bring a window back from, so nothing is

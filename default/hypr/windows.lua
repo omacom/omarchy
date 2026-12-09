@@ -2,6 +2,9 @@
 
 o.window(".*", { suppress_event = "maximize" })
 
+-- Skip transition animations without overwriting a window's runtime animation preference.
+o.window({ tag = "omarchy-transition-no-anim" }, { no_anim = true })
+
 -- Fix some dragging issues with XWayland.
 o.window(
   {

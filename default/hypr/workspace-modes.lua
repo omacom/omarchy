@@ -338,13 +338,9 @@ local function claim_opened(window)
   end
 end
 
-local function set_no_anim(windows, value)
-  if not (hl.dsp.window and hl.dsp.window.set_prop) then
-    return
-  end
-
+local function tag_transition_windows(windows, prefix)
   for _, target in ipairs(windows) do
-    hl.dispatch(hl.dsp.window.set_prop({ prop = "no_anim", value = value, window = target }))
+    hl.dispatch(hl.dsp.window.tag({ tag = prefix .. "omarchy-transition-no-anim", window = target }))
   end
 end
 
@@ -362,7 +358,7 @@ local function unmaximize_others(window)
   for _, other in ipairs(windows) do
     if other.address ~= window.address and (other.fullscreen or 0) == 1 then
       if not unmaximized then
-        set_no_anim(windows, "1")
+        tag_transition_windows(windows, "+")
         unmaximized = true
       end
       hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = other }))
@@ -371,7 +367,7 @@ local function unmaximize_others(window)
 
   if unmaximized then
     hl.timer(function()
-      set_no_anim(windows, "unset")
+      tag_transition_windows(windows, "-")
     end, { type = "oneshot", timeout = 50 })
   end
 end

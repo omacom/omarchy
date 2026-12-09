@@ -29,8 +29,8 @@ mapfile -t WINDOWS < <(
 enable_batch=()
 reset_batch=()
 for window in "${WINDOWS[@]}"; do
-  enable_batch+=("dispatch hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", window = \"address:$window\" })")
-  reset_batch+=("dispatch hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", window = \"address:$window\" })")
+  enable_batch+=("dispatch hl.dsp.window.tag({ tag = \"+omarchy-transition-no-anim\", window = \"address:$window\" })")
+  reset_batch+=("dispatch hl.dsp.window.tag({ tag = \"-omarchy-transition-no-anim\", window = \"address:$window\" })")
 done
 enable_batch+=("dispatch hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", window = \"address:$ADDRESS\" })")
 
