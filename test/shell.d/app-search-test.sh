@@ -54,12 +54,16 @@ const entries = [
 ]
 
 // Keep the packaged launcher when upstream rebuilds register their own entry.
-const configuredHides = new Set(fs.readFileSync(path.join(root, 'default/omarchy/launcher.hides'), 'utf8').trim().split(/\n/))
+const configuredHides = search.hiddenIds(fs.readFileSync(path.join(root, 'default/omarchy/launcher.hides'), 'utf8'))
 const hermesEntries = [{ name: 'Hermes', id: 'hermes' }, { name: 'Hermes', id: 'hermes-desktop' }]
 for (const query of ['', 'hermes']) {
-  const visible = search.sortedEntries(hermesEntries, query, entry => configuredHides.has(entry.id))
+  const visible = search.sortedEntries(hermesEntries, query, entry => configuredHides[entry.id] === true)
   assertDeepEqual(visible.map(row => row.entry.id), ['hermes-desktop'], 'only the packaged Hermes launcher is visible')
 }
+
+// A user's own launcher.hides may carry comments and full file names.
+const userHides = search.hiddenIds('# Hidden on this laptop\n  btop.desktop \n\nmpv\n')
+assertDeepEqual(Object.keys(userHides).sort(), ['btop', 'mpv'], 'launcher.hides skips comments and blank lines and drops .desktop')
 
 const contactMatches = search.sortedEntries(entries, 'contact').map(row => search.entryName(row.entry))
 assertDeepEqual(contactMatches, ['Google Contacts'], 'contact search only returns direct contact matches')
