@@ -77,6 +77,13 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+# Obsidian and T3 Code read their colors from theme.css; T3 Code's setter adds
+# --omarchy-radius itself.
+for used in $(grep -ho -- '--omarchy-[a-z0-9-]*' "$next/obsidian.css" "$next/t3code.css" | sort -u); do
+  [[ $used == "--omarchy-radius" ]] || grep -q -- "^  $used:" "$next/theme.css" || fail "theme.css defines every color the CSS templates read ($used)"
+done
+pass "theme.css defines every color the CSS templates read"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 
