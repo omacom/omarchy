@@ -21,7 +21,7 @@ printf 'body { color: #fedcba; }\n' >"$theme/obsidian.css"
 
 set_apps() {
   for app in t3code obsidian; do
-    HOME="$home" XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-$app" || fail "omarchy-theme-set-$app succeeds ($1)"
+    HOME="$home" T3CODE_HOME="$home/.t3" XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-$app" || fail "omarchy-theme-set-$app succeeds ($1)"
   done
   t3code_css=$(jq -r .css "$home/.t3/userdata/themes/omarchy.json")
   obsidian_css=$(<"$vault/.obsidian/themes/Omarchy/theme.css")
