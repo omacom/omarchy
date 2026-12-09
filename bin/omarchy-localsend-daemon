@@ -37,8 +37,8 @@ seed_config() {
       mv "$tmp_file" "$prefs_file"
       local configured_dest
       configured_dest="$(jq -r '.["flutter.ls_destination"] // empty' "$prefs_file")"
-      if [[ -n $configured_dest ]]; then
-        mkdir -p "$configured_dest"
+      if [[ $configured_dest == "$default_dest" ]]; then
+        mkdir -p "$default_dest"
       fi
     else
       rm -f "$tmp_file"
