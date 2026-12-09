@@ -28,6 +28,10 @@ make_env() {
   cat >"$dir/bin/sudo" <<"SH"
 #!/bin/bash
 printf "sudo %s\n" "$*" >>"$LOG_FILE"
+if [[ $1 == -n ]]; then
+  [[ ${FAKE_SUDO_LOCKED:-0} == 0 ]] || exit 1
+  shift
+fi
 "$@"
 SH
   cat >"$dir/bin/omarchy-boot-backend" <<"SH"
@@ -200,3 +204,26 @@ rm -f "$env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew"
 out=$(run_repair "$env_dir" 2>&1) || fail "clean 4.6 machine exits 0"
 [[ -z $out && ! -s $env_dir/actions.log ]] || fail "clean 4.6 machine runs no sudo or rebuild" "$out $(cat "$env_dir/actions.log")"
 pass "clean 4.6 install is a zero-sudo no-op"
+
+env_dir="$test_tmp/unmanaged"
+make_env "$env_dir"
+printf "%s\n" "$STOCK_HOOKS" >"$env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf"
+run_repair "$env_dir" FAKE_BACKEND=none OMARCHY_BOOT_MKINITCPIO="$env_dir/bin/omarchy-boot-rebuild" >/dev/null ||
+  fail "an unmanaged boot loader skips repair"
+[[ $(<"$env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf") == "$STOCK_HOOKS" &&
+  -f $env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew && ! -s $env_dir/actions.log ]] ||
+  fail "an unmanaged boot loader preserves the configuration and skips rebuilding"
+pass "an unmanaged boot loader skips hook repair and rebuild"
+
+if ((EUID != 0)); then
+  env_dir="$test_tmp/no-sudo-ticket"
+  make_env "$env_dir"
+  printf "%s\n" "$STOCK_HOOKS" >"$env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf"
+  if run_repair "$env_dir" FAKE_SUDO_LOCKED=1 >/dev/null 2>&1; then
+    fail "repair without a sudo ticket leaves the migration pending"
+  fi
+  [[ $(<"$env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf") == "$STOCK_HOOKS" &&
+    -f $env_dir/etc/mkinitcpio.conf.d/omarchy_hooks.conf.pacnew && ! -e $env_dir/state/rebuild-pending ]] ||
+    fail "repair without a sudo ticket leaves the configuration intact"
+  pass "repair without a sudo ticket fails before promotion"
+fi

@@ -23,7 +23,9 @@ CONF_FILE=${OMARCHY_MKINITCPIO_CONF:-/etc/mkinitcpio.conf}
 CONF_DIR=${OMARCHY_MKINITCPIO_CONF_DIR:-/etc/mkinitcpio.conf.d}
 INITCPIO_DIRS=${OMARCHY_INITCPIO_INSTALL_DIRS:-/etc/initcpio/install:/usr/lib/initcpio/install}
 REBUILD_PENDING=${OMARCHY_HOOKS_REBUILD_PENDING:-/var/lib/omarchy/migrations/omarchy-boot-repair-hooks.rebuild-pending}
-MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}
+
+backends=$(omarchy-boot-backend --managed)
+[[ $backends != "none" ]] || exit 0
 
 readonly STOCK_HOOKS_LINE='HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)'
 readonly STOCK_VCONSOLE_LINE='FILES+=(/etc/vconsole.conf)'
@@ -33,7 +35,7 @@ as_root() {
   if ((EUID == 0)); then
     "$@"
   else
-    sudo "$@"
+    sudo -n "$@"
   fi
 }
 
@@ -97,16 +99,6 @@ promote_pacnew() {
     ' -- "$hooks_conf" "$pacnew" "$REBUILD_PENDING" "$CONF_DIR"
 }
 
-rebuild_boot_images() {
-  local backends
-  backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
-  if [[ -n $backends && $backends != "none" ]]; then
-    as_root omarchy-boot-rebuild
-  elif [[ -x $MKINITCPIO ]]; then
-    as_root "$MKINITCPIO" -P
-  fi
-}
-
 hooks_conf=$CONF_DIR/omarchy_hooks.conf
 pacnew=$CONF_DIR/omarchy_hooks.conf.pacnew
 baseline=$CONF_DIR/00-omarchy-hooks.conf
@@ -145,7 +137,7 @@ if ((!promoted)) && ! btrfs_overlayfs_installed; then
 fi
 
 if ((need_rebuild)); then
-  if ! rebuild_boot_images; then
+  if ! as_root omarchy-boot-rebuild; then
     echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again." >&2
     exit 1
   fi
