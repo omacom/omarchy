@@ -5,6 +5,8 @@ set -euo pipefail
 # shellcheck source=test/shell.d/base-test.sh
 source "$(dirname "$0")/base-test.sh"
 
+unset OMARCHY_PRESENTATION
+
 SCRIPT="${ROOT:?}/bin/omarchy-security-secure-boot"
 
 test_dir=$(mktemp -d)
@@ -469,9 +471,9 @@ grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-res
 root="$test_dir/trial-failed/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 printf 'phase=trial-failed\nnotice_key=trialFailed\n' >"$root/var/lib/omarchy/boot/state"
-out=$(run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
-grep -q "trial didn't come up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
-  fail "a failed trial is reported before the switch is offered again" "$out"
+out=$(OMARCHY_PRESENTATION=1 run_case trial-failed FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no)
+grep -q "omarchy-boot-switch revert to clean up" <<<"$out" && grep -q "Step 1 of 3" <<<"$out" ||
+  fail "declining a trial retry keeps its cleanup instructions visible" "$out"
 pass "The setup waits for the finish, reports a failed one and retries it without a reboot"
 
 # 3. Preflight failure surfaces omarchy-boot-secure --check output and exits 1
@@ -516,7 +518,7 @@ pass "User Mode shows vendor UEFI guidance and handles short efivars safely"
 root="$test_dir/win-block/root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
-out=$(run_case win-block FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no)
+out=$(OMARCHY_PRESENTATION=1 run_case win-block FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no)
 grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
   fail "Windows efibootmgr output triggers BitLocker warning without SIGPIPE loss"
 ! grep -q "omarchy-system firmware" "$test_dir/win-block.calls" ||
@@ -1086,3 +1088,54 @@ grep -q "Secure Boot is active" <<<"$out" || fail "aarch64 active state shows ac
 grep -q "Bootloader and kernel signatures are verified." <<<"$out" || fail "aarch64 active state shows neutral subtitle"
 ! grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "aarch64 active state must not claim EAC/Fortnite ready"
 pass "ARM64 pre-switch guards, opt-in signed kernel install, and active subtitle work cleanly"
+
+# 16. Presentation windows close on cancellation and pause for firmware instructions.
+rc=0
+OMARCHY_PRESENTATION=1 run_case active FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done >/dev/null || rc=$?
+(( rc == 130 )) || fail "presentation Done selection exits 130 so window closes without Done! pause" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case limine-declined FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?
+(( rc == 130 )) || fail "presentation declined confirmation exits 130" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case limine FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes,no >/dev/null || rc=$?
+(( rc == 0 )) && grep -qx "omarchy-boot-switch --yes" "$test_dir/limine.calls" ||
+  fail "deferring the trial reboot after switching keeps the remaining instructions visible" "rc=$rc"
+
+rc=0
+OMARCHY_PRESENTATION=1 run_case promoted FAKE_CONFIRM_ANSWERS=no >/dev/null || rc=$?
+(( rc == 0 )) || fail "deferring the reboot after the trial keeps the completion instructions visible" "rc=$rc"
+
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case disable-sbon FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "Suspend BitLocker in Windows" <<<"$out" ||
+  fail "declining a firmware reboot while disabling keeps the BitLocker instructions visible" "rc=$rc"
+
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case disable-sboff FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_WINDOWS_EFIBOOT=1 FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
+  fail "declining to disable while Windows is present keeps the BitLocker instructions visible" "rc=$rc"
+
+rc=0
+out=$(OMARCHY_PRESENTATION=1 run_case vendor-asus FAKE_CONFIRM_ANSWERS=no) || rc=$?
+(( rc == 0 )) && grep -q "Clear Secure Boot Keys" <<<"$out" ||
+  fail "declining a firmware reboot during setup keeps the vendor instructions visible" "rc=$rc"
+
+# Confirming an actual action (e.g. completing disable) still exits 0 so the user sees the result
+root="$test_dir/pres-disable-ok/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-disable-ok FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes >/dev/null || rc=$?
+(( rc == 0 )) || fail "completing disable in presentation window still exits 0" "rc=$rc"
+
+root="$test_dir/pres-post-enroll-no/root"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+rc=0
+OMARCHY_PRESENTATION=1 run_case pres-post-enroll-no FAKE_CONFIRM_ANSWERS=yes,no >/dev/null || rc=$?
+(( rc == 0 )) || fail "declining post-enroll reboot keeps exit 0 so firmware guidance stays visible" "rc=$rc"
+pass "Presentation mode dismisses cancellations and preserves follow-up instructions"
