@@ -485,8 +485,22 @@ jq --arg script 'printf "peer-added:%s\n" "$1" >>"$CIRCLE_HOOK_LOG"' \
 : >"$CIRCLE_HOOK_LOG"
 run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "peer-added:nyc-a2" ]] || fail "adding a peer prefers the peer-added hook and runs it once"
-rm -f "$user_plugins/pingpong.json"
 pass "adding a peer runs peer-added or falls back to reconcile"
+
+: >"$CIRCLE_HOOK_LOG"
+shared_peer=$(jq -n --argjson ts "$(( ts_del + 1 ))" --arg hk "$host_c_key" --arg pk "$peer_c_key" '
+  {version: 1, members: {"shared-desk": {
+    via: "lan", lan_host: "shared-desk.local", ssh_user: "dhh",
+    host_key: $hk, ssh_pubkey: $pk, updated_at: $ts
+  }}}
+')
+run_circle refresh --merge <<<"$shared_peer" >/dev/null
+run_circle refresh --merge <<<"$shared_peer" >/dev/null
+jq '.members["shared-desk"].updated_at += 1' <<<"$shared_peer" | run_circle refresh --merge >/dev/null
+[[ $(<"$CIRCLE_HOOK_LOG") == $'peer-added:shared-desk\nreconcile:shared-desk' ]] ||
+  fail "roster import runs peer-added once and reconciles later updates" "$(<"$CIRCLE_HOOK_LOG")"
+rm -f "$user_plugins/pingpong.json"
+pass "roster import runs peer-added once and reconciles later updates"
 
 # --- 6. Local network (.local / Avahi) discovery, LAN-only reachability, and auto-upgrade ---
 

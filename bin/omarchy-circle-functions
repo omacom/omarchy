@@ -281,16 +281,16 @@ circle_jq_update() {
     own_lock=1
   fi
 
-  tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
-  if ! jq "$@" "$CIRCLE_CONFIG" >"$tmp"; then
-    rm -f -- "$tmp"
+  if ! tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX") ||
+    ! jq "$@" "$CIRCLE_CONFIG" >"$tmp" ||
+    ! chmod 600 "$tmp" ||
+    ! mv "$tmp" "$CIRCLE_CONFIG"; then
+    [[ -z $tmp ]] || rm -f -- "$tmp"
     if (( own_lock )); then
       circle_lock_release
     fi
     return 1
   fi
-  chmod 600 "$tmp"
-  mv "$tmp" "$CIRCLE_CONFIG"
   if (( own_lock )); then
     circle_lock_release
   fi
@@ -575,7 +575,7 @@ circle_merge_roster() {
   local self_name
   self_name=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
 
-  local -a changed_slugs=()
+  local -a changed_slugs=() hook_events=()
   local slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey updated_at removed
   while IFS=$'\x1f' read -r slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey updated_at removed; do
     [[ -n $slug && $slug != "$self_name" ]] || continue
@@ -592,10 +592,11 @@ circle_merge_roster() {
       circle_jq_update \
         --arg s "$slug" \
         --argjson ts "$updated_at" \
-        '.peers[$s] = {removed: true, updated_at: $ts}'
+        '.peers[$s] = {removed: true, updated_at: $ts}' || continue
       circle_sync_peer_authorized_keys "$slug"
       circle_known_hosts_remove "$slug"
       changed_slugs+=("$slug")
+      hook_events+=(reconcile)
       continue
     fi
 
@@ -625,8 +626,9 @@ circle_merge_roster() {
       fi
     fi
 
-    if [[ -n $canon_hk ]]; then
-      circle_known_hosts_pin "$slug" "$canon_hk"
+    local hook_event=peer-added
+    if circle_peer_exists "$slug"; then
+      hook_event=reconcile
     fi
 
     circle_jq_update \
@@ -665,9 +667,13 @@ circle_merge_roster() {
           removed: false
         }
       )
-      '
+      ' || continue
+    if [[ -n $canon_hk ]]; then
+      circle_known_hosts_pin "$slug" "$canon_hk"
+    fi
     circle_sync_peer_authorized_keys "$slug"
     changed_slugs+=("$slug")
+    hook_events+=("$hook_event")
   done < <(jq -r '
     .members | to_entries | sort_by(.key)[] | [
       .key,
@@ -693,9 +699,9 @@ circle_merge_roster() {
   circle_lock_release
 
   if (( CIRCLE_ROSTER_CHANGED )); then
-    local s
-    for s in "${changed_slugs[@]}"; do
-      circle_run_plugin_hooks reconcile "$s"
+    local i
+    for i in "${!changed_slugs[@]}"; do
+      circle_run_plugin_hooks "${hook_events[i]}" "${changed_slugs[i]}"
     done
     circle_notify_shell
   fi
