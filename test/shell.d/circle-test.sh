@@ -340,8 +340,15 @@ jq -n --argjson ts "$(( ts_add - 10 ))" '{version: 1, members: {"cph-spark1": {u
   run_circle refresh --merge >/dev/null
 grep -qxF "$peer_c_key circle:cph-spark1" "$real_ak" || fail "stale tombstone must not revoke newer peer"
 
-jq -n --argjson ts "$ts_del" '{version: 1, members: {"cph-spark1": {updated_at: $ts, removed: true}}}' |
-  run_circle refresh --merge >/dev/null
+tombstone=$(jq -n --argjson ts "$ts_del" '{version: 1, members: {"cph-spark1": {updated_at: $ts, removed: true}}}')
+ln -sfn "$test_dir/missing/authorized_keys" "$HOME/.ssh/authorized_keys"
+run_circle refresh --merge <<<"$tombstone" >/dev/null 2>"$test_dir/roster-removal.err" ||
+  fail "roster exchange can continue when one removal needs retrying" "$(<"$test_dir/roster-removal.err")"
+ln -sfn "$real_ak" "$HOME/.ssh/authorized_keys"
+jq -e --argjson ts "$ts_add" '.peers["cph-spark1"] | .removed == false and .updated_at == $ts' "$cfg" >/dev/null ||
+  fail "a roster removal stays retryable when the key store is unavailable"
+
+run_circle refresh --merge <<<"$tombstone" >/dev/null
 ! grep -q "circle:cph-spark1" "$real_ak" || fail "newer tombstone revokes peer from authorized_keys"
 ! grep -q "circle-cph-spark1" "$kh" || fail "newer tombstone deletes peer from known_hosts"
 ! grep -q "^Host cph-spark1$" "$ssh_cfg" || fail "newer tombstone removes peer from ssh_config"

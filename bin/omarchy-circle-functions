@@ -589,12 +589,12 @@ circle_merge_roster() {
     fi
 
     if [[ $removed == "true" ]]; then
+      "$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" remove-tag --tag "circle:$slug" || continue
+      circle_known_hosts_remove "$slug" || continue
       circle_jq_update \
         --arg s "$slug" \
         --argjson ts "$updated_at" \
         '.peers[$s] = {removed: true, updated_at: $ts}' || continue
-      circle_sync_peer_authorized_keys "$slug"
-      circle_known_hosts_remove "$slug"
       changed_slugs+=("$slug")
       hook_events+=(reconcile)
       continue
