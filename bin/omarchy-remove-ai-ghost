@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Remove Ghost, keeping your ghost home in place.
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+systemctl --user disable --now ghost-review.timer ghostd.service 2>/dev/null || true
+
+# Its widget in the bar is a link into the package. Take it out of the running
+# shell before the files go; with no shell to answer, unlink it by hand.
+plugin_link="$HOME/.config/omarchy/plugins/ferdousbhai.ghost"
+if [[ -L $plugin_link ]]; then
+  omarchy-plugin-remove ferdousbhai.ghost --yes >/dev/null 2>&1 || rm -f "$plugin_link"
+fi
+
+omarchy-pkg-drop ghost
+
+echo ""
+echo "Ghost has been removed. Your ghost, settings, and state remain, and installing it again picks them up."

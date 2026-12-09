@@ -1,0 +1,47 @@
+#!/bin/bash
+
+# omarchy:summary=Install Ghost and start it for this login
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+echo "Installing Ghost..."
+omarchy-pkg-add ghost
+
+# The daemon is a user unit, so starting it is this login's step.
+echo "Starting Ghost for this login..."
+systemctl --user daemon-reload
+systemctl --user enable --now ghostd.service
+
+# Its widget in Omarchy's bar ships in the package and is linked into this
+# user's plugins, so an update of the package updates it. -T, because plain
+# `ln -sfn` onto an existing directory creates the link inside it and reports
+# success; a real directory there is refused with the remedy instead.
+plugin_link="$HOME/.config/omarchy/plugins/ferdousbhai.ghost"
+mkdir -p "$HOME/.config/omarchy/plugins"
+if ! ln -sfnT /usr/share/ghost/omarchy-plugin "$plugin_link" 2>/dev/null; then
+  echo "$plugin_link is a real directory, probably from an older install." >&2
+  echo "Set it aside with  omarchy plugin remove ferdousbhai.ghost  (it keeps a backup), then run this again." >&2
+  exit 1
+fi
+
+# The shell takes a moment to find a plugin just linked, and until then
+# refuses to place it, so this asks for up to ten seconds.
+placed=0
+for (( attempt = 0; attempt < 10; attempt++ )); do
+  if omarchy-bar put ferdousbhai.ghost --section right >/dev/null 2>&1; then
+    placed=1
+    break
+  fi
+  sleep 1
+done
+
+echo ""
+if (( placed )); then
+  echo "Ghost is installed. The ghost in your bar, Ghost in your app launcher, or a key bound to ghost-bar summons it at the bottom of the screen."
+else
+  echo "Ghost is installed. Ghost in your app launcher, or a key bound to ghost-bar, summons it at the bottom of the screen."
+  echo "Its widget did not go on the bar. To put it there:  omarchy bar put ferdousbhai.ghost --section right"
+fi
+echo ""
+echo "Or talk to your ghost from a terminal:  ghost say \"hello\"   (what answers: ghost model)"
