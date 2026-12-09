@@ -6,6 +6,6 @@
 # onto their own channels, and runs the card in Pro Audio mode. It runs before
 # speaker-tuning.sh, whose tuning for this laptop needs the four-channel sink.
 
-if omarchy-hw-match "VGHH-XX"; then
+if omarchy-hw-x86 && omarchy-hw-match "VGHH-XX"; then
   OMARCHY_PKG_DEFER=1 omarchy-pkg-add huawei-vghh-audio
 fi
