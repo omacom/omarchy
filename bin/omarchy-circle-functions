@@ -522,7 +522,7 @@ circle_export_roster() {
             tailscale_ip: (.tailscale_ip // ""),
             tailscale_dns: (.tailscale_dns // ""),
             ssh_user: (.ssh_user // ""),
-            ssh_port: (.ssh_port // 22),
+            ssh_port: .ssh_port,
             host_key: (.host_key // ""),
             ssh_pubkey: (.ssh_pubkey // ""),
             replaced_at: (.replaced_at // 0),
@@ -539,7 +539,8 @@ circle_export_roster() {
               tailscale_ip: $ts_ip,
               tailscale_dns: $ts_dns,
               ssh_user: (.self.user // ""),
-              ssh_port: (.self.ssh_port // 22),
+              # The default local port has not been verified from another machine.
+              ssh_port: (if (.self.ssh_host // "") != "" or (.self.ssh_port // 22) != 22 then (.self.ssh_port // 22) else null end),
               host_key: (if $host_key != "" then $host_key else (.self.host_key // "") end),
               ssh_pubkey: (.self.ssh_pubkey // ""),
               replaced_at: 0,
@@ -636,7 +637,7 @@ circle_merge_roster() {
     circle_valid_via "$via" || via="ssh"
     [[ $reach == "local" || $reach == "anywhere" ]] || reach=$([[ $via == "lan" ]] && echo "local" || echo "anywhere")
     circle_valid_user "$ssh_user" || continue
-    circle_valid_port "$ssh_port" || ssh_port=22
+    circle_valid_port "$ssh_port" || ssh_port=null
     [[ -z $ssh_host ]] || circle_valid_host "$ssh_host" || continue
     [[ -z $lan_host ]] || circle_valid_host "$lan_host" || continue
     [[ -z $ts_ip ]] || circle_valid_host "$ts_ip" || continue
@@ -687,7 +688,7 @@ circle_merge_roster() {
           tailscale_ip: (if $ts_ip != "" then $ts_ip else ($cur.tailscale_ip // "") end),
           tailscale_dns: (if $ts_dns != "" then $ts_dns else ($cur.tailscale_dns // "") end),
           ssh_user: $ssh_user,
-          ssh_port: (if $was_active and ($cur.ssh_port // 22) != 22 and $ssh_port == 22 then $cur.ssh_port else $ssh_port end),
+          ssh_port: ($ssh_port // (if $was_active then $cur.ssh_port else null end)),
           host_key: (if $hk != "" then $hk else ($cur.host_key // "") end),
           host_key_fp: (if $hk_fp != "" then $hk_fp else ($cur.host_key_fp // "") end),
           ssh_pubkey: (if $pk != "" then $pk else ($cur.ssh_pubkey // "") end),
@@ -716,7 +717,7 @@ circle_merge_roster() {
       (.value.tailscale_ip // ""),
       (.value.tailscale_dns // ""),
       (.value.ssh_user // ""),
-      ((.value.ssh_port // 22) | tostring),
+      ((.value.ssh_port // "") | tostring),
       (.value.host_key // ""),
       (.value.ssh_pubkey // ""),
       ((.value.replaced_at // 0) | tostring),

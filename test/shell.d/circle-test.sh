@@ -333,6 +333,9 @@ merged_out=$(
 )
 jq -e '.members["cph-spark1"].removed == false' <<<"$merged_out" >/dev/null ||
   fail "refresh --merge returns merged roster including newly learned peer" "$merged_out"
+self_name=$(jq -r '.self.name' "$cfg")
+jq -e --arg name "$self_name" '.members[$name] | has("ssh_port") and .ssh_port == null' <<<"$merged_out" >/dev/null ||
+  fail "the unverified default self port is advertised as unknown"
 grep -qxF "$peer_c_key circle:cph-spark1" "$real_ak" || fail "refresh --merge authorizes newly learned peer in authorized_keys"
 grep -qxF "circle-cph-spark1 $host_c_key" "$kh" || fail "refresh --merge pins newly learned peer host key"
 grep -q "^Host cph-spark1$" "$ssh_cfg" || fail "refresh --merge adds newly learned peer to ssh_config"
@@ -360,12 +363,17 @@ host_c_new=$(new_key hostc_new)
 jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$ts_eq" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
-# Same host_key arriving under self-name "workstation" with default port 22 must merge into "desktop" and keep port 2222.
+# Same host_key arriving under self-name "workstation" without a verified port must merge into "desktop" and keep port 2222.
 jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 1 ))" \
-  '{version:1, members:{"workstation":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  '{version:1, members:{"workstation":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:null,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
 ! jq -e '.peers["workstation"]' "$cfg" >/dev/null 2>&1 || fail "renamed machine must not create duplicate peer entry"
-[[ $(jq -r '.peers["desktop"].ssh_port' "$cfg") == "2222" ]] || fail "roster merge preserves custom ssh_port against default port 22"
+[[ $(jq -r '.peers["desktop"].ssh_port' "$cfg") == "2222" ]] || fail "roster merge preserves a known SSH port when the incoming port is unknown"
+
+jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 ))" \
+  '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+[[ $(jq -r '.peers.desktop.ssh_port' "$cfg") == "22" ]] || fail "roster merge applies a verified port change to 22"
 
 host_spare_key=$(new_key hostspare)
 jq -n --arg hk "$host_spare_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 3 ))" \
@@ -374,16 +382,16 @@ jq -n --arg hk "$host_spare_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq 
 jq -e --arg hk "$host_spare_key" '.peers.spare.host_key == $hk' "$cfg" >/dev/null ||
   fail "distinct SSH host keys identify separate machines even if their user key is shared"
 # Unexpected host_key change without replaced_at must be rejected; with replaced_at > cur_updated must be accepted.
-jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 ))" \
+jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 4 ))" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,replaced_at:0,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
 grep -qxF "circle-desktop $host_c_key" "$kh" || fail "unexpected host_key change without replaced_at must be rejected"
-jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson rep "$(( ts_eq + 2 ))" --argjson ts "$(( ts_eq + 3 ))" \
+jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson rep "$(( ts_eq + 4 ))" --argjson ts "$(( ts_eq + 5 ))" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,replaced_at:$rep,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
 grep -qxF "circle-desktop $host_c_new" "$kh" || fail "approved rebuilt peer with replaced_at updates host_key pin"
 # Equal timestamp removal wins over active peer.
-jq -n --argjson ts "$(( ts_eq + 3 ))" '{version:1, members:{"desktop":{updated_at:$ts,removed:true}}}' |
+jq -n --argjson ts "$(( ts_eq + 5 ))" '{version:1, members:{"desktop":{updated_at:$ts,removed:true}}}' |
   run_circle refresh --merge >/dev/null
 [[ $(jq -r '.peers["desktop"].removed' "$cfg") == "true" ]] || fail "equal-timestamp removal must win tie-break"
 pass "refresh --merge propagates adds, removal tie-breaks, alias dedup, custom ports, and rebuilt pins"
