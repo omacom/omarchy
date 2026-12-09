@@ -84,10 +84,10 @@ for platform in aarch64-apple aarch64 x86; do
 done
 pass "a platform list joins only its own platform's set"
 
-# Snapdragon, the N1x and the GB10 add their own lists after the aarch64
-# additions; no other platform gets them.
+# Snapdragon, Googlebooks, the N1x and the GB10 add their own lists after the
+# aarch64 additions; no other platform gets them.
 names_of() { sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' "$ROOT/install/omarchy-$1.packages"; }
-for family in aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+for family in aarch64-qualcomm aarch64-googlebook aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$family")
   [[ $(tail -n "$(names_of "$family" | wc -l)" <<<"$defaults") == "$(names_of "$family")" ]] ||
     fail "$family's own list comes last" "$defaults"
@@ -103,7 +103,7 @@ for family in aarch64-qualcomm aarch64-n1x aarch64-gb10; do
 done
 grep -Fxq linux-omarchy <<<"$(names_of aarch64-n1x)" || fail "the N1x list names its kernel"
 ! grep -Eq 'proart|asus|xps' <<<"$(names_of aarch64-n1x)" || fail "a single N1x model's packages stay with its hardware setup"
-pass "Snapdragon, the N1x and the GB10 add their own lists, and only they do"
+pass "Snapdragon, Googlebooks, the N1x and the GB10 add their own lists, and only they do"
 
 # Image builders written before the platform names settled pass the old names.
 for legacy in apple-silicon:aarch64-apple generic-aarch64:aarch64 generic:x86 qualcomm:aarch64-qualcomm; do
@@ -113,8 +113,8 @@ done
 pass "the old platform names compose the same sets"
 
 # Base packages that only x86_64 builds stay out of every aarch64 set;
-# omarchy-boot-secure ships on x86 and non-Apple aarch64, never Apple Silicon.
-for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+# omarchy-boot-secure ships on x86 and UEFI aarch64, never Apple Silicon or Googlebooks.
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-googlebook aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$platform")
   while read -r name; do
     [[ -n $name && $name != \#* ]] || continue
@@ -124,15 +124,15 @@ for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-g
       ! grep -Fxq "$name" <<<"$defaults" || fail "$platform leaves out the x86_64-only $name"
     fi
   done <"$ROOT/install/omarchy-x86_64-only.packages"
-  if [[ $platform == "aarch64-apple" ]]; then
-    ! grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "Apple Silicon leaves out omarchy-boot-secure"
+  if [[ $platform == "aarch64-apple" || $platform == "aarch64-googlebook" ]]; then
+    ! grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "$platform leaves out omarchy-boot-secure"
   else
     grep -Fxq omarchy-boot-secure <<<"$defaults" || fail "$platform includes omarchy-boot-secure"
   fi
 done
 # Exercise x86_64-only exclusion even when the real exclusion list is empty.
 printf '# synthetic test\nzram-generator\nsuperwhisper-bin\n' >"$tree/install/omarchy-x86_64-only.packages"
-for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-googlebook aarch64-n1x aarch64-gb10; do
   defaults=$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$platform")
   if [[ $platform == "x86" ]]; then
     grep -Fxq superwhisper-bin <<<"$defaults" || fail "x86 keeps synthetic x86_64-only package"
@@ -140,7 +140,7 @@ for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-g
     ! grep -Fxq superwhisper-bin <<<"$defaults" || fail "$platform leaves out synthetic x86_64-only package"
   fi
 done
-pass "base packages only x86_64 builds stay out of every aarch64 set, and omarchy-boot-secure stays off Apple Silicon"
+pass "base packages only x86_64 builds stay out of every aarch64 set, and omarchy-boot-secure stays off Apple Silicon and Googlebooks"
 
 ! omarchy-pkg-defaults riscv 2>/dev/null || fail "an unknown platform is refused"
 failing_bin="$work/failing-bin"

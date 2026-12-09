@@ -17,12 +17,14 @@ mkinitcpio_cmd="${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}"
 
 backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
 has_managed_backend=0
+is_googlebook=0
+omarchy-hw-aarch64-googlebook && is_googlebook=1
 [[ -n $backends && $backends != "none" ]] && has_managed_backend=1
 is_grub_mac=0
 if (( ! has_managed_backend )) && omarchy-hw-aarch64-apple && [[ -x $mkinitcpio_cmd ]]; then
   is_grub_mac=1
 fi
-(( has_managed_backend || is_grub_mac )) || exit 0
+(( has_managed_backend || is_grub_mac || is_googlebook )) || exit 0
 [[ -f $plymouth_hook ]] || exit 0
 
 # The rebuild is machine-wide: another user's migration must not repeat it.
@@ -43,7 +45,7 @@ added=$(bash -c '
 [[ -z $added ]] || exit 0
 
 echo "Rebuilding the boot image without the non-Latin keyboard layout"
-if (( has_managed_backend )); then
+if (( has_managed_backend || is_googlebook )); then
   if ! sudo omarchy-boot-rebuild; then
     echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
     exit 1

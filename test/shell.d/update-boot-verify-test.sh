@@ -14,14 +14,14 @@ require_platform_fixtures "omarchy update's boot check on platform fixtures"
 
 copy_boundary_file bin/omarchy-update
 rm "$SUDO_TEST_ROOT/bin/omarchy-update-boot"
-for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform; do
+for command in omarchy-update-boot omarchy-lifecycle-dispatch omarchy-hw-platform omarchy-hw-aarch64-googlebook; do
   ln -sfn "$ROOT/bin/$command" "$SUDO_TEST_ROOT/bin/$command"
 done
 export OMARCHY_UPDATE_LOGGED=1
 
 tmp=$boundary_tmp/boot
 mkdir -p "$tmp"
-for platform in aarch64-apple aarch64 x86; do
+for platform in aarch64-apple aarch64-googlebook aarch64 x86; do
   fake_platform "$tmp/$platform" "$platform"
 done
 
@@ -120,3 +120,42 @@ run_update aarch64-apple "$tmp/older"
 grep -q 'which omarchy-mac-boot 20260921-10 does not provide; update omarchy-mac-boot' "$tmp/err" ||
   fail "apple: a boot package without update-verify is named with its version" "$(cat "$tmp/err")"
 pass "apple: a boot package without update-verify fails the update and asks for its update"
+
+# A Googlebook's Android boot chain has the same verification boundary. Use
+# fixture entrypoints only: this test never builds images or writes partitions.
+for outcome in passing failing unverified; do
+  mkdir -p "$tmp/$outcome/usr/lib/omarchy/googlebook-boot"
+  /usr/bin/cp "$tmp/$outcome/usr/lib/omarchy/mac-boot/update-verify" \
+    "$tmp/$outcome/usr/lib/omarchy/googlebook-boot/update-verify"
+  chmod -R go-w "$tmp/$outcome"
+done
+mkdir -p "$tmp/older/usr/lib/omarchy/googlebook-boot" \
+  "$tmp/older/var/lib/pacman/local/omarchy-googlebook-boot-1-3"
+
+run_update aarch64-googlebook "$tmp/passing"
+(( status == 0 )) && reboot_offered ||
+  fail "googlebook: a verified update succeeds and offers the reboot" "status $status: $(cat "$tmp/err")"
+[[ -f $tmp/boot-ran && $(cat "$tmp/boot-ran") == "update-verify" ]] || fail "googlebook: verification runs once" "stderr: $(cat "$tmp/err"); events: $(cat "$SUDO_TEST_LOG")"
+aur=$(at 'step:omarchy-update-aur-pkgs') verify=$(at 'sudo omarchy-lifecycle-dispatch update-verify')
+[[ -n $aur && -n $verify ]] && (( aur < verify )) || fail "googlebook: verification follows the last package step"
+pass "googlebook: boot verification follows packages and precedes the reboot offer"
+
+run_update aarch64-googlebook "$tmp/unverified"
+(( status == 1 )) && ! reboot_offered ||
+  fail "googlebook: failed verification fails the update without a reboot offer" "status $status: $(cat "$tmp/err")"
+grep -q 'the boot files do not match' "$tmp/err" || fail "googlebook: failed verification is explained"
+pass "googlebook: failed boot verification fails the update without offering a reboot"
+
+run_update aarch64-googlebook "$tmp/older"
+(( status == 1 )) && ! reboot_offered ||
+  fail "googlebook: an installed boot package missing verification stops the update" "status $status: $(cat "$tmp/err")"
+grep -q 'which omarchy-googlebook-boot 1-3 does not provide' "$tmp/err" ||
+  fail "googlebook: the incompatible boot package is identified" "$(cat "$tmp/err")"
+pass "googlebook: an installed boot package missing verification stops the update"
+
+run_update aarch64-googlebook "$tmp/none"
+(( status == 1 )) && ! reboot_offered ||
+  fail "googlebook: a missing boot package fails the update without offering a reboot" "status $status: $(cat "$tmp/err")"
+grep -q 'update-verify on aarch64-googlebook needs omarchy-googlebook-boot' "$tmp/err" ||
+  fail "googlebook: absent boot package is identified"
+pass "googlebook: absent boot package fails closed rather than inheriting the legacy Mac warning"

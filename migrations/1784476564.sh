@@ -28,7 +28,7 @@ fi
 
 rebuild=()
 backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
-if [[ -n $backends && $backends != "none" ]]; then
+if [[ -n $backends && $backends != "none" ]] || omarchy-hw-aarch64-googlebook; then
   rebuild=(omarchy-boot-rebuild)
 elif omarchy-hw-aarch64-apple && [[ -x $mkinitcpio_cmd ]]; then
   rebuild=("$mkinitcpio_cmd" -P)

@@ -108,6 +108,49 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
 
+# A Googlebook boots neither loader: the board tool rebuilds and writes its
+# images directly, followed by independent platform verification.
+googlebook_bin="$test_tmp/googlebook-bin"
+mkdir -p "$googlebook_bin"
+cat >"$googlebook_bin/omarchy-googlebook-boot" <<'SH'
+#!/bin/bash
+echo "googlebook-boot $*" >>"$CALLS"
+SH
+cat >"$googlebook_bin/omarchy-lifecycle-dispatch" <<'SH'
+#!/bin/bash
+[[ $1 != --resolve ]] || exit "${MISSING_GOOGLEBOOK_BOOT:-0}"
+echo "verify $*" >>"$CALLS"
+exit "${GOOGLEBOOK_VERIFY_STATUS:-0}"
+SH
+printf '#!/bin/bash\necho none\n' >"$googlebook_bin/omarchy-boot-backend"
+printf '#!/bin/bash\nexit 0\n' >"$googlebook_bin/omarchy-hw-aarch64-googlebook"
+chmod +x "$googlebook_bin/"*
+rebuild_googlebook() {
+  : >"$test_tmp/calls"
+  env PATH="$googlebook_bin:$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
+    OMARCHY_BOOT_MKINITCPIO="$googlebook_bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
+    bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
+}
+rebuild_googlebook || fail "a Googlebook rebuild runs" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == $'googlebook-boot rebuild\nverify update-verify' ]] || fail "a Googlebook invokes the board rebuild tool only" "$(cat "$test_tmp/calls")"
+if MISSING_GOOGLEBOOK_BOOT=3 rebuild_googlebook; then
+  fail "a Googlebook without its required verification entrypoint cannot rebuild"
+fi
+[[ ! -s $test_tmp/calls ]] || fail "a missing boot package stops before the board tool"
+if GOOGLEBOOK_VERIFY_STATUS=1 rebuild_googlebook; then
+  fail "an unverified Googlebook partition rebuild fails"
+fi
+rebuild_googlebook linux-lts || fail "a Googlebook rebuild of another kernel runs" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls ]] || fail "a Googlebook builds nothing for a kernel its firmware doesn't boot" "$(cat "$test_tmp/calls")"
+printf '#!/bin/bash\necho "googlebook-boot $*" >>"$CALLS"\nexit 1\n' >"$googlebook_bin/omarchy-googlebook-boot"
+if rebuild_googlebook; then
+  fail "a failed Googlebook rebuild fails" "$(cat "$test_tmp/out")"
+fi
+printf '#!/bin/bash\nexit 1\n' >"$googlebook_bin/omarchy-hw-aarch64-googlebook"
+rebuild_googlebook || fail "a machine with no loader that isn't a Googlebook runs" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/calls ]] || fail "a machine with no loader that isn't a Googlebook builds nothing" "$(cat "$test_tmp/calls")"
+pass "a Googlebook rebuilds through its board tool and verifies the partitions afterward"
+
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '
   /^[a-z_]+\(\) \{/ { copying = 1 }

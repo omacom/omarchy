@@ -87,8 +87,9 @@ if ! platform=$("${detect[@]}"); then
   exit 1
 fi
 
-# x86, plain aarch64, Snapdragon, N1x and GB10 machines have no registered
-# package: every operation is a no-op there and callers keep their generic path.
+# x86, plain aarch64, Snapdragon laptops, N1x and GB10 machines have no
+# registered package: every operation is a no-op there and callers keep their
+# generic path.
 # Apple Silicon's boot operations belong to omarchy-mac-boot, and its system and
 # user setup and app-install hooks to omarchy-mac (both omacom/omarchy-mac-pkgs).
 # Provisioning and factory reset have no other path on a Mac, only update-verify
@@ -103,6 +104,13 @@ fi
 # Moving an operation to required also changes apple_optional in
 # test/shell.d/lifecycle-dispatch-test.sh and the Apple column and registration
 # table in docs/lifecycle-dispatch.md.
+#
+# A Snapdragon Googlebook boots Android boot images that Google's firmware loads
+# from GPT partitions, which no generic path builds or writes, so the same
+# operations are required of its boot package, omarchy-googlebook-boot
+# (omacom/omarchy-pkgs). It has no runtime package: system and user setup and the
+# app-install hooks are no-ops, as on a Snapdragon laptop. Its rows in
+# docs/lifecycle-dispatch.md change with them.
 case $platform:$operation in
   aarch64-apple:setup-system | aarch64-apple:setup-user | aarch64-apple:post-install | aarch64-apple:pre-remove | \
     aarch64-apple:enable-fingerprint | aarch64-apple:disable-fingerprint)
@@ -113,6 +121,21 @@ case $platform:$operation in
   aarch64-apple:*)
     implementation=/usr/lib/omarchy/mac-boot
     package=omarchy-mac-boot
+    required=(
+      provision-prepare provision-commit provision-verify
+      reset-prepare reset-verify reset-commit reset-rollback
+      update-verify update-takeover
+      luks-slots
+      setup-boot
+    )
+    ;;
+  aarch64-googlebook:setup-system | aarch64-googlebook:setup-user | aarch64-googlebook:post-install | \
+    aarch64-googlebook:pre-remove | aarch64-googlebook:enable-fingerprint | aarch64-googlebook:disable-fingerprint)
+    exit 0
+    ;;
+  aarch64-googlebook:*)
+    implementation=/usr/lib/omarchy/googlebook-boot
+    package=omarchy-googlebook-boot
     required=(
       provision-prepare provision-commit provision-verify
       reset-prepare reset-verify reset-commit reset-rollback
