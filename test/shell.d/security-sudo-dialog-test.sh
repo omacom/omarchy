@@ -164,3 +164,23 @@ rm -rf "$policy_dir"
 TEST_SUDO_CACHED=1 run_remove || fail "the removal runs again with nothing left" "$(cat "$test_tmp/output")"
 grep -Fxq "$stock_line" "$pam_sudo" || fail "the second removal leaves sudo's stack alone"
 pass "the removal runs again with nothing left to remove"
+
+# The dialog's lines stay first: setting the fingerprint up moves its lines
+# below them, and setting the dialog up again keeps that order, once.
+pam_gate='auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed'
+pam_fprintd='auth      sufficient pam_fprintd.so'
+reset_run
+printf '%s\n' '#%PAM-1.0' "${dialog_lines[@]}" "$pam_gate" "$pam_fprintd" "$stock_line" >"$pam_sudo"
+TEST_SUDO_CACHED=1 run_setup || fail "the setup runs over a fingerprint's lines" "$(cat "$test_tmp/output")"
+[[ $(grep -E '^auth[[:space:]]' "$pam_sudo") == "$(printf '%s\n' "${dialog_lines[@]}" "$pam_gate" "$pam_fprintd" "$stock_line")" ]] ||
+  fail "the setup keeps its lines first, ahead of the fingerprint's" "$(cat "$pam_sudo")"
+pass "the setup keeps its lines first, ahead of the fingerprint's"
+
+# A stack an earlier version left with the fingerprint ahead of the dialog is
+# put back in order by running the setup again, with no line added twice.
+reset_run
+printf '%s\n' '#%PAM-1.0' "$pam_gate" "$pam_fprintd" "${dialog_lines[@]}" "$stock_line" >"$pam_sudo"
+TEST_SUDO_CACHED=1 run_setup || fail "the setup runs over a stack in the wrong order" "$(cat "$test_tmp/output")"
+[[ $(grep -E '^auth[[:space:]]' "$pam_sudo") == "$(printf '%s\n' "${dialog_lines[@]}" "$pam_gate" "$pam_fprintd" "$stock_line")" ]] ||
+  fail "the setup moves its lines back ahead of the fingerprint's" "$(cat "$pam_sudo")"
+pass "the setup moves its lines ahead of fingerprint authentication that was set up after it"
