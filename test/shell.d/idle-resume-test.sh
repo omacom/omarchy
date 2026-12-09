@@ -6,7 +6,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 # force_idle changes the compositor's idle notifications, so a direct run must
 # not touch the desktop; the suite already runs this file on a private compositor.
-if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" ]]; then
+# The handoff flag stops a host with no compositor, where test/headless simply
+# runs us again, from looping before require_quickshell can skip.
+if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" &&
+  ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" &&
+  ${OMARCHY_TEST_IDLE_RESUME_HANDOFF:-0} != "1" ]]; then
+  export OMARCHY_TEST_IDLE_RESUME_HANDOFF=1
   exec "$ROOT/test/headless" bash "$0" "$@"
 fi
 
@@ -40,6 +45,7 @@ done
 # Allow idle, then tell Hyprland the seat has been idle far longer than the
 # timeout, as it is after a long stay-awake stretch on a compositor that keeps
 # one idle clock.
+resumed_at=$(date +%s%3N)
 scratch_ipc idle enable >/dev/null
 hyprctl dispatch 'hl.dsp.force_idle(999)' >/dev/null
 
@@ -56,7 +62,7 @@ done
 [[ $(jq -r '.inIdleCycle' <<<"$status") == "false" ]] || fail "stay-awake release does not start an idle cycle at once"
 
 started=0
-for _ in {1..80}; do
+for _ in {1..120}; do
   if [[ $(idle_status | jq -r '.inIdleCycle') == "true" ]]; then
     started=1
     break
@@ -64,5 +70,8 @@ for _ in {1..80}; do
   sleep 0.1
 done
 (( started )) || fail "idle cycle starts after the resume timeout"
+elapsed_ms=$(( $(date +%s%3N) - resumed_at ))
+(( elapsed_ms >= 4000 )) ||
+  fail "idle cycle waits the full resume timeout" "it started after ${elapsed_ms}ms, before the 5000ms timeout"
 
 pass "stay-awake release waits a full idle timeout before starting a cycle"
