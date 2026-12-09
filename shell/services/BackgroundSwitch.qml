@@ -204,16 +204,25 @@ Item {
   // taken and runs before it is released, so no new intro can start between.
   Process {
     id: reloadLock
+    property bool reloaded: false
     command: ["flock", root.themeSetLock, "bash", "-c", 'echo locked; read -r go; [[ $go != reload ]] || exec omarchy-restart-hyprctl']
     stdinEnabled: true
     stdout: SplitParser {
       onRead: {
         var go = !root.busy && !playProc.running
         if (go) root.reloadPending = false
+        reloadLock.reloaded = go
         reloadLock.write(go ? "reload\n" : "wait\n")
       }
     }
-    onExited: root.settle()
+    // T3 Code takes its corners from Hyprland's live rounding, which only now
+    // matches the theme. Its setter takes the same lock, so it runs once this
+    // process has released it.
+    onExited: {
+      if (reloaded) Quickshell.execDetached(["omarchy-theme-set-t3code"])
+      reloaded = false
+      root.settle()
+    }
   }
 
   Process {
