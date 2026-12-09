@@ -12,10 +12,9 @@ usage() {
   cat <<'EOF'
 Usage: omarchy circle add <host> [options]
 
-Adds a machine to your Circle over Tailscale (auto-detected) or direct SSH.
-Verifies and pins the remote host key, probes hardware facts, and configures
-isolated SSH access with ControlMaster reuse. Inbound access to this machine
-stays off by default unless --inbound is specified.
+Adds a machine to your Circle over Tailscale, the local network, or direct SSH.
+Pins the remote host key and configures isolated SSH access. New machines
+get inbound access only when --inbound is specified.
 
 Options:
   --name <slug>       Override peer name in Circle

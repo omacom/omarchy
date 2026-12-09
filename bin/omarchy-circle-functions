@@ -211,17 +211,15 @@ circle_ensure_config() {
   fi
 
   circle_detect_self_identity
-  local self_name self_arch self_edition tmp
+  local self_name self_edition tmp
   self_name=$(circle_sanitize_slug "$(uname -n)")
   [[ -n $self_name ]] || self_name="omarchy"
-  self_arch=$(uname -m)
   self_edition=$(circle_self_edition)
 
   tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
   jq -n \
     --arg name "$self_name" \
     --arg user "$USER" \
-    --arg arch "$self_arch" \
     --arg edition "$self_edition" \
     --arg pubkey "$CIRCLE_SELF_PUBKEY" \
     --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
@@ -232,7 +230,6 @@ circle_ensure_config() {
       self: {
         name: $name,
         user: $user,
-        arch: $arch,
         edition: $edition,
         ssh_pubkey: $pubkey,
         identity_file: $id_file,
@@ -310,7 +307,7 @@ circle_peer_address() {
 circle_render_ssh_config() {
   circle_ensure_config
 
-  local tmp slug addr user port via id_file id_agent self_id_file self_id_agent socket_id
+  local tmp slug addr user port via id_file id_agent self_id_file self_id_agent socket_id control_path
   self_id_file=$(jq -r '.self.identity_file // ""' "$CIRCLE_CONFIG")
   self_id_agent=$(jq -r '.self.identity_agent // ""' "$CIRCLE_CONFIG")
 
@@ -361,6 +358,7 @@ circle_render_ssh_config() {
 
     # Keep the peer and destination distinct within OpenSSH's Unix socket path limit.
     socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" | sha256sum)
+    control_path="$CIRCLE_RUNTIME_DIR/cm-${socket_id:0:40}"
 
     {
       printf 'Host %s\n' "$slug"
@@ -382,9 +380,15 @@ circle_render_ssh_config() {
           printf '  IdentityAgent "%s"\n' "$id_agent"
         fi
       fi
-      printf '  ControlMaster auto\n'
-      printf '  ControlPath "%s/cm-%s"\n' "$CIRCLE_RUNTIME_DIR" "${socket_id:0:40}"
-      printf '  ControlPersist 10m\n'
+      # Leave room for OpenSSH's temporary socket suffix within Linux's 107 bytes.
+      if (( ${#control_path} <= 90 )); then
+        printf '  ControlMaster auto\n'
+        printf '  ControlPath "%s"\n' "$control_path"
+        printf '  ControlPersist 10m\n'
+      else
+        printf '  ControlMaster no\n'
+        printf '  ControlPath none\n'
+      fi
       printf '  ServerAliveInterval 5\n'
       printf '  ServerAliveCountMax 2\n'
       printf '  ConnectTimeout 8\n\n'
@@ -476,11 +480,11 @@ circle_sync_peer_authorized_keys() {
   if [[ $has_shell == "true" ]]; then
     printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag"
   else
-    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "restrict,command=\"omarchy-circle-serve $slug\""
-    local key_fp other_matches
+    local options="restrict,command=\"omarchy-circle-serve $slug\"" key_fp other_matches
+    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "$options"
     key_fp=$(circle_pubkey_fingerprint "$pubkey" 2>/dev/null || true)
     if [[ -n $key_fp ]]; then
-      other_matches=$("$auth_bin" find-fingerprint "$key_fp" 2>/dev/null | grep -vE "[[:space:]]${tag}$" || true)
+      other_matches=$("$auth_bin" find-fingerprint "$key_fp" 2>/dev/null | grep -vxF -- "$options $pubkey $tag" || true)
       if [[ -n $other_matches ]]; then
         echo "Warning: this peer's SSH key ($key_fp) also appears on another line in ~/.ssh/authorized_keys, which OpenSSH may match before Circle's restricted entry." >&2
       fi

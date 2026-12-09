@@ -139,20 +139,12 @@ done
 case "\${MOCK_SSH_MODE:-probe}" in
 probe)
   cat <<EOF
-arch=x86_64
-cores=32
-ram_gb=64
-gpu=RTX 5090
-edition=desktop
 pubkey=$peer_key
 EOF
   exit 0
   ;;
 ok)
   exit 0
-  ;;
-drop)
-  exec "\$OMARCHY_PATH/bin/omarchy-circle-receive" drop
   ;;
 auth_failed)
   echo "dhh@100.121.105.104: Permission denied (publickey)." >&2
@@ -175,7 +167,7 @@ run_circle() {
   PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-$1" "${@:2}"
 }
 
-# Adding nyc-a2 auto-detects Tailscale, silently pins host key (TOFU), probes HW, keeps inbound empty.
+# Adding nyc-a2 auto-detects Tailscale, pins its host key, and keeps inbound empty.
 add_out=$(run_circle add nyc-a2)
 grep -q "Added nyc-a2 to Circle (tailscale · 100.121.105.104)" <<<"$add_out" ||
   fail "add auto-detects Tailscale peer by MagicDNS short name" "$add_out"
@@ -191,6 +183,15 @@ grep -q "ForwardAgent no" "$ssh_cfg" || fail "ssh_config disables ForwardAgent" 
 grep -q "StrictHostKeyChecking yes" "$ssh_cfg" || fail "ssh_config enforces StrictHostKeyChecking" "$(<"$ssh_cfg")"
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "default one-way add does not authorize inbound key"
 pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, stays one-way"
+
+# A long private fallback path must still allow ordinary SSH connections.
+env -u XDG_RUNTIME_DIR XDG_STATE_HOME="$HOME/$(printf '%080d' 0)" \
+  "$ROOT/bin/omarchy-circle-rekey" >/dev/null
+ssh_settings=$(ssh -G -F "$ssh_cfg" nyc-a2 2>/dev/null)
+grep -qxF 'controlmaster false' <<<"$ssh_settings" ||
+  fail "SSH disables multiplexing when the control socket path is too long" "$ssh_settings"
+run_circle rekey >/dev/null
+pass "Circle keeps SSH usable when the runtime path exceeds the socket limit"
 
 # Re-adding the same peer when host key changed must fail loudly.
 if MOCK_HOST_KEY="$host_key_b" run_circle add nyc-a2 >/dev/null 2>&1; then
