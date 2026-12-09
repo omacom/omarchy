@@ -138,12 +138,20 @@ restart_and_resume() {
   omarchy-system "$1"
 }
 
+clear_or_blank() {
+  if [[ -n ${OMARCHY_PRESENTATION:-} ]]; then
+    omarchy-show-logo
+  else
+    echo ""
+  fi
+}
+
 # Every path from here reads the firmware keys and boot files as root, so say why before sudo asks.
 authenticate() {
   if ! sudo -n true 2>/dev/null; then
     printf '\033[1mSecure Boot\033[0m\nChecking firmware keys and boot files needs administrator rights.\n\n'
     sudo -v || return $?
-    echo ""
+    clear_or_blank
   fi
 }
 
@@ -227,7 +235,7 @@ print_status() {
 
 handle_disable() {
   if [[ $(efivar_bool SecureBoot) == "1" ]]; then
-    echo ""
+    clear_or_blank
     printf '\033[1mTurn off Secure Boot in UEFI first\033[0m\n\n'
     if has_windows; then
       echo "  1. Suspend BitLocker in Windows: manage-bde -protectors -disable C: -RebootCount 0"
@@ -746,16 +754,6 @@ promoted)
   queue_resume
   exit 1
   ;;
-active)
-  # Said once, at the login after the boot that finished the switch.
-  notice_seen=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-switch-seen
-  if [[ $(state_get notice_key) == "switched" && ! -e $notice_seen ]]; then
-    printf '\033[1mOmarchy now boots with systemd-boot\033[0m\n'
-    printf 'Snapshots are in the boot menu (hold Space while starting) and under System > Snapshots.\n\n'
-    mkdir -p "$(dirname "$notice_seen")"
-    touch "$notice_seen"
-  fi
-  ;;
 esac
 
 if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
@@ -764,6 +762,18 @@ if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
 fi
 
 authenticate
+
+# Said once, at the login after the boot that finished the switch (after
+# authenticate so redrawing the presentation header never erases it).
+if [[ $(state_get phase) == "active" ]]; then
+  notice_seen=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-switch-seen
+  if [[ $(state_get notice_key) == "switched" && ! -e $notice_seen ]]; then
+    printf '\033[1mOmarchy now boots with systemd-boot\033[0m\n'
+    printf 'Snapshots are in the boot menu (hold Space while starting) and under System > Snapshots.\n\n'
+    mkdir -p "$(dirname "$notice_seen")"
+    touch "$notice_seen"
+  fi
+fi
 
 if [[ $(state_get secure_boot) == "enabled" ]]; then
   handle_configured
