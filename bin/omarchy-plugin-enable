@@ -88,13 +88,3 @@ if [[ $result == "unknown" ]]; then
 elif [[ $result != "ok" ]]; then
   fail "$result"
 fi
-
-if [[ $placement != "{}" ]]; then
-  echo "Enabled and moved $id"
-elif omarchy-plugin-catalog | jq -e --arg id "$id" '
-  any(.[]; .id == $id and (.kinds | index("bar")))
-' >/dev/null; then
-  echo "Now using $id as the bar"
-else
-  echo "Enabled $id"
-fi
