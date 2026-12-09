@@ -42,35 +42,34 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
+  readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
   property string omarchyConfigDir: home + "/.config/omarchy"
   property var fallbackBarConfig: ({
     position: "top",
-    background: "opaque",
+    background: "none",
     layout: { left: [], centerBegin: [], center: [], centerEnd: [], right: [] }
   })
   property var layoutConfig: fallbackBarConfig.layout
   property bool requestedTransparent: false
   property bool useTransparentForeground: false
   property bool transparent: false
+  // A soft edge gradient behind a clear bar when the wallpaper strip cannot
+  // hold readable contrast on its own, matching the dock's mist.
+  property bool barMist: false
+  // The shell has just started. A bar going clear at runtime keeps its
+  // background until its text color is known, but at startup there is no bar
+  // on screen to keep: holding the background there shows a solid bar for the
+  // second the color takes, then drops it. So a starting bar goes clear at
+  // once, in the theme's text color until its own arrives.
+  property bool starting: true
   // A see-through bar that Hyprland blurs behind (the bar-glassy toggle), so
   // its theme background stays faintly. A transparent bar wins over it.
   property bool glassy: false
   // The look the blur behind the bar was last synced for. A background set by
   // editing shell.json skips the CLI, so the bar syncs Hyprland's blur itself.
   property string glassSyncedLook: ""
-  // One bar surface exists per monitor and each reports into this count, so a
-  // pointer crossing from one monitor's bar to another's stays counted however
-  // the enter and leave interleave. A single shared bool would be left false by
-  // whichever event landed last.
-  property int barHoverCount: 0
-  // True while the pointer is over any bar, widgets included.
-  readonly property bool barHovered: barHoverCount > 0
-  // The indicator peek, open while the pointer is on any bar. Plugins read it
-  // by this name through their bar API.
-  property bool centerSectionRevealHeld: false
-  property bool centerHoverRevealSuppressed: false
   property int barConfigSerial: 0
   property string position: "top"
   // Resolves through fontconfig at paint time (Style.font.family defaults
@@ -83,17 +82,62 @@ Item {
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
   property color foreground: themeForeground
-  property color barForeground: useTransparentForeground ? transparentForeground : themeForeground
-  property bool foregroundAnimationEnabled: true
+  // While the Quake console is down, a clear or glassy bar fills in with the
+  // theme background so it reads as the top of the console panel rather than a
+  // strip of dimmed wallpaper, and its text goes back to the theme color. Every
+  // screen's bar fills: the text color is one for the whole bar, like the
+  // wallpaper-contrast color it replaces, so a screen left clear would show
+  // theme text over its wallpaper.
+  //
+  // The monitor the console is open on, from Hyprland's activespecial events,
+  // which land the moment it starts to slide. Moving it between screens can
+  // report the open before the close, so a close only counts for its monitor.
+  property string consoleMonitor: ""
+  readonly property bool consoleShown: consoleMonitor !== ""
+
+  function noteSpecial(workspace, monitorName) {
+    if (workspace === "special:qconsole") consoleMonitor = monitorName
+    else if (monitorName === consoleMonitor) consoleMonitor = ""
+  }
+
+  // 0 with the console up, 1 with it down, on the console's own slide timing
+  // (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2, easeOutQuint, which
+  // Style.easeOut matches). The fill and the text both follow it, with the
+  // bar's and every label's own color fades held off meanwhile: stacked, those
+  // chase each other and leave text trailing well behind the icons.
+  property real consoleBlend: consoleShown ? 1 : 0
+  Behavior on consoleBlend {
+    NumberAnimation {
+      id: consoleBlendAnimation
+      duration: Style.duration(root.consoleShown ? 300 : 200)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+  }
+  // A binding, so it is already true when the console flips, before any color
+  // moves.
+  readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
+
+  // Alpha is mixed too, so translucent theme text stays translucent.
+  property color barForeground: useTransparentForeground ? Util.mix(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  property bool foregroundAnimationWanted: true
+  readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
   readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.35))
   property color urgent: Commons.Color.bar.active
 
   // A theme change cross-fades the bar's colors. Cycling the background
   // between opaque, glassy and clear jumps, text color included.
-  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on background { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on urgent { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+  //
+  // Everything on the bar that changes color with the theme or the wallpaper
+  // moves on this one fade: text, icons, fill and mist. Widgets take
+  // barForeground as it comes and add no fade of their own to it, which
+  // would chase this one and trail behind.
+  readonly property int colorFadeDuration: Style.duration(250)
+  readonly property int colorFadeEasing: Easing.OutCubic
+  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on background { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on urgent { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   property var tooltipTarget: null
   property var pendingTooltipTarget: null
   property string tooltipText: ""
@@ -237,11 +281,11 @@ Item {
     api.fontFamily = Qt.binding(function() { return root.fontFamily })
     api.position = Qt.binding(function() { return root.position })
     api.vertical = Qt.binding(function() { return root.vertical })
+    api.barHidden = Qt.binding(function() { return root.barHidden })
+    api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
     api.barSize = Qt.binding(function() { return root.barSize })
     api.transparent = Qt.binding(function() { return root.transparent })
     api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
-    api.centerSectionRevealHeld = Qt.binding(function() { return root.centerSectionRevealHeld })
-    api._centerHoverRevealSuppressed = Qt.binding(function() { return root.centerHoverRevealSuppressed })
     api.traySectionDragActive = Qt.binding(function() { return root.traySectionDragActive })
     api.traySectionPopoutOpen = Qt.binding(function() { return root.traySectionPopoutOpen })
     root.syncPluginBarApiObjects(api)
@@ -385,10 +429,7 @@ Item {
         return String(requestedId || "") === String(moduleName || "")
           ? root.moduleWidgets(moduleName) : []
       },
-      _run: function(command) { root.run(command) },
-      _setCenterHoverRevealSuppressed: function(value) {
-        root.centerHoverRevealSuppressed = !!value
-      }
+      _run: function(command) { root.run(command) }
     })
     if (!api) return null
     root.bindPluginBarApi(api)
@@ -796,7 +837,7 @@ Item {
     position = normalizePosition(config.position)
     // opaque, glassy or none; a config from before background says
     // transparent instead.
-    var look = config.background || (config.transparent === true ? "none" : "opaque")
+    var look = config.background || (config.transparent === false ? "opaque" : "none")
     setRequestedTransparency(look === "none")
     // A bar going clear waits for its text color before dropping its
     // background, so a glassy one stays glassy until then rather than
@@ -1007,34 +1048,6 @@ Item {
 
   Component.onCompleted: applyBarConfig()
 
-  // The indicator peek opens as the pointer comes onto the bar and holds until
-  // it leaves, or crosses onto the clock at the start of the center box
-  // (BarModel.peeksAt). Revealing the indicators widens their section, which
-  // can slide a widget under a stationary pointer, so nothing narrower than the
-  // stretch of bar up to that edge, held still while the peek is open
-  // (BarModel.nextPeekEdge), can hold it without opening and closing it in a
-  // loop.
-  function setBarHovered(hovered) {
-    barHoverCount = Math.max(0, barHoverCount + (hovered ? 1 : -1))
-    if (barHoverCount > 0) {
-      centerSectionRevealTimer.stop()
-      centerSectionRevealHeld = true
-    } else {
-      centerSectionRevealTimer.restart()
-    }
-  }
-
-  function setCenterHoverRevealSuppressed(value) {
-    centerHoverRevealSuppressed = !!value
-  }
-
-  Timer {
-    id: centerSectionRevealTimer
-    interval: 120
-    // A pointer that dips off the bar and straight back leaves the peek open.
-    onTriggered: if (!root.barHovered) root.centerSectionRevealHeld = false
-  }
-
   function run(command) {
     if (!command) return
 
@@ -1049,8 +1062,7 @@ Item {
 
   function moduleDropAtScene(scenePoint, sourceSlot) {
     var sourceWindow = root.slotWindow(sourceSlot) || root.barDragWindow
-    // A drop lands only over the bar strip. The window spans its whole
-    // screen, so its own bounds are not the bar's.
+    // A drop lands only over the bar strip.
     if (moduleRemoveDistance(windowScreenPoint(scenePoint, sourceWindow)) > 0) return null
 
     // The tray cannot go into its own drawer.
@@ -1134,7 +1146,7 @@ Item {
   }
 
   // A dragged widget that changes size, as a clock ticking over or the
-  // indicator peek does, takes its room and its ghost with it. The ghost's
+  // indicators revealing do, takes its room and its ghost with it. The ghost's
   // copy of it is taken again once the size settles, rather than on every
   // frame of a widget animating its size.
   function resizeBarDrag() {
@@ -1353,8 +1365,6 @@ Item {
 
   // How far past the bar the drag point sits, in screen coordinates: past
   // the strip its screen's bar surface draws, thickness deep along its edge.
-  // The strip, not the window, is the boundary: the window spans the whole
-  // screen (BarPanel).
   function moduleRemoveDistance(screenPoint) {
     var screen = barDragScreen
     if (!screen) return 0
@@ -1485,19 +1495,21 @@ Item {
     var nextTransparent = value === true
     requestedTransparent = nextTransparent
     if (!nextTransparent) {
-      foregroundAnimationEnabled = false
+      foregroundAnimationWanted = false
       useTransparentForeground = false
+      barMist = false
       transparent = false
       transparentForeground = themeForeground
       restoreForegroundAnimation()
       return
     }
+    if (starting) transparent = true
     scheduleTransparentForegroundRefresh()
   }
 
   function restoreForegroundAnimation() {
     Qt.callLater(function() {
-      Qt.callLater(function() { root.foregroundAnimationEnabled = true })
+      Qt.callLater(function() { root.foregroundAnimationWanted = true })
     })
   }
 
@@ -1509,15 +1521,125 @@ Item {
     transparentForegroundTimer.restart()
   }
 
-  function refreshTransparentForeground() {
-    if (!requestedTransparent || transparentForegroundProc.running) return
+  property bool transparentForegroundRefreshPending: false
 
+  // A theme or background switch holds a still of the outgoing wallpaper over
+  // the desktop while the new one loads underneath, then reveals it, on its
+  // first intro frame where it has an intro. The bar's text color and mist
+  // belong to what is on screen, so they keep to the old wallpaper until the
+  // reveal and move to the new one's with it, in one motion. Two wallpapers
+  // that both want the mist never see it leave.
+  readonly property bool backgroundCovered: !!shell && !!shell.bootIntro && shell.bootIntro.themeToken !== ""
+  onBackgroundCoveredChanged: settleTransparentForeground()
+
+  // What an answer is for: the theme's colors, the bar's edge, and the
+  // wallpaper, counted by its changes. An answer is used only while all of
+  // it still stands (settleTransparentForeground). Widgets that shift while
+  // it is worked out do not void it: it is used, and refined by asking again
+  // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
+  property int wallpaperSerial: 0
+  function sampleKey() {
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
+  }
+  // The key and widget stretches last asked with, and the answer once in.
+  property string sampledKey: ""
+  property string sampledSpans: ""
+  property string sampledAnswer: ""
+
+  // Uses the answer in hand once the wallpaper it is for is on screen, or
+  // asks again where it has been overtaken. A background change keeps the
+  // theme, so the answer worked out under the cover is ready the moment the
+  // reveal starts. A theme change brings new colors at the reveal, and asks
+  // then.
+  function settleTransparentForeground() {
+    if (backgroundCovered || !requestedTransparent) return
+    if (sampledKey !== sampleKey()) refreshTransparentForeground()
+    else if (sampledAnswer) applyTransparentForeground(sampledAnswer)
+  }
+
+  // The stretches of the bar that hold widgets, as "start-end" fractions of
+  // its length, neighbours joined. omarchy-bar-text-color checks the wallpaper
+  // behind each on its own, so a busy patch under the clock gets the mist
+  // though the strip as a whole reads fine.
+  function widgetSpans() {
+    var spans = []
+    // The wallpaper is sampled as one screen shows it, so the widgets are
+    // read from one screen's bar: another's may be laid out differently.
+    var screen = null
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      // Widgets in the tray's drawer are covered by the tray's own slot
+      // while it is open, and clipped away while it is shut.
+      if (slot.region === "tray") continue
+      var win = slotWindow(slot)
+      // A bar turning between horizontal and vertical keeps its old surface
+      // for a moment, and its length then is not the bar's.
+      if (!win || win.surfaceVertical !== vertical) continue
+      if (!screen) screen = win.screen
+      else if (!sameScreen(win.screen, screen)) continue
+      var length = vertical ? win.height : win.width
+      if (length <= 0) continue
+      var point = slot.mapToItem(null, 0, 0)
+      var start = (vertical ? point.y : point.x) / length
+      var end = start + (vertical ? slot.height : slot.width) / length
+      if (end <= start || end <= 0 || start >= 1) continue
+      spans.push([Math.max(0, start), Math.min(1, end)])
+    }
+    spans.sort(function(a, b) { return a[0] - b[0] })
+    var joined = []
+    for (var j = 0; j < spans.length; j++) {
+      var last = joined[joined.length - 1]
+      if (last && spans[j][0] - last[1] <= 0.02) last[1] = Math.max(last[1], spans[j][1])
+      else joined.push(spans[j])
+    }
+    // To a hundredth of the bar: its windows are a tenth of it wide, and a
+    // widget a few pixels wider is not worth asking again for. Rounded
+    // outward, so a small widget on a wide bar keeps a stretch of its own.
+    return joined.map(span => (Math.floor(span[0] * 100) / 100).toFixed(2) + "-" + (Math.ceil(span[1] * 100) / 100).toFixed(2)).join(",")
+  }
+
+  // Widgets load and settle after the color is first asked for, and come,
+  // go and change size afterwards. Each such change (noteWidgetsMoved) waits
+  // for the layout to come to rest, then asks anew if the stretches moved.
+  function noteWidgetsMoved() {
+    if (requestedTransparent) widgetSpansTimer.restart()
+  }
+  // A tray drawer slid open widens its section only until the pointer leaves,
+  // and a mist that came and went with it would be a flicker. Shutting moves
+  // the widgets again, back to where they were asked about.
+  function trayDrawerOut() {
+    return moduleSlots.some(slot => slot && slot.activeItem && slot.activeItem.revealExtent > 0)
+  }
+  onModuleSlotsChanged: noteWidgetsMoved()
+  Timer {
+    id: widgetSpansTimer
+    interval: 300
+    onTriggered: {
+      if (root.requestedTransparent && !root.trayDrawerOut() && root.widgetSpans() !== root.sampledSpans) root.scheduleTransparentForegroundRefresh()
+    }
+  }
+
+  function refreshTransparentForeground() {
+    if (!requestedTransparent) return
+    if (transparentForegroundProc.running) {
+      transparentForegroundRefreshPending = true
+      return
+    }
+    transparentForegroundRefreshPending = false
+    transparentForegroundTimer.stop()
+
+    sampledKey = sampleKey()
+    sampledSpans = widgetSpans()
+    sampledAnswer = ""
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
       root.position,
       String(root.barSize),
       colorHex(root.themeForeground),
-      colorHex(root.themeContrastForeground)
+      colorHex(root.themeContrastForeground),
+      "--spans",
+      sampledSpans
     ]
     transparentForegroundProc.running = true
   }
@@ -1527,9 +1649,17 @@ Item {
   onThemeForegroundChanged: scheduleTransparentForegroundRefresh()
   onThemeContrastForegroundChanged: scheduleTransparentForegroundRefresh()
 
+  // The saved config lands a moment after the built-in one, and the text
+  // color a second later; past that, the bar is one the user has seen.
+  Timer {
+    interval: 3000
+    running: true
+    onTriggered: root.starting = false
+  }
+
   Timer {
     id: transparentForegroundTimer
-    interval: 120
+    interval: 50
     repeat: false
     onTriggered: root.refreshTransparentForeground()
   }
@@ -1539,17 +1669,37 @@ Item {
     stdout: SplitParser {
       onRead: function(line) {
         var value = String(line || "").trim()
-        if (!/^#[0-9A-Fa-f]{6}$/.test(value)) return
+        var useMist = value === "mist"
+        if (!useMist && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
 
-        root.foregroundAnimationEnabled = false
-        root.transparentForeground = value
-        if (root.requestedTransparent) {
-          root.useTransparentForeground = true
-          root.transparent = true
-        }
-        root.restoreForegroundAnimation()
+        root.sampledAnswer = value
+        root.settleTransparentForeground()
       }
     }
+    onExited: {
+      if (root.transparentForegroundRefreshPending) {
+        root.transparentForegroundRefreshPending = false
+        root.scheduleTransparentForegroundRefresh()
+      }
+    }
+  }
+
+  function applyTransparentForeground(value) {
+    var useMist = value === "mist"
+    // Jump when entering clear mode from opaque/glassy or at startup, but
+    // cross-fade when switching wallpapers on an already-clear bar so the
+    // text color glides with the mist fade.
+    var animateForeground = root.transparent && !root.starting
+    root.starting = false
+    if (!animateForeground) root.foregroundAnimationWanted = false
+    root.transparentForeground = useMist ? root.themeForeground : value
+    if (root.requestedTransparent) {
+      root.glassy = false
+      root.barMist = useMist
+      root.useTransparentForeground = !useMist
+      root.transparent = true
+    }
+    if (!animateForeground) root.restoreForegroundAnimation()
   }
 
   // FileView also fires for any change in its path's parent directory, so watch
@@ -1558,7 +1708,10 @@ Item {
     path: root.stateHome + "/omarchy/current/theme"
     watchChanges: true
     printErrors: false
-    onFileChanged: root.scheduleTransparentForegroundRefresh()
+    onFileChanged: {
+      root.wallpaperSerial += 1
+      root.scheduleTransparentForegroundRefresh()
+    }
   }
 
   function runProcess(process) {
@@ -1660,16 +1813,47 @@ Item {
     }
   }
 
-  // Hyprland's window list does not follow fullscreen on its own, and each
-  // BarPanel reads it to drop its input under a fullscreen window.
+  // Refresh the snapshots that decide whether fullscreen covers each bar,
+  // including focus-only scrolling changes and special-workspace toggles.
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      if (event && String(event.name) === "fullscreen") Hyprland.refreshToplevels()
+      var name = event ? String(event.name) : ""
+      if (name === "fullscreen" || name === "activewindowv2" || name === "moveworkspacev2") {
+        Hyprland.refreshToplevels()
+        Hyprland.refreshWorkspaces()
+      } else if (name === "activespecial") {
+        var data = String(event.data || "")
+        var comma = data.lastIndexOf(",")
+        root.noteSpecial(data.slice(0, comma), data.slice(comma + 1))
+        Hyprland.refreshMonitors()
+      }
     }
   }
 
   Variants {
+    model: Quickshell.screens
+
+    delegate: Component {
+      BarMistPanel {
+        required property var modelData
+
+        screen: modelData
+      }
+    }
+  }
+
+  // Whether every screen's bar is on screen with widgets in it, where its
+  // layout has any. A bar maps empty and fills as its widgets load, so a
+  // restart's cover asks before it fades.
+  function drawn() {
+    return panels.instances.every(panel => panel.presented) &&
+      (layoutWidgets.keys.length === 0 ||
+        moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
+  }
+
+  Variants {
+    id: panels
     model: Quickshell.screens
 
     delegate: Component {
@@ -1707,8 +1891,59 @@ Item {
     }
   }
 
+  // Soft background-tinted mist behind a clear bar when the wallpaper strip
+  // cannot hold readable contrast on its own. Lives on the bottom layer so it
+  // softens only the wallpaper and never clouds tiled or floating windows.
+  // Stays mapped (empty) while in clear mode so fading in never loses its
+  // opening frames to a ~150ms Wayland layer-surface remap.
+  // How much of the mist is up, 0 to 1, moving with the text it sits behind
+  // on the bar's one color fade. It is tinted with the bar's fill color. A
+  // background switch's cover sits above the mist windows and draws the mist
+  // itself from these (BackgroundIntro).
+  property real mistLevel: barMist && !barHidden ? 1 : 0
+  Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  function mistDepthFor(screen) {
+    return Math.round(thicknessFor(screen) * 1.5)
+  }
+
+  component BarMistPanel: PanelWindow {
+    id: mistWindow
+
+    readonly property int depth: root.mistDepthFor(screen)
+
+    visible: root.requestedTransparent && !root.barHidden
+    color: "transparent"
+    surfaceFormat.opaque: false
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omarchy-bar-mist"
+    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region {}
+
+    anchors {
+      top: root.position === "top" || root.vertical
+      bottom: root.position === "bottom" || root.vertical
+      left: root.position === "left" || !root.vertical
+      right: root.position === "right" || !root.vertical
+    }
+
+    implicitWidth: root.vertical ? depth : 0
+    implicitHeight: root.vertical ? 0 : depth
+
+    EdgeMist {
+      visible: root.mistLevel > 0
+      anchors.fill: parent
+      opacity: root.mistLevel
+      tint: root.background
+      edge: root.position
+    }
+  }
+
   component BarPanel: PanelWindow {
     id: barWindow
+
+    onWidthChanged: root.noteWidgetsMoved()
+    onHeightChanged: root.noteWidgetsMoved()
 
     // Hiding parks the bar just past its screen edge instead of unmapping it.
     // Unmapping frees the layer surface and the whole scene graph, so every
@@ -1721,39 +1956,32 @@ Item {
     // instead of growing once the windows are laid out. The wait ends once, for
     // good: when the mode settles it, or after two seconds without one.
     visible: cutoutWaitOver || !cutoutPending
-    // An explicit zone instead of Auto: the reserved area stays the strip's
-    // thickness though the window spans its screen.
+    // An explicit zone instead of Auto, so it moves with the surface's
+    // thickness in the same commit (settle below).
     exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
-    exclusiveZone: thickness
+    exclusiveZone: surfaceThickness
 
-    // While this window's widget or bar-move drag is live, the whole surface
-    // takes input (mask below), so the pointer never leaves the bar surface
-    // however far the drag goes. That is what keeps the gesture alive: while
-    // nothing on the workspace holds keyboard focus (an empty workspace),
-    // Hyprland picks a pointer target again on a surface commit, and a
-    // pointer that has strayed onto another surface is pulled off the bar
-    // mid-drag, ending the gesture with a synthesized release.
     // sameWindow, not identity: the drag records the QsWindow interface of
     // the slot's window, which is not this PanelWindow object itself.
     readonly property bool dragActive: (root.barDragSource !== null && root.sameWindow(root.barDragWindow, barWindow)) ||
       (root.barMoveActive && root.sameWindow(root.barMoveWindow, barWindow))
 
-    // Parked by the whole surface, which spans its screen, so none of it
-    // stays on screen: not the strip, however thick a notch floor makes it,
-    // nor the clear rest that a drag takes input on.
-    readonly property real parkDistance: root.vertical ? implicitWidth : implicitHeight
+    // Parked by its whole thickness, so none of it stays on screen however
+    // thick a notch floor makes it.
+    // qmllint disable unresolved-type
     margins {
-      top: root.barHidden && root.position === "top" ? -barWindow.parkDistance : 0
-      bottom: root.barHidden && root.position === "bottom" ? -barWindow.parkDistance : 0
-      left: root.barHidden && root.position === "left" ? -barWindow.parkDistance : 0
-      right: root.barHidden && root.position === "right" ? -barWindow.parkDistance : 0
+      top: root.barHidden && barWindow.surfaceEdge === "top" ? -barWindow.surfaceThickness : 0
+      bottom: root.barHidden && barWindow.surfaceEdge === "bottom" ? -barWindow.surfaceThickness : 0
+      left: root.barHidden && barWindow.surfaceEdge === "left" ? -barWindow.surfaceThickness : 0
+      right: root.barHidden && barWindow.surfaceEdge === "right" ? -barWindow.surfaceThickness : 0
     }
+    // qmllint enable unresolved-type
 
     anchors {
-      top: root.position === "top" || root.vertical
-      bottom: root.position === "bottom" || root.vertical
-      left: root.position === "left" || !root.vertical
-      right: root.position === "right" || !root.vertical
+      top: barWindow.surfaceEdge === "top" || barWindow.surfaceVertical
+      bottom: barWindow.surfaceEdge === "bottom" || barWindow.surfaceVertical
+      left: barWindow.surfaceEdge === "left" || !barWindow.surfaceVertical
+      right: barWindow.surfaceEdge === "right" || !barWindow.surfaceVertical
     }
 
     readonly property var panelMode: root.panelModeFor(screen)
@@ -1763,7 +1991,6 @@ Item {
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
     onCutoutPendingChanged: if (!cutoutPending) cutoutWaitOver = true
-    Component.onCompleted: if (!cutoutPending) cutoutWaitOver = true
 
     Timer {
       interval: 2000
@@ -1773,47 +2000,158 @@ Item {
 
     // The same thickness the bar publishes for its screen (screenBarSizes).
     readonly property int thickness: root.thicknessFor(screen)
-    // Where the center box starts along the bar, set by the drawn center
-    // sections. Hovering past it, over the clock, its trailing widgets and the
-    // right section, leaves the indicator peek shut.
-    property real peekEdge: 0
 
-    // The surface spans its screen at all times, transparent past the strip
-    // it paints; a drag toggles only its input region. Growing the surface
-    // for a drag instead flashes the strip's stale buffer stretched across
-    // the new size until the next frame lands, and the size can't come from
-    // anchoring all four edges either, which would void the exclusive zone
-    // (layer-shell reserves space from the one anchored edge) and drop tiled
-    // windows behind the bar. Glassy blur stays on the strip: Hyprland's
-    // ignore_alpha leaves the clear rest of the surface unblurred.
-    implicitWidth: root.vertical ? (screen ? screen.width : thickness) : 0
-    implicitHeight: root.vertical ? 0 : (screen ? screen.height : thickness)
+    // The surface is the strip and nothing more: a drag that strays off it
+    // keeps the pointer because the compositor holds a pressed surface's
+    // pointer focus until release. Omarchy's Hyprland carries that for an
+    // empty workspace (held-pointer-without-keyboard-focus.patch); stock
+    // Hyprland drops it there unless something holds keyboard focus.
+    //
+    // A resize, moving to a side edge or changing thickness, commits the new
+    // size with the last buffer still attached, and Hyprland draws that
+    // buffer across the new size until a frame at it lands: the strip laid
+    // out for its new size, stretched or squeezed into the box. So a resize
+    // settles: the strip turns clear, the surface resizes behind a clear
+    // buffer, and the strip comes back once a frame at the new size is up.
+    // Until its first frame is up the surface follows the bar directly, so a
+    // bar that waits for its notch floor maps at it.
+    property string surfaceEdge: root.position
+    property int surfaceThickness: thickness
+    readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
+    implicitWidth: surfaceVertical ? surfaceThickness : 0
+    implicitHeight: surfaceVertical ? 0 : surfaceThickness
+
+    property bool presented: false
+    // clearing: waiting on a clear frame before resizing. revealing: waiting
+    // on a frame at the new size before showing the strip again.
+    property string settle: ""
+    property int settleFrames: 0
+    // A binding, so the strip is clear in the next frame whatever order the
+    // position and thickness handlers run in.
+    readonly property bool resizeDue: presented && (root.vertical !== surfaceVertical || thickness !== surfaceThickness)
+
+    function holdSurface() {
+      surfaceEdge = root.position
+      surfaceThickness = thickness
+    }
+
+    function finishSettle() {
+      settleWatchdog.stop()
+      holdSurface()
+      settle = ""
+    }
+
+    function requestFrame() {
+      var window = barStrip.Window.window
+      if (window) window.update()
+    }
+
+    // Runs once every binding on the position and thickness has caught up.
+    // Mid-settle, the resize takes whatever is current when it lands. Moving
+    // between opposite edges keeps the size, and with nothing on screen to
+    // stretch, a resize needs no settle either.
+    function follow() {
+      if (!presented || settle !== "") return
+      if (resizeDue && visible && !root.barHidden && !underFullscreen && surfaceThickness > 0 && thickness > 0) {
+        settle = "clearing"
+        settleFrames = 0
+        settleWatchdog.restart()
+        requestFrame()
+      } else {
+        holdSurface()
+      }
+    }
+
+    Component.onCompleted: if (!cutoutPending) cutoutWaitOver = true
+    onThicknessChanged: followLater.restart()
+    Connections {
+      target: root
+      function onPositionChanged() { followLater.restart() }
+      function onBarHiddenChanged() { if (root.barHidden && barWindow.settle !== "") barWindow.finishSettle() }
+    }
+
+    Timer {
+      id: followLater
+      interval: 0
+      onTriggered: barWindow.follow()
+    }
+
+    // Frames stop for a surface Hyprland isn't showing, such as one on an
+    // output that went to sleep mid-settle.
+    Timer {
+      id: settleWatchdog
+      interval: 500
+      onTriggered: if (barWindow.settle !== "") barWindow.finishSettle()
+    }
+
+    Connections {
+      target: !barWindow.presented && barWindow.visible ? barStrip.Window.window : null
+      function onFrameSwapped() {
+        barWindow.holdSurface()
+        barWindow.presented = true
+      }
+    }
+
+    // Counts this window's own presented frames, asking for the next each
+    // time. Two after the strip turns clear, the clear one is up even with
+    // an opaque frame already in flight.
+    Connections {
+      target: barWindow.settle !== "" ? barStrip.Window.window : null
+      function onFrameSwapped() {
+        barWindow.settleFrames++
+        if (barWindow.settle === "clearing") {
+          if (barWindow.settleFrames >= 2) {
+            barWindow.holdSurface()
+            barWindow.settle = "revealing"
+            barWindow.settleFrames = 0
+          }
+        } else if (barWindow.resizeDue) {
+          barWindow.settle = "clearing"
+          barWindow.settleFrames = 0
+          settleWatchdog.restart()
+        } else {
+          var span = barWindow.surfaceVertical ? barWindow.width : barWindow.height
+          if (span === barWindow.surfaceThickness && barWindow.settleFrames >= 1) {
+            barWindow.finishSettle()
+            return
+          }
+        }
+        barWindow.requestFrame()
+      }
+    }
+
     color: "transparent"
     surfaceFormat.opaque: false
     WlrLayershell.namespace: "omarchy-bar"
     WlrLayershell.layer: WlrLayer.Top
 
-    // Whether the active workspace on this screen holds a real fullscreen
-    // window, which fades the bar out.
+    // Only drop input while fullscreen covers the screen. A special workspace
+    // exposes the bar above the normal workspace beneath it.
     readonly property bool underFullscreen: {
       var monitor = Hyprland.monitorFor(screen)
       var workspace = monitor ? monitor.activeWorkspace : null
-      return !!workspace && BarModel.fullscreenOn(Hyprland.toplevels.values, workspace.id)
+      var ipc = monitor ? monitor.lastIpcObject : null
+      var special = ipc ? ipc.specialWorkspace : null
+      return !!workspace && !!ipc && BarModel.fullscreenOn(Hyprland.toplevels.values,
+        workspace.id, workspace.hasFullscreen, special ? special.name : null,
+        { x: ipc.x, y: ipc.y, width: screen.width, height: screen.height })
     }
 
-    // Idle, only the strip takes input, so the clear expanse passes clicks
-    // through to the windows and desktop below. Under a fullscreen window
-    // nothing does: Hyprland 0.56 passes the pointer through a faded top
-    // layer only while it holds the layer below fullscreen, and it lifts
-    // every layer on the monitor back above whenever a window on any other
-    // workspace leaves fullscreen, or the layer remaps. The invisible strip
-    // would then take the clicks meant for the top of the fullscreen window.
-    mask: dragActive ? null : (underFullscreen ? noInputRegion : stripInputRegion)
-
-    Region {
-      id: stripInputRegion
-      item: barStrip
+    Connections {
+      target: barWindow.screen
+      function onGeometryChanged() {
+        Hyprland.refreshMonitors()
+        Hyprland.refreshToplevels()
+      }
     }
+
+    // Under a fullscreen window the strip takes no input: Hyprland 0.56
+    // passes the pointer through a faded top layer only while it holds the
+    // layer below fullscreen, and it lifts every layer on the monitor back
+    // above whenever a window on any other workspace leaves fullscreen, or
+    // the layer remaps. The invisible strip would then take the clicks meant
+    // for the top of the fullscreen window.
+    mask: underFullscreen && !dragActive ? noInputRegion : null
 
     Region {
       id: noInputRegion
@@ -1822,6 +2160,7 @@ Item {
     // The bar itself, along its screen edge.
     Item {
       id: barStrip
+      opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
 
       x: root.position === "right" ? parent.width - barWindow.thickness : 0
       y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
@@ -1833,20 +2172,19 @@ Item {
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
       }
 
+      // Fills a clear or glassy bar with the theme background while the Quake
+      // console is down, along the same blend as the text (consoleBlend), so
+      // the bar settles as the panel lands and clears as it retracts.
+      Rectangle {
+        anchors.fill: parent
+        color: root.background
+        visible: opacity > 0 && (root.transparent || root.glassy)
+        opacity: root.consoleBlend
+      }
+
       Loader {
         anchors.fill: parent
         sourceComponent: root.vertical ? verticalBar : horizontalBar
-
-        // A child of the loader, not a sibling of the sections: an ancestor stays
-        // hovered while the pointer is over a widget, where a sibling would lose
-        // hover to the section the pointer entered.
-        HoverHandler {
-          readonly property bool peeking: hovered && BarModel.peeksAt(point.position, barWindow.peekEdge, root.vertical)
-          onPeekingChanged: root.setBarHovered(peeking)
-          // Unplugging a monitor destroys its bar without a leave event, which
-          // would strand this surface's tally and hold the peek open for good.
-          Component.onDestruction: if (peeking) root.setBarHovered(false)
-        }
       }
     }
 
@@ -1870,7 +2208,6 @@ Item {
       })
 
       anchor {
-        id: tooltipAnchor
         window: barWindow
         adjustment: PopupAdjustment.Slide
         edges: Edges.Top | Edges.Left
@@ -1898,8 +2235,10 @@ Item {
           }
 
           var point = barWindow.contentItem.mapFromItem(target, localX, localY)
-          tooltipAnchor.rect.x = Math.round(point.x)
-          tooltipAnchor.rect.y = Math.round(point.y)
+          // qmllint disable unresolved-type
+          tooltipWindow.anchor.rect.x = Math.round(point.x)
+          tooltipWindow.anchor.rect.y = Math.round(point.y)
+          // qmllint enable unresolved-type
         }
       }
 
@@ -2311,23 +2650,6 @@ Item {
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
 
-    // Both placements sit at the bar surface's origin or anchor off its edge,
-    // so the box's start in the sections is its start on the surface.
-    readonly property real boxStart: root.vertical ? y + centerBox.y : x + centerBox.x
-    onBoxStartChanged: syncPeekEdge()
-    onActiveChanged: syncPeekEdge()
-    onWindowChanged: syncPeekEdge()
-    Component.onCompleted: syncPeekEdge()
-
-    function syncPeekEdge() {
-      if (active && window) window.peekEdge = BarModel.nextPeekEdge(window.peekEdge, boxStart, root.centerSectionRevealHeld)
-    }
-
-    Connections {
-      target: root
-      function onCenterSectionRevealHeldChanged() { sections.syncPeekEdge() }
-    }
-
     ModuleList {
       id: beginList
       keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
@@ -2716,6 +3038,10 @@ Item {
     readonly property bool dragSource: !!owner && owner.dragSource
     // The edge it grows from, as the slot that last held it says.
     property string fixedEdge: "center"
+    // Whether that slot is in the tray's drawer.
+    property bool inTraySection: false
+    // Whether a fullscreen window covers this widget's bar surface.
+    readonly property bool underFullscreen: !!owner && !!owner.window && !!owner.window.underFullscreen
     readonly property string moduleName: root.entryId(entry)
     readonly property var moduleSettings: root.entrySettings(entry)
     readonly property string customType: root.customModuleType(entry)
@@ -2745,6 +3071,8 @@ Item {
     parent: owner ? owner.widgetHolder : pool
     width: widgetWidth
     height: widgetHeight
+    onWidgetWidthChanged: root.noteWidgetsMoved()
+    onWidgetHeightChanged: root.noteWidgetsMoved()
 
     Component.onCompleted: {
       if (pool) pool.addHost(host)
@@ -2758,11 +3086,13 @@ Item {
     // Waiting in the pool, it keeps the edge it had, so a widget handed from
     // one section to another hears only of the edge it lands with.
     onOwnerChanged: {
+      root.noteWidgetsMoved()
       if (!owner) {
         unplaced.restart()
         return
       }
       fixedEdge = owner.fixedEdge
+      inTraySection = owner.region === "tray"
       placed = true
     }
     // One no slot takes up again by the time the update is over, as one in
@@ -2821,6 +3151,8 @@ Item {
     onActiveItemChanged: Qt.callLater(injectProps)
     onModuleSettingsChanged: injectProps()
     onFixedEdgeChanged: injectProps()
+    onInTraySectionChanged: injectProps()
+    onUnderFullscreenChanged: injectProps()
 
     function injectProps() {
       var target = activeItem
@@ -2828,10 +3160,13 @@ Item {
       // Ahead of bar: a widget can start laying itself out the moment it has
       // a bar, as the indicators do by reporting which are already active.
       if ("fixedEdge" in target) target.fixedEdge = fixedEdge
+      if ("inTraySection" in target) target.inTraySection = inTraySection
       if ("bar" in target) target.bar = firstParty
         ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
       if ("moduleName" in target) target.moduleName = moduleName
       if ("settings" in target) target.settings = moduleSettings
+      if ("underFullscreen" in target && ((registered && firstParty) || target.acceptsUnderFullscreen === true))
+        target.underFullscreen = underFullscreen
     }
 
     Component {
@@ -3074,7 +3409,7 @@ Item {
       propagateComposedEvents: true
       // Only the hovered slot needs the hit test; without the guard every
       // slot on every monitor re-ran it on each click target change.
-      cursorShape: moduleHover.hovered && root.moduleClickTargetAt(slot, mouseX, mouseY) ? Qt.PointingHandCursor : Qt.ArrowCursor
+      cursorShape: moduleHover.hovered && root.moduleClickTargetAt(slot, moduleHover.point.position.x, moduleHover.point.position.y) ? Qt.PointingHandCursor : Qt.ArrowCursor
       // Do not assign drag.target here: the section's layout places
       // ModuleSlot, and moving slot.x/slot.y by hand fights it. The ghost
       // follows the pointer instead.
