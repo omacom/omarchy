@@ -6,6 +6,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 copy_boundary_file bin/omarchy-update
 test_tmp="$boundary_tmp"
+mkdir -p "$test_tmp/run/systemd/system"
+sed -i \
+  -e "s#/tmp/omarchy-update\.log#$test_tmp/update.log#" \
+  -e "s#/run/systemd/system#$test_tmp/run/systemd/system#g" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update"
 stub_bin="$SUDO_TEST_ROOT/bin"
 
 # Every step omarchy-update runs, recorded in order with the unattended flag it
@@ -19,15 +24,20 @@ steps=(
   omarchy-snapshot
   omarchy-update-stay-awake
   omarchy-update-dev
+  omarchy-update-legacy-mac-check
   omarchy-update-boot
   omarchy-update-keyring
   omarchy-update-system-pkgs
+  omarchy-update-apple-graphics
   omarchy-migrate
+  omarchy-restart-shell
   omarchy-hook
   omarchy-update-aur-pkgs
+  omarchy-restart-browser
   omarchy-update-mise
   omarchy-update-orphan-pkgs
   omarchy-update-analyze-logs
+  omarchy-done
   omarchy-shell
   omarchy-update-available
   omarchy-update-restart
@@ -37,12 +47,21 @@ for step in "${steps[@]}"; do
   rm -f "$stub_bin/$step"
   cat >"$stub_bin/$step" <<'STUB'
 #!/bin/bash
-printf '%s unattended=%s\n' "${0##*/}" "${OMARCHY_UPDATE_UNATTENDED:-}" >>"$STEP_LOG"
+step=${0##*/}
+# The pending check is a step of its own, so the order around the restart shows.
+if [[ $step == "omarchy-migrate" && ${1:-} == "--pending" ]]; then
+  step+=":--pending"
+fi
+printf '%s unattended=%s\n' "$step" "${OMARCHY_UPDATE_UNATTENDED:-}" >>"$STEP_LOG"
+[[ $step != "omarchy-migrate:--pending" || ${NO_PENDING:-} != 1 ]] || exit 1
 if [[ ${0##*/} == "omarchy-update-orphan-pkgs" ]]; then
   printf '%s\n' "$@" >"$STEP_LOG.orphan-args"
 fi
 if [[ ${0##*/} == "omarchy-shell" ]]; then
   printf '%s\n' "$*" >"$STEP_LOG.shell-args"
+fi
+if [[ ${0##*/} == "omarchy-update-analyze-logs" ]]; then
+  printf '%s\n' "$*" >"$STEP_LOG.analyze-args"
 fi
 [[ ${FAILING_STEP:-} != "${0##*/}" ]] || exit 1
 STUB
@@ -64,7 +83,8 @@ steps_run() {
   cut -d' ' -f1 "$test_tmp/steps"
 }
 
-# Every step of a whole update, in order. $1 asks for the one a person confirms.
+# Every step of a whole update, in order. $1 asks for the one a person confirms;
+# an empty $2 leaves out the shell restart, for an update with nothing to migrate.
 # Stay Awake bookends the work, so it is here twice.
 expected_steps() {
   printf '%s\n' \
@@ -75,16 +95,22 @@ expected_steps() {
     omarchy-snapshot \
     omarchy-update-stay-awake \
     omarchy-update-dev \
+    omarchy-update-legacy-mac-check \
     omarchy-update-keyring \
     omarchy-update-system-pkgs \
+    omarchy-update-apple-graphics \
+    omarchy-migrate:--pending \
+    ${2-omarchy-restart-shell} \
     omarchy-migrate \
     omarchy-update-orphan-pkgs \
     omarchy-update-analyze-logs \
+    omarchy-done \
     omarchy-shell \
     omarchy-update-restart \
     omarchy-hook \
     omarchy-update-mise \
     omarchy-update-aur-pkgs \
+    omarchy-restart-browser \
     omarchy-update-boot \
     omarchy-update-stay-awake \
     omarchy-update-restart
@@ -100,6 +126,36 @@ pass "an unattended update approves orphan removal"
   fail "a finished update clears the shell update indicator" "$(cat "$test_tmp/steps.shell-args")"
 pass "a finished update clears the shell update indicator without rechecking"
 
+# A channel switch logs its own package transactions first; the log check reads
+# only what came after them.
+printf 'channel switch output\n' >"$test_tmp/update.log"
+run_update -y || fail "an update after a channel switch reports a failure"
+[[ $(cat "$test_tmp/steps.analyze-args") == "$(stat -c %s "$test_tmp/update.log")" ]] ||
+  fail "the log check starts where the update's own output does" "$(cat "$test_tmp/steps.analyze-args")"
+rm "$test_tmp/update.log"
+run_update -y || fail "an update without a log reports a failure"
+[[ $(cat "$test_tmp/steps.analyze-args") == "0" ]] || fail "without a log the check reads from the start"
+pass "the update hands the log check the offset its own output starts at"
+
+analyzer_bin="$test_tmp/analyzer-bin"
+mkdir -p "$analyzer_bin"
+sed "s#/tmp/omarchy-update\.log#$test_tmp/analyze.log#" "$ROOT/bin/omarchy-update-analyze-logs" >"$analyzer_bin/omarchy-update-analyze-logs"
+grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && ! grep -qF /tmp/omarchy-update.log "$analyzer_bin/omarchy-update-analyze-logs" ||
+  fail "the log check under test reads the test's log"
+printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
+chmod +x "$analyzer_bin/"*
+analyze() { PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
+build="(4/9) Updating linux initcpios..."
+printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+switch_end=$(stat -c %s "$test_tmp/analyze.log")
+printf '%s\n' "$build" "==> ERROR: module not found" >>"$test_tmp/analyze.log"
+[[ $(analyze "$switch_end") == *"may have failed"* ]] || fail "a channel switch's successful build hides the update's failed one"
+printf '%s\n' "$build" "==> ERROR: module not found" >"$test_tmp/analyze.log"
+for start in "" 999999 "a[0]"; do
+  [[ $(analyze "$start") == *"may have failed"* ]] || fail "an unusable offset (${start:-none}) does not read the whole log"
+done
+pass "the log check reads only the update's own output, or all of it without a usable offset"
+
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
   fail "-y does not mark the update unattended"
 run_update </dev/null || fail "a confirmed update reports a failure"
@@ -111,13 +167,18 @@ pass "-y is what marks an update unattended, not the update itself"
 [[ $(cat "$test_tmp/steps.orphan-args") == "-y" ]] || fail "a confirmed update approves orphan removal"
 pass "a confirmed update approves orphan removal"
 
+NO_PENDING=1 run_update -y || fail "an update with nothing to migrate reports a failure"
+diff <(expected_steps "" "") <(steps_run) >"$test_tmp/order" ||
+  fail "an update with nothing to migrate restarts the shell anyway" "$(cat "$test_tmp/order")"
+pass "an update restarts the shell before migrating only when migrations are pending"
+
 # Migrations ship with the packages the upgrade installs and are written against
 # them. Running them against what is still on disk is the failure this ordering
 # exists to prevent, so the update stops where the packages did.
 if FAILING_STEP=omarchy-update-system-pkgs run_update -y; then
   fail "an update whose packages did not upgrade passes for a whole one"
 fi
-for step in omarchy-migrate omarchy-hook omarchy-update-aur-pkgs omarchy-update-restart; do
+for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-aur-pkgs omarchy-update-restart; do
   if grep -q "^$step " "$test_tmp/steps"; then
     fail "a blocked package upgrade still runs $step"
   fi
@@ -131,3 +192,152 @@ diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
   fail "a failed mise update skips later update steps" "$(cat "$test_tmp/order")"
 grep -q "omarchy update mise" "$test_tmp/err" || fail "the tool update failure has no retry guidance"
 pass "a mise failure still finishes the update, offers a reboot and explains how to retry"
+
+FAILING_STEP=omarchy-update-aur-pkgs run_update -y || fail "a failed AUR update prevents system update completion"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "a failed AUR update skips later update steps" "$(cat "$test_tmp/order")"
+grep -q "omarchy update aur pkgs" "$test_tmp/err" || fail "the AUR update failure has no retry guidance"
+pass "an AUR failure still finishes the update, offers a reboot and explains how to retry"
+
+# Multiple Hyprland PIDs must not break the deleted-executable reboot check.
+restart_bin="$test_tmp/restart-bin"
+restart_home="$test_tmp/restart-home"
+mkdir -p "$restart_bin" "$restart_home" "$test_tmp/modules/6.14.0-test"
+: >"$test_tmp/modules/6.14.0-test/modules.builtin"
+
+cat >"$restart_bin/uname" <<'SH'
+#!/bin/bash
+printf '6.14.0-test\n'
+SH
+cat >"$restart_bin/pacman" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$restart_bin/pgrep" <<'SH'
+#!/bin/bash
+printf '101\n202\n'
+SH
+cat >"$restart_bin/readlink" <<'SH'
+#!/bin/bash
+case "$*" in
+  /proc/101/exe) printf '/usr/bin/Hyprland\n' ;;
+  /proc/202/exe) printf '/usr/bin/Hyprland (deleted)\n' ;;
+  *) exit 1 ;;
+esac
+SH
+cat >"$restart_bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s\n' "$1"
+SH
+cat >"$restart_bin/gum" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$RESTART_PROMPTS"
+exit 1
+SH
+chmod +x "$restart_bin"/*
+
+: >"$test_tmp/restart-prompts"
+HOME="$restart_home" \
+  OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" \
+  RESTART_PROMPTS="$test_tmp/restart-prompts" \
+  PATH="$restart_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-update-restart" --reboot-only >/dev/null
+grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
+  fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
+pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
+
+# Pause archlinux-keyring-wkd-sync.timer around package operations, wait for an
+# in-flight Type=oneshot run (ActiveState=activating SubState=start) or queued
+# start Job, cancel a pending auto-restart, and restore the timer only when it
+# was active before.
+wkd_log="$test_tmp/wkd-systemctl.log"
+wkd_state="$test_tmp/wkd-state"
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$WKD_LOG"
+case "${1:-}" in
+  is-active)
+    [[ ${WKD_TIMER_ACTIVE:-0} == 1 ]]
+    ;;
+  show)
+    step=0
+    [[ ! -f $WKD_STATE ]] || step=$(<"$WKD_STATE")
+    echo $((step + 1)) >"$WKD_STATE"
+    case "${WKD_SERVICE_MODE:-inactive}" in
+      oneshot-then-done)
+        if (( step == 0 )); then
+          printf 'ActiveState=activating\nSubState=start\nJob=\n'
+        elif (( step == 1 )); then
+          printf 'ActiveState=inactive\nSubState=dead\nJob=42\n'
+        else
+          printf 'ActiveState=inactive\nSubState=dead\nJob=\n'
+        fi
+        ;;
+      auto-restart)
+        printf 'ActiveState=activating\nSubState=auto-restart\nJob=\n'
+        ;;
+      *)
+        printf 'ActiveState=inactive\nSubState=dead\nJob=\n'
+        ;;
+    esac
+    ;;
+  stop|start)
+    printf 'systemctl:%s %s\n' "$1" "$2" >>"$STEP_LOG"
+    if [[ $1 == "start" && ${WKD_START_FAIL_FIRST:-0} == 1 && ! -f $WKD_STATE.started ]]; then
+      touch "$WKD_STATE.started"
+      exit 1
+    fi
+    exit 0
+    ;;
+esac
+SH
+cat >"$stub_bin/sleep" <<'SH'
+#!/bin/bash
+[[ ${1:-} == "1" ]] && exit 0
+exec /usr/bin/sleep "$@"
+SH
+chmod +x "$stub_bin/systemctl" "$stub_bin/sleep"
+
+: >"$wkd_log"
+rm -f "$wkd_state"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=1 WKD_SERVICE_MODE=oneshot-then-done \
+  run_update -y || fail "update succeeds after waiting for an active wkd-sync oneshot run"
+stop_line=$(grep -n '^systemctl:stop archlinux-keyring-wkd-sync.timer$' "$test_tmp/steps" | cut -d: -f1 || true)
+keyring_line=$(grep -n '^omarchy-update-keyring ' "$test_tmp/steps" | cut -d: -f1 || true)
+aur_line=$(grep -n '^omarchy-update-aur-pkgs ' "$test_tmp/steps" | cut -d: -f1 || true)
+start_line=$(grep -n '^systemctl:start archlinux-keyring-wkd-sync.timer$' "$test_tmp/steps" | cut -d: -f1 || true)
+[[ -n $stop_line && -n $keyring_line && -n $aur_line && -n $start_line ]] &&
+  (( stop_line < keyring_line && aur_line < start_line )) ||
+  fail "update pauses wkd-sync timer before keyring/package steps and restarts it after AUR" "$(cat "$test_tmp/steps")"
+! grep -qx 'systemctl stop archlinux-keyring-wkd-sync.service' "$wkd_log" ||
+  fail "update waits for an in-flight wkd-sync oneshot run instead of killing it" "$(cat "$wkd_log")"
+(( $(<"$wkd_state") >= 3 )) ||
+  fail "update polled until activating oneshot and queued Job finished" "polls=$(<"$wkd_state")"
+pass "update pauses active wkd-sync timer around package steps, waits for oneshot/job, and restarts timer"
+
+: >"$wkd_log"
+rm -f "$wkd_state"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=0 WKD_SERVICE_MODE=auto-restart \
+  run_update -y || fail "update cancels a pending wkd-sync auto-restart safely"
+grep -qx 'systemctl stop archlinux-keyring-wkd-sync.service' "$wkd_log" ||
+  fail "update stops wkd-sync service when queued in auto-restart" "$(cat "$wkd_log")"
+! grep -qx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log" ||
+  fail "update never starts wkd-sync timer when it was inactive beforehand" "$(cat "$wkd_log")"
+pass "update cancels pending wkd-sync auto-restart and leaves an inactive timer stopped"
+
+: >"$wkd_log"
+rm -f "$wkd_state" "$wkd_state.started"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=1 WKD_SERVICE_MODE=inactive \
+  WKD_START_FAIL_FIRST=1 run_update -y || fail "update still finishes if first timer restart fails"
+(( $(grep -cx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log") == 2 )) ||
+  fail "cleanup retries restarting wkd-sync timer when the first restart fails" "$(cat "$wkd_log")"
+pass "update retries restarting wkd-sync timer in cleanup if the first restart fails"
+
+: >"$wkd_log"
+rm -f "$wkd_state"
+WKD_LOG="$wkd_log" WKD_STATE="$wkd_state" WKD_TIMER_ACTIVE=1 WKD_SERVICE_MODE=inactive \
+  FAILING_STEP=omarchy-update-system-pkgs run_update -y && fail "failed system-pkgs should fail update"
+grep -qx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log" ||
+  fail "update restores a paused wkd-sync timer even when the update fails" "$(cat "$wkd_log")"
+pass "update restores a paused wkd-sync timer on failure"
+
