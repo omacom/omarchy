@@ -78,7 +78,7 @@ fixture_copy omarchy-remove-security-sudo-dialog "$remove_script"
 
 # The setup's lines, as it writes them.
 dialog_lines=(
-  "auth      sufficient                    pam_exec.so quiet seteuid $helper_path"
+  "auth      sufficient                    pam_exec.so quiet stdout seteuid $helper_path"
   "auth      [success=1 default=ignore]    pam_exec.so quiet /usr/bin/test ! -x $helper_path"
   "auth      [success=ignore default=die]  pam_exec.so quiet seteuid $helper_path refused"
 )

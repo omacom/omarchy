@@ -6,7 +6,7 @@
 # /etc/pam.d/sudo runs this through pam_exec, before the stock lines, once
 # omarchy-setup-security-sudo-dialog has added them:
 #
-#   auth  sufficient                    pam_exec.so quiet seteuid /usr/bin/omarchy-sudo-dialog-auth
+#   auth  sufficient                    pam_exec.so quiet stdout seteuid /usr/bin/omarchy-sudo-dialog-auth
 #   auth  [success=1 default=ignore]    pam_exec.so quiet /usr/bin/test ! -x /usr/bin/omarchy-sudo-dialog-auth
 #   auth  [success=ignore default=die]  pam_exec.so quiet seteuid /usr/bin/omarchy-sudo-dialog-auth refused
 #
@@ -96,9 +96,10 @@ fall_through() {
 # between if something kills it.
 #
 # sudo reports the "die" that follows as a PAM authentication error, without
-# saying what happened, so say it here: pam_exec leaves stderr alone (only
-# stdout goes to /dev/null), so this reaches the terminal or the log the caller
-# keeps. The journal keeps the detail.
+# saying what happened, so say it here. pam_exec sends a helper's stdout and
+# stderr to /dev/null unless its line has "stdout"; the authorize line has it,
+# so this reaches sudo as PAM info, which sudo prints on its terminal, or on
+# its stdout when it has none. The journal keeps the detail.
 refuse() {
   local marker
   if marker=$(marker_path) && { [[ -d $MARKDIR ]] || /usr/bin/mkdir -m 0700 -- "$MARKDIR"; } && : >"$marker"; then

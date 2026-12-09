@@ -15,7 +15,10 @@ set -e
 helper=/usr/bin/omarchy-sudo-dialog-auth
 policy=/etc/polkit-1/actions/org.omarchy.sudo-dialog.policy
 action=org.omarchy.sudo-dialog.authenticate
-authorize_line="auth      sufficient                    pam_exec.so quiet seteuid $helper"
+# "stdout" hands what the helper prints to sudo as PAM info: the sentence
+# saying a dialog was not approved (or, after an unsafe Bash startup, why it
+# refused), which sudo shows on its terminal, or on its stdout when it has none.
+authorize_line="auth      sufficient                    pam_exec.so quiet stdout seteuid $helper"
 # If the helper is gone (Omarchy removed, a renamed file), the guard skips the
 # "refused" line, which would otherwise stop every sudo with a die nobody can
 # undo through sudo; the authorize line then just fails and falls through.

@@ -512,7 +512,7 @@ grep -Fxq $'sudo\tsed\t-i\t1i auth    sufficient pam_u2f.so cue authfile=/etc/fi
 
 reset_run
 printf '%s\n' \
-  'auth      sufficient                    pam_exec.so quiet seteuid /usr/bin/omarchy-sudo-dialog-auth' \
+  'auth      sufficient                    pam_exec.so quiet stdout seteuid /usr/bin/omarchy-sudo-dialog-auth' \
   'auth      [success=1 default=ignore]    pam_exec.so quiet /usr/bin/test ! -x /usr/bin/omarchy-sudo-dialog-auth' \
   'auth      [success=ignore default=die]  pam_exec.so quiet seteuid /usr/bin/omarchy-sudo-dialog-auth refused' \
   '#%PAM-1.0' 'auth		include		system-auth' >"$pam_sudo"
