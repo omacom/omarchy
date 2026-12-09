@@ -85,11 +85,17 @@ fi
 # of the way is what lets the upgrade through, and works on a leftover directory
 # as well as a file.
 #
+# linux-omarchy-dtbs puts the Snapdragon device trees on /boot, the ESP, a
+# separate vfat partition outside the snapshot. Restoring a snapshot rolls
+# pacman's database back while the newer trees stay on /boot, so the next
+# upgrade aborts on files the rolled-back package doesn't own. The same takeover
+# clears them and lets the upgrade reinstall them.
+#
 # "pkg: /path exists in filesystem" is unowned; the same line plus "(owned by
 # x)" is not, so the end anchor takes only ours. -Qo re-checks the live database
 # before anything moves.
 mapfile -t leftovers < <(
-  grep -oP '^omarchy(-dev|-settings|-settings-dev)?: \K.+(?= exists in filesystem$)' "$errors" |
+  grep -oP '^(omarchy(-dev|-settings|-settings-dev)?|linux-omarchy-dtbs): \K.+(?= exists in filesystem$)' "$errors" |
     while IFS= read -r path; do pacman -Qo "$path" &>/dev/null || echo "$path"; done
 )
 ((${#leftovers[@]})) || exit 1
