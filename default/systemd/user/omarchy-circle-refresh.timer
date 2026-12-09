@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodically sync Omarchy Circle machine list with online peers
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

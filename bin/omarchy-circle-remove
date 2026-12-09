@@ -48,12 +48,19 @@ circle_lock_acquire
 
 circle_known_hosts_remove "$SLUG"
 
-circle_jq_update --arg s "$SLUG" '
-  del(.peers[$s])
+now=$(date +%s)
+cur_ts=$(jq -r --arg s "$SLUG" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
+if (( now <= cur_ts )); then
+  now=$(( cur_ts + 1 ))
+fi
+
+circle_jq_update --arg s "$SLUG" --argjson ts "$now" '
+  .peers[$s] = {removed: true, updated_at: $ts}
 '
 
 circle_render_ssh_config
 circle_lock_release
+"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
 circle_run_plugin_hooks reconcile "$SLUG"
 circle_notify_shell
 

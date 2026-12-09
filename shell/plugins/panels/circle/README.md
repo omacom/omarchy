@@ -1,6 +1,6 @@
 # Circle Omarchy Widget
 
-Native Omarchy bar widget for managing your trusted ring of Circle machines — the pure connections, permissions, and SSH layer — plus any enabled Circle plugins.
+Native Omarchy bar widget for managing your trusted ring of Circle machines — mutual SSH access across your personal computers — plus any installed Circle plugins.
 
 ## Features
 
@@ -8,7 +8,7 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 - Left click opens a keyboard-driven panel
 - Middle click refreshes machine and plugin state
 - One-click Add Machine picker combining online Linux Tailscale peers (`Anywhere`) and local-network Avahi `.local` peers (`LAN only`), plus direct `user@host` SSH input
-- Copy machine addresses, remove machines with two-click confirmation, and run per-machine plugin actions or scope toggles
+- Copy machine addresses, remove machines with two-click confirmation, and run per-machine plugin actions
 - Pure plugin host: loads Folio-style JSON manifests from `$OMARCHY_PATH/default/circle/plugins/*.json`, `/usr/share/omarchy/circle/plugins/*.json` (pacman packages), and `~/.config/omarchy/circle/plugins/*.json` (user overrides)
 
 ## Keyboard shortcuts
@@ -25,15 +25,13 @@ Inside the panel:
 
 ## Circle plugins
 
-Circle core provides only the connections, permissions, and SSH layer. Capabilities are installed as normal pacman packages dropping a JSON manifest in `/usr/share/omarchy/circle/plugins/<id>.json` (or user manifests in `~/.config/omarchy/circle/plugins/<id>.json`), and inspected with `omarchy circle plugins`.
+Circle core provides mutual SSH access and automatic ring membership sync across your Circle machines. Capabilities are installed as normal pacman packages dropping a JSON manifest in `/usr/share/omarchy/circle/plugins/<id>.json` (or user manifests in `~/.config/omarchy/circle/plugins/<id>.json`), and inspected with `omarchy circle plugins`.
 
 A plugin manifest can declare any combination of:
 
 - **`command`**: a machine-row action button
 - **`service`**: a panel service row with a toggle switch, live status command, and optional open command
-- **`peerToggle`**: a per-machine scope toggle button on each row
-- **`inbound`**: an inbound SSH verb dispatched by `omarchy-circle-serve` when granted in `omarchy circle trust <peer> --inbound +<verb>`
-- **`hooks`**: lifecycle hooks (such as `reconcile` and `peer-added`) triggered automatically when peers or trust grants change
+- **`hooks`**: lifecycle hooks (`reconcile`, `peer-added`) triggered automatically when machines join or leave the Circle
 
 ```json
 {

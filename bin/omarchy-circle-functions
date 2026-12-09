@@ -24,8 +24,6 @@ CIRCLE_HOST_PATTERN='^[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}$'
 CIRCLE_VIA_PATTERN='^(tailscale|ssh|lan)$'
 CIRCLE_PUBKEY_PATTERN='^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/=]+$'
 
-CIRCLE_INBOUND_SCOPES=(shell)
-
 circle_valid_slug() {
   [[ ${1:-} =~ $CIRCLE_SLUG_PATTERN ]]
 }
@@ -194,6 +192,17 @@ circle_detect_self_identity() {
   return 0
 }
 
+circle_self_host_key() {
+  local f key
+  for f in /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ecdsa_key.pub /etc/ssh/ssh_host_rsa_key.pub; do
+    if [[ -r $f ]] && key=$(circle_canonical_pubkey "$(<"$f")"); then
+      printf '%s\n' "$key"
+      return 0
+    fi
+  done
+  return 0
+}
+
 circle_ensure_config() {
   circle_ensure_dirs
   if [[ -s $CIRCLE_CONFIG ]]; then
@@ -201,26 +210,32 @@ circle_ensure_config() {
   fi
 
   circle_detect_self_identity
-  local self_name tmp
+  local self_name self_host_key now tmp
   self_name=$(circle_sanitize_slug "$(uname -n)")
   [[ -n $self_name ]] || self_name="omarchy"
+  self_host_key=$(circle_self_host_key || true)
+  now=$(date +%s)
 
   tmp=$(umask 077 && mktemp "$CIRCLE_CONFIG.XXXXXX")
   jq -n \
     --arg name "$self_name" \
     --arg user "$USER" \
     --arg pubkey "$CIRCLE_SELF_PUBKEY" \
+    --arg host_key "$self_host_key" \
     --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
     --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
+    --argjson now "$now" \
     '{
       version: 1,
-      transit: "tailscale",
       self: {
         name: $name,
         user: $user,
+        ssh_port: 22,
         ssh_pubkey: $pubkey,
+        host_key: $host_key,
         identity_file: $id_file,
-        identity_agent: $id_agent
+        identity_agent: $id_agent,
+        updated_at: $now
       },
       peers: {}
     }' >"$tmp"
@@ -277,7 +292,7 @@ circle_jq_update() {
 circle_peer_exists() {
   local slug="$1"
   [[ -s $CIRCLE_CONFIG ]] || return 1
-  jq -e --arg slug "$slug" '.peers[$slug] != null' "$CIRCLE_CONFIG" >/dev/null 2>&1
+  jq -e --arg slug "$slug" '.peers[$slug] != null and (.peers[$slug].removed // false) != true' "$CIRCLE_CONFIG" >/dev/null 2>&1
 }
 
 circle_peer_address() {
@@ -382,6 +397,7 @@ circle_render_ssh_config() {
     } >>"$tmp"
   done < <(jq -r '
     .peers | to_entries | sort_by(.key)[] |
+    select((.value.removed // false) != true) |
     [
       .key,
       (.value.via // "ssh"),
@@ -444,39 +460,257 @@ circle_known_hosts_get() {
   awk -v host="circle-$slug" '$1 == host { print $2 " " $3; exit }' "$CIRCLE_KNOWN_HOSTS"
 }
 
-# Sync a peer's inbound authorized_keys entry based on circle.json.
+# Authorize an active Circle peer in ~/.ssh/authorized_keys, or strip it if removed.
 circle_sync_peer_authorized_keys() {
   local slug="$1"
   local auth_bin="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
-  local pubkey tag="circle:$slug" inbound_count has_shell
+  local pubkey tag="circle:$slug" removed
 
-  pubkey=$(jq -r --arg s "$slug" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
-  inbound_count=$(jq -r --arg s "$slug" '.peers[$s].inbound // [] | length' "$CIRCLE_CONFIG")
-  has_shell=$(jq -r --arg s "$slug" '(.peers[$s].inbound // []) | index("shell") != null' "$CIRCLE_CONFIG")
-
-  if (( inbound_count == 0 )); then
+  removed=$(jq -r --arg s "$slug" '(.peers[$s] == null) or (.peers[$s].removed // false)' "$CIRCLE_CONFIG")
+  if [[ $removed == "true" ]]; then
     "$auth_bin" remove-tag --tag "$tag"
     return 0
   fi
 
+  pubkey=$(jq -r --arg s "$slug" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
   if [[ -z $pubkey ]] || ! circle_valid_pubkey "$pubkey"; then
-    echo "omarchy-circle: peer '$slug' has no valid public key recorded; cannot authorize inbound access." >&2
+    "$auth_bin" remove-tag --tag "$tag"
+    return 0
+  fi
+
+  printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag"
+}
+
+# Export the full Circle member roster (self + active peers + removal tombstones) as JSON.
+circle_export_roster() {
+  circle_ensure_config
+  local ts_json="" self_ts_ip="" self_ts_dns="" self_lan="" self_host_key=""
+  if ts_json=$(circle_tailscale_status_json); then
+    self_ts_ip=$(jq -r '(.Self.TailscaleIPs // []) | (map(select(test("^[0-9]+\\."))) | .[0]) // .[0] // ""' <<<"$ts_json" 2>/dev/null || true)
+    self_ts_dns=$(jq -r '(.Self.DNSName // "" | sub("\\.$"; "") | ascii_downcase)' <<<"$ts_json" 2>/dev/null || true)
+  fi
+  if [[ -e /var/run/avahi-daemon/socket ]] || omarchy-cmd-present avahi-daemon; then
+    self_lan="$(uname -n | tr '[:upper:]' '[:lower:]').local"
+  fi
+  self_host_key=$(circle_self_host_key || true)
+
+  jq \
+    --arg ts_ip "$self_ts_ip" \
+    --arg ts_dns "$self_ts_dns" \
+    --arg lan_host "$self_lan" \
+    --arg host_key "$self_host_key" \
+    '
+    (.self.name // "") as $me |
+    (if $ts_ip != "" then "tailscale" elif $lan_host != "" then "lan" else "ssh" end) as $self_via |
+    (if $self_via == "lan" then "local" else "anywhere" end) as $self_reach |
+    {
+      version: 1,
+      members: (
+        (.peers // {} | with_entries(
+          .value |= {
+            via: (.via // "ssh"),
+            reach: (.reach // (if (.via // "ssh") == "lan" then "local" else "anywhere" end)),
+            ssh_host: (.ssh_host // ""),
+            lan_host: (.lan_host // ""),
+            tailscale_ip: (.tailscale_ip // ""),
+            tailscale_dns: (.tailscale_dns // ""),
+            ssh_user: (.ssh_user // ""),
+            ssh_port: (.ssh_port // 22),
+            host_key: (.host_key // ""),
+            ssh_pubkey: (.ssh_pubkey // ""),
+            updated_at: (.updated_at // 0),
+            removed: (.removed // false)
+          }
+        )) + (
+          if $me != "" then {
+            ($me): {
+              via: $self_via,
+              reach: $self_reach,
+              ssh_host: "",
+              lan_host: $lan_host,
+              tailscale_ip: $ts_ip,
+              tailscale_dns: $ts_dns,
+              ssh_user: (.self.user // ""),
+              ssh_port: (.self.ssh_port // 22),
+              host_key: (if $host_key != "" then $host_key else (.self.host_key // "") end),
+              ssh_pubkey: (.self.ssh_pubkey // ""),
+              updated_at: (.self.updated_at // 0),
+              removed: false
+            }
+          } else {} end
+        )
+      )
+    }
+    ' "$CIRCLE_CONFIG"
+}
+
+# Merge an incoming Circle roster JSON (from stdin) into local circle.json.
+# Newer updated_at wins per member (for both active entries and removed tombstones).
+# Sets CIRCLE_ROSTER_CHANGED=1 if any local state changed, 0 otherwise.
+circle_merge_roster() {
+  circle_ensure_config
+  CIRCLE_ROSTER_CHANGED=0
+
+  local raw
+  raw=$(cat)
+  if ! jq -e '.version == 1 and (.members | type == "object")' <<<"$raw" >/dev/null 2>&1; then
+    echo "omarchy-circle: invalid roster payload." >&2
     return 1
   fi
 
-  if [[ $has_shell == "true" ]]; then
-    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag"
-  else
-    local options="restrict,command=\"omarchy-circle-serve $slug\"" key_fp other_matches
-    printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag" --options "$options"
-    key_fp=$(circle_pubkey_fingerprint "$pubkey" 2>/dev/null || true)
-    if [[ -n $key_fp ]]; then
-      other_matches=$("$auth_bin" find-fingerprint "$key_fp" 2>/dev/null | grep -vxF -- "$options $pubkey $tag" || true)
-      if [[ -n $other_matches ]]; then
-        echo "Warning: this peer's SSH key ($key_fp) also appears on another line in ~/.ssh/authorized_keys, which OpenSSH may match before Circle's restricted entry." >&2
+  circle_lock_acquire
+  local self_name
+  self_name=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
+
+  local -a changed_slugs=()
+  local slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey updated_at removed
+  while IFS=$'\x1f' read -r slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey updated_at removed; do
+    [[ -n $slug && $slug != "$self_name" ]] || continue
+    circle_valid_slug "$slug" || continue
+    [[ $updated_at =~ ^[0-9]+$ ]] || continue
+
+    local cur_updated
+    cur_updated=$(jq -r --arg s "$slug" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
+    if (( updated_at <= cur_updated )); then
+      continue
+    fi
+
+    if [[ $removed == "true" ]]; then
+      circle_jq_update \
+        --arg s "$slug" \
+        --argjson ts "$updated_at" \
+        '.peers[$s] = {removed: true, updated_at: $ts}'
+      circle_sync_peer_authorized_keys "$slug"
+      circle_known_hosts_remove "$slug"
+      changed_slugs+=("$slug")
+      continue
+    fi
+
+    # Validate active member fields strictly before accepting.
+    circle_valid_via "$via" || via="ssh"
+    [[ $reach == "local" || $reach == "anywhere" ]] || reach=$([[ $via == "lan" ]] && echo "local" || echo "anywhere")
+    circle_valid_user "$ssh_user" || continue
+    circle_valid_port "$ssh_port" || ssh_port=22
+    [[ -z $ssh_host ]] || circle_valid_host "$ssh_host" || continue
+    [[ -z $lan_host ]] || circle_valid_host "$lan_host" || continue
+    [[ -z $ts_ip ]] || circle_valid_host "$ts_ip" || continue
+    [[ -z $ts_dns ]] || circle_valid_host "$ts_dns" || continue
+    [[ -n $ssh_host || -n $lan_host || -n $ts_ip || -n $ts_dns ]] || continue
+
+    local canon_pub="" key_fp="" canon_hk="" hk_fp=""
+    if [[ -n $pubkey ]]; then
+      canon_pub=$(circle_canonical_pubkey "$pubkey" 2>/dev/null) || continue
+      key_fp=$(circle_pubkey_fingerprint "$canon_pub")
+    fi
+    if [[ -n $host_key ]]; then
+      canon_hk=$(circle_canonical_pubkey "$host_key" 2>/dev/null) || continue
+      hk_fp=$(circle_pubkey_fingerprint "$canon_hk")
+      local existing_pin
+      existing_pin=$(circle_known_hosts_get "$slug")
+      if [[ -n $existing_pin && $existing_pin != "$canon_hk" ]]; then
+        continue
       fi
     fi
+
+    if [[ -n $canon_hk ]]; then
+      circle_known_hosts_pin "$slug" "$canon_hk"
+    fi
+
+    circle_jq_update \
+      --arg s "$slug" \
+      --arg via "$via" \
+      --arg reach "$reach" \
+      --arg ssh_host "$ssh_host" \
+      --arg lan_host "$lan_host" \
+      --arg ts_ip "$ts_ip" \
+      --arg ts_dns "$ts_dns" \
+      --arg ssh_user "$ssh_user" \
+      --argjson ssh_port "$ssh_port" \
+      --arg hk "$canon_hk" \
+      --arg hk_fp "$hk_fp" \
+      --arg pk "$canon_pub" \
+      --arg pk_fp "$key_fp" \
+      --argjson ts "$updated_at" \
+      '
+      .peers[$s] = (
+        (.peers[$s] // {}) + {
+          via: $via,
+          reach: $reach,
+          ssh_host: $ssh_host,
+          lan_host: $lan_host,
+          tailscale_ip: $ts_ip,
+          tailscale_dns: $ts_dns,
+          ssh_user: $ssh_user,
+          ssh_port: $ssh_port,
+          host_key: (if $hk != "" then $hk else (.peers[$s].host_key // "") end),
+          host_key_fp: (if $hk_fp != "" then $hk_fp else (.peers[$s].host_key_fp // "") end),
+          ssh_pubkey: (if $pk != "" then $pk else (.peers[$s].ssh_pubkey // "") end),
+          ssh_key_fp: (if $pk_fp != "" then $pk_fp else (.peers[$s].ssh_key_fp // "") end),
+          identity_file: (.peers[$s].identity_file // ""),
+          identity_agent: (.peers[$s].identity_agent // ""),
+          updated_at: $ts,
+          removed: false
+        }
+      )
+      '
+    circle_sync_peer_authorized_keys "$slug"
+    changed_slugs+=("$slug")
+  done < <(jq -r '
+    .members | to_entries | sort_by(.key)[] | [
+      .key,
+      (.value.via // "ssh"),
+      (.value.reach // "anywhere"),
+      (.value.ssh_host // ""),
+      (.value.lan_host // ""),
+      (.value.tailscale_ip // ""),
+      (.value.tailscale_dns // ""),
+      (.value.ssh_user // ""),
+      ((.value.ssh_port // 22) | tostring),
+      (.value.host_key // ""),
+      (.value.ssh_pubkey // ""),
+      ((.value.updated_at // 0) | tostring),
+      ((.value.removed // false) | tostring)
+    ] | join("\u001f")
+  ' <<<"$raw")
+
+  if (( ${#changed_slugs[@]} > 0 )); then
+    circle_render_ssh_config
+    CIRCLE_ROSTER_CHANGED=1
   fi
+  circle_lock_release
+
+  if (( CIRCLE_ROSTER_CHANGED )); then
+    local s
+    for s in "${changed_slugs[@]}"; do
+      circle_run_plugin_hooks reconcile "$s"
+    done
+    circle_notify_shell
+  fi
+}
+
+circle_ensure_refresh_timer() {
+  if [[ -n ${OMARCHY_CIRCLE_NO_TIMER:-} ]] || ! omarchy-cmd-present systemctl; then
+    return 0
+  fi
+  local unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  local svc_src="$OMARCHY_PATH/default/systemd/user/omarchy-circle-refresh.service"
+  local tmr_src="$OMARCHY_PATH/default/systemd/user/omarchy-circle-refresh.timer"
+  [[ -r $svc_src && -r $tmr_src ]] || return 0
+
+  install -d -m 755 "$unit_dir"
+  local reload=0
+  if [[ ! -r "$unit_dir/omarchy-circle-refresh.service" ]] || ! cmp -s "$svc_src" "$unit_dir/omarchy-circle-refresh.service"; then
+    install -m 644 "$svc_src" "$unit_dir/omarchy-circle-refresh.service"
+    reload=1
+  fi
+  if [[ ! -r "$unit_dir/omarchy-circle-refresh.timer" ]] || ! cmp -s "$tmr_src" "$unit_dir/omarchy-circle-refresh.timer"; then
+    install -m 644 "$tmr_src" "$unit_dir/omarchy-circle-refresh.timer"
+    reload=1
+  fi
+  if (( reload )); then
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+  fi
+  systemctl --user enable --now omarchy-circle-refresh.timer >/dev/null 2>&1 || true
 }
 
 # Fetch Tailscale status JSON once if tailscale is installed and running.
@@ -541,26 +775,6 @@ circle_run_plugin_hooks() {
   local peer="${2:-}"
   [[ -n $event ]] || return 0
   "$OMARCHY_PATH/bin/omarchy-circle-plugins" --hook "$event" "$peer" >/dev/null 2>&1 || true
-}
-
-circle_default_outbound_scopes_json() {
-  local plugins_json
-  plugins_json=$("$OMARCHY_PATH/bin/omarchy-circle-plugins" --json 2>/dev/null) || plugins_json="[]"
-  jq -cs '
-    [.[][] | (.scope // ""), (.peerToggle.scope // "")] | map(select(. != "")) | unique
-  ' <<<"$plugins_json" 2>/dev/null || echo '[]'
-}
-
-circle_plugin_declares_scope() {
-  local kind="$1"
-  local scope="$2"
-  local plugins_json
-  plugins_json=$("$OMARCHY_PATH/bin/omarchy-circle-plugins" --json --all 2>/dev/null) || return 1
-  if [[ $kind == "outbound" ]]; then
-    jq -e --arg s "$scope" 'any(.[]; .scope == $s or (.peerToggle != null and .peerToggle.scope == $s))' <<<"$plugins_json" >/dev/null 2>&1
-  else
-    jq -e --arg s "$scope" 'any(.[]; .inbound != null and .inbound.verb == $s)' <<<"$plugins_json" >/dev/null 2>&1
-  fi
 }
 
 circle_notify_shell() {

@@ -35,7 +35,7 @@ except Exception:
 existing_names = set()
 existing_addrs = set()
 for slug, peer in (cfg.get("peers") or {}).items():
-    if not isinstance(peer, dict):
+    if not isinstance(peer, dict) or peer.get("removed"):
         continue
     existing_names.add(slug.lower())
     for key in ("tailscale_ip", "ssh_host", "lan_host"):

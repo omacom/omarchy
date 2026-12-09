@@ -46,7 +46,7 @@ else
   TS_JSON=""
 fi
 
-mapfile -t SLUGS < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG" | sort)
+mapfile -t SLUGS < <(jq -r '.peers // {} | to_entries[] | select((.value.removed // false) != true) | .key' "$CIRCLE_CONFIG" | sort)
 
 PROBE_DIR=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/status.XXXXXX")
 trap 'rm -rf -- "$PROBE_DIR"' EXIT
@@ -145,15 +145,13 @@ if (( JSON_OUT )); then
     --argjson peers "$STATUS_ROWS" \
     '{
       self: .self,
-      transit: .transit,
       peers: $peers
     }' "$CIRCLE_CONFIG"
   exit 0
 fi
 
 self_name=$(jq -r '.self.name' "$CIRCLE_CONFIG")
-transit=$(jq -r '.transit' "$CIRCLE_CONFIG")
-echo "Circle: $self_name (transit: $transit)"
+echo "Circle: $self_name"
 
 if (( ${#SLUGS[@]} == 0 )); then
   echo
@@ -162,8 +160,8 @@ if (( ${#SLUGS[@]} == 0 )); then
 fi
 
 echo
-printf '%-18s %-17s %-12s %-22s %-20s %s\n' "PEER" "STATE" "VIA" "ADDRESS" "OUTBOUND" "INBOUND"
-while IFS=$'\x1f' read -r name state ms via reach addr outbound inbound; do
+printf '%-18s %-17s %-14s %s\n' "PEER" "STATE" "VIA" "ADDRESS"
+while IFS=$'\x1f' read -r name state ms via reach addr; do
   state_col="$state"
   if [[ -n $ms && $ms != "null" ]]; then
     state_col="$state (${ms}ms)"
@@ -172,8 +170,8 @@ while IFS=$'\x1f' read -r name state ms via reach addr outbound inbound; do
   if [[ $reach == "local" ]]; then
     via_col="lan (local)"
   fi
-  printf '%-18s %-17s %-12s %-22s %-20s %s\n' \
-    "${name:0:18}" "${state_col:0:17}" "${via_col:0:12}" "${addr:0:22}" "${outbound:0:20}" "$inbound"
+  printf '%-18s %-17s %-14s %s\n' \
+    "${name:0:18}" "${state_col:0:17}" "${via_col:0:14}" "$addr"
 done < <(jq -r '
   .[] | [
     .name,
@@ -181,8 +179,6 @@ done < <(jq -r '
     (.latency_ms // "" | tostring),
     (.via // "ssh"),
     (.reach // (if .via == "lan" then "local" else "anywhere" end)),
-    (.address // "-"),
-    ((.outbound // []) | if length == 0 then "-" else join(",") end),
-    ((.inbound // []) | if length == 0 then "none" else join(",") end)
+    (.address // "-")
   ] | join("\u001f")
 ' <<<"$STATUS_ROWS")

@@ -119,7 +119,7 @@ Circle is your curated ring of trusted computers — your laptop, desktop, works
 
 Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to pick from your online Linux Tailscale machines, nearby `.local` computers on the same Wi-Fi, or any SSH hostname. Machines added over Tailscale or a public address work from anywhere. Circle checks for a Tailscale route when you add a nearby machine. If it can only reach the machine on your local network, it marks it _LAN only_.
 
-Circle core provides the connections, per-machine permissions (`omarchy circle trust`), and SSH layer; additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
+Every machine in your Circle has SSH access to every other machine in your Circle. Adding or removing a machine on one computer automatically propagates the updated list to the rest of your Circle (and offline machines catch up automatically via `omarchy circle refresh` when they come back online). Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
 
 ## Other VPNs
 

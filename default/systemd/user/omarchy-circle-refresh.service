@@ -1,0 +1,7 @@
+[Unit]
+Description=Sync Omarchy Circle machine list with online peers
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash -lc 'omarchy-circle-refresh --quiet'

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Add a machine to your Circle over Tailscale, local network (.local), or SSH
-# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|lan|ssh] [--inbound <verbs>] [--pubkey <key>]
+# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|lan|ssh] [--pubkey <key>]
 # omarchy:examples=omarchy circle add nyc-a2 | omarchy circle add desktop.local | omarchy circle add cph-spark1 --name spark
 
 set -e
@@ -12,16 +12,15 @@ usage() {
   cat <<'EOF'
 Usage: omarchy circle add <host> [options]
 
-Adds a machine to your Circle over Tailscale, the local network, or direct SSH.
-Pins the remote host key and configures isolated SSH access. New machines
-get inbound access only when --inbound is specified.
+Adds a machine to your Circle over Tailscale, local network (.local), or SSH.
+Pins its host key, authorizes mutual SSH access across the Circle, and syncs
+the updated Circle membership to reachable machines.
 
 Options:
   --name <slug>       Override peer name in Circle
   --user <user>       Override SSH username
   --port <port>       Override SSH port (default: 22 or ~/.ssh/config)
   --via <transit>     Force transit: tailscale, lan, or ssh (default: auto)
-  --inbound <verbs>   Comma-separated inbound verbs (shell or installed plugin verbs)
   --pubkey <key>      Peer SSH public key (if not readable on peer)
   -h, --help          Show this help
 EOF
@@ -32,7 +31,6 @@ SLUG=""
 SSH_USER=""
 SSH_PORT=""
 VIA_OVERRIDE=""
-INBOUND_RAW=""
 PEER_PUBKEY_OVERRIDE=""
 
 while (( $# > 0 )); do
@@ -64,13 +62,6 @@ while (( $# > 0 )); do
     ;;
   --via=*)
     VIA_OVERRIDE="${1#--via=}"
-    ;;
-  --inbound)
-    shift
-    INBOUND_RAW="${1:-}"
-    ;;
-  --inbound=*)
-    INBOUND_RAW="${1#--inbound=}"
     ;;
   --pubkey)
     shift
@@ -120,17 +111,6 @@ fi
 if [[ -n $VIA_OVERRIDE && $VIA_OVERRIDE != "tailscale" && $VIA_OVERRIDE != "ssh" && $VIA_OVERRIDE != "lan" ]]; then
   echo "omarchy-circle-add: --via must be 'tailscale', 'lan', or 'ssh'." >&2
   exit 2
-fi
-
-INBOUND_VERBS=()
-if [[ -n $INBOUND_RAW ]]; then
-  IFS=',' read -r -a INBOUND_VERBS <<<"$INBOUND_RAW"
-  for verb in "${INBOUND_VERBS[@]}"; do
-    if ! circle_in_list "$verb" "${CIRCLE_INBOUND_SCOPES[@]}" && ! circle_plugin_declares_scope inbound "$verb"; then
-      echo "omarchy-circle-add: unknown inbound verb '$verb'. Allowed: ${CIRCLE_INBOUND_SCOPES[*]} (or any installed plugin inbound verb)" >&2
-      exit 2
-    fi
-  done
 fi
 
 if [[ -n $PEER_PUBKEY_OVERRIDE ]]; then
@@ -373,16 +353,6 @@ if [[ -n $PEER_PUBKEY ]]; then
   PEER_KEY_FP=$(circle_pubkey_fingerprint "$PEER_PUBKEY")
 fi
 
-if (( ${#INBOUND_VERBS[@]} > 0 )) && [[ -z $PEER_PUBKEY ]]; then
-  echo "omarchy-circle-add: --inbound requires the peer's public key, but none was found on '$SLUG'. Pass --pubkey." >&2
-  exit 1
-fi
-
-INBOUND_JSON="[]"
-if (( ${#INBOUND_VERBS[@]} > 0 )); then
-  INBOUND_JSON=$(printf '%s\n' "${INBOUND_VERBS[@]}" | jq -R . | jq -s 'unique')
-fi
-
 SSH_HOST_STORED=""
 if [[ $VIA == "ssh" ]]; then
   SSH_HOST_STORED="$CONNECT_ADDR"
@@ -413,22 +383,21 @@ if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
 fi
 circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
 
-if circle_peer_exists "$SLUG" && [[ -z $INBOUND_RAW ]]; then
-  existing_inbound=$(jq -c --arg s "$SLUG" '.peers[$s].inbound // []' "$CIRCLE_CONFIG")
-  existing_inbound_len=$(jq 'length' <<<"$existing_inbound")
-  if (( existing_inbound_len > 0 )); then
-    existing_pubkey=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
-    if [[ -n $existing_pubkey && $existing_pubkey != "$PEER_PUBKEY" ]]; then
-      circle_lock_release
-      echo "omarchy-circle-add: SSH public key for '$SLUG' changed while inbound grants are active." >&2
-      echo "Refusing to authorize the new key automatically. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
-      exit 1
-    fi
-    INBOUND_JSON="$existing_inbound"
+if circle_peer_exists "$SLUG"; then
+  existing_pubkey=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+  if [[ -n $existing_pubkey && -n $PEER_PUBKEY && $existing_pubkey != "$PEER_PUBKEY" ]]; then
+    circle_lock_release
+    echo "omarchy-circle-add: SSH public key for '$SLUG' changed." >&2
+    echo "Refusing to authorize the new key automatically. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+    exit 1
   fi
 fi
 
-DEFAULT_OUTBOUND_JSON=$(circle_default_outbound_scopes_json)
+now=$(date +%s)
+cur_ts=$(jq -r --arg s "$SLUG" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
+if (( now <= cur_ts )); then
+  now=$(( cur_ts + 1 ))
+fi
 
 circle_jq_update \
   --arg slug "$SLUG" \
@@ -440,13 +409,13 @@ circle_jq_update \
   --arg ts_dns "$TAILSCALE_DNS" \
   --arg ssh_user "$SSH_USER" \
   --argjson ssh_port "$SSH_PORT" \
+  --arg host_key "$SCANNED_HOST_KEY" \
   --arg host_fp "$HOST_KEY_FP" \
   --arg pubkey "$PEER_PUBKEY" \
   --arg key_fp "$PEER_KEY_FP" \
   --arg id_file "$PEER_ID_FILE" \
   --arg id_agent "$PEER_ID_AGENT" \
-  --argjson default_outbound "$DEFAULT_OUTBOUND_JSON" \
-  --argjson inbound "$INBOUND_JSON" \
+  --argjson ts "$now" \
   '
   .peers[$slug] = (
     (.peers[$slug] // {}) + {
@@ -458,13 +427,14 @@ circle_jq_update \
       tailscale_dns: $ts_dns,
       ssh_user: $ssh_user,
       ssh_port: $ssh_port,
+      host_key: $host_key,
       host_key_fp: $host_fp,
       ssh_pubkey: $pubkey,
       ssh_key_fp: $key_fp,
       identity_file: $id_file,
       identity_agent: $id_agent,
-      outbound: ((.peers[$slug].outbound // $default_outbound) | unique),
-      inbound: $inbound
+      updated_at: $ts,
+      removed: false
     }
   )
   '
@@ -472,6 +442,8 @@ circle_jq_update \
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
 circle_lock_release
+circle_ensure_refresh_timer
+"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
 circle_run_plugin_hooks peer-added "$SLUG"
 circle_notify_shell
 
@@ -481,4 +453,3 @@ if [[ $REACH == "local" ]]; then
 fi
 echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
 echo "  Host key:    $HOST_KEY_FP"
-echo "  Inbound:     $(jq -r --arg s "$SLUG" 'if (.peers[$s].inbound | length) == 0 then "none (one-way)" else (.peers[$s].inbound | join(", ")) end' "$CIRCLE_CONFIG")"

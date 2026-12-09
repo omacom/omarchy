@@ -80,9 +80,8 @@ function buildPeers(statusData, serviceStates) {
   var out = []
   for (var j = 0; j < rawPeers.length; j++) {
     var p = rawPeers[j]
-    if (!p || !p.name) continue
+    if (!p || !p.name || p.removed === true) continue
     var name = String(p.name)
-    var outbound = p.outbound instanceof Array ? p.outbound : []
     var svcInfo = servicePeerInfo[name] || null
     var state = String(p.state || "configured")
     var online = state === "online" || state === "reachable" || (svcInfo && svcInfo.connected === true)
@@ -101,7 +100,6 @@ function buildPeers(statusData, serviceStates) {
       state: state,
       online: online,
       attention: attention,
-      outbound: outbound,
       pluginStatus: svcInfo ? svcInfo.status : ""
     })
   }
@@ -164,34 +162,15 @@ function servicePlugins(plugins) {
 
 function actionsForPeer(plugins, peer) {
   if (!(plugins instanceof Array) || !peer) return []
-  var outbound = peer.outbound instanceof Array ? peer.outbound : []
   var out = []
   for (var i = 0; i < plugins.length; i++) {
     var pl = plugins[i]
     if (!pl || pl.available === false) continue
     if (!(pl.command instanceof Array) || pl.command.length === 0) continue
     if (pl.onlineOnly !== false && !peer.online && peer.state !== "configured") continue
-    if (pl.scope && String(pl.scope) !== "" && outbound.indexOf(String(pl.scope)) === -1) continue
     out.push(pl)
   }
   return out
-}
-
-function peerTogglesForPeer(plugins, peer) {
-  if (!(plugins instanceof Array) || !peer) return []
-  var out = []
-  for (var i = 0; i < plugins.length; i++) {
-    var pl = plugins[i]
-    if (!pl || pl.available === false || !pl.peerToggle || !pl.peerToggle.scope) continue
-    out.push(pl)
-  }
-  return out
-}
-
-function peerHasScope(peer, scope) {
-  if (!peer || !scope) return false
-  var outbound = peer.outbound instanceof Array ? peer.outbound : []
-  return outbound.indexOf(String(scope)) !== -1
 }
 
 function expandPluginCommand(command, peer) {
@@ -262,8 +241,6 @@ if (typeof module !== "undefined" && module.exports) {
     filterDiscoveredCandidates: filterDiscoveredCandidates,
     servicePlugins: servicePlugins,
     actionsForPeer: actionsForPeer,
-    peerTogglesForPeer: peerTogglesForPeer,
-    peerHasScope: peerHasScope,
     expandPluginCommand: expandPluginCommand,
     peerMetaText: peerMetaText,
     heroMetaText: heroMetaText,

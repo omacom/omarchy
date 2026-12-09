@@ -41,7 +41,6 @@ import sys
 builtin_dir, system_dir, user_dir, omarchy_bin, include_all_raw = sys.argv[1:6]
 include_all = include_all_raw == "1"
 id_re = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
-verb_re = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 search_path = omarchy_bin + os.pathsep + os.environ.get("PATH", "")
 
 by_id = {}
@@ -71,20 +70,16 @@ def load_dir(directory, source):
         icon = data.get("icon")
         cmd = data.get("command")
         service = data.get("service")
-        peer_toggle = data.get("peerToggle")
-        inbound = data.get("inbound")
         hooks = data.get("hooks")
 
         has_cmd = valid_argv(cmd)
         has_service = isinstance(service, dict)
-        has_peer_toggle = isinstance(peer_toggle, dict)
-        has_inbound = isinstance(inbound, dict)
 
         if (
             not isinstance(pid, str) or not id_re.match(pid)
             or not isinstance(name, str) or not name.strip()
             or not isinstance(icon, str) or not icon.strip()
-            or not (has_cmd or has_service or has_peer_toggle or has_inbound)
+            or not (has_cmd or has_service)
         ):
             sys.stderr.write(f"omarchy-circle-plugins: skipping malformed manifest {path}\n")
             continue
@@ -106,29 +101,6 @@ def load_dir(directory, source):
                 "disableTooltip": str(service.get("disableTooltip") or ""),
             }
 
-        norm_peer_toggle = None
-        if has_peer_toggle:
-            pt_scope = peer_toggle.get("scope") or data.get("scope") or ""
-            if not isinstance(pt_scope, str) or not pt_scope:
-                continue
-            pt_short = peer_toggle.get("shortcut") or ""
-            norm_peer_toggle = {
-                "scope": pt_scope,
-                "activeIcon": str(peer_toggle.get("activeIcon") or icon).strip(),
-                "inactiveIcon": str(peer_toggle.get("inactiveIcon") or icon).strip(),
-                "enableTooltip": str(peer_toggle.get("enableTooltip") or ""),
-                "disableTooltip": str(peer_toggle.get("disableTooltip") or ""),
-                "shortcut": pt_short.lower() if isinstance(pt_short, str) and len(pt_short) == 1 else "",
-            }
-
-        norm_inbound = None
-        if has_inbound:
-            in_verb = inbound.get("verb")
-            in_cmd = inbound.get("command")
-            if not isinstance(in_verb, str) or not verb_re.match(in_verb) or not valid_argv(in_cmd):
-                continue
-            norm_inbound = {"verb": in_verb, "command": in_cmd}
-
         norm_hooks = {}
         if isinstance(hooks, dict):
             for hk, hv in hooks.items():
@@ -139,7 +111,6 @@ def load_dir(directory, source):
         if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
             requires = []
         available = all(shutil.which(req, path=search_path) is not None for req in requires)
-        scope = data.get("scope", "") if isinstance(data.get("scope"), str) else ""
         shortcut = data.get("shortcut", "")
         shortcut = shortcut.lower() if isinstance(shortcut, str) and len(shortcut) == 1 else ""
         order = data.get("order", 50) if isinstance(data.get("order"), int) else 50
@@ -148,7 +119,6 @@ def load_dir(directory, source):
             "id": pid,
             "name": name.strip(),
             "icon": icon.strip(),
-            "scope": scope,
             "requires": requires,
             "available": available,
             "onlineOnly": bool(data.get("onlineOnly", True)),
@@ -156,8 +126,6 @@ def load_dir(directory, source):
             "shortcut": shortcut,
             "command": resolve_argv(cmd) if has_cmd else [],
             "service": norm_service,
-            "peerToggle": norm_peer_toggle,
-            "inbound": norm_inbound,
             "hooks": norm_hooks,
             "source": source,
             "path": path,
@@ -203,19 +171,16 @@ cmd_list() {
     exit 0
   fi
 
-  printf '%-14s %-16s %-10s %-10s %s\n' "ID" "NAME" "SCOPE" "SOURCE" "CAPABILITIES"
-  while IFS=$'\x1f' read -r pid name scope src caps; do
-    printf '%-14s %-16s %-10s %-10s %s\n' "${pid:0:14}" "${name:0:16}" "${scope:--}" "$src" "$caps"
+  printf '%-14s %-16s %-10s %s\n' "ID" "NAME" "SOURCE" "CAPABILITIES"
+  while IFS=$'\x1f' read -r pid name src caps; do
+    printf '%-14s %-16s %-10s %s\n' "${pid:0:14}" "${name:0:16}" "$src" "$caps"
   done < <(jq -r '.[] | [
     .id,
     .name,
-    (if (.scope // "") == "" then "-" else .scope end),
     .source,
     (
       [
         (if (.service != null) then "service" else empty end),
-        (if (.peerToggle != null) then "peer-toggle" else empty end),
-        (if (.inbound != null) then ("inbound:" + .inbound.verb) else empty end),
         (if ((.command // []) | length) > 0 then ("action: " + (.command | join(" "))) else empty end)
       ] | join(", ")
     )

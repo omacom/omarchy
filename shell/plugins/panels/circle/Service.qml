@@ -193,10 +193,6 @@ Item {
     return Model.actionsForPeer(root.plugins, peer)
   }
 
-  function peerTogglesForPeer(peer) {
-    return Model.peerTogglesForPeer(root.plugins, peer)
-  }
-
   function runPluginAction(plugin, peer) {
     if (!plugin || !peer) return false
     var argv = Model.expandPluginCommand(plugin.command, peer)
@@ -237,17 +233,6 @@ Item {
     if (!plugin || !plugin.service || !plugin.service.openCommand || plugin.service.openCommand.length === 0) return
     var argv = Model.expandPluginCommand(plugin.service.openCommand, null)
     if (argv.length > 0) Quickshell.execDetached(argv)
-  }
-
-  function togglePluginPeerScope(plugin, peer) {
-    if (!plugin || !plugin.peerToggle || !peer || actionProc.running) return
-    var scope = String(plugin.peerToggle.scope || "")
-    if (scope === "") return
-    root.lastError = ""
-    root._actionErr = ""
-    var has = Model.peerHasScope(peer, scope)
-    actionProc.command = [binPath("omarchy-circle-trust"), peer.name, has ? ("-" + scope) : ("+" + scope)]
-    actionProc.running = true
   }
 
   function openAddPicker() {

@@ -9,6 +9,8 @@ trap 'rm -rf "$test_dir"' EXIT
 
 export HOME="$test_dir/home"
 export XDG_RUNTIME_DIR="$test_dir/run"
+export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
+export OMARCHY_CIRCLE_NO_TIMER=1
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin"
 chmod 700 "$HOME/.ssh" "$XDG_RUNTIME_DIR"
 
@@ -175,7 +177,7 @@ run_circle() {
   PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-$1" "${@:2}"
 }
 
-# Adding nyc-a2 auto-detects Tailscale, pins its host key, and keeps inbound empty.
+# Adding nyc-a2 auto-detects Tailscale, silently pins host key (TOFU), and grants mutual Circle SSH access.
 add_out=$(run_circle add nyc-a2)
 grep -q "Added nyc-a2 to Circle (tailscale · 100.121.105.104)" <<<"$add_out" ||
   fail "add auto-detects Tailscale peer by MagicDNS short name" "$add_out"
@@ -184,13 +186,12 @@ cfg="$HOME/.config/omarchy/circle.json"
 ssh_cfg="$HOME/.config/omarchy/circle/ssh_config"
 kh="$HOME/.config/omarchy/circle/known_hosts"
 
-[[ $(jq -r '.peers["nyc-a2"].inbound | length' "$cfg") == "0" ]] || fail "add keeps inbound empty by default"
 grep -qxF "circle-nyc-a2 $host_key_a" "$kh" || fail "add pins host key under HostKeyAlias" "$(<"$kh")"
 grep -q "HostKeyAlias circle-nyc-a2" "$ssh_cfg" || fail "ssh_config sets HostKeyAlias" "$(<"$ssh_cfg")"
 grep -q "ForwardAgent no" "$ssh_cfg" || fail "ssh_config disables ForwardAgent" "$(<"$ssh_cfg")"
 grep -q "StrictHostKeyChecking yes" "$ssh_cfg" || fail "ssh_config enforces StrictHostKeyChecking" "$(<"$ssh_cfg")"
-! grep -q "circle:nyc-a2" "$real_ak" || fail "default one-way add does not authorize inbound key"
-pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, stays one-way"
+grep -qxF "$peer_key circle:nyc-a2" "$real_ak" || fail "add authorizes peer SSH key in authorized_keys for mutual Circle access" "$(<"$real_ak")"
+pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, and authorizes mutual SSH"
 
 cp "$test_dir/peer.pub" "$HOME/.ssh/id_tpm.pub"
 python3 - "$XDG_RUNTIME_DIR/ssh-tpm-agent.sock" <<'PY'
@@ -224,7 +225,6 @@ fi
 grep -qxF "circle-nyc-a2 $host_key_a" "$kh" || fail "failed re-add preserves pinned host key"
 pass "add rejects changed host key without overwriting pin"
 
-# Install a minimal test plugin so trust can exercise plugin-declared scopes and inbound verbs.
 user_plugins="$HOME/.config/omarchy/circle/plugins"
 mkdir -p "$user_plugins"
 cat >"$user_plugins/sample.json" <<'JSON'
@@ -233,37 +233,11 @@ cat >"$user_plugins/sample.json" <<'JSON'
   "id": "sample",
   "name": "Sample",
   "icon": "★",
-  "scope": "sample",
   "requires": ["sh"],
   "order": 10,
-  "command": ["sh", "-c", "echo %peer%"],
-  "inbound": {
-    "verb": "sample",
-    "command": ["sh", "-c", "echo sample:%peer%"]
-  }
+  "command": ["sh", "-c", "echo %peer%"]
 }
 JSON
-
-# Trust: granting inbound non-shell writes restrict,command=; granting +shell lifts it; removing strips it.
-run_circle trust nyc-a2 +sample --inbound +sample >/dev/null
-grep -qxF "restrict,command=\"omarchy-circle-serve nyc-a2\" $peer_key circle:nyc-a2" "$real_ak" ||
-  fail "trust writes restrict,command= for non-shell inbound verbs" "$(<"$real_ak")"
-[[ $(jq -r '.peers["nyc-a2"].outbound | index("sample") != null' "$cfg") == "true" ]] || fail "trust adds plugin outbound scope"
-
-# Re-adding an existing peer preserves inbound grants when its key is unchanged.
-run_circle add nyc-a2 >/dev/null
-[[ $(jq -r '.peers["nyc-a2"].inbound | join(",")' "$cfg") == "sample" ]] ||
-  fail "re-adding an existing peer preserves inbound grants when key is unchanged"
-grep -qxF "restrict,command=\"omarchy-circle-serve nyc-a2\" $peer_key circle:nyc-a2" "$real_ak" ||
-  fail "re-adding an existing peer preserves its authorized_keys entry" "$(<"$real_ak")"
-
-run_circle trust nyc-a2 --inbound +shell >/dev/null
-grep -qxF "$peer_key circle:nyc-a2" "$real_ak" || fail "trust +shell writes unrestricted circle tag" "$(<"$real_ak")"
-
-run_circle trust nyc-a2 -sample --inbound -sample -shell >/dev/null
-! grep -q "circle:nyc-a2" "$real_ak" || fail "removing all inbound verbs strips circle tag" "$(<"$real_ak")"
-[[ $(jq -r '.peers["nyc-a2"].outbound | index("sample") == null' "$cfg") == "true" ]] || fail "trust removes plugin outbound scope"
-pass "trust enforces restrict,command=, +shell opt-in, plugin scopes, and clean revocation"
 
 # Status --refresh distinguishes online, auth_failed, host_key_changed, offline.
 for mode in ok auth_failed host_key_changed offline; do
@@ -317,16 +291,61 @@ grep -q "IdentityFile \"$HOME/.ssh/id_tpm.pub\"" "$ssh_cfg" || fail "rekey selec
 grep -q "IdentityAgent \"$XDG_RUNTIME_DIR/ssh-tpm-agent.sock\"" "$ssh_cfg" || fail "rekey pins TPM IdentityAgent" "$(<"$ssh_cfg")"
 pass "rekey switches Circle to TPM key and pins IdentityAgent"
 
-# Remove strips circle tag, pinned host key, and warns on residual github: key.
-run_circle trust nyc-a2 --inbound +sample >/dev/null
+# Remove records a tombstone, strips circle tag & pinned host key, and warns on residual github: key.
 remove_err=$(run_circle remove nyc-a2 2>&1 >/dev/null) ||
   fail "remove completes successfully" "$remove_err"
-! jq -e '.peers["nyc-a2"]' "$cfg" >/dev/null 2>&1 || fail "remove deletes peer from circle.json"
+[[ $(jq -r '.peers["nyc-a2"].removed' "$cfg") == "true" ]] || fail "remove records a tombstone in circle.json"
+[[ -z $(run_circle peers) ]] || fail "removed peer is hidden from omarchy circle peers"
 ! grep -q "circle:nyc-a2" "$real_ak" || fail "remove strips circle:nyc-a2 from authorized_keys"
 ! grep -q "circle-nyc-a2" "$kh" || fail "remove deletes HostKeyAlias from known_hosts"
 grep -q "still authorized in ~/.ssh/authorized_keys" <<<"$remove_err" ||
   fail "remove warns loudly when the same key remains authorized under github:<user>" "$remove_err"
-pass "remove cleans all state and warns on residual github: key access"
+pass "remove records tombstone, cleans all state, and warns on residual github: key access"
+
+# Ring membership sync (offline catch-up via omarchy circle refresh --merge):
+peer_c_key=$(new_key peerc)
+host_c_key=$(new_key hostc)
+ts_add=$(( $(date +%s) + 100 ))
+ts_del=$(( ts_add + 50 ))
+merged_out=$(
+  jq -n \
+    --arg hk "$host_c_key" \
+    --arg pk "$peer_c_key" \
+    --argjson ts "$ts_add" \
+    '{
+      version: 1,
+      members: {
+        "cph-spark1": {
+          via: "tailscale",
+          reach: "anywhere",
+          tailscale_ip: "100.90.162.80",
+          tailscale_dns: "cph-spark1.tail.ts.net",
+          ssh_user: "dhh",
+          ssh_port: 22,
+          host_key: $hk,
+          ssh_pubkey: $pk,
+          updated_at: $ts,
+          removed: false
+        }
+      }
+    }' | run_circle refresh --merge
+)
+jq -e '.members["cph-spark1"].removed == false' <<<"$merged_out" >/dev/null ||
+  fail "refresh --merge returns merged roster including newly learned peer" "$merged_out"
+grep -qxF "$peer_c_key circle:cph-spark1" "$real_ak" || fail "refresh --merge authorizes newly learned peer in authorized_keys"
+grep -qxF "circle-cph-spark1 $host_c_key" "$kh" || fail "refresh --merge pins newly learned peer host key"
+grep -q "^Host cph-spark1$" "$ssh_cfg" || fail "refresh --merge adds newly learned peer to ssh_config"
+
+jq -n --argjson ts "$(( ts_add - 10 ))" '{version: 1, members: {"cph-spark1": {updated_at: $ts, removed: true}}}' |
+  run_circle refresh --merge >/dev/null
+grep -qxF "$peer_c_key circle:cph-spark1" "$real_ak" || fail "stale tombstone must not revoke newer peer"
+
+jq -n --argjson ts "$ts_del" '{version: 1, members: {"cph-spark1": {updated_at: $ts, removed: true}}}' |
+  run_circle refresh --merge >/dev/null
+! grep -q "circle:cph-spark1" "$real_ak" || fail "newer tombstone revokes peer from authorized_keys"
+! grep -q "circle-cph-spark1" "$kh" || fail "newer tombstone deletes peer from known_hosts"
+! grep -q "^Host cph-spark1$" "$ssh_cfg" || fail "newer tombstone removes peer from ssh_config"
+pass "refresh --merge propagates adds and removal tombstones for offline catch-up"
 
 # Injection guard: tampered circle.json with whitespace/newlines in ssh_host is rejected by ssh_config renderer.
 jq '.peers["bad"] = {kind:"machine", via:"ssh", ssh_host:"1.2.3.4\nProxyCommand evil", ssh_user:"dhh", ssh_port:22, outbound:["drop"], inbound:[]}' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
@@ -343,14 +362,15 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 
 const status = {
   peers: [
-    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', state: 'online', outbound: ['sample'] }
+    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', state: 'online' },
+    { name: 'old-box', via: 'tailscale', tailscale_ip: '100.121.105.99', removed: true }
   ]
 }
 const serviceStates = {
   demo: { enabled: true, active: true, peers: [{ name: 'nyc-a2', paired: true, connected: true, status: 'ready' }] }
 }
 const peers = Model.buildPeers(status, serviceStates)
-assertEqual(peers.length, 1, 'buildPeers normalizes Circle machines')
+assertEqual(peers.length, 1, 'buildPeers omits removed tombstones')
 assertEqual(peers[0].pluginStatus, 'ready', 'buildPeers merges generic active plugin service peer status')
 
 const discovered = [
@@ -362,19 +382,17 @@ assertEqual(candidates.length, 1, 'filterDiscoveredCandidates omits machines alr
 assertEqual(candidates[0].name, 'cph-spark1', 'filterDiscoveredCandidates keeps remaining candidates')
 
 const plugins = [
-  { id: 'demo', name: 'Demo', icon: 'f', scope: 'demo', available: true, command: [], service: { label: 'Demo', icon: 'f' }, peerToggle: { scope: 'demo', activeIcon: 'a', inactiveIcon: 'b', shortcut: 's' } },
-  { id: 'sample', name: 'Sample', icon: 'x', scope: 'sample', onlineOnly: true, available: true, command: ['/usr/bin/sample', '%peer%'], service: null, peerToggle: null },
-  { id: 'other', name: 'Other', icon: 'y', scope: 'other', onlineOnly: true, available: true, command: ['other', '%address%'], service: null, peerToggle: null },
-  { id: 'missing', name: 'Missing', icon: 'z', scope: 'sample', onlineOnly: true, available: false, command: ['nope'], service: null, peerToggle: null }
+  { id: 'demo', name: 'Demo', icon: 'f', available: true, command: [], service: { label: 'Demo', icon: 'f' } },
+  { id: 'sample', name: 'Sample', icon: 'x', onlineOnly: true, available: true, command: ['/usr/bin/sample', '%peer%'], service: null },
+  { id: 'missing', name: 'Missing', icon: 'z', onlineOnly: true, available: false, command: ['nope'], service: null }
 ]
 assertEqual(Model.servicePlugins(plugins).length, 1, 'servicePlugins returns available plugins declaring a service row')
-assertEqual(Model.peerTogglesForPeer(plugins, peers[0]).length, 1, 'peerTogglesForPeer returns plugins declaring a peerToggle')
-const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true, outbound: ['sample', 'demo'] })
-assertEqual(actsOnline.length, 1, 'actionsForPeer filters by scope, command, and availability')
+const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true })
+assertEqual(actsOnline.length, 1, 'actionsForPeer filters by command and availability')
 assertEqual(actsOnline[0].id, 'sample', 'actionsForPeer includes matching plugin')
-const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, state: 'offline', outbound: ['sample', 'other'] })
+const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, state: 'offline' })
 assertEqual(actsOffline.length, 0, 'actionsForPeer hides onlineOnly plugins when peer is offline')
-const actsConfigured = Model.actionsForPeer(plugins, { name: 'direct-box', address: '203.0.113.5', online: false, state: 'configured', outbound: ['sample'] })
+const actsConfigured = Model.actionsForPeer(plugins, { name: 'direct-box', address: '203.0.113.5', online: false, state: 'configured' })
 assertEqual(actsConfigured.length, 1, 'actionsForPeer allows configured direct SSH peers to launch onlineOnly actions')
 const argv = Model.expandPluginCommand(['/usr/bin/sample', '%peer%', '%address%'], { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh' })
 assertEqual(argv[0], '/usr/bin/sample', 'expandPluginCommand preserves the resolved executable')
@@ -383,20 +401,9 @@ assertEqual(argv[2], '100.121.105.104', 'expandPluginCommand substitutes %addres
 JS
 pass "Circle panel Model.js filters candidates, merges plugin service state, and expands plugin actions"
 
-# --- 4. Circle plugins (Folio-style manifests, enable/disable/add/remove, hooks, and inbound serve) ---
+# --- 4. Circle plugins (Folio-style package & user manifests and hooks) ---
 
 run_circle add nyc-a2 >/dev/null
-if SSH_ORIGINAL_COMMAND="rm -rf /" "$ROOT/bin/omarchy-circle-serve" nyc-a2 </dev/null >/dev/null 2>&1; then
-  fail "circle-serve must reject arbitrary commands"
-fi
-if SSH_ORIGINAL_COMMAND="sample" "$ROOT/bin/omarchy-circle-serve" nyc-a2 </dev/null >/dev/null 2>&1; then
-  fail "circle-serve must reject verb when peer lacks inbound grant"
-fi
-run_circle trust nyc-a2 --inbound +sample >/dev/null
-[[ $(SSH_ORIGINAL_COMMAND="sample" "$ROOT/bin/omarchy-circle-serve" nyc-a2) == "sample:nyc-a2" ]] ||
-  fail "circle-serve dispatches allowed inbound plugin verb"
-pass "circle-serve enforces inbound scope allowlist and rejects arbitrary commands"
-
 ln -s "$(type -P true)" "$test_dir/bin/omarchy-circle-custom"
 cat >"$user_plugins/custom.json" <<'JSON'
 {
@@ -404,7 +411,6 @@ cat >"$user_plugins/custom.json" <<'JSON'
   "id": "custom",
   "name": "Custom action",
   "icon": "★",
-  "scope": "custom",
   "requires": ["omarchy-circle-custom"],
   "order": 20,
   "command": ["omarchy-circle-custom", "%peer%"]
@@ -416,7 +422,6 @@ cat >"$user_plugins/uninstalled.json" <<'JSON'
   "id": "uninstalled",
   "name": "Missing tool",
   "icon": "?",
-  "scope": "uninstalled",
   "requires": ["definitely-not-a-real-binary-xyz"],
   "order": 30,
   "command": ["definitely-not-a-real-binary-xyz", "%peer%"]
@@ -432,7 +437,7 @@ pl_all=$(run_circle plugins --json --all)
 [[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_all") == "sample,custom,uninstalled" ]] ||
   fail "circle plugins --all includes unavailable plugins" "$pl_all"
 
-# Package-installed plugins in system dir load and can be overridden by user dir.
+# Package-installed plugins in system dir load cleanly.
 sys_plugins="$test_dir/sys-plugins"
 mkdir -p "$sys_plugins"
 cat >"$sys_plugins/pkgplugin.json" <<'JSON'
@@ -441,7 +446,6 @@ cat >"$sys_plugins/pkgplugin.json" <<'JSON'
   "id": "pkgplugin",
   "name": "Package Plugin",
   "icon": "★",
-  "scope": "pkgplugin",
   "requires": ["sh"],
   "order": 15,
   "command": ["sh", "-c", "echo %peer%"]
@@ -452,15 +456,7 @@ jq -e 'any(.[]; .id == "pkgplugin" and .source == "package")' <<<"$pkg_json" >/d
   fail "circle plugins loads package-installed manifests from system plugins dir" "$pkg_json"
 pass "circle plugins loads package & user Folio-style manifests and resolves executables from PATH"
 
-# New peers default to scopes from available plugins (not uninstalled ones).
-run_circle add scope-default --via ssh >/dev/null
-jq -e '.peers["scope-default"].outbound |
-  index("custom") != null and index("sample") != null and index("uninstalled") == null' "$cfg" >/dev/null ||
-  fail "new peers default to scopes from available plugins"
-run_circle remove scope-default >/dev/null
-pass "new peers default to scopes from available plugins"
-
-# Plugin hooks (reconcile + peer-added) and multiline inbound args work via user manifest files.
+# Plugin hooks (reconcile + peer-added) run automatically when peers are added.
 export CIRCLE_HOOK_LOG="$test_dir/hooks.log"
 cat >"$user_plugins/pingpong.json" <<'JSON'
 {
@@ -468,16 +464,11 @@ cat >"$user_plugins/pingpong.json" <<'JSON'
   "id": "pingpong",
   "name": "Ping",
   "icon": "★",
-  "scope": "pingpong",
   "requires": ["sh"],
   "order": 25,
   "command": ["sh", "-c", "echo ping %peer%"],
   "hooks": {
     "reconcile": ["sh", "-c", "printf 'reconcile:%s\n' \"$1\" >>\"$CIRCLE_HOOK_LOG\"", "sh", "%peer%"]
-  },
-  "inbound": {
-    "verb": "pingpong",
-    "command": ["printf", "%s", "pong:%peer%\nsecond line"]
   }
 }
 JSON
@@ -494,22 +485,8 @@ jq --arg script 'printf "peer-added:%s\n" "$1" >>"$CIRCLE_HOOK_LOG"' \
 : >"$CIRCLE_HOOK_LOG"
 run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "peer-added:nyc-a2" ]] || fail "adding a peer prefers the peer-added hook and runs it once"
-pass "adding a peer runs peer-added or falls back to reconcile"
-run_circle trust nyc-a2 +pingpong --inbound +pingpong >/dev/null
-serve_out=$(SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2)
-[[ $serve_out == $'pong:nyc-a2\nsecond line' ]] || fail "omarchy-circle-serve preserves a multiline plugin argument" "$serve_out"
 rm -f "$user_plugins/pingpong.json"
-if SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
-  fail "omarchy-circle-serve must refuse inbound verb after plugin package/manifest is removed"
-fi
-pass "Circle dispatches installed plugin verbs and stops dispatching them after removal"
-
-run_circle trust nyc-a2 -pingpong --inbound -pingpong >/dev/null
-remaining_grants=$(jq -r '.peers["nyc-a2"] | (.outbound + .inbound)[]' "$cfg")
-if grep -qxF pingpong <<<"$remaining_grants"; then
-  fail "trust removes grants belonging to an uninstalled plugin" "$remaining_grants"
-fi
-pass "trust removes grants belonging to an uninstalled plugin"
+pass "adding a peer runs peer-added or falls back to reconcile"
 
 # --- 6. Local network (.local / Avahi) discovery, LAN-only reachability, and auto-upgrade ---
 

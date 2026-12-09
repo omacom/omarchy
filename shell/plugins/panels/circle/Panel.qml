@@ -305,13 +305,6 @@ Panel {
             return
           }
           var lower = t.toLowerCase()
-          var toggles = circle.peerTogglesForPeer(peer)
-          for (var j = 0; j < toggles.length; j++) {
-            if (toggles[j].peerToggle.shortcut && toggles[j].peerToggle.shortcut === lower) {
-              circle.togglePluginPeerScope(toggles[j], peer)
-              return
-            }
-          }
           var actions = circle.actionsForPeer(peer)
           for (var i = 0; i < actions.length; i++) {
             if (actions[i].shortcut && actions[i].shortcut === lower) {
@@ -872,21 +865,6 @@ Panel {
             onClicked: {
               if (circle.runPluginAction(modelData, peerRow.peer)) root.close()
             }
-          }
-        }
-
-        Repeater {
-          model: circle.peerTogglesForPeer(peerRow.peer)
-
-          PanelActionButton {
-            required property var modelData
-            readonly property bool active: Model.peerHasScope(peerRow.peer, modelData.peerToggle.scope)
-            iconText: active ? modelData.peerToggle.activeIcon : modelData.peerToggle.inactiveIcon
-            tooltipText: active ? modelData.peerToggle.disableTooltip : modelData.peerToggle.enableTooltip
-            foreground: active ? Commons.Color.accent : root.dim
-            fontFamily: root.fontFamily
-            enabled: !circle.busy
-            onClicked: circle.togglePluginPeerScope(modelData, peerRow.peer)
           }
         }
 
