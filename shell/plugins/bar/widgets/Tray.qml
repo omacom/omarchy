@@ -313,6 +313,9 @@ BarWidget {
     readonly property bool seeThrough: look === "clear" || look === "glassy" || barColor.a < 1
     property color sampled: "transparent"
     property bool haveSample: false
+    // A reading in flight when the console starts to cover the bar would
+    // catch the console's fill rather than what the bar shows without it.
+    property bool discardReading: false
     readonly property color base: seeThrough ? sampled : barColor
     // The Quake console fills a see-through bar with the theme background.
     readonly property real consoleBlend: bar && bar.consoleBlend !== undefined ? bar.consoleBlend : 0
@@ -323,13 +326,16 @@ BarWidget {
       1)
 
     onLookChanged: haveSample = false
+    onConsoleBlendChanged: if (sampler.running) discardReading = true
     onRevealChanged: {
       if (!seeThrough) return
       if (reveal === 0 || !haveSample) sample()
     }
 
     function sample() {
-      if (!chevron || !bar || sampler.running) return
+      // The console fills the bar with the theme background, which the
+      // blend above already accounts for: never cache it as the reading.
+      if (!chevron || !bar || sampler.running || consoleBlend > 0) return
       var win = chevron.QsWindow.window
       var content = chevron.QsWindow.contentItem
       if (!win || !win.screen || !content) return
@@ -352,6 +358,7 @@ BarWidget {
       sampler.command = ["sh", "-c",
         "{ grim -s 1 -g \"$1,$2 $5\" -t ppm - | tail -c 18; grim -s 1 -g \"$3,$4 $5\" -t ppm - | tail -c 18; } | od -An -v -tu1 | awk '{for(i=1;i<=NF;i++){s[n%3]+=$i;n++}} END{if(n==36) printf \"%d %d %d\\n\", s[0]/12, s[1]/12, s[2]/12}'",
         "sh", String(Math.round(wx + a.x)), String(Math.round(wy + a.y)), String(Math.round(wx + b.x)), String(Math.round(wy + b.y)), size]
+      discardReading = false
       sampler.running = true
     }
 
@@ -360,6 +367,10 @@ BarWidget {
       stdout: StdioCollector {
         waitForEnd: true
         onStreamFinished: {
+          if (backdrop.discardReading) {
+            backdrop.discardReading = false
+            return
+          }
           var rgb = String(text).trim().split(/\s+/).map(Number)
           if (rgb.length !== 3 || rgb.some(function(v) { return !(v >= 0 && v <= 255) })) return
           backdrop.sampled = Qt.rgba(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, 1)
@@ -381,7 +392,9 @@ BarWidget {
       y: root.vertical ? -backdrop.feather : 0
       width: root.vertical ? backdrop.width : length
       height: root.vertical ? length : backdrop.height
-      visible: (!backdrop.seeThrough || backdrop.haveSample) && backdrop.reveal > 0
+      // With no reading yet, a bar the console fills shows the theme
+      // background, which is the fill then.
+      visible: (!backdrop.seeThrough || backdrop.haveSample || backdrop.consoleBlend >= 1) && backdrop.reveal > 0
       opacity: backdrop.reveal
 
       gradient: Gradient {
