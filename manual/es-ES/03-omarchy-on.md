@@ -17,7 +17,7 @@ En una PC con un procesador Intel o AMD, instalas Omarchy con la ISO x86 como se
 
 La ASUS ProArt P14 y la Dell XPS 16 Creator Edition son totalmente compatibles. Instálalo con la ISO ARM, como en [Instalar Omarchy](02-getting-started.md).
 
-Primero actualiza el firmware de el portátil: con el firmware preliminar, la GPU NVIDIA no puede iniciar y el escritorio lo dibuja el procesador en su lugar.
+Primero actualiza el firmware del portátil: con el firmware preliminar, la GPU NVIDIA no puede iniciar y el escritorio lo dibuja el procesador en su lugar.
 
 ### NVIDIA DGX Spark
 
@@ -31,7 +31,7 @@ Instálalo con la ISO Snapdragon. Omarchy instala el firmware de sonido, baterí
 | --- | --- |
 | Con mejor soporte | ASUS Zenbook A14 y Zenbook A16 |
 | Justo detrás | Lenovo Yoga Slim 7x |
-| También funcionan | ASUS Zenbook 14, Vivobook S 15 y S 16, y ProArt PZ13; Lenovo IdeaPad Slim 5x e IdeaCentre Mini; Microsoft Surface Portátil 7, Surface Portátil 8 y Surface Pro 11; HP OmniBook X 14 y OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
+| También funcionan | ASUS Zenbook 14, Vivobook S 15 y S 16, y ProArt PZ13; Lenovo IdeaPad Slim 5x e IdeaCentre Mini; Microsoft Surface Laptop 7, Surface Laptop 8 y Surface Pro 11; HP OmniBook X 14 y OmniBook 3; Acer Aspire 16 AI; Samsung Galaxy Book4 Edge 14; Anduril BlueChip |
 
 Consulta [Are We ARM Yet?](https://arewearmyet.com/) para obtener más información.
 
