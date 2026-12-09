@@ -230,6 +230,21 @@ pass "an echoed configreloaded does not stack a second recovery loop"
 
 stop_watcher
 
+# Regression (08/12): a finished fire-and-forget job must not stay <defunct> under
+# the watcher while no event arrives. The event read is bounded now, so the loop
+# wakes on its own and reaps finished jobs between events.
+printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
+printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$recovered"
+export OMARCHY_CLAMSHELL_BACKSTOP_SECONDS=1
+start_watcher
+await_reloads 1 || fail "the idle-reaping scenario reloads at startup"
+sleep 2.5
+zombies=$(ps --ppid "$watch_pid" -o stat= 2>/dev/null | grep -c '^Z' || true)
+(( zombies == 0 )) || fail "a finished recovery job is reaped while idle" "$zombies defunct child(ren)"
+pass "a finished recovery job is reaped while idle"
+stop_watcher
+unset OMARCHY_CLAMSHELL_BACKSTOP_SECONDS
+
 # A package transaction has config half-replaced; reloading into that is exactly
 # what the reload guard exists to prevent.
 printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
