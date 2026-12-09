@@ -104,7 +104,7 @@ red = "#f7768e"
 blue = "#7aa2f7"
 ```
 
-`terminal_opacity` optionally sets the terminal emulator's background translucency, from `0.0` (transparent) through `1.0` (opaque). Stock templates emit an opacity setting only for a valid explicit declaration; an omitted or invalid value leaves the terminal's own settings and the selected window mode intact. Glassy windows can therefore apply their usual `0.65` background opacity when the theme says nothing. A valid theme declaration, including an explicit `1.0`, takes precedence over Glassy's fallback, just as an authored terminal config does. This is separate from Hyprland window opacity, which affects the whole window including its text. Custom templates can still use the scalar `{{ terminal_opacity }}`, whose fallback is `1.0`.
+`terminal_opacity` optionally sets the terminal emulator's background translucency, from `0.0` (transparent) through `1.0` (opaque). Stock templates emit an opacity setting only for a valid explicit declaration; an omitted or invalid value leaves the terminal's own settings intact. This controls only the terminal background and is separate from Hyprland window opacity modes such as Glassy, which fades the whole window including its text while `omarchy-theme-set-glass` asks terminals and GTK apps for blur behind them. Custom templates can still use the scalar `{{ terminal_opacity }}`, whose fallback is `1.0`.
 
 Running Foot windows receive the last `alpha` in the generated theme's `foot.ini` over OSC when the theme or window-opacity choice changes; reopening them is not required. Other terminals follow their normal configuration-reload behavior.
 
