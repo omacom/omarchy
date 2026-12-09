@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Shapes
-import qs.Commons
 import "../Commons/BorderGeometry.js" as Geometry
 
 // Visual-only rounded surface fill for shell color specs containing gradients.
