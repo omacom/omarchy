@@ -202,8 +202,8 @@ CONF
 }
 
 setup_sshd() {
-  if (( EXISTING_KEYS )) && [[ ! -s $AUTHORIZED_KEYS ]]; then
-    echo -e "\e[31mNo authorized SSH keys found in $AUTHORIZED_KEYS.\e[0m" >&2
+  if (( EXISTING_KEYS )) && ! ssh-keygen -lf - >/dev/null 2>&1 <"$AUTHORIZED_KEYS"; then
+    echo -e "\e[31mNo valid authorized SSH keys found in $AUTHORIZED_KEYS.\e[0m" >&2
     exit 1
   fi
 

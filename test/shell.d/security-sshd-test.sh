@@ -219,13 +219,21 @@ if HOME="$test_dir/existing-empty/home" TEST_ROOT="$test_dir/existing-empty/root
 fi
 [[ ! -s $test_dir/existing-empty.calls ]] || fail "--existing-keys with no keys must fail before touching the system"
 
+mkdir -p "$test_dir/existing-empty/home/.ssh"
+printf '  # %s\nnot-an-ssh-key\n' "$public_key" >"$test_dir/existing-empty/home/.ssh/authorized_keys"
+if HOME="$test_dir/existing-empty/home" TEST_ROOT="$test_dir/existing-empty/root" CALL_LOG="$test_dir/existing-empty.calls" \
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys >/dev/null 2>&1; then
+  fail "SSH setup --existing-keys must reject commented-out and invalid keys"
+fi
+[[ ! -s $test_dir/existing-empty.calls ]] || fail "--existing-keys with no valid keys must fail before touching the system"
+
 status=0
 HOME="$test_dir/existing-empty/home" TEST_ROOT="$test_dir/existing-empty/root" CALL_LOG="$test_dir/existing-empty.calls" \
   PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys --key="$public_key" >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "--existing-keys rejects combining with --key"
 
 mkdir -p "$test_dir/existing-ok/home/.ssh" "$test_dir/existing-ok/root"
-printf '%s circle:nyc-a2\n' "$(cut -d' ' -f1,2 <<<"$public_key")" >"$test_dir/existing-ok/home/.ssh/authorized_keys"
+printf 'restrict,command="echo circle peer" %s circle:nyc-a2\n' "$(cut -d' ' -f1,2 <<<"$public_key")" >"$test_dir/existing-ok/home/.ssh/authorized_keys"
 chmod 600 "$test_dir/existing-ok/home/.ssh/authorized_keys"
 : >"$test_dir/existing-ok.calls"
 HOME="$test_dir/existing-ok/home" TEST_ROOT="$test_dir/existing-ok/root" CALL_LOG="$test_dir/existing-ok.calls" \
