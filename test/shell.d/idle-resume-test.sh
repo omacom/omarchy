@@ -1,4 +1,5 @@
 #!/bin/bash
+# omarchy:exclusive
 
 set -euo pipefail
 
@@ -18,6 +19,12 @@ fi
 require_quickshell "idle resume test"
 
 setup_scratch_shell
+
+# The timing assertions need the idle cycle without its desktop side effects.
+for command in omarchy-launch-screensaver omarchy-system-wake; do
+  printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$command"
+  chmod +x "$SCRATCH_BIN/$command"
+done
 
 # Short timeouts keep the deferred cycle readable; the scratch home starts with
 # stay awake set, which is the state this test releases.
@@ -60,6 +67,8 @@ done
 # one idle clock.
 resumed_at=$(date +%s%3N)
 scratch_ipc idle enable >/dev/null
+# Restore the compositor's idle timers after the scratch shell stops.
+trap 'scratch_shell_cleanup; hyprctl dispatch "hl.dsp.force_idle(0)" >/dev/null || true' EXIT
 hyprctl dispatch 'hl.dsp.force_idle(999)' >/dev/null
 
 for _ in {1..50}; do
