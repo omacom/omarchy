@@ -51,35 +51,34 @@ declare -A links=(
   [freebuff]="$HOME/.AGENTS.md"
 )
 
-backups=()
-
 # Nothing but the explanatory header, or nothing at all, counts as no rules yet.
 blank() {
-  [[ -z $(tr -d '[:space:]' 2>/dev/null <"$canonical") || $(<"$canonical") == "$header" ]]
+  local file=${1:-$canonical}
+  [[ ! -e $file || -z $(tr -d '[:space:]' 2>/dev/null <"$file") || $(<"$file") == "$header" ]]
 }
 
-# A file already there, or a link to one such as a dotfiles checkout, holds
-# rules someone wrote. The first one found becomes the shared file when there
-# is none yet, a link staying pointed at its file; one that matches it is
-# replaced by the link; any other is kept beside it as .bak.
+# A regular file already there holds rules someone wrote. The first one found
+# (preferring the default agent) becomes the shared file when there is none
+# yet; one that matches it or is blank is replaced by the link; any other
+# differing file or existing symlink elsewhere is left in place.
 link() {
   local target=$1
   [[ $target -ef $canonical ]] && return
-  if [[ -f $target ]]; then
-    if blank; then
-      if [[ -L $target ]]; then
-        ln -sfn "$(readlink -f "$target")" "$canonical"
-      else
-        mv "$target" "$canonical"
-      fi
-    elif ! cmp -s "$target" "$canonical"; then
-      local backup="$target.bak"
-      [[ -e $backup || -L $backup ]] && backup="$target.$(date +%Y%m%d%H%M%S).bak"
-      mv "$target" "$backup"
-      backups+=("$backup")
-      echo "Kept your previous instructions as $backup" >&2
+  if [[ -L $target ]]; then
+    if [[ -f $target ]]; then
+      echo "Skipping $target: linked elsewhere" >&2
+    else
+      echo "Skipping $target: not a file" >&2
     fi
-  elif [[ -e $target || -L $target ]]; then
+    return
+  elif [[ -f $target ]]; then
+    if blank "$canonical" && ! blank "$target"; then
+      mv "$target" "$canonical"
+    elif ! blank "$target" && ! cmp -s "$target" "$canonical"; then
+      echo "Skipping $target: differs from $canonical" >&2
+      return
+    fi
+  elif [[ -e $target ]]; then
     echo "Skipping $target: not a file" >&2
     return
   fi
@@ -100,18 +99,32 @@ if (($#)); then
     esac
   done
 else
-  for harness in "${!links[@]}"; do
-    target=${links[$harness]}
-    if [[ $harness == "freebuff" ]]; then
-      [[ -L $target ]] && link "$target"
+  default_key=""
+  if [[ -r $HOME/.config/omarchy/defaults/agent ]]; then
+    read -r default_key <"$HOME/.config/omarchy/defaults/agent" || true
+    [[ $default_key == "crush" || $default_key == "amp" ]] && default_key="config"
+  fi
+
+  link_harness() {
+    local target=${links[$1]}
+    if [[ $1 == "freebuff" ]]; then
+      if [[ -L $target ]]; then
+        link "$target"
+      fi
     elif [[ -d $(dirname "$target") ]]; then
       link "$target"
     fi
-  done
-fi
+    return 0
+  }
 
-if ((${#backups[@]})); then
-  omarchy-notification-send "$(omarchy-i18n agents.instructionsBackedUp)" "$(printf '%s\n' "${backups[@]/#$HOME/\~}")" || true
+  if [[ -n $default_key && -n ${links[$default_key]:-} ]]; then
+    link_harness "$default_key"
+  fi
+  for harness in $(printf '%s\n' "${!links[@]}" | LC_ALL=C sort); do
+    if [[ $harness != "$default_key" ]]; then
+      link_harness "$harness"
+    fi
+  done
 fi
 
 if [[ $edit == "true" ]]; then

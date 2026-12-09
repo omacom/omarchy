@@ -1096,3 +1096,65 @@ done
 [[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
+
+# User-managed per-agent instruction files and dotfiles symlinks stay untouched
+# rather than being moved to .bak or hijacked into ~/.agents/AGENTS.md, while
+# choosing the first shared regular file prefers the default agent.
+run_instructions() {
+  local home=$1
+  shift
+  env -u XDG_CONFIG_HOME -u PI_CODING_AGENT_DIR -u OPENCODE_CONFIG_DIR -u COPILOT_HOME -u QWEN_HOME -u MINIMAX_DATA_DIR \
+    HOME="$home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:/usr/bin:/bin" \
+    "$ROOT/bin/omarchy-agent-instructions" "$@"
+}
+
+instr_symlinks="$test_tmp/instr-symlinks"
+mkdir -p "$instr_symlinks/dotfiles" "$instr_symlinks/.claude" "$instr_symlinks/.codex" "$instr_symlinks/.pi/agent"
+printf 'claude\n' >"$instr_symlinks/dotfiles/claude.md"
+printf 'codex\n' >"$instr_symlinks/dotfiles/codex.md"
+ln -s "$instr_symlinks/dotfiles/claude.md" "$instr_symlinks/.claude/CLAUDE.md"
+ln -s "$instr_symlinks/dotfiles/codex.md" "$instr_symlinks/.codex/AGENTS.md"
+printf '#!/bin/bash\nprintf "%%s\\0" "$@" >"$OMARCHY_TEST_EDITOR_LOG"\n' >"$mock_bin/omarchy-launch-editor"
+chmod +x "$mock_bin/omarchy-launch-editor"
+
+run_instructions "$instr_symlinks" claude >/dev/null 2>&1
+instr_err=$(OMARCHY_TEST_EDITOR_LOG="$test_tmp/editor-log" run_instructions "$instr_symlinks" --edit 2>&1 >/dev/null)
+[[ $(readlink "$instr_symlinks/.claude/CLAUDE.md") == "$instr_symlinks/dotfiles/claude.md" &&
+  $(readlink "$instr_symlinks/.codex/AGENTS.md") == "$instr_symlinks/dotfiles/codex.md" &&
+  $(<"$instr_symlinks/.claude/CLAUDE.md") == "claude" && $(<"$instr_symlinks/.codex/AGENTS.md") == "codex" &&
+  ! -e $instr_symlinks/.claude/CLAUDE.md.bak && ! -e $instr_symlinks/.codex/AGENTS.md.bak &&
+  ! -L $instr_symlinks/.agents/AGENTS.md && $instr_symlinks/.pi/agent/AGENTS.md -ef $instr_symlinks/.agents/AGENTS.md &&
+  $instr_err == *"Skipping $instr_symlinks/.claude/CLAUDE.md: linked elsewhere"* &&
+  $instr_err == *"Skipping $instr_symlinks/.codex/AGENTS.md: linked elsewhere"* &&
+  $(tr '\0' ' ' <"$test_tmp/editor-log") == *"$instr_symlinks/.agents/AGENTS.md"* ]] ||
+  fail "omarchy-agent-instructions preserves dotfiles symlinks while linking unconfigured harnesses" "$instr_err"
+pass "omarchy-agent-instructions preserves per-agent symlinks without .bak overwrites"
+
+for pair in claude:codex codex:claude; do
+  preferred=${pair%%:*}; other=${pair##*:}
+  instr_pref="$test_tmp/instr-prefer-$preferred"
+  mkdir -p "$instr_pref/.config/omarchy/defaults" "$instr_pref/.claude" "$instr_pref/.codex"
+  printf '%s\n' "$preferred" >"$instr_pref/.config/omarchy/defaults/agent"
+  printf 'claude regular\n' >"$instr_pref/.claude/CLAUDE.md"
+  printf 'codex regular\n' >"$instr_pref/.codex/AGENTS.md"
+  instr_err=$(run_instructions "$instr_pref" 2>&1 >/dev/null)
+  [[ $preferred == "claude" ]] && pref_path="$instr_pref/.claude/CLAUDE.md" other_path="$instr_pref/.codex/AGENTS.md" ||
+    { pref_path="$instr_pref/.codex/AGENTS.md"; other_path="$instr_pref/.claude/CLAUDE.md"; }
+  [[ $(<"$instr_pref/.agents/AGENTS.md") == "$preferred regular" &&
+    -L $pref_path && $pref_path -ef $instr_pref/.agents/AGENTS.md &&
+    ! -L $other_path && $(<"$other_path") == "$other regular" && ! -e $other_path.bak &&
+    $instr_err == *"Skipping $other_path: differs from "* ]] ||
+    fail "omarchy-agent-instructions prefers default agent ($preferred) and skips $other" "$instr_err"
+done
+pass "omarchy-agent-instructions prefers default agent when adopting first shared file"
+
+instr_dedup="$test_tmp/instr-dedup"
+mkdir -p "$instr_dedup/.agents" "$instr_dedup/.claude" "$instr_dedup/.pi/agent"
+printf 'shared rules\n' >"$instr_dedup/.agents/AGENTS.md"
+printf 'shared rules\n' >"$instr_dedup/.claude/CLAUDE.md"
+printf '   \n' >"$instr_dedup/.pi/agent/AGENTS.md"
+run_instructions "$instr_dedup" >/dev/null 2>&1
+[[ -L $instr_dedup/.claude/CLAUDE.md && $instr_dedup/.claude/CLAUDE.md -ef $instr_dedup/.agents/AGENTS.md &&
+  -L $instr_dedup/.pi/agent/AGENTS.md && $instr_dedup/.pi/agent/AGENTS.md -ef $instr_dedup/.agents/AGENTS.md ]] ||
+  fail "omarchy-agent-instructions links blank and matching regular files"
+pass "omarchy-agent-instructions replaces blank and matching regular files cleanly"
