@@ -152,6 +152,8 @@ verify_kernel() {
   (( rc == 75 )) && exit 75
   (( rc == 0 )) || { echo "Cannot locate installed module tree for $kernel" >&2; exit 1; }
   release=${kernel_dir##*/}
+  # An interrupted package transaction can leave NVIDIA files on disk before depmod runs.
+  run_root depmod "$release"
   for module in "${NVIDIA_MODULES[@]}"; do
     file=$(modinfo -k "$release" -n "$module" 2>/dev/null) || file=""
     if [[ -z $file || ! -f $file ]]; then
@@ -193,7 +195,6 @@ repair_open() {
     run_root install -Dm644 /dev/null "$PENDING_MARKER"
     run_root pacman -S --asexplicit --noconfirm linux-omarchy-nvidia-open
   fi
-  run_root depmod "${kernel_dir##*/}"
   verify_kernel linux-omarchy linux-omarchy-nvidia-open
   run_root omarchy-boot-rebuild linux-omarchy
   omarchy-state set reboot-required

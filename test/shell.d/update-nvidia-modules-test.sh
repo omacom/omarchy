@@ -146,6 +146,7 @@ while (( $# )); do
     *) mod=$1; shift ;;
   esac
 done
+[[ ! -e $STATE_DIR/stale-module-index-$kver ]] || exit 1
 for sub in updates/dkms extramodules kernel/drivers/video; do
   for ext in .ko.zst .ko .ko.xz .ko.gz; do
     f="$OMARCHY_KERNEL_MODULES_DIR/$kver/$sub/$mod$ext"
@@ -161,6 +162,7 @@ SH
 cat >"$scratch/bin/depmod" <<'SH'
 #!/bin/bash
 printf 'depmod %s\n' "$*" >>"$CALL_LOG"
+rm -f -- "$STATE_DIR/stale-module-index-$1"
 SH
 
 cat >"$scratch/bin/omarchy-boot-rebuild" <<'SH'
@@ -363,7 +365,8 @@ if "$command" --verify-kernel linux-omarchy 2>/dev/null; then
   fail "--verify-kernel must fail when linux-omarchy is missing NVIDIA modules"
 fi
 add_nvidia_modules 7.3.6-16-omarchy "" updates/dkms
-"$command" --verify-kernel linux-omarchy || fail "--verify-kernel passes when all 4 modules resolve"
+: >"$STATE_DIR/stale-module-index-7.3.6-16-omarchy"
+"$command" --verify-kernel linux-omarchy || fail "--verify-kernel refreshes a stale module index"
 rm -f "$scratch/modules/7.3.6-16-omarchy/updates/dkms/nvidia-drm.ko.zst"
 if "$command" --verify-kernel linux-omarchy 2>/dev/null; then
   fail "--verify-kernel must fail when nvidia-drm is missing"
