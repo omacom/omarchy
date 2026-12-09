@@ -556,3 +556,11 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Rows rebuilt under an open menu (an app installed or removed, a provider or
+# the guard batch answering) keep the cursor on the row it was on.
+require_quickshell "menu cursor across row refreshes"
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$select_tmp"' EXIT
+printf '{ "apps": { "label": "Apps", "provider": "apps" } }\n' >"$QML_FIXTURE_TMP/menu.jsonc"
+MENU_FIXTURE="$QML_FIXTURE_TMP/menu.jsonc" run_qml_fixture menu-cursor "menu cursor stays on its row when the rows under it refresh" Ui Commons
