@@ -15,7 +15,7 @@ return function()
         size = 4,
         passes = 2,
         new_optimizations = true,
-        xray = false,
+        xray = true,
         contrast = 1.0,
         brightness = 0.75,
         noise = 0.01,
