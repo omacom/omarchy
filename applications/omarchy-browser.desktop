@@ -1,6 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Name=Browser
+Name[ru]=Браузер
 Comment=Open the default browser
 Exec=omarchy-launch-browser %U
 Icon=omarchy-browser
