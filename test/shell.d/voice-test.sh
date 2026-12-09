@@ -84,6 +84,7 @@ from omarchy_voice.brain import (
   _wait_for_app_focus,
   _open_app_tool,
   _phonetic_similarity,
+  _type_dictated_text,
   discover_local_model,
   discover_router_model,
   execute_desktop_tool,
@@ -1188,6 +1189,15 @@ assert dict_cmds[-1] == ["wtype", "--", "a@example.com"], dict_cmds
 assert dict_brain._execute_local("dictate_text", {"text": "Ship it."}, user_text="What type of car is that?") is None
 assert dict_brain._execute_local("dictate_text", {"text": "error in Python"}, user_text="Type error in Python") is None
 assert dict_brain._execute_local("dictate_text", {"text": "a short birthday message"}, user_text="Can you write out a short birthday message for Sam?") is None
+fallback_cmds = []
+def fallback_run(cmd):
+  fallback_cmds.append(cmd)
+  rc = 1 if cmd[0] == "wtype" else 0
+  return subprocess.CompletedProcess(cmd, rc, stdout="", stderr="")
+assert _type_dictated_text("--sensitive", fallback_run) is True
+assert fallback_cmds[-1] == ["omarchy-clipboard-paste-text", "--universal", "--", "--sensitive"], fallback_cmds
+assert _type_dictated_text("--", fallback_run) is True
+assert fallback_cmds[-1] == ["omarchy-clipboard-paste-text", "--universal", "--", "--"], fallback_cmds
 
 # Tier 2 LocalModelBrain exposes and executes dictate_text ONLY when user explicitly asked to type/dictate,
 # waits for focus after open_app, and skips typing if open_app fails or never focuses.
