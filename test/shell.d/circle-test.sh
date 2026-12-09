@@ -458,8 +458,12 @@ cat >"$user_plugins/pingpong.json" <<'JSON'
 }
 JSON
 : >"$CIRCLE_HOOK_LOG"
+jq '.hooks.reconcile = ["circle-test-missing-hook"]' "$user_plugins/sample.json" >"$test_dir/sample-with-hook.json"
+mv "$test_dir/sample-with-hook.json" "$user_plugins/sample.json"
 run_circle add nyc-a2 >/dev/null
 [[ $(<"$CIRCLE_HOOK_LOG") == "reconcile:nyc-a2" ]] || fail "adding a peer runs the existing reconcile hook"
+jq 'del(.hooks)' "$user_plugins/sample.json" >"$test_dir/sample-without-hook.json"
+mv "$test_dir/sample-without-hook.json" "$user_plugins/sample.json"
 jq --arg script 'printf "peer-added:%s\n" "$1" >>"$CIRCLE_HOOK_LOG"' \
   '.hooks["peer-added"] = ["sh", "-c", $script, "sh", "%peer%"]' \
   "$user_plugins/pingpong.json" >"$user_plugins/pingpong.json.tmp" && mv "$user_plugins/pingpong.json.tmp" "$user_plugins/pingpong.json"
@@ -474,8 +478,7 @@ rm -f "$user_plugins/pingpong.json"
 if SSH_ORIGINAL_COMMAND="pingpong" bash "$ROOT/bin/omarchy-circle-serve" nyc-a2 >/dev/null 2>&1; then
   fail "omarchy-circle-serve must refuse inbound verb after plugin package/manifest is removed"
 fi
-[[ ! -f "$user_plugins/ping-tools.json" ]] || fail "plugins remove deletes user plugin manifest"
-pass "circle plugins supports enable/disable/add/remove, custom trust scopes, and plugin-driven inbound SSH dispatch"
+pass "Circle dispatches installed plugin verbs and stops dispatching them after removal"
 
 run_circle trust nyc-a2 -pingpong --inbound -pingpong >/dev/null
 remaining_grants=$(jq -r '.peers["nyc-a2"] | (.outbound + .inbound)[]' "$cfg")

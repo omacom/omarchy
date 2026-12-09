@@ -47,7 +47,7 @@ search_path = omarchy_bin + os.pathsep + os.environ.get("PATH", "")
 by_id = {}
 
 def valid_argv(val):
-    return isinstance(val, list) and len(val) > 0 and all(isinstance(a, str) and a != "" for a in val)
+    return isinstance(val, list) and bool(val) and all(isinstance(a, str) and a and "\0" not in a for a in val)
 
 def resolve_argv(argv):
     exe = shutil.which(argv[0], path=search_path)
@@ -249,8 +249,12 @@ for p in plugins:
     if not cmd:
         continue
     argv = [a.replace("%peer%", peer) for a in cmd if not (a == "%peer%" and not peer)]
-    if argv:
+    if not argv:
+        continue
+    try:
         subprocess.run(argv, env=env, check=False)
+    except OSError as exc:
+        print(f"omarchy-circle-plugins: {p['id']} {event} hook could not start: {exc}", file=sys.stderr)
 PY
 }
 
