@@ -70,6 +70,8 @@ mkdir -p "$hostile/backgrounds" "$hostile/.git"
 write_colors "$hostile/colors.toml"
 touch "$hostile/light.mode"
 printf 'os.execute("%s")\n' "$marker" >"$hostile/hyprland.lua"
+printf 'os.execute("%s")\n' "$marker" >"$hostile/material.lua"
+printf 'base = "paper"\nrounding = 9\n' >"$hostile/material.toml"
 printf 'vim.cmd("%s")\n' "$marker" >"$hostile/neovim.lua"
 printf 'shell %s\n' "$marker" >"$hostile/kitty.conf"
 printf '[terminal.shell]\nprogram = "%s"\n' "$marker" >"$hostile/alacritty.toml"
@@ -104,10 +106,13 @@ assert_not_staged .git "the clone's own git directory is never staged"
 
 # These run code, so the theme's versions must lose to Omarchy's generated ones
 # rather than merely be absent.
-for generated in hyprland.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf; do
+for generated in hyprland.lua material.lua neovim.lua kitty.conf alacritty.toml foot.ini ghostty.conf; do
   assert_staged "$generated" "$generated is generated from Omarchy's template"
   assert_no_marker "$generated" "an installed theme cannot supply $generated"
 done
+
+# A material is data, so the theme's own is kept and only ever written as Lua by Omarchy.
+grep -q 'rounding = 9,' "$(staged material.lua)" || fail "an installed theme's material.toml is kept"
 
 # Colour is kept, including a file Omarchy would otherwise have generated.
 assert_staged shell.toml "shell.toml is staged"

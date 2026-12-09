@@ -1,0 +1,26 @@
+# Liquid glass: Hyprland's acrylic blur bends the light at a curved rim, which
+# stands in for a border. The glass is tinted with the theme's own background,
+# so it reads on light and dark themes alike.
+border_size = 0
+rounding = 24
+rounding_power = 3.5
+gaps_in = 10
+gaps_out = 20
+shadow_range = 38
+shadow_power = 3
+shadow_lift = 10
+shadow_sharp = false
+shadow_alpha = 0.45
+blur_variant = "acrylic"
+blur_size = 4
+blur_passes = 2
+blur_vibrancy = 0.25
+blur_contrast = 1.04
+blur_brightness = 0.92
+acrylic_bulb = 38
+acrylic_refraction = 40
+acrylic_aberration = 0.22
+acrylic_clarity = 0.36
+acrylic_tint_alpha = 0.55
+surface_alpha = 0.38
+motion = "spring"

@@ -1,0 +1,23 @@
+# Etched glass: Hyprland's cellular frost blur, rough to the touch.
+border_size = 1
+rounding = 14
+rounding_power = 2.8
+gaps_in = 8
+gaps_out = 16
+shadow_range = 32
+shadow_power = 3
+shadow_lift = 8
+shadow_sharp = false
+shadow_alpha = 0.40
+blur_variant = "frost"
+blur_size = 5
+blur_passes = 2
+blur_noise = 0.02
+blur_contrast = 1.05
+blur_brightness = 0.90
+blur_vibrancy = 0.35
+glass_size = 18
+glass_refraction = 20
+glass_roughness = 1.0
+surface_alpha = 0.46
+motion = "glide"
