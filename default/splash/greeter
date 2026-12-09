@@ -32,4 +32,13 @@ fi
 # mode, which ignores --config and so has no greeter. greetd starts a new
 # greeter when this one ends, however it ends. Its output goes to the journal,
 # as login-session's does, rather than onto the console greetd started it on.
+# Aquamarine reads the connector's DRM panel orientation but Hyprland does not
+# apply it. Ask the boot splash's daemon, which reads the same property, so a
+# portrait panel's login screen is not sideways.
+panel_rotation=""
+if [[ -x /usr/lib/omarchy-splash/omarchy-splashd ]]; then
+  panel_rotation=$(/usr/lib/omarchy-splash/omarchy-splashd --print-rotation 2>/dev/null) || panel_rotation=""
+fi
+export OMARCHY_PANEL_ROTATION=$panel_rotation
+
 exec systemd-cat --identifier=omarchy-greeter Hyprland --config /usr/share/omarchy/default/splash/greeter.lua
