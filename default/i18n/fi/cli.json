@@ -562,6 +562,8 @@
   "update.systemPackages": "Päivitä järjestelmäpaketit",
   "update.waitingKeyringSync": "Odotetaan %1:n valmistumista ennen päivittämistä...",
   "update.whatsNew": "Uutta: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Äänimallia ei ole vielä määritetty. Aja 'omarchy models use best voice' päätteessä.",
   "weather.status": "%1  ·  Lämpö %2  ·  Tuuli %3",
   "weather.unavailable": "Sää ei ole saatavilla",
   "webapp.iconPlaceholder": "Faviconia ei saatu haettua automaattisesti. Anna PNG-kuvakkeen URL tai kuvakkeen nimi",

@@ -571,6 +571,8 @@
   "update.systemPackages": "Aktualizovať systémové balíčky",
   "update.waitingKeyringSync": "Čaká sa na dokončenie %1 pred aktualizáciou...",
   "update.whatsNew": "Čo je nové: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Hlasový model zatiaľ nie je nastavený. Spustite v termináli príkaz 'omarchy models use best voice'.",
   "weather.status": "%1  ·  Teplota %2  ·  Vietor %3",
   "weather.unavailable": "Počasie nedostupné",
   "webapp.iconPlaceholder": "Nepodarilo sa automaticky stiahnuť favicon. Zadajte URL PNG ikony alebo názov ikony",

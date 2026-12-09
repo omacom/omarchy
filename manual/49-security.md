@@ -33,18 +33,33 @@ Some machines have to start with nobody there to type the disk password: a remot
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 
+## SSH keys
+
+Every computer with a TPM, the security chip built into most laptops since 2016, can have an SSH key of its own, bound to that chip. Nothing secret is ever copied between your computers, and losing a laptop means removing one key. Run `omarchy security ssh key` to see this computer's public key. The first time, it creates one.
+
+The key works without a passphrase or a prompt, and its file is useless on any other machine, so it can't be copied off and used elsewhere. A program running as you on this computer can still use it while it runs. TPM keys are ECDSA, not Ed25519, which GitHub and OpenSSH both accept.
+
+A computer without a TPM, such as an Apple Silicon Mac, gets no key from Omarchy. Bring your own, with a passphrase.
+
+To use the key between your computers, sign in with `gh auth login` to show Publish and Revoke in the SSH menu.
+
+1. Pick _Setup > Security > SSH > Publish SSH Key to GitHub_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
+2. On a computer you want to log in to, pick _Setup > Security > SSH > Allow SSH Logins_ and choose to grab your keys from GitHub.
+3. When you add or retire a computer, pick _Setup > Security > SSH > Sync SSH Keys from GitHub_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone. Each account is pinned to its GitHub account ID, so if someone else ever takes over your username, sync refuses rather than let their keys in. After renaming your own account, sync the new name.
+
+To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke SSH Key on GitHub_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
+
+If every key on a synced account already has local SSH restrictions, sync records its GitHub account ID in a `# omarchy-ssh-sync` comment in `~/.ssh/authorized_keys`. Remove that comment to stop syncing while keeping your restricted keys.
+
+GitHub removes keys that haven't been used with it for a year. A computer that only ever logs in to your other computers will drop off that way, and the next sync removes its access.
+
 ## SSH agent
 
-If your SSH key has a passphrase, you're asked for it every time you `ssh` or `git push`. An SSH agent holds the unlocked key for you, so you type the passphrase once. Omarchy doesn't run one out of the box, but it's one step to turn on:
+On a computer with a TPM, Omarchy runs an SSH agent out of the box: the TPM agent, which holds this computer's key. Other keys you add with `ssh-add` go on to OpenSSH's own agent behind it, so one agent serves both, and you type a key's passphrase once per login.
 
-1. Pick _Setup > Security > SSH Agent_ in the Omarchy menu.
-2. Log out and back in, so every app knows about it.
+If you set up the older gcr agent before, Omarchy left it alone. Pick _Setup > Security > SSH > Switch SSH to TPM_ to move over, then log out and back in. It creates this computer's key, and if `~/.ssh/config` sends ssh to gcr, it points that line at the TPM agent and keeps the old file as `~/.ssh/config.bak`. Run `ssh-add path/to/private-key` after each login to unlock a key that gcr used to unlock from your keyring.
 
-The first time you use a key with a passphrase, a dialog asks for it, with the option to remember it in your keyring so you're not asked again.
-
-To turn it off, pick _Remove > Services > SSH Agent_, and log out and back in.
-
-If you use 1Password for your SSH keys, you don't need this. 1Password has its own agent.
+If you use 1Password for SSH, its `IdentityAgent` line in `~/.ssh/config` sends ssh past this computer's key, and `omarchy security ssh key` says so. Remove that line to use the TPM key, or keep both: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` shows how to let the TPM agent reach 1Password's keys too.
 
 ## The firewall
 
@@ -59,7 +74,7 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 
 Two more things are locked down that you might expect to be open:
 
-- **SSH is off** until you turn it on via _Setup > Security > SSHD_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force).
+- **SSH is off** until you turn it on via _Setup > Security > SSH > Allow SSH Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force). _Stop SSH Logins_ in the same menu turns it off again.
 - **Docker can't open ports to the world by accident.** Omarchy uses the [ufw-docker](https://github.com/chaifeng/ufw-docker) setup to keep your containers from being exposed.
 
 ## Where your software comes from

@@ -717,6 +717,14 @@
   "tray.title": "Ikon baki",
   "tray.unknown": "Tidak diketahui",
   "tray.unpin": "Lepas sematan",
+  "voice.error": "Kesalahan Suara",
+  "voice.idle": "Siaga",
+  "voice.listening": "Mendengarkan",
+  "voice.speaking": "Berbicara",
+  "voice.tasks": {
+    "other": "%1 tugas"
+  },
+  "voice.thinking": "Berpikir",
   "weather.feels": "TERASA",
   "weather.fetching": "Mengambil prakiraan…",
   "weather.humid": "LEMBAP",

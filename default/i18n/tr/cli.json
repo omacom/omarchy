@@ -562,6 +562,8 @@
   "update.systemPackages": "Sistem paketlerini güncelle",
   "update.waitingKeyringSync": "Güncellemeden önce %1 işleminin bitmesi bekleniyor...",
   "update.whatsNew": "Yenilikler: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Henüz bir ses modeli kurulmadı. Terminalde 'omarchy models use best voice' komutunu çalıştırın.",
   "weather.status": "%1  ·  Sıcaklık %2  ·  Rüzgar %3",
   "weather.unavailable": "Hava durumu kullanılamıyor",
   "webapp.iconPlaceholder": "Favicon otomatik alınamadı. PNG simge URL'si veya simge adı girin",

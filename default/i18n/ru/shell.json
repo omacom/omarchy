@@ -759,6 +759,17 @@
   "tray.title": "Значки трея",
   "tray.unknown": "Неизвестно",
   "tray.unpin": "Открепить",
+  "voice.error": "Ошибка голоса",
+  "voice.idle": "Ожидание",
+  "voice.listening": "Слушает",
+  "voice.speaking": "Говорит",
+  "voice.tasks": {
+    "few": "%1 задачи",
+    "many": "%1 задач",
+    "one": "%1 задача",
+    "other": "%1 задачи"
+  },
+  "voice.thinking": "Думает",
   "weather.feels": "ОЩУЩАЕТСЯ",
   "weather.fetching": "Загрузка прогноза…",
   "weather.humid": "ВЛАЖНОСТЬ",
