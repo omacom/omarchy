@@ -140,3 +140,27 @@ grep -Fq "polkit would not ask this session" "$test_tmp/output" ||
 grep -Fxq "$stock_line" "$pam_sudo" || fail "a failed setup puts sudo's earlier stack back"
 [[ ! -e $policy ]] || fail "a failed setup takes its action back"
 pass "a setup polkit would not ask for puts everything back and cleans up"
+
+# The setup's install -D creates /etc/polkit-1/actions where Arch has none, so
+# the removal takes it away again, and only while nothing else is in it.
+reset_run
+TEST_SUDO_CACHED=1 run_setup || fail "the setup succeeds before the removal" "$(cat "$test_tmp/output")"
+TEST_SUDO_CACHED=1 run_remove || fail "the removal succeeds" "$(cat "$test_tmp/output")"
+[[ ! -e $policy ]] || fail "the removal deletes the dialog's action"
+[[ ! -e $policy_dir ]] || fail "the removal takes an empty actions directory with it"
+grep -Fxq "$stock_line" "$pam_sudo" || fail "the removal takes the dialog's lines out"
+pass "the removal takes the actions directory it left empty with it"
+
+reset_run
+TEST_SUDO_CACHED=1 run_setup || fail "the setup succeeds before the removal" "$(cat "$test_tmp/output")"
+: >"$policy_dir/another.policy"
+TEST_SUDO_CACHED=1 run_remove || fail "the removal succeeds with another action there" "$(cat "$test_tmp/output")"
+[[ ! -e $policy ]] || fail "the removal deletes the dialog's action"
+[[ -f $policy_dir/another.policy ]] || fail "the removal leaves another action in place"
+pass "the removal leaves an actions directory another action still uses"
+
+# A second removal has nothing left to take away, and still finishes.
+rm -rf "$policy_dir"
+TEST_SUDO_CACHED=1 run_remove || fail "the removal runs again with nothing left" "$(cat "$test_tmp/output")"
+grep -Fxq "$stock_line" "$pam_sudo" || fail "the second removal leaves sudo's stack alone"
+pass "the removal runs again with nothing left to remove"
