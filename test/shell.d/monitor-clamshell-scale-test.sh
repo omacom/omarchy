@@ -66,6 +66,7 @@ SH
 
 cat >"$stub_bin/omarchy-hw-laptop-closed" <<'SH'
 #!/bin/bash
+[[ -n ${OMARCHY_TEST_LID_LOG:-} ]] && printf 'lid-check\n' >>"$OMARCHY_TEST_LID_LOG"
 [[ ${OMARCHY_TEST_LID_CLOSED:-false} == "true" ]]
 SH
 
@@ -92,6 +93,7 @@ run_clamshell() {
     OMARCHY_TEST_LID_CLOSED="${OMARCHY_TEST_LID_CLOSED:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
+    OMARCHY_TEST_LID_LOG="${OMARCHY_TEST_LID_LOG:-}" \
     OMARCHY_DRM_PATH="${OMARCHY_DRM_PATH:-$test_tmp/no-drm}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
@@ -331,11 +333,16 @@ OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EX
   expect_sync "clamshell recovery skips DRM reload while external display stays connected" 1.25 - \
   '!reload' '!disabled = false' '!dpms' <<<"$internal_config"
 
-OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_LID_CLOSED=true \
+lid_log="$test_tmp/lid.log"
+: >"$lid_log"
+OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_LID_CLOSED=true OMARCHY_TEST_LID_LOG="$lid_log" \
   expect_sync "clamshell recovery does not wake DRM-disabled panel while lid is closed" 1.25 - \
   '!reload' '!dpms' <<<"$internal_config"
+[[ -s $lid_log ]] && pass "clamshell recovery checks lid state when DRM connector is disabled" || fail "clamshell recovery checks lid state when DRM connector is disabled" "lid check was skipped"
 
 printf 'enabled\n' >"$drm_dir/card0-eDP-1/enabled"
-OMARCHY_DRM_PATH="$drm_dir" \
+: >"$lid_log"
+OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_LID_LOG="$lid_log" \
   expect_sync "clamshell recovery stays a no-op when DRM already reports panel enabled" 1.25 - \
   '!reload' '!scale = ' '!dpms' <<<"$internal_config"
+[[ ! -s $lid_log ]] && pass "clamshell recovery skips lid check when DRM already reports panel enabled" || fail "clamshell recovery skips lid check when DRM already reports panel enabled" "$(<"$lid_log")"

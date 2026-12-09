@@ -316,7 +316,7 @@ enable_internal() {
     changed=1
   fi
 
-  if ! omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! other_output_enabled && internal_drm_disabled; then
+  if internal_drm_disabled && ! omarchy-hw-external-monitors && ! other_output_enabled && ! omarchy-hw-laptop-closed; then
     drm_recovery=1
     changed=1
   fi
