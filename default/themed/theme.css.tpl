@@ -11,6 +11,7 @@
   --omarchy-muted: {{ muted }};
   --omarchy-accent: {{ accent }};
   --omarchy-selection: {{ selection }};
+  --omarchy-selection-background: {{ selection_background }};
 
   --omarchy-surface-4: {{ mix background foreground 4% }};
   --omarchy-surface-8: {{ mix background foreground 8% }};

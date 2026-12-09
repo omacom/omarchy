@@ -9,7 +9,7 @@
   --text-normal: var(--omarchy-foreground);
 
   /* Selection colors */
-  --text-selection: var(--omarchy-selection);
+  --text-selection: var(--omarchy-selection-background);
 
   /* Border color */
   --background-modifier-border: var(--omarchy-muted);
