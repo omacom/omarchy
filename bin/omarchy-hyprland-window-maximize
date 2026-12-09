@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle maximizing a window
+# omarchy:args=[window-address]
+
+# The active window when given no address. Hyprland hides the other windows on
+# a workspace the moment one enters maximized mode and fades them back in when
+# it leaves, flashing the wallpaper behind a floating window unless the
+# workspace skips that transition's animation.
+clients=$(hyprctl clients -j) || exit 1
+
+if [[ -n ${1:-} ]]; then
+  ADDRESS=$1
+  WORKSPACE=$(jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | .workspace.id) // empty' <<<"$clients")
+else
+  read -r ADDRESS WORKSPACE < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "")"')
+fi
+
+[[ -n $ADDRESS && $WORKSPACE =~ ^-?[0-9]+$ ]] || exit 1
+
+mapfile -t WINDOWS < <(
+  jq -r --arg address "$ADDRESS" --argjson workspace "$WORKSPACE" '
+    [.[] | select((.mapped // true) and (.address == $address or .workspace.id == $workspace)) | .address | select(type == "string" and length > 0)] | unique[]
+  ' <<<"$clients"
+)
+(( ${#WINDOWS[@]} > 0 )) || WINDOWS=("$ADDRESS")
+
+enable_batch=()
+reset_batch=()
+for window in "${WINDOWS[@]}"; do
+  enable_batch+=("dispatch hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", window = \"address:$window\" })")
+  reset_batch+=("dispatch hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", window = \"address:$window\" })")
+done
+enable_batch+=("dispatch hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", window = \"address:$ADDRESS\" })")
+
+printf -v batch '%s ; ' "${enable_batch[@]}"
+hyprctl --batch "${batch% ; }" >/dev/null || exit 1
+
+sleep 0.05
+printf -v batch '%s ; ' "${reset_batch[@]}"
+hyprctl --batch "${batch% ; }" >/dev/null

@@ -295,8 +295,14 @@ hl = {
       if action.relative == false then
         target[action.geometry] = { x = action.x, y = action.y }
       end
+    elseif action.kind == "prop" then
+      target.props = target.props or {}
+      target.props[action.prop] = action.value
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
+        if action.action == "unset" then
+          target.unmaximized_with_no_anim = target.props and target.props.no_anim == "1"
+        end
         target.fullscreen = action.action == "unset" and 0 or 1
       end
     elseif action.tag then
@@ -325,6 +331,7 @@ hl = {
       center = function(spec) spec.kind = "place" return spec end,
       move = function(spec) spec.kind = "place" spec.geometry = "at" return spec end,
       fullscreen = function(spec) spec.kind = "fullscreen" return spec end,
+      set_prop = function(spec) spec.kind = "prop" return spec end,
     },
   },
   on = function(event, callback)
@@ -556,6 +563,8 @@ local tiled_max = window("0x2", 2, { fullscreen = 1 })
 local opening = window("0x3", 1, { floating = true })
 state().subscriptions["window.open"][1](opening)
 assert(maximized.fullscreen == 0, "a maximized window stayed maximized when another opened on its floating workspace")
+assert(maximized.unmaximized_with_no_anim, "unmaximizing for a new window did not suppress the workspace transition animation")
+assert(maximized.props and maximized.props.no_anim == "unset" and opening.props and opening.props.no_anim == "unset", "no_anim stayed set after unmaximizing")
 local next_door = window("0x4", 2)
 state().subscriptions["window.open"][1](next_door)
 assert(tiled_max.fullscreen == 1, "a maximized window on a tiled workspace was unmaximized")
@@ -770,6 +779,38 @@ run omarchy-hyprland-window-tile 0xabc
 [[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 2 ]] ||
   fail "the tile button's hint shows once, after one that was dropped" "$(cat "$fake/commands.log")"
 pass "the tile button tiles its window and explains the way back once"
+
+# Toggling maximize suppresses animations across the target workspace only, then
+# clears the override so closing or moving windows later animates normally.
+reset_logs
+cat >"$fake/clients.json" <<'EOF'
+[
+  { "address": "0xabc", "workspace": { "id": 2 } },
+  { "address": "0xdef", "workspace": { "id": 2 } },
+  { "address": "0x999", "workspace": { "id": 4 } }
+]
+EOF
+printf '{ "address": "0xdef", "workspace": { "id": 2 } }\n' >"$fake/activewindow.json"
+run omarchy-hyprland-window-maximize 0xabc
+[[ $(wc -l <"$fake/hyprctl.log") == 2 ]] ||
+  fail "maximize runs one batch for the toggle and one to clear no_anim" "$(cat "$fake/hyprctl.log")"
+first_batch=$(sed -n '1p' "$fake/hyprctl.log")
+second_batch=$(sed -n '2p' "$fake/hyprctl.log")
+[[ $first_batch == *'prop = "no_anim", value = "1", window = "address:0xabc"'* &&
+  $first_batch == *'prop = "no_anim", value = "1", window = "address:0xdef"'* &&
+  $first_batch != *'address:0x999'* &&
+  $first_batch == *'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0xabc" })'* ]] ||
+  fail "maximize suppresses animation on the target workspace before toggling" "$first_batch"
+[[ $second_batch == *'prop = "no_anim", value = "unset", window = "address:0xabc"'* &&
+  $second_batch == *'prop = "no_anim", value = "unset", window = "address:0xdef"'* &&
+  $second_batch != *'address:0x999'* ]] ||
+  fail "maximize clears no_anim on the target workspace after toggling" "$second_batch"
+reset_logs
+run omarchy-hyprland-window-maximize
+grep -qF 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0xdef" })' "$fake/hyprctl.log" ||
+  fail "maximize targets the active window when given no address" "$(cat "$fake/hyprctl.log")"
+printf '[]\n' >"$fake/clients.json"
+pass "maximize suppresses workspace fade flashes and restores animation overrides"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,
