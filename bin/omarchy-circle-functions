@@ -496,7 +496,7 @@ circle_export_roster() {
     self_ts_ip=$(jq -r '(.Self.TailscaleIPs // []) | (map(select(test("^[0-9]+\\."))) | .[0]) // .[0] // ""' <<<"$ts_json" 2>/dev/null || true)
     self_ts_dns=$(jq -r '(.Self.DNSName // "" | sub("\\.$"; "") | ascii_downcase)' <<<"$ts_json" 2>/dev/null || true)
   fi
-  if [[ -e /var/run/avahi-daemon/socket ]] || omarchy-cmd-present avahi-daemon; then
+  if [[ -S /run/avahi-daemon/socket ]]; then
     self_lan="$(uname -n | tr '[:upper:]' '[:lower:]').local"
   fi
   self_host_key=$(circle_self_host_key || true)
@@ -708,7 +708,7 @@ circle_merge_roster() {
 }
 
 circle_ensure_refresh_timer() {
-  if [[ -n ${OMARCHY_CIRCLE_NO_TIMER:-} ]] || ! omarchy-cmd-present systemctl; then
+  if [[ -n ${OMARCHY_CIRCLE_NO_TIMER:-} ]]; then
     return 0
   fi
   local unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
