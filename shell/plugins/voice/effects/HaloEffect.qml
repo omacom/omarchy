@@ -263,7 +263,7 @@ Item {
       id: kicker
       readonly property real pairHeight: height + Style.space(5) + captionText.contentHeight
       anchors.right: glow.left
-      anchors.rightMargin: -Style.space(12)
+      anchors.rightMargin: Style.space(4)
       y: Math.round(glow.y + (glow.height - (effect.hasCaption ? pairHeight : height)) / 2)
       spacing: Style.space(8)
 
@@ -362,7 +362,7 @@ Item {
       anchors.right: kicker.right
       anchors.top: kicker.bottom
       anchors.topMargin: Style.space(5)
-      width: Math.min(effect.wordsWidth, stage.width - glow.width)
+      width: Math.min(effect.wordsWidth, stage.width - glow.width - kicker.anchors.rightMargin)
       horizontalAlignment: Text.AlignRight
       wrapMode: Text.Wrap
       maximumLineCount: 3
