@@ -16,13 +16,29 @@ for tool in bash cat sed tail; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 ln -s "$ROOT/bin/omarchy-cmd-present" "$tmp/sys/omarchy-cmd-present"
-# Not an Apple Silicon Mac, until the Mac case below says otherwise.
-printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
-chmod +x "$tmp/bin/omarchy-hw-aarch64-apple"
+cat >"$tmp/bin/omarchy-hw-platform" <<'SH'
+#!/bin/bash
+exit_status=${DISCOVERY_STATUS:-0}
+(( exit_status == 0 )) || exit "$exit_status"
+printf '%s\n' "${HARDWARE_PLATFORM:-x86}"
+SH
+# Keep predicate boundaries present too: the regression must fail on old code
+# because it mishandles discovery failure, not because a fixture vanished.
+for family in apple googlebook; do
+  cat >"$tmp/bin/omarchy-hw-aarch64-$family" <<'SH'
+#!/bin/bash
+platform=$(omarchy-hw-platform) || exit $?
+[[ $platform == "aarch64-${0##*-}" ]]
+SH
+  chmod +x "$tmp/bin/omarchy-hw-aarch64-$family"
+done
+chmod +x "$tmp/bin/omarchy-hw-platform"
 
 backend() {
-  env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
-    OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" "$@" | paste -sd' ' -
+  local result
+  result=$(env PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" \
+    OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" "$ROOT/bin/omarchy-boot-backend" "$@") || return $?
+  printf '%s' "${result//$'\n'/ }"
 }
 
 [[ $(backend) == none ]] || fail "a machine with no boot tooling has none" "$(backend)"
@@ -46,8 +62,7 @@ rm "$tmp/store/state"
 
 # An Apple Silicon Mac has Limine's tools from its boot package, and boots
 # Limine only once it carries the gate marker.
-printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
-chmod +x "$tmp/bin/omarchy-hw-aarch64-apple"
+export HARDWARE_PLATFORM=aarch64-apple
 [[ $(OMARCHY_LIMINE_GATE="$tmp/limine.enabled" backend) == none ]] ||
   fail "a Mac that has not activated Limine has none" "$(OMARCHY_LIMINE_GATE="$tmp/limine.enabled" backend)"
 touch "$tmp/limine.enabled"
@@ -101,13 +116,12 @@ grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log
   fail "Limine refresh stops after a failed copy" "$(<"$tmp/sudo.log")"
 pass "Limine refresh stops after a failed copy"
 
-printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
+export HARDWARE_PLATFORM=x86
 pass "an Apple Silicon Mac boots Limine only once it activated it"
 
 # The Googlebook cannot use either UEFI loader, even with their tools and
 # markers installed. Neither a stale switch phase nor --managed changes that.
-printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-hw-aarch64-googlebook"
-chmod +x "$tmp/bin/omarchy-hw-aarch64-googlebook"
+export HARDWARE_PLATFORM=aarch64-googlebook
 touch "$tmp/marker"
 for phase in absent active promoted staged trial trial-failed; do
   rm -f "$tmp/store/state"
@@ -115,7 +129,21 @@ for phase in absent active promoted staged trial trial-failed; do
   [[ $(backend) == none && $(backend --managed) == none ]] ||
     fail "a Googlebook rejects incidental UEFI boot state ($phase)"
 done
-rm -f "$tmp/store/state" "$tmp/bin/omarchy-hw-aarch64-googlebook"
+# Discovery failures cannot select either incidental loader or emit even "none".
+for discovery_status in 1 126 127; do
+  if DISCOVERY_STATUS=$discovery_status backend --managed >"$tmp/out" 2>"$tmp/error"; then
+    fail "failed platform discovery must fail backend selection ($discovery_status)"
+  fi
+  [[ ! -s $tmp/out ]] || fail "failed discovery must not print a usable backend"
+done
+mv "$tmp/bin/omarchy-hw-platform" "$tmp/bin/detector.saved"
+if backend >"$tmp/out" 2>"$tmp/error"; then
+  fail "a missing platform detector must fail backend selection"
+fi
+[[ ! -s $tmp/out ]] || fail "a missing detector must not select stale UEFI state"
+mv "$tmp/bin/detector.saved" "$tmp/bin/omarchy-hw-platform"
+export HARDWARE_PLATFORM=x86
+rm -f "$tmp/store/state"
 pass "a Googlebook always uses its platform boot chain, never incidental UEFI tooling"
 
 rm "$tmp/bin/limine-entry-tool"

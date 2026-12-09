@@ -122,8 +122,23 @@ cat >"$googlebook_bin/omarchy-lifecycle-dispatch" <<'SH'
 echo "verify $*" >>"$CALLS"
 exit "${GOOGLEBOOK_VERIFY_STATUS:-0}"
 SH
-printf '#!/bin/bash\necho none\n' >"$googlebook_bin/omarchy-boot-backend"
-printf '#!/bin/bash\nexit 0\n' >"$googlebook_bin/omarchy-hw-aarch64-googlebook"
+cat >"$googlebook_bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+exit_status=${BACKEND_STATUS:-0}
+(( exit_status == 0 )) || exit "$exit_status"
+echo none
+SH
+cat >"$googlebook_bin/omarchy-hw-platform" <<'SH'
+#!/bin/bash
+exit_status=${DISCOVERY_STATUS:-0}
+(( exit_status == 0 )) || exit "$exit_status"
+echo aarch64-googlebook
+SH
+cat >"$googlebook_bin/omarchy-hw-aarch64-googlebook" <<'SH'
+#!/bin/bash
+platform=$(omarchy-hw-platform) || exit $?
+[[ $platform == aarch64-googlebook ]]
+SH
 chmod +x "$googlebook_bin/"*
 rebuild_googlebook() {
   : >"$test_tmp/calls"
@@ -140,13 +155,26 @@ fi
 if GOOGLEBOOK_VERIFY_STATUS=1 rebuild_googlebook; then
   fail "an unverified Googlebook partition rebuild fails"
 fi
+for discovery_status in 1 126 127; do
+  if BACKEND_STATUS=$discovery_status rebuild_googlebook; then
+    fail "failed backend discovery cannot report a successful rebuild ($discovery_status)"
+  fi
+  [[ ! -s $test_tmp/calls ]] || fail "failed backend discovery must run no image writer"
+  if DISCOVERY_STATUS=$discovery_status rebuild_googlebook; then
+    fail "failed platform discovery on backend none cannot report success ($discovery_status)"
+  fi
+  [[ ! -s $test_tmp/calls ]] || fail "failed platform discovery must run no image writer"
+done
+if env PATH="$test_tmp/no-commands" /bin/bash "$ROOT/bin/omarchy-boot-rebuild" >"$test_tmp/out" 2>&1; then
+  fail "a missing backend discovery command cannot report a successful rebuild"
+fi
 rebuild_googlebook linux-lts || fail "a Googlebook rebuild of another kernel runs" "$(cat "$test_tmp/out")"
 [[ ! -s $test_tmp/calls ]] || fail "a Googlebook builds nothing for a kernel its firmware doesn't boot" "$(cat "$test_tmp/calls")"
 printf '#!/bin/bash\necho "googlebook-boot $*" >>"$CALLS"\nexit 1\n' >"$googlebook_bin/omarchy-googlebook-boot"
 if rebuild_googlebook; then
   fail "a failed Googlebook rebuild fails" "$(cat "$test_tmp/out")"
 fi
-printf '#!/bin/bash\nexit 1\n' >"$googlebook_bin/omarchy-hw-aarch64-googlebook"
+printf '#!/bin/bash\necho x86\n' >"$googlebook_bin/omarchy-hw-platform"
 rebuild_googlebook || fail "a machine with no loader that isn't a Googlebook runs" "$(cat "$test_tmp/out")"
 [[ ! -s $test_tmp/calls ]] || fail "a machine with no loader that isn't a Googlebook builds nothing" "$(cat "$test_tmp/calls")"
 pass "a Googlebook rebuilds through its board tool and verifies the partitions afterward"
