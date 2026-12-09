@@ -139,10 +139,16 @@ set_theme beta
 grep -q '^shell: background themeTransition ' "$log" || fail "cycling to a background without an intro uses the normal still transition"
 ! grep -q ' playThemeIntro ' "$log" || fail "cycling to a background without an intro plays none"
 set_theme beta
-handed_over "$road $clip true" || fail "cycling to a background with an intro plays it" "$(cat "$log")"
+[[ $(readlink "$state/background") == "$road" ]] || fail "reselecting again cycles back to the intro background"
+! grep -q ' playThemeIntro ' "$log" || fail "same-theme cycling plays no intro without the selection opt-in" "$(cat "$log")"
+set_theme beta
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-toggle" background-intros-on-select on
+set_theme beta
+handed_over "$road $clip true" || fail "same-theme cycling plays a background's intro once opted in" "$(cat "$log")"
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-toggle" background-intros-on-select off
 OMARCHY_THEME_SKIP_BACKGROUND=1 set_theme alpha
 ! grep -q ' playThemeIntro ' "$log" || fail "theme refresh does not play an intro"
-pass "same-theme cycling plays the next background's intro and refresh keeps the still"
+pass "same-theme cycling respects the selection opt-in and refresh keeps the still"
 
 printf '%s\n' "$road" >"$home/.local/state/omarchy/theme-backgrounds/beta"
 mkdir -p "$home/.local/state/omarchy/toggles"
