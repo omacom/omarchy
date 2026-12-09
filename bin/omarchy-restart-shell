@@ -86,14 +86,22 @@ fi
 # A restart takes the bar and wallpaper away and brings them back, and every
 # window resizes around the bar both times. The restart cover holds a still of
 # each screen over all that and fades into the fresh shell on the way out
-# (shell/restart-cover.qml). It quits at once where it has no display to cover,
-# and a session stuck behind the lock failsafe has no desktop to hold.
+# (shell/restart-cover.qml). A caller outside the session (ssh, a systemd unit)
+# has no WAYLAND_DISPLAY, so it takes the newest compositor socket as
+# omarchy-shell does. With no display the cover is skipped, as Qt would abort
+# on the xcb fallback. A session stuck behind the lock failsafe has no desktop
+# to hold.
 # Its socket appears once it has every still, and a line written there reveals.
+cover_display=${WAYLAND_DISPLAY:-}
+if [[ -z $cover_display ]]; then
+  cover_display=$(ls -t "${XDG_RUNTIME_DIR:-/run/user/$UID}"/wayland-[0-9]* 2>/dev/null | grep -v '\.lock$' | head -n1)
+  cover_display=${cover_display##*/}
+fi
 cover_socket="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
 
-if (( relock == 0 )); then
+if (( relock == 0 )) && [[ -n $cover_display ]]; then
   rm -f "$cover_socket"
-  quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
+  WAYLAND_DISPLAY=$cover_display quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
   trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 
