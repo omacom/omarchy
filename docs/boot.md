@@ -4,24 +4,18 @@ New full-disk UEFI x86 installs default to systemd-boot. Free-space installs bes
 
 ## BIOS/MBR installs (Limine)
 
-BIOS-only firmware has no UEFI, so systemd-boot is not an option and the install stays on Limine. The ISO's install path still works; after it finishes, verify the boot setup instead of assuming it.
+A full-disk BIOS/MBR install uses Limine with a FAT `/boot` partition and a Btrfs root. The installer copies `limine-bios.sys` to `/boot/limine/` and runs `limine bios-install` on the whole disk. Omarchy's switch to systemd-boot and Secure Boot require UEFI.
 
-**Layout.** A BIOS/MBR disk with a small vfat `/boot` and a Btrfs root (typically `@` on the root partition) is the supported shape. `limine bios-install /dev/sdX` writes the BIOS boot sector and the Limine files; the installer's finalization does this. Do not expect an EFI fallback or an NVRAM entry to be involved.
+**Check the boot entry.** Use a root shell on the installed system. From the live ISO, unlock the root if encrypted, mount its `@` subvolume at `/mnt` and its boot partition at `/mnt/boot`, then run `arch-chroot /mnt`.
 
-**Verify before rebooting.** From a TTY on the installed system (from the live ISO, `arch-chroot` into the mounted installation with its `/boot` mounted inside first, so the helpers inspect the installed root, not the ISO):
+- `omarchy-boot-backend` should print `limine`. Check that `/boot/limine/limine-bios.sys` exists.
+- Inspect `default_entry` in `/boot/limine.conf` and find the entry it selects. Its `path:` and `module_path:` lines should reference the kernel and initramfs on `/boot`. Read `cmdline:` in that entry and compare the root device and subvolume with `findmnt -no SOURCE,OPTIONS /` and `/etc/fstab`. On an encrypted install, check that the unlock parameter names the LUKS device and that `root=` points to the mapper it opens. The live root uses `rootflags=subvol=@`.
+- `limine-entry-tool --get-cmdline linux-omarchy` shows the command line a rebuild would use for `linux-omarchy`. Substitute the package base of the installed kernel you are checking. `omarchy-boot-cmdline get NAME` reads one named drop-in.
+- If the root needs a storage driver that the initramfs lacks, append the required modules in a `.conf` file under `/etc/mkinitcpio.conf.d/`, for example `MODULES+=(sata_nv)` for a controller that uses that driver. Run `omarchy-boot-rebuild` and check that it succeeds. Inspect the regenerated entry and use `lsinitcpio` on its initramfs to check the modules. Once the entry checks out, power off and test a cold boot.
 
-- `omarchy-boot-backend` prints `limine`.
-- `grep '^default_entry' /boot/limine.conf` names the Omarchy entry (the current `linux-omarchy` kernel).
-- The entry's effective command line contains the same root as the running system: `root=UUID=... rw rootflags=subvol=@ rootfstype=btrfs` plus the machine's kernel bits (`nvidia_drm.modeset=1`, `rootdelay=5` if needed). `limine-entry-tool --get-cmdline linux-omarchy` shows Limine's effective command line; compare it with `findmnt -no SOURCE /` and `cat /etc/fstab`. (`omarchy-boot-cmdline get NAME` shows only that named drop-in, not the full effective line.)
-- `omarchy-boot-rebuild` exits 0 and leaves a single default entry; `limine-mkinitcpio` for each installed kernel succeeds.
-- `mkinitcpio` contains the storage modules the root needs (`sd_mod`, `sata_nv`, `ahci`, `btrfs` on nForce boards). Use `MODULES+=(sd_mod sata_nv ahci btrfs)` in a `.conf` file under `/etc/mkinitcpio.conf.d/` to add them without replacing modules from earlier drop-ins; a rebuilt initramfs is required before a cold boot can mount `/`.
-- Reboot once and confirm the login/desktop. A boot that works from the installed initramfs but fails cold can be a missing `sata_nv`/`sd_mod` or a missing settle delay, not a wrong UUID.
+**Keep the source command line.** Boot-critical parameters such as `root=` and the disk unlock settings are pinned in `/etc/default/limine` as `KERNEL_CMDLINE[default]`. A drop-in can suppress the fallback command line, so a rebuild with those parameters missing can generate an entry that cannot mount root. Back up `/etc/default/limine` along with the files from `/etc/limine-entry-tool.d/`. Use `omarchy-boot-cmdline set NAME PARAMS...` for additional parameters, then run `omarchy-boot-rebuild` and recheck the entry.
 
-**The cmdline is a copy.** `limine.conf` is generated from `/etc/default/limine` and the entry-tool. If `/etc/default/limine` lacks `KERNEL_CMDLINE[default]`, an initramfs rebuild can regenerate `limine.conf` with an empty command line and boot into the emergency shell. Use `omarchy-boot-cmdline set NAME PARAMS...` (or the entry-tool drop-in) rather than hand-editing the generated file, and keep the generated file backed up.
-
-**Rollback.** Keep the previous `limine.conf`, kernel and initramfs. The Limine menu can select an older kernel; `omarchy-boot-rebuild` can regenerate from a known-good config. If the entry is broken, boot the ISO, mount the root and `/boot`, `arch-chroot` into the installation, restore the backed-up config and the previous kernel/initramfs, and rerun `mkinitcpio -P` (inside the chroot) for the kernel you are keeping. The first boot after a kernel change is the risk; a snapshot or a saved `/boot/limine.conf` is the cheap rollback point.
-
-**Not here.** systemd-boot/GPT switching, Secure Boot, and the boot switch are UEFI paths; `omarchy-boot-switch` refuses BIOS-only machines. BIOS installs stay on Limine.
+**Rollback.** If Limine still starts, press a key to open its menu and [boot and restore a snapshot](../manual/48-system-snapshots.md#with-limine) or select a known-good kernel if one is still installed. If the entry needs repair, use the live ISO and chroot as above. Restore the known-good command line and initramfs settings, then run `omarchy-boot-rebuild` for the installed kernel. If restoring backed-up boot files instead, restore `limine.conf`, the kernel and initramfs it references, and the matching kernel modules together. A root snapshot on its own does not back up the separate `/boot` partition.
 
 ## Which loader a machine boots
 
