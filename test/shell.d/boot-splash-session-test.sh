@@ -436,6 +436,17 @@ sed -e "s|/run/omarchy-splash-progress|$stop_run/progress|g" \
     -e "s|/run/omarchy-splash|$stop_run|g" \
     "$ROOT/default/splash/stop" >"$stop_bin/stop"
 grep -qF "$stop_run" "$stop_bin/stop" || fail "stop reads its state from the fixture"
+cat >"$stop_bin/pidof" <<'SH'
+#!/bin/sh
+if [ "$1" = omarchy-splashd ]; then
+  if [ -e "$STOP_RUN/checked-daemon" ]; then
+    touch "$STOP_RUN/initial-lookup-complete"
+  else
+    touch "$STOP_RUN/checked-daemon"
+  fi
+fi
+exit 1
+SH
 cat >"$stop_bin/omarchy-splashd" <<'SH'
 #!/bin/sh
 sleep 10 &
@@ -446,10 +457,11 @@ wait "$sleeper"
 SH
 cat >"$stop_bin/session" <<'SH'
 #!/bin/sh
-sleep 0.05
+# The second daemon lookup is the initial TERM scan. It returns no PID.
+while [ ! -e "$STOP_RUN/initial-lookup-complete" ]; do sleep 0.01; done
 "$STOP_BIN/omarchy-splashd"
 SH
-chmod +x "$stop_bin/omarchy-splashd" "$stop_bin/session"
+chmod +x "$stop_bin/pidof" "$stop_bin/omarchy-splashd" "$stop_bin/session"
 STOP_RUN=$stop_run STOP_BIN=$stop_bin STOP_RESTORED=$stop_run/restored "$stop_bin/session" &
 race_session=$!
 echo "$race_session" >"$stop_run/session.pid"
@@ -458,12 +470,14 @@ if [[ -x /usr/lib/initcpio/busybox ]]; then
   stop_sh=(/usr/lib/initcpio/busybox ash)
 fi
 status=0
-timeout 2 "${stop_sh[@]}" "$stop_bin/stop" 2>/dev/null || status=$?
+STOP_RUN=$stop_run PATH="$stop_bin:$PATH" timeout 10 "${stop_sh[@]}" "$stop_bin/stop" 2>/dev/null || status=$?
+restored=false
+[[ -e $stop_run/restored ]] && restored=true
 if [[ -r $stop_run/splashd.pid ]]; then
   kill "$(<"$stop_run/splashd.pid")" 2>/dev/null || true
 fi
 kill "$race_session" 2>/dev/null || true
 wait "$race_session" 2>/dev/null || true
-(( status == 0 )) && [[ -e $stop_run/restored ]] ||
+(( status == 0 )) && $restored ||
   fail "stop sends SIGTERM to a late-starting omarchy-splashd instead of timing out into SIGKILL" "status: $status"
 pass "stop sends SIGTERM to a late-starting omarchy-splashd instead of timing out into SIGKILL"
