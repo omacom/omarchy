@@ -404,6 +404,50 @@ fi
 jq 'del(.peers["bad"])' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 pass "ssh_config renderer blocks field injection from circle.json"
 
+# Auto-enable local sshd during circle add when sshd.service is inactive.
+sshd_omarchy="$test_dir/sshd-omarchy"
+mkdir -p "$sshd_omarchy/bin"
+ln -s "$ROOT"/bin/* "$sshd_omarchy/bin/"
+rm -f "$sshd_omarchy/bin/omarchy-security-sshd"
+sshd_calls="$test_dir/sshd.calls"
+cat >"$sshd_omarchy/bin/omarchy-security-sshd" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$sshd_calls"
+grep -q "circle:nyc-a2" "\$HOME/.ssh/authorized_keys" || exit 99
+exit "\${STUB_SSHD_RC:-0}"
+STUB
+chmod +x "$sshd_omarchy/bin/omarchy-security-sshd"
+
+sshd_stub_bin="$test_dir/sshd-bin"
+mkdir -p "$sshd_stub_bin"
+cat >"$sshd_stub_bin/systemctl" <<'STUB'
+#!/bin/bash
+if [[ $1 == "is-active" && $3 == "sshd.service" ]]; then
+  exit "${STUB_SSHD_ACTIVE:-1}"
+fi
+exit 0
+STUB
+chmod +x "$sshd_stub_bin/systemctl"
+
+: >"$sshd_calls"
+OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" nyc-a2 >/dev/null
+grep -qxF -- "--existing-keys" "$sshd_calls" || fail "circle add automatically enables sshd with --existing-keys when inactive"
+
+: >"$sshd_calls"
+OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=0 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" nyc-a2 >/dev/null
+[[ ! -s $sshd_calls ]] || fail "circle add skips enabling sshd when sshd.service is already active"
+
+if OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 STUB_SSHD_RC=1 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" nyc-a2 >/dev/null 2>&1; then
+  fail "circle add fails when enabling local sshd fails"
+fi
+pass "circle add automatically enables local sshd when inactive and skips when active"
+
 # --- 3. Circle panel Model.js ---
 
 run_node_test <<'JS'

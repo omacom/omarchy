@@ -453,6 +453,14 @@ circle_jq_update \
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
 circle_lock_release
+
+if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd.service 2>/dev/null; then
+  if ! "$OMARCHY_PATH/bin/omarchy-security-sshd" --existing-keys; then
+    echo "omarchy-circle-add: failed to enable local SSH server; run 'omarchy security sshd' so $SLUG can connect back." >&2
+    exit 1
+  fi
+fi
+
 circle_ensure_refresh_timer
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
 circle_run_plugin_hooks peer-added "$SLUG"
@@ -464,9 +472,6 @@ if [[ $REACH == "local" ]]; then
 fi
 echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
 echo "  Host key:    $HOST_KEY_FP"
-if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd 2>/dev/null; then
-  echo "Note: SSH logins are currently off on this machine. Run 'omarchy security sshd on' so $SLUG can connect back." >&2
-fi
 if [[ $VIA == "ssh" ]]; then
   self_ssh_host=$(jq -r '.self.ssh_host // ""' "$CIRCLE_CONFIG")
   if [[ -z $self_ssh_host ]] && ! circle_self_tailscale_ip >/dev/null 2>&1; then
