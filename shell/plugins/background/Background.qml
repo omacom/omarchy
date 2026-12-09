@@ -716,7 +716,7 @@ Item {
           ShapePath {
             fillColor: root.revealKind === "wipe" ? "white" : "transparent"
             strokeColor: "transparent"
-            PathSvg { path: revealMask.wipePath() }
+            PathSvg { path: root.revealKind === "wipe" ? revealMask.wipePath() : "" }
           }
         }
 
@@ -728,7 +728,7 @@ Item {
           ShapePath {
             fillColor: root.revealKind === "wave" ? "white" : "transparent"
             strokeColor: "transparent"
-            PathSvg { path: revealMask.wavePath() }
+            PathSvg { path: root.revealKind === "wave" ? revealMask.wavePath() : "" }
           }
         }
 
