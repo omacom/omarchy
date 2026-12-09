@@ -77,6 +77,42 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+contrast() {
+  awk -v a="$1" -v b="$2" '
+    function lum(hex,    i, c, sum) {
+      for (i = 0; i < 3; i++) {
+        c = strtonum("0x" substr(hex, 2 + i * 2, 2)) / 255
+        c = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4
+        sum += (i == 0 ? 0.2126 : i == 1 ? 0.7152 : 0.0722) * c
+      }
+      return sum
+    }
+    BEGIN { x = lum(a); y = lum(b); print (x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05)) }
+  '
+}
+
+# Lock and polkit error text reads at 4.5:1 on every stock theme, and a theme
+# whose red already does keeps its red exactly.
+for theme in "$ROOT"/themes/*/; do
+  name=$(basename "$theme")
+  theme_home="$test_tmp/contrast/$name"
+  theme_next="$theme_home/.local/state/omarchy/current/next-theme"
+  mkdir -p "$theme_next"
+  cp "$theme/colors.toml" "$theme_next/colors.toml"
+  HOME="$theme_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+  red=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" red)
+  background=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" background)
+  for section in lock polkit; do
+    error=$(awk -F '"' -v section="[$section]" '$0 == section { inside = 1; next } /^\[/ { inside = 0 } inside && /^text-error / { print $2 }' "$theme_next/shell.toml")
+    ratio=$(contrast "$error" "$background")
+    awk -v r="$ratio" 'BEGIN { exit !(r >= 4.5) }' || fail "$section error text reads at 4.5:1 on $name ($error on $background is $ratio)"
+    if awk -v r="$(contrast "$red" "$background")" 'BEGIN { exit !(r >= 4.5) }'; then
+      [[ $error == "$red" ]] || fail "$section error text keeps $name's readable red ($red became $error)"
+    fi
+  done
+done
+pass "lock and polkit error text reads at 4.5:1 on every stock theme"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 
