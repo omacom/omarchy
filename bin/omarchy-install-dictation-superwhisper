@@ -16,6 +16,7 @@ elif (($# > 0)); then
   exit 1
 fi
 
+[[ $background == "false" ]] && echo "Installing Superwhisper dictation..."
 omarchy-pkg-add superwhisper-bin
 bash /usr/share/superwhisper/setup-user
 # Existing profiles may still use Right Alt, which conflicts with Omarchy.
@@ -33,7 +34,7 @@ fi
 superwhisper shortcuts set toggle "Ctrl+Alt+Space" >/dev/null
 superwhisper shortcuts set hold none >/dev/null
 omarchy-dictation-use superwhisper
-hyprctl reload >/dev/null
+omarchy-restart-hyprctl
 if [[ $background == "false" ]]; then
   omarchy-notification-send -g  "$(omarchy-i18n dictation.superwhisperReady)" "$(omarchy-i18n dictation.hint)" -t 10000
   superwhisper settings

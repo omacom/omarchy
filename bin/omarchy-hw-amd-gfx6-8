@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether amdgpu drives an AMD GPU from GCN 1 to 4 (GFX6-8, Southern Islands to Polaris).
+# omarchy:hidden=true
+
+# Each range holds only GFX6-8 IDs in the kernel's amdgpu table, which will add no more of these finished chips.
+# The radeon driver offers Mesa no format modifiers, so only amdgpu counts.
+pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
+
+ranges=(
+  0x1304-0x131d # Kaveri
+  0x6600-0x666f # Oland, Bonaire, Hainan
+  0x6780-0x683f # Tahiti, Hawaii, Polaris 10 and 11, Pitcairn, Verde
+  0x6900-0x699f # Topaz, Tonga, Vega M, Polaris 12
+  0x6fdf-0x6fdf # Polaris 10
+  0x7300-0x730f # Fiji
+  0x9830-0x98e4 # Kabini, Mullins, Carrizo, Stoney
+)
+
+shopt -s nullglob
+
+for device in "$pci_devices_path"/*; do
+  [[ -r $device/vendor && -r $device/device && -r $device/class ]] || continue
+  [[ $(<"$device/vendor") == "0x1002" && $(<"$device/class") == 0x03* ]] || continue
+  [[ $(readlink "$device/driver") == */amdgpu ]] || continue
+
+  id=$(($(<"$device/device")))
+  for range in "${ranges[@]}"; do
+    if ((id >= ${range%-*} && id <= ${range#*-})); then
+      exit 0
+    fi
+  done
+done
+
+exit 1
