@@ -862,11 +862,11 @@ Item {
               }
 
               // Where you are in the tour; any dot jumps to its page. The row
-              // mirrors in a right-to-left language, as the page slide does.
+              // mirrors in a right-to-left language through the overlay's
+              // inherited LayoutMirroring, as the page slide does.
               Row {
                 visible: root.pageCount > 1
                 spacing: Style.space(4)
-                layoutDirection: I18n.rightToLeft ? Qt.RightToLeft : Qt.LeftToRight
                 Layout.alignment: Qt.AlignHCenter
 
                 Repeater {
