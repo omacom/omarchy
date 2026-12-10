@@ -53,6 +53,8 @@ printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
   "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
+printf 'backend=%s child-backend=%s\n' "${QT_QUICK_BACKEND-unset}" "${OMARCHY_CHILD_QT_QUICK_BACKEND-unset}" \
+  >>"${OMARCHY_TEST_QS_BACKEND_LOG:-/dev/null}"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -108,9 +110,11 @@ qs_terminated="$test_tmp/quickshell-terminated"
 hyprctl_misses="$test_tmp/hyprctl-misses"
 cover_log="$test_tmp/cover.log"
 cover_env_log="$test_tmp/cover-env.log"
+qs_backend_log="$test_tmp/quickshell-backend.log"
 
 launch_shell() {
   : >"$qs_log"
+  : >"$qs_backend_log"
   : >"$qs_env_log"
   : >"$logger_log"
   : >"$cover_log"
@@ -125,6 +129,7 @@ launch_shell() {
   OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
   OMARCHY_TEST_QS_LOG="$qs_log" \
   OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_BACKEND_LOG="$qs_backend_log" \
   OMARCHY_TEST_QS_STATUSES="$1" \
   OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
   OMARCHY_TEST_LOGGER_LOG="$logger_log" \
@@ -274,3 +279,16 @@ launch_pid=""
 [[ -f $qs_terminated ]] || fail "the running shell is signalled when the supervisor is"
 [[ $(launches) == 1 ]] || fail "the signalled shell is not relaunched" "$(<"$qs_log")"
 pass "stopping the supervisor stops the shell it is watching"
+
+# The Qt Quick backend is the caller's unless OMARCHY_SHELL_QT_QUICK_BACKEND
+# opts the shell alone into another one (a GPU short on contexts renders the
+# shell in software); the caller's value is kept for the apps the shell starts.
+QT_QUICK_BACKEND=rhi launch_shell '0' || fail "a launch with a caller backend succeeds"
+[[ $(<"$qs_backend_log") == "backend=rhi child-backend=unset" ]] ||
+  fail "without the opt-in the shell keeps the caller's backend" "$(<"$qs_backend_log")"
+pass "without the opt-in the shell's Qt Quick backend is untouched"
+
+QT_QUICK_BACKEND=rhi OMARCHY_SHELL_QT_QUICK_BACKEND=software launch_shell '0' || fail "an opted-in launch succeeds"
+[[ $(<"$qs_backend_log") == "backend=software child-backend=rhi" ]] ||
+  fail "the opt-in sets the shell's backend and keeps the caller's for children" "$(<"$qs_backend_log")"
+pass "OMARCHY_SHELL_QT_QUICK_BACKEND sets the shell's backend only"
