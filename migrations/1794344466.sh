@@ -1,4 +1,4 @@
-echo "Wake the MacBook Pro (Mid 2015) without a black screen when the lid opens"
+echo "Wake the MacBookPro11,4 without a black screen when the lid opens"
 
 # See install/hardware/apple/fix-resume-cpus.sh.
 if ! omarchy-hw-match "MacBookPro11,4"; then
