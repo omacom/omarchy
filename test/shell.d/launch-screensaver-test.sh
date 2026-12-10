@@ -8,8 +8,10 @@ tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
 mock_bin="$tmpdir/bin"
-call_log="$tmpdir/calls"
-mkdir -p "$mock_bin"
+export XDG_RUNTIME_DIR="$tmpdir/run"
+export CALL_LOG="$tmpdir/calls"
+export OMARCHY_SCREENSAVER_BIN="$mock_bin/mock-screensaver"
+mkdir -p "$mock_bin" "$XDG_RUNTIME_DIR"
 
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
@@ -19,81 +21,81 @@ if [[ ${HYPRCTL_FAIL_EVAL:-0} == "1" && $1 == "eval" ]]; then
 fi
 SH
 
-cat >"$mock_bin/pgrep" <<'SH'
-#!/bin/bash
-printf 'pgrep %s\n' "$*" >>"$CALL_LOG"
-exit "${PGREP_STATUS:-1}"
-SH
-
 cat >"$mock_bin/mock-screensaver" <<'SH'
 #!/bin/bash
 printf 'screensaver %s\n' "$*" >>"$CALL_LOG"
+[[ $1 == "--headless" ]] && exit 0
+exec 9<>"$XDG_RUNTIME_DIR/omarchy-screensaver.lock"
+flock -n 9 || exit 0
+printf '%s\n' "$$" >"$XDG_RUNTIME_DIR/omarchy-screensaver.lock"
 case ${MOCK_MODE:-kill} in
   kill)
     kill -KILL $$
     ;;
-  duplicate)
-    exit 0
-    ;;
   term-wait)
-    trap 'printf "screensaver-term\n" >>"$CALL_LOG"; exit 0' TERM
+    sleep 20 9<&- &
+    sleep_pid=$!
+    trap 'kill "$sleep_pid" 2>/dev/null || true; printf "screensaver-term\n" >>"$CALL_LOG"; exit 0' TERM
     printf 'ready\n' >"$READY_FIFO"
-    while :; do
-      sleep 10 &
-      wait $! || true
-    done
+    wait "$sleep_pid"
+    exit 1
     ;;
 esac
 SH
 
 chmod +x "$mock_bin"/*
+export PATH="$mock_bin:$PATH"
+launcher="$ROOT/bin/omarchy-launch-screensaver"
 
 # Case 1: abrupt SIGKILL of the native screensaver restores cursor visibility.
-: >"$call_log"
+: >"$CALL_LOG"
 status=0
-PATH="$mock_bin:$PATH" CALL_LOG="$call_log" PGREP_STATUS=1 MOCK_MODE=kill \
-  OMARCHY_SCREENSAVER_BIN="$mock_bin/mock-screensaver" \
-  "$ROOT/bin/omarchy-launch-screensaver" force --demo || status=$?
+"$launcher" force --demo || status=$?
 (( status == 137 )) || fail "screensaver launcher preserves SIGKILL status" "got $status"
-grep -qxF 'screensaver force --demo' "$call_log" || fail "screensaver launcher forwards arguments" "$(<"$call_log")"
-grep -Fq 'cursor = { invisible = false }' "$call_log" ||
-  fail "screensaver launcher restores cursor visibility after SIGKILL" "$(<"$call_log")"
+grep -qxF 'screensaver force --demo' "$CALL_LOG" || fail "screensaver launcher forwards arguments" "$(<"$CALL_LOG")"
+grep -Fq 'cursor = { invisible = false }' "$CALL_LOG" ||
+  fail "screensaver launcher restores cursor visibility after SIGKILL" "$(<"$CALL_LOG")"
 pass "screensaver launcher restores cursor visibility when killed abruptly"
 
 # Case 2: falls back to hyprctl keyword when eval fails.
-: >"$call_log"
+: >"$CALL_LOG"
 status=0
-PATH="$mock_bin:$PATH" CALL_LOG="$call_log" PGREP_STATUS=1 HYPRCTL_FAIL_EVAL=1 MOCK_MODE=kill \
-  OMARCHY_SCREENSAVER_BIN="$mock_bin/mock-screensaver" \
-  "$ROOT/bin/omarchy-launch-screensaver" || status=$?
+HYPRCTL_FAIL_EVAL=1 "$launcher" || status=$?
 (( status == 137 )) || fail "keyword fallback preserves SIGKILL status" "got $status"
-grep -qxF 'hyprctl keyword cursor:invisible false' "$call_log" ||
-  fail "screensaver launcher falls back to hyprctl keyword" "$(<"$call_log")"
+grep -qxF 'hyprctl keyword cursor:invisible false' "$CALL_LOG" ||
+  fail "screensaver launcher falls back to hyprctl keyword" "$(<"$CALL_LOG")"
 pass "screensaver launcher falls back to hyprctl keyword when hyprctl eval fails"
 
 # Case 3: duplicate invocation does not unhide the cursor while another instance runs.
-: >"$call_log"
-PATH="$mock_bin:$PATH" CALL_LOG="$call_log" PGREP_STATUS=0 MOCK_MODE=duplicate \
-  OMARCHY_SCREENSAVER_BIN="$mock_bin/mock-screensaver" \
-  "$ROOT/bin/omarchy-launch-screensaver"
-! grep -q '^hyprctl ' "$call_log" ||
-  fail "duplicate screensaver exit does not unhide cursor while live instance runs" "$(<"$call_log")"
+: >"$CALL_LOG"
+(
+  flock -n 9
+  "$launcher"
+) 9<"$XDG_RUNTIME_DIR/omarchy-screensaver.lock"
+! grep -q '^hyprctl ' "$CALL_LOG" ||
+  fail "duplicate screensaver exit does not unhide cursor while live instance runs" "$(<"$CALL_LOG")"
 pass "duplicate screensaver exit leaves active screensaver cursor hidden"
 
+# Headless mode exits without taking ownership of the cursor.
+: >"$CALL_LOG"
+"$launcher" --headless
+! grep -q '^hyprctl ' "$CALL_LOG" || fail "headless run leaves the cursor alone" "$(<"$CALL_LOG")"
+pass "headless run leaves the cursor alone"
+
 # Case 4: SIGTERM to launcher forwards signal to child and restores cursor after child exits.
-: >"$call_log"
-ready_fifo="$tmpdir/ready.fifo"
-mkfifo "$ready_fifo"
-PATH="$mock_bin:$PATH" CALL_LOG="$call_log" PGREP_STATUS=1 MOCK_MODE=term-wait READY_FIFO="$ready_fifo" \
-  OMARCHY_SCREENSAVER_BIN="$mock_bin/mock-screensaver" \
-  "$ROOT/bin/omarchy-launch-screensaver" &
-launcher_pid=$!
-read -r ready_line <"$ready_fifo"
-[[ $ready_line == "ready" ]] || fail "mock screensaver signaled readiness"
-kill -TERM "$launcher_pid"
-wait "$launcher_pid" || true
-mapfile -t events <"$call_log"
-(( ${#events[@]} >= 4 )) || fail "launcher recorded child stop and cursor restore" "$(<"$call_log")"
-[[ ${events[1]} == "screensaver-term" ]] || fail "launcher forwarded SIGTERM to child" "$(<"$call_log")"
-[[ ${events[3]} == *"invisible = false"* ]] || fail "launcher restored cursor after forwarded SIGTERM" "$(<"$call_log")"
+: >"$CALL_LOG"
+export READY_FIFO="$tmpdir/ready.fifo"
+mkfifo "$READY_FIFO"
+MOCK_MODE=term-wait timeout --kill-after=2s 15s bash -c '
+  "$1" &
+  launcher_pid=$!
+  read -r ready_line <"$READY_FIFO" &&
+    [[ $ready_line == "ready" ]] &&
+    kill -TERM "$launcher_pid" &&
+    wait "$launcher_pid"
+' _ "$launcher" || fail "screensaver launcher exited cleanly after SIGTERM" "$(<"$CALL_LOG")"
+mapfile -t events <"$CALL_LOG"
+(( ${#events[@]} >= 3 )) || fail "launcher recorded child stop and cursor restore" "$(<"$CALL_LOG")"
+[[ ${events[1]} == "screensaver-term" ]] || fail "launcher forwarded SIGTERM to child" "$(<"$CALL_LOG")"
+[[ ${events[2]} == *"invisible = false"* ]] || fail "launcher restored cursor after forwarded SIGTERM" "$(<"$CALL_LOG")"
 pass "launcher forwards SIGTERM to screensaver child and restores cursor"

@@ -4,43 +4,46 @@
 # omarchy:args=[force] [options]
 
 screensaver="${OMARCHY_SCREENSAVER_BIN:-/usr/lib/omarchy-screensaver/omarchy-screensaver}"
-screensaver_pattern="[${screensaver:0:1}]${screensaver:1}"
+lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-screensaver.lock"
 
 restore_cursor() {
-  pgrep -f "$screensaver_pattern" >/dev/null 2>&1 && return 0
-  hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 ||
-    hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
+  local owner
+  # The native overlay records its PID in this lock. Hold it through recovery so a new overlay cannot start hiding the cursor.
+  read -r owner <&9 && [[ $owner == "$child_pid" ]] && flock -n 9 || return 0
+  timeout --kill-after=1s 2s hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 ||
+    timeout --kill-after=1s 2s hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
 }
 
 child_pid=""
-sig_received=0
+pending_signal=""
 forward_signal() {
-  sig_received=1
-  [[ -n $child_pid ]] && kill -s "$1" "$child_pid" 2>/dev/null || true
+  if [[ -n $child_pid ]]; then
+    kill -s "$1" "$child_pid" 2>/dev/null || true
+  else
+    pending_signal=$1
+  fi
 }
 
-for sig in HUP INT TERM; do
+for sig in HUP INT QUIT TERM; do
   trap "forward_signal $sig" "$sig"
 done
 
-"$screensaver" "$@" &
+env --default-signal=INT,QUIT "$screensaver" "$@" <&0 &
 child_pid=$!
+if [[ -n $pending_signal ]]; then
+  forward_signal "$pending_signal"
+fi
 
-status=""
-while true; do
-  sig_received=0
-  if wait "$child_pid" 2>/dev/null; then
-    status=0
+while :; do
+  wait -p completed "$child_pid" 2>/dev/null
+  status=$?
+  # A forwarded signal interrupts wait before the child is done.
+  if [[ -v completed ]] || (( status <= 128 )); then
     break
-  else
-    next_status=$?
-    if (( next_status == 127 )) && [[ -n $status ]]; then
-      break
-    fi
-    status=$next_status
-    (( sig_received )) || break
   fi
 done
 
-restore_cursor
+if [[ -r $lock ]]; then
+  restore_cursor 9<"$lock"
+fi
 exit "$status"
