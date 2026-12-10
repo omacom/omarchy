@@ -199,6 +199,19 @@ const defaultById = Object.fromEntries(defaultItems.map(item => [item.id, item])
 // Needs the real menu: app rows sort after all menu items, and only at that
 // item count does the order tiebreak alone bury an installed app.
 const rankBase = menu.mergeMenuSources(defaultItems, [])
+// Browser install entries now arrive from a volatile provider, so seed the
+// three catalog rows used by the search ranking assertions below.
+for (const [id, label] of [['brave', 'Brave'], ['zen', 'Zen'], ['chrome', 'Chrome']]) {
+  const itemId = `install.browser.${id}`
+  rankBase.items[itemId] = {
+    id: itemId,
+    parent: 'install.browser',
+    kind: 'action',
+    label,
+    description: ''
+  }
+  rankBase.itemOrder.push(itemId)
+}
 const ranked = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
   { id: 'apps.brave', parent: 'apps', kind: 'app', label: 'Brave', description: '', aliases: [] },
   { id: 'apps.fontforge', parent: 'apps', kind: 'app', label: 'FontForge', description: '', aliases: [] },
