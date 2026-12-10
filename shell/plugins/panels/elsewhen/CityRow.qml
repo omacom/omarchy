@@ -55,9 +55,9 @@ Rectangle {
   // brightest lifted fill whatever its time of day, so a night row picked by the
   // arrow keys never reads darker than the daytime rows around it.
   readonly property bool picked: panel.focusIndex === index && !panel.addSelected
-  readonly property bool lit: rowHover.hovered || picked
+  readonly property bool lit: row.pointerOver || picked
   color: Model.mix(Commons.Color.popups.background, foreground,
-    picked ? dayFill + hoverLift : rowHover.hovered ? phaseFill + hoverLift : phaseFill)
+    picked ? dayFill + hoverLift : row.pointerOver ? phaseFill + hoverLift : phaseFill)
 
   // Transforms leave the Column's layout alone: the knock that clears the
   // globe's way, then the drag offset.
@@ -92,6 +92,9 @@ Rectangle {
   Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
 
   HoverHandler { id: rowHover }
+  // A dropped city lands in a freshly built row that has not yet seen the
+  // pointer; it counts as hovered until it does, so nothing fades back in.
+  readonly property bool pointerOver: rowHover.hovered || panel.landedIndex === index
 
   // The row body is the reorder grab; later siblings keep their own taps.
   MouseArea {
@@ -279,7 +282,7 @@ Rectangle {
       implicitHeight: dateLine.implicitHeight
 
       // No greeting before the probe lands: a wrong one is worse than none.
-      readonly property bool greeting: row.ready && rowHover.hovered
+      readonly property bool greeting: row.ready && row.pointerOver
 
       Row {
         id: dateLine
@@ -342,7 +345,7 @@ Rectangle {
     fallbackLit: row.ready && row.rowData.lit
     place: row.panel.facts[Model.factsKey(row.modelData)] || null
     nowMs: row.panel.effectiveMs
-    hovered: rowHover.hovered
+    hovered: row.pointerOver
     hour24: row.panel.hour24
     words: row.panel.words
     moonPhase: row.panel.moonPhase
@@ -374,7 +377,7 @@ Rectangle {
     fontFamily: row.fontFamily
     fontSize: Style.font.bodySmall
     enabled: row.removable
-    opacity: row.removable && (rowHover.hovered || removeButton._hot) ? 1 : 0
+    opacity: row.removable && (row.pointerOver || removeButton._hot) ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
     onClicked: row.panel.removeCityAt(row.index)
@@ -397,7 +400,7 @@ Rectangle {
     hoverColor: row.foreground
     fontFamily: row.fontFamily
     fontSize: Style.font.caption
-    opacity: !row.editingPeople && (rowHover.hovered || peopleButton._hot) ? 1 : 0
+    opacity: !row.editingPeople && (row.pointerOver || peopleButton._hot) ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
     onClicked: row.panel.startPeopleEdit(row.index)

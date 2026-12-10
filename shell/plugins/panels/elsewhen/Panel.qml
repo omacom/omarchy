@@ -228,6 +228,7 @@ Panel {
 
   function beginRowDrag(index, pitch) {
     dropAnimation.stop()
+    landedIndex = -1
     dragIndex = index
     dragTarget = index
     rowPitch = pitch
@@ -259,8 +260,20 @@ Panel {
     var from = dragIndex
     var to = dragTarget
     cancelRowDrag()
-    if (from >= 0 && to >= 0 && to !== from)
+    if (from >= 0 && to >= 0 && to !== from) {
+      landedIndex = to
+      landedTimer.restart()
       persistSettings({ cities: Model.serializeCities(Model.moveZone(zones, from, to)), zones: undefined })
+    }
+  }
+
+  // The rebuilt row under the pointer, held as hovered until its own hover
+  // handler catches up a frame or two later.
+  property int landedIndex: -1
+  Timer {
+    id: landedTimer
+    interval: 250
+    onTriggered: root.landedIndex = -1
   }
 
   function cancelRowDrag() {
