@@ -57,7 +57,7 @@ An action row can name another entry with `alt:` to stand in for it while Alt is
 
 ## Load and merge
 
-`mergeMenuSources` overlays user entries on the defaults per key: reusing a
+`mergeMenuSources` overlays plugin rows (see Menu rows from plugins) and then user entries on the defaults per key: reusing a
 shipped id replaces only the fields you declare, so an extension can retitle
 or re-icon a row without re-declaring its action, and an overridden entry
 keeps its original position in the list. New ids append. A `root` entry is
@@ -117,8 +117,8 @@ to remove. `menu-test.sh` enforces the Install side of this convention.
 ## Providers
 
 A submenu with `provider: "name"` gets its rows at runtime instead of from
-JSONC. The names are defined by the shell, not the menu file — an extension
-can point a submenu at an existing provider but cannot declare a new one:
+JSONC. The names are defined by the shell; a menu file can also declare a
+provider of its own in place (below). The shell's providers:
 
 - `apps` is QML-native: rows come from the shared AppLibrary (desktop
   entries), carrying image icons, launch feedback, and uninstall support like
@@ -148,6 +148,55 @@ which used to duplicate launcher rows. Never mutate `root.items` in place.
 Adding a provider means adding an entry to the `providers` map in `Menu.qml`
 (script, icon, `actionFor`, optionally `volatile`) and pointing a submenu at
 it with `provider:`.
+
+### Declared providers
+
+The user's extension file and a plugin's menu file (below) can declare a provider in place instead of naming one:
+
+```jsonc
+"personal.servers": {
+  "icon": "󰒋",
+  "label": "Servers",
+  "provider": { "command": "my-servers --list", "action": "omarchy-launch-terminal ssh", "volatile": true }
+}
+```
+
+`command` prints rows in the same `label\tvalue\tcurrent` contract, and picking a row runs `action` with the row's value appended as one quoted argument. `icon` and `volatile` are optional and mean what they do for the shell's providers. `normalizeProviderSpec` in `MenuModel.js` turns the object into a spec keyed `@<entry id>`, and `providerFor` in `Menu.qml` resolves either kind of key; an object missing `command` or `action` is no provider at all.
+
+## Menu rows from plugins
+
+A plugin can ship rows for the menu instead of asking users to paste them into their extension file. Declare a `menuEntries` entry point, a JSONC file in the extension file's format:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "acme.yubikey",
+  "name": "YubiKey",
+  "version": "1.0.0",
+  "kinds": ["menu-entries"],
+  "entryPoints": { "menuEntries": "menu.jsonc" }
+}
+```
+
+```jsonc
+{
+  "system.yubikey": { "icon": "󰌆", "label": "YubiKey", "when": "ykman list | grep -q ." },
+  "system.yubikey.codes": {
+    "label": "2FA Code",
+    "provider": { "command": "\"$OMARCHY_PLUGIN_DIR/bin/codes\"", "action": "\"$OMARCHY_PLUGIN_DIR/bin/copy\"", "volatile": true }
+  }
+}
+```
+
+Rules:
+
+- Plugin rows merge between the shipped menu and the user's file, plugins in id order: a plugin adds to the menu, and the user's file can still retitle or replace a plugin's row by reusing its id.
+- A plugin can add rows anywhere in the tree (`system.yubikey` lands under System) but cannot replace a row the menu ships or one an earlier plugin added. Such a row is skipped with a warning in the shell log.
+- Plugin rows claim no `aliases`: routes stay Omarchy's and the user's. A plugin row is still routable by its id (`omarchy menu summon system.yubikey`).
+- An `action`, guard or declared provider that names `$OMARCHY_PLUGIN_DIR` runs with it exported as the plugin's folder, so a plugin can call its own scripts.
+- Guards join the menu's one guard batch (see Guards), which runs on every open, so keep them as cheap as the shipped ones.
+- Labels are not translated; a plugin ships the words it wants shown.
+- The menu checks for plugin files each time it opens (and at startup), and watches each file, so enabling, disabling or editing a plugin takes effect on the next open. Cloned menus get the same list through `shell.menuEntrySources()`.
 
 ## Driving the menu from the CLI
 

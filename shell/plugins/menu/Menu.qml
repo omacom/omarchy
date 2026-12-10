@@ -21,6 +21,7 @@ Item {
   property string pendingInitialMenu: "root"
 
   function open(payloadJson) {
+    root.refreshPluginMenuSources()
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
@@ -69,6 +70,62 @@ Item {
   readonly property string languagePath: Quickshell.env("OMARCHY_LANGUAGE_FILE") || ((Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/omarchy/language")
   property var defaultMenuItems: []
   property var userMenuItems: []
+
+  // Rows enabled plugins ship through a `menuEntries` entry point (a JSONC
+  // file in the same format as the user's extension file), merged between
+  // the shipped menu and the user's file. The shell hands every menu,
+  // clones included, the same { id, path, dir } list; it is checked on every
+  // open and at startup, so a plugin enabled or disabled since shows up (or
+  // goes) on the next open.
+  property var pluginMenuSources: []
+  property var pluginMenuTexts: ({})
+  property var pluginMenuWarned: ({})
+
+  function refreshPluginMenuSources() {
+    var sources = root.shell && typeof root.shell.menuEntrySources === "function"
+      ? root.shell.menuEntrySources() : []
+    if (JSON.stringify(sources) === JSON.stringify(root.pluginMenuSources)) return
+    var texts = ({})
+    for (var i = 0; i < sources.length; i++)
+      if (root.pluginMenuTexts[sources[i].id] !== undefined) texts[sources[i].id] = root.pluginMenuTexts[sources[i].id]
+    root.pluginMenuTexts = texts
+    root.pluginMenuSources = sources
+    root.rebuildItemsFromSources()
+  }
+
+  function setPluginMenuText(id, text) {
+    if (root.pluginMenuTexts[id] === text) return
+    var texts = ({})
+    for (var key in root.pluginMenuTexts) texts[key] = root.pluginMenuTexts[key]
+    texts[id] = text
+    root.pluginMenuTexts = texts
+    root.rebuildItemsFromSources()
+  }
+
+  function pluginMenuItems(shippedItems) {
+    var sources = []
+    for (var i = 0; i < root.pluginMenuSources.length; i++) {
+      var source = root.pluginMenuSources[i]
+      var text = root.pluginMenuTexts[source.id]
+      if (text) sources.push({ id: source.id, dir: source.dir, text: text })
+    }
+    if (sources.length === 0) return []
+    var shipped = ({})
+    for (var j = 0; j < shippedItems.length; j++) shipped[shippedItems[j].id] = true
+    var result = MenuModel.pluginMenuRows(sources, shipped)
+    for (var k = 0; k < result.skipped.length; k++) {
+      var skip = result.skipped[k]
+      var warnKey = skip.plugin + ":" + skip.id
+      if (root.pluginMenuWarned[warnKey]) continue
+      // A fresh map: a write into one a QML var holds can be lost.
+      var warned = ({})
+      for (var w in root.pluginMenuWarned) warned[w] = true
+      warned[warnKey] = true
+      root.pluginMenuWarned = warned
+      console.warn("Menu: plugin " + skip.plugin + " cannot replace the existing menu entry " + skip.id)
+    }
+    return result.rows
+  }
   // Whether each file has answered once, loaded or (the user's) missing. At
   // startup both arrive separately, and evaluating guards for the first alone
   // would run the whole batch twice; an open before then evaluates anyway.
@@ -331,7 +388,7 @@ Item {
     // "Go" label comes from the catalog's root entry; the merge only uses
     // it for the injected row, never over a user-supplied heading.
     var rootCatalog = root.menuCatalog.root
-    var mergedMenu = MenuModel.mergeMenuSources(translatedDefaults, root.userMenuItems, rootCatalog && rootCatalog.label)
+    var mergedMenu = MenuModel.mergeMenuSources(translatedDefaults, root.userMenuItems, rootCatalog && rootCatalog.label, root.pluginMenuItems(translatedDefaults))
     root.providerRevision += 1
     root.providersLoaded = ({})
     root.providerQueue = []
@@ -405,6 +462,22 @@ Item {
     return MenuModel.slugify(value)
   }
 
+  // The spec behind a provider key: a shell provider by name, or one a menu
+  // file declared in place ("@<entry id>", see MenuModel.normalizeProviderSpec).
+  function providerFor(key) {
+    key = String(key || "")
+    if (key.charAt(0) !== "@") return root.providers[key] || null
+    var entry = root.item(key.slice(1))
+    var spec = entry && entry.providerSpec
+    if (!spec) return null
+    return {
+      script: spec.command,
+      icon: spec.icon,
+      volatile: spec.volatile,
+      actionFor: function(value) { return spec.action + " " + Util.shellQuote(value) }
+    }
+  }
+
   // The apps provider is QML-native: rows come from the shared AppLibrary
   // (DesktopEntries) instead of a bash enumeration, so they carry image
   // icons, launch feedback, and uninstall support like the launcher.
@@ -458,7 +531,7 @@ Item {
       root.mergeAppRows()
       return
     }
-    var spec = root.providers[entry.provider]
+    var spec = root.providerFor(entry.provider)
     if (!spec) return
 
     root.providersLoaded[id] = true
@@ -471,7 +544,7 @@ Item {
   }
 
   function mergeProviderRows(rows, menuId, providerKey) {
-    var spec = root.providers[providerKey]
+    var spec = root.providerFor(providerKey)
     if (!spec) return
     var lines = String(rows || "").split("\n")
     var providerRows = []
@@ -537,7 +610,7 @@ Item {
   // invalidate, or every keystroke would restart the same enumeration.
   function invalidateVolatileProvider(id) {
     var entry = root.item(id)
-    var spec = entry && entry.provider ? root.providers[entry.provider] : null
+    var spec = entry && entry.provider ? root.providerFor(entry.provider) : null
     if (spec && spec.volatile) root.providersLoaded[id] = false
   }
 
@@ -1369,6 +1442,27 @@ Item {
     onLoadFailed: { root.userMenuItems = []; root.userMenuSettled = true; root.rebuildItemsFromSources() }
     onFileChanged: reload()
   }
+
+  // Each plugin's menu file, watched like the two above. blockLoading makes
+  // text() answer at creation, so a row a plugin just shipped is there for
+  // the open (or summon) that found the plugin.
+  Instantiator {
+    model: root.pluginMenuSources
+
+    delegate: FileView {
+      required property var modelData
+      path: modelData.path
+      blockLoading: true
+      watchChanges: true
+      printErrors: false
+      Component.onCompleted: root.setPluginMenuText(modelData.id, text())
+      onLoaded: root.setPluginMenuText(modelData.id, text())
+      onLoadFailed: root.setPluginMenuText(modelData.id, "")
+      onFileChanged: reload()
+    }
+  }
+
+  Component.onCompleted: root.refreshPluginMenuSources()
 
   // The language choice and its catalog are watched the same way, so
   // picking a language under Setup retitles the menu with no shell restart.

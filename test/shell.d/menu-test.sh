@@ -77,6 +77,7 @@ assertDeepEqual(
     description: 'appearance colors',
     action: 'omarchy-theme-set',
     provider: '',
+    providerSpec: null,
     aliases: ['theme'],
     searchTerms: [],
     when: '',
@@ -556,3 +557,41 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Plugin menu files (MenuModel.pluginMenuRows): rows a plugin ships sit between
+# the shipped menu and the user's file, can't replace either's rows or another
+# plugin's, claim no routes, and can declare their own providers.
+run_node_test <<'JS'
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const shipped = menu.parseMenuJsonc('{"system": {"label": "System"}, "system.lock": {"label": "Lock", "action": "omarchy-lock-screen"}}')
+const taken = Object.fromEntries(shipped.map(r => [r.id, true]))
+const result = menu.pluginMenuRows([
+  { id: 'acme.keys', dir: "/plugins/acme's keys", text: '// a comment\n' + JSON.stringify({
+    'system.lock': { label: 'Hijacked', action: 'true' },
+    'system.yubikey': { label: 'YubiKey', aliases: ['power-menu'] },
+    'system.yubikey.codes': { label: 'Codes', provider: { command: '"$OMARCHY_PLUGIN_DIR/bin/codes"', action: '"$OMARCHY_PLUGIN_DIR/bin/copy"', volatile: true } },
+    'system.yubikey.info': { label: 'Info', action: 'ykman info', when: '[[ -x $OMARCHY_PLUGIN_DIR/bin/codes ]]' }
+  }) },
+  { id: 'zeta.dupe', dir: '/plugins/zeta', text: '{"system.yubikey": {"label": "Mine now"}, "zeta": {"label": "Zeta"}}' },
+  { id: 'broken.file', dir: '/plugins/broken', text: '{ not json' }
+], taken)
+const byId = Object.fromEntries(result.rows.map(r => [r.id, r]))
+assertDeepEqual(result.rows.map(r => r.id), ['system.yubikey', 'system.yubikey.codes', 'system.yubikey.info', 'zeta'], 'plugin rows add to the menu and skip what they cannot claim')
+assertDeepEqual(result.skipped, [{ plugin: 'acme.keys', id: 'system.lock' }, { plugin: 'zeta.dupe', id: 'system.yubikey' }], 'a plugin cannot replace a shipped row or an earlier plugin\'s')
+assertDeepEqual(byId['system.yubikey'].aliases, [], 'plugin rows claim no aliases')
+assertEqual(byId['system.yubikey.info'].action, 'ykman info', 'a command that does not name the plugin folder is left as written')
+assertEqual(byId['system.yubikey.info'].when, "export OMARCHY_PLUGIN_DIR='/plugins/acme'\\''s keys'; [[ -x $OMARCHY_PLUGIN_DIR/bin/codes ]]", 'a guard that names the plugin folder gets it exported, quoted')
+assertEqual(byId['system.yubikey.codes'].provider, '@system.yubikey.codes', 'a provider declared in place is keyed by its entry')
+assertEqual(byId['system.yubikey.codes'].providerSpec.volatile, true, 'a declared provider keeps volatile')
+assertEqual(byId['system.yubikey.codes'].providerSpec.command.indexOf("export OMARCHY_PLUGIN_DIR="), 0, 'a declared provider command gets the plugin folder')
+
+const merged = menu.mergeMenuSources(shipped, menu.parseMenuJsonc('{"system.yubikey": {"label": "My key"}}'), 'Go', result.rows)
+assertEqual(merged.items['system.yubikey'].label, 'My key', 'the user file can change a plugin row')
+assertEqual(merged.items['system.lock'].label, 'Lock', 'the shipped row a plugin tried to replace is untouched')
+assertEqual(menu.resolveRoute(merged.items, merged.itemOrder, 'power-menu'), 'power-menu', 'a plugin row\'s alias is no route')
+
+for (const bad of [{ command: 'x' }, { action: 'y' }, { command: ' ', action: 'y' }, 'fonts-ish', ['x', 'y']])
+  assertEqual(menu.normalizeProviderSpec(bad), null, `${JSON.stringify(bad)} is no provider spec`)
+const named = menu.normalizeItem('appearance.font', { provider: 'fonts' })
+assertEqual(named.provider + ':' + named.providerSpec, 'fonts:null', 'a named provider is unchanged')
+JS

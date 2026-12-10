@@ -31,7 +31,10 @@ function normalizeItem(id, raw) {
     target: value.target || "",
     description: value.description || "",
     action: value.action || "",
-    provider: value.provider || "",
+    // A provider is a shell-defined name ("fonts"), or a row source declared
+    // in place (see normalizeProviderSpec), keyed by the entry's own id.
+    provider: typeof value.provider === "string" ? value.provider : (normalizeProviderSpec(value.provider) ? "@" + id : ""),
+    providerSpec: normalizeProviderSpec(value.provider),
     aliases: aliases,
     // Search-only terms: matched by nameSearchText, never by resolveRoute.
     // Translations put the English label here so English search keeps
@@ -44,6 +47,71 @@ function normalizeItem(id, raw) {
     ctrl: value.ctrl || "",
     important: value.important === true
   }
+}
+
+// A provider declared in a menu file rather than in Menu.qml:
+//   "provider": { "command": "...", "action": "...", "icon": "", "volatile": true }
+// command prints one `label\tvalue\tcurrent` line per row, the same contract
+// as the shell's own providers; picking a row runs action with the row's value
+// appended as one quoted argument. null for anything else.
+function normalizeProviderSpec(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  if (typeof value.command !== "string" || !value.command.trim()) return null
+  if (typeof value.action !== "string" || !value.action.trim()) return null
+  return {
+    command: value.command,
+    action: value.action,
+    icon: typeof value.icon === "string" ? value.icon : "",
+    volatile: value.volatile === true
+  }
+}
+
+function shellQuote(value) {
+  return "'" + String(value).replace(/'/g, "'\\''") + "'"
+}
+
+// A command from a plugin's menu file may name its own folder as
+// $OMARCHY_PLUGIN_DIR; such a command gets the variable exported first.
+function withPluginDir(command, dir) {
+  if (!command || String(command).indexOf("OMARCHY_PLUGIN_DIR") < 0) return command
+  return "export OMARCHY_PLUGIN_DIR=" + shellQuote(dir) + "; " + command
+}
+
+// The rows enabled plugins ship in their `menuEntries` files, in the order
+// given (plugin-id order). sources: [{ id, dir, text }]. A plugin adds rows
+// anywhere in the tree, but never replaces one the menu ships (takenIds) or
+// one an earlier plugin added, and its rows claim no aliases: routes stay
+// Omarchy's and the user's, and a plugin row is routable by its id. Returns
+// { rows, skipped }, skipped listing { plugin, id } for the caller to report.
+function pluginMenuRows(sources, takenIds) {
+  var taken = ({})
+  for (var t in (takenIds || {})) taken[t] = true
+  taken.root = true
+  var rows = []
+  var skipped = []
+  var list = Array.isArray(sources) ? sources : []
+  for (var i = 0; i < list.length; i++) {
+    var source = list[i]
+    if (!source || !source.id) continue
+    var parsed = readMenuJsonc(source.text) || []
+    for (var j = 0; j < parsed.length; j++) {
+      var row = parsed[j]
+      if (taken[row.id]) { skipped.push({ plugin: source.id, id: row.id }); continue }
+      taken[row.id] = true
+      row.aliases = []
+      row.plugin = source.id
+      row.action = withPluginDir(row.action, source.dir)
+      row.when = withPluginDir(row.when, source.dir)
+      row.checked = withPluginDir(row.checked, source.dir)
+      row.disabled = withPluginDir(row.disabled, source.dir)
+      if (row.providerSpec) {
+        row.providerSpec.command = withPluginDir(row.providerSpec.command, source.dir)
+        row.providerSpec.action = withPluginDir(row.providerSpec.action, source.dir)
+      }
+      rows.push(row)
+    }
+  }
+  return { rows: rows, skipped: skipped }
 }
 
 function parseMenuJsonc(raw) {
@@ -92,10 +160,12 @@ function keepMenuRows(previous, raw, required) {
 // source supplies one; only then does rootLabel (the catalog's translation
 // of "Go") apply. A root row from either source keeps its own label, so a
 // user-supplied heading is never overwritten by the catalog.
-function mergeMenuSources(defaultItems, userItems, rootLabel) {
+// pluginItems (from pluginMenuRows) sit between the two: a plugin adds to
+// the shipped menu, and the user's file can still change or replace its rows.
+function mergeMenuSources(defaultItems, userItems, rootLabel, pluginItems) {
   var nextItems = ({})
   var nextOrder = []
-  var sources = [defaultItems || [], userItems || []]
+  var sources = [defaultItems || [], pluginItems || [], userItems || []]
 
   for (var s = 0; s < sources.length; s++) {
     var src = sources[s]
@@ -786,6 +856,9 @@ if (typeof module !== "undefined") {
     stripJsonc: stripJsonc,
     normalizeAliases: normalizeAliases,
     normalizeItem: normalizeItem,
+    normalizeProviderSpec: normalizeProviderSpec,
+    withPluginDir: withPluginDir,
+    pluginMenuRows: pluginMenuRows,
     parseMenuJsonc: parseMenuJsonc,
     keepMenuRows: keepMenuRows,
     mergeMenuSources: mergeMenuSources,

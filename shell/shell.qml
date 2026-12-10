@@ -411,6 +411,24 @@ ShellRoot {
     return snapshot
   }
 
+  // Menu rows from plugins: enabled plugins with a "menuEntries" entry point
+  // (a JSONC file), as detached { id, path, dir } in id order. Menu plugins,
+  // clones included, read this instead of the registry (docs/menu.md).
+  function menuEntrySources() {
+    var plugins = shell.pluginRegistry.installedPlugins || ({})
+    var ids = Object.keys(plugins).sort()
+    var out = []
+    for (var i = 0; i < ids.length; i++) {
+      var manifest = plugins[ids[i]]
+      if (!manifest || !manifest.entryPoints || !manifest.entryPoints.menuEntries) continue
+      if (!shell.pluginRegistry.isEnabled(ids[i])) continue
+      var url = String(shell.pluginRegistry.entryPointUrl(manifest, "menuEntries") || "")
+      if (!url) continue
+      out.push({ id: String(ids[i]), path: decodeURIComponent(url.replace(/^file:\/\//, "")), dir: String(manifest.__sourceDir || "").replace(/\/$/, "") })
+    }
+    return out
+  }
+
   function manifestHasKind(manifest, kind) {
     return !!manifest && Array.isArray(manifest.kinds)
       && manifest.kinds.indexOf(kind) !== -1
@@ -685,6 +703,8 @@ ShellRoot {
       pluginId: key,
       appLibrary: shell.manifestHasKind(manifest, "menu")
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
+      _menuEntrySources: shell.manifestHasKind(manifest, "menu")
+        ? function() { return shell.menuEntrySources() } : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
