@@ -192,4 +192,7 @@ xorg-xrandr
 yay
 yt-dlp
 zbar
+# Chrome shows its dialogs with zenity, kdialog or xmessage, and quits without a
+# word when none is installed, as when its profile is locked under an old hostname.
+zenity
 zoxide
