@@ -4,7 +4,15 @@
 # omarchy:args=<command>
 
 cmd="$*"
+
+# Keep nested install launchers in the current presentation terminal instead
+# of opening another floating terminal.
+if [[ -n ${OMARCHY_FLOATING_TERMINAL:-} ]]; then
+  exec bash -c "$cmd"
+fi
+
 # Cancellation (130) closes the window without a Done/Failed prompt.
 presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then omarchy-show-done \$code; fi"
+presentation_script="export OMARCHY_FLOATING_TERMINAL=1; $presentation_script"
 
 exec setsid uwsm-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal --title=Omarchy -e bash -c "$presentation_script"

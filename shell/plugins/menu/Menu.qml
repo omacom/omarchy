@@ -412,7 +412,7 @@ Item {
           return "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-epic"
         if (value === "sunshine")
           return "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-sunshine"
-        return "omarchy-install-app " + Util.shellQuote(value) + " " + Util.shellQuote(value)
+        return "omarchy-launch-floating-terminal-with-presentation omarchy-install-app " + Util.shellQuote(value) + " " + Util.shellQuote(value)
       }
     }
   })
