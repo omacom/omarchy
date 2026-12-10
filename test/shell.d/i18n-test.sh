@@ -25,6 +25,15 @@ assert(badRegistry.length === 0, 'every registry entry is complete with a UTF-8 
 // relabeled row cannot leave translations pointing at stale English.
 const enMenu = readJson('en/menu.json')
 const menuItems = MenuModel.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
+// A language's font must be one Install > Style > Font offers, from a package
+// the base install carries, so an install in that language finds it offline.
+const basePackages = fs.readFileSync(path.join(root, 'install/omarchy-base.packages'), 'utf8').split('\n').map((line) => line.trim())
+const fontRows = menuItems.filter((item) => item.id.startsWith('install.style.font.') && /^omarchy-install-font /.test(item.action || ''))
+  .map((item) => [...item.action.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1))
+const languageFonts = codes.filter((code) => registry[code].font)
+assert(languageFonts.length > 0, 'some language names a font of its own')
+const unshipped = languageFonts.filter((code) => !fontRows.some(([, pkg, family]) => family === registry[code].font && basePackages.includes(pkg)))
+assert(unshipped.length === 0, 'every language font is one Install > Style > Font offers from a package the base install carries', JSON.stringify(unshipped))
 assertEqual(enMenu.root.label, 'Go', 'English menu catalog carries the injected root label')
 assert(menuItems.some((item) => item.id === 'setup.region.language' && item.provider === 'languages'), 'Setup > Region > Language row uses the languages provider')
 const staleMenu = menuItems.filter((item) => !enMenu[item.id] || enMenu[item.id].label !== item.label || (item.title && enMenu[item.id].title !== item.title) || (item.description && enMenu[item.id].description !== item.description))
@@ -654,6 +663,68 @@ else
   fail "collect accepts the completion record of a pruned unit"
 fi
 assert_bash_equal "$(jq -r '.da | has("shell:a.two")' "$fix/default/i18n/translation-manifest.json")" "false" "a pruned unit leaves the manifest"
+
+# Collect must reject patches that introduce symlinks, executable modes, or
+# renames from outside the locale's paths, leaving the tree clean.
+rm -f "$work/artifacts/da.done.json"
+cat >"$work/artifacts/da.patch" <<'PATCH'
+diff --git a/default/i18n/da/escape b/default/i18n/da/escape
+new file mode 120000
+--- /dev/null
++++ b/default/i18n/da/escape
+@@ -0,0 +1 @@
++../../../outside
+\ No newline at end of file
+PATCH
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  fail "collect rejects a patch that creates a symlink"
+else
+  pass "collect rejects a patch that creates a symlink"
+fi
+[[ ! -L $fix/default/i18n/da/escape ]] || fail "rejected symlink patch leaves no symlink in tree"
+
+cat >"$work/artifacts/da.patch" <<'PATCH'
+diff --git a/default/i18n/da/run.sh b/default/i18n/da/run.sh
+new file mode 100755
+--- /dev/null
++++ b/default/i18n/da/run.sh
+@@ -0,0 +1 @@
++#!/bin/sh
+PATCH
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  fail "collect rejects a patch that creates an executable file"
+else
+  pass "collect rejects a patch that creates an executable file"
+fi
+[[ ! -e $fix/default/i18n/da/run.sh ]] || fail "rejected executable patch leaves no file in tree"
+
+cat >"$work/artifacts/da.patch" <<'PATCH'
+diff --git a/default/i18n/en/shell.json b/default/i18n/da/moved.json
+similarity index 100%
+rename from default/i18n/en/shell.json
+rename to default/i18n/da/moved.json
+PATCH
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  fail "collect rejects a rename patch from outside the locale"
+else
+  pass "collect rejects a rename patch from outside the locale"
+fi
+[[ -f $fix/default/i18n/en/shell.json && ! -e $fix/default/i18n/da/moved.json ]] || fail "rejected rename patch leaves tree unchanged"
+
+# A valid non-empty patch combining regular-file edit, creation, and deletion
+# passes validate_patch and applies cleanly.
+printf '{\n  "a.one": "En opdateret"\n}\n' >"$fix/default/i18n/da/shell.json"
+printf '# Ny\n' >"$fix/manual/da/02-new.md"
+rm "$fix/manual/da/01-hello.md"
+python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" pack da "$work/artifacts" >/dev/null
+git -C "$fix" reset --hard -q HEAD
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  pass "collect accepts a valid patch with regular-file edit, creation, and deletion"
+else
+  fail "collect accepts a valid patch with regular-file edit, creation, and deletion"
+fi
+assert_bash_equal "$(jq -r '."a.one"' "$fix/default/i18n/da/shell.json")" "En opdateret" "valid edit patch updates existing translation"
+[[ -f $fix/manual/da/02-new.md && ! -e $fix/manual/da/01-hello.md ]] || fail "valid create and delete hunks apply cleanly"
 
 # Every registry locale must be one glibc can actually generate.
 if [[ -f /usr/share/i18n/SUPPORTED ]]; then

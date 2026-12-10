@@ -1,6 +1,7 @@
 {
   "Activity": "Activitate",
   "Agent": "Agent",
+  "Agent dialogue": "Dialog agent",
   "Agents": "Agenți",
   "Amap": "Amap",
   "Apps": "Aplicații",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Comută iluminarea tastaturii",
   "Keyboard brightness down": "Reduce luminozitatea tastaturii",
   "Keyboard brightness up": "Crește luminozitatea tastaturii",
-  "Local models": "Modele locale",
   "Lock system": "Blochează sistemul",
   "Make webcam overlay larger": "Mărește suprapunerea webcam",
   "Make webcam overlay smaller": "Micșorează suprapunerea webcam",
@@ -122,7 +122,6 @@
   "Previous track": "Piesa precedentă",
   "Previous window in group": "Fereastra precedentă din grup",
   "Previous workspace": "Spațiul de lucru precedent",
-  "Pseudo window": "Fereastră pseudo",
   "Qwen": "Qwen",
   "Reset zoom": "Resetează zoomul",
   "Resize window": "Redimensionează fereastra",

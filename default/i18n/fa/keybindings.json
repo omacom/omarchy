@@ -1,6 +1,7 @@
 {
   "Activity": "فعالیت",
   "Agent": "ایجنت",
+  "Agent dialogue": "گفت‌وگوی ایجنت",
   "Agents": "ایجنت‌ها",
   "Amap": "Amap",
   "Apps": "برنامه‌ها",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "چرخه نور پس‌زمینه صفحه‌کلید",
   "Keyboard brightness down": "کم کردن روشنایی صفحه‌کلید",
   "Keyboard brightness up": "زیاد کردن روشنایی صفحه‌کلید",
-  "Local models": "مدل‌های محلی",
   "Lock system": "قفل کردن سیستم",
   "Make webcam overlay larger": "بزرگ‌تر کردن تصویر شناور وب‌کم",
   "Make webcam overlay smaller": "کوچک‌تر کردن تصویر شناور وب‌کم",
@@ -122,7 +122,6 @@
   "Previous track": "قطعهٔ قبلی",
   "Previous window in group": "پنجرهٔ قبلی گروه",
   "Previous workspace": "فضای کاری قبلی",
-  "Pseudo window": "پنجرهٔ شبه",
   "Qwen": "Qwen",
   "Reset zoom": "بازنشانی بزرگ‌نمایی",
   "Resize window": "تغییر اندازهٔ پنجره",

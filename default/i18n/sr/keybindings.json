@@ -1,6 +1,7 @@
 {
   "Activity": "Активност",
   "Agent": "Агент",
+  "Agent dialogue": "Дијалог агента",
   "Agents": "Агенти",
   "Amap": "Amap",
   "Apps": "Апликације",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Следећи ниво осветљења тастатуре",
   "Keyboard brightness down": "Смањи осветљење тастатуре",
   "Keyboard brightness up": "Повећај осветљење тастатуре",
-  "Local models": "Локални модели",
   "Lock system": "Закључај систем",
   "Make webcam overlay larger": "Повећај преклоп веб-камере",
   "Make webcam overlay smaller": "Смањи преклоп веб-камере",
@@ -122,7 +122,6 @@
   "Previous track": "Претходна нумера",
   "Previous window in group": "Претходни прозор у групи",
   "Previous workspace": "Претходни радни простор",
-  "Pseudo window": "Псеудо прозор",
   "Qwen": "Qwen",
   "Reset zoom": "Ресетуј зумирање",
   "Resize window": "Промени величину прозора",

@@ -1,6 +1,7 @@
 {
   "Activity": "Aktivitet",
   "Agent": "Agent",
+  "Agent dialogue": "Agentdialog",
   "Agents": "Agenter",
   "Amap": "Amap",
   "Apps": "Apper",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Neste tastaturbaklys",
   "Keyboard brightness down": "Reduser tastaturlysstyrke",
   "Keyboard brightness up": "Øk tastaturlysstyrke",
-  "Local models": "Lokale modeller",
   "Lock system": "Lås system",
   "Make webcam overlay larger": "Forstørr webkameraoverlegg",
   "Make webcam overlay smaller": "Forminsk webkameraoverlegg",
@@ -122,7 +122,6 @@
   "Previous track": "Forrige spor",
   "Previous window in group": "Forrige vindu i gruppe",
   "Previous workspace": "Forrige arbeidsområde",
-  "Pseudo window": "Pseudo-vindu",
   "Qwen": "Qwen",
   "Reset zoom": "Tilbakestill zoom",
   "Resize window": "Endre vindusstørrelse",

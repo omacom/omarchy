@@ -1,6 +1,7 @@
 {
   "Activity": "কার্যকলাপ",
   "Agent": "এজেন্ট",
+  "Agent dialogue": "এজেন্ট সংলাপ",
   "Agents": "এজেন্টস",
   "Amap": "Amap",
   "Apps": "অ্যাপস",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "কীবোর্ড ব্যাকলাইট বদল করুন",
   "Keyboard brightness down": "কীবোর্ড উজ্জ্বলতা কমান",
   "Keyboard brightness up": "কীবোর্ড উজ্জ্বলতা বাড়ান",
-  "Local models": "স্থানীয় মডেল",
   "Lock system": "সিস্টেম লক করুন",
   "Make webcam overlay larger": "ওয়েবক্যাম ওভারলে বড় করুন",
   "Make webcam overlay smaller": "ওয়েবক্যাম ওভারলে ছোট করুন",
@@ -122,7 +122,6 @@
   "Previous track": "আগের ট্র্যাক",
   "Previous window in group": "গ্রুপের আগের উইন্ডো",
   "Previous workspace": "আগের ওয়ার্কস্পেস",
-  "Pseudo window": "সিউডো উইন্ডো",
   "Qwen": "Qwen",
   "Reset zoom": "জুম রিসেট করুন",
   "Resize window": "উইন্ডোর আকার বদলান",

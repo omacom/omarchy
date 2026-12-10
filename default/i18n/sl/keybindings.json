@@ -1,6 +1,7 @@
 {
   "Activity": "Aktivnost",
   "Agent": "Agent",
+  "Agent dialogue": "Pogovor z agentom",
   "Agents": "Agenti",
   "Amap": "Amap",
   "Apps": "Aplikacije",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Preklopi osvetlitev tipkovnice",
   "Keyboard brightness down": "Zmanjšaj svetlost tipkovnice",
   "Keyboard brightness up": "Povečaj svetlost tipkovnice",
-  "Local models": "Lokalni modeli",
   "Lock system": "Zakleni sistem",
   "Make webcam overlay larger": "Povečaj prekrivanje spletne kamere",
   "Make webcam overlay smaller": "Pomanjšaj prekrivanje spletne kamere",
@@ -122,7 +122,6 @@
   "Previous track": "Prejšnja skladba",
   "Previous window in group": "Prejšnje okno v skupini",
   "Previous workspace": "Prejšnji delovni prostor",
-  "Pseudo window": "Psevdo okno",
   "Qwen": "Qwen",
   "Reset zoom": "Ponastavi povečavo",
   "Resize window": "Spremeni velikost okna",

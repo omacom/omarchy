@@ -1,6 +1,7 @@
 {
   "Activity": "Shughuli",
   "Agent": "Agent",
+  "Agent dialogue": "Mazungumzo ya Agent",
   "Agents": "Agents",
   "Amap": "Amap",
   "Apps": "Programu",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Zungusha mwanga wa kibodi",
   "Keyboard brightness down": "Punguza mwangaza wa kibodi",
   "Keyboard brightness up": "Ongeza mwangaza wa kibodi",
-  "Local models": "Modeli za ndani",
   "Lock system": "Funga mfumo",
   "Make webcam overlay larger": "Ongeza ukubwa wa kiwekeleo cha webcam",
   "Make webcam overlay smaller": "Punguza ukubwa wa kiwekeleo cha webcam",
@@ -122,7 +122,6 @@
   "Previous track": "Wimbo uliopita",
   "Previous window in group": "Dirisha lililopita katika kikundi",
   "Previous workspace": "Eneo la kazi lililopita",
-  "Pseudo window": "Dirisha la pseudo",
   "Qwen": "Qwen",
   "Reset zoom": "Rudisha ukuzaji",
   "Resize window": "Badili ukubwa wa dirisha",

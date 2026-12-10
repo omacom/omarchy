@@ -1,6 +1,7 @@
 {
   "Activity": "Veikla",
   "Agent": "Agentas",
+  "Agent dialogue": "Agento dialogas",
   "Agents": "Agentai",
   "Amap": "Amap",
   "Apps": "Programos",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Perjungti klaviatūros apšvietimo lygį",
   "Keyboard brightness down": "Sumažinti klaviatūros ryškumą",
   "Keyboard brightness up": "Padidinti klaviatūros ryškumą",
-  "Local models": "Vietiniai modeliai",
   "Lock system": "Užrakinti sistemą",
   "Make webcam overlay larger": "Padidinti kameros perdangą",
   "Make webcam overlay smaller": "Sumažinti kameros perdangą",
@@ -122,7 +122,6 @@
   "Previous track": "Ankstesnis takelis",
   "Previous window in group": "Ankstesnis langas grupėje",
   "Previous workspace": "Ankstesnė darbo sritis",
-  "Pseudo window": "Pseudo langas",
   "Qwen": "Qwen",
   "Reset zoom": "Atstatyti mastelį",
   "Resize window": "Keisti lango dydį",
