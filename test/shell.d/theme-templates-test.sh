@@ -112,35 +112,53 @@ error_text_problem() {
         surface = over(walls[i])
         if (contrast(error, surface) < 4.5) { printf "%s on %s is %.2f:1", error, surface, contrast(error, surface); exit }
       }
-      drift = hsv(error) - hsv(red)
-      faded = saturation
-      hsv(red)
-      faded = saturation - faded
+      if (red == "") exit
+      err_h = hsv(error)
+      err_s = saturation
+      red_h = hsv(red)
+      red_s = saturation
+      drift = err_h - red_h
+      faded = red_s - err_s
       drift = drift < 0 ? -drift : drift
       if ((drift > 180 ? 360 - drift : drift) > 5 || faded > 0.03 || faded < -0.03) printf "%s is not the hue and saturation of %s", error, red
     }
   '
 }
 
+# Read Color.qml's fallback alpha for a section when a partial shell.<section>.toml omits it.
+color_qml_alpha() {
+  sed -n 's/.*composed("'"$1"'\.background", "'"$1"'\.background-alpha", root\.background, \([0-9.]*\)).*/\1/p' "$ROOT/shell/Commons/Color.qml"
+}
+
 # Lock and polkit error text reads at 4.5:1 on every stock theme over any
-# wallpaper and stays the theme's red, and a theme whose red already reads
-# keeps it exactly.
+# wallpaper (including theme-shipped shell.<section>.toml overrides), stays
+# the theme's red when generated, and keeps an already-readable red unchanged.
 for theme in "$ROOT"/themes/*/; do
   name=$(basename "$theme")
   theme_home="$test_tmp/contrast/$name"
   theme_next="$theme_home/.local/state/omarchy/current/next-theme"
   mkdir -p "$theme_next"
   cp "$theme/colors.toml" "$theme_next/colors.toml"
+  cp "$theme"/shell*.toml "$theme_next/" 2>/dev/null || true
   HOME="$theme_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
   red=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" red)
   background=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" background)
   for section in lock polkit; do
     value() { awk -F ' = ' -v section="[$section]" -v key="$1" '$0 == section { inside = 1; next } /^\[/ { inside = 0 } inside && $1 ~ "^" key " *$" { gsub(/"/, "", $2); print $2 }' "$theme_next/shell.toml"; }
     error=$(value text-error)
-    problem=$(error_text_problem "$error" "$red" "$(value background)" "$(value background-alpha)")
-    [[ -z $problem ]] || fail "$section error text reads as $name's red over any wallpaper ($problem)"
-    if [[ -z $(error_text_problem "$red" "$red" "$background" 1) ]]; then
-      [[ $error == "$red" ]] || fail "$section error text keeps $name's readable red ($red became $error)"
+    card_bg=$(value background)
+    card_alpha=$(value background-alpha)
+    [[ -n $card_bg ]] || card_bg=$background
+    [[ -n $card_alpha ]] || card_alpha=$(color_qml_alpha "$section")
+    if [[ -f $theme/shell.$section.toml ]]; then
+      problem=$(error_text_problem "$error" "" "$card_bg" "$card_alpha")
+      [[ -z $problem ]] || fail "$section error text reads over any wallpaper on $name ($problem)"
+    else
+      problem=$(error_text_problem "$error" "$red" "$card_bg" "$card_alpha")
+      [[ -z $problem ]] || fail "$section error text reads as $name's red over any wallpaper ($problem)"
+      if [[ -z $(error_text_problem "$red" "$red" "$background" 1) ]]; then
+        [[ $error == "$red" ]] || fail "$section error text keeps $name's readable red ($red became $error)"
+      fi
     fi
   done
 done
