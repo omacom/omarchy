@@ -168,6 +168,7 @@ printf '#!/bin/bash\necho "00:02.0 VGA compatible controller: %s"\n' '${GPU:-App
 printf '#!/bin/bash\nexit "${ARCH_X86:-0}"\n' >"$gpu_bin/omarchy-hw-x86"
 printf '#!/bin/bash\nexit "${NVIDIA_GSP:-1}"\n' >"$gpu_bin/omarchy-hw-nvidia-gsp"
 printf '#!/bin/bash\nexit "${NVIDIA_WITHOUT_GSP:-1}"\n' >"$gpu_bin/omarchy-hw-nvidia-without-gsp"
+printf '#!/bin/bash\nexit "${NVIDIA_PRESENT:-1}"\n' >"$gpu_bin/omarchy-hw-nvidia"
 printf '#!/bin/bash\nexit "${HYBRID_GPU:-1}"\n' >"$gpu_bin/omarchy-hw-hybrid-gpu"
 cat >"$gpu_bin/omarchy-pkg-present" <<'SH'
 #!/bin/bash
@@ -228,6 +229,21 @@ INSTALLED_PKGS="vulkan-nouveau" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-in
 [[ -f $tmp/calls && $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-nouveau" ]] ||
   fail "the Nouveau Vulkan provider gets lib32-vulkan-nouveau"
 pass "32-bit drivers: Nouveau keeps Steam from pulling in NVIDIA's proprietary userspace"
+
+rm -f "$tmp/calls"
+NVIDIA_PRESENT=0 GPU="NVIDIA Corporation GK107" \
+  PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
+  fail "Kepler without an installed provider can install its 32-bit driver"
+[[ -f $tmp/calls && $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-nouveau" ]] ||
+  fail "Kepler without an installed provider selects Nouveau"
+
+rm -f "$tmp/calls"
+NVIDIA_PRESENT=0 GPU="Intel Corporation Haswell" INSTALLED_PKGS="vulkan-intel" \
+  PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
+  fail "Intel and Kepler can install the Intel 32-bit driver"
+[[ -f $tmp/calls && $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-intel" ]] ||
+  fail "Intel and Kepler keep the Intel 32-bit driver"
+pass "32-bit drivers: Kepler uses Nouveau as a fallback when no other driver was selected"
 
 # Multilib only exists on x86_64; an ARM machine runs the native arm64 Steam.
 rm -f "$tmp/calls"

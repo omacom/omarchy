@@ -36,7 +36,9 @@ elif omarchy-pkg-present nvidia-580xx-utils; then
   PACKAGES+=(lib32-nvidia-580xx-utils nvidia-prime)
 elif omarchy-pkg-present nvidia-utils; then
   PACKAGES+=(lib32-nvidia-utils nvidia-prime)
-elif omarchy-pkg-present vulkan-nouveau; then
+elif omarchy-pkg-present vulkan-nouveau ||
+  { (( ${#PACKAGES[@]} == 0 )) && omarchy-hw-nvidia; }; then
+  # The lib32 driver also pulls in vulkan-nouveau on older Kepler installs.
   PACKAGES+=(lib32-vulkan-nouveau)
 fi
 
