@@ -791,15 +791,11 @@ pass "vscode generated theme clears obsolete extension marker"
 jq -e '.[] | select(.identifier.id == "local.omarchy-theme" and .relativeLocation == "omarchy-theme")' "$PI_TMPDIR/.vscode/extensions/extensions.json" >/dev/null || fail "vscode generated theme registers local extension"
 pass "vscode generated theme registers local extension"
 
-for binary in \
-  omarchy-update \
-  omarchy-theme-set \
-  omarchy-capture-screenshot \
-  omarchy-system \
-  omarchy-pkg-add; do
-  [[ -x $ROOT/bin/$binary ]] || fail "binary is executable: $binary"
-  pass "binary is executable: $binary"
+# The router skips a command that isn't executable, so a missing bit makes it unknown
+for binary in "$ROOT"/bin/omarchy*; do
+  [[ -x $binary ]] || fail "binary is executable: ${binary##*/}"
 done
+pass "every binary is executable"
 
 ROOT="$ROOT" python3 - <<'PY' || exit 1
 import os, re, sys

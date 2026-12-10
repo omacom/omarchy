@@ -10,9 +10,17 @@ shopt -s nullglob
 SIMPLEFB_DIR=/sys/bus/platform/drivers/simple-framebuffer
 DRI_DIR=/dev/dri
 
+# Fast path: if omarchy-splash-hold already adopted a native KMS card and no
+# simple-framebuffer remains, the DRM device is already initialized.
+cards=("$DRI_DIR"/card[0-9]*)
+simplefb=("$SIMPLEFB_DIR"/simple-framebuffer.*)
+if [[ -e /run/omarchy-splash-hold/adopt ]] && (( ${#simplefb[@]} == 0 && ${#cards[@]} > 0 )); then
+  exit 0
+fi
+
 # If simpledrm is still holding the framebuffer, wait for the real GPU driver
 # to unbind it (bounded for nomodeset/simpledrm-only systems).
-for fb in "$SIMPLEFB_DIR"/simple-framebuffer.*; do
+for fb in "${simplefb[@]}"; do
   udevadm wait --timeout=5 --removed "$fb" || true
 done
 

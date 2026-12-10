@@ -128,7 +128,7 @@ pipewire_source_present() {
 
 render_env() {
   local selected="$1" out="$2" shipped_ipa="" base_gamma=""
-  unset description camera_dt_node camera_name card_label width height format framerate gamma contrast saturation brightness warmth tint ipa_dir
+  unset description camera_dt_node camera_name card_label width height format framerate gamma contrast saturation brightness warmth tint ipa_dir sensor_subdev sensor_digital_gain
   # shellcheck disable=SC1090
   source "$selected/tuning.conf"
   base_gamma="${gamma:-1.5}"
@@ -158,6 +158,12 @@ WARMTH=$(printf '%q' "${warmth:-0}")
 TINT=$(printf '%q' "${tint:-0}")
 SHIPPED_IPA_DIR=$(printf '%q' "$shipped_ipa")
 EOF
+  if [[ -n ${sensor_subdev:-} && -n ${sensor_digital_gain:-} ]]; then
+    cat >>"$out" <<EOF
+SENSOR_SUBDEV=$(printf '%q' "$sensor_subdev")
+SENSOR_DIGITAL_GAIN=$(printf '%q' "$sensor_digital_gain")
+EOF
+  fi
 }
 
 env_structural_part() {
