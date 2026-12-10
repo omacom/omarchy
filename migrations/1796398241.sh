@@ -8,5 +8,11 @@ omarchy-pkg-add omarchy-ssh-askpass
 # no longer looks enabled.
 if systemctl --user -q is-enabled gcr-ssh-agent.socket 2>/dev/null &&
   command -v omarchy-ssh-askpass >/dev/null 2>&1; then
-  omarchy-setup-security-ssh-agent
+  ssh_config="$HOME/.ssh/config"
+  if [[ -f $ssh_config && ! -w $ssh_config ]] &&
+    grep -Eiq '^[[:space:]]*IdentityAgent([[:space:]]*=[[:space:]]*|[[:space:]]+)"?[^"[:space:]]*/gcr/ssh"?([[:space:]]|#|$)' "$ssh_config"; then
+    echo "Preserving the GNOME SSH agent because $ssh_config is read-only."
+  else
+    omarchy-setup-security-ssh-agent
+  fi
 fi
