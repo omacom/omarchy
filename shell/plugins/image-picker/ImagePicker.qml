@@ -51,6 +51,7 @@ Item {
   property var extraThemeNames: []
   property var stockThemeNames: []
   property bool stockThemesKnown: false
+  property bool deleteRequestPending: false
   property bool awaitingDeleteRefresh: false
   property string pendingDeleteTheme: ""
   property string deleteSelectionPath: ""
@@ -332,6 +333,7 @@ Item {
   function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable) {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
+    deleteRequestPending = false
     deleteSelectionPath = ""
     awaitingDeleteRefresh = false
     if (requestActive && doneFile && doneFile !== nextDoneFile)
@@ -536,6 +538,12 @@ Item {
   }
 
   function requestDeleteSelectedTheme() {
+    if (!themeMode || deleteThemeProc.running || awaitingDeleteRefresh) return
+    if (!stockThemesKnown) {
+      deleteRequestPending = true
+      return
+    }
+    deleteRequestPending = false
     if (!canDeleteSelectedTheme()) return
     pendingDeleteTheme = selectedThemeName()
     deleteConfirm.selectedIndex = 1
@@ -545,6 +553,7 @@ Item {
   function cancelDeleteTheme() {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
+    deleteRequestPending = false
   }
 
   // Removal itself is omarchy-theme-remove's job (including its guards and
@@ -692,7 +701,12 @@ Item {
     }
     // Wait for the stock list so confirmation can distinguish hiding a
     // bundled theme from deleting a user-installed theme.
-    onExited: function(exitCode) { if (exitCode === 0) root.stockThemesKnown = true }
+    onExited: function(exitCode) {
+      if (exitCode === 0) {
+        root.stockThemesKnown = true
+        if (root.deleteRequestPending) root.requestDeleteSelectedTheme()
+      }
+    }
   }
 
   Process {
