@@ -101,17 +101,10 @@ assert_rebuilds 2 "machine success marker skips rebuilding for another user"
 reset_fixture
 run_migrate
 rm "$user_marker" "$mkinit_dropin"
-touch "$fixture/fail_rebuild"
-if run_migrate; then
-  fail "recreating $mkinit_dropin requires a successful rebuild"
-fi
-[[ -f $mkinit_dropin && ! -e $limine_dropin ]] || fail "only the i915 drop-in is recreated before rebuilding"
-[[ ! -e $machine_marker && ! -e $user_marker ]] || fail "recreated drop-in invalidates completion markers"
-assert_rebuilds 2 "recreated drop-in triggers rebuild despite previous success"
-rm "$fixture/fail_rebuild"
 run_migrate
-assert_rebuilds 3 "failed rebuild after recreating a drop-in is retried"
-[[ -f $machine_marker && -f $user_marker ]] || fail "successful retry after recreating a drop-in records completion"
+[[ ! -e $mkinit_dropin && ! -e $limine_dropin ]] || fail "administrator-removed drop-in stays absent"
+[[ -f $machine_marker && -f $user_marker ]] || fail "honoring prior completion records this user's migration"
+assert_rebuilds 1 "another user does not reinstall or rebuild after administrator opt-out"
 
 reset_fixture
 mkdir -p "$(dirname "$mkinit_dropin")" "$(dirname "$limine_dropin")"
