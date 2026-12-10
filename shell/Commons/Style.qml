@@ -352,6 +352,21 @@ QtObject {
     readonly property int iconLarge:    root.fontToken("icon-large",    root.fontPx(1.5))     // 18
   }
 
+  // The voice of section labels: `[font] label-case` (normal | upper),
+  // `label-tracking` (0..0.25 em) and `label-weight` (300..700). Missing or
+  // unreadable values keep today's mixed-case, untracked bold label.
+  property var labelOverrides: ({})
+  readonly property int labelCapitalization:
+    String(labelOverrides["case"]).trim().toLowerCase() === "upper" ? Font.AllUppercase : Font.MixedCase
+  readonly property real labelTracking: {
+    var n = Number(labelOverrides["tracking"])
+    return isFinite(n) ? Math.max(0, Math.min(0.25, n)) : 0
+  }
+  readonly property int labelWeight: {
+    var n = Number(labelOverrides["weight"])
+    return isFinite(n) && n > 0 ? Math.max(300, Math.min(700, Math.round(n))) : Font.Bold
+  }
+
   readonly property QtObject bar: QtObject {
     readonly property int sizeHorizontal: root.barToken("size-horizontal", 26)
     readonly property int sizeVertical:   root.barToken("size-vertical",   28)
@@ -381,6 +396,29 @@ QtObject {
   // A strong ease-out, for anything appearing or moving in answer to the
   // pointer: it starts at once and settles without a bounce.
   readonly property var easeOut: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
+
+  // How popups and panels move, from `[motion] preset`. `medium` brings a
+  // surface in, `fast` takes it out, `cursor` moves the keyboard highlight.
+  // glide is the shell's own motion, so a theme without the key looks as
+  // before. Every duration stays within 200ms, the cursor within 90ms.
+  readonly property var motionPresets: ({
+    glide:  { medium: 180, fast: 120, cursor: 60, easing: Easing.Bezier,   overshoot: 0 },
+    snap:   { medium: 110, fast: 70,  cursor: 40, easing: Easing.OutQuart, overshoot: 0 },
+    spring: { medium: 185, fast: 110, cursor: 70, easing: Easing.OutBack,  overshoot: 1.15 }
+  })
+  property string motionPreset: "glide"
+
+  readonly property QtObject motion: QtObject {
+    readonly property string preset: root.motionPreset
+    readonly property var spec: root.motionPresets[preset]
+    readonly property int medium: root.duration(spec.medium)
+    readonly property int fast: root.duration(spec.fast)
+    readonly property int cursor: root.duration(spec.cursor)
+    readonly property int easingType: spec.easing
+    // An empty curve leaves a non-Bezier easing type alone.
+    readonly property var bezierCurve: easingType === Easing.Bezier ? root.easeOut : []
+    readonly property real overshoot: spec.overshoot
+  }
 
   property bool refreshPending: false
   property bool fontResolvePending: false
@@ -449,6 +487,8 @@ QtObject {
     var barOut = {}
     var styleOut = {}
     var spacingOut = {}
+    var labelOut = {}
+    var nextMotion = "glide"
     var nextBase = 12
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
@@ -460,7 +500,12 @@ QtObject {
       var section = fullKey.substr(0, dot)
       var key = fullKey.substr(dot + 1)
       var raw = v[fullKey]
-      if (section === "font") {
+      if (section === "motion") {
+        var preset = String(raw).trim().toLowerCase()
+        if (key === "preset" && motionPresets.hasOwnProperty(preset)) nextMotion = preset
+      } else if (section === "font" && key.indexOf("label-") === 0) {
+        labelOut[key.substr(6)] = raw
+      } else if (section === "font") {
         var ival = parseInt(raw, 10)
         if (!isFinite(ival)) continue
         if (key === "base-size") nextBase = ival
@@ -498,6 +543,8 @@ QtObject {
     spacingScaleWithFont = nextSpacingScaleWithFont
     fontBaseSize = nextBase
     fontOverrides = fontOut
+    labelOverrides = labelOut
+    motionPreset = nextMotion
     barOverrides = barOut
     barScaleWithFont = nextBarScaleWithFont
     spacingOverrides = spacingOut
