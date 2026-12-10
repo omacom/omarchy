@@ -12,7 +12,7 @@ Local models run open models on the machine for the coding agents. The work happ
 | `bin/omarchy-agent` | `--local`, `--local-model <recipe>` and a default agent of `local` ask `omarchy-models overlay` for pi's launch overlay; a model that is set up but stopped is started first |
 | `shell/plugins/agents/Main.qml` | Shows every coding model set up on this machine and keeps which paired-machine models were added to the panel, in `~/.local/state/omarchy/agents/local-models.json` |
 | `install/omarchy-base.packages`, `migrations/1793563475.sh` | Install `omarchy-local-ai` on every machine |
-| `manual/17-ai.md` | The user-facing guide |
+| `manual/32-ai.md` | The user-facing guide |
 
 ## The contract with the package
 
