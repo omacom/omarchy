@@ -1,0 +1,73 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether a GLES 2.0-only GPU (Intel Gen4/Gen5, ATI R500) drives the display.
+
+# Intel Gen4 and Gen5 iGPUs (i965, GM45, Ironlake) run Mesa's crocus driver,
+# which only exposes GLES 2.0 on these generations. Sandy Bridge and newer get
+# GLES 3.0 and are excluded. Device IDs are from Mesa's crocus_pci_ids.h:
+#   Gen4 i965:     0x29a2, 0x2992, 0x2982, 0x2972, 0x2a02, 0x2a12
+#   Gen4.5 g4x:    0x2a42, 0x2e02, 0x2e12, 0x2e22, 0x2e32, 0x2e42, 0x2e92
+#   Gen5 Ironlake: 0x0042, 0x0046
+#
+# ATI R500 (Radeon X1300-X1950, RV515/R520/RV530/RV560/RV570/R580) runs Mesa's
+# r300 driver, which also stops at GLES 2.0; with the override Hyprland 0.57
+# starts and renders on a Mobility X1600 (RV530, 0x71c5). IDs are those families
+# from Mesa's r300_pci_ids.h. R300/R400 and the RS600/RS690/RS740 IGPs share the
+# driver but have weaker shader cores and are left out until tested.
+#
+# Read cached sysfs IDs rather than lspci, which wakes runtime-suspended GPUs.
+# Skip when another display GPU owns boot_vga so a discrete card on a Gen4/Gen5
+# desktop keeps full GLES 3.2.
+pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
+
+shopt -s nullglob
+
+gles2_gpu=0
+other_boot=0
+
+for device in "$pci_devices_path"/*; do
+  [[ -r $device/vendor && -r $device/device && -r $device/class ]] || continue
+  class=$(<"$device/class")
+  [[ ${class,,} == 0x03* ]] || continue
+
+  vendor=$(<"$device/vendor")
+  dev_id=$(<"$device/device")
+  if [[ ${vendor,,} == "0x8086" ]]; then
+    case ${dev_id,,} in
+      0x29a2 | 0x2992 | 0x2982 | 0x2972 | 0x2a02 | 0x2a12 | \
+      0x2a42 | 0x2e02 | 0x2e12 | 0x2e22 | 0x2e32 | 0x2e42 | 0x2e92 | \
+      0x0042 | 0x0046)
+        gles2_gpu=1
+        continue
+        ;;
+    esac
+  elif [[ ${vendor,,} == "0x1002" ]]; then
+    case ${dev_id,,} in
+      0x7100 | 0x7101 | 0x7102 | 0x7103 | 0x7104 | 0x7105 | 0x7106 | 0x7108 | \
+      0x7109 | 0x710a | 0x710b | 0x710c | 0x710e | 0x710f | 0x7140 | 0x7141 | \
+      0x7142 | 0x7143 | 0x7144 | 0x7145 | 0x7146 | 0x7147 | 0x7149 | 0x714a | \
+      0x714b | 0x714c | 0x714d | 0x714e | 0x714f | 0x7151 | 0x7152 | 0x7153 | \
+      0x715e | 0x715f | 0x7180 | 0x7181 | 0x7183 | 0x7186 | 0x7187 | 0x7188 | \
+      0x718a | 0x718b | 0x718c | 0x718d | 0x718f | 0x7193 | 0x7196 | 0x719b | \
+      0x719f | 0x71c0 | 0x71c1 | 0x71c2 | 0x71c3 | 0x71c4 | 0x71c5 | 0x71c6 | \
+      0x71c7 | 0x71cd | 0x71ce | 0x71d2 | 0x71d4 | 0x71d5 | 0x71d6 | 0x71da | \
+      0x71de | 0x7200 | 0x7210 | 0x7211 | 0x7240 | 0x7243 | 0x7244 | 0x7245 | \
+      0x7246 | 0x7247 | 0x7248 | 0x7249 | 0x724a | 0x724b | 0x724c | 0x724d | \
+      0x724e | 0x724f | 0x7280 | 0x7281 | 0x7283 | 0x7284 | 0x7287 | 0x7288 | \
+      0x7289 | 0x728b | 0x728c | 0x7290 | 0x7291 | 0x7293 | 0x7297)
+        gles2_gpu=1
+        continue
+        ;;
+    esac
+  fi
+
+  if [[ -r $device/boot_vga ]] && (( $(<"$device/boot_vga") == 1 )); then
+    other_boot=1
+  fi
+done
+
+if (( gles2_gpu == 1 && other_boot == 0 )); then
+  exit 0
+else
+  exit 1
+fi

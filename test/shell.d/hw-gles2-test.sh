@@ -40,9 +40,9 @@ while IFS='|' read -r description expected_status expected_env devices; do
   done
 
   status=0
-  "$ROOT/bin/omarchy-hw-intel-gles2" || status=$?
+  "$ROOT/bin/omarchy-hw-gles2" || status=$?
   (( status == expected_status )) ||
-    fail "$description: omarchy-hw-intel-gles2" "expected $expected_status, got $status"
+    fail "$description: omarchy-hw-gles2" "expected $expected_status, got $status"
 
   uwsm_env=$(env -u MESA_GLES_VERSION_OVERRIDE \
     HOME="$tmp_dir/home" OMARCHY_PATH="$ROOT" OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" \
@@ -73,6 +73,11 @@ Sandy Bridge|1|-|0x8086:0x0116:0x030000:1
 Modern Intel|1|-|0x8086:0x46a6:0x030000:1
 Non-display Intel function reusing a listed ID|1|-|0x8086:0x2a42:0x060000:
 AMD only|1|-|0x1002:0x15e7:0x030000:1
+Mobility Radeon X1600 (RV530)|0|3.0|0x1002:0x71c5:0x030000:1
+Radeon X1300 (RV515) with secondary function|0|3.0|0x1002:0x7187:0x030000:1 0x1002:0x71a7:0x038000:
+Radeon X1950 (R580)|0|3.0|0x1002:0x7249:0x030000:1
+Radeon HD 2400 (R600 family)|1|-|0x1002:0x94c3:0x030000:1
+Radeon 9600 (R300 family, untested)|1|-|0x1002:0x4150:0x030000:1
 Incomplete sysfs node|1|-|0x8086::0x030000:
 No PCI devices|1|-|
 Non-Intel vendor with a colliding ID|1|-|0x10de:0x0042:0x030000:1

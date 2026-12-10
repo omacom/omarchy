@@ -20,11 +20,11 @@ fi
 export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-4G}"
 export __GL_SHADER_DISK_CACHE_SIZE="${__GL_SHADER_DISK_CACHE_SIZE:-4294967296}"
 
-# Intel Gen4/Gen5 iGPUs (GM45, Ironlake) run Mesa's crocus driver, which only
-# exposes GLES 2.0 while Hyprland requires GLES 3.0. Override the advertised
+# Intel Gen4/Gen5 iGPUs (GM45, Ironlake, crocus) and ATI R500 (Radeon X1000
+# series, r300) only expose GLES 2.0 while Hyprland requires GLES 3.0. Override the advertised
 # version before Hyprland starts so Aquamarine's context creation succeeds.
-if [ -x "${OMARCHY_PATH%/}/bin/omarchy-hw-intel-gles2" ] &&
-  "${OMARCHY_PATH%/}/bin/omarchy-hw-intel-gles2"; then
+if [ -x "${OMARCHY_PATH%/}/bin/omarchy-hw-gles2" ] &&
+  "${OMARCHY_PATH%/}/bin/omarchy-hw-gles2"; then
   export MESA_GLES_VERSION_OVERRIDE="${MESA_GLES_VERSION_OVERRIDE:-3.0}"
 fi
 
