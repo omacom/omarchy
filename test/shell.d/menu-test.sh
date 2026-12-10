@@ -203,12 +203,14 @@ const rankBase = menu.mergeMenuSources(defaultItems, [])
 // three catalog rows used by the search ranking assertions below.
 for (const [id, label] of [['brave', 'Brave'], ['zen', 'Zen'], ['chrome', 'Chrome']]) {
   const itemId = `install.browser.${id}`
+  const order = rankBase.itemOrder.length
   rankBase.items[itemId] = {
     id: itemId,
     parent: 'install.browser',
     kind: 'action',
     label,
-    description: ''
+    description: '',
+    order
   }
   rankBase.itemOrder.push(itemId)
 }
