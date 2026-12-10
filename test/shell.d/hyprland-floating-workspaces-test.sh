@@ -40,6 +40,8 @@ EOF
 for command in omarchy-notification-send omarchy-bar omarchy-shell; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"$FAKE/commands.log"\n' "$command" >"$stub_dir/$command"
 done
+# -p prints the notification's id, or nothing where it was dropped (NOTIFY_ID=).
+printf '[[ $1 == -p ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
 chmod +x "$stub_dir"/*
 
 run() {
@@ -712,9 +714,9 @@ assert(s.plugin_loads == 1, "the titlebar plugin was not loaded with a workspace
 local bar = s.titlebar_config
 assert(bar, "the titlebars were not configured once loaded")
 assert(bar.bar_color == "rgb(223344)", "titlebars do not stand out from the window background: " .. tostring(bar.bar_color))
-assert(bar.inactive_button_color == "rgb(223344)", "titlebar buttons do not match the titlebar")
+assert(bar.inactive_button_color == nil, "an unfocused titlebar button draws a face over the titlebar")
 for _, button in ipairs(s.buttons) do
-  assert(button.bg_color == "rgb(223344)", "a titlebar button does not match the titlebar")
+  assert(button.bg_color == "rgba(00000000)", "a titlebar button draws a face over the titlebar")
   assert(button.shape and button.icon, "a titlebar button is not drawn as a shape, with text for a plugin that draws none")
 end
 assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme foreground")
@@ -759,12 +761,14 @@ chmod +x "$tmpdir/down/hyprctl"
 run env PATH="$tmpdir/down:$stub_dir:$ROOT/bin:$PATH" omarchy-hyprland-window-tile 0xabc || true
 [[ ! -s $fake/commands.log ]] ||
   fail "a tile that failed keeps the hint for one that works" "$(cat "$fake/commands.log")"
+# A hint that was dropped (Tiny shows no notifications) waits for one shown.
+run env NOTIFY_ID= omarchy-hyprland-window-tile 0xabc
 run omarchy-hyprland-window-tile 0xabc
 run omarchy-hyprland-window-tile 0xabc
-[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 2 ]] ||
+[[ $(grep -cF 'dispatch hl.dsp.window.float({ action = "off", window = "address:0xabc" })' "$fake/hyprctl.log") == 3 ]] ||
   fail "the tile button tiles its window" "$(cat "$fake/hyprctl.log")"
-[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 1 ]] ||
-  fail "the tile button's hint shows once" "$(cat "$fake/commands.log")"
+[[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 2 ]] ||
+  fail "the tile button's hint shows once, after one that was dropped" "$(cat "$fake/commands.log")"
 pass "the tile button tiles its window and explains the way back once"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 

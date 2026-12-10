@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Fingeravtrykk"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Sikkerhetsnøkkel",
+    "description": "Bruk en YubiKey eller annen FIDO2-nøkkel for sudo og administratorforespørsler"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker uten sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-spillstarter"
@@ -794,10 +789,7 @@
     "label": "Fingeravtrykk"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sikkerhetsnøkkel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker uten sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1472,80 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock-bakgrunn"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Gjennomsiktig Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassaktig Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisk Dock"
+  },
+  "system.tiny": {
+    "label": "Omstart til Tiny",
+    "description": "Hyprland alene, for lite minne eller som en vei tilbake. Ingenting låses ved hvilemodus. Inntil omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sikker oppstart"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publiser SSH-nøkkel på GitHub",
+    "description": "Opprett SSH-nøkkelen til denne datamaskinen og legg den til på GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Tilbakekall SSH-nøkkel på GitHub",
+    "description": "Slett SSH-nøkkelen til denne eller en mistet datamaskin fra GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synkroniser SSH-nøkler fra GitHub",
+    "description": "La SSH-nøklene på GitHub logge inn her, og fjern dem som er slettet der"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Tillat SSH-innlogging",
+    "description": "La andre datamaskiner logge inn på denne via SSH med en godkjent nøkkel"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stopp SSH-innlogging",
+    "description": "Slå av SSH-serveren og lukk porten dens"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Bytt SSH til TPM",
+    "description": "Erstatt SSH-agenten til gcr med TPM-agenten som oppbevarer nøkkelen til denne datamaskinen"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Slå av gcr SSH-agent",
+    "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
+  },
+  "appearance.voice-effect": {
+    "label": "Stemmeeffekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniske bånd"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Formørkelseshalo"
+  },
+  "setup.default.voice": {
+    "label": "Stemme",
+    "title": "Standardstemme"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kvinne"
+  },
+  "setup.default.voice.man": {
+    "label": "Mann"
   }
 }

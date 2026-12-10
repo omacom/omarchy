@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "फ़िंगरप्रिंट"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "सुरक्षा कुंजी",
+    "description": "sudo और प्रशासनिक संकेतों के लिए YubiKey या कोई अन्य FIDO2 कुंजी उपयोग करें"
   },
   "setup.security.sudoless-docker": {
     "label": "बिना sudo Docker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch गेम लॉन्चर"
@@ -794,10 +789,7 @@
     "label": "फ़िंगरप्रिंट"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "सुरक्षा कुंजी"
   },
   "remove.security.sudoless-docker": {
     "label": "बिना sudo Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1472,80 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock पृष्ठभूमि"
+  },
+  "appearance.dock.background.clear": {
+    "label": "पारदर्शी Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ग्लासी Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ऑटो Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny में रीबूट करें",
+    "description": "केवल Hyprland, कम मेमोरी के लिए या वापसी के रास्ते के रूप में। स्लीप पर कुछ भी लॉक नहीं होता। omarchy system tiny off चलाने तक"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub पर SSH कुंजी प्रकाशित करें",
+    "description": "इस कंप्यूटर की SSH कुंजी बनाएँ और GitHub में जोड़ें"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub पर SSH कुंजी रद्द करें",
+    "description": "इस या खोए हुए कंप्यूटर की SSH कुंजी GitHub से हटाएँ"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub से SSH कुंजियाँ सिंक करें",
+    "description": "GitHub की SSH कुंजियों को यहाँ लॉग इन करने दें, और वहाँ हटाई गई कुंजियाँ हटा दें"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH लॉगिन की अनुमति दें",
+    "description": "अन्य कंप्यूटरों को अधिकृत कुंजी से SSH द्वारा यहाँ लॉग इन करने दें"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH लॉगिन बंद करें",
+    "description": "SSH सर्वर बंद करें और उसका पोर्ट बंद करें"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH को TPM में बदलें",
+    "description": "gcr के SSH एजेंट को इस कंप्यूटर की कुंजी रखने वाले TPM एजेंट से बदलें"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH एजेंट बंद करें",
+    "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे"
+  },
+  "appearance.voice-effect": {
+    "label": "आवाज़ प्रभाव"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "हार्मोनिक रिबन"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "ग्रहण प्रभामंडल"
+  },
+  "setup.default.voice": {
+    "label": "आवाज़",
+    "title": "डिफ़ॉल्ट आवाज़"
+  },
+  "setup.default.voice.woman": {
+    "label": "महिला"
+  },
+  "setup.default.voice.man": {
+    "label": "पुरुष"
   }
 }

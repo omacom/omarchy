@@ -31,7 +31,7 @@ fi
 # directory is dropped wherever an older session left it. mise's shims go just
 # ahead of the system directories, as in the uwsm session, so a version pinned
 # with mise wins in login shells too while anything a parent put first stays first.
-omarchy_wrapper_dir="$HOME/.local/share/omarchy/agent-accounts/bin"
+omarchy_wrapper_dir="$HOME/.local/state/omarchy/agent-accounts/bin"
 omarchy_old_wrapper_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/command-wrappers/bin"
 omarchy_shims_dir="$HOME/.local/share/mise/shims"
 omarchy_wrapper_path=$omarchy_wrapper_dir
@@ -62,6 +62,16 @@ if [ "$omarchy_shims_placed" = 0 ]; then
 fi
 PATH=$omarchy_wrapper_path
 unset omarchy_wrapper_dir omarchy_old_wrapper_dir omarchy_shims_dir omarchy_wrapper_path omarchy_shims_placed omarchy_remaining_path omarchy_path_entry
+
+# Arch's ROCm packages keep their commands in /opt/rocm/bin, which rocm-core's
+# /etc/profile.d/rocm.sh adds only for login shells.
+if [ -d /opt/rocm/bin ]; then
+  export ROCM_PATH="${ROCM_PATH:-/opt/rocm}"
+  case ":$PATH:" in
+    *":/opt/rocm/bin:"*) ;;
+    *) PATH="${PATH:+$PATH:}/opt/rocm/bin" ;;
+  esac
+fi
 
 # ~/.local/bin is appended, so system binaries keep precedence over it. Keep
 # this order in sync with the PAM PATH line from install/config/ssh-command-path.sh,

@@ -81,9 +81,11 @@ case $command in
     exit "$status"
     ;;
   uwsm | systemctl)
-    [[ -f $CALL_LOG.grace ]] || exit 2
-    if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
-      [[ -f $CALL_LOG.fade ]] || exit 2
+    if [[ $1 != "suspend" && $1 != "hibernate" ]]; then
+      [[ -f $CALL_LOG.grace ]] || exit 2
+      if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
+        [[ -f $CALL_LOG.fade ]] || exit 2
+      fi
     fi
     if [[ $1 == "poweroff" ]]; then
       [[ -f $CALL_LOG.inhibited ]] || exit 2
@@ -237,6 +239,24 @@ for action in logout reboot shutdown; do
 done
 "$ROOT/bin/omarchy" system lock --help | grep -q 'omarchy-system-lock' || fail "system lock remains routed to its own command"
 pass "existing system subcommands keep their routes"
+
+for action in suspend hibernate; do
+  for route in "$action" "system $action"; do
+    : >"$call_log"
+    read -ra args <<<"$route"
+    "$ROOT/bin/omarchy" "${args[@]}" || fail "$route dispatches"
+    [[ $(<"$call_log") == "systemctl $action" ]] || fail "$route runs systemctl $action directly without closing windows" "$(<"$call_log")"
+    : >"$call_log"
+    "$ROOT/bin/omarchy" "${args[@]}" --help >/dev/null || fail "$route help succeeds"
+    [[ ! -s $call_log ]] || fail "$route help never suspends or hibernates"
+  done
+  : >"$call_log"
+  if "$ROOT/bin/omarchy-system" "$action" unexpected >/dev/null 2>&1; then
+    fail "direct $action rejects extra arguments"
+  fi
+  [[ ! -s $call_log ]] || fail "invalid $action arguments never call systemctl"
+  pass "$action runs systemctl directly and handles help and extra args safely"
+done
 
 cat >"$mock_bin/busctl" <<'SH'
 #!/bin/bash

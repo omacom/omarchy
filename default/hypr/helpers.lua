@@ -92,11 +92,13 @@ local function shell_shortcut_registered(name)
   return shell_shortcuts[name] == true
 end
 
+o.shell_shortcuts = true
+
 -- Reach the shell through its global shortcut when it registers one, so the
 -- keypress spawns nothing. Anything else runs the command as before.
 local function shell_dispatcher(kind, target, command)
   local name = kind .. "." .. target
-  if shell_shortcut_registered(name) then
+  if o.shell_shortcuts and shell_shortcut_registered(name) then
     return hl.dsp.global("omarchy:" .. name)
   end
 

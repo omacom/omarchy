@@ -242,3 +242,58 @@ PATH="$mock_bin:$PATH" OMARCHY_SOUNDWIRE_DEVICES_PATH="$sdw_dir" OMARCHY_SOUNDWI
 sleeps=$(wc -l <"$sleep_log")
 (( sleeps == 3 )) || fail "attached peripheral without a device number times out cleanly" "sleeps=$sleeps"
 pass "attached peripheral without a device number times out cleanly"
+
+wait_camera="$ROOT/bin/omarchy-hw-wait-camera-access"
+camera_dt="$tmpdir/camera-dt"
+camera_i2c="$tmpdir/camera-i2c"
+mkdir -p "$tmpdir/no-media"
+
+cat >"$mock_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$mock_bin/omarchy-hw-aarch64-qualcomm"
+
+make_i2c_client() {
+  local client="$1" node="$2" port="$3"
+  mkdir -p "$camera_i2c/$client" "$camera_dt/$node"
+  if (( port )); then
+    mkdir -p "$camera_dt/$node/port"
+  fi
+  ln -s "$camera_dt/$node" "$camera_i2c/$client/of_node"
+}
+
+run_wait_camera() {
+  : >"$sleep_log"
+  PATH="$mock_bin:$PATH" OMARCHY_MEDIA_DEVICES_PATH="$tmpdir/no-media" OMARCHY_I2C_DEVICES_PATH="$camera_i2c" OMARCHY_CAMERA_ACCESS_TRIES="$1" "$wait_camera"
+  sleeps=$(wc -l <"$sleep_log")
+}
+
+# Only CCI clients with a port are cameras: a bound camera, a CCI client without
+# a port, and a typec mux with ports elsewhere all return without waiting.
+rm -rf "$camera_dt" "$camera_i2c"
+make_i2c_client 8-0010 soc/cci@ac15000/i2c-bus@1/camera@10 1
+mkdir -p "$camera_i2c/8-0010/video4linux/v4l-subdev27"
+make_i2c_client 9-0050 soc/cci@ac16000/i2c-bus@0/eeprom@50 0
+make_i2c_client 3-0008 soc/geniqup@bc0000/i2c@b8c000/typec-mux@8 1
+run_wait_camera 4
+(( sleeps == 0 )) || fail "bound CCI camera and non-camera I2C clients return without waiting" "sleeps=$sleeps"
+pass "bound CCI camera and non-camera I2C clients return without waiting"
+
+rm -rf "$camera_dt" "$camera_i2c"
+make_i2c_client 10-001a soc/cci@ac16000/i2c-bus@1/camera@1a 1
+run_wait_camera 4
+(( sleeps == 4 )) || fail "CCI camera that never binds times out cleanly" "sleeps=$sleeps"
+pass "CCI camera that never binds times out cleanly"
+
+rm -rf "$camera_dt" "$camera_i2c"
+make_i2c_client 10-001a soc/cci@ac16000/i2c-bus@1/camera@1a 1
+(
+  /usr/bin/sleep 0.3
+  mkdir -p "$camera_i2c/10-001a/video4linux/v4l-subdev29"
+) &
+updater_pid=$!
+run_wait_camera 50
+wait "$updater_pid"
+(( sleeps > 0 && sleeps < 49 )) || fail "waits for a CCI camera to get its subdevice and stops once it does" "sleeps=$sleeps"
+pass "waits for a CCI camera to get its subdevice and stops once it does"

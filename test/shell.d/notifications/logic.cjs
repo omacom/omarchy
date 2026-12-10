@@ -65,6 +65,18 @@ assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>')
   assert.equal(M.oneLine('&#128512; &#x1F600;'), '\u{1F600} \u{1F600}')
 }
 
+{ // Clipboard previews preserve literal entities and never turn text into links.
+  const body = '<b>Text</b> &amp;\n<a href="https://example.com/">label</a>'
+  const row = snap({ appName: 'Taildrop', body, hints: { 'omarchy-plain-body': true } })
+  const rendered = '&lt;b&gt;Text&lt;/b&gt; &amp;amp;<br/>&lt;a href="https://example.com/"&gt;label&lt;/a&gt;'
+  assert.equal(row.bodyRich, rendered)
+  assert.equal(row.bodyLine, body.replace('\n', ' '))
+  assert.equal(row.link, '')
+  const restored = Store.restored(Store.persistable(row))
+  assert.equal(restored.bodyRich, rendered)
+  assert.equal(restored.link, '')
+}
+
 // Parsers stay fast on hostile input, and a generated corpus never yields a
 // non-idempotent URL or a dangerous tag.
 const start = Date.now()
@@ -341,15 +353,18 @@ function runIn(scope, ...names) {
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
   const scope = { card: { scene: { shell: { appLibrary: library } } }, root: library,
-    Quickshell: { iconPath: name => ['existing', 'application-x-executable'].includes(name) ? 'image://icon/' + name : '' },
+    Quickshell: { iconPath: name => ['existing', 'slack', 'application-x-executable'].includes(name) ? 'image://icon/' + name : '' },
     Util: { fileUrl: name => 'file://' + name } }
   vm.createContext(scope)
   vm.runInContext(fn('entryIcon', toast) + '\n' + fn('iconSource', fs.readFileSync(load.dir + '/../../services/AppLibrary.qml', 'utf8')), scope)
   library.iconSource = scope.iconSource
   assert.equal(scope.entryIcon('late'), '')
-  library.iconIndex = { late: '/icons/late.png', existing: '/icons/other.png' }
+  library.iconIndex = { late: '/icons/late.png', existing: '/icons/other.png', slack: '/user/icons/hicolor/scalable/apps/slack.svg' }
   assert.equal(scope.entryIcon('late'), 'file:///icons/late.png')
-  assert.equal(scope.entryIcon('existing'), 'image://icon/existing', 'the active theme still wins')
+  assert.equal(scope.entryIcon('existing'), 'image://icon/existing', 'the active theme still wins for system icons')
+  assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=0', 'user icon sets override cached themed lookup')
+  library.themeRevision = 2
+  assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=2', 'user icon sets bust cache on theme switch')
   assert.equal(scope.entryIcon('missing'), '', 'missing icons retain the letter/glyph fallback')
   for (const name of ['constructor', 'toString', '__proto__']) assert.equal(scope.entryIcon(name), '', name)
   assert.equal(scope.entryIcon('/icons/absolute.png'), 'file:///icons/absolute.png')
@@ -373,7 +388,7 @@ function runIn(scope, ...names) {
   // The decoy was focused last, so it would win any match it wrongly made.
   const windows = ['telegram-desktop-notes', 'org.telegram.desktop', 'brave-browser', 'desktop']
     .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 1), pid: 0, focusHistoryID: i } }))
-  const s = runIn({ Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'mostRecent', 'windowForSource')
+  const s = runIn({ Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'mostRecent', 'windowsForSource', 'windowForSource')
   const at = name => (s.windowForSource(name) || {}).wmClass
   assert.equal(at('Telegram Desktop'), 'org.telegram.desktop')
   assert.equal(at('Brave Browser'), 'brave-browser')
@@ -381,12 +396,27 @@ function runIn(scope, ...names) {
   assert.equal(at('Notes Desktop'), undefined)
 }
 
+{ // After an action the sender's window going urgent is focused, once; another
+  // app's is not, and does not spend the sender's turn.
+  const windows = ['google-chrome', 'signal']
+    .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 10).toString(16), pid: 0, focusHistoryID: i } }))
+  const calls = []
+  const s = runIn({ Hyprland: { toplevels: { values: windows }, dispatch: x => calls.push(x) },
+    raiseUntil: Date.now() + 3000, raiseFor: { pid: 0, source: '', app: 'Google Chrome' } },
+    'openWindows', 'windowsForSource', 'focusWindow', 'raiseUrgent')
+  s.raiseUrgent('b')
+  assert.equal(calls.length, 0)
+  s.raiseUrgent('a')
+  s.raiseUrgent('a')
+  assert.deepEqual(calls, ['hl.dsp.focus({window = hl.get_window("address:0xa")})'])
+}
+
 // Admission, close and replay run for real; only the ListModel, QObject
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -1327,6 +1357,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.placements.a1.width, 220)
   assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
   assert.equal(open.width, 450)
+}
+
+{ // Dismissing by summary cancels held and queued cards as well as visible ones,
+  // so an alert cleared while the deck is held open cannot appear after release.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1, 'Update needs your password', 2))
+  s.pointerHolding = true
+  const heldAlert = s.fakeNotification(2, 'Update needs your password', 2)
+  heldAlert.body = 'Second copy while deck is open'
+  s.handleNotification(heldAlert)
+  s.pointerHolding = false
+  const queuedAlert = s.fakeNotification(3, 'Update needs your password', 2)
+  queuedAlert.body = 'Queued in Qt.callLater'
+  s.handleNotification(queuedAlert)
+  const unrelated = s.fakeNotification(4, 'Keep me')
+  s.handleNotification(unrelated)
+
+  assert.equal(s.dismissBySummary('Update needs your password'), true)
+  s.finishLeaving()
+  s.releaseHeld()
+  s.drainCallLater()
+  eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
+  assert.equal(s.toasts.get(0).summary, 'Keep me')
+  assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
 
 console.log('notification logic: passed')

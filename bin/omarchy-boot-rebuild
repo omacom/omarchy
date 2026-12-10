@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -16,23 +16,52 @@
 #
 # --initramfs PKGBASE=FILE stores FILE as that kernel's initramfs on
 # systemd-boot instead of building one: the installer passes the generic one
-# its root image carries, which saves the install its 4 s of mkinitcpio. Every
+# its root image carries, which saves the install its mkinitcpio build. Every
 # other kernel builds as usual, and so does this one when FILE is missing or
-# the kernel isn't installed. The first kernel update builds its own, with
-# autodetect, as on any machine.
+# the kernel isn't installed. An import touches $STORE/prebuilt-initramfs so
+# omarchy-boot-confirm schedules a background rebuild with autodetect and early
+# KMS after the first boot.
 
 set -euo pipefail
 
 MODULES=${OMARCHY_BOOT_MODULES:-/usr/lib/modules}
 MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}
+STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
+PREBUILT_MARKER=$STORE/prebuilt-initramfs
+REBUILD_LOCK=${OMARCHY_BOOT_REBUILD_LOCK:-/run/omarchy-boot-rebuild.lock}
+PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
+PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
+DEFER_ON_PACMAN=0
 declare -A PREBUILT=()
 
+with_rebuild_lock() {
+  if ! mkdir -p "$(dirname "$REBUILD_LOCK")" || ! exec 8>"$REBUILD_LOCK"; then
+    echo "cannot open boot rebuild lock $REBUILD_LOCK" >&2
+    return 1
+  fi
+  flock -w "${OMARCHY_BOOT_REBUILD_LOCK_WAIT:-300}" 8 || {
+    echo "another boot image rebuild is still running" >&2
+    return 1
+  }
+}
+
+# Catches a fast pacman transaction that starts and finishes while mkinitcpio runs.
+pacman_db_stamp() {
+  [[ -d $PACMAN_LOCAL_DB ]] && stat -c '%Y:%Z' "$PACMAN_LOCAL_DB" 2>/dev/null || true
+}
+
+# Only the kernel package owns modules.builtin (pkgbase may be the aarch64 shim's, the directory
+# also the headers'); the copy kernel-modules-hook restores has no owner. Nothing owned: keep all.
 installed_kernels() {
-  local pkgbase
+  local pkgbase dir all=() owned=()
   for pkgbase in "$MODULES"/*/pkgbase; do
-    [[ -f $pkgbase ]] && printf '%s %s\n' "$(<"$pkgbase")" "$(basename "$(dirname "$pkgbase")")"
+    [[ -f $pkgbase ]] || continue
+    dir=${pkgbase%/pkgbase}
+    all+=("$(<"$pkgbase") ${dir##*/}")
+    if pacman -Qo -- "$dir/modules.builtin" &>/dev/null; then owned+=("${all[-1]}"); fi
   done
-  return 0
+  ((${#owned[@]})) || owned=("${all[@]}")
+  ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}"
 }
 
 rebuild_limine() {
@@ -66,7 +95,12 @@ run_pre_hooks() {
 
 rebuild_systemd_boot() {
   local -a only=("$@")
-  local pkgbase kver initramfs failed=0 built=0
+  local pkgbase kver initramfs db_before failed=0 built=0 used_prebuilt=0 deferred=0
+  with_rebuild_lock || return 1
+  if ((DEFER_ON_PACMAN)); then
+    [[ -e $PREBUILT_MARKER && ! -e $PACMAN_LOCK ]] || return 0
+    db_before=$(pacman_db_stamp)
+  fi
   run_pre_hooks || return 1
   while read -r pkgbase kver; do
     if ((${#only[@]})) && [[ " ${only[*]} " != *" $pkgbase "* ]]; then
@@ -78,14 +112,27 @@ rebuild_systemd_boot() {
       echo "The pre-built initramfs $initramfs for $pkgbase is missing; building one" >&2
       initramfs=""
     fi
+    local -a signed_kernel=()
+    if [[ -s $MODULES/$kver/vmlinuz.efi.signed ]]; then
+      signed_kernel=("$MODULES/$kver/vmlinuz.efi.signed")
+    fi
     if [[ -n $initramfs ]]; then
       echo "Using the pre-built initramfs $initramfs for kernel $pkgbase ($kver)"
-      omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" || failed=1
+      if omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}"; then
+        used_prebuilt=1
+      else
+        failed=1
+      fi
       built=1
     else
       initramfs=$(mktemp --suffix=.img)
       if "$MKINITCPIO" -k "$kver" -g "$initramfs"; then
-        omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" || failed=1
+        if ((DEFER_ON_PACMAN)) && [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$db_before" ]]; then
+          deferred=1
+          rm -f "$initramfs"
+          break
+        fi
+        omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}" || failed=1
         built=1
       else
         echo "mkinitcpio failed for kernel $pkgbase ($kver)" >&2
@@ -100,25 +147,32 @@ rebuild_systemd_boot() {
   if ((built)); then
     omarchy-boot-sync sync || failed=1
   fi
+  if ((failed == 0 && built && !deferred)); then
+    if ((used_prebuilt)); then
+      touch "$PREBUILT_MARKER" 2>/dev/null || true
+    elif ((${#only[@]} == 0)); then
+      rm -f "$PREBUILT_MARKER" 2>/dev/null || true
+    fi
+  fi
   return "$failed"
 }
 
-# Kernels whose vmlinuz changed; nothing (meaning all kernels) when anything
-# else the initramfs is built from changed.
+# Kernels whose vmlinuz (or signed aarch64 vmlinuz.efi.signed) changed; nothing
+# (meaning all kernels) when anything else the initramfs is built from changed.
 pacman_kernels() {
   local -a kernels=()
   local target all=0 kver
   while read -r target; do
-    if [[ $target == usr/lib/modules/*/vmlinuz ]]; then
+    if [[ $target == usr/lib/modules/*/vmlinuz || $target == usr/lib/modules/*/vmlinuz.efi.signed ]]; then
       kver=${target#usr/lib/modules/}
-      kver=${kver%/vmlinuz}
+      kver=${kver%%/*}
       [[ -f $MODULES/$kver/pkgbase ]] && kernels+=("$(<"$MODULES/$kver/pkgbase")")
     else
       all=1
     fi
   done
-  if ((!all)); then
-    printf '%s\n' "${kernels[@]}"
+  if ((!all)) && ((${#kernels[@]} > 0)); then
+    printf '%s\n' "${kernels[@]}" | sort -u
   fi
 }
 
@@ -129,6 +183,10 @@ record_initcpio_state() {
 }
 
 case ${1:-} in
+--prebuilt)
+  DEFER_ON_PACMAN=1
+  rebuild_systemd_boot
+  ;;
 --pacman-install)
   mapfile -t kernels < <(pacman_kernels)
   rebuild_systemd_boot "${kernels[@]}"

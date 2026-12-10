@@ -29,6 +29,8 @@ Item {
   property var pendingIconIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
+  property bool deferStartupScans: false
+  property bool startupScansStarted: false
 
   // Omarchy's own app icons are linked into the user's icon dir and redrawn in
   // place after each theme switch, which then writes icons.revision. The
@@ -78,6 +80,7 @@ Item {
   }
 
   function sortedEntries(query) {
+    startDeferredScans()
     var values = DesktopEntries.applications.values || []
     return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
   }
@@ -445,8 +448,18 @@ Item {
     }
   }
 
+  function startDeferredScans() {
+    if (startupScansStarted) return
+    startupScansStarted = true
+    if (!desktopEntryScan.running) desktopEntryScan.running = true
+    if (!iconIndexScan.running) iconIndexScan.running = true
+  }
+
+  onDeferStartupScansChanged: {
+    if (!deferStartupScans) startDeferredScans()
+  }
+
   Component.onCompleted: {
-    desktopEntryScan.running = true
-    iconIndexScan.running = true
+    if (!deferStartupScans) startDeferredScans()
   }
 }
