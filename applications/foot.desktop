@@ -3,6 +3,7 @@ Type=Application
 TryExec=foot
 Exec=foot
 Icon=foot
+X-Omarchy-Titlebar-Icon=omarchy-terminal-logo
 Terminal=false
 Categories=System;TerminalEmulator;
 Name=Foot
