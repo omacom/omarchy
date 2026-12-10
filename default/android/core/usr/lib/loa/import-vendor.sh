@@ -54,24 +54,41 @@ NVDATA=$(part_dev nvdata || true)
 if [[ -b ${NVDATA:-} ]]; then
   mkdir -p /mnt/nvdata
   if ! mountpoint -q /mnt/nvdata; then
-    mount -t ext4 -o ro "$NVDATA" /mnt/nvdata 2>/dev/null || true
+    # ext4 can replay its journal on an ordinary read-only mount.
+    blockdev --setro "$NVDATA" || true
+    if ! mount -t ext4 -o ro,noload "$NVDATA" /mnt/nvdata; then
+      echo "Could not mount nvdata read-only" >&2
+    fi
   fi
 fi
 
+state_dir=/var/lib/loa
+marker="$state_dir/vendor-imported"
 imported_kernel=""
-if [[ -r /usr/lib/loa/vendor-imported ]]; then
-  read -r imported_kernel </usr/lib/loa/vendor-imported || true
+if [[ -r $marker ]]; then
+  read -r imported_kernel <"$marker" || true
 fi
 
 if [[ $imported_kernel != "$K" ]]; then
   echo "Importing vendor modules and firmware for $K..."
   mkdir -p "/usr/lib/modules/$K/vendor" "/usr/lib/modules/$K/system_dlkm" /usr/lib/firmware
-  cp -a /android/vendor_dlkm/lib/modules/*.ko "/usr/lib/modules/$K/vendor/" 2>/dev/null || true
-  find /android/system_dlkm/lib/modules -name '*.ko' -not -path '*/16k-mode/*' -exec cp -a {} "/usr/lib/modules/$K/system_dlkm/" \; 2>/dev/null || true
+  if [[ -d /android/vendor_dlkm/lib/modules ]]; then
+    find /android/vendor_dlkm/lib/modules -maxdepth 1 -name '*.ko' \
+      -exec cp -a -t "/usr/lib/modules/$K/vendor/" {} +
+  fi
+  if [[ -d /android/system_dlkm/lib/modules ]]; then
+    find /android/system_dlkm/lib/modules -name '*.ko' -not -path '*/16k-mode/*' \
+      -exec cp -a -t "/usr/lib/modules/$K/system_dlkm/" {} +
+  fi
   cp -an /android/vendor/firmware/. /usr/lib/firmware/ 2>/dev/null || true
   cp -an /android/odm/firmware/. /usr/lib/firmware/ 2>/dev/null || true
-  depmod -a "$K" || true
-  printf '%s\n' "$K" > /usr/lib/loa/vendor-imported
+  depmod -a "$K"
+
+  mkdir -p "$state_dir"
+  marker_tmp=$(mktemp "$marker.XXXXXX")
+  trap 'rm -f -- "$marker_tmp"' EXIT
+  printf '%s\n' "$K" >"$marker_tmp"
+  mv -f -- "$marker_tmp" "$marker"
   sync
   echo "Vendor import complete."
 fi
