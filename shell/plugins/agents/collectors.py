@@ -1274,7 +1274,7 @@ def _opencode_row(session_id: Any, entry: Any, row_type: str, created: Any, acce
 
 
 # The shape of the opencode cache: one written by another version is rebuilt.
-OPENCODE_INDEX_VERSION = 1
+OPENCODE_INDEX_VERSION = 2
 
 # The columns of opencode's tables scan_opencode reads, which the cache keeps
 # where opencode.db has them. A message table is kept only with the columns
@@ -1296,7 +1296,8 @@ def _opencode_slim(raw: Any) -> str | None:
   way. Never raises: SQLite runs it over every row a sync copies, and one
   raising row fails the sync."""
   try:
-    entry = json.loads(raw)
+    # Normalize an overflowing JSON number so the rest of the row survives.
+    entry = json.loads(raw, parse_float=finite)
     if not isinstance(entry, dict):
       return None
     # Only `summary: true` matters; a user row's summary holds its diffs.
