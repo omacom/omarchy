@@ -1,7 +1,7 @@
 {
   "theme": {
     "colorScheme": "~/.local/state/omarchy/current/theme/qtengine.colors",
-    "iconTheme": "Adwaita",
+    "iconTheme": "Omarchy",
     "style": "Fusion",
     "quickStyle": "Fusion",
     "font": {

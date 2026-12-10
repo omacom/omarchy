@@ -2,6 +2,7 @@
 # The ISO builder also reads this file when constructing the offline mirror.
 
 adwaita-cursors
+papirus-icon-theme
 aether
 alsa-utils
 asdcontrol

@@ -33,5 +33,5 @@ else
   set_if_changed gtk-theme "Adwaita-dark"
 fi
 
-# Every theme uses the Adwaita icons, which GTK brings along.
-set_if_changed icon-theme "Adwaita"
+# Omarchy app icons live in hicolor; Papirus supplies the generic file icons.
+set_if_changed icon-theme "Omarchy"
