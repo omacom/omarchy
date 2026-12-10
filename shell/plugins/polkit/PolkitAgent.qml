@@ -530,12 +530,38 @@ Item {
         }
 
         Item {
+          id: passwordField
           width: parent.width - Style.space(40)
           height: root.fieldHeight
+          clip: true
+
+          // Qt drops ImhHiddenText from a TextInput in Password mode, so an
+          // input method never learns the field holds a password and leaves
+          // its engine on: with Chewing or Pinyin active the password comes
+          // out as CJK text nobody can see. NoEcho keeps the hint, so the
+          // dots are drawn here and the input is moved to put its cursor
+          // where the hidden text's cursor would be.
+          readonly property bool masked: !root.responseVisible
+          readonly property real cursorX: masked && passwordInput.text.length > 0
+            ? passwordDots.contentWidth * passwordInput.cursorPosition / passwordInput.text.length
+            : 0
+          readonly property real scrollX: Math.max(0, cursorX - (width - Style.space(2)))
+
+          Text {
+            id: passwordDots
+            textFormat: Text.PlainText
+            visible: passwordField.masked
+            x: -passwordField.scrollX
+            anchors.verticalCenter: parent.verticalCenter
+            text: "\u2022".repeat(passwordInput.text.length)
+            color: passwordInput.color
+            font: passwordInput.font
+          }
 
           TextInput {
             id: passwordInput
             anchors.fill: parent
+            anchors.leftMargin: passwordField.cursorX - passwordField.scrollX
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
             selectByMouse: true
@@ -544,8 +570,7 @@ Item {
             selectedTextColor: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
-            echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
-            passwordCharacter: "\u2022"
+            echoMode: root.responseVisible ? TextInput.Normal : TextInput.NoEcho
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             cursorVisible: activeFocus && !root.submitted && !root.errorFlash
             readOnly: root.submitted || root.errorFlash
