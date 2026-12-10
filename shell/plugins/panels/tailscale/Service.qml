@@ -36,6 +36,7 @@ Item {
   property var accounts: []
   property string selectedAccountId: ""
   property string selectedAccountLabel: ""
+  property string selectedAccountLogin: ""
   property string switchingAccountId: ""
   property string renamingAccountId: ""
   property string settingExitNodeId: ""
@@ -274,6 +275,7 @@ Item {
     accounts = []
     selectedAccountId = ""
     selectedAccountLabel = ""
+    selectedAccountLogin = ""
     switchingAccountId = ""
     renamingAccountId = ""
     settingExitNodeId = ""
@@ -346,6 +348,7 @@ Item {
     accounts = parsed.accounts
     selectedAccountId = parsed.selectedAccountId
     selectedAccountLabel = parsed.selectedAccountLabel
+    selectedAccountLogin = parsed.selectedAccountLogin
     accountsAccessDenied = false
   }
 

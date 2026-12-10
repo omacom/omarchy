@@ -702,6 +702,34 @@ Panel {
             width: parent.width
             spacing: Style.space(10)
 
+            Row {
+              visible: tailscale.selectedAccountLogin !== ""
+              width: parent.width
+              leftPadding: Style.space(6)
+              spacing: Style.space(8)
+
+              Text {
+                text: ""
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                width: Style.space(22)
+                horizontalAlignment: Text.AlignHCenter
+                anchors.verticalCenter: parent.verticalCenter
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                text: tailscale.selectedAccountLogin
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                elide: Text.ElideRight
+                width: parent.width - Style.space(6) - Style.space(22) - Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+              }
+            }
+
             PanelSectionHeader {
               text: Commons.I18n.t("tailscale.connections")
               foreground: root.foreground

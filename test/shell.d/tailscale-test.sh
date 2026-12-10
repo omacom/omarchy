@@ -174,6 +174,7 @@ const accounts = tailscale.parseAccounts(JSON.stringify([
 assertEqual(accounts.accounts.length, 2, 'tailscale parses multiple connections')
 assertEqual(accounts.selectedAccountId, 'db1b', 'tailscale records selected connection id')
 assertEqual(accounts.selectedAccountLabel, 'Home', 'tailscale labels connections by nickname')
+assertEqual(accounts.selectedAccountLogin, 'dhh@github', 'tailscale records the login of the selected connection')
 assertDeepEqual(
   accounts.accounts.map(account => account.nickname),
   ['Home', 'Work'],
@@ -262,7 +263,7 @@ assert(backfailRun.calls.includes('switch backfail'), 'restoration attempt is th
 assertEqual(runPlan(tailscale.renamePlan('dd11', 'dd11', 'Fail')).status, 23, 'in-place rename failure is reported')
 
 assertDeepEqual(tailscale.parseStatus('{'), { ok: false, unavailable: true, message: 'Status error', error: 'Failed to parse tailscale status' }, 'tailscale reports invalid status JSON')
-assertDeepEqual(tailscale.parseAccounts('{'), { accounts: [], selectedAccountId: '', selectedAccountLabel: '' }, 'tailscale handles invalid account JSON')
+assertDeepEqual(tailscale.parseAccounts('{'), { accounts: [], selectedAccountId: '', selectedAccountLabel: '', selectedAccountLogin: '' }, 'tailscale handles invalid account JSON')
 
 const fs = require('fs')
 const vm = require('vm')
