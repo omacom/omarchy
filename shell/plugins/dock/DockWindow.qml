@@ -698,6 +698,12 @@ PanelWindow {
     required property string key
     readonly property var modelData: window.dock ? window.dock.itemFor(key) : null
     readonly property bool launching: !!window.dock && window.dock.isLaunching(key)
+    // Whether the app has a window open, wherever the window is: on another
+    // workspace, or minimized to the dock.
+    readonly property bool running: !!modelData && modelData.windows.length > 0
+    // A running app's dot, kept within the slot's margin around the icon.
+    readonly property int runningDotSize: Math.max(2, Math.round(window.iconSize * 0.12))
+    readonly property int runningDotInset: Math.round(window.iconInset / 2)
     readonly property bool lifted: window.dragIndex === index
     property point pressPoint
     property bool dragged: false
@@ -783,6 +789,8 @@ PanelWindow {
 
     // Apps are drawn in full, running or not, and one that is starting pulses.
     AppIcon {
+      id: icon
+
       x: window.leftInset + window.iconInset
       y: window.topInset + window.iconInset
       width: window.iconSize
@@ -797,6 +805,32 @@ PanelWindow {
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    }
+
+    // A dot of the theme's accent marks an app that is running, beyond its
+    // icon on the side of the screen edge: under a bottom dock's icon, above a
+    // top dock's, and out past the side of a vertical one's. It rides along
+    // when a drag moves the icon.
+    Rectangle {
+      visible: opacity > 0
+      width: appSlot.runningDotSize
+      height: width
+      radius: width / 2
+      color: Commons.Color.accent
+      opacity: appSlot.running ? 1 : 0
+      x: window.position === "left" ? icon.x - appSlot.runningDotInset - width
+        : window.position === "right" ? icon.x + icon.width + appSlot.runningDotInset
+        : icon.x + (icon.width - width) / 2
+      y: window.position === "top" ? icon.y - appSlot.runningDotInset - height
+        : window.position === "bottom" ? icon.y + icon.height + appSlot.runningDotInset
+        : icon.y + (icon.height - height) / 2
+      transform: Translate {
+        x: window.vertical ? 0 : appSlot.displayedShift
+        y: window.vertical ? appSlot.displayedShift : 0
+      }
+
+      Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
+      Behavior on color { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
     }
 
     // With animations off it holds still rather than spinning through
