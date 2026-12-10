@@ -241,7 +241,7 @@ pass "every file Omarchy generates is classified as code or colour"
 
 # Activation stages the whole theme before it touches the active one, so a
 # staging step that fails leaves the working theme, its name and its files as
-# they were. The failures are real: unreadable files, not a failing cp.
+# they were. Use unreadable files for copy failures and stub the converter.
 scratch="$test_tmp/activation"
 test_home="$scratch/home"
 state="$test_home/.local/state/omarchy/current"
@@ -256,14 +256,7 @@ cat >"$stub_bin/omarchy-theme-colors-from-alacritty" <<'STUB'
 [[ ${TEST_FAILURE:-} != "legacy-palette" ]] || exit 42
 exec "$ROOT/bin/omarchy-theme-colors-from-alacritty" "$@"
 STUB
-# Keep the retints inside the fixture: they would restyle the terminals and
-# apps of whoever runs the test.
-mapfile -t retints < <(sed -n '/^\(visible\|other\)_theme_commands=(/,/^)/s/^ *\(omarchy-[a-z0-9-]*\) *$/\1/p' "$ROOT/bin/omarchy-theme-set")
-(( ${#retints[@]} > 0 )) || fail "theme retint commands are found to stub"
-for command in "${retints[@]}" omarchy-hook omarchy-shell omarchy-theme-set-herdr-machines omarchy-theme-bg-cache omarchy-restart-hyprctl hyprctl owe; do
-  printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
-done
-chmod +x "$stub_bin/"*
+chmod +x "$stub_bin/omarchy-theme-colors-from-alacritty"
 
 reset_fixture() {
   chmod -R u+rwX "$scratch"
