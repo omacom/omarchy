@@ -28,7 +28,7 @@ from typing import Any
 # The shared collector plumbing ships with the agents panel.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
-from collectors import LimitsCache, base_record, emit, read_json  # noqa: E402
+from collectors import LimitsCache, base_record, emit, now_ms, read_json  # noqa: E402
 
 AGENT_ID = "amp"
 AGENT_NAME = "Amp"
@@ -68,14 +68,30 @@ def identity() -> str:
   key = os.environ.get("AMP_API_KEY", "").strip()
   if key:
     return "key:" + key
-  data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-  accounts = read_json(data_home / "amp" / "accounts.json")
-  active = accounts.get("active") if isinstance(accounts, dict) else None
+  active = amp_accounts().get("active")
   if not isinstance(active, dict):
     return ""
   server = os.environ.get("AMP_URL", "https://ampcode.com").rstrip("/") + "/"
   user = active.get(server)
   return "user:" + user if isinstance(user, str) and user else ""
+
+
+def amp_accounts() -> dict[str, Any]:
+  data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+  accounts = read_json(data_home / "amp" / "accounts.json")
+  return accounts if isinstance(accounts, dict) else {}
+
+
+# The account a report is for, by the email it says it was signed in as:
+# the CLI picks the active account itself, and a switch while it starts
+# would otherwise file one account's usage under another's cache. "" when
+# no saved account has that email.
+def reported_identity(email: str) -> str:
+  entries = amp_accounts().get("accounts")
+  for entry in entries if isinstance(entries, list) else []:
+    if isinstance(entry, dict) and email and entry.get("email") == email and isinstance(entry.get("userID"), str) and entry["userID"]:
+      return "user:" + entry["userID"]
+  return ""
 
 
 def meter(title: str, left: float, total: float, resets_at: str) -> dict[str, Any] | None:
@@ -157,7 +173,13 @@ def collect(force: bool = False) -> dict[str, Any]:
     said = proc.stdout + proc.stderr
     answer = parse(proc.stdout) if proc.returncode == 0 else None
     if answer:
-      fetched_at = cache.save(answer["limits"], tierLabel=answer["tierLabel"], balance=answer["balance"], accountName=answer["accountName"])
+      # An API key is one account whatever the report says; a saved login is
+      # kept under the account the report names, and nowhere when none does.
+      owner = who if who.startswith("key:") else reported_identity(answer["accountName"])
+      if owner:
+        fetched_at = LimitsCache(AGENT_ID, owner).save(answer["limits"], tierLabel=answer["tierLabel"], balance=answer["balance"], accountName=answer["accountName"])
+      else:
+        fetched_at = now_ms()
       return show(answer, answer["limits"], fetched_at)
     if "Invalid or missing API key" in said:
       status, detail = "Sign-in expired", "Amp refused the saved sign-in. " + AUTH_HELP

@@ -46,7 +46,10 @@ SAID = {
 
 
 def install_amp():
-  write_json(data_home() / "amp" / "accounts.json", {"version": 1, "active": {"https://ampcode.com/": "user_me"}})
+  write_json(data_home() / "amp" / "accounts.json", {"version": 1, "active": {"https://ampcode.com/": "user_me"}, "accounts": [
+    {"userID": "user_me", "email": "me@example.com", "serverURL": "https://ampcode.com/"},
+    {"userID": "user_other", "email": "other@example.com", "serverURL": "https://ampcode.com/"},
+  ]})
   stub = home() / "bin" / "amp"
   stub.parent.mkdir(parents=True, exist_ok=True)
   stub.write_text("""#!/bin/bash
@@ -113,6 +116,23 @@ expect("Amp Free in dollars is an allowance that refills with no reset time, and
 record = amp("Signed in as me@example.com\nAmp Free: 60% remaining\n")
 expect("Amp Free as a share remaining is read the same way",
        [(w["title"], round(w["percent"], 2)) for w in record["limits"]], [("Amp Free", 0.4)], record)
+
+# ------------------------------------------------------- account switches
+
+# The CLI picks the active account itself, so a switch while it starts gives
+# a report for another account than the one read before it. That report is
+# that account's, never filed under the account this run began with.
+sandbox()
+install_amp()
+amp()
+record = amp(PAID.replace("me@example.com", "other@example.com").replace("$68.35 of", "$10.00 of"))
+expect("a report for another account than the active one shows as that account's",
+       [record.get("accountName"), round(record["limits"][0]["percent"], 2)], ["other@example.com", 0.95], record)
+(home() / "amp-mode").write_text("500")
+record = collect("amp", "--force")
+expect("and the active account's kept usage is still its own",
+       [record["limitsStale"], record.get("accountName"), round(record["limits"][0]["percent"], 4)],
+       [True, "me@example.com", round(1 - 68.35 / 200, 4)], record)
 
 # ------------------------------------------------------------ the sign-in
 
