@@ -215,7 +215,13 @@ Item {
     var entry = entryFor(item)
     var name = entry ? String(entry.name || "") : ""
     var title = ""
-    if (item && item.windows && item.windows.length > 0 && item.windows[0].toplevel) title = String(item.windows[0].toplevel.title || "")
+    var appId = ""
+    if (item && item.windows && item.windows.length > 0 && item.windows[0].toplevel) {
+      title = String(item.windows[0].toplevel.title || "")
+      appId = String(item.windows[0].toplevel.appId || "")
+    }
+    // A window with no desktop entry still gets a name: its app id, then its title.
+    if (!name) name = appId || title
     return DockModel.tooltipText(root.tooltips, name, title)
   }
 
