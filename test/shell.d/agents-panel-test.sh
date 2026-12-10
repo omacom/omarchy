@@ -793,25 +793,11 @@ JS
 
 # Devin ships everywhere else (default agent, collector, icons, install-ai-cli
 # case) but had no Add picker tile, so it could not be signed in to from the
-# panel. Its entry must sit in the Subscriptions block ahead of More, and its
-# terminal login must install, sign in, and offer the default agent like Kimi's.
+# panel. Its terminal login must install, sign in, and offer the default agent
+# like Kimi's; the picker assertion above covers its tile.
 run_node_test <<'JS'
 const fs = require('fs')
 const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
-
-const listMatch = panelSource.match(/readonly property var signInProviders: \[([^]*?)\n  \]/)
-assert(listMatch, 'signInProviders list is present')
-const providers = [...listMatch[1].matchAll(/\{[^{}]*\}/g)].map(entry => ({
-  providerId: (entry[0].match(/providerId: "([^"]+)"/) || [])[1],
-  group: (entry[0].match(/group: "([^"]*)"/) || [])[1],
-  terminalLogin: /terminalLogin: true/.test(entry[0])
-}))
-const devin = providers.find(p => p.providerId === 'devin')
-assert(devin, 'Devin has an Add picker entry')
-assertEqual(devin.group, 'subscription', 'Devin sits in the Subscriptions block of the Add picker')
-assert(devin.terminalLogin, 'Devin signs in through its terminal login like Kimi')
-const moreIndex = providers.findIndex(p => p.providerId === 'more-subscriptions')
-assert(moreIndex !== -1 && moreIndex > providers.indexOf(devin), 'the More tile stays after Devin in the Subscriptions block')
 
 const loginMatch = panelSource.match(/function openTerminalLogin\([^]*?\n  \}/)
 assert(loginMatch, 'openTerminalLogin is present')
