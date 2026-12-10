@@ -65,6 +65,16 @@ html, body { font-family: var(--font-sans) !important; }
   box-shadow: inset 0 0 0 1px {{ accent }} !important;
 }
 
+/* Attached banners and the input draw their own outlines. */
+[data-slot="composer-host"]:has([data-composer-banner-surface="attached"]) {
+  --chat-composer-outline: {{ mix background foreground 40% }};
+  border: 0 !important;
+  box-shadow: none !important;
+}
+[data-slot="composer-host"]:has([data-composer-banner-surface="attached"]):focus-within [data-chat-composer-main-surface]::after {
+  border-color: {{ accent }} !important;
+}
+
 /* Segmented groups: separate framed buttons, as the shell's button group. */
 [data-slot="toggle-group"][data-variant="segmented"] {
   background: transparent !important;
