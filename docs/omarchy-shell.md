@@ -48,6 +48,7 @@ wait).
 | `panel`      | Floating window (e.g. OSD)                     |
 | `overlay`    | Fullscreen overlay (e.g. background picker)    |
 | `menu`       | Summoned menu surface                          |
+| `answers`    | Answer provider for the menu's answer card ([`menu.md`](menu.md#answer-providers)) |
 | `service`    | Headless singleton, no UI                      |
 
 Only one full bar option is active at a time. The built-in `omarchy.bar` is
