@@ -34,11 +34,10 @@ write_session_env() {
 }
 
 disable_gcr() {
-  local config_home=${XDG_CONFIG_HOME:-$HOME/.config}
   write_session_env
 
   # The files go before disable reloads the manager, or the environment generator keeps exporting them.
-  rm -f "$GCR_ENV_FILE" "$config_home/environment.d/90-gcr-ssh-agent.conf"
+  rm -f "$GCR_ENV_FILE" "${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/90-gcr-ssh-agent.conf"
   systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
   systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 
