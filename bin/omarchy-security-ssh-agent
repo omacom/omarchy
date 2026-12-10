@@ -15,21 +15,27 @@ gcr_enabled() {
   systemctl --user -q is-enabled gcr-ssh-agent.socket
 }
 
-disable_gcr() {
-  local config_home=${XDG_CONFIG_HOME:-$HOME/.config}
-  local session_env_file="$config_home/uwsm/env.d/90-omarchy-ssh-agent"
+write_session_env() {
+  local session_env_file="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/90-omarchy-ssh-agent"
 
   # UWSM can restore a disabled gcr socket from the previous login.
   # Clear it during session preparation, or restore the selected TPM socket.
   mkdir -p "$(dirname "$session_env_file")"
   printf '%s\n' \
     'if [ "${SSH_AUTH_SOCK:-}" = "$XDG_RUNTIME_DIR/gcr/ssh" ] && ! systemctl --user -q is-active gcr-ssh-agent.socket; then' \
-    '  if [ -f "$HOME/.config/environment.d/95-ssh-tpm-agent.conf" ] && systemctl --user -q is-active ssh-tpm-agent.socket; then' \
+    '  if { [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/95-ssh-tpm-agent.conf" ] ||' \
+    '       [ -f "$HOME/.config/environment.d/95-ssh-tpm-agent.conf" ]; } &&' \
+    '     systemctl --user -q is-active ssh-tpm-agent.socket; then' \
     '    export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"' \
     '  else' \
     '    unset SSH_AUTH_SOCK' \
     '  fi' \
     'fi' >"$session_env_file"
+}
+
+disable_gcr() {
+  local config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+  write_session_env
 
   # The files go before disable reloads the manager, or the environment generator keeps exporting them.
   rm -f "$GCR_ENV_FILE" "$config_home/environment.d/90-gcr-ssh-agent.conf"
@@ -108,6 +114,8 @@ EOF
   if gcr_enabled; then
     echo "Turning off gcr's SSH agent, which the TPM agent replaces."
     disable_gcr
+  else
+    write_session_env
   fi
   # Apps started from now on, until the next login reads the file above.
   systemctl --user set-environment SSH_AUTH_SOCK="$AGENT_SOCKET"

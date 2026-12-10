@@ -16,6 +16,7 @@ cat >"$stub_bin/systemctl" <<'STUB'
 #!/bin/bash
 case $* in
   "--user show-environment") printf 'SSH_AUTH_SOCK=%s/gcr/ssh\n' "$XDG_RUNTIME_DIR" ;;
+  "--user -q is-enabled gcr-ssh-agent.socket") exit 1 ;;
   "--user -q is-active gcr-ssh-agent.socket") [[ -e $XDG_CONFIG_HOME/gcr-agent-active ]] ;;
   "--user -q is-active ssh-tpm-agent.socket") [[ -e $XDG_CONFIG_HOME/tpm-agent-active ]] ;;
   "--user is-enabled -q xdg-user-dirs.service") exit 0 ;;
@@ -104,3 +105,17 @@ touch "$config/gcr-agent-active"
 [[ $(prepare_session "$runtime/gcr/ssh") == "$runtime/gcr/ssh" ]] ||
   fail "UWSM preserves a gcr agent reactivated after removal"
 pass "removal does not hide a reactivated gcr agent"
+
+rm "$config/gcr-agent-active" "$config/uwsm/env.d/90-omarchy-ssh-agent" \
+  "$home/.config/environment.d/95-ssh-tpm-agent.conf"
+touch "$test_dir/tpm"
+HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PATH" \
+  OMARCHY_TPM_DEVICE="$test_dir/tpm" "$ROOT/bin/omarchy-security-ssh-agent" >"$test_dir/setup.log"
+[[ $(prepare_session "$runtime/gcr/ssh") == "$runtime/ssh-tpm-agent.sock" ]] ||
+  fail "TPM setup replaces a stale gcr socket even when gcr is already disabled"
+pass "TPM setup installs session cleanup when gcr is already disabled"
+
+mv "$home/.config/environment.d/95-ssh-tpm-agent.conf" "$config/environment.d/"
+[[ $(prepare_session "$runtime/gcr/ssh") == "$runtime/ssh-tpm-agent.sock" ]] ||
+  fail "UWSM preserves a selected active TPM socket configured under XDG_CONFIG_HOME"
+pass "UWSM recognizes a TPM selection in the XDG config directory"
