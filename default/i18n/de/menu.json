@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Dock auto-ausblenden"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock immer sichtbar"
-  },
   "appearance.dock.position": {
     "label": "Dock-Position"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Schwebend"
-  },
-  "appearance.unlock": {
-    "label": "Entsperren"
   },
   "trigger.toggle": {
     "label": "Umschalten"
@@ -390,54 +369,6 @@
   "setup.default": {
     "label": "Standards"
   },
-  "agent": {
-    "label": "Agent"
-  },
-  "agent.harness.agy": {
-    "label": "Antigravity"
-  },
-  "agent.harness.claude": {
-    "label": "Claude"
-  },
-  "agent.harness.codex": {
-    "label": "Codex"
-  },
-  "agent.harness.copilot": {
-    "label": "Copilot"
-  },
-  "agent.harness.crush": {
-    "label": "Crush"
-  },
-  "agent.harness.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "agent.harness.grok": {
-    "label": "Grok"
-  },
-  "agent.harness.hermes": {
-    "label": "Hermes"
-  },
-  "agent.harness.kimi": {
-    "label": "Kimi"
-  },
-  "agent.harness.muse": {
-    "label": "Muse Code"
-  },
-  "agent.harness.omp": {
-    "label": "omp"
-  },
-  "agent.harness.openclaw": {
-    "label": "OpenClaw"
-  },
-  "agent.harness.opencode": {
-    "label": "OpenCode"
-  },
-  "agent.harness.ori": {
-    "label": "Ori"
-  },
-  "agent.harness.pi": {
-    "label": "Pi"
-  },
   "setup.default.browser": {
     "label": "Browser",
     "title": "Standard-Browser"
@@ -500,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -545,13 +476,8 @@
     "label": "Fingerabdruck"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Sicherheitsschlüssel",
+    "description": "YubiKey oder anderen FIDO2-Schlüssel für sudo und Admin-Abfragen verwenden"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ohne sudo"
@@ -689,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -718,33 +644,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -770,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-Spielstarter"
@@ -890,16 +789,10 @@
     "label": "Fingerabdruck"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sicherheitsschlüssel"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ohne sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -928,38 +821,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH-Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -986,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1108,9 +974,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1129,12 +992,6 @@
   "update.hardware.trackpad": {
     "label": "Trackpad"
   },
-  "update.password.drive": {
-    "label": "Laufwerksverschlüsselung"
-  },
-  "update.password.user": {
-    "label": "Benutzer"
-  },
   "trigger.toggle.crash-capture-off": {
     "label": "Absturzerfassung aus"
   },
@@ -1145,16 +1002,18 @@
     "label": "Laptop-Display aus"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Spiegelung an"
+    "label": "Bildschirmspiegelung ein"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Spiegelung aus"
+    "label": "Bildschirmspiegelung aus"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Zu Hybrid-GPU wechseln"
+    "label": "Zu dGPU wechseln",
+    "description": "Dedizierte GPU im Hybridmodus aktivieren"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Zu integrierter GPU wechseln"
+    "label": "Zu iGPU wechseln",
+    "description": "Nur integrierte GPU nutzen"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Touchpad aktivieren"
@@ -1167,33 +1026,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Touchscreen deaktivieren"
-  },
-  "agent.harness.amp": {
-    "label": "Amp"
-  },
-  "agent.harness.commandcode": {
-    "label": "Command Code"
-  },
-  "agent.harness.devin": {
-    "label": "Devin CLI"
-  },
-  "agent.harness.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "agent.harness.freebuff": {
-    "label": "Freebuff"
-  },
-  "agent.harness.kilo": {
-    "label": "Kilo"
-  },
-  "agent.harness.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "agent.harness.mcode": {
-    "label": "MiniMax Code"
-  },
-  "agent.harness.qwen": {
-    "label": "Qwen Code"
   },
   "setup.git": {
     "label": "Git"
@@ -1279,15 +1111,6 @@
   "setup.keyboard.input-methods": {
     "label": "Eingabemethoden"
   },
-  "install.ai.herdr": {
-    "label": "Herdr Desktop"
-  },
-  "install.ai.amp": {
-    "label": "Amp Desktop"
-  },
-  "remove.ai.amp": {
-    "label": "Amp Desktop"
-  },
   "install.service.notion": {
     "label": "Notion"
   },
@@ -1299,25 +1122,6 @@
   },
   "setup.default.editor.plain": {
     "label": "Einfach"
-  },
-  "agent.harness": {
-    "label": "Harness",
-    "title": "Standard-Harness"
-  },
-  "agent.instructions": {
-    "label": "Anweisungen"
-  },
-  "agent.make": {
-    "label": "Etwas erstellen"
-  },
-  "agent.make.theme": {
-    "label": "Theme erstellen"
-  },
-  "agent.make.plugin": {
-    "label": "Plugin erstellen"
-  },
-  "agent.make.app": {
-    "label": "App erstellen"
   },
   "install.browser.chromium": {
     "label": "Chromium"
@@ -1357,15 +1161,6 @@
   "update.games": {
     "label": "Game Vibes Spiele"
   },
-  "agent.make.game": {
-    "label": "Spiel erstellen"
-  },
-  "install.ai.antigravity": {
-    "label": "Antigravity Desktop"
-  },
-  "remove.ai.antigravity": {
-    "label": "Antigravity Desktop"
-  },
   "setup.network.hostname": {
     "label": "Hostname"
   },
@@ -1377,5 +1172,380 @@
   },
   "install.service.dingtalk": {
     "label": "DingTalk"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Desktop"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr Desktop"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Entfernen"
+  },
+  "remove.ai.desktop": {
+    "label": "Desktop",
+    "title": "Entfernen"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Entfernen"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "system.snapshots": {
+    "label": "Snapshots"
+  },
+  "system.snapshots.restore": {
+    "label": "Diesen Snapshot wiederherstellen"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Passwortlose Anmeldung"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock-Sichtbarkeit"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Dock anzeigen"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Dock bei App ausblenden"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Dock ausblenden"
+  },
+  "install.gaming.tools": {
+    "label": "Gaming-Tools",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Gaming-Tools",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dock deaktivieren"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Edition",
+    "description": "Apps, Tastaturkürzel und Spiegelserver für China oder weltweit"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock-Hintergrund"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Transparentes Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glasiges Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisches Dock"
+  },
+  "system.tiny": {
+    "label": "Neustart in Tiny",
+    "description": "Hyprland allein, bei wenig Speicher oder als Rückweg. Keine Sperre im Ruhezustand. Bis omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH-Schlüssel auf GitHub veröffentlichen",
+    "description": "SSH-Schlüssel dieses Computers erstellen und zu GitHub hinzufügen"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "SSH-Schlüssel auf GitHub widerrufen",
+    "description": "SSH-Schlüssel dieses oder eines verlorenen Computers von GitHub löschen"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH-Schlüssel von GitHub synchronisieren",
+    "description": "Anmeldung mit SSH-Schlüsseln auf GitHub erlauben und dort entfernte entfernen"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH-Anmeldungen erlauben",
+    "description": "Anderen Computern die Anmeldung per SSH mit autorisiertem Schlüssel erlauben"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH-Anmeldungen stoppen",
+    "description": "SSH-Server ausschalten und seinen Port schließen"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH auf TPM umstellen",
+    "description": "SSH-Agent von gcr durch TPM-Agenten mit Schlüssel dieses Computers ersetzen"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH-Agent ausschalten",
+    "description": "SSH-Agent von gcr stoppen, damit SSH einen selbst eingerichteten nutzt"
+  },
+  "appearance.voice-effect": {
+    "label": "Stimmeffekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonische Bänder"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Finsternis-Halo"
+  },
+  "setup.default.voice": {
+    "label": "Stimme",
+    "title": "Standardstimme"
+  },
+  "setup.default.voice.woman": {
+    "label": "Frau"
+  },
+  "setup.default.voice.man": {
+    "label": "Mann"
   }
 }

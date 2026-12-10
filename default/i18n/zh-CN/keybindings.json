@@ -1,6 +1,7 @@
 {
   "Activity": "活动",
   "Agent": "智能体",
+  "Agent dialogue": "智能体对话",
   "Agents": "智能体",
   "Amap": "Amap",
   "Apps": "应用",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "循环切换键盘背光",
   "Keyboard brightness down": "降低键盘亮度",
   "Keyboard brightness up": "提高键盘亮度",
-  "Local models": "本地模型",
   "Lock system": "锁定系统",
   "Make webcam overlay larger": "放大摄像头浮层",
   "Make webcam overlay smaller": "缩小摄像头浮层",
@@ -122,7 +122,6 @@
   "Previous track": "上一首",
   "Previous window in group": "组内上一个窗口",
   "Previous workspace": "上一个工作区",
-  "Pseudo window": "伪窗口",
   "Qwen": "Qwen",
   "Reset zoom": "重置缩放",
   "Resize window": "调整窗口大小",

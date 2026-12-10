@@ -1,6 +1,7 @@
 {
   "Activity": "Toiminnot",
   "Agent": "Agentti",
+  "Agent dialogue": "Agenttikeskustelu",
   "Agents": "Agentit",
   "Amap": "Amap",
   "Apps": "Sovellukset",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Vaihda näppäimistön taustavaloa",
   "Keyboard brightness down": "Vähennä näppäimistön kirkkautta",
   "Keyboard brightness up": "Lisää näppäimistön kirkkautta",
-  "Local models": "Paikalliset mallit",
   "Lock system": "Lukitse järjestelmä",
   "Make webcam overlay larger": "Suurenna verkkokameraikkunaa",
   "Make webcam overlay smaller": "Pienennä verkkokameraikkunaa",
@@ -122,7 +122,6 @@
   "Previous track": "Edellinen kappale",
   "Previous window in group": "Edellinen ikkuna ryhmässä",
   "Previous workspace": "Edellinen työtila",
-  "Pseudo window": "Pseudo-ikkuna",
   "Qwen": "Qwen",
   "Reset zoom": "Nollaa zoomaus",
   "Resize window": "Muuta ikkunan kokoa",

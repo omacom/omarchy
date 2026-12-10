@@ -1,6 +1,7 @@
 {
   "Activity": "Activitat",
   "Agent": "Agent",
+  "Agent dialogue": "Diàleg amb l'agent",
   "Agents": "Agents",
   "Amap": "Amap",
   "Apps": "Aplicacions",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Alterna la llum del teclat",
   "Keyboard brightness down": "Baixa la llum del teclat",
   "Keyboard brightness up": "Puja la llum del teclat",
-  "Local models": "Models locals",
   "Lock system": "Bloqueja el sistema",
   "Make webcam overlay larger": "Fes més gran la càmera superposada",
   "Make webcam overlay smaller": "Fes més petita la càmera superposada",
@@ -122,7 +122,6 @@
   "Previous track": "Pista anterior",
   "Previous window in group": "Finestra anterior del grup",
   "Previous workspace": "Espai de treball anterior",
-  "Pseudo window": "Finestra pseudo",
   "Qwen": "Qwen",
   "Reset zoom": "Restableix el zoom",
   "Resize window": "Redimensiona la finestra",

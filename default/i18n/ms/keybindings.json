@@ -1,6 +1,7 @@
 {
   "Activity": "Aktiviti",
   "Agent": "Ejen",
+  "Agent dialogue": "Dialog ejen",
   "Agents": "Ejen",
   "Amap": "Amap",
   "Apps": "Aplikasi",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Kitar lampu latar papan kekunci",
   "Keyboard brightness down": "Turunkan kecerahan papan kekunci",
   "Keyboard brightness up": "Naikkan kecerahan papan kekunci",
-  "Local models": "Model tempatan",
   "Lock system": "Kunci sistem",
   "Make webcam overlay larger": "Besarkan tindanan kamera web",
   "Make webcam overlay smaller": "Kecilkan tindanan kamera web",
@@ -122,7 +122,6 @@
   "Previous track": "Trek sebelumnya",
   "Previous window in group": "Tetingkap sebelumnya dalam kumpulan",
   "Previous workspace": "Ruang kerja sebelumnya",
-  "Pseudo window": "Tetingkap pseudo",
   "Qwen": "Qwen",
   "Reset zoom": "Tetap semula zum",
   "Resize window": "Ubah saiz tetingkap",

@@ -4,6 +4,7 @@ Name=Oh My Pi
 Comment=Start Oh My Pi in a terminal
 Exec=omarchy-agent --agent omp --app-id=org.omarchy.omp
 Icon=omarchy-agent-omp
+X-Omarchy-Titlebar-Icon=omarchy-agent-omp-logo
 StartupWMClass=org.omarchy.omp
 Terminal=false
 Type=Application

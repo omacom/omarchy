@@ -1,6 +1,7 @@
 {
   "Activity": "Активност",
   "Agent": "Агент",
+  "Agent dialogue": "Диалог с агент",
   "Agents": "Агенти",
   "Amap": "Amap",
   "Apps": "Приложения",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Превключи подсветката на клавиатурата",
   "Keyboard brightness down": "Намали яркостта на клавиатурата",
   "Keyboard brightness up": "Увеличи яркостта на клавиатурата",
-  "Local models": "Локални модели",
   "Lock system": "Заключи системата",
   "Make webcam overlay larger": "Уголеми уебкамерата",
   "Make webcam overlay smaller": "Смали уебкамерата",
@@ -122,7 +122,6 @@
   "Previous track": "Предишна песен",
   "Previous window in group": "Предишен прозорец в групата",
   "Previous workspace": "Предишно работно пространство",
-  "Pseudo window": "Псевдопрозорец",
   "Qwen": "Qwen",
   "Reset zoom": "Нулирай мащаба",
   "Resize window": "Преоразмери прозореца",

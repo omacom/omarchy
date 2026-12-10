@@ -1,6 +1,7 @@
 {
   "Activity": "Aktywność",
   "Agent": "Agent",
+  "Agent dialogue": "Dialog agenta",
   "Agents": "Agenci",
   "Amap": "Amap",
   "Apps": "Aplikacje",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Przełącz podświetlenie klawiatury",
   "Keyboard brightness down": "Zmniejsz jasność klawiatury",
   "Keyboard brightness up": "Zwiększ jasność klawiatury",
-  "Local models": "Modele lokalne",
   "Lock system": "Zablokuj system",
   "Make webcam overlay larger": "Powiększ nakładkę kamery",
   "Make webcam overlay smaller": "Pomniejsz nakładkę kamery",
@@ -122,7 +122,6 @@
   "Previous track": "Poprzedni utwór",
   "Previous window in group": "Poprzednie okno w grupie",
   "Previous workspace": "Poprzedni obszar roboczy",
-  "Pseudo window": "Okno pseudo",
   "Qwen": "Qwen",
   "Reset zoom": "Resetuj powiększenie",
   "Resize window": "Zmień rozmiar okna",

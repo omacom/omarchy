@@ -1,6 +1,7 @@
 {
   "Activity": "Hoạt động",
   "Agent": "Agent",
+  "Agent dialogue": "Đối thoại Agent",
   "Agents": "Agent",
   "Amap": "Amap",
   "Apps": "Ứng dụng",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Chuyển đèn nền bàn phím",
   "Keyboard brightness down": "Giảm độ sáng bàn phím",
   "Keyboard brightness up": "Tăng độ sáng bàn phím",
-  "Local models": "Mô hình cục bộ",
   "Lock system": "Khóa hệ thống",
   "Make webcam overlay larger": "Phóng to lớp phủ webcam",
   "Make webcam overlay smaller": "Thu nhỏ lớp phủ webcam",
@@ -122,7 +122,6 @@
   "Previous track": "Bài trước",
   "Previous window in group": "Cửa sổ trước trong nhóm",
   "Previous workspace": "Không gian làm việc trước",
-  "Pseudo window": "Cửa sổ giả",
   "Qwen": "Qwen",
   "Reset zoom": "Đặt lại thu phóng",
   "Resize window": "Đổi kích thước cửa sổ",

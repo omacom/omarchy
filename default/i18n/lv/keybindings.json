@@ -1,6 +1,7 @@
 {
   "Activity": "Aktivitāte",
   "Agent": "Aģents",
+  "Agent dialogue": "Aģenta dialogs",
   "Agents": "Aģenti",
   "Amap": "Amap",
   "Apps": "Lietotnes",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Mainīt tastatūras apgaismojumu",
   "Keyboard brightness down": "Samazināt tastatūras spilgtumu",
   "Keyboard brightness up": "Palielināt tastatūras spilgtumu",
-  "Local models": "Lokālie modeļi",
   "Lock system": "Bloķēt sistēmu",
   "Make webcam overlay larger": "Palielināt tīmekļkameras pārklājumu",
   "Make webcam overlay smaller": "Samazināt tīmekļkameras pārklājumu",
@@ -122,7 +122,6 @@
   "Previous track": "Iepriekšējais ieraksts",
   "Previous window in group": "Iepriekšējais logs grupā",
   "Previous workspace": "Iepriekšējā darbvieta",
-  "Pseudo window": "Pseido logs",
   "Qwen": "Qwen",
   "Reset zoom": "Atiestatīt tālummaiņu",
   "Resize window": "Mainīt loga izmēru",

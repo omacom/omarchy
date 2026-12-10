@@ -1,6 +1,7 @@
 {
   "Activity": "Aktivita",
   "Agent": "Agent",
+  "Agent dialogue": "Dialóg agenta",
   "Agents": "Agenti",
   "Amap": "Amap",
   "Apps": "Aplikácie",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Prepnúť podsvietenie klávesnice",
   "Keyboard brightness down": "Znížiť jas klávesnice",
   "Keyboard brightness up": "Zvýšiť jas klávesnice",
-  "Local models": "Lokálne modely",
   "Lock system": "Zamknúť systém",
   "Make webcam overlay larger": "Zväčšiť prekrytie webkamery",
   "Make webcam overlay smaller": "Zmenšiť prekrytie webkamery",
@@ -122,7 +122,6 @@
   "Previous track": "Predchádzajúca skladba",
   "Previous window in group": "Predchádzajúce okno v skupine",
   "Previous workspace": "Predchádzajúci pracovný priestor",
-  "Pseudo window": "Pseudo okno",
   "Qwen": "Qwen",
   "Reset zoom": "Obnoviť priblíženie",
   "Resize window": "Zmeniť veľkosť okna",

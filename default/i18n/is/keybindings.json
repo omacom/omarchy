@@ -1,6 +1,7 @@
 {
   "Activity": "Virkni",
   "Agent": "Agent",
+  "Agent dialogue": "Samtal við agent",
   "Agents": "Agentar",
   "Amap": "Amap",
   "Apps": "Forrit",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Skipta um lyklaborðsljós",
   "Keyboard brightness down": "Minnka lyklaborðsljós",
   "Keyboard brightness up": "Auka lyklaborðsljós",
-  "Local models": "Staðbundin líkön",
   "Lock system": "Læsa kerfi",
   "Make webcam overlay larger": "Stækka vefmyndavélaryfirlag",
   "Make webcam overlay smaller": "Minnka vefmyndavélaryfirlag",
@@ -122,7 +122,6 @@
   "Previous track": "Fyrra lag",
   "Previous window in group": "Fyrri gluggi í hópi",
   "Previous workspace": "Fyrra vinnusvæði",
-  "Pseudo window": "Gervigluggi",
   "Qwen": "Qwen",
   "Reset zoom": "Endurstilla aðdrátt",
   "Resize window": "Breyta stærð glugga",

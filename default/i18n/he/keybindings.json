@@ -1,6 +1,7 @@
 {
   "Activity": "פעילות",
   "Agent": "סוכן",
+  "Agent dialogue": "דו-שיח עם סוכן",
   "Agents": "סוכנים",
   "Amap": "Amap",
   "Apps": "יישומים",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "החלפת תאורת מקלדת",
   "Keyboard brightness down": "הנמכת בהירות מקלדת",
   "Keyboard brightness up": "הגברת בהירות מקלדת",
-  "Local models": "מודלים מקומיים",
   "Lock system": "נעילת המערכת",
   "Make webcam overlay larger": "הגדלת שכבת מצלמת רשת",
   "Make webcam overlay smaller": "הקטנת שכבת מצלמת רשת",
@@ -122,7 +122,6 @@
   "Previous track": "רצועה קודמת",
   "Previous window in group": "חלון קודם בקבוצה",
   "Previous workspace": "מרחב עבודה קודם",
-  "Pseudo window": "חלון מדומה",
   "Qwen": "Qwen",
   "Reset zoom": "איפוס זום",
   "Resize window": "שינוי גודל חלון",

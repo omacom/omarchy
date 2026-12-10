@@ -1,6 +1,7 @@
 {
   "Activity": "Δραστηριότητα",
   "Agent": "Πράκτορας",
+  "Agent dialogue": "Διάλογος πράκτορα",
   "Agents": "Πράκτορες",
   "Amap": "Amap",
   "Apps": "Εφαρμογές",
@@ -73,7 +74,6 @@
   "Keyboard backlight cycle": "Εναλλαγή φωτισμού πληκτρολογίου",
   "Keyboard brightness down": "Μείωση φωτεινότητας πληκτρολογίου",
   "Keyboard brightness up": "Αύξηση φωτεινότητας πληκτρολογίου",
-  "Local models": "Τοπικά μοντέλα",
   "Lock system": "Κλείδωμα συστήματος",
   "Make webcam overlay larger": "Μεγέθυνση επικάλυψης webcam",
   "Make webcam overlay smaller": "Σμίκρυνση επικάλυψης webcam",
@@ -122,7 +122,6 @@
   "Previous track": "Προηγούμενο κομμάτι",
   "Previous window in group": "Προηγούμενο παράθυρο στην ομάδα",
   "Previous workspace": "Προηγούμενος χώρος εργασίας",
-  "Pseudo window": "Ψευδοπαράθυρο",
   "Qwen": "Qwen",
   "Reset zoom": "Επαναφορά ζουμ",
   "Resize window": "Αλλαγή μεγέθους παραθύρου",
