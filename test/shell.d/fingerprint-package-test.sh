@@ -66,6 +66,11 @@ echo enroll >> "$CALL_LOG"
 [[ -z ${ENROLL_OUTPUT:-} ]] || printf '%s\n' "$ENROLL_OUTPUT"
 exit "${ENROLL_STATUS:-1}"
 STUB
+# PRINTS lists the user's enrolled fingers in fprintd-list's format.
+cat > "$scratch/bin/fprintd-list" <<'STUB'
+#!/bin/bash
+printf '%s' "${PRINTS:-}"
+STUB
 cat > "$scratch/bin/fprintd-verify" <<'STUB'
 #!/bin/bash
 echo verify >> "$CALL_LOG"
@@ -173,6 +178,19 @@ pass "a failed installation stops before enrollment"
 HARDWARE_STATUS=1 run_setup
 [[ ! -s $CALL_LOG ]] || fail "missing hardware stops before package operations"
 pass "missing hardware performs no package operations"
+
+# Touch ID on a T1 runs on T1Bridge's libfprint, and its Secure Enclave refuses
+# to enroll a finger it already holds, so a print that is already there is
+# verified instead of enrolled again. Any other reader with prints still enrolls.
+t1bridge=(LIBFPRINT_OWNER=libfprint-t1bridge INSTALLED=$'libfprint-t1bridge\nfprintd\nusbutils' PRINTS=$' - #0: right-index-finger\n')
+: > "$CALL_LOG"
+env "${t1bridge[@]}" VERIFY_STATUS=0 OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 ||
+  fail "Touch ID with an enrolled print configures authentication" "$(cat "$scratch/output")"
+! grep -qE '^(pacman |enroll$)' "$CALL_LOG" && [[ $(grep -E '^(verify|apply-lock)$' "$CALL_LOG") == $'verify\napply-lock' ]] ||
+  fail "an enrolled Touch ID print is verified, not enrolled again, before PAM and lock setup" "$(cat "$CALL_LOG")"
+LIBFPRINT_OWNER=libfprint-git INSTALLED=$'libfprint-git\nfprintd\nusbutils' PRINTS=$' - #0: right-index-finger\n' run_setup
+grep -qx enroll "$CALL_LOG" || fail "a reader on another libfprint enrolls even with prints" "$(cat "$CALL_LOG")"
+pass "an enrolled T1 Touch ID print is verified instead of enrolled again"
 
 # Successful setup must reuse the same lock/recovery installer as updates.
 : > "$CALL_LOG"
