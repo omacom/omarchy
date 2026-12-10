@@ -1287,10 +1287,10 @@ check(
 # visited breaking a tie), a sidechain's replay of it never, a copied prompt
 # once (the first file visited) under whoever answered it there, a local
 # command's line not at all, and a cost-state what it holds beyond the
-# replies. A transcript that grew or went away changes only its own part of
-# the index, which is never written whole again. A path that isn't UTF-8
-# keeps each of its transcripts apart, its lines with no ids or session of
-# their own falling back to it.
+# replies, under a model name that isn't UTF-8 too. A transcript that grew
+# or went away changes only its own part of the index, which is never
+# written whole again. A path that isn't UTF-8 keeps each of its transcripts
+# apart, its lines with no ids or session of their own falling back to it.
 noon = datetime.fromisoformat(today + "T12:00:00").astimezone(timezone.utc)
 
 
@@ -1311,6 +1311,7 @@ parent_lines = [
   {"type": "cost-state", "sessionId": "s1", "startTime": "L1", "modelUsage": {
     "claude-sonnet-4-5[1m]": {"inputTokens": 60, "outputTokens": 30}, "glm-4.6": {"inputTokens": 40, "outputTokens": 9}}},
   at(5, claude_reply("m1", "claude-sonnet-4-5", 100)),
+  {"type": "cost-state", "sessionId": "s4", "startTime": "L2", "modelUsage": {"claude-sonnet-\ud800": {"inputTokens": 6}}},
 ]
 (forked / "demo" / "parent.jsonl").write_text("".join(json.dumps(line) + "\n" for line in parent_lines))
 fork_lines = [at(1, claude_prompt("p1", "s2")), at(2, claude_reply("g2", "glm-4.6", 30, "s2")), at(6, claude_reply("m1", "claude-sonnet-4-5", 100, "s2"))]
@@ -1354,10 +1355,10 @@ after = forked_usage()
 check(
   "the Claude Code index counts copies across transcripts once and keeps up with a transcript that grew or went away in place",
   before == {
-    "claude": (101 + 30 + 50 + 5 + 5 + 4, int(walk[0] == "parent") + 2, 2 + 3, ["s1" if walk[-1] == "parent" else "s2"]),
+    "claude": (101 + 30 + 50 + 6 + 5 + 5 + 4, int(walk[0] == "parent") + 2, 3 + 3, ["s1" if walk[-1] == "parent" else "s2"]),
     "zai": (52 + 31 + 7, int(walk[0] == "fork"), 2, []),
   }
-  and after == {"claude": (101 + 30 + 50 + 8 + 5 + 5 + 4 + 5, 1 + 2, 1 + 3, ["s1"]), "zai": (52 + 7, 0, 1, [])}
+  and after == {"claude": (101 + 30 + 50 + 6 + 8 + 5 + 5 + 4 + 5, 1 + 2, 2 + 3, ["s1"]), "zai": (52 + 7, 0, 1, [])}
   and forked_index.stat().st_ino == index_inode,
   json.dumps([walk, before, after]),
 )

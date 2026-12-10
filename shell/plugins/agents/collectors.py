@@ -2109,6 +2109,17 @@ def _claude_code_text(value: Any) -> Any:
   return value.encode("utf-8", "backslashreplace").decode("utf-8") if isinstance(value, str) else value
 
 
+def _claude_code_cost_models(models: dict[str, list[int]]) -> dict[str, list[int]]:
+  """A cost-state's per-model counts under names SQLite can store, summed
+  where two names spell the same once escaped."""
+  stored: dict[str, list[int]] = {}
+  for name, counts in models.items():
+    held = stored.setdefault(_claude_code_text(name), [0, 0, 0, 0])
+    for kind, count in enumerate(counts):
+      held[kind] += count
+  return stored
+
+
 def _claude_code_store(conn: sqlite3.Connection, path: Path, entry: dict[str, Any]) -> None:
   """Replace a transcript's rows with `entry`'s."""
   conn.execute("DELETE FROM files WHERE path = ?", (os.fsencode(path),))
@@ -2126,7 +2137,7 @@ def _claude_code_store(conn: sqlite3.Connection, path: Path, entry: dict[str, An
   )
   conn.executemany(
     "INSERT INTO costs VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ((file_id, seq, *map(_claude_code_text, cost[:4]), json.dumps(cost[4])) for seq, cost in enumerate(entry["costs"])),
+    ((file_id, seq, *map(_claude_code_text, cost[:4]), json.dumps(_claude_code_cost_models(cost[4]))) for seq, cost in enumerate(entry["costs"])),
   )
 
 
