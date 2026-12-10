@@ -13,6 +13,7 @@ model. The agents panel only ever reads the JSON this prints.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -382,8 +383,16 @@ def home_of(account):
 # Keyed by who the home is signed in as, so a home signed in to someone else
 # never shows the last one's numbers.
 def cache_key(entry, fallback):
-  user = str(entry.get("user_id") or "")
-  return re.sub(r"[^A-Za-z0-9_-]", "", user) or fallback
+  user = re.sub(r"[^A-Za-z0-9_-]", "", str(entry.get("user_id") or ""))
+  if user:
+    return user
+  email = entry.get("email")
+  if isinstance(email, str) and email:
+    return f"email:{email}"
+  token = entry.get("key")
+  if isinstance(token, str) and token:
+    return "key:" + hashlib.sha256(token.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+  return fallback
 
 
 def account_limits(account, force):

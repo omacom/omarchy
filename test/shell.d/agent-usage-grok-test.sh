@@ -139,6 +139,16 @@ with FakeHttp(mode=401) as http:
   record = collect("grok", "--force")
   expect("a failed Grok 2.x command without a cached reply reports unavailable limits",
          [record["tierLabel"], record["limits"], record["usageStatusText"]], ["", [], "Grok limits unavailable"], record)
+  for identity in ("email", "key"):
+    for name, percent in (("first", 0.25), ("second", 0.75)):
+      write_json(unified_home / "auth.json", {"cursor::session": {
+        "oidc_issuer": "https://cursor.com", "key": "fixture-token",
+        identity: name + ("@example.com" if identity == "email" else "-fixture-token"),
+      }})
+      write_json(reply, {"status": "ok", "plan": name, "period": "weekly", "usedPercent": percent * 100, "resetsAt": PERIOD_END})
+      record = collect("grok", "--limits-only")
+      expect(f"Grok 2.x uses this account's plan and limits when identified by {identity} ({name})",
+             [record["tierLabel"], record["limits"][0]["percent"]], [name, percent], record)
 os.environ["PATH"] = os.environ["PATH"].split(":", 1)[1]
 del os.environ["GROK_HOME"]
 
