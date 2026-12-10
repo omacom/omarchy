@@ -77,6 +77,101 @@ pass "power profile retains performance as AC default"
 [[ $(tail -n 1 "$tmp_dir/calls") == "power-saver" ]] || fail "init restores the autodetected preference"
 pass "power profile init restores the autodetected preference"
 
+cat >"$tmp_dir/bin/omarchy-osd" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OSD_LOG"
+EOF
+cat >"$tmp_dir/bin/omarchy-shell" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
+#!/bin/bash
+
+active=$(<"$POWERPROFILES_ACTIVE")
+if [[ $1 == "list" ]]; then
+  if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
+    exit 0
+  fi
+  for p in performance balanced power-saver; do
+    if [[ $p == "$active" ]]; then
+      printf '* %s:\n' "$p"
+    else
+      printf '  %s:\n' "$p"
+    fi
+  done
+elif [[ $1 == "set" ]]; then
+  [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
+  if [[ -n ${POWERPROFILES_SET_DELAY:-} ]]; then
+    sleep "$POWERPROFILES_SET_DELAY"
+  fi
+  printf '%s\n' "$2" >"$POWERPROFILES_ACTIVE"
+  printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
+elif [[ $1 == "get" ]]; then
+  head -n 1 "$POWERPROFILES_QUEUE"
+  sed -i 1d "$POWERPROFILES_QUEUE"
+fi
+EOF
+chmod +x "$tmp_dir/bin/omarchy-osd" "$tmp_dir/bin/omarchy-shell" "$tmp_dir/bin/powerprofilesctl"
+
+export OMARCHY_PATH="$ROOT"
+export XDG_RUNTIME_DIR="$tmp_dir/runtime"
+mkdir -p "$XDG_RUNTIME_DIR"
+export POWERPROFILES_ACTIVE="$tmp_dir/active"
+export OSD_LOG="$tmp_dir/osd"
+printf '%s\n' balanced >"$POWERPROFILES_ACTIVE"
+
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-cycle"
+[[ $(<"$POWERPROFILES_ACTIVE") == "performance" && $(<"$tmp_dir/state/ac") == "performance" ]] ||
+  fail "cycle moves from balanced to performance and saves AC preference"
+[[ $(tail -n 1 "$OSD_LOG") == "-i power-profile-performance -m Performance" ]] ||
+  fail "cycle shows performance OSD" "$(tail -n 1 "$OSD_LOG")"
+pass "power profile cycle advances balanced to performance with OSD"
+
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-cycle"
+[[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" ]] ||
+  fail "cycle wraps from performance to power-saver"
+[[ $(tail -n 1 "$OSD_LOG") == "-i power-profile-power-saver -m Power-saver" ]] ||
+  fail "cycle shows power-saver OSD" "$(tail -n 1 "$OSD_LOG")"
+pass "power profile cycle wraps performance to power-saver with OSD"
+
+osd_lines=$(wc -l <"$OSD_LOG")
+ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd
+[[ $(<"$POWERPROFILES_ACTIVE") == "balanced" && $(<"$tmp_dir/state/battery") == "balanced" ]] ||
+  fail "cycle advances power-saver to balanced and saves battery preference"
+(( $(wc -l <"$OSD_LOG") == osd_lines )) || fail "cycle --no-osd suppresses OSD"
+pass "power profile cycle --no-osd advances and saves battery preference quietly"
+
+if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; then
+  fail "cycle fails when no profiles are available"
+fi
+pass "power profile cycle fails cleanly when no profiles are available"
+
+printf '%s\n' balanced >"$POWERPROFILES_ACTIVE"
+ON_BATTERY=0 POWERPROFILES_SET_DELAY=0.2 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+cycle_pid1=$!
+sleep 0.05
+ON_BATTERY=0 POWERPROFILES_SET_DELAY=0.2 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+cycle_pid2=$!
+wait "$cycle_pid1" "$cycle_pid2"
+[[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" ]] ||
+  fail "overlapping cycle invocations serialize instead of collapsing into one step" "$(<"$POWERPROFILES_ACTIVE")"
+pass "overlapping power profile cycle presses advance sequentially"
+
+# A battery restore starting mid-cycle waits for the cycle to save its new
+# preference instead of reverting the active profile behind the OSD.
+printf '%s\n' performance >"$POWERPROFILES_ACTIVE"
+printf '%s\n' balanced >"$tmp_dir/state/battery"
+ON_BATTERY=1 POWERPROFILES_SET_DELAY=0.2 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+cycle_pid=$!
+sleep 0.05
+ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-set" battery &
+restore_pid=$!
+wait "$cycle_pid" "$restore_pid"
+[[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" && $(<"$tmp_dir/state/battery") == "power-saver" ]] ||
+  fail "cycle and automatic battery restore serialize cleanly" "active=$(<"$POWERPROFILES_ACTIVE") saved=$(<"$tmp_dir/state/battery")"
+pass "power profile cycle serializes with automatic restore"
+
 cat >"$tmp_dir/bin/loginctl" <<'EOF'
 #!/bin/bash
 

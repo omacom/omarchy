@@ -27,14 +27,20 @@ case "$action" in
   *) usage ;;
 esac
 
+state_dir="${OMARCHY_POWERPROFILES_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/powerprofiles}"
+state_file="$state_dir/$action"
+
+if [[ ${OMARCHY_POWERPROFILES_LOCKED:-0} != "1" ]]; then
+  mkdir -p "$state_dir"
+  exec {lock_fd}>"$state_dir/.lock"
+  flock "$lock_fd"
+fi
+
 mapfile -t profiles < <(omarchy-powerprofiles-list)
 
 profile_available() {
   [[ " ${profiles[*]} " == *" $1 "* ]]
 }
-
-state_dir="${OMARCHY_POWERPROFILES_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/powerprofiles}"
-state_file="$state_dir/$action"
 
 if [[ -n $requested_profile ]]; then
   profile_available "$requested_profile" || {
@@ -56,9 +62,10 @@ if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
 fi
 
 powerprofilesctl set "$profile" || exit
-omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
 
 if [[ -n $requested_profile ]]; then
   mkdir -p "$state_dir"
   printf '%s\n' "$requested_profile" >"$state_file"
 fi
+
+OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true

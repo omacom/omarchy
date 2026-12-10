@@ -1,0 +1,69 @@
+#!/bin/bash
+
+# omarchy:summary=Cycle to the next available power profile
+# omarchy:args=[--no-osd]
+
+set -euo pipefail
+
+no_osd=0
+if [[ ${1:-} == "--no-osd" ]]; then
+  no_osd=1
+  shift
+fi
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-powerprofiles-cycle [--no-osd]" >&2
+  exit 1
+fi
+
+state_dir="${OMARCHY_POWERPROFILES_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/powerprofiles}"
+mkdir -p "$state_dir"
+exec {lock_fd}>"$state_dir/.lock"
+flock "$lock_fd"
+
+profiles=()
+active_index=-1
+while IFS=$'\t' read -r name active; do
+  [[ -n $name ]] || continue
+  if [[ $active == "1" ]]; then
+    active_index=${#profiles[@]}
+  fi
+  profiles+=("$name")
+done < <(omarchy-powerprofiles-list --active-state)
+
+if (( ${#profiles[@]} == 0 )); then
+  echo "No power profiles available." >&2
+  exit 1
+fi
+
+if (( active_index < 0 )); then
+  next_index=0
+else
+  next_index=$(( (active_index + 1) % ${#profiles[@]} ))
+fi
+next_profile=${profiles[next_index]}
+
+OMARCHY_POWERPROFILES_LOCKED=1 omarchy-powerprofiles-set autodetect "$next_profile"
+
+if (( !no_osd )); then
+  case "$next_profile" in
+    power-saver)
+      icon="power-profile-power-saver"
+      label="$(omarchy-i18n powerprofiles.powerSaver)"
+      ;;
+    balanced)
+      icon="power-profile-balanced"
+      label="$(omarchy-i18n powerprofiles.balanced)"
+      ;;
+    performance)
+      icon="power-profile-performance"
+      label="$(omarchy-i18n powerprofiles.performance)"
+      ;;
+    *)
+      icon="power"
+      label="$next_profile"
+      ;;
+  esac
+
+  omarchy-osd -i "$icon" -m "$label"
+fi
