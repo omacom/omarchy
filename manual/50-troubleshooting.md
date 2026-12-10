@@ -82,7 +82,7 @@ To stay in Tiny until you say otherwise:
 
 A few things work differently in Tiny, because the parts that normally do them aren't running:
 
-- Locking with `Super + Ctrl + L`, closing the lid, or suspending signs you out to the login screen. Nothing locks when the machine sits idle.
+- Locking with `Super + Ctrl + L`, closing the lid, or suspending signs you out to the login screen. Nothing locks when the machine sits idle, but on a laptop the screen turns off after ten minutes without typing or moving the pointer (scrolling, clicking or touching alone doesn't count), and any key turns it back on. Videos and games keep it on.
 - There are no notifications.
 - Wi-Fi and Bluetooth are set up from the terminal: `nmtui` for Wi-Fi, and `omarchy bluetooth start` to turn Bluetooth on before you use `omarchy bluetooth`.
 - Anything that would pop up a password prompt needs `sudo` in a terminal instead.
