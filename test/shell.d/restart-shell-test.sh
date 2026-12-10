@@ -458,3 +458,46 @@ restart_pid_one=""
 [[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart with a display still starts the restart cover"
 grep -F " display=$runtime_dir/wayland-2" "$cover_log" >/dev/null || fail "an explicit WAYLAND_DISPLAY reaches the cover untouched" "$(cat "$cover_log")"
 pass "restart in a session keeps holding the restart cover"
+
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+rm -f "$restart_state.locked" "$test_tmp/notification-checks"
+: >"$restart_log"
+: >"$dispatch_log"
+: >"$ipc_log"
+
+PATH="$restart_bin:$PATH" \
+OMARCHY_PATH="$caller_root" \
+XDG_RUNTIME_DIR="$runtime_dir" \
+OMARCHY_TEST_QS_STATE="$restart_state" \
+OMARCHY_TEST_QS_LOG="$restart_log" \
+OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+OMARCHY_TEST_IPC_LOG="$ipc_log" \
+OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" --safe-mode || fail "restart --safe-mode succeeds"
+
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+grep -Fx 'hl.dsp.exec_cmd("omarchy-launch-shell --safe-mode")' "$dispatch_log" >/dev/null ||
+  fail "restart --safe-mode dispatches the launcher with --safe-mode" "$(<"$dispatch_log")"
+
+: >"$dispatch_log"
+: >"$restart_log"
+if PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$caller_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  "$ROOT/bin/omarchy-restart-shell" --bogus >"$test_tmp/bogus.out" 2>"$test_tmp/bogus.err"; then
+  fail "restart with an unknown argument must exit non-zero"
+fi
+[[ $(<"$test_tmp/bogus.err") == "Usage: omarchy restart shell [--safe-mode]" ]] ||
+  fail "restart with an unknown argument prints usage on stderr" "$(<"$test_tmp/bogus.err")"
+[[ ! -s $dispatch_log ]] || fail "restart with an unknown argument must not dispatch a launcher" "$(<"$dispatch_log")"
+[[ ! -s $restart_log ]] || fail "restart with an unknown argument must not stop the shell" "$(<"$restart_log")"
+pass "restart --safe-mode launches the fresh shell in safe mode"
