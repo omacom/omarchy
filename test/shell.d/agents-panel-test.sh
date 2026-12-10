@@ -649,6 +649,11 @@ assertDeepEqual(
   'global installs keep all subscription picker tiles'
 )
 assertDeepEqual(
+  globalPicker.addGroup('moreSubscriptions').map(p => p.providerId),
+  ['opencode-go', 'minimax', 'synthetic', 'zai', 'elevenlabs'],
+  'global installs offer ElevenLabs behind More subscriptions'
+)
+assertDeepEqual(
   globalPicker.addGroup('provider').map(p => p.providerId),
   ['fireworks', 'opencode', 'openrouter', 'more-providers'],
   'global installs keep all pay-as-you-go picker tiles'

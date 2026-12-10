@@ -43,7 +43,7 @@ Panel {
   // provider, and for an agent with accounts, the line's own or, where it has
   // only the one, the login this machine started with. Empty for a line with
   // no sign-in of its own.
-  readonly property var signOutProviders: ["agy", "claude", "codex", "copilot", "cursor", "deepseek", "fireworks", "grok", "minimax", "muse", "opencode", "openrouter", "synthetic", "zai"]
+  readonly property var signOutProviders: ["agy", "claude", "codex", "copilot", "cursor", "deepseek", "elevenlabs", "fireworks", "grok", "minimax", "muse", "opencode", "openrouter", "synthetic", "zai"]
   function signOutArgs(line) {
     if (!line || line.localModel || signOutProviders.indexOf(line.providerId) < 0) return []
     if (line.account) return [line.providerId, String(line.account.id)]
@@ -449,6 +449,7 @@ Panel {
     { providerId: "minimax", providerName: "MiniMax", group: "moreSubscriptions" },
     { providerId: "synthetic", providerName: "Synthetic", group: "moreSubscriptions" },
     { providerId: "zai", providerName: "Z.ai", group: "moreSubscriptions" },
+    { providerId: "elevenlabs", providerName: "ElevenLabs", group: "moreSubscriptions" },
     { providerId: "deepseek", providerName: "DeepSeek", group: "moreProviders" },
     { providerId: "kimi", providerName: "Kimi", group: "", terminalLogin: true, limitsElsewhere: true }
   ]
