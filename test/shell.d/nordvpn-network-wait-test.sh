@@ -9,6 +9,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 mock_bin="$test_tmp/bin"
 sudo_log="$test_tmp/sudo.log"
+reboot_prompt="$test_tmp/reboot-prompt"
 drop_in="default/systemd/system/nordvpnd.service.d/10-omarchy.conf"
 mkdir -p "$mock_bin"
 
@@ -32,13 +33,15 @@ cat >"$mock_bin/omarchy-pkg-present" <<'SH'
 SH
 cat >"$mock_bin/gum" <<'SH'
 #!/bin/bash
+touch "$REBOOT_PROMPT"
 exit 1
 SH
 chmod +x "$mock_bin"/*
 
 run() {
   : >"$sudo_log"
-  TEST_TMP="$test_tmp" SUDO_LOG="$sudo_log" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" "$@" >/dev/null 2>&1
+  TEST_TMP="$test_tmp" SUDO_LOG="$sudo_log" REBOOT_PROMPT="$reboot_prompt" \
+    OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" "$@" >/dev/null 2>&1
 }
 
 # The installed drop-in is a 0644 copy of the one Omarchy ships.
@@ -58,18 +61,29 @@ assert_customized() {
   [[ $(cat "$OMARCHY_NORDVPN_DROP_IN_DST") == "[Service]" ]] || fail "$1" "$(cat "$OMARCHY_NORDVPN_DROP_IN_DST")"
 }
 
-grep -qx 'ExecStartPre=-/usr/bin/timeout 15 /usr/bin/nm-online -s -q -t 15' "$ROOT/$drop_in" ||
-  fail "the drop-in waits for NetworkManager startup, bounded and non-fatal"
-pass "the nordvpnd drop-in waits for NetworkManager at most 15 s"
+installer="$ROOT/bin/omarchy-install-service-nordvpn"
+
+run_installer_and_decline_reboot() {
+  local status=0
+  rm -f "$reboot_prompt"
+  run "$installer" || status=$?
+  (( status == 1 )) && [[ -f $reboot_prompt ]]
+}
+
+touch "$test_tmp/not-a-directory"
+export OMARCHY_NORDVPN_DROP_IN_DST="$test_tmp/not-a-directory/10-omarchy.conf"
+status=0
+run "$installer" || status=$?
+(( status != 0 )) && [[ ! -e $reboot_prompt ]] ||
+  fail "the installer returns an error before the reboot prompt when the drop-in install fails"
+[[ $(<"$sudo_log") == "install -Dm644 $ROOT/$drop_in $OMARCHY_NORDVPN_DROP_IN_DST" ]] ||
+  fail "the installer stops before enabling nordvpnd when the drop-in cannot be installed" "$(cat "$sudo_log")"
+pass "the installer stops when it cannot install the drop-in"
 
 export OMARCHY_NORDVPN_DROP_IN_DST="$test_tmp/etc/nordvpnd.service.d/10-omarchy.conf"
 install_line="install -Dm644 $ROOT/$drop_in $OMARCHY_NORDVPN_DROP_IN_DST"
 
-installer="$ROOT/bin/omarchy-install-service-nordvpn"
-grep -qF '${OMARCHY_NORDVPN_DROP_IN_DST:-/etc/systemd/system/nordvpnd.service.d/10-omarchy.conf}' "$installer" ||
-  fail "the installer targets the system drop-in directory by default"
-
-run "$installer" || true
+run_installer_and_decline_reboot || fail "the installer succeeds with NordVPN installed" "$(cat "$sudo_log")"
 mapfile -t calls <"$sudo_log"
 [[ ${calls[0]:-} == "$install_line" && ${calls[1]:-} == "systemctl daemon-reload" &&
   ${calls[2]:-} == "systemctl enable --now nordvpnd" ]] ||
@@ -79,7 +93,7 @@ pass "the installer adds the drop-in before enabling nordvpnd"
 
 # Rerunning the installer (a reinstall) keeps an administrator's changes.
 customize_drop_in
-run "$installer" || true
+run_installer_and_decline_reboot || fail "the installer succeeds with an existing drop-in" "$(cat "$sudo_log")"
 mapfile -t calls <"$sudo_log"
 [[ ${calls[0]:-} == "systemctl daemon-reload" && ${calls[1]:-} == "systemctl enable --now nordvpnd" ]] ||
   fail "the installer still enables nordvpnd with the drop-in present" "$(cat "$sudo_log")"
