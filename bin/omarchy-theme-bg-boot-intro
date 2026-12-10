@@ -40,6 +40,8 @@ resolve_intro() {
 # Preparation is speculative: the selected staged clip is compared again by OWE.
 prepare_theme_intro() {
   local theme="$1" background remembered name source intro
+  # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
+  local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}
   local -a names=()
   [[ -n $theme && $theme != .* && $theme != */* ]] || return 0
   [[ ! -f $toggle ]] && ! animations_off || return 0
@@ -58,7 +60,7 @@ prepare_theme_intro() {
       background=${names[0]}
     else
       mapfile -d '' -t names < <(
-        find -L "$OMARCHY_PATH/themes/$theme/backgrounds" "$HOME/.config/omarchy/themes/$theme/backgrounds" -maxdepth 1 -type f \
+        find -L "$OMARCHY_PATH/themes/$theme/backgrounds" "$packaged_themes/$theme/backgrounds" "$HOME/.config/omarchy/themes/$theme/backgrounds" -maxdepth 1 -type f \
           \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.bmp' -o -iname '*.webp' \) -printf '%f\0' 2>/dev/null | sort -zu
       )
       (( ${#names[@]} > 0 )) || return 0
@@ -66,7 +68,7 @@ prepare_theme_intro() {
     fi
   fi
   if [[ -n ${name:-} ]]; then
-    for source in "$HOME/.config/omarchy/themes/$theme" "$OMARCHY_PATH/themes/$theme"; do
+    for source in "$HOME/.config/omarchy/themes/$theme" "$OMARCHY_PATH/themes/$theme" "$packaged_themes/$theme"; do
       if [[ -f $source/backgrounds/$name ]]; then
         background="$source/backgrounds/$name"
         break
@@ -79,7 +81,9 @@ prepare_theme_intro() {
 }
 
 animations_off() {
-  [[ $(hyprctl -j getoption animations:enabled 2>/dev/null | jq -r '.bool' 2>/dev/null) == "false" ]]
+  local opt
+  opt=$(hyprctl -j getoption animations:enabled 2>/dev/null) || return 1
+  [[ $opt =~ \"bool\"[[:space:]]*:[[:space:]]*false ]]
 }
 
 
@@ -94,8 +98,16 @@ case ${1:-} in
     exit 0
     ;;
   # The clip that would play for a background, or the current one, now: none
-  # while intros or animations are off.
-  --resolve-startup | --resolve-enabled)
+  # while intros or animations are off. For --resolve-startup (used by
+  # owed.service ExecStart), skip spawning hyprctl since owed already checks
+  # animations:enabled over the Hyprland socket before preparing the intro.
+  --resolve-startup)
+    if [[ ! -f $toggle ]]; then
+      resolve_intro "${2:-}" || true
+    fi
+    exit 0
+    ;;
+  --resolve-enabled)
     if [[ ! -f $toggle ]] && ! animations_off; then
       resolve_intro "${2:-}" || true
     fi
@@ -123,12 +135,12 @@ printf '%s\n' "$session_id" >"$marker.staged"
 mv -f "$marker.staged" "$marker"
 exec 9>&-
 
-if [[ -f $toggle ]] || animations_off; then
+if [[ -f $toggle ]]; then
   exit 0
 fi
 
 intro=$(resolve_intro || true)
-if [[ -z $intro ]]; then
+if [[ -z $intro ]] || animations_off; then
   exit 0
 fi
 
@@ -137,11 +149,11 @@ while ! timeout 1 owe status >/dev/null 2>&1; do
   if (( SECONDS >= deadline )); then
     exit 0
   fi
-  sleep 0.2
+  sleep 0.02
 done
 (( SECONDS < deadline )) || exit 0
 
 # A selection or setting changed while OWE was starting no longer permits this intro.
 if [[ ! -f $toggle && $intro == "$(resolve_intro || true)" ]] && ! animations_off; then
-  owe intro --start first-frame "$intro"
+  owe intro --start first-frame --hold --print-shown "$intro"
 fi
