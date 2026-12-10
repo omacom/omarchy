@@ -2046,7 +2046,7 @@ def read_claude_code_transcript(path: Path, entry: dict[str, Any] | None) -> dic
 
 CLAUDE_CODE_INDEX_SCHEMA = """
 CREATE TABLE IF NOT EXISTS files (
-  id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, dev, ino, size, mtime, offset, lines, head, stamp, file_order
+  id INTEGER PRIMARY KEY, path BLOB UNIQUE NOT NULL, dev, ino, size, mtime, offset, lines, head, stamp, file_order
 );
 CREATE TABLE IF NOT EXISTS records (
   file INTEGER REFERENCES files ON DELETE CASCADE, seq,
@@ -2102,21 +2102,31 @@ def _claude_code_entry(conn: sqlite3.Connection, known: tuple[Any, ...]) -> dict
   }
 
 
+def _claude_code_text(value: Any) -> Any:
+  """`value` as SQLite can store it: a string's lone surrogates (a non-UTF-8
+  byte of the transcript path a key or session falls back to, or a bad
+  escape in the JSON) spelled out as `\\udcff`, and anything else as is."""
+  return value.encode("utf-8", "backslashreplace").decode("utf-8") if isinstance(value, str) else value
+
+
 def _claude_code_store(conn: sqlite3.Connection, path: Path, entry: dict[str, Any]) -> None:
   """Replace a transcript's rows with `entry`'s."""
-  conn.execute("DELETE FROM files WHERE path = ?", (str(path),))
+  conn.execute("DELETE FROM files WHERE path = ?", (os.fsencode(path),))
   file_id = conn.execute(
     "INSERT INTO files (path, dev, ino, size, mtime, offset, lines, head, stamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    (str(path), *entry["file"], entry["size"], entry["mtime"], entry["offset"], entry["lines"], entry["head"], entry["stamp"]),
+    (os.fsencode(path), *entry["file"], entry["size"], entry["mtime"], entry["offset"], entry["lines"], entry["head"], _claude_code_text(entry["stamp"])),
   ).lastrowid
   conn.executemany(
     "INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ((file_id, seq, *record) for seq, record in enumerate(entry["records"])),
+    ((file_id, seq, *map(_claude_code_text, record)) for seq, record in enumerate(entry["records"])),
   )
-  conn.executemany("INSERT INTO prompts VALUES (?, ?, ?, ?, ?, ?)", ((file_id, seq, *prompt) for seq, prompt in enumerate(entry["prompts"])))
+  conn.executemany(
+    "INSERT INTO prompts VALUES (?, ?, ?, ?, ?, ?)",
+    ((file_id, seq, *map(_claude_code_text, prompt)) for seq, prompt in enumerate(entry["prompts"])),
+  )
   conn.executemany(
     "INSERT INTO costs VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ((file_id, seq, *cost[:4], json.dumps(cost[4])) for seq, cost in enumerate(entry["costs"])),
+    ((file_id, seq, *map(_claude_code_text, cost[:4]), json.dumps(cost[4])) for seq, cost in enumerate(entry["costs"])),
   )
 
 
@@ -2135,7 +2145,7 @@ def _claude_code_sync(conn: sqlite3.Connection, projects: Path, start_over: bool
   conn.execute("UPDATE files SET file_order = NULL")
   unreadable: list[str] = []
   for position, path in enumerate(files):
-    known = conn.execute("SELECT id, dev, ino, size, mtime, offset, lines, head, stamp FROM files WHERE path = ?", (str(path),)).fetchone()
+    known = conn.execute("SELECT id, dev, ino, size, mtime, offset, lines, head, stamp FROM files WHERE path = ?", (os.fsencode(path),)).fetchone()
     entry = None
     try:
       info = path.stat()
@@ -2146,7 +2156,7 @@ def _claude_code_sync(conn: sqlite3.Connection, projects: Path, start_over: bool
       unreadable.append(f"{path}: {exc}")
     if entry is not None:
       _claude_code_store(conn, path, entry)
-    conn.execute("UPDATE files SET file_order = ? WHERE path = ?", (position, str(path)))
+    conn.execute("UPDATE files SET file_order = ? WHERE path = ?", (position, os.fsencode(path)))
   conn.execute("DELETE FROM files WHERE file_order IS NULL")
 
   if unreadable:

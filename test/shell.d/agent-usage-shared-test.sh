@@ -1288,7 +1288,9 @@ check(
 # once (the first file visited) under whoever answered it there, a local
 # command's line not at all, and a cost-state what it holds beyond the
 # replies. A transcript that grew or went away changes only its own part of
-# the index, which is never written whole again.
+# the index, which is never written whole again. A path that isn't UTF-8
+# keeps each of its transcripts apart, its lines with no ids or session of
+# their own falling back to it.
 noon = datetime.fromisoformat(today + "T12:00:00").astimezone(timezone.utc)
 
 
@@ -1313,7 +1315,13 @@ parent_lines = [
 (forked / "demo" / "parent.jsonl").write_text("".join(json.dumps(line) + "\n" for line in parent_lines))
 fork_lines = [at(1, claude_prompt("p1", "s2")), at(2, claude_reply("g2", "glm-4.6", 30, "s2")), at(6, claude_reply("m1", "claude-sonnet-4-5", 100, "s2"))]
 (forked / "demo" / "fork.jsonl").write_text("".join(json.dumps(line) + "\n" for line in fork_lines))
-walk = [path.stem for path in forked.rglob("*.jsonl")]
+unnamed = {"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-4-5", "usage": {"input_tokens": 4, "output_tokens": 1}}}
+odd_lines = [at(8, {"type": "user", "message": {"role": "user", "content": "hi"}}), at(8, unnamed), at(8, claude_reply("n1", "claude-sonnet-4-5", 3, "s3"))]
+odd = forked / os.fsdecode(b"demo-\xff")
+odd.mkdir()
+for name in (b"s-\xfe.jsonl", b"s-\xff.jsonl"):
+  (odd / os.fsdecode(name)).write_text("".join(json.dumps(line) + "\n" for line in odd_lines))
+walk = [path.stem for path in forked.rglob("*.jsonl") if path.parent.name == "demo"]
 forked_index = collectors.claude_code_index_path(forked)
 forked_index.write_bytes(b"not an index" * 100)
 
@@ -1337,15 +1345,19 @@ before = forked_usage()
 index_inode = forked_index.stat().st_ino
 with (forked / "demo" / "parent.jsonl").open("a") as handle:
   handle.write(json.dumps(at(7, claude_reply("m3", "claude-sonnet-4-5", 7))) + "\n")
+with (odd / os.fsdecode(b"s-\xfe.jsonl")).open("a") as handle:
+  handle.write(json.dumps(at(9, unnamed)) + "\n")
 (forked / "demo" / "fork.jsonl").unlink()
 after = forked_usage()
+# Each odd transcript's unnamed prompt, unnamed reply (5) and session, and
+# the reply both share (4) once, in a session of its own.
 check(
   "the Claude Code index counts copies across transcripts once and keeps up with a transcript that grew or went away in place",
   before == {
-    "claude": (101 + 30 + 50, int(walk[0] == "parent"), 2, ["s1" if walk[-1] == "parent" else "s2"]),
+    "claude": (101 + 30 + 50 + 5 + 5 + 4, int(walk[0] == "parent") + 2, 2 + 3, ["s1" if walk[-1] == "parent" else "s2"]),
     "zai": (52 + 31 + 7, int(walk[0] == "fork"), 2, []),
   }
-  and after == {"claude": (101 + 30 + 50 + 8, 1, 1, ["s1"]), "zai": (52 + 7, 0, 1, [])}
+  and after == {"claude": (101 + 30 + 50 + 8 + 5 + 5 + 4 + 5, 1 + 2, 1 + 3, ["s1"]), "zai": (52 + 7, 0, 1, [])}
   and forked_index.stat().st_ino == index_inode,
   json.dumps([walk, before, after]),
 )
