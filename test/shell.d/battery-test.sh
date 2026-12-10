@@ -180,6 +180,7 @@ cat >"$tmpdir/bin/omarchy-hook" <<'SH'
 printf '%s\0' "$@" >"$OMARCHY_TEST_HOOK_ARGS"
 SH
 chmod +x "$tmpdir/bin/omarchy-notification-send" "$tmpdir/bin/omarchy-hook"
+HOME="$tmpdir/home" XDG_STATE_HOME="$tmpdir/state" \
 OMARCHY_TEST_NOTIFICATION_ARGS="$tmpdir/notification-args" \
 OMARCHY_TEST_HOOK_ARGS="$tmpdir/hook-args" \
 PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
@@ -208,10 +209,11 @@ cat >"$tmpdir/bin/omarchy-i18n" <<'SH'
 printf '%s\n' 'Localized low battery'
 SH
 chmod +x "$tmpdir/bin/omarchy-notification-dismiss" "$tmpdir/bin/omarchy-i18n"
+HOME="$tmpdir/home" XDG_STATE_HOME="$tmpdir/state" \
 OMARCHY_TEST_DISMISS_ARGS="$tmpdir/dismiss-args" \
 PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-battery-low-dismiss"
 declare -a dismiss_args
 mapfile -d '' -t dismiss_args <"$tmpdir/dismiss-args"
-[[ ${dismiss_args[*]} == "Localized low battery" ]] || fail "battery dismissal uses the localized notification summary" "${dismiss_args[*]}"
-pass "low-battery dismissal uses the localized notification summary"
+[[ ${dismiss_args[*]} == "Time to recharge!" ]] || fail "battery dismissal uses the original notification summary" "${dismiss_args[*]}"
+pass "low-battery dismissal uses the original notification summary"
