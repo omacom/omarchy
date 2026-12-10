@@ -109,7 +109,7 @@ else
   pixel_height=$((height * 2))
 fi
 
-alpha_range=$(LC_ALL=C magick -background none "$image_path" -alpha extract -format '%[fx:minima] %[fx:maxima]' info: 2>/dev/null) || {
+alpha_range=$(LC_ALL=C magick -background none "$image_path" -alpha extract -format '%[fx:minima] %[fx:maxima]' info:fd:1 2>/dev/null) || {
   echo "Unable to read logo image: $image_path" >&2
   exit 1
 }

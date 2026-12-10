@@ -258,7 +258,8 @@ mkdir -p "$sets/papercraft" "$sets/drawn"
 printf 'mine\n' >"$sets/papercraft/preview.png"
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="{{ icon_main }}"/></svg>\n' >"$sets/drawn/mpv.svg.tpl"
 icons icons-set Papercraft
-picked=$(XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher)
+printf 'leftover from a prior run\n' >"$test_tmp/miff:-"
+picked=$(cd "$test_tmp" && XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher)
 previews="$test_tmp/cache/omarchy/icons-selector/previews"
 [[ $picked == "arcade" ]] || fail "the icon switcher prints the set that was picked"
 [[ $(readlink "$previews/arcade.png") == "$ROOT/icons/arcade/preview.png" && $(readlink "$previews/original.png") == "$ROOT/icons/original/preview.png" ]] || fail "the icon switcher shows each built-in set's preview"
@@ -267,7 +268,8 @@ grep -Fxq -- "$previews/papercraft.png" "$test_tmp/picker-args" && grep -Fxq -- 
 if command -v rsvg-convert >/dev/null && command -v magick >/dev/null; then
   switcher() { XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher >/dev/null; }
   drawn=$(readlink -f "$previews/drawn.png")
-  [[ $(file -b --mime-type "$drawn") == "image/png" ]] || fail "a set without a preview gets one drawn from its icons"
+  [[ $(file -b --mime-type "$drawn") == "image/png" && $(<"$test_tmp/miff:-") == "leftover from a prior run" ]] ||
+    fail "a set without a preview gets one drawn even when a leftover miff:- file exists"
 
   # The drawn preview is kept while nothing it was made from changes, and drawn
   # again when an icon is edited in place or the theme's colors change under
