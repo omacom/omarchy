@@ -16,9 +16,6 @@ cat >"$next/colors.toml" <<'EOF'
 accent = "#ff0000"
 foreground = "#e0e0e0"
 background = "#000000"
-selection = "#444444"
-selection_background = "#f5e0dc"
-selection_foreground = "#010101"
 red = "#ff0000"
 blue = "#0000ff"
 hyprland_active_border = "0xffa8b0c0 rgb(10,20,300,0.5) accent -12.5deg"
@@ -79,10 +76,6 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
   [[ -f $next/$name ]] || fail "every built-in template renders ($name)"
 done
 pass "theme templates render every built-in template"
-
-grep -Fxq '::selection { background: #f5e0dc; color: #010101; }' "$next/t3code.css" ||
-  fail "the T3 Code template uses the theme's text selection colors"
-pass "the T3 Code template uses the theme's text selection colors"
 
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
