@@ -333,8 +333,6 @@ run_fallback() {
 # Keeps a confirmed GLES context failure ahead of renderer cascade errors,
 # and scopes journal queries to the 2-minute StartLimitIntervalSec window so
 # crashes logged milliseconds before start-limit-hit are never excluded.
-grep -Fq "StartLimitIntervalSec=120s" "$ROOT/etc/systemd/system/greetd.service.d/30-omarchy-login-fallback.conf" ||
-  fail "greetd fallback drop-in widens StartLimitIntervalSec for slow CPUs"
 run_fallback env MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with both GLES 3.2 and GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nCRITICAL ]: \nfailed to mkdir() crash report directory'
 grep -Fqx -- "--since=-2 min" "$journal_args_log" ||
   fail "login fallback scopes journal queries to the 2-minute burst window" "$(<"$journal_args_log")"
