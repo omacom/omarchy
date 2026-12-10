@@ -5,11 +5,13 @@ if ! omarchy-hw-match "MacBookPro11,4"; then
   exit 0
 fi
 
-# Another user on this machine may already have applied it.
-if [[ -f /usr/lib/systemd/system-sleep/apple-fast-resume ]]; then
-  exit 0
+hook=/usr/lib/systemd/system-sleep/apple-fast-resume
+[[ -f $hook ]] && exit 0
+
+source_hook="$OMARCHY_PATH/default/systemd/system-sleep/apple-fast-resume"
+if [[ ! -f $source_hook ]]; then
+  echo "Waiting for the omarchy-settings package that ships the MacBook Pro resume hook" >&2
+  exit 75
 fi
 
-sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
-  source "$OMARCHY_PATH/install/hardware/apple/fix-resume-cpus.sh"
-'
+sudo install -Dm755 "$source_hook" "$hook"
