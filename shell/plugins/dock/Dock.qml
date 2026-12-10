@@ -38,7 +38,7 @@ Item {
   property real moveLength: 0
   property real moveThickness: 0
 
-  readonly property int iconSize: Math.max(24, Math.min(66, typeof dockConfig.iconSize === "number" ? Math.round(dockConfig.iconSize) : 36))
+  readonly property int iconSize: Math.max(24, Math.min(72, typeof dockConfig.iconSize === "number" ? Math.round(dockConfig.iconSize) : 36))
   readonly property real magnification: Math.max(0, Math.min(50, typeof dockConfig.magnification === "number" ? dockConfig.magnification : 15)) / 100
 
   // The dock's order for the session, as desktop ids, set when the user moves

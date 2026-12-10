@@ -358,7 +358,7 @@ Item {
     "dock-icon-sizes": {
       checkAfterLabel: true,
       labelFor: function(label) { return Commons.I18n.formatNumber(parseInt(label, 10)) + " px" },
-      script: "current=$(omarchy-dock icon-size); for value in 24 30 36 42 48 54 60 66; do printf '%s px\\t%s\\t%s\\n' \"$value\" \"$value\" \"$current\"; done",
+      script: "current=$(omarchy-dock icon-size); for value in 24 30 36 42 48 54 60 66 72; do printf '%s px\\t%s\\t%s\\n' \"$value\" \"$value\" \"$current\"; done",
       volatile: true,
       actionFor: function(value) { return "omarchy-dock icon-size " + Util.shellQuote(value) }
     },

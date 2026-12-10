@@ -120,7 +120,7 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
 
-Appearance > Dock offers icon sizes from 24 to 66 px in 6 px steps and magnification choices from 0% to 35% in 5% steps (0% disables magnification). Defaults remain 36 px and 15%. `omarchy dock icon-size`, `magnification`, and `reset` provide the same controls; resetting preserves pins.
+Appearance > Dock offers icon sizes from 24 to 72 px in 6 px steps and magnification choices from 0% to 35% in 5% steps (0% disables magnification). Defaults remain 36 px and 15%. `omarchy dock icon-size`, `magnification`, and `reset` provide the same controls; resetting preserves pins.
 
 ### Grouping windows
 

@@ -85,7 +85,7 @@ PanelWindow {
     enabled: window.shown
     NumberAnimation { duration: Style.duration(280); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
   }
-  readonly property real maximumIconSize: 66 * Style.fontScale
+  readonly property real maximumIconSize: 72 * Style.fontScale
   readonly property real maximumSlotSize: maximumIconSize + iconInset * 2
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.

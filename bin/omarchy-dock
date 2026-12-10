@@ -5,7 +5,7 @@
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
-# omarchy:subcommand=icon-size [24..66] — Set dock icon height in pixels, or print it when given none
+# omarchy:subcommand=icon-size [24..72] — Set dock icon height in pixels, or print it when given none
 # omarchy:subcommand=magnification [0..50] — Set hover growth as a percentage, or print it when given none
 # omarchy:subcommand=reset — Restore dock defaults, preserving pins
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
@@ -35,7 +35,7 @@ Usage: omarchy dock <command> [args...]
                                        clear, and auto is clear until the
                                        workspace has a window; prints the
                                        setting when given none
-  icon-size [24..66]                   Icon height in pixels
+  icon-size [24..72]                   Icon height in pixels
   magnification [0..50]                Hover growth as a percentage
   reset                                Restore dock defaults, preserving pins
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
@@ -198,7 +198,7 @@ case "$command" in
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
-  icon-size) cmd_amount iconSize 24 66 36 "$@" ;;
+  icon-size) cmd_amount iconSize 24 72 36 "$@" ;;
   magnification) cmd_amount magnification 0 50 15 "$@" ;;
   reset) cmd_reset "$@" ;;
   pinned) cmd_pinned "$@" ;;

@@ -25,8 +25,8 @@ const makeItem = (x, y) => ({
   y,
   mapToItem(target, px, py) { return { x: this.x + px - target.x, y: this.y + py - target.y } }
 })
-const inwardReach = 66 * 0.35 - 6
-const sideReach = 66 * 0.35 / 2 - 6
+const inwardReach = 72 * 0.35 - 6
+const sideReach = 72 * 0.35 / 2 - 6
 const contentItem = makeItem(0, 0)
 const bodyItem = makeItem(100, 120)
 const hitStripItem = makeItem(bodyItem.x - sideReach, bodyItem.y - inwardReach)
@@ -53,7 +53,7 @@ coordinateMove(coordinateWindow, bodyItem, hitStripItem, { position: contentItem
 assert(!coordinateWindow.hoverStale, 'a deliberate move after a drag release clears post-drag hover suppression')
 
 
-for (const [icon, count, length, extra] of [[66, 12, 742, 0], [36, 29, 1280, 24], [36, 120, 742, 24]]) {
+for (const [icon, count, length, extra] of [[72, 12, 742, 0], [36, 29, 1280, 24], [36, 120, 742, 24]]) {
   const fit = dock.fitSlots(icon, 6, count, length, extra)
   assert((fit.iconSize + fit.inset * 2) * count + extra <= length + 0.0001, 'all dock slots fit the available edge: ' + count + ' slots on ' + length)
   assert(fit.iconSize > 0 && fit.iconSize <= icon, 'fitting keeps every icon visible without enlarging requested icons')
@@ -62,7 +62,7 @@ const dragQml = require('fs').readFileSync(process.env.ROOT + '/shell/plugins/do
 const method = name => dragQml.match(new RegExp('function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\}'))[1]
 const dropWindow = { position: 'left', vertical: true, width: 240, height: 742, gap: 3, shown: true, autohide: false, insertIndex: -1, externalDropArea: null,
   origin: () => ({x: 0, y: 0}), slotIndexAt: () => 5, settleShifts: () => {}, dock: {pinAt: key => { pinnedDrop = key }} }
-Object.defineProperty(dropWindow, 'slotSize', {get() { const fit = dock.fitSlots(66, 6, 12 + (this.insertIndex >= 0 ? 1 : 0), 736, 0); return fit.iconSize + fit.inset * 2 }})
+Object.defineProperty(dropWindow, 'slotSize', {get() { const fit = dock.fitSlots(72, 6, 12 + (this.insertIndex >= 0 ? 1 : 0), 736, 0); return fit.iconSize + fit.inset * 2 }})
 const dropBody = { x: 3, get y() { return (742 - this.height) / 2 }, get width() { return dropWindow.slotSize }, get height() { return dropWindow.slotSize * (12 + (dropWindow.insertIndex >= 0 ? 1 : 0)) } }
 const moveDrop = new Function('window', 'body', 'Qt', 'screenX', 'screenY', method('moveExternalDrag'))
 dropWindow.moveExternalDrag = (x, y) => moveDrop(dropWindow, dropBody, {point: (x,y) => ({x,y})}, x, y)
@@ -390,9 +390,9 @@ pass "dock pin order is set through omarchy-dock pinned"
 omarchy_dock icon-size 24 >/dev/null
 omarchy_dock magnification 30 >/dev/null
 [[ $(omarchy_dock icon-size) == 24 && $(omarchy_dock magnification) == 30 ]] || fail "dock amounts persist"
-omarchy_dock icon-size 66 >/dev/null
-[[ $(omarchy_dock icon-size) == 66 ]] || fail "dock accepts the largest size choice"
-for value in 0 67 invalid; do
+omarchy_dock icon-size 72 >/dev/null
+[[ $(omarchy_dock icon-size) == 72 ]] || fail "dock accepts the largest size choice"
+for value in 0 73 invalid; do
   if omarchy_dock icon-size "$value" 2>/dev/null; then fail "icon size rejects invalid values"; fi
 done
 pins_before=$(omarchy_dock pinned)
