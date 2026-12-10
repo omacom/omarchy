@@ -1,0 +1,110 @@
+# Work around the HP OmniBook Ultra Laptop 16-bk0xxx (board 8E6A) AMI BIOS F.06
+# ACPI DSDT buffer overrun in \_SB.FFA0.RBUF (#18112).
+#
+# BIOS F.06 allocates a 64-byte (512-bit, Buffer (0x40)) FF-A EC transport
+# buffer, then declares CreateField (BUFF, 0xD0, 0x0190, DATA) (208 + 400 =
+# 608 bits > 512 bits). Linux ACPICA aborts with AE_AML_BUFFER_LIMIT, breaking
+# BAT0, ADP1, FAN0, and LID0.
+#
+# Patch the live machine's own DSDT only when it matches HPQOEM / 8E6A OEM
+# revision 0x01072009 (F.06) and contains exactly one matching CreateField
+# sequence, clamping 0x0190 -> 0x0130 (512 bits), bumping OEM revision to
+# 0x0107200A (so already-patched boots no-op safely and HP F.07+ supersedes it
+# automatically), and installing an early CPIO override whose basename stays
+# within Linux's 18-char MAX_CPIO_FILE_NAME.
+
+# Pin paths when running as root so a dev-linked checkout cannot redirect
+# system firmware or initcpio writes.
+if (( EUID == 0 )); then
+  dmi_dir=/sys/class/dmi/id
+  dsdt_src=/sys/firmware/acpi/tables/DSDT
+  override_dir=/etc/initcpio/acpi_override
+  mkinitcpio_dir=/etc/mkinitcpio.conf.d
+else
+  dmi_dir=${OMARCHY_HP_8E6A_DMI_DIR:-/sys/class/dmi/id}
+  dsdt_src=${OMARCHY_HP_8E6A_DSDT:-/sys/firmware/acpi/tables/DSDT}
+  override_dir=${OMARCHY_HP_8E6A_OVERRIDE_DIR:-/etc/initcpio/acpi_override}
+  mkinitcpio_dir=${OMARCHY_MKINITCPIO_CONF_DIR:-/etc/mkinitcpio.conf.d}
+fi
+
+if omarchy-hw-aarch64-n1x &&
+  [[ -r $dmi_dir/sys_vendor && $(<"$dmi_dir/sys_vendor") == "HP" ]] &&
+  [[ -r $dmi_dir/board_name && $(<"$dmi_dir/board_name") == "8E6A" ]]; then
+  override_aml=$override_dir/dsdt_hp_8e6a.aml
+  mkinitcpio_conf=$mkinitcpio_dir/zz-omarchy-hp-8e6a-acpi.conf
+  bios_version=""
+  [[ -r $dmi_dir/bios_version ]] && bios_version=$(<"$dmi_dir/bios_version")
+
+  if [[ $bios_version == "F.06" && -r $dsdt_src ]]; then
+    mkdir -p "$override_dir" "$mkinitcpio_dir"
+    # On a machine already booted with the overridden DSDT (oem_rev 0x0107200A),
+    # Python exits 2 and leaves the existing override and drop-in untouched.
+    py_status=0
+    python3 - "$dsdt_src" "$override_aml" <<'PY' || py_status=$?
+import os
+import pathlib
+import struct
+import sys
+import tempfile
+
+src = pathlib.Path(sys.argv[1])
+dst = pathlib.Path(sys.argv[2])
+data = bytearray(src.read_bytes())
+
+if len(data) < 36 or data[0:4] != b"DSDT":
+    sys.exit(2)
+
+oem_id = bytes(data[10:16])
+oem_table_id = bytes(data[16:24])
+oem_rev = struct.unpack_from("<I", data, 24)[0]
+
+if oem_id != b"HPQOEM" or oem_table_id != b"8E6A    " or oem_rev != 0x01072009:
+    sys.exit(2)
+
+broken = bytes.fromhex("5b13425546460ad00b900144415441")
+fixed = bytes.fromhex("5b13425546460ad00b300144415441")
+
+if data.count(broken) != 1:
+    sys.exit(2)
+
+idx = data.index(broken)
+data[idx : idx + len(broken)] = fixed
+struct.pack_into("<I", data, 24, 0x0107200A)
+
+data[9] = 0
+data[9] = (-sum(data)) & 0xFF
+
+fd, tmp_name = tempfile.mkstemp(prefix=".dsdt_hp_8e6a.aml.", dir=dst.parent)
+try:
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    os.chmod(tmp_name, 0o644)
+    os.replace(tmp_name, dst)
+except BaseException:
+    if os.path.exists(tmp_name):
+        os.unlink(tmp_name)
+    raise
+PY
+    if (( py_status == 0 )); then
+      staged_conf=$(mktemp "$mkinitcpio_dir/.zz-omarchy-hp-8e6a-acpi.conf.XXXXXX")
+      cat >"$staged_conf" <<'CONF'
+# HP OmniBook Ultra 16 (8E6A) BIOS F.06 DSDT \_SB.FFA0.RBUF AML buffer fix;
+# see install/hardware/hp/fix-hp-omnibook-ultra-16-acpi.sh.
+if [[ -r /sys/class/dmi/id/sys_vendor && $(</sys/class/dmi/id/sys_vendor) == "HP" &&
+  -r /sys/class/dmi/id/board_name && $(</sys/class/dmi/id/board_name) == "8E6A" &&
+  -r /sys/class/dmi/id/bios_version && $(</sys/class/dmi/id/bios_version) == "F.06" &&
+  -f /etc/initcpio/acpi_override/dsdt_hp_8e6a.aml &&
+  -f /usr/lib/initcpio/install/acpi_override &&
+  " ${HOOKS[*]:-} " != *" acpi_override "* ]]; then
+  HOOKS+=(acpi_override)
+fi
+CONF
+      chmod 0644 "$staged_conf"
+      mv -f "$staged_conf" "$mkinitcpio_conf"
+    elif (( py_status != 2 )); then
+      return "$py_status"
+    fi
+  elif [[ -n $bios_version && $bios_version != "F.06" ]]; then
+    rm -f "$override_aml" "$mkinitcpio_conf"
+  fi
+fi
