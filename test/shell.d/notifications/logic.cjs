@@ -4,7 +4,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 const { URL } = require('node:url')
 const load = require('./loader.cjs')
 const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load('Store')
-const Layout = load('Layout'), Delivery = load('Delivery'), Settings = load('Settings'), Icons = load('Icons')
+const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
 // ---------------------------------------------------------------- URL policy
@@ -65,6 +65,18 @@ assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>')
   assert.equal(M.oneLine('&#128512; &#x1F600;'), '\u{1F600} \u{1F600}')
 }
 
+{ // Clipboard previews preserve literal entities and never turn text into links.
+  const body = '<b>Text</b> &amp;\n<a href="https://example.com/">label</a>'
+  const row = snap({ appName: 'Taildrop', body, hints: { 'omarchy-plain-body': true } })
+  const rendered = '&lt;b&gt;Text&lt;/b&gt; &amp;amp;<br/>&lt;a href="https://example.com/"&gt;label&lt;/a&gt;'
+  assert.equal(row.bodyRich, rendered)
+  assert.equal(row.bodyLine, body.replace('\n', ' '))
+  assert.equal(row.link, '')
+  const restored = Store.restored(Store.persistable(row))
+  assert.equal(restored.bodyRich, rendered)
+  assert.equal(restored.link, '')
+}
+
 // Parsers stay fast on hostile input, and a generated corpus never yields a
 // non-idempotent URL or a dangerous tag.
 const start = Date.now()
@@ -98,6 +110,9 @@ for (let i = 0; i < 1000; i++) {
   // A restored row cannot claim a site either unless it came from a browser.
   assert.equal(Store.restored({ key: 'r', app: 'Chat', source: 'bank.example' }).groupKey, 'app:chat')
   assert.equal(Store.restored({ key: 'r', app: 'Chromium', source: 'app.slack.com' }).groupKey, 'web:app.slack.com')
+  // An unnamed sender's toasts each stand alone rather than stacking.
+  for (const app of ['omarchy-action', 'notify-send'])
+    assert.notEqual(Store.restored({ key: 'a', app }).groupKey, Store.restored({ key: 'b', app }).groupKey, app)
 }
 
 { // `-i name` is an icon name, not a picture; only the strict charset is kept.
@@ -140,6 +155,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   }
 }
 
+{ // A code is read whole across its keyword's window, and counts only when it starts inside it.
+  for (const [summary, body, codes] of [['123456', 'Your verification code is 123456', '123456'],
+      ['AB12CD34', 'Use the sign-in code AB12CD34', 'AB12CD34'],
+      ['Sign in', 'Your code is below. It expires in ten minutes, so please use it right away: 48291375', '48291375'],
+      ['Sign in', '12345678' + '.'.repeat(20) + 'code A9F3K2', 'A9F3K2']])
+    assert.equal(D.scan(summary, body).codes, codes, summary + ' / ' + body)
+}
+
 { // Restore recomputes the link from the text under today's policy, never
   // trusting the field on the stored entry.
   const entry = body => ({ key: 'n1', app: 'Chat', summary: 'New message', body, rawBody: body, urgency: 1 })
@@ -174,6 +197,21 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   const secret = Store.sanitiseForPersistence(snap({ appName: 'x', summary: 'Sign in', body: 'Your verification code is 482913',
     hints: { 'omarchy-exec-argv': shot, 'omarchy-glyph': '\u{f0306}' } }))
   assert.deepEqual([secret.execArgv, secret.glyph], ['', ''])
+}
+
+{ // --action buttons: up to three, each a label and an argv held to the click's rules.
+  const actions = JSON.stringify([{ label: 'Edit', argv: ['omasnap', '--file', '/tmp/a b.png'] },
+                                  { label: 'Copy path', argv: ['wl-copy', '--', '/tmp/a b.png'] }])
+  assert.equal(JSON.stringify(S.parseExecActions(actions)), actions)
+  const one = { label: 'Go', argv: ['true'] }
+  for (const bad of ['', '[]', '{}', JSON.stringify([one, one, one, one]), JSON.stringify([{ label: ' ', argv: ['true'] }]),
+                     JSON.stringify([{ label: 'Go', argv: ['-rf'] }]), JSON.stringify([{ label: 'Go' }]), JSON.stringify([one, 'x'])])
+    assert.equal(S.parseExecActions(bad), null, bad)
+  // Stored with the row, so a restored card keeps its buttons; redacted with a code.
+  const row = snap({ appName: 'omasnap', summary: 'Screenshot saved', hints: { 'omarchy-actions': actions } })
+  assert.equal(Store.restored(Store.sanitiseForPersistence(row)).execActions, actions)
+  const secret = snap({ appName: 'x', summary: 'Sign in', body: 'Your verification code is 482913', hints: { 'omarchy-actions': actions } })
+  assert.equal(Store.sanitiseForPersistence(secret).execActions, '')
 }
 
 { // Sender image paths: absolute, one spelling, bounded, and never a kernel interface or service state.
@@ -223,6 +261,9 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   // A hostname-looking app is not a site unless a browser lifted it.
   same(Icons.candidates({ app: 'example.com', source: 'example.com', groupKey: 'app:example-com' }).themed, ['example.com'])
   same(Icons.candidates({}), { themed: [], entries: [] })
+  // An anonymous sender names no app, so its glyph is not covered by the logo.
+  same(Icons.candidates(snap({ appName: 'omarchy-action', summary: 'Reminder', hints: { 'omarchy-glyph': '\u{f088c}' } })), { themed: [], entries: [] })
+  same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
   // One-colour icons go by their freedesktop name, as a theme name or a file.
@@ -242,19 +283,27 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
 
 // ------------------------------------------------------------------ delivery
 {
-  const state = over => ({ doNotDisturb: false, globalSnoozed: false, sourceSnoozed: false, codesBypassQuiet: true, ...over })
-  for (const [row, over, expected] of [
-    [{ app: 'Slack', urgency: 1 }, {}, ''],
-    [{ app: 'Slack', urgency: 1 }, { doNotDisturb: true }, 'silenced'],
-    [{ app: 'Slack', urgency: 1 }, { globalSnoozed: true }, 'snoozed'],
-    [{ app: 'Slack', urgency: 1 }, { sourceSnoozed: true }, 'snoozed'],
-    [{ app: 'Slack', urgency: 2 }, { doNotDisturb: true }, 'silenced'],      // a branded critical does not punch through
-    [{ app: 'notify-send', urgency: 2 }, { doNotDisturb: true }, ''],
-    [{ app: 'notify-send', urgency: 1 }, { doNotDisturb: true }, 'silenced'],
-    [{ app: 'omarchy-action', urgency: 0 }, { globalSnoozed: true }, ''],
-    [{ app: 'Google', urgency: 1, code: '482913' }, { doNotDisturb: true }, ''],
-    [{ app: 'Google', urgency: 1, code: '482913' }, { doNotDisturb: true, codesBypassQuiet: false }, 'silenced'],
-  ]) assert.equal(Delivery.quietReason(row, state(over)), expected, JSON.stringify([row, over]))
+  for (const [row, dnd, fullscreen, expected] of [
+    [{ app: 'Slack', urgency: 1 }, false, false, ''],
+    [{ app: 'Slack', urgency: 1 }, true, false, 'silenced'],
+    [{ app: 'Slack', urgency: 2 }, true, false, 'silenced'],      // a branded critical does not punch through
+    [{ app: 'notify-send', urgency: 2 }, true, false, ''],
+    [{ app: 'notify-send', urgency: 1 }, true, false, 'silenced'],
+    [{ app: 'omarchy-action', urgency: 0 }, true, false, ''],
+    [{ app: 'Google', urgency: 1, code: '482913' }, true, false, ''],
+    [{ app: 'Slack', urgency: 1 }, false, true, 'fullscreen'],
+    [{ app: 'Slack', urgency: 2 }, false, true, 'fullscreen'],
+    [{ app: 'notify-send', urgency: 1 }, false, true, 'fullscreen'],
+    [{ app: 'notify-send', urgency: 2 }, false, true, ''],
+    [{ app: 'omarchy-action', urgency: 0 }, false, true, ''],
+    [{ app: 'Google', urgency: 1, code: '482913' }, false, true, ''],
+    [{ app: 'Slack', urgency: 1 }, true, true, 'silenced'],
+  ]) assert.equal(Delivery.quietReason(row, dnd, fullscreen), expected, JSON.stringify([row, dnd, fullscreen]))
+  // The number keys count buttons in the order the card draws them: codes, --action, the sender's.
+  const deeds = Delivery.deeds({ codes: '482913 771204', execActions: JSON.stringify([{ label: 'Edit', argv: ['omasnap'] }]) },
+                               [{ id: 'join', text: 'Join call' }])
+  assert.equal(JSON.stringify(Array.from(deeds, d => d.kind + ':' + d.value)), JSON.stringify(['code:482913', 'code:771204', 'exec:0', 'action:join']))
+  assert.equal(Delivery.deeds({}, []).length, 0)
   for (const [row, ephemeral] of [[{ app: 'notify-send' }, true], [{ app: 'omarchy-action' }, true],
                                   [{ app: 'Slack', transient: true }, true], [{ app: 'Slack' }, false]])
     assert.equal(Delivery.isEphemeral(row), ephemeral, row.app)
@@ -278,41 +327,52 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
     assert.deepEqual({ ...Delivery.deckMargins(position, thickness, 10) }, { top, right }, position)
 }
 
-// ------------------------------------------------------------------ settings
-{ // Every key optional, every invalid value falls back.
-  const r = Settings.resolve({ fullscreenOverlay: 'steam-away', historyHours: 7, displayName: 7,
-                               offerSnoozeWhenSharing: 'no' })
-  assert.equal(r.fullscreenOverlay, 'all', 'retired step-aside variants fall back')
-  assert.equal(Settings.resolve({ fullscreenOverlay: 'off' }).fullscreenOverlay, 'off')
-  assert.equal(r.historyHours, 24)
-  assert.equal(r.displayName, '')
-  assert.equal(r.offerSnoozeWhenSharing, true)
-  const now = new Date(2026, 9, 19, 22, 30).getTime()
-  assert.equal(Settings.snoozeSeconds('60', now), 3600)
-  assert.equal(Settings.snoozeSeconds('tomorrow', now), 9 * 3600 + 1800)
-  assert.equal(Settings.snoozeSeconds('nope', now), 0)
-}
-
 // --------------------------------------------------- Service.qml functions
 const source = fs.readFileSync(load.dir + '/Service.qml', 'utf8')
-// One function from Service.qml by name: its own line when that balances,
+// One QML function by name: its own line when that balances,
 // else up to the closing brace at its indent. QML return types are dropped.
-function fn(name) {
-  const m = source.match(new RegExp('^( *)function ' + name + '\\(.*$', 'm'))
-  if (!m) throw new Error('Service.qml has no function ' + name)
+function fn(name, code = source) {
+  const m = code.match(new RegExp('^( *)function ' + name + '\\(.*$', 'm'))
+  if (!m) throw new Error('QML has no function ' + name)
   let text = m[0]
   const opens = text.split('{').length - 1
   if (!opens || opens > text.split('}').length - 1) {
-    const end = source.indexOf('\n' + m[1] + '}', m.index)
-    if (end < 0) throw new Error('Service.qml function ' + name + ' never closes')
-    text = source.slice(m.index, end + m[1].length + 2)
+    const end = code.indexOf('\n' + m[1] + '}', m.index)
+    if (end < 0) throw new Error('QML function ' + name + ' never closes')
+    text = code.slice(m.index, end + m[1].length + 2)
   }
   return text.replace(/^( *function \w+\([^)]*\))\s*:\s*\w+/, '$1')
 }
 function runIn(scope, ...names) {
   vm.createContext(scope)
-  vm.runInContext(names.map(fn).join('\n'), scope)
+  vm.runInContext(names.map(name => fn(name)).join('\n'), scope)
   return scope
+}
+
+{ // A cached themed miss must not hide an installed icon, or invent a generic one.
+  const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
+  const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
+  const scope = { card: { scene: { shell: { appLibrary: library } } }, root: library,
+    Quickshell: { iconPath: name => ['existing', 'slack', 'application-x-executable'].includes(name) ? 'image://icon/' + name : '' },
+    Util: { fileUrl: name => 'file://' + name } }
+  vm.createContext(scope)
+  vm.runInContext(fn('entryIcon', toast) + '\n' + fn('iconSource', fs.readFileSync(load.dir + '/../../services/AppLibrary.qml', 'utf8')), scope)
+  library.iconSource = scope.iconSource
+  assert.equal(scope.entryIcon('late'), '')
+  library.iconIndex = { late: '/icons/late.png', existing: '/icons/other.png', slack: '/user/icons/hicolor/scalable/apps/slack.svg' }
+  assert.equal(scope.entryIcon('late'), 'file:///icons/late.png')
+  assert.equal(scope.entryIcon('existing'), 'image://icon/existing', 'the active theme still wins for system icons')
+  assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=0', 'user icon sets override cached themed lookup')
+  library.themeRevision = 2
+  assert.equal(scope.entryIcon('slack'), 'file:///user/icons/hicolor/scalable/apps/slack.svg?theme=2', 'user icon sets bust cache on theme switch')
+  assert.equal(scope.entryIcon('missing'), '', 'missing icons retain the letter/glyph fallback')
+  for (const name of ['constructor', 'toString', '__proto__']) assert.equal(scope.entryIcon(name), '', name)
+  assert.equal(scope.entryIcon('/icons/absolute.png'), 'file:///icons/absolute.png')
+  assert.equal(scope.entryIcon(''), '')
+  scope.card.scene.shell.appLibrary = {}
+  assert.equal(scope.entryIcon('late'), '')
+  scope.card.scene = null
+  assert.equal(scope.entryIcon('late'), '')
 }
 
 { // Hostile compositor metadata must not become Lua; only a hex address dispatches.
@@ -324,12 +384,40 @@ function runIn(scope, ...names) {
   assert.deepEqual(calls, ['hl.dsp.focus({window = hl.get_window("address:0x123abc")})'])
 }
 
+{ // An app name of several words finds the class that ends in them, and only that.
+  // The decoy was focused last, so it would win any match it wrongly made.
+  const windows = ['telegram-desktop-notes', 'org.telegram.desktop', 'brave-browser', 'desktop']
+    .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 1), pid: 0, focusHistoryID: i } }))
+  const s = runIn({ Hyprland: { toplevels: { values: windows } } }, 'openWindows', 'mostRecent', 'windowsForSource', 'windowForSource')
+  const at = name => (s.windowForSource(name) || {}).wmClass
+  assert.equal(at('Telegram Desktop'), 'org.telegram.desktop')
+  assert.equal(at('Brave Browser'), 'brave-browser')
+  assert.equal(at('Desktop'), 'desktop')
+  assert.equal(at('Notes Desktop'), undefined)
+}
+
+{ // After an action the sender's window going urgent is focused, once; another
+  // app's is not, and does not spend the sender's turn.
+  const windows = ['google-chrome', 'signal']
+    .map((c, i) => ({ lastIpcObject: { class: c, title: '', address: '0x' + (i + 10).toString(16), pid: 0, focusHistoryID: i } }))
+  const calls = []
+  const s = runIn({ Hyprland: { toplevels: { values: windows }, dispatch: x => calls.push(x) },
+    raiseUntil: Date.now() + 3000, raiseFor: { pid: 0, source: '', app: 'Google Chrome' } },
+    'openWindows', 'windowsForSource', 'focusWindow', 'raiseUrgent')
+  s.raiseUrgent('b')
+  assert.equal(calls.length, 0)
+  s.raiseUrgent('a')
+  s.raiseUrgent('a')
+  assert.deepEqual(calls, ['hl.dsp.focus({window = hl.get_window("address:0xa")})'])
+}
+
 // Admission, close and replay run for real; only the ListModel, QObject
 // signals, the deferred event loop and external effects are faked.
-const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn', 'rememberRecent', 'recentForPanel',
+const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'releaseHeld', 'restoreRows', 'actionsOf', 'dismissOne',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
 function newCapacityScope() {
@@ -338,29 +426,30 @@ function newCapacityScope() {
     get(i) { return this.rows[i] },
     insert(i, row) { this.rows.splice(i, 0, { ...row }) },
     setProperty(i, role, value) { this.rows[i][role] = value },
-    remove(i) { this.rows.splice(i, 1) } }
+    remove(i) { this.rows.splice(i, 1); if (this.rows.length === 0) s.deckDisplayName = '' } }
   const later = []
   const s = {
     toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
-    maxLiveNotifications: 100, heights: {}, fresh: {}, leaving: {}, layoutRevision: 0,
-    held: [], doNotDisturb: false, globalSnoozeUntil: 0,
-    recentRows: [], recentLimit: 20,
-    liveEntries: [], historyEntries: [], historyHours: 24, unsaved: {}, liveLoaded: false,
+    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
+    arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
+    notificationWidth: 380,
+    held: [], doNotDisturb: false,
+    liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
     saveTimer: { running: false, start() {} },
-    configuredDisplayName: 'fixture-display', deckDisplayName: '',
-    stepsAside: false, hyprRevision: 0,
+    deckDisplayName: '',
+    hyprRevision: 0,
     displayNames: ['fixture-display'], focusedDisplayName: 'fixture-display',
+    get targetDisplayName() {
+      return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.focusedDisplayName
+    },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
-    snoozeRevision: 0, snoozes: {},
-    codesBypassQuiet: false,
     lowDuration: 5000, normalDuration: 8000, maxDuration: 30000,
-    snoozedUntil: key => s.snoozes[key] || 0,
-    liveSnoozes: () => Object.keys(s.snoozes).map(key => ({ key })),
-    Security: S, Delivery, Store,
+    Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
       md5: value => require('node:crypto').createHash('md5').update(value).digest('hex') },
-    Style: { space: n => n },
+    Style: { space: n => n, duration: n => n },
+    departureDeadline: { running: false, start() {}, restart() {} },
     holding: () => s.pointerHolding === true,
     snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} },
   }
@@ -368,6 +457,9 @@ function newCapacityScope() {
   s.service = s
   runIn(s, ...capacityFunctions)
   s.drainCallLater = () => { while (later.length) later.shift()() }
+  // Each fake says something of its own: word for word the same, two arriving
+  // together would be one card.
+  let serial = 0
   s.fakeNotification = (id = 0, summary = 'Synthetic', urgency = 1) => {
     let tracked = false, destroyed = false
     const signal = () => {
@@ -383,7 +475,7 @@ function newCapacityScope() {
       else n.dismissals++
       n.closed.emit()
     }
-    const n = { id, summary, body: 'Synthetic body: ' + summary, urgency, appName: 'Fixture',
+    const n = { id, summary, body: 'Synthetic body ' + (++serial) + ': ' + summary, urgency, appName: 'Fixture',
       actions: [{ identifier: 'open', text: summary }], dismissals: 0, expiries: 0,
       closeAttempts: 0, destroyedCloseAttempts: 0, closed: signal(),
       get tracked() { return tracked },
@@ -411,12 +503,150 @@ const summaries = rows => Array.from(rows, row => row.summary)
   const game = { lastIpcObject: { fullscreen: 1, class: 'steam_app_31' } }
   s.Quickshell.screens = [{ name: 'game',
     monitor: { activeWorkspace: { hasFullscreen: true, toplevels: { values: [game] } } } }]
-  s.stepsAside = true
   assert.equal(s.fullscreenOn('game'), false)
   game.lastIpcObject.fullscreen = 2
   assert.equal(s.fullscreenOn('game'), true)
-  s.stepsAside = false
-  assert.equal(s.fullscreenOn('game'), false)
+}
+
+{ // A real fullscreen window on the target display silences ordinary notifications
+  // into history without flipping manual Do Not Disturb, while bypassing rows still show.
+  const s = newCapacityScope()
+  const game = { lastIpcObject: { fullscreen: 2, class: 'steam_app_31' } }
+  s.displayNames = ['game', 'desk']
+  s.focusedDisplayName = 'game'
+  s.Quickshell.screens = [
+    { name: 'game', monitor: { activeWorkspace: { hasFullscreen: true, toplevels: { values: [game] } } } },
+    { name: 'desk', monitor: { activeWorkspace: { hasFullscreen: false, toplevels: { values: [] } } } },
+  ]
+
+  const chat = s.fakeNotification(1, 'Chat ping', 1)
+  chat.appName = 'Slack'
+  const brandedCritical = s.fakeNotification(2, 'Chat urgent', 2)
+  brandedCritical.appName = 'Slack'
+  const ephemeral = s.fakeNotification(3, 'Minor CLI', 1)
+  ephemeral.appName = 'notify-send'
+  s.admit(chat, brandedCritical, ephemeral)
+  assert.equal(s.toasts.count, 0)
+  assert.equal(s.doNotDisturb, false, 'fullscreen silencing never overwrites manual DND')
+  assert.deepEqual(
+    Array.from(s.historyEntries, e => e.summary + ':' + e.closed_reason),
+    ['Chat urgent:fullscreen', 'Chat ping:fullscreen'],
+    'non-ephemeral notifications are recorded in history under fullscreen',
+  )
+
+  // Omarchy actions, bare notify-send critical alerts, and verification codes still show.
+  const action = s.fakeNotification(4, 'Screenshot saved', 0)
+  action.appName = 'omarchy-action'
+  const alert = s.fakeNotification(5, 'Disk full', 2)
+  alert.appName = 'notify-send'
+  const otp = s.fakeNotification(6, 'Sign in', 1)
+  otp.appName = 'Google'
+  otp.body = 'Your verification code is 482913'
+  s.admit(action, alert, otp)
+  assert.deepEqual(summaries(s.toasts.rows), ['Sign in', 'Disk full', 'Screenshot saved'])
+
+  // Clear the deck, then check a merely maximised window does not silence.
+  s.clearAll('dismissed', true)
+  s.drainCallLater()
+  game.lastIpcObject.fullscreen = 1
+  s.admit(s.fakeNotification(7, 'Maximised shows', 1))
+  assert.deepEqual(summaries(s.toasts.rows), ['Maximised shows'])
+
+  // With the game fullscreen again, focusing the non-fullscreen monitor delivers there.
+  s.clearAll('dismissed', true)
+  s.drainCallLater()
+  game.lastIpcObject.fullscreen = 2
+  s.focusedDisplayName = 'desk'
+  s.admit(s.fakeNotification(8, 'On desk monitor', 1))
+  assert.deepEqual(summaries(s.toasts.rows), ['On desk monitor'])
+  assert.equal(s.deckDisplayName, 'desk')
+}
+
+{ // A special workspace covers the base workspace: a non-fullscreen scratchpad
+  // over a fullscreen game does not silence, while a fullscreen window inside
+  // the visible special workspace does.
+  const s = newCapacityScope()
+  const game = { lastIpcObject: { fullscreen: 2, class: 'steam_app_31' } }
+  const scratchpad = { workspace: { name: 'special:scratchpad' }, lastIpcObject: { fullscreen: 0 } }
+  const otherSpecial = { workspace: { name: 'special:other' }, lastIpcObject: { fullscreen: 2 } }
+  s.displayNames = ['game', 'desk']
+  s.focusedDisplayName = 'game'
+  s.Hyprland.toplevels = { values: [scratchpad, otherSpecial] }
+  s.Quickshell.screens = [
+    { name: 'game', monitor: {
+      activeWorkspace: { hasFullscreen: true, toplevels: { values: [game] } },
+      lastIpcObject: { specialWorkspace: { id: -99, name: 'special:scratchpad' } },
+    } },
+    { name: 'desk', monitor: {
+      activeWorkspace: { hasFullscreen: false, toplevels: { values: [] } },
+      lastIpcObject: { specialWorkspace: { id: -99, name: 'special:scratchpad' } },
+    } },
+  ]
+
+  assert.equal(s.fullscreenOn('game'), false, 'non-fullscreen special workspace over fullscreen base does not silence')
+  s.admit(s.fakeNotification(1, 'Over scratchpad', 1))
+  assert.deepEqual(summaries(s.toasts.rows), ['Over scratchpad'])
+
+  // Maximized in the special workspace still does not silence.
+  s.clearAll('dismissed', true)
+  s.drainCallLater()
+  scratchpad.lastIpcObject.fullscreen = 1
+  assert.equal(s.fullscreenOn('desk'), false)
+
+  // True fullscreen inside the visible special workspace silences even over a non-fullscreen base.
+  scratchpad.lastIpcObject.fullscreen = 2
+  s.focusedDisplayName = 'desk'
+  assert.equal(s.fullscreenOn('desk'), true)
+  const muted = s.fakeNotification(2, 'Inside fullscreen special', 1)
+  muted.appName = 'Slack'
+  s.admit(muted)
+  assert.equal(s.toasts.count, 0)
+  assert.deepEqual(
+    Array.from(s.historyEntries, e => e.summary + ':' + e.closed_reason),
+    ['Inside fullscreen special:fullscreen', 'Over scratchpad:dismissed'],
+  )
+}
+
+{ // Silenced replacements with the same key deduplicate history instead of
+  // stacking duplicates and evicting older items.
+  const s = newCapacityScope()
+  const game = { lastIpcObject: { fullscreen: 2, class: 'steam_app_31' } }
+  s.displayNames = ['game']
+  s.focusedDisplayName = 'game'
+  s.Quickshell.screens = [
+    { name: 'game', monitor: { activeWorkspace: { hasFullscreen: false, toplevels: { values: [game] } } } },
+  ]
+  const progress = s.fakeNotification(1, 'Downloading 10%', 1)
+  progress.appName = 'Browser'
+  s.admit(progress)
+  const key = s.keyForOriginal(1)
+
+  // Fullscreen starts; a muted replacement records under the same key, and closing
+  // the card later replaces that key in history rather than adding a second row.
+  s.Quickshell.screens[0].monitor.activeWorkspace.hasFullscreen = true
+  progress.replace({ summary: 'Downloading 50%' })
+  s.drainCallLater()
+  assert.equal(s.historyEntries.length, 1)
+  assert.equal(s.historyEntries[0].key, key)
+  assert.equal(s.historyEntries[0].summary, 'Downloading 50%')
+  s.finishClose(key, 'expired')
+  assert.equal(s.historyEntries.length, 1, 'same key is not duplicated in history')
+  assert.equal(s.historyEntries[0].key, key)
+  assert.equal(s.historyEntries[0].summary, 'Downloading 50%', 'closing the old visible card keeps the newer silenced update')
+  assert.equal(s.historyEntries[0].closed_reason, 'fullscreen')
+
+  // Repeated updates for one key never evict unrelated history entries, and a
+  // stale arrival timestamp never overwrites a newer entry for the same key.
+  const now = 1e6
+  let history = []
+  for (let i = 0; i < 99; i++) history = Store.addHistory(history, { key: 'msg-' + i, summary: 'Msg ' + i, ts: now - 200 + i, closed_ts: now - 200 + i, closed_reason: 'fullscreen' }, now)
+  for (let pct = 1; pct <= 150; pct++) history = Store.addHistory(history, { key: 'progress', summary: 'Progress ' + pct + '%', ts: now - 10 + pct / 1000, closed_ts: now - 10 + pct / 1000, closed_reason: 'fullscreen' }, now)
+  history = Store.addHistory(history, { key: 'progress', summary: 'Progress 1%', ts: now - 20, closed_ts: now, closed_reason: 'expired' }, now)
+  assert.equal(history.length, 100)
+  assert.equal(history[0].key, 'progress')
+  assert.equal(history[0].summary, 'Progress 150%')
+  assert.equal(history.filter(e => e.key === 'progress').length, 1)
+  assert.equal(history[99].key, 'msg-0', 'earlier real history items are not evicted')
 }
 
 { // Rapid single dismissals must skip rows that are leaving but not yet removed.
@@ -441,84 +671,165 @@ const summaries = rows => Array.from(rows, row => row.summary)
   for (const sender of senders) assert.equal(sender.closeAttempts, 1)
 }
 
-{ // Clearing takes every card out together, with one jump.
+{ // Acting on the newest card dismisses it bare, presses its lone button, or picks among several.
+  const s = newCapacityScope()
+  const picking = []
+  s.startKeyboard = key => { picking.push(key); return true }
+  assert.equal(s.act(), 'none')
+  const bare = s.fakeNotification(1), single = s.fakeNotification(2), several = s.fakeNotification(3)
+  let pressed = 0
+  bare.actions = []
+  single.actions = [{ identifier: 'open', text: 'Open', invoke: () => { pressed += 1 } }]
+  several.actions = [{ identifier: 'reply', text: 'Reply' }, { identifier: 'archive', text: 'Archive' }]
+  s.admit(bare, single, several)
+  const [severalKey, singleKey, bareKey] = s.toasts.rows.map(row => row.key)
+  assert.equal(s.act(), 'ok')
+  assert.deepEqual(picking, [severalKey], 'several buttons hand that card the keyboard')
+  assert.equal(s.leaving[severalKey], undefined)
+  s.closeToast(severalKey, 'dismissed')
+  assert.equal(s.act(), 'ok')
+  assert.equal(pressed, 1, 'a lone button is pressed')
+  assert.equal(s.leaving[singleKey], 'activated')
+  assert.equal(s.act(), 'ok')
+  assert.equal(s.leaving[bareKey], 'dismissed', 'a card with no buttons is dismissed')
+
+  // A web notification's only action is its click: it opens rather than going away.
+  const web = s.fakeNotification(4)
+  let opened = 0
+  web.actions = [{ identifier: 'default', text: 'Activate', invoke: () => { opened += 1 } }]
+  s.admit(web)
+  const webKey = s.toasts.get(0).key
+  assert.equal(s.act(), 'ok')
+  assert.equal(opened, 1, 'a card whose one action is its click is clicked')
+  assert.equal(s.leaving[webKey], 'activated')
+
+  // Its click and a button make two things to choose from.
+  const both = s.fakeNotification(5)
+  both.actions = [{ identifier: 'default', text: 'Activate' }, { identifier: 'reply', text: 'Reply' }]
+  s.admit(both)
+  assert.equal(s.act(), 'ok')
+  assert.deepEqual(picking, [severalKey, s.toasts.get(0).key], 'a click and a button hand the card the keyboard')
+
+  // A native app with no actions at all still has its own window to go to.
+  const focused = []
+  s.Hyprland.toplevels = { values: [{ lastIpcObject: { class: 'signal', pid: 42, address: '0xabc' } }] }
+  s.Hyprland.dispatch = x => focused.push(x)
+  const native = s.fakeNotification(6)
+  native.actions = []
+  native.hints = { 'sender-pid': 42 }
+  s.admit(native)
+  assert.equal(s.act(), 'ok')
+  assert.equal(focused.length, 1, "a card from an app with a window open focuses that window")
+  assert.equal(s.leaving[s.toasts.get(0).key], 'activated')
+}
+
+{ // A clicked card rises out before it goes; a keypress clears every card with one jump.
   const s = newCapacityScope()
   s.admit(...[1, 2, 3].map(id => s.fakeNotification(id)))
-  let lands = 0
+  let lands = 0, moves = 0
   s.land = () => { lands += 1 }
-  assert.equal(s.clearAll('dismissed'), 3)
+  s.retarget = () => { moves += 1 }
+  s.closeToast(s.toasts.get(0).key, 'dismissed')
+  s.drainCallLater()
+  assert.equal(moves, 1)
+  assert.equal(s.toasts.count, 3, 'a clicked card keeps its row until its exit move finishes')
+  assert.equal(s.clearAll('dismissed', true), 3)
   assert.equal(lands, 1)
   s.drainCallLater()
-  assert.equal(s.toasts.count, 0)
+  assert.equal(s.toasts.count, 0, 'the jump takes the card already on its way out too')
 }
 
-{ // Expired notifications remain readable, newest first, without unbounded retention.
+{ // A card on its way out is passed over by the shortcuts, and goes on its own deadline
+  // however often an update restarts the scene.
   const s = newCapacityScope()
-  for (let i = 1; i <= 25; i++) {
-    s.admit(s.fakeNotification(i, 'Message ' + i))
-    s.finishClose(s.keyForOriginal(i), 'expired')
-  }
-  assert.equal(s.toasts.count, 0)
-  assert.deepEqual(summaries(s.recentRows), Array.from({ length: 20 }, (_, i) => 'Message ' + (25 - i)))
+  s.admit(...[1, 2].map(id => s.fakeNotification(id)))
+  const [front, back] = s.toasts.rows.map(row => row.key)
+  const at = { y: 0, scale: 1, opacity: 1, height: 58 }
+  s.snapshot = () => ({ [front]: at, [back]: at })
+  s.closeToast(front, 'dismissed')
+  assert.equal(s.newestLive(), back, 'the activation shortcut must not run the departing card again')
+  s.finishDeparted(Date.now())
+  assert.equal(s.toasts.count, 2, 'the card rises out before it goes')
+  s.finishDeparted(Date.now() + 1000)
+  assert.deepEqual(s.toasts.rows.map(row => row.key), [back], 'its deadline removes it without the scene settling')
 }
 
-{ // Replacing a live sender updates one recent entry and moves it to the front.
+{ // IPC invokeAction(n) must skip a leaving front toast and act on the newest live card.
   const s = newCapacityScope()
-  const first = s.fakeNotification(1, 'First')
-  s.admit(first, s.fakeNotification(2, 'Second'))
-  first.replace({ summary: 'First updated', body: 'Latest text' })
+  const first = s.fakeNotification(1, 'Older'), second = s.fakeNotification(2, 'Newer')
+  let invoked = ''
+  first.actions = [{ identifier: 'reply', text: 'Reply', invoke: () => { invoked = 'older' } }]
+  second.actions = [{ identifier: 'reply', text: 'Reply', invoke: () => { invoked = 'newer' } }]
+  s.admit(first, second)
+  const [front, back] = s.toasts.rows.map(row => row.key)
+  const at = { y: 0, scale: 1, opacity: 1, height: 58 }
+  s.snapshot = () => ({ [front]: at, [back]: at })
+  s.closeToast(front, 'dismissed')
+  const ipcBlock = source.slice(source.indexOf('target: "notifications"'))
+  const ipcInvokeAction = fn('invokeAction', ipcBlock)
+    .replace(/function invokeAction\([^)]*\)/, 'function ipcInvokeAction(n)')
+  vm.runInContext(ipcInvokeAction, s)
+  assert.equal(s.ipcInvokeAction(1), 'ok')
+  assert.equal(invoked, 'older', 'invokeAction IPC skips a leaving toast and invokes the newest live card')
+}
+
+{ // A sender replacing a card during its exit brings it back instead of losing the update.
+  const s = newCapacityScope()
+  const sender = s.fakeNotification(1, 'Expiring')
+  s.admit(sender)
+  const key = s.keyForOriginal(1)
+  s.snapshot = () => ({ [key]: { y: 0, scale: 1, opacity: 1, height: 58 } })
+  s.closeToast(key, 'expired')
+  sender.replace({ summary: 'Still going', expireTimeout: 12345 })
   s.drainCallLater()
-  assert.deepEqual(summaries(s.recentRows), ['First updated', 'Second'])
-  assert.equal(s.recentRows[0].bodyLine, 'Latest text')
+  s.finishDeparted(Date.now() + 1000)
+  assert.equal(s.toasts.count, 1)
+  assert.equal(s.toasts.get(0).summary, 'Still going')
+  assert.equal(sender.expiries, 0, 'the fresh notification must not be reported expired')
 }
 
-{ // A code must not outlive its toast, even in source metadata used for filtering.
+{ // A code must not outlive its toast, even in source metadata.
   const s = newCapacityScope()
   const code = s.fakeNotification(1, 'Your verification code is 938271')
   code.appName = 'Source 938271'
   s.admit(code)
-  const group = s.toasts.get(0).groupKey
   s.finishClose(s.keyForOriginal(1), 'expired')
-  assert.equal(s.recentForPanel(5)[0].bodyLine, '[redacted]')
-  assert.ok(Store.redacted(s.recentForPanel(5)[0]))
+  assert.ok(Store.redacted(s.historyEntries[0]))
   assert.ok(!Store.redacted({ summary: 'Verification notification', body: 'a real message' }))
-  assert.ok(!JSON.stringify(s.recentRows).includes('938271'))
-  s.snoozes[group] = 1
-  assert.equal(s.recentForPanel(5).length, 0)
+  assert.ok(!JSON.stringify(s.historyEntries).includes('938271'))
 }
 
-{ // Full quiet hides the entire recent list and held arrivals never backfill it.
+{ // The keyboard only selects cards that fit on screen: the deck does not scroll.
   const s = newCapacityScope()
-  s.admit(s.fakeNotification(1, 'Before quiet'))
-  s.doNotDisturb = true
-  s.handleNotification(s.fakeNotification(2, 'Silenced arrival'))
-  assert.equal(s.recentForPanel(5).length, 0)
-  s.doNotDisturb = false
-  s.globalSnoozeUntil = 1
-  s.handleNotification(s.fakeNotification(3, 'Global snooze arrival'))
-  assert.equal(s.recentForPanel(5).length, 0)
-  s.globalSnoozeUntil = 0
-  assert.deepEqual(summaries(s.recentForPanel(5)), ['Before quiet'])
-}
-
-{ // Filter before applying N, preserving other sources and restoring earlier rows on wake.
-  const s = newCapacityScope()
-  const snoozed = s.fakeNotification(2, 'Soon snoozed')
-  snoozed.appName = 'Noisy'
-  s.admit(s.fakeNotification(1, 'Other source'), snoozed)
-  const group = s.toasts.get(0).groupKey
-  s.snoozes[group] = 1
-  assert.deepEqual(summaries(s.recentForPanel(1)), ['Other source'])
-  const held = s.fakeNotification(3, 'Held arrival')
-  held.appName = 'Noisy'
-  s.handleNotification(held)
-  delete s.snoozes[group]
-  assert.deepEqual(summaries(s.recentForPanel(5)), ['Soon snoozed', 'Other source'])
-  s.snoozes[group] = 1
-  snoozed.replace({ summary: 'Updated while snoozed' })
-  s.drainCallLater()
-  delete s.snoozes[group]
-  assert.deepEqual(summaries(s.recentForPanel(5)), ['Other source'])
+  const other = s.fakeNotification(9, 'Other app')
+  other.appName = 'Other'
+  s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
+  Object.assign(s, { Layout, gap: 6, marginsFor: () => ({ top: 10, right: 10 }),
+    Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
+  runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
+  for (const row of s.toasts.rows) s.heights[row.key] = 100
+  Object.defineProperty(s, 'layout', { get: () => s.layoutWith(true, s.openDeck) })
+  s.selectCard = key => { s.keyboardKey = key; s.openDeck = Layout.groupKeyFor(s.toasts.get(s.rowIndexFor(key))) }
+  const summary = () => s.toasts.get(s.rowIndexFor(s.keyboardKey)).summary
+  s.selectCard(s.keyboardOrder()[0])
+  s.moveSelection(1)
+  // 300 tall, 10 down, 6 apart: two 100-tall cards fit, the third would end at 322...
+  assert.equal(summary(), 'Card 4')
+  // ...so Down skips the rest of that deck for the next one, which fits once it opens.
+  s.moveSelection(1)
+  assert.equal(summary(), 'Other app')
+  s.moveSelection(-1)
+  assert.equal(summary(), 'Card 4')
+  // A selected card that grows past the bottom (its buttons, its body) gives way.
+  const grown = s.keyboardKey
+  s.heights[grown] = 200
+  s.keepSelectionInReach()
+  assert.equal(summary(), 'Card 5')
+  // Its buttons hide again once it is not selected; Down passes it rather than
+  // landing on it and giving way again, forever.
+  s.heights[grown] = 100
+  s.moveSelection(1)
+  assert.equal(summary(), 'Other app')
 }
 
 for (const held of [true, false]) { // Capacity: at most 100 live senders, held or deferred.
@@ -648,13 +959,12 @@ for (const held of [true, false]) { // A cancelled pending card frees exactly on
   assert.equal(s.liveCount(), 0)
 }
 
-for (const quiet of ['silenced', 'snoozed']) { // Quiet closes a muted update; only Omarchy and bare notify-send critical get through.
+for (const holding of [false, true]) { // Silencing closes a muted update; only Omarchy and bare notify-send critical get through.
   const s = newCapacityScope()
-  s.pointerHolding = quiet === 'snoozed'
+  s.pointerHolding = holding
   const muted = s.fakeNotification(1, 'Before quiet')
   s.handleNotification(muted)
-  if (quiet === 'silenced') s.doNotDisturb = true
-  else s.snoozedUntil = () => 12345
+  s.doNotDisturb = true
   muted.replace({ summary: 'Quiet update' })
   s.releaseHeld()
   s.drainCallLater()
@@ -670,7 +980,7 @@ for (const quiet of ['silenced', 'snoozed']) { // Quiet closes a muted update; o
     s.handleNotification(n)
     s.releaseHeld()
     s.drainCallLater()
-    assert.equal(s.toasts.count - before, shows ? 1 : 0, quiet + ': ' + summary)
+    assert.equal(s.toasts.count - before, shows ? 1 : 0, (holding ? 'holding: ' : '') + summary)
     if (shows) assert.equal(s.toasts.get(0).summary, summary)
   }
 }
@@ -740,12 +1050,13 @@ for (const replay of [false, true]) { // Replay and startup restore share held r
 
 { // Repeated replay creates distinct cards; restore cannot overwrite an admitted key.
   const s = newCapacityScope()
-  s.restoreRows([{ key: 'same', summary: 'Original' }], true)
-  s.restoreRows([{ key: 'same', summary: 'Replay' }], true)
-  s.restoreRows([{ key: 'same', summary: 'Stale startup' }], false)
+  s.restoreRows([{ key: 'same', app: 'notify-send', summary: 'Original' }], true)
+  s.restoreRows([{ key: 'same', app: 'notify-send', summary: 'Replay' }], true)
+  s.restoreRows([{ key: 'same', app: 'notify-send', summary: 'Stale startup' }], false)
   s.drainCallLater()
   assert.deepEqual(summaries(s.toasts.rows), ['Replay', 'Original'])
   assert.equal(new Set(s.toasts.rows.map(r => r.key)).size, 2)
+  assert.equal(new Set(s.toasts.rows.map(r => r.groupKey)).size, 2, 'the replayed card is its own deck')
 }
 
 { // Clearing pending rows cancels their callbacks even if replay reuses the exact key.
@@ -843,20 +1154,13 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(huge.execArgv, '')
 }
 
-{ // History is newest first, capped, and only as old as historyHours allows.
+{ // History is newest first, capped, and kept for a day.
   const now = 1e6, entry = (key, age, reason = 'dismissed') => ({ key, closed_ts: now - age, closed_reason: reason })
   let history = []
-  for (let i = 0; i < 150; i++) history = Store.addHistory(history, entry('n' + i, 150 - i), 24, now)
+  for (let i = 0; i < 150; i++) history = Store.addHistory(history, entry('n' + i, 150 - i), now)
   assert.equal(history.length, 100)
   assert.equal(history[0].key, 'n149')
-  eq(Store.retain([entry('a', 60), entry('b', 3599), entry('c', 3601)], 1, now).map(e => e.key), ['a', 'b'])
-  eq(Store.retain([entry('a', 60)], 0, now), [])
-  eq(Store.addHistory([], entry('a', 0), 0, now), [], 'historyHours 0 keeps none')
-  assert.equal(Store.retain([entry('a', 25 * 3600)], 168, now).length, 1)
-  assert.equal(Store.retain([entry('a', 25 * 3600)], 5, now).length, 0, 'an unknown retention is the default day')
-  // Held back means quiet kept it off the screen.
-  const rows = [entry('a', 1, 'snoozed'), entry('b', 2, 'dismissed'), entry('c', 3, 'silenced'), entry('d', 4, 'snoozed')]
-  eq(Store.held(rows, 2).map(e => e.key), ['a', 'c'])
+  eq(Store.retain([entry('a', 60), entry('b', 24 * 3600 - 1), entry('c', 24 * 3600 + 1)], now).map(e => e.key), ['a', 'b'])
   assert.equal(Store.closedEntry({ key: 'x' }, 'Bad reason!', 1).closed_reason, '')
 }
 
@@ -908,20 +1212,17 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   const restored = Store.restored(Store.parseLive(text)[0])
   eq([restored.restored, restored.duration, restored.execArgv, restored.glyph, restored.source],
                    [true, Store.RESTORE_GRACE, '["omarchy-update"]', '\u{f0954}', 'app.slack.com'])
-  assert.equal(Store.displayRows(history)[0].bodyLine, restored.bodyLine)
+  assert.equal(Store.normalise(history[0]).bodyLine, restored.bodyLine)
 }
 
 { // quiet.json keeps today's shape, and anything else in it is ignored.
-  const state = { snoozes: { 'web:app.slack.com': { until: 2e9, label: 'Slack', since: 1e9 } }, dnd: true, silencedSince: 5,
-                  codesBypassQuiet: false }
+  const state = { dnd: true }
   eq(Store.parseQuiet(Store.serialiseQuiet(state)), state)
   eq(JSON.parse(Store.serialiseQuiet(state)), state)
   for (const text of ['', 'nope', '[]', '"dnd"', 'null'])
     assert.equal(Store.parseQuiet(text), null, text)
-  const odd = Store.parseQuiet('{"snoozes":{"__proto__":{"until":1},"a":{"until":"x"},"b":null,"c":{"until":5,"label":7}},' +
-                               '"dnd":"yes","silencedSince":"later","codesBypassQuiet":"no"}')
-  eq(odd, { snoozes: { c: { until: 5, label: '7', since: 0 } }, dnd: false, silencedSince: 0, codesBypassQuiet: null })
-  assert.ok(!('until' in odd.snoozes), 'a __proto__ key cannot replace the prototype')
+  const odd = Store.parseQuiet('{"snoozes":{"a":{"until":5}},"dnd":"yes","silencedSince":"later","codesBypassQuiet":"no"}')
+  eq(odd, { dnd: false })
 }
 
 { // The service: shown rows are saved live, closed ones move to history, quiet
@@ -938,14 +1239,76 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   quiet.appName = 'notify-send'
   s.handleNotification(quiet)
   eq(s.historyEntries.map(e => e.summary + ':' + e.closed_reason), ['Silenced:silenced', 'Shown:expired'])
-  eq(Store.held(s.historyEntries, 10).map(e => e.summary), ['Silenced'])
   assert.equal(s.liveEntries.length, 0)
   assert.ok(s.unsaved.live && s.unsaved.history)
-  s.historyHours = 0
-  s.doNotDisturb = false
-  s.admit(s.fakeNotification(4, 'Unrecorded'))
-  s.finishClose(s.keyForOriginal(4), 'dismissed')
-  eq(s.historyEntries, [])
+}
+
+{ // A transient card is shown but never stored, so the next login does not
+  // restore it next to the sender's fresh copy; it leaves no history either.
+  const s = newCapacityScope()
+  const reminder = () => Object.assign(s.fakeNotification(0, 'Pending migrations', 2), { hints: { transient: true } })
+  s.admit(reminder())
+  eq([s.toasts.count, s.liveEntries.length], [1, 0])
+  s.finishClose(s.toasts.get(0).key, 'dismissed')
+  eq([s.liveEntries.length, s.historyEntries.length], [0, 0])
+  // An update that turns a stored card transient takes its row out.
+  const update = s.fakeNotification(5, 'Stored')
+  s.admit(update)
+  assert.equal(s.liveEntries.length, 1)
+  update.replace({ hints: { transient: true } })
+  s.drainCallLater()
+  assert.equal(s.liveEntries.length, 0)
+}
+
+{ // One reminder from a web app open in two tabs arrives as two notifications
+  // in the same moment, each with its own id and its own copy of the picture.
+  // It is one card: the copy takes over the slot, like a replaces_id update.
+  const s = newCapacityScope()
+  const reminder = (id, site = 'app.hey.com') => Object.assign(s.fakeNotification(id, 'Træning', 2), { appName: 'Chromium',
+    body: '<a href="https://' + site + '/">' + site + '</a>\n\nToday, 10:00 AM', image: '/tmp/.org.chromium.Chromium.' + id + '/icon.png' })
+  const first = reminder(9), second = reminder(10), third = reminder(11)
+  // The second lands while the first still waits to be shown; the third, on the shown card.
+  s.handleNotification(first)
+  s.handleNotification(second)
+  s.drainCallLater()
+  eq([s.toasts.count, s.liveCount(), s.liveEntries.length, s.toasts.get(0).originalId], [1, 1, 1, 10])
+  const key = s.toasts.get(0).key
+  s.admit(third)
+  eq([s.toasts.count, s.liveCount(), s.liveEntries.length, s.toasts.get(0).originalId], [1, 1, 1, 11])
+  assert.equal(s.toasts.get(0).key, key)
+  // The copies it superseded are closed at the sender; the last one answers a click.
+  eq([first, second, third].map(n => [n.tracked, n.dismissals]), [[false, 1], [false, 1], [true, 0]])
+  assert.equal(s.refs[key], third)
+  // Another site saying the same, or the same toast opening another file, is its own card.
+  s.admit(reminder(12, 'calendar.example.com'))
+  assert.equal(s.toasts.count, 2)
+  const shot = file => Object.assign(s.fakeNotification(0, 'Screenshot saved'), { appName: 'omarchy-action', body: '3,840 × 2,160',
+    hints: { 'omarchy-exec-argv': JSON.stringify(['xdg-open', file]) } })
+  s.admit(shot('/tmp/one.png'), shot('/tmp/two.png'))
+  assert.equal(s.toasts.count, 4)
+  // Each of those unnamed toasts is its own deck, grouped by the key it ended up with.
+  eq(s.toasts.rows.slice(0, 2).map(r => r.groupKey), s.toasts.rows.slice(0, 2).map(r => 'toast:' + r.key))
+  // The same words after the moment has passed are a second message, not a copy.
+  s.toasts.get(s.rowIndexFor(key)).ts -= 10
+  s.admit(reminder(13))
+  assert.equal(s.toasts.count, 5)
+  // A card on its way out is not brought back by a copy of itself.
+  const leavingKey = s.toasts.get(0).key
+  s.closeToast(leavingKey, 'dismissed')
+  s.admit(reminder(14))
+  eq([s.toasts.count, s.rowIndexFor(leavingKey) >= 0, !!s.leaving[leavingKey]], [6, true, true])
+  // The same words offering different buttons are two cards, each keeping its own.
+  const call = (id, button) => Object.assign(s.fakeNotification(id, 'Standup'), { body: 'Starting now',
+    actions: [{ identifier: button.toLowerCase(), text: button }] })
+  const before = s.toasts.count
+  s.admit(call(20, 'Reply'), call(21, 'Join'), call(22, 'Join'))
+  assert.equal(s.toasts.count, before + 2)
+  eq(s.toasts.rows.slice(0, 2).map(r => [r.originalId, s.actionsOf(r.key).map(a => a.text)]), [[22, ['Join']], [20, ['Reply']]])
+  // One card, one history entry.
+  const t = newCapacityScope()
+  t.admit(Object.assign(t.fakeNotification(1, 'Twice'), { body: 'Same' }), Object.assign(t.fakeNotification(2, 'Twice'), { body: 'Same' }))
+  t.finishClose(t.toasts.get(0).key, 'dismissed')
+  eq([t.toasts.count, t.liveEntries.length, t.historyEntries.length], [0, 0, 1])
 }
 
 { // A pending card silenced before it showed leaves nothing to restore.
@@ -974,6 +1337,50 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.toasts.rows.filter(r => r.restored).every(r => r.duration === Store.RESTORE_GRACE))
   s.loadLive('[]')
   assert.equal(s.liveEntries.length, 100, 'a second load event is ignored')
+}
+
+{ // Dynamic card widths: a collapsed deck shares its front card's width, an
+  // open deck gives each card its own, and the deck width fits the widest card.
+  const rows = [
+    { key: 'a1', groupKey: 'app:chat' },
+    { key: 'a2', groupKey: 'app:chat' },
+    { key: 'b1', groupKey: 'toast:battery' },
+  ]
+  const widths = { a1: 220, a2: 380, b1: 450 }
+  const shut = Layout.compute(rows, { expanded: false, widthOf: k => widths[k] })
+  assert.equal(shut.placements.a1.width, 220)
+  assert.equal(shut.placements.a2.width, 220, 'collapsed cards behind a front card match its width')
+  assert.equal(shut.placements.b1.width, 450)
+  assert.equal(shut.width, 450)
+
+  const open = Layout.compute(rows, { expanded: true, openDeck: 'app:chat', widthOf: k => widths[k] })
+  assert.equal(open.placements.a1.width, 220)
+  assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
+  assert.equal(open.width, 450)
+}
+
+{ // Dismissing by summary cancels held and queued cards as well as visible ones,
+  // so an alert cleared while the deck is held open cannot appear after release.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1, 'Update needs your password', 2))
+  s.pointerHolding = true
+  const heldAlert = s.fakeNotification(2, 'Update needs your password', 2)
+  heldAlert.body = 'Second copy while deck is open'
+  s.handleNotification(heldAlert)
+  s.pointerHolding = false
+  const queuedAlert = s.fakeNotification(3, 'Update needs your password', 2)
+  queuedAlert.body = 'Queued in Qt.callLater'
+  s.handleNotification(queuedAlert)
+  const unrelated = s.fakeNotification(4, 'Keep me')
+  s.handleNotification(unrelated)
+
+  assert.equal(s.dismissBySummary('Update needs your password'), true)
+  s.finishLeaving()
+  s.releaseHeld()
+  s.drainCallLater()
+  eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
+  assert.equal(s.toasts.get(0).summary, 'Keep me')
+  assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
 
 console.log('notification logic: passed')
