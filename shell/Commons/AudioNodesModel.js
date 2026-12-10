@@ -87,7 +87,8 @@ function platformHidesNode(name, hints, nodeNames) {
 // skipName drops nodes that are never an app recording (the shell's own level
 // meter, a platform's always-on audio processing).
 function activeRecordingStreams(micLinkGroups, sourceId, activeState, skipName) {
-  var groups = Array.isArray(micLinkGroups) ? micLinkGroups : []
+  // Quickshell returns an array-like QML list.
+  var groups = micLinkGroups || []
   var list = []
   for (var i = 0; i < groups.length; i++) {
     var group = groups[i]

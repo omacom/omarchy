@@ -122,8 +122,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 // stream recording a sink's monitor never links through the source at all
 // (#22681).
 {
-  // PwLinkState order: Error Unlinked Init Negotiating Allocating Paused Active.
-  const ACTIVE = 6, PAUSED = 5
+  const ACTIVE = 4, PAUSED = 3
   const source = { id: 10, name: 'alsa_input.mic', isStream: false, isSink: false }
   const recorder = { id: 11, name: 'app-recorder', isStream: true, isSink: false }
   const echoCapture = { id: 12, name: 'echo-cancel', isStream: true, isSink: false }
@@ -137,6 +136,12 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
     [recorder],
     'audio counts a stream actively recording from the microphone'
   )
+  const qmlList = { 0: linkGroup(source, recorder, ACTIVE), length: 1 }
+  assertDeepEqual(
+    nodes.activeRecordingStreams(qmlList, source.id, ACTIVE, skipMeter),
+    [recorder],
+    'audio reads the array-like list exposed by the QML link tracker'
+  )
   assertDeepEqual(
     nodes.activeRecordingStreams([linkGroup(recorder, source, ACTIVE)], source.id, ACTIVE, skipMeter),
     [recorder],
@@ -148,7 +153,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
     'audio does not count a corked echo-canceller capture stream'
   )
   assertDeepEqual(
-    nodes.activeRecordingStreams([linkGroup(source, echoCapture, 0), linkGroup(source, echoCapture, 1), linkGroup(source, echoCapture, 2), linkGroup(source, echoCapture, 3), linkGroup(source, echoCapture, 4)], source.id, ACTIVE, skipMeter),
+    nodes.activeRecordingStreams([-2, -1, 0, 1, 2].map((state) => linkGroup(source, echoCapture, state)), source.id, ACTIVE, skipMeter),
     [],
     'audio counts nothing before a link reaches the active state'
   )
