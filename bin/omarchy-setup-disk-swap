@@ -1,0 +1,125 @@
+#!/bin/bash
+
+# omarchy:summary=Add a swapfile so RAM plus disk swap reaches 24 GiB on fast encrypted btrfs machines
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+# A 4-16 GiB machine can't hold a browser, an IDE and a local model in RAM alone.
+# Where swap is cheap (internal NVMe/SATA SSD under LUKS+btrfs, plenty of free
+# space), top RAM up to a 24 GiB virtual-memory floor with a swapfile. Every
+# other case changes nothing. With fast disk swap, zram is switched off so zswap
+# does the compressing (see omarchy-apply-memory-profile).
+
+set -euo pipefail
+
+if (( $# > 0 )); then
+  echo "Usage: $(basename "$0")" >&2
+  exit 2
+fi
+
+meminfo=${OMARCHY_MEMINFO:-/proc/meminfo}
+swaps=${OMARCHY_SWAPS:-/proc/swaps}
+fstab=${OMARCHY_FSTAB:-/etc/fstab}
+swap_dir=${OMARCHY_SWAP_DIR:-/swap}
+zram_etc_dir=${OMARCHY_ZRAM_ETC_DIR:-/etc/systemd/zram-generator.conf.d}
+
+target_mib=24576     # RAM + disk swap floor
+min_swap_mib=4096
+max_swap_mib=16384   # bounds the SSD space and wear a small machine can claim
+min_total_mib=131072 # no swapfile on a small disk
+min_avail_mib=40960
+
+skip() {
+  echo "Disk swap: $1; nothing changed"
+  exit 0
+}
+
+# Gate 1: any swap other than zram, in use, configured or left as our swapfile.
+has_disk_swap() {
+  awk 'NR > 1 && $1 !~ /^\/dev\/zram/ { f = 1 } END { exit !f }' "$swaps" 2>/dev/null ||
+    awk '$1 !~ /^#/ && $3 == "swap" { f = 1 } END { exit !f }' "$fstab" 2>/dev/null ||
+    [[ -e $swap_dir/swapfile ]]
+}
+
+# Gates 2-4: prints why / is not LUKS+btrfs on internal non-rotational NVMe/SATA, else nothing.
+storage_blocker() {
+  local src type rota rm tran name disks=0
+  [[ $(findmnt -no FSTYPE / 2>/dev/null || true) == btrfs ]] || { echo "root is not btrfs"; return; }
+  src=$(findmnt -no SOURCE / 2>/dev/null || true)
+  src=${src%%\[*}
+  grep -qx crypt < <(lsblk -srno TYPE "$src" 2>/dev/null || true) || { echo "root is not LUKS-encrypted"; return; }
+  while read -r type rota rm tran name; do
+    [[ $type == disk ]] || continue
+    disks=$(( disks + 1 ))
+    # A disk without a transport shifts NAME into tran, so it fails here too.
+    [[ $rota == 0 && $rm == 0 && $name != mmcblk* && ( $tran == nvme || $tran == sata ) ]] ||
+      { echo "root is not on an internal NVMe/SATA SSD"; return; }
+  done < <(lsblk -srno TYPE,ROTA,RM,TRAN,NAME "$src" 2>/dev/null || true)
+  (( disks > 0 )) || echo "no physical disk found under /"
+}
+
+total_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' "$meminfo" 2>/dev/null || true)
+if [[ ! $total_kib =~ ^[0-9]{1,15}$ ]] || (( total_kib == 0 )); then
+  echo "Disk swap: no readable MemTotal in $meminfo; nothing changed" >&2
+  exit 0
+fi
+ram_mib=$(( total_kib / 1024 ))
+(( ram_mib < target_mib )) || skip "RAM already reaches 24 GiB"
+
+swap_mib=$(( target_mib - ram_mib ))
+(( swap_mib >= min_swap_mib )) || swap_mib=$min_swap_mib
+(( swap_mib <= max_swap_mib )) || swap_mib=$max_swap_mib
+
+if has_disk_swap; then
+  skip "disk swap already exists"
+fi
+
+if [[ ${OMARCHY_DISK_SWAP_ELIGIBLE:-} == [01] ]]; then
+  [[ $OMARCHY_DISK_SWAP_ELIGIBLE == 1 ]] || skip "storage is not eligible"
+else
+  blocker=$(storage_blocker)
+  [[ -z $blocker ]] || skip "$blocker"
+fi
+
+if [[ -n ${OMARCHY_ROOT_TOTAL_MIB:-} && -n ${OMARCHY_ROOT_AVAIL_MIB:-} ]]; then
+  root_total_mib=$OMARCHY_ROOT_TOTAL_MIB
+  root_avail_mib=$OMARCHY_ROOT_AVAIL_MIB
+else
+  read -r root_total_mib root_avail_mib < <(df -BM --output=size,avail / | awk 'NR == 2 { gsub(/M/, ""); print $1, $2 }')
+fi
+[[ $root_total_mib =~ ^[0-9]+$ && $root_avail_mib =~ ^[0-9]+$ ]] || skip "cannot read the size of /"
+(( root_total_mib >= min_total_mib )) || skip "disk is smaller than 128 GiB"
+need_mib=$(( 5 * swap_mib ))
+(( need_mib >= min_avail_mib )) || need_mib=$min_avail_mib
+(( root_avail_mib >= need_mib )) || skip "free space is below ${need_mib} MiB"
+
+# --- Provision, as omarchy-hibernation-setup does ----------------------------
+
+# A dry run reports the plan and writes nothing, not even the swap directory.
+if [[ ${OMARCHY_DRY_RUN:-} == 1 ]]; then
+  echo "Disk swap: would create a ${swap_mib} MiB swapfile at $swap_dir/swapfile (${ram_mib} MiB RAM, 24 GiB floor)"
+  echo "Disk swap: would update $fstab"
+  echo "Disk swap: would write $zram_etc_dir/95-omarchy-zswap.conf"
+  exit 0
+fi
+
+echo "Disk swap: adding a ${swap_mib} MiB swapfile (${ram_mib} MiB RAM, 24 GiB floor)"
+if ! btrfs subvolume show "$swap_dir" &>/dev/null; then
+  btrfs subvolume create "$swap_dir"
+  chattr +C "$swap_dir"
+fi
+btrfs filesystem mkswapfile -s "${swap_mib}M" "$swap_dir/swapfile"
+
+cp -a "$fstab" "$fstab.$(date +%Y%m%d%H%M%S).back"
+printf '\n# Btrfs swapfile for virtual memory floor\n%s none swap defaults,pri=0 0 0\n' \
+  "$swap_dir/swapfile" >>"$fstab"
+swapon -p 0 "$swap_dir/swapfile"
+
+# Last, so a failed swapon leaves zram in place.
+mkdir -p "$zram_etc_dir"
+cat >"$zram_etc_dir/95-omarchy-zswap.conf" <<'CONF'
+# Fast disk swap is active: disable zram so zswap manages compressed RAM
+# without double compression or zram+disk LRU inversion.
+[zram0]
+host-memory-limit = 0
+CONF

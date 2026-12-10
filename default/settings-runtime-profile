@@ -17,9 +17,10 @@
 #   Inert unless systemd-oomd runs (install/config/enable-services.sh,
 #   migration 1785424256).
 # default/systemd/zram-generator.conf.d/90-omarchy.conf,
-# etc/sysctl.d/99-omarchy-sysctl.conf, etc/tmpfiles.d/omarchy-zswap.conf
-#   Swap on zram everywhere: the installer provides zram-generator on x86_64,
-#   install/omarchy-aarch64.packages on aarch64.
+# etc/sysctl.d/99-omarchy-sysctl.conf
+#   Swap on zram by default (zswap when fast disk swap is active, controlled by
+#   omarchy-memory-profile.service): the installer provides zram-generator on
+#   x86_64, install/omarchy-aarch64.packages on aarch64.
 # default/systemd/system/omarchy-memory-profile.service
 #   Runs bin/omarchy-apply-memory-profile at every boot on x86_64 and aarch64
 #   alike, before systemd-sysctl and systemd-oomd. It derives swappiness, dirty

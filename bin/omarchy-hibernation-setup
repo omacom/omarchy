@@ -38,7 +38,17 @@ fi
 
 MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
 SWAP_FILE="/swap/swapfile"
+ZSWAP_CONF="${OMARCHY_ZRAM_ETC_DIR:-/etc/systemd/zram-generator.conf.d}/95-omarchy-zswap.conf"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"
+
+# The swapfile is gone, so the zram-off drop-in has to go with it: bring zram swap back now
+# and turn zswap off again, so the machine is never left with no swap.
+restore_zram_swap() {
+  sudo rm -f "$ZSWAP_CONF"
+  sudo systemctl daemon-reload && sudo systemctl start dev-zram0.swap ||
+    echo "Could not start zram swap now; it starts at the next boot" >&2
+  sudo omarchy-apply-memory-profile || true
+}
 
 # The running kernel can keep image_size while refusing hibernation, for
 # example under lockdown. An offline setup may boot a different kernel.
@@ -90,6 +100,18 @@ resume_device() {
   else
     echo "$source"
   fi
+}
+
+# True when every disk under the swapfile is non-rotational, fixed, non-MMC NVMe/SATA.
+fast_storage() {
+  local source type rota rm tran name disks=0
+  source=$(findmnt -no SOURCE -T "$SWAP_FILE" | sed 's/\[.*//')
+  while read -r type rota rm tran name; do
+    [[ $type == disk ]] || continue
+    disks=$((disks + 1))
+    [[ $rota == 0 && $rm == 0 && $name != mmcblk* && ( $tran == nvme || $tran == sata ) ]] || return 1
+  done < <(lsblk -srno TYPE,ROTA,RM,TRAN,NAME "$source" 2>/dev/null)
+  ((disks > 0))
 }
 
 # Earlier setups named an unencrypted root by its kernel name. Rename it in the
@@ -176,11 +198,39 @@ if ! sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
   sudo chattr +C "$SWAP_SUBVOLUME"
 fi
 
+# A smaller swapfile (the 24 GiB virtual-memory floor on a small-RAM laptop) cannot hold the image.
+MEM_TOTAL_KB="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
+if [[ -f $SWAP_FILE ]] && (( $(stat -c %s "$SWAP_FILE") < MEM_TOTAL_KB * 1024 )); then
+  # Replacing it frees its space first, but a failed replacement leaves no swap at all:
+  # check the room (and a 1 GiB margin) before touching a swapfile that works.
+  existing_bytes=$(stat -c %s "$SWAP_FILE")
+  needed_bytes=$((MEM_TOTAL_KB * 1024))
+  avail_bytes=$(df -B1 --output=avail "$SWAP_SUBVOLUME" | awk 'NR == 2 {print $1}')
+  if (( avail_bytes + existing_bytes < needed_bytes + 1073741824 )); then
+    echo "Not enough free space on $SWAP_SUBVOLUME to replace the swapfile: need $((needed_bytes + 1073741824)) bytes, have $((avail_bytes + existing_bytes)); the existing swapfile is untouched" >&2
+    exit 1
+  fi
+  echo "Replacing swapfile smaller than RAM"
+  if swapon --show=NAME --noheadings | grep -Fxq "$SWAP_FILE"; then
+    if ! sudo swapoff "$SWAP_FILE"; then
+      echo "Could not turn off $SWAP_FILE to resize it (free memory and retry)" >&2
+      exit 1
+    fi
+  fi
+  if ! sudo rm -f "$SWAP_FILE"; then
+    echo "Could not remove $SWAP_FILE before resizing" >&2
+    exit 1
+  fi
+fi
+
 # Create swapfile
 if ! sudo swaplabel "$SWAP_FILE" &>/dev/null; then
   echo "Creating swapfile in Btrfs subvolume"
-  MEM_TOTAL_KB="$(awk '/MemTotal/ {print $2}' /proc/meminfo)k"
-  sudo btrfs filesystem mkswapfile -s "$MEM_TOTAL_KB" "$SWAP_FILE"
+  if ! sudo btrfs filesystem mkswapfile -s "${MEM_TOTAL_KB}k" "$SWAP_FILE"; then
+    echo "Could not create the swapfile; restoring zram swap" >&2
+    restore_zram_swap
+    exit 1
+  fi
 fi
 
 # Add swapfile to fstab
@@ -194,6 +244,13 @@ fi
 if ! swapon --show | grep -q "$SWAP_FILE"; then
   echo "Enabling swap on $SWAP_FILE"
   sudo swapon -p 0 "$SWAP_FILE"
+fi
+
+# Fast storage: zswap beats zram plus a disk swapfile, which inverts the LRU (see omarchy-apply-memory-profile).
+if fast_storage && [[ ! -e $ZSWAP_CONF ]]; then
+  echo "Using zswap instead of zram on fast storage"
+  sudo mkdir -p "$(dirname "$ZSWAP_CONF")"
+  printf '[zram0]\nhost-memory-limit = 0\n' | sudo tee "$ZSWAP_CONF" >/dev/null
 fi
 
 # The oomd swap limit counts the disk swap: derive it again with the swapfile.

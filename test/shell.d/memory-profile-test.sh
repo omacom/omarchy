@@ -25,6 +25,8 @@ run_profile() {
     OMARCHY_SYSTEM_RUNTIME_DIR="$system_dir" \
     OMARCHY_USER_RUNTIME_DIR="$user_dir" \
     OMARCHY_OOMD_RUNTIME_DIR="$oomd_dir" \
+    OMARCHY_ZRAM_ETC_DIR="$test_tmp/zram-etc" \
+    OMARCHY_ZRAM_RUNTIME_DIR="$test_tmp/zram-run" \
     bash "$ROOT/bin/omarchy-apply-memory-profile" "$@" >/dev/null 2>&1
 }
 
@@ -195,6 +197,8 @@ OMARCHY_MEMINFO="$meminfo" \
   OMARCHY_SYSTEM_RUNTIME_DIR="$system_dir" \
   OMARCHY_USER_RUNTIME_DIR="$user_dir" \
   OMARCHY_OOMD_RUNTIME_DIR="$oomd_dir" \
+  OMARCHY_ZRAM_ETC_DIR="$test_tmp/zram-etc" \
+  OMARCHY_ZRAM_RUNTIME_DIR="$test_tmp/zram-run" \
   bash "$ROOT/bin/omarchy-apply-memory-profile" >/dev/null 2>&1
 [[ -n $(sysctl_value vm.dirty_bytes) ]] || fail "auto-detecting root storage succeeds"
 pass "root storage auto-detection runs cleanly without override"

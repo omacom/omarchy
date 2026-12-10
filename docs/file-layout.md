@@ -134,6 +134,11 @@ default/systemd/system/omarchy-memory-profile.service
                                                         user/{session.slice.d,app-graphical.slice.d},oomd.conf.d}/*memory-profile.conf;
                                                         the app ceiling is app-graphical.slice.d/10-omarchy-high-memory.conf, so an
                                                         existing /etc mask of that name still turns it off)
+                                                        Also sets zswap (sysfs, never beside active zram) on fast disk swap.)
+bin/omarchy-setup-disk-swap    ──►  (install/hardware/disk-swap.sh, migrations/1796640100.sh)
+                                                        adds a 4-16 GiB swapfile so RAM + swap reaches 24 GiB on encrypted btrfs NVMe/SATA
+                                                        machines with >=128 GiB and free space, and writes
+                                                        /etc/systemd/zram-generator.conf.d/95-omarchy-zswap.conf (zram off, zswap on)
 Virtual-memory (VMM) files, all shipped by omarchy-settings and overridable from /etc:
 default/systemd/zram-generator.conf.d/90-omarchy.conf
                                ──►  omarchy-settings    /usr/lib/systemd/zram-generator.conf.d/
@@ -145,9 +150,6 @@ etc/sysctl.d/99-omarchy-sysctl.conf
 etc/tmpfiles.d/omarchy-thp.conf
                                ──►  omarchy-settings    /etc/tmpfiles.d/
                                                         (THP madvise, khugepaged defrag 0, MGLRU min_ttl_ms 1000; each w! write is skipped where the kernel lacks it)
-etc/tmpfiles.d/omarchy-zswap.conf
-                               ──►  omarchy-settings    /etc/tmpfiles.d/
-                                                        (zswap off, so it does not double-compress in front of zram)
 etc/systemd/oomd.conf.d/10-omarchy.conf
                                ──►  omarchy-settings    /etc/systemd/oomd.conf.d/
                                                         (pressure limit and duration; SwapUsedLimit default 90%)

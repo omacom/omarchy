@@ -11,6 +11,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # omarchy-boot-rebuild on a Limine machine, pointed at the scratch directory.
 rtmp=$(mktemp -d)
 trap 'rm -rf "$rtmp"' EXIT
+# Setup and remove read and write the zram drop-in here, never in the machine's /etc.
+export OMARCHY_ZRAM_ETC_DIR="$rtmp/zram"
 mkdir -p "$rtmp/bin" "$rtmp/sys" "$rtmp/sleep"
 sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
@@ -20,20 +22,33 @@ sed -e "s|/sys/power/|$rtmp/sys/|g" \
   -e "s|/var/lib/omarchy|$rtmp/var-lib|g" \
   "$ROOT/bin/omarchy-hibernation-setup" >"$rtmp/setup"
 
+btrfs_stub() {
+  cat >"$rtmp/bin/btrfs" <<'SH'
+#!/bin/bash
+if [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi
+exit 0
+SH
+}
+
 for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disabled omarchy-cmd-missing gum; do
   printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/$command"
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+cat >"$rtmp/bin/lsblk" <<'SH'
+#!/bin/bash
+printf "%s" "${LSBLK_OUT-}"
+SH
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swapoff"
 cat >"$rtmp/bin/swapon" <<'SH'
 #!/bin/bash
 [[ $1 == --show ]] && echo "$SWAP_FILE_PATH"
 exit 0
 SH
-cat >"$rtmp/bin/btrfs" <<'SH'
+btrfs_stub
+cat >"$rtmp/bin/df" <<'SH'
 #!/bin/bash
-if [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi
-exit 0
+printf 'Avail\n%s\n' "${DF_AVAIL:-1099511627776}"
 SH
 cat >"$rtmp/bin/findmnt" <<'SH'
 #!/bin/bash
@@ -96,7 +111,8 @@ machine() {
   rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib"
   : >"$rtmp/sys/image_size"
   printf 'freeze mem disk\n' >"$rtmp/sys/state"
-  : >"$rtmp/swapfile"
+  truncate -s "$(awk '/MemTotal/ { print $2 }' /proc/meminfo)K" "$rtmp/swapfile"
+  rm -rf "$rtmp/zram"
   : >"$rtmp/fstab"
   : >"$rtmp/rebuilds"
   if (($#)); then
@@ -109,6 +125,7 @@ machine() {
 setup() {
   env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swapfile" SWAP_SOURCE="$SWAP_SOURCE" SWAP_UUID="${SWAP_UUID-$uuid}" \
     OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+    LSBLK_OUT="${LSBLK_OUT-}" \
     DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="${REBUILD_RESULT:-ok}" \
     bash "$rtmp/setup" "$@" >"$rtmp/out" 2>&1
 }
@@ -158,6 +175,97 @@ OOMD_ACTIVE=1 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fai
 [[ $(<"$calls") == $'apply-memory-profile\nsystemctl is-active --quiet systemd-oomd.service' ]] ||
   fail "setup does not restart an oomd that is not running" "$(<"$calls")"
 pass "setup re-derives the memory profile and restarts a running oomd"
+
+# On fast storage, zswap replaces zram beside the swapfile; anywhere else zram stays.
+zswap_conf=$rtmp/zram/95-omarchy-zswap.conf
+nvme_lsblk=$'crypt 0 0 root\ndisk 0 0 nvme nvme0n1\n'
+machine
+LSBLK_OUT=$nvme_lsblk SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup on NVMe" "$(<"$rtmp/out")"
+[[ $(<"$zswap_conf") == $'[zram0]\nhost-memory-limit = 0' ]] || fail "NVMe hibernation turns zram off for zswap" "$(<"$rtmp/out")"
+pass "hibernation setup on NVMe writes the zswap-instead-of-zram drop-in"
+for bad in $'disk 1 0 sata sda\n' $'disk 0 0 nvme mmcblk0\n' $'disk 0 1 usb sdb\n' ''; do
+  machine
+  LSBLK_OUT=$bad SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup on slow storage" "$(<"$rtmp/out")"
+  [[ ! -e $zswap_conf ]] || fail "hibernation on slow or unknown storage keeps zram" "$bad"
+done
+pass "hibernation setup on HDD, eMMC, USB or unknown storage keeps zram"
+
+# A virtual-memory-floor swapfile smaller than RAM is replaced by one that holds the hibernation image.
+machine
+truncate -s 1M "$rtmp/swapfile"
+cat >"$rtmp/bin/btrfs" <<'SH'
+#!/bin/bash
+[[ $1 == filesystem ]] && echo "$*" >"$MKSWAP_LOG"
+exit 0
+SH
+chmod +x "$rtmp/bin/btrfs"
+printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/swaplabel"
+MKSWAP_LOG=$rtmp/mkswap SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup replaces a small swapfile" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/mkswap") == "filesystem mkswapfile -s $(awk '/MemTotal/ { print $2 }' /proc/meminfo)k $rtmp/swapfile" && ! -s $rtmp/swapfile ]] ||
+  fail "a swapfile smaller than RAM is recreated at MemTotal" "$(<"$rtmp/mkswap")"
+pass "hibernation setup recreates a swapfile smaller than RAM at MemTotal"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+btrfs_stub
+
+# Replacing an undersized swapfile first needs the room: free space plus the old file must cover
+# RAM and a 1 GiB margin, or the working swapfile stays exactly as it is.
+need_bytes=$(( $(awk '/MemTotal/ { print $2 }' /proc/meminfo) * 1024 + 1073741824 ))
+printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/swaplabel"
+machine
+truncate -s 1M "$rtmp/swapfile"
+: >"$calls"
+if DF_AVAIL=$(( need_bytes - 1048576 - 1 )) SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild; then
+  fail "setup refuses to replace a swapfile without room for the new one" "$(<"$rtmp/out")"
+fi
+[[ -f $rtmp/swapfile && $(stat -c %s "$rtmp/swapfile") == 1048576 && $(<"$rtmp/out") == *"Not enough free space"* ]] ||
+  fail "an insufficient-space resize leaves the existing swapfile untouched" "$(<"$rtmp/out")"
+machine
+truncate -s 1M "$rtmp/swapfile"
+DF_AVAIL=$(( need_bytes - 1048576 )) SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild ||
+  fail "setup replaces a swapfile when free space plus the old file covers RAM and 1 GiB" "$(<"$rtmp/out")"
+pass "a resize without room for RAM plus 1 GiB fails and keeps the existing swapfile; exactly enough room succeeds"
+
+# If the new swapfile cannot be made, zram swap comes back and zswap goes: never zero swap.
+machine
+truncate -s 1M "$rtmp/swapfile"
+mkdir -p "$rtmp/zram"
+printf '[zram0]\nhost-memory-limit = 0\n' >"$zswap_conf"
+cat >"$rtmp/bin/btrfs" <<'SH'
+#!/bin/bash
+[[ $1 == filesystem ]] && exit 1
+if [[ $1 == inspect-internal ]]; then echo 4242; fi
+exit 0
+SH
+: >"$calls"
+if SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild; then
+  fail "setup fails when mkswapfile fails" "$(<"$rtmp/out")"
+fi
+[[ ! -e $zswap_conf && ! -e $rtmp/swapfile && ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf ]] ||
+  fail "a failed mkswapfile removes the zram-off drop-in and sets up no hibernation" "$(<"$rtmp/out")"
+[[ $(<"$calls") == $'systemctl daemon-reload\nsystemctl start dev-zram0.swap\napply-memory-profile' ]] ||
+  fail "a failed mkswapfile reloads systemd, starts zram swap, then re-derives the memory profile" "$(<"$calls")"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
+btrfs_stub
+pass "a failed mkswapfile on resize restores zram swap and exits non-zero"
+
+# If an active undersized swapfile cannot be turned off (e.g. under memory pressure),
+# setup stops immediately without removing it or configuring hibernation with too little swap.
+machine
+truncate -s 1M "$rtmp/swapfile"
+cat >"$rtmp/bin/swapon" <<'SH'
+#!/bin/bash
+printf '%s\n' "$SWAP_FILE_PATH"
+SH
+printf '#!/bin/bash\nexit 1\n' >"$rtmp/bin/swapoff"
+chmod +x "$rtmp/bin/swapon" "$rtmp/bin/swapoff"
+if SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild; then
+  fail "setup fails when swapoff fails on an active undersized swapfile" "$(<"$rtmp/out")"
+fi
+[[ -f $rtmp/swapfile && $(stat -c %s "$rtmp/swapfile") == 1048576 && ! -e $rtmp/mkinitcpio.conf.d/omarchy_resume.conf ]] ||
+  fail "a failed swapoff keeps the active swapfile and writes no resume hook" "$(<"$rtmp/out")"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swapon"
+printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swapoff"
+pass "a failed swapoff on resize stops cleanly and keeps the active swapfile"
 
 # An earlier remove could leave the drop-in behind, naming the deleted swapfile's offset.
 machine
@@ -255,6 +363,20 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
 [[ $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
   fail "hibernation remove deletes resume.conf before rebuilding the boot image" "$(<"$rtmp/rebuilds")"
 pass "hibernation remove cleans up the Limine resume drop-in and rebuild marker"
+
+# Remove also restores zram: the zram-off drop-in goes, systemd reloads so zram-generator
+# makes zram0 again, the zram swap starts, and only then the memory profile and oomd follow.
+machine "$uuid_line"
+mkdir -p "$rtmp/zram"
+printf '[zram0]\nhost-memory-limit = 0\n' >"$zswap_conf"
+: >"$calls"
+env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+  bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove restores zram" "$(<"$rtmp/out")"
+[[ ! -e $zswap_conf ]] || fail "hibernation remove deletes 95-omarchy-zswap.conf"
+[[ $(<"$calls") == $'systemctl daemon-reload\nsystemctl start dev-zram0.swap\napply-memory-profile\nsystemctl is-active --quiet systemd-oomd.service\nsystemctl restart systemd-oomd.service' ]] ||
+  fail "remove reloads systemd and starts zram swap before re-deriving the profile and restarting oomd" "$(<"$calls")"
+pass "hibernation remove deletes the zswap drop-in, reloads systemd, starts zram swap, applies the profile and restarts oomd"
 
 # A machine an older remove left half-removed (no hook, stale resume.conf) is repaired too.
 machine

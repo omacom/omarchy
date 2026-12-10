@@ -7,6 +7,7 @@ MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"
 SWAP_SUBVOLUME="/swap"
 SWAP_FILE="$SWAP_SUBVOLUME/swapfile"
+ZSWAP_CONF="${OMARCHY_ZRAM_ETC_DIR:-/etc/systemd/zram-generator.conf.d}/95-omarchy-zswap.conf"
 
 # Check if hibernation is configured (including partial setup or stale resume parameters)
 if ! grep -qs "^HOOKS+=(resume)$" "$MKINITCPIO_CONF" &&
@@ -33,6 +34,15 @@ fi
 if [[ -f $SWAP_FILE ]]; then
   echo "Removing swapfile"
   sudo rm "$SWAP_FILE"
+  swap_changed=true
+fi
+
+# Without the swapfile the machine returns to zram now, not at the next boot: reload so
+# zram-generator drops the zram-off drop-in's effect, then start the zram swap.
+if [[ -e $ZSWAP_CONF ]]; then
+  sudo rm -f "$ZSWAP_CONF"
+  sudo systemctl daemon-reload
+  sudo systemctl start dev-zram0.swap || echo "Could not start zram swap now; it starts at the next boot" >&2
   swap_changed=true
 fi
 

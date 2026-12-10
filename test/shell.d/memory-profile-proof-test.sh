@@ -99,6 +99,9 @@ def swap_limit(ram, zram_kib, disk_kib):
     return clamp((zram_kib + spill) * 100 // (zram_kib + disk_kib), 1, 90)
 
 
+ZSWAP_FLOOR_KIB = 16 * 1024 * 1024  # fast disk swap oomd tolerates under zswap
+
+
 def parse_swaps(text):
     sizes = {True: 0, False: 0}  # is-zram -> KiB; non 1-15 digit sizes are ignored
     for f in (line.split() for line in text.splitlines()):
@@ -124,7 +127,15 @@ def expected(meminfo_text, swaps_text, slow):
     if total is None:
         return None
     ram = total // 1024
-    pct = swap_limit(ram, *parse_swaps(swaps_text))
+    zram_kib, disk_kib = parse_swaps(swaps_text)
+    # zswap replaces zram only on fast disk swap with no active zram.
+    zswap = disk_kib > 0 and zram_kib == 0 and not slow
+    if not zswap:
+        pct = swap_limit(ram, zram_kib, disk_kib)
+    elif disk_kib > ZSWAP_FLOOR_KIB:
+        pct = max(1, min(90, ZSWAP_FLOOR_KIB * 100 // disk_kib))
+    else:
+        pct = 0
     sw, di, bg, lo, cap = (
         swappiness(ram),
         dirty(ram, slow),
@@ -178,6 +189,8 @@ def run_profile(out, meminfo_text, swaps_text, slow, script=SCRIPT, env_extra=No
         OMARCHY_SYSTEM_RUNTIME_DIR=str(out / "systemd/system"),
         OMARCHY_USER_RUNTIME_DIR=str(out / "systemd/user"),
         OMARCHY_OOMD_RUNTIME_DIR=str(out / "systemd/oomd.conf.d"),
+        OMARCHY_ZRAM_ETC_DIR=str(out / "zram-etc"),
+        OMARCHY_ZRAM_RUNTIME_DIR=str(out / "zram-run"),
     )
     env.update(env_extra or {})
     env.pop("OMARCHY_ROOT_SLOW_STORAGE", None)
@@ -227,6 +240,7 @@ def swaps_of(kind, ram):
         "zram+swapfile512": head
         + z
         + "/swap/swapfile\t\t\t\tfile\t\t536870912\t\t0\t\t0\n",
+        "swapfile512": head + "/swap/swapfile\t\t\t\tfile\t\t536870912\t\t0\t\t0\n",
         "bare-8g": head + "/swapfile\t\t\t\tfile\t\t8388608\t\t0\t\t-2\n",
         "two-disks": head
         + z
@@ -253,7 +267,15 @@ def zram_generator(mib, tag):
     return proc.returncode, proc.stdout + proc.stderr
 
 
-SWAP_KINDS = ("none", "zram", "zram+swapfile", "zram+partition", "bare-8g", "two-disks")
+SWAP_KINDS = (
+    "none",
+    "zram",
+    "zram+swapfile",
+    "zram+partition",
+    "swapfile512",
+    "bare-8g",
+    "two-disks",
+)
 BOUNDARY = sorted(
     set(
         [1, 2, 64, 256, 512, 1024, 57372, 524288, 1048576, 16777216, 56012, 12288, 2048]
@@ -448,11 +470,26 @@ def differential():
         12 * GIB_KIB >= (8388604 + 536870912) * 2 // 100,
         "2% of zram + swapfile stays within 12 GiB of swap",
     )
+    # With zswap (no zram) the same swapfile gets 3% (~15.4 GiB, within 16 GiB), where a
+    # 20% floor would have allowed ~102 GiB of used swap.
+    zs = WORK / "diff-512g-zswap"
+    rc, log = run_profile(zs, meminfo_of(524288), swaps_of("swapfile512", 524288), 0)
+    check(rc == 0, "512 GiB machine with only a 512 GiB swapfile runs", log)
+    limit = files_of(snapshot(zs))["systemd/oomd.conf.d/20-memory-profile.conf"]
+    check(
+        limit == f"{HEADER}\n[OOM]\nSwapUsedLimit=3%\n",
+        "512 GiB zswap swapfile: oomd SwapUsedLimit is 3%",
+        limit,
+    )
+    check(
+        16 * GIB_KIB >= 536870912 * 3 // 100,
+        "3% of a 512 GiB swapfile stays within 16 GiB of swap",
+    )
     ok(
         f"differential oracle: real script == independent model on {len(cases)} (RAM, "
         f"storage, swap) cases, "
         f"{len(BOUNDARY) + len(spread)} RAM sizes ({len(BOUNDARY)} boundary points x "
-        f"6 swap layouts), exact file set, contents and mode"
+        f"{len(SWAP_KINDS)} swap layouts), exact file set, contents and mode"
     )
 
 
@@ -589,7 +626,16 @@ MUTANTS = (
         '[Slice]\nMemoryLow=${low_mib}M"\n\n# user.slice is already',
         '[Slice]\nMemoryLow=${low_mib}M\nMemorySwapMax=0"\n\n# user.slice is already',
     ),
-    ("oomd floor 1% -> 10%", ")) 1 90)", ")) 10 90)"),
+    (
+        "oomd zram floor 1% -> 10%",
+        "disk_swap_kib) )) 1 90)",
+        "disk_swap_kib) )) 10 90)",
+    ),
+    (
+        "zswap oomd floor 1% -> 20%",
+        "/ disk_swap_kib )) 1 90)",
+        "/ disk_swap_kib )) 20 90)",
+    ),
     (
         "app ceiling drop-in renamed 10-memory-profile.conf",
         "10-omarchy-high-memory.conf",
@@ -616,6 +662,7 @@ KILL_CASES = (
     (40959, 0, "zram"),
     (40960, 0, "zram"),
     (524288, 0, "zram+swapfile512"),
+    (524288, 0, "swapfile512"),
     (65535, 0, "zram+swapfile"),
     (65536, 0, "zram+swapfile"),
     (2048, 1, "zram"),
@@ -773,30 +820,39 @@ def tmpfiles():
         "sys/kernel/mm/transparent_hugepage/enabled": ("always", "madvise"),
         "sys/kernel/mm/transparent_hugepage/khugepaged/defrag": ("1", "0"),
         "sys/kernel/mm/lru_gen/min_ttl_ms": ("0", "1000"),
-        "sys/module/zswap/parameters/enabled": ("Y", "N"),
     }
     root = WORK / "tmpfiles-root"
     for rel, (before, _) in mock.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(before + "\n")
-    for name in ("omarchy-thp.conf", "omarchy-zswap.conf"):
-        run(root, name, "")
+    run(root, "omarchy-thp.conf", "")
     for rel, (_, after) in mock.items():
         got = (root / rel).read_text().strip()
         check(got == after, f"tmpfiles wrote {after} to {rel}", got)
+    # No tmpfiles rule may write zswap/enabled: systemd-tmpfiles-setup runs
+    # after omarchy-memory-profile.service and would overwrite zswap=Y back to N.
+    zswap_tmpfiles = [
+        p.name
+        for p in (ROOT / "etc/tmpfiles.d").glob("*.conf")
+        if "/sys/module/zswap/parameters/enabled" in p.read_text()
+    ]
+    check(
+        not zswap_tmpfiles,
+        "no etc/tmpfiles.d file fights omarchy-memory-profile over zswap/enabled",
+        repr(zswap_tmpfiles),
+    )
     bare = (
         WORK / "tmpfiles-bare"
-    )  # a kernel without THP, MGLRU or zswap: w! must skip cleanly
+    )  # a kernel without THP or MGLRU: w! must skip cleanly
     bare.mkdir()
-    for name in ("omarchy-thp.conf", "omarchy-zswap.conf"):
-        run(bare, name, " on a kernel without those files")
+    run(bare, "omarchy-thp.conf", " on a kernel without those files")
     check(
         not any(bare.rglob("*")),
         "tmpfiles creates nothing where the sysfs files do not exist",
     )
     ok(
-        "systemd-tmpfiles: real run writes madvise/0/1000/N, and exits 0 writing "
-        "nothing on a kernel without them"
+        "systemd-tmpfiles: real run writes madvise/0/1000, no tmpfiles rule "
+        "overwrites zswap/enabled, and bare kernels exit 0 writing nothing"
     )
 
 
@@ -947,6 +1003,8 @@ def latency():
                 OMARCHY_SYSTEM_RUNTIME_DIR=str(out / "b"),
                 OMARCHY_USER_RUNTIME_DIR=str(out / "c"),
                 OMARCHY_OOMD_RUNTIME_DIR=str(out / "d"),
+                OMARCHY_ZRAM_ETC_DIR=str(out / "e"),
+                OMARCHY_ZRAM_RUNTIME_DIR=str(out / "f"),
             )
             env.pop("OMARCHY_ROOT_SLOW_STORAGE", None)
             if slow is not None:

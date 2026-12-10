@@ -754,7 +754,8 @@ rebuild_next_boot() {
   # lived. Recreate it and refresh the resume offset before the UKI build
   # bakes the cmdline; the empty placeholder directory has to go first so the
   # subvolume can be recreated.
-  if [[ -x $next/usr/bin/omarchy-hibernation-setup ]] && grep -q "/swap/swapfile" "$next/etc/fstab"; then
+  if [[ -x $next/usr/bin/omarchy-hibernation-setup && -f $next/etc/mkinitcpio.conf.d/omarchy_resume.conf ]] &&
+    grep -q "/swap/swapfile" "$next/etc/fstab"; then
     log "Recreating the hibernation swapfile in the factory system"
     if [[ -d $next/swap ]] && ! btrfs subvolume show "$next/swap" >/dev/null 2>&1; then
       rmdir "$next/swap" 2>/dev/null || true
@@ -776,6 +777,22 @@ rebuild_next_boot() {
     # Setup switched the new swapfile on; the factory root does that itself
     # when it boots, and an active swapfile keeps its subvolume busy.
     swapoff "$next/swap/swapfile" 2>/dev/null || true
+  elif [[ -x $next/usr/bin/omarchy-setup-disk-swap ]] && grep -q "/swap/swapfile" "$next/etc/fstab"; then
+    # A virtual-memory floor swapfile without hibernation: same lost /swap subvolume,
+    # but no resume hook, so size it with the floor script, not a RAM-sized hibernation file.
+    log "Recreating the virtual-memory floor swapfile in the factory system"
+    if [[ -d $next/swap ]] && ! btrfs subvolume show "$next/swap" >/dev/null 2>&1; then
+      rmdir "$next/swap" 2>/dev/null || true
+    fi
+    # Drop the stale entry and the zram-off drop-in so setup starts clean.
+    sed -i -e '\|^# Btrfs swapfile for virtual memory floor$|d' -e '\|/swap/swapfile|d' "$next/etc/fstab"
+    rm -f "$next/etc/systemd/zram-generator.conf.d/95-omarchy-zswap.conf"
+    # Fail-closed: without space the reset still succeeds and the factory root boots on zram.
+    # OMARCHY_SWAPS=/dev/null: the bind-mounted /proc lists the running system's swap, which
+    # would make setup skip; only the factory root's own fstab and /swap decide.
+    chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_SWAPS=/dev/null \
+      /usr/bin/omarchy-setup-disk-swap >>"$LOG_FILE" 2>&1 || true
+    [[ -f $next/swap/swapfile ]] && { swapoff "$next/swap/swapfile" 2>/dev/null || true; }
   fi
 
   # The running system's identity is the one the reset replaces.
