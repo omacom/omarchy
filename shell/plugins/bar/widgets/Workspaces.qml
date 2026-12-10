@@ -274,8 +274,8 @@ BarWidget {
           id: modeOutline
 
           anchors.centerIn: parent
-          width: 36
-          height: 36
+          width: 44
+          height: 44
           visible: shown
           z: -1
 
@@ -294,9 +294,9 @@ BarWidget {
             if (root.activeMode === "scrolling") {
               ctx.arc(cx, cy, 15, 0, 2 * Math.PI)
             } else if (root.activeMode === "floating") {
-              ctx.moveTo(cx, cy - 17)
-              ctx.lineTo(cx + 18, cy + 18)
-              ctx.lineTo(cx - 18, cy + 18)
+              ctx.moveTo(cx, cy - 20)
+              ctx.lineTo(cx + 18, cy + 11)
+              ctx.lineTo(cx - 18, cy + 11)
               ctx.closePath()
             } else {
               ctx.roundedRect(cx - 16, cy - 16, 32, 32, 3, 3)
