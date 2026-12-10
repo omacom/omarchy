@@ -17,7 +17,7 @@
 # not there. Devices with no status file are treated as present, which is what
 # ACPI specifies when _STA is absent.
 
-[ $# -ge 1 ] || {
+(( $# >= 1 )) || {
   echo "usage: omarchy-hw-acpi-present <ACPI_HID>" >&2
   exit 2
 }
@@ -25,9 +25,9 @@
 acpi_devices="${OMARCHY_ACPI_DEVICES_PATH:-/sys/bus/acpi/devices}"
 
 for dir in "$acpi_devices"/"$1":*; do
-  [ -d "$dir" ] || continue
-  if [ -r "$dir/status" ]; then
-    (($(cat "$dir/status") & 1)) && exit 0
+  [[ -d $dir ]] || continue
+  if [[ -r $dir/status ]]; then
+    (( $(<"$dir/status") & 1 )) && exit 0
   else
     exit 0
   fi
