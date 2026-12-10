@@ -95,20 +95,22 @@ mkdir -p "$APPS_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 BASENAME=$(basename "$SOURCE")
 TARGET="$APPS_DIR/$BASENAME"
 
-if [[ $SOURCE != "$TARGET" ]]; then
-  cp -f "$SOURCE" "$TARGET"
-fi
-chmod +x "$TARGET"
-
-WORK=$(mktemp -d)
+WORK=$(mktemp -d "$APPS_DIR/.install-XXXXXXXX")
 trap 'rm -rf "$WORK"' EXIT
+
+IMAGE="$SOURCE"
+if [[ $SOURCE != "$TARGET" ]]; then
+  IMAGE="$WORK/image"
+  cp "$SOURCE" "$IMAGE"
+fi
+chmod +x "$IMAGE"
 
 echo "Reading metadata out of $BASENAME..."
 
 # --appimage-extract unpacks the embedded squashfs directly, so it needs no FUSE
 # mount and works even on the run that just installed fuse2. An image with no
 # runtime to ask still installs; it only loses its name and icon.
-( cd "$WORK" && "$TARGET" --appimage-extract >/dev/null 2>&1 ) || true
+( cd "$WORK" && "$IMAGE" --appimage-extract >/dev/null 2>&1 ) || true
 
 ROOT="$WORK/squashfs-root"
 EMBEDDED_DESKTOP=""
@@ -128,6 +130,19 @@ if [[ -z $APP_NAME ]]; then
 fi
 
 APP_ID="appimage-$(safe_icon_name "$APP_NAME")"
+DESKTOP_FILE="$DESKTOP_DIR/$APP_ID.desktop"
+
+# Only this launcher's recorded target may be replaced. For a new target,
+# link without clobbering so concurrent installs cannot claim the same name.
+SOURCE_KEY="X-AppImage-Source=$(desktop_string_escape "$TARGET")"
+if [[ $SOURCE != "$TARGET" ]]; then
+  if [[ -f $DESKTOP_FILE ]] && grep -Fxq -- "$SOURCE_KEY" "$DESKTOP_FILE"; then
+    mv -fT "$IMAGE" "$TARGET"
+  elif ! ln -T "$IMAGE" "$TARGET"; then
+    echo "Could not install $APP_NAME at $TARGET. Choose a different filename." >&2
+    exit 1
+  fi
+fi
 
 APP_COMMENT=$(read_embedded_key Comment)
 [[ -n $APP_COMMENT ]] || APP_COMMENT="$APP_NAME (AppImage)"
@@ -171,8 +186,6 @@ if [[ -n $ICON_SOURCE && -f $ICON_SOURCE ]]; then
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
   ICON_VALUE="$APP_ID"
 fi
-
-DESKTOP_FILE="$DESKTOP_DIR/$APP_ID.desktop"
 
 # Reinstalling the same app from a newer file leaves the previous image behind
 # under its own versioned name, so remember it before the launcher is rewritten.

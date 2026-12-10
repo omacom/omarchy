@@ -104,6 +104,24 @@ pass "appimage install carries the embedded launcher fields over"
   fail "appimage install installs the highest-resolution icon in the image"
 pass "appimage install installs the highest-resolution icon in the image"
 
+# A different app ships the same filename. Reject it before modifying either
+# launcher or the installed image, but still allow the owner to update in place.
+collision="$tmpdir/other/PhotoEditor-1.2.3-x86_64.AppImage"
+mkdir -p "${collision%/*}" "$tmpdir/payload-other"
+printf '[Desktop Entry]\nName=Other App\n' >"$tmpdir/payload-other/other.desktop"
+new_appimage "$collision" "$tmpdir/payload-other"
+if install_appimage "$collision" >"$tmpdir/out" 2>&1; then
+  fail "appimage install refuses another app's filename"
+fi
+[[ ! -e $desktop_dir/appimage-other-app.desktop ]] || fail "rejected app has no launcher"
+original="$tmpdir/${collision##*/}"
+installed="$apps_dir/${collision##*/}"
+cmp -s "$original" "$installed" || fail "rejected install preserves the first image"
+printf '\n# updated build\n' >>"$original"
+install_appimage "$original" >/dev/null || fail "owner can update the same filename"
+cmp -s "$original" "$installed" || fail "same-filename update installs the new build"
+pass "appimage install reserves an occupied filename for its owner"
+
 # No launcher inside the image at all: the file name is the only name there is,
 # and its version and architecture are not part of it.
 payload_bare="$tmpdir/payload-bare"
