@@ -15,12 +15,6 @@ export OMARCHY_SPEEDTEST_BINARY=$tmp/speedtest
 export OMARCHY_NET_PATH=$tmp/empty-net
 launcher=$ROOT/bin/omarchy-network-speedtest
 
-out=$(bash -c '"$1" up; echo "caller=$$"' bash "$launcher")
-caller=${out##*caller=}
-[[ $out == "args=up ppid=$caller parent=$caller"$'\n'* ]] ||
-  fail "the client replaces the launcher and knows the panel launched it" "$out"
-pass "the client replaces the launcher and knows the panel launched it"
-
 for args in sideways "down extra"; do
   status=0
   # shellcheck disable=SC2086
@@ -33,6 +27,17 @@ status=0
 out=$(OMARCHY_SPEEDTEST_BINARY=$tmp/missing "$launcher" down 2>&1) || status=$?
 (( status == 1 )) && [[ $out == *omarchy-speedtest* ]] || fail "names the package when the client is missing" "status $status: $out"
 pass "names the package when the client is missing"
+
+if (( EUID == 0 )); then
+  skip "running as root; skipping launcher and mocked sysfs checks because root ignores caller overrides"
+  exit 0
+fi
+
+out=$(bash -c '"$1" up; echo "caller=$$"' bash "$launcher")
+caller=${out##*caller=}
+[[ $out == "args=up ppid=$caller parent=$caller"$'\n'* ]] ||
+  fail "the client replaces the launcher and knows the panel launched it" "$out"
+pass "the client replaces the launcher and knows the panel launched it"
 
 # In-flight Wi-Fi scan abort: only active wireless interfaces with valid names
 # are aborted before execing the client, and failures never block or pollute
