@@ -51,6 +51,9 @@ Panel {
       if (at < 0) rowModel.insert(j, { key: keys[j] })
       else if (at !== j) rowModel.move(at, j, 1)
     }
+    // A saved list can have repeated keys. Drop surplus copies after matching.
+    if (rowModel.count > keys.length)
+      rowModel.remove(keys.length, rowModel.count - keys.length)
   }
   // Never written: the first probe seeds the list around the local zone.
   readonly property bool needsSeed: zones.length === 0
