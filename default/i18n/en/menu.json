@@ -590,6 +590,9 @@
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
   },
+  "setup.default.dictation.scribe": {
+    "label": "Scribe"
+  },
   "setup.default.voice": {
     "label": "Voice",
     "title": "Default Voice"
@@ -1261,6 +1264,9 @@
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
+  },
+  "remove.dictation.scribe": {
+    "label": "Scribe"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
