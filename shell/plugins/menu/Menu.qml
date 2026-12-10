@@ -186,7 +186,6 @@ Item {
     root.answerProviderKey = key
 
     // Providers being replaced hear menuClosed(); the new ones menuOpened() below.
-    var wasOpen = root.answerProvidersOpen
     root.notifyAnswerProviders(false)
     for (var i = 0; i < root.answerProviders.length; i++) root.answerProviders[i].object.destroy()
     var loaded = []
@@ -202,7 +201,7 @@ Item {
     }
     root.answerProviderWarned = ({})
     root.answerProviders = loaded
-    root.notifyAnswerProviders(wasOpen)
+    root.notifyAnswerProviders(root.answersOpen)
   }
 
   Component.onDestruction: {
@@ -272,12 +271,15 @@ Item {
   onOpenedChanged: {
     heldModifiers = 0
     if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
-    root.notifyAnswerProviders(opened && !root.dmenuActive)
   }
 
   // Providers may define menuOpened() and menuClosed() to start and stop
-  // their own work (a fetch, a timer) only while the menu is up. dmenu
-  // pickers reuse the surface but never show answers, so they don't count.
+  // their own work (a fetch, a timer) only while the menu is up. Pickers
+  // (select, input, keybindings) reuse the surface but never show answers,
+  // so they don't count, and a summon can switch between the two without
+  // closing: follow both.
+  readonly property bool answersOpen: opened && !dmenuActive
+  onAnswersOpenChanged: root.notifyAnswerProviders(root.answersOpen)
   property bool answerProvidersOpen: false
   function notifyAnswerProviders(open) {
     if (open === root.answerProvidersOpen) return
@@ -1855,7 +1857,7 @@ Item {
               if (root.mode === "input") root.applyDmenuSelection(root.filterText)
               else if (displayModel.count > 0) root.activateIndex(root.cursorActive ? root.selectedIndex : 0)
             } else if (root.cursorActive) root.activateIndex(root.selectedIndex)
-            else if (root.answer && root.displayRows.length === 0 && event.key !== Qt.Key_Right) root.useAnswer()
+            else if (root.answer && root.displayRows.length === 0 && Util.readingKey(event) !== Qt.Key_Right) root.useAnswer()
             else root.settleCursor()
             event.accepted = true
           }

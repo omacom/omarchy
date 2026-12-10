@@ -204,7 +204,7 @@ Optional fields of an answer:
 | `action` | An argv array, run without a shell instead of copying: `["omarchy-launch-browser", url]`. The hint reads "Tab to open". Anything but an array of strings is dropped, and the answer is copied instead |
 | `fallback` | `true` shows the answer only when no menu row matched, and only if no provider has a regular answer |
 
-A provider can also define `menuOpened()` and `menuClosed()`, called as the menu shows and hides (not for `omarchy-menu-select` pickers), to start and stop its own work: fetching something it answers from, or a timer.
+A provider can also define `menuOpened()` and `menuClosed()`, called as the menu shows and hides, including when a summon switches it to or from a picker (`omarchy-menu-select`, the keybindings list), which doesn't count as the menu, to start and stop its own work: fetching something it answers from, or a timer.
 
 A web search for anything the menu doesn't know, as a fallback with an action:
 
