@@ -1,0 +1,86 @@
+[
+  {
+    "id": "emacs",
+    "label": "Emacs",
+    "icon": " ",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-emacs",
+    "when": "",
+    "disabled": "omarchy-pkg-present omarchy-emacs",
+    "searchTerms": [
+      "install editor emacs"
+    ]
+  },
+  {
+    "id": "cursor",
+    "label": "Grok Build",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-install-and-launch 'Grok Build' cursor-bin cursor",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present cursor-bin",
+    "searchTerms": [
+      "install editor cursor"
+    ]
+  },
+  {
+    "id": "helix",
+    "label": "Helix",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-helix",
+    "when": "",
+    "disabled": "omarchy-pkg-present helix",
+    "searchTerms": [
+      "install editor helix"
+    ]
+  },
+  {
+    "id": "sublime",
+    "label": "Sublime Text",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch 'Sublime Text' sublime-text-4 sublime_text",
+    "when": "",
+    "disabled": "omarchy-pkg-present sublime-text-4",
+    "searchTerms": [
+      "install editor sublime"
+    ]
+  },
+  {
+    "id": "vim",
+    "label": "Vim",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-app Vim vim",
+    "when": "",
+    "disabled": "omarchy-pkg-present vim",
+    "searchTerms": [
+      "install editor vim"
+    ]
+  },
+  {
+    "id": "vscode",
+    "label": "VSCode",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-vscode",
+    "when": "",
+    "disabled": "omarchy-pkg-present visual-studio-code-bin",
+    "searchTerms": [
+      "install editor vscode"
+    ]
+  },
+  {
+    "id": "zed",
+    "label": "Zed",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-editor-zed",
+    "when": "",
+    "disabled": "omarchy-pkg-present zed",
+    "searchTerms": [
+      "install editor zed"
+    ]
+  }
+]

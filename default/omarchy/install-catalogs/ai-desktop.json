@@ -1,0 +1,146 @@
+[
+  {
+    "id": "amp",
+    "label": "Amp Desktop",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-install-and-launch 'Amp Desktop' amp-desktop-bin amp-desktop",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present amp-desktop-bin",
+    "searchTerms": [
+      "install ai desktop amp"
+    ]
+  },
+  {
+    "id": "antigravity",
+    "label": "Antigravity Desktop",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-install-and-launch 'Antigravity Desktop' antigravity antigravity",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present antigravity",
+    "searchTerms": [
+      "install ai desktop antigravity"
+    ]
+  },
+  {
+    "id": "chatgpt",
+    "label": "ChatGPT Desktop",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-chatgpt",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present openai-codex-desktop",
+    "searchTerms": [
+      "install ai desktop chatgpt"
+    ]
+  },
+  {
+    "id": "claude",
+    "label": "Claude Desktop",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-claude",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present claude-desktop",
+    "searchTerms": [
+      "install ai desktop claude"
+    ]
+  },
+  {
+    "id": "grok-bot",
+    "label": "Grok Bot",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-install-and-launch 'Grok Bot' grok-bot grok-bot",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present grok-bot",
+    "searchTerms": [
+      "install ai desktop grok-bot"
+    ]
+  },
+  {
+    "id": "herdr",
+    "label": "Herdr Desktop",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-herdr",
+    "when": "",
+    "disabled": "[[ -f \"$HOME/.local/share/herdr-app/herdr-app\" ]]",
+    "searchTerms": [
+      "install ai desktop herdr"
+    ]
+  },
+  {
+    "id": "hermes",
+    "label": "Hermes Desktop",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-hermes",
+    "when": "",
+    "disabled": "omarchy-pkg-present hermes-desktop",
+    "searchTerms": [
+      "install ai desktop hermes"
+    ]
+  },
+  {
+    "id": "lm-studio",
+    "label": "LM Studio",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-install-app 'LM Studio' lmstudio-bin",
+    "when": "",
+    "disabled": "omarchy-pkg-present lmstudio-bin",
+    "searchTerms": [
+      "install ai desktop lm-studio"
+    ]
+  },
+  {
+    "id": "openclaw",
+    "label": "OpenClaw",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-openclaw",
+    "when": "",
+    "disabled": "omarchy-pkg-present openclaw",
+    "searchTerms": [
+      "install ai desktop openclaw"
+    ]
+  },
+  {
+    "id": "opencode",
+    "label": "OpenCode Desktop",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-install-and-launch 'OpenCode Desktop' opencode-desktop ai.opencode.desktop",
+    "when": "",
+    "disabled": "omarchy-pkg-present opencode-desktop",
+    "searchTerms": [
+      "install ai desktop opencode"
+    ]
+  },
+  {
+    "id": "perplexity",
+    "label": "Perplexity",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-install-and-launch Perplexity perplexity perplexity",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present perplexity",
+    "searchTerms": [
+      "install ai desktop perplexity"
+    ]
+  },
+  {
+    "id": "t3-code",
+    "label": "T3 Code",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-t3-code",
+    "when": "",
+    "disabled": "[[ -f \"$HOME/.local/share/t3code/T3-Code.AppImage\" ]]",
+    "searchTerms": [
+      "install ai desktop t3-code"
+    ]
+  }
+]

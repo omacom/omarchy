@@ -398,8 +398,45 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
-    }
+    },
+    // Installed apps are listed from the package catalog, one package per row.
+    "install-apps": {
+      script: "omarchy-install-app --list",
+      icon: "󰀻",
+      volatile: true,
+      actionFor: function(value) {
+        if (value === "epic-games-launcher-bin")
+          return "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-epic"
+        return "omarchy-install-app " + Util.shellQuote(value) + " " + Util.shellQuote(value)
+      }
+    },
+    "install-ai-desktop": installCatalogProvider("ai-desktop", ""),
+    "install-ai-cli": installCatalogProvider("ai-cli", ""),
+    "install-browser": installCatalogProvider("browser", ""),
+    "install-service": installCatalogProvider("service", ""),
+    "install-editor": installCatalogProvider("editor", ""),
+    "install-terminal": installCatalogProvider("terminal", ""),
+    "install-cli": installCatalogProvider("cli", ""),
+    "install-gaming": installCatalogProvider("gaming", ""),
+    "install-style": installCatalogProvider("style", ""),
+    "install-development": installCatalogProvider("development", "󰵮"),
+    "install-development-javascript": installCatalogProvider("development-javascript", ""),
+    "install-development-php": installCatalogProvider("development-php", ""),
+    "install-development-elixir": installCatalogProvider("development-elixir", ""),
+    "install-style-font": installCatalogProvider("style-font", "")
+
   })
+
+  function installCatalogProvider(catalog, icon) {
+    return {
+      script: "omarchy-install-catalog --list " + catalog,
+      icon: icon,
+      volatile: true,
+      actionFor: function(value) {
+        return "omarchy-install-catalog --run " + catalog + " " + Util.shellQuote(value)
+      }
+    }
+  }
 
   function slugify(value) {
     return MenuModel.slugify(value)
@@ -439,7 +476,7 @@ Item {
         searchTerms: [],
         when: "",
         checked: "",
-        disabled: "",
+        disabled: disabled,
         order: 0
       })
     }
@@ -485,6 +522,9 @@ Item {
       var label = spec.labelFor ? spec.labelFor(titleParts[0]) : titleParts[0]
       var value = parts[1] || parts[0] || ""
       var current = parts[2] || ""
+      var disabled = parts[4] === "true" ? "true" : ""
+      var rowIcon = parts[5] || spec.icon || ""
+      var rowIconFont = parts[6] || ""
       if (!label) continue
       // Distinct values can slugify alike — Fira Code and Fira-Code both give
       // fira-code — and a repeated id is dropped, which would silently lose a
@@ -497,11 +537,12 @@ Item {
         id: rowId,
         parent: menuId,
         kind: "action",
-        icon: (value === current) ? "✓" : (spec.icon || ""),
+        icon: (value === current) ? "✓" : rowIcon,
+        iconFont: rowIconFont,
         label: label,
         title: "",
         target: "",
-        description: titleParts[1],
+        description: parts[7] || titleParts[1],
         snapshotTitle: providerKey === "snapshots" ? rawLabel : "",
         action: spec.actionFor(value),
         provider: "",
@@ -509,13 +550,21 @@ Item {
         searchTerms: (parts[3] ? [parts[3]] : []).concat(label !== rawLabel ? [rawLabel] : []),
         when: "",
         checked: "",
-        disabled: "",
+        disabled: disabled,
         order: 0
       })
     }
     var merged = MenuModel.swapProviderRows(root.items, root.itemOrder, menuId, providerRows)
     root.items = merged.items
     root.itemOrder = merged.itemOrder
+    var nextDisabledResults = ({})
+    for (var key in root.disabledResults) {
+      var existing = root.items[key]
+      if (existing && existing.providerMenu !== menuId) nextDisabledResults[key] = root.disabledResults[key]
+    }
+    for (var j = 0; j < providerRows.length; j++)
+      if (providerRows[j].disabled) nextDisabledResults[providerRows[j].id] = true
+    root.disabledResults = nextDisabledResults
     if (root.opened) root.rebuildDisplay()
   }
 
@@ -1464,6 +1513,10 @@ Item {
         else if (tag === "c") nextChecked[id] = value
         else if (tag === "d") nextDisabled[id] = value
       }
+      // Provider rows can arrive after this batch was built. Preserve their
+      // disabled state until the next guard evaluation includes them.
+      for (var carried in root.disabledResults)
+        if (!(carried in nextDisabled)) nextDisabled[carried] = root.disabledResults[carried]
       root.whenResults = nextWhen
       root.checkedResults = nextChecked
       root.disabledResults = nextDisabled
