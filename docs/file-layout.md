@@ -207,7 +207,7 @@ The rest of the fingerprint path is the same for every reader: the setup's first
 
 #### Audio hints (`audio.json`)
 
-The audio panel lists every output, input and playback stream PipeWire has, and the microphone widget counts every recording as the microphone in use (the shell's own level meters never count). A platform whose audio runs through its own processing (DSP filter graphs in front of raw devices, say) has nodes that are neither devices nor apps, and its platform package names them in `/usr/share/omarchy-platform/audio.json`; Omarchy ships none, and without it nothing is left out.
+The audio panel lists every output, input and playback stream PipeWire has, and the microphone widget shows when an app actively records from the default input. Paused streams, speaker-monitor captures, and the shell's own level meters are left out. A platform whose audio runs through its own processing (DSP filter graphs in front of raw devices, say) has nodes that are neither devices nor apps, and its platform package names them in `/usr/share/omarchy-platform/audio.json`; Omarchy ships none, and without it nothing is left out.
 
 ```json
 {

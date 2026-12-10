@@ -46,6 +46,9 @@ BarWidget {
 
   PwObjectTracker { objects: root.source ? [root.source] : [] }
 
+  // Link group states are only available while the groups are bound.
+  PwObjectTracker { objects: root.micLinkGroups }
+
   PwNodeLinkTracker {
     id: micLinks
 
