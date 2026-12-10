@@ -48,10 +48,11 @@ if [[ $* == *"/startup-cover.qml" ]]; then
 fi
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
-printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
+printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s decorations-off=%s background=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
-  "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
+  "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${QT_WAYLAND_DISABLE_WINDOWDECORATION-unset}" \
+  "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
@@ -121,6 +122,7 @@ launch_shell() {
   XDG_RUNTIME_DIR="$launch_runtime" \
   OMARCHY_PATH="$shell_root" \
   OMARCHY_SESSION_ID=test-session \
+  QT_WAYLAND_DISABLE_WINDOWDECORATION=0 \
   OMARCHY_TEST_COVER_LOG="$cover_log" \
   OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
   OMARCHY_TEST_QS_LOG="$qs_log" \
@@ -148,8 +150,31 @@ pass "a shell that exits cleanly is left alone"
 [[ $(<"$qs_env_log") == "watcher=1 popup=1 crash-handler-off=1 theme= portal=1 "* ]] ||
   fail "the shell launches with Quickshell's own reloading, crash handler, and portal theme off" "$(<"$qs_env_log")"
 pass "the shell launches with Quickshell's config watcher, reload popup, crash handler, and portal stall off"
+[[ $(<"$qs_env_log") == *" decorations-off=1 "* ]] ||
+  fail "Quickshell starts without a Wayland decorations context" "$(<"$qs_env_log")"
+pass "Quickshell starts without a Wayland decorations context"
 [[ $(<"$qs_env_log") == *"background=$startup_wallpaper "* ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
 pass "the selected wallpaper can decode as soon as Quickshell starts"
+
+run_node_test <<'JS'
+const { readFileSync } = require('fs')
+const { execFileSync } = require('child_process')
+const util = readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
+const methods = ['childEnvPrefix', 'execDetached', 'execArgv'].map(name =>
+  util.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
+).join('\n')
+const child = new Function('Quickshell', methods + '\nreturn { execDetached, execArgv }')({
+  env: () => '',
+  execDetached: ([file, ...args]) => execFileSync(file, args, {
+    stdio: 'pipe',
+    env: { ...process.env, QT_WAYLAND_DISABLE_WINDOWDECORATION: '1' }
+  })
+})
+const probe = 'test -z "${QT_WAYLAND_DISABLE_WINDOWDECORATION+x}"'
+child.execDetached(probe)
+child.execArgv(['bash', '-c', probe])
+pass("apps launched by either Util helper don't inherit Quickshell's decoration setting")
+JS
 
 # The startup cover runs in-process inside omarchy-shell rather than spawning
 # a second Quickshell instance.

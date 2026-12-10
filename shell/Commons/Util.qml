@@ -92,11 +92,14 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
+  readonly property var childAppEnvironment: ({ QT_WAYLAND_DISABLE_WINDOWDECORATION: null })
+
   function childEnvPrefix() {
     var prefix = [
       "env",
       "-u", "MALLOC_CONF",
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
+      "-u", "QT_WAYLAND_DISABLE_WINDOWDECORATION",
       "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
       "-u", "OMARCHY_STARTUP_COVER_IMAGE"
