@@ -1643,3 +1643,14 @@ OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/start-rt" PATH="$start_bin:$ROOT/bin" "$ROO
 grep -q "omarchy models use best text" "$TMP_ROOT/start-notify" ||
   fail "start without a brain did not name the missing brain: $(cat "$TMP_ROOT/start-notify" 2>/dev/null)"
 pass "omarchy-voice start names a missing brain rather than a missing voice model"
+
+printf '%s\n' '{}' >"$HOME/.local/state/omarchy/agent-local/status.json"
+printf '%s\n' da >"$TMP_ROOT/start-language"
+start_status=0
+OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/start-rt" OMARCHY_LANGUAGE_FILE="$TMP_ROOT/start-language" \
+  PATH="$start_bin:$ROOT/bin:$PATH" SHELL=/bin/bash \
+  script -qec "'$ROOT/bin/omarchy-voice' start" /dev/null </dev/null >"$TMP_ROOT/start-terminal" ||
+  start_status=$?
+[[ $start_status == 1 ]] && grep -Fq "No voice model is set up yet." "$TMP_ROOT/start-terminal" ||
+  fail "terminal startup error must stay English with Danish selected" "$(cat "$TMP_ROOT/start-terminal")"
+pass "omarchy-voice start keeps terminal errors in English"
