@@ -43,13 +43,9 @@ Item {
 
   readonly property bool tooltipHovered: visible && opacity > 0 && tooltipHover.hovered
 
-  function hideTooltip() {
-    if (bar) bar.hideTooltip(root)
-  }
-
-  onVisibleChanged: if (!visible) hideTooltip()
-  onOpacityChanged: if (opacity <= 0) hideTooltip()
-  Component.onDestruction: hideTooltip()
+  onVisibleChanged: if (!visible && bar) bar.hideTooltip(root)
+  onOpacityChanged: if (opacity <= 0 && bar) bar.hideTooltip(root)
+  Component.onDestruction: if (bar) bar.hideTooltip(root)
 
   // Run `method` on every live instance of this widget. An IPC target only
   // ever routes to one handler, but a bar surface exists per monitor, so the
