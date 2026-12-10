@@ -430,6 +430,22 @@ omarchy_dock visibility off >/dev/null
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
 
+# The app grid's category slices: games only, everything but games, or both
+# kinds of term at once.
+ROOT="$ROOT" run_node_test <<'JS'
+const dock = requireFromRoot('shell/plugins/dock/DockModel.js')
+const steamGame = ['Game']
+const emulator = ['Game', 'Emulator']
+const editor = ['Development', 'TextEditor']
+const none = undefined
+const pick = (spec) => [steamGame, emulator, editor, none].map(c => dock.matchesCategories(c, dock.categoryFilter(spec)))
+assertDeepEqual(pick(''), [true, true, true, true], 'an empty category slice is every app')
+assertDeepEqual(pick('Game'), [true, true, false, false], 'a category keeps only its apps')
+assertDeepEqual(pick('!Game'), [false, false, true, true], 'a ! category leaves its apps out')
+assertDeepEqual(pick('game, !emulator'), [true, false, false, false], 'categories compare without case and combine')
+assertDeepEqual(dock.categoryFilter("Game;$(id) !Office"), { include: ['game'], exclude: ['office'] }, 'a category slice keeps only plain names')
+JS
+
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT

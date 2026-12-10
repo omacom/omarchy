@@ -434,7 +434,10 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { appGrid.toggle() }
+    function apps(): void { appGrid.toggle("") }
+    // The grid on a slice of the apps by desktop category: "Game" for games
+    // only, "!Game" for everything else (see DockModel.categoryFilter).
+    function appsIn(categories: string): void { appGrid.toggle(categories) }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
