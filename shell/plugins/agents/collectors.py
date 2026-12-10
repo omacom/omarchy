@@ -593,6 +593,10 @@ def read_cached_scan(cache_file: Path, max_age: float, match: dict[str, Any] | N
   return stats
 
 
+# Whether the scan cached_scan runs now is a forced one (`--force`).
+_forced_scan = False
+
+
 def cached_scan(
   agent_id: str,
   sources: Iterable[Any],
@@ -616,9 +620,21 @@ def cached_scan(
   The cache is a pure optimization: any failure in it (an unwritable cache
   root, a lock error, a full disk) degrades to a direct scan and a warning.
   The JSON record is the contract; the cache is not.
+
+  A scan that may reuse nothing (`--force`) runs with _forced_scan set, so
+  the readers under it reread their sources whole.
   """
   sources = list(sources)
   match = dict(match or {})
+
+  def run() -> tuple[dict[str, Any], bool]:
+    global _forced_scan
+    saved, _forced_scan = _forced_scan, max_age <= 0
+    try:
+      return scan()
+    finally:
+      _forced_scan = saved
+
   try:
     cache_file, lock_file = scan_cache_paths(agent_id, sources)
     cached = read_cached_scan(cache_file, max_age, match)
@@ -627,7 +643,7 @@ def cached_scan(
     lock = exclusive_lock(lock_file)
   except Exception as exc:
     warn(f"cache unavailable ({exc}); scanning directly")
-    stats, complete = scan()
+    stats, complete = run()
     return (stats, complete) if with_complete else stats
 
   with lock:
@@ -635,7 +651,7 @@ def cached_scan(
     cached = read_cached_scan(cache_file, max_age, match)
     if cached is not None:
       return (cached, True) if with_complete else cached
-    stats, complete = scan()
+    stats, complete = run()
     if complete:
       try:
         write_json(cache_file, {"schemaVersion": SCAN_CACHE_VERSION, "scanDate": today(), "scannedAtMs": now_ms(), **match, "stats": stats})
@@ -1367,14 +1383,16 @@ def _opencode_forget(index: Path, opened: tuple[int, int] | None) -> None:
       Path(str(index) + suffix).unlink(missing_ok=True)
 
 
-def _opencode_cache(source: Path) -> tuple[sqlite3.Connection, Path, tuple[int, int]] | None:
+def _opencode_cache(source: Path, reread: bool = False) -> tuple[sqlite3.Connection, Path, tuple[int, int]] | None:
   """The shared cache of opencode.db at `source`, up to date and holding one
   read snapshot, with its path and the (st_dev, st_ino) it was opened at, or
   None when the cache can't be used or brought up to date.
 
   Every collector reads opencode.db through it, so it is synced once, by
   whichever comes first, and only when opencode.db or its log changed since
-  (or, inside one refresh, not again at all).
+  (or, inside one refresh, not again at all). With `reread` it is copied
+  whole, once per refresh: a same-size edit to a table with no update time
+  shows in no narrow column.
   """
   # A sync finds the rows that changed by octet_length, new in SQLite 3.43.
   if sqlite3.sqlite_version_info < (3, 43, 0):
@@ -1431,7 +1449,10 @@ def _opencode_cache(source: Path) -> tuple[sqlite3.Connection, Path, tuple[int, 
       replaced = json.loads(stored["stamp"])[0][:2] != stamp[0][:2]
     except (LookupError, TypeError, ValueError):
       replaced = True
-    rebuild = stored.get("version") != OPENCODE_INDEX_VERSION or replaced
+    forced_rebuild = reread and stored.get("forced") != meta["refresh"]
+    rebuild = stored.get("version") != OPENCODE_INDEX_VERSION or replaced or forced_rebuild
+    # The refresh the cache was last copied whole in.
+    meta["forced"] = meta["refresh"] if rebuild else stored.get("forced")
     if not rebuild and (stored.get("stamp") == meta["stamp"] or stored.get("refresh") == meta["refresh"]):
       return conn, index, opened
     conn.create_function("_opencode_slim", 1, _opencode_slim, deterministic=True)
@@ -1454,7 +1475,7 @@ def _opencode_cache(source: Path) -> tuple[sqlite3.Connection, Path, tuple[int, 
   return conn, index, opened
 
 
-def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageRow], bool]:
+def scan_opencode(providers: Iterable[str], accept: Accept, reread: bool = False) -> tuple[list[UsageRow], bool]:
   """Every opencode reply `accept` takes, from both message stores, and
   whether the scan ran to completion.
 
@@ -1468,15 +1489,16 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
   read from the cache every collector shares (_opencode_cache), which reads
   opencode.db read-only, since opencode may be writing right now, and only
   when it changed; from opencode.db itself when the cache can't be used or
-  read. A scan cut short by a database error in opencode.db still hands back
-  what it read, but says it is incomplete, so it is never cached as the
-  whole story.
+  read. With `reread`, or under a forced scan, the cache copies opencode.db
+  whole first, once per refresh. A scan cut short by a database error in
+  opencode.db still hands back what it read, but says it is incomplete, so it
+  is never cached as the whole story.
   """
   db = opencode_db()
   if not db.is_file():
     return [], True
   path = db.resolve()
-  cache = _opencode_cache(path)
+  cache = _opencode_cache(path, reread or _forced_scan)
   if cache is not None:
     conn, index, opened = cache
     rows, error = _opencode_read(conn, providers, accept)
