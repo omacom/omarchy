@@ -181,8 +181,8 @@ PanelWindow {
   readonly property real _barStripSize: bar ? barThickness + gap : 0
   mask: Region {
     item: root.open && (root.yielding || !root.dismissOnOutsideClick) ? card : null
-    width: root.screenW
-    height: root.screenH
+    width: root.open ? root.screenW : 0
+    height: root.open ? root.screenH : 0
   }
 
   // Track every layout change between the bar's contentItem and the
