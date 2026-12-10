@@ -133,7 +133,7 @@ QtObject {
     property color scrim: root.composed("polkit.scrim", "polkit.scrim-alpha", root.background, 0.5)
   }
   readonly property QtObject lock: QtObject {
-    property color background: root.composed("lock.background", "lock.background-alpha", root.background, 0.8)
+    property color background: root.composed("lock.background", "lock.background-alpha", root.background, 1.0)
     property color text: root.pick("lock.text", root.foreground)
     property color placeholder: root.shellValues["lock.placeholder"] ? root.flatColor(root.shellValues["lock.placeholder"], Util.alpha(root.foreground, 0.66)) : Util.alpha(root.foreground, 0.66)
     property color textError: root.pick("lock.text-error", root.urgent)
