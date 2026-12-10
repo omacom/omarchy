@@ -337,3 +337,16 @@ OMARCHY_CPU_SYSFS="$cpus" OMARCHY_APPLE_FAST_RESUME_STATE=/dev/full bash "$hook"
 [[ $(<"$cpus/cpu1/online") == "1" && $(<"$cpus/cpu3/online") == "1" ]] ||
   fail "CPUs stay online if the sleep hook cannot save its recovery state"
 pass "CPUs stay online if the sleep hook cannot save its recovery state"
+
+run_hook pre
+mv "$cpus/cpu3/online" "$cpus/cpu3/offline"
+mkdir "$cpus/cpu3/online"
+run_hook post 2>/dev/null
+[[ $(<"$cpus/cpu1/online") == "1" && -f $state ]] ||
+  fail "a failed CPU restore leaves the recovery record for another attempt"
+rmdir "$cpus/cpu3/online"
+mv "$cpus/cpu3/offline" "$cpus/cpu3/online"
+run_hook post
+[[ $(<"$cpus/cpu3/online") == "1" && $(<"$cpus/cpu2/online") == "0" && ! -e $state ]] ||
+  fail "retry restores the remaining CPU and clears the recovery record"
+pass "a failed CPU restore retains its record until a later post succeeds"

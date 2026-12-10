@@ -23,10 +23,13 @@ case $1 in
     ;;
   post)
     if [[ -f $state ]]; then
-      while read -r online; do
-        echo 1 >"$online" || true
+      restore_failed=0
+      while IFS= read -r online; do
+        echo 1 >"$online" || restore_failed=1
       done <"$state"
-      rm -f "$state"
+      if (( ! restore_failed )); then
+        rm -f "$state"
+      fi
     fi
     ;;
 esac
