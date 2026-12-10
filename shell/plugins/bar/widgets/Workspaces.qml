@@ -135,12 +135,6 @@ BarWidget {
   property string activeMode: "dwindle"
   property bool modeStale: false
 
-  function modeGlyph(mode) {
-    if (mode === "scrolling") return "󰝥"
-    if (mode === "floating") return "󰔶"
-    return "󱓻"
-  }
-
   // A layout only changes through the layout commands, which ask for a refresh,
   // or a config reload, so each workspace's mode is read once and cached rather
   // than running the script on every workspace switch.
@@ -270,7 +264,62 @@ BarWidget {
         Layout.topMargin: firstGuest && root.vertical ? Style.space(6) : 0
 
         bar: root.bar
-        text: shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot))
+        text: slot === root.slots ? "0" : String(slot)
+        active: shown
+        useActiveColor: false
+
+        // Keep the active workspace number visible inside its layout outline.
+        // Circle = scrolling, triangle = floating, square = tiling.
+        Canvas {
+          id: modeOutline
+
+          anchors.centerIn: parent
+          width: 36
+          height: 36
+          visible: shown
+          z: -1
+
+          onPaint: {
+            var ctx = getContext("2d")
+            ctx.reset()
+
+            ctx.strokeStyle = foreground.toString()
+            ctx.lineWidth = 1.8
+            ctx.lineJoin = "round"
+
+            var cx = width / 2
+            var cy = height / 2
+
+            ctx.beginPath()
+            if (root.activeMode === "scrolling") {
+              ctx.arc(cx, cy, 15, 0, 2 * Math.PI)
+            } else if (root.activeMode === "floating") {
+              ctx.moveTo(cx, cy - 17)
+              ctx.lineTo(cx + 18, cy + 18)
+              ctx.lineTo(cx - 18, cy + 18)
+              ctx.closePath()
+            } else {
+              ctx.roundedRect(cx - 16, cy - 16, 32, 32, 3, 3)
+            }
+
+            ctx.stroke()
+          }
+
+          Connections {
+            target: root
+            function onActiveModeChanged() {
+              modeOutline.requestPaint()
+            }
+          }
+
+          Connections {
+            target: modeOutline.parent
+            function onForegroundChanged() {
+              modeOutline.requestPaint()
+            }
+          }
+        }
+
         opacity: occupied || shown ? 1 : 0.5
         horizontalMargin: 6
         verticalPadding: 6
