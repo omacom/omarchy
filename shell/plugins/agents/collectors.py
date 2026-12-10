@@ -621,8 +621,8 @@ def cached_scan(
   root, a lock error, a full disk) degrades to a direct scan and a warning.
   The JSON record is the contract; the cache is not.
 
-  A scan that may reuse nothing (`--force`) runs with _forced_scan set, so
-  the readers under it reread their sources whole.
+  A scan that may reuse nothing (`--force`) runs with _forced_scan set so
+  the OpenCode reader knows to refresh its shared cache.
   """
   sources = list(sources)
   match = dict(match or {})
@@ -1475,7 +1475,7 @@ def _opencode_cache(source: Path, reread: bool = False) -> tuple[sqlite3.Connect
   return conn, index, opened
 
 
-def scan_opencode(providers: Iterable[str], accept: Accept, reread: bool = False) -> tuple[list[UsageRow], bool]:
+def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageRow], bool]:
   """Every opencode reply `accept` takes, from both message stores, and
   whether the scan ran to completion.
 
@@ -1489,8 +1489,8 @@ def scan_opencode(providers: Iterable[str], accept: Accept, reread: bool = False
   read from the cache every collector shares (_opencode_cache), which reads
   opencode.db read-only, since opencode may be writing right now, and only
   when it changed; from opencode.db itself when the cache can't be used or
-  read. With `reread`, or under a forced scan, the cache copies opencode.db
-  whole first, once per refresh. A scan cut short by a database error in
+  read. Under a forced scan, the cache copies opencode.db whole first,
+  once per refresh. A scan cut short by a database error in
   opencode.db still hands back what it read, but says it is incomplete, so it
   is never cached as the whole story.
   """
@@ -1498,7 +1498,7 @@ def scan_opencode(providers: Iterable[str], accept: Accept, reread: bool = False
   if not db.is_file():
     return [], True
   path = db.resolve()
-  cache = _opencode_cache(path, reread or _forced_scan)
+  cache = _opencode_cache(path, _forced_scan)
   if cache is not None:
     conn, index, opened = cache
     rows, error = _opencode_read(conn, providers, accept)
