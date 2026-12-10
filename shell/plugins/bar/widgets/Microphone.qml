@@ -15,6 +15,9 @@ BarWidget {
   readonly property bool muted: viaWpctl ? (!UntypedInput.known || UntypedInput.muted) : (source && source.audio ? source.audio.muted : true)
   readonly property real volume: viaWpctl ? UntypedInput.volume : (source && source.audio ? source.audio.volume : 0)
   readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
+  // Link groups between the source and the capture streams: which streams
+  // record from it, and whether each is carrying audio or is paused.
+  readonly property var micLinkGroups: micLinks.linkGroups
   readonly property var nodeNames: {
     var names = []
     for (var i = 0; i < nodes.length; i++)
@@ -22,18 +25,11 @@ BarWidget {
     return names
   }
 
-  readonly property var activeStreams: {
-    var list = []
-    for (var i = 0; i < nodes.length; i++) {
-      var node = nodes[i]
-      if (!node || !node.isStream || node.isSink !== false || node.audio?.muted) continue
-      // The shell's own level meters, and a platform's audio processing that
-      // records all the time, are not an app using the microphone.
-      if (AudioNodes.isShellLevelMeter(node.name) || AudioNodes.platformHides(node.name, nodeNames)) continue
-      list.push(node)
-    }
-    return list
-  }
+  // Only streams whose link from the source is actively carrying audio count:
+  // a corked stream (an idle echo canceller keeps two) and a stream recording
+  // a sink's monitor are not an app using the microphone.
+  readonly property var activeStreams:
+    AudioNodes.activeRecordingStreams(micLinkGroups, source ? source.id : null, PwLinkState.Active, nodeNames)
 
   readonly property bool inUse: activeStreams.length > 0 && !muted
 
@@ -49,6 +45,12 @@ BarWidget {
   }
 
   PwObjectTracker { objects: root.source ? [root.source] : [] }
+
+  PwNodeLinkTracker {
+    id: micLinks
+
+    node: root.source
+  }
 
   BarIconButton {
     id: button
