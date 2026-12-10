@@ -125,11 +125,14 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 
   const qmlList = { 0: link(recorder, ACTIVE), length: 1 }
   assertDeepEqual(nodes.activeRecordingStreams(qmlList, ACTIVE, skipName), [recorder],
-    'audio reads the array-like list exposed by the QML link tracker')
+    'audio reads active links from an array-like list')
   assertDeepEqual(nodes.activeRecordingStreams([link(recorder, PAUSED)], ACTIVE, skipName), [],
     'audio does not count a corked capture stream')
   assertDeepEqual(nodes.activeRecordingStreams([link({ ...recorder, audio: { muted: true } }, ACTIVE)], ACTIVE, skipName), [],
     'audio does not count a muted capture stream')
+  const meter = { ...recorder, name: 'level-meter', properties: { 'media.category': 'Monitor' } }
+  assertDeepEqual(nodes.activeRecordingStreams([link(meter, ACTIVE), link(recorder, ACTIVE)], ACTIVE, skipName), [recorder],
+    'audio ignores a monitor-category stream alongside an active recording')
   const hiddenStreams = ['quickshell-peak-monitor', 'dsp_capture.mic'].map((name) => link({ ...recorder, name }, ACTIVE))
   assertDeepEqual(nodes.activeRecordingStreams(hiddenStreams, ACTIVE, skipName), [],
     'audio skips the shell level meter and platform-hidden capture streams')

@@ -15,9 +15,16 @@ BarWidget {
   readonly property bool muted: viaWpctl ? (!UntypedInput.known || UntypedInput.muted) : (source && source.audio ? source.audio.muted : true)
   readonly property real volume: viaWpctl ? UntypedInput.volume : (source && source.audio ? source.audio.volume : 0)
   readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
-  // Link groups between the source and the capture streams: which streams
-  // record from it, and whether each is carrying audio or is paused.
-  readonly property var micLinkGroups: micLinks.linkGroups
+  // PwNodeLinkTracker can omit the source's links when a level meter is already attached.
+  readonly property var micLinkGroups: {
+    if (!source || !Pipewire.linkGroups) return []
+    var groups = Pipewire.linkGroups.values
+    var linked = []
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].source === source) linked.push(groups[i])
+    }
+    return linked
+  }
   readonly property var nodeNames: {
     var names = []
     for (var i = 0; i < nodes.length; i++)
@@ -40,15 +47,9 @@ BarWidget {
     else if (source && source.audio) source.audio.muted = !source.audio.muted
   }
 
-  PwObjectTracker { objects: root.source ? [root.source] : [] }
-
-  // Link group states are only available while the groups are bound.
-  PwObjectTracker { objects: root.micLinkGroups }
-
-  PwNodeLinkTracker {
-    id: micLinks
-
-    node: root.source
+  // Bind link states and recording nodes' mute and category properties.
+  PwObjectTracker {
+    objects: [root.source, ...root.micLinkGroups, ...root.micLinkGroups.map(group => group.target)]
   }
 
   BarIconButton {

@@ -78,7 +78,6 @@ function platformHidesNode(name, hints, nodeNames) {
   return false
 }
 
-// The tracker supplies the default input's outgoing links as a QML list.
 function activeRecordingStreams(micLinkGroups, activeState, skipName) {
   var groups = micLinkGroups || []
   var list = []
@@ -87,6 +86,8 @@ function activeRecordingStreams(micLinkGroups, activeState, skipName) {
     if (!group || group.state !== activeState) continue
     var stream = group.target
     if (!stream || !stream.isStream || stream.isSink !== false) continue
+    var category = stream.properties?.["media.category"]
+    if (category === "Monitor" || category === "Manager") continue
     if (stream.audio && stream.audio.muted) continue
     if (skipName(stream.name)) continue
     list.push(stream)
