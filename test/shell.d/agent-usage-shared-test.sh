@@ -1285,19 +1285,9 @@ with contextlib.closing(sqlite3.connect(replacement)) as conn:
 replacement.replace(cached_db)
 check_cached("an opencode store replaced by another file is read again", [("opencode:ses_c", 200, 0), ("opencode:ses_c", 500, 0), ("opencode:ses_c", 4000, 0)])
 
-# A same-size edit to a message table without update times shows in no
-# column the sync compares, so --force reads opencode.db whole, and the
-# collectors of one forced refresh read it once.
-cached_db = work / "legacy.db"
-os.environ["OPENCODE_DB"] = str(cached_db)
-with contextlib.closing(sqlite3.connect(cached_db)) as conn:
-  conn.execute("CREATE TABLE session (id text PRIMARY KEY, parent_id text, time_created integer NOT NULL)")
-  conn.execute("CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL, time_created integer NOT NULL, data text NOT NULL)")
-  conn.execute("INSERT INTO session VALUES ('ses_l', NULL, ?)", (fork_ms,))
-  conn.executemany("INSERT INTO message VALUES (?, 'ses_l', ?, ?)", [("msg_lu", now_ms, asked(now_ms)), ("msg_la", now_ms + 1, step("msg_lu", 100, now_ms + 1))])
-  conn.commit()
-
-
+# A same-size edit that leaves a message's update time shows in no column
+# the sync compares, so --force reads opencode.db whole, and the collectors
+# of one forced refresh read it once.
 def forced_scan():
   # A scan as --force runs it: through cached_scan, reusing nothing.
   def scan():
@@ -1307,19 +1297,33 @@ def forced_scan():
   return stats["rows"], complete
 
 
-oc_scan()
-edit_cached("UPDATE message SET data = ? WHERE id = 'msg_la'", (step("msg_lu", 200, now_ms + 1),))
+edit_cached("UPDATE message SET data = ? WHERE id = 'msg_ca'", (step("msg_cu", 300, now_ms + 1),))
 alone = forced_scan()
-edit_cached("UPDATE message SET data = ? WHERE id = 'msg_la'", (step("msg_lu", 300, now_ms + 1),))
+edit_cached("UPDATE message SET data = ? WHERE id = 'msg_ca'", (step("msg_cu", 400, now_ms + 1),))
 # Later collectors may start more than five minutes into a large refresh.
 os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time() - 301)
 refresh = cached_scan(forced_scan)
 os.environ.pop("OMARCHY_AGENT_USAGE_REFRESH_AT")
+rest = [("opencode:ses_c", 500, 0), ("opencode:ses_c", 4000, 0)]
 check(
   "a forced opencode scan reads opencode.db whole, once per forced refresh",
-  alone == ([("opencode:ses_l", 200, 1)], True) and refresh == (([("opencode:ses_l", 300, 1)], True),) * 2,
+  alone == ([("opencode:ses_c", 300, 0), *rest], True) and refresh == (([("opencode:ses_c", 400, 0), *rest], True),) * 2,
   json.dumps([alone, refresh]),
 )
+
+# A message table without update times is copied whole when opencode.db
+# changes, so a same-size edit to it counts without --force.
+cached_db = work / "legacy.db"
+os.environ["OPENCODE_DB"] = str(cached_db)
+with contextlib.closing(sqlite3.connect(cached_db)) as conn:
+  conn.execute("CREATE TABLE session (id text PRIMARY KEY, parent_id text, time_created integer NOT NULL)")
+  conn.execute("CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL, time_created integer NOT NULL, data text NOT NULL)")
+  conn.execute("INSERT INTO session VALUES ('ses_l', NULL, ?)", (fork_ms,))
+  conn.executemany("INSERT INTO message VALUES (?, 'ses_l', ?, ?)", [("msg_lu", now_ms, asked(now_ms)), ("msg_la", now_ms + 1, step("msg_lu", 100, now_ms + 1))])
+  conn.commit()
+oc_scan()
+edit_cached("UPDATE message SET data = ? WHERE id = 'msg_la'", (step("msg_lu", 200, now_ms + 1),))
+check_cached("a same-size edit to an opencode message without an update time counts", [("opencode:ses_l", 200, 1)])
 os.environ["XDG_CACHE_HOME"] = str(work / "cache")
 os.environ.pop("OPENCODE_DB")
 

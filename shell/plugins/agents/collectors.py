@@ -1318,9 +1318,10 @@ def _opencode_sync(conn: sqlite3.Connection, source: Path, rebuild: bool, meta: 
   snapshot, and record `meta` with it.
 
   The session tables are small and copied whole. A message table is copied
-  whole when the cache has none of its shape (or `rebuild`), and otherwise
-  only its rows whose size or narrow columns differ from the copy's, gone
-  ones dropped: finding those reads no row's `data` past its size.
+  whole when the cache has none of its shape, it has no `time_updated` (a
+  same-size edit would show in no column), or `rebuild`, and otherwise only
+  its rows whose size or narrow columns differ from the copy's, gone ones
+  dropped: finding those reads no row's `data` past its size.
   """
   conn.execute("ATTACH DATABASE ? AS src", (source.as_uri() + "?mode=ro",))
   conn.execute("BEGIN IMMEDIATE")
@@ -1346,7 +1347,7 @@ def _opencode_sync(conn: sqlite3.Connection, source: Path, rebuild: bool, meta: 
     # isn't a JSON object is kept as NULL, which the reader skips like the
     # row itself.
     copy = f"SELECT {key}, {narrow}, octet_length(data), _opencode_slim(CAST(data AS BLOB)) FROM src.{table}"
-    if rebuild or columns("main", table) != ["id", *kept_columns, "bytes", "data"]:
+    if rebuild or "time_updated" not in have or columns("main", table) != ["id", *kept_columns, "bytes", "data"]:
       # The reader finds a session's rows by this index, as in opencode.db.
       order = "seq" if "seq" in have else "time_created" if "time_created" in have else ""
       conn.execute(f"DROP TABLE IF EXISTS main.{table}")
@@ -1391,7 +1392,7 @@ def _opencode_cache(source: Path, reread: bool = False) -> tuple[sqlite3.Connect
   Every collector reads opencode.db through it, so it is synced once, by
   whichever comes first, and only when opencode.db or its log changed since
   (or, inside one refresh, not again at all). With `reread` it is copied
-  whole, once per refresh: a same-size edit to a table with no update time
+  whole, once per refresh: a same-size edit that leaves a row's update time
   shows in no narrow column.
   """
   # A sync finds the rows that changed by octet_length, new in SQLite 3.43.
