@@ -14,6 +14,9 @@ if omarchy-hw-hp-elitebook-x-g2i; then
     # It conflicts with the camera package, and pacman --noconfirm answers a
     # conflict prompt with no, so retire it first.
     omarchy-pkg-drop intel-ipu7-camera
-    omarchy-pkg-add hp-elitebook-x-g2i-camera
+
+    source "$OMARCHY_PATH/install/helpers/ipu7-modules.sh"
+    read -r ipu7_pkg v4l2_pkg < <(omarchy_ipu7_module_packages)
+    omarchy-pkg-add "$ipu7_pkg" "$v4l2_pkg" hp-elitebook-x-g2i-camera
   fi
 fi
