@@ -59,6 +59,10 @@ Item {
     var slice = String(categories || "")
     var sliceChanged = slice !== root.categories
     root.categories = slice
+    // A switch to another slice while open starts clean: no app menu or
+    // uninstall prompt carried over from the apps it was showing.
+    root.menuEntry = null
+    root.uninstallEntry = null
     root.selectedIndex = 0
     if (root.appLibrary) {
       root.appLibrary.refreshIcons()
