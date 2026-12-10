@@ -3959,13 +3959,15 @@ Panel {
         if (compact.window) {
           var windowName = root.windowDisplayTitle(compact.window.title)
           var used = Commons.I18n.formatNumber(Math.round(compact.window.percent * 100))
-          lines.push(compact.resetMs > 0
-            ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
-            : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
           if (compact.window.limit > 0) {
             var left = Commons.I18n.formatNumber(Math.max(0, compact.window.limit - (compact.window.used || 0)))
             var total = Commons.I18n.formatNumber(compact.window.limit)
+            lines.push(Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
             lines.push(Commons.I18n.t("agents.windowCreditsLeft").arg(left).arg(total))
+          } else {
+            lines.push(compact.resetMs > 0
+              ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
+              : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
           }
         }
         if (compact.stale)
