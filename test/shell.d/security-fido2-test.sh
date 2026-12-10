@@ -192,8 +192,8 @@ case "${1:-}" in
       reject "$@"
     fi
     ;;
-  echo)
-    if (( $# != 2 )) || [[ $2 != "FIDO2 authentication test successful" ]]; then
+  -k)
+    if (( $# != 3 )) || [[ $2 != "echo" || $3 != "FIDO2 authentication test successful" ]]; then
       reject "$@"
     fi
     ;;
@@ -381,6 +381,8 @@ grep -Fxq $'sudo\tchmod\t644\t'"$stage_path" "$calls" ||
   fail "FIDO2 setup makes the completed authfile PAM-readable" "$(cat "$calls")"
 grep -Fxq $'sudo\tmv\t-Tf\t'"$stage_path"$'\t'"$authfile" "$calls" ||
   fail "FIDO2 setup atomically publishes the exact privileged stage" "$(cat "$calls")"
+grep -Fxq $'sudo\t-k\techo\tFIDO2 authentication test successful' "$calls" ||
+  fail "FIDO2 setup ignores cached sudo credentials during verification" "$(cat "$calls")"
 ! grep -Fq $'sudo\trm\t' "$calls" ||
   fail "successful setup leaves its cleanup trap inert" "$(cat "$calls")"
 
