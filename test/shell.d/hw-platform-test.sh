@@ -301,6 +301,31 @@ OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,040
 ! OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,0403 14e4:* || fail "omarchy-hw-pci enforces class prefix"
 pass "omarchy-hw-pci matches PCI vendor/device IDs and classes from sysfs"
 
+# Exercise the sysfs fallback independently of any installed supergfxctl.
+hybrid_pci="$test_tmp/pci-hybrid"
+hybrid_bin="$test_tmp/hybrid-bin"
+mkdir -p "$hybrid_bin" "$hybrid_pci/0000:2a:00.0" "$hybrid_pci/0000:41:00.0"
+printf '#!/bin/bash\nexit 1\n' >"$hybrid_bin/omarchy-cmd-present"
+chmod +x "$hybrid_bin/omarchy-cmd-present"
+printf '0x030000\n' >"$hybrid_pci/0000:2a:00.0/class"
+printf '0x1a03\n' >"$hybrid_pci/0000:2a:00.0/vendor"
+printf '0x030000\n' >"$hybrid_pci/0000:41:00.0/class"
+printf '0x10de\n' >"$hybrid_pci/0000:41:00.0/vendor"
+
+hybrid_gpu() {
+  PATH="$hybrid_bin:$test_tmp/$1/bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$hybrid_pci" "$ROOT/bin/omarchy-hw-hybrid-gpu"
+}
+
+! hybrid_gpu x86 || fail "ASPEED management VGA does not count as a second GPU"
+mkdir -p "$hybrid_pci/0000:61:00.0"
+printf '0x030200\n' >"$hybrid_pci/0000:61:00.0/class"
+printf '0x10de\n' >"$hybrid_pci/0000:61:00.0/vendor"
+! hybrid_gpu x86 || fail "two discrete NVIDIA GPUs and an ASPEED BMC are not hybrid on x86"
+hybrid_gpu aarch64 || fail "the NVIDIA-only fallback is preserved on aarch64"
+printf '0x8086\n' >"$hybrid_pci/0000:61:00.0/vendor"
+hybrid_gpu x86 || fail "an Intel GPU and an NVIDIA GPU still pass the fallback"
+pass "hybrid GPU fallback excludes management VGA and x86 NVIDIA-only configurations"
+
 # omarchy-hw-intel-sof matches only Intel SOF DSP classes (0x040100, 0x040380)
 # and skips legacy Intel HD Audio (0x040300) and non-Intel audio controllers.
 sof_legacy="$test_tmp/pci-sof-legacy"

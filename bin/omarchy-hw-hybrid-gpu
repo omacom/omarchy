@@ -8,13 +8,22 @@
 pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 
 multiple_gpus() {
-  local device class count=0
+  local device class vendor count=0 has_non_nvidia=0
 
   for device in "$pci_devices_path"/*; do
-    [[ -r $device/class ]] && read -r class <"$device/class" && [[ $class == 0x03* ]] && ((count += 1))
+    [[ -r $device/class && -r $device/vendor ]] || continue
+    read -r class <"$device/class" && [[ $class == 0x03* ]] || continue
+    read -r vendor <"$device/vendor" && [[ $vendor != "0x1a03" ]] || continue
+
+    ((count += 1))
+    if [[ $vendor != "0x10de" ]]; then
+      has_non_nvidia=1
+    fi
   done
 
-  ((count >= 2))
+  # ASPEED management VGA cannot serve as an iGPU. NVIDIA PCI GPUs on
+  # supported x86 machines are discrete.
+  ((count >= 2)) && { ((has_non_nvidia)) || ! omarchy-hw-x86; }
 }
 
 if omarchy-cmd-present supergfxctl; then
