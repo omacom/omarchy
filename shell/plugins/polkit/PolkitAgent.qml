@@ -541,8 +541,20 @@ Item {
           readonly property bool mirrored: LayoutMirroring.enabled
           readonly property real dotWidth: passwordInput.length > 0 ? passwordDots.contentWidth / passwordInput.length : 0
           readonly property real cursorOffset: dotWidth * passwordInput.cursorPosition
-          readonly property real scrollOffset: Math.max(0, cursorOffset - (width - Style.space(2)))
+          readonly property real visibleWidth: Math.max(0, width - Style.space(2))
+          readonly property real maxScroll: Math.max(0, passwordDots.contentWidth - visibleWidth)
+          property real scrollOffset: 0
           readonly property real caretInset: cursorOffset - scrollOffset
+
+          // Keep the visible dots anchored while the caret stays in view.
+          function revealCaret() {
+            var offset = Math.max(cursorOffset - visibleWidth, Math.min(cursorOffset, scrollOffset))
+            scrollOffset = Math.min(maxScroll, Math.max(0, offset))
+          }
+
+          onCursorOffsetChanged: revealCaret()
+          onVisibleWidthChanged: revealCaret()
+          onMaxScrollChanged: revealCaret()
 
           Rectangle {
             readonly property int offset: passwordField.mirrored ? passwordInput.length - passwordInput.selectionEnd : passwordInput.selectionStart
