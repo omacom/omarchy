@@ -1609,5 +1609,5 @@ extra=$(grep -o '\[.*\]' <<<"$lean_out" | tr -d '[],' | tr ' ' '\n' | grep -vxE 
 [[ -z $extra ]] || fail "Lean proofs rest only on propext, Classical.choice and Quot.sound" "$extra"
 theorems=$(grep -c '^theorem ' "$lean_file" || true)
 proved=$(grep -c "depends on axioms" <<<"$lean_out" || true)
-(( theorems == 14 && proved == 14 )) || fail "Lean proves all 14 universal theorems" "theorems=$theorems axiom reports=$proved"
+(( theorems == 19 && proved == 19 )) || fail "Lean proves all 19 universal theorems" "theorems=$theorems axiom reports=$proved"
 pass "Lean 4: $theorems universal theorems proved for all Nat, 0 sorry, 0 custom axioms, 0 warnings"

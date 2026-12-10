@@ -42,6 +42,18 @@ def appCapMib (ram : Nat) : Option Nat :=
 def oomdSwapLimitPct (zramKib diskKib : Nat) : Nat :=
   clamp ((zramKib + min (diskKib / 10) 4194304) * 100 / (zramKib + diskKib)) 1 90
 
+/-- omarchy-setup-disk-swap: swapfile MiB that tops `ram` up to the 24 GiB floor,
+    kept within 4-16 GiB. (The script does nothing at 24576 MiB or more.) -/
+def diskSwapMib (ram : Nat) : Nat := clamp (24576 - ram) 4096 16384
+
+/-- omarchy-apply-memory-profile: zswap runs only on fast disk swap with no active zram. -/
+def zswapEnabled (disk zram : Nat) (slow : Bool) : Bool :=
+  decide (0 < disk) && decide (zram = 0) && !slow
+
+/-- oomd SwapUsedLimit in percent under zswap, for a swapfile over 16 GiB (KiB sizes);
+    at most 16 GiB (16777216 KiB) is no limit at all (the 90% default stands). -/
+def zswapOomdLimitPct (disk : Nat) : Nat := clamp (16777216 * 100 / disk) 1 90
+
 theorem zram_pos_and_bounds (ram : Nat) :
     0 < ram → 0 < zramMib ram ∧ zramMib ram ≤ 2 * ram ∧ zramMib ram ≤ 8192 := by
   intro h
@@ -134,6 +146,50 @@ theorem oomd_spill_bounded (zram disk : Nat) :
     Nat.mul_div_cancel _ (by decide)
   omega
 
+theorem disk_swap_bounds_and_floor (ram : Nat) :
+    0 < ram → ram < 24576 →
+      4096 ≤ diskSwapMib ram ∧ diskSwapMib ram ≤ 16384 ∧
+        (8192 ≤ ram → 24576 ≤ ram + diskSwapMib ram) := by
+  intro _ _
+  unfold diskSwapMib clamp
+  omega
+
+theorem disk_swap_antitone (r1 r2 : Nat) : r1 ≤ r2 → diskSwapMib r2 ≤ diskSwapMib r1 := by
+  intro h
+  unfold diskSwapMib clamp
+  omega
+
+theorem zswap_zram_mutex (disk zram : Nat) (slow : Bool) :
+    ¬(0 < zram ∧ zswapEnabled disk zram slow = true) := by
+  rintro ⟨hz, he⟩
+  unfold zswapEnabled at he
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at he
+  omega
+
+theorem zswap_oomd_limit_bounds (disk : Nat) :
+    16777216 < disk → 1 ≤ zswapOomdLimitPct disk ∧ zswapOomdLimitPct disk ≤ 90 := by
+  intro _
+  unfold zswapOomdLimitPct clamp
+  omega
+
+/-- Up to 1600 GiB of swapfile the 1% floor never binds, so the limit keeps used swap at or
+    under 16 GiB. Beyond that the 1% floor applies. -/
+theorem zswap_oomd_caps_used_swap (disk : Nat) :
+    16777216 < disk → disk ≤ 1677721600 → disk * zswapOomdLimitPct disk / 100 ≤ 16777216 := by
+  intro h1 h2
+  unfold zswapOomdLimitPct clamp
+  generalize hq : 16777216 * 100 / disk = q
+  have hq1 : 1 ≤ q := by
+    rw [← hq]; exact (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+  have h3 : q * disk ≤ 16777216 * 100 := by
+    rw [← hq]; exact Nat.div_mul_le_self _ _
+  have h4 : disk * max 1 (min 90 q) ≤ 16777216 * 100 :=
+    calc disk * max 1 (min 90 q) ≤ disk * q := Nat.mul_le_mul_left _ (by omega)
+      _ = q * disk := Nat.mul_comm _ _
+      _ ≤ _ := h3
+  have h5 : disk * max 1 (min 90 q) / 100 ≤ 16777216 * 100 / 100 := Nat.div_le_div_right h4
+  omega
+
 /-! Anchors tying the definitions to the figures the shell checks print. -/
 example : memoryLowMib 2048 = 256 := by decide
 example : memoryLowMib 56032 = 3502 := by decide
@@ -141,6 +197,12 @@ example : memoryLowMib 131072 = 4096 := by decide
 example : zramMib 2048 = 4096 := by decide
 -- 8 GiB zram + a 512 GiB hibernation swapfile: 2%, not the 10% an older floor gave.
 example : oomdSwapLimitPct 8388604 536870912 = 2 := by decide
+example : diskSwapMib 4096 = 16384 := by decide
+example : diskSwapMib 12288 = 12288 := by decide
+example : diskSwapMib 16384 = 8192 := by decide
+example : zswapOomdLimitPct 63543040 = 26 := by decide
+-- A 512 GiB hibernation swapfile: 3% (15.4 GiB), where a 20% floor allowed 102 GiB.
+example : zswapOomdLimitPct 536870912 = 3 := by decide
 
 end MemoryProfile
 
@@ -158,3 +220,8 @@ end MemoryProfile
 #print axioms MemoryProfile.reserve_covers_session_and_zram
 #print axioms MemoryProfile.oomd_swap_limit_bounds
 #print axioms MemoryProfile.oomd_spill_bounded
+#print axioms MemoryProfile.disk_swap_bounds_and_floor
+#print axioms MemoryProfile.disk_swap_antitone
+#print axioms MemoryProfile.zswap_zram_mutex
+#print axioms MemoryProfile.zswap_oomd_limit_bounds
+#print axioms MemoryProfile.zswap_oomd_caps_used_swap
