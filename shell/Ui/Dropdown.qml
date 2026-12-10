@@ -67,6 +67,11 @@ Item {
   implicitWidth: Style.spacing.dropdownWidth
   implicitHeight: showLabel && label !== "" ? rowHeight + Style.spacing.huge : rowHeight
 
+  PointerMoveGate {
+    id: pointerGate
+    referenceItem: optionList
+  }
+
   Column {
     anchors.fill: parent
     spacing: Style.spacing.labelGap
@@ -103,7 +108,7 @@ Item {
 
       Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-            || event.key === Qt.Key_Space || event.key === Qt.Key_Down) {
+            || event.key === Qt.Key_Space || event.key === Qt.Key_Down || event.text === "j") {
           popup.opened ? popup.close() : popup.open()
           event.accepted = true
         } else if (event.key === Qt.Key_Escape && popup.opened) {
@@ -139,6 +144,9 @@ Item {
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
+        // CloseOnPressOutsideParent treats a press on the trigger as inside,
+        // so the popup is still open here and a second click collapses it
+        // instead of reopening.
         onClicked: {
           trigger.forceActiveFocus()
           popup.opened ? popup.close() : popup.open()
@@ -149,9 +157,11 @@ Item {
         id: popup
         x: 0
         y: trigger.height + Style.spacing.xxs
+        closePolicy: Popup.CloseOnPressOutsideParent | Popup.CloseOnEscape
         width: trigger.width
-        implicitHeight: Math.min(root.options.length * root.popupRowHeight + Math.max(0, root.options.length - 1) * Style.spacing.labelGap + Style.spacing.xxs,
-                                 root.popupRowHeight * 8 + 7 * Style.spacing.labelGap + Style.spacing.xxs)
+        implicitHeight: Math.min(root.options.length * root.popupRowHeight + Math.max(0, root.options.length - 1) * Style.spacing.labelGap,
+                                 root.popupRowHeight * 8 + 7 * Style.spacing.labelGap)
+                        + topPadding + bottomPadding
         padding: Style.spacing.hairline
         leftPadding: Border.left(root.popupBorderSpec) + Style.spacing.hairline
         rightPadding: Border.right(root.popupBorderSpec) + Style.spacing.hairline
@@ -166,6 +176,7 @@ Item {
         }
 
         onOpened: {
+          pointerGate.reset()
           optionList.currentIndex = Math.max(0, optionList.indexOfValue(root.value))
           optionList.forceActiveFocus()
         }
@@ -178,9 +189,11 @@ Item {
           Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Escape) { popup.close(); event.accepted = true }
             else if (event.key === Qt.Key_Down || event.text === "j") {
+              pointerGate.reset()
               optionList.currentIndex = Math.min(root.options.length - 1, optionList.currentIndex + 1)
               event.accepted = true
             } else if (event.key === Qt.Key_Up || event.text === "k") {
+              pointerGate.reset()
               optionList.currentIndex = Math.max(0, optionList.currentIndex - 1)
               event.accepted = true
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -192,6 +205,12 @@ Item {
           boundsBehavior: Flickable.StopAtBounds
           model: root.options
           currentIndex: -1
+
+          WheelScroll {
+            flickable: optionList
+            stepHeight: root.popupRowHeight
+            gate: pointerGate
+          }
 
           function indexOfValue(v) {
             for (var i = 0; i < root.options.length; i++)
@@ -208,6 +227,7 @@ Item {
           }
 
           delegate: Rectangle {
+            id: optionRow
             required property var modelData
             required property int index
             width: optionList.width
@@ -234,8 +254,14 @@ Item {
               anchors.fill: parent
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
-              onPositionChanged: optionList.currentIndex = parent.index
-              onClicked: optionList.selectCurrent()
+              onPositionChanged: function(mouse) {
+                if (pointerGate.moved(optionRow, mouse))
+                  optionList.currentIndex = optionRow.index
+              }
+              onClicked: {
+                optionList.currentIndex = optionRow.index
+                optionList.selectCurrent()
+              }
             }
           }
         }
