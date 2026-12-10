@@ -75,8 +75,8 @@ mkdir -p "$(dirname "$toggle")"
 resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
 [[ $resolved == "$theme_intro_dir/road.mp4" ]] || fail "OWE can prepare the selected intro while the shell starts" "$resolved"
 [[ ! -e $marker && ! -s $command_log ]] || fail "startup preparation does not consume the login or start playback"
-resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" ANIMATIONS=off "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
-[[ -z $resolved ]] || fail "disabled animations skip startup preparation"
+resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" ANIMATIONS=off "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-enabled)
+[[ -z $resolved ]] || fail "disabled animations skip enabled resolution"
 touch "$toggle"
 resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
 [[ -z $resolved ]] || fail "disabled intros skip startup preparation"
@@ -117,7 +117,7 @@ rm "$marker"
 ready="$test_tmp/owe-ready"
 PATH="$command_bin:$PATH" HOME="$intro_home" XDG_RUNTIME_DIR="$intro_runtime" COMMAND_LOG="$command_log" OWE_READY_FILE="$ready" OWE_READY_AFTER=3 OMARCHY_SESSION_ID=delayed-boot "$ROOT/bin/omarchy-theme-bg-boot-intro"
 [[ $(<"$marker") == "delayed-boot" ]] || fail "waiting for OWE keeps the session consumed"
-grep -Fxq "owe: intro --start first-frame $theme_intro_dir/road.mp4" "$command_log" || fail "a ready OWE starts on the video's first frame without revealing the still"
+grep -Fxq "owe: intro --start first-frame --hold --print-shown $theme_intro_dir/road.mp4" "$command_log" || fail "a ready OWE holds the video on its first frame without revealing the still"
 
 rm -f "$marker" "$ready"*
 : >"$command_log"

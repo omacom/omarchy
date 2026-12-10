@@ -465,7 +465,11 @@ revoke_reset_luks() {
   [[ ${RESET_LUKS_ADDED:-0} == 1 && -n ${RESET_LUKS_AUTH:-} ]] || return 0
   [[ -n ${RESET_LUKS_SLOT:-} ]] || RESET_LUKS_SLOT=$(reset_luks_slot)
   if [[ -n $RESET_LUKS_SLOT ]]; then
-    { cryptsetup luksKillSlot -q --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" "$RESET_LUKS_SLOT" ; } 2>>"$LOG_FILE" || true
+    if [[ ${RESET_LUKS_TPM2:-0} == 1 ]]; then
+      { systemd-cryptenroll --wipe-slot="$RESET_LUKS_SLOT" "$RESET_LUKS_DEVICE" ; } 2>>"$LOG_FILE" || true
+    else
+      { cryptsetup luksKillSlot -q --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" "$RESET_LUKS_SLOT" ; } 2>>"$LOG_FILE" || true
+    fi
   else
     echo "Could not find the reset's throwaway LUKS slot on $RESET_LUKS_DEVICE to revoke; check its keyslots" >>"$LOG_FILE"
   fi
@@ -486,10 +490,17 @@ stage_luks_rekey() {
 
   echo
   gum style "$(omarchy-i18n reset.confirmPassphrase)"
-  local current
+  local current tpm2_active=0
+  if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --active 2>/dev/null; then
+    tpm2_active=1
+  fi
   while true; do
     current=$(gum input --password --placeholder "$(omarchy-i18n reset.passphrasePlaceholder)" --prompt "$(omarchy-i18n reset.passphrasePrompt)") || exit 1
-    if cryptsetup open --test-passphrase --token-type passphrase-only --key-file <(printf '%s' "$current") "$device" 2>/dev/null; then
+    if (( tpm2_active )); then
+      if printf '%s\0' "$current" | "$OMARCHY_PATH/bin/omarchy-luks-tpm2" __verify 2>/dev/null; then
+        break
+      fi
+    elif cryptsetup open --test-passphrase --token-type passphrase-only --key-file <(printf '%s' "$current") "$device" 2>/dev/null; then
       break
     fi
     gum style --foreground 1 "$(omarchy-i18n reset.passphraseWrong "$device")"
@@ -499,13 +510,18 @@ stage_luks_rekey() {
   reset_boot_owner || fail "could not tell how this machine's boot chain is reset"
   RESET_LUKS_AUTH=$current
   RESET_LUKS_DEVICE=$device
+  RESET_LUKS_TPM2=$tpm2_active
   RESET_THROWAWAY=$passphrase
   if [[ $RESET_BOOT == "generic" ]]; then
     # Revoked like the platform's slot if the reset fails before activation.
-    local -a pbkdf_args=()
-    mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$device")
     RESET_LUKS_ADDED=1
-    cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
+    if (( tpm2_active )); then
+      printf '%s\0%s\0' "$current" "$passphrase" | "$OMARCHY_PATH/bin/omarchy-luks-tpm2" __add_passphrase
+    else
+      local -a pbkdf_args=()
+      mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$device")
+      cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
+    fi
   fi
 
   install -d -m 755 "$next$PROVISIONING_DIR"

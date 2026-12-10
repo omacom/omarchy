@@ -19,7 +19,7 @@ An encrypted install has two passwords: one unlocks the drive at boot, the other
 
 ## Passwordless sudo
 
-Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ asks how long to allow access: **15 minutes**, **1 Hour**, **1 Day**, or **Permanently**. A red warning icon appears beside the other indicators in the top bar while access is active. Click it or run the command again to turn access off. You can also pass your own number of minutes (from 1 to 1440) with `omarchy sudo passwordless 30`, or use `omarchy sudo passwordless permanent`.
+Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ asks how long to allow access: **15 minutes**, **1 Hour**, **1 Day**, or **Permanently**. A red warning icon appears beside the other indicators in the top bar while access is active. Click it or run the command again to turn access off. You can also pass your own number of minutes (from 1 to 1440) with `omarchy security passwordless sudo 30`, or use `omarchy security passwordless sudo permanent`.
 
 Timed access expires automatically, including immediately after resuming from a suspend that crossed the deadline. Restarting the computer ends it early. Permanent access survives reboots and stays enabled until you disable it.
 
@@ -33,18 +33,33 @@ Some machines have to start with nobody there to type the disk password: a remot
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 
+## SSH keys
+
+Every computer with a TPM, the security chip built into most laptops since 2016, can have an SSH key of its own, bound to that chip. Nothing secret is ever copied between your computers, and losing a laptop means removing one key. Run `omarchy security ssh key` to see this computer's public key. The first time, it creates one.
+
+The key works without a passphrase or a prompt, and its file is useless on any other machine, so it can't be copied off and used elsewhere. A program running as you on this computer can still use it while it runs. TPM keys are ECDSA, not Ed25519, which GitHub and OpenSSH both accept.
+
+A computer without a TPM, such as an Apple Silicon Mac, gets no key from Omarchy. Bring your own, with a passphrase.
+
+To use the key between your computers, sign in with `gh auth login` to show Publish and Revoke in the SSH menu.
+
+1. Pick _Setup > Security > SSH > Publish SSH Key to GitHub_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
+2. On a computer you want to log in to, pick _Setup > Security > SSH > Allow SSH Logins_ and choose to grab your keys from GitHub.
+3. When you add or retire a computer, pick _Setup > Security > SSH > Sync SSH Keys from GitHub_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone. Each account is pinned to its GitHub account ID, so if someone else ever takes over your username, sync refuses rather than let their keys in. After renaming your own account, sync the new name.
+
+To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke SSH Key on GitHub_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
+
+If every key on a synced account already has local SSH restrictions, sync records its GitHub account ID in a `# omarchy-ssh-sync` comment in `~/.ssh/authorized_keys`. Remove that comment to stop syncing while keeping your restricted keys.
+
+GitHub removes keys that haven't been used with it for a year. A computer that only ever logs in to your other computers will drop off that way, and the next sync removes its access.
+
 ## SSH agent
 
-If your SSH key has a passphrase, you're asked for it every time you `ssh` or `git push`. An SSH agent holds the unlocked key for you, so you type the passphrase once. Omarchy doesn't run one out of the box, but it's one step to turn on:
+On a computer with a TPM, Omarchy runs an SSH agent out of the box: the TPM agent, which holds this computer's key. Other keys you add with `ssh-add` go on to OpenSSH's own agent behind it, so one agent serves both, and you type a key's passphrase once per login.
 
-1. Pick _Setup > Security > SSH Agent_ in the Omarchy menu.
-2. Log out and back in, so every app knows about it.
+If you set up the older gcr agent before, Omarchy left it alone. Pick _Setup > Security > SSH > Switch SSH to TPM_ to move over, then log out and back in. It creates this computer's key, and if `~/.ssh/config` sends ssh to gcr, it points that line at the TPM agent and keeps the old file as `~/.ssh/config.bak`. Run `ssh-add path/to/private-key` after each login to unlock a key that gcr used to unlock from your keyring.
 
-The first time you use a key with a passphrase, a dialog asks for it, with the option to remember it in your keyring so you're not asked again.
-
-To turn it off, pick _Remove > Services > SSH Agent_, and log out and back in.
-
-If you use 1Password for your SSH keys, you don't need this. 1Password has its own agent.
+If you use 1Password for SSH, its `IdentityAgent` line in `~/.ssh/config` sends ssh past this computer's key, and `omarchy security ssh key` says so. Remove that line to use the TPM key, or keep both: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` shows how to let the TPM agent reach 1Password's keys too.
 
 ## The firewall
 
@@ -59,7 +74,7 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 
 Two more things are locked down that you might expect to be open:
 
-- **SSH is off** until you turn it on via _Setup > Security > SSHD_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force).
+- **SSH is off** until you turn it on via _Setup > Security > SSH > Allow SSH Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force). _Stop SSH Logins_ in the same menu turns it off again.
 - **Docker can't open ports to the world by accident.** Omarchy uses the [ufw-docker](https://github.com/chaifeng/ufw-docker) setup to keep your containers from being exposed.
 
 ## Where your software comes from
@@ -90,7 +105,7 @@ You can find the signature for any ISO release by adding `.sig` to its URL, like
 
 Secure Boot makes your computer check that the bootloader (the small program that starts Omarchy) and the kernel are signed before it starts them, so nothing tampered with can load at boot. You don't need it for everyday use, but some games do, like [Fortnite](23-gaming.md#fortnite).
 
-It works on most Intel and AMD PCs. It isn't available on ARM machines (RTX Spark laptops, the DGX Spark, Snapdragon laptops, the Raspberry Pi), Macs, the Steam Deck, or the HP ZBook Ultra G3a 16. The ZBook needs a sleep workaround that conflicts with Secure Boot.
+It works on most Intel and AMD PCs, and on UEFI ARM64 machines with TPM 2.0, ARM SMMU, and the signed ARM64 kernel (`linux-omarchy-efi-signed`, such as supported Snapdragon laptops). It isn't available on Macs, the Raspberry Pi, the Steam Deck, the HP ZBook Ultra G3a 16, or ARM machines without TPM 2.0 or UEFI Secure Boot key management. The ZBook needs a sleep workaround that conflicts with Secure Boot.
 
 The easiest way to set it up is _Setup > Security > Secure Boot_ in the Omarchy menu (`Super + Space`), which walks you through everything below and reopens after each reboot. If that menu item isn't there, Secure Boot isn't available on this install. The steps below are the same thing done by hand.
 
@@ -109,6 +124,7 @@ Then check each of these:
 - **Up to date?** Run `omarchy update` and reboot if it asks you to.
 - **TPM 2.0 and IOMMU on?** In your UEFI settings, turn on **TPM 2.0**, the security chip in your computer (often called Intel PTT or AMD fTPM), and **IOMMU**, which fences off what devices can reach in memory (Intel VT-d or AMD-Vi).
 - **Can you clear the Secure Boot keys?** Your UEFI settings must let you. Some laptops, like many Razer Blades, don't, and can't use Secure Boot yet.
+- **Still on Limine with an MBR disk?** Before Omarchy can switch to systemd-boot for Secure Boot, the disk holding your EFI system partition must use GPT. The switch stops before making changes if it finds MBR (`dos`).
 - **Which bootloader?** Run `omarchy boot backend`. If it says `limine`, you have to use the menu rather than the steps below, because it first moves your computer to systemd-boot, the bootloader Secure Boot needs. That takes two reboots and can't be undone. The move deletes your older snapshots, and Windows may drop off the boot menu, so make sure your computer's own boot menu can start Windows before you begin.
 
 ### Turn on Secure Boot
@@ -123,11 +139,13 @@ Then check each of these:
 
 2. If you've already set up Omarchy Secure Boot and kept its keys, or you manage your keys with `sbctl`, skip to step 3. If you rely on other custom Secure Boot keys, stop here and check with whoever manages those keys. Clearing them can stop another operating system from booting. Otherwise, reboot into your UEFI settings with `systemctl reboot --firmware-setup`, clear all Secure Boot keys as shown in the table below, then save and exit.
 
-3. Back in Omarchy, turn on Secure Boot and reboot:
+3. Back in Omarchy, enroll the Secure Boot keys:
 
    ```bash
    sudo omarchy boot secure enable
    ```
+
+   On the Snapdragon X2 HP OmniBook Ultra 14, reboot straight into UEFI settings with `systemctl reboot --firmware-setup` and set **Secure Boot** to **Enabled** before booting Omarchy. On the first boot immediately after **Clear All Secure Boot Keys**, HP firmware can wipe newly enrolled keys once (even when entering UEFI directly); if UEFI still shows **Platform Key: Not Enrolled**, exit without saving, re-enroll once more, then enable **Secure Boot** in UEFI. On other models, reboot normally.
 
 4. Most computers switch Secure Boot on by themselves after this. If yours doesn't, turn it on in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**.
 
@@ -151,7 +169,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 | **MSI** | _Settings > Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, turn off **Provision Factory Default Keys**, then _Key Management > Delete All Secure Boot Variables_. |
 | **Gigabyte / AORUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Reset to Setup Mode_. Answer no if it offers to **Reset without saving**. |
 | **ASRock** | _Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
-| **HP / OMEN** | _Security > Secure Boot Configuration_: **Clear All Secure Boot Keys**, then confirm when you reboot. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (or _Boot Options_ on OmniBook): **Clear All Secure Boot Keys**, then confirm when you reboot. |
 | **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Leave **Enforce Secure Boot** on. |
 
 ### Windows and BitLocker
