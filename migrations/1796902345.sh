@@ -1,21 +1,25 @@
 echo "Keep Hunk following the Omarchy theme"
 
-config="$HOME/.config/hunk/config.toml"
+config="${XDG_CONFIG_HOME:-$HOME/.config}/hunk/config.toml"
 
 # Dotfile managers may own the file or a parent directory through a symlink.
 # Preserve that layout rather than detaching or editing its target.
 path="$config"
-while [[ $path != "$HOME" && $path != / ]]; do
+while [[ $path != "$HOME" && $path != "/" && $path != "." ]]; do
   if [[ -L $path ]]; then
     echo "Preserving symlink-managed hunk config: $config"
     exit 0
   fi
-  path=$(dirname "$path")
+  if [[ $path != "$config" && -e $path && ! -d $path ]]; then
+    exit 0
+  fi
+  path=$(dirname -- "$path")
 done
 
 # Omarchy ships the config now, so a user with none of their own gets it.
 if [[ ! -e $config ]]; then
-  omarchy-refresh-config hunk/config.toml
+  mkdir -p -- "${config%/*}"
+  cp --update=none -- "$OMARCHY_PATH/config/hunk/config.toml" "$config"
   exit 0
 fi
 
