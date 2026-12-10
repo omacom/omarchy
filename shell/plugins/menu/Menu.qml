@@ -161,7 +161,7 @@ Item {
   property bool searchDivider: false
   property int layoutSerial: 0
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 600, "appearance.font": 600, "update.kernel": 600, "setup.security.ssh": 560, "system.snapshots": 600 })
-  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 560)), panel.roomAcross)
+  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 340)), panel.roomAcross)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
     ? Math.min(cardChrome + (dmenuSecret ? secretLabel.height + contentSpacing : 0) + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.room)
