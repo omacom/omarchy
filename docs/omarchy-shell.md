@@ -453,7 +453,7 @@ elsewhere). The module is an `Item` and receives `bar`, `moduleName`,
 `urgent` / `fontFamily` / `position` / `vertical` / `barSize`, plus
 `run(cmd)`, `showTooltip(t, s)` / `hideTooltip(t)`,
 `requestPopout(o)` / `releasePopout(o)`. To shell-quote arguments for
-`run`, use `Util.shellQuote(v)` from `qs.Commons`.
+`run`, use `Util.shellQuote(v)` from `qs.Commons`. For `showTooltip(t, s)` to appear, `t` must expose a boolean `tooltipHovered` property that is `true` when `showTooltip` is called and stays `true` while the pointer is over `t` (`WidgetButton` handles this automatically).
 
 A module that declares `property string fixedEdge` also receives the edge of itself that stays put when it grows, set by how its section is anchored. Widgets that extend `BarWidget` from `qs.Ui` declare it already.
 

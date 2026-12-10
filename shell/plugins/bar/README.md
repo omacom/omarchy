@@ -176,7 +176,7 @@ Widgets receive `bar` (the shell root), `moduleName` (string), and `settings` (o
 - `bar.vertical` — boolean shortcut
 - `bar.barSize` — 26 horizontal / 28 vertical
 - `bar.run(command)` — fire-and-forget bash exec (quote arguments with `Util.shellQuote` from `qs.Commons`)
-- `bar.showTooltip(target, text)` / `bar.hideTooltip(target)` — shared tooltip popup
+- `bar.showTooltip(target, text)` / `bar.hideTooltip(target)` — shared tooltip popup (`target` must expose a boolean `tooltipHovered` property that stays `true` while hovered; `Bar.qml` checks it synchronously in `showTooltip()` and hides the tooltip once it turns `false`, so set it before calling `showTooltip()` or use `WidgetButton`)
 - `bar.requestPopout(owner)` / `bar.releasePopout(owner)` — one-popup-at-a-time coordinator
 
 First-party bar widgets are manifest-backed just like third-party widgets.
