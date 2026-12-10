@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Print the Hyprland names of the connected mice, one per line
+
+# Touchpads and touchscreens are mice to Hyprland too, and they scroll with
+# two fingers already. A middle-button scroll grip on them would only take the
+# middle click away, so they are left out here.
+mice=$(hyprctl devices -j | jq -r '.mice[].name')
+
+shopt -s nocasematch
+while IFS= read -r mouse; do
+  [[ -n $mouse ]] || continue
+  [[ $mouse =~ touchpad|trackpad|touchscreen ]] && continue
+  printf '%s\n' "$mouse"
+done <<<"$mice"
+shopt -u nocasematch

@@ -18,7 +18,7 @@ NAMES_FILE="$HOME/.local/state/omarchy/toggles/hypr/middle-scroll-mice"
 ACTION="${1:-toggle}"
 
 mice() {
-  hyprctl devices -j | jq -r '.mice[].name'
+  omarchy-hw-mice
 }
 
 apply_scroll() {
@@ -29,7 +29,10 @@ apply_scroll() {
   if [[ $enabled == true ]]; then
     hyprctl eval "hl.device({ name = \"$quoted\", scroll_method = \"on_button_down\", scroll_button = 274 })" >/dev/null
   else
-    hyprctl eval "hl.device({ name = \"$quoted\", scroll_method = \"\", scroll_button = 0 })" >/dev/null
+    # Only the scroll grip is cleared. The device's own scroll_method and
+    # scroll_button are left alone, so a trackball or a mouse with a custom
+    # scroll button keeps its settings.
+    hyprctl eval "hl.device({ name = \"$quoted\", scroll_method = \"\" })" >/dev/null
   fi
 }
 
@@ -63,12 +66,16 @@ enable() {
 disable() {
   local name
 
-  while IFS= read -r name; do
-    [[ -n $name ]] || continue
-    apply_scroll "$name" false
-  done < <(mice)
+  # Only the mice this feature touched are reset. Running the toggle off when
+  # it was never on must not change any pointer's scrolling.
+  if [[ -f $NAMES_FILE ]]; then
+    while IFS= read -r name; do
+      [[ -n $name ]] || continue
+      apply_scroll "$name" false
+    done <"$NAMES_FILE"
+    rm -f "$NAMES_FILE"
+  fi
 
-  rm -f "$NAMES_FILE"
   omarchy-toggle "$FLAG" off
 
   omarchy-notification-send -g 󰇽 "$(omarchy-i18n input.middleScrollDisabled)"
