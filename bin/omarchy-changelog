@@ -235,7 +235,6 @@ show_text() {
   local data installed locale release tag date shown label choice current=0 i
   local tags=() headings=() rows=()
 
-  source omarchy-restart-gum
   data=$(print_data) || exit 1
   if [[ $(jq -r '.offline' <<<"$data") == "true" ]]; then
     echo "$(omarchy-i18n changelog.offline)" >&2
