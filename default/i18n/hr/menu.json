@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -224,12 +212,6 @@
   "appearance.dock": {
     "label": "Dok"
   },
-  "appearance.dock.autohide": {
-    "label": "Auto-sakrij dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Uvijek vidljiv dock"
-  },
   "appearance.dock.position": {
     "label": "Položaj docka"
   },
@@ -257,9 +239,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Plutanje"
-  },
-  "appearance.unlock": {
-    "label": "Otključaj"
   },
   "trigger.toggle": {
     "label": "Prebaci"
@@ -390,9 +369,6 @@
   "setup.default": {
     "label": "Zadane postavke"
   },
-  "agent": {
-    "label": "Agent"
-  },
   "setup.default.browser": {
     "label": "Preglednik",
     "title": "Zadani preglednik"
@@ -455,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -500,13 +476,8 @@
     "label": "Otisak prsta"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Sigurnosni ključ",
+    "description": "Koristite YubiKey ili drugi FIDO2 ključ za sudo i administratorske upite"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -644,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -673,33 +644,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -725,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -845,16 +789,10 @@
     "label": "Otisak prsta"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sigurnosni ključ"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -883,38 +821,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -941,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1063,9 +974,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1160,16 +1068,18 @@
     "label": "Isključi zaslon prijenosnika"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Uključi zrcaljenje zaslona"
+    "label": "Uključi zrcaljenje"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Isključi zrcaljenje zaslona"
+    "label": "Isključi zrcaljenje"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Prebaci na hibridni GPU"
+    "label": "Prebaci na dGPU",
+    "description": "Omogući hibridni namjenski GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Prebaci na integrirani GPU"
+    "label": "Prebaci na iGPU",
+    "description": "Koristi samo integrirani GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Omogući dodirnu plohu"
@@ -1200,15 +1110,6 @@
   },
   "setup.keyboard.input-methods": {
     "label": "Metode unosa"
-  },
-  "install.ai.herdr": {
-    "label": "Herdr Desktop"
-  },
-  "install.ai.amp": {
-    "label": "Amp Desktop"
-  },
-  "remove.ai.amp": {
-    "label": "Amp Desktop"
   },
   "install.service.notion": {
     "label": "Notion"
@@ -1260,12 +1161,6 @@
   "update.games": {
     "label": "Game Vibes igre"
   },
-  "install.ai.antigravity": {
-    "label": "Antigravity Desktop"
-  },
-  "remove.ai.antigravity": {
-    "label": "Antigravity Desktop"
-  },
   "setup.network.hostname": {
     "label": "Ime računala"
   },
@@ -1277,5 +1172,380 @@
   },
   "install.service.dingtalk": {
     "label": "DingTalk"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Radna površina"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr Desktop"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Ukloni"
+  },
+  "remove.ai.desktop": {
+    "label": "Desktop",
+    "title": "Ukloni"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Ukloni"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Snimke"
+  },
+  "system.snapshots.restore": {
+    "label": "Vrati ovu snimku"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Prijava bez lozinke"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Vidljivost Docka"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Prikaži Dock"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Sakrij Dock uz aplikaciju"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Sakrij Dock"
+  },
+  "install.gaming.tools": {
+    "label": "Alati za igre",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "Alati za igre",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Onemogući Dock"
+  },
+  "update.process.browser": {
+    "label": "Preglednik"
+  },
+  "setup.region.edition": {
+    "label": "Izdanje",
+    "description": "Kineske ili globalne aplikacije, prečaci i zrcala"
+  },
+  "setup.region.edition.global": {
+    "label": "Globalno"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Pozadina Docka"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Prozirni Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Staklasti Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatski Dock"
+  },
+  "system.tiny": {
+    "label": "Ponovno pokreni u Tiny",
+    "description": "Samo Hyprland, za malo memorije ili kao način povratka. Ništa se ne zaključava pri mirovanju. Do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Sigurno pokretanje"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Objavi SSH ključ na GitHubu",
+    "description": "Stvorite SSH ključ ovog računala i dodajte ga na GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Opozovi SSH ključ na GitHubu",
+    "description": "Izbrišite SSH ključ ovog ili izgubljenog računala s GitHuba"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinkroniziraj SSH ključeve s GitHuba",
+    "description": "Dopustite prijavu ovdje SSH ključevima s GitHuba i uklonite one uklonjene ondje"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Dopusti SSH prijave",
+    "description": "Dopustite drugim računalima prijavu na ovo putem SSH-a s ovlaštenim ključem"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Zaustavi SSH prijave",
+    "description": "Isključite SSH poslužitelj i zatvorite njegov port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Prebaci SSH na TPM",
+    "description": "Zamijenite gcr-ov SSH agent TPM agentom koji drži ključ ovog računala"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Isključi gcr SSH agent",
+    "description": "Zaustavite gcr-ov SSH agent kako bi SSH koristio onaj koji sami postavite"
+  },
+  "appearance.voice-effect": {
+    "label": "Glasovni efekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonijske vrpce"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo pomrčine"
+  },
+  "setup.default.voice": {
+    "label": "Glas",
+    "title": "Zadani glas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Žena"
+  },
+  "setup.default.voice.man": {
+    "label": "Muškarac"
   }
 }

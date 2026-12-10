@@ -80,6 +80,45 @@ assert_image "an omarchy_hooks.conf from before the package still keeps it out" 
 # the prompt since 26.134.222-3. Refusing it would switch a German prompt back
 # to US, and a passphrase typed in German would no longer unlock.
 assert_image "an omarchy_hooks.conf from before the package keeps a Latin layout at the prompt" de "$latin" "" "$test_tmp/stale_hooks.conf"
+# Serbian Latin types Latin letters, so both hooks keep vconsole.conf in the
+# initramfs; Serbian Cyrillic (rs without a latin variant) stays out.
+rs_latin_out=$(
+  set +u
+  printf 'KEYMAP=sr-latin\nXKBLAYOUT=rs\nXKBVARIANT=latin\n' >"$vconsole"
+  FILES=()
+  add_file() { printf '%s\n' "${2:-$1}"; }
+  source "$test_tmp/omarchy_hooks.conf"
+  source "$test_tmp/omarchy_vconsole.conf"
+  for file in "${FILES[@]}"; do add_file "$file"; done
+)
+[[ $rs_latin_out == "$vconsole" ]] || fail "Serbian Latin stays in FILES" "got: $rs_latin_out"
+pass "Serbian Latin stays in FILES"
+
+rs_latin_hook_out=$(
+  set +u
+  printf 'KEYMAP=sr-latin\nXKBLAYOUT=rs\nXKBVARIANT=latin\n' >"$vconsole"
+  FILES=()
+  add_file() { printf '%s\n' "${2:-$1}"; }
+  source "$test_tmp/omarchy_vconsole.conf"
+  plymouth_build() { local FILES=(); add_file "$vconsole"; }
+  plymouth_build
+)
+[[ $rs_latin_hook_out == "$vconsole" ]] || fail "omarchy_vconsole.conf allows Serbian Latin with empty FILES" "got: $rs_latin_hook_out"
+pass "omarchy_vconsole.conf allows Serbian Latin with empty FILES"
+
+rs_cy_out=$(
+  set +u
+  printf 'KEYMAP=sr-cy\nXKBLAYOUT=rs\n' >"$vconsole"
+  FILES=()
+  add_file() { printf '%s\n' "${2:-$1}"; }
+  source "$test_tmp/omarchy_hooks.conf"
+  source "$test_tmp/omarchy_vconsole.conf"
+  plymouth_build() { local FILES=(); add_file "$vconsole"; }
+  plymouth_build
+  for file in "${FILES[@]}"; do add_file "$file"; done
+)
+[[ -z $rs_cy_out ]] || fail "Serbian Cyrillic stays out of the initramfs" "got: $rs_cy_out"
+pass "Serbian Cyrillic stays out of the initramfs"
 
 # The file is refused wherever a hook copies it from.
 printf 'XKBLAYOUT=ru\n' >"$vconsole"
