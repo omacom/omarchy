@@ -824,6 +824,10 @@ Panel {
   function summonSpeedTest() {
     controller.hide()
     cancelPasswordPrompt()
+    // Release the periodic scanner immediately rather than waiting for the
+    // close fade, so Quickshell cannot arm a fresh scan after the speed test
+    // launcher aborts the in-flight one.
+    releaseScanner()
     var connection = ""
     if (info.type === "wifi") connection = info.ssid || "Wi-Fi"
     else if (info.type === "ethernet") connection = Commons.I18n.t("network.ethernet")
