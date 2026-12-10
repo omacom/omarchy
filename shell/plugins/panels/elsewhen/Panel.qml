@@ -252,10 +252,15 @@ Panel {
     dropAnimation.restart()
   }
 
+  // The drag is cleared before the new order lands: the reorder rebuilds every
+  // row, and rows built while the drag is still held start shifted and then
+  // ease back to their slots once it clears.
   function commitRowDrag() {
-    if (dragIndex >= 0 && dragTarget >= 0 && dragTarget !== dragIndex)
-      persistSettings({ cities: Model.serializeCities(Model.moveZone(zones, dragIndex, dragTarget)), zones: undefined })
+    var from = dragIndex
+    var to = dragTarget
     cancelRowDrag()
+    if (from >= 0 && to >= 0 && to !== from)
+      persistSettings({ cities: Model.serializeCities(Model.moveZone(zones, from, to)), zones: undefined })
   }
 
   function cancelRowDrag() {
