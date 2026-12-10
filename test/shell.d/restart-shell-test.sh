@@ -101,6 +101,14 @@ case " $* " in
     printf '%s\n' "${OMARCHY_TEST_TRANSIENT_ENV-unset}" >"$OMARCHY_TEST_QS_ENV_LOG"
     printf '303\n' >"$OMARCHY_TEST_QS_STATE"
     [[ ! -f $strays ]] || cp "$strays" "$strays.at-launch"
+    if [[ -n ${OMARCHY_TEST_LOCK_LOG:-} ]]; then
+      if [[ -f $XDG_RUNTIME_DIR/omarchy-restart-shell.lock ]] &&
+        ! flock -n "$XDG_RUNTIME_DIR/omarchy-restart-shell.lock" true 2>/dev/null; then
+        printf 'launch:held\n' >>"$OMARCHY_TEST_LOCK_LOG"
+      else
+        printf 'launch:unlocked\n' >>"$OMARCHY_TEST_LOCK_LOG"
+      fi
+    fi
     ;;
 esac
 SH
@@ -143,6 +151,14 @@ cat >"$restart_bin/systemctl" <<'SH'
 if [[ ${1:-} == "--user" && ${2:-} == "show-environment" ]]; then
   printf 'OMARCHY_PATH=%s\n' "$OMARCHY_TEST_SESSION_PATH"
 elif [[ ${1:-} == "--user" && ${2:-} == "try-restart" ]]; then
+  if [[ -n ${OMARCHY_TEST_LOCK_LOG:-} ]]; then
+    if [[ -f $XDG_RUNTIME_DIR/omarchy-restart-shell.lock ]] &&
+      flock -n "$XDG_RUNTIME_DIR/omarchy-restart-shell.lock" true 2>/dev/null; then
+      printf 'invitations:released\n' >>"$OMARCHY_TEST_LOCK_LOG"
+    else
+      printf 'invitations:held\n' >>"$OMARCHY_TEST_LOCK_LOG"
+    fi
+  fi
   exit 0
 else
   exit 1
@@ -195,6 +211,7 @@ OMARCHY_TEST_IPC_LOG="$ipc_log" \
 OMARCHY_TEST_SESSION_PATH="$restart_root" \
 OMARCHY_TEST_TRANSIENT_ENV=leaked \
 OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" \
+OMARCHY_TEST_LOCK_LOG="$test_tmp/lock.log" \
   timeout 5 "$ROOT/bin/omarchy-restart-shell"
 
 if kill -0 "$restart_pid_one" 2>/dev/null; then
@@ -215,6 +232,8 @@ grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || 
 grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null || fail "restart checks readiness in the session checkout"
 pass "restart replaces duplicate shell instances from the session checkout"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
+[[ $(<"$test_tmp/lock.log") == $'launch:held\ninvitations:released' ]] ||
+  fail "restart holds its advisory lock during relaunch and releases it before invitations" "$(cat "$test_tmp/lock.log")"
 pass "restart waits for notification readiness before one-time update hooks"
 
 : >"$restart_log"

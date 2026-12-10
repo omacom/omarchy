@@ -25,6 +25,37 @@ if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   [[ -n $hypr_dir ]] && export HYPRLAND_INSTANCE_SIGNATURE=${hypr_dir##*/}
 fi
 
+# Hold an advisory lock across the entire restart — before checking the session
+# lock or notification state — so a queued restart re-checks the live session
+# once the first finishes, and notification callers hitting ServiceUnknown can
+# wait for the new shell instead of failing immediately.
+restart_lock_fd=""
+cover_pid=""
+cover_socket=""
+
+release_restart_lock() {
+  if [[ -n $restart_lock_fd ]]; then
+    flock -u "$restart_lock_fd" 2>/dev/null || true
+    exec {restart_lock_fd}>&-
+    restart_lock_fd=""
+  fi
+}
+
+cleanup() {
+  release_restart_lock
+  if [[ -n $cover_pid ]]; then
+    echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+restart_runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+if [[ -d $restart_runtime_dir && -w $restart_runtime_dir ]]; then
+  if exec {restart_lock_fd}>"$restart_runtime_dir/omarchy-restart-shell.lock"; then
+    flock -x "$restart_lock_fd" 2>/dev/null || true
+  fi
+fi
+
 # Restarting a live lock client would kill the lock screen and strand the
 # session behind Hyprland's failsafe. But a LOCK session without an active
 # locker — the shell died, or the launcher relaunched a fresh instance
@@ -95,7 +126,6 @@ if (( relock == 0 )); then
   rm -f "$cover_socket"
   quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
-  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 
   deadline=$((SECONDS + 2))
   while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ ! -S $cover_socket ]]; do
@@ -195,6 +225,8 @@ if (( notifications_were_running )); then
     exit 1
   fi
 fi
+
+release_restart_lock
 
 # Invitation toasts (like Voxtype/fingerprint setup) die with the old
 # shell, and their notify-send waiters hang forever: the dying server

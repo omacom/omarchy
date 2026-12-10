@@ -314,10 +314,48 @@ notify_cmd=(
   "$expire_timeout"
 )
 
-if ((print_id)); then
+# Retry briefly when org.freedesktop.Notifications has no D-Bus owner (e.g.
+# during a shell restart). If omarchy-restart-shell is actively holding its
+# lock, wait for it to finish before retrying; otherwise bound retries tightly
+# so callers without a notification daemon still fail promptly.
+is_service_unavailable() {
+  [[ $1 == *"The name is not activatable"* ||
+    $1 == *"was not provided by any .service files"* ||
+    $1 == *"ServiceUnknown"* ]]
+}
+
+call_notify() {
+  status=0
+  out=$("${notify_cmd[@]}" 2>&1) || status=$?
+  ((status == 0))
+}
+
+restart_lock="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-restart-shell.lock"
+waited_for_restart=0
+retries=20
+status=0
+out=""
+
+while ! call_notify; do
+  is_service_unavailable "$out" || break
+
+  if ((!waited_for_restart)) && [[ -f $restart_lock ]] && ! flock -n "$restart_lock" true 2>/dev/null; then
+    waited_for_restart=1
+    flock -s -w 15 "$restart_lock" true 2>/dev/null || true
+    continue
+  fi
+
+  ((retries > 0)) || break
+  retries=$((retries - 1))
+  sleep 0.1
+done
+
+if ((status != 0)); then
+  if [[ -n $out ]]; then
+    printf '%s\n' "$out" >&2
+  fi
+  exit "$status"
+elif ((print_id)); then
   # busctl prints the UINT32 return as "u <id>"; emit just the id.
-  out=$("${notify_cmd[@]}")
   printf '%s\n' "${out##* }"
-else
-  "${notify_cmd[@]}" >/dev/null
 fi
