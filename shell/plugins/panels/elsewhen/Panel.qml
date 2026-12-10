@@ -33,15 +33,15 @@ Panel {
   // `cities` once written; until then the older `zones` string.
   readonly property var zones: Model.parseCities(setting("cities", null), setting("zones", ""))
   readonly property var zoneIds: zones.map(function(z) { return z.id })
-  readonly property var zoneKeys: zones.map(function(z) { return Model.factsKey(z) })
+  readonly property var rowKeys: Model.rowKeys(zones)
 
   // The rows' model, keyed by city and kept in step with zones by moves,
   // inserts and removals, never a reset: a reorder moves each row's delegate
   // instead of rebuilding it, so nothing on the row starts over.
   ListModel { id: rowModel }
-  onZoneKeysChanged: syncRowModel()
+  onRowKeysChanged: syncRowModel()
   function syncRowModel() {
-    var keys = zoneKeys
+    var keys = rowKeys
     for (var i = rowModel.count - 1; i >= 0; i--)
       if (keys.indexOf(rowModel.get(i).key) < 0) rowModel.remove(i)
     for (var j = 0; j < keys.length; j++) {
@@ -51,9 +51,6 @@ Panel {
       if (at < 0) rowModel.insert(j, { key: keys[j] })
       else if (at !== j) rowModel.move(at, j, 1)
     }
-    // A saved list can have repeated keys. Drop surplus copies after matching.
-    if (rowModel.count > keys.length)
-      rowModel.remove(keys.length, rowModel.count - keys.length)
   }
   // Never written: the first probe seeds the list around the local zone.
   readonly property bool needsSeed: zones.length === 0
