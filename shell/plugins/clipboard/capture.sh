@@ -161,7 +161,11 @@ image/*) emit_image "$1" cat || printf '{"type":"disarm"}\n'; exit 0 ;;
         .type == $entry.type
         and (if .type == "image" then .path == $entry.path else .text == $entry.text end)))
   ' 3<&0 < <(trap 'rm -f -- "$tmp"' EXIT; capture_current) >/dev/null; then
-    wl-copy --clear </dev/null
+    # A new offer can arrive during the transfer. Check the types again
+    # before clearing, though equal types cannot identify the owner.
+    if after=$(timeout 2s wl-paste --list-types 2>/dev/null) && [[ $after == "$types" ]]; then
+      wl-copy --clear </dev/null
+    fi
   fi
   ;;
 *) capture_current ;;

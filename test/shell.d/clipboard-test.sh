@@ -500,13 +500,18 @@ cat >"$TMPDIR/bin/wl-paste" <<'SH'
 if [[ $1 == "--list-types" ]]; then
   [[ ${WL_PASTE_STALL:-} == "list-types" ]] && sleep 10
   [[ ${WL_PASTE_EMPTY:-} == "1" ]] && exit 1
-  printf '%b' "${WL_PASTE_TYPES:-text/plain\n}"
+  if [[ -n ${WL_PASTE_READ_MARKER:-} && -f $WL_PASTE_READ_MARKER ]]; then
+    printf '%b' "$WL_PASTE_CHANGED_TYPES"
+  else
+    printf '%b' "${WL_PASTE_TYPES:-text/plain\n}"
+  fi
 elif [[ $1 == "--type" && $2 == "text" ]]; then
   [[ ${WL_PASTE_STALL:-} == "text" ]] && sleep 10
   if [[ ${WL_PASTE_STALL:-} == "text-midway" ]]; then
     printf 'first half '
     sleep 10
   fi
+  [[ -z ${WL_PASTE_READ_MARKER:-} ]] || touch "$WL_PASTE_READ_MARKER"
   printf '%s' "${WL_PASTE_TEXT:-terminal copy}"
 elif [[ $1 == "--type" && $2 == "image/png" ]]; then
   printf '%s' "sample image"
@@ -549,6 +554,11 @@ printf '%s' '[{"type":"text","text":"terminal copy"}]' |
   WL_PASTE_TEXT="new copy" WL_COPY_OUT="$TMPDIR/unrelated-clear" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" --clear-matching
 [[ ! -e "$TMPDIR/unrelated-clear" ]] || fail "clipboard leaves a newer unrelated offer available"
 pass "clipboard leaves a newer unrelated offer available"
+
+printf '%s' '[{"type":"text","text":"terminal copy"}]' |
+  WL_PASTE_READ_MARKER="$TMPDIR/first-read" WL_PASTE_CHANGED_TYPES='text/plain\nx-kde-passwordManagerHint\n' WL_COPY_OUT="$TMPDIR/stale-clear" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" --clear-matching
+[[ -f "$TMPDIR/first-read" && ! -e "$TMPDIR/stale-clear" ]] || fail "clipboard preserves a sensitive copy made during the matching transfer"
+pass "clipboard preserves a sensitive copy made during the matching transfer"
 
 printf '%s' '[{"type":"text","text":"terminal copy"}]' |
   WL_PASTE_TYPES='image/png\ntext/plain\n' WL_COPY_ARGS_OUT="$TMPDIR/mixed-clear-args" WL_COPY_OUT="$TMPDIR/mixed-clear-out" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" --clear-matching
