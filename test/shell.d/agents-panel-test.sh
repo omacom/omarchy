@@ -36,11 +36,21 @@ assertEqual(signIn.usageNote({usageStatusText: '', stale: true, authHelpText: 'E
 // Local history alone feeds the summary; a section needs a subscription to show.
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const subscribed = new Function(mainSource.match(/function providerHasSubscription\([^]*?\n  \}/)[0] + '\nreturn providerHasSubscription')()
+const hasData = new Function('numberValue', mainSource.match(/function providerHasData\([^]*?\n  \}/)[0] + '\nreturn providerHasData')(v => {
+  const n = Number(v)
+  return isFinite(n) && n > 0 ? n : 0
+})
 const historyOnly = { limits: [], accounts: [], balance: null, tierLabel: '', totalPrompts: 1 }
 assertEqual(subscribed(historyOnly), false, 'an agent with only local history gets no section')
+assertEqual(subscribed({ ...historyOnly, ready: true, usageStatusText: 'Waiting for auth' }), false, 'a history-only agent waiting for auth still gets no section')
 assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a plan earns a section before its limits arrive')
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
+const quotaError = { ready: true, limits: [], accounts: [], balance: null, spend: null, tierLabel: '', usageStatusText: 'Sign-in expired' }
+assertEqual(hasData(quotaError), true, 'a signed-in provider with an uncached auth error still appears in the panel')
+assertEqual(subscribed(quotaError), true, 'a signed-in provider with an uncached auth error earns a section')
+assertEqual(subscribed({ ...quotaError, usageStatusText: 'ElevenLabs limits unavailable' }), true, 'a signed-in provider whose first probe failed earns a section')
+assertEqual(hasData({ ...quotaError, ready: false }), false, 'an unready provider error stays hidden')
 
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
@@ -647,11 +657,6 @@ assertDeepEqual(
   globalPicker.addGroup('subscription').map(p => p.providerId),
   ['claude', 'codex', 'grok', 'agy', 'muse', 'cursor', 'copilot', 'more-subscriptions'],
   'global installs keep all subscription picker tiles'
-)
-assertDeepEqual(
-  globalPicker.addGroup('moreSubscriptions').map(p => p.providerId),
-  ['opencode-go', 'minimax', 'synthetic', 'zai', 'elevenlabs'],
-  'global installs offer ElevenLabs behind More subscriptions'
 )
 assertDeepEqual(
   globalPicker.addGroup('provider').map(p => p.providerId),

@@ -248,13 +248,15 @@ Item {
   }
 
   // The panel gives a section only to an agent with a subscription to show:
-  // limits, a balance, spend, a plan, or accounts. Local history alone still counts
-  // toward the summary, but would leave an empty section.
+  // limits, a balance, spend, a plan, accounts, or an active auth/limit error
+  // (excluding "Waiting for auth" on local-history-only agents). Local history
+  // alone still counts toward the summary, but would leave an empty section.
   readonly property var subscribedProviders: enabledProviders.filter(providerHasSubscription)
 
   function providerHasSubscription(p) {
     return (p.limits && p.limits.length > 0) || (p.accounts && p.accounts.length > 0)
       || !!p.balance || !!p.spend || p.tierLabel !== ""
+      || (p.ready === true && !!p.usageStatusText && p.usageStatusText !== "Waiting for auth")
   }
 
   // ----------------------------------------------------------------- order
@@ -438,14 +440,14 @@ Item {
 
   // All-time keeps a quiet day from hiding an agent; today's counts admit a
   // machine whose only source is history.jsonl, which knows nothing older. A
-  // signed-in agent with a plan shows before its first numbers arrive, so a
-  // lapsed sign-in still has somewhere to say so.
+  // signed-in agent with a plan or an active error status shows before its
+  // first numbers arrive, so a lapsed sign-in still has somewhere to say so.
   function providerHasData(p) {
     return numberValue(p.totalPrompts) > 0 || numberValue(p.totalSessions) > 0
       || numberValue(p.activeDays) > 0 || numberValue(p.todayPrompts) > 0
       || numberValue(p.todaySessions) > 0 || (p.limits && p.limits.length > 0)
       || (p.accounts && p.accounts.length > 0) || !!p.balance || !!p.spend
-      || (p.ready === true && p.tierLabel !== "")
+      || (p.ready === true && (p.tierLabel !== "" || (!!p.usageStatusText && p.usageStatusText !== "Waiting for auth")))
   }
 
   // A prepaid agent's credit ledger. Like rate limits, the balance is
