@@ -69,10 +69,24 @@ pass "a concurrent refresh does not start collectors"
 
 # An account operation carries an explicit scope and --force. Preserve it by
 # waiting for the active scan, then collecting with the requested arguments.
-HOME="$TEST_HOME" OMARCHY_PATH="$FAKE_OMARCHY" XDG_STATE_HOME="" \
+real_flock=$(command -v flock)
+flock_bin="$TEST_HOME/flock-bin"
+flock_wait="$TEST_HOME/flock-wait"
+mkdir -p "$flock_bin"
+mkfifo "$flock_wait"
+cat >"$flock_bin/flock" <<'EOF'
+#!/bin/bash
+if [[ ${1:-} != "-n" ]]; then
+  printf 'waiting\n' >"$FAKE_FLOCK_WAIT"
+fi
+exec "$FAKE_REAL_FLOCK" "$@"
+EOF
+chmod +x "$flock_bin/flock"
+PATH="$flock_bin:$PATH" FAKE_REAL_FLOCK="$real_flock" FAKE_FLOCK_WAIT="$flock_wait" \
+  HOME="$TEST_HOME" OMARCHY_PATH="$FAKE_OMARCHY" XDG_STATE_HOME="" \
   "$ROOT/bin/omarchy-agent-usage-update" --force good 2>/dev/null &
 queued_update_pid=$!
-sleep 0.1
+IFS= read -r -t 10 lock_waiting <"$flock_wait" || fail "the explicit refresh reaches the contested lock"
 kill -0 "$queued_update_pid" 2>/dev/null || fail "an explicit refresh waits for the active scan"
 [[ ! -e $TEST_HOME/good.calls ]] || fail "a queued refresh does not overlap the active scan"
 pass "an explicit refresh waits for the active scan"
