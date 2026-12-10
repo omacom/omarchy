@@ -60,5 +60,5 @@ done
 background=$(omarchy-theme-color --file "$THEME/colors.toml" background "#1a1b26")
 
 mkdir -p "$(dirname "$PREVIEW")"
-magick montage "${icons[@]}" -background "$background" -geometry +20+12 -tile "${COLUMNS}x" miff:- |
-  magick - -background "$background" -resize "${CONTENT_WIDTH}x${CONTENT_HEIGHT}>" -gravity center -extent "${WIDTH}x${HEIGHT}" -strip -depth 8 -define png:compression-level=9 "$PREVIEW"
+LC_ALL=C magick montage "${icons[@]}" -background "$background" -geometry +20+12 -tile "${COLUMNS}x" miff:- |
+  LC_ALL=C magick - -background "$background" -resize "${CONTENT_WIDTH}x${CONTENT_HEIGHT}>" -gravity center -extent "${WIDTH}x${HEIGHT}" -strip -depth 8 -define png:compression-level=9 "$PREVIEW"
