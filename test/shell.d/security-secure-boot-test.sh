@@ -718,6 +718,8 @@ echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 1
 out=$(run_case wiped-keys FAKE_CHOOSE="Re-enroll Secure Boot keys" FAKE_CONFIRM_ANSWERS=yes,no)
+grep -qE "^gum choose .*Re-enroll Secure Boot keys" "$test_dir/wiped-keys.calls" ||
+  fail "configured Setup Mode must offer re-enrollment after clearing keys"
 grep -q "UEFI Setup Mode is active" <<<"$out" ||
   fail "wiped keys must re-enter Setup Mode enrollment"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/wiped-keys.calls" ||
@@ -1210,11 +1212,14 @@ out=$(OMARCHY_PRESENTATION=1 run_case vendor-asus FAKE_CONFIRM_ANSWERS=no) || rc
 root="$test_dir/pres-disable-ok/root"
 mkdir -p "$root/var/lib/omarchy/boot"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_pk "$root"
 write_efivar "$root" SecureBoot 0
 write_efivar "$root" SetupMode 0
 rc=0
 OMARCHY_PRESENTATION=1 run_case pres-disable-ok FAKE_STATUS_MODE=sb-off FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes >/dev/null || rc=$?
 (( rc == 0 )) || fail "completing disable in presentation window still exits 0" "rc=$rc"
+grep -qE "^gum choose .*Reboot into UEFI settings.*Turn off Secure Boot" "$test_dir/pres-disable-ok.calls" ||
+  fail "presentation disable must start from the enrolled keys menu"
 
 root="$test_dir/pres-post-enroll-no/root"
 write_efivar "$root" SecureBoot 0
