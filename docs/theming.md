@@ -35,7 +35,7 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 5. Move the staging theme into `~/.local/state/omarchy/current/theme`, write
    `~/.local/state/omarchy/current/theme.name`, and notify the running shell.
 
-A failed copy, palette conversion or template render in steps 1-4 stops activation before step 5, so the current theme, its name and its background stay as they were. If the switch had already put up a background intro cover, the failure cancels that cover without applying a palette.
+A file that can't be copied in steps 1-2, or a failed conversion in step 3, stops activation before anything active changes, so the current theme and its name stay as they were. In step 5 the old theme is moved aside before the new one takes its place, so a theme copied with read-only directories is still replaced cleanly.
 
 Template rendering only happens when the staged theme has `colors.toml`.
 Existing files are never overwritten by a template, so a hand-written
