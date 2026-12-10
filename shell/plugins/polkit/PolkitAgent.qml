@@ -535,25 +535,22 @@ Item {
           height: root.fieldHeight
           clip: true
 
-          // Qt drops ImhHiddenText from a TextInput in Password mode, so an
-          // input method never learns the field holds a password and leaves
-          // its engine on: with Chewing or Pinyin active the password comes
-          // out as CJK text nobody can see. NoEcho keeps the hint, so the
-          // dots are drawn here and the input is moved to put its cursor
-          // where the hidden text's cursor would be.
+          // Qt strips ImhHiddenText in Password mode. Paint the dots here
+          // so NoEcho can keep the password hint.
           readonly property bool masked: !root.responseVisible
-          readonly property real cursorX: masked && passwordInput.text.length > 0
-            ? passwordDots.contentWidth * passwordInput.cursorPosition / passwordInput.text.length
-            : 0
-          readonly property real scrollX: Math.max(0, cursorX - (width - Style.space(2)))
+          readonly property bool mirrored: LayoutMirroring.enabled
+          readonly property real dotWidth: passwordInput.length > 0 ? passwordDots.contentWidth / passwordInput.length : 0
+          readonly property real cursorOffset: dotWidth * passwordInput.cursorPosition
+          readonly property real scrollOffset: Math.max(0, cursorOffset - (width - Style.space(2)))
+          readonly property real caretInset: cursorOffset - scrollOffset
 
           Text {
             id: passwordDots
             textFormat: Text.PlainText
             visible: passwordField.masked
-            x: -passwordField.scrollX
+            x: passwordField.mirrored ? parent.width - contentWidth + passwordField.scrollOffset : -passwordField.scrollOffset
             anchors.verticalCenter: parent.verticalCenter
-            text: "\u2022".repeat(passwordInput.text.length)
+            text: passwordField.masked ? "\u2022".repeat(passwordInput.length) : ""
             color: passwordInput.color
             font: passwordInput.font
           }
@@ -561,7 +558,9 @@ Item {
           TextInput {
             id: passwordInput
             anchors.fill: parent
-            anchors.leftMargin: passwordField.cursorX - passwordField.scrollX
+            horizontalAlignment: passwordField.masked ? TextInput.AlignLeft : undefined
+            leftPadding: passwordField.masked && !passwordField.mirrored ? passwordField.caretInset : 0
+            rightPadding: passwordField.masked && passwordField.mirrored ? passwordField.caretInset + 1 : 0
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
             selectByMouse: true
@@ -587,6 +586,19 @@ Item {
             HoverHandler {
               enabled: !passwordInput.readOnly
               cursorShape: Qt.IBeamCursor
+            }
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            enabled: passwordField.masked && passwordInput.enabled && !passwordInput.readOnly
+            cursorShape: Qt.IBeamCursor
+            onPressed: function(mouse) {
+              passwordInput.forceActiveFocus()
+              passwordInput.deselect()
+              var offset = (passwordField.mirrored ? width - mouse.x : mouse.x) + passwordField.scrollOffset
+              var position = passwordField.dotWidth > 0 ? Math.round(offset / passwordField.dotWidth) : 0
+              passwordInput.cursorPosition = Math.max(0, Math.min(passwordInput.length, position))
             }
           }
 
