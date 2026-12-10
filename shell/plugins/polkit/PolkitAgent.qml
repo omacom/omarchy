@@ -544,6 +544,16 @@ Item {
           readonly property real scrollOffset: Math.max(0, cursorOffset - (width - Style.space(2)))
           readonly property real caretInset: cursorOffset - scrollOffset
 
+          Rectangle {
+            readonly property int offset: passwordField.mirrored ? passwordInput.length - passwordInput.selectionEnd : passwordInput.selectionStart
+            x: passwordDots.x + offset * passwordField.dotWidth
+            anchors.verticalCenter: passwordDots.verticalCenter
+            width: (passwordInput.selectionEnd - passwordInput.selectionStart) * passwordField.dotWidth
+            height: passwordDots.height
+            color: passwordInput.selectionColor
+            visible: passwordField.masked && width > 0
+          }
+
           Text {
             id: passwordDots
             textFormat: Text.PlainText
@@ -616,11 +626,22 @@ Item {
             anchors.fill: parent
             enabled: passwordField.masked && passwordInput.enabled && !passwordInput.readOnly
             cursorShape: Qt.IBeamCursor
+
+            function positionAt(x) {
+              var offset = (passwordField.mirrored ? width - x : x) + passwordField.scrollOffset
+              var position = passwordField.dotWidth > 0 ? Math.round(offset / passwordField.dotWidth) : 0
+              return Math.max(0, Math.min(passwordInput.length, position))
+            }
+
             onPressed: function(mouse) {
               passwordInput.forceActiveFocus()
-              var offset = (passwordField.mirrored ? width - mouse.x : mouse.x) + passwordField.scrollOffset
-              var position = passwordField.dotWidth > 0 ? Math.round(offset / passwordField.dotWidth) : 0
-              passwordInput.cursorPosition = Math.max(0, Math.min(passwordInput.length, position))
+              var position = positionAt(mouse.x)
+              if (mouse.modifiers & Qt.ShiftModifier) passwordInput.moveCursorSelection(position)
+              else passwordInput.cursorPosition = position
+            }
+
+            onPositionChanged: function(mouse) {
+              if (pressed) passwordInput.moveCursorSelection(positionAt(mouse.x))
             }
           }
 
