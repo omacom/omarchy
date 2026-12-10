@@ -354,3 +354,12 @@ grep -Fx 'accent=#7aa2f7' "$state/theme/example.conf" >/dev/null || fail "the ne
 [[ -z $(compgen -G "$state/theme.old.*") ]] || fail "the previous theme is removed after the switch"
 run_theme || fail "an applied theme can be applied again" "$(cat "$scratch/output")"
 pass "a read-only directory in the current theme does not stop the switch"
+
+reset_fixture
+mv "$state/theme" "$scratch/linked-theme"
+chmod 555 "$scratch/linked-theme"
+ln -s "$scratch/linked-theme" "$state/theme"
+run_theme || fail "a symlinked current theme is replaced" "$(cat "$scratch/output")"
+[[ ! -L $state/theme && -f $state/theme/example.conf ]] || fail "the new theme replaces the symlink"
+[[ $(stat -c %a "$scratch/linked-theme") == 555 ]] || fail "replacing a symlink leaves its target read-only"
+pass "the symlinked current theme is replaced without changing its target"

@@ -37,11 +37,11 @@ OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy
 INSTALLED_THEME_DENIED=(alacritty.toml foot.ini ghostty.conf kitty.conf vscode.json)
 IGNORED_THEME_FILES=()
 
-# A theme copied from a read-only place keeps its modes, and rm -rf can't empty
-# a directory it may not write, so make the tree writable before removing it.
+# A theme copied from a read-only place keeps its modes. Make its directories
+# writable for removal while leaving symlink targets and file modes alone.
 remove_theme_tree() {
   [[ -e $1 || -L $1 ]] || return 0
-  chmod -R u+w -- "$1" 2>/dev/null
+  find "$1" -type d ! -perm -u=w -exec chmod u+w -- {} + 2>/dev/null
   rm -rf -- "$1"
 }
 
