@@ -64,12 +64,21 @@ cmd_position() {
 # Minimized windows wait for the dock to bring them back, so with it turned off
 # they return to the workspaces they left.
 restore_minimized() {
-  local address workspace
-  while read -r address workspace; do
+  local address workspace restore_tag target_tag
+  while IFS=$'\t' read -r address workspace restore_tag target_tag; do
+    [[ -z $target_tag ]] || hyprctl dispatch "hl.dsp.window.tag({ window = \"address:$address\", tag = \"-$target_tag\" })" >/dev/null
+    [[ -z $restore_tag ]] || hyprctl dispatch "hl.dsp.window.tag({ window = \"address:$address\", tag = \"-$restore_tag\" })" >/dev/null
     hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
   done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
-    | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+    | select(.workspace.name == "special:minimized" or (.workspace.name | test("^special:minimized-output-[0-9]+$")))
+    | ((.tags // []) | map(sub("\\*$"; ""))) as $tags
+    | (first($tags[] | select(test("^omarchy-dock-restore-to-[0-9]+$"))) // "") as $target_tag
+    | (first($tags[] | select(. == "omarchy-dock-restore")) // "") as $restore_tag
+    | (if $target_tag != "" then ($target_tag | sub("^omarchy-dock-restore-to-"; ""))
+       else (first($tags[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; ""))
+             // (if (.workspace.name | test("^special:minimized-output-[0-9]+$")) then "1" else "" end)) end) as $workspace
+    | select($workspace != "")
+    | "\(.address)\t\($workspace)\t\($restore_tag)\t\($target_tag)"')
 }
 
 # A shell.json from before this setting said autohide, which hid the dock

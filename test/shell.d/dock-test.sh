@@ -382,11 +382,12 @@ hl.dispatch = function(call)
 end
 o.dock.activate("0xa", 2, "focus")
 assert(calls[1].kind == "tag" and calls[1].args.tag == "+omarchy-dock-restore", "placement disables motion only for the restoring window")
-assert(calls[2].args.workspace == "special:minimized-output-1", "cross-monitor placement happens on a hidden destination workspace")
+assert(calls[2].kind == "tag" and calls[2].args.tag == "+omarchy-dock-restore-to-2", "cross-monitor placement records its destination for reload recovery")
+assert(calls[3].args.workspace == "special:minimized-output-1", "cross-monitor placement happens on a hidden destination workspace")
 timers[1]()
-assert(calls[3].args.tag == "-omarchy-dock-restore" and calls[4].args.workspace == "2", "normal animations return before the window is revealed")
+assert(calls[4].args.tag == "-omarchy-dock-restore-to-2" and calls[5].args.tag == "-omarchy-dock-restore" and calls[6].args.workspace == "2", "normal animations return before the window is revealed")
 timers[2]()
-assert(calls[5].kind == "focus" and calls[6].kind == "raise", "restored window receives focus after placement")
+assert(calls[7].kind == "focus" and calls[8].kind == "raise", "restored window receives focus after placement")
 
 calls, timers = {}, {}
 windows["address:0xa"].workspace = { name = "special:minimized" }
@@ -404,6 +405,21 @@ o.dock.activate("0xa", 2, "focus")
 windows["address:0xa"].workspace = { name = "4" }
 timers[1]()
 assert(calls[#calls].args.tag == "-omarchy-dock-restore", "a manual move cancels placement and restores animation rules")
+
+-- Reloading Hyprland recovers windows stranded on staging workspaces and clears stale restore tags.
+calls, timers = {}, {}
+hl.get_windows = function()
+  return {
+    { address = "0xa", mapped = true, workspace = { name = "special:minimized-output-1" }, tags = { "omarchy-dock-restore*", "omarchy-dock-restore-to-5*", "omarchy-minimized-from-2*" } },
+    { address = "0xb", mapped = true, workspace = { name = "3" }, tags = { "omarchy-dock-restore*" } },
+  }
+end
+dofile(os.getenv("ROOT") .. "/default/hypr/dock.lua")
+assert(calls[1].kind == "tag" and calls[1].args.tag == "-omarchy-dock-restore-to-5", "reload recovery clears the destination tag")
+assert(calls[2].kind == "tag" and calls[2].args.tag == "-omarchy-dock-restore", "reload recovery clears the no-anim restore tag")
+assert(calls[3].kind == "move" and calls[3].args.workspace == "5" and calls[3].args.window == "address:0xa", "reload recovery finishes moving staged windows to their destination")
+assert(calls[4].kind == "tag" and calls[4].args.tag == "-omarchy-dock-restore" and calls[4].args.window == "address:0xb", "reload recovery clears stale restore tags on visible windows without moving them")
+assert(#calls == 4, "reload recovery touches only staged or restore-tagged windows")
 
 
 LUA
@@ -612,6 +628,24 @@ omarchy_dock visibility off >/dev/null
   fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
+
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xstaged","workspace":{"name":"special:minimized-output-1"},"tags":["omarchy-dock-restore*","omarchy-dock-restore-to-4*","omarchy-minimized-from-2*"]}]\n' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+omarchy_dock visibility off >/dev/null
+grep -qxF 'hl.dsp.window.tag({ window = "address:0xstaged", tag = "-omarchy-dock-restore-to-4" })' "$TMPDIR/hyprctl.log" ||
+  fail "turning the dock off clears staged destination tags" "$(cat "$TMPDIR/hyprctl.log")"
+grep -qxF 'hl.dsp.window.tag({ window = "address:0xstaged", tag = "-omarchy-dock-restore" })' "$TMPDIR/hyprctl.log" ||
+  fail "turning the dock off clears staged restore tags" "$(cat "$TMPDIR/hyprctl.log")"
+grep -qxF 'hl.dsp.window.move({ workspace = "4", follow = false, window = "address:0xstaged" })' "$TMPDIR/hyprctl.log" ||
+  fail "turning the dock off recovers windows from staging workspaces" "$(cat "$TMPDIR/hyprctl.log")"
+omarchy_dock visibility first-app >/dev/null
+pass "turning the dock off recovers staged cross-monitor restores"
 
 # Exercise the production release handler and model synchronization against a
 # real Qt Quick Grid: deferred model moves must not replay after a manual drop.
