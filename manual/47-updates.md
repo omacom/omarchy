@@ -27,9 +27,9 @@ AUR packages whose names end in `-git` build from the latest commit of the proje
 yay -Y --devel --save
 ```
 
-This saves the setting in `~/.config/yay/config.json`, and `omarchy update` picks it up from there. `yay -Y --devel=false --save` turns it back off.
+Yay saves the setting and `omarchy update` picks it up. To turn devel mode off, run `yay -Y --devel=false --save`.
 
-For packages installed with another AUR helper, run `yay -Y --gendb` once to initialize yay's commit tracking.
+If you installed a `-git` package outside yay, rebuild it once with `yay -S --rebuild aur/<package>` so yay can track future commits.
 
 ### Rolling back bad updates
 
