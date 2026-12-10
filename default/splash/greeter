@@ -30,7 +30,7 @@ fi
 
 # Intel Gen4/Gen5 iGPUs (GM45, Ironlake, crocus) and ATI R500 (Radeon X1000
 # series, r300) only expose GLES 2.0; Hyprland requires GLES 3.0 and would crash-loop the login screen.
-if /usr/share/omarchy/bin/omarchy-hw-intel-gles2; then
+if /usr/share/omarchy/bin/omarchy-hw-gles2; then
   export MESA_GLES_VERSION_OVERRIDE="${MESA_GLES_VERSION_OVERRIDE:-3.0}"
 fi
 

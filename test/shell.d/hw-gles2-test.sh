@@ -40,9 +40,9 @@ while IFS='|' read -r description expected_status expected_env devices; do
   done
 
   status=0
-  "$ROOT/bin/omarchy-hw-intel-gles2" || status=$?
+  "$ROOT/bin/omarchy-hw-gles2" || status=$?
   (( status == expected_status )) ||
-    fail "$description: omarchy-hw-intel-gles2" "expected $expected_status, got $status"
+    fail "$description: omarchy-hw-gles2" "expected $expected_status, got $status"
 
   uwsm_env=$(env -u MESA_GLES_VERSION_OVERRIDE \
     HOME="$tmp_dir/home" OMARCHY_PATH="$ROOT" OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" \
