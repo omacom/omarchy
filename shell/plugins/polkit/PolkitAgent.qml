@@ -580,6 +580,23 @@ Item {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
                 event.accepted = true
+                return
+              }
+              if (!passwordField.masked || readOnly) return
+
+              // NoEcho leaves Qt's text layout empty, so move by mask positions.
+              var key = Util.readingKey(event)
+              var modifiers = event.modifiers & ~Qt.KeypadModifier
+              if ((key === Qt.Key_Left || key === Qt.Key_Right) && (modifiers === Qt.NoModifier || modifiers === Qt.ShiftModifier)) {
+                var forward = key === Qt.Key_Right
+                var next = Math.max(0, Math.min(length, cursorPosition + (forward ? 1 : -1)))
+                if (modifiers === Qt.ShiftModifier) moveCursorSelection(next)
+                else if (selectionStart !== selectionEnd) cursorPosition = forward ? selectionEnd : selectionStart
+                else cursorPosition = next
+                event.accepted = true
+              } else if (key === Qt.Key_Delete && modifiers === Qt.NoModifier && selectionStart === selectionEnd && cursorPosition < length) {
+                moveCursorSelection(cursorPosition + 1)
+                event.accepted = false
               }
             }
 
