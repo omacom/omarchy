@@ -25,11 +25,7 @@ BarWidget {
     return names
   }
 
-  // Only streams whose link from the source is actively carrying audio count:
-  // a corked stream (an idle echo canceller keeps two) and a stream recording
-  // a sink's monitor are not an app using the microphone.
-  readonly property var activeStreams:
-    AudioNodes.activeRecordingStreams(micLinkGroups, source ? source.id : null, PwLinkState.Active, nodeNames)
+  readonly property var activeStreams: AudioNodes.activeRecordingStreams(micLinkGroups, PwLinkState.Active, nodeNames)
 
   readonly property bool inUse: activeStreams.length > 0 && !muted
 

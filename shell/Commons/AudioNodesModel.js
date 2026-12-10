@@ -78,30 +78,18 @@ function platformHidesNode(name, hints, nodeNames) {
   return false
 }
 
-// Which capture streams are actively recording from a microphone source right
-// now, from that source's link groups (PwNodeLinkTracker.linkGroups). A link
-// only counts in the active state: a stream that exists but is corked (its
-// link paused) is not an app using the microphone, and a stream capturing a
-// sink's monitor never links through the source at all. A link group can
-// carry the source on either end, so the stream side is found by node id.
-// skipName drops nodes that are never an app recording (the shell's own level
-// meter, a platform's always-on audio processing).
-function activeRecordingStreams(micLinkGroups, sourceId, activeState, skipName) {
-  // Quickshell returns an array-like QML list.
+// The tracker supplies the default input's outgoing links as a QML list.
+function activeRecordingStreams(micLinkGroups, activeState, skipName) {
   var groups = micLinkGroups || []
   var list = []
   for (var i = 0; i < groups.length; i++) {
     var group = groups[i]
     if (!group || group.state !== activeState) continue
-    // Every group involves the tracked source; the stream is the other end.
-    // A group whose ends carry no such id never recorded from it.
-    var fromSource = group.target && group.target.id === sourceId
-    if (!fromSource && !(group.source && group.source.id === sourceId)) continue
-    var peer = fromSource ? group.source : group.target
-    if (!peer || !peer.isStream || peer.isSink !== false) continue
-    if (peer.audio && peer.audio.muted) continue
-    if (skipName && skipName(peer.name)) continue
-    list.push(peer)
+    var stream = group.target
+    if (!stream || !stream.isStream || stream.isSink !== false) continue
+    if (stream.audio && stream.audio.muted) continue
+    if (skipName(stream.name)) continue
+    list.push(stream)
   }
   return list
 }
