@@ -20,6 +20,8 @@ Item {
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
   property string pendingInitialMenu: "root"
+  property string pendingProviderRoute: ""
+  property string pendingProviderMenu: ""
 
   function open(payloadJson) {
     var payload = ({})
@@ -439,6 +441,8 @@ Item {
       actionFor: function(value) {
         if (value === "epic-games-launcher-bin")
           return "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-epic"
+        if (value === "voxtype-bin")
+          return "omarchy-launch-floating-terminal-with-presentation omarchy-install-dictation-voxtype"
         return "omarchy-install-app " + Util.shellQuote(value) + " " + Util.shellQuote(value)
       }
     },
@@ -586,6 +590,7 @@ Item {
         order: 0
       })
     }
+    providerRows = MenuModel.applyTranslations(providerRows, root.menuCatalog)
     var merged = MenuModel.swapProviderRows(root.items, root.itemOrder, menuId, providerRows)
     root.items = merged.items
     root.itemOrder = merged.itemOrder
@@ -1112,6 +1117,8 @@ Item {
 
   function cancel() {
     if (root.dmenuActive) root.finishRequest(null)
+    root.pendingProviderRoute = ""
+    root.pendingProviderMenu = ""
     opened = false
     filterText = ""
   }
@@ -1230,7 +1237,11 @@ Item {
     return MenuModel.resolveRoute(root.items, root.itemOrder, input)
   }
 
-  function openRoute(initialMenu) {
+  function openRoute(initialMenu, providerResolved) {
+    if (!providerResolved) {
+      root.pendingProviderRoute = ""
+      root.pendingProviderMenu = ""
+    }
     var id = root.resolveRoute(initialMenu)
     var entry = root.items[id]
     // If the resolved id is an action (i.e. the user invoked an alias for
@@ -1243,6 +1254,27 @@ Item {
     }
     // If it's a link (a redirect to another menu), follow the link.
     if (entry && entry.kind === "link" && entry.target) id = entry.target
+    if (!entry && !providerResolved) {
+      var providerMenu = ""
+      for (var i = 0; i < root.itemOrder.length; i++) {
+        var candidate = root.item(root.itemOrder[i])
+        if (!candidate || !candidate.provider || initialMenu.indexOf(candidate.id + ".") !== 0) continue
+        if (candidate.id.length > providerMenu.length) providerMenu = candidate.id
+      }
+      if (providerMenu && !root.providersLoaded[providerMenu]) {
+        root.pendingProviderRoute = initialMenu
+        root.pendingProviderMenu = providerMenu
+        if (root.item(providerMenu).provider === "apps") {
+          root.pendingProviderRoute = ""
+          root.pendingProviderMenu = ""
+          root.mergeAppRows()
+          root.openRoute(initialMenu, true)
+        } else {
+          root.loadProviderForMenu(providerMenu)
+        }
+        return "ok"
+      }
+    }
     root.pendingInitialMenu = id
     root.openExistingMenu(id)
     return "ok"
@@ -1280,6 +1312,12 @@ Item {
       if (providerProc.revision === root.providerRevision) {
         root.mergeProviderRows(providerProc.collected, providerProc.menuId, providerProc.providerKey)
         if (root.filterText.trim()) root.loadProvidersForSearch()
+      }
+      if (root.pendingProviderRoute && providerProc.menuId === root.pendingProviderMenu) {
+        var route = root.pendingProviderRoute
+        root.pendingProviderRoute = ""
+        root.pendingProviderMenu = ""
+        root.openRoute(route, true)
       }
       root.startNextProvider()
     }

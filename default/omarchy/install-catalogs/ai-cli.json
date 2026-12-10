@@ -168,18 +168,6 @@
     ]
   },
   {
-    "id": "vibe",
-    "label": "Mistral Vibe",
-    "icon": "",
-    "iconFont": "omarchy",
-    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-ai-cli vibe'",
-    "when": "",
-    "disabled": "omarchy-pkg-present mistral-vibe-bin",
-    "searchTerms": [
-      "install ai cli vibe"
-    ]
-  },
-  {
     "id": "muse",
     "label": "Muse Code",
     "icon": "",

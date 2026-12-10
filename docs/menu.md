@@ -137,7 +137,7 @@ can point a submenu at an existing provider but cannot declare a new one:
 
 - `apps` is QML-native: rows come from the shared AppLibrary (desktop
 
-- `install-apps` is a volatile package catalog backed by `default/omarchy/app-catalog`. It calls `omarchy-install-app --list` whenever the submenu opens, then routes each row through `omarchy-install-app`.
+- `install-apps` is a volatile package catalog backed by `default/omarchy/app-catalog`. It calls `omarchy-install-app --list` whenever the submenu opens. Most rows route through `omarchy-install-app`; Voxtype runs its setup wizard, and Epic runs its dedicated installer in a presentation terminal.
 - The `install-*` category providers are volatile JSON catalogs under `default/omarchy/install-catalogs/`. `omarchy-install-catalog --list <category>` reevaluates each entry's availability and installed state whenever the submenu opens; choosing a row runs its action with `omarchy-install-catalog --run <category> <entry>`. Catalog rows carry `label`, `id`, `current`, `search term`, `disabled`, `icon`, `iconFont`, and `description` in eight tab-delimited fields.
   entries), carrying image icons, launch feedback, and uninstall support like
   the launcher. App rows are searchable by their desktop Keywords but never

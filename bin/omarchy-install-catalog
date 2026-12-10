@@ -25,13 +25,13 @@ case "$mode" in
     (( $# == 2 )) || usage
     while IFS=$'\x1f' read -r id label icon icon_font when disabled search_terms description; do
       [[ -n $id ]] || continue
-      if [[ -n $when ]] && ! bash -c "$when"; then
+      if [[ -n $when ]] && ! bash -c "$when" >/dev/null; then
         continue
       fi
 
       current=""
       is_disabled=""
-      if [[ -n $disabled ]] && bash -c "$disabled"; then
+      if [[ -n $disabled ]] && bash -c "$disabled" >/dev/null; then
         current=$id
         is_disabled=true
       fi
