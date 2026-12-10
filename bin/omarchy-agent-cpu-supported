@@ -9,8 +9,7 @@ set -euo pipefail
 agent=${1:-}
 [[ -n $agent ]] || exit 2
 
-arch="${OMARCHY_CPU_ARCH:-$(uname -m)}"
-[[ $arch == "x86_64" ]] || exit 0
+omarchy-hw-x86 || exit 0
 
 case "$agent" in
   # Packaged Bun x64 executables target Nehalem (SSE4.2 + POPCNT).
