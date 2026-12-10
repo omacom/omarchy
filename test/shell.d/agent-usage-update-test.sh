@@ -74,6 +74,7 @@ flock_bin="$TEST_HOME/flock-bin"
 flock_wait="$TEST_HOME/flock-wait"
 mkdir -p "$flock_bin"
 mkfifo "$flock_wait"
+exec {flock_wait_fd}<>"$flock_wait"
 cat >"$flock_bin/flock" <<'EOF'
 #!/bin/bash
 if [[ ${1:-} != "-n" ]]; then
@@ -86,7 +87,8 @@ PATH="$flock_bin:$PATH" FAKE_REAL_FLOCK="$real_flock" FAKE_FLOCK_WAIT="$flock_wa
   HOME="$TEST_HOME" OMARCHY_PATH="$FAKE_OMARCHY" XDG_STATE_HOME="" \
   "$ROOT/bin/omarchy-agent-usage-update" --force good 2>/dev/null &
 queued_update_pid=$!
-IFS= read -r -t 10 lock_waiting <"$flock_wait" || fail "the explicit refresh reaches the contested lock"
+IFS= read -r -t 10 -u "$flock_wait_fd" lock_waiting || fail "the explicit refresh reaches the contested lock"
+exec {flock_wait_fd}>&-
 kill -0 "$queued_update_pid" 2>/dev/null || fail "an explicit refresh waits for the active scan"
 [[ ! -e $TEST_HOME/good.calls ]] || fail "a queued refresh does not overlap the active scan"
 pass "an explicit refresh waits for the active scan"
