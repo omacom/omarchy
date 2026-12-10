@@ -7,6 +7,16 @@ set -euo pipefail
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 ENV_FILE="$config_home/environment.d/90-omarchy-ssh-agent.conf"
 unit="$OMARCHY_PATH/default/systemd/user/omarchy-ssh-agent.service"
+ssh_config="$HOME/.ssh/config"
+staged=""
+target=""
+trap '[[ -z $staged ]] || rm -f -- "$staged"' EXIT
+
+if systemctl --user -q is-enabled ssh-tpm-agent.socket 2>/dev/null ||
+  [[ -f $config_home/environment.d/95-ssh-tpm-agent.conf ]]; then
+  echo "The TPM SSH agent is already enabled. Disable it before switching to the OpenSSH agent." >&2
+  exit 1
+fi
 
 # Keep the setup usable with a source checkout before its package is published.
 if [[ ! -e /usr/lib/systemd/user/omarchy-ssh-agent.service ]]; then
@@ -28,6 +38,22 @@ if [[ ! -S "$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent" ]]; then
   exit 1
 fi
 
+# SSH IdentityAgent entries take precedence over SSH_AUTH_SOCK. Retarget only
+# entries that still point at GCR before stopping its socket.
+if [[ -f $ssh_config ]]; then
+  updated=$(sed -E 's@^([[:space:]]*identityagent([[:space:]]*=[[:space:]]*|[[:space:]]+))"?[^"[:space:]]*/gcr/ssh"?([[:space:]]*|[[:space:]]+#.*)$@\1${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent\3@I' "$ssh_config")
+  if [[ $updated != "$(<"$ssh_config")" ]]; then
+    if [[ ! -w $ssh_config ]]; then
+      echo "Make $ssh_config writable before switching SSH agents." >&2
+      exit 1
+    fi
+    target=$(readlink -f "$ssh_config")
+    staged=$(mktemp "$target.XXXXXX")
+    cp --preserve=mode "$target" "$staged"
+    printf '%s\n' "$updated" >"$staged"
+  fi
+fi
+
 export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent"
 export SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass
 export SSH_ASKPASS_REQUIRE=prefer
@@ -43,6 +69,12 @@ systemctl --user set-environment \
   "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent" \
   SSH_ASKPASS=/usr/bin/omarchy-ssh-askpass \
   SSH_ASKPASS_REQUIRE=prefer
+
+if [[ -n $staged ]]; then
+  cp -p "$target" "$ssh_config.bak"
+  mv -T "$staged" "$target"
+  staged=""
+fi
 
 systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
 systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
