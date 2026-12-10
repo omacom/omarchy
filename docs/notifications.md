@@ -73,7 +73,7 @@ Do Not Disturb is a boolean in `quiet.json`, toggled via `omarchy-shell notifica
 
 Three kinds of notification get through Do Not Disturb and fullscreen silencing:
 
-- `app_name` = `omarchy-action`: Omarchy's own confirmation toasts for something the user just did.
+- `app_name` = `omarchy-action` or `omasnap`: Omarchy's own confirmation toasts for something the user just did, including screenshot confirmations from `omasnap`.
 - urgency critical *and* `app_name` = `notify-send`: bare-CLI emergency alerts. Critical alone is not enough, because chat apps use it to force visibility under their own app name.
 - a detected verification code: it was asked for a moment ago and expires in minutes.
 

@@ -290,14 +290,19 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
     [{ app: 'notify-send', urgency: 2 }, true, false, ''],
     [{ app: 'notify-send', urgency: 1 }, true, false, 'silenced'],
     [{ app: 'omarchy-action', urgency: 0 }, true, false, ''],
+    [{ app: 'omasnap', urgency: 0 }, true, false, ''],
+    [{ app: 'omasnap-other', urgency: 0 }, true, false, 'silenced'],
     [{ app: 'Google', urgency: 1, code: '482913' }, true, false, ''],
     [{ app: 'Slack', urgency: 1 }, false, true, 'fullscreen'],
     [{ app: 'Slack', urgency: 2 }, false, true, 'fullscreen'],
     [{ app: 'notify-send', urgency: 1 }, false, true, 'fullscreen'],
     [{ app: 'notify-send', urgency: 2 }, false, true, ''],
     [{ app: 'omarchy-action', urgency: 0 }, false, true, ''],
+    [{ app: 'omasnap', urgency: 0 }, false, true, ''],
+    [{ app: 'omasnap-other', urgency: 0 }, false, true, 'fullscreen'],
     [{ app: 'Google', urgency: 1, code: '482913' }, false, true, ''],
     [{ app: 'Slack', urgency: 1 }, true, true, 'silenced'],
+    [{ app: 'omasnap', urgency: 0 }, true, true, ''],
   ]) assert.equal(Delivery.quietReason(row, dnd, fullscreen), expected, JSON.stringify([row, dnd, fullscreen]))
   // The number keys count buttons in the order the card draws them: codes, --action, the sender's.
   const deeds = Delivery.deeds({ codes: '482913 771204', execActions: JSON.stringify([{ label: 'Edit', argv: ['omasnap'] }]) },
@@ -534,22 +539,24 @@ const summaries = rows => Array.from(rows, row => row.summary)
     'non-ephemeral notifications are recorded in history under fullscreen',
   )
 
-  // Omarchy actions, bare notify-send critical alerts, and verification codes still show.
-  const action = s.fakeNotification(4, 'Screenshot saved', 0)
+  // Omarchy actions, omasnap screenshot confirmations, bare notify-send critical alerts, and verification codes still show.
+  const action = s.fakeNotification(4, 'Theme changed', 0)
   action.appName = 'omarchy-action'
-  const alert = s.fakeNotification(5, 'Disk full', 2)
+  const shot = s.fakeNotification(5, 'Screenshot saved and copied', 0)
+  shot.appName = 'omasnap'
+  const alert = s.fakeNotification(6, 'Disk full', 2)
   alert.appName = 'notify-send'
-  const otp = s.fakeNotification(6, 'Sign in', 1)
+  const otp = s.fakeNotification(7, 'Sign in', 1)
   otp.appName = 'Google'
   otp.body = 'Your verification code is 482913'
-  s.admit(action, alert, otp)
-  assert.deepEqual(summaries(s.toasts.rows), ['Sign in', 'Disk full', 'Screenshot saved'])
+  s.admit(action, shot, alert, otp)
+  assert.deepEqual(summaries(s.toasts.rows), ['Sign in', 'Disk full', 'Screenshot saved and copied', 'Theme changed'])
 
   // Clear the deck, then check a merely maximised window does not silence.
   s.clearAll('dismissed', true)
   s.drainCallLater()
   game.lastIpcObject.fullscreen = 1
-  s.admit(s.fakeNotification(7, 'Maximised shows', 1))
+  s.admit(s.fakeNotification(8, 'Maximised shows', 1))
   assert.deepEqual(summaries(s.toasts.rows), ['Maximised shows'])
 
   // With the game fullscreen again, focusing the non-fullscreen monitor delivers there.
@@ -557,7 +564,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.drainCallLater()
   game.lastIpcObject.fullscreen = 2
   s.focusedDisplayName = 'desk'
-  s.admit(s.fakeNotification(8, 'On desk monitor', 1))
+  s.admit(s.fakeNotification(9, 'On desk monitor', 1))
   assert.deepEqual(summaries(s.toasts.rows), ['On desk monitor'])
   assert.equal(s.deckDisplayName, 'desk')
 }
@@ -974,7 +981,8 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   assert.equal(s.toasts.count, 0)
   for (const [id, summary, urgency, app, shows] of [[2, 'Branded critical', 2, 'Fixture', false],
                                                      [3, 'Critical', 2, 'notify-send', true],
-                                                     [4, 'Theme changed', 0, 'omarchy-action', true]]) {
+                                                     [4, 'Theme changed', 0, 'omarchy-action', true],
+                                                     [5, 'Screenshot saved and copied', 0, 'omasnap', true]]) {
     const before = s.toasts.count, n = s.fakeNotification(id, summary, urgency)
     n.appName = app
     s.handleNotification(n)
