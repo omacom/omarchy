@@ -202,9 +202,13 @@ CONF
 }
 
 setup_sshd() {
-  if (( EXISTING_KEYS )) && ! ssh-keygen -lf - >/dev/null 2>&1 <"$AUTHORIZED_KEYS"; then
-    echo -e "\e[31mNo valid authorized SSH keys found in $AUTHORIZED_KEYS.\e[0m" >&2
-    exit 1
+  if (( EXISTING_KEYS )); then
+    if ! ssh-keygen -lf - >/dev/null 2>&1 <"$AUTHORIZED_KEYS"; then
+      echo -e "\e[31mNo valid authorized SSH keys found in $AUTHORIZED_KEYS.\e[0m" >&2
+      exit 1
+    fi
+    chmod 700 "$HOME/.ssh"
+    chmod 600 "$AUTHORIZED_KEYS"
   fi
 
   echo -e "\e[32mSetting up SSH server access with key-based authentication.\n\e[0m"

@@ -234,13 +234,16 @@ HOME="$test_dir/existing-empty/home" TEST_ROOT="$test_dir/existing-empty/root" C
 
 mkdir -p "$test_dir/existing-ok/home/.ssh" "$test_dir/existing-ok/root"
 printf 'restrict,command="echo circle peer" %s circle:nyc-a2\n' "$(cut -d' ' -f1,2 <<<"$public_key")" >"$test_dir/existing-ok/home/.ssh/authorized_keys"
-chmod 600 "$test_dir/existing-ok/home/.ssh/authorized_keys"
+chmod 770 "$test_dir/existing-ok/home/.ssh"
+chmod 660 "$test_dir/existing-ok/home/.ssh/authorized_keys"
 : >"$test_dir/existing-ok.calls"
 HOME="$test_dir/existing-ok/home" TEST_ROOT="$test_dir/existing-ok/root" CALL_LOG="$test_dir/existing-ok.calls" \
   PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys \
   >"$test_dir/existing-ok.output" 2>&1 || fail "SSH setup --existing-keys succeeds when authorized_keys is populated"
 [[ $(wc -l <"$test_dir/existing-ok/home/.ssh/authorized_keys") -eq 1 ]] ||
   fail "--existing-keys must not duplicate keys in authorized_keys"
+[[ $(stat -c %a "$test_dir/existing-ok/home/.ssh") == "700" && $(stat -c %a "$test_dir/existing-ok/home/.ssh/authorized_keys") == "600" ]] ||
+  fail "--existing-keys secures existing SSH key permissions"
 grep -q "systemctl reload-or-restart sshd.service" "$test_dir/existing-ok.calls" ||
   fail "--existing-keys enables and starts sshd.service"
 pass "SSH setup --existing-keys hardens and starts sshd using existing authorized_keys"
