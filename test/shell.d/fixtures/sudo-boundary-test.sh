@@ -73,7 +73,7 @@ if [[ ${1:-} == "-n" && ! -e $SUDO_TEST_CACHE ]]; then
 fi
 [[ ${SUDO_TEST_SUDO_FAIL:-0} != "1" ]] || exit 1
 # A password given once stays good for the rest of the timeout.
-touch "$SUDO_TEST_CACHE"
+[[ ${1:-} == "-n" ]] || touch "$SUDO_TEST_CACHE"
 background=0
 while (( $# )); do
   case "$1" in
@@ -133,6 +133,18 @@ for step in omarchy-update-lock omarchy-update-requires-free-space omarchy-updat
   ln -s test-step "$SUDO_TEST_ROOT/bin/$step"
 done
 ln -s ../bin/test-step "$SUDO_TEST_ROOT/mock/pacman"
+
+# Default systemctl stub so tests that run bin/omarchy-update never touch the
+# host's real archlinux-keyring-wkd-sync units. Tests that exercise the timer
+# pause/resume behavior replace this stub.
+cat >"$SUDO_TEST_ROOT/bin/systemctl" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "is-active" ]]; then
+  exit 3
+fi
+exit 0
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
 
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
