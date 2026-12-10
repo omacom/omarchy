@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-36.66 -36.66 329.33 329.33">
   <title>Claude Code</title>
   <desc>Claude's spark on its own, for the titlebar of the terminal it runs in.</desc>
   <defs>

@@ -1,0 +1,191 @@
+#!/bin/bash
+
+# omarchy:summary=Manage Wi-Fi power save on verified radios based on AC/battery power
+# omarchy:group=network
+# omarchy:hidden=true
+# omarchy:args=[auto|on|off] [iface]
+
+set -euo pipefail
+
+# Pin PATH and ignore caller overrides when running as root (udev,
+# NetworkManager dispatcher) so a dev-linked checkout cannot hijack helpers.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+  net_path=/sys/class/net
+  power_supply_path=/sys/class/power_supply
+  sys_module_path=/sys/module
+  lock_file=/run/omarchy-wifi-powersave.lock
+else
+  net_path=${OMARCHY_NET_PATH:-/sys/class/net}
+  power_supply_path=${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}
+  sys_module_path=${OMARCHY_SYS_MODULE_PATH:-/sys/module}
+  lock_file=${OMARCHY_WIFI_POWERSAVE_LOCK:-}
+fi
+
+mode="${1:-auto}"
+target_iface="${2:-}"
+
+usage() {
+  echo "Usage: omarchy-network-wifi-powersave [auto|on|off] [iface]" >&2
+  exit 1
+}
+
+(( $# <= 2 )) || usage
+
+case "$mode" in
+  auto | on | off) ;;
+  *) usage ;;
+esac
+
+if [[ -n $target_iface && ($target_iface == */* || $target_iface == "." || $target_iface == "..") ]]; then
+  usage
+fi
+
+# Serialize concurrent udev / NetworkManager triggers so an earlier run can
+# never proceed unlocked and overwrite a newer state change.
+if [[ -n $lock_file ]]; then
+  exec 9>"$lock_file"
+  flock 9
+fi
+
+desired_state() {
+  local has_battery=0 ac_online=0 ps type scope
+
+  shopt -s nullglob
+  for ps in "$power_supply_path"/*; do
+    [[ -r $ps/type ]] || continue
+    type=$(<"$ps/type")
+    scope=""
+    [[ -r $ps/scope ]] && scope=$(<"$ps/scope")
+    [[ $scope != "Device" ]] || continue
+
+    if [[ $type == "Battery" ]]; then
+      has_battery=1
+    elif [[ $type == "Mains" || $type == USB* ]]; then
+      if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
+        ac_online=1
+      fi
+    fi
+  done
+  shopt -u nullglob
+
+  if (( ! has_battery || ac_online )); then
+    echo "off"
+  else
+    echo "on"
+  fi
+}
+
+# Only manage interfaces whose active NetworkManager profile leaves
+# 802-11-wireless.powersave at default (0). Explicit per-connection overrides
+# (1=ignore, 2=disable, 3=enable) are left untouched.
+profile_allows_auto() {
+  local iface=$1 uuid powersave
+
+  uuid=$(nmcli -g GENERAL.CON-UUID dev show "$iface" 2>/dev/null || true)
+  [[ -n $uuid && $uuid != "--" ]] || return 0
+
+  if ! powersave=$(nmcli -g 802-11-wireless.powersave con show uuid "$uuid" 2>/dev/null); then
+    return 1
+  fi
+
+  case "$powersave" in
+    "" | 0 | "0 "* | default) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Allowlist of verified low-latency, link-stable Wi-Fi radios.
+# Intel Wi-Fi 7 (BE200/BE201/BE211) and unverified Realtek/MediaTek/Broadcom
+# adapters stay off to avoid link drops and 20-300 ms idle-link latency spikes.
+radio_is_verified() {
+  local iface=$1 dev_dir vendor dev_id driver phy phy_info
+  dev_dir="$net_path/$iface/device"
+
+  [[ -r $dev_dir/vendor && -r $dev_dir/device && -L $dev_dir/driver ]] || return 1
+
+  vendor=$(<"$dev_dir/vendor")
+  dev_id=$(<"$dev_dir/device")
+  vendor=${vendor,,}
+  dev_id=${dev_id,,}
+  driver=$(basename "$(readlink -f "$dev_dir/driver")")
+
+  case "$driver:$vendor:$dev_id" in
+    # Intel Wi-Fi 6 / 6E (AX200, AX210, and Comet-Meteor Lake CNVi AX201/AX211).
+    iwlwifi:0x8086:0x2723 | \
+    iwlwifi:0x8086:0x2725 | \
+    iwlwifi:0x8086:0x02f0 | \
+    iwlwifi:0x8086:0x06f0 | \
+    iwlwifi:0x8086:0x34f0 | \
+    iwlwifi:0x8086:0x43f0 | \
+    iwlwifi:0x8086:0xa0f0 | \
+    iwlwifi:0x8086:0x51f0 | \
+    iwlwifi:0x8086:0x51f1 | \
+    iwlwifi:0x8086:0x54f0 | \
+    iwlwifi:0x8086:0x7a70 | \
+    iwlwifi:0x8086:0x7af0 | \
+    iwlwifi:0x8086:0x7e40)
+      return 0
+      ;;
+
+    # Intel Arrow Lake CNVi (0x7740) pairs with either AX211 (iwlmvm, Wi-Fi 6E)
+    # or BE201 (iwlmld, Wi-Fi 7). Exclude Wi-Fi 7 by checking both iwlmld and
+    # phy EHT capabilities so BE201 stays protected even with disable_11be=Y.
+    iwlwifi:0x8086:0x7740)
+      [[ ! -d $sys_module_path/iwlmld ]] || return 1
+      [[ -r $net_path/$iface/phy80211/name ]] || return 1
+      phy=$(<"$net_path/$iface/phy80211/name")
+      phy_info=$(iw phy "$phy" info 2>/dev/null) || return 1
+      [[ $phy_info != *EHT* ]] || return 1
+      return 0
+      ;;
+
+    # Qualcomm Wi-Fi 6E / Wi-Fi 7 verified for >=0.45 W savings and tight latency
+    # (WCN6855 17cb:1103, QCC2072 17cb:1112). WCN7850 (17cb:1107) only saves
+    # ~0.07 W and is intentionally omitted.
+    ath11k_pci:0x17cb:0x1103 | \
+    ath12k_pci:0x17cb:0x1112 | \
+    ath12k:0x17cb:0x1112 | \
+    ath12k_wifi7_pci:0x17cb:0x1112)
+      return 0
+      ;;
+  esac
+
+  return 1
+}
+
+apply_iface() {
+  local iface=$1 target=$2
+
+  [[ -d $net_path/$iface/wireless ]] || return 0
+
+  if [[ $mode == "auto" ]]; then
+    profile_allows_auto "$iface" || return 0
+  fi
+
+  if [[ $target == "on" ]] && ! radio_is_verified "$iface"; then
+    if [[ $mode == "auto" ]]; then
+      target="off"
+    else
+      return 0
+    fi
+  fi
+
+  iw dev "$iface" set power_save "$target" 2>/dev/null || true
+}
+
+if [[ $mode == "auto" ]]; then
+  target=$(desired_state)
+else
+  target=$mode
+fi
+
+if [[ -n $target_iface ]]; then
+  apply_iface "$target_iface" "$target"
+else
+  shopt -s nullglob
+  for wireless in "$net_path"/*/wireless; do
+    apply_iface "$(basename "$(dirname "$wireless")")" "$target"
+  done
+  shopt -u nullglob
+fi

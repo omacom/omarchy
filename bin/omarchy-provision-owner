@@ -1317,6 +1317,19 @@ run_provisioning() {
     log_step "LUKS re-key complete"
   fi
 
+  # Bind disk encryption to this computer's TPM 2.0 chip when present and stage
+  # the 256-bit recovery key for the first-login overlay (~1.5s, no extra UKI
+  # rebuild since omarchy-splash already bundles the TPM2 runtime). Failures
+  # roll back cleanly and keep standard passphrase unlock intact.
+  if "$OMARCHY_PATH/bin/omarchy-hw-tpm2" && luks_device >/dev/null 2>&1; then
+    log_step "binding disk encryption to TPM2"
+    if printf '%s\0' "$password" | "$OMARCHY_PATH/bin/omarchy-luks-tpm2" enroll --stage-for "$username"; then
+      log_step "TPM2 disk unlock active; recovery key staged for $username"
+    else
+      log_step "TPM2 disk unlock skipped (keeping standard passphrase unlock)"
+    fi
+  fi
+
   # On an unencrypted machine nothing above rebuilds the boot entries. The
   # factory reset already keyed them to this identity, so this only repairs a
   # machine left without an entry of its own.

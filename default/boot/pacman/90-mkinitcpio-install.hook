@@ -32,6 +32,7 @@ Type = Path
 Operation = Install
 Operation = Upgrade
 Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/modules/*/vmlinuz.efi.signed
 
 [Trigger]
 Type = Package
