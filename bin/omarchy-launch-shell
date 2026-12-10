@@ -37,6 +37,7 @@
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
+  local saved_decorations="${QT_WAYLAND_DISABLE_WINDOWDECORATION:-}"
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
 
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
@@ -70,6 +71,7 @@ run_shell() {
     OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
     OMARCHY_STARTUP_NO_INTRO="$no_intro" \
     OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \
+    OMARCHY_CHILD_QT_WAYLAND_DISABLE_WINDOWDECORATION="$saved_decorations" \
     QT_QPA_PLATFORMTHEME="" \
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     QT_WAYLAND_DISABLE_WINDOWDECORATION=1 \

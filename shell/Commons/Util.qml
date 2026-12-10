@@ -92,7 +92,14 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
-  readonly property var childAppEnvironment: ({ QT_WAYLAND_DISABLE_WINDOWDECORATION: null })
+  readonly property var childAppEnvironment: ({
+    OMARCHY_CHILD_QT_WAYLAND_DISABLE_WINDOWDECORATION: null,
+    QT_WAYLAND_DISABLE_WINDOWDECORATION: savedChildDecorationSetting()
+  })
+
+  function savedChildDecorationSetting() {
+    return Quickshell.env("OMARCHY_CHILD_QT_WAYLAND_DISABLE_WINDOWDECORATION") || null
+  }
 
   function childEnvPrefix() {
     var prefix = [
@@ -100,6 +107,7 @@ QtObject {
       "-u", "MALLOC_CONF",
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
       "-u", "QT_WAYLAND_DISABLE_WINDOWDECORATION",
+      "-u", "OMARCHY_CHILD_QT_WAYLAND_DISABLE_WINDOWDECORATION",
       "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
       "-u", "OMARCHY_STARTUP_COVER_IMAGE"
@@ -107,6 +115,8 @@ QtObject {
     var savedTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")
     if (savedTheme && savedTheme.length > 0) prefix.push("QT_QPA_PLATFORMTHEME=" + savedTheme)
     else prefix.push("-u", "QT_QPA_PLATFORMTHEME")
+    var savedDecorations = savedChildDecorationSetting()
+    if (savedDecorations) prefix.push("QT_WAYLAND_DISABLE_WINDOWDECORATION=" + savedDecorations)
     return prefix
   }
 
