@@ -20,6 +20,11 @@ ShellRoot {
     PluginShellApi { }
   }
 
+  Component {
+    id: appLibraryApiComponent
+    PluginAppLibraryApi { }
+  }
+
   FileView {
     id: resultFile
     path: Quickshell.env("OMARCHY_QML_TEST_RESULT")
@@ -30,9 +35,18 @@ ShellRoot {
     var caller = "example.safe"
     authStoreOwner.retain("omarchy.lock", root.ownService)
     authStoreOwner.updateManifest("omarchy.lock", { version: "kept" })
+    var appLibApi = appLibraryApiComponent.createObject(null, {
+      ownerPluginId: caller,
+      _refreshVersions: function() { root.calls = root.calls.concat(["refreshVersions"]) },
+      _version: function(entry) { return entry && entry.id === "foot" ? "1.20" : "" },
+      _dockClickMode: function(id) { return id === "foot" ? "new" : "" }
+    })
     var api = apiComponent.createObject(null, {
       pluginId: caller,
+      appLibrary: appLibApi,
       idleConfig: { screensaver: 60, lock: 120 },
+      dockConfig: { position: "left", pinned: ["foot"] },
+      defaultDockConfig: { position: "bottom", pinned: ["folio"] },
       _serviceLookup: function(requestedId) {
         return requestedId === caller ? root.ownService : null
       },
@@ -76,6 +90,10 @@ ShellRoot {
       ownSettings: api.updateEntryInline(caller, {}) === true,
       foreignSettings: api.updateEntryInline("omarchy.lock", {}) === false,
       detachedIdleConfig: api.idleConfig.screensaver === 60 && api.idleConfig.lock === 120,
+      detachedDockConfig: api.dockConfig.position === "left" && api.dockConfig.pinned[0] === "foot"
+        && api.defaultDockConfig.position === "bottom",
+      appLibraryDockMethods: (api.appLibrary.refreshVersions(), api.appLibrary.version({ id: "foot" }) === "1.20"
+        && api.appLibrary.dockClickMode("foot") === "new"),
       authStoreOwnerRetains: authStoreOwner.has("omarchy.lock") === true,
       authStoreOwnerRemembersTrust: authStoreOwner.isTrusted("omarchy.lock") === true,
       authStoreOwnerUpdatesManifest: root.ownService.manifest
@@ -86,7 +104,7 @@ ShellRoot {
     }
     result.ok = Object.keys(result).every(function(key) {
       return key === "ok" || key === "calls" || result[key] === true
-    }) && JSON.stringify(result.calls) === JSON.stringify(["summon", "hide", "toggle", "settings"])
+    }) && JSON.stringify(result.calls) === JSON.stringify(["summon", "hide", "toggle", "settings", "refreshVersions"])
     resultFile.setText(JSON.stringify(result))
   }
 }

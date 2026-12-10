@@ -8,7 +8,6 @@ shell_qml="$ROOT/shell/shell.qml"
 bar_qml="$ROOT/shell/plugins/bar/Bar.qml"
 plugin_shell_api="$ROOT/shell/services/PluginShellApi.qml"
 idle_service="$ROOT/shell/plugins/services/idle/Service.qml"
-dock_qml="$ROOT/shell/plugins/dock/Dock.qml"
 
 # Normalize horizontal and vertical whitespace so the wiring assertions survive
 # harmless QML reflow. The runtime fixture below behaviorally covers
@@ -132,41 +131,134 @@ qml_matches "$shell_qml" '"omarchy\.network": *\["omarchy\.speedtest", *"omarchy
   fail "network clones cannot summon their existing auxiliary panels"
 pass "built-in service and widget clones retain narrow configuration and UI integration"
 
-qml_matches "$shell_qml" 'appLibrary: *shell\.manifestHasKind\( *manifest, *"menu" *\) *\|\| *shell\.pluginIsDockClone\( *manifest *\)' ||
-  fail "dock clones do not receive the application-library facade"
-qml_matches "$shell_qml" 'shellApi\.dockConfig *= *shell\.publicDockConfigFor\( *shellManifest, *shell\.shellConfig *\)' ||
-  fail "cloned dock configuration does not refresh"
-qml_matches "$dock_qml" 'shell *&& *shell\.dockConfig *\? *shell\.dockConfig *: *\(\{\}\)' ||
-  fail "the dock does not consume its scoped configuration"
-pass "dock clones receive the application library and a live dock configuration"
-
 run_node_test <<'JS'
 const fs = require('fs')
 const vm = require('vm')
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const fn = name => shellQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0]
-const ctx = {
-  Util: { isPlainObject: value => value !== null && typeof value === 'object' && !Array.isArray(value) }
-}
-ctx.shell = ctx
-vm.createContext(ctx)
-for (const name of ['manifestHasKind', 'pluginIsDockClone', 'publicDockConfigFor', 'pluginShellCapabilityProfile'])
-  vm.runInContext(fn(name), ctx)
 
-const config = { dock: { position: 'left', pinned: ['chromium'] }, idle: { lock: 300 } }
 const dockClone = { id: 'me.dock', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.dock' } }
 const idleClone = { id: 'me.idle', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.idle' } }
 const ordinary = { id: 'example.service', kinds: ['service'] }
+const plugins = { 'me.dock': dockClone, 'me.idle': idleClone, 'example.service': ordinary }
 
-const snapshot = ctx.publicDockConfigFor(dockClone, config)
-assertDeepEqual(snapshot, config.dock, 'a dock clone reads the dock configuration')
-snapshot.pinned.push('evil')
-assertDeepEqual(config.dock.pinned, ['chromium'], 'a dock clone receives a detached dock configuration')
-assertDeepEqual(ctx.publicDockConfigFor(ordinary, config), {}, 'ordinary plugins do not read the dock configuration')
-assertDeepEqual(ctx.publicDockConfigFor(idleClone, config), {}, 'other clones do not read the dock configuration')
-assert(
-  ctx.pluginShellCapabilityProfile(dockClone, true, false) !== ctx.pluginShellCapabilityProfile(ordinary, true, false),
-  'dropping clonedFrom omarchy.dock revokes the cached dock-clone facade'
+const destroyed = []
+const appCalls = []
+const makeApiComponent = () => ({
+  createObject: (_parent, props) => ({
+    ...props,
+    destroy() { destroyed.push(this) }
+  })
+})
+
+const ctx = {
+  Util: { isPlainObject: value => value !== null && typeof value === 'object' && !Array.isArray(value) },
+  _pluginShellApis: {},
+  _pluginShellApiDescriptors: {},
+  _pluginAppLibraryApis: {},
+  _pluginBarStateApis: {},
+  _pluginFirstPartyServiceApis: {},
+  _pluginBarEntryShellApis: {},
+  _pluginRegistryApis: {},
+  _pluginBarWidgetRegistryApis: {},
+  pluginShellApiComponent: makeApiComponent(),
+  pluginAppLibraryApiComponent: makeApiComponent(),
+  pluginRegistry: {
+    installedPlugins: plugins,
+    isEnabled: id => Object.prototype.hasOwnProperty.call(plugins, id)
+  },
+  barWidgetRegistry: { revision: 1 },
+  appLibrary: {
+    entryName: entry => String(entry && entry.name || ''),
+    entrySubtext: () => '',
+    sortedEntries: () => [],
+    iconSource: () => '',
+    refreshIcons: () => appCalls.push('refreshIcons'),
+    launch: (id, name) => appCalls.push(`launch:${id}:${name}`),
+    remove: () => {},
+    refreshVersions: () => appCalls.push('refreshVersions'),
+    version: entry => `1.0-${entry && entry.id || ''}`,
+    dockClickMode: id => `mode-${id}`
+  },
+  shellConfig: { dock: { position: 'left', pinned: ['chromium'] }, idle: { lock: 300 } },
+  defaultsConfig: { dock: { position: 'bottom', pinned: ['folio'] } },
+  publicBarConfig: () => ({}),
+  pluginBarStateFor: () => null,
+  pluginHasBarCapabilities: () => false,
+  pluginApiActive: (api, installed) => !!api && !!installed[api.ownerPluginId]
+}
+ctx.shell = ctx
+vm.createContext(ctx)
+for (const name of [
+  'manifestHasKind',
+  'pluginIsDockClone',
+  'publicIdleConfigFor',
+  'publicDockConfigFor',
+  'pluginAppLibraryFor',
+  'pluginShellCapabilityProfile',
+  'cacheWithoutKey',
+  'cacheWithoutPrefix',
+  'revokePluginShellApi',
+  'createScopedPluginShell',
+  'prunePluginApis',
+  'syncPluginApis'
+]) {
+  vm.runInContext(fn(name), ctx)
+}
+
+const dockApi = ctx.createScopedPluginShell(dockClone, 'service:me.dock', true, false)
+const idleApi = ctx.createScopedPluginShell(idleClone, 'service:me.idle', true, false)
+const ordinaryApi = ctx.createScopedPluginShell(ordinary, 'service:example.service', true, false)
+
+assertDeepEqual(dockApi.dockConfig, { position: 'left', pinned: ['chromium'] }, 'a dock clone receives the dock configuration')
+assertDeepEqual(dockApi.defaultDockConfig, { position: 'bottom', pinned: ['folio'] }, 'a dock clone receives the default dock configuration')
+dockApi.dockConfig.pinned.push('evil')
+assertDeepEqual(ctx.shellConfig.dock.pinned, ['chromium'], 'a dock clone receives a detached dock configuration')
+assert(dockApi.appLibrary !== null, 'a dock clone receives the application-library facade')
+assertEqual(dockApi.appLibrary._dockClickMode('foot'), 'mode-foot', 'the app-library facade forwards dockClickMode')
+assertEqual(dockApi.appLibrary._version({ id: 'foot' }), '1.0-foot', 'the app-library facade forwards version')
+dockApi.appLibrary._refreshVersions()
+assertDeepEqual(appCalls, ['refreshVersions'], 'the app-library facade forwards refreshVersions')
+
+assertEqual(ordinaryApi.appLibrary, null, 'ordinary plugins do not receive the application-library facade')
+assertDeepEqual(ordinaryApi.dockConfig, {}, 'ordinary plugins do not read the dock configuration')
+assertDeepEqual(ordinaryApi.defaultDockConfig, {}, 'ordinary plugins do not read the default dock configuration')
+assertEqual(idleApi.appLibrary, null, 'other clones do not receive the application-library facade')
+assertDeepEqual(idleApi.dockConfig, {}, 'other clones do not read the dock configuration')
+
+// Config changes refresh cached dock-clone facades without widening access.
+ctx.shellConfig = { dock: { position: 'right', pinned: ['folio', 'foot'] }, idle: { lock: 600 } }
+ctx.syncPluginApis()
+assertDeepEqual(dockApi.dockConfig, { position: 'right', pinned: ['folio', 'foot'] }, 'syncPluginApis refreshes dockConfig on a cached dock clone')
+assertDeepEqual(ordinaryApi.dockConfig, {}, 'syncPluginApis keeps ordinary dockConfig empty')
+assertDeepEqual(idleApi.dockConfig, {}, 'syncPluginApis keeps idle clone dockConfig empty')
+
+// Dropping clonedFrom revokes the cached dock-clone facade and its app library.
+const originalAppLib = dockApi.appLibrary
+plugins['me.dock'] = { id: 'me.dock', kinds: ['service'] }
+ctx.syncPluginApis()
+assert(!ctx._pluginShellApis['service:me.dock'], 'dropping clonedFrom omarchy.dock revokes the cached dock-clone facade')
+assert(destroyed.includes(dockApi) && destroyed.includes(originalAppLib), 'revoking a dock clone destroys its shell and app-library facades')
+
+// Verify Dock.qml's config binding expressions read host config and fall back to scoped clone config.
+const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
+const dockExpr = dockQml.match(/readonly property var dockConfig:\s*([^\n]+(?:\n    [^\n]+)*)/)[1]
+const defaultExpr = dockQml.match(/readonly property var defaultDockConfig:\s*([^\n]+(?:\n    [^\n]+)*)/)[1]
+const evalDock = (expr, shell) => vm.runInNewContext(`(${expr})`, { shell })
+assertDeepEqual(
+  evalDock(dockExpr, { shellConfig: { dock: { position: 'top' } } }),
+  { position: 'top' },
+  'Dock.qml reads shellConfig.dock on the host shell'
+)
+assertDeepEqual(
+  evalDock(dockExpr, { dockConfig: { position: 'left', pinned: ['foot'] } }),
+  { position: 'left', pinned: ['foot'] },
+  'Dock.qml falls back to scoped dockConfig in a clone'
+)
+assertDeepEqual(
+  evalDock(defaultExpr, { defaultDockConfig: { position: 'bottom', pinned: ['folio'] } }),
+  { position: 'bottom', pinned: ['folio'] },
+  'Dock.qml falls back to scoped defaultDockConfig in a clone'
 )
 
 // Every application-library call the dock makes must exist on the facade a
