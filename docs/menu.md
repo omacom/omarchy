@@ -149,6 +149,60 @@ Adding a provider means adding an entry to the `providers` map in `Menu.qml`
 (script, icon, `actionFor`, optionally `volatile`) and pointing a submenu at
 it with `provider:`.
 
+## Instant answers
+
+Typing a calculation into the menu's search line ("8 + 3", "8 plus 3 * 2", "15% of 80", "sqrt(2)") shows the answer in a small card just above the menu. The rows below filter exactly as before. Tab or Ctrl+Enter copies the answer and closes the menu; Enter still opens the selected row. Arithmetic is the only answer the menu ships, in `shell/plugins/menu/Answers.js`, plain JavaScript that Node can test; everything else (unit conversion, dates, time zones, a homelab's status) comes from answer providers. The card stays hidden for anything that isn't a whole question, so ordinary searches ("firefox", "8", "4k themes") never show it.
+
+### Answer providers
+
+Not to be confused with the row providers above: an answer provider fills the answer card, not a submenu. Any plugin can add answers. Declare an `answers` entry point:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "example.dice-answers",
+  "name": "Dice answers",
+  "version": "1.0.0",
+  "kinds": ["answers"],
+  "entryPoints": { "answers": "Answers.qml" }
+}
+```
+
+The entry point is a QML object with an `answer(query)` function and, optionally, `pending(query)`:
+
+```qml
+import QtQuick
+
+QtObject {
+  // Return null when the query isn't yours, or
+  // { text, detail (optional), copy (optional, defaults to text),
+  //   swatch (optional "#rrggbb", drawn beside the answer),
+  //   live (optional true: asked again each minute while shown, for a clock) }.
+  function answer(query) {
+    var m = /^roll (\d{0,2})d(\d{1,3})$/i.exec(query)
+    if (!m) return null
+    var count = Math.max(1, Number(m[1] || 1)), sides = Number(m[2]), rolls = []
+    for (var i = 0; i < count; i++) rolls.push(1 + Math.floor(Math.random() * sides))
+    return { text: String(rolls.reduce(function(a, b) { return a + b }, 0)), detail: rolls.join(" + ") }
+  }
+
+  // Optional: true, or a short placeholder string, while a question is still
+  // being typed, so the card doesn't pop in only at the last keystroke.
+  function pending(query) {
+    return /^roll( \d{0,2}d?)?$/i.test(query) ? "Dice, like 2d6" : null
+  }
+}
+```
+
+Rules:
+
+- Built-in answers come first; then enabled providers in plugin-id order. The first non-null answer wins.
+- Both functions run on every keystroke, so they must be synchronous and quick. Anything slow or networked belongs in a service the provider reads from, not in `answer()`.
+- Providers are created without a parent and receive only the query string, no shell objects.
+- A provider that throws is skipped (and logged once); a result without a non-empty string `text` is ignored. Text is limited to 200 characters, and a `swatch` that isn't a hex color is dropped.
+- An answer is re-asked when the query changes, or each minute while a `live: true` answer is shown. A provider that reads its own QML properties in `answer()` (offsets it fetched, a cache it refreshed) is re-asked when they change too, since the card is a binding.
+- The menu checks for providers each time it opens, so a plugin enabled or disabled since shows up (or goes) on the next open. Cloned menus get the same providers through `shell.answerProviderEntries()`.
+
 ## Driving the menu from the CLI
 
 `bin/omarchy-menu` is a thin wrapper over the standard plugin IPC surface:
