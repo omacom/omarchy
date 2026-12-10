@@ -102,9 +102,9 @@ mkdir -p "$r2/var/lib/omarchy/boot"
 printf 'secure_boot=enabled\n' >"$r2/var/lib/omarchy/boot/state"
 
 run_fw "$r2" env TEST_FWUPDMGR_MISSING=1 || fail "SB run exits 0"
-grep -Fq 'omarchy-pkg-add fwupd' "$test_tmp/log" ||
+grep -Fxq 'omarchy-pkg-add fwupd' "$test_tmp/log" ||
   fail "SB installs missing fwupd" "$(cat "$test_tmp/log")"
-grep -Fq 'omarchy-pkg-add fwupd-efi-omarchy-signed' "$test_tmp/log" ||
+grep -Fxq 'omarchy-pkg-add fwupd-efi-omarchy-signed' "$test_tmp/log" ||
   fail "SB installs fwupd-efi-omarchy-signed" "$(cat "$test_tmp/log")"
 grep -Fq 'sudo fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true' "$test_tmp/log" ||
   fail "SB disables shim via fwupdmgr modify-config" "$(cat "$test_tmp/log")"
