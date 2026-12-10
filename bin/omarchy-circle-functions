@@ -476,13 +476,13 @@ circle_sync_peer_authorized_keys() {
   removed=$(jq -r --arg s "$slug" '(.peers[$s] == null) or (.peers[$s].removed // false)' "$CIRCLE_CONFIG")
   if [[ $removed == "true" ]]; then
     "$auth_bin" remove-tag --tag "$tag"
-    return 0
+    return
   fi
 
   pubkey=$(jq -r --arg s "$slug" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
   if [[ -z $pubkey ]] || ! circle_valid_pubkey "$pubkey"; then
     "$auth_bin" remove-tag --tag "$tag"
-    return 0
+    return
   fi
 
   printf '%s\n' "$pubkey" | "$auth_bin" replace-tag --tag "$tag"

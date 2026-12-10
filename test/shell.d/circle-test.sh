@@ -410,9 +410,11 @@ mkdir -p "$sshd_omarchy/bin"
 ln -s "$ROOT"/bin/* "$sshd_omarchy/bin/"
 rm -f "$sshd_omarchy/bin/omarchy-security-sshd"
 sshd_calls="$test_dir/sshd.calls"
+sshd_roster="$test_dir/sshd.roster"
 cat >"$sshd_omarchy/bin/omarchy-security-sshd" <<STUB
 #!/bin/bash
 printf '%s\n' "\$*" >>"$sshd_calls"
+cp "$cfg" "$sshd_roster" || exit 98
 grep -q "circle:" "\$HOME/.ssh/authorized_keys" || exit 99
 exit "\${STUB_SSHD_RC:-0}"
 STUB
@@ -432,8 +434,10 @@ chmod +x "$sshd_stub_bin/systemctl"
 : >"$sshd_calls"
 OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 \
   PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
-  "$sshd_omarchy/bin/omarchy-circle-add" nyc-a2 >/dev/null
+  "$sshd_omarchy/bin/omarchy-circle-add" --name setup-peer -- nyc-a2 >/dev/null
 grep -qxF -- "--existing-keys" "$sshd_calls" || fail "circle add automatically enables sshd with --existing-keys when inactive"
+jq -e '.peers["setup-peer"] == null' "$sshd_roster" >/dev/null || fail "pending SSH setup leaves the peer out of the shared roster"
+jq -e '.peers["setup-peer"].removed == false' "$cfg" >/dev/null || fail "successful SSH setup publishes the peer"
 
 : >"$sshd_calls"
 OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=0 \

@@ -248,7 +248,19 @@ fi
 
 # Stage host key into a temporary known_hosts file until the SSH probe succeeds.
 PROBE_DIR=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/add.XXXXXX")
-trap 'rm -rf -- "$PROBE_DIR"' EXIT
+staged_authorization=0
+cleanup() {
+  if (( staged_authorization )); then
+    if ! circle_sync_peer_authorized_keys "$SLUG"; then
+      echo "omarchy-circle-add: could not restore the authorized keys for '$SLUG'." >&2
+    fi
+  fi
+  rm -rf -- "$PROBE_DIR"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 printf 'circle-%s %s\n' "$SLUG" "$SCANNED_HOST_KEY" >"$PROBE_DIR/known_hosts"
 chmod 600 "$PROBE_DIR/known_hosts"
 
@@ -393,8 +405,6 @@ fi
 
 circle_lock_acquire
 EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
-had_peer_entry=$(jq -r --arg s "$SLUG" 'if (.peers | has($s)) then "1" else "0" end' "$CIRCLE_CONFIG")
-prev_peer_json=$(jq -c --arg s "$SLUG" '.peers[$s] // null' "$CIRCLE_CONFIG")
 if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
   circle_lock_release
   echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
@@ -403,8 +413,6 @@ if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
   echo "Refusing to overwrite the pinned host key. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
   exit 1
 fi
-circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
-
 if circle_peer_exists "$SLUG"; then
   existing_pubkey=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
   if [[ -n $existing_pubkey && -n $PEER_PUBKEY && $existing_pubkey != "$PEER_PUBKEY" ]]; then
@@ -414,6 +422,19 @@ if circle_peer_exists "$SLUG"; then
     exit 1
   fi
 fi
+
+if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd.service 2>/dev/null; then
+  # SSH setup requires an authorized key. Keep the roster unchanged until setup
+  # succeeds, and hold the lock so cleanup can use the current roster.
+  staged_authorization=1
+  printf '%s\n' "$PEER_PUBKEY" | "$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" replace-tag --tag "circle:$SLUG"
+  if ! "$OMARCHY_PATH/bin/omarchy-security-sshd" --existing-keys; then
+    echo "omarchy-circle-add: failed to enable local SSH server; run 'omarchy security sshd' so $SLUG can connect back." >&2
+    exit 1
+  fi
+fi
+
+circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
 
 now=$(date +%s)
 cur_ts=$(jq -r --arg s "$SLUG" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
@@ -468,28 +489,10 @@ circle_jq_update \
   )
   '
 
+staged_authorization=0
 circle_sync_peer_authorized_keys "$SLUG"
 circle_render_ssh_config
 circle_lock_release
-
-if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd.service 2>/dev/null; then
-  if ! "$OMARCHY_PATH/bin/omarchy-security-sshd" --existing-keys; then
-    circle_lock_acquire
-    if [[ $had_peer_entry == "1" ]]; then
-      circle_jq_update --arg slug "$SLUG" --argjson prev "$prev_peer_json" '.peers[$slug] = $prev'
-    else
-      circle_jq_update --arg slug "$SLUG" 'del(.peers[$slug])'
-    fi
-    if [[ -z $EXISTING_PIN ]]; then
-      circle_known_hosts_remove "$SLUG"
-    fi
-    circle_sync_peer_authorized_keys "$SLUG"
-    circle_render_ssh_config
-    circle_lock_release
-    echo "omarchy-circle-add: failed to enable local SSH server; run 'omarchy security sshd' so $SLUG can connect back." >&2
-    exit 1
-  fi
-fi
 
 circle_ensure_refresh_timer
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
