@@ -701,9 +701,13 @@ PanelWindow {
     // Whether the app has a window open, wherever the window is: on another
     // workspace, or minimized to the dock.
     readonly property bool running: !!modelData && modelData.windows.length > 0
-    // A running app's dot, kept within the slot's margin around the icon.
-    readonly property int runningDotSize: Math.max(2, Math.round(window.iconSize * 0.12))
-    readonly property int runningDotInset: Math.round(window.iconInset / 2)
+    // A running app's dot lives in the margin between its icon and the slot's
+    // edge, which shrinks with the spacing scale. Fit both the size and the
+    // inset inside that margin, or a compact dock draws the dot past the edge,
+    // where the surface clips it.
+    readonly property int runningDotSpace: window.iconInset + window.gap
+    readonly property int runningDotSize: Math.max(1, Math.min(Math.round(window.iconSize * 0.12), runningDotSpace - 2))
+    readonly property int runningDotInset: Math.max(0, Math.min(Math.round(window.iconInset / 2), runningDotSpace - runningDotSize - 1))
     readonly property bool lifted: window.dragIndex === index
     property point pressPoint
     property bool dragged: false
