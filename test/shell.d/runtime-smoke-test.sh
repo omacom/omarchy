@@ -265,13 +265,6 @@ Item {
       var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
       var entry = widgets ? widgets[id] : null
       var comp = entry ? entry.component : null
-      if (id === "omarchy.clock") {
-        return JSON.stringify({
-          hasEntry: !!entry,
-          createObjectFn: !!(comp && typeof comp.createObject === "function"),
-          loaderReady: true
-        })
-      }
       widgetReuseLoader.sourceComponent = comp || null
       return JSON.stringify({
         hasEntry: !!entry,
