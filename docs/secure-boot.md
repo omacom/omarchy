@@ -1,6 +1,6 @@
 # Secure Boot
 
-Codebase and architecture reference for Omarchy's opt-in UEFI Secure Boot stack (`x86_64` and `aarch64`): trust chain, signing pipeline, `systemd-boot` Type 1 boot layout, kernel lockdown, rollback/snapshot invariants, and posture checks.
+Codebase and architecture reference for Omarchy's opt-in UEFI Secure Boot stack (`x86_64` and `aarch64`): trust chain, signing pipeline, `systemd-boot` Type 1 boot layout, kernel lockdown, rollback/snapshot invariants, and posture checks. On machines still using Limine, the switch to systemd-boot requires the EFI system partition to be on a GPT disk before Secure Boot setup can continue.
 
 For end-user setup, BIOS Setup Mode instructions, Windows BitLocker dual-boot steps, disabling, and troubleshooting, see [`manual/49-security.md`](../manual/49-security.md#secure-boot). For the underlying `systemd-boot` store and snapshot pipeline, see [`docs/boot.md`](boot.md).
 
