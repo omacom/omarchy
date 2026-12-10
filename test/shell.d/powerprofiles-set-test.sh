@@ -102,8 +102,11 @@ if [[ $1 == "list" ]]; then
   done
 elif [[ $1 == "set" ]]; then
   [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
-  if [[ -n ${POWERPROFILES_SET_DELAY:-} ]]; then
-    sleep "$POWERPROFILES_SET_DELAY"
+  if [[ -n ${POWERPROFILES_SET_ENTERED:-} && ! -e $POWERPROFILES_SET_ENTERED ]]; then
+    touch "$POWERPROFILES_SET_ENTERED"
+    while [[ -e $POWERPROFILES_SET_ENTERED && ! -e $POWERPROFILES_SET_RELEASE ]]; do
+      sleep 0.01
+    done
   fi
   printf '%s\n' "$2" >"$POWERPROFILES_ACTIVE"
   printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
@@ -147,12 +150,38 @@ if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; th
 fi
 pass "power profile cycle fails cleanly when no profiles are available"
 
+wait_for_file() {
+  local path=$1 deadline=$(( SECONDS + 5 ))
+  while (( SECONDS < deadline )); do
+    [[ -e $path ]] && return 0
+    sleep 0.01
+  done
+  return 1
+}
+
+wait_for_flock() {
+  local pid=$1 deadline=$(( SECONDS + 5 ))
+  while (( SECONDS < deadline )); do
+    if /usr/bin/pgrep -P "$pid" -x flock >/dev/null 2>&1; then
+      return 0
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      return 1
+    fi
+    sleep 0.01
+  done
+  return 1
+}
+
 printf '%s\n' balanced >"$POWERPROFILES_ACTIVE"
-ON_BATTERY=0 POWERPROFILES_SET_DELAY=0.2 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+ON_BATTERY=0 POWERPROFILES_SET_ENTERED="$tmp_dir/cycle1.entered" POWERPROFILES_SET_RELEASE="$tmp_dir/cycle1.release" \
+  "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
 cycle_pid1=$!
-sleep 0.05
-ON_BATTERY=0 POWERPROFILES_SET_DELAY=0.2 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+wait_for_file "$tmp_dir/cycle1.entered" || fail "first cycle enters setter under lock"
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
 cycle_pid2=$!
+wait_for_flock "$cycle_pid2" || fail "second cycle blocks on shared lock while first is active"
+touch "$tmp_dir/cycle1.release"
 wait "$cycle_pid1" "$cycle_pid2"
 [[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" ]] ||
   fail "overlapping cycle invocations serialize instead of collapsing into one step" "$(<"$POWERPROFILES_ACTIVE")"
@@ -162,11 +191,14 @@ pass "overlapping power profile cycle presses advance sequentially"
 # preference instead of reverting the active profile behind the OSD.
 printf '%s\n' performance >"$POWERPROFILES_ACTIVE"
 printf '%s\n' balanced >"$tmp_dir/state/battery"
-ON_BATTERY=1 POWERPROFILES_SET_DELAY=0.2 "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
+ON_BATTERY=1 POWERPROFILES_SET_ENTERED="$tmp_dir/cycle2.entered" POWERPROFILES_SET_RELEASE="$tmp_dir/cycle2.release" \
+  "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
 cycle_pid=$!
-sleep 0.05
+wait_for_file "$tmp_dir/cycle2.entered" || fail "cycle enters setter before automatic restore starts"
 ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-set" battery &
 restore_pid=$!
+wait_for_flock "$restore_pid" || fail "automatic restore blocks on shared lock while cycle is active"
+touch "$tmp_dir/cycle2.release"
 wait "$cycle_pid" "$restore_pid"
 [[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" && $(<"$tmp_dir/state/battery") == "power-saver" ]] ||
   fail "cycle and automatic battery restore serialize cleanly" "active=$(<"$POWERPROFILES_ACTIVE") saved=$(<"$tmp_dir/state/battery")"
