@@ -66,8 +66,10 @@ html, body { font-family: var(--font-sans) !important; }
 }
 
 /* Attached banners and the input draw their own outlines. */
-[data-slot="composer-host"]:has([data-composer-banner-surface="attached"]) {
+[data-slot="composer-shell"]:has([data-slot="composer-host"] [data-composer-banner-surface="attached"]) {
   --chat-composer-outline: {{ mix background foreground 40% }};
+}
+[data-slot="composer-host"]:has([data-composer-banner-surface="attached"]) {
   border: 0 !important;
   box-shadow: none !important;
 }
