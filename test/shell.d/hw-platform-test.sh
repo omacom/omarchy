@@ -324,7 +324,15 @@ printf '0x10de\n' >"$hybrid_pci/0000:61:00.0/vendor"
 hybrid_gpu aarch64 || fail "the NVIDIA-only fallback is preserved on aarch64"
 printf '0x8086\n' >"$hybrid_pci/0000:61:00.0/vendor"
 hybrid_gpu x86 || fail "an Intel GPU and an NVIDIA GPU still pass the fallback"
-pass "hybrid GPU fallback excludes management VGA and x86 NVIDIA-only configurations"
+
+hybrid_pci="$test_tmp/pci-intel-companion"
+for device in "$hybrid_pci"/0000:00:02.{0,1}; do
+  mkdir -p "$device"
+  printf '0x030000\n' >"$device/class"
+  printf '0x8086\n' >"$device/vendor"
+done
+! hybrid_gpu x86 || fail "two display functions in one PCI slot are not two GPUs"
+pass "hybrid GPU fallback ignores management VGA, x86 NVIDIA-only configurations and duplicate PCI functions"
 
 # omarchy-hw-intel-sof matches only Intel SOF DSP classes (0x040100, 0x040380)
 # and skips legacy Intel HD Audio (0x040300) and non-Intel audio controllers.

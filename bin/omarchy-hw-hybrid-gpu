@@ -2,20 +2,20 @@
 
 # omarchy:summary=Detect whether the system has an active hybrid GPU configuration
 
-# Count display controllers (PCI class 0x03) from the cached sysfs IDs rather
-# than lspci, which reads PCI config space and resumes a runtime-suspended
-# dGPU -- on every menu open, since the menu's Hybrid GPU row asks this.
+# Count PCI slots with display controllers (class 0x03) using cached sysfs IDs.
+# lspci reads PCI config space, waking runtime-suspended dGPUs on every menu open.
 pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 
 multiple_gpus() {
-  local device class vendor count=0 has_non_nvidia=0
+  local device class vendor has_non_nvidia=0
+  local -A slots=()
 
   for device in "$pci_devices_path"/*; do
     [[ -r $device/class && -r $device/vendor ]] || continue
     read -r class <"$device/class" && [[ $class == 0x03* ]] || continue
     read -r vendor <"$device/vendor" && [[ $vendor != "0x1a03" ]] || continue
 
-    ((count += 1))
+    slots["${device%.*}"]=1
     if [[ $vendor != "0x10de" ]]; then
       has_non_nvidia=1
     fi
@@ -23,7 +23,7 @@ multiple_gpus() {
 
   # ASPEED management VGA cannot serve as an iGPU. NVIDIA PCI GPUs on
   # supported x86 machines are discrete.
-  ((count >= 2)) && { ((has_non_nvidia)) || ! omarchy-hw-x86; }
+  ((${#slots[@]} >= 2)) && { ((has_non_nvidia)) || ! omarchy-hw-x86; }
 }
 
 if omarchy-cmd-present supergfxctl; then
