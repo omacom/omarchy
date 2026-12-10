@@ -3,14 +3,46 @@
 # omarchy:summary=Toggle to pop-out a tile to stay fixed on a display basis.
 # omarchy:args=[width height x y]
 
-width=${1:-1300}
-height=${2:-900}
+default_width=1300
+default_height=900
+width=${1:-}
+height=${2:-}
 x=${3:-}
 y=${4:-}
 
-read -r pinned addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "")"')
+read -r pinned addr monitor_id < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "") \(.monitor // "")"')
 [[ -n $addr ]] || exit 0
 window="address:$addr"
+
+fit_default_size() {
+  local mon_id="$1"
+  hyprctl monitors -j 2>/dev/null | jq -r --arg mon "$mon_id" \
+    --argjson max_w "$default_width" --argjson max_h "$default_height" '
+    (if type == "array" then
+      (map(select((.id | tostring) == $mon))[0] // map(select(.focused == true))[0] // .[0])
+    else
+      null
+    end) as $m
+    | if ($m | type) == "object" and (($m.width // 0) > 0) and (($m.height // 0) > 0) then
+        (($m.scale // 1) | if . > 0 then . else 1 end) as $scale
+        | (if (($m.transform // 0) % 2) == 1 then [$m.height, $m.width] else [$m.width, $m.height] end) as $dims
+        | ($m.reserved // [0, 0, 0, 0]) as $res
+        | (($dims[0] / $scale) - ($res[0] // 0) - ($res[2] // 0) | floor) as $uw
+        | (($dims[1] / $scale) - ($res[1] // 0) - ($res[3] // 0) | floor) as $uh
+        | if $uw > 0 and $uh > 0 then
+            # Centering aligns the client box inside the usable area, so leave
+            # headroom on both sides for the 30px floating titlebar above it.
+            ([$max_w, ($uw * 0.85 | floor), ($uw - 40)] | min | if . < 1 then $uw else . end) as $w
+            | ([$max_h, ($uh * 0.85 | floor), ($uh - 90)] | min | if . < 1 then $uh else . end) as $h
+            | "\($w) \($h)"
+          else
+            "\($max_w) \($max_h)"
+          end
+      else
+        "\($max_w) \($max_h)"
+      end
+  ' 2>/dev/null || true
+}
 
 hypr_dispatch() {
   local lua="$1"
@@ -52,6 +84,12 @@ if [[ $pinned == "true" ]]; then
     exit 1
   fi
 else
+  if [[ -z $width || -z $height ]]; then
+    read -r fitted_width fitted_height < <(fit_default_size "$monitor_id") || true
+    [[ -n $width ]] || width=${fitted_width:-$default_width}
+    [[ -n $height ]] || height=${fitted_height:-$default_height}
+  fi
+
   if [[ -n $x && -n $y ]]; then
     move_lua="hl.dsp.window.move({ window = \"$window\", x = $x, y = $y })"
   else

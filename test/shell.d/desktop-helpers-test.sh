@@ -159,6 +159,11 @@ if [[ \$1 == "activewindow" ]]; then
     echo '{}'
   fi
   exit 0
+elif [[ \$1 == "monitors" ]]; then
+  if [[ -n \${POP_MONITORS_JSON:-} ]]; then
+    printf '%s\n' "\$POP_MONITORS_JSON"
+  fi
+  exit 0
 fi
 printf '%s\n' "\$*" >>"$tmp/hyprctl-pop-calls"
 if [[ \$1 == "--batch" ]]; then
@@ -223,3 +228,46 @@ fi
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
   fail "omarchy-hyprland-window-pop does not replay toggles after a partial batch failure" "$(<"$tmp/hyprctl-pop-calls")"
 pass "omarchy-hyprland-window-pop batches dispatches and handles fallback safely"
+
+# Default pop-out size fits inside the active monitor's usable logical area,
+# leaving headroom for the floating titlebar above a centered window.
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"monitor":0}' \
+  POP_MONITORS_JSON='[{"id":0,"width":2880,"height":1920,"scale":2,"transform":0,"reserved":[0,30,0,0],"focused":true}]' \
+  POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+grep -Fq 'hl.dsp.window.resize({ window = "address:0x1234", x = 1224, y = 790 })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop shrinks default size on scaled laptop screens so the titlebar clears the bar" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"monitor":1}' \
+  POP_MONITORS_JSON='[{"id":0,"width":1440,"height":960,"scale":1,"transform":0,"reserved":[0,30,0,0],"focused":false},{"id":1,"width":2560,"height":1440,"scale":1,"transform":0,"reserved":[0,30,0,0],"focused":true}]' \
+  POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+grep -Fq 'hl.dsp.window.resize({ window = "address:0x1234", x = 1300, y = 900 })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop keeps the 1300x900 default on large monitors" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"monitor":0}' \
+  POP_MONITORS_JSON='[{"id":0,"width":1920,"height":1080,"scale":1,"transform":1,"reserved":[0,30,0,0],"focused":true}]' \
+  POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+grep -Fq 'hl.dsp.window.resize({ window = "address:0x1234", x = 918, y = 900 })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop swaps physical dimensions on rotated monitors" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"monitor":0}' \
+  POP_MONITORS_JSON='[{"id":0,"width":800,"height":480,"scale":1,"transform":0,"reserved":[0,30,0,0],"focused":true}]' \
+  POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+grep -Fq 'hl.dsp.window.resize({ window = "address:0x1234", x = 680, y = 360 })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop reserves titlebar headroom on very short displays" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"monitor":0}' \
+  POP_MONITORS_JSON='' \
+  POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+grep -Fq 'hl.dsp.window.resize({ window = "address:0x1234", x = 1300, y = 900 })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop falls back to 1300x900 when monitor info is unavailable" "$(<"$tmp/hyprctl-pop-calls")"
+pass "omarchy-hyprland-window-pop fits default dimensions to the active monitor"
