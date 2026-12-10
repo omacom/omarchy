@@ -63,7 +63,7 @@ else
     # Only the root disk is guaranteed present at boot, so a secondary disk
     # gets nofail and a short device timeout: a missing disk must never block
     # startup, /tmp just falls back to the root filesystem.
-    options="rw,noatime,nosuid,nodev,nofail,x-systemd.device-timeout=10s,subvol=/@tmp"
+      options="rw,noatime,nosuid,nodev,nofail,x-systemd.before=local-fs.target,x-systemd.device-timeout=10s,subvol=/@tmp"
 
     # An encrypted mapper opened only for this session (omarchy-drive-mount
     # uses udisksctl, which creates no boot-time unlock) would be absent at
@@ -79,6 +79,7 @@ else
       [[ $slave_type == "crypto_LUKS" ]] && luks_uuid=$(blkid -o value -s UUID "/dev/$slave" 2>/dev/null || true)
       if [[ -n $luks_uuid ]] \
          && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+(UUID=)?$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/disk/by-uuid/$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
          && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/$slave([[:space:]]|$)" /etc/crypttab 2>/dev/null \
          && ! grep -q "$luks_uuid" /proc/cmdline 2>/dev/null; then
         echo "Error: $device is an encrypted mapper with no boot-time unlock for its LUKS parent (not in /etc/crypttab nor on the kernel cmdline); it will not exist at boot. Add it to /etc/crypttab first, or use the root disk." >&2
