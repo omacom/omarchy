@@ -215,6 +215,15 @@ if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
   systemd-tmpfiles --create /etc/tmpfiles.d/omarchy-n1x-mthp.conf || true
 fi
 
+# Event-driven IRQ affinity and AC PlatIdle-DSUOFF daemon; see bin/omarchy-n1x-hw-tune.
+install -Dm644 "$OMARCHY_PATH/default/systemd/system/omarchy-n1x-hw-tune.service" \
+  /etc/systemd/system/omarchy-n1x-hw-tune.service
+systemctl enable omarchy-n1x-hw-tune.service
+
+if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
+  systemctl start --no-block omarchy-n1x-hw-tune.service || true
+fi
+
 # omarchy-n1x-probe collects hardware and boot evidence on demand and uses
 # lspci.
 OMARCHY_PKG_DEFER=1 omarchy-pkg-add pciutils
