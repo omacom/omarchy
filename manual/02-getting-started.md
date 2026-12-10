@@ -1,48 +1,75 @@
-# Getting Started
+# Installing Omarchy
 
-Omarchy is installed using an ISO. You can choose between a full-disk install, which takes over the entire drive, or a free-space install, which puts Omarchy in the unallocated space on a drive — that's how you dual boot alongside Windows or another OS (see [dual-boot install](50-dual-boot-install.md) — note that you'll need to turn off BitLocker in Windows first). Either way, the installation defaults to full encryption, and the full-disk option will wipe the selected drive, so be sure to take a backup before using an existing one!
+On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stick. See [Omarchy for Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon).
 
-On an Apple Silicon Mac, you install from macOS instead, with no ISO or USB stick. See [Omarchy for Apple Silicon](44-mac-support.md#omarchy-for-apple-silicon).
+On other supported machines, Omarchy installs from a USB stick in under a minute on the fastest modern machines and no more than 5 minutes even on an older computer. The installation is always fully encrypted, and a full-disk install wipes the selected drive, so be sure to take a backup before using an existing one!
 
-[Download the Omarchy ISO](https://omarchy.org/) first, put it on a USB stick (use [Rufus](https://rufus.ie/) on Windows, [balenaEtcher](https://etcher.balena.io/) on Mac, or [caligula](https://github.com/ifd3f/caligula) on Linux), and boot off the stick.
+1. [Download the Omarchy ISO](https://omarchy.org/) for your machine (see [which ISO](#which-iso) below).
+2. Put it on a USB stick. Use [Rufus](https://rufus.ie/) on Windows, [balenaEtcher](https://etcher.balena.io/) on Mac, or [caligula](https://github.com/ifd3f/caligula) on Linux.
+3. Turn off **Secure Boot** in your UEFI settings (the firmware screen older PCs call the BIOS), but leave **TPM 2.0** on. Omarchy supports Secure Boot, but the USB stick itself can't start with it on yet, so you [set it up](49-security.md#secure-boot) once Omarchy is installed.
+4. Boot off the stick.
+5. Answer the configuration questions, and confirm them like this:
 
-_You must turn off Secure Boot and/or TPM in the BIOS. You have to turn these off to be able to install Omarchy. They're Microsoft security schemes meant for Windows and Microsoft-affiliated Linux distributions._
+![The installer's review table of your answers, with Yes and "No, change it" below](images/install-config.webp)
 
-Then answer the configuration questions, and confirm them like this:
+6. Select a drive for your installation, and sit back and watch the installation show go.
 
- ![install-config](images/install-config.webp)
-
-Then select a drive for your installation, and sit back and watch the installation show go. It can be done in under a minute on the fastest modern machines, but it shouldn't take more than 5 minutes even on an older computer.
-
- ![install-done](images/install-done.webp)
+![The installer reporting that Omarchy was installed in 2.51 seconds, with a Reboot Now button](images/install-done.webp)
 
 Now you're ready to Omarchy!
 
+Not ready to install? Press `Space` on the installer's welcome screen to try the full Omarchy desktop without touching your disks. Your machine's hardware and drivers are set up for the session, so you can test Wi-Fi, sound, themes, and apps for real.
+
+### Which ISO
+
+There are three ISOs, so pick the one for your machine:
+
+- **x86** for PCs with an Intel or AMD processor.
+- **ARM** for the NVIDIA DGX Spark, RTX Spark laptops from ASUS and Dell, and the Raspberry Pi 4.
+- **Snapdragon** for laptops with a Qualcomm Snapdragon processor.
+
+In mainland China, download the China edition's ISOs from [omarchy.cn](https://omarchy.cn/) instead.
+
+### Full disk or dual boot
+
+The installer offers two kinds of install:
+
+- A **full-disk install** takes over the entire drive and wipes it.
+- A **free-space install** puts Omarchy in the unallocated space on a drive. That's how you dual boot alongside Windows or another OS. You'll need to turn off BitLocker in Windows first. See [dual-boot install](04-dual-boot-install.md).
+
 ### Use a wired or 2.4ghz keyboard!
 
-The full-disk encryption won't allow you to enter the password from a Bluetooth keyboard at startup. Just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. You'll need a keyboard that either uses a 2.4ghz dongle or a cable (which is much nicer for latency anyway!). I personally love the [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
+The full-disk encryption won't allow you to enter the password from a Bluetooth keyboard at startup, just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. You'll need a keyboard that either uses a 2.4ghz dongle or a cable (which is much nicer for latency anyway!). I personally love the [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!
 
 ### Installing for another owner
 
-If you're setting up a machine for someone else — a family member, a new employee, a buyer — you shouldn't be answering the personal questions on their behalf. Hit `Ctrl + C` on the very first screen of the installer (the keyboard selection), and Omarchy will offer to prepare the machine for another owner instead. The system installs right away, but all the personal setup — keyboard layout, username, password — is deferred until the machine boots for the first time. The drive is still encrypted, and the password the new owner picks on that first boot becomes the encryption password too. (A machine you've already been using can be handed over without a reinstall too — see [resetting the computer](48-security.md).)
+If you're setting up a machine for someone else (a family member, a new employee, a buyer), you shouldn't be answering the personal questions on their behalf. Hit `Ctrl + C` on the very first screen of the installer (the keyboard selection), and Omarchy will offer to prepare the machine for another owner instead.
+
+The system installs right away, but all the personal setup (keyboard layout, username, password) is deferred until the machine boots for the first time. The drive is still encrypted, and the password the new owner picks on that first boot becomes the encryption password too.
+
+A machine you've already been using can be handed over without a reinstall too. See [resetting the computer](49-security.md).
 
 ### Unattended installs
 
-The ISO can also install completely on its own — no keyboard, no wizard — when it's handed its configuration on a second drive. That's the way to treat Omarchy as a base image for VMs and fleet machines. See [unattended installs](51-unattended-installs.md).
+The ISO can also install completely on its own, with no keyboard and no wizard, when it's handed its configuration on a second drive. That's the way to treat Omarchy as a base image for VMs and fleet machines. See [unattended installs](06-unattended-installs.md).
 
 ### Encryption
 
-Omarchy is always installed with encryption. It's the safe, responsible choice for any computer that can possibly be lost or stolen. You don't want anyone with access to your hardware to be able to get your data!
+There's no option to install without encryption. It's the safe, responsible choice for any computer that can possibly be lost or stolen. You don't want anyone with access to your hardware to be able to get your data!
 
-For a machine that has to boot with nobody there to type the disk password, like a remote machine or one you've handed to an agent, turn on [Passwordless login](48-security.md#passwordless-login) instead.
+For a machine that has to boot with nobody there to type the disk password, like a remote machine or one you've handed to an agent, turn on [Passwordless login](49-security.md#passwordless-login) instead.
 
 ### Language
 
-Omarchy speaks 50 languages — the same set as omarchy.org — and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every application you open afterwards follows too. Apps that were already open switch once you restart them.
+Omarchy speaks 50 languages, the same set as omarchy.org, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.
+
+![The Omarchy menu switching between English, Catalan, Greek, Polish, and Sinhala](images/language-menu.webp)
 
 To keep the language but write dates, times, numbers, money, units and paper sizes the way another region does (English with European dates and a 24-hour clock, say), pick a region under _Setup > Region > Formats_, where each choice shows a sample, or run `omarchy region formats <code>` (`omarchy region formats list` shows the codes). _Same as language_ goes back to the language's own formats. Like a language switch, it reaches the apps you open afterwards.
 
-Omarchy comes in two editions. The China edition has Omarchy's China mirrors, and apps that work in mainland China in place of blocked ones, with their hotkeys; the global edition is everything else. The installer picks the China edition from a mainland China timezone. To switch, pick _China_ or _Global_ under _Setup > Region > Edition_, or run `omarchy region set cn` or `omarchy region set global`. It adds the edition's apps and hotkeys and updates the system from its mirrors straight away; developer tools such as npm, pip and Go follow after your next restart.
+Omarchy comes in two editions. The China edition has Omarchy's China mirrors (the servers updates download from), and apps that work in mainland China in place of blocked ones, with their hotkeys. The global edition is everything else. The installer picks the China edition from a mainland China timezone.
+
+To switch, pick _China_ or _Global_ under _Setup > Region > Edition_, or run `omarchy region set cn` or `omarchy region set global`. It adds the edition's apps and hotkeys and updates the system from its mirrors straight away; developer tools such as npm, pip and Go follow after your next restart.
 
 ### Help if you're stuck
 

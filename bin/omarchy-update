@@ -10,14 +10,96 @@ set -e
 
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
+sudo_keepalive_dir=""
+wkd_sync_timer=archlinux-keyring-wkd-sync.timer
+wkd_sync_service=archlinux-keyring-wkd-sync.service
+wkd_sync_timer_paused=0
+
+# archlinux-keyring-wkd-sync runs gpg --locate-external-keys against
+# /etc/pacman.d/gnupg in a loop. GnuPG replaces pubring.gpg by renaming it to
+# pubring.gpg~ before moving the new file into place; a concurrent pacman or
+# pacman-key startup during that gap creates a stray pubring.kbx that shadows
+# pubring.gpg and drops the local master key. Pause the timer around package
+# operations and let any in-flight oneshot run finish (never kill gpg mid-write).
+pause_keyring_wkd_sync() {
+  [[ -d /run/systemd/system && ! -L /run/systemd/system ]] || return 0
+
+  if systemctl is-active --quiet "$wkd_sync_timer" 2>/dev/null; then
+    wkd_sync_timer_paused=1
+    sudo systemctl stop "$wkd_sync_timer"
+  fi
+
+  local show_out key val state sub_state job waited=0 announced=0
+  while :; do
+    show_out=$(systemctl show --property=ActiveState,SubState,Job "$wkd_sync_service")
+    state=""
+    sub_state=""
+    job=""
+    while IFS='=' read -r key val; do
+      case "$key" in
+        ActiveState) state=$val ;;
+        SubState) sub_state=$val ;;
+        Job) job=$val ;;
+      esac
+    done <<<"$show_out"
+
+    # Restart=on-failure holds the unit in auto-restart for 5 minutes with no
+    # gpg process running; stop it so it cannot fire mid-update.
+    if [[ $sub_state == "auto-restart" ]]; then
+      sudo systemctl stop "$wkd_sync_service"
+      break
+    fi
+
+    if [[ -z $job && $state != "activating" && $state != "active" && $state != "deactivating" ]]; then
+      break
+    fi
+
+    if (( announced == 0 )); then
+      printf '%s\n' "$(omarchy-i18n update.waitingKeyringSync "$wkd_sync_service")" >&2
+      announced=1
+    fi
+
+    if (( waited >= 180 )); then
+      printf '%s\n' "$(omarchy-i18n update.keyringSyncTimeout "$wkd_sync_service")" >&2
+      return 1
+    fi
+
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+resume_keyring_wkd_sync() {
+  (( wkd_sync_timer_paused )) || return 0
+  sudo -n true 2>/dev/null || return 0
+  if sudo -n systemctl start "$wkd_sync_timer"; then
+    wkd_sync_timer_paused=0
+  fi
+}
+
+notify_authorization_lost() {
+  echo -e "\e[33m\n$(omarchy-i18n update.authExpired)\e[0m" >&2
+  omarchy-notification-send -u critical --sticky --transient \
+    "$(omarchy-i18n update.authExpiredTitle)" \
+    "$(omarchy-i18n update.authExpiredBody)" \
+    >/dev/null 2>&1 || true
+}
 
 # Ask for the password once, then keep sudo's timestamp fresh so long package
 # downloads, migrations, hooks, and mise never outlast it and prompt again.
 # Authorize by running a command rather than sudo -v: under the default
 # verifypw=all, -v prompts even when passwordless sudo is enabled.
 authorize_update() {
+  if [[ -n $sudo_keepalive_pid ]]; then
+    kill "$sudo_keepalive_pid" 2>/dev/null || true
+    wait "$sudo_keepalive_pid" 2>/dev/null || true
+    sudo_keepalive_pid=""
+  fi
   sudo true || return 1
+  end_update_authorization
 
+  sudo_keepalive_dir=$(mktemp -d) || return 1
+  local lost_file="$sudo_keepalive_dir/lost"
   local update_pid=$$
   (
     [[ -z ${OMARCHY_UPDATE_LOCK_FD:-} ]] || exec {OMARCHY_UPDATE_LOCK_FD}>&-
@@ -29,10 +111,29 @@ authorize_update() {
       sleep_pid=$!
       wait "$sleep_pid"
       kill -0 "$update_pid" 2>/dev/null || exit 0
-      sudo -n true 2>/dev/null || exit 0
+      if ! sudo -n true 2>/dev/null; then
+        kill -0 "$update_pid" 2>/dev/null || exit 0
+        : >"$lost_file" 2>/dev/null || true
+        notify_authorization_lost
+        exit 1
+      fi
     done
   ) &
   sudo_keepalive_pid=$!
+}
+
+# Re-authenticate at a safe step boundary if the keepalive lost sudo (for
+# example after an NTP clock step or revoked passwordless grant invalidated
+# sudo's timestamp) or if the cached credential already expired before the next
+# keepalive tick.
+ensure_update_authorization() {
+  if [[ -n $sudo_keepalive_dir && -e $sudo_keepalive_dir/lost ]]; then
+    authorize_update
+  elif ! sudo -n true 2>/dev/null; then
+    [[ -z $sudo_keepalive_dir ]] || : >"$sudo_keepalive_dir/lost" 2>/dev/null || true
+    notify_authorization_lost
+    authorize_update
+  fi
 }
 
 end_update_authorization() {
@@ -41,11 +142,19 @@ end_update_authorization() {
     wait "$sudo_keepalive_pid" 2>/dev/null || true
     sudo_keepalive_pid=""
   fi
+  if [[ -n $sudo_keepalive_dir ]]; then
+    if [[ -e $sudo_keepalive_dir/lost ]]; then
+      omarchy-notification-dismiss "$(omarchy-i18n update.authExpiredTitle)" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$sudo_keepalive_dir"
+    sudo_keepalive_dir=""
+  fi
 }
 
 cleanup_update() {
   local status=$?
   trap - EXIT HUP INT TERM
+  resume_keyring_wkd_sync
   end_update_authorization
   if (( update_stay_awake_stopped == 0 )); then
     omarchy-update-stay-awake stop || status=1
@@ -106,19 +215,25 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # Preserve the established development-checkout update ordering.
   omarchy-update-dev
   omarchy-update-legacy-mac-check
+  ensure_update_authorization
+  pause_keyring_wkd_sync
   omarchy-update-keyring
 
   # Migrations ship with the packages installed here and are written against
   # them, so everything below waits on this finishing. An upgrade that stopped
   # takes the update with it rather than migrating against what is still on disk.
+  ensure_update_authorization
   omarchy-update-system-pkgs
+  ensure_update_authorization
   omarchy-update-apple-graphics
 
   # Migrations call the shell over IPC, so give them one running current code.
+  ensure_update_authorization
   if omarchy-migrate --pending >/dev/null; then
     omarchy-restart-shell || true
   fi
   omarchy-migrate
+  ensure_update_authorization
   omarchy-update-orphan-pkgs -y
 
   omarchy-update-analyze-logs "$update_log_start"
@@ -131,6 +246,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # Service restart helpers can need sudo. The reboot-only phase below
   # performs no privileged work.
+  ensure_update_authorization
   omarchy-update-restart --services-only
 
   omarchy-hook post-update
@@ -141,9 +257,15 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
 
   # AUR packages build against the upgraded system, so they go after it, and
   # share the update's one authorization like every step before them. One
-  # broken AUR package must not skip boot verification or the reboot prompt.
+  # failure to authorize or update them must not skip boot verification.
   aur_updated=1
-  omarchy-update-aur-pkgs || aur_updated=0
+  if pacman -Qem >/dev/null; then
+    if ensure_update_authorization; then
+      omarchy-update-aur-pkgs || aur_updated=0
+    else
+      aur_updated=0
+    fi
+  fi
 
   # A hidden browser would otherwise run the version it started with until logout.
   # Optional too: a browser slow to close must not skip boot verification.
@@ -152,8 +274,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
+  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+    ensure_update_authorization
+  fi
   boot_verified=1
   omarchy-update-boot || boot_verified=0
+  resume_keyring_wkd_sync
   end_update_authorization
 
   # The sleep inhibitor covers AUR builds, hooks and mise as well. Release it

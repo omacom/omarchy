@@ -9,6 +9,7 @@ config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 env_file="${OMARCHY_CAMERA_RELAY_ENV:-$config_home/omarchy/camera-relay.env}"
 user_ipa_dir="$config_home/omarchy/camera/ipa"
 sys_v4l_dir="${OMARCHY_V4L_VIRTUAL_PATH:-/sys/devices/virtual/video4linux}"
+sys_v4l_class_dir="${OMARCHY_V4L_CLASS_PATH:-/sys/class/video4linux}"
 dev_dir="${OMARCHY_DEV_PATH:-/dev}"
 dma_heap="${OMARCHY_DMA_HEAP_PATH:-$dev_dir/dma_heap/system}"
 
@@ -64,6 +65,16 @@ done
 if [[ -z $node ]]; then
   echo "omarchy-camera-relay: loopback '$card_label' or $dma_heap is not writable" >&2
   exit 1
+fi
+
+if [[ -n ${SENSOR_SUBDEV:-} && -n ${SENSOR_DIGITAL_GAIN:-} ]]; then
+  for subdev_name in "$sys_v4l_class_dir"/v4l-subdev*/name; do
+    [[ -r $subdev_name ]] || continue
+    if grep -qs "^${SENSOR_SUBDEV} " "$subdev_name"; then
+      subdev=$(basename "$(dirname "$subdev_name")")
+      v4l2-ctl -d "$dev_dir/$subdev" -c "digital_gain=$SENSOR_DIGITAL_GAIN" || true
+    fi
+  done
 fi
 
 ipa_paths=()
