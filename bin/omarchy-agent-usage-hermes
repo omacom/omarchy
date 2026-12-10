@@ -7,7 +7,8 @@
 Everything the agents panel shows for Hermes is local session stats, read
 only from the state.db in Hermes' home (HERMES_HOME, else ~/.hermes) and in
 each named profile under its root's profiles/, and in ~/.hermes whole. Hermes
-has no subscription of its own, so the record has no limits.
+has no limits of its own to read: a Nous Portal subscription's allowances are
+the nous collector's, so this record has none.
 
 Tokens count under the provider that bills them, so this record holds what
 Hermes ran on Nous Portal, and what it ran before it recorded a route. A

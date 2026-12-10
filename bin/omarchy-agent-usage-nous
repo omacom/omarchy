@@ -1,0 +1,297 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Nous Portal usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Nous Portal usage into one display-ready JSON record.
+
+Nous meters a subscription (Hermes Plus and the plans above it) by allowances
+over a day, a week and a month rather than by per-request rate-limit headers,
+so the Portal's own account document is the only place the numbers exist:
+each allowance is a basis-point gauge of what is used and the instant it
+resets. A credit-only account has no windows, and shows its balances instead.
+
+The sign-in is the OAuth login Hermes keeps for the same account (auth.json
+in its home and in each named profile, written by `hermes portal login`):
+Nous is inferred through Hermes, and Hermes refreshes that token itself as it
+runs. This collector only ever reads it — a token another app owns is never
+rewritten here — so a lapsed or refused one leaves the last good allowances
+on show, with their age, until Hermes refreshes it again.
+
+No token counts are collected. Hermes' own record (hermes) counts what Nous
+Portal billed it, so counting the same requests here would show them twice.
+
+Refs: Nous Portal's account document, the same figures its dashboard draws.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+# The shared collector plumbing ships with the agents panel.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  HttpError,
+  LimitsCache,
+  base_record as shared_base_record,
+  emit,
+  open_json,
+  open_limits,
+  read_json,
+  trusted_endpoint,
+  warn,
+)
+
+AGENT_ID = "nous"
+AGENT_NAME = "Nous Portal"
+AUTH_HELP = "Sign in to Nous Portal again in Hermes (`hermes portal login`) to read its allowances."
+PORTAL_URL = "https://portal.nousresearch.com"
+ACCOUNT_PATH = "/api/oauth/account"
+# Portal gauges are basis points: 10000 is 100% used, 2500 is a quarter.
+BP_FULL = 10_000
+# The portal's own window names, for a gauge that arrives without a label (or
+# a document that predates the gauges list and only has the flat fields).
+WINDOW_LABELS = (("day", "Today"), ("week", "This week"), ("month", "This month"))
+
+
+def base_record(**overrides: Any) -> dict:
+  return shared_base_record(AGENT_ID, AGENT_NAME, **overrides)
+
+
+# Hermes' home is HERMES_HOME, its ~ and $VARs expanded, else ~/.hermes, and
+# each named profile is a home of its own under profiles/ (or wherever
+# HERMES_HOME points). The default home is read whatever the profile in use,
+# and its own auth.json beside its profiles'.
+def auth_paths() -> list[Path]:
+  configured = os.environ.get("HERMES_HOME", "").strip()
+  home = Path(os.path.expanduser(os.path.expandvars(configured))) if configured else Path.home() / ".hermes"
+  candidates: list[Path] = []
+  for root in dict.fromkeys((home, Path.home() / ".hermes")):
+    candidates.append(root / "auth.json")
+    profiles = root / "profiles"
+    if profiles.is_dir():
+      candidates.extend(sorted(path / "auth.json" for path in profiles.iterdir() if path.is_dir()))
+  paths, seen = [], set()
+  for candidate in candidates:
+    if not candidate.is_file():
+      continue
+    resolved = candidate.resolve()
+    if resolved not in seen:
+      seen.add(resolved)
+      paths.append(candidate)
+  return paths
+
+
+def stored_login() -> tuple[str, str, Path]:
+  """The newest Nous access token, the portal that issued it, and the file it
+  came from.
+
+  ("", "", Path()) when no Hermes home holds a Nous sign-in: the machine
+  doesn't use the subscription, and the panel skips the record. The file is
+  the account's identity for caching: Hermes refreshes the token itself, so
+  the token changes and the home does not.
+  """
+  best, best_stamp = ("", "", Path()), ""
+  for path in auth_paths():
+    provider = (read_json(path).get("providers") or {}).get("nous")
+    if not isinstance(provider, dict):
+      continue
+    token = str(provider.get("access_token") or "").strip()
+    if not token:
+      continue
+    stamp = str(provider.get("obtained_at") or "")
+    if stamp < best_stamp:
+      continue
+    portal = str(provider.get("portal_base_url") or "").strip().rstrip("/") or PORTAL_URL
+    if not trusted_endpoint(portal + ACCOUNT_PATH):
+      warn(f"not asking a portal URL this collector won't send a token to ({portal})")
+      continue
+    best, best_stamp = (token, portal, path), stamp
+  return best
+
+
+def account_identity(token: str) -> str:
+  """The portal account's own id, read from the token's `sub` claim without
+  verifying it: it only names a cache file, never authorizes anything.
+
+  Hermes rotates the access token as it runs, so the token itself cannot key
+  the kept answer — one refresh would lose it. The account behind it doesn't
+  change.
+  """
+  try:
+    claims = token.split(".")[1]
+    payload = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))
+  except (IndexError, TypeError, ValueError):
+    return ""
+  return str(payload.get("sub") or "").strip() if isinstance(payload, dict) else ""
+
+
+def account_document(token: str, portal: str) -> dict[str, Any]:
+  request = urllib.request.Request(
+    portal + ACCOUNT_PATH,
+    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}
+  )
+  document = open_json(request)
+  return document if isinstance(document, dict) else {}
+
+
+def window_entry(label: str, used_bp: Any, resets_at_ms: Any) -> dict[str, Any] | None:
+  """One allowance as a panel window; None when its percent isn't a number.
+
+  An unknown reset keeps the row, shown without one: the percentage is still
+  this account's allowance.
+  """
+  if isinstance(used_bp, bool) or not isinstance(used_bp, int) or not label:
+    return None
+  reset_at = ""
+  if isinstance(resets_at_ms, int) and not isinstance(resets_at_ms, bool):
+    reset_at = datetime.fromtimestamp(resets_at_ms / 1000, tz=timezone.utc).isoformat()
+  return {"label": label, "percent": max(0.0, min(1.0, used_bp / BP_FULL)), "resetsAt": reset_at}
+
+
+def allowances(document: dict[str, Any]) -> list[dict[str, Any]]:
+  """The account's allowance windows, in the order the portal lists them."""
+  window = document.get("usage_window")
+  window = window if isinstance(window, dict) else {}
+  rows: list[dict[str, Any]] = []
+  gauges = window.get("gauges")
+  if isinstance(gauges, list):
+    # The server decides which allowances exist (a plan may meter fewer, or
+    # name one this collector has never seen), so its list is the list.
+    for gauge in gauges:
+      if not isinstance(gauge, dict):
+        continue
+      named = dict(WINDOW_LABELS).get(str(gauge.get("id") or ""), "")
+      entry = window_entry(str(gauge.get("label") or named), gauge.get("used_bp"), gauge.get("resets_at_ms"))
+      if entry is not None:
+        rows.append(entry)
+  if not rows:
+    # A document that predates the gauges list reports the same three
+    # allowances flat.
+    for key, label in WINDOW_LABELS:
+      entry = window_entry(label, window.get(f"{key}_used_bp"), window.get(f"{key}_resets_at_ms"))
+      if entry is not None:
+        rows.append(entry)
+  return rows
+
+
+def plan_name(document: dict[str, Any]) -> str:
+  subscription = document.get("subscription")
+  return str((subscription or {}).get("plan") or "").strip() if isinstance(subscription, dict) else ""
+
+
+def balance_of(document: dict[str, Any]) -> dict[str, Any] | None:
+  """Bought credits: the plan's own allowance is metered, this is what it
+  falls back on once that runs out. Nothing funded here means no meter, so the
+  panel shows the amount alone."""
+  purchased = document.get("purchased_credits_remaining")
+  if isinstance(purchased, bool) or not isinstance(purchased, (int, float)) or not purchased > 0:
+    return None
+  return {"remaining": round(float(purchased), 6), "funded": 0, "spent": 0, "currency": "USD", "estimated": False}
+
+
+def paused_status(document: dict[str, Any]) -> str:
+  window = document.get("usage_window")
+  reason = (window or {}).get("paused_reason") if isinstance(window, dict) else None
+  return str(reason or "").strip()
+
+
+def collect(force: bool) -> dict[str, Any]:
+  token, portal, source = stored_login()
+  if not token:
+    return base_record()
+
+  # The account signs in as itself across refreshes; the Hermes home it came
+  # from is only the fallback for a token that isn't one this reader decodes.
+  cache = LimitsCache(AGENT_ID, account_identity(token) or str(source))
+  kept_limits, kept_stamp = cache.kept()
+  kept_plan = str(cache.data.get("plan") or "")
+  kept_balance = cache.data.get("balance")
+
+  if cache.fresh(force, allow_empty=True):
+    return base_record(
+      ready=True,
+      tierLabel=kept_plan,
+      hasLocalStats=False,
+      hasPromptStats=False,
+      limits=open_limits(kept_limits),
+      limitsStale=False,
+      limitsFetchedAt=kept_stamp,
+      balance=kept_balance,
+    )
+
+  try:
+    document = account_document(token, portal)
+  except HttpError as error:
+    # A refused sign-in (401/403) is one to redo in Hermes. Anything else is
+    # the portal not answering: the kept allowances stand, and only a
+    # connection that never answered asks the panel to try again sooner.
+    refused = error.status in (401, 403)
+    record = base_record(
+      ready=True,
+      tierLabel=kept_plan,
+      hasLocalStats=False,
+      hasPromptStats=False,
+      limits=open_limits(kept_limits),
+      limitsStale=bool(kept_limits),
+      limitsFetchedAt=kept_stamp,
+      usageStatusText="Sign-in expired" if refused else "",
+      authHelpText=AUTH_HELP if refused else "",
+      balance=kept_balance,
+    )
+    record["retryAdvised"] = bool(error.transport)
+    warn(f"account read failed ({error.status or type(error).__name__})")
+    return record
+
+  limits = allowances(document)
+  plan = plan_name(document)
+  balance = balance_of(document)
+  # Overlapping refreshes (the panel's own and a sooner retry) must not roll a
+  # newer answer back, so an answer only replaces one fetched before it.
+  stamp = cache.save(limits, only_if_newer=True, plan=plan, balance=balance)
+
+  record = base_record(
+    ready=True,
+    tierLabel=plan,
+    hasLocalStats=False,
+    hasPromptStats=False,
+    limits=open_limits(limits),
+    limitsStale=False,
+    limitsFetchedAt=stamp,
+    balance=balance,
+  )
+  # An allowance the Portal paused is trouble with a remedy, not a failed
+  # check: the status says it isn't running, the help says why.
+  paused = paused_status(document)
+  if paused:
+    record["usageStatusText"] = "Limits paused"
+    record["authHelpText"] = f"Included usage paused: {paused}"
+  return record
+
+
+def main() -> int:
+  ap = argparse.ArgumentParser(description="Print the Nous Portal usage record as JSON")
+  # There is no local history to scan here, so both flags only mean the same
+  # thing: ask the portal again instead of reusing a recent answer.
+  ap.add_argument("--force", action="store_true", help="re-probe the portal, ignoring the cached answer")
+  ap.add_argument("--limits-only", action="store_true", help="reuse a recent answer unless it has lapsed")
+  args = ap.parse_args()
+  try:
+    record = collect(args.force)
+  except Exception as error:
+    record = base_record(usageStatusText="Nous Portal unavailable", authHelpText="Nous Portal usage read failed")
+    warn(type(error).__name__)
+  emit(record)
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
