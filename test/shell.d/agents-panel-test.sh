@@ -42,6 +42,17 @@ assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a pl
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
 
+// A labeled spend keeps the label: OpenCode's API usage is charged to
+// credits beside a Go allowance, and the row names itself instead of falling
+// back to the generic last-30-days title.
+const spendValue = new Function(mainSource.match(/function spendValue\([^]*?\n  \}/)[0] + '\nreturn spendValue')()
+const labeled = spendValue({ amount: 1.5, days: [1.5], label: 'API usage', through: '2026-12-08', utc: true,
+  models: [{ model: 'gemini-4-neon', amount: 1.5, requests: 10, tokens: 150 }] })
+assertEqual(labeled.label, 'API usage', 'a labeled spend keeps its label')
+assertEqual(labeled.models.length, 1, 'a labeled spend keeps its model breakdown')
+assertEqual(labeled.models[0].model, 'gemini-4-neon', 'the model breakdown keeps the model id')
+assertEqual(labeled.models[0].amount, 1.5, 'the model breakdown keeps the model cost')
+
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
@@ -49,6 +60,59 @@ for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
   const help = collector.match(/^AUTH_HELP = "([^"]+)"$/m)
   assert(help && panelSource.includes('case ' + JSON.stringify(help[1]) + ':'), name + ' auth help is translated in the panel')
 }
+JS
+
+# A balance normally stands alone, but a labeled spend is a second ledger
+# (OpenCode's API usage charged to credits beside a Go allowance), so it
+# shows as a row of its own and names itself. Its daily bars live in the
+# balance row, never as a meter of a credit pool that top-ups keep changing.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const start = source.indexOf('function spendShown')
+const end = source.indexOf('// ---------------------------------------------------------------- summary')
+assert(start > 0 && end > start, 'agents panel exposes its spend-row helpers')
+const Commons = { I18n: { t: key => key } }
+const Qt = { formatDate: date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-') }
+eval(source.slice(start, end))
+
+assert(spendShown({ spend: { label: 'API usage' }, balance: { remaining: 1 } }), 'a labeled spend shows beside a balance')
+assert(spendHasModels({ spend: { label: 'API usage', models: [{ model: 'gemini-4-neon', amount: 1 }] }, balance: { remaining: 1 } }), 'a labeled spend with models has a breakdown beside a balance')
+assert(!spendHasModels({ spend: { label: '', models: [{ model: 'gemini-4-neon', amount: 1 }] }, balance: { remaining: 1 } }), 'an unlabeled spend with models stays hidden behind a balance')
+assert(spendHasModels({ spend: { label: '', models: [{ model: 'gemini-4-neon', amount: 1 }] }, balance: null }), 'a spend with models has a breakdown when there is no balance')
+assert(!spendHasModels({ spend: { label: 'API usage', models: [] }, balance: null }), 'an empty model list is no breakdown')
+assert(!spendShown({ spend: { label: '' }, balance: { remaining: 1 } }), 'an unlabeled spend stays hidden behind a balance')
+assert(spendShown({ spend: { label: '' }, balance: null }), 'an unlabeled spend shows when there is no balance')
+assertEqual(spendTitle({ label: 'API usage' }), 'agents.spendApiUsage', 'the collector API usage label maps to its catalog key')
+assertEqual(spendTitle({ label: 'Other usage' }), 'Other usage', 'an unknown collector label passes through')
+assertEqual(spendTitle({ label: '', cap: 0 }), 'agents.spendLast30Days', 'an unlabeled spend keeps the last-30-days title')
+assertEqual(spendTitle({ label: '', cap: 10 }), 'agents.spendThisMonth', 'a capped spend keeps the this-month title')
+assert(!spendMeterShown({ spend: { amount: 1, label: 'API usage' }, balance: { remaining: 9 } }), 'a labeled spend beside a balance has no meter')
+assert(!spendMeterShown({ spend: { amount: 1, label: '' }, balance: { remaining: 9 } }), 'an unlabeled spend beside a balance keeps its bars')
+assert(spendMeterShown({ spend: { amount: 1, cap: 10, label: '' }, balance: null }), 'a capped spend fills a meter')
+assertEqual(spendMeterValue({ spend: { amount: 1, label: 'API usage' }, balance: { remaining: 9 } }), -1,
+  'a labeled spend beside a balance has no meter value')
+assertEqual(spendMeterValue({ spend: { amount: 1, cap: 10, label: '' }, balance: null }), 0.1,
+  'a capped spend fills its share of the cap')
+assertEqual(spendMeterValue({ spend: { amount: 1, label: '' }, balance: { remaining: 9 } }), -1,
+  'an unlabeled spend beside a balance has no meter')
+
+// Console dates its daily spend in UTC. A day that has just started UTC is
+// tomorrow west of Greenwich, so the graph drops those trailing days even
+// when they already hold a few cents.
+const utcSpend = (through, days) => ({ utc: true, through, days })
+assertEqual(spendBarsTrimmedTail(utcSpend('2026-12-10', [0, 28.6, 0.04]), new Date('2026-12-09T19:00:00').getTime()), 1,
+  'a UTC day that is tomorrow locally is left out of the graph')
+assertEqual(spendBarsTrimmedTail(utcSpend('2026-12-11', [0, 28.6, 0.04, 1]), new Date('2026-12-09T19:00:00').getTime()), 2,
+  'every trailing UTC day past the local today is left out')
+assertEqual(spendBarsTrimmedTail(utcSpend('2026-12-10', [0, 28.6]), new Date('2026-12-10T00:30:00').getTime()), 0,
+  'a UTC day that is today locally stays in the graph')
+assertEqual(spendBarsTrimmedTail({ utc: false, through: '2026-12-10', days: [1] }, new Date('2026-12-09T19:00:00').getTime()), 0,
+  'a local-day spend is never trimmed')
+assertEqual(spendBarsTrimmedTail(utcSpend('', [1]), new Date('2026-12-09T19:00:00').getTime()), 0,
+  'a spend with no through date has nothing to trim')
+assertEqual(spendBarsTrimmedTail(utcSpend('2026-12-10', []), new Date('2026-12-09T19:00:00').getTime()), 0,
+  'an empty spend has nothing to trim')
 JS
 
 # The panel reads a window out of a label, and that guess cannot survive a

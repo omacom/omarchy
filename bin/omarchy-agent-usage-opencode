@@ -5,7 +5,7 @@
 """Collect OpenCode usage into one display-ready JSON record.
 
 Local stats come from pi/omp sessions that ran through an opencode provider
-and from opencode's own message database, both of its stores. Only the Zen
+and from opencode's own message database, both of its stores. Only the API
 and Go providers count: opencode runs on Anthropic or OpenAI belong to the
 claude and codex records. The limits are the Go plan's rolling, weekly, and
 monthly meters from OpenCode's usage endpoint. The agents panel only ever
@@ -19,6 +19,7 @@ import os
 import sqlite3
 import sys
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -28,6 +29,7 @@ from typing import NamedTuple
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
 from collectors import (  # noqa: E402
+  NUMBER_CEILING,
   HttpError,
   LimitsCache,
   Stats,
@@ -49,22 +51,41 @@ from collectors import (  # noqa: E402
 AGENT_ID = "opencode"
 AGENT_NAME = "OpenCode"
 
-# The subscription meters live on the Zen "go" gateway; the plain gateway has
-# no usage endpoint. Limits are per-account, so they come from the same key
-# regardless of which provider id a given run used. A Console session asks
-# Console's own endpoint for the same numbers.
+# The subscription meters live on the "go" gateway (still served from the
+# legacy /zen/go path); the plain gateway has no usage endpoint. Limits are
+# per-account, so they come from the same key regardless of which provider id
+# a given run used. A Console session asks Console's own endpoint for the same
+# numbers.
 API_BASE_URL = "https://opencode.ai"
 USAGE_PATH = "/zen/go/v1/usage"
 CONSOLE_USAGE_PATH = "/inference/go/v1/usage"
 CONSOLE_ORG_HEADER = "x-opencode-org-id"
+CONSOLE_BILLING_ORG_HEADER = "x-org-id"
+CONSOLE_BILLING_STATUS_PATH = "/api/billing/drawer/status"
+CONSOLE_BILLING_USAGE_PATH = "/api/billing/drawer/usage"
+CONSOLE_BILLING_LEDGER_PATH = "/api/billing/ledger"
+CONSOLE_USAGE_MODELS_PATH = "/api/usage/models"
 CONSOLE_EXPIRED_HELP = "OpenCode's Console session has expired. Run `opencode auth login` to refresh it."
 
-# A key with no Go plan behind it (a Zen pay-as-you-go account) gets the same
+# The Console origin a session signed in to. Credentials saved before August
+# 2026 name the retired console.opencode.ai host, which maps path-for-path
+# onto the default; anything else in the file is not trusted with the token.
+DEFAULT_CONSOLE_SERVER = API_BASE_URL + "/console"
+
+# Console keeps money in integer microcents: a cent is 1,000,000 of them, so a
+# dollar is 100,000,000.
+MICROCENTS_PER_DOLLAR = 100_000_000
+# The panel's spend row draws at most the last 30 days, so keep that many.
+SPEND_DAYS = 30
+# Show the models that paid the most of the last 30 days' API usage, not every one.
+TOP_API_MODELS = 4
+
+# A key with no Go plan behind it (an API pay-as-you-go account) gets the same
 # answer every time, so it is asked again hourly rather than on every run;
 # --force asks at once, for someone who just subscribed.
 NO_PLAN_RECHECK_SECONDS = 3600
 
-# The subscription has two provider ids: "opencode" for the plain Zen
+# The subscription has two provider ids: "opencode" for the plain API
 # gateway and "opencode-go" for the Go plan. Both spend the same account and
 # both appear in pi sessions and in opencode's own database.
 PROVIDERS = ("opencode", "opencode-go")
@@ -128,6 +149,10 @@ class Credential(NamedTuple):
   url: str
   headers: dict
   expired: bool = False
+  # The Console origin and workspace a session signed in to, for the billing
+  # endpoints. Empty for an API key, which cannot read them.
+  server: str = ""
+  org_id: str = ""
 
 
 def read_auth_key(path):
@@ -155,6 +180,30 @@ def read_auth_key(path):
 def pi_agent_dir():
   configured = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
   return Path(os.path.expanduser(configured)) if configured else Path.home() / ".pi" / "agent"
+
+
+def console_server(metadata):
+  """The Console origin to send a session's token to, and only that one."""
+  raw = str(metadata.get("server") or "").strip().rstrip("/") if isinstance(metadata, dict) else ""
+  if not raw:
+    return DEFAULT_CONSOLE_SERVER
+  try:
+    parts = urllib.parse.urlsplit(raw)
+  except ValueError:
+    return DEFAULT_CONSOLE_SERVER
+  if (parts.scheme != "https" or parts.username is not None or parts.password is not None
+      or parts.port is not None or parts.query or parts.fragment):
+    return DEFAULT_CONSOLE_SERVER
+  host = (parts.hostname or "").lower()
+  segments = [seg for seg in parts.path.split("/") if seg]
+  if any(urllib.parse.unquote(seg) in (".", "..") or "/" in urllib.parse.unquote(seg) for seg in segments):
+    return DEFAULT_CONSOLE_SERVER
+  if host == "console.opencode.ai":
+    suffix = ("/" + "/".join(segments)) if segments else ""
+    return DEFAULT_CONSOLE_SERVER + suffix
+  if host == "opencode.ai" and segments and segments[0] == "console":
+    return "https://opencode.ai/" + "/".join(segments)
+  return DEFAULT_CONSOLE_SERVER
 
 
 def read_store_credentials(db):
@@ -192,19 +241,21 @@ def read_store_credentials(db):
       # 403, so the header only goes out when the id is there.
       metadata = value.get("metadata")
       org = str(metadata.get("orgID") or "").strip() if isinstance(metadata, dict) else ""
+      server = console_server(metadata)
       expired = 0 < number(value.get("expires")) <= time.time() * 1000
-      console = Credential(str(value["access"]).strip(), API_BASE_URL + CONSOLE_USAGE_PATH, {CONSOLE_ORG_HEADER: org} if org else {}, expired)
+      console = Credential(str(value["access"]).strip(), API_BASE_URL + CONSOLE_USAGE_PATH,
+                           {CONSOLE_ORG_HEADER: org} if org else {}, expired, server, org)
   return keys, console
 
 
-def credential_candidates():
+def credential_candidates(store_creds=None):
   # An explicit key wins, then opencode's own credential stores, then pi's:
-  # pi drives the same Zen subscription and records it under the same
+  # pi drives the same API subscription and records it under the same
   # provider ids, so a machine that codes through pi never signs the opencode
   # CLI in. The Console session is the implicit one, so it comes last. Which
   # one the endpoint accepts isn't knowable from here, so a refused one only
   # hands over to the next.
-  store_keys, console = read_store_credentials(opencode_db())
+  store_keys, console = read_store_credentials(opencode_db()) if store_creds is None else store_creds
   tokens = [str(os.environ.get(name, "")).strip() for name in ("OPENCODE_API_KEY", "OPENCODE_GO_API_KEY")]
   tokens += store_keys
   tokens.append(read_auth_key(data_home() / "opencode" / "auth.json"))
@@ -289,7 +340,7 @@ def probe_limits(credential):
     if error.status == 401:
       return {"ok": False, "refused": True, "helpText": "OpenCode rejected the saved key. Reconnect OpenCode Go with /connect in the TUI, or set OPENCODE_API_KEY."}
     if error.status == 403:
-      # A key without a Go plan behind it: Zen pay-as-you-go has no meters,
+      # A key without a Go plan behind it: API pay-as-you-go has no meters,
       # which is no trouble at all.
       return {"ok": False, "noPlan": True}
     if error.status:
@@ -308,17 +359,306 @@ def probe_limits(credential):
   return {"ok": True, "limits": limits}
 
 
+# ---------------------------------------------------------------- credits
+#
+# API usage draws on the workspace's prepaid Console credits. The balance and
+# what was charged to it are a second, separate ledger beside the Go meters:
+# the drawer's total minus its Go-covered cost is the API usage Console's
+# activity page reports. Only the Console session can read it: the billing
+# endpoints refuse an inference key.
+
+
+def microcents(value, allow_negative=False):
+  """A Console money amount in dollars, or None when it isn't one."""
+  if value is None or isinstance(value, bool):
+    return None
+  try:
+    amount = float(value) / MICROCENTS_PER_DOLLAR
+  except (TypeError, ValueError, OverflowError):
+    return None
+  if not math.isfinite(amount) or abs(amount) >= NUMBER_CEILING:
+    return None
+  if not allow_negative and amount < 0:
+    return None
+  return amount
+
+
+def ledger_funded(entries):
+  """What Console's prepaid credit ledger ever funded.
+
+  Console lists the purchases and opening balance there, not each charge, so
+  the spent side comes from what is left of the funded total.
+  """
+  if not isinstance(entries, list):
+    return None
+  funded = []
+  for entry in entries:
+    if not isinstance(entry, dict):
+      continue
+    amount = microcents(entry.get("amountMicroCents"), allow_negative=True)
+    if amount is not None and amount > 0:
+      funded.append(amount)
+  return math.fsum(funded) if funded else None
+
+
+def billing_request(credential, path, query=None):
+  url = credential.server + path
+  if query:
+    url += "?" + urllib.parse.urlencode(query)
+  return urllib.request.Request(url, headers={
+    "Authorization": "Bearer " + credential.token,
+    "Accept": "application/json",
+    # Cloudflare answers the default urllib signature with a 1010 before the
+    # request reaches the API, so identify the collector instead.
+    "User-Agent": "omarchy-agent-usage-opencode/1.0",
+    **({CONSOLE_BILLING_ORG_HEADER: credential.org_id} if credential.org_id else {}),
+  })
+
+
+def console_usage(usage):
+  """What API usage cost, a day at a time, from Console's billing usage.
+
+  `totalCostMicroCents` is everything the workspace ran that day; the part the
+  Go allowance covered is `goCostMicroCents`, so their difference is the API
+  usage the credits paid for. Console dates these in UTC days.
+  """
+  workspace = usage.get("workspace") if isinstance(usage, dict) else None
+  if isinstance(workspace, dict):
+    usage = workspace
+  else:
+    personal = usage.get("personal") if isinstance(usage, dict) else None
+    if isinstance(personal, dict):
+      usage = personal
+  daily = usage.get("daily") if isinstance(usage, dict) else None
+  if not isinstance(daily, list):
+    return None
+  rows = []
+  for entry in daily:
+    if not isinstance(entry, dict):
+      continue
+    date = str(entry.get("date") or "").strip()
+    total = microcents(entry.get("totalCostMicroCents"))
+    go = microcents(entry.get("goCostMicroCents"))
+    if date == "" or total is None or go is None:
+      continue
+    rows.append((date, max(0.0, total - go)))
+  rows.sort(key=lambda row: row[0])
+  rows = rows[-SPEND_DAYS:]
+  if not rows:
+    return None
+  days = [round(cost, 6) for _, cost in rows]
+  amount = round(math.fsum(days), 6)
+  if amount <= 0:
+    return None
+  return {
+    "amount": amount,
+    "cap": 0,
+    "currency": "USD",
+    "days": days,
+    # The last day Console counted, so the panel can label each bar. UTC days
+    # can't be paired with the local-day token counts.
+    "through": rows[-1][0],
+    "utc": True,
+    "estimated": False,
+    # Not the generic last-30-days spend: these are the charges that came out
+    # of the prepaid credits beside a Go allowance.
+    "label": "API usage",
+  }
+
+
+def token_total(entry):
+  return sum(number(entry.get(key)) for key in (
+    "totalInputTokens", "totalOutputTokens", "totalCacheReadTokens",
+    "totalCacheWrite5mTokens", "totalCacheWrite1hTokens"))
+
+
+def api_models(items):
+  """The API (not Go) models the last 30 days of credits paid for, dearest first."""
+  if not isinstance(items, list):
+    return []
+  models = []
+  for entry in items:
+    if not isinstance(entry, dict):
+      continue
+    if str(entry.get("provider") or "") != "opencode":
+      continue
+    model = str(entry.get("model") or "").strip()
+    amount = microcents(entry.get("totalCostMicroCents"))
+    if model == "" or amount is None or amount <= 0:
+      continue
+    models.append({
+      "model": model,
+      "amount": round(amount, 6),
+      "requests": number(entry.get("totalRequests")),
+      "tokens": token_total(entry),
+    })
+  models.sort(key=lambda row: row["amount"], reverse=True)
+  return models
+
+
+def credit_from_console(status, usage, ledger=None, models=None):
+  """The balance and API usage spend a Console billing answer describes."""
+  credit = {}
+  spend = console_usage(usage)
+  models = models or []
+  if spend is None and models:
+    spend = {
+      "amount": round(math.fsum(row["amount"] for row in models), 6),
+      "cap": 0,
+      "currency": "USD",
+      "days": [],
+      "through": "",
+      "utc": True,
+      "estimated": False,
+      "label": "API usage",
+    }
+  if spend is not None:
+    # A cent is the smallest amount the panel can show; below that the row is
+    # a $0.00 line. Keep the four dearest models that clear it.
+    top = [row for row in models if row["amount"] >= 0.01][:TOP_API_MODELS]
+    if top:
+      spend["models"] = top
+    credit["spend"] = spend
+  billing = status.get("billing") if isinstance(status, dict) else None
+  # Invoiced workspaces have a credit limit, not a prepaid balance to show.
+  if isinstance(billing, dict) and str(billing.get("billingMode") or "prepaid") == "prepaid":
+    remaining = microcents(billing.get("availableMicroCents"))
+    if remaining is None:
+      remaining = microcents(billing.get("balanceMicroCents"))
+    if remaining is not None:
+      funded_total = ledger_funded(ledger)
+      if funded_total is not None and funded_total >= remaining:
+        funded = funded_total
+        spent = funded - remaining
+      else:
+        # No complete ledger to separate what was bought from what was
+        # charged, so funded stands for the remaining credits plus the API
+        # usage charged to them, keeping the low-balance alarm meaningful.
+        spent = spend["amount"] if spend else 0
+        funded = remaining + spent
+      credit["balance"] = {
+        "remaining": round(remaining, 6),
+        "funded": round(funded, 6),
+        "spent": round(spent, 6),
+        "currency": "USD",
+        "estimated": False,
+      }
+  return credit
+
+
+def fetch_credit(credential):
+  """Fetch Console billing status, usage, ledger, and 30-day API models.
+
+  Returns `(credit, status_ok, usage_ok, models_ok, retry_advised)` so the
+  caller can keep cached parts past a partial outage instead of wiping them.
+  """
+  status = usage = ledger = None
+  status_ok = usage_ok = models_ok = False
+  retry_advised = False
+  for path, name in ((CONSOLE_BILLING_STATUS_PATH, "status"),
+                     (CONSOLE_BILLING_USAGE_PATH, "usage"),
+                     (CONSOLE_BILLING_LEDGER_PATH, "ledger")):
+    try:
+      answer = open_json(billing_request(credential, path), timeout=10)
+    except HttpError as error:
+      if error.transport:
+        retry_advised = True
+        if name == "status":
+          return {}, False, False, False, True
+      elif error.status in (401, 403) and name == "status":
+        return {}, False, False, False, False
+      continue
+    if name == "status":
+      status, status_ok = answer, True
+    elif name == "usage":
+      usage, usage_ok = answer, True
+    else:
+      ledger = answer
+  models = []
+  if status_ok or usage_ok:
+    try:
+      answer = open_json(billing_request(credential, CONSOLE_USAGE_MODELS_PATH, {
+        "range": "30d",
+        "pageSize": 100,
+        "costOrder": "desc",
+      }), timeout=10)
+      if isinstance(answer, dict):
+        models = api_models(answer.get("items"))
+        models_ok = True
+    except HttpError as error:
+      if error.transport:
+        retry_advised = True
+      models = []
+  if not status_ok and not usage_ok and not models_ok:
+    return {}, False, False, False, retry_advised
+  return credit_from_console(status, usage, ledger, models), status_ok, usage_ok, models_ok, retry_advised
+
+
+# One cache per Console session and workspace, so a machine signed in to
+# another account or workspace never shows the last one's balance.
+def collect_credit(force, console=None):
+  if console is None:
+    _, console = read_store_credentials(opencode_db())
+  if console is None:
+    return {"credit": {}, "retryAdvised": False}
+  cache = LimitsCache(AGENT_ID, console.token, console.org_id, console.server, kind="credit")
+  kept = cache.data.get("credit")
+  kept = kept if isinstance(kept, dict) else {}
+  # An expired session cannot read billing; keep the last good numbers without
+  # sending four doomed requests on every refresh.
+  if console.expired:
+    return {"credit": kept, "retryAdvised": False}
+  # A recent answer stands in for a probe only when the primary endpoints
+  # answered; a partial answer is kept for the parts it has, but the next run
+  # still probes what failed.
+  if cache.fresh(force, allow_empty=True) and cache.data.get("complete", True):
+    return {"credit": kept, "retryAdvised": False}
+  credit, status_ok, usage_ok, models_ok, retry_advised = fetch_credit(console)
+  if not status_ok and not usage_ok and not models_ok:
+    return {"credit": kept, "retryAdvised": retry_advised}
+  # Keep each good part past a partial outage: a fresh balance is still useful
+  # when the daily usage read failed, and a fresh daily series is still useful
+  # when the models read failed.
+  merged = dict(credit)
+  kept_spend = kept.get("spend") if isinstance(kept.get("spend"), dict) else None
+  new_spend = merged.get("spend") if isinstance(merged.get("spend"), dict) else None
+
+  if not status_ok and "balance" in kept:
+    merged["balance"] = kept["balance"]
+
+  if not usage_ok and kept_spend:
+    if new_spend is None:
+      new_spend = dict(kept_spend)
+    else:
+      # The models answer still gives a fresh total and model list; the daily
+      # series is the usage answer's, so keep the one already known.
+      new_spend = {**new_spend, "days": kept_spend.get("days", []),
+                   "through": kept_spend.get("through", "")}
+    merged["spend"] = new_spend
+
+  if not models_ok and kept_spend and new_spend is not None:
+    if "models" in kept_spend and "models" not in new_spend:
+      new_spend = {**new_spend, "models": kept_spend["models"]}
+      merged["spend"] = new_spend
+
+  # Save a partial answer for the parts that are good, but mark the cache
+  # complete only when both primary endpoints answered, so the next run still
+  # retries what failed.
+  cache.save([], only_if_newer=True, credit=merged, complete=status_ok and usage_ok)
+  return {"credit": merged, "retryAdvised": retry_advised}
+
+
 # One cache per credential, so a machine signed in to another account never
 # shows the last one's meters.
 def limits_cache_path(token):
   return shared_limits_cache_path(AGENT_ID, token)
 
 
-def collect_limits(force):
+def collect_limits(force, store_creds=None):
   result = {"limits": [], "tierLabel": "", "usageStatusText": "", "authHelpText": "", "retryAdvised": False, "stale": False, "fetchedAtMs": 0, "signedIn": False}
-  # No key at all is a Zen user paying as they go, or someone who only runs
+  # No key at all is an API user paying as they go, or someone who only runs
   # opencode locally: local stats stand alone, with nothing to fix.
-  candidates = credential_candidates()
+  candidates = credential_candidates(store_creds)
   if not candidates:
     return result
   result["signedIn"] = True
@@ -403,7 +743,10 @@ def main():
   args = parser.parse_args()
 
   stats = cached_local_stats(scan_max_age(args.force, args.limits_only))
-  limits = collect_limits(args.force)
+  store_creds = read_store_credentials(opencode_db())
+  limits = collect_limits(args.force, store_creds)
+  credit_result = collect_credit(args.force, store_creds[1])
+  credit = credit_result["credit"]
 
   # Nobody uses OpenCode here: no usage and no credential leave a record the
   # panel skips.
@@ -419,9 +762,10 @@ def main():
     limits=limits["limits"],
     limitsStale=limits["stale"],
     limitsFetchedAt=limits["fetchedAtMs"],
+    **{key: value for key, value in credit.items() if value},
   )
   record.update(stats)
-  if limits["retryAdvised"]:
+  if limits["retryAdvised"] or credit_result["retryAdvised"]:
     record["retryAdvised"] = True
   emit(record)
 

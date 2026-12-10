@@ -8,6 +8,7 @@
   "agents.firstBecomesDefault": "The first one is your default",
   "agents.app": "App",
   "agents.backToLimits": "Back to the limits",
+  "agents.api": "API",
   "agents.balance": "Balance",
   "agents.balanceUnavailable": "Balance unavailable",
   "agents.busiestDay": "Busiest day: %1",
@@ -99,6 +100,7 @@
   "agents.makeSomethingWith": "Make something with %1",
   "agents.makeWith": "Make a new %1 with %2",
   "agents.makeDefault": "Make %1 your default agent",
+  "agents.spendApiUsage": "API usage",
   "agents.spendDay": "%1: %2",
   "agents.spendDayTokens": {
     "one": "%1: %2 for %3 token",
