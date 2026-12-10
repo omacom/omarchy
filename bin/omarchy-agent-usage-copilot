@@ -772,7 +772,10 @@ def fetch_remote_quota(force: bool = False, host: str = "github.com") -> dict[st
 
   # The cache keeps GitHub's answer itself rather than meter rows: the meter
   # is drawn from it at print time, budget and reset date included.
-  cache = LimitsCache(AGENT_ID, identity)
+  # Keep the existing public cache key. Enterprise answers also need the
+  # host in the key: an exported token can stay the same across sign-ins.
+  cache_identity = (identity,) if host == "github.com" else (host, identity)
+  cache = LimitsCache(AGENT_ID, *cache_identity)
   cached = cache.data
   # A panel opened and shut repeatedly must not turn into a request (and a
   # gh process) per flick, so an answer this recent is the answer.
@@ -787,7 +790,7 @@ def fetch_remote_quota(force: bool = False, host: str = "github.com") -> dict[st
   if not token:
     quota = {"available": False, "reason": "no-token"}
   else:
-    if not cached:
+    if not cached and host == "github.com":
       cached = adopt_legacy_cache(cache.path, token)
     quota = ask_quota(token, host)
   if quota.get("available"):

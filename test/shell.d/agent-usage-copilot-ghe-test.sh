@@ -63,6 +63,49 @@ expect("the quota is asked at api.acme.ghe.com with the enterprise token",
 expect("gh is asked for the enterprise host's token",
        "--hostname acme.ghe.com" in (home() / "gh-calls.log").read_text(), True, home())
 
+# A still-exported token must not share quota across Copilot sign-in hosts.
+cli_home = machine("github.com")
+os.environ["GH_TOKEN"] = "fixture-token"
+with FakeHttp({"copilot_internal/user": quota_answer}) as http:
+  record = collect("copilot")
+  expect("the exported token first caches the personal plan",
+         record["tierLabel"], "Pro", record)
+  (cli_home / "config.json").write_text(json.dumps({"lastLoggedInUser": {"host": GHE_HOST}}))
+  http.mode = 401
+  record = collect("copilot")
+  expect("switching hosts with the same token probes the new host even with a fresh personal cache",
+         [r["url"] for r in http.requests],
+         ["https://api.github.com/copilot_internal/user",
+          f"https://api.{GHE_HOST}/copilot_internal/user"], http.requests)
+  expect("a refused enterprise probe never shows the personal quota",
+         (record["limits"], record["usageStatusText"]), ([], "Sign-in expired"), record)
+  http.mode = "up"
+  record = collect("copilot")
+  expect("the enterprise host can populate its own quota",
+         record["tierLabel"], "Enterprise", record)
+  (cli_home / "config.json").write_text(json.dumps({"lastLoggedInUser": {"host": "github.com"}}))
+  calls = http.count
+  record = collect("copilot")
+  expect("switching back immediately reuses only the personal quota",
+         (record["tierLabel"], http.count), ("Pro", calls), record)
+
+# Old token-only snapshots are safe to import on github.com only.
+cli_home = machine(GHE_HOST)
+os.environ["GH_TOKEN"] = "fixture-token"
+mod = load_collector("copilot")
+legacy = mod.cache_root() / ("copilot-quota-" + mod.hashlib.sha256(b"fixture-token").hexdigest()[:16] + ".json")
+legacy.parent.mkdir(parents=True, exist_ok=True)
+legacy.write_text(json.dumps({"available": True, "entitlement": 300, "used": 50,
+                              "resetsAt": RESET, "planLabel": "Pro"}))
+with FakeHttp(mode=401):
+  record = collect("copilot")
+  expect("enterprise does not adopt or consume a legacy personal snapshot",
+         (record["limits"], legacy.exists()), ([], True), record)
+  (cli_home / "config.json").write_text(json.dumps({"lastLoggedInUser": {"host": "github.com"}}))
+  record = collect("copilot")
+  expect("github.com can still adopt its legacy quota when the request fails",
+         (record["tierLabel"], record["limitsStale"], legacy.exists()), ("Pro", True, False), record)
+
 # A host that is not GHE.com keeps the stock github.com behavior.
 machine("https://github.example.com")
 record, http = copilot({"copilot_internal/user": quota_answer})
