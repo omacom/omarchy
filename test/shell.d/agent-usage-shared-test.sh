@@ -1287,10 +1287,12 @@ check(
 # visited breaking a tie), a sidechain's replay of it never, a copied prompt
 # once (the first file visited) under whoever answered it there, a local
 # command's line not at all, and a cost-state what it holds beyond the
-# replies, under a model name that isn't UTF-8 too. A transcript that grew
-# or went away changes only its own part of the index, which is never
-# written whole again. A path that isn't UTF-8 keeps each of its transcripts
-# apart, its lines with no ids or session of their own falling back to it.
+# replies, under a model name that isn't UTF-8 too, apart from the one
+# spelling it out. A transcript that grew or went away changes only its own
+# part of the index, which is never written whole again. A path that isn't
+# UTF-8 keeps each of its transcripts apart, from one whose name spells its
+# bytes out too, its lines with no ids or session of their own falling back
+# to it.
 noon = datetime.fromisoformat(today + "T12:00:00").astimezone(timezone.utc)
 
 
@@ -1311,17 +1313,21 @@ parent_lines = [
   {"type": "cost-state", "sessionId": "s1", "startTime": "L1", "modelUsage": {
     "claude-sonnet-4-5[1m]": {"inputTokens": 60, "outputTokens": 30}, "glm-4.6": {"inputTokens": 40, "outputTokens": 9}}},
   at(5, claude_reply("m1", "claude-sonnet-4-5", 100)),
-  {"type": "cost-state", "sessionId": "s4", "startTime": "L2", "modelUsage": {"claude-sonnet-\ud800": {"inputTokens": 6}}},
+  at(5, claude_reply("u1", "claude-sonnet-\ud800", 2, "\x1fs4")),
+  at(5, claude_reply("u2", "claude-sonnet-\\ud800", 3, "\x1fs4")),
+  {"type": "cost-state", "sessionId": "\x1fs4", "startTime": "L2", "modelUsage": {
+    "claude-sonnet-\ud800": {"inputTokens": 6}, "claude-sonnet-\\ud800": {"inputTokens": 9}}},
 ]
 (forked / "demo" / "parent.jsonl").write_text("".join(json.dumps(line) + "\n" for line in parent_lines))
-fork_lines = [at(1, claude_prompt("p1", "s2")), at(2, claude_reply("g2", "glm-4.6", 30, "s2")), at(6, claude_reply("m1", "claude-sonnet-4-5", 100, "s2"))]
+fork_lines = [at(1, claude_prompt("p1", "s2")), at(2, claude_reply("g2", "glm-\udcff", 30, "s2")), at(6, claude_reply("m1", "claude-sonnet-4-5", 100, "s2"))]
 (forked / "demo" / "fork.jsonl").write_text("".join(json.dumps(line) + "\n" for line in fork_lines))
 unnamed = {"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-4-5", "usage": {"input_tokens": 4, "output_tokens": 1}}}
 odd_lines = [at(8, {"type": "user", "message": {"role": "user", "content": "hi"}}), at(8, unnamed), at(8, claude_reply("n1", "claude-sonnet-4-5", 3, "s3"))]
 odd = forked / os.fsdecode(b"demo-\xff")
 odd.mkdir()
-for name in (b"s-\xfe.jsonl", b"s-\xff.jsonl"):
-  (odd / os.fsdecode(name)).write_text("".join(json.dumps(line) + "\n" for line in odd_lines))
+(forked / "plain").mkdir()
+for name in (b"demo-\xff/s-\xfe.jsonl", b"demo-\xff/s-\xff.jsonl", b"plain/s-\xff.jsonl", b"plain/s-\\udcff.jsonl"):
+  (forked / os.fsdecode(name)).write_text("".join(json.dumps(line) + "\n" for line in odd_lines))
 walk = [path.stem for path in forked.rglob("*.jsonl") if path.parent.name == "demo"]
 forked_index = collectors.claude_code_index_path(forked)
 forked_index.write_bytes(b"not an index" * 100)
@@ -1336,12 +1342,15 @@ def forked_usage():
       owned.add_row(row, row.model)
     snapshot = owned.snapshot()
     tied = [row.session for row in rows if row.input_tokens == 100]
-    usage[owner] = (snapshot["todayTotalTokens"], snapshot["todayPrompts"], snapshot["todaySessions"], tied)
+    spelled = [snapshot["modelUsage"].get(name, {}).get("inputTokens", 0) for name in ("claude-sonnet-\ud800", "claude-sonnet-\\ud800")]
+    usage[owner] = (snapshot["todayTotalTokens"], snapshot["todayPrompts"], snapshot["todaySessions"], tied, spelled)
   return usage
 
 
 # The cost-state's claude input beyond the replies (60 - 20) is more than
-# its whole input beyond them (60 + 40 - 70), so it counts 30 of it.
+# its whole input beyond them (60 + 40 - 70), so it counts 30 of it. Each
+# model whose name isn't UTF-8 or spells that out keeps its own reply and
+# cost-state (2 + 1 + 4 and 3 + 1 + 6).
 before = forked_usage()
 index_inode = forked_index.stat().st_ino
 with (forked / "demo" / "parent.jsonl").open("a") as handle:
@@ -1351,14 +1360,14 @@ with (odd / os.fsdecode(b"s-\xfe.jsonl")).open("a") as handle:
 (forked / "demo" / "fork.jsonl").unlink()
 after = forked_usage()
 # Each odd transcript's unnamed prompt, unnamed reply (5) and session, and
-# the reply both share (4) once, in a session of its own.
+# the reply all share (4) once, in a session of its own.
 check(
   "the Claude Code index counts copies across transcripts once and keeps up with a transcript that grew or went away in place",
   before == {
-    "claude": (101 + 30 + 50 + 6 + 5 + 5 + 4, int(walk[0] == "parent") + 2, 3 + 3, ["s1" if walk[-1] == "parent" else "s2"]),
-    "zai": (52 + 31 + 7, int(walk[0] == "fork"), 2, []),
+    "claude": (101 + 30 + 50 + 7 + 10 + 4 * 5 + 4, int(walk[0] == "parent") + 4, 3 + 5, ["s1" if walk[-1] == "parent" else "s2"], [6, 9]),
+    "zai": (52 + 31 + 7, int(walk[0] == "fork"), 2, [], [0, 0]),
   }
-  and after == {"claude": (101 + 30 + 50 + 6 + 8 + 5 + 5 + 4 + 5, 1 + 2, 2 + 3, ["s1"]), "zai": (52 + 7, 0, 1, [])}
+  and after == {"claude": (101 + 30 + 50 + 7 + 10 + 8 + 4 * 5 + 4 + 5, 1 + 4, 2 + 5, ["s1"], [6, 9]), "zai": (52 + 7, 0, 1, [], [0, 0])}
   and forked_index.stat().st_ino == index_inode,
   json.dumps([walk, before, after]),
 )

@@ -2095,29 +2095,39 @@ def _claude_code_entry(conn: sqlite3.Connection, known: tuple[Any, ...]) -> dict
     "head": head,
     "offset": offset,
     "lines": lines,
-    "records": [list(record) for record in records],
-    "prompts": [list(prompt) for prompt in prompts],
-    "costs": [[*cost[:4], json.loads(cost[4])] for cost in costs],
-    "stamp": stamp,
+    "records": [list(map(_claude_code_decode, record)) for record in records],
+    "prompts": [list(map(_claude_code_decode, prompt)) for prompt in prompts],
+    "costs": [
+      [*map(_claude_code_decode, cost[:4]), {_claude_code_decode(name): counts for name, counts in json.loads(cost[4]).items()}]
+      for cost in costs
+    ],
+    "stamp": _claude_code_decode(stamp),
   }
 
 
+# What starts a string the index holds as its JSON instead.
+_CLAUDE_CODE_ESCAPED = "\x1f"
+# What SQLite can't hold in a string: a surrogate, which a non-UTF-8 byte of
+# the transcript path a key or session falls back to, or a bad escape in the
+# JSON, leaves.
+_CLAUDE_CODE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
 def _claude_code_text(value: Any) -> Any:
-  """`value` as SQLite can store it: a string's lone surrogates (a non-UTF-8
-  byte of the transcript path a key or session falls back to, or a bad
-  escape in the JSON) spelled out as `\\udcff`, and anything else as is."""
-  return value.encode("utf-8", "backslashreplace").decode("utf-8") if isinstance(value, str) else value
+  """`value` as SQLite can store it, which _claude_code_decode() gives back:
+  a string holding a surrogate, or starting with _CLAUDE_CODE_ESCAPED, as
+  that mark and its JSON (ASCII), so no two strings are stored alike, and
+  anything else as is."""
+  if isinstance(value, str) and (value.startswith(_CLAUDE_CODE_ESCAPED) or _CLAUDE_CODE_SURROGATE.search(value)):
+    return _CLAUDE_CODE_ESCAPED + json.dumps(value)
+  return value
 
 
-def _claude_code_cost_models(models: dict[str, list[int]]) -> dict[str, list[int]]:
-  """A cost-state's per-model counts under names SQLite can store, summed
-  where two names spell the same once escaped."""
-  stored: dict[str, list[int]] = {}
-  for name, counts in models.items():
-    held = stored.setdefault(_claude_code_text(name), [0, 0, 0, 0])
-    for kind, count in enumerate(counts):
-      held[kind] += count
-  return stored
+def _claude_code_decode(value: Any) -> Any:
+  """What _claude_code_text() stored as `value`."""
+  if isinstance(value, str) and value.startswith(_CLAUDE_CODE_ESCAPED):
+    return json.loads(value[1:])
+  return value
 
 
 def _claude_code_store(conn: sqlite3.Connection, path: Path, entry: dict[str, Any]) -> None:
@@ -2137,7 +2147,10 @@ def _claude_code_store(conn: sqlite3.Connection, path: Path, entry: dict[str, An
   )
   conn.executemany(
     "INSERT INTO costs VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ((file_id, seq, *map(_claude_code_text, cost[:4]), json.dumps(_claude_code_cost_models(cost[4]))) for seq, cost in enumerate(entry["costs"])),
+    (
+      (file_id, seq, *map(_claude_code_text, cost[:4]), json.dumps({_claude_code_text(name): counts for name, counts in cost[4].items()}))
+      for seq, cost in enumerate(entry["costs"])
+    ),
   )
 
 
@@ -2316,12 +2329,13 @@ def _claude_code_open(index_file: Path | str, projects: Path, reread: bool) -> s
 
 def _claude_code_rows(conn: sqlite3.Connection, owner: str, base_url: str) -> tuple[list[UsageRow], bool]:
   """claude_code_usage()'s answer from the index, loading only what `owner`
-  counts and what its cost-states are held against."""
+  counts and what its cost-states are held against. Models and sessions
+  stay as the index stores them until they make a row."""
   owners: dict[Any, str | None] = {}
 
   def ours(model: Any) -> bool:
     if model not in owners:
-      owners[model] = claude_code_owner(model, base_url)
+      owners[model] = claude_code_owner(_claude_code_decode(model), base_url)
     return owners[model] == owner
 
   complete = bool(conn.execute("SELECT value FROM meta WHERE key = 'complete'").fetchone()[0])
@@ -2383,12 +2397,14 @@ def _claude_code_rows(conn: sqlite3.Connection, owner: str, base_url: str) -> tu
     replies = replies.fetchall()
   for _, model, day, input_tokens, output_tokens, cache_read, cache_write, session_key, _ in replies:
     if ours(model):
-      rows.append(UsageRow(day or scan_day, session_key, owner, model, input_tokens, output_tokens, cache_read, cache_write, prompts=0))
+      rows.append(
+        UsageRow(day or scan_day, _claude_code_decode(session_key), owner, _claude_code_decode(model), input_tokens, output_tokens, cache_read, cache_write, prompts=0)
+      )
   if costs:
     earliest = {reply[0]: reply[8] for reply in replies if reply[8] is not None}
     for day, session_key, model, counts in _claude_code_unrecorded(costs, replies, earliest):
       if ours(model):
-        rows.append(UsageRow(day or scan_day, session_key, owner, model, *counts, prompts=0))
+        rows.append(UsageRow(day or scan_day, _claude_code_decode(session_key), owner, _claude_code_decode(model), *counts, prompts=0))
 
   # A prompt is what a person typed, not each API request a tool loop
   # makes, so replies carry no prompts and the typed ones are counted on
@@ -2412,7 +2428,8 @@ def _claude_code_rows(conn: sqlite3.Connection, owner: str, base_url: str) -> tu
   ).fetchall()
 
   for day, session_key, model in typed:
-    rows.append(UsageRow(day or scan_day, session_key, owner, model or "", 0, 0, 0, 0, prompts=1))
+    rows.append(UsageRow(day or scan_day, _claude_code_decode(session_key), owner, _claude_code_decode(model) or "", 0, 0, 0, 0, prompts=1))
+  active = [(day, _claude_code_decode(session_key), _claude_code_decode(model)) for day, session_key, model in active]
   for day, session_key, model in sorted(active, key=lambda item: (str(item[0]), item[1], item[2])):
     rows.append(UsageRow(day or scan_day, session_key, owner, model, 0, 0, 0, 0, prompts=0))
   return rows, complete
