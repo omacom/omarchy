@@ -111,4 +111,4 @@ html, body { font-family: var(--font-sans) !important; }
 ::-webkit-scrollbar-thumb:hover { background: {{ dark_foreground }}; }
 [data-slot="scroll-area-thumb"] { background: {{ muted }} !important; }
 
-::selection { background: {{ selection }}; color: {{ bright_foreground }}; }
+::selection { background: {{ selection_background }}; color: {{ selection_foreground }}; }
