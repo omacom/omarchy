@@ -590,5 +590,7 @@
   "windowsVm.proceed": "Proceed with this configuration?",
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
-  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)"
+  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
+  "input.middleScrollEnabled": "Middle-button scrolling is on. Hold the middle button and move the pointer to scroll.",
+  "input.middleScrollDisabled": "Middle-button scrolling is off. The middle button clicks and pastes as usual."
 }
