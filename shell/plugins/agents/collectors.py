@@ -30,7 +30,6 @@ import re
 import shutil
 import sqlite3
 import stat
-import subprocess
 import sys
 import tempfile
 import time
@@ -729,6 +728,11 @@ def pi_parent_session(path: str) -> str | None:
   except (OSError, ValueError, RecursionError):
     # RecursionError: a damaged header nested deeper than the parser goes.
     return None
+  return _pi_parent(header)
+
+
+def _pi_parent(header: Any) -> str | None:
+  """The realpath of the session a header line names as its parent."""
   parent = header.get("parentSession") if isinstance(header, dict) else None
   if not isinstance(parent, str) or not parent:
     return None
@@ -736,14 +740,6 @@ def pi_parent_session(path: str) -> str | None:
   # that is gone still ties its forks together, so a prompt they both copied
   # counts once; only reading it is skipped.
   return os.path.realpath(os.path.expanduser(parent))
-
-
-def _rg_text(field: Any) -> str:
-  # rg hands back text that is not valid UTF-8 as base64 bytes.
-  field = obj(field)
-  if isinstance(field.get("text"), str):
-    return field["text"]
-  return os.fsdecode(base64.b64decode(field.get("bytes") or ""))
 
 
 # Spent tokens with no provider of their own: pi writes a compaction's and a
@@ -804,7 +800,7 @@ def _pi_unsent(message: dict) -> bool:
   return message.get("stopReason") == "error" and "errorId" in message and not any(key in message for key in ("duration", "errorStatus", "responseId"))
 
 
-def _pi_key(entry: dict, timestamp: Any, path: str) -> tuple:
+def _pi_key(entry: dict, timestamp: Any, path: str, line_number: int) -> tuple:
   """The dedup key of one session line.
 
   A reply with a response id is that response, at the time it came. A
@@ -825,10 +821,17 @@ def _pi_key(entry: dict, timestamp: Any, path: str) -> tuple:
     return ("entry", message_id, str(timestamp))
   if message_id:
     return ("path", path, message_id)
-  return ("line", path, object())
+  return ("line", path, line_number)
 
 
-def _pi_row(entry: dict, timestamp: Any, path: str, provider: str, model: str, usage: dict, prompts: int) -> tuple[tuple, UsageRow] | None:
+def _pi_day(timestamp: Any) -> str | None:
+  """local_day() of a session line's time, but "" for a line with no time at
+  all: that is today's whenever it is read, so the index must not date it by
+  the day it was built."""
+  return "" if timestamp is None else local_day(timestamp)
+
+
+def _pi_row(entry: dict, timestamp: Any, path: str, line_number: int, provider: str, model: str, usage: dict, prompts: int) -> tuple[tuple, UsageRow] | None:
   """(dedup key, row) for usage one session line spent, or None."""
   input_tokens = usage_tokens(usage, "input", "inputTokens", "input_tokens")
   # pi's `reasoning` and omp's `reasoningTokens` are the part of output that
@@ -843,17 +846,18 @@ def _pi_row(entry: dict, timestamp: Any, path: str, provider: str, model: str, u
       return None
   # The first time present decides: none at all is today's, and an untrusted
   # one, zero included, skips only this line.
-  day = local_day(timestamp)
+  day = _pi_day(timestamp)
   if day is None:
     return None
   cost = dollars(obj(usage.get("cost")).get("total"))
-  return _pi_key(entry, timestamp, path), UsageRow(day, path, provider, model, input_tokens, output_tokens, cache_read, cache_write, prompts, cost)
+  return _pi_key(entry, timestamp, path, line_number), UsageRow(day, path, provider, model, input_tokens, output_tokens, cache_read, cache_write, prompts, cost)
 
 
-def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterator[tuple[int, tuple, UsageRow, tuple, bool]]:
-  """(line number, dedup key, row, prompt keys, whether `accept` takes it)
-  for each (line number, entry) of one session file, in order, whoever's,
-  the prompt keys naming the typed prompts the row's `prompts` count.
+def _pi_rows(path: str, lines: list[tuple[int, Any]], typed: bool, context: tuple | None = None, clean: Callable[[int, tuple | None], None] | None = None) -> Iterator[tuple[int, tuple, UsageRow, tuple, str]]:
+  """(line number, dedup key, row, prompt keys, api) for each (line number,
+  entry) of one session file, in order, whoever's, the prompt keys naming the
+  typed prompts the row's `prompts` count, and `api` the one the reply that
+  billed it named, all a collector's filter reads beyond provider and model.
 
   `lines` hold every model switch, user and assistant message in the file.
   Usage with no provider of its own bills the model the session was on: the
@@ -867,14 +871,17 @@ def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterato
   write with its provider and no usage, else the last model switch or reply
   before it; with neither, or when omp refused the request before sending
   it, it counts nowhere. A prompt counts on its own day,
-  not the reply's, and one whose time can't be trusted doesn't count. A file
-  with no user messages at all, as only a writer copying pi's format leaves,
-  keeps a prompt per reply.
+  not the reply's, and one whose time can't be trusted doesn't count; one
+  with no time at all is dated "", for the reader to count as today's. A
+  file with no user messages at all (`typed` false), as only a writer
+  copying pi's format leaves, keeps a prompt per reply.
+
+  `context` is the model the session was on before `lines`, to read a file
+  on from a line `clean(line number, context)` was called before. It is
+  called before each line no prompt is waiting on, with the model the
+  session is on there, so reading on from there yields the same rows.
   """
   parsed = [(line_number, entry, _pi_line(entry)) for line_number, entry in lines]
-  typed = any(line == ("prompt",) for _, _, line in parsed)
-  # The model the session is on, from the last switch or reply.
-  context: tuple | None = None
   # Each typed prompt no reply has answered yet: (line number, dedup key,
   # day or None for an untrusted time, the model the session was on).
   asked: list[tuple[int, tuple, str | None, tuple | None]] = []
@@ -882,27 +889,23 @@ def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterato
   # or () for one omp refused before sending it.
   failed: tuple | None = None
 
-  def takes(provider: str, model: str, reference: dict) -> bool:
-    try:
-      return bool(accept(provider, model, reference))
-    except Exception:
-      return False
-
-  def unanswered() -> Iterator[tuple[int, tuple, UsageRow, tuple, bool]]:
+  def unanswered() -> Iterator[tuple[int, tuple, UsageRow, tuple, str]]:
     for line_number, key, day, before in asked:
       target = before if failed is None else failed
       if day is None or not target:
         continue
-      provider, model, reference = target
-      yield line_number, ("asked", *key), UsageRow(day, path, provider, model, 0, 0, 0, 0, 1), (key,), takes(provider, model, reference)
+      provider, model, api = target
+      yield line_number, ("asked", *key), UsageRow(day, path, provider, model, 0, 0, 0, 0, 1), (key,), api
 
   for line_number, entry, line in parsed:
+    if clean is not None and not asked and failed is None:
+      clean(line_number, context)
     try:
       if line is None:
         continue
       kind = line[0]
       if kind == "model":
-        context = tuple(line[1:4])
+        context = (line[1], line[2], "")
         continue
       # The entry's own time, else the message's.
       timestamp = entry.get("timestamp")
@@ -916,30 +919,30 @@ def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterato
           yield from unanswered()
           asked = [prompt for prompt in asked if failed is None and prompt[3] is None]
           failed = None
-        asked.append((line_number, _pi_key(entry, timestamp, path), local_day(timestamp), context))
+        asked.append((line_number, _pi_key(entry, timestamp, path, line_number), _pi_day(timestamp), context))
         continue
       if kind == "summary":
         if context is None:
           continue
-        provider, model, reference = context
+        provider, model, api = context
         usage = line[1]
       else:
         provider, model, reference, usage = line[1:]
+        api = str(reference.get("api") or "")
         if kind == "reply":
-          context = (provider, model, reference)
-      counted = _pi_row(entry, timestamp, path, provider, model, obj(usage), int(kind == "reply" and not typed))
+          context = (provider, model, api)
+      counted = _pi_row(entry, timestamp, path, line_number, provider, model, obj(usage), int(kind == "reply" and not typed))
       answered: list[tuple] = []
       if kind == "reply":
         if counted is not None:
           answered, asked, failed = asked, [], None
         elif asked and failed is None:
-          failed = () if _pi_unsent(reference) else (provider, model, reference)
+          failed = () if _pi_unsent(reference) else (provider, model, api)
     except Exception:
       # One odd line costs that line, never the scan.
       continue
     if counted is None:
       continue
-    taken = takes(provider, model, reference)
     key, row = counted
     # Prompts typed on the reply's day ride on its row; one typed on another
     # day is a row of its own there, keyed by the reply that answered it.
@@ -948,21 +951,258 @@ def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterato
       if day is not None:
         days.setdefault(day, []).append(prompt)
     asks = days.pop(row.day, [])
-    yield line_number, key, row._replace(prompts=row.prompts + len(asks)), tuple(asks), taken
+    yield line_number, key, row._replace(prompts=row.prompts + len(asks)), tuple(asks), api
     for day, asks in sorted(days.items()):
-      yield line_number, ("prompt", day, *key), UsageRow(day, path, provider, model, 0, 0, 0, 0, len(asks)), tuple(asks), taken
+      yield line_number, ("prompt", day, *key), UsageRow(day, path, provider, model, 0, 0, 0, 0, len(asks)), tuple(asks), api
   yield from unanswered()
+
+
+# The pi session index's tables. An index of another version is dropped and
+# built again.
+PI_INDEX_VERSION = 1
+_PI_INDEX_TABLES = """
+DROP TABLE IF EXISTS meta;
+DROP TABLE IF EXISTS files;
+DROP TABLE IF EXISTS usage;
+DROP TABLE IF EXISTS bookings;
+DROP TABLE IF EXISTS models;
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE files (path BLOB PRIMARY KEY, size INTEGER, mtime_ns INTEGER, inode TEXT, offset INTEGER, line INTEGER, typed INTEGER, context TEXT, digest TEXT, parent BLOB);
+CREATE TABLE usage (path BLOB, line INTEGER, model TEXT, data TEXT);
+CREATE INDEX usage_by_path ON usage (path, line);
+CREATE INDEX usage_by_model ON usage (model);
+CREATE TABLE bookings (ask TEXT, path BLOB, line INTEGER, booked TEXT);
+CREATE INDEX bookings_by_ask ON bookings (ask);
+CREATE INDEX bookings_by_path ON bookings (path, line);
+CREATE TABLE models (name TEXT PRIMARY KEY);
+"""
+
+
+def _pi_zone() -> str:
+  """The local time zone the index dates its rows in."""
+  return json.dumps([os.environ.get("TZ"), time.tzname, time.timezone, time.altzone])
+
+
+def _pi_refresh() -> str | None:
+  """When the refresh this scan is part of began, or None outside one."""
+  try:
+    started = float(os.environ.get("OMARCHY_AGENT_USAGE_REFRESH_AT", ""))
+  except ValueError:
+    return None
+  now = time.time()
+  return str(started) if now - CODEX_REFRESH_SECONDS <= started <= now else None
+
+
+def _pi_index_path(cache: Path, root: Path) -> Path:
+  return cache / f"pi-index-{hashlib.sha1(os.fsencode(root)).hexdigest()[:16]}.sqlite3"
+
+
+def _pi_session_files(root: Path) -> tuple[dict[bytes, os.stat_result], bool]:
+  """Every *.jsonl file under `root`, hidden ones too, with its stat, and
+  whether every directory and file could be listed. Symlinks are never
+  followed, as rg never followed them: one can loop, or lead out of the
+  root to a file counted under another name."""
+  found: dict[bytes, os.stat_result] = {}
+  complete = True
+  pending = [os.fsencode(root)]
+  while pending:
+    try:
+      with os.scandir(pending.pop()) as listing:
+        entries = list(listing)
+    except OSError:
+      complete = False
+      continue
+    for entry in entries:
+      try:
+        if entry.is_symlink():
+          continue
+        if entry.is_dir():
+          pending.append(entry.path)
+        elif entry.name.endswith(b".jsonl") and entry.is_file():
+          found[entry.path] = entry.stat()
+      except OSError:
+        complete = False
+  return found, complete
+
+
+def _pi_lines(handle: Any, offset: int, line_number: int) -> tuple[list[tuple[int, Any]], dict[int, int]]:
+  """(line number, entry) for each line of a session file from `offset` on,
+  numbered from `line_number`, and the offset each line starts at. A line
+  _pi_line() reads nothing from is kept as None, but for the header."""
+  handle.seek(offset)
+  lines: list[tuple[int, Any]] = []
+  starts = {line_number: offset}
+  for raw in handle:
+    starts[line_number] = offset
+    try:
+      # Bytes that aren't UTF-8 are kept as surrogates, as rg handed them over.
+      entry = json.loads(raw.decode("utf-8", "surrogateescape"))
+      # A message's text is never read, and is most of a session's bytes.
+      if isinstance(entry, dict) and isinstance(entry.get("message"), dict):
+        entry["message"].pop("content", None)
+      if line_number > 1 and _pi_line(entry) is None:
+        entry = None
+      lines.append((line_number, entry))
+    except (ValueError, RecursionError):
+      # One odd line costs that line, never the scan.
+      pass
+    offset += len(raw)
+    line_number += 1
+  return lines, starts
+
+
+def _pi_digest(handle: Any, offset: int) -> str:
+  """A hash of a session file's start and of the bytes just before `offset`:
+  an append leaves it as it was, and most rewrites change it."""
+  handle.seek(0)
+  head = handle.read(min(offset, 4096))
+  handle.seek(max(0, offset - 4096))
+  tail = handle.read(min(offset, 4096))
+  return hashlib.sha1(head + tail).hexdigest()
+
+
+def _pi_drop(db: sqlite3.Connection, path: bytes, line: int) -> None:
+  """Forget what one session file's lines from `line` on spent and booked."""
+  db.execute("DELETE FROM usage WHERE path = ? AND line >= ?", (path, line))
+  db.execute("DELETE FROM bookings WHERE path = ? AND line >= ?", (path, line))
+
+
+def _pi_index_file(db: sqlite3.Connection, path: bytes, record: tuple | None) -> bool:
+  """Bring one session file's rows in the index up to date with the file,
+  from its `record` there, and say whether it could be read.
+
+  A file that only grew since is read on from its record's checkpoint, the
+  last line no prompt was waiting on; anything else is read whole.
+  """
+  try:
+    with open(path, "rb") as handle:
+      info = os.fstat(handle.fileno())
+      start, line, context, typed, parent = 0, 1, None, False, None
+      if record is not None:
+        size, _, inode, offset, checkpoint, was_typed, was_on, digest, was_parent = record
+        # The same file, longer, with the bytes before the checkpoint as they
+        # were. One edited in place to the same size is read whole.
+        if offset > 0 and info.st_size > size and inode == f"{info.st_dev}:{info.st_ino}" and _pi_digest(handle, offset) == digest:
+          start, line, typed, parent = offset, checkpoint, bool(was_typed), was_parent
+          was_on = json.loads(was_on)
+          context = None if was_on is None else tuple(was_on)
+      lines, starts = _pi_lines(handle, start, line)
+      prompted = any(_pi_line(entry) == ("prompt",) for _, entry in lines)
+      if prompted and not typed and line > 1:
+        # A file's first typed prompt changes what every reply before it
+        # answered, so the whole file is read again.
+        start, line, context, parent = 0, 1, None, None
+        lines, starts = _pi_lines(handle, start, line)
+      typed = typed or prompted
+      if line == 1 and lines and lines[0][0] == 1:
+        header = _pi_parent(lines[0][1])
+        parent = None if header is None else os.fsencode(header)
+      last_checkpoint = (line, context)
+
+      def clean(at: int, on: tuple | None) -> None:
+        nonlocal last_checkpoint
+        last_checkpoint = (at, on)
+
+      rows = list(_pi_rows(os.fsdecode(path), lines, typed, context, clean))
+      checkpoint, context = last_checkpoint
+      offset = starts[checkpoint]
+      digest = _pi_digest(handle, offset)
+  except OSError:
+    _pi_drop(db, path, 1)
+    db.execute("DELETE FROM files WHERE path = ?", (path,))
+    return False
+  _pi_drop(db, path, line)
+  for line_number, key, row, asks, api in rows:
+    model = json.dumps([row.provider, row.model, api])
+    db.execute("INSERT OR IGNORE INTO models VALUES (?)", (model,))
+    usage = [key, row.day, row.input_tokens, row.output_tokens, row.cache_read, row.cache_write, row.prompts, row.cost, asks]
+    db.execute("INSERT INTO usage VALUES (?, ?, ?, ?)", (path, line_number, model, json.dumps(usage)))
+    for ask in asks:
+      db.execute("INSERT INTO bookings VALUES (?, ?, ?, ?)", (json.dumps(ask), path, line_number, json.dumps([key, row.provider, row.model])))
+  db.execute(
+    "INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    (path, info.st_size, info.st_mtime_ns, f"{info.st_dev}:{info.st_ino}", offset, checkpoint, typed, json.dumps(context), digest, parent),
+  )
+  return True
+
+
+def _pi_current(db: sqlite3.Connection, refresh: str | None) -> bool:
+  """Whether the index was brought up to date in full by this refresh, in
+  this time zone."""
+  if refresh is None or db.execute("PRAGMA user_version").fetchone()[0] != PI_INDEX_VERSION:
+    return False
+  meta = dict(db.execute("SELECT key, value FROM meta"))
+  return meta.get("zone") == _pi_zone() and meta.get("refresh") == refresh
+
+
+def _pi_sync(db: sqlite3.Connection, root: Path, refresh: str | None) -> bool:
+  """Bring the index of `root` up to date with its session files, and say
+  whether every one was read. Only a file whose size or mtime moved is
+  opened, and a complete pass marks the index current for `refresh`."""
+  found, complete = _pi_session_files(root)
+  zone = _pi_zone()
+  db.execute("BEGIN IMMEDIATE")
+  if db.execute("PRAGMA user_version").fetchone()[0] != PI_INDEX_VERSION or db.execute("SELECT value FROM meta WHERE key = 'zone'").fetchone() != (zone,):
+    # Rows are dated in the zone they were read in, so an index read in
+    # another is read again from scratch. The tables and their zone are
+    # committed together, so no reader finds one without the other.
+    for statement in _PI_INDEX_TABLES.split(";"):
+      db.execute(statement)
+    db.execute(f"PRAGMA user_version = {PI_INDEX_VERSION}")
+    db.execute("INSERT INTO meta VALUES ('zone', ?)", (zone,))
+  known = {path: record for path, *record in db.execute("SELECT path, size, mtime_ns, inode, offset, line, typed, context, digest, parent FROM files")}
+  for path in known.keys() - found.keys():
+    _pi_drop(db, path, 1)
+    db.execute("DELETE FROM files WHERE path = ?", (path,))
+  read = 0
+  for path, info in sorted(found.items()):
+    record = known.get(path)
+    if record is not None and record[:2] == [info.st_size, info.st_mtime_ns]:
+      continue
+    complete = _pi_index_file(db, path, record) and complete
+    read += 1
+    if read % 100 == 0:
+      # A first build keeps what it read so far, and its write-ahead log
+      # small, rather than holding the whole tree in one transaction.
+      db.execute("COMMIT")
+      db.execute("BEGIN IMMEDIATE")
+  if complete and refresh is not None:
+    db.execute("INSERT OR REPLACE INTO meta VALUES ('refresh', ?)", (refresh,))
+  db.execute("COMMIT")
+  return complete
+
+
+def _pi_repair(index: Path, opened: tuple[int, int]) -> None:
+  """Remove a damaged index, the file `opened` (st_dev, st_ino), for the
+  next scan to build again, unless another reader already replaced it."""
+  with exclusive_lock(index.with_name(index.name + ".lock")):
+    try:
+      info = index.stat()
+    except OSError:
+      return
+    if (info.st_dev, info.st_ino) != opened:
+      return
+    for suffix in ("", "-wal", "-shm", "-journal"):
+      with contextlib.suppress(OSError):
+        Path(f"{index}{suffix}").unlink(missing_ok=True)
 
 
 def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None = None) -> tuple[list[UsageRow], bool]:
   """Every pi/omp reply `accept` takes, each counted once, and whether every
   root was read in full.
 
-  `pattern` is an rg regex every such line matches (the provider field,
-  say); it only keeps other lines and files out of the parse, and `accept`
-  stays the authority for the ones that reach it. A message a fork repeats is one row,
-  counted toward the oldest session holding it, so a fork is a session of
-  its own only for what it added, whichever file rg read first.
+  `pattern` is no longer read, and stays for the collectors that pass it:
+  `accept` alone decides, as it always had the last word. Every collector
+  shares one SQLite index of each root under the cache directory, holding
+  every session file's rows whoever's: a reader brings it up to date under
+  its lock, opening only the files whose size or mtime moved and reading a
+  file that only grew on from its last completed turn, and the collectors of
+  one refresh (OMARCHY_AGENT_USAGE_REFRESH_AT) walk each root once between
+  them. A cache that can't be written, or an index another reader holds too
+  long, costs this scan the index, never its rows.
+
+  A message a fork repeats is one row, counted toward the oldest session
+  holding it, so a fork is a session of its own only for what it added.
 
   `roots` are the session trees to read: pi_session_roots() unless the
   collector names others in pi's format (a harness of its own, or pi's and
@@ -973,167 +1213,146 @@ def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None 
   roots = [root for root in canonical_roots(pi_session_roots() if roots is None else roots) if root.is_dir()]
   if not roots:
     return [], True
-  rg = find_command("rg")
-  if not rg:
-    warn("rg is missing; pi and omp sessions were not scanned")
-    return [], False
+  try:
+    cache: Path | None = cache_root()
+  except OSError as exc:
+    warn(f"pi and omp sessions are read without their index ({exc})")
+    cache = None
+  opened: dict[Path, tuple[int, int]] = {}
+  try:
+    return _pi_scan(roots, accept, cache, opened)
+  except sqlite3.OperationalError as exc:
+    # Locked past the timeout, or a cache it can't write to: the index is
+    # left for the next scan.
+    warn(f"pi and omp sessions are read without their index ({exc})")
+  except sqlite3.DatabaseError as exc:
+    warn(f"the pi session index is damaged and is built again ({exc})")
+    for index, identity in opened.items():
+      _pi_repair(index, identity)
+    with contextlib.suppress(sqlite3.DatabaseError):
+      return _pi_scan(roots, accept, cache, {})
+  return _pi_scan(roots, accept, None, {})
 
-  # Usage that names no provider of its own, spent on the session's model,
-  # the prompts the replies answer, every reply, since one another provider
-  # gave still answers the prompt before it, and every model switch, which
-  # says whose a summary or a prompt no reply answered is.
-  switch = r'"type"\s*:\s*"model_change"'
-  context = r'"type"\s*:\s*"(compaction|branch_summary)"|"role"\s*:\s*"toolResult".*"usage"\s*:\s*\{|"role"\s*:\s*"(user|assistant)"|' + switch
+
+def _pi_scan(roots: list[Path], accept: Accept, cache: Path | None, opened: dict[Path, tuple[int, int]]) -> tuple[list[UsageRow], bool]:
+  """scan_pi_sessions() over the index of each root in `cache`, or over
+  indexes built in memory for this scan alone when `cache` is None. Each
+  index file opened goes in `opened` with its (st_dev, st_ino), for
+  _pi_repair() to remove that file alone."""
+  refresh = _pi_refresh()
+  complete = True
+  with contextlib.ExitStack() as stack:
+    dbs: list[sqlite3.Connection] = []
+    for root in roots:
+      if cache is None:
+        db = stack.enter_context(contextlib.closing(sqlite3.connect(":memory:", isolation_level=None)))
+        dbs.append(db)
+        complete = _pi_sync(db, root, refresh) and complete
+        continue
+      index = _pi_index_path(cache, root)
+      # One reader at a time opens the index and brings it up to date; the
+      # others wait for it, and those of the refresh it ran in then find
+      # nothing to do. The lock also keeps _pi_repair() from swapping the
+      # file between opening it and recording which one it is.
+      with exclusive_lock(index.with_name(index.name + ".lock")):
+        db = stack.enter_context(contextlib.closing(sqlite3.connect(index, timeout=5, isolation_level=None)))
+        dbs.append(db)
+        info = index.stat()
+        opened[index] = (info.st_dev, info.st_ino)
+        # Each index is read as one snapshot, the one found current or just
+        # brought up to date, whoever writes it after; closing it ends the
+        # snapshot.
+        db.execute("BEGIN")
+        if not _pi_current(db, refresh):
+          db.execute("ROLLBACK")
+          db.execute("PRAGMA journal_mode=WAL")
+          complete = _pi_sync(db, root, refresh) and complete
+          db.execute("BEGIN")
+          db.execute("SELECT 1 FROM meta LIMIT 1").fetchone()
+    return _pi_read(dbs, accept), complete
+
+
+def _pi_read(dbs: list[sqlite3.Connection], accept: Accept) -> list[UsageRow]:
+  """The rows `accept` takes from the indexes of the roots, in root order,
+  each counted once."""
+
+  def takes(name: str) -> bool:
+    # Of the entry, the index keeps only `api`: no filter reads more.
+    provider, model, api = json.loads(name)
+    try:
+      return bool(accept(provider, model, {"provider": provider, "model": model, "api": api}))
+    except Exception:
+      return False
+
+  taken = [[name for (name,) in db.execute("SELECT name FROM models") if takes(name)] for db in dbs]
+  if not any(taken):
+    return []
 
   # (root, path, line) of every counted line, so the rows come back in one
-  # order however rg's threads interleave the files.
+  # order whatever order the files were indexed in.
   found: list[tuple[int, str, int, tuple, UsageRow, tuple]] = []
-  complete = True
-  # Each file's lines, folded in order when rg finishes the file.
-  pending: dict[str, list[tuple[int, Any]]] = {}
-  # Every booking of each typed prompt, whichever provider took it, so one a
-  # fork answered on another provider books under one collector alone.
-  bookings: dict[tuple, list[tuple]] = {}
-  read: set[str] = set()
+  day_now = today()
+  for index, (db, names) in enumerate(zip(dbs, taken)):
+    query = "SELECT path, line, model, data FROM usage WHERE model IN (SELECT value FROM json_each(?)) ORDER BY path, line, rowid"
+    for path, line_number, name, data in db.execute(query, (json.dumps(names),)):
+      provider, model, _ = json.loads(name)
+      key, day, input_tokens, output_tokens, cache_read, cache_write, prompts, cost, asks = json.loads(data)
+      session = os.fsdecode(path)
+      # A row with no time is today's, whenever the index read it.
+      row = UsageRow(day or day_now, session, provider, model, input_tokens, output_tokens, cache_read, cache_write, prompts, cost)
+      found.append((index, session, line_number, tuple(key), row, tuple(tuple(ask) for ask in asks)))
+  if not found:
+    return []
+
+  # Every session file's parent, from the header the index read.
   parents: dict[str, str | None] = {}
+  children: dict[str, list[str]] = {}
+  for db in dbs:
+    for path, parent in db.execute("SELECT path, parent FROM files"):
+      session = os.fsdecode(path)
+      parents[session] = None if parent is None else os.fsdecode(parent)
+      if parent is not None:
+        children.setdefault(os.fsdecode(parent), []).append(session)
+
+  def parent_of(path: str) -> str | None:
+    # Only a parent outside the roots is opened for its header.
+    if path not in parents:
+      parents[path] = pi_parent_session(path)
+    return parents[path]
 
   def ancestors(path: str) -> set[str]:
-    found: set[str] = set()
-    parent = parents.setdefault(path, pi_parent_session(path))
-    while parent and parent not in found and parent != path:
-      found.add(parent)
-      parent = parents.setdefault(parent, pi_parent_session(parent))
-    return found
-
-  def fold(index: int | None, path: str) -> None:
-    # `index` None reads a file for its bookings alone.
-    read.add(path)
-    depth = len(ancestors(path))
-    for line_number, key, row, asks, taken in _pi_rows(path, sorted(pending.pop(path, []), key=lambda line: line[0]), accept):
-      for ask in asks:
-        # An answer before a prompt no reply answered, the oldest session's
-        # first, as a fork copies its parent's.
-        bookings.setdefault(ask, []).append((key[0] == "asked", depth, path, line_number, (key, row.provider, row.model)))
-      if taken and index is not None:
-        found.append((index, path, line_number, key, row, asks))
-
-  def run_rg(args: list[str], targets: list[bytes]) -> Iterator[bytes]:
-    """rg's output lines for `args` over `targets`, a batch of them at a time
-    so a long list of files stays under the argument limit."""
-    nonlocal complete
-    batches: list[list[bytes]] = [[]]
-    size = 0
-    for target in targets:
-      if batches[-1] and size + len(target) > 100_000:
-        batches.append([])
-        size = 0
-      batches[-1].append(target)
-      size += len(target) + 1
-    for batch in batches:
-      if not batch:
-        continue
-      try:
-        # --no-ignore: these are data files, not a source tree. When $HOME is
-        # itself a git checkout (a common dotfiles setup), its ignore rules
-        # would otherwise hide every session file and count zero usage.
-        proc = subprocess.Popen([rg, "--no-ignore", "--hidden", *args, "--", *batch], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=runtime_env())
-      except OSError:
-        complete = False
-        return
-      assert proc.stdout is not None
-      with proc.stdout:
-        yield from proc.stdout
-      try:
-        # rg exits 1 for no match and 2 when it couldn't read something.
-        if proc.wait(timeout=5) not in (0, 1):
-          complete = False
-      except subprocess.TimeoutExpired:
-        proc.kill()
-        complete = False
-
-  def match_events(targets: list[bytes], patterns: list[str]) -> Iterator[tuple[str, str, int, Any]]:
-    """(event type, path, line number, entry) for each rg match and file end."""
-    args = ["--json"] + [arg for pattern in patterns for arg in ("-e", pattern)]
-    for raw in run_rg(args, targets):
-      try:
-        event = json.loads(raw)
-        data = event["data"]
-        if event.get("type") == "end":
-          yield "end", os.path.realpath(_rg_text(data.get("path"))), 0, None
-        elif event.get("type") == "match":
-          yield "match", os.path.realpath(_rg_text(data.get("path"))), number(data.get("line_number")), json.loads(_rg_text(data.get("lines")))
-      except Exception:
-        # One odd line costs that line, never the scan.
-        continue
-
-  def matching_files(targets: list[bytes], patterns: list[str]) -> list[bytes]:
-    """The *.jsonl files under `targets` with a line matching any of `patterns`,
-    by realpath, as the scan names them."""
-    args = ["--files-with-matches", "--null", "--glob", "*.jsonl"] + [arg for pattern in patterns for arg in ("-e", pattern)]
-    return [os.fsencode(os.path.realpath(os.fsdecode(name))) for name in b"".join(run_rg(args, targets)).split(b"\0") if name]
-
-  for index, root in enumerate(roots):
-    # Only a file holding this collector's lines can hold its rows, so the
-    # files are picked first: those with a line `pattern` matches, and those
-    # with a model switch `accept` takes, which says whose a summary or an
-    # unanswered prompt there is (omp names the switch's provider/model,
-    # which `pattern` doesn't see). Every other file's prompts and summaries
-    # belong to another collector, and are never parsed here.
-    owned = matching_files([os.fsencode(root)], [pattern])
-    switched = set(matching_files([os.fsencode(root)], [switch])) - set(owned)
-    for _, path, _, entry in match_events(sorted(switched), [switch]):
-      line = _pi_line(entry)
-      try:
-        if line is not None and line[0] == "model" and accept(*line[1:4]):
-          owned.append(os.fsencode(path))
-      except Exception:
-        continue
-    for kind, path, line_number, entry in match_events(sorted(set(owned)), [pattern, context]):
-      if kind == "end":
-        fold(index, path)
-      else:
-        pending.setdefault(path, []).append((line_number, entry))
-    for path in list(pending):
-      fold(index, path)
+    chain: set[str] = set()
+    parent = parent_of(path)
+    while parent and parent not in chain and parent != path:
+      chain.add(parent)
+      parent = parent_of(parent)
+    return chain
 
   # A prompt's copies live in the forks of the session it was typed in, so
-  # the other files of those fork trees holding a prompt this collector
-  # booked are read for their bookings alone: each collector then picks the
-  # same one among them. Only a prompt with an entry id has copies elsewhere.
-  ids = {ask[1] for *_, asks in found for ask in asks if ask[0] == "entry"}
-  children: dict[str, list[str]] = {}
-  for name in matching_files([os.fsencode(root) for root in roots], [r'"parentSession"']) if ids else ():
-    path = os.fsdecode(name)
-    parent = parents.setdefault(path, pi_parent_session(path))
-    if parent:
-      children.setdefault(parent, []).append(path)
+  # the bookings of a prompt this collector booked are taken from the fork
+  # trees of the files holding its rows: each collector then picks the same
+  # one among them.
   family: set[str] = set()
-  queue = list(read) if ids else []
+  queue = [path for _, path, *_ in found]
   while queue:
     path = queue.pop()
     if path in family:
       continue
     family.add(path)
     queue.extend(ancestors(path) | set(children.get(path, ())))
-  others = sorted(os.fsencode(path) for path in family - read if os.path.isfile(path) and any(Path(path).is_relative_to(root) for root in roots))
-  if others and all(re.fullmatch(r"[A-Za-z0-9_.:-]+", key) for key in ids):
-    # Such an id is written as itself, quoted, so a file holding none of
-    # them quoted holds no copy, and is never parsed.
-    try:
-      with tempfile.NamedTemporaryFile("w", suffix=".ids") as quoted:
-        quoted.write("".join(f'"{key}"\n' for key in sorted(ids)))
-        quoted.flush()
-        others = sorted({os.fsencode(os.path.realpath(os.fsdecode(name))) for name in b"".join(run_rg(["--files-with-matches", "--null", "--fixed-strings", "-f", quoted.name], others)).split(b"\0") if name})
-    except OSError:
-      # With nowhere to write the ids, every file of the family is read.
-      pass
-  for kind, path, line_number, entry in match_events(others, [context]):
-    if kind == "end":
-      fold(None, path)
-    else:
-      pending.setdefault(path, []).append((line_number, entry))
-  for path in list(pending):
-    fold(None, path)
+  # Every booking of each typed prompt, whichever provider took it, so one a
+  # fork answered on another provider books under one collector alone.
+  bookings: dict[tuple, list[tuple]] = {}
+  wanted = json.dumps(sorted({json.dumps(ask) for *_, asks in found for ask in asks}))
+  for db in dbs:
+    for ask, path, line_number, booked in db.execute("SELECT ask, path, line, booked FROM bookings WHERE ask IN (SELECT value FROM json_each(?))", (wanted,)):
+      session = os.fsdecode(path)
+      if session not in family:
+        continue
+      key, provider, model = json.loads(booked)
+      # An answer before a prompt no reply answered, the oldest session's
+      # first, as a fork copies its parent's.
+      bookings.setdefault(tuple(json.loads(ask)), []).append((key[0] == "asked", len(ancestors(session)), session, line_number, (tuple(key), provider, model)))
   owner = {ask: min(candidates, key=lambda candidate: candidate[:4])[-1] for ask, candidates in bookings.items()}
 
   first: dict[tuple, UsageRow] = {}
@@ -1151,8 +1370,8 @@ def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None 
     if path not in holders.setdefault(key, []):
       holders[key].append(path)
 
-  # Resolved after the scan, so rg's file order cannot decide which copy of
-  # a forked message counts toward which session.
+  # Resolved after the scan, so the order files were indexed in cannot
+  # decide which copy of a forked message counts toward which session.
   rows = []
   for key, row in first.items():
     if not (row.prompts or row.input_tokens or row.output_tokens or row.cache_read or row.cache_write):
@@ -1162,7 +1381,7 @@ def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None 
       roots_of_copy = [path for path in paths if not ancestors(path) & set(paths)]
       row = row._replace(session=min(roots_of_copy or paths))
     rows.append(row)
-  return rows, complete
+  return rows
 
 
 # ---------------------------------------------------------------- opencode
