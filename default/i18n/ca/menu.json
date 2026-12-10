@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Empremta digital"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Agent SSH"
+    "label": "Clau de seguretat",
+    "description": "Usa una YubiKey o una altra clau FIDO2 per a sudo i les sol·licituds d'administrador"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker sense sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "Empremta digital"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Clau de seguretat"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker sense sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "Agent SSH"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1484,10 +1473,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Gestor d'arrencada segur",
-    "description": "Passa a systemd-boot per a l'arrencada segura"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1502,5 +1487,65 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock vidriós"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automàtic"
+  },
+  "system.tiny": {
+    "label": "Reinicia en Tiny",
+    "description": "Hyprland sol, per a poca memòria o com a via de tornada. Res no es bloqueja en suspendre. Fins que s'executi omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arrancada segura"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publica la clau SSH a GitHub",
+    "description": "Crea la clau SSH d'aquest ordinador i afegeix-la a GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revoca la clau SSH a GitHub",
+    "description": "Elimina de GitHub la clau SSH d'aquest ordinador o d'un de perdut"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sincronitza les claus SSH des de GitHub",
+    "description": "Permet l'inici de sessió aquí amb les claus SSH de GitHub i elimina les que s'hi hagin suprimit"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permet l'accés SSH",
+    "description": "Permet que altres ordinadors iniciïn sessió en aquest per SSH amb una clau autoritzada"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Atura l'accés SSH",
+    "description": "Desactiva el servidor SSH i tanca'n el port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Canvia SSH a TPM",
+    "description": "Substitueix l'agent SSH de gcr per l'agent TPM que guarda la clau d'aquest ordinador"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Desactiva l'agent SSH de gcr",
+    "description": "Atura l'agent SSH de gcr perquè SSH en faci servir un configurat per tu"
+  },
+  "appearance.voice-effect": {
+    "label": "Efecte de veu"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Cintes harmòniques"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo d'eclipsi"
+  },
+  "setup.default.voice": {
+    "label": "Veu",
+    "title": "Veu predeterminada"
+  },
+  "setup.default.voice.woman": {
+    "label": "Dona"
+  },
+  "setup.default.voice.man": {
+    "label": "Home"
   }
 }

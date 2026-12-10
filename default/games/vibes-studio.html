@@ -477,8 +477,85 @@
   .msg-user .who::before { content: "▸ "; }
   .msg-turn { display: flex; flex-direction: column; gap: 8px; }
   .msg-working { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
-  .msg-reply { color: var(--foreground); white-space: pre-wrap; word-break: break-word; }
-  .msg-reply strong { color: var(--ink); }
+  .msg-trace {
+    background: var(--surface); border: 1px solid var(--border-hi); border-left: 3px solid var(--muted);
+    box-shadow: 2px 2px 0 var(--shadow);
+  }
+  .msg-trace.running { border-left-color: var(--yellow); }
+  .msg-trace-toggle {
+    width: 100%; display: flex; align-items: center; gap: 7px; padding: 5px 9px; text-align: left;
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim);
+    background: var(--plate); transition: color 80ms, background 80ms;
+  }
+  .msg-trace.open .msg-trace-toggle { border-bottom: 1px solid var(--border); }
+  .msg-trace-toggle:hover { color: var(--ink); background: var(--surface-hi); }
+  .msg-trace-toggle .trace-caret { font-size: 10px; width: 10px; flex-shrink: 0; color: var(--accent); }
+  .msg-trace-toggle .msg-status, .msg-trace-toggle .trace-summary {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .msg-trace.running .msg-trace-toggle .msg-status { color: var(--ink); font-weight: 700; }
+  .msg-trace-toggle .msg-elapsed { flex-shrink: 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .msg-trace-body {
+    display: flex; flex-direction: column; gap: 7px; padding: 9px 11px;
+    max-height: clamp(260px, 50vh, 580px); overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
+  .msg-trace.running .msg-trace-body { max-height: clamp(280px, 60vh, 720px); }
+  .trace-step {
+    display: flex; align-items: baseline; gap: 7px; font-size: 11.5px; line-height: 1.4;
+    color: var(--foreground);
+  }
+  .trace-step.running { color: var(--ink); }
+  .trace-step.error { color: var(--bad); }
+  .trace-icon { width: 11px; flex-shrink: 0; text-align: center; font-weight: 800; }
+  .trace-icon.run { color: var(--yellow); animation: blink 1s steps(2, jump-none) infinite; }
+  .trace-icon.ok { color: var(--phosphor); }
+  .trace-icon.err { color: var(--bad); }
+  .trace-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trace-detail { flex-shrink: 0; color: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .trace-thought {
+    border-left: 2px solid var(--border-hi); padding: 2px 0 2px 9px;
+    color: color-mix(in srgb, var(--foreground) 76%, var(--background));
+    font-size: 11.5px; line-height: 1.5; word-break: break-word;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .msg-reply {
+    color: var(--foreground); word-break: break-word;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .md-h { color: var(--ink); font-weight: 800; letter-spacing: 0.03em; margin-top: 4px; }
+  .trace-thought .md-h:first-child, .msg-reply .md-h:first-child { margin-top: 0; }
+  .md-p { white-space: pre-wrap; }
+  .md-gap { height: 4px; }
+  .md-li { display: flex; gap: 6px; padding-left: calc(var(--indent, 0) * 14px); }
+  .md-bul, .md-num { flex-shrink: 0; color: var(--accent); font-weight: 700; }
+  .md-li > span:last-child { flex: 1; min-width: 0; white-space: pre-wrap; }
+  .trace-thought strong, .msg-reply strong { color: var(--ink); font-weight: 700; }
+  .trace-thought em, .msg-reply em { color: var(--foreground); font-style: italic; }
+  .trace-thought code, .msg-reply code {
+    background: var(--surface-hi); padding: 0 4px; border: 1px solid var(--border);
+    color: var(--cyan); font-size: 11px;
+  }
+  .md-code {
+    position: relative; margin: 3px 0; padding: 7px 9px; overflow-x: auto;
+    background: var(--surface-deep); border: 1px solid var(--border); border-left: 2px solid var(--accent);
+    font-size: 11px; line-height: 1.45; white-space: pre;
+    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+  }
+  .md-code code { background: none; border: 0; padding: 0; color: var(--foreground); font-size: inherit; }
+  .md-lang {
+    position: absolute; top: 3px; right: 6px; font-size: 9.5px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--dim); pointer-events: none;
+  }
+  .hl-k { color: var(--magenta); font-weight: 700; }
+  .hl-s { color: var(--green); }
+  .hl-n { color: var(--orange); }
+  .hl-t { color: var(--cyan); }
+  .hl-c { color: var(--dim); font-style: italic; }
+  .stream-cursor {
+    display: inline-block; width: 6px; height: 11px; margin-left: 3px; vertical-align: -1px;
+    background: var(--accent); animation: blink 0.9s steps(2, jump-none) infinite;
+  }
   .msg-error {
     background: color-mix(in srgb, var(--red) 10%, var(--surface));
     border: 1px solid var(--red); box-shadow: 2px 2px 0 var(--shadow);
@@ -580,6 +657,7 @@
     .new-card .insert { margin-bottom: 10px; }
     .idea-chip { padding: 5px 8px; font-size: 11px; }
     #chat-log { padding: 10px 12px; }
+    .msg-trace-body, .msg-trace.running .msg-trace-body { max-height: 28vh; }
   }
   @media (max-width: 679px) {
     .bar-mid > .kbd, .bar-btn .kbd, .composer-foot .hint { display: none; }
@@ -654,7 +732,7 @@
         <div class="new-card blank-card hidden" id="no-models-card">
           <h2>NO MODELS</h2>
           <div class="insert warn">Install a model first</div>
-          <p>Vibe Studio needs a local model or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can still play any existing game without one.</p>
+          <p>Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can still play any existing game without one.</p>
           <div class="blank-actions">
             <button class="key candy" data-open-agents="1">Open Agents Panel</button>
             <button class="key" data-recheck-agents="1">↻ Check again</button>
@@ -805,11 +883,13 @@
       renderModelSelect('', null);
       return;
     }
-    if (modelsByAgent.has(agent)) {
-      renderModelSelect(agent, modelsByAgent.get(agent));
+    const cached = modelsByAgent.get(agent);
+    if (cached && agent !== 'local') {
+      renderModelSelect(agent, cached);
       return;
     }
-    renderModelSelect(agent, null, true);
+    if (cached) renderModelSelect(agent, cached);
+    else renderModelSelect(agent, null, true);
     try {
       const data = await api('GET', `/api/models?agent=${encodeURIComponent(agent)}`);
       const entry = { models: Array.isArray(data.models) ? data.models : [], defaultModel: data.defaultModel || '' };
@@ -1193,22 +1273,202 @@
 
   // ---- Chat Rendering & Agent Actions -------------------------------------
   const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function formatReply(text) {
-    return esc(text)
-      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  const CODE_TOKEN_RE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|class|extends|import|export|from|default|async|await|try|catch|throw|typeof|instanceof|in|of|true|false|null|undefined|this)\b|\b\d+(?:\.\d+)?\b|\b[A-Z][A-Za-z0-9_]*\b/g;
+  function highlightCode(raw) {
+    let out = '', last = 0;
+    for (const m of raw.matchAll(CODE_TOKEN_RE)) {
+      out += esc(raw.slice(last, m.index));
+      const tok = m[0];
+      const cls = tok.startsWith('//') || tok.startsWith('/*') ? 'hl-c'
+        : tok[0] === '"' || tok[0] === "'" || tok[0] === '`' ? 'hl-s'
+        : /^\d/.test(tok) ? 'hl-n'
+        : /^[A-Z]/.test(tok) ? 'hl-t'
+        : 'hl-k';
+      out += `<span class="${cls}">${esc(tok)}</span>`;
+      last = m.index + tok.length;
+    }
+    return out + esc(raw.slice(last));
+  }
+  function formatInline(raw) {
+    return raw.split(/(`[^`\n]+`)/g).map((part, i) => {
+      if (i % 2 === 1) return `<code>${esc(part.slice(1, -1))}</code>`;
+      return esc(part)
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<em>$2</em>');
+    }).join('');
+  }
+  const HEADING_RE = /^(?:#{1,4}\s+(.+)|\*\*([^*\n]{2,80})\*\*:?)$/;
+  function formatMarkdown(text, { live = false } = {}) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const fence = lines[i].match(/^\s*```([A-Za-z0-9_+-]*)\s*$/);
+      if (fence) {
+        const codeLines = [];
+        for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) codeLines.push(lines[i]);
+        out.push(`<pre class="md-code">${fence[1] ? `<span class="md-lang">${esc(fence[1])}</span>` : ''}<code>${highlightCode(codeLines.join('\n'))}</code></pre>`);
+        continue;
+      }
+      const line = lines[i], trimmed = line.trim();
+      if (!trimmed) {
+        if (out.length && out.at(-1) !== '<div class="md-gap"></div>') out.push('<div class="md-gap"></div>');
+        continue;
+      }
+      const h = trimmed.match(HEADING_RE);
+      if (h) { out.push(`<div class="md-h">${h[1] ? formatInline(h[1]) : esc(h[2])}</div>`); continue; }
+      const ul = line.match(/^(\s*)[-*•]\s+(.+)$/);
+      if (ul) { out.push(`<div class="md-li" style="--indent:${Math.min(3, Math.floor(ul[1].length / 2))}"><span class="md-bul">▸</span><span>${formatInline(ul[2])}</span></div>`); continue; }
+      const ol = line.match(/^(\s*)(\d+)\.\s+(.+)$/);
+      if (ol) { out.push(`<div class="md-li" style="--indent:${Math.min(3, Math.floor(ol[1].length / 2))}"><span class="md-num">${ol[2]}.</span><span>${formatInline(ol[3])}</span></div>`); continue; }
+      out.push(`<div class="md-p">${formatInline(line)}</div>`);
+    }
+    while (out.at(-1) === '<div class="md-gap"></div>') out.pop();
+    if (live && out.length) {
+      out[out.length - 1] = out.at(-1).replace(/(<\/(?:code|pre|span|div)>)+$/, '<span class="stream-cursor"></span>$&');
+    }
+    return out.join('');
+  }
+  function formatClock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function formatDuration(ms) {
+    const s = Math.max(1, Math.round(ms / 1000));
+    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  }
+  function extractThoughtHeadline(text) {
+    let heading = '';
+    for (const raw of String(text || '').split('\n')) {
+      const m = raw.trim().match(HEADING_RE);
+      if (m) {
+        const clean = (m[1] || m[2]).replace(/[*`#:.\s]+$/, '').trim();
+        if (clean.length >= 4 && clean.length <= 48) heading = clean;
+      }
+    }
+    return heading;
+  }
+  function traceSummary(m) {
+    const trace = m.trace || [];
+    const steps = trace.filter(e => e.kind === 'step').length;
+    const hasThought = trace.some(e => e.kind === 'thinking' && e.text.trim());
+    const parts = [];
+    if (hasThought) parts.push('Thought');
+    if (steps) parts.push(`${steps} ${steps === 1 ? 'step' : 'steps'}`);
+    if (!parts.length) parts.push('Activity');
+    if (m.durationMs >= 1000) parts.push(formatDuration(m.durationMs));
+    return parts.join(' · ');
+  }
+  const isTraceOpen = m => m.traceOpen ?? Boolean(m.running);
+  function renderTraceEntries(m) {
+    const trace = m.trace || [];
+    const lastIdx = trace.length - 1;
+    return trace.map((entry, idx) => {
+      if (entry.kind === 'step') {
+        const state = entry.state || 'running';
+        const icon = state === 'done'
+          ? '<span class="trace-icon ok">✓</span>'
+          : state === 'error'
+            ? '<span class="trace-icon err">✕</span>'
+            : '<span class="trace-icon run">▸</span>';
+        const detail = entry.detail || (state !== 'running' && entry.durationMs >= 1000 ? `${(entry.durationMs / 1000).toFixed(1)}s` : '');
+        return `<div class="trace-step ${state}">${icon}<span class="trace-label">${esc(entry.label)}</span>${detail ? `<span class="trace-detail">${esc(detail)}</span>` : ''}</div>`;
+      }
+      const trimmed = String(entry.text || '').trim();
+      if (!trimmed) return '';
+      const live = m.running && idx === lastIdx;
+      return `<div class="trace-thought">${formatMarkdown(trimmed, { live })}</div>`;
+    }).join('');
+  }
+  function renderTurnInner(m, index, chat) {
+    const trace = m.trace || [];
+    const hasTrace = trace.length > 0;
+    const traceOpen = isTraceOpen(m);
+    const elapsed = m.running && (m.startedAt || chat.startedAt)
+      ? formatClock(Date.now() - (m.startedAt || chat.startedAt))
+      : '';
+    let head = '';
+    if (hasTrace) {
+      const toggleLabel = m.running
+        ? `<span class="dot busy"></span><span class="msg-status">${esc(m.status || 'Working…')}</span><span class="msg-elapsed">${elapsed}</span>`
+        : `<span class="trace-summary">${esc(traceSummary(m))}</span>`;
+      const body = traceOpen ? `<div class="msg-trace-body">${renderTraceEntries(m)}</div>` : '';
+      head = `<div class="msg-trace${m.running ? ' running' : ''}${traceOpen ? ' open' : ''}">
+        <button class="msg-trace-toggle" type="button" data-toggle-trace="${index}" aria-expanded="${traceOpen ? 'true' : 'false'}">
+          <span class="trace-caret">${traceOpen ? '▾' : '▸'}</span>${toggleLabel}
+        </button>${body}
+      </div>`;
+    } else if (m.running) {
+      head = `<div class="msg-working"><span class="dot busy"></span> <span class="msg-status">${esc(m.status || 'Working…')}</span><span class="msg-elapsed">${elapsed ? ` · ${elapsed}` : ''}</span></div>`;
+    }
+    const reply = m.text ? `<div class="msg-reply">${formatMarkdown(m.text)}</div>` : '';
+    const err = m.error ? `<div class="msg-error">${esc(m.error)}</div>` : '';
+    const reloaded = m.reloaded
+      ? `<div class="msg-reloaded"><span><span class="dot"></span> ${esc(m.reloaded)}</span><button data-focus-game="1">Play now</button></div>`
+      : '';
+    return `${head}${reply}${err}${reloaded}`;
   }
 
-  function renderChat() {
+  let livePatchRaf = 0;
+  function scheduleLivePatch() {
+    if (livePatchRaf) return;
+    livePatchRaf = requestAnimationFrame(() => {
+      livePatchRaf = 0;
+      patchLiveTurn();
+    });
+  }
+
+  function patchLiveTurn() {
+    if (!activeGame) return;
+    const chat = chats.get(activeGame);
+    const turn = chat?.currentTurn;
+    if (!turn) return;
+    const log = $('chat-log');
+    const turnEl = log.querySelector('.msg-turn.live');
+    const idx = chat.messages.indexOf(turn);
+    if (!turnEl || idx === -1) return renderChat();
+
+    const logNearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+    const existingTrace = turnEl.querySelector('.msg-trace');
+    const traceOpen = isTraceOpen(turn);
+    if (turn.trace?.length && existingTrace && existingTrace.classList.contains('open') === traceOpen) {
+      const statusEl = existingTrace.querySelector('.msg-status');
+      if (statusEl) statusEl.textContent = turn.status || 'Working…';
+      const bodyEl = existingTrace.querySelector('.msg-trace-body');
+      if (bodyEl && traceOpen) {
+        const traceNearBottom = bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 36;
+        bodyEl.innerHTML = renderTraceEntries(turn);
+        if (traceNearBottom) bodyEl.scrollTop = bodyEl.scrollHeight;
+      }
+      if (turn.text) {
+        let replyEl = turnEl.querySelector('.msg-reply');
+        if (!replyEl) {
+          replyEl = document.createElement('div');
+          replyEl.className = 'msg-reply';
+          existingTrace.after(replyEl);
+        }
+        const nextReply = formatMarkdown(turn.text);
+        if (replyEl.innerHTML !== nextReply) replyEl.innerHTML = nextReply;
+      }
+    } else {
+      turnEl.innerHTML = renderTurnInner(turn, idx, chat);
+      const nextBody = turnEl.querySelector('.msg-trace-body');
+      if (nextBody) nextBody.scrollTop = nextBody.scrollHeight;
+    }
+    if (logNearBottom) log.scrollTop = log.scrollHeight;
+  }
+
+  function renderChat({ preserveScroll = false } = {}) {
     if (!activeGame) return;
     const chat = chatOf(activeGame);
     const log = $('chat-log');
+    const prevScroll = log.scrollTop;
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
     if (!chat.messages.length) {
       if (!AGENTS.length) {
         log.innerHTML = `
           <div class="chat-empty">
             <strong>Install a model first</strong>
-            Vibe Studio needs a local model or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.
+            Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.
             <div class="setup-actions">
               <button class="key candy" data-open-agents="1">Open Agents Panel</button>
               <button class="key" data-recheck-agents="1">↻ Check again</button>
@@ -1233,36 +1493,25 @@
       return;
     }
 
-    log.innerHTML = chat.messages.map(m => {
+    log.innerHTML = chat.messages.map((m, i) => {
       if (m.role === 'user') {
         return `<div class="msg-user"><div class="who">You</div>${esc(m.text)}</div>`;
       }
-      const elapsed = m.running && chat.startedAt
-        ? (() => { const s = Math.max(0, Math.floor((Date.now() - chat.startedAt) / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; })()
-        : '';
-      const statusLine = m.running
-        ? `<div class="msg-working"><span class="dot busy"></span> <span class="msg-status">${esc(m.status || 'Working…')}</span><span class="msg-elapsed">${elapsed ? ` · ${elapsed}` : ''}</span></div>`
-        : '';
-      const reply = m.text
-        ? `<div class="msg-reply">${formatReply(m.text)}</div>${statusLine}`
-        : statusLine;
-      const err = m.error ? `<div class="msg-error">${esc(m.error)}</div>` : '';
-      const reloaded = m.reloaded
-        ? `<div class="msg-reloaded"><span><span class="dot"></span> ${esc(m.reloaded)}</span><button data-focus-game="1">Play now</button></div>`
-        : '';
-      return `<div class="msg-turn">${reply}${err}${reloaded}</div>`;
+      return `<div class="msg-turn${m.running ? ' live' : ''}" data-turn="${i}">${renderTurnInner(m, i, chat)}</div>`;
     }).join('');
-    log.scrollTop = log.scrollHeight;
+    const liveBody = log.querySelector('.msg-turn.live .msg-trace-body');
+    if (liveBody) liveBody.scrollTop = liveBody.scrollHeight;
+    log.scrollTop = preserveScroll && !nearBottom ? prevScroll : log.scrollHeight;
   }
 
   setInterval(() => {
     if (mode !== 'studio' || !vibeOpen || !activeGame) return;
     const chat = chats.get(activeGame);
     if (!chat?.running || !chat.startedAt) return;
-    const el = $('chat-log').querySelector('.msg-elapsed');
+    const el = $('chat-log').querySelector('.msg-turn.live .msg-elapsed');
     if (!el) return;
-    const s = Math.max(0, Math.floor((Date.now() - chat.startedAt) / 1000));
-    el.textContent = ` · ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    const clock = formatClock(Date.now() - chat.startedAt);
+    el.textContent = el.closest('.msg-trace') ? clock : ` · ${clock}`;
   }, 1000);
 
   function renderQueue() {
@@ -1332,6 +1581,11 @@
       applyPalette(ev.palette);
       return;
     }
+    if (ev.type === 'models:changed' && ev.agent) {
+      modelsByAgent.delete(ev.agent);
+      if (selectedAgent === ev.agent) loadModelsForAgent(ev.agent);
+      return;
+    }
     if (ev.type === 'games' && Array.isArray(ev.games)) {
       GAMES = ev.games;
       rebuildIcons();
@@ -1390,7 +1644,10 @@
       chat.status = 'Thinking…';
       making.bump(1);
       chat.messages.push({ role: 'user', text: ev.prompt });
-      const turn = { role: 'assistant', text: '', status: 'Thinking…', running: true, reloaded: '', error: '' };
+      const turn = {
+        role: 'assistant', text: '', status: 'Thinking…', running: true, reloaded: '', error: '',
+        trace: [], traceOpen: null, startedAt: chat.startedAt, durationMs: 0,
+      };
       chat.messages.push(turn);
       chat.currentTurn = turn;
       if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
@@ -1400,32 +1657,87 @@
       const chat = chatOf(ev.game);
       chat.status = ev.status || '';
       if (chat.currentTurn) chat.currentTurn.status = ev.status || '';
-      making.bump(0.65);
+      making.bump(0.5);
       if (ev.game === activeGame) {
-        const el = $('chat-log').querySelector('.msg-status');
+        const el = $('chat-log').querySelector('.msg-turn.live .msg-status');
         if (el) el.textContent = ev.status || 'Working…';
-        else renderChat();
+        else scheduleLivePatch();
       }
+      return;
+    }
+    if (ev.type === 'agent:thinking') {
+      const chat = chatOf(ev.game);
+      const turn = chat.currentTurn;
+      if (turn && ev.text) {
+        const last = turn.trace.at(-1);
+        if (last && last.kind === 'thinking') last.text += ev.text;
+        else turn.trace.push({ kind: 'thinking', text: ev.text });
+        const status = extractThoughtHeadline(turn.trace.at(-1).text) || 'Thinking…';
+        chat.status = status;
+        turn.status = status;
+      }
+      making.bump(0.35);
+      if (ev.game === activeGame) scheduleLivePatch();
+      return;
+    }
+    if (ev.type === 'agent:activity') {
+      const chat = chatOf(ev.game);
+      const turn = chat.currentTurn;
+      if (turn && ev.label) {
+        const existing = ev.id ? turn.trace.findLast(e => e.kind === 'step' && e.id === ev.id) : null;
+        if (existing) {
+          existing.label = ev.label;
+          if (ev.detail !== undefined) existing.detail = ev.detail;
+          if (ev.state) existing.state = ev.state;
+          if (ev.durationMs) existing.durationMs = ev.durationMs;
+        } else {
+          turn.trace.push({
+            kind: 'step',
+            id: ev.id || '',
+            label: ev.label,
+            detail: ev.detail || '',
+            state: ev.state || 'running',
+            durationMs: ev.durationMs || 0,
+          });
+        }
+        if (ev.state !== 'done' && ev.state !== 'error') {
+          chat.status = ev.label;
+          turn.status = ev.detail ? `${ev.label} · ${ev.detail}` : ev.label;
+        }
+      }
+      making.bump(0.65);
+      if (ev.game === activeGame) scheduleLivePatch();
       return;
     }
     if (ev.type === 'agent:delta') {
       const chat = chatOf(ev.game);
-      if (chat.currentTurn) chat.currentTurn.text += ev.text;
+      if (chat.currentTurn) {
+        chat.currentTurn.text += ev.text;
+        const hasRunningStep = (chat.currentTurn.trace || []).some(e => e.kind === 'step' && e.state === 'running');
+        if (!hasRunningStep) {
+          chat.status = 'Responding…';
+          chat.currentTurn.status = 'Responding…';
+        }
+      }
       making.bump(0.45);
-      if (ev.game === activeGame) renderChat();
+      if (ev.game === activeGame) scheduleLivePatch();
       return;
     }
-    if (ev.type === 'agent:error') {
-      if (ev.from === '__new__') adoptNewChat(ev.game);
-      const chat = chatOf(ev.game);
+    const finishTurn = (chat, stepState, durationMs) => {
       chat.running = false;
       chat.status = '';
       if (chat.currentTurn) {
         chat.currentTurn.running = false;
-        chat.currentTurn.error = ev.message;
-      } else {
-        chat.messages.push({ role: 'assistant', error: ev.message });
+        chat.currentTurn.durationMs = durationMs || (Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now()));
+        for (const e of chat.currentTurn.trace || []) if (e.kind === 'step' && e.state === 'running') e.state = stepState;
       }
+    };
+    if (ev.type === 'agent:error') {
+      if (ev.from === '__new__') adoptNewChat(ev.game);
+      const chat = chatOf(ev.game);
+      finishTurn(chat, 'error', 0);
+      if (chat.currentTurn) chat.currentTurn.error = ev.message;
+      else chat.messages.push({ role: 'assistant', error: ev.message });
       chat.currentTurn = null;
       if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
       return;
@@ -1433,12 +1745,8 @@
     if (ev.type === 'agent:done') {
       if (ev.from === '__new__') adoptNewChat(ev.game);
       const chat = chatOf(ev.game);
-      chat.running = false;
-      chat.status = '';
-      if (chat.currentTurn) {
-        chat.currentTurn.running = false;
-        if (ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
-      }
+      finishTurn(chat, 'done', ev.durationMs);
+      if (chat.currentTurn && ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
       chat.currentTurn = null;
       const g = findGame(ev.game);
       if (g) { g.canUndo = Boolean(ev.canUndo); g.undoDepth = ev.undoDepth || 0; }
@@ -1678,6 +1986,15 @@
     }
   });
   $('chat-log').addEventListener('click', e => {
+    const toggle = e.target.closest('[data-toggle-trace]');
+    if (toggle && activeGame) {
+      const msg = chatOf(activeGame).messages[Number(toggle.dataset.toggleTrace)];
+      if (msg) {
+        msg.traceOpen = !isTraceOpen(msg);
+        renderChat({ preserveScroll: true });
+      }
+      return;
+    }
     const qp = e.target.closest('[data-quick]');
     if (qp) return sendPrompt(qp.dataset.quick);
     if (e.target.closest('[data-focus-game]')) {
@@ -1805,6 +2122,7 @@
     const key = `${text}|${size}|${color}|${weight}`;
     let made = drawnText.get(key);
     if (made) return made;
+    if (drawnText.size > 400) drawnText.clear();
     made = document.createElement('canvas');
     const g = made.getContext('2d', { willReadFrequently: true });
     g.font = `${weight} ${size}px ${FONT}`;

@@ -27,7 +27,7 @@ fi
 case "$1" in
 plain) selection="plain"; editor="plain"; name="Plain"; glyph= ;;
 code) selection="code"; editor="code"; name="VSCode"; glyph= ;;
-cursor) selection="cursor"; editor="cursor"; name="Cursor"; glyph= ;;
+cursor) selection="cursor"; editor="cursor"; name="Grok Build"; glyph= ;;
 zed | zeditor) selection="zed"; editor="zeditor"; name="Zed"; glyph= ;;
 sublime_text | subl) selection="sublime_text"; editor="subl"; name="Sublime Text"; glyph= ;;
 helix) selection="helix"; editor="helix"; name="Helix"; glyph= ;;

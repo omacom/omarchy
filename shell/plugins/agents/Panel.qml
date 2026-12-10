@@ -118,7 +118,7 @@ Panel {
       return
     }
     if (args.length > 0) {
-      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical "$1" "$out"',
+      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical -g 󰚩 --image "$(omarchy-agent-logo "$2")" "$1" "$out"',
                      "remove-account", Commons.I18n.t("agents.removeFailed").arg(lineName(target))].concat(args))
       return
     }

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Huella digital"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Agente SSH"
+    "label": "Llave de seguridad",
+    "description": "Usa una YubiKey u otra llave FIDO2 para sudo y avisos de administrador"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker sin sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "Huella digital"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Llave de seguridad"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker sin sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "Agente SSH"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1484,10 +1473,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Arranque seguro",
-    "description": "Cambia a systemd-boot para el arranque seguro"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1502,5 +1487,65 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock esmerilado"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock automático"
+  },
+  "system.tiny": {
+    "label": "Reiniciar en Tiny",
+    "description": "Solo Hyprland, para equipos con poca memoria o como vía de rescate. Nada se bloquea al suspender. Hasta ejecutar omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Arranque seguro"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicar clave SSH en GitHub",
+    "description": "Crea la clave SSH de esta computadora y agrégala a GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revocar clave SSH en GitHub",
+    "description": "Elimina de GitHub la clave SSH de esta computadora o de una perdida"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sincronizar claves SSH de GitHub",
+    "description": "Permite que las claves SSH de GitHub accedan aquí y elimina las borradas allá"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permitir accesos SSH",
+    "description": "Permite que otras computadoras accedan a esta por SSH con una clave autorizada"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Detener accesos SSH",
+    "description": "Apaga el servidor SSH y cierra su puerto"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Cambiar SSH a TPM",
+    "description": "Reemplaza el agente SSH de gcr por el agente TPM que guarda la clave de esta computadora"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Apagar agente SSH de gcr",
+    "description": "Detiene el agente SSH de gcr para que SSH use uno que configures tú"
+  },
+  "appearance.voice-effect": {
+    "label": "Efecto de voz"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Cintas armónicas"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo de eclipse"
+  },
+  "setup.default.voice": {
+    "label": "Voz",
+    "title": "Voz predeterminada"
+  },
+  "setup.default.voice.woman": {
+    "label": "Mujer"
+  },
+  "setup.default.voice.man": {
+    "label": "Hombre"
   }
 }

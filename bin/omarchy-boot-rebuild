@@ -112,9 +112,13 @@ rebuild_systemd_boot() {
       echo "The pre-built initramfs $initramfs for $pkgbase is missing; building one" >&2
       initramfs=""
     fi
+    local -a signed_kernel=()
+    if [[ -s $MODULES/$kver/vmlinuz.efi.signed ]]; then
+      signed_kernel=("$MODULES/$kver/vmlinuz.efi.signed")
+    fi
     if [[ -n $initramfs ]]; then
       echo "Using the pre-built initramfs $initramfs for kernel $pkgbase ($kver)"
-      if omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs"; then
+      if omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}"; then
         used_prebuilt=1
       else
         failed=1
@@ -128,7 +132,7 @@ rebuild_systemd_boot() {
           rm -f "$initramfs"
           break
         fi
-        omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" || failed=1
+        omarchy-boot-sync import "$pkgbase" "$kver" "$MODULES/$kver/vmlinuz" "$initramfs" "${signed_kernel[@]}" || failed=1
         built=1
       else
         echo "mkinitcpio failed for kernel $pkgbase ($kver)" >&2
@@ -153,22 +157,22 @@ rebuild_systemd_boot() {
   return "$failed"
 }
 
-# Kernels whose vmlinuz changed; nothing (meaning all kernels) when anything
-# else the initramfs is built from changed.
+# Kernels whose vmlinuz (or signed aarch64 vmlinuz.efi.signed) changed; nothing
+# (meaning all kernels) when anything else the initramfs is built from changed.
 pacman_kernels() {
   local -a kernels=()
   local target all=0 kver
   while read -r target; do
-    if [[ $target == usr/lib/modules/*/vmlinuz ]]; then
+    if [[ $target == usr/lib/modules/*/vmlinuz || $target == usr/lib/modules/*/vmlinuz.efi.signed ]]; then
       kver=${target#usr/lib/modules/}
-      kver=${kver%/vmlinuz}
+      kver=${kver%%/*}
       [[ -f $MODULES/$kver/pkgbase ]] && kernels+=("$(<"$MODULES/$kver/pkgbase")")
     else
       all=1
     fi
   done
-  if ((!all)); then
-    printf '%s\n' "${kernels[@]}"
+  if ((!all)) && ((${#kernels[@]} > 0)); then
+    printf '%s\n' "${kernels[@]}" | sort -u
   fi
 }
 

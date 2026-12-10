@@ -23,6 +23,20 @@ decode_udisks_name() {
   printf '%s%s\n' "$out" "$raw"
 }
 
+# UDisks2 announces an unlocked cleartext device before it records that the user
+# unlocked it, and until then refuses the user's mount as a system mount. Nothing
+# signals when that record is written, so retry a refused mount for a few seconds.
+mount_filesystem() {
+  local dev=$1 tries=25 error
+
+  until error=$(udisksctl mount --no-user-interaction -b "$dev" 2>&1 >/dev/null); do
+    if [[ $error != *NotAuthorizedCanObtain* ]] || (( --tries == 0 )); then
+      return 1
+    fi
+    sleep 0.2
+  done
+}
+
 handle_block_device() {
   local path=$1 name dev hint_path backing mount_points cleartext
   local -a props
@@ -53,7 +67,7 @@ handle_block_device() {
       org.freedesktop.UDisks2.Filesystem MountPoints 2>/dev/null
   ); then
     if [[ $mount_points == "aay 0" ]]; then
-      udisksctl mount --no-user-interaction -b "$dev" >/dev/null 2>&1 &
+      mount_filesystem "$dev" &
     fi
     return 0
   fi

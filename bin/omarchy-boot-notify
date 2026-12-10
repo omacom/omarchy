@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# omarchy:summary=Tell the user at login about the boot loader switch, snapshot restores and snapshot boots
+# omarchy:summary=Tell the user at login about snapshot restores and snapshot boots
 # omarchy:hidden=true
 
 # Runs once per login from omarchy-boot-notify.service. The root side
 # (omarchy-boot-switch confirm, at boot) leaves a notice in the boot store;
-# this shows each notice once per user. Booted into a snapshot, it offers the
-# restore.
+# this shows each restore notice once per user. Booted into a snapshot, it
+# offers the restore.
 
 set -euo pipefail
 
@@ -36,6 +36,8 @@ done
 
 snapshot=$(sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$PROC_CMDLINE")
 notice_id=$(state_get notice_id)
+# The boot loader switch's notices are the setup terminal's to show.
+[[ $(state_get notice_key) == restore* ]] || notice_id=""
 
 [[ -n $snapshot || (-n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id") ]] || exit 0
 
@@ -50,18 +52,10 @@ fi
 if [[ -n $notice_id && $(cat "$seen_file" 2>/dev/null) != "$notice_id" ]]; then
   arg=$(state_get notice_arg) title="" body=""
   case $(state_get notice_key) in
-  trialUp) title=$(omarchy-i18n boot.notice.trialUp.title) body=$(omarchy-i18n boot.notice.trialUp.body) ;;
-  trialFailed) title=$(omarchy-i18n boot.notice.trialFailed.title) body=$(omarchy-i18n boot.notice.trialFailed.body) ;;
-  firmwareKeptLimine) title=$(omarchy-i18n boot.notice.firmwareKeptLimine.title) body=$(omarchy-i18n boot.notice.firmwareKeptLimine.body) ;;
   restored) title=$(omarchy-i18n boot.notice.restored.title "$arg") body=$(omarchy-i18n boot.notice.restored.body) ;;
   restoreFailed) title=$(omarchy-i18n boot.notice.restoreFailed.title) body=$(omarchy-i18n boot.notice.restoreFailed.body "$arg") ;;
-  finishNoPackage) title=$(omarchy-i18n boot.notice.finishNoPackage.title) body=$(omarchy-i18n boot.notice.finishNoPackage.body) ;;
-  finishInstallFailed) title=$(omarchy-i18n boot.notice.finishInstallFailed.title) body=$(omarchy-i18n boot.notice.finishInstallFailed.body) ;;
-  finishInterrupted) title=$(omarchy-i18n boot.notice.finishInterrupted.title) body=$(omarchy-i18n boot.notice.finishInterrupted.body) ;;
-  finishNoRecoveryEntry) title=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.title) body=$(omarchy-i18n boot.notice.finishNoRecoveryEntry.body "$arg") ;;
-  switched) title=$(omarchy-i18n boot.notice.switched.title) body=$(omarchy-i18n boot.notice.switched.body) ;;
   esac
-  [[ -z $title ]] || omarchy-notification-send -g "󰋊" "$title" "$body"
+  omarchy-notification-send -g "󰋊" "$title" "$body"
   mkdir -p "$(dirname "$seen_file")"
   echo "$notice_id" >"$seen_file"
 fi

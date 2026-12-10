@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Sidik Jari"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Kunci Keamanan",
+    "description": "Gunakan YubiKey atau kunci FIDO2 lain untuk sudo dan permintaan admin"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -794,10 +789,7 @@
     "label": "Sidik Jari"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Kunci Keamanan"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -1484,10 +1473,6 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "update.bootloader": {
-    "label": "Bootloader Aman",
-    "description": "Beralih ke systemd-boot untuk Secure Boot"
-  },
   "install.gaming.epic": {
     "label": "Epic Games"
   },
@@ -1502,5 +1487,65 @@
   },
   "appearance.dock.background.glassy": {
     "label": "Dock Kaca"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock Otomatis"
+  },
+  "system.tiny": {
+    "label": "Mulai Ulang ke Tiny",
+    "description": "Hyprland saja, untuk memori kecil atau sebagai jalan masuk kembali. Tidak ada penguncian saat tidur. Sampai omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publikasikan Kunci SSH ke GitHub",
+    "description": "Buat kunci SSH komputer ini dan tambahkan ke GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Cabut Kunci SSH di GitHub",
+    "description": "Hapus kunci SSH komputer ini atau komputer yang hilang dari GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinkronkan Kunci SSH dari GitHub",
+    "description": "Izinkan kunci SSH di GitHub untuk masuk di sini, dan hapus yang sudah dihapus di sana"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Izinkan Login SSH",
+    "description": "Izinkan komputer lain masuk ke komputer ini melalui SSH dengan kunci yang diizinkan"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Hentikan Login SSH",
+    "description": "Matikan server SSH dan tutup port-nya"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Alihkan SSH ke TPM",
+    "description": "Ganti agen SSH gcr dengan agen TPM yang menyimpan kunci komputer ini"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Matikan Agen SSH gcr",
+    "description": "Hentikan agen SSH gcr agar SSH menggunakan agen yang Anda atur sendiri"
+  },
+  "appearance.voice-effect": {
+    "label": "Efek Suara"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Pita Harmonik"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo Gerhana"
+  },
+  "setup.default.voice": {
+    "label": "Suara",
+    "title": "Suara bawaan"
+  },
+  "setup.default.voice.woman": {
+    "label": "Perempuan"
+  },
+  "setup.default.voice.man": {
+    "label": "Laki-laki"
   }
 }
