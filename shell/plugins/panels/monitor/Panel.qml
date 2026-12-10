@@ -6,6 +6,7 @@ import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
 import "Model.js" as Model
+import "." as Monitor
 
 Panel {
   id: root
@@ -475,6 +476,7 @@ Panel {
   // started, so a read already under way when a command ended isn't fresh.
   property int actionsDone: 0
   property int readAfterActions: 0
+  property int readModeRevision: 0
   property bool rereadState: false
 
   function runAction(command) {
@@ -527,13 +529,10 @@ Panel {
   }
 
   function setResolution(name, resolution) {
-    if (!modeTrial) {
-      var display = segmentNamed(name)
-      if (display && display.mode) modeTrial = { name: name, mode: display.mode, scale: display.scale }
-    } else if (modeTrial.name !== name) {
-      return
-    }
-    runAction(["omarchy-hyprland-monitor-resolution", "--monitor", name, resolution])
+    if (actionBusy || Monitor.ModeTrial.busy) return
+    const display = segmentNamed(name)
+    if (display && display.mode) Monitor.ModeTrial.start(display, resolution)
+    else runAction(["omarchy-hyprland-monitor-resolution", "--monitor", name, resolution])
   }
 
   function segmentNamed(name) {
@@ -542,42 +541,7 @@ Panel {
     return null
   }
 
-  // A resolution or refresh rate the display or its cable can't carry leaves
-  // the screen dark, while Hyprland reports the mode as set and it's saved for
-  // the next login. So a new mode goes back unless it's kept within
-  // keepSeconds. modeTrial holds the display with the mode and scale it had
-  // before the first pick; a second pick before the answer still goes back to
-  // there, and picks on another display are ignored until then. The first
-  // state read after the change starts the countdown, unless it shows the
-  // display still on its old mode; see Model.modeTrialStep.
-  readonly property int keepSeconds: 15
-  property var modeTrial: null
-  property int keepCountdown: 0
-  readonly property bool keepAsked: modeTrial !== null && keepCountdown > 0
-
-  // On a state read that started after every command had landed.
-  function settleModeTrial() {
-    var step = Model.modeTrialStep(modeTrial, segmentNamed(modeTrial.name), keepCountdown > 0)
-    if (step === "end") endModeTrial()
-    else if (step === "ask") keepCountdown = keepSeconds
-  }
-
-  function endModeTrial() {
-    modeTrial = null
-    keepCountdown = 0
-  }
-
-  // The scale goes back too: the new mode may have rounded it to one it takes,
-  // and the old mode would keep that one. Without a read to compare against,
-  // it's set again to be sure.
-  function revertMode() {
-    var trial = modeTrial
-    var display = segmentNamed(trial.name)
-    endModeTrial()
-    runAction(["omarchy-hyprland-monitor-resolution", "--monitor", trial.name, trial.mode])
-    if (!display || Model.normalizeScale(display.scale) !== Model.normalizeScale(trial.scale))
-      runAction(["omarchy-hyprland-monitor-scaling", "--monitor", trial.name, String(trial.scale)])
-  }
+  readonly property bool keepAsked: Monitor.ModeTrial.asking
 
   function setMirror(enabled) {
     if (enabled === mirrorEnabled) return
@@ -733,6 +697,25 @@ Panel {
   onDisplaysChanged: clampCursor()
   onVisibleSectionsChanged: clampCursor()
 
+  function applyMonitorState(text) {
+    const lines = String(text || "").split("\n")
+    const brightness = String(lines[0] || "").trim()
+    root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
+    root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
+    root.internalMonitor = String(lines[1] || "").trim()
+    root.externalMonitor = String(lines[2] || "").trim()
+    root.internalEnabled = String(lines[3] || "").trim() !== ""
+    root.focusedMonitor = String(lines[5] || "").trim()
+    root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
+    root.updateDisplays(String(lines[7] || "[]").trim())
+    root.mirrorManaged = String(lines[8] || "").trim() === "on"
+  }
+
+  Connections {
+    target: Monitor.ModeTrial
+    function onStateRead(text) { root.applyMonitorState(text) }
+  }
+
   // Only poll while the panel is open; the bar glyph tracks monitor count via
   // Quickshell.screens, and open-time refresh + Component.onCompleted cover the
   // rest. External brightness changes are reflected whenever the panel is open.
@@ -749,6 +732,7 @@ Panel {
     onRunningChanged: {
       if (running) {
         root.readAfterActions = root.actionsDone
+        root.readModeRevision = Monitor.ModeTrial.revision
       } else if (root.rereadState) {
         root.rereadState = false
         Qt.callLater(root.refresh)
@@ -757,24 +741,18 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var lines = String(text || "").split("\n")
-        var brightness = String(lines[0] || "").trim()
-        root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
-        root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
-        root.internalMonitor = String(lines[1] || "").trim()
-        root.externalMonitor = String(lines[2] || "").trim()
-        root.internalEnabled = String(lines[3] || "").trim() !== ""
-        root.focusedMonitor = String(lines[5] || "").trim()
-        root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
-        root.updateDisplays(String(lines[7] || "[]").trim())
+        if (root.readModeRevision !== Monitor.ModeTrial.revision) {
+          if (stateProc.running) root.rereadState = true
+          else Qt.callLater(root.refresh)
+          return
+        }
+        root.applyMonitorState(text)
         // A queued move waits for a read that started after the last command;
         // an older one reads again once this process has stopped.
         if (root.awaitingFreshState) {
           if (root.readAfterActions === root.actionsDone) root.placeQueuedLayout()
           else root.rereadState = true
         }
-        if (root.modeTrial && !root.actionBusy && root.readAfterActions === root.actionsDone)
-          root.settleModeTrial()
         // A mirror switch has landed once a read shows it; until then, look
         // again shortly instead of waiting for the next regular read.
         if (root.pendingMirror !== "" && !root.actionBusy) {
@@ -783,7 +761,6 @@ Panel {
         }
         // The move has landed once a read after it comes back.
         if (!root.actionBusy) root.pendingRects = null
-        root.mirrorManaged = String(lines[8] || "").trim() === "on"
       }
     }
   }
@@ -824,17 +801,6 @@ Panel {
     id: mirrorSettle
     interval: 6000
     onTriggered: root.pendingMirror = ""
-  }
-
-  // Counts on with the panel closed, so a mode nobody kept still goes back.
-  Timer {
-    interval: 1000
-    repeat: true
-    running: root.keepAsked
-    onTriggered: {
-      root.keepCountdown--
-      if (root.keepCountdown <= 0) root.revertMode()
-    }
   }
 
   Process {
@@ -1543,14 +1509,14 @@ Panel {
           handleKey(event)
           event.accepted = true
         }
-        message: Commons.I18n.t("monitor.keepMode").arg(Commons.I18n.formatNumber(root.keepCountdown))
+        message: Commons.I18n.t("monitor.keepMode").arg(Commons.I18n.formatNumber(Monitor.ModeTrial.countdown))
         cancelText: Commons.I18n.t("monitor.revert")
         confirmText: Commons.I18n.t("monitor.keep")
         foreground: root.bar.foreground
         background: Commons.Color.popups.background
         fontFamily: root.bar.fontFamily
-        onCanceled: root.revertMode()
-        onConfirmed: root.endModeTrial()
+        onCanceled: Monitor.ModeTrial.revert()
+        onConfirmed: Monitor.ModeTrial.keep()
       }
     }
   }

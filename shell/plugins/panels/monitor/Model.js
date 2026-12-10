@@ -178,11 +178,15 @@ function currentMode(availableModes, width, height, refreshRate) {
 // that read shows it: "end" when it's still on the mode it had, so the
 // command refused the new one or changed nothing; "ask" for anything else,
 // including a read that failed or doesn't list the display, which a mode it
-// can't take may drop for a moment; and "wait" once asking, since only an
-// answer or the countdown may end the trial then.
-function modeTrialStep(trial, display, asking) {
-  if (asking) return "wait"
+// can't take may drop for a moment.
+function modeTrialStep(trial, display) {
   return display && display.mode === trial.mode ? "end" : "ask"
+}
+
+function modeRestoreRule(trial) {
+  if (!/^[A-Za-z0-9._-]+$/.test(trial.name) || !/^\d+x\d+@\d+(\.\d+)?$/.test(trial.mode)
+      || !/^\d+(\.\d+)?$/.test(String(trial.scale)) || Number(trial.scale) <= 0) return ""
+  return 'hl.monitor({ output = "' + trial.name + '", mode = "' + trial.mode + '", scale = ' + trial.scale + ' })'
 }
 
 // ---- Layout ----
@@ -403,6 +407,7 @@ if (typeof module !== "undefined") {
     refreshOptions: refreshOptions,
     currentMode: currentMode,
     modeTrialStep: modeTrialStep,
+    modeRestoreRule: modeRestoreRule,
     displayTitle: displayTitle,
     logicalRect: logicalRect,
     copyRects: copyRects,

@@ -98,10 +98,11 @@ assertEqual(monitor.currentMode(gaming, 2560, 1440, 59.95100), '2560x1440@59.95'
 assertEqual(monitor.currentMode(gaming, 2560, 1440, 75), '', 'monitor names no mode the display does not advertise')
 
 const trial = { name: 'DP-1', mode: '3840x2160@60', scale: 1.5 }
-assertEqual(monitor.modeTrialStep(trial, null, true), 'wait', 'monitor keeps counting down to the revert when a read fails or misses the display')
-assertEqual(monitor.modeTrialStep(trial, null, false), 'ask', 'monitor asks about a new mode when the read after it fails or misses the display')
-assertEqual(monitor.modeTrialStep(trial, { name: 'DP-1', mode: '3840x2160@60' }, false), 'end', 'monitor asks nothing when the display kept its mode')
-assertEqual(monitor.modeTrialStep(trial, { name: 'DP-1', mode: '2560x1440@143.97' }, false), 'ask', 'monitor asks about a new mode once a read shows it')
+assertEqual(monitor.modeTrialStep(trial, null), 'ask', 'monitor asks about a new mode when the read after it fails or misses the display')
+assertEqual(monitor.modeTrialStep(trial, { name: 'DP-1', mode: '3840x2160@60' }), 'end', 'monitor asks nothing when the display kept its mode')
+assertEqual(monitor.modeTrialStep(trial, { name: 'DP-1', mode: '2560x1440@143.97' }), 'ask', 'monitor asks about a new mode once a read shows it')
+assertEqual(monitor.modeRestoreRule(trial), 'hl.monitor({ output = "DP-1", mode = "3840x2160@60", scale = 1.5 })', 'restore rule works without a monitor read')
+assertEqual(monitor.modeRestoreRule({ ...trial, name: 'other output' }), '', 'restore rule requires a plain monitor connector name')
 
 assertEqual(monitor.displayTitle({ name: 'eDP-1', make: 'LG Display', model: '0x0804' }), 'Built-in Display', 'monitor names the built-in panel by what it is')
 assertEqual(monitor.displayTitle({ name: 'DP-1', make: 'Apple Computer Inc', model: 'ProDisplayXDR' }), 'ProDisplayXDR', 'monitor names an external display by its model')
@@ -255,3 +256,82 @@ scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
 JS
+
+preview_test=$(mktemp -d)
+trap 'rm -rf "$preview_test"' EXIT
+export PREVIEW_TEST="$preview_test"
+cat >"$preview_test/hyprctl" <<'SH'
+#!/bin/bash
+case "$1" in
+  monitors)
+    echo '[{"name":"DP-1","width":3840,"height":2160,"scale":1.5,"refreshRate":60,"x":0,"y":0,"availableModes":["3840x2160@60Hz","1920x1080@60Hz"]},{"name":"DP-2","width":1920,"height":1080,"scale":1,"x":2560,"y":0}]'
+    ;;
+  eval) printf '%s\n' "$2" >>"$PREVIEW_TEST/eval.log" ;;
+esac
+SH
+cat >"$preview_test/omarchy-hyprland-monitor-persist" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$PREVIEW_TEST/persist.log"
+SH
+chmod +x "$preview_test/hyprctl" "$preview_test/omarchy-hyprland-monitor-persist"
+export PATH="$preview_test:$ROOT/bin:$PATH"
+
+OMARCHY_MONITOR_PREVIEW=1 omarchy-hyprland-monitor-resolution --monitor DP-1 1920x1080
+grep -qF 'mode = "1920x1080@60"' "$preview_test/eval.log" || fail "preview applies the requested mode"
+[[ ! -e $preview_test/persist.log ]] || fail "preview leaves both monitors' saved settings alone"
+pass "preview applies a mode without saving it or the adjacent layout"
+
+omarchy-hyprland-monitor-resolution --monitor DP-1 1920x1080
+grep -qFx 'DP-1 1.5 1920x1080@60' "$preview_test/persist.log" || fail "an explicit mode change saves the selected mode"
+pass "an explicit mode change still saves the mode"
+
+require_quickshell "display mode trial"
+(
+  qml_fixture_scratch
+  export MODE_TRIAL_TEST="$QML_FIXTURE_TMP"
+  mkdir "$QML_FIXTURE_TMP/monitor-mode-trial"
+  ln -s "$ROOT/shell/plugins/panels/monitor" "$QML_FIXTURE_TMP/monitor-mode-trial/monitor"
+  printf '%s\n' '3840x2160@60' >"$MODE_TRIAL_TEST/mode"
+
+  cat >"$QML_FIXTURE_TMP/bin/omarchy-hyprland-monitor-resolution" <<'SH'
+#!/bin/bash
+printf '%s\n' "$3" >>"$MODE_TRIAL_TEST/requests"
+[[ ! -e $MODE_TRIAL_TEST/disconnected ]] || exit 1
+printf '%s\n' "$3" >"$MODE_TRIAL_TEST/mode"
+if [[ $3 == 1920x1080@60 ]]; then touch "$MODE_TRIAL_TEST/disconnected"; fi
+if [[ ${OMARCHY_MONITOR_PREVIEW:-0} != 1 ]]; then printf '%s\n' "$3" >>"$MODE_TRIAL_TEST/kept"; fi
+SH
+  cat >"$QML_FIXTURE_TMP/bin/omarchy-hyprland-monitor-scaling" <<'SH'
+#!/bin/bash
+[[ ${OMARCHY_MONITOR_PREVIEW:-0} == 1 ]] || exit 1
+printf '%s\n' "$3" >"$MODE_TRIAL_TEST/scale"
+SH
+  cat >"$QML_FIXTURE_TMP/bin/omarchy-monitor-state" <<'SH'
+#!/bin/bash
+if [[ -e $MODE_TRIAL_TEST/disconnected ]]; then
+  displays='[]'
+else
+  mode=$(cat "$MODE_TRIAL_TEST/mode")
+  size=${mode%@*}
+  displays=$(jq -cn --argjson width "${size%x*}" --argjson height "${size#*x}" '[{
+    name:"DP-1", enabled:true, focused:true, width:$width, height:$height, refreshRate:60, scale:1.5,
+    availableModes:["3840x2160@60Hz","2560x1440@60Hz","1920x1080@60Hz"]
+  }]')
+fi
+printf '%s\n' unavailable '' DP-1 '' '' DP-1 1.5 "$displays" ''
+SH
+  cat >"$QML_FIXTURE_TMP/bin/hyprctl" <<'SH'
+#!/bin/bash
+[[ $1 == eval ]] || exit 1
+printf '%s\n' "$2" >>"$MODE_TRIAL_TEST/restored-rule"
+printf '%s\n' '3840x2160@60' >"$MODE_TRIAL_TEST/mode"
+rm -f "$MODE_TRIAL_TEST/disconnected"
+SH
+  chmod +x "$QML_FIXTURE_TMP/bin/"*
+
+  run_qml_fixture monitor-mode-trial "display mode rollback survives its widget and waits for a fresh read" Ui Commons
+  [[ $(grep -cFx '2560x1440@60' "$MODE_TRIAL_TEST/requests") == 3 ]] || fail "repeated Enter does not restart the rejected mode"
+  grep -qFx 'hl.monitor({ output = "DP-1", mode = "3840x2160@60", scale = 1.5 })' "$MODE_TRIAL_TEST/restored-rule" || fail "disconnected output restores its mode rule"
+  [[ $(cat "$MODE_TRIAL_TEST/kept") == 2560x1440@60 ]] || fail "only Keep saves a previewed mode"
+  pass "a display preview only writes saved settings when kept"
+)
