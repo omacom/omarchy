@@ -13,13 +13,26 @@ work_dir="$test_home/Work/project"
 systemctl_log="$test_tmp/systemctl.log"
 tui_log="$test_tmp/tui.log"
 notify_log="$test_tmp/notify.log"
+nm_online_log="$test_tmp/nm-online.log"
 
 mkdir -p "$mock_bin" "$work_dir"
 
 cat >"$mock_bin/systemctl" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_SYSTEMCTL_LOG"
-[[ ${OMARCHY_TEST_SYSTEMCTL_FAIL:-false} != "true" ]]
+[[ ${OMARCHY_TEST_SYSTEMCTL_FAIL:-false} != "true" ]] || exit 1
+unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+if [[ ${1:-} == "--user" && ${2:-} == "enable" && -n ${3:-} ]]; then
+  mkdir -p "$unit_dir/graphical-session.target.wants"
+  ln -sf "$unit_dir/$3" "$unit_dir/graphical-session.target.wants/$3"
+elif [[ ${1:-} == "--user" && ${2:-} == "disable" && -n ${3:-} ]]; then
+  rm -f "$unit_dir/graphical-session.target.wants/$3"
+fi
+SH
+
+cat >"$mock_bin/nm-online" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_NM_ONLINE_LOG"
 SH
 
 cat >"$mock_bin/omarchy-default-agent" <<'SH'
@@ -57,6 +70,7 @@ chmod +x "$mock_bin"/*
 run_resume() {
   env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
     -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
+    -u INVOCATION_ID \
     HOME="$test_home" \
     XDG_CONFIG_HOME="$test_home/.config" \
     XDG_STATE_HOME="$test_home/.local/state" \
@@ -65,11 +79,13 @@ run_resume() {
     OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
     OMARCHY_TEST_TUI_LOG="$tui_log" \
     OMARCHY_TEST_NOTIFY_LOG="$notify_log" \
+    OMARCHY_TEST_NM_ONLINE_LOG="$nm_online_log" \
     "$ROOT/bin/omarchy-agent-resume" "$@"
 }
 
 state_file="$test_home/.local/state/omarchy/agent-resume.json"
 unit_file="$test_home/.config/systemd/user/omarchy-agent-resume.service"
+wants_link="$test_home/.config/systemd/user/graphical-session.target.wants/omarchy-agent-resume.service"
 
 # Initially inactive
 ! run_resume --active || fail "inactive before arming"
@@ -91,15 +107,39 @@ status_out=$(run_resume status)
   fail "status prints armed metadata" "$status_out"
 pass "set arms 0600 state and enables KillMode=process user systemd unit"
 
-# Running disarms immediately before launching through real omarchy-agent
-run_resume run
+# Running disarms without calling daemon-reload (which would reset KillMode=process
+# to control-group after removing the unit file) and waits for network under systemd
+mkdir -p "$(dirname "$wants_link")"
+ln -sf "$unit_file" "$wants_link"
+: >"$systemctl_log"
+rm -f "$nm_online_log"
+runtime_dir="$test_tmp/runtime"
+mkdir -p "$runtime_dir"
+mkfifo "$runtime_dir/uwsm-app-daemon-in" "$runtime_dir/uwsm-app-daemon-out"
+env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
+  -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
+  INVOCATION_ID="test-systemd-invocation" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  HOME="$test_home" \
+  XDG_CONFIG_HOME="$test_home/.config" \
+  XDG_STATE_HOME="$test_home/.local/state" \
+  OMARCHY_PATH="$ROOT" \
+  PATH="$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_TEST_SYSTEMCTL_LOG="$systemctl_log" \
+  OMARCHY_TEST_TUI_LOG="$tui_log" \
+  OMARCHY_TEST_NOTIFY_LOG="$notify_log" \
+  OMARCHY_TEST_NM_ONLINE_LOG="$nm_online_log" \
+  "$ROOT/bin/omarchy-agent-resume" run
 ! run_resume --active || fail "one-shot resume auto-disarms after run"
-[[ ! -e $state_file && ! -e $unit_file ]] || fail "state and unit files are removed after run"
+[[ ! -e $state_file && ! -L $wants_link ]] || fail "state and wants symlink are removed after run"
+[[ -f $unit_file ]] || fail "unit definition stays available for reloads during resume"
+[[ ! -s $systemctl_log ]] || fail "run must not call systemctl daemon-reload or disable while running" "$(cat "$systemctl_log")"
+grep -qxF -- "-q -t 30" "$nm_online_log" || fail "run waits for network via nm-online under systemd" "$(cat "$nm_online_log" 2>/dev/null || true)"
 tui_out=$(cat "$tui_log")
 [[ $tui_out == *"PWD=$work_dir"* ]] || fail "run switches to saved working directory" "$tui_out"
 [[ $tui_out == *"ARGS=--app-id=org.omarchy.agent --title=◆\\ Antigravity agy --dangerously-skip-permissions --conversation conv-123 --prompt-interactive Check\\ boot\\ logs "* ]] ||
   fail "run launches agy with exact conversation ID and prompt" "$tui_out"
-pass "agy resume launches through omarchy-agent in saved dir and auto-disarms"
+pass "agy resume disarms without daemon-reload, waits for network under systemd, and launches in saved dir"
 
 # Claude preserves explicit CLAUDE_CONFIG_DIR through omarchy-agent for uwsm launch
 rm -f "$tui_log"
@@ -147,6 +187,58 @@ run_resume off >/dev/null
 ! run_resume --active || fail "off disarms state"
 [[ ! -e $state_file && ! -e $unit_file ]] || fail "off removes state and unit"
 run_resume off >/dev/null
+
+# A thread on a local model comes back on that model
+cat >"$mock_bin/omarchy-models" <<'SH'
+#!/bin/bash
+case $1 in
+status) echo '{"last":"small","models":{"big":{"unit":"active","sub_state":"running"}}}' ;;
+overlay) printf '%s\n' /overlays/pi.config omarchy-local "${3:-last}" ;;
+esac
+SH
+chmod +x "$mock_bin/omarchy-models"
+rm -f "$tui_log"
+OMARCHY_TEST_DEFAULT_AGENT="" run_resume set --local-model big --continue --dir "$work_dir" >/dev/null ||
+  fail "a local model needs no default agent"
+[[ $(run_resume status) == *"agent:    pi"* ]] || fail "a local model resumes in pi"
+OMARCHY_TEST_DEFAULT_AGENT="local" run_resume set --continue --dir "$work_dir" >/dev/null ||
+  fail "default agent local resolves its model"
+[[ $(run_resume status) == *"agent:    pi"* && $(run_resume status) == *"model:    small (local)"* ]] ||
+  fail "default agent local records pi and the last local model" "$(run_resume status)"
+mkdir -p "$test_home/.config/omarchy/defaults"
+echo "big" >"$test_home/.config/omarchy/defaults/local-model"
+OMARCHY_TEST_DEFAULT_AGENT="local" run_resume set --continue --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"model:    big (local)"* ]] ||
+  fail "default agent local prefers the pinned local model" "$(run_resume status)"
+rm -f "$test_home/.config/omarchy/defaults/local-model"
+run_resume set --agent local --provider fireworks --continue --dir "$work_dir" >/dev/null
+status_out=$(run_resume status)
+[[ $status_out == *"agent:    opencode"* && $status_out == *"provider: fireworks"* && $status_out != *"(local)"* ]] ||
+  fail "a provider overrides --agent local to opencode" "$status_out"
+run_resume set --agent claude --local-model big --continue --dir "$work_dir" >/dev/null
+status_out=$(run_resume status)
+[[ $status_out == *"agent:    pi"* && $status_out == *"model:    big (local)"* ]] ||
+  fail "a local model overrides --agent claude to pi" "$status_out"
+run_resume set --agent pi --local-model big --continue --dir "$work_dir" >/dev/null
+[[ $(run_resume status) == *"model:    big (local)"* ]] || fail "status shows the local model"
+run_resume run
+tui_out=$(cat "$tui_log")
+[[ $tui_out == *"--provider omarchy-local --model big"* ]] ||
+  fail "a local-model thread resumes on its model" "$tui_out"
+pass "a thread on a local model resumes on that model"
+
+# --every-login stays armed and enabled after it runs, until off
+rm -f "$tui_log"
+run_resume set --agent agy --continue --dir "$work_dir" --every-login >/dev/null
+[[ -L $wants_link ]] || fail "set enables the systemd wants symlink"
+run_resume run
+[[ -f $tui_log ]] || fail "an every-login resume launches"
+run_resume --active || fail "an every-login resume stays armed after it runs"
+[[ -e $unit_file && -L $wants_link ]] || fail "an every-login resume keeps its unit and wants symlink"
+run_resume off >/dev/null
+! run_resume --active || fail "off disarms an every-login resume"
+[[ ! -L $wants_link ]] || fail "off removes the wants symlink"
+pass "every-login resume stays armed until off"
 
 rm -f "$tui_log"
 run_resume set --agent codex --continue --dir "$work_dir" --prompt-file "$prompt_file" >/dev/null

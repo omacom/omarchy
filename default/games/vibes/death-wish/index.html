@@ -239,7 +239,7 @@ addEventListener('keydown', event => {
   _unlockSound();
 });
 addEventListener('keyup', event => _held.delete(event.code));
-addEventListener('blur', () => { _held.clear(); if (state === 'playing') show('paused'); });
+addEventListener('blur', () => _held.clear());
 
 // The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
 // like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.

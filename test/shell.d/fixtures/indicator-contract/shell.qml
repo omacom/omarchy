@@ -509,6 +509,18 @@ ShellRoot {
         root.assertTrue(remoteSessionService.refreshes === 1, "Remote Session refresh re-probes the service")
       }
 
+      var passwordlessIndicators = ["PasswordlessLogin", "PasswordlessSudo"]
+      for (var p = 0; p < passwordlessIndicators.length; p++) {
+        var name = passwordlessIndicators[p]
+        var item = root.createIndicator(name)
+        if (item) {
+          item.moduleName = name
+          root.assertTrue(item.revealWhenInactive === false, name + " opts out of inactive hover reveal")
+          root.assertTrue(item.belongsInBlock === false && item.visible === false, name + " stays hidden in the inactive block even while revealed")
+          item.destroy()
+        }
+      }
+
       var stayAwake = root.createIndicator("StayAwake")
       if (stayAwake) {
         stayAwake.moduleName = "StayAwake"

@@ -1,35 +1,23 @@
 # Power management on the ASUS Zenbook 14 UX3480QA/UX3480QAB (Snapdragon X
-# X1-26-100, Qualcomm WCN6855).
+# X1-26-100):
 #
-# 1. Wi-Fi 6E power save: Omarchy disables Wi-Fi power save globally in
-#    omarchy-wifi-powersave.conf because Intel BE200/BE211 firmware drops links
-#    and many cards add 20-300 ms latency spikes. On the UX3480QA's WCN6855
-#    (ath11k_pci, 6 GHz 160 MHz), power save drops settled idle power from
-#    2.37 W to 1.92 W (-0.45 to -0.48 W) with 4.9-14.1 ms idle-link latency.
-# 2. Internal USB2 webcam controller (a200000.usb) runtime PM & wakeup: Allow
-#    a200000.usb and its xhci-hcd child to runtime-suspend so gcc_usb20_prim_gdsc
-#    powers down at idle, and disable wakeup (PDC 50 dp_hs_phy_irq) so it does
-#    not spuriously wake deep sleep after ~5 minutes.
-#    Leave external USB3 controllers (a4/a6/a800000.usb), their xhci-hcd
-#    children, and QMP PHYs at default power/control=on: Purwa's DT sets
-#    snps,dis_u2_susphy_quirk on all three external controllers, and runtime-
-#    suspending them during pmic_glink USB-C negotiation causes "HS-PHY not in
-#    L2" / "HC died" with zero wakeup IRQs, killing USB-C docks and Ethernet.
+# Internal USB2 webcam controller (a200000.usb) runtime PM & wakeup: Allow
+# a200000.usb and its xhci-hcd child to runtime-suspend so gcc_usb20_prim_gdsc
+# powers down at idle, and disable wakeup (PDC 50 dp_hs_phy_irq) so it does
+# not spuriously wake deep sleep after ~5 minutes.
+# Leave external USB3 controllers (a4/a6/a800000.usb), their xhci-hcd
+# children, and QMP PHYs at default power/control=on: Purwa's DT sets
+# snps,dis_u2_susphy_quirk on all three external controllers, and runtime-
+# suspending them during pmic_glink USB-C negotiation causes "HS-PHY not in
+# L2" / "HC died" with zero wakeup IRQs, killing USB-C docks and Ethernet.
+# (Wi-Fi 6E power save on WCN6855 is handled dynamically on battery by
+# omarchy-network-wifi-powersave.)
 
-nm_conf_dir=${OMARCHY_ZENBOOK_UX3480QA_NM_CONF_DIR:-/etc/NetworkManager/conf.d}
 udev_rules_dir=${OMARCHY_ZENBOOK_UX3480QA_UDEV_RULES_DIR:-/etc/udev/rules.d}
 run_udev_dir=${OMARCHY_ZENBOOK_UX3480QA_RUN_UDEV_DIR:-/run/udev}
 platform_devices_dir=${OMARCHY_ZENBOOK_UX3480QA_PLATFORM_DEVICES_DIR:-/sys/bus/platform/devices}
 
 if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3480QA"; then
-  mkdir -p "$nm_conf_dir"
-  cat >"$nm_conf_dir/zz-zenbook-14-ux3480qa-wifi-powersave.conf" <<'CONF'
-# Override omarchy-wifi-powersave.conf on the ASUS Zenbook 14 UX3480QA (WCN6855):
-# saves ~0.45-0.48 W on 6 GHz 160 MHz with 4.9-14.1 ms idle-link ping latency.
-[connection]
-wifi.powersave = 3
-CONF
-
   mkdir -p "$udev_rules_dir"
   cat >"$udev_rules_dir/90-asus-zenbook-14-ux3480qa-power.rules" <<'RULES'
 # Active/idle and deep sleep power management for the ASUS Zenbook 14 (UX3480QA/UX3480QAB, Purwa).

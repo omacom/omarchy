@@ -4,5 +4,5 @@
 
 if omarchy-hw-pci 14e4:43a0 14e4:4331; then
   echo "BCM4360 / BCM4331 detected"
-  omarchy-pkg-add broadcom-wl-dkms
+  OMARCHY_PKG_DEFER=1 omarchy-pkg-add broadcom-wl-dkms
 fi

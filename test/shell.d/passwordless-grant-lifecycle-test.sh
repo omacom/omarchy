@@ -51,6 +51,7 @@ for name in omarchy-settings omarchy-settings-dev; do
     source "$library"
     source "$test_tmp/$name.install"
     _etc_overrides_apply() { :; }
+    _package_dir_modes_repair() { :; }
     enable_locked 1000 15
     TEST_DELETE_FAIL=1 assert_status 1 pre_remove
     [[ -e $REMOVAL_BLOCKER && -e $(rule_file 1000) ]]

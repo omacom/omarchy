@@ -5,4 +5,4 @@
 auth      include   greetd
 account   include   greetd
 session   include   greetd
-session   optional  pam_exec.so quiet /usr/bin/rm -f /run/omarchy-splash-progress
+session   optional  pam_exec.so quiet /usr/bin/rm -f /run/omarchy-splash-progress /run/omarchy-splash-scale

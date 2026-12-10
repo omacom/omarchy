@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Ujjlenyomat"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH-ügynök"
+    "label": "Biztonsági kulcs",
+    "description": "YubiKey vagy más FIDO2 kulcs használata sudo és rendszergazdai kérésekhez"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudo nélküli Docker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch játékindító"
@@ -794,10 +789,7 @@
     "label": "Ujjlenyomat"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Biztonsági kulcs"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudo nélküli Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH-ügynök"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1456,96 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Dokk letiltása"
+  },
+  "update.process.browser": {
+    "label": "Böngésző"
+  },
+  "setup.region.edition": {
+    "label": "Kiadás",
+    "description": "Kínai vagy globális alkalmazások, gyorsbillentyűk és tükrök"
+  },
+  "setup.region.edition.global": {
+    "label": "Globális"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kína"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock háttere"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Átlátszó Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Üveges Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatikus Dock"
+  },
+  "system.tiny": {
+    "label": "Újraindítás Tiny módba",
+    "description": "Csak Hyprland, kevés memóriához vagy visszaútnak. Alváskor nincs zárolás. Az omarchy system tiny off parancsig marad aktív."
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH-kulcs közzététele GitHubon",
+    "description": "A számítógép SSH-kulcsának létrehozása és hozzáadása a GitHubhoz"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "SSH-kulcs visszavonása GitHubon",
+    "description": "Ennek vagy egy elveszett számítógépnek az SSH-kulcsa törlése a GitHubról"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH-kulcsok szinkronizálása GitHubról",
+    "description": "A GitHubon lévő SSH-kulcsok bejelentkezhetnek ide, az onnan töröltek eltávolítása"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH-bejelentkezések engedélyezése",
+    "description": "Más számítógépek bejelentkezhetnek ide SSH-n keresztül, engedélyezett kulccsal"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH-bejelentkezések leállítása",
+    "description": "Az SSH-kiszolgáló kikapcsolása és portjának bezárása"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH átállítása TPM-re",
+    "description": "A gcr SSH-ügynökének lecserélése a számítógép kulcsát tároló TPM-ügynökre"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH-ügynök kikapcsolása",
+    "description": "A gcr SSH-ügynökének leállítása, hogy az SSH egy saját beállításút használjon"
+  },
+  "appearance.voice-effect": {
+    "label": "Hangeffektus"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonikus szalagok"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Fogyatkozási fénykör"
+  },
+  "setup.default.voice": {
+    "label": "Hang",
+    "title": "Alapértelmezett hang"
+  },
+  "setup.default.voice.woman": {
+    "label": "Nő"
+  },
+  "setup.default.voice.man": {
+    "label": "Férfi"
   }
 }
