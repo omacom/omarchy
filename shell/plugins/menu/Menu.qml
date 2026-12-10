@@ -410,6 +410,8 @@ Item {
         // installer that sets those up.
         if (value === "epic-games-launcher-bin")
           return "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-epic"
+        if (value === "sunshine")
+          return "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-sunshine"
         return "omarchy-install-app " + Util.shellQuote(value) + " " + Util.shellQuote(value)
       }
     }
