@@ -345,3 +345,73 @@ PATH="$xps_bin:$ROOT/bin:$PATH" OMARCHY_I2C_DEVICES_PATH="$test_tmp/i2c-dell" "$
 ! PATH="$non_xps_bin:$ROOT/bin:$PATH" OMARCHY_I2C_DEVICES_PATH="$test_tmp/i2c-dell" "$ROOT/bin/omarchy-hw-dell-xps-haptic-touchpad" ||
   fail "omarchy-hw-dell-xps-haptic-touchpad rejects non-XPS machines"
 pass "omarchy-hw-dell-xps-haptic-touchpad matches x86 and N1x Dell XPS haptic touchpads"
+
+add_hybrid_pci_device() {
+  local dir=$1 bdf=$2 class=$3 vendor=$4 label=${5:-}
+  mkdir -p "$dir/$bdf"
+  printf '%s\n' "$class" >"$dir/$bdf/class"
+  printf '%s\n' "$vendor" >"$dir/$bdf/vendor"
+  if [[ -n $label ]]; then
+    mkdir -p "$dir/$bdf/hwmon/hwmon0"
+    printf '%s\n' "$label" >"$dir/$bdf/hwmon/hwmon0/in1_label"
+  fi
+}
+
+mkdir -p "$test_tmp/pci-workstation-bmc"
+add_hybrid_pci_device "$test_tmp/pci-workstation-bmc" "0000:2a:00.0" "0x030000" "0x1a03"
+add_hybrid_pci_device "$test_tmp/pci-workstation-bmc" "0000:41:00.0" "0x030000" "0x10de"
+add_hybrid_pci_device "$test_tmp/pci-workstation-bmc" "0000:61:00.0" "0x030000" "0x10de"
+
+mkdir -p "$test_tmp/pci-igpu-bmc"
+add_hybrid_pci_device "$test_tmp/pci-igpu-bmc" "0000:00:02.0" "0x030000" "0x8086"
+add_hybrid_pci_device "$test_tmp/pci-igpu-bmc" "0000:2a:00.0" "0x030000" "0x1a03"
+
+mkdir -p "$test_tmp/pci-intel-companion"
+add_hybrid_pci_device "$test_tmp/pci-intel-companion" "0000:00:02.0" "0x030000" "0x8086"
+add_hybrid_pci_device "$test_tmp/pci-intel-companion" "0000:00:02.1" "0x038000" "0x8086"
+
+mkdir -p "$test_tmp/pci-dual-discrete"
+add_hybrid_pci_device "$test_tmp/pci-dual-discrete" "0000:01:00.0" "0x030000" "0x10de"
+add_hybrid_pci_device "$test_tmp/pci-dual-discrete" "0000:03:00.0" "0x030000" "0x1002" "vddgfx"
+
+mkdir -p "$test_tmp/pci-arc-nvidia"
+add_hybrid_pci_device "$test_tmp/pci-arc-nvidia" "0000:01:00.0" "0x030000" "0x10de"
+add_hybrid_pci_device "$test_tmp/pci-arc-nvidia" "0000:03:00.0" "0x030000" "0x8086"
+
+mkdir -p "$test_tmp/pci-hybrid-intel"
+add_hybrid_pci_device "$test_tmp/pci-hybrid-intel" "0000:00:02.0" "0x030000" "0x8086"
+add_hybrid_pci_device "$test_tmp/pci-hybrid-intel" "0000:01:00.0" "0x030200" "0x10de"
+
+mkdir -p "$test_tmp/pci-hybrid-amd-apu"
+add_hybrid_pci_device "$test_tmp/pci-hybrid-amd-apu" "0000:01:00.0" "0x030200" "0x10de"
+add_hybrid_pci_device "$test_tmp/pci-hybrid-amd-apu" "0000:c4:00.0" "0x030000" "0x1002" "vddnb"
+
+for dir in pci-workstation-bmc pci-igpu-bmc pci-intel-companion pci-dual-discrete pci-arc-nvidia; do
+  ! PATH="$ROOT/bin" OMARCHY_PCI_DEVICES_PATH="$test_tmp/$dir" "$ROOT/bin/omarchy-hw-hybrid-gpu" ||
+    fail "omarchy-hw-hybrid-gpu rejects non-hybrid fixture $dir"
+done
+
+for dir in pci-hybrid-intel pci-hybrid-amd-apu; do
+  PATH="$ROOT/bin" OMARCHY_PCI_DEVICES_PATH="$test_tmp/$dir" "$ROOT/bin/omarchy-hw-hybrid-gpu" ||
+    fail "omarchy-hw-hybrid-gpu detects hybrid fixture $dir"
+done
+
+mkdir -p "$test_tmp/hybrid-timeout-bin"
+cat <<'EOF' >"$test_tmp/hybrid-timeout-bin/supergfxctl"
+#!/bin/bash
+exit 0
+EOF
+cat <<'EOF' >"$test_tmp/hybrid-timeout-bin/timeout"
+#!/bin/bash
+exit 124
+EOF
+chmod +x "$test_tmp/hybrid-timeout-bin/supergfxctl" "$test_tmp/hybrid-timeout-bin/timeout"
+
+! PATH="$test_tmp/hybrid-timeout-bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$test_tmp/pci-workstation-bmc" \
+  "$ROOT/bin/omarchy-hw-hybrid-gpu" ||
+  fail "omarchy-hw-hybrid-gpu rejects dual-dGPU + BMC workstation when supergfxctl times out"
+PATH="$test_tmp/hybrid-timeout-bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$test_tmp/pci-hybrid-intel" \
+  "$ROOT/bin/omarchy-hw-hybrid-gpu" ||
+  fail "omarchy-hw-hybrid-gpu detects Intel/NVIDIA hybrid laptop when supergfxctl times out"
+
+pass "omarchy-hw-hybrid-gpu requires an integrated GPU alongside a second GPU"

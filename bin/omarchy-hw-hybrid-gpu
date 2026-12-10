@@ -2,19 +2,53 @@
 
 # omarchy:summary=Detect whether the system has an active hybrid GPU configuration
 
-# Count display controllers (PCI class 0x03) from the cached sysfs IDs rather
-# than lspci, which reads PCI config space and resumes a runtime-suspended
-# dGPU -- on every menu open, since the menu's Hybrid GPU row asks this.
+# Count GPU controllers (PCI class 0x03 for Intel, AMD, or NVIDIA) and verify
+# an integrated GPU is present from cached sysfs IDs rather than lspci, which
+# reads PCI config space and resumes a runtime-suspended dGPU -- on every menu
+# open, since the menu's Hybrid GPU row asks this. This also avoids treating
+# multi-dGPU desktops or GPU + BMC VGA (e.g. ASPEED) machines as hybrid laptops.
 pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 
 multiple_gpus() {
-  local device class count=0
+  local device class vendor slot hwmon label count=0 has_igpu=0
+  local -A seen_slots=()
 
   for device in "$pci_devices_path"/*; do
-    [[ -r $device/class ]] && read -r class <"$device/class" && [[ $class == 0x03* ]] && ((count += 1))
+    [[ -r $device/class && -r $device/vendor ]] || continue
+    read -r class <"$device/class"
+    [[ $class == 0x03* ]] || continue
+    read -r vendor <"$device/vendor"
+    vendor=${vendor,,}
+
+    case $vendor in
+      0x8086 | 0x1002 | 0x10de) ;;
+      *) continue ;;
+    esac
+
+    slot=${device##*/}
+    slot=${slot%.*}
+    if [[ -z ${seen_slots["$slot"]:-} ]]; then
+      seen_slots["$slot"]=1
+      ((count += 1))
+    fi
+
+    if ((!has_igpu)); then
+      if [[ $vendor == "0x8086" && $slot == *:00:02 ]]; then
+        has_igpu=1
+      elif [[ $vendor == "0x1002" ]]; then
+        for hwmon in "$device"/hwmon/hwmon*/in1_label; do
+          [[ -r $hwmon ]] || continue
+          read -r label <"$hwmon"
+          if [[ $label == "vddnb" ]]; then
+            has_igpu=1
+            break
+          fi
+        done
+      fi
+    fi
   done
 
-  ((count >= 2))
+  ((has_igpu && count >= 2))
 }
 
 if omarchy-cmd-present supergfxctl; then
