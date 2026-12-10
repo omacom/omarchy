@@ -1,0 +1,566 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Experiential Labs usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Experiential Labs usage into one display-ready JSON record.
+
+The ordinary key reads the account's last 30 UTC days from /api/v1/activity,
+which covers every machine and client: per-day/per-model tokens and the
+charged spend. The same key reads the prepaid balance from /api/v1/credits
+and its own spend cap from /api/v1/key, and the plan's token and credit
+allowances ride on the credits answer. Each key keeps its own last good
+answer, shown stale when a check fails.
+
+Without a key, or when activity cannot be read, tokens come from local
+opencode and pi/omp sessions on the experiential provider and from Claude
+Code sent to api.experientiallabs.ai, with the costs those stores wrote as
+an estimated spend. The agents panel only ever reads the JSON this prints.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import sys
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+# The shared collector plumbing ships with the agents panel.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  HttpError,
+  LimitsCache,
+  Stats,
+  age_below,
+  base_record as shared_base_record,
+  cached_scan,
+  config_home,
+  data_home,
+  emit,
+  empty_bucket,
+  empty_stats,
+  limits_cache_path,
+  now_ms,
+  number,
+  obj,
+  open_json,
+  open_limits,
+  opencode_credential_key,
+  opencode_db,
+  pi_session_roots,
+  read_json,
+  routed_match,
+  routed_sources,
+  scan_max_age,
+  scan_opencode,
+  scan_pi_sessions,
+  scan_routed,
+  stamp,
+  warn,
+  write_json,
+)
+
+AGENT_ID = "experiential"
+AGENT_NAME = "Experiential Labs"
+PROVIDER = "experiential"
+API_BASE = "https://api.experientiallabs.ai/api/v1"
+AUTH_HELP = "Set EXPERIENTIAL_API_KEY (or EXPLABS_API_KEY), or sign in to Experiential Labs in opencode, pi or omp."
+
+PLAN_TIERS = {"free": "Free", "pro": "Pro", "max": "Max", "ultra": "Ultra"}
+KEY_LIMIT_PERIODS = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly", "yearly": "Yearly"}
+WINDOW_TITLES = {"5h": "Session", "day": "Daily", "week": "Weekly", "month": "Monthly"}
+
+
+class ExperientialError(Exception):
+  pass
+
+
+class ExperientialTransportError(ExperientialError):
+  pass
+
+
+class ExperientialAuthError(ExperientialError):
+  pass
+
+
+def model_name(raw: Any) -> str:
+  value = str(raw or AGENT_ID).rstrip("/").split("/")[-1]
+  return value or AGENT_ID
+
+
+def amount(value: Any) -> float | None:
+  """A finite dollar or credit amount, or None when it isn't one."""
+  if isinstance(value, bool):
+    return None
+  try:
+    parsed = float(value)
+  except (TypeError, ValueError, OverflowError):
+    return None
+  return parsed if math.isfinite(parsed) else None
+
+
+def fraction(used: Any, limit: Any) -> float | None:
+  used_amount, limit_amount = amount(used), amount(limit)
+  if used_amount is None or limit_amount is None or limit_amount <= 0:
+    return None
+  return min(1.0, max(0.0, used_amount / limit_amount))
+
+
+# -------------------------------------------------------------------- auth
+
+
+def read_config() -> dict[str, Any]:
+  return read_json(config_home() / "omarchy" / "agents" / "experiential.json")
+
+
+def literal_key(entry: Any) -> str:
+  if isinstance(entry, dict):
+    entry = entry.get("key") or entry.get("apiKey") or entry.get("api_key")
+  key = entry.strip() if isinstance(entry, str) else ""
+  # pi's $VAR and !command forms are resolved by pi alone.
+  return "" if key.startswith(("!", "$")) else key
+
+
+def read_key(path: Path) -> str:
+  parsed = read_json(path)
+  return literal_key(parsed.get(PROVIDER)) if isinstance(parsed, dict) else ""
+
+
+def pi_agent_dir() -> Path:
+  configured = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
+  return Path(os.path.expanduser(configured)) if configured else Path.home() / ".pi" / "agent"
+
+
+def api_key(config: dict[str, Any]) -> str:
+  return (
+    str(os.environ.get("EXPERIENTIAL_API_KEY", "")).strip()
+    or str(os.environ.get("EXPLABS_API_KEY", "")).strip()
+    or opencode_credential_key(PROVIDER)
+    or read_key(data_home() / "opencode" / "auth.json")
+    or read_key(pi_agent_dir() / "auth.json")
+    or read_key(Path.home() / ".omp" / "agent" / "auth.json")
+    or str(config.get("apiKey") or "").strip()
+  )
+
+
+# -------------------------------------------------------------------- API
+
+
+def api_get(path: str, key: str) -> dict:
+  request = urllib.request.Request(
+    API_BASE + path,
+    headers={"Authorization": "Bearer " + key, "Accept": "application/json"},
+  )
+  try:
+    payload = open_json(request, timeout=15)
+  except HttpError as error:
+    if error.status in (401, 403):
+      raise ExperientialAuthError(f"Experiential Labs refused the key (status {error.status})") from error
+    if error.status:
+      raise ExperientialError(f"Experiential Labs' API returned status {error.status}.") from error
+    if error.transport:
+      raise ExperientialTransportError("Couldn't reach Experiential Labs. Retrying shortly.") from error
+    raise ExperientialError("Experiential Labs returned an invalid response.") from error
+  return payload if isinstance(payload, dict) else {}
+
+
+# -------------------------------------------------------------------- plan
+
+
+def token_window(label: str, title: str, window: Any) -> dict | None:
+  window = obj(window)
+  limit = number(window.get("limit_tokens"))
+  if limit <= 0:
+    return None
+  used = number(window.get("used_tokens"))
+  return {
+    "label": label,
+    "title": title,
+    "percent": min(1.0, max(0.0, used / limit)),
+    "resetsAt": str(window.get("resets_at") or ""),
+  }
+
+
+def credit_window(label: str, title: str, window: Any) -> dict | None:
+  window = obj(window)
+  limit = amount(window.get("limit_credits"))
+  used = amount(window.get("used_credits"))
+  if limit is None or limit <= 0:
+    return None
+  if used is None:
+    remaining = amount(window.get("remaining_credits"))
+    if remaining is None:
+      return None
+    used = limit - remaining
+  return {
+    "label": label,
+    "title": title,
+    "percent": min(1.0, max(0.0, used / limit)),
+    "resetsAt": str(window.get("resets_at") or ""),
+  }
+
+
+def plan_limits(plan: dict[str, Any]) -> list[dict[str, Any]]:
+  """The real ratios the credits answer carries for a plan.
+
+  A free plan's shared daily tokens, a paid plan's free-model credit
+  allowance, any org-wide token windows, and each included model's own
+  windows. Model windows carry "<model> Session|Weekly|Monthly" titles so
+  the panel attaches them to the matching clock when there is one.
+  """
+  limits: list[dict[str, Any]] = []
+
+  def add(entry: dict | None) -> None:
+    if entry is not None:
+      limits.append(entry)
+
+  free = obj(plan.get("free_core"))
+  add(token_window("Free core", "Free core Daily", free.get("today")))
+
+  allowance = obj(plan.get("allowance"))
+  add(credit_window("Plan allowance", "Daily", allowance.get("today")))
+  add(credit_window("Plan allowance", "Monthly", allowance.get("billing_cycle")))
+
+  org_wide = plan.get("org_wide")
+  if isinstance(org_wide, list):
+    for window in org_wide:
+      window = obj(window)
+      title = WINDOW_TITLES.get(str(window.get("window") or "").lower(), "Daily")
+      add(token_window("Shared tokens", f"Shared {title}", window))
+
+  included = plan.get("included_models")
+  if isinstance(included, list):
+    for model in included:
+      model = obj(model)
+      name = str(model.get("name") or model.get("slug") or "Included")
+      windows = obj(model.get("windows"))
+      for code in ("5h", "day", "week", "month"):
+        add(token_window(name, f"{name} {WINDOW_TITLES[code]}", windows.get(code)))
+  return limits
+
+
+def credits_balance(data: dict[str, Any]) -> dict | None:
+  if "total_credits" not in data or "total_usage" not in data:
+    raise ExperientialError("Experiential Labs answered /credits without a balance.")
+  total_credits = amount(data.get("total_credits"))
+  total_usage = amount(data.get("total_usage"))
+  if total_credits is None or total_usage is None:
+    raise ExperientialError("Experiential Labs answered /credits with an unreadable balance.")
+  if total_credits <= 0:
+    return None
+  return {
+    "remaining": round(max(0.0, total_credits - total_usage), 6),
+    "funded": round(total_credits, 6),
+    "spent": round(max(0.0, total_usage), 6),
+    "currency": "USD",
+    "estimated": False,
+  }
+
+
+def parse_credits(data: dict[str, Any]) -> dict[str, Any]:
+  plan = obj(data.get("plan"))
+  tier = str(plan.get("tier") or "").strip().lower()
+  return {
+    "balance": credits_balance(data),
+    "tierLabel": PLAN_TIERS.get(tier, tier.capitalize() if tier else ""),
+    "limits": plan_limits(plan),
+  }
+
+
+def key_limit_meter(key_info: dict[str, Any]) -> list[dict[str, Any]]:
+  if "limit" not in key_info:
+    raise ExperientialError("Experiential Labs answered /key without a credit limit.")
+  if key_info.get("limit") is None:
+    return []
+  limit = amount(key_info.get("limit"))
+  remaining = amount(key_info.get("limit_remaining"))
+  if limit is None or remaining is None:
+    raise ExperientialError("Experiential Labs answered /key with an unreadable credit limit.")
+  if limit <= 0:
+    return []
+  percent = fraction(limit - remaining, limit)
+  if percent is None:
+    raise ExperientialError("Experiential Labs answered /key with an unreadable credit limit.")
+  period = KEY_LIMIT_PERIODS.get(str(key_info.get("limit_reset") or "").strip().lower())
+  label = f"{period} key limit" if period else "Key limit"
+  return [{"label": label, "title": label, "percent": percent, "resetsAt": ""}]
+
+
+# -------------------------------------------------------------------- activity
+
+
+def activity_day(value: Any) -> str:
+  text = str(value or "").strip()[:10]
+  try:
+    return datetime.strptime(text, "%Y-%m-%d").strftime("%Y-%m-%d")
+  except ValueError:
+    return ""
+
+
+def summarize_activity(items: list[Any], today: datetime) -> dict[str, Any]:
+  """Fold /activity's per-day/per-model rows into the stats block.
+
+  The billing API reports requests, never prompts or sessions, so those
+  stay zero and the record says hasPromptStats false. `usage` is the charged
+  USD, already rated by Experiential, so the spend is not an estimate.
+  """
+  today_date = today.strftime("%Y-%m-%d")
+  recent_dates = [(today - timedelta(days=offset)).strftime("%Y-%m-%d") for offset in range(6, -1, -1)]
+  recent = {day: 0 for day in recent_dates}
+  spend_dates = [(today - timedelta(days=offset)).strftime("%Y-%m-%d") for offset in range(29, -1, -1)]
+  spend_costs = {day: 0.0 for day in spend_dates}
+  today_by_model: dict[str, int] = {}
+  model_usage: dict[str, dict[str, int]] = {}
+  active_dates: set[str] = set()
+
+  for raw in items:
+    if not isinstance(raw, dict):
+      continue
+    day = activity_day(raw.get("date"))
+    if day in spend_costs:
+      spend_costs[day] += max(0.0, amount(raw.get("usage")) or 0.0)
+    model = model_name(raw.get("model_permaslug") or raw.get("model"))
+    prompt = number(raw.get("prompt_tokens"))
+    output = max(number(raw.get("completion_tokens")), number(raw.get("reasoning_tokens")))
+    total = prompt + output
+    if total <= 0:
+      continue
+    bucket = model_usage.setdefault(model, empty_bucket())
+    bucket["inputTokens"] += prompt
+    bucket["outputTokens"] += output
+    if day:
+      active_dates.add(day)
+    if day in recent:
+      recent[day] += total
+    if day == today_date:
+      today_by_model[model] = today_by_model.get(model, 0) + total
+
+  stats = empty_stats()
+  stats.update({
+    "todayTokensByModel": today_by_model,
+    "todayTotalTokens": sum(today_by_model.values()),
+    "recentDays": [{"date": day, "messageCount": recent[day]} for day in recent_dates],
+    "activeDays": len(active_dates),
+    "activeDates": sorted(active_dates),
+    "modelUsage": model_usage,
+  })
+  days = [round(spend_costs[day], 4) for day in spend_dates]
+  if any(days):
+    stats["spend"] = {
+      "amount": round(sum(days), 4),
+      "cap": 0.0,
+      "currency": "USD",
+      "days": days,
+      "estimated": False,
+      "through": spend_dates[-1],
+    }
+  return stats
+
+
+def activity_stats(key: str, today: datetime, max_age: float) -> tuple[dict[str, Any] | None, bool]:
+  """The account-global 30-day history, or None when it can't be read.
+
+  A failed check keeps the last answer; only an unreachable service advises
+  the panel to retry sooner.
+  """
+  if not key:
+    return None, False
+  scan_date = today.strftime("%Y-%m-%d")
+  try:
+    cache = limits_cache_path(AGENT_ID, key, kind="activity")
+    cached = read_json(cache)
+  except OSError:
+    cache, cached = None, {}
+  kept = cached.get("stats") if cached.get("scanDate") == scan_date and isinstance(cached.get("stats"), dict) else None
+  if kept is not None and age_below(stamp(cached.get("fetchedAtMs")) / 1000, max_age):
+    return kept, False
+  try:
+    payload = api_get("/activity", key)
+  except ExperientialAuthError:
+    return None, False
+  except ExperientialError as error:
+    warn(f"activity lookup failed ({error})")
+    return kept, isinstance(error, ExperientialTransportError)
+  items = payload.get("data")
+  if not isinstance(items, list):
+    return kept, False
+  stats = summarize_activity(items, today)
+  if cache is not None:
+    try:
+      write_json(cache, {"schemaVersion": 1, "scanDate": scan_date, "fetchedAtMs": now_ms(), "stats": stats})
+    except OSError as exc:
+      warn(f"could not write activity cache ({exc})")
+  return stats, False
+
+
+# -------------------------------------------------------------------- local
+
+
+def billed_here(provider: str, model: str, entry: dict) -> bool:
+  return provider == PROVIDER
+
+
+def scan_local(stats: Stats, reuse: bool = True) -> bool:
+  pi_rows, pi_complete = scan_pi_sessions(r'"provider"\s*:\s*"experiential"', billed_here)
+  for row in pi_rows:
+    stats.add_row(row, model_name(row.model))
+  db_rows, db_complete = scan_opencode([PROVIDER + '"'], billed_here)
+  for row in db_rows:
+    stats.add_row(row, model_name(row.model))
+  # Claude Code pointed at Experiential's Anthropic-compatible endpoint.
+  routed_rows, routed_complete = scan_routed(AGENT_ID, reuse)
+  for row in routed_rows:
+    stats.add_row(row, model_name(row.model))
+  return pi_complete and db_complete and routed_complete
+
+
+def scan_sources() -> list[Path]:
+  return [opencode_db(), *pi_session_roots(), *routed_sources()]
+
+
+def cached_local_stats(max_age: float) -> tuple[dict[str, Any], bool]:
+  def scan() -> tuple[dict[str, Any], bool]:
+    stats = Stats()
+    complete = scan_local(stats, reuse=max_age > 0)
+    return stats.snapshot_with_spend(), complete
+
+  return cached_scan(AGENT_ID, scan_sources(), max_age, scan, match=routed_match(), with_complete=True)
+
+
+# -------------------------------------------------------------------- record
+
+
+def base_record(**overrides: Any) -> dict[str, Any]:
+  return shared_base_record(AGENT_ID, AGENT_NAME, **overrides)
+
+
+def probe(path: str, key: str, kind: str, parse, force: bool) -> tuple[dict | None, ExperientialError | None]:
+  """One endpoint's answer, cached per credential."""
+  cache = LimitsCache(AGENT_ID, key, kind=kind)
+  kept = dict(cache.data, fetchedAtMs=cache.fetched_at) if cache.fetched_at else None
+  if kept is not None and cache.fresh(force, allow_empty=True):
+    return kept, None
+  try:
+    payload = api_get(path, key)
+    part = parse(obj(payload.get("data")))
+  except ExperientialError as error:
+    return kept, error
+  limits = part.pop("limits", [])
+  cache.save(limits, only_if_newer=True, **part)
+  return dict(cache.data), None
+
+
+def collect_billing(key: str, force: bool) -> dict[str, Any]:
+  result: dict[str, Any] = {
+    "limits": [], "limitsStale": False, "limitsFetchedAt": 0,
+    "usageStatusText": "", "authHelpText": "", "balance": None,
+    "retryAdvised": False, "tierLabel": "",
+  }
+  if not key:
+    return result
+
+  key_part, key_error = probe("/key", key, "limits", lambda data: {"limits": key_limit_meter(data)}, force)
+  credits_part, credits_error = probe("/credits", key, "credits", parse_credits, force)
+  errors = {name: error for name, error in (("key", key_error), ("credits", credits_error)) if error is not None}
+
+  limits = []
+  for part in (key_part, credits_part):
+    if part is not None:
+      limits.extend(open_limits(part.get("limits")))
+  result["limits"] = limits
+  if key_part is not None:
+    result["limitsFetchedAt"] = int(key_part.get("fetchedAtMs") or 0)
+  if credits_part is not None:
+    result["tierLabel"] = str(credits_part.get("tierLabel") or "")
+    if isinstance(credits_part.get("balance"), dict):
+      result["balance"] = credits_part["balance"]
+    fetched = int(credits_part.get("fetchedAtMs") or 0)
+    result["limitsFetchedAt"] = min(result["limitsFetchedAt"] or fetched, fetched) if result["limitsFetchedAt"] else fetched
+
+  result["limitsStale"] = bool(errors)
+  result["retryAdvised"] = any(isinstance(error, ExperientialTransportError) for error in errors.values())
+  refused = [error for error in errors.values() if isinstance(error, ExperientialAuthError)]
+  if refused:
+    result["usageStatusText"] = "Sign-in expired"
+    result["authHelpText"] = "Experiential Labs rejected the API key. " + AUTH_HELP
+  elif "key" in errors and key_part is None:
+    result["usageStatusText"] = "Experiential Labs limits unavailable"
+    result["authHelpText"] = str(errors["key"])
+  elif "credits" in errors and credits_part is None:
+    result["usageStatusText"] = "Balance unavailable"
+    result["authHelpText"] = str(errors["credits"])
+  elif errors:
+    result["authHelpText"] = str(next(iter(errors.values())))
+  return result
+
+
+def scan(args: Any) -> dict[str, Any]:
+  key = api_key(read_config())
+  today = datetime.now().astimezone()
+  max_age = scan_max_age(args.force, args.limits_only)
+
+  if not key:
+    # Local usage still counts, and no other collector claims it.
+    stats, complete = cached_local_stats(max_age)
+    if number(stats.get("totalPrompts")) <= 0 and not stats.get("modelUsage"):
+      return base_record()
+    record = base_record(ready=True, hasLocalStats=complete, usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
+    record.update(stats)
+    return record
+
+  activity, activity_unreachable = activity_stats(key, today, max_age)
+  if activity is not None:
+    stats = dict(activity)
+    complete = True
+    has_prompt_stats = False
+    stats["scope"] = "account"
+  else:
+    stats, complete = cached_local_stats(max_age)
+    has_prompt_stats = True
+  has_data = number(stats.get("totalPrompts")) > 0 or bool(stats.get("modelUsage"))
+
+  billing = collect_billing(key, args.force)
+  record = base_record(
+    ready=True,
+    tierLabel=billing["tierLabel"],
+    hasLocalStats=complete,
+    hasPromptStats=has_prompt_stats,
+    limits=billing["limits"],
+    limitsStale=billing["limitsStale"],
+    limitsFetchedAt=billing["limitsFetchedAt"],
+    usageStatusText=billing["usageStatusText"],
+    authHelpText=billing["authHelpText"],
+  )
+  if billing["retryAdvised"] or activity_unreachable:
+    record["retryAdvised"] = True
+  record.update(stats)
+  if billing["balance"]:
+    record["balance"] = billing["balance"]
+  # A key with nothing spent, no plan, no balance and no limit has nothing
+  # to show yet: the machine doesn't use Experiential Labs.
+  if not has_data and not billing["balance"] and not record["limits"] and not record["tierLabel"] \
+      and not record["usageStatusText"] and not record["limitsStale"]:
+    record["ready"] = False
+  return record
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(description="Print the Experiential Labs usage record as JSON")
+  parser.add_argument("--force", action="store_true", help="re-read activity and re-probe the API, ignoring caches")
+  parser.add_argument("--limits-only", action="store_true", help="reuse any recent local scan or activity; only the key and plan probes must be fresh")
+  args = parser.parse_args()
+  try:
+    record = scan(args)
+  except Exception as error:
+    record = base_record(usageStatusText="Experiential Labs unavailable", authHelpText="Experiential Labs usage scan failed")
+    warn(type(error).__name__)
+  emit(record)
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
