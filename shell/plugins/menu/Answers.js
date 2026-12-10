@@ -369,10 +369,30 @@ function providerSwatch(value) {
   return typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) ? value : ""
 }
 
-// The first provider with an answer wins: { kind: "plugin", source, text, detail, copy, swatch, live }.
-function fromProviders(providers, query, onError) {
+// A provider's action is an argv array, run without a shell when the answer
+// is used: ["xdg-open", "https://…"]. Anything else is dropped, and the
+// answer is copied instead.
+var ACTION_ARG_LIMIT = 4096
+function providerAction(value) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 64) return null
+  var argv = []
+  for (var i = 0; i < value.length; i++) {
+    var arg = value[i]
+    if (typeof arg !== "string" || arg.length > ACTION_ARG_LIMIT || arg.indexOf("\u0000") >= 0) return null
+    argv.push(arg)
+  }
+  return argv[0] ? argv : null
+}
+
+// The first provider with an answer wins:
+// { kind: "plugin", source, text, detail, copy, swatch, live, action }.
+// An answer marked fallback ("Search the web for …") counts only when
+// allowFallback is set (the menu passes it when no row matched), and only
+// after every provider's regular answer.
+function fromProviders(providers, query, onError, allowFallback) {
   query = String(query || "").trim()
   if (!query) return null
+  var fallback = null
   for (var i = 0; i < (providers || []).length; i++) {
     var p = providers[i]
     if (!p || !p.object || typeof p.object.answer !== "function") continue
@@ -383,11 +403,13 @@ function fromProviders(providers, query, onError) {
       var text = providerString(result.text)
       if (!text) continue
       var copy = providerString(result.copy)
-      return { kind: "plugin", source: String(p.id || ""), text: text, detail: providerString(result.detail), copy: copy || text,
-               swatch: providerSwatch(result.swatch), live: result.live === true }
+      var answer = { kind: "plugin", source: String(p.id || ""), text: text, detail: providerString(result.detail), copy: copy || text,
+                     swatch: providerSwatch(result.swatch), live: result.live === true, action: providerAction(result.action) }
+      if (result.fallback !== true) return answer
+      if (allowFallback && !fallback) fallback = answer
     } catch (e) { if (onError) onError(p, e) }
   }
-  return null
+  return fallback
 }
 
 // A provider's pending(query) may return true (show the generic placeholder) or a

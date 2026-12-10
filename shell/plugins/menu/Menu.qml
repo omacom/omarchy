@@ -118,17 +118,19 @@ Item {
 
   // Instant answer for the search line: arithmetic built in ("8 + 3"),
   // anything else from answer providers. Shown in its own card above the
-  // menu; the rows below filter exactly as before. Tab or Ctrl+Enter copies
-  // it, Enter still opens the selected row. answerTick is read so a live
-  // provider answer (a clock) is asked again each minute.
+  // menu; the rows below filter exactly as before. Tab or Ctrl+Enter uses
+  // it (copies it, or runs a provider's action); Enter still opens the
+  // selected row, and uses the answer only when no row matched. answerTick
+  // is read so a live provider answer (a clock) is asked again each minute.
   readonly property var answer: (root.opened && !root.dmenuActive && !root.deleteConfirmOpen)
     ? (Answers.answer(root.filterText)
-       || root.providerAnswer(root.filterText, root.answerTick))
+       || root.providerAnswer(root.filterText, root.displayRows.length === 0, root.answerTick))
     : null
 
   // _tick is only read so the binding above re-asks providers each minute.
-  function providerAnswer(text, _tick) {
-    return Answers.fromProviders(root.answerProviders, text, root.answerProviderFailed)
+  // A fallback answer ("Search the web for …") only stands in when no row matched.
+  function providerAnswer(text, noRows, _tick) {
+    return Answers.fromProviders(root.answerProviders, text, root.answerProviderFailed, noRows)
   }
 
   // A question still being typed ("8 + 3 *"). The card
@@ -183,6 +185,9 @@ Item {
     if (key === root.answerProviderKey) return
     root.answerProviderKey = key
 
+    // Providers being replaced hear menuClosed(); the new ones menuOpened() below.
+    var wasOpen = root.answerProvidersOpen
+    root.notifyAnswerProviders(false)
     for (var i = 0; i < root.answerProviders.length; i++) root.answerProviders[i].object.destroy()
     var loaded = []
     for (var j = 0; j < entries.length; j++) {
@@ -197,6 +202,7 @@ Item {
     }
     root.answerProviderWarned = ({})
     root.answerProviders = loaded
+    root.notifyAnswerProviders(wasOpen)
   }
 
   Component.onDestruction: {
@@ -243,9 +249,15 @@ Item {
     return a ? (a.detail || "") : ""
   }
 
-  function copyAnswer() {
+  // Runs a provider's action, or copies the answer.
+  function useAnswer() {
     var a = root.answer
     if (!a) return
+    if (a.action) {
+      Util.execArgv(a.action)
+      root.cancel()
+      return
+    }
     var text = a.copy
     Util.execArgv(["wl-copy", "--", text])
     Util.execArgv(["omarchy-notification-send", "-g", "\u{F018F}", "-t", "2000", Commons.I18n.t("menu.answer.copied"), text])
@@ -260,6 +272,23 @@ Item {
   onOpenedChanged: {
     heldModifiers = 0
     if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    root.notifyAnswerProviders(opened && !root.dmenuActive)
+  }
+
+  // Providers may define menuOpened() and menuClosed() to start and stop
+  // their own work (a fetch, a timer) only while the menu is up. dmenu
+  // pickers reuse the surface but never show answers, so they don't count.
+  property bool answerProvidersOpen: false
+  function notifyAnswerProviders(open) {
+    if (open === root.answerProvidersOpen) return
+    root.answerProvidersOpen = open
+    for (var i = 0; i < root.answerProviders.length; i++) {
+      var p = root.answerProviders[i]
+      var hook = open ? "menuOpened" : "menuClosed"
+      try {
+        if (typeof p.object[hook] === "function") p.object[hook]()
+      } catch (e) { root.answerProviderFailed(p, e) }
+    }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -1677,7 +1706,7 @@ Item {
       MouseArea {
         anchors.fill: parent
         cursorShape: root.answer ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: root.copyAnswer()
+        onClicked: root.useAnswer()
       }
 
       Row {
@@ -1737,9 +1766,9 @@ Item {
           id: copyHint
           textFormat: Text.PlainText
           anchors.verticalCenter: answerColumn.verticalCenter
-          text: Commons.I18n.t("menu.answer.copyHint")
+          text: answerCard.shown && answerCard.shown.action ? Commons.I18n.t("menu.answer.actionHint") : Commons.I18n.t("menu.answer.copyHint")
           color: root.foreground
-          // Only a live answer can be copied.
+          // Only a live answer can be used.
           opacity: root.answer ? 0.4 : 0
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -1807,7 +1836,7 @@ Item {
             event.accepted = true
           } else if (root.answer && (event.key === Qt.Key_Tab
               || ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)))) {
-            root.copyAnswer()
+            root.useAnswer()
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
@@ -1826,6 +1855,7 @@ Item {
               if (root.mode === "input") root.applyDmenuSelection(root.filterText)
               else if (displayModel.count > 0) root.activateIndex(root.cursorActive ? root.selectedIndex : 0)
             } else if (root.cursorActive) root.activateIndex(root.selectedIndex)
+            else if (root.answer && root.displayRows.length === 0 && event.key !== Qt.Key_Right) root.useAnswer()
             else root.settleCursor()
             event.accepted = true
           }

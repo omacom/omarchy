@@ -592,7 +592,7 @@ const providers = [
   { id: 'dice', object: { answer: q => q === 'roll d6' ? { text: '4', detail: 'd6' } : null, pending: q => q === 'roll' ? 'Dice, like 2d6' : null } }
 ]
 assertDeepEqual(answers.fromProviders(providers, 'roll d6', p => failed.push(p.id)),
-  { kind: 'plugin', source: 'dice', text: '4', detail: 'd6', copy: '4', swatch: '', live: false }, 'provider answers skip throwing and malformed providers')
+  { kind: 'plugin', source: 'dice', text: '4', detail: 'd6', copy: '4', swatch: '', live: false, action: null }, 'provider answers skip throwing and malformed providers')
 assertDeepEqual(failed, ['broken'], 'a throwing provider is reported')
 const getterFailed = []
 assertEqual(answers.fromProviders([{ id: 'getter', object: { answer: () => ({ get text() { throw new Error('boom') } }) } }, providers[2]], 'roll d6', p => getterFailed.push(p.id)).source,
@@ -602,4 +602,13 @@ const colored = (swatch) => answers.fromProviders([{ id: 'c', object: { answer: 
 assertEqual(colored('#ff8800').swatch, '#ff8800', 'a provider can show a color swatch')
 assertEqual(colored('red; url(x)').swatch, '', 'a swatch that is not a hex color is dropped')
 assertEqual(colored('#fff').live, false, 'only live: true makes an answer live')
+const acting = (action) => answers.fromProviders([{ id: 'a', object: { answer: () => ({ text: 'x', action }) } }], 'q').action
+assertDeepEqual(acting(['xdg-open', 'https://example.com/?q=a b']), ['xdg-open', 'https://example.com/?q=a b'], 'a provider action is an argv array, kept as given')
+assertDeepEqual([acting('xdg-open https://example.com'), acting([]), acting(['']), acting(['ls', 3]), acting(['ls', 'a\u0000b'])], [null, null, null, null, null],
+  'an action that is not a clean argv array is dropped')
+const web = { id: 'web', object: { answer: q => ({ text: 'Search for ' + q, fallback: true }) } }
+const dice = providers[2]
+assertEqual(answers.fromProviders([web, dice], 'roll d6', null, true).source, 'dice', 'a regular answer beats a fallback, whatever the order')
+assertEqual(answers.fromProviders([web, dice], 'firefox', null, false), null, 'a fallback stays hidden while rows match')
+assertEqual(answers.fromProviders([web, dice], 'firefox', null, true).source, 'web', 'a fallback answers when no row matched')
 JS

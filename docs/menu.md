@@ -151,7 +151,7 @@ it with `provider:`.
 
 ## Instant answers
 
-Typing a calculation into the menu's search line ("8 + 3", "8 plus 3 * 2", "15% of 80", "sqrt(2)") shows the answer in a small card just above the menu. The rows below filter exactly as before. Tab or Ctrl+Enter copies the answer and closes the menu; Enter still opens the selected row. Arithmetic is the only answer the menu ships, in `shell/plugins/menu/Answers.js`, plain JavaScript that Node can test; everything else (unit conversion, dates, time zones, a homelab's status) comes from answer providers. The card stays hidden for anything that isn't a whole question, so ordinary searches ("firefox", "8", "4k themes") never show it.
+Typing a calculation into the menu's search line ("8 + 3", "8 plus 3 * 2", "15% of 80", "sqrt(2)") shows the answer in a small card just above the menu. The rows below filter exactly as before. Tab or Ctrl+Enter copies the answer and closes the menu (or runs a provider's action, below); Enter still opens the selected row, and uses the answer only when no row matched. Arithmetic is the only answer the menu ships, in `shell/plugins/menu/Answers.js`, plain JavaScript that Node can test; everything else (unit conversion, dates, time zones, a homelab's status) comes from answer providers. The card stays hidden for anything that isn't a whole question, so ordinary searches ("firefox", "8", "4k themes") never show it.
 
 ### Answer providers
 
@@ -175,9 +175,8 @@ import QtQuick
 
 QtObject {
   // Return null when the query isn't yours, or
-  // { text, detail (optional), copy (optional, defaults to text),
-  //   swatch (optional "#rrggbb", drawn beside the answer),
-  //   live (optional true: asked again each minute while shown, for a clock) }.
+  // { text, detail (optional), copy (optional, defaults to text), ... }.
+  // The optional fields are listed below the example.
   function answer(query) {
     var m = /^roll (\d{0,2})d(\d{1,3})$/i.exec(query)
     if (!m) return null
@@ -194,9 +193,38 @@ QtObject {
 }
 ```
 
+Optional fields of an answer:
+
+| Field | Meaning |
+|---|---|
+| `detail` | The smaller line above the answer |
+| `copy` | What Tab copies, when it differs from `text` (unformatted, untranslated) |
+| `swatch` | A `#rgb` or `#rrggbb` color drawn beside the answer |
+| `live` | `true` re-asks the provider at the top of each minute while the answer is shown, for a clock or a countdown |
+| `action` | An argv array, run without a shell instead of copying: `["omarchy-launch-browser", url]`. The hint reads "Tab to open". Anything but an array of strings is dropped, and the answer is copied instead |
+| `fallback` | `true` shows the answer only when no menu row matched, and only if no provider has a regular answer |
+
+A provider can also define `menuOpened()` and `menuClosed()`, called as the menu shows and hides (not for `omarchy-menu-select` pickers), to start and stop its own work: fetching something it answers from, or a timer.
+
+A web search for anything the menu doesn't know, as a fallback with an action:
+
+```qml
+import QtQuick
+
+QtObject {
+  function answer(query) {
+    return {
+      text: "Search the web for \u201c" + query + "\u201d",
+      action: ["omarchy-launch-browser", "https://duckduckgo.com/?q=" + encodeURIComponent(query)],
+      fallback: true
+    }
+  }
+}
+```
+
 Rules:
 
-- Built-in answers come first; then enabled providers in plugin-id order. The first non-null answer wins.
+- Built-in answers come first; then enabled providers in plugin-id order. The first non-null answer wins, except that a `fallback` answer waits until every provider has been asked.
 - Both functions run on every keystroke, so they must be synchronous and quick. Anything slow or networked belongs in a service the provider reads from, not in `answer()`.
 - Providers are created without a parent and receive only the query string, no shell objects.
 - A provider that throws is skipped (and logged once); a result without a non-empty string `text` is ignored. Text is limited to 200 characters, and a `swatch` that isn't a hex color is dropped.
