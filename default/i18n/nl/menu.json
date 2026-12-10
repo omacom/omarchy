@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH-agent uitschakelen",
     "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt"
+  },
+  "appearance.voice-effect": {
+    "label": "Stemeffect"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonische linten"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Eclipshalo"
+  },
+  "setup.default.voice": {
+    "label": "Stem",
+    "title": "Standaardstem"
+  },
+  "setup.default.voice.woman": {
+    "label": "Vrouw"
+  },
+  "setup.default.voice.man": {
+    "label": "Man"
   }
 }

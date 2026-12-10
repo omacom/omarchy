@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Izslēgt gcr SSH aģentu",
     "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
+  },
+  "appearance.voice-effect": {
+    "label": "Balss efekts"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniskās lentes"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Aptumsuma oreols"
+  },
+  "setup.default.voice": {
+    "label": "Balss",
+    "title": "Noklusējuma balss"
+  },
+  "setup.default.voice.woman": {
+    "label": "Sieviete"
+  },
+  "setup.default.voice.man": {
+    "label": "Vīrietis"
   }
 }

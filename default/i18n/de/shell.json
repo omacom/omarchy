@@ -731,6 +731,15 @@
   "tray.title": "Tray-Symbole",
   "tray.unknown": "Unbekannt",
   "tray.unpin": "Lösen",
+  "voice.error": "Sprachfehler",
+  "voice.idle": "Bereit",
+  "voice.listening": "Hört zu",
+  "voice.speaking": "Spricht",
+  "voice.tasks": {
+    "one": "%1 Aufgabe",
+    "other": "%1 Aufgaben"
+  },
+  "voice.thinking": "Denkt nach",
   "weather.feels": "GEFÜHLT",
   "weather.fetching": "Vorhersage wird geladen…",
   "weather.humid": "FEUCHTE",

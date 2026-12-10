@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Slökkva á SSH-umboði gcr",
     "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur"
+  },
+  "appearance.voice-effect": {
+    "label": "Raddáhrif"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmónískir borðar"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Myrkvabaugur"
+  },
+  "setup.default.voice": {
+    "label": "Rödd",
+    "title": "Sjálfgefin rödd"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kona"
+  },
+  "setup.default.voice.man": {
+    "label": "Maður"
   }
 }

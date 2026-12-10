@@ -745,6 +745,16 @@
   "tray.title": "Ikony v liště",
   "tray.unknown": "Neznámé",
   "tray.unpin": "Odepnout",
+  "voice.error": "Chyba hlasu",
+  "voice.idle": "Nečinný",
+  "voice.listening": "Naslouchá",
+  "voice.speaking": "Mluví",
+  "voice.tasks": {
+    "few": "%1 úkoly",
+    "one": "%1 úkol",
+    "other": "%1 úkolů"
+  },
+  "voice.thinking": "Přemýšlí",
   "weather.feels": "POCITOVĚ",
   "weather.fetching": "Načítám předpověď…",
   "weather.humid": "VLHKOST",

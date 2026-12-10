@@ -138,12 +138,28 @@ restart_and_resume() {
   omarchy-system "$1"
 }
 
+clear_or_blank() {
+  if [[ -n ${OMARCHY_PRESENTATION:-} ]]; then
+    omarchy-show-logo
+  else
+    echo ""
+  fi
+}
+
 # Every path from here reads the firmware keys and boot files as root, so say why before sudo asks.
 authenticate() {
   if ! sudo -n true 2>/dev/null; then
     printf '\033[1mSecure Boot\033[0m\nChecking firmware keys and boot files needs administrator rights.\n\n'
     sudo -v || return $?
-    echo ""
+    clear_or_blank
+  fi
+}
+
+close_on_presentation() {
+  if [[ -n ${OMARCHY_PRESENTATION:-} ]]; then
+    exit 130
+  else
+    exit 0
   fi
 }
 
@@ -219,7 +235,7 @@ print_status() {
 
 handle_disable() {
   if [[ $(efivar_bool SecureBoot) == "1" ]]; then
-    echo ""
+    clear_or_blank
     printf '\033[1mTurn off Secure Boot in UEFI first\033[0m\n\n'
     if has_windows; then
       echo "  1. Suspend BitLocker in Windows: manage-bde -protectors -disable C: -RebootCount 0"
@@ -248,6 +264,8 @@ handle_disable() {
     if (( win )); then
       echo "If you restore factory keys in UEFI, boot Windows and run: manage-bde -protectors -enable C:"
     fi
+  elif (( ! win )); then
+    close_on_presentation
   fi
 }
 
@@ -318,7 +336,7 @@ handle_configured() {
       restart_and_resume firmware
       ;;
     "Turn off Secure Boot") handle_disable ;;
-    "Done") ;;
+    "Done") close_on_presentation ;;
   esac
 }
 
@@ -512,7 +530,7 @@ handle_setup() {
       echo "Secure Boot on ARM64 requires the matching linux-omarchy-efi-signed package for linux-omarchy $installed_ver."
       echo ""
       if ! confirm "Install linux-omarchy-efi-signed now?"; then
-        exit 0
+        close_on_presentation
       fi
       echo ""
       aarch64_install_signed_kernel "$installed_ver" || exit $?
@@ -564,7 +582,7 @@ handle_setup() {
   echo "  • Hibernation and pre-Secure-Boot snapshots are unavailable while active."
   echo ""
   if ! confirm "Enable Secure Boot now?"; then
-    exit 0
+    close_on_presentation
   fi
 
   echo ""
@@ -621,7 +639,11 @@ switch_to_systemd_boot() {
   fi
   echo ""
   if ! confirm "Make this change? It can't be undone."; then
-    exit 0
+    if [[ $boot_phase == "trial-failed" ]]; then
+      return 0
+    else
+      close_on_presentation
+    fi
   fi
 
   if omarchy-hw-aarch64; then
@@ -670,7 +692,8 @@ if boot_confirm_pending; then
   echo ""
 fi
 
-case $(state_get phase) in
+boot_phase=$(state_get phase)
+case $boot_phase in
 trial)
   printf '\033[1mBootloader switch in progress\033[0m\n\n'
   echo "Reboot to start the systemd-boot trial."
@@ -731,16 +754,6 @@ promoted)
   queue_resume
   exit 1
   ;;
-active)
-  # Said once, at the login after the boot that finished the switch.
-  notice_seen=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-switch-seen
-  if [[ $(state_get notice_key) == "switched" && ! -e $notice_seen ]]; then
-    printf '\033[1mOmarchy now boots with systemd-boot\033[0m\n'
-    printf 'Snapshots are in the boot menu (hold Space while starting) and under System > Snapshots.\n\n'
-    mkdir -p "$(dirname "$notice_seen")"
-    touch "$notice_seen"
-  fi
-  ;;
 esac
 
 if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
@@ -749,6 +762,18 @@ if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
 fi
 
 authenticate
+
+# Said once, at the login after the boot that finished the switch (after
+# authenticate so redrawing the presentation header never erases it).
+if [[ $(state_get phase) == "active" ]]; then
+  notice_seen=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/boot-switch-seen
+  if [[ $(state_get notice_key) == "switched" && ! -e $notice_seen ]]; then
+    printf '\033[1mOmarchy now boots with systemd-boot\033[0m\n'
+    printf 'Snapshots are in the boot menu (hold Space while starting) and under System > Snapshots.\n\n'
+    mkdir -p "$(dirname "$notice_seen")"
+    touch "$notice_seen"
+  fi
+fi
 
 if [[ $(state_get secure_boot) == "enabled" ]]; then
   handle_configured

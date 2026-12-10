@@ -562,6 +562,8 @@
   "update.systemPackages": "Sasisha vifurushi vya mfumo",
   "update.waitingKeyringSync": "Inasubiri %1 ikamilike kabla ya kusasisha...",
   "update.whatsNew": "Nini kipya: %1",
+  "voice.modelMissing": "Sauti ya Omarchy",
+  "voice.modelMissingBody": "Bado hakuna modeli ya sauti iliyowekwa. Endesha 'omarchy models use best voice' kwenye terminali.",
   "weather.status": "%1  ·  Joto %2  ·  Upepo %3",
   "weather.unavailable": "Hali ya hewa haipatikani",
   "webapp.iconPlaceholder": "Haikuweza kupata favicon kiotomatiki. Ingiza URL ya aikoni ya PNG au jina la aikoni",

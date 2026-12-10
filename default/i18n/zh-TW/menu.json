@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "關閉 gcr SSH Agent",
     "description": "停止 gcr 的 SSH agent，讓 SSH 改用你自行設定的 agent"
+  },
+  "appearance.voice-effect": {
+    "label": "語音效果"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "和諧絲帶"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "日蝕光環"
+  },
+  "setup.default.voice": {
+    "label": "語音",
+    "title": "預設語音"
+  },
+  "setup.default.voice.woman": {
+    "label": "女聲"
+  },
+  "setup.default.voice.man": {
+    "label": "男聲"
   }
 }

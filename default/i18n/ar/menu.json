@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "إيقاف وكيل SSH في gcr",
     "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
+  },
+  "appearance.voice-effect": {
+    "label": "المؤثر الصوتي"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "شرائط متناغمة"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "هالة الكسوف"
+  },
+  "setup.default.voice": {
+    "label": "الصوت",
+    "title": "الصوت الافتراضي"
+  },
+  "setup.default.voice.woman": {
+    "label": "امرأة"
+  },
+  "setup.default.voice.man": {
+    "label": "رجل"
   }
 }

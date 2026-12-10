@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSHエージェントをオフ",
     "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
+  },
+  "appearance.voice-effect": {
+    "label": "音声エフェクト"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ハーモニックリボン"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "エクリプスヘイロー"
+  },
+  "setup.default.voice": {
+    "label": "音声",
+    "title": "デフォルトの音声"
+  },
+  "setup.default.voice.woman": {
+    "label": "女性"
+  },
+  "setup.default.voice.man": {
+    "label": "男性"
   }
 }

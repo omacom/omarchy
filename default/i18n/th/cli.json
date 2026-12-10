@@ -553,6 +553,8 @@
   "update.systemPackages": "อัปเดตแพ็กเกจระบบ",
   "update.waitingKeyringSync": "กำลังรอให้ %1 เสร็จสิ้นก่อนอัปเดต...",
   "update.whatsNew": "มีอะไรใหม่: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "ยังไม่ได้ตั้งค่าโมเดลเสียง เรียกใช้ 'omarchy models use best voice' ในเทอร์มินัล",
   "weather.status": "%1  ·  อุณหภูมิ %2  ·  ลม %3",
   "weather.unavailable": "ไม่มีข้อมูลสภาพอากาศ",
   "webapp.iconPlaceholder": "ดึง favicon โดยอัตโนมัติไม่ได้ ใส่ URL ไอคอน PNG หรือชื่อไอคอน",

@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH Agent අක්‍රිය කරන්න",
     "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
+  },
+  "appearance.voice-effect": {
+    "label": "හඬ ආචරණය"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "හාර්මොනික් රිබන්"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
+  },
+  "setup.default.voice": {
+    "label": "හඬ",
+    "title": "පෙරනිමි හඬ"
+  },
+  "setup.default.voice.woman": {
+    "label": "කාන්තාව"
+  },
+  "setup.default.voice.man": {
+    "label": "පිරිමියා"
   }
 }

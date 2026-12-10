@@ -717,6 +717,14 @@
   "tray.title": "ไอคอนถาด",
   "tray.unknown": "ไม่ทราบ",
   "tray.unpin": "เลิกปักหมุด",
+  "voice.error": "ข้อผิดพลาดเสียง",
+  "voice.idle": "ว่าง",
+  "voice.listening": "กำลังฟัง",
+  "voice.speaking": "กำลังพูด",
+  "voice.tasks": {
+    "other": "%1 งาน"
+  },
+  "voice.thinking": "กำลังคิด",
   "weather.feels": "รู้สึกเหมือน",
   "weather.fetching": "กำลังดึงพยากรณ์…",
   "weather.humid": "ความชื้น",

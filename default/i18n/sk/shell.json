@@ -745,6 +745,16 @@
   "tray.title": "Ikony zásobníka",
   "tray.unknown": "Neznáme",
   "tray.unpin": "Odopnúť",
+  "voice.error": "Chyba hlasu",
+  "voice.idle": "Nečinné",
+  "voice.listening": "Počúva",
+  "voice.speaking": "Hovorí",
+  "voice.tasks": {
+    "few": "%1 úlohy",
+    "one": "%1 úloha",
+    "other": "%1 úloh"
+  },
+  "voice.thinking": "Premýšľa",
   "weather.feels": "POCITOVÁ",
   "weather.fetching": "Načítava sa predpoveď…",
   "weather.humid": "VLHKOSŤ",

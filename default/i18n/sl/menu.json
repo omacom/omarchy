@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Izklopi agenta SSH gcr",
     "description": "Ustavi agenta SSH od gcr, da SSH uporabi agenta, ki ga nastaviš sam"
+  },
+  "appearance.voice-effect": {
+    "label": "Glasovni učinek"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonični trakovi"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo mrka"
+  },
+  "setup.default.voice": {
+    "label": "Glas",
+    "title": "Privzeti glas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Ženska"
+  },
+  "setup.default.voice.man": {
+    "label": "Moški"
   }
 }

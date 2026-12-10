@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Tắt gcr SSH Agent",
     "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
+  },
+  "appearance.voice-effect": {
+    "label": "Hiệu ứng giọng nói"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Dải sóng hài"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Hào quang nhật thực"
+  },
+  "setup.default.voice": {
+    "label": "Giọng nói",
+    "title": "Giọng mặc định"
+  },
+  "setup.default.voice.woman": {
+    "label": "Nữ"
+  },
+  "setup.default.voice.man": {
+    "label": "Nam"
   }
 }

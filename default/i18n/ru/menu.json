@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Отключить SSH-агент gcr",
     "description": "Отключить SSH-агент gcr, чтобы SSH использовал настроенный вами агент"
+  },
+  "appearance.voice-effect": {
+    "label": "Голосовой эффект"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Гармонические ленты"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Ореол затмения"
+  },
+  "setup.default.voice": {
+    "label": "Голос",
+    "title": "Голос по умолчанию"
+  },
+  "setup.default.voice.woman": {
+    "label": "Женщина"
+  },
+  "setup.default.voice.man": {
+    "label": "Мужчина"
   }
 }

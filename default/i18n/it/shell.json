@@ -745,6 +745,16 @@
   "tray.title": "Icone vassoio",
   "tray.unknown": "Sconosciuto",
   "tray.unpin": "Sgancia",
+  "voice.error": "Errore vocale",
+  "voice.idle": "Inattivo",
+  "voice.listening": "In ascolto",
+  "voice.speaking": "Sta parlando",
+  "voice.tasks": {
+    "many": "%1 attività",
+    "one": "%1 attività",
+    "other": "%1 attività"
+  },
+  "voice.thinking": "Sta pensando",
   "weather.feels": "PERCEPITA",
   "weather.fetching": "Recupero previsioni…",
   "weather.humid": "UMIDITÀ",

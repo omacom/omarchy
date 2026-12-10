@@ -731,6 +731,15 @@
   "tray.title": "තැටි අයිකන",
   "tray.unknown": "නොදනී",
   "tray.unpin": "ගලවන්න",
+  "voice.error": "හඬ දෝෂය",
+  "voice.idle": "නිෂ්ක්‍රිය",
+  "voice.listening": "සවන් දෙමින්",
+  "voice.speaking": "කතා කරමින්",
+  "voice.tasks": {
+    "one": "එක් කාර්යයක්",
+    "other": "%1 කාර්යයන්"
+  },
+  "voice.thinking": "සිතමින්",
   "weather.feels": "දැනෙන්නේ",
   "weather.fetching": "අනාවැකිය ලබාගනිමින්…",
   "weather.humid": "ආර්ද්‍රතාව",

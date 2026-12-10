@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH एजेंट बंद करें",
     "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे"
+  },
+  "appearance.voice-effect": {
+    "label": "आवाज़ प्रभाव"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "हार्मोनिक रिबन"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "ग्रहण प्रभामंडल"
+  },
+  "setup.default.voice": {
+    "label": "आवाज़",
+    "title": "डिफ़ॉल्ट आवाज़"
+  },
+  "setup.default.voice.woman": {
+    "label": "महिला"
+  },
+  "setup.default.voice.man": {
+    "label": "पुरुष"
   }
 }

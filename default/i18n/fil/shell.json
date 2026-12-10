@@ -731,6 +731,15 @@
   "tray.title": "Mga icon sa tray",
   "tray.unknown": "Hindi kilala",
   "tray.unpin": "I-unpin",
+  "voice.error": "Error sa boses",
+  "voice.idle": "Walang ginagawa",
+  "voice.listening": "Nakikinig",
+  "voice.speaking": "Nagsasalita",
+  "voice.tasks": {
+    "one": "Isang gawain",
+    "other": "%1 mga gawain"
+  },
+  "voice.thinking": "Nag-iisip",
   "weather.feels": "PAKIRAMDAM",
   "weather.fetching": "Kinukuha ang taya ng panahon…",
   "weather.humid": "HALUMIGMIG",

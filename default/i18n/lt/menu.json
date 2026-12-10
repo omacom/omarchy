@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Išjungti gcr SSH agentą",
     "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą"
+  },
+  "appearance.voice-effect": {
+    "label": "Balso efektas"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoninės juostos"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Užtemimo aureolė"
+  },
+  "setup.default.voice": {
+    "label": "Balsas",
+    "title": "Numatytasis balsas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Moteris"
+  },
+  "setup.default.voice.man": {
+    "label": "Vyras"
   }
 }

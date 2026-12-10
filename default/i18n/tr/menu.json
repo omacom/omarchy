@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH Aracısını Kapat",
     "description": "gcr'nin SSH aracısını durdur, böylece SSH senin kurduğun bir aracıyı kullansın"
+  },
+  "appearance.voice-effect": {
+    "label": "Ses Efekti"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonik Şeritler"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Tutulma Halesi"
+  },
+  "setup.default.voice": {
+    "label": "Ses",
+    "title": "Varsayılan Ses"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kadın"
+  },
+  "setup.default.voice.man": {
+    "label": "Erkek"
   }
 }

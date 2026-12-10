@@ -759,6 +759,17 @@
   "tray.title": "Значки лотка",
   "tray.unknown": "Невідомо",
   "tray.unpin": "Відкріпити",
+  "voice.error": "Помилка голосу",
+  "voice.idle": "Очікує",
+  "voice.listening": "Слухає",
+  "voice.speaking": "Говорить",
+  "voice.tasks": {
+    "few": "%1 завдання",
+    "many": "%1 завдань",
+    "one": "%1 завдання",
+    "other": "%1 завдання"
+  },
+  "voice.thinking": "Думає",
   "weather.feels": "ВІДЧУВАЄТЬСЯ",
   "weather.fetching": "Отримання прогнозу…",
   "weather.humid": "ВОЛОГІСТЬ",

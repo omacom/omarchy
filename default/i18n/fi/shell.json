@@ -731,6 +731,15 @@
   "tray.title": "Ilmaisinalueen kuvakkeet",
   "tray.unknown": "Tuntematon",
   "tray.unpin": "Poista kiinnitys",
+  "voice.error": "Äänivirhe",
+  "voice.idle": "Odottaa",
+  "voice.listening": "Kuuntelee",
+  "voice.speaking": "Puhuu",
+  "voice.tasks": {
+    "one": "%1 tehtävä",
+    "other": "%1 tehtävää"
+  },
+  "voice.thinking": "Ajattelee",
   "weather.feels": "TUNTUU",
   "weather.fetching": "Haetaan ennustetta…",
   "weather.humid": "KOSTEUS",

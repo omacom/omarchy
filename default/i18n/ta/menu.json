@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH Agent-ஐ அணை",
     "description": "gcr-இன் SSH agent-ஐ நிறுத்தவும், அப்போது SSH நீங்கள் அமைத்ததைப் பயன்படுத்தும்"
+  },
+  "appearance.voice-effect": {
+    "label": "குரல் விளைவு"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ஒத்திசை நாடாக்கள்"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "கிரகண ஒளிவட்டம்"
+  },
+  "setup.default.voice": {
+    "label": "குரல்",
+    "title": "இயல்புநிலை குரல்"
+  },
+  "setup.default.voice.woman": {
+    "label": "பெண்"
+  },
+  "setup.default.voice.man": {
+    "label": "ஆண்"
   }
 }

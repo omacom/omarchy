@@ -571,6 +571,8 @@
   "update.systemPackages": "Atnaujinti sistemos paketus",
   "update.waitingKeyringSync": "Laukiama, kol baigsis %1, prieš atnaujinant...",
   "update.whatsNew": "Kas naujo: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Balso modelis dar nenustatytas. Terminale paleiskite 'omarchy models use best voice'.",
   "weather.status": "%1  ·  Temp. %2  ·  Vėjas %3",
   "weather.unavailable": "Orai nepasiekiami",
   "webapp.iconPlaceholder": "Nepavyko automatiškai gauti favicon. Įveskite PNG piktogramos URL arba piktogramos pavadinimą",

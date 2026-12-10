@@ -580,6 +580,8 @@
   "update.systemPackages": "Posodobitev sistemskih paketov",
   "update.waitingKeyringSync": "Čakanje na konec %1 pred posodobitvijo...",
   "update.whatsNew": "Novosti: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Glasovni model še ni nastavljen. V terminalu zaženite 'omarchy models use best voice'.",
   "weather.status": "%1  ·  Temp %2  ·  Veter %3",
   "weather.unavailable": "Vreme ni na voljo",
   "webapp.iconPlaceholder": "Ikone favicon ni bilo mogoče samodejno pridobiti. Vnesite URL ikone PNG ali ime ikone",

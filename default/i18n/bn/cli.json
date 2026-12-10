@@ -562,6 +562,8 @@
   "update.systemPackages": "সিস্টেম প্যাকেজ আপডেট করুন",
   "update.waitingKeyringSync": "আপডেটের আগে %1 শেষ হওয়ার জন্য অপেক্ষা করা হচ্ছে...",
   "update.whatsNew": "নতুন যা আছে: %1",
+  "voice.modelMissing": "Omarchy ভয়েস",
+  "voice.modelMissingBody": "এখনো কোনো ভয়েস মডেল সেট আপ করা হয়নি। টার্মিনালে 'omarchy models use best voice' চালান।",
   "weather.status": "%1  ·  তাপমাত্রা %2  ·  বাতাস %3",
   "weather.unavailable": "আবহাওয়া পাওয়া যাচ্ছে না",
   "webapp.iconPlaceholder": "স্বয়ংক্রিয়ভাবে favicon আনা যায়নি। PNG আইকনের URL বা আইকনের নাম দিন",

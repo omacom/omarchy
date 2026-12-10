@@ -1528,5 +1528,24 @@
   "setup.security.ssh.gcr-off": {
     "label": "Изключи SSH агента на gcr",
     "description": "Спри SSH агента на gcr, за да използва SSH агент, настроен от теб"
+  },
+  "appearance.voice-effect": {
+    "label": "Гласов ефект"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Хармонични ленти"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Ореол на затъмнение"
+  },
+  "setup.default.voice": {
+    "label": "Глас",
+    "title": "Глас по подразбиране"
+  },
+  "setup.default.voice.woman": {
+    "label": "Жена"
+  },
+  "setup.default.voice.man": {
+    "label": "Мъж"
   }
 }
