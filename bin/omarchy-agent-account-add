@@ -100,6 +100,13 @@ fi
 harness=${harness-$provider}
 label="${2:-}"
 
+ascii_upper() {
+  local -n _dest=$1
+  local LC_ALL=C
+  _dest=${2^^}
+}
+ascii_upper provider_upper "$provider"
+
 say() {
   if [[ $events == "true" ]]; then
     printf '@@omarchy status %s\n' "$*"
@@ -373,7 +380,7 @@ key_login() {
   [[ $provider == "fireworks" ]] && check_args=(--check-key)
   check_home=$(mktemp -d) || return 3
   status=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
-    XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider^^}_API_KEY=$key" \
+    XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider_upper}_API_KEY=$key" \
     "omarchy-agent-usage-$provider" "${check_args[@]}" | jq -r '.usageStatusText // "unreadable"')
   local check_status=$?
   rm -rf "$check_home"
@@ -433,7 +440,7 @@ esac
 
 # The CLI's own home, whatever this shell has pointed it at.
 login() {
-  interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${login_command[@]}" 2>&1
+  interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider_upper}_HOME=" "${login_command[@]}" 2>&1
 }
 
 # Signing an account that's already here in again: the primary through the
@@ -452,7 +459,7 @@ if [[ -n $reauth ]]; then
   else
     target="$account_home"
   fi
-  where=(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=")
+  where=(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider_upper}_HOME=")
   [[ $target != "$HOME/.$provider" ]] && where+=("$home_env=$target")
 
   if [[ $(cut -f4 <<<"$found") == "1" ]]; then
