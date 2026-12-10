@@ -77,16 +77,42 @@ function withPluginDir(command, dir) {
   return "export OMARCHY_PLUGIN_DIR=" + shellQuote(dir) + "; " + command
 }
 
+// How resolveRoute compares a route: lower case, "_" read as "-".
+function routeKey(value) {
+  return String(value || "").toLowerCase().replace(/_/g, "-")
+}
+
+// Every route the given rows answer to, by id and by alias, as routeKeys.
+// "go" and "menu" always mean the root menu.
+function routesOf(rows) {
+  var routes = ({ go: true, menu: true })
+  var list = Array.isArray(rows) ? rows : []
+  for (var i = 0; i < list.length; i++) {
+    var row = list[i]
+    if (!row) continue
+    if (row.id) routes[routeKey(row.id)] = true
+    var aliases = Array.isArray(row.aliases) ? row.aliases : []
+    for (var j = 0; j < aliases.length; j++) routes[routeKey(aliases[j])] = true
+  }
+  return routes
+}
+
 // The rows enabled plugins ship in their `menuEntries` files, in the order
 // given (plugin-id order). sources: [{ id, dir, text }]. A plugin adds rows
 // anywhere in the tree, but never replaces one the menu ships (takenIds) or
-// one an earlier plugin added, and its rows claim no aliases: routes stay
-// Omarchy's and the user's, and a plugin row is routable by its id. Returns
-// { rows, skipped }, skipped listing { plugin, id } for the caller to report.
-function pluginMenuRows(sources, takenIds) {
+// one an earlier plugin added, and never takes a route that already means
+// something (takenRoutes: the shipped rows' ids and aliases and the user's
+// aliases, from routesOf). Ids win over aliases in resolveRoute, so a
+// plugin row named "toggle" would otherwise answer Super+Ctrl+O. Its rows
+// claim no aliases either: routes stay Omarchy's and the user's, and a
+// plugin row is routable by its id. Returns { rows, skipped }, skipped
+// listing { plugin, id } for the caller to report.
+function pluginMenuRows(sources, takenIds, takenRoutes) {
   var taken = ({})
   for (var t in (takenIds || {})) taken[t] = true
   taken.root = true
+  var routes = ({})
+  for (var r in (takenRoutes || {})) routes[r] = true
   var rows = []
   var skipped = []
   var list = Array.isArray(sources) ? sources : []
@@ -96,8 +122,9 @@ function pluginMenuRows(sources, takenIds) {
     var parsed = readMenuJsonc(source.text) || []
     for (var j = 0; j < parsed.length; j++) {
       var row = parsed[j]
-      if (taken[row.id]) { skipped.push({ plugin: source.id, id: row.id }); continue }
+      if (taken[row.id] || routes[routeKey(row.id)]) { skipped.push({ plugin: source.id, id: row.id }); continue }
       taken[row.id] = true
+      routes[routeKey(row.id)] = true
       row.aliases = []
       row.plugin = source.id
       row.action = withPluginDir(row.action, source.dir)
@@ -859,6 +886,7 @@ if (typeof module !== "undefined") {
     normalizeProviderSpec: normalizeProviderSpec,
     withPluginDir: withPluginDir,
     pluginMenuRows: pluginMenuRows,
+    routesOf: routesOf,
     parseMenuJsonc: parseMenuJsonc,
     keepMenuRows: keepMenuRows,
     mergeMenuSources: mergeMenuSources,

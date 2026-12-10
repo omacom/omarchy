@@ -112,7 +112,10 @@ Item {
     if (sources.length === 0) return []
     var shipped = ({})
     for (var j = 0; j < shippedItems.length; j++) shipped[shippedItems[j].id] = true
-    var result = MenuModel.pluginMenuRows(sources, shipped)
+    // Routes already taken: every shipped id and alias, and the user's aliases
+    // (a user id is how the user overrides a plugin row, so it stays free).
+    var userAliases = root.userMenuItems.map(function(row) { return { aliases: row.aliases } })
+    var result = MenuModel.pluginMenuRows(sources, shipped, MenuModel.routesOf(shippedItems.concat(userAliases)))
     for (var k = 0; k < result.skipped.length; k++) {
       var skip = result.skipped[k]
       var warnKey = skip.plugin + ":" + skip.id

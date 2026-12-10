@@ -192,7 +192,7 @@ Rules:
 
 - Plugin rows merge between the shipped menu and the user's file, plugins in id order: a plugin adds to the menu, and the user's file can still retitle or replace a plugin's row by reusing its id.
 - A plugin can add rows anywhere in the tree (`system.yubikey` lands under System) but cannot replace a row the menu ships or one an earlier plugin added. Such a row is skipped with a warning in the shell log.
-- Plugin rows claim no `aliases`: routes stay Omarchy's and the user's. A plugin row is still routable by its id (`omarchy menu summon system.yubikey`).
+- Plugin rows claim no `aliases`, and a plugin row whose id is already a route (a shipped id or alias, or one of the user's aliases, compared as `omarchy menu summon` compares them) is skipped: ids win over aliases when routing, so a plugin row named `toggle` would otherwise answer the keybinding for Toggle. A plugin row is still routable by its id (`omarchy menu summon system.yubikey`).
 - An `action`, guard or declared provider that names `$OMARCHY_PLUGIN_DIR` runs with it exported as the plugin's folder, so a plugin can call its own scripts.
 - Guards join the menu's one guard batch (see Guards), which runs on every open, so keep them as cheap as the shipped ones.
 - Labels are not translated; a plugin ships the words it wants shown.

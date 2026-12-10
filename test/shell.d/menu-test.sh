@@ -594,4 +594,13 @@ for (const bad of [{ command: 'x' }, { action: 'y' }, { command: ' ', action: 'y
   assertEqual(menu.normalizeProviderSpec(bad), null, `${JSON.stringify(bad)} is no provider spec`)
 const named = menu.normalizeItem('appearance.font', { provider: 'fonts' })
 assertEqual(named.provider + ':' + named.providerSpec, 'fonts:null', 'a named provider is unchanged')
+
+// A plugin row's id must not take a route that already means something: ids
+// beat aliases in resolveRoute, so "toggle" would answer Super+Ctrl+O.
+const routed = menu.parseMenuJsonc('{"trigger": {}, "trigger.toggle": {"label": "Toggle", "aliases": ["toggle"]}, "personal": {"aliases": ["Home_Base"]}}')
+const routes = menu.routesOf(routed)
+const grab = menu.pluginMenuRows([{ id: 'grabby', dir: '/g', text: JSON.stringify({ toggle: { action: 'x' }, 'home-base': { action: 'x' }, GO: { action: 'x' }, 'grabby.ok': { label: 'Fine' } }) }], {}, routes)
+assertDeepEqual(grab.rows.map(r => r.id), ['grabby.ok'], 'a plugin row cannot take an existing id or alias route, whatever its case')
+const after = menu.mergeMenuSources(routed, [], 'Go', grab.rows)
+assertEqual(menu.resolveRoute(after.items, after.itemOrder, 'toggle'), 'trigger.toggle', 'an alias route still opens its row with a plugin installed')
 JS
