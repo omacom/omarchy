@@ -1,0 +1,146 @@
+[
+  {
+    "id": "1password",
+    "label": "1Password",
+    "icon": "󰢁",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-1password",
+    "when": "",
+    "disabled": "omarchy-pkg-present 1password",
+    "searchTerms": [
+      "install service 1password"
+    ]
+  },
+  {
+    "id": "bitwarden",
+    "label": "Bitwarden",
+    "icon": "󰟵",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch Bitwarden 'bitwarden bitwarden-cli' bitwarden",
+    "when": "",
+    "disabled": "omarchy-pkg-present bitwarden",
+    "searchTerms": [
+      "install service bitwarden"
+    ]
+  },
+  {
+    "id": "dingtalk",
+    "label": "DingTalk",
+    "icon": "󰍡",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch DingTalk dingtalk-bin dingtalk",
+    "when": "omarchy-hw-x86 && omarchy-region-cn",
+    "disabled": "omarchy-pkg-present dingtalk-bin",
+    "searchTerms": [
+      "install service dingtalk"
+    ]
+  },
+  {
+    "id": "dropbox",
+    "label": "Dropbox",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-dropbox",
+    "when": "[[ $(getconf PAGESIZE) == 4096 ]] && omarchy-region-global",
+    "disabled": "omarchy-pkg-present dropbox",
+    "searchTerms": [
+      "install service dropbox"
+    ]
+  },
+  {
+    "id": "microsoft",
+    "label": "Microsoft",
+    "icon": "󰍲",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-microsoft",
+    "when": "omarchy-region-global",
+    "disabled": "app_dir=\"${XDG_DATA_HOME:-$HOME/.local/share}/applications\"; [[ -f \"$app_dir/Microsoft Outlook.desktop\" && -f \"$app_dir/Microsoft Word.desktop\" && -f \"$app_dir/Microsoft Excel.desktop\" && -f \"$app_dir/Microsoft PowerPoint.desktop\" && -f \"$app_dir/Microsoft Teams.desktop\" && -f \"$app_dir/Microsoft OneDrive.desktop\" ]]",
+    "searchTerms": [
+      "install service microsoft"
+    ]
+  },
+  {
+    "id": "nordvpn",
+    "label": "NordVPN",
+    "icon": "󱇱",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-nordvpn",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present nordvpn-bin",
+    "searchTerms": [
+      "install service nordvpn"
+    ]
+  },
+  {
+    "id": "notion",
+    "label": "Notion",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch Notion notion-desktop com.notion.app.desktop.notion",
+    "when": "",
+    "disabled": "omarchy-pkg-present notion-desktop",
+    "searchTerms": [
+      "install service notion"
+    ]
+  },
+  {
+    "id": "once",
+    "label": "ONCE",
+    "icon": "󰏖",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-once",
+    "when": "",
+    "disabled": "omarchy-pkg-present once-bin",
+    "searchTerms": [
+      "install service once"
+    ]
+  },
+  {
+    "id": "signal",
+    "label": "Signal",
+    "icon": "󰭹",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-signal",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present signal-desktop",
+    "searchTerms": [
+      "install service signal"
+    ]
+  },
+  {
+    "id": "slack",
+    "label": "Slack",
+    "icon": "󰒱",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch Slack slack-desktop slack",
+    "when": "omarchy-region-global",
+    "disabled": "omarchy-pkg-present slack-desktop",
+    "searchTerms": [
+      "install service slack"
+    ]
+  },
+  {
+    "id": "tailscale",
+    "label": "Tailscale",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-tailscale",
+    "when": "",
+    "disabled": "omarchy-pkg-present tailscale",
+    "searchTerms": [
+      "install service tailscale"
+    ]
+  },
+  {
+    "id": "wechat",
+    "label": "WeChat",
+    "icon": "󰘑",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch WeChat wechat-bin wechat",
+    "when": "omarchy-hw-x86",
+    "disabled": "omarchy-pkg-present wechat-bin",
+    "searchTerms": [
+      "install service wechat"
+    ]
+  }
+]

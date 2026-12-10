@@ -1,0 +1,38 @@
+[
+  {
+    "id": "background",
+    "label": "Background",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-theme-bg-install",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style background"
+    ]
+  },
+  {
+    "id": "icons",
+    "label": "Icons",
+    "icon": "󰠱",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-icons-install",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style icons"
+    ]
+  },
+  {
+    "id": "theme",
+    "label": "Theme",
+    "icon": "󰸌",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-theme-install",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install style theme"
+    ]
+  }
+]

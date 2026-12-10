@@ -1,0 +1,50 @@
+[
+  {
+    "id": "alacritty",
+    "label": "Alacritty",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal alacritty'",
+    "when": "",
+    "disabled": "omarchy-pkg-present alacritty",
+    "searchTerms": [
+      "install terminal alacritty"
+    ]
+  },
+  {
+    "id": "foot",
+    "label": "Foot",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal foot'",
+    "when": "",
+    "disabled": "omarchy-pkg-present foot",
+    "searchTerms": [
+      "install terminal foot"
+    ]
+  },
+  {
+    "id": "ghostty",
+    "label": "Ghostty",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal ghostty'",
+    "when": "",
+    "disabled": "omarchy-pkg-present ghostty",
+    "searchTerms": [
+      "install terminal ghostty"
+    ]
+  },
+  {
+    "id": "kitty",
+    "label": "Kitty",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-terminal kitty'",
+    "when": "",
+    "disabled": "omarchy-pkg-present kitty",
+    "searchTerms": [
+      "install terminal kitty"
+    ]
+  }
+]

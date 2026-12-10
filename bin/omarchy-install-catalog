@@ -1,0 +1,50 @@
+#!/bin/bash
+
+# omarchy:summary=List or run entries from an Omarchy install catalog
+# omarchy:args=[--list <category>|--run <category> <entry>]
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: omarchy-install-catalog --list <category> | --run <category> <entry>" >&2
+  exit 2
+}
+
+[[ ${1:-} == "--list" || ${1:-} == "--run" ]] || usage
+mode=$1
+category=${2:-}
+[[ $category =~ ^[a-z0-9-]+$ ]] || usage
+catalog="$OMARCHY_PATH/default/omarchy/install-catalogs/$category.json"
+[[ -r $catalog ]] || {
+  echo "No install catalog for '$category'." >&2
+  exit 1
+}
+
+case "$mode" in
+  --list)
+    (( $# == 2 )) || usage
+    while IFS=$'\x1f' read -r id label icon icon_font when disabled search_terms description; do
+      [[ -n $id ]] || continue
+      if [[ -n $when ]] && ! bash -c "$when"; then
+        continue
+      fi
+
+      current=""
+      is_disabled=""
+      if [[ -n $disabled ]] && bash -c "$disabled"; then
+        current=$id
+        is_disabled=true
+      fi
+
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$label" "$id" "$current" "$search_terms" "$is_disabled" "$icon" "$icon_font" "$description"
+    done < <(jq -r '.[] | select(.action != null and .action != "") | [.id, .label, .icon, .iconFont, .when, .disabled, (.searchTerms | join(" ")), (.description // "")] | join("\u001f")' "$catalog")
+    ;;
+  --run)
+    (( $# == 3 )) || usage
+    entry=$3
+    [[ $entry =~ ^[a-z0-9-]+$ ]] || usage
+    action=$(jq -er --arg id "$entry" '.[] | select(.id == $id) | .action | select(type == "string" and length > 0)' "$catalog")
+    exec bash -c "$action"
+    ;;
+esac

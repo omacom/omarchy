@@ -1,0 +1,38 @@
+[
+  {
+    "id": "bun",
+    "label": "Bun",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env bun'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/bun ]]",
+    "searchTerms": [
+      "install development javascript bun"
+    ]
+  },
+  {
+    "id": "deno",
+    "label": "Deno",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env deno'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/deno ]]",
+    "searchTerms": [
+      "install development javascript deno"
+    ]
+  },
+  {
+    "id": "node",
+    "label": "Node.js",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env node'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/node ]]",
+    "searchTerms": [
+      "install development javascript node"
+    ]
+  }
+]

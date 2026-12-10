@@ -1,0 +1,171 @@
+[
+  {
+    "id": "battlenet",
+    "label": "Battle.net",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-battlenet",
+    "when": "omarchy-hw-x86",
+    "disabled": "[[ -d $HOME/Games/battlenet ]]",
+    "searchTerms": [
+      "install gaming battlenet"
+    ]
+  },
+  {
+    "id": "epic",
+    "label": "Epic Games",
+    "icon": "",
+    "iconFont": "omarchy",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-epic",
+    "when": "omarchy-hw-x86",
+    "disabled": "omarchy-pkg-present epic-games-launcher-bin",
+    "searchTerms": [
+      "install gaming epic"
+    ]
+  },
+  {
+    "id": "vibes",
+    "label": "Game Vibes",
+    "icon": "󰊴",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-games-vibes-install",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install gaming vibes"
+    ]
+  },
+  {
+    "id": "tools",
+    "label": "Gaming Tools",
+    "icon": "󰓅",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-tools",
+    "when": "",
+    "disabled": "omarchy-pkg-present mangohud gamescope gamemode && { ! omarchy-hw-x86 || omarchy-pkg-present lib32-mangohud lib32-gamemode; }",
+    "searchTerms": [
+      "install gaming tools"
+    ],
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  {
+    "id": "heroic",
+    "label": "Heroic Launcher",
+    "icon": "󱓟",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-heroic",
+    "when": "omarchy-hw-x86",
+    "disabled": "omarchy-pkg-present heroic-games-launcher-bin",
+    "searchTerms": [
+      "install gaming heroic"
+    ]
+  },
+  {
+    "id": "lutris",
+    "label": "Lutris",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-lutris",
+    "when": "omarchy-hw-x86",
+    "disabled": "omarchy-pkg-present lutris",
+    "searchTerms": [
+      "install gaming lutris"
+    ]
+  },
+  {
+    "id": "minecraft",
+    "label": "Minecraft",
+    "icon": "󰍳",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch Minecraft minecraft-launcher minecraft-launcher",
+    "when": "omarchy-hw-x86",
+    "disabled": "omarchy-pkg-present minecraft-launcher",
+    "searchTerms": [
+      "install gaming minecraft"
+    ]
+  },
+  {
+    "id": "moonlight",
+    "label": "Moonlight",
+    "icon": "󰖔",
+    "iconFont": "",
+    "action": "omarchy-install-and-launch Moonlight moonlight-qt com.moonlight_stream.Moonlight",
+    "when": "",
+    "disabled": "omarchy-pkg-present moonlight-qt",
+    "searchTerms": [
+      "install gaming moonlight"
+    ]
+  },
+  {
+    "id": "geforce-now",
+    "label": "NVIDIA GeForce NOW",
+    "icon": "󰢹",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-geforce-now",
+    "when": "omarchy-hw-x86 && omarchy-region-global",
+    "disabled": "flatpak info com.nvidia.geforcenow",
+    "searchTerms": [
+      "install gaming geforce-now"
+    ]
+  },
+  {
+    "id": "retroarch",
+    "label": "RetroArch",
+    "icon": "󰯉",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-retroarch",
+    "when": "",
+    "disabled": "omarchy-pkg-present retroarch",
+    "searchTerms": [
+      "install gaming retroarch"
+    ]
+  },
+  {
+    "id": "retro-launcher",
+    "label": "RetroArch Game Launcher",
+    "icon": "󰯉",
+    "iconFont": "",
+    "action": "omarchy-games-retro-install",
+    "when": "",
+    "disabled": "",
+    "searchTerms": [
+      "install gaming retro-launcher"
+    ]
+  },
+  {
+    "id": "steam",
+    "label": "Steam",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-steam",
+    "when": "",
+    "disabled": "omarchy-pkg-present steam",
+    "searchTerms": [
+      "install gaming steam"
+    ]
+  },
+  {
+    "id": "xbox-cloud",
+    "label": "Xbox Cloud Gaming",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-xbox-cloud",
+    "when": "omarchy-region-global",
+    "disabled": "[[ -f \"$HOME/.local/share/applications/Xbox Cloud Gaming.desktop\" ]]",
+    "searchTerms": [
+      "install gaming xbox-cloud"
+    ]
+  },
+  {
+    "id": "xbox-controllers",
+    "label": "Xbox Controllers",
+    "icon": "󰂯",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-xbox-controllers",
+    "when": "",
+    "disabled": "{ omarchy-pkg-present xpadneo || omarchy-pkg-present xpadneo-dkms; } && omarchy-apply-bluetooth-privacy --check",
+    "searchTerms": [
+      "install gaming xbox-controllers"
+    ]
+  }
+]
