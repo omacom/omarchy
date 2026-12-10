@@ -31,7 +31,7 @@ Singleton {
   // from its link groups. A corked stream and one recording a sink monitor
   // are not an app using the microphone; see Model.activeRecordingStreams.
   function activeRecordingStreams(micLinkGroups, sourceId, activeState, nodeNames) {
-    return Model.activeRecordingStreams(micLinkGroups, sourceId, activeState, nodeNames, function(name) {
+    return Model.activeRecordingStreams(micLinkGroups, sourceId, activeState, function(name) {
       return root.isShellLevelMeter(name) || root.platformHides(name, nodeNames)
     })
   }

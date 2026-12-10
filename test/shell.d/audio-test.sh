@@ -133,45 +133,45 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
   const skipMeter = (name) => nodes.isShellLevelMeter(name)
 
   assertDeepEqual(
-    nodes.activeRecordingStreams([linkGroup(source, recorder, ACTIVE)], source.id, ACTIVE, [], skipMeter),
+    nodes.activeRecordingStreams([linkGroup(source, recorder, ACTIVE)], source.id, ACTIVE, skipMeter),
     [recorder],
     'audio counts a stream actively recording from the microphone'
   )
   assertDeepEqual(
-    nodes.activeRecordingStreams([linkGroup(recorder, source, ACTIVE)], source.id, ACTIVE, [], skipMeter),
+    nodes.activeRecordingStreams([linkGroup(recorder, source, ACTIVE)], source.id, ACTIVE, skipMeter),
     [recorder],
     'audio finds the recording stream whichever end of the link carries the source'
   )
   assertDeepEqual(
-    nodes.activeRecordingStreams([linkGroup(source, echoCapture, PAUSED)], source.id, ACTIVE, [], skipMeter),
+    nodes.activeRecordingStreams([linkGroup(source, echoCapture, PAUSED)], source.id, ACTIVE, skipMeter),
     [],
     'audio does not count a corked echo-canceller capture stream'
   )
   assertDeepEqual(
-    nodes.activeRecordingStreams([linkGroup(source, echoCapture, 0), linkGroup(source, echoCapture, 1), linkGroup(source, echoCapture, 2), linkGroup(source, echoCapture, 3), linkGroup(source, echoCapture, 4)], source.id, ACTIVE, [], skipMeter),
+    nodes.activeRecordingStreams([linkGroup(source, echoCapture, 0), linkGroup(source, echoCapture, 1), linkGroup(source, echoCapture, 2), linkGroup(source, echoCapture, 3), linkGroup(source, echoCapture, 4)], source.id, ACTIVE, skipMeter),
     [],
     'audio counts nothing before a link reaches the active state'
   )
   assertDeepEqual(
     nodes.activeRecordingStreams(
       [linkGroup({ id: 20, name: 'alsa_output.speakers', isStream: false, isSink: true }, monitorRecorder, ACTIVE)],
-      source.id, ACTIVE, [], skipMeter
+      source.id, ACTIVE, skipMeter
     ),
     [],
     'audio does not count a monitor-only capture as microphone use'
   )
   assertDeepEqual(
-    nodes.activeRecordingStreams([linkGroup(source, mutedStream, ACTIVE), linkGroup(source, { id: 14, name: 'quickshell-peak-monitor', isStream: true, isSink: false }, ACTIVE)], source.id, ACTIVE, [], skipMeter),
+    nodes.activeRecordingStreams([linkGroup(source, mutedStream, ACTIVE), linkGroup(source, { id: 14, name: 'quickshell-peak-monitor', isStream: true, isSink: false }, ACTIVE)], source.id, ACTIVE, skipMeter),
     [],
     'audio still skips a muted stream and the shell level meter'
   )
   assertDeepEqual(
-    nodes.activeRecordingStreams([linkGroup(source, { id: 17, name: 'dsp_capture.mic', isStream: true, isSink: false }, ACTIVE)], source.id, ACTIVE, names, (name) => nodes.platformHidesNode(name, hints, names)),
+    nodes.activeRecordingStreams([linkGroup(source, { id: 17, name: 'dsp_capture.mic', isStream: true, isSink: false }, ACTIVE)], source.id, ACTIVE, (name) => nodes.platformHidesNode(name, hints, names)),
     [],
     'audio skips a platform-hidden capture stream'
   )
-  assertDeepEqual(nodes.activeRecordingStreams(null, source.id, ACTIVE, [], skipMeter), [], 'audio survives missing link groups')
-  assertDeepEqual(nodes.activeRecordingStreams([null, {}], source.id, ACTIVE, [], skipMeter), [], 'audio survives empty link groups')
+  assertDeepEqual(nodes.activeRecordingStreams(null, source.id, ACTIVE, skipMeter), [], 'audio survives missing link groups')
+  assertDeepEqual(nodes.activeRecordingStreams([null, {}], source.id, ACTIVE, skipMeter), [], 'audio survives empty link groups')
 
   // The widget's own binding must read the link state, not just the node list:
   // the old binding counted every capture stream in the graph.
@@ -180,7 +180,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
     isShellLevelMeter: (name) => nodes.isShellLevelMeter(name),
     platformHides: (name, namesNow) => nodes.platformHidesNode(name, noHints, namesNow),
     activeRecordingStreams: (groups, id, state, namesNow) =>
-      nodes.activeRecordingStreams(groups, id, state, namesNow, (name) =>
+      nodes.activeRecordingStreams(groups, id, state, (name) =>
         nodes.isShellLevelMeter(name) || nodes.platformHidesNode(name, noHints, namesNow))
   }
   const allNodes = [source, recorder, echoCapture, monitorRecorder, mutedStream]
@@ -200,8 +200,6 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
     'the microphone widget counts only the active microphone recording'
   )
 }
-
-
 
 // Platform quirks arrive as hints; the audio code names no platform or hardware of its own.
 const sources = ['shell/plugins/panels/audio/Panel.qml', 'shell/plugins/panels/audio/Model.js', 'shell/Commons/AudioNodes.qml',

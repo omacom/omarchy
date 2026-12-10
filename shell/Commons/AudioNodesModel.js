@@ -86,7 +86,7 @@ function platformHidesNode(name, hints, nodeNames) {
 // carry the source on either end, so the stream side is found by node id.
 // skipName drops nodes that are never an app recording (the shell's own level
 // meter, a platform's always-on audio processing).
-function activeRecordingStreams(micLinkGroups, sourceId, activeState, nodeNames, skipName) {
+function activeRecordingStreams(micLinkGroups, sourceId, activeState, skipName) {
   var groups = Array.isArray(micLinkGroups) ? micLinkGroups : []
   var list = []
   for (var i = 0; i < groups.length; i++) {
