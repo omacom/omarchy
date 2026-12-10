@@ -36,10 +36,18 @@ case "${TEST_CHECKUPDATES:-}" in
 esac
 SH
 
-# No Hyprland session, so only the kernel decides.
+# No Hyprland session unless TEST_HYPRLAND_PIDS names some. Process 1 stands
+# for another user's session, which can't be read.
 cat >"$stub_bin/pgrep" <<'SH'
 #!/bin/bash
-exit 1
+[[ -n ${TEST_HYPRLAND_PIDS:-} ]] || exit 1
+printf '%s\n' $TEST_HYPRLAND_PIDS
+SH
+
+cat >"$stub_bin/readlink" <<'SH'
+#!/bin/bash
+[[ $1 == "/proc/1/exe" ]] && exit 1
+echo /usr/bin/Hyprland
 SH
 chmod +x "$stub_bin"/*
 
@@ -61,6 +69,10 @@ pass "another kernel package's update needs no reboot"
 reasons env TEST_CHECKUPDATES=fail
 (( status == 2 )) || fail "an update check that cannot run is reported as unknown (got $status)"
 pass "an update check that cannot run is reported as unknown"
+
+reasons env TEST_HYPRLAND_PIDS="1 2" TEST_CHECKUPDATES="hyprland"
+(( status == 0 )) && [[ $output == "hyprland" ]] || fail "an unreadable session ahead of yours still finds your Hyprland update (got $status: $output)"
+pass "an unreadable session ahead of yours still finds your Hyprland update"
 
 reasons env TEST_KERNEL_OWNER=none
 (( status == 0 )) && [[ $output == "pending" ]] || fail "a replaced running kernel means a reboot is already pending (got $status: $output)"

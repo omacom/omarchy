@@ -23,15 +23,16 @@ kernel_package=$(pacman -Qoq -- "$kernel_modules_path/$(uname -r)/modules.builti
 
 hyprland_package=""
 hyprland_replaced=false
+# Look at every session, as omarchy-update-restart does: another user's
+# Hyprland may come first and be unreadable.
 while IFS= read -r hyprland_pid; do
   [[ -n $hyprland_pid ]] || continue
   hyprland_exe=$(readlink "/proc/$hyprland_pid/exe" 2>/dev/null)
   if [[ $hyprland_exe == *"(deleted)"* ]]; then
     hyprland_replaced=true
-  elif [[ -n $hyprland_exe ]]; then
+  elif [[ -n $hyprland_exe && -z $hyprland_package ]]; then
     hyprland_package=$(pacman -Qoq -- "$hyprland_exe" 2>/dev/null)
   fi
-  break
 done < <(pgrep -x Hyprland 2>/dev/null)
 
 if [[ -z $kernel_package || $hyprland_replaced == "true" || -f $HOME/.local/state/omarchy/reboot-required ]]; then
