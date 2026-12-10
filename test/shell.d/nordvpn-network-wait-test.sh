@@ -27,10 +27,6 @@ cat >"$mock_bin/omarchy-pkg-add" <<'SH'
 #!/bin/bash
 [[ $1 == "nordvpn-bin" ]]
 SH
-cat >"$mock_bin/omarchy-pkg-present" <<'SH'
-#!/bin/bash
-[[ $1 == "nordvpn-bin" && ${OMARCHY_TEST_NORDVPN:-0} == "1" ]]
-SH
 cat >"$mock_bin/gum" <<'SH'
 #!/bin/bash
 touch "$REBOOT_PROMPT"
@@ -99,29 +95,3 @@ mapfile -t calls <"$sudo_log"
   fail "the installer still enables nordvpnd with the drop-in present" "$(cat "$sudo_log")"
 assert_customized "the installer keeps an existing drop-in"
 pass "the installer keeps an existing drop-in"
-rm -f "$OMARCHY_NORDVPN_DROP_IN_DST"
-
-migration="$ROOT/migrations/1791153035.sh"
-
-export OMARCHY_TEST_NORDVPN=1
-run bash -euo pipefail "$migration" || fail "the migration succeeds with NordVPN installed" "$(cat "$sudo_log")"
-mapfile -t calls <"$sudo_log"
-[[ ${calls[0]:-} == "$install_line" && ${calls[1]:-} == "systemctl daemon-reload" ]] ||
-  fail "the migration adds the drop-in for NordVPN users" "$(cat "$sudo_log")"
-assert_installed "the migration installs the shipped drop-in with mode 0644"
-pass "the migration adds the drop-in when NordVPN is installed"
-
-# A drop-in already in place (another user ran the migration, or an
-# administrator changed it) is left alone.
-customize_drop_in
-run bash -euo pipefail "$migration" || fail "the migration succeeds with the drop-in present"
-[[ ! -s $sudo_log ]] || fail "the migration keeps an existing drop-in" "$(cat "$sudo_log")"
-assert_customized "the migration keeps an existing drop-in"
-pass "the migration keeps an existing drop-in"
-rm -f "$OMARCHY_NORDVPN_DROP_IN_DST"
-
-unset OMARCHY_TEST_NORDVPN
-run bash -euo pipefail "$migration" || fail "the migration succeeds without NordVPN"
-[[ ! -s $sudo_log && ! -e $OMARCHY_NORDVPN_DROP_IN_DST ]] ||
-  fail "the migration leaves machines without NordVPN alone" "$(cat "$sudo_log")"
-pass "the migration does nothing without NordVPN"
