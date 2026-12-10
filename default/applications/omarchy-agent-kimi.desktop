@@ -4,6 +4,7 @@ Name=Kimi
 Comment=Start Kimi in a terminal
 Exec=omarchy-agent --agent kimi --app-id=org.omarchy.kimi
 Icon=omarchy-agent-kimi
+X-Omarchy-Titlebar-Icon=omarchy-agent-kimi-logo
 StartupWMClass=org.omarchy.kimi
 Terminal=false
 Type=Application

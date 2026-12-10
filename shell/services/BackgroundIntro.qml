@@ -2,10 +2,12 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 
 // Keep startup and theme covers alive across background service handoffs.
 Item {
@@ -14,15 +16,16 @@ Item {
   property var host: null
   property bool cover: true
   readonly property bool sessionConsumed: String(sessionMarker.text() || "").trim() === (Quickshell.env("OMARCHY_SESSION_ID") || Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
-  property bool startupSettled: sessionConsumed
+  readonly property bool startupNoIntro: Quickshell.env("OMARCHY_STARTUP_NO_INTRO") === "1"
+  property bool startupSettled: sessionConsumed || startupNoIntro
   property bool startupPending: !sessionConsumed
   property bool startupMediaReady: false
-  property real startupOpacity: startupPending ? 1 : 0
   readonly property bool desktopReady: !host || (!host.pluginReloading && (!host.pluginRegistry || !host.pluginRegistry.scanning) && (!("bar" in host) || !!host.bar))
   property bool checked: false
   property string themeToken: ""
   property string transitionToken: ""
   readonly property string startupBackgroundPath: Quickshell.env("OMARCHY_STARTUP_BACKGROUND")
+  readonly property string startupSetupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
   property string themeBackground: sessionConsumed && !Util.isVideoPath(startupBackgroundPath) ? startupBackgroundPath : ""
   property var themeNativeSize: null
   property bool themePaletteReady: false
@@ -40,19 +43,20 @@ Item {
   // animation started in that frame begins already advanced by its length,
   // about 40% of the fade. The reveal starts two frames later instead.
   property int revealDelayFrames: 0
-  readonly property bool revealing: revealDelayFrames > 0 || themeFade.running || themeCutReveal.running || startupFade.running
+  readonly property bool revealing: revealDelayFrames > 0 || themeFade.running || themeCutReveal.running || startupRevealing
   // The outgoing frame reached, or failed to reach, the screen.
   signal coverPresented()
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
   readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
+  readonly property bool startupBackgroundReady: backgroundReady || (backgroundActive && backgroundService.startupReady === true)
 
   function finishStartup() {
     if (!cover || !startupSettled) return
     var registry = host ? host.pluginRegistry : null
     var backgroundId = registry ? registry.resolveEnabledId("omarchy.background") : ""
     var disabled = registry && registry.installedPlugins[backgroundId] && !registry.isEnabled(backgroundId)
-    if (!backgroundReady && !disabled) return
+    if (!startupBackgroundReady && !disabled) return
     cover = false
     if (!themeToken) themeBackground = ""
     startupMediaReady = true
@@ -60,16 +64,266 @@ Item {
   }
 
   function revealStartup() {
-    if (!startupPending || startupFade.running || !startupMediaReady || !desktopReady) return
-    if (!startupCovers.instances.length) return
-    for (var panel of startupCovers.instances)
-      if (panel.readyFrames < 2) return
-    startupFade.start()
+    if (!startupPending || startupRevealing || !startupMediaReady || !desktopReady || startupReadyFrames < 2) return
+    if (startupCoverLoader.active && (!startupCoverLoader.item || !startupCoverLoader.item.readyToReveal)) return
+    startupRevealing = true
+    console.log("omarchy-shell startup-reveal-start")
+    if (startupCoverLoader.item) {
+      startupCoverLoader.item.startReveal()
+    } else {
+      endStartup()
+    }
   }
 
-  onDesktopReadyChanged: revealStartup()
+  function endStartup() {
+    if (!startupPending && !startupRevealing) return
+    startupRevealing = false
+    startupPending = false
+    if (startupNoIntro) {
+      var sid = Quickshell.env("OMARCHY_SESSION_ID") || Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
+      if (sid && !sessionConsumed) sessionMarker.setText(sid + "\n")
+    }
+    releaseStartupIntro()
+    console.log("omarchy-shell startup-reveal-done")
+  }
+
+  property bool startupIntroReleased: false
+  property bool startupVideoShown: false
+
+  function releaseStartupIntro() {
+    if (startupIntroReleased || !startupVideoShown) return
+    startupIntroReleased = true
+    oweIntroPlaySocket.connected = true
+  }
+
+  // Release a held login intro (owe intro --hold) the instant the startup
+  // cover finishes clearing so the video starts cleanly without overlapping
+  // the fading OMARCHY wordmark.
+  Socket {
+    id: oweIntroPlaySocket
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "") + "/owe/owed.sock"
+    onConnectedChanged: {
+      if (connected) {
+        write("{\"cmd\":\"intro-play\"}\n")
+        flush()
+        connected = false
+      }
+    }
+  }
+
+  onDesktopReadyChanged: {
+    if (desktopReady && startupPending) console.log("omarchy-shell startup-desktop-ready")
+    revealStartup()
+  }
+  onStartupMediaReadyChanged: {
+    if (startupMediaReady && startupPending) console.log("omarchy-shell startup-media-ready")
+  }
+
+  // The in-process startup cover draws the boot splash's look (theme splash
+  // background and accent logo, or first-boot setup picture) on
+  // WlrLayer.Overlay ("omarchy-background") while startupPending is true,
+  // taking over seamlessly from Hyprland's misc:startup_hold_layer without
+  // spawning a second Quickshell process. Mounting it immediately releases
+  // startup_hold_layer so Hyprland delivers full-rate frame callbacks to the
+  // desktop layers rendering underneath. Once revealed, the Loader deactivates
+  // and frees the cover completely.
+  property bool startupRevealing: false
+  // Frames drawn since the desktop became ready, so the reveal shows it whole.
+  property int startupReadyFrames: 0
+
+  FrameAnimation {
+    running: root.startupPending && root.desktopReady && root.startupReadyFrames < 2
+    onTriggered: {
+      root.startupReadyFrames += 1
+      if (root.startupReadyFrames === 2) root.revealStartup()
+    }
+  }
+
+  Loader {
+    id: startupCoverLoader
+    active: root.startupPending
+    sourceComponent: Item {
+      id: startupCoverRoot
+
+      property real logoOpacity: 1
+      property real coverOpacity: 1
+      property bool coverGraceElapsed: false
+
+      readonly property bool readyToReveal: {
+        if (coverGraceElapsed || startupCovers.instances.length === 0) return true
+        for (var panel of startupCovers.instances) {
+          if (!panel.presented) return false
+        }
+        return true
+      }
+
+      onReadyToRevealChanged: {
+        if (readyToReveal) {
+          console.log("omarchy-shell startup-cover-ready grace=" + coverGraceElapsed)
+          root.revealStartup()
+        }
+      }
+
+      function startReveal() {
+        if (Style.reduceMotion) {
+          root.endStartup()
+          return
+        }
+        startupCoverReveal.start()
+      }
+
+      readonly property var firmwareSplash: {
+        const parts = String(splashScaleFile.text() || "").trim().split(/\s+/)
+        if (parts.length !== 3) return null
+        const width = Number(parts[0])
+        const height = Number(parts[1])
+        const scale = Number(parts[2])
+        if (!(width > 0) || !(height > 0) || (scale !== 1 && scale !== 2)) return null
+        return { width, height, scale }
+      }
+
+      function splashScale(monitor) {
+        const info = monitor.lastIpcObject
+        if (firmwareSplash && info.width === firmwareSplash.width && info.height === firmwareSplash.height) {
+          return firmwareSplash.scale
+        }
+        const mmWidth = info.physicalWidth
+        const mmHeight = info.physicalHeight
+        const ratios = [[1600, 900], [1600, 1000], [160, 90], [160, 100], [16, 9], [16, 10]]
+        if (info.height < 1200 || !mmWidth || !mmHeight || ratios.some(([w, h]) => w === mmWidth && h === mmHeight)) return 1
+        return info.width / (mmWidth / 25.4) > 192 && info.height / (mmHeight / 25.4) > 192 ? 2 : 1
+      }
+
+      function splashUnitFor(monitor) {
+        if (!monitor || !(monitor.lastIpcObject.width > 0) || !(monitor.scale > 0)) return 0
+        return splashScale(monitor) / monitor.scale
+      }
+
+      FileView {
+        id: splashScaleFile
+        path: "/run/omarchy-splash-scale"
+        blockLoading: true
+        watchChanges: false
+        printErrors: false
+      }
+
+      // If Hyprland monitor metadata is unavailable (e.g. offscreen tests),
+      // do not hold up reveal past a brief grace window.
+      Timer {
+        interval: 250
+        running: !startupCoverRoot.readyToReveal
+        onTriggered: startupCoverRoot.coverGraceElapsed = true
+      }
+
+      // Two-stage dissolve through the splash background: the OMARCHY
+      // wordmark clears completely first so it never ghosts over the incoming
+      // desktop/intro, then the background veil lifts as the held intro starts.
+      SequentialAnimation {
+        id: startupCoverReveal
+
+        NumberAnimation {
+          target: startupCoverRoot
+          property: "logoOpacity"
+          to: 0
+          duration: root.startupSetupPicture ? 0 : Style.duration(160)
+          easing.type: Easing.OutCubic
+        }
+
+        PauseAnimation {
+          duration: root.startupSetupPicture ? 0 : Style.duration(40)
+        }
+
+        ScriptAction {
+          script: root.releaseStartupIntro()
+        }
+
+        NumberAnimation {
+          target: startupCoverRoot
+          property: "coverOpacity"
+          to: 0
+          duration: Style.duration(280)
+          easing.type: Easing.OutCubic
+        }
+
+        ScriptAction {
+          script: root.endStartup()
+        }
+      }
+
+      Variants {
+        id: startupCovers
+        model: Quickshell.screens
+
+        PanelWindow {
+          id: startupCoverPanel
+
+          required property var modelData
+          readonly property real splashUnit: startupCoverRoot.splashUnitFor(Hyprland.monitorFor(modelData))
+          property int presentedFrames: 0
+          readonly property bool presented: visible && presentedFrames >= 1
+
+          screen: modelData
+          visible: splashUnit > 0
+          color: "transparent"
+          anchors { top: true; bottom: true; left: true; right: true }
+          exclusionMode: ExclusionMode.Ignore
+          WlrLayershell.layer: WlrLayer.Overlay
+          WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+          WlrLayershell.namespace: "omarchy-background"
+
+          onPresentedChanged: if (presented) root.revealStartup()
+
+          FrameAnimation {
+            running: startupCoverPanel.visible && startupCoverPanel.presentedFrames < 1
+            onTriggered: startupCoverPanel.presentedFrames += 1
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.NoButton
+            cursorShape: Qt.BlankCursor
+          }
+
+          Component.onCompleted: {
+            Commons.Color.colorsFile.waitForJob()
+            if ("cursorShape" in WlrLayershell) WlrLayershell.cursorShape = Qt.BlankCursor
+          }
+
+          Rectangle {
+            anchors.fill: parent
+            color: Commons.Color.splashBackground
+            opacity: startupCoverRoot.coverOpacity
+
+            Image {
+              anchors.fill: parent
+              visible: !!root.startupSetupPicture
+              source: root.startupSetupPicture ? Util.fileUrl(root.startupSetupPicture) : ""
+              fillMode: Image.PreserveAspectFit
+              smooth: false
+              cache: false
+            }
+
+            Loader {
+              id: startupCoverLogo
+              active: !root.startupSetupPicture
+              anchors.centerIn: parent
+              opacity: startupCoverRoot.logoOpacity
+              layer.enabled: true
+              width: Math.min(810, Math.max(0, parent.width / startupCoverPanel.splashUnit - 80)) * startupCoverPanel.splashUnit
+              height: width * 19 / 81
+              source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+              onLoaded: {
+                item.color = Qt.binding(() => Commons.Color.splashAccent)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  onStartupBackgroundReadyChanged: finishStartup()
   onBackgroundReadyChanged: {
-    finishStartup()
     if (themeFinishing && backgroundReady) revealTheme()
   }
   Connections {
@@ -84,6 +338,7 @@ Item {
 
   function prepareTheme(fromPath, token, colors, shell) {
     framePoll.stop()
+    frameStatus.consecutiveFailures = 0
     themeFade.stop()
     themeCutReveal.stop()
     revealDelayFrames = 0
@@ -113,6 +368,7 @@ Item {
     }
     themeFinishing = false
     framePoll.stop()
+    frameStatus.consecutiveFailures = 0
     themeFallback.stop()
     // A background change keeps the theme, so it hands over no palette.
     if (themeToken && (themeColors || themeShell)) {
@@ -161,6 +417,7 @@ Item {
   function cancelTheme() {
     themeFinishing = false
     framePoll.stop()
+    frameStatus.consecutiveFailures = 0
     themeFallback.stop()
     themeFade.stop()
     themeCutReveal.stop()
@@ -175,16 +432,6 @@ Item {
     themeShell = ""
   }
 
-  NumberAnimation {
-    id: startupFade
-    target: root
-    property: "startupOpacity"
-    to: 0
-    duration: Style.duration(420)
-    easing.type: Easing.OutCubic
-    onFinished: root.startupPending = false
-  }
-
   // A missing wallpaper or failed plugin must not leave applications hidden.
   Timer {
     interval: 10000
@@ -193,7 +440,7 @@ Item {
       root.cover = false
       if (!root.themeToken) root.themeBackground = ""
       root.startupMediaReady = true
-      startupFade.start()
+      root.endStartup()
     }
   }
 
@@ -244,7 +491,7 @@ Item {
   // Stop once nothing is covered: a still wallpaper never reports video.
   Timer {
     id: framePoll
-    interval: 16
+    interval: 50
     repeat: true
     onTriggered: {
       if (!root.cover && !root.themeToken) stop()
@@ -256,14 +503,36 @@ Item {
     id: frameStatus
     command: ["owe", "render-status"]
     property string token: ""
+    property int consecutiveFailures: 0
     onStarted: token = root.themeToken
     stdout: StdioCollector { id: frameStatusOut }
     onExited: function(exitCode) {
-      if (exitCode !== 0 || token !== root.themeToken || (!token && !root.cover)) return
+      if (token !== root.themeToken || (!token && !root.cover)) return
+      if (exitCode !== 0) {
+        if (root.startupPending && !root.themeToken) {
+          // While omarchy-theme-bg-boot-intro is still starting or probing OWE,
+          // keep waiting for the first video frame; introProc.onExited restores
+          // the still wallpaper if no intro plays.
+          if (introProc.running) return
+          framePoll.stop()
+          root.finishStartup()
+          return
+        }
+        consecutiveFailures += 1
+        if (consecutiveFailures >= 5) {
+          framePoll.stop()
+          root.revealTheme()
+        }
+        return
+      }
+      consecutiveFailures = 0
       try {
         var status = JSON.parse(frameStatusOut.text)
-        if (status.kind === "video" && status.ready && !status.has_transition && status.time_pos > 0)
+        if (status.kind === "video" && status.ready && !status.has_transition
+            && ((root.startupPending && !root.themeToken) || status.time_pos > 0)) {
+          if (root.startupPending && !root.themeToken) root.startupVideoShown = true
           root.revealTheme()
+        }
       } catch (e) {}
     }
   }
@@ -291,49 +560,15 @@ Item {
   Component.onCompleted: {
     checked = true
     if (!startupBackgroundPath && !startupPending) startupBackground.running = true
-    introProc.running = true
+    if (!startupNoIntro) introProc.running = true
   }
 
   onBackgroundActiveChanged: {
     if (!backgroundActive && checked) {
       if (cover || themeToken) {
+        frameStatus.consecutiveFailures = 0
         framePoll.start()
         if (!frameStatus.running) frameStatus.running = true
-      }
-    }
-  }
-
-  // Cover the bar as well as the wallpaper on a new login. Shell restarts
-  // retain the current desktop and never map this startup cover.
-  Variants {
-    id: startupCovers
-    model: Quickshell.screens
-
-    PanelWindow {
-      required property var modelData
-      property int readyFrames: 0
-      screen: modelData
-      visible: root.startupPending
-      color: "transparent"
-      mask: Region {}
-      anchors { top: true; bottom: true; left: true; right: true }
-      exclusionMode: ExclusionMode.Ignore
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-      WlrLayershell.namespace: "omarchy-background"
-
-      Rectangle {
-        anchors.fill: parent
-        color: "black"
-        opacity: root.startupOpacity
-      }
-
-      FrameAnimation {
-        running: root.startupPending && root.desktopReady && readyFrames < 2
-        onTriggered: {
-          readyFrames += 1
-          if (readyFrames === 2) root.revealStartup()
-        }
       }
     }
   }
@@ -368,29 +603,62 @@ Item {
         color: Commons.Color.background
       }
 
-      Image {
-        id: outgoingFrame
+      // The outgoing wallpaper as it stood: with the bar's mist over it where
+      // the bar had one. This window sits above the bar's own mist, so a mist
+      // left to that one would drop out for as long as the cover is up.
+      Item {
+        id: outgoing
         anchors.fill: parent
-        source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
-        sourceSize: {
-          var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
-          var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
-          var native = root.themeNativeSize
-          return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
-        }
-        fillMode: Image.PreserveAspectCrop
         opacity: root.themeOpacity
-        // Start decoding while the remaining theme configs render.
-        asynchronous: true
-        onStatusChanged: panel.coverFrames = 0
-        layer.enabled: root.themeCut && root.themeCutProgress > 0
+        // Fading, the still and its mist go as one picture: faded each on
+        // its own, the mist over them would thin halfway through and thicken
+        // again.
+        layer.enabled: (root.themeCut && root.themeCutProgress > 0) || (coverMist.visible && root.themeOpacity < 1)
         layer.smooth: true
-        layer.effect: MultiEffect {
-          maskEnabled: true
-          maskInverted: true
-          maskSource: cutMask
-          maskThresholdMin: 0.5
-          maskSpreadAtMin: 0.02
+        layer.effect: root.themeCut ? cutEffect : null
+
+        Component {
+          id: cutEffect
+          MultiEffect {
+            maskEnabled: true
+            maskInverted: true
+            maskSource: cutMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 0.02
+          }
+        }
+
+        Image {
+          id: outgoingFrame
+          anchors.fill: parent
+          source: root.themeBackground ? Util.fileUrl(root.themeBackground) : ""
+          sourceSize: {
+            var w = Math.ceil((parent.width || modelData.width) * modelData.devicePixelRatio)
+            var h = Math.ceil((parent.height || modelData.height) * modelData.devicePixelRatio)
+            var native = root.themeNativeSize
+            return native && (native.width < w || native.height < h) ? Qt.size(native.width, native.height) : Qt.size(w, h)
+          }
+          fillMode: Image.PreserveAspectCrop
+          // Start decoding while the remaining theme configs render.
+          asynchronous: true
+          // One-shot cover snapshots are unlinked once settled; keep them out of QQuickPixmapCache.
+          cache: false
+          onStatusChanged: panel.coverFrames = 0
+        }
+
+        EdgeMist {
+          id: coverMist
+          readonly property var bar: root.host && root.host.bar && typeof root.host.bar.mistDepthFor === "function" ? root.host.bar : null
+          readonly property int depth: bar ? bar.mistDepthFor(panel.screen) : 0
+          // Not over the startup cover, which the bar's own mist maps above.
+          visible: !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && bar.mistLevel > 0 && outgoingFrame.status === Image.Ready
+          opacity: bar ? bar.mistLevel : 0
+          tint: bar ? bar.background : "black"
+          edge: bar ? bar.position : "top"
+          x: edge === "right" ? parent.width - width : 0
+          y: edge === "bottom" ? parent.height - height : 0
+          width: vertical ? depth : parent.width
+          height: vertical ? parent.height : depth
         }
       }
 
@@ -435,7 +703,15 @@ Item {
   Process {
     id: introProc
     command: ["omarchy-theme-bg-boot-intro"]
-    onExited: {
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (String(line || "").trim() === "shown" && root.startupPending && !root.themeToken && !root.startupVideoShown) {
+          root.startupVideoShown = true
+          root.revealTheme()
+        }
+      }
+    }
+    onExited: function(exitCode) {
       root.startupSettled = true
       root.finishStartup()
     }

@@ -125,7 +125,7 @@ mkdir -p "$state" "$apps"
 mv "$next" "$state/theme"
 mkdir -p "$state/theme/icons"
 printf 'shipped\n' >"$state/theme/icons/hype.svg"
-printf 'spoof\n' >"$state/theme/icons/firefox.svg"
+printf 'spoof\n' >"$state/theme/icons/custom-app.svg"
 printf 'mine\n' >"$apps/omacut.svg"
 mkdir -p "$sets/papercraft"
 printf '<svg>{{ icon_main }}</svg>\n' >"$sets/papercraft/plain.svg.tpl"
@@ -143,7 +143,7 @@ for tpl in "$ROOT"/icons/papercraft/*.tpl; do
   [[ -f $state/icons/$name ]] || fail "every app icon template renders ($name)"
   [[ $(<"$state/icons/$name") != *"{{"* ]] || fail "every app icon template resolves all its colors ($name)"
 done
-[[ $(<"$state/icons/hype.svg") != "shipped" && ! -e $apps/firefox.svg ]] || fail "a theme supplies the icons' colors and no icons of its own"
+[[ $(<"$state/icons/hype.svg") != "shipped" && ! -e $apps/custom-app.svg ]] || fail "a theme supplies the icons' colors and no icons of its own"
 [[ $(<"$state/icons/plain.svg") == "<svg>#"* && -L $apps/plain.svg ]] || fail "a user's icon template lies over the built-in set's"
 [[ $(<"$state/icons/gliff.svg") == "drawn" ]] || fail "a user's finished icon replaces the built-in set's template"
 [[ $(readlink "$apps/omawrite.svg") == "$state/icons/omawrite.svg" ]] || fail "app icons link over the packaged ones"
@@ -165,7 +165,7 @@ chmod 700 "$themed"
 # A set of the user's own may draw any app, in the theme's colors or as it is,
 # and draws only what it holds. Switching sets takes the last one's icons away.
 mkdir -p "$sets/mine"
-printf '<svg>{{ icon_mark }}</svg>\n' >"$sets/mine/firefox.svg.tpl"
+printf '<svg>{{ icon_mark }}</svg>\n' >"$sets/mine/custom-app.svg.tpl"
 printf 'fixed\n' >"$sets/mine/mpv.svg"
 [[ $(icons icons-current) == "Papercraft" ]] || fail "the default icon set is in use until another is picked"
 for listed in Papercraft Mine Original; do
@@ -173,7 +173,7 @@ for listed in Papercraft Mine Original; do
 done
 icons icons-set Mine
 [[ $(icons icons-current) == "Mine" && $(icons icons-current --id) == "mine" ]] || fail "an icon set is picked by the name it is listed under"
-[[ $(<"$apps/firefox.svg") == "<svg>#"* && $(<"$apps/mpv.svg") == "fixed" ]] || fail "a user's icon set draws any app, themed or as it is"
+[[ $(<"$apps/custom-app.svg") == "<svg>#"* && $(<"$apps/mpv.svg") == "fixed" ]] || fail "a user's icon set draws any app, themed or as it is"
 [[ ! -e $state/icons/omawrite.svg && ! -L $apps/omawrite.svg ]] || fail "switching icon sets takes the last set's icons away"
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "switching icon sets leaves an icon the user put there"
 pass "an icon set is picked apart from the theme and draws any app"
@@ -192,12 +192,24 @@ pass "a cloned icon set contributes only its own icon files"
 
 # Original is the set with nothing in it, so every app shows its own icon.
 icons icons-set Original
-[[ -z $(ls "$state/icons") && ! -e $apps/firefox.svg && ! -e $apps/mpv.svg ]] || fail "the Original icon set brings every app's own icon back"
+[[ -z $(ls "$state/icons") && ! -e $apps/custom-app.svg && ! -e $apps/mpv.svg ]] || fail "the Original icon set brings every app's own icon back"
 [[ $(<"$apps/omacut.svg") == "mine" ]] || fail "the Original icon set leaves an icon the user put there"
 ! icons icons-set "No Such Set" >/dev/null 2>&1 || fail "an icon set that isn't there is refused"
 ! icons icons-set "../themes" >/dev/null 2>&1 || fail "an icon set name can't climb out of the sets dir"
 [[ $(icons icons-current --id) == "original" ]] || fail "a refused icon set leaves the current one in use"
 pass "the Original icon set shows every app's own icon"
+
+# Local-model fallback links are replaced by a set that draws the vendor and
+# restored when switching to Original.
+mkdir -p "$home/.local/state/omarchy/agent-local/icons"
+printf '<svg>fallback-qwen</svg>\n' >"$home/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg"
+ln -sfn "$home/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg" "$apps/omarchy-models-qwen.svg"
+icons icons-set Papercraft
+[[ $(readlink "$apps/omarchy-models-qwen.svg") == "$state/icons/omarchy-models-qwen.svg" ]] || fail "the active icon set replaces a local-model fallback link"
+icons icons-set Original
+[[ $(readlink "$apps/omarchy-models-qwen.svg") == "$home/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg" ]] || fail "switching to Original restores a local-model fallback link"
+rm -rf "$home/.local/state/omarchy/agent-local" "$apps/omarchy-models-qwen.svg"
+pass "icon switches swap local-model icons between the active set and fallback"
 
 # Every set Omarchy ships draws its own icons with all of their colors resolved.
 for set in "$ROOT"/icons/*/; do
@@ -242,7 +254,7 @@ pass "updating icon sets pulls only the ones cloned from git"
 # Removing the set in use falls back to the default one.
 icons icons-set Mine
 icons icons-remove Mine >/dev/null
-[[ ! -d $sets/mine && $(icons icons-current --id) == "papercraft" && -L $apps/omawrite.svg && ! -e $apps/firefox.svg ]] || fail "removing the icon set in use falls back to the default"
+[[ ! -d $sets/mine && $(icons icons-current --id) == "papercraft" && -L $apps/omawrite.svg && ! -e $apps/custom-app.svg ]] || fail "removing the icon set in use falls back to the default"
 ! icons icons-remove "../themes" >/dev/null 2>&1 || fail "removing an icon set can't climb out of the sets dir"
 pass "removing the icon set in use falls back to the default"
 
@@ -336,3 +348,11 @@ set_icons
 [[ ! -e $state/icons/omawrite.svg && ! -L $apps/omawrite.svg ]] || fail "a theme that can't draw app icons brings the packaged ones back"
 [[ $(<"$state/icons/gliff.svg") == "drawn" ]] || fail "an icon that needs no colors stays under a theme that can't draw the rest"
 pass "a theme that can't draw app icons brings the packaged ones back"
+
+if timeout 2s "$ROOT/bin/omarchy-theme-color" --file >/dev/null 2>&1; then
+  fail "omarchy-theme-color rejects --file without a value"
+else
+  status=$?
+  (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
+fi
+pass "omarchy-theme-color fails cleanly when --file lacks a value"
