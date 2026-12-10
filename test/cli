@@ -136,6 +136,11 @@ output=$("$CLI" install --help)
 assert_output_contains "install group help renders" "$output" "Install commands"
 assert_output_contains "install group includes browser route" "$output" "omarchy install browser"
 
+if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+  output=$(LC_ALL=$tr_locale "$CLI" install --help)
+  assert_output_contains "install group help renders under Turkish locale" "$output" "Install commands"
+fi
+
 output=$("$CLI" install)
 assert_output_contains "bare group renders help instead of picker" "$output" "Install commands"
 assert_output_contains "bare group includes browser route" "$output" "omarchy install browser"
@@ -663,7 +668,7 @@ PATH="$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" HOME="$NOBG_TMPDIR" OMARCHY_PACKAGED
 background_path=$(readlink -f "$NOBG_TMPDIR/.local/state/omarchy/current/background" 2>/dev/null || true)
 [[ $background_path == "$NOBG_TMPDIR/.local/state/omarchy/current/theme/backgrounds/omarchy.png" && -s $background_path ]] ||
   fail "a theme without backgrounds gets one drawn from its colors" "$background_path"
-[[ $(magick "$background_path" -depth 8 -format '%[hex:p{0,0}]' info:) == 1A1B26* ]] ||
+[[ $(magick identify -depth 8 -format '%[hex:p{0,0}]' "$background_path") == 1A1B26* ]] ||
   fail "the drawn background uses the theme's background color"
 pass "a theme without backgrounds gets one drawn from its colors"
 
@@ -1027,9 +1032,9 @@ pass "a colliding alias runs the command help names"
 if (( EUID != 0 )); then
   printf '#!/bin/bash\n\n# omarchy:summary=Unreadable unrelated command\necho unrelated\n' >"$TMPDIR/omarchy-zz-unreadable"
   chmod 111 "$TMPDIR/omarchy-zz-unreadable"
-  stderr=$("$TMPDIR/omarchy" fastalias one 2>&1 >/dev/null)
+  stderr=$(LC_ALL=C "$TMPDIR/omarchy" fastalias one 2>&1 >/dev/null)
   [[ $stderr != *"Permission denied"* ]] || fail "an alias dispatch reads only the commands that can own its route"
-  stderr=$("$TMPDIR/omarchy" fastalias --help 2>&1 >/dev/null)
+  stderr=$(LC_ALL=C "$TMPDIR/omarchy" fastalias --help 2>&1 >/dev/null)
   [[ $stderr == *"Permission denied"* ]] || fail "alias help still loads the whole table"
   chmod 755 "$TMPDIR/omarchy-zz-unreadable"
   rm -f "$TMPDIR/omarchy-zz-unreadable"
@@ -1041,7 +1046,7 @@ if (( EUID != 0 )); then
   printf '#!/bin/bash\n\n# omarchy:summary=Readable later command\necho readable\n' >"$TMPDIR/omarchy-zz-readable"
   chmod 111 "$TMPDIR/omarchy-aa-unreadable"
   chmod 755 "$TMPDIR/omarchy-zz-readable"
-  output=$("$TMPDIR/omarchy" commands 2>"$TMPDIR/unreadable.err")
+  output=$(LC_ALL=C "$TMPDIR/omarchy" commands 2>"$TMPDIR/unreadable.err")
   [[ $(<"$TMPDIR/unreadable.err") == *"Permission denied"* ]] ||
     fail "an unreadable command still reports permission denied" "$(<"$TMPDIR/unreadable.err")"
   assert_output_contains "an unreadable command does not hide later commands" "$output" "omarchy zz readable"

@@ -1183,17 +1183,26 @@ group_exists() {
   return 1
 }
 
+ascii_capitalize() {
+  local -n _dest=$1
+  local LC_ALL=C
+  _dest="${2^}"
+}
+
 show_group_help() {
   local group="$1"
   local include_all="${2:-false}"
   local key=""
   local rows=""
   local title="${GROUP_DESCRIPTIONS[$group]}"
+  local group_capitalized=""
+
+  ascii_capitalize group_capitalized "$group"
 
   if [[ -n $title ]]; then
-    echo "${group^} commands — $title:"
+    echo "${group_capitalized} commands — $title:"
   else
-    echo "${group^} commands:"
+    echo "${group_capitalized} commands:"
   fi
 
   while IFS= read -r key; do
