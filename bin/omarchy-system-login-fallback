@@ -12,20 +12,21 @@ gles_failure_re='with (both|either) GLES ?3\.2 (and|or) (GLES )?3\.0'
 error_pattern='(^|\[)(ERR|CRITICAL)\b|failed|error:|cannot'
 
 query_errors() {
-  local greeter_uid errors=""
+  local since greeter_uid errors=""
+
+  # A refused restart does not advance the last actual greetd start.
+  if ! since=$(systemctl show --timestamp=us -p ExecMainStartTimestamp --value greetd.service 2>/dev/null) || [[ -z $since ]]; then
+    return 0
+  fi
 
   if greeter_uid=$(id -u greeter 2>/dev/null) && [[ $greeter_uid =~ ^[0-9]+$ ]]; then
-    errors=$(journalctl -b --since="-2 min" --no-pager -o cat -n 80 "_UID=$greeter_uid" SYSLOG_IDENTIFIER=omarchy-greeter 2>/dev/null |
+    errors=$(journalctl -b --since="$since" --no-pager -o cat -n 80 "_UID=$greeter_uid" SYSLOG_IDENTIFIER=omarchy-greeter 2>/dev/null |
       grep -iE "$error_pattern" |
       grep -vF 'failed to mkdir() crash report directory' || true)
   fi
 
   if [[ -z $errors ]]; then
-    errors=$(journalctl -b --since="-2 min" --no-pager -o cat -n 50 -u greetd.service 2>/dev/null |
-      grep -iE "$error_pattern" |
-      grep -vF 'Start request repeated too quickly' |
-      grep -vF 'Failed with result' |
-      grep -vF 'Failed to start Greeter daemon' || true)
+    errors=$(journalctl -b --since="$since" --no-pager -o cat -n 1 _SYSTEMD_UNIT=greetd.service SYSLOG_IDENTIFIER=greetd 2>/dev/null || true)
   fi
 
   printf '%s' "$errors"

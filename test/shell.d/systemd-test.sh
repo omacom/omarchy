@@ -24,6 +24,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 mock_bin="$tmpdir/bin"
 call_log="$tmpdir/systemctl-calls"
+greetd_start="Thu 2026-12-10 19:21:33.000001 UTC"
 mkdir -p "$mock_bin"
 
 # DM_STATE is the display manager's: active, failed or inactive.
@@ -33,6 +34,7 @@ printf '%s\n' "\$*" >>"$call_log"
 case \$1 in
   is-active) [[ \${DM_STATE:-active} == "active" ]] ;;
   is-failed) [[ \${DM_STATE:-active} == "failed" ]] ;;
+  show) printf '%s\n' "$greetd_start" ;;
 esac
 SH
 
@@ -316,8 +318,11 @@ cat >"$mock_bin/journalctl" <<SH
 #!/bin/bash
 printf '%s\n' "\$@" >>"$journal_args_log"
 if [[ \$* == *"SYSLOG_IDENTIFIER=omarchy-greeter"* ]]; then
+  if [[ \$* != *"--since=$greetd_start"* ]]; then
+    printf '%s\n' "\${MOCK_OLD_GREETER_JOURNAL:-}"
+  fi
   printf '%s\n' "\${MOCK_GREETER_JOURNAL:-}"
-elif [[ \$* == *"-u greetd.service"* ]]; then
+elif [[ \$* == *"_SYSTEMD_UNIT=greetd.service"* ]]; then
   printf '%s\n' "\${MOCK_GREETD_JOURNAL:-}"
 fi
 SH
@@ -330,12 +335,8 @@ run_fallback() {
   PATH="$mock_bin:$PATH" OMARCHY_LOGIN_FALLBACK_ISSUE_DIR="$fallback_issue_dir" "$@" "$fallback"
 }
 
-# Keeps a confirmed GLES context failure ahead of renderer cascade errors,
-# and scopes journal queries to the 2-minute StartLimitIntervalSec window so
-# crashes logged milliseconds before start-limit-hit are never excluded.
+# Keeps a confirmed GLES context failure ahead of renderer cascade errors.
 run_fallback env MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with both GLES 3.2 and GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nCRITICAL ]: \nfailed to mkdir() crash report directory'
-grep -Fqx -- "--since=-2 min" "$journal_args_log" ||
-  fail "login fallback scopes journal queries to the 2-minute burst window" "$(<"$journal_args_log")"
 grep -Fqx "_UID=963" "$journal_args_log" && grep -Fqx "SYSLOG_IDENTIFIER=omarchy-greeter" "$journal_args_log" ||
   fail "login fallback filters greeter journal by trusted greeter _UID" "$(<"$journal_args_log")"
 grep -Fq "eglCreateContext failed with both GLES 3.2 and GLES 3.0" "$fallback_issue_file" ||
@@ -359,9 +360,8 @@ grep -Fq "Last error: ERR from aquamarine ]: drm: Cannot commit when a page-flip
   fail "login fallback omits the GPU hint for an ordinary GLES retry" "$(<"$fallback_issue_file")"
 pass "login fallback distinguishes a GLES retry from a failed renderer"
 
-# Falls back to greetd.service daemon errors when the greeter never started,
-# skips systemd's wrapper lines, and escapes backslashes for agetty.
-run_fallback env MOCK_GREETER_JOURNAL="" MOCK_GREETD_JOURNAL=$'error: pam: service \\n\\l missing\nStart request repeated too quickly.\nFailed with result \x27start-limit-hit\x27.\nFailed to start Greeter daemon.'
+# A retry that fails before launching the greeter must ignore its previous crash.
+run_fallback env MOCK_GREETER_JOURNAL="" MOCK_OLD_GREETER_JOURNAL='EGL: failed to create a context with either GLES3.2 or 3.0' MOCK_GREETD_JOURNAL='error: pam: service \n\l missing'
 grep -Fq 'Last error: error: pam: service \\n\\l missing' "$fallback_issue_file" ||
   fail "login fallback extracts greetd daemon error and escapes backslashes" "$(<"$fallback_issue_file")"
 ! grep -Fq "OpenGL ES 3.0" "$fallback_issue_file" ||
