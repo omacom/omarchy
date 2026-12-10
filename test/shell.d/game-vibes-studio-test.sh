@@ -767,8 +767,8 @@ out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --agent claude g
 [[ $out == "launch:--new --agent claude" ]] || fail "omarchy-agent-make --agent claude game: got '$out'"
 pass "omarchy-agent-make --agent claude game pre-selects claude"
 
-out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --local-model qwen3.8-27b-gufo game)
-[[ $out == "launch:--new --agent local --model qwen3.8-27b-gufo" ]] || fail "omarchy-agent-make --local-model game: got '$out'"
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --local-model qwen4-35b-a3b-gufo game)
+[[ $out == "launch:--new --agent local --model qwen4-35b-a3b-gufo" ]] || fail "omarchy-agent-make --local-model game: got '$out'"
 pass "omarchy-agent-make --local-model game pre-selects local model"
 
 out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --provider fireworks game)

@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
@@ -55,6 +56,10 @@ Item {
     }
     return true
   }
+  // An unreadable wallpaper must not hold the boot cover after recovery fails.
+  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
+    && backgrounds.instances.length > 0
+    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -125,6 +130,7 @@ Item {
   // in turn once the running lookup is done.
   property string failedBackground: ""
   property int recoverVersion: -1
+  property int unreadableBackgroundVersion: -1
 
   function recoverBackground(failedPath) {
     if (!failedPath || failedPath !== displayedBackground) return
@@ -142,8 +148,11 @@ Item {
       recoverBackground(failedPath)
       return
     }
-    if (!path || path === failedPath) return
-    setBackground(path, true)
+    if (!path || path === failedPath) {
+      unreadableBackgroundVersion = recoverVersion
+    } else {
+      setBackground(path, true)
+    }
   }
 
   function setBackground(path, instant) {
@@ -501,11 +510,18 @@ Item {
       // the wallpaper at 2560x1440 and had the GPU shrink it again, softer and
       // with more memory. The window follows the output's fractional scale.
       // A window being mapped passes through a placeholder size and scale
-      // first, so wait until it fills its screen. Width and height are one
-      // value: as two, a remap briefly asked for 1920x0 and decoded twice.
+      // first, so until it fills its screen the decode starts from the screen
+      // and Hyprland's fractional scale for it, which come to the same pixels,
+      // so startup need not wait for the window and nothing decodes twice.
+      // Width and height are one value: as two, a remap briefly asked for
+      // 1920x0 and decoded twice.
       // Fractionally positioned outputs can round one logical pixel apart.
       readonly property size decodePixels: width > 0 && height > 0 && Math.abs(width - screen.width) <= 1 && Math.abs(height - screen.height) <= 1
         ? Qt.size(Util.devicePixels(width, devicePixelRatio), Util.devicePixels(height, devicePixelRatio))
+        : screenPixels
+      readonly property var monitor: Hyprland.monitorFor(modelData)
+      readonly property size screenPixels: modelData && modelData.width > 0 && modelData.height > 0 && monitor && monitor.scale > 0
+        ? Qt.size(Util.devicePixels(modelData.width, monitor.scale), Util.devicePixels(modelData.height, monitor.scale))
         : Qt.size(0, 0)
 
       function decodeSize(path) {

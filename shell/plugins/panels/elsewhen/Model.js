@@ -925,6 +925,17 @@ function factsKey(zone) {
   return String(zone.label) + "|" + String(zone.id)
 }
 
+// One key per row: `label|zone`, numbered from the second copy on, so a city
+// saved twice still gets a row of its own.
+function rowKeys(zones) {
+  var seen = {}
+  return zones.map(function(zone) {
+    var key = factsKey(zone)
+    seen[key] = (seen[key] || 0) + 1
+    return seen[key] > 1 ? key + "#" + seen[key] : key
+  })
+}
+
 var WEATHER_TTL_MS = 20 * 60 * 1000
 
 function geocodeUrl(label) {
@@ -1363,6 +1374,7 @@ if (typeof module !== "undefined") {
     moveSelection: moveSelection,
     mergeCities: mergeCities,
     factsKey: factsKey,
+    rowKeys: rowKeys,
     geocodeUrl: geocodeUrl,
     pickGeocode: pickGeocode,
     zoneTabCoords: zoneTabCoords,
