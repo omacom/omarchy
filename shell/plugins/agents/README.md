@@ -372,6 +372,8 @@ The settings' `tokenUsage` is the session's own input, output, cache-read, and c
 
 Prompts are visible user text from `cli_tui`, `desktop`, or `web`, plus older user text with no source. Hidden messages, tool results, agent or orchestrator senders, compaction copies, and unknown injected sources are excluded. Prompts retain their actual local dates. Droid stores no per-message usage, so all own token totals are attributed to the session's last dated message, falling back to its start timestamp when present, or lifetime-only when no date is known. Daily token totals and active-day counts are therefore approximate and can move when a session resumes. There are no fabricated per-call figures. A session with exactly one observed assistant model gets that model's bucket; mixed, missing, or unsafe model history goes to `Droid (unallocated)`, never the latest settings pin.
 
+The summary counts unallocated tokens toward usage totals, but does not name them as a model. It skips the most-used-model phrase when assigning those tokens to another model could tie or overtake the known leader.
+
 Only aggregate display statistics are cached, with the normal 20-second scan reuse, 900 seconds for `--limits-only`, and no reuse for `--force`. Missing, unreadable, malformed, or partially written sources prevent that scan from being cached; diagnostics contain no transcript text or project paths.
 
 ### Local models

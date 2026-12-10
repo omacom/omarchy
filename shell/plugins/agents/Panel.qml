@@ -1848,6 +1848,7 @@ Panel {
     var sessions = 0
     var byDay = {}
     var byModel = {}
+    var unallocated = 0
     var providers = usage.enabledProviders
     for (var i = 0; i < providers.length; i++) {
       var p = providers[i]
@@ -1867,6 +1868,10 @@ Panel {
         var bucket = models[id] || {}
         var total = Number(bucket.inputTokens || 0) + Number(bucket.outputTokens || 0)
           + Number(bucket.cacheReadInputTokens || 0) + Number(bucket.cacheCreationInputTokens || 0)
+        if (id === "Droid (unallocated)") {
+          unallocated += total
+          continue
+        }
         var name = usage.friendlyModelName(id)
         byModel[name] = (byModel[name] || 0) + total
       }
@@ -1877,7 +1882,13 @@ Panel {
     if (today > 0) phrases.push(Commons.I18n.tn("agents.tokensToday", today).arg(usage.formatTokenCount(today)))
     var topModel = ""
     for (var model in byModel) if (topModel === "" || byModel[model] > byModel[topModel]) topModel = model
-    if (topModel !== "" && byModel[topModel] > 0) phrases.push(Commons.I18n.t("agents.mostlyModel").arg(topModel))
+    // Unallocated tokens are not a model. Only name a leader if they cannot
+    // change the ranking, even if they all belong to the next model.
+    var runnerUp = 0
+    for (var model in byModel) if (model !== topModel) runnerUp = Math.max(runnerUp, byModel[model])
+    if (topModel !== "" && byModel[topModel] > 0
+        && (unallocated === 0 || byModel[topModel] > runnerUp + unallocated))
+      phrases.push(Commons.I18n.t("agents.mostlyModel").arg(topModel))
     var busiest = ""
     for (var date in byDay) if (busiest === "" || byDay[date] > byDay[busiest]) busiest = date
     if (busiest !== "" && byDay[busiest] > 0) phrases.push(Commons.I18n.t("agents.busiestDay").arg(dayName(busiest)))
