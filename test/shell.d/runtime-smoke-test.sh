@@ -261,7 +261,7 @@ Item {
       return snapshot()
     }
 
-    function probeWidgetReuse(id): string {
+    function probeWidgetReuse(id: string): string {
       var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
       var entry = widgets ? widgets[id] : null
       var comp = entry ? entry.component : null
@@ -273,7 +273,7 @@ Item {
       })
     }
 
-    function retainWidgetComponent(id): string {
+    function retainWidgetComponent(id: string): string {
       var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
       var entry = widgets ? widgets[id] : null
       widgetReuseLoader.sourceComponent = null
@@ -281,7 +281,7 @@ Item {
       return JSON.stringify({ retained: !!(root.retainedWidgetComponent && typeof root.retainedWidgetComponent.createObject === "function") })
     }
 
-    function probeRetainedWidget(id): string {
+    function probeRetainedWidget(id: string): string {
       var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
       var comp = root.retainedWidgetComponent
       return JSON.stringify({
