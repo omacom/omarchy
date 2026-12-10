@@ -1,0 +1,203 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Amp usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Amp usage into one display-ready JSON record.
+
+Amp keeps its threads on its servers, so there is nothing to count on disk:
+the record carries the plan's allowances alone. They come from `amp usage`,
+the Amp CLI's own report, so the CLI handles the sign-in, the active account,
+and refreshing its token, and this never reads Amp's credentials. A paid
+tier's agent usage is a meter against its monthly dollars and its orb hours
+another, both resetting when the billing period ends; Amp Free's allowance
+refills continuously and has no reset time; prepaid individual credits are
+the balance. The agents panel only ever reads the JSON this prints.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+# The shared collector plumbing ships with the agents panel.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import LimitsCache, base_record, emit, read_json  # noqa: E402
+
+AGENT_ID = "amp"
+AGENT_NAME = "Amp"
+AUTH_HELP = "Run `amp login` to sign in again."
+TIMEOUT_SECONDS = 20
+
+AMOUNT = r"([0-9][0-9,]*(?:\.[0-9]+)?)"
+SIGNED_IN = re.compile(r"^Signed in as (\S+)", re.M)
+TIER = re.compile(r"^Amp (.+?) Tier: (.*)$", re.M)
+AGENT_DOLLARS = re.compile(r"\bagent usage \$" + AMOUNT + r" of \$" + AMOUNT + r" remaining")
+ORB_HOURS = re.compile(r"\borb usage " + AMOUNT + r"h of " + AMOUNT + r"h\b")
+PERIOD = re.compile(r"\bperiod \d{4}-\d{2}-\d{2} to (\d{4}-\d{2}-\d{2})\b")
+FREE_DOLLARS = re.compile(r"^Amp Free: \$?" + AMOUNT + r" ?/ ?\$?" + AMOUNT + r" remaining", re.M)
+FREE_SHARE = re.compile(r"^Amp Free: " + AMOUNT + r"% remaining", re.M)
+CREDITS = re.compile(r"^Individual credits: \$" + AMOUNT + r" remaining", re.M)
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+# The report is a dozen short lines; anything past this much isn't it.
+MAX_OUTPUT = 16_384
+
+
+def amount(text: str) -> float:
+  return float(text.replace(",", ""))
+
+
+def amp_bin() -> str | None:
+  # Amp's installer puts it in ~/.local/bin, which a long-running session's
+  # PATH can lack.
+  home = Path.home()
+  path = os.pathsep.join([os.environ.get("PATH", ""), str(home / ".local" / "bin"), str(home / ".amp" / "bin")])
+  return shutil.which("amp", path=path)
+
+
+# Who the CLI is signed in as: an exported AMP_API_KEY, else the account
+# `amp login` made active for the server it talks to. Either keys the cache,
+# so another account never shows this one's numbers.
+def identity() -> str:
+  key = os.environ.get("AMP_API_KEY", "").strip()
+  if key:
+    return "key:" + key
+  data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+  accounts = read_json(data_home / "amp" / "accounts.json")
+  active = accounts.get("active") if isinstance(accounts, dict) else None
+  if not isinstance(active, dict):
+    return ""
+  server = os.environ.get("AMP_URL", "https://ampcode.com").rstrip("/") + "/"
+  user = active.get(server)
+  return "user:" + user if isinstance(user, str) and user else ""
+
+
+def meter(title: str, left: float, total: float, resets_at: str) -> dict[str, Any] | None:
+  if total <= 0:
+    return None
+  return {"label": title, "title": title, "percent": max(0.0, min(1.0, 1 - left / total)), "resetsAt": resets_at}
+
+
+def parse(text: str) -> dict[str, Any] | None:
+  """The plan, its allowances, the balance and the account in Amp's report,
+  or None when it holds none of them."""
+  text = ANSI.sub("", text[:MAX_OUTPUT]).replace("**", "")
+  limits: list[dict[str, Any]] = []
+  tier = ""
+  plan = TIER.search(text)
+  if plan:
+    tier, line = plan.group(1).strip(), plan.group(2)
+    # Amp gives the period's last day; the allowance renews as it starts.
+    period = PERIOD.search(line)
+    resets_at = period.group(1) + "T00:00:00+00:00" if period else ""
+    dollars, hours = AGENT_DOLLARS.search(line), ORB_HOURS.search(line)
+    if dollars:
+      limits.append(meter("Monthly", amount(dollars.group(1)), amount(dollars.group(2)), resets_at))
+    if hours:
+      limits.append(meter("Orb hours", amount(hours.group(1)), amount(hours.group(2)), resets_at))
+  free_dollars, free_share = FREE_DOLLARS.search(text), FREE_SHARE.search(text)
+  if free_dollars:
+    limits.append(meter("Amp Free", amount(free_dollars.group(1)), amount(free_dollars.group(2)), ""))
+  elif free_share:
+    limits.append(meter("Amp Free", amount(free_share.group(1)), 100, ""))
+  if (free_dollars or free_share) and not tier:
+    tier = "Free"
+  limits = [entry for entry in limits if entry]
+  credits = CREDITS.search(text)
+  balance = {"remaining": amount(credits.group(1)), "funded": 0, "spent": 0, "currency": "USD", "estimated": False} if credits else None
+  if not limits and balance is None:
+    return None
+  account = SIGNED_IN.search(text)
+  return {"tierLabel": tier[:40], "limits": limits, "balance": balance, "accountName": account.group(1)[:120] if account else ""}
+
+
+def collect(force: bool = False) -> dict[str, Any]:
+  record = base_record(AGENT_ID, AGENT_NAME, hasPromptStats=False)
+  binary = amp_bin()
+  if not binary:
+    return record
+  who = identity()
+  if not who:
+    record["usageStatusText"] = "Waiting for auth"
+    record["authHelpText"] = "Run `amp login` to show Amp's usage."
+    return record
+
+  cache = LimitsCache(AGENT_ID, who)
+  kept = cache.data
+
+  def show(answer: dict[str, Any], limits: list[dict[str, Any]], fetched_at: int) -> dict[str, Any]:
+    record.update(ready=True, tierLabel=answer.get("tierLabel") or "", limits=limits, limitsFetchedAt=fetched_at)
+    if answer.get("balance"):
+      record["balance"] = answer["balance"]
+    if answer.get("accountName"):
+      record["accountName"] = answer["accountName"]
+    return record
+
+  # A panel opened and shut repeatedly must not start the CLI on every
+  # flick, so an answer this recent is the answer, even one with only a
+  # balance in it.
+  if cache.fresh(force, allow_empty=True):
+    return show(kept, cache.limits, cache.fetched_at)
+
+  retry = False
+  env = dict(os.environ, NO_COLOR="1")
+  try:
+    proc = subprocess.run([binary, "usage"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+  except subprocess.TimeoutExpired:
+    status, detail, retry = "", "Amp didn't answer in time. Retrying shortly.", True
+  except OSError:
+    status, detail = "", "The Amp CLI couldn't be started."
+  else:
+    said = proc.stdout + proc.stderr
+    answer = parse(proc.stdout) if proc.returncode == 0 else None
+    if answer:
+      fetched_at = cache.save(answer["limits"], tierLabel=answer["tierLabel"], balance=answer["balance"], accountName=answer["accountName"])
+      return show(answer, answer["limits"], fetched_at)
+    if "Invalid or missing API key" in said:
+      status, detail = "Sign-in expired", "Amp refused the saved sign-in. " + AUTH_HELP
+    # No network, or Amp's servers didn't answer: the panel tries again soon.
+    elif "Cannot reach Amp servers" in said:
+      status, detail, retry = "", "Couldn't reach Amp. Retrying shortly.", True
+    elif proc.returncode != 0:
+      status, detail = "", f"`amp usage` exited with status {proc.returncode}."
+    else:
+      status, detail = "", "`amp usage` printed a report that couldn't be read."
+
+  # A failed check keeps the last good answer, marked stale so the panel
+  # gives its age on hover.
+  limits, fetched_at = cache.kept()
+  if kept.get("balance") and not fetched_at:
+    fetched_at = cache.fetched_at
+  has_kept = bool(limits) or bool(kept.get("balance"))
+  if has_kept:
+    show(kept, limits, fetched_at)
+  record.update(
+    ready=True,
+    usageStatusText=status or ("" if has_kept else "Amp limits unavailable"),
+    authHelpText=detail + (" Showing the last known usage." if has_kept else ""),
+    limitsStale=True,
+  )
+  if retry:
+    record["retryAdvised"] = True
+  return record
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(description="Print the Amp usage record as JSON")
+  parser.add_argument("--force", action="store_true")
+  # Amp has no local scan to reuse, so a near-limit refresh is a normal run;
+  # the flag keeps the invocation every collector takes.
+  parser.add_argument("--limits-only", action="store_true")
+  args = parser.parse_args()
+  emit(collect(force=args.force))
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
