@@ -67,11 +67,11 @@ verify_sshd_hardening() {
   if ! OMARCHY_ACCEPTANCE_SUDO_PASSWORD="$OMARCHY_ACCEPTANCE_SUDO_PASSWORD" \
     OMARCHY_ACCEPTANCE_SSHD_KEY="$(cat "$key_file.pub")" SHELL=/bin/bash \
     script -qec 'printf "%s\n" "$OMARCHY_ACCEPTANCE_SUDO_PASSWORD" | sudo -S -v 2>/dev/null &&
-      omarchy-setup-security-sshd --key="$OMARCHY_ACCEPTANCE_SSHD_KEY"' /dev/null \
-    </dev/null >"$ARTIFACTS/setup-security-sshd.log" 2>&1; then
-    fail "omarchy-setup-security-sshd completes unattended" "$(tail -5 "$ARTIFACTS/setup-security-sshd.log")"
+      omarchy-security-sshd --key="$OMARCHY_ACCEPTANCE_SSHD_KEY"' /dev/null \
+    </dev/null >"$ARTIFACTS/security-sshd.log" 2>&1; then
+    fail "omarchy-security-sshd completes unattended" "$(tail -5 "$ARTIFACTS/security-sshd.log")"
   fi
-  pass "omarchy-setup-security-sshd completes unattended"
+  pass "omarchy-security-sshd completes unattended"
 
   systemctl is-active sshd.service >/dev/null || fail "sshd is running after setup"
   pass "sshd is running after setup"
