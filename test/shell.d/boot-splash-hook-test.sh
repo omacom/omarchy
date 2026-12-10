@@ -4,10 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# etc/initcpio/install/omarchy-splash builds no image for systemd-boot, which
-# the splash is untested with: not on a machine that boots it, nor on one
-# switching to it, whose omarchy-boot-backend still says limine until the
-# switch is promoted while --managed names both.
+# etc/initcpio/install/omarchy-splash builds an image on Limine, on
+# systemd-boot, and while switching between them.
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -22,6 +20,16 @@ fi
 SH
 chmod +x "$test_tmp/bin/omarchy-boot-backend"
 
+# Prepare a copy of the hook pointing at the repo's default/splash and a fake
+# native omarchy-splashd binary so build() runs without host installation.
+fake_splashd="$test_tmp/omarchy-splashd"
+printf '#!/bin/sh\n' >"$fake_splashd"
+chmod +x "$fake_splashd"
+
+sed -e "s|source=/usr/share/omarchy/default/splash|source=$ROOT/default/splash|" \
+    -e "s|splashd=/usr/lib/omarchy-splash/omarchy-splashd|splashd=$fake_splashd|" \
+  "$ROOT/etc/initcpio/install/omarchy-splash" >"$test_tmp/omarchy-splash"
+
 # Runs the hook's build() where omarchy-boot-backend --managed prints the
 # arguments, one per line. Its first addition ends the run.
 build_hook() {
@@ -30,32 +38,32 @@ build_hook() {
     export PATH="$test_tmp/bin:$PATH" TEST_BACKENDS="$test_tmp/backends"
     HOOKS=(base udev omarchy-splash)
     error() { echo "error: $*"; }
-    map() { echo "added: $*"; exit 0; }
-    source "$ROOT/etc/initcpio/install/omarchy-splash"
+    add_binary() { echo "added: add_binary $*"; exit 0; }
+    source "$test_tmp/omarchy-splash"
     build
   )
 }
 
-for backends in "systemd-boot" "limine systemd-boot"; do
+for backends in "limine" "systemd-boot" "limine systemd-boot"; do
   # shellcheck disable=SC2086 # one backend per word
-  if output=$(build_hook $backends); then
-    fail "no image for systemd-boot ($backends)" "$output"
-  fi
-  [[ $output == "error: omarchy-splash does not support systemd-boot yet" ]] ||
-    fail "no image for systemd-boot ($backends)" "$output"
+  output=$(build_hook $backends) || fail "an image for $backends" "$output"
+  [[ $output == "added: add_binary $fake_splashd" ]] ||
+    fail "an image for $backends" "$output"
 done
-pass "no image on a machine that boots systemd-boot or is switching to it"
+pass "builds an image on Limine, systemd-boot, and during a switch"
 
-output=$(build_hook limine) || fail "an image for Limine" "$output"
-[[ $output == "added: add_binary sway seatd seatd-launch quickshell" ]] || fail "an image for Limine" "$output"
-pass "an image for Limine"
+# Fails cleanly when omarchy-splashd is missing.
+chmod -x "$fake_splashd"
+if output=$(build_hook limine); then
+  fail "missing omarchy-splashd must fail build()" "$output"
+fi
+[[ $output == *"is missing"* ]] || fail "missing omarchy-splashd reports error" "$output"
+chmod +x "$fake_splashd"
+pass "fails build cleanly when omarchy-splashd is missing"
 
 # Runs build() end-to-end with stubbed mkinitcpio helpers to verify that
-# OMARCHY_SPLASH_NO_KMS=1 adds /usr/lib/omarchy-splash/no-kms via add_file /dev/null
-# and leaves it absent by default.
-sed "s|source=/usr/share/omarchy/default/splash|source=$ROOT/default/splash|" \
-  "$ROOT/etc/initcpio/install/omarchy-splash" >"$test_tmp/omarchy-splash"
-
+# OMARCHY_SPLASH_NO_KMS=1 adds /usr/lib/omarchy-splash/no-kms via add_file /dev/null,
+# leaves it absent by default, and installs the retained splash scripts and inputs.
 build_full_hook() {
   local no_kms=$1
   printf 'limine\n' >"$test_tmp/backends"
@@ -65,12 +73,14 @@ build_full_hook() {
     HOOKS=(base udev omarchy-splash)
     error() { echo "error: $*"; }
     warning() { :; }
-    map() { :; }
-    add_binary() { :; }
-    add_full_dir() { :; }
-    add_udev_rule() { :; }
-    add_symlink() { :; }
-    add_runscript() { :; }
+    add_binary() { echo "binary: $*"; }
+    add_module() { :; }
+    add_all_modules() { :; }
+    add_checked_modules() { :; }
+    add_full_dir() { echo "dir: $*"; }
+    add_udev_rule() { echo "udev: $*"; }
+    add_symlink() { echo "symlink: $1 -> $2"; }
+    add_runscript() { echo "runscript"; }
     add_file() {
       local dst=${2:-$1}
       [[ $1 == - ]] && cat >/dev/null
@@ -82,12 +92,67 @@ build_full_hook() {
 }
 
 output=$(build_full_hook 1)
+grep -qx "binary: $fake_splashd" <<<"$output" ||
+  fail "build adds omarchy-splashd binary" "$output"
+grep -qx "file: - -> /usr/lib/omarchy-splash/vconsole.conf (644)" <<<"$output" ||
+  fail "build adds generated vconsole.conf" "$output"
+for script in answer plymouth power-button session stop; do
+  grep -qx "file: $ROOT/default/splash/$script -> /usr/lib/omarchy-splash/$script (755)" <<<"$output" ||
+    fail "build adds retained splash script $script" "$output"
+done
+grep -qx "symlink: /usr/bin/plymouth -> /usr/lib/omarchy-splash/plymouth" <<<"$output" ||
+  fail "build symlinks /usr/bin/plymouth to the stand-in" "$output"
+grep -qx "udev: 60-input-id.rules" <<<"$output" ||
+  fail "build adds input-id udev rules for libinput" "$output"
+grep -qx "runscript" <<<"$output" ||
+  fail "build adds runscript" "$output"
 grep -qx "file: /dev/null -> /usr/lib/omarchy-splash/no-kms (644)" <<<"$output" ||
   fail "OMARCHY_SPLASH_NO_KMS=1 must add /usr/lib/omarchy-splash/no-kms directly" "$output"
-pass "adds no-kms marker when OMARCHY_SPLASH_NO_KMS=1 is set"
+pass "adds native daemon, retained inputs, and no-kms marker when OMARCHY_SPLASH_NO_KMS=1 is set"
 
 output=$(build_full_hook "")
 if grep -Fq "/usr/lib/omarchy-splash/no-kms" <<<"$output"; then
   fail "no-kms marker must be omitted by default" "$output"
 fi
 pass "omits no-kms marker by default"
+
+# add_omarchy_splash_dir bulk-copies static data directories, points chained
+# relative directory symlinks at the resolved target so they never dangle in
+# the image, and triggers mkinitcpio's add_* build-error trap when cp fails.
+mkdir -p "$test_tmp/copy/opt/xkb/sub" "$test_tmp/copy/share/X11" "$test_tmp/copy/buildroot"
+printf 'xkb-data\n' >"$test_tmp/copy/opt/xkb/sub/us"
+ln -s "$test_tmp/copy/opt/xkb" "$test_tmp/copy/share/xkb-current"
+ln -s ../xkb-current "$test_tmp/copy/share/X11/xkb"
+(
+  BUILDROOT="$test_tmp/copy/buildroot"
+  add_dir() { mkdir -p "$BUILDROOT$1"; }
+  add_symlink() { ln -sfn "$2" "$BUILDROOT$1"; }
+  error() { echo "error: $*" >&2; }
+  source "$test_tmp/omarchy-splash"
+  add_omarchy_splash_dir "$test_tmp/copy/share/X11/xkb"
+)
+link_target=$(readlink "$test_tmp/copy/buildroot$test_tmp/copy/share/X11/xkb")
+[[ $link_target == "$test_tmp/copy/opt/xkb" ]] ||
+  fail "add_omarchy_splash_dir points chained symlinks at the resolved target" "$link_target"
+[[ $(<"$test_tmp/copy/buildroot$link_target/sub/us") == "xkb-data" ]] ||
+  fail "add_omarchy_splash_dir copies target directory contents"
+pass "bulk-copies static splash data directories and resolves chained symlinks"
+
+mkdir -p "$test_tmp/copy/failsrc" "$test_tmp/copy/failroot"
+printf 'data\n' >"$test_tmp/copy/failsrc/file"
+copy_errors=$(
+  set +e
+  set -o functrace
+  declare -i _builderrors=0
+  trap '(( $? )) && [[ ${FUNCNAME[0]:-} == add_* ]] && (( ++_builderrors ))' RETURN
+  BUILDROOT="$test_tmp/copy/failroot"
+  # Create a file where the destination directory should be so cp -a fails even as root.
+  add_dir() { mkdir -p "$(dirname "$BUILDROOT$1")" && : >"$BUILDROOT$1"; }
+  error() { :; }
+  source "$test_tmp/omarchy-splash"
+  add_omarchy_splash_dir "$test_tmp/copy/failsrc" 2>/dev/null
+  printf '%d\n' "$_builderrors"
+)
+(( copy_errors >= 1 )) ||
+  fail "add_omarchy_splash_dir increments mkinitcpio's _builderrors on copy failure" "errors=$copy_errors"
+pass "reports splash data copy failures to mkinitcpio"

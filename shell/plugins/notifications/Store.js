@@ -31,8 +31,9 @@ function snapshot(n, key, urgencyEnum) {
   // The real source, and the body with the browser's origin anchor lifted off.
   // Detection scans the lifted body so Chrome does not offer to open the site
   // it announced itself with.
-  var id = Markup.identify(raw)
-  var found = Detect.scan(id.summary, id.body)
+  var plainBody = hints["omarchy-plain-body"] === true || hints["omarchy-plain-body"] === 1
+  var id = plainBody ? { source: raw.app, body: raw.body, summary: raw.summary } : Markup.identify(raw)
+  var found = plainBody ? {} : Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
   var actions = Security.parseExecActions(hints["omarchy-actions"])
@@ -54,6 +55,7 @@ function snapshot(n, key, urgencyEnum) {
     appIcon: Security.bounded(n.appIcon || named || n.desktopEntry, 256),
     summary: id.summary,
     body: id.body,
+    plainBody: plainBody,
     // What the sender sent, so a replay keeps the source anchor.
     rawBody: raw.body,
     source: id.source,
@@ -68,7 +70,7 @@ function snapshot(n, key, urgencyEnum) {
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -88,7 +90,7 @@ function applyTo(model, index, row) {
 // its text but opens a different file. The image does not: Chromium hands each
 // copy its own temporary file. Past the window, the same words are a second
 // message ("ok", an hour later), not a copy.
-var DUPLICATE_ROLES = ["app", "source", "summary", "body", "execArgv", "execActions"]
+var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions"]
 var DUPLICATE_WINDOW = 2
 
 function isDuplicate(row, shown) {
@@ -106,7 +108,7 @@ var RESTORE_GRACE = 20000
 // from the first row it sees and silently drops keys that row lacked, so every
 // row goes through normalise() and carries every field.
 var SHAPE = {
-  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "",
+  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
@@ -137,8 +139,13 @@ function normalise(row) {
   out.image = QSIMAGE.test(out.image) ? out.image : Security.localImagePath(out.image)
   // Derived fields are recomputed, never trusted: a stored row from an older
   // build picks up today's rendering and grouping rules.
-  out.bodyRich = Markup.render(out.body)
-  out.bodyLine = Markup.oneLine(out.body)
+  if (out.plainBody) {
+    out.bodyRich = Markup.escapeAll(out.body).replace(/\r?\n/g, "<br/>")
+    out.bodyLine = out.body.replace(/\s+/g, " ").trim()
+  } else {
+    out.bodyRich = Markup.render(out.body)
+    out.bodyLine = Markup.oneLine(out.body)
+  }
   out.groupKey = Markup.regroup(out)
   return out
 }
@@ -149,8 +156,7 @@ function restored(entry) {
   // persistable() drops the link so a stored entry cannot
   // assert capabilities. Recompute them from the text and re-validate. Codes
   // are not recomputed: a redacted entry has nothing left to find.
-  var found = Detect.scan(row.summary, row.body)
-  row.link = found.link
+  row.link = row.plainBody ? "" : Detect.scan(row.summary, row.body).link
   row = normalise(row)
   // A critical card, or a sticky one, still waits for whoever comes back.
   row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
@@ -180,7 +186,7 @@ var HISTORY_ROW_CHARS = 4096
 // links and images never persist, so a stored row cannot assert a
 // capability.
 var STORED = ["key", "originalId", "senderPid", "execArgv", "execActions", "glyph", "sticky", "app", "appIcon", "summary", "body",
-              "rawBody", "source", "groupKey", "urgency", "expireTimeout", "duration", "ts"]
+              "rawBody", "plainBody", "source", "groupKey", "urgency", "expireTimeout", "duration", "ts"]
 
 function storedSize(row) { return JSON.stringify(row).length }
 

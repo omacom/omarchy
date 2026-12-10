@@ -44,6 +44,40 @@ grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tm
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 
+# Headless, as install sets a language's font, it writes the configs and signals,
+# restarts and notifies nothing.
+mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
+printf '#!/bin/bash\necho "Maple Mono NF CN"\n' >"$tmp/headless-bin/fc-list"
+for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
+done
+chmod +x "$tmp/headless-bin/"*
+printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
+printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
+  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  fail "a headless font set writes the terminal configs and the monospace default"
+[[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
+pass "omarchy-font-set headless writes the font and touches no session"
+
+# The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
+# beside single-width ones, each once.
+mkdir -p "$tmp/list-bin"
+cat >"$tmp/list-bin/fc-list" <<'SH'
+#!/bin/bash
+[[ $2 == "-f" && $3 == '%{family[0]}\n' ]] || exit 1
+case $1 in
+:spacing=100) printf '%s\n' "JetBrainsMono Nerd Font" "Noto Color Emoji" "Omarchy" ;;
+:spacing=90) printf '%s\n' "Maple Mono NF CN" "Maple Mono NF CN" ;;
+esac
+SH
+chmod +x "$tmp/list-bin/fc-list"
+[[ $(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list") == $'JetBrainsMono Nerd Font\nMaple Mono NF CN' ]] ||
+  fail "the font list offers single and dual width monospace fonts once each" "$(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")"
+pass "the font list offers single and dual width monospace fonts once each"
+
 # Stub gsettings and treat foot as not running for omarchy-display-text-size
 # (after omarchy-font-set has run with the original pgrep=0 stub above).
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gsettings"

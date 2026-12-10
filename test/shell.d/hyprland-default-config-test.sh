@@ -7,7 +7,12 @@ require_command lua
 for newer_options in false true; do
   OMARCHY_NEWER_OPTIONS="$newer_options" lua - <<'LUA' || fail "look and feel loads before and after a Hyprland upgrade"
 local supported = os.getenv("OMARCHY_NEWER_OPTIONS") == "true"
-local newer = { ["misc.bell_sound"] = "default", ["misc.startup_hold_layer"] = "", ["cursor.hide_at_startup"] = false }
+local newer = {
+  ["misc.bell_sound"] = "default",
+  ["misc.startup_hold_layer"] = "",
+  ["misc.disable_watchdog_warning"] = false,
+  ["cursor.hide_at_startup"] = false,
+}
 local set = {}
 hl = {
   get_config = function(key)
@@ -30,10 +35,11 @@ hl = {
 dofile(os.getenv("ROOT") .. "/default/hypr/looknfeel.lua")
 assert(set["misc.bell_sound"] == (supported and "none" or nil))
 assert(set["misc.startup_hold_layer"] == (supported and "overlay:omarchy-background" or nil))
+assert(set["misc.disable_watchdog_warning"] == (supported or nil))
 assert(set["cursor.hide_at_startup"] == (supported or nil))
 LUA
 done
-pass "look and feel mutes bells, holds the splash's frame and hides the startup cursor only when the running compositor supports them"
+pass "look and feel applies optional startup settings only when the running compositor supports them"
 
 run_application_bindings() {
   local home="$1"
@@ -300,11 +306,12 @@ local function check(win)
 end
 
 local native = check({ class = "Gamedevtycoon64-bin", pid = game_pid, floating = false, fullscreen = 0, tags = {} })
-assert(#native == 2 and native[1].kind == "tag" and native[1].tag == "+steam-game", "native game not tagged")
-assert(native[2].kind == "fullscreen" and native[2].mode == "fullscreen" and native[2].action == "set", "native game not fullscreened")
+assert(#native == 3 and native[1].kind == "tag" and native[1].tag == "+steam-game", "native game not tagged")
+assert(native[2].kind == "tag" and native[2].tag == "+game", "native game not tagged as a game")
+assert(native[3].kind == "fullscreen" and native[3].mode == "fullscreen" and native[3].action == "set", "native game not fullscreened")
 
 local on_float_ws = check({ class = "Gamedevtycoon64-bin", pid = game_pid, floating = true, fullscreen = 0, tags = { "omarchy-mode-opened*" } })
-assert(#on_float_ws == 2 and on_float_ws[2].kind == "fullscreen", "native game on floating workspace not fullscreened")
+assert(#on_float_ws == 3 and on_float_ws[3].kind == "fullscreen", "native game on floating workspace not fullscreened")
 
 assert(#check({ class = "Gamedevtycoon64-bin", pid = game_pid, floating = true, fullscreen = 0, tags = {} }) == 0, "floating game dialog should stay floating")
 assert(#check({ class = "google-chrome", pid = game_pid, floating = false, fullscreen = 0, tags = { "chromium-based-browser*" } }) == 0, "browser launched from a game should be ignored")
@@ -314,3 +321,49 @@ assert(#check({ class = "steam_app_battlenet", pid = game_pid, floating = false,
 assert(#check({ class = "foot", pid = plain_pid, floating = false, fullscreen = 0, tags = {} }) == 0, "non-Steam window should be ignored")
 LUA
 pass "native Linux Steam games fullscreen on open without affecting dialogs or other apps"
+
+# games.lua keeps the touchpad live while typing and hides an idle cursor only
+# while a game window has focus, and puts back the configured values, including
+# a user's own disable_while_typing = false and their own cursor timeout.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "touchpad and cursor settings follow game focus"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local handlers, typing, cursor_timeout = {}, true, 0
+hl = {
+  window_rule = function() end,
+  on = function(event, fn) handlers[event] = fn end,
+  get_config = function(name)
+    if name == "cursor.inactive_timeout" then return cursor_timeout end
+    return typing
+  end,
+  config = function(c)
+    if c.input then typing = c.input.touchpad.disable_while_typing end
+    if c.cursor then cursor_timeout = c.cursor.inactive_timeout end
+  end,
+}
+require("default.hypr.helpers")
+require("default.hypr.apps.games")
+local focus = assert(handlers["window.active"], "games.lua did not subscribe to window.active")
+local game, other = { tags = { "game*" } }, { tags = {} }
+
+focus(game)
+assert(typing == false, "touchpad should stay live while typing in a game")
+assert(cursor_timeout > 0, "an idle cursor should hide in a game")
+focus(game)
+focus(other)
+assert(typing == true, "leaving a game should restore the configured value")
+assert(cursor_timeout == 0, "leaving a game should stop hiding the idle cursor")
+focus(nil)
+assert(typing == true, "an empty workspace is not a game")
+
+typing = false
+focus(game)
+focus(other)
+assert(typing == false, "a user's own disable_while_typing = false should survive leaving a game")
+
+cursor_timeout = 5
+focus(game)
+assert(cursor_timeout == 5, "a user's own cursor timeout should be kept in a game")
+focus(other)
+assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
+LUA
+pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
