@@ -58,7 +58,7 @@ assert_customized() {
   [[ $(cat "$OMARCHY_NORDVPN_DROP_IN_DST") == "[Service]" ]] || fail "$1" "$(cat "$OMARCHY_NORDVPN_DROP_IN_DST")"
 }
 
-grep -qx 'ExecStartPre=-/usr/bin/nm-online -s -q -t 15' "$ROOT/$drop_in" ||
+grep -qx 'ExecStartPre=-/usr/bin/timeout 15 /usr/bin/nm-online -s -q -t 15' "$ROOT/$drop_in" ||
   fail "the drop-in waits for NetworkManager startup, bounded and non-fatal"
 pass "the nordvpnd drop-in waits for NetworkManager at most 15 s"
 
