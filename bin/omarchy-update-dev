@@ -18,10 +18,36 @@ if [[ -z $upstream ]]; then
 fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.devCheckout)\e[0m"
-# A filtered fetch makes a full clone blobless once; git saves the filter, so
-# pulls then only fetch the file contents the new checkout needs.
-remote=$(git -C "$OMARCHY_PATH" for-each-ref --format='%(upstream:remotename)' "$(git -C "$OMARCHY_PATH" symbolic-ref -q HEAD)")
-if git -C "$OMARCHY_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$OMARCHY_PATH" config "remote.$remote.promisor" >/dev/null; then
-  git -C "$OMARCHY_PATH" fetch --filter=blob:none "$remote"
+if git -C "$OMARCHY_PATH" remote get-url upstream >/dev/null 2>&1; then
+  upstream_ref=$(git -C "$OMARCHY_PATH" symbolic-ref --quiet --short refs/remotes/upstream/HEAD || true)
+  if [[ -z $upstream_ref ]]; then
+    tracking_ref=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+    if [[ ${tracking_ref%%/*} == "upstream" ]]; then
+      upstream_ref=$tracking_ref
+    fi
+  fi
+  if [[ -z $upstream_ref ]]; then
+    echo "Error: cannot determine the default branch for the upstream remote." >&2
+    exit 1
+  fi
+
+  # Fetch the upstream mainline and merge it into the user's branch. On
+  # conflicting hunks, keep the local branch while taking non-conflicting
+  # upstream changes.
+  if ! git -C "$OMARCHY_PATH" config remote.upstream.promisor >/dev/null; then
+    git -C "$OMARCHY_PATH" fetch --filter=blob:none upstream
+  else
+    git -C "$OMARCHY_PATH" fetch upstream
+  fi
+  echo "Merging $upstream_ref into the local Omarchy branch (local changes win conflicts)."
+  git -C "$OMARCHY_PATH" merge --no-edit -X ours "$upstream_ref"
+else
+  # Installed upstream checkouts have no fork remote: keep their fast-forward
+  # update path. A filtered fetch makes a full clone blobless once; git saves
+  # the filter, so pulls then only fetch the file contents the new checkout needs.
+  remote=$(git -C "$OMARCHY_PATH" for-each-ref --format='%(upstream:remotename)' "$(git -C "$OMARCHY_PATH" symbolic-ref -q HEAD)")
+  if git -C "$OMARCHY_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$OMARCHY_PATH" config "remote.$remote.promisor" >/dev/null; then
+    git -C "$OMARCHY_PATH" fetch --filter=blob:none "$remote"
+  fi
+  git -C "$OMARCHY_PATH" pull --ff-only
 fi
-git -C "$OMARCHY_PATH" pull --ff-only
