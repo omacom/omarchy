@@ -8,7 +8,6 @@
 -- fullscreen windows are left alone: the user asked for those above everything.
 
 require("default.hypr.helpers")
-local paths = require("default.hypr.paths")
 
 -- The tag the titlebars plugin draws its added bar on (workspace-modes.lua).
 local TITLEBAR_TAG = "omarchy-titlebar"
@@ -45,86 +44,10 @@ local function added_titlebar_height(window)
   return 0
 end
 
--- Returns the body of the object stored under `key` in a JSON document, or
--- nil. String-aware, so braces inside values do not unbalance the scan.
-local function json_object_body(content, key)
-  local search = 1
-  local needle = '"' .. key .. '"'
-  while true do
-    local s, e = content:find(needle, search, true)
-    if not s then
-      return nil
-    end
-    search = e + 1
-    -- The key must be followed by a colon and an opening brace.
-    local rest = content:sub(e + 1)
-    local sep = rest:match("^%s*:%s*")
-    if sep and rest:sub(#sep + 1, #sep + 1) == "{" then
-      local pos = e + 1 + #sep -- index of the opening brace
-      local depth, in_string, escaped = 0, false, false
-      for i = pos, #content do
-        local ch = content:sub(i, i)
-        if in_string then
-          if escaped then
-            escaped = false
-          elseif ch == "\\" then
-            escaped = true
-          elseif ch == '"' then
-            in_string = false
-          end
-        elseif ch == '"' then
-          in_string = true
-        elseif ch == "{" then
-          depth = depth + 1
-        elseif ch == "}" then
-          depth = depth - 1
-          if depth == 0 then
-            return content:sub(pos + 1, i - 1)
-          end
-        end
-      end
-      return nil
-    end
-  end
-end
-
--- The bar edge comes from bar.position in ~/.config/omarchy/shell.json — the
--- same setting `omarchy bar position` writes — not the theme's shell.toml,
--- which moving the bar does not change. Defaults to "top", the shell's own
--- default.
-local function bar_position()
-  local file = io.open(paths.config_home .. "/omarchy/shell.json", "r")
-  if not file then
-    return "top"
-  end
-  local content = file:read("*a") or ""
-  file:close()
-
-  local body = json_object_body(content, "bar")
-  local position = body and body:match('"position"%s*:%s*"([^"]*)"')
-  if position == "bottom" or position == "left" or position == "right" then
-    return position
-  end
-  return "top"
-end
-
--- The strip the bar reserves on top of the given monitor, in logical pixels,
--- or 0 when there is no top bar to stay below: the bar hidden
--- (toggles/bar-off), or placed on another edge. Reading the monitor's
--- reserved area instead of the theme's size-horizontal picks up user size
--- overrides, font scaling and camera-cutout minimums, because the shell
--- sets the layer surface's exclusive zone to the thickness it drew.
+-- The strip the bar currently reserves on top of the given monitor, in
+-- logical pixels. The shell sets the layer surface's exclusive zone to the
+-- thickness it drew, so this also reflects visibility, edge and size changes.
 local function bar_top_inset(monitor)
-  local hidden = io.open(paths.state_home .. "/omarchy/toggles/bar-off", "r")
-  if hidden then
-    hidden:close()
-    return 0
-  end
-
-  if bar_position() ~= "top" then
-    return 0
-  end
-
   local reserved = monitor and monitor.reserved
   if type(reserved) == "table" then
     return tonumber(reserved.top) or 0
@@ -132,7 +55,7 @@ local function bar_top_inset(monitor)
   return tonumber(reserved) or 0
 end
 
-local function clamp_window(window)
+local function clamp_window(window, inset)
   if type(window) == "string" then
     -- Defensive: some callers may hand over a bare address.
     local address = window
@@ -155,7 +78,7 @@ local function clamp_window(window)
   if not monitor then
     return
   end
-  local inset = bar_top_inset(monitor)
+  inset = inset or bar_top_inset(monitor)
   if inset <= 0 then
     return
   end
@@ -177,6 +100,7 @@ end
 
 local last_active_address = ""
 local last_active_x, last_active_y
+local last_active_inset
 
 local function active_floating_window()
   local window = hl.get_active_window()
@@ -198,14 +122,16 @@ local function check_active_move()
   if not x or not y then
     return
   end
-  if window.address == last_active_address and x == last_active_x and y == last_active_y then
+  local inset = bar_top_inset(window.monitor)
+  if window.address == last_active_address and x == last_active_x and y == last_active_y and inset == last_active_inset then
     return
   end
 
   last_active_address = window.address
   last_active_x = x
   last_active_y = y
-  clamp_window(window)
+  last_active_inset = inset
+  clamp_window(window, inset)
 end
 
 -- Hyprland has no Lua event for interactive window motion. Keep a short
@@ -218,6 +144,7 @@ local function update_active_move_watcher()
   active_move_watcher:set_enabled(window ~= nil)
   last_active_address = ""
   last_active_x, last_active_y = nil, nil
+  last_active_inset = nil
   if window then
     check_active_move()
   end
