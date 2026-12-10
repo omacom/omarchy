@@ -8,6 +8,7 @@ shell_qml="$ROOT/shell/shell.qml"
 bar_qml="$ROOT/shell/plugins/bar/Bar.qml"
 plugin_shell_api="$ROOT/shell/services/PluginShellApi.qml"
 idle_service="$ROOT/shell/plugins/services/idle/Service.qml"
+dock_qml="$ROOT/shell/plugins/dock/Dock.qml"
 
 # Normalize horizontal and vertical whitespace so the wiring assertions survive
 # harmless QML reflow. The runtime fixture below behaviorally covers
@@ -130,6 +131,53 @@ qml_matches "$shell_qml" '"omarchy\.media": *\["omarchy\.osd"\]' ||
 qml_matches "$shell_qml" '"omarchy\.network": *\["omarchy\.speedtest", *"omarchy\.wifiqr"\]' ||
   fail "network clones cannot summon their existing auxiliary panels"
 pass "built-in service and widget clones retain narrow configuration and UI integration"
+
+qml_matches "$shell_qml" 'appLibrary: *shell\.manifestHasKind\( *manifest, *"menu" *\) *\|\| *shell\.pluginIsDockClone\( *manifest *\)' ||
+  fail "dock clones do not receive the application-library facade"
+qml_matches "$shell_qml" 'shellApi\.dockConfig *= *shell\.publicDockConfigFor\( *shellManifest, *shell\.shellConfig *\)' ||
+  fail "cloned dock configuration does not refresh"
+qml_matches "$dock_qml" 'shell *&& *shell\.dockConfig *\? *shell\.dockConfig *: *\(\{\}\)' ||
+  fail "the dock does not consume its scoped configuration"
+pass "dock clones receive the application library and a live dock configuration"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const fn = name => shellQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0]
+const ctx = {
+  Util: { isPlainObject: value => value !== null && typeof value === 'object' && !Array.isArray(value) }
+}
+ctx.shell = ctx
+vm.createContext(ctx)
+for (const name of ['manifestHasKind', 'pluginIsDockClone', 'publicDockConfigFor', 'pluginShellCapabilityProfile'])
+  vm.runInContext(fn(name), ctx)
+
+const config = { dock: { position: 'left', pinned: ['chromium'] }, idle: { lock: 300 } }
+const dockClone = { id: 'me.dock', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.dock' } }
+const idleClone = { id: 'me.idle', kinds: ['service'], omarchy: { clonedFrom: 'omarchy.idle' } }
+const ordinary = { id: 'example.service', kinds: ['service'] }
+
+const snapshot = ctx.publicDockConfigFor(dockClone, config)
+assertDeepEqual(snapshot, config.dock, 'a dock clone reads the dock configuration')
+snapshot.pinned.push('evil')
+assertDeepEqual(config.dock.pinned, ['chromium'], 'a dock clone receives a detached dock configuration')
+assertDeepEqual(ctx.publicDockConfigFor(ordinary, config), {}, 'ordinary plugins do not read the dock configuration')
+assertDeepEqual(ctx.publicDockConfigFor(idleClone, config), {}, 'other clones do not read the dock configuration')
+assert(
+  ctx.pluginShellCapabilityProfile(dockClone, true, false) !== ctx.pluginShellCapabilityProfile(ordinary, true, false),
+  'dropping clonedFrom omarchy.dock revokes the cached dock-clone facade'
+)
+
+// Every application-library call the dock makes must exist on the facade a
+// clone receives, or the clone's icons, clicks, and app grid stop working.
+const facade = fs.readFileSync(path.join(root, 'shell/services/PluginAppLibraryApi.qml'), 'utf8')
+const dockSources = ['Dock.qml', 'AppGrid.qml']
+  .map(file => fs.readFileSync(path.join(root, 'shell/plugins/dock', file), 'utf8')).join('\n')
+const missing = [...new Set([...dockSources.matchAll(/appLibrary\.(\w+)\(/g)].map(match => match[1]))]
+  .filter(method => !new RegExp(`function ${method}\\(`).test(facade))
+assertDeepEqual(missing, [], 'the application-library facade covers every call the dock makes')
+JS
 
 qml_matches "$shell_qml" 'shell\.serviceFor\( *shell\.pluginRegistry\.resolveEnabledId\( *id *\) *\)' ||
   fail "narrow first-party service proxies do not resolve enabled clones"

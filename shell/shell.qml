@@ -428,6 +428,17 @@ ShellRoot {
     return JSON.parse(JSON.stringify(idle))
   }
 
+  function pluginIsDockClone(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    return !!metadata && String(metadata.clonedFrom || "") === "omarchy.dock"
+  }
+
+  function publicDockConfigFor(manifest, config) {
+    if (!shell.pluginIsDockClone(manifest)) return ({})
+    var dock = config && Util.isPlainObject(config.dock) ? config.dock : ({})
+    return JSON.parse(JSON.stringify(dock))
+  }
+
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
@@ -489,7 +500,10 @@ ShellRoot {
       _iconSource: function(icon) { return shell.appLibrary.iconSource(icon) },
       _refreshIcons: function() { shell.appLibrary.refreshIcons() },
       _launch: function(desktopId, name) { shell.appLibrary.launch(desktopId, name) },
-      _remove: function(desktopId, name) { shell.appLibrary.remove(desktopId, name) }
+      _remove: function(desktopId, name) { shell.appLibrary.remove(desktopId, name) },
+      _refreshVersions: function() { shell.appLibrary.refreshVersions() },
+      _version: function(entry) { return shell.appLibrary.version(entry) },
+      _dockClickMode: function(desktopId) { return shell.appLibrary.dockClickMode(desktopId) }
     })
     if (!api) return null
     var next = ({})
@@ -610,7 +624,8 @@ ShellRoot {
     return [
       allowOwnService ? "own-service" : "no-own-service",
       barCapabilities ? "bar" : "no-bar",
-      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu"
+      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu",
+      shell.pluginIsDockClone(manifest) ? "dock" : "no-dock"
     ].join("|")
   }
 
@@ -683,11 +698,13 @@ ShellRoot {
 
     var api = pluginShellApiComponent.createObject(null, {
       pluginId: key,
-      appLibrary: shell.manifestHasKind(manifest, "menu")
+      appLibrary: shell.manifestHasKind(manifest, "menu") || shell.pluginIsDockClone(manifest)
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
+      dockConfig: shell.publicDockConfigFor(manifest, shell.shellConfig),
+      defaultDockConfig: shell.publicDockConfigFor(manifest, shell.defaultsConfig),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -956,6 +973,8 @@ ShellRoot {
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.dockConfig = shell.publicDockConfigFor(shellManifest, shell.shellConfig)
+      shellApi.defaultDockConfig = shell.publicDockConfigFor(shellManifest, shell.defaultsConfig)
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()

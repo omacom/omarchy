@@ -1,8 +1,8 @@
 import QtQuick
 
-// Detached application-library capability for third-party menus. Callbacks
-// expose the supported app-list operations without retaining AppLibrary or its
-// ShellRoot parent in the plugin-visible object graph.
+// Detached application-library capability for third-party menus and dock
+// clones. Callbacks expose the supported app-list operations without retaining
+// AppLibrary or its ShellRoot parent in the plugin-visible object graph.
 QtObject {
   required property string ownerPluginId
 
@@ -16,6 +16,9 @@ QtObject {
   property var _refreshIcons: null
   property var _launch: null
   property var _remove: null
+  property var _refreshVersions: null
+  property var _version: null
+  property var _dockClickMode: null
 
   function entryName(entry) {
     return _entryName ? _entryName(entry) : ""
@@ -43,5 +46,17 @@ QtObject {
 
   function remove(desktopId, name) {
     if (_remove) _remove(String(desktopId || ""), String(name || ""))
+  }
+
+  function refreshVersions() {
+    if (_refreshVersions) _refreshVersions()
+  }
+
+  function version(entry) {
+    return _version ? _version(entry) : ""
+  }
+
+  function dockClickMode(desktopId) {
+    return _dockClickMode ? _dockClickMode(String(desktopId || "")) : ""
   }
 }
