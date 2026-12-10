@@ -611,4 +611,9 @@ const dice = providers[2]
 assertEqual(answers.fromProviders([web, dice], 'roll d6', null, true).source, 'dice', 'a regular answer beats a fallback, whatever the order')
 assertEqual(answers.fromProviders([web, dice], 'firefox', null, false), null, 'a fallback stays hidden while rows match')
 assertEqual(answers.fromProviders([web, dice], 'firefox', null, true).source, 'web', 'a fallback answers when no row matched')
+const dates = { id: 'dates', object: { answer: () => null, pending: q => q === 'days until chr' ? 'A holiday…' : null } }
+assertEqual(answers.providerAnswer([web, dates], 'days until chr', null, true), null, 'a fallback waits while a provider\'s question is still being typed')
+assertEqual(answers.providerAnswer([web], '8 + 3 *', null, true), null, 'a fallback waits while a calculation is still being typed')
+assertEqual(answers.providerAnswer([web, dates], 'how to center a div', null, true).fallback, true, 'a fallback answers once nothing is pending, marked as one')
+assertEqual(answers.providerAnswer([web, dice], 'roll d6', null, false).source, 'dice', 'a regular provider answer shows whether or not rows matched')
 JS

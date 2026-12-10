@@ -128,9 +128,10 @@ Item {
     : null
 
   // _tick is only read so the binding above re-asks providers each minute.
-  // A fallback answer ("Search the web for …") only stands in when no row matched.
+  // A fallback answer ("Search the web for …") only stands in when no row
+  // matched and nothing is still being typed (Answers.providerAnswer).
   function providerAnswer(text, noRows, _tick) {
-    return Answers.fromProviders(root.answerProviders, text, root.answerProviderFailed, noRows)
+    return Answers.providerAnswer(root.answerProviders, text, root.answerProviderFailed, noRows)
   }
 
   // A question still being typed ("8 + 3 *"). The card
@@ -217,8 +218,9 @@ Item {
 
   // The pending hint each kind of answer belongs to: a dimmed "11" shouldn't
   // linger once the text has turned into a plugin's question.
+  // A fallback ("Search the web for …") never lingers: it answered no question.
   function answerHint(a) {
-    if (!a) return ""
+    if (!a || a.fallback) return ""
     return a.kind === "plugin" ? "plugin" : "number"
   }
 

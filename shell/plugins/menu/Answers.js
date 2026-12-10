@@ -384,15 +384,14 @@ function providerAction(value) {
   return argv[0] ? argv : null
 }
 
-// The first provider with an answer wins:
-// { kind: "plugin", source, text, detail, copy, swatch, live, action }.
-// An answer marked fallback ("Search the web for …") counts only when
-// allowFallback is set (the menu passes it when no row matched), and only
-// after every provider's regular answer.
-function fromProviders(providers, query, onError, allowFallback) {
+// Every provider is asked in order; the first regular answer and the first
+// fallback answer are kept: { regular, fallback }, each
+// { kind: "plugin", source, text, detail, copy, swatch, live, action } or null
+// (a fallback also carries fallback: true).
+function collectFromProviders(providers, query, onError) {
+  var found = { regular: null, fallback: null }
   query = String(query || "").trim()
-  if (!query) return null
-  var fallback = null
+  if (!query) return found
   for (var i = 0; i < (providers || []).length; i++) {
     var p = providers[i]
     if (!p || !p.object || typeof p.object.answer !== "function") continue
@@ -405,11 +404,32 @@ function fromProviders(providers, query, onError, allowFallback) {
       var copy = providerString(result.copy)
       var answer = { kind: "plugin", source: String(p.id || ""), text: text, detail: providerString(result.detail), copy: copy || text,
                      swatch: providerSwatch(result.swatch), live: result.live === true, action: providerAction(result.action) }
-      if (result.fallback !== true) return answer
-      if (allowFallback && !fallback) fallback = answer
+      if (result.fallback !== true) { found.regular = answer; return found }
+      answer.fallback = true
+      if (!found.fallback) found.fallback = answer
     } catch (e) { if (onError) onError(p, e) }
   }
-  return fallback
+  return found
+}
+
+// The first provider with an answer wins. An answer marked fallback ("Search
+// the web for …") counts only when allowFallback is set, and only after every
+// provider's regular answer.
+function fromProviders(providers, query, onError, allowFallback) {
+  var found = collectFromProviders(providers, query, onError)
+  return found.regular || (allowFallback ? found.fallback : null)
+}
+
+// What the menu shows from providers. A fallback stands in only when no row
+// matched (noRows) and nothing is still being typed toward a real answer:
+// "8 + 3 *" or a provider's "days until chr" keeps its placeholder rather than
+// turning into a web search a keystroke before the answer arrives.
+function providerAnswer(providers, query, onError, noRows) {
+  var found = collectFromProviders(providers, query, onError)
+  if (found.regular) return found.regular
+  if (!noRows || !found.fallback) return null
+  if (pending(query) || pendingFromProviders(providers, query, onError)) return null
+  return found.fallback
 }
 
 // A provider's pending(query) may return true (show the generic placeholder) or a
@@ -438,5 +458,5 @@ function answer(text) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { answer: answer, pending: pending, fromProviders: fromProviders, pendingFromProviders: pendingFromProviders }
+  module.exports = { answer: answer, pending: pending, fromProviders: fromProviders, providerAnswer: providerAnswer, pendingFromProviders: pendingFromProviders }
 }
