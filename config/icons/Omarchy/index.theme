@@ -1,0 +1,11 @@
+[Icon Theme]
+Name=Omarchy
+Comment=Omarchy application icons with Papirus fallbacks
+Inherits=hicolor,Papirus-Dark
+Directories=scalable/apps
+
+[scalable/apps]
+Size=48
+Type=Scalable
+MinSize=16
+MaxSize=512
