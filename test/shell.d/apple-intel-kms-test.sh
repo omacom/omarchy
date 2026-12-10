@@ -43,14 +43,10 @@ cat > "$fixture/bin/lspci" <<'STUB'
 [[ $* == "-Dn" ]] || exit 2
 cat "$FIXTURE/pci_numeric"
 STUB
-cat > "$fixture/bin/limine-mkinitcpio" <<'STUB'
+cat > "$fixture/bin/omarchy-boot-rebuild" <<'STUB'
 #!/bin/bash
 printf 'rebuild\n' >> "$FIXTURE/rebuild.log"
 [[ ! -f $FIXTURE/fail_rebuild ]]
-STUB
-cat > "$fixture/bin/omarchy-cmd-present" <<'STUB'
-#!/bin/bash
-[[ ! -f $FIXTURE/command_missing ]]
 STUB
 cat > "$fixture/bin/omarchy-notification-dismiss" <<'STUB'
 #!/bin/bash
@@ -65,7 +61,7 @@ limine_dropin="$fixture/etc/limine-entry-tool.d/apple-intel-edp.conf"
 
 reset_fixture() {
   rm -rf "$fixture/etc" "$fixture/var" "$fixture/state"
-  rm -f "$fixture/privileged.log" "$fixture/rebuild.log" "$fixture/fail_rebuild" "$fixture/command_missing"
+  rm -f "$fixture/privileged.log" "$fixture/rebuild.log" "$fixture/fail_rebuild"
   rm -f "$fixture/pci_failed"
   printf 'Apple Inc.\n' > "$fixture/sys_vendor"
   printf '0000:00:02.0 0300: 8086:0d26 (rev 0a)\n0000:00:1b.0 0403: 8086:8c20\n' > "$fixture/pci_numeric"
@@ -128,12 +124,6 @@ assert_rebuilds 1 "existing i915 drop-in without success marker still rebuilds"
 cmp -s "$mkinit_dropin" "$fixture/expected-mkinit" || fail "existing mkinitcpio drop-in is preserved"
 cmp -s "$limine_dropin" "$fixture/expected-limine" || fail "existing limine drop-in is preserved"
 pass "existing drop-ins remain unchanged"
-
-reset_fixture
-touch "$fixture/command_missing"
-run_migrate
-[[ ! -e $machine_marker && ! -e $fixture/rebuild.log ]] || fail "unavailable rebuild command records no machine success"
-pass "unavailable rebuild command records no machine success"
 
 run_install() {
   OMARCHY_PATH="$fixture/repo" bash -euo pipefail -c 'source "$FIXTURE/install.sh"'

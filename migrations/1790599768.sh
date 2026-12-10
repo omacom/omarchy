@@ -15,8 +15,14 @@ MODULES+=(i915)
 DROPIN
 fi
 
-if [[ ! -f $rebuild_marker ]] && omarchy-cmd-present limine-mkinitcpio; then
-  sudo limine-mkinitcpio
+# omarchy-boot-rebuild covers Limine and systemd-boot, and fails when Limine reports
+# a kernel it could not rebuild but exits 0. The marker keeps a second user's run from
+# rebuilding again, while a missing marker still retries an interrupted rebuild.
+if [[ ! -f $rebuild_marker ]]; then
+  if ! sudo omarchy-boot-rebuild; then
+    echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
+    exit 1
+  fi
   sudo mkdir -p /var/lib/omarchy/migrations
   sudo touch "$rebuild_marker"
 fi
