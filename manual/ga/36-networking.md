@@ -1,33 +1,33 @@
 # Líonrú
 
-Chun dul ar Wi-Fi, cliceáil an deilbhín líonra sa [barra barr](09-the-top-bar.md) nó brúigh `Super + Ctrl + N`. Déanann an painéal sin scanadh le haghaidh líonraí Wi-Fi, taispeánann sé láidreacht an chomhartha, agus ceanglaíonn sé. Ní theastaíonn dada ar chor ar bith ó Ethernet: plugáil isteach é agus oibríonn sé.
+Chun dul ar Wi-Fi, cliceáil ar an deilbhín líonra sa [barra barr](09-the-top-bar.md) nó brúigh `Super + Ctrl + N`. Scanann an painéal sin líonraí Wi-Fi, taispeánann sé neart an chomhartha, agus ceanglaíonn sé. Ní theastaíonn dada ó Ethernet: plugáil isteach é agus oibríonn sé.
 
-Más fearr leat fanacht sa teirminéal, tugann `nmtui` na rialuithe céanna duit, agus tá grúpa orduithe `omarchy network` ann freisin, atá clúdaithe [thíos](#networking-from-the-terminal). Taobh thiar de ar fad tá NetworkManager, an tseirbhís líonraithe caighdeánach Linux.
+Más fearr leat fanacht sa teirminéal, tugann `nmtui` na rialuithe céanna duit, agus tá grúpa orduithe `omarchy network` ann freisin, a chlúdaítear [thíos](#networking-from-the-terminal). Taobh thiar de ar fad tá NetworkManager, an tseirbhís líonraithe chaighdeánach Linux.
 
-## Ag síniú isteach ar Wi-Fi óstáin agus aerfoirt
+## Sínithe isteach i Wi-Fi óstáin agus aerfoirt
 
-Is minic a ligeann óstáin, aerfoirt, agus siopaí caife duit dul isteach ar a Wi-Fi ach cuireann siad bac ar an idirlíon go dtí go mbeidh tú sínithe isteach nó go mbeidh a gcuid téarmaí glactha agat ar leathanach gréasáin. Tugann Omarchy faoi deara nuair a dhéanann líonra é sin.
+Is minic a ligeann óstáin, aerfoirt, agus siopaí caife duit dul isteach ar a Wi-Fi ach cuireann siad bac ar an idirlíon go dtí go mbeidh tú sínithe isteach nó go mbeidh a dtéarmaí glactha agat ar leathanach gréasáin. Tugann Omarchy faoi deara nuair a dhéanann líonra é sin.
 
 1. Ceangail leis an líonra mar is gnách ón bpainéal líonra (`Super + Ctrl + N`).
-2. Tá an líonra marcáilte _Síniú isteach ag teastáil_, agus taispeánann an painéal cnaipe _Sínigh isteach sa líonra_. Cliceáil é.
+2. Tá an líonra marcáilte _Sínithe isteach riachtanach_, agus taispeánann an painéal cnaipe _Sínigh isteach sa líonra_. Cliceáil é.
 3. Osclaíonn leathanach sínithe isteach an líonra i bhfuinneog bheag ar snámh. Sínigh isteach nó glac leis na téarmaí.
-4. Dúnann an fhuinneog leis féin a luaithe a bhíonn tú ar líne.
+4. Dúnann an fhuinneog léi féin nuair a bhíonn tú ar líne.
 
-Má úsáideann tú nód imeachta [Tailscale](#tailscale), cuireann Omarchy ar sos é fad a bhíonn tú ag síniú isteach, mar nach féidir an leathanach sínithe isteach a bhaint amach tríd an tollán, agus casann sé an nód imeachta céanna ar ais air a luaithe a bhíonn tú ar líne. Insíonn fógra duit nuair a dhéanann sé an dá rud.
+Má úsáideann tú nód éalaithe [Tailscale](#tailscale), cuireann Omarchy ar sos é agus tú ag sínithe isteach, mar nach féidir an leathanach sínithe isteach a bhaint amach tríd an tollán, agus casann sé an nód éalaithe céanna ar ais air nuair a bhíonn tú ar líne. Insíonn fógra duit nuair a dhéanann sé an dá rud.
 
-Más é _Rochtain theoranta ar an idirlíon_ a deir an painéal ina áit sin, níl aon leathanach sínithe isteach le tairiscint ag an líonra. Tá sé ceangailte, ach níl an t-idirlíon taobh thiar de ag freagairt.
+Má deir an painéal _Rochtain theoranta ar an idirlíon_ ina ionad sin, níl aon leathanach sínithe isteach le tairiscint ag an líonra. Tá sé ceangailte, ach níl an t-idirlíon taobh thiar de ag freagairt.
 
 ## Do Wi-Fi a roinnt
 
-Seachas pasfhocal fada a léamh os ard, rith _Socrú > Líonra > QR Code_ sa roghchlár Omarchy (`Super + Space`) fad a bhíonn tú ar Wi-Fi. Cuireann sé sin cód QR ar an scáileán ar féidir le haon cheamara fóin é a scanadh chun dul isteach. Tá sé ar cheann de na rudaí sin a úsáidfidh tú níos mó ná mar a bheifeá ag súil leis a luaithe a bhíonn a fhios agat go bhfuil sé ann.
+Seachas pasfhocal fada a léamh os ard, rith _Socrú > Líonra > Cód QR_ sa roghchlár Omarchy (`Super + Space`) agus tú ar Wi-Fi. Cuireann sé sin cód QR ar an scáileán ar féidir le ceamara fóin ar bith é a scanadh chun dul isteach. Tá sé ar cheann de na rudaí sin a úsáidfidh tú níos mó ná mar a shílfeá nuair a bhíonn a fhios agat go bhfuil sé ann.
 
 Má theastaíonn an pasfhocal féin uait i ndáiríre, priontálann `omarchy network password <interface>` é.
 
 ## Wi-Fi oibre agus ollscoile
 
-Maidir le eduroam nó Wi-Fi oibre, lean treoracha socraithe Linux d'institiúide. Úsáid an phróifíl cheangail a sholáthraíonn sé, nó cumraigh an modh fíordheimhnithe, an teastas iontaofa, agus an t-ainm freastalaí a shonraíonn sé in NetworkManager.
+Le haghaidh eduroam nó Wi-Fi oibre, lean treoracha socraithe Linux d'institiúide. Úsáid an phróifíl cheangail a sholáthraíonn sé, nó cumraigh an modh fíordheimhnithe, an teastas iontaofa, agus an t-ainm freastalaí a shonraíonn sé i NetworkManager.
 
-Is féidir le painéal líonra Omarchy agus a ordú Wi-Fi próifíl PEAP/MSCHAPv2 a chruthú ó ainm úsáideora agus ó phasfhrás. Fágann an dá cheann socruithe teastais an fhreastalaí bán, mar sin ní féidir le do ríomhaire a fhíorú gur le d'institiúid an líonra.
+Is féidir leis an bpainéal líonra Omarchy agus lena ordú Wi-Fi próifíl PEAP/MSCHAPv2 a chruthú ó ainm úsáideora agus ó phasfhrása. Fágann an dá cheann socruithe teastais an fhreastalaí folamh, mar sin ní féidir le do ríomhaire a fhíorú gur le d'institiúid an líonra.
 
 ## Líonraí folaithe
 
@@ -37,7 +37,7 @@ Ní bheidh líonra nach gcraolann a ainm sa liosta, mar sin téann tú isteach a
 nmcli --ask device wifi connect "Basement" hidden yes
 ```
 
-Má iarrtar ort, cuir isteach an pasfhocal Wi-Fi. Sábhálann NetworkManager an ceangal don chéad uair eile.
+Má iarrtar ort, cuir isteach pasfhocal an Wi-Fi. Sábhálann NetworkManager an ceangal don chéad uair eile.
 
 ## IP statach ar Ethernet
 
@@ -47,60 +47,60 @@ Faigheann Ethernet a sheoladh go huathoibríoch. Má theastaíonn ceann seasta u
 omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.1.1
 ```
 
-Cuireann `omarchy network ethernet dhcp` seoladh uathoibríoch ar ais, agus taispeánann `omarchy network ethernet status` luas an naisc agus an seoladh reatha. Má shocraíonn tú DNS le `--dns`, coinníonn an phróifíl sreangaithe an socrú sin. Chun DNS uathoibríoch a chur ar ais ar fud an chórais, roghnaigh _Socrú > Líonra > DNS > DHCP_.
+Athshocraíonn `omarchy network ethernet dhcp` seoladh uathoibríoch, agus taispeánann `omarchy network ethernet status` luas an naisc agus an seoladh reatha. Má shocraíonn tú DNS le `--dns`, coinníonn an phróifíl shreangaithe an socrú sin. Chun DNS uathoibríoch a athshocrú ar fud an chórais, roghnaigh _Socrú > Líonra > DNS > DHCP_.
 
 ## Líonrú ón teirminéal
 
-Tá ordú ann do gach rud a dhéanann an painéal líonra, agus is é sin a úsáideann do ghníomhaire freisin:
+Tá ordú ag gach rud a dhéanann an painéal líonra, agus is é sin a úsáideann d'agent freisin:
 
 | Ordú | Cad a dhéanann sé |
 | --- | --- |
 | `omarchy network wifi status` | Raidió, ceangal, comhartha, banda, agus IP |
 | `omarchy network wifi list --rescan` | Líonraí in aice láimhe (`--known` do chinn shábháilte) |
-| `omarchy network wifi connect <ssid>` | Dul isteach ar líonra |
+| `omarchy network wifi connect <ssid>` | Dul isteach i líonra |
 | `omarchy network wifi disconnect` | An líonra reatha a fhágáil |
 | `omarchy network wifi forget <ssid>` | Líonra sábháilte a scriosadh |
 | `omarchy network wifi on`, `off`, `toggle` | An raidió Wi-Fi |
-| `omarchy network ethernet status` | Comhéadain sreangaithe, luas naisc, agus IP |
+| `omarchy network ethernet status` | Comhéadain shreangaithe, luas naisc, agus IP |
 | `omarchy network ethernet static`, `dhcp` | Seoladh seasta nó uathoibríoch |
 
-Cuir `--json` leis an gcuid is mó acu le haghaidh aschuir is féidir le script a léamh.
+Cuir `--json` le formhór acu le haghaidh aschur is féidir le script a léamh.
 
 ## DNS
 
-Úsáideann Omarchy cibé DNS a thugann do líonra amach thar DHCP. Is féidir leat é sin a shárú don mheaisín ar fad faoi _Socrú > Líonra > DNS_, áit a bhfuil Cloudflare agus Google cliceáil amháin ar shiúl. Roghnaigh _Custom_ chun do chuid freastalaithe féin a chlóscríobh isteach.
+Úsáideann Omarchy cibé DNS a thugann do líonra amach thar DHCP. Is féidir leat é sin a shárú don mheaisín ar fad faoi _Socrú > Líonra > DNS_, áit a bhfuil Cloudflare agus Google cliceáil amháin ar shiúl. Roghnaigh _Saincheaptha_ chun do fhreastalaithe féin a chlóscríobh isteach.
 
 Ón teirminéal, priontálann `omarchy dns` an soláthraí reatha agus socraíonn `omarchy dns Cloudflare` ceann.
 
-## An banda Wi-Fi a phionnáil
+## Banda Wi-Fi a phionnáil
 
-Má chuireann do ródaire 2.4GHz, 5GHz, agus 6GHz ar an ainm líonra céanna, cloífidh do ríomhaire glúine leis an gceann mall uaireanta. Taispeánann `omarchy network band` cén banda a bhfuil tú air, agus pionnálann `omarchy network band 5` é. Úsáid `auto` chun ligean dó roghnú arís.
+Má chuireann do ródaire 2.4GHz, 5GHz, agus 6GHz ar an ainm líonra céanna, cloífidh do ríomhaire glúine leis an gceann mall uaireanta. Taispeánann `omarchy network band` cén banda ar a bhfuil tú, agus pionnálann `omarchy network band 5` é. Úsáid `auto` chun ligean dó roghnú arís.
 
-Pionnálann sé seo an banda seachas pointe rochtana ar leith, mar sin leanann tú ar aghaidh ag fánaíocht idir APanna mar is gnách.
+Pionnálann sé seo an banda seachas pointe rochtana ar leith, mar sin coinníonn tú ag fánaíocht idir APanna mar is gnách.
 
-## Cén luas atá ann?
+## Cé chomh tapa is atá sé?
 
-Tomhaiseann _Truicear > Tástáil Luais > Tástáil Luais Líonra_ do luas iarbhír suas agus síos le dhá dhiail. Ón teirminéal is é `omarchy network speedtest down` nó `up` é. Tomhaiseann sé i gcoinne sheirbhís Omarchy féin agus ní áiríonn sé ach a aistrithe tástála féin, mar sin is féidir le híoslódálacha eile atá ag rith ag an am céanna an toradh a mhoilliú ach ní chuirtear leis é. (Tá tástáil luais diosca ina suí in aice leis sa roghchlár sin, má tá tú ag tagarmharcáil an scrogaill eile.)
+Tomhaiseann _Spreag > Tástáil Luais > Tástáil Luais Líonra_ do luas iarbhír suas agus síos le péire dhiaileanna. Ón teirminéal is é `omarchy network speedtest down` nó `up` é. Tomhaiseann sé in aghaidh sheirbhís Omarchy féin agus ní áiríonn sé ach a aistrithe tástála féin, mar sin is féidir le híoslódálacha eile atá ar siúl ag an am céanna an toradh a mhoilliú ach ní chuirtear leis é. (Tá tástáil luais diosca ina suí in aice leis sa roghchlár sin, má tá tú ag tagarmharcáil an scrogaill eile.)
 
 ## Ainm nua a chur ar do ríomhaire
 
-Is é ainm do ríomhaire an rud a fheiceann meaisíní eile ar an líonra agus in Tailscale. Roghnaigh tú é le linn an tsocraithe, agus athraíonn tú é le _Socrú > Líonra > Hostname_ sa roghchlár Omarchy, nó `omarchy setup hostname workshop` i teirminéal.
+Is é ainm do ríomhaire a fheiceann meaisíní eile ar an líonra agus i Tailscale. Roghnaigh tú é le linn na suiteála, agus athraíonn tú é le _Socrú > Líonra > Óstainm_ sa roghchlár Omarchy, nó `omarchy setup hostname workshop` i teirminéal.
 
 Is féidir le hainm litreacha, uimhreacha, agus fleiscíní a úsáid, suas le 63 carachtar, agus ní féidir leis tosú ná críochnú le fleiscín.
 
 ## An balla dóiteáin
 
-Tá an balla dóiteáin ar siúl de réir réamhshocraithe agus cuireann sé bac ar gach trácht isteach, le heisceacht amháin: port 53317, mar sin oibríonn comhroinnt comhad LocalSend (féach [GUIanna](20-guis.md)) díreach as an mbosca.
+Tá an balla dóiteáin ar siúl de réir réamhshocraithe agus cuireann sé bac ar gach trácht isteach, le heisceacht amháin: port 53317, mar sin oibríonn comhroinnt comhad LocalSend (féach [GUIs](20-guis.md)) díreach as an mbosca.
 
-Tá SSH, chun logáil isteach ar an meaisín seo go cianda, múchta go dtí go gcasann tú air é le _Socrú > Slándáil > SSHD_, a thosaíonn an tseirbhís, a osclaíonn port 22 le teorainn ráta i gcoinne brúidiúlachta, agus a údaraíonn eochair. Tá Docker faoi ghlas freisin, mar sin ní féidir le coimeádáin iad féin a nochtadh don domhan de thaisme. Féach [slándáil](49-security.md#the-firewall) don scéal ar fad.
+Tá SSH, chun logáil isteach sa mheaisín seo go cianda, múchta go dtí go gcasann tú air é le _Socrú > Slándáil > SSH > Ceadaigh Logálacha SSH_, a thosaíonn an tseirbhís, a osclaíonn port 22 ráta-theoranta in aghaidh ionsaí brúidiúil, agus a údaraíonn eochair. Tá Docker faoi ghlas freisin, mar sin ní féidir le coimeádáin iad féin a nochtadh don domhan de thaisme. Féach [slándáil](49-security.md#the-firewall) don scéal ar fad.
 
 ## Tailscale
 
-Is VPN mogalra é [Tailscale](https://tailscale.com/) a fhágann go bhfuil sé simplí agus slán do chuid ríomhairí agus freastalaithe ar fad a bhaint amach thar an idirlíon. Suiteáil é le _Suiteáil > Seirbhís > Tailscale_.
+Is VPN mogalra é [Tailscale](https://tailscale.com/) a fhágann go bhfuil sé simplí agus slán do ríomhairí agus freastalaithe ar fad a bhaint amach thar an idirlíon. Suiteáil é le _Suiteáil > Seirbhís > Tailscale_.
 
-Tugann sé sin painéal Tailscale duit sa bharra barr, a cheanglaíonn agus a dhícheanglaíonn do tailnet (ainm Tailscale ar do líonra príobháideach meaisíní), a athraíonn cuntais, agus a roghnaíonn nód imeachta. Taispeántar do chuid meaisíní féin agus réigiúin Mullvad araon sa liosta sin.
+Tugann sé sin painéal Tailscale duit sa bharra barr, a cheanglaíonn agus a dhícheanglaíonn do tailnet (ainm Tailscale ar do líonra príobháideach meaisíní), a athraíonn cuntais, agus a roghnaíonn nód éalaithe. Taispeántar do mheaisíní féin agus réigiúin Mullvad sa liosta sin.
 
-Brabhsálann an painéal do chuid meaisíní freisin, agus is ann a chónaíonn Taildrop, seoladh comhad Tailscale:
+Brabhsálann an painéal do mheaisíní freisin, agus is ann a chónaíonn Taildrop, seoladh comhad Tailscale:
 
 | Eochair | Ar an meaisín roghnaithe |
 | --- | --- |
@@ -109,9 +109,9 @@ Brabhsálann an painéal do chuid meaisíní freisin, agus is ann a chónaíonn 
 | `n` | Cóipeáil a ainm |
 | `d` | Cóipeáil a ainm DNS iomlán |
 
-Is é an coibhéis teirminéil ná `omarchy tailscale send <machine> [file...]`. Tuirlingíonn comhaid a sheoltar chugat in `~/Downloads` go huathoibríoch, agus fanann an fógra a fhógraíonn teacht go dtí go gcliceálann tú oscailte é nó go ndíbríonn tú é, mar sin bíonn comhad a thagann fad a bhíonn tú ar shiúl fós ann nuair a fhilleann tú.
+Is é `omarchy tailscale send <machine> [file...]` a chomhionann teirminéil. Tuirlingíonn comhaid a sheoltar chugat i `~/Downloads` go huathoibríoch, agus fanann an fógra a fhógraíonn teacht go dtí go gcliceálann tú é a oscailt nó go ndíbheann tú é, mar sin bíonn comhad a thagann agus tú ar shiúl fós ann nuair a fhilleann tú.
 
-Cuireann a shuiteáil feidhmchlár gréasáin leis freisin do chonsól riaracháin Tailscale.
+Cuireann a shuiteáil aip ghréasáin leis freisin do chonsól riaracháin Tailscale.
 
 ## VPNanna eile
 
@@ -125,7 +125,7 @@ nmcli connection up work
 nmcli connection down work
 ```
 
-Ainmnítear an ceangal i ndiaidh an chomhaid. Cumasaíonn NetworkManager ceangal uathoibríoch don tollán iompórtáilte. Le haghaidh ceangail ar mian leat é a thosú de láimh, rith `nmcli connection modify work connection.autoconnect no`. Coinnigh an comhad cumraíochta bunaidh príobháideach mar go bhfuil d'eochair phríobháideach ann.
+Ainmnítear an ceangal i ndiaidh an chomhaid. Cumasaíonn NetworkManager ceangal uathoibríoch don tollán allmhairithe. Le haghaidh ceangal is mian leat a thosú de láimh, rith `nmcli connection modify work connection.autoconnect no`. Coinnigh an comhad cumraíochta bunaidh príobháideach mar go bhfuil d'eochair phríobháideach ann.
 
 **OpenVPN** teastaíonn breiseán NetworkManager ar dtús, nach bhfuil réamhshuiteáilte:
 
@@ -135,10 +135,10 @@ nmcli connection import type openvpn file ~/Downloads/work.ovpn
 nmcli --ask connection up work
 ```
 
-Iarrann `--ask` an t-ainm úsáideora agus an pasfhocal má theastaíonn siad ón VPN. Is féidir le `nmtui` ceachtar cineál a chasadh air agus as freisin, faoi _Gníomhachtaigh ceangal_.
+Iarrann `--ask` an t-ainm úsáideora agus an pasfhocal má theastaíonn siad ón VPN. Is féidir le `nmtui` ceachtar cineál a chasadh air agus as freisin, faoi _Ceangal a ghníomhachtú_.
 
 ## Nuair a stopann sé ag obair
 
 Sula ndéanann tú atosaigh, bain triail as an bpíosa ciontach a atosú leis féin: _Nuashonrú > Crua-earraí > Wi-Fi_ sa roghchlár Omarchy. Féach [fabhtcheartú](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working).
 
-Chun a sheiceáil an bhfuil crua-earraí Wi-Fi agus Bluetooth ag obair ar chor ar bith, rith `omarchy rollcall`. Féach [an bhfuil mo chrua-earraí go léir ag obair?](50-troubleshooting.md#is-all-my-hardware-working).
+Chun a sheiceáil an bhfuil crua-earraí Wi-Fi agus Bluetooth ag obair ar chor ar bith, rith `omarchy rollcall`. Féach [an bhfuil mo chrua-earraí ar fad ag obair?](50-troubleshooting.md#is-all-my-hardware-working).
