@@ -1203,9 +1203,9 @@ transcripts = claude_home / "projects" / "demo"
 transcripts.mkdir(parents=True)
 
 
-def claude_reply(message_id, model, input_tokens, session="s1"):
+def claude_reply(message_id, model, input_tokens, session="s1", output_tokens=1):
   return {"type": "assistant", "timestamp": stamp, "sessionId": session, "requestId": "r-" + message_id,
-          "message": {"id": message_id, "role": "assistant", "model": model, "usage": {"input_tokens": input_tokens, "output_tokens": 1}}}
+          "message": {"id": message_id, "role": "assistant", "model": model, "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens}}}
 
 
 def claude_prompt(uuid, session="s1"):
@@ -1234,6 +1234,120 @@ check(
   collectors.claude_code_endpoint("https://user:secret@llm-proxy.example.com") == "other"
   and collectors.claude_code_endpoint("https://api.anthropic.com") == ""
   and collectors.claude_code_endpoint("http://127.0.0.1:4000") == "local",
+)
+
+# Eleven collectors read Claude Code's transcripts every refresh, most of
+# them owning none of its replies: what they cost must not grow with what
+# the transcripts hold.
+unbilled = home / "claude-unbilled" / "projects"
+(unbilled / "demo").mkdir(parents=True)
+(unbilled / "demo" / "s1.jsonl").write_text(json.dumps(claude_reply("m1", "claude-sonnet-4-5", 100)) + "\n")
+check(
+  "a collector Claude Code's endpoint can never bill reads no transcript and writes no index",
+  collectors.claude_code_usage("zai", unbilled, base_url="https://api.kimi.com/coding/") == ([], True)
+  and not collectors.claude_code_index_path(unbilled).exists(),
+)
+
+import tracemalloc  # noqa: E402
+
+busy = home / "claude-busy" / "projects"
+(busy / "demo").mkdir(parents=True)
+busy_lines = [claude_reply(f"m{index}", "claude-sonnet-4-5", index) for index in range(300)]
+busy_lines += [{"type": "cost-state", "sessionId": "s1", "startTime": "L1", "modelUsage": {"claude-sonnet-4-5": {"inputTokens": 50000}}},
+               claude_reply("g1", "glm-4.6", 10, "s2")]
+(busy / "demo" / "s1.jsonl").write_text("".join(json.dumps(line) + "\n" for line in busy_lines))
+collectors.claude_code_usage("claude", busy, base_url="")
+peaks = {}
+for owner in ("claude", "zai"):
+  tracemalloc.start()
+  collectors.claude_code_usage(owner, busy, base_url="")
+  peaks[owner] = tracemalloc.get_traced_memory()[1]
+  tracemalloc.stop()
+check("a collector owning few of Claude Code's replies reads the shared index without loading the rest", peaks["zai"] * 4 < peaks["claude"], json.dumps(peaks))
+
+# The collectors of one refresh walk the transcripts once between them; the
+# next refresh walks them again.
+refreshed = home / "claude-refresh" / "projects"
+(refreshed / "demo").mkdir(parents=True)
+(refreshed / "demo" / "s1.jsonl").write_text(json.dumps(claude_reply("m1", "claude-sonnet-4-5", 100)) + "\n")
+os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time() - 1)
+first_read = collectors.claude_code_usage("claude", refreshed, base_url="")
+refreshed.rename(refreshed.with_name("moved"))
+same_refresh = collectors.claude_code_usage("claude", refreshed, base_url="")
+os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time())
+next_refresh = collectors.claude_code_usage("claude", refreshed, base_url="")
+os.environ.pop("OMARCHY_AGENT_USAGE_REFRESH_AT")
+check(
+  "Claude Code collectors of one refresh walk the transcripts once between them",
+  first_read[0] and sorted(same_refresh[0]) == sorted(first_read[0]) and next_refresh == ([], True),
+  json.dumps([first_read, same_refresh, next_refresh]),
+)
+
+# Across transcripts a reply counts once (the highest output, the last file
+# visited breaking a tie), a sidechain's replay of it never, a copied prompt
+# once (the first file visited) under whoever answered it there, a local
+# command's line not at all, and a cost-state what it holds beyond the
+# replies. A transcript that grew or went away changes only its own part of
+# the index, which is never written whole again.
+noon = datetime.fromisoformat(today + "T12:00:00").astimezone(timezone.utc)
+
+
+def at(minute, line):
+  return {**line, "timestamp": (noon + timedelta(minutes=minute)).isoformat().replace("+00:00", "Z")}
+
+
+forked = home / "claude-forked" / "projects"
+(forked / "demo").mkdir(parents=True)
+m2 = claude_reply("m2", "claude-sonnet-4-5", 20, output_tokens=10)
+parent_lines = [
+  at(1, claude_prompt("p1")),
+  at(2, claude_prompt("c1") | {"message": {"role": "user", "content": "<command-name>/model</command-name>"}}),
+  at(2, claude_prompt("c1-out") | {"parentUuid": "c1", "message": {"role": "user", "content": "<local-command-stdout>Set model</local-command-stdout>"}}),
+  at(3, m2),
+  at(3, m2 | {"requestId": "r-m2-side", "isSidechain": True}),
+  at(4, claude_reply("g1", "glm-4.6", 50, output_tokens=2)),
+  {"type": "cost-state", "sessionId": "s1", "startTime": "L1", "modelUsage": {
+    "claude-sonnet-4-5[1m]": {"inputTokens": 60, "outputTokens": 30}, "glm-4.6": {"inputTokens": 40, "outputTokens": 9}}},
+  at(5, claude_reply("m1", "claude-sonnet-4-5", 100)),
+]
+(forked / "demo" / "parent.jsonl").write_text("".join(json.dumps(line) + "\n" for line in parent_lines))
+fork_lines = [at(1, claude_prompt("p1", "s2")), at(2, claude_reply("g2", "glm-4.6", 30, "s2")), at(6, claude_reply("m1", "claude-sonnet-4-5", 100, "s2"))]
+(forked / "demo" / "fork.jsonl").write_text("".join(json.dumps(line) + "\n" for line in fork_lines))
+walk = [path.stem for path in forked.rglob("*.jsonl")]
+forked_index = collectors.claude_code_index_path(forked)
+forked_index.write_bytes(b"not an index" * 100)
+
+
+def forked_usage():
+  usage = {}
+  for owner in ("claude", "zai"):
+    owned = collectors.Stats()
+    rows, _ = collectors.claude_code_usage(owner, forked, base_url="")
+    for row in rows:
+      owned.add_row(row, row.model)
+    snapshot = owned.snapshot()
+    tied = [row.session for row in rows if row.input_tokens == 100]
+    usage[owner] = (snapshot["todayTotalTokens"], snapshot["todayPrompts"], snapshot["todaySessions"], tied)
+  return usage
+
+
+# The cost-state's claude input beyond the replies (60 - 20) is more than
+# its whole input beyond them (60 + 40 - 70), so it counts 30 of it.
+before = forked_usage()
+index_inode = forked_index.stat().st_ino
+with (forked / "demo" / "parent.jsonl").open("a") as handle:
+  handle.write(json.dumps(at(7, claude_reply("m3", "claude-sonnet-4-5", 7))) + "\n")
+(forked / "demo" / "fork.jsonl").unlink()
+after = forked_usage()
+check(
+  "the Claude Code index counts copies across transcripts once and keeps up with a transcript that grew or went away in place",
+  before == {
+    "claude": (101 + 30 + 50, int(walk[0] == "parent"), 2, ["s1" if walk[-1] == "parent" else "s2"]),
+    "zai": (52 + 31 + 7, int(walk[0] == "fork"), 2, []),
+  }
+  and after == {"claude": (101 + 30 + 50 + 8, 1, 1, ["s1"]), "zai": (52 + 7, 0, 1, [])}
+  and forked_index.stat().st_ino == index_inode,
+  json.dumps([walk, before, after]),
 )
 
 # MiniMax Code's routes: its own are MiniMax's, a custom provider its

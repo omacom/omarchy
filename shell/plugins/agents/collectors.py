@@ -1690,8 +1690,10 @@ def claude_code_owner(model: Any, base_url: str = "") -> str | None:
 # that answered each prompt. Version 11 stops counting a built-in local
 # command (/model, /clear, /compact) as a prompt. Version 12 keeps each
 # reply's time and the cost-state totals, which count the requests no reply
-# records.
-CLAUDE_CODE_INDEX_VERSION = 12
+# records. Version 13 keeps the index in SQLite, a row per reply, prompt and
+# cost-state, so a collector loads only the rows it owns and a transcript
+# that changed rewrites only its own rows.
+CLAUDE_CODE_INDEX_VERSION = 13
 
 # How much of each end of what was read the index remembers a hash of, so a
 # file replaced or rewritten with more than it had is not mistaken for an
@@ -1725,20 +1727,13 @@ CLAUDE_CODE_COST_MODEL_SUFFIX = re.compile(r"\[1m\]$", re.IGNORECASE)
 
 def claude_code_index_path(projects: Path) -> Path:
   digest = hashlib.sha1(str(projects).encode("utf-8", "surrogatepass")).hexdigest()[:16]
-  return cache_root() / f"claude-index-{digest}.json"
+  return cache_root() / f"claude-index-{digest}.sqlite3"
 
 
 # Records hold local days, so an index is only true in the timezone that
 # wrote it; after a change every transcript is read again.
 def _claude_code_index_zone() -> list[Any]:
   return [os.environ.get("TZ"), list(time.tzname), time.timezone, time.altzone]
-
-
-def _claude_code_load_index(index_file: Path) -> dict[str, Any]:
-  data = read_json(index_file)
-  if data.get("version") == CLAUDE_CODE_INDEX_VERSION and data.get("zone") == _claude_code_index_zone() and isinstance(data.get("files"), dict):
-    return data["files"]
-  return {}
 
 
 # What was already read, by its first and last few kilobytes: a transcript
@@ -2049,56 +2044,117 @@ def read_claude_code_transcript(path: Path, entry: dict[str, Any] | None) -> dic
   }
 
 
-def _claude_code_index_stamp(index_file: Path) -> tuple[int, int, int] | None:
-  """Which index file is there now: a write replaces it whole."""
-  try:
-    info = index_file.stat()
-  except OSError:
-    return None
-  return (info.st_ino, info.st_mtime_ns, info.st_size)
+CLAUDE_CODE_INDEX_SCHEMA = """
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, dev, ino, size, mtime, offset, lines, head, stamp, file_order
+);
+CREATE TABLE IF NOT EXISTS records (
+  file INTEGER REFERENCES files ON DELETE CASCADE, seq,
+  key, model, day, input, output, cache_read, cache_write, session, message_id, sidechain, moment,
+  PRIMARY KEY (file, seq)
+);
+CREATE INDEX IF NOT EXISTS records_key ON records (key);
+CREATE INDEX IF NOT EXISTS records_model ON records (model);
+CREATE TABLE IF NOT EXISTS prompts (
+  file INTEGER REFERENCES files ON DELETE CASCADE, seq, key, day, session, model, PRIMARY KEY (file, seq)
+);
+CREATE INDEX IF NOT EXISTS prompts_key ON prompts (key);
+CREATE TABLE IF NOT EXISTS costs (
+  file INTEGER REFERENCES files ON DELETE CASCADE, seq, lineage, session, day, moment, models, PRIMARY KEY (file, seq)
+);
+"""
 
 
-def _claude_code_index_fresh(index: dict[str, Any], files: list[Path]) -> bool:
-  """Whether `index` holds every transcript in `files` as it is now, and no
-  other, so nothing needs reading."""
-  if len(index) != len(files):
-    return False
-  for path in files:
-    entry = index.get(str(path))
+def _claude_code_owner_possible(owner: str, base_url: str) -> bool:
+  """Whether claude_code_owner() can name `owner` for any reply sent to
+  `base_url`: a collector it never names has nothing to read."""
+  endpoint = claude_code_endpoint(base_url)
+  if endpoint not in ("", "local", "other"):
+    return owner == endpoint
+  if owner in ("ollama", "claude"):
+    return True
+  if endpoint == "local":
+    return owner == "local"
+  return endpoint == "" and owner in {model_owner for _, model_owner in CLAUDE_CODE_MODEL_OWNERS}
+
+
+def _claude_code_entry(conn: sqlite3.Connection, known: tuple[Any, ...]) -> dict[str, Any]:
+  """A transcript's entry as read_claude_code_transcript() returned it, from
+  its `files` row."""
+  file_id, dev, ino, size, mtime, offset, lines, head, stamp = known
+  records = conn.execute(
+    "SELECT key, model, day, input, output, cache_read, cache_write, session, message_id, sidechain, moment FROM records WHERE file = ? ORDER BY seq",
+    (file_id,),
+  )
+  prompts = conn.execute("SELECT key, day, session, model FROM prompts WHERE file = ? ORDER BY seq", (file_id,))
+  costs = conn.execute("SELECT lineage, session, day, moment, models FROM costs WHERE file = ? ORDER BY seq", (file_id,))
+  return {
+    "size": size,
+    "file": [dev, ino],
+    "mtime": mtime,
+    "head": head,
+    "offset": offset,
+    "lines": lines,
+    "records": [list(record) for record in records],
+    "prompts": [list(prompt) for prompt in prompts],
+    "costs": [[*cost[:4], json.loads(cost[4])] for cost in costs],
+    "stamp": stamp,
+  }
+
+
+def _claude_code_store(conn: sqlite3.Connection, path: Path, entry: dict[str, Any]) -> None:
+  """Replace a transcript's rows with `entry`'s."""
+  conn.execute("DELETE FROM files WHERE path = ?", (str(path),))
+  file_id = conn.execute(
+    "INSERT INTO files (path, dev, ino, size, mtime, offset, lines, head, stamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    (str(path), *entry["file"], entry["size"], entry["mtime"], entry["offset"], entry["lines"], entry["head"], entry["stamp"]),
+  ).lastrowid
+  conn.executemany(
+    "INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ((file_id, seq, *record) for seq, record in enumerate(entry["records"])),
+  )
+  conn.executemany("INSERT INTO prompts VALUES (?, ?, ?, ?, ?, ?)", ((file_id, seq, *prompt) for seq, prompt in enumerate(entry["prompts"])))
+  conn.executemany(
+    "INSERT INTO costs VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ((file_id, seq, *cost[:4], json.dumps(cost[4])) for seq, cost in enumerate(entry["costs"])),
+  )
+
+
+def _claude_code_sync(conn: sqlite3.Connection, projects: Path, start_over: bool, refresh_at: float | None) -> None:
+  """Bring the index up to date with the transcripts under `projects`, in one
+  transaction: a transcript whose size and mtime match its row is not
+  opened, one that changed replaces its own rows, and one gone loses them.
+  `start_over` reads every transcript from the start."""
+  conn.execute("BEGIN IMMEDIATE")
+  if start_over:
+    conn.execute("DELETE FROM files")
+  # Directory order, as before: when one API message shows up in several
+  # transcripts with the same output count, the last file visited wins, and
+  # the numbers must not move because the scan got faster.
+  files = list(projects.rglob("*.jsonl")) if projects.is_dir() else []
+  conn.execute("UPDATE files SET file_order = NULL")
+  unreadable: list[str] = []
+  for position, path in enumerate(files):
+    known = conn.execute("SELECT id, dev, ino, size, mtime, offset, lines, head, stamp FROM files WHERE path = ?", (str(path),)).fetchone()
+    entry = None
     try:
       info = path.stat()
-    except OSError:
-      return False
-    if not entry or entry.get("size") != info.st_size or entry.get("mtime") != info.st_mtime_ns:
-      return False
-  return True
-
-
-def _claude_code_read_transcripts(files: list[Path], previous: dict[str, Any]) -> tuple[dict[str, Any], list[str], bool]:
-  """Each transcript's index entry, reusing `previous`, the order they were
-  read in, and whether every one could be read."""
-  current: dict[str, Any] = {}
-  order: list[str] = []
-  unreadable_count = 0
-  unreadable_examples: list[str] = []
-  for path in files:
-    key = str(path)
-    try:
-      current[key] = read_claude_code_transcript(path, previous.get(key))
+      if known is None or (known[3], known[4]) != (info.st_size, info.st_mtime_ns):
+        entry = read_claude_code_transcript(path, _claude_code_entry(conn, known) if known else None)
     except Exception as exc:
-      unreadable_count += 1
-      if len(unreadable_examples) < 3:
-        unreadable_examples.append(f"{path}: {exc}")
       # What was read before is still true of the file.
-      if key in previous:
-        current[key] = previous[key]
-    if key in current:
-      order.append(key)
+      unreadable.append(f"{path}: {exc}")
+    if entry is not None:
+      _claude_code_store(conn, path, entry)
+    conn.execute("UPDATE files SET file_order = ? WHERE path = ?", (position, str(path)))
+  conn.execute("DELETE FROM files WHERE file_order IS NULL")
 
-  if unreadable_count:
-    examples = "; ".join(unreadable_examples)
-    print(f"Ignoring {unreadable_count} unreadable Claude project files (examples: {examples})", file=sys.stderr)
-  return current, order, not unreadable_count
+  if unreadable:
+    examples = "; ".join(unreadable[:3])
+    print(f"Ignoring {len(unreadable)} unreadable Claude project files (examples: {examples})", file=sys.stderr)
+  meta = {"version": CLAUDE_CODE_INDEX_VERSION, "zone": json.dumps(_claude_code_index_zone()), "refresh_at": refresh_at, "complete": not unreadable}
+  conn.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", meta.items())
+  conn.execute("COMMIT")
 
 
 _DEFAULT_INDEX = object()
@@ -2142,51 +2198,104 @@ def claude_code_usage(
     projects = claude_code_dir() / "projects"
   if base_url is None:
     base_url = claude_code_base_url(projects.parent)
+  if not _claude_code_owner_possible(owner, base_url):
+    return [], True
   if index_file is _DEFAULT_INDEX:
     try:
       index_file = claude_code_index_path(projects)
     except OSError as exc:
       warn(f"scan index unavailable ({exc})")
       index_file = None
+  # No Claude Code here, nor an index of one that was: nothing to read, and
+  # no index to make.
+  if not projects.is_dir() and not (index_file and index_file.exists()):
+    return [], True
+  if index_file:
+    try:
+      return _claude_code_indexed_usage(owner, projects, index_file, base_url, reread)
+    except sqlite3.OperationalError as exc:
+      # Locked past the timeout, read-only, or nowhere to write: read
+      # without it. A busy index is never started over.
+      warn(f"could not use the Claude scan index {index_file} ({exc})")
+    except sqlite3.DatabaseError:
+      # Damaged under its reader, which had it started over: read it again.
+      try:
+        return _claude_code_indexed_usage(owner, projects, index_file, base_url, reread)
+      except (sqlite3.Error, OSError) as exc:
+        warn(f"could not use the Claude scan index {index_file} ({exc})")
+  with contextlib.closing(_claude_code_open(":memory:", projects, reread)) as conn:
+    return _claude_code_rows(conn, owner, base_url)
+
+
+def _claude_code_indexed_usage(owner: str, projects: Path, index_file: Path, base_url: str, reread: bool) -> tuple[list[UsageRow], bool]:
+  """claude_code_usage() through the index at `index_file`."""
+  lock_file = index_file.with_name(index_file.name + ".lock")
   # Every collector reading Claude Code runs at once (the update command
-  # backgrounds one per agent), so one of them brings the index up to date
-  # while the others wait on its lock and then find nothing left to read. An
-  # index that already answers for every transcript is read without waiting.
-  # Directory order, as before: when one API message shows up in several
-  # transcripts with the same output count, the last file visited wins, and
-  # the numbers must not move because the scan got faster.
-  files = list(projects.rglob("*.jsonl")) if projects.is_dir() else []
-  if not index_file:
-    current, order, complete = _claude_code_read_transcripts(files, {})
-  else:
-    lock_file = index_file.with_name(index_file.name + ".lock")
+  # backgrounds one per agent), so one at a time opens the index and brings
+  # it up to date under its lock. The rest of the refresh reads what the
+  # first one found rather than walking again. Only the lock's holder
+  # removes the index, so no reader starts over one another just built.
+  with exclusive_lock(lock_file):
+    try:
+      conn = _claude_code_open(index_file, projects, reread)
+    except sqlite3.OperationalError:
+      raise
+    except sqlite3.DatabaseError:
+      # No database at all, or a damaged one: start it over.
+      _claude_code_remove(index_file)
+      conn = _claude_code_open(index_file, projects, reread)
+    opened = index_file.stat()
+  try:
+    return _claude_code_rows(conn, owner, base_url)
+  except sqlite3.OperationalError:
+    raise
+  except sqlite3.DatabaseError:
+    # Damaged under this reader's snapshot: start it over, unless another
+    # reader already has.
+    conn.close()
+    with exclusive_lock(lock_file), contextlib.suppress(FileNotFoundError):
+      if os.path.samestat(index_file.stat(), opened):
+        _claude_code_remove(index_file)
+    raise
+  finally:
+    conn.close()
 
-    def build(previous: dict[str, Any]) -> tuple[dict[str, Any], list[str], bool]:
-      current, order, complete = _claude_code_read_transcripts(files, previous)
-      if current != previous:
-        try:
-          write_json(index_file, {"version": CLAUDE_CODE_INDEX_VERSION, "zone": _claude_code_index_zone(), "files": current}, sort_keys=True)
-        except Exception as exc:
-          warn(f"could not write the Claude scan index {index_file} ({exc})")
-      return current, order, complete
 
-    loaded = _claude_code_index_stamp(index_file)
-    previous = {} if reread else _claude_code_load_index(index_file)
-    built = None
-    if reread or not _claude_code_index_fresh(previous, files):
-      with exclusive_lock(lock_file):
-        if reread or _claude_code_index_stamp(index_file) == loaded:
-          built = build(previous)
-      # Whoever held the lock wrote the index meanwhile, most likely all
-      # this reader needs.
-      if built is None:
-        previous = _claude_code_load_index(index_file)
-        if not _claude_code_index_fresh(previous, files):
-          with exclusive_lock(lock_file):
-            built = build(_claude_code_load_index(index_file))
-    # An index fresh for every transcript read them all.
-    current, order, complete = built or (previous, [str(path) for path in files], True)
+def _claude_code_remove(index_file: Path) -> None:
+  for suffix in ("", "-wal", "-shm", "-journal"):
+    Path(f"{index_file}{suffix}").unlink(missing_ok=True)
 
+
+def _claude_code_open(index_file: Path | str, projects: Path, reread: bool) -> sqlite3.Connection:
+  """A connection to the index at `index_file`, up to date with the
+  transcripts under `projects` and holding one snapshot of it, whoever syncs
+  it next. Its caller holds the index's lock."""
+  conn = sqlite3.connect(index_file, timeout=5, isolation_level=None)
+  try:
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value)")
+    meta = dict(conn.execute("SELECT key, value FROM meta"))
+    if meta.get("version") != CLAUDE_CODE_INDEX_VERSION:
+      # Another version's tables, whatever their columns: start them over.
+      conn.executescript("DROP TABLE IF EXISTS records; DROP TABLE IF EXISTS prompts; DROP TABLE IF EXISTS costs; DROP TABLE IF EXISTS files; DELETE FROM meta;")
+      meta = {}
+    conn.executescript(CLAUDE_CODE_INDEX_SCHEMA)
+    start_over = reread or meta.get("zone") != json.dumps(_claude_code_index_zone())
+    refresh_at = _agent_usage_refresh_at(time.time())
+    if start_over or refresh_at is None or meta.get("refresh_at") != refresh_at:
+      _claude_code_sync(conn, projects, start_over, refresh_at)
+    conn.execute("BEGIN")
+    conn.execute("SELECT 1 FROM meta LIMIT 1")
+  except BaseException:
+    conn.close()
+    raise
+  return conn
+
+
+def _claude_code_rows(conn: sqlite3.Connection, owner: str, base_url: str) -> tuple[list[UsageRow], bool]:
+  """claude_code_usage()'s answer from the index, loading only what `owner`
+  counts and what its cost-states are held against."""
   owners: dict[Any, str | None] = {}
 
   def ours(model: Any) -> bool:
@@ -2194,65 +2303,102 @@ def claude_code_usage(
       owners[model] = claude_code_owner(model, base_url)
     return owners[model] == owner
 
-  # One API message can show up in several transcripts (a resumed session
-  # carries the earlier ones). As within a file, the record with the highest
-  # output count wins, the last one visited breaking a tie. Only the tokens
-  # are deduplicated: every transcript holding a reply on a day was a session
-  # in use that day, so a fork that copied a session's replies never takes
-  # that session out of the count.
-  seen: dict[str, list[Any]] = {}
-  # When a reply was first written, whichever copy of it counts.
-  earliest: dict[str, float] = {}
-  active: set[tuple[Any, str, str]] = set()
-  for key in order:
-    for record in current[key].get("records") or []:
-      if ours(record[1]):
-        active.add((record[2], record[7], record[1]))
-      if record[10] is not None and record[10] < earliest.get(record[0], math.inf):
-        earliest[record[0]] = record[10]
-      held = seen.get(record[0])
-      if held is not None and record[4] < held[4]:
-        continue
-      seen[record[0]] = record
+  complete = bool(conn.execute("SELECT value FROM meta WHERE key = 'complete'").fetchone()[0])
+  models = conn.execute("SELECT model FROM records UNION SELECT model FROM prompts UNION SELECT models.key FROM costs, json_each(costs.models) AS models")
+  owned = [model for (model,) in models if ours(model)]
+  if not owned:
+    return [], complete
+  params = {"owned": json.dumps([model for model in owned if model is not None]), "unanswered": ours(None)}
+  is_owned = "(model IN (SELECT value FROM json_each(:owned)) OR (model IS NULL AND :unanswered))"
 
-  # A sidechain (a /btw side question) replays its parent's messages whole
-  # under new request ids; the parent's own copy is the one that counts. A
-  # subagent's own reply is a request of its own, which a gateway reusing one
-  # message id can still give its parent's id, so only a whole copy is one.
-  parents = {(record[8], record[7], *record[3:7]) for record in seen.values() if record[8] and not record[9]}
+  # One API message can show up in several transcripts (a resumed session
+  # carries the earlier ones). As within a file, the record with the
+  # highest output count wins, the last file visited breaking a tie, and
+  # counts from when its first copy was written. A sidechain (a /btw side
+  # question) replays its parent's messages whole under new request ids;
+  # the parent's own copy is the one that counts. A subagent's own reply is
+  # a request of its own, which a gateway reusing one message id can still
+  # give its parent's id, so only a whole copy is one. What a lineage's
+  # cost-states say beyond the replies is held against every reply of its
+  # sessions, whoever owns it, so a lineage naming none of `owner`'s models
+  # is left out with its replies.
+  costs = [
+    [*cost[:4], json.loads(cost[4])]
+    for cost in conn.execute(
+      """
+      SELECT lineage, session, day, moment, models FROM costs JOIN files ON files.id = costs.file
+      WHERE lineage IN (
+        SELECT DISTINCT lineage FROM costs, json_each(costs.models) AS models WHERE models.key IN (SELECT value FROM json_each(:owned))
+      )
+      ORDER BY file_order, seq
+      """,
+      params,
+    )
+  ]
+  cost_sessions = sorted({cost[1] for cost in costs})
+  params["cost_sessions"] = json.dumps(cost_sessions)
+  or_cost_session = " OR session IN (SELECT value FROM json_each(:cost_sessions))" if cost_sessions else ""
+  replies = conn.execute(
+    f"""
+    WITH copies AS (
+      SELECT records.*,
+        ROW_NUMBER() OVER (PARTITION BY key ORDER BY output DESC, file_order DESC) AS pick,
+        MIN(moment) OVER (PARTITION BY key) AS earliest
+      FROM records JOIN files ON files.id = records.file
+    ), winners AS (
+      SELECT *, MAX(message_id != '' AND NOT sidechain) OVER (PARTITION BY message_id, session, input, output, cache_read, cache_write) AS replayed
+      FROM copies WHERE pick = 1
+    )
+    SELECT key, model, day, input, output, cache_read, cache_write, session, earliest FROM winners
+    WHERE NOT (sidechain AND replayed) AND ({is_owned}{or_cost_session})
+    """,
+    params,
+  )
   scan_day = today()
   rows: list[UsageRow] = []
-  replies: list[list[Any]] = []
-  for record in seen.values():
-    _, model, day, input_tokens, output_tokens, cache_read, cache_write, session_key, message_id, sidechain, _ = record
-    if sidechain and (message_id, session_key, input_tokens, output_tokens, cache_read, cache_write) in parents:
-      continue
-    replies.append(record)
+  # The replies are kept past this loop only for cost-states to be held
+  # against them.
+  if costs:
+    replies = replies.fetchall()
+  for _, model, day, input_tokens, output_tokens, cache_read, cache_write, session_key, _ in replies:
     if ours(model):
       rows.append(UsageRow(day or scan_day, session_key, owner, model, input_tokens, output_tokens, cache_read, cache_write, prompts=0))
-  for day, session_key, model, counts in _claude_code_unrecorded(current, order, replies, earliest):
-    if ours(model):
-      rows.append(UsageRow(day or scan_day, session_key, owner, model, *counts, prompts=0))
+  if costs:
+    earliest = {reply[0]: reply[8] for reply in replies if reply[8] is not None}
+    for day, session_key, model, counts in _claude_code_unrecorded(costs, replies, earliest):
+      if ours(model):
+        rows.append(UsageRow(day or scan_day, session_key, owner, model, *counts, prompts=0))
 
-  # A prompt is what a person typed, not each API request a tool loop makes,
-  # so replies carry no prompts and the typed ones are counted on their own,
-  # once each across transcripts, under whoever answered them.
-  typed: dict[str, list[Any]] = {}
-  for key in order:
-    for prompt in current[key].get("prompts") or []:
-      if ours(prompt[3]):
-        active.add((prompt[1], prompt[2], prompt[3] or ""))
-      typed.setdefault(prompt[0], prompt)
-  for _, day, session_key, model in typed.values():
-    if ours(model):
-      rows.append(UsageRow(day or scan_day, session_key, owner, model or "", 0, 0, 0, 0, prompts=1))
+  # A prompt is what a person typed, not each API request a tool loop
+  # makes, so replies carry no prompts and the typed ones are counted on
+  # their own, once each across transcripts (the first file visited
+  # holding it), under whoever answered them.
+  typed = conn.execute(
+    f"""
+    SELECT day, session, model FROM (
+      SELECT prompts.*, ROW_NUMBER() OVER (PARTITION BY key ORDER BY file_order) AS pick
+      FROM prompts JOIN files ON files.id = prompts.file
+    ) WHERE pick = 1 AND {is_owned}
+    """,
+    params,
+  ).fetchall()
+  # Only the tokens are deduplicated: every transcript holding a reply or
+  # prompt on a day was a session in use that day, so a fork that copied a
+  # session's replies never takes that session out of the count.
+  active = conn.execute(
+    f"SELECT day, session, model FROM records WHERE {is_owned} UNION SELECT day, session, IFNULL(model, '') FROM prompts WHERE {is_owned}",
+    params,
+  ).fetchall()
+
+  for day, session_key, model in typed:
+    rows.append(UsageRow(day or scan_day, session_key, owner, model or "", 0, 0, 0, 0, prompts=1))
   for day, session_key, model in sorted(active, key=lambda item: (str(item[0]), item[1], item[2])):
     rows.append(UsageRow(day or scan_day, session_key, owner, model, 0, 0, 0, 0, prompts=0))
   return rows, complete
 
 
 def _claude_code_unrecorded(
-  current: dict[str, Any], order: list[str], replies: list[list[Any]], earliest: dict[str, float]
+  costs: list[list[Any]], replies: list[tuple[Any, ...]], earliest: dict[str, float]
 ) -> list[tuple[str | None, str, str, list[int]]]:
   """What the cost-state lines say was used beyond the replies, as (day,
   session, model, [input, output, cacheRead, cacheWrite]): the requests no
@@ -2271,9 +2417,8 @@ def _claude_code_unrecorded(
   says beyond all the replies.
   """
   lineages: dict[str, list[list[Any]]] = {}
-  for key in order:
-    for cost in current[key].get("costs") or []:
-      lineages.setdefault(cost[0], []).append(cost)
+  for cost in costs:
+    lineages.setdefault(cost[0], []).append(cost)
   if not lineages:
     return []
 
@@ -2722,13 +2867,19 @@ def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[s
 CODEX_REFRESH_SECONDS = 300
 
 
-def _codex_refresh_started(now: float) -> float:
-  """When the refresh this collector runs in began, or `now` outside one."""
+def _agent_usage_refresh_at(now: float) -> float | None:
+  """When the refresh this collector runs in began, or None outside one."""
   try:
     started = float(os.environ.get("OMARCHY_AGENT_USAGE_REFRESH_AT", ""))
   except ValueError:
-    return now
-  return started if now - CODEX_REFRESH_SECONDS <= started <= now else now
+    return None
+  return started if now - CODEX_REFRESH_SECONDS <= started <= now else None
+
+
+def _codex_refresh_started(now: float) -> float:
+  """When the refresh this collector runs in began, or `now` outside one."""
+  started = _agent_usage_refresh_at(now)
+  return now if started is None else started
 
 
 def codex_rollout_cache(agent_id: str | None = None) -> Path | None:
