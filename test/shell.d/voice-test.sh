@@ -1627,3 +1627,19 @@ doctor_ready=$("$ROOT/bin/omarchy-voice" doctor --json)
 jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "active" and .speech_ready == true and .brain_ready == true' >/dev/null <<<"$doctor_ready" ||
   fail "unexpected doctor json with active voice model: $doctor_ready"
 pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice and brain models"
+
+# 5. Starting with a voice model but nothing to answer with names the missing brain
+start_bin="$TMP_ROOT/start-bin"
+mkdir -p "$start_bin"
+for tool in bash env python3 jq flock id tr mkdir chmod cat; do
+  ln -sf "$(command -v "$tool")" "$start_bin/$tool"
+done
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s"\n' "$TMP_ROOT/start-notify" >"$start_bin/omarchy-notification-send"
+chmod +x "$start_bin/omarchy-notification-send"
+printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"}}}\n' \
+  >"$HOME/.local/state/omarchy/agent-local/status.json"
+OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/start-rt" PATH="$start_bin:$ROOT/bin" "$ROOT/bin/omarchy-voice" start </dev/null >/dev/null 2>&1 &&
+  fail "omarchy-voice start succeeded without a brain"
+grep -q "omarchy models use best text" "$TMP_ROOT/start-notify" ||
+  fail "start without a brain did not name the missing brain: $(cat "$TMP_ROOT/start-notify" 2>/dev/null)"
+pass "omarchy-voice start names a missing brain rather than a missing voice model"
