@@ -40,6 +40,7 @@ Item {
   // behind it.
   property string themeRows: ""
   property bool themeMode: false
+  property bool removeThemeMode: false
   property bool themeOpenPending: false
   property string backgroundRows: ""
   property bool backgroundMode: false
@@ -242,6 +243,10 @@ Item {
     var path = currentPath()
 
     if (themeMode) {
+      if (removeThemeMode) {
+        root.requestDeleteSelectedTheme()
+        return
+      }
       themeMode = false
       root.opened = false
       if (path) Util.execArgv(["omarchy-theme-set", nameForPath(path)])
@@ -334,6 +339,7 @@ Item {
 
     requestSerial += 1
     themeMode = false
+    removeThemeMode = false
     themeOpenPending = false
     backgroundMode = false
     backgroundOpenPending = false
@@ -431,7 +437,8 @@ Item {
     return ""
   }
 
-  function openThemes() {
+  function openThemes(forRemoval) {
+    removeThemeMode = forRemoval === true
     if (themeRows) {
       openThemeRows()
     } else {
@@ -445,8 +452,10 @@ Item {
   }
 
   function openThemeRows() {
+    var forRemoval = removeThemeMode
     openSelector("", themeRows, currentThemePreview(), "", "", true, true)
     themeMode = true
+    removeThemeMode = forRemoval
   }
 
   function openBackgrounds() {
@@ -751,7 +760,7 @@ Item {
       try { args = JSON.parse(payload) || {} } catch (e) { args = {} }
     }
     if (args.source === "themes") {
-      openThemes()
+      openThemes(args.action === "remove")
       return
     }
     if (args.source === "backgrounds") {

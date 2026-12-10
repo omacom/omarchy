@@ -417,7 +417,7 @@
   "remove.dictation": {"icon":"","label":"Dictation","when":"omarchy-pkg-present voxtype-bin || omarchy-pkg-present superwhisper-bin || omarchy-pkg-present hex-bin"},
   "remove.service": {"icon":"","label":"Services","title":"Remove"},
   "remove.development": {"icon":"󰵮","label":"Development","title":"Remove"},
-  "remove.theme": {"icon":"󰸌","label":"Theme","action":"omarchy-theme-remove"},
+  "remove.theme": {"icon":"󰸌","label":"Theme","action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"themes\",\"action\":\"remove\"}'"},
   "remove.icons": {"icon":"󰠱","label":"Icons","action":"omarchy-icons-remove"},
   "remove.gaming": {"icon":"","label":"Gaming","title":"Remove"},
   "remove.browser": {"icon":"","label":"Browser","title":"Remove"},
