@@ -2,12 +2,14 @@
 
 # Captures the current clipboard as a JSON entry on stdout. In watch mode,
 # wl-paste invokes this with the payload on stdin and the mime as $1. Without
-# arguments, it snapshots the current selection itself.
+# arguments, it snapshots the current selection itself. In --clear-matching
+# mode, it clears only if the live selection matches a removed history entry.
 
 set -o pipefail
 umask 077
 
-case "${1:-}" in
+capture_mode=${1:-}
+case "$capture_mode" in
 text) source_kind="text" ;;
 image/*) source_kind="image" ;;
 *) source_kind="" ;;
@@ -59,6 +61,11 @@ emit_image() {
 
   hash=$(sha256sum "$tmp" | awk '{print $1}')
   file="$IMAGE_DIR/$hash.$ext"
+  if [[ $capture_mode == "--clear-matching" ]]; then
+    jq -cn --arg path "$file" '{type:"image", path:$path}'
+    return
+  fi
+
   meta=$(
     {
       flock 9 || exit 1
@@ -127,18 +134,35 @@ emit_text() {
   ' <"$tmp"
 }
 
-case "${1:-}" in
+capture_current() {
+  for mime in image/png image/jpeg image/webp image/gif image/bmp image/tiff; do
+    if grep -qx "$mime" <<<"$types"; then
+      emit_image "$mime" wl-paste --type "$mime"
+      if [[ $capture_mode != "--clear-matching" ]]; then return 0; fi
+      rm -f -- "$tmp"
+      tmp=
+      break
+    fi
+  done
+
+  if grep -q '^text/' <<<"$types" || grep -qx 'UTF8_STRING' <<<"$types" || grep -qx 'STRING' <<<"$types"; then
+    emit_text wl-paste --type text --no-newline
+  fi
+}
+
+case "$capture_mode" in
 text) emit_text cat || printf '{"type":"disarm"}\n'; exit 0 ;;
 image/*) emit_image "$1" cat || printf '{"type":"disarm"}\n'; exit 0 ;;
-esac
-
-for mime in image/png image/jpeg image/webp image/gif image/bmp image/tiff; do
-  if grep -qx "$mime" <<<"$types"; then
-    emit_image "$mime" wl-paste --type "$mime"
-    exit 0
+--clear-matching)
+  # Read the current offer at deletion time, since the watchers can lag.
+  # Keep the removed entries on fd 3 while streaming the offer on stdin.
+  if jq -en --slurpfile removed /dev/fd/3 '
+    any(inputs; . as $entry | any($removed[0][];
+        .type == $entry.type
+        and (if .type == "image" then .path == $entry.path else .text == $entry.text end)))
+  ' 3<&0 < <(trap 'rm -f -- "$tmp"' EXIT; capture_current) >/dev/null; then
+    wl-copy --clear </dev/null
   fi
-done
-
-if grep -q '^text/' <<<"$types" || grep -qx 'UTF8_STRING' <<<"$types" || grep -qx 'STRING' <<<"$types"; then
-  emit_text wl-paste --type text --no-newline
-fi
+  ;;
+*) capture_current ;;
+esac

@@ -192,12 +192,15 @@ const qmlFns = [
   clipboardQml.match(/function persistEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
+  clipboardQml.match(/function clearRemovedSelection\(entries\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function removeDisplayIndex\(index\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 
 const savedWrites = []
 const removedCalls = []
 const persistRuns = []
+const clearRequests = []
 const ctx = {
   history: [],
   historyLoaded: false,
@@ -214,6 +217,8 @@ const ctx = {
   imageDir,
   persistScript: '/omarchy/shell/plugins/clipboard/persist.sh',
   ClipboardHistory: clipboard,
+  clearSelectionComponent: { createObject(_, { payload }) { clearRequests.push(JSON.parse(payload)) } },
+  displayModel: { count: 1, get() { return { historyIndex: 0 } } },
   historyFile: { setText(v) { savedWrites.push(JSON.parse(v)) } },
   Quickshell: { execDetached(argv) { removedCalls.push(argv) } },
   textWatchProc: { running: true },
@@ -371,7 +376,8 @@ assertEqual(persistRuns.length, runsBeforeImage + 1, 'clipboard does not re-pers
 const runsBeforeDelete = persistRuns.length
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'kept' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'deleted' }))
-ctx.history = clipboard.removeEntryAt(ctx.history, 0)
+ctx.removeDisplayIndex(0)
+assertDeepEqual(clearRequests.pop(), [{ type: 'text', text: 'deleted' }], 'clipboard deletion offers only the removed entry for live matching')
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeDelete, 'clipboard does not restore an entry deleted from history')
@@ -383,10 +389,13 @@ ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/clea
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeDelete + 1, 'clipboard restores an image still in history')
+const clearedHistory = ctx.history
 ctx.confirmClearHistory()
+assertDeepEqual(clearRequests.pop(), clearedHistory, 'clipboard clear history offers removed entries for live matching')
 ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/cleared.png`, mime: 'image/png', inode: '21', gen: 4 }))
 assertEqual(ctx.history.length, 0, 'clipboard drops the echo of an image cleared during its restore')
 assertEqual(ctx.persistableEntry, null, 'clipboard does not re-arm an image cleared during its restore')
+assertDeepEqual(clearRequests.pop().map(e => e.path), [`${ctx.imageDir}/cleared.png`], 'clipboard clears a restored selection that arrives after its entry was deleted')
 assertDeepEqual(removedCalls[removedCalls.length - 1].slice(-2), [`${ctx.imageDir}/cleared.png`, '21'], 'clipboard prunes the re-captured file of an image cleared during its restore')
 
 // 9. A restore requested while the previous one is still running is not
@@ -446,6 +455,7 @@ const scrollCtx = {
   }
 }
 scrollCtx.root = scrollCtx
+scrollCtx.clearRemovedSelection = () => {}
 require('vm').runInNewContext([
   clipboardQml.match(/function removeDisplayIndex\(index\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function rebuildDisplay\(preserveScroll\) \{[\s\S]*?\n  \}/)[0]
@@ -498,6 +508,8 @@ elif [[ $1 == "--type" && $2 == "text" ]]; then
     sleep 10
   fi
   printf '%s' "${WL_PASTE_TEXT:-terminal copy}"
+elif [[ $1 == "--type" && $2 == "image/png" ]]; then
+  printf '%s' "sample image"
 fi
 SH
 
@@ -527,6 +539,26 @@ chmod +x "$TMPDIR/bin/wl-copy" "$TMPDIR/bin/wl-paste" "$TMPDIR/bin/wtype" "$TMPD
 capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh")
 [[ $capture_output == '{"type":"text","text":"terminal copy"}' ]] || fail "clipboard capture records normal text events"
 pass "clipboard capture records normal text events"
+
+printf '%s' '[{"type":"text","text":"terminal copy"}]' |
+  WL_COPY_ARGS_OUT="$TMPDIR/clear-args" WL_COPY_OUT="$TMPDIR/clear-out" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" --clear-matching
+[[ -f "$TMPDIR/clear-args" && $(<"$TMPDIR/clear-args") == "--clear" ]] || fail "clipboard clears a live offer that matches a removed entry"
+pass "clipboard clears a live offer that matches a removed entry"
+
+printf '%s' '[{"type":"text","text":"terminal copy"}]' |
+  WL_PASTE_TEXT="new copy" WL_COPY_OUT="$TMPDIR/unrelated-clear" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" --clear-matching
+[[ ! -e "$TMPDIR/unrelated-clear" ]] || fail "clipboard leaves a newer unrelated offer available"
+pass "clipboard leaves a newer unrelated offer available"
+
+printf '%s' '[{"type":"text","text":"terminal copy"}]' |
+  WL_PASTE_TYPES='image/png\ntext/plain\n' WL_COPY_ARGS_OUT="$TMPDIR/mixed-clear-args" WL_COPY_OUT="$TMPDIR/mixed-clear-out" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" --clear-matching
+[[ -f "$TMPDIR/mixed-clear-args" && $(<"$TMPDIR/mixed-clear-args") == "--clear" ]] || fail "clipboard matches a deleted text entry in a mixed image and text offer"
+pass "clipboard matches a deleted text entry in a mixed image and text offer"
+
+printf '%s' '[{"type":"text","text":"terminal copy"}]' |
+  WL_PASTE_TYPES='text/plain\nx-kde-passwordManagerHint\n' WL_COPY_OUT="$TMPDIR/sensitive-clear" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" --clear-matching
+[[ ! -e "$TMPDIR/sensitive-clear" ]] || fail "clipboard leaves a sensitive offer available even when history contains the same text"
+pass "clipboard leaves a sensitive offer available even when history contains the same text"
 
 capture_output=$(printf 'closing app copy' | WL_PASTE_TEXT="stale read" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
 [[ $capture_output == '{"type":"text","text":"closing app copy"}' ]] || fail "clipboard capture records watched text from stdin"
