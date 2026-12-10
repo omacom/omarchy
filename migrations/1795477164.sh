@@ -35,11 +35,15 @@ for pattern in patterns:
 if updated == original:
   raise SystemExit(0)
 
+target = path.resolve()
+if not os.access(path.parent, os.W_OK | os.X_OK) or not os.access(target.parent, os.W_OK | os.X_OK):
+  print(f"Skipping {path}: the configuration or its symlink target is in a directory you can't write to")
+  raise SystemExit(0)
+
 if not Path("/etc/xkb/symbols/omarchy").is_file():
   print("Waiting for the omarchy-settings package that provides the Caps Lock XKB option")
   raise SystemExit(75)
 
-target = path.resolve()
 with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".before-caps-lock-", delete=False) as backup_file:
   backup = Path(backup_file.name)
   backup_file.write(original_bytes)
