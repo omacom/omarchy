@@ -1456,7 +1456,11 @@ finally:
 # --- Destructive voice commands require confirmation before a Claude Bash call ---
 for command in (
   'rm -rf -- "scratch folder"',
+  "2>/dev/null rm -rf -- scratch",
+  "echo ready;>/tmp/log rm scratch",
+  "LC_ALL=C 2>&1 rm scratch",
   'ls && sudo -u root /usr/bin/rm scratch',
+  'sudo -n 2>/dev/null rm -rf -- scratch',
   'ls # check first\nrm scratch',
   "printf '# scratch'; rm scratch",
   "if test -d scratch; then rmdir scratch; fi",
@@ -1472,6 +1476,8 @@ for command in (
   "gio trash --empty",
   "loginctl terminate-session self",
   "git -C scratch reset --hard",
+  "git -C 2 >/dev/null reset --hard",
+  "git -C scratch 2>/dev/null reset --hard",
   "git clean -fd",
   "git rm draft.txt",
   "git push --force-with-lease origin main",
@@ -1481,6 +1487,8 @@ for command in (
 for command in (
   "echo 'rm -rf scratch'",
   "echo ready # rm -rf scratch",
+  "echo '>' rm scratch",
+  "2>/dev/null ls scratch",
   "command -v rm",
   "rm --help",
   "find . -name rm -print",

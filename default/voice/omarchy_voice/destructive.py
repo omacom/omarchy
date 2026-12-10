@@ -13,7 +13,17 @@ import sys
 CANCELLED = "I cancelled the command."
 UNAVAILABLE = "I couldn't get confirmation, so I left the command unrun."
 
-_SHELL_BREAKS = ";&|()\n"
+_SHELL_TOKEN = re.compile(
+  r"""
+  (?P<comment>\#[^\n]*)
+  | (?P<redirect>&>>?|[0-9]*(?:<<<|<<-?|<&|<>|<|>>|>\||>&|>))
+  | (?P<separator>&&|\|\||[;&|()\n])
+  | (?P<word>(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^ \t\r\n;&|()<>\\'"])+)
+  | (?P<invalid>\S)
+  """,
+  re.VERBOSE | re.DOTALL,
+)
+_OUTPUT_REDIRECTS = {">", ">>", ">|", ">&", "&>", "&>>", "<>"}
 _PREFIXES = {"!", "{", "}", "if", "then", "else", "elif", "while", "until", "do"}
 _WRAPPERS = {"sudo", "pkexec", "env", "command", "exec", "nohup", "busybox", "xargs"}
 _ALWAYS_CONFIRM = {
@@ -109,26 +119,23 @@ def _command_destructive(words: list[str]) -> bool:
 def is_destructive(command: str) -> bool:
   # A lexical check for common commands. Scripts and shell expansions can hide
   # side effects, so this must never be treated as a security boundary.
-  lexer = shlex.shlex(command, posix=True, punctuation_chars=_SHELL_BREAKS + "<>")
-  lexer.whitespace = " \t\r"
-  lexer.whitespace_split = True
-  # shlex discards comment-ending newlines, which can hide the next command.
-  lexer.commenters = ""
-  try:
-    tokens = list(lexer)
-  except ValueError:
-    return True
-
   words = []
-  for token, following in zip(tokens, tokens[1:] + [""]):
-    if token and all(char in _SHELL_BREAKS for char in token):
+  tokens = _SHELL_TOKEN.finditer(command)
+  for token in tokens:
+    if token.lastgroup == "redirect":
+      target = next(tokens, None)
+      if target is None or target.lastgroup != "word":
+        return True
+      if token[0].lstrip("0123456789") in _OUTPUT_REDIRECTS and _device_path(shlex.split(target[0])[0]):
+        return True
+    elif token.lastgroup == "separator":
       if _command_destructive(words):
         return True
       words = []
-    elif token in {">", ">>", ">|", ">&", "&>", "&>>"} and _device_path(following):
+    elif token.lastgroup == "word":
+      words.append(shlex.split(token[0])[0])
+    elif token.lastgroup == "invalid":
       return True
-    else:
-      words.append(token)
   return _command_destructive(words)
 
 
