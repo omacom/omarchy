@@ -1,5 +1,8 @@
 echo "Install the generation-correct Intel VAAPI driver"
 
+# The Intel VA-API driver packages are only available on x86.
+omarchy-hw-x86 || exit 0
+
 # Existing installs could miss a driver entirely (Intel GPUs whose lspci name
 # is not "HD Graphics" / "GMA") or get intel-media-driver on Haswell-class
 # parts that need libva-intel-driver. Hybrid NVIDIA laptops still encode on
