@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Send an Omarchy desktop notification
-# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
+# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
 # omarchy:examples=omarchy notification send "Reminder" "5 minutes are up" -g 󰢌
 
 set -euo pipefail
 
 headline=""
 description=""
+plain_body=0
 glyph=
 urgency="low"
 app_name="omarchy-action"
@@ -16,6 +17,8 @@ image=
 expire_timeout=-1
 replaces_id=0
 print_id=0
+transient=0
+sticky=0
 exec_args=()
 exec_present=0
 action_labels=()
@@ -24,7 +27,7 @@ with_args=()
 parsed_option_args=0
 
 usage() {
-  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
+  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
 }
 
 # Recognize a known option, in both `--flag value` and `--flag=value` forms.
@@ -42,15 +45,28 @@ parse_omarchy_option() {
     nargs=2
   fi
 
-  # -p/--print-id is a flag; it takes no value.
-  if [[ $opt == -p || $opt == --print-id ]]; then
+  # Flags take no value, so only the bare word is one: --transient=false must
+  # not switch it on.
+  case $1 in
+  -p | --print-id)
     print_id=1
     parsed_option_args=1
     return 0
-  fi
+    ;;
+  --transient)
+    transient=1
+    parsed_option_args=1
+    return 0
+    ;;
+  --sticky)
+    sticky=1
+    parsed_option_args=1
+    return 0
+    ;;
+  esac
 
   case $opt in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | -r | --replace-id | -t | --expire-time) ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | --body-text | -r | --replace-id | -t | --expire-time) ;;
   *) return 1 ;;
   esac
 
@@ -65,6 +81,10 @@ parse_omarchy_option() {
   --app-name) app_name=$val ;;
   -i | --icon) app_icon=$val ;;
   --image) image=$val ;;
+  --body-text)
+    description=$val
+    plain_body=1
+    ;;
   -r | --replace-id)
     [[ $val =~ ^[0-9]+$ ]] || {
       echo "Invalid $opt value (numeric id expected): $val" >&2
@@ -85,8 +105,13 @@ parse_omarchy_option() {
   return 0
 }
 
+# Help is only asked for before the headline: after it, --help is description
+# text, such as a reminder whose message is "--help".
 while (($# > 0)); do
-  if parse_omarchy_option "$@"; then
+  if [[ $1 == "-h" || $1 == "--help" ]]; then
+    usage 2>&1
+    exit 0
+  elif parse_omarchy_option "$@"; then
     shift "$parsed_option_args"
   else
     break
@@ -106,13 +131,13 @@ shift
 # Only a recognized option flag or --exec in that slot is not the description.
 known_flag() {
   case $1 in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --exec | --action) return 0 ;;
-  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --replace-id=*) return 0 ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --body-text | --exec | --action) return 0 ;;
+  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --body-text=* | --replace-id=*) return 0 ;;
   esac
   return 1
 }
 
-if (($# > 0)) && ! known_flag "$1"; then
+if ((!plain_body && $# > 0)) && ! known_flag "$1"; then
   description=$1
   shift
 fi
@@ -182,12 +207,29 @@ esac
 # only from --exec below.
 hints=(urgency y "$urgency_byte")
 
+if ((plain_body)); then
+  hints+=(omarchy-plain-body b true)
+fi
+
 if [[ -n $glyph ]]; then
   hints+=(omarchy-glyph s "$glyph")
 fi
 
 if [[ -n $image ]]; then
   hints+=(image-path s "$image")
+fi
+
+# The freedesktop transient hint: the shell keeps the card off its persistence,
+# so it is not brought back after a restart or kept in history. For reminders
+# that are sent again whenever they still apply.
+if ((transient)); then
+  hints+=(transient b true)
+fi
+
+# Stays until clicked or closed, in its urgency's colours: for news someone
+# comes back for, like an agent signed in while they were in the browser.
+if ((sticky)); then
+  hints+=(omarchy-sticky b true)
 fi
 
 if ((exec_present)); then
@@ -237,6 +279,19 @@ elif ((${#with_args[@]} > 0)); then
 fi
 
 hint_count=$((${#hints[@]} / 3))
+
+# Tiny runs no notification server, by design (omarchy-system-tiny), so
+# there a notification is dropped quietly rather than failing its caller.
+if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then
+  exit 0
+fi
+
+# Restore the desktop user's runtime directory for callers outside the session.
+# busctl uses that directory to locate the socket and escape its address.
+if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]]; then
+  unset DBUS_SESSION_BUS_ADDRESS
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+fi
 
 # Call org.freedesktop.Notifications.Notify directly — never notify-send. Its
 # argv parsing is the surface that reinterprets a relayed headline like
