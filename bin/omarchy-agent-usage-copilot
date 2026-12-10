@@ -18,7 +18,8 @@ produced numbers, never both.
 The monthly meter is an allowance of AI credits: GitHub's own account-wide
 figure from the internal quota endpoint (the same one the editor plugins
 use), asked with a token from COPILOT_QUOTA_TOKEN, GH_TOKEN, GITHUB_TOKEN, or
-`gh auth token`. It names the plan, the allowance, and when it resets, and a
+`gh auth token` on GitHub.com. A GHE.com sign-in uses that host's stored gh
+credential. The reply names the plan, the allowance, and when it resets, and a
 failed check keeps the last answer, marked stale. An answer under 15 seconds
 old is reused rather than asked again (--force always asks), and `gh` is only
 run when GitHub is actually asked. Only when it can't be asked at all does a
@@ -601,12 +602,19 @@ def gh_token(host: str = "github.com") -> str:
   exe = find_command("gh")
   if not exe:
     return ""
+  env = None
+  if host != "github.com":
+    # gh applies GitHub.com token overrides to GHE.com too.
+    env = os.environ.copy()
+    env.pop("GH_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
   try:
     result = subprocess.run(
       # gh follows GH_HOST without --hostname, and an Enterprise token must
       # never go to api.github.com.
       [exe, "auth", "token", "--hostname", host],
       capture_output=True,
+      env=env,
       text=True,
       timeout=REMOTE_TIMEOUT,
       check=False,
@@ -648,15 +656,15 @@ def gh_user(host: str = "github.com") -> str:
 def github_credential(host: str = "github.com") -> tuple[str, str]:
   """Who the quota is asked as, and the token when it is already in hand.
 
-  Environment first, so a user can scope exactly what this sees, then the
-  `gh` CLI's own credential store, which is where a machine that has signed
-  in already keeps it. An exported token keys by itself (the limits cache
-  hashes whatever it is keyed by). gh keys by the account its hosts.yml
+  On GitHub.com, use an exported token first, followed by the stored gh
+  credential. On GHE.com, use the stored credential for the selected host.
+  An exported token keys by itself (the limits cache hashes whatever it is
+  keyed by). gh keys by the account its hosts.yml
   names, and its token is only fetched when GitHub is asked; a hosts.yml
   without a user falls back to fetching it now. Nothing here is ever stored
   or logged.
   """
-  token = env_token()
+  token = env_token() if host == "github.com" else ""
   if token:
     return token, token
   user = gh_user(host) if find_command("gh") else ""
@@ -817,14 +825,22 @@ def open_quota(cached: dict[str, Any]) -> dict[str, Any]:
   return cached
 
 
+def quota_auth_help(host: str) -> str:
+  if host == "github.com":
+    return AUTH_HELP
+  return f"Run `gh auth login --hostname {host}` to show Copilot's monthly allowance."
+
+
 # What went wrong asking GitHub, and what to do about it.
-def quota_trouble(reason: str) -> str:
+def quota_trouble(reason: str, host: str) -> str:
   if reason == "unreachable":
     return "Couldn't reach GitHub's Copilot quota endpoint. Retrying shortly."
   if reason == "no-token":
-    return "The gh CLI didn't hand over its GitHub token; check `gh auth status`."
+    if host == "github.com":
+      return "The gh CLI didn't hand over its GitHub token; check `gh auth status`."
+    return quota_auth_help(host)
   if reason in ("http-401", "http-403"):
-    return "GitHub refused the token for Copilot's quota. " + AUTH_HELP
+    return "GitHub refused the token for Copilot's quota. " + quota_auth_help(host)
   if reason.startswith("http-"):
     return f"GitHub's Copilot quota endpoint returned status {reason[5:]}."
   return "GitHub's Copilot quota endpoint sent no allowance."
@@ -839,6 +855,7 @@ def allowance_limits(
   remote: dict[str, Any] | None,
   now: dt.datetime,
   has_stats: bool,
+  host: str,
 ) -> dict[str, Any]:
   """The monthly allowance meter.
 
@@ -865,7 +882,7 @@ def allowance_limits(
     result["tierLabel"] = str(remote.get("planLabel") or "")
     result["accountName"] = str(remote.get("accountName") or "")
     if remote.get("stale"):
-      result["authHelpText"] = quota_trouble(reason) + " Showing the last known allowance."
+      result["authHelpText"] = quota_trouble(reason, host) + " Showing the last known allowance."
       # A refused token is a sign-in to redo, kept allowance or not.
       if reason in ("http-401", "http-403"):
         result["usageStatusText"] = "Sign-in expired"
@@ -885,13 +902,13 @@ def allowance_limits(
 
   if reason == "no-token":
     result["usageStatusText"] = "Waiting for auth"
-    result["authHelpText"] = AUTH_HELP
+    result["authHelpText"] = quota_auth_help(host)
   elif reason in ("http-401", "http-403"):
     result["usageStatusText"] = "Sign-in expired"
-    result["authHelpText"] = quota_trouble(reason)
+    result["authHelpText"] = quota_trouble(reason, host)
   elif reason and reason != "disabled":
     result["usageStatusText"] = "Copilot limits unavailable"
-    result["authHelpText"] = quota_trouble(reason)
+    result["authHelpText"] = quota_trouble(reason, host)
 
   # A budget must not advertise a meter on a machine the CLI has never
   # touched: the estimate needs local numbers to mean anything. Its window is
@@ -933,11 +950,13 @@ def main() -> int:
   # Copilot CLI has been used, or where the configuration asks for it. A
   # machine with gh signed in but no Copilot stays an empty record.
   remote = {"available": False, "reason": "disabled"}
+  host = "github.com"
   if config.get("remote") is True or (config.get("remote", True) is not False and home_dir.is_dir()):
-    remote = fetch_remote_quota(args.force, copilot_cli_host(home_dir))
+    host = copilot_cli_host(home_dir)
+    remote = fetch_remote_quota(args.force, host)
 
   has_stats = number(stats.get("totalPrompts")) > 0 or float(stats.get("monthCredits") or 0.0) > 0
-  allowance = allowance_limits(float(stats.get("monthCredits") or 0.0), config, remote, now, has_stats)
+  allowance = allowance_limits(float(stats.get("monthCredits") or 0.0), config, remote, now, has_stats, host)
   ready = number(stats.get("totalPrompts")) > 0 or len(allowance["limits"]) > 0
 
   record = base_record(

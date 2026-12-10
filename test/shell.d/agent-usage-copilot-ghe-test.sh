@@ -42,7 +42,8 @@ def machine(cli_host=None):
   gh_stub.write_text(
     '#!/bin/bash\n'
     'printf \'gh %s\\n\' "$*" >> "$HOME/gh-calls.log"\n'
-    'if [[ "$*" == *ghe.com* ]]; then echo ghe-token; else echo gh-token; fi\n')
+    'if [[ $4 == "acme.ghe.com" ]]; then stored=ghe-token; else stored=gh-token; fi\n'
+    'printf \'%s\\n\' "${GH_TOKEN:-${GITHUB_TOKEN:-$stored}}"\n')
   gh_stub.chmod(0o755)
   os.environ["PATH"] = str(gh_stub.parent)
   return copilot_home
@@ -63,7 +64,7 @@ expect("the quota is asked at api.acme.ghe.com with the enterprise token",
 expect("gh is asked for the enterprise host's token",
        "--hostname acme.ghe.com" in (home() / "gh-calls.log").read_text(), True, home())
 
-# A still-exported token must not share quota across Copilot sign-in hosts.
+# A still-exported personal token must not follow Copilot to the enterprise.
 cli_home = machine("github.com")
 os.environ["GH_TOKEN"] = "fixture-token"
 with FakeHttp({"copilot_internal/user": quota_answer}) as http:
@@ -73,12 +74,14 @@ with FakeHttp({"copilot_internal/user": quota_answer}) as http:
   (cli_home / "config.json").write_text(json.dumps({"lastLoggedInUser": {"host": GHE_HOST}}))
   http.mode = 401
   record = collect("copilot")
-  expect("switching hosts with the same token probes the new host even with a fresh personal cache",
-         [r["url"] for r in http.requests],
-         ["https://api.github.com/copilot_internal/user",
-          f"https://api.{GHE_HOST}/copilot_internal/user"], http.requests)
+  expect("switching hosts probes with the stored enterprise credential",
+         [(r["url"], r["headers"].get("authorization")) for r in http.requests],
+         [("https://api.github.com/copilot_internal/user", "Bearer fixture-token"),
+          (f"https://api.{GHE_HOST}/copilot_internal/user", "Bearer ghe-token")], http.requests)
   expect("a refused enterprise probe never shows the personal quota",
          (record["limits"], record["usageStatusText"]), ([], "Sign-in expired"), record)
+  check("a refused enterprise probe names the host to sign into",
+        f"gh auth login --hostname {GHE_HOST}" in record["authHelpText"], record)
   http.mode = "up"
   record = collect("copilot")
   expect("the enterprise host can populate its own quota",
