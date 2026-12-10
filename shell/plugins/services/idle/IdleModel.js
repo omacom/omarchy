@@ -1,4 +1,9 @@
 function secondsFromConfig(value, fallback) {
+  if (typeof value === "string") {
+    if (value.trim() === "") return fallback
+  } else if (typeof value !== "number") {
+    return fallback
+  }
   var n = Number(value)
   if (!isFinite(n) || n < 0) return fallback
   return Math.floor(n)
