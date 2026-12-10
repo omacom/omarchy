@@ -133,7 +133,7 @@ omarchy desktop icons left home documents trash
 omarchy desktop icons off
 ```
 
-Open _Appearance > Workspace Layout > Enabled Layouts_ to choose any combination of Tiling, Scrolling, and Floating. The shortcuts cycle through the enabled layouts. Workspaces whose layout you disable use the enabled default until you enable their layout again. If you disable the current default, Omarchy uses the first enabled layout in that order. From a terminal, use `omarchy hyprland workspace layout cycle scrolling floating` to enable Scrolling and Floating.
+Open _Appearance > Workspace Layout > Enabled Layouts_ to choose any combination of Tiling, Scrolling, and Floating. The shortcuts cycle through the enabled layouts. Workspaces whose layout you disable use the enabled default until you enable their layout again. If you disable the current default, Omarchy uses the first enabled layout in shortcut order: Tiling, Floating, Scrolling. From a terminal, use `omarchy hyprland workspace layout cycle scrolling floating` to enable Scrolling and Floating.
 
 ### Grouping windows
 
