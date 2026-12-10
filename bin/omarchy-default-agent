@@ -107,12 +107,16 @@ agent_present && agent_is_present=true
 
 if [[ $agent_is_present == "false" ]]; then
   omarchy-agent-cpu-supported "$agent" || exit 1
+  if [[ $agent == "pi" || $agent == "local" ]]; then
+    echo "$name is not installed" >&2
+    exit 1
+  fi
 fi
 
 if [[ $selecting == "true" && $agent_is_present == "false" ]]; then
   # The agents panel's star on a subscription whose CLI isn't installed here
   # installs it in a terminal, then makes it the default.
-  if [[ -z ${agent_installer:-} && $agent != "local" && $agent != "pi" ]]; then
+  if [[ -z ${agent_installer:-} ]]; then
     exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && omarchy-default-agent --select $agent"
   fi
   echo "$name is not installed" >&2

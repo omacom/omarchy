@@ -1209,3 +1209,13 @@ run_penryn_user "$ROOT/bin/omarchy-default-agent" --select pi ||
 run_penryn_user "$ROOT/bin/omarchy-agent" --check --agent claude ||
   fail "user-installed claude in ~/.local/bin must pass omarchy-agent --check on Penryn"
 pass "user-installed binaries outside /usr/bin are allowed on pre-SSE4.2 CPUs"
+
+# Pi is a base package, so selection cannot install it when it is missing.
+ln -s "$(command -v awk)" "$cpu_mock/awk"
+ln -s "$(command -v grep)" "$cpu_mock/grep"
+err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+  PATH="$x86_bin:$cpu_mock:$ROOT/bin" "$ROOT/bin/omarchy-default-agent" pi 2>&1) &&
+  fail "selecting missing Pi should fail without installing"
+[[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
+  fail "selecting missing Pi should explain why without opening a terminal" "$err"
+pass "missing Pi never opens an installation terminal"
