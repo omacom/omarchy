@@ -9,7 +9,10 @@ export OMARCHY_PATH="$ROOT"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-ROOT="$ROOT" run_node_test <<'JS'
+HOME="$TMPDIR" "$ROOT/bin/omarchy-tui-install" 'Disk Tools' 'sleep 60' float disk-usage
+HOME="$TMPDIR" "$ROOT/bin/omarchy-tui-install" 'Disk-Tools' 'sleep 60' float docker
+
+TUI_HOME="$TMPDIR" ROOT="$ROOT" run_node_test <<'JS'
 const dock = requireFromRoot('shell/plugins/dock/DockModel.js')
 
 assertEqual(dock.normalizePosition('left'), 'left', 'dock accepts a valid position')
@@ -153,6 +156,16 @@ assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspa
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
 
 const fs = require('fs')
+const tuis = ['Disk Tools', 'Disk-Tools'].map(id => {
+  const launcher = path.join(process.env.TUI_HOME, '.local/share/applications', `${id}.desktop`)
+  const execString = fs.readFileSync(launcher, 'utf8').match(/^Exec=(.*)$/m)[1]
+  return { id, execString }
+})
+for (const { id, execString } of tuis) {
+  const appId = execString.match(/--app-id=(\S+)/)[1]
+  assertEqual(dock.claimingEntryId(appId, tuis), id, `dock matches ${id} to its own launcher`)
+}
+
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
 const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
