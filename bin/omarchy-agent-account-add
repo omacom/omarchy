@@ -363,10 +363,10 @@ private_browser() {
   chmod +x "$browser" || fail "$(omarchy-i18n agents.homeFailed)"
 }
 
-# Pay-as-you-go providers have no login to run: an API key is the sign-in.
-# It's saved in OpenCode, which runs on it, and travels only through the
-# environment and stdin, never a command line. A key the provider refuses is
-# not saved, and says so by returning 2.
+# API-key providers have no browser login to run: an API key is the sign-in.
+# It's saved in OpenCode for coding providers or in the keyring for quota-only
+# ones, and travels only through the environment and stdin, never a command
+# line. A key the provider refuses is not saved, and says so by returning 2.
 key_login() {
   local opencode_provider=$1
   local key id
@@ -375,6 +375,8 @@ key_login() {
   else
     key=$(gum input --password --prompt "$name API key: ")
   fi
+  key=${key#"${key%%[![:space:]]*}"}
+  key=${key%"${key##*[![:space:]]}"}
   [[ -n $key ]] || return 1
   # The provider has to answer for the key: a refusal returns 2, and a check
   # that couldn't reach it returns 3, so it can be tried again rather than
@@ -384,7 +386,7 @@ key_login() {
   # twenty, so it only checks the key.
   [[ $provider == "fireworks" ]] && check_args=(--check-key)
   check_home=$(mktemp -d) || return 3
-  status=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
+  status=$(env -u DBUS_SESSION_BUS_ADDRESS HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
     XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider^^}_API_KEY=$key" \
     "omarchy-agent-usage-$provider" "${check_args[@]}" | jq -r '.usageStatusText // "unreadable"')
   local check_status=$?
@@ -401,7 +403,7 @@ key_login() {
   esac
 
   if [[ -n $keyring_service ]]; then
-    printf '%s' "$key" | secret-tool store --label="$name API key" service "$keyring_service" account "$keyring_account" >/dev/null 2>&1
+    printf '%s' "$key" | secret-tool store --label="$name API key" service "$keyring_service" account "$keyring_account" >/dev/null 2>&1 || return 1
   else
     # OpenCode imports a credential as inactive when it already has one.
     id="omarchy-$EPOCHSECONDS"
@@ -423,7 +425,12 @@ if [[ $accounts == "false" ]]; then
   if [[ -z $key_provider ]]; then
     say "$(omarchy-i18n agents.signInBrowser "$name")"
   elif [[ $events == "true" ]]; then
-    printf '@@omarchy key %s\n@@omarchy status %s\n' "$(omarchy-i18n agents.apiKeyHint "$name")" "$(omarchy-i18n agents.apiKeyHint "$name")"
+    if [[ -n $keyring_service ]]; then
+      hint=$(omarchy-i18n agents.apiKeyKeyringHint "$name")
+    else
+      hint=$(omarchy-i18n agents.apiKeyHint "$name")
+    fi
+    printf '@@omarchy key %s\n@@omarchy status %s\n' "$hint" "$hint"
   fi
   interruptible "${login_command[@]}" 2>&1
   login_status=$?

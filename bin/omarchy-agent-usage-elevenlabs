@@ -23,16 +23,10 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-# The shared collector plumbing ships with the agents panel.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
 from collectors import (  # noqa: E402
-  HttpError,
-  LimitsCache,
-  base_record,
-  emit,
-  open_json,
-  trusted_endpoint,
+  NUMBER_CEILING, HttpError, LimitsCache, base_record, emit, open_json, trusted_endpoint,
 )
 
 AGENT_ID = "elevenlabs"
@@ -72,9 +66,8 @@ def keyring_key() -> str:
 
 
 def api_key() -> str:
-  env_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-  if env_key:
-    return env_key
+  if "ELEVENLABS_API_KEY" in os.environ:
+    return os.environ["ELEVENLABS_API_KEY"].strip()
   return keyring_key()
 
 
@@ -83,33 +76,22 @@ def parse_subscription(payload: Any) -> dict[str, Any] | None:
     return None
   used_raw = finite_number(payload.get("character_count"))
   limit_raw = finite_number(payload.get("character_limit"))
-  if used_raw is None or limit_raw is None or used_raw < 0 or limit_raw <= 0:
+  if (used_raw is None or limit_raw is None or used_raw < 0 or limit_raw < 1
+      or used_raw >= NUMBER_CEILING or limit_raw >= NUMBER_CEILING):
     return None
 
-  used = int(used_raw)
-  limit = int(limit_raw)
-  remaining = max(0, limit - used)
-  used_ratio = round(min(1.0, used / limit), 4)
-  used_pct = used_ratio * 100.0
-  remaining_pct = max(0.0, 100.0 - used_pct)
+  used_ratio = round(min(1.0, int(used_raw) / int(limit_raw)), 4)
 
   resets_at = ""
   reset_unix = finite_number(payload.get("next_character_count_reset_unix"))
   if reset_unix is not None and 946684800 <= reset_unix <= 4102444800:
     resets_at = datetime.fromtimestamp(reset_unix, tz=timezone.utc).isoformat()
 
-  tier_raw = str(payload.get("tier") or "").strip()
-  tier_label = tier_raw.replace("_", " ").title() if tier_raw else ""
-  account_name = f"{remaining_pct:.1f}% left ({remaining:,} / {limit:,} credits) · {used_pct:.1f}% used"
+  raw_tier = payload.get("tier")
+  tier_raw = raw_tier.strip()[:64] if isinstance(raw_tier, str) else ""
   return {
-    "tierLabel": tier_label,
-    "accountName": account_name,
-    "limits": [{
-      "label": "Monthly",
-      "title": "Monthly",
-      "percent": used_ratio,
-      "resetsAt": resets_at,
-    }],
+    "tierLabel": tier_raw.replace("_", " ").title() if tier_raw else "",
+    "limits": [{"label": "Monthly", "title": "Monthly", "percent": used_ratio, "resetsAt": resets_at}],
   }
 
 
@@ -147,63 +129,41 @@ def probe_subscription(key: str, base_url: str) -> dict[str, Any]:
 
 
 def collect_limits(key: str, base_url: str, force: bool) -> dict[str, Any]:
-  result: dict[str, Any] = {
-    "limits": [],
-    "tierLabel": "",
-    "accountName": "",
-    "usageStatusText": "",
-    "authHelpText": "",
-    "stale": False,
-    "fetchedAtMs": 0,
-    "retryAdvised": False,
-  }
-  if not key:
-    return result
+  # One cache per endpoint and key, so another key or base URL never shows
+  # this one's quota.
+  cache = LimitsCache(AGENT_ID, base_url.rstrip("/"), key)
 
-  # One cache per key, so another key never shows this one's quota.
-  cache = LimitsCache(AGENT_ID, key)
+  def live(limits: list[dict[str, Any]], tier: str, fetched_at: int) -> dict[str, Any]:
+    return {
+      "limits": limits, "tierLabel": tier, "usageStatusText": "", "authHelpText": "",
+      "stale": False, "fetchedAtMs": fetched_at, "retryAdvised": False,
+    }
 
   if cache.fresh(force):
-    rolled_over = cache.limits != cache.data.get("limits")
-    result.update(
-      limits=cache.limits,
-      tierLabel=str(cache.data.get("tierLabel") or ""),
-      accountName="" if rolled_over else str(cache.data.get("accountName") or ""),
-      fetchedAtMs=cache.fetched_at,
-    )
-    return result
+    return live(cache.limits, str(cache.data.get("tierLabel") or ""), cache.fetched_at)
 
-  probe = probe_subscription(key, base_url)
-  if probe["ok"]:
-    fetched_at = cache.save(
-      probe["limits"],
-      only_if_newer=True,
-      tierLabel=probe["tierLabel"],
-      accountName=probe["accountName"],
-    )
-    result.update(
-      limits=probe["limits"],
-      tierLabel=probe["tierLabel"],
-      accountName=probe["accountName"],
-      fetchedAtMs=fetched_at,
-    )
-    return result
+  with cache.lock():
+    if not force:
+      cache.reload()
+      if cache.fresh(force):
+        return live(cache.limits, str(cache.data.get("tierLabel") or ""), cache.fetched_at)
+
+    probe = probe_subscription(key, base_url)
+    if probe["ok"]:
+      fetched_at = cache.save(probe["limits"], only_if_newer=True, tierLabel=probe["tierLabel"])
+      return live(probe["limits"], probe["tierLabel"], fetched_at)
 
   fallback, fetched_at = cache.kept()
-  rolled_over = fallback != cache.data.get("limits")
-  result.update(
-    limits=fallback,
-    tierLabel=str(cache.data.get("tierLabel") or "") if fallback else "",
-    accountName=str(cache.data.get("accountName") or "") if (fallback and not rolled_over) else "",
-    stale=bool(fallback),
-    fetchedAtMs=fetched_at,
-    retryAdvised=bool(probe.get("transport")),
-  )
-  if probe.get("refused"):
-    result.update(usageStatusText="Sign-in expired", authHelpText=probe["helpText"])
-  elif not fallback:
-    result.update(usageStatusText="ElevenLabs limits unavailable", authHelpText=probe["helpText"])
-  return result
+  status = "Sign-in expired" if probe.get("refused") else ("" if fallback else "ElevenLabs limits unavailable")
+  return {
+    "limits": fallback,
+    "tierLabel": str(cache.data.get("tierLabel") or "") if fallback else "",
+    "usageStatusText": status,
+    "authHelpText": probe["helpText"],
+    "stale": bool(fallback),
+    "fetchedAtMs": fetched_at,
+    "retryAdvised": bool(probe.get("transport")),
+  }
 
 
 def main() -> int:
@@ -217,7 +177,7 @@ def main() -> int:
     emit(base_record(AGENT_ID, AGENT_NAME, hasPromptStats=False), sort_keys=True)
     return 0
 
-  base_url = os.environ.get("ELEVENLABS_API_BASE_URL") or API_BASE_URL
+  base_url = os.environ.get("ELEVENLABS_API_BASE_URL", "").strip() or API_BASE_URL
   limits = collect_limits(key, base_url, args.force)
   record = base_record(
     AGENT_ID,
@@ -226,7 +186,6 @@ def main() -> int:
     hasLocalStats=False,
     hasPromptStats=False,
     tierLabel=limits["tierLabel"],
-    accountName=limits["accountName"],
     usageStatusText=limits["usageStatusText"],
     authHelpText=limits["authHelpText"],
     limits=limits["limits"],

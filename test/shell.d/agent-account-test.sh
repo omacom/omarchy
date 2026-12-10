@@ -125,13 +125,23 @@ if [[ -e $OMARCHY_TEST_KEYRING.broken ]]; then
   echo "secret-tool: Cannot autolaunch D-Bus without X11 \$DISPLAY" >&2
   exit 1
 fi
+entry="$OMARCHY_TEST_KEYRING"
+args="$*"
+if [[ $args == *"service elevenlabs account "* ]]; then
+  account="${args##*service elevenlabs account }"
+  account="${account%% *}"
+  entry="$OMARCHY_TEST_KEYRING.elevenlabs.$account"
+fi
 case $1 in
-lookup) [[ -e $OMARCHY_TEST_KEYRING ]] ;;
+lookup) [[ -e $entry ]] ;;
 store)
-  cat >"$OMARCHY_TEST_KEYRING"
+  if [[ -e $OMARCHY_TEST_KEYRING.store_exit ]]; then
+    exit "$(cat "$OMARCHY_TEST_KEYRING.store_exit")"
+  fi
+  cat >"$entry"
   printf '%s\n' "$*" >>"$OMARCHY_TEST_KEYRING.log"
   ;;
-clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
+clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$entry" ;;
 esac
 SH
 
@@ -722,9 +732,6 @@ omarchy-agent-account-remove gemini </dev/null >/dev/null
   fail "removing Gemini clears agy's keyring entry and token file"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
-# Quota-only API key providers (ElevenLabs) check their key, store it in the
-# keyring without installing OpenCode or changing the default agent, and clear
-# the keyring on removal.
 [[ $(omarchy-agent-account-add --check | grep '^elevenlabs ') == "elevenlabs first" ]] ||
   fail "ElevenLabs is listed as a single sign-in provider" "$(omarchy-agent-account-add --check)"
 elevenlabs_bin="$test_tmp/elevenlabs-bin"
@@ -738,36 +745,49 @@ xi_offline) echo '{"usageStatusText":"ElevenLabs limits unavailable"}' ;;
 esac
 SH
 chmod +x "$elevenlabs_bin/omarchy-agent-usage-elevenlabs"
-rm -f "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.log"
+rm -f "$OMARCHY_TEST_KEYRING.elevenlabs.api-key" "$OMARCHY_TEST_KEYRING.elevenlabs.api" "$OMARCHY_TEST_KEYRING.log" "$OMARCHY_TEST_KEYRING.store_exit"
+if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<<$'   \r' >"$test_tmp/elevenlabs-blank" 2>&1 ||
+  [[ -e $OMARCHY_TEST_KEYRING.elevenlabs.api-key ]] ||
+  ! grep -qx "@@omarchy error The ElevenLabs sign-in didn't finish." "$test_tmp/elevenlabs-blank"; then
+  fail "whitespace-only ElevenLabs input is rejected without touching the keyring" "$(cat "$test_tmp/elevenlabs-blank")"
+fi
 if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<<"xi_bad" >"$test_tmp/elevenlabs-refused" 2>&1 ||
-  [[ -e $OMARCHY_TEST_KEYRING ]] ||
+  [[ -e $OMARCHY_TEST_KEYRING.elevenlabs.api-key ]] ||
   ! grep -qx "@@omarchy error ElevenLabs didn't accept that key." "$test_tmp/elevenlabs-refused"; then
   fail "a key ElevenLabs refuses is not stored in the keyring" "$(cat "$test_tmp/elevenlabs-refused")"
 fi
 if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<<"xi_offline" >"$test_tmp/elevenlabs-unchecked" 2>&1 ||
-  [[ -e $OMARCHY_TEST_KEYRING ]] ||
+  [[ -e $OMARCHY_TEST_KEYRING.elevenlabs.api-key ]] ||
   ! grep -qx "@@omarchy error Couldn't reach ElevenLabs to check that key. Try again in a moment." "$test_tmp/elevenlabs-unchecked"; then
   fail "an ElevenLabs key that couldn't be checked is not stored" "$(cat "$test_tmp/elevenlabs-unchecked")"
 fi
+echo 2 >"$OMARCHY_TEST_KEYRING.store_exit"
+if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<<"xi_good" >"$test_tmp/elevenlabs-store-fail" 2>&1 ||
+  ! grep -qx "@@omarchy error The ElevenLabs sign-in didn't finish." "$test_tmp/elevenlabs-store-fail"; then
+  fail "a keyring write failure reports sign-in failure rather than key refusal" "$(cat "$test_tmp/elevenlabs-store-fail")"
+fi
+rm -f "$OMARCHY_TEST_KEYRING.store_exit"
 : >"$notifications"
 : >"$OMARCHY_TEST_BAR_LOG"
 (
   export HOME="$test_tmp/elevenlabs-home"
   mkdir -p "$HOME"
   OMARCHY_TEST_DEFAULT_AGENT="" PATH="$elevenlabs_bin:$PATH" \
-    omarchy-agent-account-add --events elevenlabs <<<"xi_good" >"$test_tmp/elevenlabs-output"
+    omarchy-agent-account-add --events elevenlabs <<<$'  xi_good \r' >"$test_tmp/elevenlabs-output"
   [[ ! -e $HOME/.config/omarchy/defaults/agent ]] ||
     fail "signing in to ElevenLabs never sets it as the default coding agent"
 )
-[[ $(cat "$OMARCHY_TEST_KEYRING") == "xi_good" ]] &&
+[[ $(cat "$OMARCHY_TEST_KEYRING.elevenlabs.api-key") == "xi_good" ]] &&
   grep -qx "store --label=ElevenLabs API key service elevenlabs account api-key" "$OMARCHY_TEST_KEYRING.log" ||
-  fail "a valid ElevenLabs key is stored in the keyring" "$(cat "$OMARCHY_TEST_KEYRING.log" 2>/dev/null)"
-grep -q "^@@omarchy key " "$test_tmp/elevenlabs-output" && grep -qx "@@omarchy done Signed in to ElevenLabs." "$test_tmp/elevenlabs-output" ||
-  fail "ElevenLabs uses key mode and reports completion" "$(cat "$test_tmp/elevenlabs-output")"
+  fail "a valid ElevenLabs key is trimmed and stored in the keyring" "$(cat "$OMARCHY_TEST_KEYRING.log" 2>/dev/null)"
+grep -qx "@@omarchy key It's checked with ElevenLabs, then saved in your keyring." "$test_tmp/elevenlabs-output" &&
+  grep -qx "@@omarchy done Signed in to ElevenLabs." "$test_tmp/elevenlabs-output" ||
+  fail "ElevenLabs uses the keyring hint and reports completion" "$(cat "$test_tmp/elevenlabs-output")"
 grep -q "Signed in to ElevenLabs." "$notifications" && ! grep -q -- "--exec" "$notifications" ||
   fail "ElevenLabs notifies without a coding-agent launch action" "$(cat "$notifications")"
 [[ ! -s $OMARCHY_TEST_PKG_LOG ]] ||
   fail "signing in to ElevenLabs does not install OpenCode or any CLI" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
+printf 'xi_legacy' >"$OMARCHY_TEST_KEYRING.elevenlabs.api"
 touch "$OMARCHY_TEST_KEYRING.stuck"
 : >"$OMARCHY_TEST_BAR_LOG"
 if omarchy-agent-account-remove elevenlabs </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
@@ -775,8 +795,13 @@ if omarchy-agent-account-remove elevenlabs </dev/null >/dev/null 2>&1 || grep -q
 fi
 rm "$OMARCHY_TEST_KEYRING.stuck"
 omarchy-agent-account-remove elevenlabs </dev/null >/dev/null
-[[ ! -e $OMARCHY_TEST_KEYRING ]] && grep -qx 'omarchy.agents showAgent elevenlabs false' "$OMARCHY_TEST_BAR_LOG" ||
-  fail "removing ElevenLabs clears its keyring entry and hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+[[ ! -e $OMARCHY_TEST_KEYRING.elevenlabs.api-key && ! -e $OMARCHY_TEST_KEYRING.elevenlabs.api ]] &&
+  grep -qx 'omarchy.agents showAgent elevenlabs false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing ElevenLabs clears both keyring entries and hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+printf 'xi_legacy_only' >"$OMARCHY_TEST_KEYRING.elevenlabs.api"
+omarchy-agent-account-remove elevenlabs </dev/null >/dev/null
+[[ ! -e $OMARCHY_TEST_KEYRING.elevenlabs.api ]] ||
+  fail "removing ElevenLabs clears a legacy account=api keyring entry on its own"
 pass "ElevenLabs signs in through the keyring without a harness and clears on remove"
 
 : >"$notifications"

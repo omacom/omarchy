@@ -18,6 +18,8 @@ from agent_usage_fixtures import *
 RESET_UNIX = int(time.time()) + 14 * 86400
 RESET_ISO = datetime.fromtimestamp(RESET_UNIX, tz=timezone.utc).isoformat()
 
+BASE_PATH = os.environ.get("PATH", "")
+
 SUBSCRIPTIONS = {
   "xi_creator": {
     "tier": "creator",
@@ -31,10 +33,26 @@ SUBSCRIPTIONS = {
     "character_limit": 30000,
     "next_character_count_reset_unix": RESET_UNIX,
   },
+  "xi_overage": {
+    "tier": {"unexpected": "object"},
+    "character_count": 150000,
+    "character_limit": 100000,
+    "next_character_count_reset_unix": 0,
+  },
   "xi_empty_quota": {
     "tier": "free",
     "character_count": 0,
     "character_limit": 0,
+  },
+  "xi_fractional_limit": {
+    "tier": "free",
+    "character_count": 0,
+    "character_limit": 0.5,
+  },
+  "xi_huge_limit": {
+    "tier": "enterprise",
+    "character_count": 10,
+    "character_limit": 10**20,
   },
 }
 
@@ -58,24 +76,13 @@ def stub_secret_tool(entries):
   lines.extend(["  esac", "fi", "exit 1"])
   stub.write_text("\n".join(lines) + "\n", encoding="utf-8")
   stub.chmod(0o755)
-  os.environ["PATH"] = f"{stub.parent}:{os.environ.get('PATH', '')}"
+  os.environ["PATH"] = f"{stub.parent}:{BASE_PATH}"
 
 
 def elevenlabs(*args):
   with FakeHttp(ROUTES):
     return collect("elevenlabs", *(args or ("--force",)))
 
-
-# ---------------------------------------------------------------- unused
-
-sandbox()
-stub_secret_tool({})
-record = elevenlabs()
-expect("a machine without an ElevenLabs key stays unused",
-       [record["ready"], record["hasLocalStats"], record["hasPromptStats"], record["limits"], record["usageStatusText"]],
-       [False, False, False, [], ""], record)
-
-# ---------------------------------------------------------------- contract
 
 sandbox()
 stub_secret_tool({})
@@ -87,26 +94,13 @@ def plant_key():
 
 adapter = Adapter("elevenlabs", plant=plant_key, answer=ROUTES)
 fresh = check_limits_contract(adapter)
-expect("ElevenLabs reads tier, monthly percent, reset time, and credit breakdown",
+expect("ElevenLabs reads tier, monthly percent, reset time, and quota-only flags",
        [
-         fresh["tierLabel"],
-         fresh["limits"][0]["label"],
-         fresh["limits"][0]["title"],
-         fresh["limits"][0]["percent"],
-         fresh["limits"][0]["resetsAt"],
-         fresh["accountName"],
+         fresh["hasLocalStats"], fresh["hasPromptStats"], fresh["tierLabel"],
+         fresh["limits"][0]["label"], fresh["limits"][0]["title"],
+         fresh["limits"][0]["percent"], fresh["limits"][0]["resetsAt"],
        ],
-       [
-         "Creator",
-         "Monthly",
-         "Monthly",
-         0.1386,
-         RESET_ISO,
-         "86.1% left (94,757 / 110,000 credits) · 13.9% used",
-       ],
-       fresh)
-
-# ---------------------------------------------------------------- keyring
+       [False, False, "Creator", "Monthly", "Monthly", 0.1386, RESET_ISO], fresh)
 
 sandbox()
 stub_secret_tool({"api-key": "xi_creator"})
@@ -116,20 +110,31 @@ expect("ElevenLabs reads service=elevenlabs account=api-key from the keyring",
        [True, "Creator", 0.1386], record)
 
 sandbox()
-stub_secret_tool({"api": "xi_starter"})
+stub_secret_tool({"api-key": "   ", "api": "xi_starter"})
 record = elevenlabs()
-expect("ElevenLabs falls back to account=api in the keyring and formats underscored tiers",
+expect("ElevenLabs falls back to account=api when api-key is blank and formats underscored tiers",
        [record["ready"], record["tierLabel"], record["limits"][0]["percent"]],
        [True, "Starter Plus", 0.1667], record)
 
-# ELEVENLABS_API_KEY takes precedence over the keyring, and caches stay keyed per API key.
 os.environ["ELEVENLABS_API_KEY"] = "xi_creator"
 record = elevenlabs()
 expect("ELEVENLABS_API_KEY overrides the keyring and never reuses another key's cache",
        [record["tierLabel"], record["limits"][0]["percent"]],
        ["Creator", 0.1386], record)
 
-# ------------------------------------------------------------ error cases
+os.environ["ELEVENLABS_API_KEY"] = "   "
+record = elevenlabs()
+expect("an explicit blank ELEVENLABS_API_KEY stays unused instead of reading the keyring",
+       [record["ready"], record["limits"]],
+       [False, []], record)
+
+sandbox()
+stub_secret_tool({})
+os.environ["ELEVENLABS_API_KEY"] = "xi_overage"
+record = elevenlabs()
+expect("overage clamps percent to 1.0, drops non-string tiers, and omits zero reset times",
+       [record["tierLabel"], record["limits"][0]["percent"], record["limits"][0]["resetsAt"]],
+       ["", 1.0, ""], record)
 
 sandbox()
 stub_secret_tool({})
@@ -139,33 +144,33 @@ expect("a 401/403 refusal explains the user_read permission requirement",
        [record["ready"], record["usageStatusText"], "user_read" in record["authHelpText"], record["limits"]],
        [True, "Sign-in expired", True, []], record)
 
-sandbox()
-stub_secret_tool({})
-os.environ["ELEVENLABS_API_KEY"] = "xi_empty_quota"
-record = elevenlabs()
-expect("a subscription payload with zero character_limit is rejected cleanly",
-       [record["usageStatusText"], record["limits"]],
-       ["ElevenLabs limits unavailable", []], record)
+for key_name, desc in (
+  ("xi_empty_quota", "zero character_limit"),
+  ("xi_fractional_limit", "sub-1 fractional character_limit"),
+  ("xi_huge_limit", "out-of-range character_limit"),
+):
+  sandbox()
+  stub_secret_tool({})
+  os.environ["ELEVENLABS_API_KEY"] = key_name
+  record = elevenlabs()
+  expect(f"a subscription payload with {desc} is rejected cleanly",
+         [record["usageStatusText"], record["limits"]],
+         ["ElevenLabs limits unavailable", []], record)
 
-sandbox()
-stub_secret_tool({})
-os.environ["ELEVENLABS_API_KEY"] = "xi_creator"
-os.environ["ELEVENLABS_API_BASE_URL"] = "http://api.elevenlabs.io"
-record = elevenlabs()
-expect("an untrusted plain HTTP base URL is refused without leaking the key",
-       [record["usageStatusText"], "HTTPS" in record["authHelpText"], record["limits"]],
-       ["ElevenLabs limits unavailable", True, []], record)
-
-# When a cached window rolls over, accountName is cleared so stale remaining credits
-# never contradict the zeroed window.
 sandbox()
 stub_secret_tool({})
 os.environ["ELEVENLABS_API_KEY"] = "xi_creator"
 elevenlabs()
-edit_limits_cache("elevenlabs", resets_past=True)
 with FakeHttp(ROUTES, mode=500):
-  rolled = collect("elevenlabs", "--force")
-expect("a rolled-over stale window zeroes percent and clears stale credit breakdown",
-       [rolled["limits"][0]["percent"], rolled["limits"][0]["resetsAt"], rolled["accountName"], rolled["limitsStale"]],
-       [0.0, "", "", True], rolled)
+  stale = collect("elevenlabs", "--force")
+expect("a failed refresh keeping stale limits preserves authHelpText for the panel info mark",
+       [stale["limitsStale"], stale["usageStatusText"], "500" in stale["authHelpText"]],
+       [True, "", True], stale)
+
+os.environ["ELEVENLABS_API_BASE_URL"] = "  http://api.elevenlabs.io  "
+with FakeHttp(ROUTES) as http:
+  record = collect("elevenlabs")
+expect("an untrusted plain HTTP base URL makes no request and never reuses another endpoint's cache",
+       [len(http.requests), record["usageStatusText"], "HTTPS" in record["authHelpText"], record["limits"]],
+       [0, "ElevenLabs limits unavailable", True, []], record)
 PY
