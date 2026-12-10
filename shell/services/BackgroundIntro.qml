@@ -583,8 +583,8 @@ Item {
       WlrLayershell.namespace: "omarchy-background"
       // This screen in device pixels. A window being mapped passes through a
       // placeholder size and scale first, so it is measured only once the
-      // window fills its screen, and kept while the cover is hidden so the
-      // next one starts decoding before it maps. The size is set before the
+      // window fills its screen, and kept while hidden until the screen
+      // geometry changes. The size is set before the
       // flag that lets the image load: the other way round, the image starts
       // on the old size and decodes twice.
       property size screenPixels: Qt.size(0, 0)
@@ -592,7 +592,7 @@ Item {
       function measure() {
         // Qt and the compositor can round a centered output one pixel apart.
         if (width <= 0 || height <= 0 || Math.abs(width - modelData.width) > 1 || Math.abs(height - modelData.height) > 1) return
-        screenPixels = Qt.size(Util.devicePixels(width, devicePixelRatio), Util.devicePixels(height, devicePixelRatio))
+        screenPixels = Qt.size(Util.devicePixels(modelData.width, devicePixelRatio), Util.devicePixels(modelData.height, devicePixelRatio))
         measured = true
       }
       onWidthChanged: measure()
@@ -601,7 +601,10 @@ Item {
 
       Connections {
         target: panel.modelData
-        function onGeometryChanged() { panel.measure() }
+        function onGeometryChanged() {
+          if (!panel.visible) panel.measured = false
+          panel.measure()
+        }
       }
 
       Rectangle {

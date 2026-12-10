@@ -505,24 +505,19 @@ Item {
       // the window's size and the wallpaper's native size so nothing is ever
       // decoded at native size first, and a wallpaper smaller than the screen
       // is decoded at its own size rather than scaled up to cover the screen.
-      // The window's own scale, not the screen's: on Wayland a screen reports
-      // a whole-number scale (2 at 1.5), so a 1920x1080 panel at 1.5 decoded
-      // the wallpaper at 2560x1440 and had the GPU shrink it again, softer and
-      // with more memory. The window follows the output's fractional scale.
-      // A window being mapped passes through a placeholder size and scale
-      // first, so until it fills its screen the decode starts from the screen
-      // and Hyprland's fractional scale for it, which come to the same pixels,
-      // so startup need not wait for the window and nothing decodes twice.
-      // Width and height are one value: as two, a remap briefly asked for
-      // 1920x0 and decoded twice.
-      // Fractionally positioned outputs can round one logical pixel apart.
-      readonly property size decodePixels: width > 0 && height > 0 && Math.abs(width - screen.width) <= 1 && Math.abs(height - screen.height) <= 1
-        ? Qt.size(Util.devicePixels(width, devicePixelRatio), Util.devicePixels(height, devicePixelRatio))
-        : screenPixels
+      // The output mode stays stable as Qt delivers new geometry and scale
+      // separately. Before Hyprland reports it, wait for a configured window.
+      readonly property size decodePixels: {
+        if (screenPixels.width > 0) return screenPixels
+        if (width <= 0 || height <= 0 || Math.abs(width - screen.width) > 1 || Math.abs(height - screen.height) > 1) return Qt.size(0, 0)
+        return Qt.size(Util.devicePixels(screen.width, devicePixelRatio), Util.devicePixels(screen.height, devicePixelRatio))
+      }
       readonly property var monitor: Hyprland.monitorFor(modelData)
-      readonly property size screenPixels: modelData && modelData.width > 0 && modelData.height > 0 && monitor && monitor.scale > 0
-        ? Qt.size(Util.devicePixels(modelData.width, monitor.scale), Util.devicePixels(modelData.height, monitor.scale))
-        : Qt.size(0, 0)
+      readonly property size screenPixels: {
+        if (!monitor || monitor.width <= 0 || monitor.height <= 0) return Qt.size(0, 0)
+        var rotated = monitor.lastIpcObject && monitor.lastIpcObject.transform % 2 === 1
+        return rotated ? Qt.size(monitor.height, monitor.width) : Qt.size(monitor.width, monitor.height)
+      }
 
       function decodeSize(path) {
         if (decodePixels.width <= 0 || !path) return Qt.size(0, 0)

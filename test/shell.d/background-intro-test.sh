@@ -9,20 +9,39 @@ const fs = require('fs')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
 const background = read('shell/plugins/background/Background.qml')
 const intro = read('shell/services/BackgroundIntro.qml')
-const geometry = /readonly property size decodePixels: ([^\n]+)/.exec(background)[1]
-const canDecode = new Function('width', 'height', 'screen', `return ${geometry}`)
+const sizeBinding = name => new RegExp(`readonly property size ${name}: \\{([\\s\\S]*?)\\n      \\}`).exec(background)[1]
+const decode = new Function('width', 'height', 'screen', 'devicePixelRatio', 'Qt', 'Util', 'screenPixels', sizeBinding('decodePixels'))
+const decodeBeforeMapping = new Function('monitor', 'Qt', sizeBinding('screenPixels'))
 const measureBody = /function measure\(\) \{([\s\S]*?)\n      \}/.exec(intro)[1]
 const measure = new Function('panel', 'Qt', 'Util', `with (panel) { ${measureBody} }`)
+const geometryChangedBody = /function onGeometryChanged\(\) \{([\s\S]*?)\n        \}/.exec(intro)[1]
+const geometryChanged = new Function('panel', geometryChangedBody)
 const screen = { width: 2400, height: 1350 }
 const Qt = { size: (width, height) => ({ width, height }) }
 const devicePixels = /function devicePixels\(length, scale\) \{([\s\S]*?)\n  \}/.exec(read('shell/Commons/Util.qml'))[1]
 const Util = { devicePixels: new Function('length', 'scale', devicePixels) }
-for (const [width, height, expected] of [[2400, 1350, true], [2400, 1351, true], [2399, 1350, true], [2400, 1348, false], [100, 100, false], [0, 0, false]]) {
-  assertEqual(canDecode(width, height, screen), expected, `wallpaper geometry ${width}x${height}`)
+const outputPixels = Qt.size(3840, 2160)
+const monitor = { width: 3840, height: 2160, lastIpcObject: { transform: 0 } }
+const fallbackPixels = decodeBeforeMapping(monitor, Qt)
+assertDeepEqual(fallbackPixels, outputPixels, 'wallpaper predecodes at the output mode before the window maps')
+assertDeepEqual(decodeBeforeMapping({ ...monitor, lastIpcObject: { transform: 1 } }, Qt), Qt.size(2160, 3840), 'portrait output swaps the early decode dimensions')
+const unknownMode = Qt.size(0, 0)
+for (const [width, height, fillsScreen] of [[2400, 1350, true], [2400, 1351, true], [2399, 1350, true], [2400, 1348, false], [100, 100, false], [0, 0, false]]) {
+  assertDeepEqual(decode(width, height, screen, 2, Qt, Util, fallbackPixels), outputPixels, `wallpaper uses output mode at ${width}x${height} even with a stale window scale`)
+  const pixels = decode(width, height, screen, 1.6, Qt, Util, unknownMode)
+  assertDeepEqual(pixels, fillsScreen ? outputPixels : unknownMode, `wallpaper without a reported mode at ${width}x${height}`)
   const panel = { width, height, modelData: screen, devicePixelRatio: 1.6, measured: false, screenPixels: null }
   measure(panel, Qt, Util)
-  assertEqual(panel.measured, expected, `theme cover geometry ${width}x${height}`)
-  if (expected) assertDeepEqual(panel.screenPixels, Qt.size(Util.devicePixels(width, 1.6), Util.devicePixels(height, 1.6)), 'cover measures the configured window')
+  assertEqual(panel.measured, fillsScreen, `theme cover geometry ${width}x${height}`)
+  if (fillsScreen) assertDeepEqual(panel.screenPixels, outputPixels, 'cover decode stays at the output size across window rounding')
+}
+for (const visible of [false, true]) {
+  const panel = {
+    width: 100, height: 100, modelData: screen, visible, measured: true,
+    measure() { measure(this, Qt, Util) }
+  }
+  geometryChanged(panel)
+  assertEqual(panel.measured, visible, `outgoing cover invalidation after resize when visible=${visible}`)
 }
 JS
 
