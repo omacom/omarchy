@@ -243,7 +243,15 @@ Item {
     root.refresh(true)
   }
 
+  function shellQuote(arg) {
+    return "'" + String(arg).replace(/'/g, "'\\''") + "'"
+  }
+
   function closeAddPicker() {
+    if (sshdCheckProc.running) {
+      root._cancelPending = true
+      sshdCheckProc.running = false
+    }
     if (addProc.running) {
       root._cancelPending = true
       addProc.running = false
@@ -255,6 +263,10 @@ Item {
   }
 
   function cancelAdd() {
+    if (sshdCheckProc.running) {
+      root._cancelPending = true
+      sshdCheckProc.running = false
+    }
     if (addProc.running) {
       root._cancelPending = true
       addProc.running = false
@@ -265,7 +277,7 @@ Item {
 
   function beginAddHost(target, source) {
     var clean = String(target || "").trim()
-    if (clean === "" || addProc.running) return
+    if (clean === "" || addProc.running || sshdCheckProc.running) return
     root.addTarget = clean
     root.addTargetSource = source || "ssh"
     root.addError = ""
@@ -273,8 +285,8 @@ Item {
     root._cancelPending = false
     root._addOut = ""
     root._addErr = ""
-    addProc.command = [binPath("omarchy-circle-add"), clean]
-    addProc.running = true
+    sshdCheckProc.command = ["systemctl", "is-active", "--quiet", "sshd.service"]
+    sshdCheckProc.running = true
   }
 
   function removePeer(peer) {
@@ -402,6 +414,26 @@ Item {
       }
       root._currentServiceId = ""
       root.nextServiceStatus()
+    }
+  }
+
+  Process {
+    id: sshdCheckProc
+    onExited: function(code) {
+      if (root._cancelPending) {
+        root._cancelPending = false
+        return
+      }
+      if (code === 0) {
+        addProc.command = [binPath("omarchy-circle-add"), "--", root.addTarget]
+        addProc.running = true
+        return
+      }
+      var cmd = root.shellQuote(binPath("omarchy-circle-add")) + " -- " + root.shellQuote(root.addTarget)
+      Quickshell.execDetached([binPath("omarchy-launch-floating-terminal-with-presentation"), cmd])
+      root.addTarget = ""
+      root.addError = ""
+      root.addPhase = "idle"
     }
   }
 

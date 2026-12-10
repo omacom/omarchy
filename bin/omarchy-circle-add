@@ -74,6 +74,22 @@ while (( $# > 0 )); do
     usage
     exit 0
     ;;
+  --)
+    shift
+    if (( $# > 0 )); then
+      if [[ -n $TARGET_ARG ]]; then
+        echo "omarchy-circle-add: unexpected extra argument '$1'." >&2
+        exit 2
+      fi
+      TARGET_ARG="$1"
+      shift
+    fi
+    if (( $# > 0 )); then
+      echo "omarchy-circle-add: unexpected extra argument '$1'." >&2
+      exit 2
+    fi
+    break
+    ;;
   -*)
     echo "omarchy-circle-add: unknown option '$1'. Try --help." >&2
     exit 2
@@ -377,6 +393,8 @@ fi
 
 circle_lock_acquire
 EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
+had_peer_entry=$(jq -r --arg s "$SLUG" 'if (.peers | has($s)) then "1" else "0" end' "$CIRCLE_CONFIG")
+prev_peer_json=$(jq -c --arg s "$SLUG" '.peers[$s] // null' "$CIRCLE_CONFIG")
 if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
   circle_lock_release
   echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
@@ -456,6 +474,18 @@ circle_lock_release
 
 if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd.service 2>/dev/null; then
   if ! "$OMARCHY_PATH/bin/omarchy-security-sshd" --existing-keys; then
+    circle_lock_acquire
+    if [[ $had_peer_entry == "1" ]]; then
+      circle_jq_update --arg slug "$SLUG" --argjson prev "$prev_peer_json" '.peers[$slug] = $prev'
+    else
+      circle_jq_update --arg slug "$SLUG" 'del(.peers[$slug])'
+    fi
+    if [[ -z $EXISTING_PIN ]]; then
+      circle_known_hosts_remove "$SLUG"
+    fi
+    circle_sync_peer_authorized_keys "$SLUG"
+    circle_render_ssh_config
+    circle_lock_release
     echo "omarchy-circle-add: failed to enable local SSH server; run 'omarchy security sshd' so $SLUG can connect back." >&2
     exit 1
   fi
