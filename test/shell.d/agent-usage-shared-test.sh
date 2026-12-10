@@ -1224,8 +1224,21 @@ edit_cached("UPDATE session_v2 SET fork_session_id = 'ses_c'")
 forked = [("opencode:ses_c", 100, 0), ("opencode:ses_c", 4000, 0)]
 check_cached("a session's parent and a fork set later still decide what counts", forked)
 
-edit_cached("INSERT INTO message VALUES ('msg_cx', 'ses_c', ?, ?, CAST(? AS TEXT))", (now_ms + 3, now_ms + 3, b'{"role":"assistant","providerID":"demo","x":"\xff"}'))
+
+
+def cached_data(message_id):
+  # The type and size of what each opencode cache keeps of a message's JSON.
+  found = []
+  for index in (oc_cache / "omarchy" / "agent-usage").glob("opencode-index-*.sqlite3"):
+    with contextlib.closing(sqlite3.connect(index)) as conn:
+      found += conn.execute("SELECT typeof(data), length(data) FROM message WHERE id = ?", (message_id,)).fetchall()
+  return found
+
+
+unreadable = b'{"role":"assistant","providerID":"demo","x":"' + b"\xff" * 20_000 + b'"}'
+edit_cached("INSERT INTO message VALUES ('msg_cx', 'ses_c', ?, ?, CAST(? AS TEXT))", (now_ms + 3, now_ms + 3, unreadable))
 check_cached("one opencode message that isn't UTF-8 costs only itself", forked)
+check("an opencode message that can't be read leaves its bytes out of the cache", cached_data("msg_cx") == [("null", None)], json.dumps(cached_data("msg_cx")))
 edit_cached("DELETE FROM message WHERE id = 'msg_cx'")
 
 indexes = list((oc_cache / "omarchy" / "agent-usage").glob("opencode-index-*.sqlite3"))
@@ -1261,6 +1274,16 @@ os.environ["XDG_CACHE_HOME"] = str(work / "not-a-dir")
 no_dir = oc_scan()
 os.environ["XDG_CACHE_HOME"] = str(oc_cache)
 check_cached("an opencode cache that can't be written reads opencode.db directly", sorted(forked + [("opencode:ses_c", 500, 0)]), [read_only, no_dir])
+
+# opencode.db replaced by another file is read again whole, even where its
+# rows keep the old file's ids, times and sizes.
+replacement = work / "replacement.db"
+replacement.write_bytes(cached_db.read_bytes())
+with contextlib.closing(sqlite3.connect(replacement)) as conn:
+  conn.execute("UPDATE message SET data = ? WHERE id = 'msg_ca'", (step("msg_cu", 200, now_ms + 1),))
+  conn.commit()
+replacement.replace(cached_db)
+check_cached("an opencode store replaced by another file is read again", [("opencode:ses_c", 200, 0), ("opencode:ses_c", 500, 0), ("opencode:ses_c", 4000, 0)])
 os.environ["XDG_CACHE_HOME"] = str(work / "cache")
 os.environ.pop("OPENCODE_DB")
 

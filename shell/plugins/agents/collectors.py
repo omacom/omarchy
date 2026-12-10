@@ -1274,22 +1274,27 @@ OPENCODE_MESSAGE_COLUMNS = {
 OPENCODE_FIELDS = frozenset({"role", "time", "providerID", "modelID", "model", "tokens", "cost", "parentID", "summary", "mode"})
 
 
-def _opencode_slim(raw: Any) -> Any:
+def _opencode_slim(raw: Any) -> str | None:
   """An opencode message's JSON with only OPENCODE_FIELDS, in its own order,
-  or `raw` itself when that can't be had. Never raises: SQLite runs it over
-  every row a sync copies, and one raising row fails the sync."""
+  or None (NULL) when it isn't a JSON object, which the reader skips either
+  way. Never raises: SQLite runs it over every row a sync copies, and one
+  raising row fails the sync."""
   try:
     entry = json.loads(raw)
     if not isinstance(entry, dict):
-      return raw
+      return None
     # Only `summary: true` matters; a user row's summary holds its diffs.
     kept = {key: value for key, value in entry.items() if key in OPENCODE_FIELDS and not (key == "summary" and isinstance(value, (dict, list)))}
     slim = json.dumps(kept, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
-    # A lone surrogate from a JSON escape can't be handed back to SQLite.
+  except Exception:
+    return None
+  try:
     slim.encode("utf-8")
     return slim
-  except Exception:
-    return raw
+  except UnicodeEncodeError:
+    # A lone surrogate from a JSON escape can't be handed back to SQLite as
+    # text, but escaped again it can.
+    return json.dumps(kept, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
 
 
 def _opencode_sync(conn: sqlite3.Connection, source: Path, rebuild: bool, meta: dict[str, Any]) -> None:
@@ -1321,8 +1326,9 @@ def _opencode_sync(conn: sqlite3.Connection, source: Path, rebuild: bool, meta: 
     key = "id" if "id" in have else "rowid"
     kept_columns = [column for column in wanted if column in have]
     narrow = ", ".join(kept_columns)
-    # As bytes, since SQLite can't hand it text that isn't UTF-8; such a row
-    # stays bytes, which the reader skips like any it can't parse.
+    # As bytes, since SQLite can't hand it text that isn't UTF-8; a row that
+    # isn't a JSON object is kept as NULL, which the reader skips like the
+    # row itself.
     copy = f"SELECT {key}, {narrow}, octet_length(data), _opencode_slim(CAST(data AS BLOB)) FROM src.{table}"
     if rebuild or columns("main", table) != ["id", *kept_columns, "bytes", "data"]:
       # The reader finds a session's rows by this index, as in opencode.db.
@@ -1419,7 +1425,13 @@ def _opencode_cache(source: Path) -> tuple[sqlite3.Connection, Path, tuple[int, 
     # Inside one refresh, the first collector's sync stands for the rest;
     # outside one this is the time now, which no sync recorded.
     meta = {"version": OPENCODE_INDEX_VERSION, "stamp": json.dumps(stamp), "refresh": _codex_refresh_started(time.time())}
-    rebuild = stored.get("version") != OPENCODE_INDEX_VERSION
+    # Another file at opencode.db's path can repeat the old one's ids, times
+    # and sizes with other contents, so it is copied whole.
+    try:
+      replaced = json.loads(stored["stamp"])[0][:2] != stamp[0][:2]
+    except (LookupError, TypeError, ValueError):
+      replaced = True
+    rebuild = stored.get("version") != OPENCODE_INDEX_VERSION or replaced
     if not rebuild and (stored.get("stamp") == meta["stamp"] or stored.get("refresh") == meta["refresh"]):
       return conn, index, opened
     conn.create_function("_opencode_slim", 1, _opencode_slim, deterministic=True)
