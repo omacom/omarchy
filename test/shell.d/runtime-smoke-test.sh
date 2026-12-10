@@ -599,6 +599,30 @@ jq -e --argjson layout "$default_layout" '
 }
 pass "default bar layout renders each widget in its configured section"
 
+# The clear bar's text color check is handed the stretches that hold widgets.
+# An empty list would quietly leave it judging the strip as a whole, so the
+# default bar has to report its left, center and right groups, each a real
+# stretch inside the bar.
+spans=""
+for _ in {1..80}; do
+  spans=$(scratch_ipc shell debugBarWidgetSpans 2>/dev/null || true)
+  [[ $spans == *,*,* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited before bar widget spans settled"
+  sleep 0.1
+done
+[[ $spans =~ ^[01]\.[0-9]{2}-[01]\.[0-9]{2}(,[01]\.[0-9]{2}-[01]\.[0-9]{2})+$ ]] ||
+  fail_with_log "default bar reports the stretches that hold its widgets: '$spans'"
+awk -v spans="$spans" 'BEGIN {
+  n = split(spans, list, ",")
+  if (n < 3) exit 1
+  for (i = 1; i <= n; i++) {
+    split(list[i], edge, "-")
+    if (edge[1] < 0 || edge[2] > 1 || edge[2] <= edge[1] || edge[1] < last) exit 1
+    last = edge[2]
+  }
+}' || fail_with_log "bar widget spans are ordered stretches inside the bar: '$spans'"
+pass "default bar reports the stretches that hold its widgets"
+
 # A panel's first open builds its content on the shell's thread, which in CI's
 # emulated VM can hold the next call past omarchy-shell's interactive 2s, so
 # these calls get 10s. Right after the reload above, widgets also finish their

@@ -46,11 +46,14 @@ Item {
 
   // Hourly screen-on, plugged-in and battery level tallies for the power
   // panel's last 24 hours (BatteryModel.recordUsage). Tallied in memory on the
-  // battery check below and saved when the hour, the power source or the
-  // screen changes, so the disk is written a few times an hour at most.
+  // battery check below and saved when the hour, power source, screen or
+  // whole-percent level changes (or every 5 minutes), so a compositor tear-down
+  // on shutdown does not drop an unfinished hour of charging or usage.
   // omarchy-brightness-display reports the screen turning off and on.
   property var usage: ({})
   property var usageHeld: null
+  property real usageSavedAt: 0
+  property real usageSavedLevel: -1
   property bool screenOn: true
 
   FileView {
@@ -67,10 +70,14 @@ Item {
     if (!usageHeld) usage = BatteryModel.parseUsage(usageFile.text())
 
     var now = { at: Math.floor(Date.now() / 1000), plugged: !UPower.onBattery, screenOn: screenOn, level: level }
-    var newHour = !usageHeld || Math.floor(now.at / 3600) !== Math.floor(usageHeld.at / 3600)
+    var persist = BatteryModel.shouldSaveUsage(usageSavedAt, usageSavedLevel, now, save)
     usage = BatteryModel.recordUsage(usage, usageHeld, now, 90)
     usageHeld = now
-    if (save || newHour) usageFile.setText(JSON.stringify(usage) + "\n")
+    if (persist) {
+      usageSavedAt = now.at
+      usageSavedLevel = now.level
+      usageFile.setText(JSON.stringify(usage) + "\n")
+    }
   }
 
   function setScreenOn(on) {

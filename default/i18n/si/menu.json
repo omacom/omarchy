@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "ඇඟිලි සලකුණ"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "ආරක්ෂක යතුර",
+    "description": "sudo සහ පරිපාලක විමසීම් සඳහා YubiKey හෝ වෙනත් FIDO2 යතුරක් භාවිතා කරන්න"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudo රහිත Docker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch ක්‍රීඩා දියත්කය"
@@ -794,10 +789,7 @@
     "label": "ඇඟිලි සලකුණ"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "ආරක්ෂක යතුර"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudo රහිත Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1483,5 +1472,80 @@
   },
   "install.style.font.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock පසුබිම"
+  },
+  "appearance.dock.background.clear": {
+    "label": "විනිවිද Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "වීදුරුමය Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "ස්වයංක්‍රීය Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny වෙත නැවත අරඹන්න",
+    "description": "Hyprland පමණක්, අඩු මතකය සඳහා හෝ නැවත ඇතුළු වීමට. Sleep හිදී අගුලු වැටෙන්නේ නැත. omarchy system tiny off කරන තුරු"
+  },
+  "setup.security.secure-boot": {
+    "label": "ආරක්ෂිත ආරම්භය"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH යතුර GitHub වෙත ප්‍රකාශ කරන්න",
+    "description": "මෙම පරිගණකයේ SSH යතුර සාදා GitHub වෙත එක් කරන්න"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub හි SSH යතුර අවලංගු කරන්න",
+    "description": "මෙම හෝ නැතිවූ පරිගණකයක SSH යතුර GitHub වෙතින් මකන්න"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub වෙතින් SSH යතුරු සමමුහුර්ත කරන්න",
+    "description": "GitHub හි SSH යතුරුවලට මෙහි පිවිසීමට ඉඩ දෙන්න, එහි ඉවත් කළ ඒවා අත්හරින්න"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH පිවිසුම්වලට ඉඩ දෙන්න",
+    "description": "බලයලත් යතුරකින් SSH හරහා වෙනත් පරිගණකවලට මෙයට පිවිසීමට ඉඩ දෙන්න"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH පිවිසුම් නවත්වන්න",
+    "description": "SSH සේවාදායකය අක්‍රිය කර එහි port එක වසන්න"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH එක TPM වෙත මාරු කරන්න",
+    "description": "gcr හි SSH agent එක මෙම පරිගණකයේ යතුර රඳවා ඇති TPM agent එකෙන් ප්‍රතිස්ථාපනය කරන්න"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH Agent අක්‍රිය කරන්න",
+    "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
+  },
+  "appearance.voice-effect": {
+    "label": "හඬ ආචරණය"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "හාර්මොනික් රිබන්"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
+  },
+  "setup.default.voice": {
+    "label": "හඬ",
+    "title": "පෙරනිමි හඬ"
+  },
+  "setup.default.voice.woman": {
+    "label": "කාන්තාව"
+  },
+  "setup.default.voice.man": {
+    "label": "පිරිමියා"
   }
 }

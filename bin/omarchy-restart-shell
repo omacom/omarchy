@@ -3,6 +3,13 @@
 # omarchy:summary=Restart the Omarchy shell
 # omarchy:examples=omarchy restart shell
 
+# Tiny runs no shell (omarchy-system-tiny), so there is nothing to
+# restart, and starting one would undo Tiny. Its runtime marker, unlike
+# OMARCHY_TINY, is seen from ssh too.
+if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then
+  exit 0
+fi
+
 # A caller opened after dev link/unlink may disagree with the still-running
 # desktop. The user manager receives Hyprland's environment at session start.
 session_omarchy_path=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^OMARCHY_PATH=//p' | tail -n 1)
