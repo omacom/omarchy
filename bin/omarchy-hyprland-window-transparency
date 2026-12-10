@@ -61,4 +61,7 @@ flock -u 9
 omarchy-restart-hyprctl
 omarchy-restart-terminal
 omarchy-theme-set-foot
+# The shell reads its glassy surface alphas from the theme's shell.toml only at
+# startup, so turning glass on or off restarts it to reach the running chrome.
+omarchy-restart-shell
 omarchy-restart-btop

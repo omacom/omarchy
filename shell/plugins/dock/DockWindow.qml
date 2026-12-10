@@ -410,11 +410,12 @@ PanelWindow {
   // room looks tighter at the ends, where the icons' own shapes fall away.
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
-  Rectangle {
+  GlassSurface {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
     id: shelf
+    interactiveSheen: true
 
     // The window that makes an auto dock glassy can also send the dock
     // off, and the shelf would flash onto it as it left. A dock on its way out
@@ -438,8 +439,9 @@ PanelWindow {
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
-    color: Util.alpha(Commons.Color.background, 0.35)
-    radius: Math.round(window.slotSize * 0.2)
+    tintColor: Util.alpha(Commons.Color.background, 0.52)
+    cornerRadius: Math.round(height / 2)
+    rimStrength: 0.4
     x: window.vertical ? body.x + window.leftInset : body.x - past
     y: window.vertical ? body.y - past : body.y + window.topInset + inset
     width: window.vertical ? window.slotSize : body.width + past * 2

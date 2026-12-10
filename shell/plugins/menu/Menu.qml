@@ -1515,9 +1515,17 @@ Item {
       radius: root.cornerRadius
       anchors.horizontalCenter: parent.horizontalCenter
       y: panel.effectiveCardTop
-      color: root.background
+      color: "transparent"
       borderSpec: root.borderSpec
       padding: root.contentMargin
+
+      GlassSurface {
+        anchors.fill: parent
+        z: -1
+        tintColor: root.background
+        cornerRadius: card.radius
+        glassEnabled: root.background.a < 0.99
+      }
 
       MouseArea {
         anchors.fill: parent
