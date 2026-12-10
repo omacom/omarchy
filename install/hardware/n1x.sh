@@ -85,12 +85,19 @@ fi
 # The Surface Laptop Ultra has release firmware but also resets the SoC without
 # n1x_carveout_memmap, so omarchy-n1x-gpu-modules fails there until it's built.
 bios_version=$(cat /sys/class/dmi/id/bios_version 2>/dev/null || true)
-rm -f /etc/modprobe.d/nvidia.conf /etc/mkinitcpio.conf.d/nvidia.conf /etc/modprobe.d/omarchy-n1x-nvidia-disable.conf
+rm -f /etc/modprobe.d/nvidia.conf /etc/modprobe.d/omarchy-n1x-nvidia-memory-pools.conf /etc/mkinitcpio.conf.d/nvidia.conf /etc/modprobe.d/omarchy-n1x-nvidia-disable.conf
 if [[ ! $bios_version =~ ^0\. ]] && n1x_gpu_modules=$(omarchy-n1x-gpu-modules); then
   echo "N1x firmware $bios_version: GPU drives the panel"
   OMARCHY_PKG_DEFER=1 omarchy-pkg-add linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver nvidia-container-toolkit
   cat > /etc/modprobe.d/nvidia.conf <<'CONF'
 options nvidia_drm modeset=1 fbdev=1
+CONF
+  # N1x shares unified LPDDR5X between CPU and GB20B GPU; match GB10 and return
+  # freed GPU pages to Linux immediately instead of pooling 20-40+ GiB in KReclaimable.
+  cat > /etc/modprobe.d/omarchy-n1x-nvidia-memory-pools.conf <<'CONF'
+# N1x: return freed GPU memory to the system at once instead of pooling it in
+# the driver; see install/hardware/n1x.sh.
+options nvidia NVreg_EnableSystemMemoryPools=0
 CONF
   printf 'MODULES+=(%s)\n' "$n1x_gpu_modules" > /etc/mkinitcpio.conf.d/nvidia.conf
   cat > /etc/mkinitcpio.conf.d/omarchy-n1x-nvidia-firmware.conf <<'CONF'
@@ -183,6 +190,29 @@ install nvidia_drm /bin/false
 install nvidia_modeset /bin/false
 install nvidia_uvm /bin/false
 CONF
+fi
+
+mkdir -p /etc/sysctl.d /etc/tmpfiles.d
+# Named to sort after 99-omarchy-sysctl.conf (watermark_scale_factor=125),
+# reclaiming ~2 GiB of unified memory on 64 GiB N1x laptops.
+cat > /etc/sysctl.d/zz-omarchy-n1x-memory.conf <<'CONF'
+# N1x: keep the kernel's default free-memory watermark on unified memory; see
+# install/hardware/n1x.sh.
+vm.watermark_scale_factor=10
+CONF
+if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
+  sysctl -q -p /etc/sysctl.d/zz-omarchy-n1x-memory.conf || true
+fi
+
+# Enable ARMv9 64 KiB Contiguous-PTE mTHP on anonymous memory and shmem so
+# NVLink-C2C + ARM SMMUv3 ATS incurs 16x fewer TLB misses without 2 MiB compaction stalls.
+cat > /etc/tmpfiles.d/omarchy-n1x-mthp.conf <<'CONF'
+w /sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled - - - - always
+w /sys/kernel/mm/transparent_hugepage/hugepages-64kB/shmem_enabled - - - - within_size
+w /sys/kernel/mm/transparent_hugepage/shmem_enabled - - - - advise
+CONF
+if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
+  systemd-tmpfiles --create /etc/tmpfiles.d/omarchy-n1x-mthp.conf || true
 fi
 
 # omarchy-n1x-probe collects hardware and boot evidence on demand and uses
