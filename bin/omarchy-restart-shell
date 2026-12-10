@@ -86,14 +86,19 @@ fi
 # A restart takes the bar and wallpaper away and brings them back, and every
 # window resizes around the bar both times. The restart cover holds a still of
 # each screen over all that and fades into the fresh shell on the way out
-# (shell/restart-cover.qml). It quits at once where it has no display to cover,
-# and a session stuck behind the lock failsafe has no desktop to hold.
-# Its socket appears once it has every still, and a line written there reveals.
+# (shell/restart-cover.qml). Skip it where the caller has no live Wayland
+# socket (e.g. over SSH or in a sandbox — Qt aborts with SIGABRT when no
+# platform plugin can initialize) or where a session stuck behind the lock
+# failsafe has no desktop to hold. Its socket appears once it has every still,
+# and a line written there reveals.
 cover_socket="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
+wayland_socket=${WAYLAND_DISPLAY:-}
+[[ -n $wayland_socket && $wayland_socket != /* ]] && wayland_socket="${XDG_RUNTIME_DIR:-/run/user/$UID}/$wayland_socket"
 
-if (( relock == 0 )); then
+if (( relock == 0 )) && [[ -S $wayland_socket ]]; then
   rm -f "$cover_socket"
-  quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
+  QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
+    quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
   trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 
