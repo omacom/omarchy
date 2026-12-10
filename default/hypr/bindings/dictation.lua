@@ -1,7 +1,8 @@
 -- Dictation keys are bound only once the chosen backend's own program is
 -- installed (Omarchy ships every adapter), so a selected backend that was
 -- removed doesn't hold Right Alt (AltGr) or Alt + Space for nothing.
--- Personal bindings.lua dictation keys use the same check.
+-- Personal bindings.lua dictation keys use the same check. Tiny starts no
+-- dictation daemon, so there it is never installed.
 local paths = require("default.hypr.paths")
 
 local function default_dictation()
@@ -21,6 +22,10 @@ local function default_dictation()
 end
 
 function o.dictation_installed()
+  if o.tiny() then
+    return false
+  end
+
   local backend = default_dictation()
   return backend ~= nil and not o.cmd_missing(backend)
 end

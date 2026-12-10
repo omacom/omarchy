@@ -44,6 +44,14 @@ done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
+printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
+cat >"$stub_bin/pkill" <<SH
+#!/bin/bash
+printf 'pkill %s\n' "\$*" >>"$tmp/calls"
+if [[ -n \${STEAM_STOP_FILE:-} ]]; then
+  rm -f "\$STEAM_STOP_FILE"
+fi
+SH
 chmod +x "$stub_bin"/*
 
 run() {
@@ -126,8 +134,29 @@ run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: Steam installs" "
   fail "x86: Steam installs as before" "$(cat "$tmp/calls")"
 run x86 "$ROOT/bin/omarchy-remove-gaming-steam" || fail "x86: Steam is removed" "$(cat "$tmp/output")"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-drop steam" ]] || fail "x86: Steam is removed as before" "$(cat "$tmp/calls")"
+
+# Running Steam is quit before dropping the package and removing its data.
+touch "$tmp/steam-running"
+printf '#!/bin/bash\n[[ -e %s ]]\n' "$tmp/steam-running" >"$stub_bin/pgrep"
+STEAM_STOP_FILE="$tmp/steam-running" run x86 "$ROOT/bin/omarchy-remove-gaming-steam" ||
+  fail "x86: running Steam is stopped and removed" "$(cat "$tmp/output")"
+[[ $(head -n 2 "$tmp/calls") == $'pkill -u '"$(id -u)"$' -x steam|steamwebhelper\nomarchy-pkg-drop steam' ]] ||
+  fail "x86: Steam is stopped before dropping the package" "$(cat "$tmp/calls")"
+printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
+
 rm -f "$tmp/fail"
-pass "x86: Steam installs and is removed as before, running no hook"
+pass "x86: Steam installs and is removed as before, stopping a running client first"
+
+run x86 -c '
+  export XDG_DATA_HOME="$HOME/custom-data" XDG_CONFIG_HOME="$HOME/custom-config" XDG_CACHE_HOME="$HOME/custom-cache"
+  mkdir -p "$HOME/.local/share/Steam" "$HOME/.config/steam" "$HOME/.cache/steam" \
+    "$XDG_DATA_HOME/Steam" "$XDG_CONFIG_HOME/steam" "$XDG_CACHE_HOME/steam"
+  exec "$1"
+' _ "$ROOT/bin/omarchy-remove-gaming-steam" || fail "x86: Steam is removed with custom XDG directories" "$(cat "$tmp/output")"
+for steam_dir in .local/share/Steam .config/steam .cache/steam custom-data/Steam custom-config/steam custom-cache/steam; do
+  [[ ! -e $tmp/home/$steam_dir ]] || fail "x86: Steam data is removed from $steam_dir"
+done
+pass "x86: Steam cleanup includes default and custom XDG directories"
 
 # ── 32-bit drivers ───────────────────────────────────────────────────────────
 

@@ -8,14 +8,13 @@ o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })
 -- Games running under Proton get class steam_app_<appid>. Float them
 -- rather than tiling them beside other windows. Battle.net's launcher
 -- (steam_app_battlenet) keeps its own float rules.
-o.window("^steam_app_\\d+$", { float = true, idle_inhibit = "fullscreen" })
+o.window("^steam_app_\\d+$", { float = true })
 
 -- Native Linux Steam games keep their own window class rather than
 -- steam_app_<appid>, so they would open tiled beside other windows.
 -- Steam exports SteamGameId to every game it launches (never to the Steam
 -- client itself), so fullscreen non-floating game windows as they open and
--- tag them to inhibit idle like Proton games do.
-o.window({ tag = "steam-game" }, { idle_inhibit = "fullscreen" })
+-- tag them as games (see games.lua, which also keeps them from idling).
 
 local function steam_game_id(pid)
   local file = pid and pid > 0 and io.open("/proc/" .. tostring(pid) .. "/environ", "rb")
@@ -51,6 +50,7 @@ hl.on("window.open", function(window)
   end
 
   hl.dispatch(hl.dsp.window.tag({ tag = "+steam-game", window = window }))
+  hl.dispatch(hl.dsp.window.tag({ tag = "+game", window = window }))
   if (window.fullscreen or 0) == 0 then
     hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = window }))
   end

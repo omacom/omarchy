@@ -70,6 +70,7 @@ drop_in=$rtmp/limine-entry-tool.d/resume.conf
 machine() {
   rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib"
   : >"$rtmp/sys/image_size"
+  printf 'freeze mem disk\n' >"$rtmp/sys/state"
   : >"$rtmp/swapfile"
   : >"$rtmp/fstab"
   : >"$rtmp/rebuilds"
@@ -87,10 +88,30 @@ setup() {
     bash "$rtmp/setup" "$@" >"$rtmp/out" 2>&1
 }
 
+# Lockdown leaves image_size present but removes disk from the sleep states.
+machine
+printf 'freeze mem\n' >"$rtmp/sys/state"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "unavailable hibernation is a nonfatal skip" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/out") == "Hibernation is unavailable with the running kernel"* &&
+  ! -e $drop_in && ! -e $rtmp/mkinitcpio.conf.d && ! -s $rtmp/rebuilds ]] ||
+  fail "an unavailable kernel state is reported before fresh setup changes anything" "$(<"$rtmp/out")"
+pass "an unavailable kernel state is reported before fresh setup changes anything"
+
+# A pending resume repair still matters when the next boot uses another kernel.
+machine 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"'
+printf 'freeze mem\n' >"$rtmp/sys/state"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "configured resume repair on a kernel without hibernation" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/out") == *"Hibernation is unavailable with the running kernel"* &&
+  $(<"$rtmp/out") != *"Hibernation is already set up"* &&
+  $(<"$drop_in") == "$uuid_line" && $(<"$rtmp/rebuilds") == "$uuid_line" ]] ||
+  fail "configured hibernation reports unavailability without skipping resume repair" "$(<"$rtmp/out")"
+pass "configured hibernation reports unavailability without skipping resume repair"
+
 # A kernel name such as nvme0n1p2 follows probe order, so with two NVMe disks it
 # can name the other disk at the next boot. The filesystem UUID does not move,
 # and neither does a device-mapper name.
 machine
+printf 'freeze mem\n' >"$rtmp/sys/state"
 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "setup on an unencrypted root" "$(<"$rtmp/out")"
 [[ $(<"$drop_in") == "$uuid_line" ]] || fail "setup names an unencrypted root by its filesystem UUID" "$(<"$drop_in")"
 machine
@@ -253,29 +274,8 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
 ! grep -Fq "$rtmp/swap/swapfile" "$rtmp/fstab" ||
   fail "hibernation remove deletes partial fstab entry" "$(<"$rtmp/fstab")"
 pass "hibernation remove cleans up a partial swapfile and fstab setup"
-rm -rf "$rtmp"
-
-if [[ ! -f /sys/power/image_size ]]; then
-  skip "hibernation is unavailable; skipping setup prompt test"
-  exit 0
-fi
-
-tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT
-mkdir -p "$tmpdir/bin"
-
-cat >"$tmpdir/bin/omarchy-boot-backend" <<'EOF'
-#!/bin/bash
-echo limine
-EOF
-printf '#!/bin/bash\nexit 1\n' >"$tmpdir/bin/omarchy-hw-aarch64"
-
-cat >"$tmpdir/bin/grep" <<'EOF'
-#!/bin/bash
-exit 1
-EOF
-
-cat >"$tmpdir/bin/free" <<'EOF'
+machine
+cat >"$rtmp/bin/free" <<'EOF'
 #!/bin/bash
 if [[ ${LC_ALL:-} == "C" ]]; then
   printf 'Mem: 31Gi 1Gi 30Gi\n'
@@ -284,17 +284,16 @@ else
 fi
 EOF
 
-cat >"$tmpdir/bin/gum" <<'EOF'
+cat >"$rtmp/bin/gum" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >"$PROMPT_LOG"
 exit 1
 EOF
 
-chmod +x "$tmpdir/bin/"*
+chmod +x "$rtmp/bin/free" "$rtmp/bin/gum"
 
-env -u LC_ALL PROMPT_LOG="$tmpdir/prompt" PATH="$tmpdir/bin:$PATH" \
-  "$ROOT/bin/omarchy-hibernation-setup"
-
-[[ $(<"$tmpdir/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
+LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
+  fail "hibernation setup reaches the prompt when the kernel offers disk" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
   fail "hibernation setup reads memory size independently of the user's locale"
 pass "hibernation setup reads memory size independently of the user's locale"

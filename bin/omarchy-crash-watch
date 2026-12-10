@@ -39,7 +39,7 @@ last_oom_at=0
 # app-Hyprland-google\x2dchrome\x2dstable-5ab4d154.scope) to a user-facing app
 # name via its .desktop entry, falling back to the unescaped identifier.
 oom_app_name() {
-  local unit=$1 id dir candidate name
+  local unit=$1 id dir candidate name terminal_id
   local -a dirs=()
 
   [[ $unit == app-*.scope || $unit == app-*.service ]] || return 0
@@ -55,6 +55,14 @@ oom_app_name() {
   id=${unit##*/}
   id=${id%%@*}
   [[ -n $id ]] || return 0
+
+  # Fallback terminal launches run through xdg-terminal-exec, so UWSM names
+  # the scope after the wrapper rather than the terminal itself.
+  if [[ $id == "xdg-terminal-exec" ]]; then
+    terminal_id=$(xdg-terminal-exec --print-id 2>/dev/null || true)
+    terminal_id=${terminal_id%%:*}
+    [[ -n $terminal_id ]] && id=${terminal_id%.desktop}
+  fi
 
   IFS=':' read -ra dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
   for dir in "${dirs[@]}"; do
@@ -104,12 +112,34 @@ announce_crash() {
     --exec omarchy-agent-crash "$pid" "$comm" "$exe" "$signal"
 }
 
+# With OOMPolicy=continue (used on terminal scopes), a kernel cgroup OOM kill
+# only stops the offending child process while the app unit stays active.
+oom_unit_survived() {
+  local unit=$1 prop policy="" state=""
+
+  [[ $unit != "-" ]] || return 1
+  while IFS= read -r prop; do
+    case "$prop" in
+      OOMPolicy=*) policy=${prop#OOMPolicy=} ;;
+      ActiveState=*) state=${prop#ActiveState=} ;;
+    esac
+  done < <(systemctl --user show --property=OOMPolicy --property=ActiveState -- "$unit" 2>/dev/null)
+
+  [[ $policy == "continue" && $state == "active" ]]
+}
+
 announce_oom() {
-  local app_name=$1 body
+  local app_name=$1 survived=${2:-0} body
 
   omarchy-notification-wait || return 1
 
-  if [[ -n $app_name ]]; then
+  if (( survived )); then
+    if [[ -n $app_name ]]; then
+      body=$(omarchy-i18n oom.stoppedProcess "$app_name")
+    else
+      body=$(omarchy-i18n oom.stoppedProcessGeneric)
+    fi
+  elif [[ -n $app_name ]]; then
     body=$(omarchy-i18n oom.closed "$app_name")
   else
     body=$(omarchy-i18n oom.closedGeneric)
@@ -164,10 +194,14 @@ journalctl -f -n 0 -o json \
 
       oom_app=""
       [[ $user_unit != "-" ]] && oom_app=$(oom_app_name "$user_unit")
-      oom_key=${oom_app:-generic}
+      oom_survived=0
+      if [[ $msg_id == $OOM_KILL_MESSAGE_ID ]] && oom_unit_survived "$user_unit"; then
+        oom_survived=1
+      fi
+      oom_key="${oom_app:-generic}:$oom_survived"
 
       (((now - ${last_oom_notified[$oom_key]:-0}) < dedupe_seconds)) && continue
-      announce_oom "$oom_app" && last_oom_notified[$oom_key]=$now
+      announce_oom "$oom_app" "$oom_survived" && last_oom_notified[$oom_key]=$now
       continue
     fi
 

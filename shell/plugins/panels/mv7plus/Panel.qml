@@ -313,7 +313,6 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.micMuted ? "" : ""
-    active: root.micMuted
     tooltipText: root.micMuted
       ? Commons.I18n.t("mv7plus.tooltipMuted")
       : Commons.I18n.t("mv7plus.tooltipLive").arg(

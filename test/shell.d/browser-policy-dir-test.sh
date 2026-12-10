@@ -107,6 +107,26 @@ mode=$(stat -c '%a' "$planted_dir")
   fail "policy setup hides the default browser setting"
 pass "policy setup drops non-root files and non-empty subdirectories"
 
+[[ ! -e $planted_dir/recommended ]] ||
+  fail "policy setup only adds a recommended directory beside a managed one"
+
+recommended_root=$test_tmp/recommended/policies
+mkdir -p "$recommended_root/managed" "$test_tmp/recommended-attacker"
+ln -s "$test_tmp/recommended-attacker" "$recommended_root/recommended"
+browser_policy_setup_dir "$recommended_root/managed"
+[[ -d $recommended_root/recommended && ! -L $recommended_root/recommended ]] ||
+  fail "policy setup replaces a planted recommended symlink with a directory"
+[[ ! -e $test_tmp/recommended-attacker/omarchy.json ]] ||
+  fail "policy setup does not write through a planted recommended symlink"
+[[ $(jq '.RestoreOnStartup' "$recommended_root/recommended/omarchy.json") == "5" ]] ||
+  fail "policy setup recommends opening the New Tab page, not the last session"
+for managed_policy in "$recommended_root"/managed/*.json; do
+  if jq -e 'has("RestoreOnStartup")' "$managed_policy" >/dev/null; then
+    fail "the restore-on-startup default is never mandatory" "$managed_policy"
+  fi
+done
+pass "policy setup recommends starting on the New Tab page, beside the managed policy"
+
 owned=$test_tmp/not-root
 mkdir -p "$owned"
 chmod 755 "$owned"

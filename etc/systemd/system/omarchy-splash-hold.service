@@ -4,10 +4,13 @@
 # root; a console login, rescue or emergency shell follows any other boot.
 [Unit]
 Description=Keep the boot splash on screen for the login screen or desktop
-# Started with the stop, so that its time limit counts from there, once logind
-# is up to say when a session has taken the displays.
-After=systemd-user-sessions.service systemd-logind.service
-Before=omarchy-splash-stop.service
+DefaultDependencies=no
+# Start as soon as / is remounted, in parallel with udevd and logind, so the
+# splash handoff never blocks greetd. hold waits for systemd-logind after
+# systemd-notify --ready.
+After=systemd-remount-fs.service
+Before=omarchy-splash-stop.service shutdown.target
+Conflicts=shutdown.target
 # No compositor follows without a display manager, or once it has stopped.
 BindsTo=display-manager.service
 

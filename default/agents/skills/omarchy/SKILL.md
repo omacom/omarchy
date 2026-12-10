@@ -158,7 +158,8 @@ Run `omarchy --help` for the full list. The most common groups:
 | `omarchy capture` | Screenshots, recordings, OCR, QR | `omarchy capture screenshot` |
 | `omarchy language` / `region` | Display language, date and number formats | `omarchy language da` |
 | `omarchy powerprofiles` | Power profile per power source | `omarchy powerprofiles set battery power-saver` |
-| `omarchy setup` | Interactive setup wizards | `omarchy setup security fingerprint` |
+| `omarchy setup` | Interactive setup wizards | `omarchy setup hostname` |
+| `omarchy security` | Passwords, login, sudo, remote access, and Secure Boot | `omarchy security fingerprint` |
 | `omarchy agent` | Coding agents, accounts, local models | `omarchy agent account list` |
 | `omarchy reminder` | Desktop notification reminders | `omarchy reminder 15 "Pickup Jack"` |
 | `omarchy update` / `snapshot` | System updates and snapshots | `omarchy update` |
@@ -242,6 +243,7 @@ omarchy system shutdown         # Shutdown
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
 omarchy system firmware         # Reboot into the BIOS/UEFI setup
+omarchy system tiny on          # Reboot into Tiny (until: omarchy system tiny off)
 ```
 
 **IMPORTANT:** Always run `omarchy-debug` with `--no-sudo --print` flags to avoid interactive sudo prompts that will hang the terminal.
