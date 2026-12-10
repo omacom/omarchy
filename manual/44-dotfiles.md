@@ -76,6 +76,16 @@ The Omarchy menu (`Super + Space`) can be extended with your own rows by editing
 
 Reuse an existing id and you override that row instead of adding a new one. The file ships with all the available fields documented as comments.
 
+A submenu can also fill itself in each time you open it. Give it a `provider` with a `command` that prints one row per line, as a label and a value separated by a tab, and an `action` that runs with the picked row's value added on the end:
+
+```jsonc
+"personal.servers": {"icon":"󰒋","label":"Servers","provider":{"command":"printf 'web\\tweb\\nnas\\tnas\\n'","action":"omarchy-launch-terminal ssh"}},
+```
+
+Opening _Servers_ here lists _web_ and _nas_, and picking _nas_ runs `omarchy-launch-terminal ssh nas`. Print the current value as a third field on each line and the matching row gets a ✓. Add `"volatile": true` to run the command again every time the submenu opens, rather than reusing the list it printed the first time.
+
+Plugins can add rows to the menu too, from a menu file of their own. Your file still has the last word: reuse a plugin row's id to change or replace it.
+
 ### Running scripts on system events
 
 Omarchy fires hooks at a handful of moments, and you can hang your own scripts off them. They live in `~/.config/omarchy/hooks/<event>.d/`, one directory per event, and every file in there that doesn't end in `.sample` runs with bash, as your user, when the event happens:
