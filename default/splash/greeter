@@ -28,8 +28,8 @@ if [[ -e /run/omarchy-splash-hold/adopt ]]; then
   export AQ_SPLASH_ADOPT=1
 fi
 
-# Intel Gen4/Gen5 iGPUs (GM45, Ironlake) only expose GLES 2.0 on Mesa's crocus
-# driver; Hyprland requires GLES 3.0 and would crash-loop the login screen.
+# Intel Gen4/Gen5 iGPUs (GM45, Ironlake, crocus) and ATI R500 (Radeon X1000
+# series, r300) only expose GLES 2.0; Hyprland requires GLES 3.0 and would crash-loop the login screen.
 if /usr/share/omarchy/bin/omarchy-hw-intel-gles2; then
   export MESA_GLES_VERSION_OVERRIDE="${MESA_GLES_VERSION_OVERRIDE:-3.0}"
 fi
