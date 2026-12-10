@@ -85,11 +85,17 @@ fi
 # of the way is what lets the upgrade through, and works on a leftover directory
 # as well as a file.
 #
+# linux-omarchy-dtbs puts the Snapdragon device trees on /boot, the ESP, a
+# separate vfat partition outside the snapshot. Restoring a snapshot rolls
+# pacman's database back while the newer trees stay on /boot, so the next
+# upgrade aborts on files the rolled-back package doesn't own. The same takeover
+# clears them and lets the upgrade reinstall them.
+#
 # "pkg: /path exists in filesystem" is unowned; the same line plus "(owned by
 # x)" is not, so the end anchor takes only ours. -Qo re-checks the live database
 # before anything moves.
 mapfile -t leftovers < <(
-  grep -oP '^omarchy(-dev|-settings|-settings-dev)?: \K.+(?= exists in filesystem$)' "$errors" |
+  grep -oP '^(omarchy(-dev|-settings|-settings-dev)?|linux-omarchy-dtbs): \K.+(?= exists in filesystem$)' "$errors" |
     while IFS= read -r path; do pacman -Qo "$path" &>/dev/null || echo "$path"; done
 )
 ((${#leftovers[@]})) || exit 1
@@ -97,6 +103,17 @@ mapfile -t leftovers < <(
 # All of them or none: moving a subset leaves the retry blocked by the rest, and
 # the moved files inactive for nothing.
 ((${#leftovers[@]} == $(grep -c ' exists in filesystem' "$errors"))) || exit 1
+
+# A platform whose boot package owns the boot chain may also have files no
+# package owns that it can't do without (written by its image or installer).
+# Its boot package vouches for the takeover or refuses it, and the files stay.
+# Where the platform registers none, nothing resolves and nothing asks for root.
+takeover=$(omarchy-lifecycle-dispatch --resolve update-takeover) || exit 1
+if [[ -n $takeover ]] && ! sudo omarchy-lifecycle-dispatch update-takeover "${leftovers[@]}"; then
+  echo -e "\e[33m\nThis platform keeps these files, so the upgrade can't take them over:\e[0m" >&2
+  printf '  %s\n' "${leftovers[@]}" >&2
+  exit 1
+fi
 
 echo -e "\e[33m\nTaking over files pacman doesn't own yet:\e[0m"
 for path in "${leftovers[@]}"; do
