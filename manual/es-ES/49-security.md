@@ -43,7 +43,7 @@ Un ordenador sin un TPM, como una Mac con Apple Silicon, no recibe una llave de 
 
 Para usar la clave entre tus ordenadores, inicia sesión con `gh auth login` para mostrar Publish y Revoke en el menú SSH.
 
-1. Elige _Configurar > Seguridad > SSH > Publicar clave SSH en GitHub_ en cada ordenador, o ejecuta `omarchy security ssh publish`. Crea la clave si aún no hay una, la copia y abre la página de GitHub para agregarla. Ponle como título el nombre de el ordenador, para que puedas distinguirlas. Eso también es lo que te permite hacer `git push` por SSH.
+1. Elige _Configurar > Seguridad > SSH > Publicar clave SSH en GitHub_ en cada ordenador, o ejecuta `omarchy security ssh publish`. Crea la clave si aún no hay una, la copia y abre la página de GitHub para agregarla. Ponle como título el nombre del ordenador, para que puedas distinguirlas. Eso también es lo que te permite hacer `git push` por SSH.
 2. En un ordenador en la que quieras iniciar sesión, elige _Configurar > Seguridad > SSH > Permitir accesos SSH_ y elige tomar tus llaves de GitHub.
 3. Cuando agregues o retires un ordenador, elige _Configurar > Seguridad > SSH > Sincronizar claves SSH de GitHub_ (o ejecuta `omarchy security ssh sync`) en aquellas en las que inicias sesión. Añade las llaves publicadas desde entonces y elimina las que borraste de GitHub. Las llaves que agregaste a mano se quedan como están. Cada cuenta está fijada a su ID de cuenta de GitHub, así que si alguien más llega a tomar tu nombre de usuario, la sincronización se niega en lugar de dejar entrar sus llaves. Después de cambiar el nombre de tu propia cuenta, sincroniza el nuevo nombre.
 
@@ -70,7 +70,7 @@ El firewall está activado de forma predeterminada y bloquea todo el tráfico en
 | Puerto 53317 | Compartir archivos con [LocalSend](https://localsend.org/) |
 | Multicast DNS (puerto 5353) | Permite que las impresoras y otros dispositivos en tu red se encuentren entre sí. También anuncia el nombre de tu ordenador ahí. |
 | Ping, DHCP y descubrimiento UPnP | Los permisos estándar de UFW, incluido obtener una dirección de tu router |
-| Consultas DNS desde contenedores Docker | Aceptadas solo en la dirección del puente Docker (172.17.0.1), el resolvedor propio de el ordenador, desde los rangos de direcciones privadas que Docker da a sus contenedores |
+| Consultas DNS desde contenedores Docker | Aceptadas solo en la dirección del puente Docker (172.17.0.1), el resolvedor propio del ordenador, desde los rangos de direcciones privadas que Docker da a sus contenedores |
 
 Dos cosas más están bloqueadas que quizá esperarías que estuvieran abiertas:
 

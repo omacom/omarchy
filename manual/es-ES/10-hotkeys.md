@@ -279,8 +279,8 @@ Todas las opciones de estilo también están disponibles en _Apariencia_ en el m
 | Atajo de teclado                  | Función              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | Activar o desactivar el bloqueo por inactividad |
-| `Super + Ctrl + Delete` | Activar o desactivar la pantalla de el portátil |
-| `Super + Ctrl + Alt + Delete` | Activar o desactivar la duplicación de la pantalla de el portátil |
+| `Super + Ctrl + Delete` | Activar o desactivar la pantalla del portátil |
+| `Super + Ctrl + Alt + Delete` | Activar o desactivar la duplicación de la pantalla del portátil |
 | `Super + Shift + Space` | Activar o desactivar la barra superior  |
 | `Shift + Play` | Cambiar a la siguiente fuente multimedia |
 | `Super + Shift + Backspace` | Activar o desactivar los espacios entre ventanas |

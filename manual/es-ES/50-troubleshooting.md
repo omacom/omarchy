@@ -92,7 +92,7 @@ Algunas cosas funcionan diferente en Tiny, porque las partes que normalmente las
 
 ### Todos mis atajos con Super dejaron de funcionar
 
-En algunas portátiles ASUS ROG y TUF, `Fn + Super` es una combinación fácil de pasar por alto que activa o desactiva un bloqueo de la tecla Windows en el firmware (pensado para jugar, para que no salgas de un juego por accidente). Nada en la pantalla te avisa que pasó. Mientras el bloqueo está activo, Super no emite nada en absoluto, así que todos los atajos de Omarchy que usan Super simplemente dejan de funcionar, y parece que Hyprland se rompió.
+En algunos portátiles ASUS ROG y TUF, `Fn + Super` es una combinación fácil de pasar por alto que activa o desactiva un bloqueo de la tecla Windows en el firmware (pensado para jugar, para que no salgas de un juego por accidente). Nada en la pantalla te avisa que pasó. Mientras el bloqueo está activo, Super no emite nada en absoluto, así que todos los atajos de Omarchy que usan Super simplemente dejan de funcionar, y parece que Hyprland se rompió.
 
 Pulsa `Fn + Super` una vez antes de ponerte a revisar `~/.config/hypr/`, y si eso no hace que Super vuelva, presiónalo otra vez para no dejar el bloqueo activo. Esto no es Fn-lock, que solo cambia lo que hace la fila de teclas F.
 
@@ -137,7 +137,7 @@ Probablemente porque no están configuradas como la salida principal. Haz clic e
 
 ### Las altavoces de mi portátil suenan mal
 
-En algunas portátiles, Omarchy aplica automáticamente un ajuste de altavoces que corrige la respuesta de frecuencia de las altavoces integradas. `omarchy audio tuning status` te dice si uno está activo en tu máquina, y `omarchy audio tuning off` lo apaga si prefieres escuchar las altavoces tal cual.
+En algunos portátiles, Omarchy aplica automáticamente un ajuste de altavoces que corrige la respuesta de frecuencia de los altavoces integrados. `omarchy audio tuning status` te dice si uno está activo en tu máquina, y `omarchy audio tuning off` lo apaga si prefieres escuchar los altavoces tal cual.
 
 ### La suspensión o la hibernación no funcionan de forma confiable
 

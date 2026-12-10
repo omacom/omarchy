@@ -11,7 +11,7 @@ La escala es qué tan grande se dibuja todo. Omarchy deja que Hyprland elija una
 - Elige una escala en el panel de pantalla (`Super + Ctrl + D`), o
 - Recorre las principales (1x, 1.25x, 1.6x, 2x, 3x, 4x) con `Super + /` para subir y `Super + Alt + /` para bajar.
 
-De cualquier forma, el cambio se aplica solo al monitor en el que estás enfocado, así la pantalla de el portátil y una pantalla externa pueden tener cada una su propia escala.
+De cualquier forma, el cambio se aplica solo al monitor en el que estás enfocado, así la pantalla del portátil y una pantalla externa pueden tener cada una su propia escala.
 
 Tus elecciones en el panel se guardan por monitor físico en `~/.local/state/omarchy/monitors/settings`, así persisten tras un reinicio y siguen al monitor al puerto o dock al que lo conectes después.
 
@@ -35,13 +35,13 @@ Acepta un tamaño en píxeles entre 9 y 20, y mueve juntos el shell de Omarchy, 
 
 ### Controlar el brillo
 
-El brillo del monitor se controla con las teclas de función dedicadas para subir y bajar el brillo. Mantén pulsado `Shift` mientras las presionas para ir al brillo máximo o mínimo. Las teclas controlan la pantalla en la que estás enfocado, así que los monitores externos que hablan DDC/CI (el estándar para controlar un monitor por su cable) se ajustan de la misma forma que la pantalla de el portátil.
+El brillo del monitor se controla con las teclas de función dedicadas para subir y bajar el brillo. Mantén pulsado `Shift` mientras las presionas para ir al brillo máximo o mínimo. Las teclas controlan la pantalla en la que estás enfocado, así que los monitores externos que hablan DDC/CI (el estándar para controlar un monitor por su cable) se ajustan de la misma forma que la pantalla del portátil.
 
 ### Extender y duplicar la pantalla del portátil
 
 Cuando conectas una pantalla externa a tu portátil, la pantalla se extiende automáticamente. Puedes cambiar eso a duplicación en su lugar con _Extend_ | _Mirror_ en el panel de pantalla, _Activar > Hardware_ en el menú de Omarchy, o `Super + Ctrl + Alt + Delete`. Esto es especialmente útil si esa pantalla externa es un proyector y quieres mostrar algo mientras trabajas.
 
-Cuando estás extendiendo, cerrar la tapa de el portátil apaga automáticamente la pantalla interna, y abrir la tapa la vuelve a encender. También puedes controlar esto manualmente usando _Activar > Hardware_ en el menú de Omarchy o `Super + Ctrl + Delete`.
+Cuando estás extendiendo, cerrar la tapa del portátil apaga automáticamente la pantalla interna, y abrir la tapa la vuelve a encender. También puedes controlar esto manualmente usando _Activar > Hardware_ en el menú de Omarchy o `Super + Ctrl + Delete`.
 
 Lo que hace cerrar la tapa depende de la energía y las pantallas:
 
@@ -83,7 +83,7 @@ Solo necesitas el resto de esto si escribes [reglas de espacios de trabajo](http
 
 Si estás usando una pantalla Apple, las teclas normales de brillo del teclado también funcionan automáticamente cuando estás enfocado en ella. Esto se hace mediante el comando `asdcontrol`.
 
-En equipos Intel, conéctate a pantallas Apple usando un cable Thunderbolt normal. En otros equipos sin Thunderbolt, normalmente tendrás que usar un [cable DP + USB-A -> USB-C](https://www.amazon.com/dp/B0BNX7MS6N) para que funcione. Ese cable también es lo que hace que las altavoces y la cámara web de una Studio Display funcionen de forma confiable.
+En equipos Intel, conéctate a pantallas Apple usando un cable Thunderbolt normal. En otros equipos sin Thunderbolt, normalmente tendrás que usar un [cable DP + USB-A -> USB-C](https://www.amazon.com/dp/B0BNX7MS6N) para que funcione. Ese cable también es lo que hace que los altavoces y la cámara web de una Studio Display funcionen de forma confiable.
 
 Si estás usando una pantalla Apple 6K XDR, es posible que veas una pantalla fantasma en tu listado de `hyprctl monitors`. Puedes apagar esto con algo como `hl.monitor({ output = "DP-2", disabled = true })` en `~/.config/hypr/monitors.lua`.
 

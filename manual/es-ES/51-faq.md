@@ -85,9 +85,9 @@ Haz clic derecho en una impresora y elige _Set as Default_ para decidir cuál bu
 
 Imprimir a un archivo PDF funciona sin ninguna impresora.
 
-### ¿Cómo hago que funcionen las altavoces + webcam en mi Apple Studio Display?
+### ¿Cómo hago que funcionen los altavoces + webcam en mi Apple Studio Display?
 
-Pensarías que todo debería funcionar con solo conectar el USB-C, pero lamentablemente no es el caso. La solución que encontré para que funcione de manera confiable es usar [el cable WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Entonces las altavoces y la webcam funcionan de maravilla.
+Pensarías que todo debería funcionar con solo conectar el USB-C, pero lamentablemente no es el caso. La solución que encontré para que funcione de manera confiable es usar [el cable WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Entonces los altavoces y la webcam funcionan de maravilla.
 
 El control de brillo para las pantallas de Apple (tanto Studio como XDR) está integrado, en las teclas normales de brillo del teclado. Consulta [monitores](34-monitors.md#apple-displays).
 

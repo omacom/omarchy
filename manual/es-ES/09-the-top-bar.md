@@ -102,13 +102,13 @@ Dos paneles cubren todo lo relacionado con lo que oyes y lo que te oye: Audio co
 
 Eso es todo. El dispositivo sube a _CONECTADOS_ y, a partir de ahí, se reconecta solo cuando se enciende cerca. Se queda en el panel bajo _EMPAREJADOS_ mientras está lejos, donde puedes _Conectar_ manualmente, _Desconectar_ o _Olvidar_ para empezar de nuevo.
 
-Si el sonido sigue saliendo de el portátil después de que se conectan los auriculares, elígelos como salida en el panel de Audio.
+Si el sonido sigue saliendo del portátil después de que se conectan los auriculares, elígelos como salida en el panel de Audio.
 
 ### Elegir por dónde sale y por dónde entra el sonido
 
 El panel de Audio tiene tres partes:
 
-- _SALIDA_ tiene el volumen y todos los lugares por los que puede salir el sonido: las altavoces de el portátil, auriculares, un monitor por HDMI, una bocina Bluetooth. Haz clic en uno para enviar todo ahí, incluido lo que ya se está reproduciendo.
+- _SALIDA_ tiene el volumen y todos los lugares por los que puede salir el sonido: los altavoces del portátil, auriculares, un monitor por HDMI, una bocina Bluetooth. Haz clic en uno para enviar todo ahí, incluido lo que ya se está reproduciendo.
 - _ENTRADA_ hace lo mismo con los micrófonos.
 - _FUENTES_ enumera cada app que está emitiendo sonido ahora mismo con un volumen propio, para que puedas bajarle a una pestaña del navegador o a un juego sin tocar el resto. Solo aparece mientras algo se está reproduciendo.
 
