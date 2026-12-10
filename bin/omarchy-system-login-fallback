@@ -8,26 +8,20 @@ set -euo pipefail
 
 issue_dir=${OMARCHY_LOGIN_FALLBACK_ISSUE_DIR:-/run/issue.d}
 issue_file="$issue_dir/90-omarchy-login-fallback.issue"
-gles_failure='eglCreateContext failed with both GLES 3.2 and GLES 3.0'
+gles_failure_re='with (both|either) GLES ?3\.2 (and|or) (GLES )?3\.0'
 error_pattern='(^|\[)(ERR|CRITICAL)\b|failed|error:|cannot'
 
 query_errors() {
-  local greeter_uid since="" errors=""
-  local -a since_args=()
-
-  since=$(systemctl show --timestamp=unix -p InactiveExitTimestamp --value greetd.service 2>/dev/null || true)
-  if [[ $since =~ ^@[0-9]+$ ]]; then
-    since_args=(--since="$since")
-  fi
+  local greeter_uid errors=""
 
   if greeter_uid=$(id -u greeter 2>/dev/null) && [[ $greeter_uid =~ ^[0-9]+$ ]]; then
-    errors=$(journalctl -b "${since_args[@]}" --no-pager -o cat -n 80 "_UID=$greeter_uid" SYSLOG_IDENTIFIER=omarchy-greeter 2>/dev/null |
+    errors=$(journalctl -b --since="-2 min" --no-pager -o cat -n 80 "_UID=$greeter_uid" SYSLOG_IDENTIFIER=omarchy-greeter 2>/dev/null |
       grep -iE "$error_pattern" |
       grep -vF 'failed to mkdir() crash report directory' || true)
   fi
 
   if [[ -z $errors ]]; then
-    errors=$(journalctl -b "${since_args[@]}" --no-pager -o cat -n 50 -u greetd.service 2>/dev/null |
+    errors=$(journalctl -b --since="-2 min" --no-pager -o cat -n 50 -u greetd.service 2>/dev/null |
       grep -iE "$error_pattern" |
       grep -vF 'Start request repeated too quickly' |
       grep -vF 'Failed with result' |
@@ -42,7 +36,7 @@ errors=$(query_errors)
 reason=$(grep -vE '^(\[CRITICAL\]|CRITICAL[[:space:]]*\]:)[[:space:]]*$' <<<"$errors" | tail -n 1 || true)
 
 if [[ $reason == *"no renderer"* || $reason == *"Failed to initialize renderer state"* ]]; then
-  gles_line=$(grep -F "$gles_failure" <<<"$errors" | tail -n 1 || true)
+  gles_line=$(grep -E "$gles_failure_re" <<<"$errors" | tail -n 1 || true)
   reason=${gles_line:-$reason}
 fi
 
@@ -63,7 +57,7 @@ trap 'rm -f "$tmp"' EXIT
   if [[ -n $escaped_reason ]]; then
     printf 'Last error: %s\n' "$escaped_reason"
   fi
-  if [[ $reason == *"$gles_failure"* ]]; then
+  if [[ $reason =~ $gles_failure_re ]]; then
     printf 'Hint: Hyprland requires a GPU with OpenGL ES 3.0 or newer.\n'
   fi
   printf 'Check logs: journalctl -b -t greetd -t omarchy-greeter\n'

@@ -33,7 +33,6 @@ printf '%s\n' "\$*" >>"$call_log"
 case \$1 in
   is-active) [[ \${DM_STATE:-active} == "active" ]] ;;
   is-failed) [[ \${DM_STATE:-active} == "failed" ]] ;;
-  show) printf '%s\n' "\${MOCK_GREETD_SINCE:-}" ;;
 esac
 SH
 
@@ -315,7 +314,7 @@ SH
 
 cat >"$mock_bin/journalctl" <<SH
 #!/bin/bash
-printf '%s\n' "\$*" >>"$journal_args_log"
+printf '%s\n' "\$@" >>"$journal_args_log"
 if [[ \$* == *"SYSLOG_IDENTIFIER=omarchy-greeter"* ]]; then
   printf '%s\n' "\${MOCK_GREETER_JOURNAL:-}"
 elif [[ \$* == *"-u greetd.service"* ]]; then
@@ -332,17 +331,28 @@ run_fallback() {
 }
 
 # Keeps a confirmed GLES context failure ahead of renderer cascade errors,
-# and scopes both journal queries to the latest greetd start timestamp.
-run_fallback env MOCK_GREETD_SINCE="@1796675300" MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with both GLES 3.2 and GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nCRITICAL ]: \nfailed to mkdir() crash report directory'
-grep -Fq -- "--since=@1796675300" "$journal_args_log" ||
-  fail "login fallback scopes journal queries to greetd's latest start" "$(<"$journal_args_log")"
-grep -Fq "_UID=963 SYSLOG_IDENTIFIER=omarchy-greeter" "$journal_args_log" ||
+# and scopes journal queries to the 2-minute StartLimitIntervalSec window so
+# crashes logged milliseconds before start-limit-hit are never excluded.
+grep -Fq "StartLimitIntervalSec=120s" "$ROOT/etc/systemd/system/greetd.service.d/30-omarchy-login-fallback.conf" ||
+  fail "greetd fallback drop-in widens StartLimitIntervalSec for slow CPUs"
+run_fallback env MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with both GLES 3.2 and GLES 3.0\nERR from aquamarine ]: drm: initMgpu: no renderer\nCRITICAL ]: \nfailed to mkdir() crash report directory'
+grep -Fqx -- "--since=-2 min" "$journal_args_log" ||
+  fail "login fallback scopes journal queries to the 2-minute burst window" "$(<"$journal_args_log")"
+grep -Fqx "_UID=963" "$journal_args_log" && grep -Fqx "SYSLOG_IDENTIFIER=omarchy-greeter" "$journal_args_log" ||
   fail "login fallback filters greeter journal by trusted greeter _UID" "$(<"$journal_args_log")"
 grep -Fq "eglCreateContext failed with both GLES 3.2 and GLES 3.0" "$fallback_issue_file" ||
   fail "login fallback keeps GLES/EGL root cause ahead of cascade errors" "$(<"$fallback_issue_file")"
 grep -Fq "OpenGL ES 3.0" "$fallback_issue_file" ||
   fail "login fallback prints OpenGL ES 3.0 hint on GLES/EGL error" "$(<"$fallback_issue_file")"
-pass "login fallback surfaces GLES root cause and hint past cascade errors"
+pass "login fallback surfaces Aquamarine GLES root cause and hint past cascade errors"
+
+# Matches Hyprland 0.57.2's OpenGL.cpp assertion wording on Intel Gen4/Gen5 GPUs.
+run_fallback env MOCK_GREETER_JOURNAL=$'WARN ]: [Render::GL::CHyprOpenGLImpl::initEGL] EGL: Failed to create a context with GLES3.2, retrying 3.0\nERR from aquamarine ]: [EGL] Command eglCreateContext errored out with EGL_BAD_MATCH (0x12297): dri2_create_context\nCRIT ]: [assertImpl]\nASSERTION FAILED!\nEGL: failed to create a context with either GLES3.2 or 3.0\nat: line 228 in OpenGL.cpp\nHyprland has crashed :('
+grep -Fq "Last error: EGL: failed to create a context with either GLES3.2 or 3.0" "$fallback_issue_file" ||
+  fail "login fallback surfaces Hyprland GLES assertion" "$(<"$fallback_issue_file")"
+grep -Fq "OpenGL ES 3.0" "$fallback_issue_file" ||
+  fail "login fallback prints OpenGL ES 3.0 hint on Hyprland GLES assertion" "$(<"$fallback_issue_file")"
+pass "login fallback surfaces Hyprland GLES assertion and hint"
 
 run_fallback env MOCK_GREETER_JOURNAL=$'ERR from aquamarine ]: CDRMRenderer: eglCreateContext failed with GLES 3.2, retrying GLES 3.0\nERR from aquamarine ]: drm: Cannot commit when a page-flip is awaiting'
 grep -Fq "Last error: ERR from aquamarine ]: drm: Cannot commit when a page-flip is awaiting" "$fallback_issue_file" ||
