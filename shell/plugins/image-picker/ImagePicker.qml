@@ -1037,7 +1037,16 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: {
+                  if (root.removeThemeMode) {
+                    root.select(item.imageIndex)
+                    root.requestDeleteSelectedTheme()
+                  } else if (item.selected) {
+                    root.applySelected()
+                  } else {
+                    root.select(item.imageIndex)
+                  }
+                }
               }
             }
           }
