@@ -23,12 +23,55 @@ trap 'rm -f "$errors"' EXIT
 #
 # Progress bars stay on stdout. Errors are on stderr, kept for the conflict
 # handler below; LC_ALL=C is what keeps them parseable in any locale.
-if LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
-  --overwrite '/usr/share/omarchy/*' 2>"$errors"; then
+upgrade() {
+  LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
+    --overwrite '/usr/share/omarchy/*' 2>"$errors"
+}
+
+# pacman resumes a half-downloaded <package>.part with a Range request, and gives
+# up when the server answers with the whole file instead ("HTTP server does not
+# seem to support byte ranges. Cannot resume."). It keeps the .part, so every
+# rerun asks for the same resume and fails the same way. Remove the partial files
+# the report names so the next run downloads them from the start. Succeeds only
+# when it removed something. The names come from pacman's output, so only a
+# plain package file name is trusted.
+drop_unresumable_partials() {
+  local name dir
+  local -a cache_dirs partials=()
+
+  mapfile -t cache_dirs < <(pacman-conf CacheDir)
+  while IFS= read -r name; do
+    if [[ $name != */* && $name == *.pkg.tar.* ]]; then
+      for dir in "${cache_dirs[@]}"; do
+        if [[ -f ${dir%/}/$name.part ]]; then
+          partials+=("${dir%/}/$name.part")
+        fi
+      done
+    fi
+  done < <(grep -oP "failed retrieving file '\K[^']+(?=' from \S+ : HTTP server does not seem to support byte ranges)" "$errors" || true)
+
+  if (( ${#partials[@]} )); then
+    sudo rm -f -- "${partials[@]}"
+  else
+    return 1
+  fi
+}
+
+if upgrade; then
   cat "$errors" >&2
   exit 0
 fi
 cat "$errors" >&2
+
+# Once: a server that keeps ignoring Range gets one fresh download, not a loop.
+if drop_unresumable_partials; then
+  echo -e "\e[33m\n$(omarchy-i18n update.partialDownloadRestart)\e[0m"
+  if upgrade; then
+    cat "$errors" >&2
+    exit 0
+  fi
+  cat "$errors" >&2
+fi
 
 # The handler takes it from here: it clears files pacman doesn't own yet and
 # runs this again, and puts a package conflict to whoever started the update.
