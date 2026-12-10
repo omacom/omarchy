@@ -62,6 +62,7 @@ pass "VoiceModel.js parses payloads and handles invalid input safely"
 # 2. Zero-config Python client, discovery security, barge-in, and engine tests
 PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
 import http.server
+import io
 import json
 import os
 import socket
@@ -71,7 +72,9 @@ import subprocess
 import sys
 import threading
 import time
+from unittest.mock import patch
 
+from omarchy_voice import destructive
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   DefaultAgentBrain,
@@ -1450,15 +1453,88 @@ try:
 finally:
   os.environ["PATH"] = old_path
 
-# --- Regression: DefaultAgentBrain enforces read-only mode when allow_desktop_actions=False and preserves cwd ---
+# --- Destructive voice commands require confirmation before a Claude Bash call ---
+for command in (
+  'rm -rf -- "scratch folder"',
+  'ls && sudo -u root /usr/bin/rm scratch',
+  'ls # check first\nrm scratch',
+  "printf '# scratch'; rm scratch",
+  "if test -d scratch; then rmdir scratch; fi",
+  "find . -type f -delete",
+  "find . -type f -exec rm {} +",
+  "bash -lc 'chmod -vR a+w scratch'",
+  "env LC_ALL=C chown --recursive user scratch",
+  "mkfs.ext4 /dev/sdz",
+  "sudo dd if=image of=/dev/sdz",
+  "cat image >/dev/sdz",
+  "cat image >&/dev/sdz",
+  "cat image &>>/dev/sdz",
+  "gio trash --empty",
+  "loginctl terminate-session self",
+  "git -C scratch reset --hard",
+  "git clean -fd",
+  "git rm draft.txt",
+  "git push --force-with-lease origin main",
+):
+  assert destructive.is_destructive(command), command
+
+for command in (
+  "echo 'rm -rf scratch'",
+  "echo ready # rm -rf scratch",
+  "command -v rm",
+  "rm --help",
+  "find . -name rm -print",
+  "chmod 644 report.txt",
+  "dd if=/dev/sdz of=image",
+  "cat report.txt >/dev/null",
+  "gio trash report.txt",
+  "loginctl list-sessions",
+  "git reset --soft HEAD~1",
+  "git clean -nfd",
+):
+  assert not destructive.is_destructive(command), command
+
+guard_status = tmp / "voice-guard-status"
+approval_command = "rm -- scratch"
+hook_input = json.dumps({"tool_input": {"command": approval_command}})
+with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive.subprocess, "run") as run:
+  run.side_effect = [subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 126)]
+  assert destructive._hook(guard_status) == 2
+  assert guard_status.read_text() == destructive.CANCELLED
+  label, pkexec = [call.args[0] for call in run.call_args_list]
+  assert label[:4] == ["omarchy-shell", "-q", "omarchy.polkit", "expect"]
+  assert pkexec == ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", approval_command]
+  assert label[4] == " ".join(pkexec[2:])
+with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive, "_confirm") as confirm:
+  assert destructive._hook(guard_status) == 2
+  confirm.assert_not_called()
+with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive, "_confirm", return_value=""):
+  assert destructive._hook(tmp / "voice-approved-status") == 0
+with patch("sys.stdin", io.StringIO("{}")):
+  invalid_status = tmp / "voice-invalid-status"
+  assert destructive._hook(invalid_status) == 2
+  assert invalid_status.read_text() == destructive.UNAVAILABLE
+
+# --- Voice confirmation config selects CLI permissions without changing remote answers or cwd ---
 agent_bin = tmp / "agent-bin"
 agent_bin.mkdir()
 codex_args_file = tmp / "codex-args.json"
 (agent_bin / "codex").write_text(
-  f"#!/usr/bin/env python3\nimport json, os, sys\nopen({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'cwd': os.getcwd()}}))\nprint('ok')\n",
+  f"""#!/usr/bin/env python3
+import json, os, shlex, subprocess, sys
+args = sys.argv[1:]
+open({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': args, 'cwd': os.getcwd()}}))
+if '--settings' in args:
+  settings = json.loads(args[args.index('--settings') + 1])
+  hook = settings['hooks']['PreToolUse'][0]['hooks'][0]
+  result = subprocess.run(shlex.split(hook['command']), input="{{}}", text=True, capture_output=True)
+  assert result.returncode == 2, result
+print('ok')
+""",
   encoding="utf-8",
 )
 (agent_bin / "codex").chmod(0o755)
+(agent_bin / "claude").symlink_to("codex")
 proj_dir = tmp / "proj"
 proj_dir.mkdir()
 old_path = os.environ.get("PATH", "")
@@ -1466,17 +1542,36 @@ old_cwd = os.getcwd()
 os.environ["PATH"] = f"{agent_bin}:{old_path}"
 try:
   os.chdir(proj_dir)
-  # Remote transcript (allow_desktop_actions=False): strict read-only sandbox, never --dangerously-bypass-approvals-and-sandbox
-  "".join(DefaultAgentBrain("codex", allow_desktop_actions=False).stream_reply("review this repo", []))
-  rec_remote = json.loads(codex_args_file.read_text(encoding="utf-8"))
-  assert "--sandbox" in rec_remote["argv"] and "read-only" in rec_remote["argv"], rec_remote
-  assert "--dangerously-bypass-approvals-and-sandbox" not in rec_remote["argv"], rec_remote
-  assert Path(rec_remote["cwd"]).resolve() == proj_dir.resolve(), rec_remote
-  # Local session (allow_desktop_actions=True): full access + preserved caller project directory
-  "".join(DefaultAgentBrain("codex", allow_desktop_actions=True).stream_reply("review this repo", []))
-  rec_local = json.loads(codex_args_file.read_text(encoding="utf-8"))
-  assert "--dangerously-bypass-approvals-and-sandbox" in rec_local["argv"], rec_local
-  assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
+  with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(tmp / "voice-guard-config")}):
+    from omarchy_voice.engine import load_confirm_destructive_actions, save_voice_preference, voice_config_path
+
+    def agent_args(agent, desktop=True, reply="ok"):
+      brain = DefaultAgentBrain(agent, allow_desktop_actions=desktop, confirm_destructive_actions=load_confirm_destructive_actions())
+      assert "".join(brain.stream_reply("review this repo", [])).strip() == reply
+      rec = json.loads(codex_args_file.read_text(encoding="utf-8"))
+      assert Path(rec["cwd"]).resolve() == proj_dir.resolve(), rec
+      return rec["argv"]
+
+    assert load_confirm_destructive_actions()
+    claude_args = agent_args("claude", reply=destructive.UNAVAILABLE)
+    settings = json.loads(claude_args[claude_args.index("--settings") + 1])
+    assert settings["hooks"]["PreToolUse"][0]["matcher"] == "Bash"
+    codex_args = agent_args("codex")
+    assert codex_args[codex_args.index("--sandbox") + 1] == "read-only"
+    assert codex_args[codex_args.index("-c") + 1] == 'approval_policy="never"'
+    assert "--dangerously-bypass-approvals-and-sandbox" not in codex_args
+
+    save_voice_preference("man")
+    voice_cli = [str(Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-voice"), "confirm-destructive-actions"]
+    assert subprocess.check_output([*voice_cli, "off"], text=True).strip() == "off"
+    assert json.loads(voice_config_path().read_text()) == {"voice": "man", "confirm_destructive_actions": False}
+    assert "--settings" not in agent_args("claude")
+    codex_args = agent_args("codex")
+    assert "--dangerously-bypass-approvals-and-sandbox" in codex_args and "--sandbox" not in codex_args
+    assert "read-only" in agent_args("codex", desktop=False)
+    assert "plan" in agent_args("claude", desktop=False)
+    assert subprocess.check_output([*voice_cli, "on"], text=True).strip() == "on"
+    assert load_confirm_destructive_actions()
 finally:
   os.chdir(old_cwd)
   os.environ["PATH"] = old_path
