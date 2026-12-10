@@ -102,6 +102,13 @@ trap 'exit 143' TERM
 
 wait_for_pacman_transaction
 
+# An older omarchy-update stays in memory across pacman -Syu when a package
+# upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
+# here before running pending migrations.
+if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
+  sudo true || exit 1
+fi
+
 deferred=0
 while IFS=$'\t' read -r name file marker <&3; do
   [[ -n $name ]] || continue

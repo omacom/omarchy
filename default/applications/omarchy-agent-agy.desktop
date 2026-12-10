@@ -4,6 +4,7 @@ Name=Antigravity
 Comment=Start Antigravity in a terminal
 Exec=omarchy-agent --agent agy --app-id=org.omarchy.agy
 Icon=omarchy-agent-agy
+X-Omarchy-Titlebar-Icon=omarchy-agent-agy-logo
 StartupWMClass=org.omarchy.agy
 Terminal=false
 Type=Application
