@@ -78,8 +78,19 @@ cat >"$watch_bin/omarchy-notification-send" <<'SH'
 printf '%s\n' "$*" >>"$NOTIFY_LOG"
 SH
 
+cat >"$watch_bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'OOMPolicy=%s\nActiveState=%s\n' "${FAKE_OOM_POLICY:-stop}" "${FAKE_ACTIVE_STATE:-inactive}"
+SH
+
+cat >"$watch_bin/xdg-terminal-exec" <<'SH'
+#!/bin/bash
+[[ ${1:-} == "--print-id" && -n ${FAKE_TERMINAL_ID:-} ]] && printf '%s\n' "$FAKE_TERMINAL_ID"
+SH
+
 chmod +x "$watch_bin/journalctl" "$watch_bin/omarchy-default-agent" \
-  "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send"
+  "$watch_bin/omarchy-notification-wait" "$watch_bin/omarchy-notification-send" \
+  "$watch_bin/systemctl" "$watch_bin/xdg-terminal-exec"
 
 reset_entries() {
   : >"$JOURNAL_ENTRIES"
@@ -432,3 +443,36 @@ XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
 grep -Fq "Closed an app to free memory" "$NOTIFY_LOG" ||
   fail "an OOM kill for a non-app unit falls back to generic wording" "$(cat "$NOTIFY_LOG")"
 pass "an OOM kill for a non-app unit uses generic wording"
+
+# Terminal scopes launched with OOMPolicy=continue survive when the kernel
+# OOM-kills a child process; resolve xdg-terminal-exec to the configured
+# terminal's desktop Name and report that a process stopped rather than claiming
+# the terminal closed.
+cat >"$fake_data_home/applications/com.mitchellh.ghostty.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Ghostty
+Exec=ghostty --gtk-single-instance=true
+DESKTOP
+
+reset_entries
+oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' fe6faa94e7774663a0da52717891d8ef
+oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' d989611b15e44c9dbf31e3c81256e4ed
+FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop:new-window \
+  FAKE_OOM_POLICY=continue FAKE_ACTIVE_STATE=active \
+  XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+grep -Fq "Stopped a process in Ghostty to free memory" "$NOTIFY_LOG" ||
+  fail "a surviving OOMPolicy=continue terminal scope reports that a process stopped inside the resolved terminal" "$(cat "$NOTIFY_LOG")"
+grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
+  fail "a subsequent systemd-oomd kill on the same terminal scope still reports that the terminal closed" "$(cat "$NOTIFY_LOG")"
+! grep -Fq "xdg-terminal-exec" "$NOTIFY_LOG" ||
+  fail "xdg-terminal-exec scopes resolve to the terminal's desktop Name instead of exposing the wrapper" "$(cat "$NOTIFY_LOG")"
+
+# If the terminal itself died even under OOMPolicy=continue, report it closed.
+reset_entries
+oom_entry 'app-Hyprland-xdg\x2dterminal\x2dexec-fa6c45a1.scope' fe6faa94e7774663a0da52717891d8ef
+FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
+  FAKE_OOM_POLICY=continue FAKE_ACTIVE_STATE=inactive \
+  XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
+  fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
+pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"

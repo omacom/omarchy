@@ -22,6 +22,14 @@ Item {
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  // Auto unless set to glassy or none, or turned on or off as the
+  // backdrop it used to be.
+  readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
+  // Hyprland blurs behind the dock only while its toggle follows a dock that is
+  // turned on and may show its shelf, so whatever wrote shell.json, the shell
+  // brings it along, from its first start onwards.
+  readonly property bool blurred: background !== "none" && visibility !== "off"
+  onBlurredChanged: Util.execDetached("omarchy-dock sync-glass")
 
   // A dock being dragged by its apps button: the screen it is on, the edge it
   // would land on, and its size, for the outline that previews the move.
@@ -149,7 +157,7 @@ Item {
   }
 
   // An app launched from the dock pulses its dot until a new window of it
-  // shows up, or for ten seconds if none does.
+  // shows up, a bar panel opens, or ten seconds pass.
   property var launches: ({})
   readonly property int launchTimeout: 10000
 
@@ -176,6 +184,14 @@ Item {
     repeat: true
     running: Object.keys(root.launches).length > 0
     onTriggered: root.settleLaunches()
+  }
+
+  Connections {
+    target: root.shell ? root.shell.bar : null
+    ignoreUnknownSignals: true
+    function onActivePopoutChanged() {
+      if (root.shell.bar.activePopout && Object.keys(root.launches).length > 0) root.launches = ({})
+    }
   }
 
   function entryFor(item) {
@@ -375,6 +391,7 @@ Item {
   Component.onCompleted: {
     refresh()
     syncItemModel()
+    Util.execDetached("omarchy-dock sync-glass")
   }
 
   Process {

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Sormenjälki"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Turva-avain",
+    "description": "Käytä YubiKeytä tai muuta FIDO2-avainta sudo- ja ylläpitokehotteissa"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ilman sudoa"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-pelikäynnistin"
@@ -794,10 +789,7 @@
     "label": "Sormenjälki"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Turva-avain"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ilman sudoa"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1467,5 +1456,96 @@
   },
   "appearance.dock.visibility.off": {
     "label": "Poista Dock käytöstä"
+  },
+  "update.process.browser": {
+    "label": "Selain"
+  },
+  "setup.region.edition": {
+    "label": "Versio",
+    "description": "Kiina- tai globaalit sovellukset, pikanäppäimet ja peilit"
+  },
+  "setup.region.edition.global": {
+    "label": "Globaali"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kiina"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dockin tausta"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Läpinäkyvä Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Lasinen Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaattinen Dock"
+  },
+  "system.tiny": {
+    "label": "Käynnistä Tinyyn",
+    "description": "Pelkkä Hyprland – vähälle muistille tai pelastuskäyttöön. Lepotila ei lukitse. Voimassa, kunnes ajat omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Suojattu käynnistys"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Julkaise SSH-avain GitHubiin",
+    "description": "Luo tämän tietokoneen SSH-avain ja lisää se GitHubiin"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Peru SSH-avain GitHubissa",
+    "description": "Poista tämän tai kadonneen tietokoneen SSH-avain GitHubista"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synkronoi SSH-avaimet GitHubista",
+    "description": "Anna GitHubin SSH-avainten kirjautua tänne ja poista sieltä poistetut avaimet"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Salli SSH-kirjautumiset",
+    "description": "Salli muiden tietokoneiden SSH-kirjautuminen valtuutetulla avaimella"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Estä SSH-kirjautumiset",
+    "description": "Poista SSH-palvelin käytöstä ja sulje sen portti"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Vaihda SSH TPM:ään",
+    "description": "Korvaa gcr SSH-agentti TPM-agentilla, jossa on tämän tietokoneen avain"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Sammuta gcr SSH-agentti",
+    "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia"
+  },
+  "appearance.voice-effect": {
+    "label": "Äänitehoste"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniset nauhat"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Pimennyksen sädekehä"
+  },
+  "setup.default.voice": {
+    "label": "Ääni",
+    "title": "Oletusääni"
+  },
+  "setup.default.voice.woman": {
+    "label": "Nainen"
+  },
+  "setup.default.voice.man": {
+    "label": "Mies"
   }
 }

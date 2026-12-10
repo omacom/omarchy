@@ -528,7 +528,6 @@ local function titlebars()
         bar_button_padding = 8,
         button_rounding = 0,
         icon_on_hover = false,
-        inactive_button_color = colors.titlebar,
         on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'",
       },
     },
@@ -548,7 +547,9 @@ local function titlebars()
   hl.window_rule({ match = { class = "^Hermes$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
-  -- icon is the text a plugin from before the shapes shows in its place.
+  -- icon is the text a plugin from before the shapes shows in its place. A
+  -- button has no face of its own: one in the bar's color is a second layer of
+  -- it, which shows as a box wherever the window isn't fully opaque.
   for _, button in ipairs({
     { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
@@ -558,7 +559,7 @@ local function titlebars()
     { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },
   }) do
     hl.plugin.hyprbars.add_button({
-      bg_color = colors.titlebar,
+      bg_color = "rgba(00000000)",
       fg_color = colors.foreground,
       size = 20,
       icon = button.icon,

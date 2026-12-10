@@ -12,11 +12,10 @@ BarIndicator {
 
   active: granted
   activeText: "󰟵"
-  inactiveText: "󰟵"
   activeTooltipText: I18n.t("bar.disablePasswordlessSudo")
-  inactiveTooltipText: I18n.t("bar.passwordlessSudo")
   useActiveColor: true
   activeColor: Commons.Color.urgent
+  revealWhenInactive: false
 
   function refresh() {
     if (!root.bar) return
@@ -61,8 +60,7 @@ BarIndicator {
   }
 
   onPressed: function() {
-    if (!root.bar || disableProc.running) return
-    if (root.granted) disableProc.running = true
-    else root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless")
+    if (!root.bar || disableProc.running || !root.granted) return
+    disableProc.running = true
   }
 }

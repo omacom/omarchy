@@ -49,17 +49,22 @@ if [[ $mode == "package" ]]; then
   exit 0
 fi
 
+# A CLI that needs extra setup of its own (defaults, post-install config) lives
+# in omarchy-install-ai-cli-<agent> and calls back here with
+# OMARCHY_INSTALL_AI_CLI_BASE=1 for the package and shared agent setup.
+if [[ $mode == "install" && -z ${OMARCHY_INSTALL_AI_CLI_BASE:-} ]]; then
+  installer="$OMARCHY_PATH/bin/omarchy-install-ai-cli-$agent"
+  if [[ -x $installer ]]; then
+    exec "$installer"
+  fi
+fi
+
 # Installed is the command on PATH: Omarchy's package, or an install of the
 # user's own, such as the link Cursor's installer leaves in ~/.local/bin or an
 # agent the user's own mise config asks for. An account dispatcher isn't the CLI
-# itself, so its directory doesn't count.
-agent_path=""
-IFS=: read -r -a dirs <<<"$PATH"
-for dir in "${dirs[@]}"; do
-  [[ $dir == "$HOME/.local/share/omarchy/agent-accounts/bin" ]] || agent_path+="${agent_path:+:}$dir"
-done
+# itself, this home's or not.
 installed() {
-  PATH=$agent_path type -P "$agent"
+  type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/
 }
 
 if location=$(installed); then

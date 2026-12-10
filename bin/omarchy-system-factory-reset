@@ -41,6 +41,7 @@ PACKAGED_PATH=/usr/bin/omarchy-system-factory-reset
 export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 TOP_MNT=/run/omarchy-system-factory-reset/top
 ESP_MNT=/run/omarchy-system-factory-reset/esp
+XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
@@ -156,6 +157,7 @@ systemd_boot_host() {
 boot_state() {
   sed -n "s/^$1=//p" "$(boot_store)/state" 2>/dev/null | tail -1
 }
+
 
 # The NVRAM entry starting a loader at a path on the ESP being reset. awk reads
 # to the end, so efibootmgr is never cut off under pipefail.
@@ -348,14 +350,15 @@ cleanup() {
   # the old kernel back under the factory root.
   # errexit still applies in this trap, so nothing here may stop the cleanup.
   if [[ -n ${esp_restore:-} && -d $TOP_MNT/$NEXT_NAME ]]; then
-    if restore_esp "$esp_restore" "$esp_backup" "${esp_new_id:-}"; then
+    if restore_esp "$esp_restore" "$esp_backup" "${esp_new_id:-}" "${esp_paths:-}" &&
+      { [[ -z ${xbootldr_backup:-} ]] || restore_esp "$xbootldr_mnt" "$xbootldr_backup" ""; }; then
       log "Restored this system's boot files" || true
-      rm -rf "$esp_backup" || true
+      rm -rf "$esp_backup" ${xbootldr_backup:+"$xbootldr_backup"} || true
     else
-      log "Could not restore this system's boot files; copies are in $esp_backup" || true
+      log "Could not restore this system's boot files; copies are in $esp_backup${xbootldr_backup:+ and $xbootldr_backup}" || true
     fi
   elif [[ -n ${esp_backup:-} ]]; then
-    rm -rf "$esp_backup" || true
+    rm -rf "$esp_backup" ${xbootldr_backup:+"$xbootldr_backup"} || true
   fi
 
   # A boot entry for Limine this attempt added goes too, so the machine keeps
@@ -365,10 +368,13 @@ cleanup() {
     [[ -z ${limine_boot_order:-} ]] || efibootmgr --quiet --bootorder "$limine_boot_order" >/dev/null 2>&1 || true
   fi
 
-  if mountpoint -q "$ESP_MNT" 2>/dev/null; then
-    umount -R "$ESP_MNT" 2>/dev/null || true
-  fi
-  rmdir "$ESP_MNT" 2>/dev/null || true
+  local mnt
+  for mnt in "$ESP_MNT" ${xbootldr_mnt:+"$xbootldr_mnt"}; do
+    if mountpoint -q "$mnt" 2>/dev/null; then
+      umount -R "$mnt" 2>/dev/null || true
+    fi
+    rmdir "$mnt" 2>/dev/null || true
+  done
 
   if [[ ${next_store_mounted:-0} == 1 ]]; then
     umount "$TOP_MNT/$NEXT_NAME/var/lib/omarchy/boot" 2>/dev/null || true
@@ -420,6 +426,18 @@ reset_luks_slot() {
     grep -o 'Key slot [0-9]* unlocked' | grep -o '[0-9]*' | head -1 || true
 }
 
+# Minimal PBKDF cost for the throwaway provisioning slot: it is a random
+# high-entropy keyfile stored in the initramfs and retired on first boot.
+reset_throwaway_pbkdf_args() {
+  local dump
+  dump=$(LC_ALL=C cryptsetup luksDump "$1" 2>/dev/null) || return 0
+  if grep -q '^Keyslots:' <<<"$dump"; then
+    printf '%s\n' --pbkdf=pbkdf2 --pbkdf-force-iterations=1000
+  elif grep -q '^Key Slot [0-9]' <<<"$dump"; then
+    printf '%s\n' --pbkdf-force-iterations=1000
+  fi
+}
+
 # Add the throwaway slot where the platform's boot package owns the unlock.
 # Called once reset-verify passed, so a failed rebuild adds no credential.
 # reset-commit writes the boot-time key only once the factory root is active:
@@ -428,9 +446,11 @@ reset_luks_slot() {
 add_reset_luks_slot() {
   local -
   set +x
+  local -a pbkdf_args=()
   [[ -n ${RESET_LUKS_DEVICE:-} && -n ${RESET_LUKS_AUTH:-} && -n ${RESET_THROWAWAY:-} ]] || fail "the reset is missing its throwaway passphrase"
+  mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$RESET_LUKS_DEVICE")
   RESET_LUKS_ADDED=1
-  { cryptsetup luksAddKey --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" <(printf '%s' "$RESET_THROWAWAY") ; } 2>>"$LOG_FILE" ||
+  { cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" <(printf '%s' "$RESET_THROWAWAY") ; } 2>>"$LOG_FILE" ||
     fail "could not add the throwaway LUKS keyslot"
   RESET_LUKS_SLOT=$(reset_luks_slot)
   [[ -n $RESET_LUKS_SLOT ]] || fail "could not identify the throwaway LUKS keyslot"
@@ -445,7 +465,11 @@ revoke_reset_luks() {
   [[ ${RESET_LUKS_ADDED:-0} == 1 && -n ${RESET_LUKS_AUTH:-} ]] || return 0
   [[ -n ${RESET_LUKS_SLOT:-} ]] || RESET_LUKS_SLOT=$(reset_luks_slot)
   if [[ -n $RESET_LUKS_SLOT ]]; then
-    { cryptsetup luksKillSlot -q --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" "$RESET_LUKS_SLOT" ; } 2>>"$LOG_FILE" || true
+    if [[ ${RESET_LUKS_TPM2:-0} == 1 ]]; then
+      { systemd-cryptenroll --wipe-slot="$RESET_LUKS_SLOT" "$RESET_LUKS_DEVICE" ; } 2>>"$LOG_FILE" || true
+    else
+      { cryptsetup luksKillSlot -q --key-file <(printf '%s' "$RESET_LUKS_AUTH") "$RESET_LUKS_DEVICE" "$RESET_LUKS_SLOT" ; } 2>>"$LOG_FILE" || true
+    fi
   else
     echo "Could not find the reset's throwaway LUKS slot on $RESET_LUKS_DEVICE to revoke; check its keyslots" >>"$LOG_FILE"
   fi
@@ -466,10 +490,17 @@ stage_luks_rekey() {
 
   echo
   gum style "$(omarchy-i18n reset.confirmPassphrase)"
-  local current
+  local current tpm2_active=0
+  if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --active 2>/dev/null; then
+    tpm2_active=1
+  fi
   while true; do
     current=$(gum input --password --placeholder "$(omarchy-i18n reset.passphrasePlaceholder)" --prompt "$(omarchy-i18n reset.passphrasePrompt)") || exit 1
-    if cryptsetup open --test-passphrase --token-type passphrase-only --key-file <(printf '%s' "$current") "$device" 2>/dev/null; then
+    if (( tpm2_active )); then
+      if printf '%s\0' "$current" | "$OMARCHY_PATH/bin/omarchy-luks-tpm2" __verify 2>/dev/null; then
+        break
+      fi
+    elif cryptsetup open --test-passphrase --token-type passphrase-only --key-file <(printf '%s' "$current") "$device" 2>/dev/null; then
       break
     fi
     gum style --foreground 1 "$(omarchy-i18n reset.passphraseWrong "$device")"
@@ -479,11 +510,18 @@ stage_luks_rekey() {
   reset_boot_owner || fail "could not tell how this machine's boot chain is reset"
   RESET_LUKS_AUTH=$current
   RESET_LUKS_DEVICE=$device
+  RESET_LUKS_TPM2=$tpm2_active
   RESET_THROWAWAY=$passphrase
   if [[ $RESET_BOOT == "generic" ]]; then
     # Revoked like the platform's slot if the reset fails before activation.
     RESET_LUKS_ADDED=1
-    cryptsetup luksAddKey --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
+    if (( tpm2_active )); then
+      printf '%s\0%s\0' "$current" "$passphrase" | "$OMARCHY_PATH/bin/omarchy-luks-tpm2" __add_passphrase
+    else
+      local -a pbkdf_args=()
+      mapfile -t pbkdf_args < <(reset_throwaway_pbkdf_args "$device")
+      cryptsetup luksAddKey "${pbkdf_args[@]}" --key-file <(printf '%s' "$current") "$device" <(printf '%s' "$passphrase")
+    fi
   fi
 
   install -d -m 755 "$next$PROVISIONING_DIR"
@@ -591,15 +629,20 @@ reset_limine_config() {
 # and the UKIs carry one name across machine identities, so the rebuild
 # overwrites the running system's own. Copy them all, so that a staging that
 # fails before its entry verifies leaves this system booting as it did, and a
-# retry starts again from this system's own entry.
+# retry starts again from this system's own entry. Of Windows' ESP, beside an
+# XBOOTLDR partition, only systemd-boot's own files are Omarchy's to touch.
 esp_boot_paths() {
-  printf '%s\n' limine.conf EFI/Linux EFI/limine EFI/BOOT EFI/systemd loader
+  if [[ ${1:-} == "loader" ]]; then
+    printf '%s\n' EFI/systemd loader
+  else
+    printf '%s\n' limine.conf EFI/Linux EFI/limine EFI/BOOT EFI/systemd loader
+  fi
 }
 
 backup_esp() {
-  local esp="$1" backup="$2" path
+  local esp="$1" backup="$2" paths="${3:-}" path
   install -d "$backup/EFI"
-  for path in $(esp_boot_paths); do
+  for path in $(esp_boot_paths "$paths"); do
     if [[ -e $esp/$path ]]; then
       cp -r "$esp/$path" "$backup/$path"
     fi
@@ -610,9 +653,9 @@ backup_esp() {
 # snapshot has, goes first: on a nearly full ESP the originals need its space.
 # Plain cp: FAT keeps no owners, so preserving them would fail.
 restore_esp() {
-  local esp="$1" backup="$2" new_id="$3" path
+  local esp="$1" backup="$2" new_id="$3" paths="${4:-}" path
   local -a present
-  mapfile -t present < <(cd "$esp" && find $(esp_boot_paths) 2>/dev/null)
+  mapfile -t present < <(cd "$esp" && find $(esp_boot_paths "$paths") 2>/dev/null)
   for path in "${present[@]}"; do
     if [[ ! -e $backup/$path ]]; then
       rm -rf "${esp:?}/$path" || return 1
@@ -677,23 +720,28 @@ rebuild_next_boot() {
     return
   fi
 
-  local esp_source esp_mount
-  esp_mount=$(awk '$3 == "vfat" && $2 ~ /^\/(boot|efi)/ { print $2; exit }' "$next/etc/fstab")
-  esp_source=$(awk '$3 == "vfat" && $2 ~ /^\/(boot|efi)/ { print $1; exit }' "$next/etc/fstab")
-  [[ -n $esp_mount && -n $esp_source ]] || fail "could not find the ESP in $next/etc/fstab"
-
-  esp_device=$esp_source
-  if [[ $esp_source == UUID=* ]]; then
-    esp_device="/dev/disk/by-uuid/${esp_source#UUID=}"
-  fi
+  # The factory root's partitions, decided as on a running system: an XBOOTLDR
+  # partition counts only on the ESP's disk, and what can't be told stops here.
+  local esp_mount="" boot_mount="" boot_device="" partitions
+  partitions=$(omarchy-boot-partitions --fstab "$next/etc/fstab" --devices 2>&1) ||
+    fail "could not tell the factory system's boot partitions from its fstab: ${partitions#omarchy-boot-partitions: }"
+  IFS=$'\t' read -r esp_mount boot_mount esp_device boot_device <<<"$partitions"
   [[ -e $esp_device ]] || fail "ESP device $esp_device not found"
 
   # The ESP stays mounted outside the staged root until the root switch, so
   # the cleanup trap can still restore it after the bind into the chroot is
-  # gone.
+  # gone. So does an XBOOTLDR partition, which then holds the boot images.
   mkdir -p "$ESP_MNT"
   mount "$esp_device" "$ESP_MNT"
   mount --bind "$ESP_MNT" "$next$esp_mount"
+  if [[ $boot_mount != "$esp_mount" ]]; then
+    [[ -e $boot_device ]] || fail "boot partition $boot_device not found"
+    xbootldr_mnt=$XBOOTLDR_MNT
+    mkdir -p "$xbootldr_mnt"
+    mount "$boot_device" "$xbootldr_mnt"
+    mount --bind "$xbootldr_mnt" "$next$boot_mount"
+    esp_paths=loader
+  fi
 
   local dir
   for dir in proc sys dev run; do
@@ -737,11 +785,16 @@ rebuild_next_boot() {
   # From here until the factory root takes over, the cleanup trap restores
   # this copy of the ESP's boot files on any failure.
   esp_backup=$(mktemp -d /var/tmp/omarchy-system-factory-reset-esp.XXXXXX)
-  backup_esp "$ESP_MNT" "$esp_backup"
+  backup_esp "$ESP_MNT" "$esp_backup" "${esp_paths:-}"
+  if [[ -n ${xbootldr_mnt:-} ]]; then
+    xbootldr_backup=$(mktemp -d /var/tmp/omarchy-system-factory-reset-xbootldr.XXXXXX)
+    backup_esp "$xbootldr_mnt" "$xbootldr_backup"
+  fi
   esp_restore=$ESP_MNT
 
   if boots_systemd_boot "$next"; then
     rebuild_next_boot_systemd "$next"
+    stage_next_default
   else
     reset_limine_config "$next" "$esp_mount" "$esp_old_id"
     if systemd_boot_host; then
@@ -760,6 +813,34 @@ rebuild_next_boot() {
     umount -R "$next/$dir" 2>/dev/null || true
   done
   umount "$next$esp_mount"
+  [[ -z ${xbootldr_mnt:-} ]] || umount "$next$boot_mount"
+}
+
+# The factory root's default, written beside loader.conf and read back before
+# that root is activated, so making it current takes only a rename: a missing
+# default or a nearly full ESP fails the reset here, while this system still
+# boots, never after the switch.
+next_default() {
+  echo "$ESP_MNT/loader/loader.conf.omarchy-reset"
+}
+
+stage_next_default() {
+  local default images=${xbootldr_mnt:-$ESP_MNT}
+  default=$(cat "$TOP_MNT/@omarchy-boot-next/pending-default" 2>/dev/null || true)
+  [[ -n $default && -f $images/EFI/Linux/$default ]] ||
+    fail "the factory system's install left no boot default to stage (see $LOG_FILE)"
+  { grep -v '^default ' "$ESP_MNT/loader/loader.conf" 2>/dev/null || true; echo "default $default"; } >"$(next_default)" &&
+    sync "$(next_default)" ||
+    fail "could not stage the factory system's boot default on the EFI system partition (is it full?)"
+  [[ $(grep -c '^default ' "$(next_default)") == 1 && $(sed -n 's/^default //p' "$(next_default)") == "$default" ]] ||
+    fail "the factory system's staged boot default didn't read back"
+  next_default_staged=1
+}
+
+# Part of activating the factory root: its default becomes loader.conf, on disk.
+activate_next_default() {
+  [[ ${next_default_staged:-0} == 1 ]] || return 0
+  mv -f "$(next_default)" "$ESP_MNT/loader/loader.conf" && sync "$ESP_MNT/loader"
 }
 
 # A factory root installed with systemd-boot gets a boot store of its own, which
@@ -777,8 +858,12 @@ rebuild_next_boot_systemd() {
   mount --bind "$store" "$next/var/lib/omarchy/boot"
   next_store_mounted=1
 
+  # Named rather than detected in the chroot, so the build agrees with the backup.
+  local -a partitions=()
+  [[ -z ${xbootldr_mnt:-} ]] || partitions=(OMARCHY_BOOT_ESP=/efi OMARCHY_BOOT_XBOOTLDR=/boot)
+
   log "Rebuilding boot files from the factory system (this can take a minute)"
-  if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 \
+  if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 "${partitions[@]}" \
     /usr/bin/omarchy-boot-switch install --no-efi-register >>"$LOG_FILE" 2>&1; then
     fail "building the factory system's boot images failed (see $LOG_FILE)"
   fi
@@ -811,23 +896,18 @@ commit_next_boot() {
   if [[ -n ${limine_entry:-} ]]; then
     commit_systemd_boot_return || true
   elif [[ -d $TOP_MNT/@omarchy-boot-next ]]; then
-    # The factory root is in place: its default goes into loader.conf, then
-    # the old owner's images leave the ESP.
-    local default
-    default=$(cat "$TOP_MNT/@omarchy-boot-next/pending-default" 2>/dev/null || true)
-    if [[ -n $default && -f $ESP_MNT/EFI/Linux/$default ]]; then
-      { grep -v '^default ' "$ESP_MNT/loader/loader.conf" 2>/dev/null || true; echo "default $default"; } >"$ESP_MNT/loader/loader.conf.new" &&
-        mv -f "$ESP_MNT/loader/loader.conf.new" "$ESP_MNT/loader/loader.conf"
-      rm -f "$TOP_MNT/@omarchy-boot-next/pending-default"
-    else
-      log "The factory system's boot default is missing; systemd-boot picks the first entry"
-    fi
+    # The factory root and its default are in place (activate_next_default):
+    # the pending default and the old owner's images (on the ESP, or the
+    # XBOOTLDR partition beside it) go.
+    local images=${xbootldr_mnt:-$ESP_MNT}
+    rm -f "$TOP_MNT/@omarchy-boot-next/pending-default"
     if [[ ${esp_old_id:-} =~ ^[0-9a-f]{32}$ && $esp_old_id != "${esp_new_id:-}" ]]; then
-      rm -f "$ESP_MNT"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
+      rm -f "$images"/EFI/Linux/omarchy-"${esp_old_id:0:8}"-*.efi
     fi
   fi
   commit_esp_staging "$ESP_MNT" "${esp_old_id:-}" "${esp_new_id:-}" || true
   umount "$ESP_MNT" 2>/dev/null || true
+  [[ -z ${xbootldr_mnt:-} ]] || umount "$xbootldr_mnt" 2>/dev/null || true
 }
 
 # Both the staged system and the retained baseline must lose the old hashes.
@@ -934,6 +1014,16 @@ stage_full_reset() {
     swap_done=1
     fail "could not activate the factory system or put the current root back; from a live USB, mount the Btrfs top level, rename $old to @, and rebuild its boot files if it does not boot"
   fi
+  # The factory root boots only with its default current, so that rename is
+  # part of activating it: failing, the old root goes back to @, and the cleanup
+  # puts its boot files, loader.conf included, back before anything is retired.
+  if ! activate_next_default; then
+    if mv "$top/@" "$next" && mv "$top/$old" "$top/@"; then
+      fail "could not make the factory system's boot default current; the current root is back at @ (see $LOG_FILE)"
+    fi
+    swap_done=1
+    fail "could not make the factory system's boot default current or put the current root back; from a live USB, mount the Btrfs top level, rename $old to @, and rebuild its boot files if it does not boot"
+  fi
   # From here the old root is gone, so the reset's unlock must survive.
   reset_committed=1
   swap_done=1
@@ -968,9 +1058,19 @@ main() {
   # would leave the reset rebuilding a boot chain that is about to change.
   case $(boot_state phase) in
   staged | trial | trial-failed) fail "$(omarchy-i18n reset.switchPending)" ;;
+  promoted)
+    if [[ -n $(boot_state final_step) ]]; then
+      fail "$(omarchy-i18n reset.switchFinishing)"
+    else
+      fail "$(omarchy-i18n reset.switchPending)"
+    fi
+    ;;
   esac
   if [[ $(sed -n 's/^STATE=//p' "$(boot_store)/restore/journal" 2>/dev/null) =~ ^(pending|swapping|swapped)$ ]]; then
     fail "$(omarchy-i18n reset.restorePending)"
+  fi
+  if [[ $(boot_state secure_boot) == "enabled" ]]; then
+    fail "Omarchy Secure Boot is enabled. Disable Secure Boot in firmware and run omarchy-boot-secure disable before factory resetting."
   fi
 
   omarchy-cmd-present btrfs || { echo "Error: btrfs-progs is required" >&2; exit 1; }
