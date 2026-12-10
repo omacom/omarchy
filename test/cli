@@ -139,6 +139,8 @@ assert_output_contains "install group includes browser route" "$output" "omarchy
 if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
   output=$(LC_ALL=$tr_locale "$CLI" install --help)
   assert_output_contains "install group help renders under Turkish locale" "$output" "Install commands"
+else
+  printf 'ok - install group help renders under Turkish locale # SKIP no Turkish locale installed\n'
 fi
 
 output=$("$CLI" install)
