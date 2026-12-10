@@ -332,3 +332,8 @@ run_hook post
 [[ $(<"$cpus/cpu1/online") == "1" && $(<"$cpus/cpu3/online") == "1" ]] ||
   fail "a sleep that never reached post still gets its CPUs back"
 pass "a sleep that never reached post still gets its CPUs back"
+
+OMARCHY_CPU_SYSFS="$cpus" OMARCHY_APPLE_FAST_RESUME_STATE=/dev/full bash "$hook" pre suspend 2>/dev/null
+[[ $(<"$cpus/cpu1/online") == "1" && $(<"$cpus/cpu3/online") == "1" ]] ||
+  fail "CPUs stay online if the sleep hook cannot save its recovery state"
+pass "CPUs stay online if the sleep hook cannot save its recovery state"
