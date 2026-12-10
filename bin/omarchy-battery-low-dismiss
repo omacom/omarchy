@@ -5,4 +5,12 @@
 
 set -euo pipefail
 
-omarchy-notification-dismiss "$(omarchy-i18n battery.lowTitle)"
+title_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery-low-notification-title"
+if [[ -s $title_file ]]; then
+  title=$(<"$title_file")
+else
+  title=$(omarchy-i18n battery.lowTitle)
+fi
+
+omarchy-notification-dismiss "$title"
+rm -f -- "$title_file"
