@@ -2090,7 +2090,7 @@ def _claude_code_entry(conn: sqlite3.Connection, known: tuple[Any, ...]) -> dict
   costs = conn.execute("SELECT lineage, session, day, moment, models FROM costs WHERE file = ? ORDER BY seq", (file_id,))
   return {
     "size": size,
-    "file": [dev, ino],
+    "file": [int(dev), int(ino)],
     "mtime": mtime,
     "head": head,
     "offset": offset,
@@ -2133,9 +2133,11 @@ def _claude_code_decode(value: Any) -> Any:
 def _claude_code_store(conn: sqlite3.Connection, path: Path, entry: dict[str, Any]) -> None:
   """Replace a transcript's rows with `entry`'s."""
   conn.execute("DELETE FROM files WHERE path = ?", (os.fsencode(path),))
+  # Filesystem IDs can exceed SQLite's signed integer range.
+  dev, ino = map(str, entry["file"])
   file_id = conn.execute(
     "INSERT INTO files (path, dev, ino, size, mtime, offset, lines, head, stamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    (os.fsencode(path), *entry["file"], entry["size"], entry["mtime"], entry["offset"], entry["lines"], entry["head"], _claude_code_text(entry["stamp"])),
+    (os.fsencode(path), dev, ino, entry["size"], entry["mtime"], entry["offset"], entry["lines"], entry["head"], _claude_code_text(entry["stamp"])),
   ).lastrowid
   conn.executemany(
     "INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -2223,10 +2225,10 @@ def claude_code_usage(
   `projects` defaults to the Claude Code home's projects/, `index_file` to
   the index every collector shares there (None reads without one), and
   `base_url` to where Claude Code is sent now. `reread` reads every
-  transcript from the start and replaces the index, which other collectors
-  keep reading meanwhile. Every reply is deduplicated across transcripts
-  before claude_code_owner() splits them, so a reply a fork copied lands
-  once, under one owner.
+  transcript from the start and replaces the index under its lock. Collectors
+  that already opened the index keep reading their snapshot. Every reply is
+  deduplicated across transcripts before claude_code_owner() splits them, so
+  a reply a fork copied lands once, under one owner.
   """
   if projects is None:
     projects = claude_code_dir() / "projects"

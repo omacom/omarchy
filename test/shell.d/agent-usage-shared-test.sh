@@ -1372,6 +1372,16 @@ check(
   json.dumps([walk, before, after]),
 )
 
+wide_inode_path = forked / "demo" / "parent.jsonl"
+wide_inode_entry = collectors.read_claude_code_transcript(wide_inode_path, None)
+wide_inode_entry["file"][1] = (1 << 64) - 1
+with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+  conn.executescript(collectors.CLAUDE_CODE_INDEX_SCHEMA)
+  collectors._claude_code_store(conn, wide_inode_path, wide_inode_entry)
+  known = conn.execute("SELECT id, dev, ino, size, mtime, offset, lines, head, stamp FROM files").fetchone()
+  check("the Claude Code index preserves unsigned inode numbers",
+        collectors._claude_code_entry(conn, known)["file"] == wide_inode_entry["file"])
+
 # MiniMax Code's routes: its own are MiniMax's, a custom provider its
 # config.yaml baseURL's (read without a YAML library: block mappings, quoted
 # and commented scalars), and one it no longer declares nobody's.
