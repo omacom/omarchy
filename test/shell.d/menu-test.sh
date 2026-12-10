@@ -598,6 +598,9 @@ const getterFailed = []
 assertEqual(answers.fromProviders([{ id: 'getter', object: { answer: () => ({ get text() { throw new Error('boom') } }) } }, providers[2]], 'roll d6', p => getterFailed.push(p.id)).source,
   'dice', 'a provider whose result throws on read is skipped too')
 assertEqual(answers.pendingFromProviders(providers, 'roll').text, 'Dice, like 2d6', 'a provider can show its own placeholder')
+const typed = []
+answers.pendingFromProviders([{ id: 't', object: { pending: q => { typed.push(q); return null } } }], '  vol ')
+assertDeepEqual(typed, ['vol '], 'pending() gets the query as typed, trailing space included')
 const colored = (swatch) => answers.fromProviders([{ id: 'c', object: { answer: () => ({ text: 'x', swatch, live: 'yes' }) } }], 'q')
 assertEqual(colored('#ff8800').swatch, '#ff8800', 'a provider can show a color swatch')
 assertEqual(colored('red; url(x)').swatch, '', 'a swatch that is not a hex color is dropped')

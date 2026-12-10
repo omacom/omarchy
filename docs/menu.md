@@ -186,9 +186,11 @@ QtObject {
   }
 
   // Optional: true, or a short placeholder string, while a question is still
-  // being typed, so the card doesn't pop in only at the last keystroke.
+  // being typed, so the card doesn't pop in only at the last keystroke. The
+  // query arrives as typed, trailing space included: "roll" is a word being
+  // searched, "roll " a question starting.
   function pending(query) {
-    return /^roll( \d{0,2}d?)?$/i.test(query) ? "Dice, like 2d6" : null
+    return /^roll \d{0,2}d?$/i.test(query) ? "Dice, like 2d6" : null
   }
 }
 ```
@@ -201,7 +203,7 @@ Optional fields of an answer:
 | `copy` | What Tab copies, when it differs from `text` (unformatted, untranslated) |
 | `swatch` | A `#rgb` or `#rrggbb` color drawn beside the answer |
 | `live` | `true` re-asks the provider at the top of each minute while the answer is shown, for a clock or a countdown |
-| `action` | An argv array, run without a shell instead of copying: `["omarchy-launch-browser", url]`. The hint reads "Tab to open". Anything but an array of strings is dropped, and the answer is copied instead |
+| `action` | An argv array, run without a shell instead of copying: `["omarchy-launch-browser", url]`. The hint reads "Tab to run". Anything but an array of strings is dropped, and the answer is copied instead |
 | `fallback` | `true` shows the answer only when no menu row matched, no provider has a regular answer, and nothing is still being typed toward one (a pending calculation or a provider's `pending()`) |
 
 A provider can also define `menuOpened()` and `menuClosed()`, called as the menu shows and hides, including when a summon switches it to or from a picker (`omarchy-menu-select`, the keybindings list), which doesn't count as the menu, to start and stop its own work: fetching something it answers from, or a timer.

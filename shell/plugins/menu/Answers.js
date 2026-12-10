@@ -434,9 +434,12 @@ function providerAnswer(providers, query, onError, noRows) {
 
 // A provider's pending(query) may return true (show the generic placeholder) or a
 // short string to show instead: { hint: "plugin", text }.
+// The query reaches pending() as typed, trailing space included (leading
+// space dropped), so a provider can tell a word being searched ("vol") from
+// a command starting ("vol ").
 function pendingFromProviders(providers, query, onError) {
-  query = String(query || "").trim()
-  if (!query) return null
+  query = String(query || "").replace(/^\s+/, "")
+  if (!query.trim()) return null
   for (var i = 0; i < (providers || []).length; i++) {
     var p = providers[i]
     if (!p || !p.object || typeof p.object.pending !== "function") continue
