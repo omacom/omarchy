@@ -22,7 +22,6 @@ return function()
         vibrancy = 0.35,
         vibrancy_darkness = 0.35,
         popups = true,
-        special = true,
       },
     },
   })

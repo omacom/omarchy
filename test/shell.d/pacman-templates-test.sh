@@ -55,7 +55,7 @@ for platform in $platforms; do
     case $platform in
       x86) expected="omarchy core extra multilib " ;;
       aarch64) expected="omarchy core extra alarm " ;;
-      aarch64-apple) expected="omarchy asahi-alarm core extra alarm " ;;
+      aarch64-apple) expected="omarchy core extra alarm " ;;
     esac
     [[ $list == "$expected" ]] || fail "$platform $channel: repositories in order" "$list"
     # $arch stays literal: pacman fills it in on the machine.
@@ -89,6 +89,12 @@ for platform in $platforms; do
   done
 done
 pass "omarchy-version-channel names the channel of every platform's templates"
+
+printf '# Server = https://stable-mirror.omarchy.org/$repo/os/$arch\nServer = https://mirror.omarchy.org/$repo/os/$arch\n' >"$work/mirrorlist"
+printf '[omarchy]\n# Server = https://pkgs.omarchy.org/stable/$arch\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$work/pacman.conf"
+said=$(bash "$work/version-channel")
+[[ $said == "edge" ]] || fail "omarchy-version-channel ignores commented-out mirror and repo lines" "$said"
+pass "omarchy-version-channel ignores commented-out mirror and repo lines"
 
 # ── install finalization ─────────────────────────────────────────────────────
 

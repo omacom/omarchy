@@ -41,12 +41,25 @@ registry("claude", [
   {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"},
   {"id": "work", "label": "Work", "home": str(accounts / "claude" / "work"), "primary": False, "email": "work@example.com", "accountId": "u-work"},
   {"id": "old", "label": "Old", "home": str(accounts / "claude" / "old"), "primary": False, "email": "old@example.com"},
-], active="work", switch="auto", threshold=95)
+], active="work", threshold=95)
 
 # Anthropic answers per token, so each account's probe is told apart by the
 # credential it carried.
 USAGE = {"token-main": 97.0, "token-work": 12.0}
 AGENTS = {}
+# Only the work account holds limit resets: usable grants count, and a Fable
+# reset (it gives back only the Fable week) is told apart from a full one,
+# even when typed full.
+RESET_GRANTS = {"token-work": {"grants": [
+  {"resets_left": 1, "usable_now": True, "type": "full", "gives_back_weekly": True, "ends_at": "2027-03-09T07:59:00+00:00"},
+  {"resets_left": 2, "usable_now": True, "type": "full", "ends_at": "2026-12-10T22:00:00Z"},
+  {"resets_left": 1, "usable_now": False, "ends_at": "2026-11-20T00:00:00+00:00"},
+  "malformed",
+]}}
+RESETS = {"available": 3, "nextExpiresAt": "2026-12-10T22:00:00+00:00", "kinds": [
+  {"kind": "full", "available": 2, "nextExpiresAt": "2026-12-10T22:00:00+00:00"},
+  {"kind": "fable", "available": 1, "nextExpiresAt": "2027-03-09T07:59:00+00:00"},
+]}
 
 
 def per_token(request):
@@ -54,7 +67,10 @@ def per_token(request):
   AGENTS[token] = request.get_header("User-agent")
   if token not in USAGE:
     return urllib.error.URLError("down")
-  return {"five_hour": {"utilization": USAGE[token]}, "seven_day": {"utilization": 5.0}}
+  payload = {"five_hour": {"utilization": USAGE[token]}, "seven_day": {"utilization": 5.0}}
+  if token in RESET_GRANTS:
+    payload["cedar_ember"] = RESET_GRANTS[token]
+  return payload
 
 
 def claude(routes=None):
@@ -72,9 +88,17 @@ expect("Claude record probes each account with its own sign-in", [account["limit
 expect("a lapsed account keeps its last-known limits and says why", record["accounts"][2]["usageStatusText"], "Sign-in expired", record)
 expect("every account asks as the Claude Code installed here, parked ones too",
        [AGENTS["token-main"], AGENTS["token-work"]], ["claude-cli/2.1.327 (external, cli)"] * 2, AGENTS)
-expect("the record's own limits describe the active account", [record["tierLabel"], record["limits"][0]["percent"]], ["Max 5x", 0.12], record)
+expect("the record's own limits describe the active account", [record["tierLabel"], record.get("accountName"), record["limits"][0]["percent"]], ["Max 5x", "work@example.com", 0.12], record)
 expect("each account keeps its own limits cache, keyed by subscription",
        [(cache_root() / name).is_file() for name in ("claude-limits.json", "claude-limits-u-work.json")], [True, True])
+expect("each account shows its own usable limit resets, and the record the active one's",
+       [[account.get("resetCredits") for account in record["accounts"]], record.get("resetCredits")], [[None, RESETS, None], RESETS], record)
+
+# A refused re-check keeps the resets beside the limits it keeps.
+with FakeHttp(mode=429):
+  record = collect("claude", "--force")
+expect("a rate-limited re-check keeps the kept resets with the kept limits",
+       [record["limits"][0]["percent"], record.get("resetCredits")], [0.12, RESETS], record)
 
 # A switch moves logins holding the registry lock, so a collection waits for
 # it rather than reading where a login was and then what is there now.
@@ -123,7 +147,7 @@ check("a primary home signed in to another subscription doesn't inherit its limi
 (home() / ".claude.json").unlink()
 
 # A registry with one account changes nothing about the record.
-registry("claude", [{"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"}], active="main", switch="auto", threshold=95)
+registry("claude", [{"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"}], active="main", threshold=95)
 record = claude(ANY)
 expect("a single account record is unchanged, and limits checked just now aren't stale",
        ["accounts" in record, record["limits"][0]["percent"], record["limitsStale"], record["limitsFetchedAt"] > 0], [False, 0.3, False, True], record)

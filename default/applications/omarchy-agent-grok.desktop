@@ -4,6 +4,7 @@ Name=Grok Build
 Comment=Start Grok Build in a terminal
 Exec=omarchy-agent --agent grok --app-id=org.omarchy.grok
 Icon=omarchy-agent-grok
+X-Omarchy-Titlebar-Icon=omarchy-agent-grok-logo
 StartupWMClass=org.omarchy.grok
 Terminal=false
 Type=Application
