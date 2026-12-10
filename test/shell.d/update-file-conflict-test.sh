@@ -12,6 +12,7 @@ mkdir -p "$stub_bin"
 
 cat >"$stub_bin/sudo" <<'STUB'
 #!/bin/bash
+[[ -n ${SUDO_CALLS:-} ]] && echo "$*" >>"$SUDO_CALLS"
 exec "$@"
 STUB
 
@@ -33,6 +34,32 @@ if [[ $1 == -Qo ]]; then
   exit $?
 fi
 
+# DOWNLOAD_FAILURE makes this a download that fails: "range" while the partial
+# file it names is still in the cache, "range-always" on every run, "stall" with
+# an unrelated download error, and "range-unsafe" with names no package has.
+if [[ -n ${DOWNLOAD_FAILURE:-} ]]; then
+  echo $(($(cat "$PACMAN_ATTEMPTS") + 1)) >"$PACMAN_ATTEMPTS"
+  range="' from pkgs.omarchy.org : HTTP server does not seem to support byte ranges. Cannot resume."
+  case $DOWNLOAD_FAILURE in
+    range)
+      [[ -e $DOWNLOAD_CACHE/pkg-1-1-x86_64.pkg.tar.zst.part ]] || exit 0
+      echo "error: failed retrieving file 'pkg-1-1-x86_64.pkg.tar.zst$range" >&2
+      ;;
+    range-always)
+      echo "error: failed retrieving file 'pkg-1-1-x86_64.pkg.tar.zst$range" >&2
+      ;;
+    range-unsafe)
+      for name in '../outside-1-1-x86_64.pkg.tar.zst' 'sub/dir-1-1-x86_64.pkg.tar.zst' 'notes.txt'; do
+        echo "error: failed retrieving file '$name$range" >&2
+      done
+      ;;
+    stall)
+      echo "error: failed retrieving file 'pkg-1-1-x86_64.pkg.tar.zst' from pkgs.omarchy.org : Operation too slow. Less than 1 bytes/sec transferred the last 10 seconds" >&2
+      ;;
+  esac
+  exit 1
+fi
+
 attempt=$(($(cat "$PACMAN_ATTEMPTS") + 1))
 echo "$attempt" >"$PACMAN_ATTEMPTS"
 if ((attempt == 1)); then
@@ -49,6 +76,14 @@ echo "upgrade complete"
 STUB
 
 chmod +x "$stub_bin/sudo" "$stub_bin/systemd-run" "$stub_bin/pacman"
+
+# Two cache directories, as pacman-conf prints them (with a trailing slash).
+cat >"$stub_bin/pacman-conf" <<'STUB'
+#!/bin/bash
+[[ $1 == CacheDir ]] && printf '%s\n' "$DOWNLOAD_CACHE/" "$DOWNLOAD_CACHE-other/"
+exit 0
+STUB
+chmod +x "$stub_bin/pacman-conf"
 
 replaced="$test_tmp/replaced"
 
@@ -411,3 +446,77 @@ LIFECYCLE_ROOT="$boot_package" run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
   fail "x86 takes over as before" "$(cat "$test_tmp/err")"
 [[ ! -e $stray && ! -e $test_tmp/vouched ]] || fail "x86 asks no boot package"
 pass "x86 takes over as before, asking no boot package"
+
+# pacman gives up on a partial download when the server answers its resume with
+# the whole file. The upgrade then drops that partial file and downloads it again
+# from the start, once.
+download_cache="$test_tmp/download-cache"
+part="$download_cache/pkg-1-1-x86_64.pkg.tar.zst.part"
+other_part="$download_cache/other-1-1-x86_64.pkg.tar.zst.part"
+# $1 is the download failure the pacman stub reports, if any. Without one the
+# stub's first run succeeds, as in the clean upgrade case above.
+run_download() {
+  fresh_work
+  : >"$test_tmp/report"
+  if [[ -n ${1:-} ]]; then echo 0 >"$test_tmp/attempts"; else echo 1 >"$test_tmp/attempts"; fi
+  : >"$test_tmp/sudo"
+  DOWNLOAD_FAILURE="${1:-}" DOWNLOAD_CACHE="$download_cache" SUDO_CALLS="$test_tmp/sudo" \
+    run_update >"$test_tmp/out" 2>"$test_tmp/err"
+}
+
+# Privileged removals only; the upgrade itself runs through sudo as well.
+removals() {
+  grep -c '^rm ' "$test_tmp/sudo" || true
+}
+
+# Each case starts from a fresh pair of cache directories.
+reset_download_cache() {
+  rm -rf "$download_cache" "$download_cache-other"
+  mkdir -p "$download_cache" "$download_cache-other" "$download_cache-other/sub"
+}
+
+reset_download_cache
+echo partial >"$part"
+echo partial >"$other_part"
+run_download range || fail "a partial download the server cannot resume stops the update"
+[[ $(cat "$test_tmp/attempts") == 2 ]] || fail "the upgrade is not retried once the partial file is gone"
+[[ ! -e $part ]] || fail "the partial file pacman could not resume is kept"
+[[ -e $other_part ]] || fail "a partial file pacman did not name is removed"
+(( $(removals) == 1 )) || fail "the partial files are not removed in one privileged call"
+pass "a partial download the server cannot resume is dropped and fetched again"
+
+reset_download_cache
+echo partial >"$part"
+if run_download range-always; then
+  fail "a server that never resumes reports success"
+fi
+[[ $(cat "$test_tmp/attempts") == 2 ]] || fail "a server that never resumes gets more than one fresh download"
+pass "the fresh download is tried once, not in a loop"
+
+reset_download_cache
+echo partial >"$part"
+status=0
+run_download stall || status=$?
+(( status == 1 )) && [[ $(cat "$test_tmp/attempts") == 1 && -e $part ]] && (( $(removals) == 0 )) ||
+  fail "an unrelated download failure is retried, changes status, or removes the partial file"
+pass "other download failures keep their partial files and their status"
+
+reset_download_cache
+run_download || fail "a clean upgrade fails"
+[[ $(cat "$test_tmp/attempts") == 2 ]] && (( $(removals) == 0 )) || fail "a clean upgrade runs pacman more than once"
+pass "a clean download runs pacman once"
+
+# Names in the report are text from pacman, so only a plain package file name in
+# the cache is ever removed.
+reset_download_cache
+mkdir -p "$download_cache-other/sub"
+echo keep >"$test_tmp/outside-1-1-x86_64.pkg.tar.zst.part"
+echo keep >"$download_cache-other/sub/dir-1-1-x86_64.pkg.tar.zst.part"
+echo keep >"$download_cache/notes.txt.part"
+status=0
+run_download range-unsafe || status=$?
+(( status == 1 )) && [[ $(cat "$test_tmp/attempts") == 1 ]] && (( $(removals) == 0 )) ||
+  fail "a name that is not a plain package file leads to a retry"
+[[ -e $test_tmp/outside-1-1-x86_64.pkg.tar.zst.part && -e $download_cache-other/sub/dir-1-1-x86_64.pkg.tar.zst.part && -e $download_cache/notes.txt.part ]] ||
+  fail "a file named in the report is removed outside the package cache rules"
+pass "names that are not plain package files are ignored"
