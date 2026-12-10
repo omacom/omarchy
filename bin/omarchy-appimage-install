@@ -131,12 +131,29 @@ fi
 
 APP_ID="appimage-$(safe_icon_name "$APP_NAME")"
 DESKTOP_FILE="$DESKTOP_DIR/$APP_ID.desktop"
+ESCAPED_NAME=$(desktop_string_escape "$APP_NAME")
+
+# Two installers can derive the same id before either has written a launcher.
+# Keep the ownership check and the install under the same directory lock.
+exec {install_lock}<"$APPS_DIR"
+flock "$install_lock"
+
+PREVIOUS_TARGET=""
+if [[ -e $DESKTOP_FILE || -L $DESKTOP_FILE ]]; then
+  if [[ -f $DESKTOP_FILE && ! -L $DESKTOP_FILE ]] && grep -Fxq -- "Name=$ESCAPED_NAME" "$DESKTOP_FILE"; then
+    PREVIOUS_TARGET=$(awk 'index($0, "X-AppImage-Source=") == 1 { print substr($0, 19); exit }' "$DESKTOP_FILE")
+  fi
+  if [[ -z $PREVIOUS_TARGET ]]; then
+    echo "Cannot install $APP_NAME: launcher $APP_ID is already in use." >&2
+    exit 1
+  fi
+fi
 
 # Only this launcher's recorded target may be replaced. For a new target,
 # link without clobbering so concurrent installs cannot claim the same name.
-SOURCE_KEY="X-AppImage-Source=$(desktop_string_escape "$TARGET")"
+ESCAPED_TARGET=$(desktop_string_escape "$TARGET")
 if [[ $SOURCE != "$TARGET" ]]; then
-  if [[ -f $DESKTOP_FILE ]] && grep -Fxq -- "$SOURCE_KEY" "$DESKTOP_FILE"; then
+  if [[ $PREVIOUS_TARGET == "$ESCAPED_TARGET" ]]; then
     mv -fT "$IMAGE" "$TARGET"
   elif ! ln -T "$IMAGE" "$TARGET"; then
     echo "Could not install $APP_NAME at $TARGET. Choose a different filename." >&2
@@ -187,17 +204,10 @@ if [[ -n $ICON_SOURCE && -f $ICON_SOURCE ]]; then
   ICON_VALUE="$APP_ID"
 fi
 
-# Reinstalling the same app from a newer file leaves the previous image behind
-# under its own versioned name, so remember it before the launcher is rewritten.
-PREVIOUS_TARGET=""
-if [[ -f $DESKTOP_FILE ]]; then
-  PREVIOUS_TARGET=$(awk 'index($0, "X-AppImage-Source=") == 1 { print substr($0, 19); exit }' "$DESKTOP_FILE")
-fi
-
 cat >"$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Version=1.0
-Name=$(desktop_string_escape "$APP_NAME")
+Name=$ESCAPED_NAME
 Comment=$(desktop_string_escape "$APP_COMMENT")
 Exec=$(desktop_string_escape "$(desktop_exec_arg "$TARGET")")$FIELD_CODE
 Terminal=$APP_TERMINAL
@@ -205,7 +215,7 @@ Type=Application
 Icon=$(desktop_string_escape "$ICON_VALUE")
 StartupNotify=true
 Categories=$(desktop_string_escape "$APP_CATEGORIES")
-X-AppImage-Source=$(desktop_string_escape "$TARGET")
+X-AppImage-Source=$ESCAPED_TARGET
 EOF
 
 if [[ -n $APP_MIME ]]; then
@@ -214,7 +224,7 @@ fi
 
 chmod +x "$DESKTOP_FILE"
 
-if [[ -n $PREVIOUS_TARGET && $PREVIOUS_TARGET != "$TARGET" && -f $PREVIOUS_TARGET ]]; then
+if [[ -n $PREVIOUS_TARGET && $PREVIOUS_TARGET != "$ESCAPED_TARGET" && -f $PREVIOUS_TARGET ]]; then
   rm -f "$PREVIOUS_TARGET"
 fi
 

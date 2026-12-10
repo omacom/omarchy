@@ -122,6 +122,19 @@ install_appimage "$original" >/dev/null || fail "owner can update the same filen
 cmp -s "$original" "$installed" || fail "same-filename update installs the new build"
 pass "appimage install reserves an occupied filename for its owner"
 
+# A different filename passes the image-path check, but Photo-Editor and
+# Photo Editor still map to the same launcher and icon.
+printf '[Desktop Entry]\nName=Photo-Editor\n' >"$tmpdir/payload-other/other.desktop"
+new_appimage "$tmpdir/Another.AppImage" "$tmpdir/payload-other"
+cp "$desktop" "$tmpdir/original.desktop"
+if install_appimage "$tmpdir/Another.AppImage" >"$tmpdir/out" 2>&1; then
+  fail "appimage install refuses another app's launcher id"
+fi
+cmp -s "$desktop" "$tmpdir/original.desktop" || fail "launcher collision preserves the original launcher"
+cmp -s "$installed" "$original" || fail "launcher collision preserves the original image"
+[[ ! -e $apps_dir/Another.AppImage ]] || fail "launcher collision leaves no orphan image"
+pass "appimage install rejects distinct names that map to the same launcher"
+
 # No launcher inside the image at all: the file name is the only name there is,
 # and its version and architecture are not part of it.
 payload_bare="$tmpdir/payload-bare"
