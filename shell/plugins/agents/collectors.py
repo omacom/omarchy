@@ -1442,7 +1442,7 @@ def _opencode_cache(source: Path, reread: bool = False) -> tuple[sqlite3.Connect
         stamp.append(None)
     # Inside one refresh, the first collector's sync stands for the rest;
     # outside one this is the time now, which no sync recorded.
-    meta = {"version": OPENCODE_INDEX_VERSION, "stamp": json.dumps(stamp), "refresh": _codex_refresh_started(time.time())}
+    meta = {"version": OPENCODE_INDEX_VERSION, "stamp": json.dumps(stamp), "refresh": _usage_refresh_started(time.time())}
     # Another file at opencode.db's path can repeat the old one's ids, times
     # and sizes with other contents, so it is copied whole.
     try:
@@ -2966,13 +2966,18 @@ def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[s
 CODEX_REFRESH_SECONDS = 300
 
 
-def _codex_refresh_started(now: float) -> float:
-  """When the refresh this collector runs in began, or `now` outside one."""
+def _usage_refresh_started(now: float) -> float:
+  """When the updater started this refresh, or `now` for a standalone scan."""
   try:
     started = float(os.environ.get("OMARCHY_AGENT_USAGE_REFRESH_AT", ""))
   except ValueError:
     return now
-  return started if now - CODEX_REFRESH_SECONDS <= started <= now else now
+  return started if 0 < started <= now else now
+
+
+def _codex_refresh_started(now: float) -> float:
+  started = _usage_refresh_started(now)
+  return started if now - CODEX_REFRESH_SECONDS <= started else now
 
 
 def codex_rollout_cache(agent_id: str | None = None) -> Path | None:

@@ -1311,7 +1311,8 @@ oc_scan()
 edit_cached("UPDATE message SET data = ? WHERE id = 'msg_la'", (step("msg_lu", 200, now_ms + 1),))
 alone = forced_scan()
 edit_cached("UPDATE message SET data = ? WHERE id = 'msg_la'", (step("msg_lu", 300, now_ms + 1),))
-os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time())
+# Later collectors may start more than five minutes into a large refresh.
+os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time() - 301)
 refresh = cached_scan(forced_scan)
 os.environ.pop("OMARCHY_AGENT_USAGE_REFRESH_AT")
 check(
