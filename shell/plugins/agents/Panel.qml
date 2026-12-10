@@ -1596,14 +1596,21 @@ Panel {
   // and that beats reading it back out of the label: a model-scoped limit is
   // titled after its model, and a name like "Opus 5 (1M context)" would parse
   // as a one-minute window.
-  function limitWindow(label, percent, resetAt, title) {
+  function limitWindow(label, percent, resetAt, title, used, limit) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
-    return {
+    var win = {
       title: String(title || "") !== "" ? String(title) : windowTitle(label),
       percent: expired ? 0 : Number(percent),
       resetAt: expired ? "" : String(resetAt || "")
     }
+    var usedNum = Number(used)
+    var limitNum = Number(limit)
+    if (isFinite(limitNum) && limitNum > 0 && isFinite(usedNum) && usedNum >= 0) {
+      win.used = expired ? 0 : usedNum
+      win.limit = limitNum
+    }
+    return win
   }
 
   function limitWindows(p) {
@@ -1613,7 +1620,7 @@ Panel {
     for (var i = 0; i < list.length; i++) {
       var entry = list[i] || {}
       var percent = Number(entry.percent)
-      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title))
+      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title, entry.used, entry.limit))
     }
     return out
   }
@@ -3955,6 +3962,11 @@ Panel {
           lines.push(compact.resetMs > 0
             ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
             : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          if (compact.window.limit > 0) {
+            var left = Commons.I18n.formatNumber(Math.max(0, compact.window.limit - (compact.window.used || 0)))
+            var total = Commons.I18n.formatNumber(compact.window.limit)
+            lines.push(Commons.I18n.t("agents.windowCreditsLeft").arg(left).arg(total))
+          }
         }
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000

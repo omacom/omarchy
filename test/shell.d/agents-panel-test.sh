@@ -98,6 +98,11 @@ panelRoot.nowMs += 1000
 assertDeepEqual(limitWindows(measured), [{ title: 'Session', percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
 assertEqual(measured.limits[0].percent, 0.78, 'display reset leaves the measured record intact')
 
+const credited = { limits: [{ label: 'Monthly', title: 'Monthly', percent: 0.1386, resetsAt: new Date(panelRoot.nowMs + 1000).toISOString(), used: 15243, limit: 110000 }] }
+assertDeepEqual(limitWindows(credited)[0], { title: 'Monthly', percent: 0.1386, resetAt: credited.limits[0].resetsAt, used: 15243, limit: 110000 }, 'credit counts travel on limit windows')
+panelRoot.nowMs += 1000
+assertDeepEqual(limitWindows(credited)[0], { title: 'Monthly', percent: 0, resetAt: '', used: 0, limit: 110000 }, 'an expired credit window zeroes used credits alongside percent')
+
 // A model's weekly allowance rides under the Weekly row; one whose window has
 // no row of its own keeps a row.
 assertDeepEqual(

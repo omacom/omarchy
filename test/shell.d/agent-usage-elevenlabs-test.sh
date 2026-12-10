@@ -94,13 +94,14 @@ def plant_key():
 
 adapter = Adapter("elevenlabs", plant=plant_key, answer=ROUTES)
 fresh = check_limits_contract(adapter)
-expect("ElevenLabs reads tier, monthly percent, reset time, and quota-only flags",
+expect("ElevenLabs reads tier, monthly percent, reset time, credit counts, and quota-only flags",
        [
          fresh["hasLocalStats"], fresh["hasPromptStats"], fresh["tierLabel"],
          fresh["limits"][0]["label"], fresh["limits"][0]["title"],
          fresh["limits"][0]["percent"], fresh["limits"][0]["resetsAt"],
+         fresh["limits"][0]["used"], fresh["limits"][0]["limit"],
        ],
-       [False, False, "Creator", "Monthly", "Monthly", 0.1386, RESET_ISO], fresh)
+       [False, False, "Creator", "Monthly", "Monthly", 0.1386, RESET_ISO, 15243, 110000], fresh)
 
 sandbox()
 stub_secret_tool({"api-key": "xi_creator"})

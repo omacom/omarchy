@@ -3512,7 +3512,8 @@ def open_limits(entries: Any) -> list[dict[str, Any]]:
     return []
   now = datetime.now(timezone.utc)
   return [
-    entry if limit_window_open(entry, now) else dict(entry, percent=0.0, resetsAt="")
+    entry if limit_window_open(entry, now)
+    else dict(entry, percent=0.0, resetsAt="", **({"used": 0} if "used" in entry else {}))
     for entry in entries if isinstance(entry, dict)
   ]
 

@@ -80,7 +80,9 @@ def parse_subscription(payload: Any) -> dict[str, Any] | None:
       or used_raw >= NUMBER_CEILING or limit_raw >= NUMBER_CEILING):
     return None
 
-  used_ratio = round(min(1.0, int(used_raw) / int(limit_raw)), 4)
+  used = int(used_raw)
+  limit = int(limit_raw)
+  used_ratio = round(min(1.0, used / limit), 4)
 
   resets_at = ""
   reset_unix = finite_number(payload.get("next_character_count_reset_unix"))
@@ -91,7 +93,10 @@ def parse_subscription(payload: Any) -> dict[str, Any] | None:
   tier_raw = raw_tier.strip()[:64] if isinstance(raw_tier, str) else ""
   return {
     "tierLabel": tier_raw.replace("_", " ").title() if tier_raw else "",
-    "limits": [{"label": "Monthly", "title": "Monthly", "percent": used_ratio, "resetsAt": resets_at}],
+    "limits": [{
+      "label": "Monthly", "title": "Monthly", "percent": used_ratio,
+      "resetsAt": resets_at, "used": used, "limit": limit,
+    }],
   }
 
 
