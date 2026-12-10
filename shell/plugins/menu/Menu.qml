@@ -512,7 +512,7 @@ Item {
         searchTerms: [],
         when: "",
         checked: "",
-        disabled: disabled,
+        disabled: "",
         order: 0
       })
     }
@@ -1148,6 +1148,8 @@ Item {
   }
 
   function openDmenu(payload) {
+    root.pendingProviderRoute = ""
+    root.pendingProviderMenu = ""
     requestSerial += 1
     mode = payload.mode === "input" ? "input" : "select"
     dmenuPrompt = String(payload.prompt || (mode === "input" ? Commons.I18n.t("menu.inputPrompt") : Commons.I18n.t("menu.selectPrompt")))
@@ -1195,6 +1197,8 @@ Item {
   }
 
   function openKeybindings() {
+    root.pendingProviderRoute = ""
+    root.pendingProviderMenu = ""
     requestSerial += 1
     mode = "keybindings"
     dmenuPrompt = root.keybindingsTitle()
