@@ -68,6 +68,23 @@ case "$1" in
   fetch)
     [[ ${TEST_GIT_FETCH:-ok} == "ok" ]]
     ;;
+  remote)
+    case "$2" in
+      get-url)
+        [[ ${TEST_GIT_UPSTREAM_REMOTE:-none} == "upstream" ]] && echo "https://example.invalid/omarchy.git"
+        ;;
+      set-head)
+        [[ ${TEST_GIT_SET_HEAD:-ok} == "ok" ]]
+        ;;
+    esac
+    ;;
+  symbolic-ref)
+    [[ -n ${TEST_GIT_REMOTE_HEAD:-} ]] || exit 1
+    echo "$TEST_GIT_REMOTE_HEAD"
+    ;;
+  for-each-ref)
+    echo "${TEST_GIT_FETCH_REMOTE:-origin}"
+    ;;
   rev-parse)
     case "$2" in
       --is-inside-work-tree)
@@ -191,7 +208,7 @@ fi
 [[ $status -eq 0 ]] || fail "update checker exits successfully when dev commits are available"
 grep -Fx 'omarchy-dev-checkout 2 new commits on origin/quattro' "$stdout" >/dev/null ||
   fail "update checker reports available dev commits" "$(cat "$stdout")"
-grep -Fx -- "-C $test_tmp/checkout fetch --quiet" "$git_log" >/dev/null ||
+grep -Fx -- "-C $test_tmp/checkout fetch --quiet origin" "$git_log" >/dev/null ||
   fail "update checker fetches the dev checkout upstream" "$(cat "$git_log")"
 pass "update checker detects new commits in the dev checkout"
 
