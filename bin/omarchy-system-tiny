@@ -54,14 +54,17 @@ usage() {
 # login (1Password, Dropbox), the input method, owe's theme intro,
 # Superwhisper, the shell's Bluetooth pairing agent, the bar clock resync
 # timer, the migration notifier and the crash watcher (which only notifies and
-# Tiny shows no notifications; systemd-coredump still keeps the dumps). The
-# drop-ins live in the runtime unit directory and go with the reboot.
+# Tiny shows no notifications; systemd-coredump still keeps the dumps), and the
+# snapshot restore notice, which would mark itself seen with nothing shown and
+# so waits for the next desktop login. The drop-ins live in the runtime unit
+# directory and go with the reboot.
 # omarchy-sleep-lock.service stays on so suspending signs out before sleep.
 skip_services() {
   local unit dir
   for unit in \
     app-@autostart.service \
     bt-agent.service \
+    omarchy-boot-notify.service \
     omarchy-clock-resync.timer \
     omarchy-crash-watch.service \
     omarchy-fcitx5.service \
