@@ -175,20 +175,68 @@ local function clamp_window(window)
   end
 end
 
-local function clamp_all_windows()
-  for _, window in ipairs(hl.get_windows()) do
-    clamp_window(window)
+local last_active_address = ""
+local last_active_x, last_active_y
+
+local function active_floating_window()
+  local window = hl.get_active_window()
+  if not window or window.floating ~= true or window.pinned or (window.fullscreen or 0) ~= 0 then
+    return nil
+  end
+  return window
+end
+
+local function check_active_move()
+  local window = active_floating_window()
+  if not window then
+    return
+  end
+
+  local at = window.at
+  local x = type(at) == "table" and at.x or nil
+  local y = type(at) == "table" and at.y or nil
+  if not x or not y then
+    return
+  end
+  if window.address == last_active_address and x == last_active_x and y == last_active_y then
+    return
+  end
+
+  last_active_address = window.address
+  last_active_x = x
+  last_active_y = y
+  clamp_window(window)
+end
+
+-- Hyprland has no Lua event for interactive window motion. Keep a short
+-- watcher only while the focused window is floating; sample that one window
+-- and do the bar/config reads only after its position changes.
+local active_move_watcher = hl.timer(check_active_move, { timeout = 100, type = "repeat" })
+
+local function update_active_move_watcher()
+  local window = active_floating_window()
+  active_move_watcher:set_enabled(window ~= nil)
+  last_active_address = ""
+  last_active_x, last_active_y = nil, nil
+  if window then
+    check_active_move()
   end
 end
 
 -- Lua events for the window lifecycle; each passes the window object.
-hl.on("window.open", clamp_window)
+hl.on("window.open", function(window)
+  clamp_window(window)
+  update_active_move_watcher()
+end)
+hl.on("window.active", update_active_move_watcher)
 -- Floating-mode changes arrive on update_state (its float flag); update_rules
 -- is the backstop for float changes driven by window rules.
 hl.on("window.update_state", function(window)
   clamp_window(window)
+  update_active_move_watcher()
 end)
-hl.on("window.update_rules", clamp_window)
--- No Lua event covers dragging or resizing a window, so a short repeating
--- timer re-clamps every floating window while one is being moved.
-hl.timer(clamp_all_windows, { timeout = 100, type = "repeat" })
+hl.on("window.update_rules", function(window)
+  clamp_window(window)
+  update_active_move_watcher()
+end)
+update_active_move_watcher()
