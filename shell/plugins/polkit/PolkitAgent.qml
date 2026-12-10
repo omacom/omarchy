@@ -587,16 +587,22 @@ Item {
               // NoEcho leaves Qt's text layout empty, so move by mask positions.
               var key = Util.readingKey(event)
               var modifiers = event.modifiers & ~Qt.KeypadModifier
-              if ((key === Qt.Key_Left || key === Qt.Key_Right) && (modifiers === Qt.NoModifier || modifiers === Qt.ShiftModifier)) {
+              var selecting = (modifiers & Qt.ShiftModifier) !== 0
+              var wholeField = (modifiers & Qt.ControlModifier) !== 0
+              if ((key === Qt.Key_Left || key === Qt.Key_Right) && !(modifiers & ~(Qt.ShiftModifier | Qt.ControlModifier))) {
                 var forward = key === Qt.Key_Right
-                var next = Math.max(0, Math.min(length, cursorPosition + (forward ? 1 : -1)))
-                if (modifiers === Qt.ShiftModifier) moveCursorSelection(next)
-                else if (selectionStart !== selectionEnd) cursorPosition = forward ? selectionEnd : selectionStart
+                var next = wholeField ? (forward ? length : 0) : Math.max(0, Math.min(length, cursorPosition + (forward ? 1 : -1)))
+                if (selecting) moveCursorSelection(next)
+                else if (!wholeField && selectionStart !== selectionEnd) cursorPosition = forward ? selectionEnd : selectionStart
                 else cursorPosition = next
                 event.accepted = true
-              } else if (key === Qt.Key_Delete && modifiers === Qt.NoModifier && selectionStart === selectionEnd && cursorPosition < length) {
-                moveCursorSelection(cursorPosition + 1)
-                event.accepted = false
+              } else if (selectionStart === selectionEnd) {
+                // Give Qt a selection so its normal deletion shortcuts can act.
+                if (key === Qt.Key_Delete && (modifiers === Qt.NoModifier || modifiers === Qt.ControlModifier) && cursorPosition < length) {
+                  moveCursorSelection(wholeField ? length : cursorPosition + 1)
+                } else if (key === Qt.Key_Backspace && modifiers === Qt.ControlModifier && cursorPosition > 0) {
+                  moveCursorSelection(0)
+                }
               }
             }
 
@@ -612,7 +618,6 @@ Item {
             cursorShape: Qt.IBeamCursor
             onPressed: function(mouse) {
               passwordInput.forceActiveFocus()
-              passwordInput.deselect()
               var offset = (passwordField.mirrored ? width - mouse.x : mouse.x) + passwordField.scrollOffset
               var position = passwordField.dotWidth > 0 ? Math.round(offset / passwordField.dotWidth) : 0
               passwordInput.cursorPosition = Math.max(0, Math.min(passwordInput.length, position))
