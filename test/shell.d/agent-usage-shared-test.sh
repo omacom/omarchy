@@ -881,7 +881,8 @@ check(
 )
 
 # A session that only grew is read on from its last completed turn; one
-# edited in place to the same size is read whole again.
+# edited in place to the same size, or replaced by another file of the same
+# size and mtime, is read whole again.
 tailed = work / "tailed" / "sessions" / "s.jsonl"
 
 
@@ -904,11 +905,17 @@ tailed.write_text(tailed.read_text().replace('"input": 1}', '"input": 9}'))
 tailed_stat = tailed.stat()
 os.utime(tailed, ns=(tailed_stat.st_atime_ns, tailed_stat.st_mtime_ns + 1_000_000_000))
 edited = tailed_rows()
+tailed_stat = tailed.stat()
+replacement = tailed.with_suffix(".new")
+replacement.write_text(tailed.read_text().replace('"input": 9}', '"input": 8}'))
+os.utime(replacement, ns=(tailed_stat.st_atime_ns, tailed_stat.st_mtime_ns))
+os.replace(replacement, tailed)
+replaced = tailed_rows()
 check(
-  "a session that grew is read on from its last completed turn, and one edited in place to the same size is read again",
-  grown == [(1, 1), (2, 1), (3, 1)] and edited == [(2, 1), (3, 1), (9, 1)]
+  "a session that grew is read on from its last completed turn, and one edited in place or replaced to the same size is read again",
+  grown == [(1, 1), (2, 1), (3, 1)] and edited == [(2, 1), (3, 1), (9, 1)] and replaced == [(2, 1), (3, 1), (8, 1)]
   and (json.dumps(turn(3, 3)[1]) + "\n").encode() in appended["lines"] and (json.dumps(turn(1, 1)[1]) + "\n").encode() not in appended["lines"],
-  json.dumps([grown, edited, [line.decode() for line in appended["lines"]]]),
+  json.dumps([grown, edited, replaced, [line.decode() for line in appended["lines"]]]),
 )
 
 if os.geteuid() != 0:

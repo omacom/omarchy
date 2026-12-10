@@ -1137,8 +1137,8 @@ def _pi_current(db: sqlite3.Connection, refresh: str | None) -> bool:
 
 def _pi_sync(db: sqlite3.Connection, root: Path, refresh: str | None) -> bool:
   """Bring the index of `root` up to date with its session files, and say
-  whether every one was read. Only a file whose size or mtime moved is
-  opened, and a complete pass marks the index current for `refresh`."""
+  whether every one was read. Only a file whose size, mtime or inode moved
+  is opened, and a complete pass marks the index current for `refresh`."""
   found, complete = _pi_session_files(root)
   zone = _pi_zone()
   db.execute("BEGIN IMMEDIATE")
@@ -1157,7 +1157,7 @@ def _pi_sync(db: sqlite3.Connection, root: Path, refresh: str | None) -> bool:
   read = 0
   for path, info in sorted(found.items()):
     record = known.get(path)
-    if record is not None and record[:2] == [info.st_size, info.st_mtime_ns]:
+    if record is not None and record[:3] == [info.st_size, info.st_mtime_ns, f"{info.st_dev}:{info.st_ino}"]:
       continue
     complete = _pi_index_file(db, path, record) and complete
     read += 1
