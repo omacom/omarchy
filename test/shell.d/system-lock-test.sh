@@ -79,6 +79,7 @@ const context = {
   logEvent() {},
   resetAuthenticationState() {},
   runWake() {},
+  syncSessionLocked() {},
   sessionLock: { locked: true, secure: true },
   sessionLockStabilizeTimer: { stop() {} },
   pendingSessionLockTimer: { stop() {} },
