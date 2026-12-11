@@ -131,6 +131,8 @@
   "agents.waitingForAuth": "Waiting for auth",
   "agents.windowLimit": "Limit",
   "agents.windowMonthly": "Monthly",
+  "agents.windowRemaining": "%1: %2% remaining",
+  "agents.windowRemainingResets": "%1: %2% remaining · resets in %3",
   "agents.windowSession": "Session",
   "agents.windowSpendLimit": "Spend limit",
   "agents.windowUsed": "%1: %2% used",
