@@ -530,6 +530,22 @@ scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
 
+# A disabled plugin runs nothing, so its edit must not close every panel; this
+# engine still holds its old compiled code, so enabling it reloads then.
+sleep 1
+engine_reloads=$(grep -c "Reloading configuration" "$SCRATCH_LOG")
+sed -i 's/qml-held/qml-stale/' "$hot_reload_dir/Overlay.qml"
+# Past the source quiet period and an engine reload's start.
+sleep 2
+(( $(grep -c "Reloading configuration" "$SCRATCH_LOG") == engine_reloads )) ||
+  fail_with_log "an edit to a disabled plugin rebuilds the engine"
+[[ $(scratch_ipc shell setPluginEnabled "$hot_reload_id" true) == "ok" ]] ||
+  fail_with_log "the edited plugin could not be enabled again"
+wait_source_version "qml-stale:js-after"
+scratch_ipc_quiet shell hide "$hot_reload_id" >/dev/null
+scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
+pass "a disabled plugin's edit waits for it to be enabled"
+
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '
   .version == 1 and
