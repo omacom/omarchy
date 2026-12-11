@@ -1,18 +1,33 @@
-echo "Refresh the saved Glassy window rule after its opacity and foot changes"
+echo "Refresh the saved Glassy window rule and foot's background alpha"
 
 toggles="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
 saved="$toggles/window-glassy.lua"
-fresh="$OMARCHY_PATH/default/hypr/toggles/window-glassy.lua"
 
-# Only a user who has Glassy on has the copy, and the package upgrade hook does
-# not refresh it: it stays as it was when Glassy was last selected.
-[[ -f $saved && -f $fresh ]] || exit 0
+# Only a user who has Glassy on has the saved rule to refresh.
+[[ -f $saved ]] || exit 0
 
-# Leave a rule the user has changed themselves alone. Only the copy still
-# carrying the old whole-window fade is the generated one this replaces.
-grep -q 'opacity = "0.75 0.75"' "$saved" || exit 0
+old='o.window(".*", { opacity = "0.75 0.75" })'
+new='o.window(".*", { opacity = "0.85 0.85" })'
+reload=false
 
-cp "$fresh" "$saved"
+# Change only the generated fade line: a user may have put rules of their own
+# around it, and replacing the whole file would throw those away. The package
+# upgrade hook does not refresh this copy, so without this it keeps the old fade.
+tmp=$(mktemp "$saved.XXXXXX") || exit 1
+if awk -v old="$old" -v new="$new" '$0 == old { print new; changed = 1; next } { print } END { exit changed ? 0 : 1 }' "$saved" >"$tmp"; then
+  mv "$tmp" "$saved"
+  reload=true
+else
+  rm -f "$tmp"
+fi
 
-# Apply it to the running session now; the next login picks it up otherwise.
-omarchy-restart-hyprctl
+# Give the current theme foot's see-through background now, rather than at the
+# next theme switch, and pass it on to running terminals.
+omarchy-theme-set-glass
+omarchy-theme-set-foot
+
+if [[ $reload == true ]]; then
+  omarchy-restart-hyprctl
+fi
+
+exit 0
