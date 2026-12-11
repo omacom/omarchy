@@ -235,7 +235,6 @@ Item {
         && LockRequests.result(requestLedger, requestLedger.active, Date.now()).state === "secured")
       LockRequests.released(requestLedger, Date.now())
     resetAuthenticationState()
-    LockRequests.request(requestLedger, Date.now())
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
