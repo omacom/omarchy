@@ -562,6 +562,8 @@
   "update.systemPackages": "පද්ධති පැකේජ යාවත්කාලීන කරන්න",
   "update.waitingKeyringSync": "යාවත්කාලීනයට පෙර %1 අවසන් වන තෙක් රැඳී සිටියි...",
   "update.whatsNew": "අලුත්ම දේ: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "හඬ ආකෘතියක් තවම සකසා නැත. ටර්මිනලයක 'omarchy models use best voice' ධාවනය කරන්න.",
   "weather.status": "%1  ·  උෂ්ණත්වය %2  ·  සුළඟ %3",
   "weather.unavailable": "කාලගුණය ලබාගත නොහැකියි",
   "webapp.iconPlaceholder": "favicon ස්වයංක්‍රීයව ගත නොහැකි විය. PNG අයිකන URL හෝ අයිකන නම ඇතුළත් කරන්න",

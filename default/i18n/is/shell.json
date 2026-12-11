@@ -731,6 +731,15 @@
   "tray.title": "Bakkatákn",
   "tray.unknown": "Óþekkt",
   "tray.unpin": "Losa",
+  "voice.error": "Raddvilla",
+  "voice.idle": "Aðgerðalaus",
+  "voice.listening": "Hlustar",
+  "voice.speaking": "Talar",
+  "voice.tasks": {
+    "one": "%1 verkefni",
+    "other": "%1 verkefni"
+  },
+  "voice.thinking": "Hugsar",
   "weather.feels": "FINNST",
   "weather.fetching": "Sækir veðurspá…",
   "weather.humid": "RAKI",

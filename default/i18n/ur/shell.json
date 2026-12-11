@@ -731,6 +731,15 @@
   "tray.title": "ٹرے آئیکنز",
   "tray.unknown": "نامعلوم",
   "tray.unpin": "پن ہٹائیں",
+  "voice.error": "آواز کی خرابی",
+  "voice.idle": "بیکار",
+  "voice.listening": "سن رہا ہے",
+  "voice.speaking": "بول رہا ہے",
+  "voice.tasks": {
+    "one": "%1 کام",
+    "other": "%1 کام"
+  },
+  "voice.thinking": "سوچ رہا ہے",
   "weather.feels": "محسوس",
   "weather.fetching": "پیش گوئی لائی جا رہی ہے…",
   "weather.humid": "نمی",

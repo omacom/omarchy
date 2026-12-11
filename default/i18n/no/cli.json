@@ -562,6 +562,8 @@
   "update.systemPackages": "Oppdater systempakker",
   "update.waitingKeyringSync": "Venter på at %1 skal fullføre før oppdatering...",
   "update.whatsNew": "Hva er nytt: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Ingen stemmemodell er satt opp ennå. Kjør 'omarchy models use best voice' i en terminal.",
   "weather.status": "%1  ·  Temp %2  ·  Vind %3",
   "weather.unavailable": "Vær utilgjengelig",
   "webapp.iconPlaceholder": "Kunne ikke hente favicon automatisk. Skriv inn URL for PNG-ikon eller ikonnavn",

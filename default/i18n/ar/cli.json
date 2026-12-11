@@ -598,6 +598,8 @@
   "update.systemPackages": "تحديث حزم النظام",
   "update.waitingKeyringSync": "بانتظار انتهاء %1 قبل التحديث...",
   "update.whatsNew": "ما الجديد: %1",
+  "voice.modelMissing": "صوت Omarchy",
+  "voice.modelMissingBody": "لم يتم إعداد نموذج صوتي بعد. شغّل 'omarchy models use best voice' في الطرفية.",
   "weather.status": "%1  ·  الحرارة %2  ·  الرياح %3",
   "weather.unavailable": "الطقس غير متاح",
   "webapp.iconPlaceholder": "تعذّر جلب favicon تلقائيًا. أدخل URL أيقونة PNG أو اسم أيقونة",

@@ -571,6 +571,8 @@
   "update.systemPackages": "עדכון חבילות מערכת",
   "update.waitingKeyringSync": "ממתין לסיום %1 לפני עדכון...",
   "update.whatsNew": "מה חדש: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "עדיין לא הוגדר מודל קולי. יש להריץ 'omarchy models use best voice' במסוף.",
   "weather.status": "%1  ·  טמפ' %2  ·  רוח %3",
   "weather.unavailable": "מזג האוויר לא זמין",
   "webapp.iconPlaceholder": "לא ניתן היה להביא את ה-favicon אוטומטית. הזינו כתובת URL של סמל PNG או שם סמל",

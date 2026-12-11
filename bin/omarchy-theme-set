@@ -25,8 +25,8 @@ OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
 OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
 
 # What a theme installed from a git repo may not ship, because these run code.
-# Hyprland requires a theme's hyprland.lua and gum_env.lua at login and Neovim
-# loads its neovim.lua at startup, so no .lua from such a theme is staged at all.
+# Hyprland requires a theme's hyprland.lua at login and Neovim loads its
+# neovim.lua at startup, so no .lua from such a theme is staged at all.
 # Each terminal config names the program the terminal launches, and vscode.json
 # names an extension omarchy-theme-set-vscode installs, a VS Code extension being
 # arbitrary JavaScript. Everything else a theme ships is colour and is kept.

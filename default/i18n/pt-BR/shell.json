@@ -745,6 +745,16 @@
   "tray.title": "Ícones da bandeja",
   "tray.unknown": "Desconhecido",
   "tray.unpin": "Desafixar",
+  "voice.error": "Erro de voz",
+  "voice.idle": "Ocioso",
+  "voice.listening": "Ouvindo",
+  "voice.speaking": "Falando",
+  "voice.tasks": {
+    "many": "%1 tarefas",
+    "one": "%1 tarefa",
+    "other": "%1 tarefas"
+  },
+  "voice.thinking": "Pensando",
   "weather.feels": "SENSAÇÃO",
   "weather.fetching": "Buscando previsão…",
   "weather.humid": "UMIDADE",

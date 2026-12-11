@@ -745,6 +745,16 @@
   "tray.title": "Dėklo piktogramos",
   "tray.unknown": "Nežinoma",
   "tray.unpin": "Atsegti",
+  "voice.error": "Balso klaida",
+  "voice.idle": "Laukia",
+  "voice.listening": "Klausosi",
+  "voice.speaking": "Kalba",
+  "voice.tasks": {
+    "few": "%1 užduotys",
+    "one": "%1 užduotis",
+    "other": "%1 užduočių"
+  },
+  "voice.thinking": "Mąsto",
   "weather.feels": "JAUČIAMA",
   "weather.fetching": "Gaunama prognozė…",
   "weather.humid": "DRĖGNA",

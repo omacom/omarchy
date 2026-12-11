@@ -717,6 +717,14 @@
   "tray.title": "Ikon dulang",
   "tray.unknown": "Tidak diketahui",
   "tray.unpin": "Nyahsemat",
+  "voice.error": "Ralat Suara",
+  "voice.idle": "Melahu",
+  "voice.listening": "Mendengar",
+  "voice.speaking": "Bercakap",
+  "voice.tasks": {
+    "other": "%1 tugas"
+  },
+  "voice.thinking": "Berfikir",
   "weather.feels": "TERASA",
   "weather.fetching": "Mengambil ramalan…",
   "weather.humid": "LEMBAP",

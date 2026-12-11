@@ -4,7 +4,6 @@
 # omarchy:hidden=true
 
 CURRENT_THEME_PATH="$HOME/.local/state/omarchy/current/theme"
-GUM_ENV="$CURRENT_THEME_PATH/gum_env.lua"
 COLORS_TOML="$CURRENT_THEME_PATH/colors.toml"
 
 # Every setting reaches the tmux server as one script. A tmux client per
@@ -75,17 +74,6 @@ load_theme_colors() {
   while IFS=$'\t' read -r key value; do
     THEME_COLORS[$key]="$value"
   done < <(omarchy-theme-color --file "$COLORS_TOML" --all 2>/dev/null)
-}
-
-sync_theme_environment() {
-  local key value
-
-  [[ -f $GUM_ENV ]] || return 0
-
-  while IFS=$'\t' read -r key value; do
-    [[ -n $key && -n $value ]] || continue
-    queue_tmux_environment "$key" "$value"
-  done < <(awk -F'"' '/hl\.env\("[A-Z0-9_]+", "[^"]+"\)/ { print $2 "\t" $4 }' "$GUM_ENV")
 }
 
 sync_colorfgbg() {
@@ -170,7 +158,6 @@ queue_refresh_tmux_clients() {
 load_theme_colors
 load_tmux_pane_ttys
 
-sync_theme_environment
 sync_colorfgbg
 sync_tmux_window_style
 sync_tmux_pane_colors

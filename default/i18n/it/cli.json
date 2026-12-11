@@ -571,6 +571,8 @@
   "update.systemPackages": "Aggiorna pacchetti di sistema",
   "update.waitingKeyringSync": "In attesa che %1 termini prima di aggiornare...",
   "update.whatsNew": "Novità: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Nessun modello vocale configurato. Esegui 'omarchy models use best voice' in un terminale.",
   "weather.status": "%1  ·  Temp %2  ·  Vento %3",
   "weather.unavailable": "Meteo non disponibile",
   "webapp.iconPlaceholder": "Impossibile recuperare automaticamente la favicon. Inserisci URL icona PNG o nome icona",

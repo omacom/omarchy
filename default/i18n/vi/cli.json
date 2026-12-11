@@ -553,6 +553,8 @@
   "update.systemPackages": "Cập nhật gói hệ thống",
   "update.waitingKeyringSync": "Đang chờ %1 hoàn tất trước khi cập nhật...",
   "update.whatsNew": "Có gì mới: %1",
+  "voice.modelMissing": "Omarchy Voice",
+  "voice.modelMissingBody": "Chưa thiết lập mô hình giọng nói. Chạy 'omarchy models use best voice' trong terminal.",
   "weather.status": "%1  ·  Nhiệt độ %2  ·  Gió %3",
   "weather.unavailable": "Không có thông tin thời tiết",
   "webapp.iconPlaceholder": "Không tự động tải được favicon. Nhập URL biểu tượng PNG hoặc tên biểu tượng",

@@ -589,6 +589,8 @@
   "update.systemPackages": "Nuashonraigh pacáistí an chórais",
   "update.waitingKeyringSync": "Ag fanacht go gcríochnóidh %1 roimh nuashonrú...",
   "update.whatsNew": "Cad atá nua: %1",
+  "voice.modelMissing": "Guth Omarchy",
+  "voice.modelMissingBody": "Níl aon mhúnla gutha socraithe fós. Rith 'omarchy models use best voice' i dteirminéal.",
   "weather.status": "%1  ·  Teocht %2  ·  Gaoth %3",
   "weather.unavailable": "Níl an aimsir ar fáil",
   "webapp.iconPlaceholder": "Níorbh fhéidir favicon a fháil go huathoibríoch. Iontráil URL íocóin PNG nó ainm íocóin",
