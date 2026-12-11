@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Archanoid</title>
 <meta name="description" content="Modern 3D Arkanoid with precision mouse & trackpad controls">
 <!-- build:styles -->
@@ -94,7 +94,7 @@ body.narrow #btn-key { grid-template-columns: 1fr 1fr 1fr !important; column-gap
 body.narrow .act span { font-size: 9px; letter-spacing: 0; }
 body.narrow .act kbd { display: none; }
 /* narrow screens: a compact dock above and below the arena */
-body.narrow .wing { width: auto; left: 8px !important; right: 8px !important; }
+body.narrow .wing { width: auto; left: max(8px, env(safe-area-inset-left)) !important; right: max(8px, env(safe-area-inset-right)) !important; }
 body.narrow #wing-l { flex-direction: row; gap: 6px; }
 body.narrow #wing-l .card { flex: 1; padding: 6px 8px; font-size: 12px; }
 body.narrow .card .row { height: 18px; }
@@ -119,6 +119,20 @@ body.narrow .pill b { width: 16px; height: 16px; font-size: 11px; }
 body.narrow #banner { padding: 10px 16px 12px; }
 body.narrow #banner b { font-size: clamp(18px, 6vw, 28px); letter-spacing: 0.07em; }
 body.narrow #banner span { font-size: 12px; margin-top: 6px; }
+/* ---- touch: the three rows become real buttons (body.touch is set by input.js on a coarse pointer or a first finger) ---- */
+body.touch .act { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 4px; height: auto; min-height: 56px; padding: 6px 8px 8px; border-radius: 10px; text-align: center; border: 1px solid color-mix(in srgb, var(--pc) 30%, transparent); background: color-mix(in srgb, var(--pc) 9%, var(--background)); transition: opacity .12s, transform .06s, box-shadow .12s, background .12s; }
+body.touch .act svg.mouse, body.touch .act kbd { display: none; }
+body.touch .act::before { content: attr(data-name); font-size: 9px; letter-spacing: 2px; line-height: 1; color: color-mix(in srgb, var(--foreground) 60%, transparent); }
+body.touch .act span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; font-size: 11px; line-height: 1.2; letter-spacing: 0.5px; text-shadow: none; }
+body.touch .act u { grid-column: auto; height: 4px; margin-top: auto; flex: none; }
+body.touch .act.on { border-color: var(--pc); background: color-mix(in srgb, var(--pc) 18%, var(--background)); box-shadow: 0 0 14px color-mix(in srgb, var(--pc) 45%, transparent), inset 0 0 10px color-mix(in srgb, var(--pc) 16%, transparent); }
+body.touch .act.hot::before { color: var(--pc); }
+body.touch .act.pressed, body.touch .act:active { transform: scale(0.95); opacity: 1; background: color-mix(in srgb, var(--pc) 34%, var(--background)); box-shadow: 0 0 20px var(--pc), inset 0 0 14px color-mix(in srgb, var(--pc) 40%, transparent); }
+body.touch #btn-key { display: grid; gap: 8px; }
+body.touch.narrow #btn-key { grid-template-columns: repeat(3, 1fr) !important; column-gap: 8px !important; padding: 6px; }
+body.touch.narrow .act { height: auto; grid-template-rows: none; row-gap: 4px; font-size: 11px; }
+body.touch.narrow .act span { font-size: 11px; letter-spacing: 0; }
+@media (max-height: 520px) { body.touch .act { min-height: 44px; padding: 4px 6px 6px; } body.touch .act::before { display: none; } body.touch.narrow #btn-key { padding: 4px 6px; } }
 /* ---- arcade type: crisp HUD uppercase, readable overlay descriptions (mixed-case sans) ---- */
 html, body, button { font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
 #hud, .wing, .pop { text-transform: uppercase; font-weight: 800; letter-spacing: 2px; }
@@ -210,9 +224,9 @@ svg.px { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 80%, trans
 <div id="actions" class="wing">
   <div id="btn-key" class="card">
     <div class="cap lbl">BUTTONS</div>
-    <div class="act" id="act-l" title="Left Click (or Z)"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>Z</kbd><u><s></s></u></div>
-    <div class="act" id="act-m" title="Middle Click (or C)"><svg class="mouse m" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>C</kbd><u><s></s></u></div>
-    <div class="act" id="act-r" title="Right Click (or X)"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>X</kbd><u><s></s></u></div>
+    <div class="act" id="act-l" data-name="FIRE" title="Left Click (or Z)"><svg class="mouse l" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>Z</kbd><u><s></s></u></div>
+    <div class="act" id="act-m" data-name="ARENA" title="Middle Click (or C)"><svg class="mouse m" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>C</kbd><u><s></s></u></div>
+    <div class="act" id="act-r" data-name="STRIKE" title="Right Click (or X)"><svg class="mouse r" viewBox="0 0 22 30" width="22" height="30" aria-hidden="true"><path class="lobe l" d="M11 12H2.6V11A8.4 8.4 0 0 1 11 2.6Z"/><path class="lobe r" d="M11 12H19.4V11A8.4 8.4 0 0 0 11 2.6Z"/><rect class="shell" x="2" y="2" width="18" height="26" rx="9"/><path class="seam" d="M11 2V12M2 12H20"/><rect class="wheel" x="9.9" y="4.6" width="2.2" height="4.6" rx="1.1"/></svg><span></span><kbd>X</kbd><u><s></s></u></div>
   </div>
 </div>
 <div id="pops"></div>
@@ -1226,7 +1240,7 @@ function runTunnelStressTest(steps = 100000, speedMult = 10) {
 // Input handling: 1-Euro paddle filter, pointer lock, keyboard, mouse chords, trackpad wheel, and touch.
 
 
-function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSound }) {
+function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSound, onTouchMode = () => {} }) {
   const { THREE, document } = env;
   const $ = id => document.getElementById(id);
   const paddle = world.paddle;
@@ -1345,7 +1359,7 @@ function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSo
   const safeExitPointerLock = () => { try { document.exitPointerLock?.()?.catch?.(() => {}); } catch {} };
 
   env.addEventListener('pointermove', event => {
-    if (g.state !== 'playing') return;
+    if (g.state !== 'playing' || _actPointers.has(event.pointerId)) return;   // a finger on a button never steers the paddle
     if (locked()) { aimPaddle(paddleTargetX + event.movementX * travelPerPixel(), 'raw', event.timeStamp); markLag(); return; }
     const mode = event.pointerType === 'touch' ? 'touch' : 'mouse', samples = event.getCoalescedEvents?.();
     for (const e of samples?.length ? samples : [event]) aimPaddle(pointerToX(e.clientX), mode, e.timeStamp);   // the last coalesced sample is the event itself
@@ -1399,12 +1413,50 @@ function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSo
     } catch { fallbackLock(); }
   });
 
+  // Touch buttons. #act-l/#act-m/#act-r press the same keys as Z / C / X, so launch, hold-to-fire and both powers
+  // share the keyboard path. A press needs a fresh finger-down: nothing here ever launches on a timer.
+  // Each button owns its pointer (captured), so it neither moves the paddle nor disturbs the paddle finger's touchId.
+  const ACT_KEYS = { 'act-l': 'KeyZ', 'act-m': 'KeyC', 'act-r': 'KeyX' }, _actPointers = new Map();
+  const releaseActs = () => { _actPointers.clear(); for (const [id, code] of Object.entries(ACT_KEYS)) { _held.delete(code); $(id).classList.remove('pressed'); } };
+  const releaseActPointer = pointerId => {
+    const id = _actPointers.get(pointerId);
+    if (!id) return;
+    _actPointers.delete(pointerId);
+    if (![..._actPointers.values()].includes(id)) { _held.delete(ACT_KEYS[id]); $(id).classList.remove('pressed'); }
+  };
+  for (const [id, code] of Object.entries(ACT_KEYS)) {
+    const el = $(id);
+    el.addEventListener('pointerdown', event => {
+      event.preventDefault(); event.stopPropagation();
+      try { el.setPointerCapture(event.pointerId); } catch {}
+      _actPointers.set(event.pointerId, id);
+      _pressed.add(code); _stepPressed.add(code); _held.add(code);
+      el.classList.add('pressed');
+      onUnlockSound();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, event => releaseActPointer(event.pointerId));
+    el.addEventListener('touchstart', event => { event.preventDefault(); event.stopPropagation(); }, { passive: false });
+    el.addEventListener('contextmenu', event => event.preventDefault());
+  }
+  for (const type of ['pointerup', 'pointercancel']) env.addEventListener(type, event => releaseActPointer(event.pointerId));
+  // body.touch (touch buttons + roomier layout): a coarse primary pointer, or the first real finger on the page
+  const coarse = env.window?.matchMedia?.('(pointer: coarse)');
+  let sawTouch = false, touchOn = false;
+  function syncTouchMode() {
+    const on = !!coarse?.matches || sawTouch;
+    if (on === touchOn) return;
+    touchOn = on; document.body.classList.toggle('touch', on); onTouchMode(on);
+  }
+  coarse?.addEventListener?.('change', syncTouchMode);
+  env.addEventListener('pointerdown', event => { if (event.pointerType === 'touch' && !sawTouch) { sawTouch = true; syncTouchMode(); } }, true);
+  syncTouchMode();
+
   // Mouse buttons: mousedown/mouseup fire for every button, unlike pointerdown/pointerup which only fire
   // when the first/last button of a chord changes. Each button records its own click edge and held state;
   // mouseup is on window, so a release outside the canvas is never missed.
   const _mouseButtons = new Set();
   function _clearInputEdges() { _clicks.clear(); _stepClicks.clear(); _pressed.clear(); _stepPressed.clear(); tapLaunch = false; if (touchId !== null) touchTravel = 999; }
-  function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); _clearInputEdges(); }
+  function _clearHeldInput() { mouseHeld = false; _mouseButtons.clear(); _held.clear(); releaseActs(); _clearInputEdges(); }
   canvas.addEventListener('mousedown', event => {
     if (lastDownType !== 'mouse' || event.sourceCapabilities?.firesTouchEvents) return;  // ignore a touch's compatibility mousedown
     _mouseButtons.add(event.button);
@@ -1485,6 +1537,7 @@ function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSo
     resetClean,
     get pressedSize() { return _pressed.size; },
     get pressedCodes() { return [..._pressed]; },
+    get touchMode() { return touchOn; },
     get mouseHeld() { return mouseHeld; },
     set mouseHeld(v) { mouseHeld = !!v; },
     get mouseButtons() { return [..._mouseButtons].sort((a, b) => a - b); },
@@ -2339,7 +2392,13 @@ function createRendererCore(env) {
 
   // Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
   // off until all four corners of the area are inside the window with a margin. Call it from resized().
-  function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  // `reserve` keeps the area clear of a band of `top` / `bottom` pixels (docked panels): the fit runs inside the
+  // remaining band and the view is shifted so the band's middle is the area's middle. No reserve: whole window.
+  function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9, reserve = null } = {}) {
+    camera.clearViewOffset();
+    const vh = env.innerHeight || 1, top = reserve?.top ?? 0, bottom = reserve?.bottom ?? 0;
+    const bandH = Math.max(40, vh - top - bottom), shift = (bottom - top) / vh;      // band middle, in NDC (+y is up)
+    const my = Math.min(margin, margin * bandH / vh);
     const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
     const place = distance => {
       camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
@@ -2349,7 +2408,7 @@ function createRendererCore(env) {
     const fits = () => corners.every(corner => {
       if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
       const p = corner.clone().project(camera);
-      return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+      return Math.abs(p.x) <= margin && Math.abs(p.y) <= my;
     });
     let near = 0.5, far = 1000;
     for (let i = 0; i < 40; i++) {
@@ -2358,6 +2417,7 @@ function createRendererCore(env) {
       if (fits()) far = distance; else near = distance;
     }
     place(far);
+    if (shift) camera.setViewOffset(env.innerWidth || 1, vh, 0, Math.round(shift * vh / 2), env.innerWidth || 1, vh); else camera.clearViewOffset();
   }
 
   let onResize = null;
@@ -2875,25 +2935,28 @@ function createRender({ env, core, world, vfx, input, capsules, missiles, g, ran
     }
   }
 
-  // Wings sit just outside the arena walls, at paddle eye level; narrow screens dock them above and below.
+  // Wings sit just outside the arena walls, at paddle eye level. On narrow windows they dock instead: the status
+  // wing above the arena, the button wing at the bottom edge, and the camera re-fits in the room between them.
   function placeWings() {
-    const H = ARENA_HALF_H, W = ARENA_HALF_W;
-    _pv.set(-(W + 0.7), 0.8, H * 0.15).project(camera); const lx = (_pv.x * 0.5 + 0.5) * env.innerWidth, wy = (0.5 - _pv.y * 0.5) * env.innerHeight;
-    _pv.set(W + 0.7, 0.8, H * 0.15).project(camera); const rx = (_pv.x * 0.5 + 0.5) * env.innerWidth;
-    const narrow = env.innerWidth < 880 || lx < 236 + 20 + 12;
-    document.body.classList.toggle('narrow', narrow);
+    const H = ARENA_HALF_H, W = ARENA_HALF_W, vw = env.innerWidth, vh = env.innerHeight;
     const L = $('wing-l'), R = $('actions');
+    const at = (x, y, z) => { _pv.set(x, y, z).project(camera); return { x: (_pv.x * 0.5 + 0.5) * vw, y: (0.5 - _pv.y * 0.5) * vh }; };
+    const lp = at(-(W + 0.7), 0.8, H * 0.15), rp = at(W + 0.7, 0.8, H * 0.15);   // wall midpoints at paddle height
+    const narrow = vw < 880 || lp.x < 236 + 20 + 12;
+    document.body.classList.toggle('narrow', narrow);
     if (narrow) {
-      _pv.set(0, 0.8, -(H + 0.6)).project(camera); const top = (0.5 - _pv.y * 0.5) * env.innerHeight;
-      _pv.set(0, 0, H + 0.8).project(camera); const bottom = (0.5 - _pv.y * 0.5) * env.innerHeight;
-      L.style.top = '6px'; L.style.right = ''; L.style.maxHeight = `${Math.max(60, top - 12)}px`;
-      R.style.top = `${Math.round(bottom + 6)}px`; R.style.left = '';
+      L.style.maxHeight = ''; L.style.left = L.style.right = R.style.left = R.style.right = '';
+      L.style.top = '6px'; R.style.top = 'auto'; R.style.bottom = 'max(6px, env(safe-area-inset-bottom))';
+      const top = Math.ceil(L.offsetHeight) + 12, bottom = Math.ceil(R.offsetHeight) + Math.ceil(parseFloat(getComputedStyle(R).bottom) || 6) + 6;
+      fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.26, target: [0, 0, -0.2], margin: 0.97, reserve: { top, bottom } });
+      L.style.maxHeight = `${top - 6}px`;
     } else {
-      L.style.maxHeight = '';
-      L.style.left = ''; L.style.right = `${Math.round(env.innerWidth - lx + 20)}px`;
-      L.style.top = `${Math.round(clamp(wy - 230, 70, env.innerHeight - 520))}px`;
-      R.style.left = `${Math.round(rx + 20)}px`; R.style.right = '';
-      R.style.top = `${Math.round(clamp(wy - 70, 70, env.innerHeight - 260))}px`;
+      const hiL = Math.max(6, vh - 520), hiR = Math.max(6, vh - R.offsetHeight - 12);   // R's real height, never a guess
+      L.style.maxHeight = ''; L.style.bottom = R.style.bottom = '';
+      L.style.left = ''; L.style.right = `${Math.round(vw - lp.x + 20)}px`;
+      L.style.top = `${Math.round(clamp(lp.y - 230, Math.min(70, hiL), hiL))}px`;
+      R.style.left = `${Math.round(rp.x + 20)}px`; R.style.right = '';
+      R.style.top = `${Math.round(clamp(lp.y - 70, Math.min(70, hiR), hiR))}px`;
     }
     L.classList.add('placed'); R.classList.add('placed');
   }
@@ -2901,7 +2964,7 @@ function createRender({ env, core, world, vfx, input, capsules, missiles, g, ran
   function resized() {
     input.cacheRect();
     if (renderer.getPixelRatio() !== pixelRatio()) { renderer.setPixelRatio(pixelRatio()); composer?.setPixelRatio(pixelRatio()); }
-    fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.26, target: [0, 0, -0.2], margin: 0.97 });
+    fitCamera(ARENA_HALF_W * 2 + 1.6, ARENA_HALF_H * 2 + 1.4, { tilt: 1.26, target: [0, 0, -0.2], margin: 0.97 });   // whole window first: it decides narrow or not
     vfx.pUniforms.uScale.value = env.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
     vfx.pUniforms.uMaxSize.value = clamp(32 * renderer.getPixelRatio(), 34, 44);
     composer?.setSize(env.innerWidth, env.innerHeight);
@@ -3390,6 +3453,7 @@ function createGame(env) {
     g,
     onPause: () => render.show('paused'),
     onUnlockSound: () => audio.unlock(),
+    onTouchMode: () => render?.resized(),
   });
   const vfx = createVfx({
     env,
@@ -4059,7 +4123,7 @@ function createGame(env) {
       else if (g.launchLockT > 0) input.tapLaunch = false;
     } else if (g.weapon) {
       g.weaponCd = Math.max(0, g.weaponCd - dt);
-      if (g.weaponCd <= 0 && (input.isHeld('action') || input.mouseHeld || g.auto)) tryFireWeapon();
+      if (g.weaponCd <= 0 && (input.isHeld('action') || input.wasPressed('action') || input.mouseHeld || g.auto)) tryFireWeapon();
     }
 
     if (!docked) input.tapLaunch = false;
