@@ -99,6 +99,7 @@ fi
 SH
 cat > "$test_tmp/bin/omarchy-hw-vulkan" <<'SH'
 #!/bin/bash
+echo omarchy-hw-vulkan >> "$DICTATION_LOG"
 exit 1
 SH
 cat > "$test_tmp/bin/gum" <<'SH'
@@ -219,8 +220,11 @@ pass "first-run Superwhisper setup stays in the background"
 DICTATION_INSTALLED=superwhisper
 CONFIRM_EXIT=1 omarchy-install-dictation-voxtype
 [[ $(cat "$config") == "superwhisper" ]] || fail "cancelled installation preserves selection"
-omarchy-install-dictation-voxtype
+: > "$DICTATION_LOG"
+OMARCHY_VOXTYPE_LIB_PATH="$test_tmp/no-vulkan-backend" omarchy-install-dictation-voxtype
 [[ $(omarchy-default-dictation) == "voxtype" ]] || fail "installer selects Voxtype"
+if grep -qx omarchy-hw-vulkan "$DICTATION_LOG"; then fail "the installer skips Vulkan probing when its backend is missing"; fi
+pass "the installer skips Vulkan probing when its backend is missing"
 DICTATION_INSTALLED="voxtype superwhisper"
 : > "$DICTATION_LOG"
 omarchy-install-dictation-voxtype
