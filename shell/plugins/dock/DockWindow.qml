@@ -347,12 +347,15 @@ PanelWindow {
   implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
   implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
 
-  // Hyprland blurs only behind the shelf, and nothing while it's gone. The
-  // window spans the screen edge and stays mapped while the dock is tucked,
-  // and blurring all of it re-blurs the monitor whenever anything beneath
-  // changes, every frame of a video wallpaper.
+  // Hyprland blurs only behind the shelf and open menus, and nothing while
+  // they're gone. The window spans the screen edge and stays mapped while the
+  // dock is tucked, and blurring all of it re-blurs the monitor whenever
+  // anything beneath changes, every frame of a video wallpaper.
   BackgroundEffect.blurRegion: Region {
     item: shelf.visible ? shelf : null
+
+    Region { item: menu.visible ? menu : null }
+    Region { item: submenu.visible ? submenu : null }
   }
 
   mask: Region {
