@@ -55,6 +55,16 @@ printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
+
+# Lay out the runtime dir the way Quickshell does for each instance.
+if [[ -n ${OMARCHY_TEST_QS_RUNTIME:-} ]]; then
+  runtime=$OMARCHY_TEST_QS_RUNTIME/quickshell
+  id=${OMARCHY_TEST_QS_INSTANCE:-shell$launches}
+  mkdir -p "$runtime/by-id/$id" "$runtime/by-pid" "$runtime/by-shell/config"
+  ln -sfn "$runtime/by-id/$id" "$runtime/by-pid/$$"
+  ln -sfn "$runtime/by-id/$id" "$runtime/by-shell/config/$id"
+fi
+
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
 
 if [[ $status == "run" ]]; then
@@ -126,6 +136,8 @@ launch_shell() {
   OMARCHY_TEST_QS_LOG="$qs_log" \
   OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
   OMARCHY_TEST_QS_STATUSES="$1" \
+  OMARCHY_TEST_QS_RUNTIME="$launch_runtime" \
+  OMARCHY_TEST_QS_INSTANCE="${4:-}" \
   OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
   OMARCHY_TEST_LOGGER_LOG="$logger_log" \
   OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
@@ -194,6 +206,31 @@ launch_shell $'255\n0' || fail "a shell that died on a Wayland error is relaunch
 [[ $(launches) == 2 ]] || fail "the dead shell is relaunched exactly once" "$(<"$qs_log")"
 grep -F 'exited with status 255' "$logger_log" >/dev/null || fail "the relaunch is recorded in the journal"
 pass "a shell that dies without a signal is relaunched"
+
+# A crash loop that kept every dead instance's logs filled the runtime tmpfs.
+qs_runtime="$launch_runtime/quickshell"
+mkdir -p "$qs_runtime/by-id/other" "$qs_runtime/by-pid"
+ln -s "$qs_runtime/by-id/other" "$qs_runtime/by-pid/1"
+launch_shell $'255\n0' || fail "a crashed shell is relaunched"
+[[ $(ls -A "$qs_runtime/by-id") == "other" && $(ls -A "$qs_runtime/by-pid") == "1" && -z $(ls -A "$qs_runtime/by-shell/config") ]] ||
+  fail "each exited shell's runtime dir is removed, and only the launcher's own" "$(ls -AR "$qs_runtime")"
+rm -rf "$qs_runtime"
+pass "an exited shell leaves no runtime dir behind"
+
+# The exited shell's pid can go to a new instance before the launcher looks it up.
+mkdir -p "$qs_runtime/by-id/live"
+flock "$qs_runtime/by-id/live/instance.lock" sleep 30 &
+lock_pid=$!
+for (( waited = 0; waited < 100; waited++ )); do
+  grep -q ":$(stat -c %i "$qs_runtime/by-id/live/instance.lock") " /proc/locks && break
+  sleep 0.05
+done
+launch_shell $'255\n0' 0 0 live || fail "a crashed shell is relaunched"
+kill "$lock_pid"
+wait "$lock_pid" 2>/dev/null || true
+[[ -d $qs_runtime/by-id/live ]] || fail "a live instance's runtime dir is kept"
+rm -rf "$qs_runtime"
+pass "a pid taken over by a live instance does not lose it its runtime dir"
 
 launch_shell $'255\n255\n255\n255\n255\n255\n255\n255' && fail "a shell that keeps dying is given up on"
 [[ $(launches) == 6 ]] || fail "relaunches stop after the attempt budget" "$(<"$qs_log")"

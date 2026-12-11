@@ -83,8 +83,28 @@ run_shell() {
     kill -0 "$shell_pid" 2>/dev/null || break
   done
 
+  local pid=$shell_pid
   shell_pid=""
+  forget_instance "$pid"
   return $status
+}
+
+# Quickshell leaves an exited instance's runtime dir behind, logs and all, so a
+# crash loop fills the runtime tmpfs until nothing in the session can start. Its
+# output is in the journal: remove the dir of the shell this launcher started,
+# found by its pid. That pid is already free, and a new instance given it takes
+# over its link, so a dir whose instance lock is still held is left alone.
+forget_instance() {
+  local runtime=$XDG_RUNTIME_DIR/quickshell pid=$1 id inode
+
+  id=$(readlink "$runtime/by-pid/$pid") || return 0
+  id=${id##*/}
+  [[ $id =~ ^[[:alnum:]]+$ ]] || return 0
+
+  inode=$(stat -c %i "$runtime/by-id/$id/instance.lock" 2>/dev/null)
+  [[ -n $inode ]] && grep -q ":$inode " /proc/locks && return 0
+
+  rm -rf "$runtime/by-id/$id" "$runtime/by-pid/$pid" "$runtime/by-shell/"*"/$id"
 }
 
 # A compositor busy reconfiguring outputs can miss a query without being gone,
