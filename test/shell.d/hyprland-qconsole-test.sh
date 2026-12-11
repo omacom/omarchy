@@ -34,7 +34,9 @@ hl = {
   exec_scheduled_prop_refresh_immediately = function() end,
   -- Hyprland hands back a new table on every read, so two reads never compare equal.
   get_config = function(key)
-    if key == "general.gaps_in" then return { top = gaps_in, right = gaps_in, bottom = gaps_in, left = gaps_in } end
+    if key == "general.gaps_in" and gaps_in ~= nil then
+      return { top = gaps_in, right = gaps_in, bottom = gaps_in, left = gaps_in }
+    end
   end,
   exec_cmd = function(cmd, rules) table.insert(spawned, { cmd = cmd, rules = rules }) end,
 }
@@ -287,10 +289,9 @@ handlers["window.move_to_workspace"]()
 top, right, bottom, left = gaps()
 assert(left == 435 and right == 435, "moving it back off recenters the panel")
 
--- A portrait console is full width either way, so splitting it moves no outer
--- gap, and with no inner gap configured the border is the only thing that
--- changes. It still has to follow the window count.
-gaps_in = 0
+-- The portrait console stays full width. If the gap lookup returns nil, both
+-- modes also use the same zero inner gap, so only the border should change.
+gaps_in = nil
 monitor = { width = 1080, height = 1920, scale = 1, transform = 0, reserved = { top = 0, bottom = 0, left = 0, right = 0 } }
 workspace = { name = "special:qconsole", visible = true, monitor = monitor, windows = 1 }
 handlers["monitor.layout_changed"]()
