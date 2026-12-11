@@ -367,16 +367,25 @@ render_templates() {
   # Process user templates first, then built-in templates (user overrides
   # built-in). Don't overwrite configs the theme already ships.
   for tpl in "${template_files[@]}"; do
-    # A removed or renamed user template can leave a dangling symlink behind.
-    # Treat it as absent so the built-in template below can supply the file;
-    # retain read errors for paths that still exist.
-    if [[ ! -e $tpl ]]; then
-      echo "omarchy-theme-set-templates: skipping missing template $tpl" >&2
+    filename=${tpl##*/}
+    filename=${filename%.tpl}
+    if [[ -f $NEXT_THEME_DIR/$filename || -n ${rendered[$filename]:-} ]]; then
       continue
     fi
 
-    filename=${tpl##*/}
-    filename=${filename%.tpl}
+    # A removed or renamed user template can leave a dangling symlink behind.
+    # Ignore it so the built-in template, if any, can supply the file and a
+    # stale user link cannot stop a migration. Keep errors for missing built-in
+    # inputs and for read errors from paths that still exist.
+    if [[ ! -e $tpl ]]; then
+      if [[ $ICONS_ONLY == "false" && $tpl == "$USER_TEMPLATES_DIR/"* ]]; then
+        echo "omarchy-theme-set-templates: ignoring missing user template $tpl" >&2
+        continue
+      fi
+      echo "omarchy-theme-set-templates: missing built-in template $tpl." >&2
+      return 1
+    fi
+
     if [[ ! -f $NEXT_THEME_DIR/$filename && -z ${rendered[$filename]:-} ]]; then
       rendered[$filename]=1
       pairs+=("$tpl" "$NEXT_THEME_DIR/$filename")
