@@ -40,7 +40,7 @@ trap restore_bar_visibility EXIT
 
 omarchy-toggle-bar on
 wait_until "hidden bar layer stays mapped" 15 layer_present "omarchy-bar"
-wait_until "hidden bar layer parks off screen" 15 layer_off_screen "omarchy-bar"
+wait_until "hidden bar layer parks off screen" 15 layer_bar_parked "omarchy-bar"
 screenshot "success-bar-hidden"
 
 omarchy-toggle-bar off
@@ -52,7 +52,7 @@ screenshot "success-bar-revealed"
 # the disposable VM so the animation is reviewed without touching a live user
 # session.
 omarchy-bar autohide on
-wait_until "auto-hidden bar layer parks off screen" 15 layer_off_screen "omarchy-bar"
+wait_until "auto-hidden bar layer parks off screen" 15 layer_bar_parked "omarchy-bar"
 screenshot "success-bar-autohide-tucked"
 
 monitor=$(hyprctl -j monitors | jq '.[0]')
@@ -79,7 +79,7 @@ wait_until "auto-hidden bar reveals at the screen edge" 15 layer_on_screen "omar
 screenshot "success-bar-autohide-revealed"
 
 hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((monitor_x + monitor_width / 2)), y = $((monitor_y + monitor_height / 2)) }))" >/dev/null
-wait_until "auto-hidden bar tucks after the pointer leaves" 15 layer_off_screen "omarchy-bar"
+wait_until "auto-hidden bar tucks after the pointer leaves" 15 layer_bar_parked "omarchy-bar"
 omarchy-bar autohide off
 wait_until "always-on bar returns after auto-hide" 15 layer_on_screen "omarchy-bar"
 trap - EXIT

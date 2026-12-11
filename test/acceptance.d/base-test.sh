@@ -129,6 +129,26 @@ layer_off_screen() {
   ! layer_on_screen "$1"
 }
 
+layer_bar_parked() {
+  local monitors
+  monitors=$(hyprctl -j monitors) || return 1
+
+  hyprctl -j layers | jq -e --arg ns "$1" --argjson monitors "$monitors" '
+    to_entries[]
+    | .key as $name
+    | .value as $levels
+    | ($monitors[] | select(.name == $name)) as $m
+    | (if ($m.transform // 0) % 2 == 1 then $m.height else $m.width end) / $m.scale | round as $width
+    | (if ($m.transform // 0) % 2 == 1 then $m.width else $m.height end) / $m.scale | round as $height
+    | [$levels | .. | objects | select(.namespace? == $ns)][]
+    | [
+        [0, ([.x + .w, $width] | min) - ([.x, 0] | max)] | max,
+        [0, ([.y + .h, $height] | min) - ([.y, 0] | max)] | max
+      ] as $overlap
+    | select($overlap[0] <= 2 or $overlap[1] <= 2)
+  ' >/dev/null
+}
+
 # Close every window matching a class regex, by address so multi-window apps
 # are fully closed. Tries the quattro Lua dispatcher first, then classic.
 close_windows() {

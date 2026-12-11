@@ -19,6 +19,14 @@ function shouldTuck(autohide, revealed, dragActive, widgetOpen) {
   return autohide === true && revealed !== true && dragActive !== true && widgetOpen !== true
 }
 
+function widgetPopupOpen(slots, window) {
+  if (!Array.isArray(slots) || !window) return false
+  return slots.some(function(slot) {
+    var item = slot && slot.activeItem
+    return slot && slot.window === window && item && "popupOpen" in item && item.popupOpen === true
+  })
+}
+
 function shouldTuckAfterDelay(autohide, barHovered, edgeHovered) {
   return autohide === true && barHovered !== true && edgeHovered !== true
 }
@@ -716,6 +724,7 @@ if (typeof module !== "undefined") {
     slotEdge: slotEdge,
     sections: sections,
     shouldTuck: shouldTuck,
+    widgetPopupOpen: widgetPopupOpen,
     shouldTuckAfterDelay: shouldTuckAfterDelay,
     shouldNoteInteraction: shouldNoteInteraction,
     normalizePosition: normalizePosition,

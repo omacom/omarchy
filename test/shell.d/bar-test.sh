@@ -784,6 +784,16 @@ assertEqual(bar.shouldTuck(true, false, false, true), false,
   'an open widget popup keeps its bar anchor visible')
 assertEqual(bar.shouldTuck(true, false, false, false), true,
   'a closed widget popup allows an unrevealed auto-hidden bar to tuck')
+const firstWindow = {}
+const secondWindow = {}
+const popupSlots = [
+  { window: firstWindow, activeItem: { popupOpen: true } },
+  { window: secondWindow, activeItem: { popupOpen: false } }
+]
+assertEqual(bar.widgetPopupOpen(popupSlots, firstWindow), true,
+  'an open popup keeps its own bar surface revealed')
+assertEqual(bar.widgetPopupOpen(popupSlots, secondWindow), false,
+  'an open popup on another monitor leaves this bar surface tucked')
 assertEqual(bar.shouldTuck(true, true, false, false), false,
   'a bar stays revealed while its pointer is over the strip')
 assertEqual(bar.shouldTuck(true, false, true, false), false,

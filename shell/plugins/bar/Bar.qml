@@ -1611,12 +1611,6 @@ Item {
   function trayDrawerOut() {
     return moduleSlots.some(slot => slot && slot.activeItem && slot.activeItem.revealExtent > 0)
   }
-  function widgetPopupOpen() {
-    return moduleSlots.some(slot => {
-      var item = slot && slot.activeItem
-      return item && "popupOpen" in item && item.popupOpen === true
-    })
-  }
   onModuleSlotsChanged: noteWidgetsMoved()
   Timer {
     id: widgetSpansTimer
@@ -1964,7 +1958,7 @@ Item {
     visible: cutoutWaitOver || !cutoutPending
     readonly property bool autohide: root.barConfig.autohide === true
     property bool revealed: false
-    readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive, root.widgetPopupOpen())
+    readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive, BarModel.widgetPopupOpen(root.moduleSlots, barWindow))
     readonly property bool parked: root.barHidden || tucked
     readonly property real parkTarget: parked ? 1 : 0
     property real parkProgress: parkTarget
