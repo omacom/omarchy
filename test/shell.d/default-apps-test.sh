@@ -504,8 +504,20 @@ SH
 chmod +x "$mock_bin/xdg-settings"
 export OMARCHY_TEST_XDG_LOG="$browser_call_log"
 
+# omarchy-cmd-default-browser only answers an entry whose command resolves.
+install_browser_entry() {
+  mkdir -p "$XDG_DATA_HOME/applications"
+  printf '[Desktop Entry]\nExec=true %%U\n' >"$XDG_DATA_HOME/applications/$1"
+}
+mkdir -p "$test_tmp/opt/zen-browser-bin"
+for stub in "$mock_bin/unknown-wrapper" "$mock_bin/flatpak" "$test_tmp/opt/zen-browser-bin/zen"; do
+  printf '#!/bin/bash\n' >"$stub"
+done
+chmod +x "$mock_bin/unknown-wrapper" "$mock_bin/flatpak" "$test_tmp/opt/zen-browser-bin/zen"
+
 for packaged in chromium.desktop:chromium google-chrome.desktop:chrome brave-browser.desktop:brave \
   brave-origin.desktop:brave-origin microsoft-edge.desktop:edge firefox.desktop:firefox zen.desktop:zen; do
+  install_browser_entry "${packaged%%:*}"
   printf '%s\n' "${packaged%%:*}" >"$browser_file"
   [[ $(omarchy-default-browser) == "${packaged##*:}" ]] || fail "${packaged%%:*} still reads as ${packaged##*:}"
 done
@@ -528,9 +540,9 @@ pass "reading a packaged browser id asks xdg-settings once"
 # A browser that registers itself gets a generated entry whose filename names no
 # browser. Zen installs exactly this.
 mkdir -p "$XDG_DATA_HOME/applications"
-cat >"$XDG_DATA_HOME/applications/userapp-Zen-81ROQ3.desktop" <<'DESKTOP'
+cat >"$XDG_DATA_HOME/applications/userapp-Zen-81ROQ3.desktop" <<DESKTOP
 [Desktop Entry]
-Exec=/opt/zen-browser-bin/zen %u
+Exec=$test_tmp/opt/zen-browser-bin/zen %u
 Name=Zen
 DESKTOP
 printf 'userapp-Zen-81ROQ3.desktop\n' >"$browser_file"
@@ -575,13 +587,18 @@ printf 'userapp-Flatpak.desktop\n' >"$browser_file"
 [[ $(omarchy-default-browser) == "firefox" ]] || fail "a registered Flatpak browser resolves to its menu name"
 pass "Flatpak browser entries are recognised"
 
-# Trace the shipped resolver's attempted paths without writing into /usr.
+# Trace the shipped resolver's attempted paths without writing into /usr. The
+# getter would skip an entry that is not installed, so hand the id over directly.
 printf 'userapp-system-paths.desktop\n' >"$browser_file"
-env -u XDG_DATA_DIRS bash -x "$ROOT/bin/omarchy-default-browser" >"$test_tmp/default-path-output" 2>"$test_tmp/default-path-trace"
+mkdir -p "$test_tmp/getter-bin"
+printf '#!/bin/bash\ncat "$OMARCHY_TEST_BROWSER_FILE"\n' >"$test_tmp/getter-bin/omarchy-cmd-default-browser"
+chmod +x "$test_tmp/getter-bin/omarchy-cmd-default-browser"
+env -u XDG_DATA_DIRS PATH="$test_tmp/getter-bin:$PATH" bash -x "$ROOT/bin/omarchy-default-browser" >"$test_tmp/default-path-output" 2>"$test_tmp/default-path-trace"
 grep -Fq '/usr/local/share/applications/userapp-system-paths.desktop' "$test_tmp/default-path-trace" || fail "unset XDG_DATA_DIRS searches /usr/local/share/applications"
 grep -Fq '/usr/share/applications/userapp-system-paths.desktop' "$test_tmp/default-path-trace" || fail "unset XDG_DATA_DIRS searches /usr/share/applications"
 pass "unset XDG_DATA_DIRS keeps the standard system application directories"
 
+install_browser_entry something-else.desktop
 printf 'something-else.desktop\n' >"$browser_file"
 [[ $(omarchy-default-browser) == "something-else.desktop" ]] || fail "an unrecognised id still reports itself"
 pass "an unrecognised desktop id still reports the raw value"
