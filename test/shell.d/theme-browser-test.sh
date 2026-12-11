@@ -25,7 +25,9 @@ const raw = JSON.stringify({
       added_at: longAgo, commit: 'b1', featured: false,
       colors: { accent: '#cc6622', background: '#f7f3ec', red: '#aa0000' },
       backgrounds: { count: 2, has_video: true, total_bytes: 2097152 },
-      ignored_on_install: ['kitty.conf']
+      ignored_on_install: ['kitty.conf'],
+      installed_files: ['backgrounds/one.jpg', 'backgrounds/intros/one.mp4',
+        'backgrounds/loops/one.mp4', 'backgrounds/loops/two.mp4']
     },
     {
       slug: 'alpha', name: 'Alpha', repo: 'https://example.com/a',
@@ -55,6 +57,10 @@ assertEqual(themes[1].title, 'Alpha', 'the display name is kept apart from the i
 
 assertDeepEqual(themes[0].palette, ['#cc6622', '#f7f3ec', '#aa0000'],
   'the palette is ordered and holds only the keys the theme declared')
+
+// Intros and loops are read off the files an install checks out.
+assertEqual(themes[0].introCount + ' ' + themes[0].loopCount, '1 2', 'intros and loops are counted per folder')
+assertEqual(themes[1].introCount + ' ' + themes[1].loopCount, '0 0', 'a theme without the list has none')
 
 const empty = Catalog.emptyFilters()
 

@@ -720,6 +720,7 @@
   "themeBrowser.dateFormat": "d MMM yyyy",
   "themeBrowser.detailLicence": "Licence",
   "themeBrowser.detailListed": "Listed",
+  "themeBrowser.detailMotion": "Intros and loops",
   "themeBrowser.detailStyle": "Style",
   "themeBrowser.detailWallpapers": "Wallpapers",
   "themeBrowser.emptyHint": "Esc clears the search and filters",
@@ -742,9 +743,17 @@
   "themeBrowser.installed": "Installed",
   "themeBrowser.installedStatus": "%1 is installed and in use",
   "themeBrowser.installing": "Installing…",
+  "themeBrowser.introCount": {
+    "one": "%1 intro",
+    "other": "%1 intros"
+  },
   "themeBrowser.keyType": "Type",
   "themeBrowser.licenceNotStated": "Not stated",
   "themeBrowser.loading": "Loading the catalog…",
+  "themeBrowser.loopCount": {
+    "one": "%1 loop",
+    "other": "%1 loops"
+  },
   "themeBrowser.noMatches": "Nothing matches those filters.",
   "themeBrowser.none": "None",
   "themeBrowser.refreshing": "Refreshing catalog…",

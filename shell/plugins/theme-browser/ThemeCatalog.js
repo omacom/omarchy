@@ -111,11 +111,25 @@ function parseCatalog(raw) {
       backgroundCount: Number(backgrounds.count || 0),
       backgroundBytes: Number(backgrounds.total_bytes || 0),
       hasVideo: backgrounds.has_video === true,
+      introCount: countIn(t.installed_files, "backgrounds/intros/"),
+      loopCount: countIn(t.installed_files, "backgrounds/loops/"),
       ignoredOnInstall: Array.isArray(t.ignored_on_install) ? t.ignored_on_install : []
     })
   }
 
   return out
+}
+
+// Intros and loops are the videos directly in their folder that an install
+// checks out; the catalog lists them among the installed files.
+function countIn(files, folder) {
+  if (!Array.isArray(files)) return 0
+  var n = 0
+  for (var i = 0; i < files.length; i++) {
+    var path = String(files[i])
+    if (path.indexOf(folder) === 0 && path.indexOf("/", folder.length) === -1) n++
+  }
+  return n
 }
 
 // Accent and the two grounds first, then the terminal hues in their usual order.

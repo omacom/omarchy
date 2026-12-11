@@ -349,12 +349,24 @@ Item {
         + (theme.hasVideo ? " · " + I18n.t("themeBrowser.video") : "")
     }
 
-    return [
+    var rows = [
       { label: I18n.t("themeBrowser.detailStyle"), value: style },
-      { label: I18n.t("themeBrowser.detailWallpapers"), value: wallpapers },
-      { label: I18n.t("themeBrowser.detailLicence"), value: theme.license || I18n.t("themeBrowser.licenceNotStated") },
-      { label: I18n.t("themeBrowser.detailListed"), value: root.listedDate(theme.addedAt) || "—" }
+      { label: I18n.t("themeBrowser.detailWallpapers"), value: wallpapers }
     ]
+
+    // Videos that play into a wallpaper when it is set, and loop behind it.
+    // Only a few themes ship them, so the row is there when there is any.
+    var motion = []
+    if (theme.introCount > 0)
+      motion.push(I18n.tn("themeBrowser.introCount", theme.introCount).arg(I18n.formatNumber(theme.introCount)))
+    if (theme.loopCount > 0)
+      motion.push(I18n.tn("themeBrowser.loopCount", theme.loopCount).arg(I18n.formatNumber(theme.loopCount)))
+    if (motion.length > 0)
+      rows.push({ label: I18n.t("themeBrowser.detailMotion"), value: motion.join(" · ") })
+
+    rows.push({ label: I18n.t("themeBrowser.detailLicence"), value: theme.license || I18n.t("themeBrowser.licenceNotStated") })
+    rows.push({ label: I18n.t("themeBrowser.detailListed"), value: root.listedDate(theme.addedAt) || "—" })
+    return rows
   }
 
   function isInstalled(name) {
