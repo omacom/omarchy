@@ -82,7 +82,7 @@ a hand-audited file shipped with Omarchy — explicitly **not** derived from
 
 ### Dotfile-manager detection: stand down, don't fight
 
-`manual/31-dotfiles.md` sends users to Stow today, and migrations deliberately
+`manual/44-dotfiles.md` sends users to Stow today, and migrations deliberately
 write *through* symlinks. For those users git records an unchanged symlink, so
 snapshots would be silent no-ops — and `restore` could stomp a symlink with a
 regular file. Therefore:
@@ -182,7 +182,7 @@ No raw git surface. No lazygit integration.
   bounded**: no-op if repo path exists, another manager is detected, or
   identity can't be synthesized; never adds beyond the manifest; never fails
   `omarchy update`.
-- Docs/tests alignment: manual `31-dotfiles.md` gets the built-in story
+- Docs/tests alignment: manual `44-dotfiles.md` gets the built-in story
   (honest framing: local event history + sync of published states, *not* a
   backup — the local repo dies with the disk); a `docs/dots.md` reference doc
   per the documentation layout; `default/agents/skills/omarchy/SKILL.md`
