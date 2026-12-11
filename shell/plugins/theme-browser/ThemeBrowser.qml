@@ -98,6 +98,9 @@ Item {
   property int detailWidth: Math.round(Math.max(Style.space(300), Math.min(Style.space(460), cardWidth * 0.28)))
   property int headerHeight: Math.max(controlHeight, Style.font.heading + Style.font.bodySmall + Style.spacing.xs * 3)
   property int detailLabelWidth: Math.round(detailWidth * 0.34)
+  // Room on either side of the pane's content, so it does not run into the
+  // divider or the card's edge.
+  property int detailPadding: Style.spacing.xxl
 
   // Tiles keep the previews' 16:9 with a title and artist under them. They aim
   // at 280px and take whatever count divides the width: two at the narrowest,
@@ -1033,11 +1036,15 @@ Item {
             }
           }
 
+          // Runs through the column's spacing to meet the header's and the
+          // footer's lines, so the three read as one frame.
           Rectangle {
             anchors.left: gridHolder.right
             anchors.leftMargin: Math.round(root.paneGap / 2)
             anchors.top: parent.top
+            anchors.topMargin: -root.contentSpacing
             anchors.bottom: parent.bottom
+            anchors.bottomMargin: -root.contentSpacing
             width: 1
             color: root.hairline
           }
@@ -1059,7 +1066,8 @@ Item {
 
             Column {
               id: detail
-              width: parent.width
+              x: root.detailPadding
+              width: parent.width - root.detailPadding * 2
               spacing: Style.spacing.xxl
 
               Rectangle {
