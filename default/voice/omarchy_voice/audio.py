@@ -17,6 +17,27 @@ from typing import Callable, Iterator
 AEC_SOURCE_NAME = "omarchy_voice_aec_source"
 
 
+def _terminate_proc(proc: subprocess.Popen, timeout: float = 0.3) -> None:
+  """Terminate and reap a child process, escalating to SIGKILL on timeout."""
+  if proc.poll() is not None:
+    return
+  try:
+    proc.terminate()
+  except OSError:
+    pass
+  try:
+    proc.wait(timeout=timeout)
+  except subprocess.TimeoutExpired:
+    try:
+      proc.kill()
+    except OSError:
+      pass
+    try:
+      proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+      pass
+
+
 def pcm_rms(pcm_bytes: bytes) -> float:
   """Return normalized RMS amplitude in [0.0, 1.0] for mono s16le PCM."""
   n = len(pcm_bytes) // 2
@@ -239,13 +260,8 @@ context.modules = [
   def stop(self) -> None:
     proc = self._proc
     self._proc = None
-    if proc is not None and proc.poll() is None:
-      proc.terminate()
-      try:
-        proc.wait(timeout=0.5)
-      except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=0.5)
+    if proc is not None:
+      _terminate_proc(proc, timeout=0.5)
     if self._conf_file and self._conf_file.exists():
       try:
         self._conf_file.unlink()
@@ -335,6 +351,7 @@ class AudioDucker:
     )
     self._watch_new = watch_new
     self._lock = threading.Lock()
+    self._sub_lock = threading.Lock()
     self._saved: dict[str, list[int]] = {}
     self._sub_proc: subprocess.Popen[str] | None = None
     self._sub_thread: threading.Thread | None = None
@@ -411,7 +428,11 @@ class AudioDucker:
     return ducked
 
   def _watch_loop(self) -> None:
+    proc: subprocess.Popen[str] | None = None
     try:
+      with self._sub_lock:
+        if self._stop_ev.is_set():
+          return
       proc = subprocess.Popen(
         ["pactl", "subscribe"],
         stdin=subprocess.DEVNULL,
@@ -420,7 +441,10 @@ class AudioDucker:
         text=True,
         bufsize=1,
       )
-      self._sub_proc = proc
+      with self._sub_lock:
+        if self._stop_ev.is_set():
+          return
+        self._sub_proc = proc
       assert proc.stdout is not None
       for line in proc.stdout:
         if self._stop_ev.is_set():
@@ -429,34 +453,41 @@ class AudioDucker:
           self.duck_all()
     except OSError:
       pass
+    finally:
+      if proc is not None:
+        with self._sub_lock:
+          if self._sub_proc is proc:
+            self._sub_proc = None
+        _terminate_proc(proc, timeout=0.3)
+        if proc.stdout is not None:
+          try:
+            proc.stdout.close()
+          except OSError:
+            pass
 
   def start(self) -> int:
     self._stop_ev.clear()
     self.restore_stale()
     count = self.duck_all()
     if self.enabled and self._watch_new and shutil.which("pactl"):
-      t = threading.Thread(target=self._watch_loop, daemon=True)
-      self._sub_thread = t
-      t.start()
+      with self._sub_lock:
+        if not self._stop_ev.is_set() and (self._sub_thread is None or not self._sub_thread.is_alive()):
+          t = threading.Thread(target=self._watch_loop, daemon=True)
+          self._sub_thread = t
+          t.start()
     return count
 
   def stop(self) -> None:
-    self._stop_ev.set()
-    proc = self._sub_proc
-    self._sub_proc = None
-    if proc is not None and proc.poll() is None:
-      try:
-        proc.terminate()
-        proc.wait(timeout=0.3)
-      except Exception:
-        try:
-          proc.kill()
-        except Exception:
-          pass
-    sub_t = self._sub_thread
-    self._sub_thread = None
+    with self._sub_lock:
+      self._stop_ev.set()
+      proc = self._sub_proc
+      self._sub_proc = None
+      sub_t = self._sub_thread
+      self._sub_thread = None
+    if proc is not None:
+      _terminate_proc(proc, timeout=0.3)
     if sub_t is not None and sub_t.is_alive():
-      sub_t.join(timeout=0.5)
+      sub_t.join(timeout=1.0)
     with self._lock:
       saved = dict(self._saved)
       self._saved.clear()
@@ -489,8 +520,11 @@ class AudioCapture:
     self.target = target
     self._proc: subprocess.Popen[bytes] | None = None
     self._stop = threading.Event()
+    self._read_lock = threading.Lock()
 
   def frames(self) -> Iterator[bytes]:
+    if self._stop.is_set():
+      return
     if not shutil.which("pw-record"):
       raise RuntimeError("pw-record is not installed")
     cmd = [
@@ -510,25 +544,39 @@ class AudioCapture:
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
-    self._proc = subprocess.Popen(
-      cmd,
-      stdout=subprocess.PIPE,
-      stderr=subprocess.DEVNULL,
-      bufsize=frame_bytes,
-    )
-    assert self._proc.stdout is not None
+    proc: subprocess.Popen[bytes] | None = None
     try:
+      proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        bufsize=frame_bytes,
+      )
+      self._proc = proc
+      assert proc.stdout is not None
       while not self._stop.is_set():
         buf = bytearray()
         while len(buf) < frame_bytes and not self._stop.is_set():
-          chunk = self._proc.stdout.read(frame_bytes - len(buf))
+          with self._read_lock:
+            if self._stop.is_set() or proc.stdout.closed:
+              return
+            chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
             return
           buf.extend(chunk)
         if len(buf) == frame_bytes:
           yield bytes(buf)
     finally:
-      self.stop()
+      if proc is not None:
+        if self._proc is proc:
+          self._proc = None
+        _terminate_proc(proc, timeout=0.5)
+        if proc.stdout is not None:
+          with self._read_lock:
+            try:
+              proc.stdout.close()
+            except OSError:
+              pass
 
   def request_stop(self) -> None:
     """Signal-safe non-blocking stop: terminate pw-record without waiting."""
@@ -544,13 +592,14 @@ class AudioCapture:
     self._stop.set()
     proc = self._proc
     self._proc = None
-    if proc is not None and proc.poll() is None:
-      proc.terminate()
-      try:
-        proc.wait(timeout=0.5)
-      except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=0.5)
+    if proc is not None:
+      _terminate_proc(proc, timeout=0.5)
+      if proc.stdout is not None:
+        with self._read_lock:
+          try:
+            proc.stdout.close()
+          except OSError:
+            pass
 
   def __enter__(self) -> "AudioCapture":
     return self
