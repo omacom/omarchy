@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 import "GlobeModel.js" as Solar
 import "Model.js" as Model
 
@@ -42,6 +41,9 @@ Item {
   // Reached with the jump box; the panel never saves them.
   property var sessionCities: []
   property var jumpOptions: []          // the whole zone catalogue, unfiltered
+  // The panel's geocoder lookups, so the jump box can reach any town.
+  property var placesFor: function(text) { return [] }
+  property var placesPending: function(text) { return false }
 
   // Always shown, always labelled, drawn in the accent like the hero globe's marker.
   property var homeRow: []
@@ -50,7 +52,9 @@ Item {
 
   property string pendingJump: ""       // waiting on coordinates to arrive
 
-  signal jumpRequested(string label, string zone)
+  signal jumpRequested(string label, string zone, var place)
+  // The jump box's query changed; the panel looks up its places.
+  signal placeSearchRequested(string text)
   // The jump box closed; the host should take the keyboard back.
   signal jumpDismissed()
   signal exitRequested()
@@ -160,17 +164,39 @@ Item {
     return -1
   }
 
-  function goTo(label, zone) {
+  function nameTaken(label) {
+    var name = String(label).toLowerCase()
+    for (var i = 0; i < allCities.length; i++) if (String(allCities[i][0]).toLowerCase() === name) return true
+    return false
+  }
+
+  // A search result may be one of several towns of one name - Springfield,
+  // Illinois and Springfield, Missouri - and the globe holds one city per name,
+  // so the picked place is found by where it is. One whose name the globe
+  // already uses for somewhere else joins under a name of its own, and the
+  // globe sets off for its coordinates straight away.
+  function goTo(label, zone, place) {
+    var pinned = !!place && place.lat !== undefined
     var i = indexOfCity(label, zone)
+    if (i >= 0 && pinned && !Model.nearPlace({ lat: allCities[i][2], lon: allCities[i][3] }, place)) i = -1
+    if (i < 0 && pinned && nameTaken(label)) {
+      var named = Model.regionalName(label, place.region)
+      // With no region to tell them apart the name still finds the other
+      // town, so the globe only flies to the coordinates picked.
+      if (named === label) { flyTo(place.lat, place.lon); pendingJump = ""; return }
+      label = named
+      i = indexOfCity(label, zone)
+    }
     if (i >= 0) {
       selectedKey = keyAt(i)
       flyTo(allCities[i][2], allCities[i][3])
       pendingJump = ""
       return
     }
-    // Not on the globe yet: ask for it, and fly once its coordinates land.
+    // Not on the globe yet: ask for it, and select it once it lands.
+    if (pinned) flyTo(place.lat, place.lon)
     pendingJump = label + "|" + zone
-    jumpRequested(label, zone)
+    jumpRequested(label, zone, place || null)
   }
 
   onAllCitiesChanged: {
@@ -301,6 +327,7 @@ Item {
   }
 
   property bool probeQueued: false
+  property double lastProbeMs: 0
 
   // Queued rather than dropped while running, or late zones never get an offset.
   // Includes the jump matches, whose offsets tell two results apart.
@@ -323,6 +350,7 @@ Item {
         var map = {}
         for (var id in probe) map[id] = probe[id].offsetMinutes
         root.offsets = map
+        root.lastProbeMs = Date.now()
         canvas.requestPaint()
         Qt.callLater(function() {
           if (!root.probeQueued) return
@@ -333,9 +361,37 @@ Item {
     }
   }
 
-  Timer { interval: 20000; running: true; repeat: true
+  onVisibleChanged: {
+    if (visible) {
+      nowMs = Date.now()
+      if (lastProbeMs > 0) {
+        var age = nowMs - lastProbeMs
+        if (age >= 300000) {
+          zoneTimer.interval = 300000
+          probeZones()
+        } else {
+          zoneTimer.interval = Math.max(1, 300000 - age)
+        }
+        zoneTimer.restart()
+      }
+      canvas.requestPaint()
+    } else {
+      velocity = 0
+    }
+  }
+
+  Timer { interval: 20000; running: root.visible; repeat: true
           onTriggered: { root.nowMs = Date.now(); canvas.requestPaint() } }
-  Timer { interval: 300000; running: true; repeat: true; onTriggered: root.probeZones() }
+  Timer {
+    id: zoneTimer
+    interval: 300000
+    running: root.visible
+    repeat: true
+    onTriggered: {
+      interval = 300000
+      root.probeZones()
+    }
+  }
 
   ParallelAnimation {
     id: flight
@@ -348,7 +404,7 @@ Item {
   // The throw: spin keeps going after the drag and eases to a stop.
   Timer {
     interval: 16
-    running: !root.dragging && Math.abs(root.velocity) > 0.01
+    running: root.visible && !root.dragging && Math.abs(root.velocity) > 0.01
     repeat: true
     onTriggered: {
       root.spin += root.velocity
@@ -522,6 +578,10 @@ Item {
 
     MouseArea {
       anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: pressed ? Qt.ClosedHandCursor
+        : (containsMouse && root.hitAt(mouseX - canvas.width / 2, mouseY - canvas.height / 2) >= 0
+          ? Qt.PointingHandCursor : Qt.OpenHandCursor)
       property real lastX: 0
       property real lastY: 0
       property bool moved: false
@@ -533,6 +593,7 @@ Item {
         root.velocity = 0
       }
       onPositionChanged: function(mouse) {
+        if (!pressed) return
         var dx = mouse.x - lastX, dy = mouse.y - lastY
         if (Math.abs(dx) + Math.abs(dy) > 2) moved = true
         root.spin -= dx * root.dragSpinRate
@@ -589,11 +650,15 @@ Item {
     buttonText: Commons.I18n.t("elsewhen.jumpToCity")
     loadingText: Commons.I18n.t("elsewhen.loadingCities")
     offsetLabel: function(zoneId) { return Model.utcOffsetLabel(root.offsets[zoneId], root.words) }
+    placesFor: function(text) { return root.placesFor(text) }
+    placesPending: function(text) { return root.placesPending(text) }
+    placeLimit: 2
+    onQueryChanged: if (active) root.placeSearchRequested(query)
     foreground: root.foreground
     dim: root.dim
     fainter: root.fainter
     fontFamily: root.fontFamily
-    onPicked: function(label, id) { root.goTo(label, id) }
+    onPicked: function(label, id, place) { root.goTo(label, id, place) }
     onDismissed: root.jumpDismissed()
   }
 
