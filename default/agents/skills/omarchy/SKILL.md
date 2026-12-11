@@ -19,6 +19,21 @@ Manage [Omarchy](https://omarchy.org/) Linux systems - a beautiful, fun, agentic
 This skill is for end-user customization on installed systems.
 It is not for contributing to Omarchy source code.
 
+## Before editing user config
+
+Read the existing config and edit the smallest relevant part. Before the first edit to each existing file, copy its contents into a private directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. Use its path relative to your home so files with the same name stay distinct. For a symlink, record its target and edit the resolved file so the link survives.
+
+```bash
+rel=.config/hypr/bindings.lua  # Use the actual path relative to your home
+backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
+mkdir -p -- "$backup_root" &&
+  backup=$(mktemp -d "$backup_root/edit.XXXXXXXX") &&
+  (cd "$HOME" && cp --parents --dereference -- "$rel" "$backup") &&
+  printf 'Backup: %s\n' "$backup/$rel"
+```
+
+Read the current value before changing it with an Omarchy command. Finish with the observed result and one line giving the exact undo. Name the edit to reverse, the new file to remove, or the command with the previous value. If restoring a backup, give both paths and any needed reload. Copy the saved contents back through any existing symlink. If the file has since changed, reverse only your edit.
+
 ## Topic Guides
 
 Deeper instructions for common areas live next to this file. Read the
@@ -199,38 +214,19 @@ The Omarchy shell (bar, notifications, plugins, idle) is configured in
 
 ### Edit User Config Directly
 
-For simple changes, edit files in `~/.config/`:
-
-```bash
-# 1. Read current config
-cat ~/.config/hypr/bindings.lua
-
-# 2. Backup before changes
-cp ~/.config/hypr/bindings.lua ~/.config/hypr/bindings.lua.bak.$(date +%s)
-
-# 3. Make changes with Edit tool
-
-# 4. Apply changes
-# - Hyprland: auto-reloads on save, but MUST validate with `hyprctl reload` and `hyprctl configerrors`
-# - Omarchy shell: shell.json and user plugin code under ~/.config/omarchy/plugins/ hot-reload on save
-# - Menus/launcher: ~/.config/omarchy/extensions/omarchy-menu.jsonc hot-reloads on save
-# - Terminals: apply with `omarchy restart terminal` (reloads running terminals; foot picks changes up in new windows)
-```
+Review the diff, then validate and apply the saved edit. Use `hyprctl reload` followed by `hyprctl configerrors` for Hyprland Lua. Shell and menu configs hot-reload. Use `omarchy restart terminal` to reload Alacritty, Kitty, and Ghostty. Foot reads changes in new windows.
 
 ### Reset to Defaults -- ALWAYS SEEK USER CONFIRMATION BEFORE RUNNING
 
 When customizations go wrong:
 
 ```bash
-# Reset specific config (creates backup automatically)
-omarchy refresh shell
-omarchy refresh hyprland
-
-# The refresh command:
-# 1. Backs up current config with timestamp
-# 2. Copies default from $OMARCHY_PATH/config/
-# 3. Restarts the component where the refresh needs it (e.g. `refresh shell`)
+omarchy refresh config hypr/bindings.lua  # Reset one file and print its backup if changed
+omarchy refresh shell                    # Reset shell.json and bar defaults, then restart the shell
+omarchy refresh hyprland                 # Reset the shipped Hyprland configs
 ```
+
+Save the printed backup paths for undo. `omarchy refresh hyprland` also overwrites `~/.local/state/omarchy/toggles/hypr/flags.lua` without a backup, so save that file first if it exists.
 
 ## System Commands
 
