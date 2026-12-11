@@ -71,6 +71,10 @@ for theme_dir in "$USER_THEMES_PATH" "$OMARCHY_THEMES_PATH"; do
     for theme_path in "$theme_dir"/*; do
       if [[ -d $theme_path || -L $theme_path ]]; then
         sig_dirs+=("$theme_path")
+        # A background renamed inside its folder changes that folder, not the theme's.
+        if [[ -d $theme_path/backgrounds ]]; then
+          sig_dirs+=("$theme_path/backgrounds")
+        fi
       fi
     done
   fi
