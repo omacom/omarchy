@@ -8,7 +8,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # cannot redirect firmware/initcpio writes. Skip fixture tests if run as root so
 # they never mutate a real host's /etc.
 if (( EUID == 0 )); then
-  pass "skipping HP 8E6A fixture tests as root (leaf pins /sys and /etc when EUID == 0)"
+  skip "running as root, where the HP 8E6A leaf ignores fixture paths"
   exit 0
 fi
 
@@ -100,8 +100,6 @@ run_leaf
 
 [[ -f $override_dir/dsdt_hp_8e6a.aml ]] || fail "F.06 DSDT generates dsdt_hp_8e6a.aml"
 [[ -f $mkinitcpio_dir/zz-omarchy-hp-8e6a-acpi.conf ]] || fail "F.06 writes mkinitcpio acpi_override drop-in"
-basename_aml="dsdt_hp_8e6a.aml"
-(( ${#basename_aml} <= 18 )) || fail "override filename stays within 18-char MAX_CPIO_FILE_NAME"
 bash -n "$mkinitcpio_dir/zz-omarchy-hp-8e6a-acpi.conf" || fail "mkinitcpio drop-in has valid bash syntax"
 # Sourcing with acpi_override already present must not duplicate the hook.
 hook_count=$(bash -euo pipefail -c 'HOOKS=(base acpi_override); source "$1"; printf "%s\n" "${HOOKS[@]}" | grep -cx acpi_override' bash "$mkinitcpio_dir/zz-omarchy-hp-8e6a-acpi.conf")
@@ -154,12 +152,10 @@ pass "active kernel lockdown (Secure Boot) skips override cleanly"
 printf '[none] integrity confidentiality\n' >"$lockdown_path"
 
 # 8. Real write errors (e.g. read-only override dir) propagate non-zero rather than being swallowed.
-if (( EUID != 0 )); then
-  write_synthetic_dsdt 0x01072009 1
-  chmod 0555 "$override_dir"
-  error_status=0
-  run_leaf 2>/dev/null || error_status=$?
-  chmod 0755 "$override_dir"
-  (( error_status != 0 )) || fail "real Python write errors propagate non-zero"
-  pass "real write errors propagate non-zero instead of exiting cleanly"
-fi
+write_synthetic_dsdt 0x01072009 1
+chmod 0555 "$override_dir"
+error_status=0
+run_leaf 2>/dev/null || error_status=$?
+chmod 0755 "$override_dir"
+(( error_status != 0 )) || fail "real Python write errors propagate non-zero"
+pass "real write errors propagate non-zero instead of exiting cleanly"
