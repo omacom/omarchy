@@ -152,7 +152,13 @@ stub_bin="$session_dir/bin"
 home="$session_dir/home"
 config="$home/config"
 runtime="$session_dir/runtime"
-mkdir -p "$stub_bin" "$home/.config/environment.d" "$config/environment.d"
+session_data="$session_dir/data"
+mkdir -p "$stub_bin" "$home/.config/environment.d" "$config/environment.d" "$session_data/uwsm/env.d"
+ln -s "$ROOT/default/uwsm/default" "$session_data/uwsm/env.d/10-omarchy"
+
+for command in omarchy-hw-amd-gfx6-8 omarchy-hibernation-encrypted omarchy-system-tiny; do
+  ln -s /usr/bin/false "$stub_bin/$command"
+done
 
 cat >"$stub_bin/systemctl" <<'STUB'
 #!/bin/bash
@@ -173,7 +179,7 @@ touch "$systemd_env_file" "$legacy_env_file"
 
 prepare_session() {
   env HOME=$home XDG_CONFIG_HOME=$config XDG_CONFIG_DIRS="$session_dir/no-system-config" \
-    XDG_DATA_HOME="$session_dir/no-user-data" XDG_DATA_DIRS="$session_dir/no-system-data" XDG_RUNTIME_DIR=$runtime \
+    XDG_DATA_HOME="$session_dir/no-user-data" XDG_DATA_DIRS="$session_data" XDG_RUNTIME_DIR=$runtime \
     SSH_AUTH_SOCK="$1" PATH="$stub_bin:/usr/bin:/bin" \
     python3 "$session_dir/uwsm-manager-test.py"
 }
@@ -225,15 +231,17 @@ with contextlib.redirect_stdout(io.StringIO()):
 print(manager.get("SSH_AUTH_SOCK", "unset"))
 PY
 
-HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PATH" \
-  "$ROOT/bin/omarchy-security-ssh-agent" --disable-gcr >"$session_dir/remove.log"
 [[ $(prepare_session "$runtime/gcr/ssh") == "unset" ]] ||
-  fail "UWSM session preparation removes the stale socket restored from the prior login"
+  fail "UWSM session preparation clears stale gcr without rerunning SSH-agent setup or removal"
 [[ $(prepare_session "$runtime/other-agent/ssh") == "$runtime/other-agent/ssh" ]] ||
   fail "UWSM session preparation preserves another agent's socket"
+pass "UWSM clears only the stale gcr socket even when gcr was disabled before the update"
+
+HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-security-ssh-agent" --disable-gcr >"$session_dir/remove.log"
 [[ ! -e $systemd_env_file ]] || fail "removal leaves no environment.d socket setting"
 [[ ! -e $legacy_env_file ]] || fail "removal also clears the legacy file under the default config path"
-pass "removal clears only the stale gcr socket during UWSM session preparation"
+pass "removal clears the gcr environment.d drop-ins from both config paths"
 
 printf '%s\n' 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock' > "$home/.config/environment.d/95-ssh-tpm-agent.conf"
 [[ $(prepare_session "$runtime/gcr/ssh") == "unset" ]] ||
@@ -248,14 +256,13 @@ touch "$config/gcr-agent-active"
   fail "UWSM preserves a gcr agent reactivated after removal"
 pass "removal does not hide a reactivated gcr agent"
 
-rm "$config/gcr-agent-active" "$config/uwsm/env.d/90-omarchy-ssh-agent" \
-  "$home/.config/environment.d/95-ssh-tpm-agent.conf"
+rm "$config/gcr-agent-active" "$home/.config/environment.d/95-ssh-tpm-agent.conf"
 touch "$session_dir/tpm"
 HOME=$home XDG_CONFIG_HOME=$config XDG_RUNTIME_DIR=$runtime PATH="$stub_bin:$PATH" \
   OMARCHY_TPM_DEVICE="$session_dir/tpm" "$ROOT/bin/omarchy-security-ssh-agent" >"$session_dir/setup.log"
 [[ $(prepare_session "$runtime/gcr/ssh") == "$runtime/ssh-tpm-agent.sock" ]] ||
   fail "TPM setup replaces a stale gcr socket even when gcr is already disabled"
-pass "TPM setup installs session cleanup when gcr is already disabled"
+pass "UWSM selects the TPM socket installed when gcr is already disabled"
 
 mv "$home/.config/environment.d/95-ssh-tpm-agent.conf" "$config/environment.d/"
 [[ $(prepare_session "$runtime/gcr/ssh") == "$runtime/ssh-tpm-agent.sock" ]] ||

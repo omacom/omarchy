@@ -10,6 +10,18 @@ export TERMINAL=xdg-terminal-exec
 # Used by terminal programs to open files with the selected Omarchy default editor
 export EDITOR="omarchy-launch-editor --inline"
 
+# UWSM can restore an inactive gcr socket from the previous login.
+# Clear it or restore the TPM socket if the user selected it and it is active.
+if [ "${SSH_AUTH_SOCK:-}" = "$XDG_RUNTIME_DIR/gcr/ssh" ] && ! systemctl --user -q is-active gcr-ssh-agent.socket; then
+  if { [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/95-ssh-tpm-agent.conf" ] ||
+       [ -f "$HOME/.config/environment.d/95-ssh-tpm-agent.conf" ]; } &&
+     systemctl --user -q is-active ssh-tpm-agent.socket; then
+    export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+  else
+    unset SSH_AUTH_SOCK
+  fi
+fi
+
 # Hyprland 0.57 asks rtkit for realtime scheduling, which caps its main thread
 # at 200 ms of CPU without a break. A single slow kernel call (a monitor probe,
 # a wake from DPMS off, a busy Xwayland game) can cross that cap, and the kernel
