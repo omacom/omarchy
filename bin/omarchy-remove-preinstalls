@@ -25,5 +25,6 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
     hype \
     signed \
     fantasi \
-    flowtunes
+    flowtunes \
+    music
 fi
