@@ -232,6 +232,7 @@ request)
 result)
   polls=$(( $(cat "$POLL_COUNT" 2>/dev/null || echo 0) + 1 ))
   printf '%s' "$polls" >"$POLL_COUNT"
+  if [[ ${LOCK_REPLY:-} == "busy-first-read" ]] && (( polls == 1 )); then exit 1; fi
   id=current-instance:1
   state=pending
   if [[ ${RESULT_ID:-} != "" ]]; then id=$RESULT_ID; fi
@@ -302,6 +303,12 @@ SECURE_AFTER=3 run_lock || rc=$?
 assert_one_request
 pass "a delayed secure request needs no second lock"
 
+rc=0
+LOCK_REPLY=busy-first-read run_lock || rc=$?
+((rc == 0)) || fail "system lock retries a result read when the shell is temporarily unavailable"
+assert_one_request
+pass "a transient result transport failure does not lose the secure receipt"
+
 # The receipt remains secured even when authentication already cleared flags.
 rc=0
 REQUESTED=false CURRENT_SECURE=false run_lock || rc=$?
@@ -327,7 +334,7 @@ SECURE_AFTER=never REQUESTED=true CURRENT_SECURE=false run_lock || rc=$?
 elapsed=$((SECONDS - started))
 assert_failure "$rc"
 ((elapsed >= 8 && elapsed <= 13)) || fail "an accepted never-secure request ends within the command's deadline" "$elapsed seconds"
-grep -q 'did not secure the session' "$tmpdir/stderr" || fail "never-secure failure reports its deadline"
+grep -q 'did not confirm a secure session' "$tmpdir/stderr" || fail "never-secure failure reports its deadline"
 pass "an accepted requested:true lock that never secures fails and notifies within ten seconds"
 
 i18n_root="$tmpdir/omarchy/default/i18n"

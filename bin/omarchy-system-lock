@@ -15,13 +15,19 @@ lock_ipc() {
 }
 
 lock_state() {
+  local reply
+  if ! reply=$(lock_ipc 0.5s lock result "$request_id"); then
+    printf '%s\n' unavailable
+    return
+  fi
+
   jq -r --arg id "$request_id" \
     'if .requestId != $id then "invalid"
      elif .state == "secured" then "secured"
      elif .state == "pending" then "pending"
      elif .state == "failed" then "failed"
      else "invalid" end' \
-    <<<"$(lock_ipc 0.5s lock result "$request_id")" 2>/dev/null
+    <<<"$reply" 2>/dev/null
 }
 
 # The journal gets the reason in English ($1), the notification the user's
@@ -100,7 +106,7 @@ wait_for_secured() {
   while (( SECONDS < deadline )); do
     case $(lock_state) in
       secured) return 0 ;;
-      pending) ;;
+      pending|unavailable) ;;
       failed) report_unsecured "the lock request ended before securing the session" "$(omarchy-i18n lock.requestEnded)" ;;
       *) report_unsecured "the shell no longer has the tracked lock request" "$(omarchy-i18n lock.requestLost)" ;;
     esac
@@ -108,7 +114,7 @@ wait_for_secured() {
     sleep 0.1
   done
 
-  report_unsecured "the shell did not secure the session within ${lock_timeout}s" "$(omarchy-i18n lock.notSecuredTimeout "$lock_timeout")"
+  report_unsecured "the shell did not confirm a secure session within ${lock_timeout}s" "$(omarchy-i18n lock.notSecuredTimeout "$lock_timeout")"
 }
 
 # Tiny's sign-out has no receipt to wait for.
