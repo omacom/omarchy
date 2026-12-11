@@ -175,6 +175,7 @@ Item {
   // Live Notification objects stay in a JS map, never the model: a QObject in a
   // ListModel role dangles once the server destroys it and crashes the next read.
   property var refs: ({})
+  property var historyRefs: Object.create(null)
   property int refsRevision: 0
   property int keySeed: 0
 
@@ -601,6 +602,8 @@ Item {
     if (!id) return ""
     for (var key in liveKeys)
       if (liveKeys[key].originalId === id && refs[key]) return key
+    for (var archivedKey in historyRefs)
+      if (historyRefs[archivedKey].ref.id === id) return archivedKey
     return ""
   }
 
@@ -640,7 +643,9 @@ Item {
 
     row.duration = row.sticky ? 0 : durationFor(notification.urgency, row.expireTimeout)
 
-    var previous = refs[key]
+    var archived = historyRefs[key]
+    var previous = refs[key] || (archived && archived.ref)
+    delete historyRefs[key]
     refs[key] = notification
     refsRevision += 1
     if (previous !== notification) watchNotification(notification, key)
@@ -687,8 +692,12 @@ Item {
   }
 
   function watchNotification(notification, key) {
-    var reservation = liveKeys[key]
     notification.closed.connect(function() {
+      var archived = service.historyRefs[key]
+      if (archived && archived.ref === notification) {
+        delete service.historyRefs[key]
+        service.refsRevision += 1
+      }
       if (service.refs[key] !== notification) return
       delete service.refs[key]
       service.refsRevision += 1
@@ -700,17 +709,27 @@ Item {
     // replaces_id update mutates this QObject and emits its property signals,
     // so snapshot once after the whole update rather than once per field.
     var queued = false
+    var reservation = null
     var refresh = function() {
       if (!queued) return
       queued = false
-      if (reservation.refresh === refresh) reservation.refresh = null
-      if (service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
-      service.handleNotification(notification)
+      if (reservation && reservation.refresh === refresh) reservation.refresh = null
+      var archived = service.historyRefs[key]
+      if (service.refs[key] === notification || (archived && archived.ref === notification))
+        service.handleNotification(notification)
     }
     var schedule = function() {
-      if (queued || service.liveKeys[key] !== reservation || service.refs[key] !== notification) return
+      if (queued) return
+      var archived = service.historyRefs[key]
+      if (service.refs[key] === notification) {
+        reservation = service.liveKeys[key]
+        if (reservation) reservation.refresh = refresh
+      } else if (archived && archived.ref === notification) {
+        archived.updating = true
+      } else {
+        return
+      }
       queued = true
-      reservation.refresh = refresh
       Qt.callLater(refresh)
     }
     var signals = [notification.summaryChanged, notification.bodyChanged,
@@ -773,12 +792,14 @@ Item {
 
   // Let go of the sender's object. Untracking tells it the notification
   // closed, which is when Chromium deletes the avatar it handed us.
-  function release(key, reason) {
-    var ref = refs[key]
+  function release(key, reason, fromHistory) {
+    var archived = fromHistory && historyRefs[key]
+    var ref = fromHistory ? archived && archived.ref : refs[key]
     if (!ref) return
     // Clear identity before invoking the QObject: its close signal can run
     // synchronously and must not cancel a row or release a newer sender.
-    delete refs[key]
+    if (fromHistory) delete historyRefs[key]
+    else delete refs[key]
     refsRevision += 1
     try {
       if (reason === "expired") ref.expire()
@@ -876,15 +897,20 @@ Item {
   function finishClose(key, reason) {
     unmarkLeaving(key)
     var at = rowIndexFor(key)
-    if (!liveKeys[key]) return
+    var reservation = liveKeys[key]
+    if (!reservation) return
+    var archived = replaySender(key)
     releaseLive(key)
+    if (archived) {
+      if (reason === "expired") pruneHistoryRefs()
+      else release(archived.entry.key, reason, true)
+    }
+    if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
     release(key, reason)
     if (at >= 0) toasts.remove(at)
     delete heights[key]
     delete widths[key]
     delete fresh[key]
-    // A placeholder (the empty-history notice) was never recorded.
-    if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
     layoutRevision += 1
   }
 
@@ -963,15 +989,12 @@ Item {
     if (at < 0) return false
     var row = toasts.get(at)
     if (Security.parseExecArgv(row.execArgv)) return true
-    var ref = refs[key]
-    var actions = (ref && ref.actions) || []
-    for (var i = 0; i < Math.min(actions.length, Security.MAX_ACTIONS); i++)
-      if (String(actions[i].identifier) === "default") return true
+    var archived = replaySender(key)
+    if (senderAction(refs[key] || (archived && archived.ref), "default")) return true
     return !!(windowForPid(row.senderPid) || Markup.hostname(row.source) || String(row.link || ""))
   }
 
-  // What the sender said can be done with this notification. A restored row
-  // has no live sender, so it has none of these.
+  // Replay only retains the sender's default action, which belongs to the card click.
   function actionsOf(key, revision) { return senderActions(refs[key]) }
 
   function senderActions(ref) {
@@ -1011,19 +1034,26 @@ Item {
 
   function invokeSenderAction(key, identifier) {
     var ref = refs[key]
-    if (!ref || !ref.actions) return false
-    for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
-      if (String(ref.actions[i].identifier) === identifier) {
-        try { ref.actions[i].invoke() } catch (e) { return false }
-        // Copied: the row goes with its card, before the sender answers.
-        var at = rowIndexFor(key)
-        var row = at >= 0 ? toasts.get(at) : {}
-        raiseFor = { pid: Number(row.senderPid || 0), source: String(row.source || ""), app: String(row.app || "") }
-        raiseUntil = Date.now() + 3000
-        return true
-      }
+    if (!ref && identifier === "default") {
+      var archived = replaySender(key)
+      ref = archived && archived.ref
     }
-    return false
+    var action = senderAction(ref, identifier)
+    if (!action) return false
+    try { action.invoke() } catch (e) { return false }
+    // Copied: the row goes with its card, before the sender answers.
+    var at = rowIndexFor(key)
+    var row = at >= 0 ? toasts.get(at) : {}
+    raiseFor = { pid: Number(row.senderPid || 0), source: String(row.source || ""), app: String(row.app || "") }
+    raiseUntil = Date.now() + 3000
+    return true
+  }
+
+  function senderAction(ref, identifier) {
+    var actions = (ref && ref.actions) || []
+    for (var i = 0; i < Math.min(actions.length, Security.MAX_ACTIONS); i++)
+      if (String(actions[i].identifier) === identifier) return actions[i]
+    return null
   }
 
   // The sender answers an action by raising its window, which Hyprland only
@@ -1328,8 +1358,35 @@ Item {
   // Straight to history: a row that closed, or one quiet kept off the screen.
   function storeRecord(row, reason) {
     var now = Date.now() / 1000
-    historyEntries = Store.addHistory(historyEntries, Store.closedEntry(row, reason, now), now)
+    var entry = Store.closedEntry(row, reason, now)
+    historyEntries = Store.addHistory(historyEntries, entry, now)
+    var ref = refs[row.key]
+    // Toast lifetime is separate from the default action while history keeps the row.
+    if (historyEntries[0] === entry && !row.expireTimeout &&
+        (reason === "expired" || reason === "silenced" || reason === "fullscreen") && senderAction(ref, "default")) {
+      historyRefs[row.key] = { ref: ref, entry: entry, updating: false }
+      delete refs[row.key]
+      refsRevision += 1
+    }
+    pruneHistoryRefs()
     saveSoon("history")
+  }
+
+  function pruneHistoryRefs() {
+    var kept = Object.create(null)
+    for (var i = 0; i < Math.min(historyEntries.length, replayCount); i++)
+      kept[historyEntries[i].key] = historyEntries[i]
+    for (var liveKey in liveKeys) {
+      var archived = replaySender(liveKey)
+      if (archived) kept[archived.entry.key] = archived.entry
+    }
+    for (var key in historyRefs)
+      if (kept[key] !== historyRefs[key].entry) release(key, "expired", true)
+  }
+
+  function replaySender(key) {
+    var archived = liveKeys[key] && liveKeys[key].historyRef
+    return archived && !archived.updating && historyRefs[archived.entry.key] === archived ? archived : null
   }
 
   // History as of now: rows past their retention go, from disk too.
@@ -1337,6 +1394,7 @@ Item {
     var kept = Store.retain(historyEntries, Date.now() / 1000)
     if (kept.length !== historyEntries.length) {
       historyEntries = kept
+      pruneHistoryRefs()
       saveSoon("history")
     }
     return kept
@@ -1385,6 +1443,7 @@ Item {
   function loadHistory(text) {
     if (historyLoaded) return
     historyEntries = Store.retain(historyEntries.concat(Store.parseHistory(text)), Date.now() / 1000)
+    pruneHistoryRefs()
     historyLoaded = true
     if (unsaved.history || Store.serialise(historyEntries) !== String(text)) saveSoon("history")
   }
@@ -1467,6 +1526,8 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      var archived = historyRefs[rows[i].key]
+      if (replay && archived && archived.entry === rows[i]) liveKeys[row.key].historyRef = archived
       showRow(row)
     }
   }
@@ -1486,7 +1547,7 @@ Item {
 
   // ------------------------------------------------------------- history replay
   //
-  // The last few come back as restored rows: no live sender, a short grace.
+  // The last few come back as restored rows with a short grace.
   readonly property int replayCount: 6
 
   function replayHistory() {

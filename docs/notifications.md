@@ -24,7 +24,7 @@ Each notification gets its own key (`n…`); the sender's id names a slot that `
 
 A collapsed deck draws its cards at the front card's height; hovering opens it. While the pointer is on an open deck, new cards are held back for at most 30 seconds. All positions, scales, opacities and heights come from one clock (`Service.at()`): a change snapshots the current state, recomputes the layout, and starts one move for every card. A leaving card keeps its model row until that move finishes.
 
-Live `Notification` objects are kept in a plain JS map (`refs`), never a ListModel role, which would dangle once the server destroys the object. At most 100 are live.
+Sender `Notification` objects for up to 100 live cards are kept in a plain JS map (`refs`), so no ListModel role can dangle once the server destroys an object.
 
 The surface is one fixed-width `WlrLayer.Overlay` window per output (namespace `omarchy-notifications`), input-masked to the deck. It stays mapped while idle, because a layer surface coming and going makes Hyprland re-evaluate focus and drags a scrolling layout's viewport. The exception is a fullscreen window: the surface unmaps over it when nothing is showing so the window can be scanned out directly.
 
@@ -41,6 +41,8 @@ The shell keeps its state in `~/.local/state/omarchy/notifications/` (0700), thr
 - `live.json`: the rows on screen, oldest first, put back after a shell restart with a 20s grace (critical ones still wait). At most 100.
 - `history.json`: closed rows, newest first, each with `closed_ts` and `closed_reason`. Capped at 100 entries and 24 hours. Rows whose reason is `silenced` were held back by Do Not Disturb; `fullscreen` marks rows held back while the target display had a fullscreen window.
 - `quiet.json`: `{ dnd }`.
+
+The six rows that can be replayed can keep their sender's default action in memory when toast expiry or quiet mode hides them and the sender has no explicit positive timeout. A row already replaying keeps its action until it leaves the screen. The next history write or read prunes entries past the retention window. After a shell restart, clicks use the usual window or URL fallback.
 
 A card with the `transient` hint is never written to either file, as the hint asks: it is not put back after a restart and leaves no history when it closes. Its sender sends it again when it still applies, as `omarchy-migrate-notify` does at every login.
 
