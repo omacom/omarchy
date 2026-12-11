@@ -98,7 +98,7 @@ Item {
   }
 
   function checkBattery() {
-    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, notifiedLowBattery)
+    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, notifiedLowBattery, lowBatteryWarningRecoveryThreshold)
     if (state.notify) {
       if (sendLowBatteryWarning(state.level)) notifiedLowBattery = true
     } else {
@@ -106,7 +106,7 @@ Item {
     }
     var shouldDismissWarning = BatteryModel.shouldDismissLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging, persisted.lowBatteryWarningVisible, lowBatteryWarningRecoveryThreshold)
     if (shouldDismissWarning && !warningDismissProcess.running) {
-      warningDismissRearmRequested = warningDismissRearmRequested || BatteryModel.shouldRearmLowBatteryWarning(UPower.displayDevice, UPowerDeviceState.Discharging)
+      warningDismissRearmRequested = warningDismissRearmRequested || BatteryModel.shouldRearmLowBatteryWarning(UPower.displayDevice, lowBatteryWarningRecoveryThreshold)
       warningDismissProcess.running = true
     }
   }
