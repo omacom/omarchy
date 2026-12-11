@@ -99,15 +99,15 @@ BarWidget {
     return ids.concat(guests)
   }
 
-  // Straight down the socket this widget already holds open for
-  // Hyprland.workspaces, rather than out through the bar to a new process. The
-  // expressions are the ones tiling.lua binds, deliberately, so a click and the
-  // keybinding cannot drift apart.
+  function dispatch(expression) {
+    Hyprland.dispatch(expression)
+  }
+
   function focusWorkspace(id) {
     if (root.blockOf(id) === root.block) {
-      Hyprland.dispatch("o.workspaces.focus(" + root.slotOf(id) + ", \"" + root.monitorName + "\")")
+      root.dispatch("o.workspaces.focus(" + root.slotOf(id) + ", \"" + root.monitorName + "\")")
     } else {
-      Hyprland.dispatch("hl.dsp.focus({ workspace = \"" + id + "\" })")
+      root.dispatch("hl.dsp.focus({ workspace = \"" + id + "\" })")
     }
   }
 

@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Ui
@@ -105,7 +104,7 @@ BarWidget {
     if (!root.bar || root.layoutCount < 2 || root.syncNames.length === 0) return
     const next = (root.layoutIndex + 1) % root.layoutCount
     root.syncNames.forEach(name =>
-      root.bar.runProgram(["hyprctl", "switchxkblayout", name, String(next)]))
+      root.bar.runProgram(["hyprctl", "switchxkblayout", "--", name, String(next)]))
     refreshTimer.restart()
   }
 
