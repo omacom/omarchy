@@ -229,8 +229,13 @@ min)
 full)
   # Previews are resolved from the minimal catalog, so a forced refresh brings
   # that one along: otherwise a theme added or moved since stays without its
-  # new preview until the smaller cache goes stale on its own.
-  (( REFRESH )) && catalog_file catalog.min.json >/dev/null
+  # new preview until the smaller cache goes stale on its own. Only as a
+  # courtesy, though: in a subshell, so failing to fetch it with nothing cached
+  # (omarchy theme info caches only the full one) cannot stop the full catalog
+  # from being served.
+  if (( REFRESH )); then
+    (catalog_file catalog.min.json >/dev/null) || true
+  fi
   cat "$(catalog_file catalog.json)"
   ;;
 entry)

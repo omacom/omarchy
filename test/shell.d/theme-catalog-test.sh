@@ -39,6 +39,16 @@ if OMARCHY_THEME_CATALOG_URL="file://$MARKETPLACE_TMP/gone" omarchy-theme-catalo
 fi
 pass "an unreachable catalog with no cache fails"
 
+# A refresh of the full catalog brings the preview catalog along, but only as a
+# courtesy: offline, with only the full catalog cached (as omarchy theme info
+# leaves it), the saved full catalog is still served.
+marketplace_forget_catalog
+omarchy-theme-catalog --full >/dev/null
+rm -f "$cache/catalog.min.json"
+assert_equal "an offline refresh still serves the saved full catalog" \
+  "$(OMARCHY_THEME_CATALOG_URL="file://$MARKETPLACE_TMP/gone" omarchy-theme-catalog --full --refresh 2>/dev/null | jq -r '.themes[0].slug')" "alpha"
+marketplace_forget_catalog
+
 # What lands has to parse as a catalog: a login page from a captive portal must
 # not replace a working copy.
 omarchy-theme-catalog >/dev/null
