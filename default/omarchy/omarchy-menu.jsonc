@@ -417,7 +417,7 @@
   "remove.service": {"icon":"","label":"Services","title":"Remove"},
   "remove.development": {"icon":"󰵮","label":"Development","title":"Remove"},
   "remove.theme": {"icon":"󰸌","label":"Theme","action":"omarchy-theme-remove"},
-  "remove.icons": {"icon":"󰠱","label":"Icons","action":"omarchy-icons-remove"},
+  "remove.icons": {"icon":"󰠱","label":"Icons","when":"find \"$HOME/.config/omarchy/icons\" -mindepth 1 -maxdepth 1 -type d ! -xtype l -print -quit | grep -q .","action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"icons\",\"action\":\"remove\"}'"},
   "remove.gaming": {"icon":"","label":"Gaming","title":"Remove"},
   "remove.browser": {"icon":"","label":"Browser","title":"Remove"},
   "remove.webapp": {"icon":"","label":"Web App","when":"grep -qE '^Exec=.*(omarchy-launch-webapp|omarchy-webapp-handler)' $HOME/.local/share/applications/*.desktop","action":"omarchy-webapp-remove"},

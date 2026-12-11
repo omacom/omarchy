@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Open the Omarchy icon set switcher
+# omarchy:args=[--removable] [--print-rows]
 
 # The picker the theme switcher uses, over one large preview per icon set, and
 # it prints the set that was picked. A set brings its own preview.png; the
@@ -14,6 +15,24 @@ CURRENT="$HOME/.local/state/omarchy/current"
 CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/icons-selector"
 preview_dir="$CACHE_PATH/previews"
 drawn_dir="$CACHE_PATH/drawn"
+removable_only=false
+print_rows=false
+
+while (( $# )); do
+  case "$1" in
+    --removable) removable_only=true ;;
+    --print-rows) print_rows=true ;;
+    -h|--help)
+      echo "Usage: omarchy-icons-switcher [--removable] [--print-rows]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
 
 rm -rf "$preview_dir"
 mkdir -p "$preview_dir" "$drawn_dir"
@@ -47,7 +66,13 @@ drawn_stamp() {
   } | sha256sum | cut -d' ' -f1
 }
 
-while read -r set_name; do
+if [[ $removable_only == true ]]; then
+  mapfile -t set_names < <(find "$USER_SETS_PATH" -mindepth 1 -maxdepth 1 -type d ! -xtype l -printf '%f\n' 2>/dev/null | sort)
+else
+  mapfile -t set_names < <(omarchy-icons-list | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+fi
+
+for set_name in "${set_names[@]}"; do
   preview=$(find_preview "$USER_SETS_PATH/$set_name")
   [[ -n $preview ]] || preview=$(find_preview "$OMARCHY_SETS_PATH/$set_name")
 
@@ -67,12 +92,21 @@ while read -r set_name; do
 
   [[ -n $preview ]] || continue
   ln -s "$preview" "$preview_dir/$set_name.${preview##*.}"
-done < <(omarchy-icons-list | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+done
 
 current=$(omarchy-icons-current --id)
 selected=""
 for preview in "$preview_dir/$current".*; do
   selected="$preview"
 done
+
+if [[ $print_rows == true ]]; then
+  for preview in "$preview_dir"/*; do
+    [[ -f $preview ]] || continue
+    printf '%s\t%s\n' "$preview" "$preview"
+  done
+  printf '@selected\t%s\n' "$selected"
+  exit 0
+fi
 
 exec omarchy-menu-images --print-name --show-labels --filterable --selected "$selected" "$preview_dir"

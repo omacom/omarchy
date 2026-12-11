@@ -45,6 +45,14 @@ Item {
   property bool backgroundMode: false
   property bool backgroundOpenPending: false
   property int backgroundRowsGeneration: 0
+  property string iconRows: ""
+  property string iconSelectedImage: ""
+  property bool iconMode: false
+  property bool iconRemoveMode: false
+  property bool iconOpenPending: false
+  property bool awaitingDeleteIconRefresh: false
+  property string pendingDeleteIcon: ""
+  property string deleteIconSelectionPath: ""
   property string currentBackgroundPath: ""
   property string initialBackgroundSelection: ""
   property var extraThemeNames: []
@@ -77,7 +85,19 @@ Item {
 
   onOpenedChanged: {
     disarmPointer()
-    if (!opened) { layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
+    if (!opened) {
+      layoutSettled = false
+      renderedFrames = 0
+      deleteConfirmOpen = false
+      pendingDeleteTheme = ""
+      deleteSelectionPath = ""
+      awaitingDeleteRefresh = false
+      pendingDeleteIcon = ""
+      deleteIconSelectionPath = ""
+      awaitingDeleteIconRefresh = false
+      iconMode = false
+      iconRemoveMode = false
+    }
   }
   onDeleteConfirmOpenChanged: disarmPointer()
 
@@ -239,6 +259,7 @@ Item {
 
   function applySelected() {
     if (themeMode && (deleteThemeProc.running || awaitingDeleteRefresh)) return
+    if (iconMode && (deleteIconProc.running || awaitingDeleteIconRefresh)) return
     var path = currentPath()
 
     if (themeMode) {
@@ -255,6 +276,12 @@ Item {
         root.currentBackgroundPath = path
         Util.execArgv(["omarchy-theme-bg-set", path])
       }
+      return
+    }
+
+    if (iconMode) {
+      if (iconRemoveMode) requestDeleteSelectedIcon()
+      else cancel()
       return
     }
 
@@ -337,6 +364,9 @@ Item {
     themeOpenPending = false
     backgroundMode = false
     backgroundOpenPending = false
+    iconMode = false
+    iconRemoveMode = false
+    iconOpenPending = false
 
     imageDirs = nextImageDirs
     imageRows = nextImageRows
@@ -386,6 +416,7 @@ Item {
   onSelectedIndexChanged: {
     updateVisibleItems()
     introPrepareTimer.restart()
+    if (pendingDeleteIcon && pendingDeleteIcon !== root.selectedIconName()) pendingDeleteIcon = ""
   }
   onThemeModeChanged: if (themeMode) introPrepareTimer.restart()
 
@@ -464,6 +495,85 @@ Item {
     openSelector("", backgroundRows, currentBackgroundPath, "", "", false, false)
     backgroundMode = true
     initialBackgroundSelection = currentPath()
+  }
+
+  function selectedIconName() {
+    return nameForPath(currentPath())
+  }
+
+  function openIcons(forRemoval) {
+    iconRemoveMode = forRemoval === true
+    if (iconRows) {
+      openIconRows()
+    } else {
+      closeSelector("")
+      iconOpenPending = true
+    }
+    refreshIconRows()
+  }
+
+  function openIconRows() {
+    openSelector("", iconRows, iconSelectedImage, "", "", true, true)
+    iconMode = true
+    iconRemoveMode = true
+  }
+
+  function refreshIconRows() {
+    if (iconRowsProc.running) { iconRowsProc.queued = true; return }
+    iconRowsProc.running = true
+  }
+
+  function updateIconRows(output) {
+    var parsed = ImagePickerModel.parseIconRows(output)
+    var changed = parsed.rows !== iconRows
+    iconRows = parsed.rows
+    iconSelectedImage = parsed.selectedImage
+
+    if (iconOpenPending) {
+      iconOpenPending = false
+      if (iconRows) openIconRows()
+    } else if ((changed || awaitingDeleteIconRefresh) && iconMode && opened) {
+      if (!iconRows) {
+        iconMode = false
+        iconRemoveMode = false
+        opened = false
+        awaitingDeleteIconRefresh = false
+        return
+      }
+      selectedImage = deleteIconSelectionPath || currentPath() || iconSelectedImage
+      deleteIconSelectionPath = ""
+      awaitingDeleteIconRefresh = false
+      imageRows = iconRows
+      loadRows(iconRows, false)
+    }
+  }
+
+  function canDeleteSelectedIcon() {
+    return iconMode && iconRemoveMode && !deleteIconProc.running && !awaitingDeleteIconRefresh
+      && ImagePickerModel.hasRemovableIcon(selectedIconName(), iconRows)
+  }
+
+  function requestDeleteSelectedIcon() {
+    if (!canDeleteSelectedIcon()) return
+    pendingDeleteIcon = selectedIconName()
+    deleteConfirm.selectedIndex = 1
+    deleteConfirmOpen = true
+  }
+
+  function cancelDeleteIcon() {
+    deleteConfirmOpen = false
+    pendingDeleteIcon = ""
+  }
+
+  function confirmDeleteIcon() {
+    var name = pendingDeleteIcon
+    deleteConfirmOpen = false
+    pendingDeleteIcon = ""
+    if (!name || deleteIconProc.running) return
+    if (name === selectedIconName())
+      deleteIconSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, filterText)
+    deleteIconProc.command = ["omarchy-icons-remove", name]
+    deleteIconProc.running = true
   }
 
   function refreshBackgroundRows() {
@@ -653,6 +763,21 @@ Item {
     }
   }
 
+  Process {
+    id: iconRowsProc
+    property bool queued: false
+    command: [root.omarchyPath + "/bin/omarchy-icons-switcher", "--removable", "--print-rows"]
+    stdout: StdioCollector {
+      onStreamFinished: root.updateIconRows(String(text || ""))
+    }
+    onExited: {
+      if (queued) {
+        queued = false
+        running = true
+      }
+    }
+  }
+
   // The same listing omarchy-theme-remove offers interactively: real
   // directories under the user themes path, never symlinked working copies.
   Process {
@@ -688,6 +813,15 @@ Item {
       else root.deleteSelectionPath = ""
       root.refreshExtraThemes()
       root.refreshThemeRows()
+    }
+  }
+
+  Process {
+    id: deleteIconProc
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.awaitingDeleteIconRefresh = true
+      else root.deleteIconSelectionPath = ""
+      root.refreshIconRows()
     }
   }
 
@@ -751,6 +885,10 @@ Item {
     }
     if (args.source === "backgrounds") {
       openBackgrounds()
+      return
+    }
+    if (args.source === "icons" && args.action === "remove") {
+      openIcons(true)
       return
     }
     var dirs = String(args.imageDirs || imageDirs)
@@ -887,7 +1025,8 @@ Item {
               root.applySelected()
               event.accepted = true
             } else if (event.key === Qt.Key_Delete && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-              root.requestDeleteSelectedTheme()
+              if (root.iconMode) root.requestDeleteSelectedIcon()
+              else root.requestDeleteSelectedTheme()
               event.accepted = true
             } else if (root.filterable && Util.editsFilter(event, root.filterText)) {
               root.updateFilter(Util.editedFilter(event, root.filterText))
@@ -1023,7 +1162,16 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: {
+                  if (root.iconMode && root.iconRemoveMode) {
+                    root.select(item.imageIndex)
+                    root.requestDeleteSelectedIcon()
+                  } else if (item.selected) {
+                    root.applySelected()
+                  } else {
+                    root.select(item.imageIndex)
+                  }
+                }
               }
             }
           }
@@ -1093,12 +1241,18 @@ Item {
       anchors.fill: parent
       opened: root.deleteConfirmOpen
       z: 10
-      message: Commons.I18n.t("imagePicker.deleteTheme").arg(root.pendingDeleteTheme ? root.labelForPath(root.pendingDeleteTheme) : "")
+      message: Commons.I18n.t("imagePicker.deleteTheme").arg(root.labelForPath(root.iconMode ? root.pendingDeleteIcon : root.pendingDeleteTheme))
       confirmText: Commons.I18n.t("common.delete")
       background: root.dimColor
       foreground: root.foreground
-      onCanceled: root.cancelDeleteTheme()
-      onConfirmed: root.confirmDeleteTheme()
+      onCanceled: {
+        if (root.iconMode) root.cancelDeleteIcon()
+        else root.cancelDeleteTheme()
+      }
+      onConfirmed: {
+        if (root.iconMode) root.confirmDeleteIcon()
+        else root.confirmDeleteTheme()
+      }
     }
   }
 }

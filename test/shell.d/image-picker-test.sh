@@ -38,6 +38,48 @@ assertEqual(picker.firstMatchingIndex(images, 'plain'), 2, 'image picker finds f
 assertEqual(picker.indexForSelectedImage(images, '/themes/a/gruvbox-dark.jpeg'), 1, 'image picker finds selected image')
 assertEqual(picker.indexForSelectedImage(images, '/missing.png'), 0, 'image picker defaults selected image to first row')
 
+const iconRows = picker.parseIconRows([
+  '/cache/icons/papercraft.png\t/cache/icons/papercraft.png',
+  '/cache/icons/custom-set.png\t/cache/icons/custom-set.png',
+  '@selected\t/cache/icons/custom-set.png'
+].join('\n'))
+assertEqual(iconRows.selectedImage, '/cache/icons/custom-set.png', 'icon picker reads the selected preview')
+assertEqual(picker.loadRows(iconRows.rows).length, 2, 'icon picker removes its selection marker from the image rows')
+assert(picker.hasRemovableIcon('custom-set', iconRows.rows), 'icon picker accepts a user icon set from its removable rows')
+assert(!picker.hasRemovableIcon('bundled-only', iconRows.rows), 'icon picker rejects a bundled-only icon set')
+
+// Clicking a removable icon asks for confirmation before starting the guarded
+// removal command, and confirming keeps the nearest surviving row selected.
+const iconPickerQml = fs.readFileSync(path.join(root, 'shell/plugins/image-picker/ImagePicker.qml'), 'utf8')
+const requestIconDelete = iconPickerQml.match(/function requestDeleteSelectedIcon\(\) \{[\s\S]*?\n  \}/)[0]
+const iconDeleteContext = {
+  canDeleteSelectedIcon() { return true },
+  selectedIconName() { return 'custom-set' },
+  pendingDeleteIcon: '',
+  deleteConfirm: { selectedIndex: 0 },
+  deleteConfirmOpen: false
+}
+require('vm').runInNewContext(requestIconDelete, iconDeleteContext)
+iconDeleteContext.requestDeleteSelectedIcon()
+assertEqual(iconDeleteContext.deleteConfirmOpen, true, 'removing an icon set first opens confirmation')
+assertEqual(iconDeleteContext.pendingDeleteIcon, 'custom-set', 'icon removal confirmation names the selected set')
+
+const confirmIconDelete = iconPickerQml.match(/function confirmDeleteIcon\(\) \{[\s\S]*?\n  \}/)[0]
+iconDeleteContext.pendingDeleteIcon = 'custom-set'
+iconDeleteContext.deleteConfirmOpen = true
+iconDeleteContext.deleteIconProc = { running: false, command: [] }
+iconDeleteContext.selectedIconName = () => 'custom-set'
+iconDeleteContext.imageArray = [{ filePath: '/icons/previous.png' }, { filePath: '/icons/custom-set.png' }, { filePath: '/icons/next.png' }]
+iconDeleteContext.selectedIndex = 1
+iconDeleteContext.filterText = ''
+iconDeleteContext.ImagePickerModel = picker
+iconDeleteContext.deleteIconSelectionPath = ''
+require('vm').runInNewContext(confirmIconDelete, iconDeleteContext)
+iconDeleteContext.confirmDeleteIcon()
+assertDeepEqual(Array.from(iconDeleteContext.deleteIconProc.command), ['omarchy-icons-remove', 'custom-set'], 'icon confirmation calls the guarded remove command with the selected set')
+assertEqual(iconDeleteContext.deleteIconSelectionPath, '/icons/previous.png', 'icon removal refresh keeps the previous visible selection')
+assertEqual(iconDeleteContext.deleteIconProc.running, true, 'confirmed icon removal starts once')
+
 assertEqual(picker.filteredPosition(images, 2, 'dark'), 1, 'image picker computes filtered position')
 assertEqual(picker.selectedFilteredPosition(images, 2, 'dark'), 0, 'image picker selected filtered position falls back when selected is hidden')
 assertEqual(picker.nextSelectedIndexForFilter(images, 0, 'dark'), 1, 'image picker moves selection to first match when filter hides current item')
@@ -331,6 +373,7 @@ function applyContext(awaiting) {
   const ctx = {
     themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
     deleteThemeProc: { running: false },
+    iconMode: false, deleteIconProc: { running: false }, awaitingDeleteIconRefresh: false,
     currentPath() { return '/p/fjord.jpg' },
     nameForPath: picker.nameForPath,
     Util: { execArgv(argv) { ctx.applied = argv } }

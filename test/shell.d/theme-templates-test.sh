@@ -264,6 +264,17 @@ previews="$test_tmp/cache/omarchy/icons-selector/previews"
 [[ $(readlink "$previews/arcade.png") == "$ROOT/icons/arcade/preview.png" && $(readlink "$previews/original.png") == "$ROOT/icons/original/preview.png" ]] || fail "the icon switcher shows each built-in set's preview"
 [[ $(<"$previews/papercraft.png") == "mine" ]] || fail "a user's preview goes ahead of the built-in set's"
 grep -Fxq -- "$previews/papercraft.png" "$test_tmp/picker-args" && grep -Fxq -- "--print-name" "$test_tmp/picker-args" || fail "the icon switcher opens the picker on the set in use"
+
+# The image picker used by Remove > Icons only offers real user directories;
+# bundled sets and symlinked working copies must never become deletable rows.
+ln -s "$test_tmp/working" "$sets/linked-picker"
+remove_rows=$(XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher --removable --print-rows)
+grep -Fq "$previews/papercraft.png" <<<"$remove_rows" || fail "the removable icon picker includes the user's set preview"
+grep -Fq $'@selected\t' <<<"$remove_rows" || fail "the removable icon picker reports its active preview"
+! grep -Fq "$ROOT/icons/arcade/preview.png" <<<"$remove_rows" || fail "the removable icon picker excludes bundled sets"
+! grep -Fq "linked-picker" <<<"$remove_rows" || fail "the removable icon picker excludes linked working copies"
+rm "$sets/linked-picker"
+
 if command -v rsvg-convert >/dev/null && command -v magick >/dev/null; then
   switcher() { XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher >/dev/null; }
   drawn=$(readlink -f "$previews/drawn.png")
