@@ -126,6 +126,14 @@ exec cat "$MOCK_DBUS_FIFO"
 SH
 chmod +x "$tune_bin"/*
 
+# omarchy-n1x-hw-tune pins /proc, /sys, and PATH when EUID == 0 so a dev-linked
+# checkout cannot redirect live hardware writes. Skip fixture-based invocations
+# as root so tests never mutate the host's live IRQ or cpuidle state.
+if (( EUID == 0 )); then
+  pass "skipping omarchy-n1x-hw-tune fixture tests as root (production guard pins /proc and /sys)"
+  exit 0
+fi
+
 run_tune() {
   PATH="$tune_bin:$PATH" \
     MOCK_STATE_DIR="$state_dir" \
