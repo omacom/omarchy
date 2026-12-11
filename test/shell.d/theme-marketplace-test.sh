@@ -213,6 +213,29 @@ output=$(omarchy-theme-update 2>&1)
 assert_contains "a current pin reports itself" "$output" "already at the validated commit"
 assert_equal "and nothing is staged again" "$(marketplace_calls)" ""
 
+# The cached catalog can lag the registry, and an install takes the live entry:
+# a cache older than the installed commit must not read as a step back.
+stale_cache="$XDG_CACHE_HOME/omarchy/theme-catalog/catalog.json"
+jq --arg c "$older" '.themes |= map(if .slug == "alpha" then .commit = $c else . end)' \
+  "$stale_cache" >"$MARKETPLACE_TMP/stale" && mv "$MARKETPLACE_TMP/stale" "$stale_cache"
+omarchy-theme-update >/dev/null 2>&1
+assert_equal "a stale cached catalog does not move a theme back" \
+  "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
+marketplace_forget_catalog
+
+# A theme on its validated commit still takes the current file list, so an
+# Omarchy upgrade that tightens it reaches themes whose artist has not pushed
+# since. Loosening the clone's own list stands in for the older Omarchy.
+{ omarchy-theme-files; printf '/docs/\n'; } |
+  git -C "$MARKETPLACE_THEMES/alpha" sparse-checkout set --no-cone --stdin
+[[ -f $MARKETPLACE_THEMES/alpha/docs/screenshot.png ]] || fail "the looser list checks out docs/"
+marketplace_reset_calls
+output=$(omarchy-theme-update 2>&1)
+[[ ! -e $MARKETPLACE_THEMES/alpha/docs ]] ||
+  fail "an unchanged commit takes the current file list"
+pass "an unchanged commit takes the current file list"
+assert_contains "and the theme in use is staged again" "$(marketplace_calls)" "theme-set alpha"
+
 # A catalog that cannot be read is not a theme that was delisted; saying the one
 # when it is the other would send someone looking for a theme that is still
 # there.
@@ -224,6 +247,8 @@ marketplace_forget_catalog
 # A theme that is genuinely no longer listed is left where it is, and said so.
 delisted=$(jq '.themes |= map(select(.slug != "alpha"))' "$MARKETPLACE_CDN/v1/catalog.json")
 printf '%s' "$delisted" >"$MARKETPLACE_CDN/v1/catalog.json"
+# The registry takes a delisted theme's own entry down with it.
+marketplace_publish_entries
 assert_contains "a delisted theme is left alone" "$(omarchy-theme-update 2>&1)" "no longer listed"
 marketplace_write_catalog
 marketplace_forget_catalog

@@ -19,8 +19,10 @@ update_pinned() {
   name=$(jq -r '.name // empty' "$theme/.marketplace")
   installed=$(jq -r '.commit // empty' "$theme/.marketplace")
 
-  # A catalog that cannot be read is not a theme that was delisted.
-  if ! entry=$(omarchy-theme-catalog --entry "$name"); then
+  # A catalog that cannot be read is not a theme that was delisted. The live
+  # entry, not the cached catalog: an install takes the live one, and a cache
+  # older than it would read as a step back and undo it.
+  if ! entry=$(omarchy-theme-catalog --entry "$name" --live); then
     echo "  could not read the marketplace; left at ${installed:0:12}"
     return 1
   fi
@@ -33,6 +35,7 @@ update_pinned() {
   fi
 
   if [[ $latest == "$installed" ]]; then
+    reapply_files "$theme" || return 1
     echo "  already at the validated commit ${installed:0:12}"
     return 0
   fi
@@ -43,7 +46,10 @@ update_pinned() {
     return 1
   fi
 
-  resparse "$theme"
+  if ! resparse "$theme"; then
+    echo "  could not apply Omarchy's file list; left at ${installed:0:12}"
+    return 1
+  fi
   git -C "$theme" checkout --quiet --detach "$latest" || return 1
 
   jq --arg commit "$latest" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -82,10 +88,35 @@ resparse() {
   omarchy-theme-files | git -C "$theme" sparse-checkout set --no-cone --stdin
 }
 
+# A theme already on its validated commit still takes the current list, or an
+# Omarchy upgrade that changes it would never reach a theme whose artist has not
+# pushed since. When that changes what is on disk -- intros arriving, retired
+# files leaving -- the theme counts as moved, so the desktop restages it.
+reapply_files() {
+  local theme="$1"
+  local before
+
+  before=$(theme_files "$theme")
+
+  if ! resparse "$theme"; then
+    echo "  could not apply Omarchy's file list"
+    return 1
+  fi
+
+  if [[ $(theme_files "$theme") != "$before" ]]; then
+    echo "  checked out the files this Omarchy reads"
+    THEME_MOVED=1
+  fi
+}
+
+theme_files() {
+  find "$1" -path "$1/.git" -prune -o -type f -print | sort
+}
+
 mapfile -t themes < <(omarchy-theme-extras)
 
-current=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
-restage=0
+THEME_NAME_PATH="$HOME/.local/state/omarchy/current/theme.name"
+moved=()
 
 for theme in "${themes[@]}"; do
   name=$(basename "$theme")
@@ -98,14 +129,19 @@ for theme in "${themes[@]}"; do
     update_checkout "$theme"
   fi
 
-  if (( THEME_MOVED )) && [[ $name == "$current" ]]; then
-    restage=1
-  fi
+  (( THEME_MOVED )) && moved+=("$name")
 done
 
 # A theme that changed under the running desktop is still the old one until it
-# is staged again.
-if (( restage )); then
-  echo "Re-applying $current"
-  omarchy-theme-set "$current"
-fi
+# is staged again. Which theme is current is read now, not before the fetches:
+# one the user switched to meanwhile is theirs, and restaging must not put the
+# old choice back. omarchy-theme-refresh restages whatever is current when it
+# runs and keeps its wallpaper, where omarchy-theme-set would move to the next.
+current=$(cat "$THEME_NAME_PATH" 2>/dev/null)
+for name in "${moved[@]}"; do
+  if [[ $name == "$current" ]]; then
+    echo "Re-applying $current"
+    omarchy-theme-refresh
+    break
+  fi
+done
