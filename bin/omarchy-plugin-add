@@ -2,8 +2,8 @@
 
 # omarchy:summary=Add a shell plugin from git
 # omarchy:group=plugin
-# omarchy:args=[git-url] [--enable] [--yes]
-# omarchy:examples=omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
+# omarchy:args=[git-url] [--enable] [placement] [--yes]
+# omarchy:examples=omarchy plugin add https://github.com/acme/omarchy-weather.git --enable | omarchy plugin add https://github.com/acme/omarchy-weather.git --section tray --yes
 # omarchy:alias=omarchy plugin install
 
 set -euo pipefail
@@ -27,7 +27,7 @@ confirm() {
   local prompt="$1"
   (( ASSUME_YES )) && return 0
   if interactive; then
-    gum confirm "$prompt"
+    gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$prompt"
   else
     fail "refusing to continue without confirmation; pass --yes"
   fi
@@ -39,15 +39,17 @@ select_bar_widget_placement() {
   local id="$1"
   local section
   local default_section
+  (( ${#ENABLE_PLACEMENT[@]} == 0 )) || return 0
   interactive || return 0
   (( ASSUME_YES )) && return 0
 
   jq -e '(.kinds // []) | (index("bar") | not) and (index("bar-widget") != null)' \
     "$PLUGINS_DIR/$id/manifest.json" >/dev/null 2>&1 || return 0
 
-  default_section=$(jq -r '.barWidget.defaultSection // "center"' "$PLUGINS_DIR/$id/manifest.json")
-  section=$(printf '%s\n' left center tray right |
-    gum choose --header="Place $id in which bar section?" --selected "$default_section") || return 0
+  # A manifest's center means beside the clock, which is centerEnd.
+  default_section=$(jq -r '.barWidget.defaultSection // "centerEnd" | if . == "center" then "centerEnd" end' "$PLUGINS_DIR/$id/manifest.json")
+  section=$(printf '%s\n' left centerBegin center centerEnd tray right |
+    gum choose --header="$(omarchy-i18n plugin.barSection "$id")" --selected "$default_section") || return 0
   [[ -n $section ]] || return 0
   ENABLE_PLACEMENT=(--section "$section")
 }
@@ -67,12 +69,29 @@ while (( $# > 0 )); do
     enable_after=true
     shift
     ;;
+  --section | --index | --before | --after)
+    # A placement is where to enable the plugin, so it implies --enable; the
+    # values are checked here so a typo refuses before anything is cloned.
+    [[ -n ${2:-} ]] || fail "$1 requires a value"
+    case "$1" in
+    --section)
+      [[ $2 =~ ^(left|centerBegin|center|centerEnd|tray|right)$ ]] ||
+        fail "section must be left, centerBegin, center, centerEnd, tray, or right"
+      ;;
+    --index)
+      [[ $2 =~ ^[0-9]+$ ]] || fail "index must be a non-negative integer"
+      ;;
+    esac
+    ENABLE_PLACEMENT+=("$1" "$2")
+    enable_after=true
+    shift 2
+    ;;
   --yes | -y)
     ASSUME_YES=1
     shift
     ;;
   -h | --help)
-    echo "Usage: omarchy plugin add [git-url] [--enable] [--yes]"
+    echo "Usage: omarchy plugin add [git-url] [--enable] [--section <section>] [--index <n>] [--before|--after <widget-id>] [--yes]"
     exit 0
     ;;
   -*)
@@ -86,10 +105,13 @@ while (( $# > 0 )); do
   esac
 done
 
+[[ ! " ${ENABLE_PLACEMENT[*]} " =~ " --before " || ! " ${ENABLE_PLACEMENT[*]} " =~ " --after " ]] ||
+  fail "use only one of --before or --after"
+
 if [[ -z $url ]]; then
   interactive ||
     fail "a git URL is required (e.g. omarchy plugin add https://github.com/acme/omarchy-weather.git)"
-  url=$(gum input --prompt "Git URL of the plugin repo: ") || fail "cancelled"
+  url=$(gum input --prompt "$(omarchy-i18n plugin.gitUrlPrompt)") || fail "cancelled"
   [[ -n $url ]] || fail "a git URL is required"
 fi
 
@@ -110,7 +132,7 @@ if (( ! ASSUME_YES )); then
       URL: $url
 
 WARN
-  confirm "Clone and add this plugin?" || fail "aborted"
+  confirm "$(omarchy-i18n plugin.confirmAdd)" || fail "aborted"
 fi
 
 mkdir -p "$PLUGINS_DIR"
@@ -151,7 +173,7 @@ omarchy-shell shell rescanPlugins >/dev/null
 if [[ -z $enable_after ]]; then
   if (( ASSUME_YES )) || ! interactive; then
     enable_after=false
-  elif confirm "Enable '$id' now?"; then
+  elif confirm "$(omarchy-i18n plugin.confirmEnable "$id")"; then
     enable_after=true
   else
     enable_after=false
