@@ -1247,9 +1247,9 @@ function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSo
 
   // Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
   // frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
-  const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+  const _held = new Set(), _actHeld = new Set(), _pressed = new Set(), _stepPressed = new Set();
   let _inStep = false;
-  const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+  const isHeld = action => ACTIONS[action].some(code => _held.has(code) || _actHeld.has(code));
   const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
 
   env.addEventListener('keydown', event => {
@@ -1417,12 +1417,12 @@ function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSo
   // share the keyboard path. A press needs a fresh finger-down: nothing here ever launches on a timer.
   // Each button owns its pointer (captured), so it neither moves the paddle nor disturbs the paddle finger's touchId.
   const ACT_KEYS = { 'act-l': 'KeyZ', 'act-m': 'KeyC', 'act-r': 'KeyX' }, _actPointers = new Map();
-  const releaseActs = () => { _actPointers.clear(); for (const [id, code] of Object.entries(ACT_KEYS)) { _held.delete(code); $(id).classList.remove('pressed'); } };
+  const releaseActs = () => { _actPointers.clear(); _actHeld.clear(); for (const id of Object.keys(ACT_KEYS)) $(id).classList.remove('pressed'); };
   const releaseActPointer = pointerId => {
     const id = _actPointers.get(pointerId);
     if (!id) return;
     _actPointers.delete(pointerId);
-    if (![..._actPointers.values()].includes(id)) { _held.delete(ACT_KEYS[id]); $(id).classList.remove('pressed'); }
+    if (![..._actPointers.values()].includes(id)) { _actHeld.delete(ACT_KEYS[id]); $(id).classList.remove('pressed'); }
   };
   for (const [id, code] of Object.entries(ACT_KEYS)) {
     const el = $(id);
@@ -1430,7 +1430,7 @@ function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSo
       event.preventDefault(); event.stopPropagation();
       try { el.setPointerCapture(event.pointerId); } catch {}
       _actPointers.set(event.pointerId, id);
-      _pressed.add(code); _stepPressed.add(code); _held.add(code);
+      _pressed.add(code); _stepPressed.add(code); _actHeld.add(code);
       el.classList.add('pressed');
       onUnlockSound();
     });
@@ -1541,7 +1541,7 @@ function createInput({ env, canvas, camera, world, saved, g, onPause, onUnlockSo
     get mouseHeld() { return mouseHeld; },
     set mouseHeld(v) { mouseHeld = !!v; },
     get mouseButtons() { return [..._mouseButtons].sort((a, b) => a - b); },
-    get heldKeys() { return [..._held]; },
+    get heldKeys() { return [...new Set([..._held, ..._actHeld])]; },
     get rawMouse() { return rawMouse; },
     get inputMode() { return inputMode; },
     get lastPointerLagFrames() { return lastPointerLagFrames; },
