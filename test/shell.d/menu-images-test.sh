@@ -233,6 +233,23 @@ grep -q "$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png" <<<"$
   fail "background switcher --print-rows prints the current theme's backgrounds" "$bg_rows"
 pass "background switcher --print-rows prints the current theme's backgrounds"
 
+(
+  export HOME="$bg_home" XDG_CACHE_HOME="$cache_home" OMARCHY_PATH="$tmp/omarchy" PATH="$stub_bin:$ROOT/bin:$PATH"
+  backgrounds="$HOME/.config/omarchy/themes/plain/backgrounds"
+  mkdir -p "$backgrounds" "$OMARCHY_PATH/themes/plain"
+  touch "$backgrounds/1-a.jpg"
+  # Keep both directory mtimes within the same second, regardless of test speed.
+  touch -d '@1700000000.1' "$backgrounds"
+  rows=$(omarchy-theme-switcher --print-rows)
+  [[ ${rows%%$'\t'*} -ef $backgrounds/1-a.jpg ]] || fail "theme switcher previews the initial background"
+
+  mv "$backgrounds/1-a.jpg" "$backgrounds/1-b.jpg"
+  touch -d '@1700000000.2' "$backgrounds"
+  rows=$(omarchy-theme-switcher --print-rows)
+  [[ ${rows%%$'\t'*} -ef $backgrounds/1-b.jpg ]] || fail "theme switcher previews the renamed background"
+  pass "theme switcher previews the renamed background"
+)
+
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
 lazy_images="$tmp/lazy-images"
