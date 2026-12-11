@@ -229,6 +229,13 @@ launch_shell $'255\n0' 0 0 0.3 || fail "a crashed shell is relaunched"
 rm -rf "$qs_runtime"
 pass "an exited shell leaves no runtime dir behind"
 
+# A shell can link its instance and exit before the launcher's first look.
+launch_shell $'255\n0' || fail "a shell that dies at once is relaunched"
+[[ -z $(ls -A "$qs_runtime/by-id") && -z $(ls -A "$qs_runtime/by-shell/config") ]] ||
+  fail "a shell that exits between polls leaves no runtime dir behind" "$(ls -AR "$qs_runtime")"
+rm -rf "$qs_runtime"
+pass "a shell that exits before it is seen running leaves no runtime dir behind"
+
 # Quickshell links a new instance's pid before it takes its instance lock, so a
 # pid freed by the exited shell can point at a starting instance with no lock.
 launch_shell '0' 0 0 0.3 newcomer || fail "a shell exits cleanly"

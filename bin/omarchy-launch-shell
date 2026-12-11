@@ -107,27 +107,44 @@ forget_instance() {
 
 # The shell's instance id is found through by-pid/<pid>, which Quickshell
 # writes as it starts. After the shell exits, that pid can go to a new
-# instance, which rewrites the link before it takes its instance lock, so the
-# link is read only while the shell is still a running job: the pid can't be
-# reused until the launcher reaps it. A link older than this launch belongs to
-# an earlier, dead holder of the pid. The pid is polled for briefly; a shell
-# that exits before linking, or never links, leaves nothing to remove.
+# instance, which rewrites the link before it takes its instance lock, so a
+# link is only taken while it can't be a new instance's: read while the shell
+# is still a running job (the pid can't be reused until the launcher reaps
+# it), or read after the shell was reaped and found with no process on the pid
+# (whatever instance wrote it is gone too). A shell that exits between polls is
+# still found that way. A link older than this launch belongs to an earlier,
+# dead holder of the pid. The pid is polled for briefly; a shell that exits
+# before linking, or never links, leaves nothing to remove.
 find_instance() {
-  local runtime=$XDG_RUNTIME_DIR/quickshell pid=$1 started=$2 attempt link linked
+  local runtime=$XDG_RUNTIME_DIR/quickshell pid=$1 started=$2 attempt instance found
 
   shell_instance=""
   for (( attempt = 0; attempt < 100; attempt++ )); do
-    link=$(readlink "$runtime/by-pid/$pid" 2>/dev/null)
-    linked=$(stat -c %Y "$runtime/by-pid/$pid" 2>/dev/null)
-    job_running "$pid" || return 0
+    found=0
+    read_instance "$runtime/by-pid/$pid" "$started" && found=1
 
-    if [[ -n $link && ${linked:-0} -ge $started ]]; then
-      shell_instance=${link##*/}
-      return 0
+    if job_running "$pid"; then
+      (( found )) && shell_instance=$instance && return 0
+      sleep 0.1
+      continue
     fi
 
-    sleep 0.1
+    # Bash marks a job done only once it has reaped it, so a process on the pid
+    # now is a new one, which may have rewritten the link: read it again first.
+    read_instance "$runtime/by-pid/$pid" "$started" && ! kill -0 "$pid" 2>/dev/null &&
+      shell_instance=$instance
+    return 0
   done
+}
+
+# Sets instance to the id a by-pid link names, if it was linked since started.
+read_instance() {
+  local link linked
+
+  link=$(readlink "$1" 2>/dev/null)
+  linked=$(stat -c %Y "$1" 2>/dev/null)
+  instance=${link##*/}
+  [[ -n $link && ${linked:-0} -ge $2 ]]
 }
 
 job_running() {
