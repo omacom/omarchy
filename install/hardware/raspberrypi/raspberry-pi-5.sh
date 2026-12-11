@@ -1,6 +1,6 @@
 # Raspberry Pi 5 family setup: every BCM2712 board (Pi 5, Pi 500, Compute Module 5).
 
-if omarchy-hw-match-device-tree brcm,bcm2712; then
+if omarchy-hw-match-device-tree brcm,bcm2712 brcm,bcm2712-d0; then
   echo "Detected a BCM2712 Raspberry Pi, applying board-specific support..."
 
   # Without access to the HDMI DDC buses, ddcutil fails with EACCES and the
