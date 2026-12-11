@@ -398,12 +398,20 @@ da_changed=$(jq -r '."language.changed"' "$ROOT/default/i18n/da/cli.json" | sed 
 assert_bash_equal "$(omarchy-i18n language.changed Dansk)" "$da_changed" "omarchy-i18n prints the current language with substitution"
 assert_bash_equal "$(omarchy-i18n missing.key)" "missing.key" "omarchy-i18n passes unknown keys through"
 
-# A command over plain SSH has no session environment, so OMARCHY_PATH can be
-# unset there: omarchy-i18n still answers, against the packaged catalogs.
-if no_path=$(env -u OMARCHY_PATH omarchy-i18n missing.key 2>&1) && [[ $no_path == missing.key ]]; then
+# A command over plain SSH or a scrubbed environment (env -i, sudo) has no
+# session environment, so OMARCHY_PATH and HOME can both be unset: omarchy-i18n
+# still answers without aborting under set -u.
+if no_path=$(env -u OMARCHY_PATH omarchy-i18n missing.key 2>&1) && [[ $no_path == "missing.key" ]]; then
   pass "omarchy-i18n answers without OMARCHY_PATH in the environment"
 else
   fail "omarchy-i18n answers without OMARCHY_PATH in the environment" "$no_path"
+fi
+
+if scrubbed=$(env -i "$ROOT/bin/omarchy-i18n" missing.key 2>&1) && [[ $scrubbed == "missing.key" ]] &&
+  scrubbed_text=$(env -i OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-i18n" audio.micMuted 2>&1) && [[ $scrubbed_text == "Microphone muted" ]]; then
+  pass "omarchy-i18n answers in a scrubbed environment without HOME"
+else
+  fail "omarchy-i18n answers in a scrubbed environment without HOME" "${scrubbed:-}${scrubbed_text:+ / $scrubbed_text}"
 fi
 
 grep -q "$da_changed" "$NOTIFY_LOG" && pass "the language-change notification arrives in the new language" || fail "the language-change notification arrives in the new language" "notify log: $(cat "$NOTIFY_LOG")"
