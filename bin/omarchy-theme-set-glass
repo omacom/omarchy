@@ -43,13 +43,19 @@ remove_block() {
 }
 
 append_block() {
-  local file="$1" open="$2" close="$3" lines="$4" tmp
-  tmp=$(mktemp "${file}.omarchy-glass.XXXXXX") || return 1
-  if ! cat -- "$file" >"$tmp"; then
+  local file="$1" open="$2" close="$3" lines="$4" strict_writable="${5:-false}" target tmp
+  target=$(readlink -m -- "$file") || return 1
+  if [[ $strict_writable == "true" && -e $target && ! -w $target ]]; then
+    echo "omarchy-theme-set-glass: cannot write $file." >&2
+    return 1
+  fi
+
+  tmp=$(mktemp "${target}.omarchy-glass.XXXXXX") || return 1
+  if [[ -e $target ]] && ! cat -- "$target" >"$tmp"; then
     rm -f -- "$tmp"
     return 1
   fi
-  if [[ -s $file && -n $(tail -c 1 "$file") ]]; then
+  if [[ -s $target && -n $(tail -c 1 "$target") ]]; then
     printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$tmp" || {
       rm -f -- "$tmp"
       return 1
@@ -60,7 +66,18 @@ append_block() {
       return 1
     }
   fi
-  if ! chmod --reference="$file" "$tmp" || ! mv -- "$tmp" "$file"; then
+  if [[ -e $target ]]; then
+    chmod --reference="$target" "$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  else
+    chmod 644 "$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  fi
+  if ! mv -- "$tmp" "$target"; then
     rm -f -- "$tmp"
     return 1
   fi
@@ -141,7 +158,7 @@ if (( $# == 0 )); then
   remove_block "$gtk_css" "/*" " */" || status=1
   if [[ $GLASSY == "true" ]]; then
     { mkdir -p "${gtk_css%/*}" &&
-      append_block "$gtk_css" "/*" " */" "@import url(\"file://$OMARCHY_PATH/default/gtk/glass.css\");"; } || status=1
+      append_block "$gtk_css" "/*" " */" "@import url(\"file://$OMARCHY_PATH/default/gtk/glass.css\");" true; } || status=1
   fi
 fi
 
