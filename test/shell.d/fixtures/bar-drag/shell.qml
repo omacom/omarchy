@@ -84,6 +84,16 @@ ShellRoot {
     tc.mouseRelease(held, point.x, point.y)
   }
 
+  function pointAtScene(x, y) {
+    var point = held.mapFromItem(null, x, y)
+    tc.mouseMove(held, point.x, point.y)
+  }
+
+  function letGoAtScene(x, y) {
+    var point = held.mapFromItem(null, x, y)
+    tc.mouseRelease(held, point.x, point.y)
+  }
+
   // Counts every instance built and torn down. The two test.twin entries are
   // alike in every setting, so only the instances can tell them apart.
   Component {
@@ -306,7 +316,32 @@ ShellRoot {
         root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top" && root.surface.surfaceThickness === root.surface.thickness, "a settle whose frames stop finishes at the current thickness: " + root.surface.settle + " " + root.surface.surfaceThickness + " against " + root.surface.thickness)
         root.check(root.settles.join(",") === "clearing,", "with no frames it never reveals, the watchdog finishes it: " + root.settles.join(","))
         root.surface.visible = true
-      }, 300]
+      }, 300],
+      // Dragging the last widget out of left leaves it empty; dragging a
+      // widget back to the start edge puts it back in left.
+      [function() {
+        host.mutateShellConfig(function(config) { config.bar.layout.left = [{ id: "test.a" }] })
+      }, 300],
+      [function() { root.lift(root.slotOf("test.a", "left")) }, 180],
+      [function() { root.pointAt(root.slotOf("test.clock", "center"), 0.2) }, 180],
+      [function() { root.letGo(root.slotOf("test.clock", "center"), 0.2) }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("left")) === JSON.stringify([]), "left is empty after dragging its last widget out: " + JSON.stringify(root.ids("left")))
+        root.lift(root.slotOf("test.a", "center"))
+      }, 180],
+      [function() { root.pointAtScene(12, root.surface.height / 2) }, 180],
+      [function() { root.letGoAtScene(12, root.surface.height / 2) }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("left")) === JSON.stringify(["test.a"]), "a widget dragged to the start edge lands in an empty left section: " + JSON.stringify(root.ids("left")))
+        // Empty right, then drag a widget to the end edge.
+        host.mutateShellConfig(function(config) { config.bar.layout.right = [] })
+      }, 300],
+      [function() { root.lift(root.slotOf("test.a", "left")) }, 180],
+      [function() { root.pointAtScene(root.surface.width - 12, root.surface.height / 2) }, 180],
+      [function() { root.letGoAtScene(root.surface.width - 12, root.surface.height / 2) }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.a"]), "a widget dragged to the end edge lands in an empty right section: " + JSON.stringify(root.ids("right")))
+      }, 100]
     ]
     stepper.start()
   }

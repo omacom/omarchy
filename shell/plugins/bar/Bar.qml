@@ -561,6 +561,17 @@ Item {
     }
   }
 
+  // Where left and right sit along a bar surface, in scene coordinates,
+  // inset by their outer margin so an empty side section can still be
+  // dropped into.
+  function barStripDropRect(window) {
+    if (!window || !(window.width > 0) || !(window.height > 0)) return null
+    var margin = Style.space(8)
+    if (root.vertical)
+      return { x: 0, y: margin, width: window.width, height: Math.max(0, window.height - margin * 2) }
+    return { x: margin, y: 0, width: Math.max(0, window.width - margin * 2), height: window.height }
+  }
+
   function debugBarGeometry() {
     var out = []
     for (var i = 0; i < moduleSlots.length; i++) {
@@ -1103,7 +1114,7 @@ Item {
     if (drawer) return drawer
     var onBar = candidates.filter(function(row) { return row.region !== "tray" })
     var box = sourceWindow ? root.centerBoxFor(sourceWindow) : null
-    return BarModel.centerDropTarget(onBar, root.centerBoxDropRect(box), scenePoint, root.vertical, sourceSlot)
+    return BarModel.centerDropTarget(onBar, root.centerBoxDropRect(box), scenePoint, root.vertical, sourceSlot, root.barStripDropRect(sourceWindow))
   }
 
   // Where a drop lands in the tray's drawer section on a bar surface, in

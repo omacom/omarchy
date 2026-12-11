@@ -228,6 +228,27 @@ assertDeepEqual(bar.centerDropTarget([vclock], vbox, { x: 13, y: 470 }, true), {
 assertDeepEqual(bar.centerDropTarget(full, null, { x: 345 }, false), bar.nearestDropTarget(full, { x: 345 }, false), 'a bar without a center box resolves drops as before')
 assertEqual(bar.centerDropTarget(full, box, {}, false), null, 'an unreadable pointer resolves to no drop')
 
+// Empty left and right sections accept drops near their outer strip edges.
+const strip = { x: 8, y: 0, width: 984, height: 26 }
+const onlyCenter = [indicators, clock, weather]
+assertDeepEqual(bar.centerDropTarget(onlyCenter, box, { x: 20 }, false, null, strip), { region: 'left', after: false }, 'a drop near the start edge lands in an empty left section')
+assertDeepEqual(bar.centerDropTarget(onlyCenter, box, { x: 300 }, false, null, strip), { slot: indicatorsSlot, after: false }, 'a drop nearer centerBegin still lands beside centerBegin when left is empty')
+assertDeepEqual(bar.centerDropTarget(onlyCenter, box, { x: 980 }, false, null, strip), { region: 'right', after: true }, 'a drop near the end edge lands in an empty right section')
+assertDeepEqual(bar.centerDropTarget(onlyCenter, box, { x: 450 }, false, null, strip), { slot: weatherSlot, after: true }, 'a drop nearer centerEnd still lands beside centerEnd when right is empty')
+assertDeepEqual(bar.centerDropTarget(full, box, { x: 5 }, false, null, strip), { slot: menuSlot, after: false }, 'a non-empty left section still resolves to its widget slot')
+// Notched top bar: center box sits just left of an empty right section.
+const notchBox = { x: 928, y: 0, width: 60, height: 26 }
+const notchClock = dropRow(boxClock, 'center', 928, 60)
+assertDeepEqual(bar.centerDropTarget([notchClock], notchBox, { x: 991 }, false, null, strip), { region: 'right', after: true }, 'on a notched bar, a drop past the seam lands in an empty right section')
+assertDeepEqual(bar.centerDropTarget([notchClock], notchBox, { x: 989 }, false, null, strip), { region: 'centerEnd', after: false }, 'on a notched bar, a drop on the center side of the seam lands in centerEnd')
+// Vertical bars resolve empty left (top) and right (bottom) along y.
+const vstrip = { x: 0, y: 8, width: 26, height: 984 }
+assertDeepEqual(bar.centerDropTarget([vclock], vbox, { x: 13, y: 20 }, true, null, vstrip), { region: 'left', after: false }, 'vertical bars drop near the top edge into an empty left section')
+assertDeepEqual(bar.centerDropTarget([vclock], vbox, { x: 13, y: 980 }, true, null, vstrip), { region: 'right', after: true }, 'vertical bars drop near the bottom edge into an empty right section')
+// Without a center box, strip edges still accept drops into empty side sections.
+assertDeepEqual(bar.centerDropTarget([indicators], null, { x: 20 }, false, null, strip), { region: 'left', after: false }, 'without a center box, a drop near the start edge lands in an empty left section')
+assertDeepEqual(bar.centerDropTarget([indicators], null, { x: 980 }, false, null, strip), { region: 'right', after: true }, 'without a center box, a drop near the end edge lands in an empty right section')
+
 // A lifted widget answers at the point it left, so the pointer can put it back.
 const lifted = { id: 'lifted' }
 assertDeepEqual(

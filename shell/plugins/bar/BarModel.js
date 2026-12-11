@@ -176,20 +176,55 @@ function ownRoomTarget(rows, axis, vertical, source) {
   return size > 0 && axis >= start && axis <= start + size ? { slot: source, after: false } : null
 }
 
+function hasRegion(rows, region) {
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i] && rows[i].region === region) return true
+  }
+  return false
+}
+
+function nearestEmptySideEdge(rows, strip, axis, vertical, best) {
+  if (!strip) return best
+  var stripStart = Number(vertical ? strip.y : strip.x)
+  var stripEnd = stripStart + Number(vertical ? strip.height : strip.width)
+  if (!isFinite(stripStart) || !isFinite(stripEnd)) return best
+
+  if (!hasRegion(rows, "left")) {
+    var leftDistance = Math.abs(axis - stripStart)
+    if (!best || leftDistance < best.distance)
+      best = { target: { region: "left", after: false }, distance: leftDistance }
+  }
+  if (!hasRegion(rows, "right")) {
+    var rightDistance = Math.abs(axis - stripEnd)
+    if (!best || rightDistance < best.distance)
+      best = { target: { region: "right", after: true }, distance: rightDistance }
+  }
+  return best
+}
+
 // nearestDropTarget for a bar that draws the center box, given as where a
 // drop lands in it ({ x, y, width, height }, centerDropZone). Over the box, a
 // drop lands among the widgets it holds, or in it when it holds none. Off it,
 // those widgets are out of reach, and the box's outer edges stand for the
-// inner ends of centerBegin and centerEnd, which may be empty. A drop at the
-// end of a section rather than beside a widget comes back as
+// inner ends of centerBegin and centerEnd, which may be empty. When `strip`
+// ({ x, y, width, height }) is given, its outer edges likewise stand for an
+// empty left or right section so a widget can be dragged back into it. A drop
+// at the end of a section rather than beside a widget comes back as
 // { region, after }: after its last widget, or before its first. Over the
 // room the dragged widget (`source`, a candidate's slot) still holds, a drop
 // puts it back, so a widget picked up beside an empty box, whose reach
 // covers its inner end, isn't thrown into it as the drag starts.
-function centerDropTarget(candidates, box, point, vertical, source) {
+function centerDropTarget(candidates, box, point, vertical, source, strip) {
   var rows = Array.isArray(candidates) ? candidates : []
-  if (!box) return nearestDropTarget(rows, point, vertical)
   var axis = vertical ? Number(point && point.y) : Number(point && point.x)
+  if (!box) {
+    if (!strip) return nearestDropTarget(rows, point, vertical)
+    if (!isFinite(axis)) return null
+    var ownNoBox = ownRoomTarget(rows, axis, vertical, source)
+    if (ownNoBox) return ownNoBox
+    var bestNoBox = nearestEmptySideEdge(rows, strip, axis, vertical, nearestEdge(rows, axis, vertical))
+    return bestNoBox ? bestNoBox.target : null
+  }
   var start = Number(vertical ? box.y : box.x)
   var end = start + Number(vertical ? box.height : box.width)
   if (!isFinite(axis) || !isFinite(start) || !isFinite(end)) return null
@@ -208,7 +243,9 @@ function centerDropTarget(candidates, box, point, vertical, source) {
   var edge = beginDistance <= endDistance
     ? { target: { region: "centerBegin", after: true }, distance: beginDistance }
     : { target: { region: "centerEnd", after: false }, distance: endDistance }
-  return outside && outside.distance <= edge.distance ? outside.target : edge.target
+  var best = outside && outside.distance <= edge.distance ? outside : edge
+  best = nearestEmptySideEdge(rows, strip, axis, vertical, best)
+  return best ? best.target : null
 }
 
 // The stretch of the bar over which a drop lands in the center box: the box
