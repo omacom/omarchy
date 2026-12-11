@@ -752,7 +752,7 @@ QtObject {
     stdout: SplitParser {
       onRead: function(path) {
         var pluginId = registry.localPluginIdForPath(path)
-        if (pluginId) registry.localPluginChanged(pluginId, registry.localPluginQmlChangedForPath(path))
+        if (pluginId) registry.localPluginChanged(pluginId, PluginReload.sourceChangedForPath(path))
       }
     }
     onExited: {
@@ -829,10 +829,6 @@ QtObject {
 
     var slash = relative.indexOf("/")
     return slash === -1 ? relative : relative.slice(0, slash)
-  }
-
-  function localPluginQmlChangedForPath(filePath) {
-    return PluginReload.sourceChangedForPath(filePath)
   }
 
   Component.onCompleted: {
