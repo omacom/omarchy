@@ -629,24 +629,58 @@ run_encoder_setup intel || fail "Intel: the video encoder setup succeeds twice"
   fail "the video encoder setup is idempotent" "$(<"$enc_chromium")"
 pass "other GPUs keep Chromium's hardware video encoder on, idempotently"
 
-# The launchers drop comment lines and split as a shell would, so a value in
-# quotes, a feature with a trial suffix, and a comment that mentions the feature
-# all have to be read the way Chromium reads them.
+# Use Chromium's xargs split to compare the arguments after rewriting.
+assert_chromium_flag_words() {
+  local input=$1 expected=$2 actual
+  printf '%s\n' "$input" >"$enc_chromium"
+  run_encoder_setup amd >/dev/null || fail "AMD: the video encoder setup succeeds for $input"
+  actual=$(grep -vE '^[[:space:]]*(#|$)' "$enc_chromium" | xargs -r printf '%s\n') ||
+    fail "AMD: the rewritten Chromium flags parse" "$(<"$enc_chromium")"
+  [[ $actual == "$expected" ]] ||
+    fail "AMD: keeps Chromium's other arguments when rewriting $input" "got: $actual"
+}
+
+assert_chromium_flag_words '--enable-features=OverlayScrollbar,\ AcceleratedVideoEncoder' \
+  '--enable-features=OverlayScrollbar'
+assert_chromium_flag_words '"--enable-features=Example:param/with space,AcceleratedVideoEncoder"' \
+  '--enable-features=Example:param/with space'
+assert_chromium_flag_words $'--enable-features=Example:param/a\\"b,AcceleratedVideoEncoder\n--no-first-run' \
+  $'--enable-features=Example:param/a"b\n--no-first-run'
+assert_chromium_flag_words '--enable-features=Example:param/a\\b,AcceleratedVideoEncoder' \
+  '--enable-features=Example:param/a\b'
+assert_chromium_flag_words "--enable-features=Example:param/a\\'b,AcceleratedVideoEncoder" \
+  "--enable-features=Example:param/a'b"
+assert_chromium_flag_words '--enable-features=OverlayScrollbar # note --enable-features=AcceleratedVideoEncoder' \
+  $'--enable-features=OverlayScrollbar\n#\nnote\n--enable-features='
+pass "AMD GPUs remove the encoder while preserving Chromium launcher arguments"
+
+# An unreadable flags file must not stop the setup or the next migration.
+printf -- '--enable-features=AcceleratedVideoEncoder\n' >"$enc_chromium"
+chmod 000 "$enc_chromium"
+if [[ ! -r $enc_chromium ]]; then
+  run_encoder_setup amd >"$enc_root/skipped.log" 2>&1 ||
+    fail "AMD: an unreadable flags file only warns" "$(<"$enc_root/skipped.log")"
+  grep -Fq 'the file is not readable' "$enc_root/skipped.log" ||
+    fail "AMD: logs why the flags file was skipped" "$(<"$enc_root/skipped.log")"
+fi
+chmod 644 "$enc_chromium"
+
+# The Chromium launcher drops whole-line comments and parses quotes with xargs.
 enc_cases=(
   '--enable-features="OverlayScrollbar,AcceleratedVideoEncoder"|--enable-features=OverlayScrollbar'
   '--enable-features=OverlayScrollbar,"AcceleratedVideoEncoder"|--enable-features=OverlayScrollbar'
   '--enable-features=OverlayScrollbar,Accel"erated"VideoEncoder|--enable-features=OverlayScrollbar'
-  '--enable-features="A B",AcceleratedVideoEncoder|--enable-features="A B"'
+  "--enable-features=\"A B\",AcceleratedVideoEncoder|--enable-features='A B'"
   '--enable-features=AcceleratedVideoEncoder<Trial,OverlayScrollbar|--enable-features=OverlayScrollbar'
   '--enable-features=Other:X,AcceleratedVideoEncoder|--enable-features=Other:X'
   '--enable-features=OverlayScrollbar # keep AcceleratedVideoEncoder note|--enable-features=OverlayScrollbar # keep AcceleratedVideoEncoder note'
   '--load-extension="/a #b" --enable-features=AcceleratedVideoEncoder|--load-extension="/a #b"'
   '--ozone-platform=wayland --enable-features=AcceleratedVideoEncoder --disable-gpu|--ozone-platform=wayland --disable-gpu'
-  '--enable-features=AcceleratedVideoEncoder # note|# note'
+  '--enable-features=AcceleratedVideoEncoder # note|\# note'
   '--enable-features=X,AcceleratedVideoEncoder --enable-features=Y,AcceleratedVideoEncoder|--enable-features=X --enable-features=Y'
   '"--enable-features=AcceleratedVideoEncoder"|'
   "'--enable-features=AcceleratedVideoEncoder'|"
-  '"--enable-features=OverlayScrollbar,AcceleratedVideoEncoder" --ozone-platform=wayland|"--enable-features=OverlayScrollbar" --ozone-platform=wayland'
+  '"--enable-features=OverlayScrollbar,AcceleratedVideoEncoder" --ozone-platform=wayland|--enable-features=OverlayScrollbar --ozone-platform=wayland'
   '"--enable-features=AcceleratedVideoEncoder" --disable-gpu|--disable-gpu'
 )
 for entry in "${enc_cases[@]}"; do

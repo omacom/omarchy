@@ -16,12 +16,6 @@ feature=AcceleratedVideoEncoder
 flags_files=(chromium chrome microsoft-edge-stable brave brave-origin)
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-# Set by the rewrite helpers.
-tokens=()
-rebuilt_token=""
-rebuilt_live=""
-seen_enable=0
-
 mode=on
 if omarchy-hw-pci --class 03 '1002:*'; then
   mode=off
@@ -55,105 +49,55 @@ parser_for() {
   esac
 }
 
-# Split "$1" into live and comment. A '#' starts a comment only outside quotes
-# and at a word boundary, which is what the launchers' own parsers honor.
-split_comment() {
-  local line=$1 ch quote="" i
+# Save the raw token beside the word xargs will pass to Chromium.
+tokenize() {
+  local LC_ALL=C line=$1 ch quote="" word="" start=0 i
+  tokens=()
+  shell_words=()
   for ((i = 0; i < ${#line}; i++)); do
     ch=${line:i:1}
     if [[ -n $quote ]]; then
-      [[ $ch == "$quote" ]] && quote=""
+      if [[ $ch == "$quote" ]]; then
+        quote=""
+      else
+        word+=$ch
+      fi
       continue
     fi
     case $ch in
     '"' | "'") quote=$ch ;;
-    '#')
-      if ((i == 0)) || [[ ${line:i-1:1} == [[:space:]] ]]; then
-        live=${line:0:i}
-        comment=${line:i}
-        live=${live%"${live##*[![:space:]]}"}
-        return
-      fi
+    '\')
+      ((i + 1 < ${#line})) || return 1
+      ((i += 1))
+      word+=${line:i:1}
       ;;
+    ' ' | $'\t')
+      if ((i > start)); then
+        tokens+=("${line:start:i-start}")
+        shell_words+=("$word")
+        word=""
+      fi
+      start=$((i + 1))
+      ;;
+    *) word+=$ch ;;
     esac
   done
-  live=$line
-  comment=""
+  [[ -z $quote ]] || return 1
+  if ((i > start)); then
+    tokens+=("${line:start:i-start}")
+    shell_words+=("$word")
+  fi
 }
 
-# Split "$1" into tokens, keeping each token's quotes (shell parser).
-tokenize() {
-  local line=$1 ch quote="" token="" have=0 i
-  tokens=()
-  for ((i = 0; i < ${#line}; i++)); do
-    ch=${line:i:1}
-    if [[ -n $quote ]]; then
-      [[ $ch == "$quote" ]] && quote=""
-      token+=$ch
-      continue
-    fi
-    case $ch in
-    '"' | "'")
-      quote=$ch
-      token+=$ch
-      have=1
-      ;;
-    [[:space:]])
-      if ((have)); then
-        tokens+=("$token")
-        token=""
-        have=0
-      fi
-      ;;
-    *)
-      token+=$ch
-      have=1
-      ;;
-    esac
-  done
-  ((have)) && tokens+=("$token")
-}
-
-# Remove the quotes and backslashes a shell-style word parser takes off, which
-# is what xargs does to the Chromium launcher's flags. The words and line
-# parsers pass them through literally, so they must not use this.
-unquote_shell() {
-  local s=$1 out="" quote="" ch i
-  for ((i = 0; i < ${#s}; i++)); do
-    ch=${s:i:1}
-    if [[ -n $quote ]]; then
-      if [[ $ch == "$quote" ]]; then
-        quote=""
-      elif [[ $ch == '\' && $quote == '"' ]]; then
-        ((i += 1))
-        out+=${s:i:1}
-      else
-        out+=$ch
-      fi
-    else
-      case $ch in
-      '"' | "'") quote=$ch ;;
-      '\')
-        ((i += 1))
-        out+=${s:i:1}
-        ;;
-      *) out+=$ch ;;
-      esac
-    fi
-  done
-  printf '%s' "$out"
-}
-
-# Put a word xargs split on whitespace back together.
 quote_shell_word() {
-  local s=$1
-  [[ $s == *[[:space:]]* ]] || {
-    printf '%s' "$s"
-    return
-  }
-  s=${s//\\/\\\\}
-  s=${s//\"/\\\"}
-  printf '"%s"' "$s"
+  local word=$1
+  if [[ $word == *[[:space:]\"\'\\]* ]]; then
+    # xargs takes backslashes literally inside quotes.
+    word=${word//\'/\'\\\'\'}
+    printf "'%s'" "$word"
+  else
+    printf '%s' "$word"
+  fi
 }
 
 # Rewrite one --enable-features= token into rebuilt_token, and keep seen_enable
@@ -165,12 +109,6 @@ rewrite_feature_token() {
 
   value=${token#--enable-features=}
 
-  # xargs hands Chromium this value with the quotes and escapes removed, and
-  # Chromium then splits the result on commas. The other launchers keep both,
-  # so a quoted name there stays part of the name and never matches.
-  [[ $parser == shell ]] && value=$(unquote_shell "$value")
-
-  present=0
   kept=()
   IFS=, read -ra parts <<<"$value"
   for item in "${parts[@]}"; do
@@ -209,117 +147,77 @@ rewrite_feature_token() {
     return
   fi
 
-  # A kept name with a space in it has to stay one word for xargs again.
-  if [[ $parser == shell ]]; then
-    for item in "${!kept[@]}"; do
-      kept[item]=$(quote_shell_word "${kept[item]}")
-    done
-  fi
   out=$(IFS=,; printf '%s' "${kept[*]}")
   rebuilt_token="--enable-features=$out"
   seen_enable=1
 }
 
-# Rewrite one live part of a line into rebuilt_live.
+# Rewrite only the enable-features arguments, keeping other tokens as written.
 rewrite_live() {
-  local token inner rebuilt quote
-  local -a out
-  # The caller's IFS must survive: set_feature keeps parsing later lines.
+  local line=$1 token word i changed=0 rebuilt_token
+  local -a tokens=() shell_words=() out=()
   local IFS=' '
+  rebuilt_live=$line
 
   case $parser in
-  line)
-    if [[ $* == --enable-features=* ]]; then
-      rewrite_feature_token "$*"
-      rebuilt_live=$rebuilt_token
-    else
-      rebuilt_live=$*
-    fi
-    return
-    ;;
-  words)
-    # The unquoted expansion in the launcher splits on every whitespace
-    # character, tabs included.
-    IFS=$' \t\n' read -ra tokens <<<"$*"
-    ;;
-  *)
-    tokenize "$*"
-    ;;
+  line) tokens=("$line") ;;
+  words) IFS=$' \t\n' read -ra tokens <<<"$line" ;;
+  shell) tokenize "$line" || return 0 ;;
   esac
 
-  out=()
-  for token in "${tokens[@]}"; do
-    inner=$token
-    quote=""
-    # The shell launcher runs the line through xargs, which strips quotes a
-    # whole argument was wrapped in: "--enable-features=X" reaches Chromium as
-    # a switch. Rewrite the inner text and put the same quotes back.
-    if [[ $parser == shell && ${#token} -ge 2 && ( $token == \"*\" || $token == \'*\' ) ]]; then
-      quote=${token:0:1}
-      inner=${token:1:${#token}-2}
-    fi
+  for i in "${!tokens[@]}"; do
+    token=${tokens[i]}
+    word=$token
+    [[ $parser == shell ]] && word=${shell_words[i]}
 
-    if [[ $inner == --enable-features=* ]]; then
-      rewrite_feature_token "$inner"
-      [[ -z $rebuilt_token ]] && continue
-      rebuilt=$rebuilt_token
-      [[ -n $quote ]] && rebuilt="$quote$rebuilt$quote"
-      out+=("$rebuilt")
-    else
-      out+=("$token")
-    fi
-  done
-  IFS=' '; rebuilt_live="${out[*]}"
-}
-
-set_feature() {
-  local conf=$1 parser line live comment has_switch=0 file_changed=0 tmp
-
-  parser=$(parser_for "$conf")
-  [[ -f $conf ]] || return 0
-
-  seen_enable=0
-  tmp=$(mktemp) || return 1
-  while IFS= read -r line || [[ -n $line ]]; do
-    line=${line%$'\r'}
-
-    if [[ $parser == line ]]; then
-      # One line is one argument, and only a whole-line comment is skipped.
-      if [[ $line =~ ^[[:space:]]*(#|$) ]]; then
-        printf '%s\n' "$line"
-        continue
-      fi
-      live=$line
-      comment=""
-    elif [[ $parser == words ]]; then
-      # Chrome and Edge pass the unquoted value through the shell, so only a
-      # line that starts with '#' is a comment and quotes stay literal.
-      if [[ $line == '#'* ]]; then
-        printf '%s\n' "$line"
-        continue
-      fi
-      live=$line
-      comment=""
-    else
-      split_comment "$line"
-    fi
-
-    if [[ $live == *--enable-features=* ]]; then
+    if [[ $word == --enable-features=* ]]; then
       has_switch=1
-      rewrite_live "$live"
-      if [[ $rebuilt_live != "$live" ]]; then
-        file_changed=1
-        line=$rebuilt_live
-        if [[ -n $comment ]]; then
-          if [[ -n $rebuilt_live ]]; then
-            line+=" $comment"
-          else
-            line=$comment
-          fi
+      rewrite_feature_token "$word"
+      if [[ $rebuilt_token != "$word" ]]; then
+        changed=1
+        [[ -n $rebuilt_token ]] || continue
+        if [[ $parser == shell ]]; then
+          token="--enable-features=$(quote_shell_word "${rebuilt_token#--enable-features=}")"
+        else
+          token=$rebuilt_token
         fi
       fi
     fi
+    out+=("$token")
+  done
+  if ((changed)); then
+    # Keep a formerly inline hash from turning the rest into a comment.
+    if [[ $parser == shell && ${out[0]-} == '#'* ]]; then
+      out[0]="\\${out[0]}"
+    fi
+    rebuilt_live="${out[*]}"
+  fi
+}
 
+set_feature() {
+  local conf=$1 parser line has_switch=0 file_changed=0 tmp seen_enable=0 rebuilt_live
+
+  parser=$(parser_for "$conf")
+  [[ -f $conf ]] || return 0
+  if [[ ! -r $conf ]]; then
+    printf 'Skipped %s: the file is not readable\n' "$conf" >&2
+    return 0
+  fi
+
+  tmp=$(mktemp) || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%$'\r'}
+    if [[ $parser != words && $line =~ ^[[:space:]]*(#|$) ]] ||
+      [[ $parser == words && $line == '#'* ]]; then
+      printf '%s\n' "$line"
+      continue
+    fi
+
+    rewrite_live "$line"
+    if [[ $rebuilt_live != "$line" ]]; then
+      file_changed=1
+      line=$rebuilt_live
+    fi
     if [[ -n $line ]]; then
       printf '%s\n' "$line"
     fi
