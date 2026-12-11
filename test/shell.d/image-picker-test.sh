@@ -182,6 +182,16 @@ assert(!reveal.layoutSettled, 'settle does nothing once the picker is closed')
 assertEqual(typeof picker.parseThemeNames, 'function', 'image picker model parses extra theme listings')
 assertDeepEqual(picker.parseThemeNames('fjord\ngiants\n\nspace\n'), ['fjord', 'giants', 'space'], 'image picker parses extra theme names one per line')
 assertDeepEqual(picker.parseThemeNames(''), [], 'image picker parses an empty extra theme listing')
+
+const extraThemesCommandFn = imagePickerQml.match(/function extraThemesCommand\(path\) \{[\s\S]*?\n  \}/)[0]
+const extraThemesCommandCtx = {}
+require('vm').runInNewContext(extraThemesCommandFn, extraThemesCommandCtx)
+const catalogTmp = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'omarchy-theme-catalog-'))
+const absentCatalog = extraThemesCommandCtx.extraThemesCommand(require('path').join(catalogTmp, 'missing'))
+const absentCatalogResult = require('child_process').spawnSync(absentCatalog[0], absentCatalog.slice(1), { encoding: 'utf8' })
+assertEqual(absentCatalogResult.status, 0, 'a missing user theme directory is a successful empty catalog')
+assertEqual(absentCatalogResult.stdout, '', 'a missing user theme directory lists no extra themes')
+fs.rmSync(catalogTmp, { recursive: true, force: true })
 assert(picker.canDeleteTheme('fjord', ['fjord', 'giants']), 'an extra theme can be deleted from the picker')
 assert(picker.canDeleteTheme('nord', ['fjord', 'giants'], ['nord']), 'a bundled theme can be hidden from the picker')
 assert(!picker.canDeleteTheme('', ['fjord']), 'no selection cannot be deleted from the picker')
