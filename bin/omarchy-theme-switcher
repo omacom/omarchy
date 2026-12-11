@@ -16,6 +16,7 @@ OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
 HIDDEN_THEMES_PATH="$HOME/.config/omarchy/hidden-themes"
 CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/theme-selector"
 preview_dir="$CACHE_PATH/previews"
+fallback_preview="$OMARCHY_PATH/default/omarchy/theme-preview.png"
 fast_signature_file="$CACHE_PATH/fast-signature"
 
 mkdir -p "$preview_dir"
@@ -95,6 +96,10 @@ if [[ ! -f $fast_signature_file ]] || ! cmp -s "$fast_signature_file" <(printf '
 
     if [[ -z $preview ]]; then
       preview=$(find_preview "$OMARCHY_THEMES_PATH/$theme_name")
+    fi
+
+    if [[ -z $preview && -f $fallback_preview ]]; then
+      preview="$fallback_preview"
     fi
 
     add_theme_preview "$theme_name" "$preview"

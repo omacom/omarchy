@@ -243,3 +243,19 @@ HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-theme-list" |
   fail "a restored bundled theme is missing from the list"
 preview_names | grep -Eq '^tokyo-night\.' || fail "a restored bundled theme is missing from the picker"
 pass "a bundled theme can be hidden and restored without changing its files"
+
+# The image-based theme picker still needs a removable row when an otherwise
+# valid theme has no preview or background image.
+switcher_root="$test_tmp/switcher-omarchy"
+switcher_home="$test_tmp/switcher-home"
+switcher_cache="$test_tmp/switcher-cache"
+mkdir -p "$switcher_root/themes" "$switcher_root/default/omarchy" "$switcher_home/.config/omarchy/themes/colors-only"
+ln -s "$ROOT/default/omarchy/theme-preview.png" "$switcher_root/default/omarchy/theme-preview.png"
+printf '[accent]\nprimary = "#88c0a0"\n' >"$switcher_home/.config/omarchy/themes/colors-only/colors.toml"
+theme_rows=$(HOME="$switcher_home" OMARCHY_PATH="$switcher_root" XDG_CACHE_HOME="$switcher_cache" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-switcher" --print-rows) || fail "theme switcher lists an image-free user theme"
+fallback_row="$switcher_cache/omarchy/theme-selector/previews/colors-only.png"
+grep -Fq "$fallback_row" <<<"$theme_rows" || fail "image-free user theme appears in the removal picker" "$theme_rows"
+[[ $(readlink -f "$fallback_row") == "$ROOT/default/omarchy/theme-preview.png" ]] || fail "image-free user theme uses the neutral fallback preview"
+
+pass "an image-free user theme remains visible in the removal picker"
