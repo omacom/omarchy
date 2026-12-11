@@ -227,6 +227,10 @@ min)
   cat "$(catalog_file catalog.min.json)"
   ;;
 full)
+  # Previews are resolved from the minimal catalog, so a forced refresh brings
+  # that one along: otherwise a theme added or moved since stays without its
+  # new preview until the smaller cache goes stale on its own.
+  (( REFRESH )) && catalog_file catalog.min.json >/dev/null
   cat "$(catalog_file catalog.json)"
   ;;
 entry)

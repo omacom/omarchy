@@ -3,6 +3,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "ThemeCatalog.js" as ThemeCatalog
 
@@ -65,13 +66,13 @@ Item {
 
   // The [menu] surface tokens, so the browser looks like the desktop it is
   // about to change.
-  property color background: Color.menu.background
-  property color foreground: Color.menu.text
-  property color border: Color.menu.border
+  property color background: Commons.Color.menu.background
+  property color foreground: Commons.Color.menu.text
+  property color border: Commons.Color.menu.border
   property var borderSpec: Border.surfaceSpec("menu", "border", border, Math.max(1, Style.space(2)))
-  property color scrim: Color.menu.scrim
-  property color selectedBackground: Color.menu.selectedBackground
-  property color accent: Color.menu.selectedText
+  property color scrim: Commons.Color.menu.scrim
+  property color selectedBackground: Commons.Color.menu.selectedBackground
+  property color accent: Commons.Color.menu.selectedText
   property color hairline: Util.alpha(foreground, 0.12)
   property color fieldBackground: Util.alpha(foreground, 0.04)
   readonly property int cornerRadius: Style.cornerRadius
@@ -313,9 +314,17 @@ Item {
     tileProc.running = true
   }
 
-  function requestPreview(name) {
-    if (!name || root.previewPaths["full:" + name]) return
-    previewProc.command = [root.omarchyPath + "/bin/omarchy-theme-catalog", "--previews", "--size", "1200", name]
+  // The large preview is held per theme, and a theme that moved to a new
+  // commit has a new one: the cached file is named after its commit, so a path
+  // for another commit is an old picture rather than this one.
+  function fullPreview(theme) {
+    var path = root.previewPaths["full:" + theme.name] || ""
+    return path && theme.commit && path.indexOf("/" + theme.commit + "-") !== -1 ? path : ""
+  }
+
+  function requestPreview(theme) {
+    if (!theme || root.fullPreview(theme)) return
+    previewProc.command = [root.omarchyPath + "/bin/omarchy-theme-catalog", "--previews", "--size", "1200", theme.name]
     previewProc.running = true
   }
 
@@ -331,9 +340,9 @@ Item {
     return root.previewPaths["tile:" + name] || ""
   }
 
-  function previewFor(name) {
+  function previewFor(theme) {
     if (root.previewRevision < 0) return ""
-    return root.previewPaths["full:" + name] || root.previewPaths["tile:" + name] || ""
+    return root.fullPreview(theme) || root.previewPaths["tile:" + theme.name] || ""
   }
 
   function listedDate(addedAt) {
@@ -478,7 +487,7 @@ Item {
       "https://themes.omarchy.org/themes/" + root.current.name])
   }
 
-  onCurrentChanged: if (root.current) root.requestPreview(root.current.name)
+  onCurrentChanged: if (root.current) root.requestPreview(root.current)
 
   Process {
     id: catalogProc
@@ -575,6 +584,9 @@ Item {
       color: root.background
       borderSpec: root.borderSpec
       padding: root.contentMargin
+      // Right-to-left languages read the browser mirrored, grid and pane alike.
+      LayoutMirroring.enabled: I18n.rightToLeft
+      LayoutMirroring.childrenInherit: true
 
       MouseArea { anchors.fill: parent; onClicked: {} }
 
@@ -596,9 +608,9 @@ Item {
             else root.dismiss()
           } else if (Util.editsFilter(event, root.filters.search)) {
             root.setSearch(Util.editedFilter(event, root.filters.search))
-          } else if (event.key === Qt.Key_Left) {
+          } else if (Util.readingKey(event) === Qt.Key_Left) {
             root.move(-1, true)
-          } else if (event.key === Qt.Key_Right) {
+          } else if (Util.readingKey(event) === Qt.Key_Right) {
             root.move(1, true)
           } else if (event.key === Qt.Key_Up) {
             root.move(-root.columns, false)
@@ -1059,7 +1071,7 @@ Item {
 
                 Image {
                   anchors.fill: parent
-                  source: root.current ? root.previewFor(root.current.name) : ""
+                  source: root.current ? root.previewFor(root.current) : ""
                   fillMode: Image.PreserveAspectCrop
                   asynchronous: true
                   cache: false
