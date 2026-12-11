@@ -13,9 +13,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-awk '
+awk -v efi="$test_tmp/efi" '
   /^[a-z_]+\(\) \{/ { copying = 1 }
-  copying { print }
+  copying {
+    sub(/-d \/sys\/firmware\/efi /, "-d \"" efi "\" ")
+    print
+  }
   /^}/ { copying = 0 }
 ' "$ROOT/bin/omarchy-boot-switch" >"$test_tmp/functions"
 
@@ -168,6 +171,22 @@ pass "the ESP space check counts the installed kernels"
 
 [[ -z $(run 'cmdline_values "$1/no-such-file"') ]] || fail "a missing Limine config has no command line"
 pass "a missing Limine config reads as no command line"
+
+new_esp
+out=$(run '
+  PARTITIONS_ERROR="No EFI system partition found."
+  omarchy-hw-aarch64-apple() { return 1; }
+  omarchy-hw-x86() { return 0; }
+  omarchy-pkg-present() { return 1; }
+  omarchy-cmd-present() { return 0; }
+  findmnt() { printf "btrfs /@\n"; }
+  run_preflight
+') && fail "preflight refuses a BIOS boot" "$out"
+bios_reason=$(grep -F 'boots in BIOS mode' <<<"$out" || true)
+[[ $bios_reason == *"Stay on Limine"* && $bios_reason == *"UEFI firmware"* &&
+  $bios_reason == *"reinstall"* && $bios_reason != *"MBR"* ]] ||
+  fail "the BIOS refusal recommends Limine and explains what switching needs" "$out"
+pass "the BIOS refusal recommends Limine and explains what switching needs"
 
 # Preflight requires a GPT partition table on the ESP disk: MBR (dos), other
 # non-GPT schemes, and unreadable partition table types are refused before
