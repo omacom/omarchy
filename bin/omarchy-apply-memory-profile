@@ -45,14 +45,18 @@ clamp() { # value min max
 }
 
 # Replace dest only when content changed, via same-directory temp file + mv.
+# Sets last_write_changed=1 when dest was created or updated, else 0.
+last_write_changed=0
 write_atomic() {
   local dest=$1 content=$2 tmp
+  last_write_changed=0
   if [[ -f $dest ]] && [[ $(<"$dest") == "$content" ]]; then
     return 0
   fi
   mkdir -p "$(dirname "$dest")" || return 1
   tmp=$(mktemp "$(dirname "$dest")/.$(basename "$dest").XXXXXX") || return 1
   if printf '%s\n' "$content" >"$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$dest"; then
+    last_write_changed=1
     return 0
   fi
   rm -f "$tmp"
@@ -65,21 +69,28 @@ write_or_die() {
 
 # Drop a stale drop-in and its directory, so every profile leaves a fresh-boot tree.
 remove_conf() {
-  rm -f "$1"
+  last_write_changed=0
+  if [[ -e $1 || -L $1 ]]; then
+    rm -f "$1"
+    last_write_changed=1
+  fi
   rmdir "$(dirname "$1")" 2>/dev/null || true
 }
 
-# MemoryLow systemd resolves for user.slice from its drop-ins: /etc and /run merge by
-# basename (/etc wins), files apply in name order, an empty file or a symlink to
-# /dev/null masks a drop-in, and the last assignment wins. Prints nothing if none sets it.
-user_slice_memory_low() {
+# MemoryLow systemd resolves for a slice from its drop-in dirs (e.g. user.slice.d, or
+# user-.slice.d plus user-<uid>.slice.d): /etc and /run merge by basename (/etc wins,
+# later dirs win), files apply in name order, an empty file or a symlink to /dev/null
+# masks a drop-in, and the last assignment wins. Prints nothing if none sets it.
+slice_memory_low() {
   local -A chosen=()
-  local dir file name
-  for dir in "$system_runtime_dir" "$system_etc_dir"; do
-    for file in "$dir"/user.slice.d/*.conf; do
-      if [[ -e $file || -L $file ]]; then
-        chosen[${file##*/}]=$file
-      fi
+  local sub dir file name
+  for sub in "$@"; do
+    for dir in "$system_runtime_dir" "$system_etc_dir"; do
+      for file in "$dir/$sub"/*.conf; do
+        if [[ -e $file || -L $file ]]; then
+          chosen[${file##*/}]=$file
+        fi
+      done
     done
   done
   (( ${#chosen[@]} > 0 )) || return 0
@@ -89,6 +100,10 @@ user_slice_memory_low() {
     fi
   done < <(printf '%s\n' "${!chosen[@]}" | LC_ALL=C sort) |
     awk '/^\[/ { in_slice = ($0 == "[Slice]") } in_slice && /^MemoryLow=/ { v = substr($0, 11) } END { print v }'
+}
+
+user_slice_memory_low() {
+  slice_memory_low user.slice.d
 }
 
 # 1 when / is rotational or MMC/eMMC (seen through LUKS/device-mapper), else 0.
@@ -181,8 +196,17 @@ vm.swappiness = $swappiness
 vm.dirty_background_bytes = $(( dirty_bg_mib * 1024 * 1024 ))
 vm.dirty_bytes = $(( dirty_mib * 1024 * 1024 ))"
 
+# If systemd-sysctl.service already ran (e.g. Try Omarchy or a late user@.service
+# fallback), writing /run/sysctl.d alone is too late: apply in full boot precedence
+# order so /etc/sysctl.d overrides still win.
+if [[ $sysctl_dir == /run/sysctl.d || ${OMARCHY_APPLY_LIVE:-} == 1 ]] &&
+  systemctl is-active --quiet systemd-sysctl.service 2>/dev/null; then
+  sysctl --system >/dev/null 2>&1 || true
+fi
+
 # memory.low is bounded by the smallest ancestor, so set it on every level down to
 # session.slice; 90- sorts after the shipped 10-/20-omarchy-memory.conf fallbacks.
+system_dropin_changed=0
 for dropin in \
   "$system_runtime_dir/user.slice.d:Slice" \
   "$system_runtime_dir/user-.slice.d:Slice" \
@@ -191,6 +215,9 @@ for dropin in \
     "$header
 [${dropin##*:}]
 MemoryLow=${low_mib}M"
+  if (( last_write_changed == 1 )) && [[ ${dropin%%:*} != */user.slice.d ]]; then
+    system_dropin_changed=1
+  fi
 done
 # MemorySwapMax=0 stays in the shipped 10-omarchy.conf, so a local drop-in can still lift it.
 write_or_die "$user_runtime_dir/session.slice.d/90-memory-profile.conf" \
@@ -206,6 +233,24 @@ if [[ $system_runtime_dir == /run/systemd/system || ${OMARCHY_APPLY_LIVE:-} == 1
   if [[ -n $effective_low ]]; then
     systemctl set-property --runtime user.slice "MemoryLow=${effective_low}" 2>/dev/null || true
   fi
+fi
+
+# On a late start (e.g. Try Omarchy where user@.service pulls this service in after
+# early boot), PID 1 has already loaded user@<uid>.service and user-<uid>.slice with
+# the 768M fallback before /run drop-ins existed. Reload systemd so queued
+# user@<uid>.service units pick them up, and update any already-active user-*.slice.
+if [[ $system_runtime_dir == /run/systemd/system || ${OMARCHY_APPLY_LIVE:-} == 1 ]] &&
+  systemctl is-active --quiet systemd-sysctl.service 2>/dev/null; then
+  if (( system_dropin_changed == 1 )); then
+    systemctl daemon-reload 2>/dev/null || true
+  fi
+  while read -r active_user_slice _; do
+    [[ $active_user_slice == user-*.slice ]] || continue
+    effective_user_low=$(slice_memory_low user-.slice.d "${active_user_slice}.d")
+    if [[ -n $effective_user_low ]]; then
+      systemctl set-property --runtime "$active_user_slice" "MemoryLow=${effective_user_low}" 2>/dev/null || true
+    fi
+  done < <(systemctl list-units --type=slice --state=active --plain --no-legend 'user-*.slice' 2>/dev/null || true)
 fi
 
 # Named like the retired omarchy-high-memory drop-in, so an existing /etc or ~/.config
@@ -228,6 +273,13 @@ if (( swap_limit_pct > 0 )); then
 SwapUsedLimit=${swap_limit_pct}%"
 else
   remove_conf "$oomd_conf"
+fi
+if (( last_write_changed == 1 )) &&
+  [[ $oomd_runtime_dir == /run/systemd/oomd.conf.d || ${OMARCHY_APPLY_LIVE:-} == 1 ]] &&
+  systemctl is-active --quiet systemd-oomd.service 2>/dev/null; then
+  # Non-blocking so running inside omarchy-memory-profile.service (ordered
+  # Before=systemd-oomd.service) can never deadlock waiting on itself.
+  systemctl try-restart --no-block systemd-oomd.service 2>/dev/null || true
 fi
 
 printf 'Memory profile: %s MiB RAM, swappiness %s, dirty %s/%s MiB%s, session %s MiB, %s, %s\n' \

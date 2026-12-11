@@ -256,15 +256,30 @@ etc_system="$test_tmp/etc-system"
 mkdir -p "$live_bin"
 cat >"$live_bin/systemctl" <<SH
 #!/bin/bash
-echo "\$*" >>"$live_calls"
+echo "systemctl \$*" >>"$live_calls"
+if [[ \$1 == is-active ]]; then
+  unit=\${*: -1}
+  if [[ " \${STUB_INACTIVE_UNITS:-} " == *" \$unit "* ]]; then
+    exit 3
+  fi
+elif [[ \$1 == list-units ]]; then
+  for unit in \${STUB_ACTIVE_USER_SLICES:-}; do
+    echo "\$unit loaded active active User Slice"
+  done
+fi
 exit 0
 SH
-chmod +x "$live_bin/systemctl"
+cat >"$live_bin/sysctl" <<SH
+#!/bin/bash
+echo "sysctl \$*" >>"$live_calls"
+exit 0
+SH
+chmod +x "$live_bin/systemctl" "$live_bin/sysctl"
 run_live() {
   : >"$live_calls"
   PATH="$live_bin:$PATH" OMARCHY_APPLY_LIVE=1 OMARCHY_SYSTEM_ETC_DIR="$etc_system" run_profile
 }
-live_property() { grep -E '^set-property' "$live_calls" || true; }
+live_property() { sed -n 's/^systemctl \(set-property.*\)/\1/p' "$live_calls"; }
 
 reset_state
 rm -rf "$etc_system"
@@ -295,8 +310,87 @@ pass "masks and same-name drop-ins resolve like systemd: /dev/null masks, /etc b
 rm -rf "$etc_system/user.slice.d"
 : >"$live_calls"
 PATH="$live_bin:$PATH" run_profile
-[[ ! -s $live_calls ]] || fail "without OMARCHY_APPLY_LIVE a test run never touches systemctl" "$(<"$live_calls")"
-pass "a run with overridden directories never calls systemctl"
+[[ ! -s $live_calls ]] || fail "without OMARCHY_APPLY_LIVE a test run never touches systemctl or sysctl" "$(<"$live_calls")"
+pass "a run with overridden directories never calls systemctl or sysctl"
+
+# --- Live sysctl, oomd, and daemon-reload (Try Omarchy / late start) ---------
+
+reset_state
+set_ram_gib 8
+run_live
+grep -Fqx 'sysctl --system' "$live_calls" ||
+  fail "late start with active systemd-sysctl applies sysctl --system" "$(<"$live_calls")"
+grep -Fqx 'systemctl daemon-reload' "$live_calls" ||
+  fail "late start with active systemd-sysctl reloads systemd so queued user@.service sees drop-ins" "$(<"$live_calls")"
+pass "late start applies sysctl --system and daemon-reload when systemd-sysctl.service is active"
+
+# Running a second time with unchanged drop-ins does not re-trigger daemon-reload.
+run_live
+! grep -Fqx 'systemctl daemon-reload' "$live_calls" ||
+  fail "re-running with unchanged drop-ins skips daemon-reload" "$(<"$live_calls")"
+pass "unchanged user drop-ins skip redundant daemon-reload"
+
+# Already-active user-<uid>.slice gets set-property --runtime too.
+reset_state
+set_ram_gib 16
+STUB_ACTIVE_USER_SLICES="user-1000.slice" run_live
+grep -Fqx "systemctl set-property --runtime user-1000.slice MemoryLow=${r16}M" "$live_calls" ||
+  fail "active user-1000.slice receives live MemoryLow" "$(<"$live_calls")"
+pass "active user-<uid>.slice receives live MemoryLow"
+
+# Early boot (systemd-sysctl.service inactive): neither sysctl --system nor daemon-reload runs.
+reset_state
+set_ram_gib 8
+STUB_INACTIVE_UNITS="systemd-sysctl.service" run_live
+! grep -Fqx 'sysctl --system' "$live_calls" ||
+  fail "early boot with inactive systemd-sysctl skips sysctl --system" "$(<"$live_calls")"
+! grep -Fqx 'systemctl daemon-reload' "$live_calls" ||
+  fail "early boot with inactive systemd-sysctl skips daemon-reload" "$(<"$live_calls")"
+pass "early boot skips sysctl --system and daemon-reload when systemd-sysctl.service is inactive"
+
+# Late start with active systemd-oomd.service: try-restart only when 20-memory-profile.conf changes.
+reset_state
+set_ram_gib 64
+cat >"$swaps" <<'SWAPS'
+Filename				Type		Size		Used		Priority
+/dev/zram0                              partition	8388604		0		100
+/swap/swapfile                          file		63543040	0		0
+SWAPS
+run_live
+grep -Fqx 'systemctl try-restart --no-block systemd-oomd.service' "$live_calls" ||
+  fail "creating 20-memory-profile.conf with active systemd-oomd runs try-restart --no-block" "$(<"$live_calls")"
+run_live
+! grep -Fq 'try-restart' "$live_calls" ||
+  fail "re-running with unchanged 20-memory-profile.conf does not restart systemd-oomd" "$(<"$live_calls")"
+: >"$swaps"
+run_live
+grep -Fqx 'systemctl try-restart --no-block systemd-oomd.service' "$live_calls" ||
+  fail "removing 20-memory-profile.conf with active systemd-oomd runs try-restart --no-block" "$(<"$live_calls")"
+run_live
+! grep -Fq 'try-restart' "$live_calls" ||
+  fail "re-running zram-only when 20-memory-profile.conf was already absent does not restart systemd-oomd" "$(<"$live_calls")"
+pass "systemd-oomd try-restart --no-block runs only when 20-memory-profile.conf changes"
+
+# Early boot (systemd-oomd.service inactive) with disk swap present: try-restart is not called.
+reset_state
+set_ram_gib 64
+cat >"$swaps" <<'SWAPS'
+Filename				Type		Size		Used		Priority
+/dev/zram0                              partition	8388604		0		100
+/swap/swapfile                          file		63543040	0		0
+SWAPS
+STUB_INACTIVE_UNITS="systemd-oomd.service" run_live
+! grep -Fq 'try-restart' "$live_calls" ||
+  fail "early boot with inactive systemd-oomd skips try-restart" "$(<"$live_calls")"
+pass "early boot skips systemd-oomd try-restart when systemd-oomd.service is inactive"
+
+# Default test mode (OMARCHY_APPLY_LIVE unset, custom temp dirs) with disk swap and active stubs.
+: >"$live_calls"
+PATH="$live_bin:$PATH" run_profile
+if grep -Eq '^(sysctl --system|systemctl (try-restart|daemon-reload))' "$live_calls"; then
+  fail "without OMARCHY_APPLY_LIVE neither sysctl --system, daemon-reload, nor try-restart is called" "$(<"$live_calls")"
+fi
+pass "default test mode never invokes sysctl --system, daemon-reload, or systemd-oomd try-restart"
 reset_state
 
 # --- Stale state -------------------------------------------------------------
