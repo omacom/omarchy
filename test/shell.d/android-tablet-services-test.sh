@@ -55,3 +55,28 @@ if failures:
 PY
 
 pass "Android tablet services stop while idle"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf -- "$test_tmp"' EXIT
+
+firmware_path="$test_tmp/firmware-path"
+loader="$test_tmp/load-modules.sh"
+sed "s|/sys/module/firmware_class/parameters/path|$firmware_path|" \
+  "$ROOT/default/android/xring-o3/usr/lib/loa/load-modules.sh" >"$loader"
+
+run_loader() {
+  # Stop at the first module load so the test only exercises the firmware path.
+  bash -c 'modprobe() { exit 0; }; source "$1"' bash "$loader"
+}
+
+printf '%s' /opt/vendor-firmware >"$firmware_path"
+run_loader
+cmp -s "$firmware_path" <(printf '%s' /opt/vendor-firmware) ||
+  fail "XRING module loading preserves a custom firmware path"
+pass "XRING module loading preserves a custom firmware path"
+
+: >"$firmware_path"
+run_loader
+cmp -s "$firmware_path" <(printf '%s' /usr/lib/firmware) ||
+  fail "XRING sets the default firmware path without a trailing newline"
+pass "XRING sets the default firmware path without a trailing newline"

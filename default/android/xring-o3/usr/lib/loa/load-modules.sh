@@ -1,7 +1,10 @@
 #!/bin/bash
 # Load XRING O3 second-stage modules (GPU, touch, keyboard, audio, Wi-Fi 7 / BT).
 set -u
-echo /usr/lib/firmware > /sys/module/firmware_class/parameters/path 2>/dev/null || true
+firmware_path=/sys/module/firmware_class/parameters/path
+if [[ -w $firmware_path ]] && current_path=$(<"$firmware_path") && [[ -z $current_path ]]; then
+  printf '%s' /usr/lib/firmware 2>/dev/null >"$firmware_path" || true
+fi
 
 # 1. GPU, audio, SPI touchscreen, pogo keyboard/touchpad, lid sensor
 for m in \
