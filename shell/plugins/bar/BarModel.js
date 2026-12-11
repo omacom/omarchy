@@ -19,6 +19,10 @@ function shouldTuck(autohide, revealed, dragActive, _widgetOpen) {
   return autohide === true && revealed !== true && dragActive !== true
 }
 
+function shouldTuckAfterDelay(autohide, interactionPending, barHovered, edgeHovered) {
+  return autohide === true && (interactionPending === true || (barHovered !== true && edgeHovered !== true))
+}
+
 function entrySettings(entry) {
   if (!isPlainObject(entry)) return {}
   var copy = {}
@@ -708,6 +712,7 @@ if (typeof module !== "undefined") {
     slotEdge: slotEdge,
     sections: sections,
     shouldTuck: shouldTuck,
+    shouldTuckAfterDelay: shouldTuckAfterDelay,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,
     entryId: entryId,

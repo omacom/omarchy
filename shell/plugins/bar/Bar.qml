@@ -1958,6 +1958,7 @@ Item {
     visible: cutoutWaitOver || !cutoutPending
     readonly property bool autohide: root.barConfig.autohide === true
     property bool revealed: false
+    property bool interactionPending: false
     readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive)
     readonly property bool parked: root.barHidden || tucked
     onAutohideChanged: revealed = false
@@ -1966,8 +1967,16 @@ Item {
       id: hideDelay
       interval: 180
       onTriggered: {
-        if (!barHover.hovered && !edgeHover.hovered) barWindow.revealed = false
+        var tuck = BarModel.shouldTuckAfterDelay(barWindow.autohide, barWindow.interactionPending, barHover.hovered, edgeHover.hovered)
+        barWindow.interactionPending = false
+        if (tuck) barWindow.revealed = false
       }
+    }
+
+    function noteInteraction() {
+      if (!autohide) return
+      interactionPending = true
+      hideDelay.restart()
     }
 
     // A tucked bar gives the space back. Once revealed, reserve its strip so
@@ -3558,7 +3567,11 @@ Item {
           return
         }
 
-        if (!root.pressModuleClickTarget(slot, mouse.button, mouse.x, mouse.y)) mouse.accepted = false
+        if (!root.pressModuleClickTarget(slot, mouse.button, mouse.x, mouse.y)) {
+          mouse.accepted = false
+        } else if (slot.window && slot.window.noteInteraction) {
+          slot.window.noteInteraction()
+        }
       }
     }
   }

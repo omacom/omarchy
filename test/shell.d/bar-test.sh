@@ -786,4 +786,12 @@ assertEqual(bar.shouldTuck(true, true, false, false), false,
   'a bar stays revealed while its pointer is over the strip')
 assertEqual(bar.shouldTuck(true, false, true, false), false,
   'a bar stays revealed while its widgets are being dragged')
+assertEqual(bar.shouldTuckAfterDelay(true, true, true, false), true,
+  'an interaction tucks the bar even while the pointer remains over a widget')
+assertEqual(bar.shouldTuckAfterDelay(true, false, false, false), true,
+  'the bar tucks after the pointer leaves')
+assertEqual(bar.shouldTuckAfterDelay(true, false, true, false), false,
+  'the bar remains revealed while the pointer rests on it')
+assertEqual(bar.shouldTuckAfterDelay(true, false, false, true), false,
+  'the bar remains revealed while the pointer rests on its edge trigger')
 JS
