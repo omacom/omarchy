@@ -158,10 +158,12 @@ for line in sys.stdin:
   result = {}
   if message["method"] == "account/rateLimits/read":
     result = {"rateLimits": {"planType": "pro", "primary": {"usedPercent": used, "windowDurationMins": 300}}}
+    result["rateLimits"]["credits"] = {"hasCredits": True, "balance": "12.34" if used == 40 else "0"}
   print(json.dumps({"id": message["id"], "result": result}), flush=True)
 PY
 
 record=$(run_collector "$home" codex)
+expect_jq "Only positive Codex credits follow the active account" '[.balance.currency, .balance.remaining, .accounts[].balance.remaining]' '["credits",12.34,12.34,null]' "$record"
 expect_jq "Codex record asks each account's own app-server" '[.accounts[] | {id, active, used: .limits[0].percent}]' \
   '[{"id":"main","active":true,"used":0.4},{"id":"side","active":false,"used":0.91}]' "$record"
 expect_jq "Codex record's own limits describe the active account" '.limits[0].percent' '0.4' "$record"
