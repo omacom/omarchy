@@ -544,21 +544,20 @@ class AudioCapture:
     cmd.append("-")
 
     frame_bytes = self.frame_samples * 2
-    proc: subprocess.Popen[bytes] | None = None
+    proc = subprocess.Popen(
+      cmd,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      bufsize=frame_bytes,
+    )
     try:
-      proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        bufsize=frame_bytes,
-      )
       self._proc = proc
       assert proc.stdout is not None
       while not self._stop.is_set():
         buf = bytearray()
-        while len(buf) < frame_bytes and not self._stop.is_set():
+        while len(buf) < frame_bytes:
           with self._read_lock:
-            if self._stop.is_set() or proc.stdout.closed:
+            if self._stop.is_set():
               return
             chunk = proc.stdout.read(frame_bytes - len(buf))
           if not chunk:
@@ -567,16 +566,7 @@ class AudioCapture:
         if len(buf) == frame_bytes:
           yield bytes(buf)
     finally:
-      if proc is not None:
-        if self._proc is proc:
-          self._proc = None
-        _terminate_proc(proc, timeout=0.5)
-        if proc.stdout is not None:
-          with self._read_lock:
-            try:
-              proc.stdout.close()
-            except OSError:
-              pass
+      self.stop()
 
   def request_stop(self) -> None:
     """Signal-safe non-blocking stop: terminate pw-record without waiting."""

@@ -1061,8 +1061,9 @@ try:
   cap_eof = AudioCapture(sample_rate=16000, frame_samples=8)
   got_frames = list(cap_eof.frames())
   assert len(got_frames) == 2 and all(len(f) == 16 for f in got_frames)
-  assert len(cap_procs) == 1 and cap_procs[0].returncode == 0
+  assert len(cap_procs) == 1 and cap_procs[0].returncode is not None, "AudioCapture did not reap pw-record at EOF"
   assert cap_procs[0].stdout is not None and cap_procs[0].stdout.closed, "AudioCapture leaked stdout FD on EOF"
+  assert list(cap_eof.frames()) == [] and len(cap_procs) == 1, "AudioCapture restarted after EOF"
 
   os.environ["TEST_PW_STREAM"] = "1"
   cap_stop = AudioCapture(sample_rate=16000, frame_samples=8)
