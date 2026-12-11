@@ -11,7 +11,9 @@ usage() {
 Usage: omarchy-setup-git [--name <name>] [--email <email>]
 
 Without options, asks for the name and email used for git commits and offers
-to sign in to GitHub. With either option, sets what was given and asks nothing.
+to sign in to GitHub with a token from its new-token page, opened with this
+computer's name and the scopes filled in. With either option, sets what was
+given and asks nothing.
 USAGE
 }
 
@@ -85,15 +87,41 @@ if [[ -f ~/.XCompose ]]; then
   omarchy-restart-xcompose >/dev/null 2>&1 || true
 fi
 
+# Signing in to GitHub brings the GitHub CLI, which isn't installed until then.
+# GitHub's new-token page opens with this computer's name and the scopes gh and
+# everyday work need already filled in, and no expiration so the sign-in lasts,
+# so signing in is generating the token and pasting it here instead of
+# answering gh's own run of questions.
+github_sign_in() {
+  local url="https://github.com/settings/tokens/new?description=$(uname -n)&scopes=repo,workflow,write:packages,read:org&default_expires_at=none"
+  local token
+
+  omarchy-pkg-add-curated github-cli
+
+  echo
+  omarchy-i18n gitSetup.ghTokenIntro
+  echo
+  # Only shown when there's no browser to open it in, as over SSH.
+  if [[ -z ${WAYLAND_DISPLAY:-} ]] || ! omarchy-launch-browser "$url" >/dev/null 2>&1; then
+    echo "$url"
+  fi
+  echo
+
+  token=$(gum input --no-show-help --password --placeholder "ghp_..." --prompt "$(omarchy-i18n gitSetup.ghTokenPrompt)" || true)
+  token=${token//[[:space:]]/}
+
+  if [[ -n $token ]]; then
+    gh auth login --hostname github.com --git-protocol https --with-token <<<"$token"
+    # A pasted token only signs gh in; git needs telling to ask gh for it.
+    gh auth setup-git --hostname github.com
+  fi
+}
+
 if (( interactive )); then
   echo
-  if omarchy-cmd-missing gh; then
-    omarchy-i18n gitSetup.ghMissing
-  # Only a gh that has signed in before is asked, as running the lazy shim installs it.
-  elif grep -qs "^github.com:" "${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}/hosts.yml" &&
-    gh auth status --hostname github.com >/dev/null 2>&1; then
+  if omarchy-cmd-present gh && gh auth status --hostname github.com >/dev/null 2>&1; then
     omarchy-i18n gitSetup.ghSignedIn
   elif gum confirm --no-show-help --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gitSetup.ghSignIn)"; then
-    gh auth login
+    github_sign_in
   fi
 fi

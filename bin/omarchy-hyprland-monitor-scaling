@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Show, set, or adjust a Hyprland monitor's scaling (the focused one by default)
-# omarchy:args=[--monitor NAME] [up|down|SCALE]
+# omarchy:args=[--monitor <name>] [up|down|<scale>]
 # omarchy:examples=omarchy hyprland monitor scaling | omarchy hyprland monitor scaling 1.6 | omarchy hyprland monitor scaling up | omarchy hyprland monitor scaling --monitor DP-2 2
 
 SCALES=(1 1.25 1.6 2 3 4)
