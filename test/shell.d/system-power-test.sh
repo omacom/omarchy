@@ -81,6 +81,10 @@ case $command in
     exit "$status"
     ;;
   uwsm | systemctl)
+    if [[ $1 == "--user" && $2 == "show" ]]; then
+      echo "${PREWARM_PID:-0}"
+      exit 0
+    fi
     if [[ $1 != "suspend" && $1 != "hibernate" ]]; then
       [[ -f $CALL_LOG.grace ]] || exit 2
       if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
@@ -142,6 +146,21 @@ for action in reboot logout; do
   fi
   pass "$action waits outside the launching terminal and delays its OSD"
 done
+
+# The prewarm service's ExecStop already asks the hidden browser to quit, so
+# close-all must leave it, and a vendor wrapper's browser child, alone.
+bash -c '/usr/bin/sleep 5 & wait' &
+prewarm_pid=$!
+for _ in {1..50}; do
+  prewarm_child=$(pgrep -P "$prewarm_pid")
+  [[ -z $prewarm_child ]] || break
+  /usr/bin/sleep 0.02
+done
+run_power_command reboot || fail "reboot service is scheduled"
+PREWARM_PID=$prewarm_pid bash "$CALL_LOG.worker" || fail "reboot worker succeeds with a prewarmed browser"
+grep -qx "timeout 2s omarchy-hyprland-window-close-all --wait --quit-apps --leave $prewarm_pid,$prewarm_child" "$CALL_LOG" || fail "reboot leaves the prewarmed browser to its service"
+kill "$prewarm_child" "$prewarm_pid" 2>/dev/null
+pass "reboot leaves the prewarmed browser to its service"
 
 run_power_command shutdown || fail "shutdown service is scheduled"
 grep -q '^systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s .* shutdown --execute$' "$CALL_LOG" || fail "shutdown uses a bounded service outside the launching terminal"

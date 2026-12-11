@@ -1,15 +1,21 @@
 #!/bin/bash
 
 # omarchy:summary=Close all open windows
-# omarchy:args=[--wait] [--quit-apps]
+# omarchy:args=[--wait] [--quit-apps] [--leave <pid,...>]
 
 wait_for_exit=0
 quit_apps=0
-for arg in "$@"; do
-  case $arg in
+leave='[]'
+while (( $# )); do
+  case $1 in
     --wait) wait_for_exit=1 ;;
     --quit-apps) quit_apps=1 ;;
+    --leave)
+      leave=$(jq -cn --arg pids "${2:-}" '$pids | split(",") | map(tonumber? // empty)')
+      shift
+      ;;
   esac
+  shift
 done
 
 clients=$(hyprctl clients -j) || exit 1
@@ -29,13 +35,17 @@ fi
 # window but the last from it. Quit a process that owns several windows as a whole
 # instead, the way it is quit at logout, and close the rest window by window.
 # A window without a PID (0 or missing) is always closed on its own.
+# --leave names processes something else is already quitting, such as the hidden
+# browser its service stops: their windows are neither closed nor signalled, since
+# a second SIGTERM during Chromium's shutdown kills it before it saves the session,
+# but --wait still waits for them.
 quit='[]'
 if (( quit_apps )); then
-  quit=$(jq -c '[.[] | select((.pid // 0) > 0)] | group_by(.pid) | map(select(length > 1) | .[0].pid)' <<<"$clients")
+  quit=$(jq -c --argjson leave "$leave" '[.[] | select((.pid // 0) > 0) | select(.pid as $pid | $leave | index($pid) | not)] | group_by(.pid) | map(select(length > 1) | .[0].pid)' <<<"$clients")
 fi
 mapfile -t quit_pids < <(jq -r '.[]' <<<"$quit")
 
-batch=$(jq -r --argjson quit "$quit" '[.[] | select((.address // "") | length > 0) | select(.pid as $pid | $quit | index($pid) | not) | "dispatch hl.dsp.window.close({ window = \"address:\(.address)\" })"] | join(" ; ")' <<<"$clients")
+batch=$(jq -r --argjson quit "$quit" --argjson leave "$leave" '[.[] | select((.address // "") | length > 0) | select(.pid as $pid | ($quit + $leave) | index($pid) | not) | "dispatch hl.dsp.window.close({ window = \"address:\(.address)\" })"] | join(" ; ")' <<<"$clients")
 if [[ -n $batch ]]; then
   hyprctl --batch "$batch" >/dev/null
 fi

@@ -61,3 +61,16 @@ wait "$app_pid"
 (( $? == 143 )) || fail "quit-apps terminates a multi-window app as a whole"
 kill "$single_pid"
 pass "quit-apps quits a multi-window app as a whole and closes single windows"
+
+sleep 5 &
+left_pid=$!
+sleep 5 &
+single_pid=$!
+: >"$hyprctl_log"
+TEST_CLIENTS="[{\"address\":\"0xabc\",\"pid\":$left_pid},{\"address\":\"0xdef\",\"pid\":$single_pid},{\"address\":\"0x123\",\"pid\":$left_pid}]" "$ROOT/bin/omarchy-hyprland-window-close-all" --quit-apps --leave "$left_pid"
+grep -qxF -- '--batch dispatch hl.dsp.window.close({ window = "address:0xdef" })' "$hyprctl_log" || fail "leave keeps the left app's windows open"
+kill -KILL "$left_pid"
+{ wait "$left_pid"; } 2>/dev/null
+(( $? == 137 )) || fail "leave does not signal the left app"
+kill "$single_pid"
+pass "leave neither closes nor signals an app something else is quitting"
