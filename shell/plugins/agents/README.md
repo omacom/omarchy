@@ -156,7 +156,9 @@ mid-session shows up at the next refresh. Drop the widget with
 
 Each agent is one JSON record in `~/.local/state/omarchy/agents/usage/`,
 written by `omarchy-agent-usage-update`. That command runs one
-`omarchy-agent-usage-<agent>` collector per agent; the widget invokes it
+`omarchy-agent-usage-<agent>` collector per agent, from `$OMARCHY_PATH/bin`
+and, for an agent the package doesn't ship yet, from `~/.local/bin` (a
+packaged collector wins a shared id); the widget invokes it
 on its refresh timer and whenever you ask for a refresh, and picks up any
 record that lands in the directory regardless of who wrote it.
 
