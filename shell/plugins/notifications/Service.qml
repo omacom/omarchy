@@ -657,8 +657,11 @@ Item {
         // Drop any earlier live snapshot so closing a superseded visible card
         // cannot overwrite this newer update in history.
         storeDrop(key)
+        // The row is kept in history, so its sender is kept with it (below).
+        keepSender(key)
+      } else {
+        release(key)
       }
-      release(key)
       // A replacement for a card already on screen leaves that card as it was;
       // one still waiting to be shown is gone, and so is its saved row.
       if (rowIndexFor(key) < 0) {
@@ -692,6 +695,8 @@ Item {
       if (service.refs[key] !== notification) return
       delete service.refs[key]
       service.refsRevision += 1
+      // A kept history sender withdrawing itself leaves nothing to keep.
+      service.forgetKeptSender(key)
       // Visible snapshots outlive their sender; pending rows must not appear
       // after the sender withdraws them.
       if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
@@ -776,6 +781,10 @@ Item {
   function release(key, reason) {
     var ref = refs[key]
     if (!ref) return
+    var kept = []
+    for (var i = 0; i < keptSenders.length; i++)
+      if (keptSenders[i] !== key) kept.push(keptSenders[i])
+    keptSenders = kept
     // Clear identity before invoking the QObject: its close signal can run
     // synchronously and must not cancel a row or release a newer sender.
     delete refs[key]
@@ -785,6 +794,33 @@ Item {
       else if (reason) ref.dismiss()
       else ref.tracked = false
     } catch (e) {}
+  }
+
+  // The server advertises persistence, so a card that leaves the screen on
+  // its own timer is not closed: the sender's notification object — and with
+  // it the sender's default action, which for a web app is the only holder of
+  // the deep link — stays clickable from history. A row held back by quiet
+  // keeps its sender the same way. The kept senders are capped, since a
+  // tracked sender keeps the image it handed the shell alive.
+  property var keptSenders: []
+  readonly property int keptSenderCap: 50
+
+  function keepSender(key) {
+    if (!refs[key]) return
+    var rest = []
+    for (var i = 0; i < keptSenders.length; i++)
+      if (keptSenders[i] !== key) rest.push(keptSenders[i])
+    rest.push(key)
+    keptSenders = rest
+    while (keptSenders.length > keptSenderCap) forgetKeptSender(keptSenders[0])
+  }
+
+  function forgetKeptSender(key) {
+    var rest = []
+    for (var i = 0; i < keptSenders.length; i++)
+      if (keptSenders[i] !== key) rest.push(keptSenders[i])
+    keptSenders = rest
+    release(key, "expired")
   }
 
   // ------------------------------------------------------------- departure
@@ -877,8 +913,13 @@ Item {
     unmarkLeaving(key)
     var at = rowIndexFor(key)
     if (!liveKeys[key]) return
+    var row = at >= 0 ? toasts.get(at) : liveKeys[key].row
     releaseLive(key)
-    release(key, reason)
+    // An expired card is not closed at its sender (persistence is
+    // advertised): its action stays clickable from history. A transient card
+    // asked to bypass persistence and is closed as before.
+    if (reason === "expired" && !(row && row.transient)) keepSender(key)
+    else release(key, reason)
     if (at >= 0) toasts.remove(at)
     delete heights[key]
     delete widths[key]

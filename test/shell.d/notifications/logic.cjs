@@ -415,7 +415,7 @@ function runIn(scope, ...names) {
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'keepSender', 'forgetKeptSender', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -434,6 +434,7 @@ function newCapacityScope() {
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
+    keptSenders: [], keptSenderCap: 50,
     liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
@@ -666,9 +667,104 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.drainCallLater()
   assert.equal(s.toasts.count, 0, 'the next tick removes every leaving row')
   assert.equal(Object.keys(s.leaving).length, 0)
-  assert.equal(senders[3].expiries, 1)
+  // The expired card is not closed at its sender: persistence is advertised,
+  // and its default action must stay clickable from history.
+  assert.equal(senders[3].expiries, 0)
+  assert.equal(senders[3].closeAttempts, 0)
+  assert.equal(senders[3].tracked, true)
+  assert.deepEqual(Array.from(s.keptSenders), [keys[0]])
   for (const sender of senders.slice(0, 3)) assert.equal(sender.dismissals, 1)
-  for (const sender of senders) assert.equal(sender.closeAttempts, 1)
+  for (const sender of senders.slice(0, 3)) assert.equal(sender.closeAttempts, 1)
+}
+
+{ // A timed-out card's sender is kept, so clicking the row from history still
+  // fires the sender's default action — for a web app, the deep link.
+  const s = newCapacityScope()
+  let opened = 0
+  const web = s.fakeNotification(1, 'Reddit post')
+  web.actions = [{ identifier: 'default', text: 'Activate', invoke: () => { opened += 1 } }]
+  s.admit(web)
+  const key = s.toasts.get(0).key
+  s.closeToast(key, 'expired', true)
+  s.drainCallLater()
+  assert.equal(web.expiries, 0, 'an expired card is not closed at its sender')
+  assert.equal(web.tracked, true, 'the sender object is kept for the history row')
+  assert.deepEqual(Array.from(s.keptSenders), [key])
+
+  // Replayed from history, a click reaches the sender's action, and acting on
+  // the row then lets the sender go.
+  s.restoreRows(s.historyEntries.slice(0, 6), true)
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).key, key, 'a replayed history row keeps its key')
+  s.activate(key)
+  assert.equal(opened, 1, 'the history row click fires the sender default action')
+  s.finishLeaving()
+  assert.equal(web.dismissals, 1, 'acting on the row closes it at its sender')
+  assert.deepEqual(Array.from(s.keptSenders), [], 'the acted row’s sender is let go')
+  assert.equal(web.tracked, false)
+}
+
+{ // A quiet row keeps its sender too; a transient one is closed as before.
+  const s = newCapacityScope()
+  s.doNotDisturb = true
+  let opened = 0
+  const web = s.fakeNotification(1, 'Quiet deep link')
+  web.actions = [{ identifier: 'default', text: 'Activate', invoke: () => { opened += 1 } }]
+  s.admit(web)
+  assert.equal(s.toasts.count, 0)
+  assert.equal(web.tracked, true, 'a quiet-kept row keeps its sender')
+  const key = s.historyEntries[0].key
+  assert.deepEqual(Array.from(s.keptSenders), [key])
+  s.doNotDisturb = false
+  s.restoreRows(s.historyEntries.slice(0, 6), true)
+  s.drainCallLater()
+  s.activate(key)
+  assert.equal(opened, 1, 'the quiet row click fires the sender default action')
+  s.finishLeaving()
+  assert.deepEqual(Array.from(s.keptSenders), [])
+
+  // A transient card asks to bypass persistence: it is closed at its sender.
+  s.doNotDisturb = true
+  const flash = s.fakeNotification(2, 'Transient flash')
+  flash.hints = { transient: 1 }
+  flash.actions = []
+  s.admit(flash)
+  assert.equal(flash.dismissals, 1, 'a transient card is closed at its sender')
+  assert.deepEqual(Array.from(s.keptSenders), [], 'nothing is kept for a transient card')
+}
+
+{ // The kept-sender cap evicts the oldest, so memory stays bounded however
+  // long the session runs.
+  const s = newCapacityScope()
+  s.keptSenderCap = 3
+  const senders = [1, 2, 3, 4].map(id => {
+    const n = s.fakeNotification(id, 'Cap ' + id)
+    n.actions = [{ identifier: 'default', text: 'Activate', invoke: () => {} }]
+    return n
+  })
+  s.admit(...senders)
+  const keys = s.toasts.rows.map(row => row.key)
+  for (const k of keys) s.closeToast(k, 'expired', true)
+  s.drainCallLater()
+  assert.deepEqual(Array.from(s.keptSenders), [keys[1], keys[2], keys[3]], 'the cap keeps the newest senders')
+  assert.equal(senders[3].expiries, 1, 'the evicted oldest is closed at its sender')
+  for (const sender of senders.slice(0, 3)) assert.equal(sender.expiries, 0)
+}
+
+{ // A sender withdrawing a kept notification drops the kept entry; the
+  // history row stays and no card comes back.
+  const s = newCapacityScope()
+  const web = s.fakeNotification(1, 'Withdrawn')
+  web.actions = [{ identifier: 'default', text: 'Activate', invoke: () => {} }]
+  s.admit(web)
+  const key = s.toasts.get(0).key
+  s.closeToast(key, 'expired', true)
+  s.drainCallLater()
+  assert.deepEqual(Array.from(s.keptSenders), [key])
+  web.closed.emit()
+  assert.deepEqual(Array.from(s.keptSenders), [], 'a withdrawn sender is dropped from the kept list')
+  assert.equal(s.historyEntries.length, 1, 'the history row stays')
+  assert.equal(s.toasts.count, 0, 'no card comes back for a withdrawn sender')
 }
 
 { // Acting on the newest card dismisses it bare, presses its lone button, or picks among several.
@@ -750,7 +846,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.equal(s.newestLive(), back, 'the activation shortcut must not run the departing card again')
   s.finishDeparted(Date.now())
   assert.equal(s.toasts.count, 2, 'the card rises out before it goes')
-  s.finishDeparted(Date.now() + 1000)
+  s.finishLeaving()
   assert.deepEqual(s.toasts.rows.map(row => row.key), [back], 'its deadline removes it without the scene settling')
 }
 
@@ -782,7 +878,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.closeToast(key, 'expired')
   sender.replace({ summary: 'Still going', expireTimeout: 12345 })
   s.drainCallLater()
-  s.finishDeparted(Date.now() + 1000)
+  s.finishLeaving()
   assert.equal(s.toasts.count, 1)
   assert.equal(s.toasts.get(0).summary, 'Still going')
   assert.equal(sender.expiries, 0, 'the fresh notification must not be reported expired')
@@ -886,11 +982,14 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   s.finishClose(key, 'expired')
   s.drainCallLater()
   assert.equal(s.toasts.count, 99, 'a pending visible update cannot resurrect a closed card')
-  assert.equal(updated.expiries, 1)
-  assert.equal(updated.closeAttempts, 1, 'expire must not be followed by a second close via tracked=false')
+  // The card expired, so its sender is kept for the history row rather than
+  // closed, and the second finishClose must not close it either.
+  assert.equal(updated.expiries, 0)
+  assert.equal(updated.closeAttempts, 0, 'a kept sender is closed neither once nor twice')
   assert.equal(updated.destroyedCloseAttempts, 0)
-  assert.equal(updated.tracked, false)
-  assert.equal(s.actionsOf(key).length, 0)
+  assert.equal(updated.tracked, true)
+  assert.deepEqual(Array.from(s.keptSenders), [key])
+  assert.equal(s.actionsOf(key).length, 1, 'the kept sender’s actions stay reachable from history')
   assert.equal(s.liveCount(), 99)
 }
 
@@ -968,9 +1067,9 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   muted.replace({ summary: 'Quiet update' })
   s.releaseHeld()
   s.drainCallLater()
-  assert.equal(muted.tracked, false)
+  assert.equal(muted.tracked, true, 'a quiet-kept row keeps its sender')
   assert.equal(s.liveCount(), 0)
-  assert.equal(muted.closeAttempts, 1)
+  assert.equal(muted.closeAttempts, 0, 'the quiet row’s sender is not closed')
   assert.equal(s.toasts.count, 0)
   for (const [id, summary, urgency, app, shows] of [[2, 'Branded critical', 2, 'Fixture', false],
                                                      [3, 'Critical', 2, 'notify-send', true],
@@ -995,7 +1094,9 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   s.drainCallLater()
   assert.equal(s.toasts.get(0).summary, 'Visible original')
   assert.equal(s.liveCount(), 1)
-  assert.equal(s.actionsOf(s.keyForOriginal(1)).length, 0)
+  // The muted update keeps the sender: the still-visible card and its later
+  // history row stay clickable.
+  assert.equal(s.actionsOf(s.keyForOriginal(1)).length, 1)
 }
 
 { // Non-text updates refresh the snapshot too: urgency, and the sender-pid hint.
