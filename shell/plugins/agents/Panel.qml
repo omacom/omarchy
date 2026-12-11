@@ -600,13 +600,18 @@ Panel {
     var localOffers = []
     lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })
     var recipes = (localModelsService && localModelsService.recipeOffersReady ? localModelsService.recipeOffers : []).filter(function(recipe) {
-      return recipe.kind === "text" && recipe.available === true && recipe.installed !== true
+      return recipe.kind === "text" && (recipe.available === true || recipe.setup_blocked_by_vram === true) && recipe.installed !== true
         && !localModelLines.some(function(line) { return line.localModel.target === String(recipe.id) })
     })
-    for (var r = 0; r < recipes.length; r++)
-      localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
-                         host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
-                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null) })
+    for (var r = 0; r < recipes.length; r++) {
+      var recipe = recipes[r]
+      var target = String(recipe.id)
+      var shortfall = recipe.setup_blocked_by_vram === true
+        ? { reason: String(recipe.reason || Commons.I18n.t("localModels.notEnoughMemory")) }
+        : memoryShort(target, recipe.ram_gib != null ? recipe.ram_gib : recipe.memory_gib, null)
+      localOffers.push({ target: target, name: recipe.name || target, vendor: recipe.vendor || "local",
+                         host: "", facts: recipe, recipe: recipe, best: recipe.best === true, shortfall: shortfall })
+    }
     offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
@@ -616,7 +621,11 @@ Panel {
   }
 
   function sortLocalOffers(offers) {
-    return offers.slice().sort(function(a, b) { return (b.best ? 1 : 0) - (a.best ? 1 : 0) })
+    return offers.slice().sort(function(a, b) {
+      var aBlocked = a.shortfall && a.shortfall.reason ? 1 : 0
+      var bBlocked = b.shortfall && b.shortfall.reason ? 1 : 0
+      return aBlocked - bBlocked || (b.best ? 1 : 0) - (a.best ? 1 : 0)
+    })
   }
 
   // A model on this machine that the memory free now can't start: one set up
@@ -634,6 +643,7 @@ Panel {
   }
 
   function memoryShortText(shortfall) {
+    if (shortfall.reason) return shortfall.reason
     if (shortfall.needs < 0 || shortfall.free < 0 || shortfall.needs <= shortfall.free) return Commons.I18n.t("localModels.notEnoughMemory")
     return Commons.I18n.t("agents.memoryShort").arg(Commons.I18n.formatNumber(shortfall.needs, 0))
       .arg(Commons.I18n.formatNumber(shortfall.free, shortfall.free < 10 ? 1 : 0))
@@ -2704,6 +2714,8 @@ Panel {
             // the progress bar takes this line's place.
             Text {
               visible: !ownModel.downloading
+              readonly property bool showFullMessage: (ownModel.pairingState && ownModel.pairingState.failed)
+                || !!(ownModel.shortfall && ownModel.shortfall.reason)
               width: parent.width
               text: ownModel.pairingState ? ownModel.pairingState.text
                 : ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
@@ -2714,8 +2726,8 @@ Panel {
                 : ownModel.shortfall ? root.urgent : root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
-              wrapMode: ownModel.pairingState && ownModel.pairingState.failed ? Text.Wrap : Text.NoWrap
-              elide: ownModel.pairingState && ownModel.pairingState.failed ? Text.ElideNone : Text.ElideRight
+              wrapMode: showFullMessage ? Text.Wrap : Text.NoWrap
+              elide: showFullMessage ? Text.ElideNone : Text.ElideRight
             }
 
             // The setup or start begun here: installing, downloading, then

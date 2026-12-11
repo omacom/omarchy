@@ -358,6 +358,16 @@ assertEqual(selection.cursorActive, true, 'refreshing model offers leaves a sele
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+const vramOffers = evalOffers([
+  { id: 'blocked', kind: 'text', available: false, setup_blocked_by_vram: true, reason: 'Needs 22.4 GiB VRAM, with 22.29 GiB available' },
+  { id: 'incompatible', kind: 'text', available: false, reason: 'runtime unsupported' },
+  { id: 'ready', kind: 'text', available: true, ram_gib: 4 }
+], 16)
+assertDeepEqual(vramOffers.map(offer => offer.target), ['ready', 'blocked'], 'a VRAM-blocked recipe stays visible behind ready offers')
+const shortfallText = new Function(fn('memoryShortText') + '\nreturn memoryShortText')()
+assertEqual(shortfallText(vramOffers[1].shortfall), 'Needs 22.4 GiB VRAM, with 22.29 GiB available', 'the disabled row shows the engine reason')
+const chooseBlocked = new Function('ownModelOffers', fn('chooseOwnModel') + '\nreturn chooseOwnModel')(vramOffers)
+chooseBlocked(1)
 const builtDiscrete = build(
   { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
   [],
