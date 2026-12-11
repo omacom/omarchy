@@ -182,6 +182,7 @@ grep -Fxq '# IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent' "$HOM
 pass "disabling the agent removes only its IdentityAgent override"
 
 printf 'IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent\n' >"$test_dir/read-only-ssh-config"
+cp "$test_dir/read-only-ssh-config" "$test_dir/read-only-ssh-config.orig"
 ln -sfn "$test_dir/read-only-ssh-config" "$HOME/.ssh/config"
 chmod u-w "$test_dir/read-only-ssh-config"
 : >"$CALL_LOG"
@@ -189,5 +190,5 @@ if PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-remove-service-ssh-agent" 
   fail "disabling the agent refuses a read-only config with its socket override"
 fi
 ! grep -q "disable --now omarchy-ssh-agent.service" "$CALL_LOG" || fail "a read-only config keeps the Omarchy agent running"
-grep -Fq 'IdentityAgent ${XDG_RUNTIME_DIR}/omarchy-ssh-agent/ssh-agent' "$HOME/dotfiles/ssh_config" || fail "a read-only config keeps its socket override"
+cmp -s "$test_dir/read-only-ssh-config" "$test_dir/read-only-ssh-config.orig" || fail "a read-only config keeps its socket override unchanged"
 pass "a read-only SSH config leaves the agent running"

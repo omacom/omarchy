@@ -755,6 +755,29 @@ HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT
 grep -qx 'icon_theme=Adwaita' "$qt_home/dotfiles/qt6ct.conf" || fail "qt sync gives Qt the Adwaita icons"
 pass "qt sync changes only the icon theme in the user's config, to Adwaita"
 
+# A correct read-only config must not need a staging file beside its target;
+# a changed read-only dotfile should be preserved without failing a migration.
+printf '[Appearance]\nicon_theme=Adwaita\n' >"$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles"
+if ! HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"; then
+  fail "qt sync succeeds when a read-only config already has the desired icon theme"
+fi
+cmp -s "$qt_home/dotfiles/qt6ct.conf" <(printf '[Appearance]\nicon_theme=Adwaita\n') || fail "qt sync preserves a read-only config that already has the desired value"
+pass "qt sync leaves an already-correct read-only config alone"
+
+chmod u+w "$qt_home/dotfiles"
+chmod u+w "$qt_home/dotfiles/qt6ct.conf"
+printf '[Appearance]\nicon_theme=Yaru-blue\n' >"$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles"
+if ! HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"; then
+  fail "qt sync does not block migrations on a read-only user config"
+fi
+cmp -s "$qt_home/dotfiles/qt6ct.conf" <(printf '[Appearance]\nicon_theme=Yaru-blue\n') || fail "qt sync preserves a customized read-only config"
+chmod u+w "$qt_home/dotfiles"
+pass "qt sync preserves a customized read-only config without blocking migration"
+
 cat >"$FAKE_BIN/omarchy-cmd-present" <<'EOF'
 #!/bin/bash
 [[ $1 == "code" ]]
