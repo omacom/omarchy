@@ -220,6 +220,14 @@ function deleteContext(path, extras, inThemeMode) {
   require('vm').runInNewContext(deleteFns, ctx)
   return ctx
 }
+const delayedDeletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
+delayedDeletion.stockThemesKnown = false
+delayedDeletion.requestDeleteSelectedTheme()
+assert(delayedDeletion.deleteRequestPending && !delayedDeletion.deleteConfirmOpen, 'theme removal waits for the bundled theme list')
+delayedDeletion.stockThemesKnown = true
+delayedDeletion.requestDeleteSelectedTheme()
+assert(!delayedDeletion.deleteRequestPending && delayedDeletion.deleteConfirmOpen, 'theme removal opens confirmation after the bundled theme list loads')
+
 let deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord', 'giants'], true)
 deletion.requestDeleteSelectedTheme()
 assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm the selected extra theme')
@@ -335,7 +343,7 @@ assert(!deletion.deleteConfirmOpen, 'Delete does not ask while the post-delete r
 const applyFn = imagePickerQml.match(/function applySelected\(\) \{[\s\S]*?\n  \}/)[0]
 function applyContext(awaiting) {
   const ctx = {
-    themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
+    themeMode: true, removeThemeMode: false, opened: true, awaitingDeleteRefresh: awaiting,
     deleteThemeProc: { running: false },
     currentPath() { return '/p/fjord.jpg' },
     nameForPath: picker.nameForPath,
@@ -408,7 +416,7 @@ assertEqual(visibleModel.count, 3, 'updateVisibleItems restores delegates when p
 
 const coldOpenFns = [
   imagePickerQml.match(/function closeSelector\(nextDoneFile\) \{[\s\S]*?\n  \}/)[0],
-  imagePickerQml.match(/function openThemes\(\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function openThemes\(forRemoval\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function openBackgrounds\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function updateThemeRows\(rows\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
@@ -416,7 +424,7 @@ const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
   filterText: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
-  themeMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
+  themeMode: false, removeThemeMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
   awaitingDeleteRefresh: false, openedThemes: 0,
   finishDoneFile(path) { coldCtx.releasedDoneFiles.push(path) },
   openThemeRows() { coldCtx.openedThemes += 1 },
@@ -427,7 +435,7 @@ const coldCtx = {
 }
 coldCtx.root = coldCtx
 require('vm').runInNewContext(coldOpenFns, coldCtx)
-coldCtx.openThemes()
+coldCtx.openThemes(false)
 assert(coldCtx.themeOpenPending && !coldCtx.backgroundOpenPending && !coldCtx.opened, 'cold theme open closes any active picker and marks theme open pending')
 assertDeepEqual(coldCtx.releasedDoneFiles, ['/tmp/done'], 'cold theme open releases any superseded caller doneFile')
 coldCtx.openBackgrounds()
