@@ -49,6 +49,9 @@ Other:
 USAGE
 }
 
+# Kept whole for the terminal the list opens in when the overlay cannot.
+browse_args=("$@")
+
 while (( $# > 0 )); do
   case "$1" in
   --dark)
@@ -121,8 +124,17 @@ if (( ! print_name )) && omarchy-shell shell ping >/dev/null 2>&1; then
     --argjson installed "$(json_bool "$installed_only")" \
     --argjson refresh "$(json_bool "$refresh")" \
     '$ARGS.named')
-  omarchy-shell shell summon omarchy.theme-browser "$payload" >/dev/null
-  exit 0
+  if [[ $(omarchy-shell shell summon omarchy.theme-browser "$payload" 2>/dev/null) == "ok" ]]; then
+    exit 0
+  fi
+
+  # The shell answered but has no browser to show: the plugin is turned off or
+  # failed to load. The list below is the same catalog, and it needs a
+  # terminal, so one opened from the menu gets one rather than nothing at all.
+  if [[ ! -t 0 ]]; then
+    omarchy-launch-floating-terminal-with-presentation "omarchy-theme-browse $(printf '%q ' "${browse_args[@]}")"
+    exit 0
+  fi
 fi
 
 # No overlay without a shell. This is still worth having
