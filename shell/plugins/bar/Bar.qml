@@ -1611,6 +1611,12 @@ Item {
   function trayDrawerOut() {
     return moduleSlots.some(slot => slot && slot.activeItem && slot.activeItem.revealExtent > 0)
   }
+  function widgetPopupOpen() {
+    return moduleSlots.some(slot => {
+      var item = slot && slot.activeItem
+      return item && "popupOpen" in item && item.popupOpen === true
+    })
+  }
   onModuleSlotsChanged: noteWidgetsMoved()
   Timer {
     id: widgetSpansTimer
@@ -1958,8 +1964,7 @@ Item {
     visible: cutoutWaitOver || !cutoutPending
     readonly property bool autohide: root.barConfig.autohide === true
     property bool revealed: false
-    property bool interactionPending: false
-    readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive)
+    readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive, root.widgetPopupOpen())
     readonly property bool parked: root.barHidden || tucked
     readonly property real parkTarget: parked ? 1 : 0
     property real parkProgress: parkTarget
@@ -1977,15 +1982,13 @@ Item {
       id: hideDelay
       interval: 180
       onTriggered: {
-        var tuck = BarModel.shouldTuckAfterDelay(barWindow.autohide, barWindow.interactionPending, barHover.hovered, edgeHover.hovered)
-        barWindow.interactionPending = false
+        var tuck = BarModel.shouldTuckAfterDelay(barWindow.autohide, barHover.hovered, edgeHover.hovered)
         if (tuck) barWindow.revealed = false
       }
     }
 
     function noteInteraction() {
       if (!autohide) return
-      interactionPending = true
       hideDelay.restart()
     }
 
@@ -2222,6 +2225,17 @@ Item {
             barWindow.revealed = true
             hideDelay.restart()
           }
+        }
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: barWindow.tucked
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onPressed: function(mouse) {
+          barWindow.revealed = true
+          hideDelay.restart()
+          mouse.accepted = true
         }
       }
     }

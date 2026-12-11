@@ -780,14 +780,16 @@ require_quickshell "fallback bar widgets"
 run_node_test <<'JS'
 const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
 
-assertEqual(bar.shouldTuck(true, false, false, true), true,
-  'an open widget popup does not prevent an auto-hidden bar from tucking')
+assertEqual(bar.shouldTuck(true, false, false, true), false,
+  'an open widget popup keeps its bar anchor visible')
+assertEqual(bar.shouldTuck(true, false, false, false), true,
+  'a closed widget popup allows an unrevealed auto-hidden bar to tuck')
 assertEqual(bar.shouldTuck(true, true, false, false), false,
   'a bar stays revealed while its pointer is over the strip')
 assertEqual(bar.shouldTuck(true, false, true, false), false,
   'a bar stays revealed while its widgets are being dragged')
-assertEqual(bar.shouldTuckAfterDelay(true, true, true, false), true,
-  'an interaction tucks the bar even while the pointer remains over a widget')
+assertEqual(bar.shouldTuckAfterDelay(true, true, false), false,
+  'an interaction leaves the bar revealed while the pointer remains over a widget')
 assertEqual(bar.shouldNoteInteraction(true, false, true), true,
   'opening a widget panel schedules an auto-hidden bar to tuck')
 assertEqual(bar.shouldNoteInteraction(true, false, false), false,
@@ -796,10 +798,10 @@ assertEqual(bar.shouldNoteInteraction(true, true, false), false,
   'closing a widget panel does not force the bar to tuck')
 assertEqual(bar.shouldNoteInteraction(false, false, true), false,
   'opening a widget panel leaves an always-visible bar alone')
-assertEqual(bar.shouldTuckAfterDelay(true, false, false, false), true,
+assertEqual(bar.shouldTuckAfterDelay(true, false, false), true,
   'the bar tucks after the pointer leaves')
-assertEqual(bar.shouldTuckAfterDelay(true, false, true, false), false,
+assertEqual(bar.shouldTuckAfterDelay(true, true, false), false,
   'the bar remains revealed while the pointer rests on it')
-assertEqual(bar.shouldTuckAfterDelay(true, false, false, true), false,
+assertEqual(bar.shouldTuckAfterDelay(true, false, true), false,
   'the bar remains revealed while the pointer rests on its edge trigger')
 JS

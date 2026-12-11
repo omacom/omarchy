@@ -15,12 +15,12 @@ function normalizePosition(value) {
 }
 
 // A widget's popup has its own surface; it must not pin the bar on screen.
-function shouldTuck(autohide, revealed, dragActive, _widgetOpen) {
-  return autohide === true && revealed !== true && dragActive !== true
+function shouldTuck(autohide, revealed, dragActive, widgetOpen) {
+  return autohide === true && revealed !== true && dragActive !== true && widgetOpen !== true
 }
 
-function shouldTuckAfterDelay(autohide, interactionPending, barHovered, edgeHovered) {
-  return autohide === true && (interactionPending === true || (barHovered !== true && edgeHovered !== true))
+function shouldTuckAfterDelay(autohide, barHovered, edgeHovered) {
+  return autohide === true && barHovered !== true && edgeHovered !== true
 }
 
 function shouldNoteInteraction(autohide, panelWasOpen, panelIsOpen) {
