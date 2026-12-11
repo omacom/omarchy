@@ -63,8 +63,10 @@ bold_font auto
 bold_font Old
   \ Bold
   \ Font
-  italic_font Old Italic
+  italic_font
+  \ Old Italic
 bold_italic_font Old Bold Italic
+bold_italic_font
 map ctrl+shift+enter launch
   \ --type=tab
 CONF
@@ -72,6 +74,7 @@ set_headless_font
 grep -Fxq 'bold_font auto' "$kitty_config" &&
   grep -Fxq 'italic_font auto' "$kitty_config" &&
   grep -Fxq 'bold_italic_font auto' "$kitty_config" &&
+  grep -Fxq 'bold_italic_font' "$kitty_config" &&
   ! grep -Eq 'Old|^[[:space:]]*\\ (Bold|Font)$' "$kitty_config" &&
   grep -Fxq '  \ --type=tab' "$kitty_config" ||
   fail "omarchy-font-set resets Kitty faces and their continuations" "$(<"$kitty_config")"

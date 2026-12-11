@@ -68,6 +68,13 @@ if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
   # Kitty joins lines beginning with a backslash to the preceding option.
   sed --follow-symlinks -i -nE '
     :line
+    /^[[:space:]]*(bold_font|italic_font|bold_italic_font)$/ {
+      $!N
+      /\n[[:space:]]*\\[[:space:]]/! {
+        P
+        D
+      }
+    }
     /^[[:space:]]*(bold_font|italic_font|bold_italic_font)[[:space:]]/! {
       p
       d
