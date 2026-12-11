@@ -1220,8 +1220,8 @@ USER_OVERRIDE = {"vm.swappiness": "17", "vm.dirty_bytes": "123456789"}
 
 
 def live_user_slice_low(script, out, ram):
-    """Run `script` with a stubbed systemctl on PATH (user.slice active, no admin
-    drop-ins) and return the MemoryLow in MiB it sets on the running user.slice
+    """Run `script` with stubbed systemctl and sysctl on PATH (user.slice active, no
+    admin drop-ins) and return the MemoryLow in MiB it sets on the running user.slice
     (None when it sets none), as recorded from the real invocation."""
     stub = out.parent / (out.name + "-stub")
     stub.mkdir(parents=True, exist_ok=True)
@@ -1230,6 +1230,10 @@ def live_user_slice_low(script, out, ram):
     calls.write_text("")
     (stub / "systemctl").write_text(f'#!/bin/bash\necho "$*" >>"{calls}"\nexit 0\n')
     (stub / "systemctl").chmod(0o755)
+    (stub / "sysctl").write_text(
+        f'#!/bin/bash\necho "sysctl $*" >>"{calls}"\nexit 0\n'
+    )
+    (stub / "sysctl").chmod(0o755)
     rc, log = run_profile(
         out,
         meminfo_of(ram),
@@ -1242,7 +1246,7 @@ def live_user_slice_low(script, out, ram):
             "OMARCHY_SYSTEM_ETC_DIR": str(stub / "etc-system"),
         },
     )
-    check(rc == 0, "the profile script runs with a stubbed systemctl", log)
+    check(rc == 0, "the profile script runs with stubbed systemctl and sysctl", log)
     found = LIVE_LOW.findall(calls.read_text())
     check(len(found) <= 1, "set-property user.slice is called at most once", str(found))
     return int(found[0]) if found else None

@@ -307,6 +307,14 @@ run_live
   fail "/etc wins over /run for the same drop-in name" "$(live_property)"
 pass "masks and same-name drop-ins resolve like systemd: /dev/null masks, /etc beats /run"
 
+rm -f "$etc_system/user.slice.d/90-memory-profile.conf"
+printf '[Slice]\nMemoryLow=3G' >"$etc_system/user.slice.d/95-admin.conf"
+printf '[Slice]\nMemoryHigh=12G\n' >"$etc_system/user.slice.d/99-other.conf"
+run_live
+[[ $(live_property) == "set-property --runtime user.slice MemoryLow=3G" ]] ||
+  fail "a drop-in lacking a trailing newline does not merge into the next drop-in" "$(live_property)"
+pass "a drop-in lacking a trailing newline resolves cleanly before the next drop-in"
+
 rm -rf "$etc_system/user.slice.d"
 : >"$live_calls"
 PATH="$live_bin:$PATH" run_profile

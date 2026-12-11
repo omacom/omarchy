@@ -96,7 +96,8 @@ slice_memory_low() {
   (( ${#chosen[@]} > 0 )) || return 0
   while read -r name; do
     if [[ -s ${chosen[$name]} ]]; then
-      cat "${chosen[$name]}"
+      cat -- "${chosen[$name]}"
+      printf '\n'
     fi
   done < <(printf '%s\n' "${!chosen[@]}" | LC_ALL=C sort) |
     awk '/^\[/ { in_slice = ($0 == "[Slice]") } in_slice && /^MemoryLow=/ { v = substr($0, 11) } END { print v }'
