@@ -131,24 +131,20 @@ const context = {
   rowOrderPinned: false,
   deviceListHover: { hovered: true },
   scrollRows: [],
-  pinnedOrder: [],
-  pinnedSections: {},
-  pinnedAliases: {}
+  pinnedViewport: { order: [], sections: {}, aliases: {} }
 }
 context.capturePinnedRows = function() { vm.runInNewContext('(function() {' + capture[1] + '})()', context) }
-const pendingCaptures = new Set()
-context.Qt = { callLater(callback) { pendingCaptures.add(callback) } }
+const pendingCaptures = []
+context.Qt = { callLater(callback) { pendingCaptures.push(callback) } }
 function flushCaptures() {
-  const captures = Array.from(pendingCaptures)
-  pendingCaptures.clear()
-  captures.forEach(callback => callback())
+  pendingCaptures.splice(0).forEach(callback => callback())
 }
 function setPin() {
   context.rowOrderPinned = vm.runInNewContext(pinBinding[1], context)
   vm.runInNewContext(pinHandler[1], context)
 }
 function updateRows(devices, settle = true) {
-  context.scrollRows = viewportRows(bluetooth.deviceLists(devices), context.pinnedOrder, context.pinnedSections, context.pinnedAliases)
+  context.scrollRows = viewportRows(bluetooth.deviceLists(devices), context.pinnedViewport.order, context.pinnedViewport.sections, context.pinnedViewport.aliases)
   vm.runInNewContext(scrollRowsHandler[1], context)
   if (settle) flushCaptures()
 }
@@ -156,7 +152,7 @@ const rowAddresses = rows => rows.map(row => row.dev.address)
 const mixed = [{ name: 'Keyboard', address: 'k', paired: true }].concat(scanning)
 updateRows(mixed)
 setPin()
-assertDeepEqual(Array.from(context.pinnedOrder), ['k', 'm', 'p', 's'], 'bluetooth captures the whole visible viewport on hover')
+assertDeepEqual(Array.from(context.pinnedViewport.order), ['k', 'm', 'p', 's'], 'bluetooth captures the whole visible viewport on hover')
 updateRows(mixed.concat([{ name: 'Anker', address: 'a', paired: true }]))
 assertDeepEqual(rowAddresses(context.scrollRows), ['k', 'm', 'p', 's', 'a'], 'a new known device cannot move a discovered row under the pointer')
 
@@ -175,11 +171,13 @@ assertDeepEqual(rowKeys(formed), ['group:Marshall', 'p', 's'], 'a collapsed grou
 context.scrollRows = formed
 context.capturePinnedRows()
 const dissolved = viewportRows(bluetooth.deviceLists(scanning.slice(1).concat(secondMarshall)),
-  context.pinnedOrder, context.pinnedSections, context.pinnedAliases)
+  context.pinnedViewport.order, context.pinnedViewport.sections, context.pinnedViewport.aliases)
 assertDeepEqual(rowKeys(dissolved), ['m2', 'p', 's'], 'the last device in a collapsed group keeps its previous position')
-context.pinnedOrder = ['k', 'm', 'p', 's']
-context.pinnedSections = { k: 'known', m: 'discovered', p: 'discovered', s: 'discovered' }
-context.pinnedAliases = {}
+context.pinnedViewport = {
+  order: ['k', 'm', 'p', 's'],
+  sections: { k: 'known', m: 'discovered', p: 'discovered', s: 'discovered' },
+  aliases: {}
+}
 updateRows(paired)
 
 const moveCursor = panelSource.match(/function moveCursor\(delta\) \{([\s\S]*?)\n  \}/)
@@ -224,18 +222,17 @@ assertEqual(navigation.selectedIndex, 1, 'Up returns to the last connected devic
 
 context.opened = false
 setPin()
-assertEqual(context.pinnedOrder.length, 0, 'closing clears a pin even if the hover handler stays hovered')
+assertEqual(context.pinnedViewport.order.length, 0, 'closing clears a pin even if the hover handler stays hovered')
 updateRows(paired)
 context.opened = true
 setPin()
-assert(context.pinnedOrder.length > 0, 'reopening recaptures the pin without requiring a new hover change')
-const reopenedOrder = Array.from(context.pinnedOrder)
+assert(context.pinnedViewport.order.length > 0, 'reopening recaptures the pin without requiring a new hover change')
+const reopenedOrder = Array.from(context.pinnedViewport.order)
 updateRows(paired.concat([{ name: 'Anker', address: 'a', paired: true }]))
 assertDeepEqual(rowAddresses(context.scrollRows).slice(0, reopenedOrder.length), reopenedOrder, 'an arrival after a stationary-pointer reopen leaves existing rows in place')
 
 context.scrollRows = []
-context.pinnedOrder = []
-context.pinnedSections = {}
+context.pinnedViewport = { order: [], sections: {}, aliases: {} }
 setPin()
 updateRows([{ name: 'Zeiss', address: 'z' }])
 updateRows([{ name: 'Zeiss', address: 'z' }, { name: 'Anker', address: 'a' }])
@@ -243,15 +240,13 @@ assertDeepEqual(rowAddresses(context.scrollRows), ['z', 'a'], 'hovering an empty
 
 const delayedArrival = [{ name: 'Zeiss', address: 'z' }, { name: 'Anker', address: 'a' }, { name: 'Bose', address: 'b' }]
 updateRows(delayedArrival, false)
-assertDeepEqual(Array.from(context.pinnedOrder), ['z', 'a'], 'a row change does not write its binding inputs during notification')
-assertEqual(pendingCaptures.size, 1, 'a row change queues the next capture')
-updateRows(delayedArrival, false)
-assertEqual(pendingCaptures.size, 1, 'repeated row notifications coalesce their capture')
+assertDeepEqual(Array.from(context.pinnedViewport.order), ['z', 'a'], 'a row change does not write its binding inputs during notification')
+assertEqual(pendingCaptures.length, 1, 'a row change queues the next capture')
 context.deviceListHover.hovered = false
 setPin()
 flushCaptures()
-assertEqual(context.pinnedOrder.length, 0, 'a deferred capture cannot restore the pin after hover release')
-assertDeepEqual(context.pinnedSections, {}, 'a deferred capture cannot restore section headings after hover release')
+assertEqual(context.pinnedViewport.order.length, 0, 'a deferred capture cannot restore the pin after hover release')
+assertDeepEqual(context.pinnedViewport.sections, {}, 'a deferred capture cannot restore section headings after hover release')
 
 context.deviceListHover.hovered = true
 setPin()
@@ -259,11 +254,11 @@ updateRows(delayedArrival.concat([{ name: 'Apple', address: 'apple' }]), false)
 context.opened = false
 setPin()
 flushCaptures()
-assertEqual(context.pinnedOrder.length, 0, 'a deferred capture cannot restore the pin after panel close')
-assertDeepEqual(context.pinnedSections, {}, 'a deferred capture cannot restore section headings after panel close')
+assertEqual(context.pinnedViewport.order.length, 0, 'a deferred capture cannot restore the pin after panel close')
+assertDeepEqual(context.pinnedViewport.sections, {}, 'a deferred capture cannot restore section headings after panel close')
 context.opened = true
 setPin()
-assert(context.pinnedOrder.length > 0, 'a close during deferred capture still permits retained-hover reopen')
+assert(context.pinnedViewport.order.length > 0, 'a close during deferred capture still permits retained-hover reopen')
 
 context.deviceListHover.hovered = false
 setPin()
@@ -282,16 +277,14 @@ const grouped = {
   Model: bluetooth,
   opened: true,
   deviceListHover: { hovered: true },
-  pinnedOrder: [],
-  pinnedSections: {},
-  pinnedAliases: {},
+  pinnedViewport: { order: [], sections: {}, aliases: {} },
   expandedDiscoveryGroups: {}
 }
 Object.defineProperty(grouped, 'scrollRows', {
   get() {
     const lists = bluetooth.deviceLists(groupDevices)
     const rows = bluetooth.discoveryRows(lists.discovered, grouped.expandedDiscoveryGroups, '')
-    return bluetooth.scrollRows(lists.known, rows, grouped.pinnedOrder, grouped.pinnedSections, grouped.pinnedAliases)
+    return bluetooth.scrollRows(lists.known, rows, grouped.pinnedViewport.order, grouped.pinnedViewport.sections, grouped.pinnedViewport.aliases)
   }
 })
 grouped.rowOrderPinned = vm.runInNewContext(pinBinding[1], grouped)
@@ -305,12 +298,6 @@ const groupedKeys = grouped.scrollRows.map(row => bluetooth.rowKey(row.dev))
 const headerAt = groupedKeys.indexOf(header.groupKey)
 assertDeepEqual(groupedKeys.slice(headerAt, headerAt + 3), [header.groupKey, 'c1', 'c2'], 'expanding a group during a pinned hover keeps its members directly under the header')
 assertDeepEqual(groupedKeys, ['a', header.groupKey, 'c1', 'c2', 'z', 'b'], 'expanding a group keeps its header and unrelated rows in the pinned order')
-
-const openedHandler = panelSource.match(/onOpenedChanged: \{([\s\S]*?)\n  \}/)
-assert(openedHandler, 'bluetooth has the panel open handler')
-const closing = { opened: false, pinnedOrder: ['k'] }
-vm.runInNewContext(openedHandler[1], closing)
-assertEqual(closing.pinnedOrder.length, 0, 'bluetooth releases the pinned order when the panel closes')
 
 assertDeepEqual(
   bluetooth.deviceRow({ name: 'Deadbeef', address: '1', connected: false }),

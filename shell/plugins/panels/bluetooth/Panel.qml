@@ -53,9 +53,7 @@ Panel {
   // Row order held while the pointer is on the scroll list, empty otherwise.
   // A click acts on whatever row is under the pointer, so a device found
   // mid-scan must not sort in above the row being aimed at and take it.
-  property var pinnedOrder: []
-  property var pinnedSections: ({})
-  property var pinnedAliases: ({})
+  property var pinnedViewport: ({ order: [], sections: {}, aliases: {} })
   // The list's hover handler lives in the lazily built content, null until it first opens.
   readonly property var deviceListHover: panel.loadedContent ? panel.loadedContent.deviceListHover : null
   readonly property bool rowOrderPinned: opened && !!deviceListHover && deviceListHover.hovered
@@ -63,9 +61,7 @@ Panel {
     if (rowOrderPinned) {
       capturePinnedRows()
     } else {
-      pinnedOrder = []
-      pinnedSections = ({})
-      pinnedAliases = ({})
+      pinnedViewport = { order: [], sections: {}, aliases: {} }
     }
   }
 
@@ -82,9 +78,8 @@ Panel {
       if (row.dev.groupKey && !row.dev.expanded)
         row.dev.memberKeys.forEach(function (member) { aliases[member] = key })
     })
-    if (order.join("\n") !== pinnedOrder.join("\n")) pinnedOrder = order
-    if (JSON.stringify(sections) !== JSON.stringify(pinnedSections)) pinnedSections = sections
-    if (JSON.stringify(aliases) !== JSON.stringify(pinnedAliases)) pinnedAliases = aliases
+    var viewport = { order: order, sections: sections, aliases: aliases }
+    if (JSON.stringify(viewport) !== JSON.stringify(pinnedViewport)) pinnedViewport = viewport
   }
 
   readonly property var deviceGroups: Model.deviceLists(devices)
@@ -165,7 +160,7 @@ Panel {
   // viewport. Each entry carries the section it came from, which is what lets
   // the delegate and the cursor keep working in section-relative terms.
   readonly property var scrollRows: Model.scrollRows(knownDevices,
-    adapter && adapter.discovering ? discoveredRows : [], pinnedOrder, pinnedSections, pinnedAliases)
+    adapter && adapter.discovering ? discoveredRows : [], pinnedViewport.order, pinnedViewport.sections, pinnedViewport.aliases)
 
   // A device found while the pointer rests on the list joins the pin, so the
   // next arrival cannot sort in above it once the pointer has moved onto it.
@@ -212,12 +207,12 @@ Panel {
     else expanded[row.groupKey] = true
     if (rowOrderPinned && !row.expanded) {
       capturePinnedRows()
-      var headerIndex = pinnedOrder.indexOf(row.groupKey)
+      var order = pinnedViewport.order.slice()
+      var headerIndex = order.indexOf(row.groupKey)
       if (headerIndex >= 0) {
         // Put the revealed members below the header without moving other rows.
-        var order = pinnedOrder.slice()
         order.splice(headerIndex + 1, 0, ...row.memberKeys.slice().sort())
-        pinnedOrder = order
+        pinnedViewport = { order: order, sections: pinnedViewport.sections, aliases: pinnedViewport.aliases }
       }
     }
     expandedDiscoveryGroups = expanded
@@ -491,10 +486,6 @@ Panel {
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
       cursorActive = false
-    } else {
-      // Hiding the list leaves HoverHandler.hovered set, so the pointer never
-      // reports leaving and the order would stay pinned into the next open.
-      pinnedOrder = []
     }
   }
 
