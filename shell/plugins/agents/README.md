@@ -374,7 +374,9 @@ It is the exact complement of the provider collectors: a provider id another col
 - Bar icon: left = panel, right = launch agent, middle = refresh. It turns
   urgent when any account new sessions use is at 90% of one of its rows, or
   a prepaid balance is down to its last 10%. A model-scoped allowance drawn
-  as a tick on a row (Antigravity's Claude/GPT Weekly) never lights it.
+  as a tick on a row (Antigravity's Claude/GPT Weekly) never lights it. With
+  `usageColors` off it never turns urgent, and the meters, balance, and spend
+  keep their usual colors too.
 - Panel: the arrows (or `h`/`j`/`k`/`l`) walk a cursor over everything that
   does something, row by row: the hero's button, each line's star, a local
   model's update, share, and play or pause, sparkles (or make icons once
@@ -401,6 +403,7 @@ top-level keys can be set with
 | Key | Default | What it does |
 |---|---|---|
 | `refreshIntervalSec` | `900` | How often the usage records regenerate |
+| `usageColors` | `true` | `false` keeps the bar icon, meters, balance, and spend out of the urgent color near a limit, in the text color the bar picks (which follows the wallpaper on a clear bar) |
 | `syncMode` | `"Off"` | `"On"` writes this machine's snapshot and merges the others |
 | `syncDir` | `""` | A folder synced by Syncthing, Dropbox, rsync, … |
 | `syncFileName` | `<hostname>.json` | This machine's snapshot file |
@@ -410,6 +413,7 @@ Numbers need `--json`, or they land in `shell.json` as strings:
 
 ```bash
 omarchy bar set omarchy.agents refreshIntervalSec 300 --json
+omarchy bar set omarchy.agents usageColors false --json
 omarchy bar set omarchy.agents syncDir '~/Sync/agent-usage'
 ```
 
