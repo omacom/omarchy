@@ -6,8 +6,7 @@
   },
   "bar": {
     "position": "top",
-    "transparent": false,
-    "centerAnchor": "omarchy.clock",
+    "background": "none",
     "layout": {
       "left": [
         {
@@ -17,21 +16,22 @@
           "id": "omarchy.workspaces"
         }
       ],
-      "center": [
+      "centerBegin": [
         {
           "id": "omarchy.indicators"
-        },
-        {
-          "id": "omarchy.elsewhen"
-        },
+        }
+      ],
+      "center": [
         {
           "id": "omarchy.clock",
           "format": "dddd HH:mm",
           "formatAlt": "d MMMM 'W'ww yyyy",
           "verticalFormat": "HH\n\u2014\nmm"
-        },
+        }
+      ],
+      "centerEnd": [
         {
-          "id": "omarchy.keyboard-layout"
+          "id": "omarchy.elsewhen"
         },
         {
           "id": "omarchy.weather"
@@ -45,16 +45,25 @@
           "id": "omarchy.tray"
         },
         {
+          "id": "omarchy.camera"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
           "id": "omarchy.agents"
         },
         {
           "id": "omarchy.bluetooth"
         },
         {
-          "id": "omarchy.network"
+          "id": "omarchy.mv7plus"
         },
         {
           "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
         },
         {
           "id": "omarchy.monitor"
@@ -64,6 +73,20 @@
         }
       ]
     }
+  },
+  "dock": {
+    "position": "bottom",
+    "background": "auto",
+    "pinned": [
+      "folio",
+      "omarchy-browser",
+      "omarchy-terminal",
+      "omarchy-agent",
+      "omacalc",
+      "omawrite",
+      "cliamp",
+      "Game Vibes"
+    ]
   },
   "plugins": []
 }
