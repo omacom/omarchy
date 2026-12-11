@@ -7,7 +7,6 @@ package.path = toggles_dir .. "/?.lua;" .. package.path
 -- Whether blur was on before any Glassy toggle turned it on, which only the
 -- user's own looknfeel.lua does. glass.lua leaves windows blurred then.
 o.blur_before_glass = hl.get_config("decoration.blur.enabled") == true
-o.glass_windows_unblurred = false
 
 -- touchpad-disabled.lua / touchscreen-disabled.lua were generated Lua in older
 -- versions and could carry an injected USB device name. They must never be loaded

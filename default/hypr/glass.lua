@@ -32,12 +32,12 @@ return function()
   -- behind every window that doesn't mark itself opaque, which is every
   -- Chromium and Electron app. Each such window makes its monitor redraw and
   -- re-blur whole whenever anything beneath it changes, every frame of a video
-  -- wallpaper. Only Glassy windows, or blur the user turned on, want that.
+  -- wallpaper. Keep window blur off by default when neither Glassy windows
+  -- nor the user's looknfeel.lua enabled it.
   local window_glassy = io.open(paths.state_home .. "/omarchy/toggles/hypr/window-glassy.lua", "r")
   if window_glassy then
     window_glassy:close()
-  elseif not o.blur_before_glass and not o.glass_windows_unblurred then
-    o.glass_windows_unblurred = true
-    o.window(".*", { no_blur = true })
+  elseif not o.blur_before_glass then
+    hl.window_rule({ name = "omarchy-layer-glass-no-window-blur", enabled = true })
   end
 end

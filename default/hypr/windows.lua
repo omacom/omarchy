@@ -2,6 +2,15 @@
 
 o.window(".*", { suppress_event = "maximize" })
 
+-- Register the Glassy fallback before personal window rules so per-app rules
+-- can override it. The Glassy toggles enable it when only shell surfaces blur.
+hl.window_rule({
+  name = "omarchy-layer-glass-no-window-blur",
+  enabled = false,
+  match = { class = ".*" },
+  no_blur = true,
+})
+
 -- Fix some dragging issues with XWayland.
 o.window(
   {
