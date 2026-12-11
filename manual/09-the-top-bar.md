@@ -147,6 +147,8 @@ The middle of the bar is a box: whatever is in it stays centered as one group, a
 
 A widget you want around but not always in view can go in the tray's drawer: drag it onto the tray, and the drawer opens to take it. It sits there after the app icons, shows up whenever the drawer does, and keeps its drawer open while its panel is up. Drag it back out onto the bar to put it back.
 
+Once it's how you want it, `omarchy bar lock on` stops drags from moving the bar or its widgets, so a stray one can't rearrange it. Clicks and the background double-click still work, and the commands below still change everything. `omarchy bar lock off` unlocks it again.
+
 If you'd rather pick from a menu, _Appearance > Menu Bar_ has the position, and _Bar Background_ picks how the bar is drawn: _Opaque Bar_, _Glassy Bar_ (see-through, with what's behind it blurred), or _Clear Bar_.
 
 The same things have commands, which is what you want for a [dotfiles](44-dotfiles.md) setup:
@@ -154,6 +156,7 @@ The same things have commands, which is what you want for a [dotfiles](44-dotfil
 ```bash
 omarchy bar position bottom
 omarchy bar background glassy  # opaque, glassy, none, or cycle
+omarchy bar lock on            # drags no longer move the bar or its widgets
 omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"

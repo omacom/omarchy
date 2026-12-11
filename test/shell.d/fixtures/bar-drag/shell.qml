@@ -244,6 +244,16 @@ ShellRoot {
         root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.twin", "test.twin", "test.c", "test.b"]), "a widget dropped beside one that showed itself mid-drag lands there: " + JSON.stringify(root.ids("right")))
         root.check(root.countsNow() === root.counts, "the drag builds nothing again: " + root.countsNow())
 
+        // A locked bar keeps its widgets where they are.
+        host.mutateShellConfig(function(config) { config.bar.locked = true })
+      }, 100],
+      [function() { root.lift(root.slotOf("test.b", "right")) }, 150],
+      [function() { root.pointAt(root.slotOf("test.a", "left"), 0.8) }, 180],
+      [function() { root.letGo(root.slotOf("test.a", "left"), 0.8) }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("left")) === JSON.stringify(["test.a"]) && JSON.stringify(root.ids("right")) === JSON.stringify(["test.twin", "test.twin", "test.c", "test.b"]), "a locked bar ignores a drag: " + JSON.stringify(root.ids("left")) + " " + JSON.stringify(root.ids("right")))
+        host.mutateShellConfig(function(config) { delete config.bar.locked })
+
         // The tray section's widgets grow from the edge the tray anchors the
         // section by, wherever the tray goes.
         host.mutateShellConfig(function(config) {
