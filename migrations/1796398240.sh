@@ -2,6 +2,13 @@ echo "Replace GNOME keyring, Disks, and Papers with Omarchy's C++ apps"
 
 # Add Omasecrets before removing gnome-keyring. Its startup prompt discovers
 # configured Rosec vaults and reuses their existing primary vault and password.
+for package in omadoc omadisk omasecrets; do
+  if ! pacman -Q "$package" >/dev/null 2>&1 && ! pacman -Si "$package" >/dev/null 2>&1; then
+    echo "Waiting for $package to reach the configured package repositories" >&2
+    exit 75
+  fi
+done
+
 omarchy-pkg-add omadoc omadisk omasecrets
 
 # Keep an existing Omarchy portal preference on the vault-aware replacement.
