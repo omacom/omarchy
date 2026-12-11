@@ -590,6 +590,11 @@ Item {
     if (spec && spec.volatile) root.providersLoaded[id] = false
   }
 
+  function invalidateVolatileProviders() {
+    for (var i = 0; i < root.itemOrder.length; i++)
+      root.invalidateVolatileProvider(root.itemOrder[i])
+  }
+
   function loadProviderForMenu(id) {
     var entry = root.item(id)
     if (!entry || !entry.provider || root.providersLoaded[id]) return
@@ -1099,7 +1104,8 @@ Item {
     root.evaluateGuards()
     opened = true
     rebuildDisplay()
-    invalidateVolatileProvider(activeMenu)
+    if (activeMenu === "root") root.invalidateVolatileProviders()
+    else root.invalidateVolatileProvider(activeMenu)
     loadProviderForMenu(activeMenu)
     // The shell may start before first-install packages have finished placing
     // their icons. Refresh here even when the desktop entry list did not change.

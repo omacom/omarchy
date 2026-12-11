@@ -196,6 +196,48 @@ assertDeepEqual(
 const defaultItems = menu.parseMenuJsonc(defaultMenuJsonc)
 const defaultById = Object.fromEntries(defaultItems.map(item => [item.id, item]))
 
+// Reopening the root menu must make every volatile install catalog eligible
+// for the next search, while opening one category refreshes only that catalog.
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const invalidateProviderFn = menuQml.match(/function invalidateVolatileProvider\(id\) \{[\s\S]*?\n  \}/)[0]
+const invalidateProvidersFn = menuQml.match(/function invalidateVolatileProviders\(\) \{[\s\S]*?\n  \}/)[0]
+const openExistingMenuFn = menuQml.match(/function openExistingMenu\(initialMenu\) \{[\s\S]*?\n  \}/)[0]
+function openMenuForProviderTest(initialMenu) {
+  const entries = {
+    root: { id: 'root' },
+    'install.browser': { id: 'install.browser', provider: 'install-browser' },
+    'install.font': { id: 'install.font', provider: 'install-font' },
+    'appearance.theme': { id: 'appearance.theme', provider: 'themes' }
+  }
+  const sandbox = {
+    requestSerial: 0, mode: '', requestActive: false, selectionFile: '', doneFile: '',
+    activeMenu: '', navStack: [], filterText: 'firefox', selectedIndex: 5, cursorActive: false,
+    itemOrder: Object.keys(entries), providersLoaded: { 'install.browser': true, 'install.font': true, 'appearance.theme': true },
+    providers: {
+      'install-browser': { volatile: true }, 'install-font': { volatile: true }, themes: { volatile: false }
+    },
+    item(id) { return entries[id] || null },
+    loadProviderForMenu() {}, evaluateGuards() {}, rebuildDisplay() {}, disarmPointer() {},
+    appLibrary: { refreshIcons() {} }, Qt: { callLater() {} }, filterInput: { forceActiveFocus() {} }
+  }
+  sandbox.root = sandbox
+  sandbox.invalidateVolatileProvider = function(id) {
+    const entry = entries[id]
+    const spec = entry && entry.provider ? sandbox.providers[entry.provider] : null
+    if (spec && spec.volatile) sandbox.providersLoaded[id] = false
+  }
+  sandbox.invalidateVolatileProviders = function() {
+    for (let i = 0; i < sandbox.itemOrder.length; i++) sandbox.invalidateVolatileProvider(sandbox.itemOrder[i])
+  }
+  require('vm').runInNewContext(`${invalidateProviderFn}\n${invalidateProvidersFn}\n${openExistingMenuFn}`, sandbox)
+  sandbox.openExistingMenu(initialMenu)
+  return sandbox
+}
+const rootReopen = openMenuForProviderTest('root')
+assertDeepEqual(rootReopen.providersLoaded, { 'install.browser': false, 'install.font': false, 'appearance.theme': true }, 'reopening the root menu invalidates every volatile provider')
+const categoryReopen = openMenuForProviderTest('install.browser')
+assertDeepEqual(categoryReopen.providersLoaded, { 'install.browser': false, 'install.font': true, 'appearance.theme': true }, 'reopening an install category invalidates only its catalog')
+
 // Needs the real menu: app rows sort after all menu items, and only at that
 // item count does the order tiebreak alone bury an installed app.
 const rankBase = menu.mergeMenuSources(defaultItems, [])
