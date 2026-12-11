@@ -193,8 +193,8 @@ assert(picker.canDeleteTheme('fjord', ['fjord'], ['nord']), 'an extra theme besi
 const deleteFns = [
   imagePickerQml.match(/function selectedThemeName\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function canDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
-  imagePickerQml.match(/function requestDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
-  imagePickerQml.match(/function cancelPendingDeleteRequest\(\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function requestDeleteSelectedTheme\(deferred\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function cancelStaleDeleteRequest\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function tryPendingDeleteRequest\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function confirmDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0]
@@ -207,7 +207,6 @@ function deleteContext(path, extras, inThemeMode) {
     extraThemesKnown: true,
     stockThemeNames: [],
     stockThemesKnown: true,
-    deleteRequestPending: false,
     deleteRequestTheme: '',
     awaitingDeleteRefresh: false,
     pendingDeleteTheme: '',
@@ -228,29 +227,47 @@ function deleteContext(path, extras, inThemeMode) {
 }
 const delayedDeletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 delayedDeletion.stockThemesKnown = false
+delayedDeletion.extraThemesKnown = false
 delayedDeletion.requestDeleteSelectedTheme()
-assert(delayedDeletion.deleteRequestPending && !delayedDeletion.deleteConfirmOpen, 'theme removal waits for the bundled theme list')
+assert(delayedDeletion.deleteRequestTheme === 'fjord' && !delayedDeletion.deleteConfirmOpen, 'theme removal waits for the bundled theme list')
+delayedDeletion.extraThemesKnown = true
+delayedDeletion.tryPendingDeleteRequest()
+assert(delayedDeletion.deleteRequestTheme === 'fjord' && !delayedDeletion.deleteConfirmOpen, 'loading only the user theme list leaves the request queued')
 delayedDeletion.stockThemesKnown = true
-delayedDeletion.requestDeleteSelectedTheme()
-assert(!delayedDeletion.deleteRequestPending && delayedDeletion.deleteConfirmOpen, 'theme removal opens confirmation after the bundled theme list loads')
+delayedDeletion.tryPendingDeleteRequest()
+assert(!delayedDeletion.deleteRequestTheme && delayedDeletion.deleteConfirmOpen, 'theme removal opens confirmation after the bundled theme list loads')
+assertEqual(delayedDeletion.deleteConfirm.selectedIndex, 0, 'deferred confirmation selects Cancel')
 const delayedExtraDeletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 delayedExtraDeletion.extraThemesKnown = false
 delayedExtraDeletion.requestDeleteSelectedTheme()
-assert(delayedExtraDeletion.deleteRequestPending && !delayedExtraDeletion.deleteConfirmOpen, 'theme removal waits for the user theme list')
+assert(delayedExtraDeletion.deleteRequestTheme === 'fjord' && !delayedExtraDeletion.deleteConfirmOpen, 'theme removal waits for the user theme list')
 delayedExtraDeletion.extraThemesKnown = true
 delayedExtraDeletion.tryPendingDeleteRequest()
-assert(!delayedExtraDeletion.deleteRequestPending && delayedExtraDeletion.deleteConfirmOpen, 'theme removal opens confirmation after the user theme list loads')
+assert(!delayedExtraDeletion.deleteRequestTheme && delayedExtraDeletion.deleteConfirmOpen, 'theme removal opens confirmation after the user theme list loads')
 const staleDeletion = deleteContext('/cache/previews/fjord.jpg', ['fjord', 'other'], true)
 staleDeletion.extraThemesKnown = false
 staleDeletion.requestDeleteSelectedTheme()
 staleDeletion.currentPath = () => '/cache/previews/other.jpg'
 staleDeletion.extraThemesKnown = true
 staleDeletion.tryPendingDeleteRequest()
-assert(!staleDeletion.deleteRequestPending && !staleDeletion.deleteConfirmOpen, 'a queued removal is discarded after selection changes')
-staleDeletion.deleteRequestPending = true
-staleDeletion.deleteRequestTheme = 'fjord'
-staleDeletion.cancelPendingDeleteRequest()
-assert(!staleDeletion.deleteRequestPending && staleDeletion.deleteRequestTheme === '', 'closing the picker clears a queued removal')
+assert(!staleDeletion.deleteRequestTheme && !staleDeletion.deleteConfirmOpen, 'a queued removal is discarded after selection changes')
+
+const filteredDeletion = deleteContext('', ['fjord', 'other'], true)
+filteredDeletion.imageArray = picker.loadRows('/themes/fjord.png\n/themes/other.png')
+filteredDeletion.selectedIndex = 0
+filteredDeletion.filterText = ''
+filteredDeletion.extraThemesKnown = false
+filteredDeletion.disarmPointer = () => {}
+const filterFns = ['currentPath', 'itemMatches', 'updateFilter'].map(name =>
+  imagePickerQml.match(new RegExp('function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}'))[0]
+).join('\n')
+require('vm').runInNewContext(filterFns, filteredDeletion)
+filteredDeletion.requestDeleteSelectedTheme()
+filteredDeletion.updateFilter('other')
+filteredDeletion.updateFilter('fjord')
+filteredDeletion.extraThemesKnown = true
+filteredDeletion.tryPendingDeleteRequest()
+assert(!filteredDeletion.deleteConfirmOpen, 'filtering away and back discards a queued removal')
 
 let deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord', 'giants'], true)
 deletion.requestDeleteSelectedTheme()
@@ -431,7 +448,6 @@ visibleCtx.updateVisibleItems()
 assertEqual(visibleModel.count, 3, 'updateVisibleItems restores delegates when previews are held again')
 
 const coldOpenFns = [
-  imagePickerQml.match(/function cancelPendingDeleteRequest\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function closeSelector\(nextDoneFile\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function openThemes\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function openBackgrounds\(\) \{[\s\S]*?\n  \}/)[0],
@@ -442,7 +458,7 @@ const coldCtx = {
   filterText: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
   themeMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
-  awaitingDeleteRefresh: false, openedThemes: 0,
+  awaitingDeleteRefresh: false, openedThemes: 0, deleteRequestTheme: 'fjord',
   finishDoneFile(path) { coldCtx.releasedDoneFiles.push(path) },
   openThemeRows() { coldCtx.openedThemes += 1 },
   openBackgroundRows() {},
@@ -454,6 +470,7 @@ coldCtx.root = coldCtx
 require('vm').runInNewContext(coldOpenFns, coldCtx)
 coldCtx.openThemes()
 assert(coldCtx.themeOpenPending && !coldCtx.backgroundOpenPending && !coldCtx.opened, 'cold theme open closes any active picker and marks theme open pending')
+assertEqual(coldCtx.deleteRequestTheme, '', 'opening another picker request clears a queued removal')
 assertDeepEqual(coldCtx.releasedDoneFiles, ['/tmp/done'], 'cold theme open releases any superseded caller doneFile')
 coldCtx.openBackgrounds()
 assert(!coldCtx.themeOpenPending && coldCtx.backgroundOpenPending, 'a newer cold background open supersedes a pending theme open')
