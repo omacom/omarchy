@@ -18,12 +18,15 @@ else
   exit 0
 fi
 
-sudo ufw --force delete allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 >/dev/null || true
-sudo ufw --force delete allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 >/dev/null || true
-
+# Add the scoped rules first (idempotent) before deleting the legacy unscoped
+# rules so an interrupted run still matches legacy_pattern on retry and never
+# leaves container DNS without allow rules.
 sudo ufw allow in on docker0 proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns' >/dev/null
 sudo ufw allow in on br-+ proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns' >/dev/null
 sudo ufw allow in on br-+ proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 comment 'allow-docker-dns' >/dev/null
+
+sudo ufw --force delete allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 >/dev/null || true
+sudo ufw --force delete allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53 >/dev/null || true
 
 ufw_status=$(sudo ufw status 2>/dev/null || true)
 if grep -qx 'Status: active' <<<"$ufw_status"; then
