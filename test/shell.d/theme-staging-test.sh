@@ -275,8 +275,22 @@ write_colors "$state/theme/colors.toml"
   head -c 2048 /dev/zero | tr '\0' x
   printf '\n</svg>\n'
 } >"$home/.config/omarchy/icons/failure/large.svg.tpl"
-if (ulimit -f 1; HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
-  PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-icons" >/dev/null 2>"$test_tmp/icon-stderr"); then
+icon_bin="$test_tmp/icon-bin"
+mkdir -p "$icon_bin"
+real_awk=$(command -v awk)
+cat >"$icon_bin/awk" <<SH
+#!/bin/bash
+for arg in "\$@"; do
+  if [[ \$arg == */large.svg.tpl ]]; then
+    ulimit -f 1
+    break
+  fi
+done
+exec "$real_awk" "\$@"
+SH
+chmod +x "$icon_bin/awk"
+if HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
+  PATH="$icon_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-icons" >/dev/null 2>"$test_tmp/icon-stderr"; then
   fail "the icon renderer reports a file-size write failure"
 fi
 [[ $(cat "$icons/preserved.svg") == "previous icon" ]] || fail "a failed icon render preserves the published icon"
