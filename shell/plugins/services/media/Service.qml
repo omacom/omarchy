@@ -449,6 +449,10 @@ Item {
   readonly property var defaultSink: Pipewire.defaultAudioSink
   readonly property var volumeSink: defaultSink && (String(defaultSink.name).indexOf("alsa_output.") === 0 || String(defaultSink.name).indexOf("bluez_output.") === 0) ? defaultSink : null
   property double lastMuteToggle: 0
+  property int pendingVolumePercent: -1
+  property double lastVolumeStep: 0
+
+  onVolumeSinkChanged: pendingVolumePercent = -1
 
   // Returns false when the default sink is not one to control here, so the
   // caller falls back to the script.
@@ -456,17 +460,22 @@ Item {
     var audio = volumeSink && volumeSink.audio
     if (!audio) return false
 
-    var step = MediaModel.volumeKeyStep(action, Math.round(audio.volume * 100), audio.muted)
+    var now = Date.now()
+    // Older device replies can overwrite audio.volume between key presses.
+    var percent = pendingVolumePercent >= 0 && now - lastVolumeStep < 300
+      ? pendingVolumePercent : Math.round(audio.volume * 100)
+    var step = MediaModel.volumeKeyStep(action, percent, audio.muted)
     if (!step) return false
 
     if (action === "mute-toggle") {
       // Some keyboards bounce the mute key; the script ignores a second
       // toggle within 250ms too.
-      var now = Date.now()
       if (now - lastMuteToggle < 250) return true
       lastMuteToggle = now
       audio.muted = step.muted
     } else {
+      pendingVolumePercent = step.percent
+      lastVolumeStep = now
       audio.muted = false
       audio.volume = step.percent / 100
     }
