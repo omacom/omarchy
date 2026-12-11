@@ -2,6 +2,29 @@
 
 # omarchy:summary=Disable the Omarchy OpenSSH agent and its environment override.
 
+# OpenSSH's IdentityAgent setting overrides SSH_AUTH_SOCK. Remove only the
+# directive written by Omarchy before stopping its socket, following symlinks
+# so dotfile-managed SSH configs continue to work.
+ssh_config="$HOME/.ssh/config"
+if [[ -f $ssh_config ]]; then
+  target=$(readlink -f "$ssh_config") || exit 1
+  staged=$(mktemp "$target.XXXXXX") || exit 1
+  sed -E '/^[[:space:]]*identityagent([[:space:]]*=[[:space:]]*|[[:space:]]+)"?\$\{XDG_RUNTIME_DIR\}\/omarchy-ssh-agent\/ssh-agent"?([[:space:]]*|[[:space:]]+#.*)$/Id' \
+    "$target" >"$staged"
+
+  if ! cmp -s "$target" "$staged"; then
+    if [[ ! -w $ssh_config ]]; then
+      rm -f -- "$staged"
+      echo "Make $ssh_config writable before disabling the SSH agent." >&2
+      exit 1
+    fi
+    chmod --reference="$target" "$staged"
+    mv -T -- "$staged" "$target" || exit 1
+  else
+    rm -f -- "$staged"
+  fi
+fi
+
 # Remove the file before disabling the unit so the environment generator stops
 # exporting the socket after the user manager reloads.
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
