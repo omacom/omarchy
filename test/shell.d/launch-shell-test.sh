@@ -6,13 +6,22 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 launch_pid=""
+lock_pid=""
+
+# A background job is stopped with its children, so `flock` takes its `sleep` along.
+stop_job() {
+  pkill -TERM -P "$1" 2>/dev/null || true
+  kill -KILL "$1" 2>/dev/null || true
+  wait "$1" 2>/dev/null || true
+}
 
 # A supervisor that fails to stop would hang the run instead of failing it.
 cleanup() {
   if [[ -n $launch_pid ]]; then
-    pkill -TERM -P "$launch_pid" 2>/dev/null || true
-    kill -KILL "$launch_pid" 2>/dev/null || true
-    wait "$launch_pid" 2>/dev/null || true
+    stop_job "$launch_pid"
+  fi
+  if [[ -n $lock_pid ]]; then
+    stop_job "$lock_pid"
   fi
   rm -rf "$test_tmp"
 }
@@ -219,15 +228,15 @@ pass "an exited shell leaves no runtime dir behind"
 
 # The exited shell's pid can go to a new instance before the launcher looks it up.
 mkdir -p "$qs_runtime/by-id/live"
-flock "$qs_runtime/by-id/live/instance.lock" sleep 30 &
+flock "$qs_runtime/by-id/live/instance.lock" sleep 30 >/dev/null 2>&1 &
 lock_pid=$!
 for (( waited = 0; waited < 100; waited++ )); do
   grep -q ":$(stat -c %i "$qs_runtime/by-id/live/instance.lock") " /proc/locks && break
   sleep 0.05
 done
 launch_shell $'255\n0' 0 0 live || fail "a crashed shell is relaunched"
-kill "$lock_pid"
-wait "$lock_pid" 2>/dev/null || true
+stop_job "$lock_pid"
+lock_pid=""
 [[ -d $qs_runtime/by-id/live ]] || fail "a live instance's runtime dir is kept"
 rm -rf "$qs_runtime"
 pass "a pid taken over by a live instance does not lose it its runtime dir"
