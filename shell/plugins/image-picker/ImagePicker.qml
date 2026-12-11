@@ -304,6 +304,7 @@ Item {
   function cancel() {
     themeOpenPending = false
     backgroundOpenPending = false
+    iconOpenPending = false
 
     if (requestActive)
       finishDoneFile(doneFile)
@@ -318,6 +319,7 @@ Item {
     requestSerial += 1
     themeOpenPending = false
     backgroundOpenPending = false
+    iconOpenPending = false
 
     if (requestActive)
       finishDoneFile(doneFile)

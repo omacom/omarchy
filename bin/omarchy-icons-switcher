@@ -90,6 +90,10 @@ for set_name in "${set_names[@]}"; do
     [[ -f $drawn ]] && preview="$drawn"
   fi
 
+  if [[ -z $preview && $removable_only == true ]]; then
+    preview="$OMARCHY_SETS_PATH/original/preview.png"
+  fi
+
   [[ -n $preview ]] || continue
   ln -s "$preview" "$preview_dir/$set_name.${preview##*.}"
 done

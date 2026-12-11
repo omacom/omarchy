@@ -273,6 +273,14 @@ grep -Fq "$previews/papercraft.png" <<<"$remove_rows" || fail "the removable ico
 grep -Fq $'@selected\t' <<<"$remove_rows" || fail "the removable icon picker reports its active preview"
 ! grep -Fq "$ROOT/icons/arcade/preview.png" <<<"$remove_rows" || fail "the removable icon picker excludes bundled sets"
 ! grep -Fq "linked-picker" <<<"$remove_rows" || fail "the removable icon picker excludes linked working copies"
+mkdir -p "$sets/template-only"
+printf '{{ icon_main }}\n' >"$sets/template-only/example.svg.tpl"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/stubs/omarchy-icons-preview"
+chmod +x "$test_tmp/stubs/omarchy-icons-preview"
+fallback_rows=$(PATH="$test_tmp/stubs:$PATH" XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher --removable --print-rows)
+grep -Fq "$previews/template-only.png" <<<"$fallback_rows" || fail "a removable icon set without a drawable preview gets a fallback row"
+[[ $(readlink "$previews/template-only.png") == "$ROOT/icons/original/preview.png" ]] || fail "a set without a drawable preview uses Omarchy's bundled fallback"
+rm "$test_tmp/stubs/omarchy-icons-preview"
 rm "$sets/linked-picker"
 
 if command -v rsvg-convert >/dev/null && command -v magick >/dev/null; then

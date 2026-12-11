@@ -51,6 +51,34 @@ assert(!picker.hasRemovableIcon('bundled-only', iconRows.rows), 'icon picker rej
 // Clicking a removable icon asks for confirmation before starting the guarded
 // removal command, and confirming keeps the nearest surviving row selected.
 const iconPickerQml = fs.readFileSync(path.join(root, 'shell/plugins/image-picker/ImagePicker.qml'), 'utf8')
+const cancelPicker = iconPickerQml.match(/function cancel\(\) \{[\s\S]*?\n  \}/)[0]
+const cancelContext = {
+  themeOpenPending: false,
+  backgroundOpenPending: false,
+  iconOpenPending: true,
+  requestActive: false,
+  selectionFile: '',
+  doneFile: '',
+  root: { opened: true }
+}
+require('vm').runInNewContext(cancelPicker, cancelContext)
+cancelContext.cancel()
+assertEqual(cancelContext.iconOpenPending, false, 'closing the picker clears its pending icon request')
+const closeSelector = iconPickerQml.match(/function closeSelector\(nextDoneFile\) \{[\s\S]*?\n  \}/)[0]
+const replaceContext = {
+  requestSerial: 0,
+  themeOpenPending: false,
+  backgroundOpenPending: false,
+  iconOpenPending: true,
+  requestActive: false,
+  selectionFile: '',
+  doneFile: '',
+  filterText: '',
+  root: { opened: true }
+}
+require('vm').runInNewContext(closeSelector, replaceContext)
+replaceContext.closeSelector('')
+assertEqual(replaceContext.iconOpenPending, false, 'replacing the picker clears its pending icon request')
 const requestIconDelete = iconPickerQml.match(/function requestDeleteSelectedIcon\(\) \{[\s\S]*?\n  \}/)[0]
 const iconDeleteContext = {
   canDeleteSelectedIcon() { return true },
