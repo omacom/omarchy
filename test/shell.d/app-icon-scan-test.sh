@@ -78,10 +78,11 @@ fs.writeFileSync(path.join(stubDir, 'gsettings'), `#!/bin/bash\necho "'theme'"\n
 const qml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const body = qml.split('  function iconIndexScanCommand() {')[1].split('\n  function indexIconLine(')[0].replace(/\n  }\s*$/, '')
 const command = new Function(body)()
-const result = spawnSync('bash', ['-c', command], {
+const scan = () => spawnSync('bash', ['-c', command], {
   encoding: 'utf8',
   env: { ...process.env, HOME: home, XDG_DATA_HOME: path.join(home, '.local/share'), XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, FIND_STARTS: starts, PIXMAPS: pixmaps }
 })
+const result = scan()
 assertEqual(result.status, 0, 'icon scan completes')
 const lines = result.stdout.trim().split('\n')
 assertEqual(lines.find(value => path.basename(value) === 'printer.svg'), setLink, "Omarchy's icon set wins over the selected theme's icon of the same name")
@@ -110,4 +111,11 @@ assertEqual(roots.length, 5, 'scan visits each root only once')
 const startPoints = fs.readFileSync(starts, 'utf8').trim().split('\n')
 assert(startPoints.every(value => value === '/usr/share/pixmaps' || ['theme', 'parent', 'hicolor'].includes(path.basename(value))), 'scan starts at the themes it searches rather than walking every theme in a root')
 assert(startPoints.includes(path.join(system, 'icons/parent')), 'scan starts at inherited themes as well as the selected one')
+
+const flatGeneric = path.join(local, 'icons/HighContrast/mimetypes/application-x-executable.png')
+fs.mkdirSync(path.dirname(flatGeneric), { recursive: true })
+fs.writeFileSync(flatGeneric, '')
+const withOverride = scan()
+assertEqual(withOverride.status, 0, 'icon scan completes with a flat mimetype directory')
+assertDeepEqual(withOverride.stdout.trim().split('\n').filter(value => path.basename(value) === 'application-x-executable.png'), [flatGeneric], 'a flat generic PNG in an earlier base overrides larger PNGs in later bases')
 JS
