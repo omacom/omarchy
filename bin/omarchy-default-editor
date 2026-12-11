@@ -19,6 +19,12 @@ if (($# == 0)); then
 
   # sublime-text-4 ships `subl`; older defaults stored `sublime_text`.
   [[ $editor == sublime_text ]] && editor=subl
+  # Arch's extra/zed ships `zeditor`; AUR zed-bin ships `zed`.
+  if [[ $editor == "zeditor" ]] && omarchy-cmd-missing zeditor && omarchy-cmd-present zed; then
+    editor=zed
+  elif [[ $editor == "zed" ]] && omarchy-cmd-missing zed && omarchy-cmd-present zeditor; then
+    editor=zeditor
+  fi
 
   [[ -n $editor ]] && echo "$editor" || echo "plain"
   exit 0
@@ -28,7 +34,16 @@ case "$1" in
 plain) selection="plain"; editor="plain"; name="Plain"; glyph= ;;
 code) selection="code"; editor="code"; name="VSCode"; glyph= ;;
 cursor) selection="cursor"; editor="cursor"; name="Grok Build"; glyph= ;;
-zed | zeditor) selection="zed"; editor="zeditor"; name="Zed"; glyph= ;;
+zed | zeditor)
+  selection="zed"
+  name="Zed"
+  glyph=
+  if omarchy-cmd-missing zeditor && omarchy-cmd-present zed; then
+    editor="zed"
+  else
+    editor="zeditor"
+  fi
+  ;;
 sublime_text | subl) selection="sublime_text"; editor="subl"; name="Sublime Text"; glyph= ;;
 helix) selection="helix"; editor="helix"; name="Helix"; glyph= ;;
 vim) selection="vim"; editor="vim"; name="Vim"; glyph= ;;

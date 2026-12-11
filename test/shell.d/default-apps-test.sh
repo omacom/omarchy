@@ -22,6 +22,11 @@ cat >"$mock_bin/omarchy-cmd-missing" <<'SH'
 [[ ! -e $OMARCHY_TEST_INSTALLED_DIR/$1 ]]
 SH
 
+cat >"$mock_bin/omarchy-cmd-present" <<'SH'
+#!/bin/bash
+[[ -e $OMARCHY_TEST_INSTALLED_DIR/$1 ]]
+SH
+
 cat >"$mock_bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
 #!/bin/bash
 printf '%s\0' "$@" >"$OMARCHY_TEST_TERMINAL_LOG"
@@ -487,6 +492,38 @@ if OMARCHY_TEST_INSTALL_FAIL=true omarchy-default-editor --install vim >"$test_t
 fi
 [[ $(omarchy-default-editor) == "$previous_editor" ]] || fail "failed installation preserves the default"
 pass "failed installation preserves the current default"
+
+# Zed may ship as zeditor (extra/zed) or zed (AUR zed-bin); accept and resolve either.
+rm -f "$installed_dir/zed" "$installed_dir/zeditor"
+touch "$installed_dir/zed"
+: >"$install_log"
+: >"$terminal_log"
+omarchy-default-editor zed
+[[ ! -s $install_log && ! -s $terminal_log ]] || fail "selecting zed skips install when zed binary is present"
+[[ $(omarchy-default-editor) == "zed" ]] || fail "default editor reports zed when only zed is present"
+omarchy-default-editor zeditor
+[[ $(omarchy-default-editor) == "zed" ]] || fail "zeditor alias resolves to installed zed binary"
+rm -f "$installed_dir/zed"
+touch "$installed_dir/zeditor"
+[[ $(omarchy-default-editor) == "zeditor" ]] || fail "saved zed default resolves to zeditor when zeditor is present"
+rm -f "$installed_dir/zeditor"
+touch "$installed_dir/zed"
+printf 'zeditor\n' >"$test_home/.local/state/omarchy/defaults/editor"
+[[ $(omarchy-default-editor) == "zed" ]] || fail "saved zeditor default resolves to zed when only zed is present"
+cat >"$mock_bin/uwsm-app" <<'SH'
+#!/bin/bash
+printf '<%s>\n' "$@" >"$OMARCHY_TEST_LAUNCH_LOG"
+SH
+cat >"$mock_bin/setsid" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
+chmod +x "$mock_bin/uwsm-app" "$mock_bin/setsid"
+OMARCHY_TEST_LAUNCH_LOG="$test_tmp/zed-launch.log" WAYLAND_DISPLAY=wayland-1 omarchy-launch-editor file.txt
+[[ $(<"$test_tmp/zed-launch.log") == $'<-->\n<zed>\n<-->\n<file.txt>' ]] ||
+  fail "launch-editor falls back from saved zeditor to zed when only zed is installed" "$(cat "$test_tmp/zed-launch.log")"
+rm -f "$mock_bin/uwsm-app" "$mock_bin/setsid" "$installed_dir/zed"
+pass "Zed default and launcher support both zeditor and zed binaries"
 
 # Fast-path default terminal query answers directly from xdg-terminals.list
 # without invoking xdg-terminal-exec, and falls back when a desktop-specific
