@@ -1022,6 +1022,21 @@ try:
   assert race_procs[0].stdout is not None and race_procs[0].stdout.closed, "ducker leaked pactl stdout FD on race"
   assert watcher_t is None or not watcher_t.is_alive(), "watcher thread stayed alive after stop()"
 
+  # A stopped watcher may still be starting when the ducker starts again.
+  race_procs.clear()
+  race_spawned.clear()
+  race_release.clear()
+  r_ducker.start()
+  stale_watcher = r_ducker._sub_thread
+  assert race_spawned.wait(timeout=5.0), "watcher never started the delayed subscription"
+  r_ducker.stop()
+  r_ducker.start()
+  race_release.set()
+  stale_watcher.join(timeout=5.0)
+  assert not stale_watcher.is_alive(), "ducker restart revived the stopped watcher"
+  assert race_procs[0].returncode is not None, "ducker restart orphaned the stopped subscription"
+  r_ducker.stop()
+
   # 2. SIGTERM-ignoring pactl must be SIGKILLed, reaped (no zombie), and have stdout closed.
   ign_ready = tmp / "pactl-ign-ready"
   ign_procs = []

@@ -428,10 +428,11 @@ class AudioDucker:
     return ducked
 
   def _watch_loop(self) -> None:
+    watcher = threading.current_thread()
     proc: subprocess.Popen[str] | None = None
     try:
       with self._sub_lock:
-        if self._stop_ev.is_set():
+        if self._sub_thread is not watcher:
           return
       proc = subprocess.Popen(
         ["pactl", "subscribe"],
@@ -442,7 +443,7 @@ class AudioDucker:
         bufsize=1,
       )
       with self._sub_lock:
-        if self._stop_ev.is_set():
+        if self._sub_thread is not watcher:
           return
         self._sub_proc = proc
       assert proc.stdout is not None
