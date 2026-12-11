@@ -4,6 +4,14 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# The production leaf pins /sys and /etc when EUID == 0 so a dev-linked checkout
+# cannot redirect firmware/initcpio writes. Skip fixture tests if run as root so
+# they never mutate a real host's /etc.
+if (( EUID == 0 )); then
+  pass "skipping HP 8E6A fixture tests as root (leaf pins /sys and /etc when EUID == 0)"
+  exit 0
+fi
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -20,7 +28,9 @@ dmi_dir="$test_tmp/dmi"
 override_dir="$test_tmp/acpi_override"
 mkinitcpio_dir="$test_tmp/mkinitcpio.conf.d"
 dsdt_path="$test_tmp/DSDT"
+lockdown_path="$test_tmp/lockdown"
 mkdir -p "$dmi_dir"
+printf '[none] integrity confidentiality\n' >"$lockdown_path"
 
 set_dmi() {
   printf '%s\n' "$1" >"$dmi_dir/sys_vendor"
@@ -64,6 +74,7 @@ run_leaf() {
     OMARCHY_HP_8E6A_DMI_DIR="$dmi_dir" \
     OMARCHY_HP_8E6A_OVERRIDE_DIR="$override_dir" \
     OMARCHY_MKINITCPIO_CONF_DIR="$mkinitcpio_dir" \
+    OMARCHY_HP_8E6A_LOCKDOWN_PATH="$lockdown_path" \
     bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/hp/fix-hp-omnibook-ultra-16-acpi.sh"
 }
 
@@ -131,7 +142,18 @@ run_leaf
   fail "DSDT without exact FFA0.RBUF pattern is not patched"
 pass "non-matching DSDT is skipped safely"
 
-# 7. Real write errors (e.g. read-only override dir) propagate non-zero rather than being swallowed.
+# 7. Active kernel lockdown (Secure Boot) skips cleanly without writing override files.
+rm -f "$override_dir/dsdt_hp_8e6a.aml" "$mkinitcpio_dir/zz-omarchy-hp-8e6a-acpi.conf"
+set_dmi "HP" "8E6A" "F.06"
+write_synthetic_dsdt 0x01072009 1
+printf 'none [integrity] confidentiality\n' >"$lockdown_path"
+run_leaf 2>/dev/null
+[[ ! -e $override_dir/dsdt_hp_8e6a.aml && ! -e $mkinitcpio_dir/zz-omarchy-hp-8e6a-acpi.conf ]] ||
+  fail "active kernel lockdown skips writing ACPI override files"
+pass "active kernel lockdown (Secure Boot) skips override cleanly"
+printf '[none] integrity confidentiality\n' >"$lockdown_path"
+
+# 8. Real write errors (e.g. read-only override dir) propagate non-zero rather than being swallowed.
 if (( EUID != 0 )); then
   write_synthetic_dsdt 0x01072009 1
   chmod 0555 "$override_dir"

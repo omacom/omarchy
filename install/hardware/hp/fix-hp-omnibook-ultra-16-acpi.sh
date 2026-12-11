@@ -20,11 +20,13 @@ if (( EUID == 0 )); then
   dsdt_src=/sys/firmware/acpi/tables/DSDT
   override_dir=/etc/initcpio/acpi_override
   mkinitcpio_dir=/etc/mkinitcpio.conf.d
+  lockdown_path=/sys/kernel/security/lockdown
 else
   dmi_dir=${OMARCHY_HP_8E6A_DMI_DIR:-/sys/class/dmi/id}
   dsdt_src=${OMARCHY_HP_8E6A_DSDT:-/sys/firmware/acpi/tables/DSDT}
   override_dir=${OMARCHY_HP_8E6A_OVERRIDE_DIR:-/etc/initcpio/acpi_override}
   mkinitcpio_dir=${OMARCHY_MKINITCPIO_CONF_DIR:-/etc/mkinitcpio.conf.d}
+  lockdown_path=${OMARCHY_HP_8E6A_LOCKDOWN_PATH:-/sys/kernel/security/lockdown}
 fi
 
 if omarchy-hw-aarch64-n1x &&
@@ -36,7 +38,10 @@ if omarchy-hw-aarch64-n1x &&
   [[ -r $dmi_dir/bios_version ]] && bios_version=$(<"$dmi_dir/bios_version")
 
   if [[ $bios_version == "F.06" && -r $dsdt_src ]]; then
-    mkdir -p "$override_dir" "$mkinitcpio_dir"
+    if [[ -r $lockdown_path ]] && grep -qE '\[(integrity|confidentiality)\]' "$lockdown_path" 2>/dev/null; then
+      echo "Skipping HP OmniBook Ultra 16 (8E6A) F.06 ACPI DSDT override: kernel lockdown is active (Secure Boot blocks initramfs ACPI table overrides)." >&2
+    else
+      mkdir -p "$override_dir" "$mkinitcpio_dir"
     # On a machine already booted with the overridden DSDT (oem_rev 0x0107200A),
     # Python exits 2 and leaves the existing override and drop-in untouched.
     py_status=0
@@ -103,6 +108,7 @@ CONF
       mv -f "$staged_conf" "$mkinitcpio_conf"
     elif (( py_status != 2 )); then
       return "$py_status"
+    fi
     fi
   elif [[ -n $bios_version && $bios_version != "F.06" ]]; then
     rm -f "$override_aml" "$mkinitcpio_conf"

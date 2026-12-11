@@ -20,6 +20,14 @@ if [[ -z $boot_backend || $boot_backend == "none" ]]; then
   exit 0
 fi
 
+# linux-omarchy-aarch64 enables early kernel lockdown under Secure Boot, which
+# rejects initramfs ACPI table overrides before ACPI loads. Do not rebuild the
+# boot image, request a reboot, or mark the repair complete when lockdown blocks it.
+if grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null; then
+  echo "Skipping HP OmniBook Ultra 16 (8E6A) F.06 ACPI DSDT override: kernel lockdown is active (Secure Boot blocks initramfs ACPI table overrides)." >&2
+  exit 0
+fi
+
 # Skip without sudo if both override files are already present and no rebuild is pending.
 if [[ -f $override_aml && -f $mkinitcpio_conf && ! -e $rebuild_pending ]]; then
   exit 0
