@@ -220,3 +220,52 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# Low max_brightness panels (e.g. 15 or 30 steps) must climb past rounded
+# targets instead of stalling, while high-resolution panels keep 1% steps.
+state_file="$test_tmp/backlight_raw"
+max_file="$test_tmp/backlight_max"
+cat >"$mock_bin/brightnessctl" <<'SH'
+#!/bin/bash
+printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
+raw=$(<"$STATE_FILE")
+max=$(<"$MAX_FILE")
+args="$*"
+if [[ $args == *" set "* ]]; then
+  arg=${args##* set }
+  if [[ $arg == "+1" ]]; then
+    raw=$(( raw + 1 ))
+  elif [[ $arg == *% ]]; then
+    target=${arg%\%}
+    raw=$(( (target * max + 50) / 100 ))
+  fi
+  (( raw > max )) && raw=$max
+  printf '%s\n' "$raw" >"$STATE_FILE"
+fi
+if [[ $* == *" -m"* ]]; then
+  pct=$(( (raw * 100 + max / 2) / max ))
+  printf 'mock_backlight,backlight,%s,%s%%,%s\n' "$raw" "$pct" "$max"
+fi
+SH
+chmod +x "$mock_bin/brightnessctl"
+
+run_mock_backlight() {
+  STATE_FILE="$state_file" MAX_FILE="$max_file" run_brightness --no-osd --monitor eDP-1 "$1"
+}
+
+: >"$call_log"
+printf '0\n' >"$state_file"
+printf '15\n' >"$max_file"
+run_mock_backlight +5%
+[[ $(<"$state_file") == "1" ]] || fail "15-step panel steps up from raw 0 on +5%" "actual: $(<"$state_file") calls: $(<"$call_log")"
+
+printf '1\n' >"$state_file"
+printf '30\n' >"$max_file"
+run_mock_backlight +5%
+[[ $(<"$state_file") == "2" ]] || fail "30-step panel climbs past raw 1 when +5% target rounds back" "actual: $(<"$state_file")"
+
+printf '0\n' >"$state_file"
+printf '1000\n' >"$max_file"
+run_mock_backlight +5%
+[[ $(<"$state_file") == "10" ]] || fail "1000-step panel still jumps to 1% from raw 0 on +5%" "actual: $(<"$state_file")"
+pass "internal brightness-up escapes low-resolution rounding without slowing high-resolution panels"
