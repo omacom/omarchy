@@ -174,4 +174,33 @@ with FakeHttp(ROUTES) as http:
 expect("an untrusted plain HTTP base URL makes no request and never reuses another endpoint's cache",
        [len(http.requests), record["usageStatusText"], "HTTPS" in record["authHelpText"], record["limits"]],
        [0, "ElevenLabs limits unavailable", True, []], record)
+
+sandbox()
+stub_secret_tool({})
+os.environ["ELEVENLABS_API_KEY"] = "xi_creator"
+module = load_collector("elevenlabs")
+orig_lock = module.LimitsCache.lock
+
+
+@contextlib.contextmanager
+def write_before_lock(cache_self):
+  with orig_lock(cache_self):
+    # Write directly to disk as a concurrent process would, leaving in-memory cache stale.
+    write_json(cache_self.path, {
+      "fetchedAtMs": int(time.time() * 1000),
+      "tierLabel": "Creator",
+      "limits": [{"label": "Monthly", "title": "Monthly", "percent": 0.25, "resetsAt": RESET_ISO, "used": 27500, "limit": 110000}],
+    })
+    yield
+
+
+module.LimitsCache.lock = write_before_lock
+try:
+  with FakeHttp(ROUTES, mode=500):
+    reloaded = run_main(module, "--force")
+finally:
+  module.LimitsCache.lock = orig_lock
+expect("a failing --force refresh reloads fresh credits saved while waiting on the lock",
+       [reloaded["limitsStale"], reloaded["tierLabel"], reloaded["limits"][0]["percent"], reloaded["limits"][0]["used"]],
+       [True, "Creator", 0.25, 27500], reloaded)
 PY

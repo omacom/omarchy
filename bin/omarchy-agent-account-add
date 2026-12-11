@@ -217,8 +217,10 @@ fail() {
 # half-made home behind.
 home=""
 browser=""
+key_help=""
 cleanup() {
   [[ -n $browser ]] && rm -f "$browser"
+  [[ -n $key_help ]] && rm -f "$key_help"
   [[ -n $home && -d $home && $home == */.pending/* ]] && rm -rf "$home"
 }
 trap cleanup EXIT
@@ -381,23 +383,28 @@ key_login() {
   # The provider has to answer for the key: a refusal returns 2, and a check
   # that couldn't reach it returns 3, so it can be tried again rather than
   # saving a key nobody has vouched for.
-  local status check_home check_args=(--force)
+  local record status help check_home check_args=(--force)
   # Fireworks answers for a key in a second, but its full usage takes about
   # twenty, so it only checks the key.
   [[ $provider == "fireworks" ]] && check_args=(--check-key)
   check_home=$(mktemp -d) || return 3
-  status=$(env -u DBUS_SESSION_BUS_ADDRESS HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
+  record=$(env -u DBUS_SESSION_BUS_ADDRESS HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
     XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider^^}_API_KEY=$key" \
-    "omarchy-agent-usage-$provider" "${check_args[@]}" | jq -r '.usageStatusText // "unreadable"')
+    "omarchy-agent-usage-$provider" "${check_args[@]}")
   local check_status=$?
   rm -rf "$check_home"
   (( check_status == 0 )) || return 3
+  status=$(jq -r '.usageStatusText // "unreadable"' <<<"$record" 2>/dev/null) || return 3
+  help=$(jq -r '.authHelpText // ""' <<<"$record" 2>/dev/null) || help=""
   # A key the provider answered for is fine even when the account is empty,
   # and OpenRouter says its balance is unavailable only after the key itself
   # was accepted; any other status means the provider wasn't reached.
   case $status in
   "" | "Out of credits") ;;
-  "Sign-in expired") return 2 ;;
+  "Sign-in expired")
+    [[ -n $key_help && -n $help ]] && printf '%s\n' "$help" >"$key_help"
+    return 2
+    ;;
   "Balance unavailable") [[ $provider == "openrouter" ]] || return 3 ;;
   *) return 3 ;;
   esac
@@ -432,10 +439,17 @@ if [[ $accounts == "false" ]]; then
     fi
     printf '@@omarchy key %s\n@@omarchy status %s\n' "$hint" "$hint"
   fi
+  [[ -n $key_provider ]] && key_help=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-key-help.XXXXXX")
   interruptible "${login_command[@]}" 2>&1
   login_status=$?
   if (( login_status == 2 )) && [[ -n $key_provider ]]; then
-    fail "$(omarchy-i18n agents.keyRefused "$name")"
+    refused_help=""
+    [[ -n $key_help && -s $key_help ]] && refused_help=$(head -1 "$key_help")
+    if [[ -n $refused_help ]]; then
+      fail "$refused_help"
+    else
+      fail "$(omarchy-i18n agents.keyRefused "$name")"
+    fi
   elif (( login_status == 3 )) && [[ -n $key_provider ]]; then
     fail "$(omarchy-i18n agents.keyUnchecked "$name")"
   elif (( login_status != 0 )); then

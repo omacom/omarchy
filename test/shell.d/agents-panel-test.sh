@@ -8,12 +8,24 @@ run_node_test <<'JS'
 const fs = require('fs')
 const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 
-const signInFunctions = ['supportsSignIn', 'signedOut', 'needsSignIn', 'usageNote'].map(name => {
+const signInFunctions = ['supportsSignIn', 'signedOut', 'needsSignIn', 'usageNote', 'signInTooltip'].map(name => {
   const match = panelSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))
   return match ? match[0] : ''
 }).join('\n')
-const signIn = new Function('signInProviders', 'helpDisplayText', 'statusDisplayText', signInFunctions + '\nreturn {needsSignIn, signedOut, usageNote}')(
-  [{providerId: 'claude'}, {providerId: 'codex'}, {providerId: 'grok'}], text => text, status => status
+const qtText = s => ({ toString: () => s, arg: v => s.replace('%1', v) })
+const signIn = new Function('signInProviders', 'helpDisplayText', 'statusDisplayText', 'Commons', signInFunctions + '\nreturn {needsSignIn, signedOut, usageNote, signInTooltip}')(
+  [{providerId: 'claude'}, {providerId: 'codex'}, {providerId: 'grok'}], text => text, status => status,
+  { I18n: { t: key => key === 'agents.signInAgainProvider' ? qtText('Sign in to %1 again') : 'Sign in again' } }
+)
+assertEqual(
+  signIn.signInTooltip({ providerName: 'ElevenLabs', authHelpText: 'Needs user_read.' }, null),
+  'Needs user_read.\nSign in to ElevenLabs again',
+  'sign-in link tooltip preserves collector authHelpText alongside the sign-in prompt'
+)
+assertEqual(
+  signIn.signInTooltip({ providerName: 'ElevenLabs', authHelpText: '' }, null),
+  'Sign in to ElevenLabs again',
+  'sign-in link tooltip falls back to the generic prompt without authHelpText'
 )
 for (const id of ['claude', 'codex', 'grok']) {
   assert(signIn.needsSignIn({providerId: id, usageStatusText: 'Sign-in expired'}), id + ' keeps its sign-in link')

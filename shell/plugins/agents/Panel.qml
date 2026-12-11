@@ -1445,6 +1445,14 @@ Panel {
     return helpDisplayText(item.authHelpText) || statusDisplayText(status)
   }
 
+  function signInTooltip(provider, account) {
+    var base = account
+      ? Commons.I18n.t("agents.signInAgainAccount")
+      : Commons.I18n.t("agents.signInAgainProvider").arg(provider ? provider.providerName : "")
+    var help = helpDisplayText(provider ? provider.authHelpText : "")
+    return help !== "" ? help + "\n" + base : base
+  }
+
   // Sign an account that's already here in again, following along in the
   // add view just like adding one.
   function signInAgain(p, account) {
@@ -3559,9 +3567,7 @@ Panel {
       onHovered: root.hoverAt("providerSignin", section.providerIndex)
       text: Commons.I18n.t("agents.signInRequired")
       idleColor: root.urgent
-      tooltip: section.account
-        ? Commons.I18n.t("agents.signInAgainAccount")
-        : Commons.I18n.t("agents.signInAgainProvider").arg(section.provider ? section.provider.providerName : "")
+      tooltip: root.signInTooltip(section.provider, section.account)
       onClicked: root.signInAgain(section.provider, section.account)
     }
 
@@ -3904,6 +3910,7 @@ Panel {
 
     PanelToolTip {
       visible: link.tooltip !== "" && linkMouse.containsMouse
+      implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, Style.space(320))
       text: link.tooltip
     }
   }

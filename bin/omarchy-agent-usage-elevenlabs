@@ -36,7 +36,7 @@ KEYRING_SERVICE = "elevenlabs"
 KEYRING_ACCOUNTS = ("api-key", "api")
 REFUSED_HELP = (
   "ElevenLabs rejected the API key, or the key lacks the user_read permission. "
-  "Run `omarchy agent account add elevenlabs` with a key that can read subscription usage."
+  "Use a key with user_read access to read subscription usage."
 )
 
 
@@ -148,10 +148,9 @@ def collect_limits(key: str, base_url: str, force: bool) -> dict[str, Any]:
     return live(cache.limits, str(cache.data.get("tierLabel") or ""), cache.fetched_at)
 
   with cache.lock():
-    if not force:
-      cache.reload()
-      if cache.fresh(force):
-        return live(cache.limits, str(cache.data.get("tierLabel") or ""), cache.fetched_at)
+    cache.reload()
+    if cache.fresh(force):
+      return live(cache.limits, str(cache.data.get("tierLabel") or ""), cache.fetched_at)
 
     probe = probe_subscription(key, base_url)
     if probe["ok"]:
