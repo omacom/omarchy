@@ -92,10 +92,6 @@
   "agents.removeFailed": "Nie udało się usunąć %1",
   "agents.removeLocalModelConfirm": "Usunąć %1 z tego komputera? Zostanie zatrzymany, pobrane pliki zostaną usunięte, a + może go ponownie skonfigurować.",
   "agents.reopenSignIn": "Otwórz ponownie stronę logowania",
-  "agents.scopedMonthly": "%1: %2% miesięcznego limitu",
-  "agents.scopedOther": "%1: %2% limitu %3",
-  "agents.scopedSession": "%1: %2% limitu sesji",
-  "agents.scopedWeekly": "%1: %2% tygodniowego limitu",
   "agents.sessionsToday": {
     "few": "%1 sesje dzisiaj",
     "many": "%1 sesji dzisiaj",

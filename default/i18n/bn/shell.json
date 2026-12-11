@@ -84,10 +84,6 @@
   "agents.removeFailed": "%1 সরানো যায়নি",
   "agents.removeLocalModelConfirm": "এই মেশিন থেকে %1 মুছে ফেলবেন? এটি বন্ধ হবে, এর ডাউনলোড মুছে যাবে, এবং + দিয়ে আবার সেট আপ করা যাবে।",
   "agents.reopenSignIn": "সাইন-ইন পেজ আবার খুলুন",
-  "agents.scopedMonthly": "%1: মাসিক বরাদ্দের %2%",
-  "agents.scopedOther": "%1: %3 বরাদ্দের %2%",
-  "agents.scopedSession": "%1: সেশন বরাদ্দের %2%",
-  "agents.scopedWeekly": "%1: সাপ্তাহিক বরাদ্দের %2%",
   "agents.sessionsToday": {
     "one": "আজ %1টি সেশন",
     "other": "আজ %1টি সেশন"

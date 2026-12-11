@@ -88,10 +88,6 @@
   "agents.removeFailed": "Não foi possível remover %1",
   "agents.removeLocalModelConfirm": "Eliminar %1 desta máquina? Para, o download é eliminado e o + pode voltar a configurá-lo.",
   "agents.reopenSignIn": "Voltar a abrir o início de sessão",
-  "agents.scopedMonthly": "%1: %2% do seu limite mensal",
-  "agents.scopedOther": "%1: %2% do seu limite %3",
-  "agents.scopedSession": "%1: %2% do seu limite de sessão",
-  "agents.scopedWeekly": "%1: %2% do seu limite semanal",
   "agents.sessionsToday": {
     "many": "%1 sessões hoje",
     "one": "%1 sessão hoje",

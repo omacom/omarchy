@@ -84,10 +84,6 @@
   "agents.removeFailed": "Не можа да се премахне %1",
   "agents.removeLocalModelConfirm": "Изтрий %1 от тази машина? Ще спре, изтеглянето му ще бъде изтрито и + може да го настрои отново.",
   "agents.reopenSignIn": "Отвори страницата за вход отново",
-  "agents.scopedMonthly": "%1: %2% от месечния лимит",
-  "agents.scopedOther": "%1: %2% от своя лимит %3",
-  "agents.scopedSession": "%1: %2% от лимита за сесия",
-  "agents.scopedWeekly": "%1: %2% от седмичния лимит",
   "agents.sessionsToday": {
     "one": "%1 сесия днес",
     "other": "%1 сесии днес"

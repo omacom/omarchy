@@ -84,10 +84,6 @@
   "agents.removeFailed": "Imeshindwa kuondoa %1",
   "agents.removeLocalModelConfirm": "Futa %1 kutoka kwenye mashine hii? Itasimama, upakuaji wake utafutwa, na + unaweza kuisanidi upya.",
   "agents.reopenSignIn": "Fungua ukurasa wa kuingia tena",
-  "agents.scopedMonthly": "%1: %2% ya kikomo chake cha mwezi",
-  "agents.scopedOther": "%1: %2% ya kikomo chake cha %3",
-  "agents.scopedSession": "%1: %2% ya kikomo chake cha kipindi",
-  "agents.scopedWeekly": "%1: %2% ya kikomo chake cha wiki",
   "agents.sessionsToday": {
     "one": "%1 kipindi leo",
     "other": "%1 vipindi leo"

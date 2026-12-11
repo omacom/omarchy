@@ -88,10 +88,6 @@
   "agents.removeFailed": "No s'ha pogut eliminar %1",
   "agents.removeLocalModelConfirm": "Elimina %1 d'aquest equip? S'aturarà, se n'eliminarà la descàrrega i + el podrà tornar a configurar.",
   "agents.reopenSignIn": "Torna a obrir la pàgina d'inici de sessió",
-  "agents.scopedMonthly": "%1: %2% de la seva assignació mensual",
-  "agents.scopedOther": "%1: %2% de la seva assignació %3",
-  "agents.scopedSession": "%1: %2% de la seva assignació de sessió",
-  "agents.scopedWeekly": "%1: %2% de la seva assignació setmanal",
   "agents.sessionsToday": {
     "many": "%1 sessions avui",
     "one": "%1 sessió avui",
