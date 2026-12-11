@@ -377,6 +377,15 @@ mkdir -p "$state_dir/current/theme"
 : >"$state_dir/current/theme/b.png"
 ln -s "$state_dir/current/theme/a.png" "$state_dir/current/background"
 
+# Replace the agent in the scratch defaults so it never registers, even when
+# the test falls back to those defaults after breaking the user config.
+unlink "$SCRATCH_ROOT/config"
+cp -a "$ROOT/config" "$SCRATCH_ROOT/config"
+jq --arg id "$prompt_id" '
+  .plugins += [{id: $id}] |
+  .disabledPlugins = ((.disabledPlugins // []) + ["omarchy.polkit"])
+' "$ROOT/config/omarchy/shell.json" >"$SCRATCH_ROOT/config/omarchy/shell.json"
+
 start_scratch_shell
 wait_scratch_shell
 
@@ -392,9 +401,11 @@ for _ in {1..80}; do
   sleep 0.1
 done
 
-jq -e '
+jq -e --arg prompt "$prompt_id" '
   map(.id) as $ids |
   all(["omarchy.menu", "omarchy.notifications", "omarchy.clock", "omarchy.osd"][]; $ids | index(.)) and
+  any(.[]; .id == $prompt and .enabled) and
+  any(.[]; .id == "omarchy.polkit" and (.enabled | not)) and
   all(.[]; (.kinds | type == "array") and (.enabled | type == "boolean") and (.canDisable | type == "boolean") and (.firstParty | type == "boolean") and (.clonedFrom | type == "string")) and
   ([.[].name] == ([.[].name] | sort))
 ' <<<"$plugins" >/dev/null || {
@@ -402,9 +413,6 @@ jq -e '
   fail_with_log "shell IPC lists plugin metadata"
 }
 pass "shell IPC lists plugin metadata"
-
-[[ $(scratch_ipc shell setPluginEnabled "$prompt_id" true) == "ok" ]] ||
-  fail_with_log "the stand-in prompt replaces the polkit agent"
 
 # Plugins save their own state beside current/. That must not make the
 # transparent bar sample the wallpaper again; repointing the background must.
