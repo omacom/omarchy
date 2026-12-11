@@ -186,7 +186,7 @@ assert(picker.canDeleteTheme('fjord', ['fjord', 'giants']), 'an extra theme can 
 assert(!picker.canDeleteTheme('nord', ['fjord', 'giants']), 'a stock theme cannot be deleted from the picker')
 assert(!picker.canDeleteTheme('', ['fjord']), 'no selection cannot be deleted from the picker')
 assert(!picker.canDeleteTheme('fjord', []), 'nothing can be deleted before extra themes are known')
-assert(!picker.canDeleteTheme('nord', ['nord', 'fjord'], ['nord']), 'a user override of a stock theme is not deleted from the picker')
+assert(picker.canDeleteTheme('nord', ['nord', 'fjord'], ['nord']), 'a user override of a stock theme can be removed to reveal the bundled theme')
 assert(picker.canDeleteTheme('fjord', ['fjord'], ['nord']), 'an extra theme beside the stock list can be deleted from the picker')
 
 // Run the delete flow itself against a mocked selection and remove process.
@@ -328,7 +328,9 @@ assertDeepEqual(retention.deleteThemeProc.command, ['omarchy-theme-remove', 'bra
 deletion = deleteContext('/cache/previews/nord.png', ['nord', 'fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.requestDeleteSelectedTheme()
-assert(!deletion.deleteConfirmOpen, 'Delete does nothing on a stock theme override')
+assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'nord', 'Delete confirms removal of a stock theme override')
+deletion.confirmDeleteTheme()
+assertDeepEqual(deletion.deleteThemeProc.command, ['omarchy-theme-remove', 'nord'], 'removing a stock theme override leaves the bundled theme intact')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 deletion.stockThemeNames = ['nord']
 deletion.deleteThemeProc.running = true
