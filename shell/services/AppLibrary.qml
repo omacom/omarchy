@@ -12,9 +12,14 @@ Item {
   id: root
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  // The shell that owns this library; launch feedback drives the OSD plugin
+  // through it in-process rather than through a spawned omarchy-shell call.
+  property var shell: null
 
   property var configuredHiddenEntryIds: ({})
   property var desktopHiddenEntryIds: ({})
+  // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.
+  property var dockClickModes: ({})
 
   // Maps an icon name to a file on disk (e.g. "omacut" -> ".../apps/omacut.svg").
   // Built by walking the icon theme's inheritance chain and limited to
@@ -26,6 +31,9 @@ Item {
   property var iconIndex: ({})
   property var pendingIconIndex: ({})
   property bool iconRescanQueued: false
+  property bool desktopEntryRescanQueued: false
+  property bool deferStartupScans: false
+  property bool startupScansStarted: false
 
   // Omarchy's own app icons are linked into the user's icon dir and redrawn in
   // place after each theme switch, which then writes icons.revision. The
@@ -35,6 +43,8 @@ Item {
   readonly property string home: Quickshell.env("HOME")
   readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/icons/"
   property int themeRevision: 0
+  property string lastLinksRevision: ""
+  property bool iconsRevisionInitialized: false
 
   // Maps a desktop id to the version of the package that owns it. Rescanned
   // each time the app grid opens, since upgrades leave desktop entries alone.
@@ -45,14 +55,19 @@ Item {
   property int launchToplevelCount: 0
   property var launchActiveToplevel: null
   // True while the launch OSD is on screen. It outlives the launch that opened
-  // it: the OSD shows with duration 0, so only closeLaunchFeedback() takes it
-  // down.
+  // it: closeLaunchFeedback() normally takes it down, and its own duration
+  // (the rest of launchTimeout) dismisses it if a show lands after that close.
   property bool launchOsdOpen: false
   property string launchOsdMessage: ""
 
   // Emitted whenever the visible application set may have changed: desktop
   // entries appeared or vanished, or the hidden-entry filters reloaded.
   signal appsChanged()
+
+  // Emitted when removing an entry has to open a terminal (a package
+  // uninstall asking for a password), so an open launcher can step aside.
+  // Other removals happen in place and the entry just drops out of the list.
+  signal removalNeedsTerminal()
 
   function entryName(entry) {
     return AppSearch.entryName(entry)
@@ -68,23 +83,34 @@ Item {
   }
 
   function sortedEntries(query) {
+    startDeferredScans()
     var values = DesktopEntries.applications.values || []
     return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
   }
 
   function iconSource(icon) {
-    var value = String(icon || "")
-    if (value.length === 0) return Quickshell.iconPath("application-x-executable", true)
-    if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
-    if (value.charAt(0) === "/") return Util.fileUrl(value)
-    // Prefer the context-limited app/device index. An unconstrained themed
-    // lookup can resolve an app name such as "zoom" to an action icon instead.
-    var found = root.iconIndex[value]
     var revision = root.themeRevision
-    if (found) return Util.fileUrl(found) + (found.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "")
-    var themed = Quickshell.iconPath(value, true)
-    if (themed.length > 0) return themed
-    return Quickshell.iconPath("application-x-executable", true)
+    function indexedUrl(name) {
+      var path = root.iconIndex && Object.prototype.hasOwnProperty.call(root.iconIndex, name) ? root.iconIndex[name] : ""
+      return path ? Util.fileUrl(path) + (path.indexOf(root.userIconsPath) === 0 ? "?theme=" + revision : "") : ""
+    }
+    function lookup(name) {
+      var value = String(name || "")
+      if (value.length === 0) return ""
+      if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
+      if (value.charAt(0) === "/") return Util.fileUrl(value)
+      // Prefer the context-limited app/device index. An unconstrained themed
+      // lookup can resolve an app name such as "zoom" to an action icon instead.
+      var found = indexedUrl(value)
+      if (found) return found
+      return Quickshell.iconPath(value, true)
+    }
+    var candidates = Array.isArray(icon) ? icon : [icon]
+    for (var i = 0; i < candidates.length; i++) {
+      var resolved = lookup(candidates[i])
+      if (resolved.length > 0) return resolved
+    }
+    return indexedUrl("application-x-executable") || Quickshell.iconPath("application-x-executable", true)
   }
 
   // The shell may start before first-install packages have finished placing
@@ -94,6 +120,11 @@ Item {
   function refreshIcons() {
     if (iconIndexScan.running) root.iconRescanQueued = true
     else iconIndexScan.running = true
+  }
+
+  function refreshDesktopEntries() {
+    if (desktopEntryScan.running) root.desktopEntryRescanQueued = true
+    else desktopEntryScan.running = true
   }
 
   function refreshVersions() {
@@ -113,14 +144,14 @@ Item {
     // titlebars can tell Neovim from the terminal it runs in.
     var command = root.terminalCommand(DesktopEntries.byId(id))
     if (command.length > 0) {
-      Util.execDetached("omarchy-launch-tui " + command.map(function(word) { return Util.shellQuote(word) }).join(" "))
+      Util.execArgv(["omarchy-launch-tui"].concat(command))
       return
     }
     // Start gtk-launch inside a scope under app-graphical.slice so apps do not
     // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
     // resolver supports IDs with spaces and entries that UWSM rejects.
     // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
-    Util.execDetached("uwsm-app -- gtk-launch " + Util.shellQuote(id + ".desktop"))
+    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
@@ -133,7 +164,22 @@ Item {
   function remove(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
-    Util.execDetached(Util.shellQuote(root.omarchyPath + "/bin/omarchy-remove-launcher-entry") + " " + Util.shellQuote(id) + " " + Util.shellQuote(String(name || id)))
+    // The login shell gives the removal commands the session PATH.
+    removal.createObject(root, {
+      command: ["bash", "-lc", 'exec "$@"', "bash", root.omarchyPath + "/bin/omarchy-remove-launcher-entry", id, String(name || id)],
+      running: true
+    })
+  }
+
+  Component {
+    id: removal
+
+    Process {
+      stdout: SplitParser {
+        onRead: function(line) { if (line === "terminal") root.removalNeedsTerminal() }
+      }
+      onExited: destroy()
+    }
   }
 
   function normalizeDesktopId(id) {
@@ -153,15 +199,24 @@ Item {
     root.appsChanged()
   }
 
-  function loadDesktopHiddenEntries(rawText) {
-    var next = ({})
+  function loadDesktopEntryScan(rawText) {
+    var hidden = ({})
+    var dockClicks = ({})
     var lines = String(rawText || "").split(/\n/)
     for (var i = 0; i < lines.length; i++) {
-      var id = root.normalizeDesktopId(lines[i])
-      if (id.length > 0) next[id] = true
+      var fields = lines[i].split("\t")
+      var id = root.normalizeDesktopId(fields[fields.length - 1])
+      if (id.length === 0) continue
+      if (fields[0] === "hidden") hidden[id] = true
+      else if (fields[0] === "dock-click") dockClicks[id] = fields[1]
     }
-    root.desktopHiddenEntryIds = next
+    root.desktopHiddenEntryIds = hidden
+    root.dockClickModes = dockClicks
     root.appsChanged()
+  }
+
+  function dockClickMode(desktopId) {
+    return root.dockClickModes[root.normalizeDesktopId(desktopId)] || ""
   }
 
   function iconIndexScanCommand() {
@@ -190,12 +245,20 @@ Item {
     //
     // Omarchy's icon set links its icons into the user's hicolor, so they come
     // first: otherwise Adwaita's printer would beat the set's own.
+    //
+    // The generic application-x-executable fallback PNG lives under mimetypes
+    // in any theme (Qt's Adwaita lookup otherwise picks the 16x16 PNG, and
+    // Adwaita's scalable SVG uses nested clipPaths that QtSvg misrenders). It
+    // ranks after the theme walk: earlier directory, then Adwaita/AdwaitaLegacy/
+    // hicolor before other themes and HighContrast last, then the largest size.
+    // Only the winner per name is emitted, SVGs first, so thousands of shadowed
+    // duplicates never stream into QML.
     return [
       'theme=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "\'");',
       ': "${theme:=hicolor}";',
       'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
-      'IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
-      'for d in "${data_dirs[@]}"; do dirs+=("$d/icons"); done;',
+      'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
+      'for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;',
       'installed=false; for base in "${dirs[@]}"; do [[ ! -d $base/$theme ]] || installed=true; done;',
       'if [[ $installed == false ]]; then theme=Adwaita; fi;',
       'declare -A seen; order=();',
@@ -214,18 +277,21 @@ Item {
       'export ICON_ORDER=$(printf "%s\\n" "${order[@]}");',
       '{',
       '  links="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps";',
-      '  for icon in "$HOME"/.local/state/omarchy/current/icons/*.svg; do [[ ! -e $links/${icon##*/} ]] || printf "0\\t0\\t0\\t0\\t%s\\n" "$links/${icon##*/}"; done;',
+      '  for icon in "$HOME"/.local/state/omarchy/current/icons/*.svg; do [[ ! -e $links/${icon##*/} ]] || printf "0\\t0\\t0\\t0\\t0\\t%s\\n" "$links/${icon##*/}"; done;',
       '  base_index=0;',
       '  for base in "${dirs[@]}"; do',
       '    roots=(); for name in "${order[@]}"; do [[ ! -d $base/$name ]] || roots+=("$base/$name"); done;',
       '    if ((${#roots[@]})); then',
       '      find -L "${roots[@]}" \\( -path "*/apps/*" -o -path "*/devices/*" \\) ! -path "*/symbolic/*" \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null |',
-      '        ICON_BASE="$base" ICON_BASE_INDEX="$base_index" awk \'BEGIN { n = split(ENVIRON["ICON_ORDER"], themes, "\\n"); for (i = 1; i <= n; i++) rank[themes[i]] = i } { relative = substr($0, length(ENVIRON["ICON_BASE"]) + 2); n = split(relative, parts, "/"); if (!(parts[1] in rank)) next; size = 0; for (i = 2; i < n; i++) { if (parts[i] == "scalable") { size = 1000000; continue }; if (!match(parts[i], /^[0-9]+/)) continue; s = substr(parts[i], 1, RLENGTH) + 0; if (match(parts[i], /@[0-9]+/)) s *= substr(parts[i], RSTART + 1, RLENGTH - 1); if (s > size) size = s }; printf "%d\\t%d\\t%d\\t%d\\t%s\\n", rank[parts[1]], /\\.svg$/ ? 0 : 1, ENVIRON["ICON_BASE_INDEX"], -size, $0 }\';',
+      '        ICON_BASE="$base" ICON_BASE_INDEX="$base_index" awk \'BEGIN { n = split(ENVIRON["ICON_ORDER"], themes, "\\n"); for (i = 1; i <= n; i++) rank[themes[i]] = i } { relative = substr($0, length(ENVIRON["ICON_BASE"]) + 2); n = split(relative, parts, "/"); if (!(parts[1] in rank)) next; size = 0; for (i = 2; i < n; i++) { if (parts[i] == "scalable") { size = 1000000; continue }; if (!match(parts[i], /^[0-9]+/)) continue; s = substr(parts[i], 1, RLENGTH) + 0; if (match(parts[i], /@[0-9]+/)) s *= substr(parts[i], RSTART + 1, RLENGTH - 1); if (s > size) size = s }; printf "%d\\t%d\\t%d\\t0\\t%d\\t%s\\n", rank[parts[1]], /\\.svg$/ ? 0 : 1, ENVIRON["ICON_BASE_INDEX"], -size, $0 }\';',
       '    fi;',
+      '    for icon in "$base"/*/*/mimetypes/application-x-executable.png "$base"/*/mimetypes/*/application-x-executable.png; do [[ ! -e $icon ]] || printf "%s\\t%s\\n" "$base_index" "$icon"; done |',
+      '      awk -F "\\t" \'{ tier = $2 ~ /\\/(Adwaita|AdwaitaLegacy|hicolor)\\// ? 0 : $2 ~ /\\/HighContrast\\// ? 2 : 1; size = match($2, /\\/[0-9]+x[0-9]+[@\\/]/) ? substr($2, RSTART + 1) + 0 : 0; printf "999998\\t1\\t%d\\t%d\\t%d\\t%s\\n", $1, tier, -size, $2 }\';',
       '    ((base_index += 1));',
       '  done;',
-      '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null | awk \'{ printf "999999\\t%d\\t0\\t0\\t%s\\n", /\\.svg$/ ? 0 : 1, $0 }\';',
-      '} | sort -t $\'\\t\' -k1,1n -k2,2n -k3,3n -k4,4n -k5,5r | cut -f5-'
+      '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null | awk \'{ printf "999999\\t%d\\t0\\t0\\t0\\t%s\\n", /\\.svg$/ ? 0 : 1, $0 }\';',
+      '} | sort -t $\'\\t\' -k1,1n -k2,2n -k3,3n -k4,4n -k5,5n -k6,6r | cut -f6- |',
+      'awk \'{ name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name) } !length(name) || (name in seen) { next } { seen[name] = 1 } /\\.svg$/ { print; next } { png[++n] = $0 } END { for (i = 1; i <= n; i++) print png[i] }\''
     ].join(' ')
   }
 
@@ -240,9 +306,9 @@ Item {
       root.pendingIconIndex[name] = value
   }
 
-  function hiddenEntryScanCommand() {
+  function desktopEntryScanCommand() {
     var desktop = [Quickshell.env("XDG_CURRENT_DESKTOP"), Quickshell.env("XDG_SESSION_DESKTOP"), Quickshell.env("DESKTOP_SESSION")].filter(function(v) { return String(v || "").length > 0 }).join(":")
-    var script = root.omarchyPath + "/shell/services/hidden-entries.sh"
+    var script = root.omarchyPath + "/shell/services/desktop-entries.sh"
     return Util.shellQuote(script) + " " + Util.shellQuote(desktop)
   }
 
@@ -264,7 +330,7 @@ Item {
     launchDelay.stop()
     launchTimeout.stop()
     if (root.launchOsdOpen) {
-      Quickshell.execDetached(["omarchy-shell", "osd", "close"])
+      if (root.shell) root.shell.hide("omarchy.osd")
       root.launchOsdOpen = false
     }
   }
@@ -276,7 +342,7 @@ Item {
   }
 
   QtObject {
-    id: hiddenEntryOutput
+    id: desktopEntryOutput
     property string text: ""
   }
 
@@ -285,11 +351,17 @@ Item {
   // directory the desktop-entry watcher monitors — so every scan would
   // trigger the next one, pinning a core at idle.
   Process {
-    id: hiddenEntryScan
-    command: ["bash", "-c", root.hiddenEntryScanCommand()]
-    stdout: SplitParser { onRead: function(line) { hiddenEntryOutput.text += line + "\n" } }
-    onStarted: hiddenEntryOutput.text = ""
-    onExited: root.loadDesktopHiddenEntries(hiddenEntryOutput.text)
+    id: desktopEntryScan
+    command: ["bash", "-c", root.desktopEntryScanCommand()]
+    stdout: SplitParser { onRead: function(line) { desktopEntryOutput.text += line + "\n" } }
+    onStarted: desktopEntryOutput.text = ""
+    onExited: {
+      root.loadDesktopEntryScan(desktopEntryOutput.text)
+      if (root.desktopEntryRescanQueued) {
+        root.desktopEntryRescanQueued = false
+        running = true
+      }
+    }
   }
 
   Process {
@@ -326,16 +398,32 @@ Item {
   Timer {
     id: iconIndexDebounce
     interval: 750
-    onTriggered: if (!iconIndexScan.running) iconIndexScan.running = true
+    onTriggered: root.refreshIcons()
   }
 
   FileView {
     path: root.home + "/.local/state/omarchy/current/icons.revision"
     watchChanges: true
+    preload: true
     printErrors: false
-    onFileChanged: {
+    onFileChanged: reload()
+    onLoadFailed: root.iconsRevisionInitialized = true
+    onLoaded: {
+      var parts = String(text() || "").trim().split(/\s+/)
+      var linksRev = parts.length >= 2 ? parts[1] : ""
+      if (!root.iconsRevisionInitialized) {
+        root.iconsRevisionInitialized = true
+        root.lastLinksRevision = linksRev
+        return
+      }
       root.themeRevision++
-      root.refreshIcons()
+      // Theme switches redraw existing icon files in place; only rescan the
+      // icon tree when the link-change revision advances (or if an older writer
+      // omitted it, or the index has not been populated yet).
+      if (linksRev === "" || linksRev !== root.lastLinksRevision || Object.keys(root.iconIndex).length === 0) {
+        root.lastLinksRevision = linksRev
+        root.refreshIcons()
+      }
     }
   }
 
@@ -344,7 +432,7 @@ Item {
     watchChanges: true
     printErrors: false
     onLoaded: root.loadConfiguredHides(text())
-    onFileChanged: root.loadConfiguredHides(text())
+    onFileChanged: reload()
     onLoadFailed: root.loadConfiguredHides("")
   }
 
@@ -358,13 +446,24 @@ Item {
     function onActiveToplevelChanged() { root.maybeFinishLaunchFeedback() }
   }
 
+  // A launch can answer with a bar panel, as Agent does before an agent is set
+  // up, and the OSD has no business over an open panel either way.
+  Connections {
+    target: root.shell ? root.shell.bar : null
+    ignoreUnknownSignals: true
+    function onActivePopoutChanged() {
+      if (root.shell.bar.activePopout) root.closeLaunchFeedback(root.launchSerial)
+    }
+  }
+
   Timer {
     id: launchDelay
     interval: 2000
     onTriggered: {
       if (root.toplevelCount() > root.launchToplevelCount || ToplevelManager.activeToplevel !== root.launchActiveToplevel) return
+      if (!root.shell) return
       root.launchOsdOpen = true
-      Quickshell.execDetached(["omarchy-shell", "osd", "show", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: 0 })])
+      root.shell.summon("omarchy.osd", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval }))
     }
   }
 
@@ -377,14 +476,24 @@ Item {
   Connections {
     target: DesktopEntries.applications
     function onValuesChanged() {
-      hiddenEntryScan.running = true
+      root.refreshDesktopEntries()
       iconIndexDebounce.restart()
       root.appsChanged()
     }
   }
 
+  function startDeferredScans() {
+    if (startupScansStarted) return
+    startupScansStarted = true
+    if (!desktopEntryScan.running) desktopEntryScan.running = true
+    if (!iconIndexScan.running) iconIndexScan.running = true
+  }
+
+  onDeferStartupScansChanged: {
+    if (!deferStartupScans) startDeferredScans()
+  }
+
   Component.onCompleted: {
-    hiddenEntryScan.running = true
-    iconIndexScan.running = true
+    if (!deferStartupScans) startDeferredScans()
   }
 }
