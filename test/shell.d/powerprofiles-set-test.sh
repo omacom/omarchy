@@ -28,7 +28,7 @@ chmod +x "$tmp_dir/bin/powerprofilesctl"
 cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
-if [[ ${ON_BATTERY:-0} == "1" ]]; then
+if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
   echo "b true"
 else
   echo "b false"
@@ -150,6 +150,12 @@ if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; th
 fi
 pass "power profile cycle fails cleanly when no profiles are available"
 
+mkdir -p "$tmp_dir/blocked/ac"
+if OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/blocked" "$ROOT/bin/omarchy-powerprofiles-set" ac balanced 2>/dev/null; then
+  fail "setter reports a failed preference write"
+fi
+pass "setter reports a failed preference write"
+
 wait_for_file() {
   local path=$1 deadline=$(( SECONDS + 5 ))
   while (( SECONDS < deadline )); do
@@ -187,20 +193,21 @@ wait "$cycle_pid1" "$cycle_pid2"
   fail "overlapping cycle invocations serialize instead of collapsing into one step" "$(<"$POWERPROFILES_ACTIVE")"
 pass "overlapping power profile cycle presses advance sequentially"
 
-# A battery restore starting mid-cycle waits for the cycle to save its new
-# preference instead of reverting the active profile behind the OSD.
-printf '%s\n' performance >"$POWERPROFILES_ACTIVE"
+# A queued restore must read both the source and its preference after locking.
+printf '%s\n' balanced >"$POWERPROFILES_ACTIVE"
 printf '%s\n' balanced >"$tmp_dir/state/battery"
 ON_BATTERY=1 POWERPROFILES_SET_ENTERED="$tmp_dir/cycle2.entered" POWERPROFILES_SET_RELEASE="$tmp_dir/cycle2.release" \
   "$ROOT/bin/omarchy-powerprofiles-cycle" --no-osd &
 cycle_pid=$!
 wait_for_file "$tmp_dir/cycle2.entered" || fail "cycle enters setter before automatic restore starts"
-ON_BATTERY=1 "$ROOT/bin/omarchy-powerprofiles-set" battery &
+ON_BATTERY=0 "$ROOT/bin/omarchy-powerprofiles-set" autodetect &
 restore_pid=$!
 wait_for_flock "$restore_pid" || fail "automatic restore blocks on shared lock while cycle is active"
+touch "$tmp_dir/state/on-battery"
 touch "$tmp_dir/cycle2.release"
 wait "$cycle_pid" "$restore_pid"
-[[ $(<"$POWERPROFILES_ACTIVE") == "power-saver" && $(<"$tmp_dir/state/battery") == "power-saver" ]] ||
+rm "$tmp_dir/state/on-battery"
+[[ $(<"$POWERPROFILES_ACTIVE") == "performance" && $(<"$tmp_dir/state/battery") == "performance" ]] ||
   fail "cycle and automatic battery restore serialize cleanly" "active=$(<"$POWERPROFILES_ACTIVE") saved=$(<"$tmp_dir/state/battery")"
 pass "power profile cycle serializes with automatic restore"
 
