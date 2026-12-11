@@ -232,7 +232,7 @@ Item {
             event.accepted = true
             return
           }
-          if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
+          if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && (event.key === Qt.Key_U || event.key === Qt.Key_Backspace))) {
             root.passwordTextEdited("")
             event.accepted = true
           }
