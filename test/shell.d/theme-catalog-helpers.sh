@@ -31,11 +31,19 @@ marketplace_make_repo() {
   local name="$1"
   local dir="$MARKETPLACE_TMP/repos/omarchy-$name-theme"
 
-  mkdir -p "$dir/backgrounds" "$dir/docs"
+  mkdir -p "$dir/backgrounds/intros" "$dir/backgrounds/loops" "$dir/docs"
   printf 'accent = "#3355ff"\nbackground = "#0b0b13"\n' >"$dir/colors.toml"
   printf 'preview\n' >"$dir/preview.png"
   printf 'shell\n' >"$dir/shell.lock.toml"
   printf 'wallpaper\n' >"$dir/backgrounds/one.jpg"
+  printf 'intro\n' >"$dir/backgrounds/intros/one.mp4"
+  printf 'loop\n' >"$dir/backgrounds/loops/one.mp4"
+
+  # What Omarchy no longer reads: the splash and login colours come from
+  # colors.toml, and icon sets are chosen apart from the theme.
+  printf 'unlock\n' >"$dir/unlock.png"
+  printf 'unlock\n' >"$dir/preview-unlock.png"
+  printf 'Yaru-blue\n' >"$dir/icons.theme"
 
   # What a theme repo carries that Omarchy never reads: notes beside the
   # wallpapers, a gallery, and a file that runs code.
@@ -58,7 +66,9 @@ marketplace_make_repo() {
 marketplace_make_hostile_repo() {
   local dir="$MARKETPLACE_TMP/repos/omarchy-hostile-theme"
 
-  mkdir -p "$dir/colors.toml" "$dir/README.md" "$dir/backgrounds/nested"
+  mkdir -p "$dir/colors.toml" "$dir/README.md" "$dir/backgrounds/nested" "$dir/backgrounds/intros/deeper"
+  printf 'payload\n' >"$dir/backgrounds/intros/evil.sh"
+  printf 'video\n' >"$dir/backgrounds/intros/deeper/real.mp4"
   printf 'payload\n' >"$dir/colors.toml/evil.sh"
   printf 'vim.cmd\n' >"$dir/colors.toml/run.lua"
   printf 'payload\n' >"$dir/README.md/evil.sh"

@@ -50,20 +50,20 @@ warning_label() {
   VSCODE_JSON_INVALID) echo "its vscode.json could not be read" ;;
   PALETTE_PARTIAL) echo "palette is missing keys, which Omarchy derives" ;;
   PALETTE_UNKNOWN_KEYS) echo "palette has keys Omarchy does not read" ;;
+  PALETTE_BAD_VALUE) echo "palette has values that are not colours" ;;
   PALETTE_LEGACY) echo "palette comes from an alacritty.toml, not colors.toml" ;;
   MODE_UNDECLARED) echo "no mode declared; inferred from the palette" ;;
-  MODE_MISMATCH) echo "declared mode disagrees with the palette" ;;
+  MODE_CONFLICT) echo "colors.toml and light.mode disagree on the mode" ;;
+  MODE_LUMINANCE) echo "declared mode disagrees with the background colour" ;;
   PREVIEW_ASPECT) echo "its preview is not the shape the switcher shows" ;;
+  BACKGROUNDS_NONE) echo "ships no wallpapers; a default one is used" ;;
   BACKGROUNDS_LARGE) echo "backgrounds are large to download" ;;
   BACKGROUND_HEAVY) echo "a single background is unusually large" ;;
   BACKGROUND_VIDEO) echo "includes a video background" ;;
   BACKGROUND_FILENAME) echo "a background is named in a way Omarchy may not order" ;;
-  BACKGROUND_SKIPPED) echo "a background was skipped as unreadable" ;;
-  ICONS_THEME_UNKNOWN) echo "names an icon theme this machine may not have" ;;
-  UNLOCK_PAIR) echo "ships only one half of the unlock images" ;;
+  BACKGROUND_SKIPPED) echo "has files in backgrounds/ that Omarchy does not install" ;;
+  BACKGROUND_COMPANION_ORPHAN) echo "an intro or loop video has no wallpaper of its name, so it never plays" ;;
   NO_LICENSE_FILE) echo "no LICENSE file" ;;
-  REPO_NO_LICENSE) echo "no licence declared on the repository" ;;
-  REPO_NO_TOPIC) echo "the repository carries no omarchy-theme topic" ;;
   NO_README) echo "no README" ;;
   *) echo "see the theme's page" ;;
   esac

@@ -34,13 +34,10 @@ THEME_FILES=(
   "/alacritty.toml"
   "/light.mode"
 
-  # The icon colour: the one choice colors.toml cannot make, so no template
-  # writes it. Without it the icons are Yaru-blue.
-  "/icons.theme"
-
-  # The lock screen, and the image the theme is shown by.
-  "/unlock.png"
-  "/preview-unlock.png"
+  # The image the theme is shown by. The boot splash and login screen take
+  # their colours from colors.toml (splash_background and the rest), and icon
+  # sets are chosen apart from the theme, so a listed theme ships no unlock
+  # images or icons.theme.
   "/preview.png"
   "/preview.jpg"
   "/preview.jpeg"
@@ -65,9 +62,9 @@ THEME_FILES=(
   # A gitignore pattern naming a file also matches a *directory* of that name,
   # so without this a repo shipping `colors.toml/` as a directory would have
   # everything inside it checked out. Excluding every directory and then naming
-  # the wallpapers back in leaves exactly one directory a theme may fill, and
-  # only with files these patterns match -- `backgrounds/anything/evil.sh` is
-  # no more reachable than `evil.sh` is.
+  # the wallpapers back in leaves backgrounds/ the only directory a theme may
+  # fill, and only with files these patterns match -- `backgrounds/anything/evil.sh`
+  # is no more reachable than `evil.sh` is.
   "!/*/"
 
   # Wallpapers, by the extensions omarchy-theme-set will cycle through.
@@ -83,6 +80,22 @@ THEME_FILES=(
   "/backgrounds/*.webm"
   "/backgrounds/*.mkv"
   "/backgrounds/*.avi"
+
+  # A still's intro and loop: videos named after it, directly in these two
+  # folders (`road.webp` plays `intros/road.mp4`, then `loops/road.mp4`). The
+  # `*` stops at a slash, so nothing deeper comes with them.
+  "/backgrounds/intros/*.mp4"
+  "/backgrounds/intros/*.m4v"
+  "/backgrounds/intros/*.mov"
+  "/backgrounds/intros/*.webm"
+  "/backgrounds/intros/*.mkv"
+  "/backgrounds/intros/*.avi"
+  "/backgrounds/loops/*.mp4"
+  "/backgrounds/loops/*.m4v"
+  "/backgrounds/loops/*.mov"
+  "/backgrounds/loops/*.webm"
+  "/backgrounds/loops/*.mkv"
+  "/backgrounds/loops/*.avi"
 )
 
 printf '%s\n' "${THEME_FILES[@]}"

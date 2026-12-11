@@ -40,11 +40,12 @@ assert_equal "the marker is not something theme staging would copy" \
 # A theme repo may carry a gallery, notes beside its wallpapers, or a file that
 # runs code. None of it has to be downloaded to apply the theme's colours.
 assert_equal "the files Omarchy reads are checked out" \
-  "$(cd "$MARKETPLACE_THEMES/alpha" && printf '%s ' colors.toml preview.png backgrounds/one.jpg | xargs -n1 test -f && echo present)" "present"
+  "$(cd "$MARKETPLACE_THEMES/alpha" && printf '%s ' colors.toml preview.png backgrounds/one.jpg backgrounds/intros/one.mp4 backgrounds/loops/one.mp4 | xargs -n1 test -f && echo present)" "present"
 
 # shell.lock.toml is a colour file Omarchy generates from colors.toml, so a
-# listed theme's own copy is left in its repo like the rest.
-for unread in docs/screenshot.png backgrounds/notes.txt neovim.lua shell.lock.toml; do
+# listed theme's own copy is left in its repo like the rest. So are the unlock
+# images and icons.theme, which Omarchy no longer reads.
+for unread in docs/screenshot.png backgrounds/notes.txt neovim.lua shell.lock.toml unlock.png preview-unlock.png icons.theme; do
   [[ ! -e $MARKETPLACE_THEMES/alpha/$unread ]] ||
     fail "a theme repo's $unread is not checked out"
 done
@@ -249,7 +250,7 @@ list_hostile
 omarchy-theme-install hostile >/dev/null 2>&1
 
 for smuggled in colors.toml/evil.sh colors.toml/run.lua README.md/evil.sh \
-  backgrounds/nested/evil.sh install.sh; do
+  backgrounds/nested/evil.sh backgrounds/intros/evil.sh backgrounds/intros/deeper/real.mp4 install.sh; do
   [[ ! -e $MARKETPLACE_THEMES/hostile/$smuggled ]] ||
     fail "a listed repo cannot smuggle $smuggled past the allowlist"
 done
