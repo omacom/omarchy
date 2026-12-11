@@ -1753,6 +1753,8 @@ Panel {
       return Commons.I18n.t("agents.helpSignInExpired").arg("Grok")
     case "Set FIREWORKS_API_KEY, run `firectl set-api-key`, or sign in to Fireworks in pi or opencode.":
       return Commons.I18n.t("agents.helpFireworksSignIn").arg("FIREWORKS_API_KEY").arg("`firectl set-api-key`")
+    case "ElevenLabs rejected the API key, or the key lacks the user_read permission. Use a key with user_read access to read subscription usage.":
+      return Commons.I18n.t("agents.helpKeyRefusedScope").arg("ElevenLabs").arg("user_read")
     case "codex not found in PATH":
       return Commons.I18n.t("agents.helpNotInPath").arg("codex")
     case "Fireworks usage scan failed":

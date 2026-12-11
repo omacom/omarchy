@@ -29,6 +29,7 @@
   },
   "agents.game": "Game",
   "agents.helpFireworksSignIn": "Set %1, run %2, or sign in to Fireworks in pi or opencode.",
+  "agents.helpKeyRefusedScope": "%1 rejected the API key, or the key lacks the %2 permission. Use a key with %2 access to read subscription usage.",
   "agents.helpNotInPath": "%1 not found in PATH",
   "agents.helpRunToAuthenticate": "Run %1 to authenticate.",
   "agents.helpRunToRestoreUsage": "Run %1 to restore authoritative usage.",

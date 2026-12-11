@@ -741,7 +741,6 @@ cat >"$elevenlabs_bin/omarchy-agent-usage-elevenlabs" <<'SH'
 case $ELEVENLABS_API_KEY in
 xi_good) echo '{"usageStatusText":""}' ;;
 xi_offline) echo '{"usageStatusText":"ElevenLabs limits unavailable"}' ;;
-xi_scoped) echo '{"usageStatusText":"Sign-in expired","authHelpText":"ElevenLabs rejected the API key, or the key lacks the user_read permission."}' ;;
 *) echo '{"usageStatusText":"Sign-in expired"}' ;;
 esac
 SH
@@ -754,13 +753,8 @@ if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<
 fi
 if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<<"xi_bad" >"$test_tmp/elevenlabs-refused" 2>&1 ||
   [[ -e $OMARCHY_TEST_KEYRING.elevenlabs.api-key ]] ||
-  ! grep -qx "@@omarchy error ElevenLabs didn't accept that key." "$test_tmp/elevenlabs-refused"; then
-  fail "a key ElevenLabs refuses is not stored in the keyring" "$(cat "$test_tmp/elevenlabs-refused")"
-fi
-if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<<"xi_scoped" >"$test_tmp/elevenlabs-scoped" 2>&1 ||
-  [[ -e $OMARCHY_TEST_KEYRING.elevenlabs.api-key ]] ||
-  ! grep -qx "@@omarchy error ElevenLabs rejected the API key, or the key lacks the user_read permission." "$test_tmp/elevenlabs-scoped"; then
-  fail "a scoped ElevenLabs key refusal preserves the collector permission guidance" "$(cat "$test_tmp/elevenlabs-scoped")"
+  ! grep -qx "@@omarchy error ElevenLabs didn't accept that key, or the key lacks the user_read permission." "$test_tmp/elevenlabs-refused"; then
+  fail "a key ElevenLabs refuses is not stored and reports the user_read permission requirement" "$(cat "$test_tmp/elevenlabs-refused")"
 fi
 if PATH="$elevenlabs_bin:$PATH" omarchy-agent-account-add --events elevenlabs <<<"xi_offline" >"$test_tmp/elevenlabs-unchecked" 2>&1 ||
   [[ -e $OMARCHY_TEST_KEYRING.elevenlabs.api-key ]] ||
