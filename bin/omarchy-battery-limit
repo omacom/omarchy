@@ -55,17 +55,19 @@ effective_state() {
     return 0
   fi
 
-  local enabled_count=0 path enabled native sysfs_end
+  local enabled_count=0 path enabled native end_file sysfs_end
   for path in "${supported_batteries[@]}"; do
     enabled=$(upower_prop "$path" ChargeThresholdEnabled || echo "false")
     if [[ $enabled == "true" ]]; then
       (( enabled_count++ ))
     else
       native=$(upower_prop "$path" NativePath || true)
-      if [[ -n $native && -r $power_supply_path/$native/charge_control_end_threshold ]]; then
-        sysfs_end=$(<"$power_supply_path/$native/charge_control_end_threshold")
-        if [[ $sysfs_end =~ ^[0-9]+$ ]] && (( sysfs_end > 0 && sysfs_end < 100 )); then
-          (( enabled_count++ ))
+      end_file=$power_supply_path/$native/charge_control_end_threshold
+      if [[ -n $native && -r $end_file ]]; then
+        sysfs_end=$(<"$end_file")
+        if [[ $sysfs_end =~ ^[0-9]+$ ]] && (( sysfs_end > 0 && sysfs_end < 100 )) &&
+           [[ $(<"$end_file") != "100" ]] 2>/dev/null; then
+          (( ++enabled_count ))
         fi
       fi
     fi
