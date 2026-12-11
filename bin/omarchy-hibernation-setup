@@ -196,6 +196,12 @@ if ! swapon --show | grep -q "$SWAP_FILE"; then
   sudo swapon -p 0 "$SWAP_FILE"
 fi
 
+# The oomd swap limit counts the disk swap: derive it again with the swapfile.
+sudo omarchy-apply-memory-profile
+if systemctl is-active --quiet systemd-oomd.service; then
+  sudo systemctl restart systemd-oomd.service
+fi
+
 # Ensure keyboard backlight doesn't prevent sleep
 # Install this before writing the resume marker so a failed install remains
 # retryable through the normal setup command.
