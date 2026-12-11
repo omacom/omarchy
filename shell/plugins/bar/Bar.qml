@@ -1961,7 +1961,17 @@ Item {
     property bool interactionPending: false
     readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive)
     readonly property bool parked: root.barHidden || tucked
+    readonly property real parkTarget: parked ? 1 : 0
+    property real parkProgress: parkTarget
     onAutohideChanged: revealed = false
+
+    Behavior on parkProgress {
+      NumberAnimation {
+        duration: Style.duration(barWindow.parkTarget > barWindow.parkProgress ? 150 : 220)
+        easing.type: Easing.Bezier
+        easing.bezierCurve: Style.easeOut
+      }
+    }
 
     Timer {
       id: hideDelay
@@ -1994,10 +2004,10 @@ Item {
     readonly property real parkedMargin: -(parkDistance - (root.barHidden ? 0 : edgeTrigger.depth))
     // qmllint disable unresolved-type
     margins {
-      top: barWindow.parked && surfaceEdge === "top" ? barWindow.parkedMargin : 0
-      bottom: barWindow.parked && surfaceEdge === "bottom" ? barWindow.parkedMargin : 0
-      left: barWindow.parked && surfaceEdge === "left" ? barWindow.parkedMargin : 0
-      right: barWindow.parked && surfaceEdge === "right" ? barWindow.parkedMargin : 0
+      top: surfaceEdge === "top" ? barWindow.parkedMargin * barWindow.parkProgress : 0
+      bottom: surfaceEdge === "bottom" ? barWindow.parkedMargin * barWindow.parkProgress : 0
+      left: surfaceEdge === "left" ? barWindow.parkedMargin * barWindow.parkProgress : 0
+      right: surfaceEdge === "right" ? barWindow.parkedMargin * barWindow.parkProgress : 0
     }
     // qmllint enable unresolved-type
 
@@ -2233,6 +2243,14 @@ Item {
           if (hovered) barWindow.revealed = true
           else hideDelay.restart()
         }
+      }
+
+      // Built-in widgets handle their own clicks (the calendar and workspace
+      // buttons included), so the slot MouseArea below does not see every tap.
+      // Observe the bar surface at the parent level to tuck it consistently.
+      TapHandler {
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onTapped: barWindow.noteInteraction()
       }
 
       Rectangle {
