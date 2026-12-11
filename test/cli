@@ -753,6 +753,16 @@ grep -qx 'set org.gnome.desktop.interface icon-theme Omarchy' "$PI_TMPDIR/gsetti
   fail "gnome sync gives every theme the Omarchy icons"
 pass "gnome sync gives every theme the Omarchy icons"
 
+icon_home="$PI_TMPDIR/icon-home"
+HOME="$icon_home" XDG_DATA_HOME="$icon_home/.local/share" OMARCHY_PATH="$ROOT" \
+  bash -c 'source "$OMARCHY_PATH/install/user/icons.sh"'
+icon_theme_dir="$icon_home/.local/share/icons/Omarchy"
+grep -Fq 'Directories=scalable/apps,scalable/places,scalable/mimetypes' "$icon_theme_dir/index.theme" ||
+  fail "Omarchy icon theme indexes its folder and file icons"
+[[ -f $icon_theme_dir/scalable/places/folder-download.svg ]] || fail "icon setup installs the Omarchy Downloads folder icon"
+[[ -f $icon_theme_dir/scalable/mimetypes/application-pdf.svg ]] || fail "icon setup installs the Omarchy PDF icon"
+pass "icon setup installs the flat Omarchy folder and file icons"
+
 qt_home="$PI_TMPDIR/qt-home"
 mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qtengine"
 jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home/dotfiles/qtengine.json"
