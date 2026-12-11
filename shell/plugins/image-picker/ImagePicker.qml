@@ -597,10 +597,16 @@ Item {
     if (themeOpenPending) {
       themeOpenPending = false
       if (rows) openThemeRows()
-    } else if (changed && rows && themeMode && opened) {
+    } else if ((changed || awaitingDeleteRefresh) && themeMode && opened) {
       // A theme was added or removed since the rows were last read. Keep the
       // user's place in the carousel rather than jumping back to the current;
       // a just-deleted selection lands on the theme before it.
+      if (!rows) {
+        themeMode = false
+        opened = false
+        awaitingDeleteRefresh = false
+        return
+      }
       selectedImage = deleteSelectionPath || currentPath() || currentThemePreview()
       deleteSelectionPath = ""
       awaitingDeleteRefresh = false

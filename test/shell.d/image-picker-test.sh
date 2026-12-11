@@ -350,6 +350,7 @@ assert(refreshCtx.themeRowsProc.running, 'a refresh asked while idle starts at o
 const updateFn = imagePickerQml.match(/function updateThemeRows\(rows\) \{[\s\S]*?\n  \}/)[0]
 const updateCtx = {
   themeRows: 'old', themeOpenPending: false, themeMode: true, opened: true,
+  awaitingDeleteRefresh: false,
   deleteSelectionPath: '/p/alpha.png', selectedImage: '', imageRows: '', loaded: null,
   currentPath() { return '/p/bravo.png' },
   currentThemePreview() { return '' },
@@ -402,6 +403,11 @@ updateCtx.deleteSelectionPath = '/p/alpha.png'
 updateCtx.themeRows = 'new-rows'
 updateCtx.updateThemeRows('after-delete-rows')
 assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the post-delete refresh loading rows releases the apply guard')
+updateCtx.awaitingDeleteRefresh = true
+updateCtx.deleteSelectionPath = '/p/alpha.png'
+updateCtx.updateThemeRows('after-delete-rows')
+assertEqual(updateCtx.awaitingDeleteRefresh, false, 'an unchanged post-delete refresh still releases the apply guard')
+assertEqual(updateCtx.deleteSelectionPath, '', 'an unchanged post-delete refresh clears the stale landing selection')
 
 const iconAnchor = picker.createScrubAnchor(3, 1, 720, 1440)
 assertEqual(iconAnchor.leftPitch, 96, 'small collection clamps left scrub pitch to maxPitch')
