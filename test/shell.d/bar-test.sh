@@ -776,3 +776,14 @@ require_quickshell "fallback bar widgets"
     fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
   pass "the fallback bar draws its clock when shell.json has no bar section"
 )
+
+run_node_test <<'JS'
+const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
+
+assertEqual(bar.shouldTuck(true, false, false, true), true,
+  'an open widget popup does not prevent an auto-hidden bar from tucking')
+assertEqual(bar.shouldTuck(true, true, false, false), false,
+  'a bar stays revealed while its pointer is over the strip')
+assertEqual(bar.shouldTuck(true, false, true, false), false,
+  'a bar stays revealed while its widgets are being dragged')
+JS
