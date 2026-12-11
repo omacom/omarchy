@@ -108,11 +108,11 @@ function sortedWithPinnedOrder(devices, order) {
   var pinned = []
   var arrived = []
   for (var j = 0; j < devices.length; j++) {
-    if (rank[devices[j].address] === undefined) arrived.push(devices[j])
+    if (rank[rowKey(devices[j])] === undefined) arrived.push(devices[j])
     else pinned.push(devices[j])
   }
 
-  pinned.sort(function(a, b) { return rank[a.address] - rank[b.address] })
+  pinned.sort(function(a, b) { return rank[rowKey(a)] - rank[rowKey(b)] })
   return pinned.concat(sortedByLabel(arrived))
 }
 
@@ -123,13 +123,21 @@ function deviceLists(devices, pinnedOrder) {
   var known = []
   var discovered = []
 
+  var unique = new Map()
   for (var i = 0; i < values.length; i++) {
     var d = values[i]
     if (!d || !hasHumanName(d)) continue
-    if (d.connected) connected.push(d)
-    else if (d.paired || d.bonded || d.trusted) known.push(d)
-    else discovered.push(d)
+    var key = rowKey(d) || d
+    var priority = d.connected ? 2 : d.paired || d.bonded || d.trusted ? 1 : 0
+    var previous = unique.get(key)
+    if (!previous || priority > previous.priority) unique.set(key, { device: d, priority: priority })
   }
+
+  unique.forEach(function (entry) {
+    if (entry.priority === 2) connected.push(entry.device)
+    else if (entry.priority === 1) known.push(entry.device)
+    else discovered.push(entry.device)
+  })
 
   // Connected devices render above the scroll area, not in the pinned list.
   return {
@@ -142,31 +150,64 @@ function deviceLists(devices, pinnedOrder) {
 // Pin the whole viewport, including transitions between the two sections.
 // Display section labels stay at the same rows until hover ends; actions use
 // the current section and index, so pairing still reaches the live device.
-function scrollRows(lists, discovering, order, sections) {
+// `discovered` holds discoveryRows output, empty while not scanning.
+function scrollRows(known, discovered, order, sections) {
   var rows = []
   var rank = {}
   order = order || []
   sections = sections || {}
   for (var p = 0; p < order.length; p++) rank[order[p]] = p
-  var names = discovering ? ["known", "discovered"] : ["known"]
-  for (var s = 0; s < names.length; s++) {
-    var name = names[s]
-    var devices = lists[name] || []
-    for (var i = 0; i < devices.length; i++) {
-      var dev = deviceRow(devices[i])
-      rows.push({ dev: dev, section: name, displaySection: sections[dev.address] || name, indexInSection: i })
-    }
-  }
+  for (var k = 0; k < known.length; k++)
+    rows.push({ dev: deviceRow(known[k]), section: "known", indexInSection: k })
+  for (var d = 0; d < discovered.length; d++)
+    rows.push({ dev: discovered[d], section: "discovered", indexInSection: d })
+  rows.forEach(function(row) { row.displaySection = sections[rowKey(row.dev)] || row.section })
   var original = rows.slice()
   rows.sort(function(a, b) {
-    var aRank = rank[a.dev.address]
-    var bRank = rank[b.dev.address]
+    var aRank = rank[rowKey(a.dev)]
+    var bRank = rank[rowKey(b.dev)]
     if (aRank === undefined && bRank === undefined) return original.indexOf(a) - original.indexOf(b)
     if (aRank === undefined) return 1
     if (bRank === undefined) return -1
     return aRank - bRank
   })
   return rows
+}
+
+// A name is a display group, not a device identity. Keep every address
+// selectable when the group is expanded.
+function discoveryRows(devices, expanded, selectedKey) {
+  var groups = new Map()
+  for (var i = 0; i < devices.length; i++) {
+    var row = deviceRow(devices[i])
+    var label = deviceLabel(row)
+    if (!groups.has(label)) groups.set(label, [])
+    groups.get(label).push(row)
+  }
+
+  var rows = []
+  groups.forEach(function (members, label) {
+    var key = "group:" + label
+    if (members.length === 1 && !expanded[key] && selectedKey !== key) {
+      rows.push(members[0])
+      return
+    }
+
+    var open = !!expanded[key] || members.some(function (row) { return rowKey(row) === selectedKey })
+    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open })
+    if (open) {
+      members.sort(function (a, b) { return a.address.localeCompare(b.address) })
+      members.forEach(function (row) {
+        row.showAddress = true
+        rows.push(row)
+      })
+    }
+  })
+  return rows
+}
+
+function rowKey(row) {
+  return row ? (row.groupKey || String(row.address || "").toLowerCase()) : ""
 }
 
 function cloneMap(map) {
@@ -218,6 +259,8 @@ if (typeof module !== "undefined") {
     deviceRow: deviceRow,
     deviceLists: deviceLists,
     scrollRows: scrollRows,
+    discoveryRows: discoveryRows,
+    rowKey: rowKey,
     cloneMap: cloneMap,
     pendingAction: pendingAction,
     withPendingAction: withPendingAction,

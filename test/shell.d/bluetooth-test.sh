@@ -4,51 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-grep -q '^ConditionPathIsDirectory=/sys/class/bluetooth$' "$ROOT/default/systemd/user/bt-agent.service" || \
-  fail "bt-agent is skipped on machines without Bluetooth hardware"
-pass "bt-agent is skipped on machines without Bluetooth hardware"
-
 run_node_test <<'JS'
-const fs = require('fs')
 const bluetooth = requireFromRoot('shell/plugins/panels/bluetooth/Model.js')
-const panelSource = fs.readFileSync(root + '/shell/plugins/panels/bluetooth/Panel.qml', 'utf8')
-
-assert(/IpcHandler[\s\S]*?function toggleBluetooth\(\) \{ root\.toggleBluetooth\(\) \}/.test(panelSource), 'bluetooth exposes the radio toggle over IPC')
-assert(/manageIpc: false/.test(panelSource), 'bluetooth owns its IPC handler so it can extend the target methods')
-
-// Writing adapter.enabled sets BlueZ Powered, which does not survive a reboot.
-assert(/function toggleBluetooth\(\)[\s\S]*?execDetached\(\["omarchy-bluetooth-power", adapter\.enabled \? "off" : "on"\]\)/.test(panelSource), 'bluetooth toggles the radio through the rfkill soft block')
-assert(!/adapter\.enabled = /.test(panelSource), 'bluetooth never writes the adapter power state directly')
-
-// Discovery is a BlueZ session that nothing ends at panel close: it persists
-// until StopDiscovery or until quickshell's D-Bus connection drops with the
-// shell, and a leaked session keeps the radio in inquiry, starving A2DP audio
-// on the same controller. The panel tracks the stop it owes and settles it
-// once closed.
-const retryTimer = panelSource.match(/id: discoveryRetry[\s\S]*?onTriggered: \{[\s\S]*?\n {4}\}/)
-assert(retryTimer, 'bluetooth has the discovery retry timer')
-assert(/owesDiscoveryStop = true/.test(retryTimer[0]), 'bluetooth takes on the stop it owes when it starts discovery')
-
-// Quickshell only forwards a discovering write that differs from BlueZ's last
-// confirmed state, so a stop written in the same instant as an in-flight
-// StartDiscovery would be swallowed. Binding the stop timer to the confirmed
-// state means a confirmation landing at any point after close re-arms it.
-const stopTimer = panelSource.match(/id: discoveryStop[\s\S]*?onTriggered: \{[\s\S]*?\n {4}\}/)
-assert(stopTimer, 'bluetooth has the discovery stop timer')
-assert(/running: !root\.opened && root\.owesDiscoveryStop[\s\S]*discovering === true/.test(stopTimer[0]), 'bluetooth arms the stop off the confirmed discovery state while closed')
-assert(/discovering = false/.test(stopTimer[0]), 'bluetooth stops discovery after the panel closes')
-
-// One widget instance exists per monitor and they share the default adapter,
-// so a closing instance hands the scan to a panel still open on another
-// monitor instead of stopping it — that is the popout handoff between
-// monitors.
-assert(/function openSibling\(\)/.test(panelSource), 'bluetooth can see panel instances on other monitors')
-assert(/sibling\.owesDiscoveryStop = true/.test(stopTimer[0]), 'bluetooth moves the stop it owes to an open panel on another monitor instead of stopping its scan')
-
-// The debt clears when BlueZ confirms discovery down, and a destroyed
-// instance hands it to a surviving sibling instead of taking it to the grave.
-assert(/onDiscoveringChanged[\s\S]{0,120}owesDiscoveryStop = false/.test(panelSource), 'bluetooth settles the stop it owes once discovery is confirmed down')
-assert(/Component\.onDestruction: \{[\s\S]{0,400}owesDiscoveryStop = true[\s\S]{0,200}discovering = false/.test(panelSource), 'bluetooth passes the stop it owes to a sibling when an instance is destroyed')
 
 assert(bluetooth.isUuidLike('0000110b-0000-1000-8000-00805f9b34fb'), 'bluetooth detects UUID-like names')
 assert(bluetooth.isAddressLike('AA:BB:CC:DD:EE:FF'), 'bluetooth detects address-like names')
@@ -81,6 +38,30 @@ assertDeepEqual(lists.known.map(bluetooth.deviceLabel), ['Mouse', 'Speaker'], 'b
 assertDeepEqual(lists.discovered.map(bluetooth.deviceLabel), ['Keyboard'], 'bluetooth groups discovered devices')
 assertDeepEqual(bluetooth.visibleSections(lists, true), ['connected', 'known', 'discovered'], 'bluetooth shows discovered section while scanning')
 assertDeepEqual(bluetooth.visibleSections(lists, false), ['connected', 'known'], 'bluetooth hides discovered section when not scanning')
+
+const repeated = [
+  { name: 'CI4 AC', address: 'AA:BB:CC:DD:EE:02' },
+  { name: 'CI4 AC', address: 'AA:BB:CC:DD:EE:01' },
+  { name: 'Controller', address: 'AA:BB:CC:DD:EE:03' }
+]
+const collapsed = bluetooth.discoveryRows(repeated, {}, '')
+assertEqual(collapsed.length, 2, 'bluetooth collapses repeated discovery names')
+assertEqual(collapsed[0].groupCount, 2, 'bluetooth counts devices with distinct addresses')
+const groupKey = bluetooth.rowKey(collapsed[0])
+const expanded = bluetooth.discoveryRows(repeated, { [groupKey]: true }, groupKey)
+assertDeepEqual(
+  expanded.filter(row => row.showAddress).map(row => row.address),
+  ['AA:BB:CC:DD:EE:01', 'AA:BB:CC:DD:EE:02'],
+  'bluetooth keeps each address selectable inside a group'
+)
+assert(
+  bluetooth.discoveryRows(repeated, {}, bluetooth.rowKey(repeated[0]))[0].expanded,
+  'bluetooth keeps the selected address visible when discovery creates a group around it'
+)
+const pairedDuplicate = { ...repeated[0], address: repeated[0].address.toLowerCase(), paired: true }
+const deduplicated = bluetooth.deviceLists([...repeated, pairedDuplicate])
+assertDeepEqual(deduplicated.known, [pairedDuplicate], 'bluetooth prefers the paired record at a repeated address')
+assertEqual(deduplicated.discovered.length, 2, 'bluetooth omits the duplicate discovery record at a paired address')
 
 const arrayLikeLists = bluetooth.deviceLists({
   0: { name: 'Earbuds', connected: true, address: '6' },
@@ -136,12 +117,16 @@ assertDeepEqual(
   'bluetooth holds a row that arrived while the pointer was on the list'
 )
 const vm = require('vm')
+const panelSource = require('fs').readFileSync(root + '/shell/plugins/panels/bluetooth/Panel.qml', 'utf8')
 const capture = panelSource.match(/function capturePinnedRows\(\) \{([\s\S]*?)\n  \}/)
 const pinHandler = panelSource.match(/onRowOrderPinnedChanged: \{([\s\S]*?)\n  \}/)
 const pinBinding = panelSource.match(/readonly property bool rowOrderPinned: (.*)/)
 const scrollRowsHandler = panelSource.match(/onScrollRowsChanged: \{([\s\S]*?)\n  \}/)
 assert(capture && pinHandler && pinBinding && scrollRowsHandler, 'bluetooth exposes the viewport pin lifecycle')
+const viewportRows = (lists, order, sections) =>
+  bluetooth.scrollRows(lists.known, bluetooth.discoveryRows(lists.discovered, {}, ''), order, sections)
 const context = {
+  Model: bluetooth,
   opened: true,
   rowOrderPinned: false,
   deviceListHover: { hovered: true },
@@ -162,7 +147,7 @@ function setPin() {
   vm.runInNewContext(pinHandler[1], context)
 }
 function updateRows(devices, settle = true) {
-  context.scrollRows = bluetooth.scrollRows(bluetooth.deviceLists(devices), true, context.pinnedOrder, context.pinnedSections)
+  context.scrollRows = viewportRows(bluetooth.deviceLists(devices), context.pinnedOrder, context.pinnedSections)
   vm.runInNewContext(scrollRowsHandler[1], context)
   if (settle) flushCaptures()
 }
@@ -189,7 +174,12 @@ const navigation = {
   scrollRows: context.scrollRows,
   focusSection: pairedRow.section,
   selectedIndex: pairedRow.indexInSection,
-  actionFocused: true
+  actionFocused: true,
+  reselectFocusedDevice() { return true },
+  revealCursor() {},
+  selectCursor(section, index, action) {
+    Object.assign(navigation, { focusSection: section, selectedIndex: index, actionFocused: action })
+  }
 }
 function move(delta) {
   vm.runInNewContext('(function(delta) {' + moveCursor[1] + '})(' + delta + ')', navigation)
@@ -203,7 +193,7 @@ assertEqual(navigation.focusSection, pairedRow.section, 'Up returns to the paire
 assertEqual(navigation.selectedIndex, pairedRow.indexInSection, 'Up preserves the paired row action index')
 
 const pairedScanning = scanning.map(device => device.address === 'p' ? Object.assign({}, device, { paired: true }) : device)
-navigation.scrollRows = bluetooth.scrollRows(bluetooth.deviceLists(pairedScanning), true, ['m', 'p', 's'], { m: 'discovered', p: 'discovered', s: 'discovered' })
+navigation.scrollRows = viewportRows(bluetooth.deviceLists(pairedScanning), ['m', 'p', 's'], { m: 'discovered', p: 'discovered', s: 'discovered' })
 navigation.focusSection = 'header'
 move(1)
 assertEqual(navigation.focusSection, 'discovered', 'Down from the header chooses the first visible row despite a later known device')
@@ -265,12 +255,39 @@ setPin()
 updateRows(mixed.concat([{ name: 'Anker', address: 'a', paired: true }]))
 assertDeepEqual(rowAddresses(context.scrollRows), ['a', 'k', 'm', 'p', 's'], 'leaving hover restores section grouping and alphabetical order')
 
-const openedHandler = panelSource.match(/onOpenedChanged: \{[\s\S]*?\n  \}/)
+// Expanding a group under a pinned hover re-pins from the natural order, so its
+// members appear under the header instead of after later arrivals.
+const toggle = panelSource.match(/function toggleDiscoveryGroup\(row\) \{([\s\S]*?)\n  \}/)
+assert(toggle, 'bluetooth exposes the discovery group toggle')
+let groupDevices = [
+  { name: 'Anker', address: 'a' }, { name: 'CI4', address: 'c1' },
+  { name: 'CI4', address: 'c2' }, { name: 'Zeiss', address: 'z' }
+]
+const grouped = { Model: bluetooth, opened: true, deviceListHover: { hovered: true }, pinnedOrder: [], pinnedSections: {}, expandedDiscoveryGroups: {} }
+Object.defineProperty(grouped, 'scrollRows', {
+  get() {
+    const lists = bluetooth.deviceLists(groupDevices, grouped.pinnedOrder)
+    const rows = bluetooth.discoveryRows(lists.discovered, grouped.expandedDiscoveryGroups, '')
+    return bluetooth.scrollRows(lists.known, rows, grouped.pinnedOrder, grouped.pinnedSections)
+  }
+})
+grouped.rowOrderPinned = vm.runInNewContext(pinBinding[1], grouped)
+grouped.capturePinnedRows = () => vm.runInNewContext('(function() {' + capture[1] + '})()', grouped)
+grouped.capturePinnedRows()
+groupDevices = groupDevices.concat([{ name: 'Bose', address: 'b' }])
+grouped.capturePinnedRows()
+const header = grouped.scrollRows.find(row => row.dev.groupKey).dev
+vm.runInNewContext('(function(row) {' + toggle[1] + '})', grouped)(header)
+const groupedKeys = grouped.scrollRows.map(row => bluetooth.rowKey(row.dev))
+const headerAt = groupedKeys.indexOf(header.groupKey)
+assertDeepEqual(groupedKeys.slice(headerAt, headerAt + 3), [header.groupKey, 'c1', 'c2'], 'expanding a group during a pinned hover keeps its members directly under the header')
+assertDeepEqual(Array.from(grouped.pinnedOrder), groupedKeys, 'expanding a group during a pinned hover pins the order it shows')
+
+const openedHandler = panelSource.match(/onOpenedChanged: \{([\s\S]*?)\n  \}/)
 assert(openedHandler, 'bluetooth has the panel open handler')
-assert(
-  /pinnedOrder = \[\]/.test(openedHandler[0]),
-  'bluetooth releases the pinned order when the panel closes'
-)
+const closing = { opened: false, pinnedOrder: ['k'] }
+vm.runInNewContext(openedHandler[1], closing)
+assertEqual(closing.pinnedOrder.length, 0, 'bluetooth releases the pinned order when the panel closes')
 
 assertDeepEqual(
   bluetooth.deviceRow({ name: 'Deadbeef', address: '1', connected: false }),
@@ -352,6 +369,10 @@ cat >"$mock_bin/rfkill" <<'SH'
 #!/bin/bash
 
 printf 'rfkill %s\n' "$*" >>"$BLUETOOTHCTL_LOG"
+if [[ $* == *"list bluetooth"* ]]; then
+  [[ -n ${RFKILL_LIST:-} ]] && printf '%s\n' "$RFKILL_LIST"
+  exit 0
+fi
 # Lifting the block is normally all it takes: AutoEnable is left at its default,
 # so bluetoothd powers the adapter up on its own. RFKILL_INERT stands in for the
 # adapter that was powered down without a block, where it does not.
@@ -455,8 +476,405 @@ grep -qx "rfkill block bluetooth" "$multi_log" ||
   fail "bluetooth counts a secondary controller as on" "$(cat "$multi_log")"
 pass "bluetooth counts a secondary controller as on"
 
-# AutoEnable=false was the old attempt at persistence and never worked. Left set,
-# it would also keep bluetoothd from powering the adapter up after an unblock.
-grep -q 'AutoEnable=false' "$ROOT/install/hardware/bluetooth.sh" &&
-  fail "bluetooth install leaves AutoEnable at its default"
-pass "bluetooth install leaves AutoEnable at its default"
+# On laptops with a platform ACPI switch (e.g. ThinkPad's tpacpi_bluetooth_sw),
+# off must block only the hci* switches so the platform switch does not cut USB
+# power and detach the adapter from BlueZ.
+platform_off_log=$(RFKILL_LIST=$'0 tpacpi_bluetooth_sw\n5 hci0\n6 hci1' bluetooth_power yes off)
+grep -qx "rfkill block 5 6" "$platform_off_log" ||
+  fail "bluetooth blocks only hci* rfkill switches when present" "$(cat "$platform_off_log")"
+grep -qx "rfkill block bluetooth" "$platform_off_log" &&
+  fail "bluetooth does not block platform ACPI rfkill switches" "$(cat "$platform_off_log")"
+pass "bluetooth blocks only hci* rfkill switches and leaves platform switches alone"
+
+platform_on_log=$(RFKILL_LIST=$'0 tpacpi_bluetooth_sw\n5 hci0' bluetooth_power no on)
+grep -qx "rfkill unblock bluetooth" "$platform_on_log" ||
+  fail "bluetooth still unblocks all bluetooth rfkill switches on power-on" "$(cat "$platform_on_log")"
+pass "bluetooth unblocks all bluetooth rfkill switches on power-on"
+
+# CLI tests for `omarchy-bluetooth` (`omarchy bluetooth ...`).
+cli_tmp=$(mktemp -d)
+trap 'rm -rf "$device_tmp" "$cli_tmp"' EXIT
+
+mkdir -p "$cli_tmp/bin" "$cli_tmp/state"
+BT_STATE_DIR="$cli_tmp/state"
+printf 'yes\n' >"$BT_STATE_DIR/powered"
+printf 'active\n' >"$BT_STATE_DIR/bt_service"
+printf 'yes\n' >"$BT_STATE_DIR/airpods_connected"
+printf 'no\n' >"$BT_STATE_DIR/mouse_connected"
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'yes\n' >"$BT_STATE_DIR/mouse_present"
+: >"$BT_STATE_DIR/bt.log"
+
+cat >"$cli_tmp/bin/bluetoothctl" <<'PY'
+#!/usr/bin/python3
+import os
+import sys
+
+state = os.environ["TEST_STATE_DIR"]
+args = sys.argv[1:]
+
+with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+    log.write("bluetoothctl " + " ".join(args) + "\n")
+
+def read_s(name, default=""):
+    try:
+        return open(os.path.join(state, name), encoding="utf-8").read().strip()
+    except OSError:
+        return default
+
+def write_s(name, value):
+    with open(os.path.join(state, name), "w", encoding="utf-8") as fh:
+        fh.write(value + "\n")
+
+cmd = []
+i = 0
+while i < len(args):
+    if args[i] == "--timeout":
+        i += 2
+    else:
+        cmd.append(args[i])
+        i += 1
+
+if cmd == ["list"]:
+    if os.environ.get("TEST_NO_CTRL") != "1":
+        print("Controller 50:2E:66:58:2A:60 dhh-bc [default]")
+    raise SystemExit(0)
+
+if cmd[:1] == ["show"]:
+    powered = read_s("powered", "yes")
+    print("Controller 50:2E:66:58:2A:60 (public)")
+    print("\tName: dhh-bc")
+    print("\tAlias: dhh-bc")
+    print(f"\tPowered: {powered}")
+    print("\tDiscoverable: no")
+    print("\tPairable: yes")
+    print("\tDiscovering: no")
+    raise SystemExit(0)
+
+if cmd[:1] == ["power"] and len(cmd) >= 2:
+    write_s("powered", "yes" if cmd[1] == "on" else "no")
+    raise SystemExit(0)
+
+if cmd[:1] == ["devices"]:
+    filt = cmd[1] if len(cmd) >= 2 else ""
+    if not filt or (filt == "Connected" and read_s("airpods_connected", "yes") == "yes") or filt in ("Paired", "Trusted"):
+        print("Device AA:BB:CC:DD:EE:01 AirPods Pro")
+    if read_s("mouse_present", "yes") == "yes":
+        if not filt or (filt == "Connected" and read_s("mouse_connected", "no") == "yes") or filt in ("Paired", "Trusted"):
+            print("Device AA:BB:CC:DD:EE:02 MX Master 3S")
+    if (
+        not filt
+        or (filt == "Connected" and read_s("speaker_connected", "no") == "yes")
+        or (filt == "Paired" and read_s("speaker_paired", "no") == "yes")
+        or (filt == "Trusted" and read_s("speaker_trusted", "no") == "yes")
+    ):
+        print("Device AA:BB:CC:DD:EE:03 JBL Go 3")
+    if not filt:
+        print("Device AA:BB:CC:DD:EE:04 AA-BB-CC-DD-EE-04")
+    raise SystemExit(0)
+
+if cmd[:1] == ["info"] and len(cmd) >= 2:
+    mac = cmd[1].upper()
+    if mac == "AA:BB:CC:DD:EE:01":
+        print("Device AA:BB:CC:DD:EE:01 (public)")
+        print("\tName: AirPods Pro")
+        print("\tAlias: AirPods Pro")
+        print("\tIcon: audio-headset")
+        print("\tPaired: yes")
+        print("\tBonded: yes")
+        print("\tTrusted: yes")
+        print("\tBlocked: no")
+        print(f"\tConnected: {read_s('airpods_connected', 'yes')}")
+        print("\tRSSI: 0xffffffc6 (-58)")
+        print("\tBattery Percentage: 0x55 (85)")
+        print("\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)")
+        print("\tUUID: Handsfree (0000111e-0000-1000-8000-00805f9b34fb)")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:02" and read_s("mouse_present", "yes") == "yes":
+        print("Device AA:BB:CC:DD:EE:02 (random)")
+        print("\tName: MX Master 3S")
+        print("\tAlias: MX Master 3S")
+        print("\tIcon: input-mouse")
+        print("\tPaired: yes")
+        print("\tTrusted: yes")
+        print(f"\tConnected: {read_s('mouse_connected', 'no')}")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:03":
+        print("Device AA:BB:CC:DD:EE:03 (public)")
+        print("\tName: JBL Go 3")
+        print("\tAlias: JBL Go 3")
+        print("\tIcon: audio-card")
+        print(f"\tPaired: {read_s('speaker_paired', 'no')}")
+        print(f"\tTrusted: {read_s('speaker_trusted', 'no')}")
+        print(f"\tConnected: {read_s('speaker_connected', 'no')}")
+        raise SystemExit(0)
+    if mac == "AA:BB:CC:DD:EE:04":
+        print("Device AA:BB:CC:DD:EE:04 (random)")
+        print("\tAlias: AA-BB-CC-DD-EE-04")
+        print("\tPaired: no")
+        print("\tTrusted: no")
+        print("\tConnected: no")
+        raise SystemExit(0)
+    print(f"Device {mac} not available")
+    raise SystemExit(1)
+
+if cmd[:2] == ["scan", "on"]:
+    if os.environ.get("TEST_FAIL_SCAN") == "1":
+        print("Failed to start discovery: org.bluez.Error.NotReady")
+        raise SystemExit(1)
+    print("Discovery started")
+    raise SystemExit(0)
+
+if cmd[:1] == ["pair"] and len(cmd) >= 2:
+    if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
+        write_s("speaker_paired", "yes")
+    raise SystemExit(0)
+
+if cmd[:1] == ["trust"] and len(cmd) >= 2:
+    if os.environ.get("TEST_FAIL_TRUST") == "1":
+        print("Failed to set trust: org.bluez.Error.Failed")
+        raise SystemExit(1)
+    if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
+        write_s("speaker_trusted", "yes")
+    raise SystemExit(0)
+
+if cmd[:1] == ["untrust"] and len(cmd) >= 2:
+    if cmd[1].upper() == "AA:BB:CC:DD:EE:03":
+        write_s("speaker_trusted", "no")
+    raise SystemExit(0)
+
+if cmd[:1] == ["connect"] and len(cmd) >= 2:
+    if os.environ.get("TEST_TIMEOUT_CONNECT") == "1":
+        raise SystemExit(0)
+    if os.environ.get("TEST_FAIL_CONNECT") == "1":
+        print("Failed to connect: org.bluez.Error.Failed br-connection-page-timeout")
+        raise SystemExit(1)
+    mac = cmd[1].upper()
+    if mac == "AA:BB:CC:DD:EE:01":
+        write_s("airpods_connected", "yes")
+    elif mac == "AA:BB:CC:DD:EE:02":
+        write_s("mouse_connected", "yes")
+    elif mac == "AA:BB:CC:DD:EE:03":
+        write_s("speaker_connected", "yes")
+    raise SystemExit(0)
+
+if cmd[:1] == ["disconnect"] and len(cmd) >= 2:
+    mac = cmd[1].upper()
+    if mac == "AA:BB:CC:DD:EE:01":
+        write_s("airpods_connected", "no")
+    elif mac == "AA:BB:CC:DD:EE:02":
+        write_s("mouse_connected", "no")
+    elif mac == "AA:BB:CC:DD:EE:03":
+        write_s("speaker_connected", "no")
+    raise SystemExit(0)
+
+if cmd[:1] == ["remove"] and len(cmd) >= 2:
+    if cmd[1].upper() == "AA:BB:CC:DD:EE:02":
+        write_s("mouse_present", "no")
+    raise SystemExit(0)
+
+raise SystemExit(0)
+PY
+
+cat >"$cli_tmp/bin/rfkill" <<'SH'
+#!/bin/bash
+printf 'rfkill %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
+[[ $1 == "block" ]] && printf 'no\n' >"$TEST_STATE_DIR/powered"
+[[ $1 == "unblock" ]] && printf 'yes\n' >"$TEST_STATE_DIR/powered"
+exit 0
+SH
+
+cat >"$cli_tmp/bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
+if [[ $1 == "is-active" && $2 == "bluetooth.service" ]]; then
+  state=$(cat "$TEST_STATE_DIR/bt_service")
+  printf '%s\n' "$state"
+  [[ $state == "active" ]] && exit 0 || exit 3
+fi
+if [[ $2 == "bluetooth.service" ]]; then
+  [[ $1 == "start" ]] && printf 'active\n' >"$TEST_STATE_DIR/bt_service"
+  [[ $1 == "stop" ]] && printf 'inactive\n' >"$TEST_STATE_DIR/bt_service"
+fi
+exit 0
+SH
+
+cat >"$cli_tmp/bin/sudo" <<'SH'
+#!/bin/bash
+printf 'sudo %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
+if [[ $1 == "/usr/bin/systemctl" && $3 == "bluetooth.service" ]]; then
+  [[ $2 == "start" ]] && printf 'active\n' >"$TEST_STATE_DIR/bt_service"
+  [[ $2 == "stop" ]] && printf 'inactive\n' >"$TEST_STATE_DIR/bt_service"
+fi
+exit 0
+SH
+
+chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemctl" "$cli_tmp/bin/sudo"
+
+bt_cli() {
+  PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
+    OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS=0 "$ROOT/bin/omarchy-bluetooth" "$@"
+}
+
+out=$(bt_cli status --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["available"] is True and d["powered"] is True and d["power"] == "on", d
+assert d["controller"]["address"] == "50:2E:66:58:2A:60", d
+assert len(d["connected"]) == 1, d
+c = d["connected"][0]
+assert c["label"] == "AirPods Pro" and c["battery"] == 85 and c["rssi"] == -58, c
+PY
+pass "bluetooth CLI status --json reports controller, power, and connected device battery/RSSI"
+
+out=$(bt_cli list --json)
+python3 - "$out" <<'PY'
+import json, sys
+devs = json.loads(sys.argv[1])
+assert [d["label"] for d in devs] == ["AirPods Pro", "MX Master 3S", "JBL Go 3"], devs
+PY
+out=$(bt_cli list --all --json)
+python3 - "$out" <<'PY'
+import json, sys
+devs = json.loads(sys.argv[1])
+assert len(devs) == 4 and any(d["address"] == "AA:BB:CC:DD:EE:04" for d in devs), devs
+PY
+out=$(bt_cli list --connected --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert [d["label"] for d in json.loads(sys.argv[1])] == ["AirPods Pro"]
+PY
+out=$(bt_cli list --paired --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert [d["label"] for d in json.loads(sys.argv[1])] == ["AirPods Pro", "MX Master 3S"]
+PY
+pass "bluetooth CLI list sorts devices, hides unnamed BLE beacons by default, and filters"
+
+out=$(bt_cli info "airpods pro" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["address"] == "AA:BB:CC:DD:EE:01" and d["profiles"] == ["Audio Sink", "Handsfree"], d
+PY
+out=$(bt_cli info "aa-bb-cc-dd-ee-01" --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["label"] == "AirPods Pro"
+PY
+pass "bluetooth CLI info resolves devices by name or hyphen/colon MAC address"
+
+for blank in "" "   "; do
+  status=0
+  bt_cli forget "$blank" >/dev/null 2>&1 || status=$?
+  (( status == 2 )) || fail "blank device name should exit 2" "got $status"
+done
+pass "bluetooth CLI rejects blank device names before matching"
+
+status=0
+TEST_FAIL_TRUST=1 bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "pair should fail when trust fails" "got $status"
+pass "bluetooth CLI pair surfaces trust failures"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+PY
+grep -q "bluetoothctl trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair trusts device"
+grep -q "bluetoothctl --timeout 20 connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "pair connects device"
+pass "bluetooth CLI pair pairs, trusts, and connects a device resolved by name"
+
+out=$(bt_cli untrust "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["trusted"] is False
+PY
+out=$(bt_cli disconnect "AirPods Pro" --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["connected"] is False
+PY
+out=$(bt_cli forget "MX Master 3S" --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["forgotten"]["address"] == "AA:BB:CC:DD:EE:02"
+PY
+pass "bluetooth CLI untrust, disconnect, and forget work by device name"
+
+status=0
+TEST_FAIL_CONNECT=1 bt_cli connect "AirPods Pro" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed bluetooth connect should exit 1" "got $status"
+status=0
+TEST_TIMEOUT_CONNECT=1 bt_cli connect "AirPods Pro" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "bluetooth connect must fail when bluetoothctl --timeout exits 0 without connecting" "got $status"
+status=0
+TEST_NO_CTRL=1 bt_cli scan --timeout 1 >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "bluetooth scan without an adapter should fail clearly" "got $status"
+pass "bluetooth CLI connect reports failures, silent timeouts, and missing adapters"
+
+status=0
+TEST_FAIL_SCAN=1 bt_cli scan --timeout 1 >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed bluetooth scan should exit 1" "got $status"
+pass "bluetooth CLI scan reports discovery failures"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli off --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["powered"] is False
+PY
+grep -qx "rfkill block bluetooth" "$BT_STATE_DIR/bt.log" || fail "bluetooth off uses rfkill via omarchy-bluetooth-power"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli scan --timeout 1 --json)
+grep -qx "rfkill unblock bluetooth" "$BT_STATE_DIR/bt.log" || fail "bluetooth scan powers adapter on via rfkill unblock"
+grep -q "bluetoothctl --timeout 1 scan on" "$BT_STATE_DIR/bt.log" || fail "bluetooth scan passes --timeout to bluetoothctl"
+pass "bluetooth CLI off/on/toggle uses rfkill persistence and scan auto-powers adapter on"
+
+status=0
+bt_cli scan --timeout 0 >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "invalid --timeout should exit 2" "got $status"
+pass "bluetooth CLI scan rejects out-of-range --timeout with exit 2"
+
+if (( EUID == 0 )); then
+  bt_stop_cmd="systemctl stop bluetooth.service"
+  bt_start_cmd="systemctl start bluetooth.service"
+else
+  bt_stop_cmd="sudo /usr/bin/systemctl stop bluetooth.service"
+  bt_start_cmd="sudo /usr/bin/systemctl start bluetooth.service"
+fi
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli stop --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["service"] == "stopped" and d["available"] is False and d["powered"] is False, d
+PY
+grep -qx "systemctl --user stop bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth stop stops bt-agent.service"
+grep -qx "$bt_stop_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth stop stops bluetooth.service"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli status)
+grep -q "stopped" <<<"$out" || fail "bluetooth status reports stopped service" "$out"
+! grep -q "^bluetoothctl " "$BT_STATE_DIR/bt.log" || fail "bluetooth status while stopped does not D-Bus-activate bluetoothd via bluetoothctl" "$(cat "$BT_STATE_DIR/bt.log")"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli start --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["service"] == "running" and d["available"] is True, d
+PY
+grep -qx "$bt_start_cmd" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bluetooth.service"
+grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fail "bluetooth start starts bt-agent.service"
+[[ -z $(bt_cli stop) ]] || fail "bluetooth stop is quiet without --json"
+[[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
+[[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
+pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"

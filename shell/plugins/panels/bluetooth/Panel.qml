@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Io
 import Quickshell.Bluetooth
 import Quickshell.Services.Pipewire
 import qs.Ui
@@ -18,7 +17,7 @@ Panel {
   manageIpc: false
 
   // Address -> "connecting" | "disconnecting" | "forgetting".
-  // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth-device;
+  // The actual Bluetooth sequencing lives in bin/omarchy-bluetooth;
   // this map only keeps the panel responsive while BlueZ catches up.
   property var pendingActions: ({})
 
@@ -71,10 +70,10 @@ Panel {
   function capturePinnedRows() {
     // A deferred capture may run after the pointer leaves or the panel closes.
     if (!rowOrderPinned) return
-    var order = scrollRows.map(function(row) { return row.dev.address })
+    var order = scrollRows.map(function(row) { return Model.rowKey(row.dev) })
     var sections = ({})
     for (var i = 0; i < scrollRows.length; i++)
-      sections[scrollRows[i].dev.address] = scrollRows[i].displaySection
+      sections[order[i]] = scrollRows[i].displaySection
     if (order.join("\n") !== pinnedOrder.join("\n")) pinnedOrder = order
     if (JSON.stringify(sections) !== JSON.stringify(pinnedSections)) pinnedSections = sections
   }
@@ -116,15 +115,16 @@ Panel {
   // Visuals always come from CursorSurface (hasCursor / current),
   // never from containsMouse. Mouse hover updates root cursor state too,
   // guaranteeing one highlight on screen.
-  property string focusSection: "connected"
-  property int selectedIndex: 0
+  // The key follows the selected device; section and index are its last
+  // position and let navigation fall back to a nearby row if it disappears.
+  property var cursor: ({ key: "", section: "header", index: 0 })
+  readonly property string focusSection: cursor.section
+  readonly property int selectedIndex: cursor.index
+  readonly property string focusedDeviceKey: cursor.key
   property bool actionFocused: false
   property bool cursorActive: false
-
-  // Stable identity for the focused device. Devices move between sections as
-  // they connect, disconnect, pair, or get forgotten, so follow the BlueZ
-  // address across section changes instead of preserving a stale row index.
-  property string focusedDeviceAddress: ""
+  property var expandedDiscoveryGroups: ({})
+  readonly property var discoveredRows: Model.discoveryRows(discoveredDevices, expandedDiscoveryGroups, focusedDeviceKey)
 
   // "header" is a virtual section for the hero Bluetooth on/off toggle; it
   // sits above the device sections so the adapter can be toggled by keyboard
@@ -140,17 +140,7 @@ Panel {
     : "transparent"
 
   function sectionCount(section) {
-    if (section === "connected") return connectedDevices.length
-    if (section === "known") return knownDevices.length
-    if (section === "discovered") return discoveredDevices.length
-    return 0
-  }
-
-  function sectionVisible(section) {
-    if (section === "connected") return connectedDevices.length > 0
-    if (section === "known") return knownDevices.length > 0
-    if (section === "discovered") return adapter && adapter.discovering && discoveredDevices.length > 0
-    return false
+    return devicesForSection(section).length
   }
 
   readonly property var visibleSections: {
@@ -158,15 +148,15 @@ Panel {
   }
 
   function devicesForSection(section) {
-    return Model.sectionDevices(deviceGroups, section)
+    return section === "discovered" ? discoveredRows : Model.sectionDevices(deviceGroups, section)
   }
 
   // The scrollable half of the panel — remembered devices, then whatever the
   // scan turned up — flattened into one model so a ListView can own the
   // viewport. Each entry carries the section it came from, which is what lets
   // the delegate and the cursor keep working in section-relative terms.
-  readonly property var scrollRows: Model.scrollRows(deviceGroups,
-    sectionVisible("discovered"), pinnedOrder, pinnedSections)
+  readonly property var scrollRows: Model.scrollRows(knownDevices,
+    adapter && adapter.discovering ? discoveredRows : [], pinnedOrder, pinnedSections)
 
   // A device found while the pointer rests on the list joins the pin, so the
   // next arrival cannot sort in above it once the pointer has moved onto it.
@@ -184,26 +174,48 @@ Panel {
     return rows
   }
 
+  readonly property var scrollRowsByKey: {
+    var rows = new Map()
+    for (var i = 0; i < scrollRows.length; i++) rows.set(Model.rowKey(scrollRows[i].dev), scrollRows[i])
+    return rows
+  }
+
   // Live BlueZ device behind a row. Rows carry primitives only, so actions
   // resolve the backend object here rather than holding a wrapper that can
   // dangle mid-incubation. `devices` is already the raw device array (see the
   // property declaration), so it is iterated directly.
   function deviceFor(row) {
-    if (!row || !row.dev) return null
-    var addr = row.dev.address || ""
-    var devs = devices || []
-    for (var i = 0; i < devs.length; i++) {
-      if ((devs[i].address || "") === addr) return devs[i]
+    var key = Model.rowKey(row)
+    if (!key || row.groupKey) return null
+    var sections = [connectedDevices, knownDevices, discoveredDevices]
+    for (var s = 0; s < sections.length; s++) {
+      var list = sections[s]
+      for (var i = 0; i < list.length; i++) {
+        if (Model.rowKey(list[i]) === key) return list[i]
+      }
     }
     return null
   }
 
-  // Flat position of the keyboard cursor, or -1 while it sits on the hero or
-  // in the connected list (both of which live outside the scroll area).
+  function toggleDiscoveryGroup(row) {
+    var expanded = Model.cloneMap(expandedDiscoveryGroups)
+    if (row.expanded) delete expanded[row.groupKey]
+    else expanded[row.groupKey] = true
+    expandedDiscoveryGroups = expanded
+    // Re-pin from the natural order so members show under their header.
+    if (rowOrderPinned) {
+      pinnedOrder = []
+      pinnedSections = ({})
+      capturePinnedRows()
+    }
+  }
+
+  // The hero and connected devices live outside the scroll area.
   readonly property int scrollRowIndex: {
-    if (focusSection !== "known" && focusSection !== "discovered") return -1
-    for (var i = 0; i < scrollRows.length; i++)
-      if (scrollRows[i].section === focusSection && scrollRows[i].indexInSection === selectedIndex) return i
+    if (!focusedDeviceKey) return -1
+    for (var i = 0; i < scrollRows.length; i++) {
+      if (Model.rowKey(scrollRows[i].dev) === focusedDeviceKey) return i
+    }
     return -1
   }
 
@@ -293,7 +305,7 @@ Panel {
   }
 
   function deviceCommand(action, address) {
-    return ["omarchy-bluetooth-device", action, address]
+    return ["omarchy-bluetooth", action, "--", address]
   }
 
   function runDeviceAction(device, action, pending) {
@@ -312,6 +324,8 @@ Panel {
     if (!device || !device.address) return
     if (!device.connected) return
     setPendingAction(device.address, "disconnecting")
+    // Keep the native D-Bus disconnect so devices on a secondary adapter drop
+    // too, alongside the CLI call on the default controller.
     if (device.disconnect) device.disconnect()
     Quickshell.execDetached(deviceCommand("disconnect", device.address))
   }
@@ -350,16 +364,23 @@ Panel {
     if (changed) pendingActions = next
   }
 
-  // j/k navigates the hero toggle ("header") and the device sections
-  // row-by-row.
+  function selectCursor(section, index, action) {
+    var key = Model.rowKey(deviceAt(section, index))
+    if (key !== focusedDeviceKey || section !== focusSection || index !== selectedIndex)
+      cursor = { key: key, section: section, index: index }
+    actionFocused = action
+  }
+
+  // Keep the address chosen by the user separate from its current list index.
   function moveCursor(delta) {
+    reselectFocusedDevice()
+    cursorActive = true
     // Follow the rendered order: hover pinning can interleave known and
     // discovered devices after pairing, so section order is not row order.
     var rows = []
     for (var i = 0; i < connectedDevices.length; i++)
       rows.push({ section: "connected", indexInSection: i })
     rows = rows.concat(scrollRows)
-    if (rows.length === 0) { focusSection = "header"; actionFocused = false; return }
 
     var next = 0
     if (focusSection === "header") {
@@ -370,20 +391,35 @@ Panel {
         if (rows[j].section === focusSection && rows[j].indexInSection === selectedIndex) current = j
       if (current >= 0) next = current + (delta > 0 ? 1 : -1)
     }
-    if (next < 0) { focusSection = "header"; actionFocused = false; return }
+    if (next < 0 || rows.length === 0) {
+      selectCursor("header", 0, false)
+      return
+    }
     if (next >= rows.length) return
-    focusSection = rows[next].section
-    selectedIndex = rows[next].indexInSection
-    actionFocused = false
+    selectCursor(rows[next].section, rows[next].indexInSection, false)
+    revealCursor()
+  }
+
+  function revealCursor() {
+    if (panel.loadedContent) panel.loadedContent.revealDeviceCursor()
   }
 
   function setHeaderCursor() {
     cursorActive = true
-    focusSection = "header"
-    actionFocused = false
+    selectCursor("header", 0, false)
+  }
+
+  // Geometry changes can deliver hover events with a stationary pointer.
+  property point lastPointerPosition: Qt.point(-1, -1)
+  function hoverRow(row, position, action) {
+    if (position.x === lastPointerPosition.x && position.y === lastPointerPosition.y) return
+    lastPointerPosition = position
+    cursorActive = true
+    selectCursor(row.sectionName, row.rowIndex, action)
   }
 
   function moveCursorH(delta) {
+    reselectFocusedDevice()
     if (!cursorActive) { cursorActive = true; return }
     if (focusSection !== "known" && focusSection !== "connected") return
     var dev = deviceAt(focusSection, selectedIndex)
@@ -393,6 +429,7 @@ Panel {
   }
 
   function activateCursor() {
+    if (!reselectFocusedDevice()) return
     if (focusSection === "header") {
       toggleBluetooth()
       return
@@ -410,15 +447,21 @@ Panel {
       return
     }
     if (focusSection === "discovered") {
-      var d = discoveredDevices[selectedIndex]
-      if (!d) return
-      connectDevice(d)
+      var row = discoveredRows[selectedIndex]
+      if (!row) return
+      if (row.groupKey) {
+        toggleDiscoveryGroup(row)
+        return
+      }
+      var d = deviceFor(row)
+      if (d) connectDevice(d)
     }
   }
 
   // 'x' forgets remembered devices. For connected devices this first
-  // disconnects, then removes the BlueZ pairing record via omarchy-bluetooth-device.
+  // disconnects, then removes the BlueZ pairing record via omarchy-bluetooth.
   function deleteSelected() {
+    if (!reselectFocusedDevice()) return
     if (focusSection !== "known" && focusSection !== "connected") return
     var dev = deviceAt(focusSection, selectedIndex)
     if (!dev) return
@@ -431,11 +474,9 @@ Panel {
       // from another monitor, or one leaked by an instance that could not
       // finish its own stop — so this close settles it either way.
       if (adapter !== null && adapter.discovering) owesDiscoveryStop = true
-      if (connectedDevices.length > 0) { focusSection = "connected"; selectedIndex = 0 }
-      else if (knownDevices.length > 0) { focusSection = "known"; selectedIndex = 0 }
-      else if (discoveredDevices.length > 0) { focusSection = "discovered"; selectedIndex = 0 }
-      else { focusSection = "header" }
-      actionFocused = false
+      expandedDiscoveryGroups = ({})
+      lastPointerPosition = Qt.point(-1, -1)
+      selectCursor(visibleSections[0] || "header", 0, false)
       cursorActive = false
     } else {
       // Hiding the list leaves HoverHandler.hovered set, so the pointer never
@@ -457,69 +498,38 @@ Panel {
     return null
   }
 
-  function updateFocusedAddress() {
-    var d = deviceAt(focusSection, selectedIndex)
-    focusedDeviceAddress = d ? (d.address || "") : ""
-  }
-
   function reselectFocusedDevice() {
-    if (focusedDeviceAddress === "") {
-      clampCursor()
-      return
-    }
-
-    var sections = ["connected", "known", "discovered"]
+    if (focusSection === "header") return true
+    var sections = visibleSections
     for (var s = 0; s < sections.length; s++) {
       var section = sections[s]
-      if (!sectionVisible(section)) continue
       var list = devicesForSection(section)
       for (var i = 0; i < list.length; i++) {
-        if (list[i] && list[i].address === focusedDeviceAddress) {
-          focusSection = section
-          selectedIndex = i
-          clampCursor()
-          return
+        if (Model.rowKey(list[i]) === focusedDeviceKey) {
+          selectCursor(section, i, section !== "discovered" && actionFocused)
+          return true
         }
       }
     }
 
-    clampCursor()
+    // A vanished row may leave a fallback for navigation, but a pending
+    // Enter or Delete must never act on that fallback.
+    cursorActive = false
+    if (sections.indexOf(focusSection) !== -1)
+      selectCursor(focusSection, Math.min(selectedIndex, sectionCount(focusSection) - 1), false)
+    else
+      selectCursor(sections[0] || "header", 0, false)
+    return false
   }
 
-  onSelectedIndexChanged: updateFocusedAddress()
-  onFocusSectionChanged: updateFocusedAddress()
-  onConnectedDevicesChanged: { reselectFocusedDevice(); syncPendingActions() }
-  onKnownDevicesChanged: { reselectFocusedDevice(); syncPendingActions() }
-  onDiscoveredDevicesChanged: { reselectFocusedDevice(); syncPendingActions() }
-  onVisibleSectionsChanged: clampCursor()
-
-  function clampCursor() {
-    var sections = visibleSections
-    // "header" is virtual and never appears in visibleSections, so it has to
-    // be let through: toggling the adapter empties and refills the device
-    // lists, and clamping would knock the cursor off the hero switch every
-    // time it is used.
-    if (focusSection === "header") return
-    if (!sections || !sections.length) {
-      selectedIndex = 0
-      return
-    }
-    if (sections.indexOf(focusSection) < 0) {
-      focusSection = sections[0]
-      selectedIndex = 0
-      return
-    }
-    var count = sectionCount(focusSection)
-    if (count === 0) {
-      // Section emptied out — bounce to the previous visible one.
-      var sIdx = sections.indexOf(focusSection)
-      focusSection = sIdx > 0 ? sections[sIdx - 1] : sections[0]
-      selectedIndex = Math.max(0, sectionCount(focusSection) - 1)
-      return
-    }
-    if (selectedIndex > count - 1) selectedIndex = count - 1
-    if (selectedIndex < 0) selectedIndex = 0
+  function refreshDeviceCursor() {
+    reselectFocusedDevice()
+    syncPendingActions()
   }
+
+  onDeviceGroupsChanged: Qt.callLater(refreshDeviceCursor)
+  onVisibleSectionsChanged: Qt.callLater(refreshDeviceCursor)
+  onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
   visible: adapter !== null
   implicitWidth: button.implicitWidth
@@ -627,14 +637,14 @@ Panel {
     id: phraseSwap
     PropertyAnimation {
       target: panel.loadedContent ? panel.loadedContent.heroStatus : null; property: "opacity"
-      to: 0.0; duration: Style.duration(180); easing.type: Easing.OutQuad
+      to: 0.0; duration: Style.duration(150); easing.type: Easing.OutCubic
     }
     ScriptAction {
       script: root.phraseIndex = (root.phraseIndex + 1) % root.activePhrases.length
     }
     PropertyAnimation {
       target: panel.loadedContent ? panel.loadedContent.heroStatus : null; property: "opacity"
-      to: 1.0; duration: Style.duration(260); easing.type: Easing.InQuad
+      to: 1.0; duration: Style.duration(200); easing.type: Easing.OutCubic
     }
   }
 
@@ -649,16 +659,17 @@ Panel {
   }
 
   // Not adapter.enabled: that writes BlueZ's Powered, which nothing persists, so
-  // the adapter came back on at the next boot. omarchy-bluetooth-power moves the
-  // rfkill soft block instead, which systemd-rfkill restores across reboots.
-  // Powered still follows the block, so the switch and icon read it as before.
+  // the adapter came back on at the next boot. omarchy-bluetooth delegates power
+  // changes to omarchy-bluetooth-power, moving the rfkill soft block so
+  // systemd-rfkill restores it across reboots. Powered still follows the block,
+  // so the switch and icon read it as before.
   //
   // Asking for a direction rather than a toggle: the helper runs detached and the
   // switch only moves once BlueZ catches up, so a second click inside that window
   // would re-read the old state and undo the first.
   function toggleBluetooth() {
     if (!adapter) return
-    Quickshell.execDetached(["omarchy-bluetooth-power", adapter.enabled ? "off" : "on"])
+    Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
   }
 
   ShellIpc {
@@ -697,10 +708,15 @@ Panel {
       id: keyCatcher
       property alias heroStatus: heroStatus
       property alias deviceListHover: deviceListHover
+      function revealDeviceCursor() { Qt.callLater(deviceListView.revealCursor) }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
-        if (!root.cursorActive) { root.cursorActive = true; return }
+        if (!root.cursorActive) {
+          root.cursorActive = true
+          root.revealCursor()
+          return
+        }
         if (dy !== 0) root.moveCursor(dy)
         else if (dx !== 0) root.moveCursorH(dx)
       }
@@ -758,7 +774,7 @@ Panel {
           Column {
             id: heroLabels
             anchors.left: heroIcon.right
-            anchors.leftMargin: Style.space(14)
+            anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
             anchors.right: parent.right
             anchors.rightMargin: powerSwitch.visible ? powerSwitch.width + Style.space(12) : 0
             anchors.verticalCenter: parent.verticalCenter
@@ -800,12 +816,13 @@ Panel {
           id: connectedList
           visible: root.connectedDevices.length > 0
           width: parent.width
-          spacing: Style.space(10)
+          spacing: Style.space(4)
 
           PanelSectionHeader {
             text: Commons.I18n.t("bluetooth.connected")
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
+            bottomPadding: Style.space(6)
           }
 
           Repeater {
@@ -827,31 +844,47 @@ Panel {
           foreground: root.bar.foreground
         }
 
-        // ListView, not a Flickable: it owns the scroll position, so it keeps
-        // the current row visible on j/k, re-clamps itself when discovery
-        // shortens the list, and — because Contain only moves when a row is
-        // actually clipped — never lurches under a hovering mouse.
+        // Reconcile by identity so discovery updates keep the existing
+        // delegates and scroll position.
         ListView {
           id: deviceListView
           width: parent.width
           height: Math.min(contentHeight, Style.space(400))
-          spacing: Style.space(10)
+          spacing: Style.space(4)
           clip: true
           boundsBehavior: Flickable.StopAtBounds
           interactive: contentHeight > height
 
           ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-          model: root.scrollRows
-          currentIndex: root.scrollRowIndex
-          // Deferred by a turn. Called straight out of the signal the position
-          // does not take — verified with the cursor six rows down and
-          // contentY still 0 — because scrollRows is rebuilt every time
-          // discovery reports, and swapping the model resets the view out from
-          // under the call. Network's list is stable enough not to need this.
-          onCurrentIndexChanged: if (currentIndex >= 0) Qt.callLater(keepCurrentVisible)
-          function keepCurrentVisible() {
-            if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+          model: ListModel { id: scrollModel }
+          currentIndex: -1
+          function revealCursor() {
+            var index = root.scrollRowIndex
+            if (index >= 0) positionViewAtIndex(index, ListView.Contain)
+          }
+
+          function refreshRows() {
+            var rows = root.scrollRows
+            var rowsByKey = root.scrollRowsByKey
+            for (var i = scrollModel.count - 1; i >= 0; i--) {
+              if (!rowsByKey.has(scrollModel.get(i).deviceKey)) scrollModel.remove(i)
+            }
+            for (var index = 0; index < rows.length; index++) {
+              var key = Model.rowKey(rows[index].dev)
+              var existing = index
+              while (existing < scrollModel.count && scrollModel.get(existing).deviceKey !== key) existing++
+              if (existing === scrollModel.count)
+                scrollModel.insert(index, { deviceKey: key })
+              else if (existing !== index)
+                scrollModel.move(existing, index, 1)
+            }
+          }
+
+          Component.onCompleted: refreshRows()
+          Connections {
+            target: root
+            function onScrollRowsByKeyChanged() { deviceListView.refreshRows() }
           }
 
           HoverHandler {
@@ -859,8 +892,9 @@ Panel {
           }
 
           delegate: Item {
-            required property var modelData
+            required property string deviceKey
             required property int index
+            readonly property var rowData: root.scrollRowsByKey.get(deviceKey)
             readonly property string sectionTitle: root.scrollSectionTitle(index)
 
             width: ListView.view.width
@@ -870,16 +904,16 @@ Panel {
               id: delegateColumn
               width: parent.width
               spacing: Style.space(10)
+              // Rows sit close; a section break keeps the wider gap.
+              topPadding: index > 0 && sectionTitle !== "" ? Style.space(6) : 0
 
               PanelSeparator {
                 visible: index > 0 && sectionTitle !== ""
-                height: visible ? implicitHeight : 0
                 foreground: root.bar.foreground
               }
 
               PanelSectionHeader {
                 visible: sectionTitle !== ""
-                height: visible ? implicitHeight : 0
                 text: sectionTitle
                 foreground: root.bar.foreground
                 fontFamily: root.bar.fontFamily
@@ -887,10 +921,10 @@ Panel {
 
               DeviceRow {
                 width: parent.width
-                dev: modelData.dev
-                rowIndex: modelData.indexInSection
-                sectionName: modelData.section
-                isDiscovered: modelData.section === "discovered"
+                dev: rowData ? rowData.dev : null
+                rowIndex: rowData ? rowData.indexInSection : -1
+                sectionName: rowData ? rowData.section : ""
+                isDiscovered: sectionName === "discovered"
               }
             }
           }
@@ -921,17 +955,17 @@ Panel {
     required property string sectionName
     required property bool isDiscovered
 
-    readonly property bool isConnected: dev && dev.connected
+    readonly property bool isConnected: !!(dev && dev.connected)
     readonly property int devState: dev && dev.state !== undefined ? dev.state : -1
     readonly property string action: root.pendingAction(dev ? dev.address : "")
     readonly property string actionTooltip: {
-      if (!dev) return ""
+      if (!dev || dev.groupKey) return ""
       if (isConnected) return Commons.I18n.t("bluetooth.disconnect")
       if (isDiscovered) return Commons.I18n.t("bluetooth.pair")
       return Commons.I18n.t("bluetooth.connect")
     }
 
-    readonly property bool rowSelected: root.cursorActive && root.focusSection === sectionName && root.selectedIndex === rowIndex
+    readonly property bool rowSelected: root.cursorActive && Model.rowKey(dev) === root.focusedDeviceKey && !!root.focusedDeviceKey
     readonly property bool forgetAvailable: (sectionName === "known" || sectionName === "connected") && !isDiscovered
     readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
 
@@ -943,6 +977,7 @@ Panel {
 
     readonly property string statusText: {
       if (!dev) return ""
+      if (dev.showAddress && action === "" && devState !== 3 && !dev.pairing) return dev.address
       if (action === "forgetting") return Commons.I18n.t("bluetooth.forgetting")
       if (action === "disconnecting" || devState === 2) return Commons.I18n.t("bluetooth.disconnecting")
       if (isConnected) {
@@ -956,7 +991,7 @@ Panel {
 
     readonly property color statusColor: {
       if (isConnected) return root.bar.foreground
-      if (action !== "" || devState === 3 || dev.pairing === true) return root.bar.foreground
+      if (action !== "" || devState === 3 || (dev && dev.pairing)) return root.bar.foreground
       return Qt.darker(root.bar.foreground, 1.5)
     }
 
@@ -969,15 +1004,18 @@ Panel {
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       cursorShape: row.dev ? Qt.PointingHandCursor : Qt.ArrowCursor
 
-      onContainsMouseChanged: if (containsMouse) {
-        root.cursorActive = true
-        root.focusSection = row.sectionName
-        root.selectedIndex = row.rowIndex
-        root.actionFocused = false
+      onPositionChanged: function(mouse) {
+        root.hoverRow(row, mapToGlobal(mouse.x, mouse.y), false)
       }
 
       onClicked: function(mouse) {
-        var dev = root.deviceFor(row)
+        root.cursorActive = true
+        root.selectCursor(row.sectionName, row.rowIndex, false)
+        if (row.dev && row.dev.groupKey) {
+          if (mouse.button === Qt.LeftButton) root.toggleDiscoveryGroup(row.dev)
+          return
+        }
+        var dev = root.deviceFor(row.dev)
         if (!dev) return
         if (mouse.button === Qt.RightButton) {
           if (row.isConnected) root.disconnectDevice(dev)
@@ -1007,7 +1045,7 @@ Panel {
       Text {
         id: deviceIcon
         textFormat: Text.PlainText
-        text: row.isConnected ? "󰂱" : "󰂯"
+        text: row.dev && row.dev.groupKey ? (row.dev.expanded ? "⌄" : "›") : row.isConnected ? "󰂱" : "󰂯"
         color: row.statusColor
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.heading
@@ -1026,7 +1064,9 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
-          text: root.deviceLabel(row.dev) || Commons.I18n.t("bluetooth.device")
+          text: row.dev && row.dev.groupKey
+            ? root.deviceLabel(row.dev) + " (" + Commons.I18n.formatNumber(row.dev.groupCount) + ")"
+            : root.deviceLabel(row.dev) || Commons.I18n.t("bluetooth.device")
           color: root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.body
@@ -1056,18 +1096,13 @@ Panel {
         hoverColor: root.bar.foreground
         fontFamily: root.bar.fontFamily
         hasCursor: row.rowSelected && root.actionFocused
-        onHovered: function(isHovered) {
-          if (!isHovered) {
-            if (rowMouse.containsMouse) root.actionFocused = false
-            return
-          }
-          root.cursorActive = true
-          root.focusSection = row.sectionName
-          root.selectedIndex = row.rowIndex
-          root.actionFocused = true
+        HoverHandler {
+          onPointChanged: if (hovered) root.hoverRow(row, forgetBtn.mapToGlobal(point.position.x, point.position.y), true)
         }
         onClicked: {
-          var dev = root.deviceFor(row)
+          root.cursorActive = true
+          root.selectCursor(row.sectionName, row.rowIndex, true)
+          var dev = root.deviceFor(row.dev)
           if (!dev) return
           root.forgetDevice(dev)
         }
