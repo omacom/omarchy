@@ -88,8 +88,7 @@ panelRoot.nowMs += 1000
 assertDeepEqual(limitWindows(measured), [{ title: 'Session', percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
 assertEqual(measured.limits[0].percent, 0.78, 'display reset leaves the measured record intact')
 
-// A model's weekly allowance rides under the Weekly row; one whose window has
-// no row of its own keeps a row.
+// Group a model allowance under its matching window and keep standalone limits.
 assertDeepEqual(
   displayWindows({ limits: [
     { label: 'Session (5-hour)', percent: 0.94, resetsAt: '' },
@@ -98,23 +97,23 @@ assertDeepEqual(
     { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.5, resetsAt: '' }
   ] }),
   [
-    { title: 'Session', percent: 0.94, resetAt: '', scoped: [] },
-    { title: 'Weekly', percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] },
-    { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
+    { title: 'Session', percent: 0.94, resetAt: '' },
+    { title: 'Weekly', percent: 0.25, resetAt: 'w' },
+    { title: 'Fable Weekly', percent: 0.09, resetAt: 'w', modelLabel: 'Fable' },
+    { title: 'Opus Monthly', percent: 0.5, resetAt: '' }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
 )
 
-// A spent model allowance leaves the plan usable, so it never decides how
-// much room is left; a row that is the only one for its window still does.
+// A model allowance can be the fullest visible window.
 assertDeepEqual(
   bindingWindow({ limits: [
     { label: 'Session (5-hour)', title: 'Session', percent: 0.11, resetsAt: '' },
     { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
     { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
   ] }),
-  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
-  'agents panel judges room by the rows, not a model-scoped allowance under one'
+  { title: 'Claude/GPT Weekly', percent: 1, resetAt: '', modelLabel: 'Claude/GPT' },
+  'agents panel uses an exhausted model allowance when the shared window still has room'
 )
 assertEqual(
   bindingWindow({ limits: [

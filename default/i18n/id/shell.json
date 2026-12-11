@@ -80,10 +80,6 @@
   "agents.removeFailed": "Gagal menghapus %1",
   "agents.removeLocalModelConfirm": "Hapus %1 dari perangkat ini? Ia akan berhenti, unduhannya dihapus, dan + dapat mengaturnya lagi.",
   "agents.reopenSignIn": "Buka lagi halaman masuk",
-  "agents.scopedMonthly": "%1: %2% dari kuota bulanannya",
-  "agents.scopedOther": "%1: %2% dari kuota %3-nya",
-  "agents.scopedSession": "%1: %2% dari kuota sesinya",
-  "agents.scopedWeekly": "%1: %2% dari kuota mingguannya",
   "agents.sessionsToday": {
     "other": "%1 sesi hari ini"
   },

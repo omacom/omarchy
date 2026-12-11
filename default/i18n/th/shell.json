@@ -80,10 +80,6 @@
   "agents.removeFailed": "ลบ %1 ไม่สำเร็จ",
   "agents.removeLocalModelConfirm": "ลบ %1 ออกจากเครื่องนี้หรือไม่? โมเดลจะหยุดทำงาน ไฟล์ดาวน์โหลดจะถูกลบ และตั้งค่าใหม่ได้",
   "agents.reopenSignIn": "เปิดหน้าเข้าสู่ระบบอีกครั้ง",
-  "agents.scopedMonthly": "%1: %2% ของโควตารายเดือน",
-  "agents.scopedOther": "%1: %2% ของโควตา %3",
-  "agents.scopedSession": "%1: %2% ของโควตาเซสชัน",
-  "agents.scopedWeekly": "%1: %2% ของโควตารายสัปดาห์",
   "agents.sessionsToday": {
     "other": "วันนี้ %1 เซสชัน"
   },

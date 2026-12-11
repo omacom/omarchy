@@ -100,10 +100,6 @@
   "agents.removeFailed": "تعذّرت إزالة %1",
   "agents.removeLocalModelConfirm": "حذف %1 من هذا الجهاز؟ سيتوقف، وسيُحذف تنزيله، ويمكن لـ + إعداده مجددًا.",
   "agents.reopenSignIn": "افتح صفحة تسجيل الدخول مجددًا",
-  "agents.scopedMonthly": "%1: %2% من مخصصه الشهري",
-  "agents.scopedOther": "%1: %2% من مخصص %3",
-  "agents.scopedSession": "%1: %2% من مخصصه للجلسة",
-  "agents.scopedWeekly": "%1: %2% من مخصصه الأسبوعي",
   "agents.sessionsToday": {
     "few": "%1 جلسات اليوم",
     "many": "%1 جلسة اليوم",

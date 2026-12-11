@@ -80,10 +80,6 @@
   "agents.removeFailed": "Không thể xóa %1",
   "agents.removeLocalModelConfirm": "Xóa %1 khỏi máy này? Nó sẽ dừng, bản tải xuống sẽ bị xóa, và + có thể thiết lập lại.",
   "agents.reopenSignIn": "Mở lại trang đăng nhập",
-  "agents.scopedMonthly": "%1: %2% hạn mức hàng tháng",
-  "agents.scopedOther": "%1: %2% hạn mức %3",
-  "agents.scopedSession": "%1: %2% hạn mức phiên",
-  "agents.scopedWeekly": "%1: %2% hạn mức hàng tuần",
   "agents.sessionsToday": {
     "other": "%1 phiên hôm nay"
   },

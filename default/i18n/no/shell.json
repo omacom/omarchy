@@ -84,10 +84,6 @@
   "agents.removeFailed": "Kunne ikke fjerne %1",
   "agents.removeLocalModelConfirm": "Slette %1 fra denne maskinen? Den stopper, nedlastingen slettes, og + kan sette den opp igjen.",
   "agents.reopenSignIn": "Åpne innloggingssiden igjen",
-  "agents.scopedMonthly": "%1: %2% av månedskvoten",
-  "agents.scopedOther": "%1: %2% av %3-kvoten",
-  "agents.scopedSession": "%1: %2% av øktkvoten",
-  "agents.scopedWeekly": "%1: %2% av ukeskvoten",
   "agents.sessionsToday": {
     "one": "%1 økt i dag",
     "other": "%1 økter i dag"

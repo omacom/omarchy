@@ -84,10 +84,6 @@
   "agents.removeFailed": "%1 हटाया नहीं जा सका",
   "agents.removeLocalModelConfirm": "%1 को इस मशीन से हटाएं? यह रुक जाएगा, इसका डाउनलोड हटा दिया जाएगा, और + इसे फिर से सेट कर सकता है।",
   "agents.reopenSignIn": "साइन-इन पृष्ठ फिर खोलें",
-  "agents.scopedMonthly": "%1: अपने मासिक भत्ते का %2%",
-  "agents.scopedOther": "%1: अपने %3 भत्ते का %2%",
-  "agents.scopedSession": "%1: अपने सत्र भत्ते का %2%",
-  "agents.scopedWeekly": "%1: अपने साप्ताहिक भत्ते का %2%",
   "agents.sessionsToday": {
     "one": "आज %1 सेशन",
     "other": "आज %1 सेशन"

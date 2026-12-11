@@ -80,10 +80,6 @@
   "agents.removeFailed": "%1 を削除できませんでした",
   "agents.removeLocalModelConfirm": "このマシンから %1 を削除しますか？停止し、ダウンロードも削除されます。+ から再設定できます。",
   "agents.reopenSignIn": "サインインページを再度開く",
-  "agents.scopedMonthly": "%1: 月間利用枠の %2%",
-  "agents.scopedOther": "%1: %3 利用枠の %2%",
-  "agents.scopedSession": "%1: セッション利用枠の %2%",
-  "agents.scopedWeekly": "%1: 週間利用枠の %2%",
   "agents.sessionsToday": {
     "other": "今日 %1 件のセッション"
   },

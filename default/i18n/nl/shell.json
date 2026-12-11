@@ -84,10 +84,6 @@
   "agents.removeFailed": "%1 verwijderen mislukt",
   "agents.removeLocalModelConfirm": "%1 van deze machine verwijderen? Het stopt, de download wordt verwijderd en je kunt het opnieuw instellen.",
   "agents.reopenSignIn": "Open de aanmeldpagina opnieuw",
-  "agents.scopedMonthly": "%1: %2% van de maandlimiet",
-  "agents.scopedOther": "%1: %2% van de %3-limiet",
-  "agents.scopedSession": "%1: %2% van de sessielimiet",
-  "agents.scopedWeekly": "%1: %2% van de weeklimiet",
   "agents.sessionsToday": {
     "one": "%1 sessie vandaag",
     "other": "%1 sessies vandaag"

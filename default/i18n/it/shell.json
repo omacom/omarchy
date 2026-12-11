@@ -88,10 +88,6 @@
   "agents.removeFailed": "Impossibile rimuovere %1",
   "agents.removeLocalModelConfirm": "Eliminare %1 da questo computer? Si arresterà, il download verrà eliminato e + potrà riconfigurarlo.",
   "agents.reopenSignIn": "Apri di nuovo la pagina di accesso",
-  "agents.scopedMonthly": "%1: %2% della quota mensile",
-  "agents.scopedOther": "%1: %2% della quota %3",
-  "agents.scopedSession": "%1: %2% della quota di sessione",
-  "agents.scopedWeekly": "%1: %2% della quota settimanale",
   "agents.sessionsToday": {
     "many": "%1 sessioni oggi",
     "one": "%1 sessione oggi",
