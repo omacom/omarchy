@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Install Flatpak and turn on the document portal its apps open files through
+# omarchy:requires-sudo=true
+
+set -e
+
+omarchy-pkg-add flatpak
+
+# The document portal stays off until Flatpak is installed
+# (etc/systemd/user/xdg-document-portal.service.d/10-omarchy.conf), and a
+# portal service that started without it never looks for it again. Restart it
+# so Flatpak apps can open files in this session too, not only after a login.
+systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null || true
