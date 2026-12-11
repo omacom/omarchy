@@ -304,12 +304,7 @@ apply_shell_section_override() {
     return 1
   fi
 
-  if ! (
-    # Rendering ignores SIGXFSZ so Bash can report quota failures explicitly.
-    # Reset it for this writer: awk must see a failed section write rather than
-    # silently publishing a truncated staged config.
-    trap - XFSZ
-    awk -v section="$section" -v body="$body" '
+  if ! awk -v section="$section" -v body="$body" '
     function emit_override() {
       if (emitted) return
       print "[" section "]"
@@ -337,8 +332,7 @@ apply_shell_section_override() {
         emit_override()
       }
     }
-    ' "$NEXT_THEME_DIR/shell.toml" >"$tmp"
-  ); then
+  ' "$NEXT_THEME_DIR/shell.toml" | cat >"$tmp"; then
     rm -f "$tmp" "$body"
     echo "omarchy-theme-set-templates: failed to apply shell color override; keeping the staged shell config." >&2
     return 1

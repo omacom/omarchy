@@ -133,19 +133,21 @@ pass "an existing but unreadable template stops theme rendering"
 
 # A section override must not publish a truncated shell config when the write
 # limit is hit, and its failure must reach the theme switch's template guard.
-printf '[general]\nbackground = "#000000"\n' >"$next/shell.toml"
+# Keep the override small enough for its body preparation, but make the
+# resulting shell file exceed the limit only when the changed writer emits it.
 {
-  printf '[general]\nmarker = "'
-  head -c 262144 /dev/zero | tr '\0' x
-  printf '"\n'
-} >"$next/shell.general.toml"
+  printf '[other]\n'
+  head -c 98304 /dev/zero | tr '\0' x
+  printf '\n[general]\nbase = true\n'
+} >"$next/shell.toml"
+printf '[general]\nmarker = "override"\n' >"$next/shell.general.toml"
 cp "$next/shell.toml" "$test_tmp/shell.before"
 if (
-  ulimit -f 128
+  ulimit -f 64
   HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-theme-set-templates"
 ) 2>"$test_tmp/section-write.stderr"; then
-  fail "theme template rendering rejects a failed shell section write"
+  fail "theme template rendering rejects a failed shell section write" "shell.toml size: $(stat -c %s "$next/shell.toml"); stderr: $(<"$test_tmp/section-write.stderr")"
 fi
 cmp -s "$test_tmp/shell.before" "$next/shell.toml" || fail "a failed section write leaves the staged shell config intact" "$(diff -u "$test_tmp/shell.before" "$next/shell.toml" || true)"
 grep -qF "failed to apply shell color override" "$test_tmp/section-write.stderr" || fail "a failed section write reports the override error"
