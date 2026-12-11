@@ -59,20 +59,11 @@ clear_theme_path() {
 
 # Only the files omarchy-theme-files names are checked out and its
 # scripts, editor configs and CI never reach the disk. --filter=blob:none means
-# they are not downloaded either.
+# they are not downloaded either. The path is a fresh one to clone into, not the
+# installed theme: see install_from_catalog.
 clone_listed_theme() {
   local url="$1"
   local path="$2"
-
-  # A folder without the marker was not put there by the marketplace: it is a
-  # theme the user cloned, made or installed from a URL, and may hold work of
-  # theirs. Installing by name replaces only what an earlier install left.
-  if [[ ! -L $path && -e $path && ! -f $path/.marketplace ]]; then
-    echo "Error: $path is your own copy of this theme, not one the marketplace installed. Remove it first if you want the marketplace's copy: omarchy theme remove ${path##*/}"
-    return 1
-  fi
-
-  clear_theme_path "$path" || return 1
 
   if ! git clone --no-checkout --filter=blob:none -- "$url" "$path"; then
     echo "Error: Failed to clone theme repo."
@@ -142,6 +133,7 @@ install_from_catalog() {
   local repo
   local commit
   local path
+  local staging
 
   entry=$(omarchy-theme-catalog --entry "$name" --live) || return 1
 
@@ -160,15 +152,41 @@ install_from_catalog() {
   # install side by side. It has already passed looks_like_a_theme_name, which
   # holds it to the same characters a name from a URL is held to.
   path="$THEMES_DIR/$name"
-  clone_listed_theme "$repo" "$path" || return 1
 
-  if ! pin_theme "$path" "$commit"; then
-    rm -rf "$path"
+  if [[ -L $path ]]; then
+    echo "Error: $path is a symlink to your own theme. Remove it first if you want to install over it."
+    return 1
+  fi
+
+  # A folder without the marker was not put there by the marketplace: it is a
+  # theme the user cloned, made or installed from a URL, and may hold work of
+  # theirs. Installing by name replaces only what an earlier install left.
+  if [[ -e $path && ! -f $path/.marketplace ]]; then
+    echo "Error: $path is your own copy of this theme, not one the marketplace installed. Remove it first if you want the marketplace's copy: omarchy theme remove $name"
+    return 1
+  fi
+
+  # The new copy is built beside the old one and swapped in only once it is
+  # pinned and marked, so a clone, checkout or pin that fails leaves the theme
+  # already installed as it was. The leading dot keeps it out of every theme
+  # list while it is being built.
+  staging=$(mktemp -d "$THEMES_DIR/.$name.XXXXXX") || return 1
+
+  if ! clone_listed_theme "$repo" "$staging/theme"; then
+    rm -rf "$staging"
+    return 1
+  fi
+
+  if ! pin_theme "$staging/theme" "$commit"; then
+    rm -rf "$staging"
     echo "Error: '$name' no longer has the commit the marketplace validated. Try: omarchy theme browse --refresh"
     return 1
   fi
 
-  mark_theme "$path" "$name" "$repo" "$commit"
+  mark_theme "$staging/theme" "$name" "$repo" "$commit"
+  rm -rf "$path"
+  mv "$staging/theme" "$path"
+  rm -rf "$staging"
   omarchy-theme-set "$name"
 }
 
