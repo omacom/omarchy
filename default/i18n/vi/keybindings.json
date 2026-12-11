@@ -1,6 +1,7 @@
 {
   "Activity": "Hoạt động",
   "Agent": "Agent",
+  "Agent dialogue": "Đối thoại Agent",
   "Agents": "Agent",
   "Amap": "Amap",
   "Apps": "Ứng dụng",
@@ -121,7 +122,6 @@
   "Previous track": "Bài trước",
   "Previous window in group": "Cửa sổ trước trong nhóm",
   "Previous workspace": "Không gian làm việc trước",
-  "Pseudo window": "Cửa sổ giả",
   "Qwen": "Qwen",
   "Reset zoom": "Đặt lại thu phóng",
   "Resize window": "Đổi kích thước cửa sổ",

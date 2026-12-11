@@ -1,6 +1,7 @@
 {
   "Activity": "Aktiviti",
   "Agent": "Ejen",
+  "Agent dialogue": "Dialog ejen",
   "Agents": "Ejen",
   "Amap": "Amap",
   "Apps": "Aplikasi",
@@ -121,7 +122,6 @@
   "Previous track": "Trek sebelumnya",
   "Previous window in group": "Tetingkap sebelumnya dalam kumpulan",
   "Previous workspace": "Ruang kerja sebelumnya",
-  "Pseudo window": "Tetingkap pseudo",
   "Qwen": "Qwen",
   "Reset zoom": "Tetap semula zum",
   "Resize window": "Ubah saiz tetingkap",

@@ -1,6 +1,7 @@
 {
   "Activity": "Toiminnot",
   "Agent": "Agentti",
+  "Agent dialogue": "Agenttikeskustelu",
   "Agents": "Agentit",
   "Amap": "Amap",
   "Apps": "Sovellukset",
@@ -121,7 +122,6 @@
   "Previous track": "Edellinen kappale",
   "Previous window in group": "Edellinen ikkuna ryhmässä",
   "Previous workspace": "Edellinen työtila",
-  "Pseudo window": "Pseudo-ikkuna",
   "Qwen": "Qwen",
   "Reset zoom": "Nollaa zoomaus",
   "Resize window": "Muuta ikkunan kokoa",

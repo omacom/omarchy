@@ -12,17 +12,19 @@ o.shell_quote = shell_quote
 
 -- Chromium-based browsers. Rule classes match the whole name, so their web apps
 -- (chrome-<host>_<path>-<profile>) aren't included.
-o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-browser|[mM]icrosoft-edge|Vivaldi-stable|helium)"
+o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
 
--- Apps that draw their own header with a close button: those browsers and GNOME
--- apps with a header bar. Floating workspaces give them no titlebar. Web apps
--- keep theirs, having no tab strip to drag the window by.
+-- Apps that draw their own header with a close button: those browsers.
+-- Floating workspaces give them no titlebar, except a browser set to use the
+-- system title bar, which then has no frame of its own. Web apps keep theirs,
+-- having no tab strip to drag the window by. GTK apps with a header bar are not
+-- here: Omarchy's empty GTK button layout leaves them no close button, so they
+-- take the titlebar like any other window.
 --
--- Their maximize button stays off (GNOME's default button layout) and their
--- maximize requests stay suppressed: Hyprland reports every app as maximized and
--- takes any maximize request as a toggle, so Chrome's request to return to
--- "maximized" after leaving fullscreen would maximize a normal window.
-o.self_framed_apps = "(" .. o.chromium_browsers .. "|org\\.gnome\\.(DiskUtility|Papers))"
+-- Their maximize requests stay suppressed: Hyprland reports every app as
+-- maximized and takes any maximize request as a toggle, so Chrome's request to
+-- return to "maximized" after leaving fullscreen would maximize a normal window.
+o.self_framed_apps = o.chromium_browsers
 
 local function file_exists(path)
   local file = io.open(path, "r")
@@ -90,11 +92,13 @@ local function shell_shortcut_registered(name)
   return shell_shortcuts[name] == true
 end
 
+o.shell_shortcuts = true
+
 -- Reach the shell through its global shortcut when it registers one, so the
 -- keypress spawns nothing. Anything else runs the command as before.
 local function shell_dispatcher(kind, target, command)
   local name = kind .. "." .. target
-  if shell_shortcut_registered(name) then
+  if o.shell_shortcuts and shell_shortcut_registered(name) then
     return hl.dsp.global("omarchy:" .. name)
   end
 
@@ -409,4 +413,14 @@ end
 -- lets Appearance > Windows > Window Opacity turn these windows opaque or glassy.
 function o.transparent_window(match, opacity)
   o.window(match, { opacity = opacity or "0.985 0.96", tag = "+transparent-window" })
+end
+
+-- Dynamic tags carry their name; rule-applied tags carry a trailing "*".
+function o.has_tag(window, name)
+  for _, tag in ipairs(window.tags or {}) do
+    if tag == name or tag == name .. "*" then
+      return true
+    end
+  end
+  return false
 end

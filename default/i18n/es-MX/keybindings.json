@@ -1,6 +1,7 @@
 {
   "Activity": "Actividad",
   "Agent": "Agente",
+  "Agent dialogue": "Diálogo del agente",
   "Agents": "Agentes",
   "Amap": "Amap",
   "Apps": "Aplicaciones",
@@ -121,7 +122,6 @@
   "Previous track": "Pista anterior",
   "Previous window in group": "Ventana anterior del grupo",
   "Previous workspace": "Espacio de trabajo anterior",
-  "Pseudo window": "Ventana pseudo",
   "Qwen": "Qwen",
   "Reset zoom": "Restablecer zoom",
   "Resize window": "Redimensionar ventana",

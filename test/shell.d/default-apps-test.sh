@@ -92,6 +92,7 @@ omarchy-install-browser)
   edge) command=microsoft-edge-stable ;;
   firefox) command=firefox ;;
   zen) command=zen-browser ;;
+  ladybird) command=ladybird ;;
   esac
   ;;
 omarchy-install-terminal)
@@ -183,6 +184,7 @@ browser_cases=(
   'edge microsoft-edge-stable browser:edge'
   'firefox firefox browser:firefox'
   'zen zen-browser browser:zen'
+  'ladybird ladybird browser:ladybird'
 )
 
 terminal_cases=(
@@ -509,3 +511,44 @@ printf 'custom.desktop\n' >"$test_home/.config/hyprland-xdg-terminals.list"
   fail "default terminal invokes xdg-terminal-exec when a desktop-specific list exists"
 rm -f "$test_home/.config/hyprland-xdg-terminals.list"
 pass "default terminal fast path answers standard configs and falls back cleanly"
+
+# Snapdragon video-decode setup configures ANGLE GLES-EGL plus AcceleratedVideoDecoder
+# and PreferV4L2VideoAcceleration, preserves user --use-angle choices, is idempotent,
+# and is a no-op on non-Qualcomm hosts.
+vdec_bin="$test_tmp/vdec-bin"
+vdec_home="$test_tmp/vdec-home"
+mkdir -p "$vdec_bin" "$vdec_home/.config"
+cat >"$vdec_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
+#!/bin/bash
+[[ ${MOCK_QUALCOMM:-0} == 1 ]]
+SH
+chmod +x "$vdec_bin/omarchy-hw-aarch64-qualcomm"
+
+vdec_chromium_conf="$vdec_home/.config/chromium-flags.conf"
+vdec_chrome_conf="$vdec_home/.config/chrome-flags.conf"
+printf '# comment\n--enable-features=TouchpadOverscrollHistoryNavigation\n' >"$vdec_chromium_conf"
+printf -- '--use-angle=vulkan\n' >"$vdec_chrome_conf"
+
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=0 "$ROOT/bin/omarchy-install-video-decode"
+! grep -Fq 'PreferV4L2VideoAcceleration' "$vdec_chromium_conf" ||
+  fail "non-Qualcomm host must not add V4L2 feature flags"
+! grep -Fq -- '--use-angle=gles-egl' "$vdec_chromium_conf" ||
+  fail "non-Qualcomm host must not add ANGLE flag"
+
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
+grep -Fqx -- '--use-angle=gles-egl' "$vdec_chromium_conf" ||
+  fail "Qualcomm host adds --use-angle=gles-egl when unset" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chromium_conf" ||
+  fail "Qualcomm host appends AcceleratedVideoDecoder and PreferV4L2VideoAcceleration" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--use-angle=vulkan' "$vdec_chrome_conf" ||
+  fail "existing --use-angle choice is preserved" "$(cat "$vdec_chrome_conf")"
+! grep -Fq -- '--use-angle=gles-egl' "$vdec_chrome_conf" ||
+  fail "existing --use-angle choice must not get a second --use-angle flag" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets both video-decode features" "$(cat "$vdec_chrome_conf")"
+
+vdec_before=$(cat "$vdec_chromium_conf")
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
+[[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
+  fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
+pass "Snapdragon video-decode setup configures V4L2 features idempotently"
