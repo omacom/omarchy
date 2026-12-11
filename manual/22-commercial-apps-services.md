@@ -34,7 +34,7 @@ You start 1Password with `Super + Shift + /`. If it isn't installed yet, that ho
 
 ## Omacloud
 
-[Omacloud](https://omacloud.computer/) keeps your files and settings in sync on every Omarchy computer, end to end encrypted. You choose which folders of your home sync, and your Omarchy settings, AI agent settings, Wi-Fi networks, package lists and ssh and gpg keys follow; earlier versions and deleted files can be brought back. Everything goes in storage you pick: Omacloud's own (a monthly subscription) or your own (Dropbox, an S3 bucket, or a folder on a drive or NAS). To set it up, select _Install > Service > Omacloud_ from the Omarchy menu, then choose your storage, or paste a join code from one of your other computers, in the app that opens.
+[Omacloud](https://omacloud.computer/) keeps your files and settings in sync on every Omarchy computer, end to end encrypted. You choose which folders of your home sync, and your Omarchy settings, AI agent settings, Wi-Fi networks, package lists and ssh and gpg keys follow; earlier versions and deleted files can be brought back. Everything goes in storage you pick: Omacloud's own (free up to 1 GB, more with a subscription) or your own (Dropbox, Google Drive, an S3 bucket, or a folder on a drive or NAS). To set it up, select _Install > Service > Omacloud_ from the Omarchy menu, then choose your storage, or paste a join code from one of your other computers, in the app that opens.
 
 ## Tailscale
 
