@@ -91,3 +91,31 @@ assert_vulkan "Sandy Bridge plus discrete Arc installs vulkan-intel" "$hybrid" "
 amd="$test_tmp/amd"
 add_pci "$amd" 0000:03:00.0 0x1002 0x744c 0x030000 amdgpu
 assert_vulkan "AMD GPU installs vulkan-radeon" "$amd" "vulkan-radeon"
+
+
+# bin/omarchy-hw-vulkan must probe the loader, not the manifest: a manifest
+# alone passed machines whose driver could not enumerate a device at all.
+ROOT="$ROOT" TEST_TMP="$test_tmp" python3 -I - <<'PY' || fail "omarchy-hw-vulkan probes the loader, not the manifest"
+import importlib.machinery
+import importlib.util
+import os
+import tempfile
+
+path = os.environ["ROOT"] + "/bin/omarchy-hw-vulkan"
+loader = importlib.machinery.SourceFileLoader("hw_vulkan", path)
+spec = importlib.util.spec_from_loader(loader.name, loader)
+detector = importlib.util.module_from_spec(spec)
+loader.exec_module(detector)
+
+assert detector.main(["unexpected-arg"]) == 2
+
+empty = tempfile.mkdtemp(dir=os.environ["TEST_TMP"])
+assert detector.main([], icd_dir=empty) == 1
+
+with_icd = tempfile.mkdtemp(dir=os.environ["TEST_TMP"])
+open(os.path.join(with_icd, "icd.json"), "w").close()
+# The manifest alone decided before; now the probe answer decides.
+for count, expected in ((2, 0), (0, 1), (None, 2)):
+    detector.physical_device_count = lambda c=count: c
+    assert detector.main([], icd_dir=with_icd) == expected, (count, expected)
+PY

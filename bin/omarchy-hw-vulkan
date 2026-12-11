@@ -1,6 +1,116 @@
-#!/bin/bash
-
+#!/usr/bin/python3
 # omarchy:summary=Detect whether Vulkan is available.
+"""Exit 0 when the Vulkan loader enumerates a physical device, 1 when it
+finds none, and 2 when Vulkan can't be probed at all.
 
-[[ -d /usr/share/vulkan/icd.d ]] &&
-  find /usr/share/vulkan/icd.d -maxdepth 1 -name "*.json" -print -quit | grep -q .
+An ICD manifest in /usr/share/vulkan/icd.d only proves a driver package is
+installed. The driver can still fail to initialize the GPU — a kernel that
+refuses its ioctls, missing firmware, a render node the process cannot open
+— and the manifest-only check that used to live here passed all of those
+cases. Ask the loader to enumerate real devices instead.
+"""
+
+import ctypes
+import glob
+import os
+import sys
+
+VK_SUCCESS = 0
+VK_INCOMPLETE = 5
+VK_API_VERSION_1_0 = 1 << 22
+VK_STRUCTURE_TYPE_APPLICATION_INFO = 0
+VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO = 1
+
+
+class VkApplicationInfo(ctypes.Structure):
+    _fields_ = [
+        ("sType", ctypes.c_uint32),
+        ("pNext", ctypes.c_void_p),
+        ("pApplicationName", ctypes.c_char_p),
+        ("applicationVersion", ctypes.c_uint32),
+        ("pEngineName", ctypes.c_char_p),
+        ("engineVersion", ctypes.c_uint32),
+        ("apiVersion", ctypes.c_uint32),
+    ]
+
+
+class VkInstanceCreateInfo(ctypes.Structure):
+    _fields_ = [
+        ("sType", ctypes.c_uint32),
+        ("pNext", ctypes.c_void_p),
+        ("flags", ctypes.c_uint32),
+        ("pApplicationInfo", ctypes.POINTER(VkApplicationInfo)),
+        ("enabledLayerCount", ctypes.c_uint32),
+        ("ppEnabledLayerNames", ctypes.c_void_p),
+        ("enabledExtensionCount", ctypes.c_uint32),
+        ("ppEnabledExtensionNames", ctypes.c_void_p),
+    ]
+
+
+def physical_device_count():
+    """Devices the loader enumerates, or None when no instance could be
+    created (loader broken or a driver that cannot initialize at all)."""
+    vk = ctypes.CDLL("libvulkan.so.1")
+
+    # Declare the real prototypes so ctypes marshals handles and counts
+    # correctly: undeclared calls truncate 64-bit handles to c_int and the
+    # loader then dereferences the truncated physicalDevice and segfaults.
+    vk.vkCreateInstance.restype = ctypes.c_int32
+    vk.vkCreateInstance.argtypes = [
+        ctypes.POINTER(VkInstanceCreateInfo), ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    vk.vkEnumeratePhysicalDevices.restype = ctypes.c_int32
+    vk.vkEnumeratePhysicalDevices.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_void_p)]
+    vk.vkDestroyInstance.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+
+    app = VkApplicationInfo(
+        VK_STRUCTURE_TYPE_APPLICATION_INFO, None, b"omarchy-hw-vulkan", 1,
+        b"omarchy-hw-vulkan", 1, VK_API_VERSION_1_0)
+    info = VkInstanceCreateInfo(
+        VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, None, 0,
+        ctypes.pointer(app), 0, None, 0, None)
+
+    instance = ctypes.c_void_p()
+    if vk.vkCreateInstance(ctypes.byref(info), None, ctypes.byref(instance)) != VK_SUCCESS:
+        return None
+    try:
+        count = ctypes.c_uint32(0)
+        result = vk.vkEnumeratePhysicalDevices(instance, ctypes.byref(count), None)
+        return count.value if result in (VK_SUCCESS, VK_INCOMPLETE) else 0
+    finally:
+        vk.vkDestroyInstance(instance, None)
+
+
+def main(argv, icd_dir="/usr/share/vulkan/icd.d"):
+    if argv:
+        print("Usage: omarchy-hw-vulkan", file=sys.stderr)
+        return 2
+
+    # No ICD manifest means no driver package at all: not available, not
+    # merely unprobeable.
+    if not glob.glob(os.path.join(icd_dir, "*.json")):
+        return 1
+
+    # Drivers and the loader write their own diagnostics to stderr while
+    # enumerating — an expected ioctl refusal included — which is normal
+    # course on hardware a driver cannot use. Only the answer matters here.
+    saved_stderr = os.dup(2)
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, 2)
+    os.close(devnull)
+    try:
+        count = physical_device_count()
+    except (OSError, AttributeError):
+        # A missing loader or entry point: no Vulkan to ask.
+        count = None
+    finally:
+        os.dup2(saved_stderr, 2)
+        os.close(saved_stderr)
+
+    if count is None:
+        return 2
+    return 0 if count > 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
