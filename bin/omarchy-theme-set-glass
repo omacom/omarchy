@@ -15,6 +15,8 @@ TOGGLES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
 GLASSY=false
 [[ -f $TOGGLES_DIR/window-glassy.lua ]] && GLASSY=true
 status=0
+LIVE_THEME_UPDATE=false
+(( $# > 0 )) || LIVE_THEME_UPDATE=true
 
 # A literal for a sed address, whose delimiter is /.
 regex() {
@@ -89,7 +91,7 @@ append_block() {
 # them inside it, since TOML refuses a table declared twice; otherwise the
 # header comes along with them.
 glass() {
-  local file="$THEME_DIR/$1" section="$2"
+  local file="$THEME_DIR/$1" section="$2" strict_writable=false
   shift 2
   [[ -f $file ]] || return 0
 
@@ -118,7 +120,8 @@ glass() {
     return $result
   fi
 
-  append_block "$file" "#" "" "${section:+$section$'\n'}$lines"
+  [[ $LIVE_THEME_UPDATE == "true" ]] && strict_writable=true
+  append_block "$file" "#" "" "${section:+$section$'\n'}$lines" "$strict_writable"
 }
 
 if [[ $GLASSY == "true" ]]; then

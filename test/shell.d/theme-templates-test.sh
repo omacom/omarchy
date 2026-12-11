@@ -115,7 +115,14 @@ pass "a dangling user template without a built-in fallback is ignored"
 
 printf 'unreadable={{ accent }}\n' >"$themed/unreadable.txt.tpl"
 chmod 000 "$themed/unreadable.txt.tpl"
-if HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+if (( EUID == 0 )); then
+  chmod 755 "$test_tmp" "$home" "$home/.config" "$home/.config/omarchy" "$themed" "$home/.local" "$home/.local/state" "$home/.local/state/omarchy" "$home/.local/state/omarchy/current" "$next"
+  chown -R nobody:nobody "$home"
+  unreadable_runner=(runuser -u nobody --)
+else
+  unreadable_runner=()
+fi
+if "${unreadable_runner[@]}" env HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/unreadable.stderr"; then
   chmod 600 "$themed/unreadable.txt.tpl"
   fail "theme template rendering rejects an unreadable input"
@@ -123,6 +130,26 @@ fi
 chmod 600 "$themed/unreadable.txt.tpl"
 [[ ! -e $next/unreadable.txt ]] || fail "an unreadable template does not produce an empty config"
 pass "an existing but unreadable template stops theme rendering"
+
+# A section override must not publish a truncated shell config when the write
+# limit is hit, and its failure must reach the theme switch's template guard.
+printf '[general]\nbackground = "#000000"\n' >"$next/shell.toml"
+{
+  printf '[general]\nmarker = "'
+  head -c 262144 /dev/zero | tr '\0' x
+  printf '"\n'
+} >"$next/shell.general.toml"
+cp "$next/shell.toml" "$test_tmp/shell.before"
+if (
+  ulimit -f 128
+  HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates"
+) 2>"$test_tmp/section-write.stderr"; then
+  fail "theme template rendering rejects a failed shell section write"
+fi
+cmp -s "$test_tmp/shell.before" "$next/shell.toml" || fail "a failed section write leaves the staged shell config intact" "$(diff -u "$test_tmp/shell.before" "$next/shell.toml" || true)"
+grep -qF "failed to apply shell color override" "$test_tmp/section-write.stderr" || fail "a failed section write reports the override error"
+pass "theme template rendering stops cleanly when a shell section write fails"
 
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"

@@ -262,6 +262,31 @@ grep -q 'gtk-custom-css' "$glassy_theme/ghostty.conf" || fail "Glassy adds the G
 
 pass "Glassy can update a read-only staged config"
 
+# The live toggle keeps its historical append semantics, including respecting
+# user write permissions and following a config symlink instead of replacing it.
+live_theme="$home/.local/state/omarchy/current/theme"
+mkdir -p "$live_theme" "$home/.local/state/omarchy/toggles/hypr"
+touch "$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+printf 'background = "#000000"\n' >"$live_theme/ghostty.conf"
+chmod 0444 "$live_theme/ghostty.conf"
+if HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
+    "$ROOT/bin/omarchy-theme-set-glass" 2>"$test_tmp/live-readonly.stderr"; then
+  chmod 0644 "$live_theme/ghostty.conf"
+  fail "the live Glassy toggle respects a read-only Ghostty config"
+fi
+chmod 0644 "$live_theme/ghostty.conf"
+grep -qF "background = \"#000000\"" "$live_theme/ghostty.conf" || fail "the live toggle keeps the read-only Ghostty config intact"
+
+printf 'background = "#000000"\n' >"$test_tmp/live-ghostty.conf"
+rm "$live_theme/ghostty.conf"
+ln -s "$test_tmp/live-ghostty.conf" "$live_theme/ghostty.conf"
+HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
+  "$ROOT/bin/omarchy-theme-set-glass" || fail "the live Glassy toggle updates a symlinked Ghostty config"
+[[ -L $live_theme/ghostty.conf ]] || fail "the live toggle preserves the Ghostty config symlink"
+grep -qF "gtk-custom-css" "$test_tmp/live-ghostty.conf" || fail "the live toggle writes through the Ghostty config symlink"
+
+pass "the live Glassy toggle preserves write and symlink behavior"
+
 # If icon generation fails after drawing to scratch, the published icons and
 # revision remain available to readers.
 icons="$state/icons"
