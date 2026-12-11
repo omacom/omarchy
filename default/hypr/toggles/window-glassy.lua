@@ -11,9 +11,9 @@ o.window(".*", { opacity = "0.85 0.85" })
 -- foot is the exception: omarchy-theme-set-glass gives its background its own
 -- alpha and foot asks the compositor to blur behind it, so fading the whole
 -- window as well would only dim the text. Keep the window solid and let the
--- terminal's own background be the glass. Its TUI windows share the same
--- drawing under Omarchy's own app ids.
-o.window("(foot|org\\.codeberg\\.dnkl\\.foot|org\\.omarchy\\..*|TUI\\..*)", { opacity = "1.0 override 1.0 override" })
+-- terminal's own background be the glass. Only foot's own classes qualify: the
+-- shared org.omarchy.* / TUI.* ids are used by whichever terminal is default.
+o.window("(foot|org\\.codeberg\\.dnkl\\.foot)", { opacity = "1.0 override 1.0 override" })
 
 hl.layer_rule({
   match = { namespace = "^(omarchy-bar|omarchy-menu|omarchy-notifications|omarchy-osd|omarchy-polkit|omarchy-reminders|omarchy-clipboard|omarchy-emojis|omarchy-image-selector|omarchy-keyboard-panel|omarchy-network-qr)$" },
