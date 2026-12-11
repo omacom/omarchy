@@ -17,7 +17,7 @@
 set -euo pipefail
 
 # Where the registry publishes.
-CATALOG_ORIGIN="https://pub-98465b4520f24f9a8f162c4f722a293f.r2.dev"
+CATALOG_ORIGIN="https://cdn.themes.omarchy.org"
 
 # The override exists for the tests, which serve a fixture catalog over file://.
 CATALOG_URL="${OMARCHY_THEME_CATALOG_URL:-$CATALOG_ORIGIN}"
