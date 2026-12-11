@@ -371,14 +371,16 @@ pass "touchpad stays live while typing and an idle cursor hides only while a gam
 # A Hyprland started inside the session (its launch environment already has a
 # WAYLAND_DISPLAY) must not export its display to systemd and D-Bus or start the
 # session's services, even when the session's compositor started it and it
-# shares that unit's cgroup and SYSTEMD_EXEC_PID. The process systemd started
-# for the unit (Hyprland, or a start-hyprland watchdog's child) is the session's
-# own, even with a stale WAYLAND_DISPLAY from the user manager.
+# shares that unit's cgroup and SYSTEMD_EXEC_PID, or when it is the main process
+# of a service of its own (systemd-run). The process systemd started for uwsm's
+# wayland-wm@ unit (Hyprland, or a start-hyprland watchdog's child) is the
+# session's own, even with a stale WAYLAND_DISPLAY from the user manager.
 startup_commands() {
   local proc="$tmpdir/proc-$1"
   mkdir -p "$proc/self"
   printf '%b' "$2" >"$proc/self/environ"
   printf '%s\n' "$3" >"$proc/self/stat"
+  printf '%s\n' "$5" >"$proc/self/cgroup"
   if [[ -n ${4:-} ]]; then
     mkdir -p "$proc/${4%%:*}"
     printf '%s\n' "${4#*:}" >"$proc/${4%%:*}/comm"
@@ -406,12 +408,17 @@ for _, fn in ipairs(start_fns) do fn() end
 LUA
 }
 
+compositor_unit="0::/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service"
+run_service="0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-u42.service"
+terminal_scope="0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-Alacritty-abc.scope"
+
 for case in \
-  "terminal|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=500\0|900 (Hyprland) S 600|" \
-  "child|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|900 (Hyprland) S 100|100:Hyprland" \
-  "watchdog-child|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|900 (Hyprland) S 101|101:Hyprland"; do
-  IFS='|' read -r name environ stat parent <<<"$case"
-  nested=$(startup_commands "$name" "$environ" "$stat" "$parent") || fail "a nested Hyprland loads its config ($name)" "$nested"
+  "terminal|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=500\0|900 (Hyprland) S 600||$terminal_scope" \
+  "service|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=900\0|900 (Hyprland) S 1||$run_service" \
+  "child|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|900 (Hyprland) S 100|100:Hyprland|$compositor_unit" \
+  "watchdog-child|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|900 (Hyprland) S 101|101:Hyprland|$compositor_unit"; do
+  IFS='|' read -r name environ stat parent cgroup <<<"$case"
+  nested=$(startup_commands "$name" "$environ" "$stat" "$parent" "$cgroup") || fail "a nested Hyprland loads its config ($name)" "$nested"
   ! grep -q "dbus-update-activation-environment" <<<"$nested" ||
     fail "a nested Hyprland leaves the session's activation environment alone ($name)" "$nested"
   ! grep -qE "omarchy-launch-shell|omarchy-drive-automount|omarchy-browser-prewarm|user-startup" <<<"$nested" ||
@@ -419,11 +426,11 @@ for case in \
 done
 
 for case in \
-  "login|HOME=/home/u\0|100 (Hyprland) S 1|" \
-  "unit|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|100 (Hyprland) S 1|" \
-  "watchdog|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|101 (Hyprland) S 100|100:start-hyprland"; do
-  IFS='|' read -r name environ stat parent <<<"$case"
-  own=$(startup_commands "$name" "$environ" "$stat" "$parent") || fail "the session's Hyprland loads its config ($name)" "$own"
+  "login|HOME=/home/u\0|100 (Hyprland) S 1||$compositor_unit" \
+  "unit|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|100 (Hyprland) S 1||$compositor_unit" \
+  "watchdog|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|101 (Hyprland) S 100|100:start-hyprland|$compositor_unit"; do
+  IFS='|' read -r name environ stat parent cgroup <<<"$case"
+  own=$(startup_commands "$name" "$environ" "$stat" "$parent" "$cgroup") || fail "the session's Hyprland loads its config ($name)" "$own"
   grep -qx "dbus-update-activation-environment --systemd --all" <<<"$own" ||
     fail "the session's Hyprland exports its environment ($name)" "$own"
   grep -qx "omarchy-launch-shell" <<<"$own" && grep -qx "user-startup" <<<"$own" ||

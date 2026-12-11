@@ -46,7 +46,7 @@ local function read_file(path)
   return content
 end
 
--- Where nested() reads this process's launch environment and status.
+-- Where nested() reads this process's launch environment, status and cgroup.
 o.proc = o.proc or "/proc"
 
 local nested
@@ -84,12 +84,14 @@ end
 -- its WAYLAND_DISPLAY and DISPLAY to systemd and D-Bus, where they would
 -- replace the parent session's and go stale when it exits.
 --
--- It is nested when it was started with a WAYLAND_DISPLAY already set and is
--- not the process systemd started for its unit: SYSTEMD_EXEC_PID names that
--- process, either Hyprland itself (uwsm's wayland-wm@ unit) or a start-hyprland
--- watchdog whose child it is. Every child of the session's compositor inherits
--- that variable and the unit's cgroup, so a Hyprland launched by hl.exec_cmd or
--- a binding is told apart by its pid, not by either of those.
+-- It is nested when it was started with a WAYLAND_DISPLAY already set, unless
+-- it is the session's compositor: the process systemd started for uwsm's
+-- wayland-wm@ unit (SYSTEMD_EXEC_PID), or the child of a start-hyprland watchdog
+-- that is. Both checks are needed. Every child of the session's compositor
+-- shares that unit's cgroup and inherits its SYSTEMD_EXEC_PID, so a Hyprland
+-- launched by hl.exec_cmd or a binding is told apart by its pid. A Hyprland
+-- started as a service of its own (systemd-run) is that service's main process,
+-- so it is told apart by its unit.
 function o.nested()
   if nested == nil then
     local env = launch_environment()
@@ -98,10 +100,13 @@ function o.nested()
     else
       local pid, ppid = pids()
       local exec_pid = env.SYSTEMD_EXEC_PID
+      local cgroup = read_file(o.proc .. "/self/cgroup") or ""
+      local compositor_unit = cgroup:find("/wayland%-wm@[^/\n]*%.service\n") ~= nil
+        or cgroup:find("/wayland%-wm@[^/\n]*%.service$") ~= nil
       local main_process = exec_pid ~= nil and pid ~= nil and exec_pid == pid
       local watchdog_child = exec_pid ~= nil and ppid ~= nil and exec_pid == ppid
         and (read_file(o.proc .. "/" .. ppid .. "/comm") or "") == "start-hyprland\n"
-      nested = not (main_process or watchdog_child)
+      nested = not (compositor_unit and (main_process or watchdog_child))
     end
   end
   return nested
