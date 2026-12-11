@@ -215,9 +215,15 @@ assert_equal "and nothing is staged again" "$(marketplace_calls)" ""
 
 # The cached catalog can lag the registry, and an install takes the live entry:
 # a cache older than the installed commit must not read as a step back.
+# Installs and updates no longer write that cache, so it is fetched here and
+# then made stale; a setup that fails stops the test rather than passing it.
 stale_cache="$XDG_CACHE_HOME/omarchy/theme-catalog/catalog.json"
+omarchy-theme-catalog --full >/dev/null || fail "the full catalog could not be cached"
 jq --arg c "$older" '.themes |= map(if .slug == "alpha" then .commit = $c else . end)' \
-  "$stale_cache" >"$MARKETPLACE_TMP/stale" && mv "$MARKETPLACE_TMP/stale" "$stale_cache"
+  "$stale_cache" >"$MARKETPLACE_TMP/stale" || fail "the cached catalog could not be made stale"
+mv "$MARKETPLACE_TMP/stale" "$stale_cache"
+assert_equal "the cached catalog lists the older commit" \
+  "$(jq -r '.themes[] | select(.slug == "alpha") | .commit' "$stale_cache")" "$older"
 omarchy-theme-update >/dev/null 2>&1
 assert_equal "a stale cached catalog does not move a theme back" \
   "$(git -C "$MARKETPLACE_THEMES/alpha" rev-parse HEAD)" "${MARKETPLACE_COMMITS[alpha]}"
