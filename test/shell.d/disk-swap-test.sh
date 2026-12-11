@@ -237,7 +237,7 @@ pass "zswap is off with zram active, with no disk swap, and on slow storage"
 # A Btrfs snapshot keeps 95-omarchy-zswap.conf and fstab but not the nested /swap
 # subvolume, so disk swap is gone while zram is still switched off.
 snap=$t/snap
-snap_run() { # DISK_KIB ZRAM_KIB: runs live with a stubbed systemctl, zswap pre-set to Y
+snap_run() { # DISK_KIB ZRAM_KIB: runs live with stubbed systemctl and sysctl, zswap pre-set to Y
   rm -rf "$snap"; mkdir -p "$snap/zswap" "$snap/bin" "$snap/zram-etc"
   printf Y >"$snap/zswap/enabled"; echo 20 >"$snap/zswap/max_pool_percent"; echo Y >"$snap/zswap/shrinker_enabled"
   printf '[zram0]\nhost-memory-limit = 0\n' >"$snap/zram-etc/95-omarchy-zswap.conf"
@@ -251,7 +251,12 @@ echo "\$*" >>"$snap/calls"
 [[ \$1 == is-active && \$* == *systemd-* ]] && exit 3
 exit 0
 SH
-  chmod +x "$snap/bin/systemctl"
+  cat >"$snap/bin/sysctl" <<SH
+#!/bin/bash
+echo "sysctl \$*" >>"$snap/calls"
+exit 0
+SH
+  chmod +x "$snap/bin/systemctl" "$snap/bin/sysctl"
   : >"$snap/calls"
   PATH="$snap/bin:$PATH" OMARCHY_APPLY_LIVE=1 \
     OMARCHY_MEMINFO="$snap/meminfo" OMARCHY_SWAPS="$snap/swaps" OMARCHY_ROOT_SLOW_STORAGE=0 \
