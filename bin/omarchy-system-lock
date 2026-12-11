@@ -38,8 +38,14 @@ report_unsecured() {
   exit 1
 }
 
-deadline=$((SECONDS + lock_timeout))
-lock_reply=$(lock_ipc 1s lock request)
+# Tiny has no lock screen (it's the shell's), so locking signs out: boot signs
+# in by itself only once, so the login screen then asks for the password.
+if [[ ${OMARCHY_TINY:-} == "1" ]]; then
+  omarchy-system logout
+else
+  deadline=$((SECONDS + lock_timeout))
+  lock_reply=$(lock_ipc 1s lock request)
+fi
 
 # Set keyboard layout to default (first layout)
 hyprctl switchxkblayout all 0 > /dev/null 2>&1
@@ -47,10 +53,25 @@ hyprctl switchxkblayout all 0 > /dev/null 2>&1
 # Ensure 1password is locked. Use timeout because `1password --lock` can
 # otherwise leave a full Electron helper tree running after each lock.
 if pgrep -x "1password" >/dev/null && omarchy-cmd-present 1password; then
-  (
-    flock -n 9 || exit 0
-    timeout --kill-after=1s 3s 1password --lock >/dev/null 2>&1 || true
-  ) 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-1password-lock.lock" &
+  lock_dir="${XDG_RUNTIME_DIR:-/tmp/omarchy-$EUID}"
+  if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
+    mkdir -m 700 -- "$lock_dir" 2>/dev/null || true
+    if [[ -d $lock_dir && ! -L $lock_dir && -O $lock_dir ]]; then
+      chmod 700 -- "$lock_dir" 2>/dev/null || true
+    fi
+  fi
+  if [[ ! -d $lock_dir || -L $lock_dir || ! -O $lock_dir || $(stat -c %a -- "$lock_dir" 2>/dev/null || true) != "700" ]]; then
+    lock_dir=""
+  fi
+  lock_path="$lock_dir/omarchy-1password-lock.lock"
+  if [[ -n $lock_dir && ! -L $lock_path && ( ! -e $lock_path || -f $lock_path ) ]]; then
+    (
+      umask 077
+      exec 9>"$lock_path" || exit 0
+      flock -n 9 || exit 0
+      timeout --kill-after=1s 3s 1password --lock >/dev/null 2>&1 || true
+    ) &
+  fi
 fi
 
 # A refused or stalled lock leaves the screensaver up. Cleanup follows the
@@ -64,26 +85,34 @@ close_screensaver() {
   fi
 }
 
-if [[ $(jq -r '.reason // empty' <<<"$lock_reply" 2>/dev/null) == "missing-pam" ]]; then
-  report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)"
+wait_for_secured() {
+  if [[ $(jq -r '.reason // empty' <<<"$lock_reply" 2>/dev/null) == "missing-pam" ]]; then
+    report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)"
+  fi
+
+  request_id=$(jq -er '.requestId | select(type == "string" and length > 0)' <<<"$lock_reply" 2>/dev/null)
+  if [[ -z $request_id ]]; then
+    report_unsecured "the shell could not accept a tracked lock request" "$(omarchy-i18n lock.requestNotAccepted)"
+  fi
+
+  # A status snapshot cannot distinguish never-secured from already-unlocked.
+  # Wait for this request's immutable outcome, without requesting a second lock.
+  while (( SECONDS < deadline )); do
+    case $(lock_state) in
+      secured) return 0 ;;
+      pending) ;;
+      failed) report_unsecured "the lock request ended before securing the session" "$(omarchy-i18n lock.requestEnded)" ;;
+      *) report_unsecured "the shell no longer has the tracked lock request" "$(omarchy-i18n lock.requestLost)" ;;
+    esac
+
+    sleep 0.1
+  done
+
+  report_unsecured "the shell did not secure the session within ${lock_timeout}s" "$(omarchy-i18n lock.notSecuredTimeout "$lock_timeout")"
+}
+
+# Tiny's sign-out has no receipt to wait for.
+if [[ ${OMARCHY_TINY:-} != "1" ]]; then
+  wait_for_secured
 fi
-
-request_id=$(jq -er '.requestId | select(type == "string" and length > 0)' <<<"$lock_reply" 2>/dev/null)
-if [[ -z $request_id ]]; then
-  report_unsecured "the shell could not accept a tracked lock request" "$(omarchy-i18n lock.requestNotAccepted)"
-fi
-
-# A status snapshot cannot distinguish never-secured from already-unlocked.
-# Wait for this request's immutable outcome, without requesting a second lock.
-while (( SECONDS < deadline )); do
-  case $(lock_state) in
-    secured) close_screensaver; exit 0 ;;
-    pending) ;;
-    failed) report_unsecured "the lock request ended before securing the session" "$(omarchy-i18n lock.requestEnded)" ;;
-    *) report_unsecured "the shell no longer has the tracked lock request" "$(omarchy-i18n lock.requestLost)" ;;
-  esac
-
-  sleep 0.1
-done
-
-report_unsecured "the shell did not secure the session within ${lock_timeout}s" "$(omarchy-i18n lock.notSecuredTimeout "$lock_timeout")"
+close_screensaver
