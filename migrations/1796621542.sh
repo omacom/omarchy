@@ -5,7 +5,6 @@ echo "Disable ARM64 SME on Apple Silicon Macs without non-streaming SVE"
 # on cntd before smstart sm. Defer to omarchy-mac-boot's setup-boot leaf so
 # /etc/default/grub and the active boot loader stay in sync.
 done_marker=/var/lib/omarchy/migrations/1796621542-done
-pending_marker=/var/lib/omarchy/migrations/1796621542-pending
 
 [[ ! -e $done_marker ]] || exit 0
 omarchy-hw-aarch64-apple || exit 0
@@ -16,11 +15,13 @@ if [[ ! -r /proc/cpuinfo ]] ||
   exit 0
 fi
 
-omarchy-pkg-present omarchy-mac-boot || exit 0
-[[ $(omarchy-mac-kernel 2>/dev/null || true) == "linux-aurora" ]] || exit 0
-
 grub_defaults=/etc/default/grub
 [[ -r $grub_defaults ]] || exit 0
+
+# Match the boot package's single-kernel check without treating a failed query as a skip.
+packages=$(pacman -Qq)
+grep -Fxq omarchy-mac-boot <<<"$packages" || exit 0
+[[ $(awk '/^linux-(asahi|aurora)$/' <<<"$packages") == "linux-aurora" ]] || exit 0
 
 grub_leaf=/usr/lib/omarchy-mac/boot/setup/grub-console.sh
 if [[ ! -r $grub_leaf ]] || ! grep -Fq 'arm64.nosme' "$grub_leaf"; then
@@ -33,21 +34,17 @@ if [[ ! -r $grub_leaf ]] || ! grep -Fq 'arm64.nosme' "$grub_leaf"; then
   exit 75
 fi
 
-was_pending=0
-[[ ! -e $pending_marker ]] || was_pending=1
-
-before_hash=$(sha256sum "$grub_defaults")
-sudo install -Dm644 /dev/null "$pending_marker"
-
 if ! sudo omarchy-lifecycle-dispatch setup-boot; then
   echo "Boot configuration was not updated for arm64.nosme. Fix the error above, then run omarchy-migrate again before rebooting." >&2
   exit 1
 fi
 
-after_hash=$(sha256sum "$grub_defaults")
-if (( was_pending )) || [[ $before_hash != "$after_hash" ]]; then
-  omarchy-state set reboot-required
-fi
+for key in GRUB_CMDLINE_LINUX GRUB_CMDLINE_LINUX_DEFAULT; do
+  cmdline=$(sed -n "s/^$key=//p" "$grub_defaults" | tail -n 1 | sed -E "s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/")
+  if [[ $cmdline =~ (^|[[:blank:]])arm64\.nosme([=[:blank:]]|$) ]]; then
+    omarchy-state set reboot-required
+    break
+  fi
+done
 
 sudo install -Dm644 /dev/null "$done_marker"
-sudo rm -f "$pending_marker"
