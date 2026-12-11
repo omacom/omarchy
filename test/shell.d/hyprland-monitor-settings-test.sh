@@ -138,6 +138,38 @@ check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing with the panel'"'
 ' || fail "monitor settings stay out of the way when switched off in monitors.lua"
 pass "monitor settings stay out of the way when switched off in monitors.lua"
 
+# The laptop was moved to the right of a different external display. When the
+# LG returns, its old position overlaps the laptop after its saved settings apply.
+printf '%s\t%s\t%s\t%s\t%s\n' \
+  "" "1536x0" "2" "" "Laptop Panel" \
+  "1728x3072@60" "1280x0" "2" "1" "LG External" >"$settings"
+run_lua '
+plug("eDP-1", "Laptop Panel", { width = 2560, height = 1600, scale = 2, x = 1536, y = 0 })
+load_module()
+plug("DP-2", "LG External", { width = 1920, height = 1080, scale = 2, x = 2816, y = 0 })
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].output == "DP-2" and applied[1].position == "auto",
+  "places the returning LG automatically instead of over the laptop")
+check(applied[1].mode == "1728x3072@60" and applied[1].scale == 2 and applied[1].transform == 1,
+  "keeps the LG mode, scale and transform")
+
+load_module()
+check(#applied == 2 and applied[1].position == "1536x0" and applied[2].position == "auto",
+  "avoids the overlapping saved layout during config load too")
+
+monitors[1].x = 2400
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].position == "auto", "checks the size of the restored mode and rotation")
+
+monitors[1].x = 2816
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].position == "1280x0", "keeps the saved position when it fits")
+' || fail "monitor settings avoid overlapping positions after swapping displays"
+pass "monitor settings avoid overlapping positions after swapping displays"
+
 # Until something is saved, monitors.lua alone decides, GDK_SCALE included.
 rm -f "$settings"
 run_lua '

@@ -90,6 +90,42 @@ local function rule(name, saved)
   return { output = name, mode = saved.mode, position = saved.position, scale = saved.scale, transform = saved.transform }
 end
 
+local function rectangle(monitor, saved)
+  local x, y = monitor.x, monitor.y
+  local width, height = monitor.width, monitor.height
+  local scale, transform = monitor.scale, monitor.transform
+
+  if saved then
+    if saved.position then
+      local sx, sy = saved.position:match("^(-?%d+)x(-?%d+)$")
+      x, y = tonumber(sx), tonumber(sy)
+    end
+    if saved.mode then
+      local sw, sh = saved.mode:match("^(%d+)x(%d+)")
+      width, height = tonumber(sw), tonumber(sh)
+    end
+    scale = saved.scale or scale
+    transform = saved.transform or transform
+  end
+
+  if not x or not y or not width or not height or not scale or scale <= 0 then
+    return
+  end
+  if (transform or 0) % 2 == 1 then
+    width, height = height, width
+  end
+  return { x = x, y = y, right = x + math.floor(width / scale + 0.5), bottom = y + math.floor(height / scale + 0.5) }
+end
+
+local function overlaps(rect, placed)
+  for _, other in ipairs(placed) do
+    if rect.x < other.right and other.x < rect.right and rect.y < other.bottom and other.y < rect.bottom then
+      return true
+    end
+  end
+  return false
+end
+
 -- GDK_SCALE is one value for the whole session, so it follows the lowest
 -- monitor scale: XWayland apps end up a little small on denser screens rather
 -- than oversized on the others. GTK only honors integers, so round it. Left to
@@ -125,11 +161,35 @@ function M.apply(loading, only)
   end
 
   local identities = o.workspaces.identities()
-  for _, monitor in ipairs(hl.get_monitors()) do
-    local saved = settings[identities[monitor.name]]
-    if not monitor.is_mirror and saved and (not only or monitor.name == only)
-        and (loading or not matches(monitor, saved)) then
-      hl.monitor(rule(monitor.name, saved))
+  local monitors = hl.get_monitors()
+  local restoring, placed = {}, {}
+  for _, monitor in ipairs(monitors) do
+    if not monitor.is_mirror then
+      local saved = (not only or monitor.name == only) and settings[identities[monitor.name]]
+      restoring[monitor.name] = saved
+      if not saved or not saved.position then
+        placed[#placed + 1] = rectangle(monitor, saved)
+      end
+    end
+  end
+
+  -- Saved positions can come from different display sets. Let Hyprland place
+  -- a conflicting output after the fixed ones, without forgetting its position.
+  for _, monitor in ipairs(monitors) do
+    local saved = restoring[monitor.name]
+    if saved then
+      local spec = rule(monitor.name, saved)
+      if saved.position then
+        local rect = rectangle(monitor, saved)
+        if rect and overlaps(rect, placed) then
+          spec.position = "auto"
+        else
+          placed[#placed + 1] = rect
+        end
+      end
+      if loading or spec.position ~= saved.position or not matches(monitor, saved) then
+        hl.monitor(spec)
+      end
     end
   end
 
