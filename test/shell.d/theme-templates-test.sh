@@ -98,6 +98,7 @@ grep -qF "failed to write temporary template data; check available space and quo
 [[ ! -e $quota_next/kitty.conf ]] || fail "quota failure does not leave a partial Kitty theme config"
 pass "theme template rendering stops cleanly when temporary storage is exhausted"
 
+rm -f "$next/ghostty.conf"
 ln -s "$test_tmp/missing-template" "$themed/ghostty.conf.tpl"
 HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/fallback.stderr" || fail "a dangling user template falls back to the built-in template"
