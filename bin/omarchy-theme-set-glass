@@ -43,11 +43,26 @@ remove_block() {
 }
 
 append_block() {
-  local file="$1" open="$2" close="$3" lines="$4"
+  local file="$1" open="$2" close="$3" lines="$4" tmp
+  tmp=$(mktemp "${file}.omarchy-glass.XXXXXX") || return 1
+  if ! cat -- "$file" >"$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
   if [[ -s $file && -n $(tail -c 1 "$file") ]]; then
-    printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$file"
+    printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
   else
-    printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$file"
+    printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  fi
+  if ! chmod --reference="$file" "$tmp" || ! mv -- "$tmp" "$file"; then
+    rm -f -- "$tmp"
+    return 1
   fi
 }
 

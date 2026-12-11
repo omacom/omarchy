@@ -367,6 +367,14 @@ render_templates() {
   # Process user templates first, then built-in templates (user overrides
   # built-in). Don't overwrite configs the theme already ships.
   for tpl in "${template_files[@]}"; do
+    # A removed or renamed user template can leave a dangling symlink behind.
+    # Treat it as absent so the built-in template below can supply the file;
+    # retain read errors for paths that still exist.
+    if [[ ! -e $tpl ]]; then
+      echo "omarchy-theme-set-templates: skipping missing template $tpl" >&2
+      continue
+    fi
+
     filename=${tpl##*/}
     filename=${filename%.tpl}
     if [[ ! -f $NEXT_THEME_DIR/$filename && -z ${rendered[$filename]:-} ]]; then
