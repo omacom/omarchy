@@ -264,6 +264,11 @@ printf '30\n' >"$max_file"
 run_mock_backlight +5%
 [[ $(<"$state_file") == "2" ]] || fail "30-step panel climbs past raw 1 when +5% target rounds back" "actual: $(<"$state_file")"
 
+printf '5\n' >"$state_file"
+printf '9\n' >"$max_file"
+run_mock_backlight +5%
+[[ $(<"$state_file") == "6" ]] || fail "9-step panel climbs past raw 5 when +5% target rounds back" "actual: $(<"$state_file")"
+
 printf '0\n' >"$state_file"
 printf '1000\n' >"$max_file"
 run_mock_backlight +5%
