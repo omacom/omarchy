@@ -792,6 +792,9 @@ def collect_limits(home=None, force=False, primary=True):
   rpc["fetchedAtMs"] = 0
   if transport:
     rpc["retryAdvised"] = True
+  # Credits can be the only cached measurement on a plan without windows.
+  if same_login and cache.fetched_at > 0 and isinstance(cache.data.get("balance"), dict):
+    rpc.update(balance=cache.data["balance"], fetchedAtMs=cache.fetched_at)
   if fallback and same_login:
     # A sign-in to restore still says so; any other failure leaves the kept
     # numbers to speak for themselves, with their age, and the detail of what
@@ -819,7 +822,7 @@ def account_limits(account, force):
   email = signed_in_email(home, primary=primary)
   extra = {"email": email} if email else {}
   if rpc.get("balance"):
-    extra["balance"] = rpc["balance"]
+    extra.update(balance=rpc["balance"], stale=not rpc["live"])
   return account_entry(account, rpc, rpc["tierLabel"], resetCredits=rpc.get("resetCredits"), **extra)
 
 

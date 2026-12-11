@@ -178,6 +178,19 @@ record=$(run_collector "$home" codex)
 expect_jq "a signed-out Codex home waits for auth on its own" '[.accounts[] | {id, used: .limits[0].percent, status: .usageStatusText}]' \
   '[{"id":"main","used":0.4,"status":""},{"id":"side","used":null,"status":"Waiting for auth"}]' "$record"
 
+home=$(new_home codex-credits)
+fake_codex "$home"
+for window in '{"usedPercent":40,"windowDurationMins":300}' null; do
+  limits=$(jq -cn --argjson window "$window" '{primary:$window, credits:{hasCredits:true, balance:"12.34"}}')
+  record=$(run_collector "$home" codex CODEX_RATE_LIMITS="$limits")
+  fetched=$(jq -r '.limitsFetchedAt' <<<"$record")
+  record=$(run_collector "$home" codex CODEX_FAKE=died)
+  expect_jq "a failed Codex refresh keeps the credits and their age" \
+    '[.balance.remaining, .limitsStale, .limitsFetchedAt]' "[12.34,true,$fetched]" "$record"
+done
+record=$(run_collector "$home" codex CODEX_ACCESS_TOKEN=another-login CODEX_FAKE=died)
+expect_jq "a new Codex login never inherits cached credits" '.balance' 'null' "$record"
+
 # ------------------------------------------------------------------ harness
 
 # run_collector carries the caller's TZ into its bare environment. In a zone
