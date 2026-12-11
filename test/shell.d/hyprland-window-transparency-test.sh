@@ -101,8 +101,9 @@ chmod u+w "$gtk_css"
 run omarchy-hyprland-window-transparency transparent
 pass "glassy GTK apps get a backdrop blur, and leaving glassy takes it out"
 
-# Glassy fades terminals with the window, so their theme files only ask for
-# the blur behind them, and keep their own background solid.
+# Glassy keeps foot's window solid and gives its background its own alpha, so
+# the blur foot asks the compositor for has something see-through to show
+# through. Other terminals still fade with the window.
 theme_dir="$tmpdir/theme"
 mkdir -p "$theme_dir"
 printf '[colors.primary]\nbackground = "#000000"\n' >"$theme_dir/alacritty.toml"
@@ -118,7 +119,7 @@ run omarchy-theme-set-glass "$theme_dir"
 grep -qx 'blur=yes' "$theme_dir/foot.ini" || fail "glassy foot asks for blur"
 (( $(grep -c '^\[colors-dark\]' "$theme_dir/foot.ini") == 1 )) || fail "glassy foot joins the section the theme already has"
 (( $(grep -c 'omarchy-glass begin' "$theme_dir/foot.ini") == 1 )) || fail "glassy terminals get the glass once"
-! grep -q '^alpha' "$theme_dir/foot.ini" || fail "glassy foot keeps a solid background, as the window fades it"
+grep -qx 'alpha=0.85' "$theme_dir/foot.ini" || fail "glassy foot asks for a see-through background"
 grep -qx "gtk-custom-css = $ROOT/default/gtk/glass.css" "$theme_dir/ghostty.conf" || fail "glassy ghostty loads the GTK backdrop blur"
 grep -qx 'background = #000000' "$theme_dir/ghostty.conf" || fail "glassy ends the line before its block"
 ! grep -q 'background-opacity' "$theme_dir/ghostty.conf" || fail "glassy ghostty keeps a solid background, as the window fades it"
@@ -128,7 +129,7 @@ done
 if command -v foot >/dev/null; then
   foot --check-config -c "$theme_dir/foot.ini" || fail "glassy foot config is valid"
 fi
-pass "glassy terminals ask for blur and leave their background to the window"
+pass "glassy terminals ask for blur, foot over a see-through background"
 
 # A see-through background an earlier glassy gave a terminal would double up
 # with the window fade, so it comes out.
