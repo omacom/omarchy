@@ -59,10 +59,20 @@ launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 # Lay out the runtime dir the way Quickshell does for each instance.
 if [[ -n ${OMARCHY_TEST_QS_RUNTIME:-} ]]; then
   runtime=$OMARCHY_TEST_QS_RUNTIME/quickshell
-  id=${OMARCHY_TEST_QS_INSTANCE:-shell$launches}
+  id=shell$launches
   mkdir -p "$runtime/by-id/$id" "$runtime/by-pid" "$runtime/by-shell/config"
   ln -sfn "$runtime/by-id/$id" "$runtime/by-pid/$$"
   ln -sfn "$runtime/by-id/$id" "$runtime/by-shell/config/$id"
+
+  # A real shell lives long enough for the launcher to see its link.
+  [[ -n ${OMARCHY_TEST_QS_LINGER:-} ]] && sleep "$OMARCHY_TEST_QS_LINGER"
+
+  # Stand in for a new instance that is given this pid once it is free and
+  # links it before taking its instance lock.
+  if [[ -n ${OMARCHY_TEST_QS_TAKEOVER:-} ]]; then
+    mkdir -p "$runtime/by-id/$OMARCHY_TEST_QS_TAKEOVER"
+    ln -sfn "$runtime/by-id/$OMARCHY_TEST_QS_TAKEOVER" "$runtime/by-pid/$$"
+  fi
 fi
 
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -137,7 +147,8 @@ launch_shell() {
   OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
   OMARCHY_TEST_QS_STATUSES="$1" \
   OMARCHY_TEST_QS_RUNTIME="$launch_runtime" \
-  OMARCHY_TEST_QS_INSTANCE="${4:-}" \
+  OMARCHY_TEST_QS_LINGER="${4:-}" \
+  OMARCHY_TEST_QS_TAKEOVER="${5:-}" \
   OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
   OMARCHY_TEST_LOGGER_LOG="$logger_log" \
   OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
@@ -209,24 +220,24 @@ pass "a shell that dies without a signal is relaunched"
 
 # A crash loop that kept every dead instance's logs filled the runtime tmpfs.
 qs_runtime="$launch_runtime/quickshell"
-mkdir -p "$qs_runtime/by-id/other" "$qs_runtime/by-pid"
+mkdir -p "$qs_runtime/by-id/other" "$qs_runtime/by-pid" "$qs_runtime/by-shell/config"
 ln -s "$qs_runtime/by-id/other" "$qs_runtime/by-pid/1"
-launch_shell $'255\n0' || fail "a crashed shell is relaunched"
-[[ $(ls -A "$qs_runtime/by-id") == "other" && $(ls -A "$qs_runtime/by-pid") == "1" && -z $(ls -A "$qs_runtime/by-shell/config") ]] ||
+ln -s "$qs_runtime/by-id/other" "$qs_runtime/by-shell/config/other"
+launch_shell $'255\n0' 0 0 0.3 || fail "a crashed shell is relaunched"
+[[ $(ls -A "$qs_runtime/by-id") == "other" && $(ls -A "$qs_runtime/by-shell/config") == "other" ]] ||
   fail "each exited shell's runtime dir is removed, and only the launcher's own" "$(ls -AR "$qs_runtime")"
 rm -rf "$qs_runtime"
 pass "an exited shell leaves no runtime dir behind"
 
-# The exited shell's pid can go to a new instance before the launcher looks it up.
-mkdir -p "$qs_runtime/by-id/live"
-# Held on an fd in this shell, so no background job outlives a failed run.
-exec {lock_fd}>"$qs_runtime/by-id/live/instance.lock"
-flock "$lock_fd"
-launch_shell $'255\n0' 0 0 live || fail "a crashed shell is relaunched"
-exec {lock_fd}>&-
-[[ -d $qs_runtime/by-id/live ]] || fail "a live instance's runtime dir is kept"
+# Quickshell links a new instance's pid before it takes its instance lock, so a
+# pid freed by the exited shell can point at a starting instance with no lock.
+launch_shell '0' 0 0 0.3 newcomer || fail "a shell exits cleanly"
+[[ -d $qs_runtime/by-id/newcomer && $(readlink "$qs_runtime/by-pid/"*) == */newcomer ]] ||
+  fail "a new instance given the exited shell's pid keeps its runtime dir and link" "$(ls -AR "$qs_runtime")"
+[[ ! -e $qs_runtime/by-id/shell1 && -z $(ls -A "$qs_runtime/by-shell/config") ]] ||
+  fail "the exited shell's own runtime dir is still removed" "$(ls -AR "$qs_runtime")"
 rm -rf "$qs_runtime"
-pass "a pid taken over by a live instance does not lose it its runtime dir"
+pass "a pid taken over by a new instance does not lose it its runtime dir"
 
 launch_shell $'255\n255\n255\n255\n255\n255\n255\n255' && fail "a shell that keeps dying is given up on"
 [[ $(launches) == 6 ]] || fail "relaunches stop after the attempt budget" "$(<"$qs_log")"

@@ -63,6 +63,9 @@ run_shell() {
     setup_picture=""
   fi
 
+  local started
+  printf -v started '%(%s)T' -1
+
   OMARCHY_STARTUP_BACKGROUND="$startup_background" \
     OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
     OMARCHY_STARTUP_NO_INTRO="$no_intro" \
@@ -73,6 +76,7 @@ run_shell() {
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
   shell_pid=$!
+  find_instance "$shell_pid" "$started"
 
   local status
   while true; do
@@ -83,28 +87,51 @@ run_shell() {
     kill -0 "$shell_pid" 2>/dev/null || break
   done
 
-  local pid=$shell_pid
   shell_pid=""
-  forget_instance "$pid"
+  forget_instance "$shell_instance"
   return $status
 }
 
 # Quickshell leaves an exited instance's runtime dir behind, logs and all, so a
 # crash loop fills the runtime tmpfs until nothing in the session can start. Its
-# output is in the journal: remove the dir of the shell this launcher started,
-# found by its pid. That pid is already free, and a new instance given it takes
-# over its link, so a dir whose instance lock is still held is left alone.
+# output is in the journal: once the shell this launcher started has exited,
+# remove its dir and the by-shell link to it. The instance id is unique, so
+# nothing else uses them. Its by-pid link is left: a new instance may have
+# taken over the pid and the link by then.
 forget_instance() {
-  local runtime=$XDG_RUNTIME_DIR/quickshell pid=$1 id inode
+  local runtime=$XDG_RUNTIME_DIR/quickshell id=$1
 
-  id=$(readlink "$runtime/by-pid/$pid") || return 0
-  id=${id##*/}
   [[ $id =~ ^[[:alnum:]]+$ ]] || return 0
+  rm -rf "$runtime/by-id/$id" "$runtime/by-shell/"*"/$id"
+}
 
-  inode=$(stat -c %i "$runtime/by-id/$id/instance.lock" 2>/dev/null)
-  [[ -n $inode ]] && grep -q ":$inode " /proc/locks && return 0
+# The shell's instance id is found through by-pid/<pid>, which Quickshell
+# writes as it starts. After the shell exits, that pid can go to a new
+# instance, which rewrites the link before it takes its instance lock, so the
+# link is read only while the shell is still a running job: the pid can't be
+# reused until the launcher reaps it. A link older than this launch belongs to
+# an earlier, dead holder of the pid. The pid is polled for briefly; a shell
+# that exits before linking, or never links, leaves nothing to remove.
+find_instance() {
+  local runtime=$XDG_RUNTIME_DIR/quickshell pid=$1 started=$2 attempt link linked
 
-  rm -rf "$runtime/by-id/$id" "$runtime/by-pid/$pid" "$runtime/by-shell/"*"/$id"
+  shell_instance=""
+  for (( attempt = 0; attempt < 100; attempt++ )); do
+    link=$(readlink "$runtime/by-pid/$pid" 2>/dev/null)
+    linked=$(stat -c %Y "$runtime/by-pid/$pid" 2>/dev/null)
+    job_running "$pid" || return 0
+
+    if [[ -n $link && ${linked:-0} -ge $started ]]; then
+      shell_instance=${link##*/}
+      return 0
+    fi
+
+    sleep 0.1
+  done
+}
+
+job_running() {
+  [[ $'\n'$(jobs -rp)$'\n' == *$'\n'"$1"$'\n'* ]]
 }
 
 # A compositor busy reconfiguring outputs can miss a query without being gone,
@@ -127,6 +154,7 @@ compositor_alive() {
 # session is going, and has to reach the shell the launcher used to exec.
 terminating=0
 shell_pid=""
+shell_instance=""
 
 stop() {
   terminating=1
