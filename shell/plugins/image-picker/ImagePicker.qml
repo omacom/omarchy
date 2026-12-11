@@ -48,8 +48,10 @@ Item {
   property string currentBackgroundPath: ""
   property string initialBackgroundSelection: ""
   property var extraThemeNames: []
+  property bool extraThemesKnown: false
   property var stockThemeNames: []
   property bool stockThemesKnown: false
+  property bool deleteRequestPending: false
   property bool awaitingDeleteRefresh: false
   property string pendingDeleteTheme: ""
   property string deleteSelectionPath: ""
@@ -527,6 +529,12 @@ Item {
   }
 
   function requestDeleteSelectedTheme() {
+    if (!themeMode || deleteThemeProc.running || awaitingDeleteRefresh) return
+    if (!extraThemesKnown || !stockThemesKnown) {
+      deleteRequestPending = true
+      return
+    }
+    deleteRequestPending = false
     if (!canDeleteSelectedTheme()) return
     pendingDeleteTheme = selectedThemeName()
     deleteConfirm.selectedIndex = 1
@@ -536,6 +544,11 @@ Item {
   function cancelDeleteTheme() {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
+  }
+
+  function tryPendingDeleteRequest() {
+    if (deleteRequestPending && extraThemesKnown && stockThemesKnown)
+      requestDeleteSelectedTheme()
   }
 
   // Removal itself is omarchy-theme-remove's job (including its guards and
@@ -660,7 +673,11 @@ Item {
     property bool queued: false
     command: ["find", root.userThemesPath, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "!", "-xtype", "l", "-printf", "%f\n"]
     stdout: StdioCollector {
-      onStreamFinished: root.extraThemeNames = ImagePickerModel.parseThemeNames(String(text || ""))
+      onStreamFinished: {
+        root.extraThemeNames = ImagePickerModel.parseThemeNames(String(text || ""))
+        root.extraThemesKnown = true
+        root.tryPendingDeleteRequest()
+      }
     }
     onExited: {
       if (queued) {
@@ -676,9 +693,14 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: root.stockThemeNames = ImagePickerModel.parseThemeNames(String(text || ""))
     }
-    // Until this lands, stockThemeNames is empty and an override would look
-    // deletable: deletion stays disabled unless the listing succeeded.
-    onExited: function(exitCode) { if (exitCode === 0) root.stockThemesKnown = true }
+    // Wait for the stock list so confirmation can distinguish hiding a
+    // bundled theme from deleting a user-installed theme.
+    onExited: function(exitCode) {
+      if (exitCode === 0) {
+        root.stockThemesKnown = true
+        root.tryPendingDeleteRequest()
+      }
+    }
   }
 
   Process {

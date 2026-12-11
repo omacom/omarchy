@@ -194,6 +194,7 @@ const deleteFns = [
   imagePickerQml.match(/function selectedThemeName\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function canDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function requestDeleteSelectedTheme\(\) \{[\s\S]*?\n  \}/)[0],
+  imagePickerQml.match(/function tryPendingDeleteRequest\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function confirmDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
@@ -201,6 +202,7 @@ function deleteContext(path, extras, inThemeMode) {
   const ctx = {
     themeMode: inThemeMode,
     extraThemeNames: extras,
+    extraThemesKnown: true,
     stockThemeNames: [],
     stockThemesKnown: true,
     awaitingDeleteRefresh: false,
@@ -220,6 +222,21 @@ function deleteContext(path, extras, inThemeMode) {
   require('vm').runInNewContext(deleteFns, ctx)
   return ctx
 }
+const delayedDeletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
+delayedDeletion.stockThemesKnown = false
+delayedDeletion.requestDeleteSelectedTheme()
+assert(delayedDeletion.deleteRequestPending && !delayedDeletion.deleteConfirmOpen, 'theme removal waits for the bundled theme list')
+delayedDeletion.stockThemesKnown = true
+delayedDeletion.requestDeleteSelectedTheme()
+assert(!delayedDeletion.deleteRequestPending && delayedDeletion.deleteConfirmOpen, 'theme removal opens confirmation after the bundled theme list loads')
+const delayedExtraDeletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
+delayedExtraDeletion.extraThemesKnown = false
+delayedExtraDeletion.requestDeleteSelectedTheme()
+assert(delayedExtraDeletion.deleteRequestPending && !delayedExtraDeletion.deleteConfirmOpen, 'theme removal waits for the user theme list')
+delayedExtraDeletion.extraThemesKnown = true
+delayedExtraDeletion.tryPendingDeleteRequest()
+assert(!delayedExtraDeletion.deleteRequestPending && delayedExtraDeletion.deleteConfirmOpen, 'theme removal opens confirmation after the user theme list loads')
+
 let deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord', 'giants'], true)
 deletion.requestDeleteSelectedTheme()
 assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm the selected extra theme')
