@@ -50,7 +50,12 @@ if [[ ${OMARCHY_TINY:-} == "1" ]]; then
   omarchy-system logout
 else
   deadline=$((SECONDS + lock_timeout))
-  lock_reply=$(lock_ipc 1s lock request)
+  lock_reply=$(OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell lock request 2>&1)
+  # A lock plugin from before receipts, such as a personal copy, has no
+  # request method. Lock it the way it understands.
+  if [[ $lock_reply == "Function not found." ]]; then
+    legacy_reply=$(lock_ipc 1s lock lock)
+  fi
 fi
 
 # Set keyboard layout to default (first layout)
@@ -91,7 +96,29 @@ close_screensaver() {
   fi
 }
 
+# Without receipts only the current state can be read, so an unlock before
+# the first read looks like a failure.
+wait_for_legacy_secure() {
+  case $legacy_reply in
+    ok) ;;
+    missing-pam) report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)" ;;
+    *) report_unsecured "the shell could not accept the lock request" "$(omarchy-i18n lock.requestNotAccepted)" ;;
+  esac
+
+  while (( SECONDS < deadline )); do
+    [[ $(lock_ipc 0.5s lock status | jq -r '.secure' 2>/dev/null) == "true" ]] && return 0
+    sleep 0.1
+  done
+
+  report_unsecured "the shell did not confirm a secure session within ${lock_timeout}s" "$(omarchy-i18n lock.notSecuredTimeout "$lock_timeout")"
+}
+
 wait_for_secured() {
+  if [[ -v legacy_reply ]]; then
+    wait_for_legacy_secure
+    return
+  fi
+
   if [[ $(jq -r '.reason // empty' <<<"$lock_reply" 2>/dev/null) == "missing-pam" ]]; then
     report_unsecured "no lock screen is configured; run omarchy-apply-lock" "$(omarchy-i18n lock.missingPam)"
   fi

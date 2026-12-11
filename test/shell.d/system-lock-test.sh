@@ -222,6 +222,7 @@ cat >"$mock_bin/omarchy-shell" <<'MOCK'
 printf '%s %s\n' "${0##*/}" "$*" >>"$CALL_LOG"
 case "${2:-}" in
 request)
+  if [[ -n ${LEGACY_LOCK:-} ]]; then echo "Function not found." >&2; exit 1; fi
   case "${LOCK_REPLY:-}" in
   missing-pam) printf '{"reason":"missing-pam"}\n' ;;
   unavailable) exit 1 ;;
@@ -242,6 +243,14 @@ result)
   printf '{"requestId":"%s","state":"%s","requested":%s,"secure":%s}\n' \
     "$id" "$state" "${REQUESTED:-true}" "${CURRENT_SECURE:-true}"
   ;;
+lock)
+  [[ -n ${LEGACY_LOCK:-} ]] || exit 1
+  printf '%s\n' "$LEGACY_LOCK"
+  ;;
+status)
+  [[ -n ${LEGACY_LOCK:-} ]] || exit 1
+  printf '{"locked":true,"secure":%s}\n' "${LEGACY_SECURE:-true}"
+  ;;
 *) exit 1 ;;
 esac
 MOCK
@@ -258,6 +267,7 @@ run_lock() {
   PATH="$mock_bin:$PATH" CALL_LOG="$call_log" POLL_COUNT="$tmpdir/polls" \
     SECURE_AFTER="${SECURE_AFTER:-1}" LOCK_REPLY="${LOCK_REPLY:-}" RESULT_ID="${RESULT_ID:-}" \
     REQUESTED="${REQUESTED:-true}" CURRENT_SECURE="${CURRENT_SECURE:-true}" \
+    LEGACY_LOCK="${LEGACY_LOCK:-}" LEGACY_SECURE="${LEGACY_SECURE:-true}" \
     "$real_timeout" -k 5s 40s "$ROOT/bin/omarchy-system-lock" 2>"$tmpdir/stderr" || rc=$?
   return "$rc"
 }
@@ -322,6 +332,20 @@ for reason in missing-pam unavailable malformed dropped restart; do
   assert_failure "$rc"
   pass "$reason cannot report lock success or close the screensaver"
 done
+
+# A personal copy of the lock plugin from before receipts has no request method.
+rc=0
+LEGACY_LOCK=ok run_lock || rc=$?
+((rc == 0)) || fail "a lock plugin without receipts still locks" "exit $rc, $(<"$tmpdir/stderr")"
+[[ $(grep -c '^omarchy-shell lock lock$' "$call_log") == 1 ]] || fail "a lock plugin without receipts gets one plain lock call"
+grep -q '^pkill -f ' "$call_log" || fail "a confirmed plain lock stops the screensaver"
+pass "a lock plugin without receipts is locked the old way and confirmed by its state"
+
+rc=0
+LEGACY_LOCK=missing-pam run_lock || rc=$?
+((rc == 1)) || fail "a lock plugin without receipts still reports a missing lock screen" "exit $rc"
+if grep -q '^pkill ' "$call_log"; then fail "a refused plain lock leaves the screensaver running"; fi
+pass "a lock plugin without receipts cannot report success when it refuses"
 
 rc=0
 RESULT_ID=old-instance:1 run_lock || rc=$?
