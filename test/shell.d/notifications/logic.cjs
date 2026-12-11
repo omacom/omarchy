@@ -1262,6 +1262,17 @@ for (const silenced of [false, true]) {
   assert.equal(sender.closeAttempts, 1)
 }
 
+{ // A bare notify-send caller waiting for closure must still exit on expiry.
+  const s = newCapacityScope()
+  const sender = s.fakeNotification(1, 'Script notification')
+  sender.appName = 'notify-send'
+  sender.actions = [{ identifier: 'default', invoke() {} }]
+  s.admit(sender)
+  s.finishClose(s.toasts.get(0).key, 'expired')
+  assert.equal(sender.expiries, 1)
+  assert.equal(s.historyEntries[0].summary, 'Script notification')
+}
+
 { // A replay still showing the old text must not invoke the sender's replacement.
   const s = newCapacityScope()
   s.doNotDisturb = true

@@ -42,7 +42,7 @@ The shell keeps its state in `~/.local/state/omarchy/notifications/` (0700), thr
 - `history.json`: closed rows, newest first, each with `closed_ts` and `closed_reason`. Capped at 100 entries and 24 hours. Rows whose reason is `silenced` were held back by Do Not Disturb; `fullscreen` marks rows held back while the target display had a fullscreen window.
 - `quiet.json`: `{ dnd }`.
 
-The six rows that can be replayed can keep their sender's default action in memory when toast expiry or quiet mode hides them and the sender has no explicit positive timeout. A row already replaying keeps its action until it leaves the screen. The next history write or read prunes entries past the retention window. After a shell restart, clicks use the usual window or URL fallback.
+The six rows that can be replayed can keep their sender's default action in memory when toast expiry or quiet mode hides them and the sender has no explicit positive timeout. Transient notifications and the ephemeral senders `notify-send` and `omarchy-action` still release their actions when the toast closes. A row already replaying keeps its action until it leaves the screen. The next history write or read prunes entries past the retention window. After a shell restart, clicks use the usual window or URL fallback.
 
 A card with the `transient` hint is never written to either file, as the hint asks: it is not put back after a restart and leaves no history when it closes. Its sender sends it again when it still applies, as `omarchy-migrate-notify` does at every login.
 

@@ -1362,7 +1362,7 @@ Item {
     historyEntries = Store.addHistory(historyEntries, entry, now)
     var ref = refs[row.key]
     // Toast lifetime is separate from the default action while history keeps the row.
-    if (historyEntries[0] === entry && !row.expireTimeout &&
+    if (historyEntries[0] === entry && !row.expireTimeout && !Delivery.isEphemeral(row) &&
         (reason === "expired" || reason === "silenced" || reason === "fullscreen") && senderAction(ref, "default")) {
       historyRefs[row.key] = { ref: ref, entry: entry, updating: false }
       delete refs[row.key]
