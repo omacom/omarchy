@@ -1377,8 +1377,8 @@ Item {
     for (var i = 0; i < Math.min(historyEntries.length, replayCount); i++)
       kept[historyEntries[i].key] = historyEntries[i]
     for (var liveKey in liveKeys) {
-      var archived = replaySender(liveKey)
-      if (archived) kept[archived.entry.key] = archived.entry
+      var archived = liveKeys[liveKey].historyRef
+      if (archived && historyRefs[archived.entry.key] === archived) kept[archived.entry.key] = archived.entry
     }
     for (var key in historyRefs)
       if (kept[key] !== historyRefs[key].entry) release(key, "expired", true)

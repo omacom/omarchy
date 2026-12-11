@@ -1315,6 +1315,22 @@ for (const silenced of [false, true]) {
   assert.equal(s.invokeSenderAction(s.toasts.get(0).key, 'default'), true)
 }
 
+{ // A history write must leave a showing replay's queued replacement intact.
+  const s = newCapacityScope()
+  s.doNotDisturb = true
+  const shown = s.fakeNotification(1, 'Original')
+  shown.actions = [{ identifier: 'default', invoke() {} }]
+  s.admit(shown)
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  s.admit(...Array.from({ length: s.replayCount }, (_, i) => s.fakeNotification(i + 2)))
+  shown.replace({ summary: 'Updated' })
+  s.handleNotification(s.fakeNotification(s.replayCount + 2))
+  s.drainCallLater()
+  assert.equal(shown.expiries, 0)
+  assert.equal(s.historyEntries[0].summary, 'Updated')
+}
+
 { // A transient card is shown but never stored, so the next login does not
   // restore it next to the sender's fresh copy; it leaves no history either.
   const s = newCapacityScope()
