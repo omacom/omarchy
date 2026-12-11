@@ -307,6 +307,14 @@ launch_webapp && grep -F -- '-- google-chrome-stable --app=https://example.test/
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, then Helium, when the default is not Chromium-based"
 
+cat >"$XDG_DATA_HOME/applications/google-chrome.desktop" <<'EOF'
+[Desktop Entry]
+Exec=chrome-removed %U
+EOF
+launch_webapp && grep -F -- '-- chromium --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "a stale user Chrome entry shadows system Chrome and falls through to Chromium" "$(cat "$launch_log" 2>/dev/null)"
+pass "web app launcher skips a stale Chrome entry without launching its shadowed system copy"
+
 # An update restarts the hidden browser only while none of its windows, web
 # apps included, are open, and leaves it alone when they can't be listed.
 cat >"$mock_bin/systemctl" <<'SH'
