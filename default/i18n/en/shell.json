@@ -523,7 +523,7 @@
   "network.dnsFromDhcp": "Use DNS from DHCP",
   "network.dnsProvider": "DNS PROVIDER",
   "network.flushDnsCache": "Flush DNS cache",
-  "network.flushDns": "DNS Flush",
+  "network.flushDns": "Flush",
   "network.flushingDns": "Flushing…",
   "network.dnsFlushed": "Flushed",
   "network.downloaded": "Downloaded",
