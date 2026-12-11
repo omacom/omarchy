@@ -23,7 +23,8 @@ function widgetPopupOpen(slots, window) {
   if (!Array.isArray(slots) || !window) return false
   return slots.some(function(slot) {
     var item = slot && slot.activeItem
-    return slot && slot.window === window && item && "popupOpen" in item && item.popupOpen === true
+    return slot && slot.window === window && item &&
+      (("popupOpen" in item && item.popupOpen === true) || ("opened" in item && item.opened === true))
   })
 }
 

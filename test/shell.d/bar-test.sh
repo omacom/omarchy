@@ -794,6 +794,14 @@ assertEqual(bar.widgetPopupOpen(popupSlots, firstWindow), true,
   'an open popup keeps its own bar surface revealed')
 assertEqual(bar.widgetPopupOpen(popupSlots, secondWindow), false,
   'an open popup on another monitor leaves this bar surface tucked')
+const calendarSlots = [
+  { window: firstWindow, activeItem: { opened: true } },
+  { window: secondWindow, activeItem: { opened: false } }
+]
+assertEqual(bar.widgetPopupOpen(calendarSlots, firstWindow), true,
+  'an open clock calendar keeps its own bar surface revealed')
+assertEqual(bar.widgetPopupOpen(calendarSlots, secondWindow), false,
+  'an open clock calendar on another monitor leaves this bar surface tucked')
 assertEqual(bar.shouldTuck(true, true, false, false), false,
   'a bar stays revealed while its pointer is over the strip')
 assertEqual(bar.shouldTuck(true, false, true, false), false,
