@@ -1,7 +1,7 @@
 [Icon Theme]
 Name=Omarchy
 Comment=Omarchy icons for applications, files, and folders
-Inherits=hicolor
+Inherits=Adwaita,hicolor
 Directories=scalable/apps,scalable/places,scalable/mimetypes
 
 [scalable/apps]
