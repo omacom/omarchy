@@ -11,12 +11,29 @@ var THEME_NAME = /^[a-z0-9_][a-z0-9._+-]*$/
 // Independent toggles, mirroring the flags omarchy-theme-browse takes. Dark and
 // light contradict, so turning one on turns the other off.
 var TOGGLES = [
-  { key: "dark", label: "Dark" },
-  { key: "light", label: "Light" },
-  { key: "featured", label: "Featured" },
-  { key: "onlyNew", label: "New" },
-  { key: "installed", label: "Installed" }
+  { key: "dark" },
+  { key: "light" },
+  { key: "featured" },
+  { key: "onlyNew" },
+  { key: "installed" }
 ]
+
+// tr is an optional translate(key, english) from the QML side (I18n.t) and
+// fmt a number formatter (I18n.formatNumber); without them the English text
+// and plain digits stand, which is what the Node tests assert.
+function translator(tr) {
+  return typeof tr === "function" ? tr : function(key, english) { return english }
+}
+
+function toggleLabel(key, tr) {
+  var t = translator(tr)
+  if (key === "dark") return t("themeBrowser.filterDark", "Dark")
+  if (key === "light") return t("themeBrowser.filterLight", "Light")
+  if (key === "featured") return t("themeBrowser.filterFeatured", "Featured")
+  if (key === "onlyNew") return t("themeBrowser.filterNew", "New")
+  if (key === "installed") return t("themeBrowser.installed", "Installed")
+  return key
+}
 
 function emptyFilters() {
   return { search: "", hue: "", dark: false, light: false, featured: false, onlyNew: false, installed: false }
@@ -182,17 +199,19 @@ function movedIndex(index, count, delta, wrap) {
   return next
 }
 
-function humanBytes(bytes) {
+function humanBytes(bytes, fmt) {
+  var number = typeof fmt === "function" ? fmt : function(v, decimals) { return decimals ? v.toFixed(decimals) : String(v) }
   if (!bytes) return ""
   var mb = bytes / 1048576
-  if (mb < 1) return Math.round(bytes / 1024) + " KB"
-  return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + " MB"
+  if (mb < 1) return number(Math.round(bytes / 1024), 0) + " KB"
+  return (mb < 10 ? number(mb, 1) : number(Math.round(mb), 0)) + " MB"
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     NEW_WINDOW_DAYS: NEW_WINDOW_DAYS,
     TOGGLES: TOGGLES,
+    toggleLabel: toggleLabel,
     emptyFilters: emptyFilters,
     filtersFromPayload: filtersFromPayload,
     toggleFilter: toggleFilter,

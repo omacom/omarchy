@@ -25,7 +25,7 @@ fail() {
   echo "omarchy-theme-browse: $*" >&2
 
   if [[ ! -t 2 ]]; then
-    omarchy-notification-send "Could not browse themes" "$*"
+    omarchy-notification-send "$(omarchy-i18n theme.browseFailed)" "$*"
   fi
 
   exit 1

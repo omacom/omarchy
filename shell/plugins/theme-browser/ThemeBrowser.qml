@@ -86,13 +86,13 @@ Item {
     + tileLabelHeight + tileGapY * 2
 
   readonly property var shortcutHints: [
-    { keys: "Type", action: "to search" },
-    { keys: "Alt+1\u20135", action: "toggle filters" },
-    { keys: "\u2191\u2009\u2193\u2009\u2190\u2009\u2192", action: "move" },
-    { keys: "Enter", action: "install" },
-    { keys: "Ctrl+O", action: "open theme page" },
-    { keys: "Ctrl+R", action: "refresh catalog" },
-    { keys: "Esc", action: "close" }
+    { keys: I18n.t("themeBrowser.keyType"), action: I18n.t("themeBrowser.hintSearch") },
+    { keys: "Alt+1\u20135", action: I18n.t("themeBrowser.hintFilters") },
+    { keys: "\u2191\u2009\u2193\u2009\u2190\u2009\u2192", action: I18n.t("themeBrowser.hintMove") },
+    { keys: "Enter", action: I18n.t("themeBrowser.hintInstall") },
+    { keys: "Ctrl+O", action: I18n.t("themeBrowser.hintOpenPage") },
+    { keys: "Ctrl+R", action: I18n.t("themeBrowser.hintRefresh") },
+    { keys: "Esc", action: I18n.t("themeBrowser.hintClose") }
   ]
 
   readonly property var current: selectedIndex >= 0 && selectedIndex < filtered.length
@@ -145,7 +145,7 @@ Item {
     if (force === true) {
       root.refreshing = true
       root.catalogWarning = ""
-      root.statusMessage = "Refreshing catalog\u2026"
+      root.statusMessage = I18n.t("themeBrowser.refreshing")
       statusTimer.stop()
     }
 
@@ -164,7 +164,7 @@ Item {
     root.loading = false
 
     if (root.themes.length === 0) {
-      root.loadError = "The theme catalog could not be read."
+      root.loadError = I18n.t("themeBrowser.unreadable")
       root.reportRefresh(previous)
       return
     }
@@ -179,7 +179,7 @@ Item {
   // omarchy-theme-catalog serves the cached copy when it cannot reach the
   // registry and says so on stderr rather than failing, so success is not an
   // exit code here: the build stamp says whether anything newer arrived.
-  readonly property string cacheFallbackMessage: "Could not reach the catalog \u00b7 showing the cached copy"
+  readonly property string cacheFallbackMessage: I18n.t("themeBrowser.cachedCopy")
 
   function fellBackToCache() {
     return root.catalogWarning.indexOf("could not refresh") !== -1
@@ -195,9 +195,9 @@ Item {
     } else if (root.loadError) {
       root.statusMessage = root.loadError
     } else if (previous && root.generatedAt === previous) {
-      root.statusMessage = "Catalog is already up to date"
+      root.statusMessage = I18n.t("themeBrowser.upToDate")
     } else {
-      root.statusMessage = "Catalog updated"
+      root.statusMessage = I18n.t("themeBrowser.updated")
     }
 
     statusTimer.restart()
@@ -276,16 +276,16 @@ Item {
       if (value) rows.push({ label: label, value: String(value) })
     }
 
-    add("Mode", [theme.mode, theme.hue].filter(function(v) { return v }).join(" · "))
-    add("Licence", theme.license)
-    add("Layout", theme.generation)
-    add("Stars", theme.stars > 0 ? String(theme.stars) : "")
-    add("Listed", theme.addedAt)
-    add("Backgrounds", theme.backgroundCount > 0
-      ? theme.backgroundCount + " · " + ThemeCatalog.humanBytes(theme.backgroundBytes)
-        + (theme.hasVideo ? " · video" : "")
+    add(I18n.t("themeBrowser.detailMode"), [theme.mode, theme.hue].filter(function(v) { return v }).join(" · "))
+    add(I18n.t("themeBrowser.detailLicence"), theme.license)
+    add(I18n.t("themeBrowser.detailLayout"), theme.generation)
+    add(I18n.t("themeBrowser.detailStars"), theme.stars > 0 ? I18n.formatNumber(theme.stars, 0) : "")
+    add(I18n.t("themeBrowser.detailListed"), theme.addedAt)
+    add(I18n.t("themeBrowser.detailBackgrounds"), theme.backgroundCount > 0
+      ? I18n.formatNumber(theme.backgroundCount, 0) + " · " + ThemeCatalog.humanBytes(theme.backgroundBytes, I18n.formatNumber)
+        + (theme.hasVideo ? " · " + I18n.t("themeBrowser.video") : "")
       : "")
-    add("Not installed", theme.ignoredOnInstall.join(" "))
+    add(I18n.t("themeBrowser.detailNotInstalled"), theme.ignoredOnInstall.join(" "))
     return rows
   }
 
@@ -486,7 +486,7 @@ Item {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - scopeRow.width - Style.spacing.lg)
-            text: root.filters.search || "Search themes…"
+            text: root.filters.search || I18n.t("themeBrowser.searchPlaceholder")
             color: root.foreground
             opacity: root.filters.search ? 1 : 0.55
             font.family: root.fontFamily
@@ -521,7 +521,7 @@ Item {
                   id: chipLabel
                   textFormat: Text.PlainText
                   anchors.centerIn: parent
-                  text: chip.modelData.label
+                  text: ThemeCatalog.toggleLabel(chip.modelData.key, I18n.t)
                   color: chip.active ? root.selectedText : root.foreground
                   opacity: chip.active ? 1 : 0.55
                   font.family: root.fontFamily
@@ -618,7 +618,7 @@ Item {
                           id: installedLabel
                           textFormat: Text.PlainText
                           anchors.centerIn: parent
-                          text: "Installed"
+                          text: I18n.t("themeBrowser.installed")
                           color: root.foreground
                           font.family: root.fontFamily
                           font.pixelSize: Style.font.bodySmall
@@ -692,9 +692,9 @@ Item {
                 textFormat: Text.PlainText
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: root.loading ? "Loading the catalog…"
+                text: root.loading ? I18n.t("themeBrowser.loading")
                   : root.loadError ? root.loadError
-                  : "Nothing matches those filters."
+                  : I18n.t("themeBrowser.noMatches")
                 color: root.foreground
                 opacity: 0.7
                 font.family: root.fontFamily
@@ -761,7 +761,7 @@ Item {
                   textFormat: Text.PlainText
                   anchors.baseline: detailTitle.baseline
                   visible: text !== ""
-                  text: root.current && root.current.artist ? "By " + root.current.artist : ""
+                  text: root.current && root.current.artist ? I18n.t("themeBrowser.byArtist").arg(root.current.artist) : ""
                   color: root.foreground
                   opacity: 0.6
                   font.family: root.fontFamily
@@ -836,7 +836,7 @@ Item {
             anchors.top: parent.top
             anchors.topMargin: Style.spacing.md
             text: root.statusMessage
-              || root.filtered.length + (root.filtered.length === 1 ? " theme" : " themes")
+              || I18n.tn("themeBrowser.themeCount", root.filtered.length).arg(I18n.formatNumber(root.filtered.length))
             color: root.statusMessage ? root.selectedText : root.foreground
             opacity: root.statusMessage ? 0.9 : 0.45
             font.family: root.fontFamily
