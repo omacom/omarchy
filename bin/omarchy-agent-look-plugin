@@ -143,7 +143,10 @@ if [[ $offscreen == "true" ]]; then
   # is off. Fall back to a private runtime directory inside $work when it is
   # unset or unwritable (e.g. sandboxes) so Quickshell does not crash.
   runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
-  if [[ ( -d $runtime_dir/quickshell && -w $runtime_dir/quickshell ) || ( ! -e $runtime_dir/quickshell && ! -L $runtime_dir/quickshell && -d $runtime_dir && -w $runtime_dir ) ]]; then
+  if [[ -e $runtime_dir/quickshell || -L $runtime_dir/quickshell ]]; then
+    runtime_dir="$runtime_dir/quickshell"
+  fi
+  if [[ -d $runtime_dir && -w $runtime_dir && -x $runtime_dir ]]; then
     runtime_env=()
   else
     mkdir -m 700 "$work/run"

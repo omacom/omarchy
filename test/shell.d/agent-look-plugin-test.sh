@@ -82,6 +82,16 @@ leftovers=$(find "$test_tmp/tmp" -mindepth 1 -maxdepth 1)
 [[ -z $leftovers ]] || fail "offscreen plugin preview cleans up its scratch and runtime directories" "$leftovers"
 pass "offscreen plugin preview renders with a private runtime directory and cleans up"
 
+mkdir -p -m 600 "$test_tmp/blocked/quickshell"
+if [[ ! -x $test_tmp/blocked/quickshell ]]; then
+  HOME="$test_tmp/home" TMPDIR="$test_tmp/tmp" XDG_RUNTIME_DIR="$test_tmp/blocked" \
+    OMARCHY_PATH="$ROOT" PATH="$test_tmp/bin:$PATH" \
+    "$ROOT/bin/omarchy-agent-look-plugin" "$test_tmp/plugin" --out "$test_tmp/blocked.png" >/dev/null 2>"$err_file" ||
+    fail "offscreen preview falls back when quickshell/ lacks search permission" "$(cat "$err_file")"
+  [[ -s $test_tmp/blocked.png ]] || fail "offscreen preview writes a PNG despite inaccessible quickshell/"
+  pass "offscreen preview handles a writable but inaccessible quickshell/ directory"
+fi
+
 # When XDG_RUNTIME_DIR is healthy and writable, offscreen previews must keep it
 # so widgets that connect to session sockets (e.g. PipeWire) still work while
 # the display is off.
