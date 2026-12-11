@@ -132,7 +132,7 @@ Item {
   }
 
   // Bound, because a node's audio stays empty until it is.
-  PwObjectTracker { objects: root.hearing && Pipewire.defaultAudioSource ? [Pipewire.defaultAudioSource] : [] }
+  SettledPwObjectTracker { objects: root.hearing && Pipewire.defaultAudioSource ? [Pipewire.defaultAudioSource] : [] }
 
   PwNodePeakMonitor {
     node: root.microphone
