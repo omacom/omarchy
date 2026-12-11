@@ -38,6 +38,7 @@ readonly ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
 declare -A last_notified
 declare -A last_oom_notified
 last_oom_at=0
+last_container_oom_record=0
 
 # Resolve a systemd USER_UNIT (such as
 # app-Hyprland-google\x2dchrome\x2dstable-5ab4d154.scope) to a user-facing app
@@ -139,29 +140,40 @@ oom_unit_survived() {
 # A system-wide OOM that picked a process in a container, a limit above it, or
 # no record at all (no right to read the kernel log) is still announced.
 container_hit_own_limit() {
-  local unit=$1 rt_us=$2 line constraint="" oom_memcg="" attempt seconds
+  local unit=$1 rt_us=$2 event_us=$3 line stamp record_us=0 constraint oom_memcg task_memcg attempt seconds
 
   [[ $unit =~ ^(libpod|docker)-[0-9a-f]{12,}\.scope$ ]] || return 1
-  [[ $rt_us =~ ^[0-9]{7,}$ ]] || return 1
+  [[ $rt_us =~ ^[0-9]{7,}$ && $event_us =~ ^[0-9]+$ ]] || return 1
   seconds=$(( rt_us / 1000000 ))
 
+  # Systemd's notice has no victim PID. Use only a single nearby, unused record.
   for (( attempt = 1; attempt <= kernel_record_tries; attempt++ )); do
-    while IFS= read -r line; do
-      [[ $line == *"oom-kill:constraint="* && $line == *"task_memcg="*"/$unit"[/,]* ]] || continue
+    record_us=0
+    while IFS=$'\t' read -r stamp line; do
+      [[ $stamp =~ ^[0-9]+$ && $line == "oom-kill:constraint="*",task_memcg="* ]] || continue
+      (( stamp > last_container_oom_record && stamp >= event_us - 1000000 && stamp <= event_us + 1000000 )) || continue
+      task_memcg=${line#*,task_memcg=}
+      [[ ${task_memcg%%,*}/ == *"/$unit/"* ]] || continue
+
+      (( record_us == 0 )) || return 1
       constraint=${line#*oom-kill:constraint=}
       constraint=${constraint%%,*}
-      oom_memcg=""
-      if [[ $line == *",oom_memcg="* ]]; then
-        oom_memcg=${line#*,oom_memcg=}
-        oom_memcg=${oom_memcg%%,*}
-      fi
-    done < <(journalctl -k -o cat --no-pager --since "@$(( seconds - 60 ))" --until "@$(( seconds + 5 ))" 2>/dev/null)
+      [[ $constraint == "CONSTRAINT_MEMCG" && $line == *",oom_memcg="* ]] || return 1
+      oom_memcg=${line#*,oom_memcg=}
+      [[ ${oom_memcg%%,*}/ == *"/$unit/"* ]] || return 1
+      record_us=$stamp
+    done < <(
+      journalctl -b -k --no-pager --since "@$(( seconds - 2 ))" --until "@$(( seconds + 2 ))" \
+        --grep='^oom-kill:constraint=' -o json --output-fields=MESSAGE 2>/dev/null |
+        jq -r '[.__MONOTONIC_TIMESTAMP, .MESSAGE] | @tsv'
+    )
 
-    [[ -n $constraint ]] && break
+    # Give a conflicting kernel record time to arrive before suppressing a toast.
     (( attempt < kernel_record_tries )) && sleep 0.5
   done
 
-  [[ $constraint == "CONSTRAINT_MEMCG" && $oom_memcg/ == *"/$unit/"* ]]
+  (( record_us > 0 )) || return 1
+  last_container_oom_record=$record_us
 }
 
 announce_oom() {
@@ -198,7 +210,7 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us event_us < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -212,7 +224,8 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
+              (.COREDUMP_TIMESTAMP | field),
+              (.__MONOTONIC_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
     )
 
     # Only this user's events; a daemon dying is a sysadmin's problem.
@@ -225,7 +238,7 @@ journalctl -f -n 0 -o json \
       [[ $user_unit == *.slice ]] && continue
 
       # A container that hit its own memory limit is not the system running out.
-      if [[ $msg_id == $OOM_KILL_MESSAGE_ID ]] && container_hit_own_limit "$user_unit" "$rt_us"; then
+      if [[ $msg_id == $OOM_KILL_MESSAGE_ID ]] && container_hit_own_limit "$user_unit" "$rt_us" "$event_us"; then
         continue
       fi
 
