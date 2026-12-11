@@ -36,6 +36,47 @@ local function file_exists(path)
   return false
 end
 
+local function read_file(path)
+  local file = io.open(path, "rb")
+  if not file then
+    return nil
+  end
+  local content = file:read("*a")
+  file:close()
+  return content
+end
+
+-- Where nested() reads this process's launch environment and cgroup.
+o.proc_self = o.proc_self or "/proc/self"
+
+local nested
+
+-- Whether this Hyprland runs inside another compositor rather than as the
+-- session's own: started with a WAYLAND_DISPLAY already set, and not as uwsm's
+-- wayland-wm@ compositor unit. A nested instance must not start session
+-- services or export its WAYLAND_DISPLAY and DISPLAY to systemd and D-Bus,
+-- where they would replace the parent session's and go stale when it exits.
+-- Read from /proc/self/environ, the environment Hyprland was started with:
+-- os.getenv already sees the WAYLAND_DISPLAY Hyprland set for its own socket.
+function o.nested()
+  if nested == nil then
+    local cgroup = read_file(o.proc_self .. "/cgroup") or ""
+    local environ = read_file(o.proc_self .. "/environ") or ""
+    local parent_display = false
+    local start = 1
+    while start <= #environ do
+      local stop = environ:find("\0", start, true) or (#environ + 1)
+      local entry = environ:sub(start, stop - 1)
+      if entry:sub(1, 16) == "WAYLAND_DISPLAY=" and #entry > 16 then
+        parent_display = true
+      end
+      start = stop + 1
+    end
+    nested = parent_display and not cgroup:find("/wayland%-wm@[^/\n]*%.service")
+  end
+  return nested
+end
+
 -- Hyprland reaps its own children, so os.execute() can't retrieve an exit status
 -- from inside the compositor. Read a marker off stdout instead.
 function o.shell_succeeds(command)
@@ -228,6 +269,10 @@ function o.launch_terminal()
 end
 
 function o.exec_on_start(command)
+  -- User start-ups belong to the session, not to a nested Hyprland in it.
+  if o.nested() then
+    return
+  end
   hl.on("hyprland.start", function()
     hl.exec_cmd(command)
   end)

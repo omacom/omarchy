@@ -367,3 +367,56 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# A Hyprland started inside the session (its launch environment already has a
+# WAYLAND_DISPLAY, and it isn't uwsm's wayland-wm@ unit) must not export its
+# display to systemd and D-Bus or start the session's services. The session's
+# own compositor does, as does one that inherits a stale WAYLAND_DISPLAY from
+# the user manager but runs as the wayland-wm@ unit.
+startup_commands() {
+  local proc="$tmpdir/proc-$1"
+  mkdir -p "$proc"
+  printf '%b' "$2" >"$proc/environ"
+  printf '%s\n' "$3" >"$proc/cgroup"
+  OMARCHY_PROC_SELF="$proc" OMARCHY_REGION_FILE="$tmpdir/no-region" HOME="$tmpdir/home" XDG_CONFIG_HOME="$tmpdir/home/.config" XDG_STATE_HOME="$tmpdir/home/.local/state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+o = { proc_self = os.getenv("OMARCHY_PROC_SELF") }
+local start_fns = {}
+local function proxy()
+  return setmetatable({}, {
+    __index = function(self, key) local value = proxy(); rawset(self, key, value); return value end,
+    __call = function() return {} end,
+  })
+end
+hl = setmetatable({
+  dsp = proxy(),
+  on = function(event, fn) if event == "hyprland.start" then table.insert(start_fns, fn) end end,
+  exec_cmd = function(command) print(command) end,
+  get_config = function() return nil end,
+  get_active_window = function() return nil end,
+}, { __index = function() return function() return {} end end })
+require("default.hypr.omarchy")
+o.exec_on_start("user-startup")
+for _, fn in ipairs(start_fns) do fn() end
+LUA
+}
+
+session_cgroup="0::/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service"
+terminal_cgroup="0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-Alacritty@abc.service"
+
+nested=$(startup_commands nested 'HOME=/home/u\0WAYLAND_DISPLAY=wayland-1\0DISPLAY=:0\0' "$terminal_cgroup") ||
+  fail "a nested Hyprland loads its config" "$nested"
+! grep -q "dbus-update-activation-environment" <<<"$nested" ||
+  fail "a nested Hyprland leaves the session's activation environment alone" "$nested"
+! grep -qE "omarchy-launch-shell|omarchy-drive-automount|omarchy-browser-prewarm|user-startup" <<<"$nested" ||
+  fail "a nested Hyprland starts none of the session's services" "$nested"
+
+for case in "session|HOME=/home/u\0|$terminal_cgroup" "unit|HOME=/home/u\0WAYLAND_DISPLAY=wayland-1\0|$session_cgroup"; do
+  IFS='|' read -r name environ cgroup <<<"$case"
+  own=$(startup_commands "$name" "$environ" "$cgroup") || fail "the session's Hyprland loads its config ($name)" "$own"
+  grep -qx "dbus-update-activation-environment --systemd --all" <<<"$own" ||
+    fail "the session's Hyprland exports its environment ($name)" "$own"
+  grep -qx "omarchy-launch-shell" <<<"$own" && grep -qx "user-startup" <<<"$own" ||
+    fail "the session's Hyprland starts the shell and user start-ups ($name)" "$own"
+done
+pass "a nested Hyprland skips the session's autostart and keeps the parent's activation environment"
