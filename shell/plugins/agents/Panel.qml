@@ -2243,8 +2243,10 @@ Panel {
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
-      onTextKey: function(t) {
+      onTextKey: function(t, modifiers) {
         if (t === "r" || t === "R") root.refreshNow()
+        else if (root.indexShown && (t === "u" || t === "U") && !(modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+          root.toggleUsageMode()
         else if (root.indexShown && t >= "1" && t <= "9" && Number(t) <= root.providers.length) { root.pointerActive = false; root.pointAtProvider(Number(t) - 1) }
       }
 
