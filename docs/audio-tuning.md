@@ -79,6 +79,12 @@ so renaming it silently fails verification), and its output stream sets
 `node.dont-fallback` alongside `node.dont-move`, so WirePlumber cannot link it
 somewhere else when the target sink is absent at host start.
 
+Both filter nodes also set `node.pause-on-idle = false`. The lookahead limiter
+holds its last few milliseconds of audio. A node that pauses as soon as its stream
+stops keeps them and plays them as a short burst of static at the next start.
+With the property set, the filter keeps running until the speaker sink suspends,
+so the limiter drains with silence. The sink still suspends after its idle time.
+
 Gate narrowly and widen as models are validated; a tuning aimed at the wrong
 drivers can sound worse than none and can stress them. When a tuning covers a model
 it was not measured on, say so in `tuning.conf` — the provenance fields are there to
