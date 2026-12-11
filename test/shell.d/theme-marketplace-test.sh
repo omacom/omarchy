@@ -118,6 +118,17 @@ fi
 pass "installing over a symlinked theme is refused"
 rm -f "$MARKETPLACE_THEMES/gamma"
 
+# So is a folder the marketplace did not put there: a clone of the author's own
+# repo, say, with work in it that a reinstall would throw away.
+mkdir -p "$MARKETPLACE_THEMES/gamma"
+printf 'mine\n' >"$MARKETPLACE_THEMES/gamma/colors.toml"
+if omarchy-theme-install gamma >/dev/null 2>&1; then
+  fail "installing over the user's own copy of a theme is refused"
+fi
+assert_equal "the user's own copy is left as it was" \
+  "$(cat "$MARKETPLACE_THEMES/gamma/colors.toml")" "mine"
+rm -rf "$MARKETPLACE_THEMES/gamma"
+
 # A repo that no longer carries the validated commit cannot be installed as if
 # it did: following its branch instead would install code nobody checked.
 missing=$(jq --arg c "0000000000000000000000000000000000000000" \

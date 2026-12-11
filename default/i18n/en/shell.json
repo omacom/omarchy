@@ -755,6 +755,7 @@
     "other": "%1 loops"
   },
   "themeBrowser.noMatches": "Nothing matches those filters.",
+  "themeBrowser.ownCopyNote": "This is your own copy of the theme, so the marketplace leaves it as it is.",
   "themeBrowser.none": "None",
   "themeBrowser.refreshing": "Refreshing catalog…",
   "themeBrowser.remove": "Remove",
@@ -778,6 +779,7 @@
     "one": "%1 wallpaper",
     "other": "%1 wallpapers"
   },
+  "themeBrowser.yourCopy": "Your copy",
   "tray.empty": "No tray items reporting.",
   "tray.help": "Pinned icons stay visible. Hidden icons never show.",
   "tray.hide": "Hide",

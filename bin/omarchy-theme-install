@@ -64,6 +64,14 @@ clone_listed_theme() {
   local url="$1"
   local path="$2"
 
+  # A folder without the marker was not put there by the marketplace: it is a
+  # theme the user cloned, made or installed from a URL, and may hold work of
+  # theirs. Installing by name replaces only what an earlier install left.
+  if [[ ! -L $path && -e $path && ! -f $path/.marketplace ]]; then
+    echo "Error: $path is your own copy of this theme, not one the marketplace installed. Remove it first if you want the marketplace's copy: omarchy theme remove ${path##*/}"
+    return 1
+  fi
+
   clear_theme_path "$path" || return 1
 
   if ! git clone --no-checkout --filter=blob:none -- "$url" "$path"; then

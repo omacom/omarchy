@@ -38,6 +38,11 @@ Item {
   property var themes: []
   property var filtered: []
   property var installedNames: []
+  // Every theme folder there is, the marketplace's and the user's own alike. A
+  // folder without the marketplace's marker is the user's own copy: it can be
+  // used, but the browser never installs over it or removes it.
+  property var localNames: []
+  readonly property string themesDir: Quickshell.env("HOME") + "/.config/omarchy/themes"
   // How many themes each filter would leave, shown beside it.
   property var counts: ({})
   // Mutated in place as tiles arrive one line at a time; bindings depend on the
@@ -184,6 +189,7 @@ Item {
   function refresh(force) {
     root.loading = true
     installedProc.running = true
+    localProc.running = true
 
     if (force === true) {
       root.refreshing = true
@@ -258,7 +264,7 @@ Item {
   function rebuild() {
     var previous = root.current ? root.current.name : ""
     var before = root.selectedIndex
-    root.filtered = ThemeCatalog.filterThemes(root.themes, root.filters, root.installedNames, undefined, root.sort)
+    root.filtered = ThemeCatalog.filterThemes(root.themes, root.filters, root.localNames, undefined, root.sort)
     root.recount()
 
     // Keep the selection on the same theme when it survived the change.
@@ -278,7 +284,7 @@ Item {
 
   function recount() {
     function count(patch) {
-      return ThemeCatalog.countWith(root.themes, root.filters, root.installedNames, patch)
+      return ThemeCatalog.countWith(root.themes, root.filters, root.localNames, patch)
     }
 
     root.counts = {
@@ -370,7 +376,11 @@ Item {
   }
 
   function isInstalled(name) {
-    return root.installedNames.indexOf(name) !== -1
+    return root.localNames.indexOf(name) !== -1 || root.installedNames.indexOf(name) !== -1
+  }
+
+  function isOwnCopy(name) {
+    return root.localNames.indexOf(name) !== -1 && root.installedNames.indexOf(name) === -1
   }
 
   function setSearch(next) {
@@ -450,6 +460,7 @@ Item {
     root.busyKind = ""
     root.busyTitle = ""
     installedProc.running = true
+    localProc.running = true
 
     if (exitCode === 0) {
       if (kind === "install") root.showStatus(I18n.t("themeBrowser.installedStatus").arg(title))
@@ -482,6 +493,19 @@ Item {
       onStreamFinished: {
         root.catalogWarning = String(text || "")
         if (root.statusMessage !== "" && root.fellBackToCache()) root.showStatus(root.cacheFallbackMessage)
+      }
+    }
+  }
+
+  Process {
+    id: localProc
+    command: ["find", root.themesDir, "-mindepth", "1", "-maxdepth", "1", "-printf", "%f\n"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var names = String(text || "").trim()
+        root.localNames = names ? names.split("\n") : []
+        if (root.themes.length > 0) root.rebuild()
       }
     }
   }
@@ -804,6 +828,7 @@ Item {
                 readonly property bool hasCursor: index === root.selectedIndex
                 readonly property bool inUse: root.activeName === modelData.name
                 readonly property bool installed: root.isInstalled(modelData.name)
+                readonly property bool ownCopy: root.isOwnCopy(modelData.name)
 
                 width: root.cellWidth
                 height: root.cellHeight
@@ -866,7 +891,8 @@ Item {
                         anchors.margins: Style.spacing.md
                         visible: cell.inUse || cell.installed
                         glyph: cell.inUse ? "" : root.glyphCheck
-                        label: cell.inUse ? I18n.t("themeBrowser.badgeInUse") : I18n.t("themeBrowser.installed")
+                        label: cell.inUse ? I18n.t("themeBrowser.badgeInUse")
+                          : cell.ownCopy ? I18n.t("themeBrowser.yourCopy") : I18n.t("themeBrowser.installed")
                         filled: cell.inUse
                       }
                     }
@@ -1241,10 +1267,22 @@ Item {
                   ActionButton {
                     id: removeButton
                     width: (parent.width - parent.spacing) / 2
-                    visible: root.currentState === "installed"
+                    visible: root.currentState === "installed" && !root.isOwnCopy(root.current.name)
                     label: I18n.t("themeBrowser.remove")
                     onPicked: root.runOnCurrent("remove")
                   }
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  width: parent.width
+                  visible: root.current !== null && root.isOwnCopy(root.current.name)
+                  wrapMode: Text.WordWrap
+                  text: I18n.t("themeBrowser.ownCopyNote")
+                  color: root.foreground
+                  opacity: 0.6
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.bodySmall
                 }
               }
 
