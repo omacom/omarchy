@@ -163,9 +163,51 @@ function passes(theme, filters, installed, today) {
   return true
 }
 
+// The orders the browser offers, in the order its sort control cycles them.
+var SORTS = ["featured", "newest", "stars", "name"]
+
+function nextSort(sort) {
+  var i = SORTS.indexOf(sort)
+  return SORTS[(i + 1) % SORTS.length]
+}
+
+function sortLabel(sort, tr) {
+  var t = translator(tr)
+  if (sort === "newest") return t("themeBrowser.sortNewest", "Newest")
+  if (sort === "stars") return t("themeBrowser.sortStars", "Most starred")
+  if (sort === "name") return t("themeBrowser.sortName", "A\u2013Z")
+  return t("themeBrowser.sortFeatured", "Featured first")
+}
+
+function byTitle(a, b) {
+  var x = a.title.toLowerCase()
+  var y = b.title.toLowerCase()
+  return x < y ? -1 : x > y ? 1 : 0
+}
+
 // Featured first on an unsearched list; once someone is typing, plain
-// alphabetical is easier to scan.
-function filterThemes(themes, filters, installedNames, today) {
+// alphabetical is easier to scan. The other orders hold whatever the search.
+function compareFor(sort, searching) {
+  if (sort === "newest") return function(a, b) { return a.addedAt < b.addedAt ? 1 : a.addedAt > b.addedAt ? -1 : byTitle(a, b) }
+  if (sort === "stars") return function(a, b) { return (b.stars - a.stars) || byTitle(a, b) }
+  if (sort === "name") return byTitle
+  return function(a, b) {
+    if (!searching && a.featured !== b.featured) return a.featured ? -1 : 1
+    return byTitle(a, b)
+  }
+}
+
+// How many themes would show with `patch` laid over the current filters: the
+// number beside each filter, so a reader can see what turning it on leaves.
+function countWith(themes, filters, installedNames, patch, today) {
+  var next = {}
+  var k
+  for (k in filters) next[k] = filters[k]
+  for (k in patch) next[k] = patch[k]
+  return filterThemes(themes, next, installedNames, today).length
+}
+
+function filterThemes(themes, filters, installedNames, today, sort) {
   var needle = String(filters.search || "").trim().toLowerCase()
   var installed = {}
   var list = installedNames || []
@@ -180,10 +222,7 @@ function filterThemes(themes, filters, installedNames, today) {
     out.push(themes[i])
   }
 
-  out.sort(function(a, b) {
-    if (!needle && a.featured !== b.featured) return a.featured ? -1 : 1
-    return a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1
-  })
+  out.sort(compareFor(sort, needle !== ""))
 
   return out
 }
@@ -211,7 +250,11 @@ if (typeof module !== "undefined") {
   module.exports = {
     NEW_WINDOW_DAYS: NEW_WINDOW_DAYS,
     TOGGLES: TOGGLES,
+    SORTS: SORTS,
     toggleLabel: toggleLabel,
+    nextSort: nextSort,
+    sortLabel: sortLabel,
+    countWith: countWith,
     emptyFilters: emptyFilters,
     filtersFromPayload: filtersFromPayload,
     toggleFilter: toggleFilter,

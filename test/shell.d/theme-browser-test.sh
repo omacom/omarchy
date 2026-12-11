@@ -77,6 +77,20 @@ assertEqual(names(Catalog.filterThemes(themes, { ...empty, onlyNew: true }, [], 
 assertEqual(names(Catalog.filterThemes(themes, { ...empty, installed: true }, ['beta'], today)), 'beta',
   'installed reads the names the markers carry')
 
+// A chosen order holds over the featured-first default.
+const betaFeatured = themes.map(t => ({ ...t, featured: t.name === 'beta' }))
+assertEqual(names(Catalog.filterThemes(betaFeatured, empty, [], today)), 'beta alpha',
+  'the default order puts the featured theme first')
+assertEqual(names(Catalog.filterThemes(betaFeatured, empty, [], today, 'stars')), 'alpha beta',
+  'sorting by stars ignores which theme is featured')
+assertEqual(Catalog.nextSort('name'), 'featured', 'the sort control cycles back to the start')
+
+// The number beside a filter is what turning it on would leave, given the rest.
+assertEqual(Catalog.countWith(themes, { ...empty, featured: true }, [], { light: true }, today), 0,
+  'a filter count respects the filters already on')
+assertEqual(Catalog.countWith(themes, { ...empty, light: true }, [], { light: false, dark: false }, today), 2,
+  'the All count lifts the mode filter')
+
 // The toggles are independent, which is what lets the command line pass a
 // combination the overlay can also express.
 const darkFeatured = { ...empty, dark: true, featured: true }
