@@ -28,6 +28,10 @@ readonly dedupe_seconds=${OMARCHY_CRASH_DEDUPE_SECONDS:-60}
 # process) often trap and dump core right afterward.
 readonly oom_grace_seconds=${OMARCHY_OOM_CRASH_GRACE_SECONDS:-15}
 
+# How often to look for the kernel's oom-kill record of a container kill, half a
+# second apart: systemd can journal the unit's OOM event before the kernel line.
+readonly kernel_record_tries=${OMARCHY_OOM_KERNEL_RECORD_TRIES:-4}
+
 # Extended regex of process names never worth announcing.
 readonly ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
 
@@ -128,6 +132,38 @@ oom_unit_survived() {
   [[ $policy == "continue" && $state == "active" ]]
 }
 
+# A container (podman's libpod-*.scope, rootless docker's docker-*.scope)
+# started with a memory limit of its own is killed inside that limit by design,
+# while the desktop has memory to spare. The kernel's oom-kill record says which
+# limit was hit: CONSTRAINT_MEMCG with oom_memcg inside the container's scope.
+# A system-wide OOM that picked a process in a container, a limit above it, or
+# no record at all (no right to read the kernel log) is still announced.
+container_hit_own_limit() {
+  local unit=$1 rt_us=$2 line constraint="" oom_memcg="" attempt seconds
+
+  [[ $unit =~ ^(libpod|docker)-[0-9a-f]{12,}\.scope$ ]] || return 1
+  [[ $rt_us =~ ^[0-9]{7,}$ ]] || return 1
+  seconds=$(( rt_us / 1000000 ))
+
+  for (( attempt = 1; attempt <= kernel_record_tries; attempt++ )); do
+    while IFS= read -r line; do
+      [[ $line == *"oom-kill:constraint="* && $line == *"task_memcg="*"/$unit"[/,]* ]] || continue
+      constraint=${line#*oom-kill:constraint=}
+      constraint=${constraint%%,*}
+      oom_memcg=""
+      if [[ $line == *",oom_memcg="* ]]; then
+        oom_memcg=${line#*,oom_memcg=}
+        oom_memcg=${oom_memcg%%,*}
+      fi
+    done < <(journalctl -k -o cat --no-pager --since "@$(( seconds - 60 ))" --until "@$(( seconds + 5 ))" 2>/dev/null)
+
+    [[ -n $constraint ]] && break
+    (( attempt < kernel_record_tries )) && sleep 0.5
+  done
+
+  [[ $constraint == "CONSTRAINT_MEMCG" && $oom_memcg/ == *"/$unit/"* ]]
+}
+
 announce_oom() {
   local app_name=$1 survived=${2:-0} body
 
@@ -187,6 +223,11 @@ journalctl -f -n 0 -o json \
       # Kernel OOM events can propagate to parent slices; notify only for the
       # killed unit itself.
       [[ $user_unit == *.slice ]] && continue
+
+      # A container that hit its own memory limit is not the system running out.
+      if [[ $msg_id == $OOM_KILL_MESSAGE_ID ]] && container_hit_own_limit "$user_unit" "$rt_us"; then
+        continue
+      fi
 
       now=$EPOCHSECONDS
       last_oom_at=$now

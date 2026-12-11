@@ -57,9 +57,15 @@ JOURNAL_ENTRIES="$TMPDIR/journal-entries"
 
 mkdir -p "$watch_bin" "$watch_home"
 
+# The watcher follows the journal for events and reads the kernel log (-k) to
+# tell a container's own memory limit from a system-wide OOM.
 cat >"$watch_bin/journalctl" <<'SH'
 #!/bin/bash
-cat "$JOURNAL_ENTRIES"
+if [[ " $* " == *" -k "* ]]; then
+  cat "${KERNEL_ENTRIES:-/dev/null}"
+else
+  cat "$JOURNAL_ENTRIES"
+fi
 SH
 
 cat >"$watch_bin/omarchy-default-agent" <<'SH'
@@ -476,3 +482,56 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+# A container started with a memory limit of its own (podman run --memory,
+# rootless docker) is killed inside that limit by design; the desktop has memory
+# to spare, so an "Out of memory" toast would be a false alarm. The kernel's
+# oom-kill record tells the cases apart: CONSTRAINT_MEMCG with oom_memcg inside
+# the container's own scope.
+pod='libpod-83478dd7588e77cfea24d06ea84180833d78ffb8bf1a57796589402d9ce6c2af.scope'
+pod_cgroup="/user.slice/user-$UID.slice/user@$UID.service/user.slice/$pod"
+KERNEL_ENTRIES="$TMPDIR/kernel-entries"
+
+kernel_oom() {
+  local constraint="$1" oom_memcg="$2"
+
+  printf 'oom-kill:constraint=%s,nodemask=(null),cpuset=user.slice,mems_allowed=0,%s,task_memcg=%s/container,task=php,pid=506787,uid=%s\n' \
+    "$constraint" "$oom_memcg" "$pod_cgroup" "$UID" >"$KERNEL_ENTRIES"
+}
+
+run_container_oom() {
+  reset_entries
+  oom_entry "$pod" fe6faa94e7774663a0da52717891d8ef 1797010456259430
+  OMARCHY_OOM_KERNEL_RECORD_TRIES=1 KERNEL_ENTRIES="$KERNEL_ENTRIES" \
+    XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+}
+
+kernel_oom CONSTRAINT_MEMCG "oom_memcg=$pod_cgroup"
+run_container_oom
+! grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a container killed inside its own memory limit is not announced as the system running out of memory" "$(cat "$NOTIFY_LOG")"
+
+kernel_oom CONSTRAINT_NONE "global_oom"
+run_container_oom
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a system-wide OOM kill that picked a process in a container is still announced" "$(cat "$NOTIFY_LOG")"
+
+kernel_oom CONSTRAINT_MEMCG "oom_memcg=/user.slice/user-$UID.slice/user@$UID.service/user.slice"
+run_container_oom
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a container killed by a limit above it (a slice) is still announced" "$(cat "$NOTIFY_LOG")"
+
+: >"$KERNEL_ENTRIES"
+run_container_oom
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a container OOM kill without a readable kernel record is still announced" "$(cat "$NOTIFY_LOG")"
+
+reset_entries
+oom_entry 'app-Hyprland-spotify-1234abcd.scope' fe6faa94e7774663a0da52717891d8ef 1797010456259430
+printf 'oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=user.slice,mems_allowed=0,oom_memcg=/user.slice/user-%s.slice/user@%s.service/app.slice/app-Hyprland-spotify-1234abcd.scope,task_memcg=/user.slice/user-%s.slice/user@%s.service/app.slice/app-Hyprland-spotify-1234abcd.scope,task=spotify,pid=4242,uid=%s\n' \
+  "$UID" "$UID" "$UID" "$UID" "$UID" >"$KERNEL_ENTRIES"
+OMARCHY_OOM_KERNEL_RECORD_TRIES=1 KERNEL_ENTRIES="$KERNEL_ENTRIES" \
+  XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+grep -Fq "Closed spotify to free memory" "$NOTIFY_LOG" ||
+  fail "an app scope that hits a memory limit of its own is still announced" "$(cat "$NOTIFY_LOG")"
+pass "a container killed inside its own memory limit is not announced; system-wide, slice-limit, unrecorded and app OOM kills still are"
