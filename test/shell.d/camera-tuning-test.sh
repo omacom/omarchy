@@ -322,4 +322,47 @@ grep -qx "v4l2-ctl -d $work/dev/v4l-subdev25 -c digital_gain=2048" "$CALLS" ||
 ! grep -q "v4l-subdev26" "$CALLS" ||
   fail "relay leaves non-matching subdevs untouched"
 
+# 9. A tuning from a package (absolute ipa_dir) and libcamera's own contrast
+sl8_conf="$ROOT/default/camera/tunings/microsoft-surface-laptop-8/tuning.conf"
+mkdir -p "$work/omarchy/default/camera/tunings/microsoft-surface-laptop-8"
+sed -e "s|^camera_dt_node=.*|camera_dt_node=\"$work/dt/camera10\"|" \
+  -e "s|^ipa_dir=.*|ipa_dir=\"$work/pkg/ipa\"|" \
+  "$sl8_conf" >"$work/omarchy/default/camera/tunings/microsoft-surface-laptop-8/tuning.conf"
+for compatible in microsoft,surface-laptop-8-13p8 microsoft,surface-laptop-8-15; do
+  [[ $(MOCK_DT_MATCH="$compatible" run_tuning match) == */microsoft-surface-laptop-8 ]] ||
+    fail "$compatible matches the Surface Laptop 8 tuning"
+done
+
+MOCK_DT_MATCH="microsoft,surface-laptop-8-13p8" run_tuning on >/dev/null
+sl8_env="$work/config/omarchy/camera-relay.env"
+grep -qx "SHIPPED_IPA_DIR=$work/pkg/ipa" "$sl8_env" ||
+  fail "an absolute ipa_dir is used as it is, even before the package is installed"
+grep -qx "BASE_CONTRAST=1.14" "$sl8_env" || fail "base_contrast persists to camera-relay.env"
+MOCK_DT_MATCH="asus,zenbook-a14-ux3407na" run_tuning on >/dev/null
+! grep -q "^BASE_CONTRAST=" "$sl8_env" || fail "tunings without base_contrast leave it out of camera-relay.env"
+MOCK_DT_MATCH="microsoft,surface-laptop-8-13p8" run_tuning on >/dev/null
+
+cat >"$work/bin/mock-daemon" <<'SH'
+#!/bin/bash
+printf 'LIBCAMERA_IPA_CONFIG_PATH=%s\nBASE_CONTRAST=%s\n' "${LIBCAMERA_IPA_CONFIG_PATH:-}" "${BASE_CONTRAST:-}" >"$MOCK_RELAY_OUT"
+SH
+chmod +x "$work/bin/mock-daemon"
+run_daemon() {
+  PATH="$work/bin:$PATH" \
+    XDG_CONFIG_HOME="$work/config" \
+    OMARCHY_V4L_VIRTUAL_PATH="$work/v4l" \
+    OMARCHY_V4L_CLASS_PATH="$work/v4l-class" \
+    OMARCHY_DEV_PATH="$work/dev" \
+    OMARCHY_CAMERA_RELAY_DAEMON="$work/bin/mock-daemon" \
+    "$ROOT/bin/omarchy-camera-relay"
+}
+run_daemon
+grep -qx "LIBCAMERA_IPA_CONFIG_PATH=$work/config/omarchy/camera/ipa" "$MOCK_RELAY_OUT" ||
+  fail "the relay leaves out a package tuning that is not installed"
+grep -qx "BASE_CONTRAST=1.14" "$MOCK_RELAY_OUT" || fail "the relay passes base_contrast to the daemon"
+mkdir -p "$work/pkg/ipa/softisp"
+run_daemon
+grep -qx "LIBCAMERA_IPA_CONFIG_PATH=$work/config/omarchy/camera/ipa:$work/pkg/ipa" "$MOCK_RELAY_OUT" ||
+  fail "the relay uses the package tuning once it is installed, after the user's"
+
 echo "ok - omarchy-camera-tuning userland relay, overrides, IPA precedence, and lifecycle"
