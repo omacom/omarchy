@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodically recompress huge and cold idle zram0 pages
+ConditionPathExists=/sys/block/zram0/recompress
+
+[Timer]
+OnStartupSec=15min
+OnUnitActiveSec=15min
+RandomizedDelaySec=2min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

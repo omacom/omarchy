@@ -1,0 +1,12 @@
+[Unit]
+Description=Recompress huge and cold idle zram0 pages with secondary algorithm
+ConditionPathExists=/sys/block/zram0/recompress
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
+RuntimeDirectory=omarchy-zram-recompress
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/omarchy-zram-recompress

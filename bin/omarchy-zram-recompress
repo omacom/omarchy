@@ -1,0 +1,48 @@
+#!/bin/bash
+
+# Recompress huge (primary-incompressible) and cold idle zram pages with the
+# kernel's registered secondary algorithm (CONFIG_ZRAM_MULTI_COMP).
+#
+# On the first run after boot, only huge pages are recompressed and all current
+# pages are marked idle. On subsequent runs, pages that stayed untouched since
+# the previous run are also recompressed via type=idle before re-arming.
+
+set -euo pipefail
+
+if (( $# > 0 )); then
+  echo "Usage: $(basename "$0")" >&2
+  exit 2
+fi
+
+sysfs=${OMARCHY_ZRAM_SYSFS:-/sys/block/zram0}
+state_dir=${OMARCHY_ZRAM_STATE_DIR:-/run/omarchy-zram-recompress}
+idle_stamp="$state_dir/idle-armed"
+
+if [[ ! -f $sysfs/recomp_algorithm || ! -e $sysfs/recompress ]]; then
+  exit 0
+fi
+
+# Wait until a secondary algorithm is actually registered (e.g. "#1: zstd").
+# Before a host reboots onto the updated zram-generator config, this file is
+# empty and writing to recompress would fail with EINVAL.
+if ! grep -Eq '^#[0-9]+:' "$sysfs/recomp_algorithm" 2>/dev/null; then
+  exit 0
+fi
+
+if [[ -f $sysfs/mm_stat ]]; then
+  read -r orig_data_size _ <"$sysfs/mm_stat" 2>/dev/null || orig_data_size=0
+  if [[ ! $orig_data_size =~ ^[0-9]+$ ]] || (( orig_data_size == 0 )); then
+    exit 0
+  fi
+fi
+
+printf 'type=huge\n' >"$sysfs/recompress"
+
+if [[ -e $sysfs/idle ]]; then
+  if [[ -f $idle_stamp ]]; then
+    printf 'type=idle\n' >"$sysfs/recompress"
+  fi
+  printf 'all\n' >"$sysfs/idle"
+  mkdir -p "$state_dir"
+  : >"$idle_stamp"
+fi

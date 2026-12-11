@@ -17,9 +17,11 @@
 #   Inert unless systemd-oomd runs (install/config/enable-services.sh,
 #   migration 1785424256).
 # default/systemd/zram-generator.conf.d/90-omarchy.conf,
+# etc/systemd/system/omarchy-zram-recompress.{service,timer},
 # etc/sysctl.d/99-omarchy-sysctl.conf, etc/tmpfiles.d/omarchy-zswap.conf
 #   Swap on zram everywhere: the installer provides zram-generator on x86_64,
-#   install/omarchy-aarch64.packages on aarch64.
+#   install/omarchy-aarch64.packages on aarch64. zram recompression gates at
+#   runtime on /sys/block/zram0/recompress and a registered secondary algorithm.
 # etc/modprobe.d/omarchy-usb-autosuspend.conf
 #   Applies where usbcore is a module; a kernel that builds it in ignores it.
 # etc/tmpfiles.d/omarchy-intel-hwp-boost.conf
