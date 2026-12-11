@@ -17,20 +17,21 @@ if [[ ! -r /proc/cpuinfo ]] ||
 fi
 
 omarchy-pkg-present omarchy-mac-boot || exit 0
+[[ $(omarchy-mac-kernel 2>/dev/null || true) == "linux-aurora" ]] || exit 0
+
+grub_defaults=/etc/default/grub
+[[ -r $grub_defaults ]] || exit 0
 
 grub_leaf=/usr/lib/omarchy-mac/boot/setup/grub-console.sh
 if [[ ! -r $grub_leaf ]] || ! grep -Fq 'arm64.nosme' "$grub_leaf"; then
   if [[ ${OMARCHY_UPGRADE_TO_QUATTRO_LIVE:-0} == "1" ]]; then
+    # The live upgrader requires an empty migration queue. Publish the boot
+    # package first, since this skip marks the migration complete for the user.
     exit 0
   fi
   echo "Waiting for omarchy-mac-boot to ship arm64.nosme default support" >&2
   exit 75
 fi
-
-[[ $(omarchy-mac-kernel 2>/dev/null || true) == "linux-aurora" ]] || exit 0
-
-grub_defaults=/etc/default/grub
-[[ -r $grub_defaults ]] || exit 0
 
 was_pending=0
 [[ ! -e $pending_marker ]] || was_pending=1
