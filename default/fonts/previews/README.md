@@ -1,10 +1,10 @@
 # Menu font specimens
 
-These are modified, printable-ASCII subsets of regular Nerd Fonts (the original six are from v3.4.0). They are used only for menu previews, not installed as system fonts. All family, full, unique, and PostScript names are changed to private `Omarchy Preview` variants to avoid collisions and reserved font names. Copyright and license records are retained in the fonts.
+These are modified, printable-ASCII subsets of regular Nerd Fonts (the original six are from Nerd Fonts v3.4.0; Maple Mono NF CN is from Maple Mono v7.9). They are used only for menu previews, not installed as system fonts. All family, full, unique, and PostScript names are changed to private `Omarchy Preview` variants to avoid collisions and reserved font names. Copyright and license records are retained in the fonts.
 
 Each font's original license accompanies it as `<key>.LICENSE`; the full Apache 2.0 license for Meslo is also included as `APACHE-2.0.txt`. These font assets retain their respective licenses, independently of Omarchy's software license. The modifications are ASCII subsetting and renaming; no glyph outlines were intentionally changed.
 
-`sources.json` configures each upstream font/license URL or archive member and records the source-font SHA-256, original family, and preview family. The Cascadia font comes from the named regular-font member of its release archive; the remaining original fonts come from the tagged source tree.
+`sources.json` configures each upstream font/license URL or archive member and records the source-font SHA-256, original family, and preview family. The Cascadia and Maple fonts come from the named regular-font member of their release archives (tar or zip); the remaining fonts come from the tagged source tree.
 
 Regenerate from the repository root with:
 

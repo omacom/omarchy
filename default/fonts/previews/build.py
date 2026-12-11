@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import tarfile
 from urllib.request import urlopen
+import zipfile
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
@@ -22,6 +23,10 @@ def download(url):
 
 def source_data(source):
   data = download(source["url"])
+  if "archiveMember" in source and zipfile.is_zipfile(io.BytesIO(data)):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+      # Read named members only; never extract archive paths to disk.
+      return archive.read(source["archiveMember"]), archive.read(source["licenseMember"])
   if "archiveMember" in source:
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
       # Read named members only; never extract archive paths to disk.

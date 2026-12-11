@@ -41,5 +41,13 @@
     "sourceSha256": "208be07f3155b7f1d0b33deaff4d675ae1fa1f59fb7d660b39279e21bcecf06a",
     "sourceFamily": "Iosevka Nerd Font Mono",
     "previewFamily": "Omarchy Preview iosevka"
+  },
+  "maple": {
+    "url": "https://github.com/subframe7536/maple-font/releases/download/v7.9/MapleMono-NF-CN.zip",
+    "archiveMember": "MapleMono-NF-CN-Regular.ttf",
+    "licenseMember": "LICENSE.txt",
+    "previewFamily": "Omarchy Preview maple",
+    "sourceSha256": "bb8e8e8c263896f42555107202f1847f7a42c340a3e532df9c4d585c9794411c",
+    "sourceFamily": "Maple Mono NF CN"
   }
 }
