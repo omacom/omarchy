@@ -3567,9 +3567,11 @@ Item {
           return
         }
 
+        var panelWasOpen = slot.panelOpen
         if (!root.pressModuleClickTarget(slot, mouse.button, mouse.x, mouse.y)) {
           mouse.accepted = false
-        } else if (slot.window && slot.window.noteInteraction) {
+        } else if (slot.window && slot.window.noteInteraction &&
+            BarModel.shouldNoteInteraction(slot.window.autohide, panelWasOpen, slot.panelOpen)) {
           slot.window.noteInteraction()
         }
       }

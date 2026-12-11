@@ -23,6 +23,10 @@ function shouldTuckAfterDelay(autohide, interactionPending, barHovered, edgeHove
   return autohide === true && (interactionPending === true || (barHovered !== true && edgeHovered !== true))
 }
 
+function shouldNoteInteraction(autohide, panelWasOpen, panelIsOpen) {
+  return autohide === true && panelWasOpen !== true && panelIsOpen === true
+}
+
 function entrySettings(entry) {
   if (!isPlainObject(entry)) return {}
   var copy = {}
@@ -713,6 +717,7 @@ if (typeof module !== "undefined") {
     sections: sections,
     shouldTuck: shouldTuck,
     shouldTuckAfterDelay: shouldTuckAfterDelay,
+    shouldNoteInteraction: shouldNoteInteraction,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,
     entryId: entryId,
