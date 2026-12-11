@@ -1241,6 +1241,9 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
+  "remove.service.ssh-agent": {
+    "label": "SSH Agent"
+  },
   "remove.ai.desktop.amp": {
     "label": "Amp Desktop"
   },
