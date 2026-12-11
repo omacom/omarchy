@@ -233,15 +233,13 @@ grep -q "$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png" <<<"$
   fail "background switcher --print-rows prints the current theme's backgrounds" "$bg_rows"
 pass "background switcher --print-rows prints the current theme's backgrounds"
 
-# The theme switcher previews a theme by its first background and rebuilds the
-# previews only when a folder in its signature changes. Renaming a background
-# changes the backgrounds folder, not the theme's, and left a dangling preview.
+# Keep both folder mtimes within the same second to exercise a quick rename.
 theme_home="$tmp/theme-home"
 theme_root="$tmp/theme-root"
 theme_backgrounds="$theme_home/.config/omarchy/themes/zz-test/backgrounds"
 mkdir -p "$theme_backgrounds" "$theme_root/themes/bundled"
 printf 'bg' >"$theme_backgrounds/1-a.jpg"
-touch -d '1 minute ago' "$theme_backgrounds"
+touch -m -d '2020-01-01 00:00:00.1 UTC' "$theme_backgrounds"
 theme_rows() {
   HOME="$theme_home" OMARCHY_PATH="$theme_root" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$cache_home" \
     "$ROOT/bin/omarchy-theme-switcher" --print-rows
@@ -250,6 +248,7 @@ theme_previews="$cache_home/omarchy/theme-selector/previews"
 grep -q "$theme_previews/zz-test.jpg" <<<"$(theme_rows)" || fail "theme switcher previews a user theme by its first background"
 
 mv "$theme_backgrounds/1-a.jpg" "$theme_backgrounds/1-b.jpg"
+touch -m -d '2020-01-01 00:00:00.2 UTC' "$theme_backgrounds"
 theme_rows=$(theme_rows)
 grep -q "$theme_previews/zz-test.jpg" <<<"$theme_rows" || fail "theme switcher keeps a theme whose background was renamed" "$theme_rows"
 [[ $(readlink "$theme_previews/zz-test.jpg") == "$theme_backgrounds/1-b.jpg" ]] ||
