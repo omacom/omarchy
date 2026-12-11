@@ -1,10 +1,22 @@
 [Icon Theme]
 Name=Omarchy
-Comment=Omarchy application icons
+Comment=Omarchy icons for applications, files, and folders
 Inherits=hicolor
-Directories=scalable/apps
+Directories=scalable/apps,scalable/places,scalable/mimetypes
 
 [scalable/apps]
+Size=48
+Type=Scalable
+MinSize=16
+MaxSize=512
+
+[scalable/places]
+Size=48
+Type=Scalable
+MinSize=16
+MaxSize=512
+
+[scalable/mimetypes]
 Size=48
 Type=Scalable
 MinSize=16
