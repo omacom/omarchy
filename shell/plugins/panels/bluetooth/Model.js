@@ -99,26 +99,8 @@ function deviceRow(d) {
   }
 }
 
-// Keeps rows already listed in `order` where they are and appends the rest by
-// label. An empty order is just the sort.
-function sortedWithPinnedOrder(devices, order) {
-  var rank = {}
-  for (var i = 0; i < order.length; i++) rank[order[i]] = i
-
-  var pinned = []
-  var arrived = []
-  for (var j = 0; j < devices.length; j++) {
-    if (rank[rowKey(devices[j])] === undefined) arrived.push(devices[j])
-    else pinned.push(devices[j])
-  }
-
-  pinned.sort(function(a, b) { return rank[rowKey(a)] - rank[rowKey(b)] })
-  return pinned.concat(sortedByLabel(arrived))
-}
-
-function deviceLists(devices, pinnedOrder) {
+function deviceLists(devices) {
   var values = toArray(devices)
-  var order = pinnedOrder || []
   var connected = []
   var known = []
   var discovered = []
@@ -142,8 +124,8 @@ function deviceLists(devices, pinnedOrder) {
   // Connected devices render above the scroll area, not in the pinned list.
   return {
     connected: sortedByLabel(connected),
-    known: sortedWithPinnedOrder(known, order),
-    discovered: sortedWithPinnedOrder(discovered, order)
+    known: sortedByLabel(known),
+    discovered: sortedByLabel(discovered)
   }
 }
 
@@ -151,27 +133,39 @@ function deviceLists(devices, pinnedOrder) {
 // Display section labels stay at the same rows until hover ends; actions use
 // the current section and index, so pairing still reaches the live device.
 // `discovered` holds discoveryRows output, empty while not scanning.
-function scrollRows(known, discovered, order, sections) {
+function scrollRows(known, discovered, order, sections, aliases) {
   var rows = []
-  var rank = {}
+  var rank = new Map()
   order = order || []
   sections = sections || {}
-  for (var p = 0; p < order.length; p++) rank[order[p]] = p
+  aliases = aliases || {}
+  for (var p = 0; p < order.length; p++) rank.set(order[p], p)
   for (var k = 0; k < known.length; k++)
     rows.push({ dev: deviceRow(known[k]), section: "known", indexInSection: k })
   for (var d = 0; d < discovered.length; d++)
     rows.push({ dev: discovered[d], section: "discovered", indexInSection: d })
-  rows.forEach(function(row) { row.displaySection = sections[rowKey(row.dev)] || row.section })
-  var original = rows.slice()
-  rows.sort(function(a, b) {
-    var aRank = rank[rowKey(a.dev)]
-    var bRank = rank[rowKey(b.dev)]
-    if (aRank === undefined && bRank === undefined) return original.indexOf(a) - original.indexOf(b)
-    if (aRank === undefined) return 1
-    if (bRank === undefined) return -1
-    return aRank - bRank
+
+  var pinned = order.map(function () { return [] })
+  var arrived = []
+  rows.forEach(function (row) {
+    var key = rowKey(row.dev)
+    row.displaySection = sections[key] || row.section
+    var index = rank.get(key)
+    // A collapsed header and its singleton use the same slot as the group forms or dissolves.
+    if (index === undefined && row.section === "discovered") {
+      if (row.dev.groupKey && !row.dev.expanded) {
+        row.dev.memberKeys.forEach(function (member) {
+          var position = rank.get(member)
+          if (position !== undefined && (index === undefined || position < index)) index = position
+        })
+      } else if (!row.dev.groupKey && !row.dev.showAddress) {
+        index = rank.get(aliases[key])
+      }
+    }
+    if (index === undefined) arrived.push(row)
+    else pinned[index].push(row)
   })
-  return rows
+  return [].concat(...pinned, arrived)
 }
 
 // A name is a display group, not a device identity. Keep every address
@@ -194,7 +188,7 @@ function discoveryRows(devices, expanded, selectedKey) {
     }
 
     var open = !!expanded[key] || members.some(function (row) { return rowKey(row) === selectedKey })
-    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open })
+    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open, memberKeys: members.map(rowKey) })
     if (open) {
       members.sort(function (a, b) { return a.address.localeCompare(b.address) })
       members.forEach(function (row) {

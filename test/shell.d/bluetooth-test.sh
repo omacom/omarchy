@@ -80,12 +80,14 @@ const scanning = [
   { name: 'Pixel Buds', address: 'p' },
   { name: 'Sony WH-1000XM4', address: 's' }
 ]
-const addresses = function(list) { return list.map(function(d) { return d.address }) }
-const onScreen = addresses(bluetooth.deviceLists(scanning).discovered)
+const viewportRows = (lists, order, sections, aliases) =>
+  bluetooth.scrollRows(lists.known, bluetooth.discoveryRows(lists.discovered, {}, ''), order, sections, aliases)
+const addresses = (devices, order) => viewportRows(bluetooth.deviceLists(devices), order).map(row => row.dev.address)
+const onScreen = addresses(scanning)
 assertDeepEqual(onScreen, ['m', 'p', 's'], 'bluetooth sorts discovered devices by label while the pointer is away')
 
 assertDeepEqual(
-  addresses(bluetooth.deviceLists(scanning.concat([{ name: 'Anker Soundcore', address: 'a' }]), onScreen).discovered),
+  addresses(scanning.concat([{ name: 'Anker Soundcore', address: 'a' }]), onScreen),
   ['m', 'p', 's', 'a'],
   'bluetooth appends a device found mid-scan instead of sorting it above the rows on screen'
 )
@@ -93,26 +95,26 @@ assertDeepEqual(
 // BlueZ often resolves a name after the device first appears, which resorts the
 // list exactly as an arrival does.
 assertDeepEqual(
-  addresses(bluetooth.deviceLists([
+  addresses([
     { name: 'Marshall', address: 'm' },
     { name: 'AirPods Pro', address: 'p' },
     { name: 'Sony WH-1000XM4', address: 's' }
-  ], onScreen).discovered),
+  ], onScreen),
   ['m', 'p', 's'],
   'bluetooth holds a row in place when its label changes under the pointer'
 )
 
 assertDeepEqual(
-  addresses(bluetooth.deviceLists(scanning.concat([{ name: 'Anker Soundcore', address: 'a' }]), []).discovered),
+  addresses(scanning.concat([{ name: 'Anker Soundcore', address: 'a' }])),
   ['a', 'm', 'p', 's'],
   'bluetooth sorts the list again once the pointer leaves'
 )
 
 // A device found while the pointer is on the list lands at the end, and the
 // pointer can then move onto it; a later arrival must not take that row either.
-const withZeiss = addresses(bluetooth.deviceLists(scanning.concat([{ name: 'Zeiss', address: 'z' }]), onScreen).discovered)
+const withZeiss = addresses(scanning.concat([{ name: 'Zeiss', address: 'z' }]), onScreen)
 assertDeepEqual(
-  addresses(bluetooth.deviceLists(scanning.concat([{ name: 'Zeiss', address: 'z' }, { name: 'Bose', address: 'b' }]), withZeiss).discovered),
+  addresses(scanning.concat([{ name: 'Zeiss', address: 'z' }, { name: 'Bose', address: 'b' }]), withZeiss),
   ['m', 'p', 's', 'z', 'b'],
   'bluetooth holds a row that arrived while the pointer was on the list'
 )
@@ -123,8 +125,6 @@ const pinHandler = panelSource.match(/onRowOrderPinnedChanged: \{([\s\S]*?)\n  \
 const pinBinding = panelSource.match(/readonly property bool rowOrderPinned: (.*)/)
 const scrollRowsHandler = panelSource.match(/onScrollRowsChanged: \{([\s\S]*?)\n  \}/)
 assert(capture && pinHandler && pinBinding && scrollRowsHandler, 'bluetooth exposes the viewport pin lifecycle')
-const viewportRows = (lists, order, sections) =>
-  bluetooth.scrollRows(lists.known, bluetooth.discoveryRows(lists.discovered, {}, ''), order, sections)
 const context = {
   Model: bluetooth,
   opened: true,
@@ -132,7 +132,8 @@ const context = {
   deviceListHover: { hovered: true },
   scrollRows: [],
   pinnedOrder: [],
-  pinnedSections: {}
+  pinnedSections: {},
+  pinnedAliases: {}
 }
 context.capturePinnedRows = function() { vm.runInNewContext('(function() {' + capture[1] + '})()', context) }
 const pendingCaptures = new Set()
@@ -147,7 +148,7 @@ function setPin() {
   vm.runInNewContext(pinHandler[1], context)
 }
 function updateRows(devices, settle = true) {
-  context.scrollRows = viewportRows(bluetooth.deviceLists(devices), context.pinnedOrder, context.pinnedSections)
+  context.scrollRows = viewportRows(bluetooth.deviceLists(devices), context.pinnedOrder, context.pinnedSections, context.pinnedAliases)
   vm.runInNewContext(scrollRowsHandler[1], context)
   if (settle) flushCaptures()
 }
@@ -166,6 +167,20 @@ const pairedRow = context.scrollRows.find(row => row.dev.address === 'p')
 assertEqual(pairedRow.section, 'known', 'a pinned paired device uses its current action section')
 assertEqual(bluetooth.deviceLists(paired).known[pairedRow.indexInSection].address, 'p', 'the paired row index still addresses the correct live device')
 assertEqual(pairedRow.displaySection, 'discovered', 'pairing cannot insert a section heading ahead of pinned rows')
+
+const rowKeys = rows => rows.map(row => bluetooth.rowKey(row.dev))
+const secondMarshall = { name: 'Marshall', address: 'm2' }
+const formed = viewportRows(bluetooth.deviceLists(scanning.concat(secondMarshall)), onScreen, {}, {})
+assertDeepEqual(rowKeys(formed), ['group:Marshall', 'p', 's'], 'a collapsed group inherits the position of its previously pinned device')
+context.scrollRows = formed
+context.capturePinnedRows()
+const dissolved = viewportRows(bluetooth.deviceLists(scanning.slice(1).concat(secondMarshall)),
+  context.pinnedOrder, context.pinnedSections, context.pinnedAliases)
+assertDeepEqual(rowKeys(dissolved), ['m2', 'p', 's'], 'the last device in a collapsed group keeps its previous position')
+context.pinnedOrder = ['k', 'm', 'p', 's']
+context.pinnedSections = { k: 'known', m: 'discovered', p: 'discovered', s: 'discovered' }
+context.pinnedAliases = {}
+updateRows(paired)
 
 const moveCursor = panelSource.match(/function moveCursor\(delta\) \{([\s\S]*?)\n  \}/)
 assert(moveCursor, 'bluetooth exposes cursor movement')
@@ -255,33 +270,41 @@ setPin()
 updateRows(mixed.concat([{ name: 'Anker', address: 'a', paired: true }]))
 assertDeepEqual(rowAddresses(context.scrollRows), ['a', 'k', 'm', 'p', 's'], 'leaving hover restores section grouping and alphabetical order')
 
-// Expanding a group under a pinned hover re-pins from the natural order, so its
-// members appear under the header instead of after later arrivals.
+// Expanding a group inserts its members below the header without moving
+// unrelated rows that arrived while the pointer was over the list.
 const toggle = panelSource.match(/function toggleDiscoveryGroup\(row\) \{([\s\S]*?)\n  \}/)
 assert(toggle, 'bluetooth exposes the discovery group toggle')
 let groupDevices = [
   { name: 'Anker', address: 'a' }, { name: 'CI4', address: 'c1' },
   { name: 'CI4', address: 'c2' }, { name: 'Zeiss', address: 'z' }
 ]
-const grouped = { Model: bluetooth, opened: true, deviceListHover: { hovered: true }, pinnedOrder: [], pinnedSections: {}, expandedDiscoveryGroups: {} }
+const grouped = {
+  Model: bluetooth,
+  opened: true,
+  deviceListHover: { hovered: true },
+  pinnedOrder: [],
+  pinnedSections: {},
+  pinnedAliases: {},
+  expandedDiscoveryGroups: {}
+}
 Object.defineProperty(grouped, 'scrollRows', {
   get() {
-    const lists = bluetooth.deviceLists(groupDevices, grouped.pinnedOrder)
+    const lists = bluetooth.deviceLists(groupDevices)
     const rows = bluetooth.discoveryRows(lists.discovered, grouped.expandedDiscoveryGroups, '')
-    return bluetooth.scrollRows(lists.known, rows, grouped.pinnedOrder, grouped.pinnedSections)
+    return bluetooth.scrollRows(lists.known, rows, grouped.pinnedOrder, grouped.pinnedSections, grouped.pinnedAliases)
   }
 })
 grouped.rowOrderPinned = vm.runInNewContext(pinBinding[1], grouped)
 grouped.capturePinnedRows = () => vm.runInNewContext('(function() {' + capture[1] + '})()', grouped)
 grouped.capturePinnedRows()
-groupDevices = groupDevices.concat([{ name: 'Bose', address: 'b' }])
+groupDevices = groupDevices.concat([{ name: 'Bose', address: 'b', paired: true }])
 grouped.capturePinnedRows()
 const header = grouped.scrollRows.find(row => row.dev.groupKey).dev
 vm.runInNewContext('(function(row) {' + toggle[1] + '})', grouped)(header)
 const groupedKeys = grouped.scrollRows.map(row => bluetooth.rowKey(row.dev))
 const headerAt = groupedKeys.indexOf(header.groupKey)
 assertDeepEqual(groupedKeys.slice(headerAt, headerAt + 3), [header.groupKey, 'c1', 'c2'], 'expanding a group during a pinned hover keeps its members directly under the header')
-assertDeepEqual(Array.from(grouped.pinnedOrder), groupedKeys, 'expanding a group during a pinned hover pins the order it shows')
+assertDeepEqual(groupedKeys, ['a', header.groupKey, 'c1', 'c2', 'z', 'b'], 'expanding a group keeps its header and unrelated rows in the pinned order')
 
 const openedHandler = panelSource.match(/onOpenedChanged: \{([\s\S]*?)\n  \}/)
 assert(openedHandler, 'bluetooth has the panel open handler')

@@ -55,6 +55,7 @@ Panel {
   // mid-scan must not sort in above the row being aimed at and take it.
   property var pinnedOrder: []
   property var pinnedSections: ({})
+  property var pinnedAliases: ({})
   // The list's hover handler lives in the lazily built content, null until it first opens.
   readonly property var deviceListHover: panel.loadedContent ? panel.loadedContent.deviceListHover : null
   readonly property bool rowOrderPinned: opened && !!deviceListHover && deviceListHover.hovered
@@ -64,21 +65,29 @@ Panel {
     } else {
       pinnedOrder = []
       pinnedSections = ({})
+      pinnedAliases = ({})
     }
   }
 
   function capturePinnedRows() {
     // A deferred capture may run after the pointer leaves or the panel closes.
     if (!rowOrderPinned) return
-    var order = scrollRows.map(function(row) { return Model.rowKey(row.dev) })
+    var rows = scrollRows
+    var order = rows.map(function (row) { return Model.rowKey(row.dev) })
     var sections = ({})
-    for (var i = 0; i < scrollRows.length; i++)
-      sections[order[i]] = scrollRows[i].displaySection
+    var aliases = ({})
+    rows.forEach(function (row, index) {
+      var key = order[index]
+      sections[key] = row.displaySection
+      if (row.dev.groupKey && !row.dev.expanded)
+        row.dev.memberKeys.forEach(function (member) { aliases[member] = key })
+    })
     if (order.join("\n") !== pinnedOrder.join("\n")) pinnedOrder = order
     if (JSON.stringify(sections) !== JSON.stringify(pinnedSections)) pinnedSections = sections
+    if (JSON.stringify(aliases) !== JSON.stringify(pinnedAliases)) pinnedAliases = aliases
   }
 
-  readonly property var deviceGroups: Model.deviceLists(devices, pinnedOrder)
+  readonly property var deviceGroups: Model.deviceLists(devices)
   readonly property var connectedDevices: deviceGroups.connected || []
   readonly property var knownDevices: deviceGroups.known || []
   readonly property var discoveredDevices: deviceGroups.discovered || []
@@ -156,7 +165,7 @@ Panel {
   // viewport. Each entry carries the section it came from, which is what lets
   // the delegate and the cursor keep working in section-relative terms.
   readonly property var scrollRows: Model.scrollRows(knownDevices,
-    adapter && adapter.discovering ? discoveredRows : [], pinnedOrder, pinnedSections)
+    adapter && adapter.discovering ? discoveredRows : [], pinnedOrder, pinnedSections, pinnedAliases)
 
   // A device found while the pointer rests on the list joins the pin, so the
   // next arrival cannot sort in above it once the pointer has moved onto it.
@@ -201,13 +210,17 @@ Panel {
     var expanded = Model.cloneMap(expandedDiscoveryGroups)
     if (row.expanded) delete expanded[row.groupKey]
     else expanded[row.groupKey] = true
-    expandedDiscoveryGroups = expanded
-    // Re-pin from the natural order so members show under their header.
-    if (rowOrderPinned) {
-      pinnedOrder = []
-      pinnedSections = ({})
+    if (rowOrderPinned && !row.expanded) {
       capturePinnedRows()
+      var headerIndex = pinnedOrder.indexOf(row.groupKey)
+      if (headerIndex >= 0) {
+        // Put the revealed members below the header without moving other rows.
+        var order = pinnedOrder.slice()
+        order.splice(headerIndex + 1, 0, ...row.memberKeys.slice().sort())
+        pinnedOrder = order
+      }
     }
+    expandedDiscoveryGroups = expanded
   }
 
   // The hero and connected devices live outside the scroll area.
