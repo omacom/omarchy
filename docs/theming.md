@@ -402,7 +402,7 @@ The icon theme lives in the config rather than the theme, so `omarchy-theme-set-
 
 ## App icons
 
-GTK and Qt apps use the Omarchy icon theme: selected Omarchy app icons come first, with hicolor supplying standard file types and any icons the set does not include. The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, the theme says which colors it is drawn in, and a theme ships no icons of its own.
+GTK and Qt apps use the Omarchy icon theme: selected Omarchy app icons and Omarchy's flat folder and common file type icons come first, with hicolor supplying any icons the theme does not include. The launcher and dock show an **icon set**: a directory of app icons, picked on its own with `omarchy icons set <name>` or _Appearance > Icons_, which opens the picker the theme switcher uses over one large preview per set (`omarchy-icons-switcher`). A set and a theme are separate choices. The set says what each icon looks like, the theme says which colors it is drawn in, and a theme ships no icons of its own.
 
 Each file in a set is named after the `Icon=` of the desktop entry it is for, so a set may draw any app:
 
