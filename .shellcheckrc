@@ -1,0 +1,18 @@
+# Read by shellcheck wherever it runs: test/shellcheck, CI and editors.
+
+# Scripts under install/ and migrations/ are sourced and carry no shebang.
+shell=bash
+
+# Follow `source` lines to files shellcheck is given or can find from here.
+external-sources=true
+source-path=SCRIPTDIR
+
+# SC1090: "Can't follow non-constant source". Omarchy sources through
+# $OMARCHY_PATH and $HOME by design, so this fires on every such line and
+# has no fix.
+disable=SC1090
+
+# SC2088: "Tilde does not expand in quotes". Omarchy quotes ~ on purpose to
+# match it as literal text in configs, paths shown to people and old
+# symlink targets, and the instances in the tree when this was added were.
+disable=SC2088
