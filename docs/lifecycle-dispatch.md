@@ -137,7 +137,7 @@ Platforms whose boot package records LUKS slots through `luks-slots` keep only t
 
 A platform's runtime package describes its hardware in files under the platform root, `/usr/share/omarchy-platform/`, without an operation and without a branch in Omarchy's code: display hints, camera cutouts, audio nodes, keyrings, key names and fingerprint readers (see [file-layout.md](file-layout.md#platform-root)). Only the one installed platform package owns the root, and Omarchy ships nothing in it. The root is fixed: no environment variable moves it, and a development checkout in `OMARCHY_PATH` doesn't replace it. A missing root or file means no platform additions. It changes no binds, settings or gestures: Omarchy behaves the same on every machine.
 
-- **Key names: `key-names`**, one `<keysym> <name>` per line, which the keybindings menu shows in place of the keysym (a MacBook's `XF86MonBrightnessUp` is its F2 key). Its tests run copies of the menu that read a fixture root (`platform_root_copy` in `base-test.sh`).
+- **Key names: `key-names`**, one `<name> <label>` per line, which the keybindings menu shows in place of keysyms and modifier names (a MacBook's `XF86MonBrightnessUp` is its F2 key and `ALT` is `OPT`). Its tests run copies of the menu that read a fixture root (`platform_root_copy` in `base-test.sh`).
 
 ## Apple Silicon
 
