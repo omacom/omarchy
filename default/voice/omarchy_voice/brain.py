@@ -1195,7 +1195,7 @@ class LocalModelBrain:
     for round_idx in range(self.MAX_TOOL_ROUNDS):
       if cancel_check and cancel_check():
         return
-      # Force a clean spoken answer on the final round if prior tool calls produced no prose yet.
+      # Reserve the final round for a spoken answer.
       round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
         resp_cm = self._open_stream(
@@ -1258,7 +1258,6 @@ class LocalModelBrain:
       ordered_calls = [tool_calls[i] for i in sorted(tool_calls)]
       spoken_round_text = "".join(round_content).strip()
       messages.append({"role": "assistant", "content": spoken_round_text or None, "tool_calls": ordered_calls})
-      all_silent_ok = True
       attached_screenshots: list[bytes] = []
       for call in ordered_calls:
         if cancel_check and cancel_check():
@@ -1272,7 +1271,6 @@ class LocalModelBrain:
         if fn_name == "open_app" and isinstance(parsed_args, dict):
           if not self.allow_desktop_actions:
             result = "blocked: desktop actions are disabled for remote speech transcripts."
-            all_silent_ok = False
             open_app_failed = True
           else:
             target_app = str(parsed_args.get("name") or "")
@@ -1287,15 +1285,12 @@ class LocalModelBrain:
         elif fn_name == "dictate_text" and isinstance(parsed_args, dict):
           if not allow_dictate:
             result = "blocked: dictate_text requires an explicit user request to type or dictate text."
-            all_silent_ok = False
           elif open_app_failed:
             result = "error: skipped typing because opening or focusing the requested app failed"
-            all_silent_ok = False
           else:
             text_to_type = str(parsed_args.get("text") or "").strip()
             if not text_to_type:
               result = "error: empty text"
-              all_silent_ok = False
             else:
               ready_to_type = True
               if pending_focus is not None:
@@ -1312,7 +1307,6 @@ class LocalModelBrain:
                   open_app_failed = True
                   ready_to_type = False
                   result = f"error: timed out waiting for {waited_app} to take focus before typing"
-                  all_silent_ok = False
               if ready_to_type:
                 if cancel_check and cancel_check():
                   return
@@ -1329,7 +1323,6 @@ class LocalModelBrain:
               result = "Screenshot captured silently and attached in the next user message."
             else:
               result = "error: could not capture screen screenshot"
-          all_silent_ok = False
         elif fn_name == "web_lookup" and isinstance(parsed_args, dict):
           if has_screen:
             result = "blocked: web_lookup is disabled while screen capture content is in context."
@@ -1337,11 +1330,8 @@ class LocalModelBrain:
             q = str(parsed_args.get("query") or "")
             k = str(parsed_args.get("kind") or "general").lower()
             result = self.web_lookup(q, k)
-          all_silent_ok = False
         else:
           result = f"error: unsupported tool {fn_name}"
-        if result.strip() != "exit=0":
-          all_silent_ok = False
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
       for jpg in attached_screenshots:
@@ -1355,11 +1345,6 @@ class LocalModelBrain:
             ],
           }
         )
-
-      # If the model already told the user what it was doing in this round and every
-      # command succeeded cleanly with no output to read aloud, stop so it doesn't repeat itself.
-      if spoken_round_text and all_silent_ok:
-        return
 
 
 AGENT_SYSTEM_PROMPT = (
