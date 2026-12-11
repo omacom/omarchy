@@ -34,7 +34,7 @@ while IFS='|' read -r description nvidia gsp without_gsp display expected_env de
   done
 
   # Run the real Lua config and detectors; capture only Hyprland's env calls.
-  actual_env=$(lua <<'LUA'
+  actual_env=$(lua - <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 require("default.hypr.helpers")
 local env = {}
@@ -79,7 +79,7 @@ assert_display() {
   "$ROOT/bin/omarchy-hw-nvidia-display" || status=$?
   [[ $status == "$expected" ]] || fail "$description" "expected exit $expected, got $status"
   if ((expected == 0)); then expected_env="direct nvidia nvidia"; fi
-  actual_env=$(lua <<'LUA'
+  actual_env=$(lua - <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 require("default.hypr.helpers")
 local env = {}
