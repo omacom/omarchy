@@ -16,6 +16,11 @@ ShellRoot {
   id: root
 
   property real coverOpacity: 1
+  // Set once the fade has finished. Quitting on the spot destroyed each
+  // ScreencopyView's scene graph at exit, where it sometimes segfaulted in
+  // QOpenGLContext::resolveInterface (#22860). Hiding the windows first lets
+  // the render loop release them while it is still running.
+  property bool released: false
 
   NumberAnimation {
     id: reveal
@@ -25,7 +30,14 @@ ShellRoot {
     // A full-screen transition, as startup-cover.qml's fade-out.
     duration: Style.duration(420)
     easing.type: Easing.OutCubic
-    onFinished: Qt.quit()
+    onFinished: root.released = true
+  }
+
+  // Lets a few frames render with the windows hidden before the process exits.
+  Timer {
+    running: root.released
+    interval: 100
+    onTriggered: Qt.quit()
   }
 
   Variants {
@@ -37,6 +49,7 @@ ShellRoot {
       readonly property bool captured: still.hasContent
 
       screen: modelData
+      visible: !root.released
       color: "transparent"
       anchors { top: true; bottom: true; left: true; right: true }
       exclusionMode: ExclusionMode.Ignore
