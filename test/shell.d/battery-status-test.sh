@@ -8,6 +8,9 @@ tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
 mkdir -p "$tmp_dir/bin"
+# Keep the host's sleep records and battery state out of every report.
+mkdir -p "$tmp_dir/sleep-run" "$tmp_dir/sleep-state" "$tmp_dir/bat-state"
+export OMARCHY_SLEEP_RUN_DIR="$tmp_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$tmp_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$tmp_dir/bat-state"
 # Apple Silicon: a battery not called BAT*, power_now signed by direction, and
 # the thresholds and cycle count only under the native path.
 mkdir -p "$tmp_dir/power/macsmc-battery"
