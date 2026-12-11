@@ -195,6 +195,17 @@ assertDeepEqual(
 
 const defaultItems = menu.parseMenuJsonc(defaultMenuJsonc)
 const defaultById = Object.fromEntries(defaultItems.map(item => [item.id, item]))
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const appProvider = menuQml.slice(menuQml.indexOf('"install-apps":'))
+const actionForSource = appProvider.match(/actionFor: function\(value\) \{[\s\S]*?\n      \}/)[0]
+const appActionFor = require('vm').runInNewContext(`({ ${actionForSource} }).actionFor`, {
+  Util: { shellQuote: value => `'${String(value).replaceAll("'", "'\\''")}'` }
+})
+assertEqual(
+  appActionFor('voxtype-bin'),
+  'omarchy-launch-floating-terminal-with-presentation omarchy-install-dictation-voxtype',
+  'the Apps catalog configures Voxtype before returning to the picker'
+)
 
 // Needs the real menu: app rows sort after all menu items, and only at that
 // item count does the order tiebreak alone bury an installed app.
