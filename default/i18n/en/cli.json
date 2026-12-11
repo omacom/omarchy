@@ -496,6 +496,7 @@
   "update.bootUnverified": "The update is not finished: its boot files did not pass verification (see above). Do not reboot until %1 completes.",
   "update.cancelled": "Update cancelled",
   "update.needsFreeSpace": "You need at least %1 GiB free to safely update Omarchy.",
+  "update.needsPairedMirror": "This channel's [omarchy] packages are built against the Arch snapshot its own mirror serves, but /etc/pacman.d/mirrorlist points at other Arch mirrors, which drift ahead and break upgrades with unresolvable dependencies. Restore the pairing with 'sudo omarchy refresh pacman', or rerun with OMARCHY_UPDATE_FORCE=1.",
   "update.alreadyRunning": "An Omarchy update is already running.",
   "update.pruneCache": "Prune package cache",
   "update.pruneFailed": "Could not prune the package cache.",

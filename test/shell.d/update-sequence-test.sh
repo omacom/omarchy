@@ -19,6 +19,7 @@ stub_bin="$SUDO_TEST_ROOT/bin"
 steps=(
   omarchy-update-lock
   omarchy-update-requires-free-space
+  omarchy-update-requires-paired-mirror
   omarchy-update-confirm
   omarchy-update-pkg-prune
   omarchy-snapshot
@@ -90,6 +91,7 @@ expected_steps() {
   printf '%s\n' \
     omarchy-update-lock \
     omarchy-update-requires-free-space \
+    omarchy-update-requires-paired-mirror \
     ${1:+omarchy-update-confirm} \
     omarchy-update-pkg-prune \
     omarchy-snapshot \
