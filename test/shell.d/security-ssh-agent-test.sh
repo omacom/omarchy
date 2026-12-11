@@ -19,6 +19,7 @@ if [[ $args == *" is-enabled "* ]]; then
   case "$args" in
     *" gcr-ssh-agent.socket "*) state=$GCR_STATE ;;
     *" ssh-tpm-agent.socket "*) state=$TPM_STATE ;;
+    *" omarchy-ssh-agent.service "*) state=${NATIVE_AGENT_STATE:-disabled} ;;
     *" ssh-agent.socket "*) state=${SSH_AGENT_STATE:-disabled} ;;
     *" ssh-tpm-agent.service "*) state=${TPM_SERVICE_STATE:-static} ;;
     *) state=static ;;
@@ -62,6 +63,17 @@ pass "--auto leaves a masked TPM agent service alone"
 auto enabled disabled "$test_dir/tpm"
 ! set_up || fail "--auto keeps gcr's agent for someone who set it up"
 pass "--auto keeps gcr's agent for someone who set it up"
+
+NATIVE_AGENT_STATE=enabled auto disabled disabled "$test_dir/tpm"
+! set_up || fail "--auto preserves the Omarchy OpenSSH agent selected during migration"
+pass "--auto preserves the Omarchy OpenSSH agent selected during migration"
+
+mkdir -p "$HOME/.config/environment.d"
+touch "$HOME/.config/environment.d/90-omarchy-ssh-agent.conf"
+auto disabled disabled "$test_dir/tpm"
+! set_up || fail "--auto preserves the Omarchy OpenSSH agent recorded in the session environment"
+rm "$HOME/.config/environment.d/90-omarchy-ssh-agent.conf"
+pass "--auto preserves the Omarchy OpenSSH agent recorded in the session environment"
 
 auto disabled disabled "$test_dir/no-tpm"
 ! set_up || fail "--auto sets up nothing without a TPM"

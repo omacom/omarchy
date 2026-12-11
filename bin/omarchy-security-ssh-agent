@@ -102,9 +102,13 @@ EOF
 
 # Keep gcr and skip masked units that would keep the migration pending.
 auto_setup() {
-  local state unit
+  local state unit config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 
   [[ -e $TPM_DEVICE ]] || return 0
+  if systemctl --user -q is-enabled omarchy-ssh-agent.service ||
+    [[ -f $config_home/environment.d/90-omarchy-ssh-agent.conf ]]; then
+    return 0
+  fi
   ! gcr_enabled || return 0
 
   state=$(systemctl --user is-enabled ssh-tpm-agent.socket 2>/dev/null || true)
