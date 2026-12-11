@@ -386,7 +386,7 @@ The temperature and the time are both controls. Click any temperature to swap th
 
 One setting for all rows, not one per row, for the same reason the offsets move together: every clock here exists to be read against the others.
 
-The starting notation follows the machine. With `hour24` unset, the locale's own short time format decides: `Qt.locale().timeFormat` gives `h:mm Ap` for `en_US` and `en_AU`, `HH:mm` for `en_GB`, `de_DE`, `fr_FR` and `zh_CN`, `H:mm` for `ja_JP` and `H.mm` for `fi_FI`. The test is the AM/PM designator rather than the case of the hour letter - `h` means 1-12 and `H` means 0-23, which is the same answer, but a locale may spell a 24-hour clock with either while a designator only ever belongs to a 12-hour one. Quoted literal text is stripped first, because some locales write the separator as `H'h'mm`.
+The starting notation follows the machine. With `hour24` unset, the bar clock decides first, so the two clocks agree: `Model.barClockHour24` reads the `omarchy.clock` entry in the bar's layout, its `format` on a horizontal bar and its `verticalFormat` on a vertical one. When the bar has no clock, or that format is missing or shows no hour, the locale's own short time format decides: `Qt.locale().timeFormat` gives `h:mm Ap` for `en_US` and `en_AU`, `HH:mm` for `en_GB`, `de_DE`, `fr_FR` and `zh_CN`, `H:mm` for `ja_JP` and `H.mm` for `fi_FI`. The test is the AM/PM designator rather than the case of the hour letter - `h` means 1-12 and `H` means 0-23, which is the same answer, but a locale may spell a 24-hour clock with either while a designator only ever belongs to a 12-hour one. Quoted literal text is stripped first, because some locales write the separator as `H'h'mm`. The bar clock's format is read by the same test. A saved `hour24` wins over both.
 
 Those patterns were read off the running shell, and the ones that matter are in `test/shell.d/elsewhen-model-test.sh` verbatim - including the detail that Qt spells the designator `Ap` and puts U+202F in front of it, not a space.
 
@@ -432,7 +432,7 @@ Inline on the widget's `shell.json` entry:
 |----------|------------------------------------------------------|
 | `cities` | the list, one `{ name, zone, lat, lon, region, people }` per row; written by the panel, see [The stored list](#the-stored-list). Unset seeds on first run |
 | `zones`  | the older `Label\|IANA name` string, read only while `cities` is unset |
-| `hour24` | `true` or `false`; unset (the default) follows the system's time format. Click any row's time to flip it |
+| `hour24` | `true` or `false`; unset (the default) follows the bar clock, or the system's time format when the bar clock does not settle it. Click any row's time to flip it |
 | `offsetMode` | `home` for the offset from you (default), `utc` for the absolute one |
 | `units`  | `F` or `C`; blank (the default) follows the system's measurement units. Click any temperature to flip it |
 | `globeEnabled` | `false` to remove the globe entry point (default on) |
