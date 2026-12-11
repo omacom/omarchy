@@ -9,6 +9,7 @@ config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 env_file="${OMARCHY_CAMERA_RELAY_ENV:-$config_home/omarchy/camera-relay.env}"
 user_ipa_dir="$config_home/omarchy/camera/ipa"
 sys_v4l_dir="${OMARCHY_V4L_VIRTUAL_PATH:-/sys/devices/virtual/video4linux}"
+sys_v4l_class_dir="${OMARCHY_V4L_CLASS_PATH:-/sys/class/video4linux}"
 dev_dir="${OMARCHY_DEV_PATH:-/dev}"
 dma_heap="${OMARCHY_DMA_HEAP_PATH:-$dev_dir/dma_heap/system}"
 
@@ -66,6 +67,16 @@ if [[ -z $node ]]; then
   exit 1
 fi
 
+if [[ -n ${SENSOR_SUBDEV:-} && -n ${SENSOR_DIGITAL_GAIN:-} ]]; then
+  for subdev_name in "$sys_v4l_class_dir"/v4l-subdev*/name; do
+    [[ -r $subdev_name ]] || continue
+    if grep -qs "^${SENSOR_SUBDEV} " "$subdev_name"; then
+      subdev=$(basename "$(dirname "$subdev_name")")
+      v4l2-ctl -d "$dev_dir/$subdev" -c "digital_gain=$SENSOR_DIGITAL_GAIN" || true
+    fi
+  done
+fi
+
 ipa_paths=()
 [[ -d $user_ipa_dir ]] && ipa_paths+=("$user_ipa_dir")
 [[ -n ${SHIPPED_IPA_DIR:-} && -d $SHIPPED_IPA_DIR ]] && ipa_paths+=("$SHIPPED_IPA_DIR")
@@ -88,5 +99,5 @@ fi
 
 script_dir="$(cd -- "$(dirname -- "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 export OMARCHY_CAMERA_DEVICE="${dev_dir}/${node}"
-export CAMERA_NAME WIDTH HEIGHT FORMAT FRAMERATE BASE_GAMMA GAMMA CONTRAST SATURATION BRIGHTNESS WARMTH TINT
+export CAMERA_NAME WIDTH HEIGHT FORMAT FRAMERATE BASE_GAMMA BASE_CONTRAST GAMMA CONTRAST SATURATION BRIGHTNESS WARMTH TINT
 exec "${OMARCHY_CAMERA_RELAY_DAEMON:-$script_dir/omarchy-camera-relay-daemon}"
