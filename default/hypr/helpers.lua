@@ -46,33 +46,63 @@ local function read_file(path)
   return content
 end
 
--- Where nested() reads this process's launch environment and cgroup.
-o.proc_self = o.proc_self or "/proc/self"
+-- Where nested() reads this process's launch environment and status.
+o.proc = o.proc or "/proc"
 
 local nested
 
--- Whether this Hyprland runs inside another compositor rather than as the
--- session's own: started with a WAYLAND_DISPLAY already set, and not as uwsm's
--- wayland-wm@ compositor unit. A nested instance must not start session
--- services or export its WAYLAND_DISPLAY and DISPLAY to systemd and D-Bus,
--- where they would replace the parent session's and go stale when it exits.
--- Read from /proc/self/environ, the environment Hyprland was started with:
+-- The variables this process was started with, from <proc>/self/environ:
 -- os.getenv already sees the WAYLAND_DISPLAY Hyprland set for its own socket.
+local function launch_environment()
+  local environ = read_file(o.proc .. "/self/environ") or ""
+  local env = {}
+  local start = 1
+  while start <= #environ do
+    local stop = environ:find("\0", start, true) or (#environ + 1)
+    local entry = environ:sub(start, stop - 1)
+    local equals = entry:find("=", 1, true)
+    if equals then
+      env[entry:sub(1, equals - 1)] = entry:sub(equals + 1)
+    end
+    start = stop + 1
+  end
+  return env
+end
+
+-- This process's pid and its parent's, from <proc>/self/stat. The command name
+-- in parentheses may hold spaces or parentheses, so fields count from the last
+-- ")".
+local function pids()
+  local stat = read_file(o.proc .. "/self/stat") or ""
+  local pid = stat:match("^(%d+)")
+  local ppid = stat:match("^.*%)%s+%S+%s+(%d+)")
+  return pid, ppid
+end
+
+-- Whether this Hyprland runs inside another compositor rather than as the
+-- session's own. A nested instance must not start session services or export
+-- its WAYLAND_DISPLAY and DISPLAY to systemd and D-Bus, where they would
+-- replace the parent session's and go stale when it exits.
+--
+-- It is nested when it was started with a WAYLAND_DISPLAY already set and is
+-- not the process systemd started for its unit: SYSTEMD_EXEC_PID names that
+-- process, either Hyprland itself (uwsm's wayland-wm@ unit) or a start-hyprland
+-- watchdog whose child it is. Every child of the session's compositor inherits
+-- that variable and the unit's cgroup, so a Hyprland launched by hl.exec_cmd or
+-- a binding is told apart by its pid, not by either of those.
 function o.nested()
   if nested == nil then
-    local cgroup = read_file(o.proc_self .. "/cgroup") or ""
-    local environ = read_file(o.proc_self .. "/environ") or ""
-    local parent_display = false
-    local start = 1
-    while start <= #environ do
-      local stop = environ:find("\0", start, true) or (#environ + 1)
-      local entry = environ:sub(start, stop - 1)
-      if entry:sub(1, 16) == "WAYLAND_DISPLAY=" and #entry > 16 then
-        parent_display = true
-      end
-      start = stop + 1
+    local env = launch_environment()
+    if (env.WAYLAND_DISPLAY or "") == "" then
+      nested = false
+    else
+      local pid, ppid = pids()
+      local exec_pid = env.SYSTEMD_EXEC_PID
+      local main_process = exec_pid ~= nil and pid ~= nil and exec_pid == pid
+      local watchdog_child = exec_pid ~= nil and ppid ~= nil and exec_pid == ppid
+        and (read_file(o.proc .. "/" .. ppid .. "/comm") or "") == "start-hyprland\n"
+      nested = not (main_process or watchdog_child)
     end
-    nested = parent_display and not cgroup:find("/wayland%-wm@[^/\n]*%.service")
   end
   return nested
 end

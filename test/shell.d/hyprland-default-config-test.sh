@@ -369,18 +369,23 @@ LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
 
 # A Hyprland started inside the session (its launch environment already has a
-# WAYLAND_DISPLAY, and it isn't uwsm's wayland-wm@ unit) must not export its
-# display to systemd and D-Bus or start the session's services. The session's
-# own compositor does, as does one that inherits a stale WAYLAND_DISPLAY from
-# the user manager but runs as the wayland-wm@ unit.
+# WAYLAND_DISPLAY) must not export its display to systemd and D-Bus or start the
+# session's services, even when the session's compositor started it and it
+# shares that unit's cgroup and SYSTEMD_EXEC_PID. The process systemd started
+# for the unit (Hyprland, or a start-hyprland watchdog's child) is the session's
+# own, even with a stale WAYLAND_DISPLAY from the user manager.
 startup_commands() {
   local proc="$tmpdir/proc-$1"
-  mkdir -p "$proc"
-  printf '%b' "$2" >"$proc/environ"
-  printf '%s\n' "$3" >"$proc/cgroup"
-  OMARCHY_PROC_SELF="$proc" OMARCHY_REGION_FILE="$tmpdir/no-region" HOME="$tmpdir/home" XDG_CONFIG_HOME="$tmpdir/home/.config" XDG_STATE_HOME="$tmpdir/home/.local/state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
+  mkdir -p "$proc/self"
+  printf '%b' "$2" >"$proc/self/environ"
+  printf '%s\n' "$3" >"$proc/self/stat"
+  if [[ -n ${4:-} ]]; then
+    mkdir -p "$proc/${4%%:*}"
+    printf '%s\n' "${4#*:}" >"$proc/${4%%:*}/comm"
+  fi
+  OMARCHY_PROC="$proc" OMARCHY_REGION_FILE="$tmpdir/no-region" HOME="$tmpdir/home" XDG_CONFIG_HOME="$tmpdir/home/.config" XDG_STATE_HOME="$tmpdir/home/.local/state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
-o = { proc_self = os.getenv("OMARCHY_PROC_SELF") }
+o = { proc = os.getenv("OMARCHY_PROC") }
 local start_fns = {}
 local function proxy()
   return setmetatable({}, {
@@ -401,19 +406,24 @@ for _, fn in ipairs(start_fns) do fn() end
 LUA
 }
 
-session_cgroup="0::/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service"
-terminal_cgroup="0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-Alacritty@abc.service"
+for case in \
+  "terminal|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=500\0|900 (Hyprland) S 600|" \
+  "child|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|900 (Hyprland) S 100|100:Hyprland" \
+  "watchdog-child|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|900 (Hyprland) S 101|101:Hyprland"; do
+  IFS='|' read -r name environ stat parent <<<"$case"
+  nested=$(startup_commands "$name" "$environ" "$stat" "$parent") || fail "a nested Hyprland loads its config ($name)" "$nested"
+  ! grep -q "dbus-update-activation-environment" <<<"$nested" ||
+    fail "a nested Hyprland leaves the session's activation environment alone ($name)" "$nested"
+  ! grep -qE "omarchy-launch-shell|omarchy-drive-automount|omarchy-browser-prewarm|user-startup" <<<"$nested" ||
+    fail "a nested Hyprland starts none of the session's services ($name)" "$nested"
+done
 
-nested=$(startup_commands nested 'HOME=/home/u\0WAYLAND_DISPLAY=wayland-1\0DISPLAY=:0\0' "$terminal_cgroup") ||
-  fail "a nested Hyprland loads its config" "$nested"
-! grep -q "dbus-update-activation-environment" <<<"$nested" ||
-  fail "a nested Hyprland leaves the session's activation environment alone" "$nested"
-! grep -qE "omarchy-launch-shell|omarchy-drive-automount|omarchy-browser-prewarm|user-startup" <<<"$nested" ||
-  fail "a nested Hyprland starts none of the session's services" "$nested"
-
-for case in "session|HOME=/home/u\0|$terminal_cgroup" "unit|HOME=/home/u\0WAYLAND_DISPLAY=wayland-1\0|$session_cgroup"; do
-  IFS='|' read -r name environ cgroup <<<"$case"
-  own=$(startup_commands "$name" "$environ" "$cgroup") || fail "the session's Hyprland loads its config ($name)" "$own"
+for case in \
+  "login|HOME=/home/u\0|100 (Hyprland) S 1|" \
+  "unit|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|100 (Hyprland) S 1|" \
+  "watchdog|WAYLAND_DISPLAY=wayland-1\0SYSTEMD_EXEC_PID=100\0|101 (Hyprland) S 100|100:start-hyprland"; do
+  IFS='|' read -r name environ stat parent <<<"$case"
+  own=$(startup_commands "$name" "$environ" "$stat" "$parent") || fail "the session's Hyprland loads its config ($name)" "$own"
   grep -qx "dbus-update-activation-environment --systemd --all" <<<"$own" ||
     fail "the session's Hyprland exports its environment ($name)" "$own"
   grep -qx "omarchy-launch-shell" <<<"$own" && grep -qx "user-startup" <<<"$own" ||
