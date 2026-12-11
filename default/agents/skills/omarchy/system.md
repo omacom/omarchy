@@ -46,7 +46,7 @@ Idle and lock timing is in [`shell.md`](shell.md).
 Network and Bluetooth panels are on Super+Ctrl+N and Super+Ctrl+B, and `nmtui` works for anything they don't cover.
 
 ```bash
-omarchy dns [Cloudflare|Google|DHCP|Custom]
+omarchy dns [Cloudflare|Google|DHCP|Custom|flush]
 omarchy network band [auto|2.4|5|6]          # Pin the Wi-Fi band
 omarchy network password <interface>         # Print the Wi-Fi password
 omarchy network speedtest [down|up]

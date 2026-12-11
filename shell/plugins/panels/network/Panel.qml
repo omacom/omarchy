@@ -163,7 +163,9 @@ Panel {
   // (docs/regions.md); the region comes with the DNS reading.
   property string region: "global"
   readonly property var dnsProviders: region === "cn" ? ["DHCP", "AliDNS", "Custom"] : ["DHCP", "Cloudflare", "Google", "Custom"]
-  property int dnsIndex: 0
+  property int dnsIndex: 0  // dnsProviders.length is the flush button in the section header
+  // "" | "flushing" | "done" | "failed": drives the flush button label and icon.
+  property string dnsFlushState: ""
   // ["2.4", "5", ...], or empty when there is nothing to choose between.
   // Wi-Fi only: on Ethernet the band of a secondary radio is not what the
   // panel is describing.
@@ -262,10 +264,11 @@ Panel {
   }
 
   function selectDnsByDelta(delta) {
-    dnsIndex = Math.max(0, Math.min(dnsProviders.length - 1, dnsIndex + delta))
+    dnsIndex = Math.max(0, Math.min(dnsProviders.length, dnsIndex + delta))
   }
 
   function activateDns() {
+    if (dnsIndex === dnsProviders.length) { flushDns(); return }
     if (dnsIndex < 0 || dnsIndex >= dnsProviders.length) return
     setDns(dnsProviders[dnsIndex])
   }
@@ -840,6 +843,13 @@ Panel {
     return command
   }
 
+  function flushDns() {
+    if (flushProc.running || actionProc.running) return
+    flushedReset.stop()
+    root.dnsFlushState = "flushing"
+    flushProc.command = ["bash", "-c", root.dnsCommand("flush")]
+    flushProc.running = true
+  }
   function setDns(provider) {
     if (!root.bar || !provider || actionProc.running) return
 
@@ -1176,6 +1186,20 @@ Panel {
     }
   }
 
+  // Resolver cache flush, kept apart from actionProc so it never touches the
+  // pending provider or band state.
+  Process {
+    id: flushProc
+    onExited: function(exitCode) {
+      root.dnsFlushState = exitCode === 0 ? "done" : "failed"
+      flushedReset.restart()
+    }
+  }
+  Timer {
+    id: flushedReset
+    interval: 2000
+    onTriggered: root.dnsFlushState = ""
+  }
   // Action runner for DNS provider and Wi-Fi band changes.
   Process {
     id: actionProc
@@ -1791,10 +1815,41 @@ Panel {
         width: parent.width
         spacing: Style.space(10)
 
-        PanelSectionHeader {
-          text: Commons.I18n.t("network.dnsProvider")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
+        RowLayout {
+          width: parent.width
+          PanelSectionHeader {
+            text: Commons.I18n.t("network.dnsProvider")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignVCenter
+          }
+          Button {
+            enabled: !flushProc.running && !actionProc.running
+            text: root.dnsFlushState === "flushing" ? Commons.I18n.t("network.flushingDns")
+              : root.dnsFlushState === "done" ? Commons.I18n.t("network.dnsFlushed")
+              : root.dnsFlushState === "failed" ? Commons.I18n.t("network.failed")
+              : Commons.I18n.t("network.flushDns")
+            iconText: root.dnsFlushState === "done" ? "󰄬"
+              : root.dnsFlushState === "failed" ? "󰀦"
+              : "󰑐"
+            iconSpinning: root.dnsFlushState === "flushing"
+            iconSize: Style.font.bodySmall
+            tooltipText: Commons.I18n.t("network.flushDnsCache")
+            fontSize: Style.font.bodySmall
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            bordered: true
+            hasCursor: root.cursorActive && root.focusSection === "dns" && root.dnsIndex === root.dnsProviders.length
+            Layout.alignment: Qt.AlignVCenter
+            onHovered: function(on) {
+              if (!on) return
+              root.cursorActive = true
+              root.focusSection = "dns"
+              root.dnsIndex = root.dnsProviders.length
+            }
+            onClicked: root.flushDns()
+          }
         }
 
         Row {
