@@ -321,6 +321,10 @@ for entry in "${terminal_cases[@]}"; do
 done
 pass "terminal defaults install every missing terminal before selection"
 
+# These checks cover the launcher, so keep the list fast path, which looks for
+# real terminals on PATH, out of them.
+export XTE_EXECARG_COMPAT=1
+
 # Mirror the installed launcher's preference filtering instead of omitting it.
 cat >"$mock_bin/xdg-terminal-exec" <<'SH'
 #!/bin/bash
@@ -366,6 +370,7 @@ pass "unknown terminals returned by the launcher retain their id"
 rm -f "$test_home/.config/xdg-terminals.list"
 [[ $(OMARCHY_TEST_TERMINAL_REPLY=Alacritty.desktop:/usr/share/applications/Alacritty.desktop omarchy-default-terminal) == "alacritty" ]] || fail "system launcher output still resolves without a user preference"
 pass "system launcher output works without a user preference"
+unset XTE_EXECARG_COMPAT
 
 omarchy-default-terminal kitty >/dev/null
 
