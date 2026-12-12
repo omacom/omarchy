@@ -93,6 +93,9 @@ assertDeepEqual(
 // replace them with nothing, or the menu opens empty until the shell restarts.
 const shippedMenu = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 const goodRows = menu.parseMenuJsonc(shippedMenu)
+const appsEntry = goodRows.find(item => item.id === 'apps')
+assertEqual(appsEntry.kind, 'menu', 'Apps opens as a submenu instead of dispatching a dock action')
+assertEqual(appsEntry.provider, 'apps', 'Apps submenu loads the shared app catalog')
 assert(goodRows.length > 0, 'menu reads the shipped file')
 assertEqual(menu.keepMenuRows(goodRows, shippedMenu.slice(0, Math.floor(shippedMenu.length / 2)), true), goodRows, 'menu keeps its rows when the shipped file is read half-written')
 assertEqual(menu.keepMenuRows(goodRows, '', true), goodRows, 'menu keeps its rows when the shipped file is read empty')
