@@ -249,9 +249,13 @@ Single source of truth for `OMARCHY_PATH` and dev-link-aware `PATH`. It:
   package path by `omarchy-dev-unlink`) if present; otherwise forces
   `OMARCHY_PATH=/usr/share/omarchy` so a stale inherited value can't survive
   an `omarchy-dev-unlink`.
-- Prepends `$OMARCHY_PATH/bin` to `PATH` **only when** `OMARCHY_PATH` is
-  not `/usr/share/omarchy`. On a production install the binaries are
-  already on `PATH` as `/usr/bin/omarchy-*` via the `omarchy` package.
+- Puts `$OMARCHY_PATH/bin` first on `PATH`, removing any duplicate of it
+  inherited further down, so the command router and its files always come
+  from the configured checkout. On a production install that is
+  `/usr/share/omarchy/bin`, ahead of the `/usr/bin/omarchy-*` entries the
+  `omarchy` package provides; on a dev link it is the linked checkout's
+  `bin`, ahead of any stale checkout directory a parent shell left on
+  `PATH`.
 - Prepends `~/.local/state/omarchy/agent-accounts/bin` so subscription account dispatch runs before inherited tool binaries (and drops mise's old `command-wrappers/bin` that did this once), puts mise's shims just ahead of the system directories, so login shells and SSH commands run the versions pinned with mise over system copies as the uwsm session does, while in a login shell directories a parent put first keep their place, and appends `~/.local/bin`. SSH commands that run no shell setup get the same order from the PAM PATH line `install/config/ssh-command-path.sh` writes. The directory holds a dispatcher for each of `claude`, `codex` and `grok` that is installed, which `omarchy-agent-account-dispatch` writes when an agent is installed or removed through Omarchy. Each invocation resolves the selected account through `omarchy-agent-account-exec`, while an explicit provider home takes precedence. Claude sessions all start in `~/.claude`, which holds the active account's login; the others wait in their own homes (Main's in `accounts/claude/.primary`), and switching moves logins between them under Claude Code's own lock directories, so running sessions re-read the new login on their next message. Codex and Grok credentials and running sessions remain in their original account homes.
 - Appends `/opt/rocm/bin` and sets `ROCM_PATH` when ROCm is installed, as rocm-core's `/etc/profile.d/rocm.sh` does for login shells only; AMD machines get its GPU tools (`rocminfo`, `amd-smi`, `rocm-smi`) by default.
 
