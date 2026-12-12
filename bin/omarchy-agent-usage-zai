@@ -164,10 +164,15 @@ def credentials() -> tuple[str, str]:
 
   # The key opencode keeps for Z.ai or Zhipu, as the agents panel saves it.
   if not key:
-    if found := opencode_credential_key("zai"):
-      key, platform = found, platform or "zai"
-    elif found := opencode_credential_key("zhipuai"):
-      key, platform = found, platform or "zhipu"
+    for provider_id, detected_platform in (
+      ("zai-coding-plan", "zai"),
+      ("zai", "zai"),
+      ("zhipuai-coding-plan", "zhipu"),
+      ("zhipuai", "zhipu"),
+    ):
+      if found := opencode_credential_key(provider_id):
+        key, platform = found, platform or detected_platform
+        break
 
   if not key:
     for auth_path in (pi_agent_dir() / "auth.json", Path.home() / ".omp" / "agent" / "auth.json"):

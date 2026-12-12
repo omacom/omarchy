@@ -130,7 +130,7 @@ copilot)
 fireworks) opencode_logout fireworks-ai || exit 1 ;;
 minimax) opencode_logout minimax minimax-cn minimax-coding-plan minimax-cn-coding-plan || exit 1 ;;
 opencode) opencode_logout opencode opencode-go || exit 1 ;;
-zai) opencode_logout zai zhipuai || exit 1 ;;
+zai) opencode_logout zai zhipuai zai-coding-plan zhipuai-coding-plan || exit 1 ;;
 *) opencode_logout "$provider" || exit 1 ;;
 esac
 
