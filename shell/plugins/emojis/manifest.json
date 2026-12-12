@@ -4,7 +4,7 @@
   "name": "Emojis",
   "version": "1.0.0",
   "author": "Omarchy",
-  "description": "Search, copy, and type emojis",
+  "description": "Search, copy, and type emojis and symbols",
   "kinds": [
     "overlay"
   ],

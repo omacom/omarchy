@@ -50,9 +50,9 @@ ShellRoot {
     repeat: true
     onTriggered: {
       var grid = root.findItem(root.picker, "emojiGrid")
-      var cell2 = grid && root.picker.filteredEmojis.length > 50 ? grid.itemAtIndex(2) : null
+      var cell2 = grid && root.picker.filteredEmojis.length > 50 && root.picker.symbols.length > 0 ? grid.itemAtIndex(2) : null
       if (!cell2) {
-        if (++root.tries >= 30) { root.check(false, "Emojis grid and cells ready"); root.finish() }
+        if (++root.tries >= 30) { root.check(false, "Emojis grid, cells and symbols ready"); root.finish() }
         return
       }
       try {
@@ -76,6 +76,12 @@ ShellRoot {
         var scrolled = grid.itemAt(grid.width / 2, grid.contentY + grid.height / 2)
         if (scrolled) tc.mouseMove(scrolled, Math.round(scrolled.width / 2), Math.round(scrolled.height / 2))
         root.check(!!scrolled && root.picker.selectedIndex === 2, "wheel scroll blocks stationary hover steal: " + root.picker.selectedIndex)
+
+        var total = root.picker.emojis.length + root.picker.symbols.length
+        root.check(root.picker.filteredEmojis.length === total, "scrolling reaches every emoji and symbol: " + root.picker.filteredEmojis.length + " of " + total)
+        root.picker.setFilter("euro")
+        var found = root.picker.filteredEmojis.map(function(item) { return item.e })
+        root.check(found.indexOf("💶") >= 0 && found.indexOf("€") > found.indexOf("💶"), "search lists symbols after emojis: " + found.join(" "))
       } catch (e) {
         root.check(false, "threw: " + e)
       }
