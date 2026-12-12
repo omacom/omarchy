@@ -480,6 +480,42 @@ expect("collector skips seated agy CLI probe while a login is parked by a live o
        (any(p["isRealHome"] for p in mid_probes), http.requests, mid["limitsStale"], round(mid["limits"][0]["percent"], 2), "another sign-in is in progress" in mid["authHelpText"]),
        (False, [], True, 0.06, True), mid)
 
+# When the live slot already holds the newly signed-in account before capture()
+# restores the previous seated account, the seated row still shows the parked
+# account's email, tier, and cached limits instead of the new account.
+probe_log.unlink(missing_ok=True)
+NEW_SIGNIN = jwt({"sub": "sub-new", "email": "new@example.com"})
+new_live_data = {
+  "auth_method": "consumer", "id_token": NEW_SIGNIN, "user_tier": "Google AI Free",
+  "token": {"access_token": "token-new", "refresh_token": "r-new", "expiry": iso_in(3600)},
+}
+LimitsCache("agy", "new@example.com").save(
+  [{"label": "Session (5-hour)", "title": "Session", "percent": 0.88, "resetsAt": reset_early}],
+  tierLabel="Free",
+)
+write_json(home() / "keyring.antigravity-unified", new_live_data)
+write_json(seated_dir / "antigravity-oauth-token", new_live_data)
+mid_overlap, http = agy({})
+mid_overlap_probes = read_probes()
+main_row = next(a for a in mid_overlap["accounts"] if a["id"] == "main")
+expect("active parked login prefers parked_entry over new live entry during sign-in overlap",
+       (
+         any(p["isRealHome"] for p in mid_overlap_probes),
+         http.requests,
+         mid_overlap["accountName"],
+         mid_overlap["tierLabel"],
+         round(mid_overlap["limits"][0]["percent"], 2),
+         main_row["email"],
+         main_row["plan"],
+         round(main_row["limits"][0]["percent"], 2),
+         main_row["usageStatusText"],
+         "another sign-in is in progress" in main_row["authHelpText"],
+       ),
+       (False, [], "me@example.com", "Ultra", 0.06, "me@example.com", "Ultra", 0.06, "Limits paused", True),
+       mid_overlap)
+(home() / "keyring.antigravity-unified").unlink()
+(seated_dir / "antigravity-oauth-token").unlink()
+
 # When the parked owner is dead and the live slot is still empty (e.g. a running
 # session prevented reclaim), keep cached limits with a restore/quit message
 # rather than claiming another sign-in is in progress.

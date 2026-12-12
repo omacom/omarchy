@@ -1021,7 +1021,7 @@ def parked_limits(entry, reason, fallback_email=""):
 
 def account_limits(account, entry, is_seated, force, token_path=None, parked_entry=None, parked_state=""):
   if is_seated and parked_state == "active":
-    effective = entry or parked_entry
+    effective = parked_entry or entry
     limits = parked_limits(effective, "active", fallback_email=str(account.get("email") or ""))
   elif is_seated and entry is None and parked_state == "stale" and parked_entry is not None:
     effective = parked_entry

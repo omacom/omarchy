@@ -203,6 +203,50 @@ try:
 finally:
   child.terminate()
   child.wait()
+
+# If the final registry save fails after accounts.seat() writes agy.json on an
+# empty destination, rollback removes (or restores) the registry file cleanly.
+machine("agy-seat-fail-empty")
+save_calls = []
+def fail_after_seat(p, r):
+  save_calls.append(p)
+  if len(save_calls) == 1:
+    return orig_save(p, r)
+  raise OSError("disk full")
+state.save = fail_after_seat
+try:
+  transfer.import_provider("agy", payload["providers"]["agy"], False)
+except OSError:
+  pass
+else:
+  raise AssertionError("expected final agy registry commit failure after seat")
+finally:
+  state.save = orig_save
+assert len(save_calls) == 2, f"expected seat save then final save: {save_calls}"
+assert not state.registry_path("agy").exists(), "registry written by seat must be unlinked on rollback"
+assert not (state.accounts_root() / "agy" / "work").exists()
+assert not (state.accounts_root() / "agy" / ".primary").exists()
+assert not (Path.home() / ".mock-keyring.antigravity-unified").exists()
+assert not (state.primary_home("agy") / "antigravity-oauth-token").exists()
+
+machine("agy-seat-fail-existing")
+state.save("agy", state.load("agy"))
+prior_registry = state.registry_path("agy").read_bytes()
+save_calls = []
+state.save = fail_after_seat
+try:
+  transfer.import_provider("agy", payload["providers"]["agy"], False)
+except OSError:
+  pass
+else:
+  raise AssertionError("expected final agy registry commit failure after seat with prior registry")
+finally:
+  state.save = orig_save
+assert len(save_calls) == 2, f"expected seat save then final save: {save_calls}"
+assert state.registry_path("agy").read_bytes() == prior_registry
+assert (state.registry_path("agy").stat().st_mode & 0o777) == 0o600
+assert not (state.accounts_root() / "agy" / "work").exists()
+assert not (state.accounts_root() / "agy" / ".primary").exists()
 machine("destination")
 
 # Default copy is idempotent and never replaces an existing token.
@@ -295,6 +339,26 @@ for name, expected in [("node", True), ("nvim", False)]:
   finally:
     child.terminate()
     child.wait()
+
+# agy live-session detection in transfer ignores AGY_DIR and unrelated agy/ scripts.
+agy_watch = root / "agy" / "watch.py"
+agy_watch.parent.mkdir()
+agy_watch.write_text('import time; print("ready",flush=True); time.sleep(30)')
+child = subprocess.Popen([sys.executable, str(agy_watch)], env=child_env, stdout=subprocess.PIPE, text=True)
+try:
+  assert child.stdout.readline().strip() == "ready"
+  assert not transfer.home_in_use("agy", state.primary_home("agy"))
+finally:
+  child.terminate()
+  child.wait()
+agy_other_dir_env = dict(child_env, AGY_DIR=str(root / "ignored-agy-dir"))
+child = subprocess.Popen([sys.executable, "-c", agy_proc_code], env=agy_other_dir_env, stdout=subprocess.PIPE, text=True)
+try:
+  assert child.stdout.readline().strip() == "ready"
+  assert transfer.home_in_use("agy", state.primary_home("agy"))
+finally:
+  child.terminate()
+  child.wait()
 
 # Abrupt receiver death after copying files is recovered on the next refresh.
 machine("interrupted")
@@ -471,6 +535,51 @@ except state.AccountError:
   pass
 else:
   raise AssertionError("must reject imported local settings")
+
+# Existing Claude accounts with IDs agy or gemini still validate and transfer
+# cleanly, while new account IDs stay clear of agy/gemini and reserved transfer
+# IDs (next, add, primary, and the provider's own name) are still rejected.
+machine("legacy-ids-source")
+claude(state.primary_home("claude"), "legacy-main", "fake-legacy-main")
+for name, uid in [("Agy", "legacy-agy"), ("Gemini", "legacy-gemini")]:
+  pending = state.begin("claude")
+  claude(pending, uid, "fake-" + uid)
+  state.register("claude", name, pending)
+reg = state.load("claude")
+for acct in reg["accounts"]:
+  if acct["label"] == "Agy":
+    acct["id"] = "agy"
+  elif acct["label"] == "Gemini":
+    acct["id"] = "gemini"
+reg["active"] = "gemini"
+state.save("claude", reg)
+legacy_payload = transfer.export_accounts(["claude"])
+transfer.validate(legacy_payload)
+
+machine("legacy-ids-dest")
+transfer.import_provider("claude", legacy_payload["providers"]["claude"], False)
+dest_reg = state.load("claude")
+assert [(a["id"], a["accountId"]) for a in dest_reg["accounts"]] == [
+  ("main", "legacy-main"),
+  ("agy", "legacy-agy"),
+  ("gemini", "legacy-gemini"),
+], dest_reg
+assert dest_reg["active"] == "gemini"
+machine("fresh-id-check")
+fresh_reg = state.load("claude")
+assert state.unique_id("claude", fresh_reg, "Gemini") == "gemini-2"
+assert state.unique_id("claude", fresh_reg, "Agy") == "agy-2"
+
+for prov, bad_id in [("claude", "next"), ("claude", "add"), ("claude", "primary"), ("claude", "claude"), ("agy", "agy"), ("agy", "gemini")]:
+  bad = copy.deepcopy(payload)
+  bad["providers"][prov]["accounts"][0]["id"] = bad_id
+  bad["providers"][prov]["active"] = bad_id
+  try:
+    transfer.validate(bad)
+  except state.AccountError:
+    pass
+  else:
+    raise AssertionError(f"must reject reserved transfer ID {bad_id!r} for {prov}")
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
 

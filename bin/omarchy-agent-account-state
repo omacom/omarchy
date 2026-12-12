@@ -733,7 +733,6 @@ def resolve_proc_path(raw: str, proc: Path, process_home: str) -> Path | None:
 
 def agy_primary_users() -> list[int]:
   spec = PROVIDERS["agy"]
-  primary_key = spec["primary_env"].encode() + b"="
   pinned_key = b"OMARCHY_AGENT_AGY_HOME="
   primary_rel = spec["primary_dir"]
   primary = primary_home("agy")
@@ -768,7 +767,7 @@ def agy_primary_users() -> list[int]:
       names[0] in {"node", "nodejs", "bun", "bash", "sh", "python", "python3"}
       or names[0].startswith("python3.")
     )
-    script = interpreter and any("agy" in Path(v).parts for v in args[1:2] if v)
+    script = interpreter and any(Path(v).stem == "agy" for v in args[1:2] if v)
     if not pinned and not native and not script:
       continue
     process_home = next((v[5:].decode(errors="replace") for v in env if v.startswith(b"HOME=")), "")
@@ -780,11 +779,8 @@ def agy_primary_users() -> list[int]:
       if resolved_gemini is not None and resolved_gemini != primary_parent:
         continue
     selected_pin = next((v[len(pinned_key):].decode(errors="replace") for v in env if v.startswith(pinned_key)), "")
-    primary_override = next((v[len(primary_key):].decode(errors="replace") for v in env if v.startswith(primary_key)), "")
     if selected_pin:
       selected = resolve_proc_path(selected_pin, proc, process_home)
-    elif primary_override:
-      selected = resolve_proc_path(primary_override, proc, process_home)
     elif gemini_dir is not None:
       users.append(pid)
       continue

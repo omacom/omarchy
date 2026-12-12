@@ -1439,8 +1439,8 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   kill "$same_dir_holder"; wait "$same_dir_holder" 2>/dev/null || true
   pass "isolated agy --gemini-dir processes do not block use, add, or remove"
 
-  # An agy process with unset HOME and no --gemini-dir or AGY_DIR isolation
-  # still blocks switching; processes with another HOME or AGY_DIR stay isolated.
+  # An agy process with unset HOME or a different AGY_DIR still blocks switching
+  # (real agy ignores AGY_DIR); only another HOME or --gemini-dir isolates it.
   rm -f "$test_tmp/agy-no-home.pid"
   env -u HOME OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-no-home.pid" agy >/dev/null 2>&1 &
   no_home_holder=$!
@@ -1453,19 +1453,68 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
     fail "blocked unset-HOME use reports plain message" "$(cat "$test_tmp/agy-no-home-use")"
   kill "$no_home_holder"; wait "$no_home_holder" 2>/dev/null || true
 
-  rm -f "$test_tmp/agy-other-home.pid" "$test_tmp/agy-other-dir.pid"
-  HOME="$test_tmp/other-agy-home" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-home.pid" agy >/dev/null 2>&1 &
-  other_home_holder=$!
+  rm -f "$test_tmp/agy-other-dir.pid"
   AGY_DIR="$test_tmp/other-agy-dir" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-dir.pid" agy >/dev/null 2>&1 &
   other_dir_holder=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-other-home.pid && -s $test_tmp/agy-other-dir.pid ]] && break; sleep 0.05; done
+  for _ in {1..40}; do [[ -s $test_tmp/agy-other-dir.pid ]] && break; sleep 0.05; done
+  if omarchy-agent-account-use agy work >"$test_tmp/agy-other-dir-use" 2>&1; then
+    kill "$other_dir_holder" 2>/dev/null || true
+    fail "agy with a different AGY_DIR must still block use"
+  fi
+  grep -Fq "Quit running Gemini sessions first, then switch." "$test_tmp/agy-other-dir-use" ||
+    fail "blocked AGY_DIR use reports plain message" "$(cat "$test_tmp/agy-other-dir-use")"
+  kill "$other_dir_holder"; wait "$other_dir_holder" 2>/dev/null || true
+
+  rm -f "$test_tmp/agy-other-home.pid"
+  HOME="$test_tmp/other-agy-home" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-home.pid" agy >/dev/null 2>&1 &
+  other_home_holder=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-other-home.pid ]] && break; sleep 0.05; done
   omarchy-agent-account-use agy work >/dev/null && omarchy-agent-account-use agy main >/dev/null || {
-    kill "$other_home_holder" "$other_dir_holder" 2>/dev/null || true
-    fail "agy processes in another HOME or AGY_DIR must not block use"
+    kill "$other_home_holder" 2>/dev/null || true
+    fail "agy processes in another HOME must not block use"
   }
-  kill "$other_home_holder" "$other_dir_holder" 2>/dev/null || true
-  wait "$other_home_holder" "$other_dir_holder" 2>/dev/null || true
-  pass "agy with unset HOME blocks use while other HOME and AGY_DIR processes stay isolated"
+  kill "$other_home_holder" 2>/dev/null || true
+  wait "$other_home_holder" 2>/dev/null || true
+  pass "agy with unset HOME or different AGY_DIR blocks use while other HOME stays isolated"
+
+  # Unrelated scripts inside an agy/ directory do not block switching; a script
+  # whose own stem is agy still blocks.
+  mkdir -p "$test_tmp/agy" "$test_tmp/other-script"
+  cat >"$test_tmp/agy/watch.sh" <<'SH'
+#!/bin/bash
+echo $$ >"$1"
+sleep 30 &
+trap 'kill $! 2>/dev/null || true' TERM EXIT
+wait $!
+SH
+  cat >"$test_tmp/agy/watch.py" <<'PY'
+import os, sys, time
+open(sys.argv[1], "w").write(f"{os.getpid()}\n")
+time.sleep(30)
+PY
+  cp "$test_tmp/agy/watch.sh" "$test_tmp/other-script/agy.sh"
+  rm -f "$test_tmp/agy-watch-sh.pid" "$test_tmp/agy-watch-py.pid" "$test_tmp/agy-script.pid"
+  bash "$test_tmp/agy/watch.sh" "$test_tmp/agy-watch-sh.pid" >/dev/null 2>&1 &
+  watch_sh=$!
+  python3 "$test_tmp/agy/watch.py" "$test_tmp/agy-watch-py.pid" >/dev/null 2>&1 &
+  watch_py=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-watch-sh.pid && -s $test_tmp/agy-watch-py.pid ]] && break; sleep 0.05; done
+  omarchy-agent-account-use agy work >/dev/null && omarchy-agent-account-use agy main >/dev/null || {
+    kill "$watch_sh" "$watch_py" 2>/dev/null || true
+    fail "unrelated scripts under an agy/ directory must not block switching"
+  }
+  kill "$watch_sh" "$watch_py" 2>/dev/null || true
+  wait "$watch_sh" "$watch_py" 2>/dev/null || true
+
+  bash "$test_tmp/other-script/agy.sh" "$test_tmp/agy-script.pid" >/dev/null 2>&1 &
+  agy_script=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-script.pid ]] && break; sleep 0.05; done
+  if omarchy-agent-account-use agy work >/dev/null 2>&1; then
+    kill "$agy_script" 2>/dev/null || true
+    fail "a script whose stem is agy must still block switching"
+  fi
+  kill "$agy_script"; wait "$agy_script" 2>/dev/null || true
+  pass "unrelated scripts in an agy/ directory do not block switching while agy scripts still do"
 
   # Concurrent commands while a login is parked: second add refused, switching
   # refused, and background refresh does not blank the seated accountId.
@@ -1489,6 +1538,13 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   grep -Fq "Another Gemini sign-in is in progress. Finish or cancel it first." "$test_tmp/agy-parked-use" ||
     fail "switching while parked reports plain message" "$(cat "$test_tmp/agy-parked-use")"
 
+  if omarchy-agent-account-transfer export agy >"$test_tmp/agy-parked-export" 2>&1; then
+    kill -TERM "$parked_add" 2>/dev/null || true
+    fail "exporting agy while a login is parked must be refused"
+  fi
+  grep -Fq "Another Gemini sign-in is in progress. Finish it before copying accounts." "$test_tmp/agy-parked-export" ||
+    fail "exporting while parked reports plain message" "$(cat "$test_tmp/agy-parked-export")"
+
   omarchy-agent-account-state refresh agy
   [[ $(jq -r '.accounts[] | select(.id == "main") | .accountId' "$accounts/agy.json") == "agy-1" ]] ||
     fail "refresh while parked must not blank seated accountId" "$(cat "$accounts/agy.json")"
@@ -1496,7 +1552,19 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   kill -TERM "$parked_add"; wait "$parked_add" 2>/dev/null || true
   agy_live_has "at-agy-1-refreshed" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
     fail "cancelling parked add restores Main cleanly"
-  pass "concurrent add, switch, and refresh stay safe while a login is parked"
+  pass "concurrent add, switch, export, and refresh stay safe while a login is parked"
+
+  # Exporting agy reclaims a dead parked login so the seated account is not skipped.
+  if OMARCHY_TEST_AGY_BREAK_ON_LOGIN=1 omarchy-agent-account-add agy DeadExport </dev/null >/dev/null 2>&1; then
+    fail "failed restore fixture for export must exit non-zero"
+  fi
+  rm -f "$OMARCHY_TEST_KEYRING.fail-store"
+  exported_agy=$(omarchy-agent-account-transfer export agy) ||
+    fail "exporting agy must reclaim a dead parked login and succeed"
+  [[ $(jq -rc '[.providers.agy.accounts[].id] | sort | join(",")' <<<"$exported_agy") == "main,work" ]] &&
+    [[ -z $(ls -A "$accounts/agy/.pending") ]] && agy_live_has "at-agy-1-refreshed" ||
+    fail "export reclaimed dead parked login and included seated account" "$exported_agy"
+  pass "exporting agy reclaims dead parked logins instead of skipping the seated account"
 
   # Failed restore keeps .omarchy-parked-login and a later recover restores it.
   if OMARCHY_TEST_AGY_BREAK_ON_LOGIN=1 omarchy-agent-account-add agy BadRestore </dev/null >"$test_tmp/agy-bad-restore" 2>&1; then
