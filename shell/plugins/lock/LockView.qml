@@ -156,6 +156,19 @@ Item {
       onPositionChanged: root.wakeRequested()
     }
 
+    // A sibling keeps the shadow outside the password field's content clip.
+    Loader {
+      id: inputFieldShadow
+      anchors.fill: inputField
+      transform: Translate { x: shakeTransform.x }
+      readonly property var spec: Shadow.surfaceSpec("lock")
+      active: spec.enabled
+      sourceComponent: SurfaceShadow {
+        spec: inputFieldShadow.spec
+        radius: inputField.radius
+      }
+    }
+
     BorderSurface {
       id: inputField
       width: root.fieldWidth
