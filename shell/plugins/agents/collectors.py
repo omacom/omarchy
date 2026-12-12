@@ -3806,48 +3806,27 @@ def _cursor_ide_token(state_db: Path) -> str:
   return "" if token.startswith("cursor-safe-storage:") else token
 
 
-# SearchItems lists credentials without prompting to unlock their collection.
-# A background collector leaves a locked credential alone until its next run.
-def _secret_bus(*args: str) -> str:
-  busctl = find_command("busctl")
-  if not busctl:
-    return ""
+def _cursor_keyring_unlocked() -> bool:
+  # secret-tool lookup can prompt. Look up only when SearchItems confirms an unlocked match.
   try:
-    result = subprocess.run(
-      [busctl, "--user", "--timeout=2", *args],
-      capture_output=True,
-      text=True,
-      timeout=3,
-      check=False,
+    raw = subprocess.check_output(
+      ["busctl", "--user", "--timeout=2", "--json=short", "call", "org.freedesktop.secrets",
+       "/org/freedesktop/secrets", "org.freedesktop.Secret.Service", "SearchItems", "a{ss}", "2",
+       "service", "cursor-credentials", "account", "cursor-user"],
+      text=True, stderr=subprocess.DEVNULL, timeout=3, env=runtime_env(),
     )
-  except (OSError, subprocess.SubprocessError):
-    return ""
-  return result.stdout.strip() if result.returncode == 0 else ""
-
-
-def _secret_locked(**attributes: str) -> bool:
-  pairs = [part for item in attributes.items() for part in item]
-  answer = _secret_bus(
-    "--json=short", "--", "call", "org.freedesktop.secrets", "/org/freedesktop/secrets",
-    "org.freedesktop.Secret.Service", "SearchItems", "a{ss}", str(len(attributes)), *pairs,
-  )
-  try:
-    unlocked, locked = json.loads(answer)["data"]
-  except (ValueError, KeyError, TypeError):
+    unlocked, _ = json.loads(raw)["data"]
+    return isinstance(unlocked, list) and bool(unlocked)
+  except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
     return False
-  return bool(locked) and not unlocked
 
 
 def _cursor_keyring_auth() -> dict[str, Any]:
-  # The CLI leaves only {"storedIn": "os-secret-store"} in auth.json; the
-  # real sign-in (accessToken, and any apiKey it was traded for) lives here.
-  # A missing, locked or unreadable keyring item is no sign-in.
-  secret_tool = find_command("secret-tool")
-  if not secret_tool or _secret_locked(service="cursor-credentials", account="cursor-user"):
+  if not _cursor_keyring_unlocked():
     return {}
   try:
     raw = subprocess.check_output(
-      [secret_tool, "lookup", "service", "cursor-credentials", "account", "cursor-user"],
+      ["secret-tool", "lookup", "service", "cursor-credentials", "account", "cursor-user"],
       text=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, env=runtime_env(),
     )
     return obj(json.loads(raw))
