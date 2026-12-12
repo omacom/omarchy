@@ -78,11 +78,22 @@ sed -n '/^while IFS=/,/^done/p' "$ROOT/default/splash/greeter" |
 grep -qF "$ROOT/default/splash/layouts $greeter_vconsole" "$test_tmp/greeter-layouts.sh" ||
   fail "the greeter's layouts are read from the fixture" "$(cat "$test_tmp/greeter-layouts.sh")"
 
-resolved_greeter_input() (
-  printf '%s' "${1-}" >"$greeter_vconsole"
-  . "$test_tmp/greeter-layouts.sh"
-  resolved_input_for "default.splash.greeter"
+sed -n -e '/^defaults=/p' -e '/^while IFS=/,/^done/p' "$ROOT/default/sddm-fallback" |
+  sed -e "s|/etc/vconsole.conf|$greeter_vconsole|" -e "s|/usr/share/omarchy|$ROOT|" >"$test_tmp/sddm-layouts.sh"
+
+resolved_login_input() (
+  printf '%s' "${3-}" >"$greeter_vconsole"
+  . "$test_tmp/$1-layouts.sh"
+  resolved_input_for "$2"
 )
+
+resolved_greeter_input() {
+  resolved_login_input greeter "default.splash.greeter" "${1-}"
+}
+
+resolved_sddm_input() {
+  resolved_login_input sddm "default.sddm-fallback" "${1-}"
+}
 
 assert_resolved_input() {
   local resolver="$1"
@@ -155,6 +166,10 @@ assert_greeter_input "greeter starts a non-Latin layout in US, without a layout 
 XKBVARIANT=phonetic
 XKBOPTIONS=grp:alts_toggle
 '
+
+assert_resolved_input resolved_sddm_input "SDDM starts Serbian Latin in its native layout" "[rs,us] [latin,] [grp:alts_toggle]" $'XKBLAYOUT=rs\nXKBVARIANT=latin\n'
+assert_resolved_input resolved_sddm_input "SDDM keeps a layout switch when US already comes first" "[us,ru] [,phonetic] [grp:alts_toggle]" $'XKBLAYOUT=us,ru\nXKBVARIANT=,phonetic\n'
+assert_resolved_input resolved_sddm_input "SDDM moves an existing US layout with its variant" "[us,ru] [dvorak,] [grp:alts_toggle]" $'XKBLAYOUT=ru,us\nXKBVARIANT=,dvorak\n'
 
 hooks_conf="$ROOT/etc/mkinitcpio.conf.d/omarchy_hooks.conf"
 input_lua="$ROOT/default/hypr/input.lua"
