@@ -112,6 +112,33 @@ osd_close() {
   omarchy-shell -q osd close >/dev/null 2>&1 || true
 }
 
+# Only the thumbnail decoder needs the downloaded bytes. Keep it away from the
+# session, network and other user files, with just this input and preview open.
+# There is no unconfined retry: a missing preview does not spoil the download.
+thumbnail() (
+  local input_fd output_fd fd
+  exec {input_fd}<"$1" {output_fd}>"$2" || return 1
+  [[ -d /proc/self/fd ]] || return 1
+  # Mount restrictions do not revoke an already-open file or session socket.
+  for fd in /proc/self/fd/*; do
+    fd=${fd##*/}
+    case $fd in
+    0 | 1 | 2 | "$input_fd" | "$output_fd") continue ;;
+    esac
+    exec {fd}>&- || return 1
+  done
+  timeout --kill-after=2s 30s bwrap --unshare-all --unshare-user --die-with-parent --new-session --disable-userns \
+    --cap-drop ALL --clearenv --setenv PATH /usr/bin \
+    --ro-bind /usr /usr \
+    --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib /lib64 \
+    --dev /dev --chdir / \
+    --ro-bind-fd "$input_fd" /input --bind-fd "$output_fd" /preview.jpg \
+    --remount-ro / \
+    -- /usr/bin/ffmpeg -nostdin -y -i /input -ss 00:00:00.1 -vframes 1 \
+    -vf "crop='min(iw,ih)':'min(iw,ih)',scale=256:256" -q:v 2 \
+    /preview.jpg -loglevel quiet </dev/null >/dev/null
+)
+
 download_url() {
   local url="$1" err=""
 
@@ -200,11 +227,15 @@ download_url() {
     ((${#title} > 50)) && title="${title:0:50}…" # keep the toast compact
 
     # Square, center-cropped thumbnail so the notification preview isn't stretched.
-    local preview
-    preview="$(mktemp --suffix=.jpg)"
-    ffmpeg -y -i "$filepath" -ss 00:00:00.1 -vframes 1 \
-      -vf "crop='min(iw,ih)':'min(iw,ih)',scale=256:256" -q:v 2 \
-      "$preview" -loglevel quiet 2>/dev/null || true
+    local preview=""
+    local -a preview_args=()
+    if preview=$(mktemp --suffix=.jpg); then
+      if thumbnail "$filepath" "$preview" 2>/dev/null && [[ -s $preview ]]; then
+        preview_args=(--image "$preview")
+      fi
+    else
+      preview=""
+    fi
 
     # Best-effort: the download already succeeded, and under `set -e` a failed
     # toast would exit before the thumbnail cleanup below is ever scheduled.
@@ -213,7 +244,7 @@ download_url() {
     # resolve_download_file returned, which can't pass for an option; it is one
     # discrete --with argument, so it never reaches a shell.
     omarchy-notification-send -g 󰄬 "$(omarchy-i18n download.complete)" "$title" \
-      -t 10000 --image "${preview:-$filepath}" \
+      -t 10000 "${preview_args[@]}" \
       --action "$(omarchy-i18n download.open)" omaview open \
       --action "$(omarchy-i18n download.cut)" omacut \
       --with "$filepath" || true
@@ -221,10 +252,12 @@ download_url() {
     # The shell loads the thumbnail into memory when the toast appears and never
     # re-reads the file, so the preview only has to outlive that load, not the
     # toast.
-    (
-      sleep 2
-      rm -f "$preview"
-    ) &
+    if [[ -n $preview ]]; then
+      (
+        sleep 2
+        rm -f -- "$preview"
+      ) &
+    fi
   else
     err=$(last_error "$err")
     ((${#err} > 200)) && err="${err:0:200}…" # keep the toast readable
