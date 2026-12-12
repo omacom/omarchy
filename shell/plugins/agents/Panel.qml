@@ -43,7 +43,7 @@ Panel {
   // provider, and for an agent with accounts, the line's own or, where it has
   // only the one, the login this machine started with. Empty for a line with
   // no sign-in of its own.
-  readonly property var signOutProviders: ["agy", "claude", "codex", "copilot", "cursor", "deepseek", "fireworks", "grok", "minimax", "muse", "opencode", "openrouter", "synthetic", "zai"]
+  readonly property var signOutProviders: ["agy", "claude", "codex", "copilot", "cursor", "deepseek", "elevenlabs", "fireworks", "grok", "minimax", "muse", "opencode", "openrouter", "synthetic", "zai"]
   function signOutArgs(line) {
     if (!line || line.localModel || signOutProviders.indexOf(line.providerId) < 0) return []
     if (line.account) return [line.providerId, String(line.account.id)]
@@ -449,6 +449,7 @@ Panel {
     { providerId: "minimax", providerName: "MiniMax", group: "moreSubscriptions" },
     { providerId: "synthetic", providerName: "Synthetic", group: "moreSubscriptions" },
     { providerId: "zai", providerName: "Z.ai", group: "moreSubscriptions" },
+    { providerId: "elevenlabs", providerName: "ElevenLabs", group: "moreSubscriptions" },
     { providerId: "deepseek", providerName: "DeepSeek", group: "moreProviders" },
     { providerId: "kimi", providerName: "Kimi", group: "", terminalLogin: true, limitsElsewhere: true }
   ]
@@ -1444,6 +1445,14 @@ Panel {
     return helpDisplayText(item.authHelpText) || statusDisplayText(status)
   }
 
+  function signInTooltip(provider, account) {
+    var base = account
+      ? Commons.I18n.t("agents.signInAgainAccount")
+      : Commons.I18n.t("agents.signInAgainProvider").arg(provider ? provider.providerName : "")
+    var help = helpDisplayText(provider ? provider.authHelpText : "")
+    return help !== "" ? help + "\n" + base : base
+  }
+
   // Sign an account that's already here in again, following along in the
   // add view just like adding one.
   function signInAgain(p, account) {
@@ -1595,14 +1604,21 @@ Panel {
   // and that beats reading it back out of the label: a model-scoped limit is
   // titled after its model, and a name like "Opus 5 (1M context)" would parse
   // as a one-minute window.
-  function limitWindow(label, percent, resetAt, title) {
+  function limitWindow(label, percent, resetAt, title, used, limit) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
-    return {
+    var win = {
       title: String(title || "") !== "" ? String(title) : windowTitle(label),
       percent: expired ? 0 : Number(percent),
       resetAt: expired ? "" : String(resetAt || "")
     }
+    var usedNum = Number(used)
+    var limitNum = Number(limit)
+    if (isFinite(limitNum) && limitNum > 0 && isFinite(usedNum) && usedNum >= 0) {
+      win.used = expired ? 0 : usedNum
+      win.limit = limitNum
+    }
+    return win
   }
 
   function limitWindows(p) {
@@ -1612,7 +1628,7 @@ Panel {
     for (var i = 0; i < list.length; i++) {
       var entry = list[i] || {}
       var percent = Number(entry.percent)
-      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title))
+      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title, entry.used, entry.limit))
     }
     return out
   }
@@ -1737,6 +1753,8 @@ Panel {
       return Commons.I18n.t("agents.helpSignInExpired").arg("Grok")
     case "Set FIREWORKS_API_KEY, run `firectl set-api-key`, or sign in to Fireworks in pi or opencode.":
       return Commons.I18n.t("agents.helpFireworksSignIn").arg("FIREWORKS_API_KEY").arg("`firectl set-api-key`")
+    case "ElevenLabs rejected the API key, or the key lacks the user_read permission. Use a key with user_read access to read subscription usage.":
+      return Commons.I18n.t("agents.helpKeyRefusedScope").arg("ElevenLabs").arg("user_read")
     case "codex not found in PATH":
       return Commons.I18n.t("agents.helpNotInPath").arg("codex")
     case "Fireworks usage scan failed":
@@ -3551,9 +3569,7 @@ Panel {
       onHovered: root.hoverAt("providerSignin", section.providerIndex)
       text: Commons.I18n.t("agents.signInRequired")
       idleColor: root.urgent
-      tooltip: section.account
-        ? Commons.I18n.t("agents.signInAgainAccount")
-        : Commons.I18n.t("agents.signInAgainProvider").arg(section.provider ? section.provider.providerName : "")
+      tooltip: root.signInTooltip(section.provider, section.account)
       onClicked: root.signInAgain(section.provider, section.account)
     }
 
@@ -3896,6 +3912,7 @@ Panel {
 
     PanelToolTip {
       visible: link.tooltip !== "" && linkMouse.containsMouse
+      implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, Style.space(320))
       text: link.tooltip
     }
   }
@@ -3951,9 +3968,16 @@ Panel {
         if (compact.window) {
           var windowName = root.windowDisplayTitle(compact.window.title)
           var used = Commons.I18n.formatNumber(Math.round(compact.window.percent * 100))
-          lines.push(compact.resetMs > 0
-            ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
-            : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          if (compact.window.limit > 0) {
+            var left = Commons.I18n.formatNumber(Math.max(0, compact.window.limit - (compact.window.used || 0)))
+            var total = Commons.I18n.formatNumber(compact.window.limit)
+            lines.push(Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+            lines.push(Commons.I18n.t("agents.windowCreditsLeft").arg(left).arg(total))
+          } else {
+            lines.push(compact.resetMs > 0
+              ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
+              : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          }
         }
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
