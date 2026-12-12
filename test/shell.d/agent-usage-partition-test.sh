@@ -527,6 +527,13 @@ run_collector "$CONFIGURED_HOME" local "$WORK/configured-local" PI_CODING_AGENT_
 # request going to the dead proxy, shows what its own filter counts.
 run_collector "$FIXTURE_HOME" openrouter "$WORK/keyed-openrouter" OPENROUTER_API_KEY=sk-or-placeholder PI_CODING_AGENT_DIR="$FIXTURE_HOME/pi-moved"
 
+# pi's own OpenRouter sign-in is an OAuth entry that keeps the key in `access`,
+# and nothing else in this home supplies one.
+OAUTH_HOME="$WORK/pi-oauth"
+mkdir -p "$OAUTH_HOME/.config" "$OAUTH_HOME/.local/share" "$OAUTH_HOME/.local/state" "$OAUTH_HOME/.cache" "$OAUTH_HOME/.run" "$OAUTH_HOME/.pi/agent"
+printf '%s\n' '{"openrouter":{"type":"oauth","access":"sk-or-v1-placeholder","refresh":"","expires":9007199254740991}}' >"$OAUTH_HOME/.pi/agent/auth.json"
+run_collector "$OAUTH_HOME" openrouter "$WORK/pi-oauth-openrouter"
+
 
 # Claude Code fronts whatever ANTHROPIC_BASE_URL names, and its transcripts
 # record only the model that answered each reply. One home holds a reply by
@@ -802,6 +809,14 @@ else:
       problems.append(f"{label} counted, owned by {cell['owner']}")
   report("openrouter-keyed", not problems, f"openrouter: {'; '.join(problems)}" if problems else "openrouter")
 
+# 5b. pi's OAuth sign-in is a key too: with no key found the record is the
+# unused-machine one, not ready; with the key it asks OpenRouter.
+record, error = load("pi-oauth-openrouter")
+if record is None:
+  report("openrouter-pi-oauth", False, f"openrouter: {error}")
+else:
+  report("openrouter-pi-oauth", record.get("ready") is True, "openrouter reads no key from pi's OAuth sign-in" if record.get("ready") is not True else "openrouter")
+
 # 6. Claude Code's replies, behind every endpoint it can be sent to.
 claude_cells = json.load(open(work / "claude-cells.json"))
 for endpoint in sorted({cell["endpoint"] for cell in claude_cells}):
@@ -844,9 +859,10 @@ declare -A DESCRIPTIONS=(
   [opencode-db-env]="with opencode's database moved by a relative OPENCODE_DB, every collector counts the same rows"
   [local-config]="a local.json naming claimed providers doesn't pull them into the local collector"
   [openrouter-keyed]="with a key, the OpenRouter collector counts exactly the OpenRouter rows, once each"
+  [openrouter-pi-oauth]="pi's OpenRouter OAuth sign-in (the key in its access field) is read as a key"
   [claude-code]="each Claude Code reply is counted once, by the collector that bills it behind every endpoint Claude Code can be sent to, or by none"
 )
-order=(empty-home fixture-run fixture-shape attribution today-matches-models partition unclaimed sum opencode-db-env local-config openrouter-keyed claude-code)
+order=(empty-home fixture-run fixture-shape attribution today-matches-models partition unclaimed sum opencode-db-env local-config openrouter-keyed openrouter-pi-oauth claude-code)
 
 failed=()
 details=""
