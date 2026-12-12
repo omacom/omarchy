@@ -28,6 +28,7 @@ hibernation_available() {
   OMARCHY_SYS_POWER_PATH="$sys_power" \
     OMARCHY_SWAPS_PATH="$swaps" \
     OMARCHY_RESUME_CONF_PATH="$resume_conf" \
+    OMARCHY_HIBERNATION_SWAP_FILE="$tmp_dir/swapfile" \
     "$ROOT/bin/omarchy-hibernation-available"
 }
 
@@ -84,6 +85,12 @@ if hibernation_available; then
   fail "hibernation is unavailable when only zram swap is active"
 fi
 pass "hibernation is unavailable when only zram swap is active"
+
+# Setup keeps the swapfile off until the moment it hibernates.
+truncate -s 8G "$tmp_dir/swapfile"
+hibernation_available || fail "hibernation is available while its swapfile is switched off"
+pass "hibernation is available while its swapfile is switched off"
+rm "$tmp_dir/swapfile"
 
 write_swaps '/swap/swapfile                          file            1024            0       0'
 
