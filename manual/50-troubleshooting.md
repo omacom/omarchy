@@ -96,9 +96,9 @@ On some ASUS ROG and TUF laptops, `Fn + Super` is an easy-to-miss chord that tog
 
 Press `Fn + Super` once before you dig into `~/.config/hypr/`, and if that doesn't bring Super back, press it again so you don't leave the lock on. This is not Fn-lock, which only changes what the F-key row does.
 
-### Some apps are huge on my display
+### Some apps are too large or too small on my display
 
-GTK and X11 apps start out drawn for a 2x display. If you're on a 1x display, pick 1x for it in the display panel (`Super + Ctrl + D`), then restart any app that's oversized. See [monitors](34-monitors.md#when-some-apps-come-out-oversized).
+GTK and X11 apps share one scale across all displays. With several screens connected, apps can look small on the denser one. If apps are oversized, check for a `GDK_SCALE` override in `~/.config/hypr/monitors.lua`. Pick a scale for your display in the display panel (`Super + Ctrl + D`) and restart the affected apps. See [monitors](34-monitors.md#when-some-apps-come-out-oversized).
 
 For Spotify, you can use `Ctrl + Minus` to shrink the UI (and `Ctrl + Plus` to make it bigger).
 
