@@ -19,17 +19,29 @@ if [[ $action == "scale-font" ]]; then
     echo "Usage: omarchy-gtk-settings scale-font positive-factor" >&2
     exit 2
   fi
-  font_name="$($0 get gtk-3.0 gtk-font-name)"
-  font_points="${font_name##* }"
-  if [[ -n $font_name && $font_points =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-    font_family="${font_name% *}"
+  factor="$1"
+  gtk3_font_name="$($0 get gtk-3.0 gtk-font-name)"
+  gtk3_font_points="${gtk3_font_name##* }"
+  if [[ -n $gtk3_font_name && $gtk3_font_points =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    gtk3_font_family="${gtk3_font_name% *}"
   else
-    font_family="$(fc-match sans --format '%{family}')"
-    font_points=11
+    gtk3_font_family="$(fc-match sans --format '%{family}')"
+    gtk3_font_points=11
   fi
-  font_points=$(awk -v points="$font_points" -v factor="$1" 'BEGIN { printf "%d", int(points * factor + 0.5) }')
-  "$0" gtk-3.0 "gtk-font-name=$font_family $font_points"
-  "$0" gtk-4.0 "gtk-font-name=$font_family $font_points"
+
+  gtk4_font_name="$($0 get gtk-4.0 gtk-font-name)"
+  gtk4_font_points="${gtk4_font_name##* }"
+  if [[ -n $gtk4_font_name && $gtk4_font_points =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    gtk4_font_family="${gtk4_font_name% *}"
+  else
+    gtk4_font_family="$gtk3_font_family"
+    gtk4_font_points="$gtk3_font_points"
+  fi
+
+  gtk3_font_points=$(awk -v points="$gtk3_font_points" -v factor="$factor" 'BEGIN { printf "%d", int(points * factor + 0.5) }')
+  gtk4_font_points=$(awk -v points="$gtk4_font_points" -v factor="$factor" 'BEGIN { printf "%d", int(points * factor + 0.5) }')
+  "$0" gtk-3.0 "gtk-font-name=$gtk3_font_family $gtk3_font_points"
+  "$0" gtk-4.0 "gtk-font-name=$gtk4_font_family $gtk4_font_points"
   exit 0
 fi
 

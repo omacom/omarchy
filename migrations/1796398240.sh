@@ -18,13 +18,28 @@ portal_configs=(
   "${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/hyprland-portals.conf"
   "${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/portals.conf"
 )
+
+# These files can point into read-only dotfiles repositories. Only edit a
+# matching override when its resolved target and destination directory allow
+# the atomic replacement performed by sed -i.
+user_config_writable() {
+  local config="$1" target target_directory
+  target=$(realpath -e -- "$config") || return 1
+  target_directory="$(dirname -- "$target")"
+  [[ -w $target && -w $target_directory ]]
+}
+
 for portal_config in "${portal_configs[@]}"; do
   if [[ -f $portal_config ]] &&
     grep -Eq '^org\.freedesktop\.impl\.portal\.Secret=(rosec|gnome-keyring)$' "$portal_config"; then
-    sed --follow-symlinks -i \
-      's/^org\.freedesktop\.impl\.portal\.Secret=\(rosec\|gnome-keyring\)$/org.freedesktop.impl.portal.Secret=omasecrets/' \
-      "$portal_config"
-    portal_config_changed=1
+    if user_config_writable "$portal_config"; then
+      sed --follow-symlinks -i \
+        's/^org\.freedesktop\.impl\.portal\.Secret=\(rosec\|gnome-keyring\)$/org.freedesktop.impl.portal.Secret=omasecrets/' \
+        "$portal_config"
+      portal_config_changed=1
+    else
+      echo "Skipping protected user config: $portal_config" >&2
+    fi
   fi
 done
 
@@ -34,11 +49,16 @@ user_mimeapps_lists=(
   "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mimeapps.list"
 )
 for user_mimeapps in "${user_mimeapps_lists[@]}"; do
-  if [[ -f $user_mimeapps ]]; then
-    sed --follow-symlinks -i \
-      -e 's/org\.gnome\.Papers\.desktop/omadoc.desktop/g' \
-      -e 's/org\.gnome\.Evince\.desktop/omadoc.desktop/g' \
-      "$user_mimeapps"
+  if [[ -f $user_mimeapps ]] &&
+    grep -Eq 'org\.gnome\.(Papers|Evince)\.desktop' "$user_mimeapps"; then
+    if user_config_writable "$user_mimeapps"; then
+      sed --follow-symlinks -i \
+        -e 's/org\.gnome\.Papers\.desktop/omadoc.desktop/g' \
+        -e 's/org\.gnome\.Evince\.desktop/omadoc.desktop/g' \
+        "$user_mimeapps"
+    else
+      echo "Skipping protected user config: $user_mimeapps" >&2
+    fi
   fi
 done
 
