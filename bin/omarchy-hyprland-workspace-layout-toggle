@@ -91,7 +91,7 @@ else
   notify_layout "$UNSAVED_MESSAGE"
 fi
 
-# The bar shows the focused workspace's layout, and the dock follows it.
+# The dock follows the focused workspace's layout.
 if (( APPLIED )); then
   omarchy-shell -q omarchy.dock refresh
 fi
