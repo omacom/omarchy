@@ -148,14 +148,14 @@ expect_importer_error 'super partition not found for Android slot _b'
 slot_error='Android slot suffix is missing, invalid, or conflicting'
 printf '%s\n' 'androidboot.slot_suffix=_a' >"$test_tmp/cmdline"
 printf '%s\n' 'androidboot.slot_suffix = "_b"' >"$test_tmp/bootconfig"
-expect_importer_error "$slot_error"
+expect_importer_error "$slot_error (cmdline: _a; bootconfig: _b)"
 
 printf '%s\n' rootwait >"$test_tmp/cmdline"
 printf '%s\n' 'androidboot.slot_suffix = "_c"' >"$test_tmp/bootconfig"
-expect_importer_error "$slot_error"
+expect_importer_error "$slot_error (cmdline: <missing>; bootconfig: _c)"
 
 : >"$test_tmp/bootconfig"
-expect_importer_error "$slot_error"
+expect_importer_error "$slot_error (cmdline: <missing>; bootconfig: <missing>)"
 pass "Android importer only maps a known, unambiguous boot slot"
 
 firmware_path="$test_tmp/firmware-path"

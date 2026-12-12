@@ -7,10 +7,13 @@ if [[ -e /proc/bootconfig ]]; then
 fi
 
 # /proc/bootconfig puts the same key in a quoted, line-oriented format.
-if ! SLOT=$(awk '
+if ! SLOT=$(gawk '
   BEGIN { FPAT = "([^[:space:]\"]|\"[^\"]*\")+" }
-  function record(value) {
-    if (value ~ /^"_[ab]"$/) value = substr(value, 2, 2)
+  function record(source, value, shown) {
+    if (value ~ /^"[^"]*"$/) value = substr(value, 2, length(value) - 2)
+    shown = value == "" ? "<empty>" : substr(value, 1, 32)
+    gsub(/[[:cntrl:]]/, "?", shown)
+    seen[source] = source in seen ? seen[source] ", " shown : shown
     if (value !~ /^_[ab]$/ || (slot != "" && slot != value)) invalid = 1
     slot = value
   }
@@ -18,7 +21,7 @@ if ! SLOT=$(awk '
     for (i = 1; i <= NF; i++) {
       if ($i ~ /^androidboot[.]slot_suffix=/) {
         sub(/^[^=]*=/, "", $i)
-        record($i)
+        record("cmdline", $i)
       }
     }
     next
@@ -26,14 +29,18 @@ if ! SLOT=$(awk '
   /^[[:space:]]*androidboot[.]slot_suffix[[:space:]]*=/ {
     sub(/^[^=]*=[[:space:]]*/, "")
     sub(/[[:space:]]*$/, "")
-    record($0)
+    record("bootconfig", $0)
   }
   END {
-    if (invalid || slot == "") exit 1
+    if (invalid || slot == "") {
+      printf "Android slot suffix is missing, invalid, or conflicting (cmdline: %s; bootconfig: %s)\n", \
+        ("cmdline" in seen ? seen["cmdline"] : "<missing>"), \
+        ("bootconfig" in seen ? seen["bootconfig"] : "<missing>") > "/dev/stderr"
+      exit 1
+    }
     print slot
   }
 ' "${boot_sources[@]}"); then
-  echo "Android slot suffix is missing, invalid, or conflicting" >&2
   exit 1
 fi
 
