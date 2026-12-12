@@ -43,6 +43,13 @@ Item {
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
+  onSessionLockedChanged: {
+    if (!sessionLocked) {
+      Hyprland.refreshMonitors()
+      Hyprland.refreshWorkspaces()
+      Hyprland.refreshToplevels()
+    }
+  }
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
   property string omarchyConfigDir: home + "/.config/omarchy"
@@ -1958,7 +1965,7 @@ Item {
     visible: cutoutWaitOver || !cutoutPending
     // An explicit zone instead of Auto, so it moves with the surface's
     // thickness in the same commit (settle below).
-    exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
+    exclusionMode: parked ? ExclusionMode.Ignore : ExclusionMode.Normal
     exclusiveZone: surfaceThickness
 
     // sameWindow, not identity: the drag records the QsWindow interface of
@@ -1966,14 +1973,16 @@ Item {
     readonly property bool dragActive: (root.barDragSource !== null && root.sameWindow(root.barDragWindow, barWindow)) ||
       (root.barMoveActive && root.sameWindow(root.barMoveWindow, barWindow))
 
-    // Parked by its whole thickness, so none of it stays on screen however
-    // thick a notch floor makes it.
+    // Keep fullscreen bars off-screen even if Hyprland raises the layer
+    // again when the session unlocks.
+    readonly property bool parked: root.barHidden || underFullscreen
+    // Use the full surface thickness, including any notch padding.
     // qmllint disable unresolved-type
     margins {
-      top: root.barHidden && barWindow.surfaceEdge === "top" ? -barWindow.surfaceThickness : 0
-      bottom: root.barHidden && barWindow.surfaceEdge === "bottom" ? -barWindow.surfaceThickness : 0
-      left: root.barHidden && barWindow.surfaceEdge === "left" ? -barWindow.surfaceThickness : 0
-      right: root.barHidden && barWindow.surfaceEdge === "right" ? -barWindow.surfaceThickness : 0
+      top: barWindow.parked && barWindow.surfaceEdge === "top" ? -barWindow.surfaceThickness : 0
+      bottom: barWindow.parked && barWindow.surfaceEdge === "bottom" ? -barWindow.surfaceThickness : 0
+      left: barWindow.parked && barWindow.surfaceEdge === "left" ? -barWindow.surfaceThickness : 0
+      right: barWindow.parked && barWindow.surfaceEdge === "right" ? -barWindow.surfaceThickness : 0
     }
     // qmllint enable unresolved-type
 
@@ -2052,7 +2061,7 @@ Item {
     // stretch, a resize needs no settle either.
     function follow() {
       if (!presented || settle !== "") return
-      if (resizeDue && visible && !root.barHidden && !underFullscreen && surfaceThickness > 0 && thickness > 0) {
+      if (resizeDue && visible && !parked && surfaceThickness > 0 && thickness > 0) {
         settle = "clearing"
         settleFrames = 0
         settleWatchdog.restart()
@@ -2064,10 +2073,10 @@ Item {
 
     Component.onCompleted: if (!cutoutPending) cutoutWaitOver = true
     onThicknessChanged: followLater.restart()
+    onParkedChanged: if (parked && settle !== "") finishSettle()
     Connections {
       target: root
       function onPositionChanged() { followLater.restart() }
-      function onBarHiddenChanged() { if (root.barHidden && barWindow.settle !== "") barWindow.finishSettle() }
     }
 
     Timer {
@@ -2125,8 +2134,8 @@ Item {
     WlrLayershell.namespace: "omarchy-bar"
     WlrLayershell.layer: WlrLayer.Top
 
-    // Only drop input while fullscreen covers the screen. A special workspace
-    // exposes the bar above the normal workspace beneath it.
+    // A special workspace exposes the bar above the normal workspace beneath
+    // it unless a fullscreen window covers the special workspace too.
     readonly property bool underFullscreen: {
       var monitor = Hyprland.monitorFor(screen)
       var workspace = monitor ? monitor.activeWorkspace : null
@@ -2145,12 +2154,7 @@ Item {
       }
     }
 
-    // Under a fullscreen window the strip takes no input: Hyprland 0.56
-    // passes the pointer through a faded top layer only while it holds the
-    // layer below fullscreen, and it lifts every layer on the monitor back
-    // above whenever a window on any other workspace leaves fullscreen, or
-    // the layer remaps. The invisible strip would then take the clicks meant
-    // for the top of the fullscreen window.
+    // Drop input while the compositor applies the fullscreen margin.
     mask: underFullscreen && !dragActive ? noInputRegion : null
 
     Region {
@@ -2160,7 +2164,7 @@ Item {
     // The bar itself, along its screen edge.
     Item {
       id: barStrip
-      opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
+      opacity: !barWindow.parked && barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
 
       x: root.position === "right" ? parent.width - barWindow.thickness : 0
       y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
