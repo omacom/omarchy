@@ -15,6 +15,14 @@ Item {
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
   property bool authenticatingPassword: false
+  // PAM asked something after the password (Service.qml): the field takes
+  // the answer, in the clear when PAM says so, with the prompt as placeholder.
+  property bool awaitingResponse: false
+  property string promptMessage: ""
+  property bool responseVisible: false
+  // What PAM said without asking, under the field.
+  property string conversationMessage: ""
+  property bool conversationError: false
   property string failureMessage: ""
   property int failedAttempts: 0
   property bool inputEnabled: true
@@ -38,7 +46,9 @@ Item {
   readonly property real passwordDotScale: dotMetrics.advanceWidth > 0
     ? Math.min(1, (passwordInput.width - 4) / dotMetrics.advanceWidth)
     : 1
-  readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
+  readonly property bool answering: !authenticatingPassword || awaitingResponse
+  readonly property bool masked: !(awaitingResponse && responseVisible)
+  readonly property bool showPasswordCursor: inputEnabled && answering && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
   readonly property var inputBorderSpec: errorState
     ? Border.surfaceSpec("lock", "border-error", Commons.Color.lock.borderError, root.outlineThickness, "border-alpha")
@@ -48,6 +58,7 @@ Item {
   readonly property bool video: Util.isVideoPath(root.backgroundPath)
 
   signal submitPassword(string password)
+  signal cancelRequested()
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
   signal wakeRequested()
@@ -75,8 +86,8 @@ Item {
     syncingPasswordText = false
   }
 
-  // The field loses focus while a password is checked (it is disabled then),
-  // and forcing focus onto it would not stick until the check ends.
+  // The field stays enabled but read-only while PAM works on an answer, so
+  // Escape still reaches it to cancel.
   function restorePasswordFocus() {
     if (inputEnabled && passwordInput.enabled && !passwordInput.activeFocus) forcePasswordFocus()
   }
@@ -94,6 +105,9 @@ Item {
   }
   onInputEnabledChanged: {
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
+  }
+  onAwaitingResponseChanged: {
+    if (awaitingResponse) Qt.callLater(restorePasswordFocus)
   }
 
   // A VT switch, which the NVIDIA driver forces around every suspend, takes the
@@ -194,17 +208,17 @@ Item {
         horizontalAlignment: TextInput.AlignHCenter
         activeFocusOnPress: true
         clip: true
-        enabled: root.inputEnabled && !root.authenticatingPassword
-        readOnly: root.authenticatingPassword
-        echoMode: TextInput.Password
+        enabled: root.inputEnabled
+        readOnly: !root.answering
+        echoMode: root.masked ? TextInput.Password : TextInput.Normal
         passwordCharacter: "\u25CF"
         passwordMaskDelay: 0
         color: Commons.Color.lock.text
         selectionColor: Commons.Color.lock.selection
         selectedTextColor: Commons.Color.lock.text
         font.family: Style.font.family
-        font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
-        font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
+        font.pixelSize: text.length > 0 && root.masked ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
+        font.letterSpacing: text.length > 0 && root.masked ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
         cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
         cursorDelegate: Rectangle {
           width: 2
@@ -221,9 +235,11 @@ Item {
         }
 
         onAccepted: {
+          if (!root.answering) return
           var submitted = root.passwordText
           root.passwordTextEdited("")
-          if (submitted.length > 0) root.submitPassword(submitted)
+          // PAM may ask for Enter alone (touch your key, then press Enter).
+          if (submitted.length > 0 || root.awaitingResponse) root.submitPassword(submitted)
         }
 
         Keys.onPressed: function(event) {
@@ -232,7 +248,10 @@ Item {
             event.accepted = true
             return
           }
-          if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
+          if (event.key === Qt.Key_Escape && root.authenticatingPassword && passwordInput.text.length === 0) {
+            root.cancelRequested()
+            event.accepted = true
+          } else if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
             root.passwordTextEdited("")
             event.accepted = true
           }
@@ -242,9 +261,9 @@ Item {
       Text {
         textFormat: Text.PlainText
         anchors.fill: passwordInput
-        text: root.authenticatingPassword ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
+        text: root.awaitingResponse ? root.promptMessage : (root.authenticatingPassword ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText))
         visible: passwordInput.text.length === 0
-        color: root.authenticatingPassword ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
+        color: root.awaitingResponse ? Commons.Color.lock.placeholder : (root.authenticatingPassword ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder))
         font.family: Style.font.family
         font.pixelSize: root.fieldFontSize
         font.italic: !root.authenticatingPassword && root.failureMessage.length > 0
@@ -279,6 +298,7 @@ Item {
     // is not intuitive that it signals a broken reader — so the words carry the
     // explanation and the icon only reinforces it.
     Text {
+      id: fingerprintUnavailableNotice
       objectName: "fingerprintUnavailableNotice"
       textFormat: Text.PlainText
       anchors.top: inputField.bottom
@@ -290,6 +310,26 @@ Item {
       font.family: Style.font.family
       font.pixelSize: Style.font.heading
       font.italic: true
+      horizontalAlignment: Text.AlignHCenter
+    }
+
+    // What PAM said without asking: touch your key, the number to match on
+    // your phone, why it refused.
+    Text {
+      objectName: "conversationMessage"
+      textFormat: Text.PlainText
+      anchors.top: fingerprintUnavailableNotice.visible ? fingerprintUnavailableNotice.bottom : inputField.bottom
+      anchors.topMargin: 18
+      anchors.horizontalCenter: inputField.horizontalCenter
+      width: Math.min(implicitWidth, parent.width - 80, root.fieldWidth * 2)
+      visible: root.conversationMessage.length > 0
+      text: root.conversationMessage
+      color: root.conversationError ? Commons.Color.lock.textError : Commons.Color.lock.text
+      font.family: Style.font.family
+      font.pixelSize: Style.font.heading
+      wrapMode: Text.Wrap
+      maximumLineCount: 6
+      elide: Text.ElideRight
       horizontalAlignment: Text.AlignHCenter
     }
   }

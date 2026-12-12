@@ -49,6 +49,14 @@ Item {
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
+  // PAM can ask more than the password (a code, a PIN, a new password) and say
+  // things without asking (touch your key, why it refused). What it asks after
+  // the password is asked in the field in turn; what it says shows under it.
+  property bool awaitingResponse: false
+  property string promptMessage: ""
+  property bool responseVisible: false
+  property string conversationMessage: ""
+  property bool conversationError: false
   property string failureMessage: ""
   property int failedAttempts: 0
   property string backgroundPath: ""
@@ -201,6 +209,7 @@ Item {
   function resetAuthenticationState() {
     enteredPassword = ""
     pendingPassword = ""
+    clearConversation()
     failureMessage = ""
     failedAttempts = 0
     authenticatingPassword = false
@@ -377,24 +386,106 @@ Item {
 
   function submitPassword(value) {
     var password = String(value || "")
-    if (!lockRequested || authenticatingPassword || password.length === 0) return
+    if (!lockRequested) return
+    if (authenticatingPassword) {
+      answerPrompt(password)
+      return
+    }
+    if (password.length === 0) return
 
     runWake()
     pendingPassword = password
     failureMessage = ""
+    clearConversation()
     authenticatingPassword = true
 
     if (!passwordPam.start()) {
       handlePasswordFailure()
-      return
     }
-
-    Qt.callLater(respondToPasswordPrompt)
   }
 
+  // Each of PAM's messages, once (pamMessage). The password typed before the
+  // attempt started answers its first secret prompt. Anything it asks after
+  // that waits for an answer in the field.
   function respondToPasswordPrompt() {
-    if (!authenticatingPassword || !passwordPam.active || !passwordPam.responseRequired) return
-    passwordPam.respond(pendingPassword)
+    if (pendingPassword.length > 0 && !passwordPam.responseVisible) {
+      var password = pendingPassword
+      pendingPassword = ""
+      heldMessage.stop()
+      passwordPam.respond(password)
+      return
+    }
+    if (heldMessage.running) heldMessage.triggered()
+    heldMessage.stop()
+    pendingPassword = ""
+    promptMessage = passwordPam.message.trim()
+    responseVisible = passwordPam.responseVisible
+    awaitingResponse = true
+    runWake()
+  }
+
+  function handlePasswordMessage() {
+    if (!authenticatingPassword || !passwordPam.active) return
+    if (passwordPam.responseRequired) {
+      respondToPasswordPrompt()
+    } else if (passwordPam.message.length > 0) {
+      // While the typed password waits for PAM's prompt, what PAM says just
+      // before asking ("use your PIN") is about that answer: it shows only
+      // if no prompt follows at once, and then PAM has gone on to something
+      // else, so the typed password answers nothing after it.
+      if (pendingPassword.length > 0 && !passwordPam.messageIsError) {
+        heldMessage.message = passwordPam.message
+        heldMessage.restart()
+        return
+      }
+      // An error shows at once, and expires the typed password just the same.
+      heldMessage.stop()
+      pendingPassword = ""
+      conversationMessage = passwordPam.message
+      conversationError = passwordPam.messageIsError
+      runWake()
+    }
+  }
+
+  function answerPrompt(response) {
+    if (!awaitingResponse || !passwordPam.active || !passwordPam.responseRequired) return
+    runWake()
+    awaitingResponse = false
+    promptMessage = ""
+    responseVisible = false
+    passwordPam.respond(response)
+  }
+
+  Timer {
+    id: heldMessage
+    property string message: ""
+    interval: 250
+    onTriggered: {
+      root.pendingPassword = ""
+      root.conversationMessage = message
+      root.conversationError = false
+      root.runWake()
+    }
+  }
+
+  function clearConversation() {
+    heldMessage.stop()
+    awaitingResponse = false
+    promptMessage = ""
+    responseVisible = false
+    conversationMessage = ""
+    conversationError = false
+  }
+
+  // Escape while PAM waits: drop the attempt without counting it as a failure.
+  function cancelPasswordAttempt() {
+    if (!authenticatingPassword) return
+    authenticatingPassword = false
+    pendingPassword = ""
+    enteredPassword = ""
+    clearConversation()
+    if (passwordPam.active) passwordPam.abort()
+    runWake()
   }
 
   // onError and onCompleted can both fire; settle each password attempt once
@@ -404,6 +495,12 @@ Item {
 
     authenticatingPassword = false
     pendingPassword = ""
+    heldMessage.stop()
+    // Keep what PAM said was wrong, but not what it asked or said on the way.
+    awaitingResponse = false
+    promptMessage = ""
+    responseVisible = false
+    if (!conversationError) conversationMessage = ""
     if (!lockRequested) return
 
     enteredPassword = ""
@@ -543,6 +640,11 @@ Item {
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
+        awaitingResponse: root.awaitingResponse
+        promptMessage: root.promptMessage
+        responseVisible: root.responseVisible
+        conversationMessage: root.conversationMessage
+        conversationError: root.conversationError
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
@@ -550,6 +652,7 @@ Item {
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
+        onCancelRequested: root.cancelPasswordAttempt()
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
       }
@@ -601,8 +704,7 @@ Item {
     config: "omarchy-lock-password"
     user: root.userName
 
-    onResponseRequiredChanged: root.respondToPasswordPrompt()
-    onPamMessage: root.respondToPasswordPrompt()
+    onPamMessage: root.handlePasswordMessage()
 
     onCompleted: function(result) {
       if (!root.authenticatingPassword) return
@@ -614,6 +716,7 @@ Item {
       if (result === PamResult.Success) {
         root.authenticatingPassword = false
         root.pendingPassword = ""
+        root.clearConversation()
         root.finishUnlock()
       } else {
         root.handlePasswordFailure()
@@ -869,10 +972,11 @@ Item {
         root.armBlankTimer(resumeMs)
         return
       }
-      // Only a password check in flight should hold the display up. The
+      // Only a password check waiting on PAM should hold the display up; a
+      // prompt waiting for the user blanks like the idle lock. The
       // fingerprint PAM stays armed for the whole lock, so gating on
       // `authenticating` here would keep the panel lit until unlock.
-      if (root.lockRequested && !root.authenticatingPassword) root.runBlank()
+      if (root.lockRequested && (!root.authenticatingPassword || root.awaitingResponse)) root.runBlank()
     }
   }
 
@@ -886,7 +990,7 @@ Item {
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
     onIsIdleChanged: {
-      if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
+      if (isIdle && root.lockRequested && (!root.authenticatingPassword || root.awaitingResponse) && !idleBlankTimer.running) root.runBlank()
     }
   }
 
