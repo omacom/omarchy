@@ -30,7 +30,10 @@ end
 hl = {
   get_monitors = function() return monitors end,
   monitor = function(spec) applied[#applied + 1] = spec end,
-  env = function(name, value) env[name] = value end,
+  env = function(name, value, export)
+    env[name] = value
+    if export and name == "GDK_SCALE" then activation_scale = value end
+  end,
   on = function(name, handler) handlers[name] = handler end,
   timer = function(callback, options)
     timers[#timers + 1] = { callback = callback, options = options }
@@ -188,6 +191,7 @@ check(#timers == 1 and timers[1].options.type == "oneshot" and timers[1].options
 table.remove(monitors, 2)
 timers[1].callback()
 check(env.GDK_SCALE == "2", "uses the remaining monitor scale after removal")
+check(activation_scale == "2", "exports the remaining scale for activated apps")
 check(#applied == 0, "applies no rules to the removed or remaining monitor")
 ' || fail "monitor settings update GTK scale after monitor removal"
 pass "monitor settings update GTK scale after monitor removal"

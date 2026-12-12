@@ -19,7 +19,7 @@ Your choices in the panel are saved per physical monitor in `~/.local/state/omar
 
 GTK and X11 apps share one scale for all screens. Omarchy sets `GDK_SCALE` from the lowest connected monitor scale, rounded to a whole number, even before you open the display panel. On two different screens, those apps can look a little small on the denser one.
 
-If the automatic scale is wrong for your display, pick a scale in the panel and restart the apps that look wrong. You can also set `GDK_SCALE` with a line like `hl.env("GDK_SCALE", "1")` in `~/.config/hypr/monitors.lua`. A scale saved in the panel for a connected monitor takes precedence.
+If the automatic scale is wrong for your display, pick a scale in the panel and restart the apps that look wrong. If apps opened from the launcher still use the earlier scale, sign out and back in. You can also set `GDK_SCALE` with a line like `hl.env("GDK_SCALE", "1")` in `~/.config/hypr/monitors.lua`. A scale saved in the panel for a connected monitor takes precedence.
 
 ### Making text bigger or smaller
 

@@ -112,7 +112,7 @@ local function set_gdk_scale(settings, identities)
   end
 
   if lowest and (automatic_gdk_scale or chosen) then
-    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))))
+    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))), true)
   end
 end
 
