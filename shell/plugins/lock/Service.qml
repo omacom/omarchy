@@ -14,6 +14,13 @@ Item {
   property var publishSessionLocked: null
   property string omarchyPath: ""
 
+  // `lock.blank` in shell.json; false keeps the lock display lit (no DPMS off).
+  // First-party services get the host shell (shellConfig); clones get the
+  // scoped API (lockConfig) — same split as the idle service.
+  readonly property var lockConfig: shell && shell.shellConfig && shell.shellConfig.lock
+    ? shell.shellConfig.lock : (shell && shell.lockConfig ? shell.lockConfig : ({}))
+  readonly property bool blankEnabled: lockConfig.blank !== false
+
   readonly property string home: Quickshell.env("HOME")
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
@@ -371,6 +378,7 @@ Item {
   }
 
   function runBlank() {
+    if (!root.blankEnabled) return
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }

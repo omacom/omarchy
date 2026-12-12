@@ -428,6 +428,14 @@ ShellRoot {
     return JSON.parse(JSON.stringify(idle))
   }
 
+  function publicLockConfigFor(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.lock") return ({})
+    var lock = shell.shellConfig && Util.isPlainObject(shell.shellConfig.lock)
+      ? shell.shellConfig.lock : ({})
+    return JSON.parse(JSON.stringify(lock))
+  }
+
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
@@ -688,6 +696,7 @@ ShellRoot {
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
+      lockConfig: shell.publicLockConfigFor(manifest),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -956,6 +965,7 @@ ShellRoot {
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.lockConfig = shell.publicLockConfigFor(shellManifest)
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()
