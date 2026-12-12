@@ -76,6 +76,59 @@ const jacks = { 'alsa_input.mic': true, 'alsa_input.headset': false }
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, mic), [mic], 'audio leaves out an unplugged headset microphone')
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset, mic], 'audio keeps the current device even when unplugged')
 
+// Stream-to-workspace resolution, badge/tooltip formatting, and monitor-aware focus dispatch.
+const ppids = audio.parseProcessParents('  6385 5776\n  5776 855\n  9002 9001\n  9001 7140\n  1 0\n  42 42\n')
+assertDeepEqual(ppids, { 6385: 5776, 5776: 855, 9002: 9001, 9001: 7140 }, 'audio parses ps parent pid table')
+const clientPids = audio.parsePipewireClientPids('\tid 84, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "9002"\n')
+assertDeepEqual(clientPids, { 84: 9002 }, 'audio parses PipeWire client pids')
+assertEqual(audio.parseMprisPid('org.mpris.MediaPlayer2.chromium.instance5776'), 5776, 'audio extracts pid from MPRIS instance name')
+
+const stream = (props, id = 1, name = 's') => ({ id, name, ready: true, properties: props })
+const mpvA = stream({ 'application.name': 'mpv', 'application.process.id': '4001', 'media.name': 'clip-a.mp4' })
+const mpvB = stream({ 'application.name': 'mpv', 'application.process.id': '4002', 'media.name': 'clip-b.mp4' })
+const brave = stream({ 'application.name': 'Brave', 'application.process.id': '6385', 'media.name': 'Playback' })
+const braveCorked = stream({ 'application.name': 'Brave', 'application.process.id': '6385', 'media.name': 'Playback', 'pulse.corked': 'true' })
+const alsa = stream({ 'application.name': 'PipeWire ALSA [cliamp]', 'client.id': '84', 'media.name': 'ALSA Playback' })
+const windows = [
+  { pid: 4001, address: '0x111', title: 'clip-a.mp4 - mpv', workspaceId: 2, workspaceName: '2', monitorName: 'eDP-1' },
+  { pid: 4002, address: '0x222', title: 'clip-b.mp4 - mpv', workspaceId: 14, workspaceName: '14', monitorName: 'DP-1' },
+  { pid: 5776, address: '0x333', title: 'GitHub - Brave', workspaceId: 1, workspaceName: '1', monitorName: 'eDP-1' },
+  { pid: 5776, address: '0x444', title: '(2) My Video - YouTube', workspaceId: 3, workspaceName: '3', monitorName: 'eDP-1' },
+  { pid: 7140, address: '0x555', title: 'foot', workspaceId: -98, workspaceName: 'special:scratchpad', monitorName: 'eDP-1' }
+]
+const mpris = { 0: { dbusName: 'org.mpris.MediaPlayer2.chromium.instance5776', isPlaying: true, trackTitle: 'My Video' }, length: 1 }
+
+assertEqual(audio.resolveStreamWorkspace(mpvA, [mpvA, mpvB], [], windows, ppids).workspaceId, 2, 'distinct instances resolve to separate workspaces')
+assertEqual(audio.resolveStreamWorkspace(mpvB, [mpvA, mpvB], [], windows, ppids).workspaceId, 14, 'second instance resolves to its monitor workspace')
+assertEqual(audio.resolveStreamWorkspace(alsa, [alsa], [], windows, ppids, clientPids).workspaceId, -98, 'ALSA streams resolve through client PID and ancestor walk')
+assertEqual(audio.resolveStreamWorkspace(brave, [brave], mpris, windows, ppids).workspaceId, 3, 'MPRIS PID match disambiguates multi-window browser streams')
+assertEqual(audio.resolveStreamWorkspace(brave, [brave, braveCorked], mpris, windows, ppids).workspaceId, 3, 'corked sibling does not block MPRIS match')
+assertDeepEqual(audio.resolveStreamWorkspace(brave, [brave, brave], mpris, windows, ppids).candidates.map(c => c.workspaceId), [1, 3], 'active sibling browser streams fall back to candidate workspaces')
+assertDeepEqual(audio.resolveStreamWorkspace(brave, [brave], [{ dbusName: 'org.mpris.MediaPlayer2.chromium.instance5776', isPlaying: false, trackTitle: 'My Video' }], windows, ppids).candidates.map(c => c.workspaceId), [1, 3], 'paused MPRIS player falls back to candidates')
+assertDeepEqual(audio.resolveStreamWorkspace(brave, [brave], [{ dbusName: 'org.mpris.MediaPlayer2.chromium.instance9999', isPlaying: true, trackTitle: 'My Video' }], windows, ppids).candidates.map(c => c.workspaceId), [1, 3], 'different-PID MPRIS player falls back to candidates')
+assertDeepEqual(audio.resolveStreamWorkspace(brave, [brave], [{ dbusName: 'org.mpris.MediaPlayer2.brave', isPlaying: true, trackTitle: 'My Video' }], windows, ppids).candidates.map(c => c.workspaceId), [1, 3], 'PID-less MPRIS player falls back to candidates')
+assertEqual(audio.resolveStreamWorkspace(stream({ 'application.process.id': '5776', 'media.name': 'My Video' }), [], [], windows, ppids).workspaceId, 3, 'non-generic media.name disambiguates across workspaces')
+assertDeepEqual(audio.resolveStreamWorkspace(brave, [brave], [], [{ pid: 5776, address: '0x1', title: 'A', workspaceId: 3, workspaceName: '3', monitorName: 'eDP-1' }, { pid: 5776, address: '0x2', title: 'B', workspaceId: 3, workspaceName: '3', monitorName: 'eDP-1' }], ppids), { workspaceId: 3, workspaceName: '3', monitorName: 'eDP-1', address: '', title: '' }, 'same-workspace multi-window process omits window address')
+assertEqual(audio.resolveStreamWorkspace(stream({ 'application.process.id': '1234' }), [], [], windows, ppids), null, 'windowless daemon omits workspace')
+
+assertEqual(audio.formatStreamWorkspace({ workspaceId: 14, workspaceName: '14', monitorName: 'DP-1' }, 2), 'DP-1 · 4', 'multi-monitor badge shows monitor and local slot')
+assertEqual(audio.formatStreamWorkspace({ workspaceId: -98, workspaceName: 'special:scratchpad', monitorName: 'eDP-1' }, 1), 'scratchpad', 'special workspace strips prefix')
+assertEqual(audio.formatStreamWorkspace({ candidates: [{ workspaceId: 2, workspaceName: '2', monitorName: 'eDP-1' }, { workspaceId: 3, workspaceName: '3', monitorName: 'eDP-1' }, { workspaceId: 14, workspaceName: '14', monitorName: 'DP-1' }] }, 2), 'eDP-1 · 2, 3, DP-1 · 4', 'multi-monitor candidates group by monitor')
+const colliding = { candidates: [{ workspaceId: 4, workspaceName: '4', monitorName: 'eDP-1' }, { workspaceId: 14, workspaceName: '14', monitorName: 'eDP-1' }] }
+assertEqual(audio.formatStreamWorkspace(colliding, 1), '4, 14', 'colliding local and visiting slots show raw ids')
+assertEqual(audio.formatStreamWorkspaceTooltip(colliding, 1, 10, false), '4 (#4), 4 (#14)', 'tooltip distinguishes colliding slots')
+assertEqual(audio.formatStreamWorkspaceTooltip({ workspaceId: 14, workspaceName: '14', monitorName: 'eDP-1', title: '' }, 1, 10, false), '4 (#14)', 'tooltip shows raw id for single visiting workspace')
+
+const dualMon = (dpSpecial = '') => ({ focusedMonitorName: 'eDP-1', activeWorkspaceId: 1, activeSpecialName: '', monitors: [{ name: 'eDP-1', activeWorkspaceId: 1, specialWorkspaceName: '' }, { name: 'DP-1', activeWorkspaceId: 11, specialWorkspaceName: dpSpecial }] })
+assertDeepEqual(audio.streamFocusCommands({ workspaceId: 3, workspaceName: '3', address: '0x444' }), ['hl.dsp.focus({ window = "address:0x444" })'], 'focuses exact window when known')
+assertDeepEqual(audio.streamFocusCommands({ workspaceId: -1337, workspaceName: 'music', address: '' }), ['hl.dsp.focus({ workspace = "name:music" })'], 'focuses negative-id named workspaces')
+assertDeepEqual(audio.streamFocusCommands({ workspaceId: -98, workspaceName: 'special:scratchpad', monitorName: 'DP-1', address: '0x555' }, dualMon()), ['hl.dsp.focus({ monitor = "DP-1" })', 'hl.dsp.workspace.toggle_special("scratchpad")'], 'opening a scratchpad on another monitor focuses that monitor first')
+assertDeepEqual(audio.streamFocusCommands({ workspaceId: -98, workspaceName: 'special:scratchpad', monitorName: 'DP-1', address: '0x555' }, dualMon('special:scratchpad')), ['hl.dsp.focus({ window = "address:0x555" })'], 'clicking an open scratchpad on another monitor focuses it instead of toggling')
+const cycle = { candidates: [{ workspaceId: 2, workspaceName: '2', monitorName: 'eDP-1' }, { workspaceId: 4, workspaceName: '4', monitorName: 'eDP-1' }, { workspaceId: -98, workspaceName: 'special:scratchpad', monitorName: 'eDP-1' }] }
+assertDeepEqual(audio.streamFocusCommands(cycle, { focusedMonitorName: 'eDP-1', activeWorkspaceId: 4, activeSpecialName: '' }), ['hl.dsp.workspace.toggle_special("scratchpad")'], 'cycling onto special workspace opens it')
+assertDeepEqual(audio.streamFocusCommands(cycle, { focusedMonitorName: 'eDP-1', activeWorkspaceId: 4, activeSpecialName: 'special:scratchpad' }), ['hl.dsp.workspace.toggle_special("scratchpad")', 'hl.dsp.focus({ workspace = "2" })'], 'cycling off special workspace closes it and switches')
+assertDeepEqual(audio.streamFocusCommands({ candidates: cycle.candidates.slice(1) }, { focusedMonitorName: 'eDP-1', activeWorkspaceId: 4, activeSpecialName: 'special:scratchpad' }), ['hl.dsp.workspace.toggle_special("scratchpad")'], 'cycling back to underlying workspace only closes special overlay')
+
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 
 for (const name of ['quickshell', 'quickshell-peak-monitor'])
@@ -154,5 +207,63 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   resolve({ name: 'alsa_output.usb-headset' }, proc, state)
   finished(state, 'alsa_output.speakers\n')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'a script read that predates a switch to hardware cannot overwrite it')
+}
+
+// Client PID lookup stays bounded on missing IDs, invalidates recycled IDs, and keeps shared IDs warm.
+{
+  const fns = panel.match(/function reconcileStreamClientIds\(\)[\s\S]*?function refreshProcessParents\(revalidate\) \{[\s\S]*?\n  \}/)[0]
+  const clientFinished = panel.match(/id: clientPidsProc[\s\S]*?onStreamFinished: \{([\s\S]*?)\n      \}/)[1]
+  const clientExited = panel.match(/id: clientPidsProc[\s\S]*?onExited: ([^\n]+)/)[1]
+  let clientRuns = 0, psRuns = 0
+  const mkProc = (inc) => ({ _r: false, get running() { return this._r }, set running(v) { this._r = v; if (v) inc() } })
+  const clientProc = mkProc(() => clientRuns++), psProc = mkProc(() => psRuns++), deferred = []
+  const state = {
+    opened: true, audioStreams: [{ id: 70, name: 'cliamp', ready: true, properties: { 'client.id': '99', 'object.serial': '1' } }],
+    streamWindows: [], clientPids: {}, clientPidsStale: false, attemptedClientIds: {}, streamClientKeys: {},
+    clientLookupGeneration: 0, clientLookupRequest: -1, clientLookupIds: [], processParents: {}, processParentsStale: false, attemptedPids: {}
+  }
+  new Function('Model', 'state', 'clientPidsProc', 'processParentsProc', 'Qt', `with (state) { ${fns}
+    state.reconcileStreamClientIds = reconcileStreamClientIds; state.refreshClientPidsOnly = refreshClientPidsOnly
+    state.refreshProcessParentsOnly = refreshProcessParentsOnly; state.refreshProcessParents = refreshProcessParents
+    state.clientFinished = function(text) { var root = state; ${clientFinished} }
+    state.clientExited = function() { var root = state; ${clientExited} }
+  }`)(audio, state, clientProc, psProc, { callLater: cb => deferred.push(cb) })
+
+  state.refreshProcessParents(true)
+  state.clientFinished('\tid 32, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "882"\n')
+  state.clientExited(); clientProc._r = false
+  assert(clientRuns === 1 && psRuns === 0 && deferred.length === 0, 'missing client id runs pw-cli once without looping or running ps')
+
+  state.audioStreams = [{ id: 73, name: 'cliamp', ready: true, properties: { 'client.id': '84', 'object.serial': '2' } }]
+  state.refreshProcessParents(false); state.clientFinished('\tid 84, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "4001"\n')
+  state.clientExited(); clientProc._r = false
+  assertEqual(state.clientPids[84], 4001, 'initial stream caches client pid')
+
+  state.audioStreams = [{ id: 91, name: 'cliamp', ready: true, properties: { 'client.id': '84', 'object.serial': '3' } }]
+  state.reconcileStreamClientIds()
+  assertEqual(state.clientPids[84], undefined, 'recycled client id invalidates cached pid immediately')
+  state.refreshProcessParents(false); state.clientFinished('\tid 84, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "4002"\n')
+  state.clientExited(); clientProc._r = false
+  assertEqual(state.clientPids[84], 4002, 'recycled client id resolves to replacement pid')
+
+  state.audioStreams = [state.audioStreams[0], { id: 92, name: 'cliamp', ready: true, properties: { 'client.id': '84', 'object.serial': '4' } }]
+  state.refreshProcessParents(false); state.refreshProcessParents(false)
+  assert(state.clientPids[84] === 4002 && clientRuns === 3, 'two stable streams sharing a client id keep cached pid without extra lookups')
+
+  // Discarding a stale lookup clears its attempted IDs so surviving streams retry cleanly.
+  state.audioStreams = [{ id: 95, name: 'cliamp', ready: true, properties: { 'client.id': '85', 'object.serial': '5' } }]
+  state.refreshProcessParents(false)
+  state.audioStreams = [state.audioStreams[0], { id: 96, name: 'cliamp', ready: true, properties: { 'client.id': '86', 'object.serial': '6' } }]
+  state.reconcileStreamClientIds()
+  state.audioStreams = [state.audioStreams[0]]
+  state.reconcileStreamClientIds()
+  state.clientFinished('\tid 85, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "4005"\n')
+  state.clientExited(); clientProc._r = false
+  assertEqual(deferred.length, 1, 'stale lookup schedules retry after exit')
+  deferred.shift()()
+  assertEqual(clientRuns, 5, 'surviving stream retries after its in-flight lookup was discarded')
+  state.clientFinished('\tid 85, type PipeWire:Interface:Client/3\n\t\tpipewire.sec.pid = "4005"\n')
+  state.clientExited(); clientProc._r = false
+  assertEqual(state.clientPids[85], 4005, 'retry resolves the surviving stream pid')
 }
 JS
