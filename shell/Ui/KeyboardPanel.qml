@@ -31,10 +31,11 @@ import qs.Commons as Commons
 // parallel axis (along-the-bar) uses the anchor's content x/y since the
 // bar window spans the full screen on that axis.
 //
-// Outside-click dismissal: an overlay MouseArea catches clicks, with the
-// QsWindow.mask subtracting the bar strip so clicks on the bar still
-// reach the bar widgets (activePopout coordinator hands off to another
-// popup if the user clicks a different bar icon).
+// Outside clicks pass through to applications by default, leaving the panel
+// open while the user works elsewhere. Panels can opt into dismissal; in
+// that mode an overlay MouseArea catches clicks outside the card, with the
+// QsWindow.mask subtracting the bar strip so clicks on the bar still reach
+// its widgets (the activePopout coordinator hands off to another panel).
 PanelWindow {
   id: root
 
@@ -69,6 +70,7 @@ PanelWindow {
   property var borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
   property bool centerOnBar: false
   property bool open: false
+  property bool dismissOnOutsideClick: false
   property int gap: Style.gapsOut  // distance between bar edge and panel
   property bool popoutSwitching: false
   property bool popoutSwitchClosing: false
@@ -172,15 +174,15 @@ PanelWindow {
     right: true
   }
 
-  // Clickable region is the whole screen. Clicks in the bar strip are
-  // forwarded to registered bar buttons so switching between panel icons
-  // works in one click even when the overlay surface is above the bar.
-  // Yielding, only the card is: the rest reaches the windows beneath.
+  // Dismissible panels take input across the whole screen, except for the
+  // bar strip where clicks are forwarded to registered bar buttons so users
+  // can switch panels in one click. Yielding and persistent panels only take
+  // input over the card, letting clicks elsewhere reach windows beneath.
   readonly property real _barStripSize: bar ? barThickness + gap : 0
   mask: Region {
-    item: root.yielding ? card : null
-    width: root.screenW
-    height: root.screenH
+    item: root.open && (root.yielding || !root.dismissOnOutsideClick) ? card : null
+    width: root.open ? root.screenW : 0
+    height: root.open ? root.screenH : 0
   }
 
   // Track every layout change between the bar's contentItem and the
@@ -397,15 +399,14 @@ PanelWindow {
 
   // --- outside-click dismissal --------------------------------------------
 
-  // Catches clicks anywhere in the clickable region (i.e. everywhere on
-  // screen except the bar strip, which is masked out). The card has its
-  // own MouseArea below so clicks on it don't bubble up here. Disabled
-  // during the fade-out so the dying overlay doesn't swallow clicks that
-  // were meant for the apps behind it.
+  // In dismissible mode, catches clicks anywhere in the clickable region
+  // (everywhere except the bar strip, which is masked out). The card has its
+  // own MouseArea below so clicks on it don't bubble up here. Disabled during
+  // the fade-out so the dying overlay doesn't swallow clicks for apps behind it.
   MouseArea {
     id: dismissArea
     anchors.fill: parent
-    enabled: root.open
+    enabled: root.open && root.dismissOnOutsideClick
     acceptedButtons: Qt.AllButtons
     hoverEnabled: true
     property bool hoveringBar: false
@@ -477,14 +478,14 @@ PanelWindow {
 
   // The panel surface only spans the anchor's screen, and the compositor
   // hit-tests pointer input per output, so `dismissArea` above can never see
-  // a click on another monitor. Give every other output a transparent twin
-  // whose only job is to catch that click. They exist only while the panel is
-  // logically open (not during the fade-out, matching `dismissArea.enabled`).
+  // a click on another monitor. In dismissible mode, give every other output
+  // a transparent twin to catch those clicks. They exist only while the panel
+  // is logically open (not during the fade-out).
   //
   // Keyboard focus is None: these must catch the pointer without taking focus
   // from the panel when the cursor merely crosses onto their output.
   Variants {
-    model: root.open && !root.yielding ? Quickshell.screens : []
+    model: root.open && !root.yielding && root.dismissOnOutsideClick ? Quickshell.screens : []
 
     delegate: Component {
       PanelWindow {
@@ -493,7 +494,7 @@ PanelWindow {
         screen: modelData
         // Compare by output name: the anchor screen must be known before any
         // twin maps, or a twin would cover the panel's own output.
-        visible: root.open && !!root.screen && modelData.name !== root.screen.name
+        visible: root.open && root.dismissOnOutsideClick && !!root.screen && modelData.name !== root.screen.name
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
 
