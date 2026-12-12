@@ -115,9 +115,21 @@ function profileLabel(name, tr) {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
 
+function chargeLimitReadResult(raw, exitCode) {
+  if (raw === null || exitCode === null) return null
+  var status = parseKeyValue(raw)
+  var valid = status.state === "unsupported" ? status.supported === "0"
+    : status.supported === "1" && ["on", "off", "once", "mixed"].indexOf(status.state) >= 0
+  if (exitCode !== 0 || !valid) return { failed: true }
+  return {
+    failed: false,
+    info: { limit_state: status.state, limit_mode: status.mode, limit_end: status.end }
+  }
+}
+
 function chargeLimitFraction(batteryInfo) {
   var info = batteryInfo || {}
-  if (info.limit_mode === "firmware") return 0
+  if (info.limit_mode !== "threshold" || info.limit_state === "mixed") return 0
   var n = parseFloat(info.limit_end || "")
   if (isNaN(n) || n <= 0 || n >= 100) return 0
   return n / 100
@@ -126,7 +138,9 @@ function chargeLimitFraction(batteryInfo) {
 function chargeLimitLabel(batteryInfo, tr, fmt) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var info = batteryInfo || {}
-  if (info.limit_mode === "firmware" || !info.limit_end) return t("power.chargeLimit", "Charge limit")
+  if (info.limit_state === "mixed") return t("power.chargeLimitMixed", "Limit on for some batteries")
+  if (info.limit_mode === "different") return t("power.chargeLimitDifferent", "Separate limits per battery")
+  if (info.limit_mode !== "threshold" || !info.limit_end) return t("power.chargeLimit", "Charge limit")
   return t("power.chargeLimitTo", "Charge to only %1").replace("%1", localizeReading(info.limit_end + "%", fmt))
 }
 
@@ -253,6 +267,7 @@ if (typeof module !== "undefined") {
     modeLabel: modeLabel,
     profileLabel: profileLabel,
     localizeReading: localizeReading,
+    chargeLimitReadResult: chargeLimitReadResult,
     chargeLimitFraction: chargeLimitFraction,
     chargeLimitLabel: chargeLimitLabel,
     formatSleepShort: formatSleepShort,
