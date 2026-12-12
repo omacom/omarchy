@@ -367,12 +367,19 @@ function snapshotTitleParts(title) {
   return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
 }
 
+// App rows carry searchId: their desktop id, or "" when that id is a web
+// app's generated one (see searchableId in AppSearch.js), which must not be
+// searchable. entry.id still identifies the row.
+function searchIdFor(entry) {
+  return typeof entry.searchId === "string" ? entry.searchId : entry.id
+}
+
 function nameSearchText(entry) {
   if (!entry) return ""
   var aliases = []
   var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
   for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
+  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(searchIdFor(entry))), aliases.join(" ")].join(" ").toLowerCase()
 }
 
 function termInSearchWords(term, text) {
