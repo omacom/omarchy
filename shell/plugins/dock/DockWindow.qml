@@ -78,10 +78,19 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  // An edge too short for every slot shrinks the icons and insets to fit.
+  // The window's length, not its slots, is the room the bar leaves the dock.
+  readonly property int edgeRoom: (vertical ? height : width) - Style.gapsOut * 2
+  readonly property int baseIconSize: Math.round(36 * Style.fontScale)
+  // Reserve the preview slot throughout the drag so the hit area stays put.
+  readonly property int fitSlotCount: appRepeater.count + 1 + (externalDragging ? 1 : 0)
+  readonly property real fitScale: edgeRoom > 0
+    ? Math.min(1, edgeRoom / (fitSlotCount * (baseIconSize + Style.spacing.md * 2)))
+    : 1
+  readonly property int iconSize: Math.max(1, Math.floor(baseIconSize * fitScale))
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
-  readonly property int iconInset: Style.spacing.md
+  readonly property int iconInset: Math.floor(Style.spacing.md * fitScale)
   readonly property int slotSize: iconSize + iconInset * 2
   readonly property int leftInset: position === "left" ? gap : 0
   readonly property int topInset: position === "top" ? gap : 0
@@ -114,6 +123,7 @@ PanelWindow {
   // they think is hovered is stale until it moves again.
   property bool hoverStale: false
   property point dropPoint
+  property bool externalDragging: false
   // Where an app dragged in from the app grid would land, or -1.
   property int insertIndex: -1
   // The apps button dragged toward another screen edge moves the dock there,
@@ -189,6 +199,7 @@ PanelWindow {
   // An app from the app grid lands where the pointer is, once it is over the
   // dock or close to it on the inward side.
   function moveExternalDrag(screenX, screenY) {
+    window.externalDragging = true
     var at = window.origin()
     var point = Qt.point(screenX - at.x - body.x, screenY - at.y - body.y)
     var reach = window.slotSize
@@ -210,6 +221,7 @@ PanelWindow {
 
   function endExternalDrag() {
     window.insertIndex = -1
+    window.externalDragging = false
     if (window.autohide) hideTimer.restart()
   }
 
@@ -411,7 +423,8 @@ PanelWindow {
   // Along a side it is as wide as the slots: icons are as wide as they get
   // more often than as tall, and a slim shelf pinches them.
   Rectangle {
-    readonly property int inset: window.iconInset - Style.spacing.sm
+    // Scales with the icon inset so the shelf stays inside the slots.
+    readonly property int inset: Math.floor((Style.spacing.md - Style.spacing.sm) * window.fitScale)
     readonly property int past: Style.spacing.xxs
 
     id: shelf
