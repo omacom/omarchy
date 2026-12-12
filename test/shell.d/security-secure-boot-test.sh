@@ -520,6 +520,19 @@ grep -q "Enter UEFI Setup Mode" <<<"$out" ||
   fail "0-byte SetupMode efivar must not crash under set -e"
 pass "User Mode shows vendor UEFI guidance and handles short efivars safely"
 
+# An affected Framework can enter the wizard with no Secure Boot variables after bulk erase.
+root="$test_dir/framework-missing/root"
+mkdir -p "$root/sys/class/dmi/id" "$root/sys/firmware/efi/efivars"
+echo "Framework" >"$root/sys/class/dmi/id/sys_vendor"
+out=$(run_case framework-missing FAKE_CONFIRM_ANSWERS=no)
+grep -Fq "PK Options" <<<"$out" ||
+  fail "Framework guidance directs the user to delete only the PK"
+grep -Fq "turn Enforce Secure Boot off, choose Restore Secure Boot to Factory Settings" <<<"$out" ||
+  fail "Framework guidance explains how to recover after a bulk erase"
+! grep -Eq "Clear Secure Boot keys in firmware|Keep Enforce Secure Boot enabled|Do not choose Restore Factory Keys" <<<"$out" ||
+  fail "generic guidance must not contradict Framework firmware steps"
+pass "Framework guidance explains PK deletion and recovery after a bulk erase"
+
 # 5. Windows BitLocker guard blocks firmware reboot (including large efibootmgr output under pipefail)
 root="$test_dir/win-block/root"
 write_efivar "$root" SecureBoot 0
