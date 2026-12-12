@@ -1,0 +1,21 @@
+# Satin frosted glass: a wide, smooth blur behind half-clear windows.
+border_size = 1
+rounding = 16
+rounding_power = 3.0
+gaps_in = 8
+gaps_out = 16
+shadow_range = 32
+shadow_power = 3
+shadow_lift = 8
+shadow_sharp = false
+shadow_alpha = 0.40
+blur_variant = "kawase"
+blur_size = 10
+blur_passes = 4
+blur_noise = 0.018
+blur_contrast = 1.06
+blur_brightness = 0.88
+blur_vibrancy = 0.55
+blur_vibrancy_darkness = 0.25
+surface_alpha = 0.50
+motion = "glide"

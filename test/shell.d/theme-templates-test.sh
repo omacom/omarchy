@@ -346,3 +346,178 @@ else
   (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
 fi
 pass "omarchy-theme-color fails cleanly when --file lacks a value"
+
+# Materials. Each case renders a Kanagawa-dark theme into a home of its own.
+mhome="$test_tmp/material"
+mnext="$mhome/.local/state/omarchy/current/next-theme"
+
+material_theme() {
+  rm -rf "$mhome"
+  mkdir -p "$mnext" "$mhome/.config/omarchy/materials"
+  printf 'background = "#1f1f28"\nforeground = "#dcd7ba"\naccent = "#7e9cd8"\n%s\n' "$1" >"$mnext/colors.toml"
+}
+
+render_material() {
+  HOME="$mhome" XDG_STATE_HOME="$mhome/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/material.err"
+}
+
+# Runs the theme's material.lua as Hyprland would and prints each option it
+# sets as path=value, and each animation's speed.
+material_options() {
+  luac -p "$mnext/material.lua" || fail "a material renders valid Lua"
+  ROOT="$ROOT" SOFTWARE="${SOFTWARE:-false}" lua - "$mnext/material.lua" <<'LUA'
+package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
+o = { software_rendering_defaults = function() return os.getenv("SOFTWARE") == "true" end }
+local lines = {}
+local function flatten(path, value)
+  if type(value) ~= "table" then
+    lines[#lines + 1] = path .. "=" .. tostring(value)
+  elseif #value > 0 then
+    lines[#lines + 1] = path .. "=" .. table.concat(value, ",")
+  else
+    for key, inner in pairs(value) do
+      flatten(path == "" and key or path .. "." .. key, inner)
+    end
+  end
+end
+hl = {
+  config = function(config) flatten("", config) end,
+  curve = function() end,
+  animation = function(animation) lines[#lines + 1] = "animation." .. animation.leaf .. "=" .. animation.speed end,
+}
+dofile(arg[1])
+table.sort(lines)
+print(table.concat(lines, "\n"))
+LUA
+}
+
+expect_options() {
+  local options="$1" option
+  shift
+  for option in "$@"; do
+    grep -Fxq -- "$option" <<<"$options" || fail "$option" "$options"
+  done
+}
+
+terminals=(foot.ini ghostty.conf kitty.conf alacritty.toml)
+
+material_theme ""
+render_material
+[[ ! -e $mnext/material.lua ]] || fail "a theme without a material gets no material.lua"
+for file in hyprland.lua "${terminals[@]}"; do
+  cp "$mnext/$file" "$test_tmp/plain.$file"
+done
+
+# An opaque material leaves every terminal as a plain theme has it.
+material_theme 'material = "paper"'
+render_material
+for file in hyprland.lua "${terminals[@]}"; do
+  cmp -s "$test_tmp/plain.$file" "$mnext/$file" || fail "an opaque material leaves $file as a plain theme has it"
+done
+
+# A see-through one only adds its surface lines after them.
+material_theme 'material = "frosted"'
+render_material
+cmp -s "$test_tmp/plain.hyprland.lua" "$mnext/hyprland.lua" || fail "a material leaves hyprland.lua as a plain theme has it"
+declare -A surface=(
+  [foot.ini]=$'alpha=0.50'
+  [ghostty.conf]=$'background-opacity = 0.50\ngtk-custom-css = '"$ROOT/default/gtk/glass.css"
+  [kitty.conf]=$'background_opacity 0.50'
+  [alacritty.toml]=$'\n[window]\nopacity = 0.50'
+)
+for file in "${terminals[@]}"; do
+  size=$(stat -c %s "$test_tmp/plain.$file")
+  cmp -s -n "$size" "$test_tmp/plain.$file" "$mnext/$file" || fail "a see-through material keeps $file as a plain theme has it"
+  [[ $(tail -c +$((size + 1)) "$mnext/$file") == "${surface[$file]}" ]] || fail "a see-through material adds only its surface to $file" "$(tail -c +$((size + 1)) "$mnext/$file")"
+done
+pass "a theme without a material, or with an opaque one, keeps Hyprland and the terminals as they were"
+
+declare -A built_in=(
+  [metal]="general.border_size=1 general.gaps_in=3 decoration.rounding=2 decoration.shadow.sharp=true decoration.shadow.offset=1,1 decoration.shadow.color=rgba(000000a6) decoration.dim_inactive=true decoration.dim_strength=0.14 animation.windows=1.8"
+  [paper]="general.gaps_out=12 decoration.shadow.range=6 decoration.shadow.render_power=4 decoration.shadow.offset=5,5 decoration.shadow.color=rgba(00000059) animation.windows=3.6"
+  [porcelain]="decoration.rounding=16 decoration.rounding_power=3.5 decoration.shadow.range=36 decoration.shadow.sharp=false decoration.shadow.offset=7,7 animation.windows=4.2"
+  [frosted]="decoration.blur.enabled=true decoration.blur.variant=kawase decoration.blur.size=10 decoration.blur.passes=4 decoration.blur.vibrancy=0.55 decoration.blur.vibrancy_darkness=0.25"
+  [etched]="decoration.blur.variant=frost decoration.blur.glass.size=18 decoration.blur.glass.refraction=20 decoration.blur.glass.roughness=1.0 decoration.rounding_power=2.8"
+  [liquid-glass]="general.border_size=0 decoration.rounding=24 decoration.blur.variant=acrylic decoration.blur.acrylic.bulb=38 decoration.blur.acrylic.refraction=40 decoration.blur.acrylic.aberration=0.22 decoration.blur.acrylic.clarity=0.36 decoration.blur.acrylic.tint=rgba(1f1f288c) decoration.shadow.offset=7,7"
+)
+for name in "$ROOT"/default/materials/*.toml; do
+  name=${name##*/}
+  name=${name%.toml}
+  [[ -n ${built_in[$name]:-} ]] || fail "every built-in material is tested ($name)"
+  material_theme "material = \"$name\""
+  render_material
+  [[ ! -s $test_tmp/material.err ]] || fail "the built-in $name is read without a warning" "$(<"$test_tmp/material.err")"
+  read -ra wanted <<<"${built_in[$name]}"
+  expect_options "$(material_options)" "${wanted[@]}"
+done
+(( ${#built_in[@]} == 6 )) || fail "Omarchy ships six materials"
+pass "every built-in material renders valid Lua with its own options"
+
+material_theme 'material = "liquid-glass"'
+render_material
+! SOFTWARE=true material_options | grep -q '^decoration\.blur' || fail "a material leaves blur off when the session renders on the CPU"
+pass "a material leaves blur off when the session renders on the CPU"
+
+material_theme 'material = "obsidian"'
+cat >"$mhome/.config/omarchy/materials/obsidian.toml" <<'EOF'
+# A user's own material.
+border_size = 2
+rounding = 6
+shadow_range = 20
+shadow_lift = 4
+shadow_alpha = 0.5
+blur_variant = "frost"
+glass_size = 30
+surface_alpha = 0.8
+motion = "snap"
+EOF
+render_material
+expect_options "$(material_options)" general.border_size=2 decoration.rounding=6 decoration.shadow.offset=3,3 decoration.blur.variant=frost decoration.blur.glass.size=30 animation.windows=1.8
+grep -Fxq 'alpha=0.8' "$mnext/foot.ini" || fail "a user's material reaches the terminals"
+pass "a user's own material in ~/.config/omarchy/materials works"
+
+# A user's material of a built-in's name replaces it, and may start from it.
+material_theme 'material = "paper"'
+printf 'base = "paper"\nshadow_lift = 0\n' >"$mhome/.config/omarchy/materials/paper.toml"
+render_material
+expect_options "$(material_options)" decoration.shadow.offset=0,0 decoration.shadow.range=6
+pass "a user's material may replace a built-in and start from it"
+
+material_theme ""
+printf 'base = "liquid-glass"\nrounding = 30\nacrylic_tint_alpha = 0.2\n' >"$mnext/material.toml"
+render_material
+expect_options "$(material_options)" decoration.rounding=30 general.border_size=0 decoration.blur.variant=acrylic "decoration.blur.acrylic.tint=rgba(1f1f2833)"
+pass "a theme's own material.toml starts from a built-in and changes some keys"
+
+material_theme $'material = "liquid-glass"\nlight_angle = "315"\nacrylic_clarity = "0.50"'
+render_material
+expect_options "$(material_options)" decoration.shadow.offset=-7,-7 decoration.blur.acrylic.clarity=0.5 decoration.rounding=24
+pass "material keys in colors.toml override the material"
+
+material_theme $'material = "liquid-glass"\nacrylic_aberration = "0.99"\nlight_angle = "0) os.exit(3) --"\nblur_variant = "lava"\nrounding = "999"\nshadow_sharp = "yes"'
+render_material
+! grep -q 'os.exit\|lava\|yes' "$mnext/material.lua" || fail "a material value of the wrong shape never reaches Lua"
+expect_options "$(material_options)" decoration.blur.acrylic.aberration=0.25 decoration.shadow.offset=7,7 decoration.blur.variant=acrylic decoration.rounding=100 decoration.shadow.sharp=false
+grep -q 'skipping material light_angle' "$test_tmp/material.err" || fail "a skipped material value is reported"
+pass "material values are clamped into range, and any other shape is skipped"
+
+for name in "../../etc/passwd" "Paper" "paper.toml"; do
+  material_theme "material = \"$name\""
+  render_material
+  [[ ! -e $mnext/material.lua ]] || fail "a material name that is not a plain name is refused ($name)"
+done
+material_theme ""
+printf 'base = "../materials/paper"\n' >"$mnext/material.toml"
+render_material
+[[ ! -e $mnext/material.lua ]] || fail "a base that is not a plain name is refused"
+pass "a material name that is not a plain name is refused"
+
+# Glassy loads the GTK blur into Ghostty too, so a see-through material that
+# already did leaves Ghostty with one.
+material_theme 'material = "frosted"'
+mkdir -p "$mhome/.local/state/omarchy/toggles/hypr"
+touch "$mhome/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+render_material
+(( $(grep -c 'gtk/glass.css' "$mnext/ghostty.conf") == 1 )) || fail "Glassy and a material load Ghostty's blur once"
+pass "Glassy and a material load Ghostty's blur once"

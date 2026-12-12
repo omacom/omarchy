@@ -1,0 +1,14 @@
+# Card stock: square corners and a crisp shadow that falls a few pixels from
+# the sheet.
+border_size = 1
+rounding = 2
+rounding_power = 2.0
+gaps_in = 6
+gaps_out = 12
+shadow_range = 6
+shadow_power = 4
+shadow_lift = 7
+shadow_sharp = true
+shadow_alpha = 0.35
+surface_alpha = 1.0
+motion = "glide"

@@ -94,9 +94,9 @@ if [[ $GLASSY == "true" ]]; then
     '^[[:space:]]*blur[[:space:]]*=' 'blur=yes' || status=1
   # GTK only asks Hyprland for blur under a CSS backdrop-filter, which Ghostty
   # takes as custom CSS and reloads live; its background-blur speaks only KDE's
-  # blur protocol.
+  # blur protocol. A theme's material may have loaded it already.
   glass ghostty.conf '' \
-    '' "gtk-custom-css = $OMARCHY_PATH/default/gtk/glass.css" || status=1
+    '^gtk-custom-css = .*/default/gtk/glass\.css$' "gtk-custom-css = $OMARCHY_PATH/default/gtk/glass.css" || status=1
 
   # Glassy used to give these a see-through background of their own as well,
   # which doubled up with the window fade. Glassing them with no settings takes

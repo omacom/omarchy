@@ -141,6 +141,50 @@ in that ramp; Omarchy derives `selection_background = selection` and
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 
+## Materials
+
+A material says what a theme's windows are made of: their border, corners,
+gaps, a shadow that falls away from the light, blur, how see-through the
+terminals are, and how windows move. Pick one in `colors.toml`:
+
+```toml
+material = "liquid-glass"
+```
+
+Omarchy ships `metal`, `paper`, `porcelain`, `frosted`, `etched` and
+`liquid-glass` in `default/materials/`. Any key of a material may also be set in
+`colors.toml`, over the material:
+
+```toml
+material = "liquid-glass"
+light_angle = "315"     # where the light comes from, degrees counterclockwise from the right; 135 when left out
+acrylic_clarity = "0.5"
+```
+
+A material is a TOML file of the same keys, so a new one needs no code. Put it
+in `~/.config/omarchy/materials/<name>.toml` for every theme, where it also
+replaces a built-in of the same name, or ship it as `material.toml` in a theme.
+`base` starts it from another material:
+
+```toml
+base = "liquid-glass"
+rounding = 30
+acrylic_tint_alpha = "0.2"
+```
+
+The material named in `colors.toml` comes first, then the theme's
+`material.toml`, then the material keys in `colors.toml`. The keys and their
+ranges are `MATERIAL_SCHEMA` in `bin/omarchy-theme-set-templates`. Values are
+clamped into range, and a value of any other shape is skipped and named on
+stderr, so a material never runs code and a cloned theme may ship one.
+
+`omarchy-theme-set-templates` writes the result into the theme's `material.lua`,
+which `default/hypr/material.lua` turns into Hyprland options. It loads after
+the theme's `hyprland.lua`, and before the user's `looknfeel.lua` and the
+toggles, which still win. A `surface_alpha` below 1 makes the terminals'
+backgrounds see-through. A theme without a material gets no `material.lua`,
+and its configs stay as they were.
+
 ## Template placeholders
 
 Templates are plain files ending in `.tpl`. `omarchy-theme-set-templates`

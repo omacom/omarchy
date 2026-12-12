@@ -1,0 +1,16 @@
+# Machined metal: hairline edge, near-square corners, a tight hard shadow,
+# inactive windows dimmed, quick motion.
+border_size = 1
+rounding = 2
+rounding_power = 2.0
+gaps_in = 3
+gaps_out = 6
+shadow_range = 3
+shadow_power = 4
+shadow_lift = 1
+shadow_sharp = true
+shadow_alpha = 0.65
+dim_inactive = true
+dim_strength = 0.14
+surface_alpha = 1.0
+motion = "snap"

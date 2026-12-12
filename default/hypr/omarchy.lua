@@ -35,6 +35,9 @@ require("default.hypr.dictation-backend")
 
 -- Current theme overrides.
 require_optional.module("omarchy.current.theme.hyprland")
+-- What the theme's windows are made of, written only for a theme with a
+-- material (default/hypr/material.lua).
+require_optional.module("omarchy.current.theme.material")
 
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")

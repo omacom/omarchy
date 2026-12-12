@@ -1,0 +1,13 @@
+# Glazed porcelain: soft continuous corners and a wide, diffuse shadow.
+border_size = 1
+rounding = 16
+rounding_power = 3.5
+gaps_in = 10
+gaps_out = 20
+shadow_range = 36
+shadow_power = 3
+shadow_lift = 10
+shadow_sharp = false
+shadow_alpha = 0.40
+surface_alpha = 1.0
+motion = "spring"

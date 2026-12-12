@@ -338,7 +338,7 @@ render_templates() {
     filename=${tpl##*/}
     filename=${filename%.tpl}
     if [[ ! -f $NEXT_THEME_DIR/$filename && -z ${rendered[$filename]:-} ]]; then
-      rendered[$filename]=1
+      rendered[$filename]=$tpl
       pairs+=("$tpl" "$NEXT_THEME_DIR/$filename")
     fi
   done
@@ -437,6 +437,169 @@ render_templates() {
   ' "${pairs[@]}"
 }
 
+# What a theme's windows are made of. A material is a TOML file of the keys
+# below, read with the colors.toml parser and never run, so a theme cloned from
+# a stranger's repo may ship one as material.toml. Each key is a whole number
+# or a decimal, clamped into its range, true or false, or one of its words; a
+# value of any other shape is skipped, so only those ever reach Lua.
+MATERIAL_SCHEMA=(
+  "border_size int 0 20"
+  "rounding int 0 100"
+  "rounding_power num 1 10"
+  "gaps_in int 0 100"
+  "gaps_out int 0 100"
+  "light_angle int 0 359"
+  "shadow_range int 0 100"
+  "shadow_power int 1 4"
+  "shadow_lift int 0 100"
+  "shadow_sharp bool"
+  "shadow_alpha num 0 1"
+  "dim_inactive bool"
+  "dim_strength num 0 1"
+  "blur_variant word none kawase frost acrylic haze prism aurora"
+  "blur_size int 0 100"
+  "blur_passes int 1 10"
+  "blur_noise num 0 1"
+  "blur_contrast num 0 2"
+  "blur_brightness num 0 2"
+  "blur_vibrancy num 0 1"
+  "blur_vibrancy_darkness num 0 1"
+  "glass_size int 4 512"
+  "glass_refraction int 0 20"
+  "glass_roughness num 0 1"
+  "acrylic_bulb int 4 256"
+  "acrylic_refraction int 0 48"
+  "acrylic_aberration num 0 0.25"
+  "acrylic_clarity num 0 1"
+  "acrylic_tint_alpha num 0 1"
+  "surface_alpha num 0.1 1"
+  "motion word glide snap spring"
+)
+
+# How each generated terminal config takes a see-through surface. Each
+# template ends in the section the line belongs to, or the line opens it.
+declare -A SURFACE_LINES=(
+  [foot.ini]='alpha=%s'
+  [ghostty.conf]='background-opacity = %s'
+  [kitty.conf]='background_opacity %s'
+  [alacritty.toml]=$'\n[window]\nopacity = %s'
+)
+
+declare -A MATERIAL_KEYS=() material=() material_files=()
+for row in "${MATERIAL_SCHEMA[@]}"; do
+  MATERIAL_KEYS[${row%% *}]=${row#* }
+done
+
+# A decimal of up to four whole digits as millionths, so bash can compare it.
+millionths() {
+  local whole=${1%%.*} fraction=""
+  [[ $1 == *.* ]] && fraction=${1#*.}
+  fraction="${fraction}000000"
+  REPLY=$(( 10#$whole * 1000000 + 10#${fraction:0:6} ))
+}
+
+set_material_value() {
+  local key="$1" value="$2" kind min max value_m
+
+  read -r kind min max <<<"${MATERIAL_KEYS[$key]}"
+  case "$kind" in
+    bool)
+      [[ $value == "true" || $value == "false" ]] && material[$key]=$value && return
+      ;;
+    word)
+      [[ $value =~ ^[a-z]+$ && " ${MATERIAL_KEYS[$key]#word} " == *" $value "* ]] && material[$key]=$value && return
+      ;;
+    int | num)
+      if [[ $value =~ ^[0-9]{1,4}$ || ($kind == "num" && $value =~ ^[0-9]{1,4}[.][0-9]{1,6}$) ]]; then
+        millionths "$value"
+        value_m=$REPLY
+        millionths "$min"
+        (( value_m < REPLY )) && value=$min
+        millionths "$max"
+        (( value_m > REPLY )) && value=$max
+        [[ $kind == "int" ]] && value=$(( 10#$value ))
+        material[$key]=$value
+        return
+      fi
+      ;;
+  esac
+
+  printf 'omarchy-theme-set-templates: skipping material %s: %s is not allowed\n' "$key" "$value" >&2
+}
+
+layer_material_file() {
+  local file="$1" key value
+  local -A keys=()
+
+  material_files[$file]=1
+  while IFS=$'\t' read -r key value; do
+    keys[$key]=$value
+  done < <(omarchy-theme-color --file "$file" --raw)
+
+  [[ -n ${keys[base]:-} ]] && layer_named_material "${keys[base]}"
+  for key in "${!keys[@]}"; do
+    [[ -n ${MATERIAL_KEYS[$key]+_} ]] && set_material_value "$key" "${keys[$key]}"
+  done
+}
+
+# The user's materials come before Omarchy's, so one of the same name replaces
+# it. A file already being read is passed over, so a user's liquid-glass.toml
+# may start from Omarchy's with base = "liquid-glass", and a loop of bases ends.
+layer_named_material() {
+  local name="$1" file
+
+  if [[ $name =~ ^[a-z0-9-]+$ ]]; then
+    for file in "$HOME/.config/omarchy/materials/$name.toml" "$OMARCHY_PATH/default/materials/$name.toml"; do
+      if [[ -f $file && -z ${material_files[$file]:-} ]]; then
+        layer_material_file "$file"
+        return
+      fi
+    done
+  fi
+
+  printf 'omarchy-theme-set-templates: skipping material %s: no such material\n' "$name" >&2
+}
+
+# The named material, then the theme's own material.toml, then any material
+# keys in colors.toml, each over the last. A theme with none of them gets no
+# material.lua, and its configs stay exactly as the templates render them.
+write_material() {
+  local key row value background="${THEME_COLORS[background]:-}" file lua
+
+  [[ -n ${THEME_COLORS[material]:-} ]] && layer_named_material "${THEME_COLORS[material]}"
+  [[ -f $NEXT_THEME_DIR/material.toml ]] && layer_material_file "$NEXT_THEME_DIR/material.toml"
+  for key in "${!MATERIAL_KEYS[@]}"; do
+    [[ -n ${THEME_COLORS[$key]+_} ]] && set_material_value "$key" "${THEME_COLORS[$key]}"
+  done
+
+  (( ${#material[@]} > 0 )) || return 0
+
+  [[ $background =~ ^#[0-9A-Fa-f]{6}$ ]] || background="#000000"
+  lua='require("default.hypr.material")({'$'\n'
+  for row in "${MATERIAL_SCHEMA[@]}"; do
+    key=${row%% *}
+    [[ -n ${material[$key]+_} ]] || continue
+    value=${material[$key]}
+    [[ $row == "$key word "* ]] && value="\"$value\""
+    lua+="  $key = $value,"$'\n'
+  done
+  printf '%s}, "%s")\n' "$lua" "$background" >"$NEXT_THEME_DIR/material.lua"
+
+  # Only the configs rendered from Omarchy's own templates, whose ends are
+  # known, take a surface line. Ghostty is a GTK app, which asks for blur only
+  # under a CSS backdrop-filter.
+  [[ -n ${material[surface_alpha]:-} ]] || return 0
+  millionths "${material[surface_alpha]}"
+  (( REPLY < 1000000 )) || return 0
+  for file in "${!SURFACE_LINES[@]}"; do
+    [[ ${rendered[$file]:-} == "$TEMPLATES_DIR/$file.tpl" ]] || continue
+    printf "${SURFACE_LINES[$file]}\n" "${material[surface_alpha]}" >>"$NEXT_THEME_DIR/$file"
+    if [[ $file == "ghostty.conf" && ${material[blur_variant]:-none} != "none" ]]; then
+      printf 'gtk-custom-css = %s\n' "$OMARCHY_PATH/default/gtk/glass.css" >>"$NEXT_THEME_DIR/$file"
+    fi
+  done
+}
+
 # Only generate dynamic templates for themes with a colors.toml definition
 if [[ -f $COLORS_FILE ]]; then
   value_table=$(mktemp)
@@ -480,6 +643,7 @@ if [[ -f $COLORS_FILE ]]; then
 
   add_function_values
   render_templates
+  [[ $ICONS_ONLY == "true" ]] || write_material
 
   rm "$value_table" "$mix_table"
 fi
