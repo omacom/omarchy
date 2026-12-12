@@ -14,8 +14,8 @@ fast_handoff=0
 # While the boot splash holds tty1 in KD_GRAPHICS, systemd-vconsole-setup skips
 # applying the console keymap ("All allocated virtual consoles are busy"). Once
 # the splash is down in the real root, load the configured kernel keymap without
-# leaving KD_GRAPHICS so the graphical handoff stays flicker-free and text
-# consoles (tuigreet, getty, emergency/rescue shells) get the configured layout.
+# leaving KD_GRAPHICS so the graphical handoff stays flicker-free and the
+# configured layout is ready when the virtual console returns to text mode.
 restore_vconsole_keymap() {
   local vconsole=${OMARCHY_VCONSOLE:-/etc/vconsole.conf}
   local cmdline=${OMARCHY_CMDLINE:-/proc/cmdline}
@@ -36,7 +36,9 @@ restore_vconsole_keymap() {
           *) continue ;;
         esac
         key=${line%%=*}
+        key=${key%"${key##*[![:space:]]}"}
         val=${line#*=}
+        val=${val#"${val%%[![:space:]]*}"}
         val=${val%"${val##*[![:space:]]}"}
         case $val in
           \"*\") val=${val#\"}; val=${val%\"} ;;
@@ -77,7 +79,7 @@ restore_vconsole_keymap() {
     fi
 
     case $keymap in
-      "" | -* | /* | *..* | *[[:space:]]*) keymap="" ;;
+      "" | @kernel | -* | /* | *..* | *[[:space:]]*) keymap="" ;;
     esac
     case $keymap_toggle in
       -* | /* | *..* | *[[:space:]]*) keymap_toggle="" ;;
@@ -88,18 +90,15 @@ restore_vconsole_keymap() {
       if [ -r "$vt_utf8" ] && read -r utf8 <"$vt_utf8" && [ "$utf8" = 0 ]; then
         mode="-a"
       fi
-      if [ -n "$keymap_toggle" ]; then
-        loadkeys -q "$mode" -C "$tty" -- "$keymap" "$keymap_toggle" 2>/dev/null || true
-      else
-        loadkeys -q "$mode" -C "$tty" -- "$keymap" 2>/dev/null || true
-      fi
+      set -- "$keymap"
+      [ -z "$keymap_toggle" ] || set -- "$@" "$keymap_toggle"
+      loadkeys -q "$mode" -C "$tty" -- "$@" || true
     fi
   fi
 
-  # On non-graphical stops (multi-user, rescue, emergency) tty1 returns to text
-  # mode, so re-running systemd-vconsole-setup also applies console fonts.
-  if [ "$fast_handoff" != 1 ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl --no-block restart systemd-vconsole-setup.service 2>/dev/null || true
+  # Finish any text-console setup before the stop unit lets the login start.
+  if [ "$fast_handoff" != 1 ]; then
+    "${OMARCHY_VCONSOLE_SETUP:-/usr/lib/systemd/systemd-vconsole-setup}" || true
   fi
 }
 

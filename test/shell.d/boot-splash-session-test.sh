@@ -383,15 +383,15 @@ cat >"$vc_root/bin/loadkeys" <<SH
 #!/bin/sh
 printf 'loadkeys %s\n' "\$*" >>"$vc_root/calls"
 SH
-cat >"$vc_root/bin/systemctl" <<SH
+cat >"$vc_root/bin/vconsole-setup" <<SH
 #!/bin/sh
-printf 'systemctl %s\n' "\$*" >>"$vc_root/calls"
+printf '%s\n' vconsole-setup >>"$vc_root/calls"
 SH
 cat >"$vc_root/bin/pidof" <<'SH'
 #!/bin/sh
 exit 1
 SH
-chmod +x "$vc_root/bin/loadkeys" "$vc_root/bin/systemctl" "$vc_root/bin/pidof"
+chmod +x "$vc_root/bin/loadkeys" "$vc_root/bin/vconsole-setup" "$vc_root/bin/pidof"
 
 sed -n '/^restore_vconsole_keymap() {/,/^}/p' "$ROOT/default/splash/stop" >"$vc_root/restore.sh"
 run_restore_vconsole() {
@@ -403,11 +403,12 @@ run_restore_vconsole() {
     OMARCHY_VCONSOLE_TTY="$vc_root/tty0" \
     OMARCHY_INITRD_RELEASE="$initrd" \
     OMARCHY_VT_UTF8="$vc_root/vt-utf8" \
+    OMARCHY_VCONSOLE_SETUP="$vc_root/bin/vconsole-setup" \
     sh -c 'fast_handoff=$1; . "$2"; restore_vconsole_keymap' sh "$fast" "$vc_root/restore.sh"
   cat "$vc_root/calls"
 }
 
-printf '# comment\n  KEYMAP="ru"\nXKBLAYOUT=ru,us\n' >"$vc_root/vconsole.conf"
+printf '# comment\n  KEYMAP = "ru"\nXKBLAYOUT=ru,us\n' >"$vc_root/vconsole.conf"
 printf 'quiet splash\n' >"$vc_root/cmdline"
 printf '1\n' >"$vc_root/vt-utf8"
 
@@ -416,9 +417,9 @@ out=$(run_restore_vconsole 1 "$vc_root/vconsole.conf" "$vc_root/cmdline" "$vc_ro
   fail "fast graphical handoff loads the vconsole keymap without restarting systemd-vconsole-setup" "$out"
 
 out=$(run_restore_vconsole 0 "$vc_root/vconsole.conf" "$vc_root/cmdline" "$vc_root/no-initrd")
-expected=$(printf '%s\n' "loadkeys -q -u -C $vc_root/tty0 -- ru" "systemctl --no-block restart systemd-vconsole-setup.service")
+expected=$(printf '%s\n' "loadkeys -q -u -C $vc_root/tty0 -- ru" vconsole-setup)
 [[ $out == "$expected" ]] ||
-  fail "non-handoff stop loads the keymap and restarts systemd-vconsole-setup" "$out"
+  fail "non-handoff stop loads the keymap and finishes console setup" "$out"
 
 printf 'quiet vconsole.keymap=de-latin1 vconsole.keymap_toggle=us vt.default_utf8=0' >"$vc_root/cmdline-override"
 out=$(run_restore_vconsole 1 "$vc_root/vconsole.conf" "$vc_root/cmdline-override" "$vc_root/no-initrd")
@@ -449,6 +450,7 @@ PATH="$vc_root/bin:$PATH" \
   OMARCHY_VCONSOLE_TTY="$vc_root/tty0" \
   OMARCHY_INITRD_RELEASE="$vc_root/no-initrd" \
   OMARCHY_VT_UTF8="$vc_root/vt-utf8" \
+  OMARCHY_VCONSOLE_SETUP="$vc_root/bin/vconsole-setup" \
   sh "$ROOT/default/splash/stop"
 [[ $(cat "$vc_root/calls") == "$expected" ]] ||
   fail "running default/splash/stop end to end restores the console keymap" "$(cat "$vc_root/calls")"
