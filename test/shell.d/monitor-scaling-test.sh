@@ -21,7 +21,14 @@ cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
 if [[ $1 == "monitors" && $2 == "-j" && -n $OMARCHY_TEST_MONITORS_JSON ]]; then
-  printf '%s' "$OMARCHY_TEST_MONITORS_JSON"
+  if [[ -n $OMARCHY_TEST_CHANGE_FOCUS && -e $OMARCHY_TEST_HYPRCTL_EVAL_OUT.read ]]; then
+    jq 'map(.focused |= not)' <<<"$OMARCHY_TEST_MONITORS_JSON"
+  else
+    if [[ -n $OMARCHY_TEST_CHANGE_FOCUS ]]; then
+      touch "$OMARCHY_TEST_HYPRCTL_EVAL_OUT.read"
+    fi
+    printf '%s' "$OMARCHY_TEST_MONITORS_JSON"
+  fi
 elif [[ $1 == "monitors" && $2 == "-j" ]]; then
   printf '[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":%s,"width":%s,"height":%s,"refreshRate":120.0,"availableModes":["2880x1800@120.00Hz","2880x1800@60.00Hz","1920x1200@60.00Hz"]}' \
     "${OMARCHY_TEST_MONITOR_SCALE:-2}" "${OMARCHY_TEST_MONITOR_WIDTH:-2880}" "${OMARCHY_TEST_MONITOR_HEIGHT:-1800}"
@@ -150,6 +157,39 @@ OMARCHY_TEST_MONITOR_SCALE=4 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITO
 grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down skips duplicate 4x approximation"
 [[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x after skipping duplicate approximation"
 pass "monitor scaling down skips duplicate approximation"
+
+# A step lands on the first preset beyond the current scale, wherever between
+# two presets that is.
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2.6 run_scaling up
+grep -F 'scale = 3' "$eval_out" >/dev/null || fail "monitor scaling up from between two presets reaches the next one" "actual: $(<"$eval_out")"
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2.4 run_scaling down
+grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down from between two presets reaches the next one" "actual: $(<"$eval_out")"
+pass "monitor scaling steps to the nearest preset in its direction"
+
+# The sides of a 16" MacBook Pro's 3456x2234 share no divisor but 2, so 1x and
+# 2x are its only clean scales. A step never moves the other way: from a scale
+# set by hand above them, up has nowhere to go and leaves the monitor alone.
+sixteen() {
+  OMARCHY_TEST_MONITOR_WIDTH=3456 OMARCHY_TEST_MONITOR_HEIGHT=2234 run_scaling "$@"
+}
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2.5 sixteen up
+[[ ! -e $eval_out && ! -e $settings_file ]] || fail "monitor scaling up never lowers the scale" "actual: $(cat "$eval_out" "$settings_file" 2>/dev/null)"
+grep -F $'requested=up\tcurrent=2.5\tnew=2.5\tmonitor=eDP-1' "$scale_log" >/dev/null || fail "monitor scaling logs a step with nowhere to go"
+OMARCHY_TEST_MONITOR_SCALE=1 sixteen down
+[[ ! -e $eval_out && ! -e $settings_file ]] || fail "monitor scaling down at the bottom leaves the monitor alone" "actual: $(cat "$eval_out" "$settings_file" 2>/dev/null)"
+pass "monitor scaling steps never move the other way"
+
+fresh
+OMARCHY_TEST_CHANGE_FOCUS=1 \
+  OMARCHY_TEST_MONITORS_JSON='[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":3,"width":2880,"height":1800,"refreshRate":120},{"name":"DP-1","focused":false,"x":960,"y":0,"scale":1,"width":3840,"height":2160,"refreshRate":60}]' \
+  run_scaling down
+[[ $(setting eDP-1) == *"|2" ]] || fail "monitor scaling saves the step on the originally focused display"
+[[ $(setting DP-1) == *"|1" ]] || fail "monitor scaling preserves the newly focused display's scale"
+pass "monitor scaling keeps its target when focus changes"
 
 # A second change updates the monitor's line rather than adding another, and
 # the user's monitors.lua is never written.
