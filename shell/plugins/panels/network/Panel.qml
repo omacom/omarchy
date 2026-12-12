@@ -397,6 +397,7 @@ Panel {
   // The KeyboardPanel's focusTarget covers initial popup-open; this handles
   // the inline-editor case where focus was handed off to a child.
   onPasswordSsidChanged: {
+    if (passwordSsid === "") Qt.callLater(rebuildWifiRows)
     if (passwordSsid === "" && opened) {
       passwordText = ""
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
@@ -431,6 +432,14 @@ Panel {
   }
 
   onWifiDeviceChanged: {
+    // The station disappearing can leave passwordSsid set after its delegate
+    // has gone, which blocks every keyboard shortcut behind an invisible
+    // prompt. Let the device/model change settle before releasing it.
+    if (!wifiDevice && passwordSsid !== "") {
+      Qt.callLater(function() {
+        if (!root.wifiDevice && root.passwordSsid !== "") root.cancelPasswordPrompt()
+      })
+    }
     setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
@@ -770,12 +779,24 @@ Panel {
       if (row) nets.push(row)
     }
     nets = Model.sortWifiRows(nets, passwordSsid !== "" ? wifiNetworks : null)
+    var promptStillListed = passwordSsid === ""
+    for (var j = 0; !promptStillListed && j < nets.length; j++)
+      promptStillListed = nets[j] && nets[j].ssid === passwordSsid
     // A new model rebuilds every delegate, which takes focus from a passphrase
     // being typed, so identical rows are left in place.
-    if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
-    var selected = wifiNetworks[selectedIndex]
-    cursorSsid = selected ? selected.ssid : null
-    wifiNetworks = nets
+    if (JSON.stringify(nets) !== JSON.stringify(wifiNetworks)) {
+      var selected = wifiNetworks[selectedIndex]
+      cursorSsid = selected ? selected.ssid : null
+      wifiNetworks = nets
+    }
+    // Held ordering keeps an in-range prompt stable, but a dropped network is
+    // deliberately removed. Release the prompt after the delegate disappears
+    // so PanelKeyCatcher cannot remain blocked with no editor on screen.
+    if (!promptStillListed) {
+      Qt.callLater(function() {
+        if (root.passwordSsid !== "" && !root.networkForSsid(root.passwordSsid)) root.cancelPasswordPrompt()
+      })
+    }
   }
 
   function wifiSectionTitle(index) {
@@ -985,17 +1006,17 @@ Panel {
     })
   }
 
-  function connectWithPassphrase(ssid, passphrase) {
-    runNetworkAction("connect", networkForSsid(ssid), function(network) {
-      runWifiCli(network.name || ssid, wifiConnectCommand(network.name || ssid, ["--password-stdin"]), passphrase)
+  function connectWithPassphrase(network, passphrase) {
+    runNetworkAction("connect", network, function(liveNetwork) {
+      runWifiCli(liveNetwork.name || "", wifiConnectCommand(liveNetwork.name || "", ["--password-stdin"]), passphrase)
     })
   }
 
-  function connectEnterprise(ssid, identity, passphrase) {
-    runNetworkAction("connect", networkForSsid(ssid), function(network) {
+  function connectEnterprise(network, identity, passphrase) {
+    runNetworkAction("connect", network, function(liveNetwork) {
       runWifiCli(
-        network.name || ssid,
-        wifiConnectCommand(network.name || ssid, ["--identity", identity, "--password-stdin"]),
+        liveNetwork.name || "",
+        wifiConnectCommand(liveNetwork.name || "", ["--identity", identity, "--password-stdin"]),
         passphrase
       )
     })
@@ -1243,15 +1264,19 @@ Panel {
 
   function finishActionTimeout() {
     if (!root.actionKind) return
+    var timedOutKind = root.actionKind
+    var timedOutSsid = root.actionSsid
     var reason
-    if (root.actionKind === "connect") reason = Commons.I18n.t("network.timedOutConnecting")
-    else if (root.actionKind === "disconnect") reason = Commons.I18n.t("network.timedOutDisconnecting")
+    if (timedOutKind === "connect") reason = Commons.I18n.t("network.timedOutConnecting")
+    else if (timedOutKind === "disconnect") reason = Commons.I18n.t("network.timedOutDisconnecting")
     else reason = Commons.I18n.t("network.timedOutForgetting")
-    root.failureSsid = root.actionSsid
-    root.failureKind = root.actionKind
+    root.failureSsid = timedOutSsid
+    root.failureKind = timedOutKind
     root.failureReason = reason
     root.actionSsid = ""
     root.actionKind = ""
+    if (timedOutKind === "connect" && root.passwordSsid === timedOutSsid && !root.networkForSsid(timedOutSsid))
+      root.cancelPasswordPrompt()
     root.refresh()
   }
 
@@ -1999,8 +2024,14 @@ Panel {
 
     function submitCredentials() {
       if (!net || root.busy || root.passwordText.length === 0) return
-      if (!isEnterprise) return root.connectWithPassphrase(net.ssid, root.passwordText)
-      if (root.identityText.length > 0) root.connectEnterprise(net.ssid, root.identityText, root.passwordText)
+      var liveNetwork = root.networkForSsid(net.ssid)
+      if (!liveNetwork) {
+        root.cancelPasswordPrompt()
+        return
+      }
+      var liveEnterprise = liveNetwork.security === WifiSecurityType.Wpa2Eap || liveNetwork.security === WifiSecurityType.WpaEap
+      if (!liveEnterprise) return root.connectWithPassphrase(liveNetwork, root.passwordText)
+      if (root.identityText.length > 0) root.connectEnterprise(liveNetwork, root.identityText, root.passwordText)
     }
 
     Connections {
@@ -2176,11 +2207,11 @@ Panel {
           // Signal strength is conveyed by the wifi-bars icon and the
           // right-edge glyph/buttons carry protection or forget affordances,
           // so the second line only carries action status (Connecting…,
-          // Connected, Failed, etc.). Collapses to zero height when empty
-          // so rows without status keep a tight one-line look.
+          // Connected, Failed, etc.). Column excludes an invisible child from
+          // layout, so rows without status keep a tight one-line look without
+          // binding Text.height back to its own implicitHeight.
           text: row.statusText
           visible: row.statusText !== ""
-          height: visible ? implicitHeight : 0
           color: row.statusColor
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
