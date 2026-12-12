@@ -33,21 +33,33 @@ process() {
   done
 }
 
+pidof_target="omarchy-splashd"
 pidof() {
-  [[ $1 == "sway" ]] && echo "100 200"
+  local arg
+  for arg in "$@"; do
+    if [[ $arg == "$pidof_target" ]]; then
+      echo "100 200"
+      return 0
+    fi
+  done
+  return 1
 }
 
-# The splash's sway, started by the initramfs in the root cgroup, which systemd
-# moves into init.scope as it starts, has both GPUs open (one twice) and a
-# render node; a sway some unit started has the third card.
+# The splash's omarchy-splashd (or legacy sway fallback), started by the
+# initramfs in the root cgroup, which systemd moves into init.scope as it
+# starts, has both GPUs open (one twice) and a render node; a process some unit
+# started has the third card.
 process 200 "0::/system.slice/kiosk.service" 3 "$dri/card2"
-for cgroup in "0::/" "0::/init.scope" $'1:net_cls:/\n0::/init.scope'; do
-  process 100 "$cgroup" 3 "$dri/card1" 4 "$dri/card0" 5 "$dri/card1" 6 "$dri/renderD128" 7 "$test_tmp/other"
-  found=$(splash_devices | tr '\n' ' ')
-  [[ $found == "$dri/card0 $dri/card1 " ]] ||
-    fail "every card the splash's sway draws on is held, and only those" "splash in $cgroup, found: $found"
+for pidof_target in omarchy-splashd sway; do
+  for cgroup in "0::/" "0::/init.scope" $'1:net_cls:/\n0::/init.scope'; do
+    process 100 "$cgroup" 3 "$dri/card1" 4 "$dri/card0" 5 "$dri/card1" 6 "$dri/renderD128" 7 "$test_tmp/other"
+    found=$(splash_devices | tr '\n' ' ')
+    [[ $found == "$dri/card0 $dri/card1 " ]] ||
+      fail "every card the splash draws on is held, and only those" "$pidof_target in $cgroup, found: $found"
+  done
 done
-pass "every card the splash's sway draws on is held, and only those"
+pidof_target="omarchy-splashd"
+pass "every card the splash draws on is held for omarchy-splashd and legacy sway, and only those"
 
 # NVIDIA DRM cards are skipped so sway's exit triggers drm_lastclose before
 # Hyprland modesets, while non-NVIDIA cards on hybrid systems stay held.
