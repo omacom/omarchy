@@ -16,8 +16,7 @@ if [[ -e $done_marker ]] ||
   exit 0
 fi
 
-sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" \
-  bash -euo pipefail "$OMARCHY_PATH/install/hardware/lenovo/fix-lenovo-loq-15iax9e-acpiphp.sh"
+sudo omarchy-boot-cmdline set lenovo-loq-15iax9e-acpiphp acpiphp.disable=1
 
 if ! sudo omarchy-boot-rebuild; then
   echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
