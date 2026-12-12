@@ -92,6 +92,5 @@ done
 printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$DEFAULT_FILE"
 
 omarchy-restart-hyprctl
-omarchy-shell -q omarchy.workspaces refresh
 omarchy-shell -q omarchy.dock refresh
 notify_layout "$MESSAGE"
