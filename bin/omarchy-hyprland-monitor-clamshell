@@ -117,8 +117,14 @@ monitor_rule_regex() {
 # Anything else is an expression this cannot evaluate.
 configured_monitor_value() {
   local output="$1" key="$2" value
+  local -a filters=()
 
-  value=$(monitor_rules | sed -nE '/'"$(monitor_rule_regex "$output")"'/s/.*[{,;[:space:]]'"$key"'[[:space:]]*=[[:space:]]*("[^"]*"|[^,;}[:space:]]+)[[:space:]]*([,;}].*)?$/\1/p' | head -1)
+  # The mode lookup cannot tell which rule supplies a value on a shared line.
+  if [[ $key == "mode" ]]; then
+    filters=(-e '/hl\.monitor[[:space:]]*\(.*hl\.monitor[[:space:]]*\(/d')
+  fi
+
+  value=$(monitor_rules | sed -nE "${filters[@]}" -e '/'"$(monitor_rule_regex "$output")"'/s/.*[{,;[:space:]]'"$key"'[[:space:]]*=[[:space:]]*("[^"]*"|[^,;}[:space:]]+)[[:space:]]*([,;}].*)?$/\1/p' | head -1)
   lua_scalar "$value"
 }
 
@@ -166,6 +172,14 @@ configured_monitor_scale() {
 current_internal_scale() {
   [[ -n $INTERNAL ]] || return 0
   hyprctl monitors all -j | jq -r --arg internal "$INTERNAL" '.[] | select(.name == $internal and .disabled != true) | .scale' | head -1
+}
+
+current_internal_mode() {
+  hyprctl monitors all -j | jq -r --arg internal "$INTERNAL" '
+    .[] | select(.name == $internal and .disabled != true)
+    | select(.width > 0 and .height > 0 and .refreshRate > 0)
+    | "\(.width)x\(.height)@\(.refreshRate)"
+  ' | head -1
 }
 
 # Hyprland's FALLBACK stands in once nothing is left, so it is not somewhere to
@@ -227,6 +241,47 @@ read_monitor_position() {
   echo auto
 }
 
+# The catch-all reaches the panel only when no rule is the panel's own, which
+# is certain only when every rule names a literal output and none is the panel.
+catch_all_reaches_internal() {
+  local rules calls outputs
+  rules=$(monitor_rules)
+  calls=$(grep -oE 'hl\.monitor[[:space:]]*\(' <<<"$rules" | wc -l)
+  outputs=$(grep -oE "output[[:space:]]*=[[:space:]]*(\"[^\"]*\"|'[^']*')[[:space:]]*([,;}]|$)" <<<"$rules")
+  (( calls == $(grep -c . <<<"$outputs") )) || return 1
+  ! grep -Eq "[\"']($INTERNAL|desc:[^\"']*)[\"']" <<<"$outputs"
+}
+
+# The mode the user's rules give the panel, so re-enabling it does not drop a
+# chosen refresh rate or resolution: "preferred" lets Hyprland pick, and what it
+# picks can be a lower refresh rate than the one configured. The display panel's
+# choice comes first, then the internal rule; Hyprland gives an output with a
+# rule of its own nothing from the catch-all, so only without one is that read.
+read_monitor_mode() {
+  local mode
+  local resolution='^[0-9]+x[0-9]+(@[0-9]+([.][0-9]+)?)?$'
+  mode=$(saved_internal_monitor_value mode)
+  if [[ -z $mode ]]; then
+    mode=$(configured_internal_monitor_value mode)
+    if [[ -z $mode ]] && catch_all_reaches_internal; then
+      mode=$(configured_monitor_value "" mode)
+    fi
+  fi
+  if [[ $mode =~ $resolution || $mode =~ ^(highrr|highres|maxwidth)$ ]]; then
+    echo "$mode"
+    return
+  fi
+
+  # A scale correction should keep an enabled panel's mode when there is no
+  # specific mode to apply. Disabled outputs can still report their last mode.
+  mode=$(current_internal_mode)
+  if [[ $mode =~ $resolution ]]; then
+    echo "$mode"
+  else
+    echo preferred
+  fi
+}
+
 enable_internal_output() {
   [[ -n $INTERNAL ]] || return 0
   local scale="${1:-}"
@@ -235,8 +290,7 @@ enable_internal_output() {
   local enable=""
   [[ -n $scale ]] || scale=$(read_monitor_scale)
   position=$(read_monitor_position)
-  mode=$(saved_internal_monitor_value mode)
-  [[ $mode =~ ^[0-9]+x[0-9]+(@[0-9.]+)?$ ]] || mode="preferred"
+  mode=$(read_monitor_mode)
   # A panel turned off from the Display panel is a runtime rule carrying
   # disabled = true and no flag, and an update of its mode, position and scale
   # leaves that in force. Say disabled = false only while no external display
