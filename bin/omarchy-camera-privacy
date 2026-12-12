@@ -64,11 +64,9 @@ for path in sorted(glob.glob(sys.argv[1]), key=sort_key):
   kind = classify_camera(path, sys.argv[2])
   if kind is None:
     continue
+  fd = None
   try:
     fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
-  except OSError:
-    continue
-  try:
     cap = bytearray(104)
     fcntl.ioctl(fd, VIDIOC_QUERYCAP, cap)
     caps, dev_caps = struct.unpack_from("II", cap, 84)
@@ -76,17 +74,17 @@ for path in sorted(glob.glob(sys.argv[1]), key=sort_key):
     if not (effective_caps & (V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_VIDEO_CAPTURE_MPLANE)):
       continue
 
-    try:
-      buf = bytearray(struct.pack("Ii", V4L2_CID_PRIVACY, 0))
-      fcntl.ioctl(fd, VIDIOC_G_CTRL, buf)
-      _, val = struct.unpack("Ii", buf)
-      priv = val != 0
-    except OSError:
-      priv = None
+    buf = bytearray(struct.pack("Ii", V4L2_CID_PRIVACY, 0))
+    fcntl.ioctl(fd, VIDIOC_G_CTRL, buf)
+    _, val = struct.unpack("Ii", buf)
+    priv = val != 0
   except OSError:
-    continue
+    # A busy or unreadable physical node may still be capturing. Keep it in
+    # its group so another camera cannot establish privacy on its behalf.
+    priv = None
   finally:
-    os.close(fd)
+    if fd is not None:
+      os.close(fd)
 
   if kind == "external":
     external_values.append(priv)

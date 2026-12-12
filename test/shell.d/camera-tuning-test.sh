@@ -426,19 +426,30 @@ import errno, fcntl, os, struct
 
 VIDIOC_QUERYCAP = 0x80685600
 
+_open = os.open
+
+def _mock_open(path, flags, *args, **kwargs):
+  if os.environ.get(f"MOCK_PRIV_{os.path.basename(path)}") == "busy":
+    raise OSError(errno.EBUSY, "Camera in use")
+  return _open(path, flags, *args, **kwargs)
+
 def _mock_ioctl(fd, request, buf):
   path = os.readlink(f"/proc/self/fd/{fd}")
   name = os.path.basename(path)
-  if request == VIDIOC_QUERYCAP:
-    struct.pack_into("II", buf, 84, 0x84A00001, 0x04200001)
-    return 0
   raw = os.environ.get(f"MOCK_PRIV_{name}", "0")
+  if request == VIDIOC_QUERYCAP:
+    if raw == "query-error":
+      raise OSError(errno.EIO, "Cannot read capabilities")
+    dev_caps = 0x00800000 if raw == "metadata" else 0x04200001
+    struct.pack_into("II", buf, 84, 0x84A00001, dev_caps)
+    return 0
   if raw == "unsupported":
     raise OSError(errno.EINVAL, "Invalid argument")
   cid, _ = struct.unpack("Ii", buf)
   buf[:] = struct.pack("Ii", cid, int(raw))
   return 0
 
+os.open = _mock_open
 fcntl.ioctl = _mock_ioctl
 PY
 
@@ -491,25 +502,23 @@ partial_internal=$(PYTHONPATH="$work/priv-py" \
 [[ $partial_internal == "on" ]] ||
   fail "partially private composite internal camera does not report disabled"
 
-# Built-in camera without V4L2 privacy control does not fall back to external USB webcam.
-unreadable_internal=$(PYTHONPATH="$work/priv-py" \
-  XDG_RUNTIME_DIR="$work" \
-  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[01]" \
-  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
-  MOCK_PRIV_video0=unsupported MOCK_PRIV_video1=1 \
-  "$ROOT/bin/omarchy-camera-privacy" status)
-[[ $unreadable_internal == "unsupported" ]] ||
-  fail "built-in camera without privacy control does not substitute external webcam"
+# An unreadable physical node still counts. It cannot prove that all built-in
+# cameras are blocked, or let a blocked USB webcam stand in for them.
+privacy_pair() {
+  PYTHONPATH="$work/priv-py" OMARCHY_VIDEO_GLOB="$work/priv-dev/video[$1]" \
+    OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" MOCK_PRIV_video0=1 MOCK_PRIV_video1=1 \
+    MOCK_PRIV_video4="$2" "$ROOT/bin/omarchy-camera-privacy" status
+}
 
-# Built-in blocked camera + second built-in camera lacking privacy control stays "on".
-mixed_unknown_internal=$(PYTHONPATH="$work/priv-py" \
-  XDG_RUNTIME_DIR="$work" \
-  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[04]" \
-  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
-  MOCK_PRIV_video0=1 MOCK_PRIV_video4=unsupported \
-  "$ROOT/bin/omarchy-camera-privacy" status)
-[[ $mixed_unknown_internal == "on" ]] ||
-  fail "built-in camera lacking privacy control prevents reporting Camera disabled"
+for failure in unsupported busy query-error; do
+  [[ $(privacy_pair 04 "$failure") == "on" ]] ||
+    fail "unknown built-in camera state prevents reporting disabled ($failure)"
+  [[ $(privacy_pair 14 "$failure") == "unsupported" ]] ||
+    fail "unreadable built-in camera prevents USB fallback ($failure)"
+done
+
+[[ $(privacy_pair 04 metadata) == "off" ]] ||
+  fail "a known metadata-only node does not mask a blocked camera"
 
 # Virtual camera (no device parent, e.g. OBS v4l2loopback) does not hide external USB webcam.
 mkdir -p "$work/priv-v4l/video9"
