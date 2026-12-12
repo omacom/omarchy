@@ -5,11 +5,13 @@
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
 # omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
+# omarchy:subcommand=size [percent] — Set the size of the dock's icons as a percent of the default, 50 to 150, or print it when given none
+# omarchy:subcommand=zoom [percent] — Set how much an icon grows under the pointer, 0 to 100 percent, or print it when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
 # omarchy:subcommand=unpin <desktop-id> — Remove an app from the dock
 # omarchy:subcommand=defaults — Restore the default dock settings and pinned apps
-# omarchy:examples=omarchy dock position left | omarchy dock visibility always | omarchy dock pin folio
+# omarchy:examples=omarchy dock position left | omarchy dock visibility always | omarchy dock size 125 | omarchy dock pin folio
 
 set -euo pipefail
 
@@ -32,6 +34,13 @@ Usage: omarchy dock <command> [args...]
                                        clear, and auto is clear until the
                                        workspace has a window; prints the
                                        setting when given none
+  size [percent]                       Icon size as a percent of the default,
+                                       50 to 150; prints the current one when
+                                       given none
+  zoom [percent]                       How much an icon grows under the
+                                       pointer, 0 to 100 percent (15 when
+                                       never chosen); prints the current one
+                                       when given none
   pinned [<desktop-id>...]             Pinned desktop ids in dock order; prints
                                        them one per line when given none
   pin <desktop-id>                     Keep an app in the dock
@@ -82,6 +91,33 @@ cmd_visibility() {
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
   [[ $visibility != "off" ]] || restore_minimized
   sync_glass
+}
+
+# The size is a percent of the default icon size, which follows the font size,
+# and 100 when never chosen.
+cmd_size() {
+  if (( $# == 0 )); then
+    jq -r '.dock.size // 100' "$(source_file)"
+    return
+  fi
+
+  local size="$1"
+  (( $# == 1 )) || fail "size takes a single value"
+  [[ $size =~ ^[0-9]{1,3}$ ]] && (( 10#$size >= 50 && 10#$size <= 150 )) || fail "size must be a percent from 50 to 150"
+  commit "$NORMALIZE | .dock.size = \$size" --argjson size "$((10#$size))"
+}
+
+# How much a hovered icon grows, as a percent of its size; 15 when never chosen.
+cmd_zoom() {
+  if (( $# == 0 )); then
+    jq -r '.dock.hoverZoom // 15' "$(source_file)"
+    return
+  fi
+
+  local zoom="$1"
+  (( $# == 1 )) || fail "zoom takes a single value"
+  [[ $zoom =~ ^[0-9]{1,3}$ ]] && (( 10#$zoom <= 100 )) || fail "zoom must be a percent from 0 to 100"
+  commit "$NORMALIZE | .dock.hoverZoom = \$zoom" --argjson zoom "$((10#$zoom))"
 }
 
 cmd_pinned() {
@@ -172,6 +208,8 @@ case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
   background) cmd_background "$@" ;;
+  size) cmd_size "$@" ;;
+  zoom) cmd_zoom "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
   pinned) cmd_pinned "$@" ;;
   pin) cmd_pin "$@" ;;

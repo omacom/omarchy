@@ -23,6 +23,16 @@ assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
 assertEqual(dock.normalizeVisibility('sometimes'), 'first-app', 'dock falls back from an unknown visibility')
 assertEqual(dock.normalizeVisibility(undefined, true), 'hidden', 'a config that auto-hid the dock keeps it hidden')
 assertEqual(dock.normalizeVisibility('always', true), 'always', 'a visibility wins over the old auto-hide')
+assertEqual(dock.normalizeSize(undefined), 100, 'dock icons are their default size unless set')
+assertEqual(dock.normalizeSize(125), 125, 'dock accepts a size percent')
+assertEqual(dock.normalizeSize('80'), 80, 'dock reads a size written as text')
+assertEqual(dock.normalizeSize(20), 50, 'dock icons are never smaller than half size')
+assertEqual(dock.normalizeSize(400), 150, 'dock icons are never larger than one and a half times')
+assertEqual(dock.normalizeSize('huge'), 100, 'dock falls back from an unreadable size')
+assertEqual(dock.normalizeHoverZoom(undefined), 15, 'a hovered icon keeps its usual pop unless set')
+assertEqual(dock.normalizeHoverZoom(0), 0, 'the hover zoom can be turned off')
+assertEqual(dock.normalizeHoverZoom(250), 100, 'a hovered icon grows to at most twice its size')
+assertEqual(dock.normalizeHoverZoom('none'), 15, 'dock falls back from an unreadable hover zoom')
 assertEqual(dock.nearestEdge(100, 500, 1600, 1000, 'top'), 'left', 'a dock dragged near the left edge moves there')
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragged to the bar's edge goes to the next closest one")
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
@@ -298,6 +308,23 @@ mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
 omarchy_dock background none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
 
+[[ $(omarchy_dock size) == "100" ]] || fail "dock size defaults to 100"
+omarchy_dock size 120 >/dev/null
+jq -e '.dock.size == 120' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock size is saved as a number" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock size) == "120" ]] || fail "dock size reads back"
+for bad in 49 151 big 1.5; do
+  if omarchy_dock size "$bad" 2>/dev/null; then fail "dock size rejects $bad"; fi
+done
+if omarchy_dock size 80 90 2>/dev/null; then fail "dock size takes a single value"; fi
+[[ $(omarchy_dock zoom) == "15" ]] || fail "dock hover zoom defaults to 15"
+omarchy_dock zoom 0 >/dev/null
+jq -e '.dock.hoverZoom == 0' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock hover zoom is saved as a number" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock zoom) == "0" ]] || fail "a hover zoom of 0 reads back rather than falling to the default"
+if omarchy_dock zoom 101 2>/dev/null; then fail "dock hover zoom rejects anything over 100"; fi
+pass "dock size and hover zoom are set and read through omarchy-dock"
+
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
 [[ -n $default_pins && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] || fail "dock pins start from the defaults"
 omarchy_dock unpin spotify >/dev/null
@@ -350,6 +377,7 @@ jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults
   fail "dock refresh restores the default dock" "$(cat "$home/.config/omarchy/shell.json")"
 [[ $(omarchy_dock position) == "bottom" && $(omarchy_dock visibility) == "first-app" && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] ||
   fail "dock refresh restores position, visibility, and pins"
+[[ $(omarchy_dock size) == "100" && $(omarchy_dock zoom) == "15" ]] || fail "dock refresh clears the size and hover zoom"
 compgen -G "$home/.config/omarchy/shell.json.bak.*" >/dev/null || fail "dock refresh backs up the previous shell.json"
 pass "dock settings and pins are restored through omarchy-refresh-dock"
 

@@ -22,6 +22,10 @@ Item {
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  // Icon size as a percent of the default, which follows the font size.
+  readonly property int sizePercent: DockModel.normalizeSize(dockConfig.size)
+  // How far a hovered icon grows: 1.25 for a hover zoom of 25%.
+  readonly property real hoverScale: 1 + DockModel.normalizeHoverZoom(dockConfig.hoverZoom) / 100
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
