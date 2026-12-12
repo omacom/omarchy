@@ -71,23 +71,89 @@ zai) name="Z.ai" ;;
 *) name=${provider^} ;;
 esac
 
-# Removing deletes the sign-in here. Where a CLI's logout would revoke it for
-# every other copy too, its saved credential is deleted instead.
-if [[ $confirm == "true" && -t 0 ]] && ! gum confirm "Forget $name? You'd have to sign in again to add it back."; then
-  exit 130
+copilot_missing=false
+if [[ $provider == "copilot" ]] && omarchy-cmd-missing copilot; then
+  copilot_missing=true
 fi
 
-# 0 when the keyring holds Gemini's sign-in, 1 when it doesn't (a quiet
-# miss), 2 when the keyring couldn't be asked (it says why on stderr).
-gemini_in_keyring() {
-  local error
-  if error=$(secret-tool lookup service gemini username antigravity 2>&1 >/dev/null); then
+# Removing deletes the sign-in here. Where a CLI's logout would revoke it for
+# every other copy too, its saved credential is deleted instead.
+if [[ $confirm == "true" && -t 0 ]]; then
+  prompt="Forget $name? You'd have to sign in again to add it back."
+  if [[ $copilot_missing == "true" ]]; then
+    prompt="Hide $name from the Agents panel?"
+  fi
+  gum confirm "$prompt" || exit 130
+fi
+
+# 0 for a readable sign-in, 1 for no match, 2 for an unavailable service,
+# and 3 for an entry that still exists after a quiet lookup miss.
+keyring_lookup() {
+  local error matches
+  if error=$(secret-tool lookup "$@" 2>&1 >/dev/null); then
     return 0
-  elif [[ -z $error ]]; then
-    return 1
-  else
+  elif [[ -n $error ]]; then
     return 2
   fi
+
+  # Dismissing an unlock prompt also looks like a miss to secret-tool.
+  matches=$(busctl --user --json=short call org.freedesktop.secrets /org/freedesktop/secrets \
+    org.freedesktop.Secret.Service SearchItems 'a{ss}' "$(( $# / 2 ))" "$@" 2>/dev/null) || return 2
+  if jq -e '.data == [[], []]' <<<"$matches" >/dev/null; then
+    return 1
+  fi
+  return 3
+}
+
+clear_keyring() {
+  local label=$1 required=$2
+  shift 2
+  local keyring
+  keyring_lookup "$@"
+  keyring=$?
+  if (( keyring == 3 )); then
+    echo "Couldn't access $label's sign-in in the keyring." >&2
+    return 1
+  elif (( keyring == 2 )); then
+    [[ $required == "true" ]] || return 0
+    echo "Couldn't check the keyring for $label's sign-in." >&2
+    return 1
+  elif (( keyring == 0 )); then
+    secret-tool clear "$@" >/dev/null 2>&1
+    keyring_lookup "$@"
+    if (( $? != 1 )); then
+      echo "Couldn't clear $label's sign-in from the keyring." >&2
+      return 1
+    fi
+  fi
+  return 0
+}
+
+resolve_auth_file() {
+  local path=${1:-} default=$2 expand_vars=${3:-false}
+  if [[ -n ${path//[[:space:]]/} ]]; then
+    /usr/bin/python3 -I -c 'import os, sys; p = os.path.expanduser(sys.argv[1].strip()); print(os.path.expandvars(p) if sys.argv[2] == "true" else p)' "$path" "$expand_vars"
+  else
+    printf '%s\n' "$default"
+  fi
+}
+
+remove_auth_file() {
+  local path
+  path=$(resolve_auth_file "$@") || return 1
+  [[ -n $path ]] || return 0
+  rm -f -- "$path"
+}
+
+cursor_uses_keyring() {
+  local path=$1
+  [[ -n $path && -f $path ]] || return 1
+  /usr/bin/python3 -I -c 'import json, pathlib, sys
+try:
+  data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+except Exception:
+  sys.exit(1)
+sys.exit(0 if isinstance(data, dict) and str(data.get("storedIn") or "").strip() == "os-secret-store" else 1)' "$path"
 }
 
 hides=true
@@ -101,30 +167,39 @@ claude | codex | grok)
 agy)
   # agy keeps its sign-in in the keyring, or in a file where there's none,
   # and has no logout of its own.
-  gemini_in_keyring
-  keyring=$?
-  if (( keyring == 2 )); then
-    echo "Couldn't check the keyring for Gemini's sign-in." >&2
-    exit 1
-  elif (( keyring == 0 )); then
-    secret-tool clear service gemini username antigravity 2>/dev/null
-    gemini_in_keyring
-    if (( $? != 1 )); then
-      echo "Couldn't clear Gemini's sign-in from the keyring." >&2
-      exit 1
-    fi
-  fi
+  clear_keyring Gemini true service gemini username antigravity || exit 1
   rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
   ;;
-muse) muse logout >/dev/null || exit 1 ;;
-cursor) cursor-agent logout >/dev/null || exit 1 ;;
+muse)
+  if omarchy-cmd-present muse; then
+    muse logout >/dev/null || exit 1
+  else
+    remove_auth_file "${MUSE_AUTH_PATH:-}" "${XDG_CONFIG_HOME:-$HOME/.config}/muse/auth.json" true || exit 1
+  fi
+  ;;
+cursor)
+  if omarchy-cmd-present cursor-agent; then
+    cursor-agent logout >/dev/null || exit 1
+  else
+    cursor_custom_auth=${CURSOR_AUTH_PATH:-}
+    auth_file=$(resolve_auth_file "$cursor_custom_auth" "${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json") || exit 1
+    if cursor_uses_keyring "$auth_file"; then
+      clear_keyring Cursor true service cursor-credentials account cursor-user || exit 1
+    elif [[ -z ${cursor_custom_auth//[[:space:]]/} ]]; then
+      clear_keyring Cursor false service cursor-credentials account cursor-user || exit 1
+    fi
+    [[ -z $auth_file ]] || rm -f -- "$auth_file" || exit 1
+  fi
+  ;;
 copilot)
   # Copilot signs out only from inside a session, which needs a terminal.
-  if [[ -t 0 ]]; then
-    copilot -i /logout || exit 1
-  else
-    echo "Copilot signs out from its own session: run omarchy agent account remove copilot in a terminal." >&2
-    exit 1
+  if [[ $copilot_missing == "false" ]]; then
+    if [[ -t 0 ]]; then
+      copilot -i /logout || exit 1
+    else
+      echo "Copilot signs out from its own session: run omarchy agent account remove copilot in a terminal." >&2
+      exit 1
+    fi
   fi
   ;;
 fireworks) opencode_logout fireworks-ai || exit 1 ;;
@@ -137,6 +212,10 @@ esac
 # Hidden once its last sign-in is gone, so a key it still reads from the
 # environment, pi, or omp doesn't bring it back. Signing in again shows it.
 [[ $hides == "false" ]] || omarchy-shell omarchy.agents showAgent "$provider" false >/dev/null 2>&1
-echo "Forgot $name."
+if [[ $copilot_missing == "true" ]]; then
+  echo "Hid $name."
+else
+  echo "Forgot $name."
+fi
 # The panel reads which sign-ins exist from the usage record.
 omarchy-agent-usage-update --limits-only "$provider" >/dev/null 2>&1 &
