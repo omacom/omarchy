@@ -148,11 +148,13 @@ cat >"$mount_bin/lsblk" <<'STUB'
 
 json=0
 inverse=0
+tree=0
 cols=""
 dev=""
 while (($# > 0)); do
   case $1 in
     -J|--json) json=1; shift ;;
+    -T|--tree) tree=1; shift ;;
     -o|--output) cols=$2; shift 2 ;;
     -dno|-nrpo|-nrs)
       [[ $1 == *s* ]] && inverse=1
@@ -168,12 +170,20 @@ while (($# > 0)); do
 done
 
 if ((json)); then
+  # lsblk emits children only with NAME or --tree, otherwise the JSON is flat.
+  json_view() {
+    if ((tree)) || [[ ,$cols, == *,NAME,* ]]; then
+      cat
+    else
+      jq '{blockdevices: [.blockdevices[] | recurse(.children[]?) | del(.children)]}'
+    fi
+  }
   usb_mps="[]"
   [[ -f $TEST_STATE/usb_mounted ]] && usb_mps="[\"$(cat "$TEST_STATE/usb_mounted")\"]"
   luks_children="[]"
   if [[ -f $TEST_STATE/luks_unlocked ]]; then
     luks_mps="[]"
-    [[ -f $TEST_STATE/luks_mounted ]] && luks_mps='["/run/media/user/Secret Backup"]'
+    [[ -f $TEST_STATE/luks_mounted ]] && luks_mps=$(jq -cn --arg mp "${TEST_LUKS_MOUNTPOINT:-/run/media/user/Secret Backup}" '[$mp]')
     luks_children="[{\"name\":\"dm-1\",\"path\":\"/dev/dm-1\",\"type\":\"crypt\",\"size\":\"1.8T\",\"fstype\":\"ext4\",\"label\":\"Secret Backup\",\"mountpoints\":$luks_mps,\"model\":null,\"rm\":false,\"hotplug\":false,\"tran\":null}]"
   fi
   usb_disk="{\"name\":\"sda\",\"path\":\"/dev/sda\",\"type\":\"disk\",\"size\":\"128G\",\"fstype\":null,\"label\":null,\"mountpoints\":[],\"model\":\"SanDisk Ultra\",\"rm\":true,\"hotplug\":true,\"tran\":\"usb\",\"children\":[{\"name\":\"sda1\",\"path\":\"/dev/sda1\",\"type\":\"part\",\"size\":\"128G\",\"fstype\":\"exfat\",\"label\":\"My USB\",\"mountpoints\":$usb_mps,\"model\":null,\"rm\":true,\"hotplug\":true,\"tran\":\"usb\"}]}"
@@ -202,7 +212,7 @@ JSON
     /dev/sda) printf '{"blockdevices":[%s]}\n' "$usb_disk" ;;
     /dev/sdb) printf '{"blockdevices":[%s]}\n' "$luks_disk" ;;
     *) printf '{"blockdevices":[]}\n' ;;
-  esac
+  esac | json_view
   exit 0
 fi
 
@@ -230,7 +240,7 @@ case "$cols:$dev" in
   FSTYPE:/dev/nvme0n1p1) echo vfat ;;
   UUID:/dev/sdb1) echo "5d1e-0f00" ;;
   MOUNTPOINTS:/dev/sda1) [[ -f $TEST_STATE/usb_mounted ]] && cat "$TEST_STATE/usb_mounted" || true ;;
-  MOUNTPOINTS:/dev/dm-1) [[ -f $TEST_STATE/luks_mounted ]] && echo "/run/media/user/Secret Backup" || true ;;
+  MOUNTPOINTS:/dev/dm-1) [[ -f $TEST_STATE/luks_mounted ]] && echo "${TEST_LUKS_MOUNTPOINT:-/run/media/user/Secret Backup}" || true ;;
   MOUNTPOINTS:/dev/nvme0n1p1) echo "/boot" ;;
   MOUNTPOINTS:/dev/sdc1) printf '/run/media/user/a\n/run/media/user/b\n' ;;
   MOUNTPOINTS:*) true ;;
@@ -402,6 +412,17 @@ TEST_GUM_PICK="/dev/sda1" run_mount_cli "$unmount_cmd" >/dev/null
 grep -q '^/dev/sda1 .*/backup$' "$mount_state/gum_choices" || fail "unmount picker shows external drive at custom mountpoint" "$(cat "$mount_state/gum_choices")"
 ! grep -qE '^/dev/(zram0|nvme0n1p1|mapper/root) ' "$mount_state/gum_choices" || fail "unmount picker omits system mounts" "$(cat "$mount_state/gum_choices")"
 pass "unmount picker shows external drives at custom mountpoints and excludes system mounts"
+
+# A LUKS cleartext device has no USB transport of its own. The picker must
+# inherit it from its backing device even outside the usual media directories.
+reset_mount_state
+touch "$mount_state/luks_unlocked" "$mount_state/luks_mounted"
+TEST_LUKS_MOUNTPOINT=/backup TEST_GUM_PICK=/dev/dm-1 run_mount_cli "$unmount_cmd" >/dev/null ||
+  fail "unmount picker finds encrypted external drives at custom mountpoints"
+grep -q '^/dev/dm-1 .*/backup$' "$mount_state/gum_choices" || fail "unmount picker offers the cleartext device"
+grep -qx 'udisksctl unmount -b /dev/dm-1' "$test_tmp/mount-calls.log" || fail "unmount picker unmounts the selected cleartext device"
+grep -qx 'udisksctl lock -b /dev/sdb1' "$test_tmp/mount-calls.log" || fail "unmount picker locks the backing LUKS partition"
+pass "unmount picker inherits external transport for an encrypted drive"
 
 # Unmount refuses system mounts, multi-mount devices, and non-block mounts.
 reset_mount_state
