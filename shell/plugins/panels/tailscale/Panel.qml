@@ -64,6 +64,7 @@ Panel {
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool showConnections: tailscale.accounts.length > 1 || tailscale.accountsAccessDenied
+  readonly property bool showLogin: tailscale.selectedAccountLogin !== ""
   readonly property bool showPeers: tailscale.active && filteredPeers.length > 0
   readonly property var recentMullvadRegions: settings.recentMullvadRegions instanceof Array ? settings.recentMullvadRegions : (settings.recentMullvadCountries instanceof Array ? settings.recentMullvadCountries : [])
   readonly property var recentMullvadExitNodes: recentMullvadNodes()
@@ -693,8 +694,36 @@ Panel {
           }
 
           PanelSeparator {
-            visible: root.showConnections
+            visible: root.showConnections || root.showLogin
             foreground: root.foreground
+          }
+
+          Row {
+            visible: root.showLogin
+            width: parent.width
+            leftPadding: Style.space(6)
+            spacing: Style.space(8)
+
+            Text {
+              text: ""
+              color: root.dim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              width: Style.space(22)
+              horizontalAlignment: Text.AlignHCenter
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              text: tailscale.selectedAccountLogin
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              elide: Text.ElideRight
+              width: parent.width - Style.space(6) - Style.space(22) - Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+            }
           }
 
           Column {
