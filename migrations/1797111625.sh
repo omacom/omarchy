@@ -10,6 +10,13 @@ for pam in /etc/pam.d/sudo /etc/pam.d/polkit-1; do
     continue
   fi
   if grep -Fxq "$gate" "$pam"; then
-    sudo sed -i 's|^auth      \[success=1 default=ignore\] pam_exec\.so quiet /usr/bin/omarchy-hw-laptop-closed$|auth      [success=1 default=ignore] pam_exec.so quiet quiet_log /usr/bin/omarchy-hw-laptop-closed|' "$pam"
+    # A second user can run migrations without the updater's sudo session.
+    # This only affects logging. Their queue can continue and an authorized
+    # user's migration can still update the shared files.
+    if ! sudo -n true 2>/dev/null; then
+      echo "Skipping the fingerprint log cleanup because sudo would need authorization." >&2
+      exit 0
+    fi
+    sudo -n sed -i 's|^auth      \[success=1 default=ignore\] pam_exec\.so quiet /usr/bin/omarchy-hw-laptop-closed$|auth      [success=1 default=ignore] pam_exec.so quiet quiet_log /usr/bin/omarchy-hw-laptop-closed|' "$pam"
   fi
 done
