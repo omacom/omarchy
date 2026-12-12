@@ -1,3 +1,4 @@
+
 # The Top Bar
 
 The strip along the top of your screen is the top bar. It shows your workspaces, the clock, and the state of sound, network, battery and the rest, and every icon on it opens a panel where you change those things. It's the one piece of the desktop that's always on screen, so it's worth knowing what all those little glyphs do.
@@ -141,7 +142,7 @@ You don't have to open a config file to move things. You do it with the mouse:
 
 - **Move the bar.** Grab an empty patch of the bar around the center and drag it toward another screen edge, and the bar moves there. Left, right, top, or bottom all work, and every widget adapts (vertical bars fall back to compact icon-only forms). A click-and-hold starts the same drag.
 - **Change its background.** Double-left-click that same empty space to cycle the bar background from clear to glassy to opaque.
-- **Move a widget.** Drag any widget to reorder it or throw it into another section. The other widgets slide apart to make room where it will land.
+- **Move a widget.** Drag any widget to reorder it or throw it into another section. The other widgets slide apart to make room where it will land. Note that this feature can be enabled, disabled, or toggled using `omarchy bar widget-dragging [on|off|toggle]`.
 
 The middle of the bar is a box: whatever is in it stays centered as one group, and the widgets either side of it hang off its edges. While you drag a widget the box shows as an outline, or a line across the bar when it's empty, and you can drop into it or beside it. When a drop would land in the box, the box grows to take the widget in.
 
@@ -158,6 +159,7 @@ omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
 omarchy bar defaults          # back to the shipped layout
+omarchy bar widget-dragging off  # stop widgets from being dragged
 ```
 
 To add or remove a widget entirely, use the plugin commands. `omarchy plugin list` prints every widget the shell knows about with its id, and then:
