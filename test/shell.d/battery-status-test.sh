@@ -522,3 +522,64 @@ chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"
+
+# Two batteries (a ThinkPad's internal and removable pair): the reading is the
+# machine's, and each battery keeps a line of its own.
+pair_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir" "$pair_dir"' EXIT
+
+mkdir -p "$pair_dir/bin" "$pair_dir/power/BAT0" "$pair_dir/power/BAT1"
+printf '0\n' >"$pair_dir/power/BAT0/power_now"
+printf '8000000\n' >"$pair_dir/power/BAT1/power_now"
+cat >"$pair_dir/bin/upower" <<'STUB'
+#!/bin/bash
+
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT0"
+  echo "/org/freedesktop/UPower/devices/battery_BAT1"
+  exit 0
+fi
+
+if [[ $1 == "-i" && $2 == */battery_BAT0 ]]; then
+  cat <<'INFO'
+  native-path:          BAT0
+  power supply:         yes
+  state:                fully-charged
+  energy:               20 Wh
+  energy-full:          20 Wh
+  energy-full-design:   24 Wh
+  energy-rate:          0 W
+  percentage:           100%
+INFO
+  exit 0
+fi
+
+if [[ $1 == "-i" ]]; then
+  cat <<'INFO'
+  native-path:          BAT1
+  power supply:         yes
+  state:                discharging
+  energy:               30 Wh
+  energy-full:          60 Wh
+  energy-full-design:   72 Wh
+  energy-rate:          8 W
+  percentage:           50%
+INFO
+  exit 0
+fi
+
+exit 1
+STUB
+chmod +x "$pair_dir/bin/upower"
+
+pair_output=$(OMARCHY_POWER_SUPPLY_PATH="$pair_dir/power" PATH="$pair_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'percentage\t62%' <<<"$pair_output" >/dev/null || fail "two batteries report their combined charge" "$pair_output"
+grep -Fx $'state\tdischarging' <<<"$pair_output" >/dev/null || fail "two batteries are discharging when either is" "$pair_output"
+grep -Fx $'rate\t8W' <<<"$pair_output" >/dev/null || fail "two batteries report their combined draw" "$pair_output"
+grep -Fx $'size\t80Wh' <<<"$pair_output" >/dev/null || fail "two batteries report their combined capacity" "$pair_output"
+grep -Fx $'time\t6h 15m' <<<"$pair_output" >/dev/null || fail "two batteries count the time left from the combined energy" "$pair_output"
+grep -Fx $'health\t83%' <<<"$pair_output" >/dev/null || fail "two batteries report their combined health" "$pair_output"
+grep -Fx $'battery.BAT0\t100%;fully-charged;0W' <<<"$pair_output" >/dev/null || fail "the first battery keeps a line of its own" "$pair_output"
+grep -Fx $'battery.BAT1\t50%;discharging;8W' <<<"$pair_output" >/dev/null || fail "the second battery keeps a line of its own" "$pair_output"
+! grep -q $'^battery\\.' <<<"$shell_output" || fail "a single battery has no per-battery lines" "$shell_output"
+pass "battery status adds up a laptop's batteries and lists each one"

@@ -106,6 +106,28 @@ function localizeReading(raw, fmt) {
   })
 }
 
+// A laptop with more than one battery gets a "battery.<name>" line for each
+// from omarchy-battery-status --shell: "89%;discharging;14W". One battery has
+// none, and so no rows of its own in the panel.
+function parseBatteries(batteryInfo) {
+  var info = batteryInfo || {}
+  return Object.keys(info).filter(function(key) {
+    return key.indexOf("battery.") === 0
+  }).sort().map(function(key) {
+    var parts = String(info[key]).split(";")
+    return { name: key.substring(8), percentage: parts[0] || "", state: parts[1] || "", rate: parts[2] || "" }
+  })
+}
+
+// "89% ↓ 14W": the charge, then which way the power flows and how fast, for a
+// battery that is charging or discharging.
+function batteryReading(battery, fmt) {
+  var arrow = battery.state === "charging" ? "↑" : (battery.state === "discharging" ? "↓" : "")
+  var reading = battery.percentage
+  if (arrow !== "" && parseFloat(battery.rate) > 0) reading += " " + arrow + " " + battery.rate
+  return localizeReading(reading, fmt)
+}
+
 function profileLabel(name, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var value = String(name || "")
@@ -253,6 +275,8 @@ if (typeof module !== "undefined") {
     modeLabel: modeLabel,
     profileLabel: profileLabel,
     localizeReading: localizeReading,
+    parseBatteries: parseBatteries,
+    batteryReading: batteryReading,
     chargeLimitFraction: chargeLimitFraction,
     chargeLimitLabel: chargeLimitLabel,
     formatSleepShort: formatSleepShort,
