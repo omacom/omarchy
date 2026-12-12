@@ -11,6 +11,84 @@ trap 'rm -rf "$TMPDIR"' EXIT
 
 ROOT="$ROOT" run_node_test <<'JS'
 const dock = requireFromRoot('shell/plugins/dock/DockModel.js')
+const badgeDockQml = require('fs').readFileSync(process.env.ROOT + '/shell/plugins/dock/Dock.qml', 'utf8')
+const badgeMethod = name => badgeDockQml.match(new RegExp('function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\}'))[1]
+const badgeMemory = {windowWorkspaces: {}}
+const rememberLiveWorkspace = new Function('root', 'toplevel', badgeMethod('rememberWindowWorkspace'))
+const rememberedBadgeWorkspace = new Function('root', 'toplevel', badgeMethod('rememberedWorkspace'))
+const badgeNative = {address: 'abc', workspace: {id: 2}, lastIpcObject: {tags: ['omarchy-minimized-from-2']}}
+rememberLiveWorkspace(badgeMemory, badgeNative)
+badgeNative.workspace = {id: 11}; rememberLiveWorkspace(badgeMemory, badgeNative)
+badgeNative.workspace = {id: -98}; rememberLiveWorkspace(badgeMemory, badgeNative)
+assertEqual(rememberedBadgeWorkspace(badgeMemory, badgeNative), 11, 'minimizing on monitor two ignores a stale monitor-one origin tag')
+badgeNative.lastIpcObject.tags = ['omarchy-minimized-from-11']
+assertEqual(rememberedBadgeWorkspace(badgeMemory, badgeNative), 11, 'the refreshed minimize tag does not change the badge')
+const badgeStartup = {address: 'new', workspace: {id: -98}, lastIpcObject: {tags: ['omarchy-minimized-from-3']}}
+assertEqual(rememberedBadgeWorkspace(badgeMemory, badgeStartup), 3, 'already minimized windows still use their persisted origin at startup')
+const badgeReusedAddress = {address: 'abc', workspace: {id: -98}, lastIpcObject: {tags: ['omarchy-minimized-from-4']}}
+assertEqual(rememberedBadgeWorkspace(badgeMemory, badgeReusedAddress), 4, 'a reused window address never borrows the previous window badge')
+new Function('root', 'Hyprland', badgeMethod('pruneWindowWorkspaces'))(badgeMemory, {toplevels: {values: []}})
+assertDeepEqual(badgeMemory.windowWorkspaces, {}, 'closed windows release remembered workspace state')
+const badgeWindowQml = require('fs').readFileSync(process.env.ROOT + '/shell/plugins/dock/DockWindow.qml', 'utf8')
+const badgeValue = new Function('modelData', 'minimized', badgeWindowQml.match(/readonly property int otherWorkspace: \{([\s\S]*?)\n    \}/)[1])
+assertEqual(badgeValue({windows: [{workspaceId: -98, sortWorkspaceId: 11, minimized: true}]}, false), 11, 'badge selection uses one window snapshot while the delegate minimized flag catches up')
+
+
+for (const [icon, count, length, extra] of [[66, 12, 742, 0], [36, 29, 1280, 24], [36, 120, 742, 24]]) {
+  const fit = dock.fitSlots(icon, 6, count, length, extra)
+  assert((fit.iconSize + fit.inset * 2) * count + extra <= length + 0.0001, 'all dock slots fit the available edge: ' + count + ' slots on ' + length)
+  assert(fit.iconSize > 0 && fit.iconSize <= icon, 'fitting keeps every icon visible without enlarging requested icons')
+}
+const dragQml = require('fs').readFileSync(process.env.ROOT + '/shell/plugins/dock/DockWindow.qml', 'utf8')
+const method = name => dragQml.match(new RegExp('function ' + name + '\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\}'))[1]
+const dropWindow = { position: 'left', vertical: true, width: 240, height: 742, gap: 3, shown: true, autohide: false, insertIndex: -1, externalDropArea: null,
+  origin: () => ({x: 0, y: 0}), slotIndexAt: () => 5, settleShifts: () => {}, dock: {pinAt: key => { pinnedDrop = key }} }
+Object.defineProperty(dropWindow, 'slotSize', {get() { const fit = dock.fitSlots(66, 6, 12 + (this.insertIndex >= 0 ? 1 : 0), 736, 0); return fit.iconSize + fit.inset * 2 }})
+const dropBody = { x: 3, get y() { return (742 - this.height) / 2 }, get width() { return dropWindow.slotSize }, get height() { return dropWindow.slotSize * (12 + (dropWindow.insertIndex >= 0 ? 1 : 0)) } }
+const moveDrop = new Function('window', 'body', 'Qt', 'screenX', 'screenY', method('moveExternalDrag'))
+dropWindow.moveExternalDrag = (x, y) => moveDrop(dropWindow, dropBody, {point: (x,y) => ({x,y})}, x, y)
+const initialSlot = dropWindow.slotSize
+dropWindow.moveExternalDrag(120, 371)
+assert(dropWindow.insertIndex >= 0 && dropWindow.slotSize < initialSlot, 'a crowded dock shows a fitted app-drop preview')
+dropWindow.moveExternalDrag(120, 371)
+assert(dropWindow.insertIndex >= 0, 'preview shrink cannot reject the stationary drag pointer')
+let pinnedDrop = null
+const timer = {restart() {}}
+dropWindow.endExternalDrag = () => new Function('window', 'collapseTimer', 'hideTimer', method('endExternalDrag'))(dropWindow, timer, timer)
+new Function('window', 'screenX', 'screenY', 'key', method('dropExternalDrag'))(dropWindow, 120, 371, 'org.example.Drop')
+assertEqual(pinnedDrop, 'org.example.Drop', 'releasing a crowded preview pins the app')
+assertEqual(dropWindow.externalDropArea, null, 'the next drag starts with fresh acceptance bounds')
+
+const roomy = dock.fitSlots(36, 6, 4, 1280, 0)
+assertEqual(roomy.iconSize, 36, 'a dock that already fits keeps its normal icon size')
+assertEqual(roomy.inset, 6, 'a dock that already fits keeps its normal spacing')
+
+const roomyBadge = dock.badgeMetrics(roomy.iconSize, 36, 11, 7, 3)
+assert(roomyBadge.visible && roomyBadge.scale === 1 && roomyBadge.fontSize === 11 && roomyBadge.padX === 7 && roomyBadge.padY === 3, 'a roomy dock keeps full workspace badge size and padding')
+const crowdedSlots = dock.fitSlots(36, 6, 35, 1280, 24)
+const crowdedBadge = dock.badgeMetrics(crowdedSlots.iconSize, 36, 11, 7, 3)
+assert(crowdedBadge.visible && crowdedBadge.fontSize < 11 && crowdedBadge.padX < 7 && crowdedBadge.scale < 1, 'a moderately crowded dock scales workspace badge text and padding with its fitted slots')
+const crampedSlots = dock.fitSlots(36, 6, 60, 742, 24)
+const crampedBadge = dock.badgeMetrics(crampedSlots.iconSize, 36, 11, 7, 3)
+assert(!crampedBadge.visible && crampedBadge.fontSize >= 1, 'a severely crowded dock omits workspace badges instead of overlapping neighboring slots')
+const scaledBox = dock.fitBadgeBox(44, 24, 36, 36, 18, 7)
+assert(scaledBox.visible && 44 * scaledBox.scale <= 36 + 0.0001 && 24 * scaledBox.scale <= 36 + 0.0001, 'an oversized badge scales to stay within its icon bounds')
+const illegibleBox = dock.fitBadgeBox(28, 12, 16, 16, 7, 7)
+assert(!illegibleBox.visible, 'a badge that cannot fit its icon legibly is hidden instead of spilling into neighbors')
+
+const dockSource = require('fs').readFileSync(process.env.ROOT + '/shell/plugins/dock/Dock.qml', 'utf8')
+const keyBody = dockSource.match(/function appKey\(key\) \{([^}]+)\}/)[1]
+const pulseBody = dockSource.match(/function isLaunching\(key\) \{([^}]+)\}/)[1]
+const launchingRoot = { appKey: new Function('key', keyBody), launches: { 'org.example.App': {} } }
+const isLaunching = new Function('root', 'key', pulseBody)
+assert(isLaunching(launchingRoot, 'org.example.App::window::0xabc'), 'window-instance launch feedback resolves the shared app identity')
+assert(!isLaunching(launchingRoot, 'org.example.Other::window::0xdef'), 'launch feedback does not pulse another app')
+
+assertEqual(dock.workspaceBadgeNumber(1), 1, 'first-monitor workspace badges keep their number')
+assertEqual(dock.workspaceBadgeNumber(10), 10, 'the tenth workspace never becomes a zero badge')
+assertEqual(dock.workspaceBadgeNumber(11), 21, 'monitor two workspace one is labelled 21')
+assertEqual(dock.workspaceBadgeNumber(12), 22, 'monitor two workspace two is labelled 22')
+assertEqual(dock.workspaceBadgeNumber(20), 30, 'the second block keeps the previous complete numbering')
 
 assertEqual(dock.normalizePosition('left'), 'left', 'dock accepts a valid position')
 assertEqual(dock.normalizePosition(' Top '), 'top', 'dock reads a position loosely')
@@ -155,7 +233,8 @@ assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a cli
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
-const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
+const bringForwardGroupedFn = dockQml.match(/function bringForwardGrouped\(window\) \{[\s\S]*?\n  \}/)[0]
+const bringForwardFn = dockQml.match(/function bringForward\(win\) \{[\s\S]*?\n  \}/)[0]
 const dispatches = []
 const unsets = []
 const dockCtx = {
@@ -165,7 +244,9 @@ const dockCtx = {
   },
   scheduleNoAnimUnset(addr) { unsets.push(addr) }
 }
-vm.runInNewContext(bringForwardFn, dockCtx)
+dockCtx.root = dockCtx
+dockCtx.instances = false
+vm.runInNewContext(bringForwardGroupedFn + '\n' + bringForwardFn, dockCtx)
 
 let fallbackActivated = 0
 dockCtx.bringForward({ address: '0x1" }); os.execute("id"); --', minimized: false, toplevel: { activate() { fallbackActivated += 1 } } })
@@ -179,6 +260,26 @@ dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
 assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
+
+const instances = dock.buildItems(['chromium'], [
+  app('chromium', 1, { address: 'a', workspaceId: 2 }),
+  app('chromium', 2, { address: 'b', workspaceId: 1 })
+], true)
+assertEqual(instances.length, 3, 'instances keep the pinned launcher and both window identities')
+assertDeepEqual(dock.orderItems(instances, [], true).map(i => i.windows.map(w => w.id)), [[], [2], [1]], 'instances sort by workspace')
+const minimized = instances[1]
+minimized.windows[0].minimized = true
+assertDeepEqual(dock.orderItems(instances, instances.map(i => i.key), true).map(i => i.key), instances.map(i => i.key), 'minimizing alone does not rearrange instances')
+
+const held = { key: 'M', windows: [{ minimized: true, workspaceId: -99 }] }
+const liveA = { key: 'A', windows: [{ workspaceId: 5 }] }
+const liveB = { key: 'B', windows: [{ workspaceId: 3 }] }
+assertDeepEqual(dock.orderItems([liveA, held, liveB], ['A', 'M', 'B'], true).map(i => i.key), ['B', 'M', 'A'], 'workspace changes sort live windows around a fixed minimized slot')
+assert(instances[1].appPinned && !instances[1].pinned, 'a pinned app instance keeps its menu pin state separate from launcher placement')
+
+assert(dock.isMinimizedWorkspace('special:minimized'), 'legacy minimized windows remain recognized')
+assert(dock.isMinimizedWorkspace('special:minimized-output-1'), 'a staged restore stays in the dock')
+assert(!dock.isMinimizedWorkspace('special:scratchpad'), 'other special workspaces stay excluded')
 
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const iconSourceFn = appLibraryQml.match(/function iconSource\(icon\) \{[\s\S]*?\n  \}/)[0]
@@ -233,6 +334,96 @@ assertEqual(
 )
 
 JS
+
+# Exercise the action decision against live-state shaped Lua objects. Dispatch
+# clicks focus existing windows and can restore windows minimized elsewhere.
+ROOT="$ROOT" lua - <<'LUA'
+local windows = {
+  ["address:0xa"] = { mapped = true, hidden = false, active = true, workspace = { id = 2, name = "2" }, tags = {} },
+  ["address:0xb"] = { mapped = true, hidden = false, active = false, workspace = { id = 3, name = "3" }, tags = {} },
+}
+local calls, timers = {}, {}
+local function dispatch(kind) return function(args) return { kind = kind, args = args } end end
+hl = {
+  get_window = function(target) return windows[target] end,
+  get_workspace = function() return nil end,
+  window_rule = function() end,
+  workspace_rule = function() end,
+  dispatch = function(call) table.insert(calls, call) end,
+  timer = function(callback) table.insert(timers, callback) end,
+  dsp = { workspace = { move = dispatch("workspace-move") }, focus = dispatch("focus"), window = { move = dispatch("move"), tag = dispatch("tag"), alter_zorder = dispatch("raise") } },
+}
+o = {}
+dofile(os.getenv("ROOT") .. "/default/hypr/dock.lua")
+o.dock.activate("0xa", 2, "focus")
+assert(calls[1].kind == "focus" and calls[2].kind == "raise", "active click keeps the window focused without minimizing")
+calls = {}
+o.dock.activate("0xb", 2, "focus")
+assert(calls[1].kind == "focus" and calls[1].args.workspace == "3", "remote click switches workspace before focusing")
+windows["address:0xa"].workspace = { id = -99, name = "special:minimized" }
+calls = {}
+o.dock.activate("0xa", 2, "focus")
+assert(calls[1].kind == "move" and calls[1].args.workspace == "2", "minimized click restores to the clicked workspace")
+o.dock.activate("0xb", 3, "focus")
+local count = #calls
+timers[1]()
+assert(#calls == count, "a stale restore callback cannot steal focus from a newer click")
+
+-- Cross-monitor restores settle while hidden, then use the normal reveal.
+calls, timers = {}, {}
+local destination = { id = 1, name = "eDP-1" }
+hl.get_workspace = function() return { monitor = destination } end
+windows["address:0xa"].monitor = { id = 2, name = "DP-2" }
+hl.dispatch = function(call)
+  table.insert(calls, call)
+  if call.kind == "move" then
+    windows[call.args.window].workspace = { name = call.args.workspace }
+  end
+end
+o.dock.activate("0xa", 2, "focus")
+assert(calls[1].kind == "tag" and calls[1].args.tag == "+omarchy-dock-restore", "placement disables motion only for the restoring window")
+assert(calls[2].kind == "tag" and calls[2].args.tag == "+omarchy-dock-restore-to-2", "cross-monitor placement records its destination for reload recovery")
+assert(calls[3].args.workspace == "special:minimized-output-1", "cross-monitor placement happens on a hidden destination workspace")
+timers[1]()
+assert(calls[4].args.tag == "-omarchy-dock-restore-to-2" and calls[5].args.tag == "-omarchy-dock-restore" and calls[6].args.workspace == "2", "normal animations return before the window is revealed")
+timers[2]()
+assert(calls[7].kind == "focus" and calls[8].kind == "raise", "restored window receives focus after placement")
+
+calls, timers = {}, {}
+windows["address:0xa"].workspace = { name = "special:minimized" }
+o.dock.activate("0xa", 2, "focus")
+o.dock.activate("0xa", 3, "focus")
+local before = #calls
+timers[1]()
+assert(#calls == before, "an older placement cannot override a second restore click")
+timers[2]()
+assert(calls[#calls].args.workspace == "3", "the latest restore destination wins")
+
+calls, timers = {}, {}
+windows["address:0xa"].workspace = { name = "special:minimized" }
+o.dock.activate("0xa", 2, "focus")
+windows["address:0xa"].workspace = { name = "4" }
+timers[1]()
+assert(calls[#calls].args.tag == "-omarchy-dock-restore", "a manual move cancels placement and restores animation rules")
+
+-- Reloading Hyprland recovers windows stranded on staging workspaces and clears stale restore tags.
+calls, timers = {}, {}
+hl.get_windows = function()
+  return {
+    { address = "0xa", mapped = true, workspace = { name = "special:minimized-output-1" }, tags = { "omarchy-dock-restore*", "omarchy-dock-restore-to-5*", "omarchy-minimized-from-2*" } },
+    { address = "0xb", mapped = true, workspace = { name = "3" }, tags = { "omarchy-dock-restore*" } },
+  }
+end
+dofile(os.getenv("ROOT") .. "/default/hypr/dock.lua")
+assert(calls[1].kind == "tag" and calls[1].args.tag == "-omarchy-dock-restore-to-5", "reload recovery clears the destination tag")
+assert(calls[2].kind == "tag" and calls[2].args.tag == "-omarchy-dock-restore", "reload recovery clears the no-anim restore tag")
+assert(calls[3].kind == "move" and calls[3].args.workspace == "5" and calls[3].args.window == "address:0xa", "reload recovery finishes moving staged windows to their destination")
+assert(calls[4].kind == "tag" and calls[4].args.tag == "-omarchy-dock-restore" and calls[4].args.window == "address:0xb", "reload recovery clears stale restore tags on visible windows without moving them")
+assert(#calls == 4, "reload recovery touches only staged or restore-tagged windows")
+
+
+LUA
+pass "dock clicks use compositor state and discard stale focus callbacks"
 
 home="$TMPDIR/home"
 mkdir -p "$home/.config/omarchy"
@@ -317,6 +508,15 @@ omarchy_dock pinned signal chromium.desktop signal >/dev/null
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pin order is set through omarchy-dock pinned"
 
+omarchy_dock instances on >/dev/null
+[[ $(omarchy_dock instances) == "on" ]] || fail "instances preference persists"
+omarchy_dock position left >/dev/null
+omarchy_dock visibility always >/dev/null
+omarchy_dock reset >/dev/null
+[[ $(omarchy_dock instances) == "off" ]] || fail "instances reset restores grouping"
+[[ $(omarchy_dock position) == "bottom" && $(omarchy_dock visibility) == "first-app" ]] || fail "dock reset restores native position and visibility defaults"
+pass "instance preference persists and resets"
+
 (
   home="$TMPDIR/sparse-home"
   mkdir -p "$home/.config/omarchy"
@@ -352,7 +552,6 @@ jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults
   fail "dock refresh restores position, visibility, and pins"
 compgen -G "$home/.config/omarchy/shell.json.bak.*" >/dev/null || fail "dock refresh backs up the previous shell.json"
 pass "dock settings and pins are restored through omarchy-refresh-dock"
-
 # Minimizing moves a window to the dock's hidden workspace without following
 # it, then focuses the workspace it left, so the next window opens there and
 # not beside the minimized one.
@@ -429,6 +628,244 @@ omarchy_dock visibility off >/dev/null
   fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
+
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xstaged","workspace":{"name":"special:minimized-output-1"},"tags":["omarchy-dock-restore*","omarchy-dock-restore-to-4*","omarchy-minimized-from-2*"]}]\n' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+omarchy_dock visibility off >/dev/null
+grep -qxF 'hl.dsp.window.tag({ window = "address:0xstaged", tag = "-omarchy-dock-restore-to-4" })' "$TMPDIR/hyprctl.log" ||
+  fail "turning the dock off clears staged destination tags" "$(cat "$TMPDIR/hyprctl.log")"
+grep -qxF 'hl.dsp.window.tag({ window = "address:0xstaged", tag = "-omarchy-dock-restore" })' "$TMPDIR/hyprctl.log" ||
+  fail "turning the dock off clears staged restore tags" "$(cat "$TMPDIR/hyprctl.log")"
+grep -qxF 'hl.dsp.window.move({ workspace = "4", follow = false, window = "address:0xstaged" })' "$TMPDIR/hyprctl.log" ||
+  fail "turning the dock off recovers windows from staging workspaces" "$(cat "$TMPDIR/hyprctl.log")"
+omarchy_dock visibility first-app >/dev/null
+pass "turning the dock off recovers staged cross-monitor restores"
+
+# Exercise the production release handler and model synchronization against a
+# real Qt Quick Grid: deferred model moves must not replay after a manual drop.
+# /usr/bin/qmltestrunner may be Qt 5; use the same Qt 6 lookup as other shell tests.
+qml_test_runner=""
+for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
+  if [[ -x $candidate ]]; then
+    qml_test_runner=$candidate
+    break
+  fi
+done
+
+if [[ -z $qml_test_runner ]]; then
+  skip "qt6 qmltestrunner not found; skipping dock release and workspace badge tests"
+else
+  ROOT="$ROOT" TEST_TMP="$TMPDIR" python - <<'PY'
+from pathlib import Path
+import os,re
+root=Path(os.environ['ROOT']);dest=Path(os.environ['TEST_TMP'])
+window=(root/'shell/plugins/dock/DockWindow.qml').read_text()
+dock=(root/'shell/plugins/dock/Dock.qml').read_text()
+def method(source,name):
+  return re.search(r'  function '+name+r'\([^)]*\) \{[\s\S]*?\n  \}',source).group()
+release=window.split('  component AppSlot:',1)[1].split('    mouse.onReleased: function(event) {',1)[1].split('\n    }',1)[0]
+qml='''import QtQuick
+import QtTest
+Item {
+  id: window
+  width: 240; height: 60
+  property var dock: root
+  property bool animateShifts: true
+  property bool hoverStale: false
+  property int dragIndex: -1
+  property int dropIndex: -1
+  property real dragOffset: 0
+  property point dropPoint
+  property bool pinPressActive: false
+  readonly property bool dragging: dragIndex >= 0
+  METHODS
+  Item { id: body }
+  function release() { var appSlot=appRepeater.itemAt(0); var event={x:0,y:0}; HANDLER }
+  Item {
+    id: root
+    property var items: [{key:"a"},{key:"b"},{key:"c"},{key:"d"}]
+    property bool instances: false
+    property var order: []
+    property alias itemModel: itemModel
+    ListModel {id:itemModel}
+    onItemsChanged: Qt.callLater(root.syncItemModel)
+    function settleLaunches() {}
+    function pruneWindowWorkspaces() {}
+    function moveItem(from,to) {
+      var next=items.slice(); next.splice(to,0,next.splice(from,1)[0]); items=next
+    }
+    SYNC
+  }
+  Grid {
+    id: slots
+    columns: 4
+    move: Transition {
+      enabled: !window.dragging && window.animateShifts
+      NumberAnimation {properties:"x,y"; duration:250}
+    }
+    Repeater {
+      id: appRepeater
+      model: root.itemModel
+      delegate: Item {
+        required property int index
+        required property string key
+        readonly property bool lifted: window.dragIndex===index
+        property bool dragged: false
+        property var mouse: QtObject {function mapToItem(item,x,y) {return Qt.point(x,y)}}
+        width:40; height:40
+      }
+    }
+  }
+  TestCase {
+    name: "DockRelease"
+    when: windowShown
+    function test_drop_commits_before_animations_resume() {
+      root.syncItemModel(); slots.forceLayout(); wait(300)
+      window.dragIndex=0; window.dropIndex=3; window.dragOffset=120
+      window.release()
+      compare(root.itemModel.get(3).key,"a")
+      compare(appRepeater.itemAt(3).x,120)
+      wait(50)
+      compare(appRepeater.itemAt(3).x,120)
+      compare(appRepeater.itemAt(0).x,0)
+      wait(300)
+      compare(appRepeater.itemAt(3).x,120)
+    }
+  }
+}
+'''
+qml=qml.replace('METHODS',method(window,'settleShifts')+'\n'+method(window,'endDrag')).replace('HANDLER',release).replace('SYNC',method(dock,'syncItemModel'))
+(dest/'tst_dock_release.qml').write_text(qml)
+PY
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$TMPDIR/tst_dock_release.qml"
+  pass "manual dock release commits grid positions before deferred motion resumes"
+
+  ROOT="$ROOT" TEST_TMP="$TMPDIR" python - <<'PY'
+from pathlib import Path
+import os, re
+root = Path(os.environ['ROOT'])
+dest = Path(os.environ['TEST_TMP'])
+stubs = dest / 'Stubs'
+stubs.mkdir(exist_ok=True)
+(stubs / 'qmldir').write_text(
+    'singleton Style 1.0 Style.qml\n'
+    'singleton Color 1.0 Color.qml\n'
+    'singleton I18n 1.0 I18n.qml\n'
+)
+(stubs / 'Style.qml').write_text('''pragma Singleton
+import QtQuick
+QtObject {
+  property int cornerRadius: 4
+  property var spacing: ({ sm: 4 })
+  property var font: ({ family: "monospace", bodySmall: 11 })
+  function space(n) { return n }
+}
+''')
+(stubs / 'Color.qml').write_text('''pragma Singleton
+import QtQuick
+QtObject {
+  property color background: Qt.rgba(0, 0, 0, 1)
+  property color foreground: Qt.rgba(1, 1, 1, 1)
+}
+''')
+(stubs / 'I18n.qml').write_text('''pragma Singleton
+import QtQuick
+QtObject {
+  function formatNumber(n) { return String(n) }
+}
+''')
+window = (root / 'shell/plugins/dock/DockWindow.qml').read_text()
+badge_metrics_prop = re.search(r'  readonly property var badgeMetrics:[^\n]+', window).group()
+badge_item = re.search(r'    Item \{\n      id: workspaceBadge[\s\S]*?\n    \}', window).group()
+dock_model_url = (root / 'shell/plugins/dock/DockModel.js').resolve().as_uri()
+qml = f'''import QtQuick
+import QtTest
+import "Stubs"
+import "Stubs" as Commons
+import "{dock_model_url}" as DockModel
+
+Item {{
+  id: window
+  width: 240; height: 80
+  property var dock: ({{ instances: true }})
+  property bool vertical: false
+  property bool contentShown: true
+  property int popOrigin: Item.Bottom
+  property real requestedIconSize: 36
+  property real iconSize: 36
+  property real iconInset: 6
+  property real slotSize: iconSize + iconInset * 2
+{badge_metrics_prop}
+  Item {{
+    id: appSlot
+    width: window.slotSize; height: window.slotSize
+    property int otherWorkspace: 11
+    property real displayedShift: 0
+    Item {{
+      id: appIcon
+      x: (appSlot.width - width) / 2
+      y: window.iconInset
+      width: window.iconSize
+      height: window.iconSize
+      scale: 1
+    }}
+{badge_item}
+  }}
+  TestCase {{
+    name: "DockWorkspaceBadge"
+    when: windowShown
+    function test_workspace_badge_scales_and_never_overflows_crowded_slots() {{
+      var roomyFit = DockModel.fitSlots(36, 6, 4, 1280, 24)
+      window.iconSize = roomyFit.iconSize
+      window.iconInset = roomyFit.inset
+      wait(0)
+      verify(workspaceBadge.visible)
+      var roomyWidth = badgePill.width * badgePill.scale
+      var roomyHeight = badgePill.height * badgePill.scale
+      verify(roomyWidth <= appIcon.width + 0.001)
+      verify(roomyHeight <= appIcon.height + 0.001)
+
+      var crowdedFit = DockModel.fitSlots(36, 6, 38, 1280, 24)
+      window.iconSize = crowdedFit.iconSize
+      window.iconInset = crowdedFit.inset
+      wait(0)
+      verify(workspaceBadge.visible)
+      var crowdedWidth = badgePill.width * badgePill.scale
+      var crowdedHeight = badgePill.height * badgePill.scale
+      verify(crowdedWidth < roomyWidth)
+      verify(crowdedWidth <= appIcon.width + 0.001)
+      verify(crowdedHeight <= appIcon.height + 0.001)
+
+      var crampedFit = DockModel.fitSlots(36, 6, 60, 742, 24)
+      window.iconSize = crampedFit.iconSize
+      window.iconInset = crampedFit.inset
+      wait(0)
+      verify(!workspaceBadge.visible)
+
+      window.iconSize = 36
+      window.iconInset = 6
+      appSlot.otherWorkspace = 9999
+      Style.font = {{ family: "monospace", bodySmall: 20 }}
+      wait(0)
+      verify(workspaceBadge.visible)
+      verify(badgePill.scale < 1)
+      verify(badgePill.width * badgePill.scale <= appIcon.width + 0.001)
+      verify(badgePill.height * badgePill.scale <= appIcon.height + 0.001)
+    }}
+  }}
+}}
+'''
+(dest / 'tst_dock_badge.qml').write_text(qml)
+PY
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$TMPDIR/tst_dock_badge.qml"
+  pass "crowded dock workspace badges scale within icon bounds and hide when cramped"
+fi
 
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
