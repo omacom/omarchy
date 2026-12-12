@@ -29,6 +29,13 @@
       ]
     },
     {
+      "path": "agents/skills/removers.md",
+      "description": "What a remover may delete without asking, and the helper that asks before deleting the user's data",
+      "scope": [
+        "bin/omarchy-remove-*"
+      ]
+    },
+    {
       "path": "agents/skills/migrations.md",
       "description": "Migration model, format, ordering and when tests are kept",
       "scope": [

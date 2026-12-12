@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Remove Grok Bot along with its settings and data.
+# omarchy:summary=Remove Grok Bot, asking before deleting its settings and data.
 # omarchy:requires-sudo=true
 
 set -e
@@ -9,7 +9,7 @@ echo "Removing Grok Bot..."
 omarchy-pkg-drop grok-bot
 
 # Not ~/.grok: that is the Grok CLI, which is installed and used on its own.
-rm -rf \
+omarchy-remove-data-ask "Grok Bot" \
   "$HOME/.config/Grok Bot" \
   "$HOME/.grokbot"
 

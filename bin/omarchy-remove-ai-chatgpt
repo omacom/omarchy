@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Remove the ChatGPT desktop app along with its configuration and caches.
+# omarchy:summary=Remove the ChatGPT desktop app and its caches, asking before deleting its settings and data.
 # omarchy:requires-sudo=true
 
 set -e
@@ -14,9 +14,8 @@ omarchy-pkg-drop openai-codex-desktop
 
 # Not ~/.cache/codex-runtimes: the Codex CLI resolves its own runtime under
 # there, and it ships in a different package that survives this one.
-rm -rf \
-  "$HOME/.config/Codex" \
-  "$HOME/.cache/Codex"
+rm -rf "$HOME/.cache/Codex"
+omarchy-remove-data-ask "ChatGPT Desktop" "$HOME/.config/Codex"
 
 echo ""
 echo "ChatGPT has been removed."
