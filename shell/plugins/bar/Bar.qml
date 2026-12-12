@@ -2193,8 +2193,10 @@ Item {
 
       visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
       color: "transparent"
-      implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
-      implicitHeight: Math.ceil(tooltipBubble.implicitHeight)
+      // Keep the stroke inside the popup surface even with compact theme spacing.
+      readonly property int borderInset: 1
+      implicitWidth: Math.ceil(tooltipBubble.implicitWidth) + 2 * borderInset
+      implicitHeight: Math.ceil(tooltipBubble.implicitHeight) + 2 * borderInset
 
       // Each show maps a fresh surface at a whole-number scale before Qt receives
       // the output's fractional one. Keep the bubble transparent until it matches the bar.
@@ -2244,6 +2246,8 @@ Item {
 
       BorderSurface {
         id: tooltipBubble
+        anchors.fill: parent
+        anchors.margins: tooltipWindow.borderInset
         opacity: tooltipWindow.revealed ? 1 : 0
         implicitWidth: tooltipLabel.implicitWidth + 20
         implicitHeight: tooltipLabel.implicitHeight + 14
