@@ -82,6 +82,7 @@
   "battlenet.wipePartial": "Wipe the partial prefix and start fresh?",
   "branding.pickAboutImage": "Pick PNG or SVG for About",
   "branding.pickScreensaverImage": "Pick PNG or SVG for screensaver",
+  "brightness.dim": "Dim %1%",
   "browser.notFound": "No default browser found",
   "browser.notFoundHint": "Install a browser or set one with: omarchy default browser <browser>",
   "browser.restartCloseWindows": "Close the browser's windows to restart it",
