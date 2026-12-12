@@ -364,6 +364,53 @@ pass "font set preserves alacritty size"
 grep -qx 'font-size = 12' "$FONT_TMPDIR/.config/ghostty/config" || fail "font set preserves ghostty size"
 pass "font set preserves ghostty size"
 
+# The idle command writes the shell.json the idle service reads, so it must
+# refuse values the service cannot honor instead of writing them.
+make_tmpdir IDLE_TMPDIR
+mkdir -p "$IDLE_TMPDIR/.config/omarchy" "$IDLE_TMPDIR/fake-bin"
+printf '#!/bin/bash\nexit 0\n' >"$IDLE_TMPDIR/fake-bin/omarchy-shell"
+chmod +x "$IDLE_TMPDIR/fake-bin/omarchy-shell"
+
+idle_path="$IDLE_TMPDIR/fake-bin:$ROOT/bin:$PATH"
+idle() {
+  PATH="$idle_path" HOME="$IDLE_TMPDIR" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-idle" "$@"
+}
+
+[[ $(idle) == '{"screensaver":150,"lock":300}' ]] || fail "idle status falls back to the shipped timeouts"
+pass "idle status falls back to the shipped timeouts"
+
+[[ $(PATH="$idle_path" HOME="$IDLE_TMPDIR" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy" idle) == '{"screensaver":150,"lock":300}' ]] ||
+  fail "the bare omarchy idle command prints status instead of help"
+pass "the bare omarchy idle command prints status instead of help"
+
+idle lock 010 >/dev/null
+[[ $(jq -r '.idle.lock' "$IDLE_TMPDIR/.config/omarchy/shell.json") == 600 ]] || fail "idle lock reads padded minutes as decimal"
+pass "idle lock reads padded minutes as decimal"
+
+idle lock 08 >/dev/null
+[[ $(idle get lock) == 480 ]] || fail "idle lock accepts a minute value with a leading zero"
+pass "idle lock accepts a minute value with a leading zero"
+
+idle screensaver off >/dev/null
+[[ $(idle state screensaver) == 0 ]] || fail "idle screensaver off disables that timer"
+pass "idle screensaver off disables that timer"
+
+[[ $(idle) == '{"screensaver":0,"lock":480}' ]] || fail "idle status reports both effective timers"
+pass "idle status reports both effective timers"
+
+idle reset lock >/dev/null
+[[ $(idle state lock) == default && $(idle get lock) == 300 ]] || fail "idle reset restores the shipped lock timeout"
+pass "idle reset restores the shipped lock timeout"
+
+if idle lock soon >/dev/null 2>&1; then fail "idle lock refuses a non-numeric timeout"; fi
+pass "idle lock refuses a non-numeric timeout"
+
+if idle lock 40000 >/dev/null 2>&1; then fail "idle lock refuses a timeout past the Qt timer cap"; fi
+pass "idle lock refuses a timeout past the Qt timer cap"
+
+if idle lock 99999999999999999999 >/dev/null 2>&1; then fail "idle lock refuses a time too long to parse"; fi
+pass "idle lock refuses a time too long to parse"
+
 make_tmpdir PI_TMPDIR
 NEXT_THEME="$PI_TMPDIR/.local/state/omarchy/current/next-theme"
 CURRENT_THEME="$PI_TMPDIR/.local/state/omarchy/current/theme"
