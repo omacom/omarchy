@@ -645,7 +645,7 @@ const evalPicker = isChinaRegion => new Function(
 const globalPicker = evalPicker(false)
 assertDeepEqual(
   globalPicker.addGroup('subscription').map(p => p.providerId),
-  ['claude', 'codex', 'grok', 'agy', 'muse', 'cursor', 'copilot', 'more-subscriptions'],
+  ['claude', 'codex', 'grok', 'agy', 'muse', 'cursor', 'copilot', 'devin', 'more-subscriptions'],
   'global installs keep all subscription picker tiles'
 )
 assertDeepEqual(
@@ -789,4 +789,30 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+JS
+
+# Devin ships everywhere else (default agent, collector, icons, install-ai-cli
+# case) but had no Add picker tile, so it could not be signed in to from the
+# panel. Its terminal login must install, sign in, and offer the default agent
+# like Kimi's; the picker assertion above covers its tile.
+run_node_test <<'JS'
+const fs = require('fs')
+const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+
+const loginMatch = panelSource.match(/function openTerminalLogin\([^]*?\n  \}/)
+assert(loginMatch, 'openTerminalLogin is present')
+let launched = null
+const openTerminalLogin = new Function('root', 'Util',
+  loginMatch[0] + '\nreturn openTerminalLogin')(
+  { close() {} },
+  { execArgv(argv) { launched = argv } }
+)
+openTerminalLogin('devin')
+const devinCommand = launched && launched.join(' ')
+assert(devinCommand && devinCommand.includes('omarchy-install-ai-cli devin && devin auth login'), 'choosing Devin installs it and signs in through devin auth login')
+assert(devinCommand && devinCommand.includes('omarchy-agent-usage-update --force devin'), 'the Devin sign-in refreshes its usage collector')
+assert(devinCommand && devinCommand.includes('omarchy-default-agent --select devin'), 'the Devin sign-in offers the default agent select like Kimi')
+launched = null
+openTerminalLogin('kimi')
+assert(launched && launched.join(' ').includes('kimi login'), "Kimi's terminal login still works")
 JS
