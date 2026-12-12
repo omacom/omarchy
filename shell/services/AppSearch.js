@@ -6,6 +6,12 @@ function entrySubtext(entry) {
   return String((entry && entry.genericName) || "")
 }
 
+// Search compares text without case or accents, so "cafe" finds "Café".
+// MenuModel.js folds menu rows the same way.
+function searchFold(value) {
+  return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+}
+
 function entrySortKey(entry) {
   return entryName(entry).toLowerCase()
 }
@@ -20,14 +26,13 @@ function keywordText(entry) {
 
 function entrySearchText(entry) {
   if (!entry) return ""
-  return [entry.name, entry.genericName, entry.comment, keywordText(entry), entry.id].join(" ").toLowerCase()
+  return searchFold([entry.name, entry.genericName, entry.comment, keywordText(entry), entry.id].join(" "))
 }
 
 function wordText(value) {
-  return String(value || "")
+  return searchFold(String(value || "")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/[._:/\\-]+/g, " ")
-    .toLowerCase()
+    .replace(/[._:/\\-]+/g, " "))
 }
 
 function words(value) {
@@ -49,8 +54,8 @@ function entryAcronym(entry) {
 function termMatches(entry, term) {
   if (!term) return true
 
-  var name = entryName(entry).toLowerCase()
-  var id = String((entry && entry.id) || "").toLowerCase()
+  var name = searchFold(entryName(entry))
+  var id = searchFold(entry && entry.id)
   var haystack = entrySearchText(entry)
 
   if (name.indexOf(term) >= 0) return true
@@ -61,7 +66,7 @@ function termMatches(entry, term) {
 }
 
 function allTermsMatch(entry, query) {
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var terms = searchFold(query).trim().split(/\s+/)
   for (var i = 0; i < terms.length; i++) {
     if (terms[i] && !termMatches(entry, terms[i])) return false
   }
@@ -69,12 +74,12 @@ function allTermsMatch(entry, query) {
 }
 
 function fuzzyScore(entry, query) {
-  var q = String(query || "").trim().toLowerCase()
+  var q = searchFold(query).trim()
   if (!q) return 0
   if (!allTermsMatch(entry, q)) return -1
 
-  var name = entryName(entry).toLowerCase()
-  var id = String((entry && entry.id) || "").toLowerCase()
+  var name = searchFold(entryName(entry))
+  var id = searchFold(entry && entry.id)
   var haystack = entrySearchText(entry)
   var directName = name.indexOf(q)
   var directId = id.indexOf(q)
