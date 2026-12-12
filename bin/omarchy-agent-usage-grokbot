@@ -76,9 +76,11 @@ def fetch_status(token: str) -> dict[str, Any]:
 
 # The answer is protobuf JSON, which leaves out a field holding zero or
 # false: no included limit means no Grok Bot allowance on this account, and
-# a week with nothing used yet has no percentage at all.
+# a week with nothing used yet has no percentage at all. A unified SuperGrok
+# account bills against the shared weekly pool the Grok collector already
+# shows, so it is not a separate Grok Bot allowance.
 def weekly_limits(status: dict[str, Any]) -> list[dict[str, Any]]:
-  if status.get("hasNonZeroIncludedLimit") is not True:
+  if status.get("hasNonZeroIncludedLimit") is not True or status.get("isUnified") is True:
     return []
   resets = parse_time(status.get("nextResetTimestampUtc"))
   return [{

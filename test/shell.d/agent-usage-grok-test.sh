@@ -324,4 +324,78 @@ write_json(sessions / "child" / "usage.json", {"turns": [turn(1, 2, 800)]})
 record = grok()
 expect("a fork's copied turns count once, and a subagent's turns as tokens but no prompts",
        [record["totalSessions"], record["totalPrompts"], record["todayPrompts"], record["todayTotalTokens"]], [3, 3, 3, 1540], record)
+
+# ------------------------------------------------------- unified SuperGrok
+
+# On a unified SuperGrok account, Cursor, Grok Build, and Grok Bot share the
+# weekly pool the Grok collector already reports. Neither Grok Bot nor Cursor
+# should publish that shared pool as a separate allowance, while Cursor keeps
+# any separate on-demand budget of its own.
+def cursor_signed_in(token="cursor-unified"):
+  write_json(config_home() / "cursor" / "auth.json", {"accessToken": token})
+
+
+def dashboard_routes(unified=True, on_demand_limit=0, on_demand_used=0, sand_error=None):
+  period = {
+    "billingCycleEnd": ms_in(20 * 86400),
+    "planUsage": {"totalPercentUsed": 42, "autoPercentUsed": 42, "apiPercentUsed": 18},
+  }
+  if on_demand_limit > 0:
+    period["spendLimitUsage"] = {"individualLimit": on_demand_limit, "individualUsed": on_demand_used}
+  sand = sand_error if sand_error is not None else {
+    "hasNonZeroIncludedLimit": True,
+    "isUnified": unified,
+    "billingBrand": "SAND_BILLING_BRAND_GROK",
+    "usagePercent": 42,
+    "nextResetTimestampUtc": PERIOD_END,
+    "grokPlanLabel": "SuperGrok",
+  }
+  return {
+    "GetCurrentPeriodUsage": period,
+    "GetPlanInfo": {"planInfo": {"planName": "Premium", "includedUsagePeriod": "WEEKLY", "includedUsageResetsAt": ms_in(7 * 86400)}},
+    "GetSandUsageStatus": sand,
+    "GetAggregatedUsageEvents": {"aggregations": []},
+  }
+
+
+sandbox()
+cursor_signed_in()
+with FakeHttp(dashboard_routes(unified=True)):
+  grokbot_record = collect("grokbot", "--force")
+  cursor_record = collect("cursor", "--force")
+expect("Grok Bot skips the shared weekly pool on a unified SuperGrok account",
+       [grokbot_record["ready"], grokbot_record["limits"]], [False, []], grokbot_record)
+expect("Cursor omits the shared weekly pool on a unified SuperGrok account",
+       [cursor_record["ready"], cursor_record["limits"]], [True, []], cursor_record)
+
+# A transient GetSandUsageStatus failure keeps the cached unified flag so the
+# shared pool does not reappear on Cursor.
+with FakeHttp(dashboard_routes(unified=True, sand_error=500)):
+  cursor_cached = collect("cursor", "--force")
+expect("a transient GetSandUsageStatus error does not re-expose the shared pool on Cursor",
+       cursor_cached["limits"], [], cursor_cached)
+
+# Cursor's own on-demand budget is still shown on a unified SuperGrok account.
+sandbox()
+cursor_signed_in()
+with FakeHttp(dashboard_routes(unified=True, on_demand_limit=5000, on_demand_used=1250)):
+  cursor_od = collect("cursor", "--force")
+expect("Cursor keeps its separate on-demand budget on a unified SuperGrok account",
+       [[limit["label"], limit["percent"]] for limit in cursor_od["limits"]],
+       [["On-demand $12.50 / $50.00", 0.25]], cursor_od)
+
+# A non-unified account still shows both Grok Bot's weekly meter and Cursor's
+# own included, auto, named, and on-demand meters.
+sandbox()
+cursor_signed_in("cursor-separate")
+with FakeHttp(dashboard_routes(unified=False, on_demand_limit=5000, on_demand_used=1250)):
+  grokbot_separate = collect("grokbot", "--force")
+  cursor_separate = collect("cursor", "--force")
+expect("Grok Bot still reports its weekly allowance on a non-unified account",
+       [grokbot_separate["ready"], [[limit["label"], limit["percent"]] for limit in grokbot_separate["limits"]]],
+       [True, [["Weekly", 0.42]]], grokbot_separate)
+expect("Cursor still reports its included and on-demand meters on a non-unified account",
+       [[limit["label"], limit["percent"]] for limit in cursor_separate["limits"]],
+       [["Included total", 0.42], ["Auto models", 0.42], ["Named models", 0.18], ["On-demand $12.50 / $50.00", 0.25]],
+       cursor_separate)
 PY
