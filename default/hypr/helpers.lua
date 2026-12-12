@@ -415,6 +415,15 @@ function o.transparent_window(match, opacity)
   o.window(match, { opacity = opacity or "0.985 0.96", tag = "+transparent-window" })
 end
 
+-- Cap a floating window's size to the same monitor share floating workspaces
+-- use, so fixed pixel dimensions shrink cleanly on small or scaled screens.
+function o.capped_size(width, height)
+  return {
+    string.format("min(%d,monitor_w*0.64)", width),
+    string.format("min(%d,monitor_h*0.68)", height),
+  }
+end
+
 -- Dynamic tags carry their name; rule-applied tags carry a trailing "*".
 function o.has_tag(window, name)
   for _, tag in ipairs(window.tags or {}) do

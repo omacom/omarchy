@@ -3,7 +3,7 @@
 -- never sits on top of tiled games.
 o.window("steam", { float = true, idle_inhibit = "fullscreen" })
 o.window({ class = "steam", title = "^Steam$" }, { tile = true })
-o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })
+o.window({ class = "steam", title = "Friends List" }, { size = o.capped_size(460, 800) })
 
 -- Games running under Proton get class steam_app_<appid>. Float them
 -- rather than tiling them beside other windows. Battle.net's launcher
