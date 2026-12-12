@@ -362,6 +362,16 @@ esac
 SH
 chmod +x "$SCRATCH_BIN/curl"
 
+# Holds new watchers back while the file exists, so an edit can land between an
+# engine compiling a plugin and its watches coming up.
+watcher_hold="$SCRATCH_DIR/watcher.hold"
+cat >"$SCRATCH_BIN/inotifywait" <<SH
+#!/bin/bash
+while [[ -e "$watcher_hold" ]]; do sleep 0.05; done
+exec "$(command -v inotifywait)" "\$@"
+SH
+chmod +x "$SCRATCH_BIN/inotifywait"
+
 # Counts the transparent bar's wallpaper samples.
 text_color_calls="$SCRATCH_DIR/text-color.calls"
 cat >"$SCRATCH_BIN/omarchy-bar-text-color" <<SH
@@ -519,6 +529,14 @@ pass "QML edits refresh the mounted plugin through the live watcher and shell re
 sed -i 's/js-before/js-after/' "$hot_reload_dir/Model.js"
 wait_source_version "qml-after:js-after"
 pass "imported JavaScript edits refresh through the live watcher and shell reload"
+
+touch "$watcher_hold"
+sed -i 's/qml-after/qml-first/' "$hot_reload_dir/Overlay.qml"
+wait_source_version "qml-first:js-after"
+sed -i 's/qml-first/qml-after/' "$hot_reload_dir/Overlay.qml"
+rm "$watcher_hold"
+wait_source_version "qml-after:js-after"
+pass "an edit made before the new engine's watches are up still loads"
 
 # Rebuilding the engine under an open prompt would cancel it, and pkexec fails.
 [[ $(scratch_ipc acme-prompt show held) == "ok" ]] || fail_with_log "the stand-in prompt opens"

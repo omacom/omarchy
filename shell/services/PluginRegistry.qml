@@ -719,7 +719,7 @@ QtObject {
 
   function reapOrphanedPluginWatchers() {
     watcherReaper.command = ["bash", "-c",
-      "for p in $(pgrep -f '[i]notifywait -m -r -q -e close_write,create,delete,move' || true); do "
+      "for p in $(pgrep -f '[i]notifywait -m -r (-q )?-e close_write,create,delete,move' || true); do "
         + "tr '\\0' '\\n' < \"/proc/$p/cmdline\" 2>/dev/null | grep -Fxq \"$1\" || continue; "
         + "parent=$(ps -o ppid= -p \"$p\" 2>/dev/null | tr -d ' '); "
         + "[[ $parent =~ ^[0-9]+$ ]] || continue; "
@@ -742,7 +742,6 @@ QtObject {
       "inotifywait",
       "-m",
       "-r",
-      "-q",
       "-e",
       "close_write,create,delete,move",
       "--format",
@@ -750,14 +749,33 @@ QtObject {
       registry.pluginsDir
     ]
     stdout: SplitParser {
-      onRead: function(path) {
-        var pluginId = registry.localPluginIdForPath(path)
-        if (pluginId) registry.localPluginChanged(pluginId, PluginReload.sourceChangedForPath(path))
-      }
+      onRead: function(path) { registry.reportLocalPluginChange(path) }
+    }
+    stderr: SplitParser {
+      onRead: function(line) { if (line === "Watches established.") missedEdits.running = true }
     }
     onExited: {
       if (!registry.destroying) localPluginWatcherRestart.restart()
     }
+  }
+
+  // Every engine reload starts a new watcher, and its watches come up after the
+  // plugins are compiled. Catch source saved in between, by ctime since a moved
+  // or copied file can keep an old mtime. Files from before a clock was set back
+  // are newer than every engine, so "now" keeps them from reloading it forever.
+  readonly property real startedAt: Date.now() / 1000
+  property Process missedEdits: Process {
+    command: ["find", registry.pluginsDir, "-type", "f", "-newerct", "@" + registry.startedAt, "!", "-newerct", "now"]
+    stdout: SplitParser {
+      onRead: function(path) {
+        if (PluginReload.sourceChangedForPath(path)) registry.reportLocalPluginChange(path)
+      }
+    }
+  }
+
+  function reportLocalPluginChange(path) {
+    var pluginId = registry.localPluginIdForPath(path)
+    if (pluginId) registry.localPluginChanged(pluginId, PluginReload.sourceChangedForPath(path))
   }
 
   property Timer localPluginWatcherRestart: Timer {
