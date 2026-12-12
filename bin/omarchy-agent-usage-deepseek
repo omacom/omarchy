@@ -326,8 +326,8 @@ def balance_cache_path(key: str, api_base_url: str) -> Path:
 
 
 def out_of_credits(result: dict[str, Any], available: Any) -> None:
-  # With no funded figure the balance gauge can't raise this alarm itself,
-  # so the status does.
+  # With no funded figure the balance alarm can't raise itself, so the
+  # status does.
   if available is False:
     result.update(usageStatusText="Out of credits", authHelpText=OUT_OF_CREDITS_HELP)
 

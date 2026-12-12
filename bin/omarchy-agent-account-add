@@ -74,7 +74,7 @@ grok) provider="grok"; name="Grok"; app="Grok Build"; site="x.ai"; home_env="GRO
 # A Gemini subscription is signed in to through Antigravity, its harness.
 agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; login_command=(agy acp --login) ;;
 muse) provider="muse"; name="Muse"; app="Muse Code"; login_command=(muse login) ;;
-# One OpenCode Console sign-in covers Zen and Go.
+# One OpenCode Console sign-in covers API and Go.
 opencode) provider="opencode"; name="OpenCode"; app="OpenCode"; login_command=(opencode auth login opencode --method device) ;;
 copilot) provider="copilot"; name="Copilot"; app="GitHub Copilot"; login_command=(copilot login) ;;
 cursor | cursor-agent) provider="cursor"; harness="cursor-agent"; name="Cursor"; app="Cursor CLI"; login_command=(cursor-agent login) ;;
