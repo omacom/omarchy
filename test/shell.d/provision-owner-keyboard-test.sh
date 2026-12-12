@@ -1077,6 +1077,284 @@ kmscon_form ja us || status=$?
 [[ $status == 75 ]] || fail "a language with other Han forms has kmscon started again" "status $status"
 pass "the keyboard step has kmscon started again for a new layout or other Han forms, with the answers saved"
 
+# main() decides whether to wrap setup in kmscon and falls back to the direct
+# console on serial ttys, when kmscon is missing, or when kmscon exits before
+# starting setup.
+main_test=$tmp/kmscon-main
+mkdir -p "$main_test/bin" "$main_test/prov"
+sed -n '/^use_kmscon() {/,/^}/p; /^main() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$main_test/main.sh"
+sed -n '/^apply_keyboard() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$main_test/apply-keyboard.sh"
+sed -n '/^run_setup() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$main_test/run-setup.sh"
+grep -q '^use_kmscon() {' "$main_test/main.sh" && grep -q '^main() {' "$main_test/main.sh" ||
+  fail "omarchy-provision-owner defines use_kmscon and main"
+
+cat >"$main_test/bin/kmscon" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$main_test/bin/tty" <<'SH'
+#!/bin/bash
+[[ -n ${FAKE_TTY:-} ]] || { echo "not a tty"; exit 1; }
+printf '%s\n' "$FAKE_TTY"
+SH
+cat >"$main_test/bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ -n ${FAKE_SYSTEM_STATE_QUEUE:-} && -s $FAKE_SYSTEM_STATE_QUEUE ]]; then
+  head -n1 "$FAKE_SYSTEM_STATE_QUEUE"
+  sed -i '1d' "$FAKE_SYSTEM_STATE_QUEUE" 2>/dev/null || {
+    tail -n +2 "$FAKE_SYSTEM_STATE_QUEUE" >"$FAKE_SYSTEM_STATE_QUEUE.tmp"
+    mv "$FAKE_SYSTEM_STATE_QUEUE.tmp" "$FAKE_SYSTEM_STATE_QUEUE"
+  }
+  exit 0
+fi
+printf '%s\n' "${FAKE_SYSTEM_STATE:-running}"
+SH
+chmod +x "$main_test/bin/"*
+
+for vt in /dev/tty1 /dev/tty12; do
+  PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=$vt bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
+    fail "use_kmscon enables kmscon on numbered Linux VT $vt"
+done
+for non_vt in /dev/ttyAMA0 /dev/ttyS0 /dev/hvc0 /dev/pts/0 /dev/tty0 ""; do
+  ! PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=$non_vt bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
+    fail "use_kmscon skips kmscon on non-VT console '${non_vt:-not a tty}'"
+done
+! PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=/dev/tty1 OMARCHY_KMSCON=1 bash -c 'source "$1" && use_kmscon' _ "$main_test/main.sh" ||
+  fail "use_kmscon does not nest when OMARCHY_KMSCON=1"
+! (
+  export PATH="$main_test/bin:$ROOT/bin:$PATH" FAKE_TTY=/dev/tty1
+  # shellcheck disable=SC2329 # shadows omarchy-cmd-present for this probe
+  omarchy-cmd-present() { [[ $1 == kmscon ]] && return 1; command omarchy-cmd-present "$@"; }
+  # shellcheck source=/dev/null
+  source "$main_test/main.sh"
+  use_kmscon
+) || fail "use_kmscon skips kmscon when the binary is absent"
+pass "use_kmscon enables kmscon only on numbered Linux VTs when kmscon is installed and not already nested"
+
+# Serial consoles (/dev/ttyAMA0, /dev/ttyS0) must skip loadkeys just like
+# non-tty invocations, while a numbered VT still runs loadkeys.
+for serial_tty in /dev/ttyAMA0 /dev/ttyS0; do
+  (
+    export PATH="$main_test/bin:$PATH" FAKE_TTY=$serial_tty
+    serial_etc=$main_test/serial-etc
+    rm -rf "$serial_etc"
+    mkdir -p "$serial_etc"
+    # shellcheck source=/dev/null
+    source <(sed "s|/etc/|$serial_etc/|g" "$main_test/apply-keyboard.sh")
+    LOG_FILE=$main_test/serial-apply.log
+    log_step() { printf '%s\n' "$1" >>"$LOG_FILE"; }
+    loadkeys() { echo "unexpected loadkeys on $serial_tty" >&2; return 1; }
+    localectl() { [[ ${*: -1} == list-keymaps ]] && printf 'dk\nus\n'; }
+    systemd-firstboot() { printf 'KEYMAP=dk\nXKBLAYOUT=dk\n' >"$serial_etc/vconsole.conf"; }
+    apply_keyboard dk
+  ) || fail "apply_keyboard skips loadkeys on serial console $serial_tty"
+done
+pass "apply_keyboard skips loadkeys on serial consoles (/dev/ttyAMA0, /dev/ttyS0)"
+
+# When kmscon crashes on relaunch, resuming on the parent VT must apply the
+# saved keyboard layout before asking for the password, and fail closed if
+# applying that layout fails.
+for resume_apply_rc in 0 1; do
+  resume_case=$main_test/resume-$resume_apply_rc
+  rm -rf "$resume_case"
+  mkdir -p "$resume_case"
+  printf 'language=en\nkeyboard=dk\n' >"$resume_case/resume"
+  status=0
+  (
+    export PATH="$main_test/bin:$PATH" FAKE_TTY=/dev/tty1
+    unset OMARCHY_KMSCON
+    KMSCON_RESUME=$resume_case/resume
+    # shellcheck source=/dev/null
+    source "$main_test/run-setup.sh"
+    platform_ready() { :; }
+    fit_console_font() { :; }
+    omarchy_form_use_language() { :; }
+    apply_keyboard() {
+      printf 'apply %s\n' "$1" >>"$resume_case/trace"
+      return "$resume_apply_rc"
+    }
+    user_form() {
+      printf 'user_form %s\n' "${keyboard:-}" >>"$resume_case/trace"
+      exit 0
+    }
+    run_setup
+  ) || status=$?
+  if (( resume_apply_rc == 0 )); then
+    (( status == 0 )) && [[ $(<"$resume_case/trace") == $'apply dk\nuser_form dk' ]] ||
+      fail "resuming outside kmscon loads the saved keymap before user_form" "status=$status $(cat "$resume_case/trace" 2>/dev/null)"
+  else
+    (( status == 1 )) && [[ $(<"$resume_case/trace") == "apply dk" ]] ||
+      fail "resuming outside kmscon fails closed if apply_keyboard fails" "status=$status $(cat "$resume_case/trace" 2>/dev/null)"
+  fi
+done
+pass "resuming outside kmscon after a relaunch crash applies the saved keyboard layout before user_form"
+
+cat >"$main_test/runner.sh" <<'SH'
+#!/bin/bash
+set -euo pipefail
+if [[ ${1:-} == "--attempt" ]]; then
+  echo "attempt kmscon=${OMARCHY_KMSCON:-0} resume=$([[ -e $KMSCON_RESUME ]] && echo yes || echo no)" >>"$TRACE"
+  case ${ATTEMPT_MODE:-succeed} in
+    succeed)
+      rm -f "$KMSCON_RESUME" "$PROVISIONING_DIR/pending"
+      exit 0
+      ;;
+    relaunch-once)
+      if [[ ! -e $KMSCON_RESUME ]]; then
+        printf 'language=en\nkeyboard=dk\n' >"$KMSCON_RESUME"
+        exit "$KMSCON_RELAUNCH"
+      fi
+      rm -f "$KMSCON_RESUME" "$PROVISIONING_DIR/pending"
+      exit 0
+      ;;
+    fail)
+      exit 1
+      ;;
+  esac
+fi
+
+# shellcheck source=/dev/null
+source "$MAIN_SH"
+set_tokyo_night_colors() { echo "colors kmscon=${OMARCHY_KMSCON:-0}" >>"$TRACE"; }
+initial_language() { language=en; }
+clear_logo() { :; }
+say() { :; }
+omarchy_form_text() { printf '%s' "$1"; }
+log_step() { printf '%s\n' "$1" >>"$LOG_FILE"; }
+greeter_screen() { echo "greeter kmscon=${OMARCHY_KMSCON:-0}" >>"$TRACE"; }
+show_finished_icon() {
+  echo "painter-start $1" >>"$TRACE"
+  local i=0
+  while [[ ! -e $FINISHED_ICON_GO ]] && (( i < 50 )); do
+    sleep 0.02
+    i=$((i + 1))
+  done
+  echo "painter-exit go=$([[ -e $FINISHED_ICON_GO ]] && echo yes || echo no)" >>"$TRACE"
+}
+gum() { return 1; }
+omarchy_kmscon() {
+  local cmd=("${@:5}")
+  local count=0
+  [[ -r $KMSCON_STATE/launches ]] && count=$(<"$KMSCON_STATE/launches")
+  count=$((count + 1))
+  printf '%s\n' "$count" >"$KMSCON_STATE/launches"
+  echo "omarchy_kmscon #$count" >>"$TRACE"
+  case ${KMSCON_MODE:-ok} in
+    ok)
+      OMARCHY_KMSCON=1 "${cmd[@]}"
+      ;;
+    crash)
+      return 0
+      ;;
+    crash-second)
+      (( count == 1 )) && OMARCHY_KMSCON=1 "${cmd[@]}" || return 0
+      ;;
+  esac
+}
+main
+SH
+chmod +x "$main_test/runner.sh"
+
+run_main_case() {
+  local case_dir=$main_test/$1 tty_val=$2 kmscon_mode=$3 attempt_mode=$4 sys_state=${5:-running} state_queue=${6:-}
+  rm -rf "$case_dir"
+  mkdir -p "$case_dir/prov"
+  touch "$case_dir/prov/pending"
+  : >"$case_dir/trace"
+  : >"$case_dir/log"
+  if [[ -n $state_queue ]]; then
+    printf '%b' "$state_queue" >"$case_dir/sys-queue"
+  fi
+  PATH="$main_test/bin:$ROOT/bin:$PATH" \
+    MAIN_SH=$main_test/main.sh \
+    PROVISIONING_DIR=$case_dir/prov \
+    KMSCON_STATE=$case_dir/state \
+    KMSCON_RESUME=$case_dir/state/resume \
+    KMSCON_STARTED=$case_dir/state/started \
+    KMSCON_RELAUNCH=75 \
+    FINISHED_ICON=$case_dir/state/finished-icon \
+    FINISHED_ICON_GO=$case_dir/state/finished-icon-go \
+    OMARCHY_OEM_COLOR="" \
+    LOG_FILE=$case_dir/log \
+    TRACE=$case_dir/trace \
+    FAKE_TTY=$tty_val \
+    FAKE_SYSTEM_STATE=$sys_state \
+    FAKE_SYSTEM_STATE_QUEUE=${state_queue:+$case_dir/sys-queue} \
+    KMSCON_MODE=$kmscon_mode \
+    ATTEMPT_MODE=$attempt_mode \
+    "$main_test/runner.sh" </dev/null >/dev/null
+}
+
+run_main_case serial /dev/ttyAMA0 ok succeed || fail "main runs directly on a serial console"
+! grep -q '^omarchy_kmscon' "$main_test/serial/trace" && ! grep -q '^painter-' "$main_test/serial/trace" ||
+  fail "serial console skips kmscon and framebuffer painter" "$(cat "$main_test/serial/trace")"
+grep -qx 'greeter kmscon=0' "$main_test/serial/trace" && grep -qx 'attempt kmscon=0 resume=no' "$main_test/serial/trace" ||
+  fail "serial console runs greeter and attempt directly" "$(cat "$main_test/serial/trace")"
+[[ ! -e $main_test/serial/prov/pending ]] || fail "serial console clears pending"
+
+run_main_case relaunch /dev/tty1 ok relaunch-once || fail "main relaunches kmscon after KMSCON_RELAUNCH"
+[[ $(grep -c '^omarchy_kmscon ' "$main_test/relaunch/trace") == 2 ]] ||
+  fail "kmscon launches twice across a layout relaunch" "$(cat "$main_test/relaunch/trace")"
+[[ $(grep -cx 'greeter kmscon=1' "$main_test/relaunch/trace") == 1 ]] ||
+  fail "greeter runs only before the relaunch" "$(cat "$main_test/relaunch/trace")"
+[[ ! -e $main_test/relaunch/prov/pending ]] || fail "relaunch finishes setup"
+
+run_main_case crash /dev/tty1 crash succeed || fail "main falls back to console when kmscon exits before starting setup"
+[[ $(grep -c '^omarchy_kmscon ' "$main_test/crash/trace") == 1 ]] ||
+  fail "a crashing kmscon is not retried forever" "$(cat "$main_test/crash/trace")"
+grep -qx 'painter-exit go=yes' "$main_test/crash/trace" ||
+  fail "crashing kmscon signals and joins the framebuffer painter before fallback" "$(cat "$main_test/crash/trace")"
+[[ $(awk '/^painter-exit /{p=NR} /^greeter kmscon=0$/{g=NR} END{print (p && g && p < g) ? "ok" : "bad"}' "$main_test/crash/trace") == ok ]] ||
+  fail "painter exits before the fallback greeter starts" "$(cat "$main_test/crash/trace")"
+grep -qx 'attempt kmscon=0 resume=no' "$main_test/crash/trace" && grep -q 'falling back to console' "$main_test/crash/log" ||
+  fail "crashing kmscon logs fallback and runs setup on console" "$(cat "$main_test/crash/trace" "$main_test/crash/log")"
+
+run_main_case crash-relaunch /dev/tty1 crash-second relaunch-once || fail "main falls back when kmscon crashes on relaunch"
+[[ $(grep -c '^omarchy_kmscon ' "$main_test/crash-relaunch/trace") == 2 ]] ||
+  fail "crash-relaunch attempts kmscon twice before falling back" "$(cat "$main_test/crash-relaunch/trace")"
+! grep -qx 'greeter kmscon=0' "$main_test/crash-relaunch/trace" && grep -qx 'attempt kmscon=0 resume=yes' "$main_test/crash-relaunch/trace" ||
+  fail "crash-relaunch carries KMSCON_RESUME directly into the console attempt" "$(cat "$main_test/crash-relaunch/trace")"
+
+run_main_case stopping /dev/tty1 crash succeed running 'running\nstopping\n' || fail "main exits cleanly if stopping before kmscon starts"
+[[ $(grep -c '^omarchy_kmscon ' "$main_test/stopping/trace") == 1 ]] ||
+  fail "stopping test exercises the post-kmscon stopping check" "$(cat "$main_test/stopping/trace")"
+! grep -q '^greeter ' "$main_test/stopping/trace" ||
+  fail "main does not fall back to greeter while the system is stopping" "$(cat "$main_test/stopping/trace")"
+
+# Dropping to a root shell when kmscon was skipped or crashed must not fail or
+# strand a subsequent manual retry via a stale KMSCON_STATE/shell marker.
+run_main_case shell-serial /dev/ttyAMA0 ok fail || fail "dropping to root shell without kmscon succeeds"
+[[ ! -e $main_test/shell-serial/state/shell ]] || fail "serial shell drop leaves no kmscon shell marker"
+run_main_case shell-crash /dev/tty1 crash fail || fail "dropping to root shell after kmscon crash succeeds"
+[[ ! -e $main_test/shell-crash/state/shell ]] || fail "fallback shell drop leaves no kmscon shell marker"
+
+# Even when a prior kmscon session dropped to a root shell (creating state/shell),
+# invoking main again clears the stale marker so manual retry runs setup.
+mkdir -p "$main_test/retry-shell/prov" "$main_test/retry-shell/state"
+touch "$main_test/retry-shell/prov/pending" "$main_test/retry-shell/state/shell"
+: >"$main_test/retry-shell/trace"
+: >"$main_test/retry-shell/log"
+PATH="$main_test/bin:$ROOT/bin:$PATH" \
+  MAIN_SH=$main_test/main.sh \
+  PROVISIONING_DIR=$main_test/retry-shell/prov \
+  KMSCON_STATE=$main_test/retry-shell/state \
+  KMSCON_RESUME=$main_test/retry-shell/state/resume \
+  KMSCON_STARTED=$main_test/retry-shell/state/started \
+  KMSCON_RELAUNCH=75 \
+  FINISHED_ICON=$main_test/retry-shell/state/finished-icon \
+  FINISHED_ICON_GO=$main_test/retry-shell/state/finished-icon-go \
+  OMARCHY_OEM_COLOR="" \
+  LOG_FILE=$main_test/retry-shell/log \
+  TRACE=$main_test/retry-shell/trace \
+  FAKE_TTY=/dev/tty1 \
+  FAKE_SYSTEM_STATE=running \
+  KMSCON_MODE=ok \
+  ATTEMPT_MODE=succeed \
+  "$main_test/runner.sh" </dev/null >/dev/null || fail "manual retry after kmscon shell drop runs setup"
+grep -qx 'attempt kmscon=1 resume=no' "$main_test/retry-shell/trace" ||
+  fail "manual retry clears stale KMSCON_STATE/shell instead of exiting 0" "$(cat "$main_test/retry-shell/trace")"
+pass "main skips kmscon on serial consoles, relaunches on VT, falls back on crash, and allows manual retry after root shell"
+
 # Opening a readable VT supplies only the redirect; every console command is fake.
 font_tty=""
 for candidate in /dev/tty[0-9]*; do
