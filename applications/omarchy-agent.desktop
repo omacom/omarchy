@@ -1,6 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Name=Agent
+Name[ru]=Агент
 Comment=Start a coding agent in a terminal
 Exec=omarchy-agent --pick
 Icon=omarchy-agent

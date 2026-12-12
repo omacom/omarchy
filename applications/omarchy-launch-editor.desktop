@@ -1,5 +1,6 @@
 [Desktop Entry]
 Name=Editor
+Name[ru]=Редактор
 Comment=Open files in the Omarchy default editor
 Exec=omarchy-launch-editor %f
 Icon=text-editor
