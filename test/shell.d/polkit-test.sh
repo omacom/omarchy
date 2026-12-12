@@ -147,6 +147,8 @@ const extractFn = (name, required = true) => {
 const activeHandler = agentSource.match(/onIsActiveChanged:\s*\{([\s\S]*?)\n    \}/)[1]
 const succeededBody = agentSource.match(/function onAuthenticationSucceeded\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 const cancelledBody = agentSource.match(/function onAuthenticationRequestCancelled\(\)\s*\{([\s\S]*?)\n    \}/)[0]
+const supplementaryBody = agentSource.match(/function onSupplementaryMessageChanged\(\)\s*\{([\s\S]*?)\n    \}/)[0]
+const supplementaryKindBody = agentSource.match(/function onSupplementaryIsErrorChanged\(\)\s*\{([\s\S]*?)\n    \}/)[0]
 
 const makeScope = () => {
   let cancelled = 0
@@ -176,6 +178,9 @@ const makeScope = () => {
     responseVisible: false,
     failed: false,
     errorFlash: false,
+    fingerprintMode: false,
+    fingerprintErrorSeen: false,
+    shakeAnimation: { restart: () => {} },
     passwordInput: { text: 'secret' },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
@@ -192,6 +197,7 @@ const makeScope = () => {
     extractFn('clearRequester'),
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
+    extractFn('noteFingerprintMessage'),
     extractFn('nextDrive'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
@@ -200,6 +206,8 @@ const makeScope = () => {
     extractFn('cancelRequest'),
     succeededBody,
     cancelledBody,
+    supplementaryBody,
+    supplementaryKindBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
   ].filter(Boolean).join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
@@ -288,6 +296,47 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // A read pam_fprintd turns down shakes the reader card, in whatever language
+  // the message arrives. Each goes in through the flow's own change signals,
+  // as it does in the shell.
+  const s = makeScope()
+  const flow = s.polkitAgent.flow
+  let shakes = 0
+  s.Qt.callLater = fn => fn()
+  s.shakeAnimation = { restart: () => { shakes += 1 } }
+  s.fingerprintMode = true
+  flow.supplementaryMessage = 'Placez votre doigt sur le lecteur'
+  flow.supplementaryIsError = false
+  s.onSupplementaryMessageChanged()
+  assert(shakes === 0, 'a prompt for a finger does not shake')
+  flow.supplementaryMessage = 'Aucune empreinte ne correspond'
+  s.onSupplementaryMessageChanged()
+  assert(shakes === 0, 'a message is not a rejection until its kind says so')
+  flow.supplementaryIsError = true
+  s.onSupplementaryIsErrorChanged()
+  assert(shakes === 1 && !s.errorFlash, 'a rejected read shakes the reader card and nothing else')
+  // A stalled shell can get the rejection and the prompt after it before it
+  // reads either; the rejection must still show.
+  const deferred = []
+  s.Qt.callLater = fn => { if (!deferred.includes(fn)) deferred.push(fn) }
+  flow.supplementaryMessage = 'Aucune empreinte ne correspond'
+  flow.supplementaryIsError = true
+  s.onSupplementaryMessageChanged()
+  s.onSupplementaryIsErrorChanged()
+  flow.supplementaryMessage = 'Placez votre doigt sur le lecteur'
+  flow.supplementaryIsError = false
+  s.onSupplementaryMessageChanged()
+  s.onSupplementaryIsErrorChanged()
+  deferred.forEach(fn => fn())
+  assert(shakes === 2, 'a rejection overtaken by the next prompt still shakes')
+  s.Qt.callLater = fn => fn()
+  s.fingerprintMode = false
+  flow.supplementaryMessage = 'Sorry, try again.'
+  flow.supplementaryIsError = true
+  s.onSupplementaryMessageChanged()
+  assert(shakes === 2, 'an error under the password field is not a rejected finger')
 }
 JS
 

@@ -51,6 +51,9 @@ Item {
   property string pendingPassword: ""
   property string failureMessage: ""
   property int failedAttempts: 0
+  // Reads the reader turned down, a finger it does not know or a scan it
+  // could not use; each one shakes the field.
+  property int fingerprintRejections: 0
   property string backgroundPath: ""
   property string videoPosterPath: ""
   property int backgroundVersion: 0
@@ -80,6 +83,10 @@ Item {
   }
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
   // A prompt clears the unavailable notice before the attempt finishes.
+  // The reader is waiting for a finger: claimed, prompted and not settled yet.
+  // A read it turns down does not end the wait: after a scan it could not use
+  // pam_fprintd keeps listening without prompting again.
+  readonly property bool fingerprintReady: fingerprintAuthenticating && fingerprintAttemptReachedDevice
   readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
 
   function realScreenCount() {
@@ -203,6 +210,7 @@ Item {
     pendingPassword = ""
     failureMessage = ""
     failedAttempts = 0
+    fingerprintRejections = 0
     authenticatingPassword = false
     fingerprintAuthenticating = false
     fingerprintUnreachedStreak = 0
@@ -440,6 +448,20 @@ Item {
     fingerprintReachTimer.stop()
   }
 
+  // pam_fprintd's prompt for a finger is a plain message. A read it turns
+  // down is an error, after which it asks again on its own, so shake and keep
+  // the display lit for the next try. An error before the prompt is a failed
+  // claim, which the attempt's own end reports.
+  function handleFingerprintMessage(isError) {
+    if (!isError) {
+      noteFingerprintReachedDevice()
+      return
+    }
+    if (!lockRequested || !fingerprintAttemptReachedDevice) return
+    fingerprintRejections += 1
+    runWake()
+  }
+
   // abort() gives no completion signal; settle the attempt here.
   function timeoutFingerprintReach() {
     logEvent("fingerprint-reach-timeout")
@@ -542,6 +564,8 @@ Item {
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
+        fingerprintReady: root.fingerprintReady
+        fingerprintRejections: root.fingerprintRejections
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
@@ -631,7 +655,7 @@ Item {
     user: root.userName
 
     onPamMessage: {
-      if (!messageIsError) root.noteFingerprintReachedDevice()
+      root.handleFingerprintMessage(messageIsError)
     }
 
     onCompleted: function(result) {

@@ -34,6 +34,14 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
+  function fingerprintPam(service) {
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      if (objects[i].config === "omarchy-lock-fingerprint") return objects[i]
+    }
+    throw new Error("Missing fingerprint PAM context")
+  }
+
   function wakeProcess(service) {
     var objects = service.data || []
     for (var i = 0; i < objects.length; i++) {
@@ -248,6 +256,30 @@ ShellRoot {
       check(wake.running, "lid wake lights a panel blanked without sleeping")
       check(!service.fingerprintPaused && retry.running && retry.interval === 250, "lid wake resumes fingerprint authentication")
       check(lidBlankRunning && lidBlankInterval === 5000, "lid wake re-arms the lock blank timer")
+
+      // A read the reader turns down shakes the field and keeps the panel
+      // lit; an error before the prompt is a failed claim, not a finger. The
+      // prompt goes in through the PAM context's own signal, as in the shell.
+      wake.running = false
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = false
+      service.handleFingerprintMessage(true)
+      check(service.fingerprintRejections === 0, "an error before the prompt is not a rejected finger")
+      check(!service.fingerprintReady, "a reader that has not prompted is not ready")
+      fingerprintPam(service).pamMessage()
+      check(service.fingerprintReady, "a prompt makes the reader ready")
+      service.failureMessage = "Authentication failed (1)"
+      service.handleFingerprintMessage(true)
+      var rejectionBlankRunning = blankTimer.running
+      blankTimer.stop()
+      check(service.fingerprintRejections === 1 && service.failureMessage === "Authentication failed (1)", "a rejected finger shakes the field and leaves its text alone")
+      check(wake.running && rejectionBlankRunning, "a rejected finger keeps the panel lit for the next try")
+      check(service.fingerprintReady && service.lockRequested, "a rejection leaves the reader waiting, since a scan it could not use is not prompted for again, and never unlocks")
+      service.handleFingerprintMessage(true)
+      check(service.fingerprintRejections === 2, "another rejection shakes the field again")
+      service.settleFingerprintAttempt()
+      check(!service.fingerprintReady, "a settled attempt is not ready until the next one prompts")
+      service.failureMessage = ""
 
       // Lid open arriving right after resume before fingerprintResumeTimer ticks
       // still applies the resume grace and longer resume blank window.
