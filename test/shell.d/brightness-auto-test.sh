@@ -248,41 +248,24 @@ pass "a manual level returns with the light it was set in"
 
 (
   ish_sensor="$test_tmp/ish-sensor"
-  ish_reads="$test_tmp/ish-reads"
-  ish_ticks="$test_tmp/ish-ticks"
+  ish_ticks=0
   ish_brightness="$test_tmp/ish-brightness"
   mkdir -p "$ish_sensor"
   printf '1\n' >"$ish_sensor/in_illuminance_scale"
-  printf '0\n' >"$ish_ticks"
   printf '30\n' >"$ish_brightness"
-  : >"$ish_reads"
-  mkfifo "$ish_sensor/in_illuminance_raw"
-  (
-    printf '200\n' >"$ish_sensor/in_illuminance_raw"
-    printf 'read\n' >>"$ish_reads"
-    for _ in {1..20}; do
-      printf '800\n' >"$ish_sensor/in_illuminance_raw"
-      printf 'read\n' >>"$ish_reads"
-    done
-  ) &
-  feeder_pid=$!
+  exec {samples}< <(printf '%s\n' 200 800 800 end)
+  ln -s "/dev/fd/$samples" "$ish_sensor/in_illuminance_raw"
 
   read_brightness() { cat "$ish_brightness"; }
   select_monitor() { printf 'eDP-1\n'; }
   log_state() { :; }
-  wait_for_tick() {
-    local count=""
-    read -r count <"$ish_ticks"
-    (( count < 12 )) || return 1
-    printf '%s\n' "$(( count + 1 ))" >"$ish_ticks"
-  }
+  wait_for_tick() { (( ++ish_ticks <= 12 )); }
   write_brightness() { printf '%s\n' "$2" >"$ish_brightness"; }
 
-  control_session generic eDP-1 "$ish_sensor" || true
-  kill "$feeder_pid" 2>/dev/null || true
-  wait "$feeder_pid" 2>/dev/null || true
-  (( $(wc -l <"$ish_reads") == 3 )) ||
-    fail "sensor raw reads never double-read or poll faster than one second" "reads: $(wc -l <"$ish_reads")"
+  control_session generic eDP-1 "$ish_sensor" || fail "the sensor session completes without error"
+  (( ish_ticks == 13 )) || fail "the sensor session finishes all twelve ticks"
+  read -r sample <&"$samples" && [[ $sample == "end" ]] ||
+    fail "the sensor session reads exactly three raw samples"
 )
 pass "sensor raw reads stay single-read and rate-limited"
 
@@ -504,16 +487,11 @@ printf '0\n' >"$tick_count"
 [[ ! -s $brightness_writes ]] || fail "display loss does not write a stale brightness target"
 pass "automatic brightness remaps after display loss under steady light"
 
-printf '0\n' >"$tick_count"
 lux_reads="$test_tmp/steady-lux-reads"
 : >"$lux_reads"
 (
-  wait_for_tick() {
-    local count=""
-    read -r count <"$tick_count"
-    (( count < 3 )) || return 1
-    printf '%s\n' "$(( count + 1 ))" >"$tick_count"
-  }
+  steady_ticks=0
+  wait_for_tick() { (( ++steady_ticks <= 3 )); }
   read_lux() {
     printf 'read\n' >>"$lux_reads"
     printf '200\n'
@@ -522,7 +500,8 @@ lux_reads="$test_tmp/steady-lux-reads"
   select_monitor() { printf 'eDP-1\n'; }
   log_state() { :; }
 
-  control_session generic eDP-1 "$session_sensor" || true
+  control_session generic eDP-1 "$session_sensor" || fail "the steady light session completes without error"
+  (( steady_ticks == 4 )) || fail "the steady light session finishes all three ticks"
 )
 (( $(wc -l <"$lux_reads") == 1 )) || fail "steady light reads only the raw sensor value on each poll"
 pass "steady light reads only the raw sensor value on each poll"
