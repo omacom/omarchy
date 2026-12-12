@@ -1724,6 +1724,8 @@ Panel {
   // error text from a provider passes through as it came.
   function helpDisplayText(text) {
     var value = String(text || "")
+    var moonshotHttp = value.match(/^Moonshot's balance endpoint returned HTTP (\d+)\.$/)
+    if (moonshotHttp) return Commons.I18n.t("agents.helpMoonshotHttp").arg(moonshotHttp[1])
     switch (value) {
     case "Run `claude auth login` to restore authoritative usage.":
       return Commons.I18n.t("agents.helpRunToRestoreUsage").arg("`claude auth login`")
@@ -1741,6 +1743,18 @@ Panel {
       return Commons.I18n.t("agents.helpNotInPath").arg("codex")
     case "Fireworks usage scan failed":
       return Commons.I18n.t("agents.helpScanFailed").arg("Fireworks")
+    case "Moonshot's balance no longer covers API calls. Top up on the Moonshot platform.":
+      return Commons.I18n.t("agents.helpMoonshotOutOfCredits")
+    case "Moonshot rejected the saved API key. Set a current one in MOONSHOT_API_KEY or the agent that holds it.":
+      return Commons.I18n.t("agents.helpMoonshotRejectedKey").arg("MOONSHOT_API_KEY")
+    case "Couldn't reach the Moonshot API. Retrying shortly.":
+      return Commons.I18n.t("agents.helpMoonshotUnreachable")
+    case "Moonshot returned an invalid balance response.":
+      return Commons.I18n.t("agents.helpMoonshotInvalidResponse")
+    case "Moonshot's balance response carried no available_balance.":
+      return Commons.I18n.t("agents.helpMoonshotMissingBalance")
+    case "MOONSHOT_API_BASE_URL must use HTTPS (plain HTTP only for loopback).":
+      return Commons.I18n.t("agents.helpMoonshotHttps").arg("MOONSHOT_API_BASE_URL")
     }
     return value
   }
@@ -1791,6 +1805,13 @@ Panel {
 
   function spendAlarming(s) {
     return !!s && s.cap > 0 && s.amount / s.cap >= 0.9
+  }
+
+  // Moonshot's estimated local spend describes recent API activity alongside
+  // its independent prepaid wallet. Other balance-only providers keep their
+  // balance row as the sole billing meter.
+  function spendVisible(provider) {
+    return !!provider && !!provider.spend && (!provider.balance || provider.id === "moonshot")
   }
 
   function spendValueText(s) {
@@ -3635,7 +3656,7 @@ Panel {
     // one, a bar for each of the last 30 days, scaled to the busiest, shows
     // where it went. A section with a balance shows that alone.
     Item {
-      visible: !!section.spend && !section.balance
+      visible: root.spendVisible(section.provider)
       width: parent.width
       implicitHeight: spendTitle.implicitHeight
 
