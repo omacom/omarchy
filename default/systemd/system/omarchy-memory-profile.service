@@ -1,0 +1,14 @@
+[Unit]
+Description=Derive VMM sysctl, cgroup, and oomd memory profile from hardware
+DefaultDependencies=no
+After=systemd-remount-fs.service swap.target
+Before=systemd-sysctl.service systemd-oomd.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omarchy-apply-memory-profile
+
+[Install]
+WantedBy=sysinit.target
