@@ -124,6 +124,44 @@ default/initcpio/{hooks,install}/omarchy-{snapshot-overlay,restore}
                                                         (kept out of /usr/lib/initcpio so unchanged settings upgrades skip 90-mkinitcpio-install.hook; rebuilt on content change by 91-omarchy-initcpio-rebuild.hook)
 default/systemd/system/omarchy-boot-{sync,confirm}.service
                                ──►  omarchy-settings    /usr/lib/systemd/system/
+default/systemd/system/omarchy-memory-profile.service
+                               ──►  omarchy-settings    /usr/lib/systemd/system/
+                                                        (runs bin/omarchy-apply-memory-profile at boot on x86_64 and aarch64; derives
+                                                        swappiness, dirty bytes, MemoryLow, the app ceiling and oomd SwapUsedLimit
+                                                        from MemTotal, root storage and /proc/swaps; writes only under /run:
+                                                        /run/sysctl.d/90-omarchy-memory-profile.conf,
+                                                        /run/systemd/{system/{user.slice.d,user-.slice.d,user@.service.d},
+                                                        user/{session.slice.d,app-graphical.slice.d},oomd.conf.d}/*memory-profile.conf;
+                                                        the app ceiling is app-graphical.slice.d/10-omarchy-high-memory.conf, so an
+                                                        existing /etc mask of that name still turns it off)
+Virtual-memory (VMM) files, all shipped by omarchy-settings and overridable from /etc:
+default/systemd/zram-generator.conf.d/90-omarchy.conf
+                               ──►  omarchy-settings    /usr/lib/systemd/zram-generator.conf.d/
+                                                        (zram size = min(2*ram, 8GiB), evaluated by zram-generator itself at boot)
+etc/sysctl.d/99-omarchy-sysctl.conf
+                               ──►  omarchy-settings    /etc/sysctl.d/
+                                                        (static VM knobs; swappiness and dirty bytes come from the generated
+                                                        /run/sysctl.d/90-omarchy-memory-profile.conf, which sorts before it)
+etc/tmpfiles.d/omarchy-thp.conf
+                               ──►  omarchy-settings    /etc/tmpfiles.d/
+                                                        (THP madvise, khugepaged defrag 0, MGLRU min_ttl_ms 1000; each w! write is skipped where the kernel lacks it)
+etc/tmpfiles.d/omarchy-zswap.conf
+                               ──►  omarchy-settings    /etc/tmpfiles.d/
+                                                        (zswap off, so it does not double-compress in front of zram)
+etc/systemd/oomd.conf.d/10-omarchy.conf
+                               ──►  omarchy-settings    /etc/systemd/oomd.conf.d/
+                                                        (pressure limit and duration; SwapUsedLimit default 90%)
+default/systemd/user/app.slice.d/10-oomd.conf
+                               ──►  omarchy-settings    /usr/lib/systemd/user/app.slice.d/
+                                                        (app.slice is the only oomd kill candidate)
+etc/systemd/user/session.slice.d/10-omarchy.conf
+                               ──►  omarchy-settings    /etc/systemd/user/session.slice.d/
+                                                        (session MemorySwapMax=0, CPUWeight; MemoryLow 768M is the fallback for the generated value)
+etc/systemd/system/{user.slice.d,user-.slice.d}/10-omarchy-memory.conf,
+etc/systemd/system/user@.service.d/20-omarchy-memory.conf
+                               ──►  omarchy-settings    /etc/systemd/system/<same>/
+                                                        (delegate memory.low down to session.slice; 768M is the boot fallback and
+                                                        user@.service also pulls in omarchy-memory-profile.service)
 default/boot/**                ──►  omarchy-settings    /usr/share/omarchy/default/boot/
                                                         (loader.conf template, cmdline defaults, trial hook)
 default/boot/pacman/{90-mkinitcpio-install,60-mkinitcpio-remove}.hook

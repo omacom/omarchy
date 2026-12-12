@@ -20,16 +20,28 @@ if ! gum confirm "Remove hibernation setup?"; then
   exit 0
 fi
 
+swap_changed=false
+
 # Disable swap if active
 if swapon --show | grep -q "$SWAP_FILE"; then
   echo "Disabling swap on $SWAP_FILE"
   sudo swapoff "$SWAP_FILE"
+  swap_changed=true
 fi
 
 # Remove swapfile
 if [[ -f $SWAP_FILE ]]; then
   echo "Removing swapfile"
   sudo rm "$SWAP_FILE"
+  swap_changed=true
+fi
+
+# The oomd swap limit counts the disk swap: derive it again without the swapfile.
+if $swap_changed; then
+  sudo omarchy-apply-memory-profile
+  if systemctl is-active --quiet systemd-oomd.service; then
+    sudo systemctl restart systemd-oomd.service
+  fi
 fi
 
 # Remove swap subvolume

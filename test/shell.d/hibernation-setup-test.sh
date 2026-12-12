@@ -2,6 +2,7 @@
 
 set -euo pipefail
 
+# shellcheck source-path=SCRIPTDIR source=base-test.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 # Resume device: the real command, with every system path it writes moved into
@@ -24,9 +25,33 @@ for command in omarchy-hw-aarch64-apple omarchy-hw-aarch64 omarchy-sleep-disable
 done
 printf '#!/bin/bash\necho limine\n' >"$rtmp/bin/omarchy-boot-backend"
 printf '#!/bin/bash\nexit 0\n' >"$rtmp/bin/swaplabel"
-printf '#!/bin/bash\n[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"\nexit 0\n' >"$rtmp/bin/swapon"
-printf '#!/bin/bash\nif [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi\nexit 0\n' >"$rtmp/bin/btrfs"
-printf '#!/bin/bash\n[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"\n[[ $2 == UUID ]] && echo "$SWAP_UUID"\nexit 0\n' >"$rtmp/bin/findmnt"
+cat >"$rtmp/bin/swapon" <<'SH'
+#!/bin/bash
+[[ $1 == --show ]] && echo "$SWAP_FILE_PATH"
+exit 0
+SH
+cat >"$rtmp/bin/btrfs" <<'SH'
+#!/bin/bash
+if [[ $1 == inspect-internal ]]; then [[ ${LOOKUP:-} == fail ]] && exit 1; echo 4242; fi
+exit 0
+SH
+cat >"$rtmp/bin/findmnt" <<'SH'
+#!/bin/bash
+[[ $2 == SOURCE ]] && echo "$SWAP_SOURCE"
+[[ $2 == UUID ]] && echo "$SWAP_UUID"
+exit 0
+SH
+
+# Setup and remove re-derive the memory profile and restart oomd so the swap limit
+# follows the swapfile; record those calls instead of touching /run and the system.
+calls="$rtmp/calls"
+printf '#!/bin/bash\necho "apply-memory-profile" >>"%s"\n' "$calls" >"$rtmp/bin/omarchy-apply-memory-profile"
+cat >"$rtmp/bin/systemctl" <<SH
+#!/bin/bash
+echo "systemctl \$*" >>"$calls"
+[[ \$1 == is-active ]] && exit "\${OOMD_ACTIVE:-0}"
+exit 0
+SH
 
 # Root ownership is not the test's to give.
 cat >"$rtmp/bin/sudo" <<'SH'
@@ -119,6 +144,20 @@ SWAP_SOURCE="/dev/mapper/root[/@]" setup --force --no-rebuild || fail "setup on 
 [[ $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4242"' ]] ||
   fail "setup keeps the device-mapper name of an encrypted root" "$(<"$drop_in")"
 pass "setup names the resume device by filesystem UUID, or by its device-mapper name"
+
+# Enabling the swapfile re-derives the memory profile, and a running oomd picks up its
+# new SwapUsedLimit; without oomd running nothing is restarted.
+machine
+: >"$calls"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "setup with oomd running" "$(<"$rtmp/out")"
+[[ $(<"$calls") == $'apply-memory-profile\nsystemctl is-active --quiet systemd-oomd.service\nsystemctl restart systemd-oomd.service' ]] ||
+  fail "setup re-derives the memory profile, then restarts a running oomd" "$(<"$calls")"
+machine
+: >"$calls"
+OOMD_ACTIVE=1 SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force --no-rebuild || fail "setup without oomd" "$(<"$rtmp/out")"
+[[ $(<"$calls") == $'apply-memory-profile\nsystemctl is-active --quiet systemd-oomd.service' ]] ||
+  fail "setup does not restart an oomd that is not running" "$(<"$calls")"
+pass "setup re-derives the memory profile and restarts a running oomd"
 
 # An earlier remove could leave the drop-in behind, naming the deleted swapfile's offset.
 machine
@@ -265,6 +304,7 @@ pass "hibernation remove finishes cleanup when only the rebuild marker remains"
 machine
 mkdir -p "$rtmp/swap"
 : >"$rtmp/swap/swapfile"
+: >"$calls"
 printf '# Btrfs swapfile for system hibernation\n%s none swap defaults,pri=0 0 0\n' "$rtmp/swap/swapfile" >"$rtmp/fstab"
 env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
   OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
@@ -274,6 +314,19 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
 ! grep -Fq "$rtmp/swap/swapfile" "$rtmp/fstab" ||
   fail "hibernation remove deletes partial fstab entry" "$(<"$rtmp/fstab")"
 pass "hibernation remove cleans up a partial swapfile and fstab setup"
+# Removing the swapfile re-derives the memory profile (the oomd swap limit no longer
+# counts it) and restarts a running oomd; a machine with no swapfile does neither.
+[[ $(<"$calls") == $'apply-memory-profile\nsystemctl is-active --quiet systemd-oomd.service\nsystemctl restart systemd-oomd.service' ]] ||
+  fail "remove re-derives the memory profile, then restarts a running oomd" "$(<"$calls")"
+machine
+: >"$calls"
+mkdir -p "$rtmp/var-lib"
+: >"$rtmp/var-lib/hibernation-resume-rebuild"
+env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH=none DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+  bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "remove without a swapfile" "$(<"$rtmp/out")"
+[[ ! -s $calls ]] || fail "remove leaves the memory profile and oomd alone when no swapfile existed" "$(<"$calls")"
+pass "hibernation remove re-derives the memory profile and restarts a running oomd only when a swapfile went away"
 machine
 cat >"$rtmp/bin/free" <<'EOF'
 #!/bin/bash
