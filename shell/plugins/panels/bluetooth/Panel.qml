@@ -431,10 +431,10 @@ Panel {
       // from another monitor, or one leaked by an instance that could not
       // finish its own stop — so this close settles it either way.
       if (adapter !== null && adapter.discovering) owesDiscoveryStop = true
+      cursorActive = false
       expandedDiscoveryGroups = ({})
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
-      cursorActive = false
     }
   }
 
@@ -656,6 +656,7 @@ Panel {
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+    scrollOverflow: true
 
     content: PanelKeyCatcher {
       id: keyCatcher
@@ -710,6 +711,7 @@ Panel {
             visible: !!root.adapter
             checked: !!root.adapter && root.adapter.enabled
             hasCursor: root.headerHasCursor
+            onHasCursorChanged: if (hasCursor) Qt.callLater(panel.ensureItemVisible, this)
             foreground: root.bar.foreground
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
@@ -813,7 +815,9 @@ Panel {
           currentIndex: -1
           function revealCursor() {
             var index = root.scrollRowIndex
-            if (index >= 0) positionViewAtIndex(index, ListView.Contain)
+            if (index < 0) return
+            positionViewAtIndex(index, ListView.Contain)
+            panel.ensureItemVisible(itemAtIndex(index))
           }
 
           function refreshRows() {
@@ -914,6 +918,7 @@ Panel {
     }
 
     readonly property bool rowSelected: root.cursorActive && Model.rowKey(dev) === root.focusedDeviceKey && !!root.focusedDeviceKey
+    onRowSelectedChanged: if (rowSelected) Qt.callLater(function() { panel.ensureItemVisible(row) })
     readonly property bool forgetAvailable: (sectionName === "known" || sectionName === "connected") && !isDiscovered
     readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
 
