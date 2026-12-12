@@ -12,7 +12,10 @@
 # controllers: its match-on-chip readers name no function ("FocalTech FT9365
 # ESS"), so the product string can never carry them, while its touch devices
 # bind usbhid/i2c-hid and are rejected by the driver check below.
-fingerprint_vendors=" 27c6 138a 06cb 08ff 1c7a 147e 2808 "
+# Realtek (2541) USB readers report "Finger Print" as two words. The product
+# match covers that string; a descriptor with no product name still needs the
+# vendor id.
+fingerprint_vendors=" 27c6 138a 06cb 08ff 1c7a 147e 2808 2541 "
 usb_devices_path="${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}"
 
 # A reader the kernel drives without USB (a Mac's Touch ID, behind its Secure
@@ -63,7 +66,9 @@ for dev in "$usb_devices_path"/*; do
     # the list above on purpose (Elan also makes touchscreens), so without these
     # they match nothing. FPC leads the string on every reader on record, and
     # three letters are little to match on, so require the prefix.
-    [[ $product == *fingerprint* || $product == *biometric* || $product == *elan:arm-m4* || $product == "fpc "* ]] && exit 0
+    # Realtek's USB bridge reports "Finger Print" (two words); *fingerprint*
+    # alone misses that, so *finger*print* covers the spaced form too.
+    [[ $product == *fingerprint* || $product == *finger*print* || $product == *biometric* || $product == *elan:arm-m4* || $product == "fpc "* ]] && exit 0
   fi
 
   if [[ -r $dev/idVendor ]]; then
