@@ -132,9 +132,13 @@ Item {
     powerProfileReadProcess.running = true
   }
 
-  function refreshChargeLimit() {
+  function refreshChargeLimitState() {
     topUpOnceFile.reread()
     chargeLimitSignals++
+  }
+
+  function refreshChargeLimit() {
+    refreshChargeLimitState()
     checkTopUpOnceRearm()
   }
 
@@ -162,7 +166,9 @@ Item {
 
   Process {
     id: chargeLimitProcess
-    onExited: root.refreshChargeLimit()
+    // A failed write leaves the marker in place. Refresh the readout, but
+    // wait for another battery event or explicit refresh before trying again.
+    onExited: root.refreshChargeLimitState()
   }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD

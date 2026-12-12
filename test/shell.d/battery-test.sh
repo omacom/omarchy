@@ -130,3 +130,13 @@ assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, fa
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
 
 JS
+
+if command -v quickshell >/dev/null && command -v dbus-run-session >/dev/null; then
+  if ! output=$(timeout 15 dbus-run-session -- /usr/bin/python3 \
+    "$SHELL_TEST_DIR/fixtures/battery-charge-limit.py" "$ROOT" 2>&1); then
+    fail "charge-limit failure waits for a new battery event before retrying" "$output"
+  fi
+  pass "charge-limit failure waits for a new battery event before retrying"
+else
+  skip "Quickshell and dbus-run-session are needed for the charge-limit retry fixture"
+fi
