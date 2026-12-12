@@ -173,4 +173,11 @@ ctx.generate('--bad-flag')
 assert(!ctx.qrProc.running && ctx.error === 'wifiqr.generateFailed', 'wifiqr rejects dash-prefixed interface names')
 ctx.generate('wlan0')
 assertDeepEqual(ctx.qrProc.command, ['omarchy-network-qr', '--meta', 'wlan0'], 'wifiqr runs generator for valid interface names')
+
+const collectPassword = new Function('root', 'text', wifiqrQml.match(/id: pwProc[\s\S]*?onStreamFinished: ([^\n]+)/)[1])
+for (const password of ['secret123', '  secret123  ', '        ']) {
+  const state = { opened: true, pwExpectedStop: false, password: '' }
+  collectPassword(state, password + '\n')
+  assertDeepEqual(state.password, password, 'password reveal preserves ' + JSON.stringify(password))
+}
 JS
