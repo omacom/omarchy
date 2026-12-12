@@ -11,6 +11,8 @@ text_color=${3:-}
 background_color=${4:-}
 background_path=""
 screen_size=""
+blend_color=""
+blend_alpha=""
 widget_spans=""
 
 shift 4 2>/dev/null || true
@@ -23,6 +25,11 @@ while (($# > 0)); do
   --screen)
     screen_size=${2:-}
     shift 2
+    ;;
+  --blend)
+    blend_color=${2:-}
+    blend_alpha=${3:-}
+    shift 3 2>/dev/null || shift $#
     ;;
   --spans)
     widget_spans=${2:-}
@@ -45,6 +52,10 @@ fallback() {
 
 valid_hex "$text_color" || fallback
 valid_hex "$background_color" || fallback
+if [[ -n $blend_color ]]; then
+  valid_hex "$blend_color" || fallback
+  [[ $blend_alpha =~ ^(0(\.[0-9]+)?|1(\.0+)?)$ ]] || fallback
+fi
 [[ $position =~ ^(top|bottom|left|right)$ ]] || fallback
 [[ $bar_size =~ ^[0-9]+$ ]] || fallback
 omarchy-cmd-present magick || fallback
@@ -170,7 +181,8 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
 major_axis=x
 [[ $position == left || $position == right ]] && major_axis=y
 
-result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
+# With --blend, the text sits on a pill: `color` at `alpha` over each sample.
+result=$(awk -v fg="$text_color" -v bg="$background_color" -v pill="$blend_color" -v alpha="${blend_alpha:-0}" -v spans="$widget_spans" -v major="$major_axis" '
   function channel(hex, start) {
     return strtonum("0x" substr(hex, start, 2)) / 255
   }
@@ -220,7 +232,15 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
 
     for (i = 1; i <= n; i++) {
       idx = 4 + (i - 1) * 3
-      l = rgb_luminance(tokens[idx + 1] / maxval, tokens[idx + 2] / maxval, tokens[idx + 3] / maxval)
+      r = tokens[idx + 1] / maxval
+      g = tokens[idx + 2] / maxval
+      b = tokens[idx + 3] / maxval
+      if (pill != "") {
+        r = channel(pill, 2) * alpha + r * (1 - alpha)
+        g = channel(pill, 4) * alpha + g * (1 - alpha)
+        b = channel(pill, 6) * alpha + b * (1 - alpha)
+      }
+      l = rgb_luminance(r, g, b)
       fg_cr[i] = ratio(fg_lum, l)
       bg_cr[i] = ratio(bg_lum, l)
       fg_sum += fg_cr[i]
