@@ -168,7 +168,22 @@ INSTALL_STATUS=1 run_setup
 if grep -qx enroll "$CALL_LOG"; then
   fail "a failed package transaction prevents enrollment"
 fi
-pass "a failed installation stops before enrollment"
+grep -qF "Installing the fingerprint packages failed" "$scratch/output" ||
+  fail "a failed package installation says why setup stopped" "$(cat "$scratch/output")"
+grep -qF "omarchy update" "$scratch/output" ||
+  fail "a failed package installation names the database-refresh retry path" "$(cat "$scratch/output")"
+pass "a failed installation stops before enrollment, and says why"
+
+# Ctrl-C during pacman returns 130; preserving that status lets the floating
+# presentation wrapper close without showing a Failed prompt or retry hint.
+: > "$CALL_LOG"
+cancel_status=0
+OMARCHY_PATH="$scratch" INSTALL_STATUS=130 "$setup_script" --terminal > "$scratch/output" 2>&1 || cancel_status=$?
+(( cancel_status == 130 )) || fail "a cancelled package installation preserves exit status 130" "got $cancel_status"
+! grep -qx enroll "$CALL_LOG" || fail "a cancelled package installation prevents enrollment"
+! grep -qF "Installing the fingerprint packages failed" "$scratch/output" ||
+  fail "a cancelled package installation does not print the failure retry hint" "$(cat "$scratch/output")"
+pass "a cancelled package installation preserves status 130 without a failure hint"
 
 HARDWARE_STATUS=1 run_setup
 [[ ! -s $CALL_LOG ]] || fail "missing hardware stops before package operations"
