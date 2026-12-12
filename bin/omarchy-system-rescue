@@ -1,0 +1,257 @@
+#!/bin/bash
+
+# omarchy:summary=Launch the TTY rescue console to diagnose and recover a broken session
+# omarchy:args=[--snapshot|--agent]
+# omarchy:alias=rescue
+# omarchy:examples=omarchy rescue | omarchy system rescue --snapshot | omarchy system rescue --agent
+
+set -u
+
+CTX_FILE=${OMARCHY_RESCUE_CONTEXT:-/tmp/omarchy-rescue-context.txt}
+MODULES_ROOT=${OMARCHY_RESCUE_MODULES_DIR:-/usr/lib/modules}
+SUDO_CMD=${OMARCHY_RESCUE_SUDO:-sudo}
+
+BOLD=$'\033[1m'
+DIM=$'\033[2m'
+RED=$'\033[1;31m'
+GREEN=$'\033[1;32m'
+YELLOW=$'\033[1;33m'
+CYAN=$'\033[1;36m'
+RESET=$'\033[0m'
+
+DISK_EMERGENCY=0
+KERNEL_MISMATCH=0
+BOOTED_KERNEL=""
+
+usage() {
+  echo "Usage: omarchy-system-rescue [--snapshot|--agent]" >&2
+}
+
+detect_display_manager() {
+  local dm
+  for dm in greetd.service sddm.service; do
+    if systemctl is-enabled "$dm" &>/dev/null || systemctl is-active "$dm" &>/dev/null; then
+      echo "$dm"
+      return 0
+    fi
+  done
+  echo "greetd.service"
+}
+
+check_disk_emergency() {
+  local avail_kb
+  avail_kb=$(df -Pk / 2>/dev/null | awk 'NR==2 {print $4}')
+  if [[ -n ${avail_kb:-} && $avail_kb =~ ^[0-9]+$ ]] && (( avail_kb < 524288 )); then
+    export TMPDIR=/tmp
+    DISK_EMERGENCY=1
+  else
+    DISK_EMERGENCY=0
+  fi
+}
+
+check_kernel_mismatch() {
+  BOOTED_KERNEL=$(uname -r 2>/dev/null || true)
+  if [[ -n $BOOTED_KERNEL && ! -d $MODULES_ROOT/$BOOTED_KERNEL ]]; then
+    KERNEL_MISMATCH=1
+  else
+    KERNEL_MISMATCH=0
+  fi
+}
+
+latest_hypr_crash() {
+  ls -t "$HOME/.cache/hyprland"/hyprlandCrashReport*.txt 2>/dev/null | head -n 1 || true
+}
+
+write_diagnostics() {
+  local dm crash
+  dm=$(detect_display_manager)
+  crash=$(latest_hypr_crash)
+  {
+    echo "=== OMARCHY TTY RESCUE DIAGNOSTICS ($(date -Is)) ==="
+    echo "Host: $(hostname 2>/dev/null || echo unknown) | VT: ${XDG_VTNR:-unknown} | TERM: ${TERM:-unknown}"
+    echo
+    echo "=== DISK USAGE ==="
+    df -h / /home /tmp 2>&1 || true
+    echo
+    echo "=== KERNEL ==="
+    echo "Booted: ${BOOTED_KERNEL:-unknown}"
+    if (( KERNEL_MISMATCH )); then
+      echo "WARNING: Modules directory missing for $BOOTED_KERNEL under $MODULES_ROOT (boot chain / initramfs mismatch)"
+    else
+      echo "Modules: present ($MODULES_ROOT/${BOOTED_KERNEL:-unknown})"
+    fi
+    echo
+    echo "=== NETWORK ==="
+    if omarchy-cmd-present nmcli; then
+      nmcli -t -f DEVICE,TYPE,STATE,CONNECTION dev status 2>&1 || true
+    else
+      ip -brief addr 2>&1 || true
+    fi
+    echo
+    echo "=== GRAPHICAL SERVICES ==="
+    systemctl is-active "$dm" 2>&1 | sed "s/^/$dm: /" || true
+    systemctl --user is-active wayland-wm@hyprland.desktop.service 2>&1 | sed 's/^/wayland-wm@hyprland.desktop.service: /' || true
+    echo
+    echo "=== RECENT COREDUMPS (last 2 hours) ==="
+    coredumpctl list --since "2 hours ago" --no-pager 2>&1 | tail -n 15 || true
+    echo
+    if [[ -n $crash && -f $crash ]]; then
+      echo "=== LATEST HYPRLAND CRASH REPORT: $crash ==="
+      head -n 80 "$crash" 2>&1 || true
+      echo
+    fi
+    echo "=== RECENT JOURNAL ERRORS (last 1 hour) ==="
+    journalctl -p err --since "1 hour ago" -n 40 --no-pager 2>&1 || true
+  } > "$CTX_FILE"
+}
+
+print_snapshot() {
+  check_disk_emergency
+  check_kernel_mismatch
+  write_diagnostics
+
+  local dm root_line dm_state hypr_state net_line crash crash_mtime
+  dm=$(detect_display_manager)
+  root_line=$(df -h / 2>/dev/null | awk 'NR==2 {printf "%s used / %s (%s avail, %s)", $3, $2, $4, $5}')
+  dm_state=$(systemctl is-active "$dm" 2>/dev/null || true)
+  hypr_state=$(systemctl --user is-active wayland-wm@hyprland.desktop.service 2>/dev/null || true)
+  if omarchy-cmd-present nmcli; then
+    net_line=$(nmcli -t -f DEVICE,STATE,CONNECTION dev status 2>/dev/null | grep ':connected:' | head -n 2 | tr '\n' ' ' || true)
+  else
+    net_line=""
+  fi
+  crash=$(latest_hypr_crash)
+
+  printf '%s============================================================%s\n' "$CYAN" "$RESET"
+  printf '%s  Omarchy TTY Rescue Console%s  %s(VT %s | %s)%s\n' "$BOLD" "$RESET" "$DIM" "${XDG_VTNR:-?}" "${TERM:-?}" "$RESET"
+  printf '%s============================================================%s\n' "$CYAN" "$RESET"
+  if (( DISK_EMERGENCY )); then
+    printf '%s  [!] LOW DISK EMERGENCY: / has <512 MB free (TMPDIR=/tmp)%s\n' "$RED" "$RESET"
+  fi
+  if (( KERNEL_MISMATCH )); then
+    printf '%s  [!] KERNEL MISMATCH: %s modules missing under %s%s\n' "$RED" "$BOOTED_KERNEL" "$MODULES_ROOT" "$RESET"
+  fi
+  printf '  %s/%s         : %s\n' "$BOLD" "$RESET" "${root_line:-unknown}"
+  printf '  %sServices%s  : %s=%s | hyprland=%s\n' "$BOLD" "$RESET" "${dm%.service}" "${dm_state:-unknown}" "${hypr_state:-unknown}"
+  printf '  %sNetwork%s   : %s\n' "$BOLD" "$RESET" "${net_line:-none detected}"
+  if [[ -n $crash ]]; then
+    crash_mtime=$(stat -c '%y' "$crash" 2>/dev/null | cut -d. -f1 || true)
+    printf '  %sLast Crash%s: %s (%s)\n' "$BOLD" "$RESET" "$(basename "$crash")" "$crash_mtime"
+  fi
+  printf '  %sDiagnostics%s: %s\n' "$BOLD" "$RESET" "$CTX_FILE"
+  printf '%s------------------------------------------------------------%s\n' "$DIM" "$RESET"
+}
+
+build_prompt() {
+  local skill extra=""
+  skill="$OMARCHY_PATH/default/agents/skills/diagnose-crash/SKILL.md"
+  if (( DISK_EMERGENCY )); then
+    extra="$extra CRITICAL: root filesystem / has <512 MB free; free space on / before writing to / or \$HOME."
+  fi
+  if (( KERNEL_MISMATCH )); then
+    extra="$extra CRITICAL: booted kernel $BOOTED_KERNEL has no modules directory under $MODULES_ROOT (possible interrupted update / UKI mismatch)."
+  fi
+  printf '%s' "I am in the Omarchy TTY rescue console (VT ${XDG_VTNR:-unknown}, no Wayland GUI). Use sudo rather than pkexec if root privileges are needed, since no GUI polkit agent is available on a VT. Live diagnostics were captured to ${CTX_FILE}.${extra} Read ${CTX_FILE}, follow ${skill} when diagnosing crashes, explain what is wrong, and help fix it or restore the graphical session."
+}
+
+run_default_agent() {
+  local use_exec="$1"
+  local agent prompt
+  agent=$(omarchy-default-agent 2>/dev/null || true)
+  if [[ -z $agent ]]; then
+    echo "No default coding agent configured. Choose one with: omarchy default agent <name>" >&2
+    return 1
+  fi
+
+  prompt=$(build_prompt)
+  if [[ $use_exec == "true" ]]; then
+    exec omarchy-agent --inline --prompt "$prompt"
+  else
+    omarchy-agent --inline --prompt "$prompt"
+  fi
+}
+
+mode="menu"
+if (( $# > 1 )); then
+  usage
+  exit 1
+elif (( $# == 1 )); then
+  case "$1" in
+    --snapshot) mode="snapshot" ;;
+    --agent) mode="agent" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage
+      exit 1
+      ;;
+  esac
+fi
+
+if [[ $mode == "snapshot" ]]; then
+  print_snapshot
+  exit 0
+elif [[ $mode == "agent" ]]; then
+  print_snapshot
+  run_default_agent true
+  exit $?
+else
+  while true; do
+    clear 2>/dev/null || true
+    print_snapshot
+    agent_name=$(omarchy-default-agent 2>/dev/null || true)
+    agent_label=${agent_name:-not configured}
+    dm=$(detect_display_manager)
+
+    printf '  %s[1]%s Launch coding agent (%s%s%s) with diagnostics\n' "$GREEN" "$RESET" "$BOLD" "$agent_label" "$RESET"
+    printf '  %s[2]%s Inspect full diagnostics (%s)\n' "$YELLOW" "$RESET" "$CTX_FILE"
+    printf '  %s[3]%s Restart display manager (%s)\n' "$YELLOW" "$RESET" "$dm"
+    printf '  %s[4]%s Enable SSH access (omarchy setup security sshd)\n' "$YELLOW" "$RESET"
+    printf '  %s[5]%s Drop to interactive bash shell\n' "$CYAN" "$RESET"
+    printf '  %s[q]%s Exit\n' "$DIM" "$RESET"
+    echo
+    printf '%sSelect an option [1/2/3/4/5/q]: %s' "$BOLD" "$RESET"
+    read -r -n 1 choice || break
+    echo
+
+    case "$choice" in
+      1)
+        if ! run_default_agent false; then
+          read -r -n 1 -p "Press any key to return to menu... " _
+          echo
+        fi
+        ;;
+      2)
+        less "$CTX_FILE"
+        ;;
+      3)
+        printf '%sRestarting %s...%s\n' "$YELLOW" "$dm" "$RESET"
+        if [[ -n $SUDO_CMD ]]; then
+          "$SUDO_CMD" systemctl restart "$dm" || true
+        else
+          systemctl restart "$dm" || true
+        fi
+        read -r -n 1 -p "Press any key to return to menu... " _
+        echo
+        ;;
+      4)
+        if omarchy-cmd-present omarchy-setup-security-sshd; then
+          omarchy-setup-security-sshd || true
+        else
+          echo "omarchy-setup-security-sshd is not available." >&2
+        fi
+        read -r -n 1 -p "Press any key to return to menu... " _
+        echo
+        ;;
+      5)
+        bash -i
+        ;;
+      q | Q)
+        exit 0
+        ;;
+      *) ;;
+    esac
+  done
+fi
