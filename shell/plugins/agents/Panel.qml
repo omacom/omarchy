@@ -140,6 +140,10 @@ Panel {
 
   property bool cursorActive: false
 
+  // How many days every section's token chart covers, 7 or 30. One choice
+  // for the whole panel, kept while it stays loaded.
+  property int historyRange: 7
+
   // Countdowns and "last updated" ages read this instead of Date.now() so the
   // panel keeps telling the truth while it sits open.
   property double nowMs: Date.now()
@@ -194,6 +198,8 @@ Panel {
         rows.push(line)
         if (needsSignIn(providers[p])) rows.push([{ kind: "providerSignin", index: p }])
         if (localLogsShown(providers[p])) rows.push([{ kind: "localLogs", index: p }])
+        // The chart's 7d and 30d toggle, last in the agent's section.
+        if (showsHistory(p)) rows.push([{ kind: "range7", index: p }, { kind: "range30", index: p }])
       }
       if (starterShown) {
         for (var j = 0; j < starterPrompts.length; j += starterColumns) {
@@ -213,6 +219,20 @@ Panel {
     if (!(cursorActive || pointerActive) || keyRow < 0 || keyRow >= keyRows.length) return null
     var row = keyRows[keyRow]
     return row[Math.min(keyColumn, row.length - 1)]
+  }
+
+  function hasHistory(provider) {
+    return !!provider && !!provider.history && Object.keys(provider.history).length > 0
+  }
+
+  // The history is the agent's, not an account's, and an agent with several
+  // accounts has a line for each, so only its first line carries the chart.
+  function showsHistory(index) {
+    var p = providers[index]
+    if (!hasHistory(p)) return false
+    for (var i = 0; i < index; i++)
+      if (providers[i].providerId === p.providerId) return false
+    return true
   }
 
   function hasKey(kind, index) {
@@ -276,7 +296,7 @@ Panel {
   function lineOf(target) {
     if (!target) return -1
     if (["provider", "providerSignin", "providerLaunch", "providerStar", "providerRemove", "makeToggle", "providerDesktop",
-         "localUpdate", "localShare", "localToggle", "localLogs"].indexOf(target.kind) >= 0 || target.kind.indexOf("make:") === 0) return target.index
+         "localUpdate", "localShare", "localToggle", "localLogs", "range7", "range30"].indexOf(target.kind) >= 0 || target.kind.indexOf("make:") === 0) return target.index
     return -1
   }
 
@@ -1365,6 +1385,7 @@ Panel {
     else if (target.kind === "makeToggle") openMakes(target.index)
     else if (target.kind === "providerDesktop") launchDesktop(providers[target.index])
     else if (target.kind.indexOf("make:") === 0) runLine(providers[target.index], target.kind.slice(5))
+    else if (target.kind === "range7" || target.kind === "range30") historyRange = target.kind === "range7" ? 7 : 30
     else if (target.kind === "starter") startPrompt(starterPrompts[target.index].kind)
     else if (target.kind === "providerSignin") signInAgain(providers[target.index], providers[target.index].account || null)
     else if (target.kind === "localUpdate") runLocalAction(providers[target.index].localModel, "update")
@@ -1828,7 +1849,7 @@ Panel {
   // ---------------------------------------------------------------- summary
   //
   // The hero's line rotates through what the token counts add up to across
-  // every agent, now that they no longer get charts of their own.
+  // every agent; each section charts its own agent's days.
 
   readonly property var summaryPhrases: {
     var rev = usage.dataRevision
@@ -2165,7 +2186,7 @@ Panel {
     open: root.opened
     focusTarget: root.openFocusItem
     contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(860))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
       id: keyCatcher
@@ -3720,6 +3741,23 @@ Panel {
       }
     }
 
+    // Tokens by day and model, for the agents whose collector keeps them.
+    HistoryBlock {
+      id: historyBlock
+      readonly property var agentDays: section.provider ? (section.provider.history || null) : null
+      visible: root.showsHistory(section.providerIndex)
+      width: parent.width
+      source: usage
+      days: agentDays || ({})
+      range: root.historyRange
+      nowMs: root.nowMs
+      foreground: root.foreground
+      fontFamily: root.fontFamily
+      litRange: root.hasKey("range7", section.providerIndex) ? 7 : root.hasKey("range30", section.providerIndex) ? 30 : 0
+      onLitRangeChanged: if (litRange > 0 && root.dragProviderId === "") root.revealItem(historyBlock.toggleRow)
+      onRangeHovered: function(range) { root.pointAt(range === 7 ? "range7" : "range30", section.providerIndex) }
+      onRangeRequested: function(range) { root.historyRange = range }
+    }
   }
 
   // A provider's mark, falling back to the bar glyph when it ships none.
