@@ -280,6 +280,8 @@ declare -A expected_agents=(
   [kilo-code]="kilo"
   [devin]="devin"
   [devin-cli]="devin"
+  [droid]="droid"
+  [factory]="droid"
   [amp]="amp"
   [ampcode]="amp"
   [cursor]="cursor-agent"
@@ -559,6 +561,7 @@ assert_launch mcode mcode -- "Review this project"
 assert_launch freebuff freebuff
 assert_launch kilo kilo --auto "--prompt=Review this project"
 assert_launch devin devin --permission-mode dangerous --respect-workspace-trust false -- "Review this project"
+assert_launch droid droid --auto high -- "Review this project"
 assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "Review this project"
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freebuff launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
@@ -600,6 +603,7 @@ assert_bypass mcode mcode
 assert_bypass freebuff freebuff
 assert_bypass kilo kilo --auto
 assert_bypass devin devin --permission-mode dangerous --respect-workspace-trust false
+assert_bypass droid droid --auto high
 assert_bypass amp amp --dangerously-allow-all
 [[ ! -s $clipboard_log && ! -s $notification_history ]] || fail "Freebuff launcher leaves the clipboard alone without a prompt"
 pass "agent launcher skips permission prompts for every supported agent"
@@ -1135,7 +1139,7 @@ model name	: Intel(R) Core(TM) i7-4770 CPU @ 3.40GHz
 flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc avx f16c rdrand sse4_1 sse4_2 popcnt avx2 bmi1 bmi2
 CPU
 
-bun_agents=(pi local claude opencode omp kilo freebuff amp ori)
+bun_agents=(pi local claude opencode omp kilo freebuff droid amp ori)
 
 for agent in "${bun_agents[@]}"; do
   err=$(PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" 2>&1) &&
