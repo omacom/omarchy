@@ -4,5 +4,9 @@
 # kernel's own pick (none or mq-deadline, depending on the device) does not
 # regulate latency once the queue fills. Whole disks only: partitions have no
 # scheduler of their own, and zram is memory with nothing to schedule. Zoned
-# btrfs disks are moved back to mq-deadline by 64-btrfs-zoned.rules.
+# btrfs disks are moved back to mq-deadline by 64-btrfs-zoned.rules. Apple ANS2
+# namespaces share a tagset lock on elevator switches (triggering EBUSY across
+# parallel add events) and are configured by omarchy-mac's 99-omarchy-mac-nvme-scheduler.rules.
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*", DRIVERS=="nvme-apple", GOTO="omarchy_io_scheduler_end"
 ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme*|sd*|mmcblk*|vd*", ATTR{queue/scheduler}="kyber"
+LABEL="omarchy_io_scheduler_end"
