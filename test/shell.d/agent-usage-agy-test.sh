@@ -217,7 +217,8 @@ expect("local agy failure falls back to omp usage when a lapsed omp sign-in is a
 
 # Multi-account agy: seated account reads newest keyring username (antigravity-unified
 # over antigravity) and probes live via agy CLI while holding the accounts lock;
-# parked accounts show only their last cached limits without calling Cloud Code;
+# parked accounts probe live in an isolated temporary HOME with file-only token
+# storage and persist refreshed tokens back without touching the seated login;
 # single-account registry stays unchanged.
 sandbox()
 os.environ.pop("AGY_DIR", None)
@@ -231,41 +232,137 @@ slot="$HOME/keyring.${user:-default}"
 [[ $cmd == "lookup" && -e $slot ]] && /usr/bin/cat "$slot"
 ''')
 stub.chmod(0o755)
-lock_log = home() / "agy-lock-check"
+
+probe_log = home() / "agy-probes.jsonl"
 agy_bin = home() / "bin" / "agy"
-agy_bin.write_text(f"""#!/bin/bash
-lock="${{XDG_STATE_HOME:-$HOME/.local/state}}/omarchy/agents/accounts/.agy.lock"
-if [[ -e $lock ]]; then
-  if /usr/bin/flock -n -x "$lock" /usr/bin/true 2>/dev/null; then
-    echo "unlocked" >"{lock_log}"
-  else
-    echo "locked" >"{lock_log}"
-  fi
-fi
-printf '%s\\n' '{agy_payload}'
-""")
+agy_bin.write_text('''#!/usr/bin/python3
+import fcntl, json, os, shutil, stat
+from pathlib import Path
+
+log_path = Path(os.environ["TEST_AGY_LOG"])
+real_home = Path(os.environ["TEST_AGY_REAL_HOME"])
+state_dir = Path(os.environ.get("XDG_STATE_HOME") or (real_home / ".local" / "state"))
+lock_path = state_dir / "omarchy" / "agents" / "accounts" / ".agy.lock"
+lock_state = "missing"
+if lock_path.exists():
+  with lock_path.open("a") as handle:
+    try:
+      fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+      fcntl.flock(handle, fcntl.LOCK_UN)
+      lock_state = "unlocked"
+    except BlockingIOError:
+      lock_state = "locked"
+
+probe_home = Path(os.environ.get("HOME", ""))
+token_file = probe_home / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+files_in_home = sorted(
+  str(p.relative_to(probe_home))
+  for p in probe_home.rglob("*")
+  if p.is_file()
+) if probe_home != real_home and probe_home.is_dir() else []
+
+token_data = None
+token_mode = None
+if token_file.is_file():
+  token_mode = stat.S_IMODE(token_file.stat().st_mode)
+  try:
+    token_data = json.loads(token_file.read_text())
+  except ValueError:
+    token_data = None
+
+access = ""
+if isinstance(token_data, dict):
+  nested = token_data.get("token") if isinstance(token_data.get("token"), dict) else {}
+  access = str(nested.get("access_token") or token_data.get("access_token") or "")
+
+xdg_open = shutil.which("xdg-open")
+with log_path.open("a") as out:
+  out.write(json.dumps({
+    "home": str(probe_home),
+    "isRealHome": probe_home == real_home,
+    "forceFile": os.environ.get("AGY_CLI_FORCE_FILE_TOKEN_STORAGE"),
+    "hasDbus": "DBUS_SESSION_BUS_ADDRESS" in os.environ,
+    "hasAgyDir": "AGY_DIR" in os.environ,
+    "lock": lock_state,
+    "filesInHome": files_in_home,
+    "tokenMode": oct(token_mode) if token_mode is not None else None,
+    "access": access,
+    "xdgTarget": os.path.realpath(xdg_open) if xdg_open else "",
+  }) + "\\n")
+
+refresh_map = json.loads(os.environ.get("TEST_AGY_REFRESH", "{}"))
+if probe_home != real_home and access in refresh_map and token_file.is_file():
+  replacement = refresh_map[access]
+  token_file.write_text(replacement if isinstance(replacement, str) else json.dumps(replacement))
+
+payloads = json.loads(os.environ["TEST_AGY_PAYLOADS"])
+key = "seated" if probe_home == real_home else access
+print(json.dumps(payloads.get(key) or payloads["seated"]))
+''')
 agy_bin.chmod(0o755)
 os.environ["PATH"] = str(stub.parent) + ":/usr/bin:/bin"
 
+work_payload = {
+  "status": "SUCCESS",
+  "command": {"name": "usage", "data": {"groups": [
+    {"name": "Gemini Models", "buckets": [
+      {"id": "gemini-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0.65, "reset_time": reset_early},
+    ]},
+  ]}},
+}
+third_payload = {
+  "status": "SUCCESS",
+  "command": {"name": "usage", "data": {"groups": [
+    {"name": "Gemini Models", "buckets": [
+      {"id": "gemini-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0.38, "reset_time": reset_early},
+    ]},
+  ]}},
+}
+os.environ["TEST_AGY_LOG"] = str(probe_log)
+os.environ["TEST_AGY_REAL_HOME"] = str(home())
+os.environ["TEST_AGY_PAYLOADS"] = json.dumps({
+  "seated": json.loads(agy_payload),
+  "token-work": work_payload,
+  "token-work-refreshed": work_payload,
+  "token-third": third_payload,
+})
+os.environ["TEST_AGY_REFRESH"] = "{}"
+os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/tmp/omarchy-test-dbus"
+
+def read_probes():
+  if not probe_log.exists():
+    return []
+  return [json.loads(line) for line in probe_log.read_text().splitlines() if line.strip()]
+
 WORK = jwt({"sub": "sub-work", "email": "work@example.com"})
 FRESH_PARKED = jwt({"sub": "sub-third", "email": "third@example.com"})
-write_json(home() / "keyring.antigravity", {
+seated_dir = home() / "custom-agy"
+os.environ["AGY_DIR"] = str(seated_dir)
+seated_old_data = {
   "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Free",
   "token": {"access_token": "old-main", "refresh_token": "r-main", "expiry": iso_in(600)},
-})
-write_json(home() / "keyring.antigravity-unified", {
+}
+seated_new_data = {
   "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Ultra",
   "token": {"access_token": "fresh-main", "refresh_token": "r-main", "expiry": iso_in(3600)},
-})
+}
+write_json(home() / "keyring.antigravity", seated_old_data)
+write_json(home() / "keyring.antigravity-unified", seated_new_data)
+write_json(seated_dir / "antigravity-oauth-token", seated_new_data)
+
 accounts_dir = state_home() / "omarchy" / "agents" / "accounts"
-write_json(accounts_dir / "agy" / "work" / "antigravity-oauth-token", {
+work_token_path = accounts_dir / "agy" / "work" / "antigravity-oauth-token"
+third_token_path = accounts_dir / "agy" / "third" / "antigravity-oauth-token"
+write_json(work_token_path, {
   "auth_method": "consumer", "id_token": WORK, "user_tier": "Google AI Pro",
-  "token": {"access_token": "token-work", "refresh_token": "r-work", "expiry": iso_in(3600)},
+  "token": {"access_token": "token-work", "refresh_token": "r-work", "expiry": iso_in(-60)},
 })
-write_json(accounts_dir / "agy" / "third" / "antigravity-oauth-token", {
+work_token_path.chmod(0o600)
+write_json(third_token_path, {
   "auth_method": "consumer", "id_token": FRESH_PARKED, "user_tier": "Google AI Pro",
   "token": {"access_token": "token-third", "refresh_token": "r-third", "expiry": iso_in(3600)},
 })
+third_token_path.chmod(0o600)
 
 # One-account registry leaves the record in single-account shape.
 registry("agy", [{"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"}], active="main", threshold=95)
@@ -274,7 +371,7 @@ expect("single-account agy registry emits unchanged single-account record and pr
        ("accounts" in single, single["tierLabel"], single["accountName"], http.requests),
        (False, "Ultra", "me@example.com", []), single)
 
-# Seed Work's last known limits cache (as written when Work was seated earlier).
+# Seed Work's old limits cache to verify the live parked probe replaces it.
 sys.path.insert(0, str(Path(os.environ["OMARCHY_PATH"]) / "shell" / "plugins" / "agents"))
 from collectors import LimitsCache
 LimitsCache("agy", "work@example.com").save(
@@ -282,79 +379,133 @@ LimitsCache("agy", "work@example.com").save(
   tierLabel="Pro",
 )
 
-# Multi-account registry: seated uses agy CLI under lock; parked accounts use
-# cached limits only and never call Google's private API.
+# Multi-account registry: seated and parked accounts all probe live through
+# `agy -p /usage` under lock without calling Google's private API; parked probes
+# use an isolated temp HOME with only that account's token file (0600),
+# AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1, and no DBUS_SESSION_BUS_ADDRESS or AGY_DIR.
+# A refreshed parked token is persisted atomically at 0600 without touching the
+# seated token or keyring; an invalid token write is ignored.
+probe_log.unlink(missing_ok=True)
+work_refreshed_blob = {
+  "auth_method": "consumer", "id_token": WORK, "user_tier": "Google AI Ultra",
+  "token": {"access_token": "token-work-refreshed", "refresh_token": "r-work-2", "expiry": iso_in(7200)},
+}
+os.environ["TEST_AGY_REFRESH"] = json.dumps({
+  "token-work": work_refreshed_blob,
+  "token-third": "{}",
+})
+seated_keyring_before = (home() / "keyring.antigravity-unified").read_bytes()
+seated_legacy_before = (home() / "keyring.antigravity").read_bytes()
+seated_file_before = (seated_dir / "antigravity-oauth-token").read_bytes()
+third_before = third_token_path.read_bytes()
+
 registry("agy", [
-  {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com", "login": str(home() / ".gemini/antigravity-cli")},
+  {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com", "login": str(seated_dir)},
   {"id": "work", "label": "Work", "home": str(accounts_dir / "agy" / "work"), "primary": False, "email": "work@example.com", "login": str(accounts_dir / "agy" / "work")},
   {"id": "third", "label": "Third", "home": str(accounts_dir / "agy" / "third"), "primary": False, "email": "third@example.com", "login": str(accounts_dir / "agy" / "third")},
+  {"id": "signedout", "label": "SignedOut", "home": str(accounts_dir / "agy" / "signedout"), "primary": False, "email": "out@example.com", "login": str(accounts_dir / "agy" / "signedout")},
 ], active="main", threshold=95)
 
 multi, http = agy({
   TIER: {"paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}},
   SUMMARY: {"groups": [{"displayName": "Gemini Models", "buckets": [{"window": "5h", "remainingFraction": 0.1, "resetTime": reset_early}]}]},
 })
+probes = read_probes()
 expect("parked agy accounts never call Google's private API",
        http.requests, [], http.requests)
-expect("agy CLI probe runs while the accounts lock is held",
-       lock_log.read_text().strip(), "locked", lock_log.read_text())
-expect("multi-account agy probes seated live and reports parked accounts from cached limits marked stale",
+expect("seated and parked agy probes all hold the accounts lock and shim xdg-open",
+       [(p["isRealHome"], p["lock"], p["xdgTarget"]) for p in probes],
+       [(True, "locked", "/usr/bin/true"), (False, "locked", "/usr/bin/true"), (False, "locked", "/usr/bin/true")], probes)
+expect("seated probe keeps normal env while parked probes isolate HOME, force file storage, and strip D-Bus and AGY_DIR",
+       [(p["isRealHome"], p["forceFile"], p["hasDbus"], p["hasAgyDir"], p["filesInHome"], p["tokenMode"], p["access"]) for p in probes],
+       [
+         (True, None, True, True, [], None, ""),
+         (False, "1", False, False, [".gemini/antigravity-cli/antigravity-oauth-token"], "0o600", "token-work"),
+         (False, "1", False, False, [".gemini/antigravity-cli/antigravity-oauth-token"], "0o600", "token-third"),
+       ], probes)
+expect("multi-account agy probes seated and parked accounts live and keeps signed-out parked accounts waiting for auth",
        [(a["id"], a["active"], a["plan"], a["email"], a["stale"], a["usageStatusText"],
          round(a["limits"][0]["percent"], 2) if a["limits"] else None) for a in multi["accounts"]],
        [
          ("main", True, "Ultra", "me@example.com", False, "", 0.06),
-         ("work", False, "Pro", "work@example.com", True, "Limits paused", 0.75),
-         ("third", False, "Pro", "third@example.com", False, "Limits paused", None),
+         ("work", False, "Ultra", "work@example.com", False, "", 0.35),
+         ("third", False, "Pro", "third@example.com", False, "", 0.62),
+         ("signedout", False, "", "out@example.com", False, "Waiting for auth", None),
        ], multi)
 expect("multi-account agy top-level fields describe active account and carry threshold",
        (multi["tierLabel"], multi["accountName"], round(multi["limits"][0]["percent"], 2), multi["accountSwitch"]["threshold"]),
        ("Ultra", "me@example.com", 0.06, 95), multi)
+expect("refreshed parked token is persisted with mode 0600 and ignores invalid writes without touching seated credentials",
+       (
+         json.loads(work_token_path.read_text()),
+         oct(work_token_path.stat().st_mode & 0o777),
+         third_token_path.read_bytes() == third_before,
+         (home() / "keyring.antigravity-unified").read_bytes() == seated_keyring_before,
+         (home() / "keyring.antigravity").read_bytes() == seated_legacy_before,
+         (seated_dir / "antigravity-oauth-token").read_bytes() == seated_file_before,
+       ),
+       (work_refreshed_blob, "0o600", True, True, True, True), work_token_path.read_text())
+
+# Without --force, LimitsCache freshness skips re-probing seated and parked accounts.
+os.environ["TEST_AGY_REFRESH"] = "{}"
+probe_log.unlink(missing_ok=True)
+cached = collect("agy")
+expect("fresh LimitsCache skips agy CLI probes for seated and parked accounts when --force is absent",
+       (read_probes(), [(a["id"], a["stale"], round(a["limits"][0]["percent"], 2) if a["limits"] else None) for a in cached["accounts"]]),
+       ([], [("main", False, 0.06), ("work", False, 0.35), ("third", False, 0.62), ("signedout", False, None)]), cached)
+
+# Keep three signed-in accounts for pending-login and update checks below.
+registry("agy", [
+  {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com", "login": str(seated_dir)},
+  {"id": "work", "label": "Work", "home": str(accounts_dir / "agy" / "work"), "primary": False, "email": "work@example.com", "login": str(accounts_dir / "agy" / "work")},
+  {"id": "third", "label": "Third", "home": str(accounts_dir / "agy" / "third"), "primary": False, "email": "third@example.com", "login": str(accounts_dir / "agy" / "third")},
+], active="main", threshold=95)
 
 # While a login is parked mid-add with a live owner, the collector skips probing
-# agy CLI and keeps the seated account's cached limits.
-lock_log.unlink(missing_ok=True)
+# the seated account in the live slot and keeps its cached limits.
+probe_log.unlink(missing_ok=True)
 live_started = Path(f"/proc/{os.getpid()}/stat").read_text().rsplit(")", 1)[1].split()[19]
 write_json(accounts_dir / "agy" / ".pending" / "login-mid" / ".omarchy-login.json", {
   "label": "Mid", "owner": os.getpid(), "started": live_started,
 })
 write_json(accounts_dir / "agy" / ".pending" / "login-mid" / ".omarchy-parked-login", {
-  "blob": {"raw": "{}", "data": {
-    "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Ultra",
-    "token": {"access_token": "fresh-main", "refresh_token": "r-main", "expiry": iso_in(3600)},
-  }}
+  "blob": {"raw": "{}", "data": seated_new_data}
 })
 (home() / "keyring.antigravity-unified").unlink()
 (home() / "keyring.antigravity").unlink()
+(seated_dir / "antigravity-oauth-token").unlink()
 mid, http = agy({})
-expect("collector skips agy CLI probe while a login is parked by a live owner and keeps cached limits",
-       (lock_log.exists(), http.requests, mid["limitsStale"], round(mid["limits"][0]["percent"], 2), "another sign-in is in progress" in mid["authHelpText"]),
+mid_probes = read_probes()
+expect("collector skips seated agy CLI probe while a login is parked by a live owner and keeps cached limits",
+       (any(p["isRealHome"] for p in mid_probes), http.requests, mid["limitsStale"], round(mid["limits"][0]["percent"], 2), "another sign-in is in progress" in mid["authHelpText"]),
        (False, [], True, 0.06, True), mid)
 
 # When the parked owner is dead and the live slot is still empty (e.g. a running
 # session prevented reclaim), keep cached limits with a restore/quit message
 # rather than claiming another sign-in is in progress.
+probe_log.unlink(missing_ok=True)
 dead_proc = subprocess.Popen(["/usr/bin/true"])
 dead_proc.wait()
 write_json(accounts_dir / "agy" / ".pending" / "login-mid" / ".omarchy-login.json", {
   "label": "Mid", "owner": dead_proc.pid, "started": "0",
 })
 dead_empty, http = agy({})
+dead_empty_probes = read_probes()
 expect("dead parked owner with empty live slot shows restore message instead of sign-in in progress",
-       (lock_log.exists(), http.requests, dead_empty["limitsStale"], round(dead_empty["limits"][0]["percent"], 2),
+       (any(p["isRealHome"] for p in dead_empty_probes), http.requests, dead_empty["limitsStale"], round(dead_empty["limits"][0]["percent"], 2),
         "another sign-in is in progress" in dead_empty["authHelpText"],
         "Quit running Gemini sessions" in dead_empty["authHelpText"]),
        (False, [], True, 0.06, False, True), dead_empty)
 
 # When the parked owner is dead and a live login is present, the dead parked
 # file must not hide live limits.
-write_json(home() / "keyring.antigravity-unified", {
-  "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Ultra",
-  "token": {"access_token": "fresh-main", "refresh_token": "r-main", "expiry": iso_in(3600)},
-})
+probe_log.unlink(missing_ok=True)
+write_json(home() / "keyring.antigravity-unified", seated_new_data)
 dead_live, http = agy({})
+dead_live_probes = read_probes()
 expect("dead parked owner does not hide live limits when the live slot is signed in",
-       (lock_log.read_text().strip(), http.requests, dead_live["limitsStale"], dead_live["authHelpText"], round(dead_live["limits"][0]["percent"], 2)),
-       ("locked", [], False, "", 0.06), dead_live)
+       (any(p["isRealHome"] and p["lock"] == "locked" for p in dead_live_probes), http.requests, dead_live["limitsStale"], dead_live["authHelpText"], round(dead_live["limits"][0]["percent"], 2)),
+       (True, [], False, "", 0.06), dead_live)
 
 # Single-account mode with a dead parked owner also returns live limits instead
 # of treating the stale parked file as an active sign-in.
@@ -376,7 +527,7 @@ notif.chmod(0o755)
 upd_env = {**os.environ, "PATH": f"{stub.parent}:{os.environ['OMARCHY_PATH']}/bin:/usr/bin:/bin"}
 subprocess.run([f"{os.environ['OMARCHY_PATH']}/bin/omarchy-agent-usage-update", "--force", "agy"], env=upd_env, check=True)
 written = json.loads((state_home() / "omarchy" / "agents" / "usage" / "agy.json").read_text())
-expect("omarchy-agent-usage-update emits one agy record per account",
-       [(a["id"], a["email"]) for a in written["accounts"]],
-       [("main", "me@example.com"), ("work", "work@example.com"), ("third", "third@example.com")], written)
+expect("omarchy-agent-usage-update emits one agy record per account with live limits",
+       [(a["id"], a["email"], a["stale"], round(a["limits"][0]["percent"], 2)) for a in written["accounts"]],
+       [("main", "me@example.com", False, 0.06), ("work", "work@example.com", False, 0.35), ("third", "third@example.com", False, 0.62)], written)
 PY

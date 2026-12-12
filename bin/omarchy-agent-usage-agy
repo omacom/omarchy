@@ -12,13 +12,14 @@ conversation transcripts under ~/.gemini/antigravity-cli/, and from the
 Antigravity answers pi, omp, OpenClaw, and opencode's Antigravity plugin
 recorded; no other collector counts those. When the `agy` CLI is installed and
 signed in, limits come from `agy -p /usage --output-format json` so the
-official CLI handles auth, token refresh, and Google's API itself. For omp,
-pi, or opencode sign-ins (or when `agy` is absent), the plan and limits come
-from the Google Cloud Code API (v1internal:loadCodeAssist,
-v1internal:retrieveUserQuotaSummary, and v1internal:retrieveUserQuota when the
-summary omits Gemini), with a lapsed omp sign-in asked through `omp usage`.
-Credential stores are only ever read. The agents panel only ever reads the
-JSON this prints.
+official CLI handles auth, token refresh, and Google's API itself; parked
+accounts probe in an isolated temporary `HOME` and persist any refreshed token
+back to their store. For omp, pi, or opencode sign-ins (or when `agy` is
+absent), the plan and limits come from the Google Cloud Code API
+(v1internal:loadCodeAssist, v1internal:retrieveUserQuotaSummary, and
+v1internal:retrieveUserQuota when the summary omits Gemini), with a lapsed omp
+sign-in asked through `omp usage`, reading those credential stores only. The
+agents panel only ever reads the JSON this prints.
 """
 
 import argparse
@@ -406,21 +407,73 @@ def post(endpoint, token, body=None):
   return open_json(request, timeout=8)
 
 
+def write_private_bytes(path, data):
+  fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+  try:
+    with os.fdopen(fd, "wb") as handle:
+      handle.write(data)
+    os.chmod(tmp_name, 0o600)
+    os.replace(tmp_name, path)
+  except BaseException:
+    Path(tmp_name).unlink(missing_ok=True)
+    raise
+
+
+def persist_refreshed_token(probe_token, token_path, original):
+  try:
+    updated = probe_token.read_bytes()
+  except OSError:
+    return
+  if updated == original:
+    return
+  try:
+    parsed = json.loads(updated.decode("utf-8"))
+  except (UnicodeDecodeError, ValueError):
+    return
+  if not parse_agy_login(parsed):
+    return
+  try:
+    write_private_bytes(token_path, updated)
+  except OSError:
+    pass
+
+
 # Ask agy's own headless /usage command so the official CLI handles auth,
 # token refresh, and Google's API itself without calling private endpoints
 # directly with agy's OAuth token.
-def agy_usage(agy_bin):
+def agy_usage(agy_bin, token_path=None):
   auth_prompt = "authentication required."
+  source_token = Path(token_path) if token_path is not None else None
   # Even with stdin closed, agy calls xdg-open if it needs to sign in. Keep
-  # its desktop keyring available and suppress the opener only for this probe.
+  # its desktop keyring available for seated probes, and isolate parked probes
+  # in a temporary HOME with file-only token storage.
   try:
-    with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as no_browser:
-      (Path(no_browser) / "xdg-open").symlink_to("/usr/bin/true")
-      env = {**os.environ, "PATH": no_browser + os.pathsep + os.environ.get("PATH", os.defpath)}
-      proc = subprocess.run(
-        [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
-      )
+    with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as tmpdir:
+      tmp = Path(tmpdir)
+      bin_dir = tmp / "bin"
+      bin_dir.mkdir()
+      (bin_dir / "xdg-open").symlink_to("/usr/bin/true")
+      env = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", os.defpath)}
+      probe_token = None
+      original = None
+      if source_token is not None:
+        original = source_token.read_bytes()
+        probe_home = tmp / "home"
+        probe_token = probe_home / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+        probe_token.parent.mkdir(parents=True, mode=0o700)
+        write_private_bytes(probe_token, original)
+        env["HOME"] = str(probe_home)
+        env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
+        env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        env.pop("AGY_DIR", None)
+      try:
+        proc = subprocess.run(
+          [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
+          env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+        )
+      finally:
+        if probe_token is not None:
+          persist_refreshed_token(probe_token, source_token, original)
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
     return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
@@ -471,7 +524,7 @@ def refused_help(entry):
 # The plan and limits, asked of Google with one sign-in after another until
 # one answers. Each account keeps its own last good answer, which stands in,
 # marked stale, when its check fails.
-def collect_limits(entries, force):
+def collect_limits(entries, force, token_path=None):
   result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   now = time.time()
   # Each harness refreshes its own token while it runs, so the one lapsing
@@ -523,10 +576,10 @@ def collect_limits(entries, force):
   refused, failure, agy_failure = [], None, None
   if agy_entries:
     entry = agy_entries[0]
-    limits, err_kind = agy_usage(agy_bin)
+    limits, err_kind = agy_usage(agy_bin, token_path=token_path)
     if limits is not None:
-      refreshed = login() or entry
-      return answered(refreshed, refreshed.get("tier") or kept_tier(refreshed), limits)
+      refreshed = (parse_agy_login(read_json(Path(token_path))) if token_path is not None else login()) or entry
+      return answered(refreshed, refreshed.get("tier") or kept_tier(refreshed) or kept_tier(entry), limits)
     if err_kind == "auth":
       refused.append(entry)
     elif err_kind == "transport":
@@ -879,7 +932,7 @@ def accounts_locked():
     yield
     return
   with open(root / f".{AGENT_ID}.lock", "a") as handle:
-    fcntl.flock(handle, fcntl.LOCK_SH)
+    fcntl.flock(handle, fcntl.LOCK_EX)
     try:
       yield
     finally:
@@ -925,8 +978,9 @@ def account_login(account):
   where = account.get("login") or account.get("home")
   home = Path(where).expanduser().resolve() if where else primary_agy_dir()
   if home == primary_agy_dir():
-    return login(), True
-  return parse_agy_login(read_json(home / "antigravity-oauth-token")), False
+    return login(), True, None
+  token_path = home / "antigravity-oauth-token"
+  return parse_agy_login(read_json(token_path)), False, token_path
 
 
 def tier_for(tier, entry):
@@ -939,13 +993,7 @@ def tier_for(tier, entry):
   return ""
 
 
-def parked_limits(entry, fallback_email="", reason=""):
-  if entry is None and not reason:
-    return {
-      "limits": [], "tierLabel": "", "accountName": "",
-      "usageStatusText": "Waiting for auth", "authHelpText": AUTH_HELP,
-      "live": False, "fetchedAtMs": 0, "retryAdvised": False,
-    }
+def parked_limits(entry, reason, fallback_email=""):
   cache = limits_cache(entry) if entry else (LimitsCache(AGENT_ID, fallback_email) if fallback_email else None)
   cached_limits = cache.limits if cache else []
   fetched = cache.fetched_at if (cache and cached_limits) else 0
@@ -953,14 +1001,12 @@ def parked_limits(entry, fallback_email="", reason=""):
   email = str((entry or {}).get("email") or fallback_email)
   if reason == "active":
     help_text = "Showing the last known limits while another sign-in is in progress." if cached_limits else "Another Gemini sign-in is in progress."
-  elif reason == "restore":
+  else:
     help_text = (
       "Showing the last known limits. Quit running Gemini sessions and refresh to restore your previous sign-in."
       if cached_limits else
       "Your previous Gemini sign-in is saved. Quit running Gemini sessions and refresh to restore it."
     )
-  else:
-    help_text = "Showing the last known limits. Switch to this account to refresh them." if cached_limits else "Switch to this account to refresh its limits."
   return {
     "limits": cached_limits,
     "tierLabel": tier,
@@ -973,19 +1019,19 @@ def parked_limits(entry, fallback_email="", reason=""):
   }
 
 
-def account_limits(account, entry, is_seated, force, parked_entry=None, parked_state=""):
+def account_limits(account, entry, is_seated, force, token_path=None, parked_entry=None, parked_state=""):
   if is_seated and parked_state == "active":
     effective = entry or parked_entry
-    limits = parked_limits(effective, fallback_email=str(account.get("email") or ""), reason="active")
+    limits = parked_limits(effective, "active", fallback_email=str(account.get("email") or ""))
   elif is_seated and entry is None and parked_state == "stale" and parked_entry is not None:
     effective = parked_entry
-    limits = parked_limits(effective, fallback_email=str(account.get("email") or ""), reason="restore")
+    limits = parked_limits(effective, "restore", fallback_email=str(account.get("email") or ""))
   elif is_seated:
     effective = entry
     limits = collect_limits([entry] if entry else [], force)
   else:
     effective = entry
-    limits = parked_limits(effective, fallback_email=str(account.get("email") or ""))
+    limits = collect_limits([entry], force, token_path=token_path) if entry and token_path and token_path.is_file() else collect_limits([], force)
   tier = tier_for(limits["tierLabel"] or (effective or {}).get("tier") or "", effective)
   email = str(limits.get("accountName") or (effective or {}).get("email") or "")
   extra = {"email": email} if email else {}
@@ -1006,14 +1052,14 @@ def main():
     if registered:
       accounts = []
       for account in registered:
-        entry, is_seated = account_login(account)
-        accounts.append(account_limits(account, entry, is_seated, args.force, parked_entry, parked_state))
+        entry, is_seated, token_path = account_login(account)
+        accounts.append(account_limits(account, entry, is_seated, args.force, token_path, parked_entry, parked_state))
     else:
       accounts = []
       if parked_state == "active":
         entries = ([parked_entry] if parked_entry else []) + omp_logins() + pi_logins() + opencode_logins()
         ready = bool(entries) or bool(stats.get("hasLocalStats"))
-        limits = parked_limits(parked_entry, reason="active") if parked_entry else {
+        limits = parked_limits(parked_entry, "active") if parked_entry else {
           "limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False,
         }
       else:
@@ -1021,7 +1067,7 @@ def main():
         if not entries and parked_state == "stale" and parked_entry is not None:
           entries = [parked_entry]
           ready = True
-          limits = parked_limits(parked_entry, reason="restore")
+          limits = parked_limits(parked_entry, "restore")
         else:
           ready = bool(entries) or bool(stats.get("hasLocalStats"))
           limits = collect_limits(entries, args.force) if ready else {
