@@ -44,6 +44,9 @@ build() {
   # Hot-pluggable USB pointer drivers the stock keyboard hook omits (stays
   # unfiltered even though omarchy-splash runs after autodetect).
   add_module 'synaptics_usb?'
+  # The ESP the hook reads the theme's colors from. Omarchy's kernels build in
+  # efivarfs and FAT's default code page and character set.
+  add_module vfat
 
   # Touchpads and pointers (the keyboard hook brings only USB HID,
   # drivers/hid/hid-* and input/serio|keyboard): I2C HID, Intel THC, PS/2 and
