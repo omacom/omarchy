@@ -1,0 +1,39 @@
+#!/bin/bash
+
+# omarchy:summary=Run a command with mise's runtimes taken out of PATH and the environment, so it uses the system toolchain
+# omarchy:args=<command> [args...]
+# omarchy:hidden=true
+
+# A runtime set up from Install > Development is pinned with
+# `mise use --global`, so mise's python, node or java comes before /usr/bin in
+# every shell, and mise exports GOROOT, GOBIN and JAVA_HOME into its installs.
+# AUR PKGBUILDs build against Arch's packages: with mise's python first, a
+# Python build fails with "No module named build" (mise's interpreter has none
+# of the system's modules), and with mise's GOROOT, Arch's go compiles with the
+# wrong toolchain ("compile: version ... does not match go tool version").
+
+mise_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+# Login shells add the default shims dir whatever MISE_DATA_DIR says
+# (default/bash/env-bootstrap), and the session puts MISE_SHIMS_DIR ahead of
+# /usr/bin wherever it points (default/uwsm/env.d/10-omarchy).
+default_mise_dir="$HOME/.local/share/mise"
+mise_shims_dir="${MISE_SHIMS_DIR:-$mise_dir/shims}"
+
+system_path=
+IFS=: read -ra entries <<<"$PATH"
+for entry in "${entries[@]}"; do
+  if [[ $entry != "$mise_dir"/* && $entry != "$default_mise_dir"/* && $entry != "$mise_shims_dir" ]]; then
+    system_path+="${system_path:+:}$entry"
+  fi
+done
+export PATH=$system_path
+
+# Arch's go needs neither. Whatever toolchain they name, mise's or one left
+# over from before an upgrade, /usr/bin/go would compile with it.
+unset GOROOT GOBIN
+
+if [[ $JAVA_HOME == "$mise_dir"/* || $JAVA_HOME == "$default_mise_dir"/* ]]; then
+  unset JAVA_HOME
+fi
+
+exec "$@"
