@@ -173,6 +173,91 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
 [[ ! -s $queue_file && ! -s $service_queue ]] || fail "both queues are cleared when packages were already installed"
 pass "flush-packages.sh enables queued services when packages are already installed"
 
+# omarchy-pkg-add retries a package conflict interactively on a terminal, while
+# staying non-interactive without a terminal, under -y, or on other errors.
+require_command script
+conflict_bin="$test_tmp/pkg-add-conflict-bin"
+mkdir -p "$conflict_bin"
+cat >"$conflict_bin/sudo" <<'EOF'
+#!/bin/bash
+exec "$@"
+EOF
+cat >"$conflict_bin/pacman" <<'EOF'
+#!/bin/bash
+if [[ $1 == "-Q" ]]; then
+  pkg="${!#}"
+  grep -qxF "$pkg" "$TEST_TMP/conflict-installed" 2>/dev/null
+  exit $?
+fi
+if [[ $1 == "-S" ]]; then
+  attempt=$(($(cat "$TEST_TMP/conflict-attempts") + 1))
+  echo "$attempt" >"$TEST_TMP/conflict-attempts"
+  printf '%s|lc=%s|tty0=%s|tty2=%s\n' \
+    "$*" "${LC_ALL:-}" \
+    "$([[ -t 0 ]] && echo yes || echo no)" \
+    "$([[ -t 2 ]] && echo yes || echo no)" >>"$TEST_TMP/conflict-calls"
+  if (( attempt == 1 )); then
+    printf '%s\n' "$TEST_CONFLICT_ERR" >&2
+    exit 1
+  fi
+  for arg in "$@"; do
+    [[ $arg == -* ]] && continue
+    echo "$arg" >>"$TEST_TMP/conflict-installed"
+  done
+  exit 0
+fi
+EOF
+chmod +x "$conflict_bin/sudo" "$conflict_bin/pacman"
+
+reset_conflict_fixture() {
+  echo 0 >"$test_tmp/conflict-attempts"
+  : >"$test_tmp/conflict-calls"
+  : >"$test_tmp/conflict-installed"
+}
+
+conflict_err=$'error: unresolvable package conflicts detected\nerror: failed to prepare transaction (conflicting dependencies)'
+
+reset_conflict_fixture
+PATH="$conflict_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_CONFLICT_ERR="$conflict_err" \
+  script -qec "'$ROOT/bin/omarchy-pkg-add' bitwarden bitwarden-cli" "$test_tmp/conflict-tty.out" >/dev/null 2>&1 ||
+  fail "pkg-add should retry a package conflict interactively on a terminal"
+(( $(<"$test_tmp/conflict-attempts") == 2 )) ||
+  fail "pkg-add conflict on a terminal should run two pacman transactions" "$(<"$test_tmp/conflict-calls")"
+[[ $(sed -n '1p' "$test_tmp/conflict-calls") == "-S --noconfirm --needed -- bitwarden bitwarden-cli|lc=C|tty0=yes|tty2=no" ]] ||
+  fail "first pkg-add transaction should capture stderr under LC_ALL=C" "$(<"$test_tmp/conflict-calls")"
+[[ $(sed -n '2p' "$test_tmp/conflict-calls") == "-S --needed -- bitwarden bitwarden-cli|lc="*"|tty0=yes|tty2=yes" ]] ||
+  fail "interactive pkg-add retry should drop --noconfirm and keep stdin/stderr terminals" "$(<"$test_tmp/conflict-calls")"
+pass "pkg-add retries package conflicts interactively on a terminal"
+
+reset_conflict_fixture
+if PATH="$conflict_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_CONFLICT_ERR="$conflict_err" \
+  "$ROOT/bin/omarchy-pkg-add" bitwarden bitwarden-cli </dev/null >"$test_tmp/conflict-headless.out" 2>"$test_tmp/conflict-headless.err"; then
+  fail "pkg-add conflict without a terminal must fail"
+fi
+(( $(<"$test_tmp/conflict-attempts") == 1 )) ||
+  fail "pkg-add conflict without a terminal must not retry interactively" "$(<"$test_tmp/conflict-calls")"
+grep -q 'unresolvable package conflicts detected' "$test_tmp/conflict-headless.err" ||
+  fail "pkg-add must still surface pacman stderr on failure"
+pass "pkg-add does not prompt on a conflict without a terminal"
+
+reset_conflict_fixture
+if PATH="$conflict_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_CONFLICT_ERR="$conflict_err" OMARCHY_UPDATE_UNATTENDED=1 \
+  script -qec "'$ROOT/bin/omarchy-pkg-add' bitwarden bitwarden-cli" "$test_tmp/conflict-unattended.out" >/dev/null 2>&1; then
+  fail "pkg-add conflict under OMARCHY_UPDATE_UNATTENDED=1 must fail"
+fi
+(( $(<"$test_tmp/conflict-attempts") == 1 )) ||
+  fail "pkg-add conflict under OMARCHY_UPDATE_UNATTENDED=1 must not retry interactively" "$(<"$test_tmp/conflict-calls")"
+pass "pkg-add respects OMARCHY_UPDATE_UNATTENDED=1 on package conflicts"
+
+reset_conflict_fixture
+if PATH="$conflict_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_CONFLICT_ERR="error: target not found: nope" \
+  script -qec "'$ROOT/bin/omarchy-pkg-add' nope" "$test_tmp/conflict-other.out" >/dev/null 2>&1; then
+  fail "pkg-add non-conflict error must fail"
+fi
+(( $(<"$test_tmp/conflict-attempts") == 1 )) ||
+  fail "pkg-add non-conflict error must not retry interactively" "$(<"$test_tmp/conflict-calls")"
+pass "pkg-add does not retry interactively on non-conflict errors"
+
 # run_logged skips leaves belonging to other platforms at execution time while
 # keeping hardware/all.sh pure run_logged lines so image builds enumerate the
 # full ordered list.

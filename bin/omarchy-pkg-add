@@ -62,10 +62,34 @@ if (( ${#packages[@]} == 0 )); then
   exit 0
 fi
 
+errors=$(mktemp) || exit 1
+trap 'rm -f "$errors"' EXIT
+
+# Progress bars stay on stdout. Errors go to stderr, kept for conflict detection
+# below; LC_ALL=C keeps pacman's error message parseable in any locale.
 if (( EUID == 0 )); then
-  pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
+  LC_ALL=C pacman -S --noconfirm --needed -- "${packages[@]}" 2>"$errors"
 else
-  sudo pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
+  sudo env LC_ALL=C pacman -S --noconfirm --needed -- "${packages[@]}" 2>"$errors"
+fi
+status=$?
+cat "$errors" >&2
+
+if (( status != 0 )); then
+  # Pacman answers conflict-removal prompts with No under --noconfirm. When a
+  # person is at a terminal (and not in an unattended update), re-run without
+  # --noconfirm so they can answer directly instead of aborting the install.
+  if grep -q 'unresolvable package conflicts detected' "$errors" &&
+    [[ ${OMARCHY_UPDATE_UNATTENDED:-} != "1" && -t 0 && -t 2 ]]; then
+    echo -e "\e[33m\nA package conflict stopped this install. Running it again so you can answer:\e[0m" >&2
+    if (( EUID == 0 )); then
+      pacman -S --needed -- "${packages[@]}" || exit $?
+    else
+      sudo pacman -S --needed -- "${packages[@]}" || exit $?
+    fi
+  else
+    exit "$status"
+  fi
 fi
 
 for pkg in "${packages[@]}"; do
