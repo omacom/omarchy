@@ -790,3 +790,21 @@ const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 JS
+
+# Opening the panel refreshes each agent in turn, so the headline is first
+# written while only one agent's record has landed. The line it holds until
+# the next fade still takes the later records' numbers.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const showPhrase = source.match(/function showPhrase\(\) \{[\s\S]*?\n  \}/)[0]
+const onChanged = source.match(/onSummaryPhrasesChanged: (\{[\s\S]*?\n  \}|.*)/)[1]
+const hero = { summaryPhrases: [], phraseIndex: 0, shownPhrase: '', shownKey: '' }
+const run = new Function('hero', 'with (hero) { ' + showPhrase + '\n' + onChanged + ' }')
+
+hero.summaryPhrases = [{ key: 'week', text: '31.4M tokens this week' }]
+run(hero)
+hero.summaryPhrases = [{ key: 'week', text: '828.7M tokens this week' }, { key: 'today', text: '2.1M tokens today' }]
+run(hero)
+assertEqual(hero.shownPhrase, '828.7M tokens this week', 'the held headline takes the numbers of agents that load after it')
+JS
