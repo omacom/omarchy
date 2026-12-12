@@ -18,6 +18,21 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+
+const now = 1800000000500
+assertEqual(idle.stayAwakeUntilFor(15, now), 1800000900, 'stay awake ends the chosen minutes from now')
+assertEqual(idle.stayAwakeUntilFor(0, now), 0, 'stay awake rejects a zero duration')
+assertEqual(idle.parseStayAwakeUntil('1800000900\n'), 1800000900, 'stay awake reads a saved end time')
+assertEqual(idle.parseStayAwakeUntil('1e12'), 0, 'stay awake rejects an end time that is not plain seconds')
+assertEqual(idle.parseStayAwakeUntil('1; reboot'), 0, 'stay awake rejects an end time with anything after the digits')
+assertEqual(idle.parseStayAwakeUntil(''), 0, 'stay awake reads no end time as until turned off')
+assertEqual(idle.stayAwakeStateAction(true, 1800000000, now), 'end', 'stay awake ends when its end time passed while the shell was down')
+assertEqual(idle.stayAwakeStateAction(true, 1800000900, now), 'keep', 'stay awake keeps an end time still ahead')
+assertEqual(idle.stayAwakeStateAction(true, 0, now), 'keep', 'stay awake until turned off never ends on its own')
+assertEqual(idle.stayAwakeStateAction(false, 1800000900, now), 'clear', 'stay awake clears an end time left after it was turned off elsewhere')
+assertEqual(idle.stayAwakeTimerCurrent(true, 1800000900, 1800000900), true, 'stay awake ends at the end time it was set for')
+assertEqual(idle.stayAwakeTimerCurrent(true, 1800003600, 1800000900), false, 'an older timer leaves a newer end time alone')
+assertEqual(idle.stayAwakeTimerCurrent(true, 0, 1800000900), false, 'an older timer leaves stay awake until turned off alone')
 JS
 
 test_tmp=$(mktemp -d)
@@ -26,8 +41,11 @@ trap 'rm -rf "$test_tmp"' EXIT
 test_home="$test_tmp/home"
 mkdir -p "$test_home"
 
+mkdir -p "$test_home/.local/state/omarchy/indicators"
+echo 1800000900 >"$test_home/.local/state/omarchy/indicators/stay-awake-until"
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" stay-awake >/dev/null
 [[ -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists enabled state"
+[[ ! -f $test_home/.local/state/omarchy/indicators/stay-awake-until ]] || fail "Stay Awake toggle replaces an end time set from the bar"
 
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" allow-idle >/dev/null
 [[ ! -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists disabled state"

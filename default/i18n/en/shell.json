@@ -225,6 +225,27 @@
   "bar.screenRecording": "Screen Recording",
   "bar.silenceNotifications": "Silence Notifications",
   "bar.stayAwake": "Stay Awake",
+  "bar.stayAwakeEarlier": "15 minutes earlier",
+  "bar.stayAwakeForHours": {
+    "one": "For %1 Hour",
+    "other": "For %1 Hours"
+  },
+  "bar.stayAwakeForMinutes": {
+    "one": "For %1 Minute",
+    "other": "For %1 Minutes"
+  },
+  "bar.stayAwakeHoursLeft": "%1h",
+  "bar.stayAwakeHoursMinutesLeft": "%1h%2",
+  "bar.stayAwakeLater": "15 minutes later",
+  "bar.stayAwakeMinutesLeft": "%1m",
+  "bar.stayAwakeOff": "Idle lock and screensaver are on",
+  "bar.stayAwakeOn": "On until turned off",
+  "bar.stayAwakeTimed": "%1 · %2 left",
+  "bar.stayAwakeTimedTooltip": "Staying Awake · %1",
+  "bar.stayAwakeTurnOff": "Turn Off",
+  "bar.stayAwakeUntil": "Until %1",
+  "bar.stayAwakeUntilOff": "Until Turned Off",
+  "bar.stayAwakeUntilTomorrow": "Until Tomorrow %1",
   "bar.stopRecording": "Stop recording",
   "bluetooth.available": "AVAILABLE",
   "bluetooth.connect": "Connect",

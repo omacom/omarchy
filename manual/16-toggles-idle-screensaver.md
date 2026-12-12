@@ -83,6 +83,8 @@ If you dismiss the screensaver before the lock deadline, that counts as activity
 
 To stop locking on idle entirely, `Super + Ctrl + I` (or `omarchy toggle idle`) flips stay awake on, and the coffee cup indicator appears in the top bar. That's the one to hit before a long presentation or a build you want to watch. Hit it again to go back to normal. `omarchy toggle idle status` prints the current state as JSON if you need it from a script.
 
+When you only need it for a while, right-click the coffee cup instead. Pick 15 or 30 minutes, or 1, 2 or 4 hours, or set an end time with the − and + buttons (or the scroll wheel) and click it. The top bar counts down beside the cup, and when the time is up idle lock and the screensaver come back on their own, even if the machine slept through the end time. From a script, `omarchy-shell idle stayAwakeFor 45` does the same for 45 minutes.
+
 This is about locking and the screensaver, not power. Suspend and hibernation have their own setup in [system sleep](37-system-sleep.md).
 
 ### The screensaver

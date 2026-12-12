@@ -545,6 +545,14 @@ ShellRoot {
         var target = service()
         if (target && typeof target.setIdleEnabled === "function") target.setIdleEnabled(value)
       },
+      _stayAwakeFor: function(minutes) {
+        var target = service()
+        if (target && typeof target.stayAwakeFor === "function") target.stayAwakeFor(minutes)
+      },
+      _stayAwakeUntilTime: function(untilSeconds) {
+        var target = service()
+        if (target && typeof target.stayAwakeUntilTime === "function") target.stayAwakeUntilTime(untilSeconds)
+      },
       _setNightlight: function(value) {
         var target = service()
         if (target && typeof target.setNightlight === "function") target.setNightlight(value)
@@ -574,6 +582,10 @@ ShellRoot {
     api.stayAwake = Qt.binding(function() {
       var target = service()
       return target ? target.stayAwake === true : false
+    })
+    api.stayAwakeUntil = Qt.binding(function() {
+      var target = service()
+      return target && target.stayAwakeUntil > 0 ? target.stayAwakeUntil : 0
     })
     api.enabled = Qt.binding(function() {
       var target = service()
