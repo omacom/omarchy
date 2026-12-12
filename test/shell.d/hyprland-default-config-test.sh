@@ -41,6 +41,64 @@ LUA
 done
 pass "look and feel applies optional startup settings only when the running compositor supports them"
 
+handoff_tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/ttfx-handoff.XXXXXXXX")
+handoff_frame="$handoff_tmp/handoff.raw"
+handoff_launcher="$handoff_tmp/continuity-run"
+: >"$handoff_frame"
+: >"$handoff_launcher"
+for hold_supported in false true; do
+  OMARCHY_HOLD_SUPPORTED="$hold_supported" \
+    OMARCHY_PLYMOUTH_HANDOFF_FRAME="$handoff_frame" \
+    OMARCHY_PLYMOUTH_CONTINUITY_LAUNCHER="$handoff_launcher" \
+    lua - <<'LUA' || fail "the Plymouth handoff loads before and after a Hyprland upgrade"
+local supported = os.getenv("OMARCHY_HOLD_SUPPORTED") == "true"
+local known = { ["misc.startup_hold_layer"] = "", ["cursor.hide_at_startup"] = false }
+local set, rules, animations = {}, {}, {}
+hl = {
+  get_config = function(key)
+    assert(known[key] ~= nil, "unexpected config key " .. key)
+    if supported then return known[key] end
+    return nil, "unknown config key '" .. key .. "'"
+  end,
+  config = function(config)
+    for section, values in pairs(config) do
+      for key, value in pairs(values) do
+        assert(supported, "unknown config key '" .. section .. "." .. key .. "'")
+        set[section .. "." .. key] = value
+      end
+    end
+  end,
+  layer_rule = function(rule) rules[#rules + 1] = rule end,
+  animation = function(animation) animations[animation.leaf] = animation.enabled end,
+}
+dofile(os.getenv("ROOT") .. "/default/hypr/plymouth-handoff.lua")
+assert(#rules == 1 and rules[1].match.namespace == "^omarchy-plymouth-continuity$" and rules[1].no_anim and rules[1].order < 0)
+assert(animations.monitorAdded == false)
+assert(set["misc.startup_hold_layer"] == (supported and "overlay:omarchy-plymouth-continuity" or nil))
+assert(set["cursor.hide_at_startup"] == (supported or nil))
+LUA
+done
+OMARCHY_PLYMOUTH_HANDOFF_FRAME="$handoff_tmp/missing-frame.raw" \
+  OMARCHY_PLYMOUTH_CONTINUITY_LAUNCHER="$handoff_launcher" \
+  lua - <<'LUA' || fail "must leave startup_hold_layer intact without a Plymouth handoff frame"
+local known = { ["misc.startup_hold_layer"] = "overlay:omarchy-background", ["cursor.hide_at_startup"] = false }
+local set = {}
+hl = {
+  get_config = function(key) return known[key] end,
+  config = function(config)
+    for section, values in pairs(config) do
+      for key, value in pairs(values) do set[section .. "." .. key] = value end
+    end
+  end,
+  layer_rule = function() end,
+  animation = function() end,
+}
+dofile(os.getenv("ROOT") .. "/default/hypr/plymouth-handoff.lua")
+assert(set["misc.startup_hold_layer"] == nil)
+assert(set["cursor.hide_at_startup"] == nil)
+LUA
+pass "the Plymouth handoff layer draws on top at once, and holds the boot frame only when a Plymouth handoff is active"
+
 run_application_bindings() {
   local home="$1"
   local prelude="${2:-}"

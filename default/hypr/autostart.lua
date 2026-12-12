@@ -8,10 +8,32 @@ local function regular_file_exists(path)
   return ok
 end
 
+-- The native TTFX Plymouth splash left its last frame for the desktop, and its
+-- continuity client is installed (default/hypr/plymouth-handoff.lua checks the
+-- same paths before it holds that frame on screen).
+local function plymouth_handoff_pending()
+  local frame = os.getenv("OMARCHY_PLYMOUTH_HANDOFF_FRAME") or "/run/omarchy-plymouth-handoff.raw"
+  local launcher = os.getenv("OMARCHY_PLYMOUTH_CONTINUITY_LAUNCHER")
+    or "/usr/lib/omarchy/plymouth/omarchy-plymouth-continuity-run"
+  for _, path in ipairs({ frame, launcher }) do
+    local file = io.open(path, "r")
+    if not file then
+      return false
+    end
+    file:close()
+  end
+  return true
+end
+
 hl.on("hyprland.start", function()
   -- Start the shell first so it brings up the desktop without competing with
-  -- session helpers.
-  hl.exec_cmd("omarchy-launch-shell")
+  -- session helpers. After a native Plymouth boot, omarchy-plymouth-handoff
+  -- starts the continuity client over the boot frame, then the shell.
+  if plymouth_handoff_pending() then
+    hl.exec_cmd("omarchy-plymouth-handoff --launch-shell")
+  else
+    hl.exec_cmd("omarchy-launch-shell")
+  end
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
