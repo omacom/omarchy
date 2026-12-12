@@ -94,7 +94,13 @@ done
 # ghui is no longer shipped by Omarchy, so a copy in use stays the same way.
 for tool in node ghui; do
   if from_omarchy "$tool"; then
-    MISE_OFFLINE=1 mise use -g --quiet "$tool@$(installed_version "$tool")"
+    version=$(installed_version "$tool")
+    spec=$tool
+    # Older ghui installs use the full npm identifier as the install key.
+    if [[ $tool == "ghui" ]] && ! MISE_OFFLINE=1 mise where "$tool@$version" >/dev/null 2>&1; then
+      spec="npm:@kitlangton/ghui"
+    fi
+    MISE_OFFLINE=1 mise use -g --quiet "$spec@$version"
   fi
 done
 
