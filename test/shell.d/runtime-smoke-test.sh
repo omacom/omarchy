@@ -194,11 +194,32 @@ cat >"$review_bar_dir/manifest.json" <<JSON
   "id": "$review_bar_id",
   "name": "Review Bar",
   "version": "1.0.0",
-  "kinds": ["bar", "service"],
+  "kinds": ["bar", "bar-widget", "service"],
   "keepLoaded": true,
-  "entryPoints": {"bar": "Bar.qml", "service": "Service.qml"}
+  "entryPoints": {"bar": "Bar.qml", "barWidget": "Widget.qml", "service": "Service.qml"}
 }
 JSON
+cat >"$review_bar_dir/Widget.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var bar: null
+  property string moduleName: ""
+  implicitWidth: 32
+  implicitHeight: 24
+
+  IpcHandler {
+    target: "acme-review-widget"
+    function save(): bool {
+      var api = root.bar && root.bar.shell
+      return !!api && api.mutateShellConfig(function(config) {}) === false
+        && api.updateEntryInline(root.moduleName, { saved: true })
+    }
+  }
+}
+QML
 cat >"$review_bar_dir/Bar.qml" <<'QML'
 import QtQuick
 import Quickshell.Io
@@ -813,6 +834,24 @@ pass "trusted bar gives a cloned widget its own companion service"
 [[ $(scratch_ipc acme-media-clone-service summonOsd) == "true" ]] ||
   fail_with_log "a cloned media service cannot summon its existing OSD target"
 pass "a cloned built-in service retains its auxiliary UI integration"
+
+# Place the widget directly, as its bar is deliberately inactive.
+jq --arg id "$review_bar_id" '.bar.layout.left += [{id: $id}]' "$config" >"$config.tmp"
+mv "$config.tmp" "$config"
+widget_saved=""
+for _ in {1..80}; do
+  widget_saved=$(scratch_ipc acme-review-widget save 2>/dev/null || true)
+  [[ $widget_saved == "true" ]] && break
+  sleep 0.1
+done
+[[ $widget_saved == "true" ]] ||
+  fail_with_log "a placed widget from an inactive bar cannot save its own settings with the entry facade"
+jq -e --arg id "$review_bar_id" '
+  (.bar.id // "omarchy.bar") == "omarchy.bar" and
+  any(.bar.layout.left[]; .id == $id and .saved == true)
+' <<<"$(scratch_ipc shell listShellConfig)" >/dev/null ||
+  fail_with_log "saving through the widget did not preserve the built-in bar and its saved layout entry"
+pass "a placed widget from an inactive bar can save its own settings"
 
 [[ $(scratch_ipc shell setPluginEnabled "$victim_service_id" true) == "ok" ]] ||
   fail_with_log "victim service fixture could not be enabled"

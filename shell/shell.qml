@@ -755,7 +755,12 @@ ShellRoot {
     var key = String(pluginId || "")
     var manifest = shell.pluginRegistry.installedPlugins[key]
     if (!manifest) return null
-    if (!manifest.__isFirstParty) return shell.pluginShellFor(manifest)
+    if (!manifest.__isFirstParty) {
+      // A placed widget from an inactive bar only needs its own entry facade.
+      if (shell.pluginHasBarCapabilities(manifest) && !shell.pluginRegistry.isEnabled(key))
+        return shell.pluginShellForBarEntry(shell.defaultBarId, key)
+      return shell.pluginShellFor(manifest)
+    }
     return shell.createScopedPluginShell(manifest, "hosted:" + key, false, false)
   }
 
@@ -1578,7 +1583,7 @@ ShellRoot {
   // ---------------------------------------------------------- plugin loader
 
   // Mirror plugin registry state into BarWidgetRegistry whenever it changes.
-  // Each enabled plugin with kind "bar-widget" gets a Component created from
+  // Each loadable plugin with kind "bar-widget" gets a Component created from
   // its manifest entry point and registered under its manifest id. Built-in
   // widgets use the same first-party manifest contract as third-party widgets.
   property var pluginWidgetComponents: ({})
@@ -1612,7 +1617,7 @@ ShellRoot {
     for (var pluginId in plugins) {
       var manifest = plugins[pluginId]
       if (!manifest || !manifest.kinds || manifest.kinds.indexOf("bar-widget") === -1) continue
-      if (!shell.pluginRegistry.isEnabled(pluginId)) continue
+      if (!shell.pluginRegistry.barWidgetLoadable(pluginId)) continue
 
       var registryKey = String(manifest.id)
       seen[registryKey] = true
@@ -1815,7 +1820,7 @@ ShellRoot {
       var stillWidget = currentManifest
         && Array.isArray(currentManifest.kinds)
         && currentManifest.kinds.indexOf("bar-widget") !== -1
-        && shell.pluginRegistry.isEnabled(registryKey)
+        && shell.pluginRegistry.barWidgetLoadable(registryKey)
         && shell.pluginRegistry.entryPointUrl(currentManifest, "barWidget") === url
       if (pluginWidgetComponents[registryKey] !== token || !stillWidget || shell.pluginReloading) {
         if (pluginWidgetComponents[registryKey] === token) shell.setPluginWidgetComponent(registryKey, null)
