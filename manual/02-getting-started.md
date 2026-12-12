@@ -59,6 +59,14 @@ There's no option to install without encryption. It's the safe, responsible choi
 
 For a machine that has to boot with nobody there to type the disk password, like a remote machine or one you've handed to an agent, turn on [Passwordless login](49-security.md#passwordless-login) instead.
 
+### The welcome tour
+
+The first time you log in, Omarchy greets you with a short tour of the basics: the four shortcuts worth knowing first (`Super + Space`, `Super + Return`, `Super + W`, `Super + K`), how windows arrange themselves (tiling, floating, or scrolling), picking a theme live, dictation, and Tailscale. Each step previews what it does before anything changes (except Theme, which restyles the desktop live as you pick).
+
+Everything else stays untouched until you confirm on the last screen. Skip the whole thing with `Escape` or _Skip_ and your system stays on Omarchy's defaults. If you picked anything that needs installing, one terminal opens and works through it in turn; if you choose _Set up your agent_, the agents panel opens cleanly once that terminal closes. Once closed, the tour won't open again on its own.
+
+You can take the tour again any time under _Setup > Welcome_ in the Omarchy menu (`Super + Space`), or with `omarchy launch welcome`.
+
 ### Language
 
 Omarchy speaks 50 languages, the same set as omarchy.org, and English is the default. To switch, open the Omarchy menu and go to _Setup > Region > Language_, or run `omarchy language <code>` in a terminal (`omarchy language list` shows the codes). The menu, desktop, and Omarchy's own notifications change language immediately, and every app you open afterwards follows too. Apps that were already open switch once you restart them.

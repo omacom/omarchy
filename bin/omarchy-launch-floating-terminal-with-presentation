@@ -1,10 +1,30 @@
 #!/bin/bash
 
 # omarchy:summary=Launch a floating terminal with the Omarchy presentation wrapper
-# omarchy:args=<command>
+# omarchy:args=[--after <command>] <command>
+
+after=""
+if [[ ${1:-} == "--after" ]]; then
+  if [[ -z ${2:-} ]]; then
+    echo "--after needs a command" >&2
+    exit 1
+  fi
+  after=$2
+  shift 2
+fi
+
+if (($# == 0)); then
+  echo "Usage: omarchy-launch-floating-terminal-with-presentation [--after <command>] <command>" >&2
+  exit 1
+fi
 
 cmd="$*"
 # Cancellation (130) closes the window without a Done/Failed prompt.
-presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then omarchy-show-done \$code; fi"
+if [[ -n $after ]]; then
+  after_q=${after@Q}
+  presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then addr=''; if [[ -n \${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then addr=\$(hyprctl -j clients 2>/dev/null | jq -r --argjson p \"\$PPID\" 'first(.[] | select(.pid == \$p) | .address) // empty' || true); [[ -n \$addr ]] || addr=\$(hyprctl -j activewindow 2>/dev/null | jq -r 'select(.class == \"org.omarchy.terminal\") | .address // empty' || true); fi; omarchy-show-done \$code && setsid -f bash -c 'waitpid --exited --timeout 5 \"\$1\" 2>/dev/null || true; if [[ -n \$2 && -n \${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then deadline=\$((SECONDS + 2)); while hyprctl -j clients 2>/dev/null | jq -e --arg a \"\$2\" \"any(.[]; .address == \\\$a)\" >/dev/null 2>&1; do (( SECONDS < deadline )) || break; sleep 0.05; done; fi; exec bash -c \"\$3\"' _ \$\$ \"\$addr\" $after_q >/dev/null 2>&1 </dev/null; fi; exit \$code"
+else
+  presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then omarchy-show-done \$code; fi"
+fi
 
 exec setsid uwsm-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id=org.omarchy.terminal --title=Omarchy -e bash -c "$presentation_script"

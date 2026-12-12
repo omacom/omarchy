@@ -1,0 +1,476 @@
+#!/bin/bash
+# omarchy:exclusive
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+# --- Welcome model: guards, themes, dictation sub-options, plans, and Ready finale ---
+
+run_node_test <<'JS'
+const fs = require('fs')
+const MenuModel = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const Welcome = requireFromRoot('shell/plugins/welcome/WelcomeModel.js')
+
+const shippedRows = MenuModel.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
+const withRows = (rows) => MenuModel.mergeMenuSources(shippedRows, MenuModel.parseMenuJsonc(JSON.stringify(rows)), '')
+const shipped = withRows({})
+const twoThemes = Welcome.parseThemes(
+  '===THEME===tokyo-night\nmode = "dark"\naccent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nred = "#f7768e"\n' +
+  '===THEME===catppuccin-latte\nmode = "light"\naccent = "#1e66f5"\nbackground = "#eff1f5"\nforeground = "#4c4f69"\n'
+)
+const stepsFor = (guards, themes = twoThemes, menu = shipped, dictationMode = '') =>
+  Welcome.tourSteps(menu.items, menu.itemOrder, guards, themes, dictationMode, null)
+const nothing = { when: {}, checked: {}, disabled: {} }
+
+// Theme parsing: user overrides, missing colours dropped, folder name formatted.
+const parsedThemes = Welcome.parseThemes(
+  '===THEME===tokyo-night\nmode = "dark"\naccent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nred = "#f7768e"\ngreen = "#9ece6a"\n' +
+  '===THEME===broken-theme\nmode = "dark"\naccent = "#112233"\n' +
+  '===THEME===tokyo-night\nmode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#ffffff"\n' +
+  '===THEME===my-custom-look\nmode = "light"\naccent = "#123456"\nbackground = "#fafafa"\nforeground = "#111111"\n'
+)
+assertDeepEqual(parsedThemes.map((t) => [t.id, t.name, t.accent]), [
+  ['tokyo-night', 'Tokyo Night', '#ff0000'],
+  ['my-custom-look', 'My Custom Look', '#123456']
+], 'parseThemes formats names, overrides duplicate ids, and drops palettes missing colours')
+assert(!stepsFor(nothing, [twoThemes[0]]).some((s) => s.id === 'theme'), 'Theme step omitted with fewer than two themes')
+
+// Menu guards: hidden ancestor, Alt stand-ins, unsequenced actions, partial batches, parseGuards.
+const asked = Welcome.guardEntries(shipped.items, shipped.itemOrder)
+assert(!('setup.security' in asked) && !('setup.network' in asked), 'unrelated Setup menu entries are not queried')
+
+const hiddenSubmenu = withRows({ 'install.service': { label: 'Service', when: 'false' } })
+assert(!stepsFor({ when: { 'install.service': false }, checked: {}, disabled: {} }, twoThemes, hiddenSubmenu).some((s) => s.id === 'tailscale'),
+  'a hidden ancestor submenu omits Tailscale')
+
+const altMenu = withRows({
+  'setup.default.dictation.quick': { label: 'Quick', alt: 'setup.default.dictation.slow', action: 'omarchy-default-dictation quick' },
+  'setup.default.dictation.slow': { label: 'Slow', action: 'omarchy-default-dictation slow' },
+  'setup.default.dictation.custom': { label: 'Custom', action: 'my-dictation --start; echo done' }
+})
+const dictIds = stepsFor(nothing, twoThemes, altMenu).find((s) => s.id === 'dictation').options.map((o) => o.id)
+assert(dictIds.includes('setup.default.dictation.quick') && !dictIds.includes('setup.default.dictation.slow'), 'Alt stand-ins are excluded')
+assert(!dictIds.includes('setup.default.dictation.custom'), 'menu rows whose action cannot be sequenced are excluded')
+
+const partial = stepsFor({ when: {}, checked: {}, disabled: {}, partial: true }, twoThemes)
+assert(!partial.some((s) => s.id === 'tailscale'), 'unanswered disabled guard omits Tailscale on a partial batch')
+assertEqual(Welcome.currentOption(partial.find((s) => s.id === 'layout')), null, 'unanswered checked guard stays unknown')
+
+const some = { when: Object.fromEntries(Object.keys(asked).filter((id) => asked[id].when).map((id) => [id, true])), checked: {}, disabled: {} }
+assert(!Welcome.answeredAll(asked, some), 'missing disabled guard marks batch incomplete')
+some.disabled = Object.fromEntries(Object.keys(asked).filter((id) => asked[id].disabled).map((id) => [id, false]))
+assert(Welcome.answeredAll(asked, some), 'answering every when and disabled guard completes the batch')
+
+assertDeepEqual(Welcome.parseGuards('setup.input:w:0\nsetup.a:b:c:1\ngarbage\ninstall.service.tailscale:d:1\n'),
+  { when: { 'setup.input': false }, checked: { 'setup.a:b': true }, disabled: { 'install.service.tailscale': true } },
+  'guard answers parse from the end of each line')
+
+// Pick semantics, unmatched current setting, Superwhisper sub-options, and plan.
+const current = { when: {}, checked: { 'appearance.workspace-layout.dwindle': true, 'setup.default.dictation.superwhisper': true }, disabled: {} }
+const tour = stepsFor(current, twoThemes)
+assertDeepEqual(Welcome.tourPlan(tour, {}).argv, [], 'an untouched tour runs nothing')
+assertDeepEqual(Welcome.tourPlan(tour, { keys: 'keys.terminal', layout: 'appearance.workspace-layout.dwindle', dictation: 'setup.default.dictation.superwhisper', tailscale: false }).argv, [],
+  'keys preview, current settings, and off toggles run nothing')
+
+const layoutStep = tour.find((s) => s.id === 'layout')
+assert(layoutStep.options.find((o) => o.id === 'appearance.workspace-layout.dwindle').standard, 'Tiling is marked as Omarchy default')
+assert(!layoutStep.options.find((o) => o.id === 'appearance.workspace-layout.floating').standard, 'non-default layouts are not marked standard')
+
+assertEqual(Welcome.parseSuperwhisperMode('{"processing":"cloud"}'), 'cloud', 'parses cloud processing mode')
+assertEqual(Welcome.parseSuperwhisperMode('{"processing":"offline_lite"}'), 'offline', 'normalizes offline_lite to offline')
+assertEqual(Welcome.parseSuperwhisperMode('not json'), '', 'invalid superwhisper json falls back to empty')
+
+const swCloudToLocal = Welcome.tourPlan(tour, {}, { dictation: 'offline' })
+assertDeepEqual(swCloudToLocal.argv, ['omarchy-welcome-apply', '--dictation', 'superwhisper', '--dictation-mode', 'offline'],
+  'switching current Superwhisper from Cloud to On-device stages --dictation-mode offline')
+assertEqual(swCloudToLocal.changes[0].label, 'Superwhisper \u00b7 On-device', 'summary shows Superwhisper sub-option label')
+assertDeepEqual(Welcome.tourPlan(tour, {}, { dictation: 'cloud' }).argv, [], 'selecting current Cloud sub-option stays a no-op')
+
+const swAlreadyOffline = stepsFor(current, twoThemes, shipped, 'offline')
+assertEqual(Welcome.pickSubOption(Welcome.pick(swAlreadyOffline.find((s) => s.id === 'dictation'), {}), '').id, 'offline',
+  'current offline mode selects On-device sub-option by default')
+assertDeepEqual(Welcome.tourPlan(swAlreadyOffline, {}, {}).argv, [], 'untouched offline Superwhisper stays a no-op')
+assertDeepEqual(Welcome.tourPlan(swAlreadyOffline, {}, { dictation: 'cloud' }).argv,
+  ['omarchy-welcome-apply', '--dictation', 'superwhisper', '--dictation-mode', 'cloud'],
+  'switching offline Superwhisper back to Cloud stages --dictation-mode cloud')
+
+// Distinct menu-entry icons on Ready summary rows across Layout, Dictation, Tailscale.
+const allThree = Welcome.tourPlan(tour, {
+  layout: 'appearance.workspace-layout.scrolling',
+  dictation: 'setup.default.dictation.voxtype',
+  tailscale: true
+})
+assertEqual(new Set(allThree.changes.map((c) => c.icon)).size, 3, 'summary rows carry distinct step icons')
+
+// Unmatched saved choice starts unstaged and supports returning to "" (keep current).
+const unmatched = stepsFor(nothing, twoThemes)
+const unmatchedLayout = unmatched.find((s) => s.id === 'layout')
+assertEqual(Welcome.pick(unmatchedLayout, {}), null, 'choice step with no matched current starts unstaged')
+assertDeepEqual(Welcome.tourPlan(unmatched, {}).argv, [], 'unstaged choice step runs nothing')
+assertEqual(Welcome.pick(unmatchedLayout, { layout: 'appearance.workspace-layout.floating' }).id, 'appearance.workspace-layout.floating', 'staging a choice picks it')
+assertEqual(Welcome.pick(unmatchedLayout, { layout: '' }), null, 'keeping current clears back to unstaged')
+assertEqual(Welcome.pick(layoutStep, { layout: 'appearance.workspace-layout.gone' }).id, 'appearance.workspace-layout.dwindle', 'stale id falls back to current')
+
+// Ready finale across all 4 combinations of changes x agentsAvailable.
+const emptyPlan = { changes: [], argv: [], hasInstalls: false }
+const layoutPlan = Welcome.tourPlan(tour, { layout: 'appearance.workspace-layout.floating' })
+const installPlan = Welcome.tourPlan(tour, { tailscale: true })
+
+const f1 = Welcome.finale(installPlan, true)
+assertEqual(f1.primary.label, 'Set up your agent', 'changes + agents primary sets up agent')
+assertDeepEqual(f1.primary.argv, ['omarchy-welcome-apply', '--tailscale', '--agent'], 'changes + agents primary appends --agent')
+assertEqual(f1.secondary.label, 'Apply & finish', 'changes + agents secondary applies without agent')
+assertDeepEqual(f1.secondary.argv, ['omarchy-welcome-apply', '--tailscale'], 'changes + agents secondary omits --agent')
+assert(f1.subtitle.includes('password'), 'installs mention password prompt in Ready subtitle')
+
+const f2 = Welcome.finale(layoutPlan, false)
+assertEqual(f2.primary.label, 'Apply & finish', 'changes without agents primary is Apply & finish')
+assertEqual(f2.secondary, null, 'changes without agents has no secondary button')
+assert(!f2.subtitle.includes('password'), 'layout-only change does not mention password prompt')
+
+const f3 = Welcome.finale(emptyPlan, true)
+assertDeepEqual(f3.primary.argv, ['omarchy-welcome-apply', '--agent'], 'no changes + agents primary opens Agents')
+assertEqual(f3.secondary.label, 'Start using Omarchy', 'no changes + agents secondary closes cleanly')
+assertDeepEqual(f3.secondary.argv, [], 'no changes + agents secondary runs nothing')
+
+const f4 = Welcome.finale(emptyPlan, false)
+assertEqual(f4.primary.label, 'Start using Omarchy', 'no changes without agents closes cleanly')
+assertDeepEqual(f4.primary.argv, [], 'no changes without agents runs nothing')
+assertEqual(f4.secondary, null, 'no changes without agents has no secondary button')
+JS
+
+# --- Off-screen QML Welcome card interactions ---
+
+if command -v quickshell >/dev/null 2>&1; then
+  require_command jq
+  (
+    unset WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY
+    qml_fixture_scratch
+    mkdir -m 700 "$QML_FIXTURE_TMP/runtime"
+    theme_trace="$QML_FIXTURE_TMP/theme-trace"
+    cat >"$QML_FIXTURE_TMP/bin/omarchy-theme-set" <<SH
+#!/bin/bash
+printf 'start:%s\n' "\$1" >>"$theme_trace"
+sleep 0.45
+printf 'done:%s\n' "\$1" >>"$theme_trace"
+SH
+    chmod +x "$QML_FIXTURE_TMP/bin/omarchy-theme-set"
+    XDG_RUNTIME_DIR="$QML_FIXTURE_TMP/runtime" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= \
+      run_qml_fixture welcome-tour "Welcome card handles Keys, Layout, debounced Theme, Escape guard, Tailscale, Ready, and scroll stability" Ui Commons plugins
+
+    # Both the in-flight switch (setsid --fork --wait) and the queued switch
+    # handed off by detachPendingTheme() must finish after WelcomeData unloads.
+    for _ in {1..40}; do
+      if [[ -f $theme_trace ]] && grep -Fxq 'done:tokyo-night' "$theme_trace" && grep -Fxq 'done:nord' "$theme_trace"; then
+        break
+      fi
+      sleep 0.1
+    done
+    grep -Fxq 'done:tokyo-night' "$theme_trace" || fail "in-flight omarchy-theme-set survives Welcome unload" "$(cat "$theme_trace" 2>/dev/null || true)"
+    grep -Fxq 'done:nord' "$theme_trace" || fail "queued omarchy-theme-set hands off on Welcome unload" "$(cat "$theme_trace" 2>/dev/null || true)"
+    pass "in-flight and queued live theme switches survive closing Welcome"
+  )
+else
+  skip "quickshell not installed; skipping Welcome card fixture"
+fi
+
+# --- Presentation launcher --after and omarchy-welcome-apply ---
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+stubs="$work/bin"
+calls="$work/calls"
+mkdir -p "$stubs" "$work/home" "$work/run"
+
+stub() {
+  printf '#!/bin/bash\necho "%s $*" >>"$OMARCHY_TEST_CALLS"\nexit ${%s:-0}\n' "$1" "${2:-OMARCHY_TEST_NO_FAILURE}" >"$stubs/$1"
+  chmod +x "$stubs/$1"
+}
+
+for name in omarchy-done omarchy-notification-dismiss omarchy-notification-send nm-online omarchy-install-dictation-voxtype omarchy-install-dictation-superwhisper omarchy-show-logo; do
+  stub "$name"
+done
+stub omarchy-hyprland-workspace-layout-default OMARCHY_TEST_LAYOUT_STATUS
+stub omarchy-install-service-tailscale OMARCHY_TEST_TAILSCALE_STATUS
+stub omarchy-shell OMARCHY_TEST_PANEL_STATUS
+stub omarchy-show-done OMARCHY_TEST_DONE_STATUS
+printf '#!/bin/bash\necho "$1"\n' >"$stubs/omarchy-i18n"
+printf '#!/bin/bash\necho "${OMARCHY_TEST_DICTATION:-voxtype}"\n' >"$stubs/omarchy-default-dictation"
+
+# Emulates uwsm-app -p OOMPolicy=continue -- xdg-terminal-exec ... -e bash -c "<script>"
+# in a child bash so $$ exits cleanly before waitpid releases --after.
+cat >"$stubs/uwsm-app" <<'SH'
+#!/bin/bash
+echo "uwsm-app $*" >>"$OMARCHY_TEST_CALLS"
+while (($#)); do
+  if [[ $1 == "-c" ]]; then
+    shift
+    bash -c "$1"
+    exit $?
+  fi
+  shift
+done
+exit 1
+SH
+
+# Superwhisper stub with TWO missing models whose `download` drains stdin to
+# catch any loop that feeds model ids on stdin instead of mapfile + </dev/null.
+cat >"$stubs/superwhisper" <<'SH'
+#!/bin/bash
+echo "superwhisper $*" >>"$OMARCHY_TEST_CALLS"
+if [[ $1 == "models" && $2 == "show" ]]; then
+  echo '{"processing":"offline_lite","active":null,"processingModes":[{"value":"offline_lite","missing":["transcription","vocabulary"]}]}'
+elif [[ $1 == "models" && $2 == "download" ]]; then
+  cat >/dev/null
+  exit "${OMARCHY_TEST_SW_DOWNLOAD_STATUS:-0}"
+fi
+SH
+chmod +x "$stubs"/*
+
+run_env() {
+  : >"$calls"
+  HOME="$work/home" HYPRLAND_INSTANCE_SIGNATURE="" PATH="$stubs:$ROOT/bin:$PATH" OMARCHY_TEST_CALLS="$calls" "$@" >"$work/output" 2>&1
+}
+
+wait_for_call() {
+  local pattern="$1" i
+  for ((i = 0; i < 60; i++)); do
+    grep -Fxq "$pattern" "$calls" && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+# --after on omarchy-launch-floating-terminal-with-presentation runs only after acknowledgement, never on 130 or closed prompt.
+run_env omarchy-launch-floating-terminal-with-presentation --after 'echo after-ran >>"$OMARCHY_TEST_CALLS"' 'true' ||
+  fail "--after succeeds on normal command" "$(<"$work/output")"
+wait_for_call 'after-ran' || fail "--after runs after terminal exits" "$(<"$calls")"
+grep -q -- '-p OOMPolicy=continue' "$calls" || fail "--after preserves -p OOMPolicy=continue" "$(<"$calls")"
+
+if run_env omarchy-launch-floating-terminal-with-presentation --after 'echo after-ran >>"$OMARCHY_TEST_CALLS"' 'exit 130'; then :; fi
+sleep 0.2
+if grep -Fxq 'after-ran' "$calls"; then
+  fail "--after must not run when command exits 130" "$(<"$calls")"
+fi
+
+if OMARCHY_TEST_DONE_STATUS=1 run_env omarchy-launch-floating-terminal-with-presentation --after 'echo after-ran >>"$OMARCHY_TEST_CALLS"' 'true'; then :; fi
+sleep 0.2
+if grep -Fxq 'after-ran' "$calls"; then
+  fail "--after must not run when Done prompt is closed unanswered" "$(<"$calls")"
+fi
+pass "presentation launcher --after honors acknowledgement and OOMPolicy"
+
+# Superwhisper mode switch downloads BOTH missing models even when download drains stdin, and reports failures instead of hiding them.
+OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline ||
+  fail "superwhisper mode switch succeeds" "$(<"$work/output")"
+if grep -Fq 'omarchy-install-dictation-superwhisper' "$calls"; then
+  fail "already-default superwhisper mode switch skips installer" "$(<"$calls")"
+fi
+grep -Fxq 'superwhisper models select offline' "$calls" || fail "superwhisper mode is selected" "$(<"$calls")"
+grep -Fxq 'superwhisper models download transcription' "$calls" || fail "first missing offline model downloads" "$(<"$calls")"
+grep -Fxq 'superwhisper models download vocabulary' "$calls" || fail "second missing offline model downloads even when download drains stdin" "$(<"$calls")"
+
+if OMARCHY_TEST_DICTATION=superwhisper OMARCHY_TEST_SW_DOWNLOAD_STATUS=1 run_env omarchy-welcome-apply --install --dictation superwhisper --dictation-mode offline; then
+  fail "failed superwhisper model download exits non-zero" "$(<"$work/output")"
+fi
+OMARCHY_TEST_DICTATION=superwhisper OMARCHY_TEST_SW_DOWNLOAD_STATUS=1 run_env omarchy-welcome-apply --dictation superwhisper --dictation-mode offline || true
+grep -Fxq 'omarchy-show-done 1' "$calls" || fail "failed superwhisper download passes failure code to omarchy-show-done" "$(<"$calls")"
+pass "superwhisper mode switch downloads all missing models and reports download errors"
+
+# Tailscale exiting 130 after a completed dictation step: exit 0, dictation not failed, Agents still opens.
+OMARCHY_TEST_DICTATION=voxtype OMARCHY_TEST_TAILSCALE_STATUS=130 run_env omarchy-welcome-apply --dictation voxtype --tailscale --agent ||
+  fail "Ctrl-C on Tailscale after completed dictation still exits 0" "$(<"$work/output")"
+wait_for_call 'omarchy-shell omarchy.agents open' || fail "Agents still opens when Tailscale is skipped via Ctrl-C" "$(<"$calls")"
+grep -Fq 'Skipped: Tailscale' "$work/output" || fail "skipped Tailscale is reported" "$(<"$work/output")"
+if grep -Fq 'Could not set up:' "$work/output"; then
+  fail "completed dictation is not marked failed when Tailscale is skipped" "$(<"$work/output")"
+fi
+pass "Ctrl-C on Tailscale skips only Tailscale and preserves completed steps and Agents handoff"
+
+# Direct paths without installs + detached failure notification + declined dictation + argument injection refusal.
+run_env omarchy-welcome-apply --layout floating || fail "layout alone succeeds" "$(<"$work/output")"
+[[ $(<"$calls") == "omarchy-hyprland-workspace-layout-default floating" ]] || fail "layout alone opens no terminal" "$(<"$calls")"
+
+if OMARCHY_TEST_LAYOUT_STATUS=1 run_env omarchy-welcome-apply --layout floating; then
+  fail "failed layout-only apply exits non-zero" "$(<"$work/output")"
+fi
+grep -Fq 'omarchy-notification-send -u critical welcome.applyFailedTitle welcome.applyFailedBody' "$calls" ||
+  fail "detached layout failure surfaces a desktop notification" "$(<"$calls")"
+
+run_env omarchy-welcome-apply --agent || fail "agent alone succeeds" "$(<"$work/output")"
+grep -Fxq 'omarchy-shell omarchy.agents open' "$calls" || fail "agent alone opens Agents directly" "$(<"$calls")"
+grep -Fxq 'omarchy-done mark agent-setup-invitation' "$calls" || fail "agent open marks invitation" "$(<"$calls")"
+
+OMARCHY_TEST_DICTATION=superwhisper run_env omarchy-welcome-apply --dictation voxtype ||
+  fail "declined dictation is not an error" "$(<"$work/output")"
+grep -Fq 'Left as it was: dictation' "$work/output" || fail "declined dictation is reported" "$(<"$work/output")"
+
+refused() {
+  if run_env omarchy-welcome-apply "$@"; then
+    fail "invalid argument is refused: $*"
+  fi
+  [[ ! -s $calls ]] || fail "refused value runs nothing: $*" "$(<"$calls")"
+}
+refused --dictation 'voxtype; touch owned'
+refused --dictation superwhisper --dictation-mode offline_lite
+refused --dictation voxtype --dictation-mode offline
+refused --dictation-mode offline
+refused --layout sideways
+pass "omarchy-welcome-apply refuses invalid arguments and handles direct paths"
+
+# --- omarchy-launch-welcome CLI validation and --wait request ownership ---
+
+cat >"$stubs/omarchy-shell" <<'SH'
+#!/bin/bash
+[[ $1 == "-q" ]] && shift
+case "$1 $2 $3 $4" in
+  "shell summon omarchy.welcome "*)
+    jq -r '.reply' <<<"$4" >"$OMARCHY_TEST_DIR/reply"
+    jq -r '.expires' <<<"$4" >"$OMARCHY_TEST_DIR/expires"
+    echo "${OMARCHY_TEST_SUMMON:-ok}"
+    ;;
+  "shell call omarchy.welcome state")
+    if [[ $5 != "$(<"$OMARCHY_TEST_DIR/reply")" ]]; then
+      echo other
+      exit 0
+    fi
+    mapfile -t answers <"$OMARCHY_TEST_DIR/answers"
+    (( ${#answers[@]} < 2 )) || printf '%s\n' "${answers[@]:1}" >"$OMARCHY_TEST_DIR/answers"
+    answer=${answers[0]}
+    if [[ $answer == closed* ]]; then
+      for step in ${answer#closed} closed; do
+        touch "$5/$step"
+      done
+      answer=unknown
+    fi
+    [[ $answer == "silence" ]] || echo "$answer"
+    ;;
+  "shell call omarchy.welcome cancel") echo "$5" >>"$OMARCHY_TEST_DIR/cancelled" ;;
+esac
+SH
+chmod +x "$stubs/omarchy-shell"
+printf 'sleep() { SECONDS=$((SECONDS + 1)); }\n' >"$work/clock"
+
+launch() {
+  printf '%s\n' "$@" >"$work/answers"
+  rm -f "$work/cancelled"
+  BASH_ENV="$work/clock" XDG_RUNTIME_DIR="$work/run" PATH="$stubs:$ROOT/bin:$PATH" OMARCHY_TEST_DIR="$work" \
+    timeout 20 omarchy-launch-welcome --wait >"$work/picked" 2>"$work/output"
+}
+
+if PATH="$stubs:$ROOT/bin:$PATH" omarchy-launch-welcome extra >"$work/output" 2>&1; then
+  fail "unknown operands are rejected"
+fi
+launch opening shown shown "closed seen-keys seen-theme seen-agent" || fail "--wait returns once closed" "$(<"$work/output")"
+[[ $(tr '\n' ' ' <"$work/picked") == "seen-agent seen-keys seen-theme " ]] || fail "--wait prints outcome markers" "$(<"$work/picked")"
+(( $(<"$work/expires") > EPOCHSECONDS )) || fail "--wait sets an expiry deadline" "$(<"$work/expires")"
+launch opening shown silence silence closed || fail "transient IPC silence retries" "$(<"$work/output")"
+[[ ! -s $work/picked ]] || fail "closed without markers prints nothing" "$(<"$work/picked")"
+if launch opening shown unknown; then fail "gone without closed fails"; fi
+if launch opening other; then fail "replaced before shown fails"; fi
+[[ ! -e $work/cancelled ]] || fail "replacement is left open" "$(<"$work/cancelled")"
+if launch opening; then fail "never shown fails"; fi
+[[ $(<"$work/cancelled") == "$(<"$work/reply")" ]] || fail "timed-out request cancels only itself"
+if OMARCHY_TEST_SUMMON=unknown launch opening shown closed; then fail "summon error fails"; fi
+[[ -z $(ls -A "$work/run") ]] || fail "--wait cleans up its runtime dir" "$(ls -A "$work/run")"
+pass "omarchy-launch-welcome validates args and honors --wait request ownership"
+
+# --- First run marks welcome-tour and suppresses duplicate toasts only when seen ---
+
+cat >"$stubs/omarchy-launch-welcome" <<'SH'
+#!/bin/bash
+echo "omarchy-launch-welcome $*" >>"$OMARCHY_TEST_CALLS"
+[[ -z ${OMARCHY_TEST_TOUR_PICKED:-} ]] || printf '%s\n' $OMARCHY_TEST_TOUR_PICKED
+exit ${OMARCHY_TEST_TOUR_STATUS:-0}
+SH
+chmod +x "$stubs/omarchy-launch-welcome"
+rm -f "$stubs/omarchy-done"
+marker="$work/home/.local/state/omarchy/done"
+
+tour() {
+  run_env "$@" bash "$ROOT/install/user/first-run/welcome-tour.sh"
+}
+
+tour env OMARCHY_TEST_TOUR_STATUS=1 OMARCHY_TEST_TOUR_PICKED="seen-keys seen-theme seen-agent" || fail "unshown tour does not fail first run" "$(<"$work/output")"
+[[ ! -e $marker/welcome-tour && ! -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] || fail "unshown tour marks nothing"
+
+# Skipping on Splash produces empty reply: marks welcome-tour only, leaving fallback toasts eligible.
+tour env || fail "skipped tour passes"
+grep -Fxq 'omarchy-launch-welcome --wait' "$calls" || fail "first run calls omarchy-launch-welcome --wait" "$(<"$calls")"
+[[ -e $marker/welcome-tour && ! -e $marker/welcome-keybindings && ! -e $marker/welcome-theme && ! -e $marker/agent-setup-invitation ]] ||
+  fail "skipping on Splash leaves fallback toasts eligible"
+tour env || fail "already-taken tour is a no-op"
+[[ ! -s $calls ]] || fail "first run shows the tour once" "$(<"$calls")"
+
+# Seeing Keys, Theme, and Ready (with Agents) suppresses all three duplicate toasts.
+rm -rf "$work/home"
+tour env OMARCHY_TEST_TOUR_PICKED="seen-keys seen-theme seen-agent" || fail "completed tour passes"
+[[ -e $marker/welcome-keybindings && -e $marker/welcome-theme && -e $marker/agent-setup-invitation ]] ||
+  fail "seeing Keys, Theme, and Ready suppresses duplicate toasts"
+
+stub omarchy-notification-send
+run_env bash "$ROOT/install/user/first-run/welcome.sh" || fail "welcome.sh succeeds when suppressed"
+[[ ! -s $calls ]] || fail "welcome.sh sends neither theme nor keybindings toast when both are marked" "$(<"$calls")"
+pass "first run shows Welcome once and suppresses duplicate toasts only when seen"
+
+# --- Live shell check ---
+
+require_quickshell "Welcome opening in a running shell"
+
+rm -rf "$work"
+setup_scratch_shell
+for name in omarchy-welcome-apply omarchy-launch-floating-terminal-with-presentation omarchy-theme-set; do
+  printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
+  chmod +x "$SCRATCH_BIN/$name"
+done
+start_scratch_shell
+wait_scratch_shell
+
+open_tour() {
+  local shown=""
+
+  (scratch_exec timeout 30 "$ROOT/bin/omarchy-launch-welcome" --wait) >"$SCRATCH_DIR/wait.log" 2>&1 &
+  waiter=$!
+  if ! wait_scratch_layer omarchy-welcome mapped; then
+    sed -n '1,120p' "$SCRATCH_LOG" >&2
+    fail "Welcome opens in a running shell"
+  fi
+  for _ in {1..100}; do
+    shown=$(scratch_ipc shell call omarchy.welcome state "{}" 2>/dev/null || true)
+    [[ $shown != "shown" ]] || break
+    sleep 0.05
+  done
+  [[ $shown == "shown" ]] || fail "Welcome reports shown once revealed" "$shown"
+  kill -0 "$waiter" 2>/dev/null || fail "--wait holds while Welcome is open" "$(<"$SCRATCH_DIR/wait.log")"
+}
+
+open_tour
+scratch_ipc shell hide omarchy.welcome >/dev/null
+wait_scratch_layer omarchy-welcome absent || fail "hiding Welcome unmaps it"
+wait "$waiter" || fail "--wait returns when Welcome closes" "$(<"$SCRATCH_DIR/wait.log")"
+pass "Welcome opens in a running shell and --wait returns on close"
+
+open_tour
+scratch_ipc shell summon omarchy.welcome '{}' >/dev/null
+wait "$waiter" || fail "--wait returns once replaced by another Welcome opening" "$(<"$SCRATCH_DIR/wait.log")"
+grep -Fxq replaced "$SCRATCH_DIR/wait.log" || fail "replaced wait emits the replaced marker" "$(<"$SCRATCH_DIR/wait.log")"
+[[ $(scratch_layer_state omarchy-welcome) == "mapped" ]] || fail "replacement Welcome stays open"
+scratch_ipc shell hide omarchy.welcome >/dev/null
+wait_scratch_layer omarchy-welcome absent || fail "hiding replacement Welcome unmaps it"
+pass "a second Welcome opening replaces an earlier wait cleanly"
+
+scratch_ipc shell summon omarchy.welcome '{"expires":1}' >/dev/null
+sleep 0.5
+[[ $(scratch_layer_state omarchy-welcome) == "absent" ]] || fail "expired request is dropped"
+[[ $(scratch_ipc shell call omarchy.welcome state "{}" 2>/dev/null || true) != "shown" ]] || fail "expired request leaves nothing open"
+scratch_ipc shell summon omarchy.welcome '{"expires":1}' >/dev/null
+scratch_ipc shell summon omarchy.welcome '{}' >/dev/null
+wait_scratch_layer omarchy-welcome mapped || fail "valid request after expired request stays open"
+scratch_ipc shell hide omarchy.welcome >/dev/null
+wait_scratch_layer omarchy-welcome absent || fail "hiding Welcome after expired+valid pair unmaps it"
+pass "expired Welcome request is dropped without closing a valid replacement"
+
+problems=$(grep -F 'plugins/welcome' "$SCRATCH_LOG" || true)
+[[ -z $problems ]] || fail "Welcome opens without QML warnings" "$problems"
+pass "Welcome opens without QML warnings"

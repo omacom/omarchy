@@ -571,6 +571,8 @@
   "webapp.namePlaceholder": "My favorite web app",
   "webapp.removed": "Web app removed",
   "webapp.selectRemove": "Select web app to remove",
+  "welcome.applyFailedBody": "Could not set up: %1",
+  "welcome.applyFailedTitle": "Welcome",
   "window.noSavedWidth": "No saved width found for %1 on workspace %2",
   "window.restoreWidthHint": "Restore using Super + Home on this workspace.",
   "window.saveWidthHint": "Use Super + Alt + Home to save one for this workspace.",
