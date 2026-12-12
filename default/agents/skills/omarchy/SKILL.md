@@ -32,7 +32,7 @@ matching guide before starting:
 - [`hooks.md`](hooks.md) - automation hooks that run on system events
 - [`capture.md`](capture.md) - screenshots, screen recordings, OCR and QR capture, and file sharing
 
-Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, and `omarchy-make-game`. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`.
+Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, and `omarchy-make-game`. Before creating a new plugin, always check `https://plugins.omarchy.org/` (`https://plugins.omarchy.org/catalog.json`) to see if a community plugin already exists for what the user wants, and offer to install it with `omarchy plugin add <git-url> --enable` before building from scratch. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`.
 
 ## Critical Safety Rules
 
@@ -283,7 +283,7 @@ When user requests system changes:
 5. **Is it a package install?** Prefer a curated `omarchy install ...` when one exists, else `omarchy pkg add <pkgs...>` (or `omarchy pkg aur add <pkgs...>` for AUR-only packages); see [`apps.md`](apps.md)
 6. **Is it which app opens something?** Use `omarchy default ...` or `xdg-mime`; see [`apps.md`](apps.md)
 7. **Is it an environment variable?** `~/.bashrc` for terminals, `~/.config/uwsm/env.d/` for the desktop; see [`system.md`](system.md)
-8. **Is it built-in shell/plugin code?** Follow [`shell.md`](shell.md); clone it with `omarchy plugin clone`, never edit the packaged copy
+8. **Is it built-in shell/plugin code?** Follow [`shell.md`](shell.md); clone it with `omarchy plugin clone`, never edit the packaged copy. **Wanting a new plugin?** Search `https://plugins.omarchy.org/catalog.json` first to see if a community plugin already exists (`omarchy plugin add <git-url> --enable`), then follow `omarchy-make-plugin` if building from scratch
 9. **Unsure if command exists?** Run `omarchy commands` (or `omarchy <group> --help` for one group)
 
 ### Reminder Requests

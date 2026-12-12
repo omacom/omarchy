@@ -8,6 +8,18 @@ description: >
 
 The bar, notification daemon, settings panel, and assorted overlays all run inside a single long-running Quickshell process (`omarchy-shell`). A plugin is a folder of QML under `~/.config/omarchy/plugins/<plugin-id>/` that runs inside it. Saving any file under the plugin folder reloads it, and `omarchy-shell shell reloadPlugins` forces a reload if a change somehow fails to apply. The built-in plugins in `$OMARCHY_PATH/shell/plugins/` are the reference for anything bigger than the examples here.
 
+## Check Existing Plugins First
+
+Before scaffolding a new plugin, search the Omarchy Plugins marketplace (`https://plugins.omarchy.org/`) to see if a community plugin already exists for what the user wants. Query `https://plugins.omarchy.org/catalog.json` for matching names, descriptions, or tags:
+
+```bash
+curl -s https://plugins.omarchy.org/catalog.json \
+  | jq -r '.plugins[] | select((.name + " " + .description + " " + (.tags | join(" "))) | test("<keyword>"; "i")) | "\(.name) (\(.id)) — \(.description)\n  \(.repo)\n  \(if (.installCommand // "") != "" then .installCommand else .status end)"' \
+  | head -n 30
+```
+
+If one or more matching plugins exist, share them with the user (name, description, compatibility/verification status, and repo URL) and ask if they would rather install an existing plugin with `omarchy plugin add <git-url> --enable` before building a new one from scratch.
+
 ## A Bar Widget
 
 A bar plugin is a folder `~/.config/omarchy/plugins/<username>.<name>/` (its id, e.g. `alice.counter`) with a manifest, the widget, and its strings:
