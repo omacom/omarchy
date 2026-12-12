@@ -171,7 +171,7 @@ assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches'
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
 
 assertDeepEqual(
-  menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
+  menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12),
   {
     itemId: 'style.theme',
     disabled: false,
@@ -187,8 +187,7 @@ assertDeepEqual(
     childCount: 0,
     action: 'custom-theme',
     provider: '',
-    score: 12,
-    section: 'search'
+    score: 12
   },
   'menu builds display rows'
 )
@@ -611,6 +610,27 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
         'menu cross-kind: unused non-app alias substring (Capture/screenshot) beats max-frecency important app fuzzy match (Syncthing) for "sc"'
       )
     }
+
+    function firstMatch(activeMenu, query, entries) {
+      const rows = entries.map(entry => {
+        const row = { path: entry.id }
+        row.score = menu.searchScore(ranked.items, entry, query, { activeMenu, frecency: heavy, now: T0 + 50 }, row)
+        return row
+      })
+      menu.sortSearchRows(rows)
+      return rows[0].path
+    }
+    assertEqual(firstMatch('root', 'icons', [ranked.items.apps, ranked.items['appearance.icons']]), 'appearance.icons',
+      'an exact Icons match beats the fuzzy applications alias at the root')
+    const installer = { ...fuzzyItems['apps.obsidian'], label: 'Installer' }
+    assertEqual(firstMatch('root', 'ins', [installer, ranked.items.install]), 'install',
+      'Install beats a heavily used nested app with the same prefix')
+    assertEqual(firstMatch('root', 'ins', [ranked.items.install, { ...installer, label: 'Ins' }]), installer.id,
+      'an exact nested match still beats a direct prefix')
+    assertEqual(firstMatch('install', 'cli', [ranked.items['install.ai.cli'], ranked.items['install.cli']]), 'install.cli',
+      'a direct CLI match wins over a deeper CLI match in Install')
+    assertEqual(firstMatch('root', 'obs', [fuzzyItems['apps.obs'], fuzzyItems['apps.obsidian']]), 'apps.obsidian',
+      'frecency still promotes a frequently used app prefix over a whole word')
 
     // Opt-out toggles.
     assert(!menu.matchesQuery(fuzzyItems['apps.firefox'], 'frfx', true, { fuzzy: false }), 'menu opt-out: fuzzy: false rejects frfx')

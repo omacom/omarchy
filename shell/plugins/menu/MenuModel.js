@@ -502,7 +502,7 @@ function matchesQuery(entry, query, visible, options) {
   return true
 }
 
-function searchScore(items, entry, query, options) {
+function searchScore(items, entry, query, options, row) {
   var useFuzzy = !options || options.fuzzy !== false
   var fmHelper = (options && options.fuzzyMatch) || defaultFuzzyMatch
   var fm = useFuzzy ? fmHelper : null
@@ -513,7 +513,7 @@ function searchScore(items, entry, query, options) {
   var score = 120
   var fuzzyBonus = 0
 
-  if (label === needle) score = entry.parent === "root" ? 2 : 0
+  if (label === needle) score = 0
   // An installed app whose name contains the query as a whole word ("zen"
   // for Zen Browser) beats exact-labeled menu entries like Install > Zen.
   else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 0
@@ -542,6 +542,12 @@ function searchScore(items, entry, query, options) {
     score = 100
   }
 
+  // Capture match quality before applying usage and app bonuses.
+  if (row) {
+    row.tier = score === 12 ? 10 : score
+    row.direct = entry.parent === (options && options.activeMenu)
+  }
+
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
   if (entry.kind === "app") score -= 5
@@ -559,18 +565,30 @@ function searchScore(items, entry, query, options) {
     }
   }
 
-  // Within a tier, a shallower entry wins ("abou" finds System > About before
-  // Appearance > Branding > About); at equal depth a submenu beats an action.
-  // Fuzzy sub-tier bonus is capped at 4,000,000 (< 1 tier step of 10,000,000).
-  // Frecency boost is capped at MAX_FRECENCY_BOOST (120,000,000 = 1.2 major
-  // tiers): enough for a heavily-used prefix match (e.g. Obsidian for "obs")
-  // to outrank an unused whole-word match (OBS Studio), while never letting a
-  // substring match beat a prefix match or a fuzzy match beat a substring.
+  // At equal depth a submenu beats an action.
   var opensMenu = entry.kind === "menu" || entry.kind === "link"
   return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order - fuzzyBonus - frecencyBoost
 }
 
-function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section) {
+function sortSearchRows(rows) {
+  // A direct prefix belongs after exact matches and before deeper prefixes.
+  // Without one, keep the usual frecency crossover between whole words and
+  // prefixes (a frequently used Obsidian can beat OBS Studio for "obs").
+  var directPrefix = rows.some(function(row) { return row.direct && row.tier === 10 })
+  function tier(row) {
+    return !directPrefix && row.tier === 10 ? 0 : row.tier
+  }
+
+  rows.sort(function(a, b) {
+    var difference = tier(a) - tier(b)
+    if (difference) return difference
+    if (a.direct !== b.direct) return a.direct ? -1 : 1
+    if (a.score !== b.score) return a.score - b.score
+    return a.path.localeCompare(b.path)
+  })
+}
+
+function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score) {
   var target = entry.kind === "link" ? entry.target : entry.id
   return {
     itemId: entry.id,
@@ -587,8 +605,7 @@ function displayRow(items, itemOrder, checkedResults, disabledResults, entry, de
     childCount: (entry.kind === "menu" || entry.kind === "link") ? childCount(items, itemOrder, target) : 0,
     action: entry.action || "",
     provider: entry.provider || "",
-    score: score || 0,
-    section: section || ""
+    score: score || 0
   }
 }
 
@@ -929,6 +946,7 @@ if (typeof module !== "undefined") {
     descriptionTextMatches: descriptionTextMatches,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
+    sortSearchRows: sortSearchRows,
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,
