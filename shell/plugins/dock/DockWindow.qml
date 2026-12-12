@@ -122,6 +122,14 @@ PanelWindow {
   // A dock that has just moved stays out a moment, auto-hide or not, so it is
   // seen to have arrived rather than vanishing as it lands.
   property bool holdOpen: false
+  property Item tooltipTarget: null
+  property bool tooltipShown: false
+
+  onTooltipTargetChanged: {
+    tooltipShown = false
+    if (tooltipTarget) tooltipDelay.restart()
+    else tooltipDelay.stop()
+  }
 
   function holdOpenBriefly() {
     window.holdOpen = true
@@ -358,6 +366,41 @@ PanelWindow {
   onAutohideChanged: window.revealed = false
 
   Timer {
+    id: tooltipDelay
+    interval: 400
+    onTriggered: window.tooltipShown = true
+  }
+
+  // The label is outside the dock's input mask so it cannot intercept clicks.
+  BorderSurface {
+    id: tooltip
+    z: 2
+    visible: window.tooltipShown && window.tooltipTarget !== null
+    x: window.popupX(window.tooltipTarget, tooltip)
+    y: window.popupY(window.tooltipTarget, tooltip)
+    width: Math.min(Style.space(260), Math.ceil(tooltipLabel.implicitWidth) + Style.spacing.md * 2)
+    height: Math.ceil(tooltipLabel.implicitHeight) + Style.spacing.xs * 2
+    color: Commons.Color.tooltip.background
+    borderSpec: Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, 1)
+    radius: Style.cornerRadius
+
+    Text {
+      id: tooltipLabel
+      anchors.fill: parent
+      anchors.leftMargin: Style.spacing.md
+      anchors.rightMargin: Style.spacing.md
+      verticalAlignment: Text.AlignVCenter
+      horizontalAlignment: Text.AlignHCenter
+      elide: Text.ElideRight
+      textFormat: Text.PlainText
+      text: window.tooltipTarget ? window.tooltipTarget.tooltipText : ""
+      color: Commons.Color.tooltip.text
+      font.family: Style.font.family
+      font.pixelSize: Style.font.body
+    }
+  }
+
+  Timer {
     id: hideTimer
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
@@ -563,6 +606,14 @@ PanelWindow {
     property bool hovered: mouse.containsMouse && !window.hoverStale && !window.dragging
     property bool pressed: mouse.pressed
     property alias mouse: mouse
+    property string tooltipText: ""
+    readonly property bool tooltipEligible: hovered && !pressed && tooltipText !== ""
+      && window.contentShown && !window.menuOpen && !window.movingDock
+
+    onTooltipEligibleChanged: {
+      if (tooltipEligible) window.tooltipTarget = slot
+      else if (window.tooltipTarget === slot) window.tooltipTarget = null
+    }
 
     width: window.slotSize + (window.vertical ? window.gap : 0)
     height: window.slotSize + (window.vertical ? 0 : window.gap)
@@ -578,6 +629,7 @@ PanelWindow {
 
   component AppsSlot: Slot {
     id: appsSlot
+    tooltipText: Commons.I18n.t("dock.searchApps")
 
     property real displayedShift: window.insertIndex >= 0 ? -window.slotSize / 2 : 0
     property point pressPoint
@@ -693,6 +745,10 @@ PanelWindow {
 
   component AppSlot: Slot {
     id: appSlot
+    tooltipText: {
+      var entry = window.dock ? window.dock.entryFor(modelData) : null
+      return entry && window.dock.appLibrary ? window.dock.appLibrary.entryName(entry) : key
+    }
 
     required property int index
     required property string key
