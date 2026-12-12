@@ -31,33 +31,17 @@ next_boot
 [[ $(cat "$tmp/ran") == "ran" && ! -e $queue/omarchy-test-retry ]] || fail "the next login runs only what is still queued"
 pass "commands queued for the next login run once, and a failure waits for the login after"
 
-printf '#!/bin/bash\necho sb-ran >>"%s/sb-ran"\n' "$tmp" >"$tmp/bin/omarchy-setup-security-secure-boot-resume"
-chmod +x "$tmp/bin/omarchy-setup-security-secure-boot-resume"
+source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+prepare_turkish_test_locale "$tmp/locales"
 
-LC_ALL=C next_boot add omarchy-setup-security-secure-boot-resume
-[[ -e $queue/omarchy-setup-security-secure-boot-resume ]] ||
-  fail "commands containing i can be queued under LC_ALL=C"
-LC_ALL=C next_boot 2>/dev/null
-[[ ! -e $queue/omarchy-setup-security-secure-boot-resume ]] ||
-  fail "queued commands containing i execute and leave the queue under LC_ALL=C"
-pass "commands containing i queue and run under LC_ALL=C"
+command=omarchy-setup-security-secure-boot-resume
+printf '#!/bin/bash\necho sb-ran >>"%s/sb-ran"\n' "$tmp" >"$tmp/bin/$command"
+chmod +x "$tmp/bin/$command"
 
-tr_locale=""
-if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n1) && [[ -n $found_tr ]]; then
-  tr_locale=$found_tr
-fi
-
-if [[ -n $tr_locale ]]; then
-  LC_ALL=$tr_locale next_boot add omarchy-test-finish
-  LC_ALL=$tr_locale next_boot add omarchy-setup-security-secure-boot-resume
-  [[ -e $queue/omarchy-test-finish && -e $queue/omarchy-setup-security-secure-boot-resume ]] ||
-    fail "commands containing i can be queued under Turkish locale"
-  LC_ALL=$tr_locale next_boot 2>/dev/null
-  [[ ! -e $queue/omarchy-test-finish && ! -e $queue/omarchy-setup-security-secure-boot-resume ]] ||
-    fail "queued commands containing i execute and leave the queue under Turkish locale"
-  [[ $(cat "$tmp/sb-ran") == $'sb-ran\nsb-ran' ]] ||
-    fail "queued command containing i ran under Turkish locale"
-  pass "commands containing i queue and run under Turkish locale"
-else
-  skip "tr_TR.UTF-8 unavailable; skipping Turkish collation assertions"
-fi
+LC_ALL=tr_TR.UTF-8 next_boot add "$command" ||
+  fail "commands containing i can be queued under Turkish locale"
+[[ -e $queue/$command ]] || fail "the command containing i is in the queue"
+LC_ALL=tr_TR.UTF-8 next_boot
+[[ -f $tmp/sb-ran && $(cat "$tmp/sb-ran") == "sb-ran" && ! -e $queue/$command ]] ||
+  fail "the queued command containing i runs once and leaves the queue"
+pass "commands containing i queue and run under Turkish locale"

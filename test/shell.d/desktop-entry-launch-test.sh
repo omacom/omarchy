@@ -332,27 +332,15 @@ fi
 eval "$(sed -n '/^curated() {/,/^}/p' "$ROOT/bin/omarchy-pkg-add-curated")"
 policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
 
-for pkg in openai-codex antigravity github-cli perplexity; do
-  LC_ALL=C curated "$pkg" || fail "curated package $pkg accepted under LC_ALL=C"
-done
-for bad in "../evil" "bad;cmd" "not-in-policy"; do
-  ! LC_ALL=C curated "$bad" || fail "invalid package $bad rejected under LC_ALL=C"
-done
-pass "curated package validation under LC_ALL=C"
+source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+prepare_turkish_test_locale "$test_tmp/locales"
 
-tr_locale=""
-if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n1) && [[ -n $found_tr ]]; then
-  tr_locale=$found_tr
-fi
-
-if [[ -n $tr_locale ]]; then
+for test_locale in C tr_TR.UTF-8; do
   for pkg in openai-codex antigravity github-cli perplexity; do
-    LC_ALL=$tr_locale curated "$pkg" || fail "curated package $pkg accepted under Turkish locale"
+    LC_ALL=$test_locale curated "$pkg" || fail "curated package $pkg accepted under $test_locale"
   done
   for bad in "../evil" "bad;cmd" "not-in-policy"; do
-    ! LC_ALL=$tr_locale curated "$bad" || fail "invalid package $bad rejected under Turkish locale"
+    ! LC_ALL=$test_locale curated "$bad" || fail "invalid package $bad rejected under $test_locale"
   done
-  pass "curated package validation under Turkish locale"
-else
-  skip "tr_TR.UTF-8 unavailable; skipping Turkish collation assertions"
-fi
+  pass "curated package validation under $test_locale"
+done

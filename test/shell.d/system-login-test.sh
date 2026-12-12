@@ -140,27 +140,16 @@ printf 'User=bob\n' >"$tree/etc/sddm.conf.d/10-headerless.conf"
 login --from-sddm
 assert_login "vendor sddm.conf.d autologin carries over and section resets per file" alice alice
 
+source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+prepare_turkish_test_locale "$test_tmp/locales"
+
 new_tree
-printf 'root:x:0:0::/root:/bin/bash\nozdil:x:1000:1000::/home/ozdil:/bin/bash\nali:x:1001:1001::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
-LC_ALL=C login ozdil --autologin
-assert_login "user with i in username logs in under LC_ALL=C" ozdil ozdil
+printf 'root:x:0:0::/root:/bin/bash\nali:x:1000:1000::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
+LC_ALL=tr_TR.UTF-8 login ali --autologin
+assert_login "user with i in username logs in under Turkish locale" ali ali
 
-tr_locale=""
-if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n1) && [[ -n $found_tr ]]; then
-  tr_locale=$found_tr
-fi
-
-if [[ -n $tr_locale ]]; then
-  new_tree
-  printf 'root:x:0:0::/root:/bin/bash\nozdil:x:1000:1000::/home/ozdil:/bin/bash\nali:x:1001:1001::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
-  LC_ALL=$tr_locale login ozdil --autologin
-  assert_login "user with i in username logs in under Turkish locale" ozdil ozdil
-
-  new_tree
-  printf 'root:x:0:0::/root:/bin/bash\nali:x:1000:1000::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
-  printf '[Autologin]\nUser=ali\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
-  LC_ALL=$tr_locale login --from-sddm
-  assert_login "SDDM autologin user with i carries over under Turkish locale" ali ali
-else
-  skip "tr_TR.UTF-8 unavailable; skipping Turkish collation assertions"
-fi
+new_tree
+printf 'root:x:0:0::/root:/bin/bash\nali:x:1000:1000::/home/ali:/bin/bash\n' >"$tree/etc/passwd"
+printf '[Autologin]\nUser=ali\nSession=omarchy.desktop\n' >"$tree/etc/sddm.conf.d/autologin.conf"
+LC_ALL=tr_TR.UTF-8 login --from-sddm
+assert_login "SDDM autologin user with i carries over under Turkish locale" ali ali
