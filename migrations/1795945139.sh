@@ -1,9 +1,9 @@
 echo "Switch Btrfs fstab mounts to noatime and compress=zstd:1"
 
-[[ -r /etc/fstab ]] || exit 0
-fstab=$(readlink -f /etc/fstab)
+[[ -r /etc/fstab && -s /etc/fstab ]] || exit 0
+fstab=$(readlink -f /etc/fstab) || exit 1
 
-tmp=$(mktemp)
+tmp=$(mktemp) || exit 1
 staged=""
 trap 'rm -f "$tmp"; [[ -z $staged || ! -e $staged ]] || sudo rm -f "$staged"' EXIT
 
@@ -22,11 +22,25 @@ awk '
     }
   }
   { print }
-' "$fstab" >"$tmp"
+' "$fstab" >"$tmp" || exit 1
 
-if ! cmp -s "$tmp" "$fstab"; then
-  staged=$(sudo mktemp "$(dirname "$fstab")/.fstab.XXXXXX")
-  sudo cp --preserve=mode,ownership "$fstab" "$staged"
-  sudo tee "$staged" <"$tmp" >/dev/null
-  sudo mv -f "$staged" "$fstab"
+[[ -s $tmp ]] || {
+  echo "Refusing to replace $fstab with empty output" >&2
+  exit 1
+}
+
+if cmp -s "$tmp" "$fstab"; then
+  exit 0
+else
+  cmp_status=$?
+  (( cmp_status == 1 )) || exit "$cmp_status"
 fi
+
+staged=$(sudo mktemp "$(dirname "$fstab")/.fstab.XXXXXX") || exit 1
+sudo cp --preserve=mode,ownership "$fstab" "$staged" || exit 1
+sudo tee "$staged" <"$tmp" >/dev/null || exit 1
+if [[ ! -s $staged ]] || ! cmp -s "$tmp" "$staged"; then
+  echo "Refusing to replace $fstab: staged file does not match rewritten output" >&2
+  exit 1
+fi
+sudo mv -f "$staged" "$fstab"

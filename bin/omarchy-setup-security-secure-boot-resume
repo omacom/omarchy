@@ -16,5 +16,5 @@
 phase=$(sed -n 's/^phase=//p' /var/lib/omarchy/boot/state 2>/dev/null | tail -1)
 
 if [[ $(omarchy-boot-backend) == "systemd-boot" || $phase == trial* ]]; then
-  omarchy-launch-floating-terminal-with-presentation omarchy-security-secure-boot &>/dev/null &
+  omarchy-launch-floating-terminal-with-presentation env OMARCHY_PRESENTATION=1 omarchy-security-secure-boot &>/dev/null &
 fi

@@ -157,6 +157,7 @@ seatd
 signed
 slurp
 socat
+ssh-tpm-agent
 starship
 superwhisper-bin
 sway
